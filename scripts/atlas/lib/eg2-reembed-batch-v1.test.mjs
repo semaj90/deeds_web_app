@@ -35,6 +35,9 @@ test('manifest digest binds parsed entries and rejects duplicate source IDs', ()
 	const duplicate = Buffer.from(`${JSON.stringify(entry)}\n${JSON.stringify(entry)}\n`);
 	const duplicateHash = createHash('sha256').update(duplicate).digest('hex');
 	assert.throws(() => parseManifestV1(duplicate, { expectedSha256: duplicateHash, limit: 10 }), /DUPLICATE_ID/);
+	const emptyBytes = Buffer.from('', 'utf8');
+	const emptyHash = createHash('sha256').update(emptyBytes).digest('hex');
+	assert.deepEqual(parseManifestV1(emptyBytes, { expectedSha256: emptyHash, limit: 10 }), { manifestSha256: emptyHash, entries: [] });
 });
 
 test('manifest source row is bound to exact ID, path, chunk hash, and prompt digest', () => {
@@ -56,7 +59,9 @@ test('token counts and embedding truncation flags must agree exactly', () => {
 
 test('resume checkpoint is tied to manifest and representation identity', () => {
 	const identity = { manifestSha256, representationId: 'eg2-rtx-v1', modelRevision: 'model-v1' };
-	assert.deepEqual(validateCheckpointV1({ ...identity, lastId: 'chunk-1' }, identity), { lastId: 'chunk-1' });
+	const completed = validateCheckpointV1({ ...identity, lastId: 'chunk-1' }, identity);
+	assert.deepEqual(completed, { lastId: 'chunk-1' });
+	assert.equal(completed.lastId, entry.id, 'a checkpoint at the manifest tail is a completed resume');
 	assert.throws(() => validateCheckpointV1({ ...identity, manifestSha256: '0'.repeat(64), lastId: 'chunk-1' }, identity), /CHECKPOINT_IDENTITY_MISMATCH/);
 });
 
@@ -131,6 +136,11 @@ test('a run is accepted only on its own later profile with enough RTX-only event
 	const events = (n, provider = TRT) => Buffer.from(JSON.stringify(Array.from({ length: n }, () => ({ cat: 'Node', args: { provider } }))));
 	const profile = (bytes, mtimeMs = after) => ({ name: 'run-1_2026-11-28_02-00-00_001.json', bytes, mtimeMs });
 	assert.equal(verifyGpuRunV1(run, [profile(events(3))]).nodeEvents, 3);
+	const finalized = profile(events(3));
+	const pinned = { ...run, profileNameAtAdmission: finalized.name };
+	assert.equal(verifyGpuRunV1(pinned, [finalized]).nodeEvents, 3);
+	assert.throws(() => verifyGpuRunV1(pinned, [{ ...finalized, bytes: Buffer.alloc(0) }]), /PROFILE_NOT_FINALIZED/);
+	assert.throws(() => verifyGpuRunV1(pinned, [{ ...finalized, name: 'another.json' }]), /PROFILE_NAME_MISMATCH/);
 	assert.throws(() => verifyGpuRunV1(run, []), /PROFILE_NOT_FOUND/);
 	assert.throws(() => verifyGpuRunV1(run, [profile(events(1))]), /TOO_FEW_EVENTS/);
 	assert.throws(() => verifyGpuRunV1(run, [profile(events(343), after - 3_600_000)]), /OLDER_THAN_RUN/);
@@ -200,5 +210,88 @@ test('guards check the longest sampled text against the reference and refuse dri
 	await assert.rejects(guards.checkParity(128, ['x'], [unit(5)]), /PARITY_BELOW_THRESHOLD/);
 	await assert.rejects(createRunGuardsV1(fakeProbes({ referenceEmbed: async () => undefined }).probes).checkParity(0, ['x'], [unit(0)]), /REFERENCE_INVALID/);
 	assert.ok(Math.abs(cosineV1([1, 1], [2, 2]) - 1) < 1e-12);
+});
+
+import {
+	persistBatchWithConflictHandlingV1,
+	verifyPersistedRecipeRowV1,
+	verifyZeroWorkResumeV1,
+} from './eg2-reembed-batch-v1.mjs';
+
+test('zero-work resume handles empty manifests and completed checkpoints without GPU runs', async () => {
+	const empty = await verifyZeroWorkResumeV1({
+		manifestEntries: [],
+		pendingEntries: [],
+		verifyExistingBatch: async () => { throw new Error('should not query'); },
+	});
+	assert.equal(empty.zeroWork, true);
+	assert.equal(empty.verifiedExisting, 0);
+	assert.equal(empty.acceptanceStatus, 'EMPTY_MANIFEST_VERIFIED');
+
+	const entry = { id: 'c1', inputSha256: 'a'.repeat(64) };
+	const completed = await verifyZeroWorkResumeV1({
+		manifestEntries: [entry],
+		pendingEntries: [],
+		verifyExistingBatch: async (batch) => {
+			for (const item of batch) {
+				verifyPersistedRecipeRowV1(item, { target_present: true, input_sha256: 'a'.repeat(64), input_truncated: 'false', vector_dim: 768 });
+			}
+			return batch.length;
+		},
+	});
+	assert.equal(completed.zeroWork, true);
+	assert.equal(completed.verifiedExisting, 1);
+	assert.equal(completed.acceptanceStatus, 'ZERO_WORK_VERIFIED');
+	await assert.rejects(
+		verifyZeroWorkResumeV1({ manifestEntries: [entry], pendingEntries: [], verifyExistingBatch: async () => 0 }),
+		/EG2_ZERO_WORK_READBACK_COUNT_MISMATCH/,
+	);
+});
+
+test('existing row digest mismatch, partial failure, and independent DB conflict handling', async () => {
+	const entry1 = { id: 'c1', inputSha256: 'a'.repeat(64) };
+	const entry2 = { id: 'c2', inputSha256: 'b'.repeat(64) };
+	assert.throws(
+		() => verifyPersistedRecipeRowV1(entry1, { target_present: true, input_sha256: 'c'.repeat(64), input_truncated: 'false', vector_dim: 768 }),
+		/EG2_EXISTING_RECIPE_INPUT_DIGEST_MISMATCH/,
+	);
+	assert.throws(
+		() => verifyPersistedRecipeRowV1(entry1, { target_present: true, input_sha256: entry1.inputSha256, input_truncated: 'false', vector_dim: 768 }, true),
+		/EG2_EXISTING_RECIPE_TRUNCATION_MISMATCH/,
+	);
+
+	// Independent DB conflict (ON CONFLICT DO NOTHING returns rowCount 0) + existing row
+	const conflictRes = await persistBatchWithConflictHandlingV1({
+		items: [{ entry: entry1 }, { entry: entry2 }],
+		fetchFreshRows: async () => new Map([[entry1.id, { target_present: true }], [entry2.id, { target_present: false }]]),
+		insertRow: async () => 0, // simulated concurrent insert conflict
+		readbackBatch: async () => new Map([
+			[entry1.id, { target_present: true, input_sha256: 'a'.repeat(64), input_truncated: 'false', vector_dim: 768 }],
+			[entry2.id, { target_present: true, input_sha256: 'b'.repeat(64), input_truncated: 'false', vector_dim: 768 }],
+		]),
+	});
+	assert.deepEqual(conflictRes, { inserted: 0, alreadyPresent: 2 });
+
+	// Partial failure during readback throws and fails closed
+	await assert.rejects(
+		persistBatchWithConflictHandlingV1({
+			items: [{ entry: entry1 }, { entry: entry2 }],
+			fetchFreshRows: async () => new Map(),
+			insertRow: async () => 1,
+			readbackBatch: async () => new Map([
+				[entry1.id, { target_present: true, input_sha256: 'a'.repeat(64), input_truncated: 'false', vector_dim: 768 }],
+			]),
+		}),
+		/EG2_ZERO_WORK_ROW_MISSING/,
+	);
+	await assert.rejects(
+		persistBatchWithConflictHandlingV1({
+			items: [{ entry: entry1 }, { entry: entry2 }],
+			fetchFreshRows: async () => new Map([[entry1.id, { target_present: false }], [entry2.id, { target_present: false }]]),
+			insertRow: async (item) => { if (item.entry.id === entry2.id) throw new Error('simulated database conflict failure'); return 1; },
+			readbackBatch: async () => new Map(),
+		}),
+		/simulated database conflict failure/,
+	);
 });
 

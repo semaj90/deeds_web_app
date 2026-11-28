@@ -53,6 +53,8 @@ export function planKernelBoundDagV1(input: {
   operatorLibrary: KernelOperatorLibraryV1;
   functionId: string;
   request: KernelBoundDagPlannerInputV1;
+  operatorArgumentSchemas?: Readonly<Record<string, z.ZodTypeAny>>;
+  requirePerOperatorArguments?: boolean;
 }): AdaptiveDagPlanV1 {
   kernelBoundDagPlannerInputSchema.parse(input.request);
   if (input.manifest.state !== 'DRAFT' && input.manifest.state !== 'FROZEN') {
@@ -78,8 +80,18 @@ export function planKernelBoundDagV1(input: {
     if (!operator) throw new Error(`KERNEL_BOUND_PLAN_UNDECLARED_OPERATOR:${step.operatorId}`);
     const actionKind = actionKindForOperator[operator.kind];
     if (!actionKind) throw new Error(`KERNEL_BOUND_PLAN_UNMAPPED_OPERATOR:${operator.kind}`);
-    const operatorArguments = input.request.operatorArgumentsByOperatorId?.[operator.operatorId]
-      ?? input.request.boundArguments;
+    const perOpArgs = input.request.operatorArgumentsByOperatorId?.[operator.operatorId];
+    if (input.requirePerOperatorArguments && !perOpArgs) {
+      throw new Error(`KERNEL_BOUND_PLAN_OPERATOR_ARGS_REQUIRED:${operator.operatorId}`);
+    }
+    const operatorArguments = perOpArgs ?? input.request.boundArguments;
+    const argSchema = input.operatorArgumentSchemas?.[operator.operatorId];
+    if (argSchema) {
+      const parsed = argSchema.safeParse(operatorArguments);
+      if (!parsed.success) {
+        throw new Error(`KERNEL_BOUND_PLAN_OPERATOR_ARGS_INVALID:${operator.operatorId}:${parsed.error.issues[0]?.message ?? 'invalid'}`);
+      }
+    }
     const parameterArtifact = buildParameterArtifactV1({
       actionId: `${input.request.planId}:${step.stepId}`,
       actionKind,

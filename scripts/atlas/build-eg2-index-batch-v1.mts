@@ -7,7 +7,7 @@
 // Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=1000] [--apply|--check-worker --server-model-id=<id>] | --verify-gpu-run=<run.json>
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
@@ -15,11 +15,15 @@ import {
 	validateCheckpointV1,
 	validateEmbeddingResponseV1,
 	createRunGuardsV1,
+	cosineV1,
 	matchingProfileNamesV1,
 	recipeFromCompileReceiptV1,
 	sha256Hex,
 	validateWorkerHealthV1,
 	verifyGpuRunV1,
+	persistBatchWithConflictHandlingV1,
+	verifyPersistedRecipeRowV1,
+	verifyZeroWorkResumeV1,
 	validateManifestSourceRowV1,
 	validateTokenizeResponseV1,
 } from './lib/eg2-reembed-batch-v1.mjs';
@@ -113,7 +117,9 @@ for (const [file, expected] of [
 	[recipe.sourceGraphPath, recipe.sourceGraphSha256],
 	[path.join(path.dirname(recipe.sourceGraphPath), 'model.onnx_data'), recipe.weightsSha256],
 ] as const) {
-	if (sha256Hex(readFileSync(file)) !== expected) throw new Error(`EG2_SOURCE_ARTIFACT_SHA256_MISMATCH file=${file}`);
+	const hash = createHash('sha256');
+	for await (const block of createReadStream(file)) hash.update(block);
+	if (hash.digest('hex') !== expected) throw new Error(`EG2_SOURCE_ARTIFACT_SHA256_MISMATCH file=${file}`);
 }
 const modelRevision = recipe.modelRevision;
 if (flag('model-revision') && flag('model-revision') !== modelRevision) {
@@ -122,6 +128,10 @@ if (flag('model-revision') && flag('model-revision') !== modelRevision) {
 const applyWrites = process.argv.includes('--apply');
 const checkWorker = process.argv.includes('--check-worker');
 if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
+const cpuModelSha256 = flag('compare-cpu-model-sha256');
+if (cpuModelSha256 !== undefined && (!checkWorker || !/^[a-f0-9]{64}$/.test(cpuModelSha256))) {
+	throw new Error('EG2_CPU_COMPARISON_REQUIRES_CHECK_WORKER_AND_MODEL_DIGEST');
+}
 const useWorker = applyWrites || checkWorker;
 const limit = Number(flag('limit') ?? (checkWorker ? '8' : '1000'));
 const batchSize = 8;
@@ -148,13 +158,25 @@ if (workerUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].inclu
 }
 const expectedServerModelId = flag('server-model-id');
 if (useWorker && !expectedServerModelId) throw new Error('EG2_SERVER_MODEL_ID_REQUIRED');
-if (applyWrites && 'gpuRunPath' in checkpoint && checkpoint.gpuRunPath) assertPreviousRunAccepted(String(checkpoint.gpuRunPath));
 const databaseUrl = loadDatabaseUrl(repoRoot);
 const client = new Client({ connectionString: databaseUrl });
 await client.connect();
 
 const counts = { requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0, truncated: 0 };
+let workEntries = entries;
 const startedAt = Date.now();
+const timingMs = { pgRead: 0, sourceValidation: 0, gpuGuards: 0, gpuTokenize: 0, gpuEmbed: 0, cpuEmbed: 0, sampledParity: 0 };
+async function time<T>(stage: keyof typeof timingMs, run: () => Promise<T>): Promise<T> {
+	const start = performance.now();
+	try {
+		return await run();
+	} finally {
+		timingMs[stage] += performance.now() - start;
+	}
+}
+let cpuWorkerInstanceId: string | null = null;
+const comparison = { count: 0, minimumCosine: 1, sumCosine: 0, belowThreshold: 0, belowThresholdTruncated: 0 };
+const comparisonOutliers: Array<{ inputSha256: string; tokenCount: number; truncated: boolean; cosine: number }> = [];
 let workerIdentity: ReturnType<typeof validateWorkerHealthV1> | null = null;
 let gpuRun: any = null;
 let gpuRunPath: string | null = null;
@@ -166,7 +188,12 @@ async function admitWorker() {
 	workerIdentity = validateWorkerHealthV1(await getJson(`${embedUrl}/health`), { expectedModelId: expectedServerModelId!, recipe });
 	const prefix = workerIdentity.profilePrefix;
 	if (!path.isAbsolute(prefix) || !existsSync(path.dirname(prefix))) throw new Error('EG2_WORKER_PROFILE_PREFIX_MUST_BE_ABSOLUTE_AND_LOCAL');
-	if (matchingProfileNamesV1(readdirSync(path.dirname(prefix)), path.basename(prefix)).length > 0) {
+	const profiles = matchingProfileNamesV1(readdirSync(path.dirname(prefix)), path.basename(prefix));
+	// ORT can create a zero-byte profile at initialization and finalize it only at shutdown.
+	if (profiles.length > 1 || profiles.some((name) => {
+		const profile = statSync(path.join(path.dirname(prefix), name));
+		return !profile.isFile() || profile.size !== 0;
+	})) {
 		throw new Error('EG2_WORKER_PROFILE_PREFIX_ALREADY_USED start the worker with a new ORT_PROFILE_PREFIX');
 	}
 	const reference = await getJson(`${referenceUrl}/health`);
@@ -175,15 +202,36 @@ async function admitWorker() {
 	}
 	if (reference.model_id === workerIdentity.modelId) throw new Error('EG2_PARITY_REFERENCE_MUST_BE_A_DIFFERENT_MODEL_BUILD');
 	referenceModelId = reference.model_id;
+	if (cpuModelSha256 !== undefined) {
+		if (reference.provider_mode !== 'cpu' || reference.providers?.length !== 1 ||
+			reference.providers[0] !== 'CPUExecutionProvider' ||
+			!Number.isSafeInteger(reference.max_batch) || reference.max_batch < batchSize ||
+			reference.artifacts?.model_file_sha256 !== cpuModelSha256 ||
+			reference.artifacts?.tokenizer_sha256 !== recipe.tokenizerSha256 ||
+			typeof reference.instance_id !== 'string' || !reference.instance_id) {
+			throw new Error('EG2_CPU_COMPARISON_REFERENCE_IDENTITY_UNVERIFIED');
+		}
+		cpuWorkerInstanceId = reference.instance_id;
+	}
 	const runDir = path.join(repoRoot, '.tmp', 'review', 'eg2-gpu-runs');
 	mkdirSync(runDir, { recursive: true });
 	gpuRunPath = path.join(runDir, `${Date.now()}-${workerIdentity.instanceId}.json`);
 	gpuRun = {
 		schema: 'atlas.eg2-gpu-run.v1', status: 'PENDING_GPU_VERIFICATION', mode: applyWrites ? 'APPLY' : 'CHECK_WORKER',
 		startedAt: new Date().toISOString(), workerInstanceId: workerIdentity.instanceId, profilePrefix: prefix,
+		profileNameAtAdmission: profiles[0] ?? null,
 		manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision, recipe,
 		embedRequests: 0, insertedRows: 0, referenceModelId, guardConfig: guards.config,
 	};
+	// Only one loader run may claim a worker profile, including while the placeholder is empty.
+	try {
+		writeFileSync(`${prefix}.claimed`, JSON.stringify({ workerInstanceId: workerIdentity.instanceId, gpuRunPath }), { flag: 'wx' });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+			throw new Error('EG2_WORKER_PROFILE_PREFIX_ALREADY_USED start the worker with a new ORT_PROFILE_PREFIX');
+		}
+		throw error;
+	}
 	writeFileSync(gpuRunPath, JSON.stringify(gpuRun, null, 2) + '\n', { flag: 'wx' });
 }
 
@@ -205,20 +253,46 @@ let guardedBatches = 0;
 
 async function embedOnAdmittedWorker(texts: string[]) {
 	const batchIndex = guardedBatches++;
-	await guards.beforeBatch(batchIndex);
+	await time('gpuGuards', () => guards.beforeBatch(batchIndex));
 	const sameWorker = (payload: any) => {
 		if (payload.model_id !== workerIdentity!.modelId) throw new Error('EG2_RESPONSE_MODEL_ID_MISMATCH');
 		if (payload.instance_id !== workerIdentity!.instanceId) throw new Error('EG2_WORKER_RESTARTED_OR_CHANGED');
 	};
-	const tokenPayload = await postJson(`${embedUrl}/tokenize`, { texts });
+	const tokenPayload = await time('gpuTokenize', () => postJson(`${embedUrl}/tokenize`, { texts }));
 	sameWorker(tokenPayload);
 	const tokenInfo = validateTokenizeResponseV1(tokenPayload, texts.length);
-	const embedPayload = await postJson(`${embedUrl}/embed`, { texts, dims: [768] });
+	const embedPayload = await time('gpuEmbed', () => postJson(`${embedUrl}/embed`, { texts, dims: [768] }));
 	sameWorker(embedPayload);
 	const vectors = validateEmbeddingResponseV1(embedPayload, texts.length, tokenInfo.wouldTruncate);
 	gpuRun.embedRequests += 1;
 	saveGpuRun();
-	await guards.checkParity(batchIndex, texts, vectors);
+	if (cpuWorkerInstanceId !== null) {
+		const cpuPayload = await time('cpuEmbed', () => postJson(`${referenceUrl}/embed`, { texts, dims: [768] }));
+		if (cpuPayload.model_id !== referenceModelId || cpuPayload.instance_id !== cpuWorkerInstanceId) {
+			throw new Error('EG2_CPU_COMPARISON_REFERENCE_CHANGED');
+		}
+		const cpuVectors = validateEmbeddingResponseV1(cpuPayload, texts.length, tokenInfo.wouldTruncate);
+		for (let i = 0; i < texts.length; i++) {
+			const cosine = Math.max(-1, Math.min(1, cosineV1(vectors[i], cpuVectors[i])));
+			comparison.count++;
+			comparison.minimumCosine = Math.min(comparison.minimumCosine, cosine);
+			comparison.sumCosine += cosine;
+			if (cosine < guards.config.parityMinCosine) {
+				comparison.belowThreshold++;
+				if (tokenInfo.wouldTruncate[i]) comparison.belowThresholdTruncated++;
+				if (comparisonOutliers.length < 16) {
+					comparisonOutliers.push({
+						inputSha256: createHash('sha256').update(texts[i], 'utf8').digest('hex'),
+						tokenCount: tokenInfo.tokenCounts[i],
+						truncated: tokenInfo.wouldTruncate[i],
+						cosine,
+					});
+				}
+			}
+		}
+	} else {
+		await time('sampledParity', () => guards.checkParity(batchIndex, texts, vectors));
+	}
 	gpuRun.guards = guards.stats;
 	saveGpuRun();
 	return { tokenInfo, vectors };
@@ -261,7 +335,7 @@ async function fetchRows(batch: any[], lock = false) {
 		   FROM codebase_chunk_index c
 		   LEFT JOIN codebase_chunk_eg2_embeddings e
 		     ON e.source_id = c.id AND e.representation_id = $2 AND e.model_revision = $3
-		  WHERE c.id::text = ANY($1::text[])
+		  WHERE c.id = ANY($1::uuid[])
 		  ${lock ? 'FOR SHARE OF c' : ''}`,
 		[ids, representationId, modelRevision],
 	);
@@ -291,31 +365,93 @@ async function validateBatch(batch: any[], rows: Map<string, any>) {
 	return prepared;
 }
 
+let zeroWorkResult: { zeroWork: boolean; verifiedExisting: number; acceptanceStatus: string | null } = {
+	zeroWork: false,
+	verifiedExisting: 0,
+	acceptanceStatus: null,
+};
+
 try {
-	if (!applyWrites) await client.query('BEGIN READ ONLY');
-	if (checkWorker) await admitWorker();
-	if (applyWrites && entries.length > 0) {
-		const schema = await client.query(
-			`SELECT pg_get_constraintdef(oid) AS pk
-			   FROM pg_constraint
-		  WHERE conrelid='public.codebase_chunk_eg2_embeddings'::regclass AND contype='p'`
-		);
-		const pk = String(schema.rows[0]?.pk ?? '');
-		const requiredColumns = await client.query(
-			`SELECT count(*)::int AS n FROM information_schema.columns
-			  WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings'
-			    AND column_name IN ('input_sha256','input_truncated')`,
-		);
-		if (!pk.includes('representation_id') || !pk.includes('model_revision') || requiredColumns.rows[0]?.n !== 2) {
-			throw new Error(`EG2_RECIPE_PRIMARY_KEY_REQUIRED: pk=${pk}; apply the reviewed migration first`);
+	if (!applyWrites || entries.length === 0) await client.query('BEGIN READ ONLY');
+	if (entries.length === 0) {
+		zeroWorkResult = await verifyZeroWorkResumeV1({
+			manifestEntries: parsedManifest.entries,
+			pendingEntries: entries,
+			batchSize,
+			verifyExistingBatch: async (batch: any[]) => {
+				const rows = await fetchRows(batch);
+				const checked = await validateBatch(batch, rows);
+				const checkedById = new Map(checked.map((item: any) => [item.entry.id, item.row]));
+				for (const entry of batch) {
+					const row = checkedById.get(entry.id);
+					verifyPersistedRecipeRowV1(entry, row);
+					counts.alreadyPresent += 1;
+				}
+				counts.sourceMatched += checked.length;
+				return batch.length;
+			},
+		});
+	} else {
+		if (checkWorker) await admitWorker();
+		if (applyWrites) {
+			const schema = await client.query(
+				`SELECT pg_get_constraintdef(oid) AS pk
+				   FROM pg_constraint
+			  WHERE conrelid='public.codebase_chunk_eg2_embeddings'::regclass AND contype='p'`
+			);
+			const pk = String(schema.rows[0]?.pk ?? '');
+			const requiredColumns = await client.query(
+				`SELECT count(*)::int AS n FROM information_schema.columns
+				  WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings'
+				    AND column_name IN ('input_sha256','input_truncated')`,
+			);
+			if (!pk.includes('representation_id') || !pk.includes('model_revision') || requiredColumns.rows[0]?.n !== 2) {
+				throw new Error(`EG2_RECIPE_PRIMARY_KEY_REQUIRED: pk=${pk}; apply the reviewed migration first`);
+			}
+
+			// A checkpoint is only a hint. Read back the selected recipe rows first so an
+			// all-existing run exits without starting the GPU worker or opening a GPU run.
+			await client.query('BEGIN READ ONLY');
+			try {
+				const existingRows = new Map<string, any>();
+				let allExisting = true;
+				for (let offset = 0; offset < entries.length; offset += batchSize) {
+					const batch = entries.slice(offset, offset + batchSize);
+					const rows = await fetchRows(batch);
+					const prepared = await validateBatch(batch, rows);
+					for (const item of prepared) {
+						if (!item.row.target_present) {
+							allExisting = false;
+							break;
+						}
+						existingRows.set(item.entry.id, item.row);
+					}
+					if (!allExisting) break;
+				}
+				if (allExisting) {
+					zeroWorkResult = await verifyZeroWorkResumeV1({
+						manifestEntries: entries,
+						pendingEntries: [],
+						batchSize,
+						verifyExistingBatch: async (batch: any[]) => {
+							for (const entry of batch) verifyPersistedRecipeRowV1(entry, existingRows.get(entry.id));
+							return batch.length;
+						},
+					});
+					counts.sourceMatched = entries.length;
+					counts.alreadyPresent = entries.length;
+					workEntries = [];
+				}
+			} finally {
+				await client.query('ROLLBACK');
+			}
 		}
-		await admitWorker();
 	}
 
-	for (let offset = 0; offset < entries.length; offset += batchSize) {
-		const batch = entries.slice(offset, offset + batchSize);
-		const rows = await fetchRows(batch);
-		const prepared = await validateBatch(batch, rows);
+	for (let offset = 0; offset < workEntries.length; offset += batchSize) {
+		const batch = workEntries.slice(offset, offset + batchSize);
+		const rows = await time('pgRead', () => fetchRows(batch));
+		const prepared = await time('sourceValidation', () => validateBatch(batch, rows));
 		counts.sourceMatched += prepared.length;
 		const needsEmbedding = prepared.filter((item) => !item.row.target_present);
 		if (checkWorker) {
@@ -331,42 +467,47 @@ try {
 			counts.alreadyPresent += prepared.length;
 		} else {
 			const texts = needsEmbedding.map((item) => item.text);
+			if (!workerIdentity) {
+				if ('gpuRunPath' in checkpoint && checkpoint.gpuRunPath) assertPreviousRunAccepted(String(checkpoint.gpuRunPath));
+				await admitWorker();
+			}
 			const { tokenInfo, vectors } = await embedOnAdmittedWorker(texts);
 			counts.truncated += tokenInfo.wouldTruncate.filter(Boolean).length;
 
 			await client.query('BEGIN');
 			try {
-				const freshRows = await fetchRows(batch, true);
-				const fresh = await validateBatch(batch, freshRows);
-				const freshById = new Map(fresh.map((item: any) => [item.entry.id, item]));
+				const vectorById = new Map(needsEmbedding.map((item, i) => [item.entry.id, vectors[i]]));
 				const truncationById = new Map(needsEmbedding.map((item, i) => [item.entry.id, tokenInfo.wouldTruncate[i]]));
-				for (let i = 0; i < needsEmbedding.length; i += 1) {
-					const item = needsEmbedding[i];
-					const current = freshById.get(item.entry.id) as any;
-					if (current.row.target_present) {
-						counts.alreadyPresent += 1;
-						continue;
-					}
-					const literal = `[${vectors[i].join(',')}]`;
-					const result = await client.query(
-						`INSERT INTO codebase_chunk_eg2_embeddings
-						   (source_id, relative_path, domain, content_hash, representation_id, model_revision, embedding, input_sha256, input_truncated)
-						 VALUES ($1, $2, $3, $4, $5, $6, $7::halfvec, $8, $9)
-						 ON CONFLICT (source_id, representation_id, model_revision) DO NOTHING`,
-						[item.entry.id, current.row.relative_path, current.row.domain, current.row.content_hash,
-						 representationId, modelRevision, literal, current.inputSha256, tokenInfo.wouldTruncate[i]],
-					);
-					counts.inserted += result.rowCount ?? 0;
-				}
-				const readback = await fetchRows(batch, true);
-				for (const item of fresh) {
-					const row = readback.get(item.entry.id);
-					const expectedTruncated = truncationById.get(item.entry.id);
-					if (!row?.target_present || row.input_sha256 !== item.entry.inputSha256 || row.vector_dim !== 768 ||
-						(expectedTruncated !== undefined && row.input_truncated !== String(expectedTruncated))) {
-						throw new Error(`EG2_BATCH_READBACK_MISMATCH id=${item.entry.id}`);
-					}
-				}
+				const persisted = await persistBatchWithConflictHandlingV1({
+					items: needsEmbedding.map((item) => ({ ...item, expectedTruncated: truncationById.get(item.entry.id) })),
+					fetchFreshRows: async (items: any[]) => {
+						const rows = await fetchRows(items.map((item) => item.entry), true);
+						const fresh = await validateBatch(items.map((item) => item.entry), rows);
+						return new Map(fresh.map((item: any) => [item.entry.id, item.row]));
+					},
+					insertRow: async (item: any, current: any) => {
+						if (current?.target_present) return 0;
+						const vector = vectorById.get(item.entry.id);
+						if (!vector) throw new Error(`EG2_BATCH_VECTOR_MISSING id=${item.entry.id}`);
+						const literal = `[${vector.join(',')}]`;
+						const result = await client.query(
+							`INSERT INTO codebase_chunk_eg2_embeddings
+							   (source_id, relative_path, domain, content_hash, representation_id, model_revision, embedding, input_sha256, input_truncated)
+							 VALUES ($1, $2, $3, $4, $5, $6, $7::halfvec, $8, $9)
+							 ON CONFLICT (source_id, representation_id, model_revision) DO NOTHING`,
+							[item.entry.id, current.relative_path, current.domain, current.content_hash,
+							 representationId, modelRevision, literal, item.inputSha256, item.expectedTruncated],
+						);
+						return result.rowCount ?? 0;
+					},
+					readbackBatch: async (items: any[]) => {
+						const rows = await fetchRows(items.map((item) => item.entry), true);
+						const checked = await validateBatch(items.map((item) => item.entry), rows);
+						return new Map(checked.map((item: any) => [item.entry.id, item.row]));
+					},
+				});
+				counts.inserted += persisted.inserted;
+				counts.alreadyPresent += persisted.alreadyPresent;
 				await client.query('COMMIT');
 				gpuRun.insertedRows = counts.inserted;
 				saveGpuRun();
@@ -379,16 +520,18 @@ try {
 			mkdirSync(path.dirname(checkpointPath), { recursive: true });
 			writeFileSync(checkpointPath, JSON.stringify({ ...identity, lastId: batch.at(-1)!.id, ...(gpuRunPath ? { gpuRunPath } : {}), updatedAt: new Date().toISOString() }) + '\n');
 		}
-		if ((offset + batch.length) % 128 === 0 || offset + batch.length === entries.length) {
+		if ((offset + batch.length) % 128 === 0 || offset + batch.length === workEntries.length) {
 			const elapsed = Date.now() - startedAt;
 			console.log(JSON.stringify({ progress: Math.min(offset + batch.length, entries.length), total: entries.length, elapsedMs: elapsed }));
 		}
 	}
-	if (!applyWrites) await client.query('ROLLBACK');
+	if (!applyWrites || entries.length === 0) await client.query('ROLLBACK');
 	const receipt = {
 		schema: 'atlas.eg2-challenger-index-batch.v2',
 		mode: applyWrites ? 'APPLY' : checkWorker ? 'CHECK_WORKER' : 'DRY_RUN',
-		acceptanceStatus: gpuRun?.embedRequests > 0 ? 'PENDING_GPU_VERIFICATION' : 'NOT_APPLICABLE',
+		acceptanceStatus: zeroWorkResult.zeroWork
+			? zeroWorkResult.acceptanceStatus
+			: (gpuRun?.embedRequests > 0 ? 'PENDING_GPU_VERIFICATION' : 'NOT_APPLICABLE'),
 		gpuRunPath: gpuRunPath ? path.relative(repoRoot, gpuRunPath) : null,
 		recipe,
 		generatedAt: new Date().toISOString(),
@@ -404,6 +547,17 @@ try {
 		canonicalAuthority: false,
 		writesPerformed: applyWrites && counts.inserted > 0,
 		counts,
+		timingMs,
+		cpuComparison: cpuWorkerInstanceId === null ? null : {
+			referenceModelId, cpuWorkerInstanceId, cpuModelSha256,
+			count: comparison.count, threshold: guards.config.parityMinCosine,
+			minimumCosine: comparison.count ? comparison.minimumCosine : null,
+			meanCosine: comparison.count ? comparison.sumCosine / comparison.count : null,
+			belowThreshold: comparison.belowThreshold,
+			belowThresholdTruncated: comparison.belowThresholdTruncated,
+			outliers: comparisonOutliers,
+			status: comparison.count === counts.selected && comparison.count > 0 && comparison.belowThreshold === 0 ? 'PASS' : 'FAIL',
+		},
 		elapsedMs: Date.now() - startedAt,
 	};
 	const outDir = path.join(repoRoot, '.tmp', 'review');

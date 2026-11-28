@@ -12,6 +12,7 @@ from python.atlas_step1_pfb1_router_v1 import (
     Step1PackRequest,
     pack_step1_pfb1,
     propose_query_intent,
+    _obo_query_proposal_v1,
     router as step1_pfb1_router,
 )
 
@@ -52,5 +53,16 @@ def test_step1_query_intent_proposal():
     assert res["intent"] == "code_retrieval"
     assert res["domain_candidates"][0]["concept_id"] == "ATLASLANG:cuda_cpp"
     assert res["domain_candidates"][0]["authority"] == "PROPOSAL_ONLY"
+    assert res["obo_taxonomy_proposal"]["status"] == "PROPOSED"
+    assert res["obo_taxonomy_proposal"]["canonicalAuthority"] is False
+    assert res["obo_taxonomy_proposal"]["advisoryOnly"] is True
     assert res["symbol_filters"]["kinds"] == ["function"]
     assert "CALLS" in res["symbol_filters"]["operations"]
+
+
+def test_step1_obo_proposal_fails_closed_when_ontology_is_missing(monkeypatch):
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_ROOT", ".tmp/nonexistent-obo-root")
+    result = _obo_query_proposal_v1("qdrant retrieval")
+    assert result["status"] == "UNAVAILABLE"
+    assert result["canonicalAuthority"] is False
+    assert result["advisoryOnly"] is True

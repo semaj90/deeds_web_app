@@ -82,7 +82,9 @@ async function queryTurboVec(vec128, k) {
     });
     if (!res.ok) return { ids: [], ms: performance.now() - t0, error: `HTTP_${res.status}` };
     const json = await res.json();
-    const ids = (json.results || json.hits || []).map((r) => String(r.id ?? r.chunk_id ?? '')).filter(Boolean);
+    const ids = Array.isArray(json.ids)
+      ? json.ids.map((id) => String(id)).filter(Boolean)
+      : (json.results || json.hits || []).map((r) => String(r.id ?? r.chunk_id ?? '')).filter(Boolean);
     return { ids, ms: performance.now() - t0, error: null };
   } catch (err) {
     return { ids: [], ms: performance.now() - t0, error: err instanceof Error ? err.message : String(err) };

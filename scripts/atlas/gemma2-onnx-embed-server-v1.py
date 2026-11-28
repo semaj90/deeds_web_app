@@ -292,6 +292,14 @@ def health() -> dict:
         "fallback_to_cpu": ORT_FALLBACK_TO_CPU,
         "fallback_used": fallback_used,
         "mixed_provider_session": mixed_provider_session,
+        # Session provider lists and HTTP success do not prove node placement.
+        # Only a parsed ORT Node-event profile can establish actual execution.
+        "gpu_execution_proven": False,
+        "execution_proof_status": "PROFILE_REQUIRED" if ORT_PROVIDER_MODE != "cpu" else "CPU_REFERENCE_MODE",
+        "cpu_operator_events": None,
+        "gpu_operator_events": None,
+        "jit_cache_proven": False,
+        "cutover_eligible": False,
         "requested_providers": _requested_providers,
         "providers": _providers,
         "available_providers": ort.get_available_providers(),

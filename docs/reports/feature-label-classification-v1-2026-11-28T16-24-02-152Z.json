@@ -1,0 +1,71 @@
+{
+  "schema": "atlas.feature-label-classification-run.v1",
+  "createdAt": "2026-11-28T16:24:02.368Z",
+  "canonicalAuthority": false,
+  "writesPerformed": false,
+  "database": {
+    "port": 5432,
+    "db": "legal_ai_db"
+  },
+  "classifierRevision": "feature-label-path-rules-v1",
+  "registrySignature": "4725c6299eed752e",
+  "packets": 61718,
+  "byStatus": {
+    "EXCLUDED": 39200,
+    "PROPOSED": 12406,
+    "UNRESOLVED": 9454,
+    "AMBIGUOUS": 658
+  },
+  "exclusions": {
+    "NOT_SOURCE_OR_DOC": 13940,
+    "BUILD_OR_VENDOR": 13341,
+    "BACKUP_LOG_OR_SCRATCH": 9545,
+    "THIRD_PARTY_TREE": 2373,
+    "MISSING_SOURCE_REF": 1
+  },
+  "inScopePackets": 22518,
+  "inScopeUniqueSources": 22518,
+  "proposedByKey": {
+    "api-route": 2948,
+    "ui-component": 2197,
+    "retrieval": 1626,
+    "agent": 1206,
+    "evidence": 1165,
+    "graph": 1150,
+    "database": 1099,
+    "cache": 871,
+    "svelte-realtime": 111,
+    "svelte-inspector": 20,
+    "symbol": 13
+  },
+  "proposedByTier": {
+    "TOPIC": 6733,
+    "GENERIC_ROLE": 3349,
+    "LABEL_TEXT_ONLY": 2231,
+    "SPECIFIC_ROLE": 93
+  },
+  "stratumPopulation": {
+    "UNRESOLVED": 9454,
+    "PROPOSED:api-route": 2948,
+    "PROPOSED:ui-component": 2197,
+    "PROPOSED:retrieval": 1626,
+    "PROPOSED:agent": 1206,
+    "PROPOSED:evidence": 1165,
+    "PROPOSED:graph": 1150,
+    "PROPOSED:database": 1099,
+    "PROPOSED:cache": 871,
+    "AMBIGUOUS": 658,
+    "PROPOSED:svelte-realtime": 111,
+    "PROPOSED:svelte-inspector": 20,
+    "PROPOSED:symbol": 13
+  },
+  "reviewSample": {
+    "rows": 473,
+    "perStratum": 40,
+    "seed": "feature-label-review-2026-11-28",
+    "sampleManifestSha256": "sha256:37d0a32a193ae07f2a3d71a7d9ce87b61031dde9a2f13a26da35edd7201816ea"
+  },
+  "proposalsSha256": "sha256:3b871d21b25f917c932f3d393047c783c52eddc4e7f4feff87f835b447d448eb",
+  "runDir": ".tmp/atlas/feature-label-classification-v1/2026-11-28T16-24-02-152Z",
+  "accuracy": "NOT_MEASURED: no integrity-checked human review exists"
+}

@@ -24,9 +24,10 @@ const demoRoleValues = [
 ] as const;
 
 const demoLoginSchema = z.object({
-  email: z.string().email().max(255).optional().default(DEMO_EMAIL),
+  // Only the dedicated demo account: this handler resets the password and role of the account it names.
+  email: z.literal(DEMO_EMAIL).optional().default(DEMO_EMAIL),
   role: z.enum(demoRoleValues).optional().default('admin'),
-});
+}).strict();
 
 type DemoLoginInput = z.infer<typeof demoLoginSchema>;
 

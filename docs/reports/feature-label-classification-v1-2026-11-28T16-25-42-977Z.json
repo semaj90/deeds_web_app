@@ -1,0 +1,72 @@
+{
+  "schema": "atlas.feature-label-classification-run.v1",
+  "createdAt": "2026-11-28T16:25:43.238Z",
+  "canonicalAuthority": false,
+  "writesPerformed": false,
+  "database": {
+    "port": 5432,
+    "db": "legal_ai_db"
+  },
+  "classifierRevision": "feature-label-path-rules-v1",
+  "registrySignature": "4725c6299eed752e",
+  "packets": 61718,
+  "byStatus": {
+    "EXCLUDED": 47589,
+    "PROPOSED": 7327,
+    "UNRESOLVED": 6303,
+    "AMBIGUOUS": 499
+  },
+  "exclusions": {
+    "NOT_SOURCE_OR_DOC": 14122,
+    "BUILD_OR_VENDOR": 13156,
+    "BACKUP_LOG_OR_SCRATCH": 10714,
+    "GENERATED_MIRROR": 7224,
+    "THIRD_PARTY_TREE": 2372,
+    "MISSING_SOURCE_REF": 1
+  },
+  "inScopePackets": 14129,
+  "inScopeUniqueSources": 14129,
+  "proposedByKey": {
+    "ui-component": 1686,
+    "api-route": 1097,
+    "retrieval": 1072,
+    "database": 881,
+    "agent": 794,
+    "graph": 681,
+    "evidence": 582,
+    "cache": 453,
+    "svelte-realtime": 48,
+    "svelte-inspector": 20,
+    "symbol": 13
+  },
+  "proposedByTier": {
+    "TOPIC": 4237,
+    "GENERIC_ROLE": 2408,
+    "LABEL_TEXT_ONLY": 634,
+    "SPECIFIC_ROLE": 48
+  },
+  "stratumPopulation": {
+    "UNRESOLVED": 6303,
+    "PROPOSED:ui-component": 1686,
+    "PROPOSED:api-route": 1097,
+    "PROPOSED:retrieval": 1072,
+    "PROPOSED:database": 881,
+    "PROPOSED:agent": 794,
+    "PROPOSED:graph": 681,
+    "PROPOSED:evidence": 582,
+    "AMBIGUOUS": 499,
+    "PROPOSED:cache": 453,
+    "PROPOSED:svelte-realtime": 48,
+    "PROPOSED:svelte-inspector": 20,
+    "PROPOSED:symbol": 13
+  },
+  "reviewSample": {
+    "rows": 473,
+    "perStratum": 40,
+    "seed": "feature-label-review-2026-11-28",
+    "sampleManifestSha256": "sha256:511b7a156f6db82294493aa679593dc3696aa878c18ef2df9196b6ddac692a6b"
+  },
+  "proposalsSha256": "sha256:24e26762c4c8be4131e578ffc97ee89eaf2bea249a1295ed6e53f54d63535195",
+  "runDir": ".tmp/atlas/feature-label-classification-v1/2026-11-28T16-25-42-977Z",
+  "accuracy": "NOT_MEASURED: no integrity-checked human review exists"
+}

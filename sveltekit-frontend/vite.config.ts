@@ -194,7 +194,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       strictPort: true,
-      host: '0.0.0.0',
+      // This computer only: DEV_BYPASS_AUTH makes every request that reaches this port an admin.
+      // Set DEV_BIND_HOST to expose it deliberately, with the bypass off.
+      host: process.env.DEV_BIND_HOST || '127.0.0.1',
       allowedHosts: ['host.docker.internal', 'localhost', '127.0.0.1'],
       // Same isolation headers as hooks.server.ts. Vite serves /src/**/*.worker.ts itself
       // (before SvelteKit hooks run); without COEP a page that sets require-corp blocks the

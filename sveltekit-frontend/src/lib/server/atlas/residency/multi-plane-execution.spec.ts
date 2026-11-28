@@ -345,6 +345,19 @@ describe('Section 9 — Multi-Plane Projection, Transport & Bounded Agentic Exec
         expectedTopologyRevision: tileIndex.topologyRevision,
         radius: 8,
       })).toThrow(/exceeds 65536 coordinate probes/);
+      get.mockClear();
+      expect(() => queryNearbyTileCandidates({ x: 1, y: 2, z: 0, w: 0 }, tileIndex, {
+        expectedTopologyRevision: tileIndex.topologyRevision,
+        radius: 1,
+        maxCoordinateProbes: 80,
+      })).toThrow(/exceeds 80 coordinate probes/);
+      expect(get).not.toHaveBeenCalled();
+      expect(() => queryNearbyTileCandidates({ x: 1, y: 2, z: 0, w: 0 }, tileIndex, {
+        expectedTopologyRevision: tileIndex.topologyRevision,
+        tileSize: 0.5,
+      })).toThrow(/tile size does not match topology revision/);
+      expect(() => buildTopologyTileIndexV1([tiles[0]!, tiles[0]!]))
+        .toThrow(/duplicate topology candidate/);
     });
 
     it('matches an exact coordinate scan across deterministic multi-query fixtures', () => {

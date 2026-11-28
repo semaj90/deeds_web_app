@@ -4,13 +4,26 @@ import { ComputePool } from '$lib/server/workers/compute-pool.js';
 import { scoreHamming128ProposalV1 } from './hamming128-proposal-v1.js';
 
 const workspaceRevision = 'sha256:workspace-fixture';
+const semanticRevision = 'eg2:artifact-fixture-v1';
+const semanticBinding = {
+  representationId: 'semantic_768' as const,
+  family: 'EMBEDDINGGEMMA_MRL' as const,
+  dimensions: 768,
+  modelRevision: semanticRevision,
+  projectionKind: 'NONE' as const,
+  sourceRepresentationId: null,
+  projectionRevision: null,
+  normalized: true as const,
+  available: true,
+  availabilityReason: null,
+};
 const ordinalMap = materializeCandidateOrdinalMap({
   candidateSnapshotRevision: 'snapshot:fixture-v1',
   workspaceRevision,
   producerRevision: 'producer:fixture-v1',
   candidates: [
-    { canonicalId: 'chunk:b', packetKey: 'packet:b', sourceRef: 'src/b.ts', treeNodeId: null, symbolVersionId: null, workspaceRevision, sourceRevision: 'sha256:source-b', graphRevision: null, semanticRevision: 'semantic:v1', degradedIdentity: false, evidenceRefs: [], representationBindings: [] },
-    { canonicalId: 'chunk:a', packetKey: 'packet:a', sourceRef: 'src/a.ts', treeNodeId: null, symbolVersionId: null, workspaceRevision, sourceRevision: 'sha256:source-a', graphRevision: null, semanticRevision: 'semantic:v1', degradedIdentity: false, evidenceRefs: [], representationBindings: [] },
+    { canonicalId: 'chunk:b', packetKey: 'packet:b', sourceRef: 'src/b.ts', treeNodeId: null, symbolVersionId: null, workspaceRevision, sourceRevision: 'sha256:source-b', graphRevision: null, semanticRevision, degradedIdentity: false, evidenceRefs: [], representationBindings: [semanticBinding] },
+    { canonicalId: 'chunk:a', packetKey: 'packet:a', sourceRef: 'src/a.ts', treeNodeId: null, symbolVersionId: null, workspaceRevision, sourceRevision: 'sha256:source-a', graphRevision: null, semanticRevision, degradedIdentity: false, evidenceRefs: [], representationBindings: [semanticBinding] },
   ],
 });
 
@@ -27,11 +40,12 @@ describe('scoreHamming128ProposalV1', () => {
     const result = await scoreHamming128ProposalV1({
       computePool: { run } as any,
       ordinalMap,
+      semanticRevision,
       representationRevision: 'sign-bitset128:fixture-v1',
       querySignature: new Uint8Array(16),
       candidateSignatures: [
-        { candidateOrdinal: 1, signature: new Uint8Array(16).fill(2) },
-        { candidateOrdinal: 0, signature: new Uint8Array(16).fill(1) },
+        { candidateOrdinal: 1, semanticRevision, signature: new Uint8Array(16).fill(2) },
+        { candidateOrdinal: 0, semanticRevision, signature: new Uint8Array(16).fill(1) },
       ],
     });
 
@@ -51,18 +65,19 @@ describe('scoreHamming128ProposalV1', () => {
     const input = {
       computePool: { run } as any,
       ordinalMap,
+      semanticRevision,
       representationRevision: 'sign-bitset128:fixture-v1',
       querySignature: new Uint8Array(16),
       candidateSignatures: [
-        { candidateOrdinal: 0, signature: new Uint8Array(16) },
-        { candidateOrdinal: 0, signature: new Uint8Array(16) },
+        { candidateOrdinal: 0, semanticRevision, signature: new Uint8Array(16) },
+        { candidateOrdinal: 0, semanticRevision, signature: new Uint8Array(16) },
       ],
     };
 
     await expect(scoreHamming128ProposalV1(input)).rejects.toThrow('HAMMING128_DUPLICATE_CANDIDATE_ORDINAL');
     await expect(scoreHamming128ProposalV1({
       ...input,
-      candidateSignatures: [{ candidateOrdinal: 2, signature: new Uint8Array(16) }],
+      candidateSignatures: [{ candidateOrdinal: 2, semanticRevision, signature: new Uint8Array(16) }],
     })).rejects.toThrow('HAMMING128_ORDINAL_OUTSIDE_MAP');
     expect(run).not.toHaveBeenCalled();
   });
@@ -73,6 +88,7 @@ describe('scoreHamming128ProposalV1', () => {
     await expect(scoreHamming128ProposalV1({
       computePool: { run } as any,
       ordinalMap: corrupted,
+      semanticRevision,
       representationRevision: 'sign-bitset128:fixture-v1',
       querySignature: new Uint8Array(16),
       candidateSignatures: [],
@@ -86,11 +102,12 @@ describe('scoreHamming128ProposalV1', () => {
       const result = await scoreHamming128ProposalV1({
         computePool,
         ordinalMap,
+        semanticRevision,
         representationRevision: 'sign-bitset128:fixture-v1',
         querySignature: new Uint8Array(16),
         candidateSignatures: [
-          { candidateOrdinal: 1, signature: new Uint8Array(16).fill(255) },
-          { candidateOrdinal: 0, signature: new Uint8Array(16).fill(1) },
+          { candidateOrdinal: 1, semanticRevision, signature: new Uint8Array(16).fill(255) },
+          { candidateOrdinal: 0, semanticRevision, signature: new Uint8Array(16).fill(1) },
         ],
       });
 
@@ -100,5 +117,37 @@ describe('scoreHamming128ProposalV1', () => {
     } finally {
       await computePool.dispose();
     }
+  });
+
+  it('filters by bounded radius and returns deterministic distance Top-K', async () => {
+    const run = vi.fn(async (_type: string, payload: any) => ({
+      schema: 'atlas.hamming128.worker-result.v1', authority: 'PROPOSAL_ONLY', backend: 'SCALAR',
+      candidateOrdinals: payload.candidateOrdinals,
+      distances: new Uint16Array([7, 2]),
+    }));
+    const result = await scoreHamming128ProposalV1({
+      computePool: { run } as any,
+      ordinalMap,
+      semanticRevision,
+      representationRevision: 'sign-bitset128:fixture-v1',
+      querySignature: new Uint8Array(16),
+      candidateSignatures: [
+        { candidateOrdinal: 1, semanticRevision, signature: new Uint8Array(16) },
+        { candidateOrdinal: 0, semanticRevision, signature: new Uint8Array(16) },
+      ],
+      maxDistance: 4,
+      topK: 1,
+    });
+    expect(result.rows.map((row) => [row.candidateOrdinal, row.hammingDistance])).toEqual([[1, 2]]);
+  });
+
+  it('rejects semantic revision mismatches before worker execution', async () => {
+    const run = vi.fn();
+    await expect(scoreHamming128ProposalV1({
+      computePool: { run } as any, ordinalMap, semanticRevision,
+      representationRevision: 'sign-bitset128:fixture-v1', querySignature: new Uint8Array(16),
+      candidateSignatures: [{ candidateOrdinal: 0, semanticRevision: 'eg1:legacy', signature: new Uint8Array(16) }],
+    })).rejects.toThrow();
+    expect(run).not.toHaveBeenCalled();
   });
 });

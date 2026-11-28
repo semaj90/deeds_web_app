@@ -4,11 +4,14 @@
 import { json } from '@sveltejs/kit';
 import pg from 'pg';
 import type { RequestHandler } from './$types';
+import { requireAdmin } from '$lib/server/auth-utils.js';
 import { getDatabaseUrl } from '$lib/config/env.server.js';
 
 const { Pool } = pg;
 
-export const GET: RequestHandler = async () => {
+export const GET: RequestHandler = async (event) => {
+	// Outside /api, so the shared access gate does not cover this route.
+	requireAdmin(event);
 	try {
     const pool = new Pool({ connectionString: getDatabaseUrl() });
     const result = await pool.query(`

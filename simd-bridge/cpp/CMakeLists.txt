@@ -373,12 +373,15 @@ set(ADDON_SOURCES
   tree_ensemble.cc
   manifold_interpolate.cc
   nes_lut_avx2.cc
+  rotate4d_avx512.cc
 )
 
 if(MSVC)
   set_source_files_properties(nes_lut_avx2.cc PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+  set_source_files_properties(rotate4d_avx512.cc PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
 else()
   set_source_files_properties(nes_lut_avx2.cc PROPERTIES COMPILE_OPTIONS "-mavx2")
+  set_source_files_properties(rotate4d_avx512.cc PROPERTIES COMPILE_OPTIONS "-mavx512f")
 endif()
 
 if(EXISTS "${SIMDJSON_SRC}")

@@ -36,9 +36,9 @@ using napi_valuetype       = int32_t;
 using napi_typedarray_type = int32_t;
 using napi_finalize        = void(*)(napi_env env, void* finalize_data, void* finalize_hint);
 
-enum : uint8_t { napi_ok = 0, napi_generic_failure = 1 };
-enum : uint8_t { napi_string = 1 };
-enum : uint8_t { napi_int8_array = 0, napi_uint8_array = 1, napi_int32_array = 5, napi_uint32_array = 6, napi_float32_array = 7 };
+enum : int32_t { napi_ok = 0, napi_generic_failure = 9 };
+enum : int32_t { napi_string = 4 };
+enum : int32_t { napi_int8_array = 0, napi_uint8_array = 1, napi_int32_array = 5, napi_uint32_array = 6, napi_float32_array = 7 };
 
 #define NAPI_AUTO_LENGTH ((size_t)-1)
 
@@ -52,6 +52,7 @@ napi_status napi_get_value_int32(napi_env, napi_value, int32_t*);
 napi_status napi_get_value_double(napi_env, napi_value, double*);
 napi_status napi_create_int32(napi_env, int32_t, napi_value*);
 napi_status napi_create_double(napi_env, double, napi_value*);
+napi_status napi_create_string_utf8(napi_env, const char*, size_t, napi_value*);
 napi_status napi_create_function(napi_env, const char*, size_t, napi_value(*)(napi_env, napi_callback_info), void*, napi_value*);
 napi_status napi_set_named_property(napi_env, napi_value, const char*, napi_value);
 napi_status napi_get_typedarray_info(napi_env, napi_value, napi_typedarray_type*, size_t*, void**, napi_value*, size_t*);
@@ -91,6 +92,37 @@ extern "C" bool nes_lut_match_mask_avx2_tu(
     std::size_t k,
     std::uint32_t* out);
 
+extern "C" bool batch_cosine_dot_norm_avx2_tu(
+    const float* q,
+    const float* row,
+    std::int32_t dim,
+    double* out_dot,
+    double* out_row_norm_sq);
+
+extern "C" void rotate4d_quaternions_avx2_tu(
+    const float* vectors4d,
+    const float* qL,
+    const float* qR,
+    std::int32_t n,
+    float* out4d);
+extern "C" void rotate4d_quaternions_avx512_tu(
+    const float* vectors4d, const float* qL, const float* qR, std::int32_t n, float* out4d);
+
+static void rotate4d_quaternions_scalar_reference(
+    const float* vectors4d, const float* qL, const float* qR, std::int32_t n, float* out4d) {
+  const double lw=qL[0],lx=qL[1],ly=qL[2],lz=qL[3],rw=qR[0],rx=-qR[1],ry=-qR[2],rz=-qR[3];
+  for(std::int32_t i=0;i<n;++i) {
+    const float* v=vectors4d+static_cast<size_t>(i)*4; const double x=v[0],y=v[1],z=v[2],w=v[3];
+    const double tw=lw*x-lx*y-ly*z-lz*w,tx=lw*y+lx*x+ly*w-lz*z;
+    const double ty=lw*z-lx*w+ly*x+lz*y,tz=lw*w+lx*z-ly*y+lz*x;
+    float* o=out4d+static_cast<size_t>(i)*4;
+    o[0]=static_cast<float>(tw*rw-tx*rx-ty*ry-tz*rz);
+    o[1]=static_cast<float>(tw*rx+tx*rw+ty*rz-tz*ry);
+    o[2]=static_cast<float>(tw*ry-tx*rz+ty*rw+tz*rx);
+    o[3]=static_cast<float>(tw*rz+tx*ry-ty*rx+tz*rw);
+  }
+}
+
 static bool nes_lut_runtime_supports_avx2() {
   static const bool supported = []() -> bool {
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
@@ -106,6 +138,28 @@ static bool nes_lut_runtime_supports_avx2() {
     return (info[1] & (1 << 5)) != 0;
 #elif defined(__x86_64__) || defined(__i386__)
     return __builtin_cpu_supports("avx2");
+#else
+    return false;
+#endif
+  }();
+  return supported;
+}
+
+static bool nes_lut_runtime_supports_avx512f() {
+  static const bool supported = []() -> bool {
+#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+    int info[4] = {0, 0, 0, 0};
+    __cpuid(info, 0);
+    if (info[0] < 7) return false;
+    __cpuid(info, 1);
+    const bool osxsave = (info[2] & (1 << 27)) != 0;
+    const bool avx     = (info[2] & (1 << 28)) != 0;
+    if (!osxsave || !avx) return false;
+    if ((_xgetbv(0) & 0xE6) != 0xE6) return false;
+    __cpuidex(info, 7, 0);
+    return (info[1] & (1 << 16)) != 0;
+#elif defined(__x86_64__) || defined(__i386__)
+    return __builtin_cpu_supports("avx512f");
 #else
     return false;
 #endif
@@ -154,7 +208,7 @@ static ExportBackendClassification classifyExportBackend(
     return {"cpu_fallback", "host_counter_control_only"};
   }
 
-  if (exportNameIn(name, {"graphBFS", "graphBFSExtended", "graphAStar", "graphGreedySearch", "traverseAstLinkedList", "forestPredict", "slerpEmbeddings", "manifoldInterpolate4D", "matchNesLutMask", "nesLutSupportsAvx2", "batchCosineTopKMasked"})) {
+  if (exportNameIn(name, {"graphBFS", "graphBFSExtended", "graphAStar", "graphGreedySearch", "traverseAstLinkedList", "forestPredict", "slerpEmbeddings", "manifoldInterpolate4D", "matchNesLutMask", "nesLutSupportsAvx2", "batchCosineTopKMasked", "rotate4dQuaternions", "hilbert4dEncode", "hammingRangeFilter"})) {
     return {"cpu_reference", "bounded_graph_search_and_manifold_interpolation"};
   }
 
@@ -914,8 +968,8 @@ static napi_value BatchCosineTopKWrapper(napi_env env, napi_callback_info info) 
 // in activeMask (LSB-first Uint32Array matching matchNesLutMask / PFB1), skipping
 // intermediate gathered Float32Array copies and optionally reusing caller buffers.
 static napi_value BatchCosineTopKMaskedWrapper(napi_env env, napi_callback_info info) {
-  size_t argc = 8;
-  napi_value argv[8];
+  size_t argc = 9;
+  napi_value argv[9];
   napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
   if (argc < 6) {
     return throw_type_error(env, "batchCosineTopKMasked(query, corpus, n, dim, k, activeMask, outIndices?, outScores?)");
@@ -988,17 +1042,26 @@ static napi_value BatchCosineTopKMaskedWrapper(napi_env env, napi_callback_info 
   };
   size_t topk_count = 0;
   int32_t evaluated = 0;
+  int32_t force_scalar_flag = 0;
+  const bool force_scalar = (argc >= 9 && napi_get_value_int32(env, argv[8], &force_scalar_flag) == napi_ok && force_scalar_flag != 0);
+  const bool use_avx2 = !force_scalar && nes_lut_runtime_supports_avx2() && dim >= 8;
 
   for (int32_t i = 0; i < n; ++i) {
     if (((mask[i >> 5] >> (i & 31)) & 1u) == 0u) continue;
     ++evaluated;
     const float* row = corpus + static_cast<size_t>(i) * static_cast<size_t>(dim);
     double dot = 0.0, r_norm_sq = 0.0;
-    for (int32_t d = 0; d < dim; ++d) {
-      const double rv = row[d];
-      if (!std::isfinite(rv)) return throw_type_error(env, "query and active corpus values must be finite");
-      dot += static_cast<double>(q[d]) * rv;
-      r_norm_sq += rv * rv;
+    if (use_avx2) {
+      if (!batch_cosine_dot_norm_avx2_tu(q, row, dim, &dot, &r_norm_sq)) {
+        return throw_type_error(env, "query and active corpus values must be finite");
+      }
+    } else {
+      for (int32_t d = 0; d < dim; ++d) {
+        const double rv = row[d];
+        if (!std::isfinite(rv)) return throw_type_error(env, "query and active corpus values must be finite");
+        dot += static_cast<double>(q[d]) * rv;
+        r_norm_sq += rv * rv;
+      }
     }
     if (!std::isfinite(r_norm_sq) || r_norm_sq <= 0.0) {
       return throw_type_error(env, "active corpus vector must have a finite non-zero norm");
@@ -1062,7 +1125,7 @@ static napi_value BatchCosineTopKMaskedWrapper(napi_env env, napi_callback_info 
   napi_create_object(env, &result);
   napi_create_int32(env, static_cast<int32_t>(out_count), &count_val);
   napi_create_int32(env, evaluated, &eval_val);
-  napi_create_string_utf8(env, "cpu_masked_bitset", NAPI_AUTO_LENGTH, &backend_val);
+  napi_create_string_utf8(env, (use_avx2 && evaluated > 0) ? "cpu_masked_bitset_avx2" : "cpu_masked_bitset", NAPI_AUTO_LENGTH, &backend_val);
   napi_set_named_property(env, result, "indices", indices_val);
   napi_set_named_property(env, result, "scores", scores_val);
   napi_set_named_property(env, result, "count", count_val);
@@ -2589,6 +2652,214 @@ static napi_value MatchNesLutMaskWrapper(napi_env env, napi_callback_info info) 
   return result;
 }
 
+// ── rotate4dQuaternions(vectors4d, qL4, qR4, n, inverse?, forceScalar?, backendOverride?) ──
+static napi_value Rotate4dQuaternionsWrapper(napi_env env, napi_callback_info info) {
+  size_t argc = 7;
+  napi_value argv[7];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc < 4) return throw_type_error(env, "rotate4dQuaternions(vectors4d, qL4, qR4, n, inverse?, forceScalar?, backendOverride?)");
+
+  napi_typedarray_type vt, lt, rt;
+  size_t vlen = 0, llen = 0, rlen = 0;
+  void *vd = nullptr, *ld = nullptr, *rd = nullptr;
+  int32_t n = 0;
+  int32_t inverse_flag = 0, scalar_flag = 0, backend_override = 0;
+  const bool inverse = (argc >= 5 && napi_get_value_int32(env, argv[4], &inverse_flag) == napi_ok && inverse_flag != 0);
+  const bool force_scalar = (argc >= 6 && napi_get_value_int32(env, argv[5], &scalar_flag) == napi_ok && scalar_flag != 0);
+  if (argc >= 7 && napi_get_value_int32(env, argv[6], &backend_override) != napi_ok) return throw_type_error(env,"rotate4dQuaternions: backendOverride must be 0, 1, 2, or 3");
+  if (force_scalar) backend_override=1;
+  if (backend_override<0 || backend_override>3) return throw_type_error(env,"rotate4dQuaternions: backendOverride must be 0, 1, 2, or 3");
+  if (napi_get_typedarray_info(env, argv[0], &vt, &vlen, &vd, nullptr, nullptr) != napi_ok || vt != napi_float32_array ||
+      napi_get_typedarray_info(env, argv[1], &lt, &llen, &ld, nullptr, nullptr) != napi_ok || lt != napi_float32_array ||
+      napi_get_typedarray_info(env, argv[2], &rt, &rlen, &rd, nullptr, nullptr) != napi_ok || rt != napi_float32_array ||
+      napi_get_value_int32(env, argv[3], &n) != napi_ok || n < 0 || llen < 4 || rlen < 4 ||
+      vlen < static_cast<size_t>(n) * 4) {
+    return throw_type_error(env, "rotate4dQuaternions: invalid Float32Array or n");
+  }
+  void* out_ptr = nullptr;
+  napi_value out_ab, out_ta;
+  const size_t out_count = static_cast<size_t>(n) * 4;
+  if (create_pooled_ab(env, std::max<size_t>(1, out_count) * sizeof(float), &out_ptr, &out_ab) != napi_ok) {
+    return throw_error(env, "rotate4dQuaternions: allocation failed");
+  }
+  if (n > 0) {
+    const float* lraw = static_cast<const float*>(ld);
+    const float* rraw = static_cast<const float*>(rd);
+    double lnorm=0.0,rnorm=0.0;
+    for(int i=0;i<4;++i) {
+      if(!std::isfinite(lraw[i]) || !std::isfinite(rraw[i])) return throw_type_error(env,"rotate4dQuaternions: quaternion must be finite");
+      lnorm+=static_cast<double>(lraw[i])*lraw[i]; rnorm+=static_cast<double>(rraw[i])*rraw[i];
+    }
+    if(std::abs(lnorm-1.0)>1e-4 || std::abs(rnorm-1.0)>1e-4) return throw_type_error(env,"rotate4dQuaternions: SO4 quaternions must be unit length");
+    const float* ql=lraw; const float* qr=rraw; float ql_inv[4],qr_inv[4];
+    if (inverse) {
+      ql_inv[0]=lraw[0]; qr_inv[0]=rraw[0];
+      for(int i=1;i<4;++i){ ql_inv[i]=-lraw[i]; qr_inv[i]=-rraw[i]; }
+      ql=ql_inv; qr=qr_inv;
+    }
+    const float* input=static_cast<const float*>(vd); float* output=static_cast<float*>(out_ptr);
+    if(backend_override==1) rotate4d_quaternions_scalar_reference(input,ql,qr,n,output);
+    else if(backend_override==2) {
+      if(!nes_lut_runtime_supports_avx2()) return throw_error(env,"rotate4dQuaternions: AVX2 backend unavailable");
+      rotate4d_quaternions_avx2_tu(input,ql,qr,n,output);
+    } else if(backend_override==3) {
+      if(!nes_lut_runtime_supports_avx512f()) return throw_error(env,"rotate4dQuaternions: AVX512F backend unavailable");
+      rotate4d_quaternions_avx512_tu(input,ql,qr,n,output);
+    } else if(nes_lut_runtime_supports_avx512f()) rotate4d_quaternions_avx512_tu(input,ql,qr,n,output);
+    else if(nes_lut_runtime_supports_avx2()) rotate4d_quaternions_avx2_tu(input,ql,qr,n,output);
+    else rotate4d_quaternions_scalar_reference(input,ql,qr,n,output);
+  }
+  napi_create_typedarray(env, napi_float32_array, out_count, out_ab, 0, &out_ta);
+  return out_ta;
+}
+
+static napi_value Rotate4dBackendInfoWrapper(napi_env env, napi_callback_info) {
+  napi_value result, backend, avx2, avx512;
+  napi_create_object(env,&result);
+  const char* name=nes_lut_runtime_supports_avx512f()?"AVX512F":(nes_lut_runtime_supports_avx2()?"AVX2":"SCALAR");
+  napi_create_string_utf8(env,name,NAPI_AUTO_LENGTH,&backend);
+  napi_create_int32(env,nes_lut_runtime_supports_avx2()?1:0,&avx2);
+  napi_create_int32(env,nes_lut_runtime_supports_avx512f()?1:0,&avx512);
+  napi_set_named_property(env,result,"backend",backend);
+  napi_set_named_property(env,result,"avx2Capable",avx2);
+  napi_set_named_property(env,result,"avx512fCapable",avx512);
+  return result;
+}
+
+// ── hilbert4dEncode(coords4d, n, bitsPerDim) -> Uint32Array[n*2] ─────
+static napi_value Hilbert4dEncodeWrapper(napi_env env, napi_callback_info info) {
+  size_t argc = 3;
+  napi_value argv[3];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc < 3) return throw_type_error(env, "hilbert4dEncode(coords4d, n, bitsPerDim)");
+
+  napi_typedarray_type ct;
+  size_t clen = 0;
+  void* cd = nullptr;
+  int32_t n = 0, bits = 0;
+  if (napi_get_typedarray_info(env, argv[0], &ct, &clen, &cd, nullptr, nullptr) != napi_ok || ct != napi_uint32_array ||
+      napi_get_value_int32(env, argv[1], &n) != napi_ok || n < 0 ||
+      napi_get_value_int32(env, argv[2], &bits) != napi_ok || bits < 1 || bits > 16 ||
+      clen < static_cast<size_t>(n) * 4) {
+    return throw_type_error(env, "hilbert4dEncode: invalid Uint32Array, n, or bitsPerDim (1..16)");
+  }
+
+  void* out_ptr = nullptr;
+  napi_value out_ab, out_ta;
+  const size_t out_count = static_cast<size_t>(n) * 2;
+  if (create_pooled_ab(env, std::max<size_t>(1, out_count) * sizeof(std::uint32_t), &out_ptr, &out_ab) != napi_ok) {
+    return throw_error(env, "hilbert4dEncode: allocation failed");
+  }
+  const auto* coords = static_cast<const std::uint32_t*>(cd);
+  auto* out = static_cast<std::uint32_t*>(out_ptr);
+  const std::uint32_t coord_mask = (bits == 16) ? 0xFFFFu : ((1u << bits) - 1u);
+
+  for (int32_t idx = 0; idx < n; ++idx) {
+    std::uint32_t X[4] = {
+      coords[idx * 4 + 0] & coord_mask,
+      coords[idx * 4 + 1] & coord_mask,
+      coords[idx * 4 + 2] & coord_mask,
+      coords[idx * 4 + 3] & coord_mask,
+    };
+    // Skilling's N=4 AxesToTranspose
+    const std::uint32_t M = 1u << (bits - 1);
+    for (std::uint32_t Q = M; Q > 1; Q >>= 1) {
+      const std::uint32_t P = Q - 1;
+      for (int i = 0; i < 4; ++i) {
+        if (X[i] & Q) X[0] ^= P;
+        else {
+          const std::uint32_t t = (X[0] ^ X[i]) & P;
+          X[0] ^= t;
+          X[i] ^= t;
+        }
+      }
+    }
+    for (int i = 1; i < 4; ++i) X[i] ^= X[i - 1];
+    std::uint32_t t = 0;
+    for (std::uint32_t Q = M; Q > 1; Q >>= 1) {
+      if (X[3] & Q) t ^= (Q - 1);
+    }
+    for (int i = 0; i < 4; ++i) X[i] ^= t;
+
+    std::uint64_t h = 0;
+    for (int b = bits - 1; b >= 0; --b) {
+      for (int i = 0; i < 4; ++i) {
+        h = (h << 1) | ((X[i] >> b) & 1u);
+      }
+    }
+    out[idx * 2 + 0] = static_cast<std::uint32_t>(h & 0xFFFFFFFFull);
+    out[idx * 2 + 1] = static_cast<std::uint32_t>(h >> 32);
+  }
+  napi_create_typedarray(env, napi_uint32_array, out_count, out_ab, 0, &out_ta);
+  return out_ta;
+}
+
+// ── hammingRangeFilter(queryWords, corpusWords, n, wordsPerRow, maxDist) ──
+static napi_value HammingRangeFilterWrapper(napi_env env, napi_callback_info info) {
+  size_t argc = 5;
+  napi_value argv[5];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc < 5) return throw_type_error(env, "hammingRangeFilter(queryWords, corpusWords, n, wordsPerRow, maxDist)");
+
+  napi_typedarray_type qt, ct;
+  size_t qlen = 0, clen = 0;
+  void *qd = nullptr, *cd = nullptr;
+  int32_t n = 0, wpr = 0, max_dist = 0;
+  if (napi_get_typedarray_info(env, argv[0], &qt, &qlen, &qd, nullptr, nullptr) != napi_ok || qt != napi_uint32_array ||
+      napi_get_typedarray_info(env, argv[1], &ct, &clen, &cd, nullptr, nullptr) != napi_ok || ct != napi_uint32_array ||
+      napi_get_value_int32(env, argv[2], &n) != napi_ok || n < 0 ||
+      napi_get_value_int32(env, argv[3], &wpr) != napi_ok || wpr <= 0 ||
+      napi_get_value_int32(env, argv[4], &max_dist) != napi_ok || max_dist < 0 ||
+      qlen < static_cast<size_t>(wpr) || clen < static_cast<size_t>(n) * static_cast<size_t>(wpr)) {
+    return throw_type_error(env, "hammingRangeFilter: invalid Uint32Array or dimensions");
+  }
+
+  const auto* qw = static_cast<const std::uint32_t*>(qd);
+  const auto* cw = static_cast<const std::uint32_t*>(cd);
+  std::vector<int32_t> hit_idx;
+  std::vector<int32_t> hit_dist;
+  for (int32_t i = 0; i < n; ++i) {
+    const std::uint32_t* row = cw + static_cast<size_t>(i) * static_cast<size_t>(wpr);
+    int32_t dist = 0;
+    for (int32_t w = 0; w < wpr; ++w) {
+      std::uint32_t x = qw[w] ^ row[w];
+#if defined(_MSC_VER)
+      dist += static_cast<int32_t>(__popcnt(x));
+#else
+      dist += __builtin_popcount(x);
+#endif
+    }
+    if (dist <= max_dist) {
+      hit_idx.push_back(i);
+      hit_dist.push_back(dist);
+    }
+  }
+
+  const size_t cnt = hit_idx.size();
+  void *idx_p = nullptr, *dist_p = nullptr;
+  napi_value idx_ab, dist_ab, idx_ta, dist_ta, res, cnt_val, avx2_val, avx512_val;
+  if (create_pooled_ab(env, std::max<size_t>(1, cnt) * sizeof(int32_t), &idx_p, &idx_ab) != napi_ok ||
+      create_pooled_ab(env, std::max<size_t>(1, cnt) * sizeof(int32_t), &dist_p, &dist_ab) != napi_ok) {
+    return throw_error(env, "hammingRangeFilter: allocation failed");
+  }
+  if (cnt > 0) {
+    std::memcpy(idx_p, hit_idx.data(), cnt * sizeof(int32_t));
+    std::memcpy(dist_p, hit_dist.data(), cnt * sizeof(int32_t));
+  }
+  napi_create_typedarray(env, napi_int32_array, cnt, idx_ab, 0, &idx_ta);
+  napi_create_typedarray(env, napi_int32_array, cnt, dist_ab, 0, &dist_ta);
+  napi_create_object(env, &res);
+  napi_create_int32(env, static_cast<int32_t>(cnt), &cnt_val);
+  napi_create_int32(env, nes_lut_runtime_supports_avx2() ? 1 : 0, &avx2_val);
+  napi_create_int32(env, nes_lut_runtime_supports_avx512f() ? 1 : 0, &avx512_val);
+  napi_set_named_property(env, res, "indices", idx_ta);
+  napi_set_named_property(env, res, "distances", dist_ta);
+  napi_set_named_property(env, res, "count", cnt_val);
+  napi_set_named_property(env, res, "avx2Capable", avx2_val);
+  napi_set_named_property(env, res, "avx512fCapable", avx512_val);
+  return res;
+}
+
 // ── Module Init ──────────────────────────────────────────────────────
 
 static napi_value Init(napi_env env, napi_value exports) {
@@ -2608,6 +2879,10 @@ static napi_value Init(napi_env env, napi_value exports) {
   registerFn(env, exports, "batchCosineSimilarity", BatchCosineSimilarityWrapper);
   registerFn(env, exports, "batchCosineTopK", BatchCosineTopKWrapper);
   registerFn(env, exports, "batchCosineTopKMasked", BatchCosineTopKMaskedWrapper);
+  registerFn(env, exports, "rotate4dQuaternions", Rotate4dQuaternionsWrapper);
+  registerFn(env, exports, "getRotate4dBackendInfo", Rotate4dBackendInfoWrapper);
+  registerFn(env, exports, "hilbert4dEncode", Hilbert4dEncodeWrapper);
+  registerFn(env, exports, "hammingRangeFilter", HammingRangeFilterWrapper);
   registerFn(env, exports, "graphCandidateGatherGPU", GraphCandidateGatherGPUWrapper);
   registerFn(env, exports, "graphSimilarityHalf", GraphSimilarityHalfWrapper);
   // pytorch_graph: graph analysis + ML ops

@@ -182,4 +182,51 @@ describe('qdrant collection contract lineage', () => {
     expect(plan.every((entry) => entry.status === 'BLOCKED_UNTIL_LINEAGE_POPULATED')).toBe(true);
     expect(REVISION_FILTER_PAYLOAD_FIELDS.tree_node_id).toBe('keyword');
   });
+
+  it('defines atlas_codebase_eg2_mrl_v1 with eg2_256, eg2_768, bm25_code and validates payloads', () => {
+    expect(COLLECTION_CONTRACTS.atlas_codebase_eg2_mrl_v1.vectors).toEqual({
+      eg2_256: { size: 256, distance: 'Cosine' },
+      eg2_768: { size: 768, distance: 'Cosine' },
+    });
+    expect(COLLECTION_CONTRACTS.atlas_codebase_eg2_mrl_v1.sparseVectors).toEqual({ bm25_code: {} });
+    expect(() =>
+      validateQdrantPayloadForCollection('atlas_codebase_eg2_mrl_v1', {
+        packet_key: 'packet:eg2:1',
+        source_ref: 'src/lib/server/retrieval/search-runtime.ts',
+        workspace_id: 'parent-atlas',
+        ontology_version: 'v1.0',
+        postgres_id: '00000000-0000-0000-0000-000000000001',
+        content_hash: 'sha256:abc',
+        contract_version: 'atlas-qdrant-eg2-mrl-v1',
+        metadata_schema: 'atlas-semantic-metadata-v1',
+        metadata_version: 1,
+        file_path: 'src/lib/server/retrieval/search-runtime.ts',
+        language: 'typescript',
+        embedding_model: 'embeddinggemma-2',
+        embedding_dimension: 768,
+        representation_id: 'eg2_mrl_768',
+        embedding_lane: 'eg2_mrl_256',
+        indexed_at: new Date('2026-11-28T00:00:00Z').toISOString(),
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      validateQdrantPayloadForCollection('atlas_codebase_eg2_mrl_v1', {
+        packet_key: 'packet:eg2:2',
+        source_ref: 'src/lib/server/retrieval/search-runtime.ts',
+        workspace_id: 'parent-atlas',
+        ontology_version: 'v1.0',
+        postgres_id: '00000000-0000-0000-0000-000000000002',
+        content_hash: 'sha256:def',
+        contract_version: 'atlas-qdrant-eg2-mrl-v1',
+        metadata_schema: 'atlas-semantic-metadata-v1',
+        metadata_version: 1,
+        file_path: 'src/lib/server/retrieval/search-runtime.ts',
+        language: 'typescript',
+        embedding_model: 'embeddinggemma-2',
+        embedding_dimension: 384,
+        indexed_at: new Date('2026-11-28T00:00:00Z').toISOString(),
+      }),
+    ).toThrow(PayloadValidationError);
+  });
 });

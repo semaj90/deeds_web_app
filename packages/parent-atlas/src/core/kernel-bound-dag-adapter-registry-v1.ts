@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { type DagActionKind } from './adaptive-dag-plan-v1.js';
 import { executeKernelBoundDagReadOnlyV1, type KernelBoundDagExecutionReceiptV1, type KernelBoundDagHandlerV1 } from './kernel-bound-dag-executor-v1.js';
 import { type AdaptiveDagPlanV1 } from './adaptive-dag-plan-v1.js';
@@ -9,6 +10,8 @@ export type KernelBoundDagAdapterV1 = KernelBoundDagHandlerV1 & {
   operatorKind: string;
   actionKinds: readonly DagActionKind[];
   outputContract: string;
+  argumentSchema?: z.ZodTypeAny;
+  outputSchema?: z.ZodTypeAny;
 };
 
 export type KernelBoundDagAdapterRegistryV1 = {
@@ -49,7 +52,27 @@ export async function executeWithKernelBoundDagAdapterRegistryV1(input: {
   for (const action of input.plan.actions) {
     if (!bindings.has(action.actionId)) throw new Error(`DAG_ADAPTER_BINDING_MISSING:${action.actionId}`);
   }
-  return executeKernelBoundDagReadOnlyV1({ plan: input.plan, handlers: {}, bindings, implementationHandlers: input.registry.implementationHandlers });
+  const validatedHandlers: Record<string, KernelBoundDagHandlerV1> = {};
+  for (const [ref, adapter] of Object.entries(input.registry.adapters)) {
+    validatedHandlers[ref] = async (ctx) => {
+      if (adapter.argumentSchema && ctx.binding) {
+        const parsedArgs = adapter.argumentSchema.safeParse(ctx.binding.boundArguments);
+        if (!parsedArgs.success) {
+          throw new Error(`DAG_ADAPTER_ARGUMENT_SCHEMA_INVALID:${ctx.action.actionId}:${parsedArgs.error.issues[0]?.message ?? 'invalid'}`);
+        }
+      }
+      const output = await adapter(ctx);
+      if (adapter.outputSchema) {
+        const parsedOut = adapter.outputSchema.safeParse(output);
+        if (!parsedOut.success) {
+          throw new Error(`DAG_ADAPTER_OUTPUT_SCHEMA_INVALID:${ctx.action.actionId}:${parsedOut.error.issues[0]?.message ?? 'invalid'}`);
+        }
+        return parsedOut.data;
+      }
+      return output;
+    };
+  }
+  return executeKernelBoundDagReadOnlyV1({ plan: input.plan, handlers: {}, bindings, implementationHandlers: validatedHandlers });
 }
 
 export function assertReadOnlyApprovalBoundaryV1(plan: AdaptiveDagPlanV1, approved: boolean): void {

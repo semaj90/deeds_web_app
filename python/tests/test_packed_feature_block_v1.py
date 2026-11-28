@@ -9,6 +9,7 @@ from python.atlas_graph_runtime.packed_feature_block_v1 import (
     build_feature_map_schema_v1,
     decode_packed_feature_block_v1,
     encode_packed_feature_block_v1,
+    plan_packed_window_v1,
     read_bit_window_v1,
     read_nibble_window_v1,
     rotl_w_v1,
@@ -36,6 +37,25 @@ def test_pfb1_roundtrip_and_sliding_windows():
     # Cross-byte sliding windows
     assert read_bit_window_v1(decoded.mask_bytes, start=5, length=12, logical_count=17) == bits[5:17]
     assert read_nibble_window_v1(decoded.nibble_bytes, start=1, length=4, logical_count=5) == nibbles[1:5]
+
+
+def test_window_range_admission_checks_backing_and_budgets():
+    bit_range = plan_packed_window_v1(
+        bits_per_value=1, start=7, length=2, logical_count=16, buffer_bytes=2,
+        max_packed_bytes=2, max_values=2,
+    )
+    assert (bit_range.byte_start, bit_range.byte_length, bit_range.first_value_in_byte) == (0, 2, 7)
+    assert read_bit_window_v1(bytes([128, 1]), start=7, length=2, logical_count=16) == [1, 1]
+    assert read_nibble_window_v1(bytes([0x21, 0x43]), start=1, length=2, logical_count=4) == [2, 3]
+    assert read_nibble_window_v1(bytes([0x21]), start=2, length=0, logical_count=2, max_values=0) == []
+    with pytest.raises(ValueError, match="PACKED_WINDOW_BUFFER_TOO_SHORT"):
+        read_bit_window_v1(bytes([128]), start=7, length=2, logical_count=16)
+    with pytest.raises(ValueError, match="PACKED_WINDOW_BUDGET_EXCEEDED"):
+        read_bit_window_v1(bytes([128, 1]), start=7, length=2, logical_count=16, max_packed_bytes=1)
+    with pytest.raises(ValueError, match="PACKED_WINDOW_BUDGET_EXCEEDED"):
+        read_nibble_window_v1(bytes([0x21, 0x43]), start=1, length=2, logical_count=4, max_values=1)
+    with pytest.raises(ValueError, match="PACKED_WINDOW_INTEGER_INVALID"):
+        read_bit_window_v1(bytes([128, 1]), start=0.5, length=2, logical_count=16)
 
 
 def test_pfb1_rejects_nonzero_tail_padding_and_rev_drift():

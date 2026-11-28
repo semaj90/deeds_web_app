@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+from functools import lru_cache
+import os
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -11,6 +14,10 @@ from pydantic import BaseModel, Field
 from atlas_graph_runtime.packed_feature_block_v1 import (
     build_feature_map_schema_v1,
     encode_packed_feature_block_v1,
+)
+from atlas_graph_runtime.obo_taxonomy_topk_helpers_v1 import (
+    map_keywords_and_relations_v1,
+    parse_obo_terms_v1,
 )
 
 
@@ -79,6 +86,29 @@ class QueryIntentRequest(BaseModel):
     graph_hops: int = Field(default=1, ge=0, le=2)
 
 
+@lru_cache(maxsize=4)
+def _load_obo_terms_for_step1_v1(path: str) -> dict[str, Any]:
+    return parse_obo_terms_v1(path)
+
+
+def _obo_query_proposal_v1(query: str) -> dict[str, Any]:
+    ontology_root = os.environ.get("ATLAS_OAKLIB_ONTOLOGY_ROOT")
+    if ontology_root:
+        ontology_path = Path(ontology_root) / "atlas-domain-and-language-terms-v1.obo"
+    else:
+        ontology_path = Path(__file__).resolve().parents[1] / ".okf" / "ontologies" / "atlas-domain-and-language-terms-v1.obo"
+    if not ontology_path.is_file():
+        return {
+            "schema": "atlas.obo-taxonomy-proposal.v1",
+            "status": "UNAVAILABLE",
+            "reason": "ONTOLOGY_FILE_NOT_FOUND",
+            "canonicalAuthority": False,
+            "advisoryOnly": True,
+        }
+    proposal = map_keywords_and_relations_v1(query, "", _load_obo_terms_for_step1_v1(str(ontology_path.resolve())))
+    return {"status": "PROPOSED", **proposal}
+
+
 _INTENT_CUES: tuple[tuple[tuple[str, ...], str, float], ...] = (
     (("cuda", ".cu", "kernel", "ptx", "warp"), "ATLASLANG:cuda_cpp", 0.94),
     (("typescript", ".ts", "svelte", "webgpu", "wgsl"), "ATLASLANG:typescript", 0.90),
@@ -128,6 +158,9 @@ def propose_query_intent(req: QueryIntentRequest) -> dict[str, Any]:
         "query": req.query,
         "intent": "code_retrieval",
         "domain_candidates": domain_candidates,
+        # OBO output is a parallel advisory for callers; existing domain_candidates
+        # and OAKLib remain the intent and taxonomy owners, respectively.
+        "obo_taxonomy_proposal": _obo_query_proposal_v1(req.query),
         "symbol_filters": {"kinds": kinds, "operations": ops},
         "retrieval": {
             "lexical": True,

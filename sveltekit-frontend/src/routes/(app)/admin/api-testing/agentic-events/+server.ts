@@ -5,11 +5,15 @@
 // Future: wire to CUDA clustering service (Go/C++ at deeds_labs/cuda-binaries/)
 
 import type { RequestHandler } from './$types';
+import { requireAdmin } from '$lib/server/auth-utils.js';
 import { getClusteringStatus } from '$lib/server/ml/topic-clustering-worker.js';
 
 const encoder = new TextEncoder();
 
-export const GET: RequestHandler = async ({ request }) => {
+export const GET: RequestHandler = async (event) => {
+	// Outside /api, so the shared access gate does not cover this route.
+	requireAdmin(event);
+	const { request } = event;
 	let pollInterval: ReturnType<typeof setInterval> | undefined;
 	let heartbeat: ReturnType<typeof setInterval> | undefined;
 	let closed = false;

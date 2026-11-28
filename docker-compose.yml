@@ -404,8 +404,9 @@ services:
         max-size: "20m"
         max-file: "3"
     ports:
-      - "${CADDY_PORT:-5178}:${CADDY_PORT:-5178}"
-      - "${CADDY_PORT:-5178}:${CADDY_PORT:-5178}/udp"  # QUIC/HTTP3
+      # Loopback only: the dev app behind this proxy may run with DEV_BYPASS_AUTH.
+      - "127.0.0.1:${CADDY_PORT:-5178}:${CADDY_PORT:-5178}"
+      - "127.0.0.1:${CADDY_PORT:-5178}:${CADDY_PORT:-5178}/udp"  # QUIC/HTTP3
     volumes:
       - ./sveltekit-frontend/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

@@ -38,8 +38,8 @@ TRAINING_AUTHORITY_PROVEN = False
 DEFAULT_DATABASE_URL = "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db"
 
 
-def blocked_training_report() -> dict:
-    return {
+def blocked_training_report(with_context: bool = False) -> dict:
+    report = {
         "schema": "atlas.latent-autoencoder-training-plan.v1",
         "status": "TRAINING_BLOCKED",
         "reason": "SEMANTIC_WRITER_AND_ADMITTED_INPUT_PROVENANCE_REQUIRED",
@@ -69,6 +69,22 @@ def blocked_training_report() -> dict:
         "trainingPerformed": False,
         "checkpointWritten": False,
     }
+    if with_context:
+        from atlas_graph_runtime.codebase_semantic_mlp_context_v1 import (
+            CONTEXT_FEATURE_DIM_V1,
+            CONTEXT_FEATURE_REVISION_V1,
+            CONTEXTUAL_CONCAT_DIM_V1,
+        )
+
+        report["contextualInput"] = {
+            "featureRevision": CONTEXT_FEATURE_REVISION_V1,
+            "contextDimensions": CONTEXT_FEATURE_DIM_V1,
+            "contextualConcatDimensions": CONTEXTUAL_CONCAT_DIM_V1,
+            "fusionModule": "ContextualSemanticMlpFusionV1",
+            "signals": ["domain_6class", "topology_4d", "structural_ast_cst_graph", "mrl_128_energy_ratio"],
+            "canonicalAuthority": False,
+        }
+    return report
 
 
 def fetch_semantic_768(database_url: str, limit: int):
@@ -219,12 +235,13 @@ def source_grouped_split(source_refs: list[str], val_fraction: float, seed: int)
 
 
 def main() -> None:
+    with_context = "--with-context" in sys.argv[1:]
     if "--plan-only" in sys.argv[1:]:
-        print(json.dumps({**blocked_training_report(), "mode": "PLAN_ONLY"}, sort_keys=True))
+        print(json.dumps({**blocked_training_report(with_context=with_context), "mode": "PLAN_ONLY"}, sort_keys=True))
         return
 
     if not TRAINING_AUTHORITY_PROVEN:
-        print(json.dumps(blocked_training_report(), sort_keys=True))
+        print(json.dumps(blocked_training_report(with_context=with_context), sort_keys=True))
         raise SystemExit(78)
 
     # Heavy/runtime imports happen only after the provenance gate opens.

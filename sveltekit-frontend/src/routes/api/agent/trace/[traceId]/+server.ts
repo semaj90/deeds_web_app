@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db/client.js';
 import { agentTraces } from '$lib/server/db/schema/agent-traces.js';
+import { requireAdmin } from '$lib/server/auth-utils.js';
 
 // Query params for trace retrieval
 const traceQuerySchema = z.object({
@@ -11,10 +12,18 @@ const traceQuerySchema = z.object({
   format: z.enum(['json', 'jsonl']).default('json')
 });
 
+const traceIdSchema = z.string().uuid();
+
 /**
  * GET /api/agent/trace/[traceId]
  *
+ * Admin only: agent_traces has no owner column, so per-user ownership cannot be checked,
+ * and a trace holds the full prompt and tool calls.
+ *
  * Retrieve complete auditable trace: decision → execution → recovery.
+ *
+ * A null field means the trace row does not record it (see agent-trace-recorder.ts).
+ * Stored columns are returned under `recorded`. In jsonl format that is its own line.
  *
  * Response includes:
  * - Route decision (tool, top-3 candidates, reasoning)
@@ -25,14 +34,17 @@ const traceQuerySchema = z.object({
  *
  * Use case: debugging, auditing, training HMM on ground truth.
  */
-export const GET: RequestHandler = async ({ params, url }) => {
-  try {
-    const traceId = (params as { traceId?: string }).traceId;
-    const query = traceQuerySchema.parse(Object.fromEntries(url.searchParams));
+export const GET: RequestHandler = async (event) => {
+  requireAdmin(event);
+  const { params, url } = event;
+  const id = traceIdSchema.safeParse(params.traceId);
+  if (!id.success) return json({ error: 'Invalid traceId' }, { status: 400 });
+  const parsedQuery = traceQuerySchema.safeParse(Object.fromEntries(url.searchParams));
+  if (!parsedQuery.success) return json({ error: 'Invalid query' }, { status: 400 });
+  const traceId = id.data;
+  const query = parsedQuery.data;
 
-    if (!traceId) {
-      return json({ error: 'Missing traceId' }, { status: 400 });
-    }
+  try {
 
     const [trace] = await db
       .select()
@@ -49,81 +61,77 @@ export const GET: RequestHandler = async ({ params, url }) => {
     const retrievedPackets = Array.isArray(trace.retrievedPackets) ? trace.retrievedPackets : [];
     const selectedConcepts = Array.isArray(trace.selectedConcepts) ? trace.selectedConcepts : [];
 
+    const toolName = (call: any): string | null =>
+      typeof call?.tool === 'string' ? call.tool : typeof call?.name === 'string' ? call.name : null;
     const firstToolCall = toolCalls[0] ?? null;
-    const firstToolName =
-      typeof firstToolCall?.tool === 'string'
-        ? firstToolCall.tool
-        : typeof firstToolCall?.name === 'string'
-          ? firstToolCall.name
-          : typeof commands[0] === 'string'
-            ? commands[0]
-            : 'unknown';
+    const firstToolName = toolName(firstToolCall) ?? (typeof commands[0] === 'string' ? commands[0] : null);
 
+    // This is an audit surface: a value that is not stored in the row is null, never a default.
     const decision = {
-      decisionId: `decision:${traceId}`,
-      selectedTool: {
-        name: firstToolName,
-        namespace: firstToolName.includes('.') ? firstToolName.split('.')[0] : 'internal',
-        description: firstToolName,
-        readOnly: true,
-        providesSourceRefs: true
-      },
-      candidates: toolCalls.slice(0, 3).map((call: any, index: number) => ({
-        tool: { name: call.tool ?? call.name ?? `tool:${index}` },
-        compositeScore: typeof call.score === 'number' ? call.score : 1 - index * 0.1,
-        reasoning: call.reasoning ?? 'Recorded agent trace'
-      })),
-      selectedState: trace.retrievalStrategy === 'structural_only'
-        ? 'STRUCTURE'
-        : trace.retrievalStrategy === 'lexical_only'
-          ? 'RETRIEVE'
-          : 'SYNTHESIZE',
-      timestamp: trace.createdAt.toISOString()
+      decisionId: null,
+      selectedTool: firstToolName
+        ? { name: firstToolName, namespace: null, description: null, readOnly: null, providesSourceRefs: null }
+        : null,
+      // The row stores tools that were called, not the candidates that were considered.
+      candidates: null,
+      selectedState: null,
+      timestamp: null
     };
 
     const proposal = {
-      proposalId: `proposal:${traceId}`,
+      proposalId: null,
       toolName: firstToolName,
-      arguments: firstToolCall?.input ?? {},
-      schemaValid: true,
-      validationErrors: [],
-      readOnly: true,
-      sideEffectClass: 'none',
-      approvalRequired: false,
-      createdAt: trace.createdAt.toISOString()
+      arguments: firstToolCall?.input ?? null,
+      schemaValid: null,
+      validationErrors: null,
+      readOnly: null,
+      sideEffectClass: null,
+      approvalRequired: null,
+      createdAt: null
     };
 
+    // No per-tool result is stored; the run-level outcome does not say a tool call succeeded.
     const execution = {
-      executionId: `execution:${traceId}`,
+      executionId: null,
       toolName: firstToolName,
-      success: trace.outcome !== 'failure',
-      resultClass: trace.outcome === 'success' ? 'answer' : 'partial',
-      resultCount: retrievedPackets.length,
-      sourceRefCount: retrievedPackets.length,
-      sourceRefs: retrievedPackets,
-      durationMs: 0,
-      executedAt: trace.createdAt.toISOString(),
-      completedAt: trace.createdAt.toISOString()
+      success: null,
+      resultClass: null,
+      resultCount: null,
+      sourceRefCount: null,
+      sourceRefs: null,
+      durationMs: null,
+      executedAt: null,
+      completedAt: null
     };
 
     const outcome = {
-      finalState: trace.outcome === 'success' ? 'SYNTHESIZE' : 'RECOVER',
+      finalState: null,
       finalOutcome: trace.outcome,
-      timestamp: trace.createdAt.toISOString(),
-      score: trace.score ?? 0,
-      feedback: `retrieval_strategy=${trace.retrievalStrategy}; concepts=${selectedConcepts.length}`
+      timestamp: null,
+      score: trace.score ?? null,
+      feedback: null
     };
 
     const response = {
       traceId,
-      queryHash: trace.traceId,
+      queryHash: null,
       query: trace.prompt,
       createdAt: trace.createdAt.toISOString(),
       decision,
       proposal,
       execution,
       recovery: null,
-      outcome
+      outcome,
+      // Stored columns, as recorded.
+      recorded: {
+        taskId: trace.taskId,
+        traceSource: trace.traceSource,
+        retrievalStrategy: trace.retrievalStrategy,
+        selectedConcepts,
+        retrievedPackets,
+        toolCalls,
+        commands
+      }
     };
 
     // Format response based on query param
@@ -133,7 +141,8 @@ export const GET: RequestHandler = async ({ params, url }) => {
         JSON.stringify({ type: 'decision', data: response.decision }),
         JSON.stringify({ type: 'proposal', data: response.proposal }),
         JSON.stringify({ type: 'execution', data: response.execution }),
-        JSON.stringify({ type: 'outcome', data: response.outcome })
+        JSON.stringify({ type: 'outcome', data: response.outcome }),
+        JSON.stringify({ type: 'recorded', data: response.recorded })
       ];
       return new Response(lines.join('\n'), {
         headers: { 'Content-Type': 'application/x-ndjson' }
@@ -142,44 +151,25 @@ export const GET: RequestHandler = async ({ params, url }) => {
 
     return json(response);
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return json(
-      { error: message, status: 'error' },
-      { status: 500 }
-    );
+    // Database errors can include SQL and parameters; log them, do not return them.
+    console.error('[agent-trace] read failed:', err instanceof Error ? err.message : err);
+    return json({ error: 'Trace lookup failed', status: 'error' }, { status: 500 });
   }
 };
 
 /**
  * DELETE /api/agent/trace/[traceId]
  *
- * Archive a trace (soft delete for privacy/compliance).
- * Trace remains in DB with archived_at timestamp set.
+ * Archiving is not implemented: agent_traces has no archived_at column. This used to
+ * answer "archived" without changing anything, so it now says so with a 501.
  */
-export const DELETE: RequestHandler = async ({ params, locals }) => {
-  if (!locals.user) {
-    return json({ error: 'Unauthorized' }, { status: 401 });
+export const DELETE: RequestHandler = async (event) => {
+  requireAdmin(event);
+  if (!traceIdSchema.safeParse(event.params.traceId).success) {
+    return json({ error: 'Invalid traceId' }, { status: 400 });
   }
-
-  try {
-    const traceId = (params as { traceId?: string }).traceId;
-
-    if (!traceId) {
-      return json({ error: 'Missing traceId' }, { status: 400 });
-    }
-
-    // TODO: Update agent_traces SET archived_at = NOW() WHERE trace_id = $1
-
-    return json({
-      status: 'ok',
-      message: `Trace ${traceId} archived`,
-      archivedAt: new Date().toISOString()
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return json(
-      { error: message, status: 'error' },
-      { status: 500 }
-    );
-  }
+  return json(
+    { error: 'Trace archiving is not implemented', code: 'NOT_IMPLEMENTED', status: 'error' },
+    { status: 501 }
+  );
 };

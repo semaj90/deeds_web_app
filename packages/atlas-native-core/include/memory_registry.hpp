@@ -253,8 +253,8 @@ public:
         entry.location = MemoryLocation::CpuSlab;
         entry.resident_ptr = nullptr;
         entry.checksum = entry.artifact_digest;
-        records_.emplace(entry.canonical_id, Record{std::move(entry), {}});
-        return true;
+        const auto id = entry.canonical_id;
+        return records_.emplace(id, Record{std::move(entry), {}}).second;
     }
 
     [[nodiscard]] std::optional<AtlasMemoryEntryV1> get_entry(const std::string& id) const {
