@@ -183,6 +183,40 @@ export const COLLECTION_CONTRACTS = {
     nonIndexedPayloadFields: SHARED_NON_INDEXED_PAYLOAD_FIELDS,
     revisionFilterPayloadFields: REVISION_FILTER_PAYLOAD_FIELDS,
   },
+  atlas_codebase_eg2_mrl_v1: {
+    contractVersion: 'atlas-qdrant-eg2-mrl-v1' as const,
+    vectors: {
+      eg2_256: {
+        size: 256,
+        distance: 'Cosine' as const,
+      },
+      eg2_768: {
+        size: 768,
+        distance: 'Cosine' as const,
+      },
+    },
+    sparseVectors: {
+      bm25_code: {},
+    },
+    requiredPayloadFields: [
+      'packet_key',
+      'source_ref',
+      'workspace_id',
+      'ontology_version',
+      'postgres_id',
+      'content_hash',
+      'contract_version',
+      'metadata_schema',
+      'metadata_version',
+      'file_path',
+      'language',
+      'embedding_model',
+      'embedding_dimension',
+    ] as const,
+    indexedPayloadFields: SHARED_INDEXED_PAYLOAD_FIELDS,
+    nonIndexedPayloadFields: SHARED_NON_INDEXED_PAYLOAD_FIELDS,
+    revisionFilterPayloadFields: REVISION_FILTER_PAYLOAD_FIELDS,
+  },
   codebase_topology_64: {
     contractVersion: 'atlas-qdrant-64-routing-v1' as const,
     vectors: {
@@ -304,12 +338,12 @@ export interface QdrantChunkPayload {
 
   // Embedding provenance — not indexed
   embedding_model:     string;
-  representation_id?: 'semantic_768' | 'legacy_384' | 'semantic_512' | 'semantic_256' | 'semantic_128' | 'latent_64';
+  representation_id?: 'semantic_768' | 'legacy_384' | 'semantic_512' | 'semantic_256' | 'semantic_128' | 'semantic_mrl_512' | 'semantic_mrl_256' | 'semantic_mrl_128' | 'eg2_mrl_768' | 'eg2_mrl_512' | 'eg2_mrl_256' | 'eg2_mrl_128' | 'latent_256' | 'latent_128' | 'latent_64';
   representation_revision?: number;
   embedding_digest?: string;
-  embedding_dimension: 64 | 384 | 768;
-  qdrant_vector_dim?: 64 | 384 | 768;
-  embedding_lane?: 'dense_384' | 'dense_768' | 'latent_64';
+  embedding_dimension: 64 | 128 | 256 | 384 | 512 | 768;
+  qdrant_vector_dim?: 64 | 128 | 256 | 384 | 512 | 768;
+  embedding_lane?: 'dense_384' | 'dense_768' | 'eg2_mrl_256' | 'eg2_mrl_512' | 'eg2_mrl_128' | 'latent_256' | 'latent_128' | 'latent_64';
   embedding_role?: 'canonical_online_retrieval' | 'canonical_native_semantic' | 'routing_only' | 'derived';
   embedding_status?: 'ACTIVE' | 'REFERENCE_ONLY' | 'MIGRATION_SOURCE' | 'SUPERSEDED';
   embedding_native_dimension?: 384 | 768;
@@ -375,13 +409,12 @@ export function validateQdrantPayloadForCollection(
       throw new PayloadValidationError(field, `Required field is missing or empty`);
     }
   }
-  // Infer expected dimension from the size of the "content" named vector
-  const contentVec = ('content' in contract.vectors)
-    ? (contract.vectors as Record<string, { size: number }>)['content']
-    : undefined;
+  // Infer expected dimension from the size of the primary dense vector
+  const vecMap = contract.vectors as Record<string, { size: number }>;
   const expectedDimension: 64 | 384 | 768 =
-    contentVec?.size === 768 ? 768 :
-    contentVec?.size === 64  ? 64  :
+    'eg2_768' in vecMap ? 768 :
+    vecMap['content']?.size === 768 ? 768 :
+    'latent_64' in vecMap ? 64 :
     384;
 
   if (payload.embedding_dimension !== expectedDimension) {
@@ -410,6 +443,24 @@ export function validateQdrantPayloadForCollection(
         `384 retrieval projections cannot declare projection_method=none`
       );
     }
+  }
+
+  if (collection === 'atlas_codebase_eg2_mrl_v1') {
+    const allowedEg2Lanes = new Set(['dense_768', 'eg2_mrl_256', 'eg2_mrl_512', 'eg2_mrl_128']);
+    if (payload.embedding_lane !== undefined && !allowedEg2Lanes.has(payload.embedding_lane)) {
+      throw new PayloadValidationError(
+        'embedding_lane',
+        `EG2 MRL collection requires an EG2 MRL or dense_768 lane, got ${payload.embedding_lane}`
+      );
+    }
+    const allowedEg2Reps = new Set(['semantic_768', 'eg2_mrl_768', 'eg2_mrl_256', 'eg2_mrl_512', 'eg2_mrl_128']);
+    if (payload.representation_id !== undefined && !allowedEg2Reps.has(payload.representation_id)) {
+      throw new PayloadValidationError(
+        'representation_id',
+        `EG2 MRL collection does not allow representation_id=${payload.representation_id}`
+      );
+    }
+    return;
   }
 
   if (payload.embedding_dimension === 768 && payload.embedding_lane !== undefined && payload.embedding_lane !== 'dense_768') {

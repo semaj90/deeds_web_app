@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	PFB1_HEADER_BYTES,
 	decodePackedFeatureBlockV1,
+	planPackedWindowV1,
 	readBitWindowV1,
 	readNibbleWindowV1,
 	rotl32,
@@ -44,6 +45,20 @@ function buildPfb1Fixture(opts: {
 }
 
 describe('packed-feature-block-v1 (PFB1)', () => {
+	it('bounds cross-byte windows against backing storage and both budgets', () => {
+		expect(planPackedWindowV1(1, 7, 2, 16, 2, { maxPackedBytes: 2, maxValues: 2 }))
+			.toEqual({ byteStart: 0, byteLength: 2, firstValueInByte: 7 });
+		expect(readBitWindowV1(Uint8Array.of(128, 1), 7, 2, 16)).toEqual([1, 1]);
+		expect(readNibbleWindowV1(Uint8Array.of(0x21, 0x43), 1, 2, 4)).toEqual([2, 3]);
+		expect(readNibbleWindowV1(Uint8Array.of(0x21), 2, 0, 2, { maxValues: 0 })).toEqual([]);
+		expect(() => readBitWindowV1(Uint8Array.of(128), 7, 2, 16)).toThrow('PACKED_WINDOW_BUFFER_TOO_SHORT');
+		expect(() => readBitWindowV1(Uint8Array.of(128, 1), 7, 2, 16, { maxPackedBytes: 1 }))
+			.toThrow('PACKED_WINDOW_BUDGET_EXCEEDED');
+		expect(() => readNibbleWindowV1(Uint8Array.of(0x21, 0x43), 1, 2, 4, { maxValues: 1 }))
+			.toThrow('PACKED_WINDOW_BUDGET_EXCEEDED');
+		expect(() => readBitWindowV1(Uint8Array.of(128, 1), 0.5, 2, 16)).toThrow('PACKED_WINDOW_INTEGER_INVALID');
+	});
+
 	it('decodes PFB1 and reads cross-byte bit and nibble sliding windows', async () => {
 		const bits = [1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1];
 		const nibbles = [3, 12, 7, 15, 5];

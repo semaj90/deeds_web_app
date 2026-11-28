@@ -86,6 +86,8 @@ export interface TopologyTileIndexV1 {
   workspaceRevision: string;
   candidateSnapshotRevision: string;
   candidateOrdinalMapChecksum: string;
+  coordinateFunctionRevisions: TopologyCoordinateFunctionRevisionsV1;
+  inputChecksum: string;
   tileCount: number;
   tilesByCoordinate: ReadonlyMap<string, readonly TopologyTileV1[]>;
 }
@@ -98,6 +100,22 @@ function sha256(value: string): string {
   return `sha256:${createHash('sha256').update(value).digest('hex')}`;
 }
 
+function topologyRevisionForTileSize(
+  source: Pick<TopologyTileV1, 'workspaceRevision' | 'candidateSnapshotRevision' |
+    'candidateOrdinalMapChecksum' | 'coordinateFunctionRevisions' | 'inputChecksum'>,
+  tileSize: number,
+): string {
+  return sha256(JSON.stringify({
+    schema: 'atlas.topology-tile.v1',
+    workspaceRevision: source.workspaceRevision,
+    candidateSnapshotRevision: source.candidateSnapshotRevision,
+    candidateOrdinalMapChecksum: source.candidateOrdinalMapChecksum,
+    coordinateFunctionRevisions: source.coordinateFunctionRevisions,
+    inputChecksum: source.inputChecksum,
+    tileSize,
+  }));
+}
+
 function stableCoordinates(coords: readonly TopologyCoordinate[]): TopologyCoordinate[] {
   return [...coords].sort((left, right) => left.canonicalCandidateId.localeCompare(right.canonicalCandidateId));
 }
@@ -107,12 +125,16 @@ export function quantizeTo4DTile(
   tileSize = 1.0,
 ): [number, number, number, number] {
   if (!Number.isFinite(tileSize) || tileSize <= 0) throw new RangeError('tileSize must be finite and positive');
-  return [
+  const tile: [number, number, number, number] = [
     Math.floor(coord.x / tileSize),
     Math.floor(coord.y / tileSize),
     Math.floor(coord.z / tileSize),
     Math.floor(coord.w / tileSize),
   ];
+  if (tile.some((axis) => !Number.isSafeInteger(axis))) {
+    throw new RangeError('topology tile coordinates must be safe integers');
+  }
+  return tile;
 }
 
 export function buildTopologyTiles(input: z.input<typeof TopologyBuildInputV1Schema>): TopologyTileV1[] {
@@ -134,15 +156,13 @@ export function buildTopologyTiles(input: z.input<typeof TopologyBuildInputV1Sch
   }
 
   const inputChecksum = sha256(JSON.stringify(coords));
-  const topologyRevision = sha256(JSON.stringify({
-    schema: 'atlas.topology-tile.v1',
+  const topologyRevision = topologyRevisionForTileSize({
     workspaceRevision: candidateOrdinalMap.workspaceRevision,
     candidateSnapshotRevision: candidateOrdinalMap.candidateSnapshotRevision,
     candidateOrdinalMapChecksum: candidateOrdinalMap.ordinalMapChecksum,
     coordinateFunctionRevisions: parsed.coordinateFunctionRevisions,
     inputChecksum,
-    tileSize: parsed.tileSize,
-  }));
+  }, parsed.tileSize);
   const tileMap = new Map<string, { tileCoordinate: [number, number, number, number]; members: TopologyTileV1['members'] }>();
 
   for (const coord of coords) {
@@ -184,14 +204,24 @@ export function buildTopologyTileIndexV1(tiles: readonly TopologyTileV1[]): Topo
   if (!firstTile) throw new TopologyIdentityError('cannot index an empty topology tile set');
 
   const tilesByCoordinate = new Map<string, TopologyTileV1[]>();
+  const seenCandidates = new Set<string>();
+  const coordinateFunctions = JSON.stringify(firstTile.coordinateFunctionRevisions);
   for (const tile of parsedTiles) {
     if (
       tile.topologyRevision !== firstTile.topologyRevision ||
       tile.workspaceRevision !== firstTile.workspaceRevision ||
       tile.candidateSnapshotRevision !== firstTile.candidateSnapshotRevision ||
-      tile.candidateOrdinalMapChecksum !== firstTile.candidateOrdinalMapChecksum
+      tile.candidateOrdinalMapChecksum !== firstTile.candidateOrdinalMapChecksum ||
+      tile.inputChecksum !== firstTile.inputChecksum ||
+      JSON.stringify(tile.coordinateFunctionRevisions) !== coordinateFunctions
     ) {
       throw new TopologyRevisionError('topology tile index cannot mix revisions or candidate maps');
+    }
+    for (const member of tile.members) {
+      if (seenCandidates.has(member.canonicalCandidateId)) {
+        throw new TopologyIdentityError(`duplicate topology candidate: ${member.canonicalCandidateId}`);
+      }
+      seenCandidates.add(member.canonicalCandidateId);
     }
     const key = tile.tileCoordinate.join(',');
     const bucket = tilesByCoordinate.get(key);
@@ -204,6 +234,8 @@ export function buildTopologyTileIndexV1(tiles: readonly TopologyTileV1[]): Topo
     workspaceRevision: firstTile.workspaceRevision,
     candidateSnapshotRevision: firstTile.candidateSnapshotRevision,
     candidateOrdinalMapChecksum: firstTile.candidateOrdinalMapChecksum,
+    coordinateFunctionRevisions: firstTile.coordinateFunctionRevisions,
+    inputChecksum: firstTile.inputChecksum,
     tileCount: parsedTiles.length,
     tilesByCoordinate,
   };
@@ -212,26 +244,48 @@ export function buildTopologyTileIndexV1(tiles: readonly TopologyTileV1[]): Topo
 export function queryNearbyTileCandidates(
   queryCoord: { x: number; y: number; z: number; w: number },
   tileIndex: TopologyTileIndexV1,
-  input: { expectedTopologyRevision: string; radius?: number; tileSize?: number; maxCandidates?: number },
+  input: {
+    expectedTopologyRevision: string;
+    radius?: number;
+    tileSize?: number;
+    maxCandidates?: number;
+    maxCoordinateProbes?: number;
+  },
 ): TopologyCandidateRefV1[] {
   const expectedRevision = revision.parse(input.expectedTopologyRevision);
   const radius = input.radius ?? 1;
   const maxCandidates = input.maxCandidates ?? 4096;
+  const maxCoordinateProbes = input.maxCoordinateProbes ?? 65_536;
   if (!Number.isInteger(radius) || radius < 0) throw new RangeError('radius must be a nonnegative integer');
   const tileCoordinatesToProbe = (radius * 2 + 1) ** 4;
-  if (tileCoordinatesToProbe > 65_536) throw new RangeError('topology tile lookup exceeds 65536 coordinate probes');
+  if (!Number.isSafeInteger(maxCoordinateProbes) || maxCoordinateProbes < 1 || maxCoordinateProbes > 65_536) {
+    throw new RangeError('maxCoordinateProbes must be an integer in 1..65536');
+  }
+  if (tileCoordinatesToProbe > maxCoordinateProbes) {
+    throw new RangeError(`topology tile lookup exceeds ${maxCoordinateProbes} coordinate probes`);
+  }
   if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 4096) {
     throw new RangeError('maxCandidates must be an integer in 1..4096');
   }
   if (tileIndex.topologyRevision !== expectedRevision) throw new TopologyRevisionError('stale topology tile index revision');
+  const tileSize = input.tileSize ?? 1.0;
+  const center = quantizeTo4DTile(queryCoord, tileSize);
+  if (topologyRevisionForTileSize(tileIndex, tileSize) !== expectedRevision) {
+    throw new TopologyRevisionError('tile size does not match topology revision');
+  }
+  if (center.some((axis) => !Number.isSafeInteger(axis - radius) || !Number.isSafeInteger(axis + radius))) {
+    throw new RangeError('topology probe coordinates must be safe integers');
+  }
   const candidateMap = new Map<string, TopologyCandidateRefV1>();
-  const center = quantizeTo4DTile(queryCoord, input.tileSize ?? 1.0);
   for (let dx = -radius; dx <= radius; dx += 1) {
     for (let dy = -radius; dy <= radius; dy += 1) {
       for (let dz = -radius; dz <= radius; dz += 1) {
         for (let dw = -radius; dw <= radius; dw += 1) {
           const key = [center[0] + dx, center[1] + dy, center[2] + dz, center[3] + dw].join(',');
           for (const tile of tileIndex.tilesByCoordinate.get(key) ?? []) {
+            if (tile.members.length > maxCandidates - candidateMap.size) {
+              throw new RangeError(`topology shortlist exceeds maxCandidates ${maxCandidates}`);
+            }
             for (const member of tile.members) {
               const candidate = TopologyCandidateRefV1Schema.parse({
                 ...member,
@@ -250,7 +304,6 @@ export function queryNearbyTileCandidates(
     }
   }
 
-  if (candidateMap.size > maxCandidates) throw new RangeError(`topology shortlist exceeds maxCandidates ${maxCandidates}`);
   return [...candidateMap.values()].sort((left, right) => left.canonicalCandidateId.localeCompare(right.canonicalCandidateId));
 }
 

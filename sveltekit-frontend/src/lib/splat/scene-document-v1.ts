@@ -7,6 +7,7 @@ import { scenePreviewDraftV1Schema } from '$lib/reconstruction/scene-preview-dra
 import { applyScenePolygonEditV1, collectSceneReviewedPolygonsV1, matchesSceneContourBindingV1 } from '$lib/reconstruction/scene-reviewed-polygons-v1.js';
 import { sceneLinkedTupleV1Schema, validateSceneOntologyGraphV1 } from '$lib/reconstruction/scene-ontology-bridge-v1.js';
 import { sceneGeometryRecipeV1Schema, sceneObjectInstanceV1Schema } from '$lib/reconstruction/scene-object-contract-v1.js';
+import { sceneDynamicsV1Schema, sceneDynamicsObjectRefsV1 } from '$lib/reconstruction/scene-dynamics-v1.js';
 
 const finite = z.number().finite();
 const digest = z.string().regex(/^[a-f0-9]{64}$/i, 'Expected SHA-256 hex');
@@ -294,6 +295,8 @@ export const sceneDocumentV1Schema = z.object({
 	videoEventBindings: z.array(sceneVideoEventBindingV1Schema).max(10_000).optional(),
 	// General actor/prop presentation cues; this stays optional for old v1 hashes.
 	sceneTimelineCues: z.array(sceneTimelineCueV1Schema).max(10_000).optional(),
+	// Optional deterministic authoring dynamics (moon, movers, actors, triggers, destructibles).
+	sceneDynamics: sceneDynamicsV1Schema.optional(),
 	proceduralPreviewDraft: scenePreviewDraftV1Schema.optional(),
 	imageStorybookChapter: storybookImageChapterV1Schema.optional(),
 	// Case-level storyboards can contain multiple still-image chapters. Each chapter
@@ -585,6 +588,11 @@ export const sceneDocumentV1Schema = z.object({
 			&& event.sourceClock?.uncertaintyMs === cue.uncertaintyMs
 			&& cue.startMs >= event.startMs && cue.endMs <= event.endMs);
 		if (!approvedEvent) context.addIssue({ code: 'custom', message: 'Evidence-backed cue must fit an approved event interval in this scene', path: ['sceneTimelineCues', index, 'eventId'] });
+	}
+	if (document.sceneDynamics) {
+		for (const objectId of sceneDynamicsObjectRefsV1(document.sceneDynamics)) {
+			if (!objectIds.has(objectId)) context.addIssue({ code: 'custom', message: 'Scene dynamics reference an object missing from this manifest', path: ['sceneDynamics'] });
+		}
 	}
 	for (const [index, object] of document.objects.entries()) {
 		if (object.parentObjectId && !objectIds.has(object.parentObjectId)) context.addIssue({ code: 'custom', message: 'Parent object is not in this manifest', path: ['objects', index, 'parentObjectId'] });

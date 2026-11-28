@@ -1,5 +1,16 @@
 import { error, type RequestHandler } from '@sveltejs/kit';
+import { z } from 'zod';
 import { getSeaweedFile } from '$lib/server/seaweed-client.js';
+
+/** S3 bucket naming, and an object key with no empty, dot or dot-dot segments or control characters. */
+const objectRefSchema = z.object({
+  bucket: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/),
+  objectKey: z
+    .string()
+    .min(1)
+    .max(1024)
+    .refine((key) => !/[\u0000-\u001f\u007f\\]/.test(key) && key.split('/').every((part) => part !== '' && part !== '.' && part !== '..')),
+}).strict();
 
 const MIME_MAP: Record<string, string> = {
   '.jpg': 'image/jpeg',
@@ -7,7 +18,6 @@ const MIME_MAP: Record<string, string> = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
   '.pdf': 'application/pdf',
   '.mp4': 'video/mp4',
   '.mp3': 'audio/mpeg'
@@ -23,7 +33,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
   const bucket = fullPath.substring(0, slashIdx);
   const objectKey = fullPath.substring(slashIdx + 1);
-  if (!objectKey) throw error(400, 'Missing object key');
+  if (!objectRefSchema.safeParse({ bucket, objectKey }).success) throw error(400, 'Invalid bucket or object key');
 
   try {
     const body = await getSeaweedFile(bucket, objectKey);
@@ -34,7 +44,11 @@ export const GET: RequestHandler = async ({ params, locals }) => {
       headers: {
         'Content-Type': contentType,
         'Content-Length': String(body.length),
-        'Cache-Control': 'public, max-age=86400, immutable'
+        // Files are per-user evidence: never shared caches, never reused without revalidation.
+        'Cache-Control': 'private, no-store',
+        // Unknown types (including SVG and HTML) download instead of rendering on this origin.
+        'X-Content-Type-Options': 'nosniff',
+        ...(contentType === 'application/octet-stream' ? { 'Content-Disposition': 'attachment', 'Content-Security-Policy': 'sandbox' } : {})
       }
     });
   } catch (err: any) {

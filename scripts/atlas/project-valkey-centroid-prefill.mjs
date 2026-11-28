@@ -26,6 +26,7 @@
  * Exit codes: 0 = success (incl. clean dry-run), 2 = Postgres error, 3 = Redis error, 4 = readback mismatch
  */
 
+import { createHash } from 'node:crypto';
 import { resolve } from 'path';
 import { writeFileSync, mkdirSync } from 'fs';
 import pg from 'pg';
@@ -116,9 +117,44 @@ async function main() {
 
   console.log(`[NE-28] mode=${report.mode} clusterType=${CLUSTER_TYPE} rows=${rows.length}`);
 
+function resolveCentroidKey(row) {
+  if (row.cluster_type === 'som') {
+    const bmuId = Number(row.cluster_id);
+    if (!Number.isInteger(bmuId) || bmuId < 0 || bmuId >= 400) {
+      throw new Error(`SOM_BMU_OUT_OF_RANGE:${row.cluster_id}`);
+    }
+    const x = bmuId % 20;
+    const y = Math.floor(bmuId / 20);
+    return centroidSomKey(x, y);
+  }
+  return centroidClusterKey(row.cluster_id);
+}
+
+function payloadSha256(vec, topoClass, topoByte) {
+  return createHash('sha256')
+    .update(JSON.stringify({ vector: vec, topoClass, topoByte }), 'utf8')
+    .digest('hex');
+}
+
+async function boundedScanKeys(redis, matchPattern, maxKeys = 500) {
+  const found = [];
+  let cursor = '0';
+  let steps = 0;
+  do {
+    const [nextCursor, batch] = await redis.scan(cursor, 'MATCH', matchPattern, 'COUNT', 200);
+    cursor = nextCursor;
+    for (const k of batch) {
+      found.push(k);
+      if (found.length >= maxKeys) return found;
+    }
+    steps++;
+  } while (cursor !== '0' && steps < 100);
+  return found;
+}
+
   if (!APPLY && !READBACK_ONLY) {
     for (const row of rows) {
-      const key = row.cluster_type === 'som' ? centroidSomKey(row.cluster_id, 0) : centroidClusterKey(row.cluster_id);
+      const key = resolveCentroidKey(row);
       console.log(`  DRY_RUN would write ${key} (dim=${row.centroid_vec?.length ?? 0}, chunkCount=${row.chunk_count})`);
     }
     report.finishedAt = new Date().toISOString();
@@ -143,21 +179,34 @@ async function main() {
       const pipe = redis.pipeline();
       const written = [];
       for (const row of rows) {
-        const key = row.cluster_type === 'som' ? centroidSomKey(row.cluster_id, 0) : centroidClusterKey(row.cluster_id);
+        const key = resolveCentroidKey(row);
+        const checksum = payloadSha256(row.centroid_vec, row.topo_class, row.topo_byte);
         const payload = JSON.stringify({
           vector: row.centroid_vec,
           topoClass: row.topo_class,
           topoByte: row.topo_byte,
+          payloadChecksum: checksum,
         });
         pipe.setex(key, TTL_SECONDS, payload);
-        written.push({ key, row });
+        written.push({ key, row, checksum });
       }
-      await pipe.exec();
-      report.keysWritten = written.length;
-      console.log(`[NE-28] wrote ${written.length} centroid keys to Redis (TTL=${TTL_SECONDS}s).`);
+      const execResults = (await pipe.exec()) ?? [];
+      let writeOk = 0;
+      for (let i = 0; i < written.length; i++) {
+        const tuple = execResults[i];
+        const err = tuple?.[0];
+        if (err) {
+          report.errors.push(`write:${written[i].key}:${err.message ?? String(err)}`);
+          report.mismatches.push({ key: written[i].key, reason: 'PIPELINE_WRITE_FAILED' });
+        } else {
+          writeOk++;
+        }
+      }
+      report.keysWritten = writeOk;
+      console.log(`[NE-28] wrote ${writeOk}/${written.length} centroid keys to Redis (TTL=${TTL_SECONDS}s).`);
 
       if (READBACK) {
-        for (const { key, row } of written) {
+        for (const { key, row, checksum } of written) {
           const raw = await redis.get(key);
           if (!raw) {
             report.mismatches.push({ key, reason: 'MISSING_AFTER_WRITE' });
@@ -166,15 +215,17 @@ async function main() {
           const parsed = JSON.parse(raw);
           const expectedDim = row.centroid_vec?.length ?? 0;
           const actualDim = Array.isArray(parsed.vector) ? parsed.vector.length : 0;
-          if (actualDim !== expectedDim) {
-            report.mismatches.push({ key, reason: 'DIMENSION_MISMATCH', expectedDim, actualDim });
+          const allFinite = Array.isArray(parsed.vector) && parsed.vector.every((v) => typeof v === 'number' && Number.isFinite(v));
+          const actualChecksum = payloadSha256(parsed.vector, parsed.topoClass, parsed.topoByte);
+          if (actualDim !== expectedDim || !allFinite || actualChecksum !== checksum) {
+            report.mismatches.push({ key, reason: 'PAYLOAD_PARITY_MISMATCH', expectedDim, actualDim, allFinite });
             continue;
           }
           report.keysVerified++;
         }
       }
     } else if (READBACK_ONLY) {
-      const keys = await redis.keys(CLUSTER_TYPE === 'som' ? 'taxonomy:clusters:som:*' : 'taxonomy:clusters:gpu:*');
+      const keys = await boundedScanKeys(redis, CLUSTER_TYPE === 'som' ? 'taxonomy:clusters:som:*' : 'taxonomy:clusters:gpu:*', LIMIT);
       for (const key of keys) {
         const raw = await redis.get(key);
         if (!raw) {

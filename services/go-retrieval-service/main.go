@@ -878,8 +878,13 @@ func (s *retrievalServer) qdrantSearchCodebaseWithCollection(ctx context.Context
 
 	points, err := s.qdrant.Query(ctx, queryReq)
 	if err != nil {
-		// REST fallback: single content vector
-		return s.qdrantSearchREST(ctx, s.cfg.QdrantCollection, s.cfg.QdrantVectorName, vec, "", limit)
+		// The REST helper supports only a single vector and case_id filter. Refuse
+		// fallback when it would change the requested representation/collection,
+		// discard query filters, or silently drop Qdrant's BM25 prefetch.
+		if !canUseCodebaseRESTFallbackV1(collectionName, s.cfg.QdrantCollection, queryText, kinds, pathPrefixes, extraFilters, s.cfg.QdrantBM25BranchActive) {
+			return nil, fmt.Errorf("qdrant gRPC query failed; lossy REST fallback refused: %w", err)
+		}
+		return s.qdrantSearchREST(ctx, collectionName, s.cfg.QdrantVectorName, vec, "", limit)
 	}
 
 	chunks := qdrantPointsToChunks(points, true)
@@ -905,6 +910,24 @@ func (s *retrievalServer) qdrantSearchCodebaseWithCollection(ctx context.Context
 		chunks = filtered
 	}
 	return chunks, nil
+}
+
+func canUseCodebaseRESTFallbackV1(collectionName, defaultCollection, queryText string, kinds, pathPrefixes []string, extraFilters []*qdrantclient.Condition, bm25Active bool) bool {
+	if strings.TrimSpace(collectionName) == "" || collectionName != defaultCollection {
+		return false
+	}
+	if len(kinds) > 0 || len(pathPrefixes) > 0 {
+		return false
+	}
+	for _, filter := range extraFilters {
+		if filter != nil {
+			return false
+		}
+	}
+	if bm25Active && strings.TrimSpace(queryText) != "" {
+		return false
+	}
+	return true
 }
 
 type canonicalChunkLineage struct {

@@ -66,6 +66,50 @@ FIXTURE_TEXTS = [
 ]
 
 
+def classify_operator_placement(events: list[dict[str, Any]], requested_provider: str) -> dict[str, Any]:
+    """Classify observed ORT Node events; provider registration is not placement proof."""
+    counts: dict[str, int] = {}
+    for event in events:
+        if event.get("cat") != "Node":
+            continue
+        args = event.get("args") if isinstance(event.get("args"), dict) else {}
+        provider = args.get("provider")
+        name = provider if isinstance(provider, str) and provider else "unknown"
+        counts[name] = counts.get(name, 0) + 1
+
+    requested_events = counts.get(requested_provider, 0)
+    cpu_events = counts.get("CPUExecutionProvider", 0)
+    unknown_events = counts.get("unknown", 0)
+    other_events = sum(
+        count for name, count in counts.items()
+        if name not in (requested_provider, "CPUExecutionProvider", "unknown")
+    )
+    if not counts:
+        status = "NO_NODE_EVENTS"
+    elif requested_events == 0 and cpu_events > 0 and other_events == 0 and unknown_events == 0:
+        status = "CPU_ONLY"
+    elif requested_events > 0 and cpu_events == 0 and other_events == 0 and unknown_events == 0:
+        status = "REQUESTED_PROVIDER_ONLY"
+    elif requested_events > 0:
+        status = "PARTIAL_OR_MIXED_PROVIDER"
+    elif unknown_events > 0:
+        status = "UNATTRIBUTED_NODE_EVENTS"
+    elif other_events > 0:
+        status = "UNEXPECTED_PROVIDER_PLACEMENT"
+    else:
+        status = "UNATTRIBUTED_NODE_EVENTS"
+    return {
+        "status": status,
+        "requestedProvider": requested_provider,
+        "nodeEventsByProvider": counts,
+        "requestedProviderNodeEvents": requested_events,
+        "cpuNodeEvents": cpu_events,
+        "otherProviderNodeEvents": other_events,
+        "unattributedNodeEvents": unknown_events,
+        "gpuExecutionProven": requested_events > 0 and cpu_events == 0 and other_events == 0 and unknown_events == 0,
+    }
+
+
 def sha256_file(path: Path) -> str | None:
     if not path.is_file():
         return None
@@ -257,10 +301,12 @@ def profile_inprocess_ort(cache_dir: Path, profile_prefix: Path) -> dict[str, An
         }
         for prov, v in by_provider.items()
     }
+    placement = classify_operator_placement(events, trt_ep.get_ep_name())
     return {
         "sessionProviders": sess.get_providers(),
         "profileFile": str(prof_file),
         "providerBreakdown": summary,
+        "operatorPlacement": placement,
     }
 
 
@@ -446,9 +492,14 @@ def main() -> int:
             "cacheFiles": cache_files,
         }
 
-        # Task 2: In-process ORT operator profile (strict GPU-only, no CPUExecutionProvider)
+        # Task 2: in-process profile with CPU fallback disabled; verify actual Node placement below.
         receipt["task2OperatorProfile"] = profile_inprocess_ort(FRESH_CACHE_DIR, PROFILE_DIR / "trt_rtx_op_profile")
         receipt["vram"]["finalAfterProfile"] = query_vram_mb()
+        if not receipt["task2OperatorProfile"]["operatorPlacement"]["gpuExecutionProven"]:
+            raise RuntimeError(
+                "TENSORRT_RTX_OPERATOR_PLACEMENT_NOT_PROVEN: "
+                + json.dumps(receipt["task2OperatorProfile"]["operatorPlacement"], sort_keys=True)
+            )
         receipt["status"] = "PROVEN"
         return 0
     except Exception as exc:

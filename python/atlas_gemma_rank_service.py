@@ -24,6 +24,10 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
+    validate_and_score_rank_feature_request_v1,
+)
+
 try:
     import torch
     from safetensors import safe_open
@@ -61,6 +65,19 @@ class RerankRequest(BaseModel):
     query: str = Field(min_length=1, max_length=16_384)
     documents: list[str] = Field(min_length=1, max_length=MAX_BATCH)
     top_n: int | None = Field(default=None, ge=1, le=MAX_BATCH)
+
+
+class CandidateFeatureRowV1(BaseModel):
+    chunk_id: str = Field(min_length=1, max_length=256)
+    tree_node_id: str = Field(min_length=1, max_length=256)
+    features: list[float] = Field(min_length=13, max_length=13)
+
+
+class RankFeaturesRequestV1(BaseModel):
+    task_id: str = Field(min_length=1, max_length=256)
+    feature_revision: str = Field(min_length=1, max_length=128)
+    representation_id: str = Field(min_length=1, max_length=128)
+    candidates: list[CandidateFeatureRowV1] = Field(min_length=1, max_length=MAX_BATCH)
 
 
 def _artifact_dir() -> Path:
@@ -249,6 +266,15 @@ def rerank(request: RerankRequest) -> dict[str, Any]:
         "canonicalAuthority": False,
         "writesPerformed": False,
     }
+
+
+@app.post("/v1/rank-features")
+def rank_features(request: RankFeaturesRequestV1) -> dict[str, Any]:
+    """Bounded 13-feature candidate ranker shadow endpoint (`atlas-rank-features-v1`)."""
+    try:
+        return validate_and_score_rank_feature_request_v1(request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 if __name__ == "__main__":

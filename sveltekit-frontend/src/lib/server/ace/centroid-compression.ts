@@ -124,20 +124,28 @@ export function compressContext(
       continue;
     }
 
-    // Try to replace candidates in JSON-structured content
     let content = msg.content;
     let replaced = 0;
 
-    // Match JSON candidate arrays
-    const candidateMatch = content.match(/("candidates":\s*\[)([^\]]+)(\])/);
-    if (candidateMatch && stats) {
+    if (stats) {
       stats.inputTokens += msg.content.length;
     }
 
-    for (const [featureId, summary] of compressed.entries()) {
-      const pattern = new RegExp(`"feature_id"\\s*:\\s*"${featureId}"[^}]*}`, 'g');
-      content = content.replace(pattern, `"feature_id":"${featureId}","_summary":"${summary}"`);
-      replaced++;
+    try {
+      const parsed = JSON.parse(content) as { candidates?: Array<Record<string, unknown>> };
+      if (parsed && Array.isArray(parsed.candidates)) {
+        parsed.candidates = parsed.candidates.map((cand) => {
+          const fid = typeof cand?.feature_id === 'string' ? cand.feature_id : null;
+          if (!fid || !compressed.has(fid)) return cand;
+          replaced++;
+          return { feature_id: fid, _summary: compressed.get(fid)! };
+        });
+        if (replaced > 0) {
+          content = JSON.stringify(parsed);
+        }
+      }
+    } catch {
+      // Non-JSON prose message: leave untouched rather than corrupting with raw regex interpolation.
     }
 
     if (replaced > 0 && stats) {

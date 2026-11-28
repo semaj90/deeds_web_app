@@ -144,17 +144,66 @@ def rotl_w_v1(x: int, r: int, width: int) -> int:
     return ((x_masked << shift) | (x_masked >> (width - shift))) & mask
 
 
-def read_bit_window_v1(buf: bytes, *, start: int, length: int, logical_count: int) -> list[int]:
+@dataclass(frozen=True)
+class PackedWindowRangeV1:
+    byte_start: int
+    byte_length: int
+    first_value_in_byte: int
+
+
+def plan_packed_window_v1(
+    *,
+    bits_per_value: int,
+    start: int,
+    length: int,
+    logical_count: int,
+    buffer_bytes: int,
+    max_values: int | None = None,
+    max_packed_bytes: int | None = None,
+) -> PackedWindowRangeV1:
+    """Resolve a half-open logical window into the smallest backing byte range."""
+    limits = tuple(value for value in (max_values, max_packed_bytes) if value is not None)
+    for value in (start, length, logical_count, buffer_bytes, *limits):
+        if type(value) is not int or value < 0 or value > (1 << 53) - 1:
+            raise ValueError("PACKED_WINDOW_INTEGER_INVALID")
+    if type(bits_per_value) is not int or bits_per_value not in (1, 4):
+        raise ValueError("PACKED_WINDOW_WIDTH_INVALID")
+    if start > logical_count or length > logical_count - start:
+        kind = "BIT" if bits_per_value == 1 else "NIBBLE"
+        raise ValueError(f"{kind}_WINDOW_OUT_OF_BOUNDS:start={start}:len={length}:logical={logical_count}")
+    values_per_byte = 8 // bits_per_value
+    if (logical_count + values_per_byte - 1) // values_per_byte > buffer_bytes:
+        raise ValueError("PACKED_WINDOW_BUFFER_TOO_SHORT")
+    byte_start, first_value = divmod(start, values_per_byte)
+    byte_length = (start + length + values_per_byte - 1) // values_per_byte - byte_start if length else 0
+    if (max_values is not None and length > max_values) or (
+        max_packed_bytes is not None and byte_length > max_packed_bytes
+    ):
+        raise ValueError("PACKED_WINDOW_BUDGET_EXCEEDED")
+    return PackedWindowRangeV1(byte_start, byte_length, first_value)
+
+
+def read_bit_window_v1(
+    buf: bytes, *, start: int, length: int, logical_count: int,
+    max_values: int | None = None, max_packed_bytes: int | None = None,
+) -> list[int]:
     """Read a logical bit sliding window [start, start + length) spanning arbitrary byte boundaries."""
-    if start < 0 or length < 0 or start + length > logical_count:
-        raise ValueError(f"BIT_WINDOW_OUT_OF_BOUNDS:start={start}:len={length}:logical={logical_count}")
+    plan_packed_window_v1(
+        bits_per_value=1, start=start, length=length, logical_count=logical_count,
+        buffer_bytes=len(buf), max_values=max_values, max_packed_bytes=max_packed_bytes,
+    )
     return [unpack_bit_lsb0_v1(buf, i, logical_count) for i in range(start, start + length)]
 
 
-def read_nibble_window_v1(buf: bytes, *, start: int, length: int, logical_count: int) -> list[int]:
+def read_nibble_window_v1(
+    buf: bytes, *, start: int, length: int, logical_count: int,
+    max_values: int | None = None, max_packed_bytes: int | None = None,
+) -> list[int]:
     """Read a logical nibble sliding window [start, start + length) spanning arbitrary byte boundaries."""
-    if start < 0 or length < 0 or start + length > logical_count:
-        raise ValueError(f"NIBBLE_WINDOW_OUT_OF_BOUNDS:start={start}:len={length}:logical={logical_count}")
+    plan_packed_window_v1(
+        bits_per_value=4, start=start, length=length, logical_count=logical_count,
+        buffer_bytes=len(buf), max_values=max_values, max_packed_bytes=max_packed_bytes,
+    )
     return [unpack_nibble_v1(buf, i, logical_count) for i in range(start, start + length)]
 
 

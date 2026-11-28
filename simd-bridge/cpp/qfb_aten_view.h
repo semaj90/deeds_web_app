@@ -5,11 +5,11 @@
 
 #pragma pack(push, 1)
 struct alignas(64) AlignedQuantizedPacketV1 {
-    uint32_t magic;              // 0..3:   0x41514642 ("AQFB")
-    uint16_t version;            // 4..5:   1
+    uint32_t magic;              // 0..3:   0x41514642 (little-endian wire bytes: 42 46 51 41 "BFQA"; keep invariant across C++/Python/Go)
+    uint16_t version;            // 4..5:   1 (dims: 128,256,512) or 2 (dims: 128,256,512,768; matches aqfb_packet_codec_v1.py)
     uint8_t  bits_per_value;     // 6:      2, 3, or 4
     uint8_t  rotation_variant;   // 7:      0=none, 1=isoquant_fast, 2=isoquant_full
-    uint16_t dims;               // 8..9:   128, 256, 512
+    uint16_t dims;               // 8..9:   128, 256, 512 (V1) or 768 (V2)
     uint16_t occupancy_group_id; // 10..11: 0..25 (for 6,527 rows @ 256 rows/group)
     uint32_t row_count;          // 12..15: <= 256 per occupancy packet
     float    qL[4];              // 16..31: 16B Unit quaternion Left (w, x, y, z)
@@ -22,3 +22,7 @@ struct alignas(64) AlignedQuantizedPacketV1 {
 #pragma pack(pop)
 
 static_assert(sizeof(AlignedQuantizedPacketV1) == 64, "Header must be 1 cache line (64B)");
+static_assert(alignof(AlignedQuantizedPacketV1) == 64, "Header must be 64B cache-line aligned");
+static_assert(offsetof(AlignedQuantizedPacketV1, qL) == 16, "qL offset must be 16");
+static_assert(offsetof(AlignedQuantizedPacketV1, qR) == 32, "qR offset must be 32");
+static_assert(offsetof(AlignedQuantizedPacketV1, lod_tier) == 61, "lod_tier offset must be 61");

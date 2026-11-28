@@ -47,18 +47,56 @@ export function unpackNibble(buf: Uint8Array, index: number, logicalCount: numbe
 	return (b >> (index & 1 ? 4 : 0)) & 0x0f;
 }
 
+export interface PackedWindowLimitsV1 {
+	maxValues?: number;
+	maxPackedBytes?: number;
+}
+
+export function planPackedWindowV1(
+	bitsPerValue: 1 | 4,
+	start: number,
+	length: number,
+	logicalCount: number,
+	bufferBytes: number,
+	limits: PackedWindowLimitsV1 = {},
+) {
+	const values = [start, length, logicalCount, bufferBytes];
+	if (limits.maxValues !== undefined) values.push(limits.maxValues);
+	if (limits.maxPackedBytes !== undefined) values.push(limits.maxPackedBytes);
+	if (values.some((value) => !Number.isSafeInteger(value) || value < 0)) {
+		throw new Error('PACKED_WINDOW_INTEGER_INVALID');
+	}
+	if (bitsPerValue !== 1 && bitsPerValue !== 4) throw new Error('PACKED_WINDOW_WIDTH_INVALID');
+	if (start > logicalCount || length > logicalCount - start) {
+		const kind = bitsPerValue === 1 ? 'BIT' : 'NIBBLE';
+		throw new Error(`${kind}_WINDOW_OUT_OF_BOUNDS:start=${start}:len=${length}:logical=${logicalCount}`);
+	}
+	const valuesPerByte = 8 / bitsPerValue;
+	if (Math.ceil(logicalCount / valuesPerByte) > bufferBytes) {
+		throw new Error('PACKED_WINDOW_BUFFER_TOO_SHORT');
+	}
+	const byteStart = Math.floor(start / valuesPerByte);
+	const byteLength = length === 0 ? 0 : Math.ceil((start + length) / valuesPerByte) - byteStart;
+	if ((limits.maxValues !== undefined && length > limits.maxValues) ||
+		(limits.maxPackedBytes !== undefined && byteLength > limits.maxPackedBytes)) {
+		throw new Error('PACKED_WINDOW_BUDGET_EXCEEDED');
+	}
+	return { byteStart, byteLength, firstValueInByte: start % valuesPerByte };
+}
+
 export function readBitWindowV1(
 	buf: Uint8Array,
 	start: number,
 	length: number,
-	logicalCount: number
+	logicalCount: number,
+	limits?: PackedWindowLimitsV1,
 ): Array<0 | 1> {
-	if (start < 0 || length < 0 || start + length > logicalCount) {
-		throw new Error(`BIT_WINDOW_OUT_OF_BOUNDS:start=${start}:len=${length}:logical=${logicalCount}`);
-	}
+	const range = planPackedWindowV1(1, start, length, logicalCount, buf.byteLength, limits);
 	const out: Array<0 | 1> = [];
-	for (let i = start; i < start + length; i++) {
-		out.push(unpackBitLsb0(buf, i, logicalCount));
+	for (let i = 0; i < length; i++) {
+		const offset = range.firstValueInByte + i;
+		const byte = buf[range.byteStart + Math.floor(offset / 8)];
+		out.push(((byte >> (offset % 8)) & 1) as 0 | 1);
 	}
 	return out;
 }
@@ -67,14 +105,15 @@ export function readNibbleWindowV1(
 	buf: Uint8Array,
 	start: number,
 	length: number,
-	logicalCount: number
+	logicalCount: number,
+	limits?: PackedWindowLimitsV1,
 ): number[] {
-	if (start < 0 || length < 0 || start + length > logicalCount) {
-		throw new Error(`NIBBLE_WINDOW_OUT_OF_BOUNDS:start=${start}:len=${length}:logical=${logicalCount}`);
-	}
+	const range = planPackedWindowV1(4, start, length, logicalCount, buf.byteLength, limits);
 	const out: number[] = [];
-	for (let i = start; i < start + length; i++) {
-		out.push(unpackNibble(buf, i, logicalCount));
+	for (let i = 0; i < length; i++) {
+		const offset = range.firstValueInByte + i;
+		const byte = buf[range.byteStart + Math.floor(offset / 2)];
+		out.push((byte >> (4 * (offset % 2))) & 0xf);
 	}
 	return out;
 }

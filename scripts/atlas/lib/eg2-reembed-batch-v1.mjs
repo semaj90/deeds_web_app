@@ -41,7 +41,6 @@ export function parseManifestV1(bytes, { expectedSha256, limit }) {
 		previousId = item.id;
 		if (entries.length < limit) entries.push(item);
 	}
-	if (entries.length === 0) throw new Error('EG2_MANIFEST_EMPTY');
 	return { manifestSha256, entries };
 }
 
@@ -218,7 +217,7 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
 	};
 }
 
-/** ORT names a profile `<prefix>_<date>_<time>_<ms>.json` when the session ends. */
+/** ORT uses this name for its startup placeholder and finalized profile. */
 export function matchingProfileNamesV1(names, prefixBase) {
 	return names.filter((name) => name.startsWith(`${prefixBase}_`) &&
 		/^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d+\.json$/.test(name.slice(prefixBase.length + 1)));
@@ -233,6 +232,10 @@ export function verifyGpuRunV1(run, profiles) {
 	if (profiles.length === 0) throw new Error('EG2_GPU_PROFILE_NOT_FOUND stop the worker so it writes its profile');
 	if (profiles.length !== 1) throw new Error(`EG2_GPU_PROFILE_AMBIGUOUS count=${profiles.length}`);
 	const [profile] = profiles;
+	if (run.profileNameAtAdmission && profile.name !== run.profileNameAtAdmission) {
+		throw new Error('EG2_GPU_PROFILE_NAME_MISMATCH');
+	}
+	if (profile.bytes.length === 0) throw new Error('EG2_GPU_PROFILE_NOT_FINALIZED stop the worker so it writes its profile');
 	if (!(profile.mtimeMs >= Date.parse(run.startedAt))) throw new Error('EG2_GPU_PROFILE_OLDER_THAN_RUN');
 	const proof = validateExecutionProfileV1(profile.bytes, sha256Hex(profile.bytes));
 	if (proof.nodeEvents < run.embedRequests) {
@@ -320,4 +323,65 @@ export function createRunGuardsV1(probes, options = {}) {
 			}
 		},
 	};
+}
+
+export function verifyPersistedRecipeRowV1(entry, row, expectedTruncated) {
+	if (!row?.target_present) {
+		throw new Error(`EG2_ZERO_WORK_ROW_MISSING id=${entry.id}`);
+	}
+	if (row.input_sha256 !== entry.inputSha256) {
+		throw new Error(`EG2_EXISTING_RECIPE_INPUT_DIGEST_MISMATCH id=${entry.id}`);
+	}
+	if (!['true', 'false'].includes(String(row.input_truncated))) {
+		throw new Error(`EG2_EXISTING_RECIPE_TRUNCATION_UNVERIFIED id=${entry.id}`);
+	}
+	if (typeof expectedTruncated === 'boolean' && String(row.input_truncated) !== String(expectedTruncated)) {
+		throw new Error(`EG2_EXISTING_RECIPE_TRUNCATION_MISMATCH id=${entry.id}`);
+	}
+	if (row.vector_dim !== 768) {
+		throw new Error(`EG2_EXISTING_RECIPE_DIMENSION_MISMATCH id=${entry.id}`);
+	}
+}
+
+export async function verifyZeroWorkResumeV1({ manifestEntries, pendingEntries, verifyExistingBatch, batchSize = 8 }) {
+	if (pendingEntries.length > 0) {
+		return { zeroWork: false, verifiedExisting: 0, acceptanceStatus: null };
+	}
+	if (manifestEntries.length === 0) {
+		return { zeroWork: true, verifiedExisting: 0, acceptanceStatus: 'EMPTY_MANIFEST_VERIFIED' };
+	}
+	let verifiedExisting = 0;
+	for (let offset = 0; offset < manifestEntries.length; offset += batchSize) {
+		const batch = manifestEntries.slice(offset, offset + batchSize);
+		const verified = await verifyExistingBatch(batch);
+		if (verified !== batch.length) throw new Error('EG2_ZERO_WORK_READBACK_COUNT_MISMATCH');
+		verifiedExisting += verified;
+	}
+	return { zeroWork: true, verifiedExisting, acceptanceStatus: 'ZERO_WORK_VERIFIED' };
+}
+
+export async function persistBatchWithConflictHandlingV1({
+	items,
+	fetchFreshRows,
+	insertRow,
+	readbackBatch,
+}) {
+	const freshRows = await fetchFreshRows(items);
+	let alreadyPresent = 0;
+	let inserted = 0;
+	for (const item of items) {
+		const current = freshRows.get(item.entry.id);
+		if (current?.target_present) {
+			alreadyPresent += 1;
+			continue;
+		}
+		const rowCount = await insertRow(item, current);
+		if (rowCount > 0) inserted += rowCount;
+		else alreadyPresent += 1;
+	}
+	const readback = await readbackBatch(items);
+	for (const item of items) {
+		verifyPersistedRecipeRowV1(item.entry, readback.get(item.entry.id), item.expectedTruncated);
+	}
+	return { inserted, alreadyPresent };
 }

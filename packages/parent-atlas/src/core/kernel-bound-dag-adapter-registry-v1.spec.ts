@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { buildAdaptiveDagPlanV1 } from './adaptive-dag-plan-v1.js';
 import { buildKernelDagExecutionBindingV1, checksumKernelDagBoundArguments } from './kernel-dag-execution-binding-v1.js';
 import { assertReadOnlyApprovalBoundaryV1, buildKernelBoundDagAdapterRegistryV1, executeWithKernelBoundDagAdapterRegistryV1 } from './kernel-bound-dag-adapter-registry-v1.js';
@@ -25,5 +26,30 @@ describe('KernelBoundDagAdapterRegistryV1', () => {
     await expect(executeWithKernelBoundDagAdapterRegistryV1({ plan, registry: buildKernelBoundDagAdapterRegistryV1([]), bindings: [binding] })).rejects.toThrow('DAG_ADAPTER_NOT_REGISTERED');
     expect(() => assertReadOnlyApprovalBoundaryV1(plan, false)).toThrow('DAG_APPROVAL_REQUIRED');
     expect(() => assertReadOnlyApprovalBoundaryV1(plan, true)).not.toThrow();
+  });
+
+  it('validates per-operator argumentSchema and actual handler outputSchema before computing outputChecksum', async () => {
+    const plan = buildAdaptiveDagPlanV1({ planId: 'plan:adapter-3', queryId: 'query:adapter-3', dagRevision: 'dag:v1', plannerRevision: 'planner:v1', classificationRevision: 'class:v1', actions: [action] });
+    const badOutHandler = Object.assign(
+      async () => ({ rows: 'not-an-array' }),
+      {
+        implementationRef: 'postgres:lookup-symbol',
+        operatorId: 'op:lookup-symbol',
+        operatorKind: 'LOOKUP_SYMBOL',
+        actionKinds: ['FETCH_POSTGRES'] as const,
+        outputContract: 'rows:v1',
+        argumentSchema: z.object({ symbol: z.string().min(1) }).strict(),
+        outputSchema: z.object({ rows: z.array(z.string()) }).strict(),
+      },
+    );
+    const registry = buildKernelBoundDagAdapterRegistryV1([badOutHandler]);
+    const binding = buildKernelDagExecutionBindingV1({ action: plan.actions[0], functionId: 'fn:symbol', stepId: 'step:1', operatorId: 'op:lookup-symbol', operatorKind: 'LOOKUP_SYMBOL', implementationRef: 'postgres:lookup-symbol', boundArguments, expectedOutputSchemaId: 'rows:v1' });
+    await expect(executeWithKernelBoundDagAdapterRegistryV1({ plan, registry, bindings: [binding] })).rejects.toThrow('DAG_ADAPTER_OUTPUT_SCHEMA_INVALID');
+
+    const emptyArgs = { symbol: '' };
+    const badArgAction = { ...action, parameterChecksum: checksumKernelDagBoundArguments(emptyArgs) };
+    const badArgPlan = buildAdaptiveDagPlanV1({ planId: 'plan:adapter-4', queryId: 'query:adapter-4', dagRevision: 'dag:v1', plannerRevision: 'planner:v1', classificationRevision: 'class:v1', actions: [badArgAction] });
+    const badArgBinding = buildKernelDagExecutionBindingV1({ action: badArgPlan.actions[0], functionId: 'fn:symbol', stepId: 'step:1', operatorId: 'op:lookup-symbol', operatorKind: 'LOOKUP_SYMBOL', implementationRef: 'postgres:lookup-symbol', boundArguments: emptyArgs, expectedOutputSchemaId: 'rows:v1' });
+    await expect(executeWithKernelBoundDagAdapterRegistryV1({ plan: badArgPlan, registry, bindings: [badArgBinding] })).rejects.toThrow('DAG_ADAPTER_ARGUMENT_SCHEMA_INVALID');
   });
 });
