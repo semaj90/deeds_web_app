@@ -4,7 +4,13 @@ import {
   EMBEDDINGGEMMA2_CHALLENGER_MODEL,
   EMBEDDINGGEMMA2_CHALLENGER_MODEL_REVISION,
   EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID,
+  EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+  EMBEDDINGGEMMA2_ONNX_8094_EXTERNAL_DATA_SHA256,
+  EMBEDDINGGEMMA2_ONNX_8094_MODEL,
   EMBEDDINGGEMMA2_ONNX_8094_MODEL_REVISION,
+  EMBEDDINGGEMMA2_ONNX_8094_PROCESSOR_CONFIG_SHA256,
+  EMBEDDINGGEMMA2_ONNX_8094_SHA256,
+  EMBEDDINGGEMMA2_ONNX_8094_TOKENIZER_SHA256,
   countEmbeddingGemma2TokensOnnx8094V1,
   createEmbeddingGemma2ChallengerExecutorV1,
   createEmbeddingGemma2Onnx8094ExecutorV1,
@@ -99,12 +105,32 @@ describe('EmbeddingGemma 2 challenger executor (Ollama Q8_0)', () => {
 });
 
 describe('EmbeddingGemma 2 ONNX :8094 executor', () => {
-  it('posts texts + dims:[768] to :8094/embed and normalizes the 768D vector', async () => {
+  it('attests the complete worker identity before embedding and normalizes the 768D vector', async () => {
     const calls: { url: string; body: unknown }[] = [];
     const raw = Array.from({ length: 768 }, (_, i) => (i === 0 ? 3 : i === 1 ? 4 : 0));
+    const instanceId = 'worker-instance-1';
     const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
       calls.push({ url: String(url), body: JSON.parse(String(init?.body ?? '{}')) });
-      return new Response(JSON.stringify({ embeddings: { '768': [raw] } }), {
+      const payload = String(url).endsWith('/health')
+        ? {
+            model_id: EMBEDDINGGEMMA2_ONNX_8094_MODEL,
+            instance_id: instanceId,
+            artifact_manifest_sha256: EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+            artifacts: {
+              model_file_sha256: EMBEDDINGGEMMA2_ONNX_8094_SHA256,
+              external_data_sha256: EMBEDDINGGEMMA2_ONNX_8094_EXTERNAL_DATA_SHA256,
+              tokenizer_sha256: EMBEDDINGGEMMA2_ONNX_8094_TOKENIZER_SHA256,
+              processor_config_sha256: EMBEDDINGGEMMA2_ONNX_8094_PROCESSOR_CONFIG_SHA256,
+              manifest_sha256: EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+            },
+          }
+        : {
+            model_id: EMBEDDINGGEMMA2_ONNX_8094_MODEL,
+            instance_id: instanceId,
+            artifact_manifest_sha256: EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+            embeddings: { '768': [raw] },
+          };
+      return new Response(JSON.stringify(payload), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       });
@@ -112,13 +138,85 @@ describe('EmbeddingGemma 2 ONNX :8094 executor', () => {
 
     const executor = createEmbeddingGemma2Onnx8094ExecutorV1({ endpoint: 'http://onnx8094.test', fetchImpl });
     const res = await executor.embedNative768('search_runtime_fusion');
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe('http://onnx8094.test/embed');
-    expect(calls[0].body).toEqual({ texts: ['search_runtime_fusion'], dims: [768] });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toBe('http://onnx8094.test/health');
+    expect(calls[1].url).toBe('http://onnx8094.test/embed');
+    expect(calls[1].body).toEqual({ texts: ['search_runtime_fusion'], dims: [768] });
     expect(res.executor).toBe(EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID);
     expect(res.modelRevision).toBe(EMBEDDINGGEMMA2_ONNX_8094_MODEL_REVISION);
     expect(res.vector[0]).toBeCloseTo(0.6, 5);
     expect(res.vector[1]).toBeCloseTo(0.8, 5);
+  });
+
+  it('fails closed when health omits artifact identity or the embed response changes worker identity', async () => {
+    const raw = Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0));
+    const incompleteHealthFetch = (async (url: string | URL | Request) => {
+      if (String(url).endsWith('/health')) {
+        return new Response(
+          JSON.stringify({
+            model_id: EMBEDDINGGEMMA2_ONNX_8094_MODEL,
+            artifacts: { model_file_sha256: EMBEDDINGGEMMA2_ONNX_8094_SHA256 },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ model_id: EMBEDDINGGEMMA2_ONNX_8094_MODEL, embeddings: { '768': [raw] } }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    }) as typeof fetch;
+
+    const incompleteExec = createEmbeddingGemma2Onnx8094ExecutorV1({
+      endpoint: 'http://onnx8094.test',
+      fetchImpl: incompleteHealthFetch,
+    });
+    await expect(incompleteExec.embedNative768('missing_artifact_identity')).rejects.toThrow('IDENTITY_MISMATCH');
+
+    const instanceId = 'worker-instance-2';
+    const fullHealth = {
+      model_id: EMBEDDINGGEMMA2_ONNX_8094_MODEL,
+      instance_id: instanceId,
+      artifact_manifest_sha256: EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+      artifacts: {
+        model_file_sha256: EMBEDDINGGEMMA2_ONNX_8094_SHA256,
+        external_data_sha256: EMBEDDINGGEMMA2_ONNX_8094_EXTERNAL_DATA_SHA256,
+        tokenizer_sha256: EMBEDDINGGEMMA2_ONNX_8094_TOKENIZER_SHA256,
+        processor_config_sha256: EMBEDDINGGEMMA2_ONNX_8094_PROCESSOR_CONFIG_SHA256,
+        manifest_sha256: EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+      },
+    };
+    const badWeightsHealth = {
+      ...fullHealth,
+      artifacts: { ...fullHealth.artifacts, external_data_sha256: 'deadbeef' },
+    };
+    const badWeightsFetch = (async (url: string | URL | Request) =>
+      new Response(JSON.stringify(String(url).endsWith('/health') ? badWeightsHealth : { embeddings: { '768': [raw] } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+    const badWeightsExec = createEmbeddingGemma2Onnx8094ExecutorV1({
+      endpoint: 'http://onnx8094.test',
+      fetchImpl: badWeightsFetch,
+    });
+    await expect(badWeightsExec.embedNative768('wrong_external_weights')).rejects.toThrow('IDENTITY_MISMATCH');
+
+    const changedInstanceFetch = (async (url: string | URL | Request) =>
+      new Response(JSON.stringify(
+        String(url).endsWith('/health')
+          ? fullHealth
+          : {
+              model_id: EMBEDDINGGEMMA2_ONNX_8094_MODEL,
+              instance_id: 'different-worker',
+              artifact_manifest_sha256: EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256,
+              embeddings: { '768': [raw] },
+            },
+      ), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+
+    const changedInstanceExec = createEmbeddingGemma2Onnx8094ExecutorV1({
+      endpoint: 'http://onnx8094.test',
+      fetchImpl: changedInstanceFetch,
+    });
+    await expect(changedInstanceExec.embedNative768('changed_worker')).rejects.toThrow('IDENTITY_MISMATCH');
   });
 });
 

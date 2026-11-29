@@ -104,9 +104,32 @@ function makePacketValue(c) {
   };
 }
 
+// ── Revision qualification (fail closed) ──────────────────────────────────
+// Only records bound to an admitted workspace revision may enter the cache. The candidates
+// file carries no source_revision/workspace_revision today, so a real run writes nothing
+// until those fields exist and the admitted pin is set. Key names are unchanged.
+const REVISION_RE = /^sha256:[a-f0-9]{64}$/;
+const INCIDENT_WORKSPACE_REVISION = 'sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c';
+const ADMITTED_WORKSPACE_REVISION = (process.env.ATLAS_ADMITTED_WORKSPACE_REVISION ?? '').trim();
+
+function qualifyRecordV1(c) {
+  const reasons = [];
+  if (!REVISION_RE.test(ADMITTED_WORKSPACE_REVISION)) reasons.push('NO_ADMITTED_WORKSPACE_REVISION');
+  if (!REVISION_RE.test(String(c.workspace_revision ?? ''))) reasons.push('WORKSPACE_REVISION_MISSING');
+  else if (c.workspace_revision === INCIDENT_WORKSPACE_REVISION) reasons.push('INCIDENT_REVISION_EXCLUDED');
+  else if (c.workspace_revision !== ADMITTED_WORKSPACE_REVISION) reasons.push('WORKSPACE_REVISION_MISMATCH');
+  if (!REVISION_RE.test(String(c.source_revision ?? ''))) reasons.push('SOURCE_REVISION_MISSING');
+  return reasons;
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────
 async function main() {
   console.log(`[bifrost-warm] ${DRY_RUN ? 'DRY-RUN' : 'WRITE'} mode`);
+
+  if (!DRY_RUN && !REVISION_RE.test(ADMITTED_WORKSPACE_REVISION)) {
+    console.error('[bifrost-warm] BLOCKED: NO_ADMITTED_WORKSPACE_REVISION (set ATLAS_ADMITTED_WORKSPACE_REVISION from an accepted admission receipt). No writes performed.');
+    process.exit(2);
+  }
 
   if (!DRY_RUN) {
     await redis.connect();
@@ -124,6 +147,8 @@ async function main() {
   let written = 0;
   let skipped = 0;
   let intents = 0;
+  let unqualified = 0;
+  const refusalCounts = {};
 
   for await (const line of rl) {
     if (!line.trim()) continue;
@@ -135,6 +160,13 @@ async function main() {
 
     const reward = Number(c.reward) || 0;
     if (reward <= 0) { skipped++; continue; }
+
+    const refusals = qualifyRecordV1(c);
+    if (refusals.length > 0) {
+      unqualified++;
+      for (const r of refusals) refusalCounts[r] = (refusalCounts[r] || 0) + 1;
+      continue;
+    }
 
     const packetVal = makePacketValue(c);
     const packetJson = JSON.stringify(packetVal);
@@ -192,7 +224,8 @@ async function main() {
     console.log(`[bifrost-warm] feature index: ${featureIndex.size} features written`);
   }
 
-  console.log(`[bifrost-warm] processed=${processed}  written=${written}  skipped=${skipped}  intents=${intents}`);
+  console.log(`[bifrost-warm] processed=${processed}  written=${written}  skipped=${skipped}  unqualified=${unqualified}  intents=${intents}`);
+  if (Object.keys(refusalCounts).length > 0) console.log(`[bifrost-warm] refusals: ${JSON.stringify(refusalCounts)}`);
 
   if (!DRY_RUN) {
     // Summary key for monitoring
@@ -201,6 +234,9 @@ async function main() {
       processed,
       written,
       skipped,
+      unqualified,
+      refusals: refusalCounts,
+      admittedWorkspaceRevision: ADMITTED_WORKSPACE_REVISION,
       features: featureIndex.size,
       intents,
     }));

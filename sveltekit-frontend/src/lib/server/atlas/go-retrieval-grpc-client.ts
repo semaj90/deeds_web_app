@@ -131,7 +131,7 @@ export async function retrieveFromGo(
     metadata.add('run-id', runtime.runId);
     metadata.add('packet-key', runtime.packetKey);
     metadata.add('packet-revision', runtime.packetRevision);
-    const bearer = options?.authToken ?? process.env.TRACE_MCP_OPERATOR_TOKEN;
+    const bearer = options?.authToken ?? ENV.SERVICE_AUTH_TOKEN;
     if (bearer && bearer.trim().length > 0) {
       metadata.add('authorization', `Bearer ${bearer.trim()}`);
     }

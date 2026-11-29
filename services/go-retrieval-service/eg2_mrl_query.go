@@ -1,7 +1,10 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"math"
@@ -9,10 +12,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	qdrantclient "github.com/qdrant/go-client/qdrant"
 )
 
 const DefaultEG2MRLCollection = "atlas_codebase_eg2_mrl_v1"
+const eg2MRLProjectionSchema = "eg2-mrl-v1"
+const eg2SparseTokenizerRevision = "unicode-word-lower-fnv1a32-tf-v1"
 
 // MRLPrefix slices a 768D EmbeddingGemma 2 vector to {128, 256, 512, 768} and L2-normalizes it
 // without mutating the input slice.
@@ -46,20 +52,80 @@ func MRLPrefix(v []float32, dim int) ([]float32, error) {
 }
 
 type EG2MRLQueryParams struct {
-	CollectionName    string
-	Query768          []float32
-	SparseIndices     []uint32
-	SparseValues      []float32
-	WorkspaceID       string
-	WorkspaceRevision string
-	Dense256Limit     uint64
-	Rescore768Limit   uint64
-	SparseLimit       uint64
-	FinalLimit        uint64
+	CollectionName         string
+	Query768               []float32
+	SparseIndices          []uint32
+	SparseValues           []float32
+	WorkspaceID            string
+	WorkspaceRevision      string
+	RepresentationID       string
+	RepresentationRevision string
+	EmbeddingRevision      string
+	ExtraFilters           []*qdrantclient.Condition
+	Dense256Limit          uint64
+	Rescore768Limit        uint64
+	SparseLimit            uint64
+	FinalLimit             uint64
+}
+
+// BuildEG2MRLRawQueries returns separate dense and optional lexical requests.
+// SearchRuntime owns cross-lane fusion. The 256D prefetch only narrows the
+// candidates rescored by the 768D vector, so it contributes no second vote.
+func BuildEG2MRLRawQueries(params EG2MRLQueryParams, lexicalText string) (dense, lexical *qdrantclient.QueryPoints, err error) {
+	if !params.hasProjectionScope() {
+		return nil, nil, fmt.Errorf("EG2 MRL search requires workspace and embedding recipe pins")
+	}
+	// Reuse the nested MRL planning code, but do not execute its fusion query.
+	params.SparseIndices, params.SparseValues = nil, nil
+	req, err := BuildEG2MRLHybridQueryPoints(params)
+	if err != nil {
+		return nil, nil, err
+	}
+	stage := req.Prefetch[0]
+	dense = &qdrantclient.QueryPoints{
+		CollectionName: req.CollectionName,
+		Prefetch:       stage.Prefetch,
+		Query:          stage.Query,
+		Using:          stage.Using,
+		Filter:         stage.Filter,
+		Limit:          stage.Limit,
+		WithPayload:    req.WithPayload,
+	}
+	if req.GetLimit() < stage.GetLimit() {
+		dense.Limit = req.Limit
+	}
+	indices, values := EncodeBM25CodeSparseVector(lexicalText)
+	if len(indices) == 0 {
+		return dense, nil, nil
+	}
+	lexicalFilter := &qdrantclient.Filter{
+		Must: append(append([]*qdrantclient.Condition(nil), stage.Filter.Must...),
+			qdrantclient.NewMatch("sparse_tokenizer_revision", eg2SparseTokenizerRevision)),
+	}
+	limit := params.SparseLimit
+	if limit == 0 {
+		limit = 100
+	}
+	lexical = &qdrantclient.QueryPoints{
+		CollectionName: req.CollectionName,
+		Query:          qdrantclient.NewQuerySparse(indices, values),
+		Using:          qdrantclient.PtrOf("bm25_code"),
+		Filter:         lexicalFilter,
+		Limit:          qdrantclient.PtrOf(limit),
+		WithPayload:    req.WithPayload,
+	}
+	return dense, lexical, nil
+}
+
+func (params EG2MRLQueryParams) hasProjectionScope() bool {
+	return strings.TrimSpace(params.WorkspaceID) != "" && isSHA256Revision(params.WorkspaceRevision) &&
+		strings.TrimSpace(params.RepresentationID) != "" && isSHA256Revision(params.RepresentationRevision) &&
+		strings.TrimSpace(params.EmbeddingRevision) != ""
 }
 
 // BuildEG2MRLHybridQueryPoints builds a single-roundtrip gRPC QueryPoints request:
 // 256D HNSW prefetch -> 768D rescore, fused via RRF with sparse bm25_code.
+// Keep this builder for standalone comparisons.
 func BuildEG2MRLHybridQueryPoints(params EG2MRLQueryParams) (*qdrantclient.QueryPoints, error) {
 	query256, err := MRLPrefix(params.Query768, 256)
 	if err != nil {
@@ -103,6 +169,24 @@ func BuildEG2MRLHybridQueryPoints(params EG2MRLQueryParams) (*qdrantclient.Query
 	if params.WorkspaceRevision != "" {
 		mustConds = append(mustConds, qdrantclient.NewMatch("workspace_revision", params.WorkspaceRevision))
 	}
+	if params.RepresentationID != "" {
+		mustConds = append(mustConds, qdrantclient.NewMatch("representation_id", params.RepresentationID))
+	}
+	if params.RepresentationRevision != "" {
+		mustConds = append(mustConds, qdrantclient.NewMatch("representation_revision", params.RepresentationRevision))
+	}
+	if params.EmbeddingRevision != "" {
+		mustConds = append(mustConds,
+			qdrantclient.NewMatch("embedding_revision", params.EmbeddingRevision),
+			qdrantclient.NewMatch("embedding_schema", eg2MRLProjectionSchema),
+			qdrantclient.NewMatchBool("is_superseded", false),
+		)
+	}
+	for _, condition := range params.ExtraFilters {
+		if condition != nil {
+			mustConds = append(mustConds, condition)
+		}
+	}
 	scopeFilter := &qdrantclient.Filter{Must: mustConds}
 
 	denseStage := &qdrantclient.PrefetchQuery{
@@ -138,10 +222,26 @@ func BuildEG2MRLHybridQueryPoints(params EG2MRLQueryParams) (*qdrantclient.Query
 		Limit:          qdrantclient.PtrOf(finLim),
 		WithPayload: qdrantclient.NewWithPayloadInclude(
 			"chunk_id",
+			"candidate_id",
 			"packet_key",
 			"chunk_hash",
+			"content_hash",
+			"file_path",
+			"kind",
+			"source_ref",
+			"workspace_id",
 			"workspace_revision",
 			"source_revision",
+			"representation_id",
+			"representation_revision",
+			"embedding_revision",
+			"embedding_schema",
+			"sparse_tokenizer_revision",
+			"embedding_model",
+			"input_sha256",
+			"input_truncated",
+			"is_current",
+			"is_superseded",
 			"symbol_id",
 		),
 	}, nil
@@ -191,9 +291,10 @@ func BuildEG2MRLCollectionCreateRequest(collectionName string) *qdrantclient.Cre
 }
 
 // DeterministicEG2PointUUID computes an idempotent RFC 4122/9562 v5-shaped UUID from
-// (chunkID, embeddingRevision, embeddingSchema) for resumable batch upserts.
-func DeterministicEG2PointUUID(chunkID, embeddingRevision, embeddingSchema string) string {
-	sum := sha256.Sum256([]byte(chunkID + "\x00" + embeddingRevision + "\x00" + embeddingSchema))
+// the PG18 recipe key plus projection schema for resumable batch upserts.
+func DeterministicEG2PointUUID(chunkID, representationID, embeddingRevision, embeddingSchema string) string {
+	parts := []string{chunkID, representationID, embeddingRevision, embeddingSchema}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	sum[6] = (sum[6] & 0x0f) | 0x50
 	sum[8] = (sum[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
@@ -238,41 +339,59 @@ func EncodeBM25CodeSparseVector(text string) ([]uint32, []float32) {
 }
 
 type EG2MRLPointInput struct {
-	ChunkID           string
-	PacketKey         string
-	WorkspaceID       string
-	WorkspaceRevision string
-	SourceRevision    string
-	SourcePath        string
-	SymbolID          string
-	SymbolKind        string
-	Language          string
-	DomainID          string
-	ChunkHash         string
-	ByteStart         int64
-	ByteEnd           int64
-	EmbeddingModel    string
-	EmbeddingRevision string
-	EmbeddingSchema   string
-	IsCurrent         bool
-	IsSuperseded      bool
-	Vector768         []float32
-	ContentForBM25    string
+	// ChunkID is the PG18 codebase_chunk_index.id (also EG2 source_id).
+	ChunkID                string
+	CandidateID            string
+	SourceRef              string
+	PacketKey              string
+	WorkspaceID            string
+	WorkspaceRevision      string
+	SourceRevision         string
+	SourcePath             string
+	SymbolID               string
+	SymbolKind             string
+	Language               string
+	DomainID               string
+	ChunkHash              string
+	ByteStart              int64
+	ByteEnd                int64
+	EmbeddingModel         string
+	EmbeddingRevision      string
+	EmbeddingSchema        string
+	InputSHA256            string
+	InputTruncated         bool
+	RepresentationID       string
+	RepresentationRevision string
+	IsCurrent              bool
+	IsSuperseded           bool
+	Vector768              []float32
+	ContentForBM25         string
 }
 
 // BuildEG2MRLPointStruct constructs a validated Qdrant PointStruct with dual MRL dense vectors
 // (eg2_256 + eg2_768), sparse bm25_code TF vector, deterministic UUID, and canonical PG18 lineage payload.
 func BuildEG2MRLPointStruct(in EG2MRLPointInput) (*qdrantclient.PointStruct, error) {
-	if in.ChunkID == "" || in.WorkspaceID == "" || in.SourceRevision == "" || in.EmbeddingRevision == "" || in.ChunkHash == "" {
+	var sourceID pgtype.UUID
+	if sourceID.Scan(in.ChunkID) != nil || !sourceID.Valid || sourceID.String() != in.ChunkID ||
+		strings.TrimSpace(in.CandidateID) == "" ||
+		strings.TrimSpace(in.PacketKey) == "" || strings.TrimSpace(in.SourceRef) == "" ||
+		strings.TrimSpace(in.SourcePath) == "" ||
+		strings.TrimSpace(in.WorkspaceID) == "" || !isSHA256Revision(in.WorkspaceRevision) ||
+		!isSHA256Revision(in.SourceRevision) || strings.TrimSpace(in.EmbeddingRevision) == "" ||
+		strings.TrimSpace(in.RepresentationID) == "" || !isSHA256Revision(in.RepresentationRevision) ||
+		strings.TrimSpace(in.ChunkHash) == "" || !validEG2InputDigest(in.InputSHA256) {
 		return nil, fmt.Errorf("missing required canonical lineage field for EG2 MRL point")
 	}
 	schema := in.EmbeddingSchema
 	if schema == "" {
-		schema = "eg2-mrl-v1"
+		schema = eg2MRLProjectionSchema
 	}
 	model := in.EmbeddingModel
 	if model == "" {
 		model = "embeddinggemma-2"
+	}
+	if schema != eg2MRLProjectionSchema || model != "embeddinggemma-2" {
+		return nil, fmt.Errorf("unsupported model or schema for EG2 MRL projection")
 	}
 	v256, err := MRLPrefix(in.Vector768, 256)
 	if err != nil {
@@ -292,29 +411,195 @@ func BuildEG2MRLPointStruct(in EG2MRLPointInput) (*qdrantclient.PointStruct, err
 	}
 
 	return &qdrantclient.PointStruct{
-		Id:      qdrantclient.NewIDUUID(DeterministicEG2PointUUID(in.ChunkID, in.EmbeddingRevision, schema)),
+		Id:      qdrantclient.NewIDUUID(DeterministicEG2PointUUID(in.ChunkID, in.RepresentationID, in.EmbeddingRevision, schema)),
 		Vectors: qdrantclient.NewVectorsMap(vectorsMap),
 		Payload: qdrantclient.NewValueMap(map[string]any{
-			"chunk_id":           in.ChunkID,
-			"packet_key":         in.PacketKey,
-			"workspace_id":       in.WorkspaceID,
-			"workspace_revision": in.WorkspaceRevision,
-			"source_revision":    in.SourceRevision,
-			"source_path":        in.SourcePath,
-			"symbol_id":          in.SymbolID,
-			"symbol_kind":        in.SymbolKind,
-			"language":           in.Language,
-			"domain_id":          in.DomainID,
-			"chunk_hash":         in.ChunkHash,
-			"byte_start":         in.ByteStart,
-			"byte_end":           in.ByteEnd,
-			"embedding_model":    model,
-			"embedding_revision": in.EmbeddingRevision,
-			"embedding_schema":   schema,
-			"is_current":         in.IsCurrent,
-			"is_superseded":      in.IsSuperseded,
+			"chunk_id":                  in.ChunkID,
+			"candidate_id":              in.CandidateID,
+			"packet_key":                in.PacketKey,
+			"workspace_id":              in.WorkspaceID,
+			"workspace_revision":        in.WorkspaceRevision,
+			"source_revision":           in.SourceRevision,
+			"source_path":               in.SourcePath,
+			"file_path":                 in.SourcePath,
+			"source_ref":                in.SourceRef,
+			"symbol_id":                 in.SymbolID,
+			"symbol_kind":               in.SymbolKind,
+			"kind":                      in.SymbolKind,
+			"language":                  in.Language,
+			"domain_id":                 in.DomainID,
+			"chunk_hash":                in.ChunkHash,
+			"content_hash":              in.ChunkHash,
+			"byte_start":                in.ByteStart,
+			"byte_end":                  in.ByteEnd,
+			"embedding_model":           model,
+			"embedding_revision":        in.EmbeddingRevision,
+			"embedding_schema":          schema,
+			"input_sha256":              in.InputSHA256,
+			"input_truncated":           in.InputTruncated,
+			"representation_id":         in.RepresentationID,
+			"representation_revision":   in.RepresentationRevision,
+			"sparse_tokenizer_revision": eg2SparseTokenizerRevision,
+			"is_current":                in.IsCurrent,
+			"is_superseded":             in.IsSuperseded,
 		}),
 	}, nil
+}
+
+func validEG2InputDigest(digest string) bool {
+	if len(digest) != 64 || strings.ToLower(digest) != digest {
+		return false
+	}
+	_, err := hex.DecodeString(digest)
+	return err == nil
+}
+
+type eg2MRLProjectedIdentity struct {
+	PointID        string `json:"point_id"`
+	SourceID       string `json:"source_id"`
+	PacketKey      string `json:"packet_key"`
+	CandidateID    string `json:"candidate_id"`
+	SourceRef      string `json:"source_ref"`
+	SourceRevision string `json:"source_revision"`
+	RelativePath   string `json:"relative_path"`
+	ContentHash    string `json:"content_hash"`
+	InputSHA256    string `json:"input_sha256"`
+	InputTruncated bool   `json:"input_truncated"`
+}
+
+func readEG2MRLProjectedIdentity(point *qdrantclient.ScoredPoint, scope EG2MRLQueryParams) (eg2MRLProjectedIdentity, error) {
+	p := point.GetPayload()
+	field := func(key string) string { return p[key].GetStringValue() }
+	current, currentTyped := p["is_current"].GetKind().(*qdrantclient.Value_BoolValue)
+	superseded, supersededTyped := p["is_superseded"].GetKind().(*qdrantclient.Value_BoolValue)
+	truncated, truncatedTyped := p["input_truncated"].GetKind().(*qdrantclient.Value_BoolValue)
+	id := eg2MRLProjectedIdentity{
+		PointID:        point.GetId().GetUuid(),
+		SourceID:       field("chunk_id"),
+		PacketKey:      field("packet_key"),
+		CandidateID:    field("candidate_id"),
+		SourceRef:      field("source_ref"),
+		SourceRevision: field("source_revision"),
+		RelativePath:   field("file_path"),
+		ContentHash:    field("content_hash"),
+		InputSHA256:    field("input_sha256"),
+	}
+	if !currentTyped || !current.BoolValue || !supersededTyped || superseded.BoolValue || !truncatedTyped ||
+		field("workspace_id") != scope.WorkspaceID || field("workspace_revision") != scope.WorkspaceRevision ||
+		field("representation_id") != scope.RepresentationID || field("representation_revision") != scope.RepresentationRevision ||
+		field("embedding_revision") != scope.EmbeddingRevision || field("embedding_schema") != eg2MRLProjectionSchema ||
+		field("embedding_model") != "embeddinggemma-2" {
+		return id, fmt.Errorf("EG2_MRL_POINT_SCOPE_MISMATCH")
+	}
+	if score := float64(point.GetScore()); math.IsNaN(score) || math.IsInf(score, 0) {
+		return id, fmt.Errorf("EG2_MRL_POINT_SCORE_INVALID")
+	}
+	id.InputTruncated = truncated.BoolValue
+	var sourceID pgtype.UUID
+	if sourceID.Scan(id.SourceID) != nil || !sourceID.Valid || sourceID.String() != id.SourceID ||
+		id.PointID != DeterministicEG2PointUUID(id.SourceID, scope.RepresentationID, scope.EmbeddingRevision, eg2MRLProjectionSchema) ||
+		id.PacketKey == "" || id.CandidateID == "" || id.SourceRef == "" || id.RelativePath == "" ||
+		!isSHA256Revision(id.SourceRevision) || !validEG2InputDigest(id.InputSHA256) ||
+		id.ContentHash == "" || field("chunk_hash") != id.ContentHash || field("source_path") != id.RelativePath {
+		return id, fmt.Errorf("EG2_MRL_POINT_IDENTITY_INCOMPLETE_OR_MISMATCHED")
+	}
+	return id, nil
+}
+
+// Use the source row and recipe key; c.qdrant_id belongs to the legacy index.
+// The JSON lookups for input identity allow a diagnostic zero-match read before
+// the recipe migration is applied. Missing fields cannot qualify a candidate.
+const eg2MRLReconciliationSQL = `
+WITH incoming AS (
+	SELECT * FROM jsonb_to_recordset($1::jsonb) AS p(
+		point_id text, source_id uuid, packet_key text, candidate_id text, source_ref text,
+		source_revision text, relative_path text, content_hash text, input_sha256 text, input_truncated boolean
+	)
+)
+SELECT p.point_id
+FROM incoming p
+JOIN public.codebase_chunk_index c
+  ON c.id = p.source_id AND c.workspace_revision = $2 AND c.source_revision = p.source_revision
+ AND c.content_hash = p.content_hash AND c.relative_path = p.relative_path
+JOIN public.codebase_chunk_eg2_embeddings e
+  ON e.source_id = c.id AND e.representation_id = $3 AND e.model_revision = $4
+ AND e.content_hash = p.content_hash AND e.relative_path = p.relative_path
+ AND to_jsonb(e)->>'input_sha256' = p.input_sha256
+ AND to_jsonb(e)->>'input_truncated' = p.input_truncated::text
+ AND vector_dims(e.embedding) = 768
+JOIN public.atlas_packet_chunk_lineage l
+  ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
+ AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
+ AND l.packet_key = p.packet_key AND l.canonical_chunk_id = p.candidate_id
+ AND l.source_ref = p.source_ref AND l.source_revision = p.source_revision
+JOIN public.atlas_workspace_source_bindings b
+  ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = c.workspace_revision
+ AND b.canonical_source_ref = l.source_ref AND b.source_revision = l.source_revision
+GROUP BY p.point_id
+HAVING count(*) = 1
+`
+
+// reconcileEG2MRLPoints checks one bounded raw lane. The caller still owns
+// actor grants and source-byte hydration before using these hits in context.
+func (s *retrievalServer) reconcileEG2MRLPoints(ctx context.Context, points []*qdrantclient.ScoredPoint, scope EG2MRLQueryParams) ([]qdrantChunk, error) {
+	if !scope.hasProjectionScope() || len(points) > 200 {
+		return nil, fmt.Errorf("EG2_MRL_RECONCILIATION_SCOPE_INVALID")
+	}
+	if len(points) == 0 {
+		return []qdrantChunk{}, nil
+	}
+	identities := make([]eg2MRLProjectedIdentity, 0, len(points))
+	remaining := make(map[string]struct{}, len(points))
+	for _, point := range points {
+		id, err := readEG2MRLProjectedIdentity(point, scope)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := remaining[id.PointID]; exists {
+			return nil, fmt.Errorf("EG2_MRL_DUPLICATE_POINT")
+		}
+		remaining[id.PointID] = struct{}{}
+		identities = append(identities, id)
+	}
+	input, err := json.Marshal(identities)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, eg2MRLReconciliationSQL, input,
+		scope.WorkspaceRevision, scope.RepresentationID, scope.EmbeddingRevision)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pointID string
+		if err := rows.Scan(&pointID); err != nil {
+			return nil, err
+		}
+		if _, ok := remaining[pointID]; !ok {
+			return nil, fmt.Errorf("EG2_MRL_UNEXPECTED_RECONCILIATION_ROW")
+		}
+		delete(remaining, pointID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(remaining) != 0 {
+		return nil, fmt.Errorf("EG2_MRL_RECONCILIATION_INCOMPLETE: %d of %d points unmatched", len(remaining), len(points))
+	}
+	chunks := make([]qdrantChunk, len(identities))
+	for i, id := range identities {
+		// Only return fields that were checked against the recipe and PG18.
+		chunks[i] = qdrantChunk{
+			ID: id.PointID, CandidateID: id.CandidateID, PacketKey: id.PacketKey,
+			SourceRef: id.SourceRef, CanonicalSourceRef: id.SourceRef,
+			FilePath: id.RelativePath, ContentHash: id.ContentHash,
+			SourceRevision: id.SourceRevision, WorkspaceRevision: scope.WorkspaceRevision,
+			RepresentationID: scope.RepresentationID, RepresentationRevision: scope.RepresentationRevision,
+			Score: points[i].GetScore(), CanonicalLineageStatus: "QUALIFIED",
+		}
+	}
+	return chunks, nil
 }
 
 // BuildEG2MRLPayloadIndexes returns selective payload index creation requests for hot filter fields.

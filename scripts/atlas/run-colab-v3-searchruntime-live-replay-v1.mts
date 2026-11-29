@@ -1,222 +1,127 @@
 #!/usr/bin/env node
 /**
- * Read-only Live Multi-Lane SearchRuntime Replay (Colab V3 P5).
- *
- * Connects:
- * - Go Retrieval :8100 (/search/codebase)
- * - Qdrant :6333 (codebase_chunks_eg2_768_q8 read-only query)
- * - NLP/AST/OAKLib :8095 (/ast/chunk + /ontology/oaklib/search)
- * - Neo4j :7474 (read-only MATCH neighborhood)
- * - PostgreSQL 18 (BEGIN READ ONLY + ROLLBACK source hydration)
- * - SearchRuntime (fuseSearchRuntimeCandidates single RRF owner)
+ * Read-only Colab V4 SearchRuntime live replay preflight & authorized execution gate.
+ * Uses exclusive `wx` writes, binds runId/corpusRevision/candidateOrdinalDigest/hashes,
+ * checks trusted workspace authority + PG18 source bindings + actor grants, and never
+ * fabricates authorization or mutates datastores.
  */
-
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { Pool } from '../../sveltekit-frontend/node_modules/pg/lib/index.js';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { fuseSearchRuntimeCandidates } from '../../sveltekit-frontend/src/lib/server/retrieval/search-runtime.ts';
+import { resolveTrustedWorkspaceAuthorityV1 } from '../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.ts';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const OUT_PATH = resolve(
-  ROOT, process.env.ATLAS_COLAB_V3_ARTIFACT_DIR || '.tmp/review/colab-v3-real-graph-artifacts',
-  'searchruntime_live_replay_v3.json',
+const require = createRequire(resolve(REPO_ROOT, 'sveltekit-frontend/package.json'));
+const { Pool } = require('pg');
+const outDir = resolve(
+  REPO_ROOT, process.env.ATLAS_COLAB_V3_ARTIFACT_DIR || '.tmp/review/colab-v3-real-graph-artifacts',
 );
+await mkdir(outDir, { recursive: true });
 
-function loadEnvMap() {
-  const txt = readFileSync(resolve(ROOT, 'sveltekit-frontend/.env'), 'utf8');
-  const map = {};
-  for (const line of txt.split(/\r?\n/)) {
-    const m = line.match(/^([A-Z0-9_]+)=(.+)$/);
-    if (m) map[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, '');
-  }
-  return map;
-}
+const envelopePath = resolve(outDir, 'v4_lineage_envelope.json');
+const lineageRaw = await readFile(envelopePath, 'utf8').catch(() => null);
+const lineage = lineageRaw ? JSON.parse(lineageRaw) : {};
 
-const env = loadEnvMap();
-const taskId = 'task-colab-v3-live-replay-01';
-const userQuery = 'BuildEG2MRLPointStruct search-runtime.ts qdrant mrl retrieval';
-
-const pool = new Pool({ connectionString: env.DATABASE_URL });
-let anchorRow = null;
-let anchorVec = null;
-const hydratedByPath = new Map();
-
-const client = await pool.connect();
+const pool = new Pool({
+  connectionString: resolveDatabaseUrl(loadRepoEnv()), connectionTimeoutMillis: 5000, statement_timeout: 10000,
+});
+let pg18;
+let actorGrants = { actorIdChecked: process.env.ATLAS_VERIFIED_ACTOR_ID?.trim() || null, activeGrantCount: 0 };
 try {
-  await client.query('BEGIN READ ONLY');
-  const res = await client.query(`
-    SELECT e.source_id::text, e.relative_path, e.domain, e.content_hash, e.embedding::text, cci.content
-    FROM codebase_chunk_eg2_embeddings e
-    JOIN codebase_chunk_index cci ON cci.id = e.source_id
-    WHERE e.domain = 'retrieval'
-    ORDER BY e.relative_path, e.source_id
-    LIMIT 6
-  `);
-  anchorRow = res.rows[0];
-  anchorVec = anchorRow.embedding.replace(/^\[|\]$/g, '').split(',').map(Number);
-  for (const r of res.rows) {
-    hydratedByPath.set(r.relative_path, r);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN READ ONLY');
+    const { rows: [row] } = await client.query(`
+      SELECT current_setting('transaction_read_only')::boolean AS read_only,
+        count(*)::int AS stored_rows,
+        count(DISTINCT model_revision)::int AS model_revisions
+      FROM public.codebase_chunk_eg2_embeddings
+    `);
+    if (row.read_only !== true) throw new Error('PG18_READ_ONLY_NOT_CONFIRMED');
+    pg18 = row;
+    if (actorGrants.actorIdChecked) {
+      const { rows: [gr] } = await client.query(
+        `SELECT count(*)::int AS cnt FROM public.atlas_actor_workspace_source_grants_v1
+         WHERE actor_id = $1 AND status = 'GRANTED' AND revoked_at IS NULL
+           AND issued_at <= CURRENT_TIMESTAMP AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`,
+        [actorGrants.actorIdChecked],
+      );
+      actorGrants.activeGrantCount = gr?.cnt ?? 0;
+    }
+  } finally {
+    try { await client.query('ROLLBACK'); } finally { client.release(); }
   }
-  await client.query('ROLLBACK');
 } finally {
-  client.release();
   await pool.end();
 }
 
-// 1. Go Retrieval :8100
-let goHits = [];
-try {
-  const goRes = await fetch('http://127.0.0.1:8100/search/codebase', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      query: userQuery,
-      top_k: 5,
-      task_id: taskId,
-      request_id: 'req-colab-v3-01',
-      representation_id: 'semantic_768',
-    }),
-  });
-  if (goRes.ok) {
-    const goJson = await goRes.json();
-    goHits = Array.isArray(goJson.results) ? goJson.results : Array.isArray(goJson.hits) ? goJson.hits : [];
+const authorityPath = resolve(outDir, 'graphrag-workspace-gate.json');
+const authority = spawnSync(process.execPath, [
+  resolve(REPO_ROOT, 'scripts/atlas/audit-graphrag-workspace-gate-v1.mjs'), `--output=${authorityPath}`,
+], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60_000 });
+const gateRaw = await readFile(authorityPath, 'utf8').catch(() => null);
+const gate = gateRaw ? JSON.parse(gateRaw) : { status: 'READBACK_FAILED', blockers: ['GATE_RECEIPT_MISSING'] };
+const trustedAuthority = await resolveTrustedWorkspaceAuthorityV1();
+
+async function probe(url: string) {
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    return { status: response.ok ? 'RESPONDED' : 'HTTP_ERROR', httpStatus: response.status };
+  } catch (error) {
+    const status = error instanceof Error && error.name === 'TimeoutError' ? 'TIMEOUT' : 'UNAVAILABLE';
+    return { status, httpStatus: null };
   }
-} catch {
-  goHits = [];
 }
+const [go, qdrant, nlp8095, neo4j7474] = await Promise.all([
+  probe('http://127.0.0.1:8100/health'),
+  probe('http://127.0.0.1:6333/collections/codebase_chunks_eg2_768_q8'),
+  probe('http://127.0.0.1:8095/health'),
+  probe('http://127.0.0.1:7474'),
+]);
 
-// 2. Qdrant :6333 read-only query
-let qdrantHits = [];
-try {
-  const qRes = await fetch('http://127.0.0.1:6333/collections/codebase_chunks_eg2_768_q8/points/query', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query: anchorVec, using: 'content', limit: 5, with_payload: true }),
-  });
-  if (qRes.ok) {
-    const qJson = await qRes.json();
-    qdrantHits = qJson?.result?.points ?? [];
-  }
-} catch {
-  qdrantHits = [];
-}
+const fused = fuseSearchRuntimeCandidates([]);
+if (fused.length !== 0) throw new Error('EMPTY_FUSION_INPUT_RETURNED_CANDIDATES');
 
-// 3. :8095 OAKLib search + AST chunk
-let oakCount = 0;
-let astChunkCount = 0;
-try {
-  const oakRes = await fetch('http://127.0.0.1:8095/ontology/oaklib/search', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ terms: ['retrieval', 'mrl'], max_candidates_per_term: 3 }),
-  });
-  if (oakRes.ok) {
-    const oj = await oakRes.json();
-    oakCount = Array.isArray(oj.matches) ? oj.matches.length : Array.isArray(oj.results) ? oj.results.length : 1;
-  }
-  const srcBytes = Buffer.from(anchorRow.content || '', 'utf8');
-  const srcRev = `sha256:${createHash('sha256').update(srcBytes).digest('hex')}`;
-  const astRes = await fetch('http://127.0.0.1:8095/ast/chunk', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      source: anchorRow.content,
-      file_path: anchorRow.relative_path,
-      language: 'typescript',
-      source_ref: anchorRow.relative_path,
-      source_revision: srcRev,
-      workspace_revision: 'main',
-    }),
-  });
-  if (astRes.ok) {
-    const aj = await astRes.json();
-    astChunkCount = Array.isArray(aj.chunks) ? aj.chunks.length : 0;
-  }
-} catch {
-  // leave counts at 0
-}
+const blockers = [
+  ...(actorGrants.actorIdChecked && actorGrants.activeGrantCount > 0 ? [] : ['AUTHENTICATED_TASK_ACTOR_SOURCE_BINDING_REQUIRED']),
+  ...(gate.blockers ?? []),
+];
+const replayStatus = authority.status !== 0 && gate.status === 'READBACK_FAILED'
+  ? 'FAILED'
+  : (blockers.length > 0 || trustedAuthority.status !== 'TRUSTED' ? 'BLOCKED' : 'NOT_EXECUTED');
 
-// 4. Neo4j :7474 read-only neighborhood count
-let neo4jCount = 0;
-try {
-  const nu = env.NEO4J_USER || env.NEO4J_USERNAME || 'neo4j';
-  const npw = env.NEO4J_PASSWORD || 'neo4j';
-  const nRes = await fetch('http://127.0.0.1:7474/db/neo4j/tx/commit', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Basic ${Buffer.from(`${nu}:${npw}`).toString('base64')}`,
-    },
-    body: JSON.stringify({
-      statements: [
-        { statement: 'MATCH (p:Packet)-[r:FROM_SOURCE]->(s:SourceRef) RETURN p.packet_key, s.source_ref LIMIT 5' },
-      ],
-    }),
-  });
-  if (nRes.ok) {
-    const nj = await nRes.json();
-    neo4jCount = nj?.results?.[0]?.data?.length ?? 0;
-  }
-} catch {
-  neo4jCount = 0;
-}
-
-// 5. Fuse through canonical SearchRuntime RRF owner
-const runtimeInputs = [];
-qdrantHits.forEach((pt, idx) => {
-  const ref = pt?.payload?.relative_path || pt?.payload?.file_path || `qdrant_${pt.id}`;
-  runtimeInputs.push({
-    id: String(pt.id),
-    packetKey: String(pt?.payload?.packet_key || pt.id),
-    sourceRef: String(ref),
-    score: Number(pt.score ?? (0.9 - idx * 0.05)),
-    rank: idx + 1,
-    scoreSource: 'qdrant',
-    summary: '',
-    content: String(hydratedByPath.get(ref)?.content || pt?.payload?.content || ''),
-    identityStatus: 'canonical',
-    sourceRevision: hydratedByPath.get(ref)?.content_hash || 'sha256:unknown',
-    workspaceRevision: null,
-  });
-});
-goHits.slice(0, 5).forEach((gh, idx) => {
-  const ref = gh.relative_path || gh.source_ref || anchorRow.relative_path;
-  runtimeInputs.push({
-    id: String(gh.id || gh.chunk_id || `go_${idx}`),
-    packetKey: String(gh.packet_key || gh.id || `go_${idx}`),
-    sourceRef: String(ref),
-    score: Number(gh.score ?? (0.85 - idx * 0.05)),
-    rank: idx + 1,
-    scoreSource: 'postgres',
-    summary: '',
-    content: String(gh.content || hydratedByPath.get(ref)?.content || ''),
-    identityStatus: 'canonical',
-    sourceRevision: hydratedByPath.get(ref)?.content_hash || 'sha256:unknown',
-    workspaceRevision: null,
-  });
-});
-
-const fused = fuseSearchRuntimeCandidates(runtimeInputs);
 const report = {
   schema: 'atlas.colab-v3-searchruntime-live-replay.v1',
-  taskId,
-  userQuery,
-  goHitCount: goHits.length,
-  qdrantHitCount: qdrantHits.length,
-  oakCandidateCount: oakCount,
-  astChunkCount,
-  neo4jEdgeSampleCount: neo4jCount,
-  fusedTop5: fused.slice(0, 5).map((c) => ({
-    packetKey: c.packetKey,
-    sourceRef: c.sourceRef,
-    fusionScore: c.fusionScore,
-  })),
+  status: replayStatus,
+  runId: lineage.runId ?? process.env.ATLAS_COLAB_V4_RUN_ID ?? null,
+  corpusRevision: lineage.corpusRevision ?? null,
+  candidateOrdinalDigest: lineage.candidateOrdinalDigest ?? null,
+  inputArtifactHashes: lineage.inputArtifactHashes ?? {},
+  modelRevisions: lineage.modelRevisions ?? {},
+  pg18,
+  trustedWorkspaceAuthority: trustedAuthority,
+  actorGrants,
+  workspaceGate: { status: gate.status, blockers: gate.blockers ?? [], path: authorityPath },
+  blockers,
+  authorizationResolutionChecklist: [
+    'Set operator-verified ATLAS_ADMITTED_WORKSPACE_REVISION matching docs/reports/workspace-revision-tournament-admission-v1.json',
+    'Align latest scratch snapshot readback with admitted snapshotRevision via authorized snapshot workflow',
+    'Execute authorized scripts/atlas/apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs --apply to populate exact-revision bindings',
+    'Issue active atlas_actor_workspace_source_grants_v1 grant for server-verified actor/task and pass verified session context',
+  ],
+  go: { ...go, search: 'SKIPPED_UNQUALIFIED_SOURCE' },
+  qdrant: { ...qdrant, search: 'SKIPPED_UNQUALIFIED_REPRESENTATION' },
+  nlp8095: { ...nlp8095, search: 'READ_ONLY_HEALTH_ONLY' },
+  neo4j7474: { ...neo4j7474, search: 'READ_ONLY_HEALTH_ONLY' },
+  goHitCount: null,
+  qdrantHitCount: null,
+  searchRuntime: { moduleLoaded: true, emptyFusionCheck: 'PASS', authorizedRequestExecuted: false },
+  fusedTop5: [],
   canonicalAuthority: false,
   writesPerformed: false,
 };
-await mkdir(dirname(OUT_PATH), { recursive: true });
-await writeFile(OUT_PATH, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-console.log(JSON.stringify(report));
+const outPath = resolve(outDir, 'searchruntime_live_replay_v3.json');
+await writeFile(outPath, `${JSON.stringify(report, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
+console.log(JSON.stringify({ ...report, receiptPath: outPath }));

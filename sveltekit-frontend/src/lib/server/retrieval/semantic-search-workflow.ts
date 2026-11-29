@@ -170,6 +170,16 @@ export async function runSemanticSearchWorkflow(
     caseId?: string | null;
     /** Propagated from the server request; never accepted from the request body. */
     taskId?: string | null;
+    /** Server admission metadata for a read-only retrieval request. */
+    retrievalScope?: {
+      workspaceId: string;
+      workspaceRevision: string;
+      sourceRevision: string;
+      representationId: string;
+      representationRevision: number;
+      embeddingModelId: string;
+      embeddingModelRevision: string;
+    };
     actorGrant?: Parameters<ReturnType<typeof createAtlasSearchAdapter>['search']>[1] extends infer C ? (C extends { actorGrant?: infer G } ? G : never) : never;
     requireActorGrant?: boolean;
     signal?: AbortSignal;
@@ -178,6 +188,11 @@ export async function runSemanticSearchWorkflow(
   },
 ): Promise<SemanticSearchWorkflowResult> {
   const validated = SemanticSearchWorkflowRequestSchema.parse(request);
+  const scope = runtimeOptions?.retrievalScope;
+  if (scope && (!runtimeOptions?.userId?.trim() || !runtimeOptions.taskId?.trim() || !runtimeOptions.actorGrant)) {
+    throw new Error('SEMANTIC_SEARCH_RETRIEVAL_SCOPE_REQUIRES_SERVER_ACTOR_AND_TASK');
+  }
+  const readOnly = scope ? true : runtimeOptions?.diagnosticReadOnly;
   const steps: Array<z.infer<typeof WorkflowStepSchema>> = [];
   const query = validated.query.trim();
 
@@ -230,9 +245,7 @@ export async function runSemanticSearchWorkflow(
   const adapter = createAtlasSearchAdapter({
     userId: searchRequest.userId,
     caseId: searchRequest.caseId,
-    ...(runtimeOptions?.diagnosticReadOnly === undefined
-      ? {}
-      : { readOnly: runtimeOptions.diagnosticReadOnly }),
+    ...(readOnly === undefined ? {} : { readOnly }),
   });
   const atlasSearchRequest = {
     query: searchRequest.query,
@@ -243,12 +256,24 @@ export async function runSemanticSearchWorkflow(
     filters: searchRequest.filters,
     traceId: searchRequest.traceId,
     withGraphExpansion: searchRequest.withGraphExpansion,
+    ...(scope ? {
+      workspaceId: scope.workspaceId,
+      workspaceRevision: scope.workspaceRevision,
+      sourceRevision: scope.sourceRevision,
+      representationId: scope.representationId,
+      representationRevision: scope.representationRevision,
+    } : {}),
   };
   const executionContext = {
     ...(runtimeOptions?.signal ? { signal: runtimeOptions.signal } : {}),
     ...(runtimeOptions?.taskId ? { taskId: runtimeOptions.taskId } : {}),
     ...(runtimeOptions?.actorGrant ? { actorGrant: runtimeOptions.actorGrant } : {}),
     ...(runtimeOptions?.requireActorGrant !== undefined ? { requireActorGrant: runtimeOptions.requireActorGrant } : {}),
+    ...(scope ? {
+      embeddingModelId: scope.embeddingModelId,
+      embeddingModelRevision: scope.embeddingModelRevision,
+      requireActorGrant: true,
+    } : {}),
   };
   const adapterResult = Object.keys(executionContext).length > 0
     ? await adapter.search(atlasSearchRequest, executionContext)
@@ -359,7 +384,7 @@ export async function runSemanticSearchWorkflow(
     shadow,
   });
 
-  if (validated.persistReport && !runtimeOptions?.diagnosticReadOnly) {
+  if (validated.persistReport && !readOnly) {
     try {
       await persistSemanticSearchWorkflowReport(result);
     } catch {
@@ -374,7 +399,7 @@ export async function runSemanticSearchWorkflow(
   // (openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md).
   // Fire-and-forget: persistKagDagRunFromSteps() fails open internally and
   // must never block or fail the live search response.
-  if (!runtimeOptions?.diagnosticReadOnly) {
+  if (!readOnly) {
     void persistKagDagRunFromSteps({
       query,
       workflowState: result.workflowState,

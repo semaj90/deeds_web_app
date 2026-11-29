@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
+import { parseManifestV1 } from './lib/eg2-reembed-batch-v1.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'sveltekit-frontend', 'package.json'));
 const { Client } = require('pg');
@@ -17,12 +18,24 @@ const args = new Map(process.argv.slice(2).map((arg) => {
 }));
 for (const key of args.keys()) {
   if (key === 'apply' || key === 'embed') throw new Error('READ_ONLY_PREFLIGHT_DOES_NOT_ACCEPT_APPLY_OR_EMBED');
-  if (key !== 'output' && key !== 'catalog-only') throw new Error(`UNSUPPORTED_ARGUMENT:${key}`);
+  if (key !== 'output' && key !== 'catalog-only' && key !== 'manifest' && key !== 'manifest-sha256') {
+    throw new Error(`UNSUPPORTED_ARGUMENT:${key}`);
+  }
 }
 if (args.has('catalog-only') && args.get('catalog-only') !== true) {
   throw new Error('CATALOG_ONLY_IS_A_FLAG');
 }
 const catalogOnly = args.has('catalog-only');
+const manifestArg = args.get('manifest');
+const manifestShaArg = args.get('manifest-sha256');
+if (Boolean(manifestArg) !== Boolean(manifestShaArg)) throw new Error('MANIFEST_AND_SHA256_MUST_BE_SUPPLIED_TOGETHER');
+if (catalogOnly && manifestArg) throw new Error('CATALOG_ONLY_CANNOT_INCLUDE_MANIFEST_CROSSWALK');
+const manifestPath = manifestArg ? path.resolve(REPO_ROOT, String(manifestArg)) : null;
+const manifestBytes = manifestPath ? fs.readFileSync(manifestPath) : null;
+const manifest = manifestBytes ? parseManifestV1(manifestBytes, {
+  expectedSha256: String(manifestShaArg),
+  limit: 201587,
+}) : null;
 
 const OUT = String(args.get('output') ?? '.tmp/review/eg2-onnx-cohort-preflight-v1.json');
 const HISTORICAL_REVISION = 'sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc';
@@ -69,6 +82,7 @@ try {
            version() AS server_version
   `);
   if (identity.rows[0]?.read_only !== true) throw new Error('READ_ONLY_TRANSACTION_NOT_CONFIRMED');
+  const frame = readWorkspaceFrameDiagnostic();
 
   const source = catalogOnly ? null : await client.query(`
     SELECT count(*)::bigint AS total_rows,
@@ -102,6 +116,15 @@ try {
      WHERE table_schema = 'public'
        AND table_name IN ('codebase_chunk_index', 'atlas_workspace_source_bindings', 'atlas_packet_chunk_lineage', 'codebase_chunk_eg2_embeddings')
      ORDER BY table_name, ordinal_position
+  `);
+  const authorityCounts = await client.query(`
+    SELECT
+      (SELECT count(*)::bigint FROM public.atlas_workspace_source_bindings) AS source_binding_rows,
+      (SELECT count(*)::bigint FROM public.atlas_actor_workspace_source_grants_v1) AS grant_rows,
+      (SELECT count(*)::bigint FROM public.atlas_actor_workspace_source_grants_v1
+        WHERE status = 'GRANTED' AND revoked_at IS NULL
+          AND issued_at <= CURRENT_TIMESTAMP
+          AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)) AS active_grant_rows
   `);
   const reusableOwners = await client.query(`
     WITH table_contracts AS (
@@ -140,6 +163,56 @@ try {
       FROM public.atlas_packet_chunk_lineage
   `);
 
+  const manifestCrosswalk = manifest ? {
+    manifestPath: path.relative(REPO_ROOT, manifestPath).replaceAll('\\', '/'),
+    manifestSha256: manifest.manifestSha256,
+    manifestRows: manifest.entries.length,
+    presentIds: 0,
+    missingIds: 0,
+    relativePathMatches: 0,
+    chunkHashMatches: 0,
+    sourceRefPresent: 0,
+    sourceRevisionSha256: 0,
+    workspaceRevisionSha256: 0,
+    incidentRevisionRows: 0,
+    admittedWorkspaceRevisionRows: 0,
+    exactSourceBindingRows: 0,
+  } : null;
+  if (manifest && manifestCrosswalk) {
+    const admittedRevision = frame.admittedWorkspaceRevision;
+    for (let offset = 0; offset < manifest.entries.length; offset += 2000) {
+      const batch = manifest.entries.slice(offset, offset + 2000);
+      const entryById = new Map(batch.map((entry) => [entry.id, entry]));
+      const rows = await client.query(`
+        SELECT i.id::text AS id, i.relative_path, i.content_hash, i.source_ref,
+               i.source_revision, i.workspace_revision,
+               EXISTS (
+                 SELECT 1 FROM public.atlas_workspace_source_bindings b
+                  WHERE b.canonical_source_ref = i.source_ref
+                    AND b.source_revision = i.source_revision
+                    AND b.workspace_revision = i.workspace_revision
+                    AND b.content_digest = i.file_content_hash
+               ) AS exact_source_binding
+          FROM public.codebase_chunk_index i
+         WHERE i.id = ANY($1::uuid[])
+      `, [batch.map((entry) => entry.id)]);
+      manifestCrosswalk.presentIds += rows.rowCount ?? rows.rows.length;
+      for (const row of rows.rows) {
+        const entry = entryById.get(row.id);
+        if (!entry) continue;
+        if (row.relative_path === entry.relativePath) manifestCrosswalk.relativePathMatches += 1;
+        if (row.content_hash === entry.chunkContentHash) manifestCrosswalk.chunkHashMatches += 1;
+        if (row.source_ref) manifestCrosswalk.sourceRefPresent += 1;
+        if (/^sha256:[a-f0-9]{64}$/i.test(row.source_revision ?? '')) manifestCrosswalk.sourceRevisionSha256 += 1;
+        if (/^sha256:[a-f0-9]{64}$/i.test(row.workspace_revision ?? '')) manifestCrosswalk.workspaceRevisionSha256 += 1;
+        if (row.workspace_revision === HISTORICAL_REVISION) manifestCrosswalk.incidentRevisionRows += 1;
+        if (admittedRevision && row.workspace_revision === admittedRevision) manifestCrosswalk.admittedWorkspaceRevisionRows += 1;
+        if (row.exact_source_binding) manifestCrosswalk.exactSourceBindingRows += 1;
+      }
+    }
+    manifestCrosswalk.missingIds = manifestCrosswalk.manifestRows - manifestCrosswalk.presentIds;
+  }
+
   await client.query('COMMIT');
   transactionOpen = false;
   const sourceCounts = source ? Object.fromEntries(Object.entries(source.rows[0]).map(([k, v]) => [k, String(v)])) : null;
@@ -150,14 +223,27 @@ try {
     embeddedRows: String(row.embedded_rows),
     dimension768Rows: String(row.dimension_768_rows),
   })) : null;
-  const frame = readWorkspaceFrameDiagnostic();
-  const blockers = [
-    'WORKSPACE_CURRENTNESS_NOT_PROVEN',
-    'HISTORICAL_SOURCE_REVISION_BACKFILL_REQUIRES_ROW_LEVEL_RECOVERY_EVIDENCE',
-    'EXISTING_EG2_TABLE_PRIMARY_KEY_IS_SOURCE_ID_ONLY',
-    'NO_PINNED_ONNX_RECIPE_STORAGE_CONTRACT_FOR_THIS_TABLE',
-    'NO_SOURCE_QUALIFIED_COHORT_ADMITTED_FOR_EMBEDDING',
-  ];
+  const schemaColumns = new Set(schema.rows
+    .filter((row) => row.table_name === 'codebase_chunk_eg2_embeddings')
+    .map((row) => row.column_name));
+  const primaryKey = String(key.rows[0]?.definition ?? '');
+  const recipeKeyReady = /PRIMARY KEY\s*\(source_id,\s*representation_id,\s*model_revision\)/i.test(primaryKey);
+  const recipeReceiptColumnsReady = schemaColumns.has('input_sha256') && schemaColumns.has('input_truncated');
+  const onnxRecipeRowsPresent = (existingRows ?? []).some((row) => row.representationId !== 'embeddinggemma2-q8-challenger');
+  const recipeStorageReady = recipeKeyReady && recipeReceiptColumnsReady && onnxRecipeRowsPresent;
+  const counts = authorityCounts.rows[0];
+  const blockers = [];
+  if (frame.sourceAuthorityStatus !== 'CURRENT_SOURCE_AUTHORITY_PROVEN' || frame.currentWorkspaceMatches !== true) {
+    blockers.push('WORKSPACE_CURRENTNESS_NOT_PROVEN');
+  }
+  if (Number(sourceCounts?.sha256_source_revision_rows ?? 0) < Number(sourceCounts?.nonempty_content_rows ?? 0)) {
+    blockers.push('HISTORICAL_SOURCE_REVISION_BACKFILL_REQUIRES_ROW_LEVEL_RECOVERY_EVIDENCE');
+  }
+  if (!recipeKeyReady) blockers.push('EG2_RECIPE_COMPOSITE_PRIMARY_KEY_MISSING');
+  if (!recipeStorageReady) blockers.push('PINNED_ONNX_RECIPE_STORAGE_CONTRACT_INCOMPLETE');
+  if (Number(counts.active_grant_rows) === 0) blockers.push('NO_ACTIVE_GRANTS_FOR_REVISION');
+  if (Number(counts.source_binding_rows) === 0) blockers.push('NO_EXACT_REVISION_SOURCE_BINDINGS');
+  blockers.push('NO_SOURCE_QUALIFIED_COHORT_ADMITTED_FOR_EMBEDDING');
   const receipt = {
     schema: 'atlas.eg2-onnx-cohort-preflight.v1',
     generatedAt: new Date().toISOString(),
@@ -182,14 +268,22 @@ try {
       revisionStatusCounts: lineage.rows[0].revision_status_counts,
     } : null,
     eg2ExistingRepresentations: existingRows,
+    frozenManifestCrosswalk: manifestCrosswalk,
     eg2PrimaryKey: key.rows[0] ?? null,
+    recipeStorageContract: {
+      recipeKeyReady,
+      recipeReceiptColumnsReady,
+      onnxRecipeRowsPresent,
+      ready: recipeStorageReady,
+    },
+    authorityCensus: Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, String(v)])),
     reusableVersionedVectorOwners: reusableOwners.rows,
     inspectedColumns: schema.rows,
     admission: {
       selectedForEmbedding: 0,
       inferenceAllowed: false,
       storageWriteAllowed: false,
-      reason: 'This report inspects storage contracts. No row-level source bytes, active workspace authority, approved ONNX recipe key, or target grant was materialized for admission.',
+      reason: 'This report inspects storage and authority counts only. It does not materialize a source-qualified cohort or authorize inference/writes.',
     },
     blockers,
   };

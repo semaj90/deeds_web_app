@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -20,43 +23,129 @@ func TestResolveRepresentationEG2(t *testing.T) {
 	}
 }
 
-func TestEmbedEG2(t *testing.T) {
-	vec768 := make([]float32, 768)
-	for i := range vec768 {
-		vec768[i] = 0.01
+func TestHTTPCodebaseSearchRejectsUnboundSourceScope(t *testing.T) {
+	s := &retrievalServer{}
+	for _, body := range []string{
+		`{"query":"needle","source_refs":[]}`,
+		`{"query":"needle","source_refs":["src/a.ts"]}`,
+		`{"query":"needle","source_refs":[" src/a.ts"],"atlas_context":{"workspace_id":"workspace","workspace_revision":"revision","source_revision":"source"}}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(body))
+		res := httptest.NewRecorder()
+		s.httpSearchCodebase(res, req)
+		if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "GO_RETRIEVAL_SOURCE_SCOPE_INVALID") {
+			t.Fatalf("unbound source filter should fail before embedding, got %d %s", res.Code, res.Body.String())
+		}
 	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/embed" || r.Method != http.MethodPost {
-			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
-		}
-		var body struct {
-			Texts []string `json:"texts"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Fatalf("decode request: %v", err)
-		}
-		if len(body.Texts) != 1 || body.Texts[0] != "task: code retrieval | query: search runtime" {
-			t.Fatalf("expected EG2 code retrieval prefix, got %+v", body.Texts)
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"embeddings": map[string]any{
-				"768": [][]float32{vec768},
-			},
-		})
-	}))
-	defer srv.Close()
+}
 
-	s := &retrievalServer{
-		cfg: config{
-			EG2EmbedServiceURL: srv.URL,
-		},
-		httpClient: srv.Client(),
+func TestHTTPCodebaseSearchDoesNotFallBackForProjectionRequest(t *testing.T) {
+	s := &retrievalServer{}
+	req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(
+		`{"query":"needle","representation_id":"embeddinggemma2-trt-rtx-code-retrieval-doc-v1","projection_revision":"sha256:`+strings.Repeat("a", 64)+`"}`,
+	))
+	res := httptest.NewRecorder()
+	s.httpSearchCodebase(res, req)
+	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "EG2_MRL_EXECUTION_UNAVAILABLE") {
+		t.Fatalf("projection request must not use the legacy reader, got %d %s", res.Code, res.Body.String())
 	}
-	got, err := s.embedEG2(context.Background(), "search runtime")
-	if err != nil {
-		t.Fatalf("embedEG2 failed: %v", err)
-	}
-	if len(got) != 768 {
-		t.Fatalf("expected 768 dims, got %d", len(got))
+}
+
+func TestEmbedEG2(t *testing.T) {
+	const formatted = "task: code retrieval | query: search runtime"
+	const rtxProvider = "NvTensorRTRTXExecutionProvider"
+	manifest := strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, expectedError string
+	}{
+		{"matching worker", ""},
+		{"unpinned worker", "EG2_QUERY_WORKER_ARTIFACT_PIN_MISSING"},
+		{"different artifact", "EG2_QUERY_WORKER_ARTIFACT_MISMATCH"},
+		{"cpu fallback", "EG2_QUERY_WORKER_RTX_POLICY_MISMATCH"},
+		{"restarted worker", "EG2_QUERY_WORKER_IDENTITY_CHANGED"},
+		{"wrong input", "EG2_QUERY_INPUT_RECEIPT_MISMATCH"},
+		{"truncated input", "EG2_QUERY_INPUT_RECEIPT_MISMATCH"},
+		{"nonunit vector", "EG2_QUERY_VECTOR_NOT_UNIT_NORMALIZED"},
+		{"wrong prefix", "EG2_QUERY_PREFIX_MISMATCH"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.name == "unpinned worker" || tc.name == "wrong prefix" ||
+					(r.Method == http.MethodPost && (tc.name == "different artifact" || tc.name == "cpu fallback")) {
+					t.Error("refused input or worker sent an unexpected request")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if r.URL.Path == "/health" && r.Method == http.MethodGet {
+					hash := manifest
+					if tc.name == "different artifact" {
+						hash = strings.Repeat("a", 64)
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"status": "ok", "model_id": "eg2-fixture", "instance_id": "runtime-a",
+						"artifact_manifest_sha256": hash, "max_tokens": 512,
+						"requested_providers": []string{rtxProvider}, "providers": []string{rtxProvider, "CPUExecutionProvider"},
+						"fallback_to_cpu": tc.name == "cpu fallback", "fallback_used": false,
+					})
+					return
+				}
+				if r.URL.Path != "/embed" || r.Method != http.MethodPost {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				var body struct {
+					Texts         []string `json:"texts"`
+					RejectOver    bool     `json:"reject_over_context"`
+					Manifest      string   `json:"expected_artifact_manifest_sha256"`
+					ExpectedRunID string   `json:"expected_instance_id"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Texts) != 1 || body.Texts[0] != formatted ||
+					!body.RejectOver || body.Manifest != manifest || body.ExpectedRunID != "runtime-a" {
+					t.Errorf("invalid pinned query: %+v (%v)", body, err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				vector := make([]float32, 768)
+				vector[0] = 1
+				response := map[string]any{
+					"model_id": "eg2-fixture", "instance_id": "runtime-a", "artifact_manifest_sha256": manifest,
+					"count": 1, "input_sha256": []string{fmt.Sprintf("%x", sha256.Sum256([]byte(formatted)))},
+					"max_tokens": 512, "token_counts": []int{8}, "truncated_count": 0,
+					"embeddings": map[string]any{"768": [][]float32{vector}},
+				}
+				switch tc.name {
+				case "restarted worker":
+					response["instance_id"] = "runtime-b"
+				case "wrong input":
+					response["input_sha256"] = []string{strings.Repeat("c", 64)}
+				case "truncated input":
+					response["truncated_count"] = 1
+				case "nonunit vector":
+					vector[0] = 2
+				}
+				_ = json.NewEncoder(w).Encode(response)
+			}))
+			defer srv.Close()
+			s := &retrievalServer{cfg: config{EG2EmbedServiceURL: srv.URL, EG2EmbedModelID: "eg2-fixture",
+				EG2EmbedModelRevision: "eg2-recipe", EG2EmbedArtifactManifestSHA256: manifest}, httpClient: srv.Client()}
+			query := "search runtime"
+			if tc.name == "unpinned worker" {
+				s.cfg.EG2EmbedArtifactManifestSHA256 = ""
+			}
+			if tc.name == "wrong prefix" {
+				query = "task: search result | query: " + query
+			}
+			got, err := s.embedEG2(context.Background(), query, true)
+			if tc.expectedError != "" {
+				if got != nil || err == nil || !strings.Contains(err.Error(), tc.expectedError) {
+					t.Fatalf("expected %s, got vector length %d and %v", tc.expectedError, len(got), err)
+				}
+				return
+			}
+			if err != nil || len(got) != 768 {
+				t.Fatalf("expected 768D output, got %d dims and %v", len(got), err)
+			}
+		})
 	}
 }

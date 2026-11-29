@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sys
@@ -243,6 +244,10 @@ def _build_query_groups(
 
 
 def main() -> None:
+    representation_id = os.getenv("ATLAS_EG2_TRAIN_REPRESENTATION_ID", "").strip()
+    model_revision = os.getenv("ATLAS_EG2_TRAIN_MODEL_REVISION", "").strip()
+    if not representation_id or not model_revision:
+        raise RuntimeError("EG2_TRAINING_RECIPE_IDENTITY_REQUIRED")
     db_url = _load_db_url()
     rows: list[dict] = []
     excluded_null_domain = 0
@@ -270,8 +275,10 @@ def main() -> None:
                     COALESCE(cci.source_revision, e.content_hash)
                 FROM codebase_chunk_eg2_embeddings e
                 JOIN codebase_chunk_index cci ON cci.id = e.source_id
+                WHERE e.representation_id = %s AND e.model_revision = %s
                 ORDER BY e.relative_path, cci.line_start, e.source_id
-                """
+                """,
+                (representation_id, model_revision),
             )
             for rec in cur.fetchall():
                 dom = (rec[2] or "").strip().lower()
@@ -412,6 +419,8 @@ def main() -> None:
         device=train_device,
         num_domains=len(DOMAIN_CLASSES_V1),
         num_actions=4,
+        embedding_representation_id=representation_id,
+        embedding_model_revision=model_revision,
     )
     peak_vram_mib = (
         round(torch.cuda.max_memory_allocated(0) / (1024 * 1024), 4)

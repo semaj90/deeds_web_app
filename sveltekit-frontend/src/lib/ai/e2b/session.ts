@@ -84,7 +84,7 @@ interface WebGPUInfo {
 		maxBufferSize: number;
 		maxStorageBufferBindingSize: number;
 	};
-	estimatedVRAM?: number; // MB
+	// no VRAM field: WebGPU limits are per-buffer caps, not free VRAM
 }
 
 /**
@@ -110,9 +110,6 @@ async function detectWebGPU(): Promise<WebGPUInfo | null> {
 			legacyAdapter.info ?? (legacyAdapter.requestAdapterInfo ? await legacyAdapter.requestAdapterInfo() : {});
 		const limits = adapter.limits;
 
-		// Estimate VRAM from maxBufferSize (rough heuristic)
-		const estimatedVRAM = Math.floor(limits.maxBufferSize / (1024 * 1024));
-
 		return {
 			available: true,
 			adapterInfo: {
@@ -125,7 +122,6 @@ async function detectWebGPU(): Promise<WebGPUInfo | null> {
 				maxBufferSize: limits.maxBufferSize,
 				maxStorageBufferBindingSize: limits.maxStorageBufferBindingSize,
 			},
-			estimatedVRAM,
 		};
 	} catch (err) {
 		console.warn('[e2b-session] WebGPU detection failed:', err);
@@ -137,13 +133,11 @@ async function detectWebGPU(): Promise<WebGPUInfo | null> {
  * Check if WebGPU adapter has enough memory for E2B (2.3B params, Q4F16 ~1.5GB).
  * Minimum: 2GB adapter memory recommended.
  */
-async function hasEnoughVRAM(): Promise<boolean> {
-	const info = await detectWebGPU();
-	if (!info || !info.available || !info.estimatedVRAM) {
-		return false;
-	}
-
-	return info.estimatedVRAM >= CLIENT_E2B_MIN_GPU_MB;
+async function hasVerifiedGpuBudget(): Promise<boolean> {
+	// WebGPU limits (maxBufferSize, maxStorageBufferBindingSize) are per-buffer caps,
+	// not free VRAM. No verified free-VRAM receipt or operator budget source exists in the
+	// browser, so the budget is GPU_MEMORY_UNVERIFIED and the model is not admitted.
+	return false;
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -194,34 +188,25 @@ async function loadE2bPipeline(): Promise<TextGenerationPipeline | null> {
 	_lastLoadAttempt = now;
 
 	try {
-		// Step 1: Load Transformers.js library
-		const transformers = await loadTransformersLibrary();
-		if (!transformers) return null;
-
-		// Step 2: Check WebGPU availability
+		// Step 1: Check WebGPU availability (before any library import or weight request)
 		const webgpuInfo = await detectWebGPU();
 		if (!webgpuInfo || !webgpuInfo.available) {
-			console.warn('[e2b-session] WebGPU not available — E2B requires GPU acceleration');
+			console.warn('[e2b-session] WebGPU not available; E2B requires GPU acceleration');
 			_loadError = 'WebGPU not available (browser too old or no GPU)';
 			return null;
 		}
 
-		// Step 3: Check VRAM
-		const vramOk = await hasEnoughVRAM();
-		if (!vramOk) {
-			console.warn(
-				`[e2b-session] Insufficient VRAM — need ${CLIENT_E2B_MIN_GPU_MB}MB, have ${webgpuInfo.estimatedVRAM ?? 0}MB`
-			);
-			_loadError = `Insufficient VRAM (need ${CLIENT_E2B_MIN_GPU_MB}MB)`;
+		// Step 2: Refuse unless a verified GPU memory budget exists (GPU_MEMORY_UNVERIFIED)
+		const budgetOk = await hasVerifiedGpuBudget();
+		if (!budgetOk) {
+			console.warn(`[e2b-session] GPU_MEMORY_UNVERIFIED; E2B needs ${CLIENT_E2B_MIN_GPU_MB}MB and no verified budget exists`);
+			_loadError = 'GPU_MEMORY_UNVERIFIED';
 			return null;
 		}
 
-		console.info('[e2b-session] Loading Gemma 4 E2B model...', {
-			model: CLIENT_E2B_MODEL_ID,
-			dtype: CLIENT_E2B_DTYPE,
-			device: CLIENT_E2B_DEVICE,
-			gpu: webgpuInfo.adapterInfo?.description,
-		});
+		// Step 3: Load Transformers.js library (only after admission)
+		const transformers = await loadTransformersLibrary();
+		if (!transformers) return null;
 
 		// Step 4: Create text-generation pipeline
 		const pipeline = await transformers.pipeline('text-generation', CLIENT_E2B_MODEL_ID, {

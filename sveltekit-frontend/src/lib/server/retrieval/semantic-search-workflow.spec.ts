@@ -207,6 +207,37 @@ describe('semantic search workflow', () => {
     expect(searchMock).toHaveBeenCalledWith(expect.any(Object), { signal: controller.signal });
   });
 
+  it('carries the server-admitted EG2 scope and refuses request-body actor identity', async () => {
+    const input = {
+      query: 'bounded EG2 search', userId: 'body-actor', topK: 2,
+      includeWorkflowPreamble: false, includeAcePacket: false,
+      compareRustShadow: false, withGraphExpansion: false, persistReport: false,
+    };
+    const retrievalScope = {
+      workspaceId: 'workspace-1', workspaceRevision: 'sha256:workspace', sourceRevision: 'sha256:source',
+      representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1', representationRevision: 1,
+      embeddingModelId: 'eg2-fixture', embeddingModelRevision: 'eg2-recipe',
+    };
+    await expect(runSemanticSearchWorkflow(input, { retrievalScope })).rejects.toThrow('RETRIEVAL_SCOPE_REQUIRES_SERVER_ACTOR_AND_TASK');
+    expect(searchMock).not.toHaveBeenCalled();
+
+    const actorGrant = {
+      status: 'AUTHORIZED' as const, actorId: 'server-actor',
+      workspaceId: 'workspace-1', workspaceRevision: 'sha256:workspace',
+      repositoryIds: ['repo'], allowedSourceRefs: ['source.ts'], authorityRef: 'grant-fixture',
+    };
+    await runSemanticSearchWorkflow(input, { retrievalScope, userId: 'server-actor', taskId: 'task-1', actorGrant });
+    expect(createAtlasSearchAdapterMock).toHaveBeenCalledWith(expect.objectContaining({ readOnly: true }));
+    expect(persistKagDagRunFromStepsMock).not.toHaveBeenCalled();
+    expect(searchMock).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'server-actor', workspaceId: 'workspace-1', workspaceRevision: 'sha256:workspace',
+      sourceRevision: 'sha256:source', representationId: retrievalScope.representationId, representationRevision: 1,
+    }), expect.objectContaining({
+      taskId: 'task-1', requireActorGrant: true, actorGrant,
+      embeddingModelId: 'eg2-fixture', embeddingModelRevision: 'eg2-recipe',
+    }));
+  });
+
   it('suppresses SearchRuntime, KAG audit, and report writes in diagnostic read-only mode', async () => {
     await runSemanticSearchWorkflow({
       query: 'read-only search workflow',

@@ -22,9 +22,17 @@ export const EMBEDDINGGEMMA2_CHALLENGER_EXECUTOR_ID = 'OLLAMA_CHALLENGER_EMBEDDI
 
 export const EMBEDDINGGEMMA2_ONNX_8094_MODEL = 'onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx';
 export const EMBEDDINGGEMMA2_ONNX_8094_SHA256 =
-  'd06edd606d38b1272eb33640417f4d15dc3429d0dc731874a57ab287dc496c1f';
+  'd06edd601f851c633a2519304cbeb8dc6170d7ceb61b436625c17fb9b6e74953';
+export const EMBEDDINGGEMMA2_ONNX_8094_EXTERNAL_DATA_SHA256 =
+  '278a7ff1248c3618e4bd11a607fc54f7bdc7778854230f3956d3f86bd9db4f3b';
+export const EMBEDDINGGEMMA2_ONNX_8094_TOKENIZER_SHA256 =
+  '4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4';
+export const EMBEDDINGGEMMA2_ONNX_8094_PROCESSOR_CONFIG_SHA256 =
+  '168f6a08522f3ce5dea596d94d003af2fd691742d4f41fe1f9d8cce76bfbf69c';
+export const EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256 =
+  'd7add59576200d193203b92a3ffdc8dac0d93c4e2aa0d08d4afa5c2dde6be7e4';
 export const EMBEDDINGGEMMA2_ONNX_8094_MODEL_REVISION =
-  `${EMBEDDINGGEMMA2_ONNX_8094_MODEL}@sha256:${EMBEDDINGGEMMA2_ONNX_8094_SHA256}`;
+  `${EMBEDDINGGEMMA2_ONNX_8094_MODEL}@runtime-manifest-sha256:${EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256}`;
 export const EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID = 'ONNX_8094_EMBEDDINGGEMMA2_Q8';
 
 type FetchLike = typeof fetch;
@@ -39,10 +47,43 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
     'http://127.0.0.1:8094'
   ).replace(/\/+$/, '');
   const fetchImpl = input.fetchImpl ?? fetch;
+  let verifiedInstanceId: string | null = null;
 
   return {
     async embedNative768(formattedText: string) {
       const started = performance.now();
+      if (verifiedInstanceId === null) {
+        const healthRes = await fetchImpl(`${endpoint}/health`);
+        if (!healthRes.ok) throw new Error(`EMBEDDINGGEMMA2_ONNX_8094_HEALTH_HTTP_${healthRes.status}`);
+        const health = (await healthRes.json()) as {
+          model_id?: string;
+          instance_id?: string;
+          artifact_manifest_sha256?: string | null;
+          artifacts?: {
+            model_file_sha256?: string;
+            external_data_sha256?: string | null;
+            tokenizer_sha256?: string;
+            processor_config_sha256?: string | null;
+            manifest_sha256?: string;
+          } | null;
+        };
+        if (health.model_id !== EMBEDDINGGEMMA2_ONNX_8094_MODEL) {
+          throw new Error(`EMBEDDINGGEMMA2_ONNX_8094_IDENTITY_MISMATCH model_id=${String(health.model_id)}`);
+        }
+        const artifacts = health.artifacts;
+        const identityMatches =
+          artifacts?.model_file_sha256 === EMBEDDINGGEMMA2_ONNX_8094_SHA256 &&
+          artifacts.external_data_sha256 === EMBEDDINGGEMMA2_ONNX_8094_EXTERNAL_DATA_SHA256 &&
+          artifacts.tokenizer_sha256 === EMBEDDINGGEMMA2_ONNX_8094_TOKENIZER_SHA256 &&
+          artifacts.processor_config_sha256 === EMBEDDINGGEMMA2_ONNX_8094_PROCESSOR_CONFIG_SHA256 &&
+          artifacts.manifest_sha256 === EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256 &&
+          health.artifact_manifest_sha256 === EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256;
+        if (!identityMatches || !health.instance_id) {
+          throw new Error('EMBEDDINGGEMMA2_ONNX_8094_IDENTITY_MISMATCH artifact_manifest_or_instance');
+        }
+        verifiedInstanceId = health.instance_id;
+      }
+
       const response = await fetchImpl(`${endpoint}/embed`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -50,7 +91,19 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
       });
       if (!response.ok) throw new Error(`EMBEDDINGGEMMA2_ONNX_8094_HTTP_${response.status}`);
 
-      const payload = (await response.json()) as { embeddings?: Record<string, unknown[]> };
+      const payload = (await response.json()) as {
+        model_id?: string;
+        instance_id?: string;
+        artifact_manifest_sha256?: string | null;
+        embeddings?: Record<string, unknown[]>;
+      };
+      if (
+        payload.model_id !== EMBEDDINGGEMMA2_ONNX_8094_MODEL ||
+        payload.instance_id !== verifiedInstanceId ||
+        payload.artifact_manifest_sha256 !== EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256
+      ) {
+        throw new Error('EMBEDDINGGEMMA2_ONNX_8094_IDENTITY_MISMATCH embed_response');
+      }
       const dimBucket = payload.embeddings?.['768'];
       const raw = Array.isArray(dimBucket) ? dimBucket[0] : undefined;
       if (!Array.isArray(raw)) throw new Error('EMBEDDINGGEMMA2_ONNX_8094_VECTOR_MISSING');

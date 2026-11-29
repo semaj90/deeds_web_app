@@ -7,7 +7,6 @@
  * Nothing else handles search. Everything flows through here.
  */
 
-import { randomUUID } from 'node:crypto';
 import type { RequestHandler } from '@sveltejs/kit';
 import { json } from '@sveltejs/kit';
 import { SemanticSearchWorkflowRequestSchema, runSemanticSearchWorkflow } from '$lib/server/retrieval/semantic-search-workflow.js';
@@ -70,7 +69,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   try {
     const body = await request.json();
     const serverUserId = locals.user?.id !== undefined ? String(locals.user.id) : null;
-    const serverTaskId = randomUUID();
     const serverLocals = locals as Record<string, unknown>;
     const serverActorGrant = (serverLocals.actorGrant as Parameters<typeof runSemanticSearchWorkflow>[1] extends infer O
       ? O extends { actorGrant?: infer G }
@@ -97,7 +95,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     const result = await runSemanticSearchWorkflow(query, {
       userId: serverUserId,
       caseId: null,
-      taskId: serverTaskId,
       ...(serverActorGrant ? { actorGrant: serverActorGrant } : {}),
       signal: request.signal,
     });

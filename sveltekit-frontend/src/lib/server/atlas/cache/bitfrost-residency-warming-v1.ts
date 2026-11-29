@@ -551,7 +551,9 @@ export async function getTopHeatKeysV1(
 
 // ── Cache-aside promotion-on-miss ─────────────────────────────────────────
 
-export type CacheAsideSourceV1 = 'cache' | 'reconstructed' | 'miss';
+export type CacheAsideSourceV1 = 'cache' | 'reconstructed' | 'coalesced' | 'miss';
+
+const cacheAsideInFlightV1 = new WeakMap<object, Map<string, Promise<unknown>>>();
 
 export interface CacheAsideResultV1<T> {
   value: T | null;
@@ -582,19 +584,32 @@ export async function getOrWarmCacheAsideV1<T>(
     // cache read error as evidence the artifact doesn't exist
   }
 
-  const rebuilt = await reconstruct();
-  if (rebuilt === null) {
-    return { value: null, source: 'miss' };
+  const inFlightByKey = cacheAsideInFlightV1.get(redis) ?? new Map<string, Promise<unknown>>();
+  cacheAsideInFlightV1.set(redis, inFlightByKey);
+  const existing = inFlightByKey.get(cacheKey);
+  if (existing) {
+    const value = await existing as T | null;
+    return { value, source: value === null ? 'miss' : 'coalesced' };
   }
 
+  const reconstruction = (async (): Promise<T | null> => {
+    const rebuilt = await reconstruct();
+    if (rebuilt === null) return null;
+    try {
+      await redis.set(cacheKey, serialize(rebuilt), 'EX', ttlSeconds);
+    } catch {
+      // Non-fatal: return the canonical reconstruction even if warming fails.
+    }
+    return rebuilt;
+  })();
+  inFlightByKey.set(cacheKey, reconstruction);
   try {
-    await redis.set(cacheKey, serialize(rebuilt), 'EX', ttlSeconds);
-  } catch {
-    // non-fatal — the reconstructed value is still returned to the caller
-    // even if warming the cache failed
+    const value = await reconstruction;
+    return { value, source: value === null ? 'miss' : 'reconstructed' };
+  } finally {
+    if (inFlightByKey.get(cacheKey) === reconstruction) inFlightByKey.delete(cacheKey);
+    if (inFlightByKey.size === 0) cacheAsideInFlightV1.delete(redis);
   }
-
-  return { value: rebuilt, source: 'reconstructed' };
 }
 
 // ── Bounded warm-plan execution ───────────────────────────────────────────

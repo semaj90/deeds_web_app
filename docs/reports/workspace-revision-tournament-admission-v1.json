@@ -1,6 +1,6 @@
 {
   "schema": "atlas.workspace-revision-tournament-admission.v1",
-  "generatedAt": "2026-11-28T00:00:06.139Z",
+  "generatedAt": "2026-11-29T07:51:11.754Z",
   "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
   "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
   "proofLevel": "BOUNDED_LIVE_PROVEN",
@@ -20,7 +20,7 @@
   "validationReceiptSha256": "sha256:e842c0afeb4d4df206e12c65f1b172c537db856958468f5b0b86c5d6777c2a16",
   "approval": {
     "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
-    "scope": "TOURNAMENT_SOURCE_AUTHORITY_ONLY"
+    "scope": "CANONICAL_SOURCE_BINDING_WRITE"
   },
   "graphifyExecutionAuthorized": false,
   "projectionWritesAuthorized": false,

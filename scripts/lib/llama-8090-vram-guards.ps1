@@ -61,3 +61,51 @@ function Test-LlamaPortProcessIdentityV1 {
   if ([string]::IsNullOrWhiteSpace($commandLine)) { return $false }
   return $commandLine -match "(?:--port\s+$Port(?:\s|$)|--port=$Port(?:\s|$))"
 }
+
+function Get-LlamaGpuAdmissionStateV1 {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][int] $Port,
+    [Parameter(Mandatory)][object] $ProcessIdentity,
+    [Parameter(Mandatory)][object] $Slots,
+    [Parameter(Mandatory)][object] $VramSnapshot,
+    [int] $MinFreeVramMiB = 2000,
+    [AllowNull()][object] $ExistingLease = $null
+  )
+
+  $freeMiB = $VramSnapshot.freeMiB
+  $leaseActive = ($null -ne $ExistingLease -and $ExistingLease.status -eq 'GPU_LEASE_GRANTED')
+
+  if ($null -eq $ProcessIdentity.pid -and -not $Slots.reachable) {
+    if ($null -eq $freeMiB) {
+      return [pscustomobject]@{ state = 'UNKNOWN'; admissible = $false; reason = 'PHYSICAL_VRAM_UNPROVEN'; freeMiB = $null; minFreeMiB = $MinFreeVramMiB }
+    }
+    if ($leaseActive) {
+      return [pscustomobject]@{ state = 'VERIFIED_STOPPED'; admissible = $false; reason = "EXISTING_LEASE_ACTIVE:$($ExistingLease.owner)"; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+    }
+    if ([int]$freeMiB -lt $MinFreeVramMiB) {
+      return [pscustomobject]@{ state = 'VERIFIED_STOPPED'; admissible = $false; reason = "VRAM_BELOW_THRESHOLD:${freeMiB}<${MinFreeVramMiB}"; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+    }
+    return [pscustomobject]@{ state = 'VERIFIED_STOPPED'; admissible = $true; reason = $null; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+  }
+
+  if ($null -ne $ProcessIdentity.pid -and -not $ProcessIdentity.isLlamaServer) {
+    return [pscustomobject]@{ state = 'UNKNOWN'; admissible = $false; reason = 'NON_LLAMA_LISTENER_ON_PORT'; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+  }
+
+  if ($Slots.reachable -and $Slots.valid -and $Slots.busy -eq 0) {
+    if ($leaseActive) {
+      return [pscustomobject]@{ state = 'RUNNING_IDLE'; admissible = $false; reason = "EXISTING_LEASE_ACTIVE:$($ExistingLease.owner)"; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+    }
+    if ($null -eq $freeMiB -or [int]$freeMiB -lt $MinFreeVramMiB) {
+      return [pscustomobject]@{ state = 'RUNNING_IDLE'; admissible = $false; reason = "VRAM_BELOW_THRESHOLD:${freeMiB}<${MinFreeVramMiB}"; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+    }
+    return [pscustomobject]@{ state = 'RUNNING_IDLE'; admissible = $true; reason = $null; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+  }
+
+  if ($Slots.reachable -and $Slots.busy -gt 0) {
+    return [pscustomobject]@{ state = 'RUNNING_BUSY'; admissible = $false; reason = 'LLAMA_SLOTS_BUSY'; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+  }
+
+  return [pscustomobject]@{ state = 'RUNNING_UNHEALTHY'; admissible = $false; reason = 'LLAMA_PROCESS_SLOTS_UNHEALTHY'; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
+}

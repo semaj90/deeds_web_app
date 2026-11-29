@@ -182,7 +182,8 @@ def test_reviewer_asks_again_after_invalid_input(tmp_path) -> None:
     queue, out = tmp_path / "queue.jsonl", tmp_path / "out.jsonl"
     queue.write_text("".join(
         json.dumps({"chunk_id": f"q{i}", "source_ref": f"f{i}.ts", "sha256": "x", "proposed_label": "ui_frontend",
-                    "text_preview": "text"}) + "\n" for i in range(2)), encoding="utf-8")
+                    "source_revision": f"src-rev-{i}", "workspace_revision": "workspace-rev-1",
+                    "content_digest": f"content-digest-{i}", "text_preview": "text"}) + "\n" for i in range(2)), encoding="utf-8")
     run = subprocess.run(
         [sys.executable, str(ROOT / "scripts/eval/review_domain_labels.py"), "--queue", str(queue), "--out", str(out)],
         input="9\n\n2\nq\n", capture_output=True, text=True, timeout=30)
@@ -191,6 +192,9 @@ def test_reviewer_asks_again_after_invalid_input(tmp_path) -> None:
     assert [(r["chunk_id"], r["gold_label"]) for r in records] == [("q0", "graph_ontology")]
     assert "PROPOSED" not in run.stdout
     assert records[0]["blind_review"] is True and records[0]["proposal_shown"] is False
+    assert records[0]["source_revision"] == "src-rev-0"
+    assert records[0]["workspace_revision"] == "workspace-rev-1"
+    assert records[0]["content_digest"] == "content-digest-0"
 
 
 def test_export_refuses_to_overwrite_a_queue(tmp_path) -> None:

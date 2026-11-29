@@ -1,12 +1,13 @@
 // EG2 recipe-scoped batch writer. DRY-RUN is the default and never calls the embedder.
-// APPLY requires an exact reviewed manifest digest, the recipe-key migration, and a strict
-// TensorRT-RTX worker whose loaded files match a pinned compile receipt (which also names the
-// model revision). This script does not apply schema changes.
+// APPLY requires an exact reviewed manifest digest, the recipe-key migration, a strict
+// TensorRT-RTX worker, and the existing source-authority owner. The authority resolver is not
+// wired to this batch path yet, so APPLY is deliberately blocked below; this script does not
+// apply schema changes or treat exact disk bytes as source/workspace admission.
 // APPLY rows stay unaccepted until, after stopping that worker, `--verify-gpu-run=<run.json>` accepts
 // the profile it wrote. `--check-worker` runs the same checks on 8 chunks without database writes.
 // Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=1000] [--apply|--check-worker --server-model-id=<id>] | --verify-gpu-run=<run.json>
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -27,7 +28,11 @@ import {
 	validateManifestSourceRowV1,
 	validateTokenizeResponseV1,
 } from './lib/eg2-reembed-batch-v1.mjs';
+import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
+import { createEg2BlockedApplyReceiptV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
+import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
 import { encodeRetrievalDocument, EMBEDDINGGEMMA_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
+import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } from '../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.ts';
 
 const require = createRequire(path.resolve('sveltekit-frontend/package.json'));
 const { Client } = require('pg');
@@ -106,8 +111,49 @@ if (verifyRunPath) {
 	verifyGpuRun(path.resolve(verifyRunPath));
 	process.exit(0);
 }
-
 const repoRoot = path.resolve('.');
+const applyWrites = process.argv.includes('--apply');
+const checkWorker = process.argv.includes('--check-worker');
+if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
+// Apply preflight: runs before any database or worker access. Every refusal writes a blocked receipt.
+let applyWorkspaceAuthority: TrustedWorkspaceAuthorityV1 | null = null;
+let applyActorId: string | null = null;
+let applyTaskId: string | null = null;
+if (applyWrites) {
+	try {
+		const admissionPath = path.resolve(repoRoot, flag('admission') ?? 'docs/reports/workspace-revision-tournament-admission-v1.json');
+		const admission = JSON.parse(readFileSync(admissionPath, 'utf8'));
+		assertCanonicalWriteAuthorized({
+			root: repoRoot,
+			admission,
+			apply: true,
+			argv: process.argv.slice(2),
+			confirmToken: '--confirm-eg2-canonical-write-v1=AUTHORIZE_EG2_CANONICAL_WRITE_V1',
+		});
+		applyTaskId = flag('task-id')?.trim() || null;
+		if (!applyTaskId) throw new Error('EG2_TASK_ID_REQUIRED');
+		applyWorkspaceAuthority = await resolveTrustedWorkspaceAuthorityV1();
+		if (applyWorkspaceAuthority.status !== 'TRUSTED') {
+			throw new Error(`EG2_WORKSPACE_AUTHORITY_UNAVAILABLE:${applyWorkspaceAuthority.reason}`);
+		}
+		applyActorId = flag('actor-id') ?? null;
+		if (!applyActorId) throw new Error('EG2_ACTOR_ID_REQUIRED');
+	} catch (error) {
+		const receipt = createEg2BlockedApplyReceiptV1({
+			manifestSha256: flag('manifest-sha256')?.toLowerCase() ?? null,
+			representationId: flag('representation-id') ?? null,
+			blockers: [error instanceof Error ? error.message : String(error)],
+		});
+		const outDir = path.join(repoRoot, '.tmp', 'review');
+		mkdirSync(outDir, { recursive: true });
+		const out = path.join(outDir, `eg2-apply-blocked-${Date.now()}-${randomUUID()}.json`);
+		const bytes = Buffer.from(`${JSON.stringify(receipt, null, 2)}\n`, 'utf8');
+		writeFileSync(out, bytes, { flag: 'wx' });
+		console.log(JSON.stringify({ ...receipt, receipt: path.relative(repoRoot, out), receiptSha256: createHash('sha256').update(bytes).digest('hex') }, null, 2));
+		process.exit(2);
+	}
+}
+
 const manifestPath = path.resolve(requiredFlag('manifest'));
 const expectedManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
 const representationId = requiredFlag('representation-id');
@@ -125,9 +171,6 @@ const modelRevision = recipe.modelRevision;
 if (flag('model-revision') && flag('model-revision') !== modelRevision) {
 	throw new Error(`EG2_MODEL_REVISION_IS_DERIVED expected=${modelRevision}`);
 }
-const applyWrites = process.argv.includes('--apply');
-const checkWorker = process.argv.includes('--check-worker');
-if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
 const cpuModelSha256 = flag('compare-cpu-model-sha256');
 if (cpuModelSha256 !== undefined && (!checkWorker || !/^[a-f0-9]{64}$/.test(cpuModelSha256))) {
 	throw new Error('EG2_CPU_COMPARISON_REQUIRES_CHECK_WORKER_AND_MODEL_DIGEST');
@@ -241,9 +284,40 @@ for (const url of [llamaUrl, referenceUrl]) {
 	const { protocol, hostname } = new URL(url);
 	if (protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) throw new Error(`EG2_GUARD_URL_MUST_BE_LOOPBACK_HTTP url=${url}`);
 }
+let lastVerifiedStoppedAtMs = 0;
+const VERIFIED_STOPPED_CACHE_MS = 60_000;
 // Thresholds are fixed in the helper; only the endpoints can be pointed elsewhere.
 const guards = createRunGuardsV1({
-	getSlots: () => getJson(`${llamaUrl}/slots`),
+	getSlots: async () => {
+		try {
+			const slots = await getJson(`${llamaUrl}/slots`);
+			lastVerifiedStoppedAtMs = 0;
+			return slots;
+		} catch (err) {
+			if (llamaUrl === 'http://127.0.0.1:8090' || llamaUrl === 'http://localhost:8090') {
+				const now = Date.now();
+				if (lastVerifiedStoppedAtMs > 0 && now - lastVerifiedStoppedAtMs < VERIFIED_STOPPED_CACHE_MS) {
+					return [{ id: 0, is_processing: false, verifiedStopped: true }];
+				}
+				const raw = execFileSync(
+					'pwsh',
+					['-NoProfile', '-File', path.join(repoRoot, 'scripts', 'manage-llama-8090-vram.ps1'), '-Action', 'status'],
+					{ encoding: 'utf8', timeout: 60_000 },
+				);
+				const st = JSON.parse(raw);
+				if (
+					st?.listenPid === null &&
+					st?.processIdentity?.pid === null &&
+					st?.admissionState?.state === 'VERIFIED_STOPPED' &&
+					st?.admissionState?.admissible === true
+				) {
+					lastVerifiedStoppedAtMs = now;
+					return [{ id: 0, is_processing: false, verifiedStopped: true }];
+				}
+			}
+			throw err;
+		}
+	},
 	getFreeMiB: () => Number(execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { encoding: 'utf8', timeout: 10_000 }).trim().split(/\r?\n/)[0]),
 	referenceEmbed: async (text: string) => (await postJson(`${referenceUrl}/embed`, { texts: [text], dims: [768] }, 180_000)).embeddings?.['768']?.[0],
 	sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -297,57 +371,134 @@ async function embedOnAdmittedWorker(texts: string[]) {
 	saveGpuRun();
 	return { tokenInfo, vectors };
 }
-const fileCache = new Map<string, string>();
-let fileCacheBytes = 0;
+type VerifiedSourceFile = { bytes: Buffer; sourceRevision: string };
 
-function assertExactDiskText(relativePath: string, content: string, sourceId: string) {
+// A validation pass supplies a per-pass cache, so multiple chunks from one file are hashed once.
+// Apply transactions create a fresh cache at each revalidation boundary.
+function readBoundSourceFile(relativePath: string, sourceId: string, cache: Map<string, VerifiedSourceFile>): VerifiedSourceFile {
 	const absolutePath = path.resolve(repoRoot, relativePath);
 	const relative = path.relative(repoRoot, absolutePath);
 	if (!relative || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
 		throw new Error(`EG2_SOURCE_PATH_OUTSIDE_WORKSPACE id=${sourceId}`);
 	}
-	let file = fileCache.get(absolutePath);
+	let file = cache.get(absolutePath);
 	if (file === undefined) {
-		file = readFileSync(absolutePath, 'utf8').replace(/\r\n/g, '\n');
-		const bytes = Buffer.byteLength(file, 'utf8');
-		if (bytes <= 32 * 1024 * 1024) {
-			fileCache.set(absolutePath, file);
-			fileCacheBytes += bytes;
-			while (fileCacheBytes > 32 * 1024 * 1024) {
-				const oldest = fileCache.keys().next().value!;
-				fileCacheBytes -= Buffer.byteLength(fileCache.get(oldest) ?? '', 'utf8');
-				fileCache.delete(oldest);
-			}
-		}
+		const raw = readFileSync(absolutePath);
+		file = {
+			bytes: raw,
+			sourceRevision: `sha256:${createHash('sha256').update(raw).digest('hex')}`,
+		};
+		cache.set(absolutePath, file);
 	}
-	const needle = content.replace(/\r\n/g, '\n').trim();
-	if (!needle || !file.includes(needle)) throw new Error(`EG2_EXACT_PATH_TEXT_MISMATCH id=${sourceId}`);
+	return file;
 }
 
 async function fetchRows(batch: any[], lock = false) {
 	const ids = batch.map((entry) => entry.id);
+	const admittedRev = applyWorkspaceAuthority?.status === 'TRUSTED' ? applyWorkspaceAuthority.workspaceRevision : '';
 	const result = await client.query(
-		`SELECT c.id::text AS id, c.relative_path, c.domain, c.content_hash, c.content,
+		`SELECT c.id::text AS id, c.chunk_id, c.relative_path, c.source_ref, c.domain, c.content_hash, c.content,
+		        c.file_content_hash, c.content_hash_scope, c.content_hash_algorithm,
+		        c.content_hash_length, c.content_hash_version, c.line_start, c.line_end,
+		        c.workspace_revision, c.source_revision,
+		        (b.canonical_source_ref IS NOT NULL) AS binding_present,
+		        b.canonical_source_ref AS binding_source_ref,
+		        b.repo_id AS binding_repo_id,
+		        b.producer_revision AS binding_producer_revision,
+		        b.source_revision AS binding_source_revision,
+		        b.workspace_revision AS binding_workspace_revision,
+		        b.content_digest AS binding_content_digest,
+		        b.byte_length AS binding_byte_length,
+		        b.binding_checksum AS binding_checksum,
 		        e.source_id IS NOT NULL AS target_present,
 		        to_jsonb(e)->>'input_sha256' AS input_sha256,
 		        to_jsonb(e)->>'input_truncated' AS input_truncated,
 		        vector_dims(e.embedding) AS vector_dim
 		   FROM codebase_chunk_index c
+		   LEFT JOIN public.atlas_workspace_source_bindings b
+		     ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $4 AND b.canonical_source_ref = c.relative_path
 		   LEFT JOIN codebase_chunk_eg2_embeddings e
 		     ON e.source_id = c.id AND e.representation_id = $2 AND e.model_revision = $3
 		  WHERE c.id = ANY($1::uuid[])
 		  ${lock ? 'FOR SHARE OF c' : ''}`,
-		[ids, representationId, modelRevision],
+		[ids, representationId, modelRevision, admittedRev],
 	);
 	return new Map(result.rows.map((row: any) => [String(row.id), row]));
 }
 
-async function validateBatch(batch: any[], rows: Map<string, any>) {
+// Run-level grant, loaded before the first validation. The write transaction passes a re-read grant.
+let applyGrant: any = null;
+
+async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: any = applyGrant) {
 	const prepared = [];
+	const nowIso = new Date().toISOString();
+	const sourceCache = new Map<string, VerifiedSourceFile>();
 	for (const entry of batch) {
 		const row = rows.get(entry.id);
 		if (!row) throw new Error(`EG2_SOURCE_ROW_MISSING id=${entry.id}`);
-		assertExactDiskText(String(row.relative_path), String(row.content), entry.id);
+		const sourceFile = readBoundSourceFile(String(row.relative_path), entry.id, sourceCache);
+		if (applyWrites) {
+			const formatted = encodeRetrievalDocument(String(row.content), String(row.relative_path));
+			const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
+			const bindingDerivedProof = verifyEg2BindingDerivedChunkProvenanceV1({
+				row: {
+					relativePath: String(row.relative_path),
+					sourceRef: row.source_ref == null ? null : String(row.source_ref),
+					bindingSourceRef: row.binding_source_ref == null ? null : String(row.binding_source_ref),
+					content: String(row.content),
+					chunkId: row.chunk_id == null ? null : String(row.chunk_id),
+					contentHash: row.content_hash == null ? null : String(row.content_hash),
+					contentHashScope: row.content_hash_scope,
+					contentHashAlgorithm: row.content_hash_algorithm,
+					contentHashLength: row.content_hash_length,
+					contentHashVersion: row.content_hash_version,
+					fileContentHash: row.file_content_hash,
+					lineStart: row.line_start == null ? null : Number(row.line_start),
+					lineEnd: row.line_end == null ? null : Number(row.line_end),
+					workspaceRevision: row.workspace_revision ?? null,
+					sourceRevision: row.source_revision ?? null,
+					bindingSourceRevision: row.binding_source_revision ?? null,
+					bindingWorkspaceRevision: row.binding_workspace_revision ?? null,
+					bindingContentDigest: row.binding_content_digest ?? null,
+					bindingByteLength: row.binding_byte_length == null ? null : Number(row.binding_byte_length),
+					bindingRepoId: row.binding_repo_id == null ? null : String(row.binding_repo_id),
+					bindingProducerRevision: row.binding_producer_revision ?? null,
+					bindingChecksum: row.binding_checksum ?? null,
+					bindingPresent: Boolean(row.binding_present),
+				},
+				sourceBytes: sourceFile.bytes,
+				trustedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
+				manifestSha256: parsedManifest.manifestSha256,
+				expectedInputSha256: entry.inputSha256,
+				actualInputSha256: inputSha256,
+			});
+			const decision = evaluateEg2WriteAuthorityV1({
+				workspaceAuthority: applyWorkspaceAuthority,
+				grant: activeGrant,
+				row: {
+					bindingPresent: Boolean(row.binding_present),
+					workspaceRevision: row.workspace_revision ?? null,
+					sourceRevision: row.source_revision ?? null,
+					bindingSourceRevision: row.binding_source_revision ?? null,
+					bindingWorkspaceRevision: row.binding_workspace_revision ?? null,
+					diskSourceRevision: sourceFile.sourceRevision,
+					relativePath: String(row.relative_path),
+					contentHash: String(row.content_hash ?? ''),
+					inputSha256,
+					bindingDerivedProof,
+				},
+				taskId: applyTaskId!,
+				requiredScope: EG2_WRITE_OPERATION_SCOPE_V1,
+				now: nowIso,
+				actorId: applyActorId,
+			});
+			if (!bindingDerivedProof.verified) {
+				throw new Error(`EG2_BINDING_PROVENANCE_REFUSED id=${entry.id} reasons=${bindingDerivedProof.reasons.join(',')}`);
+			}
+			if (!decision.allowed) {
+				throw new Error(`EG2_WRITE_AUTHORITY_REFUSED id=${entry.id} reasons=${decision.reasons.join(',')}`);
+			}
+		}
 		const formatted = encodeRetrievalDocument(String(row.content), String(row.relative_path));
 		const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
 		validateManifestSourceRowV1(entry, row, inputSha256);
@@ -373,6 +524,17 @@ let zeroWorkResult: { zeroWork: boolean; verifiedExisting: number; acceptanceSta
 
 try {
 	if (!applyWrites || entries.length === 0) await client.query('BEGIN READ ONLY');
+	if (applyWrites) {
+		applyGrant = await loadActiveActorWorkspaceGrantV1(client, {
+			actorId: applyActorId!,
+			workspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
+			taskId: applyTaskId!,
+			operationScope: EG2_WRITE_OPERATION_SCOPE_V1,
+		});
+		if (!applyGrant || applyGrant.status !== 'GRANTED') {
+			throw new Error(`EG2_WRITE_AUTHORITY_REFUSED reason=${applyGrant ? `GRANT_NOT_ACTIVE:${applyGrant.status}` : 'GRANT_MISSING'}`);
+		}
+	}
 	if (entries.length === 0) {
 		zeroWorkResult = await verifyZeroWorkResumeV1({
 			manifestEntries: parsedManifest.entries,
@@ -451,7 +613,7 @@ try {
 	for (let offset = 0; offset < workEntries.length; offset += batchSize) {
 		const batch = workEntries.slice(offset, offset + batchSize);
 		const rows = await time('pgRead', () => fetchRows(batch));
-		const prepared = await time('sourceValidation', () => validateBatch(batch, rows));
+		const prepared = await time('sourceValidation', () => validateBatch(batch, rows, applyGrant));
 		counts.sourceMatched += prepared.length;
 		const needsEmbedding = prepared.filter((item) => !item.row.target_present);
 		if (checkWorker) {
@@ -466,7 +628,7 @@ try {
 		if (needsEmbedding.length === 0) {
 			counts.alreadyPresent += prepared.length;
 		} else {
-			const texts = needsEmbedding.map((item) => item.text);
+			const texts = requireNonEmptyEmbeddingBatchV1(needsEmbedding.map((item) => item.text), 'eg2-apply-batch');
 			if (!workerIdentity) {
 				if ('gpuRunPath' in checkpoint && checkpoint.gpuRunPath) assertPreviousRunAccepted(String(checkpoint.gpuRunPath));
 				await admitWorker();
@@ -476,19 +638,28 @@ try {
 
 			await client.query('BEGIN');
 			try {
+				const txGrant = await loadActiveActorWorkspaceGrantV1(client, {
+					actorId: applyActorId!,
+					workspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
+					taskId: applyTaskId!,
+					operationScope: EG2_WRITE_OPERATION_SCOPE_V1,
+				});
+				if (!txGrant || txGrant.status !== 'GRANTED') {
+					throw new Error(`EG2_TX_AUTHORITY_REFUSED reason=${txGrant ? `GRANT_NOT_ACTIVE:${txGrant.status}` : 'GRANT_MISSING'}`);
+				}
 				const vectorById = new Map(needsEmbedding.map((item, i) => [item.entry.id, vectors[i]]));
 				const truncationById = new Map(needsEmbedding.map((item, i) => [item.entry.id, tokenInfo.wouldTruncate[i]]));
 				const persisted = await persistBatchWithConflictHandlingV1({
 					items: needsEmbedding.map((item) => ({ ...item, expectedTruncated: truncationById.get(item.entry.id) })),
 					fetchFreshRows: async (items: any[]) => {
 						const rows = await fetchRows(items.map((item) => item.entry), true);
-						const fresh = await validateBatch(items.map((item) => item.entry), rows);
+						const fresh = await validateBatch(items.map((item) => item.entry), rows, txGrant);
 						return new Map(fresh.map((item: any) => [item.entry.id, item.row]));
 					},
 					insertRow: async (item: any, current: any) => {
 						if (current?.target_present) return 0;
 						const vector = vectorById.get(item.entry.id);
-						if (!vector) throw new Error(`EG2_BATCH_VECTOR_MISSING id=${item.entry.id}`);
+						if (!isValidEmbeddingVectorV1(vector, 768)) throw new Error(`EG2_INVALID_EMBEDDING_VECTOR id=${item.entry.id}`);
 						const literal = `[${vector.join(',')}]`;
 						const result = await client.query(
 							`INSERT INTO codebase_chunk_eg2_embeddings
@@ -502,7 +673,7 @@ try {
 					},
 					readbackBatch: async (items: any[]) => {
 						const rows = await fetchRows(items.map((item) => item.entry), true);
-						const checked = await validateBatch(items.map((item) => item.entry), rows);
+						const checked = await validateBatch(items.map((item) => item.entry), rows, txGrant);
 						return new Map(checked.map((item: any) => [item.entry.id, item.row]));
 					},
 				});
@@ -528,6 +699,8 @@ try {
 	if (!applyWrites || entries.length === 0) await client.query('ROLLBACK');
 	const receipt = {
 		schema: 'atlas.eg2-challenger-index-batch.v2',
+		// The EG2 table has no revision columns, so the receipt records what authorized an apply run.
+		...(applyWrites ? { authorityBasis: 'ADMITTED_BINDING_BYTE_MATCH', admittedWorkspaceRevision: applyWorkspaceAuthority?.workspaceRevision ?? null, actorId: applyActorId } : {}),
 		mode: applyWrites ? 'APPLY' : checkWorker ? 'CHECK_WORKER' : 'DRY_RUN',
 		acceptanceStatus: zeroWorkResult.zeroWork
 			? zeroWorkResult.acceptanceStatus

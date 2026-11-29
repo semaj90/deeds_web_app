@@ -37,6 +37,7 @@
 //	EMBED_MODEL         — Model name (default embeddinggemma:latest)
 //	GRPC_PORT           — gRPC port (default 50053)
 //	HTTP_PORT           — HTTP port (default 8100)
+//	SERVICE_AUTH_TOKEN  — shared bearer credential for HTTP and gRPC callers; health remains public
 //	RETRIEVAL_CACHE_TTL — Redis cache TTL seconds (default 300)
 //	OLLAMA_URL, GPU_EMBED_ENABLED, and EMBEDDING_REQUIRE_GPU are ignored by the
 //	query embedding path; they cannot enable an unqualified executor fallback.
@@ -105,7 +106,11 @@ type config struct {
 	EmbedServiceURL                   string
 	EmbedModel                        string
 	EG2EmbedServiceURL                string
+	EG2EmbedModelID                   string
+	EG2EmbedModelRevision             string
+	EG2EmbedArtifactManifestSHA256    string
 	EG2QdrantCollection               string
+	ServiceAuthToken                  string
 	GRPCPort                          string
 	HTTPPort                          string
 	CacheTTL                          time.Duration
@@ -161,7 +166,11 @@ func loadConfig() config {
 		EmbedServiceURL:                   embeddingBaseURL,
 		EmbedModel:                        envOr("EMBED_MODEL", "embeddinggemma:latest"),
 		EG2EmbedServiceURL:                envOr("EG2_EMBED_SERVICE_URL", "http://127.0.0.1:8094"),
+		EG2EmbedModelID:                   envOr("EG2_EMBED_MODEL_ID", ""),
+		EG2EmbedModelRevision:             envOr("EG2_EMBED_MODEL_REVISION", ""),
+		EG2EmbedArtifactManifestSHA256:    envOr("EG2_EMBED_ARTIFACT_MANIFEST_SHA256", ""),
 		EG2QdrantCollection:               envOr("EG2_QDRANT_COLLECTION", "codebase_chunks_768_eg2"),
+		ServiceAuthToken:                  strings.TrimSpace(os.Getenv("SERVICE_AUTH_TOKEN")),
 		GRPCPort:                          envOr("GRPC_PORT", "50053"),
 		HTTPPort:                          envOr("HTTP_PORT", "8100"),
 		CacheTTL:                          time.Duration(cacheTTL) * time.Second,
@@ -269,12 +278,13 @@ type representationEntry struct {
 }
 
 const defaultRepresentationID = "semantic_768"
+const eg2TRTRepresentationID = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
 
 var representationRegistry = map[string]representationEntry{
-	defaultRepresentationID:                         {dimension: 768, collection: collectionCodebase, queryEncoder: true},
-	"embeddinggemma2_768":                           {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
-	"embeddinggemma2-trt-rtx-code-retrieval-doc-v1": {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
-	"latent_256":                                    {dimension: 256, collection: "codebase_chunks_latent256", queryEncoder: false},
+	defaultRepresentationID: {dimension: 768, collection: collectionCodebase, queryEncoder: true},
+	"embeddinggemma2_768":   {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
+	eg2TRTRepresentationID:  {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
+	"latent_256":            {dimension: 256, collection: "codebase_chunks_latent256", queryEncoder: false},
 }
 
 // resolveRepresentation never silently substitutes: if the caller's requested representation
@@ -319,10 +329,16 @@ func (s *retrievalServer) embed(ctx context.Context, text string) ([]float32, er
 	return vec, nil
 }
 
-// embedEG2 calls the isolated EmbeddingGemma 2 ONNX/TensorRT-RTX /embed endpoint (:8094 or :18094).
-func (s *retrievalServer) embedEG2(ctx context.Context, text string) ([]float32, error) {
-	if strings.TrimSpace(text) == "" {
+// embedEG2 binds the formatted query to one artifact and worker instance.
+func (s *retrievalServer) embedEG2(ctx context.Context, text string, requireRTX bool) ([]float32, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
 		return nil, fmt.Errorf("embedding query is empty")
+	}
+	modelID := strings.TrimSpace(s.cfg.EG2EmbedModelID)
+	manifestSHA256 := s.cfg.EG2EmbedArtifactManifestSHA256
+	if modelID == "" || strings.TrimSpace(s.cfg.EG2EmbedModelRevision) == "" || !validEG2InputDigest(manifestSHA256) {
+		return nil, fmt.Errorf("EG2_QUERY_WORKER_ARTIFACT_PIN_MISSING")
 	}
 	baseURL := strings.TrimRight(strings.TrimSpace(s.cfg.EG2EmbedServiceURL), "/")
 	if baseURL == "" {
@@ -331,13 +347,22 @@ func (s *retrievalServer) embedEG2(ctx context.Context, text string) ([]float32,
 	ctx, cancel := context.WithTimeout(ctx, embedTimeout)
 	defer cancel()
 
-	queryInput := strings.TrimSpace(text)
-	if !strings.HasPrefix(queryInput, "task: ") {
-		queryInput = "task: code retrieval | query: " + queryInput
+	const prefix = "task: code retrieval | query: "
+	if strings.HasPrefix(text, "task: ") && !strings.HasPrefix(text, prefix) {
+		return nil, fmt.Errorf("EG2_QUERY_PREFIX_MISMATCH")
 	}
+	queryInput := prefix + strings.TrimPrefix(text, prefix)
+	worker, err := s.readEG2QueryWorker(ctx, baseURL, modelID, manifestSHA256, requireRTX)
+	if err != nil {
+		return nil, err
+	}
+
 	payload, err := json.Marshal(map[string]any{
-		"texts": []string{queryInput},
-		"dims":  []int{768},
+		"texts":                             []string{queryInput},
+		"dims":                              []int{768},
+		"reject_over_context":               true,
+		"expected_artifact_manifest_sha256": manifestSHA256,
+		"expected_instance_id":              worker.InstanceID,
 	})
 	if err != nil {
 		return nil, err
@@ -357,20 +382,90 @@ func (s *retrievalServer) embedEG2(ctx context.Context, text string) ([]float32,
 		return nil, fmt.Errorf("eg2 embed service: status %d", resp.StatusCode)
 	}
 	var parsed struct {
-		Embeddings map[string][][]float32 `json:"embeddings"`
+		ModelID                string                 `json:"model_id"`
+		InstanceID             string                 `json:"instance_id"`
+		ArtifactManifestSHA256 string                 `json:"artifact_manifest_sha256"`
+		InputSHA256            []string               `json:"input_sha256"`
+		Count                  int                    `json:"count"`
+		MaxTokens              int                    `json:"max_tokens"`
+		TokenCounts            []int                  `json:"token_counts"`
+		TruncatedCount         *int                   `json:"truncated_count"`
+		TruncatedIndices       []int                  `json:"truncated_indices"`
+		Embeddings             map[string][][]float32 `json:"embeddings"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("decode eg2 embed response: %w", err)
 	}
+	if parsed.ModelID != modelID || parsed.InstanceID != worker.InstanceID || parsed.ArtifactManifestSHA256 != manifestSHA256 {
+		return nil, fmt.Errorf("EG2_QUERY_WORKER_IDENTITY_CHANGED")
+	}
+	inputSHA256 := fmt.Sprintf("%x", sha256.Sum256([]byte(queryInput)))
+	if parsed.Count != 1 || len(parsed.InputSHA256) != 1 || parsed.InputSHA256[0] != inputSHA256 ||
+		parsed.MaxTokens != worker.MaxTokens || len(parsed.TokenCounts) != 1 ||
+		parsed.TokenCounts[0] < 1 || parsed.TokenCounts[0] > worker.MaxTokens ||
+		parsed.TruncatedCount == nil || *parsed.TruncatedCount != 0 || len(parsed.TruncatedIndices) != 0 {
+		return nil, fmt.Errorf("EG2_QUERY_INPUT_RECEIPT_MISMATCH")
+	}
 	bucket := parsed.Embeddings["768"]
-	if len(bucket) == 0 {
-		return nil, fmt.Errorf("eg2 embed response missing 768D vector")
+	if len(bucket) != 1 {
+		return nil, fmt.Errorf("eg2 embed response requires exactly one 768D vector")
 	}
 	vec := bucket[0]
 	if err := validateEmbeddingVector(vec, 768); err != nil {
 		return nil, err
 	}
+	var normSquared float64
+	for _, value := range vec {
+		normSquared += float64(value) * float64(value)
+	}
+	if math.Abs(math.Sqrt(normSquared)-1) > 1e-3 {
+		return nil, fmt.Errorf("EG2_QUERY_VECTOR_NOT_UNIT_NORMALIZED")
+	}
 	return vec, nil
+}
+
+type eg2QueryWorkerHealth struct {
+	Status                 string   `json:"status"`
+	ModelID                string   `json:"model_id"`
+	InstanceID             string   `json:"instance_id"`
+	ArtifactManifestSHA256 string   `json:"artifact_manifest_sha256"`
+	MaxTokens              int      `json:"max_tokens"`
+	RequestedProviders     []string `json:"requested_providers"`
+	Providers              []string `json:"providers"`
+	FallbackToCPU          *bool    `json:"fallback_to_cpu"`
+	FallbackUsed           *bool    `json:"fallback_used"`
+}
+
+func (s *retrievalServer) readEG2QueryWorker(ctx context.Context, baseURL, modelID, manifestSHA256 string, requireRTX bool) (eg2QueryWorkerHealth, error) {
+	var health eg2QueryWorkerHealth
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/health", nil)
+	if err != nil {
+		return health, err
+	}
+	res, err := s.httpClient.Do(req)
+	if err != nil {
+		return health, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return health, fmt.Errorf("EG2_QUERY_WORKER_HEALTH_STATUS: %d", res.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&health); err != nil {
+		return health, fmt.Errorf("decode EG2 worker health: %w", err)
+	}
+	if health.Status != "ok" || health.ModelID != modelID || health.ArtifactManifestSHA256 != manifestSHA256 ||
+		strings.TrimSpace(health.InstanceID) == "" || health.MaxTokens < 1 || health.MaxTokens > 8192 {
+		return health, fmt.Errorf("EG2_QUERY_WORKER_ARTIFACT_MISMATCH")
+	}
+	if requireRTX {
+		const rtx = "NvTensorRTRTXExecutionProvider"
+		if health.FallbackToCPU == nil || *health.FallbackToCPU || health.FallbackUsed == nil || *health.FallbackUsed ||
+			len(health.RequestedProviders) != 1 || !strings.EqualFold(health.RequestedProviders[0], rtx) ||
+			len(health.Providers) == 0 || !strings.EqualFold(health.Providers[0], rtx) {
+			return health, fmt.Errorf("EG2_QUERY_WORKER_RTX_POLICY_MISMATCH")
+		}
+	}
+	return health, nil
 }
 
 func validateEmbeddingVector(vec []float32, expected int) error {
@@ -2353,6 +2448,13 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	}
 
 	representationUsed, repEntry, representationFallbackReason := resolveRepresentation(req.RepresentationId)
+	if strings.HasPrefix(req.GetRepresentationId(), "embeddinggemma2") && representationFallbackReason != "" {
+		const failure = "EG2_QUERY_REPRESENTATION_UNAVAILABLE"
+		return &pb.CodebaseSearchResponse{
+			RepresentationFallbackReason: representationFallbackReason,
+			Receipt:                      codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, ""),
+		}, failure
+	}
 	if representationFallbackReason != "" {
 		slog.Warn("[retrieval] representation fallback", "requested", req.RepresentationId, "used", representationUsed, "reason", representationFallbackReason)
 	}
@@ -2361,7 +2463,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	var vec []float32
 	var err error
 	if isEG2 {
-		vec, err = s.embedEG2(ctx, req.Query)
+		vec, err = s.embedEG2(ctx, req.Query, representationUsed == eg2TRTRepresentationID)
 	} else {
 		vec, err = s.embed(ctx, req.Query)
 	}
@@ -3000,6 +3102,8 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		PathPrefixes           []string                        `json:"path_prefixes"`
 		HTTPMethod             string                          `json:"http_method"`
 		PacketKeys             []string                        `json:"packet_keys"`
+		SourceRefs             []string                        `json:"source_refs"`
+		ProjectionRevision     string                          `json:"projection_revision"`
 		Tags                   []string                        `json:"tags"`
 		RepresentationID       string                          `json:"representation_id"`
 		RepresentationRevision int32                           `json:"representation_revision"`
@@ -3017,15 +3121,26 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "too many tags", http.StatusBadRequest)
 		return
 	}
+	if body.ProjectionRevision != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "EG2_MRL_EXECUTION_UNAVAILABLE"})
+		return
+	}
+	embeddingModelID, embeddingModelRevision := s.cfg.EmbedModel, s.cfg.EmbeddingRepresentationRevision
+	representationUsed, _, _ := resolveRepresentation(body.RepresentationID)
+	if strings.HasPrefix(representationUsed, "embeddinggemma2") {
+		embeddingModelID, embeddingModelRevision = s.cfg.EG2EmbedModelID, s.cfg.EG2EmbedModelRevision
+	}
 	if body.EmbeddingModelID != "" || body.EmbeddingModelRevision != "" {
-		if body.EmbeddingModelID != s.cfg.EmbedModel || body.EmbeddingModelRevision != s.cfg.EmbeddingRepresentationRevision {
+		if body.EmbeddingModelID != embeddingModelID || body.EmbeddingModelRevision != embeddingModelRevision {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"chunks":                   []any{},
 				"error_code":               "EG2_QUERY_MODEL_REVISION_MISMATCH",
-				"embedding_model_id":       s.cfg.EmbedModel,
-				"embedding_model_revision": s.cfg.EmbeddingRepresentationRevision,
+				"embedding_model_id":       embeddingModelID,
+				"embedding_model_revision": embeddingModelRevision,
 				"task_id":                  body.TaskID,
 				"request_id":               body.RequestID,
 			})
@@ -3033,6 +3148,32 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	tagFilters := buildCodebaseTagFilters(body.Tags)
+	sourceScope := make(map[string]struct{}, len(body.SourceRefs))
+	if body.SourceRefs != nil {
+		valid := len(body.SourceRefs) > 0 && len(body.SourceRefs) <= 768 &&
+			strings.TrimSpace(body.AtlasContext.GetWorkspaceId()) != "" &&
+			strings.TrimSpace(body.AtlasContext.GetWorkspaceRevision()) != "" &&
+			strings.TrimSpace(body.AtlasContext.GetSourceRevision()) != ""
+		for _, ref := range body.SourceRefs {
+			if ref == "" || ref != strings.TrimSpace(ref) || len(ref) > 2048 {
+				valid = false
+			}
+			sourceScope[ref] = struct{}{}
+		}
+		if !valid {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "GO_RETRIEVAL_SOURCE_SCOPE_INVALID"})
+			return
+		}
+		// The service caller owns grant validation. These selectors narrow the
+		// query and are also checked again after canonical reconciliation.
+		tagFilters = append(tagFilters,
+			qdrantclient.NewMatchKeywords("source_ref", body.SourceRefs...),
+			qdrantclient.NewMatch("workspace_id", body.AtlasContext.GetWorkspaceId()),
+			qdrantclient.NewMatch("workspace_revision", body.AtlasContext.GetWorkspaceRevision()),
+		)
+	}
 	resp, failureCode := s.searchCodebase(r.Context(), &pb.CodebaseSearchRequest{
 		Query:            body.Query,
 		Limit:            body.Limit,
@@ -3044,6 +3185,17 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		AtlasContext:     body.AtlasContext,
 	}, tagFilters)
 	w.Header().Set("Content-Type", "application/json")
+	if failureCode == "" && len(sourceScope) > 0 {
+		for _, chunk := range resp.GetChunks() {
+			if _, allowed := sourceScope[chunk.GetSourceRef()]; !allowed ||
+				chunk.GetWorkspaceRevision() != body.AtlasContext.GetWorkspaceRevision() ||
+				chunk.GetSourceRevision() != body.AtlasContext.GetSourceRevision() {
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "GO_RETRIEVAL_RESULT_OUTSIDE_SOURCE_SCOPE"})
+				return
+			}
+		}
+	}
 	var errorCode *string
 	if failureCode != "" {
 		errorCode = &failureCode
@@ -3062,8 +3214,8 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"representation_used":            resp.GetRepresentationUsed(),
 		"representation_fallback_reason": resp.GetRepresentationFallbackReason(),
 		"representation_revision":        body.RepresentationRevision,
-		"embedding_model_id":             s.cfg.EmbedModel,
-		"embedding_model_revision":       s.cfg.EmbeddingRepresentationRevision,
+		"embedding_model_id":             embeddingModelID,
+		"embedding_model_revision":       embeddingModelRevision,
 		"request_id":                     body.RequestID,
 		"task_id":                        body.TaskID,
 		"total_ms":                       resp.GetTotalMs(),
@@ -3319,6 +3471,8 @@ func main() {
 		log.Fatalf("[retrieval] gRPC listen: %v", err)
 	}
 	grpcSrv := grpc.NewServer(
+		grpc.UnaryInterceptor(serviceGRPCUnaryAuthInterceptor(cfg.ServiceAuthToken)),
+		grpc.StreamInterceptor(serviceGRPCStreamAuthInterceptor(cfg.ServiceAuthToken)),
 		grpc.KeepaliveParams(keepalive.ServerParameters{
 			MaxConnectionIdle:     5 * time.Minute,
 			MaxConnectionAge:      10 * time.Minute,
@@ -3343,7 +3497,7 @@ func main() {
 
 	httpSrv := &http.Server{
 		Addr:         ":" + cfg.HTTPPort,
-		Handler:      mux,
+		Handler:      serviceHTTPAuthMiddleware(cfg.ServiceAuthToken, mux),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}

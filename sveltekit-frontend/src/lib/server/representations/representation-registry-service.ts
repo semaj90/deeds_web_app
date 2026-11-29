@@ -7,7 +7,7 @@
  */
 
 import { db } from '$lib/server/db/client';
-import { eq, and, or } from 'drizzle-orm';
+import { eq, and, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 const atlasRepresentations = (db as any).query?.atlasRepresentations as any;
@@ -325,6 +325,64 @@ export async function getQdrantVectorMappings(collectionName: string) {
     .select()
     .from(atlasQdrantVectorMappings)
     .where(eq(atlasQdrantVectorMappings.collection_name, collectionName));
+}
+
+export const EG2_MRL_COLLECTION_V1 = 'atlas_codebase_eg2_mrl_v1';
+
+const eg2MrlProjectionBindingSchema = z.object({
+  schema: z.literal('atlas.eg2-mrl-projection-binding.v1'),
+  representationRevision: z.number().int().positive().max(2_147_483_647),
+  projectionRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  embeddingModelId: z.string().trim().min(1).max(256),
+  embeddingModelRevision: z.string().trim().min(1).max(512),
+}).strict();
+const eg2MrlProjectionRowsSchema = z.array(z.object({
+  vector_name: z.enum(['eg2_256', 'eg2_768']),
+  binding: eg2MrlProjectionBindingSchema,
+})).length(2);
+
+/**
+ * Read the approved tuple from the existing Qdrant mapping registry. Numeric
+ * representation versions and projection digests are independent identities.
+ */
+export async function resolveEg2MrlProjectionBinding(input: {
+  workspaceRevision: string;
+  representationId: string;
+  representationRevision: number;
+  embeddingModelId: string;
+  embeddingModelRevision: string;
+}): Promise<{ projectionRevision: string } | null> {
+  const result = await db.execute(sql`
+    SELECT m.vector_name, m.details_jsonb->'eg2_mrl_binding_v1' AS binding
+    FROM public.atlas_qdrant_collection_mappings m
+    JOIN public.atlas_representations r USING (representation_id)
+    WHERE m.collection_name = ${EG2_MRL_COLLECTION_V1}
+      AND m.workspace_revision = ${input.workspaceRevision}
+      AND m.representation_id = ${input.representationId}
+      AND m.payload_schema_version = 'eg2-mrl-v1'
+      AND m.distance_metric = 'Cosine'
+      AND m.verification_status = 'PROVENANCE_CONFIRMED'
+      AND m.payload_sample_verified
+      AND m.verified_dimensions = m.dimensions
+      AND ((m.vector_name = 'eg2_768' AND m.dimensions = 768)
+        OR (m.vector_name = 'eg2_256' AND m.dimensions = 256))
+      AND r.native_dimensions = 768 AND r.output_dimensions = 768 AND r.normalization = 'L2'
+      AND r.lifecycle_status IN ('CANDIDATE', 'ACTIVE')
+      AND r.verification_status IN ('SAMPLE_VERIFIED', 'PRODUCTION_VERIFIED')
+    ORDER BY m.vector_name
+  `);
+  const rows = eg2MrlProjectionRowsSchema.safeParse(result.rows);
+  if (!rows.success) return null;
+  const [prefetch, rescore] = rows.data;
+  if (prefetch?.vector_name !== 'eg2_256' || rescore?.vector_name !== 'eg2_768') return null;
+  const expectedRevision = rescore.binding.projectionRevision;
+  for (const { binding } of rows.data) {
+    if (binding.representationRevision !== input.representationRevision ||
+        binding.embeddingModelId !== input.embeddingModelId ||
+        binding.embeddingModelRevision !== input.embeddingModelRevision ||
+        binding.projectionRevision !== expectedRevision) return null;
+  }
+  return { projectionRevision: expectedRevision };
 }
 
 /**

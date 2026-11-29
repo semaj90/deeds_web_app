@@ -58,4 +58,24 @@ Describe 'llama-server VRAM release guards' {
     $manager | Should Not Match 'Stop-Process\s+-Id\s+\$listenPid'
     $manager | Should Match 'InferenceDrainGateVerified\s+\$false'
   }
+
+  It 'admits VERIFIED_STOPPED only when listener is absent and physical VRAM meets threshold' {
+    $noProc = [pscustomobject]@{ pid = $null; isLlamaServer = $false }
+    $noSlots = [pscustomobject]@{ reachable = $false; valid = $false; total = 0; busy = 0; reason = 'SLOTS_UNREACHABLE' }
+
+    $ok = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot ([pscustomobject]@{ freeMiB = 5752 }) -MinFreeVramMiB 2000
+    $ok.state | Should Be 'VERIFIED_STOPPED'
+    $ok.admissible | Should Be $true
+
+    $unproven = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot ([pscustomobject]@{ freeMiB = $null }) -MinFreeVramMiB 2000
+    $unproven.state | Should Be 'UNKNOWN'
+    $unproven.admissible | Should Be $false
+
+    $lowVram = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot ([pscustomobject]@{ freeMiB = 1200 }) -MinFreeVramMiB 2000
+    $lowVram.state | Should Be 'VERIFIED_STOPPED'
+    $lowVram.admissible | Should Be $false
+
+    $leased = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot ([pscustomobject]@{ freeMiB = 5752 }) -MinFreeVramMiB 2000 -ExistingLease ([pscustomobject]@{ status = 'GPU_LEASE_GRANTED'; owner = 'eg2-18094' })
+    $leased.admissible | Should Be $false
+  }
 }

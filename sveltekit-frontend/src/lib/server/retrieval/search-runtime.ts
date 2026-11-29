@@ -783,7 +783,11 @@ export class SearchRuntime {
         }
         validatedGrant = executionContext.actorGrant;
       }
-      const embeddingHealthy = await isEmbeddingHealthy(executionContext.signal);
+      const explicitEg2 = query.representationId?.startsWith('embeddinggemma2') ?? false;
+      if (explicitEg2 && (!validatedGrant || !this.userId)) {
+        throw new Error('ACTOR_GRANT_REQUIRED');
+      }
+      const embeddingHealthy = explicitEg2 ? false : await isEmbeddingHealthy(executionContext.signal);
       const actorGrantReceipt = validatedGrant
         ? {
             validated: true as const,
@@ -806,7 +810,10 @@ export class SearchRuntime {
       const retrieveStart = Date.now();
       const goWorkspaceId = validatedGrant?.workspaceId ?? query.workspaceId;
       const goWorkspaceRevision = validatedGrant?.workspaceRevision ?? query.workspaceRevision;
-      const goRetrievalContext = validatedGrant && executionContext.taskId && goWorkspaceId && goWorkspaceRevision &&
+      const goAllowedSources = validatedGrant?.allowedSourceRefs.filter((ref) =>
+        (!query.filters.sourceRefs?.length || query.filters.sourceRefs.includes(ref)) &&
+        (!query.filters.pathPrefixes?.length || query.filters.pathPrefixes.some((prefix) => ref.startsWith(prefix))));
+      const goRetrievalContext = this.userId && validatedGrant && goAllowedSources?.length && executionContext.taskId?.trim() && goWorkspaceId && goWorkspaceRevision &&
         query.sourceRevision && query.representationId && query.representationRevision &&
         executionContext.embeddingModelId && executionContext.embeddingModelRevision
         ? {
@@ -820,13 +827,31 @@ export class SearchRuntime {
             representationRevision: query.representationRevision,
             embeddingModelId: executionContext.embeddingModelId,
             embeddingModelRevision: executionContext.embeddingModelRevision,
+            allowedSourceRefs: goAllowedSources,
           }
         : undefined;
+      let goProjectionBinding: { projectionRevision: string } | null = null;
+      let goProjectionUnavailableReason: string | undefined;
+      if (explicitEg2 && goRetrievalContext) {
+        try {
+          const { resolveEg2MrlProjectionBinding } = await import('../representations/representation-registry-service.js');
+          goProjectionBinding = await resolveEg2MrlProjectionBinding(goRetrievalContext);
+          if (!goProjectionBinding) goProjectionUnavailableReason = 'EG2_MRL_PROJECTION_BINDING_MISSING';
+        } catch {
+          goProjectionUnavailableReason = 'EG2_MRL_PROJECTION_REGISTRY_UNAVAILABLE';
+        }
+        executionContext.signal?.throwIfAborted();
+      }
       const { candidates, laneReceipts: rawLaneReceipts } = await this.retrieveCandidatesWithReceipts(query, {
         includeVectorLanes: embeddingHealthy,
-        ...(embeddingHealthy ? {} : { vectorLaneUnavailableReason: 'EMBEDDING_SERVICE_UNAVAILABLE' }),
+        ...(explicitEg2
+          ? { includeGoDenseLane: true, vectorLaneSkipReason: 'eg2_go_dense_selected' }
+          : embeddingHealthy ? {} : { vectorLaneUnavailableReason: 'EMBEDDING_SERVICE_UNAVAILABLE' }),
         signal: executionContext.signal,
-        ...(goRetrievalContext ? { goRetrievalContext } : {}),
+        ...(goProjectionUnavailableReason ? { goProjectionUnavailableReason } : {}),
+        ...(goRetrievalContext && (!explicitEg2 || goProjectionBinding)
+          ? { goRetrievalContext: { ...goRetrievalContext, ...goProjectionBinding } }
+          : {}),
       });
       executionContext.signal?.throwIfAborted();
       const bindingComplete = Boolean(executionContext.taskId && query.workspaceId && query.workspaceRevision
@@ -845,10 +870,13 @@ export class SearchRuntime {
           authorizationBindingStatus: validatedGrant ? 'validated_actor_grant' as const : 'not_carried_by_search_runtime' as const,
         },
       }));
-      const graphExpandedCandidates = await this.expandGraphCandidates(candidates, query);
+      const allowedRefs = validatedGrant ? new Set(validatedGrant.allowedSourceRefs) : null;
+      const graphExpandedCandidates = await this.expandGraphCandidates(
+        allowedRefs ? candidates.filter((candidate) => allowedRefs.has(candidate.sourceRef)) : candidates,
+        query,
+      );
       candidates.push(...graphExpandedCandidates);
-      if (validatedGrant) {
-        const allowedRefs = new Set(validatedGrant.allowedSourceRefs);
+      if (allowedRefs) {
         for (let i = candidates.length - 1; i >= 0; i--) {
           if (!allowedRefs.has(candidates[i]!.sourceRef)) {
             candidates.splice(i, 1);
@@ -1435,7 +1463,9 @@ export class SearchRuntime {
 
   private async retrieveCandidatesWithReceipts(
     query: SearchQuery,
-    options?: { includeVectorLanes?: boolean; vectorLaneUnavailableReason?: string; signal?: AbortSignal }
+    options?: Pick<NonNullable<Parameters<typeof import('./retrieve-candidates.js').retrieveAllCandidatesWithReceipts>[3]>,
+      'includeVectorLanes' | 'includeGoDenseLane' | 'vectorLaneUnavailableReason' | 'vectorLaneSkipReason' |
+      'signal' | 'goRetrievalContext' | 'goProjectionUnavailableReason'>
   ): Promise<{ candidates: Candidate[]; laneReceipts: import('./retrieve-candidates.js').RetrievalLaneReceipt[] }> {
     if (!this.injectedRetrievers || this.injectedRetrievers.length === 0) {
       const mod = await import('./retrieve-candidates.js');

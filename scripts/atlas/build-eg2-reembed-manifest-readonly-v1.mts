@@ -6,6 +6,7 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -13,8 +14,14 @@ import * as representation from '../../sveltekit-frontend/src/lib/server/atlas/e
 
 const shared: typeof representation = (representation as any).default ?? representation;
 const ROOT = process.cwd();
-const TOKENIZE_URL = 'http://127.0.0.1:8094/tokenize';
+const LOCAL_TOKENIZER_PYTHON = path.join(ROOT, '.venv-eg2-gpu/Scripts/python.exe');
+const TOKENIZER_FILE = path.join(ROOT, 'models/embeddinggemma2/onnx-trt-rtx/tokenizer.json');
+const EP_CONTEXT_RECEIPT = path.resolve(
+  ROOT,
+  process.env.ATLAS_EG2_EP_CONTEXT_RECEIPT ?? '.tmp/review/eg2-rtx-ep-context-20261127/receipt.json',
+);
 const MAX_CHARS = 8000;
+const MAX_TOKENS = 512;
 const stamp = new Date().toISOString().replace(/[-:.]/g, '');
 const OUT = path.join(ROOT, '.tmp/review', `eg2-reembed-manifest-${stamp}`);
 
@@ -26,6 +33,97 @@ type Entry = {
 
 const lf = (text: string) => text.replace(/\r\n/g, '\n');
 const files = new Map<string, string | null>();
+function hasUnpairedSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      i += 1;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function countTokensWithPinnedTokenizer(texts: string[], expectedSha256: string): Promise<{
+  tokenCounts: number[];
+  tokenizerSha256: string;
+  tokenizersVersion: string;
+}> {
+  const actualSha256 = createHash('sha256').update(fs.readFileSync(TOKENIZER_FILE)).digest('hex');
+  if (actualSha256 !== expectedSha256) throw new Error('EG2_LOCAL_TOKENIZER_RECEIPT_HASH_MISMATCH');
+  if (!fs.statSync(LOCAL_TOKENIZER_PYTHON, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('EG2_PINNED_TOKENIZER_PYTHON_MISSING');
+  }
+
+  const py = String.raw`
+import base64, hashlib, json, sys
+from tokenizers import Tokenizer
+path, expected = sys.argv[1], sys.argv[2]
+digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+if digest != expected:
+    raise SystemExit('EG2_LOCAL_TOKENIZER_RECEIPT_HASH_MISMATCH')
+tokenizer = Tokenizer.from_file(path)
+tokenizer.no_truncation()
+import tokenizers
+print(json.dumps({'meta': True, 'sha256': digest, 'version': tokenizers.__version__}), flush=True)
+for index, line in enumerate(sys.stdin):
+    text = base64.b64decode(line.strip(), validate=True).decode('utf-8', 'strict')
+    if not isinstance(text, str):
+        raise TypeError(f'EG2_TOKENIZER_INPUT_NOT_STRING:{index}:{type(text).__name__}:{repr(text)[:160]}')
+    try:
+        count = len(tokenizer.encode(text).ids)
+    except Exception as error:
+        raise RuntimeError(f'EG2_TOKENIZER_INPUT_FAILED:{index}:{type(error).__name__}:{repr(text[:160])}') from error
+    print(json.dumps({'tokens': count}), flush=True)
+`;
+  const worker = spawn(LOCAL_TOKENIZER_PYTHON, ['-c', py, TOKENIZER_FILE, expectedSha256], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  let writeError: string | null = null;
+  worker.stderr?.setEncoding('utf8');
+  worker.stderr?.on('data', (chunk: string) => { stderr += chunk; });
+  const closed = new Promise<number | null>((resolve) => worker.once('close', resolve));
+  const tokenCounts: number[] = [];
+  let meta: { sha256: string; version: string } | null = null;
+  const readOutput = (async () => {
+    for await (const line of readline.createInterface({ input: worker.stdout!, crlfDelay: Infinity })) {
+      const record = JSON.parse(line) as { meta?: boolean; sha256?: string; version?: string; tokens?: number };
+      if (record.meta) {
+        meta = { sha256: String(record.sha256), version: String(record.version) };
+      } else if (Number.isSafeInteger(record.tokens) && record.tokens! >= 0) {
+        tokenCounts.push(record.tokens!);
+      } else {
+        throw new Error('EG2_LOCAL_TOKENIZER_INVALID_RESPONSE');
+      }
+    }
+  })();
+  for (const text of texts) {
+    try {
+      const encoded = Buffer.from(text, 'utf8').toString('base64');
+      if (!worker.stdin!.write(`${encoded}\n`)) await once(worker.stdin!, 'drain');
+    } catch (error) {
+      writeError = error instanceof Error ? `${error.name}:${error.message}` : String(error);
+      break;
+    }
+  }
+  if (!worker.stdin!.destroyed) worker.stdin!.end();
+  const [exitCode] = await Promise.all([
+    closed,
+    readOutput,
+  ]);
+  if (writeError || exitCode !== 0) {
+    throw new Error(`EG2_LOCAL_TOKENIZER_FAILED:${exitCode}:${writeError ?? ''}:${stderr.slice(-2000)}`);
+  }
+  if (!meta || meta.sha256 !== expectedSha256 || tokenCounts.length !== texts.length) {
+    throw new Error(`EG2_LOCAL_TOKENIZER_COUNT_MISMATCH:${tokenCounts.length}/${texts.length}`);
+  }
+  return { tokenCounts, tokenizerSha256: meta.sha256, tokenizersVersion: meta.version };
+}
+
 function readExact(relative: string): string | null {
   let text = files.get(relative);
   if (text === undefined) {
@@ -40,6 +138,21 @@ function readExact(relative: string): string | null {
 }
 
 async function main() {
+  // Validate the exact model/tokenizer receipt before opening the database read.
+  const compileReceipt = JSON.parse(fs.readFileSync(EP_CONTEXT_RECEIPT, 'utf8')) as {
+    schema?: string; status?: string; tokenizerSha256?: string; writesPerformed?: boolean;
+  };
+  if (compileReceipt.schema !== 'atlas.eg2-rtx-ep-context.v1' || compileReceipt.status !== 'PASS' ||
+      compileReceipt.writesPerformed !== false || !/^[a-f0-9]{64}$/.test(compileReceipt.tokenizerSha256 ?? '')) {
+    throw new Error('EG2_EP_CONTEXT_TOKENIZER_RECEIPT_UNVERIFIED');
+  }
+  const tokenizerSha256 = createHash('sha256').update(fs.readFileSync(TOKENIZER_FILE)).digest('hex');
+  if (tokenizerSha256 !== compileReceipt.tokenizerSha256) {
+    throw new Error('EG2_LOCAL_TOKENIZER_RECEIPT_HASH_MISMATCH');
+  }
+  if (!fs.statSync(LOCAL_TOKENIZER_PYTHON, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error('EG2_PINNED_TOKENIZER_PYTHON_MISSING');
+  }
   fs.mkdirSync(OUT, { recursive: true });
   const sql = `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
     SELECT json_build_object('id', id, 'path', relative_path, 'hash', content_hash, 'content', content)
@@ -51,8 +164,9 @@ async function main() {
   const eligible: Entry[] = [];
   const texts: string[] = [];
   const elsewhere: { id: string; relativePath: string; chunkContentHash: string | null }[] = [];
+  const invalidUnicode: { id: string; relativePath: string; chunkContentHash: string | null; inputSha256: string }[] = [];
   const indexed = new Set<string>();
-  const counts = { rows: 0, blankContent: 0,eligible: 0, textNotFound: 0, fileAbsent: 0, absentButMatchesUnderFrontend: 0, recipeMismatch: 0 };
+  const counts = { rows: 0, blankContent: 0, eligible: 0, invalidUnicodeInput: 0, textNotFound: 0, fileAbsent: 0, absentButMatchesUnderFrontend: 0, recipeMismatch: 0 };
 
   for await (const line of readline.createInterface({ input: child.stdout!, crlfDelay: Infinity })) {
     if (!line.startsWith('{')) continue;
@@ -71,12 +185,19 @@ async function main() {
       continue;
     }
     if (!file.includes(needle)) { counts.textNotFound += 1; continue; }
-    counts.eligible += 1;
     const formatted = shared.encodeRetrievalDocument(row.content, row.path);
+    if (typeof formatted.formattedText !== 'string') throw new Error('EG2_FORMATTED_INPUT_NOT_STRING');
     if (formatted.formattedText !== `title: ${row.path} | text: ${row.content.trim()}`) counts.recipeMismatch += 1;
+    const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
+    if (hasUnpairedSurrogate(formatted.formattedText)) {
+      counts.invalidUnicodeInput += 1;
+      invalidUnicode.push({ id: row.id, relativePath: row.path, chunkContentHash: row.hash, inputSha256 });
+      continue;
+    }
+    counts.eligible += 1;
     eligible.push({
       id: row.id, relativePath: row.path, chunkContentHash: row.hash,
-      inputSha256: createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex'),
+      inputSha256,
       inputChars: formatted.formattedText.length,
       exceedsServerCharLimit: formatted.formattedText.length > MAX_CHARS,
       tokens: null, truncatedAt512: null,
@@ -87,24 +208,23 @@ async function main() {
   if (code !== 0) throw new Error(`PSQL_EXIT_${code}`);
   console.log(`[manifest] ${JSON.stringify(counts)}`);
 
-  // Token counts from the running CPU EG2 server's tokenizer (tokenize only, no embedding).
-  let tokenizer: Record<string, unknown> = { url: TOKENIZE_URL, status: 'COUNTED' };
-  try {
-    for (let i = 0; i < texts.length; i += 32) {
-      const response = await fetch(TOKENIZE_URL, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ texts: texts.slice(i, i + 32) }), signal: AbortSignal.timeout(60_000),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body = await response.json() as { token_counts: number[]; model_id: string; max_tokens: number };
-      if (body.max_tokens !== 512 || body.token_counts.length !== Math.min(32, texts.length - i)) throw new Error('UNEXPECTED_TOKENIZE_RESPONSE');
-      body.token_counts.forEach((n, k) => { eligible[i + k].tokens = n; eligible[i + k].truncatedAt512 = n > 512; });
-      tokenizer.modelId = body.model_id;
-      if (i % 32_000 === 0) console.log(`[manifest] tokenized ${i}/${texts.length}`);
-    }
-  } catch (error) {
-    tokenizer = { url: TOKENIZE_URL, status: 'INCOMPLETE', error: (error as Error).message };
-  }
+  // Count without truncation using the tokenizer bytes pinned by the EPContext compile receipt.
+  const tokenized = await countTokensWithPinnedTokenizer(texts, compileReceipt.tokenizerSha256!);
+  tokenized.tokenCounts.forEach((n, i) => {
+    eligible[i].tokens = n;
+    eligible[i].truncatedAt512 = n > 512;
+  });
+  const tokenizer: Record<string, unknown> = {
+    status: 'COUNTED',
+    implementation: 'tokenizers.Tokenizer.from_file; no_truncation',
+    pythonPath: path.relative(ROOT, LOCAL_TOKENIZER_PYTHON),
+    tokenizerPath: path.relative(ROOT, TOKENIZER_FILE),
+    tokenizerSha256: tokenized.tokenizerSha256,
+    tokenizersVersion: tokenized.tokenizersVersion,
+    compileReceipt: path.relative(ROOT, EP_CONTEXT_RECEIPT),
+    maxTokens: MAX_TOKENS,
+    truncatedAt512Semantics: 'full token count > 512',
+  };
 
   const write = (name: string, rows: unknown[]) => {
     const body = rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
@@ -130,7 +250,11 @@ async function main() {
       excludedElsewhereAlsoIndexedUnderFrontend: elsewhere.filter((e) => indexed.has(`sveltekit-frontend/${e.relativePath}\0${e.chunkContentHash}`)).length,
     },
     tokenizer,
-    artifacts: [write('eligible.ndjson', eligible), write('excluded-matches-under-frontend.ndjson', elsewhere)],
+    artifacts: [
+      write('eligible.ndjson', eligible),
+      write('excluded-matches-under-frontend.ndjson', elsewhere),
+      write('excluded-invalid-unicode.ndjson', invalidUnicode),
+    ],
   };
   fs.writeFileSync(path.join(OUT, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
   console.log(JSON.stringify(receipt, null, 2));

@@ -3,13 +3,10 @@
 This is a numerical scoring service, not a text-generation service. It loads the
 already-materialized standalone artifact (models/atlas-gemma-rank-v1/standalone-init-bf16/) and
 scores a batch of texts via the same convention every other AtlasGemmaRank proof script uses:
-last-token hidden state through a scalar rank head. Ornith on llama-server remains the text
-synthesis owner; this service never generates text.
+last-token hidden state through a scalar rank head.
 
-**The rank head is untrained (Xavier-random initialization).** Every response is explicit about
-this (`rankHeadTrained: false`, `rankingQualityProven: false`) -- scores returned by this service
-are NOT meaningful relevance signals yet. This service exists to prove the serving pattern (mirrors
-python/atlas_neural_decoder_service.py's structure exactly), not to serve production reranking.
+The legacy text rank head is untrained. The feature endpoint can load a pinned FourHead
+checkpoint for shadow scoring. Neither path has ranking or promotion authority.
 """
 
 from __future__ import annotations
@@ -18,23 +15,28 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from safetensors import safe_open
+from safetensors.torch import load as load_safetensors_bytes
+import torch
 
 from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
+    ATLAS_RANK_FEATURE_NAMES_V1,
+    ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+    FourHeadAtlasRankerV1,
+    atlas_rank_feature_schema_sha256_v1,
     validate_and_score_rank_feature_request_v1,
 )
 
 try:
-    import torch
-    from safetensors import safe_open
     from transformers import Gemma4ForCausalLM, Gemma4TextConfig, PreTrainedTokenizerFast
 except Exception:  # pragma: no cover - reported by health when deps are unavailable
-    torch = None  # type: ignore[assignment]
-    safe_open = None  # type: ignore[assignment]
     Gemma4ForCausalLM = None  # type: ignore[assignment,misc]
     Gemma4TextConfig = None  # type: ignore[assignment,misc]
     PreTrainedTokenizerFast = None  # type: ignore[assignment,misc]
@@ -42,6 +44,7 @@ except Exception:  # pragma: no cover - reported by health when deps are unavail
 
 SERVICE_SCHEMA = "atlas.gemma-rank-service.v1"
 MAX_BATCH = 32
+MAX_FOUR_HEAD_BYTES = 4 * 1024 * 1024
 NEW_SUFFIXES = (".self_attn.k_proj.weight", ".self_attn.v_proj.weight", ".self_attn.k_norm.weight")
 DEFAULT_ARTIFACT_DIRS = (
     Path("/models/atlas-gemma-rank-v1/standalone-init-bf16"),
@@ -70,13 +73,16 @@ class RerankRequest(BaseModel):
 class CandidateFeatureRowV1(BaseModel):
     chunk_id: str = Field(min_length=1, max_length=256)
     tree_node_id: str = Field(min_length=1, max_length=256)
-    features: list[float] = Field(min_length=13, max_length=13)
+    features: list[float] = Field(
+        min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
+    )
 
 
 class RankFeaturesRequestV1(BaseModel):
     task_id: str = Field(min_length=1, max_length=256)
     feature_revision: str = Field(min_length=1, max_length=128)
     representation_id: str = Field(min_length=1, max_length=128)
+    embedding_model_revision: str | None = Field(default=None, min_length=1, max_length=512)
     candidates: list[CandidateFeatureRowV1] = Field(min_length=1, max_length=MAX_BATCH)
 
 
@@ -95,7 +101,7 @@ def _device() -> str:
     if requested not in {"cpu", "cuda"}:
         raise RuntimeError("ATLAS_GEMMA_RANK_DEVICE must be cpu or cuda")
     if requested == "cuda":
-        if torch is None or not torch.cuda.is_available():
+        if not torch.cuda.is_available():
             raise RuntimeError("GEMMA_RANK_CUDA_UNAVAILABLE")
         return "cuda"
     return "cpu"
@@ -109,7 +115,47 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-class AtlasGemmaRankWrapper(torch.nn.Module):  # type: ignore[misc]
+@lru_cache(maxsize=1)
+def _load_four_head(
+    path: Path,
+    expected_sha256: str,
+    expected_representation_id: str,
+    expected_embedding_model_revision: str,
+) -> FourHeadAtlasRankerV1:
+    with path.open("rb") as handle:
+        data = handle.read(MAX_FOUR_HEAD_BYTES + 1)
+    if len(data) > MAX_FOUR_HEAD_BYTES:
+        raise ValueError("FOUR_HEAD_ARTIFACT_TOO_LARGE")
+    if hashlib.sha256(data).hexdigest() != expected_sha256:
+        raise ValueError("FOUR_HEAD_ARTIFACT_SHA256_MISMATCH")
+
+    with safe_open(str(path), framework="pt", device="cpu") as handle:
+        metadata = handle.metadata() or {}
+    if (
+        metadata.get("atlas.artifact_schema") != "atlas.four-head-ranker.v1"
+        or metadata.get("atlas.feature_schema_revision") != ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1
+        or metadata.get("atlas.feature_schema_sha256") != atlas_rank_feature_schema_sha256_v1()
+        or metadata.get("atlas.embedding_representation_id") != expected_representation_id
+        or metadata.get("atlas.embedding_model_revision") != expected_embedding_model_revision
+    ):
+        raise ValueError("FOUR_HEAD_ARTIFACT_IDENTITY_MISMATCH")
+
+    weights = load_safetensors_bytes(data)
+    hidden, width = weights["net_in.weight"].shape
+    domains, _ = weights["domain_head.weight"].shape
+    actions, _ = weights["recommendation_head.weight"].shape
+    if width != len(ATLAS_RANK_FEATURE_NAMES_V1) or not all(
+        1 <= dim <= 256 for dim in (hidden, domains, actions)
+    ):
+        raise ValueError("FOUR_HEAD_ARTIFACT_SHAPE_MISMATCH")
+    if any(t.dtype != torch.float32 or not torch.isfinite(t).all() for t in weights.values()):
+        raise ValueError("FOUR_HEAD_ARTIFACT_INVALID_WEIGHTS")
+    model = FourHeadAtlasRankerV1(width, hidden_dim=hidden, num_domains=domains, num_actions=actions)
+    model.load_state_dict(weights, strict=True)
+    return model.eval()
+
+
+class AtlasGemmaRankWrapper(torch.nn.Module):
     def __init__(self, backbone: Any, rank_head: Any) -> None:
         super().__init__()
         self.backbone = backbone
@@ -129,7 +175,7 @@ class GemmaRankRuntime:
         self.weights_sha256: str | None = None
 
     def load(self) -> None:
-        if torch is None or Gemma4ForCausalLM is None:
+        if Gemma4ForCausalLM is None:
             raise RuntimeError("GEMMA_RANK_DEPS_UNAVAILABLE")
         artifact_dir = _artifact_dir()
         config_path = artifact_dir / "config.json"
@@ -200,8 +246,8 @@ def health() -> dict[str, Any]:
     return {
         "schema": SERVICE_SCHEMA,
         "status": "ok" if runtime.model is not None else "degraded",
-        "available": torch is not None,
-        "torchVersion": importlib.metadata.version("torch") if torch is not None else None,
+        "available": Gemma4ForCausalLM is not None,
+        "torchVersion": importlib.metadata.version("torch") if Gemma4ForCausalLM is not None else None,
         "device": runtime.device_name,
         "artifactDir": str(runtime.artifact_dir) if runtime.artifact_dir else None,
         "weightsSha256": runtime.weights_sha256,
@@ -271,10 +317,38 @@ def rerank(request: RerankRequest) -> dict[str, Any]:
 @app.post("/v1/rank-features")
 def rank_features(request: RankFeaturesRequestV1) -> dict[str, Any]:
     """Bounded 13-feature candidate ranker shadow endpoint (`atlas-rank-features-v1`)."""
+    artifact, digest, representation, revision = (
+        os.getenv(f"ATLAS_FOUR_HEAD_{suffix}", "").strip()
+        for suffix in ("SAFETENSORS", "SHA256", "REPRESENTATION_ID", "EMBEDDING_MODEL_REVISION")
+    )
+    model = None
+    if any((artifact, digest, representation, revision)):
+        if not all((artifact, representation, revision)) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise HTTPException(status_code=503, detail="FOUR_HEAD_ARTIFACT_CONFIG_INCOMPLETE")
+        if (request.representation_id, request.embedding_model_revision) != (representation, revision):
+            raise HTTPException(status_code=422, detail="FOUR_HEAD_EMBEDDING_RECIPE_MISMATCH")
+        try:
+            model = _load_four_head(
+                Path(artifact).resolve(),
+                digest,
+                representation,
+                revision,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="FOUR_HEAD_ARTIFACT_UNAVAILABLE") from exc
     try:
-        return validate_and_score_rank_feature_request_v1(request.model_dump())
+        result = validate_and_score_rank_feature_request_v1(request.model_dump(), model=model)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        **result,
+        "shadowOnly": True,
+        "inferenceProvider": "PyTorchCPU",
+        "weightsSha256": digest if model is not None else None,
+        "featureSchemaRevision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        "featureSchemaSha256": atlas_rank_feature_schema_sha256_v1(),
+        "embeddingModelRevision": revision if model is not None else None,
+    }
 
 
 if __name__ == "__main__":

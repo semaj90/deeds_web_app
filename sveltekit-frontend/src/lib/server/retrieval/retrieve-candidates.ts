@@ -428,26 +428,19 @@ export async function retrieveAllCandidatesWithReceipts(
   _limit: number = 128,
   options?: {
     includeVectorLanes?: boolean;
+    includeGoDenseLane?: boolean;
     vectorLaneUnavailableReason?: string;
+    vectorLaneSkipReason?: string;
     lexicalExpansion?: string[];
     laneTimeoutMs?: number;
     globalTimeoutMs?: number;
     signal?: AbortSignal;
-    goRetrievalContext?: {
-      requestId: string;
-      taskId: string;
-      runId: string;
-      workspaceId: string;
-      workspaceRevision: string;
-      sourceRevision: string;
-      representationId: string;
-      representationRevision: number;
-      embeddingModelId: string;
-      embeddingModelRevision: string;
-    };
+    goRetrievalContext?: import('../atlas/retrieval/go-retrieval-retriever.js').GoRetrievalRequestContext;
+    goProjectionUnavailableReason?: string;
   },
 ): Promise<RetrieveAllCandidatesResult> {
   const includeVectorLanes = options?.includeVectorLanes ?? true;
+  const includeGoDenseLane = options?.includeGoDenseLane ?? includeVectorLanes;
   const laneTimeoutMs = options?.laneTimeoutMs ?? 5000;
   const globalTimeoutMs = options?.globalTimeoutMs ?? 8000;
   const requestController = new AbortController();
@@ -488,7 +481,7 @@ export async function retrieveAllCandidatesWithReceipts(
         !includeVectorLanes
           ? options?.vectorLaneUnavailableReason
             ? { unavailableReason: options.vectorLaneUnavailableReason }
-            : { skip: true, skipReason: 'vector_lanes_disabled' }
+            : { skip: true, skipReason: options?.vectorLaneSkipReason ?? 'vector_lanes_disabled' }
           : undefined,
       ),
       runLane('exact', 'exact', (signal) => retrieveExactMatches(query, signal)),
@@ -528,8 +521,10 @@ export async function retrieveAllCandidatesWithReceipts(
             retrievalExecutor: 'go-retrieval',
           }));
         },
-        !includeVectorLanes || !(process.env.GO_RETRIEVAL_ENABLED === 'true' || process.env.GO_RETRIEVAL_ENABLED === '1')
-          ? { skip: true, skipReason: !includeVectorLanes ? 'vector_lanes_disabled' : 'go_retrieval_disabled', executionStatus: 'DISABLED' }
+        !includeGoDenseLane || !(process.env.GO_RETRIEVAL_ENABLED === 'true' || process.env.GO_RETRIEVAL_ENABLED === '1')
+          ? { skip: true, skipReason: !includeGoDenseLane ? 'vector_lanes_disabled' : 'go_retrieval_disabled', executionStatus: 'DISABLED' }
+          : options?.goProjectionUnavailableReason
+            ? { unavailableReason: options.goProjectionUnavailableReason, executionStatus: 'REPRESENTATION_MISMATCH' }
           : !options?.goRetrievalContext
             ? { skip: true, skipReason: 'go_retrieval_revision_context_missing', executionStatus: 'AUTHORIZATION_BLOCKED' }
           : undefined,

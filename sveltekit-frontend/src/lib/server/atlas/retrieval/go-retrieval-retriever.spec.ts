@@ -12,16 +12,21 @@ const context: GoRetrievalRequestContext = {
   representationRevision: 2,
   embeddingModelId: 'embeddinggemma2-fixture',
   embeddingModelRevision: `sha256:${'a'.repeat(64)}`,
+  allowedSourceRefs: ['src/a.ts'],
 };
 
 function response(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
+const makeRetriever = (
+  options: NonNullable<Parameters<typeof createGoRetrievalRetriever>[0]> = {},
+) => createGoRetrievalRetriever({ serviceAuthToken: 'fixture-service-token', ...options });
+
 describe('Go Retrieval retriever request and outcome contract', () => {
   it('reports disabled without calling the service', async () => {
     const fetchImpl = vi.fn();
-    const adapter = createGoRetrievalRetriever({ enabled: false, fetchImpl });
+    const adapter = makeRetriever({ enabled: false, fetchImpl });
     const result = await adapter.retrieve({ query: 'needle', limit: 5, context });
     expect(result.status).toBe('DISABLED');
     expect(fetchImpl).not.toHaveBeenCalled();
@@ -29,10 +34,27 @@ describe('Go Retrieval retriever request and outcome contract', () => {
 
   it('blocks incomplete identity before the HTTP call', async () => {
     const fetchImpl = vi.fn();
-    const adapter = createGoRetrievalRetriever({ enabled: true, httpUrl: 'http://127.0.0.1:8100', fetchImpl });
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://127.0.0.1:8100', fetchImpl });
     const result = await adapter.retrieve({ query: 'needle', limit: 5 });
     expect(result.status).toBe('AUTHORIZATION_BLOCKED');
     expect(result.errorCode).toBe('GO_RETRIEVAL_REVISION_CONTEXT_INCOMPLETE');
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the internal service credential is missing', async () => {
+    const fetchImpl = vi.fn();
+    const adapter = makeRetriever({
+      enabled: true,
+      httpUrl: 'http://127.0.0.1:8100',
+      serviceAuthToken: '',
+      fetchImpl,
+    });
+    const result = await adapter.retrieve({ query: 'needle', limit: 5, context });
+    expect(result).toMatchObject({
+      status: 'AUTHORIZATION_BLOCKED',
+      errorCode: 'GO_RETRIEVAL_SERVICE_AUTH_NOT_CONFIGURED',
+      hits: [],
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -46,10 +68,11 @@ describe('Go Retrieval retriever request and outcome contract', () => {
       request_id: context.requestId,
       task_id: context.taskId,
     }));
-    const adapter = createGoRetrievalRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100/', fetchImpl });
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100/', fetchImpl });
     const result = await adapter.retrieve({ query: 'needle', limit: 5, context });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://retrieval.test:8100/search/codebase');
+    expect(fetchImpl.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: 'Bearer fixture-service-token' });
     const request = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
     expect(request.task_id).toBe(context.taskId);
     expect(request.request_id).toBe(context.requestId);
@@ -58,6 +81,7 @@ describe('Go Retrieval retriever request and outcome contract', () => {
     expect(request.embedding_model_revision).toBe(context.embeddingModelRevision);
     expect(request.atlas_context.workspace_revision).toBe(context.workspaceRevision);
     expect(request.atlas_context.source_revision).toBe(context.sourceRevision);
+    expect(request.source_refs).toEqual(['src/a.ts']);
     expect(result.status).toBe('ZERO_HITS');
   });
 
@@ -76,21 +100,40 @@ describe('Go Retrieval retriever request and outcome contract', () => {
       request_id: context.requestId,
       task_id: context.taskId,
     }));
-    const adapter = createGoRetrievalRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
     const result = await adapter.retrieve({ query: 'needle', limit: 5, context });
     expect(result.status).toBe('SUCCESS');
     expect(result.hits[0]).toMatchObject({ packetKey: 'packet-1', sourceRef: 'src/a.ts', representationId: 'semantic_768' });
   });
 
+  it('blocks an absent source grant and refuses a hit outside the grant', async () => {
+    const fetchImpl = vi.fn(async () => response({
+      chunks: [{
+        packet_key: 'packet-other', source_ref: 'src/outside.ts', content_hash: 'sha256:content', score: 0.8,
+        workspace_revision: context.workspaceRevision, source_revision: context.sourceRevision,
+        representation_id: context.representationId, representation_revision: context.representationRevision,
+      }],
+      representation_used: context.representationId, representation_revision: context.representationRevision,
+      embedding_model_id: context.embeddingModelId, embedding_model_revision: context.embeddingModelRevision,
+      request_id: context.requestId, task_id: context.taskId,
+    }));
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    const denied = await adapter.retrieve({ query: 'needle', limit: 5, context: { ...context, allowedSourceRefs: [] } });
+    expect(denied).toMatchObject({ status: 'AUTHORIZATION_BLOCKED', errorCode: 'GO_RETRIEVAL_SOURCE_ALLOWLIST_INVALID' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const offScope = await adapter.retrieve({ query: 'needle', limit: 5, context });
+    expect(offScope).toMatchObject({ status: 'AUTHORIZATION_BLOCKED', errorCode: 'GO_RETRIEVAL_CANDIDATE_OUTSIDE_SOURCE_GRANT', hits: [] });
+  });
+
   it('distinguishes backend failure and representation fallback from a real zero-hit search', async () => {
-    const failed = createGoRetrievalRetriever({
+    const failed = makeRetriever({
       enabled: true,
       httpUrl: 'http://retrieval.test:8100',
       fetchImpl: vi.fn(async () => response({ error_code: 'ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE' }, 503)),
     });
     expect((await failed.retrieve({ query: 'needle', limit: 5, context })).status).toBe('BACKEND_UNAVAILABLE');
 
-    const mismatch = createGoRetrievalRetriever({
+    const mismatch = makeRetriever({
       enabled: true,
       httpUrl: 'http://retrieval.test:8100',
       fetchImpl: vi.fn(async () => response({
@@ -100,5 +143,46 @@ describe('Go Retrieval retriever request and outcome contract', () => {
       })),
     });
     expect((await mismatch.retrieve({ query: 'needle', limit: 5, context })).status).toBe('REPRESENTATION_MISMATCH');
+  });
+
+  it('requires a separate EG2 projection digest on the response and each hit', async () => {
+    const representationId = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+    const projectionRevision = `sha256:${'b'.repeat(64)}`;
+    const eg2 = { ...context, representationId };
+    const point = {
+      packet_key: 'packet-1', source_ref: 'src/a.ts', content_hash: 'sha256:content', score: 0.4,
+      workspace_revision: eg2.workspaceRevision, source_revision: eg2.sourceRevision,
+      representation_id: representationId, representation_revision: String(eg2.representationRevision),
+      projection_revision: projectionRevision,
+    };
+    const binding = {
+      representation_used: representationId, representation_revision: eg2.representationRevision,
+      embedding_model_id: eg2.embeddingModelId, embedding_model_revision: eg2.embeddingModelRevision,
+      request_id: eg2.requestId, task_id: eg2.taskId,
+    };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(response({ ...binding, chunks: [point] }))
+      .mockResolvedValueOnce(response({
+        ...binding, projection_revision: projectionRevision, chunks: [{ ...point, projection_revision: 'stale' }],
+      }))
+      .mockResolvedValueOnce(response({ ...binding, projection_revision: projectionRevision, chunks: [point] }));
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    await expect(adapter.retrieve({ query: 'needle', limit: 5, context: eg2 })).resolves.toMatchObject({
+      status: 'REPRESENTATION_MISMATCH', errorCode: 'EG2_MRL_PROJECTION_BINDING_MISSING',
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const input = { query: 'needle', limit: 5, context: { ...eg2, projectionRevision } };
+    await expect(adapter.retrieve(input)).resolves.toMatchObject({
+      status: 'REPRESENTATION_MISMATCH', errorCode: 'GO_RETRIEVAL_RESPONSE_BINDING_MISMATCH',
+    });
+    await expect(adapter.retrieve(input)).resolves.toMatchObject({
+      status: 'REPRESENTATION_MISMATCH', errorCode: 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH',
+    });
+    await expect(adapter.retrieve(input)).resolves.toMatchObject({
+      status: 'SUCCESS', hits: [{ projectionRevision, representationRevision: 2 }],
+    });
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toMatchObject({
+      projection_revision: projectionRevision, representation_revision: 2,
+    });
   });
 });

@@ -270,12 +270,25 @@ export function cosineV1(a, b) {
  */
 export function createRunGuardsV1(probes, options = {}) {
 	const config = { ...RUN_GUARD_DEFAULTS_V1, ...options };
-	const stats = { busyPauses: 0, busyPausedMs: 0, vramChecks: 0, minFreeMiBSeen: null, parityChecks: 0, minParityCosine: null };
+	const stats = {
+		busyPauses: 0,
+		busyPausedMs: 0,
+		vramChecks: 0,
+		minFreeMiBSeen: null,
+		parityChecks: 0,
+		minParityCosine: null,
+		timingsMs: { slotsProbe: 0, vramProbe: 0, parityReference: 0 },
+	};
+	async function timed(key, fn) {
+		const started = Date.now();
+		try { return await fn(); }
+		finally { stats.timingsMs[key] += Math.max(0, Date.now() - started); }
+	}
 
 	async function isBusy() {
 		let slots;
 		try {
-			slots = await probes.getSlots();
+			slots = await timed('slotsProbe', () => probes.getSlots());
 		} catch (error) {
 			throw new Error(`EG2_LLAMA_SLOTS_UNAVAILABLE ${error.message}`);
 		}
@@ -300,7 +313,7 @@ export function createRunGuardsV1(probes, options = {}) {
 				} while (await isBusy());
 			}
 			if (index % config.vramEveryBatches === 0) {
-				const free = await probes.getFreeMiB();
+				const free = await timed('vramProbe', () => probes.getFreeMiB());
 				if (!Number.isFinite(free)) throw new Error('EG2_FREE_VRAM_UNREADABLE');
 				stats.vramChecks += 1;
 				stats.minFreeMiBSeen = stats.minFreeMiBSeen === null ? free : Math.min(stats.minFreeMiBSeen, free);
@@ -311,7 +324,7 @@ export function createRunGuardsV1(probes, options = {}) {
 			if (index % config.parityEveryBatches !== 0) return;
 			// The longest text in the batch is the likeliest to expose truncation or precision differences.
 			const pick = texts.reduce((best, text, i) => (text.length > texts[best].length ? i : best), 0);
-			const reference = await probes.referenceEmbed(texts[pick]);
+			const reference = await timed('parityReference', () => probes.referenceEmbed(texts[pick]));
 			if (!Array.isArray(reference) || reference.length !== 768 || reference.some((v) => !Number.isFinite(v))) {
 				throw new Error('EG2_PARITY_REFERENCE_INVALID');
 			}

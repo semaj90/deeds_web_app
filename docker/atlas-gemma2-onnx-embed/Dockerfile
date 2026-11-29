@@ -20,6 +20,7 @@ RUN python -m pip install \
     "numpy==2.2.6" \
   && python -m pip check
 
+COPY scripts/atlas/eg2_serving_contract_v1.py /app/eg2_serving_contract_v1.py
 COPY scripts/atlas/gemma2-onnx-embed-server-v1.py /app/gemma2_onnx_embed_server.py
 
 ENV GEMMA2_ONNX_DIR=/models/embeddinggemma2/onnx-q8 \

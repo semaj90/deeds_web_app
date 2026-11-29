@@ -6,6 +6,7 @@ Intended to run inside `.venv-eg2-gpu\\Scripts\\python.exe` with CPU fallback di
 from __future__ import annotations
 
 import glob
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -83,18 +84,30 @@ def main() -> None:
     results = [_verify_one_model(ART_DIR / fname, dim, tag) for fname, dim, tag in models]
 
     out_path = ART_DIR / "trt_rtx_ranker_parity_v3.json"
-    out_path.write_text(
-        json.dumps(
-            {
-                "schema": "atlas.trt-rtx-ranker-parity.v3",
-                "models": results,
-                "cpuFallbackDisabled": True,
-                "canonicalAuthority": False,
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
+    env_path = ART_DIR / "v4_lineage_envelope.json"
+    lineage = json.loads(env_path.read_text(encoding="utf-8")) if env_path.is_file() else {}
+    input_hashes = {
+        fname: "sha256:" + hashlib.sha256((ART_DIR / fname).read_bytes()).hexdigest()
+        for fname, _, _ in models
+    }
+    if lineage.get("inputArtifactHashes"):
+        for fk, fv in input_hashes.items():
+            exp = lineage["inputArtifactHashes"].get(fk)
+            if exp and exp != fv:
+                raise ValueError(f"TRT_RTX_INPUT_HASH_MISMATCH:{fk}:expected={exp}:got={fv}")
+    payload = {
+        "schema": "atlas.trt-rtx-ranker-parity.v3",
+        "runId": lineage.get("runId"),
+        "corpusRevision": lineage.get("corpusRevision"),
+        "candidateOrdinalDigest": lineage.get("candidateOrdinalDigest"),
+        "inputArtifactHashes": input_hashes,
+        "modelRevisions": lineage.get("modelRevisions", {}),
+        "models": results,
+        "cpuFallbackDisabled": True,
+        "canonicalAuthority": False,
+    }
+    with open(out_path, "xb") as fh:
+        fh.write((json.dumps(payload, indent=2) + "\n").encode("utf-8"))
     print("TRT_RTX_PARITY_OK:", out_path)
 
 

@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
 	"math"
+	"strings"
 	"testing"
+
+	qdrantclient "github.com/qdrant/go-client/qdrant"
+	"google.golang.org/protobuf/proto"
 )
 
 func makeSample768() []float32 {
@@ -102,11 +107,12 @@ func TestBuildEG2MRLCollectionCreateRequestAndSparseBM25(t *testing.T) {
 		t.Fatalf("missing bm25_code sparse vector config")
 	}
 
-	id1 := DeterministicEG2PointUUID("chunk-1", "sha256:rev1", "eg2-mrl-v1")
-	id2 := DeterministicEG2PointUUID("chunk-1", "sha256:rev1", "eg2-mrl-v1")
-	id3 := DeterministicEG2PointUUID("chunk-1", "sha256:rev2", "eg2-mrl-v1")
-	if id1 != id2 || id1 == id3 || len(id1) != 36 {
-		t.Fatalf("unexpected deterministic UUID behavior: id1=%s id2=%s id3=%s", id1, id2, id3)
+	id1 := DeterministicEG2PointUUID("chunk-1", "recipe-1", "sha256:rev1", "eg2-mrl-v1")
+	id2 := DeterministicEG2PointUUID("chunk-1", "recipe-1", "sha256:rev1", "eg2-mrl-v1")
+	id3 := DeterministicEG2PointUUID("chunk-1", "recipe-1", "sha256:rev2", "eg2-mrl-v1")
+	id4 := DeterministicEG2PointUUID("chunk-1", "recipe-2", "sha256:rev1", "eg2-mrl-v1")
+	if id1 != id2 || id1 == id3 || id1 == id4 || len(id1) != 36 {
+		t.Fatalf("unexpected deterministic UUID behavior: %s %s %s %s", id1, id2, id3, id4)
 	}
 
 	idx, vals := EncodeBM25CodeSparseVector("MRLPrefix eg2_256 MRLPrefix")
@@ -116,21 +122,29 @@ func TestBuildEG2MRLCollectionCreateRequestAndSparseBM25(t *testing.T) {
 }
 
 func TestBuildEG2MRLPointStructAndPayloadIndexes(t *testing.T) {
-	pt, err := BuildEG2MRLPointStruct(EG2MRLPointInput{
-		ChunkID:           "chunk-123",
-		PacketKey:         "pkt-123",
-		WorkspaceID:       "parent-atlas",
-		WorkspaceRevision: "sha256:ws",
-		SourceRevision:    "sha256:src",
-		SourcePath:        "services/go-retrieval-service/eg2_mrl_query.go",
-		ChunkHash:         "sha256:chunk",
-		ByteStart:         0,
-		ByteEnd:           512,
-		EmbeddingRevision: "eg2-trt-epcontext@sha256:abc",
-		IsCurrent:         true,
-		Vector768:         makeSample768(),
-		ContentForBM25:    "func MRLPrefix eg2_256",
-	})
+	representationRevision := "sha256:" + strings.Repeat("3", 64)
+	input := EG2MRLPointInput{
+		ChunkID:                "c1dc531c-ca67-4ef8-8947-800da885a727",
+		CandidateID:            "canon-123",
+		PacketKey:              "pkt-123",
+		WorkspaceID:            "parent-atlas",
+		WorkspaceRevision:      "sha256:" + strings.Repeat("1", 64),
+		SourceRevision:         "sha256:" + strings.Repeat("2", 64),
+		SourcePath:             "services/go-retrieval-service/eg2_mrl_query.go",
+		SourceRef:              "source-123",
+		SymbolKind:             "function",
+		ChunkHash:              "sha256:chunk",
+		ByteStart:              0,
+		ByteEnd:                512,
+		EmbeddingRevision:      "eg2-trt-epcontext@sha256:abc",
+		RepresentationID:       "eg2-recipe",
+		RepresentationRevision: representationRevision,
+		InputSHA256:            strings.Repeat("4", 64),
+		IsCurrent:              true,
+		Vector768:              makeSample768(),
+		ContentForBM25:         "func MRLPrefix eg2_256",
+	}
+	pt, err := BuildEG2MRLPointStruct(input)
 	if err != nil {
 		t.Fatalf("BuildEG2MRLPointStruct err: %v", err)
 	}
@@ -138,13 +152,102 @@ func TestBuildEG2MRLPointStructAndPayloadIndexes(t *testing.T) {
 	if vecs["eg2_256"] == nil || vecs["eg2_768"] == nil || vecs["bm25_code"] == nil {
 		t.Fatalf("expected eg2_256, eg2_768, and bm25_code vectors")
 	}
+	chunk := qdrantPointsToChunks([]*qdrantclient.ScoredPoint{{Id: pt.Id, Payload: pt.Payload}}, true)[0]
+	if chunk.CandidateID != "canon-123" || chunk.SourceRef != "source-123" ||
+		chunk.ContentHash != "sha256:chunk" || chunk.Kind != "function" ||
+		chunk.RepresentationID != "eg2-recipe" || chunk.RepresentationRevision != representationRevision ||
+		chunk.FilePath != "services/go-retrieval-service/eg2_mrl_query.go" {
+		t.Fatalf("projection payload lost identity at the Go decoder: %+v", chunk)
+	}
+	scope := EG2MRLQueryParams{
+		WorkspaceID: input.WorkspaceID, WorkspaceRevision: input.WorkspaceRevision,
+		RepresentationID: input.RepresentationID, RepresentationRevision: input.RepresentationRevision,
+		EmbeddingRevision: input.EmbeddingRevision,
+	}
+	point := &qdrantclient.ScoredPoint{Id: pt.Id, Payload: pt.Payload, Score: 0.9}
+	projected, err := readEG2MRLProjectedIdentity(point, scope)
+	if err != nil || projected.SourceID != input.ChunkID || projected.InputSHA256 != input.InputSHA256 {
+		t.Fatalf("point should carry the original source key and input digest: %+v %v", projected, err)
+	}
+	server := &retrievalServer{} // Invalid inputs must fail before accessing PG18.
+	if _, err := server.reconcileEG2MRLPoints(context.Background(), []*qdrantclient.ScoredPoint{point, point}, scope); err == nil || !strings.Contains(err.Error(), "DUPLICATE_POINT") {
+		t.Fatalf("duplicate point must fail before querying PG18: %v", err)
+	}
+	bad := proto.CloneOf(point)
+	bad.Id = qdrantclient.NewIDUUID("9cd9912c-92ec-4d7b-8fa6-e5c8d7e2a87d")
+	if _, err := readEG2MRLProjectedIdentity(bad, scope); err == nil {
+		t.Fatal("a substituted projection id must fail")
+	}
+	bad = proto.CloneOf(point)
+	delete(bad.Payload, "input_truncated")
+	if _, err := readEG2MRLProjectedIdentity(bad, scope); err == nil {
+		t.Fatal("a missing truncation receipt must fail")
+	}
+	scope.EmbeddingRevision = "otro"
+	if _, err := readEG2MRLProjectedIdentity(point, scope); err == nil {
+		t.Fatal("a different embedding recipe must fail")
+	}
 
 	if _, err := BuildEG2MRLPointStruct(EG2MRLPointInput{Vector768: makeSample768()}); err == nil {
 		t.Fatalf("expected fail-closed error on missing canonical lineage fields")
+	}
+	input.RepresentationRevision = ""
+	if _, err := BuildEG2MRLPointStruct(input); err == nil {
+		t.Fatal("point without a representation revision must fail closed")
 	}
 
 	indexes := BuildEG2MRLPayloadIndexes("")
 	if len(indexes) != 4 {
 		t.Fatalf("expected 4 selective payload indexes, got %d", len(indexes))
+	}
+}
+
+func TestBuildEG2MRLRawQueriesPreserveScopesAndDeferFusion(t *testing.T) {
+	params := EG2MRLQueryParams{
+		Query768:               makeSample768(),
+		WorkspaceID:            "workspace",
+		WorkspaceRevision:      "sha256:" + strings.Repeat("1", 64),
+		RepresentationID:       "eg2-recipe",
+		RepresentationRevision: "sha256:" + strings.Repeat("3", 64),
+		EmbeddingRevision:      "eg2-trt-epcontext@sha256:abc",
+		ExtraFilters:           []*qdrantclient.Condition{qdrantclient.NewMatch("source_revision", "source-rev")},
+	}
+	dense, lexical, err := BuildEG2MRLRawQueries(params, "MRLPrefix graph")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := &qdrantclient.Filter{Must: []*qdrantclient.Condition{
+		qdrantclient.NewMatchBool("is_current", true),
+		qdrantclient.NewMatch("workspace_id", params.WorkspaceID),
+		qdrantclient.NewMatch("workspace_revision", params.WorkspaceRevision),
+		qdrantclient.NewMatch("representation_id", params.RepresentationID),
+		qdrantclient.NewMatch("representation_revision", params.RepresentationRevision),
+		qdrantclient.NewMatch("embedding_revision", params.EmbeddingRevision),
+		qdrantclient.NewMatch("embedding_schema", eg2MRLProjectionSchema),
+		qdrantclient.NewMatchBool("is_superseded", false),
+		params.ExtraFilters[0],
+	}}
+	if dense.GetCollectionName() != DefaultEG2MRLCollection || dense.GetUsing() != "eg2_768" ||
+		dense.GetLimit() != 50 || len(dense.GetPrefetch()) != 1 || dense.GetPrefetch()[0].GetUsing() != "eg2_256" ||
+		!proto.Equal(dense.GetFilter(), expected) || !proto.Equal(dense.GetPrefetch()[0].GetFilter(), expected) {
+		t.Fatalf("unexpected raw dense request: %v", dense)
+	}
+	v768, _ := MRLPrefix(params.Query768, 768)
+	if !proto.Equal(dense.GetQuery(), qdrantclient.NewQueryDense(v768)) {
+		t.Fatal("dense request must produce one raw 768D score")
+	}
+	expected.Must = append(expected.Must, qdrantclient.NewMatch("sparse_tokenizer_revision", eg2SparseTokenizerRevision))
+	indices, values := EncodeBM25CodeSparseVector("MRLPREFIX GRAPH")
+	if lexical.GetCollectionName() != dense.GetCollectionName() || lexical.GetUsing() != "bm25_code" ||
+		!proto.Equal(lexical.GetFilter(), expected) ||
+		!proto.Equal(lexical.GetQuery(), qdrantclient.NewQuerySparse(indices, values)) {
+		t.Fatalf("unexpected raw lexical request: %v", lexical)
+	}
+	if _, empty, err := BuildEG2MRLRawQueries(params, "..."); err != nil || empty != nil {
+		t.Fatalf("tokenless query must omit sparse request: %v %v", empty, err)
+	}
+	params.EmbeddingRevision = ""
+	if dense, lexical, err := BuildEG2MRLRawQueries(params, "graph"); err == nil || dense != nil || lexical != nil {
+		t.Fatal("request without embedding recipe must fail closed")
 	}
 }

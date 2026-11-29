@@ -3,18 +3,25 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 import torch
 
 from python.atlas_graph_runtime.real_graph_sage_fusion_v3 import (
     TrainableGraphSageEncoderV1,
+    build_candidate_ordinal_map_v4,
     build_corpus_bm25_csr_features_v1,
+    build_hmm_observations_from_events_v4,
+    compare_mrl_pca_svd_nested_ae_v4,
     compile_typed_csr_csc_v1,
     fit_hmm_and_optional_gru_from_traces_v3,
     measure_cuda_and_process_memory_v3,
+    run_cpu_ml_and_ranking_tournament_v4,
     train_and_export_multi_input_fusion_v3,
     train_graphsage_encoder_v3,
     train_nested_ae_latents_v3,
+    validate_sealed_receipt_lineage_v4,
     verify_aot_autograd_backward_parity_v3,
+    write_json_exclusive_v4,
 )
 from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     validate_and_score_rank_feature_request_v1,
@@ -120,3 +127,126 @@ def test_hmm_fitted_emissions_and_gru_threshold_gate() -> None:
     assert res["gruEvaluated"] is False
     assert "INSUFFICIENT_MULTI_STEP_TRACES" in res["gruReason"]
     assert res["fsmAuthorityPreserved"] is True
+
+
+
+def test_v4_exclusive_write_lineage_hmm_audit_and_vertex_counts(tmp_path: Path) -> None:
+    p = tmp_path / "sealed.json"
+    sha = write_json_exclusive_v4(p, {"runId": "r1", "ok": True})
+    assert sha.startswith("sha256:")
+    with pytest.raises(FileExistsError):
+        write_json_exclusive_v4(p, {"runId": "r1", "ok": False})
+
+    omap = build_candidate_ordinal_map_v4(
+        [
+            {"source_id": "s2", "relative_path": "b.ts", "line_start": 10, "content_hash": "h2", "domain": "backend"},
+            {"source_id": "s1", "relative_path": "a.ts", "line_start": 1, "content_hash": "h1", "domain": "frontend"},
+        ],
+        "sha256:corpus1",
+    )
+    assert omap["entries"][0]["sourceId"] == "s1"
+
+    expected = {
+        "runId": "r1",
+        "corpusRevision": "sha256:corpus1",
+        "candidateOrdinalDigest": omap["candidateOrdinalDigest"],
+        "inputArtifactHashes": {"a.bin": "sha256:aaa"},
+        "modelRevisions": {"m1": "sha256:bbb"},
+    }
+    assert validate_sealed_receipt_lineage_v4(expected, expected)["valid"] is True
+    with pytest.raises(ValueError, match="SEALED_RECEIPT_LINEAGE_MISMATCH"):
+        validate_sealed_receipt_lineage_v4({**expected, "runId": "stale"}, expected)
+
+    compiled = compile_typed_csr_csc_v1(["n0", "n1", "n2", "n3"], [("n0", "n1", "CALLS")])
+    assert compiled["declaredVertexCount"] == 4
+    assert compiled["incidentVertexCount"] == 2
+    assert compiled["isolatedVertexCount"] == 2
+
+    hmm_audit = build_hmm_observations_from_events_v4(
+        [
+            {
+                "query_hash": "q1",
+                "event_type": "exposed",
+                "source_ref": "src/a.ts",
+                "query_text": "",
+                "ranked_list_id": None,
+                "packet_key": "pkt1",
+            }
+        ],
+        verified_outcome_packet_keys=set(),
+        verified_ast_symbols_by_source_ref={"src/a.ts": {"FnAlpha"}},
+    )
+    assert hmm_audit["exposedEventCount"] == 1
+    assert hmm_audit["exactSymbolHits"] == 0
+    assert hmm_audit["qualifiedTraceCount"] == 0
+    assert hmm_audit["hmmFitStatus"] == "BLOCKED_UNQUALIFIED_OBSERVATION_CHANNELS"
+    assert hmm_audit["gruStatus"] == "BLOCKED_INSUFFICIENT_QUALIFIED_MULTISTEP_TRACES"
+
+
+def test_v4_cpu_ml_tournament_self_match_guard_and_nested_ae_repair() -> None:
+    rng = np.random.default_rng(19)
+    # Build structured low-rank 768D vectors so SVD warm-start + KL repair clearly beats cold-init
+    basis, _ = np.linalg.qr(rng.normal(size=(768, 32)).astype(np.float32))
+    coords = rng.normal(size=(160, 32)).astype(np.float32)
+    vecs = coords @ basis.T + 0.02 * rng.normal(size=(160, 768)).astype(np.float32)
+    vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
+
+    cmp_res = compare_mrl_pca_svd_nested_ae_v4(
+        vecs[:90], vecs[90:120], vecs[120:], device="cpu", k=5
+    )
+    assert cmp_res["heldOutIndependent"] is True
+    assert cmp_res["nestedAeV4Repaired"]["knn_recall_64"] > cmp_res["nestedAeV3ColdBaseline"]["knn_recall_64"]
+    assert cmp_res["nestedAeV4Repaired"]["knn_recall_64"] >= 0.70
+
+    # Tournament rejects self-match
+    n_tr, n_te = 24, 12
+    with pytest.raises(ValueError, match="SELF_MATCH_CANDIDATE_FORBIDDEN"):
+        run_cpu_ml_and_ranking_tournament_v4(
+            train_texts=[f"src/f{i}.ts code" for i in range(n_tr)],
+            test_texts=[f"src/t{i}.ts code" for i in range(n_te)],
+            train_vec768=vecs[:n_tr],
+            test_vec768=vecs[n_tr : n_tr + n_te],
+            train_dom=[i % 3 for i in range(n_tr)],
+            test_dom=[i % 3 for i in range(n_te)],
+            x13_train=rng.normal(size=(n_tr, 13)).astype(np.float32),
+            x13_test=rng.normal(size=(n_te, 13)).astype(np.float32),
+            r_train=[1.0 if i % 2 == 0 else 0.0 for i in range(n_tr)],
+            r_test=[1.0 if i % 2 == 0 else 0.0 for i in range(n_te)],
+            g_train=[f"g{i // 4}" for i in range(n_tr)],
+            g_test=[f"gt{i // 4}" for i in range(n_te)],
+            anchor_ids_test=["same_id"] + [f"a{i}" for i in range(1, n_te)],
+            cand_ids_test=["same_id"] + [f"c{i}" for i in range(1, n_te)],
+            eg2_cos_test=[0.5] * n_te,
+            four_head_probs_test=np.full((n_te, 3), 1.0 / 3.0),
+            four_head_rel_test=[0.5] * n_te,
+            fusion_probs_test=np.full((n_te, 3), 1.0 / 3.0),
+            fusion_rel_test=[0.5] * n_te,
+            class_names=("a", "b", "c"),
+        )
+
+    tour = run_cpu_ml_and_ranking_tournament_v4(
+        train_texts=[f"src/f{i % 3}.ts token{i % 3}" for i in range(n_tr)],
+        test_texts=[f"src/t{i % 3}.ts token{i % 3}" for i in range(n_te)],
+        train_vec768=vecs[:n_tr],
+        test_vec768=vecs[n_tr : n_tr + n_te],
+        train_dom=[i % 3 for i in range(n_tr)],
+        test_dom=[i % 3 for i in range(n_te)],
+        x13_train=rng.normal(size=(n_tr, 13)).astype(np.float32),
+        x13_test=rng.normal(size=(n_te, 13)).astype(np.float32),
+        r_train=[1.0 if i % 2 == 0 else 0.0 for i in range(n_tr)],
+        r_test=[1.0 if i % 2 == 0 else 0.0 for i in range(n_te)],
+        g_train=[f"g{i // 4}" for i in range(n_tr)],
+        g_test=[f"gt{i // 4}" for i in range(n_te)],
+        anchor_ids_test=[f"a{i}" for i in range(n_te)],
+        cand_ids_test=[f"c{i}" for i in range(n_te)],
+        eg2_cos_test=[0.5] * n_te,
+        four_head_probs_test=np.full((n_te, 3), 1.0 / 3.0),
+        four_head_rel_test=[0.5] * n_te,
+        fusion_probs_test=np.full((n_te, 3), 1.0 / 3.0),
+        fusion_rel_test=[0.5] * n_te,
+        class_names=("a", "b", "c"),
+    )
+    assert "eg2_mrl128_xgb_classifier" in tour["domainClassification"]
+    assert "logLoss" in tour["domainClassification"]["eg2_768_logreg"]
+    assert "cpu_xgb_ranker_13d" in tour["groupedRanking"]
+    assert "recallAtKSplitTotal" in tour["groupedRanking"]["cpu_xgb_ranker_13d"]

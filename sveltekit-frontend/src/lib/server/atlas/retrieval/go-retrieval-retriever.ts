@@ -19,6 +19,7 @@ export interface GoRetrievalRetrieverOptions {
   enabled?: boolean;
   httpUrl?: string;
   timeoutMs?: number;
+  serviceAuthToken?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -33,6 +34,8 @@ export interface GoRetrievalRequestContext {
   representationRevision: number;
   embeddingModelId: string;
   embeddingModelRevision: string;
+  allowedSourceRefs: readonly string[];
+  projectionRevision?: string;
 }
 
 export interface GoRetrievalHit {
@@ -44,6 +47,7 @@ export interface GoRetrievalHit {
   sourceRevision: string;
   representationId: string;
   representationRevision: number;
+  projectionRevision?: string;
   lane: 'go-retrieval';
   metadata?: Record<string, unknown>;
 }
@@ -61,6 +65,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
   const enabled = opts?.enabled ?? (process.env.GO_RETRIEVAL_ENABLED === 'true' || process.env.GO_RETRIEVAL_ENABLED === '1');
   const baseUrl = (opts?.httpUrl ?? ENV.GO_RETRIEVAL_HTTP_URL ?? '').replace(/\/+$/, '');
   const timeoutMs = opts?.timeoutMs ?? 8_000;
+  const serviceAuthToken = (opts?.serviceAuthToken ?? ENV.SERVICE_AUTH_TOKEN ?? '').trim();
   const fetchImpl = opts?.fetchImpl ?? fetch;
 
   return {
@@ -96,13 +101,28 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         !Number.isSafeInteger(context.representationRevision) || context.representationRevision! < 1) {
         return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_REVISION_CONTEXT_INCOMPLETE');
       }
+      if (!Array.isArray(context.allowedSourceRefs) || context.allowedSourceRefs.length === 0 ||
+        context.allowedSourceRefs.length > 768 ||
+        !context.allowedSourceRefs.every((ref) => typeof ref === 'string' && ref.length > 0 && ref.length <= 2048 && ref === ref.trim())) {
+        return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SOURCE_ALLOWLIST_INVALID');
+      }
+      if (!serviceAuthToken) return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SERVICE_AUTH_NOT_CONFIGURED');
+      const allowedSourceRefs = new Set(context.allowedSourceRefs);
+      const projectionRevision = context.projectionRevision;
+      if (context.representationId.startsWith('embeddinggemma2') &&
+        (typeof projectionRevision !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(projectionRevision))) {
+        return empty('REPRESENTATION_MISMATCH', 'EG2_MRL_PROJECTION_BINDING_MISSING');
+      }
 
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
       try {
         const response = await fetchImpl(`${baseUrl}/search/codebase`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${serviceAuthToken}`,
+          },
           signal,
           body: JSON.stringify({
             query: input.query,
@@ -113,6 +133,8 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             embedding_model_revision: context.embeddingModelRevision,
             task_id: context.taskId,
             request_id: context.requestId,
+            source_refs: [...allowedSourceRefs],
+            ...(projectionRevision ? { projection_revision: projectionRevision } : {}),
             atlas_context: {
               tool_call_id: context.requestId,
               run_id: context.runId,
@@ -141,7 +163,9 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           responseRequestId !== context.requestId || responseTaskId !== context.taskId ||
           data.embedding_model_id !== context.embeddingModelId ||
           data.embedding_model_revision !== context.embeddingModelRevision ||
-          (typeof data.representation_revision === 'number' && data.representation_revision !== context.representationRevision) ||
+          (projectionRevision && data.projection_revision !== projectionRevision) ||
+          ((projectionRevision || typeof data.representation_revision === 'number') &&
+            data.representation_revision !== context.representationRevision) ||
           (typeof data.representation_fallback_reason === 'string' && data.representation_fallback_reason.length > 0)) {
           return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_RESPONSE_BINDING_MISMATCH', representationUsed || undefined);
         }
@@ -149,7 +173,9 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         const chunks = Array.isArray(data.chunks) ? data.chunks : [];
         const hits: GoRetrievalHit[] = [];
         for (const raw of chunks) {
-          if (!raw || typeof raw !== 'object') continue;
+          if (!raw || typeof raw !== 'object') {
+            return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH', representationUsed);
+          }
           const row = raw as Record<string, any>;
           const packetKey = typeof row.packet_key === 'string' ? row.packet_key.trim() : '';
           const sourceRef = typeof row.source_ref === 'string' ? row.source_ref.trim() : '';
@@ -157,11 +183,16 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           const workspaceRevision = typeof row.workspace_revision === 'string' ? row.workspace_revision : '';
           const sourceRevision = typeof row.source_revision === 'string' ? row.source_revision : '';
           const representationId = typeof row.representation_id === 'string' ? row.representation_id : '';
-          const representationRevision = Number(row.representation_revision);
+          const representationRevision = row.representation_revision === String(context.representationRevision)
+            ? context.representationRevision : row.representation_revision;
           if (!packetKey || !sourceRef || !contentHash || !workspaceRevision || !sourceRevision ||
             workspaceRevision !== context.workspaceRevision || sourceRevision !== context.sourceRevision ||
-            representationId !== context.representationId || representationRevision !== context.representationRevision) {
+            representationId !== context.representationId || representationRevision !== context.representationRevision ||
+            (projectionRevision && row.projection_revision !== projectionRevision)) {
             return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH', representationUsed);
+          }
+          if (!allowedSourceRefs.has(sourceRef)) {
+            return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_CANDIDATE_OUTSIDE_SOURCE_GRANT', representationUsed);
           }
           hits.push({
             packetKey,
@@ -172,6 +203,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             sourceRevision,
             representationId,
             representationRevision,
+            ...(projectionRevision ? { projectionRevision } : {}),
             lane: 'go-retrieval',
             metadata: { candidateId: typeof row.chunk_id === 'string' ? row.chunk_id : undefined },
           });

@@ -37,4 +37,21 @@ describe('POST /api/retrieval/search-unified', () => {
       signal: request.signal,
     });
   });
+
+  it('does not promote a client-supplied task ID into trusted workflow context', async () => {
+    const request = new Request('http://localhost/api/retrieval/search-unified', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'bounded retrieval', taskId: 'attacker-controlled-task' }),
+    });
+
+    const response = await POST({
+      request,
+      locals: { user: { id: 'actor-fixture' } },
+    } as Parameters<typeof POST>[0]);
+
+    expect(response.status).toBe(200);
+    const [, runtimeOptions] = runWorkflowMock.mock.calls[0] ?? [];
+    expect(runtimeOptions).not.toHaveProperty('taskId');
+  });
 });

@@ -178,6 +178,8 @@ test('guards pause while llama-server is busy and time out if it never frees', a
 	await guards.beforeBatch(0);
 	assert.equal(log.sleeps, 2);
 	assert.equal(guards.stats.busyPauses, 1);
+	assert.ok(guards.stats.timingsMs.slotsProbe >= 0);
+	assert.ok(guards.stats.timingsMs.vramProbe >= 0);
 	const stuck = createRunGuardsV1(fakeProbes({ getSlots: async () => [{ is_processing: true }] }).probes, { busyPollMs: 10, maxBusyWaitMs: 30 });
 	await assert.rejects(stuck.beforeBatch(0), /LLAMA_BUSY_TIMEOUT/);
 });
@@ -207,6 +209,7 @@ test('guards check the longest sampled text against the reference and refuse dri
 	assert.deepEqual(log.reference, ['longest']);
 	await guards.checkParity(1, ['x'], [unit(5)]);
 	assert.equal(guards.stats.parityChecks, 1);
+	assert.ok(guards.stats.timingsMs.parityReference >= 0);
 	await assert.rejects(guards.checkParity(128, ['x'], [unit(5)]), /PARITY_BELOW_THRESHOLD/);
 	await assert.rejects(createRunGuardsV1(fakeProbes({ referenceEmbed: async () => undefined }).probes).checkParity(0, ['x'], [unit(0)]), /REFERENCE_INVALID/);
 	assert.ok(Math.abs(cosineV1([1, 1], [2, 2]) - 1) < 1e-12);
@@ -293,5 +296,76 @@ test('existing row digest mismatch, partial failure, and independent DB conflict
 		}),
 		/simulated database conflict failure/,
 	);
+});
+
+test('authorized fixture insertion and idempotent replay; mid-batch revocation writes zero rows', async () => {
+	const { evaluateEg2WriteAuthorityV1, EG2_BINDING_DERIVED_PROVENANCE_V1, EG2_WRITE_OPERATION_SCOPE_V1 } = await import('./eg2-write-authority-guard-v1.mjs');
+	const wsRev = 'sha256:' + '1'.repeat(64);
+	const srcRev = 'sha256:' + '2'.repeat(64);
+	const authority = { status: 'TRUSTED', workspaceRevision: wsRev, source: 'OPERATOR_PIN' };
+	let grant = { status: 'GRANTED', actorId: 'op-1', taskId: 'task-1', scope: EG2_WRITE_OPERATION_SCOPE_V1, taskIdentityVerified: true, actorIdentityVerified: true, issuerAuthorityVerified: true, permittedSourceRefs: ['src/a.ts'], expiresAt: '2026-12-31T00:00:00Z' };
+	const stored = new Map();
+	let insertCalls = 0;
+
+	const runAuthorizedBatch = () => persistBatchWithConflictHandlingV1({
+		items: [{ entry: { id: 'id-1', inputSha256: 'a'.repeat(64) }, expectedTruncated: false }],
+		fetchFreshRows: async (items) => {
+			const out = new Map();
+			for (const item of items) {
+				const decision = evaluateEg2WriteAuthorityV1({
+					workspaceAuthority: authority,
+					grant,
+					row: { bindingPresent: true, workspaceRevision: wsRev, sourceRevision: srcRev, bindingSourceRevision: srcRev, diskSourceRevision: srcRev, bindingWorkspaceRevision: wsRev, relativePath: 'src/a.ts', contentHash: 'chunk-hash', inputSha256: 'a'.repeat(64), bindingDerivedProof: { verified: true, schema: EG2_BINDING_DERIVED_PROVENANCE_V1, policy: 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1', sourceRef: 'src/a.ts', sourceRevision: srcRev, workspaceRevision: wsRev, bindingChecksum: 'b'.repeat(64), storedChunkHash: 'chunk-hash', inputSha256: 'a'.repeat(64), canonicalAuthority: false, evidenceAdmitted: false } },
+					now: '2026-11-29T00:00:00Z',
+					actorId: 'op-1',
+					taskId: 'task-1',
+					requiredScope: EG2_WRITE_OPERATION_SCOPE_V1,
+				});
+				if (!decision.allowed) throw new Error(`EG2_WRITE_AUTHORITY_REFUSED:${decision.reasons.join(',')}`);
+				out.set(item.entry.id, stored.get(item.entry.id) ?? { target_present: false });
+			}
+			return out;
+		},
+		insertRow: async (item, current) => {
+			if (current?.target_present) return 0;
+			insertCalls += 1;
+			stored.set(item.entry.id, { target_present: true, input_sha256: item.entry.inputSha256, input_truncated: 'false', vector_dim: 768 });
+			return 1;
+		},
+		readbackBatch: async () => stored,
+	});
+
+	// 1) First authorized run inserts 1 row
+	const first = await runAuthorizedBatch();
+	assert.deepEqual(first, { inserted: 1, alreadyPresent: 0 });
+	assert.equal(insertCalls, 1);
+
+	// 2) Idempotent replay inserts 0 additional rows
+	const replay = await runAuthorizedBatch();
+	assert.deepEqual(replay, { inserted: 0, alreadyPresent: 1 });
+	assert.equal(insertCalls, 1);
+
+	// 3) Revoked grant mid-run refuses before insertRow is called
+	grant = { ...grant, status: 'DENIED' };
+	await assert.rejects(runAuthorizedBatch, /EG2_WRITE_AUTHORITY_REFUSED:GRANT_NOT_ACTIVE:DENIED/);
+	assert.equal(insertCalls, 1);
+});
+
+test('run guards detect unexpected llama-server startup and pwsh timeout', async () => {
+	let slotsCalls = 0;
+	const guards = createRunGuardsV1({
+		getSlots: async () => {
+			slotsCalls += 1;
+			if (slotsCalls === 1) return [{ id: 0, is_processing: false, verifiedStopped: true }];
+			// Simulate :8090 unexpectedly starting and busy
+			return [{ id: 0, is_processing: true }];
+		},
+		getFreeMiB: () => 5000,
+		referenceEmbed: async () => new Array(768).fill(0.1),
+		sleep: async () => {},
+		config: { busyPollMs: 1, maxBusyWaitMs: 3 },
+	});
+	await guards.beforeBatch(0);
+	await assert.rejects(() => guards.beforeBatch(8), /EG2_LLAMA_BUSY_TIMEOUT/);
 });
 

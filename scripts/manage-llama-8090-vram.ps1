@@ -11,10 +11,12 @@
 #>
 [CmdletBinding()]
 param(
-  [ValidateSet('status', 'release', 'restore')]
+  [ValidateSet('status', 'release', 'restore', 'admit-gpu', 'release-lease')]
   [string] $Action = 'status',
   [int] $Port = 8090,
   [string] $Reason = 'gpu-job-vram-coordination',
+  [string] $Owner = 'eg2-trt-rtx-18094',
+  [int] $MinFreeMiB = 2000,
   [switch] $DryRun
 )
 
@@ -94,6 +96,7 @@ $listenPid = $procInfo.pid
 $slots = Get-LlamaSlots -TargetPort $Port
 $modelId = Get-LoadedModel -TargetPort $Port
 $activeLease = Get-ActiveGpuLease
+$admissionState = Get-LlamaGpuAdmissionStateV1 -Port $Port -ProcessIdentity $procInfo -Slots $slots -VramSnapshot $vramBefore -MinFreeVramMiB $MinFreeMiB -ExistingLease $activeLease
 
 if ($Action -eq 'status') {
   $out = @{
@@ -106,12 +109,54 @@ if ($Action -eq 'status') {
     slots = $slots
     vram = $vramBefore
     gpuLease = $activeLease
+    admissionState = $admissionState
     releaseCapability = @{
       supported = $false
       blocker = 'INFERENCE_DRAIN_AND_GRACEFUL_SHUTDOWN_NOT_IMPLEMENTED'
     }
   }
   $out | ConvertTo-Json -Depth 6
+  exit 0
+}
+
+if ($Action -eq 'admit-gpu') {
+  if (-not $admissionState.admissible) {
+    throw "REFUSED_GPU_ADMISSION: state=$($admissionState.state) reason=$($admissionState.reason)"
+  }
+  $lease = @{
+    schema = 'atlas.gpu-vram-lease.v1'
+    status = 'GPU_LEASE_GRANTED'
+    owner = $Owner
+    reason = $Reason
+    admissionState = $admissionState.state
+    freeMiBAtGrant = $admissionState.freeMiB
+    minFreeMiB = $MinFreeMiB
+    grantedAt = (Get-Date).ToUniversalTime().ToString('o')
+  }
+  if (-not $DryRun) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LeasePath) | Out-Null
+    $lease | ConvertTo-Json -Depth 6 | Set-Content -Path $LeasePath -Encoding UTF8
+  }
+  $lease | ConvertTo-Json -Depth 6
+  exit 0
+}
+
+if ($Action -eq 'release-lease') {
+  if (-not $activeLease) {
+    @{ schema = 'atlas.gpu-vram-lease.v1'; status = 'NO_ACTIVE_LEASE'; dryRun = [bool]$DryRun } | ConvertTo-Json -Depth 4
+    exit 0
+  }
+  $released = @{
+    schema = 'atlas.gpu-vram-lease.v1'
+    status = 'LEASE_RELEASED'
+    owner = $activeLease.owner
+    releasedAt = (Get-Date).ToUniversalTime().ToString('o')
+    vramAfter = $vramBefore
+  }
+  if (-not $DryRun) {
+    $released | ConvertTo-Json -Depth 6 | Set-Content -Path $LeasePath -Encoding UTF8
+  }
+  $released | ConvertTo-Json -Depth 6
   exit 0
 }
 

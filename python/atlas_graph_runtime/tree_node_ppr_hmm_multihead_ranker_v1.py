@@ -13,6 +13,8 @@ Invariants:
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import math
 from pathlib import Path
 import re
@@ -20,7 +22,6 @@ from typing import Any, Mapping, Sequence
 import zlib
 
 import numpy as np
-import onnxruntime as ort
 from safetensors.torch import save_file as save_safetensors
 import torch
 import torch.nn as nn
@@ -513,6 +514,8 @@ def train_and_export_four_head_ranker_v1(
     device: str = "cpu",
     num_domains: int = 6,
     num_actions: int = 4,
+    embedding_representation_id: str | None = None,
+    embedding_model_revision: str | None = None,
 ) -> dict[str, Any]:
     """Trains FourHeadAtlasRankerV1 with fresh zeroed gradients and optional safetensors+ONNX parity export."""
     torch.manual_seed(seed)
@@ -580,10 +583,22 @@ def train_and_export_four_head_ranker_v1(
     onnx_path = None
 
     if allow_export and export_dir is not None:
+        import onnxruntime as ort
+
         export_dir.mkdir(parents=True, exist_ok=True)
         sf_file = export_dir / "model.safetensors"
         onnx_file = export_dir / "model.onnx"
-        save_safetensors({k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()}, str(sf_file))
+        save_safetensors(
+            {k: v.detach().cpu().contiguous() for k, v in model_cpu.state_dict().items()},
+            str(sf_file),
+            metadata={
+                "atlas.artifact_schema": "atlas.four-head-ranker.v1",
+                "atlas.feature_schema_revision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+                "atlas.feature_schema_sha256": atlas_rank_feature_schema_sha256_v1(),
+                "atlas.embedding_representation_id": (embedding_representation_id or "").strip(),
+                "atlas.embedding_model_revision": (embedding_model_revision or "").strip(),
+            },
+        )
         onnx_prog = torch.onnx.export(
             model_cpu,
             (x_cpu_t[:2],),
@@ -624,6 +639,10 @@ def train_and_export_four_head_ranker_v1(
         "onnxPath": onnx_path,
         "onnxParityMaxAbsDiff": round(max_abs_diff, 8) if max_abs_diff is not None else None,
         "onnxParityByBatch": parity_by_batch,
+        "featureSchemaRevision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        "featureSchemaSha256": atlas_rank_feature_schema_sha256_v1(),
+        "embeddingRepresentationId": (embedding_representation_id or "").strip() or None,
+        "embeddingModelRevision": (embedding_model_revision or "").strip() or None,
         "canonicalAuthority": False,
     }
 
@@ -644,6 +663,23 @@ ATLAS_RANK_FEATURE_NAMES_V1: tuple[str, ...] = (
     "byte_span_log_norm",
 )
 
+ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1 = "atlas-rank-features-v1"
+
+
+def atlas_rank_feature_schema_sha256_v1() -> str:
+    """Stable identity for the ordered 13-feature ABI used by FourHead artifacts."""
+    canonical = json.dumps(
+        {
+            "schema": "atlas.rank-feature-schema.v1",
+            "revision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+            "featureNames": list(ATLAS_RANK_FEATURE_NAMES_V1),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
 
 def assemble_13d_candidate_features_v1(candidates: Sequence[Mapping[str, Any]]) -> np.ndarray:
     """Extracts the 13 bounded float32 ranker features; `tree_node_id` is never a numeric feature."""
@@ -658,7 +694,7 @@ def assemble_13d_candidate_features_v1(candidates: Sequence[Mapping[str, Any]]) 
             vec = [float(v) for v in raw]
         else:
             vec = [float(cand.get(name, 0.0)) for name in ATLAS_RANK_FEATURE_NAMES_V1]
-        if any(not math.isfinite(v) for v in vec):
+        if any(not math.isfinite(v) or abs(v) > np.finfo(np.float32).max for v in vec):
             raise ValueError(f"NON_FINITE_FEATURE_AT_INDEX:{idx}")
         rows.append(vec)
     return np.asarray(rows, dtype=np.float32)
@@ -667,7 +703,7 @@ def assemble_13d_candidate_features_v1(candidates: Sequence[Mapping[str, Any]]) 
 def validate_and_score_rank_feature_request_v1(
     payload: Mapping[str, Any],
     *,
-    expected_feature_revision: str = "atlas-rank-features-v1",
+    expected_feature_revision: str = ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
     model: FourHeadAtlasRankerV1 | None = None,
 ) -> dict[str, Any]:
     """Validates `atlas-rank-features-v1` payload and scores candidates with FourHeadAtlasRankerV1(13)."""
@@ -708,6 +744,8 @@ def validate_and_score_rank_feature_request_v1(
 
     with torch.no_grad():
         dom_logits, rel_pred, unk_logits, act_logits = ranker(torch.from_numpy(x_np))
+        if not all(torch.isfinite(head).all() for head in (dom_logits, rel_pred, unk_logits, act_logits)):
+            raise ValueError("NON_FINITE_FOUR_HEAD_OUTPUT")
         unk_probs = torch.sigmoid(unk_logits).cpu().numpy()
         rel_scores = rel_pred.cpu().numpy()
         top_domains = torch.argmax(dom_logits, dim=-1).cpu().numpy()
@@ -730,6 +768,8 @@ def validate_and_score_rank_feature_request_v1(
         "task_id": task_id,
         "feature_revision": feature_revision,
         "representation_id": representation_id,
+        "featureSchemaRevision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        "featureSchemaSha256": atlas_rank_feature_schema_sha256_v1(),
         "featureNames": list(ATLAS_RANK_FEATURE_NAMES_V1),
         "results": scored,
         "rankHeadTrained": rank_head_trained,

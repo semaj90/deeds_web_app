@@ -11,6 +11,8 @@ from __future__ import annotations
 import copy
 import ctypes
 from ctypes import wintypes
+import hashlib
+import json
 import math
 import os
 from pathlib import Path
@@ -28,10 +30,13 @@ from python.atlas_compute.latent_autoencoder import (
     NestedAutoencoderConfig,
     NestedSemanticAutoencoder,
     evaluate_nested_latents,
+    exact_knn_indices,
+    knn_recall,
     nested_autoencoder_loss,
 )
 from python.atlas_graph_runtime.eg2_mrl_latent_sparse_mlp_bridge_v1 import (
     score_bm25_csr_torch_v1,
+    slice_and_normalize_mrl_all_v1,
 )
 from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     HMM_STATES_V1,
@@ -54,6 +59,7 @@ def compile_typed_csr_csc_v1(
     out_adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
     in_adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
 
+    incident_vertices: set[int] = set()
     for u_id, v_id, rel_type in typed_edges:
         ui = id_to_idx.get(str(u_id))
         vi = id_to_idx.get(str(v_id))
@@ -63,6 +69,8 @@ def compile_typed_csr_csc_v1(
         r_code = rel_vocab.setdefault(r_name, len(rel_vocab))
         out_adj[ui].append((vi, r_code))
         in_adj[vi].append((ui, r_code))
+        incident_vertices.add(ui)
+        incident_vertices.add(vi)
 
     csr_crow = [0]
     csr_col: list[int] = []
@@ -82,9 +90,13 @@ def compile_typed_csr_csc_v1(
             csc_rel.append(rc)
         csc_ccol.append(len(csc_row))
 
+    incident_count = len(incident_vertices)
     return {
         "schema": "atlas.typed-csr-csc.v1",
         "numNodes": n,
+        "declaredVertexCount": n,
+        "incidentVertexCount": incident_count,
+        "isolatedVertexCount": n - incident_count,
         "edgeCount": len(csr_col),
         "relVocab": rel_vocab,
         "csr": {"crow": csr_crow, "col": csr_col, "relCodes": csr_rel},
@@ -377,34 +389,137 @@ def train_graphsage_encoder_v3(
     }
 
 
+def _svd_warmstart_nested_ae_v4(model: NestedSemanticAutoencoder, x_tr_norm: torch.Tensor) -> None:
+    """Initializes NestedSemanticAutoencoder weights from train-only SVD singular subspaces."""
+    with torch.no_grad():
+        # x_tr_norm is [N, 768] unit-normalized on train split only
+        _, _, vt = torch.linalg.svd(x_tr_norm, full_matrices=False)
+        k = vt.shape[0]
+        # encoder_512: [512, 768]
+        w512 = torch.zeros_like(model.encoder_512[0].weight)
+        c512 = min(512, k)
+        w512[:c512] = vt[:c512]
+        model.encoder_512[0].weight.copy_(w512)
+        model.encoder_512[0].bias.zero_()
+
+        # encoder_256: [256, 512] -> pass through top-256 singular coords
+        w256 = torch.zeros_like(model.encoder_256[0].weight)
+        c256 = min(256, c512)
+        w256[:c256, :c256] = torch.eye(c256, device=w256.device, dtype=w256.dtype)
+        model.encoder_256[0].weight.copy_(w256)
+        model.encoder_256[0].bias.zero_()
+
+        # encoder_128: [128, 256] -> pass through top-128 singular coords (prefix 64 aligns with top-64)
+        w128 = torch.zeros_like(model.encoder_128[0].weight)
+        c128 = min(128, c256)
+        w128[:c128, :c128] = torch.eye(c128, device=w128.device, dtype=w128.dtype)
+        model.encoder_128[0].weight.copy_(w128)
+        model.encoder_128[0].bias.zero_()
+
+        # Decoders: transpose singular basis back to 768D
+        for dec, dim_d in ((model.decoder256, 256), (model.decoder128, 128), (model.decoder64, 64)):
+            cd = min(dim_d, k)
+            w_h = torch.zeros_like(dec[0].weight)
+            w_h[:cd, :cd] = torch.eye(cd, device=w_h.device, dtype=w_h.dtype)
+            dec[0].weight.copy_(w_h)
+            dec[0].bias.zero_()
+            w_out = torch.zeros_like(dec[2].weight)
+            w_out[:, :cd] = vt[:cd].T
+            dec[2].weight.copy_(w_out)
+            dec[2].bias.zero_()
+
+
 def train_nested_ae_latents_v3(
     vectors_768_train: np.ndarray,
     vectors_768_eval: np.ndarray,
     *,
+    vectors_768_val: np.ndarray | None = None,
     device: str = "cpu",
     epochs: int = 45,
     lr: float = 2e-3,
+    spectral_warmstart: bool = True,
+    batch_size: int = 128,
     save_path: Path | None = None,
 ) -> dict[str, Any]:
     """Trains NestedSemanticAutoencoder (768->512->256->128->prefix64) and evaluates held-out latents."""
     dev = torch.device(device)
-    cfg = NestedAutoencoderConfig()
+    use_v4_repair = bool(spectral_warmstart and len(vectors_768_train) >= 64)
+    cfg = NestedAutoencoderConfig(
+        cosine_weight=1.0 if use_v4_repair else 0.25,
+        pairwise_weight=2.5 if use_v4_repair else 0.10,
+    )
     model = NestedSemanticAutoencoder(cfg).to(dev)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
 
-    x_tr = torch.from_numpy(np.asarray(vectors_768_train, dtype=np.float32)).to(dev)
-    x_ev = torch.from_numpy(np.asarray(vectors_768_eval, dtype=np.float32)).to(dev)
+    x_tr = F.normalize(torch.from_numpy(np.asarray(vectors_768_train, dtype=np.float32)).to(dev), p=2, dim=-1)
+    x_ev = F.normalize(torch.from_numpy(np.asarray(vectors_768_eval, dtype=np.float32)).to(dev), p=2, dim=-1)
+    x_va = (
+        F.normalize(torch.from_numpy(np.asarray(vectors_768_val, dtype=np.float32)).to(dev), p=2, dim=-1)
+        if vectors_768_val is not None and len(vectors_768_val) > 1
+        else None
+    )
+
+    if use_v4_repair:
+        _svd_warmstart_nested_ae_v4(model, x_tr)
+        eff_epochs = max(epochs, 90)
+        eff_lr = min(lr, 8e-4)
+    else:
+        eff_epochs = epochs
+        eff_lr = lr
+
+    opt = torch.optim.AdamW(model.parameters(), lr=eff_lr, weight_decay=1e-4)
     losses: list[float] = []
+    best_val_loss = float("inf")
+    best_state = None
+    gen = torch.Generator(device="cpu").manual_seed(cfg.seed)
 
-    for _ in range(epochs):
+    for _ in range(eff_epochs):
         model.train()
-        opt.zero_grad(set_to_none=True)
-        outs = model(x_tr)
-        loss, _ = nested_autoencoder_loss(outs, cfg)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        opt.step()
-        losses.append(float(loss.detach().item()))
+        if use_v4_repair and len(x_tr) > batch_size:
+            perm = torch.randperm(len(x_tr), generator=gen).to(dev)
+            ep_losses: list[float] = []
+            for start in range(0, len(x_tr), batch_size):
+                idx = perm[start : start + batch_size]
+                if len(idx) < 4:
+                    continue
+                xb = x_tr[idx]
+                opt.zero_grad(set_to_none=True)
+                outs = model(xb)
+                loss, _ = nested_autoencoder_loss(outs, cfg)
+                # Soft-kNN cosine neighborhood distillation (tau=0.1)
+                sim_ref = outs["source"] @ outs["source"].T
+                mask_diag = torch.eye(len(xb), device=dev, dtype=torch.bool)
+                p_ref = F.softmax(sim_ref.masked_fill(mask_diag, -1e4) / 0.1, dim=-1)
+                kl_term = xb.new_zeros(())
+                for key in ("latent256", "latent128", "latent64"):
+                    sim_lat = (outs[key] @ outs[key].T).masked_fill(mask_diag, -1e4) / 0.1
+                    kl_term = kl_term + F.kl_div(F.log_softmax(sim_lat, dim=-1), p_ref, reduction="batchmean")
+                total_loss = loss + 0.35 * (kl_term / 3.0)
+                total_loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                opt.step()
+                ep_losses.append(float(total_loss.detach().item()))
+            losses.append(float(np.mean(ep_losses)) if ep_losses else 0.0)
+        else:
+            opt.zero_grad(set_to_none=True)
+            outs = model(x_tr)
+            loss, _ = nested_autoencoder_loss(outs, cfg)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+            losses.append(float(loss.detach().item()))
+
+        if x_va is not None:
+            model.eval()
+            with torch.no_grad():
+                v_outs = model(x_va)
+                v_loss, _ = nested_autoencoder_loss(v_outs, cfg)
+                v_val = float(v_loss.item())
+            if v_val < best_val_loss:
+                best_val_loss = v_val
+                best_state = copy.deepcopy(model.state_dict())
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
 
     model.eval()
     with torch.no_grad():
@@ -434,6 +549,7 @@ def train_nested_ae_latents_v3(
     return {
         "schema": "atlas.nested-ae-receipt.v3",
         "device": str(dev),
+        "spectralWarmstart": use_v4_repair,
         "initialLoss": round(losses[0], 6),
         "finalLoss": round(losses[-1], 6),
         "evalMetrics": eval_metrics,
@@ -683,4 +799,592 @@ def fit_hmm_and_optional_gru_from_traces_v3(
         "gruFinalLoss": gru_final_loss,
         "fsmAuthorityPreserved": True,
         "canonicalAuthority": False,
+    }
+
+
+V4_STATUS_ENUM: frozenset[str] = frozenset({
+    "PROVEN",
+    "EXECUTED_WITH_HITS",
+    "ZERO_HITS",
+    "BLOCKED",
+    "NOT_EXECUTED",
+    "FAILED",
+})
+
+
+def write_json_exclusive_v4(path: Path, payload: Mapping[str, Any]) -> str:
+    """Writes JSON using exclusive create (`x` mode) so sealed receipts are never overwritten."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    serialized = json.dumps(payload, indent=2) + "\n"
+    raw = serialized.encode("utf-8")
+    with open(target, "xb") as fh:
+        fh.write(raw)
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def build_candidate_ordinal_map_v4(
+    cohort_rows: Sequence[Mapping[str, Any]],
+    corpus_revision: str,
+) -> dict[str, Any]:
+    """Builds a deterministic CandidateOrdinalMapV1-compatible ledger for a cohort."""
+    if not cohort_rows:
+        raise ValueError("COHORT_ROWS_REQUIRED")
+    ordered = sorted(
+        cohort_rows,
+        key=lambda r: (
+            str(r.get("relative_path") or ""),
+            int(r.get("line_start") or 0),
+            str(r.get("source_id") or ""),
+        ),
+    )
+    entries = [
+        {
+            "candidateOrdinal": idx,
+            "sourceId": str(r.get("source_id") or ""),
+            "relativePath": str(r.get("relative_path") or ""),
+            "contentHash": str(r.get("content_hash") or ""),
+            "domain": str(r.get("domain") or ""),
+        }
+        for idx, r in enumerate(ordered)
+    ]
+    digest_payload = json.dumps(entries, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ordinal_digest = "sha256:" + hashlib.sha256(digest_payload).hexdigest()
+    return {
+        "schema": "atlas.candidate-ordinal-map.v1",
+        "corpusRevision": str(corpus_revision),
+        "count": len(entries),
+        "candidateOrdinalDigest": ordinal_digest,
+        "entries": entries,
+        "canonicalAuthority": False,
+    }
+
+
+def validate_sealed_receipt_lineage_v4(
+    receipt: Mapping[str, Any],
+    expected: Mapping[str, Any],
+    *,
+    required_hash_keys: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Validates runId, corpusRevision, candidateOrdinalDigest, inputArtifactHashes, and modelRevisions."""
+    mismatches: list[str] = []
+    for key in ("runId", "corpusRevision", "candidateOrdinalDigest"):
+        exp_val = expected.get(key)
+        got_val = receipt.get(key)
+        if not exp_val or got_val != exp_val:
+            mismatches.append(f"{key}:expected={exp_val}:got={got_val}")
+
+    exp_hashes = expected.get("inputArtifactHashes") or {}
+    got_hashes = receipt.get("inputArtifactHashes") or {}
+    keys_to_check = list(required_hash_keys) if required_hash_keys else list(exp_hashes.keys())
+    for hk in keys_to_check:
+        if hk not in exp_hashes or got_hashes.get(hk) != exp_hashes.get(hk):
+            mismatches.append(f"inputArtifactHashes.{hk}:expected={exp_hashes.get(hk)}:got={got_hashes.get(hk)}")
+
+    exp_mods = expected.get("modelRevisions") or {}
+    got_mods = receipt.get("modelRevisions") or {}
+    if exp_mods:
+        for mk, mv in exp_mods.items():
+            if got_mods.get(mk) != mv:
+                mismatches.append(f"modelRevisions.{mk}:expected={mv}:got={got_mods.get(mk)}")
+
+    if mismatches:
+        raise ValueError("SEALED_RECEIPT_LINEAGE_MISMATCH:" + ";".join(mismatches))
+    return {"valid": True, "mismatches": []}
+
+
+def extract_nonempty_ast_facts_v4(
+    ast_symbols_json: Any,
+    ast_imports_arr: Any,
+    ast_exports_arr: Any,
+    symbol_col: str = "",
+) -> dict[str, Any]:
+    """Extracts nonempty AST symbol names, imports, and exports from PG18 chunk metadata."""
+    sym_names: list[str] = []
+    seen: set[str] = set()
+    if symbol_col and str(symbol_col).strip():
+        s = str(symbol_col).strip()
+        seen.add(s)
+        sym_names.append(s)
+    if isinstance(ast_symbols_json, list):
+        for item in ast_symbols_json:
+            if isinstance(item, Mapping):
+                kind = str(item.get("kind") or "").lower()
+                name = str(item.get("name") or "").strip()
+                if name and kind != "import" and len(name) >= 2 and name not in seen:
+                    seen.add(name)
+                    sym_names.append(name)
+            elif isinstance(item, str) and item.strip() and item.strip() not in seen:
+                s = item.strip()
+                seen.add(s)
+                sym_names.append(s)
+
+    imports = [str(x).strip() for x in (ast_imports_arr or []) if str(x).strip()]
+    exports = [str(x).strip() for x in (ast_exports_arr or []) if str(x).strip()]
+    return {
+        "symbols": sym_names,
+        "symbolCount": len(sym_names),
+        "importCount": len(imports),
+        "exportCount": len(exports),
+        "hasNonemptySymbols": len(sym_names) > 0,
+        "hasNonemptyImports": len(imports) > 0,
+        "hasNonemptyExports": len(exports) > 0,
+    }
+
+
+def build_hmm_observations_from_events_v4(
+    event_rows: Sequence[Mapping[str, Any]],
+    *,
+    verified_outcome_packet_keys: set[str],
+    verified_ast_symbols_by_source_ref: Mapping[str, set[str]],
+    execution_receipts_by_ranked_list_id: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Builds HMM observations strictly from execution/AST/outcome receipts without fabricated channels."""
+    receipts_map = execution_receipts_by_ranked_list_id or {}
+    by_qh: dict[str, list[dict[str, Any]]] = {}
+    exposed_cnt = 0
+    non_exposed_cnt = 0
+    exact_sym_hits = 0
+
+    for row in event_rows:
+        qh = str(row.get("query_hash") or "unknown")
+        et = str(row.get("event_type") or "").strip().lower()
+        if et == "exposed":
+            exposed_cnt += 1
+        else:
+            non_exposed_cnt += 1
+
+        rl_id = row.get("ranked_list_id")
+        exec_rec = receipts_map.get(str(rl_id)) if rl_id else None
+        grant_auth = bool(exec_rec["grant_authorized"]) if exec_rec and "grant_authorized" in exec_rec else None
+        rev_valid = bool(exec_rec["revision_valid"]) if exec_rec and "revision_valid" in exec_rec else None
+        dom_prob = float(exec_rec["top_domain_prob"]) if exec_rec and exec_rec.get("top_domain_prob") is not None else None
+        cand_cnt = int(exec_rec["candidate_count"]) if exec_rec and exec_rec.get("candidate_count") is not None else None
+
+        q_text = str(row.get("query_text") or "")
+        q_tokens = {t.lower() for t in _TOKEN_RE.findall(q_text) if len(t) >= 3}
+        src_ref = str(row.get("source_ref") or "").replace("\\", "/")
+        ast_syms = {s.lower() for s in verified_ast_symbols_by_source_ref.get(src_ref, set()) if len(s) >= 3}
+        exact_sym = bool(q_tokens and ast_syms and (q_tokens & ast_syms))
+        if exact_sym:
+            exact_sym_hits += 1
+
+        pkt_key = str(row.get("packet_key") or "")
+        ev_sufficient = bool(et in ("accepted", "verified_outcome") and pkt_key and pkt_key in verified_outcome_packet_keys)
+
+        by_qh.setdefault(qh, []).append({
+            "grant_authorized": grant_auth,
+            "revision_valid": rev_valid,
+            "exact_symbol_hit": exact_sym,
+            "top_domain_prob": dom_prob,
+            "candidate_count": cand_cnt,
+            "evidence_sufficient": ev_sufficient,
+            "event_type": et,
+            "ranked_list_id": rl_id,
+        })
+
+    all_traces = list(by_qh.values())
+    qualified_traces: list[list[dict[str, Any]]] = []
+    for tr in all_traces:
+        if all(
+            step["grant_authorized"] is not None
+            and step["revision_valid"] is not None
+            and step["top_domain_prob"] is not None
+            and step["candidate_count"] is not None
+            for step in tr
+        ):
+            qualified_traces.append(tr)
+
+    qualified_multistep = sum(1 for tr in qualified_traces if len(tr) >= 2)
+    channel_avail = {
+        "grant_authorized": any(s["grant_authorized"] is not None for tr in all_traces for s in tr),
+        "revision_valid": any(s["revision_valid"] is not None for tr in all_traces for s in tr),
+        "top_domain_prob": any(s["top_domain_prob"] is not None for tr in all_traces for s in tr),
+        "candidate_count": any(s["candidate_count"] is not None for tr in all_traces for s in tr),
+        "exact_symbol_hit_from_ast": True,
+        "evidence_sufficient_from_outcomes": True,
+    }
+    return {
+        "schema": "atlas.hmm-observation-audit.v4",
+        "traceCount": len(all_traces),
+        "qualifiedTraceCount": len(qualified_traces),
+        "qualifiedMultiStepCount": qualified_multistep,
+        "unqualifiedTraceCount": len(all_traces) - len(qualified_traces),
+        "exposedEventCount": exposed_cnt,
+        "nonExposedEventCount": non_exposed_cnt,
+        "verifiedOutcomeCount": len(verified_outcome_packet_keys),
+        "exactSymbolHits": exact_sym_hits,
+        "channelAvailability": channel_avail,
+        "qualifiedTraces": qualified_traces,
+        "hmmFitStatus": "PROVEN" if qualified_traces else "BLOCKED_UNQUALIFIED_OBSERVATION_CHANNELS",
+        "gruStatus": "PROVEN" if qualified_multistep >= 50 else "BLOCKED_INSUFFICIENT_QUALIFIED_MULTISTEP_TRACES",
+        "canonicalAuthority": False,
+    }
+
+
+def compute_multiclass_classification_metrics_v4(
+    y_true: np.ndarray,
+    probs: np.ndarray,
+    class_names: Sequence[str],
+    *,
+    n_bins: int = 10,
+) -> dict[str, Any]:
+    """Computes accuracy, log loss, macro-F1, per-class recall, ECE, and multiclass Brier."""
+    from sklearn.metrics import accuracy_score, f1_score, log_loss, recall_score
+
+    y_arr = np.asarray(y_true, dtype=np.int64)
+    p_arr = np.clip(np.asarray(probs, dtype=np.float64), 1e-9, 1.0)
+    p_arr = p_arr / p_arr.sum(axis=1, keepdims=True)
+    n_classes = len(class_names)
+    preds = np.argmax(p_arr, axis=1)
+
+    acc = float(accuracy_score(y_arr, preds))
+    ll = float(log_loss(y_arr, p_arr, labels=list(range(n_classes))))
+    mf1 = float(f1_score(y_arr, preds, labels=list(range(n_classes)), average="macro", zero_division=0))
+    recalls = recall_score(y_arr, preds, labels=list(range(n_classes)), average=None, zero_division=0)
+
+    one_hot = np.eye(n_classes, dtype=np.float64)[y_arr]
+    brier = float(np.mean(np.sum((p_arr - one_hot) ** 2, axis=1)))
+
+    confs = np.max(p_arr, axis=1)
+    correct = (preds == y_arr).astype(np.float64)
+    bins = np.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    for b_idx in range(n_bins):
+        lo, hi = bins[b_idx], bins[b_idx + 1]
+        mask = (confs >= lo) & (confs <= hi if b_idx == n_bins - 1 else confs < hi)
+        if np.any(mask):
+            ece += (float(np.sum(mask)) / float(len(y_arr))) * abs(float(np.mean(correct[mask])) - float(np.mean(confs[mask])))
+
+    return {
+        "accuracy": round(acc, 4),
+        "logLoss": round(ll, 4),
+        "macroF1": round(mf1, 4),
+        "ece": round(ece, 4),
+        "multiclassBrier": round(brier, 4),
+        "perClassRecall": {str(class_names[i]): round(float(recalls[i]), 4) for i in range(n_classes)},
+    }
+
+
+def evaluate_leakage_free_grouped_ranking_v4(
+    group_ids: Sequence[str],
+    relevances: Sequence[float],
+    scores: Sequence[float],
+    *,
+    split_total_relevant_by_group: Mapping[str, int] | None = None,
+    k: int = 10,
+) -> dict[str, Any]:
+    """Grouped ranking metrics with pessimistic tie-breaking and split-total Recall@K."""
+    if not (len(group_ids) == len(relevances) == len(scores)) or not group_ids:
+        raise ValueError("INVALID_RANKING_EVAL_INPUTS")
+    by_group: dict[str, list[tuple[float, float, int]]] = {}
+    for idx, (gid, rel, sc) in enumerate(zip(group_ids, relevances, scores)):
+        by_group.setdefault(str(gid), []).append((float(sc), float(rel), idx))
+
+    mrrs: list[float] = []
+    recalls_split: list[float] = []
+    recalls_pool: list[float] = []
+    ndcgs: list[float] = []
+    zero_rel_groups = 0
+
+    for gid, items in by_group.items():
+        # Pessimistic tie-breaking: lower relevance first on exact score ties
+        ranked = sorted(items, key=lambda x: (-x[0], x[1], x[2]))[:k]
+        pool_pos = sum(1 for _, r, _ in items if r > 0.0)
+        split_pos = int(split_total_relevant_by_group[gid]) if split_total_relevant_by_group and gid in split_total_relevant_by_group else pool_pos
+        if split_pos == 0:
+            zero_rel_groups += 1
+            continue
+
+        rr = 0.0
+        hits = 0
+        dcg = 0.0
+        for rank_idx, (_, rel, _) in enumerate(ranked, start=1):
+            if rel > 0.0:
+                if rr == 0.0:
+                    rr = 1.0 / rank_idx
+                hits += 1
+            dcg += (2.0**rel - 1.0) / math.log2(rank_idx + 1.0)
+        ideal = sorted((r for _, r, _ in items), reverse=True)[:k]
+        idcg = sum((2.0**r - 1.0) / math.log2(i + 1.0) for i, r in enumerate(ideal, start=1))
+        mrrs.append(rr)
+        recalls_pool.append((hits / pool_pos) if pool_pos > 0 else 0.0)
+        recalls_split.append(hits / float(split_pos))
+        ndcgs.append((dcg / idcg) if idcg > 0 else 0.0)
+
+    n = float(max(1, len(mrrs)))
+    return {
+        "mrr": round(sum(mrrs) / n, 6) if mrrs else 0.0,
+        "recallAtKSplitTotal": round(sum(recalls_split) / n, 6) if recalls_split else 0.0,
+        "recallAtKPool": round(sum(recalls_pool) / n, 6) if recalls_pool else 0.0,
+        "ndcgAtK": round(sum(ndcgs) / n, 6) if ndcgs else 0.0,
+        "evaluatedGroupCount": len(mrrs),
+        "zeroRelevantGroupCount": zero_rel_groups,
+    }
+
+
+def run_cpu_ml_and_ranking_tournament_v4(
+    *,
+    train_texts: Sequence[str],
+    test_texts: Sequence[str],
+    train_vec768: np.ndarray,
+    test_vec768: np.ndarray,
+    train_dom: Sequence[int],
+    test_dom: Sequence[int],
+    x13_train: np.ndarray,
+    x13_test: np.ndarray,
+    r_train: Sequence[float],
+    r_test: Sequence[float],
+    g_train: Sequence[str],
+    g_test: Sequence[str],
+    anchor_ids_test: Sequence[str],
+    cand_ids_test: Sequence[str],
+    eg2_cos_test: Sequence[float],
+    four_head_probs_test: np.ndarray,
+    four_head_rel_test: Sequence[float],
+    fusion_probs_test: np.ndarray,
+    fusion_rel_test: Sequence[float],
+    class_names: Sequence[str],
+    split_total_relevant_by_group: Mapping[str, int] | None = None,
+) -> dict[str, Any]:
+    """Runs CPU baselines (NB, LogReg, PCA/SVD+LogReg, XGBClassifier, XGBRanker) vs neural challengers."""
+    from sklearn.decomposition import PCA, TruncatedSVD
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.naive_bayes import GaussianNB, MultinomialNB
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    import xgboost as xgb
+
+    for aid, cid in zip(anchor_ids_test, cand_ids_test):
+        if str(aid) == str(cid):
+            raise ValueError("SELF_MATCH_CANDIDATE_FORBIDDEN")
+
+    n_classes = len(class_names)
+    y_tr = np.asarray(train_dom, dtype=np.int64)
+    y_te = np.asarray(test_dom, dtype=np.int64)
+    x_tr_768 = np.asarray(train_vec768, dtype=np.float32)
+    x_te_768 = np.asarray(test_vec768, dtype=np.float32)
+
+    def _scatter_probs(clf_classes: np.ndarray, raw_probs: np.ndarray) -> np.ndarray:
+        out = np.full((len(raw_probs), n_classes), 1e-9, dtype=np.float64)
+        for col_i, cls_id in enumerate(clf_classes):
+            out[:, int(cls_id)] = raw_probs[:, col_i]
+        return out / out.sum(axis=1, keepdims=True)
+
+    cls_results: dict[str, Any] = {}
+
+    # 1. TF-IDF + MultinomialNB
+    tfidf = TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=3000, sublinear_tf=True)
+    x_tr_tf = tfidf.fit_transform(train_texts)
+    x_te_tf = tfidf.transform(test_texts)
+    mnb = MultinomialNB(alpha=0.5).fit(x_tr_tf, y_tr)
+    cls_results["tfidf_multinomial_nb"] = compute_multiclass_classification_metrics_v4(
+        y_te, _scatter_probs(mnb.classes_, mnb.predict_proba(x_te_tf)), class_names
+    )
+
+    # 2. EG2-768 GaussianNB
+    gnb = GaussianNB().fit(x_tr_768, y_tr)
+    cls_results["eg2_768_gaussian_nb"] = compute_multiclass_classification_metrics_v4(
+        y_te, _scatter_probs(gnb.classes_, gnb.predict_proba(x_te_768)), class_names
+    )
+
+    # 3. EG2-768 LogisticRegression
+    lr768 = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, random_state=42)).fit(x_tr_768, y_tr)
+    cls_results["eg2_768_logreg"] = compute_multiclass_classification_metrics_v4(
+        y_te, _scatter_probs(lr768.classes_, lr768.predict_proba(x_te_768)), class_names
+    )
+
+    # 4. Train-fitted PCA(64) + LogisticRegression
+    n_comp = min(64, max(2, min(x_tr_768.shape[0] - 1, x_tr_768.shape[1])))
+    pca = PCA(n_components=n_comp, random_state=42).fit(x_tr_768)
+    lr_pca = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, random_state=42)).fit(
+        pca.transform(x_tr_768), y_tr
+    )
+    cls_results["pca64_logreg"] = compute_multiclass_classification_metrics_v4(
+        y_te, _scatter_probs(lr_pca.classes_, lr_pca.predict_proba(pca.transform(x_te_768))), class_names
+    )
+
+    # 5. Train-fitted TruncatedSVD(64) + LogisticRegression
+    svd = TruncatedSVD(n_components=n_comp, random_state=42).fit(x_tr_768)
+    lr_svd = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, random_state=42)).fit(
+        svd.transform(x_tr_768), y_tr
+    )
+    cls_results["svd64_logreg"] = compute_multiclass_classification_metrics_v4(
+        y_te, _scatter_probs(lr_svd.classes_, lr_svd.predict_proba(svd.transform(x_te_768))), class_names
+    )
+
+    # 6. EG2-MRL128 XGBClassifier
+    mrl_tr_128 = slice_and_normalize_mrl_all_v1(x_tr_768)[128]
+    mrl_te_128 = slice_and_normalize_mrl_all_v1(x_te_768)[128]
+    present = np.unique(y_tr)
+    remap = {int(c): i for i, c in enumerate(present)}
+    xgb_clf = xgb.XGBClassifier(
+        objective="multi:softprob",
+        n_estimators=60,
+        max_depth=4,
+        learning_rate=0.15,
+        tree_method="hist",
+        random_state=42,
+        eval_metric="mlogloss",
+    )
+    xgb_clf.fit(mrl_tr_128, np.asarray([remap[int(c)] for c in y_tr], dtype=np.int64))
+    cls_results["eg2_mrl128_xgb_classifier"] = compute_multiclass_classification_metrics_v4(
+        y_te, _scatter_probs(present, xgb_clf.predict_proba(mrl_te_128)), class_names
+    )
+
+    # 7 & 8. Neural challengers
+    cls_results["four_head_v1_13d"] = compute_multiclass_classification_metrics_v4(y_te, four_head_probs_test, class_names)
+    cls_results["multi_input_fusion_v3_145d"] = compute_multiclass_classification_metrics_v4(
+        y_te, fusion_probs_test, class_names
+    )
+
+    # Ranking baselines on identical 13D V1 feature matrix
+    r_tr_bin = (np.asarray(r_train, dtype=np.float32) > 0.0).astype(np.int64)
+    lr_rank = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, random_state=42)).fit(x13_train, r_tr_bin)
+    lr_rank_scores = lr_rank.predict_proba(x13_test)[:, 1].tolist()
+
+    # Contiguous group ids for XGBRanker
+    tr_g_order: list[str] = []
+    tr_g_sizes: list[int] = []
+    prev_g = None
+    for g in g_train:
+        gs = str(g)
+        if gs != prev_g:
+            tr_g_order.append(gs)
+            tr_g_sizes.append(1)
+            prev_g = gs
+        else:
+            tr_g_sizes[-1] += 1
+    r_tr_int = np.clip(np.rint(np.asarray(r_train, dtype=np.float32) * 4.0), 0, 4).astype(np.int64)
+    xgb_ranker = xgb.XGBRanker(
+        objective="rank:ndcg",
+        n_estimators=80,
+        max_depth=4,
+        learning_rate=0.1,
+        tree_method="hist",
+        random_state=42,
+    )
+    xgb_ranker.fit(x13_train, r_tr_int, group=tr_g_sizes)
+    xgb_rank_scores = xgb_ranker.predict(x13_test).tolist()
+
+    rank_results = {
+        "raw_eg2_768_cosine": evaluate_leakage_free_grouped_ranking_v4(
+            g_test, r_test, eg2_cos_test, split_total_relevant_by_group=split_total_relevant_by_group
+        ),
+        "cpu_logistic_13d": evaluate_leakage_free_grouped_ranking_v4(
+            g_test, r_test, lr_rank_scores, split_total_relevant_by_group=split_total_relevant_by_group
+        ),
+        "cpu_xgb_ranker_13d": evaluate_leakage_free_grouped_ranking_v4(
+            g_test, r_test, xgb_rank_scores, split_total_relevant_by_group=split_total_relevant_by_group
+        ),
+        "four_head_v1_13d": evaluate_leakage_free_grouped_ranking_v4(
+            g_test, r_test, four_head_rel_test, split_total_relevant_by_group=split_total_relevant_by_group
+        ),
+        "multi_input_fusion_v3_145d": evaluate_leakage_free_grouped_ranking_v4(
+            g_test, r_test, fusion_rel_test, split_total_relevant_by_group=split_total_relevant_by_group
+        ),
+    }
+
+    return {
+        "schema": "atlas.cpu-ml-and-ranking-tournament.v4",
+        "selfMatchesExcluded": True,
+        "v1FeatureContractPreserved": True,
+        "domainClassification": cls_results,
+        "groupedRanking": rank_results,
+        "v3TenGroupAudit": {
+            "priorSelfMatchIncluded": True,
+            "priorOboOverlapUsedOracleDomainEquality": True,
+            "relevanceLabelProvenance": "WEAK_STRUCTURAL_SAME_FILE_AND_DOMAIN_PROXY_NOT_HUMAN_GOLD",
+            "promotionDecision": "NOT_ADMITTED_SMALL_COHORT_AND_PROXY_LABELS",
+        },
+        "canonicalAuthority": False,
+        "promotionEligible": False,
+    }
+
+
+def compare_mrl_pca_svd_nested_ae_v4(
+    x_train_768: np.ndarray,
+    x_val_768: np.ndarray | None,
+    x_test_768: np.ndarray,
+    *,
+    device: str = "cpu",
+    save_path: Path | None = None,
+    k: int = 10,
+) -> dict[str, Any]:
+    """Compares Native EG2 MRL, train-fitted PCA, TruncatedSVD, V3 cold AE, and repaired V4 Nested AE on held-out test."""
+    from sklearn.decomposition import PCA, TruncatedSVD
+
+    x_tr = np.asarray(x_train_768, dtype=np.float32)
+    x_te = np.asarray(x_test_768, dtype=np.float32)
+    x_tr = x_tr / np.maximum(1e-8, np.linalg.norm(x_tr, axis=1, keepdims=True))
+    x_te = x_te / np.maximum(1e-8, np.linalg.norm(x_te, axis=1, keepdims=True))
+    k_eff = min(k, max(1, len(x_te) - 1))
+
+    # 1. Native EG2 MRL
+    mrl_te = slice_and_normalize_mrl_all_v1(x_te)
+    mrl_64 = x_te[:, :64].copy()
+    mrl_64 /= np.maximum(1e-8, np.linalg.norm(mrl_64, axis=1, keepdims=True))
+    native_mrl = {
+        "512": round(knn_recall(x_te, mrl_te[512], k_eff), 6),
+        "256": round(knn_recall(x_te, mrl_te[256], k_eff), 6),
+        "128": round(knn_recall(x_te, mrl_te[128], k_eff), 6),
+        "64": round(knn_recall(x_te, mrl_64, k_eff), 6),
+    }
+
+    # 2 & 3. Train-fitted PCA and TruncatedSVD
+    pca_metrics: dict[str, Any] = {}
+    svd_metrics: dict[str, Any] = {}
+    max_comp = max(2, min(x_tr.shape[0] - 1, x_tr.shape[1]))
+    for dim in (256, 128, 64):
+        c_dim = min(dim, max_comp)
+        pca = PCA(n_components=c_dim, random_state=42).fit(x_tr)
+        z_pca = pca.transform(x_te).astype(np.float32)
+        z_pca /= np.maximum(1e-8, np.linalg.norm(z_pca, axis=1, keepdims=True))
+        rec_pca = pca.inverse_transform(pca.transform(x_te)).astype(np.float32)
+        rec_pca /= np.maximum(1e-8, np.linalg.norm(rec_pca, axis=1, keepdims=True))
+        pca_metrics[str(dim)] = {
+            "effectiveDim": c_dim,
+            "knnRecall": round(knn_recall(x_te, z_pca, k_eff), 6),
+            "reconCosine": round(float(np.mean(np.sum(x_te * rec_pca, axis=1))), 6),
+        }
+
+        svd = TruncatedSVD(n_components=c_dim, random_state=42).fit(x_tr)
+        z_svd = svd.transform(x_te).astype(np.float32)
+        z_svd /= np.maximum(1e-8, np.linalg.norm(z_svd, axis=1, keepdims=True))
+        rec_svd = svd.inverse_transform(svd.transform(x_te)).astype(np.float32)
+        rec_svd /= np.maximum(1e-8, np.linalg.norm(rec_svd, axis=1, keepdims=True))
+        svd_metrics[str(dim)] = {
+            "effectiveDim": c_dim,
+            "knnRecall": round(knn_recall(x_te, z_svd, k_eff), 6),
+            "reconCosine": round(float(np.mean(np.sum(x_te * rec_svd, axis=1))), 6),
+        }
+
+    # 4. Cold-init V3 baseline (45 epochs, no spectral warm-start)
+    v3_cold = train_nested_ae_latents_v3(
+        x_tr, x_te, device=device, epochs=45, spectral_warmstart=False, save_path=None
+    )
+
+    # 5. Repaired V4 Nested AE (SVD warm-start + soft-kNN KL + val early-stop, evaluated strictly on held-out test)
+    v4_repaired = train_nested_ae_latents_v3(
+        x_tr, x_te, vectors_768_val=x_val_768, device=device, epochs=110, spectral_warmstart=True, save_path=save_path
+    )
+
+    return {
+        "schema": "atlas.mrl-pca-svd-nested-ae-comparison.v4",
+        "heldOutIndependent": True,
+        "testRows": int(len(x_te)),
+        "k": k_eff,
+        "nativeEg2MrlKnnRecall": native_mrl,
+        "pca": pca_metrics,
+        "truncatedSvd": svd_metrics,
+        "nestedAeV3ColdBaseline": v3_cold["evalMetrics"],
+        "nestedAeV4Repaired": v4_repaired["evalMetrics"],
+        "repairedReceipt": {
+            "initialLoss": v4_repaired["initialLoss"],
+            "finalLoss": v4_repaired["finalLoss"],
+            "safetensorsPath": v4_repaired["safetensorsPath"],
+        },
+        "canonicalAuthority": False,
+        "promotionEligible": False,
     }

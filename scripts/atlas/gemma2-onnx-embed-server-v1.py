@@ -26,9 +26,26 @@ from typing import List
 
 import numpy as np
 import onnxruntime as ort
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from tokenizers import Tokenizer
+
+try:
+    from eg2_serving_contract_v1 import (
+        ALLOWED_MRL_DIMS,
+        NATIVE_EMBED_DIM,
+        build_runtime_artifact_manifest_v1,
+        normalize_and_slice_mrl_v1,
+        validate_context_budget_v1,
+    )
+except ImportError:
+    from scripts.atlas.eg2_serving_contract_v1 import (
+        ALLOWED_MRL_DIMS,
+        NATIVE_EMBED_DIM,
+        build_runtime_artifact_manifest_v1,
+        normalize_and_slice_mrl_v1,
+        validate_context_budget_v1,
+    )
 
 MODEL_DIR = Path(os.environ.get("GEMMA2_ONNX_DIR", "/models/embeddinggemma2/onnx-q8"))
 MODEL_FILE = Path(os.environ.get("GEMMA2_ONNX_FILE", str(MODEL_DIR / "onnx" / "model_quantized.onnx")))
@@ -44,11 +61,14 @@ TRT_CACHE_DIR = os.environ.get("ORT_TRT_CACHE_DIR", "/tmp/trt-rtx-cache")
 MAX_BATCH = int(os.environ.get("GEMMA2_MAX_BATCH", "32"))
 MAX_CHARS = int(os.environ.get("GEMMA2_MAX_CHARS", "8000"))
 MAX_TOKENS = int(os.environ.get("GEMMA2_MAX_TOKENS", "512"))
-REPORT_ARTIFACT_HASHES = os.environ.get("GEMMA2_REPORT_ARTIFACT_HASHES", "0") == "1"
+REJECT_OVER_CONTEXT = os.environ.get("GEMMA2_REJECT_OVER_CONTEXT", "0") == "1"
+MAX_PADDED_TOKENS = int(os.environ.get("GEMMA2_MAX_PADDED_TOKENS", "0"))
+SESSION_ACQUIRE_TIMEOUT_SEC = float(os.environ.get("GEMMA2_SESSION_ACQUIRE_TIMEOUT_SEC", "30.0"))
+REPORT_ARTIFACT_HASHES = os.environ.get("GEMMA2_REPORT_ARTIFACT_HASHES", "1") == "1"
 # One value per worker process, so a client can tell that the same process served a whole run.
 INSTANCE_ID = uuid.uuid4().hex
-ALLOWED_DIMS = (768, 512, 256, 128)
-NATIVE_DIM = 768
+ALLOWED_DIMS = ALLOWED_MRL_DIMS
+NATIVE_DIM = NATIVE_EMBED_DIM
 MODEL_ID = os.environ.get("GEMMA2_MODEL_ID", "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx")
 
 _session_pool: queue.Queue[ort.InferenceSession] = queue.Queue(maxsize=ORT_WORKERS)
@@ -60,23 +80,14 @@ _load_error: str | None = None
 _artifacts: dict | None = None
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(8 * 1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _hash_artifacts() -> dict:
     """Digests of the files this process is about to load (EPContext engines sit beside the model)."""
-    return {
-        "model_file_sha256": _file_sha256(MODEL_FILE),
-        "tokenizer_sha256": _file_sha256(TOKENIZER_FILE),
-        "engines": [
-            {"name": p.name, "sha256": _file_sha256(p)} for p in sorted(MODEL_FILE.parent.glob("*.engine"))
-        ],
-    }
+    return build_runtime_artifact_manifest_v1(
+        model_root=MODEL_DIR,
+        model_file=MODEL_FILE,
+        tokenizer_file=TOKENIZER_FILE,
+        engine_files=MODEL_FILE.parent.glob("*.engine"),
+    )
 
 
 @asynccontextmanager
@@ -229,6 +240,9 @@ _load()
 class EmbedRequest(BaseModel):
     texts: List[str] = Field(min_length=1)
     dims: List[int] = Field(default_factory=lambda: [NATIVE_DIM])
+    reject_over_context: bool | None = None
+    expected_artifact_manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expected_instance_id: str | None = Field(default=None, min_length=1, max_length=128)
 
     @field_validator("texts")
     @classmethod
@@ -307,6 +321,7 @@ def health() -> dict:
         "ort_profile_prefix": ORT_PROFILE_PREFIX or None,
         "instance_id": INSTANCE_ID,
         "artifacts": _artifacts,
+        "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
         "trt_rtx_target": TRT_RTX_TARGET_VERSION,
         "trt_rtx_installed_version": ep_pkg_version,
         "ep_package_version": ep_pkg_version,
@@ -318,6 +333,10 @@ def health() -> dict:
         "dims": list(ALLOWED_DIMS),
         "max_batch": MAX_BATCH,
         "max_tokens": MAX_TOKENS,
+        "reject_over_context_default": REJECT_OVER_CONTEXT,
+        "max_padded_tokens": MAX_PADDED_TOKENS or None,
+        "text_only_execution": True,
+        "multimodal_encoders_wired": False,
         "ownership": "EXPERIMENT",
         "load_error": _load_error,
     }
@@ -333,6 +352,7 @@ def tokenize(req: TokenizeRequest) -> dict:
     return {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
+        "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
         "count": len(req.texts),
         "max_tokens": MAX_TOKENS,
         "token_counts": token_counts,
@@ -345,7 +365,29 @@ def tokenize(req: TokenizeRequest) -> dict:
 def embed(req: EmbedRequest) -> dict:
     if _tokenizer is None or _load_error is not None:
         raise HTTPException(status_code=503, detail=_load_error or "model not loaded")
+    artifact_digest = _artifacts.get("manifest_sha256") if _artifacts else None
+    if req.expected_artifact_manifest_sha256 is not None and req.expected_artifact_manifest_sha256 != artifact_digest:
+        raise HTTPException(status_code=409, detail="EG2_WORKER_ARTIFACT_MANIFEST_MISMATCH")
+    if req.expected_instance_id is not None and req.expected_instance_id != INSTANCE_ID:
+        raise HTTPException(status_code=409, detail="EG2_WORKER_INSTANCE_MISMATCH")
+    if req.reject_over_context is True and _count_tokenizer is None:
+        raise HTTPException(status_code=503, detail="EG2_TOKEN_COUNT_UNAVAILABLE")
     t0 = time.perf_counter()
+    reject_over = REJECT_OVER_CONTEXT if req.reject_over_context is None else bool(req.reject_over_context)
+    raw_counts = [len(e.ids) for e in _count_tokenizer.encode_batch(req.texts)] if _count_tokenizer is not None else None
+    if raw_counts is not None:
+        try:
+            budget = validate_context_budget_v1(
+                raw_counts,
+                max_tokens=MAX_TOKENS,
+                reject_over_context=reject_over,
+                max_padded_tokens=MAX_PADDED_TOKENS or None,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    else:
+        budget = {"tokenCounts": [], "overContextIndices": []}
+
     encs = _tokenizer.encode_batch(req.texts)
     truncated_indices = [i for i, e in enumerate(encs) if getattr(e, "overflowing", None)]
     width = max(len(e.ids) for e in encs)
@@ -362,33 +404,61 @@ def embed(req: EmbedRequest) -> dict:
         "video_features": empty,
         "audio_features": empty,
     }
-    sess = _session_pool.get()
+    try:
+        sess = _session_pool.get(timeout=SESSION_ACQUIRE_TIMEOUT_SEC)
+    except queue.Empty as exc:
+        raise HTTPException(status_code=503, detail="ONNX_SESSION_POOL_TIMEOUT") from exc
     try:
         out = sess.run(["sentence_embedding"], feeds)[0]
     finally:
         _session_pool.put(sess)
-    base = out.astype(np.float32)
-    if not np.isfinite(base).all():
-        raise HTTPException(status_code=500, detail="non-finite embedding")
-    result = {str(d): _mrl(base, d).tolist() for d in req.dims}
+    try:
+        sliced = normalize_and_slice_mrl_v1(out.astype(np.float32), req.dims)
+    except ValueError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    result = {k: v.tolist() for k, v in sliced.items()}
     return {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
+        "artifact_manifest_sha256": artifact_digest,
+        "input_sha256": [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in req.texts],
         "count": len(req.texts),
         "dims": req.dims,
         "max_tokens": MAX_TOKENS,
+        "token_counts": budget["tokenCounts"],
         "truncated_count": len(truncated_indices),
         "truncated_indices": truncated_indices,
+        "text_only_execution": True,
         "embeddings": result,
         "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1),
     }
 
 
+_uvicorn_server = None
+
+
+@app.post("/shutdown")
+def shutdown(request: Request):
+    """Gracefully stop a local worker so lifespan finalizes ORT profiles."""
+    if os.environ.get("GEMMA2_ALLOW_LOCAL_SHUTDOWN", "0") != "1":
+        raise HTTPException(status_code=403, detail="local shutdown disabled")
+    client_host = request.client.host if request.client else None
+    if client_host not in ("127.0.0.1", "::1", "localhost"):
+        raise HTTPException(status_code=403, detail="loopback only")
+    if _uvicorn_server is None:
+        raise HTTPException(status_code=409, detail="server handle unavailable")
+    _uvicorn_server.should_exit = True
+    return {"status": "shutting_down", "instance_id": INSTANCE_ID}
+
+
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(
+    config = uvicorn.Config(
         app,
         host=os.environ.get("HOST", "0.0.0.0"),
         port=int(os.environ.get("PORT", "8094")),
+        timeout_keep_alive=int(os.environ.get("UVICORN_TIMEOUT_KEEP_ALIVE", "120")),
     )
+    _uvicorn_server = uvicorn.Server(config)
+    _uvicorn_server.run()

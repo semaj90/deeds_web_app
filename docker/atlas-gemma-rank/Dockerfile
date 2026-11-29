@@ -35,11 +35,11 @@ RUN python -m pip install --upgrade pip==26.2.1 --break-system-packages \
     tokenizers \
   && python -m pip check
 
-# Only the service file is copied. It does not import atlas_compute (that package is the
-# neural-decoder's dependency, not this service's) -- confirmed by reading
-# atlas_gemma_rank_service.py's own imports before writing this COPY line.
 COPY python/atlas_gemma_rank_service.py /app/python/atlas_gemma_rank_service.py
+COPY python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py \
+     python/atlas_graph_runtime/hypersphere_isoquant4_helpers_v1.py \
+     /app/python/atlas_graph_runtime/
 
 EXPOSE 8122
 
-CMD ["python", "/app/python/atlas_gemma_rank_service.py"]
+CMD ["python", "-m", "python.atlas_gemma_rank_service"]

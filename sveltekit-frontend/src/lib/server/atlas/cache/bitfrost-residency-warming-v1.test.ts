@@ -25,18 +25,27 @@ import {
 /** Minimal in-memory fake covering only the ioredis surface this module uses. */
 class FakeRedis {
   strings = new Map<string, string>();
+  expiries = new Map<string, number>();
+  nowMs = 0;
   zsets = new Map<string, Map<string, number>>();
   failGet = false;
   failSet = false;
 
   async get(key: string): Promise<string | null> {
     if (this.failGet) throw new Error('FAKE_REDIS_GET_FAILURE');
+    const expiresAt = this.expiries.get(key);
+    if (expiresAt !== undefined && expiresAt <= this.nowMs) {
+      this.strings.delete(key);
+      this.expiries.delete(key);
+      return null;
+    }
     return this.strings.get(key) ?? null;
   }
 
-  async set(key: string, value: string, _ex: 'EX', _ttl: number): Promise<'OK'> {
+  async set(key: string, value: string, _ex: 'EX', ttl: number): Promise<'OK'> {
     if (this.failSet) throw new Error('FAKE_REDIS_SET_FAILURE');
     this.strings.set(key, value);
+    this.expiries.set(key, this.nowMs + ttl * 1000);
     return 'OK';
   }
 
@@ -398,6 +407,34 @@ describe('getOrWarmCacheAsideV1', () => {
     expect(result.value).toEqual({ v: 'fresh' });
     expect(redis.strings.has('k')).toBe(false);
   });
+
+  it('coalesces simultaneous misses for the same Redis client and key', async () => {
+    const redis = new FakeRedis();
+    let reconstructions = 0;
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => { release = resolve; });
+    const reconstruct = async () => {
+      reconstructions += 1;
+      await blocked;
+      return { value: 'canonical' };
+    };
+    const first = getOrWarmCacheAsideV1(
+      redis as unknown as Redis, 'same-key', reconstruct,
+      (v) => JSON.stringify(v), (raw) => JSON.parse(raw), 60,
+    );
+    const second = getOrWarmCacheAsideV1(
+      redis as unknown as Redis, 'same-key', reconstruct,
+      (v) => JSON.stringify(v), (raw) => JSON.parse(raw), 60,
+    );
+    setTimeout(release, 0);
+    const [a, b] = await Promise.all([first, second]);
+
+    expect(reconstructions).toBe(1);
+    expect([a.source, b.source].sort()).toEqual(['coalesced', 'reconstructed']);
+    expect(a.value).toEqual({ value: 'canonical' });
+    expect(b.value).toEqual({ value: 'canonical' });
+    expect(redis.strings.get('same-key')).toBe(JSON.stringify({ value: 'canonical' }));
+  });
 });
 
 describe('executeBucketWarmPlanV1', () => {
@@ -636,5 +673,39 @@ describe('ACE packet v3 BitFrost cache owner', () => {
       embedAllowedPacketKeys: new Set([packet.identity.packet_key]),
     });
     expect(result).toEqual({ status: 'MISS', cacheKey, reason: 'IDENTITY_MISMATCH:packetRevision' });
+  });
+
+  it('expires an admitted packet at its Redis TTL', async () => {
+    const redis = new FakeRedis();
+    const packet = makeCurrentAcePacketV3();
+    const cacheIdentity = cacheIdentityForPacket(packet);
+    const allowed = new Set([packet.identity.packet_key]);
+    const write = await writeAcePacketV3ToBitfrostV1(redis as unknown as Redis, {
+      packet, cacheIdentity, embedAllowedPacketKeys: allowed, ttlSeconds: 1,
+    });
+    expect(write.status).toBe('WRITTEN');
+
+    redis.nowMs = 1_001;
+    const read = await readAcePacketV3FromBitfrostV1(redis as unknown as Redis, {
+      cacheIdentity, expected: expectationForPacket(packet), embedAllowedPacketKeys: allowed,
+    });
+    expect(read.status).toBe('MISS');
+    if (read.status === 'MISS') expect(read.reason).toBe('CACHE_EMPTY');
+  });
+
+  it('rechecks packet authorization on a hit so a revoked grant cannot reuse a warm entry', async () => {
+    const redis = new FakeRedis();
+    const packet = makeCurrentAcePacketV3();
+    const cacheIdentity = cacheIdentityForPacket(packet);
+    const write = await writeAcePacketV3ToBitfrostV1(redis as unknown as Redis, {
+      packet, cacheIdentity, embedAllowedPacketKeys: new Set([packet.identity.packet_key]),
+    });
+    expect(write.status).toBe('WRITTEN');
+
+    const afterRevocation = await readAcePacketV3FromBitfrostV1(redis as unknown as Redis, {
+      cacheIdentity, expected: expectationForPacket(packet), embedAllowedPacketKeys: new Set(),
+    });
+    expect(afterRevocation.status).toBe('BLOCKED');
+    if (afterRevocation.status === 'BLOCKED') expect(afterRevocation.reason).toBe('PACKET_NOT_EMBED_ALLOWED');
   });
 });

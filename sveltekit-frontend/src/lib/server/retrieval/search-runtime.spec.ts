@@ -35,6 +35,13 @@ const { mockReadKagCodeHyperedgesV1, mockResolveKagPacketBindingsV1 } = vi.hoist
 const { mockExecuteGraphV2BoundedTraversalV1 } = vi.hoisted(() => ({
   mockExecuteGraphV2BoundedTraversalV1: vi.fn(),
 }));
+const { mockResolveEg2MrlProjectionBinding } = vi.hoisted(() => ({
+  mockResolveEg2MrlProjectionBinding: vi.fn(),
+}));
+
+vi.mock('../representations/representation-registry-service.js', () => ({
+  resolveEg2MrlProjectionBinding: mockResolveEg2MrlProjectionBinding,
+}));
 
 vi.mock('./retrieve-candidates.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./retrieve-candidates.js')>();
@@ -148,6 +155,8 @@ describe('search runtime bridge', () => {
   });
 
   it('uses the receipt adapter and binds its diagnostics to the task and requested revisions', async () => {
+    const projectionRevision = `sha256:${'b'.repeat(64)}`;
+    mockResolveEg2MrlProjectionBinding.mockResolvedValueOnce({ projectionRevision });
     mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({
       candidates: [],
       laneReceipts: [{ lane: 'bm25', logicalLane: 'lexical', status: 'empty', hitCount: 0, elapsedMs: 3, deadlineMs: 5000 }],
@@ -159,9 +168,10 @@ describe('search runtime bridge', () => {
       workspaceId,
       workspaceRevision: 'sha256:workspace',
       sourceRevision: 'sha256:source',
-      representationId: 'semantic_768',
+      representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
       representationRevision: 1,
       topK: 1,
+      filters: { pathPrefixes: ['src/'], includeGenerated: false, includeLegacy: false },
     }, {
       runId: 'run-1',
       taskId: 'task-1',
@@ -173,13 +183,15 @@ describe('search runtime bridge', () => {
         workspaceId,
         workspaceRevision: 'sha256:workspace',
         repositoryIds: ['repository-1'],
-        allowedSourceRefs: ['src/example.ts'],
+        allowedSourceRefs: ['src/example.ts', 'other/example.ts'],
         authorityRef: 'fixture-grant-1',
       },
     });
 
     expect(mockRetrieveAllCandidatesWithReceipts).toHaveBeenCalledOnce();
     expect(mockRetrieveAllCandidatesWithReceipts.mock.calls[0]?.[3]).toEqual(expect.objectContaining({
+      includeVectorLanes: false,
+      includeGoDenseLane: true,
       goRetrievalContext: expect.objectContaining({
         requestId: 'run-1:go-retrieval',
         taskId: 'task-1',
@@ -187,10 +199,12 @@ describe('search runtime bridge', () => {
         workspaceId,
         workspaceRevision: 'sha256:workspace',
         sourceRevision: 'sha256:source',
-        representationId: 'semantic_768',
+        representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
         representationRevision: 1,
         embeddingModelId: 'embeddinggemma2-fixture',
         embeddingModelRevision: `sha256:${'a'.repeat(64)}`,
+        allowedSourceRefs: ['src/example.ts'],
+        projectionRevision,
       }),
     }));
     expect(mockRetrieveAllCandidates).not.toHaveBeenCalled();
@@ -203,7 +217,7 @@ describe('search runtime bridge', () => {
         workspaceId,
         workspaceRevision: 'sha256:workspace',
         sourceRevision: 'sha256:source',
-        representationId: 'semantic_768',
+        representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
         representationRevision: 1,
         bindingStatus: 'complete',
         authorizationBindingStatus: 'validated_actor_grant',

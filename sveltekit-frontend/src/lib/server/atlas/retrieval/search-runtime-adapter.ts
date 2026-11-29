@@ -58,8 +58,11 @@ export interface AtlasSearchRequest {
   caseId?: string;
   filters?: Record<string, unknown>;
   traceId?: string;
+  workspaceId?: string;
   workspaceRevision?: string;
   sourceRevision?: string;
+  representationId?: string;
+  representationRevision?: number;
   /** Enable bounded graph expansion after fusion. Default false. */
   withGraphExpansion?: boolean;
 }
@@ -358,8 +361,11 @@ export function createAtlasSearchAdapter(config?: {
         topK: req.topK ?? RETRIEVAL_LIMITS.defaultTopKPerLane,
         userId: req.userId ?? config?.userId,
         caseId: req.caseId ?? config?.caseId,
+        workspaceId: req.workspaceId,
         workspaceRevision: req.workspaceRevision,
         sourceRevision: req.sourceRevision,
+        representationId: req.representationId,
+        representationRevision: req.representationRevision,
         filters: SearchMetadataFilterSchema.parse(req.filters ?? {}),
         spanContext: req.traceId ? { traceId: req.traceId } : undefined,
       };

@@ -8,11 +8,11 @@
     },
     "onnx/model.onnx_data": {
       "sizeBytes": 1084170240,
-      "sha256": "compute_stream"
+      "sha256": "9fd452bfc6916e5a92f080f8dada35598ca4512b21c65897d4c5974d5f9630a2"
     },
     "tokenizer.json": {
       "sizeBytes": 32170510,
-      "sha256": "compute_stream"
+      "sha256": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4"
     },
     "tokenizer_config.json": {
       "sizeBytes": 1599,

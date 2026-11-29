@@ -57,6 +57,8 @@ const GrantActionSchema = z.discriminatedUnion('action', [
 		workspaceId: z.string().uuid(),
 		repositoryId: z.string().trim().min(1).max(256),
 		sourceRefs: z.array(z.string().min(1).max(2048)).min(1).max(500),
+		taskId: z.string().trim().min(1).max(256).optional(),
+		operationScope: z.literal('EG2_CANONICAL_EMBEDDING_WRITE').optional(),
 		expiresAt: z.string().datetime().optional(),
 	}).strict(),
 	z.object({
@@ -100,6 +102,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			return json({ success: false, action: 'revoke', grantRevision: input.grantRevision, error: 'GRANT_LEDGER_UNAVAILABLE', writesPerformed: false }, { status: 503 });
 		}
 	}
+	const targetActorId = input.actorId === 'self' ? String(locals.user.id) : input.actorId;
+	if (Boolean(input.taskId) !== Boolean(input.operationScope)) {
+		return json({ success: false, action: 'grant', grantRevision: null, error: 'TASK_AND_OPERATION_SCOPE_MUST_BE_PAIRED', writesPerformed: false }, { status: 400 });
+	}
 
 	const authority = await resolveTrustedWorkspaceAuthorityV1().catch(() => ({ status: 'UNAVAILABLE' as const }));
 	if (authority.status !== 'TRUSTED') {
@@ -131,6 +137,39 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	try {
 		await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
 		inTransaction = true;
+		const principals = await client.query(
+			`SELECT
+				 EXISTS (SELECT 1 FROM public.users WHERE id::text = $1 AND is_active IS TRUE) AS actor_active,
+				 EXISTS (SELECT 1 FROM public.users WHERE id::text = $2 AND is_active IS TRUE
+				   AND role::text IN ('admin', 'superadmin')) AS issuer_active_admin`,
+			[targetActorId, String(locals.user.id)],
+		);
+		if (principals.rows[0]?.actor_active !== true || principals.rows[0]?.issuer_active_admin !== true) {
+			await client.query('ROLLBACK');
+			inTransaction = false;
+			return json({ success: false, action: 'grant', grantRevision: null, error: 'GRANT_ACTOR_OR_ISSUER_NOT_ACTIVE', writesPerformed: false }, { status: 403 });
+		}
+		if (input.operationScope === 'EG2_CANONICAL_EMBEDDING_WRITE') {
+			const scopeColumns = await client.query(
+				`SELECT count(*)::int AS present
+				 FROM information_schema.columns
+				 WHERE table_schema = 'public'
+				   AND table_name = 'atlas_actor_workspace_source_grants_v1'
+				   AND column_name = ANY($1::text[])`,
+				[['task_id', 'operation_scope']],
+			);
+			if (scopeColumns.rows[0]?.present !== 2) {
+				await client.query('ROLLBACK');
+				inTransaction = false;
+				return json({ success: false, action: 'grant', grantRevision: null, error: 'TASK_SCOPED_GRANT_SCHEMA_UNAVAILABLE', writesPerformed: false }, { status: 503 });
+			}
+			const task = await client.query('SELECT task_id FROM public.kanban_tasks WHERE task_id = $1 LIMIT 1', [input.taskId]);
+			if (task.rowCount !== 1) {
+				await client.query('ROLLBACK');
+				inTransaction = false;
+				return json({ success: false, action: 'grant', grantRevision: null, error: 'TASK_NOT_FOUND', writesPerformed: false }, { status: 404 });
+			}
+		}
 		const workspace = await client.query('SELECT id FROM public.workspaces WHERE id = $1 LIMIT 1', [input.workspaceId]);
 		if (workspace.rowCount !== 1) {
 			await client.query('ROLLBACK');
@@ -156,22 +195,35 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const grantRevision = `sha256:${canonicalSha256V1({
 			schema: 'atlas.actor-workspace-source-grant-revision.v1',
 			nonce: randomUUID(),
-			actorId: input.actorId,
+			actorId: targetActorId,
 			workspaceId: input.workspaceId,
 			workspaceRevision: authority.workspaceRevision,
 			repositoryId: input.repositoryId,
 			permittedSourceRefs: sourceRefs,
+			taskId: input.taskId ?? null,
+			operationScope: input.operationScope ?? null,
 			issuedBy: String(locals.user.id),
 			issuedAt,
 			expiresAt: input.expiresAt ?? null,
 		})}`;
-		await client.query(
-			`INSERT INTO public.atlas_actor_workspace_source_grants_v1
-			 (actor_id, actor_type, workspace_id, workspace_revision, repository_id,
-			  permitted_source_refs, grant_revision, status, issued_by, issued_at, expires_at)
-			 VALUES ($1, 'USER', $2, $3, $4, $5::text[], $6, 'GRANTED', $7, $8::timestamptz, $9::timestamptz)`,
-			[input.actorId, input.workspaceId, authority.workspaceRevision, input.repositoryId, sourceRefs, grantRevision, String(locals.user.id), issuedAt, input.expiresAt ?? null],
-		);
+		if (input.operationScope === 'EG2_CANONICAL_EMBEDDING_WRITE') {
+			await client.query(
+				`INSERT INTO public.atlas_actor_workspace_source_grants_v1
+				 (actor_id, actor_type, workspace_id, workspace_revision, repository_id,
+				  permitted_source_refs, grant_revision, status, issued_by, issued_at, expires_at,
+				  task_id, operation_scope)
+				 VALUES ($1, 'USER', $2, $3, $4, $5::text[], $6, 'GRANTED', $7, $8::timestamptz, $9::timestamptz, $10, $11)`,
+				[targetActorId, input.workspaceId, authority.workspaceRevision, input.repositoryId, sourceRefs, grantRevision, String(locals.user.id), issuedAt, input.expiresAt ?? null, input.taskId, input.operationScope],
+			);
+		} else {
+			await client.query(
+				`INSERT INTO public.atlas_actor_workspace_source_grants_v1
+				 (actor_id, actor_type, workspace_id, workspace_revision, repository_id,
+				  permitted_source_refs, grant_revision, status, issued_by, issued_at, expires_at)
+				 VALUES ($1, 'USER', $2, $3, $4, $5::text[], $6, 'GRANTED', $7, $8::timestamptz, $9::timestamptz)`,
+				[targetActorId, input.workspaceId, authority.workspaceRevision, input.repositoryId, sourceRefs, grantRevision, String(locals.user.id), issuedAt, input.expiresAt ?? null],
+			);
+		}
 		await client.query('COMMIT');
 		inTransaction = false;
 		return json({ success: true, action: 'grant', grantRevision, error: null, writesPerformed: true });

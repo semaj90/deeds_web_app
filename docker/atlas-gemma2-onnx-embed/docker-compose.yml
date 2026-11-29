@@ -17,4 +17,5 @@ services:
       ORT_WORKERS: "4"
       ORT_INTRA_THREADS: "4"
       GEMMA2_MAX_TOKENS: "1024"
+      GEMMA2_REPORT_ARTIFACT_HASHES: "1"
     restart: unless-stopped

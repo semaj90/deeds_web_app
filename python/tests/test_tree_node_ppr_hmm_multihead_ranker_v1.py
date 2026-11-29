@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +14,9 @@ from python.atlas_gemma_rank_service import (
 )
 from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     ATLAS_RANK_FEATURE_NAMES_V1,
+    ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
     assemble_13d_candidate_features_v1,
+    atlas_rank_feature_schema_sha256_v1,
     encode_tree_nodes_graphsage_v1,
     evaluate_grouped_ranking_metrics_v1,
     fit_cognitive_hmm_from_traces_v1,
@@ -85,12 +89,21 @@ def test_cognitive_hmm_routing_and_four_head_ranker_onnx_export(tmp_path: Path) 
     assert no_export["finalLoss"] < no_export["initialLoss"]
 
     with_export = train_and_export_four_head_ranker_v1(
-        x, dom, rel, unk, act, synthetic_only=False, allow_export=True, export_dir=tmp_path / "ranker"
+        x, dom, rel, unk, act, synthetic_only=False, allow_export=True, export_dir=tmp_path / "ranker",
+        embedding_representation_id="eg2_fixture_v1", embedding_model_revision="sha256:" + "a" * 64,
     )
     assert with_export["exported"] is True
     assert Path(with_export["safetensorsPath"]).exists()
     assert Path(with_export["onnxPath"]).exists()
     assert with_export["onnxParityMaxAbsDiff"] < 1e-4
+    from safetensors import safe_open
+    with safe_open(with_export["safetensorsPath"], framework="pt", device="cpu") as handle:
+        metadata = handle.metadata() or {}
+    assert metadata["atlas.artifact_schema"] == "atlas.four-head-ranker.v1"
+    assert metadata["atlas.feature_schema_revision"] == ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1
+    assert metadata["atlas.feature_schema_sha256"] == atlas_rank_feature_schema_sha256_v1()
+    assert metadata["atlas.embedding_representation_id"] == "eg2_fixture_v1"
+    assert metadata["atlas.embedding_model_revision"] == "sha256:" + "a" * 64
 
 
 def test_13d_feature_contract_and_grouped_metrics_and_no_leakage() -> None:
@@ -167,6 +180,79 @@ def test_fastapi_rank_features_shadow_endpoint() -> None:
     with pytest.raises(HTTPException) as exc_info:
         rank_features(bad_req)
     assert exc_info.value.status_code == 422
+
+
+def test_fastapi_rank_features_checks_checkpoint_and_embedding_recipe(tmp_path: Path, monkeypatch) -> None:
+    from httpx import ASGITransport, AsyncClient
+    from safetensors.torch import save_file
+    import torch
+
+    from python.atlas_gemma_rank_service import app
+    from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import FourHeadAtlasRankerV1
+
+    model = FourHeadAtlasRankerV1(13, num_domains=11)
+    with torch.no_grad():
+        for parameter in model.parameters():
+            parameter.zero_()
+        model.domain_head.bias[10] = 1.0
+        model.relevance_head.bias[0] = 0.75
+        model.recommendation_head.bias[2] = 1.0
+    artifact = tmp_path / "ranker.safetensors"
+    save_file(model.state_dict(), str(artifact), metadata={
+        "atlas.artifact_schema": "atlas.four-head-ranker.v1",
+        "atlas.feature_schema_revision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        "atlas.feature_schema_sha256": atlas_rank_feature_schema_sha256_v1(),
+        "atlas.embedding_representation_id": "eg2-fixture",
+        "atlas.embedding_model_revision": "recipe-a",
+    })
+    digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    monkeypatch.setenv("ATLAS_FOUR_HEAD_SAFETENSORS", str(artifact))
+    monkeypatch.setenv("ATLAS_FOUR_HEAD_SHA256", "0" * 64)
+    monkeypatch.setenv("ATLAS_FOUR_HEAD_REPRESENTATION_ID", "eg2-fixture")
+    monkeypatch.setenv("ATLAS_FOUR_HEAD_EMBEDDING_MODEL_REVISION", "recipe-a")
+    payload = {
+        "task_id": "task_smoke",
+        "feature_revision": "atlas-rank-features-v1",
+        "representation_id": "eg2-fixture",
+        "embedding_model_revision": "recipe-a",
+        "candidates": [{"chunk_id": "c1", "tree_node_id": "tn1", "features": [0.0] * 13}],
+    }
+    async def exercise_route():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            bad_checkpoint = await client.post("/v1/rank-features", json=payload)
+            assert bad_checkpoint.status_code == 503
+            assert bad_checkpoint.json()["detail"] == "FOUR_HEAD_ARTIFACT_UNAVAILABLE"
+            monkeypatch.setenv("ATLAS_FOUR_HEAD_SHA256", digest)
+            bad_recipe = await client.post("/v1/rank-features", json={**payload, "embedding_model_revision": "recipe-b"})
+            assert bad_recipe.status_code == 422
+            assert bad_recipe.json()["detail"] == "FOUR_HEAD_EMBEDDING_RECIPE_MISMATCH"
+            valid = await client.post("/v1/rank-features", json=payload)
+            assert valid.status_code == 200
+            save_file(model.state_dict(), str(artifact), metadata={
+                "atlas.artifact_schema": "atlas.four-head-ranker.v1",
+                "atlas.feature_schema_revision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+                "atlas.feature_schema_sha256": atlas_rank_feature_schema_sha256_v1(),
+                "atlas.embedding_representation_id": "eg2-other-fixture",
+                "atlas.embedding_model_revision": "recipe-a",
+            })
+            monkeypatch.setenv("ATLAS_FOUR_HEAD_SHA256", hashlib.sha256(artifact.read_bytes()).hexdigest())
+            identity_mismatch = await client.post("/v1/rank-features", json=payload)
+            assert identity_mismatch.status_code == 503
+            assert identity_mismatch.json()["detail"] == "FOUR_HEAD_ARTIFACT_UNAVAILABLE"
+            return valid
+
+    response = asyncio.run(exercise_route())
+    assert response.status_code == 200
+    result = response.json()
+    assert result["rankHeadTrained"] and result["shadowOnly"]
+    assert not result["rankingQualityProven"] and not result["canonicalAuthority"]
+    assert result["weightsSha256"] == digest and result["inferenceProvider"] == "PyTorchCPU"
+    assert result["featureSchemaRevision"] == ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1
+    assert result["featureSchemaSha256"] == atlas_rank_feature_schema_sha256_v1()
+    assert result["results"] == [{
+        "chunk_id": "c1", "tree_node_id": "tn1", "relevance_score": 0.75,
+        "unknown_prob": 0.5, "top_domain_idx": 10, "recommended_action_idx": 2,
+    }]
 
 
 def test_trained_hmm_belief_update_and_multibatch_onnx_parity(tmp_path: Path) -> None:

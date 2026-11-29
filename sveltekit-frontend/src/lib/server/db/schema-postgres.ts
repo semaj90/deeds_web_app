@@ -4826,6 +4826,27 @@ export const codebaseChunkIndex = pgTable('codebase_chunk_index', {
 	fileContentHashIdx: index('idx_codebase_chunk_index_file_content_hash').on(table.sourceRef, table.fileContentHash),
 }));
 
+/** EmbeddingGemma 2 challenger embeddings keyed by (source_id, representation_id, model_revision).
+ * Matches drizzle/manual/20261128_codebase_chunk_eg2_recipe_pk.sql (apply via reviewed migrate, not push). */
+export const codebaseChunkEg2Embeddings = pgTable('codebase_chunk_eg2_embeddings', {
+	sourceId: uuid('source_id').notNull(),
+	relativePath: text('relative_path').notNull(),
+	domain: varchar('domain'),
+	contentHash: text('content_hash'),
+	representationId: text('representation_id').notNull().default('embeddinggemma2-q8-challenger'),
+	modelRevision: text('model_revision').notNull(),
+	embedding: halfvec('embedding', { dimensions: 768 }).notNull(),
+	inputSha256: text('input_sha256'),
+	inputTruncated: boolean('input_truncated').notNull().default(false),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
+}, (table) => ({
+	pk: primaryKey({
+		name: 'codebase_chunk_eg2_embeddings_pkey',
+		columns: [table.sourceId, table.representationId, table.modelRevision],
+	}),
+	domainIdx: index('codebase_chunk_eg2_embeddings_domain_idx').on(table.domain),
+}));
+
 /** Cluster-level LLM summaries — one row per (repo_id, gpu_cluster) pair */
 export const clusterSummaries = pgTable('cluster_summaries', {
 	id: uuid('id').default(sql`gen_random_uuid()`).primaryKey().notNull(),

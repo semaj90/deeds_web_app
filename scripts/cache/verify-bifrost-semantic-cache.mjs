@@ -69,7 +69,7 @@ async function main() {
     for (let i = 0; i < top10.length; i += 2) {
       const qh = top10[i];
       const score = parseFloat(top10[i + 1]).toFixed(4);
-      const pkt = await redis.get(`bifrost:sem:packet:${qh}`);
+      const pkt = await redis.get(`bifrost:sem:query:${qh}`);
       const fid = pkt ? (JSON.parse(pkt).feature_id ?? '?') : 'NOT FOUND';
       console.log(`    ${score}  ${qh.slice(0, 12)}…  feature=${fid}`);
       if (!pkt) fail++;
@@ -118,7 +118,7 @@ async function main() {
   // 7. TTL sanity — packet key should survive at least an hour
   const sampleQh = await redis.zrevrangebyscore('bifrost:sem:reward:zset', '+inf', '-inf', 'LIMIT', 0, 1);
   if (sampleQh.length > 0) {
-    const ttl = await redis.ttl(`bifrost:sem:packet:${sampleQh[0]}`);
+    const ttl = await redis.ttl(`bifrost:sem:query:${sampleQh[0]}`);
     if (ttl > 3600) {
       console.log(`  [✓] packet TTL healthy: ${ttl}s (~${Math.round(ttl/3600)}h remaining)`);
       pass++;
