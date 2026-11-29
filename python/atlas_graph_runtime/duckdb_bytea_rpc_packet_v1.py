@@ -25,7 +25,10 @@ import zlib
 from pathlib import Path
 from typing import Any
 
-import pyarrow.ipc as ipc
+try:
+    import pyarrow.ipc as ipc
+except ImportError:
+    ipc = None  # type: ignore[assignment]
 
 try:
     import lz4.frame as _lz4_frame  # type: ignore
@@ -146,6 +149,8 @@ def query_duckdb_arrow_bytea_alignment_v1(
     limit: int = 16,
 ) -> dict[str, Any]:
     """Align Arrow FeatureMatrix rows with encoded BYTEA/BLOB RPC packets in DuckDB."""
+    if ipc is None:
+        raise RuntimeError("RPC_ARROW_CODEC_UNAVAILABLE")
     table = ipc.open_file(str(arrow_path)).read_all()
     chunk_ids = table["chunk_id"].to_pylist()[:limit]
     source_refs = table["source_ref"].to_pylist()[:limit]

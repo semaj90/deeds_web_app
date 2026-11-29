@@ -90,6 +90,11 @@ export function embedEvidenceTextViaEg2WorkerV1(input: {
 	return call((id) => ({ id, op: 'text', input }));
 }
 
+/** Model loads started inside the worker thread. */
+export function readEg2OnnxWorkerStatsV1(): Promise<{ runtimeLoadCount: number }> {
+	return call((id) => ({ id, op: 'stats' }));
+}
+
 /** Test and shutdown hook: terminates the worker and rejects anything still in flight. */
 export async function shutdownEg2OnnxWorkerV1(): Promise<void> {
 	const current = worker;

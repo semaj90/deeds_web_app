@@ -13,6 +13,7 @@ import {
 	matchingProfileNamesV1,
 	recipeFromCompileReceiptV1,
 	validateWorkerHealthV1,
+	validateGpuLeaseV1,
 	verifyGpuRunV1,
 } from './eg2-reembed-batch-v1.mjs';
 
@@ -127,6 +128,22 @@ test('worker must be strict, profiled and loaded from the recipe files', () => {
 		[{ ort_profile_prefix: null }, /PROFILING_NOT_ENABLED/],
 	];
 	for (const [patch, expected] of refused) assert.throws(() => check(patch), expected);
+});
+
+test('GPU work requires the one active lease and its matching owner', () => {
+	const lease = {
+		schema: 'atlas.gpu-vram-lease.v1', status: 'GPU_LEASE_GRANTED', owner: 'eg2-index-task',
+		admissionState: 'VERIFIED_STOPPED', freeMiBAtGrant: 6200, minFreeMiB: 2000,
+		grantedAt: '2026-11-29T12:00:00.000Z',
+	};
+	assert.deepEqual(validateGpuLeaseV1(lease, { expectedOwner: 'eg2-index-task' }), {
+		owner: 'eg2-index-task', grantedAt: lease.grantedAt, freeMiBAtGrant: 6200,
+	});
+	assert.throws(() => validateGpuLeaseV1({ ...lease, status: 'RELEASED' }, { expectedOwner: lease.owner }), /LEASE_NOT_ACTIVE/);
+	assert.throws(() => validateGpuLeaseV1(lease, { expectedOwner: 'other-task' }), /OWNER_MISMATCH/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, admissionState: 'UNKNOWN' }, { expectedOwner: lease.owner }), /ADMISSION_UNVERIFIED/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, freeMiBAtGrant: 1999 }, { expectedOwner: lease.owner }), /VRAM_FLOOR_NOT_MET/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, grantedAt: 'bad-time' }, { expectedOwner: lease.owner }), /TIMESTAMP_INVALID/);
 });
 
 test('a run is accepted only on its own later profile with enough RTX-only events', () => {

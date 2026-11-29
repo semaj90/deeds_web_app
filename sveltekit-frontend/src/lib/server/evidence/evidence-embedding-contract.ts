@@ -26,7 +26,7 @@ export interface EvidenceEmbeddingProvenance {
   /** SHA-256 of the full GGUF/model artifact, verified by the producer (never caller-asserted labels such as ':latest'). */
   modelArtifactSha256: string;
   modelReceipt: {
-    provider: 'llama-server' | 'ollama' | 'cpu';
+    provider: 'llama-server' | 'ollama' | 'cpu' | 'CPUExecutionProvider' | 'NvTensorRTRTXExecutionProvider';
     artifactIdentityBound: boolean;
     dimensionBound: boolean;
     runtimeReady: boolean;

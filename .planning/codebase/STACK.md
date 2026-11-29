@@ -70,7 +70,7 @@
 - `amqplib` 0.10.9 - RabbitMQ
 - `@aws-sdk/client-s3` 3.1121.0, `minio` ^7 - SeaweedFS S3
 - `ollama` ^0.6, `@ai-sdk/openai-compatible`, `ai` 6.0.190, `@langchain/openai`, `@langchain/ollama` - LLM/embedding clients
-- `onnxruntime-web`/`-node` 1.29.0, `@huggingface/transformers` 4.2.0 - client/browser inference (`static/ort/`, `static/gemma4_e2b_onnx/`)
+- `onnxruntime-web`/`-node` 1.29.0, `@huggingface/transformers` 4.2.0 - client/browser inference (`static/ort/`, `static/gemma4_e2b_onnx/`); `onnxruntime-node` is also used server-side, e.g. `src/lib/server/evidence/embeddinggemma2-onnx-image-v1.ts` (EmbeddingGemma 2 text, vision, audio), `src/lib/server/embedding/onnx-embed.ts`, `src/lib/server/ai/onnx-server.ts`
 
 **Infrastructure:**
 - `@opentelemetry/*` - tracing/metrics

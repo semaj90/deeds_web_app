@@ -7,8 +7,24 @@
 param(
   [string]$Receipt = '.tmp/review/eg2-rtx-ep-context-20261127/receipt.json',
   [string]$ReceiptSha256 = 'b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de',
-  [string]$ProfileDirName = "eg2-rtx-18094-$(Get-Date -Format 'yyyyMMddTHHmmss')"
+  [string]$ProfileDirName = "eg2-rtx-18094-$(Get-Date -Format 'yyyyMMddTHHmmss')",
+  # Measured 2026-11-28: batch 8 at 512 tokens took about 1,971 MiB of GPU memory; this keeps ~500 MiB spare.
+  [ValidateRange(2500, 8192)]
+  [int]$MinFreeVramMiB = 2500,
+  # Must match the owner recorded in the shared GPU lease issued by the existing lifecycle owner.
+  [string]$GpuLeaseOwner = '',
+  # Run the preflight and print settings without starting the worker or running inference.
+  [switch]$ValidateOnly
 )
+
+# Text-only EG2 lane: Python TensorRT-RTX wheel in .venv-eg2-gpu. It is separate from the in-app
+# onnxruntime-node (CPU) multimodal adapter and from the CPU q8 container on :8094.
+# A matching lease from the shared GPU lifecycle owner is required before the worker can start.
+# EmbeddingGemma 2 supports longer inputs, but this profile is fixed at 512 tokens: the EG2 builder
+# requires 512, and a different limit changes some vectors, so it needs a new recipe revision and proof.
+$ContextTokens = 512
+$BatchSize = 8
+$EnvironmentPath = '.venv-eg2-gpu\Scripts\python.exe'
 
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
@@ -31,16 +47,63 @@ foreach ($a in $receipt.artifacts) {
 $listener = Get-NetTCPConnection -LocalPort 18094 -State Listen -ErrorAction SilentlyContinue
 if ($listener) { throw "REFUSED: :18094 already listening (pid $($listener.OwningProcess)); stop it through the documented procedure first" }
 
-# 4. Receipt-matched configuration
+# 4. This lane's own Python environment must carry the TensorRT-RTX wheel
+$python = Join-Path $root $EnvironmentPath
+if (-not (Test-Path $python)) { throw "REFUSED: missing $EnvironmentPath" }
+$wheel = & $python -I -c "import importlib.metadata as m; print(m.version('onnxruntime-ep-nv-tensorrt-rtx-cu13'), m.version('onnxruntime'))"
+if ($LASTEXITCODE -ne 0) { throw 'REFUSED: TensorRT-RTX wheel or onnxruntime missing from .venv-eg2-gpu' }
+# The server imports `python.atlas_graph_runtime...`, which needs the repo root on the import path.
+$env:PYTHONPATH = $root
+& $python -c "import python.atlas_graph_runtime.duckdb_bytea_rpc_packet_v1"
+if ($LASTEXITCODE -ne 0) { throw 'REFUSED: server RPC packet module cannot be imported from .venv-eg2-gpu' }
+
+# 5. Require the existing shared GPU lease; free VRAM alone is not admission.
+if ([string]::IsNullOrWhiteSpace($GpuLeaseOwner)) { throw 'REFUSED: EG2_GPU_LEASE_OWNER_REQUIRED' }
+$gpuLeasePath = Join-Path $root '.tmp\atlas\gpu-vram-lease.json'
+if (-not (Test-Path $gpuLeasePath)) { throw 'REFUSED: EG2_GPU_LEASE_UNAVAILABLE' }
+$leaseValidator = @'
+import { readFileSync } from "node:fs";
+import { validateGpuLeaseV1 } from "./scripts/atlas/lib/eg2-reembed-batch-v1.mjs";
+try {
+  const lease = JSON.parse(readFileSync(process.argv[1], "utf8"));
+  const result = validateGpuLeaseV1(lease, { expectedOwner: process.argv[2] });
+  process.stdout.write(JSON.stringify(result));
+} catch (error) {
+  process.stderr.write(String(error?.message ?? error));
+  process.exitCode = 2;
+}
+'@
+$leaseSummaryJson = & node --input-type=module -e $leaseValidator $gpuLeasePath $GpuLeaseOwner
+if ($LASTEXITCODE -ne 0) { throw "REFUSED: EG2_GPU_LEASE_INVALID $leaseSummaryJson" }
+$leaseSummary = $leaseSummaryJson | ConvertFrom-Json
+
+# 6. GPU memory floor (read-only query; lease is independently required above)
+$freeText = (& nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | Select-Object -First 1)
+$freeVramMiB = 0
+if (-not [int]::TryParse("$freeText".Trim(), [ref]$freeVramMiB)) { throw 'REFUSED: free GPU memory unreadable' }
+if ($freeVramMiB -lt $MinFreeVramMiB) { throw "REFUSED: free GPU memory $freeVramMiB MiB below floor $MinFreeVramMiB MiB" }
+
+# 6. Receipt-matched configuration
 $profileDir = Join-Path $root ".tmp\review\$ProfileDirName"
-New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+
+# Do not inherit settings from the multimodal bridge or an earlier shell.
+foreach ($name in 'GEMMA2_MULTIMODAL_TRT_RTX_ENABLED', 'GEMMA2_MULTIMODAL_RPC_TOKEN', 'GEMMA2_MULTIMODAL_ONNX_DIR', 'GEMMA2_MULTIMODAL_MODEL_ID', 'GEMMA2_MULTIMODAL_MODEL_REVISION', 'ORT_DISABLE_GRAPH_OPTIMIZATION') {
+  Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+}
+
+# Memory limits: one session, batch 8, at most 8 x 512 padded tokens per request.
+$env:GEMMA2_MAX_BATCH = "$BatchSize"
+$env:GEMMA2_MAX_PADDED_TOKENS = "$($BatchSize * $ContextTokens)"
+$env:GEMMA2_MAX_CHARS = '8000'
+$env:GEMMA2_REJECT_OVER_CONTEXT = '0'
+$env:ORT_INTRA_THREADS = '4'
 
 $env:HOST = '127.0.0.1'
 $env:PORT = '18094'
 $env:GEMMA2_ONNX_DIR = Join-Path $root 'models\embeddinggemma2\onnx-q8'
 $env:GEMMA2_ONNX_FILE = Join-Path $root '.tmp\review\eg2-rtx-ep-context-20261127\model_trt_ctx.onnx'
 $env:GEMMA2_MODEL_ID = 'onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx'
-$env:GEMMA2_MAX_TOKENS = '1024'
+$env:GEMMA2_MAX_TOKENS = "$ContextTokens"
 $env:ORT_PROVIDER_MODE = 'trt_rtx'
 $env:ORT_FALLBACK_TO_CPU = '0'
 $env:ORT_WORKERS = '1'
@@ -48,5 +111,12 @@ $env:GEMMA2_REPORT_ARTIFACT_HASHES = '1'
 $env:ORT_TRT_CACHE_DIR = Join-Path $root '.tmp\review\eg2-rtx-ep-context-20261127\trt_cache'
 $env:ORT_PROFILE_PREFIX = Join-Path $profileDir 'prof'
 
-Write-Output "LAUNCH receipt_ok artifacts_ok profile_prefix=$($env:ORT_PROFILE_PREFIX)"
-& (Join-Path $root '.venv-eg2-gpu\Scripts\python.exe') (Join-Path $root 'scripts\atlas\gemma2-onnx-embed-server-v1.py')
+$summary = "receipt_ok artifacts_ok lease_owner=$($leaseSummary.owner) lease_granted_at=$($leaseSummary.grantedAt) wheel_ort=[$wheel] context_tokens=$ContextTokens max_batch=$BatchSize max_padded_tokens=$($env:GEMMA2_MAX_PADDED_TOKENS) free_vram_mib=$freeVramMiB floor_mib=$MinFreeVramMiB"
+if ($ValidateOnly) {
+  Write-Output "VALIDATE_ONLY $summary worker_started=false"
+  return
+}
+
+New-Item -ItemType Directory -Path $profileDir -Force | Out-Null
+Write-Output "LAUNCH $summary profile_prefix=$($env:ORT_PROFILE_PREFIX)"
+& $python (Join-Path $root 'scripts\atlas\gemma2-onnx-embed-server-v1.py')

@@ -217,6 +217,25 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
 	};
 }
 
+/** Validate the single shared GPU lease before any EG2 worker request is sent. */
+export function validateGpuLeaseV1(lease, { expectedOwner }) {
+	if (lease?.schema !== 'atlas.gpu-vram-lease.v1' || lease.status !== 'GPU_LEASE_GRANTED') {
+		throw new Error('EG2_GPU_LEASE_NOT_ACTIVE');
+	}
+	if (typeof expectedOwner !== 'string' || !expectedOwner.trim() || lease.owner !== expectedOwner.trim()) {
+		throw new Error('EG2_GPU_LEASE_OWNER_MISMATCH');
+	}
+	if (lease.admissionState !== 'VERIFIED_STOPPED') throw new Error('EG2_GPU_LEASE_ADMISSION_UNVERIFIED');
+	if (!Number.isFinite(lease.freeMiBAtGrant) || !Number.isFinite(lease.minFreeMiB) ||
+		lease.minFreeMiB <= 0 || lease.freeMiBAtGrant < lease.minFreeMiB) {
+		throw new Error('EG2_GPU_LEASE_VRAM_FLOOR_NOT_MET');
+	}
+	if (typeof lease.grantedAt !== 'string' || !Number.isFinite(Date.parse(lease.grantedAt))) {
+		throw new Error('EG2_GPU_LEASE_TIMESTAMP_INVALID');
+	}
+	return { owner: lease.owner, grantedAt: lease.grantedAt, freeMiBAtGrant: lease.freeMiBAtGrant };
+}
+
 /** ORT uses this name for its startup placeholder and finalized profile. */
 export function matchingProfileNamesV1(names, prefixBase) {
 	return names.filter((name) => name.startsWith(`${prefixBase}_`) &&

@@ -1,69 +1,95 @@
 /**
- * Valkey/Redis Centroid LRU TTL Cache Client (SEM768-TP-05).
+ * Valkey/Redis cache for revision-addressed centroid artifact references.
  *
- * Implements Cache-Aside pattern for spherical/Euclidean KMeans centroids.
- * Namespace schema: atlas:centroid:v1:<embeddingSpaceId>:<modelSnapshotHash>:<clusterId>
- * Enforces explicit TTL (default 7 days = 604,800s) and volatile-lru/allkeys-lru bounds.
- *
- * Invariants:
- * - Cache writes occur strictly AFTER PostgreSQL commits.
- * - Cache misses recompute from PostgreSQL; cache loss never corrupts identity.
- * - Vector must be 768-D finite float array.
- * - Strictly forbidden from caching KV cache, hidden reasoning, or bulk unquantized tensors.
+ * Numerical centroid vectors remain in the durable artifact store. Valkey holds only
+ * the artifact reference, its checksum, and the identity needed to reject stale reads.
+ * This module is a cache adapter, not an authority or artifact writer.
  */
 import { centroidCacheDescriptorV1 } from './atlas-retrieval-identity-guard-v1.mjs';
 
 export const DEFAULT_CENTROID_TTL_SECONDS = 604800; // 7 days
+const SHA256_HEX = /^[a-f0-9]{64}$/i;
 
-export function deriveCentroidCacheKey(input) {
-  const descriptor = centroidCacheDescriptorV1(input);
-  return descriptor.cacheKey;
+function checkedArtifactReference(artifactRef, artifactChecksum) {
+  if (typeof artifactRef !== 'string' || !artifactRef.trim() || artifactRef.length > 2048) {
+    throw new Error('CENTROID_ARTIFACT_REFERENCE_INVALID');
+  }
+  if (typeof artifactChecksum !== 'string' || !SHA256_HEX.test(artifactChecksum)) {
+    throw new Error('CENTROID_ARTIFACT_CHECKSUM_INVALID');
+  }
+  return { artifactRef: artifactRef.trim(), artifactChecksum: artifactChecksum.toLowerCase() };
 }
 
-export async function getCachedCentroid(redisClient, input) {
+function checkedTtl(ttlSeconds) {
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > DEFAULT_CENTROID_TTL_SECONDS) {
+    throw new Error('CENTROID_CACHE_TTL_OUT_OF_BOUNDS');
+  }
+  return ttlSeconds;
+}
+
+export function deriveCentroidCacheKey(input) {
+  return centroidCacheDescriptorV1(input).cacheKey;
+}
+
+export async function getCachedCentroidReference(redisClient, input) {
   const descriptor = centroidCacheDescriptorV1(input);
   const raw = await redisClient.get(descriptor.cacheKey);
   if (!raw) return null;
 
   try {
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.centroid) || parsed.centroid.length !== input.embedding.dimension) {
+    const artifact = checkedArtifactReference(parsed.artifactRef, parsed.artifactChecksum);
+    if (parsed.schema !== 'atlas.cached-centroid-reference.v1'
+      || parsed.cacheKey !== descriptor.cacheKey
+      || parsed.embeddingSpaceId !== descriptor.embeddingSpaceId
+      || parsed.clusterId !== descriptor.clusterId
+      || parsed.clusterSnapshotRevision !== descriptor.clusterSnapshotRevision
+      || parsed.clusterManifestChecksum !== descriptor.clusterManifestChecksum
+      || !Number.isSafeInteger(parsed.ttlSeconds)
+      || parsed.ttlSeconds < 1
+      || parsed.ttlSeconds > DEFAULT_CENTROID_TTL_SECONDS) {
       return null;
     }
-    return {
-      descriptor,
-      centroid: parsed.centroid,
-      cachedAt: parsed.cachedAt,
-      modelRevision: parsed.modelRevision,
-    };
+    return { descriptor, ...artifact, ttlSeconds: parsed.ttlSeconds, cachedAt: parsed.cachedAt };
   } catch {
     return null;
   }
 }
 
-export async function setCachedCentroid(redisClient, input, centroid, ttlSeconds = DEFAULT_CENTROID_TTL_SECONDS) {
+export async function setCachedCentroidReference(
+  redisClient,
+  input,
+  artifactRef,
+  artifactChecksum,
+  ttlSeconds = DEFAULT_CENTROID_TTL_SECONDS,
+) {
   const descriptor = centroidCacheDescriptorV1(input);
-
-  if (!Array.isArray(centroid) || centroid.length !== input.embedding.dimension) {
-    throw new Error(`INVALID_CENTROID_DIMENSION: expected ${input.embedding.dimension}, got ${centroid?.length}`);
-  }
-  if (!centroid.every(Number.isFinite)) {
-    throw new Error('NON_FINITE_CENTROID_VALUES');
-  }
-
+  const artifact = checkedArtifactReference(artifactRef, artifactChecksum);
+  const ttl = checkedTtl(ttlSeconds);
   const payload = JSON.stringify({
-    schema: 'atlas.cached-centroid.v1',
+    schema: 'atlas.cached-centroid-reference.v1',
     cacheKey: descriptor.cacheKey,
     embeddingSpaceId: descriptor.embeddingSpaceId,
+    taxonomyRevision: descriptor.taxonomyRevision,
+    clusterSnapshotRevision: descriptor.clusterSnapshotRevision,
+    clusterManifestChecksum: descriptor.clusterManifestChecksum,
     clusterId: descriptor.clusterId,
-    dimension: centroid.length,
-    centroid,
+    ...artifact,
     cachedAt: new Date().toISOString(),
-    ttlSeconds,
+    ttlSeconds: ttl,
   });
 
-  await redisClient.set(descriptor.cacheKey, payload, 'EX', ttlSeconds);
+  await redisClient.set(descriptor.cacheKey, payload, 'EX', ttl);
   return descriptor.cacheKey;
+}
+
+/** Old vector APIs fail closed so a legacy caller cannot put centroid tensors in Valkey. */
+export async function getCachedCentroid() {
+  return null;
+}
+
+export async function setCachedCentroid() {
+  throw new Error('CENTROID_VECTOR_VALKEY_FORBIDDEN_USE_ARTIFACT_REFERENCE');
 }
 
 export async function invalidateCachedCentroid(redisClient, input) {

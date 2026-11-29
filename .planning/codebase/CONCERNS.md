@@ -27,7 +27,7 @@
 - Fix approach: Add aliases before rename; never blanket-rename
 
 **Drizzle schema drift:**
-- Issue: `schema-postgres.ts` still declares `userId: uuid('user_id')` while live DB is integer; manual `drizzle/manual/*.sql` not in journal; `codebase_chunk_index.domain_id` column appeared without a migration (partial backfill)
+- Issue: (corrected 2026-11-29: `schema-postgres.ts` has no `uuid('user_id')` declaration, and had none at map commit `f368491acd4`) manual `drizzle/manual/*.sql` not in journal; `codebase_chunk_index.domain_id` column appeared without a migration (partial backfill)
 - Files: `sveltekit-frontend/src/lib/server/db/schema-postgres.ts`, `sveltekit-frontend/drizzle.config.ts`, `sveltekit-frontend/drizzle/manual/`
 - Fix approach: `drizzle-kit introspect`; never `push`; review generated SQL for DROP/CREATE collisions
 
@@ -52,12 +52,11 @@
 - Symptoms: CHR97 agent and go-search-service both default to 50055
 - Files: `sveltekit-frontend/src/lib/server/grpc/chr97-agent-client.ts`, `sveltekit-frontend/src/lib/server/grpc/retrieval-client.ts`
 - Workaround: HTTP `:8100`/`:8096` path; gRPC disabled by default (`*_GRPC_ENABLED=false`)
-- Related: `GRAPH_ML_GRPC_URL` missing from `env.server.ts`; `grpc/generation-client.ts` has zero consumers
+- Related: `grpc/generation-client.ts` has zero consumers (corrected 2026-11-29: `GRAPH_ML_GRPC_URL` is in `env.server.ts`)
 
-**cuVS soft KMeans failure:**
-- Symptoms: `run_cuvs_soft_kmeans` fails on cuvs 26.6
+**cuVS soft KMeans failure (resolved before the map commit):**
 - Files: `python/atlas_compute/cluster_softmax.py`
-- Fix: Wrap `pairwise_distance` with `cp.asarray`
+- Status: `_as_cupy_array` already wraps the `pairwise_distance` result. Source check only; no GPU run on 2026-11-29
 
 **Port 8098 default conflict:**
 - Files: `atlas_rapids_sidecar_graph.py` defaults to 8098 held by Docker `atlas-gpu-8098`; use `ATLAS_RAPIDS_SIDECAR_PORT`
@@ -75,10 +74,9 @@
 - Current mitigation: Non-public `/api/` paths require sign-in via `api-route-access.ts`; `DEV_BYPASS_AUTH` active in dev
 - Recommendations: Single production-hardening pass with tests; re-verify each route first (`api/metrics/*` is public)
 
-**`gemma4-chat-clean` proxy:**
-- Risk: No auth, forwards raw request body to llama-server `:8090`
+**`gemma4-chat-clean` proxy (listed gap resolved before the map commit):**
 - Files: `sveltekit-frontend/src/routes/api/llm/gemma4-chat-clean/+server.ts`
-- Recommendations: Zod schema bounding `messages`, `max_tokens`, `stream`
+- Status: Calls `requireUserOrService` and defines a bounded Zod body schema. Source check only; not exercised live
 
 **SSE ownership:**
 - Status: `sveltekit-frontend/src/routes/api/sse/[id]/+server.ts` now filters `chatMetadata` by `userId = actorId` (line ~99); verify other `api/sse/*` routes follow the same pattern
@@ -89,7 +87,7 @@
 - Current mitigation: Fails closed when `TRACE_MCP_OPERATOR_TOKEN` unconfigured
 - Recommendations: Keep lifecycle human-only until `OPS-LIFECYCLE-AUTH-01` proven; never expose generic shell/Docker tools
 
-**Uncommitted A2A/permission fixes:**
+**A2A/permission fixes (committed in `a0069da1c0d`, before the map commit):**
 - Files: `src/routes/api/agent/rpc`, `src/lib/agent/tool-permissions.ts`, `src/routes/api/agent/rpc-access.spec.ts`
 - Risk: Not run live with `DEV_BYPASS_AUTH` off
 
@@ -122,7 +120,7 @@
 ## Fragile Areas
 
 **`simd-bridge/cpp/binding.cc`:**
-- Why fragile: `PcaProjectWrapper`/`Init` region corrupted by incremental edits before; currently modified uncommitted along with `CMakeLists.txt`, `manifold_interpolate.cc`, `nes_lut_avx2.cc`, generated `build-x64-cuda/*` files
+- Why fragile: `PcaProjectWrapper`/`Init` region corrupted by incremental edits before (2026-11-29: `git status` shows no `simd-bridge` changes)
 - Safe modification: Restore region from git (`0abba595f3`) rather than patching; build with both MSVC and clang via `scripts/dev/clang-vs.bat`
 
 **Svelte files from Phase 99 corruption:**
@@ -210,7 +208,7 @@
 - Problem: `find_feature`, `find_source_refs`, `build_agentic_rag_context` returned `UNRESOLVED`
 
 **DB readiness wiring:**
-- Files: `sveltekit-frontend/src/lib/server/db/readiness.ts` not yet used by `/api/health/ready`, Playwright global-setup, `start-all.ps1` (DB-READY-WIRE-02)
+- Files: `sveltekit-frontend/src/lib/server/db/readiness.ts` is imported by `/api/health/ready` and Playwright global-setup (corrected 2026-11-29). `start-all.ps1` wiring was not verified (DB-READY-WIRE-02)
 
 ## Test Coverage Gaps
 
@@ -231,11 +229,11 @@
 - What's not tested: BF16/FP16 vs FP32 for `AtlasGemmaRankV1`; LibTorch APIs lack parity/latency proof (`LIBTORCH-PARITY-01`); Gemma4 ONNX export differs by 4.386
 - Priority: Medium
 
-**Large uncommitted worktree:**
-- Files: untracked Python modules in `python/atlas_graph_runtime/*_v1.py` with tests, `services/go-retrieval-service/qdrant_fallback_policy_test.go`, `simd-bridge/cpp/rotate4d_avx512.cc`, `sveltekit-frontend/src/lib/reconstruction/scene-dynamics-v1.ts`, `src/lib/server/atlas/cache/bitfrost-hotness-admission-policy-v1.spec.ts`
-- Risk: Unreviewed code and tests outside CI
+**Files that were untracked at mapping time:**
+- Status: The three sampled files (`qdrant_fallback_policy_test.go`, `rotate4d_avx512.cc`, `scene-dynamics-v1.ts`) were committed in `e2a217456b3`; the others listed originally were not rechecked
+- Risk: The only GitHub workflow is `openwiki-update.yml`, so no tests run in CI
 - Priority: High
 
 ---
 
-*Concerns audit: 2026-11-28*
+*Concerns audit: 2026-11-28. Partial correction pass 2026-11-29: only entries marked above were rechecked; treat the rest as unverified leads.*

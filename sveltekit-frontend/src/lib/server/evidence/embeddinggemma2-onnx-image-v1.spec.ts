@@ -10,6 +10,7 @@ import {
 	EMBEDDINGGEMMA2_ONNX_AUDIO_SAMPLE_RATE_V1,
 	embedEvidenceAudioWithEmbeddingGemma2OnnxV1,
 	embedEvidenceImageWithEmbeddingGemma2OnnxV1,
+	resolveEmbeddingGemma2OnnxExecutionProviderV1,
 	readPcm16MonoWavWindowV1,
 } from './embeddinggemma2-onnx-image-v1.js';
 
@@ -25,6 +26,11 @@ function pcm16MonoWav(samples: number[]): Buffer {
 }
 
 describe('EmbeddingGemma 2 ONNX image adapter', () => {
+	it('keeps CPU as default and requires an explicit RTX provider selection', () => {
+		expect(resolveEmbeddingGemma2OnnxExecutionProviderV1(undefined)).toBe('cpu');
+		expect(resolveEmbeddingGemma2OnnxExecutionProviderV1('trt_rtx')).toBe('trt_rtx');
+	});
+
 	it('pins the model export and all three modality graph-data pairs', () => {
 		expect(EMBEDDINGGEMMA2_ONNX_REVISION_V1).toMatch(/^[a-f0-9]{40}$/);
 		expect(EMBEDDINGGEMMA2_ONNX_QUANTIZATION_V1).toBe('q8');

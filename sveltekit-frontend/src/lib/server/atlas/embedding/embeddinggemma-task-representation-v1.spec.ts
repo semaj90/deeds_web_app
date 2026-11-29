@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildEmbeddingCacheIdentityV1,
+  EMBEDDINGGEMMA2_BASE_MODEL_ID,
+  EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
   embeddingGemmaTaskRepresentationIdV1,
   encodeClassificationInput,
   encodeCodeRetrievalQuery,
@@ -23,6 +25,12 @@ function norm(vector: Float32Array): number {
 }
 
 describe('EmbeddingGemma task representation V1', () => {
+  it('keeps the EG2 corpus recipe identity separate from the legacy shared prompt label', () => {
+    expect(EMBEDDINGGEMMA2_BASE_MODEL_ID).toBe('google/embeddinggemma-2');
+    expect(EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1).toBe('embeddinggemma2.corpus-document.path-title-512.v1');
+    expect(EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1).not.toBe('embeddinggemma.task-prompts.google-v1');
+  });
+
   it('formats retrieval, code retrieval, document, and classification tasks distinctly', () => {
     expect(encodeRetrievalQuery('find writer').formattedText).toBe('task: search result | query: find writer');
     expect(encodeCodeRetrievalQuery('find writer').formattedText).toBe('task: code retrieval | query: find writer');

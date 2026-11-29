@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { decode, encode } from '@msgpack/msgpack';
+import { ArpcCodecId, encodeArpcEnvelopeV1, parseAndVerifyArpcEnvelopeV1 } from '$lib/gpu/arpc-envelope-v1.js';
 import { createReadStream } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -65,6 +67,7 @@ type OrtTensor = { data: Float32Array | BigInt64Array | Uint8Array; dims: number
 type OrtSession = {
 	run(feeds: Record<string, unknown>): Promise<Record<string, OrtTensor>>;
 };
+export type EmbeddingGemma2OnnxExecutionProviderV1 = 'cpu' | 'trt_rtx';
 type OrtModule = {
 	InferenceSession: { create(path: string, options: Record<string, unknown>): Promise<OrtSession> };
 	Tensor: new (type: string, data: Float32Array | BigInt64Array | Uint8Array, dims: number[]) => unknown;
@@ -77,13 +80,215 @@ type Runtime = {
 	textSession: OrtSession;
 	visionSession: OrtSession;
 	audioSession: OrtSession;
+	requestedExecutionProvider: EmbeddingGemma2OnnxExecutionProviderV1;
+	workerInstanceId: string | null;
 };
+
+type RemoteTensorV1 = { dtype: 'float32' | 'int64' | 'bool'; dims: number[]; data: Uint8Array };
+type MultimodalSessionNameV1 = 'text' | 'image' | 'audio';
+const TRT_RTX_PROVIDER_NAME = 'NvTensorRTRTXExecutionProvider';
+const MAX_TENSOR_RPC_BYTES = 32 * 1024 * 1024;
+
+function localMultimodalWorkerUrlV1(): URL {
+	const raw = process.env.ATLAS_EG2_MULTIMODAL_TRT_RTX_URL?.trim();
+	if (!raw) throw new Error('EMBEDDINGGEMMA2_TRT_RTX_WORKER_URL_REQUIRED');
+	const url = new URL(raw);
+	if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+		throw new Error('EMBEDDINGGEMMA2_TRT_RTX_WORKER_MUST_BE_LOOPBACK');
+	}
+	return url;
+}
+
+function multimodalWorkerTokenV1(): string {
+	const token = process.env.ATLAS_EG2_MULTIMODAL_TRT_RTX_TOKEN?.trim();
+	if (!token) throw new Error('EMBEDDINGGEMMA2_TRT_RTX_WORKER_TOKEN_REQUIRED');
+	return token;
+}
+
+function tensorToRemoteV1(feedName: string, value: unknown): RemoteTensorV1 {
+	if (!value || typeof value !== 'object') throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_INPUT_INVALID');
+	const tensor = value as { type?: string; data?: unknown; dims?: unknown };
+	if (!Array.isArray(tensor.dims) || tensor.dims.length > 8 || tensor.dims.some((dim) => !Number.isSafeInteger(dim) || Number(dim) < 0)) {
+		throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_DIMS_INVALID');
+	}
+	let dtype: RemoteTensorV1['dtype'];
+	if (feedName === 'input_features_mask') dtype = 'bool';
+	else if (tensor.data instanceof Float32Array) dtype = 'float32';
+	else if (tensor.data instanceof BigInt64Array) dtype = 'int64';
+	else throw new Error(`EMBEDDINGGEMMA2_TENSOR_RPC_DTYPE_UNSUPPORTED:${feedName}`);
+	const data = tensor.data as Float32Array | BigInt64Array | Uint8Array;
+	if (data.byteLength > MAX_TENSOR_RPC_BYTES) throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_INPUT_TOO_LARGE');
+	return {
+		dtype,
+		dims: tensor.dims.map(Number),
+		data: Uint8Array.from(Buffer.from(data.buffer, data.byteOffset, data.byteLength)),
+	};
+}
+
+function tensorFromRemoteV1(value: RemoteTensorV1): OrtTensor {
+	if (!(value.data instanceof Uint8Array)) throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_BINARY_DATA_REQUIRED');
+	const bytes = value.data;
+	if (bytes.byteLength > MAX_TENSOR_RPC_BYTES) throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_OUTPUT_TOO_LARGE');
+	const copy = Uint8Array.from(bytes);
+	const buffer = copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength);
+	let data: Float32Array | BigInt64Array | Uint8Array;
+	if (value.dtype === 'float32' && buffer.byteLength % 4 === 0) data = new Float32Array(buffer);
+	else if (value.dtype === 'int64' && buffer.byteLength % 8 === 0) data = new BigInt64Array(buffer);
+	else if (value.dtype === 'bool') data = new Uint8Array(buffer);
+	else throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_OUTPUT_DTYPE_INVALID');
+	const expectedLength = value.dims.reduce((product, dim) => product * dim, 1);
+	if (data.length !== expectedLength) throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_OUTPUT_SHAPE_INVALID');
+	return { data, dims: value.dims };
+}
+
+async function validateTrtRtxWorkerV1(baseUrl: URL): Promise<string> {
+	const healthUrl = new URL('health', baseUrl.href.endsWith('/') ? baseUrl : `${baseUrl.href}/`);
+	const response = await fetch(healthUrl, { signal: AbortSignal.timeout(5000) });
+	if (!response.ok) throw new Error(`EMBEDDINGGEMMA2_TRT_RTX_WORKER_UNHEALTHY:${response.status}`);
+	const health = await response.json() as {
+		status?: string;
+		provider_mode?: string;
+		fallback_to_cpu?: boolean;
+		trt_rtx_target?: string;
+		trt_rtx_engine_version?: string | null;
+		multimodal_encoders_wired?: boolean;
+		multimodal_model_id?: string;
+		multimodal_model_revision?: string;
+		instance_id?: string;
+		multimodal_graphs?: Record<string, { provider?: string; sha256?: string }>;
+		multimodal_artifacts?: Record<string, string>;
+	};
+	const expected = {
+		text: EMBEDDINGGEMMA2_ONNX_EXPECTED_FILES_V1['onnx/model_quantized.onnx'],
+		vision: EMBEDDINGGEMMA2_ONNX_EXPECTED_FILES_V1['onnx/vision_encoder_quantized.onnx'],
+		audio: EMBEDDINGGEMMA2_ONNX_EXPECTED_FILES_V1['onnx/audio_encoder_quantized.onnx'],
+	};
+	if (
+		health.status !== 'ok'
+		|| health.provider_mode !== 'trt_rtx'
+		|| health.fallback_to_cpu !== false
+		|| health.trt_rtx_target !== '1.7'
+		|| health.trt_rtx_engine_version !== '1.7'
+		|| health.multimodal_encoders_wired !== true
+		|| health.multimodal_model_id !== EMBEDDINGGEMMA2_ONNX_MODEL_ID_V1
+		|| health.multimodal_model_revision !== EMBEDDINGGEMMA2_ONNX_REVISION_V1
+		|| !health.instance_id
+	) {
+		throw new Error('EMBEDDINGGEMMA2_TRT_RTX_WORKER_CONTRACT_MISMATCH');
+	}
+	for (const [name, sha256] of Object.entries(expected)) {
+		const graph = health.multimodal_graphs?.[name];
+		if (graph?.provider !== TRT_RTX_PROVIDER_NAME || graph.sha256 !== sha256) {
+			throw new Error(`EMBEDDINGGEMMA2_TRT_RTX_GRAPH_IDENTITY_MISMATCH:${name}`);
+		}
+	}
+	for (const [path, sha256] of Object.entries(EMBEDDINGGEMMA2_ONNX_EXPECTED_FILES_V1)) {
+		if (health.multimodal_artifacts?.[path] !== sha256) {
+			throw new Error(`EMBEDDINGGEMMA2_TRT_RTX_ARTIFACT_IDENTITY_MISMATCH:${path}`);
+		}
+	}
+	return health.instance_id;
+}
+
+function createTrtRtxRemoteSessionV1(
+	baseUrl: URL,
+	name: MultimodalSessionNameV1,
+	outputs: readonly string[],
+	workerInstanceId: string,
+): OrtSession {
+	return {
+		async run(feeds) {
+			const serialized: Record<string, RemoteTensorV1> = {};
+			let totalBytes = 0;
+			for (const [feedName, value] of Object.entries(feeds)) {
+				const tensor = tensorToRemoteV1(feedName, value);
+				const bytes = tensor.data.byteLength;
+				totalBytes += bytes;
+				if (totalBytes > MAX_TENSOR_RPC_BYTES) throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_REQUEST_TOO_LARGE');
+				serialized[feedName] = tensor;
+			}
+			const endpoint = new URL(`multimodal/run/${name}`, baseUrl.href.endsWith('/') ? baseUrl : `${baseUrl.href}/`);
+			const token = multimodalWorkerTokenV1();
+			const requestId = randomUUID();
+			const payload = encode({
+				schema: 'atlas.eg2-multimodal-tensor-rpc.v1',
+				request_id: requestId,
+				modality: name,
+				feeds: serialized,
+				outputs,
+			});
+			const packet = await encodeArpcEnvelopeV1(payload, ArpcCodecId.MSGPACK);
+			const wireBody = new ArrayBuffer(packet.byteLength);
+			new Uint8Array(wireBody).set(packet);
+			const response = await fetch(endpoint, {
+				method: 'POST',
+				headers: { 'content-type': 'application/vnd.atlas.arpc;version=1', authorization: `Bearer ${token}` },
+				body: wireBody,
+				signal: AbortSignal.timeout(120_000),
+			});
+			if (!response.ok) throw new Error(`EMBEDDINGGEMMA2_TRT_RTX_INFERENCE_FAILED:${response.status}`);
+			const responsePacket = new Uint8Array(await response.arrayBuffer());
+			const envelope = await parseAndVerifyArpcEnvelopeV1(responsePacket);
+			if (envelope.codecId !== ArpcCodecId.MSGPACK) throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_CODEC_INVALID');
+			const result = decode(envelope.bodySlice) as {
+				schema?: string;
+				modality?: string;
+				request_id?: string;
+				instance_id?: string;
+				provider?: string;
+				model_revision?: string;
+				graph_sha256?: string;
+				feature_graph_sha256?: string | null;
+				feature_provider?: string | null;
+				outputs?: Record<string, RemoteTensorV1>;
+			};
+			const featureGraphPath = name === 'image'
+				? 'onnx/vision_encoder_quantized.onnx'
+				: name === 'audio' ? 'onnx/audio_encoder_quantized.onnx' : null;
+			if (
+				result.schema !== 'atlas.eg2-multimodal-tensor-rpc.v1'
+				|| result.modality !== name
+				|| result.request_id !== requestId
+				|| result.instance_id !== workerInstanceId
+				|| result.provider !== TRT_RTX_PROVIDER_NAME
+				|| result.model_revision !== EMBEDDINGGEMMA2_ONNX_REVISION_V1
+				|| result.graph_sha256 !== EMBEDDINGGEMMA2_ONNX_EXPECTED_FILES_V1['onnx/model_quantized.onnx']
+				|| result.feature_graph_sha256 !== (featureGraphPath ? EMBEDDINGGEMMA2_ONNX_EXPECTED_FILES_V1[featureGraphPath] : null)
+				|| (featureGraphPath !== null && result.feature_provider !== TRT_RTX_PROVIDER_NAME)
+				|| !result.outputs || Object.keys(result.outputs).length !== outputs.length
+			) {
+				throw new Error('EMBEDDINGGEMMA2_TENSOR_RPC_RESPONSE_INVALID');
+			}
+			return Object.fromEntries(outputs.map((output) => {
+				const tensor = result.outputs?.[output];
+				if (!tensor) throw new Error(`EMBEDDINGGEMMA2_TENSOR_RPC_OUTPUT_MISSING:${output}`);
+				return [output, tensorFromRemoteV1(tensor)];
+			}));
+		},
+	};
+}
+
+/**
+ * RTX inference is hosted by the Python TensorRT-RTX wheel. Node's ONNX Runtime
+ * binding cannot load that provider plugin, so the app sends bounded tensors to
+ * a distinct multimodal Python worker. This is separate from the text-only
+ * receipt-matched :18094 code-index worker.
+ */
+export function resolveEmbeddingGemma2OnnxExecutionProviderV1(
+	requested: string | undefined,
+): EmbeddingGemma2OnnxExecutionProviderV1 {
+	const provider = requested?.trim() || 'cpu';
+	if (provider !== 'cpu' && provider !== 'trt_rtx') throw new Error('EMBEDDINGGEMMA2_ONNX_PROVIDER_INVALID');
+	return provider;
+}
 
 export type EmbeddingGemma2ImageVectorV1 = {
 	embedding: number[];
 	model: string;
 	modelArtifactSha256: string;
 	modelRevision: string;
+	executionProvider: 'CPUExecutionProvider' | typeof TRT_RTX_PROVIDER_NAME;
+	workerInstanceId: string | null;
 	preprocessingRevision: string;
 	inputSha256: string;
 	outputSha256: string;
@@ -96,6 +301,8 @@ export type EmbeddingGemma2AudioVectorV1 = {
 	model: string;
 	modelArtifactSha256: string;
 	modelRevision: string;
+	executionProvider: 'CPUExecutionProvider' | typeof TRT_RTX_PROVIDER_NAME;
+	workerInstanceId: string | null;
 	preprocessingRevision: string;
 	inputSha256: string;
 	outputSha256: string;
@@ -158,6 +365,12 @@ export function readPcm16MonoWavWindowV1(
 }
 
 let runtimePromise: Promise<Runtime> | null = null;
+let runtimeModelDir: string | null = null;
+let runtimeLoadCount = 0;
+/** Model loads started in this thread. More than one for the same directory means duplicate copies. */
+export function eg2RuntimeLoadCountV1(): number {
+	return runtimeLoadCount;
+}
 let verifiedModelDir: string | null = null;
 const nodeRequire = createRequire(import.meta.url);
 
@@ -197,11 +410,38 @@ async function loadRuntime(modelDir: string): Promise<Runtime> {
 	transformers.env.allowRemoteModels = false;
 	const { Gemma4Processor, RawImage } = transformers;
 	const processor = await Gemma4Processor.from_pretrained(modelDir, { local_files_only: true });
-	const [textSession, visionSession, audioSession] = await Promise.all([
-		ort.InferenceSession.create(join(modelDir, 'onnx', 'model_quantized.onnx'), { executionProviders: ['cpu'] }),
-		ort.InferenceSession.create(join(modelDir, 'onnx', 'vision_encoder_quantized.onnx'), { executionProviders: ['cpu'] }),
-		ort.InferenceSession.create(join(modelDir, 'onnx', 'audio_encoder_quantized.onnx'), { executionProviders: ['cpu'] }),
-	]);
+	const requestedExecutionProvider = resolveEmbeddingGemma2OnnxExecutionProviderV1(
+		process.env.ATLAS_EG2_MULTIMODAL_ONNX_PROVIDER,
+	);
+	let textSession: OrtSession;
+	let visionSession: OrtSession;
+	let audioSession: OrtSession;
+	let workerInstanceId: string | null = null;
+	if (requestedExecutionProvider === 'trt_rtx') {
+		const workerUrl = localMultimodalWorkerUrlV1();
+		workerInstanceId = await validateTrtRtxWorkerV1(workerUrl);
+		textSession = createTrtRtxRemoteSessionV1(workerUrl, 'text', ['sentence_embedding'], workerInstanceId);
+		visionSession = createTrtRtxRemoteSessionV1(workerUrl, 'image', ['sentence_embedding'], workerInstanceId);
+		audioSession = createTrtRtxRemoteSessionV1(workerUrl, 'audio', ['sentence_embedding'], workerInstanceId);
+	} else {
+		// CPU reference remains the default; do not silently choose another GPU
+		// provider. The RTX worker is the Python wheel owner, not onnxruntime-node.
+		textSession = await ort.InferenceSession.create(
+			join(modelDir, 'onnx', 'model_quantized.onnx'),
+			{ executionProviders: ['cpu'], executionMode: 'sequential' },
+		);
+		visionSession = await ort.InferenceSession.create(
+			join(modelDir, 'onnx', 'vision_encoder_quantized.onnx'),
+			{ executionProviders: ['cpu'], executionMode: 'sequential' },
+		);
+		audioSession = await ort.InferenceSession.create(
+			join(modelDir, 'onnx', 'audio_encoder_quantized.onnx'),
+			{ executionProviders: ['cpu'], executionMode: 'sequential' },
+		);
+	}
+	console.info(
+		`[EG2 multimodal ONNX] sessions=text,vision,audio requestedExecutionProvider=${requestedExecutionProvider} runtime=${requestedExecutionProvider === 'trt_rtx' ? 'python-wheel-bridge' : 'onnxruntime-node'}`,
+	);
 	const tokenizer = (processor as unknown as {
 		tokenizer?: (text: string, options: Record<string, unknown>) => Promise<Record<string, OrtTensor>> | Record<string, OrtTensor>;
 	}).tokenizer;
@@ -214,16 +454,23 @@ async function loadRuntime(modelDir: string): Promise<Runtime> {
 		textSession,
 		visionSession,
 		audioSession,
+		requestedExecutionProvider,
+		workerInstanceId,
 	};
 }
 
 async function getRuntime(modelDir: string): Promise<Runtime> {
-	if (runtimePromise && verifiedModelDir !== modelDir) runtimePromise = null;
-	if (!runtimePromise) runtimePromise = loadRuntime(modelDir).catch((error) => {
-		runtimePromise = null;
+	// Compare against the directory being loaded, which is set synchronously. verifiedModelDir
+	// is only set after hashing, so using it here made parallel first calls load the model twice.
+	if (runtimePromise && runtimeModelDir === modelDir) return runtimePromise;
+	runtimeModelDir = modelDir;
+	runtimeLoadCount += 1;
+	const loading: Promise<Runtime> = loadRuntime(modelDir).catch((error) => {
+		if (runtimePromise === loading) runtimePromise = null;
 		throw error;
 	});
-	return runtimePromise;
+	runtimePromise = loading;
+	return loading;
 }
 
 /**
@@ -258,22 +505,32 @@ export async function embedEvidenceImageWithEmbeddingGemma2OnnxV1(input: {
 	if (!processed.input_ids || !processed.attention_mask || !processed.pixel_values || !imagePositionIds) {
 		throw new Error('EMBEDDINGGEMMA2_PROCESSOR_OUTPUT_INVALID');
 	}
-	const vision = await runtime.visionSession.run({
-		pixel_values: new runtime.ort.Tensor('float32', processed.pixel_values.data as Float32Array, processed.pixel_values.dims),
-		pixel_position_ids: new runtime.ort.Tensor('int64', imagePositionIds.data as BigInt64Array, imagePositionIds.dims),
-	});
-	const imageFeatures = vision.image_features;
-	if (!imageFeatures || imageFeatures.dims.length !== 2 || imageFeatures.dims[1] !== 512) {
-		throw new Error('EMBEDDINGGEMMA2_VISION_OUTPUT_INVALID');
+	let encoded: Record<string, OrtTensor>;
+	if (runtime.requestedExecutionProvider === 'trt_rtx') {
+		encoded = await runtime.visionSession.run({
+			input_ids: new runtime.ort.Tensor('int64', processed.input_ids.data as BigInt64Array, processed.input_ids.dims),
+			attention_mask: new runtime.ort.Tensor('int64', processed.attention_mask.data as BigInt64Array, processed.attention_mask.dims),
+			pixel_values: new runtime.ort.Tensor('float32', processed.pixel_values.data as Float32Array, processed.pixel_values.dims),
+			pixel_position_ids: new runtime.ort.Tensor('int64', imagePositionIds.data as BigInt64Array, imagePositionIds.dims),
+		});
+	} else {
+		const vision = await runtime.visionSession.run({
+			pixel_values: new runtime.ort.Tensor('float32', processed.pixel_values.data as Float32Array, processed.pixel_values.dims),
+			pixel_position_ids: new runtime.ort.Tensor('int64', imagePositionIds.data as BigInt64Array, imagePositionIds.dims),
+		});
+		const imageFeatures = vision.image_features;
+		if (!imageFeatures || imageFeatures.dims.length !== 2 || imageFeatures.dims[1] !== 512) {
+			throw new Error('EMBEDDINGGEMMA2_VISION_OUTPUT_INVALID');
+		}
+		const emptyFeatures = new runtime.ort.Tensor('float32', new Float32Array(0), [0, 512]);
+		encoded = await runtime.textSession.run({
+			input_ids: new runtime.ort.Tensor('int64', processed.input_ids.data as BigInt64Array, processed.input_ids.dims),
+			attention_mask: new runtime.ort.Tensor('int64', processed.attention_mask.data as BigInt64Array, processed.attention_mask.dims),
+			image_features: new runtime.ort.Tensor('float32', imageFeatures.data as Float32Array, imageFeatures.dims),
+			video_features: emptyFeatures,
+			audio_features: emptyFeatures,
+		});
 	}
-	const emptyFeatures = new runtime.ort.Tensor('float32', new Float32Array(0), [0, 512]);
-	const encoded = await runtime.textSession.run({
-		input_ids: new runtime.ort.Tensor('int64', processed.input_ids.data as BigInt64Array, processed.input_ids.dims),
-		attention_mask: new runtime.ort.Tensor('int64', processed.attention_mask.data as BigInt64Array, processed.attention_mask.dims),
-		image_features: new runtime.ort.Tensor('float32', imageFeatures.data as Float32Array, imageFeatures.dims),
-		video_features: emptyFeatures,
-		audio_features: emptyFeatures,
-	});
 	const rawVector = encoded.sentence_embedding?.data;
 	if (!(rawVector instanceof Float32Array) || rawVector.length !== 768) {
 		throw new Error('EMBEDDINGGEMMA2_IMAGE_EMBEDDING_DIMENSION_INVALID');
@@ -284,6 +541,8 @@ export async function embedEvidenceImageWithEmbeddingGemma2OnnxV1(input: {
 		model: `${EMBEDDINGGEMMA2_ONNX_MODEL_ID_V1}@${EMBEDDINGGEMMA2_ONNX_REVISION_V1}:${EMBEDDINGGEMMA2_ONNX_QUANTIZATION_V1}`,
 		modelArtifactSha256: EMBEDDINGGEMMA2_ONNX_MODEL_ARTIFACT_SHA256_V1,
 		modelRevision: EMBEDDINGGEMMA2_ONNX_REVISION_V1,
+		executionProvider: runtime.requestedExecutionProvider === 'trt_rtx' ? TRT_RTX_PROVIDER_NAME : 'CPUExecutionProvider',
+		workerInstanceId: runtime.workerInstanceId,
 		preprocessingRevision: EMBEDDINGGEMMA2_ONNX_PREPROCESSING_REVISION_V1,
 		inputSha256: `sha256:${sha256Hex(input.buffer)}`,
 		outputSha256: digestSemantic768OutputV1(vector),
@@ -327,25 +586,35 @@ export async function embedEvidenceAudioWithEmbeddingGemma2OnnxV1(input: {
 		|| processed.input_features_mask.dims.length !== 2
 	) throw new Error('EMBEDDINGGEMMA2_AUDIO_PROCESSOR_OUTPUT_INVALID');
 
-	const audioEncoded = await runtime.audioSession.run({
-		input_features: new runtime.ort.Tensor('float32', processed.input_features.data, processed.input_features.dims),
-		input_features_mask: new runtime.ort.Tensor('bool', processed.input_features_mask.data, processed.input_features_mask.dims),
-	});
-	const audioFeatures = audioEncoded.audio_features;
-	if (
-		!(audioFeatures?.data instanceof Float32Array)
-		|| audioFeatures.dims.length !== 2
-		|| audioFeatures.dims[0] < 1
-		|| audioFeatures.dims[1] !== 512
-	) throw new Error('EMBEDDINGGEMMA2_AUDIO_ENCODER_OUTPUT_INVALID');
-	const emptyFeatures = new runtime.ort.Tensor('float32', new Float32Array(0), [0, 512]);
-	const encoded = await runtime.textSession.run({
-		input_ids: new runtime.ort.Tensor('int64', processed.input_ids.data, processed.input_ids.dims),
-		attention_mask: new runtime.ort.Tensor('int64', processed.attention_mask.data, processed.attention_mask.dims),
-		image_features: emptyFeatures,
-		video_features: emptyFeatures,
-		audio_features: new runtime.ort.Tensor('float32', audioFeatures.data, audioFeatures.dims),
-	});
+	let encoded: Record<string, OrtTensor>;
+	if (runtime.requestedExecutionProvider === 'trt_rtx') {
+		encoded = await runtime.audioSession.run({
+			input_ids: new runtime.ort.Tensor('int64', processed.input_ids.data, processed.input_ids.dims),
+			attention_mask: new runtime.ort.Tensor('int64', processed.attention_mask.data, processed.attention_mask.dims),
+			input_features: new runtime.ort.Tensor('float32', processed.input_features.data, processed.input_features.dims),
+			input_features_mask: new runtime.ort.Tensor('bool', processed.input_features_mask.data, processed.input_features_mask.dims),
+		});
+	} else {
+		const audioEncoded = await runtime.audioSession.run({
+			input_features: new runtime.ort.Tensor('float32', processed.input_features.data, processed.input_features.dims),
+			input_features_mask: new runtime.ort.Tensor('bool', processed.input_features_mask.data, processed.input_features_mask.dims),
+		});
+		const audioFeatures = audioEncoded.audio_features;
+		if (
+			!(audioFeatures?.data instanceof Float32Array)
+			|| audioFeatures.dims.length !== 2
+			|| audioFeatures.dims[0] < 1
+			|| audioFeatures.dims[1] !== 512
+		) throw new Error('EMBEDDINGGEMMA2_AUDIO_ENCODER_OUTPUT_INVALID');
+		const emptyFeatures = new runtime.ort.Tensor('float32', new Float32Array(0), [0, 512]);
+		encoded = await runtime.textSession.run({
+			input_ids: new runtime.ort.Tensor('int64', processed.input_ids.data, processed.input_ids.dims),
+			attention_mask: new runtime.ort.Tensor('int64', processed.attention_mask.data, processed.attention_mask.dims),
+			image_features: emptyFeatures,
+			video_features: emptyFeatures,
+			audio_features: new runtime.ort.Tensor('float32', audioFeatures.data, audioFeatures.dims),
+		});
+	}
 	const rawVector = encoded.sentence_embedding?.data;
 	if (!(rawVector instanceof Float32Array) || rawVector.length !== 768) {
 		throw new Error('EMBEDDINGGEMMA2_AUDIO_EMBEDDING_DIMENSION_INVALID');
@@ -362,6 +631,8 @@ export async function embedEvidenceAudioWithEmbeddingGemma2OnnxV1(input: {
 		model: `${EMBEDDINGGEMMA2_ONNX_MODEL_ID_V1}@${EMBEDDINGGEMMA2_ONNX_REVISION_V1}:${EMBEDDINGGEMMA2_ONNX_QUANTIZATION_V1}`,
 		modelArtifactSha256: EMBEDDINGGEMMA2_ONNX_MODEL_ARTIFACT_SHA256_V1,
 		modelRevision: EMBEDDINGGEMMA2_ONNX_REVISION_V1,
+		executionProvider: runtime.requestedExecutionProvider === 'trt_rtx' ? TRT_RTX_PROVIDER_NAME : 'CPUExecutionProvider',
+		workerInstanceId: runtime.workerInstanceId,
 		preprocessingRevision: EMBEDDINGGEMMA2_ONNX_AUDIO_PREPROCESSING_REVISION_V1,
 		inputSha256,
 		outputSha256: digestSemantic768OutputV1(vector),
@@ -375,6 +646,8 @@ export type EmbeddingGemma2TextVectorV1 = {
 	model: string;
 	modelArtifactSha256: string;
 	modelRevision: string;
+	executionProvider: 'CPUExecutionProvider' | typeof TRT_RTX_PROVIDER_NAME;
+	workerInstanceId: string | null;
 	preprocessingRevision: string;
 	/** SHA-256 of the exact UTF-8 text supplied by the caller (before the recipe prefix). */
 	inputSha256: string;
@@ -425,6 +698,8 @@ export async function embedEvidenceTextWithEmbeddingGemma2OnnxV1(input: {
 		model: `${EMBEDDINGGEMMA2_ONNX_MODEL_ID_V1}@${EMBEDDINGGEMMA2_ONNX_REVISION_V1}:${EMBEDDINGGEMMA2_ONNX_QUANTIZATION_V1}`,
 		modelArtifactSha256: EMBEDDINGGEMMA2_ONNX_MODEL_ARTIFACT_SHA256_V1,
 		modelRevision: EMBEDDINGGEMMA2_ONNX_REVISION_V1,
+		executionProvider: runtime.requestedExecutionProvider === 'trt_rtx' ? TRT_RTX_PROVIDER_NAME : 'CPUExecutionProvider',
+		workerInstanceId: runtime.workerInstanceId,
 		preprocessingRevision: textRevision,
 		inputSha256: `sha256:${createHash('sha256').update(input.text, 'utf8').digest('hex')}`,
 		outputSha256: digestSemantic768OutputV1(vector),

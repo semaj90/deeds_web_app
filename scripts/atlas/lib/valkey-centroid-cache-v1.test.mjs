@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEFAULT_CENTROID_TTL_SECONDS,
   deriveCentroidCacheKey,
   getCachedCentroid,
+  getCachedCentroidReference,
   setCachedCentroid,
+  setCachedCentroidReference,
   invalidateCachedCentroid,
 } from './valkey-centroid-cache-v1.mjs';
 
@@ -26,47 +29,77 @@ const sampleInput = {
   clusterManifestChecksum: 'c'.repeat(64),
 };
 
-test('deriveCentroidCacheKey creates valid revision-addressed key', () => {
-  const key = deriveCentroidCacheKey(sampleInput);
-  assert.match(key, /^atlas:centroid:v1:[a-f0-9]{64}:[a-f0-9]{24}:cluster_42$/);
-});
-
-test('setCachedCentroid validates dimension and finite values', async () => {
+function fakeRedis() {
   const store = new Map();
-  const mockRedis = {
-    set: async (k, v, ex, ttl) => {
-      store.set(k, v);
+  const ttls = new Map();
+  return {
+    store,
+    ttls,
+    set: async (key, value, mode, ttl) => {
+      assert.equal(mode, 'EX');
+      store.set(key, value);
+      ttls.set(key, ttl);
       return 'OK';
     },
-    get: async (k) => store.get(k) || null,
-    del: async (k) => store.delete(k),
+    get: async (key) => store.get(key) ?? null,
+    del: async (key) => store.delete(key),
   };
+}
 
-  // Reject wrong dimension
-  await assert.rejects(
-    () => setCachedCentroid(mockRedis, sampleInput, [0.1, 0.2]),
-    { message: /INVALID_CENTROID_DIMENSION/ },
-  );
+test('deriveCentroidCacheKey creates a revision-addressed key', () => {
+  const key = deriveCentroidCacheKey(sampleInput);
+  assert.match(key, /^atlas:centroid:v1:[a-f0-9]{64}:[a-f0-9]{24}:cluster_42$/);
+  assert.notEqual(key, deriveCentroidCacheKey({ ...sampleInput, clusterSnapshotRevision: 'snap-rev-2' }));
+});
 
-  // Reject NaN / Infinity
-  const nanVec = new Array(768).fill(0);
-  nanVec[10] = NaN;
-  await assert.rejects(
-    () => setCachedCentroid(mockRedis, sampleInput, nanVec),
-    { message: /NON_FINITE_CENTROID_VALUES/ },
-  );
+test('writes and reads only a durable artifact reference with a seven-day TTL', async () => {
+  const redis = fakeRedis();
+  const artifactRef = 'seaweedfs://atlas/centroids/sha256/cluster-42.arrow';
+  const artifactChecksum = 'd'.repeat(64);
+  const key = await setCachedCentroidReference(redis, sampleInput, artifactRef, artifactChecksum);
+  const cachedBytes = redis.store.get(key);
+  const cached = JSON.parse(cachedBytes);
 
-  // Valid 768-D vector roundtrip
-  const validVec = new Array(768).fill(0.01);
-  const cacheKey = await setCachedCentroid(mockRedis, sampleInput, validVec, 3600);
-  assert.ok(store.has(cacheKey));
+  assert.equal(redis.ttls.get(key), DEFAULT_CENTROID_TTL_SECONDS);
+  assert.equal(cached.schema, 'atlas.cached-centroid-reference.v1');
+  assert.equal(cached.artifactRef, artifactRef);
+  assert.equal(cached.artifactChecksum, artifactChecksum);
+  assert.equal('centroid' in cached, false);
+  assert.equal('vector' in cached, false);
 
-  const fetched = await getCachedCentroid(mockRedis, sampleInput);
-  assert.ok(fetched);
-  assert.equal(fetched.centroid.length, 768);
-  assert.equal(fetched.descriptor.clusterId, 'cluster_42');
+  const found = await getCachedCentroidReference(redis, sampleInput);
+  assert.equal(found?.artifactRef, artifactRef);
+  assert.equal(found?.artifactChecksum, artifactChecksum);
+  assert.equal(found?.descriptor.clusterId, 'cluster_42');
+});
 
-  // Invalidate
-  await invalidateCachedCentroid(mockRedis, sampleInput);
-  assert.equal(await getCachedCentroid(mockRedis, sampleInput), null);
+test('rejects malformed artifact references, checksums, and TTLs', async () => {
+  const redis = fakeRedis();
+  await assert.rejects(() => setCachedCentroidReference(redis, sampleInput, '', 'd'.repeat(64)), /REFERENCE_INVALID/);
+  await assert.rejects(() => setCachedCentroidReference(redis, sampleInput, 'artifact://centroid/42', 'bad'), /CHECKSUM_INVALID/);
+  await assert.rejects(() => setCachedCentroidReference(redis, sampleInput, 'artifact://centroid/42', 'd'.repeat(64), DEFAULT_CENTROID_TTL_SECONDS + 1), /TTL_OUT_OF_BOUNDS/);
+  assert.equal(redis.store.size, 0);
+});
+
+test('stale identity or tampered cache payload is a miss', async () => {
+  const redis = fakeRedis();
+  const key = await setCachedCentroidReference(redis, sampleInput, 'artifact://centroid/42', 'd'.repeat(64), 60);
+  assert.equal(await getCachedCentroidReference(redis, { ...sampleInput, clusterSnapshotRevision: 'stale' }), null);
+
+  redis.store.set(key, JSON.stringify({ schema: 'atlas.cached-centroid-reference.v1', centroid: new Array(768).fill(0) }));
+  assert.equal(await getCachedCentroidReference(redis, sampleInput), null);
+});
+
+test('legacy numeric centroid writes fail closed and legacy reads are misses', async () => {
+  const redis = fakeRedis();
+  await assert.rejects(() => setCachedCentroid(redis, sampleInput, new Array(768).fill(0.01)), /CENTROID_VECTOR_VALKEY_FORBIDDEN/);
+  assert.equal(await getCachedCentroid(redis, sampleInput), null);
+  assert.equal(redis.store.size, 0);
+});
+
+test('invalidates the exact revision-addressed descriptor key', async () => {
+  const redis = fakeRedis();
+  const key = await setCachedCentroidReference(redis, sampleInput, 'artifact://centroid/42', 'd'.repeat(64), 3600);
+  assert.equal(await invalidateCachedCentroid(redis, sampleInput), key);
+  assert.equal(await getCachedCentroidReference(redis, sampleInput), null);
 });

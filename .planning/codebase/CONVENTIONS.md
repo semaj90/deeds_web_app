@@ -75,7 +75,7 @@
 
 ## Logging
 
-**Framework:** `console` (no central logger in app code).
+**Framework:** `console` is widely used. Logger modules also exist (`sveltekit-frontend/src/lib/server/logger.ts`, `production-logger.ts`); how widely each is used was not measured.
 
 **Patterns:**
 - Long-running scripts write bounded output via `sveltekit-frontend/scripts/lib/bounded-output.mjs` and support `--quiet` / `--summary-only`.

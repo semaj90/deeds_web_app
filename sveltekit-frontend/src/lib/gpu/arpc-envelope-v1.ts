@@ -91,6 +91,26 @@ export async function parseAndVerifyArpcEnvelopeV1(packet: Uint8Array): Promise<
 	};
 }
 
+/** Build a checksummed ARPC envelope using an already encoded codec body. */
+export async function encodeArpcEnvelopeV1(body: Uint8Array, codecId = ArpcCodecId.MSGPACK): Promise<Uint8Array> {
+	if (!Number.isSafeInteger(codecId) || codecId < 0 || codecId > 255) {
+		throw new Error('ARPC_CODEC_ID_INVALID');
+	}
+	if (body.byteLength > 0xffff_ffff) throw new Error('ARPC_BODY_TOO_LARGE');
+	const bodyCopy = new Uint8Array(body.byteLength);
+	bodyCopy.set(body);
+	const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bodyCopy));
+	const packet = new Uint8Array(ARPC_HEADER_BYTES + bodyCopy.byteLength + ARPC_DIGEST_BYTES);
+	packet.set(ARPC_MAGIC_BYTES, 0);
+	const view = new DataView(packet.buffer);
+	view.setUint8(4, ARPC_VERSION);
+	view.setUint8(5, codecId);
+	view.setUint32(6, bodyCopy.byteLength, true);
+	packet.set(bodyCopy, ARPC_HEADER_BYTES);
+	packet.set(digest, ARPC_HEADER_BYTES + bodyCopy.byteLength);
+	return packet;
+}
+
 /**
  * Computes WebGPU-aligned `bytesPerRow` (>= 256B multiple) for `writeTexture` / `copyTextureToBuffer`.
  */

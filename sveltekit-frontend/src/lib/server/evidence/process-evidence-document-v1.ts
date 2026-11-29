@@ -14,10 +14,9 @@ import { createEvidenceEmbeddingProducer } from './evidence-embedding-producer.j
 import { persistEvidenceVectorForProjectionV1 } from './evidence-vector-persistence-v1.js';
 import { indexEvidenceDocumentCanonicalV1 } from './evidence-document-indexer-v1.js';
 import { analyzeEvidenceImageV1 } from './evidence-visual-analysis-v1.js';
-import {
-  EMBEDDINGGEMMA2_ONNX_REVISION_V1,
-  embedEvidenceTextWithEmbeddingGemma2OnnxV1,
-} from './embeddinggemma2-onnx-image-v1.js';
+import { EMBEDDINGGEMMA2_ONNX_REVISION_V1 } from './embeddinggemma2-onnx-image-v1.js';
+import type { EmbeddingGemma2TextKindV1, EmbeddingGemma2TextVectorV1 } from './embeddinggemma2-onnx-image-v1.js';
+import { embedEvidenceTextViaEg2WorkerV1 } from './eg2-onnx-worker-client.js';
 import { persistEvidenceMultimodalVectorV1 } from './evidence-multimodal-vector-persistence-v1.js';
 import type { EvidenceDocumentIndexerDependenciesV1 } from './evidence-document-indexer-v1.js';
 import { synthesizeEvidenceClaimsV1, type EvidenceSynthesisResultV1 } from './synthesis/evidence-synthesis-v1.js';
@@ -47,13 +46,15 @@ export function resolveEvidenceTextEmbeddingLaneV1(
 export function createEmbeddingGemma2TextIndexerDependenciesV1(options: {
   caseId: string | null;
   modelDir: string | null | undefined;
-  embed?: typeof embedEvidenceTextWithEmbeddingGemma2OnnxV1;
+  embed?: (input: { text: string; kind: EmbeddingGemma2TextKindV1; modelDir?: string | null }) => Promise<EmbeddingGemma2TextVectorV1>;
   persist?: typeof persistEvidenceMultimodalVectorV1;
   database?: Parameters<typeof persistEvidenceMultimodalVectorV1>[0];
 }): EvidenceDocumentIndexerDependenciesV1 {
-  const embedText = options.embed ?? embedEvidenceTextWithEmbeddingGemma2OnnxV1;
+  // Documents share the same bounded worker and model sessions as video and image
+  // evidence; avoid loading another text/vision/audio session set in the app thread.
+  const embedText = options.embed ?? embedEvidenceTextViaEg2WorkerV1;
   const persistVector = options.persist ?? persistEvidenceMultimodalVectorV1;
-  const produced = new Map<string, Awaited<ReturnType<typeof embedEvidenceTextWithEmbeddingGemma2OnnxV1>>>();
+  const produced = new Map<string, EmbeddingGemma2TextVectorV1>();
   return {
     embed: async (text) => {
       if (!options.caseId) throw new Error('EVIDENCE_TEXT_CASE_ID_REQUIRED');
@@ -66,7 +67,7 @@ export function createEmbeddingGemma2TextIndexerDependenciesV1(options: {
         outputChecksum: result.outputSha256,
         provenance: {
           modelArtifactSha256: result.modelArtifactSha256,
-          modelReceipt: { provider: 'cpu', artifactIdentityBound: true, dimensionBound: true, runtimeReady: true },
+          modelReceipt: { provider: result.executionProvider, artifactIdentityBound: true, dimensionBound: true, runtimeReady: true },
           inputRecipeRevision: result.preprocessingRevision,
           inputSha256: result.inputSha256,
         },
@@ -95,7 +96,13 @@ export function createEmbeddingGemma2TextIndexerDependenciesV1(options: {
         preprocessingRevision: result.preprocessingRevision,
         inputSha256: result.inputSha256,
         outputSha256: result.outputSha256,
-        metadata: { ...chunkMetadata, content: persistInput.content, tokenCountEmbedded: result.tokenCount },
+        metadata: {
+          ...chunkMetadata,
+          content: persistInput.content,
+          tokenCountEmbedded: result.tokenCount,
+          executionProvider: result.executionProvider,
+          workerInstanceId: result.workerInstanceId,
+        },
       });
     },
   };

@@ -1,11 +1,10 @@
 // EG2 recipe-scoped batch writer. DRY-RUN is the default and never calls the embedder.
-// APPLY requires an exact reviewed manifest digest, the recipe-key migration, a strict
-// TensorRT-RTX worker, and the existing source-authority owner. The authority resolver is not
-// wired to this batch path yet, so APPLY is deliberately blocked below; this script does not
-// apply schema changes or treat exact disk bytes as source/workspace admission.
+// APPLY requires an exact reviewed manifest digest, trusted workspace/source authority,
+// a matching exclusive GPU lease, and a strict TensorRT-RTX worker. This script does not
+// apply schema changes or treat exact disk bytes as workspace admission.
 // APPLY rows stay unaccepted until, after stopping that worker, `--verify-gpu-run=<run.json>` accepts
 // the profile it wrote. `--check-worker` runs the same checks on 8 chunks without database writes.
-// Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=1000] [--apply|--check-worker --server-model-id=<id>] | --verify-gpu-run=<run.json>
+// Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=1000] [--apply|--check-worker --server-model-id=<id> --gpu-lease-owner=<owner>] | --verify-gpu-run=<run.json>
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -27,11 +26,12 @@ import {
 	verifyZeroWorkResumeV1,
 	validateManifestSourceRowV1,
 	validateTokenizeResponseV1,
+	validateGpuLeaseV1,
 } from './lib/eg2-reembed-batch-v1.mjs';
 import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
 import { createEg2BlockedApplyReceiptV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
-import { encodeRetrievalDocument, EMBEDDINGGEMMA_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
+import { encodeRetrievalDocument, EMBEDDINGGEMMA2_BASE_MODEL_ID, EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } from '../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.ts';
 
 const require = createRequire(path.resolve('sveltekit-frontend/package.json'));
@@ -58,6 +58,19 @@ function loadDatabaseUrl(repoRoot: string): string {
 	const value = line?.slice(line.indexOf('=') + 1).trim().replace(/^(["'])(.*)\1$/, '$2');
 	if (!value) throw new Error('DATABASE_URL missing in environment or local .env');
 	return value;
+}
+
+function assertGpuLeaseForWorker() {
+	const expectedOwner = flag('gpu-lease-owner')?.trim();
+	if (!expectedOwner) throw new Error('EG2_GPU_LEASE_OWNER_REQUIRED');
+	const leasePath = path.resolve('.tmp', 'atlas', 'gpu-vram-lease.json');
+	let lease: unknown;
+	try {
+		lease = JSON.parse(readFileSync(leasePath, 'utf8'));
+	} catch {
+		throw new Error('EG2_GPU_LEASE_UNAVAILABLE');
+	}
+	return validateGpuLeaseV1(lease, { expectedOwner });
 }
 
 async function postJson(url: string, body: unknown, timeoutMs = 90_000): Promise<any> {
@@ -115,6 +128,7 @@ const repoRoot = path.resolve('.');
 const applyWrites = process.argv.includes('--apply');
 const checkWorker = process.argv.includes('--check-worker');
 if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
+let admittedGpuLease: ReturnType<typeof validateGpuLeaseV1> | null = null;
 // Apply preflight: runs before any database or worker access. Every refusal writes a blocked receipt.
 let applyWorkspaceAuthority: TrustedWorkspaceAuthorityV1 | null = null;
 let applyActorId: string | null = null;
@@ -132,6 +146,10 @@ if (applyWrites) {
 		});
 		applyTaskId = flag('task-id')?.trim() || null;
 		if (!applyTaskId) throw new Error('EG2_TASK_ID_REQUIRED');
+		if (!process.env.ATLAS_ADMITTED_WORKSPACE_REVISION?.trim()) {
+			throw new Error('EG2_WORKSPACE_AUTHORITY_UNAVAILABLE:NO_OPERATOR_PIN');
+		}
+		admittedGpuLease = assertGpuLeaseForWorker();
 		applyWorkspaceAuthority = await resolveTrustedWorkspaceAuthorityV1();
 		if (applyWorkspaceAuthority.status !== 'TRUSTED') {
 			throw new Error(`EG2_WORKSPACE_AUTHORITY_UNAVAILABLE:${applyWorkspaceAuthority.reason}`);
@@ -176,6 +194,7 @@ if (cpuModelSha256 !== undefined && (!checkWorker || !/^[a-f0-9]{64}$/.test(cpuM
 	throw new Error('EG2_CPU_COMPARISON_REQUIRES_CHECK_WORKER_AND_MODEL_DIGEST');
 }
 const useWorker = applyWrites || checkWorker;
+if (checkWorker) admittedGpuLease = assertGpuLeaseForWorker();
 const limit = Number(flag('limit') ?? (checkWorker ? '8' : '1000'));
 const batchSize = 8;
 if (!Number.isSafeInteger(limit) || limit < 1 || limit > 201587) throw new Error('EG2_LIMIT_INVALID');
@@ -262,6 +281,7 @@ async function admitWorker() {
 	gpuRun = {
 		schema: 'atlas.eg2-gpu-run.v1', status: 'PENDING_GPU_VERIFICATION', mode: applyWrites ? 'APPLY' : 'CHECK_WORKER',
 		startedAt: new Date().toISOString(), workerInstanceId: workerIdentity.instanceId, profilePrefix: prefix,
+		gpuLease: admittedGpuLease,
 		profileNameAtAdmission: profiles[0] ?? null,
 		manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision, recipe,
 		embedRequests: 0, insertedRows: 0, referenceModelId, guardConfig: guards.config,
@@ -715,7 +735,8 @@ try {
 		modelRevision,
 		worker: workerIdentity,
 		guards: gpuRun ? { config: guards.config, stats: guards.stats, referenceModelId } : null,
-		promptRevision: EMBEDDINGGEMMA_PROMPT_REVISION_V1,
+		baseModelId: EMBEDDINGGEMMA2_BASE_MODEL_ID,
+		promptRevision: EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
 		batchSize,
 		canonicalAuthority: false,
 		writesPerformed: applyWrites && counts.inserted > 0,

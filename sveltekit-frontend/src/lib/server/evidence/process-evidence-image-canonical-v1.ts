@@ -8,9 +8,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { evidence } from '$lib/server/db/schema-postgres.js';
 import { analyzeEvidenceImageV1, type EvidenceVisualAnalysisV1 } from './evidence-visual-analysis-v1.js';
 import { resizeForThumbnail, EVIDENCE_THUMBNAIL_PREPROCESSING_REVISION_V1 } from '$lib/server/image/resize-for-vlm.js';
-import {
-	embedEvidenceImageWithEmbeddingGemma2OnnxV1,
-} from './embeddinggemma2-onnx-image-v1.js';
+import type { EmbeddingGemma2ImageVectorV1 } from './embeddinggemma2-onnx-image-v1.js';
+import { embedEvidenceImageViaEg2WorkerV1 } from './eg2-onnx-worker-client.js';
 import { persistEvidenceMultimodalVectorV1 } from './evidence-multimodal-vector-persistence-v1.js';
 
 const ImageInputV1 = z.object({
@@ -24,7 +23,7 @@ const ImageInputV1 = z.object({
 
 export interface CanonicalImageAnalysisDependenciesV1 {
 	analyze: typeof analyzeEvidenceImageV1;
-	embed: typeof embedEvidenceImageWithEmbeddingGemma2OnnxV1;
+	embed: (input: { buffer: Buffer; modelDir?: string | null }) => Promise<EmbeddingGemma2ImageVectorV1>;
 	persist: typeof persistEvidenceMultimodalVectorV1;
 	ocr?: (png: Buffer) => Promise<{ text: string; error?: string }>;
 	modelDir: string | null | undefined;
@@ -105,7 +104,9 @@ export interface EvidenceImageThumbnailManifestV1 {
 
 const defaultDependencies: CanonicalImageAnalysisDependenciesV1 = {
 	analyze: analyzeEvidenceImageV1,
-	embed: embedEvidenceImageWithEmbeddingGemma2OnnxV1,
+	// The existing worker serializes image inference with document and video calls,
+	// keeping one process-local set of EG2 sessions instead of duplicate model loads.
+	embed: embedEvidenceImageViaEg2WorkerV1,
 	persist: persistEvidenceMultimodalVectorV1,
 	ocr: async (png) => {
 		const { extractTextFromImage } = await import('$lib/server/ocr/tesseract.js');
@@ -246,6 +247,8 @@ export async function processEvidenceImageCanonicalV1(
 		inputSha256: embedding.inputSha256,
 		outputSha256: embedding.outputSha256,
 		metadata: {
+			executionProvider: embedding.executionProvider,
+			workerInstanceId: embedding.workerInstanceId,
 			analysisSchema: analysis.schema,
 			analysisAuthority: analysis.authority,
 			analysisStatus: analysis.status,
@@ -292,6 +295,8 @@ export async function processEvidenceImageCanonicalV1(
 			inputSha256: cropEmbedding.inputSha256,
 			outputSha256: cropEmbedding.outputSha256,
 			metadata: {
+				executionProvider: cropEmbedding.executionProvider,
+				workerInstanceId: cropEmbedding.workerInstanceId,
 				modelOutputReviewState: 'UNREVIEWED_PROPOSAL',
 				cropSourceRevision: image.sourceRevision,
 				label: crop.label,

@@ -9,6 +9,13 @@ Endpoints:
   POST /tokenize -> token counts before truncation
   POST /embed   -> {"texts": [...], "dims": [768]} -> vectors per requested dim
 
+Optional multimodal RTX mode (`GEMMA2_MULTIMODAL_TRT_RTX_ENABLED=1`) loads the
+existing Q8 text, vision, and audio graphs through NVIDIA's Python-wheel EP and
+exposes authenticated, loopback-only tensor RPC at `/multimodal/run/{modality}`.
+It is a separate opt-in profile; it does not change the receipt-matched text
+EPContext indexing worker unless that worker is explicitly launched with the
+multimodal flag.
+
 Set ORT_PROFILE_PREFIX to capture optional ONNX Runtime profiles. Profiles
 are finalized on graceful shutdown. Use one worker for request attribution.
 """
@@ -16,24 +23,35 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import math
 import os
 import queue
+import secrets
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import List
+from typing import Dict, List, Literal
 
 import numpy as np
 import onnxruntime as ort
-from fastapi import FastAPI, HTTPException, Request
-from pydantic import BaseModel, Field, field_validator
+from fastapi import FastAPI, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from tokenizers import Tokenizer
+
+try:
+    from python.atlas_graph_runtime.duckdb_bytea_rpc_packet_v1 import (
+        decode_rpc_packet_v1,
+        encode_rpc_packet_v1,
+    )
+except ModuleNotFoundError:
+    from duckdb_bytea_rpc_packet_v1 import decode_rpc_packet_v1, encode_rpc_packet_v1
 
 try:
     from eg2_serving_contract_v1 import (
         ALLOWED_MRL_DIMS,
         NATIVE_EMBED_DIM,
+        apply_cpu_memory_profile_v1,
         build_runtime_artifact_manifest_v1,
         normalize_and_slice_mrl_v1,
         validate_context_budget_v1,
@@ -42,6 +60,7 @@ except ImportError:
     from scripts.atlas.eg2_serving_contract_v1 import (
         ALLOWED_MRL_DIMS,
         NATIVE_EMBED_DIM,
+        apply_cpu_memory_profile_v1,
         build_runtime_artifact_manifest_v1,
         normalize_and_slice_mrl_v1,
         validate_context_budget_v1,
@@ -55,6 +74,7 @@ ORT_WORKERS = max(1, int(os.environ.get("ORT_WORKERS", "2")))
 ORT_PROFILE_PREFIX = os.environ.get("ORT_PROFILE_PREFIX", "").strip()
 ORT_DISABLE_GRAPH_OPTIMIZATION = os.environ.get("ORT_DISABLE_GRAPH_OPTIMIZATION", "0") == "1"
 ORT_PROVIDER_MODE = os.environ.get("ORT_PROVIDER_MODE", "auto").strip().lower()
+CPU_MEMORY_PROFILE = os.environ.get("GEMMA2_CPU_MEMORY_PROFILE", "default").strip().lower()
 ORT_FALLBACK_TO_CPU = os.environ.get("ORT_FALLBACK_TO_CPU", "1").strip().lower() not in ("0", "false", "no")
 TRT_RTX_TARGET_VERSION = "1.7"
 TRT_CACHE_DIR = os.environ.get("ORT_TRT_CACHE_DIR", "/tmp/trt-rtx-cache")
@@ -70,6 +90,19 @@ INSTANCE_ID = uuid.uuid4().hex
 ALLOWED_DIMS = ALLOWED_MRL_DIMS
 NATIVE_DIM = NATIVE_EMBED_DIM
 MODEL_ID = os.environ.get("GEMMA2_MODEL_ID", "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx")
+MULTIMODAL_TRT_RTX_ENABLED = os.environ.get("GEMMA2_MULTIMODAL_TRT_RTX_ENABLED", "0") == "1"
+MULTIMODAL_MODEL_ID = os.environ.get("GEMMA2_MULTIMODAL_MODEL_ID", "onnx-community/embeddinggemma-2-ONNX")
+MULTIMODAL_MODEL_REVISION = os.environ.get("GEMMA2_MULTIMODAL_MODEL_REVISION", "daa72c51243991dfcaf9f9137d2c573d8f7790c0")
+MULTIMODAL_MODEL_DIR = Path(os.environ.get("GEMMA2_MULTIMODAL_ONNX_DIR", str(MODEL_DIR)))
+MULTIMODAL_MAX_TENSOR_BYTES = 32 * 1024 * 1024
+MULTIMODAL_RPC_TOKEN = os.environ.get("GEMMA2_MULTIMODAL_RPC_TOKEN", "").strip()
+MULTIMODAL_PINNED_FILES = (
+    "chat_template.jinja", "config.json", "config_sentence_transformers.json",
+    "preprocessor_config.json", "processor_config.json", "tokenizer.json",
+    "tokenizer_config.json", "onnx/model_quantized.onnx", "onnx/model_quantized.onnx_data",
+    "onnx/vision_encoder_quantized.onnx", "onnx/vision_encoder_quantized.onnx_data",
+    "onnx/audio_encoder_quantized.onnx", "onnx/audio_encoder_quantized.onnx_data",
+)
 
 _session_pool: queue.Queue[ort.InferenceSession] = queue.Queue(maxsize=ORT_WORKERS)
 _providers: List[str] = []
@@ -78,6 +111,9 @@ _tokenizer: Tokenizer | None = None
 _count_tokenizer: Tokenizer | None = None
 _load_error: str | None = None
 _artifacts: dict | None = None
+_multimodal_sessions: Dict[str, queue.Queue] = {}
+_multimodal_graph_hashes: dict[str, str] = {}
+_multimodal_graph_providers: dict[str, str] = {}
 
 
 def _hash_artifacts() -> dict:
@@ -98,6 +134,9 @@ async def lifespan(_app: FastAPI):
         if ORT_PROFILE_PREFIX:
             while not _session_pool.empty():
                 _session_pool.get_nowait().end_profiling()
+            for pool in _multimodal_sessions.values():
+                while not pool.empty():
+                    pool.get_nowait().end_profiling()
 
 
 app = FastAPI(title="gemma2-onnx-embed", version="1.2.0", lifespan=lifespan)
@@ -190,21 +229,92 @@ def _resolve_providers(mode: str, available: List[str], fallback_to_cpu: bool = 
     raise ValueError(f"Unsupported ORT_PROVIDER_MODE={mode!r} (expected cpu|auto|cuda|tensorrt_rtx|tensorrt_rtx_or_cpu)")
 
 
+def _hash_multimodal_artifacts() -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    for relative in MULTIMODAL_PINNED_FILES:
+        path = MULTIMODAL_MODEL_DIR / relative
+        if not path.is_file():
+            raise FileNotFoundError(f"missing pinned multimodal artifact: {relative}")
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+        hashes[relative.replace("\\", "/")] = digest.hexdigest()
+    return hashes
+
+
+def _create_multimodal_trt_session(model_path: Path, profile_suffix: str) -> ort.InferenceSession:
+    """Create one strict TensorRT-RTX session using NVIDIA's Python-wheel API."""
+    import onnxruntime_ep_nv_tensorrt_rtx as trt_ep  # type: ignore
+
+    ep_name = trt_ep.get_ep_name()
+    if ep_name not in ort.get_available_providers():
+        ort.register_execution_provider_library(ep_name, trt_ep.get_library_path())
+    devices = [device for device in ort.get_ep_devices() if device.ep_name == ep_name]
+    if not devices:
+        raise RuntimeError("TENSORRT_RTX_DEVICE_UNAVAILABLE")
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = INTRA_THREADS
+    so.inter_op_num_threads = 1
+    so.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+    so.graph_optimization_level = (
+        ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+        if ORT_DISABLE_GRAPH_OPTIMIZATION
+        else ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    )
+    if ORT_PROFILE_PREFIX:
+        prefix = Path(ORT_PROFILE_PREFIX)
+        profile_path = prefix.with_name(f"{prefix.name}-{profile_suffix}")
+        profile_path.parent.mkdir(parents=True, exist_ok=True)
+        so.enable_profiling = True
+        so.profile_file_prefix = str(profile_path)
+    options: dict[str, str] = {}
+    if TRT_CACHE_DIR:
+        Path(TRT_CACHE_DIR).mkdir(parents=True, exist_ok=True)
+        options["nv_runtime_cache_path"] = str(Path(TRT_CACHE_DIR) / profile_suffix)
+    so.add_provider_for_devices(devices, options)
+    session = ort.InferenceSession(str(model_path), sess_options=so)
+    actual = session.get_providers()
+    if not actual or actual[0] != ep_name:
+        raise RuntimeError(f"MULTIMODAL_PROVIDER_NOT_STRICT:{profile_suffix}:{actual}")
+    session.disable_fallback()
+    return session
+
+
 def _load() -> None:
     global _providers, _requested_providers, _tokenizer, _count_tokenizer, _load_error, _artifacts
+    global _session_pool, _multimodal_sessions, _multimodal_graph_hashes, _multimodal_graph_providers
     try:
-        if not MODEL_FILE.is_file():
+        if MULTIMODAL_TRT_RTX_ENABLED and (ORT_PROVIDER_MODE not in ("trt_rtx", "tensorrt_rtx", "trt-rtx") or ORT_FALLBACK_TO_CPU):
+            raise RuntimeError("MULTIMODAL_TRT_RTX_REQUIRES_STRICT_PROVIDER_NO_CPU_FALLBACK")
+        if MULTIMODAL_TRT_RTX_ENABLED and not MULTIMODAL_RPC_TOKEN:
+            raise RuntimeError("MULTIMODAL_TRT_RTX_RPC_TOKEN_REQUIRED")
+        if MULTIMODAL_TRT_RTX_ENABLED and os.environ.get("HOST", "127.0.0.1") not in ("127.0.0.1", "localhost", "::1"):
+            raise RuntimeError("MULTIMODAL_TRT_RTX_MUST_BIND_LOOPBACK")
+        if MULTIMODAL_TRT_RTX_ENABLED and ORT_WORKERS != 1:
+            raise RuntimeError("MULTIMODAL_TRT_RTX_REQUIRES_ONE_WORKER")
+        if MULTIMODAL_TRT_RTX_ENABLED:
+            try:
+                import msgpack  # noqa: F401
+            except ImportError as exc:
+                raise RuntimeError("MULTIMODAL_TENSOR_RPC_MSGPACK_REQUIRED") from exc
+            if not (MULTIMODAL_MODEL_DIR / "onnx" / "model_quantized.onnx").is_file():
+                raise FileNotFoundError(f"missing multimodal text graph under: {MULTIMODAL_MODEL_DIR}")
+            _artifacts = {"multimodal_files_sha256": _hash_multimodal_artifacts()}
+        elif not MODEL_FILE.is_file():
             raise FileNotFoundError(f"missing model: {MODEL_FILE}")
-        if REPORT_ARTIFACT_HASHES:
+        if REPORT_ARTIFACT_HASHES and not MULTIMODAL_TRT_RTX_ENABLED:
             _artifacts = _hash_artifacts()
         _register_trt_rtx_plugin()
-        tok = Tokenizer.from_file(str(TOKENIZER_FILE))
+        tokenizer_file = (MULTIMODAL_MODEL_DIR if MULTIMODAL_TRT_RTX_ENABLED else MODEL_DIR) / "tokenizer.json"
+        tok = Tokenizer.from_file(str(tokenizer_file))
         tok.enable_truncation(max_length=MAX_TOKENS)
-        count_tok = Tokenizer.from_file(str(TOKENIZER_FILE))
+        count_tok = Tokenizer.from_file(str(tokenizer_file))
         count_tok.no_truncation()
         so = ort.SessionOptions()
         so.intra_op_num_threads = INTRA_THREADS
         so.inter_op_num_threads = 1
+        apply_cpu_memory_profile_v1(so, profile=CPU_MEMORY_PROFILE, provider_mode=ORT_PROVIDER_MODE)
         so.graph_optimization_level = (
             ort.GraphOptimizationLevel.ORT_DISABLE_ALL
             if ORT_DISABLE_GRAPH_OPTIMIZATION
@@ -216,18 +326,36 @@ def _load() -> None:
             Path(ORT_PROFILE_PREFIX).parent.mkdir(parents=True, exist_ok=True)
             so.enable_profiling = True
             so.profile_file_prefix = ORT_PROFILE_PREFIX
-        requested_providers = _resolve_providers(ORT_PROVIDER_MODE, ort.get_available_providers())
-        _requested_providers = [p[0] if isinstance(p, tuple) else str(p) for p in requested_providers]
-        for _ in range(ORT_WORKERS):
-            sess = ort.InferenceSession(
-                str(MODEL_FILE), so, providers=requested_providers,
-                enable_fallback=ORT_FALLBACK_TO_CPU,
-            )
-            if not ORT_FALLBACK_TO_CPU:
-                sess.disable_fallback()
-            _session_pool.put(sess)
-            if not _providers:
-                _providers = sess.get_providers()
+        if MULTIMODAL_TRT_RTX_ENABLED:
+            _multimodal_graph_hashes = _hash_multimodal_artifacts()
+            graph_files = {
+                "text": MULTIMODAL_MODEL_DIR / "onnx" / "model_quantized.onnx",
+                "vision": MULTIMODAL_MODEL_DIR / "onnx" / "vision_encoder_quantized.onnx",
+                "audio": MULTIMODAL_MODEL_DIR / "onnx" / "audio_encoder_quantized.onnx",
+            }
+            for modality, graph_path in graph_files.items():
+                session = _create_multimodal_trt_session(graph_path, modality)
+                pool: queue.Queue = queue.Queue(maxsize=1)
+                pool.put(session)
+                _multimodal_sessions[modality] = pool
+                _multimodal_graph_providers[modality] = session.get_providers()[0]
+                if modality == "text":
+                    _providers = session.get_providers()
+                    _requested_providers = ["NvTensorRTRTXExecutionProvider"]
+            _session_pool = _multimodal_sessions["text"]
+        else:
+            requested_providers = _resolve_providers(ORT_PROVIDER_MODE, ort.get_available_providers())
+            _requested_providers = [p[0] if isinstance(p, tuple) else str(p) for p in requested_providers]
+            for _ in range(ORT_WORKERS):
+                sess = ort.InferenceSession(
+                    str(MODEL_FILE), so, providers=requested_providers,
+                    enable_fallback=ORT_FALLBACK_TO_CPU,
+                )
+                if not ORT_FALLBACK_TO_CPU:
+                    sess.disable_fallback()
+                _session_pool.put(sess)
+                if not _providers:
+                    _providers = sess.get_providers()
         _tokenizer = tok
         _count_tokenizer = count_tok
     except Exception as exc:  # fail closed: health reports the error
@@ -277,6 +405,84 @@ class TokenizeRequest(BaseModel):
                 raise ValueError("empty text not allowed")
         return v
 
+
+class MultimodalTensorV1(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dtype: Literal["float32", "int64", "bool"]
+    dims: List[int] = Field(max_length=8)
+    data: bytes = Field(max_length=MULTIMODAL_MAX_TENSOR_BYTES)
+
+
+class MultimodalRunRequestV1(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    feeds: Dict[str, MultimodalTensorV1]
+    outputs: List[str] = Field(min_length=1, max_length=2)
+
+    @field_validator("feeds")
+    @classmethod
+    def _validate_feeds(cls, value: Dict[str, MultimodalTensorV1]) -> Dict[str, MultimodalTensorV1]:
+        total_bytes = 0
+        for name, tensor in value.items():
+            if not name or len(name) > 64:
+                raise ValueError("invalid tensor name")
+            if any(not isinstance(dim, int) or dim < 0 for dim in tensor.dims):
+                raise ValueError("invalid tensor dimensions")
+            count = math.prod(tensor.dims) if tensor.dims else 1
+            expected = count * {"float32": 4, "int64": 8, "bool": 1}[tensor.dtype]
+            if len(tensor.data) != expected:
+                raise ValueError("tensor byte length does not match dtype and shape")
+            total_bytes += len(tensor.data)
+            if total_bytes > MULTIMODAL_MAX_TENSOR_BYTES:
+                raise ValueError("tensor payload exceeds the configured limit")
+        return value
+
+
+def _run_multimodal_embedding_chain_v1(
+    modality: str,
+    feeds: dict[str, np.ndarray],
+    session_pools: dict[str, queue.Queue] | None = None,
+) -> np.ndarray:
+    """Run a media tower and the shared text backbone without returning features to Node."""
+    pools = _multimodal_sessions if session_pools is None else session_pools
+
+    def run_graph(name: str, outputs: list[str], graph_feeds: dict[str, np.ndarray]) -> list[np.ndarray]:
+        pool = pools[name]
+        try:
+            session = pool.get(timeout=SESSION_ACQUIRE_TIMEOUT_SEC)
+        except queue.Empty as exc:
+            raise TimeoutError("MULTIMODAL_SESSION_BUSY") from exc
+        try:
+            return session.run(outputs, graph_feeds)
+        finally:
+            pool.put(session)
+
+    if modality == "image":
+        image_features = run_graph(
+            "vision", ["image_features"],
+            {"pixel_values": feeds["pixel_values"], "pixel_position_ids": feeds["pixel_position_ids"]},
+        )[0]
+        text_feeds = {
+            "input_ids": feeds["input_ids"],
+            "attention_mask": feeds["attention_mask"],
+            "image_features": np.ascontiguousarray(image_features),
+            "video_features": np.empty((0, 512), dtype=np.float32),
+            "audio_features": np.empty((0, 512), dtype=np.float32),
+        }
+    elif modality == "audio":
+        audio_features = run_graph(
+            "audio", ["audio_features"],
+            {"input_features": feeds["input_features"], "input_features_mask": feeds["input_features_mask"]},
+        )[0]
+        text_feeds = {
+            "input_ids": feeds["input_ids"],
+            "attention_mask": feeds["attention_mask"],
+            "image_features": np.empty((0, 512), dtype=np.float32),
+            "video_features": np.empty((0, 512), dtype=np.float32),
+            "audio_features": np.ascontiguousarray(audio_features),
+        }
+    else:
+        raise ValueError(f"MULTIMODAL_CHAIN_MODALITY_UNSUPPORTED:{modality}")
+    return run_graph("text", ["sentence_embedding"], text_feeds)[0]
 
 def _mrl(vecs: np.ndarray, dim: int) -> np.ndarray:
     """Matryoshka prefix + L2 renormalize (derived lane, not a new model)."""
@@ -335,11 +541,146 @@ def health() -> dict:
         "max_tokens": MAX_TOKENS,
         "reject_over_context_default": REJECT_OVER_CONTEXT,
         "max_padded_tokens": MAX_PADDED_TOKENS or None,
-        "text_only_execution": True,
-        "multimodal_encoders_wired": False,
+        "cpu_memory_profile": CPU_MEMORY_PROFILE,
+        "text_only_execution": not MULTIMODAL_TRT_RTX_ENABLED,
+        "multimodal_encoders_wired": MULTIMODAL_TRT_RTX_ENABLED and set(_multimodal_sessions) == {"text", "vision", "audio"},
+        "multimodal_model_id": MULTIMODAL_MODEL_ID if MULTIMODAL_TRT_RTX_ENABLED else None,
+        "multimodal_model_revision": MULTIMODAL_MODEL_REVISION if MULTIMODAL_TRT_RTX_ENABLED else None,
+        "multimodal_graphs": {
+            name: {
+                "provider": _multimodal_graph_providers.get(name),
+                "sha256": _multimodal_graph_hashes.get(f"onnx/{filename}"),
+            }
+            for name, filename in {
+                "text": "model_quantized.onnx",
+                "vision": "vision_encoder_quantized.onnx",
+                "audio": "audio_encoder_quantized.onnx",
+            }.items()
+        } if MULTIMODAL_TRT_RTX_ENABLED else {},
+        "multimodal_artifacts": _multimodal_graph_hashes if MULTIMODAL_TRT_RTX_ENABLED else {},
         "ownership": "EXPERIMENT",
         "load_error": _load_error,
     }
+
+
+@app.post("/multimodal/run/{modality}")
+async def run_multimodal_tensor_rpc(modality: str, request: Request) -> Response:
+    """Run one pinned text/vision/audio graph; accepts tensors, never media bytes."""
+    if not MULTIMODAL_TRT_RTX_ENABLED or ORT_PROVIDER_MODE not in ("trt_rtx", "tensorrt_rtx", "trt-rtx") or ORT_FALLBACK_TO_CPU:
+        raise HTTPException(status_code=503, detail="MULTIMODAL_TRT_RTX_WORKER_UNAVAILABLE")
+    authorization = request.headers.get("authorization", "")
+    supplied_token = authorization.removeprefix("Bearer ")
+    if not authorization.startswith("Bearer ") or not MULTIMODAL_RPC_TOKEN or not secrets.compare_digest(supplied_token, MULTIMODAL_RPC_TOKEN):
+        raise HTTPException(status_code=401, detail="MULTIMODAL_RPC_UNAUTHORIZED")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/vnd.atlas.arpc":
+        raise HTTPException(status_code=415, detail="MULTIMODAL_ARPC_CONTENT_TYPE_REQUIRED")
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MULTIMODAL_MAX_TENSOR_BYTES + 65_536:
+                raise HTTPException(status_code=413, detail="MULTIMODAL_REQUEST_TOO_LARGE")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="MULTIMODAL_CONTENT_LENGTH_INVALID") from exc
+    packet_parts: list[bytes] = []
+    packet_bytes = 0
+    async for part in request.stream():
+        packet_bytes += len(part)
+        if packet_bytes > MULTIMODAL_MAX_TENSOR_BYTES + 65_536:
+            raise HTTPException(status_code=413, detail="MULTIMODAL_REQUEST_TOO_LARGE")
+        packet_parts.append(part)
+    packet = b"".join(packet_parts)
+    try:
+        envelope = decode_rpc_packet_v1(packet)
+        if (
+            envelope.get("schema") != "atlas.eg2-multimodal-tensor-rpc.v1"
+            or envelope.get("modality") != modality
+            or not isinstance(envelope.get("request_id"), str)
+            or not envelope["request_id"]
+        ):
+            raise ValueError("request envelope identity mismatch")
+        req = MultimodalRunRequestV1.model_validate({"feeds": envelope.get("feeds"), "outputs": envelope.get("outputs")})
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="MULTIMODAL_ARPC_PACKET_INVALID") from exc
+    required_graphs = {"text": {"text"}, "image": {"text", "vision"}, "audio": {"text", "audio"}}
+    if _load_error is not None or modality not in required_graphs or not required_graphs[modality].issubset(_multimodal_sessions):
+        raise HTTPException(status_code=503, detail=_load_error or "MULTIMODAL_GRAPH_UNAVAILABLE")
+    allowed_feeds = {
+        "text": {"input_ids", "attention_mask", "image_features", "video_features", "audio_features"},
+        "image": {"input_ids", "attention_mask", "pixel_values", "pixel_position_ids"},
+        "audio": {"input_ids", "attention_mask", "input_features", "input_features_mask"},
+    }
+    expected_outputs = {
+        "text": {"sentence_embedding"},
+        "image": {"sentence_embedding"},
+        "audio": {"sentence_embedding"},
+    }
+    if set(req.feeds) != allowed_feeds[modality]:
+        raise HTTPException(status_code=422, detail="MULTIMODAL_FEED_SCHEMA_MISMATCH")
+    if len(req.outputs) != len(set(req.outputs)) or set(req.outputs) != expected_outputs[modality]:
+        raise HTTPException(status_code=422, detail="MULTIMODAL_OUTPUT_SCHEMA_MISMATCH")
+    numpy_types = {"float32": np.dtype("<f4"), "int64": np.dtype("<i8"), "bool": np.dtype("?")}
+    feeds: dict[str, np.ndarray] = {}
+    for name, tensor in req.feeds.items():
+        dtype = numpy_types[tensor.dtype]
+        array = np.frombuffer(tensor.data, dtype=dtype).reshape(tuple(tensor.dims))
+        if tensor.dtype == "float32" and not np.isfinite(array).all():
+            raise HTTPException(status_code=422, detail=f"MULTIMODAL_NONFINITE_INPUT:{name}")
+        feeds[name] = array
+    try:
+        if modality in ("image", "audio"):
+            results = [_run_multimodal_embedding_chain_v1(modality, feeds)]
+        else:
+            pool = _multimodal_sessions[modality]
+            try:
+                session = pool.get(timeout=SESSION_ACQUIRE_TIMEOUT_SEC)
+            except queue.Empty as exc:
+                raise TimeoutError("MULTIMODAL_SESSION_BUSY") from exc
+            try:
+                results = session.run(req.outputs, feeds)
+            finally:
+                pool.put(session)
+    except TimeoutError as exc:
+        raise HTTPException(status_code=503, detail="MULTIMODAL_SESSION_BUSY") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"MULTIMODAL_INFERENCE_FAILED:{type(exc).__name__}") from exc
+    serialized: dict[str, dict] = {}
+    for name, result in zip(req.outputs, results, strict=True):
+        array = np.ascontiguousarray(result)
+        if array.nbytes > MULTIMODAL_MAX_TENSOR_BYTES or not np.isfinite(array).all():
+            raise HTTPException(status_code=422, detail=f"MULTIMODAL_OUTPUT_INVALID:{name}")
+        dtype = array.dtype
+        if dtype == np.dtype("float32"):
+            dtype_name = "float32"
+        elif dtype == np.dtype("int64"):
+            dtype_name = "int64"
+        elif dtype == np.dtype("bool"):
+            dtype_name = "bool"
+        else:
+            raise HTTPException(status_code=422, detail=f"MULTIMODAL_OUTPUT_DTYPE_UNSUPPORTED:{name}")
+        serialized[name] = {
+            "dtype": dtype_name,
+            "dims": list(array.shape),
+            "data": array.tobytes(order="C"),
+        }
+    graph_name = "onnx/model_quantized.onnx"
+    feature_graph_name = {
+        "image": "onnx/vision_encoder_quantized.onnx",
+        "audio": "onnx/audio_encoder_quantized.onnx",
+    }.get(modality)
+    feature_modality = {"image": "vision", "audio": "audio"}.get(modality)
+    response_packet = encode_rpc_packet_v1({
+        "schema": "atlas.eg2-multimodal-tensor-rpc.v1",
+        "request_id": envelope["request_id"],
+        "instance_id": INSTANCE_ID,
+        "modality": modality,
+        "provider": _multimodal_graph_providers["text"],
+        "feature_provider": _multimodal_graph_providers.get(feature_modality) if feature_modality else None,
+        "model_revision": MULTIMODAL_MODEL_REVISION,
+        "graph_sha256": _multimodal_graph_hashes[graph_name],
+        "feature_graph_sha256": _multimodal_graph_hashes.get(feature_graph_name) if feature_graph_name else None,
+        "outputs": serialized,
+    })
+    return Response(content=response_packet, media_type="application/vnd.atlas.arpc;version=1")
 
 
 @app.post("/tokenize")
@@ -456,7 +797,7 @@ if __name__ == "__main__":
 
     config = uvicorn.Config(
         app,
-        host=os.environ.get("HOST", "0.0.0.0"),
+        host=os.environ.get("HOST", "127.0.0.1" if MULTIMODAL_TRT_RTX_ENABLED else "0.0.0.0"),
         port=int(os.environ.get("PORT", "8094")),
         timeout_keep_alive=int(os.environ.get("UVICORN_TIMEOUT_KEEP_ALIVE", "120")),
     )

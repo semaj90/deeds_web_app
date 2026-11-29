@@ -103,6 +103,26 @@ def build_runtime_artifact_manifest_v1(
     }
 
 
+CPU_MEMORY_PROFILES: tuple[str, ...] = ("default", "constrained")
+
+
+def apply_cpu_memory_profile_v1(session_options: object, *, profile: str, provider_mode: str) -> str:
+    """Opt-in low-memory settings for CPU ONNX Runtime sessions.
+
+    ONNX Runtime selects its AVX2 / AVX-512 kernels itself; this only controls memory retention.
+    Measured 2026-11-29 (EG2 q8 text, 64 real chunks, batch 8, one run per setting): peak committed
+    memory about 2,745 -> 1,135 MiB, identical vectors, 12-20% lower throughput.
+    """
+    if profile not in CPU_MEMORY_PROFILES:
+        raise ValueError(f"INVALID_CPU_MEMORY_PROFILE:{profile}")
+    if profile == "constrained":
+        if provider_mode != "cpu":
+            raise ValueError("CPU_MEMORY_PROFILE_REQUIRES_CPU_PROVIDER_MODE")
+        session_options.enable_cpu_mem_arena = False
+        session_options.enable_mem_pattern = False
+    return profile
+
+
 def validate_context_budget_v1(
     token_counts: Sequence[int],
     *,

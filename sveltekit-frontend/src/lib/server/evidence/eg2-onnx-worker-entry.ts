@@ -8,6 +8,7 @@ import {
 	embedEvidenceAudioWithEmbeddingGemma2OnnxV1,
 	embedEvidenceImageWithEmbeddingGemma2OnnxV1,
 	embedEvidenceTextWithEmbeddingGemma2OnnxV1,
+	eg2RuntimeLoadCountV1,
 } from './embeddinggemma2-onnx-image-v1.js';
 import { restoreEg2WorkerImageBufferV1, type Eg2WorkerRequestV1, type Eg2WorkerResponseV1 } from './eg2-onnx-worker-protocol.js';
 
@@ -22,6 +23,7 @@ async function handle(request: Eg2WorkerRequestV1): Promise<unknown> {
 		});
 		case 'audio': return embedEvidenceAudioWithEmbeddingGemma2OnnxV1(request.input);
 		case 'text': return embedEvidenceTextWithEmbeddingGemma2OnnxV1(request.input);
+		case 'stats': return { runtimeLoadCount: eg2RuntimeLoadCountV1() };
 	}
 }
 

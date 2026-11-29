@@ -15,6 +15,15 @@ export type { EmbeddingGemmaTaskModeV1 } from '../../embedding/embedding-contrac
 
 export const EMBEDDINGGEMMA_PROMPT_REVISION_V1 = 'embeddinggemma.task-prompts.google-v1' as const;
 
+/**
+ * EmbeddingGemma 2 repository corpus recipe. It shares the document template with the constants
+ * above (the text bytes are identical), but is a different model and must carry its own label.
+ * The corpus puts the file path in `title`; the in-app evidence adapter uses `title: none`,
+ * so the two sets of document vectors stay separate.
+ */
+export const EMBEDDINGGEMMA2_BASE_MODEL_ID = 'google/embeddinggemma-2' as const;
+export const EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 = 'embeddinggemma2.corpus-document.path-title-512.v1' as const;
+
 export interface EmbeddingGemmaFormattedInputV1 {
   schema: 'atlas.embeddinggemma-formatted-input.v1';
   mode: EmbeddingGemmaTaskModeV1;

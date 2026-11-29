@@ -55,3 +55,13 @@ test('apply with canonical source scope but no task id is refused before databas
 test('apply with the confirmation token but no operator pin is refused', () => {
   assertBlocked(runApply([CONFIRM, '--actor-id=fixture', '--task-id=fixture-task']), /EG2_WORKSPACE_AUTHORITY_UNAVAILABLE:NO_OPERATOR_PIN|ADMISSION_/);
 });
+
+test('apply with a pin but no exclusive GPU lease is refused before database access', () => {
+  assertBlocked(
+    runApply(
+      [CONFIRM, '--actor-id=fixture', '--task-id=fixture-task'],
+      { ATLAS_ADMITTED_WORKSPACE_REVISION: 'a'.repeat(64) },
+    ),
+    /EG2_GPU_LEASE_OWNER_REQUIRED/,
+  );
+});

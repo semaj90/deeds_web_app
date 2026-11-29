@@ -12,7 +12,11 @@ import {
   EMBEDDINGGEMMA2_CHALLENGER_MODEL,
   EMBEDDINGGEMMA2_CHALLENGER_MODEL_REVISION,
 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.ts';
-import { encodeCodeRetrievalQuery, EMBEDDINGGEMMA_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
+import {
+  EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
+  EMBEDDINGGEMMA_PROMPT_REVISION_V1,
+  encodeCodeRetrievalQuery,
+} from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 
 const REPRESENTATION_ID = 'embeddinggemma2-q8-code-retrieval-doc-v2';
 
@@ -100,7 +104,8 @@ try {
       model: EMBEDDINGGEMMA2_CHALLENGER_MODEL,
       modelRevision: EMBEDDINGGEMMA2_CHALLENGER_MODEL_REVISION,
       representationId: REPRESENTATION_ID,
-      promptRevision: EMBEDDINGGEMMA_PROMPT_REVISION_V1,
+      documentPromptRevision: EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
+      queryPromptRevision: EMBEDDINGGEMMA_PROMPT_REVISION_V1,
       documentMode: 'retrieval_document',
       queryMode: 'code_retrieval_query',
       dimensions: 768,

@@ -5,6 +5,7 @@ import {
 	ArpcCodecId,
 	alignWebGpuBytesPerRow,
 	assertPixelFilingAlignmentV1,
+	encodeArpcEnvelopeV1,
 	parseAndVerifyArpcEnvelopeV1,
 } from './arpc-envelope-v1.js';
 
@@ -36,6 +37,14 @@ describe('arpc-envelope-v1 + pixel filing alignment', () => {
 		const packet = buildTestArpcPacket(body);
 		packet[11] ^= 0xff; // flip byte in body
 		await expect(parseAndVerifyArpcEnvelopeV1(packet)).rejects.toThrow(/ARPC_CHECKSUM_MISMATCH/);
+	});
+
+	it('encodes typed binary payload framing with the shared MessagePack codec id', async () => {
+		const body = Uint8Array.from([0x81, 0xa1, 0x78, 0xc4, 0x03, 0x01, 0x02, 0x03]);
+		const packet = await encodeArpcEnvelopeV1(body, ArpcCodecId.MSGPACK);
+		const parsed = await parseAndVerifyArpcEnvelopeV1(packet);
+		expect(parsed.codecId).toBe(ArpcCodecId.MSGPACK);
+		expect(Array.from(parsed.bodySlice)).toEqual(Array.from(body));
 	});
 
 	it('enforces 256-byte bytesPerRow and 16-byte uniform alignment', () => {
