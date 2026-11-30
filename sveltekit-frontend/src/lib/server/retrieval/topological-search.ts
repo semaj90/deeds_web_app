@@ -6,7 +6,7 @@
  * refine vector search results.
  */
 
-import type { RankedChunk } from './codebase-context';
+import type { RankedChunk } from './codebase-context.js';
 import type { QueryBmuResult } from '$lib/server/gpu/libtorch-bridge.js';
 import type { Manifold4Point } from './manifold4-search.js';
 

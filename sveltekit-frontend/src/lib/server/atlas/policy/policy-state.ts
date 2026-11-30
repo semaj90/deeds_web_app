@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { HMM_STATES, type HmmState, type PolicyStateInput, type PolicyStateTensor } from './policy-types';
-import { normalizeByRange, type FeatureRange } from './feature-ranges';
+import { HMM_STATES, type HmmState, type PolicyStateInput, type PolicyStateTensor } from './policy-types.js';
+import { normalizeByRange, type FeatureRange } from './feature-ranges.js';
 
 export const POLICY_FEATURES = [
   'okf_naive_bayes',

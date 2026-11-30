@@ -424,7 +424,7 @@ async function searchDbGlyphs(
   limit:   number,
 ): Promise<{ glyphs: MinifiedGlyph[]; source: 'db' }> {
   try {
-    const { db }                = await import('$lib/server/db/client');
+    const { db }                = await import('$lib/server/db/client.js');
     const { researchSummaries } = await import('$lib/server/db/schema-postgres.js');
     const { desc, eq, and, sql: drizzleSql } = await import('drizzle-orm');
 
@@ -530,7 +530,7 @@ export async function warmResearchCache(
   limit:   number = 50,
 ): Promise<void> {
   try {
-    const { db }                = await import('$lib/server/db/client');
+    const { db }                = await import('$lib/server/db/client.js');
     const { researchSummaries } = await import('$lib/server/db/schema-postgres.js');
     const { eq, desc }          = await import('drizzle-orm');
 

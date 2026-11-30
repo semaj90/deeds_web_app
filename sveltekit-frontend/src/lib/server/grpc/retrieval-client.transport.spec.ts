@@ -14,6 +14,8 @@ let grpcServer: grpc.Server;
 let httpServer: Server;
 let clientModule: typeof import('./retrieval-client.js');
 const observations: unknown[] = [];
+let httpSearchResponse = '{"results":[],"total_ms":1}';
+let lastHttpSearchRequest: Record<string, unknown> | null = null;
 
 beforeAll(async () => {
   grpcServer = new grpc.Server();
@@ -27,8 +29,14 @@ beforeAll(async () => {
   const grpcPort = await new Promise<number>((accept, reject) => grpcServer.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (error, port) => error ? reject(error) : accept(port)));
   environment.RETRIEVAL_GRPC_URL = `127.0.0.1:${grpcPort}`;
   httpServer = createServer((request, response) => {
-    request.resume();
-    request.on('end', () => { response.setHeader('content-type', 'application/json'); response.end('{"results":[],"total_ms":1}'); });
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      try { lastHttpSearchRequest = JSON.parse(raw) as Record<string, unknown>; } catch { lastHttpSearchRequest = null; }
+      response.setHeader('content-type', 'application/json');
+      response.end(httpSearchResponse);
+    });
   });
   await new Promise<void>((accept) => httpServer.listen(0, '127.0.0.1', accept));
   const address = httpServer.address();
@@ -68,5 +76,29 @@ describe('real loopback retrieval transport instrumentation', () => {
       measurements: { json_stringify: { calls: 1, failedCalls: 0 }, json_parse: { calls: 1, failedCalls: 0 }, protobuf_encode: null } });
     expect(result?.transportTelemetry?.measurements.json_parse?.bytes).toBe(Buffer.byteLength('{"results":[],"total_ms":1}'));
     observations.push(result?.transportTelemetry);
+  });
+
+  it('sends explicit EG2 identity and accepts only an exact representation response', async () => {
+    const representationId = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+    httpSearchResponse = JSON.stringify({
+      chunks: [{ id: 'chunk-1', file_path: 'src/one.ts', content_preview: 'EG2 search', score: 0.8 }],
+      representation_used: representationId,
+      representation_fallback_reason: null,
+      total_ms: 2,
+    });
+
+    const accepted = await clientModule.searchCodebaseViaHttp({ query: 'EG2 retrieval', limit: 1, representationId });
+    expect(lastHttpSearchRequest).toMatchObject({ representation_id: representationId, representationId });
+    expect(accepted?.representationUsed).toBe(representationId);
+    expect(accepted?.results).toHaveLength(1);
+
+    httpSearchResponse = JSON.stringify({
+      chunks: [{ id: 'legacy-1', file_path: 'src/legacy.ts', content_preview: 'legacy', score: 0.9 }],
+      representation_used: 'semantic_768',
+      representation_fallback_reason: null,
+      total_ms: 1,
+    });
+    const rejected = await clientModule.searchCodebaseViaHttp({ query: 'EG2 retrieval', limit: 1, representationId });
+    expect(rejected).toBeNull();
   });
 });

@@ -18,8 +18,8 @@
 import { readFileSync, existsSync } from 'fs';
 import { extname, relative } from 'path';
 import { Project, SyntaxKind } from 'ts-morph';
-import { db } from '$lib/server/db/client';
-import { astFileFeatures } from '$lib/server/db/schema-postgres';
+import { db } from '$lib/server/db/client.js';
+import { astFileFeatures } from '$lib/server/db/schema-postgres.js';
 import { sql as drizzleSql } from 'drizzle-orm';
 
 // ── Public contract ──────────────────────────────────────────────────────────

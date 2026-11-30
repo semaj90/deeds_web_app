@@ -5,8 +5,8 @@
  * and `ace_retrieval_hits` tables in Postgres.
  */
 
-import { pool } from '$lib/server/db/client';
-import { type RankedChunk } from './codebase-context';
+import { pool } from '$lib/server/db/client.js';
+import { type RankedChunk } from './codebase-context.js';
 import { createHash } from 'node:crypto';
 
 export interface AceRunLog {

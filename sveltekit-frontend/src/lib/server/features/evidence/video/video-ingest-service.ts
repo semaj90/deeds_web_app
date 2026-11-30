@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
 import { and, eq, or, sql } from 'drizzle-orm';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import {
   cases,
   evidence,

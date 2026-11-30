@@ -289,10 +289,10 @@ export function lspPositionToUtf8ByteOffset(
     if (
       input.character > 0 &&
       input.character < line.text.length &&
-      ((line.text.charCodeAt(input.character - 1) >= 0xd800 && line.text.charCodeAt(input.character - 1) <= 0xdbff &&
-        line.text.charCodeAt(input.character) >= 0xdc00 && line.text.charCodeAt(input.character) <= 0xdfff) ||
-        (line.text.charCodeAt(input.character - 1) >= 0xdc00 && line.text.charCodeAt(input.character - 1) <= 0xdfff &&
-          line.text.charCodeAt(input.character) >= 0xd800 && line.text.charCodeAt(input.character) <= 0xdbff))
+      // Only a high surrogate followed by a low surrogate is one code point. A low surrogate
+      // followed by a high surrogate is the valid boundary between two such characters.
+      line.text.charCodeAt(input.character - 1) >= 0xd800 && line.text.charCodeAt(input.character - 1) <= 0xdbff &&
+      line.text.charCodeAt(input.character) >= 0xdc00 && line.text.charCodeAt(input.character) <= 0xdfff
     ) {
       throw new Error('LSP_POSITION_SPLITS_CODE_POINT');
     }

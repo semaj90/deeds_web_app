@@ -1,6 +1,6 @@
 import { pgTable, uuid, integer, text, timestamp, vector, index, unique } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { legalNodes } from './legal-nodes';
+import { legalNodes } from './legal-nodes.js';
 
 /**
  * Legal chunks — one or more chunks per legal node.

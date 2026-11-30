@@ -1,9 +1,9 @@
 import { pgTable, uuid, text, timestamp, index, pgEnum, real } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { relations } from 'drizzle-orm';
-import { cases } from './legal-cases';
-import { libraryDocuments } from './library-documents';
-import { legalNodes } from './legal-nodes';
+import { cases } from './legal-cases.js';
+import { libraryDocuments } from './library-documents.js';
+import { legalNodes } from './legal-nodes.js';
 
 export const caseLinkCategoryEnum = pgEnum('case_link_category', [
   'charged_under', // primary charging statute

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { Redis } from 'ioredis';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { traceCache } from '$lib/server/observability/langfuse.js';
 
 export type CacheSource = 'redis' | 'postgres' | 'local-json' | 'miss' | 'no-cache';

@@ -110,8 +110,6 @@ export function materializeWorkspaceRevisionOriginV1(input: {
   const baseCommitOid = git(workspaceRoot, ['rev-parse', 'HEAD']);
   const baseTreeOid = git(workspaceRoot, ['rev-parse', 'HEAD^{tree}']);
   const gitHeadRef = gitMaybe(workspaceRoot, ['symbolic-ref', '-q', 'HEAD']);
-  const statusPorcelain = git(workspaceRoot, ['status', '--porcelain=v1', '--untracked-files=all']);
-  const dirty = statusPorcelain.length > 0;
 
   const requestedSourceRefs = input.sourceRefs === undefined
     ? null
@@ -141,7 +139,15 @@ export function materializeWorkspaceRevisionOriginV1(input: {
   const gitChangedPaths = [...new Set([
     ...dirtyPaths,
     ...untrackedOutput.split('\0').filter(Boolean).map(normalizeSourceRef),
-  ])].sort();
+  ])]
+    // Generated receipts are excluded from the source manifest above. Keep them out of
+    // the checksum-bearing dirty-path metadata too, otherwise writing the admission receipt
+    // changes the next snapshot revision even though no admitted source bytes changed.
+    .filter((sourceRef) => !isGeneratedSourceArtifact(sourceRef))
+    .sort();
+  // A repository is source-dirty only when an in-scope source path changed. Git's global
+  // porcelain status also includes generated receipts, which are deliberately excluded above.
+  const dirty = gitChangedPaths.length > 0;
   const currentOutput = git(workspaceRoot, [
     'ls-files', '--cached', '--others', '--exclude-standard', '-z', ...(requestedSourceRefs ? ['--', ...literalPathspecs] : []),
   ]);

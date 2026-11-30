@@ -3,7 +3,7 @@
  */
 import { discoverServiceEndpoint } from './docker-discovery.js';
 import { ENV } from '$lib/server/env.server.js';
-import type { CachingTypes } from '$lib/types/enhanced-svelte5-types';
+import type { CachingTypes } from '$lib/types/enhanced-svelte5-types.js';
 
 export interface ServiceConfig {
     envVar: string;         // Environment variable name to check first

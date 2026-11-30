@@ -9,7 +9,7 @@
  *   5. Upsert community_reports rows so getCommunityContext() picks them up
  */
 
-import { pool, db } from '$lib/server/db/client';
+import { pool, db } from '$lib/server/db/client.js';
 import { ENV } from '$lib/server/env.server.js';
 import { resolveCouchDbConfigV1 } from '$lib/server/config/couchdb-config.js';
 import { generateSingleEmbedding } from '$lib/server/grpc/embedding-client.js';

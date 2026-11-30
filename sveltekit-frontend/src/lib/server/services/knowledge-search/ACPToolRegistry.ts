@@ -6,8 +6,8 @@
  * SQL injection hardening, cache namespace restrictions.
  */
 
-import { pgRows } from '$lib/server/db/client';
-import { db } from '$lib/server/db/client';
+import { pgRows } from '$lib/server/db/client.js';
+import { db } from '$lib/server/db/client.js';
 import { sql } from 'drizzle-orm';
 import { ENV } from '$lib/server/env.server.js';
 import { bifrostChat } from '$lib/server/ollama.js';
@@ -430,7 +430,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { getDecisionEngine, getFixSynthesizer } = await import('$lib/server/services/error-analysis');
+      const { getDecisionEngine, getFixSynthesizer } = await import('$lib/server/services/error-analysis/index.js');
       const engine = getDecisionEngine();
       const synthesizer = getFixSynthesizer();
 
@@ -485,7 +485,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { getFixSynthesizer } = await import('$lib/server/services/error-analysis');
+      const { getFixSynthesizer } = await import('$lib/server/services/error-analysis/index.js');
       const synthesizer = getFixSynthesizer();
       const result = await synthesizer.synthesizeFix(errorReport, similarErrors);
 
@@ -522,7 +522,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { getFixSynthesizer } = await import('$lib/server/services/error-analysis');
+      const { getFixSynthesizer } = await import('$lib/server/services/error-analysis/index.js');
       const synthesizer = getFixSynthesizer();
       const result = await synthesizer.applyFix(strategy, errorReport);
 
@@ -550,7 +550,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { getMetricsCollector } = await import('$lib/server/services/error-analysis');
+      const { getMetricsCollector } = await import('$lib/server/services/error-analysis/index.js');
       const metrics = getMetricsCollector();
       const snapshot = await metrics.getSnapshot();
 
@@ -578,7 +578,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { getMetricsCollector } = await import('$lib/server/services/error-analysis');
+      const { getMetricsCollector } = await import('$lib/server/services/error-analysis/index.js');
       const metrics = getMetricsCollector();
       const health = await metrics.checkServiceHealth();
 
@@ -621,7 +621,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { extractSectionsFromText } = await import('$lib/server/services/langextract-service');
+      const { extractSectionsFromText } = await import('$lib/server/services/langextract-service.js');
       const result = await extractSectionsFromText(text, documentId, documentType);
 
       return {
@@ -671,7 +671,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { extractSectionsBatch } = await import('$lib/server/services/langextract-service');
+      const { extractSectionsBatch } = await import('$lib/server/services/langextract-service.js');
       const results = await extractSectionsBatch(documents, effectiveConcurrency);
 
       return {
@@ -961,7 +961,7 @@ const handlers: Record<string, HandlerFn> = {
     }
 
     try {
-      const { readOpenSpecBoardSnapshot } = await import('$lib/server/atlas/openspec-board/report-reader');
+      const { readOpenSpecBoardSnapshot } = await import('$lib/server/atlas/openspec-board/report-reader.js');
       const snapshot = await readOpenSpecBoardSnapshot();
       // WORKBOARD-04: heuristic blocker class from task text (not authoritative; subagent audit
       // 2026-09-20 found ~half of "ACTIONABLE" tasks are identity/source-revision gated).
@@ -975,9 +975,9 @@ const handlers: Record<string, HandlerFn> = {
       };
       // WORKBOARD-05: suppress tasks whose latest attempt receipt says do-not-retry. Receipts are an
       // append-only JSONL in the reports dir; missing file or unparsable lines are ignored (fail open).
-      const { readLastTaskAttemptReceipts } = await import('$lib/server/atlas/openspec-board/receipt-store');
+      const { readLastTaskAttemptReceipts } = await import('$lib/server/atlas/openspec-board/receipt-store.js');
       const lastReceipt = await readLastTaskAttemptReceipts();
-      const { shouldRetryTask } = await import('$lib/server/atlas/contracts/task-attempt-receipt-v1');
+      const { shouldRetryTask } = await import('$lib/server/atlas/contracts/task-attempt-receipt-v1.js');
       let suppressedByReceipts = 0;
       const candidates = snapshot.tasks
         .filter((t) => t.state === 'ACTIONABLE' && (!changeId || t.changeId === changeId))
@@ -1034,7 +1034,7 @@ const handlers: Record<string, HandlerFn> = {
   async openspecRecordAttempt(args: any, options?: ACPToolOptions): Promise<ToolResult> {
     const startTime = Date.now();
     try {
-      const { TaskAttemptReceiptV1Schema } = await import('$lib/server/atlas/contracts/task-attempt-receipt-v1');
+      const { TaskAttemptReceiptV1Schema } = await import('$lib/server/atlas/contracts/task-attempt-receipt-v1.js');
       const parsed = TaskAttemptReceiptV1Schema.safeParse(args);
       if (!parsed.success) {
         return fail(`invalid TaskAttemptReceiptV1: ${parsed.error.issues.map((i) => i.message).join('; ').slice(0, 400)}`, startTime);
@@ -1044,7 +1044,7 @@ const handlers: Record<string, HandlerFn> = {
           { action: 'analyze', target: 'task-attempt-receipts-v1.jsonl', detail: `would append receipt for ${parsed.data.logicalTaskKey} (${parsed.data.result})` },
         ], startTime);
       }
-      const { appendTaskAttemptReceipt } = await import('$lib/server/atlas/openspec-board/receipt-store');
+      const { appendTaskAttemptReceipt } = await import('$lib/server/atlas/openspec-board/receipt-store.js');
       const stored = await appendTaskAttemptReceipt(parsed.data);
       return {
         success: true,

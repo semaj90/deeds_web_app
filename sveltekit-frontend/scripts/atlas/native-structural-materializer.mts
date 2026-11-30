@@ -169,7 +169,6 @@ const report = {
   include_prefix: INCLUDE_PREFIX || null,
   run_id: RUN_ID || null,
   source_selection: RUN_ID ? 'GRAPHIFY_FILES_LAST_SEEN_RUN' : 'FILESYSTEM_DISCOVERY',
-  include_prefix: INCLUDE_PREFIX || null,
   ast_provider: 'treesitter-chunker-8095',
   source_snapshot_root: RUN_SNAPSHOT_BINDING?.snapshotRoot ?? null,
   nomination_output: NOMINATION_OUTPUT || null,
@@ -364,7 +363,12 @@ for (const file of files) {
             evidence_refs: [evidenceId],
           });
           resolution = promoted.resolution;
-          await symbolRegistry.readback({ stable_symbol_id: promoted.resolution.stable_symbol_id!, producer_revision: PRODUCER_REVISION });
+          await symbolRegistry.readbackReceipt({
+            stable_symbol_id: promoted.resolution.stable_symbol_id!,
+            registry_revision: REGISTRY_REVISION,
+            source_revision: nomination.source_revision,
+            producer_revision: PRODUCER_REVISION,
+          });
           report.symbols_created_or_versioned += 1;
         }
       }

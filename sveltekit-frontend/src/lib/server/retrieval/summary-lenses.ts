@@ -1,5 +1,5 @@
-import { db } from '$lib/server/db/client';
-import { embeddedSummaries } from '$lib/server/db/schema/embedded-summaries';
+import { db } from '$lib/server/db/client.js';
+import { embeddedSummaries } from '$lib/server/db/schema/embedded-summaries.js';
 import { eq, or, sql, and, gte, lte } from 'drizzle-orm';
 
 export interface SummaryLensHit {

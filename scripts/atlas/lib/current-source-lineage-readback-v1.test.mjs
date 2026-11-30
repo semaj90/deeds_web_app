@@ -57,6 +57,21 @@ test('validates exact scope and digest bindings for an admitted source-only fram
   assert.equal(result.workspaceRevision, sha('c'));
 });
 
+test('allows canonical source-binding admission for read-only lineage comparison without expanding write authority', () => {
+  const { admission, preflight, manifest } = inputs();
+  admission.approval.scope = 'CANONICAL_SOURCE_BINDING_WRITE';
+  const result = validateCurrentSourceAuthorityInputsV1({
+    admission, preflight, manifest,
+    admissionReceiptSha256: sha('e'), preflightSha256: sha('d'), manifestSha256: sha('b'),
+  });
+  assert.equal(result.valid, true);
+  assert.equal(result.admissionScope, 'CANONICAL_SOURCE_BINDING_WRITE');
+  assert.equal(admission.graphifyExecutionAuthorized, false);
+  assert.equal(admission.projectionWritesAuthorized, false);
+  assert.equal(admission.writesPerformed, false);
+  assert.equal(admission.datastoreWritesPerformed, false);
+});
+
 test('fails closed when input checksum, source count, or write scope differs', () => {
   const { admission, preflight, manifest } = inputs();
   admission.snapshotSourceCount = 99;

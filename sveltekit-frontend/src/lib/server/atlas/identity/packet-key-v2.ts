@@ -21,8 +21,8 @@
  * not atlas_packets.repository_id (a per-row UUID) or atlas_packets.workspace_id (directory names).
  */
 import { v5 as uuidv5 } from 'uuid';
-import { PACKET_AGGREGATE_NAMESPACE_V1 } from './atlas-uuid-namespaces-v1';
-import { workspaceSourceRefV1Schema } from './workspace-source-binding-v1';
+import { PACKET_AGGREGATE_NAMESPACE_V1 } from './atlas-uuid-namespaces-v1.js';
+import { workspaceSourceRefV1Schema } from './workspace-source-binding-v1.js';
 
 /** Only the file packet is defined by this contract. A SYMBOL/NODE packet needs its own kind + identity contract. */
 export const PACKET_KIND_V2 = ['SOURCE_FILE'] as const;

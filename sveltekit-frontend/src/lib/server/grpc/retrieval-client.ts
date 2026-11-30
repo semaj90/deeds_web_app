@@ -134,6 +134,8 @@ export interface SearchChunksResponse {
   transportTelemetry?: TransportTelemetry;
   results: RetrievedCodebaseChunk[];
   totalMs: number;
+  representationUsed?: string;
+  representationFallbackReason?: string | null;
 }
 
 export interface RetrievalClusterContext {
@@ -880,6 +882,8 @@ export async function searchCodebaseViaHttp(params: {
   query:      string;
   topoClass?: string;
   limit?:     number;
+  /** Explicit representation request. EG2 requests fail closed if the service omits or changes it. */
+  representationId?: string;
 }, timeoutMs = 8_000): Promise<SearchChunksResponse | null> {
   if (!RETRIEVAL_HTTP_ENABLED) return null;
 
@@ -896,6 +900,10 @@ export async function searchCodebaseViaHttp(params: {
         query: params.query,
         limit: params.limit ?? 10,
         ...(params.topoClass ? { topo_class: params.topoClass } : {}),
+        ...(params.representationId ? {
+          representation_id: params.representationId,
+          representationId: params.representationId,
+        } : {}),
       }), (value) => Buffer.byteLength(value)),
     });
     clearTimeout(timer);
@@ -906,7 +914,28 @@ export async function searchCodebaseViaHttp(params: {
     }
 
     const text = await res.text();
-    const data = measureTransportCodec('json_parse', () => JSON.parse(text), () => Buffer.byteLength(text)) as { results?: unknown[]; hits?: unknown[]; items?: unknown[]; chunks?: unknown[]; total_ms?: number };
+    const data = measureTransportCodec('json_parse', () => JSON.parse(text), () => Buffer.byteLength(text)) as {
+      results?: unknown[];
+      hits?: unknown[];
+      items?: unknown[];
+      chunks?: unknown[];
+      total_ms?: number;
+      representation_used?: unknown;
+      representationUsed?: unknown;
+      representation_fallback_reason?: unknown;
+      representationFallbackReason?: unknown;
+    };
+    const representationUsed = typeof data.representation_used === 'string'
+      ? data.representation_used
+      : typeof data.representationUsed === 'string' ? data.representationUsed : undefined;
+    const representationFallbackReason = typeof data.representation_fallback_reason === 'string'
+      ? data.representation_fallback_reason
+      : typeof data.representationFallbackReason === 'string' ? data.representationFallbackReason : null;
+    if (params.representationId?.startsWith('embeddinggemma2') &&
+      (representationUsed !== params.representationId || representationFallbackReason !== null)) {
+      console.warn('[retrieval-client] EG2 representation mismatch; rejecting search response');
+      return null;
+    }
     const raw =
       Array.isArray(data.results) ? data.results :
       Array.isArray(data.hits) ? data.hits :
@@ -938,7 +967,7 @@ export async function searchCodebaseViaHttp(params: {
       };
     });
 
-    return { results, totalMs: Number(data.total_ms ?? 0) };
+    return { results, totalMs: Number(data.total_ms ?? 0), representationUsed, representationFallbackReason };
   } catch (err) {
     if ((err as Error).name !== 'AbortError') {
       console.warn('[retrieval-client] HTTP /search/codebase failed:', (err as Error).message);

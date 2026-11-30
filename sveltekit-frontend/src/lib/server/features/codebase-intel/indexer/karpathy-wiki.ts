@@ -22,7 +22,7 @@
 import { ENV } from '$lib/server/env.server.js';
 import { resolveCouchDbConfigV1 } from '$lib/server/config/couchdb-config.js';
 import { LLM_MODEL_ID } from '$lib/server/llm/runtime-contract.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { bifrostChat } from '$lib/server/ollama.js';
 
 // ── Constants ────────────────────────────────────────────────────────────────

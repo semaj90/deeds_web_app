@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { llmSynthesisEvents } from '$lib/server/db/schema-postgres.js';
 import { setJsonWithTtl } from '$lib/server/redis.js';
 

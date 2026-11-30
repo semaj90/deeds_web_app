@@ -65,7 +65,12 @@ def _assert_no_forbidden_keys(obj: Any) -> None:
             _assert_no_forbidden_keys(item)
 
 
-def encode_rpc_packet_v1(payload: dict[str, Any], *, compression: str = "none") -> bytes:
+def encode_rpc_packet_v1(
+    payload: dict[str, Any],
+    *,
+    compression: str = "none",
+    require_msgpack: bool = False,
+) -> bytes:
     """Encode a bounded payload into an `ARPC` BYTEA/BLOB packet with SHA-256 checksum.
 
     codec_id:
@@ -75,6 +80,8 @@ def encode_rpc_packet_v1(payload: dict[str, Any], *, compression: str = "none") 
       3 = lz4.frame-compressed (1B inner codec_id + raw bytes) -- requires `lz4` package
     """
     _assert_no_forbidden_keys(payload)
+    if require_msgpack and _msgpack is None:
+        raise RuntimeError("RPC_MSGPACK_CODEC_UNAVAILABLE")
     if _msgpack is not None:
         inner_codec = 1
         raw_body = _msgpack.packb(payload, use_bin_type=True)

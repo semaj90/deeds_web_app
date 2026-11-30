@@ -210,6 +210,7 @@ describe('semantic search workflow', () => {
   it('carries the server-admitted EG2 scope and refuses request-body actor identity', async () => {
     const input = {
       query: 'bounded EG2 search', userId: 'body-actor', topK: 2,
+      representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
       includeWorkflowPreamble: false, includeAcePacket: false,
       compareRustShadow: false, withGraphExpansion: false, persistReport: false,
     };
@@ -218,6 +219,8 @@ describe('semantic search workflow', () => {
       representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1', representationRevision: 1,
       embeddingModelId: 'eg2-fixture', embeddingModelRevision: 'eg2-recipe',
     };
+    await expect(runSemanticSearchWorkflow(input, { userId: 'server-actor', taskId: 'task-1' }))
+      .rejects.toThrow('EG2_REPRESENTATION_REQUIRES_MATCHING_SERVER_SCOPE');
     await expect(runSemanticSearchWorkflow(input, { retrievalScope })).rejects.toThrow('RETRIEVAL_SCOPE_REQUIRES_SERVER_ACTOR_AND_TASK');
     expect(searchMock).not.toHaveBeenCalled();
 

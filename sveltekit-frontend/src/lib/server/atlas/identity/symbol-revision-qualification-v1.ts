@@ -12,7 +12,7 @@
  * workspace_revision shape is checked here; that it is the ADMITTED workspace is proven by provenance (binding.workspaceRevision equality)
  * and by the S01-07 cohort, not by this pure function.
  */
-import { REVISION_RE } from './symbol-identity-audit-v1';
+import { REVISION_RE } from './symbol-identity-audit-v1.js';
 
 export const SYMBOL_REVISION_QUALIFICATION_SCHEMA = 'atlas.symbol-revision-qualification.v1';
 

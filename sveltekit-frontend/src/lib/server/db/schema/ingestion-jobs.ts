@@ -1,6 +1,6 @@
 import { pgTable, uuid, text, numeric, jsonb, timestamp, index, integer, bigint } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { libraryDocuments, processingStatusEnum } from './library-documents';
+import { libraryDocuments, processingStatusEnum } from './library-documents.js';
 
 /**
  * Ingestion jobs — stage-tracked pipeline progress.

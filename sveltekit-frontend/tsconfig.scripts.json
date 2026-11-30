@@ -4,7 +4,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "types": ["node"],
+    "types": ["node", "amqplib", "jsdom"],
     "esModuleInterop": true,
     "strict": true,
     "skipLibCheck": true,
@@ -16,6 +16,12 @@
       "$lib": ["./src/lib"]
     }
   },
-  "include": ["scripts/atlas/**/*.ts", "scripts/atlas/**/*.mts"],
-  "exclude": ["node_modules", ".svelte-kit", "build", "packages"]
+  "include": [
+    ".svelte-kit/ambient.d.ts",
+    ".svelte-kit/non-ambient.d.ts",
+    "src/types/**/*.d.ts",
+    "scripts/atlas/**/*.ts",
+    "scripts/atlas/**/*.mts"
+  ],
+  "exclude": ["node_modules", ".svelte-kit/types", "build", "packages"]
 }

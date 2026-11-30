@@ -7,8 +7,8 @@ import type {
   OpenSpecBoardTaskV1,
   OpenSpecExecutionState,
   OpenSpecReportFileV1
-} from './types';
-import { classifyTaskTopics } from './clusterer';
+} from './types.js';
+import { classifyTaskTopics } from './clusterer.js';
 
 const REPORTS = [
   'openspec-execution-controller-v1.json',

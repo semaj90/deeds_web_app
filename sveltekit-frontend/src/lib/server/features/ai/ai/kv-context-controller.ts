@@ -227,7 +227,7 @@ export async function buildKvContextPacket(opts: {
 
 async function _persistKvPacket(packet: KvContextPacket): Promise<void> {
   try {
-    const { pool } = await import('$lib/server/db/client');
+    const { pool } = await import('$lib/server/db/client.js');
     await pool.query(
       `INSERT INTO kv_context_packets
          (task_id, stable_prefix_hash, level2_compressed, level3_attention_toc, token_budget, metadata, updated_at)

@@ -3,8 +3,8 @@
 // while keeping core logic in Drizzle/TypeScript layers.
 
 import { z } from 'zod';
-import { db } from '../db/client';
-import { semanticSignals, classificationEnvelope, recommendationLog, domainTaxonomy } from '../db/schema-phase109a';
+import { db } from '../db/client.js';
+import { semanticSignals, classificationEnvelope, recommendationLog, domainTaxonomy } from '../db/schema-phase109a.js';
 import { eq, inArray } from 'drizzle-orm';
 
 // ===== INPUT SCHEMAS (Zod) =====

@@ -1,4 +1,4 @@
-import { pgRows } from '$lib/server/db/client';
+import { pgRows } from '$lib/server/db/client.js';
 /**
  * Evidence Analysis Pipeline
  *
@@ -292,7 +292,7 @@ export async function runEvidenceAnalysisPipeline(
 	const yoloLabels = [...new Set(tags.filter((t) => t.startsWith('detected:')))];
 	if (yoloLabels.length > 0) {
 		try {
-			const { db } = await import('$lib/server/db/client');
+			const { db } = await import('$lib/server/db/client.js');
 			await db.execute(
 				sql`UPDATE evidence SET ai_tags = ${JSON.stringify(yoloLabels)}::jsonb WHERE id = ${input.evidenceId}::uuid AND deleted_at IS NULL`
 			);
@@ -448,7 +448,7 @@ async function createGraphConnections(
 	yolo: YOLOResult,
 	synthesis: LLMSynthesis | null
 ): Promise<number> {
-	const { db } = await import('$lib/server/db/client');
+	const { db } = await import('$lib/server/db/client.js');
 	let created = 0;
 
 	// Find sibling evidence in same case that shares detected object types
@@ -575,7 +575,7 @@ async function persistAnalysisCache(
 	tags: string[],
 	startTime: number
 ): Promise<boolean> {
-	const { db } = await import('$lib/server/db/client');
+	const { db } = await import('$lib/server/db/client.js');
 
 	const analysisType = synthesis ? 'combined' : yolo ? 'yolo' : 'none';
 	if (analysisType === 'none') return false;

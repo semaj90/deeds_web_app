@@ -195,7 +195,7 @@ async function summarizeResult(
 async function maybeTriggerGraphRebuild(newlyInserted: number): Promise<void> {
 	if (newlyInserted <= 0) return;
 	try {
-		const { db } = await import('$lib/server/db/client');
+		const { db } = await import('$lib/server/db/client.js');
 		const { sql } = await import('drizzle-orm');
 		const result = await db.execute(sql`
 			SELECT COUNT(*)::int AS total
@@ -220,7 +220,7 @@ async function maybeTriggerGraphRebuild(newlyInserted: number): Promise<void> {
 		// After RL weights are refreshed, re-warm top-5 prefix KV slots so the
 		// next inference requests immediately benefit from the new policy ranking.
 		import('$lib/server/inference/turbo-prefix-cache.js').then(async ({ buildAndWarmPrefix }) => {
-			const { pool: pg } = await import('$lib/server/db/client');
+			const { pool: pg } = await import('$lib/server/db/client.js');
 			type Row = { query: string };
 			const { rows } = await pg.query<Row>(
 				`SELECT DISTINCT ON (query) query
@@ -355,7 +355,7 @@ export async function crawlWebResearch(
 	}).catch(() => {});
 
 	// ── RL audit trail: research event per crawl run ─────────────────────────
-	import('$lib/server/db/client').then(({ db }) =>
+	import('$lib/server/db/client.js').then(({ db }) =>
 		import('$lib/server/db/schema-postgres.js').then(({ contextTimeline }) =>
 			db.insert(contextTimeline).values({
 				sessionId: '',
@@ -695,7 +695,7 @@ export async function crawlLegalCorpus(
 	}).catch(() => {});
 
 	// ── RL audit trail: research event per corpus crawl ──────────────────────
-	import('$lib/server/db/client').then(({ db }) =>
+	import('$lib/server/db/client.js').then(({ db }) =>
 		import('$lib/server/db/schema-postgres.js').then(({ contextTimeline }) =>
 			db.insert(contextTimeline).values({
 				sessionId: '',

@@ -31,8 +31,8 @@ import {
 	vector,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { users } from '../schema-postgres';
-import { codeRepos } from './codebase-intelligence';
+import { users } from '../schema-postgres.js';
+import { codeRepos } from './codebase-intelligence.js';
 
 // ── chunk_hit_log ──────────────────────────────────────────────────────────────
 // Per-chunk retrieval event log. One row per chunk × query × pipeline pass.

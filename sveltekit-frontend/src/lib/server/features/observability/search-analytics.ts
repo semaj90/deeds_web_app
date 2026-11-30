@@ -16,7 +16,7 @@
  */
 import { createHash } from 'crypto';
 import { getRedis } from '$lib/server/redis.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { batchCosineSimilarityFp16 } from '$lib/server/gpu/libtorch-bridge.js';
 import { ENV } from '$lib/server/env.server.js';
 

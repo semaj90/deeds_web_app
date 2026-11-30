@@ -3,9 +3,9 @@
 // Main schema file - re-exports from schema-postgres.ts
 // This is the canonical schema for the legal AI application
 
-export * from './schema-postgres';
-export * from './schema-atlas-lut-validation';
-export * from './schema/evidence-multi-modal';
+export * from './schema-postgres.js';
+export * from './schema-atlas-lut-validation.js';
+export * from './schema/evidence-multi-modal.js';
 export * from './schema/scene-document-revisions.js';
 export * from './schema/scene-assets.js';
 export * from './schema/scene-asset-files.js';
@@ -20,18 +20,18 @@ export {
     auditTableEnum,
     citationTags,
     evidenceTags, jurisdictionEnum, ragIndexMetadata, type AuditLogEntry
-} from './schema-evidence-crud';
+} from './schema-evidence-crud.js';
 
 // Phase 80: Chat Messages Schema
 export {
     chatMessageRoleEnum, chatMessages,
     chatMetadata, toolTraces, type ChatMessage, type ChatMetadata, type ToolTrace, type NewChatMessage, type NewChatMetadata, type NewToolTrace
-} from './schema-chat';
+} from './schema-chat.js';
 
 // ACE Web Ingestion Schema
 export {
     aceChunks, aceDocs, aceSources, type AceChunk
-} from '../../db/schema/ace-web';
+} from '../../db/schema/ace-web.js';
 
 // Canvas & Autosaves Schema (Phase 76+ / NES Integration)
 // export * from './schema-canvas-autosaves';
@@ -41,14 +41,14 @@ export {
 export {
 	packetTypeEnum, toolExecutionLog, toolExecutionStatsView,
 	type ToolExecutionLog, type NewToolExecutionLog, type ToolExecutionStats
-} from './schema/phase10-ontology';
+} from './schema/phase10-ontology.js';
 
 // Phase 89 Preserved Tables - DO NOT DELETE
 // Contains 1.2M+ records of error analysis data
-export * from './schema-phase89-preserved';
+export * from './schema-phase89-preserved.js';
 
 // Warden Legal Evidence Schema (Phase 103 Integration)
-export * from './warden-schema';
+export * from './warden-schema.js';
 
 // Saved citation flow schema (citation bookmarks + annotations + board edges)
 export {
@@ -63,10 +63,10 @@ export {
 	type NewSavedCitationAnnotation,
 	type EvidenceBoardEdge,
 	type NewEvidenceBoardEdge,
-} from './schema/citations';
+} from './schema/citations.js';
 
 // Legacy analytics events table (compatibility only)
-export { userAnalyticsEvents, type UserAnalyticsEvent, type NewUserAnalyticsEvent } from './schema/analytics';
+export { userAnalyticsEvents, type UserAnalyticsEvent, type NewUserAnalyticsEvent } from './schema/analytics.js';
 
 // Search analytics pipeline tables (search-intelligence dashboard + QLoRA training)
 export {
@@ -75,62 +75,62 @@ export {
 	ragQueryLog,       type RagQueryLog,        type NewRagQueryLog,
 	qloraExamples,     type QloraExample,       type NewQloraExample,
 	responseFeedback,  type ResponseFeedback,   type NewResponseFeedback,
-} from './schema/search-analytics';
+} from './schema/search-analytics.js';
 
 // === UNIVERSAL LEGAL CORPUS SCHEMA ===
 // Layer 1: Canonical legal structure
 export {
 	jurisdictions, type Jurisdiction, type NewJurisdiction
-} from './schema/jurisdictions';
+} from './schema/jurisdictions.js';
 export {
 	libraryDocuments, sourceTypeEnum, corpusTypeEnum, processingStatusEnum,
 	type LibraryDocument, type NewLibraryDocument
-} from './schema/library-documents';
+} from './schema/library-documents.js';
 export {
 	libraryDocumentVersions,
 	type LibraryDocumentVersion, type NewLibraryDocumentVersion
-} from './schema/library-document-versions';
+} from './schema/library-document-versions.js';
 export {
 	legalNodes, legalNodeTypeEnum,
 	type LegalNode, type NewLegalNode
-} from './schema/legal-nodes';
+} from './schema/legal-nodes.js';
 export {
 	legalDefinitions,
 	type LegalDefinition, type NewLegalDefinition
-} from './schema/legal-definitions';
+} from './schema/legal-definitions.js';
 export {
 	legalCitations, citationTypeEnum,
 	type LegalCitation, type NewLegalCitation
-} from './schema/legal-citations';
+} from './schema/legal-citations.js';
 
 // Layer 2: Retrieval/index
 export {
 	legalChunks,
 	type LegalChunk, type NewLegalChunk
-} from './schema/legal-chunks';
+} from './schema/legal-chunks.js';
 
 // Pipeline & provenance
 export {
 	pageArtifacts,
 	type PageArtifact, type NewPageArtifact
-} from './schema/page-artifacts';
+} from './schema/page-artifacts.js';
 export {
 	ingestionJobs,
 	type IngestionJob, type NewIngestionJob
-} from './schema/ingestion-jobs';
+} from './schema/ingestion-jobs.js';
 export {
 	stateConstitutionSources,
 	type StateConstitutionSource, type NewStateConstitutionSource
-} from './schema/state-constitution-sources';
+} from './schema/state-constitution-sources.js';
 
 // Case ↔ corpus linkage
 export {
 	caseLibraryLinks, caseLinkCategoryEnum,
 	type CaseLibraryLink, type NewCaseLibraryLink
-} from './schema/case-library-links';
+} from './schema/case-library-links.js';
 
 // Case ↔ person junction (persons_of_interest canonical def is in schema-postgres.ts)
-export { casePersons } from './schema/persons';
+export { casePersons } from './schema/persons.js';
 
 // Drizzle relations for all legal corpus tables
 export {
@@ -139,7 +139,7 @@ export {
 	legalChunksRelations, legalDefinitionsRelations,
 	legalCitationsRelations, pageArtifactsRelations,
 	ingestionJobsRelations, stateConstitutionSourcesRelations
-} from './schema/legal-relations';
+} from './schema/legal-relations.js';
 
 // Phase 102: Persons of Interest & Legal Cases (Metadata spine dependencies)
 // schema-postgres is the canonical source for `cases`, `casesRelations`,
@@ -148,7 +148,7 @@ export {
 export {
 	crimes, caseChunks,
 	crimesRelations, caseChunksRelations,
-} from './schema/legal-cases';
+} from './schema/legal-cases.js';
 
 // Metadata Spine (Phase 78/79)
 // codeRelations / CodeRelation / NewCodeRelation are already exported from schema-postgres above
@@ -158,44 +158,44 @@ export {
 	type CodebaseAuditEvent, type NewCodebaseAuditEvent,
 	type AceRetrievalRun, type NewAceRetrievalRun,
 	type AceRetrievalHit, type NewAceRetrievalHit,
-} from './schema/metadata-spine';
+} from './schema/metadata-spine.js';
 
 // KAG-DAG Architecture (Phase 79)
-export * from './schema/kag-dag';
-export * from './schema/directory-clusters';
-export * from './schema/embedded-summaries';
-export * from './schema/topology';
-export * from './schema/graph-authority-v2';
-export * from './schema/graph-analysis-runs';
-export * from './schema/analysis-runs-v2';
-export * from './schema/analysis-pass-results';
-export * from './schema/model-analysis-runs';
-export * from './schema/experiment-analysis-runs';
-export * from './schema/graph-pathway-cards';
-export * from './schema/admin-chat';
-export * from './schema/admin-ai-skills';
+export * from './schema/kag-dag.js';
+export * from './schema/directory-clusters.js';
+export * from './schema/embedded-summaries.js';
+export * from './schema/topology.js';
+export * from './schema/graph-authority-v2.js';
+export * from './schema/graph-analysis-runs.js';
+export * from './schema/analysis-runs-v2.js';
+export * from './schema/analysis-pass-results.js';
+export * from './schema/model-analysis-runs.js';
+export * from './schema/experiment-analysis-runs.js';
+export * from './schema/graph-pathway-cards.js';
+export * from './schema/admin-chat.js';
+export * from './schema/admin-ai-skills.js';
 export {
 	gpuClusterCentroids,
 	type GpuClusterCentroid,
 	type NewGpuClusterCentroid
-} from './schema/codebase-intelligence';
+} from './schema/codebase-intelligence.js';
 export {
 	summaryCards,
 	type SummaryCard,
 	type NewSummaryCard
-} from './schema/summary-cards';
+} from './schema/summary-cards.js';
 export {
 	tokenMapCards,
 	type TokenMapCardRow,
 	type NewTokenMapCardRow
-} from './schema/token-map';
+} from './schema/token-map.js';
 // schema-search defines rgSearchRuns/rgSearchHits which also live in schema-postgres.
 // Export only the unique tables from schema-search to avoid barrel ambiguity.
-export { rgSearchResults, searchCentroids } from './schema-search';
-export * from './schema/models';
-export * from './schema/admin-model-weights';
-export * from './schema/files';
-export * from './schema/memory-registry';
+export { rgSearchResults, searchCentroids } from './schema-search.js';
+export * from './schema/models.js';
+export * from './schema/admin-model-weights.js';
+export * from './schema/files.js';
+export * from './schema/memory-registry.js';
 export * from './schema/schema-graph.js';
 export * from './schema/schema-semantic-cache.js';
 export * from './schema/documents-atlas.js';

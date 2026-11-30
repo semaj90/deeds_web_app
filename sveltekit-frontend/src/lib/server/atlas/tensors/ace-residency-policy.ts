@@ -1,4 +1,4 @@
-import type { TensorTileManifest } from './tile-directory';
+import type { TensorTileManifest } from './tile-directory.js';
 
 export interface AceTileSignals {
   relevance: number;

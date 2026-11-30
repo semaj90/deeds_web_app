@@ -9,7 +9,8 @@
  *   npx tsx scripts/atlas/phase-b-queue-consumer-embedding-batch.mts [--batch-size=20] [--dry-run]
  */
 
-import amqp, { Channel, ConfirmChannel, Connection, Message } from 'amqplib';
+import amqp from 'amqplib';
+import type { Channel, ConfirmChannel, ChannelModel, Message } from 'amqplib';
 import { Pool } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -243,25 +244,28 @@ async function main() {
   console.log(`Ollama: ${OLLAMA_URL}`);
   console.log(`Model: ${EMBEDDING_MODEL} (${EMBEDDING_DIM}-dim)\n`);
 
-  let connection: Connection | null = null;
+  let connection: ChannelModel | null = null;
   let channel: Channel | null = null;
+  let messageBatch: { msg: Message; packet: SummaryMessage }[] = [];
 
   try {
     // Connect to RabbitMQ
     console.log('📡 Connecting to RabbitMQ...');
-    connection = await amqp.connect(RABBITMQ_URL);
-    channel = await connection.createChannel();
+    const activeConnection = await amqp.connect(RABBITMQ_URL);
+    connection = activeConnection;
+    const activeChannel = await activeConnection.createChannel();
+    channel = activeChannel;
 
     // Declare queue and set prefetch for batch
-    await channel.assertQueue('atlas.enrichment.embedding', { durable: true });
-    dlqChannel = await connection.createConfirmChannel();
-    await dlqChannel.assertQueue(EMBEDDING_DLQ_NAME_V1, { durable: true });
-    await channel.prefetch(BATCH_SIZE); // Prefetch batch-size messages
+    await activeChannel.assertQueue('atlas.enrichment.embedding', { durable: true });
+    const activeDlqChannel = await activeConnection.createConfirmChannel();
+    dlqChannel = activeDlqChannel;
+    await activeDlqChannel.assertQueue(EMBEDDING_DLQ_NAME_V1, { durable: true });
+    await activeChannel.prefetch(BATCH_SIZE); // Prefetch batch-size messages
 
     console.log(`✅ Connected to atlas.enrichment.embedding\n`);
     console.log(`🚀 Listening for messages in batches of ${BATCH_SIZE} (press Ctrl+C to stop)...\n`);
 
-    let messageBatch: { msg: Message; packet: SummaryMessage }[] = [];
     let batchTimer: NodeJS.Timeout | null = null;
 
     const processBatch = async () => {
@@ -289,12 +293,11 @@ async function main() {
           tracker: retryTracker,
           logicalInputKey: logicalInputKeyV1({ packetKey: packet.packet_key, inputHash: summaryInputHash(packet.summary), representationId: 'semantic_768' }),
           channel: {
-            ack: (m) => channel!.ack(m),
-            nack: (m, allUpTo, requeue) => channel!.nack(m, allUpTo, requeue),
+            ack: (m) => activeChannel.ack(m),
+            nack: (m, allUpTo, requeue) => activeChannel.nack(m, allUpTo, requeue),
             publishDeadLetter: (content, headers) =>
               new Promise<void>((resolve, reject) => {
-                if (!dlqChannel) return reject(new Error('DLQ_CHANNEL_UNAVAILABLE'));
-                dlqChannel.sendToQueue(EMBEDDING_DLQ_NAME_V1, Buffer.from(content), { persistent: true, headers }, (err) => (err ? reject(err) : resolve()));
+                activeDlqChannel.sendToQueue(EMBEDDING_DLQ_NAME_V1, Buffer.from(content), { persistent: true, headers }, (err) => (err ? reject(err) : resolve()));
               }),
           },
           work: async (ctx) => {
@@ -315,7 +318,7 @@ async function main() {
     };
 
     // Consume messages
-    channel.consume('atlas.enrichment.embedding', (msg) => {
+    activeChannel.consume('atlas.enrichment.embedding', (msg) => {
       if (!msg) return;
 
       try {
@@ -335,7 +338,7 @@ async function main() {
         }
       } catch (err) {
         console.error(`  ✗ Failed to parse message: ${err}`);
-        if (msg) channel!.nack(msg, false, false);
+        if (msg) activeChannel.nack(msg, false, false);
       }
     });
   } catch (err) {

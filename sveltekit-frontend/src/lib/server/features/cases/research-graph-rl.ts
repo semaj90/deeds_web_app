@@ -22,7 +22,7 @@
 
 import { StateGraph, Annotation, END, START } from '@langchain/langgraph';
 import { sql } from 'drizzle-orm';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { getRedis, setJsonWithTtl, getJson } from '$lib/server/redis.js';
 import {
 	runKMeans,

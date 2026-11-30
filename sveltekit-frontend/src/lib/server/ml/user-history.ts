@@ -19,8 +19,8 @@
  *   const prefs = await tracker.getUserTopicPreferences();
  */
 
-import { db } from '$lib/server/db/client';
-import { userInteractionHistory } from '$lib/server/db/schema-postgres';
+import { db } from '$lib/server/db/client.js';
+import { userInteractionHistory } from '$lib/server/db/schema-postgres.js';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

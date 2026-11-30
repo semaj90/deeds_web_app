@@ -23,7 +23,7 @@
  */
 
 import pg from 'pg';
-import { createAtlasDuckDB, attachCanonicalPostgres } from '../../packages/atlas-duckdb/src/index.js';
+import { createAtlasDuckDB, attachCanonicalPostgres } from '../../../packages/atlas-duckdb/src/index.js';
 import crypto from 'crypto';
 
 const { Pool } = pg;

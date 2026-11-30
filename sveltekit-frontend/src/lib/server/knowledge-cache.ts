@@ -2,7 +2,7 @@
  * Redis caching layer for knowledge base queries
  */
 import type { Redis } from 'ioredis';
-import type { ScoredPoint } from '$lib/types/qdrant';
+import type { ScoredPoint } from '$lib/types/qdrant.js';
 import crypto from 'crypto';
 import { getRedis } from '$lib/server/redis.js';
 import { validateSemantic768OutputV1 } from '$lib/server/atlas/embedding/embedding-runtime-v1.js';

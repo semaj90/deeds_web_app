@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import type { RequestHandler } from '@sveltejs/kit';
 import { json } from '@sveltejs/kit';
@@ -8,47 +8,7 @@ import { pool } from '$lib/server/db/client.js';
 import { canonicalSha256V1 } from '$lib/server/atlas/prefill/canonical-hash-v1.js';
 import { defaultNormalizeRelativeSourceRef } from '$lib/server/atlas/authorization/actor-workspace-grant-v1.js';
 import { findRepoRoot } from '$lib/server/atlas/admission/workspace-admission-panel-v1.js';
-import { resolveTrustedWorkspaceAuthorityV1 } from '$lib/server/retrieval/trusted-workspace-authority-v1.js';
-
-const CURRENT_FRAME_RECEIPT = path.join('.tmp', 'review', 'current-workspace-frame-admission-v1.json');
-const MAX_FRAME_RECEIPT_AGE_MS = 5 * 60 * 1000;
-
-type CurrentFrameReceipt = {
-	schema?: unknown;
-	generatedAt?: unknown;
-	admittedWorkspaceRevision?: unknown;
-	cohortRows?: unknown;
-	currentWorkspaceMatches?: unknown;
-	workspaceMismatches?: unknown;
-	sourceAuthority?: { safeToPromote?: unknown; requiresSnapshotRefresh?: unknown };
-	status?: unknown;
-	writesPerformed?: unknown;
-};
-
-async function currentFrameGate(workspaceRevision: string): Promise<'CURRENT' | 'UNAVAILABLE' | 'STALE' | 'NOT_CURRENT'> {
-	const root = await findRepoRoot();
-	if (!root) return 'UNAVAILABLE';
-	let receipt: CurrentFrameReceipt;
-	try {
-		receipt = JSON.parse(await readFile(path.join(root, CURRENT_FRAME_RECEIPT), 'utf8')) as CurrentFrameReceipt;
-	} catch {
-		return 'UNAVAILABLE';
-	}
-	if (receipt.schema !== 'atlas.current-workspace-frame-receipt.v1' || typeof receipt.generatedAt !== 'string') return 'UNAVAILABLE';
-	const generatedAt = Date.parse(receipt.generatedAt);
-	const ageMs = Date.now() - generatedAt;
-	if (!Number.isFinite(generatedAt) || ageMs < -60_000 || ageMs > MAX_FRAME_RECEIPT_AGE_MS) return 'STALE';
-	if (receipt.admittedWorkspaceRevision !== workspaceRevision
-		|| typeof receipt.cohortRows !== 'number'
-		|| receipt.cohortRows <= 0
-		|| receipt.currentWorkspaceMatches !== receipt.cohortRows
-		|| receipt.workspaceMismatches !== 0
-		|| receipt.sourceAuthority?.safeToPromote !== true
-		|| receipt.sourceAuthority?.requiresSnapshotRefresh !== false
-		|| receipt.status !== 'CURRENT_WORKSPACE_FRAME_PROVEN'
-		|| receipt.writesPerformed !== false) return 'NOT_CURRENT';
-	return 'CURRENT';
-}
+import { resolveTrustedWorkspaceAuthorityV1 }from '$lib/server/retrieval/trusted-workspace-authority-v1.js';
 
 const GrantActionSchema = z.discriminatedUnion('action', [
 	z.object({
@@ -67,6 +27,25 @@ const GrantActionSchema = z.discriminatedUnion('action', [
 		reason: z.string().trim().min(1).max(500).optional(),
 	}).strict(),
 ]);
+
+/** True only if every bound file, read from disk now, has the bound size and SHA-256. Fails closed. */
+async function currentBytesMatchBindings(repoRoot: string, bindings: Array<Record<string, unknown>>): Promise<boolean> {
+	try {
+		const root = await realpath(repoRoot);
+		for (const binding of bindings) {
+			// realpath first, so a symlink cannot point the check outside the workspace.
+			const file = await realpath(path.resolve(root, String(binding.canonical_source_ref)));
+			const relative = path.relative(root, file);
+			if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
+			const bytes = await readFile(file);
+			if (binding.byte_length == null || bytes.length !== Number(binding.byte_length)) return false;
+			if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== binding.source_revision) return false;
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 function adminDenied(status: 401 | 403, error: 'Unauthorized' | 'Forbidden') {
 	return json({ success: false, action: null, grantRevision: null, error, writesPerformed: false }, { status });
@@ -111,11 +90,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (authority.status !== 'TRUSTED') {
 		return json({ success: false, action: 'grant', grantRevision: null, error: 'TRUSTED_WORKSPACE_AUTHORITY_UNAVAILABLE', writesPerformed: false }, { status: 503 });
 	}
-	const frame = await currentFrameGate(authority.workspaceRevision);
-	if (frame !== 'CURRENT') {
-		const error = frame === 'STALE' ? 'CURRENT_WORKSPACE_FRAME_AUDIT_STALE' : frame === 'UNAVAILABLE' ? 'CURRENT_WORKSPACE_FRAME_AUDIT_UNAVAILABLE' : 'CURRENT_SOURCE_AUTHORITY_NOT_PROVEN';
-		return json({ success: false, action: 'grant', grantRevision: null, error, writesPerformed: false }, { status: frame === 'NOT_CURRENT' ? 409 : 503 });
-	}
+	// The trusted resolver requires the latest sealed capture to match a fresh full-workspace
+	// byte readback. The requested bound files are additionally hashed inside this transaction,
+	// closing the gap between workspace capture and grant issuance for the exact granted sources.
+	// Graphify projection currentness is deliberately separate: stale Graphify rows must block
+	// graph projection, not source grants.
 	if (input.expiresAt && new Date(input.expiresAt).getTime() <= Date.now()) {
 		return json({ success: false, action: 'grant', grantRevision: null, error: 'GRANT_EXPIRY_MUST_BE_FUTURE', writesPerformed: false }, { status: 400 });
 	}
@@ -177,7 +156,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			return json({ success: false, action: 'grant', grantRevision: null, error: 'WORKSPACE_NOT_FOUND', writesPerformed: false }, { status: 404 });
 		}
 		const currentSources = await client.query(
-			`SELECT canonical_source_ref
+			`SELECT canonical_source_ref, source_revision, byte_length
 			 FROM public.atlas_workspace_source_bindings
 			 WHERE repo_id = $1 AND workspace_revision = $2
 			   AND canonical_source_ref = ANY($3::text[])
@@ -189,6 +168,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			await client.query('ROLLBACK');
 			inTransaction = false;
 			return json({ success: false, action: 'grant', grantRevision: null, error: 'SOURCE_REFS_NOT_BOUND_TO_CURRENT_WORKSPACE_REVISION', writesPerformed: false }, { status: 409 });
+		}
+
+		const repoRoot = await findRepoRoot();
+		if (!repoRoot || !(await currentBytesMatchBindings(repoRoot, currentSources.rows))) {
+			await client.query('ROLLBACK');
+			inTransaction = false;
+			return json({ success: false, action: 'grant', grantRevision: null, error: repoRoot ? 'SOURCE_BYTES_DIFFER_FROM_BINDING' : 'REPOSITORY_ROOT_UNAVAILABLE', writesPerformed: false }, { status: repoRoot ? 409 : 503 });
 		}
 
 		const issuedAt = new Date().toISOString();

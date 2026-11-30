@@ -26,7 +26,7 @@
 
 import { sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
-import { db, pgRows } from '$lib/server/db/client';
+import { db, pgRows } from '$lib/server/db/client.js';
 
 export const LATENT_256_DIM = 256;
 

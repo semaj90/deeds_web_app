@@ -12,8 +12,8 @@
  * QW-8: Audit trail columns
  */
 
-import { db } from '../../src/lib/server/db/client';
-import { seedDomainTaxonomy } from '../../src/lib/server/atlas/phase109a-baseline-classifier';
+import { db } from '../../src/lib/server/db/client.js';
+import { seedDomainTaxonomy } from '../../src/lib/server/atlas/phase109a-baseline-classifier.js';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 

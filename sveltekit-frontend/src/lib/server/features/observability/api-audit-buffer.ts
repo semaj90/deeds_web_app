@@ -9,7 +9,7 @@
  *   auditBuffer.push({ method, path, statusCode, durationMs, userId, ... });
  */
 
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { z } from 'zod';
 
 export const AuditLogInputSchema = z.object({

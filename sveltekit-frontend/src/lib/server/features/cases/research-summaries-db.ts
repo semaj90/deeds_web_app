@@ -14,7 +14,7 @@
 
 import { sql, and, eq, desc, or, type SQL } from 'drizzle-orm';
 // (lt was removed — keyset cursor uses raw sql<> expressions instead of lt())
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { researchSummaries, type NewResearchSummary, type ResearchSummary } from '$lib/server/db/schema-postgres.js';
 import { getRedis } from '$lib/server/redis.js';
 

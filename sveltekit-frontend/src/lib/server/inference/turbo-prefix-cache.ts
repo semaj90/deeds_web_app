@@ -30,7 +30,7 @@
  */
 
 import { getRedis } from '$lib/server/redis.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { TURBOQUANT_BASE_URL } from '$lib/ai/model-ids.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────

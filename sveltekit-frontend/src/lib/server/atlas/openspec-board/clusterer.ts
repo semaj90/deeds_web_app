@@ -1,4 +1,4 @@
-import type { OpenSpecBoardTaskV1, OpenSpecTopicClusterV1 } from './types';
+import type { OpenSpecBoardTaskV1, OpenSpecTopicClusterV1 } from './types.js';
 
 const TOPICS = [
   {

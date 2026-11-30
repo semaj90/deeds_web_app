@@ -256,7 +256,7 @@ export async function recordLlmOutputHit(
  */
 async function persistToPostgres(entry: CodeLlmEntry): Promise<void> {
   try {
-    const { pool } = await import('$lib/server/db/client');
+    const { pool } = await import('$lib/server/db/client.js');
 
     await pool.query(
       `INSERT INTO code_llm_index (
@@ -862,7 +862,7 @@ export async function lookupPriorAnswerMemory(
   if (rawPath) {
     const t0 = Date.now();
     try {
-      const { pool } = await import('$lib/server/db/client');
+      const { pool } = await import('$lib/server/db/client.js');
       const { rows } = await pool.query(
         `SELECT path, source, glyph_cluster_id, hit_count, llm_output, output_meta
            FROM code_llm_index

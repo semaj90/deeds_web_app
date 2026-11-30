@@ -694,6 +694,7 @@ def tokenize(req: TokenizeRequest) -> dict:
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
         "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
+        "tokenizer_sha256": _artifacts.get("tokenizer_sha256") if _artifacts else None,
         "count": len(req.texts),
         "max_tokens": MAX_TOKENS,
         "token_counts": token_counts,
@@ -702,8 +703,8 @@ def tokenize(req: TokenizeRequest) -> dict:
     }
 
 
-@app.post("/embed")
-def embed(req: EmbedRequest) -> dict:
+@app.post("/embed", response_model=None)
+def embed(req: EmbedRequest, request: Request) -> dict | Response:
     if _tokenizer is None or _load_error is not None:
         raise HTTPException(status_code=503, detail=_load_error or "model not loaded")
     artifact_digest = _artifacts.get("manifest_sha256") if _artifacts else None
@@ -757,11 +758,11 @@ def embed(req: EmbedRequest) -> dict:
         sliced = normalize_and_slice_mrl_v1(out.astype(np.float32), req.dims)
     except ValueError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    result = {k: v.tolist() for k, v in sliced.items()}
-    return {
+    response_metadata = {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
         "artifact_manifest_sha256": artifact_digest,
+        "tokenizer_sha256": _artifacts.get("tokenizer_sha256") if _artifacts else None,
         "input_sha256": [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in req.texts],
         "count": len(req.texts),
         "dims": req.dims,
@@ -770,8 +771,45 @@ def embed(req: EmbedRequest) -> dict:
         "truncated_count": len(truncated_indices),
         "truncated_indices": truncated_indices,
         "text_only_execution": True,
-        "embeddings": result,
+        "execution_providers": list(_providers),
         "elapsed_ms": round((time.perf_counter() - t0) * 1000, 1),
+    }
+    accepts_arpc = any(
+        item.split(";", 1)[0].strip().lower() == "application/vnd.atlas.arpc"
+        for item in request.headers.get("accept", "").split(",")
+    )
+    if accepts_arpc:
+        binary_embeddings: dict[str, dict[str, object]] = {}
+        for dimension, values in sliced.items():
+            tensor = np.ascontiguousarray(values, dtype=np.dtype("<f4"))
+            tensor_bytes = tensor.tobytes(order="C")
+            binary_embeddings[str(dimension)] = {
+                "dtype": "float32",
+                "byte_order": "little",
+                "shape": list(tensor.shape),
+                "row_order": "request_order",
+                "byte_length": len(tensor_bytes),
+                "sha256": hashlib.sha256(tensor_bytes).hexdigest(),
+                "data": tensor_bytes,
+            }
+        try:
+            packet = encode_rpc_packet_v1(
+                {
+                    "schema": "atlas.eg2-embed-binary-response.v1",
+                    **response_metadata,
+                    "embeddings": binary_embeddings,
+                },
+                require_msgpack=True,
+            )
+        except RuntimeError as exc:
+            if str(exc) == "RPC_MSGPACK_CODEC_UNAVAILABLE":
+                raise HTTPException(status_code=503, detail="EG2_BINARY_RESPONSE_CODEC_UNAVAILABLE") from exc
+            raise
+        return Response(content=packet, media_type="application/vnd.atlas.arpc;version=1")
+
+    return {
+        **response_metadata,
+        "embeddings": {k: v.tolist() for k, v in sliced.items()},
     }
 
 

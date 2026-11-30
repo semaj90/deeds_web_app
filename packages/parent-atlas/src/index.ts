@@ -110,6 +110,7 @@ export * from './core/lsp-semantic-observation.js';
 export * from './core/project-graph-revision-v1.js';
 export * from './core/treesitter-chunker-evidence-adapter.js';
 export * from './core/symbol-registry-repository.js';
+export * from './core/structural-symbol.js';
 export * from './core/evidence-ledger-repository.js';
 export * from './core/contextual-prefill-fabric.js';
 export * from './core/prefill-cache-runtime.js';

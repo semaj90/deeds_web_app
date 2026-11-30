@@ -10,7 +10,8 @@
  */
 
 import { loadRuntimeEnv } from '../../src/lib/server/config/load-runtime-env.js';
-import amqp, { Channel, ConfirmChannel, Connection, Message } from 'amqplib';
+import amqp from 'amqplib';
+import type { Channel, ConfirmChannel, ChannelModel, Message } from 'amqplib';
 import { Pool } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -271,28 +272,31 @@ async function main() {
   console.log(`Ollama: ${OLLAMA_URL}`);
   console.log(`Model: ${EMBEDDING_MODEL} (${EMBEDDING_DIM}-dim)\n`);
 
-  let connection: Connection | null = null;
+  let connection: ChannelModel | null = null;
   let channel: Channel | null = null;
 
   try {
     // Connect to RabbitMQ
     console.log('📡 Connecting to RabbitMQ...');
-    connection = await amqp.connect(RABBITMQ_URL);
-    channel = await connection.createChannel();
+    const activeConnection = await amqp.connect(RABBITMQ_URL);
+    connection = activeConnection;
+    const activeChannel = await activeConnection.createChannel();
+    channel = activeChannel;
 
     // Declare queue and set prefetch
-    await channel.assertQueue('atlas.enrichment.embedding', { durable: true });
-    dlqChannel = await connection.createConfirmChannel();
-    await dlqChannel.assertQueue(EMBEDDING_DLQ_NAME_V1, { durable: true });
-    await channel.prefetch(1); // Process 1 message at a time
+    await activeChannel.assertQueue('atlas.enrichment.embedding', { durable: true });
+    const activeDlqChannel = await activeConnection.createConfirmChannel();
+    dlqChannel = activeDlqChannel;
+    await activeDlqChannel.assertQueue(EMBEDDING_DLQ_NAME_V1, { durable: true });
+    await activeChannel.prefetch(1); // Process 1 message at a time
 
     console.log('✅ Connected to atlas.enrichment.embedding\n');
     console.log('🚀 Listening for messages (press Ctrl+C to stop)...\n');
 
     // Consume messages
-    channel.consume('atlas.enrichment.embedding', (msg) => {
+    activeChannel.consume('atlas.enrichment.embedding', (msg) => {
       if (msg) {
-        processMessage(channel!, msg);
+        processMessage(activeChannel, msg);
       }
     });
   } catch (err) {

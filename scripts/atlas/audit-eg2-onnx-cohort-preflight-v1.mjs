@@ -177,6 +177,8 @@ try {
     incidentRevisionRows: 0,
     admittedWorkspaceRevisionRows: 0,
     exactSourceBindingRows: 0,
+    admittedBindingSourceIdentityRows: 0,
+    bindingDerivedChunkHashCandidates: 0,
   } : null;
   if (manifest && manifestCrosswalk) {
     const admittedRevision = frame.admittedWorkspaceRevision;
@@ -192,10 +194,18 @@ try {
                     AND b.source_revision = i.source_revision
                     AND b.workspace_revision = i.workspace_revision
                     AND b.content_digest = i.file_content_hash
-               ) AS exact_source_binding
+               ) AS exact_source_binding,
+               EXISTS (
+                 SELECT 1 FROM public.atlas_workspace_source_bindings b
+                  WHERE b.repo_id = 'deeds-web-app'
+                    AND b.canonical_source_ref = i.source_ref
+                    AND b.source_revision = i.source_revision
+                    AND b.workspace_revision = $2
+                    AND b.content_digest = i.file_content_hash
+               ) AS admitted_binding_source_identity
           FROM public.codebase_chunk_index i
          WHERE i.id = ANY($1::uuid[])
-      `, [batch.map((entry) => entry.id)]);
+      `, [batch.map((entry) => entry.id), frame.admittedWorkspaceRevision]);
       manifestCrosswalk.presentIds += rows.rowCount ?? rows.rows.length;
       for (const row of rows.rows) {
         const entry = entryById.get(row.id);
@@ -208,6 +218,12 @@ try {
         if (row.workspace_revision === HISTORICAL_REVISION) manifestCrosswalk.incidentRevisionRows += 1;
         if (admittedRevision && row.workspace_revision === admittedRevision) manifestCrosswalk.admittedWorkspaceRevisionRows += 1;
         if (row.exact_source_binding) manifestCrosswalk.exactSourceBindingRows += 1;
+        if (row.admitted_binding_source_identity) {
+          manifestCrosswalk.admittedBindingSourceIdentityRows += 1;
+          if (row.relative_path === entry.relativePath && row.content_hash === entry.chunkContentHash) {
+            manifestCrosswalk.bindingDerivedChunkHashCandidates += 1;
+          }
+        }
       }
     }
     manifestCrosswalk.missingIds = manifestCrosswalk.manifestRows - manifestCrosswalk.presentIds;

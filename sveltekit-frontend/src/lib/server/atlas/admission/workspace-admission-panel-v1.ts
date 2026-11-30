@@ -10,6 +10,7 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { captureStableSnapshot, validateSnapshot } from '../../../../../../scripts/atlas/lib/workspace-snapshot-capture-v1.mjs';
 
 export type PanelBadge = 'LIVE_PROVEN' | 'DEGRADED_READ_ONLY' | 'STALE_RECEIPT' | 'UNAVAILABLE' | 'CURRENTNESS_BLOCKED';
 
@@ -28,7 +29,7 @@ export interface ExecutionRow {
   completedAt: string | null;
 }
 
-import { loadAuthorityShadowV1, type AuthorityShadowObservationV1 } from './graphify-authority-shadow-read-v1';
+import { loadAuthorityShadowV1, type AuthorityShadowObservationV1 } from './graphify-authority-shadow-read-v1.js';
 
 /** Shadow observation of the new authority table; diagnostic only, never used by the panel's own decisions. */
 export interface AuthorityShadowPanelBlock {
@@ -372,7 +373,7 @@ export async function loadWorkspaceAdmissionPanelV1(): Promise<WorkspaceAdmissio
   let executions: AdmissionPanelInputs['executions'] = { ok: false, rows: [], error: 'NO_REVISIONS_TO_QUERY' };
   if (revisions.length > 0) {
     try {
-      const { pool } = await import('$lib/server/db/client');
+      const { pool } = await import('$lib/server/db/client.js');
       const result = await pool.query(
         `SELECT execution_id::text AS execution_id, workspace_id::text AS workspace_id, status, workspace_revision, canonical_authority,
                 started_at, completed_at
@@ -401,7 +402,7 @@ export async function loadWorkspaceAdmissionPanelV1(): Promise<WorkspaceAdmissio
   let authorityShadow: { observations: AuthorityShadowObservationV1[]; error: string | null } = { observations: [], error: null };
   if (revisions.length > 0 && executions.ok) {
     try {
-      const { pool } = await import('$lib/server/db/client');
+      const { pool } = await import('$lib/server/db/client.js');
       const workspaceIds = (await pool.query(`SELECT DISTINCT workspace_id::text AS workspace_id, workspace_revision FROM public.graphify_executions WHERE workspace_revision = ANY($1::text[])`, [revisions])).rows;
       for (const scope of workspaceIds) {
         authorityShadow.observations.push(await loadAuthorityShadowV1(pool as any, { workspaceId: String(scope.workspace_id), workspaceRevision: String(scope.workspace_revision) }));
@@ -415,7 +416,12 @@ export async function loadWorkspaceAdmissionPanelV1(): Promise<WorkspaceAdmissio
   return buildWorkspaceAdmissionPanelV1({ derive, preflight, binding, candidateArtifact, executions, authorityShadow, liveReadback });
 }
 
-/** Newest scratch capture summary: the byte readback is computed from live files, not from the selected frame. */
+/**
+ * Revalidate the newest sealed scratch snapshot against the live workspace.
+ * The saved summary is only a locator/claim; currentness is proven by the existing snapshot owner
+ * rereading every recorded source, capturing the current source membership/content, and comparing
+ * that fresh capture to the sealed snapshot. An incomplete newest capture fails closed; no fallback.
+ */
 export async function readLatestLiveReadbackV1(root: string | null): Promise<NonNullable<AdmissionPanelInputs['liveReadback']>> {
   if (!root) return { ok: false, snapshotRevision: null, proven: false, error: 'REPO_ROOT_NOT_FOUND' };
   const base = path.join(root, '.tmp', 'atlas', 'workspace-snapshot-scratch-v1');
@@ -423,12 +429,43 @@ export async function readLatestLiveReadbackV1(root: string | null): Promise<Non
     const dirs = (await fs.readdir(base)).filter((d) => d.startsWith('scratch-snapshot-')).sort();
     const latest = dirs[dirs.length - 1];
     if (!latest) return { ok: false, snapshotRevision: null, proven: false, error: 'NO_LIVE_CAPTURE' };
-    const summary = JSON.parse(await fs.readFile(path.join(base, latest, 'summary.json'), 'utf8'));
-    const proven = isVerifiedScratchReadbackV1(summary);
-    return { ok: true, snapshotRevision: typeof summary.snapshotRevision === 'string' ? summary.snapshotRevision : null, proven, error: null };
+    const captureDir = path.join(base, latest);
+    const summary = JSON.parse(await fs.readFile(path.join(captureDir, 'summary.json'), 'utf8'));
+    const sealed = JSON.parse(await fs.readFile(path.join(captureDir, 'snapshot.json'), 'utf8'));
+    const snapshotRevision = typeof sealed.snapshotRevision === 'string' ? sealed.snapshotRevision : null;
+    if (!snapshotRevision || summary.snapshotRevision !== snapshotRevision || !isVerifiedScratchReadbackV1(summary)) {
+      return { ok: true, snapshotRevision, proven: false, error: 'SCRATCH_SUMMARY_SNAPSHOT_MISMATCH' };
+    }
+    const sealedReadback = validateSnapshot(sealed, { sourceReadRoot: root });
+    const current = captureStableSnapshot(root, String(sealed.workspaceId ?? summary.workspaceId ?? ''), { maxAttempts: 2 });
+    const currentReadback = validateSnapshot(current, { sourceReadRoot: root });
+    const currentIdentity = snapshotCurrentnessIdentityV1(current);
+    const sealedIdentity = snapshotCurrentnessIdentityV1(sealed);
+    const proven = sealedReadback.status === 'SNAPSHOT_BYTES_READBACK_PROVEN'
+      && sealedReadback.snapshotRevision === snapshotRevision
+      && currentReadback.status === 'SNAPSHOT_BYTES_READBACK_PROVEN'
+      && currentIdentity === sealedIdentity;
+    return { ok: true, snapshotRevision, proven, error: proven ? null : 'CURRENT_WORKSPACE_BYTES_OR_MEMBERSHIP_CHANGED' };
   } catch (error) {
     return { ok: false, snapshotRevision: null, proven: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+function snapshotCurrentnessIdentityV1(snapshot: any): string {
+  return JSON.stringify({
+    schema: snapshot?.schema,
+    workspaceId: snapshot?.workspaceId,
+    repositoryRoot: snapshot?.repositoryRoot,
+    policy: snapshot?.policy,
+    repositories: snapshot?.repositories,
+    sources: snapshot?.sources,
+    violations: snapshot?.violations,
+    sourceMembershipChecksum: snapshot?.sourceMembershipChecksum,
+    sourceContentChecksum: snapshot?.sourceContentChecksum,
+    status: snapshot?.status,
+    canonicalAuthority: snapshot?.canonicalAuthority,
+    datastoreWritesPerformed: snapshot?.datastoreWritesPerformed,
+  });
 }
 
 /**

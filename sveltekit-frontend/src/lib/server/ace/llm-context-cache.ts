@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { desc, eq, sql } from 'drizzle-orm';
 import { generateContextHash } from '$lib/server/cache-keys.js';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { llmContextCache } from '$lib/server/db/schema-postgres.js';
 import { getRedis } from '$lib/server/redis.js';
 

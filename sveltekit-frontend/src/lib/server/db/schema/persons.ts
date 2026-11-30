@@ -1,6 +1,6 @@
 import { date, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
-import { cases } from './legal-cases';
-import { personsOfInterest } from '../schema-postgres';
+import { cases } from './legal-cases.js';
+import { personsOfInterest } from '../schema-postgres.js';
 
 
 export const casePersons = pgTable('case_persons', {

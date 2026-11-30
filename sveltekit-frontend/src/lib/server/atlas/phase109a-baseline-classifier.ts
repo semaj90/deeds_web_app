@@ -4,8 +4,8 @@
  * Unblocks domain classification before PyTorch model training
  */
 
-import { db } from '../db/client';
-import { domainTaxonomy } from '../db/schema-phase109a';
+import { db } from '../db/client.js';
+import { domainTaxonomy } from '../db/schema-phase109a.js';
 import { eq, and } from 'drizzle-orm';
 
 // ===== CANONICAL DOMAIN DEFINITIONS =====

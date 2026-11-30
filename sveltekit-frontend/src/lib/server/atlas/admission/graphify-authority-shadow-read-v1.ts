@@ -5,7 +5,7 @@
  * that reader's behavior. Disagreement is reported, never silently resolved. Ambiguity (several legacy or several authority rows)
  * fails closed: no id is picked arbitrarily. READ-ONLY: SELECTs only.
  */
-import { compareAuthorityReadParityV1, type AuthorityRow, type ParityState } from './graphify-authority-read-parity-v1';
+import { compareAuthorityReadParityV1, type AuthorityRow, type ParityState } from './graphify-authority-read-parity-v1.js';
 
 export interface AuthorityShadowObservationV1 {
   schema: 'atlas.graphify-authority-shadow-observation.v1';

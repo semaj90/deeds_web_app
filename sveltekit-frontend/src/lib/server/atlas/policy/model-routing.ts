@@ -1,4 +1,4 @@
-import type { HmmState, ModelTarget, PolicyAction } from './policy-types';
+import type { HmmState, ModelTarget, PolicyAction } from './policy-types.js';
 
 export interface ModelRoutingPolicy {
   revision: string;

@@ -1,7 +1,7 @@
 
 import { index, integer, jsonb, pgTable, timestamp, uuid } from 'drizzle-orm/pg-core';
-import { canvasStates } from './schema-canvas';
-import { users } from './schema-postgres';
+import { canvasStates } from './schema-canvas.js';
+import { users } from './schema-postgres.js';
 export const canvasAutosaves = pgTable('canvas_autosaves', {
 		id: uuid('id').defaultRandom().primaryKey().notNull(),
 		canvasId: uuid('canvas_id')

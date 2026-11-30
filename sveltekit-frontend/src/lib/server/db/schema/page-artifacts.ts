@@ -1,6 +1,6 @@
 import { pgTable, uuid, integer, text, boolean, numeric, timestamp, unique, index } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { libraryDocuments } from './library-documents';
+import { libraryDocuments } from './library-documents.js';
 
 /**
  * Page artifacts — per-page extraction bookkeeping.

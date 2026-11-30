@@ -23,7 +23,7 @@
  */
 
 import { z } from 'zod';
-import { DIMENSIONS } from './property-dimensions';
+import { DIMENSIONS } from './property-dimensions.js';
 import {
   ATLAS_CANONICAL_SEMANTIC_REPRESENTATION as SEMANTIC_REPRESENTATION_ID,
   ATLAS_CANONICAL_SEMANTIC_DIMENSION as SEMANTIC_DIMENSION,
@@ -33,7 +33,7 @@ import {
   KnowledgeResolutionSchema,
   ClassificationPartOfSpeechSchema,
   VectorLaneStatusSchema,
-} from './contracts/classification-contracts';
+} from './contracts/classification-contracts.js';
 
 /**
  * Immutable identity chain.

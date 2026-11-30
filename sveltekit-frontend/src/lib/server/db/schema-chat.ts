@@ -13,7 +13,7 @@ import {
     uuid,
     varchar
 } from 'drizzle-orm/pg-core';
-import { users, cases } from './schema-postgres';
+import { users, cases } from './schema-postgres.js';
 
 // Enum for chat message roles
 export const chatMessageRoleEnum = pgEnum('chat_message_role', ['user', 'assistant', 'system']);

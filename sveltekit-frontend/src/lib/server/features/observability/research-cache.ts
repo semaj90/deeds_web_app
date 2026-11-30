@@ -18,7 +18,7 @@
  */
 
 import { getRedis } from '$lib/server/redis.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 

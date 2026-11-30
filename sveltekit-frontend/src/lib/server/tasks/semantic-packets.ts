@@ -7,20 +7,20 @@
 // - traceTaskPacketLifecycle
 
 import { createHash } from 'crypto';
-import { db, pgRows } from '$lib/server/db/client';
+import { db, pgRows } from '$lib/server/db/client.js';
 import {
   workspaceTasks,
   taskSemanticPackets,
   taskFileLinks,
   taskClusterLinks,
   agentPickupQueue,
-} from '../db/schema/tasks';
-import { qdrant as qdrantManager, sha256ToUuid } from '$lib/server/vector/qdrant-manager';
-import { getRedis } from '$lib/server/redis';
-import { getJson, setJsonWithTtl } from '$lib/server/redis';
-import { callLlamaServerChat } from '$lib/server/ollama';
-import { generateEmbeddings } from '$lib/server/grpc/embedding-client';
-import { traceSpan } from '$lib/server/observability/langfuse';
+} from '../db/schema/tasks.js';
+import { qdrant as qdrantManager, sha256ToUuid } from '$lib/server/vector/qdrant-manager.js';
+import { getRedis } from '$lib/server/redis.js';
+import { getJson, setJsonWithTtl } from '$lib/server/redis.js';
+import { callLlamaServerChat } from '$lib/server/ollama.js';
+import { generateEmbeddings } from '$lib/server/grpc/embedding-client.js';
+import { traceSpan } from '$lib/server/observability/langfuse.js';
 import { buildVectorPayload } from '$lib/server/config/vector-config.js';
 import { desc, eq, sql } from 'drizzle-orm';
 import { computePacketKey } from '$lib/server/atlas/identity/packet-key-builder.js';

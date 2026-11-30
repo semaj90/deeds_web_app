@@ -1,4 +1,4 @@
-import type { BudgetTier, HmmState } from './policy-types';
+import type { BudgetTier, HmmState } from './policy-types.js';
 
 export interface ExecutionBudget {
   tier: BudgetTier;

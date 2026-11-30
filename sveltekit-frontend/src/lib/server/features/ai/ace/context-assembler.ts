@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pgRows, db } from '$lib/server/db/client';
+import { pgRows, db } from '$lib/server/db/client.js';
 import { syncTokenMap } from './packet-reward-writer.js';
 import { enrichRetrievalChunksPhase5 } from './phase-e-enrichment-bridge.js';
 import { enrichCodebaseContextBatch } from '../../../ace/ontology-tuple-enricher.js';
@@ -105,7 +105,7 @@ import {
 import { logInference } from '$lib/server/observability/inference-log.js';
 import { determineACEPolicy } from '../../../ace/policy.js';
 import { fetchDbSchemaContext } from '$lib/server/ai/ldr/db-schema-tools.js';
-import { findSchemaDependents } from '$lib/server/tools/schema-dependents';
+import { findSchemaDependents } from '$lib/server/tools/schema-dependents.js';
 import {
   recordChunkHits,
   recordQueryLog,
@@ -1791,7 +1791,7 @@ export async function assembleACEContext(opts: {
 
       // Fire-and-forget ACE telemetry → route_runtime_packets (non-blocking)
       Promise.all([
-        import('$lib/server/db/client'),
+        import('$lib/server/db/client.js'),
         import('./telemetry-compressor.js')
       ]).then(async ([{ pool: pgPool }, { compressAndStoreTelemetry }]) => {
         const _p = packet as unknown as Record<string, unknown>;
@@ -2211,7 +2211,7 @@ export async function assembleACEContext(opts: {
 
             // Fire-and-forget ACE telemetry → route_runtime_packets (non-blocking)
             Promise.all([
-              import('$lib/server/db/client'),
+              import('$lib/server/db/client.js'),
               import('./telemetry-compressor.js')
             ]).then(async ([{ pool: pgPool }, { compressAndStoreTelemetry }]) => {
               try {
@@ -2405,7 +2405,7 @@ export async function assembleACEContext(opts: {
         opts.enableCodebaseContext
           ? import('../../../ace/multi-lane-retrieval.js')
               .then(({ multiLaneSearch }) =>
-                import('$lib/server/db/client').then(({ pool: pgPool }) =>
+                import('$lib/server/db/client.js').then(({ pool: pgPool }) =>
                   multiLaneSearch(getRedis(), pgPool, {
                     text: query,
                     isError: /error|exception|failed|cannot|undefined is not|typeerror/i.test(
@@ -2666,7 +2666,7 @@ export async function assembleACEContext(opts: {
       }));
 
       // ── Multi-lane parallel retrieval (allSettled — degradation-safe) ──────
-      const { pool: pgPool } = await import('$lib/server/db/client');
+      const { pool: pgPool } = await import('$lib/server/db/client.js');
       const multiLaneOutput: MultiLaneOutput | null = await runRetrievalLanes({
         query,
         pool: pgPool,
@@ -4484,7 +4484,7 @@ export async function persistACEChunks(
   caseChunks: RAGChunk[]
 ): Promise<void> {
   const startMs = Date.now();
-  const { pool } = await import('$lib/server/db/client');
+  const { pool } = await import('$lib/server/db/client.js');
   const { createHash } = await import('crypto');
 
   // Map chunks to ace_chunks rows with type tagging
@@ -4629,7 +4629,7 @@ export async function fetchCachedACEChunks(
 ): Promise<RAGChunk[]> {
   const startMs = Date.now();
   try {
-    const { pool } = await import('$lib/server/db/client');
+    const { pool } = await import('$lib/server/db/client.js');
 
     // Lazy invalidation: purge stale chunks from old pipeline versions
     await invalidateStaleACEChunks(pool, caseId);
@@ -5276,7 +5276,7 @@ async function fetchUserProfile(userId: string): Promise<ACEUserProfile | null> 
 
 async function fetchCaseContext(caseId: string): Promise<string | null> {
   try {
-    const { db } = await import('$lib/server/db/client');
+    const { db } = await import('$lib/server/db/client.js');
     const rows = await db.execute(
       sql`SELECT title, description, jurisdiction, court, status, practice_area
 				FROM cases WHERE id = ${caseId} LIMIT 1`
@@ -5323,7 +5323,7 @@ export async function fetchGlossaryMatches(query: string): Promise<ACEContext['g
   const candidateTerms = extractGlossaryCandidateTerms(normalizedQuery);
 
   try {
-    const { pool } = await import('$lib/server/db/client');
+    const { pool } = await import('$lib/server/db/client.js');
     const seen = new Set<string>();
     const matches: NonNullable<ACEContext['glossaryMatches']> = [];
 
@@ -6169,7 +6169,7 @@ async function fetchKAGNeighbors(
         );
       }
       try {
-        const { db } = await import('$lib/server/db/client');
+        const { db } = await import('$lib/server/db/client.js');
         const rows = await db.execute(
           sql`SELECT
           c.target_node_id AS node_id,
@@ -6205,7 +6205,7 @@ async function fetchChatHistory(
   conversationId: string
 ): Promise<Array<{ role: 'user' | 'assistant' | 'system'; content: string }>> {
   try {
-    const { db } = await import('$lib/server/db/client');
+    const { db } = await import('$lib/server/db/client.js');
     const rows = await db.execute(
       sql`SELECT role, content FROM chat_messages
 				WHERE chat_id = ${conversationId}
@@ -6264,7 +6264,7 @@ async function fetchEvidenceMetadataForCase(
   caseId: string
 ): Promise<ACEContext['evidenceMetadata']> {
   try {
-    const { db } = await import('$lib/server/db/client');
+    const { db } = await import('$lib/server/db/client.js');
     const rows = await db.execute(
       sql`SELECT id, title, evidence_type, file_type, metadata
 				FROM evidence WHERE case_id = ${caseId}
@@ -6292,7 +6292,7 @@ async function fetchEvidenceConnections(
   caseId: string
 ): Promise<ACEContext['evidenceConnections']> {
   try {
-    const { db } = await import('$lib/server/db/client');
+    const { db } = await import('$lib/server/db/client.js');
     const rows = await db.execute(
       sql`SELECT
 				ebc.connection_type, ebc.label, ebc.notes, ebc.strength,

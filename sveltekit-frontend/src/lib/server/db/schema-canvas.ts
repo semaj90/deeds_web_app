@@ -10,7 +10,7 @@ import {
   varchar,
   integer,
 } from 'drizzle-orm/pg-core';
-import { cases, users } from './schema-postgres';
+import { cases, users } from './schema-postgres.js';
 
 // === CANVAS STATES ===
 // Represents a saved canvas/whiteboard state

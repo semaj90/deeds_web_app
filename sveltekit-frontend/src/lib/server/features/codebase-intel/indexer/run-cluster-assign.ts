@@ -11,7 +11,7 @@
 
 import { ENV } from '$lib/server/env.server.js';
 import { clusterEmbeddings } from '$lib/server/gpu/libtorch-bridge.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 
 const COLLECTION = 'codebase_chunks_768';
 

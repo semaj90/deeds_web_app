@@ -37,7 +37,7 @@
  *                                              FastMCP tool-callable output
  */
 
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { getRedis } from '$lib/server/redis.js';
 import { bifrostChat } from '$lib/server/ollama.js';
 import { ENV } from '$lib/server/env.server.js';

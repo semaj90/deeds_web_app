@@ -81,6 +81,20 @@ class TestLspUtf16(unittest.TestCase):
         self.assertEqual(R.lsp_utf16_to_utf8_byte_offset(self.SRC, 0, 3), 5)  # a + 4-byte emoji
         self.assertEqual(R.lsp_utf16_to_utf8_byte_offset(self.SRC, 0, 4), 6)
 
+    def test_shared_adjacent_emoji_and_crlf_positions(self):
+        cases = (
+            ("é😀z", 0, 3, 6),
+            ("😀😀", 0, 2, 4),
+            ("a\r\n😀😀z", 1, 2, 7),
+            ("\uFEFFx", 0, 1, 3),
+        )
+        for source, line, character, expected in cases:
+            with self.subTest(source=source, line=line, character=character):
+                self.assertEqual(
+                    R.lsp_utf16_to_utf8_byte_offset(source.encode("utf-8"), line, character),
+                    expected,
+                )
+
     def test_rejects_column_inside_surrogate_pair(self):
         with self.assertRaises(ValueError):
             R.lsp_utf16_to_utf8_byte_offset(self.SRC, 0, 2)

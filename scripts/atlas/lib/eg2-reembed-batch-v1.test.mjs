@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
 import test from 'node:test';
 import {
+	assert100RowApplyCohortV1,
 	parseManifestV1,
 	validateCheckpointV1,
 	validateEmbeddingResponseV1,
+	validateBinaryEmbeddingResponseV1,
+	decodeEmbeddingHttpBodyV1,
 	validateExecutionProfileV1,
 	validateManifestSourceRowV1,
 	validateTokenizeResponseV1,
@@ -17,6 +22,8 @@ import {
 	verifyGpuRunV1,
 } from './eg2-reembed-batch-v1.mjs';
 
+const { encode: encodeMessagePack } = createRequire(path.resolve('sveltekit-frontend/package.json'))('@msgpack/msgpack');
+
 const entry = {
 	id: 'chunk-1',
 	relativePath: 'src/a.ts',
@@ -27,6 +34,20 @@ const entry = {
 };
 const manifestBytes = Buffer.from(`${JSON.stringify(entry)}\n`, 'utf8');
 const manifestSha256 = createHash('sha256').update(manifestBytes).digest('hex');
+
+test('apply cohort is limited to one exact 100-entry manifest', () => {
+	const requiredCheckpointPath = 'C:/repo/.tmp/review/eg2-checkpoints/eg2-trt-rtx-canary-authorized.json';
+	const accepted = { limit: 100, manifestEntryCount: 100, checkpointPath: requiredCheckpointPath, requiredCheckpointPath };
+	assert.deepEqual(assert100RowApplyCohortV1(accepted), {
+		limit: 100,
+		manifestEntryCount: 100,
+		checkpointPath: requiredCheckpointPath,
+	});
+	assert.throws(() => assert100RowApplyCohortV1({ ...accepted, limit: 5000 }), /EG2_APPLY_LIMIT_MUST_BE_100/);
+	assert.throws(() => assert100RowApplyCohortV1({ ...accepted, manifestEntryCount: 99 }), /EG2_APPLY_MANIFEST_MUST_CONTAIN_EXACTLY_100_ENTRIES/);
+	assert.throws(() => assert100RowApplyCohortV1({ ...accepted, manifestEntryCount: 101 }), /EG2_APPLY_MANIFEST_MUST_CONTAIN_EXACTLY_100_ENTRIES/);
+	assert.throws(() => assert100RowApplyCohortV1({ ...accepted, checkpointPath: 'C:/repo/.tmp/review/other.json' }), /EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT/);
+});
 
 test('manifest digest binds parsed entries and rejects duplicate source IDs', () => {
 	const parsed = parseManifestV1(manifestBytes, { expectedSha256: manifestSha256, limit: 10 });
@@ -56,6 +77,95 @@ test('token counts and embedding truncation flags must agree exactly', () => {
 	vectors[1][1] = 1;
 	assert.equal(validateEmbeddingResponseV1({ model_id: 'eg2', count: 2, dims: [768], max_tokens: 512, truncated_count: 1, truncated_indices: [1], embeddings: { '768': vectors } }, 2, tokens.wouldTruncate).length, 2);
 	assert.throws(() => validateEmbeddingResponseV1({ model_id: 'eg2', count: 2, dims: [768], max_tokens: 512, truncated_count: 0, truncated_indices: [], embeddings: { '768': vectors } }, 2, tokens.wouldTruncate), /EMBED_RESPONSE_INVALID/);
+});
+
+test('HTTP embedding decoder preserves JSON default and rejects incompatible response formats', () => {
+	const vectors = Array.from({ length: 2 }, (_, row) => {
+		const vector = Array(768).fill(0);
+		vector[row] = 1;
+		return vector;
+	});
+	const payload = {
+		model_id: 'eg2', count: 2, dims: [768], max_tokens: 512, truncated_count: 0, truncated_indices: [],
+		input_sha256: ['1'.repeat(64), '2'.repeat(64)],
+		embeddings: { '768': vectors },
+	};
+	const expectedInputSha256 = ['1'.repeat(64), '2'.repeat(64)];
+	const result = decodeEmbeddingHttpBodyV1({
+		format: 'JSON', body: Buffer.from(JSON.stringify(payload)), count: 2,
+		expectedTruncation: [false, false], expectedInputSha256,
+	});
+	assert.deepEqual(result.vectors, vectors);
+	assert.throws(() => decodeEmbeddingHttpBodyV1({
+		format: 'JSON', body: Buffer.from(JSON.stringify(payload)), count: 2,
+		expectedTruncation: [false, false], expectedInputSha256: ['2'.repeat(64), '1'.repeat(64)],
+	}), /EG2_JSON_RESPONSE_INPUT_SHA256_MISMATCH/);
+	assert.throws(() => decodeEmbeddingHttpBodyV1({
+		format: 'ARPC_MSGPACK_FLOAT32_LE_V1', body: Buffer.from('{}'), count: 2,
+		expectedTruncation: [false, false], expectedInputSha256: [], decodeMessagePack: () => ({}),
+	}), /EXPECTED_INPUTS_INVALID/);
+});
+
+test('binary ARPC embedding response preserves float32 request order and rejects tampering', () => {
+	const vectors = Array.from({ length: 2 }, (_, row) => {
+		const vector = Array(768).fill(0);
+		vector[row] = 1;
+		return vector;
+	});
+	const tensorBytes = Buffer.alloc(2 * 768 * 4);
+	const tensorView = new DataView(tensorBytes.buffer, tensorBytes.byteOffset, tensorBytes.byteLength);
+	for (let row = 0; row < vectors.length; row += 1) {
+		for (let col = 0; col < 768; col += 1) tensorView.setFloat32((row * 768 + col) * 4, vectors[row][col], true);
+	}
+	const payload = {
+		schema: 'atlas.eg2-embed-binary-response.v1',
+		model_id: 'embeddinggemma-2-onnx-q8',
+		instance_id: 'fixture-worker',
+		artifact_manifest_sha256: 'a'.repeat(64),
+		tokenizer_sha256: 'b'.repeat(64),
+		count: 2,
+		dims: [768],
+		max_tokens: 512,
+		input_sha256: ['1'.repeat(64), '2'.repeat(64)],
+		truncated_count: 0,
+		truncated_indices: [],
+		embeddings: {
+			'768': {
+				dtype: 'float32', byte_order: 'little', shape: [2, 768], row_order: 'request_order',
+				byte_length: tensorBytes.byteLength,
+				sha256: createHash('sha256').update(tensorBytes).digest('hex'),
+				data: new Uint8Array(tensorBytes),
+			},
+		},
+	};
+	const body = encodeMessagePack(payload);
+	const header = Buffer.alloc(10);
+	header.write('ARPC', 0, 'ascii');
+	header.writeUInt8(1, 4);
+	header.writeUInt8(1, 5);
+	header.writeUInt32LE(body.byteLength, 6);
+	const packet = Buffer.concat([header, Buffer.from(body), createHash('sha256').update(body).digest()]);
+	const expectedHashes = ['1'.repeat(64), '2'.repeat(64)];
+	const decoded = decodeEmbeddingHttpBodyV1({
+		format: 'ARPC_MSGPACK_FLOAT32_LE_V1', body: packet, count: 2,
+		expectedTruncation: [false, false], expectedInputSha256: expectedHashes,
+		decodeMessagePack: (bytes) => {
+		const { decode } = createRequire(path.resolve('sveltekit-frontend/package.json'))('@msgpack/msgpack');
+		return decode(bytes);
+		},
+	});
+	assert.deepEqual(decoded.vectors, vectors);
+	assert.equal(decoded.payload.tokenizer_sha256, 'b'.repeat(64));
+	const tampered = Buffer.from(packet);
+	tampered[10] ^= 1;
+	assert.throws(() => decodeEmbeddingHttpBodyV1({
+		format: 'ARPC_MSGPACK_FLOAT32_LE_V1', body: tampered, count: 2,
+		expectedTruncation: [false, false], expectedInputSha256: expectedHashes, decodeMessagePack: () => payload,
+	}), /CHECKSUM_MISMATCH/);
+	assert.throws(() => decodeEmbeddingHttpBodyV1({
+		format: 'ARPC_MSGPACK_FLOAT32_LE_V1', body: packet, count: 2,
+		expectedTruncation: [false, false], expectedInputSha256: ['0'.repeat(64), '2'.repeat(64)], decodeMessagePack: () => payload,
+	}), /CONTRACT_INVALID/);
 });
 
 test('resume checkpoint is tied to manifest and representation identity', () => {
@@ -98,6 +208,7 @@ const goodHealth = {
 	status: 'ok', model_id: 'eg2', fallback_to_cpu: false, fallback_used: false,
 	requested_providers: [TRT], providers: [TRT, 'CPUExecutionProvider'], max_tokens: 512, max_batch: 8,
 	ort_version: '1.32.0', instance_id: 'abc', ort_profile_prefix: '/tmp/p/run',
+	ep_package_version: '0.5.0', trt_rtx_engine_version: '1.7.1.116',
 	artifacts: { model_file_sha256: hex('4'), tokenizer_sha256: hex('3'), engines: [{ name: 'x.engine', sha256: hex('5') }] },
 };
 
@@ -113,7 +224,10 @@ test('model revision is derived from the pinned compile receipt', () => {
 
 test('worker must be strict, profiled and loaded from the recipe files', () => {
 	const check = (patch) => validateWorkerHealthV1({ ...goodHealth, ...patch }, { expectedModelId: 'eg2', recipe });
-	assert.equal(check({}).instanceId, 'abc');
+	assert.deepEqual(
+		{ instance: check({}).instanceId, ort: check({}).ortVersion, ep: check({}).epPackageVersion, engine: check({}).trtRtxEngineVersion },
+		{ instance: 'abc', ort: '1.32.0', ep: '0.5.0', engine: '1.7.1.116' },
+	);
 	const refused = [
 		[{ fallback_to_cpu: true }, /CPU_FALLBACK_NOT_DISABLED/],
 		[{ fallback_to_cpu: undefined }, /CPU_FALLBACK_NOT_DISABLED/],
@@ -124,6 +238,8 @@ test('worker must be strict, profiled and loaded from the recipe files', () => {
 		[{ artifacts: { ...goodHealth.artifacts, engines: [{ sha256: hex('9') }] } }, /ENGINE_SHA256/],
 		[{ artifacts: { ...goodHealth.artifacts, engines: [...goodHealth.artifacts.engines, { sha256: hex('5') }] } }, /ENGINE_SHA256/],
 		[{ ort_version: '1.31.0' }, /ORT_VERSION/],
+		[{ ep_package_version: undefined }, /RUNTIME_VERSION_IDENTITY_MISSING/],
+		[{ trt_rtx_engine_version: undefined }, /RUNTIME_VERSION_IDENTITY_MISSING/],
 		[{ instance_id: '' }, /INSTANCE_ID/],
 		[{ ort_profile_prefix: null }, /PROFILING_NOT_ENABLED/],
 	];
@@ -332,7 +448,7 @@ test('authorized fixture insertion and idempotent replay; mid-batch revocation w
 				const decision = evaluateEg2WriteAuthorityV1({
 					workspaceAuthority: authority,
 					grant,
-					row: { bindingPresent: true, workspaceRevision: wsRev, sourceRevision: srcRev, bindingSourceRevision: srcRev, diskSourceRevision: srcRev, bindingWorkspaceRevision: wsRev, relativePath: 'src/a.ts', contentHash: 'chunk-hash', inputSha256: 'a'.repeat(64), bindingDerivedProof: { verified: true, schema: EG2_BINDING_DERIVED_PROVENANCE_V1, policy: 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1', sourceRef: 'src/a.ts', sourceRevision: srcRev, workspaceRevision: wsRev, bindingChecksum: 'b'.repeat(64), storedChunkHash: 'chunk-hash', inputSha256: 'a'.repeat(64), canonicalAuthority: false, evidenceAdmitted: false } },
+					row: { bindingPresent: true, workspaceRevision: wsRev, sourceRevision: srcRev, bindingSourceRevision: srcRev, diskSourceRevision: srcRev, bindingWorkspaceRevision: wsRev, relativePath: 'src/a.ts', contentHash: 'chunk-hash', inputSha256: 'a'.repeat(64), bindingDerivedProof: { verified: true, schema: EG2_BINDING_DERIVED_PROVENANCE_V1, policy: 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1', historicalWorkspaceLabel: wsRev, sourceRef: 'src/a.ts', sourceRevision: srcRev, workspaceRevision: wsRev, bindingChecksum: 'b'.repeat(64), storedChunkHash: 'chunk-hash', inputSha256: 'a'.repeat(64), canonicalAuthority: false, evidenceAdmitted: false } },
 					now: '2026-11-29T00:00:00Z',
 					actorId: 'op-1',
 					taskId: 'task-1',
@@ -384,5 +500,25 @@ test('run guards detect unexpected llama-server startup and pwsh timeout', async
 	});
 	await guards.beforeBatch(0);
 	await assert.rejects(() => guards.beforeBatch(8), /EG2_LLAMA_BUSY_TIMEOUT/);
+});
+
+test('verified persistence callback runs only after row recipe readback passes', async () => {
+	const item = { entry: { id: 'id-verified', inputSha256: 'a'.repeat(64) }, expectedTruncated: false };
+	const verified = [];
+	const provenance = { __eg2VerifiedContextV1: true, bindingDerivedProof: { verified: true, sourceRevision: 'fresh' } };
+	const result = await persistBatchWithConflictHandlingV1({
+		items: [item],
+		fetchFreshRows: async () => new Map([[item.entry.id, { target_present: false }]]),
+		insertRow: async () => 1,
+		readbackBatch: async () => new Map([[item.entry.id, { ...provenance, row: { target_present: true, input_sha256: item.entry.inputSha256, input_truncated: 'false', vector_dim: 768, embedding_halfvec_wire_hex: 'abcd' } }]]),
+		onVerified: async (verifiedItem, row, verifiedContext) => verified.push({ id: verifiedItem.entry.id, row, verifiedContext }),
+	});
+	assert.deepEqual(result, { inserted: 1, alreadyPresent: 0 });
+	assert.deepEqual(verified, [{ id: item.entry.id, row: { target_present: true, input_sha256: item.entry.inputSha256, input_truncated: 'false', vector_dim: 768, embedding_halfvec_wire_hex: 'abcd' }, verifiedContext: provenance }]);
+	await assert.rejects(() => persistBatchWithConflictHandlingV1({
+		items: [item], fetchFreshRows: async () => new Map([[item.entry.id, { target_present: false }]]), insertRow: async () => 1,
+		readbackBatch: async () => new Map([[item.entry.id, { target_present: true, input_sha256: 'b'.repeat(64), input_truncated: 'false', vector_dim: 768 }]]),
+		onVerified: async () => assert.fail('must not issue provenance callback for mismatched readback'),
+	}), /EXISTING_RECIPE_INPUT_DIGEST_MISMATCH/);
 });
 

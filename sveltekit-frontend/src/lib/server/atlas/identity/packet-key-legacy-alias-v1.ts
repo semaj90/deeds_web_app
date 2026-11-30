@@ -7,7 +7,7 @@
  * canonical_packet_key to atlas_packets.packet_key) is reported by the manifest gate, not assumed here.
  */
 import { createHash } from 'node:crypto';
-import { PACKET_KEY_V2_PATTERN } from './packet-key-v2';
+import { PACKET_KEY_V2_PATTERN } from './packet-key-v2.js';
 
 export const LEGACY_PACKET_KEY_V1_PATTERN = /^packet:[0-9a-f]{12}$/;
 

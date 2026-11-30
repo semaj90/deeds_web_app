@@ -29,7 +29,7 @@
  */
 
 import { getRedis } from '$lib/server/redis.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { ENV } from '$lib/server/env.server.js';
 import { LLM_MODEL_ID } from '$lib/server/llm/runtime-contract.js';
 import { generateSingleEmbedding } from '$lib/server/grpc/embedding-client.js';

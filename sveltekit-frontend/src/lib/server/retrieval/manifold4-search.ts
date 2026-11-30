@@ -12,7 +12,7 @@
  * (or a partial B-tree on somCluster + gpuCluster that narrows the scan).
  */
 
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { sql } from 'drizzle-orm';
 
 // ── Types ─────────────────────────────────────────────────────────────────────

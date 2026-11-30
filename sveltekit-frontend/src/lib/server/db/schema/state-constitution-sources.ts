@@ -1,6 +1,6 @@
 import { pgTable, serial, text, boolean, timestamp, index, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { libraryDocuments } from './library-documents';
+import { libraryDocuments } from './library-documents.js';
 
 /**
  * State constitution sources registry — one row per state/territory.

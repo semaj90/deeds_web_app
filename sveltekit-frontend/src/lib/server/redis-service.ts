@@ -1,4 +1,4 @@
-import { redis } from '$lib/server/redis';
+import { redis } from '$lib/server/redis.js';
 
 export class RedisService {
     private isConnected = false;

@@ -4,6 +4,15 @@ export function sha256Hex(bytes) {
 	return createHash('sha256').update(bytes).digest('hex');
 }
 
+export function assert100RowApplyCohortV1({ limit, manifestEntryCount, checkpointPath, requiredCheckpointPath }) {
+	if (limit !== 100) throw new Error('EG2_APPLY_LIMIT_MUST_BE_100');
+	if (manifestEntryCount !== 100) throw new Error('EG2_APPLY_MANIFEST_MUST_CONTAIN_EXACTLY_100_ENTRIES');
+	if (!checkpointPath || checkpointPath !== requiredCheckpointPath) {
+		throw new Error('EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT');
+	}
+	return { limit, manifestEntryCount, checkpointPath };
+}
+
 export function parseManifestV1(bytes, { expectedSha256, limit }) {
 	if (!/^[a-f0-9]{64}$/i.test(String(expectedSha256 ?? ''))) {
 		throw new Error('EG2_MANIFEST_SHA256_REQUIRED');
@@ -107,6 +116,87 @@ export function validateEmbeddingResponseV1(payload, count, expectedTruncation) 
 	});
 }
 
+/** Decode the strict ARPC/MessagePack float32 response returned by `/embed` when requested. */
+export function validateBinaryEmbeddingResponseV1(packet, count, expectedTruncation, expectedInputSha256, decodeMessagePack) {
+	if (!(packet instanceof Uint8Array) || typeof decodeMessagePack !== 'function') {
+		throw new Error('EG2_BINARY_RESPONSE_INPUT_INVALID');
+	}
+	if (!Array.isArray(expectedInputSha256) || expectedInputSha256.length !== count ||
+		expectedInputSha256.some((digest) => !/^[a-f0-9]{64}$/i.test(String(digest)))) {
+		throw new Error('EG2_BINARY_RESPONSE_EXPECTED_INPUTS_INVALID');
+	}
+	if (packet.byteLength < 42) throw new Error('EG2_BINARY_RESPONSE_TRUNCATED');
+	if (packet[0] !== 0x41 || packet[1] !== 0x52 || packet[2] !== 0x50 || packet[3] !== 0x43) {
+		throw new Error('EG2_BINARY_RESPONSE_MAGIC_INVALID');
+	}
+	const header = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
+	if (header.getUint8(4) !== 1 || header.getUint8(5) !== 1) throw new Error('EG2_BINARY_RESPONSE_CODEC_INVALID');
+	const bodyLength = header.getUint32(6, true);
+	if (packet.byteLength !== 10 + bodyLength + 32) throw new Error('EG2_BINARY_RESPONSE_LENGTH_INVALID');
+	const body = packet.subarray(10, 10 + bodyLength);
+	const expectedDigest = packet.subarray(10 + bodyLength);
+	const actualDigest = createHash('sha256').update(body).digest();
+	if (!actualDigest.equals(Buffer.from(expectedDigest))) throw new Error('EG2_BINARY_RESPONSE_CHECKSUM_MISMATCH');
+	let payload;
+	try {
+		payload = decodeMessagePack(body);
+	} catch (error) {
+		throw new Error(`EG2_BINARY_RESPONSE_MSGPACK_INVALID:${error instanceof Error ? error.message : String(error)}`);
+	}
+	if (!payload || payload.schema !== 'atlas.eg2-embed-binary-response.v1' ||
+		!Array.isArray(payload.dims) || payload.dims.length !== 1 || payload.dims[0] !== 768 ||
+		!Array.isArray(payload.input_sha256) || payload.input_sha256.length !== count ||
+		payload.input_sha256.some((digest, index) => digest !== expectedInputSha256[index])) {
+		throw new Error('EG2_BINARY_RESPONSE_CONTRACT_INVALID');
+	}
+	const tensor = payload.embeddings?.['768'];
+	if (!tensor || tensor.dtype !== 'float32' || tensor.byte_order !== 'little' ||
+		tensor.row_order !== 'request_order' || !Array.isArray(tensor.shape) ||
+		tensor.shape.length !== 2 || tensor.shape[0] !== count || tensor.shape[1] !== 768 ||
+		!(tensor.data instanceof Uint8Array) || tensor.byte_length !== count * 768 * 4 ||
+		tensor.data.byteLength !== tensor.byte_length ||
+		tensor.sha256 !== createHash('sha256').update(tensor.data).digest('hex')) {
+		throw new Error('EG2_BINARY_RESPONSE_TENSOR_INVALID');
+	}
+	const tensorView = new DataView(tensor.data.buffer, tensor.data.byteOffset, tensor.data.byteLength);
+	const vectors = Array.from({ length: count }, (_, row) =>
+		Array.from({ length: 768 }, (_, col) => tensorView.getFloat32((row * 768 + col) * 4, true)));
+	const jsonCompatible = { ...payload, embeddings: { '768': vectors } };
+	return {
+		payload: jsonCompatible,
+		vectors: validateEmbeddingResponseV1(jsonCompatible, count, expectedTruncation),
+	};
+}
+
+/** Parse the existing JSON default or the opt-in ARPC body after HTTP content negotiation. */
+export function decodeEmbeddingHttpBodyV1({ format, body, count, expectedTruncation, expectedInputSha256, decodeMessagePack }) {
+	if (!(body instanceof Uint8Array) || !Number.isSafeInteger(count) || count < 1) {
+		throw new Error('EG2_HTTP_EMBED_BODY_INVALID');
+	}
+	if (format === 'ARPC_MSGPACK_FLOAT32_LE_V1') {
+		return validateBinaryEmbeddingResponseV1(body, count, expectedTruncation, expectedInputSha256, decodeMessagePack);
+	}
+	if (format !== 'JSON') throw new Error('EG2_HTTP_EMBED_FORMAT_UNSUPPORTED');
+	let payload;
+	try {
+		payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+	} catch (error) {
+		throw new Error(`EG2_JSON_RESPONSE_INVALID:${error instanceof Error ? error.message : String(error)}`);
+	}
+	if (!Array.isArray(expectedInputSha256) || expectedInputSha256.length !== count ||
+		expectedInputSha256.some((digest) => !/^[a-f0-9]{64}$/i.test(String(digest)))) {
+		throw new Error('EG2_JSON_RESPONSE_EXPECTED_INPUTS_INVALID');
+	}
+	if (!Array.isArray(payload?.input_sha256) || payload.input_sha256.length !== count ||
+		payload.input_sha256.some((digest, index) => digest !== expectedInputSha256[index])) {
+		throw new Error('EG2_JSON_RESPONSE_INPUT_SHA256_MISMATCH');
+	}
+	return {
+		payload,
+		vectors: validateEmbeddingResponseV1(payload, count, expectedTruncation),
+	};
+}
+
 export function validateCheckpointV1(checkpoint, identity) {
 	if (!checkpoint) return { lastId: '' };
 	if (checkpoint.manifestSha256 !== identity.manifestSha256 ||
@@ -196,6 +286,10 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
 	}
 	if (health.max_tokens !== 512 || !(health.max_batch >= 8)) throw new Error('EG2_WORKER_LIMITS_UNEXPECTED');
 	if (health.ort_version !== recipe.ortVersion) throw new Error('EG2_WORKER_ORT_VERSION_MISMATCH');
+	if (typeof health.ep_package_version !== 'string' || !health.ep_package_version ||
+		typeof health.trt_rtx_engine_version !== 'string' || !health.trt_rtx_engine_version) {
+		throw new Error('EG2_WORKER_RUNTIME_VERSION_IDENTITY_MISSING');
+	}
 	const artifacts = health.artifacts;
 	if (!artifacts) throw new Error('EG2_WORKER_ARTIFACT_HASHES_MISSING set GEMMA2_REPORT_ARTIFACT_HASHES=1');
 	if (artifacts.model_file_sha256 !== recipe.contextModelSha256) throw new Error('EG2_WORKER_MODEL_FILE_SHA256_MISMATCH');
@@ -210,6 +304,9 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
 	return {
 		modelId: health.model_id,
 		instanceId: health.instance_id,
+		ortVersion: health.ort_version,
+		epPackageVersion: health.ep_package_version,
+		trtRtxEngineVersion: health.trt_rtx_engine_version,
 		profilePrefix: health.ort_profile_prefix,
 		requestedProviders: requested,
 		providers,
@@ -397,6 +494,7 @@ export async function persistBatchWithConflictHandlingV1({
 	fetchFreshRows,
 	insertRow,
 	readbackBatch,
+	onVerified,
 }) {
 	const freshRows = await fetchFreshRows(items);
 	let alreadyPresent = 0;
@@ -413,7 +511,14 @@ export async function persistBatchWithConflictHandlingV1({
 	}
 	const readback = await readbackBatch(items);
 	for (const item of items) {
-		verifyPersistedRecipeRowV1(item.entry, readback.get(item.entry.id), item.expectedTruncated);
+		const readbackValue = readback.get(item.entry.id);
+		const verifiedContext = readbackValue?.__eg2VerifiedContextV1 === true ? readbackValue : undefined;
+		const row = verifiedContext ? verifiedContext.row : readbackValue;
+		verifyPersistedRecipeRowV1(item.entry, row, item.expectedTruncated);
+		if (onVerified) {
+			const { row: _row, ...context } = verifiedContext ?? {};
+			await onVerified(item, row, verifiedContext ? context : undefined);
+		}
 	}
 	return { inserted, alreadyPresent };
 }

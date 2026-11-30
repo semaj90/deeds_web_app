@@ -18,7 +18,7 @@ import { buildSubgraphV1SeedNeighborhood } from '$lib/server/retrieval/subgraph-
 import { fetchCodebaseContext }    from '$lib/server/ace/context-assembler.js';
 import { expandNotecardNeighbors, getNotecardById, getNotecardBySourcePath, searchNotecards } from '$lib/server/kb/search-logic.js';
 import { getRedis }                from '$lib/server/redis.js';
-import { db }                      from '$lib/server/db/client';
+import { db }                      from '$lib/server/db/client.js';
 import { engramCards } from '$lib/server/db/schema.js';
 import { desc, eq, sql } from 'drizzle-orm';
 import { ENV } from '$lib/server/env.server.js';

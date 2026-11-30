@@ -22,7 +22,7 @@ import { building } from '$app/environment';
 import { collectBoundedMetadataSnapshot } from './metadata-cache-snapshot-v1.mjs';
 import { ENV } from '$lib/server/env.server.js';
 import { observeServedChatModelIdV1 } from '$lib/server/ai/llama-server-model-resolver.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { searchByError } from '$lib/server/indexer/dual-embedder.js';
 import { rerankWithCrossEncoder } from '$lib/server/retrieval/cross-encoder-reranker.js';
 import { logRagHitWithTopology } from '$lib/server/indexer/ast-ingest-logger.js';
@@ -655,8 +655,8 @@ export async function loadCodebaseContext(query: string): Promise<{
     );
 
     // -- Stage D: Karpathy Wiki Context & Decision Tree ----------------------
-    const { getCardsForPaths, formatCardsContext } = await import('$lib/server/agents/agents-context-source');
-    const { combineRerankSignals } = await import('$lib/server/retrieval/rerank-decision-tree');
+    const { getCardsForPaths, formatCardsContext } = await import('$lib/server/agents/agents-context-source.js');
+    const { combineRerankSignals } = await import('$lib/server/retrieval/rerank-decision-tree.js');
     
     const cards = await getCardsForPaths(finalChunks.map(c => c.relativePath));
     const wikiContext = formatCardsContext(cards);
@@ -748,7 +748,7 @@ export async function loadCodebaseContext(query: string): Promise<{
     }
 
     // -- Stage E: Trace Persistence (ace_retrieval_runs) ---------------------
-    import('$lib/server/retrieval/ace-retrieval-logger').then(async ({ logAceRun }) => {
+    import('$lib/server/retrieval/ace-retrieval-logger.js').then(async ({ logAceRun }) => {
         logAceRun({
             query,
             model: (await observeServedChatModelIdV1()) ?? 'unidentified',

@@ -1,4 +1,4 @@
-import { env } from '$lib/env';
+import { env } from '$lib/env/index.js';
 import { z } from 'zod';
 import { resolveDatabaseUrl } from './database-url.js';
 

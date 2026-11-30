@@ -1,7 +1,7 @@
 import { pgTable, uuid, text, integer, timestamp, pgEnum, jsonb, index } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { libraryDocuments } from './library-documents';
-import { libraryDocumentVersions } from './library-document-versions';
+import { libraryDocuments } from './library-documents.js';
+import { libraryDocumentVersions } from './library-document-versions.js';
 
 export const legalNodeTypeEnum = pgEnum('legal_node_type', [
 	'document',

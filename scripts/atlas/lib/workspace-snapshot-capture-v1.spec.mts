@@ -42,6 +42,19 @@ test('cached observation equals uncached observation and a warm cache is populat
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('generated report changes do not alter the admitted source snapshot identity', () => {
+  const root = makeRepo();
+  try {
+    const first = captureStableSnapshot(root, 'ws-test');
+    mkdirSync(path.join(root, 'docs', 'reports'), { recursive: true });
+    writeFileSync(path.join(root, 'docs', 'reports', 'admission-receipt.json'), '{"status":"ADMITTED"}\n');
+    const afterReceipt = captureStableSnapshot(root, 'ws-test');
+    assert.equal(afterReceipt.snapshotRevision, first.snapshotRevision);
+    assert.equal(afterReceipt.repositories[0].gitChangedPaths.includes('docs/reports/admission-receipt.json'), false);
+    assert.equal(validateSnapshot(afterReceipt).status, 'SNAPSHOT_BYTES_READBACK_PROVEN');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('source owner can materialize an exact bounded path allowlist', () => {
   const root = makeRepo();
   try {

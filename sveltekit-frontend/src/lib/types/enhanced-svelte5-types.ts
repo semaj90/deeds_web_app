@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import type * as schema from '$lib/server/db/schema-postgres';
+import type * as schema from '$lib/server/db/schema-postgres.js';
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 
 /**

@@ -8,8 +8,8 @@ import {
   type PolicyAction,
   type PolicyDecision,
   type PolicyStateVector,
-} from './policy-types';
-import { chooseModel, type ModelRoutingPolicy } from './model-routing';
+} from './policy-types.js';
+import { chooseModel, type ModelRoutingPolicy } from './model-routing.js';
 
 export interface PolicyRouterWeights {
   revision: string;

@@ -45,7 +45,7 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 });
 
 // Re-export chatMessages and toolTraces from schema-chat for broader availability
-export { chatMessages, toolTraces, type ChatMessage, type NewChatMessage, type ToolTrace, type NewToolTrace } from './schema-chat';
+export { chatMessages, toolTraces, type ChatMessage, type NewChatMessage, type ToolTrace, type NewToolTrace } from './schema-chat.js';
 
 // Re-export atlas schemas from separate files
 export { atlasPackets, type AtlasPacket, type NewAtlasPacket } from './schema/atlas-packets.js';
@@ -5718,6 +5718,7 @@ export type ChunkHitLog = typeof chunkHitLog.$inferSelect;
 export type NewChunkHitLog = typeof chunkHitLog.$inferInsert;
 
 export * from './schema/atlas-packets.js';
+export * from './schema/analysis-pass-results.js';
 export * from './schema/atlas-packet-identities.js';
 export * from './schema/packet-binary-registry.js';
 export * from './schema/atlas-artifacts.js';

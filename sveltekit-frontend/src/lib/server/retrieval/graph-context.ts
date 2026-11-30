@@ -1,4 +1,4 @@
-import { pgRows } from '$lib/server/db/client';
+import { pgRows } from '$lib/server/db/client.js';
 /**
  * Shared KAG (Knowledge-Augmented Generation) module.
  *
@@ -7,7 +7,7 @@ import { pgRows } from '$lib/server/db/client';
  * Used by both /api/sse/chat and /api/evidence/search.
  */
 import { sql } from 'drizzle-orm';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { traceGraph } from '$lib/server/observability/langfuse.js';
 import { setCache, getFromMemoryCache, getFromRedisCache } from '$lib/server/cache.js';
 import { topKIndices } from '$lib/server/gpu/pytorch-graph.js';

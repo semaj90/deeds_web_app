@@ -12,8 +12,8 @@ import path from 'node:path';
 import {
   TaskAttemptReceiptV1Schema,
   type TaskAttemptReceiptV1,
-} from '../contracts/task-attempt-receipt-v1';
-import { resolveOpenSpecReportDirectory } from './report-reader';
+} from '../contracts/task-attempt-receipt-v1.js';
+import { resolveOpenSpecReportDirectory } from './report-reader.js';
 
 export const TASK_ATTEMPT_RECEIPTS_FILE = 'task-attempt-receipts-v1.jsonl';
 

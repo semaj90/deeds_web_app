@@ -63,6 +63,8 @@ export const SemanticSearchWorkflowRequestSchema = z
   .object({
     query: z.string().trim().min(1).max(16_000),
     topK: z.number().int().min(1).max(100).default(20),
+    /** Requested lane only; EG2 is honored only when a matching server-side retrieval scope is supplied. */
+    representationId: z.string().trim().min(1).max(160).optional(),
     userId: z.string().min(1).optional(),
     caseId: z.string().min(1).optional(),
     traceId: z.string().min(1).optional(),
@@ -86,6 +88,28 @@ export const SemanticSearchWorkflowRequestSchema = z
   .strict();
 
 export type SemanticSearchWorkflowRequest = z.infer<typeof SemanticSearchWorkflowRequestSchema>;
+
+export type SemanticSearchWorkflowRuntimeOptions = {
+  userId?: string | null;
+  caseId?: string | null;
+  /** Propagated from the server request; never accepted from the request body. */
+  taskId?: string | null;
+  /** Server admission metadata for a read-only retrieval request. */
+  retrievalScope?: {
+    workspaceId: string;
+    workspaceRevision: string;
+    sourceRevision: string;
+    representationId: string;
+    representationRevision: number;
+    embeddingModelId: string;
+    embeddingModelRevision: string;
+  };
+  actorGrant?: Parameters<ReturnType<typeof createAtlasSearchAdapter>['search']>[1] extends infer C ? (C extends { actorGrant?: infer G } ? G : never) : never;
+  requireActorGrant?: boolean;
+  signal?: AbortSignal;
+  diagnosticReadOnly?: boolean;
+  contextManifestShadow?: SearchRuntimeContextManifestShadowConfigV1;
+};
 
 export const SemanticSearchWorkflowResultSchema = z.object({
   query: z.string().min(1),
@@ -165,30 +189,14 @@ async function persistSemanticSearchWorkflowReport(
 
 export async function runSemanticSearchWorkflow(
   request: SemanticSearchWorkflowRequest,
-  runtimeOptions?: {
-    userId?: string | null;
-    caseId?: string | null;
-    /** Propagated from the server request; never accepted from the request body. */
-    taskId?: string | null;
-    /** Server admission metadata for a read-only retrieval request. */
-    retrievalScope?: {
-      workspaceId: string;
-      workspaceRevision: string;
-      sourceRevision: string;
-      representationId: string;
-      representationRevision: number;
-      embeddingModelId: string;
-      embeddingModelRevision: string;
-    };
-    actorGrant?: Parameters<ReturnType<typeof createAtlasSearchAdapter>['search']>[1] extends infer C ? (C extends { actorGrant?: infer G } ? G : never) : never;
-    requireActorGrant?: boolean;
-    signal?: AbortSignal;
-    diagnosticReadOnly?: boolean;
-    contextManifestShadow?: SearchRuntimeContextManifestShadowConfigV1;
-  },
+  runtimeOptions?: SemanticSearchWorkflowRuntimeOptions,
 ): Promise<SemanticSearchWorkflowResult> {
   const validated = SemanticSearchWorkflowRequestSchema.parse(request);
   const scope = runtimeOptions?.retrievalScope;
+  const requestedEg2 = validated.representationId?.startsWith('embeddinggemma2') ?? false;
+  if (requestedEg2 && (!scope || scope.representationId !== validated.representationId)) {
+    throw new Error('EG2_REPRESENTATION_REQUIRES_MATCHING_SERVER_SCOPE');
+  }
   if (scope && (!runtimeOptions?.userId?.trim() || !runtimeOptions.taskId?.trim() || !runtimeOptions.actorGrant)) {
     throw new Error('SEMANTIC_SEARCH_RETRIEVAL_SCOPE_REQUIRES_SERVER_ACTOR_AND_TASK');
   }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createEg2BlockedApplyReceiptV1, EG2_BINDING_DERIVED_PROVENANCE_V1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1, INCIDENT_WORKSPACE_REVISION } from './eg2-write-authority-guard-v1.mjs';
+import { createEg2BlockedApplyReceiptV1, EG2_BINDING_DERIVED_PROVENANCE_V1, EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1, INCIDENT_WORKSPACE_REVISION } from './eg2-write-authority-guard-v1.mjs';
 import { createHash } from 'node:crypto';
 
 const WS = 'sha256:09e1d40886a982f66a17ec1e068774559d12f012dde412228d909dca49247590';
@@ -13,6 +13,7 @@ const derivedProof = {
   verified: true,
   schema: EG2_BINDING_DERIVED_PROVENANCE_V1,
   policy: 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1',
+  historicalWorkspaceLabel: WS,
   sourceRef: row.relativePath,
   sourceRevision: row.bindingSourceRevision,
   workspaceRevision: WS,
@@ -130,9 +131,11 @@ test('refuses a row without a source binding', () => {
 });
 
 test('allows missing historical labels only when the separate binding-derived proof is valid', () => {
-  const r = evaluateEg2WriteAuthorityV1({ ...base, row: { ...row, workspaceRevision: null, sourceRevision: null } });
+  const missingLabelRow = { ...row, workspaceRevision: null, sourceRevision: null,
+    bindingDerivedProof: { ...derivedProof, historicalWorkspaceLabel: null } };
+  const r = evaluateEg2WriteAuthorityV1({ ...base, row: missingLabelRow });
   assert.equal(r.allowed, true);
-  const withoutProof = evaluateEg2WriteAuthorityV1({ ...base, row: { ...row, workspaceRevision: null, sourceRevision: null, bindingDerivedProof: null } });
+  const withoutProof = evaluateEg2WriteAuthorityV1({ ...base, row: { ...missingLabelRow, bindingDerivedProof: null } });
   assert.equal(withoutProof.allowed, false);
   assert.ok(withoutProof.reasons.includes('BINDING_DERIVED_CHUNK_PROOF_MISSING_OR_MISMATCHED'));
 });
@@ -144,12 +147,14 @@ test('refuses incident-revision rows even when authority is otherwise trusted', 
 });
 
 test('allows a different chunk workspace label when binding and disk bytes prove the source', () => {
-  const r = evaluateEg2WriteAuthorityV1({ ...base, row: { ...row, workspaceRevision: 'sha256:' + 'e'.repeat(64) } });
+  const otherRevision = 'sha256:' + 'e'.repeat(64);
+  const r = evaluateEg2WriteAuthorityV1({ ...base, row: { ...row, workspaceRevision: otherRevision,
+    bindingDerivedProof: { ...derivedProof, historicalWorkspaceLabel: otherRevision } } });
   assert.deepEqual(r.reasons, []);
   assert.equal(r.allowed, true);
 });
 
-test('binding-derived byte proof checks exact source, unique chunk bytes, stored hash, input digest, and incident exclusion', () => {
+test('binding-derived byte proof checks exact source, unique chunk bytes, stored hash, and input digest', () => {
   const sourceBytes = Buffer.from('export const x = 1;\n', 'utf8');
   const content = 'export const x = 1;';
   const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
@@ -176,7 +181,28 @@ test('binding-derived byte proof checks exact source, unique chunk bytes, stored
   assert.ok(verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, contentHash: 'f'.repeat(64) } }).reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'));
   assert.ok(verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, lineStart: 2 } }).reasons.includes('CHUNK_LINE_RANGE_MISMATCH'));
   assert.ok(verifyEg2BindingDerivedChunkProvenanceV1({ ...args, actualInputSha256: 'c'.repeat(64) }).reasons.includes('EMBEDDING_INPUT_DIGEST_MISMATCH'));
-  assert.ok(verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, workspaceRevision: INCIDENT_WORKSPACE_REVISION } }).reasons.includes('INCIDENT_REVISION_EXCLUDED'));
+  const incidentProof = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, workspaceRevision: INCIDENT_WORKSPACE_REVISION } });
+  assert.equal(incidentProof.verified, true, JSON.stringify(incidentProof));
+  assert.equal(incidentProof.policy, EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1);
+  assert.equal(incidentProof.historicalWorkspaceLabel, INCIDENT_WORKSPACE_REVISION);
+
+  const incidentRow = {
+    relativePath: 'src/x.ts', workspaceRevision: INCIDENT_WORKSPACE_REVISION, sourceRevision: null,
+    bindingSourceRevision: sourceDigest, diskSourceRevision: sourceDigest, bindingWorkspaceRevision: WS,
+    bindingPresent: true, contentHash: contentDigest, inputSha256: inputDigest, bindingDerivedProof: incidentProof,
+  };
+  const incidentGrant = { ...grant, permittedSourceRefs: ['src/x.ts'] };
+  const refusedDespiteExactLineage = evaluateEg2WriteAuthorityV1({ ...base, grant: incidentGrant, row: incidentRow });
+  assert.equal(refusedDespiteExactLineage.allowed, false, JSON.stringify(refusedDespiteExactLineage));
+  assert.ok(refusedDespiteExactLineage.reasons.includes('INCIDENT_REVISION_EXCLUDED'));
+
+  const labelMismatch = evaluateEg2WriteAuthorityV1({ ...base, grant: incidentGrant, row: {
+    ...incidentRow, bindingDerivedProof: { ...incidentProof, historicalWorkspaceLabel: WS },
+  } });
+  assert.ok(labelMismatch.reasons.includes('BINDING_DERIVED_CHUNK_PROOF_MISSING_OR_MISMATCHED'));
+
+  const noVerifiedProof = evaluateEg2WriteAuthorityV1({ ...base, grant: incidentGrant, row: { ...incidentRow, bindingDerivedProof: derivedProof } });
+  assert.ok(noVerifiedProof.reasons.includes('BINDING_DERIVED_CHUNK_PROOF_MISSING_OR_MISMATCHED'));
 
   const ambiguousSource = Buffer.from(`${content}\n${content}\n`, 'utf8');
   const ambiguousRevision = `sha256:${createHash('sha256').update(ambiguousSource).digest('hex')}`;
@@ -186,6 +212,54 @@ test('binding-derived byte proof checks exact source, unique chunk bytes, stored
     row: { ...proofRow, bindingSourceRevision: ambiguousRevision, bindingContentDigest: ambiguousRevision, bindingByteLength: ambiguousSource.length, fileContentHash: ambiguousRevision },
   });
   assert.ok(ambiguous.reasons.includes('CHUNK_CONTENT_AMBIGUOUS_IN_SOURCE'));
+});
+
+test('accepts legacy metadata-free chunks only when a recognized exact SHA-256 recipe matches', () => {
+  const sourceBytes = Buffer.from('const legacy = true;\n', 'utf8');
+  const content = 'const legacy = true;';
+  const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const inputDigest = 'c'.repeat(64);
+  const producerRevision = 'atlas-source-binding-v1';
+  const bindingChecksum = createHash('sha256').update(
+    `deeds-web-app:${WS}:src/legacy.ts:${sourceDigest}:${sourceDigest.slice(7)}:${sourceBytes.length}:${producerRevision}`,
+    'utf8',
+  ).digest('hex');
+  const proofRow = {
+    relativePath: 'src/legacy.ts', sourceRef: 'src/legacy.ts', bindingSourceRef: 'src/legacy.ts', bindingPresent: true,
+    bindingRepoId: 'deeds-web-app', bindingProducerRevision: producerRevision, bindingChecksum,
+    bindingWorkspaceRevision: WS, bindingSourceRevision: sourceDigest, bindingContentDigest: sourceDigest,
+    bindingByteLength: sourceBytes.length, sourceRevision: null, workspaceRevision: null,
+    fileContentHash: sourceDigest, content, contentHash: createHash('sha256').update(content, 'utf8').digest('hex'),
+    contentHashScope: null, contentHashAlgorithm: null, contentHashLength: null, contentHashVersion: null,
+    chunkId: 'fullrepo:src/legacy.ts:42', lineStart: 1, lineEnd: 1,
+  };
+  const args = {
+    row: proofRow, sourceBytes, trustedWorkspaceRevision: WS, manifestSha256: `sha256:${'d'.repeat(64)}`,
+    expectedInputSha256: inputDigest, actualInputSha256: inputDigest,
+  };
+  const rawHashProof = verifyEg2BindingDerivedChunkProvenanceV1(args);
+  assert.equal(rawHashProof.verified, true, JSON.stringify(rawHashProof));
+  assert.equal(rawHashProof.hashMatchedBy, 'UTF8_CHUNK_BYTES_SHA256_V1');
+
+  const indexedHash = createHash('sha256').update(`src/legacy.ts:42:${content}`, 'utf8').digest('hex');
+  const indexedHashProof = verifyEg2BindingDerivedChunkProvenanceV1({
+    ...args,
+    row: { ...proofRow, contentHash: indexedHash },
+  });
+  assert.equal(indexedHashProof.verified, true, JSON.stringify(indexedHashProof));
+  assert.equal(indexedHashProof.hashMatchedBy, 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1');
+
+  const partialMetadata = verifyEg2BindingDerivedChunkProvenanceV1({
+    ...args,
+    row: { ...proofRow, contentHashScope: 'chunk' },
+  });
+  assert.ok(partialMetadata.reasons.includes('CHUNK_HASH_CONTRACT_UNPINNED'));
+  const unknownHash = verifyEg2BindingDerivedChunkProvenanceV1({
+    ...args,
+    row: { ...proofRow, contentHash: 'f'.repeat(64) },
+  });
+  assert.ok(unknownHash.reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'));
+  assert.ok(unknownHash.reasons.includes('CHUNK_HASH_CONTRACT_UNPINNED'));
 });
 
 test('refuses a binding from a workspace revision other than the trusted one', () => {

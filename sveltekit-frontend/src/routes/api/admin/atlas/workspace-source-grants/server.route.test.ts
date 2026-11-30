@@ -1,9 +1,10 @@
 // @vitest-environment node
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
 	connect: vi.fn(),
@@ -13,14 +14,25 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/server/db/client.js', () => ({ pool: { connect: mocks.connect, query: vi.fn() } }));
-vi.mock('$lib/server/atlas/admission/workspace-admission-panel-v1.js', () => ({ findRepoRoot: mocks.findRepoRoot }));
 vi.mock('$lib/server/retrieval/trusted-workspace-authority-v1.js', () => ({ resolveTrustedWorkspaceAuthorityV1: mocks.resolveAuthority }));
+
+vi.mock('$lib/server/atlas/admission/workspace-admission-panel-v1.js', () => ({ findRepoRoot: mocks.findRepoRoot }));
 
 import { POST } from './+server.js';
 
+// Real files in a scratch directory: the disk check itself is not mocked.
+const repoRoot = mkdtempSync(path.join(tmpdir(), 'grant-route-'));
+const sourcePath = path.join(repoRoot, 'src', 'example.ts');
+const admittedBytes = 'export const admitted = 1;';
+mkdirSync(path.dirname(sourcePath), { recursive: true });
+const boundRow = {
+	canonical_source_ref: 'src/example.ts',
+	source_revision: `sha256:${createHash('sha256').update(admittedBytes).digest('hex')}`,
+	byte_length: String(Buffer.byteLength(admittedBytes)),
+};
+
 const workspaceId = '6b2749f6-03d8-42b7-a4e0-93983c62cc1d';
 const workspaceRevision = `sha256:${'a'.repeat(64)}`;
-let repoRoot: string;
 
 function grantBody(overrides: Record<string, unknown> = {}) {
 	return {
@@ -49,21 +61,9 @@ function event(body: unknown) {
 }
 
 describe('POST /api/admin/atlas/workspace-source-grants', () => {
-	beforeEach(async () => {
+	beforeEach(() => {
 		vi.clearAllMocks();
-		repoRoot = await mkdtemp(path.join(os.tmpdir(), 'atlas-grant-route-'));
-		await mkdir(path.join(repoRoot, '.tmp', 'review'), { recursive: true });
-		await writeFile(path.join(repoRoot, '.tmp', 'review', 'current-workspace-frame-admission-v1.json'), JSON.stringify({
-			schema: 'atlas.current-workspace-frame-receipt.v1',
-			generatedAt: new Date().toISOString(),
-			admittedWorkspaceRevision: workspaceRevision,
-			cohortRows: 1,
-			currentWorkspaceMatches: 1,
-			workspaceMismatches: 0,
-			sourceAuthority: { safeToPromote: true, requiresSnapshotRefresh: false },
-			status: 'CURRENT_WORKSPACE_FRAME_PROVEN',
-			writesPerformed: false,
-		}));
+		writeFileSync(sourcePath, admittedBytes);
 		mocks.findRepoRoot.mockResolvedValue(repoRoot);
 		mocks.resolveAuthority.mockResolvedValue({ status: 'TRUSTED', workspaceRevision });
 		mocks.query.mockImplementation(async (sql: string) => {
@@ -71,14 +71,10 @@ describe('POST /api/admin/atlas/workspace-source-grants', () => {
 			if (sql.includes('public.users')) return { rows: [{ actor_active: true, issuer_active_admin: true }], rowCount: 1 };
 			if (sql.includes('public.kanban_tasks')) return { rows: [{ task_id: 'atlas-eg2-canary' }], rowCount: 1 };
 			if (sql.includes('public.workspaces')) return { rows: [{ id: workspaceId }], rowCount: 1 };
-			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: [{ canonical_source_ref: 'src/example.ts' }], rowCount: 1 };
+			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: [boundRow], rowCount: 1 };
 			return { rows: [], rowCount: 1 };
 		});
 		mocks.connect.mockResolvedValue({ query: mocks.query, release: vi.fn() });
-	});
-
-	afterEach(async () => {
-		await rm(repoRoot, { recursive: true, force: true });
 	});
 
 	it('requires task ID and operation scope together before opening a database connection', async () => {
@@ -117,13 +113,13 @@ describe('POST /api/admin/atlas/workspace-source-grants', () => {
 		expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO public.atlas_actor_workspace_source_grants_v1'))).toBe(false);
 	});
 
-	it('binds task and EG2 operation scope into the scoped insert fixture', async () => {
+	it('binds task and EG2 operation scope without requiring Graphify projection currentness', async () => {
 		mocks.query.mockImplementation(async (sql: string) => {
 			if (sql.includes('information_schema.columns')) return { rows: [{ present: 2 }], rowCount: 1 };
 			if (sql.includes('public.users')) return { rows: [{ actor_active: true, issuer_active_admin: true }], rowCount: 1 };
 			if (sql.includes('public.kanban_tasks')) return { rows: [{ task_id: 'atlas-eg2-canary' }], rowCount: 1 };
 			if (sql.includes('public.workspaces')) return { rows: [{ id: workspaceId }], rowCount: 1 };
-			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: [{ canonical_source_ref: 'src/example.ts' }], rowCount: 1 };
+			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: [boundRow], rowCount: 1 };
 			return { rows: [], rowCount: 1 };
 		});
 		const response = await POST(event(grantBody({
@@ -138,4 +134,57 @@ describe('POST /api/admin/atlas/workspace-source-grants', () => {
 		expect(insert?.[1]).toEqual(expect.arrayContaining(['atlas-eg2-canary', 'EG2_CANONICAL_EMBEDDING_WRITE']));
 		expect((insert?.[1] as unknown[])[0]).toBe('7');
 	});
+
+	it('refuses a source that has no binding at the trusted workspace revision', async () => {
+		mocks.query.mockImplementation(async (sql: string) => {
+			if (sql.includes('information_schema.columns')) return { rows: [{ present: 2 }], rowCount: 1 };
+			if (sql.includes('public.users')) return { rows: [{ actor_active: true, issuer_active_admin: true }], rowCount: 1 };
+			if (sql.includes('public.kanban_tasks')) return { rows: [{ task_id: 'atlas-eg2-canary' }], rowCount: 1 };
+			if (sql.includes('public.workspaces')) return { rows: [{ id: workspaceId }], rowCount: 1 };
+			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: [], rowCount: 0 };
+			return { rows: [], rowCount: 1 };
+		});
+		const response = await POST(event(grantBody({
+			taskId: 'atlas-eg2-canary',
+			operationScope: 'EG2_CANONICAL_EMBEDDING_WRITE',
+		})));
+		const body = await response.json();
+		expect(response.status).toBe(409);
+		expect(body.error).toBe('SOURCE_REFS_NOT_BOUND_TO_CURRENT_WORKSPACE_REVISION');
+		expect(body.writesPerformed).toBe(false);
+		expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO public.atlas_actor_workspace_source_grants_v1'))).toBe(false);
+	});
+
+	async function expectDiskRefusal(expectedStatus: number, expectedError: string) {
+		const response = await POST(event(grantBody()));
+		const body = await response.json();
+		expect(response.status).toBe(expectedStatus);
+		expect(body.error).toBe(expectedError);
+		expect(body.writesPerformed).toBe(false);
+		expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO public.atlas_actor_workspace_source_grants_v1'))).toBe(false);
+		expect(mocks.query).toHaveBeenCalledWith('ROLLBACK');
+	}
+
+	it('issues a grant while the file on disk still matches its binding', async () => {
+		const response = await POST(event(grantBody()));
+		expect(response.status).toBe(200);
+		expect((await response.json()).writesPerformed).toBe(true);
+	});
+
+	it('refuses a file changed after capture, even at the same size, while the saved readback is still trusted', async () => {
+		writeFileSync(sourcePath, admittedBytes.replace('= 1', '= 2'));
+		await expectDiskRefusal(409, 'SOURCE_BYTES_DIFFER_FROM_BINDING');
+	});
+
+	it('refuses a bound file that was deleted after capture', async () => {
+		rmSync(sourcePath);
+		await expectDiskRefusal(409, 'SOURCE_BYTES_DIFFER_FROM_BINDING');
+	});
+
+	it('fails closed when the repository root cannot be found', async () => {
+		mocks.findRepoRoot.mockResolvedValue(null);
+		await expectDiskRefusal(503, 'REPOSITORY_ROOT_UNAVAILABLE');
+	});
+
+	afterAll(() => rmSync(repoRoot, { recursive: true, force: true }));
 });

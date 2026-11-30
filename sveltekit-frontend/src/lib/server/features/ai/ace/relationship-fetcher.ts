@@ -1,4 +1,4 @@
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 
 export async function fetchCommunityRelationships(): Promise<string> {
   try {

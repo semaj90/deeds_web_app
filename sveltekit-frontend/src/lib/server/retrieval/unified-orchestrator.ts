@@ -583,7 +583,7 @@ async function postgresPgvectorSearch(
   const vec = `[${Array.from(queryVector).join(',')}]`;
   const n = Math.min(Math.max(limit, 1), 50);
   // Lazy import: the shared pool owner is only loaded when this executor runs, so the orchestrator stays importable without app DB env.
-  const { pool } = await import('$lib/server/db/client');
+  const { pool } = await import('$lib/server/db/client.js');
   const admittedWorkspace = await readAdmittedWorkspaceRevision();
   const client = await pool.connect();
   let merged: any[] = [];

@@ -1,4 +1,4 @@
-import type { FitDecision, HmmState, PolicyStateInput } from '../atlas/policy/policy-types';
+import type { FitDecision, HmmState, PolicyStateInput } from '../atlas/policy/policy-types.js';
 
 export interface RerankSignal {
   denseScore?: number | null;

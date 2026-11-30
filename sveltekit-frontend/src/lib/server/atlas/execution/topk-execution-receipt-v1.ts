@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import {
@@ -110,6 +111,248 @@ export interface AlgorithmExecutionReceiptRowV1 {
     timing: TopKTimingV1;
     recommendationBinding?: AlgorithmReceiptRecommendationBindingV1 | null;
   };
+}
+
+export interface Eg2BatchRowProvenanceInputV1 {
+  sourceId: string;
+  sourceRef: string;
+  chunkId: string;
+  sourceRevision: string;
+  sourceFileSha256: string;
+  chunkSha256: string;
+  storedChunkHash: string;
+  bindingChecksum: string;
+  hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' | 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1';
+  sourceByteLength: number;
+  startByte: number;
+  endByte: number;
+  sourceSpanSha256: string;
+  inputSha256: string;
+  inputTruncated: boolean;
+  fp32Vector: readonly number[];
+  halfvecSendBytes: Uint8Array;
+}
+
+export interface Eg2BatchExecutionReceiptRowV1 extends Omit<AlgorithmExecutionReceiptRowV1, 'manifest'> {
+  manifest: {
+    schema: 'atlas.eg2-batch-row-provenance.v1';
+    runId: string;
+    batchRequestId: string;
+    workerInstanceId: string;
+    profilePrefix: string;
+    modelArtifactSha256: string;
+    tokenizerSha256: string;
+    admittedWorkspaceRevision: string;
+    manifestSha256: string;
+    representationId: string;
+    modelRevision: string;
+    actorId: string;
+    taskId: string;
+    rows: Array<{
+      sourceId: string;
+      sourceRef: string;
+      chunkId: string;
+      sourceRevision: string;
+      sourceFileSha256: string;
+      chunkSha256: string;
+      storedChunkHash: string;
+      bindingChecksum: string;
+      hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' | 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1';
+      sourceByteLength: number;
+      startByte: number;
+      endByte: number;
+      sourceSpanSha256: string;
+      inputSha256: string;
+      inputTruncated: boolean;
+      fp32OutputSha256: string;
+      persistedHalfvecWireSha256: string;
+    }>;
+  };
+}
+
+const SHA256_HEX_V1 = /^[a-f0-9]{64}$/i;
+const SHA256_REVISION_V1 = /^sha256:([a-f0-9]{64})$/i;
+const UUID_V1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function sha256BytesV1(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function requireDigestV1(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !SHA256_HEX_V1.test(value)) throw new Error(`EG2_PROVENANCE_${field}_INVALID`);
+  return value.toLowerCase();
+}
+
+/** Build a row-addressable EG2 receipt for one inference request, before the PG transaction commits. */
+export function buildEg2BatchExecutionReceiptV1(input: {
+  runId: string;
+  batchRequestId: string;
+  workerInstanceId: string;
+  profilePrefix: string;
+  modelArtifactSha256: string;
+  tokenizerSha256: string;
+  admittedWorkspaceRevision: string;
+  manifestSha256: string;
+  representationId: string;
+  modelRevision: string;
+  actorId: string;
+  taskId: string;
+  rows: readonly Eg2BatchRowProvenanceInputV1[];
+}): Eg2BatchExecutionReceiptRowV1 {
+  if (!UUID_V1.test(input.runId) || !UUID_V1.test(input.batchRequestId)) throw new Error('EG2_PROVENANCE_RUN_OR_BATCH_ID_INVALID');
+  for (const [field, value] of Object.entries({
+    workerInstanceId: input.workerInstanceId,
+    profilePrefix: input.profilePrefix,
+    representationId: input.representationId,
+    modelRevision: input.modelRevision,
+    actorId: input.actorId,
+    taskId: input.taskId,
+  })) {
+    if (typeof value !== 'string' || value.trim().length === 0) throw new Error(`EG2_PROVENANCE_${field.toUpperCase()}_MISSING`);
+  }
+  const admittedRevisionMatch = SHA256_REVISION_V1.exec(input.admittedWorkspaceRevision);
+  if (!admittedRevisionMatch) throw new Error('EG2_PROVENANCE_WORKSPACE_REVISION_INVALID');
+  const manifestSha256 = requireDigestV1(input.manifestSha256, 'MANIFEST_SHA256');
+  const modelArtifactSha256 = requireDigestV1(input.modelArtifactSha256, 'MODEL_ARTIFACT_SHA256');
+  const tokenizerSha256 = requireDigestV1(input.tokenizerSha256, 'TOKENIZER_SHA256');
+  if (!Array.isArray(input.rows) || input.rows.length < 1 || input.rows.length > 32) throw new Error('EG2_PROVENANCE_ROWS_INVALID');
+
+  const seen = new Set<string>();
+  const rows = input.rows.map((row) => {
+    if (!UUID_V1.test(row.sourceId) || seen.has(row.sourceId)) throw new Error('EG2_PROVENANCE_SOURCE_ID_DUPLICATE_OR_INVALID');
+    seen.add(row.sourceId);
+    const sourceRevisionMatch = SHA256_REVISION_V1.exec(row.sourceRevision);
+    if (!sourceRevisionMatch) throw new Error('EG2_PROVENANCE_SOURCE_REVISION_INVALID');
+    const sourceFileSha256 = requireDigestV1(row.sourceFileSha256, 'SOURCE_FILE_SHA256');
+    if (sourceRevisionMatch[1].toLowerCase() !== sourceFileSha256) throw new Error('EG2_PROVENANCE_SOURCE_REVISION_DIGEST_MISMATCH');
+    const chunkSha256 = requireDigestV1(row.chunkSha256, 'CHUNK_SHA256');
+    const storedChunkHash = requireDigestV1(row.storedChunkHash, 'STORED_CHUNK_HASH');
+    const bindingChecksum = requireDigestV1(row.bindingChecksum, 'BINDING_CHECKSUM');
+    const sourceSpanSha256 = requireDigestV1(row.sourceSpanSha256, 'SOURCE_SPAN_SHA256');
+    if (typeof row.sourceRef !== 'string' || !row.sourceRef.trim() ||
+        typeof row.chunkId !== 'string' || !row.chunkId.trim() ||
+        !Number.isSafeInteger(row.sourceByteLength) || row.sourceByteLength < 1 ||
+        !Number.isSafeInteger(row.startByte) || !Number.isSafeInteger(row.endByte) || row.startByte < 0 || row.endByte <= row.startByte || row.endByte > row.sourceByteLength ||
+        !['UTF8_CHUNK_BYTES_SHA256_V1', 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1'].includes(row.hashMatchedBy) ||
+        sourceSpanSha256 !== chunkSha256) {
+      throw new Error('EG2_PROVENANCE_SOURCE_SPAN_INVALID');
+    }
+    const inputSha256 = requireDigestV1(row.inputSha256, 'INPUT_SHA256');
+    if (typeof row.inputTruncated !== 'boolean') throw new Error('EG2_PROVENANCE_INPUT_TRUNCATED_INVALID');
+    if (!Array.isArray(row.fp32Vector) || row.fp32Vector.length !== 768 || row.fp32Vector.some((v: number) => !Number.isFinite(v))) {
+      throw new Error('EG2_PROVENANCE_FP32_VECTOR_INVALID');
+    }
+    const fp32Bytes = Buffer.allocUnsafe(768 * 4);
+    for (let i = 0; i < 768; i += 1) fp32Bytes.writeFloatLE(row.fp32Vector[i], i * 4);
+    if (!(row.halfvecSendBytes instanceof Uint8Array) || row.halfvecSendBytes.byteLength !== 1540) {
+      throw new Error('EG2_PROVENANCE_HALFVEC_READBACK_INVALID');
+    }
+    return {
+      sourceId: row.sourceId.toLowerCase(),
+      sourceRef: row.sourceRef,
+      chunkId: row.chunkId,
+      sourceRevision: `sha256:${sourceFileSha256}`,
+      sourceFileSha256,
+      chunkSha256,
+      storedChunkHash,
+      bindingChecksum,
+      hashMatchedBy: row.hashMatchedBy,
+      sourceByteLength: row.sourceByteLength,
+      startByte: row.startByte,
+      endByte: row.endByte,
+      sourceSpanSha256,
+      inputSha256,
+      inputTruncated: row.inputTruncated,
+      fp32OutputSha256: sha256BytesV1(fp32Bytes),
+      persistedHalfvecWireSha256: sha256BytesV1(row.halfvecSendBytes),
+    };
+  });
+  const manifest = {
+    schema: 'atlas.eg2-batch-row-provenance.v1' as const,
+    runId: input.runId.toLowerCase(),
+    batchRequestId: input.batchRequestId.toLowerCase(),
+    workerInstanceId: input.workerInstanceId,
+    profilePrefix: input.profilePrefix,
+    modelArtifactSha256,
+    tokenizerSha256,
+    admittedWorkspaceRevision: input.admittedWorkspaceRevision.toLowerCase(),
+    manifestSha256,
+    representationId: input.representationId,
+    modelRevision: input.modelRevision,
+    actorId: input.actorId,
+    taskId: input.taskId,
+    rows,
+  };
+  const inputChecksum = canonicalSha256V1({ schema: 'atlas.eg2-batch-inputs.v1', rows: rows.map(({ sourceId, inputSha256, inputTruncated }) => ({ sourceId, inputSha256, inputTruncated })) });
+  const outputChecksum = canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: rows.map(({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 }) => ({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 })) });
+  return {
+    execution_id: `eg2-batch:${manifest.runId}:${manifest.batchRequestId}`,
+    workflow_id: input.taskId,
+    action_id: input.batchRequestId,
+    dag_node_id: 'atlas:eg2:embedding-batch',
+    stage: 'embedding_persistence',
+    logical_lane: 'semantic_768',
+    algorithm_class: 'embedding_inference',
+    algorithm: 'embeddinggemma2',
+    geometry: 'normalized_768d',
+    metric: 'cosine',
+    compute_backend: 'NvTensorRTRTXExecutionProvider',
+    compilation_mode: 'TensorRT-RTX',
+    transport: 'loopback_http',
+    serialization: 'json_or_arpc_msgpack_float32_le',
+    source_snapshot_revision: manifest.admittedWorkspaceRevision,
+    representation_revision: input.modelRevision,
+    graph_snapshot_revision: null,
+    relationship_snapshot_revision: null,
+    input_checksum: inputChecksum,
+    output_checksum: outputChecksum,
+    manifest_checksum: canonicalSha256V1({ schema: 'atlas.eg2-batch-receipt-checksum.v1', manifest }),
+    manifest,
+  };
+}
+
+/** Validate the generic EG2 receipt through the shared algorithm-receipt contract. */
+export function validateEg2BatchExecutionReceiptV1(row: Eg2BatchExecutionReceiptRowV1): void {
+  const manifest = row.manifest;
+  const manifestRows = Array.isArray(manifest?.rows) ? manifest.rows : [];
+  const uniqueSourceIds = new Set(manifestRows.map((entry) => entry.sourceId));
+  const rowDigestsValid = manifestRows.every((entry) => {
+    const sourceRevisionMatch = SHA256_REVISION_V1.exec(entry.sourceRevision);
+    return UUID_V1.test(entry.sourceId) && sourceRevisionMatch !== null &&
+      sourceRevisionMatch[1].toLowerCase() === entry.sourceFileSha256 &&
+      typeof entry.sourceRef === 'string' && entry.sourceRef.trim().length > 0 &&
+      typeof entry.chunkId === 'string' && entry.chunkId.trim().length > 0 &&
+      Number.isSafeInteger(entry.sourceByteLength) && entry.sourceByteLength > 0 &&
+      Number.isSafeInteger(entry.startByte) && Number.isSafeInteger(entry.endByte) && entry.startByte >= 0 && entry.endByte > entry.startByte && entry.endByte <= entry.sourceByteLength &&
+      ['UTF8_CHUNK_BYTES_SHA256_V1', 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1'].includes(entry.hashMatchedBy) &&
+      entry.sourceSpanSha256 === entry.chunkSha256 &&
+      [entry.sourceFileSha256, entry.chunkSha256, entry.storedChunkHash, entry.bindingChecksum, entry.sourceSpanSha256,
+        entry.inputSha256, entry.fp32OutputSha256, entry.persistedHalfvecWireSha256].every((digest) => SHA256_HEX_V1.test(digest));
+  });
+  if (manifest.schema !== 'atlas.eg2-batch-row-provenance.v1' ||
+      !UUID_V1.test(manifest.runId) || !UUID_V1.test(manifest.batchRequestId) ||
+      manifestRows.length < 1 || manifestRows.length > 32 ||
+      uniqueSourceIds.size !== manifestRows.length || !rowDigestsValid ||
+      row.execution_id !== `eg2-batch:${manifest.runId}:${manifest.batchRequestId}` ||
+      row.workflow_id !== manifest.taskId || row.action_id !== manifest.batchRequestId ||
+      row.source_snapshot_revision !== manifest.admittedWorkspaceRevision || row.representation_revision !== manifest.modelRevision ||
+      row.compute_backend !== 'NvTensorRTRTXExecutionProvider' ||
+      row.manifest_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-receipt-checksum.v1', manifest: row.manifest }) ||
+      row.input_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-inputs.v1', rows: row.manifest.rows.map(({ sourceId, inputSha256, inputTruncated }) => ({ sourceId, inputSha256, inputTruncated })) }) ||
+      row.output_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: row.manifest.rows.map(({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 }) => ({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 })) })) {
+    throw new Error('EG2_PROVENANCE_RECEIPT_CHECKSUM_MISMATCH');
+  }
+}
+
+/** Persist the generic EG2 receipt through the shared algorithm-receipt table owner. */
+export async function persistEg2BatchExecutionReceiptV1(client: SqlClientV1, row: Eg2BatchExecutionReceiptRowV1): Promise<'INSERTED' | 'IDEMPOTENT'> {
+  validateEg2BatchExecutionReceiptV1(row);
+  const insert = topKReceiptInsertV1(row as unknown as AlgorithmExecutionReceiptRowV1);
+  const inserted = await client.query(insert.text, insert.values);
+  if (inserted.rows.length === 1) return 'INSERTED';
+  const existing = await client.query('SELECT manifest_checksum FROM atlas_algorithm_execution_receipts WHERE execution_id = $1', [row.execution_id]);
+  if (existing.rows[0]?.manifest_checksum === row.manifest_checksum) return 'IDEMPOTENT';
+  throw new Error(`EG2_PROVENANCE_RECEIPT_CONFLICT:${row.execution_id}`);
 }
 
 /** Minimal DB client: satisfied by `pg.Pool`, `pg.PoolClient`, and the in-memory test double. */

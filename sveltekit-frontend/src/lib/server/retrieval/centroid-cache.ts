@@ -17,7 +17,7 @@
 
 import { getRedis, setJsonWithTtl, getJson } from '$lib/server/redis.js';
 import { centroidKey, TTL } from '$lib/server/cache-keys.js';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { gpuClusterCentroids } from '$lib/server/db/schema/codebase-intelligence.js';
 import { eq, sql } from 'drizzle-orm';
 

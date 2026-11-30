@@ -9,8 +9,8 @@
  * with neither a stored row nor a storage alias is unresolved. Ambiguous reverse lookups are collisions, never a pick.
  * Wired to Postgres by packet-identity-resolver.ts::resolvePacketKeyResolutionV2.
  */
-import { PACKET_KEY_V2_PATTERN } from './packet-key-v2';
-import { LEGACY_PACKET_KEY_V1_PATTERN } from './packet-key-legacy-alias-v1';
+import { PACKET_KEY_V2_PATTERN } from './packet-key-v2.js';
+import { LEGACY_PACKET_KEY_V1_PATTERN } from './packet-key-legacy-alias-v1.js';
 
 export const PACKET_KEY_V1_STORAGE_TO_V2 = 'PACKET_KEY_V1_STORAGE_TO_V2' as const;
 export const PACKET_KEY_ACE_PREFIX_ALIAS = 'PREFIX_DIVERGENCE_ACE_PACKET' as const;

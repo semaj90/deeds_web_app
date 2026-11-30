@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { classifyEg2RowProvenanceV1 } from './eg2-rtx-evidence-inventory-readonly-v1.mjs';
+
+const requireFrontend = createRequire(path.resolve('sveltekit-frontend/package.json'));
+requireFrontend('tsx/cjs/api').register();
+const { canonicalSha256V1 } = requireFrontend(path.resolve('sveltekit-frontend/src/lib/server/atlas/prefill/canonical-hash-v1.ts'));
+
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+const runId = '50a143cf-60dd-4bd3-9d1f-7054b58c42a2';
+const batchRequestId = '647af072-0d8c-45fc-823c-215a6e9a0180';
+const sourceId = '11111111-2222-4333-8444-555555555555';
+const modelRevision = 'embeddinggemma2-fp32-trt-rtx-v1';
+const representationId = 'semantic_768_eg2_trt_rtx_v1';
+const wireBytes = Buffer.alloc(1540, 8);
+const row = {
+	sourceId,
+	sourceRef: 'src/example.ts',
+	chunkId: 'fullrepo:src/example.ts:7',
+	sourceRevision: `sha256:${'5'.repeat(64)}`,
+	sourceFileSha256: '5'.repeat(64),
+	chunkSha256: '6'.repeat(64),
+	storedChunkHash: '6'.repeat(64),
+	bindingChecksum: '8'.repeat(64),
+	hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1',
+	sourceByteLength: 100,
+	startByte: 10,
+	endByte: 24,
+	sourceSpanSha256: '6'.repeat(64),
+	inputSha256: 'a'.repeat(64),
+	inputTruncated: false,
+	fp32OutputSha256: 'b'.repeat(64),
+	persistedHalfvecWireSha256: digest(wireBytes),
+};
+const manifest = {
+	schema: 'atlas.eg2-batch-row-provenance.v1',
+	runId,
+	batchRequestId,
+	workerInstanceId: 'fixture-worker-1',
+	profilePrefix: '.tmp/review/ort/fixture',
+	modelArtifactSha256: '1'.repeat(64),
+	tokenizerSha256: '2'.repeat(64),
+	admittedWorkspaceRevision: `sha256:${'3'.repeat(64)}`,
+	manifestSha256: '4'.repeat(64),
+	representationId,
+	modelRevision,
+	actorId: 'operator-james',
+	taskId: 'task-eg2-fixture',
+	rows: [row],
+};
+const receipt = {
+	execution_id: `eg2-batch:${runId}:${batchRequestId}`,
+	workflow_id: manifest.taskId,
+	action_id: batchRequestId,
+	compute_backend: 'NvTensorRTRTXExecutionProvider',
+	representation_revision: modelRevision,
+	source_snapshot_revision: manifest.admittedWorkspaceRevision,
+	input_checksum: canonicalSha256V1({ schema: 'atlas.eg2-batch-inputs.v1', rows: [{ sourceId, inputSha256: row.inputSha256, inputTruncated: false }] }),
+	output_checksum: canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: [{ sourceId, fp32OutputSha256: row.fp32OutputSha256, persistedHalfvecWireSha256: row.persistedHalfvecWireSha256 }] }),
+	manifest_checksum: canonicalSha256V1({ schema: 'atlas.eg2-batch-receipt-checksum.v1', manifest }),
+	manifest,
+};
+const run = {
+	runId,
+	batchRequestIds: [batchRequestId],
+	batchReceiptIds: [receipt.execution_id],
+	workerInstanceId: manifest.workerInstanceId,
+	manifestSha256: manifest.manifestSha256,
+	modelRevision,
+	representationId,
+	profileCheck: { verified: true },
+	acceptance: { status: 'ACCEPTED', runSha256Matches: true, profileSha256Matches: true },
+};
+const stored = { representation_id: representationId, model_revision: modelRevision, input_sha256: row.inputSha256, halfvec_wire_hex: wireBytes.toString('hex') };
+
+test('classifies exact PG row plus accepted run and profile as GPU_ROW_VERIFIED', () => {
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run, stored }).status, 'GPU_ROW_VERIFIED');
+});
+
+test('refuses persisted input or halfvec digest mismatch', () => {
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run, stored: { ...stored, input_sha256: 'c'.repeat(64) } }).status, 'DATABASE_ROW_MISMATCH');
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run, stored: { ...stored, halfvec_wire_hex: Buffer.alloc(1540, 9).toString('hex') } }).status, 'DATABASE_ROW_MISMATCH');
+});
+
+test('recovers an atomic PG receipt when the run file missed its post-commit receipt-list update', () => {
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run: { ...run, batchReceiptIds: [] }, stored }).status, 'GPU_ROW_VERIFIED');
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run: { ...run, batchRequestIds: [] }, stored }).status, 'RUN_RECEIPT_LINK_MISMATCH');
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run: { ...run, acceptance: { ...run.acceptance, profileSha256Matches: false } }, stored }).status, 'GPU_PROFILE_NOT_ACCEPTED');
+});
+
+test('detects modified database receipt manifests', () => {
+	assert.equal(classifyEg2RowProvenanceV1({ receipt: { ...receipt, manifest_checksum: 'd'.repeat(64) }, row, run, stored }).status, 'RECEIPT_INVALID');
+});
+
+test('refuses duplicate claims for the same source and representation', () => {
+	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: true }).status, 'DUPLICATE_ROW_CLAIM');
+});

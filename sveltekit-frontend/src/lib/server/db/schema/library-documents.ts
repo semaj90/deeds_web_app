@@ -1,6 +1,6 @@
 import { pgTable, uuid, text, integer, boolean, timestamp, pgEnum, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { jurisdictions } from './jurisdictions';
+import { jurisdictions } from './jurisdictions.js';
 
 // --- Enums matching DB migration (20260317_legal_library.sql + constitution_sources.sql) ---
 

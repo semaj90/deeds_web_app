@@ -6,12 +6,12 @@ const sha256Pattern = /^sha256:[a-f0-9]{64}$/i;
 const digestPattern = /^[a-f0-9]{64}$/i;
 const validByteLength = (value) => value !== null && value !== undefined && Number.isSafeInteger(Number(value)) && Number(value) >= 0;
 
-/** Validate the already-existing source-only tournament admission against its exact inputs. */
+/** Validate an admitted source frame against its exact inputs for read-only lineage comparison. */
 export function validateCurrentSourceAuthorityInputsV1({ admission, preflight, manifest, admissionReceiptSha256, preflightSha256, manifestSha256 }) {
   const reasons = [];
   if (admission?.schema !== 'atlas.workspace-revision-tournament-admission.v1') reasons.push('ADMISSION_SCHEMA_INVALID');
   if (admission?.status !== 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED' || admission?.authority !== true) reasons.push('ADMISSION_NOT_AUTHORITY_PROVEN');
-  if (admission?.approval?.scope !== 'TOURNAMENT_SOURCE_AUTHORITY_ONLY') reasons.push('ADMISSION_SCOPE_INVALID');
+  if (!['TOURNAMENT_SOURCE_AUTHORITY_ONLY', 'CANONICAL_SOURCE_BINDING_WRITE'].includes(admission?.approval?.scope)) reasons.push('ADMISSION_SCOPE_INVALID');
   if (admission?.graphifyExecutionAuthorized !== false || admission?.projectionWritesAuthorized !== false) reasons.push('ADMISSION_WRITE_SCOPE_INVALID');
   if (admission?.writesPerformed !== false || admission?.datastoreWritesPerformed !== false) reasons.push('ADMISSION_WRITES_REPORTED');
   if (preflight?.schema !== 'atlas.workspace-revision-tournament-source-authority.v1'

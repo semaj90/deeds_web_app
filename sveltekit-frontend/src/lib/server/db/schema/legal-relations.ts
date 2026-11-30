@@ -1,14 +1,14 @@
 import { relations } from 'drizzle-orm';
-import { jurisdictions } from './jurisdictions';
-import { libraryDocuments } from './library-documents';
-import { libraryDocumentVersions } from './library-document-versions';
-import { legalNodes } from './legal-nodes';
-import { legalChunks } from './legal-chunks';
-import { legalDefinitions } from './legal-definitions';
-import { legalCitations } from './legal-citations';
-import { pageArtifacts } from './page-artifacts';
-import { ingestionJobs } from './ingestion-jobs';
-import { stateConstitutionSources } from './state-constitution-sources';
+import { jurisdictions } from './jurisdictions.js';
+import { libraryDocuments } from './library-documents.js';
+import { libraryDocumentVersions } from './library-document-versions.js';
+import { legalNodes } from './legal-nodes.js';
+import { legalChunks } from './legal-chunks.js';
+import { legalDefinitions } from './legal-definitions.js';
+import { legalCitations } from './legal-citations.js';
+import { pageArtifacts } from './page-artifacts.js';
+import { ingestionJobs } from './ingestion-jobs.js';
+import { stateConstitutionSources } from './state-constitution-sources.js';
 
 // --- Jurisdictions ---
 export const jurisdictionsRelations = relations(jurisdictions, ({ many }) => ({

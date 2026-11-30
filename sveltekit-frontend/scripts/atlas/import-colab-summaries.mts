@@ -96,7 +96,7 @@ Mode: ${DRY_RUN ? "DRY-RUN" : "APPLY"}
       await db
         .update(atlasPackets)
         .set({ summary })
-        .where(eq(atlasPackets.packet_key, packet_key));
+        .where(eq(atlasPackets.packetKey, packet_key));
 
       // 2. Log to analysis_pass_results
       await db.insert(analysisPassResults).values({

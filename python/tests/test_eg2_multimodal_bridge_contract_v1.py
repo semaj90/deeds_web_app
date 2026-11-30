@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import runpy
 import hashlib
+import queue
 import struct
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import numpy as np
@@ -100,3 +102,63 @@ def test_composed_worker_keeps_media_features_inside_python(modality: str, featu
     assert [name for name, _, _ in calls] == [feature_graph, "text"]
     assert calls[0][1] == ["image_features" if modality == "image" else "audio_features"]
     assert calls[1][1] == ["sentence_embedding"]
+
+
+def test_embed_keeps_json_default_and_negotiates_checksumsummed_binary_float32(monkeypatch: pytest.MonkeyPatch) -> None:
+    from python.atlas_graph_runtime import duckdb_bytea_rpc_packet_v1 as codec
+
+    class Encoding:
+        ids = [11, 12]
+        attention_mask = [1, 1]
+        overflowing: list[object] = []
+
+    class Tokenizer:
+        def encode_batch(self, texts):
+            return [Encoding() for _ in texts]
+
+    class Session:
+        def run(self, output_names, feeds):
+            result = np.zeros((len(feeds["input_ids"]), 768), dtype=np.float32)
+            for row in range(len(result)):
+                result[row, row] = 1.0
+            return [result]
+
+    pool = queue.Queue(maxsize=1)
+    pool.put(Session())
+    embed_globals = MODULE["embed"].__globals__
+    monkeypatch.setitem(embed_globals, "_tokenizer", Tokenizer())
+    monkeypatch.setitem(embed_globals, "_count_tokenizer", Tokenizer())
+    monkeypatch.setitem(embed_globals, "_session_pool", pool)
+    monkeypatch.setitem(embed_globals, "_artifacts", {"manifest_sha256": "a" * 64, "tokenizer_sha256": "b" * 64})
+    monkeypatch.setitem(embed_globals, "_providers", ["CPUExecutionProvider"])
+    monkeypatch.setitem(embed_globals, "_load_error", None)
+    request = MODULE["EmbedRequest"](texts=["first query", "second query"], dims=[768])
+
+    json_result = MODULE["embed"](request, SimpleNamespace(headers={}))
+    assert isinstance(json_result, dict)
+    expected = json_result["embeddings"]["768"]
+
+    if codec._msgpack is None:
+        with pytest.raises(MODULE["HTTPException"]) as exc_info:
+            MODULE["embed"](request, SimpleNamespace(headers={"accept": "application/vnd.atlas.arpc;version=1"}))
+        assert exc_info.value.status_code == 503
+        assert exc_info.value.detail == "EG2_BINARY_RESPONSE_CODEC_UNAVAILABLE"
+        return
+
+    binary_result = MODULE["embed"](
+        request,
+        SimpleNamespace(headers={"accept": "application/vnd.atlas.arpc;version=1"}),
+    )
+    packet = codec.decode_rpc_packet_v1(binary_result.body)
+    tensor = packet["embeddings"]["768"]
+    assert binary_result.media_type == "application/vnd.atlas.arpc;version=1"
+    assert packet["schema"] == "atlas.eg2-embed-binary-response.v1"
+    assert packet["model_id"] == json_result["model_id"]
+    assert packet["tokenizer_sha256"] == "b" * 64
+    assert tensor["shape"] == [2, 768]
+    assert tensor["byte_order"] == "little"
+    assert tensor["row_order"] == "request_order"
+    assert tensor["byte_length"] == 2 * 768 * 4
+    assert tensor["sha256"] == hashlib.sha256(tensor["data"]).hexdigest()
+    decoded = np.frombuffer(tensor["data"], dtype="<f4").reshape(2, 768)
+    np.testing.assert_array_equal(decoded, np.asarray(expected, dtype=np.float32))

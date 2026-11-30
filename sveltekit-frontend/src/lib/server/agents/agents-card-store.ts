@@ -140,7 +140,7 @@ export function computeCardContentHash(
 let _getRedis: (() => unknown) | null = null;
 async function loadRedis() {
 	if (!_getRedis) {
-		const mod = await import('$lib/server/redis');
+		const mod = await import('$lib/server/redis.js');
 		_getRedis = mod.getRedis;
 	}
 	return (_getRedis as unknown as () => { setex: (...a: unknown[]) => Promise<unknown>; get: (k: string) => Promise<string | null>; mget?: (keys: string[]) => Promise<(string | null)[]>; scan?: unknown })();
@@ -223,7 +223,7 @@ type CouchDocBase = { _id: string; _rev?: string };
 export async function writeCardToCouchdb(card: AgentsDirectoryCard): Promise<boolean> {
 	const validated = agentsDirectoryCardSchema.parse(card);
 	try {
-		const { couchdb } = await import('$lib/server/services/couchdb-client');
+		const { couchdb } = await import('$lib/server/services/couchdb-client.js');
 		// Try to fetch existing rev for idempotency check + update
 		let existingRev: string | undefined;
 		try {
@@ -250,7 +250,7 @@ export async function writeCardToCouchdb(card: AgentsDirectoryCard): Promise<boo
  */
 export async function readCardFromCouchdb(dirPath: string): Promise<AgentsDirectoryCard | null> {
 	try {
-		const { couchdb } = await import('$lib/server/services/couchdb-client');
+		const { couchdb } = await import('$lib/server/services/couchdb-client.js');
 		const doc = (await couchdb.get(COUCHDB_DB, cardIdForDir(dirPath))) as Record<string, unknown>;
 		// Strip Couch metadata keys before zod validation
 		const { _id, _rev, ...rest } = doc;

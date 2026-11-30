@@ -7,7 +7,7 @@ import {
   RepresentationNameSchema,
   RepresentationRoleSchema,
   VectorLaneStatusSchema,
-} from './classification-contracts';
+} from './classification-contracts.js';
 
 export const ClassificationIdentitySchema = z.object({
   packetKey: z.string().min(1),

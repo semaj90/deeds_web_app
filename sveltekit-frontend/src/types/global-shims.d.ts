@@ -3,12 +3,6 @@ declare module '$env/dynamic/private' {
  export const env: { [key: string]: string | undefined };
 }
 
-declare module 'amqplib' {
- // Lightweight shim for amqplib to silence typing differences during migration
- const amqplib: unknown;
- export = amqplib;
-}
-
 declare module '$lib/schemas/evidence-upload' {
  // Minimal VideoMetadata type used by production-service-client
  export type VideoMetadata = {

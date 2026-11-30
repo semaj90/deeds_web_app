@@ -1,5 +1,5 @@
 import { getNeo4jDriver } from '$lib/server/neo4j-driver.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { getRedis } from '$lib/server/redis.js';
 
 export interface FileHealthReport {

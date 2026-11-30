@@ -1,6 +1,6 @@
 import { pgTable, uuid, text, real, timestamp, index, pgEnum } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { legalNodes } from './legal-nodes';
+import { legalNodes } from './legal-nodes.js';
 
 export const citationTypeEnum = pgEnum('citation_type', [
 	'statutory',

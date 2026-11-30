@@ -7,7 +7,7 @@
  */
 
 import { getRedis } from '$lib/server/redis.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 
 const QLORA_BOOST_KEY = 'qlora:chunk-quality';
 const QLORA_BOOST_TTL = 6 * 60 * 60; // 6 hours

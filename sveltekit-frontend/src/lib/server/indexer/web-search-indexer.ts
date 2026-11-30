@@ -16,7 +16,7 @@
  * never aborts the entire pipeline run.
  */
 import { createHash } from 'node:crypto';
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { webSearchIndex } from '$lib/server/db/schema-postgres.js';
 import { sql } from 'drizzle-orm';
 import { ENV } from '$lib/server/env.server.js';

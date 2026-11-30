@@ -29,7 +29,7 @@
  */
 
 import { getRedis } from '$lib/server/redis.js';
-import { db, pool } from '$lib/server/db/client';
+import { db, pool } from '$lib/server/db/client.js';
 import { contextTimeline } from '$lib/server/db/schema-postgres.js';
 import { bifrostChat } from '$lib/server/ollama.js';
 import { ENV } from '$lib/server/env.server.js';

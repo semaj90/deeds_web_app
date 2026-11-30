@@ -13,6 +13,7 @@ export const EG2_WRITE_AUTHORITY_GUARD_REVISION = 'atlas.eg2-write-authority-gua
 export const EG2_WRITE_OPERATION_SCOPE_V1 = 'EG2_CANONICAL_EMBEDDING_WRITE';
 export const INCIDENT_WORKSPACE_REVISION = 'sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c';
 export const EG2_BINDING_DERIVED_PROVENANCE_V1 = 'atlas.eg2-binding-derived-chunk-provenance.v1';
+export const EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1 = 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_WITH_HISTORICAL_LABEL_V1';
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const digestHex = (value) => String(value ?? '').replace(/^sha256:/i, '').toLowerCase();
@@ -32,7 +33,6 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
   if (!sourceRef || row.sourceRef !== sourceRef || row.bindingSourceRef !== sourceRef) reasons.push('SOURCE_REF_BINDING_MISMATCH');
   if (!trustedWorkspaceRevision || row.bindingWorkspaceRevision !== trustedWorkspaceRevision) reasons.push('BINDING_WORKSPACE_REVISION_MISMATCH');
   if (trustedWorkspaceRevision === INCIDENT_WORKSPACE_REVISION || row.bindingWorkspaceRevision === INCIDENT_WORKSPACE_REVISION) reasons.push('INCIDENT_BINDING_REVISION_EXCLUDED');
-  if (row.workspaceRevision === INCIDENT_WORKSPACE_REVISION) reasons.push('INCIDENT_REVISION_EXCLUDED');
   if (!Buffer.isBuffer(sourceBytes) && !(sourceBytes instanceof Uint8Array)) reasons.push('SOURCE_BYTES_MISSING');
   if (!/^sha256:[a-f0-9]{64}$/i.test(String(row.bindingSourceRevision ?? ''))) reasons.push('BINDING_SOURCE_REVISION_INVALID');
   if (row.sourceRevision && row.sourceRevision !== row.bindingSourceRevision) reasons.push('ROW_SOURCE_REVISION_MISMATCH');
@@ -57,17 +57,27 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
     : { status: 'BLOCKED', reason: 'CHUNK_CONTENT_MISSING' };
   if (span.status !== 'BYTE_MATCH_NOT_ADMITTED') reasons.push(span.reason ?? 'CHUNK_BYTE_SPAN_UNPROVEN');
 
-  if (row.contentHashScope !== 'chunk' || row.contentHashAlgorithm !== 'sha256'
-    || Number(row.contentHashLength) !== 64 || Number(row.contentHashVersion) !== 1) {
-    reasons.push('CHUNK_HASH_CONTRACT_UNPINNED');
-  }
   const rawChunkDigest = content ? sha256(Buffer.from(content, 'utf8')) : null;
+  const historicalWorkspaceLabel = row.workspaceRevision ?? null;
+  const bindingDerivedPolicy = historicalWorkspaceLabel === INCIDENT_WORKSPACE_REVISION
+    ? EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1
+    : 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1';
   const chunkId = String(row.chunkId ?? '');
   const escapedPath = sourceRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const ordinalMatch = chunkId.match(new RegExp(`^fullrepo:${escapedPath}:(\\d+)$`));
   const knownIndexedDigest = ordinalMatch ? sha256(`${sourceRef}:${ordinalMatch[1]}:${content}`) : null;
   const hashMatchedBy = row.contentHash === rawChunkDigest ? 'UTF8_CHUNK_BYTES_SHA256_V1'
     : row.contentHash === knownIndexedDigest ? 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1' : null;
+  const chunkHashContractPinned = row.contentHashScope === 'chunk' && row.contentHashAlgorithm === 'sha256'
+    && Number(row.contentHashLength) === 64 && Number(row.contentHashVersion) === 1;
+  const chunkHashMetadataAbsent = [row.contentHashScope, row.contentHashAlgorithm, row.contentHashLength, row.contentHashVersion]
+    .every((value) => value === null || value === undefined || value === '');
+  // Some historical chunk rows predate the metadata columns. Accept those only when the stored
+  // digest independently matches one of the two exact, known SHA-256 recipes above. Partial or
+  // contradictory metadata and every unknown recipe remain refused.
+  if (!chunkHashContractPinned && !(chunkHashMetadataAbsent && hashMatchedBy)) {
+    reasons.push('CHUNK_HASH_CONTRACT_UNPINNED');
+  }
   if (!hashMatchedBy) reasons.push('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE');
 
   if (Number.isSafeInteger(row.lineStart) && Number.isSafeInteger(row.lineEnd) && span.status === 'BYTE_MATCH_NOT_ADMITTED') {
@@ -81,7 +91,7 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
   return {
     verified: true,
     schema: EG2_BINDING_DERIVED_PROVENANCE_V1,
-    policy: 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1',
+    policy: bindingDerivedPolicy,
     sourceRef,
     sourceRevision: fileDigest,
     bindingChecksum: row.bindingChecksum,
@@ -95,7 +105,7 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
     hashMatchedBy,
     manifestSha256,
     inputSha256: actualInputSha256,
-    historicalWorkspaceLabel: row.workspaceRevision ?? null,
+    historicalWorkspaceLabel,
     canonicalAuthority: false,
     evidenceAdmitted: false,
   };
@@ -173,7 +183,6 @@ export function evaluateEg2WriteAuthorityV1({ workspaceAuthority, grant, row, re
     reasons.push('ROW_MISSING');
   } else {
     if (!row.bindingPresent) reasons.push('SOURCE_BINDING_MISSING');
-    if (row.workspaceRevision === INCIDENT_WORKSPACE_REVISION) reasons.push('INCIDENT_REVISION_EXCLUDED');
     if (row.sourceRevision && row.sourceRevision !== row.bindingSourceRevision) reasons.push('SOURCE_REVISION_BINDING_MISMATCH');
     // Historical chunk labels are never rewritten or treated as authority. The separate proof
     // must show exact source binding, full source bytes, unique chunk bytes and recipe input digest.
@@ -186,11 +195,21 @@ export function evaluateEg2WriteAuthorityV1({ workspaceAuthority, grant, row, re
       }
     }
     const proof = row.bindingDerivedProof;
+    const incidentLabelQualification = row.workspaceRevision === INCIDENT_WORKSPACE_REVISION;
+    const expectedProofPolicy = incidentLabelQualification
+      ? EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1
+      : 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1';
+    // Byte lineage explains where historical bytes came from; it is not an
+    // exception to the incident-revision policy. Keep incident-labelled rows
+    // blocked until a separate, explicit qualification policy is approved and
+    // wired into this guard.
+    if (incidentLabelQualification) reasons.push('INCIDENT_REVISION_EXCLUDED');
     if (!proof || proof.verified !== true || proof.schema !== EG2_BINDING_DERIVED_PROVENANCE_V1
-      || proof.policy !== 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1'
+      || proof.policy !== expectedProofPolicy
       || proof.sourceRef !== row.relativePath
       || proof.sourceRevision !== row.bindingSourceRevision
       || proof.workspaceRevision !== workspaceAuthority?.workspaceRevision
+      || proof.historicalWorkspaceLabel !== (row.workspaceRevision ?? null)
       || !/^[a-f0-9]{64}$/i.test(String(proof.bindingChecksum ?? ''))
       || proof.storedChunkHash !== row.contentHash
       || proof.inputSha256 !== row.inputSha256

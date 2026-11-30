@@ -5,7 +5,7 @@
  */
 
 import { z } from 'zod';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { ENV } from '$lib/server/env.server.js';
 
 export interface FTSResult {

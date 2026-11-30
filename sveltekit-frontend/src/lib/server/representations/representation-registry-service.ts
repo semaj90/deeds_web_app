@@ -6,7 +6,7 @@
  * deployment and distinguishes lifecycle status from verification status.
  */
 
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { eq, and, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 

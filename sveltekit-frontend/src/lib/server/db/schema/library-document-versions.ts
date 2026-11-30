@@ -1,6 +1,6 @@
 import { pgTable, uuid, text, boolean, timestamp } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { libraryDocuments } from './library-documents';
+import { libraryDocuments } from './library-documents.js';
 
 /**
  * Library document versions — one row per version or amendment state.

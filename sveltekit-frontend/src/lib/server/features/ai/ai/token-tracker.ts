@@ -7,8 +7,8 @@
  *
  * All writes are non-blocking and non-fatal (errors logged, never thrown).
  */
-import { db }           from '$lib/server/db/client';
-import { aiUsageLog }   from '$lib/server/db/schema-postgres';
+import { db }           from '$lib/server/db/client.js';
+import { aiUsageLog }   from '$lib/server/db/schema-postgres.js';
 import { sql, desc, eq } from 'drizzle-orm';
 import { getRedis }      from '$lib/server/redis.js';
 

@@ -4,16 +4,20 @@
 // apply schema changes or treat exact disk bytes as workspace admission.
 // APPLY rows stay unaccepted until, after stopping that worker, `--verify-gpu-run=<run.json>` accepts
 // the profile it wrote. `--check-worker` runs the same checks on 8 chunks without database writes.
-// Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=1000] [--apply|--check-worker --server-model-id=<id> --gpu-lease-owner=<owner>] | --verify-gpu-run=<run.json>
+// APPLY is currently restricted to a digest-pinned manifest with exactly 100 entries,
+// --limit=100, and the dedicated canary checkpoint. Larger cohorts require a separate approved change.
+// Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=100] [--apply|--check-worker --server-model-id=<id> --gpu-lease-owner=<owner>] | --verify-gpu-run=<run.json>
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
+	assert100RowApplyCohortV1,
 	parseManifestV1,
 	validateCheckpointV1,
 	validateEmbeddingResponseV1,
+	decodeEmbeddingHttpBodyV1,
 	createRunGuardsV1,
 	cosineV1,
 	matchingProfileNamesV1,
@@ -28,6 +32,10 @@ import {
 	validateTokenizeResponseV1,
 	validateGpuLeaseV1,
 } from './lib/eg2-reembed-batch-v1.mjs';
+import {
+	buildEg2BatchExecutionReceiptV1,
+	persistEg2BatchExecutionReceiptV1,
+} from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-execution-receipt-v1.ts';
 import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
 import { createEg2BlockedApplyReceiptV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
@@ -36,6 +44,7 @@ import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } 
 
 const require = createRequire(path.resolve('sveltekit-frontend/package.json'));
 const { Client } = require('pg');
+const { decode: decodeMessagePack } = require('@msgpack/msgpack');
 
 function flag(name: string): string | undefined {
 	const prefix = `--${name}=`;
@@ -84,6 +93,32 @@ async function postJson(url: string, body: unknown, timeoutMs = 90_000): Promise
 	return response.json();
 }
 
+async function postEmbeddingResponse(
+	url: string,
+	body: unknown,
+	binary: boolean,
+): Promise<{ format: 'ARPC_MSGPACK_FLOAT32_LE_V1' | 'JSON'; body: Uint8Array }> {
+	const response = await fetch(url, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			accept: binary ? 'application/vnd.atlas.arpc;version=1' : 'application/json',
+		},
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(180_000),
+	});
+	if (!response.ok) throw new Error(`EG2_WORKER_HTTP_${response.status} url=${url}`);
+	const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase();
+	const responseBytes = new Uint8Array(await response.arrayBuffer());
+	if (contentType === 'application/vnd.atlas.arpc') {
+		if (!binary) throw new Error('EG2_UNREQUESTED_BINARY_RESPONSE');
+		return { format: 'ARPC_MSGPACK_FLOAT32_LE_V1', body: responseBytes };
+	}
+	if (binary) throw new Error('EG2_BINARY_RESPONSE_NOT_NEGOTIATED');
+	if (contentType !== 'application/json') throw new Error('EG2_JSON_RESPONSE_CONTENT_TYPE_INVALID');
+	return { format: 'JSON', body: responseBytes };
+}
+
 async function getJson(url: string): Promise<any> {
 	const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
 	if (!response.ok) throw new Error(`EG2_WORKER_HEALTH_HTTP_${response.status}`);
@@ -127,6 +162,7 @@ if (verifyRunPath) {
 const repoRoot = path.resolve('.');
 const applyWrites = process.argv.includes('--apply');
 const checkWorker = process.argv.includes('--check-worker');
+const canaryCheckpointPath = path.resolve(repoRoot, '.tmp/review/eg2-checkpoints/eg2-trt-rtx-canary-authorized.json');
 if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
 let admittedGpuLease: ReturnType<typeof validateGpuLeaseV1> | null = null;
 // Apply preflight: runs before any database or worker access. Every refusal writes a blocked receipt.
@@ -135,6 +171,20 @@ let applyActorId: string | null = null;
 let applyTaskId: string | null = null;
 if (applyWrites) {
 	try {
+		const applyLimit = Number(flag('limit') ?? '1000');
+		const applyManifestBytes = readFileSync(path.resolve(requiredFlag('manifest')));
+		const applyManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
+		const boundedManifest = parseManifestV1(applyManifestBytes, {
+			expectedSha256: applyManifestSha256,
+			limit: 101,
+		});
+		const requestedCheckpoint = flag('checkpoint');
+		assert100RowApplyCohortV1({
+			limit: applyLimit,
+			manifestEntryCount: boundedManifest.entries.length,
+			checkpointPath: requestedCheckpoint ? path.resolve(requestedCheckpoint) : '',
+			requiredCheckpointPath: canaryCheckpointPath,
+		});
 		const admissionPath = path.resolve(repoRoot, flag('admission') ?? 'docs/reports/workspace-revision-tournament-admission-v1.json');
 		const admission = JSON.parse(readFileSync(admissionPath, 'utf8'));
 		assertCanonicalWriteAuthorized({
@@ -194,6 +244,8 @@ if (cpuModelSha256 !== undefined && (!checkWorker || !/^[a-f0-9]{64}$/.test(cpuM
 	throw new Error('EG2_CPU_COMPARISON_REQUIRES_CHECK_WORKER_AND_MODEL_DIGEST');
 }
 const useWorker = applyWrites || checkWorker;
+const binaryEmbedResponse = process.argv.includes('--binary-embed-response');
+if (binaryEmbedResponse && !useWorker) throw new Error('EG2_BINARY_RESPONSE_REQUIRES_WORKER');
 if (checkWorker) admittedGpuLease = assertGpuLeaseForWorker();
 const limit = Number(flag('limit') ?? (checkWorker ? '8' : '1000'));
 const batchSize = 8;
@@ -205,6 +257,7 @@ const identity = { manifestSha256: parsedManifest.manifestSha256, representation
 const checkpointPath = path.resolve(flag('checkpoint') ?? path.join('.tmp', 'review', 'eg2-checkpoints', `${parsedManifest.manifestSha256.slice(0, 16)}.json`));
 const checkpointRoot = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints');
 if (!checkpointPath.startsWith(checkpointRoot + path.sep)) throw new Error('EG2_CHECKPOINT_PATH_OUTSIDE_REVIEW_DIR');
+if (applyWrites && checkpointPath !== canaryCheckpointPath) throw new Error('EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT');
 const checkpoint = existsSync(checkpointPath)
 	? validateCheckpointV1(JSON.parse(readFileSync(checkpointPath, 'utf8')), identity)
 	: { lastId: '' };
@@ -227,7 +280,7 @@ await client.connect();
 const counts = { requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0, truncated: 0 };
 let workEntries = entries;
 const startedAt = Date.now();
-const timingMs = { pgRead: 0, sourceValidation: 0, gpuGuards: 0, gpuTokenize: 0, gpuEmbed: 0, cpuEmbed: 0, sampledParity: 0 };
+const timingMs = { pgRead: 0, sourceValidation: 0, gpuGuards: 0, gpuTokenize: 0, gpuEmbed: 0, embedResponseDecode: 0, cpuEmbed: 0, sampledParity: 0 };
 async function time<T>(stage: keyof typeof timingMs, run: () => Promise<T>): Promise<T> {
 	const start = performance.now();
 	try {
@@ -280,11 +333,19 @@ async function admitWorker() {
 	gpuRunPath = path.join(runDir, `${Date.now()}-${workerIdentity.instanceId}.json`);
 	gpuRun = {
 		schema: 'atlas.eg2-gpu-run.v1', status: 'PENDING_GPU_VERIFICATION', mode: applyWrites ? 'APPLY' : 'CHECK_WORKER',
+		runId: randomUUID(), batchRequestIds: [], batchReceiptIds: [],
 		startedAt: new Date().toISOString(), workerInstanceId: workerIdentity.instanceId, profilePrefix: prefix,
 		gpuLease: admittedGpuLease,
 		profileNameAtAdmission: profiles[0] ?? null,
+		runtimeIdentity: {
+			ortVersion: workerIdentity.ortVersion,
+			epPackageVersion: workerIdentity.epPackageVersion,
+			trtRtxEngineVersion: workerIdentity.trtRtxEngineVersion,
+		},
 		manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision, recipe,
-		embedRequests: 0, insertedRows: 0, referenceModelId, guardConfig: guards.config,
+		embedRequests: 0, embedResponseFormat: binaryEmbedResponse ? 'ARPC_MSGPACK_FLOAT32_LE_V1' : 'JSON',
+		embedResponseBytes: 0, embedResponseDecodeMs: 0,
+		insertedRows: 0, referenceModelId, guardConfig: guards.config,
 	};
 	// Only one loader run may claim a worker profile, including while the placeholder is empty.
 	try {
@@ -347,18 +408,37 @@ let guardedBatches = 0;
 
 async function embedOnAdmittedWorker(texts: string[]) {
 	const batchIndex = guardedBatches++;
+	const batchRequestId = randomUUID();
 	await time('gpuGuards', () => guards.beforeBatch(batchIndex));
 	const sameWorker = (payload: any) => {
 		if (payload.model_id !== workerIdentity!.modelId) throw new Error('EG2_RESPONSE_MODEL_ID_MISMATCH');
 		if (payload.instance_id !== workerIdentity!.instanceId) throw new Error('EG2_WORKER_RESTARTED_OR_CHANGED');
+		if (payload.artifact_manifest_sha256 !== workerIdentity!.artifacts.manifest_sha256) throw new Error('EG2_RESPONSE_ARTIFACT_MANIFEST_MISMATCH');
+		if (payload.tokenizer_sha256 !== workerIdentity!.artifacts.tokenizer_sha256) throw new Error('EG2_RESPONSE_TOKENIZER_SHA256_MISMATCH');
 	};
 	const tokenPayload = await time('gpuTokenize', () => postJson(`${embedUrl}/tokenize`, { texts }));
 	sameWorker(tokenPayload);
 	const tokenInfo = validateTokenizeResponseV1(tokenPayload, texts.length);
-	const embedPayload = await time('gpuEmbed', () => postJson(`${embedUrl}/embed`, { texts, dims: [768] }));
+	const embedResponse = await time('gpuEmbed', () => postEmbeddingResponse(`${embedUrl}/embed`, { texts, dims: [768] }, binaryEmbedResponse));
+	const decodeStartedAt = performance.now();
+	if (binaryEmbedResponse && embedResponse.format !== 'ARPC_MSGPACK_FLOAT32_LE_V1') throw new Error('EG2_BINARY_RESPONSE_BODY_REQUIRED');
+	if (!binaryEmbedResponse && embedResponse.format !== 'JSON') throw new Error('EG2_JSON_RESPONSE_BODY_REQUIRED');
+	const expectedInputSha256 = texts.map((text) => sha256Hex(Buffer.from(text, 'utf8')));
+	const { payload: embedPayload, vectors } = decodeEmbeddingHttpBodyV1({
+		format: embedResponse.format,
+		body: embedResponse.body,
+		count: texts.length,
+		expectedTruncation: tokenInfo.wouldTruncate,
+		expectedInputSha256,
+		decodeMessagePack,
+	});
+	const responseDecodeMs = performance.now() - decodeStartedAt;
 	sameWorker(embedPayload);
-	const vectors = validateEmbeddingResponseV1(embedPayload, texts.length, tokenInfo.wouldTruncate);
 	gpuRun.embedRequests += 1;
+	gpuRun.batchRequestIds.push(batchRequestId);
+	gpuRun.embedResponseBytes += embedResponse.body.byteLength;
+	gpuRun.embedResponseDecodeMs += responseDecodeMs;
+	timingMs.embedResponseDecode += responseDecodeMs;
 	saveGpuRun();
 	if (cpuWorkerInstanceId !== null) {
 		const cpuPayload = await time('cpuEmbed', () => postJson(`${referenceUrl}/embed`, { texts, dims: [768] }));
@@ -389,7 +469,7 @@ async function embedOnAdmittedWorker(texts: string[]) {
 	}
 	gpuRun.guards = guards.stats;
 	saveGpuRun();
-	return { tokenInfo, vectors };
+	return { tokenInfo, vectors, batchRequestId };
 }
 type VerifiedSourceFile = { bytes: Buffer; sourceRevision: string };
 
@@ -433,7 +513,8 @@ async function fetchRows(batch: any[], lock = false) {
 		        e.source_id IS NOT NULL AS target_present,
 		        to_jsonb(e)->>'input_sha256' AS input_sha256,
 		        to_jsonb(e)->>'input_truncated' AS input_truncated,
-		        vector_dims(e.embedding) AS vector_dim
+		        vector_dims(e.embedding) AS vector_dim,
+		        encode(halfvec_send(e.embedding), 'hex') AS embedding_halfvec_wire_hex
 		   FROM codebase_chunk_index c
 		   LEFT JOIN public.atlas_workspace_source_bindings b
 		     ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $4 AND b.canonical_source_ref = c.relative_path
@@ -457,10 +538,11 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 		const row = rows.get(entry.id);
 		if (!row) throw new Error(`EG2_SOURCE_ROW_MISSING id=${entry.id}`);
 		const sourceFile = readBoundSourceFile(String(row.relative_path), entry.id, sourceCache);
+		let bindingDerivedProof: any = null;
 		if (applyWrites) {
 			const formatted = encodeRetrievalDocument(String(row.content), String(row.relative_path));
 			const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
-			const bindingDerivedProof = verifyEg2BindingDerivedChunkProvenanceV1({
+			bindingDerivedProof = verifyEg2BindingDerivedChunkProvenanceV1({
 				row: {
 					relativePath: String(row.relative_path),
 					sourceRef: row.source_ref == null ? null : String(row.source_ref),
@@ -531,7 +613,12 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 		if (row.target_present && row.vector_dim !== 768) {
 			throw new Error(`EG2_EXISTING_RECIPE_DIMENSION_MISMATCH id=${entry.id}`);
 		}
-		prepared.push({ entry, row, text: formatted.formattedText, inputSha256 });
+		prepared.push({
+			entry, row, text: formatted.formattedText, inputSha256,
+			sourceRevision: sourceFile.sourceRevision,
+			sourceFileSha256: sourceFile.sourceRevision.slice('sha256:'.length),
+			bindingDerivedProof,
+		});
 	}
 	return prepared;
 }
@@ -653,7 +740,7 @@ try {
 				if ('gpuRunPath' in checkpoint && checkpoint.gpuRunPath) assertPreviousRunAccepted(String(checkpoint.gpuRunPath));
 				await admitWorker();
 			}
-			const { tokenInfo, vectors } = await embedOnAdmittedWorker(texts);
+			const { tokenInfo, vectors, batchRequestId } = await embedOnAdmittedWorker(texts);
 			counts.truncated += tokenInfo.wouldTruncate.filter(Boolean).length;
 
 			await client.query('BEGIN');
@@ -669,6 +756,8 @@ try {
 				}
 				const vectorById = new Map(needsEmbedding.map((item, i) => [item.entry.id, vectors[i]]));
 				const truncationById = new Map(needsEmbedding.map((item, i) => [item.entry.id, tokenInfo.wouldTruncate[i]]));
+				const newlyInsertedIds = new Set<string>();
+				const rowProvenance: any[] = [];
 				const persisted = await persistBatchWithConflictHandlingV1({
 					items: needsEmbedding.map((item) => ({ ...item, expectedTruncated: truncationById.get(item.entry.id) })),
 					fetchFreshRows: async (items: any[]) => {
@@ -689,14 +778,70 @@ try {
 							[item.entry.id, current.relative_path, current.domain, current.content_hash,
 							 representationId, modelRevision, literal, item.inputSha256, item.expectedTruncated],
 						);
-						return result.rowCount ?? 0;
+						const inserted = result.rowCount ?? 0;
+						if (inserted > 1) throw new Error('EG2_INSERT_ROWCOUNT_INVALID');
+						if (inserted === 1) newlyInsertedIds.add(item.entry.id);
+						return inserted;
 					},
 					readbackBatch: async (items: any[]) => {
 						const rows = await fetchRows(items.map((item) => item.entry), true);
 						const checked = await validateBatch(items.map((item) => item.entry), rows, txGrant);
-						return new Map(checked.map((item: any) => [item.entry.id, item.row]));
+						return new Map(checked.map((item: any) => [item.entry.id, {
+							__eg2VerifiedContextV1: true,
+							row: item.row,
+							bindingDerivedProof: item.bindingDerivedProof,
+							sourceRevision: item.sourceRevision,
+							sourceFileSha256: item.sourceFileSha256,
+							inputSha256: item.inputSha256,
+						}]));
+					},
+					onVerified: async (item: any, readbackRow: any, verifiedContext: any) => {
+						if (!newlyInsertedIds.has(item.entry.id)) return;
+						const proof = verifiedContext?.bindingDerivedProof;
+						if (!proof?.verified) throw new Error(`EG2_ROW_PROVENANCE_SOURCE_SPAN_MISSING id=${item.entry.id}`);
+						const halfvecHex = String(readbackRow.embedding_halfvec_wire_hex ?? '');
+						if (!/^(?:[a-f0-9]{2}){1540}$/i.test(halfvecHex)) throw new Error(`EG2_HALFVEC_WIRE_READBACK_INVALID id=${item.entry.id}`);
+						rowProvenance.push({
+							sourceId: item.entry.id,
+							sourceRef: proof.sourceRef,
+							chunkId: String(readbackRow.chunk_id ?? ''),
+							sourceRevision: verifiedContext.sourceRevision,
+							sourceFileSha256: verifiedContext.sourceFileSha256,
+							chunkSha256: proof.chunkSha256,
+							storedChunkHash: proof.storedChunkHash,
+							bindingChecksum: proof.bindingChecksum,
+							hashMatchedBy: proof.hashMatchedBy,
+							sourceByteLength: proof.sourceByteLength,
+							startByte: proof.startByte,
+							endByte: proof.endByte,
+							sourceSpanSha256: proof.sourceSpanSha256,
+							inputSha256: verifiedContext.inputSha256,
+							inputTruncated: Boolean(item.expectedTruncated),
+							fp32Vector: vectorById.get(item.entry.id),
+							halfvecSendBytes: Buffer.from(halfvecHex, 'hex'),
+						});
 					},
 				});
+				if (persisted.inserted !== rowProvenance.length) throw new Error('EG2_ROW_PROVENANCE_COUNT_MISMATCH');
+				if (rowProvenance.length > 0) {
+					const executionReceipt = buildEg2BatchExecutionReceiptV1({
+						runId: gpuRun.runId,
+						batchRequestId,
+						workerInstanceId: workerIdentity.instanceId,
+						profilePrefix: prefix,
+						modelArtifactSha256: workerIdentity.artifacts.model_file_sha256,
+						tokenizerSha256: workerIdentity.artifacts.tokenizer_sha256,
+						admittedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
+						manifestSha256: parsedManifest.manifestSha256,
+						representationId,
+						modelRevision,
+						actorId: applyActorId!,
+						taskId: applyTaskId!,
+						rows: rowProvenance,
+					});
+					await persistEg2BatchExecutionReceiptV1(client, executionReceipt);
+					gpuRun.batchReceiptIds.push(executionReceipt.execution_id);
+				}
 				counts.inserted += persisted.inserted;
 				counts.alreadyPresent += persisted.alreadyPresent;
 				await client.query('COMMIT');

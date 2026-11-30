@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { loadAtlasEnv } from './lib/load-atlas-env.mjs';
+import { loadAtlasEnv } from './load-atlas-env.mjs';
 
 loadAtlasEnv();
 

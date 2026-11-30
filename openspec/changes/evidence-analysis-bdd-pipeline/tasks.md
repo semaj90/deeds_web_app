@@ -491,3 +491,26 @@ To make the MTP drafter work, all of these are needed: (1) an AtomicBot-fork bin
 - Limit: the estimate starts at `createdAt` (queue time included), so it is approximate. It refreshes only when the page re-renders (on progress events), not on a timer.
 - Svelte compile of the page: OK. Not browser-tested in this step.
 - Media integration spec: the test's own timeout was hard-coded to 180 s (line 320); raised to 900 s. The earlier CLI `--testTimeout` had no effect on it.
+
+## EG2 multimodal shared-space retrieval handoff audit — 2026-11-29
+
+The intended EmbeddingGemma 2 architecture is one shared 768-D semantic space for text/code, images, video frames, and supported combinations. Local implementation paths are distinct from proof that every modality is comparable or searchable; representation and artifact identity remain mandatory.
+
+| Stage | Existing owner / caller | Status from source and test inspection | Boundary still open |
+|---|---|---|---|
+| Text/document chunks | `process-evidence-document-v1.ts` → `eg2-onnx-worker-client.ts` → `evidence-multimodal-vector-persistence-v1.ts` | WIRED; focused unit/integration fixtures exist | Same-model text query is not connected to this table in `/api/evidence/search` |
+| Whole images and object crops | `process-evidence-image-canonical-v1.ts` → shared EG2 worker and PostgreSQL writer | WIRED; rollback integration performs vector/outbox readback | Existing `/api/evidence/search-by-image` still uses Ollama `embeddinggemma:latest` and `evidence_items`; it does not query this EG2 representation |
+| Video visual moments | `durable-video-analysis-v1.ts` samples frames, embeds them through the image encoder, and stores PTS/frame locators | WIRED; historical authorized viewer receipt and rollback media integration are recorded above | No multimodal semantic search result is joined to the authorized frame/video read path and seek action |
+| Transcript text | Durable video worker embeds timestamped transcript segments through the text encoder | WIRED; transcript and frame viewer paths have historical live proof | Search does not query the shared EG2 table or return a seekable canonical result |
+| Raw audio windows | Durable video worker uses `embeddinggemma2_audio_content_768_v1` and the `evidence_audio_content_768` logical lane | WIRED in the rollback fixture when enabled; production feature gate was recorded off in prior live evidence | Deliberately isolated representation; cross-modal comparability with the shared semantic lane is not established |
+| Native video-window input | Schema accepts `video_window` | OWNER_PRESENT only | No native video-window encoder call was found in the durable worker |
+| Canonical PostgreSQL persistence | `persistEvidenceMultimodalVectorV1` validates source/case/hash, 768-D vector, checksums, and locator; writes vector and outbox atomically | CONTRACT_TESTED and rollback integration proven | Rollback proof is not committed production data |
+| Qdrant projection | `analysis/worker.ts` invokes `projectEvidenceMultimodalVectorOutboxBatchV1`; projector verifies PG identity, vector/payload readback, and receipt | WIRED; focused projector tests exist | No current live Qdrant projection receipt was verified in this audit |
+| Text/image retrieval | `/api/evidence/search` and `/api/evidence/search-by-image` | Existing routes are WIRED to older embedding/storage lanes | Neither route consumes `evidence_multimodal_vectors`; no one-query-across-modalities result path is proven |
+| Video navigation | Authorized video analysis/frame/transcript endpoints and Evidence Board timeline owners | Existing viewer/navigation components are present | No search-hit adapter maps `source_locator` to the existing authorized seek/readback caller |
+
+The source search found no semantic `<=>` query over `evidence_multimodal_vectors` in the evidence search route or image-search owner. Existing media tests prove useful stage-level behavior, including rollback PostgreSQL readback; they do not prove cross-modal retrieval or a search-result-to-video-moment navigation loop. The live media receipt recorded on 2026-11-15 is retained as historical evidence and does not prove the missing search handoff.
+
+Next implementation slice: add the multimodal semantic query to the existing evidence retrieval owner, filtered by authorized case, current evidence hash/source revision, exact `representation_id`, and model artifact; return the canonical vector/evidence identity plus locator. Adapt that result through the existing authorized evidence/frame/transcript read path and Evidence Board seek action. Keep the audio-content lane separate unless same-artifact cross-modal parity and relevance evidence justify joining it. Validate with a rollback-only PG fixture and a browser test; do not create another vector table or Qdrant collection.
+
+Audit boundary: source inspection and historical ledger/tests only. No live PostgreSQL/Qdrant/cache query, model inference, service action, or datastore write was performed for this audit. `canonicalAuthority=false`; live cross-modal retrieval remains NOT_PROVEN.

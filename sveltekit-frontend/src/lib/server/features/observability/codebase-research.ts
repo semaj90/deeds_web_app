@@ -20,7 +20,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { bifrostChat } from '$lib/server/ollama.js';
 import { getRedis } from '$lib/server/redis.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { ENV } from '$lib/server/env.server.js';
 
 const execAsync = promisify(exec);

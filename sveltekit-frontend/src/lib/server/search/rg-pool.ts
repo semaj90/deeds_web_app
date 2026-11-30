@@ -20,7 +20,7 @@
 import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 import { resolve } from 'path';
-import { log } from '$lib/server/logging';
+import { log } from '$lib/server/logging.js';
 
 export interface RgSearchOptions {
   query: string;

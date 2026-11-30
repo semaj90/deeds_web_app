@@ -1,11 +1,11 @@
-import { pgRows } from '$lib/server/db/client';
+import { pgRows } from '$lib/server/db/client.js';
 /**
  * Drizzle-based analysis job tracking with DB-backed queue.
  * Jobs are enqueued as 'queued', claimed via FOR UPDATE SKIP LOCKED,
  * and processed by the worker loop with p-limit concurrency gates.
  */
 
-import { db } from '$lib/server/db/client';
+import { db } from '$lib/server/db/client.js';
 import { analysisJobs, cases, evidence } from '$lib/server/db/schema-postgres.js';
 import {
   coercePersistedPayloadEnvelope,

@@ -15,6 +15,10 @@ Svelte 5 runes) into:
 from __future__ import annotations
 
 import hashlib
+import json
+import math
+import re
+import struct
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
@@ -82,6 +86,23 @@ def assign_nes_lod_tier_v1(score: float) -> str:
     return "LOD_15_20"
 
 
+def _stable_batch_dictionary_v1(extractions: Sequence[Mapping[str, Any]], profiles: Mapping[str, Any]) -> dict[str, int]:
+    """Deterministic cohort-local proposal ordinals; not a frozen cross-cohort dictionary."""
+    keys = set()
+    for rec in extractions:
+        source_ref = str(rec.get("source_ref") or "").strip()
+        domain_id = str(rec.get("domain_id") or "ATLASDOM:general").strip()
+        symbol_kind = str(rec.get("symbol_kind") or "symbol").strip()
+        language = detect_file_extension_language_v1(source_ref, profiles).get("language") or "unknown"
+        keys.add(f"{domain_id}|ATLASLANG:{language}|{symbol_kind}")
+    return {key: ordinal for ordinal, key in enumerate(sorted(keys))}
+
+
+def _dictionary_checksum_v1(dictionary: Mapping[str, int]) -> str:
+    payload = json.dumps(sorted(dictionary.items(), key=lambda item: item[1]), separators=(",", ":"), ensure_ascii=True).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
 def build_step1_obo_nibble_rpc_bundle_v1(
     *,
     extractions: Sequence[Mapping[str, Any]],
@@ -92,11 +113,17 @@ def build_step1_obo_nibble_rpc_bundle_v1(
     """Bake AST-grep/Tree-sitter/rg extractions + OBO terms into nibble/bitmask/Mode-7/ARPC/Arrow."""
     if not workspace_revision.strip():
         raise ValueError("WORKSPACE_REVISION_REQUIRED")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", workspace_revision):
+        raise ValueError("WORKSPACE_REVISION_INVALID")
     if not extractions:
         raise ValueError("STEP1_EXTRACTIONS_EMPTY")
 
     profiles = load_okf_language_profiles_v1()
-    kv_index: dict[str, int] = {}
+    kv_index = _stable_batch_dictionary_v1(extractions, profiles)
+    # Arrow v1 exposes one uint64 word. Never modulo IDs into a colliding bit.
+    if len(kv_index) > 63:
+        raise ValueError("STEP1_PRESENCE_MASK_WORD_REQUIRED")
+    dictionary_sha256 = _dictionary_checksum_v1(kv_index)
     nibbles: list[int] = []
     active_ordinals: list[int] = []
     lod_tiers: list[str] = []
@@ -116,17 +143,47 @@ def build_step1_obo_nibble_rpc_bundle_v1(
 
         if not source_ref or not symbol_name:
             raise ValueError(f"STEP1_IDENTITY_MISSING:ordinal={ordinal}")
-        if isinstance(source_bytes, (bytes, bytearray)):
-            if start_byte < 0 or end_byte <= start_byte or end_byte > len(source_bytes):
-                raise ValueError(f"STEP1_UTF8_SPAN_INVALID:ordinal={ordinal}")
-            # Verify strict UTF-8 boundary
-            source_bytes[start_byte:end_byte].decode("utf-8", errors="strict")
+        if not isinstance(source_bytes, (bytes, bytearray)):
+            raise ValueError(f"STEP1_SOURCE_BYTES_REQUIRED:ordinal={ordinal}")
+        if start_byte < 0 or end_byte <= start_byte or end_byte > len(source_bytes):
+            raise ValueError(f"STEP1_UTF8_SPAN_INVALID:ordinal={ordinal}")
+        source_span = bytes(source_bytes[start_byte:end_byte])
+        source_span.decode("utf-8", errors="strict")
+        chunk_sha256 = str(rec.get("chunk_sha256") or "").strip()
+        if not re.fullmatch(r"[0-9a-f]{64}", chunk_sha256) or hashlib.sha256(source_span).hexdigest() != chunk_sha256:
+            raise ValueError(f"STEP1_CHUNK_HASH_MISMATCH:ordinal={ordinal}")
+
+        source_revision = str(rec.get("source_revision") or "").strip()
+        task_id = str(rec.get("task_id") or "").strip()
+        candidate_uuid = str(rec.get("candidate_uuid") or "").strip()
+        input_text = rec.get("embedding_input")
+        input_sha256 = str(rec.get("input_sha256") or "").strip()
+        representation_id = str(rec.get("representation_id") or "").strip()
+        model_revision = str(rec.get("model_revision") or "").strip()
+        embedding = rec.get("embedding")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", source_revision):
+            raise ValueError(f"STEP1_SOURCE_REVISION_REQUIRED:ordinal={ordinal}")
+        if not task_id:
+            raise ValueError(f"STEP1_TASK_ID_REQUIRED:ordinal={ordinal}")
+        if not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}", candidate_uuid):
+            raise ValueError(f"STEP1_CANDIDATE_UUID_REQUIRED:ordinal={ordinal}")
+        if not isinstance(input_text, str) or not re.fullmatch(r"[0-9a-f]{64}", input_sha256) or hashlib.sha256(input_text.encode("utf-8")).hexdigest() != input_sha256:
+            raise ValueError(f"STEP1_EMBEDDING_INPUT_DIGEST_MISMATCH:ordinal={ordinal}")
+        if representation_id != "semantic_768_eg2_trt_rtx_v1" or not model_revision:
+            raise ValueError(f"STEP1_EG2_MODEL_IDENTITY_REQUIRED:ordinal={ordinal}")
+        if not isinstance(embedding, Sequence) or isinstance(embedding, (str, bytes, bytearray)) or len(embedding) != 768:
+            raise ValueError(f"STEP1_EG2_EMBEDDING_768_REQUIRED:ordinal={ordinal}")
+        vector = [float(x) for x in embedding]
+        if not all(math.isfinite(x) for x in vector):
+            raise ValueError(f"STEP1_EMBEDDING_NON_FINITE:ordinal={ordinal}")
+        if not math.isclose(math.sqrt(sum(x * x for x in vector)), 1.0, rel_tol=1e-3, abs_tol=1e-3):
+            raise ValueError(f"STEP1_EMBEDDING_NOT_NORMALIZED:ordinal={ordinal}")
 
         lang_info = detect_file_extension_language_v1(source_ref, profiles)
         lang_id = f"ATLASLANG:{lang_info.get('language') or 'unknown'}"
         kv_key = f"{domain_id}|{lang_id}|{symbol_kind}"
         if kv_key not in kv_index:
-            kv_index[kv_key] = len(kv_index)
+            raise ValueError(f"STEP1_DICTIONARY_KEY_MISSING:ordinal={ordinal}")
 
         # Quantize score [0, 1] -> 4-bit nibble [0..15]
         nibbles.append(min(15, max(0, int(round(score * 15.0)))))
@@ -141,18 +198,18 @@ def build_step1_obo_nibble_rpc_bundle_v1(
         wx, wy = project_mode7_affine_v2(mode7_affine, u, v)
         mode7_coords.append((wx, wy))
 
-        candidate_uuid = str(
-            rec.get("candidate_uuid")
-            or hashlib.sha256(f"{source_ref}:{symbol_name}:{start_byte}:{end_byte}".encode("utf-8")).hexdigest()[:32]
-        )
+        presence_mask = 1 << kv_index[kv_key]
+        if presence_mask >= (1 << 63):
+            raise ValueError(f"STEP1_PRESENCE_MASK_SINGLE_WORD_OVERFLOW:ordinal={ordinal}")
+        embedding_sha256 = hashlib.sha256(struct.pack("<768f", *vector)).hexdigest()
         arrow_rows.append(
             {
                 "candidate_uuid": candidate_uuid,
-                "source_revision": str(rec.get("source_revision") or workspace_revision),
-                "task_id": str(rec.get("task_id") or f"step1:{ordinal}"),
-                "presence_mask": (1 << (kv_index[kv_key] % 63)),
+                "source_revision": source_revision,
+                "task_id": task_id,
+                "presence_mask": presence_mask,
                 "feature_score": score,
-                "embedding": list(rec.get("embedding") or (wx, wy, score, float(kv_index[kv_key]))),
+                "embedding": vector,
             }
         )
         baked_tuples.append(
@@ -163,6 +220,16 @@ def build_step1_obo_nibble_rpc_bundle_v1(
                 "symbol_name": symbol_name,
                 "lang_id": lang_id,
                 "domain_id": domain_id,
+                "candidate_uuid": candidate_uuid,
+                "source_revision": source_revision,
+                "workspace_revision": workspace_revision,
+                "task_id": task_id,
+                "chunk_sha256": chunk_sha256,
+                "input_sha256": input_sha256,
+                "representation_id": representation_id,
+                "model_revision": model_revision,
+                "embedding_sha256_fp32_le": embedding_sha256,
+                "feature_presence_words": [presence_mask],
                 "lod_tier": lod_tier,
                 "mode7_xy": [wx, wy],
                 "admission_state": "PROPOSAL_ONLY",
@@ -183,6 +250,8 @@ def build_step1_obo_nibble_rpc_bundle_v1(
             "workspace_revision": workspace_revision,
             "snapshot_checksum": arrow_bundle.snapshot_checksum,
             "kv_index": kv_index,
+            "dictionary_sha256": dictionary_sha256,
+            "dictionary_scope": "COHORT_LOCAL_PROPOSAL_NOT_FROZEN_CROSS_COHORT",
             "nibble_hex": nibble_bytes.hex(),
             "bitmask_hex": bitmask_bytes.hex(),
             "tuples": baked_tuples,

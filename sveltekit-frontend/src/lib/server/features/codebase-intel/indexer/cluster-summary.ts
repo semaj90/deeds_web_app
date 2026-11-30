@@ -15,7 +15,7 @@ import { embedOrChatFetch } from '$lib/server/ollama.js';
 import { executeProviderEmbeddingV1 } from '$lib/server/embedding/embedding-provider-executor-v1.js';
 import { LLAMA_SERVER_BASE_URL } from '$lib/server/ai/local-llama-provider.js';
 import { resolveLoadedLlamaModel } from '$lib/server/ai/llama-server-model-resolver.js';
-import { pool } from '$lib/server/db/client';
+import { pool } from '$lib/server/db/client.js';
 import { TTL, clusterSummaryKey } from '$lib/server/cache-keys.js';
 import { traceLLM } from '$lib/server/observability/langfuse.js';
 

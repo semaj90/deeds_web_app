@@ -1,6 +1,6 @@
 import { pgTable, uuid, text, real, timestamp, index } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { legalNodes } from './legal-nodes';
+import { legalNodes } from './legal-nodes.js';
 
 /**
  * Legal definitions — glossary terms defined within documents.

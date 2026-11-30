@@ -11,9 +11,9 @@
  *   Redis (L1, hot cache) → CouchDB (L2, durable wiki) → Postgres (L3, canonical truth)
  */
 
-import { readCardFromRedis, cardIdForDir, type AgentsDirectoryCard } from './agents-card-store';
-import { couchdb } from '../services/couchdb-client';
-import { getRedis } from '../redis';
+import { readCardFromRedis, cardIdForDir, type AgentsDirectoryCard } from './agents-card-store.js';
+import { couchdb } from '../services/couchdb-client.js';
+import { getRedis } from '../redis.js';
 
 const COUCHDB_DB = 'karpathy_wiki';
 

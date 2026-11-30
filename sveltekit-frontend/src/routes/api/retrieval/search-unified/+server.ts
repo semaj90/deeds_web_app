@@ -9,7 +9,12 @@
 
 import type { RequestHandler } from '@sveltejs/kit';
 import { json } from '@sveltejs/kit';
-import { SemanticSearchWorkflowRequestSchema, runSemanticSearchWorkflow } from '$lib/server/retrieval/semantic-search-workflow.js';
+import { z } from 'zod';
+import {
+  SemanticSearchWorkflowRequestSchema,
+  runSemanticSearchWorkflow,
+  type SemanticSearchWorkflowRuntimeOptions,
+} from '$lib/server/retrieval/semantic-search-workflow.js';
 
 export const GET: RequestHandler = async ({ request, url, locals }) => {
   const q = url.searchParams.get('q');
@@ -67,7 +72,16 @@ export const GET: RequestHandler = async ({ request, url, locals }) => {
 
 export const POST: RequestHandler = async ({ request, locals }) => {
   try {
-    const body = await request.json();
+    const bodyResult = z.record(z.string(), z.unknown()).safeParse(await request.json());
+    if (!bodyResult.success) return json({ error: 'Invalid request body' }, { status: 400 });
+    const body = bodyResult.data;
+    const requestedRepresentation = body.representationId === undefined
+      ? undefined
+      : z.string().trim().min(1).max(160).safeParse(body.representationId);
+    if (requestedRepresentation && !requestedRepresentation.success) {
+      return json({ error: 'Invalid representationId' }, { status: 400 });
+    }
+    const representationId = requestedRepresentation?.success ? requestedRepresentation.data : undefined;
     const serverUserId = locals.user?.id !== undefined ? String(locals.user.id) : null;
     const serverLocals = locals as Record<string, unknown>;
     const serverActorGrant = (serverLocals.actorGrant as Parameters<typeof runSemanticSearchWorkflow>[1] extends infer O
@@ -76,9 +90,27 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         : undefined
       : undefined) ?? undefined;
 
+    const wantsEg2 = representationId?.startsWith('embeddinggemma2') ?? false;
+    const eg2Context = serverLocals.eg2RetrievalContext as Pick<
+      SemanticSearchWorkflowRuntimeOptions,
+      'taskId' | 'retrievalScope' | 'actorGrant'
+    > | undefined;
+    if (wantsEg2) {
+      const scope = eg2Context?.retrievalScope;
+      const grant = eg2Context?.actorGrant as { actorId?: unknown; workspaceId?: unknown; workspaceRevision?: unknown } | undefined;
+      if (!serverUserId || !eg2Context?.taskId?.trim() || !scope || !grant) {
+        return json({ error: 'EG2_RETRIEVAL_AUTHORITY_CONTEXT_REQUIRED' }, { status: 403 });
+      }
+      if (scope.representationId !== representationId || grant.actorId !== serverUserId ||
+        grant.workspaceId !== scope.workspaceId || grant.workspaceRevision !== scope.workspaceRevision) {
+        return json({ error: 'EG2_RETRIEVAL_AUTHORITY_CONTEXT_MISMATCH' }, { status: 403 });
+      }
+    }
+
     const query = SemanticSearchWorkflowRequestSchema.parse({
       query: body.query ?? body.text ?? '',
       topK: body.topK ?? 20,
+      ...(representationId ? { representationId } : {}),
       userId: serverUserId ?? undefined,
       includeWorkflowPreamble: false,
       includeAcePacket: true,
@@ -92,12 +124,19 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       },
     });
 
-    const result = await runSemanticSearchWorkflow(query, {
+    const runtimeOptions: SemanticSearchWorkflowRuntimeOptions = {
       userId: serverUserId,
       caseId: null,
       ...(serverActorGrant ? { actorGrant: serverActorGrant } : {}),
       signal: request.signal,
-    });
+      ...(wantsEg2 && eg2Context ? {
+        taskId: eg2Context.taskId,
+        retrievalScope: eg2Context.retrievalScope,
+        actorGrant: eg2Context.actorGrant,
+        requireActorGrant: true,
+      } : {}),
+    };
+    const result = await runSemanticSearchWorkflow(query, runtimeOptions);
 
     return json(result);
   } catch (error) {
