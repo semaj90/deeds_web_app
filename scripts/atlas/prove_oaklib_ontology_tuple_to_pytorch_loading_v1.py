@@ -400,6 +400,8 @@ def _create_run_output_dir(output_dir: Path | None) -> Path:
         resolved.relative_to(review_root)
     except ValueError as error:
         raise ValueError("OUTPUT_DIR_MUST_BE_UNDER_TMP_REVIEW") from error
+    if resolved.exists():
+        raise FileExistsError(f"OUTPUT_DIR_ALREADY_EXISTS:{resolved}")
     resolved.mkdir(parents=True, exist_ok=False)
     return resolved
 

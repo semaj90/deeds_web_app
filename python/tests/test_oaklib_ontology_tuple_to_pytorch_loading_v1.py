@@ -12,8 +12,12 @@ Unit tests verifying:
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
+import hashlib
 from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PYTHON_DIR = REPO_ROOT / "python"
@@ -26,6 +30,10 @@ from parent_atlas_ontology.adapter import OntologyLinkedTupleAdapter  # noqa: E4
 from parent_atlas_ontology.models import OntologyLinkedTupleV1  # noqa: E402
 from parent_atlas_ontology.validation import OntologyLinkedTupleValidationError  # noqa: E402
 from prove_oaklib_ontology_tuple_to_pytorch_loading_v1 import (  # noqa: E402
+    NUMERIC_ARROW_PATH,
+    RECEIPT_FILENAME,
+    REVIEW_OUTPUT_ROOT,
+    SYMBOLIC_ARROW_PATH,
     build_example_ontology_linked_tuples_dict_and_dataclass,
     run_proof,
 )
@@ -33,13 +41,61 @@ from prove_oaklib_ontology_tuple_to_pytorch_loading_v1 import (  # noqa: E402
 
 class TestOaklibOntologyTupleToPyTorchLoadingV1(unittest.TestCase):
     def test_end_to_end_tuple_arrow_mmap_pytorch_proof(self) -> None:
-        receipt = run_proof()
+        legacy_paths = (
+            SYMBOLIC_ARROW_PATH,
+            NUMERIC_ARROW_PATH,
+            REPO_ROOT / "docs" / "reports" / RECEIPT_FILENAME,
+        )
+        legacy_hashes_before = {
+            path: hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+            for path in legacy_paths
+        }
+
+        with patch(
+            "prove_oaklib_ontology_tuple_to_pytorch_loading_v1.torch.cuda.is_available",
+            side_effect=AssertionError("CPU_PROOF_MUST_NOT_QUERY_CUDA"),
+        ):
+            receipt = run_proof()
+
         self.assertEqual(
             receipt["schema"],
             "atlas.oaklib-ontology-tuple-to-pytorch-loading-receipt.v1",
         )
         self.assertFalse(receipt["canonicalAuthority"])
         self.assertFalse(receipt["writesPerformed"])
+        self.assertTrue(receipt["localArtifactsWritten"])
+        self.assertEqual(receipt["executionBackend"], "CPU_REFERENCE_ONLY")
+        self.assertFalse(receipt["pytorchLoadingSummary"]["cudaChecked"])
+        self.assertIsNone(receipt["pytorchLoadingSummary"]["cudaAvailable"])
+        self.assertFalse(receipt["pytorchLoadingSummary"]["gpuExecutionProven"])
+
+        output_dir = (REPO_ROOT / receipt["receiptPath"]).parent.resolve()
+        self.assertEqual(output_dir.parent, REVIEW_OUTPUT_ROOT.resolve())
+        self.assertTrue((REPO_ROOT / receipt["receiptPath"]).is_file())
+        self.assertTrue((REPO_ROOT / receipt["symbolicArrowArtifact"]["path"]).is_file())
+        self.assertTrue((REPO_ROOT / receipt["numericArrowMmapArtifact"]["path"]).is_file())
+
+        output_paths = [
+            REPO_ROOT / receipt["receiptPath"],
+            REPO_ROOT / receipt["symbolicArrowArtifact"]["path"],
+            REPO_ROOT / receipt["numericArrowMmapArtifact"]["path"],
+        ]
+        output_hashes_before_retry = {
+            path: hashlib.sha256(path.read_bytes()).hexdigest() for path in output_paths
+        }
+        with self.assertRaisesRegex(FileExistsError, "OUTPUT_DIR"):
+            run_proof(output_dir)
+        self.assertEqual(
+            output_hashes_before_retry,
+            {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in output_paths},
+        )
+        self.assertEqual(
+            legacy_hashes_before,
+            {
+                path: hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+                for path in legacy_paths
+            },
+        )
 
         # Symbolic Arrow IPC lossless round-trip
         self.assertTrue(receipt["symbolicArrowArtifact"]["losslessRoundTripVerified"])
@@ -74,6 +130,13 @@ class TestOaklibOntologyTupleToPyTorchLoadingV1(unittest.TestCase):
         self.assertEqual(api_tuple["evidenceState"], "GATED")
         self.assertEqual(api_tuple["conceptIds"], [])
         self.assertEqual(api_tuple["pytorchFeatureRow"][4], 0.0)  # verifiedConceptFlag == 0.0
+
+    def test_proof_rejects_output_outside_review_root_without_creating_it(self) -> None:
+        outside = Path(tempfile.gettempdir()) / f"atlas-oaklib-outside-{uuid4().hex}"
+        self.assertFalse(outside.exists())
+        with self.assertRaisesRegex(ValueError, "OUTPUT_DIR_MUST_BE_UNDER_TMP_REVIEW"):
+            run_proof(outside)
+        self.assertFalse(outside.exists())
 
     def test_strict_validation_rejects_invalid_enum_and_confidence(self) -> None:
         raw_dicts = build_example_ontology_linked_tuples_dict_and_dataclass()
