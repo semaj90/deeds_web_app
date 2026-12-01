@@ -51,7 +51,8 @@ vi.mock('$lib/server/db/client', () => ({
 }));
 
 vi.mock('ioredis', () => ({
-	default: mockIORedisCtor
+	default: mockIORedisCtor,
+	Redis: mockIORedisCtor
 }));
 
 vi.mock('$lib/server/env.server.js', () => ({

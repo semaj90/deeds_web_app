@@ -3030,16 +3030,12 @@ export async function assembleACEContext(opts: {
           content: r.snippet,
           source: r.source,
         })),
-        ...(wikiResults
-          ? [
-              {
-                url: wikiResults.url,
-                title: wikiResults.title,
-                content: wikiResults.summary,
-                source: 'wikipedia',
-              },
-            ]
-          : []),
+        ...(wikiResults?.results ?? []).map((r) => ({
+          url: r.url,
+          title: r.title,
+          content: r.snippet,
+          source: 'wikipedia',
+        })),
       ];
 
       if (researchToIngest.length > 0) {
@@ -4206,7 +4202,7 @@ export async function assembleACEContext(opts: {
 
       // Fire-and-forget ACE telemetry → route_runtime_packets (non-blocking)
       try {
-        const _p = multihopPacket || {};
+        const _p: Partial<import('../../../ace/multihop-contextual-tree.js').MultihopPacket> = multihopPacket || {};
         const qHash = queryHash(query);
         const latencyMs = Date.now() - policyStartedAt;
         const sourceRefs = Array.isArray(_p.source_refs) ? normalizeTelemetrySourceRefs(_p.source_refs) : [];
@@ -7235,7 +7231,7 @@ export async function fetchCodebaseContext(
                 .then(async ({ didYouMeanClusters }) => {
                   const qEmb = new Float32Array(await embedText(query).catch(() => []));
                   if (!qEmb.length) return;
-                  const dym = await didYouMeanClusters(qEmb, queryBmu.row, queryBmu.col, {
+                  const dym = await didYouMeanClusters(qEmb, queryBmu.bmuRow, queryBmu.bmuCol, {
                     manifold4Coords: manifold4Center as
                       | [number, number, number, number]
                       | undefined,

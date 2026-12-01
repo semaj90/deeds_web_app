@@ -21,6 +21,7 @@ import { eq, and } from 'drizzle-orm';
 // (21/22 existing call sites); this file was the one outlier importing
 // minio-client.js directly. Same underlying implementation either way.
 import { uploadSeaweedFile as uploadFile } from '$lib/server/seaweed-client.js';
+import { storageBuckets } from '$lib/server/storage/storage-buckets.js';
 import { conditionalFetch } from './conditional-fetch.js';
 import {
   ensureAcquisitionConsumerGroup,
@@ -30,7 +31,10 @@ import {
   type AcquisitionStreamEntry,
 } from './acquisition-stream.js';
 
-const RAW_BUCKET = 'atlas-web-sources';
+// Parent Atlas source captures use their own bucket; legal public corpora and
+// private case evidence have separate owners. Provision the bucket before
+// enabling acquisition workers; this code never creates buckets.
+const RAW_BUCKET = storageBuckets.parentAtlasCorpus;
 
 export interface AcquisitionWorkerResult {
   processed: number;
@@ -184,8 +188,10 @@ async function processEntry(entry: AcquisitionStreamEntry): Promise<Outcome> {
           'Content-Type': result.contentType ?? 'application/octet-stream',
           'x-source-url': result.finalUrl,
         }).then((name) => `s3://${RAW_BUCKET}/${name}`).catch((err) => {
-          console.warn('[acquisition-worker] raw byte storage failed (non-fatal):', err instanceof Error ? err.message : String(err));
-          return null;
+          // Do not commit a source revision without its canonical raw-byte
+          // object. Let the stream item remain retryable when storage is absent.
+          console.error('[acquisition-worker] raw byte storage failed; acquisition not committed');
+          throw err;
         });
       }
 

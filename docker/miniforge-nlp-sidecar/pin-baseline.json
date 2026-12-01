@@ -1,0 +1,637 @@
+{
+ "schema": "atlas.sidecar-pin-baseline.v1",
+ "port": "8095",
+ "imageId": "sha256:e9142f2f56effa9c1b8331beb8e6c6aaa40893da70ed71ba45866a4297544178",
+ "python": "Python 3.13.15",
+ "packages": {
+  "absl-py": "2.5.0",
+  "aiohappyeyeballs": "2.7.1",
+  "aiohttp": "3.14.3",
+  "aiosignal": "1.4.0",
+  "airium": "0.2.7",
+  "alabaster": "1.0.0",
+  "annotated-doc": "0.0.5",
+  "annotated-types": "0.8.0",
+  "antlr4-python3-runtime": "4.9.3",
+  "anyio": "4.15.1",
+  "appdirs": "1.4.4",
+  "arrow": "1.4.0",
+  "ast-grep-py": "0.45.3",
+  "async-timeout": "5.0.1",
+  "attrs": "26.1.0",
+  "babel": "2.18.0",
+  "backports.zstd": "1.7.0",
+  "beautifulsoup4": "4.15.0",
+  "blis": "1.3.3",
+  "catalogue": "2.0.10",
+  "cattrs": "26.2.0",
+  "certifi": "2026.7.22",
+  "cffi": "2.1.1",
+  "CFGraph": "0.2.1",
+  "chardet": "5.2.0",
+  "charset-normalizer": "3.5.1",
+  "class-resolver": "0.7.1",
+  "click": "8.5.0",
+  "click-default-group": "1.2.4",
+  "cloudpathlib": "0.25.0",
+  "condense-json": "1.1",
+  "confection": "1.3.3",
+  "cryptography": "50.0.1",
+  "curies": "0.15.1",
+  "cymem": "2.0.13",
+  "defusedxml": "0.7.1",
+  "Deprecated": "1.3.1",
+  "deprecation": "2.1.0",
+  "distro": "1.9.0",
+  "docutils": "0.22.4",
+  "en_core_web_sm": "3.8.0",
+  "et_xmlfile": "2.0.0",
+  "eutils": "0.6.1",
+  "exceptiongroup": "1.3.1",
+  "fastapi": "0.141.1",
+  "fastobo": "0.14.1",
+  "fqdn": "1.5.1",
+  "frozenlist": "1.8.0",
+  "gitdb": "4.0.12",
+  "GitPython": "3.1.62",
+  "google-api-core": "2.38.0",
+  "google-auth": "2.58.0",
+  "google-cloud-core": "2.7.0",
+  "google-cloud-storage": "3.14.1",
+  "google-crc32c": "1.8.0",
+  "google-genai": "2.24.0",
+  "google-resumable-media": "2.10.2",
+  "googleapis-common-protos": "1.75.3",
+  "graphviz": "0.21",
+  "greenlet": "3.5.6",
+  "h11": "0.16.0",
+  "hbreader": "0.9.1",
+  "httpcore": "1.0.9",
+  "httpcore2": "2.13.0",
+  "httptools": "0.8.0",
+  "httpx": "0.28.1",
+  "httpx2": "2.13.0",
+  "idna": "3.20",
+  "igraph": "1.0.0",
+  "ijson": "3.5.1",
+  "imagesize": "2.0.1",
+  "iniconfig": "2.3.0",
+  "isodate": "0.7.2",
+  "isoduration": "20.11.0",
+  "Jinja2": "3.1.6",
+  "jinjanator": "25.3.1",
+  "jinjanator-plugins": "25.1.0",
+  "jiter": "0.17.0",
+  "joblib": "1.5.2",
+  "json-flattener": "0.1.9",
+  "jsonasobj": "1.3.1",
+  "jsonasobj2": "1.0.4",
+  "jsonlines": "4.0.0",
+  "jsonpointer": "3.1.1",
+  "jsonschema": "4.26.0",
+  "jsonschema-specifications": "2025.9.1",
+  "kgcl-rdflib": "0.5.0",
+  "kgcl_schema": "0.7.0",
+  "langextract": "1.6.0",
+  "lark": "1.3.1",
+  "leidenalg": "0.12.0",
+  "linkml": "1.11.1",
+  "linkml-renderer": "0.3.1",
+  "linkml-runtime": "1.11.1",
+  "llm": "0.35",
+  "lxml": "6.1.3",
+  "markdown-it-py": "4.2.0",
+  "MarkupSafe": "3.0.3",
+  "mdurl": "0.1.2",
+  "ml_collections": "1.1.0",
+  "more-click": "0.1.3",
+  "more-itertools": "11.1.0",
+  "multidict": "6.9.0",
+  "murmurhash": "1.0.15",
+  "ndex2": "3.12.0",
+  "networkx": "3.6.1",
+  "numpy": "2.3.3",
+  "oaklib": "0.7.4",
+  "ols-client": "0.2.1",
+  "ontoportal_client": "0.0.9",
+  "openai": "3.16.2",
+  "openpyxl": "3.1.5",
+  "opentelemetry-api": "1.44.0",
+  "packaging": "26.3",
+  "pandas": "3.0.6",
+  "parse": "1.22.2",
+  "pathspec": "1.1.1",
+  "pip": "26.2.1",
+  "platformdirs": "4.11.11",
+  "pluggy": "1.6.0",
+  "prefixcommons": "0.1.12",
+  "prefixmaps": "0.2.6",
+  "preshed": "3.0.13",
+  "pronto": "2.7.3",
+  "propcache": "0.5.4",
+  "proto-plus": "1.28.4",
+  "protobuf": "7.36.2",
+  "psutil": "7.2.2",
+  "psycopg": "3.3.4",
+  "psycopg-binary": "3.3.4",
+  "psycopg-pool": "3.3.2",
+  "puremagic": "2.2.0",
+  "py-horned-owl": "1.4.1",
+  "pyarrow": "25.0.1",
+  "pyasn1": "0.6.4",
+  "pyasn1_modules": "0.4.2",
+  "pycparser": "3.0",
+  "pydantic": "2.13.5",
+  "pydantic_core": "2.46.5",
+  "Pygments": "2.21.0",
+  "PyJSG": "0.12.4",
+  "pyparsing": "3.3.3",
+  "PyShEx": "0.8.1",
+  "PyShExC": "0.9.1",
+  "pysolr": "3.11.0",
+  "pystow": "0.9.5",
+  "pytest": "9.1.1",
+  "pytest-logging": "2015.11.4",
+  "python-dateutil": "2.9.0.post0",
+  "python-dotenv": "1.2.3",
+  "python-ulid": "4.0.1",
+  "PyYAML": "6.0.3",
+  "ratelimit": "2.2.1",
+  "rdflib": "7.6.0",
+  "rdflib-jsonld": "0.6.1",
+  "rdflib-shim": "1.0.3",
+  "referencing": "0.37.0",
+  "regex": "2026.9.10",
+  "requests": "2.34.2",
+  "requests-cache": "1.3.3",
+  "requests-toolbelt": "1.0.0",
+  "rfc3339-validator": "0.1.4",
+  "rfc3987": "1.3.8",
+  "rich": "15.0.0",
+  "roman-numerals": "4.1.0",
+  "rpds-py": "2026.6.3",
+  "ruamel.yaml": "0.19.1",
+  "scikit-learn": "1.7.2",
+  "scipy": "1.18.1",
+  "semsql": "0.4.0",
+  "setuptools": "81.0.0",
+  "shellingham": "1.5.4",
+  "ShExJSG": "0.9.0",
+  "six": "1.17.0",
+  "smart_open": "8.0.1",
+  "smmap": "5.0.3",
+  "sniffio": "1.3.1",
+  "snowballstemmer": "3.1.1",
+  "soupsieve": "2.9.2",
+  "spacy": "3.8.16",
+  "spacy-legacy": "3.0.12",
+  "spacy-loggers": "1.0.5",
+  "sparqlslurper": "0.5.1",
+  "SPARQLWrapper": "2.0.0",
+  "Sphinx": "9.1.0",
+  "sphinx-click": "6.2.0",
+  "sphinxcontrib-applehelp": "2.0.0",
+  "sphinxcontrib-devhelp": "2.0.0",
+  "sphinxcontrib-htmlhelp": "2.1.0",
+  "sphinxcontrib-jsmath": "1.0.1",
+  "sphinxcontrib-qthelp": "2.0.0",
+  "sphinxcontrib-serializinghtml": "2.0.0",
+  "SQLAlchemy": "2.0.54",
+  "SQLAlchemy-Utils": "0.38.3",
+  "sqlite-fts4": "1.0.3",
+  "sqlite-utils": "4.2.1",
+  "srsly": "2.5.3",
+  "sssom": "0.4.21",
+  "sssom-schema": "1.1.0a5",
+  "starlette": "1.6.0",
+  "tabulate": "0.10.0",
+  "tenacity": "9.1.4",
+  "texttable": "1.7.0",
+  "thinc": "8.3.13",
+  "threadpoolctl": "3.7.0",
+  "tiktoken": "0.14.0",
+  "tomli_w": "1.2.0",
+  "tqdm": "4.70.1",
+  "tree-sitter": "0.25.2",
+  "tree-sitter-c-sharp": "0.23.5",
+  "tree-sitter-embedded-template": "0.25.0",
+  "tree-sitter-language-pack": "0.9.0",
+  "tree-sitter-yaml": "0.7.2",
+  "treesitter-chunker": "4.0.0",
+  "truststore": "0.10.4",
+  "typer": "0.27.2",
+  "typing-inspection": "0.4.4",
+  "typing_extensions": "4.16.0",
+  "tzdata": "2026.4",
+  "unicodedata2": "16.0.0",
+  "uri-template": "1.3.0",
+  "url-normalize": "3.0.0",
+  "urllib3": "2.8.0",
+  "uvicorn": "0.52.4",
+  "uvloop": "0.22.1",
+  "validators": "0.35.0",
+  "wasabi": "1.1.3",
+  "watchdog": "6.0.0",
+  "watchfiles": "1.2.0",
+  "weasel": "1.0.0",
+  "webcolors": "25.10.0",
+  "websockets": "16.1.1",
+  "wheel": "0.48.0",
+  "wrapt": "2.4.1",
+  "yarl": "1.25.1"
+ },
+ "appFiles": [],
+ "helpers": {
+  "python/atlas_ast_chunk_helpers_v1.py": {
+   "sha256": "c0c54b236acb7db0c055912056e5e58327c2c090646a7ee19ffc23e071ce4619",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/__init__.py": {
+   "sha256": "127cd95090f8484f75b5317f6d0e0aed012ad4f4a824b89f49e73befc94e1b2b",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/aligned_snapshot_experiment.py": {
+   "sha256": "e11ec5173d26766bfd4543812c8071acf1299a157e030ae8f6bc9fd6526436b2",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/aligned_snapshot_experiment_v2.py": {
+   "sha256": "63169e175a42bc7dfa5cb0eb02a98adf00a68926876838251e87998ae3f42bd4",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/ann_compare.py": {
+   "sha256": "b488ba00adf4469d503a92b6d13b6e5d929b48e28ce85d18dd93e365844186fe",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/cluster_softmax.py": {
+   "sha256": "1facb1bb57552bd776fe61224fc6b074bf4f766d9f5ebe6af46e37ea00a896d5",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/contextual_windows.py": {
+   "sha256": "628a50f5c7a7507fd830641abce5259594ff1a2b1c30e03c62d8b850cf737185",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/cugraph_ppr.py": {
+   "sha256": "946336c13da3b57c832d4d1f132e3ead143d2bafb020fdd30652a98c0a48d84d",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/cuvs_analytics.py": {
+   "sha256": "780468030ec7db988086c55cbb74094113e2d3f38a4ba7a137668bd743c5016c",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/determinism.py": {
+   "sha256": "65de51b9a13a3b31a35f5d3283f8671996bda7a1eb37a666c1817bd3e042d2cd",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/exact_semantic.py": {
+   "sha256": "51e691ffc0c55160abd4312ef187ac066ae7ec1a72f5bb2636c911a0fa4a398d",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/feature_alignment.py": {
+   "sha256": "71ec45c41aa7661a0dad7530db3632b8f1926d6655130668cdcb4f09c548bde0",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/gpu_memory.py": {
+   "sha256": "a81146e647698a335dee175eb079f26efb641ac7486106ccf4401914a37a9770",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/graph_programs.py": {
+   "sha256": "a15f2f517754b3e9b08a0e0448cfb064ac4a74ffc1a49f3fd24fbbb3c957d1ee",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/hypergraph_tensor.py": {
+   "sha256": "e20ae1fc68475e2b10035e7ac897de465ab2a7fc5389dbba85db40cc60f701df",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/interpolation.py": {
+   "sha256": "cb9548d1cb57157104102544f7807b512bb522afdb438613204d64baabc9953a",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/low_rank.py": {
+   "sha256": "b61603fd9e290dfc5ab8d51b01c390c6a6b9c7eddd2397e6eb4762668dafb825",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/model_topology.py": {
+   "sha256": "df5e28621799cfc6bf674b2ba95a333ed88c4c16061ac1d7b6846b6d16317338",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/moe_grouped_mm.py": {
+   "sha256": "f8dfcb7e8383edcac17159c8c8b70cee5641d45e614d00d9d678472521b356f9",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/nary_feature_propagation.py": {
+   "sha256": "c86d60d73888b2f459e18e085ea6e4ad43fb9a1588a863580b2ef4c6574006ad",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/neural_router.py": {
+   "sha256": "5accaa174dcc568777f552254b0bbf812cb34b349578466a317c6265cee7a00e",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/ordered_context.py": {
+   "sha256": "f450cb86d472716ba8fd1d7e67bb3299a25e9e8013ea0abf9b68c7ddedfb448c",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/qdrant_exact_alignment.py": {
+   "sha256": "8ebc4f5d7423e2d1f78e6e24741323c89e24c1d43ab2a1d742b50a43adb8e4b3",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/qdrant_scoped_ann.py": {
+   "sha256": "7eae6792d4839b2cdf10848fcf10811c746b2dd01a60fd4f110e984ea09259c6",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/rapids_matrix.py": {
+   "sha256": "29fbad4ed980c070a100399b48a41a785b649d423a42bdbf53e6784cb35d208e",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/representation_compare.py": {
+   "sha256": "10cb9eb57225624e79da06840e4e9c80696226bdc08d77a5e9b5ef3d5cb94d34",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/rff_transform.py": {
+   "sha256": "55ff4557d17db7b717c991c20bf2e094d8e19e4e1936ec6db6ce947e3178925e",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/semantic_snapshot_freeze.py": {
+   "sha256": "d6bf904239c1fa5d460fbb335e699f7cf1d0623cbd2acc2d3cf9ea37cdf23b2e",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/som.py": {
+   "sha256": "df2f0d83950b713181526af16b9f2fe84da406ee9d6a4a18c42db788a6fc28a6",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/sparse_relations.py": {
+   "sha256": "1e9ac52096a6a4061d6d538112fda7e801da857fb304b2fec484153dcd5c90da",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/spectral.py": {
+   "sha256": "e367701235423791e15ba9dc14315d5f6afdbfdafb92bd006a618a338b687426",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/topk_paginator.py": {
+   "sha256": "c327c4301635514a135ebb9002525a723500c101b71dcf245fa7a1ff0f7da0ce",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/torch_kernel_experiment.py": {
+   "sha256": "37177cd9827c011bf49609781d650d04707f1fc0d0364663b16960340ef03e8b",
+   "git": "COMMITTED"
+  },
+  "python/atlas_compute/typed_graph_runtime.py": {
+   "sha256": "7fbf0f533e44efda5f2ec8196a7f567939e7b24793d04d20f4c834317dc51b99",
+   "git": "COMMITTED"
+  },
+  "python/atlas_doc_coordinate.py": {
+   "sha256": "cf2e92d8ab6ce02289fb8484ebe522dec289eb68e2ff855b4e1afc177c0c6707",
+   "git": "COMMITTED"
+  },
+  "python/atlas_domain_candidate_helper_v1.py": {
+   "sha256": "cda42ac4887a158076300b835fb6a4059bd8ab13259e60eb39f67b30e8c316a5",
+   "git": "COMMITTED"
+  },
+  "python/atlas_domain_classifier_runtime.py": {
+   "sha256": "6813d718936d95601a92bba6944286abcb17c8a5899489c2b089cb2748c5b102",
+   "git": "COMMITTED"
+  },
+  "python/atlas_external_docs.py": {
+   "sha256": "433e6931d328d56e26a187e4e3ba4f4a1d5c178a9275371848f9d018df45819a",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/__init__.py": {
+   "sha256": "079506f697216aa044c638f4b769c4b3dd839b8a5ab8b7ace89297c10fdc22e8",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/contracts.py": {
+   "sha256": "85ac57808e20567eae2de30ab107bec23b976998c5fa25db871e1c4d6ee05011",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/cugraph_executor.py": {
+   "sha256": "0b532fea95e005a857abc083164e3dd333747f63748b420088081be1a909e92d",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/eg2_onnx_adapter_v1.py": {
+   "sha256": "571d136a3dee32a13696fcd16f14a60b8da1ce7faab9feb8c98ec79410cb63c6",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/graph_projection_manifest.py": {
+   "sha256": "a45cd70ff4ba97f01f9599cb26f5e700011dca15d0a139422ebb8ccd4527e4da",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/networkx_executor.py": {
+   "sha256": "45d232e98883c5f2bbe471c5901a3cbc1616844bb2fa19af0ef3d21f9aee4db6",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/obo_taxonomy_topk_helpers_v1.py": {
+   "sha256": "9e0a11dda96bcae05a15f35e81c67937aa8605f48104ed22bb006f89a965b63f",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/ollama_embed_adapter_v1.py": {
+   "sha256": "fa1d472157209759097503cf39231d7e19dc15e96d061504f617d7b0fa8cb283",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/packed_feature_block_v1.py": {
+   "sha256": "539d6b80a4ef1d1ec49a46d7d21b4b2e76f856a156472a8b81b53c95d3aaea09",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/pagerank_parity.py": {
+   "sha256": "3457920ead9ecaa250c7d69ad5426df5352dc35c771602495f991ba0328d34d7",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/ppr_parity.py": {
+   "sha256": "58905f94dd16d4f7e0c5f2e8a49c43b9419c05d9e0d3f46e4f743cde202f9e9c",
+   "git": "COMMITTED"
+  },
+  "python/atlas_graph_runtime/rank_metrics.py": {
+   "sha256": "dbebaada7932b175e2593fe8dba4c4e0fbf32f88da091fbc4cd5e10a85433e55",
+   "git": "COMMITTED"
+  },
+  "python/atlas_langextract_runtime.py": {
+   "sha256": "8110d7936813b6fdf6282720a937b75c08e2e474192a0cf9615379b0c4e20848",
+   "git": "COMMITTED"
+  },
+  "python/atlas_nlp_classification_helper_v1.py": {
+   "sha256": "e080a2802e0982df1bf8631de45ae540d5f0d0c3e568c0e3b133219184b50d23",
+   "git": "COMMITTED"
+  },
+  "python/atlas_oak_kernel.py": {
+   "sha256": "839fcbf851a4417f4f07efe5cdc93e9952d87a86b72d82d19b3e38b6ba202c34",
+   "git": "COMMITTED"
+  },
+  "python/atlas_public_url_guard_v1.py": {
+   "sha256": "f6a7113f3c469b27ea54eced9a59cf2d528c80c168f72cb7be97fea0a74dfa8c",
+   "git": "UNTRACKED"
+  },
+  "python/atlas_step1_pfb1_router_v1.py": {
+   "sha256": "1936f9a9be4b424541794761e2a859ea97d7834a2105134ae216c5f185d7642a",
+   "git": "COMMITTED"
+  },
+  "python/atlas_structural_provenance.py": {
+   "sha256": "802613adb54ba3ce9e224baa8b4e68bbbb2d4e808706694600419ea132aa6aaa",
+   "git": "COMMITTED"
+  },
+  "python/atlas_synthesis_context_graph.py": {
+   "sha256": "ee27d6bb6ffedf2086c6565f06ed51c8684074dda0cf2e2b4354c1443e181cdb",
+   "git": "COMMITTED"
+  },
+  "python/atlas_treesitter_span_compat.py": {
+   "sha256": "e60bb5f50f82b0725fcb6a52c9697ffe47263701f0d6055770600687938c0e2e",
+   "git": "COMMITTED"
+  },
+  "python/langextract/__init__.py": {
+   "sha256": "d250ee1b1ba2f0e7b10c38a61867c2d4b054092374beeee68f83e46198c8f203",
+   "git": "COMMITTED"
+  },
+  "python/langextract/data.py": {
+   "sha256": "bae39e89a072eb7ed4af2a530dcaa5032b39356eda42c02e3c4320f07931e40a",
+   "git": "COMMITTED"
+  },
+  "python/langextract/extract.py": {
+   "sha256": "6a2b55f1671d26c28a996c96c360ebedbccd4bfaf0f3b0115c7444e7dfe378d5",
+   "git": "COMMITTED"
+  },
+  "python/miniforge_nlp_sidecar.py": {
+   "sha256": "9773e073b2557ab5ea523a5a25a7dc3708eb7ea632ba20a9940b686e0c2b00fe",
+   "git": "MODIFIED"
+  },
+  "python/miniforge_nlp_sidecar_oak.py": {
+   "sha256": "bbcd0fbefe439960f11567b80252b9634f424aa89d1ef40deae953cce82b905c",
+   "git": "COMMITTED"
+  },
+  "python/miniforge_nlp_sidecar_v2.py": {
+   "sha256": "9fc4efe3f2d36e36810e029b5c738a6dbc6aa2b9dedd1b95890f562059eece81",
+   "git": "MODIFIED"
+  },
+  "python/oak_agent/__init__.py": {
+   "sha256": "75a06477864f2edd0a20db8f48160fa6b2cc32b9ee776fed6870833d4d13d595",
+   "git": "COMMITTED"
+  },
+  "python/oak_agent/grounded_nlp_fact_v1.py": {
+   "sha256": "341b3ed10a0076080addc73b2295a52a0a60eb3ca72c52a132b7189a4d66fc22",
+   "git": "COMMITTED"
+  },
+  "python/oak_agent/structured_contracts_v1.py": {
+   "sha256": "bcd6757207cbdef71969ab2c70dfc609692e6fd6f260cc6098b3246a03417962",
+   "git": "COMMITTED"
+  },
+  "python/parent_atlas_ontology/__init__.py": {
+   "sha256": "20aa3f349e785a255a8b6a598b1b6f247aa91e1d5943891337a55e413269bdce",
+   "git": "COMMITTED"
+  },
+  "python/parent_atlas_ontology/domain_mapping.py": {
+   "sha256": "67699ab12c28b5f6c6e852540e0d2fb87df162f0caf3d518a17fc1c34660cfd8",
+   "git": "COMMITTED"
+  },
+  "python/parent_atlas_ontology/oaklib_external_adapter.py": {
+   "sha256": "f04a12d5610f30c3782d1a83f878f89099abe567dbe13d0ee00873f7c704809e",
+   "git": "COMMITTED"
+  }
+ },
+ "routes": [
+  "/analyze",
+  "/ast/chunk",
+  "/capabilities",
+  "/classify",
+  "/domain/candidate/bind",
+  "/evidence/web",
+  "/extract",
+  "/extract/documentation-facts",
+  "/extract/file",
+  "/extract/web",
+  "/health",
+  "/oak/assertion/check",
+  "/oak/health",
+  "/oak/kernel",
+  "/oak/lookup",
+  "/oak/profile",
+  "/oak/profile-check",
+  "/oak/profile-check/capabilities",
+  "/oak/search",
+  "/oak/traverse",
+  "/ontology/oaklib/candidates",
+  "/ontology/oaklib/search",
+  "/pos",
+  "/step1/pack-pfb1",
+  "/step1/query-intent",
+  "/synthesis/context-graph"
+ ],
+ "helperImports": {
+  "atlas_ast_chunk_helpers_v1": "OK",
+  "atlas_compute": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.aligned_snapshot_experiment": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.aligned_snapshot_experiment_v2": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.ann_compare": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.cluster_softmax": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.contextual_windows": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.cugraph_ppr": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.cuvs_analytics": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.determinism": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.exact_semantic": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.feature_alignment": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.gpu_memory": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.graph_programs": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.hypergraph_tensor": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.interpolation": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.low_rank": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.model_topology": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.moe_grouped_mm": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.nary_feature_propagation": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.neural_router": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.ordered_context": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.qdrant_exact_alignment": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.qdrant_scoped_ann": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.rapids_matrix": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.representation_compare": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.rff_transform": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.semantic_snapshot_freeze": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.som": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.sparse_relations": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.spectral": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.topk_paginator": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.torch_kernel_experiment": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_compute.typed_graph_runtime": "ModuleNotFoundError: No module named 'torch'",
+  "atlas_doc_coordinate": "OK",
+  "atlas_domain_candidate_helper_v1": "OK",
+  "atlas_domain_classifier_runtime": "OK",
+  "atlas_external_docs": "OK",
+  "atlas_graph_runtime": "OK",
+  "atlas_graph_runtime.contracts": "OK",
+  "atlas_graph_runtime.cugraph_executor": "OK",
+  "atlas_graph_runtime.eg2_onnx_adapter_v1": "OK",
+  "atlas_graph_runtime.graph_projection_manifest": "OK",
+  "atlas_graph_runtime.networkx_executor": "OK",
+  "atlas_graph_runtime.obo_taxonomy_topk_helpers_v1": "OK",
+  "atlas_graph_runtime.ollama_embed_adapter_v1": "OK",
+  "atlas_graph_runtime.packed_feature_block_v1": "OK",
+  "atlas_graph_runtime.pagerank_parity": "OK",
+  "atlas_graph_runtime.ppr_parity": "OK",
+  "atlas_graph_runtime.rank_metrics": "OK",
+  "atlas_langextract_runtime": "OK",
+  "atlas_nlp_classification_helper_v1": "OK",
+  "atlas_oak_kernel": "OK",
+  "atlas_public_url_guard_v1": "OK",
+  "atlas_step1_pfb1_router_v1": "OK",
+  "atlas_structural_provenance": "OK",
+  "atlas_synthesis_context_graph": "OK",
+  "atlas_treesitter_span_compat": "OK",
+  "langextract": "OK",
+  "langextract.data": "OK",
+  "langextract.extract": "OK",
+  "miniforge_nlp_sidecar": "OK",
+  "miniforge_nlp_sidecar_oak": "OK",
+  "miniforge_nlp_sidecar_v2": "OK",
+  "oak_agent": "OK",
+  "oak_agent.grounded_nlp_fact_v1": "OK",
+  "oak_agent.structured_contracts_v1": "OK",
+  "parent_atlas_ontology": "OK",
+  "parent_atlas_ontology.domain_mapping": "OK",
+  "parent_atlas_ontology.oaklib_external_adapter": "OK"
+ },
+ "behaviour": {
+  "entity_pagerank_backend": "networkx",
+  "entity_pagerank": {
+   "a": 0.387789443,
+   "b": 0.214810513,
+   "c": 0.397400044
+  },
+  "ast_grep_matches": 1,
+  "tree_sitter_root": "module",
+  "langextract_resolves_to": "/usr/local/lib/python3.13/site-packages/langextract/__init__.py"
+ }
+}

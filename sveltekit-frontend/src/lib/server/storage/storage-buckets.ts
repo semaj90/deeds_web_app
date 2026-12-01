@@ -2,6 +2,7 @@
  * Purpose-specific SeaweedFS bucket resolution.
  *
  * - evidence: original legal uploads. Read by the document processor, which accepts only legal-evidence.
+ * - parentAtlasCorpus: public coding/workstation source captures; never private legal evidence.
  * - artifacts: derived assets (Atlas backups, XGBoost artifacts, scene binaries).
  * - legalCorpus: primary general legal corpus repository.
  * - federalLaw: federal statutory, regulatory, and supreme court case law.
@@ -14,6 +15,7 @@
 import { z } from 'zod';
 
 export const EVIDENCE_BUCKET = 'legal-evidence' as const;
+export const PARENT_ATLAS_CORPUS_BUCKET = 'parent-atlas-corpus' as const;
 export const ARTIFACTS_BUCKET = 'atlas-artifacts' as const;
 export const LEGAL_CORPUS_BUCKET = 'legal-corpus' as const;
 export const FEDERAL_LAW_BUCKET = 'federal-law' as const;
@@ -31,6 +33,7 @@ const optionalBucketName = z.preprocess(
 
 const storageEnv = z.object({
 	SEAWEED_EVIDENCE_BUCKET: optionalBucketName,
+	SEAWEED_PARENT_ATLAS_CORPUS_BUCKET: optionalBucketName,
 	SEAWEED_ARTIFACTS_BUCKET: optionalBucketName,
 	SEAWEED_LEGAL_CORPUS_BUCKET: optionalBucketName,
 	SEAWEED_FEDERAL_LAW_BUCKET: optionalBucketName,
@@ -42,20 +45,21 @@ const storageEnv = z.object({
 export function resolveStorageBuckets(env: Record<string, string | undefined>) {
 	const parsed = storageEnv.parse(env);
 	const evidence = parsed.SEAWEED_EVIDENCE_BUCKET ?? EVIDENCE_BUCKET;
+	const parentAtlasCorpus = parsed.SEAWEED_PARENT_ATLAS_CORPUS_BUCKET ?? PARENT_ATLAS_CORPUS_BUCKET;
 	const artifacts = parsed.SEAWEED_ARTIFACTS_BUCKET ?? ARTIFACTS_BUCKET;
 	const legalCorpus = parsed.SEAWEED_LEGAL_CORPUS_BUCKET ?? LEGAL_CORPUS_BUCKET;
 	const federalLaw = parsed.SEAWEED_FEDERAL_LAW_BUCKET ?? FEDERAL_LAW_BUCKET;
 	const stateLaw = parsed.SEAWEED_STATE_LAW_BUCKET ?? STATE_LAW_BUCKET;
 	const localLaw = parsed.SEAWEED_LOCAL_LAW_BUCKET ?? LOCAL_LAW_BUCKET;
 
-	const all = [evidence, artifacts, legalCorpus, federalLaw, stateLaw, localLaw];
+	const all = [evidence, parentAtlasCorpus, artifacts, legalCorpus, federalLaw, stateLaw, localLaw];
 	const unique = new Set(all);
 	if (unique.size !== all.length) {
 		throw new Error(
-			'STORAGE_BUCKET_COLLISION: All storage buckets (evidence, artifacts, legal-corpus, federal-law, state-law, local-law) must be distinct'
+			'STORAGE_BUCKET_COLLISION: All storage buckets (evidence, parent-atlas-corpus, artifacts, legal-corpus, federal-law, state-law, local-law) must be distinct'
 		);
 	}
-	return { evidence, artifacts, legalCorpus, federalLaw, stateLaw, localLaw } as const;
+	return { evidence, parentAtlasCorpus, artifacts, legalCorpus, federalLaw, stateLaw, localLaw } as const;
 }
 
 export const storageBuckets = resolveStorageBuckets(process.env);
@@ -64,6 +68,13 @@ export const storageBuckets = resolveStorageBuckets(process.env);
 export function assertEvidenceBucket(bucket: string): void {
 	if (bucket !== storageBuckets.evidence) {
 		throw new Error(`EVIDENCE_BUCKET_MISMATCH: expected ${storageBuckets.evidence}, got ${bucket}`);
+	}
+}
+
+/** Guard for public Parent Atlas coding/workstation captures; never case evidence or public-law corpus. */
+export function assertParentAtlasCorpusBucket(bucket: string): void {
+	if (bucket !== storageBuckets.parentAtlasCorpus) {
+		throw new Error(`PARENT_ATLAS_CORPUS_BUCKET_MISMATCH: expected ${storageBuckets.parentAtlasCorpus}, got ${bucket}`);
 	}
 }
 

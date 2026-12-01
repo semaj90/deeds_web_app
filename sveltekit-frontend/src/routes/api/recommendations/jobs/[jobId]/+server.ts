@@ -36,6 +36,15 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 		const job = JSON.parse(jobData);
 
+		// Only the creator may read a job. Same response as a missing job, so IDs are not disclosed.
+		if (String(job.userId ?? '') !== String(locals.user.id)) {
+			return json({
+				success: false,
+				error: 'Job not found or expired',
+				status: 'not_found'
+			}, { status: 404 });
+		}
+
 		if (job.status === 'processing') {
 			return json({
 				success: true,

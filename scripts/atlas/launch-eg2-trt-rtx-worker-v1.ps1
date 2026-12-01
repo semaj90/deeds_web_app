@@ -13,6 +13,16 @@ param(
   [int]$MinFreeVramMiB = 2500,
   # Must match the owner recorded in the shared GPU lease issued by the existing lifecycle owner.
   [string]$GpuLeaseOwner = '',
+  # Context is a ceiling, not a target. The batch builder uses actual token counts to form
+  # consecutive microbatches under MaxPaddedTokens; non-512 settings require a new representation ID.
+  [ValidateSet(512, 1024, 2048, 4096, 8192)]
+  [int]$ContextTokens = 512,
+  [ValidateRange(1, 8)]
+  [int]$BatchSize = 8,
+  [ValidateRange(512, 65536)]
+  [int]$MaxPaddedTokens = 4096,
+  [ValidateRange(2048, 65536)]
+  [int]$MaxChars = 8192,
   # Run the preflight and print settings without starting the worker or running inference.
   [switch]$ValidateOnly
 )
@@ -20,10 +30,15 @@ param(
 # Text-only EG2 lane: Python TensorRT-RTX wheel in .venv-eg2-gpu. It is separate from the in-app
 # onnxruntime-node (CPU) multimodal adapter and from the CPU q8 container on :8094.
 # A matching lease from the shared GPU lifecycle owner is required before the worker can start.
-# EmbeddingGemma 2 supports longer inputs, but this profile is fixed at 512 tokens: the EG2 builder
-# requires 512, and a different limit changes some vectors, so it needs a new recipe revision and proof.
-$ContextTokens = 512
-$BatchSize = 8
+# 512 remains the qualified default. Longer profiles change truncation identity and need a separate
+# representation ID plus GPU shape/memory qualification before they can be used for indexing.
+$ContextTokens = [Math]::Min(8192, $ContextTokens)
+if ($MaxPaddedTokens -lt $ContextTokens) {
+	throw "REFUSED: MaxPaddedTokens must fit at least one maximum-length input ($ContextTokens)"
+}
+if ($MaxChars -lt ($ContextTokens * 4)) {
+  throw "REFUSED: MaxChars must be at least four times ContextTokens ($($ContextTokens * 4)) so long inputs are not character-capped before tokenization"
+}
 $EnvironmentPath = '.venv-eg2-gpu\Scripts\python.exe'
 
 $ErrorActionPreference = 'Stop'
@@ -76,6 +91,10 @@ try {
 $leaseSummaryJson = & node --input-type=module -e $leaseValidator $gpuLeasePath $GpuLeaseOwner
 if ($LASTEXITCODE -ne 0) { throw "REFUSED: EG2_GPU_LEASE_INVALID $leaseSummaryJson" }
 $leaseSummary = $leaseSummaryJson | ConvertFrom-Json
+$gpuIdentity = (& nvidia-smi --query-gpu=uuid --format=csv,noheader,nounits | Select-Object -First 1).Trim()
+if ([string]::IsNullOrWhiteSpace($gpuIdentity) -or $gpuIdentity -ne $leaseSummary.gpuIdentity) {
+  throw 'REFUSED: EG2_GPU_IDENTITY_MISMATCH'
+}
 
 # 6. GPU memory floor (read-only query; lease is independently required above)
 $freeText = (& nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | Select-Object -First 1)
@@ -91,10 +110,10 @@ foreach ($name in 'GEMMA2_MULTIMODAL_TRT_RTX_ENABLED', 'GEMMA2_MULTIMODAL_RPC_TO
   Remove-Item "Env:$name" -ErrorAction SilentlyContinue
 }
 
-# Memory limits: one session, batch 8, at most 8 x 512 padded tokens per request.
+# One session. Adaptive client batches remain within the configured padded-token budget.
 $env:GEMMA2_MAX_BATCH = "$BatchSize"
-$env:GEMMA2_MAX_PADDED_TOKENS = "$($BatchSize * $ContextTokens)"
-$env:GEMMA2_MAX_CHARS = '8000'
+$env:GEMMA2_MAX_PADDED_TOKENS = "$MaxPaddedTokens"
+$env:GEMMA2_MAX_CHARS = "$MaxChars"
 $env:GEMMA2_REJECT_OVER_CONTEXT = '0'
 $env:ORT_INTRA_THREADS = '4'
 
@@ -110,8 +129,13 @@ $env:ORT_WORKERS = '1'
 $env:GEMMA2_REPORT_ARTIFACT_HASHES = '1'
 $env:ORT_TRT_CACHE_DIR = Join-Path $root '.tmp\review\eg2-rtx-ep-context-20261127\trt_cache'
 $env:ORT_PROFILE_PREFIX = Join-Path $profileDir 'prof'
+$env:ATLAS_GPU_LEASE_PATH = $gpuLeasePath
+$env:ATLAS_GPU_LEASE_ID = [string]$leaseSummary.leaseId
+$env:ATLAS_GPU_LEASE_GENERATION = [string]$leaseSummary.generation
+$env:ATLAS_GPU_IDENTITY = [string]$leaseSummary.gpuIdentity
+$env:ATLAS_EG2_WORKER_INSTANCE_ID = [string]$leaseSummary.workerInstanceId
 
-$summary = "receipt_ok artifacts_ok lease_owner=$($leaseSummary.owner) lease_granted_at=$($leaseSummary.grantedAt) wheel_ort=[$wheel] context_tokens=$ContextTokens max_batch=$BatchSize max_padded_tokens=$($env:GEMMA2_MAX_PADDED_TOKENS) free_vram_mib=$freeVramMiB floor_mib=$MinFreeVramMiB"
+$summary = "receipt_ok artifacts_ok lease_owner=$($leaseSummary.owner) lease_id=$($leaseSummary.leaseId) generation=$($leaseSummary.generation) lease_expires_at=$($leaseSummary.expiresAt) worker_instance=$($leaseSummary.workerInstanceId) gpu_identity=$gpuIdentity wheel_ort=[$wheel] context_tokens=$ContextTokens max_batch=$BatchSize max_padded_tokens=$($env:GEMMA2_MAX_PADDED_TOKENS) free_vram_mib=$freeVramMiB floor_mib=$MinFreeVramMiB"
 if ($ValidateOnly) {
   Write-Output "VALIDATE_ONLY $summary worker_started=false"
   return

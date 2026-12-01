@@ -13,6 +13,8 @@ vi.mock('$lib/server/env.server.js', () => ({ ENV: { REDIS_URL: 'redis://test' }
 vi.mock('ioredis', () => ({
   Redis: class FakeRedis {
     constructor(_url?: string, _opts?: unknown) { /* no-op */ }
+    on(_event: string, _listener: (...args: unknown[]) => void) { return this; }
+    duplicate(_opts?: unknown) { return new FakeRedis(); }
     quit = vi.fn(async () => 'OK');
     ping = vi.fn(async () => 'PONG');
   },

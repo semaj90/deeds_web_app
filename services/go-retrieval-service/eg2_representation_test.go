@@ -21,6 +21,11 @@ func TestResolveRepresentationEG2(t *testing.T) {
 	if id2 != "embeddinggemma2-trt-rtx-code-retrieval-doc-v1" || !entry2.queryEncoder || reason2 != "" {
 		t.Fatalf("unexpected EG2 TRT-RTX resolution: id=%s entry=%+v reason=%s", id2, entry2, reason2)
 	}
+
+	id3, entry3, reason3 := resolveRepresentation("semantic_768_eg2_trt_rtx_v1")
+	if id3 != defaultRepresentationID || !entry3.queryEncoder || !isEmbeddingGemma2RepresentationID("semantic_768_eg2_trt_rtx_v1") || reason3 != "REPRESENTATION_NOT_QUERY_EXECUTABLE:semantic_768_eg2_trt_rtx_v1" {
+		t.Fatalf("stored EG2 identity must be recognized and fail closed: id=%s entry=%+v reason=%s", id3, entry3, reason3)
+	}
 }
 
 func TestHTTPCodebaseSearchRejectsUnboundSourceScope(t *testing.T) {
@@ -48,6 +53,18 @@ func TestHTTPCodebaseSearchDoesNotFallBackForProjectionRequest(t *testing.T) {
 	s.httpSearchCodebase(res, req)
 	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "EG2_MRL_EXECUTION_UNAVAILABLE") {
 		t.Fatalf("projection request must not use the legacy reader, got %d %s", res.Code, res.Body.String())
+	}
+}
+
+func TestHTTPCodebaseSearchRejectsUnqualifiedStoredEG2Representation(t *testing.T) {
+	s := &retrievalServer{}
+	req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(
+		`{"query":"needle","representation_id":"semantic_768_eg2_trt_rtx_v1"}`,
+	))
+	res := httptest.NewRecorder()
+	s.httpSearchCodebase(res, req)
+	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "EG2_QUERY_REPRESENTATION_UNAVAILABLE") {
+		t.Fatalf("unqualified stored EG2 rows must not fall through to semantic_768, got %d %s", res.Code, res.Body.String())
 	}
 }
 

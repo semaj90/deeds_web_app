@@ -14,6 +14,7 @@ import {
 } from '../registry.js';
 import { resolveLlamaInferenceTarget } from '$lib/server/llm/runtime-contract.js';
 import { langextractFetch } from '$lib/server/langextract-client.js';
+import { fetchPublicUrl } from '../../security/public-fetch.js';
 
 interface ExtractedEntity {
   type: string;
@@ -103,7 +104,8 @@ JSON:`;
 async function fetchDocumentContent(url: string, textRef: string): Promise<string> {
   // If textRef is a URL, fetch content
   if (textRef.startsWith('http')) {
-    const response = await fetch(textRef);
+    // textRef comes from an API request: public addresses only.
+    const response = await fetchPublicUrl(textRef);
     if (response.ok) {
       return await response.text();
     }

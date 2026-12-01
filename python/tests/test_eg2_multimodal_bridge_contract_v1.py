@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import runpy
 import hashlib
+import json
 import queue
 import struct
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -50,6 +52,49 @@ def test_worker_contract_requires_messagepack_dependency_for_binary_packets() ->
     packet = struct.pack("<4sBBI", b"ARPC", 1, 1, len(body)) + body + hashlib.sha256(body).digest()
     with pytest.raises(RuntimeError, match="RPC_MSGPACK_CODEC_UNAVAILABLE"):
         codec.decode_rpc_packet_v1(packet)
+
+
+def test_gpu_worker_lease_binding_rechecks_generation_expiry_and_worker(monkeypatch, tmp_path) -> None:
+    now = datetime.now(timezone.utc)
+    lease = {
+        "schema": "atlas.gpu-vram-lease.v1",
+        "status": "GPU_LEASE_GRANTED",
+        "owner": "eg2-index-task",
+        "admissionState": "VERIFIED_STOPPED",
+        "freeMiBAtGrant": 6200,
+        "minFreeMiB": 2000,
+        "grantedAt": (now - timedelta(minutes=1)).isoformat(),
+        "expiresAt": (now + timedelta(minutes=30)).isoformat(),
+        "leaseId": "a" * 32,
+        "generation": 7,
+        "gpuIdentity": "GPU-01234567-89ab-cdef-0123-456789abcdef",
+        "workerInstanceId": "b" * 32,
+    }
+    lease_path = tmp_path / "gpu-vram-lease.json"
+    lease_path.write_text(json.dumps(lease), encoding="utf-8")
+    validator_globals = MODULE["validate_gpu_lease_binding_v1"].__globals__
+    for name, value in {
+        "ORT_PROVIDER_MODE": "trt_rtx",
+        "GPU_LEASE_PATH": lease_path,
+        "GPU_LEASE_ID": lease["leaseId"],
+        "GPU_LEASE_GENERATION": str(lease["generation"]),
+        "GPU_IDENTITY": lease["gpuIdentity"],
+        "INSTANCE_ID": lease["workerInstanceId"],
+    }.items():
+        monkeypatch.setitem(validator_globals, name, value)
+
+    assert MODULE["validate_gpu_lease_binding_v1"]()["leaseId"] == lease["leaseId"]
+
+    lease["status"] = "LEASE_RELEASED"
+    lease_path.write_text(json.dumps(lease), encoding="utf-8")
+    with pytest.raises(ValueError, match="GPU_LEASE_NOT_ACTIVE"):
+        MODULE["validate_gpu_lease_binding_v1"]()
+
+    lease["status"] = "GPU_LEASE_GRANTED"
+    lease["expiresAt"] = (now - timedelta(seconds=1)).isoformat()
+    lease_path.write_text(json.dumps(lease), encoding="utf-8")
+    with pytest.raises(ValueError, match="GPU_LEASE_EXPIRED"):
+        MODULE["validate_gpu_lease_binding_v1"]()
 
 
 def test_messagepack_rpc_roundtrip_preserves_tensor_bytes_when_installed() -> None:

@@ -1,4 +1,4 @@
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { getValkeyPublisher, getValkeySubscriber } from '$lib/server/cache/valkey-client.js';
 import {
   parseEventFabricMessage,

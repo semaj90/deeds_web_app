@@ -2,7 +2,8 @@
 """
 prove_cudf_pylibcudf_dlpack_msgpack_bitset_nibble_v1.py
 -------------------------------------------------------
-End-to-end Gap A + Binary Codec Alignment Proof (WSL2 `atlas-rapids-cu13` & CPU fallback):
+CPU-reference replay for Gap A + binary codec alignment. The historical GPU receipt is preserved;
+this CLI never dispatches GPU work. A GPU replay must be called by the existing lease-bound executor.
 
 1. MessagePack (`msgpack` integer-tagged `0..29` compact envelope) <-> PostgreSQL `BYTEA` (`\\x...` wire hex & 4-byte `varlena` prefix check):
    - Mirrors `sveltekit-frontend/src/lib/server/serialization/packet-msgpack-codec.ts` (`PacketMsgpackTags`).
@@ -13,13 +14,14 @@ End-to-end Gap A + Binary Codec Alignment Proof (WSL2 `atlas-rapids-cu13` & CPU 
    - Verifies SHA-256 payload digest, Jaccard similarity (`|A ∩ B| / |A ∪ B|`), and PostgreSQL `BYTEA` round-trip.
 3. 4-Bit Nibble Packing (`uint8` = `[high_nibble_lut_code_4bit (1..17 clamped 1..15) | low_nibble_mbvh4_child_mask_4bit (0b0000..0b1111)]`):
    - Packs pairs of 4-bit `.okf` taxonomy LUT codes + 4-bit MBVH4 child traversal bitmasks into single bytes, and verifies UUIDv5 (`0x5`) / UUIDv7 (`0x7`) version nibble extraction.
-4. Gap A — Zero-Copy Apache Arrow `mmap[]` -> `cudf.DataFrame.from_arrow()` + `pylibcudf.Table.from_arrow()` / `pylibcudf.sorting.sort_by_key()` -> DLPack (`to_dlpack()` -> `torch.from_dlpack()`) -> PyTorch (`cuda:0`) & XGBoost (`cuda:0` `QuantileDMatrix` / `inplace_predict`):
-   - Enforces the mandatory WSL2 `import torch` BEFORE `import cudf, pylibcudf` ordering rule.
-   - Proves GPU-native `pylibcudf` key-sorting by `tupleProjectionOrdinal`, zero-copy DLPack GPU pointer sharing (`data_ptr()` equality between `cudf` and `torch.cuda.FloatTensor`), and `cuda:0` XGBoost inference.
+4. Gap A CPU reference — reads the already-hashed Arrow fixtures and runs CPU codec/scoring checks.
+   - The retained historical GPU run remains separate evidence; this CLI does not establish cuDF,
+     pylibcudf sorting, DLPack pointer sharing, or CUDA execution.
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import struct
@@ -71,14 +73,13 @@ from prove_oaklib_ontology_tuple_to_pytorch_loading_v1 import (  # noqa: E402
     NUMERIC_FEATURE_COLUMNS,
     SYMBOLIC_ARROW_PATH,
     AtlasOntologyTupleScorer,
-    run_proof as run_base_tuple_proof,
 )
 
-RECEIPT_PATH = (
+BASE_TUPLE_RECEIPT_PATH = (
     REPO_ROOT
     / "docs"
     / "reports"
-    / "cudf-pylibcudf-dlpack-msgpack-bitset-nibble-receipt-v1.json"
+    / "oaklib-ontology-tuple-to-pytorch-loading-receipt-v1.json"
 )
 
 # ---------------------------------------------------------------------------
@@ -431,11 +432,33 @@ def extract_uuid_version_and_variant_nibbles(uuid_str: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 4. Gap A: Arrow `mmap[]` -> `cudf` + `pylibcudf` -> DLPack -> PyTorch & XGBoost
 # ---------------------------------------------------------------------------
-def run_gap_a_and_binary_codecs_proof() -> dict[str, Any]:
+def run_gap_a_and_binary_codecs_proof(
+    receipt_path: Path,
+    *,
+    cpu_only: bool = True,
+) -> dict[str, Any]:
+    receipt_path = Path(receipt_path).resolve()
+    if receipt_path.exists():
+        raise FileExistsError(f"RECEIPT_ALREADY_EXISTS:{receipt_path}")
+    if not cpu_only:
+        raise RuntimeError("GPU_PROOF_REQUIRES_EXISTING_LEASE_BOUND_EXECUTOR")
     t0 = time.perf_counter()
 
-    # Ensure base tuple Arrow files exist
-    base_receipt = run_base_tuple_proof()
+    # Reuse the existing immutable fixture outputs. The older base proof writes
+    # fixed .tmp/docs paths, so rerunning it here would overwrite historical evidence.
+    if not BASE_TUPLE_RECEIPT_PATH.is_file():
+        raise FileNotFoundError(f"BASE_TUPLE_RECEIPT_MISSING:{BASE_TUPLE_RECEIPT_PATH}")
+    base_receipt = json.loads(BASE_TUPLE_RECEIPT_PATH.read_text(encoding="utf-8"))
+    for key, artifact_path in (
+        ("symbolicArrowArtifact", SYMBOLIC_ARROW_PATH),
+        ("numericArrowMmapArtifact", NUMERIC_ARROW_PATH),
+    ):
+        expected = base_receipt.get(key, {}).get("sha256", "").removeprefix("sha256:")
+        if not artifact_path.is_file() or not expected:
+            raise FileNotFoundError(f"BASE_ARROW_ARTIFACT_MISSING_OR_UNHASHED:{key}")
+        actual = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+        if actual != expected:
+            raise ValueError(f"BASE_ARROW_ARTIFACT_HASH_MISMATCH:{key}")
 
     # --- A. MessagePack + PostgreSQL BYTEA proof ---
     latent_64_vec = np.linspace(-0.5, 0.5, 64, dtype=np.float32).tolist()
@@ -521,7 +544,7 @@ def run_gap_a_and_binary_codecs_proof() -> dict[str, Any]:
         "cudaDeviceName": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
     }
 
-    if CUDF_AVAILABLE and torch.cuda.is_available():
+    if not cpu_only and CUDF_AVAILABLE and torch.cuda.is_available():
         # 1. Load Arrow table directly into GPU via `cudf.DataFrame.from_arrow`
         gdf_num = cudf.DataFrame.from_arrow(arrow_numeric_table)
         # Load flat scalar columns of symbolic Arrow table into cuDF as well
@@ -606,6 +629,9 @@ def run_gap_a_and_binary_codecs_proof() -> dict[str, Any]:
                 "cudfFirstColDevicePtr": hex(cudf_col_device_ptr),
                 "torchDlpackDevicePtr": hex(torch_col_device_ptr),
                 "zeroCopyGpuPointerShared": zero_copy_gpu_ptr_shared,
+                "cudfSortExecuted": True,
+                "dlpackExecuted": True,
+                "gpuKernelsProven": True,
                 "pytorchCudaScores": [round(float(v), 6) for v in gpu_scores.cpu().tolist()],
                 "xgboostCudaPreds": [round(float(v), 6) for v in xgb_gpu_preds.tolist()],
             }
@@ -617,7 +643,7 @@ def run_gap_a_and_binary_codecs_proof() -> dict[str, Any]:
             for c in NUMERIC_FEATURE_COLUMNS
         ]
         cpu_matrix = torch.tensor(np.column_stack(np_cols), dtype=torch.float32)
-        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+        device = "cpu" if cpu_only else ("cuda:0" if torch.cuda.is_available() else "cpu")
         scorer = AtlasOntologyTupleScorer(in_features=6, hidden_dim=8).to(device)
         scorer.eval()
         with torch.no_grad():
@@ -640,10 +666,13 @@ def run_gap_a_and_binary_codecs_proof() -> dict[str, Any]:
         xgb_preds = booster.predict(dtrain_cpu)
         cudf_dlpack_proof.update(
             {
-                "executionBackend": f"CPU_PYARROW_FALLBACK_{device.upper()}",
+                "executionBackend": "CPU_PYARROW_REFERENCE" if cpu_only else f"CPU_PYARROW_FALLBACK_{device.upper()}",
                 "dlpackTensorDevice": device,
                 "dlpackTensorShape": list(cpu_matrix.shape),
                 "zeroCopyGpuPointerShared": False,
+                "cudfSortExecuted": False,
+                "dlpackExecuted": False,
+                "gpuKernelsProven": False,
                 "pytorchCudaScores": [round(float(v), 6) for v in scores.cpu().tolist()],
                 "xgboostCudaPreds": [round(float(v), 6) for v in xgb_preds.tolist()],
             }
@@ -691,15 +720,42 @@ def run_gap_a_and_binary_codecs_proof() -> dict[str, Any]:
         },
         "gapACudfPylibcudfDlpackProof": cudf_dlpack_proof,
         "baseTupleReceiptRef": base_receipt["schema"],
+        "baseTupleReceiptPath": BASE_TUPLE_RECEIPT_PATH.relative_to(REPO_ROOT).as_posix(),
+        "baseTupleReceiptSha256": "sha256:" + hashlib.sha256(BASE_TUPLE_RECEIPT_PATH.read_bytes()).hexdigest(),
+        "baseTupleArrowSha256": {
+            "symbolic": base_receipt["symbolicArrowArtifact"]["sha256"],
+            "numeric": base_receipt["numericArrowMmapArtifact"]["sha256"],
+        },
     }
 
-    RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    receipt_path.parent.mkdir(parents=True, exist_ok=True)
+    receipt["receiptPath"] = receipt_path.relative_to(REPO_ROOT).as_posix()
+    with receipt_path.open("x", encoding="utf-8", newline="\n") as output:
+        output.write(json.dumps(receipt, indent=2) + "\n")
     return receipt
 
 
 if __name__ == "__main__":
-    out = run_gap_a_and_binary_codecs_proof()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", required=True, help="new run-scoped receipt path under .tmp/review")
+    parser.add_argument(
+        "--backend",
+        choices=("cpu-reference",),
+        default="cpu-reference",
+        help="This CLI is a CPU reference only; GPU proofs require the governed lease-owning executor.",
+    )
+    args = parser.parse_args()
+    output_path = Path(args.out).resolve()
+    try:
+        output_path.relative_to((REPO_ROOT / ".tmp" / "review").resolve())
+    except ValueError:
+        parser.error("--out must be inside the repository .tmp/review directory")
+    if output_path.exists():
+        parser.error("--out already exists; use a new run-scoped path")
+    out = run_gap_a_and_binary_codecs_proof(
+        output_path,
+        cpu_only=True,
+    )
     print(
         json.dumps(
             {
@@ -711,7 +767,7 @@ if __name__ == "__main__":
                 "msgpackCompressionRatio": out["msgpackByteaProof"]["compressionRatio"],
                 "bitsetTotalBytes": out["alignedBitsetAndSparseRoutingProof"]["totalByteLength"],
                 "nibblePackedHex": out["nibbleEncodingProof"]["packedHex"],
-                "ReceiptPath": str(RECEIPT_PATH.relative_to(REPO_ROOT)).replace("\\", "/"),
+                "ReceiptPath": output_path.relative_to(REPO_ROOT).as_posix(),
             },
             indent=2,
         )

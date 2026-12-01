@@ -12,7 +12,7 @@
 
 import { db } from '$lib/server/db/client.js';
 import { atlasPackets } from '$lib/server/db/schema-postgres.js';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { eq, inArray } from 'drizzle-orm';
 import type { SemanticLoopConfig } from '$lib/server/semantic-loop/semantic-loop-types.js';
 

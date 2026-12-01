@@ -95,7 +95,7 @@ async function main() {
     // Step 1: Verify Gemma4 service
     console.log('Step 1: Verifying Gemma4 service...');
     const modelsResponse = await fetch(`${GEMMA4_URL}/models`, {
-      timeout: 5000,
+      signal: AbortSignal.timeout(5000),
     }).catch((err) => {
       console.error(`✗ Gemma4 unavailable at ${GEMMA4_URL}`);
       console.error(err.message);

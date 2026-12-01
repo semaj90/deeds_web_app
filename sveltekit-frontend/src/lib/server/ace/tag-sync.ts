@@ -8,6 +8,7 @@ import { pgRows } from '$lib/server/db/client';
 import { sql } from 'drizzle-orm';
 import type { GeneratedTag } from './types.js';
 import { traceCouchDB, traceDB, traceVectorSearch } from '$lib/server/observability/langfuse.js';
+import { requireDocumentEmbeddingV1 } from '$lib/server/workers/document-embedding-guard.js';
 
 // ── Mirror a tag to all 3 stores ──────────────────────────────────────
 
@@ -40,7 +41,15 @@ export async function mirrorTags(
 	let failed = 0;
 
 	for (const tag of tags) {
-		const embedding = embeddings.get(tag.label) ?? new Array(768).fill(0);
+		// Fail closed: without a usable embedding nothing is written to any store, so a stored
+		// vector can never be replaced by a placeholder.
+		let embedding: number[];
+		try {
+			embedding = requireDocumentEmbeddingV1(embeddings.get(tag.label));
+		} catch {
+			failed++;
+			continue;
+		}
 		const result = await mirrorTag(tag, documentId, embedding);
 		if (result.pgvector || result.qdrant || result.couchdb) {
 			mirrored++;

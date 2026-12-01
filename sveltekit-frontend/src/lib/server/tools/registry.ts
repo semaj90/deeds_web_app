@@ -15,6 +15,9 @@ import { SERVER_CHAT_MODEL } from '$lib/ai/model-ids.js';
 // Generated Types from JSON Schemas
 // ============================================================================
 
+// Collection names are placed in a Qdrant URL path. "/", "?" or "#" would redirect the request to another endpoint.
+export const CollectionNameSchema = z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/, 'Invalid collection name');
+
 // scan_repo types
 export const ScanRepoPatternSchema = z.object({
   pattern: z.string().min(1),
@@ -65,7 +68,7 @@ export type LangExtractBatchRequest = z.infer<typeof LangExtractBatchRequestSche
 // cluster_tag types
 export const ClusterTagRequestSchema = z.object({
   run_id: z.string().min(8),
-  collection: z.string().min(1),
+  collection: CollectionNameSchema,
   dimensions: z.number().min(8).max(4096).default(768),
   algorithm: z.enum(['dbscan', 'hdbscan', 'kmeans', 'som']).default('hdbscan'),
   options: z.object({
@@ -89,7 +92,7 @@ export const KBSearchRequestSchema = z.object({
   run_id: z.string().min(8),
   query: z.string().min(1).max(10000),
   embedding: z.array(z.number()).min(8).max(4096).optional(),
-  collections: z.array(z.string()).default(['ace_errors', 'legal_docs']),
+  collections: z.array(CollectionNameSchema).default(['ace_errors', 'legal_docs']),
   filters: z.object({
 	document_type: z.array(z.string()).optional(),
     jurisdiction: z.string().optional(),
@@ -134,7 +137,7 @@ export const ChunkEmbedRequestSchema = z.object({
     normalize: z.boolean().default(true)
   }).optional(),
   storage: z.object({
-	collection: z.string().default('embeddings'),
+	collection: CollectionNameSchema.default('embeddings'),
     upsert: z.boolean().default(true),
     include_metadata: z.boolean().default(true)
   }).optional()

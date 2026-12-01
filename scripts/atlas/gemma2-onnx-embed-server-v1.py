@@ -23,12 +23,15 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import json
 import math
 import os
 import queue
+import re
 import secrets
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Dict, List, Literal
@@ -85,8 +88,18 @@ REJECT_OVER_CONTEXT = os.environ.get("GEMMA2_REJECT_OVER_CONTEXT", "0") == "1"
 MAX_PADDED_TOKENS = int(os.environ.get("GEMMA2_MAX_PADDED_TOKENS", "0"))
 SESSION_ACQUIRE_TIMEOUT_SEC = float(os.environ.get("GEMMA2_SESSION_ACQUIRE_TIMEOUT_SEC", "30.0"))
 REPORT_ARTIFACT_HASHES = os.environ.get("GEMMA2_REPORT_ARTIFACT_HASHES", "1") == "1"
-# One value per worker process, so a client can tell that the same process served a whole run.
-INSTANCE_ID = uuid.uuid4().hex
+# The governed RTX launcher binds the process identity to the shared GPU lease.
+INSTANCE_ID = os.environ.get("ATLAS_EG2_WORKER_INSTANCE_ID", "").strip() or uuid.uuid4().hex
+GPU_LEASE_PATH = Path(os.environ.get("ATLAS_GPU_LEASE_PATH", "").strip()) if os.environ.get("ATLAS_GPU_LEASE_PATH", "").strip() else None
+GPU_LEASE_ID = os.environ.get("ATLAS_GPU_LEASE_ID", "").strip()
+GPU_LEASE_GENERATION = os.environ.get("ATLAS_GPU_LEASE_GENERATION", "").strip()
+GPU_IDENTITY = os.environ.get("ATLAS_GPU_IDENTITY", "").strip()
+if not 512 <= MAX_TOKENS <= 8192:
+    raise RuntimeError("GEMMA2_MAX_TOKENS must be between 512 and the model's 8192-token context ceiling")
+if not 1 <= MAX_BATCH <= 32 or not 1 <= MAX_CHARS <= 65536:
+    raise RuntimeError("EG2 request limits are outside the supported bounds")
+if MAX_PADDED_TOKENS > 0 and MAX_PADDED_TOKENS < MAX_TOKENS:
+    raise RuntimeError("GEMMA2_MAX_PADDED_TOKENS must fit at least one maximum-length input")
 ALLOWED_DIMS = ALLOWED_MRL_DIMS
 NATIVE_DIM = NATIVE_EMBED_DIM
 MODEL_ID = os.environ.get("GEMMA2_MODEL_ID", "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx")
@@ -116,6 +129,62 @@ _multimodal_graph_hashes: dict[str, str] = {}
 _multimodal_graph_providers: dict[str, str] = {}
 
 
+def _parse_lease_time_v1(value: object) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("GPU_LEASE_TIMESTAMP_INVALID")
+    parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("GPU_LEASE_TIMEZONE_REQUIRED")
+    return parsed.astimezone(timezone.utc)
+
+
+def validate_gpu_lease_binding_v1() -> dict | None:
+    if ORT_PROVIDER_MODE not in ("trt_rtx", "tensorrt_rtx", "trt-rtx"):
+        return None
+    if (
+        GPU_LEASE_PATH is None
+        or not re.fullmatch(r"[a-fA-F0-9]{32}", GPU_LEASE_ID)
+        or not re.fullmatch(r"[a-fA-F0-9]{32}", INSTANCE_ID)
+        or not re.fullmatch(r"[0-9]{1,10}", GPU_LEASE_GENERATION)
+        or not re.fullmatch(r"GPU-[A-Za-z0-9-]{8,128}", GPU_IDENTITY)
+    ):
+        raise ValueError("GPU_LEASE_BINDING_ENVIRONMENT_INVALID")
+    try:
+        lease = json.loads(GPU_LEASE_PATH.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        raise ValueError("GPU_LEASE_FILE_UNREADABLE") from exc
+    if not isinstance(lease, dict):
+        raise ValueError("GPU_LEASE_FILE_SCHEMA_INVALID")
+    if lease.get("schema") != "atlas.gpu-vram-lease.v1" or lease.get("status") != "GPU_LEASE_GRANTED":
+        raise ValueError("GPU_LEASE_NOT_ACTIVE")
+    generation = lease.get("generation")
+    if type(generation) is not int or generation < 1:
+        raise ValueError("GPU_LEASE_GENERATION_INVALID")
+    if (
+        lease.get("leaseId") != GPU_LEASE_ID
+        or str(generation) != GPU_LEASE_GENERATION
+        or lease.get("gpuIdentity") != GPU_IDENTITY
+        or lease.get("workerInstanceId") != INSTANCE_ID
+    ):
+        raise ValueError("GPU_LEASE_BINDING_MISMATCH")
+    granted_at = _parse_lease_time_v1(lease.get("grantedAt"))
+    expires_at = _parse_lease_time_v1(lease.get("expiresAt"))
+    now = datetime.now(timezone.utc)
+    if granted_at > now + timedelta(minutes=5):
+        raise ValueError("GPU_LEASE_TIMESTAMP_IN_FUTURE")
+    if expires_at <= now:
+        raise ValueError("GPU_LEASE_EXPIRED")
+    if expires_at <= granted_at or expires_at - granted_at > timedelta(minutes=120):
+        raise ValueError("GPU_LEASE_DURATION_INVALID")
+    return {
+        "leaseId": GPU_LEASE_ID,
+        "generation": generation,
+        "gpuIdentity": GPU_IDENTITY,
+        "workerInstanceId": INSTANCE_ID,
+        "expiresAt": expires_at.isoformat(),
+    }
+
+
 def _hash_artifacts() -> dict:
     """Digests of the files this process is about to load (EPContext engines sit beside the model)."""
     return build_runtime_artifact_manifest_v1(
@@ -128,6 +197,7 @@ def _hash_artifacts() -> dict:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    validate_gpu_lease_binding_v1()
     try:
         yield
     finally:
@@ -362,6 +432,7 @@ def _load() -> None:
         _load_error = f"{type(exc).__name__}: {exc}"
 
 
+validate_gpu_lease_binding_v1()
 _load()
 
 
@@ -403,6 +474,8 @@ class TokenizeRequest(BaseModel):
         for t in v:
             if not t.strip():
                 raise ValueError("empty text not allowed")
+            if len(t) > MAX_CHARS:
+                raise ValueError(f"text exceeds {MAX_CHARS} chars")
         return v
 
 
@@ -494,6 +567,12 @@ def _mrl(vecs: np.ndarray, dim: int) -> np.ndarray:
 
 @app.get("/health")
 def health() -> dict:
+    lease_binding = None
+    lease_binding_error = None
+    try:
+        lease_binding = validate_gpu_lease_binding_v1()
+    except ValueError as exc:
+        lease_binding_error = str(exc)
     ep_pkg_version = _detect_trt_rtx_package_version()
     trt_engine_version = _detect_trt_rtx_engine_version()
     primary_provider = _providers[0] if _providers else None
@@ -504,7 +583,7 @@ def health() -> dict:
         and primary_provider != "CPUExecutionProvider"
     )
     return {
-        "status": "ok" if _tokenizer is not None and _load_error is None else "unavailable",
+        "status": "ok" if _tokenizer is not None and _load_error is None and lease_binding_error is None else "unavailable",
         "model_id": MODEL_ID,
         "model_dir": str(MODEL_DIR),
         "ort_version": ort.__version__,
@@ -526,6 +605,12 @@ def health() -> dict:
         "trt_cache_dir": TRT_CACHE_DIR,
         "ort_profile_prefix": ORT_PROFILE_PREFIX or None,
         "instance_id": INSTANCE_ID,
+        "gpu_lease_valid": lease_binding_error is None and (lease_binding is not None or ORT_PROVIDER_MODE == "cpu"),
+        "gpu_lease_error": lease_binding_error,
+        "gpu_lease_id": lease_binding.get("leaseId") if lease_binding else None,
+        "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
+        "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
+        "gpu_worker_instance_id": lease_binding.get("workerInstanceId") if lease_binding else None,
         "artifacts": _artifacts,
         "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
         "trt_rtx_target": TRT_RTX_TARGET_VERSION,
@@ -566,6 +651,10 @@ def health() -> dict:
 @app.post("/multimodal/run/{modality}")
 async def run_multimodal_tensor_rpc(modality: str, request: Request) -> Response:
     """Run one pinned text/vision/audio graph; accepts tensors, never media bytes."""
+    try:
+        validate_gpu_lease_binding_v1()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not MULTIMODAL_TRT_RTX_ENABLED or ORT_PROVIDER_MODE not in ("trt_rtx", "tensorrt_rtx", "trt-rtx") or ORT_FALLBACK_TO_CPU:
         raise HTTPException(status_code=503, detail="MULTIMODAL_TRT_RTX_WORKER_UNAVAILABLE")
     authorization = request.headers.get("authorization", "")
@@ -685,6 +774,10 @@ async def run_multimodal_tensor_rpc(modality: str, request: Request) -> Response
 
 @app.post("/tokenize")
 def tokenize(req: TokenizeRequest) -> dict:
+    try:
+        lease_binding = validate_gpu_lease_binding_v1()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if _count_tokenizer is None or _load_error is not None:
         raise HTTPException(status_code=503, detail=_load_error or "model not loaded")
     t0 = time.perf_counter()
@@ -693,6 +786,9 @@ def tokenize(req: TokenizeRequest) -> dict:
     return {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
+        "gpu_lease_id": lease_binding.get("leaseId") if lease_binding else None,
+        "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
+        "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
         "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
         "tokenizer_sha256": _artifacts.get("tokenizer_sha256") if _artifacts else None,
         "count": len(req.texts),
@@ -705,6 +801,10 @@ def tokenize(req: TokenizeRequest) -> dict:
 
 @app.post("/embed", response_model=None)
 def embed(req: EmbedRequest, request: Request) -> dict | Response:
+    try:
+        lease_binding = validate_gpu_lease_binding_v1()
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if _tokenizer is None or _load_error is not None:
         raise HTTPException(status_code=503, detail=_load_error or "model not loaded")
     artifact_digest = _artifacts.get("manifest_sha256") if _artifacts else None
@@ -761,6 +861,9 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
     response_metadata = {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
+        "gpu_lease_id": lease_binding.get("leaseId") if lease_binding else None,
+        "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
+        "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
         "artifact_manifest_sha256": artifact_digest,
         "tokenizer_sha256": _artifacts.get("tokenizer_sha256") if _artifacts else None,
         "input_sha256": [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in req.texts],

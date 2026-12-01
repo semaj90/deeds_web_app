@@ -21,6 +21,11 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from urllib.parse import urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
+try:
+    from atlas_public_url_guard_v1 import open_public_url
+except ModuleNotFoundError:  # imported as python.atlas_external_docs
+    from python.atlas_public_url_guard_v1 import open_public_url
+
 Json = dict[str, Any]
 
 
@@ -434,7 +439,7 @@ def extract_structured_text(raw_html: bytes | str, *, base_url: str) -> tuple[st
 
 def fetch_beautifulsoup(url: str, *, timeout_seconds: int = 30, user_agent: str = "Parent-Atlas-OKF/1.0") -> FetchResult:
     request = Request(url, headers={"User-Agent": user_agent})
-    with urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310 - caller controls allowlist
+    with open_public_url(request, timeout=timeout_seconds) as response:
         raw = response.read()
         resolved = response.geturl()
     title, text, outgoing_urls = extract_structured_text(raw, base_url=resolved)

@@ -137,7 +137,7 @@
 </div>
 
 {#if browser && showEvidenceModal}
-	<EvidenceModal item={selectedEvidence} bind:open={showEvidenceModal} onSave={(updated) => { selectedEvidence = updated; showEvidenceModal = false; }} />
+	<EvidenceModal item={selectedEvidence} caseId={selectedEvidence?.caseId || data.caseId || undefined} bind:open={showEvidenceModal}onSave={(updated) => { selectedEvidence = updated; showEvidenceModal = false; }} />
 {/if}
 
 <style>

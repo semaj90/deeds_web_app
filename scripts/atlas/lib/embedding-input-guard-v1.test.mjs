@@ -22,6 +22,10 @@ test('accepts only finite vectors with the expected dimension', () => {
   assert.equal(isValidEmbeddingVectorV1([]), false);
   assert.equal(isValidEmbeddingVectorV1([Number.NaN]), false);
   assert.equal(isValidEmbeddingVectorV1(Array(767).fill(0.01)), false);
+  assert.equal(isValidEmbeddingVectorV1(Array(768).fill(0)), false);
+  assert.equal(isValidEmbeddingVectorV1(Array(768).fill(-0)), false);
+  assert.equal(isValidEmbeddingVectorV1([...Array(767).fill(0.01), Number.POSITIVE_INFINITY]), false);
+  assert.equal(isValidEmbeddingVectorV1([...Array(767).fill(0), 1]), true);
 });
 
 test('classifies blank-input validation errors as non-retryable only', () => {

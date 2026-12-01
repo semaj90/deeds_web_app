@@ -5,7 +5,8 @@
  * Supports: regex, literal, glob patterns
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
+import path from 'path';
 import { promisify } from 'util';
 import {
   toolRegistry,
@@ -15,7 +16,20 @@ import {
   type ToolResult
 } from '../registry.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+/**
+ * Scan targets come from API requests: keep them inside the app directory and refuse
+ * dot-prefixed segments, because ripgrep searches a hidden file such as .env when it is named.
+ */
+function checkedScanPath(target: string): string {
+  const relative = path.relative(process.cwd(), path.resolve(process.cwd(), target));
+  const segments = relative.split(path.sep);
+  if (path.isAbsolute(relative) || segments.some((segment) => segment.startsWith('.'))) {
+    throw new Error('SCAN_PATH_NOT_ALLOWED');
+  }
+  return relative || '.';
+}
 
 interface RipgrepMatch {
   file: string;
@@ -61,13 +75,11 @@ async function runRipgrep(
     args.push('-F'); // Fixed strings
   }
 
-  // Pattern and paths
-  args.push('--', pattern, ...paths);
-
-  const command = `rg ${args.join(' ')}`;
+  // No shell. `-e` keeps a leading "-" in the pattern from being read as an rg option.
+  args.push('-e', pattern, '--', ...paths.map(checkedScanPath));
 
   try {
-    const { stdout } = await execAsync(command, {
+    const { stdout } = await execFileAsync('rg', args, {
       maxBuffer: 50 * 1024 * 1024, // 50MB buffer
       timeout: 60000 // 60 second timeout
     });

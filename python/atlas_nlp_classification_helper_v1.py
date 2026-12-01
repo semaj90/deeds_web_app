@@ -18,6 +18,8 @@ from typing import Any, Optional
 from atlas_external_docs import DOMAIN_RULES, classify_domain, classify_ontology
 from parent_atlas_ontology.domain_mapping import admit_domain_classification, mapping_revision
 
+RULE_ADMISSION_FLOOR = 0.7
+
 from pydantic import BaseModel, Field
 
 
@@ -86,7 +88,8 @@ def classify_request(request: ClassificationRequestV1) -> dict[str, Any]:
     rule_matched = any(pattern.search(haystack) for _, pattern in DOMAIN_RULES)
     rule_confidence = 1.0 if rule_matched else 0.25
     ontology_labels = list(classify_ontology(text))
-    admission = admit_domain_classification(domain, confidence=rule_confidence)
+    # No rule matched (0.25) means the domain is only the default label: do not admit it. Not a calibrated score.
+    admission = admit_domain_classification(domain, confidence=rule_confidence, floor=RULE_ADMISSION_FLOOR)
 
     evidence_ref = f"source:{source_ref}#text:0-{len(text.encode('utf-8'))}"
     if request.tree_node_id:

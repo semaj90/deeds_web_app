@@ -1,4 +1,5 @@
 import { dev } from '$app/environment';
+import { isDevBypassRequestAllowed } from '$lib/server/security/dev-bypass-guard.js';
 import { db } from '$lib/server/db/client';
 import { users } from '$lib/server/db/schema';
 import { createUserSession, hashPassword, setSessionCookie } from '$lib/server/lucia';
@@ -98,9 +99,19 @@ async function upsertDemoUser(input: DemoLoginInput) {
  *
  * SECURITY: Only enabled in development builds.
  */
-const handleDemoLogin: RequestHandler = async ({ request, cookies, url }) => {
+const handleDemoLogin: RequestHandler = async ({ request, cookies, url, getClientAddress }) => {
   if (!dev) {
     return json({ error: 'Demo login is only available in development mode' }, { status: 403 });
+  }
+  // This creates or resets an account for a caller-chosen email and role, so it takes direct local requests only.
+  let clientAddress: string | undefined;
+  try {
+    clientAddress = getClientAddress();
+  } catch {
+    clientAddress = undefined;
+  }
+  if (!isDevBypassRequestAllowed({ url, headers: request.headers, clientAddress })) {
+    return json({ error: 'Demo login is only available from this computer' }, { status: 403 });
   }
 
   try {

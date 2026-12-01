@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "atlas.okf-self-supervised-example.v1",
+  "description": "Automatic, unreviewed heading-to-section pairs. Separate from eg2-reviewed-pairs.schema.json and never gold.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "example_id",
+    "source_ref",
+    "source_url",
+    "source_revision",
+    "fetched_at",
+    "corpus",
+    "workspace_revision",
+    "task_id",
+    "learning_method",
+    "label_origin",
+    "generator_revision",
+    "anchor",
+    "positive",
+    "positive_sha256",
+    "positive_tokens",
+    "negative",
+    "dimensions",
+    "split_group",
+    "split",
+    "license",
+    "upload_allowed",
+    "review_status",
+    "reward",
+    "canonical_authority",
+    "promotion_allowed"
+  ],
+  "properties": {
+    "schema": {
+      "const": "atlas.okf-self-supervised-example.v1"
+    },
+    "example_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "source_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_url": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_revision": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "fetched_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "corpus": {
+      "enum": [
+        "okf-dev-published",
+        "okf-pinned"
+      ]
+    },
+    "workspace_revision": {
+      "type": "null"
+    },
+    "task_id": {
+      "type": "null"
+    },
+    "learning_method": {
+      "const": "contrastive"
+    },
+    "label_origin": {
+      "const": "DOCUMENT_STRUCTURE"
+    },
+    "generator_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "anchor": {
+      "type": "string",
+      "minLength": 1
+    },
+    "positive": {
+      "type": "string",
+      "minLength": 1
+    },
+    "positive_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "positive_tokens": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 512
+    },
+    "negative": {
+      "type": "null"
+    },
+    "dimensions": {
+      "const": [
+        128,
+        256,
+        512,
+        768
+      ]
+    },
+    "split_group": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "enum": [
+        "train",
+        "validation",
+        "test"
+      ]
+    },
+    "license": {
+      "type": "null"
+    },
+    "upload_allowed": {
+      "const": false
+    },
+    "review_status": {
+      "const": "UNREVIEWED"
+    },
+    "reward": {
+      "type": "null"
+    },
+    "canonical_authority": {
+      "const": false
+    },
+    "promotion_allowed": {
+      "const": false
+    }
+  }
+}

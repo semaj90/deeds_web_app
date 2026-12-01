@@ -74,7 +74,17 @@ function Get-LlamaGpuAdmissionStateV1 {
   )
 
   $freeMiB = $VramSnapshot.freeMiB
-  $leaseActive = ($null -ne $ExistingLease -and $ExistingLease.status -eq 'GPU_LEASE_GRANTED')
+  $leaseActive = $false
+  if ($null -ne $ExistingLease -and $ExistingLease.status -eq 'GPU_LEASE_GRANTED') {
+    # Legacy, malformed, or future-dated leases remain blocking until an operator
+    # reconciles them; only a well-formed, explicitly expired v2 lease is inactive.
+    $expiresAt = $null
+    $expiryValid = $false
+    if ($ExistingLease.schema -eq 'atlas.gpu-vram-lease.v1' -and $ExistingLease.expiresAt) {
+      try { $expiresAt = [DateTimeOffset]::Parse([string]$ExistingLease.expiresAt); $expiryValid = $true } catch { }
+    }
+    $leaseActive = (-not $expiryValid -or $expiresAt -gt [DateTimeOffset]::UtcNow)
+  }
 
   if ($null -eq $ProcessIdentity.pid -and -not $Slots.reachable) {
     if ($null -eq $freeMiB) {

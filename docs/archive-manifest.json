@@ -836,5 +836,12 @@
     "sha256": "f1ef693b131133dbd093c826e74182bd51069297d7afab5e6c046e1779c03214",
     "archived": "2026-11-17T02:29:43.832Z",
     "reason": "Duplicate SceneIntent schema. The existing owner is src/lib/server/reconstruction/crime-scene-schema.ts, which now carries the evidence citations. Archived by git tag; restore with git show archive/2026-11-16/scene-intent-v1:<path>."
+  },
+  {
+    "path": "sveltekit-frontend/scripts/atlas/phase1-identity-stability-gate.mts",
+    "archive_path": "docs/archive/2026-11-30/phase1-identity-stability-gate.mts.archived",
+    "sha256": "9edf1d64ae9de0e1dde1fc3d0534498b0d777c39901376541bc7e86b0b281cd5",
+    "archived": "2026-11-30T19:35:43.319Z",
+    "reason": "Broken import and obsolete pass rules; superseded by phase1-identity-stability-gate-v2.mts. sha256 covers the original bytes, which follow the 8-line header. Restore with git history of the original path."
   }
 ]

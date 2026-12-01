@@ -28,10 +28,6 @@ from dataclasses import asdict, dataclass
 import math
 from typing import Any
 
-import torch
-import torch.nn.functional as F
-
-
 @dataclass(frozen=True)
 class RFFReceipt:
     schema: str
@@ -55,7 +51,7 @@ def build_rff(
     sigma: float = 1.0,
     seed: int = 42,
     device: str = "cpu",
-    dtype: torch.dtype = torch.float32,
+    dtype: Any = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Generate frozen deterministic weights (W) and bias (b) for RFF projection.
 
@@ -75,6 +71,9 @@ def build_rff(
             W: [input_dim, output_dim] drawn from N(0, (1 / sigma^2) * I)
             b: [output_dim] drawn from Uniform[0, 2 * pi)
     """
+    torch = _require_torch()
+    if dtype is None:
+        dtype = torch.float32
     if input_dim <= 0 or output_dim <= 0:
         raise ValueError(f"Dimensions must be positive: input_dim={input_dim}, output_dim={output_dim}")
     if sigma <= 0.0:
@@ -115,6 +114,8 @@ def rff_transform(
     Returns:
         Transformed tensor of shape [..., output_dim].
     """
+    torch = _require_torch()
+    F = torch.nn.functional
     if x.shape[-1] != w.shape[0]:
         raise ValueError(
             f"Input dimension mismatch: x has last dim {x.shape[-1]}, but W expects {w.shape[0]}"
@@ -151,6 +152,8 @@ def rbf_kernel_exact(
     Returns:
         Tensor of shape [N, M] with exact kernel values in (0, 1].
     """
+    torch = _require_torch()
+    F = torch.nn.functional
     if normalize_input:
         x = F.normalize(x, p=2, dim=-1)
         y = F.normalize(y, p=2, dim=-1)
@@ -178,4 +181,14 @@ def rff_approx_kernel(
     Returns:
         Tensor of shape [N, M] with approximate kernel values.
     """
+    torch = _require_torch()
     return torch.matmul(zx, zy.transpose(-2, -1))
+
+
+def _require_torch() -> Any:
+    """Load PyTorch only when a tensor-backed RFF operation is requested."""
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("PYTORCH_REQUIRED_FOR_RFF_TENSOR_OPERATION") from exc
+    return torch

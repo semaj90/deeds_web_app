@@ -126,6 +126,12 @@ async function checkRateLimit(userId: string): Promise<boolean> {
   }
 }
 
+// Tool permissions are a server decision. Never accept them from a request body.
+function withoutToolGrants(metadata: Record<string, unknown> | undefined): Record<string, unknown> {
+  const { allowWriteTools: _write, allowGatedTools: _gated, ...rest } = metadata ?? {};
+  return rest;
+}
+
 // ── Handler ───────────────────────────────────────────────────────────────────
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -175,7 +181,7 @@ async function handleNative(body: unknown, userId: string): Promise<Response> {
       sessionId: userId,
       bypassCache,
       metadata: {
-        ...(metadata ?? {}),
+        ...withoutToolGrants(metadata),
         taskId: (metadata as Record<string, unknown> | undefined)?.taskId ?? null,
       },
     });
@@ -373,7 +379,7 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
       userId,
       sessionId: userId,
       metadata: {
-        ...(task.metadata ?? {}),
+        ...withoutToolGrants(task.metadata),
         taskId: task.id,
       },
     });

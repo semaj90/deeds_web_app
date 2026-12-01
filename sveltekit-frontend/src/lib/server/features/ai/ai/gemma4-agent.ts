@@ -42,6 +42,10 @@ import { parseToolCalls as parseToolShims } from '$lib/server/ai/tool-shim.js';
 import { resolveRuntimeConfig } from '$lib/server/ai/inference-configs.js';
 import { canUseTurboQuant, gatePreferredBackend } from '$lib/server/ai/backend-runtime-guards.js';
 import { ENV } from '$lib/server/env.server.js';
+import {
+  isShadowFileWriteEnabledV1,
+  resolveShadowSourcePathV1,
+} from '$lib/server/security/shadow-file-write-guard.js';
 import fs from 'fs/promises';
 import path from 'path';
 import { LinterService } from '../../../ai/linter-service.js';
@@ -1451,13 +1455,13 @@ async function dispatchTool(
     if (name === 'apply_shadow_patch') {
       const fp = String(args.filePath ?? '');
       const patch = String(args.patch ?? '');
-      if (!fp.startsWith('src/'))
+      const abs = resolveShadowSourcePathV1(process.cwd(), fp);
+      if (!abs)
         return { tool: name, result: null, errorMsg: 'Access denied: outside src/' };
-      const abs = path.join(process.cwd(), fp);
       const bak = `${abs}.bak`;
 
       try {
-        if (!process.env.DEV_BYPASS_AUTH)
+        if (!isShadowFileWriteEnabledV1())
           return { tool: name, result: null, errorMsg: 'Write access disabled' };
         await fs.copyFile(abs, bak);
         await fs.writeFile(abs, patch, 'utf-8');
@@ -1469,7 +1473,11 @@ async function dispatchTool(
 
     if (name === 'revert_fix') {
       const fp = String(args.filePath ?? '');
-      const abs = path.join(process.cwd(), fp);
+      if (!isShadowFileWriteEnabledV1())
+        return { tool: name, result: null, errorMsg: 'Write access disabled' };
+      const abs = resolveShadowSourcePathV1(process.cwd(), fp);
+      if (!abs)
+        return { tool: name, result: null, errorMsg: 'Access denied: outside src/' };
       const bak = `${abs}.bak`;
       try {
         await fs.copyFile(bak, abs);

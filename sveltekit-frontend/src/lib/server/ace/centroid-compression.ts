@@ -12,7 +12,7 @@
  *   - compressionPipeline(): End-to-end orchestration
  */
 
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import type { OllamaMessage } from '$lib/server/ollama.js';
 
 export interface CompressionStats {

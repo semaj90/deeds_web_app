@@ -348,6 +348,7 @@ export class ACEContextAssembler {
         || !cursor.source_revision
         || !cursor.workspace_revision
         || !cursor.representation_revision
+        || !cursor.last_retrieved_at
       ) return null;
 
       // Cursor is valid; packet_key is the top candidate

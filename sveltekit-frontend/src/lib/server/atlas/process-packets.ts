@@ -37,7 +37,10 @@ function toStringArray(values: unknown): string[] {
   return uniqueOrdered(values.map((value) => String(value)));
 }
 
-function processSummary(packet: AtlasProcessPacketInput): string {
+function processSummary(
+  packet: Partial<z.output<typeof AtlasProcessPacketInputSchema>>
+    & Pick<z.output<typeof AtlasProcessPacketInputSchema>, 'name' | 'stepSymbolIds' | 'dbTables' | 'tools' | 'endpoints' | 'caches'>,
+): string {
   return [
     packet.name,
     `steps=${packet.stepSymbolIds.length}`,

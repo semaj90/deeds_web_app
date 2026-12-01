@@ -34,44 +34,42 @@ export class LinterService {
 		const timeout = options.timeoutMs ?? 45000;
 		const cwd = process.cwd();
 
-		try {
-			// svelte-check --threshold error
-			// We grep for the filename to isolate errors related to the patched file
-			const command = options.checkFull
-				? 'npx svelte-check --threshold error'
-				: `npx svelte-check --threshold error | grep -i "${basename}" || true`;
-
-			const { stdout, stderr } = await exec(command, { 
-				cwd, 
-				timeout,
-				env: { ...process.env, NO_COLOR: '1' } 
-			});
-
-			const combined = stdout + stderr;
-			
-			// Detect errors
-			const hasErrors = combined.toLowerCase().includes('error') && 
-				              combined.toLowerCase().includes(basename.toLowerCase());
-			
-			const errorMatches = combined.match(/ERROR:/gi) || [];
-
+		// The command is a constant: filePath can come from a model, so it must never reach the shell.
+		// Output is filtered by file name here instead of piping through grep.
+		const needle = basename.toLowerCase();
+		const select = (combined: string) =>
+			options.checkFull
+				? combined
+				: combined
+						.split('\n')
+						.filter((line) => line.toLowerCase().includes(needle))
+						.join('\n');
+		const report = (combined: string, failed: boolean): VerificationResult => {
+			const selected = select(combined);
+			const lower = selected.toLowerCase();
+			const hasErrors = lower.includes(needle) && lower.includes('error');
+			const errorCount = (selected.match(/ERROR:/gi) || []).length;
 			return {
-				success: !hasErrors,
+				success: !hasErrors && !(failed && options.checkFull),
 				hasErrors,
-				errorCount: errorMatches.length,
-				output: combined.slice(0, 5000) // Truncate but keep context
+				errorCount,
+				output: selected.slice(0, 5000) // Truncate but keep context
 			};
+		};
+
+		try {
+			const { stdout, stderr } = await exec('npx svelte-check --threshold error', {
+				cwd,
+				timeout,
+				maxBuffer: 32 * 1024 * 1024,
+				env: { ...process.env, NO_COLOR: '1' }
+			});
+			return report(stdout + stderr, false);
 		} catch (err: any) {
-			// Exit code 1 is expected if errors are found
-			if (err.stdout || err.stderr) {
-				const combined = (err.stdout || '') + (err.stderr || '');
-				const hasErrors = combined.toLowerCase().includes(basename.toLowerCase());
-				return {
-					success: false,
-					hasErrors,
-					errorCount: (combined.match(/ERROR:/gi) || []).length || 1,
-					output: combined.slice(0, 5000)
-				};
+			// A numeric exit code with output means the check ran and found errors.
+			// A timeout, overflow or launch failure is not a verification result.
+			if (typeof err.code === 'number' && !err.killed && err.stdout) {
+				return report(String(err.stdout) + String(err.stderr || ''), true);
 			}
 			return {
 				success: false,

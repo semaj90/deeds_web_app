@@ -12,6 +12,11 @@ import {
 	digestSemantic768OutputV1,
 	validateSemantic768OutputV1,
 } from '$lib/server/atlas/embedding/embedding-runtime-v1.js';
+import {
+	EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1,
+	type EmbeddingGemma2TextKindV1,
+} from './embeddinggemma2-text-recipe-v1.js';
+export { EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1, type EmbeddingGemma2TextKindV1 } from './embeddinggemma2-text-recipe-v1.js';
 
 export const EMBEDDINGGEMMA2_ONNX_MODEL_ID_V1 = 'onnx-community/embeddinggemma-2-ONNX' as const;
 export const EMBEDDINGGEMMA2_ONNX_REVISION_V1 = 'daa72c51243991dfcaf9f9137d2c573d8f7790c0' as const;
@@ -43,12 +48,6 @@ const MODEL_ARTIFACT_SHA256 = createHash('sha256')
 
 export const EMBEDDINGGEMMA2_ONNX_MODEL_ARTIFACT_SHA256_V1 = `sha256:${MODEL_ARTIFACT_SHA256}` as const;
 
-/** Text recipes from the model's config_sentence_transformers.json ("document" and "query" prompts). */
-export const EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1 = {
-	document: { prefix: 'title: none | text: ', revision: 'atlas.embeddinggemma2.text-document-title-none-q8.v1' },
-	query: { prefix: 'task: search result | query: ', revision: 'atlas.embeddinggemma2.text-search-query-q8.v1' },
-} as const;
-export type EmbeddingGemma2TextKindV1 = keyof typeof EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1;
 /** Default text token cap. Override with EMBEDDINGGEMMA2_TEXT_MAX_TOKENS (64 to 8192); see embeddingGemma2TextMaxTokensV1. */
 export const EMBEDDINGGEMMA2_ONNX_TEXT_MAX_TOKENS_V1 = 2048 as const;
 const TEXT_MAX_TOKENS_LIMIT_V1 = 8192;

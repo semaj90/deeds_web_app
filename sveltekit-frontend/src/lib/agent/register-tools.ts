@@ -8,6 +8,7 @@ import './tools/packet-search.tool';
 import './tools/startup-briefing.tool';
 import './tools/learning-trainer.tool';
 import './tools/label-generator.tool';
+import './tools/atlas-agentic-query.tool';
 // Add more tool imports as they're implemented:
 // import './tools/concept-stats.tool';
 // import './tools/graph-nearest.tool';

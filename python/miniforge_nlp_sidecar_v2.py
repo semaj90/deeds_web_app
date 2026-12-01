@@ -167,6 +167,7 @@ class WebEvidenceRequestV1(BaseModel):
 class WebEvidenceResponseV1(BaseModel):
     schema_: Literal["atlas.external-web-evidence.v1"] = Field(alias="schema")
     fetcher: str
+    source_url: str
     source_id: str
     source_revision: str
     title: str
@@ -1154,7 +1155,7 @@ def _span_matches_original(
         return False
     if content_bytes is not None:
         source_slice = source_bytes[start:end]
-        if allow_lf_normalized_content:
+        if source_slice != content_bytes and allow_lf_normalized_content:
             source_slice = source_slice.replace(b"\r\n", b"\n")
         if source_slice != content_bytes:
             return False
@@ -1982,7 +1983,7 @@ def extract_file() -> dict[str, Any]:
 
 
 @app.post("/extract/web")
-def extract_web(req: dict[str, Any]) -> dict[str, Any]:
+def extract_web(req: legacy.ExtractWebRequestV1) -> dict[str, Any]:
     return legacy.extract_web(req)
 
 
@@ -2024,6 +2025,7 @@ def web_evidence(req: WebEvidenceRequestV1) -> WebEvidenceResponseV1:
         return WebEvidenceResponseV1(
             schema="atlas.external-web-evidence.v1",
             fetcher=fetched.fetcher,
+            source_url=fetched.resolved_url,
             source_id=source_id,
             source_revision=source_revision,
             title=fetched.title,

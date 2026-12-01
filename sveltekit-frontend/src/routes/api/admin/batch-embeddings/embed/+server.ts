@@ -4,6 +4,7 @@ import type { RequestHandler } from './$types';
 import { requireAdmin } from '$lib/server/auth-utils.js';
 import { getRedis } from '$lib/server/redis.js';
 import { embedText } from '$lib/server/embedding/embed.js';
+import { requireDocumentEmbeddingV1 } from '$lib/server/workers/document-embedding-guard.js';
 import { computePacketKey as computeCanonicalPacketKey } from '$lib/server/atlas/identity/packet-key-builder.js';
 import { resolveCanonicalPacketKey } from '$lib/server/atlas/identity/packet-identity-resolver.js';
 
@@ -19,6 +20,15 @@ interface EmbedResponse {
 	embedding: number[];
 	cacheHit: boolean;
 	duration: number;
+}
+
+/** The existing 768 finite, non-zero check, as a yes/no answer. */
+function usableEmbedding(value: unknown): number[] | null {
+	try {
+		return requireDocumentEmbeddingV1(value);
+	} catch {
+		return null;
+	}
 }
 
 export const POST: RequestHandler = async (event) => {
@@ -76,8 +86,10 @@ export const POST: RequestHandler = async (event) => {
 
 		try {
 			const cached = await redis.get(bifrostKey);
-			if (cached) {
-				embedding = JSON.parse(cached);
+			// An unusable cached value is ignored and recomputed.
+			const hit = cached ? usableEmbedding(JSON.parse(cached)) : null;
+			if (hit) {
+				embedding = hit;
 				cacheHit = true;
 				const duration = Date.now() - startTime;
 				return json({ embedding, cacheHit, duration });
@@ -90,19 +102,20 @@ export const POST: RequestHandler = async (event) => {
 		// embedText is pure computation — it does NOT persist to Postgres or Redis
 		// itself (verified 2026-08-09); this endpoint owns both cache and canonical
 		// persistence below.
-		// Falls back: gRPC → QUIC → HTTP → local fallback
-		let isRealSemanticEmbedding = true;
+		// Fail closed: no substitute vector is ever returned or cached.
+		let generated: number[] | null = null;
 		try {
-			embedding = await embedText(text.trim());
+			generated = usableEmbedding(await embedText(text.trim()));
 		} catch (err) {
 			console.error(`Failed to embed packet ${resolvedPacketKey}:`, err);
-			// Fallback: deterministic stub, NOT a real semantic_768 embedding.
-			// Same dimension (768) as the real thing, so it must never be tagged
-			// with the semantic_768 representation_id — dimension alone cannot
-			// prove provenance (see representation-lineage audit, 2026-08-09).
-			embedding = generateFallbackEmbedding(text);
-			isRealSemanticEmbedding = false;
 		}
+		if (!generated) {
+			return json(
+				{ embedding: [], cacheHit: false, duration: Date.now() - startTime, error: 'EMBEDDING_UNAVAILABLE' },
+				{ status: 503 }
+			);
+		}
+		embedding = generated;
 
 		const duration = Date.now() - startTime;
 
@@ -120,10 +133,8 @@ export const POST: RequestHandler = async (event) => {
 		// authority from an embedding request alone. The strict
 		// persistAdmittedSemanticPacketEmbedding() path remains the only eligible
 		// writer once an authoritative producer is wired. Embeddings may still be
-		// returned and cached; fallback vectors remain cache-only.
-		if (isRealSemanticEmbedding) {
-			console.info(`Canonical packet persistence deferred: admitted lineage required for ${resolvedPacketKey}`);
-		}
+		// returned and cached.
+		console.info(`Canonical packet persistence deferred: admitted lineage required for ${resolvedPacketKey}`);
 
 		return json({ embedding, cacheHit, duration });
 	} catch (err) {
@@ -134,36 +145,3 @@ export const POST: RequestHandler = async (event) => {
 		);
 	}
 };
-
-// Fallback embedding: generates a deterministic 768-dim vector from text
-// Used only when embedText fails and no cache is available
-function generateFallbackEmbedding(text: string): number[] {
-	const embedding = new Array(768).fill(0);
-
-	let hash = 0;
-	for (let i = 0; i < text.length; i++) {
-		const char = text.charCodeAt(i);
-		hash = (hash << 5) - hash + char;
-		hash = hash & hash;
-	}
-
-	for (let i = 0; i < 768; i++) {
-		hash = (hash * 9301 + 49297) % 233280;
-		embedding[i] = (hash / 233280) * 2 - 1;
-	}
-
-	// L2-normalize
-	let norm = 0;
-	for (const val of embedding) {
-		norm += val * val;
-	}
-	norm = Math.sqrt(norm);
-
-	if (norm > 0) {
-		for (let i = 0; i < 768; i++) {
-			embedding[i] /= norm;
-		}
-	}
-
-	return embedding;
-}

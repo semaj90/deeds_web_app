@@ -187,7 +187,7 @@ export type RankerFeatureEnvelope = z.infer<typeof RankerFeatureEnvelopeSchema>;
 /**
  * Validates a classifier feature manifest against the canonical schema.
  */
-export function validateClassifierFeatureManifest(data: unknown): z.SafeParseReturnType<unknown, ClassifierFeatureManifest> {
+export function validateClassifierFeatureManifest(data: unknown): z.ZodSafeParseResult<ClassifierFeatureManifest> {
   return ClassifierFeatureManifestSchema.safeParse(data);
 }
 
@@ -195,49 +195,49 @@ export function validateClassifierFeatureManifest(data: unknown): z.SafeParseRet
  * Validates a split manifest against the canonical schema.
  * Returns { success: true, data } or { success: false, error }
  */
-export function validateSplitManifest(data: unknown): z.SafeParseReturnType<unknown, ClassifierSplitManifest> {
+export function validateSplitManifest(data: unknown): z.ZodSafeParseResult<ClassifierSplitManifest> {
   return ClassifierSplitManifestSchema.safeParse(data);
 }
 
 /**
  * Validates an evaluation report against the canonical schema.
  */
-export function validateEvaluationReport(data: unknown): z.SafeParseReturnType<unknown, EvaluationReport> {
+export function validateEvaluationReport(data: unknown): z.ZodSafeParseResult<EvaluationReport> {
   return EvaluationReportSchema.safeParse(data);
 }
 
 /**
  * Validates a domain prediction against the canonical schema.
  */
-export function validatePrediction(data: unknown): z.SafeParseReturnType<unknown, DomainPrediction> {
+export function validatePrediction(data: unknown): z.ZodSafeParseResult<DomainPrediction> {
   return DomainPredictionSchema.safeParse(data);
 }
 
 /**
  * Validates a domain ontology label (Phase 1.5).
  */
-export function validateDomainOntologyLabel(data: unknown): z.SafeParseReturnType<unknown, DomainOntologyLabel> {
+export function validateDomainOntologyLabel(data: unknown): z.ZodSafeParseResult<DomainOntologyLabel> {
   return DomainOntologyLabelSchema.safeParse(data);
 }
 
 /**
  * Validates a linked semantic tuple (multi-signal evidence).
  */
-export function validateLinkedSemanticTuple(data: unknown): z.SafeParseReturnType<unknown, LinkedSemanticTuple> {
+export function validateLinkedSemanticTuple(data: unknown): z.ZodSafeParseResult<LinkedSemanticTuple> {
   return LinkedSemanticTupleSchema.safeParse(data);
 }
 
 /**
  * Validates a retrieval candidate (ranked result).
  */
-export function validateRetrievalCandidate(data: unknown): z.SafeParseReturnType<unknown, RetrievalCandidate> {
+export function validateRetrievalCandidate(data: unknown): z.ZodSafeParseResult<RetrievalCandidate> {
   return RetrievalCandidateSchema.safeParse(data);
 }
 
 /**
  * Validates a ranker feature envelope (training data).
  */
-export function validateRankerFeatureEnvelope(data: unknown): z.SafeParseReturnType<unknown, RankerFeatureEnvelope> {
+export function validateRankerFeatureEnvelope(data: unknown): z.ZodSafeParseResult<RankerFeatureEnvelope> {
   return RankerFeatureEnvelopeSchema.safeParse(data);
 }
 
@@ -256,11 +256,12 @@ export const EvidenceObservationSchema = z.object({
     'identity_resolution',
   ]),
   evidence_lane: z.enum(['semantic', 'lexical', 'structural', 'topology', 'recency', 'identity']),
-  value: z.union([z.number(), z.string(), z.array(z.any()), z.record(z.any())]),
+  // Why: Zod v4 requires an explicit key schema for records; this keeps the same string-keyed map contract.
+  value: z.union([z.number(), z.string(), z.array(z.any()), z.record(z.string(), z.any())]),
   confidence: z.number().min(0).max(1).describe('Measurement confidence'),
   source: z.enum(['postgres', 'qdrant', 'neo4j', 'computed', 'manual']),
   observed_at: z.string().datetime(),
-  metadata: z.record(z.any()).optional().describe('Optional context'),
+  metadata: z.record(z.string(), z.any()).optional().describe('Optional context'),
 });
 
 export const MutationProposalSchema = z.object({
@@ -274,7 +275,7 @@ export const MutationProposalSchema = z.object({
     'label_override',
     'confidence_adjustment',
   ]),
-  changes: z.record(z.any()).describe('Fields to change: {field: new_value, ...}'),
+  changes: z.record(z.string(), z.any()).describe('Fields to change: {field: new_value, ...}'),
   justification: z.string(),
   observations_supporting: z.array(z.string().regex(/^obs:[a-z0-9_-]+$/)),
   status: z.enum(['proposed', 'under_review', 'approved', 'applied', 'rejected']).optional(),
@@ -290,13 +291,13 @@ export type MutationProposal = z.infer<typeof MutationProposalSchema>;
 /**
  * Validates an evidence observation (proof matrix entry).
  */
-export function validateEvidenceObservation(data: unknown): z.SafeParseReturnType<unknown, EvidenceObservation> {
+export function validateEvidenceObservation(data: unknown): z.ZodSafeParseResult<EvidenceObservation> {
   return EvidenceObservationSchema.safeParse(data);
 }
 
 /**
  * Validates a mutation proposal (before application).
  */
-export function validateMutationProposal(data: unknown): z.SafeParseReturnType<unknown, MutationProposal> {
+export function validateMutationProposal(data: unknown): z.ZodSafeParseResult<MutationProposal> {
   return MutationProposalSchema.safeParse(data);
 }

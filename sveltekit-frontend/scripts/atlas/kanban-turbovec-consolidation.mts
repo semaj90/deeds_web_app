@@ -57,16 +57,70 @@ const TOP_CLUSTERS = Number(process.env.TURBOVEC_TOP_CLUSTERS ?? 5);
 let embeddingServiceUnavailable = false;
 let turbovecServiceUnavailable = false;
 
-function readJson(filePath, fallback = null) {
+// Why: these rows are external JSON/JSONL with several alias spellings. The types list the
+// fields this script reads so the compiler can check their use; nothing is validated at runtime.
+type Id = string | number | null;
+type Text = string | null;
+interface RawRow {
+  taskId?: Id; task_id?: Id; id?: Id;
+  feature_id?: Text; featureId?: Text; featureKey?: Text; feature_key?: Text;
+  sourceRef?: Text; source_ref?: Text; file?: string; path?: string;
+  sourceRefs?: unknown; source_refs?: unknown;
+  title?: string; name?: string; label?: string; feature?: string; topFeature?: string;
+  description?: string; notes?: string; reason?: string; summary?: string;
+  files?: unknown; dbTables?: unknown; routeTypes?: unknown; mcpTools?: unknown;
+  priority?: Text; status?: Text; kanbanStatus?: Text; boardColumn?: Text; section?: Text;
+  origin?: string; schema_gap?: unknown; turbovec?: unknown;
+}
+interface Board {
+  generatedAt?: Text;
+  columns?: Record<string, { tasks?: RawRow[] } | undefined>;
+}
+interface TaskRecord {
+  taskId: Id; feature_id: Id; featureKey: Text; sourceRef: Text; sourceRefs: string[];
+  title: string; description: string; files: string[]; dbTables: string[]; routeTypes: string[];
+  mcpTools: string[]; priority: Text; kanbanStatus: Text; boardColumn: Text; section: Text;
+  notes: string; origin: string;
+}
+interface TurbovecResult {
+  clusterIds: number[];
+  centroidScores: Record<string, number>;
+  backend: string;
+  analysis?: string;
+  primaryClusterId?: number | null;
+}
+interface EnrichedRecord extends TaskRecord {
+  featureFamily: string; analysisId: string; consolidationGroupId: string;
+  turbovec: TurbovecResult; embedding?: number[];
+}
+interface Group {
+  key: string; records: EnrichedRecord[]; clusterIds: Set<number>; sourceRefs: Set<string>;
+  featureFamilies: Set<string>; statuses: Map<string, number>; priorityMax: number;
+  backendCounts: Map<string, number>;
+}
+interface MarkdownReport {
+  generatedAt: string;
+  summary: {
+    boardTaskCount: number; massInputCount: number; uniqueRecordCount: number; embeddedCount: number;
+    turbovecBackendCounts: Record<string, number>; simdjson: { totalBytesParsed?: number };
+  };
+  groups: Array<{
+    groupId: string; recordCount: number; openCount: number; clusterIds: number[];
+    featureFamilies: string[]; recommendation?: string; topTitles?: string[];
+  }>;
+  actions: string[];
+}
+
+function readJson<T>(filePath: string, fallback: T): T {
   try {
-    return fastJsonParse(fs.readFileSync(filePath, 'utf8'));
+    return fastJsonParse(fs.readFileSync(filePath, 'utf8')) as T;
   } catch (error) {
-    if (error?.code === 'ENOENT') return fallback;
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return fallback;
     throw error;
   }
 }
 
-function readJsonl(filePath) {
+function readJsonl(filePath: string): RawRow[] {
   if (!fs.existsSync(filePath)) return [];
   const text = fs.readFileSync(filePath, 'utf8');
   if (!text.trim()) return [];
@@ -84,23 +138,23 @@ function readJsonl(filePath) {
         }
       }
     })
-    .filter(Boolean);
+    .filter(Boolean) as RawRow[];
 }
 
-function ensureDir(filePath) {
+function ensureDir(filePath: string) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
 }
 
-function sha1(input) {
+function sha1(input: unknown) {
   return createHash('sha1').update(String(input ?? '')).digest('hex').slice(0, 16);
 }
 
-function normalizeList(value) {
+function normalizeList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter(Boolean).map((item) => String(item));
 }
 
-function featureFamilyFromFeatureKey(featureKey, title = '') {
+function featureFamilyFromFeatureKey(featureKey: Text, title = '') {
   if (featureKey && typeof featureKey === 'string') {
     return featureKey.split(/[.:/|]/)[0].trim().toLowerCase() || 'unclassified';
   }
@@ -111,7 +165,7 @@ function featureFamilyFromFeatureKey(featureKey, title = '') {
   return 'unclassified';
 }
 
-function taskKey(task) {
+function taskKey(task: TaskRecord & Pick<RawRow, 'id' | 'featureId' | 'source_ref'>) {
   return [
     task.taskId ?? task.id ?? '',
     task.feature_id ?? task.featureId ?? '',
@@ -121,7 +175,7 @@ function taskKey(task) {
   ].join('|');
 }
 
-function buildTaskText(task) {
+function buildTaskText(task: TaskRecord) {
   const parts = [
     task.title,
     task.description,
@@ -141,8 +195,8 @@ function buildTaskText(task) {
   return parts.filter(Boolean).join('\n');
 }
 
-function flattenBoard(board) {
-  const tasks = [];
+function flattenBoard(board: Board): RawRow[] {
+  const tasks: RawRow[] = [];
   const columns = board?.columns ?? {};
   for (const [columnName, column] of Object.entries(columns)) {
     for (const task of column?.tasks ?? []) {
@@ -157,7 +211,7 @@ function flattenBoard(board) {
   return tasks;
 }
 
-function normalizeBoardTask(task) {
+function normalizeBoardTask(task: RawRow): TaskRecord {
   return {
     taskId: task.taskId ?? task.id ?? null,
     feature_id: task.feature_id ?? task.featureId ?? null,
@@ -179,7 +233,7 @@ function normalizeBoardTask(task) {
   };
 }
 
-function normalizeKanbanJsonlRow(row, origin) {
+function normalizeKanbanJsonlRow(row: RawRow, origin: string): TaskRecord {
   return {
     taskId: row.task_id ?? row.taskId ?? row.id ?? null,
     feature_id: row.feature_id ?? row.featureId ?? null,
@@ -201,7 +255,7 @@ function normalizeKanbanJsonlRow(row, origin) {
   };
 }
 
-function normalizeFeatureLabelRow(row, origin) {
+function normalizeFeatureLabelRow(row: RawRow, origin: string): TaskRecord {
   return {
     taskId: row.task_id ?? row.taskId ?? row.id ?? null,
     feature_id: row.feature_id ?? row.featureId ?? row.id ?? null,
@@ -223,7 +277,8 @@ function normalizeFeatureLabelRow(row, origin) {
   };
 }
 
-async function postJson(url, body, timeoutMs) {
+// Response shapes differ per endpoint and are checked where they are read.
+async function postJson(url: string, body: unknown, timeoutMs: number): Promise<any> {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -245,7 +300,7 @@ const TRANSIENT_EMBED_ERROR = /tokenize|dial tcp|actively refused|ECONNREFUSED|E
 // The SvelteKit route is rate-limited to 60 req/min, so it cannot absorb a large batch.
 const SVELTEKIT_FALLBACK_MAX_TEXTS = 50;
 
-async function embedBatch(texts) {
+async function embedBatch(texts: string[]): Promise<Array<number[] | null>> {
   if (!texts.length) return [];
   if (embeddingServiceUnavailable) {
     semanticEmbedding.unavailable += texts.length;
@@ -253,7 +308,7 @@ async function embedBatch(texts) {
   }
 
   // Each endpoint has its own request/response shape (see lib/embed-request-contract.mjs).
-  const candidates = [
+  const candidates: Array<{ kind: 'ollama' | 'sveltekit'; url: string }> = [
     { kind: 'ollama', url: `${OLLAMA_URL}/api/embed` },
     { kind: 'sveltekit', url: `${SVELTEKIT_URL}/api/embed` },
   ];
@@ -296,7 +351,7 @@ async function embedBatch(texts) {
   return texts.map(() => null);
 }
 
-async function turbovecPrefilter(vector) {
+async function turbovecPrefilter(vector: number[]): Promise<TurbovecResult> {
   if (turbovecServiceUnavailable) {
     return { clusterIds: [], centroidScores: {}, backend: 'unavailable' };
   }
@@ -316,9 +371,9 @@ async function turbovecPrefilter(vector) {
         vector,
         topK: Math.max(20, TOP_CLUSTERS * 10),
       }, 3000);
-      const seen = new Set();
-      const clusterIds = [];
-      const centroidScores = {};
+      const seen = new Set<number>();
+      const clusterIds: number[] = [];
+      const centroidScores: Record<string, number> = {};
       for (const item of data?.candidates ?? data?.results ?? []) {
         const cid = Number(item?.cluster ?? item?.cluster_id);
         if (!Number.isFinite(cid) || seen.has(cid)) continue;
@@ -335,7 +390,7 @@ async function turbovecPrefilter(vector) {
   }
 }
 
-function priorityScore(priority) {
+function priorityScore(priority: unknown) {
   const p = String(priority ?? '').toUpperCase();
   if (p === 'HIGH') return 3;
   if (p === 'MEDIUM') return 2;
@@ -343,14 +398,14 @@ function priorityScore(priority) {
   return 0;
 }
 
-function topEntries(map, limit = 6) {
+function topEntries<K>(map: Map<K, number>, limit = 6) {
   return [...map.entries()]
     .sort((a, b) => b[1] - a[1])
     .slice(0, limit)
     .map(([key, count]) => ({ key, count }));
 }
 
-function averageOffDiagonal(matrix) {
+function averageOffDiagonal(matrix: ArrayLike<ArrayLike<number>>) {
   if (!Array.isArray(matrix) || matrix.length < 2) return 0;
   let sum = 0;
   let count = 0;
@@ -366,7 +421,7 @@ function averageOffDiagonal(matrix) {
   return count > 0 ? sum / count : 0;
 }
 
-function mergeIntoMap(map, key, record) {
+function mergeIntoMap(map: Map<string, Group>, key: string, record: EnrichedRecord) {
   if (!map.has(key)) {
     map.set(key, {
       key,
@@ -379,7 +434,7 @@ function mergeIntoMap(map, key, record) {
       backendCounts: new Map(),
     });
   }
-  const group = map.get(key);
+  const group = map.get(key)!; // set just above when absent
   group.records.push(record);
   for (const cid of record.turbovec?.clusterIds ?? []) group.clusterIds.add(cid);
   if (record.sourceRef) group.sourceRefs.add(record.sourceRef);
@@ -391,8 +446,12 @@ function mergeIntoMap(map, key, record) {
   group.backendCounts.set(backend, (group.backendCounts.get(backend) ?? 0) + 1);
 }
 
-async function mapWithConcurrency(items, concurrency, fn) {
-  const results = new Array(items.length);
+async function mapWithConcurrency<I, O>(
+  items: I[],
+  concurrency: number,
+  fn: (item: I, index: number) => Promise<O>,
+): Promise<O[]> {
+  const results = new Array<O>(items.length);
   let cursor = 0;
   const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
     while (true) {
@@ -405,7 +464,7 @@ async function mapWithConcurrency(items, concurrency, fn) {
   return results;
 }
 
-function renderMarkdown(report) {
+function renderMarkdown(report: MarkdownReport) {
   const lines = [
     '# TurboVec Kanban Consolidation Report',
     '',
@@ -445,7 +504,7 @@ function renderMarkdown(report) {
 }
 
 async function main() {
-  const board = readJson(BOARD_PATH, { generatedAt: null, columns: {} });
+  const board = readJson<Board>(BOARD_PATH, { generatedAt: null, columns: {} });
   const boardTasks = flattenBoard(board).map(normalizeBoardTask);
   const kanbanJsonl = readJsonl(KANBAN_TASKS_PATH).map((row) => normalizeKanbanJsonlRow(row, 'kanban_tasks.jsonl'));
   const missingJsonl = readJsonl(MISSING_TODOS_PATH).map((row) => normalizeKanbanJsonlRow(row, 'missing_feature_todos.jsonl'));
@@ -470,7 +529,7 @@ async function main() {
   const enriched = await mapWithConcurrency(
     limitedRecords.map((record, index) => ({ record, vector: vectors[index] ?? null })),
     PREFILTER_CONCURRENCY,
-    async ({ record, vector }) => {
+    async ({ record, vector }): Promise<EnrichedRecord> => {
       const featureFamily = featureFamilyFromFeatureKey(record.featureKey, record.title);
       const recordHash = sha1(buildTaskText(record));
       if (!vector) {
@@ -509,7 +568,7 @@ async function main() {
     }
   );
 
-  const groupMap = new Map();
+  const groupMap = new Map<string, Group>();
   for (const record of enriched) {
     mergeIntoMap(groupMap, record.consolidationGroupId, record);
   }
@@ -518,9 +577,9 @@ async function main() {
     .map((group) => {
       const records = group.records;
       const openCount = records.filter((r) => String(r.kanbanStatus ?? '').toUpperCase() !== 'DONE').length;
-      const titleFreq = new Map();
-      const featureFreq = new Map();
-      const sourceFreq = new Map();
+      const titleFreq = new Map<string, number>();
+      const featureFreq = new Map<string | number, number>();
+      const sourceFreq = new Map<string, number>();
       for (const record of records) {
         if (record.title) titleFreq.set(record.title, (titleFreq.get(record.title) ?? 0) + 1);
         if (record.feature_id) featureFreq.set(record.feature_id, (featureFreq.get(record.feature_id) ?? 0) + 1);
@@ -567,7 +626,7 @@ async function main() {
     const sourceGroup = groupMap.get(group.groupId);
     const libtorchVectors = (sourceGroup?.records ?? [])
       .map((record) => record.embedding)
-      .filter((vector) => Array.isArray(vector) && vector.length > 0);
+      .filter((vector): vector is number[] => Array.isArray(vector) && vector.length > 0);
 
     if (libtorchVectors.length <= 1 || libtorchVectors.length > 24) {
       return group;
@@ -587,7 +646,7 @@ async function main() {
       return {
         ...group,
         libtorch: {
-          source: `error:${error?.message ?? String(error)}`,
+          source: `error:${(error as Error)?.message ?? String(error)}`,
           cohesion: 0,
           pairCount: Math.round((libtorchVectors.length * (libtorchVectors.length - 1)) / 2),
         },
@@ -599,9 +658,9 @@ async function main() {
     const backend = record.turbovec?.backend ?? 'offline';
     acc[backend] = (acc[backend] ?? 0) + 1;
     return acc;
-  }, {});
+  }, {} as Record<string, number>);
 
-  const boardAnalysisByTaskId = new Map();
+  const boardAnalysisByTaskId = new Map<Id, EnrichedRecord>();
   for (const record of enriched) {
     if (record.taskId) {
       boardAnalysisByTaskId.set(record.taskId, record);
@@ -609,7 +668,7 @@ async function main() {
   }
 
   if (APPLY) {
-    const updatedBoard = JSON.parse(JSON.stringify(board));
+    const updatedBoard = JSON.parse(JSON.stringify(board)) as Board;
     for (const column of Object.values(updatedBoard.columns ?? {})) {
       for (const task of column?.tasks ?? []) {
         const match = boardAnalysisByTaskId.get(task.taskId ?? task.id ?? '');

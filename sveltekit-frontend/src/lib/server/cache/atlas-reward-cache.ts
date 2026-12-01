@@ -13,7 +13,7 @@
  * All writes are fire-and-forget. All reads degrade silently on Redis error.
  */
 
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { createHash } from 'node:crypto';
 import {
   bifrostKey,

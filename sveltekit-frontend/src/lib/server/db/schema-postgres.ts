@@ -44,6 +44,12 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   },
 });
 
+const tsvector = customType<{ data: string }>({
+  dataType() {
+    return 'tsvector';
+  },
+});
+
 // Re-export chatMessages and toolTraces from schema-chat for broader availability
 export { chatMessages, toolTraces, type ChatMessage, type NewChatMessage, type ToolTrace, type NewToolTrace } from './schema-chat.js';
 
@@ -5652,6 +5658,22 @@ export const errorLogs = pgTable('error_logs', {
   fix_notes: text('fix_notes'),
   audit_count: integer('audit_count').default(1).notNull(),
   last_audit_at: timestamp('last_audit_at', { withTimezone: true }),
+  // These diagnostic fields already exist in live PG18; the separately tracked
+  // DRAFT migration is stale and must not be replayed.
+  diagnostic_run_id: text('diagnostic_run_id'),
+  diagnostic_log_sha256: text('diagnostic_log_sha256'),
+  diagnostic_log_line: integer('diagnostic_log_line'),
+  diagnostic_code: text('diagnostic_code'),
+  diagnostic_fingerprint: text('diagnostic_fingerprint'),
+  message_tsv: tsvector('message_tsv').generatedAlwaysAs(
+    sql`to_tsvector('simple', coalesce("message", ''))`,
+  ),
+  workspace_id: varchar('workspace_id'),
+  source_url: text('source_url'),
+  source_revision: text('source_revision'),
+  message_embedding: vector('message_embedding', { dimensions: 768 }),
+  message_embedding_model: text('message_embedding_model'),
+  message_embedded_at: timestamp('message_embedded_at', { withTimezone: true }),
 }, (table) => ({
   idx_category: index('idx_error_logs_category').on(table.error_category),
   idx_severity: index('idx_error_logs_severity').on(table.severity),
@@ -5660,6 +5682,18 @@ export const errorLogs = pgTable('error_logs', {
   idx_packet_key: index('idx_error_logs_packet_key').on(table.packet_key),
   idx_resolved: index('idx_error_logs_resolved').on(table.resolved),
   idx_fix_strategy: index('idx_error_logs_fix_strategy').on(table.fix_strategy),
+  idx_workspace_id: index('idx_error_logs_workspace_id')
+    .on(table.workspace_id)
+    .where(sql`workspace_id IS NOT NULL`),
+  diagnostic_fingerprint_idx: index('error_logs_diagnostic_fingerprint_idx')
+    .on(table.diagnostic_fingerprint)
+    .where(sql`diagnostic_fingerprint IS NOT NULL`),
+  diagnostic_log_line_uidx: uniqueIndex('error_logs_diagnostic_log_line_uidx')
+    .on(table.diagnostic_log_sha256, table.diagnostic_log_line)
+    .where(sql`diagnostic_log_sha256 IS NOT NULL`),
+  message_tsv_gin: index('error_logs_message_tsv_gin').using('gin', table.message_tsv),
+  // The live HNSW index uses vector_cosine_ops, which this Drizzle declaration
+  // layer cannot express; keep its authoritative DDL under manual migrations.
 }));
 
 export type ErrorLog = typeof errorLogs.$inferSelect;

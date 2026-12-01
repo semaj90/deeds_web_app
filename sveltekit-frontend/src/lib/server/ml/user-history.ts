@@ -95,6 +95,8 @@ export class UserHistoryTracker {
 			});
 		} catch (err) {
 			console.error('[UserHistoryTracker] Failed to record view:', err);
+			// Callers decide whether a failed save matters; hiding it reported success for lost data.
+			throw err;
 		}
 	}
 
@@ -111,18 +113,23 @@ export class UserHistoryTracker {
 			await db.insert(userInteractionHistory).values({
 				id: uuidv4(),
 				userId: Number(this.userId),
-				recommendationId,
-				documentId,
-				caseId,
+				recommendationId: toValidUuidOrNull(recommendationId),
+				documentId: toValidUuidOrNull(documentId),
+				caseId: toValidUuidOrNull(caseId),
 				interactionType: 'click',
 				topicPreferences: inferredTopics || [],
 				metadata: {
+					...(recommendationId && !toValidUuidOrNull(recommendationId) ? { rawRecommendationId: recommendationId } : {}),
+					...(documentId && !toValidUuidOrNull(documentId) ? { rawDocumentId: documentId } : {}),
+					...(caseId && !toValidUuidOrNull(caseId) ? { rawCaseId: caseId } : {}),
 					source: 'recommendation_panel',
 					clickTimestamp: new Date().toISOString()
 				}
 			});
 		} catch (err) {
 			console.error('[UserHistoryTracker] Failed to record click:', err);
+			// Callers decide whether a failed save matters; hiding it reported success for lost data.
+			throw err;
 		}
 	}
 
@@ -138,17 +145,21 @@ export class UserHistoryTracker {
 			await db.insert(userInteractionHistory).values({
 				id: uuidv4(),
 				userId: Number(this.userId),
-				documentId,
-				caseId,
+				documentId: toValidUuidOrNull(documentId),
+				caseId: toValidUuidOrNull(caseId),
 				interactionType: 'save',
 				topicPreferences: inferredTopics || [],
 				metadata: {
+					...(documentId && !toValidUuidOrNull(documentId) ? { rawDocumentId: documentId } : {}),
+					...(caseId && !toValidUuidOrNull(caseId) ? { rawCaseId: caseId } : {}),
 					source: 'document_save_action',
 					savedTimestamp: new Date().toISOString()
 				}
 			});
 		} catch (err) {
 			console.error('[UserHistoryTracker] Failed to record save:', err);
+			// Callers decide whether a failed save matters; hiding it reported success for lost data.
+			throw err;
 		}
 	}
 
@@ -165,11 +176,13 @@ export class UserHistoryTracker {
 			await db.insert(userInteractionHistory).values({
 				id: uuidv4(),
 				userId: Number(this.userId),
-				documentId,
-				caseId,
+				documentId: toValidUuidOrNull(documentId),
+				caseId: toValidUuidOrNull(caseId),
 				interactionType: 'share',
 				topicPreferences: inferredTopics || [],
 				metadata: {
+					...(documentId && !toValidUuidOrNull(documentId) ? { rawDocumentId: documentId } : {}),
+					...(caseId && !toValidUuidOrNull(caseId) ? { rawCaseId: caseId } : {}),
 					source: 'document_share_action',
 					shareMethod,
 					sharedTimestamp: new Date().toISOString()
@@ -177,6 +190,8 @@ export class UserHistoryTracker {
 			});
 		} catch (err) {
 			console.error('[UserHistoryTracker] Failed to record share:', err);
+			// Callers decide whether a failed save matters; hiding it reported success for lost data.
+			throw err;
 		}
 	}
 
@@ -192,11 +207,13 @@ export class UserHistoryTracker {
 			await db.insert(userInteractionHistory).values({
 				id: uuidv4(),
 				userId: Number(this.userId),
-				recommendationId,
-				documentId,
+				recommendationId: toValidUuidOrNull(recommendationId),
+				documentId: toValidUuidOrNull(documentId),
 				interactionType: 'dismiss',
 				topicPreferences: [],
 				metadata: {
+					...(recommendationId && !toValidUuidOrNull(recommendationId) ? { rawRecommendationId: recommendationId } : {}),
+					...(documentId && !toValidUuidOrNull(documentId) ? { rawDocumentId: documentId } : {}),
 					source: 'recommendation_dismiss',
 					dismissReason: reason,
 					dismissedTimestamp: new Date().toISOString()
@@ -204,6 +221,8 @@ export class UserHistoryTracker {
 			});
 		} catch (err) {
 			console.error('[UserHistoryTracker] Failed to record dismiss:', err);
+			// Callers decide whether a failed save matters; hiding it reported success for lost data.
+			throw err;
 		}
 	}
 

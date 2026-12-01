@@ -84,3 +84,9 @@ HyperGraphRAG insertion, "do not repeat" retrieval, the reporter surface,
 tournament scheduling, and `KernelRevisionV1` promotion all remain proposal-
 only per `proposal.md`. Do not start any of these until AUTORESEARCH-01/02
 are reviewed and merged.
+
+## Offline learning-corpus note (2026-11-30, Claude)
+
+SSL-01/02 preparation and a frozen EG2/BM25 diagnostic were run outside this fabric; details and receipts are in `openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md` ("SSL-01 / SSL-02 offline corpus + frozen baseline"). No `ExperimentDagV1`, tournament scheduler, provider registration, `ExperimentReceiptV1` or promotion gate was started: this ledger keeps those proposal-only until AUTORESEARCH-01/02 are reviewed and merged. The diagnostic receipt is not an `ExperimentReceiptV1`. `outcome_ledger` currently has 0 rows carrying `LearningOutcomeV1`.
+
+- 2026-11-30: mock/stub scan (MOCK-01) results are in the retrieval-fusion ledger. No repair episode, `LearningOutcomeV1`, HyperRelation or Kanban task was created.

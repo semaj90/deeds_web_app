@@ -4,6 +4,48 @@ from python.miniforge_nlp_sidecar import AstChunkRequest
 from python.miniforge_nlp_sidecar_v2 import _native_ast_evidence, _span_matches_original
 
 
+def test_crlf_span_accepts_exact_original_bytes_before_lf_fallback():
+    source = b'#include <node_api.h>\r\n'
+
+    assert _span_matches_original(
+        source,
+        0,
+        len(source),
+        content_bytes=source,
+        reported_start_line=None,
+        reported_end_line=None,
+        allow_lf_normalized_content=True,
+    )
+
+
+def test_crlf_span_accepts_lf_normalized_chunker_content():
+    source = b'#include <node_api.h>\r\n'
+
+    assert _span_matches_original(
+        source,
+        0,
+        len(source),
+        content_bytes=b'#include <node_api.h>\n',
+        reported_start_line=None,
+        reported_end_line=None,
+        allow_lf_normalized_content=True,
+    )
+
+
+def test_crlf_span_still_rejects_nonmatching_content():
+    source = b'#include <node_api.h>\r\n'
+
+    assert not _span_matches_original(
+        source,
+        0,
+        len(source),
+        content_bytes=b'#include <other.h>\n',
+        reported_start_line=None,
+        reported_end_line=None,
+        allow_lf_normalized_content=True,
+    )
+
+
 def test_terminal_newline_accepts_chunker_exclusive_end_line_convention():
     source = b"version: 1\nlanguage: yaml\n"
 

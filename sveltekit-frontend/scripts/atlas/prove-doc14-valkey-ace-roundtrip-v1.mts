@@ -7,7 +7,7 @@
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { buildAcePacketV3 } from '@deeds/parent-atlas';
 import { AcePacketReader } from '../../src/lib/server/ace/ace-packet-reader.js';
 import { AcePacketWriter } from '../../src/lib/server/ace/ace-packet-writer.js';

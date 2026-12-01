@@ -18,6 +18,7 @@ import {
 	matchingProfileNamesV1,
 	recipeFromCompileReceiptV1,
 	validateWorkerHealthV1,
+	planAdaptiveTokenBatchesV1,
 	validateGpuLeaseV1,
 	verifyGpuRunV1,
 } from './eg2-reembed-batch-v1.mjs';
@@ -77,6 +78,10 @@ test('token counts and embedding truncation flags must agree exactly', () => {
 	vectors[1][1] = 1;
 	assert.equal(validateEmbeddingResponseV1({ model_id: 'eg2', count: 2, dims: [768], max_tokens: 512, truncated_count: 1, truncated_indices: [1], embeddings: { '768': vectors } }, 2, tokens.wouldTruncate).length, 2);
 	assert.throws(() => validateEmbeddingResponseV1({ model_id: 'eg2', count: 2, dims: [768], max_tokens: 512, truncated_count: 0, truncated_indices: [], embeddings: { '768': vectors } }, 2, tokens.wouldTruncate), /EMBED_RESPONSE_INVALID/);
+	const longProfile = validateTokenizeResponseV1({ model_id: 'eg2', max_tokens: 8192, token_counts: [8192], would_truncate: [false] }, 1, 8192);
+	const oneVector = [Array(768).fill(0)];
+	oneVector[0][0] = 1;
+	assert.equal(validateEmbeddingResponseV1({ model_id: 'eg2', count: 1, dims: [768], max_tokens: 8192, truncated_count: 0, truncated_indices: [], embeddings: { '768': oneVector } }, 1, longProfile.wouldTruncate, 8192).length, 1);
 });
 
 test('HTTP embedding decoder preserves JSON default and rejects incompatible response formats', () => {
@@ -206,11 +211,30 @@ const shaOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const recipe = recipeFromCompileReceiptV1(compileReceipt, shaOf(compileReceipt));
 const goodHealth = {
 	status: 'ok', model_id: 'eg2', fallback_to_cpu: false, fallback_used: false,
-	requested_providers: [TRT], providers: [TRT, 'CPUExecutionProvider'], max_tokens: 512, max_batch: 8,
+	requested_providers: [TRT], providers: [TRT, 'CPUExecutionProvider'], max_tokens: 512, max_batch: 8, max_padded_tokens: 4096,
 	ort_version: '1.32.0', instance_id: 'abc', ort_profile_prefix: '/tmp/p/run',
 	ep_package_version: '0.5.0', trt_rtx_engine_version: '1.7.1.116',
 	artifacts: { model_file_sha256: hex('4'), tokenizer_sha256: hex('3'), engines: [{ name: 'x.engine', sha256: hex('5') }] },
 };
+
+test('adaptive token batches preserve order and respect context, batch, and padded budgets', () => {
+	assert.deepEqual(planAdaptiveTokenBatchesV1([100, 300, 512, 1000, 2000], {
+		maxTokens: 8192, maxBatch: 8, maxPaddedTokens: 4096,
+	}), [
+		{ start: 0, end: 4, count: 4, maxEffectiveTokens: 1000, paddedTokens: 4000 },
+		{ start: 4, end: 5, count: 1, maxEffectiveTokens: 2000, paddedTokens: 2000 },
+	]);
+	assert.deepEqual(planAdaptiveTokenBatchesV1([8192, 100], {
+		maxTokens: 8192, maxBatch: 8, maxPaddedTokens: 8192,
+	}), [
+		{ start: 0, end: 1, count: 1, maxEffectiveTokens: 8192, paddedTokens: 8192 },
+		{ start: 1, end: 2, count: 1, maxEffectiveTokens: 100, paddedTokens: 100 },
+	]);
+	assert.throws(() => planAdaptiveTokenBatchesV1([9000], {
+		maxTokens: 8192, maxBatch: 8, maxPaddedTokens: 4096,
+	}), /ITEM_EXCEEDS_PADDED_BUDGET/);
+	assert.throws(() => planAdaptiveTokenBatchesV1([1], { maxTokens: 8193 }), /LIMITS_INVALID/);
+});
 
 test('model revision is derived from the pinned compile receipt', () => {
 	assert.match(recipe.modelRevision, /^eg2-trt-epcontext@sha256:[a-f0-9]{64}$/);
@@ -228,6 +252,9 @@ test('worker must be strict, profiled and loaded from the recipe files', () => {
 		{ instance: check({}).instanceId, ort: check({}).ortVersion, ep: check({}).epPackageVersion, engine: check({}).trtRtxEngineVersion },
 		{ instance: 'abc', ort: '1.32.0', ep: '0.5.0', engine: '1.7.1.116' },
 	);
+	assert.equal(validateWorkerHealthV1({ ...goodHealth, max_tokens: 8192, max_padded_tokens: 8192 }, {
+		expectedModelId: 'eg2', recipe, expectedMaxTokens: 8192,
+	}).maxTokens, 8192);
 	const refused = [
 		[{ fallback_to_cpu: true }, /CPU_FALLBACK_NOT_DISABLED/],
 		[{ fallback_to_cpu: undefined }, /CPU_FALLBACK_NOT_DISABLED/],
@@ -247,19 +274,29 @@ test('worker must be strict, profiled and loaded from the recipe files', () => {
 });
 
 test('GPU work requires the one active lease and its matching owner', () => {
+	const now = Date.now();
 	const lease = {
 		schema: 'atlas.gpu-vram-lease.v1', status: 'GPU_LEASE_GRANTED', owner: 'eg2-index-task',
 		admissionState: 'VERIFIED_STOPPED', freeMiBAtGrant: 6200, minFreeMiB: 2000,
-		grantedAt: '2026-11-29T12:00:00.000Z',
+		grantedAt: new Date(now - 60_000).toISOString(), expiresAt: new Date(now + 60 * 60_000).toISOString(),
+		leaseId: 'a'.repeat(32), generation: 7, gpuIdentity: 'GPU-01234567-89ab-cdef-0123-456789abcdef',
+		workerInstanceId: 'b'.repeat(32),
 	};
 	assert.deepEqual(validateGpuLeaseV1(lease, { expectedOwner: 'eg2-index-task' }), {
-		owner: 'eg2-index-task', grantedAt: lease.grantedAt, freeMiBAtGrant: 6200,
+		owner: 'eg2-index-task', grantedAt: lease.grantedAt, expiresAt: lease.expiresAt,
+		freeMiBAtGrant: 6200, leaseId: lease.leaseId, generation: 7,
+		gpuIdentity: lease.gpuIdentity, workerInstanceId: lease.workerInstanceId,
 	});
 	assert.throws(() => validateGpuLeaseV1({ ...lease, status: 'RELEASED' }, { expectedOwner: lease.owner }), /LEASE_NOT_ACTIVE/);
 	assert.throws(() => validateGpuLeaseV1(lease, { expectedOwner: 'other-task' }), /OWNER_MISMATCH/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, admissionState: 'UNKNOWN' }, { expectedOwner: lease.owner }), /ADMISSION_UNVERIFIED/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, freeMiBAtGrant: 1999 }, { expectedOwner: lease.owner }), /VRAM_FLOOR_NOT_MET/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, grantedAt: 'bad-time' }, { expectedOwner: lease.owner }), /TIMESTAMP_INVALID/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, expiresAt: new Date(now - 1).toISOString() }, { expectedOwner: lease.owner }), /LEASE_EXPIRED/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, grantedAt: new Date(now + 6 * 60_000).toISOString() }, { expectedOwner: lease.owner }), /TIMESTAMP_IN_FUTURE/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, generation: 0 }, { expectedOwner: lease.owner }), /LEASE_GENERATION_INVALID/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, leaseId: undefined }, { expectedOwner: lease.owner }), /LEASE_ID_INVALID/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, workerInstanceId: undefined }, { expectedOwner: lease.owner }), /LEASE_WORKER_ID_INVALID/);
 });
 
 test('a run is accepted only on its own later profile with enough RTX-only events', () => {

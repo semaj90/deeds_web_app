@@ -47,6 +47,20 @@ export const TOOL_MANIFEST = [
     },
   },
   {
+    name: 'atlas.agentic_query',
+    description:
+      'Classify a query and inspect Parent Atlas retrieval candidates. Returns only bounded source references and admission status; it never forwards raw retrieval text to a model or starts crawling/indexing.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 1, maxLength: 10000 },
+        max_cards: { type: 'number', minimum: 1, maximum: 12, default: 5 },
+        domain: { type: 'string', maxLength: 80 },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'startup.briefing',
     description:
       'Read the current read-only startup briefing generated from Graphify/readiness passes. Returns a short human briefing, recommendations, warnings, and system status only.',

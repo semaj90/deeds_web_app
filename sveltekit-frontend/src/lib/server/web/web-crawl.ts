@@ -1,6 +1,7 @@
 import { tryEmbedCanonical } from '$lib/server/embedding/canonical-embed.js';
 import { langextractFetch } from '$lib/server/langextract-client.js';
 import { validateExternalUrl } from '$lib/server/security/url-validator.js';
+import { fetchPublicUrl } from '$lib/server/security/public-fetch.js';
 
 export interface CrawlResult {
   url: string;
@@ -9,30 +10,7 @@ export interface CrawlResult {
   html?: string;
   extractedAt: string;
   contentLength: number;
-  source: 'langextract' | 'beautifulsoup' | 'fallback';
-}
-
-export async function crawlViaLangextract(url: string): Promise<CrawlResult> {
-  const res = await langextractFetch('/extract', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, extract_text: true }),
-    signal: AbortSignal.timeout(15_000),
-  });
-
-  if (!res?.ok) {
-    throw new Error(`langextract ${res?.status ?? 'unavailable'}`);
-  }
-
-  const data = await res.json();
-  return {
-    url,
-    title: data.title ?? '',
-    text: data.text ?? data.content ?? '',
-    extractedAt: new Date().toISOString(),
-    contentLength: (data.text ?? data.content ?? '').length,
-    source: 'langextract',
-  };
+  source: 'beautifulsoup' | 'fallback';
 }
 
 export async function crawlViaBeautifulSoup(url: string): Promise<CrawlResult> {
@@ -59,7 +37,7 @@ export async function crawlViaBeautifulSoup(url: string): Promise<CrawlResult> {
 }
 
 export async function crawlFallback(url: string): Promise<CrawlResult> {
-  const res = await fetch(url, {
+  const res = await fetchPublicUrl(url, {
     headers: { 'User-Agent': 'DeedsAI/1.0 (legal research)' },
     signal: AbortSignal.timeout(10_000),
   });
@@ -95,15 +73,15 @@ export async function extractWebDocument(url: string): Promise<CrawlResult> {
     throw new Error(urlCheck.error ?? 'invalid_url');
   }
 
+  // /extract is not a URL fetcher: it reads body.text, and the app's native handler answers a url-only
+  // request with success and empty text, which hid the working parser below.
   try {
-    return await crawlViaLangextract(url);
+    const parsed = await crawlViaBeautifulSoup(url);
+    if (parsed.text.trim()) return parsed;
   } catch {
-    try {
-      return await crawlViaBeautifulSoup(url);
-    } catch {
-      return crawlFallback(url);
-    }
+    // fall through to the plain fetch
   }
+  return crawlFallback(url);
 }
 
 export async function maybeGenerateWebEmbedding(text: string): Promise<number[] | null> {

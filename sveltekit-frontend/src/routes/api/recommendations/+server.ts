@@ -22,6 +22,8 @@ import { randomUUID } from 'node:crypto';
 import type { DocumentCandidate } from '$lib/server/ml/multi-modal-ranker.js';
 import { z } from 'zod';
 import { rankCombinedResults } from '$lib/server/ml/multi-modal-ranker.js';
+import { extractRecommendationKeywords, mergeQueryTags } from '$lib/server/ml/recommendation-keywords.js';
+import { isEg2RecommendationProfile, searchEg2CaseCandidates } from '$lib/server/ml/recommendation-eg2-lane.js';
 import { relevanceFromRank } from '$lib/server/ml/recommendation-score-contract.js';
 import { UserHistoryTracker } from '$lib/server/ml/user-history.js';
 import { requireAuth } from '$lib/server/auth-helpers.js';
@@ -30,7 +32,6 @@ import { recommendationMetrics } from '$lib/server/ml/recommendation-metrics.js'
 import { encodeRecommendations, glyphsToBase64 } from '$lib/server/ml/recommendation-glyph.js';
 import { qdrant } from '$lib/server/vector/qdrant-manager.js';
 import { db } from '$lib/server/db/client';
-import { legalDocuments } from '$lib/server/db/schema-postgres.js';
 import { sql } from 'drizzle-orm';
 import { generateEmbeddings } from '$lib/server/grpc/embedding-client.js';
 import {
@@ -175,7 +176,19 @@ export const POST: RequestHandler = async (event) => {
 			);
 		}
 		const body = parsed.data;
-		if (body.caseId) {
+		// A case is required: the shared document index has no per-user owner to filter on.
+		if (!body.caseId) {
+			return json({
+				success: true,
+				data: {
+					jobId: null,
+					recommendations: [],
+					reason: 'CASE_REQUIRED',
+					message: 'Choose a case to see recommendations.'
+				}
+			});
+		}
+		{
 			try {
 				await requireOwnedEvidenceCaseV1(body.caseId, Number(auth.user.id), async (caseId, ownerId) => {
 					const result = await db.execute(sql`
@@ -197,7 +210,7 @@ export const POST: RequestHandler = async (event) => {
 		}
 		const topK = body.topK ?? 10;
 		const includeExplanations = body.includeExplanations ?? true;
-		const queryTags = body.tags ?? [];
+		const queryTags = mergeQueryTags(body.tags ?? [], extractRecommendationKeywords(body.query));
 
 		// Generate job ID
 		const jobId = randomUUID();
@@ -246,7 +259,7 @@ export const POST: RequestHandler = async (event) => {
 				?.setex(
 					`rec:job:${jobId}`,
 					JOB_TTL,
-					JSON.stringify({ status: 'failed', error: 'Processing failed' })
+					JSON.stringify({ status: 'failed', userId: auth.user.id, error: 'Processing failed' })
 				)
 				.catch(() => {});
 		});
@@ -328,14 +341,16 @@ async function processRecommendationJob(
 		await redis.setex(
 			`rec:job:${jobId}`,
 			JOB_TTL,
-			JSON.stringify({ status: 'failed', error: 'embedding_unavailable', completedAt: Date.now() })
+			JSON.stringify({ status: 'failed', userId, error: 'embedding_unavailable', completedAt: Date.now() })
 		);
 		return;
 	}
 
 	// Step 2: Fetch candidates from 3 parallel sources
 	const [ragResults, graphResults, tagResults] = await Promise.all([
-		fetchRAGCandidates(queryEmbedding, topK * 2, caseId),
+		isEg2RecommendationProfile()
+			? fetchEg2Candidates(query, topK * 2, caseId)
+			: fetchRAGCandidates(queryEmbedding, topK * 2, caseId),
 		fetchGraphCandidates(caseId, topK, queryEmbedding),
 		fetchTagCandidates(queryTags, topK, caseId)
 	]);
@@ -470,7 +485,7 @@ async function processRecommendationJob(
 	await redis.setex(
 		`rec:job:${jobId}`,
 		JOB_TTL,
-		JSON.stringify({ status: 'complete', completedAt: Date.now() })
+		JSON.stringify({ status: 'complete', userId, completedAt: Date.now() })
 	);
 
 	console.log(
@@ -480,11 +495,38 @@ async function processRecommendationJob(
 
 // ── Candidate Fetchers ──
 
+/** EG2 profile of the document lane. On any failure it returns nothing; it never falls back to another model. */
+async function fetchEg2Candidates(query: string, limit: number, caseId?: string): Promise<DocumentCandidate[]> {
+	if (!caseId) return [];
+	try {
+		const hits = await searchEg2CaseCandidates(query, caseId, limit);
+		return hits.map((hit, rank) => ({
+			id: hit.id,
+			title: hit.title,
+			retrievalSignal: {
+				kind: 'QDRANT_HYBRID' as const,
+				value: hit.score,
+				retrievalPolicyRevision: 'eg2-case-dense-recommendations-v1',
+				rank,
+				resultCount: hits.length,
+			},
+			retrievalRelevance: relevanceFromRank(rank, hits.length),
+			tags: [],
+			caseIds: [caseId],
+		}));
+	} catch (err) {
+		console.warn('[recommendations] EG2 candidate fetch failed:', err);
+		return [];
+	}
+}
+
 async function fetchRAGCandidates(
   queryEmbedding: number[],
   limit: number,
   caseId?: string
 ): Promise<DocumentCandidate[]> {
+  // Never search the shared document index without a case filter.
+  if (!caseId) return [];
   try {
     if (typeof qdrant.hybridSearch !== 'function') {
       return [];
@@ -493,7 +535,7 @@ async function fetchRAGCandidates(
       query: '',
       queryEmbedding,
       collection: 'documents',
-      ...(caseId ? { filters: { case_id: caseId } } : {}),
+      filters: { case_id: caseId },
       limit,
       scoreThreshold: 0.5,
     });
@@ -599,29 +641,26 @@ async function fetchTagCandidates(
 	limit: number,
 	caseId?: string
 ): Promise<DocumentCandidate[]> {
-	if (queryTags.length === 0) return [];
+	if (queryTags.length === 0 || !caseId) return [];
 
 	try {
-		const docs = await db
-			.select({
-				id: legalDocuments.id,
-				title: legalDocuments.title,
-				metadata: legalDocuments.metadata,
-				caseId: legalDocuments.caseId
-			})
-			.from(legalDocuments)
-			.where(sql`${legalDocuments.metadata}->>'tags' IS NOT NULL${caseId ? sql` AND ${legalDocuments.caseId} = ${caseId}` : sql``}`)
-			.limit(limit);
+		// legal_documents has no case_id column in the live database. The only case link accepted is
+		// metadata.case_id, so a document without it is never returned for a case.
+		const result = await db.execute(sql`
+			SELECT id, title, metadata
+			FROM legal_documents
+			WHERE metadata->>'case_id' = ${caseId}
+				AND jsonb_typeof(metadata->'tags') = 'array'
+			LIMIT ${limit}
+		`);
+		const rows = (result.rows ?? []) as Array<{ id: string; title: string | null; metadata: Record<string, unknown> | null }>;
 
-		return docs.map((doc) => {
-			const meta = doc.metadata as Record<string, unknown> | null;
-			return {
-				id: doc.id,
-				title: doc.title || 'Untitled Document',
-				tags: (meta?.tags as string[]) ?? [],
-				caseIds: doc.caseId ? [doc.caseId] : []
-			};
-		});
+		return rows.map((doc) => ({
+			id: String(doc.id),
+			title: doc.title || 'Untitled Document',
+			tags: ((doc.metadata?.tags as unknown[]) ?? []).map((t) => String(t).toLowerCase()),
+			caseIds: [caseId]
+		}));
 	} catch (err) {
 		console.warn('[recommendations] Tag candidate fetch failed:', err);
 		return [];

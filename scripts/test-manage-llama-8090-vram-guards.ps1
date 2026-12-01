@@ -78,4 +78,21 @@ Describe 'llama-server VRAM release guards' {
     $leased = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot ([pscustomobject]@{ freeMiB = 5752 }) -MinFreeVramMiB 2000 -ExistingLease ([pscustomobject]@{ status = 'GPU_LEASE_GRANTED'; owner = 'eg2-18094' })
     $leased.admissible | Should Be $false
   }
+
+  It 'keeps legacy leases blocking and only releases admission after a valid lease expires' {
+    $noProc = [pscustomobject]@{ pid = $null; isLlamaServer = $false }
+    $noSlots = [pscustomobject]@{ reachable = $false; valid = $false; total = 0; busy = 0; reason = 'SLOTS_UNREACHABLE' }
+    $vram = [pscustomobject]@{ freeMiB = 5752 }
+    $legacy = [pscustomobject]@{ schema = 'atlas.gpu-vram-lease.v1'; status = 'GPU_LEASE_GRANTED'; owner = 'legacy' }
+    $legacyResult = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot $vram -ExistingLease $legacy
+    $legacyResult.admissible | Should Be $false
+
+    $expired = [pscustomobject]@{ schema = 'atlas.gpu-vram-lease.v1'; status = 'GPU_LEASE_GRANTED'; owner = 'old'; expiresAt = [DateTimeOffset]::UtcNow.AddMinutes(-1).ToString('o') }
+    $expiredResult = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot $vram -ExistingLease $expired
+    $expiredResult.admissible | Should Be $true
+
+    $active = [pscustomobject]@{ schema = 'atlas.gpu-vram-lease.v1'; status = 'GPU_LEASE_GRANTED'; owner = 'current'; expiresAt = [DateTimeOffset]::UtcNow.AddMinutes(1).ToString('o') }
+    $activeResult = Get-LlamaGpuAdmissionStateV1 -Port 8090 -ProcessIdentity $noProc -Slots $noSlots -VramSnapshot $vram -ExistingLease $active
+    $activeResult.admissible | Should Be $false
+  }
 }

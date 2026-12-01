@@ -1532,6 +1532,13 @@ describe('Function Registry final Top-K proof identity', () => {
 
     await expect(
       runtime.search(
+        { text: 'grant check', workspaceId: wsId, workspaceRevision: 'ws-rev:1', representationId: 'semantic_768_eg2_trt_rtx_v1' },
+        {},
+      ),
+    ).rejects.toThrow('ACTOR_GRANT_REQUIRED');
+
+    await expect(
+      runtime.search(
         { text: 'grant check', workspaceId: wsId, workspaceRevision: 'ws-rev:1' },
         { actorGrant: { ...validGrant, revoked: true } },
       ),

@@ -30,6 +30,7 @@ import {
 	verifyZeroWorkResumeV1,
 	validateManifestSourceRowV1,
 	validateTokenizeResponseV1,
+	planAdaptiveTokenBatchesV1,
 	validateGpuLeaseV1,
 } from './lib/eg2-reembed-batch-v1.mjs';
 import {
@@ -69,7 +70,7 @@ function loadDatabaseUrl(repoRoot: string): string {
 	return value;
 }
 
-function assertGpuLeaseForWorker() {
+function assertGpuLeaseForWorker(verifyGpuIdentity = false) {
 	const expectedOwner = flag('gpu-lease-owner')?.trim();
 	if (!expectedOwner) throw new Error('EG2_GPU_LEASE_OWNER_REQUIRED');
 	const leasePath = path.resolve('.tmp', 'atlas', 'gpu-vram-lease.json');
@@ -79,7 +80,12 @@ function assertGpuLeaseForWorker() {
 	} catch {
 		throw new Error('EG2_GPU_LEASE_UNAVAILABLE');
 	}
-	return validateGpuLeaseV1(lease, { expectedOwner });
+	const validated = validateGpuLeaseV1(lease, { expectedOwner });
+	if (verifyGpuIdentity) {
+		const currentGpu = execFileSync('nvidia-smi', ['--query-gpu=uuid', '--format=csv,noheader,nounits'], { encoding: 'utf8', timeout: 10_000 }).trim().split(/\r?\n/)[0];
+		if (currentGpu !== validated.gpuIdentity) throw new Error('EG2_GPU_LEASE_GPU_IDENTITY_MISMATCH');
+	}
+	return validated;
 }
 
 async function postJson(url: string, body: unknown, timeoutMs = 90_000): Promise<any> {
@@ -199,7 +205,7 @@ if (applyWrites) {
 		if (!process.env.ATLAS_ADMITTED_WORKSPACE_REVISION?.trim()) {
 			throw new Error('EG2_WORKSPACE_AUTHORITY_UNAVAILABLE:NO_OPERATOR_PIN');
 		}
-		admittedGpuLease = assertGpuLeaseForWorker();
+		admittedGpuLease = assertGpuLeaseForWorker(true);
 		applyWorkspaceAuthority = await resolveTrustedWorkspaceAuthorityV1();
 		if (applyWorkspaceAuthority.status !== 'TRUSTED') {
 			throw new Error(`EG2_WORKSPACE_AUTHORITY_UNAVAILABLE:${applyWorkspaceAuthority.reason}`);
@@ -225,6 +231,12 @@ if (applyWrites) {
 const manifestPath = path.resolve(requiredFlag('manifest'));
 const expectedManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
 const representationId = requiredFlag('representation-id');
+const maxTokens = Number(flag('max-tokens') ?? '512');
+if (!Number.isSafeInteger(maxTokens) || maxTokens < 512 || maxTokens > 8192) throw new Error('EG2_MAX_TOKENS_INVALID');
+// A longer context changes truncation and therefore the vector recipe; require a visible new ID.
+if (maxTokens !== 512 && !representationId.endsWith(`_ctx${maxTokens}`)) {
+	throw new Error(`EG2_CONTEXT_PROFILE_REQUIRES_VERSIONED_REPRESENTATION_ID suffix=_ctx${maxTokens}`);
+}
 const recipe = recipeFromCompileReceiptV1(readFileSync(path.resolve(requiredFlag('compile-receipt'))), requiredFlag('compile-receipt-sha256'));
 // The graph and weights are compile inputs (the engine embeds them), so check those lineage files here.
 for (const [file, expected] of [
@@ -246,7 +258,7 @@ if (cpuModelSha256 !== undefined && (!checkWorker || !/^[a-f0-9]{64}$/.test(cpuM
 const useWorker = applyWrites || checkWorker;
 const binaryEmbedResponse = process.argv.includes('--binary-embed-response');
 if (binaryEmbedResponse && !useWorker) throw new Error('EG2_BINARY_RESPONSE_REQUIRES_WORKER');
-if (checkWorker) admittedGpuLease = assertGpuLeaseForWorker();
+if (checkWorker) admittedGpuLease = assertGpuLeaseForWorker(true);
 const limit = Number(flag('limit') ?? (checkWorker ? '8' : '1000'));
 const batchSize = 8;
 if (!Number.isSafeInteger(limit) || limit < 1 || limit > 201587) throw new Error('EG2_LIMIT_INVALID');
@@ -277,7 +289,7 @@ const databaseUrl = loadDatabaseUrl(repoRoot);
 const client = new Client({ connectionString: databaseUrl });
 await client.connect();
 
-const counts = { requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0, truncated: 0 };
+const counts = { requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0, truncated: 0, inferenceRequests: 0, maxPaddedTokensObserved: 0 };
 let workEntries = entries;
 const startedAt = Date.now();
 const timingMs = { pgRead: 0, sourceValidation: 0, gpuGuards: 0, gpuTokenize: 0, gpuEmbed: 0, embedResponseDecode: 0, cpuEmbed: 0, sampledParity: 0 };
@@ -300,7 +312,14 @@ const saveGpuRun = () => writeFileSync(gpuRunPath!, JSON.stringify(gpuRun, null,
 
 /** Admit the worker and open the run record before any request, so a crash still leaves it pending. */
 async function admitWorker() {
-	workerIdentity = validateWorkerHealthV1(await getJson(`${embedUrl}/health`), { expectedModelId: expectedServerModelId!, recipe });
+	const health = await getJson(`${embedUrl}/health`);
+	workerIdentity = validateWorkerHealthV1(health, { expectedModelId: expectedServerModelId!, recipe, expectedMaxTokens: maxTokens });
+	if (!admittedGpuLease || workerIdentity.instanceId !== admittedGpuLease.workerInstanceId ||
+		health.gpu_lease_valid !== true || health.gpu_lease_id !== admittedGpuLease.leaseId ||
+		health.gpu_lease_generation !== admittedGpuLease.generation || health.gpu_identity !== admittedGpuLease.gpuIdentity ||
+		health.gpu_worker_instance_id !== admittedGpuLease.workerInstanceId) {
+		throw new Error('EG2_WORKER_GPU_LEASE_BINDING_MISMATCH');
+	}
 	const prefix = workerIdentity.profilePrefix;
 	if (!path.isAbsolute(prefix) || !existsSync(path.dirname(prefix))) throw new Error('EG2_WORKER_PROFILE_PREFIX_MUST_BE_ABSOLUTE_AND_LOCAL');
 	const profiles = matchingProfileNamesV1(readdirSync(path.dirname(prefix)), path.basename(prefix));
@@ -312,7 +331,7 @@ async function admitWorker() {
 		throw new Error('EG2_WORKER_PROFILE_PREFIX_ALREADY_USED start the worker with a new ORT_PROFILE_PREFIX');
 	}
 	const reference = await getJson(`${referenceUrl}/health`);
-	if (reference?.status !== 'ok' || reference.max_tokens !== 512 || typeof reference.model_id !== 'string') {
+	if (reference?.status !== 'ok' || reference.max_tokens !== maxTokens || typeof reference.model_id !== 'string') {
 		throw new Error('EG2_PARITY_REFERENCE_NOT_READY');
 	}
 	if (reference.model_id === workerIdentity.modelId) throw new Error('EG2_PARITY_REFERENCE_MUST_BE_A_DIFFERENT_MODEL_BUILD');
@@ -343,6 +362,7 @@ async function admitWorker() {
 			trtRtxEngineVersion: workerIdentity.trtRtxEngineVersion,
 		},
 		manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision, recipe,
+		adaptiveBatching: { contextTokens: maxTokens, maxBatch: Math.min(batchSize, workerIdentity.maxBatch), maxPaddedTokens: workerIdentity.maxPaddedTokens, orderPreserved: true },
 		embedRequests: 0, embedResponseFormat: binaryEmbedResponse ? 'ARPC_MSGPACK_FLOAT32_LE_V1' : 'JSON',
 		embedResponseBytes: 0, embedResponseDecodeMs: 0,
 		insertedRows: 0, referenceModelId, guardConfig: guards.config,
@@ -399,7 +419,12 @@ const guards = createRunGuardsV1({
 			throw err;
 		}
 	},
-	getFreeMiB: () => Number(execFileSync('nvidia-smi', ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { encoding: 'utf8', timeout: 10_000 }).trim().split(/\r?\n/)[0]),
+	getFreeMiB: () => {
+		const line = execFileSync('nvidia-smi', ['--query-gpu=uuid,memory.free', '--format=csv,noheader,nounits'], { encoding: 'utf8', timeout: 10_000 }).trim().split(/\r?\n/)[0];
+		const [gpuIdentity, freeMiBText] = line.split(',').map((part) => part.trim());
+		if (gpuIdentity !== admittedGpuLease?.gpuIdentity) throw new Error('EG2_GPU_LEASE_GPU_IDENTITY_MISMATCH');
+		return Number(freeMiBText);
+	},
 	referenceEmbed: async (text: string) => (await postJson(`${referenceUrl}/embed`, { texts: [text], dims: [768] }, 180_000)).embeddings?.['768']?.[0],
 	sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
@@ -407,69 +432,119 @@ let referenceModelId: string | null = null;
 let guardedBatches = 0;
 
 async function embedOnAdmittedWorker(texts: string[]) {
-	const batchIndex = guardedBatches++;
-	const batchRequestId = randomUUID();
-	await time('gpuGuards', () => guards.beforeBatch(batchIndex));
+	const admittedWorkerIdentity = workerIdentity;
+	const currentLease = assertGpuLeaseForWorker();
+	if (!admittedGpuLease || !admittedWorkerIdentity || currentLease.leaseId !== admittedGpuLease.leaseId ||
+		currentLease.generation !== admittedGpuLease.generation || currentLease.workerInstanceId !== admittedWorkerIdentity.instanceId) {
+		throw new Error('EG2_GPU_LEASE_CHANGED_DURING_RUN');
+	}
 	const sameWorker = (payload: any) => {
 		if (payload.model_id !== workerIdentity!.modelId) throw new Error('EG2_RESPONSE_MODEL_ID_MISMATCH');
 		if (payload.instance_id !== workerIdentity!.instanceId) throw new Error('EG2_WORKER_RESTARTED_OR_CHANGED');
 		if (payload.artifact_manifest_sha256 !== workerIdentity!.artifacts.manifest_sha256) throw new Error('EG2_RESPONSE_ARTIFACT_MANIFEST_MISMATCH');
 		if (payload.tokenizer_sha256 !== workerIdentity!.artifacts.tokenizer_sha256) throw new Error('EG2_RESPONSE_TOKENIZER_SHA256_MISMATCH');
+		if (payload.gpu_lease_id !== admittedGpuLease!.leaseId || payload.gpu_lease_generation !== admittedGpuLease!.generation ||
+			payload.gpu_identity !== admittedGpuLease!.gpuIdentity) throw new Error('EG2_RESPONSE_GPU_LEASE_BINDING_MISMATCH');
 	};
 	const tokenPayload = await time('gpuTokenize', () => postJson(`${embedUrl}/tokenize`, { texts }));
 	sameWorker(tokenPayload);
-	const tokenInfo = validateTokenizeResponseV1(tokenPayload, texts.length);
-	const embedResponse = await time('gpuEmbed', () => postEmbeddingResponse(`${embedUrl}/embed`, { texts, dims: [768] }, binaryEmbedResponse));
-	const decodeStartedAt = performance.now();
-	if (binaryEmbedResponse && embedResponse.format !== 'ARPC_MSGPACK_FLOAT32_LE_V1') throw new Error('EG2_BINARY_RESPONSE_BODY_REQUIRED');
-	if (!binaryEmbedResponse && embedResponse.format !== 'JSON') throw new Error('EG2_JSON_RESPONSE_BODY_REQUIRED');
-	const expectedInputSha256 = texts.map((text) => sha256Hex(Buffer.from(text, 'utf8')));
-	const { payload: embedPayload, vectors } = decodeEmbeddingHttpBodyV1({
-		format: embedResponse.format,
-		body: embedResponse.body,
-		count: texts.length,
-		expectedTruncation: tokenInfo.wouldTruncate,
-		expectedInputSha256,
-		decodeMessagePack,
+	const tokenInfo = validateTokenizeResponseV1(tokenPayload, texts.length, maxTokens);
+	const plans = planAdaptiveTokenBatchesV1(tokenInfo.tokenCounts, {
+		maxTokens,
+		maxBatch: Math.min(batchSize, admittedWorkerIdentity.maxBatch),
+		maxPaddedTokens: admittedWorkerIdentity.maxPaddedTokens,
 	});
-	const responseDecodeMs = performance.now() - decodeStartedAt;
-	sameWorker(embedPayload);
-	gpuRun.embedRequests += 1;
-	gpuRun.batchRequestIds.push(batchRequestId);
-	gpuRun.embedResponseBytes += embedResponse.body.byteLength;
-	gpuRun.embedResponseDecodeMs += responseDecodeMs;
-	timingMs.embedResponseDecode += responseDecodeMs;
-	saveGpuRun();
-	if (cpuWorkerInstanceId !== null) {
-		const cpuPayload = await time('cpuEmbed', () => postJson(`${referenceUrl}/embed`, { texts, dims: [768] }));
-		if (cpuPayload.model_id !== referenceModelId || cpuPayload.instance_id !== cpuWorkerInstanceId) {
-			throw new Error('EG2_CPU_COMPARISON_REFERENCE_CHANGED');
+	const vectors = new Array(texts.length);
+	const batchRequestIdByIndex = new Array(texts.length);
+	for (const plan of plans) {
+		const start = plan.start;
+		const end = plan.end;
+		const batchTexts = texts.slice(start, end);
+		const batchTruncation = tokenInfo.wouldTruncate.slice(start, end);
+		const batchTokenCounts = tokenInfo.tokenCounts.slice(start, end);
+		const batchIndex = guardedBatches++;
+		const batchRequestId = randomUUID();
+		const activeLease = assertGpuLeaseForWorker();
+		if (!admittedGpuLease || activeLease.leaseId !== admittedGpuLease.leaseId ||
+			activeLease.generation !== admittedGpuLease.generation || activeLease.workerInstanceId !== admittedWorkerIdentity.instanceId) {
+			throw new Error('EG2_GPU_LEASE_CHANGED_DURING_RUN');
 		}
-		const cpuVectors = validateEmbeddingResponseV1(cpuPayload, texts.length, tokenInfo.wouldTruncate);
-		for (let i = 0; i < texts.length; i++) {
-			const cosine = Math.max(-1, Math.min(1, cosineV1(vectors[i], cpuVectors[i])));
-			comparison.count++;
-			comparison.minimumCosine = Math.min(comparison.minimumCosine, cosine);
-			comparison.sumCosine += cosine;
-			if (cosine < guards.config.parityMinCosine) {
-				comparison.belowThreshold++;
-				if (tokenInfo.wouldTruncate[i]) comparison.belowThresholdTruncated++;
-				if (comparisonOutliers.length < 16) {
-					comparisonOutliers.push({
-						inputSha256: createHash('sha256').update(texts[i], 'utf8').digest('hex'),
-						tokenCount: tokenInfo.tokenCounts[i],
-						truncated: tokenInfo.wouldTruncate[i],
-						cosine,
-					});
+		await time('gpuGuards', () => guards.beforeBatch(batchIndex));
+		const embedResponse = await time('gpuEmbed', () => postEmbeddingResponse(`${embedUrl}/embed`, { texts: batchTexts, dims: [768] }, binaryEmbedResponse));
+		const decodeStartedAt = performance.now();
+		if (binaryEmbedResponse && embedResponse.format !== 'ARPC_MSGPACK_FLOAT32_LE_V1') throw new Error('EG2_BINARY_RESPONSE_BODY_REQUIRED');
+		if (!binaryEmbedResponse && embedResponse.format !== 'JSON') throw new Error('EG2_JSON_RESPONSE_BODY_REQUIRED');
+		const expectedInputSha256 = batchTexts.map((text) => sha256Hex(Buffer.from(text, 'utf8')));
+		const { payload: embedPayload, vectors: batchVectors } = decodeEmbeddingHttpBodyV1({
+			format: embedResponse.format,
+			body: embedResponse.body,
+			count: batchTexts.length,
+			expectedTruncation: batchTruncation,
+			expectedInputSha256,
+			decodeMessagePack,
+			expectedMaxTokens: maxTokens,
+		});
+		const responseDecodeMs = performance.now() - decodeStartedAt;
+		sameWorker(embedPayload);
+		gpuRun.embedRequests += 1;
+		gpuRun.batchRequestIds.push(batchRequestId);
+		gpuRun.embedResponseBytes += embedResponse.body.byteLength;
+		gpuRun.embedResponseDecodeMs += responseDecodeMs;
+		timingMs.embedResponseDecode += responseDecodeMs;
+		counts.inferenceRequests += 1;
+		counts.maxPaddedTokensObserved = Math.max(counts.maxPaddedTokensObserved, plan.paddedTokens);
+		gpuRun.adaptiveBatchPlan ??= [];
+		gpuRun.adaptiveBatchPlan.push({
+			requestId: batchRequestId,
+			startIndex: start,
+			endIndex: end,
+			rows: plan.count,
+			maxEffectiveTokens: plan.maxEffectiveTokens,
+			paddedTokens: plan.paddedTokens,
+		});
+		gpuRun.adaptiveBatchStats = {
+			maxTokens,
+			maxBatch: Math.min(batchSize, admittedWorkerIdentity.maxBatch),
+			maxPaddedTokens: admittedWorkerIdentity.maxPaddedTokens,
+			lastBatchRows: plan.count,
+			lastBatchPaddedTokens: plan.paddedTokens,
+		};
+		saveGpuRun();
+		if (cpuWorkerInstanceId !== null) {
+			const cpuPayload = await time('cpuEmbed', () => postJson(`${referenceUrl}/embed`, { texts: batchTexts, dims: [768] }));
+			if (cpuPayload.model_id !== referenceModelId || cpuPayload.instance_id !== cpuWorkerInstanceId) {
+				throw new Error('EG2_CPU_COMPARISON_REFERENCE_CHANGED');
+			}
+			const cpuVectors = validateEmbeddingResponseV1(cpuPayload, batchTexts.length, batchTruncation, maxTokens);
+			for (let i = 0; i < batchTexts.length; i++) {
+				const cosine = Math.max(-1, Math.min(1, cosineV1(batchVectors[i], cpuVectors[i])));
+				comparison.count++;
+				comparison.minimumCosine = Math.min(comparison.minimumCosine, cosine);
+				comparison.sumCosine += cosine;
+				if (cosine < guards.config.parityMinCosine) {
+					comparison.belowThreshold++;
+					if (batchTruncation[i]) comparison.belowThresholdTruncated++;
+					if (comparisonOutliers.length < 16) {
+						comparisonOutliers.push({
+							inputSha256: createHash('sha256').update(batchTexts[i], 'utf8').digest('hex'),
+							tokenCount: batchTokenCounts[i],
+							truncated: batchTruncation[i],
+							cosine,
+						});
+					}
 				}
 			}
+		} else {
+			await time('sampledParity', () => guards.checkParity(batchIndex, batchTexts, batchVectors));
 		}
-	} else {
-		await time('sampledParity', () => guards.checkParity(batchIndex, texts, vectors));
+		for (let i = 0; i < plan.count; i++) {
+			vectors[start + i] = batchVectors[i];
+			batchRequestIdByIndex[start + i] = batchRequestId;
+		}
 	}
 	gpuRun.guards = guards.stats;
 	saveGpuRun();
-	return { tokenInfo, vectors, batchRequestId };
+	return { tokenInfo, vectors, batchRequestIdByIndex };
 }
 type VerifiedSourceFile = { bytes: Buffer; sourceRevision: string };
 
@@ -740,7 +815,7 @@ try {
 				if ('gpuRunPath' in checkpoint && checkpoint.gpuRunPath) assertPreviousRunAccepted(String(checkpoint.gpuRunPath));
 				await admitWorker();
 			}
-			const { tokenInfo, vectors, batchRequestId } = await embedOnAdmittedWorker(texts);
+			const { tokenInfo, vectors, batchRequestIdByIndex } = await embedOnAdmittedWorker(texts);
 			counts.truncated += tokenInfo.wouldTruncate.filter(Boolean).length;
 
 			await client.query('BEGIN');
@@ -755,6 +830,7 @@ try {
 					throw new Error(`EG2_TX_AUTHORITY_REFUSED reason=${txGrant ? `GRANT_NOT_ACTIVE:${txGrant.status}` : 'GRANT_MISSING'}`);
 				}
 				const vectorById = new Map(needsEmbedding.map((item, i) => [item.entry.id, vectors[i]]));
+				const batchRequestIdById = new Map(needsEmbedding.map((item, i) => [item.entry.id, batchRequestIdByIndex[i]]));
 				const truncationById = new Map(needsEmbedding.map((item, i) => [item.entry.id, tokenInfo.wouldTruncate[i]]));
 				const newlyInsertedIds = new Set<string>();
 				const rowProvenance: any[] = [];
@@ -802,6 +878,7 @@ try {
 						const halfvecHex = String(readbackRow.embedding_halfvec_wire_hex ?? '');
 						if (!/^(?:[a-f0-9]{2}){1540}$/i.test(halfvecHex)) throw new Error(`EG2_HALFVEC_WIRE_READBACK_INVALID id=${item.entry.id}`);
 						rowProvenance.push({
+							batchRequestId: batchRequestIdById.get(item.entry.id),
 							sourceId: item.entry.id,
 							sourceRef: proof.sourceRef,
 							chunkId: String(readbackRow.chunk_id ?? ''),
@@ -824,23 +901,33 @@ try {
 				});
 				if (persisted.inserted !== rowProvenance.length) throw new Error('EG2_ROW_PROVENANCE_COUNT_MISMATCH');
 				if (rowProvenance.length > 0) {
-					const executionReceipt = buildEg2BatchExecutionReceiptV1({
-						runId: gpuRun.runId,
-						batchRequestId,
-						workerInstanceId: workerIdentity.instanceId,
-						profilePrefix: prefix,
-						modelArtifactSha256: workerIdentity.artifacts.model_file_sha256,
-						tokenizerSha256: workerIdentity.artifacts.tokenizer_sha256,
-						admittedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
-						manifestSha256: parsedManifest.manifestSha256,
-						representationId,
-						modelRevision,
-						actorId: applyActorId!,
-						taskId: applyTaskId!,
-						rows: rowProvenance,
-					});
-					await persistEg2BatchExecutionReceiptV1(client, executionReceipt);
-					gpuRun.batchReceiptIds.push(executionReceipt.execution_id);
+					const rowsByRequestId = new Map<string, any[]>();
+					for (const row of rowProvenance) {
+						if (typeof row.batchRequestId !== 'string') throw new Error('EG2_ROW_BATCH_REQUEST_ID_MISSING');
+						const { batchRequestId: requestId, ...receiptRow } = row;
+						const batchRows = rowsByRequestId.get(requestId) ?? [];
+						batchRows.push(receiptRow);
+						rowsByRequestId.set(requestId, batchRows);
+					}
+					for (const [requestId, rows] of rowsByRequestId) {
+						const executionReceipt = buildEg2BatchExecutionReceiptV1({
+							runId: gpuRun.runId,
+							batchRequestId: requestId,
+							workerInstanceId: workerIdentity.instanceId,
+							profilePrefix: prefix,
+							modelArtifactSha256: workerIdentity.artifacts.model_file_sha256,
+							tokenizerSha256: workerIdentity.artifacts.tokenizer_sha256,
+							admittedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
+							manifestSha256: parsedManifest.manifestSha256,
+							representationId,
+							modelRevision,
+							actorId: applyActorId!,
+							taskId: applyTaskId!,
+							rows,
+						});
+						await persistEg2BatchExecutionReceiptV1(client, executionReceipt);
+						gpuRun.batchReceiptIds.push(executionReceipt.execution_id);
+					}
 				}
 				counts.inserted += persisted.inserted;
 				counts.alreadyPresent += persisted.alreadyPresent;
@@ -883,6 +970,12 @@ try {
 		baseModelId: EMBEDDINGGEMMA2_BASE_MODEL_ID,
 		promptRevision: EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
 		batchSize,
+		contextLimitTokens: maxTokens,
+		adaptiveBatching: workerIdentity ? {
+			maxBatch: Math.min(batchSize, workerIdentity.maxBatch),
+			maxPaddedTokens: workerIdentity.maxPaddedTokens,
+			orderPreserved: true,
+		} : null,
 		canonicalAuthority: false,
 		writesPerformed: applyWrites && counts.inserted > 0,
 		counts,

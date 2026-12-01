@@ -753,7 +753,9 @@ def _fetch_html(url: str) -> str:
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         },
     )
-    with urllib.request.urlopen(request, timeout=10) as response:
+    from atlas_public_url_guard_v1 import open_public_url
+
+    with open_public_url(request, timeout=10) as response:
         charset = response.headers.get_content_charset() or "utf-8"
         return response.read().decode(charset, errors="ignore")
 
@@ -2888,7 +2890,9 @@ def _classify_domain_pass(
     elif requested in {"eg2-onnx-q8-mrl-768", "eg2-onnx", "embeddinggemma2-onnx"}:
         use_eg2 = True
     else:
-        use_eg2 = EG2_ONNX_CLASSIFIER_CHECKPOINT_PATH.is_file()
+        # EG2 is the default representation. Missing EG2 artifacts fail closed below;
+        # the legacy Ollama checkpoint is available only through an explicit profile.
+        use_eg2 = True
     if use_eg2:
         checkpoint = _load_eg2_onnx_classifier_checkpoint()
         if checkpoint is None:
@@ -2974,12 +2978,11 @@ def _classify_domain_pass(
     else:
         backend = "unavailable"
 
-    # These estimators are uncalibrated shadow challengers. A label is usable as a
-    # consensus proposal only when both independent heads agree; preserve the
-    # historical LR-first label below for response compatibility.
+    # These estimators are uncalibrated shadow challengers. Even agreement is only a
+    # proposal until reviewed EG2 labels, held-out calibration, and a promotion receipt
+    # exist. Keep all predicted labels out of the accepted `label` field.
     consensus_label = nb_label if nb_label is not None and nb_label == lr_label else None
-    classification_bin = "CONSENSUS_PROPOSAL" if consensus_label is not None else "UNKNOWN"
-    final_label = lr_label or nb_label
+    classification_bin = "UNKNOWN"
     # BEST-FIT-SCORE-SEMANTICS-02 (openspec/changes/parent-atlas-best-fit-score-fabric task 1.4):
     # these are real sklearn predict_proba() domain-class probabilities -- P(domain=label |
     # features) -- not a relevance/fit probability. Renamed to make that prediction task explicit
@@ -2995,8 +2998,10 @@ def _classify_domain_pass(
         **cluster_features,
     }
     artifacts: dict[str, Any] = {
-        "label": final_label,
+        "label": None,
+        "accepted_label": None,
         "consensus_label": consensus_label,
+        "classification_status": "UNVALIDATED_SHADOW",
         "classification_bin": classification_bin,
         "guess_authority": "SHADOW_ONLY_UNCALIBRATED",
         "naive_bayes_label": nb_label,
@@ -3008,7 +3013,11 @@ def _classify_domain_pass(
         "embedModel": checkpoint.get("embed_model") or DOMAIN_CLASSIFIER_EMBED_MODEL,
         "checkpointBaselineOnly": active_profile == "legacy-embeddinggemma-768",
     }
-    warnings = [] if consensus_label else ["classifier heads did not agree; consensus classification is UNKNOWN"]
+    warnings = (
+        ["heads agree, but no reviewed calibration/promotion receipt exists; accepted label remains UNKNOWN"]
+        if consensus_label
+        else ["classifier heads did not agree; accepted label remains UNKNOWN"]
+    )
     return backend, features_map, artifacts, warnings
 
 
@@ -3860,14 +3869,21 @@ def extract_file() -> dict[str, Any]:
     }
 
 
-@app.post("/extract/web")
-def extract_web(req: dict[str, Any]) -> dict[str, Any]:
-    url = str(req.get("url") or "").strip()
-    if not url:
-        raise HTTPException(400, "url is required")
+class ExtractWebRequestV1(BaseModel):
+    """Body of /extract/web. Unknown fields are ignored, as before."""
 
+    url: str = Field(..., min_length=8, max_length=4_096)
+
+
+@app.post("/extract/web")
+def extract_web(req: ExtractWebRequestV1) -> dict[str, Any]:
+    from atlas_public_url_guard_v1 import BlockedUrlError
+
+    url = req.url.strip()
     try:
         html = _fetch_html(url)
+    except BlockedUrlError as exc:
+        raise HTTPException(400, str(exc)) from exc
     except urllib.error.HTTPError as exc:
         raise HTTPException(exc.code, f"Failed to fetch URL: {exc.reason}") from exc
     except urllib.error.URLError as exc:

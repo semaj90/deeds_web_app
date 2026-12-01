@@ -36,7 +36,7 @@ import { resolve } from 'path';
 import { createInterface } from 'readline';
 import { z } from 'zod';
 import { Pool } from 'pg';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 
 // ============================================================================
 // Zod Schemas

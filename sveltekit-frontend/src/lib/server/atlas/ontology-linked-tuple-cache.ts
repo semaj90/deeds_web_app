@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import { getValkeyClient } from '$lib/server/cache/valkey-client.js';
 import { ontologyKey } from '$lib/server/cache-keys.js';
@@ -74,14 +75,7 @@ export const OntologyLinkedTupleCachePlanSchema = z
 
 export type OntologyLinkedTupleCachePlan = z.infer<typeof OntologyLinkedTupleCachePlanSchema>;
 
-type RedisPipelineLike = {
-  set: (key: string, value: string, mode?: string, ttlSeconds?: number) => RedisPipelineLike;
-  exec: () => Promise<unknown>;
-};
-
-type RedisLike = {
-  pipeline: () => RedisPipelineLike;
-};
+type RedisLike = Pick<Redis, 'pipeline'>;
 
 function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');

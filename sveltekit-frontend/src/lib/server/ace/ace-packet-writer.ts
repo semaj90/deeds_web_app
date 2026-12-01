@@ -1,4 +1,4 @@
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import type { AcePacketV3 } from '@deeds/parent-atlas';
 import {
   writeAcePacket,

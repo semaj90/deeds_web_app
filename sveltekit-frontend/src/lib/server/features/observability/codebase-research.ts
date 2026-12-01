@@ -16,14 +16,14 @@
  *   - ACE: feeds back into context-assembler queryTags
  */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { bifrostChat } from '$lib/server/ollama.js';
 import { getRedis } from '$lib/server/redis.js';
 import { pool } from '$lib/server/db/client.js';
 import { ENV } from '$lib/server/env.server.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 const MODEL = ENV.ROTORQUANT_CHAT_MODEL;
 const CACHE_PREFIX = 'codebase:deep-research:';
@@ -81,8 +81,12 @@ async function rgSearch(
 	const caseFlag = options?.caseSensitive ? '' : '-i';
 
 	try {
-		const cmd = `rg ${caseFlag} --json --max-count ${maxResults} --glob "${glob}" "${pattern}" src/`;
-		const { stdout } = await execAsync(cmd, {
+		// No shell: pattern can come from a request. `-e` also stops a leading "-" being read as an rg option.
+		const args = [
+			...(caseFlag ? [caseFlag] : []),
+			'--json', '--max-count', String(maxResults), '--glob', glob, '-e', pattern, '--', 'src/',
+		];
+		const { stdout } = await execFileAsync('rg', args, {
 			cwd: process.cwd(),
 			maxBuffer: 5 * 1024 * 1024, // 5MB
 			timeout: 10_000,

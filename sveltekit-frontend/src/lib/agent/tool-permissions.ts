@@ -7,6 +7,7 @@ import type { AtlasToolPermission } from '$lib/server/ace/atlas-tool-registry.js
 
 export const A2A_TOOL_REQUIRED_PERMISSION: Readonly<Record<string, AtlasToolPermission>> = {
 	'packet.search': 'search:read',
+	'atlas.agentic_query': 'search:read',
 	'startup.briefing': 'search:read',
 	'topology.status': 'graph:read',
 	'label.generator': 'code:propose',

@@ -2,7 +2,9 @@
 # Canonical source: scripts/atlas/gemma2-onnx-embed-server-v1.py (copied here at build).
 # Build context is the repo root (see docker-compose.yml). CPU only; model is mounted
 # read-only from ./models, never baked into the image.
-FROM python:3.13-slim
+# Pinned by digest (python:3.13.18-slim, resolved 2026-11-30). Same Python as the 2026-11-16 image; the tag
+# had been rebuilt since, so the system layers differ from that image.
+FROM python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -11,7 +13,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN python -m pip install \
+# Every installed package, including indirect ones. Check with scripts/atlas/sidecar_pin_check_v1.py.
+COPY docker/atlas-gemma2-onnx-embed/constraints.lock /tmp/constraints.lock
+
+RUN python -m pip install -c /tmp/constraints.lock \
     "fastapi==0.104.1" \
     "uvicorn==0.24.0" \
     "pydantic==2.11.7" \

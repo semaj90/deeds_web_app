@@ -258,7 +258,8 @@ export function buildGraphSnapshotRelationCandidateFromTupleV1(input: {
   }
   const sourcePacketNode = participants
     .map((participant) => input.nodes.find((node) => node.nodeKey === participant.nodeKey))
-    .find((node) => node?.packetKey === tuple.packetKey
+    .find((node) => node !== undefined
+      && node.packetKey === tuple.packetKey
       && node.sourceRef === tuple.sourceRef
       && node.properties.sourceRevision === proof.sourceRevision
       && node.properties.workspaceRevision === proof.workspaceRevision);

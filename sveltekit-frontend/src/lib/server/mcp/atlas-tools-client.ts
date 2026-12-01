@@ -32,6 +32,12 @@ export interface RagCard {
   score?: number;
   sourceRef?: string;
   domain?: string;
+  packetKey?: string;
+  packetBindings?: Array<{
+    packetKey?: string;
+    sourceRevision?: unknown;
+    workspaceRevision?: unknown;
+  }>;
 }
 
 export interface BuildAgenticRagContextResult {
@@ -43,6 +49,13 @@ export interface BuildAgenticRagContextResult {
   sourceRefs: string[];
   promptPacket: string;
   safeNextCommand: string;
+  canonicalAuthority?: boolean;
+  warnings?: string[];
+  retrievalAdmission?: {
+    retrievalUsable?: boolean;
+    proofUsable?: boolean;
+    rejectionReasons?: string[];
+  };
   error?: string;
 }
 

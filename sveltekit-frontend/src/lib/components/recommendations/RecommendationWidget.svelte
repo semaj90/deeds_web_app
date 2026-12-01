@@ -61,6 +61,7 @@
 	let recommendations = $state<RecommendedDocument[]>([]);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
+	let notice = $state<string | null>(null);
 	let expanded = $state<string | null>(null);
 	let gpuMetrics = $state<GPURerankMetrics | null>(null);
 	let gpuReranking = $state(false);
@@ -85,6 +86,7 @@
 	async function fetchRecommendations() {
 		loading = true;
 		error = null;
+		notice = null;
 		gpuMetrics = null;
 		processingTime = null;
 
@@ -126,6 +128,7 @@
 			}
 
 			const jobId = data.data?.jobId;
+			notice = data.data?.message ?? null;
 			if (!jobId) {
 				// Fallback: server returned recommendations directly (shouldn't happen with new API)
 				if (data.data?.recommendations) {
@@ -333,7 +336,7 @@
 	{:else if recommendations.length === 0 && !loading}
 		<div class="empty-state">
 			<Icon name="inbox" class="text-sand-9" />
-			<p class="text-xs text-sand-11">No recommendations found</p>
+			<p class="text-xs text-sand-11">{notice ?? 'No recommendations found'}</p>
 		</div>
 	{:else}
 		<div class="recommendation-list" style="overflow-y: auto;">

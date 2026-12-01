@@ -187,6 +187,7 @@
               <div class="pt-4 border-t border-sand/20">
                 <RecommendationWidget
                   query={title + ' ' + (description || '')}
+                  {caseId}
                   tags={tagsString ? tagsString.split(',').map(t => t.trim()).filter(Boolean) : []}
                   limit={3}
                   compact={true}

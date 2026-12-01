@@ -3,7 +3,7 @@
  * Prevents connection exhaustion under load with round-robin distribution
  */
 
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { closeValkeyClient, getValkeyClient, pingValkey } from './cache/valkey-client.js';
 
 /**

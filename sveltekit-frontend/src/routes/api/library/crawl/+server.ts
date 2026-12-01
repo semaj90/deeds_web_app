@@ -18,10 +18,14 @@ import type { RequestHandler } from './$types';
 import { z } from 'zod';
 import { randomUUID, createHash } from 'crypto';
 import { pool } from '$lib/server/db/client';
+import { getFile, getMinioClient } from '$lib/server/minio-client.js';
 import { generateEmbeddings } from '$lib/server/grpc/embedding-client.js';
 import { qdrant } from '$lib/server/vector/qdrant-manager.js';
 import { validateExternalUrl } from '$lib/server/security/url-validator.js';
-import { extractWebDocument } from '$lib/server/web/web-crawl.js';
+import {
+	classifyWebEvidenceProposalV1,
+	fetchWebEvidenceFromSidecar,
+} from '$lib/server/ldr/web-evidence-sidecar-client.js';
 
 // ── Schema ────────────────────────────────────────────────────────────────────
 
@@ -33,8 +37,17 @@ const crawlSchema = z.object({
 	jurisdiction: z.string().max(50).default('federal'),
 	/** When true, skip URLs whose source_hash is already in DB */
 	skipDuplicates: z.boolean().default(true),
+	provider: z.enum(['beautifulsoup', 'firecrawl']).default('beautifulsoup'),
 });
 
+// Two separate domains. corpusType 'docs' is Parent Atlas coding material; everything else is public law.
+// Private case evidence (bucket legal-evidence, collection legal_documents) is never written here.
+// Collections come from scripts/atlas/prepare-web-documents-collection-v1.mjs; while missing, writes accept 0
+// points and the page fails. Buckets are never created by this route.
+const WEB_TARGETS = {
+	coding: { domain: 'parent_atlas_coding', bucket: 'parent-atlas-corpus', collection: 'parent_atlas_web_documents_768_v1' },
+	legal: { domain: 'legal_public_law', bucket: 'legal-corpus', collection: 'legal_web_documents_768_v1' },
+} as const;
 const CHUNK_MAX_CHARS = 1200;
 const EMBED_BATCH     = 16;
 
@@ -82,7 +95,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!parsed.success)
 		return json({ error: parsed.error.issues[0]?.message }, { status: 400 });
 
-	const { urls, corpusType, jurisdiction, skipDuplicates } = parsed.data;
+	const { urls, corpusType, jurisdiction, skipDuplicates, provider } = parsed.data;
 
 	// SSRF check every URL
 	for (const url of urls) {
@@ -90,6 +103,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		if (!check.valid) return json({ error: `SSRF: ${url} — ${check.error}` }, { status: 400 });
 	}
 
+	const target = corpusType === 'docs' ? WEB_TARGETS.coding : WEB_TARGETS.legal;
 	const jurisdictionId = await getJurisdictionId(jurisdiction);
 
 	const result = {
@@ -101,19 +115,36 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			status: 'created' | 'skipped' | 'failed';
 			documentId?: string;
 			chunks?: number;
+			sourceRevision?: string;
+			provider?: string;
+			taxonomyStatus?: 'PROPOSAL_ONLY' | 'UNAVAILABLE';
 			error?: string;
 		}>,
 	};
 
 	for (const url of urls) {
+		let documentId: string | undefined;
 		try {
-			// 1. Extract text directly through the shared web crawl helper to avoid
-			// nested route auth/context drift during server-side ingestion.
-			const crawled = await extractWebDocument(url);
+			// 1. Fetch through 8095 /evidence/web, which returns a content-derived source revision.
+			// Overlap 0 so the joined chunks do not repeat text. No unversioned fallback.
+			const crawled = await fetchWebEvidenceFromSidecar(url, {
+				maximumChunks: 40,
+				maximumChars: 20_000,
+				overlapChars: 0,
+				provider,
+			});
+			if (!crawled) throw new Error('Web evidence unavailable from the parser service');
+			if (crawled.truncated) throw new Error('Page too long to capture completely');
 
 			const text  = (crawled.text ?? '').trim();
 			const title = (crawled.title || new URL(url).hostname) + ' — ' + new URL(url).pathname;
 			if (text.length < 50) throw new Error('Extracted text too short');
+			const taxonomyProposal = await classifyWebEvidenceProposalV1({
+				url: crawled.url,
+				title,
+				text,
+				sourceRevision: crawled.sourceRevision,
+			});
 
 			const hash = createHash('sha256').update(text).digest('hex');
 			const objectStorageKey = buildWebSeaweedObjectKey(hash, url);
@@ -121,8 +152,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			// 2. Dedup
 			if (skipDuplicates) {
 				const existing = await pool.query(
-					`SELECT id FROM library_documents WHERE source_hash = $1 LIMIT 1`,
-					[hash]
+					// A failed earlier attempt must not block a retry.
+					`SELECT id FROM library_documents WHERE source_hash = $1 AND processing_status = 'complete' AND source_kind = $2 LIMIT 1`,
+					[hash, corpusType === 'docs' ? 'web_docs' : 'web_legal']
 				);
 				if (existing.rows[0]) {
 					result.skipped++;
@@ -131,7 +163,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				}
 			}
 
-			const documentId = randomUUID();
+			// Store the captured text and read it back before any row points at it. The key is content-addressed,
+			// so a retry rewrites the same bytes. This is the parsed text, not the original HTML.
+			// uploadFile()/putObject() create missing buckets, so use the client directly.
+			const storage = getMinioClient();
+			if (!(await storage.bucketExists(target.bucket))) {
+				throw new Error(`Storage bucket ${target.bucket} does not exist`);
+			}
+			const body = Buffer.from(text, 'utf8');
+			await storage.putObject(target.bucket, objectStorageKey, body, body.length, {
+				'Content-Type': 'text/plain; charset=utf-8',
+			});
+			const stored = await getFile(target.bucket, objectStorageKey);
+			if (createHash('sha256').update(stored).digest('hex') !== hash) {
+				throw new Error('Stored page text failed readback verification');
+			}
+
+			documentId = randomUUID();
 			const versionId  = randomUUID();
 			const rootNodeId = randomUUID();
 			const dbCorpus   = corpusType === 'docs' ? 'treatise' : corpusType;
@@ -142,7 +190,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				   (id, source_type, corpus_type, jurisdiction_id, title, short_title,
 				    source_hash, official_url, minio_key, minio_key_normalized, mime_type,
 				    source_kind, is_official, fetched_at, processing_status, created_at, updated_at)
-				 VALUES ($1, 'upload', $2, $3, $4, $5, $6, $7, $8, $9, 'text/html', $10, true, now(), 'queued', now(), now())
+				 VALUES ($1, 'upload', $2, $3, $4, $5, $6, $7, $8, $9, 'text/plain', $10, false, now(), 'queued', now(), now())
 				 ON CONFLICT (id) DO NOTHING`,
 				[
 					documentId,
@@ -161,20 +209,33 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			// 4. Version + root node
 			await pool.query(
 				`INSERT INTO library_document_versions (id, document_id, version_label, source_date, is_current)
-				 VALUES ($1, $2, 'auto', now(), true) ON CONFLICT DO NOTHING`,
-				[versionId, documentId]
+				 VALUES ($1, $2, $3, now(), true) ON CONFLICT DO NOTHING`,
+				[versionId, documentId, crawled.sourceRevision]
 			);
 			await pool.query(
 				`INSERT INTO legal_nodes
 				   (id, document_id, version_id, parent_node_id, node_type, heading,
-				    citation_label, node_path, depth, full_text, text_clean)
-				 VALUES ($1, $2, $3, NULL, 'document', $4, NULL, 'root', 0, $5, $5)
+				    citation_label, node_path, depth, full_text, text_clean, tags_json)
+				 VALUES ($1, $2, $3, NULL, 'document', $4, NULL, 'root', 0, $5, $5, $6::jsonb)
 				 ON CONFLICT DO NOTHING`,
-				[rootNodeId, documentId, versionId, title, text.slice(0, 100_000)]
+				[
+					rootNodeId,
+					documentId,
+					versionId,
+					title,
+					text.slice(0, 100_000),
+					JSON.stringify({
+						sourceRevision: crawled.sourceRevision,
+						provider: crawled.provider,
+						classification: taxonomyProposal,
+						canonicalAuthority: false,
+					}),
+				]
 			);
 
 			// 5. Chunk + insert legal_chunks
 			const chunks = chunkText(text);
+			if (!chunks.length) throw new Error('No searchable chunks produced');
 			const chunkRows: Array<{ id: string; text: string; index: number }> = [];
 			for (const c of chunks) {
 				const chunkId = randomUUID();
@@ -193,13 +254,21 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				const batch = chunkRows.slice(i, i + EMBED_BATCH);
 				try {
 					const { vectors } = await generateEmbeddings(batch.map((c) => c.text.slice(0, 1024)));
-					const points = batch
-						.map((c, j) => ({ c, v: vectors[j] }))
-						.filter(({ v }) => v?.length);
+					if (!Array.isArray(vectors) || vectors.length !== batch.length) {
+						throw new Error('Embedding batch returned an incomplete vector set');
+					}
+					const points = batch.map((c, j) => {
+						const vector = vectors[j];
+						if (!Array.isArray(vector) || vector.length !== 768 || !vector.every(Number.isFinite)) {
+							throw new Error(`Embedding vector ${j} must contain 768 finite values`);
+						}
+						return { c, v: vector };
+					});
 
 					if (points.length > 0) {
-						await qdrant.batchUpsert({
-							collection: 'documents',
+						// batchUpsert logs failed batches instead of throwing, so check what it accepted.
+						const written = await qdrant.batchUpsert({
+							collection: target.collection,
 							points: points.map(({ c, v }) => ({
 								id: c.id,
 								vector: { content: v },
@@ -213,10 +282,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 									corpus_type: dbCorpus,
 									source_url: url,
 									source_type: corpusType === 'docs' ? 'dev-docs' : 'web',
+										access_scope: 'shared_public',
+										atlas_domain: target.domain,
+									source_revision: crawled.sourceRevision,
+									document_checksum: crawled.documentChecksum,
+									acquisition_provider: crawled.provider,
+									domain_proposal: taxonomyProposal?.domain ?? null,
+									ontology_label_proposals: taxonomyProposal?.ontologyLabels ?? [],
+									taxonomy_mapping_revision: taxonomyProposal?.mappingRevision ?? null,
+								taxonomy_status: taxonomyProposal ? 'PROPOSAL_ONLY' : 'UNAVAILABLE',
+									canonical_authority: false,
 								},
 							})),
 							batchSize: 100,
 						});
+						if (written?.totalUpserted !== points.length) {
+							throw new Error(`Search index accepted ${written?.totalUpserted ?? 0} of ${points.length} chunks`);
+						}
 						for (const { c, v } of points) {
 							await pool.query(`UPDATE legal_chunks SET embedding = $1 WHERE id = $2`, [
 								`[${v.join(',')}]`,
@@ -225,7 +307,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 						}
 					}
 				} catch (embedErr) {
-					console.warn('[library/crawl] embed batch failed (non-fatal):', embedErr);
+					throw new Error(`Embedding failed: ${embedErr instanceof Error ? embedErr.message : String(embedErr)}`);
 				}
 			}
 
@@ -236,9 +318,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			);
 
 			result.created++;
-			result.items.push({ url, status: 'created', documentId, chunks: chunkRows.length });
+			result.items.push({
+				url: crawled.url,
+				status: 'created',
+				documentId,
+				chunks: chunkRows.length,
+				sourceRevision: crawled.sourceRevision,
+				provider: crawled.provider,
+				taxonomyStatus: taxonomyProposal ? 'PROPOSAL_ONLY' : 'UNAVAILABLE',
+			});
 		} catch (err) {
 			console.error(`[library/crawl] failed for ${url}:`, err);
+			if (documentId) {
+				await pool.query(
+					`UPDATE library_documents SET processing_status = 'failed', updated_at = now() WHERE id = $1`,
+					[documentId],
+				).catch(() => undefined);
+			}
 			result.failed++;
 			result.items.push({
 				url,

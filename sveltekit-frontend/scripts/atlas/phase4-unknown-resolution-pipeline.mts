@@ -346,7 +346,9 @@ async function main() {
     console.log(`  Abstention rate: ${(((unknown_packets.length - proposals.length) / unknown_packets.length) * 100).toFixed(1)}%`);
 
     if (mode === 'full' && !dryRun) {
-      await persistProposals(proposals, dryRun);
+      // Fail closed: Stage B/C/D predictions above are hardcoded mocks and must not be stored.
+      // Remove this only when real classifier outputs replace them.
+      throw new Error('MOCK_CLASSIFIER_PREDICTIONS_PERSIST_BLOCKED');
     }
   }
 

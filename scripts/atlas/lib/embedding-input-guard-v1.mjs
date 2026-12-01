@@ -19,5 +19,7 @@ export function isNonRetryableEmbeddingInputErrorV1(error) {
 export function isValidEmbeddingVectorV1(vector, dimensions = 768) {
   return Array.isArray(vector)
     && vector.length === dimensions
-    && vector.every((value) => Number.isFinite(value));
+    && vector.every((value) => Number.isFinite(value))
+    // A zero vector has no direction, so cosine distance on it is meaningless.
+    && vector.some((value) => value !== 0);
 }

@@ -46,11 +46,17 @@ vi.mock('$lib/server/db/schema-postgres.js', () => ({ legalDocuments: {} }));
 
 import { POST } from './+server.js';
 
+const jobRecords = () =>
+	mocks.setex.mock.calls.filter(([key]) => String(key).startsWith('rec:job:')).map((call) => JSON.parse(String(call[2])));
+
 describe('POST /api/recommendations score inputs', () => {
 	beforeEach(async () => {
 		vi.clearAllMocks();
 		mocks.requireAuth.mockResolvedValue({ user: { id: '1' } });
-		vi.mocked((await import('$lib/server/db/client')).db.execute).mockResolvedValue({ rows: [{ id: '6b2749f6-03d8-42b7-a4e0-93983c62cc1d' }] } as never);
+		const execute = vi.mocked((await import('$lib/server/db/client')).db.execute);
+		execute.mockReset();
+		execute.mockResolvedValue({ rows: [] } as never);
+		execute.mockResolvedValueOnce({ rows: [{ id: '6b2749f6-03d8-42b7-a4e0-93983c62cc1d' }] } as never);
 		mocks.setex.mockResolvedValue('OK');
 		mocks.generateEmbeddings.mockResolvedValue({ vectors: [new Array(768).fill(0.125)] });
 		mocks.fetchGraphDocuments.mockResolvedValue({ documents: [] });
@@ -119,6 +125,9 @@ describe('POST /api/recommendations score inputs', () => {
 		]);
 		expect(ragCandidates.every((candidate: { embedding?: number[] }) => candidate.embedding === undefined)).toBe(true);
 		await vi.waitFor(() => expect(mocks.setex.mock.calls.some(([key]) => String(key).startsWith('rec:result:'))).toBe(true));
+		await vi.waitFor(() => expect(jobRecords().map((r) => r.status)).toEqual(['processing', 'complete']));
+		// The job route answers only the creator, so every write of the job record must keep it.
+		expect(jobRecords().map((r) => r.userId)).toEqual(['1', '1']);
 		const resultWrite = mocks.setex.mock.calls.find(([key]) => String(key).startsWith('rec:result:'));
 		expect(resultWrite?.[0]).toBe(`rec:result:${accepted.data.jobId}`);
 		expect(JSON.parse(String(resultWrite?.[2]))).toMatchObject({
@@ -136,8 +145,42 @@ describe('POST /api/recommendations score inputs', () => {
 		expect(ragSearch?.filters).toEqual({ case_id: '6b2749f6-03d8-42b7-a4e0-93983c62cc1d' });
 	});
 
+	it.each([
+		['the embedding fails', () => mocks.generateEmbeddings.mockRejectedValue(new Error('down')), 'embedding_unavailable'],
+		['ranking fails', () => mocks.rankCombinedResults.mockRejectedValue(new Error('boom')), 'Processing failed'],
+	])('keeps the creator on the failed job record when %s', async (_name, arrange, error) => {
+		arrange();
+		await POST({
+			request: new Request('http://test/api/recommendations', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ query: 'fixture query', caseId: '6b2749f6-03d8-42b7-a4e0-93983c62cc1d' }),
+			}),
+			locals: { user: { id: '1' } },
+		} as never);
+		await vi.waitFor(() => expect(jobRecords().at(-1)).toMatchObject({ status: 'failed', userId: '1', error }));
+	});
+
+	it('returns no suggestions and starts nothing without a case', async () => {
+		const response = await POST({
+			request: new Request('http://test/api/recommendations', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ query: 'breach of contract' }),
+			}),
+			locals: { user: { id: '1' } },
+		} as never);
+		expect(response.status).toBe(200);
+		expect((await response.json()).data).toMatchObject({ jobId: null, recommendations: [], reason: 'CASE_REQUIRED' });
+		expect(mocks.setex).not.toHaveBeenCalled();
+		expect(mocks.generateEmbeddings).not.toHaveBeenCalled();
+		expect(mocks.hybridSearch).not.toHaveBeenCalled();
+	});
+
 	it('rejects a case the authenticated user does not own before enqueueing', async () => {
-		vi.mocked((await import('$lib/server/db/client')).db.execute).mockResolvedValueOnce({ rows: [] } as never);
+		const execute = vi.mocked((await import('$lib/server/db/client')).db.execute);
+		execute.mockReset();
+		execute.mockResolvedValue({ rows: [] } as never);
 		const response = await POST({
 			request: new Request('http://test/api/recommendations', {
 				method: 'POST',

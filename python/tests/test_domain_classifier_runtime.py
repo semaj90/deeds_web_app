@@ -12,6 +12,50 @@ from python import miniforge_nlp_sidecar
 
 
 class NumpyCentroidKMeansTests(unittest.TestCase):
+    def test_domain_classifier_defaults_to_eg2_and_fails_closed_without_checkpoint(self):
+        with (
+            patch.object(miniforge_nlp_sidecar, "EG2_ONNX_CLASSIFIER_CHECKPOINT_PATH", Path("missing-eg2-checkpoint")),
+            patch.object(miniforge_nlp_sidecar, "_load_eg2_onnx_classifier_checkpoint", return_value=None),
+        ):
+            backend, features, artifacts, warnings = miniforge_nlp_sidecar._classify_domain_pass("lease manager")
+
+        self.assertEqual(backend, "unavailable")
+        self.assertEqual(artifacts["encoderProfile"], "eg2-onnx-q8-mrl-768")
+        self.assertEqual(artifacts["failureCode"], "EG2_CHECKPOINT_UNAVAILABLE")
+        self.assertEqual(features, {})
+        self.assertTrue(warnings)
+
+    def test_classifier_head_consensus_remains_unknown_until_validated(self):
+        class Estimator:
+            classes_ = np.array([0, 1])
+
+            def predict_proba(self, _features):
+                return np.array([[0.9, 0.1]])
+
+        checkpoint = {
+            "kmeans": object(),
+            "labels": ["graph", "database"],
+            "model_revision": "fixture-eg2-v1",
+            "embed_model": "fixture-eg2-q8",
+            "nb": Estimator(),
+            "lr": Estimator(),
+        }
+        with (
+            patch.object(miniforge_nlp_sidecar, "_load_eg2_onnx_classifier_checkpoint", return_value=checkpoint),
+            patch.object(miniforge_nlp_sidecar, "_extract_eg2_onnx_cluster_features_with_reason", return_value=(
+                {"cluster_mean_distance": 0.1, "cluster_distance_std": 0.0, "cluster_diversity": 0.5, "chunk_count": 1.0}, None
+            )),
+        ):
+            backend, _features, artifacts, warnings = miniforge_nlp_sidecar._classify_domain_pass("lease manager")
+
+        self.assertEqual(backend, "sklearn-lr")
+        self.assertEqual(artifacts["consensus_label"], "graph")
+        self.assertIsNone(artifacts["label"])
+        self.assertIsNone(artifacts["accepted_label"])
+        self.assertEqual(artifacts["classification_bin"], "UNKNOWN")
+        self.assertEqual(artifacts["classification_status"], "UNVALIDATED_SHADOW")
+        self.assertTrue(warnings)
+
     def test_distances_and_assignments_match_euclidean_centroids(self):
         model = NumpyCentroidKMeans(np.array([[0.0, 0.0], [3.0, 4.0]], dtype=np.float32))
         values = np.array([[0.0, 0.0], [3.0, 3.0], [1.5, 2.0]], dtype=np.float32)
@@ -65,7 +109,11 @@ class NumpyCentroidKMeansTests(unittest.TestCase):
 
     def test_serving_feature_extraction_uses_successful_embedding_count(self):
         model = NumpyCentroidKMeans(np.array([[0.0, 0.0], [3.0, 4.0]], dtype=np.float32))
-        with patch.object(miniforge_nlp_sidecar, "_fetch_ollama_embedding", side_effect=[[0.0, 0.0], None]):
+        with patch.object(
+            miniforge_nlp_sidecar,
+            "_fetch_ollama_embeddings_batch",
+            side_effect=[([[0.0, 0.0]], None)],
+        ):
             features = miniforge_nlp_sidecar._extract_cluster_features(
                 "First sentence. Second sentence.", {"kmeans": model}
             )
@@ -81,7 +129,11 @@ class NumpyCentroidKMeansTests(unittest.TestCase):
                 patch.object(miniforge_nlp_sidecar, "DOMAIN_CLASSIFIER_CHECKPOINT_PATH", checkpoint_path),
                 patch.object(miniforge_nlp_sidecar, "_domain_classifier_checkpoint_loaded", False),
                 patch.object(miniforge_nlp_sidecar, "_domain_classifier_checkpoint", None),
-                patch.object(miniforge_nlp_sidecar, "_fetch_ollama_embedding", return_value=[0.0, 0.0]),
+                patch.object(
+                    miniforge_nlp_sidecar,
+                    "_fetch_ollama_embeddings_batch",
+                    return_value=([[0.0, 0.0]], None),
+                ),
             ):
                 loaded = miniforge_nlp_sidecar._load_domain_classifier_checkpoint()
                 features = miniforge_nlp_sidecar._extract_cluster_features("One sentence.", loaded)

@@ -28,6 +28,12 @@ import { CANONICAL_EMBEDDING_DIMENSION } from '../vector/embedding-dimension-gua
 import { normalizeRetrievalLane } from './retrieval-lane-aliases.js';
 import { extractTopKPaginated } from './topk-paginator.js';
 const EMBEDDING_HEALTH_CACHE_MS = 60_000;
+const EG2_STORED_RTX_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
+
+function isExplicitEg2RepresentationId(representationId: string | null | undefined): boolean {
+  return representationId === EG2_STORED_RTX_REPRESENTATION_ID ||
+    (representationId?.startsWith('embeddinggemma2') ?? false);
+}
 
 let embeddingHealthCache:
   | {
@@ -783,7 +789,7 @@ export class SearchRuntime {
         }
         validatedGrant = executionContext.actorGrant;
       }
-      const explicitEg2 = query.representationId?.startsWith('embeddinggemma2') ?? false;
+      const explicitEg2 = isExplicitEg2RepresentationId(query.representationId);
       if (explicitEg2 && (!validatedGrant || !this.userId)) {
         throw new Error('ACTOR_GRANT_REQUIRED');
       }
@@ -958,6 +964,7 @@ export class SearchRuntime {
         const hydrated = await this.hydrateCandidatesWithProof(
           topCandidatesPage.items.map((item) => {
             const candidate = item.data;
+            if (!candidate) throw new Error('TOPK_ITEM_MISSING_DATA');
             return {
             id: candidate.packetKey,
             packetKey: candidate.packetKey,
@@ -1116,6 +1123,7 @@ export class SearchRuntime {
       const hydrated = await this.hydrateCandidatesWithProof(
         topCandidatesPage.items.map((item) => {
           const sc = item.data;
+          if (!sc) throw new Error('TOPK_ITEM_MISSING_DATA');
           const scoreCandidate = sc as any;
           return {
             id: sc.packetId ?? sc.packetKey,
@@ -1152,9 +1160,9 @@ export class SearchRuntime {
         envelopeCount: envelopes.length,
         proof: hydrated.proof,
         sampleCandidates: topCandidatesPage.items.slice(0, 3).map((item) => ({
-          packetKey: item.data.packetKey,
-          sourceRef: item.data.sourceRef,
-          scoreSource: item.data.scoreSource,
+          packetKey: item.data?.packetKey,
+          sourceRef: item.data?.sourceRef,
+          scoreSource: item.data?.scoreSource,
         })),
       });
 

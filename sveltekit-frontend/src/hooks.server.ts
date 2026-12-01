@@ -10,6 +10,7 @@
  * - Slow request logging (>10s warning)
  */
 
+import { isDevBypassRequestAllowed } from '$lib/server/security/dev-bypass-guard.js';
 import { building, dev } from '$app/environment';
 import { deleteSessionCookie, setSessionCookie, validateSession } from '$lib/server/lucia';
 import { productionLogger } from '$lib/server/production-logger.js';
@@ -790,6 +791,18 @@ export const handle: Handle = async ({ event, resolve }) => {
 
   // === SESSION AUTH / DEV BYPASS AUTH ===
   const sessionId = event.cookies.get('auth_session');
+  // Development admin identity, only for direct local requests (never through a proxy such as Caddy :5178).
+  const devBypassAllowed = () => {
+    if (!(dev && ENV.DEV_BYPASS_AUTH)) return false;
+    let clientAddress: string | undefined;
+    try {
+      clientAddress = event.getClientAddress();
+    } catch {
+      clientAddress = undefined;
+    }
+    return isDevBypassRequestAllowed({ url: event.url, headers: event.request.headers, clientAddress });
+  };
+
   const applyDevBypassIdentity = () => {
     // Lucia user.id is always a string. '1' is the seeded development user and
     // maps to the integer evidence/case owner columns used by local fixtures.
@@ -823,7 +836,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (session && user) {
       event.locals.user = user;
       event.locals.session = session;
-    } else if (dev && ENV.DEV_BYPASS_AUTH) {
+    } else if (devBypassAllowed()) {
       // A stale cookie should not make local dev-bypass fail for this request.
       // Production remains fail-closed and never falls back to this identity.
       applyDevBypassIdentity();
@@ -831,7 +844,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       event.locals.user = null;
       event.locals.session = null;
     }
-  } else if (dev && ENV.DEV_BYPASS_AUTH) {
+  } else if (devBypassAllowed()) {
     applyDevBypassIdentity();
   } else {
     event.locals.user = null;

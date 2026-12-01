@@ -279,11 +279,19 @@ type representationEntry struct {
 
 const defaultRepresentationID = "semantic_768"
 const eg2TRTRepresentationID = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
+const eg2StoredRTXRepresentationID = "semantic_768_eg2_trt_rtx_v1"
+
+func isEmbeddingGemma2RepresentationID(id string) bool {
+	return strings.HasPrefix(id, "embeddinggemma2") || id == eg2StoredRTXRepresentationID
+}
 
 var representationRegistry = map[string]representationEntry{
 	defaultRepresentationID: {dimension: 768, collection: collectionCodebase, queryEncoder: true},
 	"embeddinggemma2_768":   {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
 	eg2TRTRepresentationID:  {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
+	// Stored-row identity is recognized but intentionally not query-executable until its
+	// indexed input recipe and accepted row provenance are aligned with the query encoder.
+	eg2StoredRTXRepresentationID: {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: false},
 	"latent_256":            {dimension: 256, collection: "codebase_chunks_latent256", queryEncoder: false},
 }
 
@@ -2448,7 +2456,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	}
 
 	representationUsed, repEntry, representationFallbackReason := resolveRepresentation(req.RepresentationId)
-	if strings.HasPrefix(req.GetRepresentationId(), "embeddinggemma2") && representationFallbackReason != "" {
+	if isEmbeddingGemma2RepresentationID(req.GetRepresentationId()) && representationFallbackReason != "" {
 		const failure = "EG2_QUERY_REPRESENTATION_UNAVAILABLE"
 		return &pb.CodebaseSearchResponse{
 			RepresentationFallbackReason: representationFallbackReason,
@@ -2459,7 +2467,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		slog.Warn("[retrieval] representation fallback", "requested", req.RepresentationId, "used", representationUsed, "reason", representationFallbackReason)
 	}
 
-	isEG2 := strings.HasPrefix(representationUsed, "embeddinggemma2")
+	isEG2 := isEmbeddingGemma2RepresentationID(representationUsed)
 	var vec []float32
 	var err error
 	if isEG2 {
@@ -3128,8 +3136,17 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	embeddingModelID, embeddingModelRevision := s.cfg.EmbedModel, s.cfg.EmbeddingRepresentationRevision
-	representationUsed, _, _ := resolveRepresentation(body.RepresentationID)
-	if strings.HasPrefix(representationUsed, "embeddinggemma2") {
+	representationUsed, _, fallbackReason := resolveRepresentation(body.RepresentationID)
+	if isEmbeddingGemma2RepresentationID(body.RepresentationID) && fallbackReason != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"chunks": []any{}, "error_code": "EG2_QUERY_REPRESENTATION_UNAVAILABLE",
+			"representation_used": representationUsed, "representation_fallback_reason": fallbackReason,
+		})
+		return
+	}
+	if isEmbeddingGemma2RepresentationID(representationUsed) {
 		embeddingModelID, embeddingModelRevision = s.cfg.EG2EmbedModelID, s.cfg.EG2EmbedModelRevision
 	}
 	if body.EmbeddingModelID != "" || body.EmbeddingModelRevision != "" {

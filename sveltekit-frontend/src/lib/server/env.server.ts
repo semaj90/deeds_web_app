@@ -308,6 +308,7 @@ export const ENV = Object.freeze({
   SEAWEED_ACCESS_KEY: privateEnv.SEAWEED_ACCESS_KEY,
   SEAWEED_ARTIFACTS_BUCKET: resolvedStorageBuckets.artifacts,
   SEAWEED_EVIDENCE_BUCKET: resolvedStorageBuckets.evidence,
+  SEAWEED_PARENT_ATLAS_CORPUS_BUCKET: resolvedStorageBuckets.parentAtlasCorpus,
   SEAWEED_LEGAL_CORPUS_BUCKET: resolvedStorageBuckets.legalCorpus,
   SEAWEED_FEDERAL_LAW_BUCKET: resolvedStorageBuckets.federalLaw,
   SEAWEED_STATE_LAW_BUCKET: resolvedStorageBuckets.stateLaw,

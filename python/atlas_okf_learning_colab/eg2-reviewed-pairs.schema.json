@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://parent-atlas.local/schemas/eg2-reviewed-pair-v1.json",
+  "title": "Parent Atlas EG2 reviewed contrastive pair",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "pair_id",
+    "pair_kind",
+    "anchor_prompt",
+    "anchor",
+    "positive_title",
+    "positive",
+    "split",
+    "group_id",
+    "source_ref",
+    "source_revision",
+    "workspace_revision",
+    "source_sha256",
+    "chunk_id",
+    "chunk_sha256",
+    "extraction_revision",
+    "task_id",
+    "review_status",
+    "reviewer_id",
+    "reviewed_at"
+  ],
+  "properties": {
+    "schema": { "const": "atlas.eg2-reviewed-pair.v1" },
+    "pair_id": { "type": "string", "minLength": 1 },
+    "pair_kind": { "enum": ["repo_query", "keyword_query", "key_value_query", "ontology_query"] },
+    "anchor_prompt": { "enum": ["SearchQuery", "CodeRetrieval"] },
+    "anchor": { "type": "string", "minLength": 1 },
+    "positive_title": { "type": "string" },
+    "positive": { "type": "string", "minLength": 1 },
+    "split": { "enum": ["train", "dev", "test"] },
+    "group_id": { "type": "string", "minLength": 1 },
+    "source_ref": { "type": "string", "minLength": 1 },
+    "source_revision": { "$ref": "#/$defs/sha256" },
+    "workspace_revision": { "$ref": "#/$defs/sha256" },
+    "source_sha256": { "$ref": "#/$defs/sha256" },
+    "chunk_id": { "type": "string", "minLength": 1 },
+    "chunk_sha256": { "$ref": "#/$defs/sha256" },
+    "extraction_revision": { "type": "string", "minLength": 1 },
+    "task_id": { "type": "string", "minLength": 1 },
+    "review_status": { "const": "APPROVED" },
+    "reviewer_id": { "type": "string", "minLength": 1 },
+    "reviewed_at": { "type": "string", "format": "date-time" },
+    "concept_ids": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "keywords": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "key_value_facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "value"],
+        "properties": { "key": { "type": "string", "minLength": 1 }, "value": { "type": "string", "minLength": 1 } }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^(sha256:)?[0-9a-fA-F]{64}$" }
+  }
+}

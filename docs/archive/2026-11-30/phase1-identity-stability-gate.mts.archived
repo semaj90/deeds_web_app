@@ -1,3 +1,11 @@
+// ARCHIVED 2026-11-30. Superseded by sveltekit-frontend/scripts/atlas/phase1-identity-stability-gate-v2.mts
+// Why:
+//  - It imports verifyIdentityStability from a module that does not export it, so it fails at load (TS2305).
+//  - The function it expected is in the repo-root src/ copy of cross_store_identity_verifier.ts. That version
+//    queries source_hash and corpus_snapshot_id, which are not columns in atlas_packets, requires a
+//    'feature:' feature_id prefix no live row had, and hardcodes some checks to pass.
+//  - It never loaded .env.
+// Everything below is the unmodified committed file (sha256 9edf1d64ae9de0e1dde1fc3d0534498b0d777c39901376541bc7e86b0b281cd5).
 /**
  * Phase 1: Identity Stability Gate Executor
  *

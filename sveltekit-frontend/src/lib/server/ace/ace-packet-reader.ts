@@ -75,7 +75,7 @@ export class AcePacketReader {
 export function createAcePacketReader(options: AcePacketReaderOptions = {}): AcePacketReader {
   return new AcePacketReader(options);
 }
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import type { AceCacheExpectationV3 } from '@deeds/parent-atlas';
 import {
   readAcePacketV3FromBitfrostV1,

@@ -31,11 +31,14 @@ Demonstrates the complete 5-layer alignment over bound candidates from
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import sys
+import tempfile
 import time
 import warnings
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -91,9 +94,12 @@ OKF_LUT_BY_DOMAIN_LABEL: dict[str, int] = {
     "unknown": 17,
 }
 
+# Historical artifact paths remain exported for read-only consumers such as the
+# companion RAPIDS wrapper. run_proof() never writes to these fixed locations.
 SYMBOLIC_ARROW_PATH = REPO_ROOT / ".tmp" / "atlas" / "ontology_linked_tuples_symbolic_v1.arrow"
 NUMERIC_ARROW_PATH = REPO_ROOT / ".tmp" / "atlas" / "ontology_tuple_pytorch_features_v1.arrow"
-RECEIPT_PATH = REPO_ROOT / "docs" / "reports" / "oaklib-ontology-tuple-to-pytorch-loading-receipt-v1.json"
+RECEIPT_FILENAME = "oaklib-ontology-tuple-to-pytorch-loading-receipt-v1.json"
+REVIEW_OUTPUT_ROOT = REPO_ROOT / ".tmp" / "review"
 
 
 NUMERIC_FEATURE_ARROW_SCHEMA = pa.schema(
@@ -383,7 +389,26 @@ def build_example_ontology_linked_tuples_dict_and_dataclass() -> list[dict[str, 
     return raw_dicts
 
 
-def run_proof() -> dict[str, Any]:
+def _create_run_output_dir(output_dir: Path | None) -> Path:
+    REVIEW_OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
+    review_root = REVIEW_OUTPUT_ROOT.resolve()
+    if output_dir is None:
+        return Path(tempfile.mkdtemp(prefix="oaklib-tuple-proof-", dir=review_root))
+
+    resolved = Path(output_dir).resolve()
+    try:
+        resolved.relative_to(review_root)
+    except ValueError as error:
+        raise ValueError("OUTPUT_DIR_MUST_BE_UNDER_TMP_REVIEW") from error
+    resolved.mkdir(parents=True, exist_ok=False)
+    return resolved
+
+
+def run_proof(output_dir: Path | None = None) -> dict[str, Any]:
+    output_dir = _create_run_output_dir(output_dir)
+    symbolic_arrow_path = output_dir / SYMBOLIC_ARROW_PATH.name
+    numeric_arrow_path = output_dir / NUMERIC_ARROW_PATH.name
+    receipt_path = output_dir / RECEIPT_FILENAME
     t0 = time.perf_counter()
     adapter = OntologyLinkedTupleAdapter()
 
@@ -400,11 +425,10 @@ def run_proof() -> dict[str, Any]:
         tuples_v1.append(validated)
 
     # 2. Symbolic Arrow IPC round-trip (nested structs + list<struct> participants)
-    SYMBOLIC_ARROW_PATH.parent.mkdir(parents=True, exist_ok=True)
     symbolic_table = adapter.to_arrow(tuples_v1)
     assert symbolic_table.schema.equals(ONTOLOGY_LINKED_TUPLE_ARROW_SCHEMA)
     ipc_bytes = table_to_ipc_bytes(symbolic_table)
-    with pa.OSFile(str(SYMBOLIC_ARROW_PATH), "wb") as sink:
+    with pa.OSFile(str(symbolic_arrow_path), "wb") as sink:
         with pa_ipc.new_file(sink, symbolic_table.schema) as writer:
             writer.write_table(symbolic_table)
 
@@ -462,14 +486,14 @@ def run_proof() -> dict[str, Any]:
         )
 
     numeric_table = pa.Table.from_pylist(numeric_rows, schema=NUMERIC_FEATURE_ARROW_SCHEMA).combine_chunks()
-    with pa.OSFile(str(NUMERIC_ARROW_PATH), "wb") as sink:
+    with pa.OSFile(str(numeric_arrow_path), "wb") as sink:
         with pa_ipc.new_file(sink, NUMERIC_FEATURE_ARROW_SCHEMA) as writer:
             writer.write_table(numeric_table)
 
     # 5. Memory-map (`pa.memory_map`) the numeric Arrow IPC file and load into PyTorch with 0 warnings
     with warnings.catch_warnings(record=True) as caught_warnings:
         warnings.simplefilter("always")
-        with pa.memory_map(str(NUMERIC_ARROW_PATH), "r") as mmap_source:
+        with pa.memory_map(str(numeric_arrow_path), "r") as mmap_source:
             mmap_reader = pa_ipc.open_file(mmap_source)
             mmap_table = mmap_reader.read_all()
 
@@ -491,7 +515,7 @@ def run_proof() -> dict[str, Any]:
     assert pytorch_feature_tensor.shape == (3, 6)
     assert pytorch_feature_tensor.dtype == torch.float32
 
-    # 6. Run deterministic PyTorch AtlasOntologyTupleScorer pass (CPU / CUDA parity check)
+    # 6. Run deterministic CPU PyTorch scoring. This proof does not query or use CUDA.
     scorer = AtlasOntologyTupleScorer(in_features=6, hidden_dim=8)
     scorer.eval()
     with torch.no_grad():
@@ -501,19 +525,8 @@ def run_proof() -> dict[str, Any]:
     assert bool(torch.all(poincare_norms < 1.0).item()), "Poincaré coordinates must remain strictly inside unit ball (< 1.0)"
     assert bool(torch.all((advisory_scores >= 0.0) & (advisory_scores <= 1.0)).item())
 
-    cuda_available = torch.cuda.is_available()
-    cuda_parity_max_abs_diff = 0.0
-    if cuda_available:
-        scorer_gpu = AtlasOntologyTupleScorer(in_features=6, hidden_dim=8).to("cuda:0")
-        scorer_gpu.eval()
-        with torch.no_grad():
-            gpu_scores, _ = scorer_gpu(pytorch_feature_tensor.to("cuda:0"))
-        cuda_parity_max_abs_diff = float(
-            torch.max(torch.abs(advisory_scores - gpu_scores.cpu())).item()
-        )
-
-    symbolic_arrow_sha256 = hashlib.sha256(SYMBOLIC_ARROW_PATH.read_bytes()).hexdigest()
-    numeric_arrow_sha256 = hashlib.sha256(NUMERIC_ARROW_PATH.read_bytes()).hexdigest()
+    symbolic_arrow_sha256 = hashlib.sha256(symbolic_arrow_path.read_bytes()).hexdigest()
+    numeric_arrow_sha256 = hashlib.sha256(numeric_arrow_path.read_bytes()).hexdigest()
 
     aligned_tuple_summaries: list[dict[str, Any]] = []
     for idx, tup in enumerate(tuples_v1):
@@ -544,10 +557,12 @@ def run_proof() -> dict[str, Any]:
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
     receipt: dict[str, Any] = {
         "schema": "atlas.oaklib-ontology-tuple-to-pytorch-loading-receipt.v1",
-        "generatedAt": "2026-10-24T17:12:00Z",
+        "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "durationMs": elapsed_ms,
         "canonicalAuthority": False,
         "writesPerformed": False,
+        "localArtifactsWritten": True,
+        "executionBackend": "CPU_REFERENCE_ONLY",
         "pipelineStatus": {
             "pythonModelsAndStrictValidation": "COMPLETE_VERIFIED",
             "symbolicArrowIpcNestedStructRoundTrip": "COMPLETE_VERIFIED",
@@ -557,14 +572,14 @@ def run_proof() -> dict[str, Any]:
             "oaklibProposalToVerifiedConceptGate": "GATED_BY_DESIGN_UNTIL_HUMAN_REVIEW",
         },
         "symbolicArrowArtifact": {
-            "path": str(SYMBOLIC_ARROW_PATH.relative_to(REPO_ROOT)).replace("\\", "/"),
+            "path": symbolic_arrow_path.relative_to(REPO_ROOT).as_posix(),
             "sha256": f"sha256:{symbolic_arrow_sha256}",
             "numRows": symbolic_table.num_rows,
             "numColumns": symbolic_table.num_columns,
             "losslessRoundTripVerified": True,
         },
         "numericArrowMmapArtifact": {
-            "path": str(NUMERIC_ARROW_PATH.relative_to(REPO_ROOT)).replace("\\", "/"),
+            "path": numeric_arrow_path.relative_to(REPO_ROOT).as_posix(),
             "sha256": f"sha256:{numeric_arrow_sha256}",
             "numRows": numeric_table.num_rows,
             "featureColumns": list(NUMERIC_FEATURE_COLUMNS),
@@ -582,20 +597,26 @@ def run_proof() -> dict[str, Any]:
         "pytorchLoadingSummary": {
             "tensorShape": list(pytorch_feature_tensor.shape),
             "tensorDtype": str(pytorch_feature_tensor.dtype),
-            "cudaAvailable": cuda_available,
-            "cudaCpuMaxAbsDiff": round(cuda_parity_max_abs_diff, 8),
+            "cudaChecked": False,
+            "cudaAvailable": None,
+            "cudaCpuMaxAbsDiff": None,
+            "gpuExecutionProven": False,
             "allPoincareNormsInsideUnitBall": True,
         },
         "alignedTuples": aligned_tuple_summaries,
     }
 
-    RECEIPT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RECEIPT_PATH.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    receipt["receiptPath"] = receipt_path.relative_to(REPO_ROOT).as_posix()
+    with receipt_path.open("x", encoding="utf-8", newline="\n") as output:
+        output.write(json.dumps(receipt, indent=2) + "\n")
     return receipt
 
 
 if __name__ == "__main__":
-    result = run_proof()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out-dir", type=Path, help="new, unused output directory under .tmp/review")
+    args = parser.parse_args()
+    result = run_proof(args.out_dir)
     print(
         json.dumps(
             {
@@ -604,7 +625,7 @@ if __name__ == "__main__":
                 "ProjectionOrdinalChecksum": result["projectionOrdinalMapSummary"]["projectionOrdinalMapChecksum"],
                 "PyTorchTensorShape": result["pytorchLoadingSummary"]["tensorShape"],
                 "ZeroWarnings": result["numericArrowMmapArtifact"]["pytorchNonWritableWarningsCount"] == 0,
-                "ReceiptPath": str(RECEIPT_PATH.relative_to(REPO_ROOT)).replace("\\", "/"),
+                "ReceiptPath": result["receiptPath"],
             },
             indent=2,
         )

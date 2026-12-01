@@ -11,7 +11,6 @@ from __future__ import annotations
 import heapq
 import math
 from typing import Any, Mapping, NamedTuple, Sequence, TypedDict, Literal
-import torch
 
 
 class RankedCandidateV1(TypedDict):
@@ -166,6 +165,7 @@ def topk_paginate(
     Returns:
         TopKResult containing paginated indices, scores, total count, and has_more flag.
     """
+    torch = _require_torch()
     if scores.ndim != 1:
         raise ValueError(f"scores tensor must be 1-dimensional, got ndim={scores.ndim}")
     if k <= 0:
@@ -331,3 +331,12 @@ def topk_paginate(
         offset=offset,
         has_more=has_more,
     )
+
+
+def _require_torch() -> Any:
+    """Load PyTorch only for tensor pagination; CPU stable_topk needs no torch."""
+    try:
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("PYTORCH_REQUIRED_FOR_TENSOR_TOPK_PAGINATION") from exc
+    return torch

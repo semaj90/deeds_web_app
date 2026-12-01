@@ -112,6 +112,7 @@ def admit_domain_classification(
     *,
     confidence: float = 1.0,
     mappings: tuple[DomainOntologyMappingV1, ...] = _DEFAULT_MAPPINGS,
+    floor: float = 0.0,
 ) -> DomainOntologyAdmissionV1:
     """Map a classifier label only when the mapping is explicit and admitted."""
 
@@ -134,7 +135,8 @@ def admit_domain_classification(
             "UNMAPPED" if not matches else "AMBIGUOUS",
         )
     item = matches[0]
-    status = "ADMITTED" if confidence >= item.minimumConfidence else "BELOW_CONFIDENCE"
+    # `floor` lets one caller demand more than the mapping does, without changing the mapping revision.
+    status = "ADMITTED" if confidence >= max(item.minimumConfidence, floor) else "BELOW_CONFIDENCE"
     return DomainOntologyAdmissionV1(
         "atlas.domain-ontology-admission.v1",
         mapping_revision(mappings),

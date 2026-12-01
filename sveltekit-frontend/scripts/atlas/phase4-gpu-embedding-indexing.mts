@@ -111,7 +111,7 @@ async function main() {
     // Step 2: Verify embedding service
     console.log('\nStep 2: Verifying embedding service...');
     const embedHealthResponse = await fetch(`${EMBEDDING_SERVICE_URL}/api/tags`, {
-      timeout: 5000,
+      signal: AbortSignal.timeout(5000),
     }).catch((err) => {
       console.error(`✗ Embedding service unavailable at ${EMBEDDING_SERVICE_URL}`);
       console.error(err.message);
@@ -127,7 +127,7 @@ async function main() {
     // Step 3: Verify Qdrant
     console.log('\nStep 3: Verifying Qdrant...');
     const qdrantHealthResponse = await fetch(`${QDRANT_URL}/health`, {
-      timeout: 5000,
+      signal: AbortSignal.timeout(5000),
     }).catch((err) => {
       console.error(`✗ Qdrant unavailable at ${QDRANT_URL}`);
       console.error(err.message);
@@ -172,7 +172,7 @@ async function main() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(embedRequest),
-          timeout: 30000,
+          signal: AbortSignal.timeout(30000),
         }).catch((err) => {
           throw new Error(`Embedding request failed: ${err.message}`);
         });
@@ -228,7 +228,7 @@ async function main() {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ points }),
-            timeout: 60000,
+            signal: AbortSignal.timeout(60000),
           }
         ).catch((err) => {
           throw new Error(`Upsert request failed: ${err.message}`);

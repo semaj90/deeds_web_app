@@ -11,7 +11,7 @@
  * docs/reports/parent-atlas-bitfrost-invalidation-owner-v1.json.
  */
 
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { invalidateBitfrostPacket } from '$lib/server/cache/atlas-reward-cache.js';
 
 export interface CacheInvalidationResult {

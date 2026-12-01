@@ -7,6 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Every installed package, including indirect ones. Check with scripts/atlas/sidecar_pin_check_v1.py.
+COPY docker/miniforge-nlp-sidecar/constraints.lock /tmp/constraints.lock
+
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     build-essential \
@@ -17,6 +20,10 @@ RUN apt-get update \
 ARG PIP_VERSION=26.2.1
 ARG SETUPTOOLS_VERSION=81.0.0
 ARG WHEEL_VERSION=0.48.0
+ARG SPACY_MODEL_URL=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+# SHA-256 of the official en_core_web_sm 3.8.0 wheel; verify the downloaded
+# artifact before installing it so a mutable URL cannot silently change the image.
+ARG SPACY_MODEL_SHA256=1932429db727d4bff3deed6b34cfc05df17794f4a52eeb26cf8928f7c1a0fb85
 
 # The spaCy CLI compatibility index does not resolve this model reliably on
 # Python 3.13/spaCy 3.8.16. Install the pinned official wheel directly so
@@ -25,7 +32,7 @@ RUN python -m pip install --upgrade \
     pip==${PIP_VERSION} \
     setuptools==${SETUPTOOLS_VERSION} \
     wheel==${WHEEL_VERSION} \
-  && python -m pip install \
+  && python -m pip install -c /tmp/constraints.lock \
     fastapi==0.141.1 \
     uvicorn[standard]==0.52.4 \
     httpx==0.28.1 \
@@ -45,8 +52,10 @@ RUN python -m pip install --upgrade \
     scikit-learn==1.7.2 \
     joblib==1.5.2 \
   && python -m pip check \
-  && python -m pip install --no-cache-dir --no-deps \
-    https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+  && curl --fail --location --silent --show-error "${SPACY_MODEL_URL}" -o /tmp/en_core_web_sm-3.8.0.whl \
+  && printf '%s  %s\n' "${SPACY_MODEL_SHA256}" /tmp/en_core_web_sm-3.8.0.whl | sha256sum --check --status \
+  && python -m pip install --no-cache-dir --no-deps /tmp/en_core_web_sm-3.8.0.whl \
+  && rm -f /tmp/en_core_web_sm-3.8.0.whl
 # Found live 2026-09-13: spacy the PACKAGE was installed but no language model ever was --
 # `spacy.load('en_core_web_sm')` failed with E050, silently falling back to `spacy.blank('en')`
 # (a tokenizer with zero pipeline components: no tagger, no parser, no NER). This sidecar's own

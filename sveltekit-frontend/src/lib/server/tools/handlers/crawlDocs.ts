@@ -11,6 +11,7 @@ import {
   type CrawlDocsRequest,
   type ToolResult
 } from '../registry.js';
+import { fetchPublicUrl } from '../../security/public-fetch.js';
 
 interface CrawlDocsResult {
   pages_crawled: number;
@@ -108,7 +109,8 @@ async function crawlUrl(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), options.timeout);
 
-    const response = await fetch(url, {
+    // URLs come from API requests: public addresses only, re-checked on every redirect.
+    const response = await fetchPublicUrl(url, {
       headers: {
         'User-Agent': options?.userAgent ?? 'ACE-Crawler/1.0 (legal-ai-research)'
       },

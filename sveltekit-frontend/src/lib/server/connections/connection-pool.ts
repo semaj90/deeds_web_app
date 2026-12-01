@@ -15,7 +15,7 @@
  */
 import { getQdrantClient } from '../vector/qdrant-singleton.js';
 import type { QdrantClient } from '@qdrant/js-client-rest';
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import neo4j, { type Driver } from 'neo4j-driver';
 import { ENV } from '$lib/server/env.server.js';
 import { getValkeyClient } from '$lib/server/cache/valkey-client.js';

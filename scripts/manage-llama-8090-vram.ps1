@@ -17,6 +17,10 @@ param(
   [string] $Reason = 'gpu-job-vram-coordination',
   [string] $Owner = 'eg2-trt-rtx-18094',
   [int] $MinFreeMiB = 2000,
+  [ValidateRange(5, 120)][int] $LeaseDurationMinutes = 120,
+  [string] $LeaseId = '',
+  [int] $LeaseGeneration = 0,
+  [string] $WorkerInstanceId = '',
   [switch] $DryRun
 )
 
@@ -120,25 +124,46 @@ if ($Action -eq 'status') {
 }
 
 if ($Action -eq 'admit-gpu') {
-  if (-not $admissionState.admissible) {
-    throw "REFUSED_GPU_ADMISSION: state=$($admissionState.state) reason=$($admissionState.reason)"
+  $admitMutex = [System.Threading.Mutex]::new($false, 'Local\deeds-gpu-lease-admit')
+  if (-not $admitMutex.WaitOne(0)) { $admitMutex.Dispose(); throw 'REFUSED_GPU_LEASE_BUSY: another admission is in progress.' }
+  try {
+    $activeLease = Get-ActiveGpuLease
+    $admissionState = Get-LlamaGpuAdmissionStateV1 -Port $Port -ProcessIdentity $procInfo -Slots $slots -VramSnapshot $vramBefore -MinFreeVramMiB $MinFreeMiB -ExistingLease $activeLease
+    if (-not $admissionState.admissible) {
+      throw "REFUSED_GPU_ADMISSION: state=$($admissionState.state) reason=$($admissionState.reason)"
+    }
+    $eg2Listener = Get-NetTCPConnection -LocalPort 18094 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($eg2Listener) { throw "REFUSED_GPU_CONFLICT: EG2 worker already listens on :18094 (pid $($eg2Listener.OwningProcess)); reconcile it before issuing a lease." }
+    $gpuIdentity = (& nvidia-smi --query-gpu=uuid --format=csv,noheader 2>$null | Select-Object -First 1)
+    if ([string]::IsNullOrWhiteSpace("$gpuIdentity")) { throw 'REFUSED_GPU_IDENTITY_UNAVAILABLE' }
+    $generation = 1
+    if ($activeLease -and $activeLease.generation -and [int]$activeLease.generation -ge 1) { $generation = [int]$activeLease.generation + 1 }
+    $grantedAt = [DateTimeOffset]::UtcNow
+    $lease = @{
+      schema = 'atlas.gpu-vram-lease.v1'
+      status = 'GPU_LEASE_GRANTED'
+      owner = $Owner
+      reason = $Reason
+      admissionState = $admissionState.state
+      freeMiBAtGrant = $admissionState.freeMiB
+      minFreeMiB = $MinFreeMiB
+      grantedAt = $grantedAt.ToString('o')
+      expiresAt = $grantedAt.AddMinutes($LeaseDurationMinutes).ToString('o')
+      leaseId = [Guid]::NewGuid().ToString('N')
+      generation = $generation
+      gpuIdentity = "$gpuIdentity".Trim()
+      workerInstanceId = [Guid]::NewGuid().ToString('N')
+    }
+    if (-not $DryRun) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LeasePath) | Out-Null
+      $lease | ConvertTo-Json -Depth 6 | Set-Content -Path $LeasePath -Encoding UTF8
+    }
+    $lease | ConvertTo-Json -Depth 6
+    exit 0
+  } finally {
+    $admitMutex.ReleaseMutex()
+    $admitMutex.Dispose()
   }
-  $lease = @{
-    schema = 'atlas.gpu-vram-lease.v1'
-    status = 'GPU_LEASE_GRANTED'
-    owner = $Owner
-    reason = $Reason
-    admissionState = $admissionState.state
-    freeMiBAtGrant = $admissionState.freeMiB
-    minFreeMiB = $MinFreeMiB
-    grantedAt = (Get-Date).ToUniversalTime().ToString('o')
-  }
-  if (-not $DryRun) {
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $LeasePath) | Out-Null
-    $lease | ConvertTo-Json -Depth 6 | Set-Content -Path $LeasePath -Encoding UTF8
-  }
-  $lease | ConvertTo-Json -Depth 6
-  exit 0
 }
 
 if ($Action -eq 'release-lease') {
@@ -146,10 +171,21 @@ if ($Action -eq 'release-lease') {
     @{ schema = 'atlas.gpu-vram-lease.v1'; status = 'NO_ACTIVE_LEASE'; dryRun = [bool]$DryRun } | ConvertTo-Json -Depth 4
     exit 0
   }
+  if ($activeLease.schema -ne 'atlas.gpu-vram-lease.v1' -or
+      $activeLease.leaseId -ne $LeaseId -or $activeLease.generation -ne $LeaseGeneration -or
+      $activeLease.workerInstanceId -ne $WorkerInstanceId) {
+    throw 'REFUSED_GPU_LEASE_IDENTITY_MISMATCH: lease ID, generation, and worker instance must match.'
+  }
+  $eg2Listener = Get-NetTCPConnection -LocalPort 18094 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($eg2Listener) { throw "REFUSED_GPU_LEASE_WORKER_STILL_RUNNING: :18094 is listening (pid $($eg2Listener.OwningProcess))." }
   $released = @{
     schema = 'atlas.gpu-vram-lease.v1'
     status = 'LEASE_RELEASED'
     owner = $activeLease.owner
+    leaseId = $activeLease.leaseId
+    generation = [int]$activeLease.generation + 1
+    workerInstanceId = $activeLease.workerInstanceId
+    gpuIdentity = $activeLease.gpuIdentity
     releasedAt = (Get-Date).ToUniversalTime().ToString('o')
     vramAfter = $vramBefore
   }

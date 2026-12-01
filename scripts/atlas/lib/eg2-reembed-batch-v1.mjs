@@ -65,10 +65,10 @@ export function validateManifestSourceRowV1(entry, row, formattedInputSha256) {
 	}
 }
 
-export function validateTokenizeResponseV1(payload, count) {
+export function validateTokenizeResponseV1(payload, count, expectedMaxTokens = 512) {
 	if (
 		!payload || typeof payload.model_id !== 'string' || !payload.model_id ||
-		payload.max_tokens !== 512 ||
+		payload.max_tokens !== expectedMaxTokens ||
 		!Array.isArray(payload.token_counts) || payload.token_counts.length !== count ||
 		!Array.isArray(payload.would_truncate) || payload.would_truncate.length !== count
 	) throw new Error('EG2_TOKENIZE_RESPONSE_INVALID');
@@ -82,10 +82,10 @@ export function validateTokenizeResponseV1(payload, count) {
 	return { modelId: payload.model_id, tokenCounts: payload.token_counts, wouldTruncate: payload.would_truncate };
 }
 
-export function validateEmbeddingResponseV1(payload, count, expectedTruncation) {
+export function validateEmbeddingResponseV1(payload, count, expectedTruncation, expectedMaxTokens = 512) {
 	if (
 		!payload || typeof payload.model_id !== 'string' ||
-		payload.count !== count || payload.max_tokens !== 512 ||
+		payload.count !== count || payload.max_tokens !== expectedMaxTokens ||
 		!Array.isArray(payload.dims) || payload.dims.length !== 1 || payload.dims[0] !== 768 ||
 		!Array.isArray(payload.truncated_indices) ||
 		payload.truncated_count !== payload.truncated_indices.length ||
@@ -117,7 +117,7 @@ export function validateEmbeddingResponseV1(payload, count, expectedTruncation) 
 }
 
 /** Decode the strict ARPC/MessagePack float32 response returned by `/embed` when requested. */
-export function validateBinaryEmbeddingResponseV1(packet, count, expectedTruncation, expectedInputSha256, decodeMessagePack) {
+export function validateBinaryEmbeddingResponseV1(packet, count, expectedTruncation, expectedInputSha256, decodeMessagePack, expectedMaxTokens = 512) {
 	if (!(packet instanceof Uint8Array) || typeof decodeMessagePack !== 'function') {
 		throw new Error('EG2_BINARY_RESPONSE_INPUT_INVALID');
 	}
@@ -164,17 +164,17 @@ export function validateBinaryEmbeddingResponseV1(packet, count, expectedTruncat
 	const jsonCompatible = { ...payload, embeddings: { '768': vectors } };
 	return {
 		payload: jsonCompatible,
-		vectors: validateEmbeddingResponseV1(jsonCompatible, count, expectedTruncation),
+		vectors: validateEmbeddingResponseV1(jsonCompatible, count, expectedTruncation, expectedMaxTokens),
 	};
 }
 
 /** Parse the existing JSON default or the opt-in ARPC body after HTTP content negotiation. */
-export function decodeEmbeddingHttpBodyV1({ format, body, count, expectedTruncation, expectedInputSha256, decodeMessagePack }) {
+export function decodeEmbeddingHttpBodyV1({ format, body, count, expectedTruncation, expectedInputSha256, decodeMessagePack, expectedMaxTokens = 512 }) {
 	if (!(body instanceof Uint8Array) || !Number.isSafeInteger(count) || count < 1) {
 		throw new Error('EG2_HTTP_EMBED_BODY_INVALID');
 	}
 	if (format === 'ARPC_MSGPACK_FLOAT32_LE_V1') {
-		return validateBinaryEmbeddingResponseV1(body, count, expectedTruncation, expectedInputSha256, decodeMessagePack);
+		return validateBinaryEmbeddingResponseV1(body, count, expectedTruncation, expectedInputSha256, decodeMessagePack, expectedMaxTokens);
 	}
 	if (format !== 'JSON') throw new Error('EG2_HTTP_EMBED_FORMAT_UNSUPPORTED');
 	let payload;
@@ -193,8 +193,43 @@ export function decodeEmbeddingHttpBodyV1({ format, body, count, expectedTruncat
 	}
 	return {
 		payload,
-		vectors: validateEmbeddingResponseV1(payload, count, expectedTruncation),
+		vectors: validateEmbeddingResponseV1(payload, count, expectedTruncation, expectedMaxTokens),
 	};
+}
+
+/**
+ * Greedily batch consecutive inputs under the worker's real context, batch, and padded-token limits.
+ * Order is preserved so manifest/checkpoint identity never depends on sorting by token length.
+ */
+export function planAdaptiveTokenBatchesV1(tokenCounts, { maxTokens = 512, maxBatch = 8, maxPaddedTokens = 4096 } = {}) {
+	if (!Array.isArray(tokenCounts) || tokenCounts.length === 0) throw new Error('EG2_ADAPTIVE_BATCH_TOKEN_COUNTS_REQUIRED');
+	if (!Number.isSafeInteger(maxTokens) || maxTokens < 1 || maxTokens > 8192 ||
+		!Number.isSafeInteger(maxBatch) || maxBatch < 1 || maxBatch > 32 ||
+		!Number.isSafeInteger(maxPaddedTokens) || maxPaddedTokens < 1) {
+		throw new Error('EG2_ADAPTIVE_BATCH_LIMITS_INVALID');
+	}
+	const effective = tokenCounts.map((count, index) => {
+		if (!Number.isSafeInteger(count) || count < 0) throw new Error(`EG2_ADAPTIVE_BATCH_TOKEN_COUNT_INVALID index=${index}`);
+		return Math.min(count, maxTokens);
+	});
+	const batches = [];
+	let start = 0;
+	while (start < effective.length) {
+		let end = start;
+		let maxEffectiveTokens = 0;
+		while (end < effective.length && end - start < maxBatch) {
+			const nextMax = Math.max(maxEffectiveTokens, effective[end]);
+			const nextSize = end - start + 1;
+			const paddedTokens = nextSize * nextMax;
+			if (paddedTokens > maxPaddedTokens) break;
+			maxEffectiveTokens = nextMax;
+			end += 1;
+		}
+		if (end === start) throw new Error(`EG2_ADAPTIVE_BATCH_ITEM_EXCEEDS_PADDED_BUDGET index=${start}`);
+		batches.push({ start, end, count: end - start, maxEffectiveTokens, paddedTokens: (end - start) * maxEffectiveTokens });
+		start = end;
+	}
+	return batches;
 }
 
 export function validateCheckpointV1(checkpoint, identity) {
@@ -273,7 +308,7 @@ export function recipeFromCompileReceiptV1(bytes, expectedSha256) {
 	};
 }
 
-export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
+export function validateWorkerHealthV1(health, { expectedModelId, recipe, expectedMaxTokens = 512 }) {
 	if (health?.status !== 'ok' || !expectedModelId || health.model_id !== expectedModelId) {
 		throw new Error('EG2_WORKER_MODEL_IDENTITY_UNVERIFIED');
 	}
@@ -284,7 +319,8 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
 	if (requested.length !== 1 || requested[0] !== TRT_EP || providers[0] !== TRT_EP || health.fallback_used !== false) {
 		throw new Error('EG2_WORKER_TENSORRT_RTX_NOT_ADMITTED');
 	}
-	if (health.max_tokens !== 512 || !(health.max_batch >= 8)) throw new Error('EG2_WORKER_LIMITS_UNEXPECTED');
+	if (health.max_tokens !== expectedMaxTokens || !Number.isSafeInteger(health.max_batch) || health.max_batch < 1 ||
+		!Number.isSafeInteger(health.max_padded_tokens) || health.max_padded_tokens < 1) throw new Error('EG2_WORKER_LIMITS_UNEXPECTED');
 	if (health.ort_version !== recipe.ortVersion) throw new Error('EG2_WORKER_ORT_VERSION_MISMATCH');
 	if (typeof health.ep_package_version !== 'string' || !health.ep_package_version ||
 		typeof health.trt_rtx_engine_version !== 'string' || !health.trt_rtx_engine_version) {
@@ -311,11 +347,14 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe }) {
 		requestedProviders: requested,
 		providers,
 		artifacts,
+		maxTokens: health.max_tokens,
+		maxBatch: health.max_batch,
+		maxPaddedTokens: health.max_padded_tokens,
 	};
 }
 
-/** Validate the single shared GPU lease before any EG2 worker request is sent. */
-export function validateGpuLeaseV1(lease, { expectedOwner }) {
+/** Validate the current, worker-bound shared GPU lease before any EG2 request. */
+export function validateGpuLeaseV1(lease, { expectedOwner, nowMs = Date.now() }) {
 	if (lease?.schema !== 'atlas.gpu-vram-lease.v1' || lease.status !== 'GPU_LEASE_GRANTED') {
 		throw new Error('EG2_GPU_LEASE_NOT_ACTIVE');
 	}
@@ -330,7 +369,26 @@ export function validateGpuLeaseV1(lease, { expectedOwner }) {
 	if (typeof lease.grantedAt !== 'string' || !Number.isFinite(Date.parse(lease.grantedAt))) {
 		throw new Error('EG2_GPU_LEASE_TIMESTAMP_INVALID');
 	}
-	return { owner: lease.owner, grantedAt: lease.grantedAt, freeMiBAtGrant: lease.freeMiBAtGrant };
+	if (!/^[a-f0-9]{32}$/i.test(String(lease.leaseId ?? ''))) throw new Error('EG2_GPU_LEASE_ID_INVALID');
+	if (!Number.isSafeInteger(lease.generation) || lease.generation < 1) throw new Error('EG2_GPU_LEASE_GENERATION_INVALID');
+	if (!/^GPU-[A-Za-z0-9-]{8,128}$/.test(String(lease.gpuIdentity ?? ''))) throw new Error('EG2_GPU_LEASE_GPU_IDENTITY_INVALID');
+	if (!/^[a-f0-9]{32}$/i.test(String(lease.workerInstanceId ?? ''))) throw new Error('EG2_GPU_LEASE_WORKER_ID_INVALID');
+	if (typeof lease.expiresAt !== 'string' || !Number.isFinite(Date.parse(lease.expiresAt))) {
+		throw new Error('EG2_GPU_LEASE_EXPIRY_INVALID');
+	}
+	const grantedAtMs = Date.parse(lease.grantedAt);
+	const expiresAtMs = Date.parse(lease.expiresAt);
+	if (grantedAtMs > nowMs + 5 * 60_000) throw new Error('EG2_GPU_LEASE_TIMESTAMP_IN_FUTURE');
+	if (expiresAtMs <= nowMs) throw new Error('EG2_GPU_LEASE_EXPIRED');
+	if (expiresAtMs <= grantedAtMs || expiresAtMs - grantedAtMs > 120 * 60_000) {
+		throw new Error('EG2_GPU_LEASE_DURATION_INVALID');
+	}
+	return {
+		owner: lease.owner, grantedAt: lease.grantedAt, expiresAt: lease.expiresAt,
+		freeMiBAtGrant: lease.freeMiBAtGrant, leaseId: lease.leaseId,
+		generation: lease.generation, gpuIdentity: lease.gpuIdentity,
+		workerInstanceId: lease.workerInstanceId,
+	};
 }
 
 /** ORT uses this name for its startup placeholder and finalized profile. */

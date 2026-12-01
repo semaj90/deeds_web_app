@@ -1,4 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
+import type { PgTransactionConfig } from 'drizzle-orm/pg-core';
 import { Pool } from 'pg';
 import { canvasAutosaves } from './schema-canvas-autosaves.js';
 // Note: schema.ts re-exports from schema-postgres.ts which has tables defined
@@ -21,11 +22,15 @@ type LooseDb = {
   insert: any;
   update: any;
   delete: any;
-  transaction: any;
+  transaction<T>(callback: (tx: LooseDb) => Promise<T>, config?: PgTransactionConfig): Promise<T>;
 };
 
 function getDatabaseUrl(): string {
- return ENV.DATABASE_URL;
+  const databaseUrl = ENV.DATABASE_URL;
+  if (typeof databaseUrl !== 'string' || databaseUrl.trim() === '') {
+    throw new Error('DATABASE_URL_REQUIRED');
+  }
+  return databaseUrl;
 }
 
 function getAdminDatabaseUrl(): string {

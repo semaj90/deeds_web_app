@@ -14,8 +14,9 @@ services:
     environment:
       ORT_PROVIDER_MODE: "auto"
       ORT_FALLBACK_TO_CPU: "1"
-      ORT_WORKERS: "4"
+      # One session, as the container ran before. Each extra worker loads its own model copy; 4 is unmeasured here.
+      ORT_WORKERS: "1"
       ORT_INTRA_THREADS: "4"
-      GEMMA2_MAX_TOKENS: "1024"
+      GEMMA2_MAX_TOKENS: "512" # Keep the CPU challenger aligned with the current 512-token indexing recipe; 8K audit capacity is planning-only until requalified.
       GEMMA2_REPORT_ARTIFACT_HASHES: "1"
     restart: unless-stopped

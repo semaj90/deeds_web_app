@@ -26,7 +26,7 @@
  *   npx tsx scripts/atlas/smoke-semantic-index-loop.mts --dry-run
  */
 
-import Redis from 'ioredis';
+import { Redis } from 'ioredis';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import type {

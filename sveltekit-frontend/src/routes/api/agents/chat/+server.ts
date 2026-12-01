@@ -1,10 +1,13 @@
 import type { RequestHandler } from './$types';
+import type { RequestEvent } from '@sveltejs/kit';
 import { json } from '@sveltejs/kit';
 import { ENV } from '$lib/server/env.server.js';
 import { LLAMA_SERVER_BASE_URL, LOCAL_VLM_MODEL } from '$lib/server/ai/local-llama-provider.js';
 import { z } from 'zod';
 import { recordSearchQuery } from '$lib/server/features/observability/index.js';
 import { parseToolCalls } from '$lib/server/ai/tool-shim.js';
+import { requiredA2aToolPermission } from '$lib/agent/tool-permissions.js';
+import { derivePermissionGrant, hasPermission } from '$lib/server/auth/tool-authorization.js';
 
 const agentChatSchema = z.object({
 	prompt: z.string().max(10000).optional(),
@@ -33,19 +36,15 @@ const AGENT_TOOLS = [
 	{
 		type: 'function' as const,
 		function: {
-			name: 'rag_search',
-			description: 'Semantic search through the legal document database using vector similarity. Use to find relevant evidence, case documents, or legal precedents. Prefer glossary_search first for simple definitions.',
+			name: 'atlas_agentic_query',
+			description: 'Classify the query and retrieve bounded Parent Atlas source references. Unadmitted candidates return a block status; raw document text is not supplied.',
 			parameters: {
 				type: 'object',
 				required: ['query'],
 				properties: {
-					query: { type: 'string', description: 'Semantic search query' },
-					collection: {
-						type: 'string',
-						enum: ['documents', 'evidence', 'chat_history'],
-						description: 'Which collection to search (default: documents)'
-					},
-					limit: { type: 'number', description: 'Max results (default: 5)' }
+					query: { type: 'string', description: 'User query' },
+					max_cards: { type: 'number', description: 'Bounded source reference limit (1–12)' },
+					domain: { type: 'string', description: 'Optional retrieval domain' }
 				}
 			}
 		}
@@ -102,12 +101,12 @@ interface ToolResult {
 const TOOL_TIMEOUT_MS: Record<string, number> = {
 	web_search: 8_000,
 	ripgrep_search: 5_000,
-	rag_search: 6_000,
+	atlas_agentic_query: 10_000,
 	glossary_search: 3_000,
 };
 
 /** Execute a tool call and return a normalised ToolResult */
-async function executeTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+async function executeTool(name: string, args: Record<string, unknown>, event: RequestEvent): Promise<ToolResult> {
 	const start = Date.now();
 	const query = String(args.query || args.pattern || '');
 	try {
@@ -135,23 +134,25 @@ async function executeTool(name: string, args: Record<string, unknown>): Promise
 				const rgMatches = (typedRg as unknown as Record<string, unknown>).matches;
 				return { ok: true, tool: name, query, results, count: Array.isArray(rgMatches) ? rgMatches.length : 0, durationMs: Date.now() - start };
 			}
-			case 'rag_search': {
-				const { generateEmbeddings } = await import('$lib/server/grpc/embedding-client.js');
-				const { qdrant } = await import('$lib/server/vector/qdrant-manager.js');
-				const embResult = await Promise.race([
-					generateEmbeddings([query]),
-					new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), timeout))
-				]);
-				const embVectors = (embResult as { vectors: number[][] }).vectors;
-				if (!embVectors[0]?.length)
-					return { ok: false, tool: name, query, results: 'Embedding failed.', count: 0, durationMs: Date.now() - start };
-				const collection = (args.collection as string) || 'documents';
-				const searchResult = await qdrant.hybridSearch({ query, queryEmbedding: embVectors[0], collection, limit: Number(args.limit ?? 5), scoreThreshold: 0.5 });
-				const results = searchResult.results.map((r: { score: number; payload?: Record<string, unknown> }, i: number) => {
-					const p = r.payload ?? {};
-					return `${i + 1}. [${(r.score * 100).toFixed(0)}%] ${String(p.title || p.filename || 'Untitled')}\n   ${String(p.content_preview || p.content || '').slice(0, 200)}`;
-				}).join('\n\n') || 'No relevant documents found.';
-				return { ok: true, tool: name, query, results, count: searchResult.results.length, durationMs: Date.now() - start };
+			case 'atlas_agentic_query': {
+				const permission = requiredA2aToolPermission('atlas.agentic_query');
+				if (!event.locals.user || !hasPermission(derivePermissionGrant(event), permission)) {
+					return { ok: false, tool: name, query, results: 'Permission denied for Parent Atlas query.', count: 0, durationMs: Date.now() - start };
+				}
+				await import('$lib/agent/register-tools.js');
+				const { runTool } = await import('$lib/agent/tool-registry.js');
+				const result = await runTool({
+					name: 'atlas.agentic_query',
+					arguments: { query, max_cards: args.max_cards, domain: args.domain },
+				});
+				return {
+					ok: result.ok,
+					tool: name,
+					query,
+					results: JSON.stringify(result.data ?? { error: result.error ?? 'Parent Atlas query unavailable' }),
+					count: Number((result.data as { retrieval?: { candidateCount?: number } } | undefined)?.retrieval?.candidateCount ?? 0),
+					durationMs: Date.now() - start,
+				};
 			}
 			case 'glossary_search': {
 				const { fetchGlossaryMatches } = await import('$lib/server/ace/context-assembler.js');
@@ -195,15 +196,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				role: 'system',
 				content: `You are an AI agent assistant for a legal investigation platform.
 
-Tool priority order (MUST follow):
-1. **glossary_search** — ALWAYS try this first for any question about legal term definitions, meanings, or concepts (e.g. "what is probable cause?", "define hearsay", "explain mens rea")
-2. **rag_search** — Use for finding relevant documents, evidence, or case precedents; also fall back here if glossary has no result
-3. **web_search** — Use only for up-to-date external information (current statutes, recent case law) that glossary and RAG cannot answer
-4. **ripgrep_search** — Use for searching project code or files for specific patterns
+Tool priority order:
+1. **glossary_search** — try first for legal term definitions and concepts
+2. **atlas_agentic_query** — use for Parent Atlas retrieval and recommendations; it returns bounded source references and admission status, never raw retrieved text
+3. **web_search** — use only for current external information when local sources are insufficient
+4. **ripgrep_search** — use for specific project-code patterns
 
 Rules:
 - For definition-style questions, call glossary_search before any other tool
-- If glossary returns 0 results, escalate to rag_search, then web_search
+- If glossary returns 0 results, use atlas_agentic_query for admitted local evidence; use web_search only when current external information is needed
 - Provide structured, actionable responses with citations where appropriate
 - When citing tool results, include the relevance score`
 			},
@@ -275,12 +276,20 @@ Rules:
 				if (totalToolCalls >= MAX_TOTAL_TOOL_CALLS) break;
 				const toolName = tc.function?.name;
 				const rawToolArgs = tc.function?.arguments;
-				const toolArgs: Record<string, unknown> = rawToolArgs && typeof rawToolArgs === 'object' && !Array.isArray(rawToolArgs)
-					? rawToolArgs as Record<string, unknown>
-					: {};
+				let toolArgs: Record<string, unknown> = {};
+				if (typeof rawToolArgs === 'string') {
+					try {
+						const parsedArgs: unknown = JSON.parse(rawToolArgs);
+						if (parsedArgs && typeof parsedArgs === 'object' && !Array.isArray(parsedArgs)) toolArgs = parsedArgs as Record<string, unknown>;
+					} catch {
+						toolArgs = {};
+					}
+				} else if (rawToolArgs && typeof rawToolArgs === 'object' && !Array.isArray(rawToolArgs)) {
+					toolArgs = rawToolArgs as Record<string, unknown>;
+				}
 				if (!toolName) continue;
 
-				const tr = await executeTool(toolName, toolArgs);
+				const tr = await executeTool(toolName, toolArgs, { locals } as RequestEvent);
 				toolResults.push(tr);
 				totalToolCalls++;
 				// Always append — if tool failed, structured error in results lets model synthesise gracefully

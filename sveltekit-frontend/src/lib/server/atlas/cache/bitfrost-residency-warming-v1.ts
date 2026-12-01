@@ -21,7 +21,7 @@
  * retrieval executor).
  */
 
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import {
   admitCachedAcePacketV3,
   aceCacheExpectationV3Schema,

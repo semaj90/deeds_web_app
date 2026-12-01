@@ -12,7 +12,7 @@
  * Bind: 127.0.0.1:6379, auth password = "redis"
  */
 
-import Redis, { type RedisOptions } from 'ioredis';
+import { Redis, type RedisOptions } from 'ioredis';
 import { logger } from '../logger.js';
 
 // ── env resolution (safe for both Vite and standalone Node) ──────────────────
