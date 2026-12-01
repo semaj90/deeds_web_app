@@ -317,7 +317,7 @@ export function setupToolHandlers() {
       {
         name: 'evidence:detect_objects',
         description:
-          'Detect objects in image evidence using the installed YOLO ONNX model. The live repo currently uses a restored yolov8n COCO fallback; document-layout mode still requires models/yolo-doc.onnx.',
+          'Detect objects in image evidence using the configured YOLO ONNX model. YOLOv8n is excluded; production use requires model admission and an exact artifact hash match.',
         inputSchema: {
           type: 'object',
           properties: {

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	ensureCaseOwned: vi.fn(),
 	probe: vi.fn(),
 	extractFrames: vi.fn(),
+	selectAdaptiveKeyframes: vi.fn(),
 	frameDimensions: vi.fn(),
 	extractAudio: vi.fn(),
 	transcribe: vi.fn(),
@@ -106,6 +107,38 @@ describe('durable video analysis worker stage', () => {
 		const frames = mocks.persist.mock.calls[0]?.[0]?.frames as Array<{ ocr?: { status: string; text: string; error?: string } }>;
 		expect(frames[0]?.ocr).toMatchObject({ engine: 'tesseract', status: 'COMPLETED', text: 'NO PARKING' });
 		expect(frames[1]?.ocr).toMatchObject({ engine: 'tesseract', status: 'FAILED', text: '', error: 'tesseract missing' });
+	});
+
+	it('uses validated adaptive PTS to bound detector and embedding frames in the durable job', async () => {
+		const bytes = Buffer.from('adaptive-keyframe-fixture-video');
+		mocks.extractFrames.mockResolvedValue([
+			{ timestampMs: 0, buffer: Buffer.from('frame-0') },
+			{ timestampMs: 1000, buffer: Buffer.from('frame-1') },
+			{ timestampMs: 2000, buffer: Buffer.from('frame-2') },
+			{ timestampMs: 3000, buffer: Buffer.from('frame-3') },
+		]);
+		const selector = vi.fn().mockResolvedValue({
+			policy: 'pyav-adaptive-change-pts-ms-v1',
+			receiptSha256: `sha256:${'c'.repeat(64)}`,
+			sourceRevision: sourceRevision(bytes),
+			sourceBytes: bytes.byteLength,
+			sampleFps: 2,
+			keyframes: [
+				{ ptsMs: 1000, sampleIndex: 1, reason: 'visual_change' },
+				{ ptsMs: 3000, sampleIndex: 3, reason: 'periodic_fallback' },
+			],
+		});
+
+		const result = await processCanonicalVideoAnalysisV1({
+			evidenceId: EVIDENCE_ID, caseId: CASE_ID, analysisJobId: JOB_ID, uploadedBy: 7,
+			sourceRevision: sourceRevision(bytes), fileName: 'adaptive-fixture.mp4', bytes,
+		}, dependencies({ selectAdaptiveKeyframes: selector }));
+
+		const persisted = mocks.persist.mock.calls[0]?.[0] as { frames: Array<{ timestampMs: number }>; keyframeSelection: unknown };
+		expect(selector).toHaveBeenCalledWith(expect.objectContaining({ sourceRevision: sourceRevision(bytes), sourceBytes: bytes.byteLength, sampleFps: 2, maxKeyframes: 60 }));
+		expect(persisted.frames.map((frame) => frame.timestampMs)).toEqual([1000, 3000]);
+		expect(persisted.keyframeSelection).toMatchObject({ status: 'COMPLETED', receiptSha256: `sha256:${'c'.repeat(64)}`, selectedPtsMs: [1000, 3000], fallback: 'NONE' });
+		expect(result.analysis.keyframeSelection.status).toBe('COMPLETED');
 	});
 
 	beforeEach(() => {

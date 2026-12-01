@@ -4017,7 +4017,7 @@ Branch `session/2026-11-08-verified-context-live-shadow` at `05f155985be`; 172 c
 ### Downloads reviews (nothing copied into the repo)
 - `atlas-directory-audit`: as shipped, fails 2/4 self-tests on this PC and lists no files (all 1,207 top-level entries `SKIPPED_LINK_OR_MOUNT`). Cause verified: Windows `DirEntry.stat()` returns `st_dev=0`. In a scratch copy, `st=os.lstat(entry.path)` gave 4/4 and 82,401 rows in about 20 s (`PARTIAL`). Also: `.venv-*` / `.venv_*` not pruned; pruning by folder name also hides tracked files. DuckDB SQL not run (not installed for py 3.13).
 - Its note on the cuDF proof is partly stale: the current uncommitted `prove_cudf_pylibcudf_dlpack_msgpack_bitset_nibble_v1.py` (changed 21:39, another editor) no longer reruns the base proof, requires a new `--out` under `.tmp/review`, and blocks GPU runs. It still imports GPU libraries and queries the device in CPU mode.
-- [ ] RAPIDS-BASE-01: `prove_oaklib_ontology_tuple_to_pytorch_loading_v1.py` still overwrites a tracked receipt and two Arrow files and uses CUDA when available. **Do not run `python/tests/test_oaklib_ontology_tuple_to_pytorch_loading_v1.py`** (it calls `run_proof()`), including through a run of all Python tests.
+- [x] RAPIDS-BASE-01 — no-overwrite CPU safety: `run_proof()` now writes receipt and Arrow artifacts only into a fresh `.tmp/review/oaklib-tuple-proof-*` directory, rejects existing or out-of-root output directories, and does not query or dispatch CUDA. The focused test was run on 2026-12-01: `py -3.13 -B python/tests/test_oaklib_ontology_tuple_to_pytorch_loading_v1.py` → 3 tests passed. Latest artifacts: `.tmp/review/oaklib-tuple-proof-ra97sklu/`. This closes only the local no-overwrite/CPU behavior; it is not a RAPIDS, DLPack, or GPU execution proof. Do not run the full Python suite until the other proof owners are reviewed.
 - `atlas-mrl-parity`: static review only; the run was refused by the auto-mode permission check and not retried. Folder matches its ZIP; shipped receipt (25/25) is from Linux. Gaps: stored norms/scale are not compared with the vector; bad-input cases accept any `INVALID_*`; bytes outside the vector/metadata are unchecked; only Python encodes. Keep it unwired.
 - Other Downloads folders (recommendation runner/accelerator, QLoRA seed) not reviewed.
 
@@ -4032,9 +4032,8 @@ Branch `session/2026-11-08-verified-context-live-shadow` at `05f155985be`; 172 c
 
 ### Suggested next order
 1. SEC-SHELL-02 and the SEC-TOOLS-02 decision.
-2. RAPIDS-BASE-01.
-3. Fix the directory scanner before adopting it.
-4. Earlier handoff items (Arrow bridge test, CA-EG2-01, S3 wiring, package consolidation) are unchanged.
+2. Fix the directory scanner before adopting it.
+3. Earlier handoff items (Arrow bridge test, CA-EG2-01, S3 wiring, package consolidation) are unchanged.
 
 ## HANDOFF (2026-11-30 22:30, Claude): latest; adds to the 22:15 handoff
 
@@ -4074,4 +4073,203 @@ Recorded at the operator's request. External claims (Qdrant 1.20 Turbo8/Turbo16,
 
 ### Result of the sealed-capture comparison and pre-commit checks (2026-11-30 22:27)
 - Newest capture (matches the approved snapshot revision): 33,042 files; **213 changed on disk, 1 not readable at its path**. The live-readback requirement therefore cannot match; a new capture and admission are needed before any EG2 apply.
-- Before commit: `check:fast` 0 errors, 7 warnings; 11 selected spec files, 137/137; changed `.py` (31) and `.mjs` (12) files parse. Full `npm run check` and the full test suites were not run. Other editors' unfinished work is included and was not reviewed; `prove_oaklib_ontology_tuple_to_pytorch_loading_v1.py` was being edited at 22:24 (adds `--out-dir`); its test was not run and RAPIDS-BASE-01 stays open until reviewed.
+- Before commit: `check:fast` 0 errors, 7 warnings; 11 selected spec files, 137/137; changed `.py` (31) and `.mjs` (12) files parse. Full `npm run check` and the full test suites were not run. Other editors' unfinished work is included and was not reviewed; `prove_oaklib_ontology_tuple_to_pytorch_loading_v1.py` was being edited at 22:24 (adds `--out-dir`); its test was not run at that checkpoint.
+- **Follow-up (2026-12-01):** RAPIDS-BASE-01 local no-overwrite/CPU-safety portion is now verified by the focused 3-test run recorded above. GPU/RAPIDS/DLPack execution remains unproven; the wider pipeline gates remain open.
+
+## MASTER BOARD (2026-12-01, Claude): task_id index for the EG2 path; proposed items are not checkboxes
+
+Source: `docs/reports/openspec-workboard-2026-12-01.json` (regenerated from `scripts/atlas/build-openspec-workboard-v1.mjs` to a dated path; the 2026-11-24 `openspec-workboard-v1.json` was not overwritten). Totals then: 15,171 tasks, 8,402 done, 6,769 open, 5,458 actionable, 1,181 waiting, 128 review-required. This change: 167/369 done, 202 open (179 actionable, 23 waiting); the older 121/148 figure is a different count. Workboard ranks are advisory only and carry no ETA.
+
+Rank 1–5 promotion blockers (workboard): `parent-atlas-retrieval-lineage-dag-convergence` 865/1188 (PacketRevisionOwnerV1 unresolved); `parent-atlas-gate2-chunk-lineage-convergence` 7/20; `parent-atlas-graph-retrieval-proof` 165/293; `parent-atlas-prefill-routing-residency-convergence` 127/171; `parent-atlas-rpc-packet-registry-fabric` 30/41.
+
+### Track A: authority and lineage (critical path)
+- `parent-atlas-retrieval-lineage-dag-convergence:1636` PROMOTION-01: keep source lineage, graph identity and feature layout bound. OPEN.
+- `parent-atlas-gate2-chunk-lineage-convergence:84` 3.1: re-run the canonical source inventory hygiene audit on a fresh snapshot. OPEN.
+- `parent-atlas-graph-retrieval-proof:39` GS1-10-IDENTITY-CONTRACTS-01: separate contracts for parse_node_id, symbol_id, chunk_id, packet_key. OPEN.
+- `parent-atlas-fusion-reachability:4054` EG2-PROV-02: operator decision (re-admit workspace, issue scoped grant, set pin). OPEN, operator-gated.
+- `:3620`–`:3622` PATH-01..03: AST path namespace, query-executable EG2 recipe, revision-bound code relations. OPEN.
+
+### Track B: first real EG2 result (in order)
+- CA-EG2-01 (`:3923`): side-by-side EG2 table, per-row `input_sha256`, dry run on a fixed sample. Write needs approval.
+- EG2-CANARY-01 (PROPOSED): 100-row CPU canary on :8094 with a new run label; read back source, revision, recipe, hash and run ID. Needs EG2-PROV-02.
+- EG2-GPU-01 (PROPOSED): start the RTX worker (:18094) only through its lifecycle owner; compare against the canary. Operator-gated; needs GPU-HW-01.
+- GPU-HW-01 (PROPOSED): confirm the installed card (RTX 3060 Ti sm_86 observed; no Blackwell found in repo). Add sm_120 targets only if confirmed.
+- SR-CASE-01 (`:3874`): case-scoped retrieval before chat or recommendations use SearchRuntime. OPEN.
+- REC-01 / REC-02 / REC-03 / REC-03b (`:3763`, `:3803`): live rerun, zero document results, EG2 for the legal collections. Docker rebuild is operator-only.
+- EG2-PROJ-01 (`:3637`) and EG2-GRAPH-01..05 (`:3632`–`:3636`): Turbo8/Qdrant no-write receipt, graph analytics, pagination parity. After the canary only.
+- ANN-03 (`parent-atlas-prefill-routing-residency-convergence:309`): same semantic_768 matrix across Qdrant and cuVS. After the canary only.
+
+### Track C: security
+- SEC-SHELL-02 (`:3993`): operator reloads servers and assesses use. OPEN.
+- SEC-SHELL-03 (`:3994`), SEC-SHELL-04 (`:3995`): admin-only decision for tool routes; finish the sweep over `scripts/` and Python.
+- SEC-TOOLS-02 (`:4004`), SEC-TOOLS-03 (`:4005`): access decision for Qdrant and tool routes; remaining fetch-path review.
+- HARDEN-01..03 (`:3684`–`:3686`): fail closed on pseudo vectors; read-only check of stored zero vectors.
+- DEV-BYPASS-01: review the 6 admin accounts. OPEN.
+- SEC-CRED-01 (PROPOSED): rotate the DB password present in public git history. Operator action.
+
+### Track D: archive and offload (archive, never delete)
+- STASH-01 (`:4031`): archive ~9.3 GB of stash blobs outside git with a SHA-256 manifest. Do not drop stashes until archived.
+- DOC-DEDUP-01 (`:3623`): reference-check duplicate groups, then propose an archive manifest.
+- PKG-CONSOLIDATE-01 (`:3951`): not performed.
+- DISK-01 (PROPOSED): offload venvs, node_modules and Qdrant snapshots off C: (30 GB free, 97% used); clear git temp leftovers only after `git fsck`; Docker prune and VHDX compaction need operator approval.
+
+### Track E: deferred challengers (no work until Track B passes)
+Batch GPU MLP (needs reviewed gold labels), cuVS/CAGRA/RAPIDS, TurboVec alignment (same qualified cohort), HypergraphRAG/hypersphere, QUIC.
+
+### Verification
+- Live smoke is mocked only: `npx vitest run src/lib/agent/tools/atlas-agentic-query.mcp.e2e.spec.ts src/routes/api/agent/agentic-query-rpc.e2e.spec.ts src/routes/api/agents/chat/agentic-query.integration.spec.ts`. It does not prove the live path.
+- Next proof for Track B: EG2-CANARY-01 readback, then live search, then ACE citation.
+
+## WORKBOARD VALIDATION AND GATE STOP (2026-12-01, Claude; read-only; no checkboxes changed)
+
+Board: `docs/reports/openspec-workboard-2026-12-01.json` (not regenerated in this pass).
+- Validation: 15,171 tasks; 0 duplicate `taskKey`; 0 null `taskIdentity`, `blockHash`, `stableKey`; 8,722 null `logicalTaskKey` (not used for identity here); all 15,171 `schedulerPermission = NOT_SELECTED`, so nothing is auto-dispatched.
+- Source freshness: 126 files in `sourceFileHashes`; 125 match disk; the stale one is this ledger, edited after the board was built. Re-run the generator before citing any ranking.
+- Lookup caveat: substring matching on task text returned the wrong task for `HARDEN-01`, `REC-01` and `PROMOTION-01`. Resolve by exact `taskKey` and line only.
+- Mutation classes from the board (heuristic, verify before acting): SEC-SHELL-02/03/04 `CODE_ONLY`; SEC-TOOLS-02/03 `PROJECTION_WRITE`; EG2-PROV-02, CA-EG2-01, PATH-01, PATH-03 `DB_WRITE`; SR-CASE-01, PKG-CONSOLIDATE-01 `READ_ONLY`. SEC-SHELL-02 is an operator action labelled `CODE_ONLY`, so the class is not reliable for operator items.
+- EG2 writer (`scripts/atlas/build-eg2-index-batch-v1.mts`, read only): inserts use `ON CONFLICT (source_id, representation_id, model_revision) DO NOTHING`, so historical rows are skipped, not overwritten; an existing row with a different `input_sha256`, `input_truncated` value or dimension fails closed; receipts are built only for rows actually inserted; apply runs are gated by write authority and a blocked-receipt preflight. No revision column is written, so the canary does not depend on the Phase 20 `source_revision` deferral.
+
+Gate stops (not executed; each needs your authorization):
+- Credential rotation (SEC-CRED-01): operator action outside the repo.
+- Tool authorization (SEC-TOOLS-02/03): decision on admin-only routes, then code.
+- Security reload verification (SEC-SHELL-02): operator reloads running servers.
+- Disk safety (STASH-01, DISK-01): archive with SHA-256 first; no removal.
+- Source admission and EG2-PROV-02: workspace re-capture and a scoped grant, then the pin.
+- Steps 8–10 (100-row CPU/RTX canary, 5,000-row run, DuckDB/Arrow export, cross-store comparison, live citation): blocked on EG2-PROV-02 and GPU authorization. Not started.
+- Step 11 (Graphify currentness): last completed Graphify run was reported as stale (~36 hours); not inspected in this pass.
+- Step 12 (MLP, QLoRA, hypergraph, hypersphere, CUDA kernels, QUIC, learned ranking): downstream; no work.
+
+## GRAPHIFY CURRENTNESS CHECK (2026-12-01, Claude; read-only; corrects an earlier estimate)
+
+`node scripts/atlas/graphify-daily-discovery-v1.mjs status` → `status: BLOCKED`, `sourceWritesPerformed/datastoreWritesPerformed/promotionAuthorized: false`.
+- Last completed snapshot: 2026-10-26T03:25:08Z, `ageMinutes` 52,725 (about 36 days). Earlier notes said about 36 hours; that was wrong.
+- Snapshot revision `sha256:891a8d9c…` (30,327 sources); workspace revision `sha256:c63620c4…` (the approved one).
+- Admission verdict `NOT_SAFE_TO_PROJECT` (`docs/reports/atlas-canonical-projection-fabric-audit-2026-11-28.json`): 10/11 predicates below PASS. IDENTITY_ALIGNED, REVISION_QUALIFIED, SYMBOLS_RESOLVED, ORDINAL_MAP_SEALED, PROJECTIONS_CHECKSUM_ALIGNED, BITFROST_KEYS_DERIVABLE and ACE_EVIDENCE_GROUNDED are NOT_PROVEN; three others are PARTIAL_PROVEN. Only ONTOLOGY_COHORT_NONEMPTY passes.
+- Conclusion for step 11: a completed Graphify status alone is not evidence of currentness. Nothing should be projected from this snapshot. Step 11 stays open until a fresh admitted execution exists.
+
+## OFFLINE BOARD STAGE AND DOWNLOADS REVIEW (2026-12-01, Claude; read-only except the stage directory; no checkboxes changed)
+
+- Kit: `atlas_batch_kit.zip` (sha256 `fa0602a5…`). Extracted to a fresh scratch directory and read before running. `export_board.py` writes only to a new `--out` directory and refuses overwrites; `inspect_packets.py` is read-only.
+- Stage: `deeds_labs/archive/2026-12-01-openspec-workboard/stage-20261201-v1/`, from the board whose SHA-256 matches the archive `SHA256SUMS.txt` (`397c1c1d…`). Output: 15,171 tasks, 6,769 open rows in 14 packets, `diagnostic_masks.u32le` (54,152 bytes), `manifest.json`, `PROMPT.md`. Verifier: `VERIFIED OFFLINE PROJECTION 6769 rows`. One stale source: this ledger. All rows `dispatchAuthorized=false`, `task_resolution=UNRESOLVED_TASK_ID`, no task text.
+- Kit descriptions do not match its code: the prose bit names differ from the exporter's `open/actionable/gate_ready/controller_actionable/code_or_read_hint/source_current`. Trust the code.
+- `atlas-recommendation-runner` and `atlas-recommendation-accelerator` (Nov 30 zips): static scan only. Stdlib; HTTP calls limited to allowlisted 127.0.0.1 ports; the runner POSTs `/api/recommendations` on the live app :5173, so it creates real jobs. Do not run without approval. Not executed.
+- `atlas_qlora_seed.zip`: 80 synthetic candidates (not verified patches or admitted training rows); `source_revision` deliberately null. The author's `test-results.txt` says 5/5 OK; this was NOT re-run in this pass (a test run was blocked by the auto-mode permission check, and I did not work around it).
+- Pending: record the QLoRA test re-run and the recommendation runner's live-target decision once the operator decides.
+
+## COLAB FINISHING LEDGER (2026-12-01, Claude; focus: Colab G4; no checkboxes for external gates)
+
+Scope: finish the Colab-side preparation. Everything below is local, gitignored staging under `.tmp/atlas/`. Nothing was uploaded, installed on Colab, trained, or run on a GPU.
+
+### Verified in this session
+- Parent Atlas G4 bundle: `.tmp/atlas/parent-atlas-g4-drive-bundle-2026-12-01/` (73 files, 44.6 MB), `BUNDLE-MANIFEST.json` with `exportApproved: false`. Secret-pattern scan clean; every file matches its recorded SHA-256.
+- RAPIDS closure: `.tmp/atlas/colab-rapids-stack-2026-12-01/` (15 files), import closure resolved with no unresolved imports; 162 candidates listed, not copied.
+- Notes extraction v1 and v2: `notes-review-v1/`, `notes-training-review-v2/` (4,116 documents, 27,730 checkboxes, 16,377 open observations). Exact-title crosswalk: `crosswalk-exact-title-v1.jsonl` (6,725 unique candidates, 44 ambiguous, 9,608 no match). Candidates only; not completion proof.
+- Acceptance and regression tests: staging root 31/31; prompt-eval 25/25 (validator 18, preflight 8, plus one suite entry); notes kit synthetic 4/4.
+- Prompt-eval: protocol corrected to 249 tasks (9 x 25 + 24), historical protocol preserved, `run_eval.py` reports 249 NOT_RUN (no responses exist; no results invented).
+- Training gates: fail-closed data gate, stage flags off by default, MLP and GEPA wrappers wrap existing owners (`advisory_ranker.py`, `parent_atlas_dspy_repair.py`); execution refused in this pass.
+- Existing trainers confirmed tracked: `scripts/train_lora_adapter.py` (no data gate; stale `/workspace` default), `advisory_ranker.py`, `train_tool_cross_encoder.py`, Unsloth/QLoRA notebooks under `python/atlas_okf_learning_colab/` and `scripts/unsloth-training/`.
+- The v2 EG2 notebook (`colab_atlas_gpu_analysis/notebooks/parent_atlas_eg2_adaptive_graphrag_v2.ipynb`) is untracked and has no trainer, by design.
+- `colab_atlas_gpu_analysis/requirements.txt` is excluded by `.gitignore` line 706 (`*.txt`), not merely untracked.
+
+### Colab blockers (operator or approval)
+| ID | Blocker | Owner |
+|---|---|---|
+| COLAB-G4-01 | No Colab G4 runtime confirmed; hardware first cell not run | operator |
+| COLAB-G4-02 | TensorRT-RTX EG2 worker on :18094 not available; notebook refuses to run without it | operator / EG2 owner |
+| COLAB-UP-01 | Upload to Google Drive / Colab requires explicit approval after review | operator |
+| COLAB-SEC-01 | Literal fallback DB password in `prove_radix_simdjson_tricubic_rpc_alignment_v1.py` (excluded from bundle); rotation required | security owner |
+| COLAB-REV-01 | 81 quarantined files in notes v2 need human review (names only in `skipped.jsonl`) | operator |
+| COLAB-DATA-01 | No reviewed training examples; data gate fails by design | human reviewers |
+| COLAB-MODEL-01 | Base model decision (Gemma 4 E4B as trainer has it, or Ornith 35B with pinned revision and licence check) | operator |
+| COLAB-GRANT-01 | YOLOX weight grant draft unsigned (`licence/yolox-weight-grant-DRAFT.json`) | operator |
+
+### Colab work that remains (no approval needed for local items)
+- [ ] Dependency-complete bundle review for the six GPU helpers and EG2 worker (import tests on Linux; not yet executed).
+- [ ] Linux-compatible requirements groups (`requirements/*.txt`) for numerical RAPIDS, EG2 TensorRT-RTX, orchestration and training; pin only after the allocated Colab runtime is inspected.
+- [ ] First-cell environment receipt (GPU, SM 120, VRAM, disk, package versions) written as a schema-checked receipt.
+- [ ] 100-record EG2 canary plan and schema (execution gated on COLAB-G4-02 and EG2-PROV-02).
+- [ ] 25-task prompt-eval pilot (execution gated on live preflight approval).
+- [ ] Re-run the bundle manifest after any file change; keep `exportApproved: false` until human review.
+
+### Not in scope for Colab finishing
+Production hardening (SEC-SHELL-02, SEC-TOOLS-02/03, HARDEN-02/03, DEV-BYPASS-01, STASH-01, DISK-01), keyframe/character reconstruction, and any canonical EG2 write. These stay in their own owners.
+
+## HANDOFF CLOSEOUT (2026-12-01, Claude; proposals recorded, none executed; no checkboxes changed)
+
+### Review of the two handoffs received after the Colab ledger
+1. AST/CST symbol registry and historical reconciliation. Historical results cited there (937/937 Svelte components parsed, 31/31 extractor tests, 12 if-block extent disagreements, sgconfig.yml mapping .svelte to HTML with no rule directories) are NOT verified in this session. Recover them from the named reports before reuse. The current branch's sgconfig.yml status must be checked first.
+   - Reconciliation counts conflict: 9,473 unmatched (extractor, substring-free) vs 9,608 unmatched (exact-title). Different procedures; reconcile before quoting either.
+   - Exact-title unique matches (6,725) are candidates. Board state for each must be resolved before any completion claim.
+   - Registry owners named in the handoff (`svelte-ast-extractor.mjs`, `promote-ast-symbols-to-registry.mjs`, the canary and repair planners) must be extended, not duplicated.
+   - Proposed first action: build one consolidated table of requirement → OpenSpec task → source file → exact symbol → test → gap, from existing artifacts only.
+2. Video keyframe pipeline. Proposed ownership: `durable-video-analysis-v1.ts` owns job lifecycle; FFmpeg/FFprobe owns decoding and motion samples; `atlas_keyframe_select_v1.py` owns adaptive selection via a validated adapter; PyAV provides frame access. Three frame kinds must stay distinct: codec keyframe, analysis keyframe, motion sample.
+   - Timestamps: use integer PTS in a declared timebase. Do not derive time from frame number times an assumed FPS (WebM can be variable frame rate).
+   - Shared observation fields are proposals and must extend the existing observation contracts, not add a second schema.
+   - Blocking gaps per stage: durable worker integration, source-clock alignment, YOLOX preprocessing parity, SAM 2 part-mask evaluation, depth normalization, OCR source coordinates, Whisper-to-PTS alignment, tracking continuity, Colab vision runtime.
+
+### Status at close
+- Colab preparation: staged and tested locally (see COLAB FINISHING LEDGER above). Upload, G4 runtime, TRT-RTX worker, credential rotation, review of quarantined files, training data and base-model decision remain blocked on operator action.
+- AST/CST registry reconciliation: NOT STARTED beyond the exact-title candidate count.
+- Video keyframe orchestration: NOT STARTED. Ownership decision is a proposal awaiting approval.
+- Character/reconstruction milestone: NOT STARTED.
+
+### Next session, in order (each needs no approval unless marked)
+1. Recover the historical Svelte and AST evidence named above; check sgconfig.yml on the current branch.
+2. Build the consolidated requirement → task → source → symbol → test table from existing artifacts (read-only).
+3. Resolve board state for the 6,725 unique candidates; list the 44 ambiguous matches for human choice.
+4. Approval needed: video sampler ownership decision; any upload; any GPU run; any canonical write.
+
+## NEXT-EXECUTION HANDOFF RECORD (2026-12-01, Claude; proposal only; no checkboxes changed)
+
+Received: three-track handoff (Batch A historical corpus; Batch B numerical research; Batch C keyframe reconstruction; Batch D Colab and learning). Not executed in this session.
+
+Review points carried forward:
+- The unmatched counts (9,473 extractor vs 9,608 exact-title) use different procedures. Reconcile before quoting either.
+- SOM and SVD are numerical tools in this repo, not learning methods. Present them as such.
+- GPU batch sizes (for example 8,000 rows) are unmeasured. The vector-size figures are raw memory only.
+- Graphify snapshot is about 36.7 days old (52,8xx min at last check). It is not current graph authority.
+- Keep PostgreSQL 18 canonical. DuckDB for the temporary research corpus. CouchDB, nanoarrow and QUIC remain optional challengers pending demonstrated need.
+
+Batch A first step (read-only, CPU, no approval required): join the 6,725 unique exact-title candidates (from `notes-training-review-v2/crosswalk-exact-title-v1.jsonl`) to their frozen board states in the 2026-12-01 workboard. Output: a state report (open, completed, stale, missing). The 44 ambiguous matches go to a human-review list. Nothing is written to the board or any canonical store.
+
+Blocked for later: Colab GPU runs, Ornith 35B inference, DSPy pilot, MLP and GEPA executable adapters, keyframe end-to-end fixture (needs durable-worker ownership decision), production hardening items listed in the closeout section.
+
+## HANDOFF 2026-12-01 (Claude; proposal and receipts only; no checkboxes changed)
+
+Status is taken from receipts on disk, not from earlier narrative. Scratch paths are under `.tmp/atlas/`.
+
+| Pass | Verified state | Receipt or path |
+|---|---|---|
+| Pass 1 board join | Verified: 16,377 observations; 6,725 unique (6,524 open on board, 201 stale source); 44 ambiguous, all resolved by exact source+line; 9,608 no identity | `pass1-board-join-2026-12-01/pass1-receipt.json` (checksums match) |
+| Reconciliation methods | Snapshot-block 9,473 unmatched vs exact-title 9,608; difference 135 = 75 review + 60 ambiguous candidates | `pass1-receipt.json` |
+| Notes extractor | Recovered from Downloads (`Parent_Atlas_Notes_Reconciliation_Kit (1)`, byte-identical to the other copy); staged to `tools/notes-reconciliation-v1/`; kit tests 4/4 and extended tests 5/5 pass under py3.13 -I | `marker-extension-receipt.json` |
+| Marker extraction | TODO/FIXME/XXX, file refs, test refs, symbols with UTF-8 byte spans; 4,115 docs scanned, 1 rejected (this ledger, changed since snapshot); quarantined 81 excluded | `markers.jsonl`, `differential-markers.json` |
+| Pass 2 OAK | Live `:8095` label search works; 7/323 canary terms match (coarse `ATLASDOM:*` labels only) | `keyword-oak-summary.json`, `oak-canary.jsonl` |
+| Pass 2 OBO | Existing helper `obo_taxonomy_topk_helpers_v1.py` run in `miniforge-nlp-sidecar` on 6,524 candidates; 79 terms; `ATLASEXT:md` matches all rows (file-type, not content) | `pass2-obo-2026-12-01/obo-receipt.json` |
+| Prefill/KAG/RAG pack | Exists (written by another session 12:42–12:44); checksums and counts verified; all PROPOSAL_ONLY | `.tmp/atlas/prefill-kag-rag-candidates-2026-12-01-v1/manifest.json` |
+| Columnar corpus bundle | DuckDB counts and artifact hashes in the receipt are present; hashes re-verified. Could NOT reproduce here: no DuckDB/Polars/PyArrow in Windows Python, Node duckdb binding not built. Writer recorded as repo Node duckdb 1.4.4 | `prefill-kag-rag-colab-corpus-2026-12-01-v1/build-manifest.json`, `duckdb-verification.json` (has a `duckdb-tmp/` folder not yet reviewed) |
+
+### Environments (checked read-only)
+- Windows Python 3.13.5: no polars, duckdb, pyarrow, torch, numpy.
+- `miniforge-nlp-sidecar` container: numpy, pyarrow, networkx; no duckdb, polars.
+- `atlas-gpu-8098` container: polars, pyarrow, cudf, cugraph, cuvs, cupy; no duckdb.
+- `atlas-neural-decoder` container: torch; `legal-ai-langgraph` container: langgraph.
+- WSL2 Ubuntu (started 2026-12-01 for inspection; it was Stopped before): system Python 3.12.3. Envs (read-only):
+  - `atlas-rapids-cu13` py3.14.6: pyarrow, torch, cuDF, cuGraph, cuVS, numpy; no duckdb, polars.
+  - `atlas-cutile-cu132` py3.14.6: torch, cuda.tile; no duckdb, polars, pyarrow.
+  - `atlas-dspy-exp` py3.13.13: DSPy only; no duckdb, polars, pyarrow, numpy, torch.
+  - `parent-atlas-embeddinggemma2` py3.14.6: pyarrow, torch, cuDF, cuGraph, cuVS, numpy; no duckdb, polars.
+- Nothing in WSL2 has DuckDB or Polars.
+
+### Blockers and decisions
+1. Pass 3C needs DuckDB and Polars. Proposed: new small CPU venv `atlas-columnar-cpu` in WSL2 (not the RAPIDS env; CLAUDE.md forbids a second RAPIDS env). Needs explicit approval.
+2. Re-verify the columnar bundle's DuckDB counts and Parquet readback in an environment with the binding; record which environment ran it.
+3. Review `prefill-kag-rag-colab-corpus-2026-12-01-v1/duckdb-tmp/` before any export.
+4. TabFM: named by the operator; no code found in `python/` or `scripts/` (docs mention only). Needs definition before a pass uses it.
+5. Pass 4 (EG2, cuVS, cuGraph, clustering, Polars-on-RTX) is Colab work; upload to Colab needs explicit approval. Not started.
+6. Blocked by ontology qualification: concept IDs and feature IDs (OBO matches are coarse).
+7. Unresolved: stable-key candidates to real task IDs and admitted workspace/source revisions. All `taskId` values remain null.
+8. Security: `COUCHDB` runner `setup-couchdb-mapreduce.mjs` / `run-mapreduce-pipeline.mjs` falls back to a hardcoded default password; move to `.env.local`. Not changed.
+
+### Next executable step (no install needed)
+Re-run `atlas-columnar` checks only after decision 1. Until then, the offline work left is: review `duckdb-tmp/`, define TabFM (decision 4), and record the ontology-qualification gap (decision 6).

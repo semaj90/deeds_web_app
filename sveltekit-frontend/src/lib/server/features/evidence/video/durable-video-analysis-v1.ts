@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db/client.js';
 import { createAudioWindowLedgerIfAvailableV1, type AudioWindowLedgerDatabaseV1 } from './audio-window-ledger-v1.js';
@@ -56,6 +56,11 @@ import {
 	type VideoSkimPreviewManifestV1,
 	type VideoSkimPreviewTileV1,
 } from './video-skim-preview-v1.js';
+import {
+	createAdaptiveKeyframeSelectorV1,
+	selectExtractedFramesForAdaptiveKeyframesV1,
+	type AdaptiveKeyframeSelectionV1,
+} from './adaptive-keyframe-selector-v1.js';
 
 const MAX_VIDEO_BYTES_V1 = 2 * 1024 * 1024 * 1024;
 const MAX_FRAME_SAMPLES_V1 = 60;
@@ -66,6 +71,7 @@ const MAX_FRAME_OCR_CHARS_V1 = 4000;
 const MAX_VIDEO_AUDIO_EMBEDDINGS_V1 = 8;
 const VIDEO_ANALYSIS_REVISION_V1 = 'video-analysis-v1';
 export const VIDEO_FRAME_SAMPLING_POLICY_V1 = 'ffmpeg-evenly-spaced-max-60-target-2fps-v1' as const;
+export const VIDEO_ADAPTIVE_KEYFRAME_SELECTION_POLICY_V1 = 'pyav-adaptive-change-pts-ms-v1' as const;
 export const VIDEO_MOTION_SAMPLING_POLICY_V1 = 'ffmpeg-evenly-spaced-motion-max-300-target-2fps-v1' as const;
 export const VIDEO_AUDIO_EMBEDDING_SAMPLING_POLICY_V1 = 'pcm16-16khz-nonoverlap-even-windows-max-8x30s-v1' as const;
 
@@ -182,7 +188,15 @@ export interface CanonicalVideoAnalysisV1Receipt {
 		audioEmbeddingStatus?: 'COMPLETED' | 'UNAVAILABLE' | 'SKIPPED_NO_AUDIO' | 'SKIPPED_FEATURE_DISABLED';
 		audioEmbeddingError?: string;
 		embeddedVectorCount?: number;
-	frameSamplingPolicy: typeof VIDEO_FRAME_SAMPLING_POLICY_V1;
+		frameSamplingPolicy: typeof VIDEO_FRAME_SAMPLING_POLICY_V1;
+		keyframeSelection: {
+			status: 'COMPLETED' | 'UNAVAILABLE' | 'FAILED';
+			policy: typeof VIDEO_ADAPTIVE_KEYFRAME_SELECTION_POLICY_V1 | null;
+			receiptSha256: string | null;
+			selectedPtsMs: number[];
+			fallback: 'UNIFORM_FFMPEG_SAMPLE' | 'NONE';
+			error?: string;
+		};
 	frameSampleRateFps: number;
 		motionSampleStatus: 'COMPLETED' | 'FAILED' | 'UNAVAILABLE';
 		motionSampleCount: number;
@@ -193,6 +207,7 @@ export interface CanonicalVideoAnalysisV1Receipt {
 			yolo: { status: 'COMPLETED' | 'UNAVAILABLE' | 'FAILED'; error?: string };
 			transcription: { status: 'COMPLETED' | 'SKIPPED_NO_AUDIO' | 'TRANSCRIPTION_BINARY_UNAVAILABLE' | 'FAILED'; error?: string };
 			audioEmbedding: { status: 'COMPLETED' | 'UNAVAILABLE' | 'SKIPPED_NO_AUDIO' | 'SKIPPED_FEATURE_DISABLED'; error?: string; coverage?: VideoAudioEmbeddingCoverageV1 };
+			adaptiveKeyframeSelection: { status: 'COMPLETED' | 'UNAVAILABLE' | 'FAILED'; policy: typeof VIDEO_ADAPTIVE_KEYFRAME_SELECTION_POLICY_V1 | null; receiptSha256: string | null; selectedPtsMs: number[]; fallback: 'UNIFORM_FFMPEG_SAMPLE' | 'NONE'; error?: string };
 		};
 	};
 }
@@ -235,6 +250,7 @@ export interface VideoAnalysisDependenciesV1 {
 	audioWindowLedger?: AudioWindowLedgerV1;
 	probe(path: string): ReturnType<typeof detectVideoAndAudioStreamsV1>;
 	extractFrames(bytes: Buffer, options: { fps: number; maxFrames: number; scaleWidth?: number }): Promise<Array<{ timestampMs: number; buffer: Buffer }>>;
+	selectAdaptiveKeyframes?(input: { videoPath: string; sourceRevision: string; sourceBytes: number; sampleFps: number; maxKeyframes: number }): Promise<AdaptiveKeyframeSelectionV1>;
 	extractSkimPreview?(input: {
 		videoPath: string;
 		durationSeconds: number;
@@ -265,6 +281,7 @@ export interface VideoAnalysisDependenciesV1 {
 		sourceRevision: string;
 		analysisRevision: string;
 		samplingFps: number;
+		keyframeSelection: CanonicalVideoAnalysisV1Receipt['analysis']['keyframeSelection'];
 		probe: Awaited<ReturnType<typeof detectVideoAndAudioStreamsV1>>;
 		transcript: Awaited<ReturnType<typeof transcribeVideoAudio>> | null;
 		audioArtifact: VideoDerivedArtifactV1 | null;
@@ -501,7 +518,7 @@ export async function persistCanonicalVideoAnalysisV1(
 			analysisRevision: input.analysisRevision,
 			analysisJobId: input.analysisJobId,
 			sourceRevision: input.sourceRevision,
-			status: input.transcriptionStatus === 'FAILED' || input.transcriptionStatus === 'TRANSCRIPTION_BINARY_UNAVAILABLE' || input.detectorStatus !== 'COMPLETED' || input.embeddingStatus === 'UNAVAILABLE' || input.audioEmbeddingStatus === 'UNAVAILABLE' ? 'PARTIAL' : 'COMPLETE',
+			status: input.transcriptionStatus === 'FAILED' || input.transcriptionStatus === 'TRANSCRIPTION_BINARY_UNAVAILABLE' || input.detectorStatus !== 'COMPLETED' || input.embeddingStatus === 'UNAVAILABLE' || input.audioEmbeddingStatus === 'UNAVAILABLE' || input.keyframeSelection.status === 'FAILED' ? 'PARTIAL' : 'COMPLETE',
 			substages: {
 				probe: {
 					status: 'COMPLETED' as const,
@@ -513,6 +530,7 @@ export async function persistCanonicalVideoAnalysisV1(
 					count: input.frames.length,
 					bucket: 'atlas-artifacts',
 				},
+				adaptiveKeyframeSelection: input.keyframeSelection,
 				yolo: {
 					status: input.detectorStatus,
 					...(input.detectorError ? { error: input.detectorError } : {}),
@@ -552,6 +570,7 @@ export async function persistCanonicalVideoAnalysisV1(
 				sampledStartMs: input.frames[0]?.timestampMs ?? null,
 				sampledEndMs: input.frames.at(-1)?.timestampMs ?? null,
 			},
+			keyframeSelection: input.keyframeSelection,
 			motionSampling: {
 				policy: input.motionSamplingPolicy,
 				status: input.motionSampleStatus,
@@ -714,12 +733,21 @@ export async function persistCanonicalVideoAnalysisV1(
 	};
 }
 
+const keyframeSelectorPython = process.env.ATLAS_KEYFRAME_SELECTOR_PYTHON?.trim();
+const defaultKeyframeSelector = keyframeSelectorPython
+	? createAdaptiveKeyframeSelectorV1({
+		python: keyframeSelectorPython,
+		script: process.env.ATLAS_KEYFRAME_SELECTOR_SCRIPT?.trim() || resolve(process.cwd(), '..', 'python', 'atlas_keyframe_select_v1.py'),
+	})
+	: undefined;
+
 const defaultDependencies: VideoAnalysisDependenciesV1 = {
 	database: db,
 	ensureCaseOwned,
 	modelDir: ENV.ATLAS_EMBEDDINGGEMMA2_ONNX_MODEL_DIR?.trim() || null,
 	audioEmbeddingsEnabled: ENV.ATLAS_EMBEDDINGGEMMA2_AUDIO_SEGMENTS_ENABLED === true,
 	probe: detectVideoAndAudioStreamsV1,
+	...(defaultKeyframeSelector ? { selectAdaptiveKeyframes: defaultKeyframeSelector } : {}),
 		extractFrames: async (bytes, options) => {
 		const { VisionService } = await import('$lib/server/evidence/video/vision-service.js');
 			return new VisionService().extractFrames(bytes, { fps: options.fps, maxFrames: options.maxFrames, scaleWidth: options.scaleWidth ?? 768 });
@@ -840,6 +868,33 @@ export async function processCanonicalVideoAnalysisV1(
 
 		const samplingFps = computeVideoFrameSampleRateV1(probe.durationSeconds, MAX_FRAME_SAMPLES_V1);
 		const extractedFrames = await dependencies.extractFrames(input.bytes, { fps: samplingFps, maxFrames: MAX_FRAME_SAMPLES_V1 });
+		let analysisFrames: Array<{ timestampMs: number; buffer: Buffer; selectedPtsMs?: number }> = extractedFrames;
+		let keyframeSelection: CanonicalVideoAnalysisV1Receipt['analysis']['keyframeSelection'] = {
+			status: 'UNAVAILABLE', policy: null, receiptSha256: null, selectedPtsMs: [],
+			fallback: 'UNIFORM_FFMPEG_SAMPLE', error: 'KEYFRAME_SELECTOR_NOT_CONFIGURED',
+		};
+		if (dependencies.selectAdaptiveKeyframes) {
+			try {
+				const selection = await dependencies.selectAdaptiveKeyframes({
+					videoPath: sourcePath,
+					sourceRevision: input.sourceRevision,
+					sourceBytes: input.bytes.byteLength,
+					sampleFps: samplingFps,
+					maxKeyframes: MAX_FRAME_SAMPLES_V1,
+				});
+				analysisFrames = selectExtractedFramesForAdaptiveKeyframesV1(extractedFrames, selection, samplingFps);
+				keyframeSelection = {
+					status: 'COMPLETED', policy: selection.policy, receiptSha256: selection.receiptSha256,
+					selectedPtsMs: selection.keyframes.map((frame) => frame.ptsMs), fallback: 'NONE',
+				};
+			} catch (error) {
+				keyframeSelection = {
+					status: 'FAILED', policy: null, receiptSha256: null, selectedPtsMs: [],
+					fallback: 'UNIFORM_FFMPEG_SAMPLE',
+					error: (error instanceof Error ? error.message : String(error)).slice(0, 180),
+				};
+			}
+		}
 		const motionSampleFps = computeVideoMotionSampleRateV1(probe.durationSeconds);
 		let motionSampleStatus: 'COMPLETED' | 'FAILED' | 'UNAVAILABLE' = 'UNAVAILABLE';
 		let motionSamples: Array<Omit<VideoMotionSampleManifestV1, 'analysisRevision' | 'artifact'> & {
@@ -946,10 +1001,10 @@ export async function processCanonicalVideoAnalysisV1(
 		const frames: Array<Omit<VideoFrameProposalV1, 'sourceRevision' | 'analysisRevision'>> = [];
 		let detectorStatus: 'COMPLETED' | 'UNAVAILABLE' | 'FAILED' = detector ? 'COMPLETED' : 'UNAVAILABLE';
 		let detectorError: string | undefined;
-		const ocrTotal = Math.min(extractedFrames.length, MAX_FRAME_SAMPLES_V1);
+		const ocrTotal = Math.min(analysisFrames.length, MAX_FRAME_SAMPLES_V1);
 			const ocrStartedAt = Date.now();
-			for (let frameIndex = 0; frameIndex < extractedFrames.length && frameIndex < MAX_FRAME_SAMPLES_V1; frameIndex += 1) {
-			const frame = extractedFrames[frameIndex];
+			for (let frameIndex = 0; frameIndex < analysisFrames.length && frameIndex < MAX_FRAME_SAMPLES_V1; frameIndex += 1) {
+			const frame = analysisFrames[frameIndex];
 			const { width: resizedWidth, height: resizedHeight } = await dependencies.frameDimensions(frame.buffer);
 			const objects: VideoFrameProposalV1['objects'] = [];
 			let detectionStatus: VideoFrameProposalV1['detectionStatus'] = 'UNAVAILABLE';
@@ -1022,12 +1077,13 @@ export async function processCanonicalVideoAnalysisV1(
 			skimSampleIntervalMs: skimPreviewIntervalMs,
 			samplingPolicy: VIDEO_FRAME_SAMPLING_POLICY_V1,
 			samplingFps,
+			keyframeSelection,
 			modelRevision: detector?.modelRevision ?? 'unavailable',
 			motionLutRevision: VIDEO_MOTION_LUT_PROCESSING_REVISION_V1,
 			trackLinkerRevision: VIDEO_TRACK_LINKER_REVISION_V1,
 			whisperModel: transcription ? ENV.WHISPER_MODEL || 'whisper' : null,
 			embeddingModelArtifactSha256: dependencies.modelDir ? EMBEDDINGGEMMA2_ONNX_MODEL_ARTIFACT_SHA256_V1 : null,
-			frameEmbeddingPolicy: 'ALL_SAMPLED_FRAMES_V1',
+			frameEmbeddingPolicy: keyframeSelection.status === 'COMPLETED' ? 'ADAPTIVE_SELECTED_FRAMES_V1' : 'ALL_SAMPLED_FRAMES_V1',
 			audioEmbeddingLimit: MAX_VIDEO_AUDIO_EMBEDDINGS_V1,
 			audioEmbeddingWindowSamples: EMBEDDINGGEMMA2_ONNX_AUDIO_MAX_SAMPLES_V1,
 			audioEmbeddingSamplingPolicy: VIDEO_AUDIO_EMBEDDING_SAMPLING_POLICY_V1,
@@ -1086,7 +1142,7 @@ export async function processCanonicalVideoAnalysisV1(
 			const embeddingStartedAt = Date.now();
 			for (const [embeddedIndex, frame] of revisionBoundFrames.entries()) {
 					try {
-						const frameSource = extractedFrames[frame.frameIndex];
+						const frameSource = analysisFrames[frame.frameIndex];
 						if (!frameSource) throw new Error('VIDEO_FRAME_EMBEDDING_SOURCE_UNAVAILABLE');
 						const embedded = await dependencies.embedFrame(frameSource.buffer, modelDir);
 						if (embedded.inputSha256 !== frame.artifact.sha256) throw new Error('VIDEO_FRAME_EMBEDDING_INPUT_REVISION_MISMATCH');
@@ -1235,6 +1291,7 @@ export async function processCanonicalVideoAnalysisV1(
 			sourceRevision: input.sourceRevision,
 			analysisRevision,
 			samplingFps,
+			keyframeSelection,
 			probe,
 			transcript: transcription,
 			audioArtifact: revisionBoundAudioArtifact,
@@ -1282,7 +1339,7 @@ export async function processCanonicalVideoAnalysisV1(
 				: 'postgresql.evidence+audio_transcripts+whisper_segments',
 			readback: canonicalReadback,
 			analysis: {
-				status: transcriptionStatus === 'FAILED' || transcriptionStatus === 'TRANSCRIPTION_BINARY_UNAVAILABLE' || detectorStatus !== 'COMPLETED' || embeddingStatus === 'UNAVAILABLE' || audioEmbeddingStatus === 'UNAVAILABLE' || skimPreviewStatus === 'FAILED' || motionSampleStatus === 'FAILED' ? 'PARTIAL' : 'COMPLETE',
+				status: transcriptionStatus === 'FAILED' || transcriptionStatus === 'TRANSCRIPTION_BINARY_UNAVAILABLE' || detectorStatus !== 'COMPLETED' || embeddingStatus === 'UNAVAILABLE' || audioEmbeddingStatus === 'UNAVAILABLE' || skimPreviewStatus === 'FAILED' || motionSampleStatus === 'FAILED' || keyframeSelection.status === 'FAILED' ? 'PARTIAL' : 'COMPLETE',
 				transcriptionStatus,
 				transcriptSegmentCount: transcription?.chunks.length ?? 0,
 				detectorStatus,
@@ -1291,6 +1348,7 @@ export async function processCanonicalVideoAnalysisV1(
 				skimPreviewStatus,
 				skimPreviewSampleCount: skimPreview?.sampleTimestampsMs.length ?? 0,
 				frameSamplingPolicy: VIDEO_FRAME_SAMPLING_POLICY_V1,
+				keyframeSelection,
 				frameSampleRateFps: samplingFps,
 				motionSampleStatus,
 				motionSampleCount: revisionBoundMotionSamples.length,
@@ -1311,6 +1369,7 @@ export async function processCanonicalVideoAnalysisV1(
 						count: revisionBoundFrames.length,
 						bucket: 'atlas-artifacts',
 					},
+					adaptiveKeyframeSelection: keyframeSelection,
 					yolo: {
 						status: detectorStatus,
 						...(detectorError ? { error: detectorError } : {}),

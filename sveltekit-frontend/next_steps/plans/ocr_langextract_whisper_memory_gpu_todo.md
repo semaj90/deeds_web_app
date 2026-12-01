@@ -700,3 +700,103 @@ GPU batching and autoencoder optimization
 ```
 
 Do not start with CUDA kernels or ONNX migration. The retrieval and memory substrate must be correct first.
+
+## Keyframe extraction: YOLOX-Nano, SAM 2.1 Tiny, Depth Anything V2 Small and OCR (proposed, 2026-12-01)
+
+Status: PROPOSED. Checklist items are unchecked. Each module below exists in the repo; the chain has no end-to-end fixture proof.
+
+Scope rule: YOLOv8n is retired from the active pipeline. Do not use it as an implicit fallback or include it in the Colab model bundle. Do not create a second detector, keyframe, evidence or reconstruction owner.
+
+### Pipeline
+
+```text
+original video (WebM/MP4, source hash)
+  -> PyAV/FFmpeg decode (PTS ms, time base, frame index)
+  -> keyframe selection (python/atlas_keyframe_select_v1.py)
+  -> YOLOX-Nano ONNX, 416 input (python/atlas_yolox_nano_v1.py)
+  -> SAM 2.1 Tiny box-prompted masks (python/atlas_sam2_silhouette_runner_v1.py)
+  -> Depth Anything V2 Small, relative depth (python/atlas_depth_anything_v1.py)
+  -> OCR (python/atlas_keyframe_analysis_v1.py)
+  -> structured frame observations (objects, masks, boxes, timestamps, text)
+  -> Whisper + LangExtract (timestamped audio and text)
+  -> tracking across frames (association, not identity)
+  -> EG2 + GraphRAG + Ornith (proposals with evidence)
+  -> SvelteKit Detective Mode (timeline, evidence viewer, proposed 3D)
+```
+
+### Current state (verified 2026-12-01)
+
+| Stage | Owner | State |
+|---|---|---|
+| Selection | python/atlas_keyframe_select_v1.py | Built; change-based with periodic fallback |
+| Detection | python/atlas_yolox_nano_v1.py | Built; model card CREATED, parity/accuracy/admission NOT_PROVEN |
+| Segmentation | python/atlas_sam2_silhouette_runner_v1.py; models/sam2/sam2.1_hiera_tiny.pt present | Existing owner, invoked by analysis module |
+| Depth | python/atlas_depth_anything_v1.py | Built; relative depth only |
+| Analysis | python/atlas_keyframe_analysis_v1.py | Consumes precomputed detections and depth; processes up to 8 boxes |
+| Story | python/atlas_keyframe_story_v1.py | Built; proposal-only, reviewed flag never set by builder |
+| Route | /api/vision/analyze | Calls the YOLO document-layout service only; does not call the keyframe modules |
+| Live YOLO policy | sveltekit-frontend/src/lib/server/yolo.ts | Production allowlist: yolo-doc.onnx, yolox_nano.onnx |
+| Smoke receipt | 2026-11-18 selector receipt | 10 s 1280x720 clip, 7 selector tests passed; 1 FPS gives 10 sampled / 1 selected; 4 FPS gives 40 / 3. Selector only, not end-to-end |
+
+Detector policy by model:
+
+| Model | Policy |
+|---|---|
+| YOLOX-Nano | Hash-pinned production admission permitted; primary object detector |
+| YOLOX-Tiny | Not allowlisted; accuracy challenger |
+| YOLOv8n | Rejected in production; retired from active pipeline |
+| YOLOv10n/s | Development candidates only; exclude from active pipeline |
+| DocLayout-YOLO | Hash-pinned admission permitted; separate document-layout analysis |
+
+### Gaps
+
+- Two frame samplers exist: durable-video-analysis-v1.ts (FFmpeg, even sampling, 2 fps, max 300) and atlas_keyframe_select_v1.py (PyAV, change-based). One must own selection.
+- Depth Anything gives an ordering, not metric distance. Any 3D proposal must keep its uncertainty and stay distinct from measured geometry.
+- Modules are not in the staged Colab bundle; Colab runtime and ONNX lanes are untested.
+
+### Detector and ownership reconciliation
+
+- [ ] Inventory YOLOv8n references across active source, configuration, MCP descriptions, model manifests and historical documentation.
+- [ ] Preserve historical records and rejection regression tests.
+- [ ] Remove the outdated MCP tool description that names YOLOv8n as the live fallback.
+- [ ] Verify the YOLOX-Nano artifact identity (exact hash) and DET-04 admission requirements.
+- [ ] Correct contradictory YOLOX licensing and admission comments. Record the weight licence explicitly before production use.
+- [ ] Reconcile the SvelteKit YOLO detector and the Python YOLOX adapter so preprocessing and decoding do not diverge.
+- [ ] Resolve ownership between durable-video-analysis-v1.ts and atlas_keyframe_select_v1.py.
+
+### Keyframe analysis
+
+- [ ] Preserve original media hashes, frame indices, PTS timestamps and image dimensions.
+- [ ] Reuse the existing change-based keyframe selector and periodic fallback.
+- [ ] Run YOLOX-Nano detection with verified source-coordinate transformations (416 letterbox inverted to original pixels).
+- [ ] Reuse the existing SAM 2.1 Tiny segmentation runner.
+- [ ] Reuse Depth Anything V2 Small for relative depth.
+- [ ] Integrate OCR, Whisper and LangExtract observations.
+- [ ] Distinguish object detections, inferred tracks, text-grounded role proposals and verified facts.
+- [ ] Run one end-to-end fixture video with independently verified outputs.
+
+### Colab integration
+
+- [ ] Stage reviewed PyAV, YOLOX, SAM 2, Depth Anything, OCR and keyframe-story helpers.
+- [ ] Resolve Linux-compatible dependencies and model revisions.
+- [ ] Benchmark CPU ONNX, CUDA ONNX and compatible TensorRT-RTX challengers.
+- [ ] Measure persistent model residency, adaptive batches, peak VRAM and throughput.
+- [ ] Materialize observations using Polars, DuckDB, Parquet and the existing ARPC codec.
+- [ ] Integrate text-bearing observations into the experimental EG2 and CAGRA retrieval population. Keep any image-embedding representation separate from text embeddings.
+- [ ] Generate typed GraphRAG relationships between frames, objects, timestamps and evidence references.
+
+### Detective Mode
+
+- [ ] Connect the existing evidence viewer and timeline to reviewed keyframe observations.
+- [ ] Generate proposal-only object silhouettes, low-poly blockouts and motion splines.
+- [ ] Preserve uncertainty and original source references.
+- [ ] Test the existing 8 MiB retro reconstruction budget.
+- [ ] Prevent relative depth from being represented as measured metric geometry.
+
+### Budget (hypothetical)
+
+10-minute video at 1 FPS with 15% retention and 4 boxes per selected frame: 600 sampled frames, about 90 selected, about 360 SAM 2 box prompts, 90 depth maps. Measure actual retention before planning capacity.
+
+### Gates
+
+Do not treat fixture success as live production proof. Do not upload private evidence to Colab without specific authorization. Reconcile quick-hit labels against the existing DET-04, crime-scene-reconstruction and media-analysis OpenSpec owners before adding tasks there.
