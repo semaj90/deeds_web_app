@@ -4634,3 +4634,77 @@ Definition of 100%: every row below reaches its exit gate with a receipt. Rows m
 Order of work tomorrow: 1, 4, 5 (analysis), 6–7 (code), 8–9 (local), 15 (offline). Stop before any APPROVAL row.
 
 Honest status: rows 1, 4, 6–9, and 15 can complete without approval. Rows 10–14, 16–18 depend on your decisions, so 100% is achievable only after those approvals. Each receipt goes to `.tmp/review/` and is cited here.
+
+## EG2 cuTile/SIMT exact-Top-K adapter (2026-12-02; proposal-only; no GPU execution)
+
+- Connected the existing 6,524 × 768 FP32 EG2 challenger matrix to a new cuTile exact-cosine/Top-K adapter. The kernel computes dense scores; the portable NumPy finalizer orders by descending score then candidate ordinal. It supports the existing MRL widths 128/256/512/768 and excludes the query's own candidate when query ordinals are supplied.
+- Extended the existing shared residency executor vocabulary with `cutile` in the TypeScript budget contract and the Python 8098 Pydantic lease contract. This is a type/serialization alignment only; it does not issue, refresh, or prove an active lease.
+- Added a read-only artifact preflight that validates the matrix shape/dtype/hash, observation order, row-aligned experimental ordinal crosswalk, and the saved 256-query × 50 CPU reference. Result: `INPUTS_VERIFIED_GPU_LEASE_REQUIRED`; matrix SHA-256 `94179fbb0819db81d193c498578e0fb40514a30b3aa9e7e3a089eb0ec01d2311`; crosswalk SHA-256 `2ca11a74565d985c90c64a250d2feeaa233248457db1f51459250d2d709ba52f`; estimated explicit GPU buffers 27,508,736 bytes.
+- **Not production identity:** the crosswalk ordinal is proposal-only and does not resolve canonical packet/source identities or revisions. No results can enter SearchRuntime, Qdrant, Neo4j, or ACE from this adapter.
+- **Execution remains blocked:** the current shared descriptor checks budget fields but does not establish a lease issuer, active ownership/expiry, or GPU identity. The previous GPU status showed no active numerical lease. The WSL cuTile module import succeeded, but no CUDA kernel was launched, no GPU profile was produced, and no database, projection, cache, or service was changed.
+- Focused checks: Python adapter and Python sidecar lease-contract tests **6/6**; TypeScript GPU residency budget tests **7/7**; WSL CUDA 13.0/cuTile Python 1.4 environment import check passed; scoped `git diff --check` passed. The strict Python sidecar model now accepts the complete TypeScript lease descriptor (`reason` included) and `executor=cutile`. Tests cover stable ordinal ties, rejection of invalid inputs and non-tied Top-K changes, and lease mismatch/budget refusal. A first assertion used exact equality on float32 display values and failed at a 1.2e-8 representation delta; it was corrected to a 1e-7 absolute tolerance, then the focused Python file passed.
+- Next: make the existing lifecycle owner issue a fresh, active executor=`cutile` lease with expiry and device binding, then run the 256-query/Top-50 comparison and require CPU score/Top-K parity plus a finalized GPU execution receipt. Keep the candidate output proposal-only until canonical source revision binding is resolved.
+- Artifacts: `.tmp/atlas/pass8-cutile-preflight-2026-12-02/receipt.json`; code: `python/atlas_eg2_cutile_topk_v1.py`, `scripts/atlas/preflight-eg2-cutile-topk-v1.py`, `python/tests/test_atlas_eg2_cutile_topk_v1.py`.
+
+## GOAL CLOSURE VERIFICATION & REMAINING BLOCKERS (2026-12-02; no existing checkboxes changed; 0 canonical writes)
+
+### Verified End-to-End Offline / Read-Only Additions
+
+1. **Gate I Runtime Sealing + Step 4 Evidence Brief Wiring (`sveltekit-frontend/src/lib/server/atlas/execution/search-runtime-compute-bridge-v1.ts`):**
+   - `executeSearchRuntimeWithComputeBridgeV1` seals `MessagePackEnvelope` `payloadBytes` via `validatePacketAssemblyPlanV1(..., { sealing: true })` (fails closed with `BLOCKED_PACKET_VALIDATION`).
+   - `buildComputeBridgeEvidenceBriefV1` connects `DESCRIPTOR_VALIDATED` compute descriptors to `buildTaskScopedEvidenceBriefV1` (`sveltekit-frontend/src/lib/server/atlas/context/task-evidence-brief-v1.ts`) behind `AuthenticatedTaskScopeV1` (Unicode UTF-8 byte spans, SHA-256 verification, MMR diversity, zero-vs-missing score distinction, overlap/stale/mixed-task rejection).
+2. **Video CV Observation Sealer (`sveltekit-frontend/src/lib/server/evidence/video/video-cv-packet-sealer-v1.ts`):**
+   - `sealVideoCvObservationPacketV1` seals dHash keyframes + detections + SAM2 + Depth spans through `validatePacketAssemblyPlanV1(..., { sealing: true })` and rejects forbidden reasoning keys.
+3. **Explicit EG2 Lineage (`sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts`):**
+   - Added `buildEmbeddingGemma2TaskRepresentationLineageV1` (`google/embeddinggemma-2`, `eg2_...`) without altering legacy `google/embeddinggemma-300m` callers.
+4. **Offline DSPy `dspy.SIMBA` Tournament + EG2/OBO-Aware QLoRA Packets:**
+   - Added `doc14_simba_metric_v1` (`python/atlas_graph_runtime/dspy_predict_ace_recommender_v1.py`) and `run_simba_frozen_corpus_tournament_v1` (`python/atlas_graph_runtime/gepa_frozen_corpus_adapter_v1.py`).
+   - Extended `build_task_prefill_ace_qlora_packet_v1` (`python/parent_atlas_learning/task_prefill_ace_qlora_packet_v1.py`) with `eg2ModelId`, `eg2PromptRevision`, `eg2RepresentationId`, `eg2FileDocumentKey`, `oboConceptIds`, and `oboOntologyRevision`.
+5. **Read-Only Benchmarks & Starter Dataset (`0` DB/Qdrant writes):**
+   - `.tmp/review/eg2-pg18-vs-turbo8-dense-eval-v1.json`: `turbo8` `rescore: true` `1.0` Recall@10 vs `768`, `MRL 512` `0.895`, `MRL 256` `0.795`, `MRL 128` `0.64`.
+   - `.tmp/review/pass6-gate-ab-offline-proof-v1.json`: `6,524 × 768` MRL parity + `10/10` `ARPC` roundtrip.
+   - `.tmp/review/atlas-toolhop-candidate-unreviewed-v1.json`: `6` `CANDIDATE_UNREVIEWED` (`training_eligible: false`) examples.
+
+### Remaining Operator-Gated / External Blockers
+
+1. **Canonical PG18 / Qdrant / Graphify Writes (need explicit approval):** `3,452`-path grant + `5,000`-row PG18 EG2 write (`sha256:d80ce2bd...`), `100`-row `--apply` cap choice, Qdrant RTX mirror, and Graphify refresh (`11,382` excluded files; `task-to-ace-vertical-slice-v1.spec.ts` live probe hits `BLOCKED_TASK_NOT_CURRENT`).
+2. **TurboVec `:8791` / `:50062`:** ports currently stopped after system restart; start with `TURBOVEC_IDENTITY_JOIN=1` for read-only `graphify_files` `workspaceRevision` hydration.
+3. **Reviewed Labels & Live LM:** `0` reviewed repair/relevance labels (`execution_reviews: 4`, `atlas_feature_label_audit: 1`, `qlora_examples: 0`); `:8090` stopped; `peft`/`bitsandbytes` absent locally.
+
+## Integration review follow-up (2026-12-02)
+
+- **Packet sealing hardening:** sealing now requires full packet-key revision coverage, nonempty unique safe-integer expected/actual ordinal maps, and a nonempty required-representation list in addition to the resolved byte buffer and checksums. The SearchRuntime compute bridge supplies its selected-ordinal comparison and required descriptor-envelope sections; custom assembly plans that omit required names fail closed. Focused packet validator, compute bridge caller, and task-evidence brief suites passed **21/21**. No full application type check was run.
+- **Keyframe seam:** the durable video worker calls the PyAV selector only when configured; it binds the selector receipt to the source hash/size, matches selected PTS to unique FFmpeg samples within a bounded tolerance, and records uniform-sample fallback as failed/partial when the selector errors. Focused tests passed **27/27**; no real video fixture or live worker run was performed.
+- **Offline note/candidate artifacts:** verified all **664/664** note-manifest hashes, **11/11** columnar bundle artifact hashes, and **6/6** candidate-pack artifact hashes. The current-source exact-title subset has 6,524 unique matches, 43 ambiguous, 9,602 unmatched, plus 208 stale/missing rows; the separate exact-title-only crosswalk has 6,725 unique, 44 ambiguous, 9,608 unmatched. These reconcile across different scopes and are not interchangeable. Candidates, KAG relations, taxonomy terms, and evidence pointers remain proposals; task IDs and canonical revisions are unresolved, and there is no production route from this pack to SearchRuntime/ACE.
+- **GPU lease:** live manager readback shows `:8090` running idle, 2,954 MiB free, and the lease marker `LEASE_RELEASED` at generation 16. A subsequent `admit-gpu -Owner atlas-eg2-cutile-topk -DryRun` passed with `RUNNING_IDLE`, 3,058 MiB at grant, and a proposed generation 17; because it was a dry run, the generated lease ID/worker ID were not persisted. The cuTile adapter contract still differs from the PowerShell lease contract and neither establishes a process-bound cuTile worker. No lease was issued and no GPU kernel ran.
+- **cuTile MCP capacity preflight (2026-12-02):** added `atlas.cutile_capacity_preflight` to the existing native acceleration MCP tools. It reads the existing native CUDA free/total memory query and always reports `executionAllowed=false`, `lease=NOT_CHECKED_BY_THIS_TOOL`, and no kernel/store writes. Missing or invalid native readings fail closed. The `:8788` MCP tool has not been called against the live addon, and this is not a lease issuer or execution proof. The `/api/agent/rpc` POST contract now requires `jsonrpc: "2.0"` and returns Invalid Request for a missing/wrong version. Scoped `git diff --check` passed; no tests/type-check were run.
+- **Writes/exports:** no PG18, Qdrant, Valkey, Neo4j, object-store, Colab, or task-queue writes occurred in this review.
+
+## Evidence brief lane boundary (2026-12-02, documentation only)
+
+- **Two complementary lanes, not duplicates.** Do not archive or merge either module.
+  - `sveltekit-frontend/src/lib/server/atlas/agentic/task-scoped-evidence-brief-v1.ts` (+ `.node-test.ts`, 21 tests): source verification lane. Checks identity, revisions, ordinal-map checksums and exact UTF-8 span bytes through an injected readback port. Preserves upstream order. No consumers yet.
+  - `sveltekit-frontend/src/lib/server/atlas/context/task-evidence-brief-v1.ts` (+ spec, 2 tests): brief construction lane. Sentence selection and MMR diversification over already-verified items. Live consumers: `execution/search-runtime-compute-bridge-v1.ts` and `agentic/agentic-workboard-runner-v1.ts`.
+- **Rule:** MMR is brief selection only. Its output must never replace SearchRuntime ordering.
+- **Open:** `context/` trusts caller-supplied `resolvedBytes` and does not check the full-file digest against `sourceRevision`. Its input must come from the verified readback path before any production caller treats its output as authorized. Not yet implemented.
+- **Open:** authenticated readback composition (trusted workspace authority, actor grant, admitted source revision, exact source reader) is not wired. No database writes, Graphify refresh, GPU runs or lease changes were made for this note.
+
+## HMM / GAN completion-gate hardening (2026-12-02)
+
+- Added deterministic blocker recommendations to the existing agentic workboard runner; HMM remains an unevaluated advisory lane and is not claimed as integrated.
+- Tightened GAN output semantics: alignment/radix checks can report `WIRED` or `BLOCKED`, never `PROVEN`; the runner no longer accepts a caller boolean as live proof. `TaskAttemptReceiptV1` is reported as advisory bookkeeping, and caller-supplied Vitest events cannot promote completion. Current flow is `DESCRIPTOR_VALIDATED` at best and `completionAllowed` is always false until independent execution/source-readback ownership is wired.
+- Require a nonempty buffer (all-zero bytes are valid) and KMeans/SOM assignment provenance matching the candidate snapshot, ordinal-map checksum, workspace and feature revisions plus a SHA-256 artifact digest. The batch route has no such artifact, so it fails closed with a deterministic recommendation.
+- Hardened the admin batch route with `requireAdmin`; removed placeholder graph/representation/tree/symbol identities and zero-as-missing score defaults. Evidence bytes now come from a read-only PG chunk read matched exactly once against local source bytes whose full SHA-256 equals the admitted source revision. Missing or ambiguous matches block. No caller path string is used as evidence.
+- Updated the existing hook output to say census-only rather than `PASS`, and clarified the Svelte-side guidance. No new completion hook or HMM owner was added.
+- Focused Vitest: `agentic-workboard-runner-v1.spec.ts` and `gan-validation-hooks-v1.spec.ts` passed **14/14**. `node --check` passed for both GAN hook scripts; scoped `git diff --check` passed. `npm run check` was interrupted after the Node process reached approximately **4.3 GiB RSS** without emitting diagnostics; this is not a type-check result.
+- Still open: current graph snapshot admission, real revision-qualified KMeans/SOM artifact, independently trusted isolated-worktree execution receipt, caller-independent source-readback proof contract, independent review record, live authenticated route test, and evaluated HMM recommendations. No database, cache, GPU, Graphify, task, or canonical-store writes occurred.
+
+## Completion-gate follow-up (2026-12-02)
+
+- Removed fabricated dense/lexical/path signals from the batch runner's HMM route. Results now explicitly return `hmmPolicyStatus=NOT_EVALUATED_NO_VERIFIED_OBSERVATIONS` and no policy decision until measured, revision-bound observations exist. Deterministic blocker recommendations remain the only current guidance.
+- A nonempty GAN buffer now requires a matching SHA-256 and descriptors for byte length, candidate snapshot, ordinal-map checksum, workspace revision, and representation revision. This is a consistency gate only; caller-provided descriptors are not independent artifact readback and do not advance proof beyond `DESCRIPTOR_VALIDATED`.
+- The admin batch-error-fix route no longer fabricates candidate feature rows, SOM assignments, representation bytes, or artifact manifests. If the task/graph slice is admitted, it still blocks because actor/workspace/repository/source grant identity is not resolved by the route. The current graph gate remains earlier and unchanged.
+- `LiveSourceFetchPortV1` now supports a positive bounded read ceiling (default 5 MiB), checks the canonical file size before reading and rechecks actual bytes. Its configured-root mode is exercised with one root in focused tests; production grant composition is still not wired.
+- Updated the existing GAN hook and `CLAUDE.md`: a checked task is not proof, hook receipts/references are advisory, and missing independent evidence is reported without promoting tasks.
+- Focused Vitest: agentic runner + source-fetch port **22/22 passed**. The combined attempt including the admin route test was interrupted after it remained waiting for live dependencies; route test result is **NOT RUN / UNVERIFIED**. Hook syntax checks and scoped `git diff --check` passed.
+- Remaining blockers: `BLOCKED_NO_CURRENT_GRAPH_SNAPSHOT`; no server-resolved actor/workspace/source grant on this route; no independently read-back GAN buffer or revision-qualified KMeans/SOM artifact; no trusted execution-receipt verifier; no evaluated HMM model. No database, Graphify, GPU, cache, Qdrant, or task writes occurred.

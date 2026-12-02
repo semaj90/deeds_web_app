@@ -31,13 +31,13 @@ function payload(response: any) {
 }
 
 describe('native acceleration TRACE tools', () => {
-  it('registers four bounded diagnostics and receipts backend metadata', async () => {
+  it('registers bounded diagnostics and receipts backend metadata', async () => {
     const handlers = register({
       backendInfo: () => ({ per_export_backend: { batchCosineTopK: { backend: 'libtorch_cuda' } } }),
       executionCounters: () => counters,
       exactTopK: () => ({ indices: new Int32Array([1, 2]), scores: new Float32Array([1, 0.8]), backend: 'cuda_cublas' }),
     });
-    expect([...handlers.keys()]).toEqual(['atlas.backend_info', 'atlas.exact_topk_oracle', 'atlas.parity_report', 'atlas.simdjson_tensor_metrics']);
+    expect([...handlers.keys()]).toEqual(['atlas.backend_info', 'atlas.exact_topk_oracle', 'atlas.parity_report', 'atlas.simdjson_tensor_metrics', 'atlas.cutile_capacity_preflight']);
 
     const result = payload(await handlers.get('atlas.backend_info')!());
     expect(result.result.backendInfo.per_export_backend.batchCosineTopK.backend).toBe('libtorch_cuda');
@@ -89,7 +89,7 @@ describe('native acceleration TRACE tools', () => {
     expect(payload(unavailable).executionReceipt.writesPerformed).toBe(false);
   });
 
-  it('serves four tools through an in-memory MCP tools/list and tools/call exchange', async () => {
+  it('serves tools through an in-memory MCP tools/list and tools/call exchange', async () => {
     const server = new McpServer({ name: 'native-acceleration-fixture', version: '1.0.0' });
     registerNativeAccelerationTools(server, () => ({
       backendInfo: () => ({ per_export_backend: { batchCosineTopK: { backend: 'cpu_fallback' } } }),
@@ -102,7 +102,7 @@ describe('native acceleration TRACE tools', () => {
       await server.connect(serverTransport);
       await client.connect(clientTransport);
       const listed = await client.listTools();
-      expect(listed.tools.map(({ name }) => name)).toEqual(['atlas.backend_info', 'atlas.exact_topk_oracle', 'atlas.parity_report', 'atlas.simdjson_tensor_metrics']);
+      expect(listed.tools.map(({ name }) => name)).toEqual(['atlas.backend_info', 'atlas.exact_topk_oracle', 'atlas.parity_report', 'atlas.simdjson_tensor_metrics', 'atlas.cutile_capacity_preflight']);
       const called = await client.callTool({ name: 'atlas.parity_report', arguments: {} });
       expect(JSON.parse((called.content[0] as { text: string }).text).result.status).toBe('PARITY_MATCH');
     } finally {

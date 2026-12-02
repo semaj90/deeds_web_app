@@ -76,7 +76,7 @@ describe('GpuResidencyBudgetV1', () => {
 
   it('applies the same pre-allocation budget decision to every registered executor', () => {
     const budget = planGpuResidencyV1(telemetry(900), 512);
-    const executors = ['pytorch_cuda', 'cuvs', 'tensorrt_rtx', 'directml', 'webgpu', 'llm_runtime'] as const;
+    const executors = ['pytorch_cuda', 'cuvs', 'tensorrt_rtx', 'cutile', 'directml', 'webgpu', 'llm_runtime'] as const;
     const admissions = executors.map((executor) => admitGpuExecutionLeaseV1({
       budget,
       budgetRevision: 'gpu-budget:matrix-r1',

@@ -13,6 +13,11 @@ import {
   type PacketValidationResultV1,
 } from '../packet-validator-v1.js';
 import {
+  buildTaskScopedEvidenceBriefV1,
+  type AuthenticatedTaskScopeV1,
+  type TaskEvidenceBriefResultV1,
+} from '../context/task-evidence-brief-v1.js';
+import {
   buildComputeDescriptorV1,
   encodeComputeDescriptorV1,
   type ComputeDescriptorV1,
@@ -49,7 +54,7 @@ function buildSealedEnvelopeAssemblyPlanV1(
   const alignmentBytes = 16;
   const packetKeys = descriptors.map((d) => d.packetKey);
   const plan = assembleParameterPlanV1({
-    planId: `bridge-plan:${descriptors[0]?.descriptorId ?? 'empty'}`,
+    planId: `bridge-plan:${descriptors[0]?.requestId ?? 'empty'}`,
     packetKeys,
     revisions: expectedRevisions,
     alignmentBytes,
@@ -138,11 +143,19 @@ export function executeSearchRuntimeWithComputeBridgeV1(input: {
   const expectedRevisions = Object.fromEntries(
     descriptors.map((descriptor) => [descriptor.packetKey, input.search.snapshot.featureRevision]),
   );
+  const expectedOrdinalMap = executionResult.execution.selected.map((selected) => selected.ordinal);
+  const actualOrdinalMap = descriptors.map((descriptor) => descriptor.candidateOrdinal);
 
   const { plan, validationOpts } = input.assemblyPlan
     ? {
         plan: input.assemblyPlan.plan,
-        validationOpts: { ...input.assemblyPlan.validation, sealing: true },
+        validationOpts: {
+          ...input.assemblyPlan.validation,
+          sealing: true,
+          expectedRevisions,
+          expectedOrdinalMap,
+          actualOrdinalMap,
+        },
       }
     : (() => {
         const sealed = buildSealedEnvelopeAssemblyPlanV1(descriptors, descriptorEnvelopes, expectedRevisions);
@@ -152,6 +165,9 @@ export function executeSearchRuntimeWithComputeBridgeV1(input: {
             sealing: true,
             resolvedBuffer: sealed.resolvedBuffer,
             expectedRevisions,
+            expectedOrdinalMap,
+            actualOrdinalMap,
+            requiredRepresentations: sealed.plan.sections.map((section) => section.name),
           },
         };
       })();
@@ -182,4 +198,64 @@ export function executeSearchRuntimeWithComputeBridgeV1(input: {
     writesPerformed: false,
     canonicalAuthority: false,
   };
+}
+
+export function buildComputeBridgeEvidenceBriefV1(input: {
+  bridgeResult: SearchRuntimeComputeBridgeResultV1;
+  taskScope: AuthenticatedTaskScopeV1;
+  query: string;
+  spansByPacketKey: Readonly<
+    Record<
+      string,
+      {
+        symbolId: string;
+        spanStartByte: number;
+        spanEndByte: number;
+        expectedSpanSha256: string;
+        resolvedBytes: Uint8Array;
+      }
+    >
+  >;
+}): TaskEvidenceBriefResultV1 {
+  if (
+    input.bridgeResult.status !== 'DESCRIPTOR_VALIDATED' ||
+    !input.bridgeResult.packetValidation?.valid
+  ) {
+    return {
+      schema: 'atlas.task-evidence-brief.v1',
+      status: 'REJECTED',
+      taskId: input.taskScope.taskId,
+      actorId: input.taskScope.actorId,
+      items: [],
+      rejections: [{ packetKey: '*', reasons: ['UNAUTHENTICATED_TASK_SCOPE'] }],
+      canonicalAuthority: false,
+      writesPerformed: false,
+    };
+  }
+
+  const scoreByCanonicalId = new Map(
+    input.bridgeResult.executionResult.execution.selected.map((s) => [s.canonicalId, s.score]),
+  );
+
+  return buildTaskScopedEvidenceBriefV1({
+    taskScope: input.taskScope,
+    query: input.query,
+    candidates: input.bridgeResult.descriptors.map((descriptor) => {
+      const span = input.spansByPacketKey[descriptor.packetKey];
+      return {
+        packetKey: descriptor.packetKey,
+        taskId: input.taskScope.taskId,
+        symbolId: span?.symbolId ?? descriptor.canonicalId,
+        sourceRef: descriptor.sourceRef,
+        workspaceRevision: descriptor.workspaceRevision,
+        representationRevision: input.taskScope.expectedRepresentationRevision,
+        sourceRevision: descriptor.sourceRevision,
+        spanStartByte: span?.spanStartByte ?? 0,
+        spanEndByte: span?.spanEndByte ?? 0,
+        expectedSpanSha256: span?.expectedSpanSha256 ?? '',
+        score: scoreByCanonicalId.get(descriptor.canonicalId) ?? null,
+        resolvedBytes: span?.resolvedBytes ?? new Uint8Array(0),
+      };
+    }),
+  });
 }

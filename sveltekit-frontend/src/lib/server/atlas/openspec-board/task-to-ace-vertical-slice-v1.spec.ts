@@ -179,7 +179,8 @@ describe('Task-to-ACE Vertical Slice (P0 Canonical Readback + P1 Error-Agent Rec
       console.info('Live graph snapshot inventory:', JSON.stringify({ workspaceRevision, statuses: rows }));
     }
 
-    if (result.status === 'BLOCKED_TASK_SOURCE_INDEX_MISMATCH'
+    if (result.status === 'BLOCKED_TASK_NOT_CURRENT'
+      || result.status === 'BLOCKED_TASK_SOURCE_INDEX_MISMATCH'
       || result.status === 'BLOCKED_NO_CURRENT_GRAPH_SNAPSHOT'
       || result.status === 'BLOCKED_REPRESENTATION_REVISION_UNQUALIFIED'
       || result.status === 'BLOCKED_WORKSPACE_REVISION_MISMATCH') {

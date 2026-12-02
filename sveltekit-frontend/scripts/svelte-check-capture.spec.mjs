@@ -452,7 +452,7 @@ test('runs saved-log enrichment through the real local MCP stdio server in mock 
   try {
     const inventory = await client.initialize();
     assert.equal(inventory.registryStatus, 'EXACT_REGISTRY_MATCH_AND_ALLOWED_SCHEMAS_VERIFIED');
-    assert.equal(inventory.registeredToolNames.length, 13);
+    assert.equal(inventory.registeredToolNames.length, SVELTE_DIAGNOSTIC_MCP_TOOL_POLICY.length);
     assert.deepEqual(
       SVELTE_DIAGNOSTIC_MCP_TOOL_POLICY.filter((tool) => tool.decision === 'ALLOW').map((tool) => tool.name).sort(),
       ['build_recommendation', 'classify_intent', 'find_dependencies', 'find_source_refs'],
