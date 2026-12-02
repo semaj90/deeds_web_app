@@ -563,3 +563,42 @@ def doc14_gepa_metric_v1(
             feedback="exact_quote did not match verbatim UTF-8 text in the cited chunk; copy an exact substring.",
         )
     return dspy.Prediction(score=1.0, feedback=None)
+
+
+def doc14_simba_metric_v1(
+    example: Any,
+    prediction: Any,
+) -> float:
+    """Bounded offline SIMBA float metric reusing doc14_gepa_metric_v1 grounding checks.
+
+    Supports both ``context_manifest_json`` and ``ace_manifest_json`` example fields,
+    never strips numeric suffixes (no ``rstrip('.0')``), and never reads private reasoning.
+    """
+    raw_manifest = getattr(example, "context_manifest_json", None)
+    if not isinstance(raw_manifest, str):
+        raw_manifest = getattr(example, "ace_manifest_json", None)
+
+    normalized_example = type(
+        "_SimbaExampleView",
+        (),
+        {"context_manifest_json": raw_manifest},
+    )()
+    gepa_result = doc14_gepa_metric_v1(normalized_example, prediction)
+    grounding_score = float(getattr(gepa_result, "score", 0.0) or 0.0)
+    if grounding_score < 1.0:
+        return round(grounding_score * 0.5, 6)
+
+    expected_chunk_id = str(getattr(example, "expected_chunk_id", "") or "").strip()
+    if not expected_chunk_id:
+        return 1.0
+
+    cited_id = str(getattr(prediction, "cited_chunk_id", "") or "").strip()
+    expected_quote = str(getattr(example, "expected_quote", "") or "").strip().replace("\r\n", "\n")
+    exact_quote = str(getattr(prediction, "exact_quote", "") or "").strip().replace("\r\n", "\n")
+
+    score = 0.5
+    if cited_id == expected_chunk_id:
+        score += 0.25
+        if not expected_quote or expected_quote in exact_quote or exact_quote in expected_quote:
+            score += 0.25
+    return round(score, 6)

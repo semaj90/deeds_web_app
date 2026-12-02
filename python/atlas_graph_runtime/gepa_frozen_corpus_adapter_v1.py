@@ -20,6 +20,7 @@ from atlas_graph_runtime.doc14_versioned_replay_export_v1 import (
     replay_and_verify_bundle_v1,
 )
 from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import (
+    doc14_simba_metric_v1,
     evaluate_gepa_offline_promotion_gate_v1,
 )
 
@@ -272,3 +273,121 @@ def check_gepa_corpus_and_promotion_ready_v1(
         after_held_out_score=after_held_out_score,
         approved_by=approved_by,
     )
+
+
+def _to_simba_examples_v1(records: list[dict[str, Any]]) -> list[dspy.Example]:
+    examples: list[dspy.Example] = []
+    for record in records:
+        examples.append(
+            dspy.Example(
+                task_query=record["queryText"],
+                context_manifest_json=json.dumps(record["candidateContext"], ensure_ascii=False),
+                expected_chunk_id=record["expectedChunkId"],
+                expected_quote=record["expectedQuote"],
+            ).with_inputs("task_query", "context_manifest_json")
+        )
+    return examples
+
+
+def _evaluate_simba_split_v1(program: dspy.Module, examples: list[dspy.Example]) -> float:
+    if not examples:
+        return 0.0
+    total = 0.0
+    for example in examples:
+        pred = program(
+            task_query=example.task_query,
+            context_manifest_json=example.context_manifest_json,
+        )
+        total += float(doc14_simba_metric_v1(example, pred))
+    return round(total / len(examples), 6)
+
+
+def run_simba_frozen_corpus_tournament_v1(
+    frozen_corpus: dict[str, Any],
+    *,
+    expected_corpus_checksum: str,
+    program_factory: Callable[[], dspy.Module],
+    lm: dspy.LM | None = None,
+    bsize: int = 4,
+    num_candidates: int = 2,
+    max_steps: int = 2,
+    max_demos: int = 2,
+    seed: int = 42,
+    program_version: str = "simba-v1",
+    metric_version: str = "doc14-simba-v1",
+    save_path: str | None = None,
+    approval_receipt: Mapping[str, Any] | None = None,
+    approval_verifier: Callable[[Mapping[str, Any], Mapping[str, Any]], bool] | None = None,
+) -> dict[str, Any]:
+    """Run offline dspy.SIMBA over frozen train split and gate via held-out evaluation.
+
+    Never feeds ``held_out`` examples to SIMBA and never persists private reasoning.
+    """
+    precheck = check_gepa_corpus_and_promotion_ready_v1(
+        frozen_corpus,
+        expected_corpus_checksum=expected_corpus_checksum,
+        program_version=program_version,
+        metric_version=metric_version,
+        before_held_out_score=0.0,
+        after_held_out_score=0.0,
+    )
+    if precheck.get("datasetChecksum") != expected_corpus_checksum:
+        raise ValueError("SIMBA_CORPUS_PRECHECK_FAILED")
+
+    train_examples = _to_simba_examples_v1(frozen_corpus["splits"]["train"])
+    held_out_examples = _to_simba_examples_v1(frozen_corpus["splits"]["held_out"])
+    if not train_examples or not held_out_examples:
+        raise ValueError("SIMBA_EMPTY_TRAIN_OR_HELD_OUT")
+
+    effective_bsize = min(max(1, int(bsize)), len(train_examples))
+
+    def _run() -> tuple[float, float, dspy.Module]:
+        baseline_program = program_factory()
+        before_score = _evaluate_simba_split_v1(baseline_program, held_out_examples)
+        optimizer = dspy.SIMBA(
+            metric=doc14_simba_metric_v1,
+            bsize=effective_bsize,
+            num_candidates=max(1, int(num_candidates)),
+            max_steps=max(1, int(max_steps)),
+            max_demos=max(0, int(max_demos)),
+            num_threads=1,
+        )
+        optimized_program = optimizer.compile(
+            program_factory(),
+            trainset=train_examples,
+            seed=seed,
+        )
+        after_score = _evaluate_simba_split_v1(optimized_program, held_out_examples)
+        return before_score, after_score, optimized_program
+
+    if lm is not None:
+        with dspy.context(lm=lm):
+            before_score, after_score, optimized_program = _run()
+    else:
+        before_score, after_score, optimized_program = _run()
+
+    if save_path:
+        optimized_program.save(save_path)
+
+    gate_result = check_gepa_corpus_and_promotion_ready_v1(
+        frozen_corpus,
+        expected_corpus_checksum=expected_corpus_checksum,
+        program_version=program_version,
+        metric_version=metric_version,
+        before_held_out_score=before_score,
+        after_held_out_score=after_score,
+        approval_receipt=approval_receipt,
+        approval_verifier=approval_verifier,
+    )
+    return {
+        "schema": "atlas.simba-frozen-corpus-tournament.v1",
+        "optimizer": "dspy.SIMBA",
+        "trainCount": len(train_examples),
+        "heldOutCount": len(held_out_examples),
+        "beforeHeldOutScore": before_score,
+        "afterHeldOutScore": after_score,
+        "savedArtifactPath": save_path,
+        "gate": gate_result,
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+    }

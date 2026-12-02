@@ -2,13 +2,11 @@
   "schema": "atlas.wsl2-rapids-gpu-challenger-receipt.v1",
   "arrowPath": "/mnt/c/Users/james/Videos/deeds-web-app/docs/reports/feature_matrix_5.arrow",
   "preflight": {
-    "preflightPassed": false,
-    "freeVramMiB": 2811,
+    "preflightPassed": true,
+    "freeVramMiB": 5348,
     "minFreeVramMiB": 1536,
-    "slotsIdle": false,
-    "reasons": [
-      "LLAMA_8090_SLOTS_BUSY_OR_UNREACHABLE"
-    ]
+    "slotsIdle": true,
+    "reasons": []
   },
   "cpuOracle": {
     "rowCount": 200,
@@ -17,9 +15,16 @@
     "cpuProj2Checksum": "sha256:1787d513bdf81deee65641eae5722163a60f7dafb68266d2752156ef30ab03cd"
   },
   "gpuRequested": true,
-  "gpuExecuted": false,
-  "gpuBackend": null,
-  "gpuMetrics": null,
+  "gpuExecuted": true,
+  "gpuBackend": "cuml_kmeans_umap",
+  "gpuMetrics": {
+    "kmeansClusters": 8,
+    "umapShape": [
+      200,
+      2
+    ],
+    "umapChecksum": "sha256:066bff2b34c81bd1413b7c4f0e546573a88201726df73d2b464ccd10c3901bd8"
+  },
   "canonicalAuthority": false,
   "writesPerformed": false
 }

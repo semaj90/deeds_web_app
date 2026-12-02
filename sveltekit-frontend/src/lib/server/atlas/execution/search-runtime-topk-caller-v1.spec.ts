@@ -171,6 +171,8 @@ describe('SearchRuntime Top-K Caller (v1)', () => {
       executorHint: 'CPU',
     });
     expect(bridged.status).toBe('DESCRIPTOR_VALIDATED');
+    expect(bridged.packetValidation).toEqual({ valid: true, failures: [] });
+    expect(bridged.assemblyPlan?.sections).toHaveLength(1);
     expect(bridged.executionResult.execution.candidateOrdinals).toEqual([0]);
     expect(bridged.descriptors).toHaveLength(1);
     expect(bridged.descriptors[0]).toMatchObject({
@@ -180,6 +182,24 @@ describe('SearchRuntime Top-K Caller (v1)', () => {
       canonicalAuthority: false,
       writesPerformed: false,
     });
+
+    const tampered = executeSearchRuntimeWithComputeBridgeV1({
+      search: searchInput,
+      selection: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [0] }),
+      inputArtifactManifest: fixtureFeatureArtifact(ordinalMap, snapshot),
+      operation: 'EXACT_TOPK',
+      executorHint: 'CPU',
+      assemblyPlan: {
+        plan: bridged.assemblyPlan!,
+        // Omit resolvedBuffer: runtime sealing:true must fail closed with MISSING_RESOLVED_BUFFER.
+        validation: {},
+      },
+    });
+    expect(tampered.status).toBe('BLOCKED_PACKET_VALIDATION');
+    expect(tampered.packetValidation?.valid).toBe(false);
+    expect(tampered.packetValidation?.failures).toContain('MISSING_RESOLVED_BUFFER');
+    expect(tampered.descriptors).toEqual([]);
+    expect(tampered.descriptorEnvelopes).toEqual([]);
   });
 
   it('fails closed when candidate source revision does not match disk bytes', () => {

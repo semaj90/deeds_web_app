@@ -26,6 +26,7 @@ export const PACKET_VALIDATION_FAILURE_CODES_V1 = [
   'SHAPE_STRIDE_MISMATCH',
   'CHECKSUM_MISMATCH',
   'MISSING_REQUIRED_REPRESENTATION',
+  'MISSING_RESOLVED_BUFFER',
 ] as const;
 export type PacketValidationFailureCodeV1 = (typeof PACKET_VALIDATION_FAILURE_CODES_V1)[number];
 
@@ -46,6 +47,10 @@ export interface PacketValidationOptionsV1 {
   actualOrdinalMap?: readonly number[];
   /** Section names that MUST be present in the plan (e.g. ['semantic768', 'astGraphSlice']). */
   requiredRepresentations?: readonly string[];
+  /** Final-packet sealing mode. When true, the resolved bytes are mandatory: an absent
+   * resolvedBuffer fails MISSING_RESOLVED_BUFFER instead of silently skipping UTF-8 and checksum
+   * checks. Default false keeps the pre-execution skip behaviour unchanged. */
+  sealing?: boolean;
 }
 
 function fail(failures: PacketValidationFailureCodeV1[], code: PacketValidationFailureCodeV1): void {
@@ -88,7 +93,8 @@ export function validatePacketAssemblyPlanV1(
     }
   }
 
-  // 3. UTF8 + 8. CHECKSUM (require resolvedBuffer; skipped, not failed, if absent).
+  // 3. UTF8 + 8. CHECKSUM (require resolvedBuffer; skipped, not failed, if absent unless sealing).
+  if (opts.sealing && !opts.resolvedBuffer) fail(failures, 'MISSING_RESOLVED_BUFFER');
   if (opts.resolvedBuffer) {
     const decoder = new TextDecoder('utf-8', { fatal: true });
     for (const section of plan.sections) {

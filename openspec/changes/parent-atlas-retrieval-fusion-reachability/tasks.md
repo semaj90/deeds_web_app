@@ -4273,3 +4273,364 @@ Status is taken from receipts on disk, not from earlier narrative. Scratch paths
 
 ### Next executable step (no install needed)
 Re-run `atlas-columnar` checks only after decision 1. Until then, the offline work left is: review `duckdb-tmp/`, define TabFM (decision 4), and record the ontology-qualification gap (decision 6).
+
+## PASS 3C VERIFICATION RECEIPT (2026-12-01, Claude; read-only; no checkboxes changed)
+
+Scope: independent reopen of the existing columnar corpus. No regeneration, no canonical or projection writes, no upload.
+
+| Check | Result |
+|---|---|
+| Environment | Existing WSL2 env `~/.venvs/atlas-dspy-exp` (py3.13.13). Installed `duckdb==1.4.4`, `polars==2.2.0`, `pyarrow==26.0.1`. No new venv created; the planned `atlas-columnar-cpu` was superseded by reuse |
+| DuckDB counts (scratch copy, `read_only=True`) | Match receipt for all 7 tables: prefill_candidates 6,524; kag_relation_proposals 6,524; rag_evidence_pointers 16,169; reconciliation_review 9,853; keyword_frequency_proposals 500; observation_term_features 443,535; lexical_vocabulary 148,670 (+ build_metadata 1) |
+| Artifact SHA-256 (build-manifest) | 11 of 11 match |
+| Parquet row counts (polars scan) | Match manifest for all 7 Parquet tables |
+| Lexical coverage | 16,169 pointers; 16,168 unigram obs; 16,099 bigram obs. Gap fully explained: 1 pointer with no tokens (`next_steps/production-ready-gitignore-drizzle-audit.md`, line 216); 69 single-token observations with unigrams but no bigrams. 16,168 − 69 = 16,099. No feature rows lack a pointer |
+| `duckdb-tmp/` | Empty; nothing to exclude |
+
+Not done here: Polars GPU engine (`cudf-polars`) is not present in `atlas-dspy-exp`; the RAPIDS env lacks Polars. Not done: OBO/source-location join (step 7), SVD/KMeans baseline (step 8), Arrow/ARPC parity (step 9), Colab bundle (step 10).
+
+Standing correction: the earlier "atlas-rapids-cu13 has DuckDB" result was wrong; DuckDB is absent there.
+
+## PASS 3 STEP 7 RECEIPT: OBO TO SOURCE-LOCATION JOIN (2026-12-01, Claude; read-only; no checkboxes changed)
+
+Receipt: `.tmp/atlas/pass3-join-2026-12-01/pass3-obo-source-join-receipt.json` (scratch, not canonical).
+
+| Check | Result |
+|---|---|
+| Join key | `observationId`, 6,524 of 6,524 joined; 0 unmatched either side |
+| Location agreement | `file_path` = `evidenceLocator.repoPath` on 6,524; `line` = `evidenceLocator.line` on 6,524 |
+| Semantic coverage (excluding `ATLASEXT:*`) | 3,058 of 6,524 (46.9%) have any non-extension term |
+| Domain-only coverage (`ATLASDOM:*`) | 2,665 of 6,524 (40.9%) |
+| Language tags (`ATLASLANG:*`) | Reported separately; treated as structural, not domain, pending review |
+
+Not yet established: that the 79 OBO terms are the right ontology for these files (the mapper is coarse). Still open: step 8 (sparse SVD/KMeans baseline), step 9 (Arrow/ARPC parity), step 10 (Colab bundle). Nothing was written to canonical stores or the board.
+
+## PASS 4 STEP 8 RECEIPT: SPARSE SVD + KMEANS BASELINE (2026-12-01, Claude; CPU only; no checkboxes changed)
+
+Receipt: `.tmp/atlas/pass4-baseline-2026-12-01/pass4-svd-kmeans-baseline-receipt.json` (scratch). Runner: RAPIDS env python, CPU sklearn, `gpu_used: false`. The DuckDB-less `atlas-dspy-exp` env was not used for this step.
+
+| Setting | Explained variance | Silhouette (sample 2000) | ARI vs OBO ATLASDOM (diagnostic only) |
+|---|---|---|---|
+| SVD 64, k=8 | 0.055 | 0.041 | 0.043 |
+| SVD 64, k=16 | 0.055 | 0.062 | 0.013 |
+| SVD 128, k=8 | 0.089 | 0.024 | 0.018 |
+| SVD 128, k=16 | 0.089 | 0.036 | 0.027 |
+
+Matrix: 6,524 candidate rows, 116,070 observed term columns, 246,258 nonzeros, no empty rows. Sparse TF-IDF (`termFrequency*idf`, L2-normalized); no dense vocabulary.
+
+Reading: lexical structure at this population is weak. Silhouette is near zero and ARI against coarse OBO labels is near chance. Treat this as a floor, not a finding. OBO labels are not gold. Not established: any domain discovery from these features. The 128-dim SVD explains only 8.9% of variance, so the sparse features are not low-rank in a useful sense at this size.
+
+Still open: step 9 (Arrow/ARPC parity), step 10 (Colab bundle), EG2 embeddings for a stronger dense baseline (step 11).
+
+## PASS 5 STEP 9 RECEIPT: ARROW IPC ROUND-TRIP + ORDINAL CHECK (2026-12-01, Claude; read-only; no checkboxes changed)
+
+Receipt: `.tmp/atlas/pass5-arrow-2026-12-01/pass5-arrow-ipc-roundtrip-receipt.json` (scratch). Env: `atlas-dspy-exp` (pyarrow 26.0.1). nanoarrow NOT added.
+
+| Check | Result |
+|---|---|
+| Arrow IPC stream round-trip, 7 Parquet tables | 7 of 7: schema equal and values equal; row counts match source |
+| Null counts and integer widths | Recorded per column in the receipt |
+| Candidate ordinal | 6,524 unique, 0..6,523 |
+| Feature ordinal | Separate local ordinal space (0..16,168). One ordinal per observation; 16,168 distinct; one gap = the observation with no lexical features |
+
+Correction: an earlier cross-table ordinal comparison in this session reported 6,524 mismatches. That check compared two different ordinal spaces and is withdrawn. The feature manifest states `ordinalAuthority: proposal-only local ordinal; not CandidateOrdinalMapV1`.
+
+Not done: ARPC/MessagePack transport parity, native C++ or SIMD parity, nanoarrow (gated on this passing; the round-trip passes, but the CandidateOrdinalMapV1 binding is still missing). Still open: step 10 (Colab bundle), step 11 (EG2 embeddings, needs GPU approval).
+
+## PASS 6 STEP 10 RECEIPT: REVIEWED COLAB BUNDLE MANIFEST (2026-12-01, Claude; staged only; NOT uploaded; no checkboxes changed)
+
+Receipt: `.tmp/atlas/colab-bundle-2026-12-01-v1/bundle-manifest.json` (scratch). Status `STAGED_NOT_UPLOADED`. No data was copied; the manifest lists 17 files with bytes and SHA-256.
+
+| Check | Result |
+|---|---|
+| Included | Corpus (`corpus.duckdb`, 7 Parquet, build/verification/feature manifests), OBO mapping + receipt, pass 3/4/5 receipts |
+| Build-manifest checksum match | 11 of 11 |
+| Quarantine | 81 `POTENTIAL_SECRET_FILE_QUARANTINED` sources; 0 corpus rows reference them, by sha256 or path |
+| Secret scan | Keyword scan over bundle text and DuckDB text columns: no credentials. Two vocabulary terms ("password", "secret") in lexical features reviewed as false positives. Values not printed |
+| Excluded | `duckdb-tmp/` (empty); the CouchDB MapReduce runner with an embedded default password (must move to `.env.local` first); numerical helpers (EG2, CSR, CAGRA, SOM, Hilbert, PageRank) not yet reviewed for credentials or ownership; no notebook created |
+
+Upload to Colab, any GPU run, and any canonical write each still need separate explicit approval. Still open: step 11 (real EG2 embeddings and GPU analysis, needs approval), step 12 (RLM, BitFrost, MLP integration).
+
+## PASS 4 STEP 11 RECEIPT: EG2 768-D CPU EMBEDDINGS (2026-12-01, Claude; CPU only; challenger only; no checkboxes changed)
+
+Receipt: `.tmp/atlas/pass6-eg2-cpu-2026-12-01/pass6-eg2-cpu-embedding-receipt.json`; vectors `eg2-768-document.npy` (6,524 x 768 float32, row order in `observation-ids.json`). Model `google/embeddinggemma-2`, float32, CPU (`CUDA_VISIBLE_DEVICES` empty), model `Document` prompt, max 256 tokens, L2-normalized.
+
+| Check | Result |
+|---|---|
+| Rows / dim | 6,524 / 768 |
+| Norms | all 1.0 (min and max) |
+| Non-finite values | none |
+| Encode time / peak RSS | 843 s / 4.8 GB |
+| Role | `CHALLENGER_EMBEDDING_ONLY`; not canonical; no DB or index writes |
+
+Not done: MRL truncation, clustering or similarity analysis on these vectors, and any GPU use. Still waiting on approval to create the `atlas-columnar-cpu` env (dry-run reported earlier).
+
+## PASS 4 STEP 11 ACCEPTANCE + MRL + EXACT KNN (2026-12-02, Claude; CPU only; no new inference; no checkboxes changed)
+
+Receipt: `.tmp/atlas/pass6-eg2-cpu-2026-12-01/pass6-eg2-acceptance-receipt.json`.
+
+| Check | Result |
+|---|---|
+| Rows / dim / dtype | 6,524 / 768 / float32, all finite |
+| Norms | 0.9999999 to 1.0000001 |
+| Row alignment | matches `input.jsonl` observation order exactly |
+| Snapshot | `google/embeddinggemma-2` @ `f9972ac22e696a105c482202646979e33e4b5a1e` |
+| Tokenizer / weights SHA-256 | `tokenizer.json` 4d777ef5…; `tokenizer.model` e594c8a9…; `model.safetensors` 197a3296… (matches the HF blob name) |
+| Prompt | `title: none | text: ` (Document) |
+| Token lengths | median 36; max 1,361; 163 of 6,524 (2.5%) exceed the 256 cap and are truncated (explicit audit) |
+| Receipt checksum | `.npy` matches the receipt |
+| MRL prefixes 512 / 256 / 128 | derived and renormalized; no inference |
+| Exact KNN (k=50, blocked cosine, self excluded) | `eg2-768-knn50-ids.npy` (uint32), `eg2-768-knn50-scores.npy`; mean top-1 score 0.842 |
+
+Not done: text-only encoder configuration, Clustering/Classification prompt comparisons (each needs a new CPU inference run; not started), ordinal-space join through CandidateOrdinalMapV1, ARPC/MessagePack and native radix parity, Colab helper closure review, and ontology incidence arrays. Remaining GPU, upload and training steps still need separate approval.
+
+## EG2 CLOSURE STATUS, READ-ONLY VERIFICATION (2026-12-02; no checkboxes changed; no writes)
+
+| Item | Verified result |
+|---|---|
+| PG18 RTX rows (`semantic_768_eg2_trt_rtx_v1`) | 15,404 rows; all embedded; all with `input_sha256`; 35 `input_truncated` |
+| PG18 Q8 challenger rows (`embeddinggemma2-q8-challenger`) | 1,000 rows; no `input_sha256`; outside the RTX lane |
+| HNSW index | `codebase_chunk_eg2_trt_rtx_v1_hnsw` valid (`indisvalid`, `indisready`); planner uses it for kNN |
+| Recall@10 vs exact (index scans disabled) | 100 deterministic queries: mean 0.9970, min 0.9000. Ties not separated |
+| Bindings in `atlas_workspace_source_bindings` | `sha256:09f3bf51…` 20,645; `sha256:296da411…` 20,645 (both present; neither marked superseded) |
+| Binding reconciliation | 32,027 − 8,301 not in graph − 3,078 content mismatch − 3 registry mismatch = 20,645 (exact) |
+| Qdrant | No RTX collection. `codebase_chunks_eg2_768_q8`: 1,271 points, 0 indexed. `codebase_chunks_768_v2`: 52,816 points, 49,867 indexed |
+| 5,000-row manifest `eg2-cohort-approved-dirs-5000-v1.ndjson` | sha256 `d80ce2bd…`; 5,000 rows; 3,452 distinct `relativePath`; 2 truncated at 512. The earlier `1e9a46e6…` version is superseded |
+| Provenance audit on current manifest (scratch copy, read-only) | 5,000 exact binding-derived proofs; 0 refused; `writesPerformed: false` |
+| Grant draft `eg2-cohort-approved-dirs-5000-grant-request-v1.json` | 3,452 paths; matches manifest exactly; no wildcard. Not approved; not inserted |
+| Graphify daily status (read-only) | BLOCKED: `GRAPHIFY_SNAPSHOT_STALE_OR_UNREADABLE` (last run 53,4xx min old); `ADMISSION_NOT_SAFE_TO_PROJECT` (10 of 11 predicates below PASS). Host free RAM 0.66 GiB |
+| GPU lease | Released, generation 16 (`157c3906…`). `:18094` not listening |
+
+**Open approvals (not granted):**
+1. Insert the 3,452-path grant and the 5,000-row PG18 EG2 write.
+2. Lift the `--apply` 100-row cap, or run 50 bounded 100-row batches.
+3. Mirror the RTX rows to Qdrant (projection write; no RTX collection exists).
+4. Graph refresh to bind the 11,382 excluded sources (canonical write).
+
+**Next read-only steps:** reconcile `sha256:296da411…` vs `sha256:09f3bf51…` bindings; identify the 9 Q8 rows that lack correspondence; recall test on exact ties.
+
+## EG2 CANARY PROJECTIONS, READ-ONLY CHECK (2026-12-02; no checkboxes changed; no writes)
+
+Verified directly against Qdrant `:6333` (GET only):
+
+| Collection | Verified | Status |
+|---|---|---|
+| `codebase_chunks_eg2_trt_rtx_canary_100` | 100 points; 100 indexed; green | Isolated canary (f32 HNSW, unquantized) |
+| `codebase_chunks_eg2_trt_rtx_canary_100_turbo8` | 100 points; 100 indexed; green; `scalar` int8, quantile 0.99, `always_ram: true` | Isolated quantized canary |
+| `codebase_chunks_768_turbo8` (live) | 5,000 points; 0 indexed; no quantization | Still an unquantized exact scan. Not a quantized HNSW |
+
+Reported, not verified here (source: pasted session reports, not re-run):
+- 20-query parity vs PG18 exact scan: f32 HNSW recall@10 1.0 (p95 49.29 ms); int8 rescore 1.0 (p95 10.7 ms); int8 no-rescore 0.965 mean, 0.90 min. Receipt `.tmp/review/eg2-canary-turbo8-parity-v1.json`.
+- TurboVec sidecar contract: 6/7 pass. Failing check: gRPC search returns `[]` while HTTP returns 100 IDs. Report `docs/reports/turbovec-sidecar-contract.json`.
+
+Still open (unchanged approvals):
+1. 5,000-row grant (3,452 paths, draft matches manifest `d80ce2bd…`) and PG18 write.
+2. Lift the 100-row `--apply` cap, or run 50 bounded batches.
+3. Mirror RTX rows to Qdrant (no RTX collection; the 100-row canary is isolated, not the production mirror).
+4. Graph refresh to bind the 11,382 excluded sources (canonical write; Graphify status BLOCKED).
+
+Open read-only gaps:
+- Diagnose TurboVec gRPC search returning `[]` (rerun the contract test to confirm).
+- Map the 1,271 points in `codebase_chunks_eg2_768_q8` to PG18's 1,000 Q8 rows.
+- Reconcile the `296da411…` and `09f3bf51…` binding sets (both 20,645; neither marked superseded).
+- Step 4: build the ACE sealing adapter (code only).
+
+## HANDOFF FOR 2026-12-03 (read-only verification of pasted session reports; no checkboxes changed; no writes)
+
+Verified on disk this session:
+
+| Claim | Evidence | Result |
+|---|---|---|
+| 5,000-row manifest, 0 refused | `.tmp/review/eg2-binding-derived-provenance-1796191084090.json` | checked 5,000; exact 5,000; duplicates 0; refused 0; `writesPerformed: false`; manifest `sha256:d80ce2bd…` |
+| 100-row turbo8 canary parity | `.tmp/review/eg2-canary-turbo8-parity-v1.json` | `writesToPg18: 0`; green; 100 points; int8 quantile 0.99; 20 queries (see report for recall and p95 values) |
+| TurboVec contract, 6 of 7 | `docs/reports/turbovec-sidecar-contract.json` | `search: false`; the other six checks pass |
+| Grant draft | `.tmp/review/eg2-cohort-approved-dirs-5000-grant-request-v1.json` | matches manifest (3,452 paths); not approved; not inserted |
+
+Note: the provenance report's manifest path refers to the 5,000 manifest version with sha256 `d80ce2bd…`. The older `1e9a46e6…` version is superseded and must not be used.
+
+### Tomorrow, in order
+
+1. **TurboVec gRPC search (`search: false`).** Rerun `node scripts/atlas/test-turbovec-sidecar-contract.mjs` to confirm, then diagnose why gRPC returns `[]` while HTTP returns 100 IDs. Read-only.
+2. **Step 4: ACE sealing adapter (code only).** Build the adapter that constructs a `ParameterAssemblyPlanV1` and enforces `validatePacketAssemblyPlanV1(plan, { sealing: true, resolvedBuffer, expectedRevisions, requiredRepresentations })`. Add tests. No canonical writes.
+3. **Read-only reconciliations.** Map the 1,271 points in `codebase_chunks_eg2_768_q8` to PG18's 1,000 Q8 rows. Decide which of the two binding sets (`sha256:296da411…` or `sha256:09f3bf51…`) is canonical, and mark the other superseded only after approval.
+
+### Blocked on explicit approval (do not start without it)
+
+- 5,000-row grant insert and PG18 EG2 write (3,452 paths).
+- Lifting the 100-row `--apply` cap, or running 50 bounded 100-row batches.
+- Qdrant mirror of the RTX rows (projection write; none exists for the RTX representation).
+- Graph refresh to bind the 11,382 excluded sources (canonical write; Graphify status BLOCKED).
+
+### Not evaluated in this handoff
+
+The browser/3D, Plato's Key, Kafka/Debezium, and Gemma 4 research claims in the pasted reports are unverified and out of scope for EG2 closure.
+
+## REVIEW OF PASTED LOCAL-LLM / BROWSER / 3D NOTES (2026-12-02; read-only; no checkboxes changed; no writes)
+
+Scope decision: none of these items is on the EG2 closure path. Recorded as proposals only.
+
+| Pasted claim | Check | Disposition |
+|---|---|---|
+| llama.cpp `--no-mmap`/`--mlock` removed; use `-lm mlock` (b10145+) | Installed `C:\Users\james\Desktop\llama-server-cuda\llama-server.exe` still lists `--mlock`, `--mmap/--no-mmap`, `LLAMA_ARG_MLOCK`, `LLAMA_ARG_MMAP`; no `-lm`/`--load-mode` | Not true for our binary. Version-dependent. Do not change launcher flags until a binary upgrade is verified |
+| Launcher flag exposure | `scripts/launch-turboquant.ps1:944` and `scripts/launch-turboquant.fixed.ps1:943` pass `--no-mmap` in the MTP draft-model dry-load probe | Works with the installed binary. Re-check if the binary is upgraded; if the flag is removed, the arch-error probe would misreport |
+| Small-model candidates (Qwen3.5-0.8B Q8_0; Qwen3-1.7B Q4_K_M) | Not verified; not in our stack | Proposal only |
+| `--fit off` to stop silent context shrinking | Not verified against our binary | Proposal only; test before use |
+| Browser wllama / WebGPU tok/s, buffer limits, Firefox dispatch overhead | Third-party, unverified | Proposal only; outside EG2 scope |
+| Cross-origin isolation headers in `hooks.server.ts` for SharedArrayBuffer | Not checked in this pass | Proposal only |
+| ComfyUI Plato's Key swap, TRELLIS.2 / Kimodo / ARDY 3D stack | Out of scope for this repo's EG2 work | Not tracked here |
+| EG2 production sequence (ORT/TRT-RTX pin, PG18 io_uring benchmark, outbox to Qdrant/Neo4j) | Overlaps the handoff; outbox preferred over dual writes | Already covered by the 2026-12-03 handoff. PG18 io_uring vs sync benchmark is a new read-only candidate |
+
+Tomorrow's handoff items (unchanged): TurboVec gRPC search diagnosis; ACE sealing adapter (code only); Q8 point-to-row mapping; binding-set canonical decision. Approvals still required: 5,000-row write, 100-row cap, Qdrant RTX mirror, graph refresh.
+
+## REVIEW: CRIME-SCENE RECONSTRUCTION CLAIMS (2026-12-02; read-only; no checkboxes changed; no runtime tests run)
+
+Source of claims: `CLAUDE.md` ("Reconstruction 3-Track Architecture") and memory note `reconstruction-3-tracks.md`. Checked against files on disk.
+
+| Claim (notes) | Evidence on disk | Status |
+|---|---|---|
+| Missing: SceneIntent schema | `sveltekit-frontend/src/routes/api/reconstruction/scene-intent/+server.ts` exists, with a storybook route spec | Notes out of date. Schema route exists; schema contents not reviewed |
+| Missing: deterministic compiler | `sveltekit-frontend/src/routes/api/reconstruction/compile/+server.ts` exists | Notes out of date. Determinism not tested |
+| Missing: TRELLIS pipeline | `TRELLIS` appears in `courtroom/runtime/actor-runtime.ts`, `courtroom/models` route and `packages/parent-atlas/INTEGRATION-GUIDE.md` | Partially present. No end-to-end pipeline found |
+| Missing: Mixamo registry | `mixamo` appears in `lib/character-animation/glb-clip-sampler-v1.ts` and `courtroom` code | Partially present. Registry not located as a single owner |
+| `/demos/crime-reconstruction` route | Not present under `sveltekit-frontend/src/routes/demos/` | Missing, as CLAUDE.md implies |
+| ~70% of renderer exists (`src/lib/courtroom/`) | `courtroom/` contains animation clip bank, clip registry, target admission, atlas legal motions and related specs | Consistent with notes. Not rendered or run here |
+| Chain of custody, SHA-256, `evidence_3d_assets` | Not checked in this pass | Open |
+| Export ZIP, queues | Not checked in this pass | Open |
+
+Gaps before any claim of completeness:
+1. Add the missing demo route or retire the reference in CLAUDE.md.
+2. Run the reconstruction specs (`storybook.route.spec.ts` and courtroom animation specs) before treating them as working.
+3. Verify chain-of-custody hashing and the export path. Both are required by the design rules.
+4. Keep the "demonstrative reconstruction, not original footage" label on every output.
+
+Scope: this is separate from EG2 closure. No canonical writes, GPU use or uploads were involved.
+
+## REVIEW: KAFKA / PLATO'S KEY / TENSORRT-RTX / PG18 IO / 3D-MOTION PASTE (2026-12-02; read-only; no checkboxes changed; no writes)
+
+Verified on disk:
+- `.venv-eg2-gpu`: `onnxruntime-ep-nv-tensorrt-rtx-cu13` **0.5.0**, `onnxruntime` **1.32.0**.
+- The paste states the TRT-RTX EP v0.5.0 targets ORT 1.25.0–1.30.0 (base 1.30.0) and that 1.31 changed the plugin EP API. The installed ORT 1.32.0 is outside that range.
+- `scripts/atlas/launch-eg2-trt-rtx-worker-v1.ps1:68` reads versions at runtime; it does not pin them, so it accepts 1.32.0 silently.
+
+Risk: the 100-row canary reportedly ran and was accepted on this combination (pasted report, not re-run). Acceptance of the canary does not prove the combination is supported for the 5,000-row cohort.
+
+Action (needs your approval before changing the venv):
+1. Confirm the EP and ORT pairing against the NVIDIA EP release notes, or pin ORT to 1.30.0 in `.venv-eg2-gpu`.
+2. Add a version assertion to the launcher (refuse if ORT is outside the pinned range).
+3. Re-run the 100-row `--verify-gpu-run` after any pin change, with PG18 readback. No canonical write without approval.
+
+Classified as proposal or out of scope (no action now):
+- Kafka/Debezium and Transactional Outbox: prefer the outbox if sync to Qdrant/Neo4j is approved later. Not started.
+- Plato's Key cross-model mapping: P2/P3 research only. The search found no release under that name; claims unverified.
+- PG18 io_method benchmark and `hnsw.iterative_scan` (P2/P3). The pgvector issue number cited (#906) was not checked.
+- 3D / motion / TRELLIS.2 / Kimodo / ARDY / MotionBricks stack: not in this repo's EG2 path.
+- Browser-LLM, llm.asm and Qwen RAM-residency items: see the earlier local-LLM review.
+
+Still pending approvals: 5,000-row write, 100-row cap, Qdrant RTX mirror, graph refresh.
+
+## HANDOFF ADDENDUM, 2026-12-02 (review of repeated session paste; no checkboxes changed; no writes)
+
+Already recorded above: EG2 closure status, Graphify BLOCKED (0.66 GiB free RAM), grant draft (3,452 paths), 1,271-point Q8 collection, GPU lease released.
+
+New from this paste:
+- **Lane D (NB/LR and DSPy/GEPA) status: BLOCKED.** NB/LR needs held-out reviewed labels (none exist). DSPy/GEPA needs a live LM endpoint; `:8090` is stopped and the GPU is shared with `:18094`. Both are CPU or offline-only until those gates clear. Offline DSPy optimizer test (`DummyLM`) is not run.
+- **Task-58695 (100-row `--apply`, pasted as IN_FLIGHT):** the exit code is not verified here. PG18 shows the 100 canary rows present (15,404 RTX rows total). Treat the run as complete only after its exit receipt is read.
+- **Lease gen 13 vs gen 16:** the paste cites gen 13 as active; the current marker shows gen 16 released. Use the current marker as authority.
+
+Tomorrow's first step is unchanged: TurboVec gRPC search diagnosis, then the ACE sealing adapter (code only). Four approvals remain open: 5,000-row grant and write, 100-row cap, Qdrant RTX mirror, graph refresh.
+
+## ONNX/WEBGPU EG2 PARITY, NES LOD TEXTURE STREAMING GLYPH ALIGNMENT & LITERT.JS (2026-12-02; added per operator request; no existing checkboxes changed)
+
+- [ ] **ONNX / WebGPU / EG2 Tokenizer & Tile Parity Cohort (`scripts/atlas/`):**
+  - `scripts/atlas/gemma2-onnx-embed-server-v1.py`
+  - `scripts/atlas/probe-onnx-cpu-webgpu-parity-v1.mjs`
+  - `scripts/atlas/probe-onnx-webgpu-semantic-768-v1.mjs`
+  - `scripts/atlas/prove-embedding-tokenizer-candidate-tiles-v1.py`
+  - `scripts/atlas/prove-embedding-tokenizer-parity-v1.py`
+  - `scripts/atlas/prove-embeddinggemma-full-pipeline-parity-v1.py`
+  - `scripts/atlas/prove-embeddinggemma-onnx-failure-isolation-v1.mjs`
+  - `scripts/atlas/prove-ollama-webgpu-semantic-768-parity-v1.mjs`
+  - `scripts/atlas/prove-onnx-webgpu-embedding-tiles-v1.mjs`
+  - `scripts/atlas/prove-onnx-webgpu-embedding-token-slices-v1.mjs`
+  - `scripts/atlas/sem768-onnx-probe-child.mjs`
+  - Gate: keep canonical `semantic_768` (`EmbeddingGemma`) in PG18; treat WebGPU/WASM tile/slice probes as non-canonical challengers until parity and `bytes/checksum` receipts pass.
+- [ ] **NES LOD Texture Streaming & Glyph Alignment:**
+  - Wire and verify `sveltekit-frontend/src/lib/webgpu/texture-streaming.ts` (`VER-02`, `scripts/atlas/prove-ver01-ver02-ver04-visual-rendering-v1.mjs`), `nes_chrom_packets`, and `assertPixelFilingAlignmentV1` (`256B` texture pitch / `16B` uniform alignment) for glyph atlas / LOD streaming without exceeding browser memory budgets.
+- [ ] **LiteRT.js / `@litert-lm/core` (`0.19.0`) Browser Challenger:**
+  - Review and benchmark `litertlm-js-webgpu` (`sveltekit-frontend/src/lib/ai/edge/phase23-litert-adapter.ts`, `atlas-browser-comparison-e2e-v1.ts`, `scripts/atlas/prove-gemma4-browser-paired-eval-preflight-v1.mjs`, `scripts/atlas/audit-gemma4-browser-artifacts-v1.mjs`) alongside `transformersjs-webgpu` and `onnxruntime-web` (`1.29.0`).
+  - Keep browser MTP speculative decoding marked `UNVERIFIED` until measured against a pinned `.litertlm` artifact revision.
+
+## TOMORROW HANDOFF PROMPT & ACE PACKET HELPER (2026-12-02; verified offline/read-only; no existing checkboxes changed)
+
+### Verified Today (do not re-run unless editing those files)
+
+- **Gate I runtime sealing:** `validatePacketAssemblyPlanV1(..., { sealing: true, resolvedBuffer, expectedRevisions })` wired into `executeSearchRuntimeWithComputeBridgeV1` (`sveltekit-frontend/src/lib/server/atlas/execution/search-runtime-compute-bridge-v1.ts`); **17/17** Vitest passed (`search-runtime-topk-caller-v1.spec.ts` + `packet-validator-v1.spec.ts`).
+- **Offline DSPy `dspy.SIMBA` tournament:** `doc14_simba_metric_v1` + `run_simba_frozen_corpus_tournament_v1` (`python/atlas_graph_runtime/gepa_frozen_corpus_adapter_v1.py`); **20/20** pytest passed (`test_gepa_frozen_corpus_adapter_v1.py`, `test_dspy_predict_ace_recommender_v1.py`, `test_doc14_bounded_rlm_recommender_v1.py`).
+- **Offline CouchDB / DuckDB / HyperRAG MessagePack / BYTEA Bitset / OpenAI Facade ACP:** **15/15** `node --test` (`hyperrag-packet-encoder-v1.test.mjs`, `couchdb-duckdb-kanban-rollup-v1.test.mjs`, `couchdb-offline-batch-v1.test.mjs`), **23/23** Vitest (`aligned-bitset-blob-v1.spec.ts`, `bitset-slice-descriptor-v1.spec.ts`), **7/7** pytest (`test_openai_facade_materializer_v1.py`) + `.tmp/review/openai-facade-offline-acp-v1.json` (`2,851` B).
+- **Browser Small-LLM & LiteRT.js (`@litert-lm/core` `0.19.0`):** **2/2** Vitest (`src/lib/ai/e2b/session.browser-gate.spec.ts`), **7/7** `node --test` (`prove-gemma4-browser-paired-eval-preflight-v1.test.mjs`, `gemma4-browser-artifact-inventory-v1.test.mjs`).
+
+### ACE Packet Helper (Offline / 0 Canonical Writes)
+
+```powershell
+# 1. Pure MessagePack ACE/HyperRAG packet emission + readback verification (0 DB writes)
+node scripts/atlas/hyperrag-packet-materializer.mjs --emit-packets --limit 10 --out-dir .tmp/atlas/hyperrag-research-packets-v1
+
+# 2. Offline OpenAI Facade + C-ABI Crockford ULID + ACP/A2A envelope materialization
+py -3.13 scripts/atlas/openai_facade_materializer_v1.py --top-k 5 --acp > .tmp/review/openai-facade-offline-acp-v1.json
+
+# 3. Runtime Gate I sealing + BYTEA bitset contract check
+cd sveltekit-frontend && npx vitest run src/lib/server/atlas/execution/search-runtime-topk-caller-v1.spec.ts src/lib/server/atlas/packet-validator-v1.spec.ts src/lib/server/atlas/tensors/aligned-bitset-blob-v1.spec.ts src/lib/server/atlas/tensors/bitset-slice-descriptor-v1.spec.ts
+```
+
+### Tomorrow Handoff Prompt (Copy-Paste Ready)
+
+```text
+Continue Parent Atlas offline/read-only execution from openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md (do NOT repeat verified 100-row EG2 canary, 15,404 PG18 RTX rows, Gate I runtime wiring, or SIMBA DummyLM tests; do NOT write canonical PG18/Qdrant/Graphify without explicit approval).
+
+Next priorities:
+1. Diagnose and fix TurboVec :8791 gRPC `search` returning `[]` vs 100 HTTP IDs (`node scripts/atlas/test-turbovec-sidecar-contract.mjs`, currently 6/7 pass in `docs/reports/turbovec-sidecar-contract.json`).
+2. Build candidate `atlas-toolhop` evaluation dataset (`review_status: "CANDIDATE_UNREVIEWED"`, `training_eligible: false`) from `.okf`, OpenSpec tasks, PG18 symbol registry, and 6,524x79 OBO incidence (`0` DB writes), plus offline held-out `semantic_768` / `turbo8` dense eval to address the `0/15` gate in `scripts/atlas/audit-agentic-error-fixing-readiness-v1.mjs`.
+3. Keep pending operator approvals untouched until explicitly granted: (a) 3,452-path grant + 5,000-row PG18 EG2 write (`sha256:d80ce2bd...`), (b) 100-row `--apply` cap choice, (c) Qdrant RTX mirror, (d) Graphify refresh.
+```
+
+## REVIEW: WEBMCP AND LITERT.JS (2026-12-02; web search; no checkboxes changed; no code or writes)
+
+| Item | What it is (sources) | Fit for this repo | Disposition |
+|---|---|---|---|
+| WebMCP | Proposed browser-side tool-exposure API, separate from the server-side MCP protocol. Chrome preview; status dates disagree across sources | Our MCP surface is server-side (TRACE `:8788`). WebMCP would only expose app tools to in-browser agents | Proposal only. Not on EG2 path. Revisit if browser agents are a goal |
+| LiteRT.js | Google's WebGPU/WASM runtime for LiteRT (.tflite) models; LLM support announced May 2026; vendor benchmarks only | We run ONNX Runtime Web and Transformers.js in the browser. A second browser runtime would be a second owner | Proposal only. Do not add without a parity and need case. Vendor numbers unverified |
+
+Sources: developers.chrome.com WebMCP docs and the WebMCP spec (webmachinelearning.github.io/webmcp); developers.googleblog.com LiteRT.js announcement.
+
+Standing rule: one canonical runtime owner per capability (browser inference owner = onnxruntime-web / Transformers.js, per `package.json`). Any new browser runtime needs an explicit classification decision first.
+
+Tomorrow's items and the four pending approvals are unchanged.
+
+## IMPLEMENTATION PLAN FOR 2026-12-03 (0 to 100%; gated; no checkboxes changed)
+
+Definition of 100%: every row below reaches its exit gate with a receipt. Rows marked APPROVAL do not start without your explicit approval. No row writes canonical state without approval.
+
+| # | Task | Owner (existing) | Type | Exit gate (receipt) | Gate |
+|---|---|---|---|---|---|
+| 1 | Diagnose TurboVec gRPC search returning `[]` | TurboVec sidecar contract (`scripts/atlas/test-turbovec-sidecar-contract.mjs`) | Read-only + code | Contract 7/7 pass; `docs/reports/turbovec-sidecar-contract.json` updated | None |
+| 2 | Confirm ORT / TRT-RTX pairing (ORT 1.32.0 installed) | `scripts/atlas/launch-eg2-trt-rtx-worker-v1.ps1` | Read-only | Written decision: keep 1.32.0 (vendor-supported) or pin 1.30.0 | APPROVAL before any pin change |
+| 3 | Add ORT version assertion to launcher | Same launcher | Code | Launcher refuses out-of-range ORT; test added | None (code only) |
+| 4 | Map 1,271 Q8 Qdrant points to 1,000 PG18 Q8 rows | Qdrant read + PG18 read | Read-only | Mapping receipt; mismatch list | None |
+| 5 | Decide canonical binding set (`296da411…` vs `09f3bf51…`) | Workspace admission owner | Read-only analysis | Decision memo; supersession NOT applied | APPROVAL to mark superseded |
+| 6 | Build ACE sealing adapter (`ParameterAssemblyPlanV1` from SearchRuntime + `hyperrag-packet-encoder-v1.mjs`, 4,096-token budget) | `validatePacketAssemblyPlanV1({ sealing: true })` | Code + tests | Adapter tests pass; fail-closed on stale revision, missing representation, bad checksum | None (code only) |
+| 7 | Wire adapter into a runtime caller | SearchRuntime / ACE assembler | Code | One caller invokes sealing; test proves refusal path | None |
+| 8 | Replace 29 refused rows in 5,000 manifest (or use current 3,452-path manifest) | Provenance audit (scratch copy) | Read-only + local file | Full refused list; replacement manifest audit 5,000/5,000 refused 0 | None (local file) |
+| 9 | Regenerate grant draft from final manifest | Grant draft structure | Local file | Draft paths = manifest paths; checksum recorded | None (not inserted) |
+| 10 | 5,000-row PG18 EG2 write | `build-eg2-index-batch-v1.mts --apply` | Canonical write | Grant inserted; 5,000 rows readback; `--verify-gpu-run` ACCEPTED | APPROVAL (grant + write) |
+| 11 | Lift 100-row cap or run 50 batches of 100 | `eg2-reembed-batch-v1.mjs` (`assert100RowApplyCohortV1`) | Code change / batching | Either cap change approved and tested, or 50-batch runner with per-batch receipts | APPROVAL |
+| 12 | Qdrant RTX mirror (100 rows first, then cohort) | Qdrant projection | Projection write | Points = PG18 rows; indexed = points; Go Retrieval readback | APPROVAL |
+| 13 | Graphify refresh (bind 11,382 excluded sources) | Graphify daily owner | Canonical write | Status not BLOCKED; admission SAFE_TO_PROJECT | APPROVAL; needs RAM (0.66 GiB free now) |
+| 14 | Lane D: NB/LR on held-out labels (CPU) | Sklearn challengers | Offline | Requires reviewed labels (none exist) | Labels: APPROVAL + human review |
+| 15 | DSPy / GEPA offline run with `DummyLM` | DSPy in `atlas-dspy-exp` | Offline test | Optimizer loop completes; no quality claim | None |
+| 16 | DSPy with live LM | llama-server `:8090` | Service start | Requires lease and `:8090` start | APPROVAL |
+| 17 | Symbol registry revision reconciliation to current workspace | Symbol registry owner | Canonical write | Symbols on current revision; readback | APPROVAL |
+| 18 | Kafka / outbox sync to Qdrant + Neo4j | Outbox (preferred over Debezium) | Architecture | Design receipt only tomorrow | Not started without approval |
+
+Order of work tomorrow: 1, 4, 5 (analysis), 6–7 (code), 8–9 (local), 15 (offline). Stop before any APPROVAL row.
+
+Honest status: rows 1, 4, 6–9, and 15 can complete without approval. Rows 10–14, 16–18 depend on your decisions, so 100% is achievable only after those approvals. Each receipt goes to `.tmp/review/` and is cited here.

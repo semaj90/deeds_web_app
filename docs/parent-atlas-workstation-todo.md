@@ -3105,3 +3105,58 @@ is recorded under `ATLAS-SOURCE-REVISION-01` in
 readback remain blocked by the explicit authorization guard. Do not use that
 patch to claim historical rows are repaired. Only after authorization and
 bounded reindex/readback should the exact packet/chunk/feature join be retried.
+
+
+## 2026-12-01 — corpus-to-agent integration closure (research handoff)
+
+<!-- atlas-workstation-handoff:2026-12-01-rpc-closure-v1 -->
+
+This section is a dependency projection, not a new OpenSpec task ledger or dispatch authorization. Preserve existing workstation-p11–p25 identifiers and the P20 revision-write deferral. Reconcile each item to its owning OpenSpec task before changing any checkbox. Repository inspection: `b5216470f832f46d856d5652e2ebffacae4a3832`. Workstation progress below is reported, not independently executed by this audit.
+
+### Reuse completed work
+
+- Pass 1: historical extraction and board reconciliation; 16,377 open observations, 43,850 markers across 4,115 verified documents; 81 quarantined sources excluded. Do not rerun.
+- Pass 2: 6,524 OBO/source joins; 2,665 domain matches (40.9% coverage, not accuracy). Preserve proposals.
+- Pass 3: seven Parquet tables and DuckDB readback; 11 checksums verified; 16,169 source-checked pointers, 443,535 lexical feature rows. One observation has no lexical tokens; 69 unigram-only observations have no bigrams.
+- Pass 4: 6,524 × 116,070 sparse lexical baseline, 246,258 nonzeros; weak silhouette (0.02–0.06), ARI (0.01–0.04) against coarse labels. Do not repeat unless evaluating a changed recipe.
+- Pass 5: seven Arrow IPC table roundtrips passed; candidate-local versus feature-local ordinal crosswalk and ARPC/native parity remain open.
+- Pass 6: EG2 CPU Document FP32, 6,524 × 768, 256-token cap, finite unit norms reported. Independently read the artifact and receipt under `.tmp/atlas/pass6-eg2-cpu-2026-12-01/`. Latest transcript also mentions an RTX run and weak clustering prompts, but supplies no numerical receipt; reconcile before scheduling new inference.
+- Colab: `.tmp/atlas/colab-bundle-2026-12-01-v1/bundle-manifest.json` inventories 17 files; no upload, numerical helpers excluded pending review. Preserve quarantines and credential exclusions.
+- DuckDB was previously installed in `atlas-dspy-exp`; contradictory later inventories require an actual import with module path, outside repository root. Do not create another environment or repeat completed readback.
+
+### Dependency-ordered closure queue
+
+All gates below are OPEN for current-cohort integration unless a fresh exact receipt already proves the stated exit. These labels are planning references, not new task IDs.
+
+| Gate | Existing owners / evidence | Exit condition | Depends on |
+|---|---|---|---|
+| A: identity | `python/atlas_corpus_lib/atlas_corpus_lib/arrow_tile_stream.py`; `sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.ts`; existing source binding and taskboard owners | Exact observationId join, input hashes, explicit unresolved task IDs; separate research ordinals where workspace/source revisions are unavailable | existing corpus |
+| B: binary transport | `python/atlas_graph_runtime/duckdb_bytea_rpc_packet_v1.py`; `pg18_arrow_ipc_roundtrip_v1.py`; `step1_ast_obo_nibble_rpc_v1.py`; `candidate-feature-columnar-v1.ts` | Arrow/ARPC/MessagePack readback; byte order, LSB0, uint64, shape, missingness, bounded decompression; native parity | A |
+| C: EG2 and ANN | Existing EG2 serving and parity owners; `radix_sort_cpp_helper_v1.py`; `domain_classifier_radix_rank_v1.py`; TurboVec and CAGRA | Verify current CPU/RTX receipts first; normalized MRL prefixes; same-population exact Top-K; actual GPU profile and recall/latency; no implicit representation substitution | A, B; GPU lease when needed |
+| D: topology | `obo_taxonomy_topk_helpers_v1.py`; `adaptive_hmm_quaternion_hilbert_v1.py`; `eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py`; existing SOM | Sparse byte n-gram weighting, reviewed OBO/feature candidates, spherical KMeans, 20×20 SOM (challenger), revisioned 4D coordinates and Hilbert recall; graph relations remain evidence-qualified | A, C |
+| E: graph | `scripts/atlas/compute-pagerank-neo4j-v2.mjs`; `python/atlas_graph_runtime/networkx_executor.py`; `python/parent_atlas_pagerank_reference.py`; `scripts/atlas/prove-pagerank-networkx-neo4j-parity.py`; `sveltekit-frontend/scripts/atlas/cugraph-pagerank.py` | Same frozen graph/revision/edges, direction/weights/dangling policy, PageRank and PPR parity; no stale Graphify promotion | A, D |
+| F: retrieval | Existing SearchRuntime, Go retrieval, TurboVec, Qdrant, PG18 | Current qualified source rejoin; true BM25 versus lexical proxy explicit; stable cursor and single fusion owner; graded recall/MRR/nDCG; TurboVec last reported down, recheck only | A, C, E |
+| G: gRPC | `proto/active/retrieval.proto`; `packages/parent-atlas-client/src/grpc/client.ts`; `services/go-retrieval-service/generate.sh`; `scripts/atlas/audit-retrieval-grpc-envelope-parity-v1.mjs` | Descriptor and generated-stub parity across all copies, live request and response capture, representation and scope forwarding, unavailable vs zero semantics | F |
+| H: packet materialization | `scripts/atlas/materialize-addressable-packets.mjs`; `scripts/atlas/hyperrag-packet-materializer.mjs`; `scripts/atlas/packet-materializer-lib.mjs` | Real packet identities, bytes, offsets and checksum; independent readback; dry-run plans are not persisted packets | A, B, F |
+| I: assembly and validation | `sveltekit-frontend/src/lib/server/retrieval/hyperrag-packet-rpc.ts`; `sveltekit-frontend/src/routes/api/atlas/hyperrag-packet-rpc/+server.ts`; `sveltekit-frontend/src/lib/server/ace/context-assembler.ts`; `sveltekit-frontend/src/lib/server/atlas/parameter-assembly-plan-v1.ts`; `packet-validator-v1.ts` | Authenticated task-bound candidate retrieval, actual resolved buffer, expected revisions, both ordinal maps, required representations; sealed ContextManifest and readback before model access | G, H |
+| J: OKF G1–G5 | July 6 NES-CHROM OKF plan; existing `.okf` schemas, OAK/NLP FastAPI, SearXNG and LangGraph | Ten real qualified packets: schema, timestamps/domain, max three four-field citations, bounded NetworkX graph metrics, valid YAML and meaningful queries; no fake export payload | I |
+| K: cache and prefill | Existing BitFrost, FSM, ACE, Kanban DAG and tokenizer owners | Exact admitted manifest and revision-keyed residency, actual tokenizer count, reject cycles/missing dependencies; cold/warm parity and cache-miss refusal | I |
+| L: agentic repair | Existing MCP, ACP/A2A, LangGraph, DSPy RLM, patch tournament; KANBAN-RUNTIME-PROOF-01 / AGENT09/10 | One authorized real error → source → patch alternatives → isolated tests → independent outcome and rollback; then bounded 249-task cohort | I, K; LLM runtime for synthesis |
+| M: learning / Colab | Existing adaptive GraphRAG v2 notebook, DSPy GEPA/MIPROv2, MLP and LoRA/QLoRA owners | Reviewed exports, exact GPU preflight, grouped holdout, verified labels/outcomes, adapter and evaluation hashes; separately approved upload/training | C–L as applicable |
+
+### Specific source findings to close, not duplicate
+
+1. `docs/reports/addressable-packet-materializer-ownership-v1.json` (Sep 9) selects the root materializer as artifact entrypoint. The frontend copy is not the entrypoint. `docs/reports/hyperrag-packet-materializer.json` (Sep 8) is a dry-run with one validated row, planned registry entry, zero MessagePack bytes and null checksum; it does not prove persisted materialization.
+2. `docs/reports/retrieval-grpc-envelope-parity-v1.json` (Nov 22) records all 11 `CodebaseSearchRequest` fields forwarded by the TypeScript client, including `representation_id` (10) and `atlas_context` (11). This static audit does not prove Go server deserialization or current generated-stub compatibility. Preserve protobuf field numbers; compare full descriptors and actual requests/responses. The audit script writes a report: run in approved scratch or inspect without running if tracked output is prohibited.
+3. `hyperrag-packet-rpc.ts` lines 946–1070: exact-match shortcut labels results as fusion, `rrf_hits` equals returned packet count and latency is zero; fallback SearchRuntime constructed with fixed `userId: 'hyperrag-packet-rpc'`; graph expansion hardcoded zero; `feature_label` and `ontology_label` assigned `domainClass`; missing scores default to zero. Audit call-chain authorization, real lane telemetry, source revisions, missingness, and separate taxonomy identities. Do not assume these fields prove fusion or graph execution. Endpoint authenticates a user but the propagation of request scope requires verification.
+4. `ace/context-assembler.ts` lines 135–210: token estimate, `compressedTokens` capped at 4800 without proof of actual compression, authority_score set to zero, cache key uses only first ten embedding dimensions plus optional revisions. Verify actual prompt tokenization and admitted evidence, full recipe/snapshot/tenant identity in cache key, and refuse absent revision on strict path. Existing compatibility cache must not become admission proof.
+5. `packet-validator-v1.ts` lines 38–132 explicitly skips byte checksum/UTF-8 checks without `resolvedBuffer`; revision and ordinal checks are optional. Preserve plan-only validation, but require all evidence for final packet sealing. Test absent proof, malformed/overlapping bounds, wrong digest, cross-source spans, stale revisions, duplicate identities and missing representations.
+6. July 6 `sveltekit-frontend/next_steps/active/2026-07-06-nes-chrom-okf-acp-integration.md` remains a design, separate from July 23 Graphify RDF serializer. `src/routes/api/export/okf/+server.ts` returns `mockDocument` sample entities with HTTP 200; remediate reachable route or prove dormant, refuse missing real artifact. Historical Aug 29 golden replay receipt proves deterministic 15-candidate old EmbeddingGemma replay only. Use `scripts/atlas/prove-parent-atlas-golden-retrieval-v1.mjs` with qualified inputs; do not revive legacy placeholder replay or its credential fallback.
+
+### Execute next, without another inventory
+
+First verify Pass 6 artifacts and any reported RTX/prompt-comparison receipts, then implement A and B on existing frozen outputs. In parallel inspect G–I focused tests and scope propagation; use a ten-packet research fixture if canonical grants are missing. Run the existing validator and materializer ownership tests before any apply. Only then execute one qualified retrieval → RPC → assembly → OKF/ACE readback. Record exact commands, input/output digests, test results, graph/model/representation identity, elapsed times and authorization state. If a production gate is blocked, continue offline proposal-only work; do not forge revisions or dispatch permissions.
+
+Do not add Airflow now: reuse PG18 jobs/outbox/RabbitMQ per November 26 scheduler policy. LangGraph deterministic nodes need no llama-server; checkpoint before local DSPy/Ornith calls. Preserve GPU lease and 5,000-row production checkpoint. QLoRA remains separately gated; cache hits, cluster labels and self-generated scores are not gold labels. No current completion percentage is justified.
+
+<!-- end atlas-workstation-handoff:2026-12-01-rpc-closure-v1 -->

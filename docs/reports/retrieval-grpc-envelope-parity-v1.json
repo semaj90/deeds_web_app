@@ -1,6 +1,6 @@
 {
   "schema": "atlas.retrieval-grpc-envelope-parity.v1",
-  "generatedAt": "2026-11-22T16:51:05.828Z",
+  "generatedAt": "2026-12-02T01:52:07.534Z",
   "mode": "READ_ONLY",
   "canonicalAuthority": false,
   "writesPerformed": false,

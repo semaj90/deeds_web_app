@@ -11,15 +11,15 @@
     "pagerank": {
       "maxAbsDiff": 3.2526065174565133e-19,
       "topKOverlap": 1.0,
-      "cpuMs": 592.27,
-      "gpuFirstCallMs": 3049.46,
-      "gpuWarmMedianMs": 8.37,
+      "cpuMs": 309.29,
+      "gpuFirstCallMs": 5242.49,
+      "gpuWarmMedianMs": 14.4,
       "pass": true
     },
     "bfs": {
       "exactDistanceEquality": true,
-      "cpuMsTotal": 15.37,
-      "gpuMsTotal": 2211.64,
+      "cpuMsTotal": 23.88,
+      "gpuMsTotal": 5324.52,
       "pass": true
     },
     "connectedComponents": {
