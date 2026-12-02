@@ -9,9 +9,13 @@ import pytest
 from atlas_graph_runtime.doc14_versioned_replay_export_v1 import (
     build_versioned_replay_bundle_v1,
 )
+from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import (
+    AceGroundedRecommendationSignature,
+)
 from atlas_graph_runtime.gepa_frozen_corpus_adapter_v1 import (
     build_frozen_gepa_corpus_from_replays_v1,
     check_gepa_corpus_and_promotion_ready_v1,
+    run_simba_frozen_corpus_tournament_v1,
     to_dspy_examples_v1,
 )
 
@@ -250,3 +254,62 @@ def test_build_frozen_gepa_corpus_rejects_same_source_group_or_duplicate() -> No
             source_bytes_by_ref=m1,
             expected_chunk_spans=s1,
         )
+
+
+def test_simba_frozen_corpus_tournament_offline_with_dummylm(tmp_path) -> None:
+    import dspy
+
+    bundles, revs, hashes, bytes_map, spans = [], {}, {}, {}, {}
+    for qid, source_ref in (
+        ("q1", "scripts/atlas/f1.mjs"),
+        ("q2", "scripts/atlas/f2.mjs"),
+        ("q3", "scripts/atlas/f3.mjs"),
+        ("q4", "scripts/atlas/f4.mjs"),
+    ):
+        bundle, row_revs, row_hashes, row_bytes, row_spans = _mk_bundle_and_env(qid, source_ref)
+        bundles.append(bundle)
+        revs.update(row_revs)
+        hashes.update(row_hashes)
+        bytes_map.update(row_bytes)
+        spans.update(row_spans)
+
+    corpus = build_frozen_gepa_corpus_from_replays_v1(
+        bundles,
+        expected_source_revisions=revs,
+        expected_chunk_hashes=hashes,
+        source_bytes_by_ref=bytes_map,
+        expected_chunk_spans=spans,
+    )
+
+    dummy_responses = [
+        {
+            "recommendation": "Inspect grounded source span",
+            "cited_chunk_id": row["expectedChunkId"],
+            "exact_quote": row["expectedQuote"],
+        }
+        for row in (corpus["splits"]["held_out"] + corpus["splits"]["train"] * 12)
+    ]
+    lm = dspy.utils.DummyLM(dummy_responses)
+    save_file = tmp_path / "atlas-toolhop-simba-v1.json"
+
+    result = run_simba_frozen_corpus_tournament_v1(
+        corpus,
+        expected_corpus_checksum=corpus["corpusChecksum"],
+        program_factory=lambda: dspy.Predict(AceGroundedRecommendationSignature),
+        lm=lm,
+        bsize=2,
+        num_candidates=2,
+        max_steps=1,
+        max_demos=1,
+        save_path=str(save_file),
+    )
+
+    assert result["schema"] == "atlas.simba-frozen-corpus-tournament.v1"
+    assert result["optimizer"] == "dspy.SIMBA"
+    assert result["canonicalAuthority"] is False
+    assert result["writesPerformed"] is False
+    assert result["afterHeldOutScore"] >= 0.0
+    assert result["gate"]["promotionAllowed"] is False
+    assert "AWAITING_INDEPENDENT_PROMOTION_APPROVAL" in result["gate"]["reasons"]
+    assert result["gate"]["canPromoteOntologyRelations"] is False
+    assert save_file.is_file()

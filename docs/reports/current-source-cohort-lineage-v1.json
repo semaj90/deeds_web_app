@@ -1,6 +1,6 @@
 {
   "schema": "atlas.current-source-cohort-lineage.v1",
-  "generatedAt": "2026-11-30T03:03:08.828Z",
+  "generatedAt": "2026-12-02T03:18:36.808Z",
   "mode": "READ_ONLY_LINEAGE_AUDIT",
   "inputs": {
     "cohortChecksum": "fd88703ca428261206575d95204c31795f956645dd46dc4607a2b3048d464151",
@@ -9,13 +9,13 @@
     "workspaceRevisionSource": "EXACT_HASH_BOUND_TOURNAMENT_ADMISSION",
     "sourceAuthorityInputPaths": {
       "admission": "docs/reports/workspace-revision-tournament-admission-v1.json",
-      "preflight": ".tmp/review/eg2-workspace-tournament-preflight-20261130.json",
-      "manifest": "docs/reports/workspace-source-snapshots/f3798dd75e92e1eb97eab41b59a2b43b23bcc4844a9b8b828f09ef1e496fdf2e.json"
+      "preflight": ".tmp/review/eg2-workspace-tournament-preflight-fc2769de.json",
+      "manifest": "docs/reports/workspace-source-snapshots/fc2769de60a3d47eae5b03ab8dc5ff9516cce51d15fc1bc1e3eef5ba8c95323c.json"
     }
   },
   "workspaceFrame": {
     "status": "CURRENT_WORKSPACE_FRAME_SELECTED",
-    "selectedWorkspaceRevision": "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
+    "selectedWorkspaceRevision": "sha256:3ca2dcc19ff5a7feb342cebb561d81153259dc6fd4e02fe96ea854f271f2fd6f",
     "selectedSource": "EXACT_HASH_BOUND_TOURNAMENT_ADMISSION",
     "selectedAuthority": true,
     "authorityConflict": false,
@@ -40,32 +40,32 @@
     },
     "inputPaths": {
       "admission": "docs/reports/workspace-revision-tournament-admission-v1.json",
-      "preflight": ".tmp/review/eg2-workspace-tournament-preflight-20261130.json",
-      "manifest": "docs/reports/workspace-source-snapshots/f3798dd75e92e1eb97eab41b59a2b43b23bcc4844a9b8b828f09ef1e496fdf2e.json"
+      "preflight": ".tmp/review/eg2-workspace-tournament-preflight-fc2769de.json",
+      "manifest": "docs/reports/workspace-source-snapshots/fc2769de60a3d47eae5b03ab8dc5ff9516cce51d15fc1bc1e3eef5ba8c95323c.json"
     },
-    "currentWorkspaceRevision": "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
+    "currentWorkspaceRevision": "sha256:3ca2dcc19ff5a7feb342cebb561d81153259dc6fd4e02fe96ea854f271f2fd6f",
     "currentBindingRows": 20726,
-    "historicalWorkspaceRevision": "sha256:2c2654fa42289f63fb764040d7070ba1c9cf5268dca4d998f82d401e3f76d645",
+    "historicalWorkspaceRevision": "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
     "historicalBindingRows": 20726,
     "historicalFrameAmbiguous": false,
     "delta": {
       "scope": "repo:root compared to latest historical atlas_workspace_source_bindings frame",
       "contentDeltaCoverageComplete": false,
       "contentDeltaCoverageNote": "Unmatched rows are coverage gaps, not proof of file addition or removal; the historical table is not a full prior workspace manifest.",
-      "workspaceRevision": "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
-      "expectedRootSourceCount": 31961,
+      "workspaceRevision": "sha256:3ca2dcc19ff5a7feb342cebb561d81153259dc6fd4e02fe96ea854f271f2fd6f",
+      "expectedRootSourceCount": 31962,
       "currentBindingRowCount": 20726,
       "historicalBindingRowCount": 20726,
       "counts": {
         "unchanged": 20726,
         "modified": 0,
-        "unmatchedCurrentSources": 11235,
+        "unmatchedCurrentSources": 11236,
         "historicalOnlyBindings": 0,
         "ambiguous": 0,
         "missingHashes": 0,
         "unqualified": 0,
         "exactCurrentBindings": 20726,
-        "missingCurrentBindings": 11235,
+        "missingCurrentBindings": 11236,
         "currentBindingConflicts": 0,
         "unexpectedCurrentBindings": 0,
         "caseFoldCollisions": 0
@@ -41005,6 +41005,12 @@
         },
         {
           "sourceRef": "scripts/atlas/audit-durable-journal-receipt-v1.test.mjs",
+          "status": "NO_HISTORICAL_BINDING_COVERAGE",
+          "historicalRows": 0,
+          "currentRows": 0
+        },
+        {
+          "sourceRef": "scripts/atlas/audit-eg2-binding-derived-provenance-readonly-v1.mjs",
           "status": "NO_HISTORICAL_BINDING_COVERAGE",
           "historicalRows": 0,
           "currentRows": 0
@@ -191838,11 +191844,11 @@
           "currentRows": 1
         }
       ],
-      "sourceSetChecksum": "sha256:30b0741185b7f97764972d2d02bec8adfc6b486a8ce62ecdac2acc59cb2b226c",
+      "sourceSetChecksum": "sha256:3eec97211bfda40eb05e5a8dc9f3ffc8b8fb413cbce9504d3e304ce26d8ec71d",
       "currentWorkspaceAuthorityEstablished": false,
       "canonicalAuthority": false,
       "writesPerformed": false,
-      "historicalWorkspaceRevision": "sha256:2c2654fa42289f63fb764040d7070ba1c9cf5268dca4d998f82d401e3f76d645",
+      "historicalWorkspaceRevision": "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
       "historicalFrameAmbiguous": false
     },
     "canonicalAuthority": false,
@@ -191864,12 +191870,13 @@
   ],
   "counts": {
     "cohortRows": 52,
-    "currentWorkspaceRevision": "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
+    "currentWorkspaceRevision": "sha256:3ca2dcc19ff5a7feb342cebb561d81153259dc6fd4e02fe96ea854f271f2fd6f",
     "liveBindingWorkspaceRevisions": [
       "sha256:09e1d40886a982f66a17ec1e068774559d12f012dde412228d909dca49247590",
       "sha256:23413763d52c94ecf5e4566edbfbe283505e048aafe7f2b7a417dc55c74492e5",
       "sha256:2c2654fa42289f63fb764040d7070ba1c9cf5268dca4d998f82d401e3f76d645",
       "sha256:322ed1a6f8ffc52576314fde9a33afd1faba015c3fc8cd60609052c5ca2dfbaf",
+      "sha256:3ca2dcc19ff5a7feb342cebb561d81153259dc6fd4e02fe96ea854f271f2fd6f",
       "sha256:55edaaadab0cef724593287c7c908dad6cdc1b25039a752a6b5dab2c0c44fac9",
       "sha256:5a41707aab2cd2c749546a95a0c88397fbb049286be1342fbfacb1c56fd8f17e",
       "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
@@ -192470,5 +192477,5 @@
   "qdrantWrites": false,
   "status": "WORKSPACE_REVISION_SOURCE_MISMATCH",
   "nextGate": "CURRENT_SOURCE_AUTHORITY_RECONCILIATION_REQUIRED",
-  "reportChecksum": "b56140c0318b9bc3e6cf1535d19e8ca43ddf6950da22e5ccc13ce4d64cc3c17a"
+  "reportChecksum": "4aff939b7e7d9adc70d656e04fe727de0865f3f5c104cee1dd581501c797e1a2"
 }

@@ -128,3 +128,26 @@ describe('PacketValidatorV1 (proof gate item 7.4)', () => {
 		expect(result.valid).toBe(true);
 	});
 });
+
+describe('sealing mode requires resolved bytes', () => {
+	it('default (non-sealing) still skips byte checks when no buffer is supplied', () => {
+		const { plan } = buildWellFormedPlanAndBuffer();
+		const result = validatePacketAssemblyPlanV1(plan, { sealing: false });
+		expect(result.failures).not.toContain('MISSING_RESOLVED_BUFFER');
+		expect(result.valid).toBe(true);
+	});
+
+	it('sealing without a resolved buffer fails MISSING_RESOLVED_BUFFER', () => {
+		const { plan } = buildWellFormedPlanAndBuffer();
+		const result = validatePacketAssemblyPlanV1(plan, { sealing: true });
+		expect(result.valid).toBe(false);
+		expect(result.failures).toContain('MISSING_RESOLVED_BUFFER');
+	});
+
+	it('sealing with a well-formed resolved buffer passes', () => {
+		const { plan, buffer } = buildWellFormedPlanAndBuffer();
+		const result = validatePacketAssemblyPlanV1(plan, { sealing: true, resolvedBuffer: buffer });
+		expect(result.failures).not.toContain('MISSING_RESOLVED_BUFFER');
+		expect(result.valid).toBe(true);
+	});
+});

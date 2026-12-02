@@ -1,27 +1,27 @@
 {
   "schema": "atlas.graphify-source-population-delta.v1",
-  "generatedAt": "2026-09-10T18:03:52.554Z",
+  "generatedAt": "2026-12-02T03:20:31.778Z",
   "mode": "READ_ONLY",
   "status": "NESTED_REPOSITORY_BINDING_MISMATCH",
   "proofLevel": "PARTIAL_PROVEN",
   "authority": false,
   "writesPerformed": false,
   "datastoreWritesPerformed": false,
-  "snapshotPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\5700bc8d33b8f81110604d6ef74b304772019e7b85fdd9314e25198b9e96dc45.json",
+  "snapshotPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\fc2769de60a3d47eae5b03ab8dc5ff9516cce51d15fc1bc1e3eef5ba8c95323c.json",
   "originPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\graphify-lifecycle-entrypoint-v1.json",
-  "snapshotRevision": "sha256:5700bc8d33b8f81110604d6ef74b304772019e7b85fdd9314e25198b9e96dc45",
-  "originWorkspaceRevision": "sha256:111014eef3418c67a4808aa5e0e1924fec1485a9cf0dafc0b5952f5fdb2fbea5",
+  "snapshotRevision": "sha256:fc2769de60a3d47eae5b03ab8dc5ff9516cce51d15fc1bc1e3eef5ba8c95323c",
+  "originWorkspaceRevision": "sha256:1c7fed613ecccb4cd1bb92640e23da841354141d089f4d4749ff59b6a2c5ca78",
   "counts": {
-    "snapshot": 25267,
-    "origin": 24176,
-    "onlySnapshot": 1091,
-    "onlyOrigin": 0,
-    "nestedOnlySnapshot": 1086
+    "snapshot": 33042,
+    "origin": 24181,
+    "onlySnapshot": 8880,
+    "onlyOrigin": 19,
+    "nestedOnlySnapshot": 1080
   },
   "classification": {
-    "nestedRepositoryOnly": 1086,
-    "rootPolicyDifference": 5,
-    "unknown": 0
+    "nestedRepositoryOnly": 1080,
+    "rootPolicyDifference": 7800,
+    "unknown": 19
   },
   "samples": {
     "onlySnapshot": [
@@ -51,7 +51,27 @@
       "repo:claude-mem:SECURITY.md",
       "repo:claude-mem:WARP.md"
     ],
-    "onlyOrigin": []
+    "onlyOrigin": [
+      "repo:root:$lib/utils/file-reader.ts",
+      "repo:root:models/gemma3-client-onnx/LLMS.md",
+      "repo:root:models/gemma3-client-onnx/added_tokens.json",
+      "repo:root:models/gemma3-client-onnx/model_info.json",
+      "repo:root:models/gemma3-client-onnx/special_tokens_map.json",
+      "repo:root:models/gemma3-client-onnx/tokenizer_config.json",
+      "repo:root:models/gemma4-e2b-rotorquant-iq4xs/README.md",
+      "repo:root:models/hfor/ornith-tokenizer_config.json",
+      "repo:root:scripts/atlas/index-engine.ts",
+      "repo:root:scripts/batch_repair_chat.py",
+      "repo:root:sveltekit-frontend/docs/atlas-index/codebase-atlas.json",
+      "repo:root:sveltekit-frontend/src/routes/(app)/admin/all-routes/$types.d.ts",
+      "repo:root:sveltekit-frontend/src/routes/(app)/admin/dev-tools/+page.ts",
+      "repo:root:sveltekit-frontend/src/routes/(app)/analysis-center/+page.ts",
+      "repo:root:sveltekit-frontend/src/routes/api/agent/trace/%5BtraceId%5D/+server.ts",
+      "repo:root:sveltekit-frontend/temp_upload.svelte",
+      "repo:root:sveltekit-frontend/test-errors-validation.svelte",
+      "repo:root:sveltekit-frontend/test-errors.svelte",
+      "repo:root:sveltekit-frontend/tests/routes/auto/sveltekit-frontend/src/routes/api/agent/trace/%5BtraceId%5D.test.ts"
+    ]
   },
   "firstBlockingInvariant": "GRAPHIFY_ORIGIN_DOES_NOT_COVER_SNAPSHOT_POPULATION",
   "nextGate": "NESTED-REPOSITORY-SOURCE-BINDING-01",

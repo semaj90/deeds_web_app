@@ -1,6 +1,6 @@
 {
   "schema": "atlas.arrow-mmap-nb-logreg-xgboost-pytorch-symbol-receipt.v1",
-  "generatedAt": "2026-11-22T17:04:42.203149+00:00",
+  "generatedAt": "2026-12-02T05:46:47.817383+00:00",
   "authority": "SHADOW_DIAGNOSTIC_ONLY",
   "canonicalAuthority": false,
   "writesPerformed": false,
@@ -175,5 +175,5 @@
       "xgbProb": 0.03612
     }
   ],
-  "receiptChecksum": "sha256:5daac3632b05e2bbd974d51bb29a484d7dcb15b876fabcf38b66b32b55d25cf9"
+  "receiptChecksum": "sha256:116f0b73b9fc0a081ed5e529a6ba12539e196c3ee7d070ba64168c1e54569662"
 }

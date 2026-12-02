@@ -1,6 +1,6 @@
 {
   "schema": "atlas.dag-prefill-bitfrost-ace-synthesis-proof.v1",
-  "generatedAt": "2026-11-08T07:37:22.257Z",
+  "generatedAt": "2026-12-02T02:22:26.887Z",
   "canonicalAuthority": false,
   "writesPerformed": false,
   "dagPrefillParameters": {
@@ -27,7 +27,7 @@
     ]
   },
   "acePacket": {
-    "acePacketId": "ace:packet:synthesis_dag_1794123440463",
+    "acePacketId": "ace:packet:synthesis_dag_1796178146854",
     "sourceRef": "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md#P5-GAP",
     "ConceptID": "concept:openspec:GAP-P5",
     "ConfidenceScore": 0.874,
@@ -37,16 +37,15 @@
   "valkeyIntegration": {
     "host": "127.0.0.1",
     "port": 6379,
-    "packetKey": "ace:packet:synthesis_dag_1794123440463",
+    "packetKey": "ace:packet:synthesis_dag_1796178146854",
     "ttlSeconds": 3600,
     "readbackVerified": true,
     "forbiddenTensorsPersisted": false,
     "zeroPersistentStateAfterCleanup": true
   },
   "synthesisProbe": {
-    "mode": "LIVE_ORNITH_8090",
-    "model": "ornith-1.5-9b",
-    "content": "I notice this message appears to be a structured task packet, but I don't have any context about what \"GAP-P5\" refers to, what the task objective is, or what the ACE Packet system is.\n\nCould you help "
+    "mode": "OFFLINE_FALLBACK",
+    "reason": "fetch failed"
   },
   "status": "PASS"
 }

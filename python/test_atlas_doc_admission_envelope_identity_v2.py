@@ -60,7 +60,7 @@ def _envelope_for(tmp_path: Path, identity_version: str) -> dict:
     }
     (raw_dir / "page.json").write_text(json.dumps(receipt), encoding="utf-8")
     (raw_dir / "page.md").write_text(text, encoding="utf-8")
-    manifest = SimpleNamespace(manifest_revision="manifest-r1", sources=(source,))
+    manifest = SimpleNamespace(manifest_revision="manifest-r1", output_root=".", sources=(source,))
     coords = {"sources": {"pgvector": {"authorityClass": "OFFICIAL_PRIMARY", "urlOverrides": {}}}}
     envelopes, _summary = builder.build(manifest, coords)
     assert len(envelopes) == 1
