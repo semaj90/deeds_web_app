@@ -37,7 +37,7 @@ import { createHash } from 'crypto';
 // left open (dynamic per registered tool) — the gateway's own dispatch layer
 // validates per-tool parameters.
 const agentRpcRequestSchema = z.object({
-  jsonrpc: z.string().optional(),
+  jsonrpc: z.literal('2.0'),
   method: z.string().min(1),
   params: z.record(z.string(), z.unknown()).optional(),
   id: z.union([z.string(), z.number(), z.null()]).optional(),
@@ -79,10 +79,18 @@ export const POST: RequestHandler = async (event) => {
 
   const parsed = agentRpcRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
+    const version = rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
+      ? (rawBody as Record<string, unknown>).jsonrpc
+      : undefined;
+    const invalidVersion = version !== '2.0';
     return Response.json(
       {
         jsonrpc: '2.0',
-        error: { code: -32602, message: 'Invalid params', data: parsed.error.issues },
+        error: {
+          code: invalidVersion ? -32600 : -32602,
+          message: invalidVersion ? 'Invalid Request' : 'Invalid params',
+          data: parsed.error.issues,
+        },
         id: (rawBody as { id?: string | number | null })?.id ?? null,
       },
       { status: 400 }

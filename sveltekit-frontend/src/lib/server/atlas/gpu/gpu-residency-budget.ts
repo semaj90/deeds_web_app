@@ -64,6 +64,7 @@ export type GpuResidencyExecutorV1 =
   | 'pytorch_cuda'
   | 'cuvs'
   | 'tensorrt_rtx'
+  | 'cutile'
   | 'directml'
   | 'webgpu'
   | 'llm_runtime';

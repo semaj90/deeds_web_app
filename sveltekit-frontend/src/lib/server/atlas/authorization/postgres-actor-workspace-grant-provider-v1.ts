@@ -28,6 +28,8 @@ interface GrantRowV1 extends Record<string, unknown> {
 	issued_at: unknown;
 	expires_at: unknown;
 	revoked_at: unknown;
+	task_id: unknown;
+	operation_scope: unknown;
 }
 
 function requiredText(value: unknown, field: string): string {
@@ -48,7 +50,19 @@ function stringArray(value: unknown): string[] {
 	return [...new Set(value)];
 }
 
+// General workspace grants must not consume a task/operation-specific grant.
+// Require explicit NULLs: omitted columns or malformed adapters are not proof of scope.
+function assertGeneralGrantScopeV1(row: { task_id?: unknown; operation_scope?: unknown }): void {
+	if (row.task_id !== null || row.operation_scope !== null) {
+		throw new Error('GRANT_SCOPE_NOT_GENERAL');
+	}
+}
+
 function mapGrantRowV1(row: GrantRowV1, nowMs: number): ActorWorkspaceGrantV1 {
+	assertGeneralGrantScopeV1(row);
+	if (row.status !== 'GRANTED' && row.status !== 'DENIED') {
+		throw new Error('GRANT_ROW_INVALID:status');
+	}
 	const issuedAt = timestamp(row.issued_at, 'issued_at');
 	const expiresAt = row.expires_at == null ? undefined : timestamp(row.expires_at, 'expires_at');
 	const revoked = row.revoked_at != null;
@@ -83,7 +97,10 @@ function mapGrantRowV1(row: GrantRowV1, nowMs: number): ActorWorkspaceGrantV1 {
 }
 
 /**
- * Read-only grant resolver. It never caches grants, so revocation and expiry
+ * Read-only general grant resolver. Scoped task/operation grants require their own
+ * existing authority owner; they are never treated as general workspace access.
+ * Requires the task_id/operation_scope migration; missing columns fail closed.
+ * It never caches grants, so revocation and expiry
  * changes are observed on the next authorization check. Missing tables,
  * malformed rows, and query failures throw for the caller to fail closed.
  */
@@ -101,9 +118,10 @@ export class PostgresActorWorkspaceGrantProviderV1 implements ActorWorkspaceGran
 		const result = await this.#db.query(
 			`SELECT actor_id, actor_type, tenant_id, workspace_id, workspace_revision,
 			        repository_id, permitted_source_refs, grant_revision, status,
-			        issued_at, expires_at, revoked_at
+			        issued_at, expires_at, revoked_at, task_id, operation_scope
 			 FROM ${POSTGRES_ACTOR_WORKSPACE_SOURCE_GRANTS_TABLE_V1}
 			 WHERE actor_id = $1 AND workspace_id = $2 AND repository_id = $3
+			   AND task_id IS NULL AND operation_scope IS NULL
 			 ORDER BY issued_at DESC, grant_id DESC
 			 LIMIT 1`,
 			[actorId, workspaceId, repositoryId],
@@ -114,27 +132,33 @@ export class PostgresActorWorkspaceGrantProviderV1 implements ActorWorkspaceGran
 
 	async isRevoked(grantRevision: string, actorId: string): Promise<boolean> {
 		const result = await this.#db.query(
-			`SELECT revoked_at
+			`SELECT revoked_at, task_id, operation_scope
 			 FROM ${POSTGRES_ACTOR_WORKSPACE_SOURCE_GRANTS_TABLE_V1}
 			 WHERE grant_revision = $1 AND actor_id = $2
+			   AND task_id IS NULL AND operation_scope IS NULL
 			 LIMIT 1`,
 			[grantRevision, actorId],
 		);
-		const row = result.rows[0] as { revoked_at?: unknown } | undefined;
-		return !row || row.revoked_at != null;
+		const row = result.rows[0] as { revoked_at?: unknown; task_id?: unknown; operation_scope?: unknown } | undefined;
+		if (!row) return true;
+		assertGeneralGrantScopeV1(row);
+		return row.revoked_at !== null;
 	}
 
 	async getLatestGrantRevision(actorId: string, workspaceId: string, repositoryId: string): Promise<string | null> {
 		const result = await this.#db.query(
-			`SELECT grant_revision
+			`SELECT grant_revision, task_id, operation_scope
 			 FROM ${POSTGRES_ACTOR_WORKSPACE_SOURCE_GRANTS_TABLE_V1}
 			 WHERE actor_id = $1 AND workspace_id = $2 AND repository_id = $3
+			   AND task_id IS NULL AND operation_scope IS NULL
 			 ORDER BY issued_at DESC, grant_id DESC
 			 LIMIT 1`,
 			[actorId, workspaceId, repositoryId],
 		);
-		const row = result.rows[0] as { grant_revision?: unknown } | undefined;
-		return row ? requiredText(row.grant_revision, 'grant_revision') : null;
+		const row = result.rows[0] as { grant_revision?: unknown; task_id?: unknown; operation_scope?: unknown } | undefined;
+		if (!row) return null;
+		assertGeneralGrantScopeV1(row);
+		return requiredText(row.grant_revision, 'grant_revision');
 	}
 
 	async getGrantsForWorkspaceRevision(
@@ -146,14 +170,15 @@ export class PostgresActorWorkspaceGrantProviderV1 implements ActorWorkspaceGran
 			`WITH latest AS (
 			  SELECT DISTINCT ON (repository_id) actor_id, actor_type, tenant_id, workspace_id,
 			         workspace_revision, repository_id, permitted_source_refs, grant_revision,
-			         status, issued_at, expires_at, revoked_at, grant_id
+			         status, issued_at, expires_at, revoked_at, grant_id, task_id, operation_scope
 			  FROM ${POSTGRES_ACTOR_WORKSPACE_SOURCE_GRANTS_TABLE_V1}
 			  WHERE actor_id = $1 AND workspace_id = $2 AND workspace_revision = $3
+			    AND task_id IS NULL AND operation_scope IS NULL
 			  ORDER BY repository_id, issued_at DESC, grant_id DESC
 			)
 			SELECT actor_id, actor_type, tenant_id, workspace_id, workspace_revision,
 			       repository_id, permitted_source_refs, grant_revision, status,
-			       issued_at, expires_at, revoked_at
+			       issued_at, expires_at, revoked_at, task_id, operation_scope
 			FROM latest
 			ORDER BY repository_id`,
 			[actorId, workspaceId, workspaceRevision],

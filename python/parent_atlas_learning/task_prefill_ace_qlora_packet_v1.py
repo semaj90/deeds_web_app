@@ -20,6 +20,8 @@ _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _UNSUPERVISED_FIELDS = {
     "clusterId", "clusterRevision", "topicIds", "domainId",
     "domainModelRevision", "pagerankScore", "prefillScore",
+    "eg2ModelId", "eg2PromptRevision", "eg2RepresentationId",
+    "eg2FileDocumentKey", "oboConceptIds", "oboOntologyRevision",
 }
 
 
@@ -42,9 +44,9 @@ def _feature_map(value: Mapping[str, Any] | None) -> dict[str, Any]:
         if key in {"pagerankScore", "prefillScore"}:
             if isinstance(item, bool) or not isinstance(item, (int, float)) or not math.isfinite(float(item)):
                 raise ValueError(f"INVALID_NUMERIC_FEATURE:{key}")
-        elif key == "topicIds":
+        elif key in {"topicIds", "oboConceptIds"}:
             if not isinstance(item, list) or len(item) > 32 or any(not isinstance(v, str) or not v.strip() for v in item):
-                raise ValueError("INVALID_TOPIC_IDS")
+                raise ValueError("INVALID_TOPIC_IDS" if key == "topicIds" else "INVALID_OBO_CONCEPT_IDS")
         elif not isinstance(item, str) or not item.strip():
             raise ValueError(f"INVALID_UNSUPERVISED_FEATURE:{key}")
     return features

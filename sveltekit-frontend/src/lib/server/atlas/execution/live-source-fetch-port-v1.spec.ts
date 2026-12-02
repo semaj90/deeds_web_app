@@ -51,6 +51,23 @@ describe('LiveSourceFetchPortV1', () => {
     expect(port.readBytes('non/existent/path/never_created_12345.ts')).toBeNull();
   });
 
+  it('enforces a bounded read under one explicitly configured repository root', () => {
+    const tempRoot = mkdtempSync(join(tmpdir(), 'atlas-source-fetch-bound-'));
+    writeFileSync(join(tempRoot, 'large.ts'), '0123456789');
+    try {
+      const port = new LiveSourceFetchPortV1({ baseDirectories: [tempRoot], maxBytes: 8 });
+      expect(port.readBytes('large.ts')).toBeNull();
+      expect(port.readBytes('package.json')).toBeNull();
+    } finally {
+      rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects invalid source byte ceilings', () => {
+    expect(() => new LiveSourceFetchPortV1({ maxBytes: 0 })).toThrow('LIVE_SOURCE_FETCH_MAX_BYTES_INVALID');
+    expect(() => new LiveSourceFetchPortV1({ maxBytes: Number.POSITIVE_INFINITY })).toThrow('LIVE_SOURCE_FETCH_MAX_BYTES_INVALID');
+  });
+
   it('qualifies live source bytes and exact spans end-to-end with resolveTopKEvidenceV1', () => {
     const portInstance = new LiveSourceFetchPortV1({
       spanResolver: (candidate) => {

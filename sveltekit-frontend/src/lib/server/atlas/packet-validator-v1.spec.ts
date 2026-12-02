@@ -144,10 +144,40 @@ describe('sealing mode requires resolved bytes', () => {
 		expect(result.failures).toContain('MISSING_RESOLVED_BUFFER');
 	});
 
-	it('sealing with a well-formed resolved buffer passes', () => {
+  it('sealing with bytes but no independent revision, ordinal, or representation expectations fails closed', () => {
 		const { plan, buffer } = buildWellFormedPlanAndBuffer();
 		const result = validatePacketAssemblyPlanV1(plan, { sealing: true, resolvedBuffer: buffer });
 		expect(result.failures).not.toContain('MISSING_RESOLVED_BUFFER');
-		expect(result.valid).toBe(true);
+    expect(result.valid).toBe(false);
+    expect(result.failures).toContain('REVISION_MISMATCH');
+    expect(result.failures).toContain('ORDINAL_MAP_MISMATCH');
+    expect(result.failures).toContain('MISSING_REQUIRED_REPRESENTATION');
+  });
+
+  it('sealing passes only when bytes and caller-owned lineage expectations are present', () => {
+    const { plan, buffer } = buildWellFormedPlanAndBuffer();
+    const result = validatePacketAssemblyPlanV1(plan, {
+      sealing: true,
+      resolvedBuffer: buffer,
+      expectedRevisions: { 'pkt-a': 'rev-1' },
+      expectedOrdinalMap: [0, 1, 2],
+      actualOrdinalMap: [0, 1, 2],
+      requiredRepresentations: ['feat', 'src'],
+    });
+    expect(result).toEqual({ valid: true, failures: [] });
 	});
+
+  it('sealing rejects duplicate or non-integer ordinal bindings', () => {
+    const { plan, buffer } = buildWellFormedPlanAndBuffer();
+    const result = validatePacketAssemblyPlanV1(plan, {
+      sealing: true,
+      resolvedBuffer: buffer,
+      expectedRevisions: { 'pkt-a': 'rev-1' },
+      expectedOrdinalMap: [0, 1, 1],
+      actualOrdinalMap: [0, 1, 1.5],
+      requiredRepresentations: ['feat', 'src'],
+    });
+    expect(result.valid).toBe(false);
+    expect(result.failures).toContain('ORDINAL_MAP_MISMATCH');
+  });
 });

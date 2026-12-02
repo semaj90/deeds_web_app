@@ -189,3 +189,31 @@ def test_unsupervised_scores_cannot_be_injected_as_training_labels_and_packet_ta
     assert not verify_task_prefill_ace_qlora_packet_v1(packet)
     with pytest.raises(ValueError, match="TASK_PREFILL_PACKET_CHECKSUM_OR_STATUS_INVALID"):
         make_human_reviewed_qlora_sample_v1(packet, candidate_packet_key=candidate_key, grade=3, reviewer_id="reviewer:one")
+
+
+def test_qlora_packet_preserves_eg2_file_document_kv_and_obo_taxonomy_metadata():
+    packet, context, rows = _fixture()
+    enriched = build_task_prefill_ace_qlora_packet_v1(
+        task_id="task-search-42",
+        query="How does search verify evidence?",
+        concept_id="atlas:retrieval",
+        instruction="Review evidence",
+        context_manifest=context,
+        readback_rows=rows,
+        unsupervised_features_by_source={
+            "python/search.py": {
+                "eg2ModelId": "google/embeddinggemma-2",
+                "eg2PromptRevision": "embeddinggemma2.corpus-document.path-title-512.v1",
+                "eg2RepresentationId": "semantic_768_eg2_trt_rtx_v1",
+                "eg2FileDocumentKey": "title: python/search.py | text: search_admitted_chunks",
+                "oboConceptIds": ["ATLAS:0001", "ATLAS:0007"],
+                "oboOntologyRevision": "atlas-domain-and-language-terms-v1",
+            }
+        },
+        created_at="2026-12-02T09:56:00Z",
+    )
+    assert verify_task_prefill_ace_qlora_packet_v1(enriched)
+    hints = enriched["acePackets"][0]["unsupervisedFeatures"]
+    assert hints["eg2ModelId"] == "google/embeddinggemma-2"
+    assert hints["eg2RepresentationId"] == "semantic_768_eg2_trt_rtx_v1"
+    assert hints["oboConceptIds"] == ["ATLAS:0001", "ATLAS:0007"]

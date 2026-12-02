@@ -1948,6 +1948,10 @@ Permanent rules only. Phase status, receipts, and implementation tasks live in t
 - Statuses CREATED, WIRED, PARTIAL, PROVEN, BLOCKED, and DONE are distinct.
 - A passing unit test, an existing source file, a checked OpenSpec task, or a healthy service does not prove end-to-end integration.
 - Each completed gate needs its authoritative owner, the exact test command, a revision-qualified input, an output receipt, and independent readback.
+- For Parent Atlas batch-error-fix, keep the route fail-closed until a server-resolved actor/workspace/repository/source grant, current graph snapshot, admitted representation buffer, matching KMeans/SOM assignment artifact, exact source-byte readback, and trusted execution-receipt verifier are all wired. Admin role alone is not source permission.
+- Caller-provided buffers, provenance descriptors, HMM scores, Vitest events, and TaskAttemptReceiptV1 records are not independent proof. Permit zero-valued measured cluster/BMU IDs only when bound to the verified assignment artifact; never fill missing values with zero.
+- HMM routing stays NOT_EVALUATED until revision-bound measured observations are available. Use only deterministic blocker recommendations in the meantime; do not synthesize policy scores or posterior probabilities.
+- `scripts/atlas/gan-validation-hook.mjs` and `.claude/hooks/gan-validation-gate.mjs` are advisory reports. They may flag unsupported `[x]` claims but never authorize, block a protected write, or mark a task DONE.
 - Keep OpenSpec phase IDs distinct from legacy phase numbering.
 - Do not overwrite unrelated uncommitted worktree changes.
 
