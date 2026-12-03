@@ -27,10 +27,20 @@ async function callMcpTool(name, args) {
 }
 
 try {
+  const representationId = process.env.ATLAS_RETRIEVAL_REPRESENTATION_ID ?? 'eg2_768';
+  const admittedWorkspaceRevision =
+    process.env.ATLAS_ADMITTED_WORKSPACE_REVISION ??
+    'sha256:4c0a2ce6d7eb4b234618e0a05f1a8c80d5ce6071406e5c068b65ed5aa12ebce0';
+  const semanticRepresentationRevision =
+    process.env.ATLAS_SEMANTIC_REPRESENTATION_REVISION ?? 'semantic_768_eg2_trt_rtx_v1';
+
   const retrievalResult = await callMcpTool('atlas.query', {
     query: 'Parent Atlas source-byte reader and profile provenance owners',
     limit: 3,
     intent: ['api_surface', 'dependencies', 'retrieval_role'],
+    representationId,
+    admittedWorkspaceRevision,
+    semanticRepresentationRevision,
   });
   const retrievalText = extractMcpTextV1(retrievalResult);
   const retrievalHits = JSON.parse(retrievalText);

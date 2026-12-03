@@ -9081,7 +9081,11 @@ server.registerTool(
 // is negligible for the tool-call workload; correct fix is per-request McpServer
 // (factor the 3,387 lines of registrations into buildServer()) — tracked as
 // follow-up.
-let mcpQueueTail: Promise<void> = Promise.resolve();
+import { createBoundedMcpQueueV1, createMcpTransportLoggerV1 } from './mcp-transport-observability-v1.js';
+
+const mcpTransportQueue = createBoundedMcpQueueV1({ maxDepth: 64, requestTimeoutMs: 30_000 });
+const mcpTransportLogger = createMcpTransportLoggerV1({ summaryIntervalMs: 30_000 });
+
 const nodeServer = http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     const [postgres, redis] = await Promise.all([probePostgres(), probeRedis()]);
@@ -9091,9 +9095,10 @@ const nodeServer = http.createServer(async (req, res) => {
       redis: redis.ok,
       langgraph: LANGGRAPH_ENABLED ? (langgraphBridge !== null ? 'enabled' : 'failed') : 'disabled',
     };
+    const quarantine = mcpTransportQueue.getQuarantineState();
     // Core TRACE health does NOT depend on LangGraph being enabled
-    // Only degrade if postgres or redis fail
-    const degraded = !postgres.ok || !redis.ok;
+    // Degrade if postgres, redis, or shared MCP transport quarantine fail
+    const degraded = !postgres.ok || !redis.ok || quarantine.quarantined;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -9127,10 +9132,54 @@ const nodeServer = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ error: 'Stateless transport: use POST /mcp for all requests' }));
     return;
   }
-  // Serialize: each request waits for the previous one to finish + close.
-  const myTurn = mcpQueueTail.then(() => handleMcp(req, res));
-  mcpQueueTail = myTurn.catch(() => {}); // never let a rejection break the chain
-  await myTurn;
+  // Serialize via bounded queue with deadline, disconnect cancellation & overload protection (P2/P3).
+  const reqAbort = new AbortController();
+  const onResClose = () => {
+    if (!res.writableEnded && !res.writableFinished) {
+      reqAbort.abort(new Error('MCP_CLIENT_DISCONNECTED'));
+    }
+  };
+  res.on('close', onResClose);
+
+  let queued;
+  try {
+    queued = await mcpTransportQueue.enqueue((signal) => handleMcp(req, res, signal), {
+      signal: reqAbort.signal,
+    });
+  } finally {
+    res.off('close', onResClose);
+  }
+
+  if (!queued.ok) {
+    if (queued.code === 'QUEUE_OVERLOAD' && !res.headersSent) {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '1' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32005, message: queued.error }, id: null }));
+    } else if (queued.code === 'REQUEST_TIMEOUT' && !res.headersSent) {
+      res.writeHead(504, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32004, message: queued.error }, id: null }));
+    } else if ((queued.code === 'QUEUE_SHUTTING_DOWN' || queued.code === 'TRANSPORT_QUARANTINED') && !res.headersSent) {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '1' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32005, message: queued.error }, id: null }));
+    }
+    mcpTransportLogger.recordError(queued.code, queued.error);
+  } else {
+    if (res.statusCode >= 400) {
+      mcpTransportQueue.recordRpcOutcome({
+        isRpcError: true,
+        errorCode: res.statusCode,
+        errorMessage: `HTTP_${res.statusCode}`,
+      });
+    }
+    mcpTransportLogger.recordRequest({
+      method: req.method ?? 'POST',
+      url: req.url ?? '/mcp',
+      userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : 'unknown',
+      status: res.statusCode || 200,
+      waitMs: queued.waitMs,
+      execMs: queued.execMs,
+      metrics: mcpTransportQueue.snapshot(),
+    });
+  }
 });
 
 function normalizeCompatAcceptHeader(req: http.IncomingMessage) {
@@ -9166,25 +9215,20 @@ function normalizeCompatAcceptHeader(req: http.IncomingMessage) {
   }
 }
 
-async function handleMcp(req: http.IncomingMessage, res: http.ServerResponse) {
+async function handleMcp(req: http.IncomingMessage, res: http.ServerResponse, signal?: AbortSignal) {
   normalizeCompatAcceptHeader(req);
-
-  // Lightweight request logging to help diagnose malformed probes (OpenCode, curl, PowerShell)
-  try {
-    const remote = (req.socket && (req.socket.remoteAddress || req.socket.remotePort)) || 'unknown';
-    console.debug('[MCP incoming]', req.method, req.url, 'from', remote);
-    // Log relevant headers that affect transport handling (keep output small)
-    const interesting = ['content-type', 'accept', 'user-agent', 'content-length'];
-    for (const h of interesting) {
-      if (req.headers[h]) console.debug('[MCP hdr]', h + ':', req.headers[h]);
-    }
-  } catch (e) {
-    console.warn('[MCP incoming] header-log failed', e?.message || e);
-  }
 
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   (transport as any).onerror = (e: any) =>
     console.error('[MCP transport.onerror]', e?.message || e);
+  const onAbort = () => {
+    Promise.resolve((transport as any).close?.()).catch(() => {});
+  };
+  if (signal?.aborted) {
+    onAbort();
+    return;
+  }
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     await server.connect(transport);
     await transport.handleRequest(req, res);
@@ -9213,6 +9257,7 @@ async function handleMcp(req: http.IncomingMessage, res: http.ServerResponse) {
         }
     }
     } finally {
+      signal?.removeEventListener('abort', onAbort);
       try {
         await server.close();
       } catch (err) {
