@@ -149,6 +149,46 @@ export function buildEmbeddingGemmaTaskRepresentationLineageV1(input: {
   };
 }
 
+export interface EmbeddingGemma2TaskRepresentationLineageV1 {
+  schema: 'atlas.embeddinggemma2-task-representation-lineage.v1';
+  modelId: typeof EMBEDDINGGEMMA2_BASE_MODEL_ID;
+  modelRevision: string;
+  mode: EmbeddingGemmaTaskModeV1;
+  promptRevision: string;
+  nativeDimension: typeof EMBEDDINGGEMMA_NATIVE_DIMENSION;
+  outputDimension: EmbeddingGemmaMrlDimension;
+  representationId: string;
+  representationRevision: string;
+  projectionMethod: 'native-l2' | 'mrl-prefix-l2-renorm';
+  persistenceAuthority: 'SEPARATE_CONTRACT';
+}
+
+export function buildEmbeddingGemma2TaskRepresentationLineageV1(input: {
+  mode: EmbeddingGemmaTaskModeV1;
+  dimension: EmbeddingGemmaMrlDimension;
+  modelRevision: string;
+  representationRevision: string;
+  promptRevision?: string;
+}): EmbeddingGemma2TaskRepresentationLineageV1 {
+  if (!input.modelRevision.trim()) throw new Error('EMBEDDINGGEMMA2_MODEL_REVISION_REQUIRED');
+  if (!input.representationRevision.trim()) throw new Error('EMBEDDINGGEMMA2_REPRESENTATION_REVISION_REQUIRED');
+  const promptRevision = (input.promptRevision ?? EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1).trim();
+  if (!promptRevision) throw new Error('EMBEDDINGGEMMA2_PROMPT_REVISION_REQUIRED');
+  return {
+    schema: 'atlas.embeddinggemma2-task-representation-lineage.v1',
+    modelId: EMBEDDINGGEMMA2_BASE_MODEL_ID,
+    modelRevision: input.modelRevision,
+    mode: input.mode,
+    promptRevision,
+    nativeDimension: EMBEDDINGGEMMA_NATIVE_DIMENSION,
+    outputDimension: input.dimension,
+    representationId: `eg2_${embeddingGemmaTaskRepresentationIdV1(input.mode, input.dimension)}`,
+    representationRevision: input.representationRevision,
+    projectionMethod: input.dimension === 768 ? 'native-l2' : 'mrl-prefix-l2-renorm',
+    persistenceAuthority: 'SEPARATE_CONTRACT',
+  };
+}
+
 export function buildEmbeddingCacheIdentityV1(input: {
   modelRevision: string;
   artifactChecksum: string;

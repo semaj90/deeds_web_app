@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const SOURCE_INVENTORY_HYGIENE_POLICY_REVISION =
-  'atlas.canonical-source-inventory-hygiene-policy.2026-10-12.v2' as const;
+  'atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3' as const;
 
 export type SourceInventoryClassification =
   | 'CANONICAL_SOURCE'
@@ -96,6 +96,8 @@ function looksLikeBuildOutput(path: string): boolean {
     'target',
     'dist',
     'build',
+    'build-x64-cuda',
+    'CMakeFiles',
     'coverage',
     '.svelte-kit',
     '.vite',

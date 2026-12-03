@@ -7,7 +7,11 @@ import { materializeCandidateFeatureSnapshot } from '../features/candidate-featu
 import { materializeCandidateFeatureColumnar, CANDIDATE_SCALAR_FEATURES } from '../features/candidate-feature-columnar-v1.js';
 import { buildCandidateOrdinalBitsetSelectionV1 } from '../features/candidate-ordinal-bitset-selection-v1.js';
 import { TILE_CHANNEL_CANONICAL_INDEX } from './atlas-feature-matrix-4x6-v1.js';
-import { executeSearchRuntimeWithComputeBridgeV1 } from './search-runtime-compute-bridge-v1.js';
+import { createHash } from 'node:crypto';
+import {
+  buildComputeBridgeEvidenceBriefV1,
+  executeSearchRuntimeWithComputeBridgeV1,
+} from './search-runtime-compute-bridge-v1.js';
 
 function fixtureFeatureArtifact(ordinalMap: SearchRuntimeTopKCallerInputV1['ordinalMap'], snapshot: SearchRuntimeTopKCallerInputV1['snapshot']) {
   return {
@@ -200,6 +204,47 @@ describe('SearchRuntime Top-K Caller (v1)', () => {
     expect(tampered.packetValidation?.failures).toContain('MISSING_RESOLVED_BUFFER');
     expect(tampered.descriptors).toEqual([]);
     expect(tampered.descriptorEnvelopes).toEqual([]);
+
+    const spanText = 'Verified bridge source span for Top-K candidate.';
+    const spanBytes = new TextEncoder().encode(spanText);
+    const pktKey = bridged.descriptors[0]!.packetKey;
+    const brief = buildComputeBridgeEvidenceBriefV1({
+      bridgeResult: bridged,
+      taskScope: {
+        taskId: 'task:bridge-001',
+        actorId: 'actor:5',
+        authenticated: true,
+        expectedWorkspaceRevision: bridged.descriptors[0]!.workspaceRevision,
+        expectedRepresentationRevision: 'eg2-rtx-v1',
+      },
+      query: 'bridge source span',
+      spansByPacketKey: {
+        [pktKey]: {
+          symbolId: 'sym:bridge-0',
+          spanStartByte: 0,
+          spanEndByte: spanBytes.byteLength,
+          expectedSpanSha256: createHash('sha256').update(spanBytes).digest('hex'),
+          resolvedBytes: spanBytes,
+        },
+      },
+    });
+    expect(brief.status).toBe('PROPOSAL_ONLY');
+    expect(brief.items).toHaveLength(1);
+    expect(brief.items[0]?.sentence).toBe(spanText);
+
+    const blockedBrief = buildComputeBridgeEvidenceBriefV1({
+      bridgeResult: tampered,
+      taskScope: {
+        taskId: 'task:bridge-001',
+        actorId: 'actor:5',
+        authenticated: true,
+        expectedWorkspaceRevision: bridged.descriptors[0]!.workspaceRevision,
+        expectedRepresentationRevision: 'eg2-rtx-v1',
+      },
+      query: 'bridge source span',
+      spansByPacketKey: {},
+    });
+    expect(blockedBrief.status).toBe('REJECTED');
   });
 
   it('fails closed when candidate source revision does not match disk bytes', () => {

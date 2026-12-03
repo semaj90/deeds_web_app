@@ -63,6 +63,38 @@ export function validatePacketAssemblyPlanV1(
 ): PacketValidationResultV1 {
   const failures: PacketValidationFailureCodeV1[] = [];
 
+  // A sealed packet must be checked against caller-owned expectations for all
+  // identity-bearing context. `sealing` alone must not turn optional checks
+  // into an implicit pass.
+  if (opts.sealing) {
+    const packetKeys = new Set(plan.packetKeys);
+    const expectedKeys = opts.expectedRevisions ? Object.keys(opts.expectedRevisions) : [];
+    if (
+      expectedKeys.length !== packetKeys.size ||
+      [...packetKeys].some((key) => !opts.expectedRevisions?.[key]?.trim()) ||
+      expectedKeys.some((key) => !packetKeys.has(key))
+    ) {
+      fail(failures, 'REVISION_MISMATCH');
+    }
+    const ordinalsAreWellFormed = (values: readonly number[] | undefined): boolean =>
+      Boolean(values) &&
+      values!.length > 0 &&
+      values!.every((value) => Number.isSafeInteger(value) && value >= 0) &&
+      new Set(values!).size === values!.length;
+    if (
+      !opts.expectedOrdinalMap ||
+      !opts.actualOrdinalMap ||
+      !ordinalsAreWellFormed(opts.expectedOrdinalMap) ||
+      !ordinalsAreWellFormed(opts.actualOrdinalMap) ||
+      opts.expectedOrdinalMap.length !== opts.actualOrdinalMap.length
+    ) {
+      fail(failures, 'ORDINAL_MAP_MISMATCH');
+    }
+    if (!opts.requiredRepresentations || opts.requiredRepresentations.length === 0) {
+      fail(failures, 'MISSING_REQUIRED_REPRESENTATION');
+    }
+  }
+
   // 1. IDENTITY: no duplicate or empty packetKeys.
   const seen = new Set<string>();
   for (const key of plan.packetKeys) {

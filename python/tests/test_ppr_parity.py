@@ -119,3 +119,77 @@ def test_ppr_comparator_rejects_different_seeded_input_checksum():
             challenger_scores=changed_scores,
             dangling_ordinals=dangling_ordinals(ident),
         )
+
+
+def test_structural_pagerank_pr01_to_pr10_policy_suite():
+    from atlas_graph_runtime.contracts import TypedGraphEdge
+    from atlas_graph_runtime.networkx_executor import run_structural_pagerank_v1
+
+    nodes = [0, 1, 2, 3, 4]
+    base_edges = [
+        TypedGraphEdge(src_ordinal=0, dst_ordinal=1, kind="imports", weight=0.9),
+        TypedGraphEdge(src_ordinal=1, dst_ordinal=2, kind="calls", weight=0.8),
+        TypedGraphEdge(src_ordinal=2, dst_ordinal=0, kind="depends_on", weight=0.85),
+        TypedGraphEdge(src_ordinal=0, dst_ordinal=3, kind="implements", weight=0.75),
+        # PR-04: similarity-only edges excluded
+        TypedGraphEdge(src_ordinal=3, dst_ordinal=4, kind="semantic_similar", weight=0.99),
+        TypedGraphEdge(src_ordinal=4, dst_ordinal=0, kind="bm42_similar", weight=0.99),
+        # PR-06: below minimum_confidence=0.65 excluded
+        TypedGraphEdge(src_ordinal=1, dst_ordinal=4, kind="references", weight=0.40),
+        # PR-10: duplicate relationship deduplicated
+        TypedGraphEdge(src_ordinal=0, dst_ordinal=1, kind="imports", weight=0.70),
+    ]
+
+    # PR-01, PR-02 (dangling 3), PR-03 (disconnected 4), PR-04, PR-06, PR-10
+    res = run_structural_pagerank_v1(
+        graph_revision="graph:v1",
+        expected_graph_revision="graph:v1",
+        node_ordinals=nodes,
+        edges=base_edges,
+    )
+    assert res["graphAddedRetrievalVote"] is False
+    assert res["canonicalAuthority"] is False
+    assert res["writesPerformed"] is False
+    assert res["retainedEdgeCount"] == 4
+    assert res["excludedSimilarityEdgeCount"] == 2
+    assert res["belowConfidenceEdgeCount"] == 1
+    assert abs(sum(res["scores"].values()) - 1.0) < 1e-6
+    assert all(v > 0.0 for v in res["scores"].values())
+
+    # PR-07: shuffled input order produces identical scores within tolerance
+    res_shuffled = run_structural_pagerank_v1(
+        graph_revision="graph:v1",
+        expected_graph_revision="graph:v1",
+        node_ordinals=list(reversed(nodes)),
+        edges=list(reversed(base_edges)),
+    )
+    for k in nodes:
+        assert res["scores"][k] == pytest.approx(res_shuffled["scores"][k], abs=1e-9)
+
+    # PR-05: stale graph revision blocked
+    with pytest.raises(ValueError, match="PAGERANK_STALE_GRAPH_REVISION"):
+        run_structural_pagerank_v1(
+            graph_revision="graph:stale",
+            expected_graph_revision="graph:v1",
+            node_ordinals=nodes,
+            edges=base_edges,
+        )
+
+    # PR-08: missing candidate ordinal rejected
+    with pytest.raises(ValueError, match="PAGERANK_MISSING_CANDIDATE_ORDINAL"):
+        run_structural_pagerank_v1(
+            graph_revision="graph:v1",
+            expected_graph_revision="graph:v1",
+            node_ordinals=nodes,
+            edges=[TypedGraphEdge(src_ordinal=0, dst_ordinal=99, kind="imports", weight=0.9)],
+        )
+
+    # PR-09: task-seeded PPR concentrates mass near seed
+    ppr = run_structural_pagerank_v1(
+        graph_revision="graph:v1",
+        expected_graph_revision="graph:v1",
+        node_ordinals=nodes,
+        edges=base_edges,
+        seed_weights={3: 1.0},
+    )
+    assert ppr["scores"][3] > res["scores"][3]

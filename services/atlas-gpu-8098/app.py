@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,34 @@ from knn_contract import (  # noqa: E402
     deterministic_topk_from_scores,
     deterministic_topk_with_boundary,
 )
+from sparse_causal_cosine_v1 import (  # noqa: E402
+    SparseCausalCosineRankRequest,
+    run_sparse_causal_cosine_rank_v1,
+)
+
+
+def _startup_module_sources() -> dict[str, dict[str, str]]:
+    """Freeze source-byte identities when this process imports its owners."""
+    modules: dict[str, Path] = {"app": Path(__file__)}
+    for name in ("shared_residency", "sparse_causal_cosine_v1", "knn_contract", "atlas_rapids_graph_runtime", "atlas_semantic512_runtime"):
+        module = sys.modules.get(name)
+        if module is None or not getattr(module, "__file__", None):
+            raise RuntimeError(f"RUNTIME_MODULE_ORIGIN_MISSING:{name}")
+        modules[name] = Path(module.__file__)
+    return {
+        name: {"path": str(path.resolve()), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        for name, path in sorted(modules.items())
+    }
+
+
+STARTUP_SOURCE_ATTESTATION = {
+    "schema": "atlas.gpu-8098-startup-sources.v1",
+    "capturedAt": datetime.now(timezone.utc).isoformat(),
+    "modules": _startup_module_sources(),
+    "canonicalAuthority": False,
+    "gpuExecutionProof": False,
+    "writesPerformed": False,
+}
 
 
 ARTIFACT_ROOT = Path(os.getenv("ATLAS_GPU_ARTIFACT_ROOT", "/mnt/c/Users/james/Videos/deeds-web-app")).resolve()
@@ -63,6 +92,10 @@ class EnrichmentRequest(ArtifactRequest):
 
 
 class Latent64KMeansExecutionRequest(Latent64KMeansRequest):
+    residencyLease: SharedGpuResidencyLease | None = None
+
+
+class SparseCausalCosineExecutionRequest(SparseCausalCosineRankRequest):
     residencyLease: SharedGpuResidencyLease | None = None
 
 
@@ -196,6 +229,12 @@ def health() -> dict[str, Any]:
     }
 
 
+@app.get("/v1/runtime/source-attestation")
+def source_attestation() -> dict[str, Any]:
+    """Read-only import-time source identity; no CUDA call or state mutation."""
+    return STARTUP_SOURCE_ATTESTATION
+
+
 @app.post("/v1/semantic512/kmeans")
 def semantic512_kmeans(request: Latent64KMeansExecutionRequest) -> dict[str, Any]:
     residency = require_residency(request, "cuml")
@@ -209,6 +248,21 @@ def semantic512_kmeans(request: Latent64KMeansExecutionRequest) -> dict[str, Any
         "residency": residency,
         "writes": {"postgres": False, "qdrant": False, "valkey": False},
     }
+
+
+@app.post("/v1/sparse-causal-cosine/rank")
+def sparse_causal_cosine_rank(request: SparseCausalCosineExecutionRequest) -> dict[str, Any]:
+    # The shared descriptor validates a budget, but does not prove an active,
+    # process-bound lease for this worker. Refuse CUDA before touching the device.
+    if request.preferGpu:
+        raise HTTPException(status_code=428, detail="PROCESS_BOUND_GPU_LEASE_REQUIRED")
+    inner = SparseCausalCosineRankRequest.model_validate(
+        request.model_dump(exclude={"residencyLease"})
+    )
+    try:
+        return run_sparse_causal_cosine_rank_v1(inner)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/v1/tile-artifact/inspect")

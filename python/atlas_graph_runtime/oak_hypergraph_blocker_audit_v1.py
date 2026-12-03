@@ -26,6 +26,8 @@ def _resp_pfcount(host: str, port: int, key: str, timeout_s: float = 2.0) -> int
         data = sock.recv(1024).decode("utf-8", errors="replace").strip()
     if data.startswith(":"):
         return int(data[1:].splitlines()[0])
+    if data.startswith("-"):
+        raise RuntimeError(data.splitlines()[0])
     return None
 
 
