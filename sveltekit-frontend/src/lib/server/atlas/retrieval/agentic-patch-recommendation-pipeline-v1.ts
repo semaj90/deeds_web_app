@@ -33,6 +33,7 @@ import {
 	type AgenticSearchBudgetV1,
 	type SymbolRegistryRecordV1,
 } from './agentic-dense-search-helpers-v1.js';
+import { computeFourLaneRrfV1 } from './four-lane-weight-renormalizer-v1.js';
 
 export const AGENTIC_PATCH_RECOMMENDATION_SCHEMA_V1 =
 	'atlas.agentic-patch-recommendation.v1' as const;
@@ -318,23 +319,43 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		}
 	}
 
-	// Stage 4: Single-owner RRF fusion + transparent OBO/OpenSpec/.okf keyword feature scoring
+	// Stage 4: Single-owner 4-lane RRF fusion (BM25 0.50 / BM42 0.50 / EG2 1.00 / AST 1.00) + OBO/OpenSpec/.okf keyword scoring
+	const rrfByCandidate = new Map<string, number>();
+	if (laneRanks.size > 0) {
+		const hasDense = [...laneRanks.values()].some((s) => s.denseRank !== undefined);
+		const hasAst = [...laneRanks.values()].some((s) => s.astRank !== undefined);
+		const hasSymbol = [...laneRanks.values()].some((s) => s.symbolRank !== undefined);
+		const rrfInputs = [...laneRanks.entries()].map(([sourceRef, s]) => ({
+			sourceRef,
+			rankBm25: s.astRank ?? null,
+			rankBm42: null,
+			rankEg2: s.denseRank ?? null,
+			rankAstVec: s.symbolRank ?? null,
+		}));
+		const rrfResult = computeFourLaneRrfV1(
+			rrfInputs,
+			{
+				bm25Admitted: hasAst,
+				bm42Admitted: false,
+				eg2Admitted: hasDense,
+				astVecAdmitted: hasSymbol,
+			},
+			{ rrfK: RRF_K, topK: Math.min(20, Math.max(1, rrfInputs.length)) },
+		);
+		if (rrfResult.status === 'QUALIFIED') {
+			for (const row of rrfResult.rankedCandidates) {
+				rrfByCandidate.set(row.sourceRef, row.rrfScore);
+			}
+		}
+	}
+
 	const rankedCandidates: RankedPatchCandidateV1[] = [];
 	for (const [sourceRef, state] of laneRanks.entries()) {
 		const lanes: Array<'dense' | 'ast_lexical' | 'symbol'> = [];
-		let rrfScore = 0;
-		if (state.denseRank !== undefined) {
-			lanes.push('dense');
-			rrfScore += 1 / (RRF_K + state.denseRank);
-		}
-		if (state.astRank !== undefined) {
-			lanes.push('ast_lexical');
-			rrfScore += 1 / (RRF_K + state.astRank);
-		}
-		if (state.symbolRank !== undefined) {
-			lanes.push('symbol');
-			rrfScore += 1 / (RRF_K + state.symbolRank);
-		}
+		if (state.denseRank !== undefined) lanes.push('dense');
+		if (state.astRank !== undefined) lanes.push('ast_lexical');
+		if (state.symbolRank !== undefined) lanes.push('symbol');
+		const rrfScore = rrfByCandidate.get(sourceRef) ?? 0;
 
 		const lowerHaystack = `${sourceRef} ${[...state.symbols].join(' ')}`.toLowerCase();
 		const matchedKeywords = rankerKeywords.filter((kw) => lowerHaystack.includes(kw));
