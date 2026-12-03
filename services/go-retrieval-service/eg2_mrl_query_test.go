@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -249,5 +253,35 @@ func TestBuildEG2MRLRawQueriesPreserveScopesAndDeferFusion(t *testing.T) {
 	params.EmbeddingRevision = ""
 	if dense, lexical, err := BuildEG2MRLRawQueries(params, "graph"); err == nil || dense != nil || lexical != nil {
 		t.Fatal("request without embedding recipe must fail closed")
+	}
+}
+
+func TestSplitCodeIdentifierUnicodeV1MatchesSK12Fixtures(t *testing.T) {
+	fixturePath := filepath.Join("..", "..", "scripts", "atlas", "fixtures", "sk12-unicode-identifier-fixtures-v1.json")
+	raw, err := os.ReadFile(fixturePath)
+	if err != nil {
+		t.Fatalf("read SK-12 fixture: %v", err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Input    string   `json:"input"`
+			Expected []string `json:"expected"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("parse SK-12 fixture: %v", err)
+	}
+	if len(fixture.Cases) == 0 {
+		t.Fatal("expected non-empty SK-12 fixture cases")
+	}
+	for _, tc := range fixture.Cases {
+		got := SplitCodeIdentifierUnicodeV1(tc.Input)
+		if !reflect.DeepEqual(got, tc.Expected) {
+			t.Fatalf("SK-12 mismatch for %q: got %v, want %v", tc.Input, got, tc.Expected)
+		}
+	}
+	idx, vals := EncodeBM25CodeSplitSparseVectorV1("parseJSONPayload naïve_Bayes")
+	if len(idx) == 0 || len(idx) != len(vals) {
+		t.Fatalf("expected non-empty split sparse vector, got idx=%d vals=%d", len(idx), len(vals))
 	}
 }

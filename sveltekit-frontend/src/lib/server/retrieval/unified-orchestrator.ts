@@ -684,29 +684,88 @@ function buildRrfLaneMap(
 ): Map<string, Array<{ id: string; rrfContribution: number; rank: number; metadata?: Record<string, unknown>; text?: string }>> {
   const laneMap = new Map<string, Array<{ id: string; rrfContribution: number; rank: number; metadata?: Record<string, unknown>; text?: string }>>();
 
-  laneMap.set(
-    'dense_vector',
-    qdrantHits.map((hit, idx) => ({
-      id: hit.id,
-      rank: idx + 1,
-      rrfContribution: laneContribution(idx + 1, RRF_LANE_WEIGHTS.dense_vector),
-      metadata: {
+  // RF6: qdrant_dense and turbovec are two executors of one logical `semantic` lane.
+  // Keep the stronger single contribution per candidate ID and retain both physical
+  // executors in `metadata.executors` as provenance (never double-vote).
+  const semanticById = new Map<
+    string,
+    {
+      id: string;
+      rrfContribution: number;
+      rank: number;
+      metadata: Record<string, unknown>;
+      text?: string;
+      executors: string[];
+    }
+  >();
+
+  qdrantHits.forEach((hit, idx) => {
+    const rank = idx + 1;
+    const contrib = laneContribution(rank, RRF_LANE_WEIGHTS.dense_vector);
+    const existing = semanticById.get(hit.id);
+    if (!existing) {
+      semanticById.set(hit.id, {
+        id: hit.id,
+        rank,
+        rrfContribution: contrib,
+        metadata: {
+          source: 'qdrant_dense',
+          score: hit.score,
+          payload: hit.payload,
+          executors: ['qdrant_dense'],
+        },
+        text: hit.payload?.relative_path ?? hit.payload?.source_ref ?? hit.id,
+        executors: ['qdrant_dense'],
+      });
+    } else if (contrib > existing.rrfContribution) {
+      existing.rank = rank;
+      existing.rrfContribution = contrib;
+      existing.metadata = {
+        ...existing.metadata,
         source: 'qdrant_dense',
         score: hit.score,
-        payload: hit.payload
-      },
-      text: hit.payload?.relative_path ?? hit.payload?.source_ref ?? hit.id
-    }))
-  );
+        payload: hit.payload,
+        executors: existing.executors,
+      };
+      existing.text = hit.payload?.relative_path ?? hit.payload?.source_ref ?? hit.id;
+    }
+  });
+
+  for (const hit of turboVecHits) {
+    const contrib = laneContribution(hit.rank, RRF_LANE_WEIGHTS.turbovec);
+    const existing = semanticById.get(hit.id);
+    if (!existing) {
+      semanticById.set(hit.id, {
+        id: hit.id,
+        rank: hit.rank,
+        rrfContribution: contrib,
+        metadata: {
+          source: 'turbovec',
+          score: hit.score,
+          executors: ['turbovec'],
+        },
+        executors: ['turbovec'],
+      });
+    } else {
+      if (!existing.executors.includes('turbovec')) {
+        existing.executors.push('turbovec');
+      }
+      if (contrib > existing.rrfContribution) {
+        existing.rank = hit.rank;
+        existing.rrfContribution = contrib;
+        existing.metadata = {
+          ...existing.metadata,
+          source: 'turbovec',
+          score: hit.score,
+        };
+      }
+      existing.metadata.executors = [...existing.executors];
+    }
+  }
 
   laneMap.set(
-    'turbovec',
-    turboVecHits.map((hit) => ({
-      id: hit.id,
-      rank: hit.rank,
-      rrfContribution: laneContribution(hit.rank, RRF_LANE_WEIGHTS.turbovec),
-      metadata: { source: 'turbovec', score: hit.score }
-    }))
+    'semantic',
+    [...semanticById.values()].map(({ executors: _executors, ...entry }) => entry)
   );
 
   laneMap.set(

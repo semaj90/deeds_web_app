@@ -76,7 +76,7 @@ function assertGpuLeaseForWorker(verifyGpuIdentity = false) {
 	const leasePath = path.resolve('.tmp', 'atlas', 'gpu-vram-lease.json');
 	let lease: unknown;
 	try {
-		lease = JSON.parse(readFileSync(leasePath, 'utf8'));
+		lease = JSON.parse(readFileSync(leasePath, 'utf8').replace(/^\uFEFF/, ''));
 	} catch {
 		throw new Error('EG2_GPU_LEASE_UNAVAILABLE');
 	}

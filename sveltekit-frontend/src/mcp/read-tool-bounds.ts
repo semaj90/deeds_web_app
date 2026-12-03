@@ -96,6 +96,12 @@ export const traceSearchInputSchema = z.object({
   intent: z.array(z.string().trim().min(1).max(TRACE_SEARCH_INTENT_MAX_CHARS))
     .max(TRACE_SEARCH_INTENT_MAX_ITEMS).optional()
     .describe('Lenses: purpose, risk, api_surface, dependencies, retrieval_role'),
+  representationId: z.enum(['semantic_768', 'eg2_768']).optional()
+    .describe('Optional isolated representation family; eg2_768 requires admittedWorkspaceRevision + qualified EG2 MRL projection binding.'),
+  admittedWorkspaceRevision: z.string().trim().min(1).max(160).optional()
+    .describe('Optional admitted workspace revision (sha256:...) passed to SearchRuntime / projection binding.'),
+  semanticRepresentationRevision: z.string().trim().min(1).max(160).optional()
+    .describe('Optional pinned semantic representation revision (e.g. semantic_768_eg2_trt_rtx_v1).'),
 });
 
 const boundedRankRecord = <T extends z.ZodTypeAny>(valueSchema: T) =>

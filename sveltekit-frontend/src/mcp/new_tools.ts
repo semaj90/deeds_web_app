@@ -11,6 +11,45 @@ import type { FeaturePrefetchContextResult } from './context-prefetch.js';
 import { DispatcherMiddleware } from './dispatcher-middleware.js';
 import { generateSessionId, createToolWithDispatcher } from './dispatcher-tool-integration.js';
 import { atlasContextInputSchema, atlasGetChunkInputSchema, serializeBoundedReadResult, traceSearchInputSchema } from './read-tool-bounds.js';
+import { resolveEg2MrlProjectionBinding } from '../lib/server/representations/representation-registry-service.js';
+
+export type AtlasQueryEg2GateResultV1 =
+  | { mode: 'legacy_semantic_768'; ok: true }
+  | { mode: 'eg2_768'; ok: true; projectionRevision: string }
+  | { mode: 'eg2_768'; ok: false; error: 'EG2_WORKSPACE_AND_REPRESENTATION_REQUIRED' | 'EG2_MRL_PROJECTION_BINDING_MISSING' | 'EG2_MRL_PROJECTION_REGISTRY_UNAVAILABLE' };
+
+export async function evaluateAtlasQueryEg2GateV1(
+  input: {
+    representationId?: 'semantic_768' | 'eg2_768';
+    admittedWorkspaceRevision?: string;
+    semanticRepresentationRevision?: string;
+  },
+  resolveBinding: typeof resolveEg2MrlProjectionBinding = resolveEg2MrlProjectionBinding,
+): Promise<AtlasQueryEg2GateResultV1> {
+  if (input.representationId !== 'eg2_768') {
+    return { mode: 'legacy_semantic_768', ok: true };
+  }
+  const workspaceRevision = input.admittedWorkspaceRevision?.trim();
+  const representationId = input.semanticRepresentationRevision?.trim();
+  if (!workspaceRevision || !representationId) {
+    return { mode: 'eg2_768', ok: false, error: 'EG2_WORKSPACE_AND_REPRESENTATION_REQUIRED' };
+  }
+  try {
+    const binding = await resolveBinding({
+      workspaceRevision,
+      representationId,
+      representationRevision: 1,
+      embeddingModelId: 'google/embeddinggemma-2',
+      embeddingModelRevision: 'embeddinggemma2.corpus-document.path-title-512.v1',
+    });
+    if (!binding) {
+      return { mode: 'eg2_768', ok: false, error: 'EG2_MRL_PROJECTION_BINDING_MISSING' };
+    }
+    return { mode: 'eg2_768', ok: true, projectionRevision: binding.projectionRevision };
+  } catch {
+    return { mode: 'eg2_768', ok: false, error: 'EG2_MRL_PROJECTION_REGISTRY_UNAVAILABLE' };
+  }
+}
 
 /**
  * Register new agentic tools for organizing messy text and advanced retrieval.
@@ -248,12 +287,30 @@ export function registerNewTools(
     query,
     limit,
     intent,
+    representationId,
+    admittedWorkspaceRevision,
+    semanticRepresentationRevision,
   }: {
     query: string;
     limit: number;
     intent?: string[];
+    representationId?: 'semantic_768' | 'eg2_768';
+    admittedWorkspaceRevision?: string;
+    semanticRepresentationRevision?: string;
   }, executionContext) {
     try {
+      const eg2Gate = await evaluateAtlasQueryEg2GateV1({
+        representationId,
+        admittedWorkspaceRevision,
+        semanticRepresentationRevision,
+      });
+      if (!eg2Gate.ok) {
+        return {
+          content: [{ type: 'text' as const, text: serializeBoundedReadResult({ ok: false, error: eg2Gate.error, representationId: 'eg2_768', canonicalAuthority: false }) }],
+          isError: true,
+        };
+      }
+
       const emb = await generateEmbedding(query, {
         executionMode: executionContext?.policy?.mode,
         skipCacheWrite: executionContext?.policy?.cache?.populate === false,
@@ -271,6 +328,8 @@ export function registerNewTools(
         queryEmbedding: emb,
         limit,
         intentOverride: intent,
+        admittedWorkspaceRevision,
+        semanticRepresentationRevision,
         executionMode: executionContext?.policy?.mode,
         recordSideEffect: (entry) => executionContext?.sideEffects?.record(entry),
       });

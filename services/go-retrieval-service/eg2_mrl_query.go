@@ -338,6 +338,182 @@ func EncodeBM25CodeSparseVector(text string) ([]uint32, []float32) {
 	return indices, values
 }
 
+func sk12CharClass(r rune) byte {
+	if unicode.IsUpper(r) {
+		return 'U'
+	}
+	if unicode.IsLower(r) || unicode.IsTitle(r) || unicode.Is(unicode.Lm, r) || unicode.Is(unicode.Lo, r) {
+		return 'L'
+	}
+	if unicode.Is(unicode.Nd, r) {
+		return 'D'
+	}
+	return 'S'
+}
+
+// SplitCodeIdentifierUnicodeV1 implements SK-12 Unicode-aware identifier splitting
+// (matching Python `code_identifier_tokens_unicode_v1` and JS `splitCodeIdentifierUnicodeV1`)
+// with no stop-word removal.
+func SplitCodeIdentifierUnicodeV1(identifier string) []string {
+	if identifier == "" {
+		return nil
+	}
+	runes := []rune(identifier)
+	classes := make([]byte, len(runes))
+	for i, r := range runes {
+		classes[i] = sk12CharClass(r)
+	}
+	var tokens []string
+	n := len(runes)
+	i := 0
+	for i < n {
+		if classes[i] == 'S' {
+			i++
+			continue
+		}
+		j := i
+		for j < n && classes[j] != 'S' {
+			j++
+		}
+		piece := runes[i:j]
+		pCls := classes[i:j]
+		i = j
+
+		m := len(piece)
+		k := 0
+		for k < m {
+			if k+3 <= m && pCls[k] == 'L' && pCls[k+1] == 'D' {
+				dEnd := k + 1
+				for dEnd < m && pCls[dEnd] == 'D' {
+					dEnd++
+				}
+				if dEnd-(k+1) >= 1 && dEnd-(k+1) <= 2 && dEnd < m && pCls[dEnd] == 'L' && (dEnd+1 == m || pCls[dEnd+1] == 'U') {
+					tokens = append(tokens, strings.ToLower(string(piece[k:dEnd+1])))
+					k = dEnd + 1
+					continue
+				}
+			}
+
+			if pCls[k] == 'D' {
+				dEnd := k
+				for dEnd < m && pCls[dEnd] == 'D' {
+					dEnd++
+				}
+				if dEnd < m && (piece[dEnd] == 'd' || piece[dEnd] == 'D') && (dEnd+1 == m || pCls[dEnd+1] != 'L') {
+					tokens = append(tokens, strings.ToLower(string(piece[k:dEnd+1])))
+					k = dEnd + 1
+					continue
+				}
+				tokens = append(tokens, strings.ToLower(string(piece[k:dEnd])))
+				k = dEnd
+				continue
+			}
+
+			if pCls[k] == 'U' {
+				uEnd := k
+				for uEnd < m && pCls[uEnd] == 'U' {
+					uEnd++
+				}
+				if uEnd-k >= 2 && uEnd < m && piece[uEnd] == 's' && (uEnd+1 == m || pCls[uEnd+1] != 'L') {
+					tokens = append(tokens, strings.ToLower(string(piece[k:uEnd+1])))
+					k = uEnd + 1
+					continue
+				}
+				if uEnd-k >= 2 && uEnd < m && pCls[uEnd] == 'L' {
+					tokens = append(tokens, strings.ToLower(string(piece[k:uEnd-1])))
+					k = uEnd - 1
+					continue
+				}
+				end := uEnd
+				if end < m && pCls[end] == 'L' {
+					for end < m && pCls[end] == 'L' {
+						end++
+					}
+					dStart := end
+					for end < m && pCls[end] == 'D' {
+						end++
+					}
+					if end > dStart && end < m && (piece[end] == 'd' || piece[end] == 'D') && (end+1 == m || pCls[end+1] != 'L') {
+						end = dStart
+					}
+				} else if end == uEnd {
+					for end < m && pCls[end] == 'D' {
+						end++
+					}
+				}
+				tokens = append(tokens, strings.ToLower(string(piece[k:end])))
+				k = end
+				continue
+			}
+
+			end := k
+			for end < m && pCls[end] == 'L' {
+				end++
+			}
+			dStart := end
+			for end < m && pCls[end] == 'D' {
+				end++
+			}
+			if end > dStart && end < m && (piece[end] == 'd' || piece[end] == 'D') && (end+1 == m || pCls[end+1] != 'L') {
+				end = dStart
+			}
+			tokens = append(tokens, strings.ToLower(string(piece[k:end])))
+			k = end
+		}
+	}
+	return tokens
+}
+
+// EncodeBM25CodeSplitSparseVectorV1 is the SK-12/RP-03 challenger sparse encoder:
+// it indexes each whole identifier token plus its Unicode split parts (no stop-word removal).
+func EncodeBM25CodeSplitSparseVectorV1(text string) ([]uint32, []float32) {
+	tf := make(map[uint32]float32)
+	addToken := func(t string) {
+		if t == "" {
+			return
+		}
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(t))
+		tf[h.Sum32()] += 1.0
+	}
+	var tok strings.Builder
+	flush := func() {
+		if tok.Len() == 0 {
+			return
+		}
+		raw := tok.String()
+		addToken(strings.ToLower(raw))
+		parts := SplitCodeIdentifierUnicodeV1(raw)
+		if len(parts) > 1 {
+			for _, p := range parts {
+				addToken(p)
+			}
+		}
+		tok.Reset()
+	}
+	for _, r := range text {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' {
+			tok.WriteRune(r)
+		} else {
+			flush()
+		}
+	}
+	flush()
+	if len(tf) == 0 {
+		return nil, nil
+	}
+	indices := make([]uint32, 0, len(tf))
+	for idx := range tf {
+		indices = append(indices, idx)
+	}
+	sort.Slice(indices, func(i, j int) bool { return indices[i] < indices[j] })
+	values := make([]float32, len(indices))
+	for i, idx := range indices {
+		values[i] = tf[idx]
+	}
+	return indices, values
+}
+
 type EG2MRLPointInput struct {
 	// ChunkID is the PG18 codebase_chunk_index.id (also EG2 source_id).
 	ChunkID                string

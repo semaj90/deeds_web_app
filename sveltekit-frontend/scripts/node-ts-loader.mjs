@@ -27,7 +27,7 @@ export async function resolve(specifier, context, nextResolve) {
     }
   }
 
-  if ((specifier.startsWith('./') || specifier.startsWith('../')) && specifier.endsWith('.js') && context.parentURL) {
+  if ((specifier.startsWith('./') || specifier.startsWith('../')) && specifier.endsWith('.js') && context.parentURL?.startsWith('file:')) {
     const parentPath = fileURLToPath(context.parentURL);
     const candidate = path.resolve(path.dirname(parentPath), specifier.replace(/\.js$/, '.ts'));
     if (existsSync(candidate)) {
@@ -35,7 +35,7 @@ export async function resolve(specifier, context, nextResolve) {
     }
   }
 
-  if ((specifier.startsWith('./') || specifier.startsWith('../')) && !path.extname(specifier) && context.parentURL) {
+  if ((specifier.startsWith('./') || specifier.startsWith('../')) && !path.extname(specifier) && context.parentURL?.startsWith('file:')) {
     const parentPath = fileURLToPath(context.parentURL);
     const candidate = path.resolve(path.dirname(parentPath), `${specifier}.ts`);
     if (existsSync(candidate)) {
