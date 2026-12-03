@@ -76,8 +76,16 @@ export const POST: RequestHandler = async (event) => {
           { role: 'user', content: message }
         ],
         stream: false // Streaming can be added later with Response.body
-      })
+      }),
+      signal: AbortSignal.timeout(30_000)
     });
+
+    if (!response.ok) {
+      return json(
+        { error: `Inference server returned HTTP ${response.status}` },
+        { status: response.status >= 500 ? 503 : 502 }
+      );
+    }
 
     const data = await response.json();
     const assistantContent = data.choices?.[0]?.message?.content || 'Error: No response from model.';

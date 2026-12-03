@@ -40,7 +40,9 @@ describe('general grant provider operation-scope isolation', () => {
   });
   it.each([
     { task_id: 'GAP-P5', operation_scope: 'EG2_CANONICAL_EMBEDDING_WRITE' },
+    { task_id: 'GAP-P5', operation_scope: 'ATLAS_TASK_EVIDENCE_READ' },
     { task_id: null, operation_scope: 'EG2_CANONICAL_EMBEDDING_WRITE' },
+    { task_id: null, operation_scope: 'ATLAS_TASK_EVIDENCE_READ' },
     { task_id: 'GAP-P5', operation_scope: null },
     { task_id: undefined, operation_scope: undefined },
   ])('rejects unexpected scope metadata even if a provider returns it: %j', async (scope) => {
@@ -68,5 +70,58 @@ describe('general grant provider operation-scope isolation', () => {
     for (const read of [lookup, list, latest, revoked]) {
       await expect(read(grants)).rejects.toThrow('undefined column');
     }
+  });
+
+  it('resolves explicit ATLAS_TASK_EVIDENCE_READ grants and refuses EG2 write, general, or wrong-task rows', async () => {
+    const scopedRow = {
+      ...row,
+      task_id: 'task:ml-cpu-01',
+      operation_scope: 'ATLAS_TASK_EVIDENCE_READ',
+    };
+    const { grants, query } = provider([scopedRow]);
+    const resolved = await grants.getTaskScopedEvidenceReadGrant(
+      row.actor_id,
+      row.workspace_id,
+      row.repository_id,
+      row.workspace_revision,
+      'task:ml-cpu-01',
+    );
+    expect(resolved?.status).toBe('GRANTED');
+    const [sql] = query.mock.calls[0]!;
+    expect(sql).toMatch(/AND task_id = \$5/);
+    expect(sql).toMatch(/AND operation_scope = \$6/);
+
+    const eg2Write = provider([{ ...row, task_id: 'task:ml-cpu-01', operation_scope: 'EG2_CANONICAL_EMBEDDING_WRITE' }]).grants;
+    await expect(
+      eg2Write.getTaskScopedEvidenceReadGrant(
+        row.actor_id,
+        row.workspace_id,
+        row.repository_id,
+        row.workspace_revision,
+        'task:ml-cpu-01',
+      ),
+    ).rejects.toThrow('GRANT_SCOPE_MISMATCH:EXPECTED_ATLAS_TASK_EVIDENCE_READ');
+
+    const wrongTask = provider([{ ...row, task_id: 'task:other', operation_scope: 'ATLAS_TASK_EVIDENCE_READ' }]).grants;
+    await expect(
+      wrongTask.getTaskScopedEvidenceReadGrant(
+        row.actor_id,
+        row.workspace_id,
+        row.repository_id,
+        row.workspace_revision,
+        'task:ml-cpu-01',
+      ),
+    ).rejects.toThrow('GRANT_SCOPE_MISMATCH:EXPECTED_ATLAS_TASK_EVIDENCE_READ');
+
+    const generalRow = provider([row]).grants;
+    await expect(
+      generalRow.getTaskScopedEvidenceReadGrant(
+        row.actor_id,
+        row.workspace_id,
+        row.repository_id,
+        row.workspace_revision,
+        'task:ml-cpu-01',
+      ),
+    ).rejects.toThrow('GRANT_SCOPE_MISMATCH:EXPECTED_ATLAS_TASK_EVIDENCE_READ');
   });
 });

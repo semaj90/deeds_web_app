@@ -58,8 +58,9 @@ function assertGeneralGrantScopeV1(row: { task_id?: unknown; operation_scope?: u
 	}
 }
 
-function mapGrantRowV1(row: GrantRowV1, nowMs: number): ActorWorkspaceGrantV1 {
-	assertGeneralGrantScopeV1(row);
+export const ATLAS_TASK_EVIDENCE_READ_SCOPE_V1 = 'ATLAS_TASK_EVIDENCE_READ' as const;
+
+function mapVerifiedGrantRowBodyV1(row: GrantRowV1, nowMs: number): ActorWorkspaceGrantV1 {
 	if (row.status !== 'GRANTED' && row.status !== 'DENIED') {
 		throw new Error('GRANT_ROW_INVALID:status');
 	}
@@ -94,6 +95,11 @@ function mapGrantRowV1(row: GrantRowV1, nowMs: number): ActorWorkspaceGrantV1 {
 		canonicalAuthority: false,
 		writesPerformed: false,
 	});
+}
+
+function mapGrantRowV1(row: GrantRowV1, nowMs: number): ActorWorkspaceGrantV1 {
+	assertGeneralGrantScopeV1(row);
+	return mapVerifiedGrantRowBodyV1(row, nowMs);
 }
 
 /**
@@ -184,5 +190,39 @@ export class PostgresActorWorkspaceGrantProviderV1 implements ActorWorkspaceGran
 			[actorId, workspaceId, workspaceRevision],
 		);
 		return result.rows.map((row) => mapGrantRowV1(row as GrantRowV1, this.#clock()));
+	}
+
+	/**
+	 * Read-only lookup for an explicit task-scoped `ATLAS_TASK_EVIDENCE_READ` grant.
+	 * Never accepts `EG2_CANONICAL_EMBEDDING_WRITE`, general unscoped grants, or mismatched task IDs.
+	 */
+	async getTaskScopedEvidenceReadGrant(
+		actorId: string,
+		workspaceId: string,
+		repositoryId: string,
+		workspaceRevision: string,
+		taskId: string,
+	): Promise<ActorWorkspaceGrantV1 | null> {
+		if (!taskId.trim()) {
+			throw new Error('TASK_ID_REQUIRED_FOR_SCOPED_EVIDENCE_GRANT');
+		}
+		const result = await this.#db.query(
+			`SELECT actor_id, actor_type, tenant_id, workspace_id, workspace_revision,
+			        repository_id, permitted_source_refs, grant_revision, status,
+			        issued_at, expires_at, revoked_at, task_id, operation_scope
+			 FROM ${POSTGRES_ACTOR_WORKSPACE_SOURCE_GRANTS_TABLE_V1}
+			 WHERE actor_id = $1 AND workspace_id = $2 AND repository_id = $3
+			   AND workspace_revision = $4 AND task_id = $5
+			   AND operation_scope = $6
+			 ORDER BY issued_at DESC, grant_id DESC
+			 LIMIT 1`,
+			[actorId, workspaceId, repositoryId, workspaceRevision, taskId, ATLAS_TASK_EVIDENCE_READ_SCOPE_V1],
+		);
+		const row = result.rows[0] as GrantRowV1 | undefined;
+		if (!row) return null;
+		if (row.task_id !== taskId || row.operation_scope !== ATLAS_TASK_EVIDENCE_READ_SCOPE_V1) {
+			throw new Error('GRANT_SCOPE_MISMATCH:EXPECTED_ATLAS_TASK_EVIDENCE_READ');
+		}
+		return mapVerifiedGrantRowBodyV1(row, this.#clock());
 	}
 }

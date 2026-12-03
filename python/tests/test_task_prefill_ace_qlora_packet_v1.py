@@ -6,7 +6,10 @@ import pytest
 
 from parent_atlas_learning.task_prefill_ace_qlora_packet_v1 import (
     build_task_prefill_ace_qlora_packet_v1,
+    export_colab_reviewed_examples_jsonl_v1,
+    make_colab_reviewed_example_v1,
     make_human_reviewed_qlora_sample_v1,
+    validate_colab_reviewed_examples_v1,
     verify_task_prefill_ace_qlora_packet_v1,
 )
 from atlas_graph_runtime.doc14_bounded_rlm_recommender_v1 import _canonical_sha256_v1
@@ -217,3 +220,93 @@ def test_qlora_packet_preserves_eg2_file_document_kv_and_obo_taxonomy_metadata()
     assert hints["eg2ModelId"] == "google/embeddinggemma-2"
     assert hints["eg2RepresentationId"] == "semantic_768_eg2_trt_rtx_v1"
     assert hints["oboConceptIds"] == ["ATLAS:0001", "ATLAS:0007"]
+
+
+def test_colab_reviewed_example_bridge_preserves_eg2_obo_and_rejects_bad_split_or_reward():
+    _, context, rows = _fixture()
+    enriched = build_task_prefill_ace_qlora_packet_v1(
+        task_id="task-search-42",
+        query="How does search verify evidence?",
+        concept_id="atlas:retrieval",
+        instruction="Classify retrieval candidate relevance.",
+        context_manifest=context,
+        readback_rows=rows,
+        unsupervised_features_by_source={
+            "python/search.py": {
+                "eg2ModelId": "google/embeddinggemma-2",
+                "eg2RepresentationId": "semantic_768_eg2_trt_rtx_v1",
+                "oboConceptIds": ["ATLAS:0001"],
+            }
+        },
+        created_at="2026-12-02T09:56:00Z",
+    )
+    candidate_key = enriched["qloraReviewCandidates"][0]["candidatePacketKey"]
+    colab_row = make_colab_reviewed_example_v1(
+        enriched,
+        candidate_packet_key=candidate_key,
+        grade=3,
+        reviewer_id="reviewer:human-1",
+        split="train",
+    )
+    for field in ("id", "instruction", "input", "output", "split", "group", "reviewer"):
+        assert str(colab_row[field]).strip()
+    assert colab_row["output"] == "grade_3_exact_evidence"
+    assert colab_row["group"] == "task-search-42"
+    assert colab_row["reviewer"] == "reviewer:human-1"
+    assert colab_row["eg2_representation_id"] == "semantic_768_eg2_trt_rtx_v1"
+    assert colab_row["obo_concept_ids"] == ["ATLAS:0001"]
+    assert "def search():" not in colab_row["input"]
+
+    with pytest.raises(ValueError, match="COLAB_SPLIT_MUST_BE_TRAIN_VAL_OR_TEST"):
+        make_colab_reviewed_example_v1(
+            enriched, candidate_packet_key=candidate_key, grade=3, reviewer_id="reviewer:human-1", split="dev"
+        )
+    with pytest.raises(ValueError, match="FORBIDDEN_THOUGHT_OR_REWARD_IN_EXAMPLE"):
+        make_colab_reviewed_example_v1(
+            enriched,
+            candidate_packet_key=candidate_key,
+            grade=3,
+            reviewer_id="reviewer:human-1",
+            split="train",
+            label_map={3: "Reward: 1.0"},
+        )
+
+
+def test_colab_reviewed_examples_gate_blocks_violations_and_exports_when_pass(tmp_path):
+    # Synthetic structure test with explicit reduced floors (min_rows=6, min_per_class=3) to test gate mechanics.
+    valid_rows = [
+        {"id": f"ex-{i}", "instruction": "Grade candidate.", "input": f"query-{i}", "output": "grade_0_irrelevant" if i % 2 == 0 else "grade_3_exact_evidence",
+         "split": "train" if i < 4 else ("val" if i == 4 else "test"), "group": f"grp-{i}", "reviewer": "reviewer:human-1"}
+        for i in range(6)
+    ]
+    # Ensure default 200-row floor fails closed and writes nothing.
+    blocked_default = validate_colab_reviewed_examples_v1(valid_rows)
+    assert blocked_default["status"] == "BLOCKED"
+    assert "TOO_FEW_ROWS" in blocked_default["reasons"]
+    out_blocked = tmp_path / "blocked.jsonl"
+    with pytest.raises(ValueError, match="COLAB_REVIEWED_EXPORT_BLOCKED"):
+        export_colab_reviewed_examples_jsonl_v1(valid_rows, out_blocked)
+    assert not out_blocked.exists()
+
+    # Cross-split group leakage must be blocked.
+    leaked = [dict(r) for r in valid_rows]
+    leaked[4]["group"] = leaked[0]["group"]
+    leaked_gate = validate_colab_reviewed_examples_v1(leaked, min_rows=6, min_per_class=3)
+    assert leaked_gate["status"] == "BLOCKED"
+    assert leaked_gate["reasons"].get("GROUP_ACROSS_SPLITS") == 1
+
+    # Forbidden thought/KV leakage must be blocked.
+    thought_leak = [dict(r) for r in valid_rows]
+    thought_leak[0]["input"] = "hiddenThoughts: secret"
+    thought_gate = validate_colab_reviewed_examples_v1(thought_leak, min_rows=6, min_per_class=3)
+    assert thought_gate["status"] == "BLOCKED"
+    assert thought_gate["reasons"].get("FORBIDDEN_THOUGHT_OR_RUNTIME_STATE") == 1
+
+    # Clean set passes and writes canonical JSONL.
+    out_ok = tmp_path / "reviewed_examples.jsonl"
+    receipt = export_colab_reviewed_examples_jsonl_v1(valid_rows, out_ok, min_rows=6, min_per_class=3)
+    assert receipt["status"] == "PASS"
+    assert receipt["written"] is True
+    assert out_ok.is_file()
+    lines = out_ok.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 6

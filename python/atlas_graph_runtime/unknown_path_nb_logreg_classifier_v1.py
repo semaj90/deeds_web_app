@@ -316,3 +316,79 @@ def classify_ndjson_cohort_and_three_outliers_v1(
         "threeOutliers": three_res["rows"],
         "canonicalAuthority": False,
     }
+
+
+def classify_or_abstain_v1(
+    probabilities: Sequence[float],
+    classes: Sequence[str],
+    *,
+    source_qualified: bool,
+    in_distribution: bool,
+    min_confidence: float = 0.70,
+    min_margin: float = 0.15,
+) -> dict[str, Any]:
+    """Deterministic classifier abstention gate (v1).
+
+    Rejects nonfinite values, invalid probability distributions, and mismatched
+    class dimensions. Always returns `acceptedLabel: None` and
+    `canonicalAuthority: False` for unreviewed predictions.
+    """
+    if len(probabilities) != len(classes):
+        raise ValueError("CLASSIFIER_CLASS_PROBABILITY_DIMENSION_MISMATCH")
+    if len(classes) < 2:
+        return {
+            "label": "UNKNOWN",
+            "reason": "INSUFFICIENT_CLASSES",
+            "acceptedLabel": None,
+            "canonicalAuthority": False,
+        }
+    probs = [float(p) for p in probabilities]
+    if any(not math.isfinite(p) or p < 0.0 or p > 1.0 for p in probs):
+        raise ValueError("CLASSIFIER_NONFINITE_OR_OUT_OF_RANGE_PROBABILITY")
+    if abs(sum(probs) - 1.0) > 1e-3:
+        raise ValueError("CLASSIFIER_INVALID_PROBABILITY_DISTRIBUTION")
+
+    if not source_qualified:
+        return {
+            "label": "UNKNOWN",
+            "reason": "SOURCE_UNQUALIFIED",
+            "acceptedLabel": None,
+            "canonicalAuthority": False,
+        }
+    if not in_distribution:
+        return {
+            "label": "UNKNOWN",
+            "reason": "OUT_OF_DISTRIBUTION",
+            "acceptedLabel": None,
+            "canonicalAuthority": False,
+        }
+
+    ranked = sorted(zip(classes, probs), key=lambda item: item[1], reverse=True)
+    label, confidence = ranked[0]
+    margin = confidence - ranked[1][1]
+    if confidence < min_confidence:
+        return {
+            "label": "UNKNOWN",
+            "reason": "LOW_CONFIDENCE",
+            "confidence": round(confidence, 6),
+            "margin": round(margin, 6),
+            "acceptedLabel": None,
+            "canonicalAuthority": False,
+        }
+    if margin < min_margin:
+        return {
+            "label": "UNKNOWN",
+            "reason": "AMBIGUOUS_DOMAIN",
+            "confidence": round(confidence, 6),
+            "margin": round(margin, 6),
+            "acceptedLabel": None,
+            "canonicalAuthority": False,
+        }
+    return {
+        "label": label,
+        "reason": "PROPOSAL_ONLY",
+        "confidence": round(confidence, 6),
+        "margin": round(margin, 6),
+        "acceptedLabel": None,
+        "canonicalAuthority": False,
+    }

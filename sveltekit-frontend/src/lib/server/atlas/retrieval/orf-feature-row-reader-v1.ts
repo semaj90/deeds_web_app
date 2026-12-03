@@ -145,16 +145,13 @@ export function readOrfRowsForCandidatesV1(input: {
   return { accepted, rejected, rejectionCounts: counts, synthesizedRows: 0, writesPerformed: false };
 }
 
-/** Validate and pin the existing canonical coordinate owner before any ORF join. */
-export function readOrfRowsForCandidateMapV1(input: {
+/** Validate the canonical coordinate owner before a caller queries persisted ORF rows. */
+export function validateOrfCandidateMapPinsV1(input: {
   ordinalMap: unknown;
   expectedCandidateSnapshotRevision: string;
   expectedOrdinalMapChecksum: string;
   expectedWorkspaceRevision: string;
-  rows: readonly OrfDbRowV1[];
-  expectedFeatureRevision: string;
-  expectedRepresentationRevision: string;
-}): OrfCandidateMapReadResultV1 {
+}): CandidateOrdinalMapV1 {
   const map: CandidateOrdinalMapV1 = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
   assertCandidateOrdinalMapIntegrityV1(map);
   if (map.candidateSnapshotRevision !== input.expectedCandidateSnapshotRevision) {
@@ -167,12 +164,28 @@ export function readOrfRowsForCandidateMapV1(input: {
     throw new Error('ORF_WORKSPACE_REVISION_PIN_MISMATCH');
   }
   const seenPacketKeys = new Set<string>();
-  const candidates = map.candidates.map((candidate) => {
+  for (const candidate of map.candidates) {
     if (candidate.packetKey === null) throw new Error(`ORF_CANDIDATE_PACKET_KEY_REQUIRED:${candidate.candidateOrdinal}`);
     if (candidate.sourceRef === null) throw new Error(`ORF_CANDIDATE_SOURCE_REF_REQUIRED:${candidate.candidateOrdinal}`);
     if (candidate.sourceRevision === null) throw new Error(`ORF_CANDIDATE_SOURCE_REVISION_REQUIRED:${candidate.candidateOrdinal}`);
     if (seenPacketKeys.has(candidate.packetKey)) throw new Error(`ORF_CANDIDATE_PACKET_KEY_DUPLICATE:${candidate.packetKey}`);
     seenPacketKeys.add(candidate.packetKey);
+  }
+  return map;
+}
+
+/** Validate and pin the existing canonical coordinate owner before any ORF join. */
+export function readOrfRowsForCandidateMapV1(input: {
+  ordinalMap: unknown;
+  expectedCandidateSnapshotRevision: string;
+  expectedOrdinalMapChecksum: string;
+  expectedWorkspaceRevision: string;
+  rows: readonly OrfDbRowV1[];
+  expectedFeatureRevision: string;
+  expectedRepresentationRevision: string;
+}): OrfCandidateMapReadResultV1 {
+  const map = validateOrfCandidateMapPinsV1(input);
+  const candidates = map.candidates.map((candidate) => {
     return {
       candidateOrdinal: candidate.candidateOrdinal,
       canonicalId: candidate.canonicalId,

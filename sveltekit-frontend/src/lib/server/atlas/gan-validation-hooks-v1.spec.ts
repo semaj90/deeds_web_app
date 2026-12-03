@@ -58,6 +58,8 @@ describe('GAN Validation Hooks (Radix Sort + N-API Alignment + HLL + Worker)', (
       exactDedupAuthority: false,
       symbolCountEstimate: 2,
       sourceCountEstimate: 2,
+      pfaddAttemptedCount: 3,
+      pfaddConfirmedCount: 3,
     });
     expect(result.canonicalAuthority).toBe(false);
     expect(result.writesPerformed).toBe(true);
@@ -82,6 +84,9 @@ describe('GAN Validation Hooks (Radix Sort + N-API Alignment + HLL + Worker)', (
     expect(blocked.state).toBe('BLOCKED');
     expect(blocked.radixSortedCount).toBe(0);
     expect(blocked.napiAlignment.reason).toContain('NAPI_OFFSET_MISALIGNED');
+    expect(blocked.hllTelemetry.pfaddAttemptedCount).toBe(0);
+    expect(blocked.hllTelemetry.pfaddConfirmedCount).toBe(0);
+    expect(blocked.writesPerformed).toBe(false);
   });
 
   it('rejects out-of-range SOM BMU IDs (>= 400)', () => {
@@ -90,5 +95,61 @@ describe('GAN Validation Hooks (Radix Sort + N-API Alignment + HLL + Worker)', (
         { kmeansClusterId: 0, somBmuId: 400, candidateOrdinal: 0, sourceIndex: 0 },
       ]),
     ).toThrow(/INVALID_SOM_BMU_ID:400/);
+  });
+
+  it('distinguishes PFADD confirmed=0 (unchanged register) from PFADD failures without throwing', async () => {
+    const unchangedAdapter = {
+      pfadd: async () => 0,
+      pfcount: async () => 2,
+      pfmerge: async () => 'OK',
+      expire: async () => 1,
+    };
+    const unchanged = await runGanValidationHookV1({
+      lane: 'service',
+      namespace: 'atlas',
+      windowId: '2026-12-02',
+      workflowId: 'wf-unchanged',
+      bufferView: new Uint8Array(16),
+      requiredAlignmentBytes: 16,
+      somEntries: [{ kmeansClusterId: 0, somBmuId: 0, candidateOrdinal: 0, sourceIndex: 0 }],
+      symbolIds: ['sym:a'],
+      sourceRefs: ['src/a.ts'],
+      hllAdapter: unchangedAdapter,
+    });
+    expect(unchanged.hllTelemetry).toMatchObject({
+      pfaddAttemptedCount: 3,
+      pfaddConfirmedCount: 3,
+      pfaddChangedRegisterCount: 0,
+      pfaddFailedCount: 0,
+    });
+    expect(unchanged.writesPerformed).toBe(true);
+
+    const failingAdapter = {
+      pfadd: async () => {
+        throw new Error('VALKEY_UNAVAILABLE');
+      },
+      pfcount: async () => 0,
+      pfmerge: async () => 'OK',
+      expire: async () => 0,
+    };
+    const failed = await runGanValidationHookV1({
+      lane: 'service',
+      namespace: 'atlas',
+      windowId: '2026-12-02',
+      workflowId: 'wf-fail',
+      bufferView: new Uint8Array(16),
+      requiredAlignmentBytes: 16,
+      somEntries: [{ kmeansClusterId: 0, somBmuId: 0, candidateOrdinal: 0, sourceIndex: 0 }],
+      symbolIds: ['sym:a'],
+      sourceRefs: ['src/a.ts'],
+      hllAdapter: failingAdapter,
+    });
+    expect(failed.hllTelemetry).toMatchObject({
+      pfaddAttemptedCount: 3,
+      pfaddConfirmedCount: 0,
+      pfaddChangedRegisterCount: 0,
+      pfaddFailedCount: 3,
+    });
+    expect(failed.writesPerformed).toBe(false);
   });
 });

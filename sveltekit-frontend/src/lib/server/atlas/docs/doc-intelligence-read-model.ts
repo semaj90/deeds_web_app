@@ -121,6 +121,8 @@ export interface DocSearchHit {
 	title: string;
 	sourceId: string;
 	url: string | null;
+	/** Repo-relative archived capture path for local reference hits; canonical external rows use their original URL. */
+	filePath?: string | null;
 	product: string | null;
 	productVersion: string | null;
 	authorityClass: string;
@@ -141,6 +143,12 @@ export interface DocSearchResult {
 	mode: 'POSTGRES_FTS' | 'POSTGRES_DENSE' | 'LOCAL_LEXICAL';
 	hits: DocSearchHit[];
 	postgresNote: string | null;
+	/** Read-only API presentation of independently reread canonical chunk citations. */
+	citationReadback?: {
+		status: 'VERIFIED' | 'BLOCKED' | 'NOT_APPLICABLE';
+		citations: Array<{ chunkId: string; sourceRevision: string; chunkEvidenceRevision: string; startByte: number; endByte: number; chunkChecksum: string }>;
+		blockers: Array<{ chunkId: string; reason: string }>;
+	} | null;
 	/** Applied bounded, exact-match filters (canonical lane only). */
 	filters?: { product: string | null; productVersion: string | null };
 }
@@ -586,6 +594,7 @@ function localLexicalSearch(root: string, q: string, limit: number, sources: Sou
 		const score = tokens.reduce((n, t) => n + lower.split(t).length - 1, 0);
 		hits.push({
 			provider: coords?.sources[s.sourceId]?.provider ?? null, title: s.title, sourceId: s.sourceId, url: s.sourceUrl,
+			filePath: s.markdownPath,
 			product: coords?.sources[s.sourceId]?.product ?? null, productVersion: coords?.sources[s.sourceId]?.productVersion ?? coords?.sources[s.sourceId]?.versionQualification ?? null,
 			authorityClass: s.authorityClass, revision: s.contentChecksum ? `sha256:${s.contentChecksum.slice(0, 16)}` : null,
 			excerpt: text.slice(Math.max(0, at - 80), at + 220).replace(/\s+/g, ' ').trim(),

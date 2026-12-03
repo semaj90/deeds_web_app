@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { buildRouterRowsForAcceptedV1, readOrfRowsForCandidateMapV1, readOrfRowsForCandidatesV1, type OrfCandidateV1, type OrfDbRowV1 } from './orf-feature-row-reader-v1.js';
+import { buildRouterRowsForAcceptedV1, readOrfRowsForCandidateMapV1, readOrfRowsForCandidatesV1, validateOrfCandidateMapPinsV1, type OrfCandidateV1, type OrfDbRowV1 } from './orf-feature-row-reader-v1.js';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 
 const WS = 'sha256:' + 'e'.repeat(64);
@@ -24,6 +24,18 @@ const ordinalMap = (count = 2) => materializeCandidateOrdinalMap({
 });
 
 describe('ACE-FSO-03 exact-gate ORF reader', () => {
+  it('validates the bounded query population before persisted rows are read', () => {
+    const map = ordinalMap();
+    const pins = {
+      ordinalMap: map,
+      expectedCandidateSnapshotRevision: map.candidateSnapshotRevision,
+      expectedOrdinalMapChecksum: map.ordinalMapChecksum,
+      expectedWorkspaceRevision: map.workspaceRevision,
+    };
+    expect(validateOrfCandidateMapPinsV1(pins).candidates.map((c) => c.packetKey)).toEqual(['ace:packet:0', 'ace:packet:1']);
+    expect(() => validateOrfCandidateMapPinsV1({ ...pins, expectedOrdinalMapChecksum: '0'.repeat(64) }))
+      .toThrow('ORF_ORDINAL_MAP_CHECKSUM_PIN_MISMATCH');
+  });
   it('accepts only exact matches and never synthesizes a row', () => {
     const r = readOrfRowsForCandidatesV1({ candidates: [cand(0), cand(1)], rows: [row(0)], expectedFeatureRevision: REV, expectedRepresentationRevision: 'repr:r1' });
     expect(r.accepted.map((a) => a.candidateOrdinal)).toEqual([0]);

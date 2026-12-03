@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import {
@@ -130,4 +131,58 @@ export function replayWorkspaceEventsV1(head: WorkspaceHeadV1, events: readonly 
   const ordered = [...events].sort((a, b) => (a.sequence < b.sequence ? -1 : a.sequence > b.sequence ? 1 : 0));
   for (const event of ordered) current = appendWorkspaceEventV1(current, WorkspaceEventV1Schema.parse(event));
   return current;
+}
+
+export interface GraphifyDirtyBitsetV1 {
+  schema: 'atlas.graphify-dirty-bitset.v1';
+  baseSnapshotRevision: string;
+  batchChecksum: string;
+  totalSources: number;
+  dirtyCount: number;
+  unchangedCount: number;
+  /** Sparse sorted source ordinals for incremental dirty-file processing. */
+  dirtyOrdinals: Uint32Array;
+  /** Dense LSB0 bitset (ceil(totalSources / 8) bytes, zeroed tail bits), distinct from PG18 ranges. */
+  denseBitset: Uint8Array;
+  bitsetSha256: string;
+  canonicalAuthority: false;
+  writesPerformed: false;
+}
+
+/**
+ * Builds an independent source-level dirty bitset (sparse Uint32Array + dense LSB0 Uint8Array)
+ * from a validated GraphifyDeltaBatchV1 without touching PG18 or candidate/feature ordinals.
+ */
+export function buildGraphifyDirtyBitsetV1(batch: GraphifyDeltaBatchV1): GraphifyDirtyBitsetV1 {
+  const validated = GraphifyDeltaBatchV1Schema.parse(batch);
+  const totalSources = validated.deltas.length;
+  const denseBitset = new Uint8Array(Math.ceil(totalSources / 8));
+  const dirtyList: number[] = [];
+
+  for (let ordinal = 0; ordinal < totalSources; ordinal += 1) {
+    const delta = validated.deltas[ordinal]!;
+    if (delta.kind !== 'UNCHANGED') {
+      dirtyList.push(ordinal);
+      denseBitset[ordinal >>> 3]! |= 1 << (ordinal & 7);
+    }
+  }
+
+  return {
+    schema: 'atlas.graphify-dirty-bitset.v1',
+    baseSnapshotRevision: validated.baseSnapshotRevision,
+    batchChecksum: validated.batchChecksum,
+    totalSources,
+    dirtyCount: dirtyList.length,
+    unchangedCount: totalSources - dirtyList.length,
+    dirtyOrdinals: Uint32Array.from(dirtyList),
+    denseBitset,
+    bitsetSha256: `sha256:${createHash('sha256').update(denseBitset).digest('hex')}`,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+}
+
+export function isSourceOrdinalDirtyV1(denseBitset: Uint8Array, ordinal: number, totalSources: number): boolean {
+  if (!Number.isInteger(ordinal) || ordinal < 0 || ordinal >= totalSources) return false;
+  return ((denseBitset[ordinal >>> 3] ?? 0) & (1 << (ordinal & 7))) !== 0;
 }

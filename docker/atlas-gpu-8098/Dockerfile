@@ -11,9 +11,11 @@ RUN python -m pip install --no-cache-dir \
 
 COPY services/atlas-gpu-8098/app.py /app/services/atlas-gpu-8098/app.py
 COPY services/atlas-gpu-8098/shared_residency.py /app/services/atlas-gpu-8098/shared_residency.py
+COPY services/atlas-gpu-8098/sparse_causal_cosine_v1.py /app/services/atlas-gpu-8098/sparse_causal_cosine_v1.py
 COPY python/knn_contract.py /app/python/knn_contract.py
 COPY python/atlas_rapids_graph_runtime.py /app/python/atlas_rapids_graph_runtime.py
 COPY python/atlas_semantic512_runtime.py /app/python/atlas_semantic512_runtime.py
+COPY python/atlas_graph_runtime /app/python/atlas_graph_runtime
 
 RUN mkdir -p /app/services/atlas-gpu-8098 /app/python \
     && chown -R rapids:conda /app

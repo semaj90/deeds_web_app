@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from atlas_graph_runtime.packed_feature_block_v1 import (
@@ -76,6 +76,44 @@ def pack_step1_pfb1(req: Step1PackRequest) -> dict[str, Any]:
             "canonical_authority": False,
             "writes_performed": False,
         }
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
+
+
+@router.post("/pack-pfb1-binary")
+def pack_step1_pfb1_binary(req: Step1PackRequest) -> Response:
+    """Return raw binary PFB1 bytes (application/octet-stream) to avoid 2x hex JSON overhead."""
+    try:
+        feature_schema = build_feature_map_schema_v1(
+            feature_map_revision=req.feature_map_revision,
+            features=[
+                {"ordinal": 0, "key": "gate:active"},
+                {"ordinal": 1, "key": "score:nibble_q4"},
+            ],
+        )
+        bits = [1 if item.active else 0 for item in req.items]
+        nibbles = [min(15, max(0, int(round(item.score * 15.0)))) for item in req.items]
+        pfb1_bytes = encode_packed_feature_block_v1(
+            feature_map_rev=feature_schema.feature_map_revision,
+            candidate_count=len(req.items),
+            feature_count=len(feature_schema.features),
+            bits=bits,
+            nibbles=nibbles,
+        )
+        digest = hashlib.sha256(pfb1_bytes).hexdigest()
+        return Response(
+            content=pfb1_bytes,
+            media_type="application/octet-stream",
+            headers={
+                "X-Atlas-Schema": "atlas.step1-pfb1-binary.v1",
+                "X-Workspace-Revision": req.workspace_revision,
+                "X-Feature-Map-Digest": feature_schema.digest,
+                "X-Candidate-Count": str(len(req.items)),
+                "X-PFB1-Sha256": digest,
+                "X-Canonical-Authority": "false",
+                "X-Writes-Performed": "false",
+            },
+        )
     except ValueError as err:
         raise HTTPException(status_code=400, detail=str(err)) from err
 

@@ -363,3 +363,95 @@ def run_topological_order(
         output=list(order),
     )
     return order, receipt
+
+
+STRUCTURAL_PAGERANK_EDGES_V1: frozenset[str] = frozenset({
+    "imports",
+    "calls",
+    "references",
+    "depends_on",
+    "implements",
+    "uses_table",
+    "uses_column",
+    "auth_guards",
+    "blocks",
+})
+EXCLUDED_SIMILARITY_EDGES_V1: frozenset[str] = frozenset({
+    "semantic_similar",
+    "bm42_similar",
+    "ast_vector_similar",
+})
+
+
+def run_structural_pagerank_v1(
+    *,
+    graph_revision: str,
+    expected_graph_revision: str,
+    node_ordinals: Sequence[int],
+    edges: Sequence[TypedGraphEdge],
+    minimum_confidence: float = 0.65,
+    seed_weights: dict[int, float] | None = None,
+    alpha: float = 0.85,
+) -> dict[str, Any]:
+    """Structural PageRank / task-seeded PPR enforcing .okf/manifest.yaml policy."""
+    if graph_revision != expected_graph_revision:
+        raise ValueError("PAGERANK_STALE_GRAPH_REVISION")
+    if any(not isinstance(o, int) or isinstance(o, bool) or o < 0 for o in node_ordinals):
+        raise ValueError("PAGERANK_INVALID_CANDIDATE_ORDINAL")
+    node_set = set(node_ordinals)
+
+    # Deduplicate (src, dst, relation) keeping maximum confidence; exclude similarity & low-confidence edges.
+    deduped: dict[tuple[int, int, str], TypedGraphEdge] = {}
+    excluded_similarity_count = 0
+    below_confidence_count = 0
+    for edge in edges:
+        if edge.src_ordinal not in node_set or edge.dst_ordinal not in node_set:
+            raise ValueError("PAGERANK_MISSING_CANDIDATE_ORDINAL")
+        rel = edge.kind.lower()
+        if rel in EXCLUDED_SIMILARITY_EDGES_V1 or rel not in STRUCTURAL_PAGERANK_EDGES_V1:
+            excluded_similarity_count += 1
+            continue
+        if float(edge.weight) < minimum_confidence:
+            below_confidence_count += 1
+            continue
+        key = (edge.src_ordinal, edge.dst_ordinal, rel)
+        prev = deduped.get(key)
+        if prev is None or float(edge.weight) > float(prev.weight):
+            deduped[key] = edge
+
+    filtered_edges = [
+        deduped[k] for k in sorted(deduped.keys())
+    ]
+
+    if seed_weights:
+        from atlas_graph_runtime.ppr_parity import build_ppr_execution_identity_v1
+        ident = build_ppr_execution_identity_v1(
+            graph_revision=graph_revision,
+            candidate_snapshot_revision=graph_revision,
+            candidate_ordinal_map_checksum="sha256:" + "0" * 64,
+            graph_ordinal_map_checksum="sha256:" + "0" * 64,
+            candidate_ordinals=sorted(node_set),
+            edge_ordinals=[(e.src_ordinal, e.dst_ordinal) for e in filtered_edges],
+            seed_weights=seed_weights,
+            alpha=alpha,
+        )
+        scores, _ = run_personalized_pagerank(identity=ident)
+    else:
+        scores, _ = run_pagerank_v2(
+            graph_revision=graph_revision,
+            node_ordinals=sorted(node_set),
+            edges=filtered_edges,
+            alpha=alpha,
+        )
+
+    return {
+        "schema": "atlas.structural-pagerank.v1",
+        "graphRevision": graph_revision,
+        "scores": {int(k): float(v) for k, v in sorted(scores.items())},
+        "retainedEdgeCount": len(filtered_edges),
+        "excludedSimilarityEdgeCount": excluded_similarity_count,
+        "belowConfidenceEdgeCount": below_confidence_count,
+        "graphAddedRetrievalVote": False,
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+    }

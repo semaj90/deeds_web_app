@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type pg from 'pg';
+import { createLiveSourceFetchPortV1 } from '../execution/live-source-fetch-port-v1.js';
 import { readOpenSpecTaskReceiptView } from './task-receipt-view-v1.js';
 import { buildAcpErrorFixProposalWithReceiptV1 } from './error-fix-task-receipt-v1.js';
 import { classifyDomainTaxonomy } from '../domain-taxonomy.js';
@@ -28,7 +28,33 @@ export interface TaskToAceVerticalSliceInputV1 {
   errorSignature?: string;
   reportDirectory?: string;
   repoRoot?: string;
+  authorizeSourceRead?: (input: {
+    taskId: string;
+    sourceRef: string;
+    sourceRevision: string;
+    workspaceRevision: string;
+  }) => Promise<boolean>;
+  /** Server-owned canonical PG vector and provenance receipt readback. Never request supplied. */
+  readCanonicalEg2Evidence?: (chunks: readonly ProvenChunkReadbackV1[]) => Promise<readonly CanonicalEg2EvidenceV1[]>;
   pool: Pick<pg.Pool, 'query'>;
+}
+
+export interface CanonicalEg2EvidenceV1 {
+  chunkRowId: string;
+  packetKey: string;
+  sourceRef: string;
+  sourceRevision: string;
+  workspaceRevision: string;
+  representationRevision: string;
+  modelId: 'google/embeddinggemma-2';
+  modelArtifactSha256: string;
+  tokenizerSha256: string;
+  inputRecipeSha256: string;
+  inputSha256: string;
+  vectorSha256: string;
+  vectorBytes: Uint8Array;
+  executionReceiptSha256: string;
+  receiptVerified: true;
 }
 
 export interface ProvenChunkReadbackV1 {
@@ -93,12 +119,51 @@ export function resolveCurrentGraphRevisionForWorkspaceV1(
   return match?.graph_revision ? `sha256:${match.graph_revision}` : null;
 }
 
-function sha256OfBuffer(buf: Buffer | string): string {
+function sha256OfBuffer(buf: Uint8Array | string): string {
   return `sha256:${createHash('sha256').update(buf).digest('hex')}`;
+}
+
+/** Recheck the trusted readback against this exact source and candidate population. */
+export function qualifyCanonicalEg2ReadbacksV1(
+  chunks: readonly ProvenChunkReadbackV1[],
+  readbacks: readonly CanonicalEg2EvidenceV1[],
+): Map<string, CanonicalEg2EvidenceV1> | null {
+  const digest = /^sha256:[a-f0-9]{64}$/;
+  if (chunks.length === 0 || readbacks.length !== chunks.length) return null;
+  const byId = new Map(readbacks.map((proof) => [proof.chunkRowId, proof]));
+  if (byId.size !== chunks.length) return null;
+  const modelArtifacts = new Set<string>();
+  const tokenizers = new Set<string>();
+  const recipes = new Set<string>();
+  for (const chunk of chunks) {
+    const proof = byId.get(chunk.chunkRowId);
+    if (!proof || proof.chunkRowId !== chunk.chunkRowId || proof.packetKey !== chunk.packetKey
+      || proof.sourceRef !== chunk.sourceRef || proof.sourceRevision !== chunk.sourceRevision
+      || proof.workspaceRevision !== chunk.workspaceRevision
+      || proof.representationRevision !== chunk.representationRevision
+      || proof.modelId !== 'google/embeddinggemma-2' || proof.receiptVerified !== true
+      || ![proof.modelArtifactSha256, proof.tokenizerSha256, proof.inputRecipeSha256,
+        proof.inputSha256, proof.vectorSha256, proof.executionReceiptSha256].every((value) => digest.test(value))
+      || !(proof.vectorBytes instanceof Uint8Array) || proof.vectorBytes.byteLength !== 768 * 4
+      || sha256OfBuffer(proof.vectorBytes) !== proof.vectorSha256) return null;
+    const view = new DataView(proof.vectorBytes.buffer, proof.vectorBytes.byteOffset, proof.vectorBytes.byteLength);
+    let normSquared = 0;
+    for (let i = 0; i < 768; i += 1) {
+      const value = view.getFloat32(i * 4, true);
+      if (!Number.isFinite(value)) return null;
+      normSquared += value * value;
+    }
+    if (Math.abs(normSquared - 1) > 0.002) return null;
+    modelArtifacts.add(proof.modelArtifactSha256);
+    tokenizers.add(proof.tokenizerSha256);
+    recipes.add(proof.inputRecipeSha256);
+  }
+  return modelArtifacts.size === 1 && tokenizers.size === 1 && recipes.size === 1 ? byId : null;
 }
 
 export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceInputV1) {
   const repoRoot = input.repoRoot ?? path.resolve(process.cwd(), '..');
+  const sourceFetchPort = createLiveSourceFetchPortV1({ baseDirectories: [repoRoot] });
   const taskView = await readOpenSpecTaskReceiptView(input.taskKey, input.reportDirectory);
   if (taskView.status !== 'FOUND') {
     return {
@@ -215,11 +280,28 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   );
 
   const provenChunks: ProvenChunkReadbackV1[] = [];
+  let sourceReadAuthorizationDeniedCount = 0;
   for (const row of chunkQueryRes.rows) {
-    const absPath = path.resolve(repoRoot, row.source_ref);
+    let authorized = false;
+    try {
+      authorized = Boolean(input.authorizeSourceRead && await input.authorizeSourceRead({
+        taskId: taskView.identity.stableKey,
+        sourceRef: row.source_ref,
+        sourceRevision: row.source_revision,
+        workspaceRevision: row.workspace_revision,
+      }));
+    } catch {
+      authorized = false;
+    }
+    if (!authorized) {
+      sourceReadAuthorizationDeniedCount += 1;
+      continue;
+    }
+
     let diskSha256Matched = false;
     try {
-      const diskBytes = await fs.readFile(absPath);
+      const diskBytes = sourceFetchPort.readBytes(row.source_ref);
+      if (!diskBytes) continue;
       diskSha256Matched = sha256OfBuffer(diskBytes) === row.source_revision;
     } catch {
       diskSha256Matched = false;
@@ -242,8 +324,13 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   if (provenChunks.length === 0) {
     return {
       schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
-      status: 'BLOCKED_NO_ADMITTED_SOURCE_CHUNKS' as const,
-      blocker: 'NO_PROVEN_DISK_VERIFIED_CHUNKS_IN_CODEBASE_CHUNK_INDEX',
+      status: sourceReadAuthorizationDeniedCount > 0
+        ? 'BLOCKED_SOURCE_READ_AUTHORIZATION' as const
+        : 'BLOCKED_NO_ADMITTED_SOURCE_CHUNKS' as const,
+      blocker: sourceReadAuthorizationDeniedCount > 0
+        ? 'NO_ACTIVE_TASK_SCOPED_SOURCE_READ_GRANT'
+        : 'NO_PROVEN_DISK_VERIFIED_CHUNKS_IN_CODEBASE_CHUNK_INDEX',
+      sourceReadAuthorizationDeniedCount,
       checkedRefs: [...candidateRefs],
       task: taskView.task,
       taskIdentity: taskView.identity,
@@ -350,6 +437,35 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   }
   const representationRevision = [...representationRevisions][0]!;
 
+  let canonicalEg2Readbacks: Map<string, CanonicalEg2EvidenceV1> | null = null;
+  try {
+    if (input.readCanonicalEg2Evidence) {
+      canonicalEg2Readbacks = qualifyCanonicalEg2ReadbacksV1(
+        provenChunks, await input.readCanonicalEg2Evidence(provenChunks),
+      );
+    }
+  } catch {
+    canonicalEg2Readbacks = null;
+  }
+  if (!canonicalEg2Readbacks) {
+    return {
+      schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
+      status: 'BLOCKED_NUMERICAL_ARTIFACT' as const,
+      blocker: 'CANONICAL_EG2_MODEL_RECIPE_VECTOR_READBACK_UNAVAILABLE',
+      checkedRefs: [...candidateRefs],
+      task: taskView.task,
+      taskIdentity: taskView.identity,
+      taskSourceIndexRow,
+      domainTupleProposal,
+      provenChunks,
+      contextManifest: null,
+      errorAgentReplay: null,
+      acpProposal: null,
+      canonicalAuthority: false as const,
+      writesPerformed: false as const,
+    };
+  }
+
   const ordinalMap = materializeCandidateOrdinalMap({
     candidates: provenChunks.map((chunk) => ({
       canonicalId: chunk.canonicalChunkId,
@@ -367,7 +483,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         representationId: 'semantic_768',
         family: 'EMBEDDINGGEMMA_MRL',
         dimensions: 768,
-        modelRevision: 'embeddinggemma:latest',
+        modelRevision: canonicalEg2Readbacks.get(chunk.chunkRowId)!.modelArtifactSha256,
         projectionKind: 'NONE',
         sourceRepresentationId: null,
         projectionRevision: null,
@@ -382,6 +498,12 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       workspaceRevision,
       graphRevision,
       representationRevision,
+      vectorDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.vectorSha256),
+      inputDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.inputSha256),
+      receiptDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.executionReceiptSha256),
+      modelArtifactSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.modelArtifactSha256,
+      tokenizerSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.tokenizerSha256,
+      inputRecipeSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.inputRecipeSha256,
       canonicalChunkIds: provenChunks.map((chunk) => chunk.canonicalChunkId),
     })),
     workspaceRevision,
@@ -394,6 +516,9 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     workspaceRevision,
     graphRevision,
     representationRevision,
+    vectorDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.vectorSha256),
+    inputDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.inputSha256),
+    receiptDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.executionReceiptSha256),
     sourceRevisions: provenChunks.map((chunk) => chunk.sourceRevision),
     candidateSetChecksum: createHash('sha256').update(provenChunks.map((c) => c.canonicalChunkId).join(',')).digest('hex'),
   }));
