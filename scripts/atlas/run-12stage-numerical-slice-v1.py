@@ -57,21 +57,24 @@ def run_12stage_slice_v1() -> dict[str, Any]:
         [0.10, 0.99, 0.0, 0.0],
         [0.99, 0.10, 0.0, 0.0],
     ]
-    eligibility_mask = [
-        [1, 1, 0, 1],
-        [1, 1, 0, 1],
-        [0, 0, 0, 0],  # ineligible row -> masked out cleanly (0.0 weights)
-        [1, 1, 0, 1],
-    ]
+    validity_mask = [1, 1, 0, 1]  # ineligible row 2 masked out cleanly (no NxN attention matrix)
+    matrix_digest = hashlib.sha256(np.ascontiguousarray(features, dtype=np.float32).tobytes()).hexdigest()
+    ordinal_seq_digest = hashlib.sha256(np.asarray(ordinals, dtype="<u4").tobytes()).hexdigest()
     cosine_res = run_sparse_causal_cosine_rank_v1(
         SparseCausalCosineRankRequest(
             features=features,
             query=[1.0, 0.0, 0.0, 0.0],
-            binaryMask=eligibility_mask,
+            validityMask=validity_mask,
             mode="eligibility_masked",
             workspaceRevision=workspace_revision,
-            representationRevision="semantic_768:v1",
+            representationRevision="eg2_768:sha256:94179fbb0819db81d193c498578e0fb40514a30b3aa9e7e3a089eb0ec01d2311",
+            expectedMatrixDigest=matrix_digest,
             candidateOrdinals=ordinals,
+            candidateOrdinalMapChecksum=ordinal_seq_digest,
+            candidateOrdinalSequenceDigest=ordinal_seq_digest,
+            shape=(len(features), len(features[0])),
+            dtype="float32",
+            queryNormalization="L2_NORMALIZE_V1",
             temperature=0.5,
             limit=4,
             preferGpu=False,

@@ -1,12 +1,15 @@
-"""Bounded sparse binary-mask + causal-mask + softmax + feedforward + cosine ranker for :8098.
+"""Bounded eligibility cosine and separate causal-attention ranker for :8098.
 
 Supports CuPy GPU execution when available with a deterministic NumPy CPU oracle.
-Never mutates canonical stores or adds a SearchRuntime RRF vote.
+Never mutates canonical stores or adds a SearchRuntime RRF vote. The supplied
+candidate map checksum is only echoed; the caller must resolve that sealed map.
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import math
+import re
 from typing import Any, Literal
 
 import numpy as np
@@ -32,18 +35,24 @@ class FeedforwardSpecV1(BaseModel):
 class SparseCausalCosineRankRequest(BaseModel):
     features: list[list[float]] = Field(min_length=1, max_length=1024)
     query: list[float] = Field(min_length=1, max_length=4096)
-    binaryMask: list[list[int]] = Field(min_length=1, max_length=1024)
+    binaryMask: list[list[int]] | None = None
+    validityMask: list[int] | None = None
     mode: Literal["eligibility_masked", "causal_sequence"] = "eligibility_masked"
-    workspaceRevision: str = Field(default="workspace:unpinned", min_length=1)
-    representationRevision: str = Field(default="semantic_768:v1", min_length=1)
-    expectedMatrixDigest: str | None = None
-    candidateOrdinals: list[int] | None = None
+    workspaceRevision: str = Field(min_length=1)
+    representationRevision: str = Field(min_length=1)
+    expectedMatrixDigest: str = Field(min_length=64, max_length=64)
+    candidateOrdinals: list[int] = Field(min_length=1, max_length=1024)
+    candidateOrdinalMapChecksum: str = Field(min_length=64, max_length=64)
+    candidateOrdinalSequenceDigest: str = Field(min_length=64, max_length=64)
+    shape: tuple[int, int]
+    dtype: Literal["float32"]
+    queryNormalization: Literal["L2_NORMALIZE_V1"]
     logits: list[list[float]] | None = None
     causalMask: bool | None = None
     temperature: float = Field(default=1.0, gt=0.0)
     limit: int = Field(default=10, ge=1, le=256)
     feedforward: FeedforwardSpecV1 | None = None
-    preferGpu: bool = True
+    preferGpu: bool = False
 
 
 def _sha256_array(arr: np.ndarray) -> str:
@@ -66,25 +75,57 @@ def _validate_and_prepare(req: SparseCausalCosineRankRequest) -> tuple[np.ndarra
         raise ValueError("NONFINITE_FEATURES")
 
     n, d = features.shape
+    if tuple(req.shape) != (n, d):
+        raise ValueError("FEATURE_SHAPE_MISMATCH")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", req.workspaceRevision):
+        raise ValueError("WORKSPACE_REVISION_UNPINNED")
+    if req.representationRevision in ("semantic_768:v1", "representation:unpinned"):
+        raise ValueError("REPRESENTATION_REVISION_UNPINNED")
+    if not re.fullmatch(r"[0-9a-f]{64}", req.expectedMatrixDigest):
+        raise ValueError("INVALID_MATRIX_DIGEST")
+    if not re.fullmatch(r"[0-9a-f]{64}", req.candidateOrdinalMapChecksum):
+        raise ValueError("INVALID_ORDINAL_MAP_CHECKSUM")
+    if not re.fullmatch(r"[0-9a-f]{64}", req.candidateOrdinalSequenceDigest):
+        raise ValueError("INVALID_ORDINAL_SEQUENCE_DIGEST")
     query = np.asarray(req.query, dtype=np.float32)
     if query.ndim != 1 or query.shape[0] != d:
         raise ValueError(f"QUERY_DIMENSION_MISMATCH:expected_{d}_got_{query.shape}")
     if not np.all(np.isfinite(query)) or float(np.linalg.norm(query)) == 0.0:
         raise ValueError("INVALID_QUERY_VECTOR")
 
-    mask = np.asarray(req.binaryMask, dtype=np.int64)
-    if mask.shape != (n, n):
-        raise ValueError(f"BINARY_MASK_SHAPE_MISMATCH:expected_{(n, n)}_got_{mask.shape}")
-    if not np.all((mask == 0) | (mask == 1)):
-        raise ValueError("BINARY_MASK_MUST_BE_EXACT_0_OR_1")
-    mask_u8 = mask.astype(np.uint8)
+    if len(req.candidateOrdinals) != n or len(set(req.candidateOrdinals)) != n or any(
+        type(v) is not int or v < 0 or v > 0xFFFFFFFF for v in req.candidateOrdinals
+    ):
+        raise ValueError("INVALID_CANDIDATE_ORDINALS")
+    ordinals = [int(v) for v in req.candidateOrdinals]
+    ordinal_bytes = np.asarray(ordinals, dtype="<u4").tobytes()
+    if hashlib.sha256(ordinal_bytes).hexdigest() != req.candidateOrdinalSequenceDigest:
+        raise ValueError("CANDIDATE_ORDINAL_SEQUENCE_MISMATCH")
 
-    if req.candidateOrdinals is not None:
-        if len(req.candidateOrdinals) != n or len(set(req.candidateOrdinals)) != n:
-            raise ValueError("INVALID_CANDIDATE_ORDINALS")
-        ordinals = [int(v) for v in req.candidateOrdinals]
+    if req.mode == "eligibility_masked":
+        if req.binaryMask is not None or req.logits is not None or req.feedforward is not None or req.causalMask is not None:
+            raise ValueError("ELIGIBILITY_MODE_REJECTS_ATTENTION_FIELDS")
+        if req.validityMask is None:
+            raise ValueError("VALIDITY_MASK_REQUIRED")
+        mask = np.asarray(req.validityMask, dtype=np.int64)
+        if mask.shape != (n,):
+            raise ValueError("VALIDITY_MASK_SHAPE_MISMATCH")
+        if not np.all((mask == 0) | (mask == 1)):
+            raise ValueError("VALIDITY_MASK_MUST_BE_EXACT_0_OR_1")
+        mask_u8 = mask.astype(np.uint8)
     else:
-        ordinals = list(range(n))
+        if req.validityMask is not None:
+            raise ValueError("CAUSAL_MODE_REJECTS_VALIDITY_MASK")
+        if req.causalMask is False:
+            raise ValueError("CAUSAL_MODE_REQUIRES_CAUSAL_MASK")
+        if req.binaryMask is None:
+            raise ValueError("BINARY_MASK_REQUIRED")
+        mask = np.asarray(req.binaryMask, dtype=np.int64)
+        if mask.shape != (n, n):
+            raise ValueError(f"BINARY_MASK_SHAPE_MISMATCH:expected_{(n, n)}_got_{mask.shape}")
+        if not np.all((mask == 0) | (mask == 1)):
+            raise ValueError("BINARY_MASK_MUST_BE_EXACT_0_OR_1")
+        mask_u8 = mask.astype(np.uint8)
 
     logits_np: np.ndarray | None = None
     if req.logits is not None:
@@ -96,7 +137,7 @@ def _validate_and_prepare(req: SparseCausalCosineRankRequest) -> tuple[np.ndarra
         raise ValueError("INVALID_TEMPERATURE")
 
     matrix_digest = _sha256_array(features)
-    if req.expectedMatrixDigest is not None and req.expectedMatrixDigest != matrix_digest:
+    if req.expectedMatrixDigest != matrix_digest:
         raise ValueError(f"MATRIX_DIGEST_MISMATCH:expected_{req.expectedMatrixDigest}_got_{matrix_digest}")
 
     return features, query, mask_u8, logits_np, ordinals
@@ -170,33 +211,49 @@ def run_sparse_causal_cosine_rank_v1(
     req: SparseCausalCosineRankRequest,
     *,
     cupy_module: Any = None,
+    gpu_admission_verified: bool = False,
 ) -> dict[str, Any]:
     features_np, query_np, mask_u8, logits_np, ordinals = _validate_and_prepare(req)
+    if req.preferGpu and not gpu_admission_verified:
+        raise ValueError("PROCESS_BOUND_GPU_LEASE_REQUIRED")
+    if req.preferGpu and cupy_module is None:
+        raise ValueError("CUPY_BACKEND_UNAVAILABLE")
+    xp = cupy_module if req.preferGpu else np
+    backend = "CUPY_SPARSE_CAUSAL_COSINE" if req.preferGpu else "NUMPY_CPU_ORACLE"
 
-    use_gpu = bool(req.preferGpu and cupy_module is not None)
-    if use_gpu:
-        try:
-            use_gpu = int(cupy_module.cuda.runtime.getDeviceCount()) > 0
-        except Exception:
-            use_gpu = False
-
-    if use_gpu:
-        weights_np, out_np, cosines_np = _run_pipeline_xp(cupy_module, features_np, query_np, mask_u8, logits_np, req)
-        backend = "CUPY_SPARSE_CAUSAL_COSINE"
+    if req.mode == "eligibility_masked":
+        # Ordinary cosine retrieval is O(ND); do not allocate an N x N attention matrix.
+        x = xp.asarray(features_np, dtype=xp.float32)
+        q = xp.asarray(query_np, dtype=xp.float32)
+        norms = xp.linalg.norm(x, axis=1)
+        safe_norms = xp.where(norms > 0, norms, xp.float32(1.0))
+        scores = xp.where(norms > 0, (x @ q) / (safe_norms * xp.linalg.norm(q)), xp.float32(0.0))
+        cosines_np = scores.get() if hasattr(scores, "get") else np.asarray(scores, dtype=np.float32)
+        weights_np = None
+        out_np = cosines_np
+        eligible_indices = [i for i, active in enumerate(mask_u8) if active == 1]
+        if eligible_indices:
+            eligible = deterministic_topk_from_scores(
+                [float(cosines_np[i]) for i in eligible_indices],
+                [ordinals[i] for i in eligible_indices],
+                limit=req.limit,
+            )
+            ranked = [(score, ordinal, eligible_indices[row_idx]) for score, ordinal, row_idx in eligible]
+        else:
+            ranked = []
     else:
-        weights_np, out_np, cosines_np = _run_pipeline_xp(np, features_np, query_np, mask_u8, logits_np, req)
-        backend = "NUMPY_CPU_ORACLE"
+        weights_np, out_np, cosines_np = _run_pipeline_xp(xp, features_np, query_np, mask_u8, logits_np, req)
+        ranked = deterministic_topk_from_scores(cosines_np.tolist(), ordinals, limit=req.limit)
 
-    ranked = deterministic_topk_from_scores(cosines_np.tolist(), ordinals, limit=req.limit)
-    use_causal = req.causalMask if req.causalMask is not None else (req.mode == "causal_sequence")
+    use_causal = req.mode == "causal_sequence"
     matrix_digest = _sha256_array(features_np)
     rows = [
         {"rank": idx + 1, "candidateOrdinal": int(ordinal), "rowIndex": int(row_idx), "cosineScore": float(score)}
         for idx, (score, ordinal, row_idx) in enumerate(ranked)
     ]
-    return {
+    result = {
         "schema": "atlas.sparse-causal-cosine-rank.v1",
-        "status": "SPARSE_CAUSAL_COSINE_RANK_PROVEN",
+        "status": "NUMERICAL_RANK_PROPOSAL_ONLY",
         "executionBackend": backend,
         "mode": req.mode,
         "causalMask": use_causal,
@@ -205,17 +262,25 @@ def run_sparse_causal_cosine_rank_v1(
         "shape": [int(features_np.shape[0]), int(features_np.shape[1])],
         "dtype": "float32",
         "matrixDigest": matrix_digest,
+        "candidateOrdinalMapChecksum": req.candidateOrdinalMapChecksum,
+        "candidateOrdinalSequenceDigest": req.candidateOrdinalSequenceDigest,
+        "queryNormalization": req.queryNormalization,
+        "queryDigest": _sha256_array(query_np),
         "stableTieOrder": "cosine_desc_then_candidate_ordinal_asc",
         "feedforwardApplied": req.feedforward is not None,
         "temperature": float(req.temperature),
         "rowCount": int(features_np.shape[0]),
         "dimension": int(features_np.shape[1]),
-        "denseAttentionBytes": int(features_np.shape[0] * features_np.shape[0] * 4),
+        "denseAttentionBytes": int(features_np.shape[0] * features_np.shape[0] * 4) if use_causal else 0,
         "maskChecksum": _sha256_array(mask_u8),
-        "weightsChecksum": _sha256_array(weights_np),
+        "weightsChecksum": _sha256_array(weights_np) if weights_np is not None else None,
         "outputChecksum": _sha256_array(out_np),
         "rows": rows,
         "canonicalAuthority": False,
         "logicalLaneVote": "NONE",
         "writes": {"postgres": False, "qdrant": False, "valkey": False},
     }
+    result["receiptSha256"] = hashlib.sha256(
+        json.dumps(result, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    ).hexdigest()
+    return result

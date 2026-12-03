@@ -1,7 +1,7 @@
 {
  "schema": "atlas.sidecar-pin-baseline.v1",
  "port": "8098",
- "imageId": "sha256:ab8e0fd0dd16c177be4eaceea45406d9345af8b1be253699dbca33ab2ec71b8b",
+ "imageId": "sha256:b82f5178ce68608e4987fd20acf1152a8452c6b2b97353050fc58861025410b6",
  "python": "Python 3.13.14",
  "packages": {
   "aiohappyeyeballs": "2.7.1",
@@ -214,6 +214,7 @@
   "58905f94dd16d4f7e0c5f2e8a49c43b9419c05d9e0d3f46e4f743cde202f9e9c  /app/python/atlas_graph_runtime/ppr_parity.py",
   "5982846c51e8e42aa3d4c82902c9d9149edf060cf3ac3a7a29e29e0b833155fa  /app/python/atlas_graph_runtime/snapshot_lifecycle_v1.py",
   "5a555e817f65ccdc2b4490f4cd74821f1a1178b3cd1606b8c345c05e1ff2dafe  /app/python/atlas_graph_runtime/gnn_reference.py",
+  "6062a584bff50282dcb73cd201f353425fb52ce2ac8d05660dd1e2b523a49e7e  /app/services/atlas-gpu-8098/app.py",
   "64249ecb257aed09479375ae4fc3cd3f395d26875344b7bafc8e41c4d421d487  /app/python/atlas_graph_runtime/relation_proposal_verifier_v1.py",
   "66e0eccbaa9a0290a40469b8df0ef7a133a993a4cf40175c983b10e4c482b495  /app/python/atlas_graph_runtime/duckdb_bytea_rpc_packet_v1.py",
   "67b756ea8cae2738752779e7abe8f65ae319c5565754daa65f5e63fdaaca2dd2  /app/python/atlas_graph_runtime/manhattan_l1_knn_v1.py",
@@ -233,12 +234,12 @@
   "85ac57808e20567eae2de30ab107bec23b976998c5fa25db871e1c4d6ee05011  /app/python/atlas_graph_runtime/contracts.py",
   "8826824f01a45d07a050df978b2d5621370563119f8c2633fa077e888b7014ce  /app/python/atlas_graph_runtime/document_relation_rrf_v1.py",
   "88ebc660deb6a2366c913eda9f1b68f978a5e8023f026e885aa9c27d8ec6cf03  /app/python/atlas_graph_runtime/ppr_fixture_canary.py",
+  "8daa429e75542e62d21517f9931d497414f4d41bb05a30b8ef541085bc3510af  /app/services/atlas-gpu-8098/sparse_causal_cosine_v1.py",
   "8e20939d8caea61009f92f873cad9b3f5000936868d82e04115767d2d591d340  /app/python/atlas_graph_runtime/batch_staleness_superseded_check_v1.py",
   "92542b8d614ad3703cc16192182666b42466dafab8645fa96a2d4480aaa6e0e0  /app/python/atlas_graph_runtime/firecrawl_lexical_api_recommender_v1.py",
   "92c66c168649e80fecfcff352aeeff6ee0be1d185885e57b32c8a63a0063b39e  /app/python/atlas_graph_runtime/feature_label_linked_batch_fixer_v1.py",
   "96bb7cf589015d160cac5595fa6a201ea940d01e33f3840067b336d1585f3edf  /app/python/atlas_graph_runtime/dspy_predict_ace_recommender_v1.py",
   "9abd135a4a306993f68a36c21419ef085751176246931bda7eb39b734476b73a  /app/python/atlas_graph_runtime/eg2_challenger_lane_v1.py",
-  "9cac8da53aa6ee9e71d52fe9d849b48105a89462521cfd139a0112105a1f3fa6  /app/services/atlas-gpu-8098/app.py",
   "9e0a11dda96bcae05a15f35e81c67937aa8605f48104ed22bb006f89a965b63f  /app/python/atlas_graph_runtime/obo_taxonomy_topk_helpers_v1.py",
   "a2968ce36852584461eb966bbc9c31a1f6f85454007f31c7a5a9cd227ba0bf85  /app/python/atlas_graph_runtime/qdrant_v120_graphrag_adapter_v1.py",
   "a4570e3687212a7a1cd5eb7c2319c16d383eb409047d8a6ba7c4e5008b903b3a  /app/python/atlas_graph_runtime/doc14_relation_oak_review_v1.py",
@@ -253,7 +254,6 @@
   "c6a49a6d5d0aa79ee1eecf35e89f83d0df45c146e21d0b2bb142dce97273e4ce  /app/python/atlas_graph_runtime/feature_matrix_mlp_challenger_v1.py",
   "ca0e8ea1cfc8617e68ab926df19dad03560398acafe73417a99e1e6138ce2463  /app/python/atlas_graph_runtime/oak_hypergraph_blocker_audit_v1.py",
   "d2b022875c9cd1bc0d72dd200b78a53910863871e90a0cf66d2ede3c48b86c1e  /app/python/atlas_graph_runtime/eg2_ort_profile_reader_v1.py",
-  "d67315c9dc8145db8b79895042911aa1544832cd5e62bdab5189597e9cf10b8b  /app/services/atlas-gpu-8098/sparse_causal_cosine_v1.py",
   "d7cb6cfeb50eb571cfaadb6b2f15b8f08ba0025702f7588911399ef82426ef6e  /app/python/atlas_graph_runtime/pg18_arrow_ipc_roundtrip_v1.py",
   "dbebaada7932b175e2593fe8dba4c4e0fbf32f88da091fbc4cd5e10a85433e55  /app/python/atlas_graph_runtime/rank_metrics.py",
   "de13dcf1aced16f3ef24a319497255c1d01b2ba88d46460897598b523a907e94  /app/python/atlas_graph_runtime/mrl_ae_bytea_codec_v1.py",
@@ -269,16 +269,16 @@
  ],
  "helpers": {
   "services/atlas-gpu-8098/app.py": {
-   "sha256": "9cac8da53aa6ee9e71d52fe9d849b48105a89462521cfd139a0112105a1f3fa6",
-   "git": "COMMITTED"
+   "sha256": "6062a584bff50282dcb73cd201f353425fb52ce2ac8d05660dd1e2b523a49e7e",
+   "git": "MODIFIED"
   },
   "services/atlas-gpu-8098/shared_residency.py": {
    "sha256": "204f3d075ffec535dd1e4be7de2c7bfefb923fb90b67026bbbbbda71265eecfa",
    "git": "COMMITTED"
   },
   "services/atlas-gpu-8098/sparse_causal_cosine_v1.py": {
-   "sha256": "d67315c9dc8145db8b79895042911aa1544832cd5e62bdab5189597e9cf10b8b",
-   "git": "COMMITTED"
+   "sha256": "8daa429e75542e62d21517f9931d497414f4d41bb05a30b8ef541085bc3510af",
+   "git": "MODIFIED"
   },
   "python/knn_contract.py": {
    "sha256": "14b7c69dd11e1cd65d14f5563542d4ada4e361ab0a8597a16e1b302e1674b33a",
@@ -304,6 +304,7 @@
   "/v1/graph/resident",
   "/v1/graph/source-ref-bfs",
   "/v1/graph/structural-pagerank",
+  "/v1/runtime/source-attestation",
   "/v1/semantic512/kmeans",
   "/v1/sparse-causal-cosine/rank",
   "/v1/tile-artifact/cuvs-exact-scan",

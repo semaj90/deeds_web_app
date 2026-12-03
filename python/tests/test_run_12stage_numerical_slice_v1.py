@@ -51,26 +51,33 @@ class Test12StageNumericalSliceV1(unittest.TestCase):
         self.assertIsNone(abstained["acceptedLabel"])
 
         # F07: Zero-norm query rejected
-        with self.assertRaisesRegex(ValueError, "INVALID_QUERY_VECTOR"):
-            run_sparse_causal_cosine_rank_v1(
-                SparseCausalCosineRankRequest(
-                    features=[[1.0, 0.0]],
-                    query=[0.0, 0.0],
-                    binaryMask=[[1]],
-                    preferGpu=False,
-                )
+        import hashlib
+        def _pinned_req(features, query, ordinals, validity_mask):
+            m_digest = hashlib.sha256(np.ascontiguousarray(features, dtype=np.float32).tobytes()).hexdigest()
+            o_digest = hashlib.sha256(np.asarray(ordinals, dtype="<u4").tobytes()).hexdigest()
+            return SparseCausalCosineRankRequest(
+                features=features,
+                query=query,
+                validityMask=validity_mask,
+                mode="eligibility_masked",
+                workspaceRevision="sha256:" + "a" * 64,
+                representationRevision="eg2_768:sha256:" + "b" * 64,
+                expectedMatrixDigest=m_digest,
+                candidateOrdinals=ordinals,
+                candidateOrdinalMapChecksum=o_digest,
+                candidateOrdinalSequenceDigest=o_digest,
+                shape=(len(features), len(features[0])),
+                dtype="float32",
+                queryNormalization="L2_NORMALIZE_V1",
+                preferGpu=False,
             )
+
+        with self.assertRaisesRegex(ValueError, "INVALID_QUERY_VECTOR"):
+            run_sparse_causal_cosine_rank_v1(_pinned_req([[1.0, 0.0]], [0.0, 0.0], [1], [1]))
 
         # F08: Nonfinite features rejected
         with self.assertRaisesRegex(ValueError, "NONFINITE_FEATURES"):
-            run_sparse_causal_cosine_rank_v1(
-                SparseCausalCosineRankRequest(
-                    features=[[float("nan"), 0.0]],
-                    query=[1.0, 0.0],
-                    binaryMask=[[1]],
-                    preferGpu=False,
-                )
-            )
+            run_sparse_causal_cosine_rank_v1(_pinned_req([[float("nan"), 0.0]], [1.0, 0.0], [1], [1]))
 
         # F10: GPU lease rejected when missing in strict mode
         with self.assertRaisesRegex(ValueError, "GPU_RESIDENCY_LEASE_REQUIRED"):
@@ -78,15 +85,7 @@ class Test12StageNumericalSliceV1(unittest.TestCase):
 
         # F12: Duplicate candidate ordinals rejected
         with self.assertRaisesRegex(ValueError, "INVALID_CANDIDATE_ORDINALS"):
-            run_sparse_causal_cosine_rank_v1(
-                SparseCausalCosineRankRequest(
-                    features=[[1.0, 0.0], [0.0, 1.0]],
-                    query=[1.0, 0.0],
-                    binaryMask=[[1, 0], [0, 1]],
-                    candidateOrdinals=[7, 7],
-                    preferGpu=False,
-                )
-            )
+            run_sparse_causal_cosine_rank_v1(_pinned_req([[1.0, 0.0], [0.0, 1.0]], [1.0, 0.0], [7, 7], [1, 1]))
 
 
 if __name__ == "__main__":
