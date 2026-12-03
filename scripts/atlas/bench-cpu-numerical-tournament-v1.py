@@ -3,16 +3,20 @@
 Compares exact FP32 BLAS GEMM, scalar FP32 (bounded), int8 quantized pre-filter + exact rescore,
 and 1-bit packed Hamming pre-filter + exact rescore across frozen 768-D cohorts
 (N = 1024, 8192, 32768; query batches B = 1, 8, 32).
-Writes a deterministic JSON receipt to .tmp/atlas/cpu-numerical-tournament-v1.json.
+Writes a unique generation receipt; never overwrites an earlier platform run.
 No canonical DB, Qdrant, Neo4j, or GPU allocations are performed.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import os
+import platform
+import subprocess
 import sys
 import time
 import tracemalloc
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +53,9 @@ def _bench_one(n: int, dim: int, batch: int, k: int = 10, k0: int = 64, trials: 
     ref_topk = _exact_topk(ref_scores, k)
 
     fighters: dict[str, Any] = {}
+    matrix_digest = hashlib.sha256(x.tobytes()).hexdigest()
+    query_digest = hashlib.sha256(q.tobytes()).hexdigest()
+    ordinal_digest = hashlib.sha256(np.arange(n, dtype="<u4").tobytes()).hexdigest()
 
     # 1. NumPy BLAS FP32 GEMM
     lat_gemm: list[float] = []
@@ -106,7 +113,9 @@ def _bench_one(n: int, dim: int, batch: int, k: int = 10, k0: int = 64, trials: 
     recalls_i8 = [len(set(top_i8[bi].tolist()) & set(ref_topk[bi].tolist())) / float(k) for bi in range(batch)]
     p50_i8, p95_i8 = _p50_p95(lat_i8)
     fighters["int8_prefilter_exact_rescore"] = {
-        "payloadBytes": int(x_i8.nbytes + scale.nbytes),
+        "payloadBytes": int(x_i8.nbytes + scale.nbytes + x.nbytes),
+        "compressedFilterBytes": int(x_i8.nbytes + scale.nbytes),
+        "exactRescoreBytes": int(x.nbytes),
         "p50Ms": p50_i8,
         "p95Ms": p95_i8,
         "peakRamBytes": int(peak_i8),
@@ -137,7 +146,9 @@ def _bench_one(n: int, dim: int, batch: int, k: int = 10, k0: int = 64, trials: 
     recalls_bin = [len(set(top_bin[bi].tolist()) & set(ref_topk[bi].tolist())) / float(k) for bi in range(batch)]
     p50_b, p95_b = _p50_p95(lat_bin)
     fighters["binary_hamming_prefilter_exact_rescore"] = {
-        "payloadBytes": int(x_bits.nbytes),
+        "payloadBytes": int(x_bits.nbytes + x.nbytes),
+        "compressedFilterBytes": int(x_bits.nbytes),
+        "exactRescoreBytes": int(x.nbytes),
         "p50Ms": p50_b,
         "p95Ms": p95_b,
         "peakRamBytes": int(peak_bin),
@@ -145,7 +156,9 @@ def _bench_one(n: int, dim: int, batch: int, k: int = 10, k0: int = 64, trials: 
         "exactTop10Parity": bool(np.array_equal(top_bin, ref_topk)),
     }
 
-    return {"candidates": n, "batch": batch, "dim": dim, "fighters": fighters}
+    return {"candidates": n, "batch": batch, "dim": dim, "seed": 0xA71A5 + n + batch,
+            "matrixSha256": matrix_digest, "querySha256": query_digest,
+            "candidateOrdinalSequenceSha256": ordinal_digest, "fighters": fighters}
 
 
 def main() -> None:
@@ -156,14 +169,24 @@ def main() -> None:
 
     report = {
         "schema": "atlas.cpu-numerical-tournament.v1",
-        "status": "CPU_PROVEN",
+        "status": "CPU_REFERENCE_MEASURED_SYNTHETIC_INPUTS",
+        "environment": {
+            "platform": platform.platform(), "python": sys.version.split()[0], "numpy": np.__version__,
+            "blasThreadCountEnv": {key: os.environ.get(key) for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")},
+            "gitHead": subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip(),
+        },
+        "coverage": ["numpy_fp32_gemm", "scalar_fp32_dot_bounded", "int8_prefilter_exact_rescore", "binary_hamming_prefilter_exact_rescore"],
+        "limitations": ["synthetic isotropic inputs, not qualified EG2", "AVX and TurboVec not measured", "peakRamBytes uses tracemalloc and excludes native NumPy allocations"],
         "canonicalAuthority": False,
         "writesPerformed": False,
         "runs": runs,
     }
     raw = json.dumps(report, indent=2).encode("utf-8")
     report["receiptSha256"] = hashlib.sha256(raw).hexdigest()
-    out_path = ROOT / ".tmp" / "atlas" / "cpu-numerical-tournament-v1.json"
+    generation = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    out_path = ROOT / ".tmp" / "atlas" / f"cpu-numerical-tournament-{generation}.json"
+    if out_path.exists():
+        raise FileExistsError(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({"status": report["status"], "receiptSha256": report["receiptSha256"], "outPath": str(out_path)}, indent=2))

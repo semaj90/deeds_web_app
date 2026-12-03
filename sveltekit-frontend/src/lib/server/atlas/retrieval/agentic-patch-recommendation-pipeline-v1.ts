@@ -33,7 +33,10 @@ import {
 	type AgenticSearchBudgetV1,
 	type SymbolRegistryRecordV1,
 } from './agentic-dense-search-helpers-v1.js';
-import { computeFourLaneRrfV1 } from './four-lane-weight-renormalizer-v1.js';
+import {
+	computeFourLaneRrfV1,
+	type SearchRuntimeLaneNameV1,
+} from './four-lane-weight-renormalizer-v1.js';
 
 export const AGENTIC_PATCH_RECOMMENDATION_SCHEMA_V1 =
 	'atlas.agentic-patch-recommendation.v1' as const;
@@ -112,6 +115,11 @@ export interface AgenticPatchRecommendationResultV1 {
 	openspecChangeId: string | null;
 	traversalStrategy: GraphTraversalStrategyV1;
 	rankedCandidates: RankedPatchCandidateV1[];
+	rrfProvenance: {
+		qualifiedLanes: SearchRuntimeLaneNameV1[];
+		advisoryOnlySignals: Array<'ast_lexical' | 'symbol'>;
+		degradedLanes: string[];
+	};
 	rejectedUnauthorizedRefs: string[];
 	graphCandidates: BoundedGraphNodeVisitV1[];
 	packedContext: CompressionAwareContextSelectionV1<CompressionAwareContextCandidateV1>;
@@ -319,28 +327,41 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		}
 	}
 
-	// Stage 4: Single-owner 4-lane RRF fusion (BM25 0.50 / BM42 0.50 / EG2 1.00 / AST 1.00) + OBO/OpenSpec/.okf keyword scoring
+	// Stage 4: Single-owner 4-lane RRF fusion (only verified scorer provenance maps to canonical lanes).
+	// `search_dense` is bound to `IsolatedRepresentationFamilyV1` ('semantic_768' | 'eg2_768') -> `rankEg2`.
+	// `search_symbols` (`searchLexicalAst`) and `resolve_symbol` (`lookupSymbol`) are NOT PG18 BM25,
+	// ONNX BM42, or AST-vector scorers, so they remain strictly advisory and never fabricate lane votes.
 	const rrfByCandidate = new Map<string, number>();
+	const qualifiedRrfLanes: SearchRuntimeLaneNameV1[] = [];
+	const advisoryOnlySignals: Array<'ast_lexical' | 'symbol'> = [];
+	let degradedRrfLanes: string[] = ['bm25', 'bm42', 'eg2', 'ast_vec'];
 	if (laneRanks.size > 0) {
 		const hasDense = [...laneRanks.values()].some((s) => s.denseRank !== undefined);
-		const hasAst = [...laneRanks.values()].some((s) => s.astRank !== undefined);
-		const hasSymbol = [...laneRanks.values()].some((s) => s.symbolRank !== undefined);
+		const hasAstLexical = [...laneRanks.values()].some((s) => s.astRank !== undefined);
+		const hasSymbolLookup = [...laneRanks.values()].some((s) => s.symbolRank !== undefined);
+		if (hasDense) qualifiedRrfLanes.push('eg2');
+		if (hasAstLexical) advisoryOnlySignals.push('ast_lexical');
+		if (hasSymbolLookup) advisoryOnlySignals.push('symbol');
+
 		const rrfInputs = [...laneRanks.entries()].map(([sourceRef, s]) => ({
 			sourceRef,
-			rankBm25: s.astRank ?? null,
+			rankBm25: null,
 			rankBm42: null,
 			rankEg2: s.denseRank ?? null,
-			rankAstVec: s.symbolRank ?? null,
+			rankAstVec: null,
 		}));
 		const rrfResult = computeFourLaneRrfV1(
 			rrfInputs,
 			{
-				bm25Admitted: hasAst,
+				bm25Admitted: false,
 				bm42Admitted: false,
 				eg2Admitted: hasDense,
-				astVecAdmitted: hasSymbol,
+				astVecAdmitted: false,
 			},
 			{ rrfK: RRF_K, topK: Math.min(20, Math.max(1, rrfInputs.length)) },
+		);
+		degradedRrfLanes = rrfResult.degradedSignals.filter(
+			(s) => s === 'bm25' || s === 'bm42' || s === 'eg2' || s === 'ast_vec',
 		);
 		if (rrfResult.status === 'QUALIFIED') {
 			for (const row of rrfResult.rankedCandidates) {
@@ -449,6 +470,11 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		openspecChangeId: req.openspecSummary?.changeId ?? null,
 		traversalStrategy: req.traversalStrategy,
 		rankedCandidates,
+		rrfProvenance: {
+			qualifiedLanes: qualifiedRrfLanes,
+			advisoryOnlySignals,
+			degradedLanes: degradedRrfLanes,
+		},
 		rejectedUnauthorizedRefs: [...rejectedUnauthorized].sort(),
 		graphCandidates,
 		packedContext,

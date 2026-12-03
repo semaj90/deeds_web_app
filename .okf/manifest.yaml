@@ -257,6 +257,8 @@ graph_projection:
     - authorized_resource_mutation
   excluded_edges:
     - semantic_similar
+    - bm42_similar
+    - ast_vector_similar
   default_weight: 1.0
   minimum_confidence: 0.65
   max_hops: 2
@@ -265,6 +267,15 @@ graph_projection:
 index_policy:
   schema_ref: indexes/feature-intelligence.yaml
   canonical_store: postgresql18
+  lexical_lane:
+    executors:
+      - pg18_fts_gin_bm25
+    fusion_votes: 0.5
+  sparse_neural_lane:
+    executors:
+      - cpu_onnx_bm42
+      - qdrant_sparse_bm42
+    fusion_votes: 0.5
   semantic_lane:
     executors:
       - pgvector_exact
@@ -272,10 +283,16 @@ index_policy:
       - pgvector_ivfflat
       - qdrant
       - cuvs_cagra
-    fusion_votes: 1
+    fusion_votes: 1.0
+  ast_vector_lane:
+    executors:
+      - pg18_ast_symbol_btree_gin
+      - qdrant_sparse_ast_sig
+    fusion_votes: 1.0
   graph_lane:
     executors:
       - networkx
       - neo4j
       - cugraph
+    graph_added_retrieval_vote: false
     canonical_relationships: postgresql18

@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import sys
 from pathlib import Path
 
@@ -26,6 +27,21 @@ def _post(path: str, payload: dict):
     return asyncio.run(send())
 
 
+def _bound(features, ordinals):
+    matrix = np.asarray(features, dtype=np.float32)
+    return {
+        "shape": list(matrix.shape),
+        "dtype": "float32",
+        "workspaceRevision": "sha256:" + "a" * 64,
+        "representationRevision": "eg2-test-revision-20261202",
+        "expectedMatrixDigest": hashlib.sha256(matrix.tobytes()).hexdigest(),
+        "candidateOrdinals": ordinals,
+        "candidateOrdinalMapChecksum": "b" * 64,
+        "candidateOrdinalSequenceDigest": hashlib.sha256(np.asarray(ordinals, dtype="<u4").tobytes()).hexdigest(),
+        "queryNormalization": "L2_NORMALIZE_V1",
+    }
+
+
 def test_sparse_causal_cosine_rejects_non_binary_mask():
     res = _post(
         "/v1/sparse-causal-cosine/rank",
@@ -33,6 +49,8 @@ def test_sparse_causal_cosine_rejects_non_binary_mask():
             "features": [[1.0, 0.0], [0.0, 1.0]],
             "query": [1.0, 0.0],
             "binaryMask": [[1, 2], [0, 1]],
+            "mode": "causal_sequence",
+            **_bound([[1.0, 0.0], [0.0, 1.0]], [0, 1]),
         },
     )
     assert res.status_code == 400
@@ -46,7 +64,8 @@ def test_causal_mask_blocks_future_leakage_and_ranks_cosine():
         "features": [[1.0, 0.0], [0.0, 1.0]],
         "query": [1.0, 0.0],
         "binaryMask": [[1, 1], [1, 1]],
-        "candidateOrdinals": [10, 20],
+        "mode": "causal_sequence",
+        **_bound([[1.0, 0.0], [0.0, 1.0]], [10, 20]),
         "causalMask": True,
         "temperature": 0.5,
         "limit": 2,
@@ -56,7 +75,7 @@ def test_causal_mask_blocks_future_leakage_and_ranks_cosine():
     assert res.status_code == 200
     body = res.json()
     assert body["schema"] == "atlas.sparse-causal-cosine-rank.v1"
-    assert body["status"] == "SPARSE_CAUSAL_COSINE_RANK_PROVEN"
+    assert body["status"] == "NUMERICAL_RANK_PROPOSAL_ONLY"
     assert body["executionBackend"] == "NUMPY_CPU_ORACLE"
     assert body["canonicalAuthority"] is False
     assert body["logicalLaneVote"] == "NONE"
@@ -74,8 +93,8 @@ def test_feedforward_mlp_and_deterministic_tie_break():
         features=[[1.0, 0.0], [1.0, 0.0]],
         query=[1.0, 0.0],
         binaryMask=[[1, 0], [0, 1]],
-        candidateOrdinals=[12, 5],
-        causalMask=False,
+        mode="causal_sequence",
+        **_bound([[1.0, 0.0], [1.0, 0.0]], [12, 5]),
         feedforward={
             "w1": [[1.0, 0.0], [0.0, 1.0]],
             "b1": [0.0, 0.0],
@@ -90,3 +109,58 @@ def test_feedforward_mlp_and_deterministic_tie_break():
     assert out["feedforwardApplied"] is True
     assert [r["candidateOrdinal"] for r in out["rows"]] == [5, 12]
     assert np.isclose(out["rows"][0]["cosineScore"], out["rows"][1]["cosineScore"])
+
+
+def test_eligibility_cosine_excludes_masked_row_without_attention():
+    features = [[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]]
+    payload = {"features": features, "query": [1.0, 0.0], "validityMask": [1, 0, 1], "limit": 3,
+               **_bound(features, [9, 5, 2])}
+    res = _post("/v1/sparse-causal-cosine/rank", payload)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["denseAttentionBytes"] == 0
+    assert body["weightsChecksum"] is None
+    assert [row["candidateOrdinal"] for row in body["rows"]] == [2, 9]
+    assert len(body["receiptSha256"]) == 64
+
+
+def test_missing_lineage_and_gpu_request_fail_closed():
+    features = [[1.0, 0.0]]
+    res = _post("/v1/sparse-causal-cosine/rank", {"features": features, "query": [1.0, 0.0], "validityMask": [1]})
+    assert res.status_code == 422
+    gpu = _post("/v1/sparse-causal-cosine/rank", {"features": features, "query": [1.0, 0.0], "validityMask": [1], "preferGpu": True, **_bound(features, [7])})
+    assert gpu.status_code == 428
+    assert gpu.json()["detail"] == "PROCESS_BOUND_GPU_LEASE_REQUIRED"
+
+
+def test_matrix_and_ordinal_mismatch_rejected():
+    features = [[1.0, 0.0]]
+    payload = {"features": features, "query": [1.0, 0.0], "validityMask": [1], **_bound(features, [7])}
+    payload["expectedMatrixDigest"] = "0" * 64
+    assert "MATRIX_DIGEST_MISMATCH" in _post("/v1/sparse-causal-cosine/rank", payload).json()["detail"]
+    payload["expectedMatrixDigest"] = _bound(features, [7])["expectedMatrixDigest"]
+    payload["candidateOrdinalSequenceDigest"] = "0" * 64
+    assert "CANDIDATE_ORDINAL_SEQUENCE_MISMATCH" in _post("/v1/sparse-causal-cosine/rank", payload).json()["detail"]
+
+
+def test_all_masked_returns_no_candidates_and_zero_query_rejected():
+    features = [[1.0, 0.0]]
+    payload = {"features": features, "query": [1.0, 0.0], "validityMask": [0], **_bound(features, [7])}
+    result = _post("/v1/sparse-causal-cosine/rank", payload)
+    assert result.status_code == 200
+    assert result.json()["rows"] == []
+    assert result.json()["canonicalAuthority"] is False
+    payload["query"] = [0.0, 0.0]
+    invalid = _post("/v1/sparse-causal-cosine/rank", payload)
+    assert invalid.status_code == 400
+    assert "INVALID_QUERY_VECTOR" in invalid.json()["detail"]
+
+
+def test_runtime_attestation_freezes_imported_source_hashes_without_gpu_probe():
+    receipt = gpu_executor_app.source_attestation()
+    assert receipt["schema"] == "atlas.gpu-8098-startup-sources.v1"
+    assert receipt["gpuExecutionProof"] is False
+    assert receipt["writesPerformed"] is False
+    for name in ("app", "shared_residency", "sparse_causal_cosine_v1", "knn_contract", "atlas_rapids_graph_runtime", "atlas_semantic512_runtime"):
+        entry = receipt["modules"][name]
+        assert hashlib.sha256(Path(entry["path"]).read_bytes()).hexdigest() == entry["sha256"]

@@ -352,6 +352,29 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		const rawContent = String(data.choices?.[0]?.message?.content ?? '');
 		const answer = stripThinkingBlocks(rawContent) || 'Analysis complete — no additional findings reported.';
 		const latencyMs = Date.now() - t0;
+		const keywords = extractLegalKeywords(answer);
+
+		// Grounded 1-4 proposal-only self-prompting follow-ups derived from extracted keywords & ACE scope
+		const groundedProposals: string[] = [];
+		const addProposal = (text: string) => {
+			if (groundedProposals.length < 4 && !groundedProposals.includes(text)) {
+				groundedProposals.push(text);
+			}
+		};
+		if (keywords.length > 0) {
+			addProposal(`Inspect source evidence and citations for ${keywords.slice(0, 2).join(' and ')}`);
+		}
+		if (acePacket.ConceptID) {
+			addProposal(`Check open gaps or risks scoped to ${acePacket.ConceptID}`);
+		}
+		if (mode === 'screen') {
+			addProposal('Draft a quick intake checklist for the visible workspace posture');
+			addProposal('Summarize visible risks and missing evidence on this screen');
+		} else {
+			addProposal('Identify missing chain-of-custody elements from this context');
+			addProposal('Outline a concise next-step brief grounded in verified sources');
+		}
+		const suggestions = groundedProposals.slice(0, 4);
 
 		return json({
 			ok: true,
@@ -360,22 +383,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			modality,
 			visionProjectorLoaded: props.vision,
 			latencyMs,
-			keywords: extractLegalKeywords(answer),
-			suggestions:
-				mode === 'screen'
-					? [
-							'Draft a quick intake checklist for this dossier',
-							'What statutes or exhibits should I link first?',
-							'Summarize visible risks on this screen'
-						]
-					: [
-							'Analyze current screen state',
-							'Identify missing chain-of-custody elements',
-							'Outline a motion brief from this case'
-						],
+			keywords,
+			suggestions,
+			proposalAuthority: 'PROPOSAL_ONLY',
 			acePacket: {
 				sourceRef: acePacket.sourceRef,
-				ConceptID: acePacket.ConceptID
+				ConceptID: acePacket.ConceptID,
+				ConfidenceScore: null
 			}
 		});
 	} catch (err) {

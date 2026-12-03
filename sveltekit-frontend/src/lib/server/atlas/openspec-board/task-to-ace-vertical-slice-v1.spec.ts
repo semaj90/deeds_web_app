@@ -7,9 +7,45 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as taskReceiptView from './task-receipt-view-v1.js';
 import {
   matchesCurrentTaskSourceIndexRowV1,
+  qualifyCanonicalEg2ReadbacksV1,
   resolveCurrentGraphRevisionForWorkspaceV1,
   runTaskToAceVerticalSliceV1,
 } from './task-to-ace-vertical-slice-v1.js';
+
+describe('canonical EG2 readback qualification', () => {
+  const vectorBytes = new Uint8Array(768 * 4);
+  new DataView(vectorBytes.buffer).setFloat32(0, 1, true);
+  const sha = (value: Uint8Array | string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+  const chunk = {
+    chunkRowId: 'chunk-row-1', packetKey: 'packet-1', sourceRef: 'src/example.ts',
+    canonicalChunkId: 'chunk-1', sourceRevision: sha('source'), workspaceRevision: sha('workspace'),
+    representationRevision: sha('representation'), contentHash: sha('chunk'), diskSha256Matched: true,
+  };
+  const proof = {
+    chunkRowId: chunk.chunkRowId, packetKey: chunk.packetKey, sourceRef: chunk.sourceRef,
+    sourceRevision: chunk.sourceRevision, workspaceRevision: chunk.workspaceRevision,
+    representationRevision: chunk.representationRevision,
+    modelId: 'google/embeddinggemma-2' as const,
+    modelArtifactSha256: sha('model'), tokenizerSha256: sha('tokenizer'),
+    inputRecipeSha256: sha('recipe'), inputSha256: sha('input'),
+    vectorSha256: sha(vectorBytes), vectorBytes,
+    executionReceiptSha256: sha('receipt'), receiptVerified: true as const,
+  };
+
+  it('accepts exact EG2 bytes, model lineage, source identity and unit norm', () => {
+    expect(qualifyCanonicalEg2ReadbacksV1([chunk], [proof])?.get(chunk.chunkRowId)).toBe(proof);
+  });
+
+  it('rejects missing, stale, fabricated, and non-unit vector readbacks', () => {
+    expect(qualifyCanonicalEg2ReadbacksV1([chunk], [])).toBeNull();
+    expect(qualifyCanonicalEg2ReadbacksV1([chunk], [{ ...proof, sourceRevision: sha('stale') }])).toBeNull();
+    expect(qualifyCanonicalEg2ReadbacksV1([chunk], [{ ...proof, receiptVerified: false as never }])).toBeNull();
+    expect(qualifyCanonicalEg2ReadbacksV1([chunk], [{ ...proof, vectorSha256: sha('wrong') }])).toBeNull();
+    const nonUnit = new Uint8Array(768 * 4);
+    new DataView(nonUnit.buffer).setFloat32(0, 2, true);
+    expect(qualifyCanonicalEg2ReadbacksV1([chunk], [{ ...proof, vectorBytes: nonUnit, vectorSha256: sha(nonUnit) }])).toBeNull();
+  });
+});
 
 describe('matchesCurrentTaskSourceIndexRowV1', () => {
   const expected = {
@@ -137,6 +173,52 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
       view.mockRestore();
     }
   });
+
+  it('blocks ACE after graph readback when canonical EG2 evidence has no server-side provider', async () => {
+    const view = vi.spyOn(taskReceiptView, 'readOpenSpecTaskReceiptView');
+    const taskKey = 'sample:DOC-14';
+    view.mockResolvedValue({
+      status: 'FOUND',
+      task: { key: taskKey, text: 'Review documentation', sourceRef: expected.sourceRef, revision: expected.taskRevision, checkboxState: 'Open' },
+      identity: {
+        workboardTaskId: taskKey, logicalTaskKey: taskKey, stableKey: taskKey,
+        sourceRef: 'openspec/changes/sample/tasks.md', sourceFileSha256: expected.taskRevision,
+        workboardSnapshotSha256: expected.taskRevision,
+      },
+      current: null, staleCount: 0,
+    });
+    const targetSourceRef = 'src/lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.ts';
+    const sourceBytes = await fs.readFile(path.resolve(targetSourceRef));
+    const sourceRevision = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+    const workspaceRevision = `sha256:${'a'.repeat(64)}`;
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [row] })
+      .mockResolvedValueOnce({ rows: [{
+        source_ref: targetSourceRef, packet_key: 'packet-1', canonical_chunk_id: 'chunk-1',
+        chunk_row_id: 'chunk-row-1', source_revision: sourceRevision,
+        workspace_revision: workspaceRevision, representation_revision: `sha256:${'b'.repeat(64)}`,
+        content_hash: `sha256:${'c'.repeat(64)}`,
+      }] })
+      .mockResolvedValueOnce({ rows: [{
+        status: 'VALIDATED', workspace_revision: workspaceRevision,
+        source_inventory_revision: `sha256:${'d'.repeat(64)}`,
+        graph_revision: 'e'.repeat(64), revision_checksum: 'f'.repeat(64),
+        node_count: 2, edge_count: 1,
+      }] });
+    try {
+      const result = await runTaskToAceVerticalSliceV1({
+        taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+        authorizeSourceRead: async () => true,
+      });
+      expect(result.status).toBe('BLOCKED_NUMERICAL_ARTIFACT');
+      expect(result.provenChunks).toHaveLength(1);
+      expect(result.contextManifest).toBeNull();
+      expect(result.canonicalAuthority).toBe(false);
+      expect(query).toHaveBeenCalledTimes(3);
+    } finally {
+      view.mockRestore();
+    }
+  });
 });
 
 describe('resolveCurrentGraphRevisionForWorkspaceV1', () => {
@@ -238,6 +320,7 @@ describe('Task-to-ACE Vertical Slice (P0 Canonical Readback + P1 Error-Agent Rec
       || result.status === 'BLOCKED_TASK_SOURCE_INDEX_MISMATCH'
       || result.status === 'BLOCKED_NO_CURRENT_GRAPH_SNAPSHOT'
       || result.status === 'BLOCKED_REPRESENTATION_REVISION_UNQUALIFIED'
+      || result.status === 'BLOCKED_NUMERICAL_ARTIFACT'
       || result.status === 'BLOCKED_WORKSPACE_REVISION_MISMATCH') {
       expect(result.blocker).toBeTruthy();
       expect(result.contextManifest).toBeNull();

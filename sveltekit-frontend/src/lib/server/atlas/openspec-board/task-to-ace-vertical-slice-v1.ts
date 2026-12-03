@@ -133,6 +133,7 @@ export function qualifyCanonicalEg2ReadbacksV1(
   const byId = new Map(readbacks.map((proof) => [proof.chunkRowId, proof]));
   if (byId.size !== chunks.length) return null;
   const modelArtifacts = new Set<string>();
+  const tokenizers = new Set<string>();
   const recipes = new Set<string>();
   for (const chunk of chunks) {
     const proof = byId.get(chunk.chunkRowId);
@@ -154,9 +155,10 @@ export function qualifyCanonicalEg2ReadbacksV1(
     }
     if (Math.abs(normSquared - 1) > 0.002) return null;
     modelArtifacts.add(proof.modelArtifactSha256);
+    tokenizers.add(proof.tokenizerSha256);
     recipes.add(proof.inputRecipeSha256);
   }
-  return modelArtifacts.size === 1 && recipes.size === 1 ? byId : null;
+  return modelArtifacts.size === 1 && tokenizers.size === 1 && recipes.size === 1 ? byId : null;
 }
 
 export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceInputV1) {
@@ -497,7 +499,10 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       graphRevision,
       representationRevision,
       vectorDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.vectorSha256),
+      inputDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.inputSha256),
+      receiptDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.executionReceiptSha256),
       modelArtifactSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.modelArtifactSha256,
+      tokenizerSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.tokenizerSha256,
       inputRecipeSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.inputRecipeSha256,
       canonicalChunkIds: provenChunks.map((chunk) => chunk.canonicalChunkId),
     })),
@@ -512,6 +517,8 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     graphRevision,
     representationRevision,
     vectorDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.vectorSha256),
+    inputDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.inputSha256),
+    receiptDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.executionReceiptSha256),
     sourceRevisions: provenChunks.map((chunk) => chunk.sourceRevision),
     candidateSetChecksum: createHash('sha256').update(provenChunks.map((c) => c.canonicalChunkId).join(',')).digest('hex'),
   }));

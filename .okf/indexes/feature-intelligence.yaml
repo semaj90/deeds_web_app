@@ -350,3 +350,32 @@ projection_receipt:
     - output_checksum
     - peak_vram_bytes
     - duration_ms
+
+retrieval_lanes:
+  canonical_store: postgresql18
+  qdrant_mirror_rule: rebuildable_named_vectors_pinned_to_workspace_source_revision_and_byte_span
+  lexical_lane:
+    executors: [pg18_fts_gin_bm25]
+    fusion_votes: 0.5
+    cpu_only: true
+  sparse_neural_lane:
+    executors: [cpu_onnx_bm42, qdrant_sparse_bm42]
+    fusion_votes: 0.5
+    cpu_only: true
+  semantic_lane:
+    executors: [pgvector_exact, pgvector_hnsw, qdrant_semantic_768, cuvs_cagra]
+    fusion_votes: 1.0
+    named_vector: semantic_768
+  ast_vector_lane:
+    executors: [pg18_ast_symbol_btree_gin, qdrant_sparse_ast_sig]
+    fusion_votes: 1.0
+    named_vector: ast_sig
+    cpu_only: true
+  graph_lane:
+    executors: [networkx, neo4j, cugraph]
+    graph_added_retrieval_vote: false
+    max_hops: 2
+    excluded_edges:
+      - semantic_similar
+      - bm42_similar
+      - ast_vector_similar

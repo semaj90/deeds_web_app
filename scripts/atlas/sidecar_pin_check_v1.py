@@ -2,7 +2,8 @@
 
   python scripts/atlas/sidecar_pin_check_v1.py lock    <8094|8095>   # write constraints.lock from the running container
   python scripts/atlas/sidecar_pin_check_v1.py capture <8094|8095>   # write pin-baseline.json (refuses to overwrite)
-  python scripts/atlas/sidecar_pin_check_v1.py check   <8094|8095>   # compare now with the lock and baseline; exit 1 on drift
+  python scripts/atlas/sidecar_pin_check_v1.py check   <8094|8095|8098>   # compare now with the lock and baseline; exit 1 on drift
+  python scripts/atlas/sidecar_pin_check_v1.py release-plan 8098  # read-only app/dependency/runtime hashes; no CUDA probe
 
 Run from the repo root. Reads containers only (docker exec / inspect and GET /health, POST /embed).
 It does not build, start, stop or change any container.
@@ -245,7 +246,79 @@ def differences(old: dict, new: dict) -> list[str]:
     return out
 
 
+def release_plan_8098() -> int:
+    """Prepare a unique, read-only release receipt without importing GPU libraries."""
+    import datetime
+    import urllib.error
+
+    folder = ROOT / SERVICES["8098"]["dir"]
+    lock_path = folder / "constraints.lock"
+    fixed_paths = [*GPU_8098_BAKED_HELPERS, "docker/atlas-gpu-8098/Dockerfile", "docker/atlas-gpu-8098/requirements.txt", "docker/atlas-gpu-8098/constraints.lock"]
+    source_files = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in fixed_paths}
+    container = SERVICES["8098"]["container"]
+    installed = packages(container)
+    locked = {}
+    for line in lock_path.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            name, version = line.split("==", 1)
+            locked[name.lower()] = version
+    installed_lower = {name.lower(): version for name, version in installed.items()}
+    package_drift = [
+        {"package": name, "locked": version, "installed": installed_lower.get(name)}
+        for name, version in sorted(locked.items()) if installed_lower.get(name) != version
+    ]
+    extra_packages = sorted(name for name in installed_lower if name not in locked and name not in UNLOCKED)
+    deployed_files = {}
+    for name in GPU_8098_BAKED_HELPERS:
+        container_path = "/app/" + name
+        output = run("docker", "exec", container, "sha256sum", container_path).strip()
+        deployed_files[name] = output.split()[0]
+    try:
+        attestation = get_json("http://127.0.0.1:8098/v1/runtime/source-attestation")
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
+        attestation = None
+    routes = sorted(get_json("http://127.0.0.1:8098/openapi.json")["paths"])
+    expected_routes = ["/v1/sparse-causal-cosine/rank", "/v1/graph/structural-pagerank"]
+    source_bundle_sha = hashlib.sha256(json.dumps(source_files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    report = {
+        "schema": "atlas.gpu-8098-application-release-plan.v1",
+        "status": "REVIEW_REQUIRED_NOT_DEPLOYED",
+        "capturedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "gitHead": run("git", "rev-parse", "HEAD").strip(),
+        "imageId": run("docker", "inspect", container, "--format", "{{.Image}}").strip(),
+        "sourceFiles": source_files,
+        "sourceBundleSha256": source_bundle_sha,
+        "deployedDiskFiles": deployed_files,
+        "deployedDiskMatchesSource": {name: deployed_files[name] == source_files[name] for name in GPU_8098_BAKED_HELPERS},
+        "runtimeStartupAttestation": attestation,
+        "runtimeStartupAttestationAvailable": attestation is not None,
+        "lockedPackageCount": len(locked),
+        "installedPackageCount": len(installed_lower),
+        "packageDrift": package_drift,
+        "extraPackagesBeyondAllowed": extra_packages,
+        "liveRoutes": routes,
+        "requiredRoutesPresent": all(route in routes for route in expected_routes),
+        "gpuProbePerformed": False,
+        "containerRestarted": False,
+        "canonicalWrites": 0,
+    }
+    report["receiptSha256"] = hashlib.sha256(json.dumps(report, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    output_dir = ROOT / ".tmp" / "atlas"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    generation = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    output_path = output_dir / f"gpu-8098-release-plan-{generation}.json"
+    with output_path.open("x", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+        handle.write("\n")
+    print(json.dumps({"status": report["status"], "receiptSha256": report["receiptSha256"], "path": str(output_path),
+                      "packageDrift": len(package_drift), "extraPackagesBeyondAllowed": extra_packages,
+                      "runtimeStartupAttestationAvailable": report["runtimeStartupAttestationAvailable"]}, indent=2))
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1:] == ["release-plan", "8098"]:
+        return release_plan_8098()
     if len(sys.argv) != 3 or sys.argv[1] not in ("lock", "capture", "check") or sys.argv[2] not in SERVICES:
         print(__doc__)
         return 2

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { classifyEg2RowProvenanceV1, verifyCurrentEg2SourceSpanV1 } from './eg2-rtx-evidence-inventory-readonly-v1.mjs';
+import { classifyCanonicalEg2TargetV1, classifyEg2RowProvenanceV1, verifyCurrentEg2SourceSpanV1 } from './eg2-rtx-evidence-inventory-readonly-v1.mjs';
 
 const requireFrontend = createRequire(path.resolve('sveltekit-frontend/package.json'));
 requireFrontend('tsx/cjs/api').register();
@@ -113,4 +113,42 @@ test('requires current full source bytes and the exact receipt span', () => {
 	assert.equal(verifyCurrentEg2SourceSpanV1({ row: qualifiedRow, sourceFetchPort: { readBytes: () => Buffer.alloc(100, 'y') } }).status, 'SOURCE_FILE_CHANGED');
 	assert.equal(verifyCurrentEg2SourceSpanV1({ row: { ...qualifiedRow, endByte: 101 }, sourceFetchPort: read }).status, 'SOURCE_RECEIPT_INVALID');
 	assert.equal(verifyCurrentEg2SourceSpanV1({ row: { ...qualifiedRow, sourceSpanSha256: digest('different') }, sourceFetchPort: read }).status, 'SOURCE_SPAN_MISMATCH');
+});
+
+test('separates exact historical binding from legacy canonical-vector replacement', () => {
+	const canonical = {
+		id: row.sourceId, relative_path: row.sourceRef, source_ref: row.sourceRef,
+		content_hash: row.storedChunkHash, workspace_revision: manifest.admittedWorkspaceRevision,
+		source_revision: row.sourceRevision, representation_revision: null,
+		embedding_model: 'embeddinggemma:latest', vector_present: true,
+		vector_text: '[0.25,0,0.75]',
+		binding_workspace_revision: manifest.admittedWorkspaceRevision,
+		binding_source_revision: row.sourceRevision, binding_checksum: row.bindingChecksum,
+	};
+	const input = { row, admittedWorkspaceRevision: manifest.admittedWorkspaceRevision,
+		currentSourceStatus: 'CURRENT_SOURCE_SPAN_VERIFIED', canonicalRows: [canonical] };
+	const result = classifyCanonicalEg2TargetV1(input);
+	assert.equal(result.identityStatus, 'HISTORICAL_BINDING_EXACT');
+	assert.equal(result.canonicalVectorState, 'LEGACY_VECTOR_PRESENT');
+	assert.equal(result.canonicalVectorTextSha256, `sha256:${digest('[0.25,0,0.75]')}`);
+	assert.equal(result.canonicalVectorReadbackStatus, 'VECTOR_TEXT_SHA256_READ_BACK');
+	assert.equal(result.requiresReplacementReview, true);
+	assert.equal(result.canonicalWriteAuthorized, false);
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, canonicalRows: [{ ...canonical, vector_text: null }] }).canonicalVectorReadbackStatus,
+		'VECTOR_TEXT_UNAVAILABLE');
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, canonicalRows: [{ ...canonical, binding_checksum: null }] }).identityStatus,
+		'EXACT_RECEIPT_BINDING_NOT_UNIQUE');
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, currentSourceStatus: 'SOURCE_FILE_CHANGED' }).identityStatus,
+		'CURRENT_SOURCE_NOT_VERIFIED');
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, canonicalRows: [{ ...canonical, vector_present: false }] }).canonicalVectorState,
+		'EMPTY');
+	const reportedWorkspaceRevision = `sha256:${'9'.repeat(64)}`;
+	const currentBinding = { ...canonical, binding_workspace_revision: reportedWorkspaceRevision,
+		binding_source_revision: row.sourceRevision, binding_checksum: 'different' };
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, reportedWorkspaceRevision, canonicalRows: [canonical, currentBinding] }).reportedWorkspaceBindingStatus,
+		'SOURCE_REVISION_MATCH');
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, reportedWorkspaceRevision, canonicalRows: [canonical] }).reportedWorkspaceBindingStatus,
+		'BINDING_MISSING');
+	assert.equal(classifyCanonicalEg2TargetV1({ ...input, reportedWorkspaceRevision, canonicalRows: [canonical, { ...currentBinding, binding_source_revision: `sha256:${'0'.repeat(64)}` }] }).reportedWorkspaceBindingStatus,
+		'SOURCE_REVISION_CHANGED');
 });

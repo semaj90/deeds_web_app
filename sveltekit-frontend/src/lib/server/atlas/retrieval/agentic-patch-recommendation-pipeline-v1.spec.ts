@@ -125,6 +125,9 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 			'src/lib/server/atlas/retrieval/search-runtime.ts',
 		);
 		expect(result.rankedCandidates[0].lanes).toEqual(['dense', 'ast_lexical', 'symbol']);
+		expect(result.rrfProvenance.qualifiedLanes).toEqual(['eg2']);
+		expect(result.rrfProvenance.advisoryOnlySignals).toEqual(['ast_lexical', 'symbol']);
+		expect(result.rrfProvenance.degradedLanes).toEqual(['bm25', 'bm42', 'ast_vec']);
 		expect(result.rankedCandidates[0].matchedOboConceptIds).toEqual(['ATLAS:0001']);
 		expect(result.graphCandidates.map((n) => n.nodeId)).toContain('concept:ATLAS:0001');
 		expect(result.packedContext.selected.map((s) => s.item.id)).toContain(
@@ -209,9 +212,55 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 					admittedSourceRefs: ['src/lib/server/atlas/retrieval/search-runtime.ts'],
 					tokenBudget: 1024,
 					maxVerifiedSpans: 1,
-					spanByteLength: 256,
-				},
-			}),
+				spanByteLength: 256,
+			},
+		}),
 		).rejects.toThrow('AGENTIC_SEARCH_UNAUTHORIZED');
+	});
+
+	it('never relabels searchLexicalAst or lookupSymbol hits as BM25 or AST-vector RRF votes', async () => {
+		const deps = makeDeps({
+			searchDenseBackend: vi.fn(async () => [
+				{ id: 'den-1', sourceRef: 'src/lib/server/atlas/retrieval/graph-retriever.ts', score: 0.91 },
+			]),
+			searchLexicalAst: vi.fn(async () => [
+				{ id: 'ast-1', sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', score: 0.99 },
+			]),
+		});
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps,
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Audit four-lane RRF provenance',
+				representationId: 'eg2_768',
+				symbolQueries: ['runSearchRuntime'],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceRefs: [
+					'src/lib/server/atlas/retrieval/search-runtime.ts',
+					'src/lib/server/atlas/retrieval/graph-retriever.ts',
+				],
+				tokenBudget: 1024,
+				maxVerifiedSpans: 2,
+				spanByteLength: 256,
+			},
+		});
+
+		const denseCandidate = result.rankedCandidates.find(
+			(c) => c.sourceRef === 'src/lib/server/atlas/retrieval/graph-retriever.ts',
+		);
+		const advisoryOnlyCandidate = result.rankedCandidates.find(
+			(c) => c.sourceRef === 'src/lib/server/atlas/retrieval/search-runtime.ts',
+		);
+		expect(result.rrfProvenance.qualifiedLanes).toEqual(['eg2']);
+		expect(result.rrfProvenance.advisoryOnlySignals).toEqual(['ast_lexical', 'symbol']);
+		expect(denseCandidate?.rrfScore).toBeGreaterThan(0);
+		expect(advisoryOnlyCandidate?.rrfScore).toBe(0);
+		expect(result.rankedCandidates[0].sourceRef).toBe(
+			'src/lib/server/atlas/retrieval/graph-retriever.ts',
+		);
 	});
 });
