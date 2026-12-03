@@ -23,6 +23,11 @@ test('live-service and repair-backup trees are explicit exclusions', () => {
   assert.match(args, /--glob=!\*\*\/\.svelte-error-fixes-backup\/\*\*/);
 });
 
+test('tracked CMake output is excluded by the packet writer policy', () => {
+  assert.ok(WHOLE_CODEBASE_EXCLUDE_GLOBS.includes('**/build-x64-cuda/**'));
+  assert.ok(WHOLE_CODEBASE_EXCLUDE_GLOBS.includes('**/CMakeFiles/**'));
+});
+
 test('policy checksum is deterministic and revision-addressed', () => {
   const first = exclusionPolicyChecksum();
   const second = exclusionPolicyChecksum();

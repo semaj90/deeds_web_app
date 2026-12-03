@@ -385,6 +385,55 @@ export type BatchFlowProofStageV1 =
 	| 'EXECUTION_VERIFIED'
 	| 'LIVE_PROVEN';
 
+/**
+ * Granular lifecycle states reconciled with the existing FSM & completion gates.
+ * Replaces reliance on a single `completionAllowed` boolean; `COMPLETION_ACCEPTED`
+ * is reserved for the existing OpenSpec task owner after independent acceptance.
+ */
+export type BatchCompletionLifecycleStateV1 =
+	| 'BLOCKED_AUTHORIZATION'
+	| 'BLOCKED_SOURCE_READBACK'
+	| 'BLOCKED_LINEAGE'
+	| 'BLOCKED_NUMERICAL_ARTIFACT'
+	| 'DESCRIPTOR_VALIDATED'
+	| 'FIXTURE_PROVEN'
+	| 'CONTEXT_SEALED'
+	| 'DISPATCH_READY'
+	| 'WAITING_FOR_WORKER'
+	| 'EXECUTION_VERIFIED'
+	| 'COMPLETION_ACCEPTED';
+
+export function deriveBatchCompletionLifecycleStateV1(params: {
+	status: EndToEndBatchErrorFixFlowResultV1['status'];
+	authenticated: boolean;
+	recommendations: readonly string[];
+	executionVerified: boolean;
+	dispatchReady: boolean;
+}): BatchCompletionLifecycleStateV1 {
+	if (params.status === 'BLOCKED_COMPLETION_RULES') {
+		if (!params.authenticated) return 'BLOCKED_AUTHORIZATION';
+		if (params.recommendations.some((r) => r.startsWith('SOURCE_READBACK_UNAVAILABLE'))) {
+			return 'BLOCKED_SOURCE_READBACK';
+		}
+		if (
+			params.recommendations.some(
+				(r) =>
+					r.startsWith('MISSING_TASK_ID') ||
+					r.startsWith('AMBIGUOUS_TASK_ID') ||
+					r.startsWith('BLOCKED_TASK_NOT_CURRENT') ||
+					r.startsWith('SOM_ASSIGNMENT_PROVENANCE_MISMATCH')
+			)
+		) {
+			return 'BLOCKED_LINEAGE';
+		}
+		return 'BLOCKED_NUMERICAL_ARTIFACT';
+	}
+	if (params.status === 'BLOCKED_GATE_I_OR_GAN') return 'BLOCKED_NUMERICAL_ARTIFACT';
+	if (params.status === 'BLOCKED_EVIDENCE_BRIEF') return 'BLOCKED_SOURCE_READBACK';
+	if (params.executionVerified) return 'EXECUTION_VERIFIED';
+	return params.dispatchReady ? 'DISPATCH_READY' : 'DESCRIPTOR_VALIDATED';
+}
+
 export interface EndToEndBatchErrorFixFlowResultV1 {
 	schema: 'atlas.e2e-batch-error-fix-flow.v1';
 	status:
@@ -392,6 +441,7 @@ export interface EndToEndBatchErrorFixFlowResultV1 {
 		| 'BLOCKED_GATE_I_OR_GAN'
 		| 'BLOCKED_EVIDENCE_BRIEF'
 		| 'BLOCKED_COMPLETION_RULES';
+	completionLifecycleState: BatchCompletionLifecycleStateV1;
 	proofStage: BatchFlowProofStageV1;
 	recommendationSource: 'deterministic_blocker_table_v1';
 	/** HMM/policy routing is withheld until revision-bound measured observations are supplied. */
@@ -624,6 +674,13 @@ export async function runEndToEndBatchErrorFixFlowV1(input: {
 		return {
 			schema: 'atlas.e2e-batch-error-fix-flow.v1',
 			status: 'BLOCKED_COMPLETION_RULES',
+			completionLifecycleState: deriveBatchCompletionLifecycleStateV1({
+				status: 'BLOCKED_COMPLETION_RULES',
+				authenticated: input.taskScope.authenticated,
+				recommendations,
+				executionVerified: false,
+				dispatchReady: false
+			}),
 			proofStage: 'BLOCKED',
 			recommendationSource: 'deterministic_blocker_table_v1',
 			hmmPolicyStatus: 'NOT_EVALUATED_NO_VERIFIED_OBSERVATIONS',
@@ -659,6 +716,7 @@ export async function runEndToEndBatchErrorFixFlowV1(input: {
 		return {
 			schema: 'atlas.e2e-batch-error-fix-flow.v1',
 			status: 'BLOCKED_GATE_I_OR_GAN',
+			completionLifecycleState: 'BLOCKED_NUMERICAL_ARTIFACT',
 			proofStage: 'BLOCKED',
 			recommendationSource: 'deterministic_blocker_table_v1',
 			hmmPolicyStatus: 'NOT_EVALUATED_NO_VERIFIED_OBSERVATIONS',
@@ -686,6 +744,7 @@ export async function runEndToEndBatchErrorFixFlowV1(input: {
 		return {
 			schema: 'atlas.e2e-batch-error-fix-flow.v1',
 			status: 'BLOCKED_EVIDENCE_BRIEF',
+			completionLifecycleState: 'BLOCKED_SOURCE_READBACK',
 			proofStage: 'DESCRIPTOR_VALIDATED',
 			recommendationSource: 'deterministic_blocker_table_v1',
 			hmmPolicyStatus: 'NOT_EVALUATED_NO_VERIFIED_OBSERVATIONS',
@@ -778,6 +837,13 @@ export async function runEndToEndBatchErrorFixFlowV1(input: {
 	return {
 		schema: 'atlas.e2e-batch-error-fix-flow.v1',
 		status: 'PROPOSAL_READY',
+		completionLifecycleState: deriveBatchCompletionLifecycleStateV1({
+			status: 'PROPOSAL_READY',
+			authenticated: input.taskScope.authenticated,
+			recommendations: completionRecommendations,
+			executionVerified,
+			dispatchReady: Boolean(dispatch)
+		}),
 		proofStage,
 		recommendationSource: 'deterministic_blocker_table_v1',
 		hmmPolicyStatus: 'NOT_EVALUATED_NO_VERIFIED_OBSERVATIONS',

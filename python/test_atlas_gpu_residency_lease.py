@@ -19,6 +19,7 @@ def lease(**overrides):
         "activeReservedBytes": 0,
         "availableBytes": 4096,
         "admission": "ALLOW",
+        "reason": "bounded test lease",
         "canonicalAuthority": False,
         "writesPerformed": False,
     }
@@ -55,3 +56,15 @@ def test_accepts_cuml_executor_for_existing_kmeans_lane():
     )
     assert receipt["status"] == "SHARED_LEASE_ACCEPTED"
     assert receipt["executor"] == "cuml"
+
+
+def test_accepts_cutile_executor_and_rejects_mismatch():
+    receipt = validate_shared_residency_lease(
+        lease(executor="cutile"), expected_executor="cutile", required=True
+    )
+    assert receipt["status"] == "SHARED_LEASE_ACCEPTED"
+    assert receipt["executor"] == "cutile"
+    with pytest.raises(ValueError, match="GPU_RESIDENCY_EXECUTOR_MISMATCH"):
+        validate_shared_residency_lease(
+            lease(executor="cuvs"), expected_executor="cutile", required=True
+        )

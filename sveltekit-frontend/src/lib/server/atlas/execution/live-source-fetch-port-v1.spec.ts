@@ -68,6 +68,11 @@ describe('LiveSourceFetchPortV1', () => {
     expect(() => new LiveSourceFetchPortV1({ maxBytes: Number.POSITIVE_INFINITY })).toThrow('LIVE_SOURCE_FETCH_MAX_BYTES_INVALID');
   });
 
+  it('refuses zero or multiple explicit source roots', () => {
+    expect(() => new LiveSourceFetchPortV1({ baseDirectories: [] })).toThrow('LIVE_SOURCE_FETCH_EXACTLY_ONE_ROOT_REQUIRED');
+    expect(() => new LiveSourceFetchPortV1({ baseDirectories: [process.cwd(), process.cwd()] })).toThrow('LIVE_SOURCE_FETCH_EXACTLY_ONE_ROOT_REQUIRED');
+  });
+
   it('qualifies live source bytes and exact spans end-to-end with resolveTopKEvidenceV1', () => {
     const portInstance = new LiveSourceFetchPortV1({
       spanResolver: (candidate) => {

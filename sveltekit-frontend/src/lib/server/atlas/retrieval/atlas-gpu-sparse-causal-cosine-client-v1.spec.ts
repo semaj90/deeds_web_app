@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createAtlasGpuSparseCausalCosineClientV1 } from './atlas-gpu-sparse-causal-cosine-client-v1.js';
+
+describe('atlas-gpu-sparse-causal-cosine-client-v1', () => {
+  it('posts validated 0/1 mask + causal cosine request to :8098 and verifies non-canonical receipt', async () => {
+    const sha = 'a'.repeat(64);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        schema: 'atlas.sparse-causal-cosine-rank.v1',
+        status: 'SPARSE_CAUSAL_COSINE_RANK_PROVEN',
+        executionBackend: 'CUPY_SPARSE_CAUSAL_COSINE',
+        causalMask: true,
+        feedforwardApplied: false,
+        temperature: 0.5,
+        rowCount: 2,
+        dimension: 2,
+        maskChecksum: sha,
+        weightsChecksum: sha,
+        outputChecksum: sha,
+        rows: [
+          { rank: 1, candidateOrdinal: 10, rowIndex: 0, cosineScore: 1.0 },
+          { rank: 2, candidateOrdinal: 20, rowIndex: 1, cosineScore: 0.42 },
+        ],
+        canonicalAuthority: false,
+        logicalLaneVote: 'NONE',
+        writes: { postgres: false, qdrant: false, valkey: false },
+      }),
+    });
+
+    const client = createAtlasGpuSparseCausalCosineClientV1({
+      baseUrl: 'http://127.0.0.1:8098/',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.rank({
+      features: [
+        [1, 0],
+        [0, 1],
+      ],
+      query: [1, 0],
+      binaryMask: [
+        [1, 1],
+        [1, 1],
+      ],
+      candidateOrdinals: [10, 20],
+      causalMask: true,
+      temperature: 0.5,
+      limit: 2,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:8098/v1/sparse-causal-cosine/rank',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(result.canonicalAuthority).toBe(false);
+    expect(result.logicalLaneVote).toBe('NONE');
+    expect(result.rows[0]?.candidateOrdinal).toBe(10);
+  });
+
+  it('rejects non-0/1 binary masks before calling :8098', async () => {
+    const fetchMock = vi.fn();
+    const client = createAtlasGpuSparseCausalCosineClientV1({
+      baseUrl: 'http://127.0.0.1:8098',
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(
+      client.rank({
+        features: [[1, 0]],
+        query: [1, 0],
+        binaryMask: [[2 as 0 | 1]],
+      }),
+    ).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

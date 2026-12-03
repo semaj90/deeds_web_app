@@ -12,8 +12,8 @@ this CLI never dispatches GPU work. A GPU replay must be called by the existing 
 2. `AlignedBitsetBlobV1` (`ATLASBIT` 64-byte header + 64-byte padded `uint64` word payload) & Sparse Routing Bit-Packer (`bit 7` active gate + `7-bit` AVX2 shifter):
    - Mirrors `aligned-bitset-blob-v1.ts` and `sparse-routing-bit-packer-v1.ts` byte-for-byte.
    - Verifies SHA-256 payload digest, Jaccard similarity (`|A ∩ B| / |A ∪ B|`), and PostgreSQL `BYTEA` round-trip.
-3. 4-Bit Nibble Packing (`uint8` = `[high_nibble_lut_code_4bit (1..17 clamped 1..15) | low_nibble_mbvh4_child_mask_4bit (0b0000..0b1111)]`):
-   - Packs pairs of 4-bit `.okf` taxonomy LUT codes + 4-bit MBVH4 child traversal bitmasks into single bytes, and verifies UUIDv5 (`0x5`) / UUIDv7 (`0x7`) version nibble extraction.
+3. Lossless uint8 Taxonomy + 4-Bit Nibble Packing (`uint8` domain code `1..17` lossless; 4-bit nibble byte = `[high_nibble_quantized_score_4bit (0..15) | low_nibble_mbvh4_child_mask_4bit (0b0000..0b1111)]`):
+   - Preserves all 17 `.okf` taxonomy domain categories losslessly in `uint8` (never clamping `15..17` into 4 bits), packs bounded `0..15` quantized scores + 4-bit MBVH4 child traversal bitmasks into single bytes, and verifies UUIDv5 (`0x5`) / UUIDv7 (`0x7`) version nibble extraction.
 4. Gap A CPU reference — reads the already-hashed Arrow fixtures and runs CPU codec/scoring checks.
    - The retained historical GPU run remains separate evidence; this CLI does not establish cuDF,
      pylibcudf sorting, DLPack pointer sharing, or CUDA execution.
@@ -402,9 +402,15 @@ def pack_sparse_routing_bytes(entries: list[tuple[bool, int]]) -> tuple[bytes, s
 
 
 # ---------------------------------------------------------------------------
-# 3. 4-Bit Nibble Encoding (`high_nibble`: 4-bit LUT | `low_nibble`: 4-bit MBVH4 mask)
+# 3. Lossless uint8 Taxonomy (1..17) + 4-Bit Nibble Encoding (bounded 0..15 fields only)
 #    & UUIDv5 / UUIDv7 Version Nibble Verification
 # ---------------------------------------------------------------------------
+def pack_taxonomy_domain_uint8(domain_code: int) -> int:
+    """Lossless uint8 storage for 17-domain .okf taxonomy codes (never clamped to 4-bit nibbles)."""
+    assert 1 <= domain_code <= 0xFF, f"taxonomy domain code out of uint8 range: {domain_code}"
+    return domain_code
+
+
 def pack_nibble_byte(high_nibble_4bit: int, low_nibble_4bit: int) -> int:
     assert 0 <= high_nibble_4bit <= 0xF, f"high nibble out of range: {high_nibble_4bit}"
     assert 0 <= low_nibble_4bit <= 0xF, f"low nibble out of range: {low_nibble_4bit}"
@@ -508,12 +514,14 @@ def run_gap_a_and_binary_codecs_proof(
     )
     assert len(sparse_bytes) == 64
 
-    # --- C. 4-Bit Nibble Packing & UUIDv5 Version Nibble Proof ---
-    # Pack 3 tuples: (lutCode & 0xF, mbvh4ChildMask4Bit)
+    # --- C. Lossless uint8 Taxonomy (1..17) + 4-Bit Nibble Packing (0..15 only) ---
+    taxonomy_codes_lossless = bytes(pack_taxonomy_domain_uint8(c) for c in (1, 6, 15, 16, 17))
+    assert list(taxonomy_codes_lossless) == [1, 6, 15, 16, 17]
+    # Pack 3 bounded 0..15 tuples: (quantizedScore4Bit, mbvh4ChildMask4Bit)
     nibble_pairs = [
-        (6, 0b1011),  # retrieval (lut=6), MBVH4 children 0,1,3 hit
-        (1, 0b0100),  # api (lut=1), MBVH4 child 2 hit
-        (8, 0b1111),  # graph (lut=8), all 4 MBVH4 children hit
+        (12, 0b1011),  # quantized score=12/15, MBVH4 children 0,1,3 hit
+        (9, 0b0100),   # quantized score=9/15, MBVH4 child 2 hit
+        (15, 0b1111),  # quantized score=15/15, all 4 MBVH4 children hit
     ]
     packed_nibbles = bytes(pack_nibble_byte(hi, lo) for hi, lo in nibble_pairs)
     unpacked_nibbles = [unpack_nibble_byte(b) for b in packed_nibbles]

@@ -1,11 +1,27 @@
 import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+	deriveBatchCompletionLifecycleStateV1,
 	verifyCanonicalChunkByteRangesV1,
 	verifyIndependentExecutionOutcomeV1,
 	type IndependentExecutionVerificationInputV1
 } from './agentic-workboard-runner-v1.js';
-import type { PatchOutcomeV1 } from '../execution/patch-tournament-outcome-receipt-v1.js';
+import {
+	buildCheckReceiptV1,
+	checkCommandIdentityV1,
+	editsDigestV1,
+	fileDigestV1,
+	observedFromReplayV1,
+	PATCH_CHECK_SCHEMA,
+	verifyCheckReceiptV1,
+	type ReplayResultV1
+} from '../execution/patch-check-receipt-v1.js';
+import { buildPatchOutcomesV1, type PatchOutcomeV1 } from '../execution/patch-tournament-outcome-receipt-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { LiveSourceFetchPortV1 } from '../execution/live-source-fetch-port-v1.js';
 
 const WS = 'sha256:' + 'a'.repeat(64);
 const SRC = 'sha256:' + 'b'.repeat(64);
@@ -209,5 +225,232 @@ describe('verifyCanonicalChunkByteRangesV1 (registered byte-range & digest bindi
 		);
 		expect(missing.valid).toBe(false);
 		expect(missing.mismatches).toEqual(['MISSING_SPAN:pkt:missing']);
+	});
+});
+
+describe('deriveBatchCompletionLifecycleStateV1 (granular completion states)', () => {
+	it('maps blocked, dispatch-ready, and execution-verified states without emitting COMPLETION_ACCEPTED', () => {
+		expect(
+			deriveBatchCompletionLifecycleStateV1({
+				status: 'BLOCKED_COMPLETION_RULES',
+				authenticated: false,
+				recommendations: ['BLOCKED_TASK_NOT_CURRENT: ...'],
+				executionVerified: false,
+				dispatchReady: false
+			})
+		).toBe('BLOCKED_AUTHORIZATION');
+
+		expect(
+			deriveBatchCompletionLifecycleStateV1({
+				status: 'BLOCKED_COMPLETION_RULES',
+				authenticated: true,
+				recommendations: ['SOURCE_READBACK_UNAVAILABLE: ...'],
+				executionVerified: false,
+				dispatchReady: false
+			})
+		).toBe('BLOCKED_SOURCE_READBACK');
+
+		expect(
+			deriveBatchCompletionLifecycleStateV1({
+				status: 'BLOCKED_COMPLETION_RULES',
+				authenticated: true,
+				recommendations: ['SOM_ASSIGNMENT_PROVENANCE_MISMATCH: ...'],
+				executionVerified: false,
+				dispatchReady: false
+			})
+		).toBe('BLOCKED_LINEAGE');
+
+		expect(
+			deriveBatchCompletionLifecycleStateV1({
+				status: 'BLOCKED_COMPLETION_RULES',
+				authenticated: true,
+				recommendations: ['MISSING_PAYLOAD_BUFFER: ...'],
+				executionVerified: false,
+				dispatchReady: false
+			})
+		).toBe('BLOCKED_NUMERICAL_ARTIFACT');
+
+		expect(
+			deriveBatchCompletionLifecycleStateV1({
+				status: 'PROPOSAL_READY',
+				authenticated: true,
+				recommendations: [],
+				executionVerified: false,
+				dispatchReady: true
+			})
+		).toBe('DISPATCH_READY');
+
+		expect(
+			deriveBatchCompletionLifecycleStateV1({
+				status: 'PROPOSAL_READY',
+				authenticated: true,
+				recommendations: [],
+				executionVerified: true,
+				dispatchReady: true
+			})
+		).toBe('EXECUTION_VERIFIED');
+	});
+});
+
+describe('End-to-end CPU-only repair verification chain (LiveSourceFetchPort -> verifyCheckReceiptV1 -> buildPatchOutcomesV1 -> verifyIndependentExecutionOutcomeV1)', () => {
+	it('verifies a real replay chain from bounded disk readback to EXECUTION_VERIFIED and rejects fabricated replays', async () => {
+		const tempRoot = mkdtempSync(join(tmpdir(), 'atlas-e2e-replay-'));
+		try {
+			const relPath = 'sample-fix.ts';
+			const baseText = 'export const answer: number = "42";\n';
+			const fixedText = 'export const answer: number = 42;\n';
+			writeFileSync(join(tempRoot, relPath), baseText, 'utf8');
+
+			// 1. Bounded, single-root source readback + canonical byte-range verification
+			const fetchPort = new LiveSourceFetchPortV1({
+				baseDirectories: [tempRoot],
+				spanResolver: () => ({ sourceRef: relPath, unit: 'bytes', start: 0, end: Buffer.byteLength(baseText, 'utf8') })
+			});
+			const baseBytes = fetchPort.readBytes(relPath);
+			expect(baseBytes).not.toBeNull();
+			const baseSha = fileDigestV1(baseText);
+			const rangeCheck = verifyCanonicalChunkByteRangesV1(
+				{
+					'pkt:sample': {
+						spanStartByte: 0,
+						spanEndByte: baseBytes!.byteLength,
+						expectedSpanSha256: baseSha,
+						resolvedBytes: baseBytes!
+					}
+				},
+				{
+					'pkt:sample': {
+						canonicalChunkId: 'chunk:sample',
+						spanStartByte: 0,
+						spanEndByte: baseBytes!.byteLength,
+						expectedSpanSha256: `sha256:${baseSha}`
+					}
+				}
+			);
+			expect(rangeCheck.valid).toBe(true);
+
+			// 2. Real check receipt + independent replay verification (verifyCheckReceiptV1)
+			const edits = [{ find: '"42"', replace: '42' }];
+			const finalDigest = fileDigestV1(fixedText);
+			const replayOk: ReplayResultV1 = {
+				applyOk: true,
+				applyReason: null,
+				finalFileDigest: finalDigest,
+				tscErrors: [],
+				changedFiles: [relPath],
+				changedLines: 1
+			};
+			const preimage = {
+				schema: PATCH_CHECK_SCHEMA,
+				kind: 'tsc' as const,
+				candidateId: 'cand-1',
+				runId: 'run-replay-1',
+				targetPath: relPath,
+				baseFileDigest: baseSha,
+				editsDigest: editsDigestV1(edits),
+				finalFileDigest: finalDigest,
+				commandIdentity: checkCommandIdentityV1('npx tsc --noEmit'),
+				observed: observedFromReplayV1('tsc', replayOk, relPath)
+			};
+			const built = buildCheckReceiptV1({ preimage });
+			const verified = await verifyCheckReceiptV1({
+				row: built.row,
+				preimage: built.preimage,
+				baseText,
+				edits,
+				replay: () => replayOk,
+				workspaceRevision: WS
+			});
+			expect(verified.result.verification_status).toBe('VERIFIED_PASS');
+			expect(verified.result.evidence_resolved).toBe(true);
+			expect(verified.result.computed_digest).toBe(`sha256:${built.row.report_checksum}`);
+
+			// 3. Build PatchOutcomeV1 and verify through verifyIndependentExecutionOutcomeV1
+			const acePacket = { schema: 'atlas.ace-packet.v1', taskKey: 'task:sample', sourceRef: relPath };
+			const outcomes = buildPatchOutcomesV1({
+				plan: {
+					tournamentId: 'tour-1',
+					workspaceId: 'ws-1',
+					workspaceRevision: WS,
+					baseBranch: 'main',
+					compileError: 'TS2322: Type string is not assignable to type number',
+					acePacket,
+					rankedCandidates: [
+						{
+							candidateId: 'cand-1',
+							runId: 'run-replay-1',
+							sourceRevision: `sha256:${baseSha}`,
+							patchDigest: `sha256:${editsDigestV1(edits)}`,
+							touchedFiles: [relPath],
+							staticChecks: [
+								{
+									name: 'tsc',
+									command: 'npx tsc --noEmit',
+									passed: true,
+									evidenceRef: built.row.execution_receipt_id
+								}
+							],
+							focusedTests: [],
+							riskSignals: [],
+							rank: 1,
+							score: 1,
+							reviewStatus: 'review_first'
+						}
+					]
+				} as never,
+				verifiedEvidenceRefs: new Set([built.row.execution_receipt_id])
+			});
+
+			const verifierTableRefs = new Set(
+				verified.result.verification_status === 'VERIFIED_PASS' && verified.result.evidence_resolved
+					? [verified.result.execution_receipt_id]
+					: []
+			);
+			const execResult = await verifyIndependentExecutionOutcomeV1({
+				outcome: outcomes[0]!,
+				verifierReadback: async (refs) => new Set(refs.filter((r) => verifierTableRefs.has(r))),
+				expected: {
+					workspaceRevision: WS,
+					candidateSourceRevision: `sha256:${baseSha}`,
+					patchDigest: `sha256:${editsDigestV1(edits)}`,
+					acePacketChecksum: canonicalSha256V1(acePacket)
+				}
+			});
+			expect(execResult).toEqual({ status: 'EXECUTION_VERIFIED', reasons: [] });
+			expect(
+				deriveBatchCompletionLifecycleStateV1({
+					status: 'PROPOSAL_READY',
+					authenticated: true,
+					recommendations: [],
+					executionVerified: execResult.status === 'EXECUTION_VERIFIED',
+					dispatchReady: true
+				})
+			).toBe('EXECUTION_VERIFIED');
+
+			// 4. Negative check: a replay that contradicts the receipt is classified FABRICATED and fails verification
+			const fabricated = await verifyCheckReceiptV1({
+				row: built.row,
+				preimage: built.preimage,
+				baseText,
+				edits,
+				replay: () => ({ ...replayOk, tscErrors: ['error TS2322: still broken'] }),
+				workspaceRevision: WS
+			});
+			expect(fabricated.result.verification_status).toBe('FABRICATED');
+			const rejected = await verifyIndependentExecutionOutcomeV1({
+				outcome: outcomes[0]!,
+				verifierReadback: async () => new Set(),
+				expected: {
+					workspaceRevision: WS,
+					candidateSourceRevision: `sha256:${baseSha}`,
+					patchDigest: `sha256:${editsDigestV1(edits)}`,
+					acePacketChecksum: canonicalSha256V1(acePacket)
+				}
+			});
+			expect(rejected.status).toBe('EXECUTION_UNVERIFIED');
+			expect(rejected.reasons).toContain('VERIFIER_RESULT_NOT_FOUND:tsc');
+		} finally {
+			rmSync(tempRoot, { recursive: true, force: true });
+		}
 	});
 });

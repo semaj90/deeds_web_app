@@ -22,6 +22,7 @@ const rel = (p) => path.relative(repoRoot, p).split(path.sep).join('/');
 const frontendRequire = createRequire(abs('sveltekit-frontend/package.json'));
 frontendRequire('tsx/cjs/api').register();
 const { validateEg2BatchExecutionReceiptV1 } = frontendRequire(abs('sveltekit-frontend/src/lib/server/atlas/execution/topk-execution-receipt-v1.ts'));
+const { createLiveSourceFetchPortV1 } = frontendRequire(abs('sveltekit-frontend/src/lib/server/atlas/execution/live-source-fetch-port-v1.ts'));
 
 export function receiptChecksumsValid(receipt) {
 	try {
@@ -64,6 +65,35 @@ export function classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicat
 		runId: manifest.runId, batchRequestId: manifest.batchRequestId, status,
 		rowReceiptChecksumValid: receiptValid, exactStoredInputAndHalfvecMatch: exactRowMatch,
 		acceptedRunProfileLinked: acceptanceVerified };
+}
+
+export function verifyCurrentEg2SourceSpanV1({ row, sourceFetchPort }) {
+	const result = {
+		sourceId: row.sourceId,
+		sourceRef: row.sourceRef,
+		sourceRevision: row.sourceRevision,
+		startByte: row.startByte,
+		endByte: row.endByte,
+		sourceSpanSha256: row.sourceSpanSha256,
+		status: 'SOURCE_RECEIPT_INVALID',
+	};
+	if (!/^[a-f0-9]{64}$/.test(row.sourceFileSha256 ?? '') ||
+		row.sourceRevision !== `sha256:${row.sourceFileSha256}` ||
+		!Number.isSafeInteger(row.sourceByteLength) || row.sourceByteLength < 0 ||
+		!Number.isSafeInteger(row.startByte) || !Number.isSafeInteger(row.endByte) ||
+		row.startByte < 0 || row.endByte <= row.startByte || row.endByte > row.sourceByteLength ||
+		!/^[a-f0-9]{64}$/.test(row.sourceSpanSha256 ?? '')) return result;
+	const bytes = sourceFetchPort.readBytes(row.sourceRef);
+	if (!bytes) return { ...result, status: 'SOURCE_BYTES_UNAVAILABLE' };
+	const source = Buffer.from(bytes);
+	if (source.byteLength !== row.sourceByteLength ||
+		createHash('sha256').update(source).digest('hex') !== row.sourceFileSha256) {
+		return { ...result, status: 'SOURCE_FILE_CHANGED' };
+	}
+	if (createHash('sha256').update(source.subarray(row.startByte, row.endByte)).digest('hex') !== row.sourceSpanSha256) {
+		return { ...result, status: 'SOURCE_SPAN_MISMATCH' };
+	}
+	return { ...result, status: 'CURRENT_SOURCE_SPAN_VERIFIED' };
 }
 
 async function describe(file) {
@@ -139,6 +169,7 @@ async function main() {
 	let totalRows;
 	let unverifiedRows = [];
 	let exactRowProvenance = [];
+	const verifiedSourceRows = [];
 	let provenanceReceiptCount = 0;
 	let invalidProvenanceReceiptCount = 0;
 	try {
@@ -195,7 +226,9 @@ async function main() {
 			const key = `${row.sourceId}:${manifest.representationId}:${manifest.modelRevision}`;
 			const run = runById.get(manifest.runId);
 			const stored = storedByIdentity.get(key);
-			return classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: (claimCounts.get(key) ?? 0) > 1 });
+			const provenance = classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: (claimCounts.get(key) ?? 0) > 1 });
+			if (provenance.status === 'GPU_ROW_VERIFIED') verifiedSourceRows.push({ row, admittedWorkspaceRevision: manifest.admittedWorkspaceRevision });
+			return provenance;
 		});
 		await client.query('ROLLBACK');
 	} finally {
@@ -207,6 +240,11 @@ async function main() {
 	const windowAttributedGpuRows = accepted.reduce((sum, r) => sum + r.rowsCreatedInWindow, 0);
 	const attributed = apply.reduce((sum, r) => sum + r.rowsCreatedInWindow, 0);
 	const exactGpuVerifiedRows = exactRowProvenance.filter((row) => row.status === 'GPU_ROW_VERIFIED').length;
+	const sourceFetchPort = createLiveSourceFetchPortV1({ baseDirectories: [repoRoot] });
+	const currentSourceCrosswalk = verifiedSourceRows.map(({ row, admittedWorkspaceRevision }) => ({
+		...verifyCurrentEg2SourceSpanV1({ row, sourceFetchPort }),
+		admittedWorkspaceRevision,
+	}));
 
 	const artifacts = [];
 	for (const file of [
@@ -222,6 +260,7 @@ async function main() {
 		summary: {
 			storedRows: totalRows,
 			rowsWithReverifiedExclusiveRtxProfile: exactGpuVerifiedRows,
+			currentSourceSpanStatuses: Object.fromEntries([...new Set(currentSourceCrosswalk.map((row) => row.status))].map((status) => [status, currentSourceCrosswalk.filter((row) => row.status === status).length])),
 			legacyWindowRowsAttributedToRuns: attributed,
 			legacyWindowRowsWithinAcceptedRuns: windowAttributedGpuRows,
 			legacyWindowRowsWithoutVerifiedProfile: unverifiedRows.length,
@@ -235,9 +274,11 @@ async function main() {
 			'Legacy creation-time windows are reported separately and are not counted as exact row-to-run proof.',
 			'Exact GPU_ROW_VERIFIED requires a valid row receipt, exact PG input and halfvec digest readback, a matching run/batch link, and an accepted finalized profile.',
 			'GPU placement is not source authority, workspace admission, retrieval quality or promotion.',
+			'Current source-span readback is scoped to this repository root and does not establish current workspace admission, canonical vector authority, or a task identity.',
 		],
 		runs,
 		exactRowProvenance,
+		currentSourceCrosswalk,
 		artifacts,
 		unverifiedRows,
 		writesPerformed: false,

@@ -40,6 +40,10 @@ export interface GanValidationHookResultV1 {
     workflowKey: string;
     symbolCountEstimate: number;
     sourceCountEstimate: number;
+    pfaddAttemptedCount: number;
+    pfaddConfirmedCount: number;
+    pfaddChangedRegisterCount: number;
+    pfaddFailedCount: number;
   };
   canonicalAuthority: false;
   writesPerformed: boolean;
@@ -167,15 +171,44 @@ export async function runGanValidationHookV1(input: {
   const keys = buildHllRegisterKeys(input.namespace, input.windowId);
   let symbolCountEstimate = new Set(input.symbolIds).size;
   let sourceCountEstimate = new Set(input.sourceRefs).size;
+  let pfaddAttemptedCount = 0;
+  let pfaddConfirmedCount = 0;
+  let pfaddChangedRegisterCount = 0;
+  let pfaddFailedCount = 0;
+
+  async function safePfadd(key: string, ...elements: string[]): Promise<boolean> {
+    if (!input.hllAdapter) return false;
+    pfaddAttemptedCount += 1;
+    try {
+      const changed = await input.hllAdapter.pfadd(key, ...elements);
+      pfaddConfirmedCount += 1;
+      if (Number(changed) > 0) pfaddChangedRegisterCount += 1;
+      return true;
+    } catch {
+      pfaddFailedCount += 1;
+      return false;
+    }
+  }
+
   if (input.hllAdapter) {
-    await input.hllAdapter.pfadd(keys.workflowHllKey, input.workflowId);
+    await safePfadd(keys.workflowHllKey, input.workflowId);
     if (input.symbolIds.length > 0) {
-      await input.hllAdapter.pfadd(keys.symbolHllKey, ...input.symbolIds);
-      symbolCountEstimate = await input.hllAdapter.pfcount(keys.symbolHllKey);
+      if (await safePfadd(keys.symbolHllKey, ...input.symbolIds)) {
+        try {
+          symbolCountEstimate = await input.hllAdapter.pfcount(keys.symbolHllKey);
+        } catch {
+          // Keep local distinct count fallback if pfcount fails.
+        }
+      }
     }
     if (input.sourceRefs.length > 0) {
-      await input.hllAdapter.pfadd(keys.sourceHllKey, ...input.sourceRefs);
-      sourceCountEstimate = await input.hllAdapter.pfcount(keys.sourceHllKey);
+      if (await safePfadd(keys.sourceHllKey, ...input.sourceRefs)) {
+        try {
+          sourceCountEstimate = await input.hllAdapter.pfcount(keys.sourceHllKey);
+        } catch {
+          // Keep local distinct count fallback if pfcount fails.
+        }
+      }
     }
   }
 
@@ -196,8 +229,12 @@ export async function runGanValidationHookV1(input: {
       workflowKey: keys.workflowHllKey,
       symbolCountEstimate,
       sourceCountEstimate,
+      pfaddAttemptedCount,
+      pfaddConfirmedCount,
+      pfaddChangedRegisterCount,
+      pfaddFailedCount,
     },
     canonicalAuthority: false,
-    writesPerformed: Boolean(input.hllAdapter),
+    writesPerformed: pfaddConfirmedCount > 0,
   };
 }

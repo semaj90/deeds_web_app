@@ -261,3 +261,243 @@ export function buildTaskScopedEvidenceBriefV1(input: {
     writesPerformed: false,
   };
 }
+
+export interface CompressionAwareContextCandidateV1 {
+  readonly id: string;
+  readonly text: string;
+  /** Semantic + lexical relevance R_i from SearchRuntime. */
+  readonly relevanceScore: number;
+  /** Graph neighborhood relevance G_i. */
+  readonly graphScore: number;
+  /** Evidence verification quality E_i. */
+  readonly evidenceQuality: number;
+  /** Mandatory evidence is never dropped regardless of token cost T_i. */
+  readonly mandatory?: boolean;
+}
+
+export interface CompressionAwareContextSelectionV1<T extends CompressionAwareContextCandidateV1> {
+  schema: 'atlas.compression-aware-context-selection.v1';
+  selected: Array<{
+    item: T;
+    originalRank: number;
+    tokenCost: number;
+    utility: number;
+    mandatory: boolean;
+  }>;
+  droppedIds: string[];
+  totalTokensUsed: number;
+  tokenBudget: number;
+  canonicalAuthority: false;
+  writesPerformed: false;
+}
+
+/**
+ * Downstream compression-aware context selector:
+ *   U_i = (R_i + lambda * G_i + mu * E_i) / (1 + T_i)
+ * Uses an explicit tokenizer callback (`countTokens`) rather than 4-chars/token heuristics.
+ * Mandatory evidence is always retained first; selected items are restored to upstream SearchRuntime order.
+ */
+export function selectCompressionAwareContextItemsV1<T extends CompressionAwareContextCandidateV1>(input: {
+  items: readonly T[];
+  tokenBudget: number;
+  countTokens: (text: string) => number;
+  lambdaGraph?: number;
+  muEvidence?: number;
+}): CompressionAwareContextSelectionV1<T> {
+  const lambda = input.lambdaGraph ?? 0.35;
+  const mu = input.muEvidence ?? 0.25;
+  const budget = Math.max(0, Math.floor(input.tokenBudget));
+
+  const scored = input.items.map((item, originalRank) => {
+    const tokenCost = Math.max(0, Math.floor(input.countTokens(item.text)));
+    const utility = (item.relevanceScore + lambda * item.graphScore + mu * item.evidenceQuality) / (1 + tokenCost);
+    return {
+      item,
+      originalRank,
+      tokenCost,
+      utility: Number(utility.toFixed(6)),
+      mandatory: Boolean(item.mandatory),
+    };
+  });
+
+  const picked: typeof scored = [];
+  const droppedIds: string[] = [];
+  let totalTokensUsed = 0;
+
+  for (const entry of scored) {
+    if (entry.mandatory) {
+      picked.push(entry);
+      totalTokensUsed += entry.tokenCost;
+    }
+  }
+
+  const optional = scored
+    .filter((entry) => !entry.mandatory)
+    .sort((a, b) => b.utility - a.utility || a.originalRank - b.originalRank);
+
+  for (const entry of optional) {
+    if (totalTokensUsed + entry.tokenCost <= budget) {
+      picked.push(entry);
+      totalTokensUsed += entry.tokenCost;
+    } else {
+      droppedIds.push(entry.item.id);
+    }
+  }
+
+  // Restore upstream SearchRuntime retrieval ordering.
+  picked.sort((a, b) => a.originalRank - b.originalRank);
+
+  return {
+    schema: 'atlas.compression-aware-context-selection.v1',
+    selected: picked,
+    droppedIds,
+    totalTokensUsed,
+    tokenBudget: budget,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+}
+
+export interface ModelTokenizerDispatchResultV1<T extends CompressionAwareContextCandidateV1> {
+  schema: 'atlas.g8-tokenizer-dispatch-check.v1';
+  modelId: string;
+  contextWindow: number;
+  generationReserve: number;
+  effectivePromptBudget: number;
+  wholePromptTokens: number;
+  selection: CompressionAwareContextSelectionV1<T>;
+  canonicalAuthority: false;
+  writesPerformed: false;
+}
+
+/**
+ * G8 Model-Tokenizer Adapter for llama-server `:8090/tokenize`:
+ *  - Keys token cache by exact `modelId + sha256(text)`
+ *  - Enforces explicit timeout & malformed response rejection
+ *  - Precomputes exact token counts asynchronously before calling synchronous
+ *    `selectCompressionAwareContextItemsV1` (never passes an unresolved Promise)
+ *  - Performs final whole-prompt token validation against `contextWindow - generationReserve`
+ *  - Fails closed if `:8090/tokenize` is unavailable or whole prompt overflows.
+ */
+export async function countLlama8090TokensV1(input: {
+  text: string;
+  modelId: string;
+  endpoint?: string;
+  timeoutMs?: number;
+  cache?: Map<string, number>;
+  fetchImpl?: typeof fetch;
+}): Promise<number> {
+  if (!input.modelId.trim()) throw new Error('TOKENIZER_MODEL_ID_REQUIRED');
+  const cacheKey = `${input.modelId}:${createHash('sha256').update(input.text, 'utf8').digest('hex')}`;
+  const cached = input.cache?.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const endpoint = (input.endpoint ?? 'http://127.0.0.1:8090').replace(/\/+$/, '');
+  const fetchFn = input.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? 2000);
+  try {
+    const res = await fetchFn(`${endpoint}/tokenize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content: input.text }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`TOKENIZER_HTTP_${res.status}`);
+    const payload = (await res.json()) as { tokens?: unknown };
+    if (!Array.isArray(payload?.tokens) || payload.tokens.some((t) => typeof t !== 'number')) {
+      throw new Error('TOKENIZER_MALFORMED_RESPONSE');
+    }
+    const count = payload.tokens.length;
+    input.cache?.set(cacheKey, count);
+    return count;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('TOKENIZER_TIMEOUT');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function selectAndValidatePromptWithTokenizerV1<T extends CompressionAwareContextCandidateV1>(input: {
+  items: readonly T[];
+  promptPrefix: string;
+  modelId: string;
+  contextWindow: number;
+  generationReserve: number;
+  endpoint?: string;
+  timeoutMs?: number;
+  cache?: Map<string, number>;
+  fetchImpl?: typeof fetch;
+  lambdaGraph?: number;
+  muEvidence?: number;
+}): Promise<ModelTokenizerDispatchResultV1<T>> {
+  const effectivePromptBudget = input.contextWindow - input.generationReserve;
+  if (effectivePromptBudget <= 0) throw new Error('TOKENIZER_GENERATION_RESERVE_EXCEEDS_WINDOW');
+
+  const cache = input.cache ?? new Map<string, number>();
+  const prefixTokens = await countLlama8090TokensV1({
+    text: input.promptPrefix,
+    modelId: input.modelId,
+    endpoint: input.endpoint,
+    timeoutMs: input.timeoutMs,
+    cache,
+    fetchImpl: input.fetchImpl,
+  });
+  const itemBudget = effectivePromptBudget - prefixTokens;
+  if (itemBudget <= 0) throw new Error('TOKENIZER_PREFIX_EXCEEDS_BUDGET');
+
+  const counts = new Map<string, number>();
+  await Promise.all(
+    input.items.map(async (item) => {
+      const n = await countLlama8090TokensV1({
+        text: item.text,
+        modelId: input.modelId,
+        endpoint: input.endpoint,
+        timeoutMs: input.timeoutMs,
+        cache,
+        fetchImpl: input.fetchImpl,
+      });
+      counts.set(item.id, n);
+    }),
+  );
+
+  const selection = selectCompressionAwareContextItemsV1({
+    items: input.items,
+    tokenBudget: itemBudget,
+    countTokens: (text) => {
+      const hit = input.items.find((it) => it.text === text);
+      if (!hit || !counts.has(hit.id)) throw new Error('TOKENIZER_PRECOMPUTE_MISSING');
+      return counts.get(hit.id)!;
+    },
+    lambdaGraph: input.lambdaGraph,
+    muEvidence: input.muEvidence,
+  });
+
+  const serializedPrompt = [input.promptPrefix, ...selection.selected.map((s) => s.item.text)].join('\n');
+  const wholePromptTokens = await countLlama8090TokensV1({
+    text: serializedPrompt,
+    modelId: input.modelId,
+    endpoint: input.endpoint,
+    timeoutMs: input.timeoutMs,
+    cache,
+    fetchImpl: input.fetchImpl,
+  });
+  if (wholePromptTokens > effectivePromptBudget) {
+    throw new Error(`TOKENIZER_WHOLE_PROMPT_OVERFLOW:${wholePromptTokens}>${effectivePromptBudget}`);
+  }
+
+  return {
+    schema: 'atlas.g8-tokenizer-dispatch-check.v1',
+    modelId: input.modelId,
+    contextWindow: input.contextWindow,
+    generationReserve: input.generationReserve,
+    effectivePromptBudget,
+    wholePromptTokens,
+    selection,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+}

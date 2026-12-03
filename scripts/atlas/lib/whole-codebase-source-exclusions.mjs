@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 
 export const WHOLE_CODEBASE_SOURCE_EXCLUSION_POLICY_REVISION =
-  'atlas.whole-codebase-source-exclusions.2026-09-16.v4';
+  'atlas.whole-codebase-source-exclusions.2026-12-02.v5';
 
 // Explicit negative globs remain authoritative even when the caller uses -uuu.
 // Keep these path-shaped so nested copies are pruned rather than relying on
@@ -40,6 +40,8 @@ export const WHOLE_CODEBASE_EXCLUDE_GLOBS = Object.freeze([
   '**/.next/**',
   '**/dist/**',
   '**/build/**',
+  '**/build-x64-cuda/**',
+  '**/CMakeFiles/**',
   '**/coverage/**',
   '**/.cache/**',
   '**/.pytest_cache/**',
@@ -73,7 +75,7 @@ export const REQUIRED_RECURRENCE_EXCLUSION_CLASSES = Object.freeze({
   target: ['**/target/**'],
   pythonRuntime: ['**/.python311/**', '**/python311/**', '**/.venv/**', '**/venv/**', '**/__pycache__/**'],
   backup: ['**/backups/**', '**/backup/**', '**/*-backup/**', '**/*_backup/**', '**/archive-copy/**', '**/archive-copy-old/**', '**/.svelte-error-fixes-backup/**'],
-  generatedBuild: ['**/dist/**', '**/build/**', '**/coverage/**', '**/.svelte-kit/**', '**/.vite/**', '**/.next/**', '**/generated/**', '**/.generated/**'],
+  generatedBuild: ['**/dist/**', '**/build/**', '**/build-x64-cuda/**', '**/CMakeFiles/**', '**/coverage/**', '**/.svelte-kit/**', '**/.vite/**', '**/.next/**', '**/generated/**', '**/.generated/**'],
   worktreeDuplicate: ['**/.worktrees/**', '**/worktrees/**', '**/workspace-source-snapshots/**', '**/.tmp/**'],
   externalDependency: ['**/node_modules/**'],
   liveServiceStorage: ['**/qdrant-windows/**'],

@@ -75,11 +75,64 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
           workspace_revision: expected.taskRevision,
         }] })
         .mockRejectedValueOnce(new Error('simulated graph query failure'));
-      const unavailable = await runTaskToAceVerticalSliceV1({ taskKey, pool, targetSourceRef, repoRoot: process.cwd() });
+      const unavailable = await runTaskToAceVerticalSliceV1({
+        taskKey,
+        pool,
+        targetSourceRef,
+        repoRoot: process.cwd(),
+        authorizeSourceRead: async () => true,
+      });
       expect(unavailable.status).toBe('BLOCKED_GRAPH_SNAPSHOT_READBACK_FAILED');
       expect(unavailable.blocker).toBe('GRAPH_SNAPSHOT_QUERY_FAILED');
       expect(unavailable.contextManifest).toBeNull();
       expect(query).toHaveBeenCalledTimes(6);
+    } finally {
+      view.mockRestore();
+    }
+  });
+
+  it('refuses to read candidate source bytes without an affirmative task-scoped authorization result', async () => {
+    const view = vi.spyOn(taskReceiptView, 'readOpenSpecTaskReceiptView');
+    const taskKey = 'sample:DOC-14';
+    view.mockResolvedValue({
+      status: 'FOUND',
+      task: { key: taskKey, text: 'Review documentation', sourceRef: expected.sourceRef, revision: expected.taskRevision, checkboxState: 'Open' },
+      identity: {
+        workboardTaskId: taskKey,
+        logicalTaskKey: taskKey,
+        stableKey: taskKey,
+        sourceRef: 'openspec/changes/sample/tasks.md',
+        sourceFileSha256: expected.taskRevision,
+        workboardSnapshotSha256: expected.taskRevision,
+      },
+      current: null,
+      staleCount: 0,
+    });
+    const targetSourceRef = 'src/lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.ts';
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [row] })
+      .mockResolvedValueOnce({ rows: [{
+        source_ref: targetSourceRef,
+        source_revision: expected.taskRevision,
+        workspace_revision: expected.taskRevision,
+      }] });
+    const authorizeSourceRead = vi.fn().mockResolvedValue(false);
+    try {
+      const result = await runTaskToAceVerticalSliceV1({
+        taskKey,
+        pool: { query },
+        targetSourceRef,
+        authorizeSourceRead,
+      });
+      expect(authorizeSourceRead).toHaveBeenCalledWith({
+        taskId: taskKey,
+        sourceRef: targetSourceRef,
+        sourceRevision: expected.taskRevision,
+        workspaceRevision: expected.taskRevision,
+      });
+      expect(result.status).toBe('BLOCKED_SOURCE_READ_AUTHORIZATION');
+      expect(result.provenChunks).toHaveLength(0);
+      expect(query).toHaveBeenCalledTimes(2);
     } finally {
       view.mockRestore();
     }
@@ -140,6 +193,7 @@ describe('Task-to-ACE Vertical Slice (P0 Canonical Readback + P1 Error-Agent Rec
       targetSourceRef: 'nonexistent/unindexed-ledger-file.md',
       onlyTargetSourceRef: true,
       repoRoot,
+      authorizeSourceRead: async () => true, // Test-only injection; route uses the PostgreSQL grant owner.
       pool,
     });
     console.info('Live missing-source probe:', res.status);
@@ -164,6 +218,7 @@ describe('Task-to-ACE Vertical Slice (P0 Canonical Readback + P1 Error-Agent Rec
       tokenBudget: 512,
       errorSignature: 'TS2345: vertical slice verified proof',
       repoRoot,
+      authorizeSourceRead: async () => true, // Test-only injection; route uses the PostgreSQL grant owner.
       pool,
     });
     console.info('Live graph-dependent probe:', result.status);

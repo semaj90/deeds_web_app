@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildTaskScopedEvidenceBriefV1,
+  selectAndValidatePromptWithTokenizerV1,
+  selectCompressionAwareContextItemsV1,
   type AuthenticatedTaskScopeV1,
   type EvidenceBriefCandidateInputV1,
 } from './task-evidence-brief-v1.js';
@@ -111,5 +113,97 @@ describe('Task-Scoped Evidence Brief & Span Verifier (v1)', () => {
     expect(byKey['pkt:no-rep']).toContain('MISSING_REPRESENTATION');
     expect(byKey['pkt:no-score']).toContain('MISSING_SCORE');
     expect(byKey['pkt:overlap']).toContain('OVERLAPPING_SOURCE_SPANS');
+  });
+
+  it('selects compression-aware context using pluggable tokenizer cost, preserves mandatory evidence, and restores SearchRuntime order', () => {
+    const exactWordTokenizer = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+    const result = selectCompressionAwareContextItemsV1({
+      tokenBudget: 10,
+      countTokens: exactWordTokenizer,
+      items: [
+        {
+          id: 'mandatory-heavy',
+          text: 'one two three four five six seven', // 7 tokens
+          relevanceScore: 0.4,
+          graphScore: 0.2,
+          evidenceQuality: 1.0,
+          mandatory: true,
+        },
+        {
+          id: 'optional-bloated',
+          text: 'a b c d e f', // 6 tokens (won't fit in remaining 3)
+          relevanceScore: 0.95,
+          graphScore: 0.8,
+          evidenceQuality: 0.9,
+        },
+        {
+          id: 'optional-compact',
+          text: 'dense exact span', // 3 tokens (fits in remaining 3)
+          relevanceScore: 0.7,
+          graphScore: 0.5,
+          evidenceQuality: 0.8,
+        },
+      ],
+    });
+
+    expect(result.selected.map((s) => s.item.id)).toEqual(['mandatory-heavy', 'optional-compact']);
+    expect(result.droppedIds).toEqual(['optional-bloated']);
+    expect(result.totalTokensUsed).toBe(10);
+    expect(result.canonicalAuthority).toBe(false);
+    expect(result.writesPerformed).toBe(false);
+  });
+
+  it('precomputes :8090/tokenize counts with modelId cache key, validates whole prompt, and fails closed on errors', async () => {
+    const cache = new Map<string, number>();
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { content: string };
+      const count = body.content.split(/\s+/).filter(Boolean).length;
+      return new Response(JSON.stringify({ tokens: Array.from({ length: count }, (_, i) => i + 1) }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof fetch;
+
+    const ok = await selectAndValidatePromptWithTokenizerV1({
+      items: [
+        { id: 'm1', text: 'mandatory span tokens here', relevanceScore: 0.9, graphScore: 0.5, evidenceQuality: 1.0, mandatory: true },
+        { id: 'o1', text: 'optional compact', relevanceScore: 0.7, graphScore: 0.4, evidenceQuality: 0.8 },
+      ],
+      promptPrefix: 'Fix task:',
+      modelId: 'gemma4-legal-iq4xs-direct.gguf',
+      contextWindow: 64,
+      generationReserve: 32,
+      cache,
+      fetchImpl: fetchMock,
+    });
+    expect(ok.effectivePromptBudget).toBe(32);
+    expect(ok.wholePromptTokens).toBeLessThanOrEqual(32);
+    expect(ok.canonicalAuthority).toBe(false);
+    expect([...cache.keys()].every((k) => k.startsWith('gemma4-legal-iq4xs-direct.gguf:'))).toBe(true);
+
+    // Malformed tokenizer response fails closed
+    const badFetch = vi.fn(async () => new Response(JSON.stringify({ tokens: 'not-an-array' }), { status: 200 })) as unknown as typeof fetch;
+    await expect(
+      selectAndValidatePromptWithTokenizerV1({
+        items: [{ id: 'm1', text: 'hello', relevanceScore: 0.9, graphScore: 0.5, evidenceQuality: 1.0 }],
+        promptPrefix: 'Fix:',
+        modelId: 'gemma4-legal-iq4xs-direct.gguf',
+        contextWindow: 64,
+        generationReserve: 16,
+        fetchImpl: badFetch,
+      }),
+    ).rejects.toThrow('TOKENIZER_MALFORMED_RESPONSE');
+
+    // Whole-prompt overflow fails closed
+    await expect(
+      selectAndValidatePromptWithTokenizerV1({
+        items: [{ id: 'm1', text: 'one two three four five six seven eight nine ten', relevanceScore: 0.9, graphScore: 0.5, evidenceQuality: 1.0, mandatory: true }],
+        promptPrefix: 'Fix task:',
+        modelId: 'gemma4-legal-iq4xs-direct.gguf',
+        contextWindow: 20,
+        generationReserve: 12,
+        fetchImpl: fetchMock,
+      }),
+    ).rejects.toThrow('TOKENIZER_WHOLE_PROMPT_OVERFLOW');
   });
 });

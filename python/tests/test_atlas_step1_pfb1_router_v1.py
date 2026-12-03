@@ -11,6 +11,7 @@ from python.atlas_step1_pfb1_router_v1 import (
     Step1PackItem,
     Step1PackRequest,
     pack_step1_pfb1,
+    pack_step1_pfb1_binary,
     propose_query_intent,
     _obo_query_proposal_v1,
     router as step1_pfb1_router,
@@ -41,6 +42,33 @@ def test_step1_pack_pfb1_endpoint_roundtrip():
     assert unpack_nibble_v1(decoded.nibble_bytes, 0, 3) == 15
     assert unpack_nibble_v1(decoded.nibble_bytes, 1, 3) == 8
     assert unpack_nibble_v1(decoded.nibble_bytes, 2, 3) == 0
+
+
+def test_step1_pack_pfb1_binary_halves_hex_payload_and_preserves_parity():
+    routes = {r.path for r in step1_pfb1_router.routes}
+    assert "/step1/pack-pfb1-binary" in routes
+
+    req = Step1PackRequest(
+        workspace_revision="74ac7d8983e",
+        feature_map_revision=1,
+        items=[
+            Step1PackItem(source_ref="src/a.ts", symbol_name="foo", score=1.0, active=True),
+            Step1PackItem(source_ref="src/b.cu", symbol_name="bar", score=0.5, active=False),
+            Step1PackItem(source_ref="src/c.py", symbol_name="baz", score=0.0, active=True),
+        ],
+    )
+    json_body = pack_step1_pfb1(req)
+    bin_resp = pack_step1_pfb1_binary(req)
+    assert bin_resp.media_type == "application/octet-stream"
+    assert len(bin_resp.body) * 2 == len(json_body["pfb1_hex"])
+    assert bin_resp.body == bytes.fromhex(json_body["pfb1_hex"])
+    assert bin_resp.headers["x-pfb1-sha256"] == json_body["pfb1_sha256"]
+    assert bin_resp.headers["x-canonical-authority"] == "false"
+    assert bin_resp.headers["x-writes-performed"] == "false"
+
+    decoded = decode_packed_feature_block_v1(bin_resp.body, expected_feature_map_rev=1)
+    assert decoded.logical_bit_count == 3
+    assert decoded.nibble_count == 3
 
 
 def test_step1_query_intent_proposal():

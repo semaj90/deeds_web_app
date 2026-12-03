@@ -41,6 +41,10 @@ from knn_contract import (  # noqa: E402
     deterministic_topk_from_scores,
     deterministic_topk_with_boundary,
 )
+from sparse_causal_cosine_v1 import (  # noqa: E402
+    SparseCausalCosineRankRequest,
+    run_sparse_causal_cosine_rank_v1,
+)
 
 
 ARTIFACT_ROOT = Path(os.getenv("ATLAS_GPU_ARTIFACT_ROOT", "/mnt/c/Users/james/Videos/deeds-web-app")).resolve()
@@ -63,6 +67,10 @@ class EnrichmentRequest(ArtifactRequest):
 
 
 class Latent64KMeansExecutionRequest(Latent64KMeansRequest):
+    residencyLease: SharedGpuResidencyLease | None = None
+
+
+class SparseCausalCosineExecutionRequest(SparseCausalCosineRankRequest):
     residencyLease: SharedGpuResidencyLease | None = None
 
 
@@ -209,6 +217,21 @@ def semantic512_kmeans(request: Latent64KMeansExecutionRequest) -> dict[str, Any
         "residency": residency,
         "writes": {"postgres": False, "qdrant": False, "valkey": False},
     }
+
+
+@app.post("/v1/sparse-causal-cosine/rank")
+def sparse_causal_cosine_rank(request: SparseCausalCosineExecutionRequest) -> dict[str, Any]:
+    residency = require_residency(request, "cupy") if (request.preferGpu and cuda_available()) else None
+    inner = SparseCausalCosineRankRequest.model_validate(
+        request.model_dump(exclude={"residencyLease"})
+    )
+    try:
+        result = run_sparse_causal_cosine_rank_v1(inner, cupy_module=cupy)
+        if residency is not None:
+            result["residency"] = residency
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/v1/tile-artifact/inspect")

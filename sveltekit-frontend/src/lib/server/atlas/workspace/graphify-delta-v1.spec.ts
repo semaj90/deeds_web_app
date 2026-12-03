@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildGraphifyDeltaBatchV1,
+  buildGraphifyDirtyBitsetV1,
   classifyGraphifySourceDeltaV1,
   detectSupersededSourceV1,
+  isSourceOrdinalDirtyV1,
   replayWorkspaceEventsV1,
 } from './graphify-delta-v1.js';
 import {
@@ -64,5 +66,41 @@ describe('graphify delta v1', () => {
     const second = replayWorkspaceEventsV1(initial, [event1]);
     expect(first.workspaceHeadRevision).toBe(second.workspaceHeadRevision);
     expect(first.lastEventChecksum).toBe(second.lastEventChecksum);
+  });
+
+  it('builds a sparse Uint32Array + dense LSB0 dirty bitset with zeroed tail bits', () => {
+    const deltas = [
+      classifyGraphifySourceDeltaV1(null, { sourceRef: 'src/0-added.ts', sourceRevision: digest('1'), contentDigest: digest('1') }),
+      classifyGraphifySourceDeltaV1(
+        { sourceRef: 'src/1-unchanged.ts', sourceRevision: digest('2'), contentDigest: digest('2') },
+        { sourceRef: 'src/1-unchanged.ts', sourceRevision: digest('2'), contentDigest: digest('2') },
+      ),
+      classifyGraphifySourceDeltaV1(
+        { sourceRef: 'src/2-changed.ts', sourceRevision: digest('3'), contentDigest: digest('3') },
+        { sourceRef: 'src/2-changed.ts', sourceRevision: digest('4'), contentDigest: digest('4') },
+      ),
+      classifyGraphifySourceDeltaV1({ sourceRef: 'src/3-deleted.ts', sourceRevision: digest('5'), contentDigest: digest('5') }, null),
+    ];
+    const batch = buildGraphifyDeltaBatchV1({
+      batchId: '11111111-1111-4111-8111-111111111111',
+      workspaceId: 'ws:test',
+      baseSnapshotRevision: digest('a'),
+      previousHeadRevision: digest('b'),
+      deltas,
+    });
+    const mask = buildGraphifyDirtyBitsetV1(batch);
+    expect(mask.totalSources).toBe(4);
+    expect(mask.dirtyCount).toBe(3);
+    expect(mask.unchangedCount).toBe(1);
+    expect(Array.from(mask.dirtyOrdinals)).toEqual([0, 2, 3]);
+    expect(mask.denseBitset.byteLength).toBe(1);
+    expect(mask.denseBitset[0]).toBe(0b0000_1101);
+    expect(isSourceOrdinalDirtyV1(mask.denseBitset, 0, 4)).toBe(true);
+    expect(isSourceOrdinalDirtyV1(mask.denseBitset, 1, 4)).toBe(false);
+    expect(isSourceOrdinalDirtyV1(mask.denseBitset, 2, 4)).toBe(true);
+    expect(isSourceOrdinalDirtyV1(mask.denseBitset, 3, 4)).toBe(true);
+    expect(isSourceOrdinalDirtyV1(mask.denseBitset, 4, 4)).toBe(false);
+    expect(mask.canonicalAuthority).toBe(false);
+    expect(mask.writesPerformed).toBe(false);
   });
 });

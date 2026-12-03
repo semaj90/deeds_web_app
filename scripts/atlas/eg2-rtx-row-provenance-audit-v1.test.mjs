@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { classifyEg2RowProvenanceV1 } from './eg2-rtx-evidence-inventory-readonly-v1.mjs';
+import { classifyEg2RowProvenanceV1, verifyCurrentEg2SourceSpanV1 } from './eg2-rtx-evidence-inventory-readonly-v1.mjs';
 
 const requireFrontend = createRequire(path.resolve('sveltekit-frontend/package.json'));
 requireFrontend('tsx/cjs/api').register();
@@ -97,4 +97,20 @@ test('detects modified database receipt manifests', () => {
 
 test('refuses duplicate claims for the same source and representation', () => {
 	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: true }).status, 'DUPLICATE_ROW_CLAIM');
+});
+
+test('requires current full source bytes and the exact receipt span', () => {
+	const source = Buffer.alloc(100, 'x');
+	const qualifiedRow = {
+		...row,
+		sourceFileSha256: digest(source),
+		sourceRevision: `sha256:${digest(source)}`,
+		sourceSpanSha256: digest(source.subarray(row.startByte, row.endByte)),
+	};
+	const read = { readBytes: () => source };
+	assert.equal(verifyCurrentEg2SourceSpanV1({ row: qualifiedRow, sourceFetchPort: read }).status, 'CURRENT_SOURCE_SPAN_VERIFIED');
+	assert.equal(verifyCurrentEg2SourceSpanV1({ row: qualifiedRow, sourceFetchPort: { readBytes: () => null } }).status, 'SOURCE_BYTES_UNAVAILABLE');
+	assert.equal(verifyCurrentEg2SourceSpanV1({ row: qualifiedRow, sourceFetchPort: { readBytes: () => Buffer.alloc(100, 'y') } }).status, 'SOURCE_FILE_CHANGED');
+	assert.equal(verifyCurrentEg2SourceSpanV1({ row: { ...qualifiedRow, endByte: 101 }, sourceFetchPort: read }).status, 'SOURCE_RECEIPT_INVALID');
+	assert.equal(verifyCurrentEg2SourceSpanV1({ row: { ...qualifiedRow, sourceSpanSha256: digest('different') }, sourceFetchPort: read }).status, 'SOURCE_SPAN_MISMATCH');
 });

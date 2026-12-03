@@ -21,12 +21,18 @@ const RelationshipNameSchema = z.enum([
 	'semantic_similar'
 ]);
 
+const ExcludedEdgeNameSchema = z.enum([
+	...RelationshipNameSchema.options,
+	'bm42_similar',
+	'ast_vector_similar',
+]);
+
 export const GraphProjectionPolicySchema = z
 	.object({
 		node_types: z.array(z.enum(['file', 'symbol', 'packet', 'feature', 'evidence', 'relationship'])).min(1),
 		pagerank_edges: z.array(RelationshipNameSchema).min(1),
 		traversal_edges: z.array(RelationshipNameSchema).min(1),
-		excluded_edges: z.array(RelationshipNameSchema).min(1),
+		excluded_edges: z.array(ExcludedEdgeNameSchema).min(1),
 		default_weight: z.number().finite().positive(),
 		minimum_confidence: z.number().finite().min(0).max(1),
 		max_hops: z.number().int().min(1).max(3),

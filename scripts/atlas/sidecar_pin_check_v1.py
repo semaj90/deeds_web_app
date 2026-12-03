@@ -22,6 +22,7 @@ PYTHON_DIR = ROOT / "python"
 SERVICES = {
     "8094": {"container": "atlas-gemma2-onnx-embed", "dir": "docker/atlas-gemma2-onnx-embed"},
     "8095": {"container": "miniforge-nlp-sidecar", "dir": "docker/miniforge-nlp-sidecar"},
+    "8098": {"container": "atlas-gpu-8098", "dir": "docker/atlas-gpu-8098"},
 }
 # Installed outside the constrained pip command (base pip, and the spaCy model wheel pinned by URL).
 UNLOCKED = {"pip", "en_core_web_sm", "en-core-web-sm"}
@@ -29,6 +30,14 @@ EG2_BAKED_HELPERS = [
     "scripts/atlas/gemma2-onnx-embed-server-v1.py",
     "scripts/atlas/eg2_serving_contract_v1.py",
     "python/atlas_graph_runtime/duckdb_bytea_rpc_packet_v1.py",
+]
+GPU_8098_BAKED_HELPERS = [
+    "services/atlas-gpu-8098/app.py",
+    "services/atlas-gpu-8098/shared_residency.py",
+    "services/atlas-gpu-8098/sparse_causal_cosine_v1.py",
+    "python/knn_contract.py",
+    "python/atlas_rapids_graph_runtime.py",
+    "python/atlas_semantic512_runtime.py",
 ]
 
 # One fresh process per helper: in a shared process, modules left over from a failed import let later ones pass.
@@ -65,6 +74,18 @@ print('@@' + json.dumps({
     'ast_grep_matches': len(found),
     'tree_sitter_root': tree.root_node.type,
     'langextract_resolves_to': langextract.__file__,
+}))
+"""
+
+
+BEHAVIOUR_PROBE_8098 = r"""
+import json, cupy, cudf, cuvs, cugraph
+print('@@' + json.dumps({
+    'cupy': cupy.__version__,
+    'cudf': cudf.__version__,
+    'cuvs': cuvs.__version__,
+    'cugraph': cugraph.__version__,
+    'cudaDeviceCount': int(cupy.cuda.runtime.getDeviceCount()),
 }))
 """
 
@@ -154,9 +175,14 @@ def get_json(url: str, body: dict | None = None) -> dict:
 
 def snapshot(port: str) -> dict:
     container = SERVICES[port]["container"]
-    files = sidecar_helpers() if port == "8095" else [ROOT / p for p in EG2_BAKED_HELPERS]
-    tracked = set(run("git", "ls-files", "--", "python", "scripts/atlas").splitlines())
-    modified = {line[3:] for line in run("git", "status", "--porcelain", "--", "python", "scripts/atlas").splitlines()}
+    if port == "8095":
+        files = sidecar_helpers()
+    elif port == "8098":
+        files = [ROOT / p for p in GPU_8098_BAKED_HELPERS]
+    else:
+        files = [ROOT / p for p in EG2_BAKED_HELPERS]
+    tracked = set(run("git", "ls-files", "--", "python", "scripts/atlas", "services/atlas-gpu-8098").splitlines())
+    modified = {line[3:] for line in run("git", "status", "--porcelain", "--", "python", "scripts/atlas", "services/atlas-gpu-8098").splitlines()}
     helpers = {}
     for path in files:
         relative = path.relative_to(ROOT).as_posix()
@@ -164,13 +190,14 @@ def snapshot(port: str) -> dict:
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "git": "UNTRACKED" if relative not in tracked else "MODIFIED" if relative in modified else "COMMITTED",
         }
+    find_cmd = "find /app -maxdepth 3 -type f -name '*.py' -exec sha256sum {} +" if port == "8098" else "find /app -maxdepth 1 -type f -exec sha256sum {} +"
     state = {
         "schema": "atlas.sidecar-pin-baseline.v1",
         "port": port,
         "imageId": run("docker", "inspect", container, "--format", "{{.Image}}").strip(),
         "python": run("docker", "exec", container, "python", "-V").strip(),
         "packages": packages(container),
-        "appFiles": sorted(run("docker", "exec", container, "sh", "-c", "find /app -maxdepth 1 -type f -exec sha256sum {} +").splitlines()),
+        "appFiles": sorted(run("docker", "exec", container, "sh", "-c", find_cmd).splitlines()),
         "helpers": helpers,
         "routes": sorted(get_json(f"http://127.0.0.1:{port}/openapi.json")["paths"]),
     }
@@ -178,6 +205,10 @@ def snapshot(port: str) -> dict:
         probe = exec_python(container, IMPORT_PROBE, json.dumps([module_name(p) for p in files]))
         state["helperImports"] = {name: "OK" if r["ok"] else r["error"] for name, r in probe.items()}
         state["behaviour"] = exec_python(container, BEHAVIOUR_PROBE_8095)
+    elif port == "8098":
+        health = get_json("http://127.0.0.1:8098/health")
+        rapids = exec_python(container, BEHAVIOUR_PROBE_8098)
+        state["behaviour"] = {"health": health, **rapids}
     else:
         texts = ["task: search result | query: breach of contract damages", "title: none | text: The claim was denied."]
         vectors = get_json("http://127.0.0.1:8094/embed", {"texts": texts, "dims": [768]})["embeddings"]["768"]

@@ -29,14 +29,10 @@ export class LiveSourceFetchPortV1 implements SourceFetchPortV1 {
 
   constructor(options: LiveSourceFetchOptionsV1 = {}) {
     const cwd = process.cwd();
-    this.searchRoots = (options.baseDirectories && options.baseDirectories.length > 0)
-      ? options.baseDirectories.map((dir) => resolve(dir))
-      : [
-          resolve(cwd),
-          resolve(cwd, 'sveltekit-frontend'),
-          resolve(cwd, '..'),
-          resolve(cwd, '..', 'sveltekit-frontend'),
-        ];
+    if (options.baseDirectories && options.baseDirectories.length !== 1) {
+      throw new Error('LIVE_SOURCE_FETCH_EXACTLY_ONE_ROOT_REQUIRED');
+    }
+    this.searchRoots = [resolve(options.baseDirectories?.[0] ?? cwd)];
     this.spanResolver = options.spanResolver;
     this.maxBytes = options.maxBytes ?? 5 * 1024 * 1024;
     if (!Number.isSafeInteger(this.maxBytes) || this.maxBytes <= 0) {
