@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
 	requireAdmin: vi.fn(),
 	searchDocCorpus: vi.fn(),
+	readVerifiedCanonicalDocChunksV1: vi.fn(),
 	findRepoRoot: vi.fn(() => '/repo')
 }));
 
 vi.mock('$lib/server/db/client', () => ({ pool: { marker: 'pool' } }));
 vi.mock('$lib/server/auth-utils', () => ({ requireAdmin: mocks.requireAdmin }));
 vi.mock('$lib/server/atlas/docs/doc-intelligence-read-model.js', () => ({ searchDocCorpus: mocks.searchDocCorpus, findRepoRoot: mocks.findRepoRoot }));
+vi.mock('$lib/server/atlas/docs/external-doc-citation-readback-v1.js', () => ({ readVerifiedCanonicalDocChunksV1: mocks.readVerifiedCanonicalDocChunksV1 }));
 
 let GET: (event: { url: URL }) => Promise<Response>;
 
@@ -17,6 +19,7 @@ beforeEach(async () => {
 	vi.resetAllMocks();
 	mocks.findRepoRoot.mockReturnValue('/repo');
 	mocks.searchDocCorpus.mockResolvedValue({ query: 'x', mode: 'POSTGRES_FTS', hits: [], postgresNote: null });
+	mocks.readVerifiedCanonicalDocChunksV1.mockResolvedValue({ status: 'VERIFIED', citations: [], blockers: [] });
 	({ GET } = (await import('./+server.js')) as unknown as { GET: typeof GET });
 });
 
@@ -49,5 +52,14 @@ describe('GET /api/admin/atlas/docs-corpus/search', () => {
 		mocks.searchDocCorpus.mockClear();
 		expect((await call('q=io_method&limit=999')).status).toBe(400);
 		expect(mocks.searchDocCorpus).not.toHaveBeenCalled();
+	});
+
+	it('returns compact verified citation coordinates without source text', async () => {
+		mocks.searchDocCorpus.mockResolvedValue({ query: 'hnsw', mode: 'POSTGRES_FTS', hits: [{ chunkId: 'doc:1', sourceClass: 'CANONICAL' }], postgresNote: null });
+		mocks.readVerifiedCanonicalDocChunksV1.mockResolvedValue({ status: 'VERIFIED', blockers: [], citations: [{ chunkId: 'doc:1', sourceRevision: 'sha256:page', chunkEvidenceRevision: 'sha256:chunk', startByte: 4, endByte: 12, chunkChecksum: 'a'.repeat(64), verifiedText: 'private text' }] });
+		const body = await (await call('q=hnsw')).json();
+		expect(mocks.readVerifiedCanonicalDocChunksV1).toHaveBeenCalledWith({ pool: { marker: 'pool' }, hits: [{ chunkId: 'doc:1', sourceClass: 'CANONICAL' }] });
+		expect(body.citationReadback).toMatchObject({ status: 'VERIFIED', citations: [{ chunkId: 'doc:1', startByte: 4, endByte: 12 }] });
+		expect(JSON.stringify(body)).not.toContain('private text');
 	});
 });

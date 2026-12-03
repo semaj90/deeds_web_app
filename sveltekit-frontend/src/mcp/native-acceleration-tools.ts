@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
-const toolNames = ['atlas.backend_info', 'atlas.exact_topk_oracle', 'atlas.parity_report', 'atlas.simdjson_tensor_metrics'] as const;
+const toolNames = ['atlas.backend_info', 'atlas.exact_topk_oracle', 'atlas.parity_report', 'atlas.simdjson_tensor_metrics', 'atlas.cutile_capacity_preflight'] as const;
 const countersSchema = z.object({
   cuda_execution: z.number().finite().nonnegative(),
   cpu_fallback: z.number().finite().nonnegative(),
@@ -37,6 +37,7 @@ const fixture = Object.freeze({
 
 export type NativeAccelerationToolPort = {
   simdjsonTensorMetrics?(): unknown | Promise<unknown>;
+  gpuMemory?(): { freeBytes: number; totalBytes: number; queryStatus: number };
   backendInfo(): unknown;
   executionCounters(): unknown;
   exactTopK(query: Float32Array, corpus: Float32Array, rows: number, dimensions: number, topK: number): {
@@ -182,6 +183,51 @@ export function registerNativeAccelerationTools(server: ToolServer, getPort: () 
       return response(toolNames[3], result, result.parserBackend, port.executionCounters());
     } catch {
       return response(toolNames[3], { status: 'UNAVAILABLE', code: 'SIMDJSON_TENSOR_ANALYSIS_FAILED' }, null, null, true);
+    }
+  });
+
+  server.registerTool(toolNames[4], {
+    description: 'Read a CUDA memory-capacity snapshot for cuTile planning. This does not inspect or issue a lease, reserve VRAM, launch a kernel, or authorize execution.',
+    inputSchema: z.object({}).strict(),
+  }, async () => {
+    try {
+      const port = await getPort();
+      if (!port.gpuMemory) throw new Error('CUDA_MEMORY_PROBE_UNAVAILABLE');
+      const memory = port.gpuMemory();
+      const valid = Number.isSafeInteger(memory.freeBytes) && memory.freeBytes >= 0
+        && Number.isSafeInteger(memory.totalBytes) && memory.totalBytes > 0
+        && memory.freeBytes <= memory.totalBytes && memory.queryStatus === 0;
+      const result = valid ? {
+        schema: 'atlas.cutile-capacity-preflight.v1',
+        status: 'CAPACITY_OBSERVED_LEASE_STILL_REQUIRED',
+        gpuMemory: { freeBytes: memory.freeBytes, totalBytes: memory.totalBytes },
+        lease: { status: 'NOT_CHECKED_BY_THIS_TOOL' },
+        executionAllowed: false,
+        writesPerformed: false,
+        kernelLaunched: false,
+        canonicalAuthority: false,
+      } : {
+        schema: 'atlas.cutile-capacity-preflight.v1',
+        status: 'CAPACITY_UNAVAILABLE_OR_INVALID',
+        gpuMemory: null,
+        lease: { status: 'NOT_CHECKED_BY_THIS_TOOL' },
+        executionAllowed: false,
+        writesPerformed: false,
+        kernelLaunched: false,
+        canonicalAuthority: false,
+      };
+      return response(toolNames[4], result, valid ? 'cuda_memory_query' : null, port.executionCounters(), !valid);
+    } catch {
+      return response(toolNames[4], {
+        schema: 'atlas.cutile-capacity-preflight.v1',
+        status: 'CAPACITY_UNAVAILABLE_OR_INVALID',
+        gpuMemory: null,
+        lease: { status: 'NOT_CHECKED_BY_THIS_TOOL' },
+        executionAllowed: false,
+        writesPerformed: false,
+        kernelLaunched: false,
+        canonicalAuthority: false,
+      }, null, null, true);
     }
   });
 }

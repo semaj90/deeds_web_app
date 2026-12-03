@@ -1143,3 +1143,5 @@ sveltekit-frontend/temp/media/mp4-diag/upload.mp4
 
 # ONNX Runtime profiler dumps written to repo root; keep under .tmp/atlas/ort-profiles-v1 instead.
 /onnxruntime_profile__*.json
+docs/reports/graphify-source-selection-plan-v1.json
+docs/reports/canonical-source-inventory-hygiene-v1.json

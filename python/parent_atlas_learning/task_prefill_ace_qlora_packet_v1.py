@@ -10,6 +10,8 @@ import hashlib
 import json
 import math
 import re
+from collections import Counter, defaultdict
+from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .ace_compiler import compile_ace_packet_from_proposal
@@ -20,6 +22,8 @@ _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _UNSUPERVISED_FIELDS = {
     "clusterId", "clusterRevision", "topicIds", "domainId",
     "domainModelRevision", "pagerankScore", "prefillScore",
+    "eg2ModelId", "eg2PromptRevision", "eg2RepresentationId",
+    "eg2FileDocumentKey", "oboConceptIds", "oboOntologyRevision",
 }
 
 
@@ -42,9 +46,9 @@ def _feature_map(value: Mapping[str, Any] | None) -> dict[str, Any]:
         if key in {"pagerankScore", "prefillScore"}:
             if isinstance(item, bool) or not isinstance(item, (int, float)) or not math.isfinite(float(item)):
                 raise ValueError(f"INVALID_NUMERIC_FEATURE:{key}")
-        elif key == "topicIds":
+        elif key in {"topicIds", "oboConceptIds"}:
             if not isinstance(item, list) or len(item) > 32 or any(not isinstance(v, str) or not v.strip() for v in item):
-                raise ValueError("INVALID_TOPIC_IDS")
+                raise ValueError("INVALID_TOPIC_IDS" if key == "topicIds" else "INVALID_OBO_CONCEPT_IDS")
         elif not isinstance(item, str) or not item.strip():
             raise ValueError(f"INVALID_UNSUPERVISED_FEATURE:{key}")
     return features
@@ -197,6 +201,7 @@ def build_task_prefill_ace_qlora_packet_v1(
         "contextManifestChecksum": identity_checksum,
         "workspaceRevision": workspace_revision,
         "query": query.strip(),
+        "instruction": instruction.strip(),
         "canonicalAuthority": False,
         "writesPerformed": False,
         "hiddenStatePersisted": False,
@@ -258,3 +263,192 @@ def make_human_reviewed_qlora_sample_v1(
     except ImportError:
         from atlas_corpus_lib.atlas_corpus_lib.schema_validator_qlora import QloraTrainingSampleV1
     return QloraTrainingSampleV1.model_validate(sample).model_dump(mode="json")
+
+
+_COLAB_REQUIRED_FIELDS = ("id", "instruction", "input", "output", "split", "group", "reviewer")
+_COLAB_VALID_SPLITS = ("train", "val", "test")
+_DEFAULT_GRADE_LABELS: dict[int, str] = {
+    0: "grade_0_irrelevant",
+    1: "grade_1_tangential",
+    2: "grade_2_relevant",
+    3: "grade_3_exact_evidence",
+}
+_FORBIDDEN_THOUGHT_RE = re.compile(
+    r"(?:hiddenThoughts|chainOfThought|reasoning_content|kv_cache|device_ptr|Reward\s*:)",
+    re.IGNORECASE,
+)
+
+
+def make_colab_reviewed_example_v1(
+    packet: Mapping[str, Any],
+    *,
+    candidate_packet_key: str,
+    grade: int,
+    reviewer_id: str,
+    split: str,
+    instruction: str | None = None,
+    label_map: Mapping[int, str] | None = None,
+) -> dict[str, Any]:
+    """Convert one human-reviewed packet candidate into a Colab reviewed_examples.jsonl row.
+
+    Delegates first to `make_human_reviewed_qlora_sample_v1` so every packet checksum,
+    non-promotion invariant, `QloraTrainingSampleV1` schema check, and human-reviewer
+    requirement is enforced before building the notebook row.
+    """
+    if split not in _COLAB_VALID_SPLITS:
+        raise ValueError("COLAB_SPLIT_MUST_BE_TRAIN_VAL_OR_TEST")
+
+    sample = make_human_reviewed_qlora_sample_v1(
+        packet,
+        candidate_packet_key=candidate_packet_key,
+        grade=grade,
+        reviewer_id=reviewer_id,
+    )
+
+    resolved_labels = dict(_DEFAULT_GRADE_LABELS if label_map is None else label_map)
+    output_label = resolved_labels.get(sample["grade"])
+    if not isinstance(output_label, str) or not output_label.strip():
+        raise ValueError("COLAB_LABEL_MISSING_FOR_GRADE")
+    output_label = output_label.strip()
+    if _FORBIDDEN_THOUGHT_RE.search(output_label):
+        raise ValueError("FORBIDDEN_THOUGHT_OR_REWARD_IN_EXAMPLE")
+
+    ace_matches = [
+        entry for entry in packet.get("acePackets", [])
+        if entry.get("candidatePacketKey") == candidate_packet_key
+    ]
+    if len(ace_matches) != 1:
+        raise ValueError("ACE_PACKET_ENTRY_NOT_UNIQUE")
+    ace_entry = ace_matches[0]
+    resolved_instruction = str(
+        instruction if instruction is not None else packet.get("instruction", "")
+    ).strip()
+    if not resolved_instruction:
+        raise ValueError("ACE_PACKET_INSTRUCTION_REQUIRED")
+
+    hints = ace_entry.get("unsupervisedFeatures") or {}
+    input_payload: dict[str, Any] = {
+        "query": sample["query"],
+        "sourceRef": sample["source_ref"],
+        "sourceRevision": sample["source_revision"],
+        "workspaceRevision": sample["workspace_revision"],
+        "chunkId": ace_entry["chunkId"],
+        "chunkSha256": ace_entry["chunkSha256"],
+    }
+    for hint_key in ("eg2ModelId", "eg2PromptRevision", "eg2RepresentationId", "eg2FileDocumentKey", "oboConceptIds", "oboOntologyRevision"):
+        if hint_key in hints:
+            input_payload[hint_key] = hints[hint_key]
+    input_text = _canonical_json(input_payload)
+
+    if _FORBIDDEN_THOUGHT_RE.search(resolved_instruction) or _FORBIDDEN_THOUGHT_RE.search(input_text):
+        raise ValueError("FORBIDDEN_THOUGHT_OR_REWARD_IN_EXAMPLE")
+
+    row: dict[str, Any] = {
+        "id": f"{sample['query_group_id']}::{sample['candidate_packet_key']}",
+        "instruction": resolved_instruction,
+        "input": input_text,
+        "output": output_label,
+        "split": split,
+        "group": sample["query_group_id"],
+        "reviewer": sample["reviewer_id"],
+        "schema": "atlas.colab-reviewed-example.v1",
+        "candidate_packet_key": sample["candidate_packet_key"],
+        "source_ref": sample["source_ref"],
+        "source_revision": sample["source_revision"],
+        "workspace_revision": sample["workspace_revision"],
+        "grade": sample["grade"],
+        "reviewer_kind": sample["reviewer_kind"],
+    }
+    if "eg2RepresentationId" in hints:
+        row["eg2_representation_id"] = hints["eg2RepresentationId"]
+    if "oboConceptIds" in hints:
+        row["obo_concept_ids"] = list(hints["oboConceptIds"])
+    return row
+
+
+def validate_colab_reviewed_examples_v1(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    min_rows: int = 200,
+    min_per_class: int = 30,
+) -> dict[str, Any]:
+    """Fail-closed validator mirroring Parent_Atlas_RTXPRO6000_QLoRA_Autoresearch_Colab_v2.ipynb data_gate."""
+    reasons: Counter[str] = Counter()
+    for r in rows:
+        if any(not str(r.get(k, "")).strip() for k in _COLAB_REQUIRED_FIELDS):
+            reasons["MISSING_REQUIRED_FIELD"] += 1
+        if r.get("split") not in _COLAB_VALID_SPLITS:
+            reasons["BAD_SPLIT"] += 1
+        if re.search(r"Reward\s*:", str(r.get("output", "")), re.I):
+            reasons["OUTPUT_CONTAINS_REWARD"] += 1
+        if any(
+            _FORBIDDEN_THOUGHT_RE.search(str(r.get(field, "")))
+            for field in ("instruction", "input", "output")
+        ):
+            reasons["FORBIDDEN_THOUGHT_OR_RUNTIME_STATE"] += 1
+
+    answers: dict[tuple[str, str], set[str]] = defaultdict(set)
+    key_splits: dict[tuple[str, str], set[Any]] = defaultdict(set)
+    group_splits: dict[Any, set[Any]] = defaultdict(set)
+    ids: Counter[Any] = Counter()
+    for r in rows:
+        key = (str(r.get("instruction", "")).strip(), str(r.get("input", "")).strip())
+        answers[key].add(str(r.get("output", "")).strip())
+        key_splits[key].add(r.get("split"))
+        group_splits[r.get("group")].add(r.get("split"))
+        ids[r.get("id")] += 1
+
+    reasons["CONTRADICTORY_DUPLICATE_INPUT"] += sum(len(v) > 1 for v in answers.values())
+    reasons["SAME_INPUT_ACROSS_SPLITS"] += sum(len(v) > 1 for v in key_splits.values())
+    reasons["GROUP_ACROSS_SPLITS"] += sum(len(v) > 1 for k, v in group_splits.items() if k)
+    reasons["DUPLICATE_ID"] += sum(n > 1 for k, n in ids.items() if k)
+
+    classes = Counter(str(r.get("output", "")).strip() for r in rows)
+    if len(rows) < min_rows:
+        reasons["TOO_FEW_ROWS"] += 1
+    if len(classes) < 2:
+        reasons["FEWER_THAN_TWO_CLASSES"] += 1
+    reasons["CLASS_BELOW_FLOOR"] += sum(n < min_per_class for n in classes.values())
+    for split_name in _COLAB_VALID_SPLITS:
+        if not any(r.get("split") == split_name for r in rows):
+            reasons[f"EMPTY_{split_name.upper()}_SPLIT"] += 1
+    train_classes = {str(t.get("output", "")).strip() for t in rows if t.get("split") == "train"}
+    if any(
+        str(r.get("output", "")).strip() not in train_classes
+        for r in rows
+        if r.get("split") in ("val", "test")
+    ):
+        reasons["EVAL_CLASS_NOT_IN_TRAIN"] += 1
+
+    active_reasons = {k: v for k, v in reasons.items() if v}
+    canonical_lines = [_canonical_json(dict(r)) for r in sorted(rows, key=lambda x: str(x.get("id", "")))]
+    digest = hashlib.sha256(
+        ("\n".join(canonical_lines) + ("\n" if canonical_lines else "")).encode("utf-8")
+    ).hexdigest()
+    return {
+        "schema": "atlas.colab-reviewed-examples-gate.v1",
+        "status": "PASS" if not active_reasons else "BLOCKED",
+        "rows": len(rows),
+        "classes": len(classes),
+        "reasons": active_reasons,
+        "corpusSha256": f"sha256:{digest}",
+    }
+
+
+def export_colab_reviewed_examples_jsonl_v1(
+    rows: Sequence[Mapping[str, Any]],
+    output_path: str | Path,
+    *,
+    min_rows: int = 200,
+    min_per_class: int = 30,
+) -> dict[str, Any]:
+    """Validate and write canonical data/reviewed_examples.jsonl; refuses to write if BLOCKED."""
+    gate = validate_colab_reviewed_examples_v1(rows, min_rows=min_rows, min_per_class=min_per_class)
+    if gate["status"] != "PASS":
+        raise ValueError(f"COLAB_REVIEWED_EXPORT_BLOCKED:{','.join(sorted(gate['reasons']))}")
+    sorted_rows = sorted((dict(r) for r in rows), key=lambda x: str(x["id"]))
+    canonical_lines = [_canonical_json(r) for r in sorted_rows]
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("\n".join(canonical_lines) + "\n", encoding="utf-8", newline="\n")
+    return {**gate, "outputPath": str(target), "written": True}

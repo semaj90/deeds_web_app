@@ -5,6 +5,9 @@ members = [
   "crates/omni-bridge",
   "simd-bridge/rust-simdjson",
 ]
+exclude = [
+  "services/rust-index-advisor",
+]
 
 resolver = "2"
 

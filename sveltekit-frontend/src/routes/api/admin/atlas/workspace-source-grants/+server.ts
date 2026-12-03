@@ -18,7 +18,7 @@ const GrantActionSchema = z.discriminatedUnion('action', [
 		repositoryId: z.string().trim().min(1).max(256),
 		sourceRefs: z.array(z.string().min(1).max(2048)).min(1).max(500),
 		taskId: z.string().trim().min(1).max(256).optional(),
-		operationScope: z.literal('EG2_CANONICAL_EMBEDDING_WRITE').optional(),
+		operationScope: z.enum(['EG2_CANONICAL_EMBEDDING_WRITE', 'ATLAS_TASK_EVIDENCE_READ']).optional(),
 		expiresAt: z.string().datetime().optional(),
 	}).strict(),
 	z.object({
@@ -128,7 +128,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			inTransaction = false;
 			return json({ success: false, action: 'grant', grantRevision: null, error: 'GRANT_ACTOR_OR_ISSUER_NOT_ACTIVE', writesPerformed: false }, { status: 403 });
 		}
-		if (input.operationScope === 'EG2_CANONICAL_EMBEDDING_WRITE') {
+		if (input.operationScope) {
 			const scopeColumns = await client.query(
 				`SELECT count(*)::int AS present
 				 FROM information_schema.columns
@@ -192,7 +192,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			issuedAt,
 			expiresAt: input.expiresAt ?? null,
 		})}`;
-		if (input.operationScope === 'EG2_CANONICAL_EMBEDDING_WRITE') {
+		if (input.operationScope) {
 			await client.query(
 				`INSERT INTO public.atlas_actor_workspace_source_grants_v1
 				 (actor_id, actor_type, workspace_id, workspace_revision, repository_id,

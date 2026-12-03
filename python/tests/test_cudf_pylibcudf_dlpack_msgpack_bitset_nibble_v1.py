@@ -29,6 +29,7 @@ from prove_cudf_pylibcudf_dlpack_msgpack_bitset_nibble_v1 import (  # noqa: E402
     HEADER_BYTES,
     create_aligned_bitset_blob_v1,
     pack_nibble_byte,
+    pack_taxonomy_domain_uint8,
     run_gap_a_and_binary_codecs_proof,
     unpack_nibble_byte,
     verify_and_unpack_aligned_bitset_blob_v1,
@@ -37,7 +38,12 @@ from prove_cudf_pylibcudf_dlpack_msgpack_bitset_nibble_v1 import (  # noqa: E402
 
 class TestCudfPylibcudfDlpackMsgpackBitsetNibbleV1(unittest.TestCase):
     def test_end_to_end_gap_a_and_binary_codecs_proof(self) -> None:
-        receipt = run_gap_a_and_binary_codecs_proof()
+        import tempfile
+        from pathlib import Path
+        tmp_parent = Path(__file__).resolve().parents[2] / ".tmp" / "review"
+        tmp_parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=tmp_parent) as td:
+            receipt = run_gap_a_and_binary_codecs_proof(Path(td) / "receipt.json", cpu_only=True)
         self.assertEqual(
             receipt["schema"],
             "atlas.cudf-pylibcudf-dlpack-msgpack-bitset-nibble-receipt.v1",
@@ -62,10 +68,10 @@ class TestCudfPylibcudfDlpackMsgpackBitsetNibbleV1(unittest.TestCase):
         self.assertAlmostEqual(bs["jaccardSimilarityAB"], 0.5, places=6)
         self.assertEqual(bs["sparseRoutingBufferBytes"], 64)
 
-        # 3. 4-Bit Nibble Encoding
+        # 3. 4-Bit Nibble Encoding (bounded 0..15 quantized scores + MBVH4 masks; 17-domain taxonomy is uint8)
         nb = receipt["nibbleEncodingProof"]
         self.assertTrue(nb["roundTripVerified"])
-        self.assertEqual(nb["packedHex"], "6b148f")
+        self.assertEqual(nb["packedHex"], "cb94ff")
         self.assertEqual(nb["uuidV5VersionNibbleCheck"]["versionNibbleInt"], 5)
 
         # 4. Gap A: cuDF / pylibcudf / DLPack / PyTorch / XGBoost
@@ -98,6 +104,13 @@ class TestCudfPylibcudfDlpackMsgpackBitsetNibbleV1(unittest.TestCase):
             for lo in range(16):
                 b = pack_nibble_byte(hi, lo)
                 self.assertEqual(unpack_nibble_byte(b), (hi, lo))
+
+    def test_lossless_17_domain_taxonomy_uint8(self) -> None:
+        encoded = bytes(pack_taxonomy_domain_uint8(c) for c in range(1, 18))
+        self.assertEqual(list(encoded), list(range(1, 18)))
+        self.assertEqual(len(set(encoded)), 17)
+        with self.assertRaises(AssertionError):
+            pack_nibble_byte(16, 0)
 
 
 if __name__ == "__main__":

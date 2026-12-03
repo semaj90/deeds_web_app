@@ -22,6 +22,7 @@ const rel = (p) => path.relative(repoRoot, p).split(path.sep).join('/');
 const frontendRequire = createRequire(abs('sveltekit-frontend/package.json'));
 frontendRequire('tsx/cjs/api').register();
 const { validateEg2BatchExecutionReceiptV1 } = frontendRequire(abs('sveltekit-frontend/src/lib/server/atlas/execution/topk-execution-receipt-v1.ts'));
+const { createLiveSourceFetchPortV1 } = frontendRequire(abs('sveltekit-frontend/src/lib/server/atlas/execution/live-source-fetch-port-v1.ts'));
 
 export function receiptChecksumsValid(receipt) {
 	try {
@@ -66,6 +67,84 @@ export function classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicat
 		acceptedRunProfileLinked: acceptanceVerified };
 }
 
+export function verifyCurrentEg2SourceSpanV1({ row, sourceFetchPort }) {
+	const result = {
+		sourceId: row.sourceId,
+		sourceRef: row.sourceRef,
+		sourceRevision: row.sourceRevision,
+		startByte: row.startByte,
+		endByte: row.endByte,
+		sourceSpanSha256: row.sourceSpanSha256,
+		status: 'SOURCE_RECEIPT_INVALID',
+	};
+	if (!/^[a-f0-9]{64}$/.test(row.sourceFileSha256 ?? '') ||
+		row.sourceRevision !== `sha256:${row.sourceFileSha256}` ||
+		!Number.isSafeInteger(row.sourceByteLength) || row.sourceByteLength < 0 ||
+		!Number.isSafeInteger(row.startByte) || !Number.isSafeInteger(row.endByte) ||
+		row.startByte < 0 || row.endByte <= row.startByte || row.endByte > row.sourceByteLength ||
+		!/^[a-f0-9]{64}$/.test(row.sourceSpanSha256 ?? '')) return result;
+	const bytes = sourceFetchPort.readBytes(row.sourceRef);
+	if (!bytes) return { ...result, status: 'SOURCE_BYTES_UNAVAILABLE' };
+	const source = Buffer.from(bytes);
+	if (source.byteLength !== row.sourceByteLength ||
+		createHash('sha256').update(source).digest('hex') !== row.sourceFileSha256) {
+		return { ...result, status: 'SOURCE_FILE_CHANGED' };
+	}
+	if (createHash('sha256').update(source.subarray(row.startByte, row.endByte)).digest('hex') !== row.sourceSpanSha256) {
+		return { ...result, status: 'SOURCE_SPAN_MISMATCH' };
+	}
+	return { ...result, status: 'CURRENT_SOURCE_SPAN_VERIFIED' };
+}
+
+export function classifyCanonicalEg2TargetV1({ row, admittedWorkspaceRevision, reportedWorkspaceRevision = null, currentSourceStatus, canonicalRows }) {
+	const matches = canonicalRows.filter((candidate) => candidate.id === row.sourceId);
+	const target = matches[0] ?? null;
+	const exactBindings = matches.filter((candidate) =>
+		candidate.binding_workspace_revision === admittedWorkspaceRevision &&
+		candidate.binding_source_revision === row.sourceRevision &&
+		candidate.binding_checksum === row.bindingChecksum);
+	const reportedBindings = reportedWorkspaceRevision ? matches.filter((candidate) =>
+		candidate.binding_workspace_revision === reportedWorkspaceRevision) : [];
+	const reportedWorkspaceBindingStatus = !reportedWorkspaceRevision ? 'NO_REPORTED_WORKSPACE'
+		: reportedBindings.length === 0 ? 'BINDING_MISSING'
+		: reportedBindings.length !== 1 ? 'BINDING_AMBIGUOUS'
+		: reportedBindings[0].binding_source_revision === row.sourceRevision
+			? 'SOURCE_REVISION_MATCH' : 'SOURCE_REVISION_CHANGED';
+	const identityStatus = currentSourceStatus !== 'CURRENT_SOURCE_SPAN_VERIFIED' ? 'CURRENT_SOURCE_NOT_VERIFIED'
+		: !target ? 'CANONICAL_ROW_MISSING'
+		: target.relative_path !== row.sourceRef || target.source_ref !== row.sourceRef ? 'CANONICAL_SOURCE_REF_MISMATCH'
+		: target.content_hash !== row.storedChunkHash ? 'CANONICAL_CHUNK_HASH_MISMATCH'
+		: exactBindings.length !== 1 ? 'EXACT_RECEIPT_BINDING_NOT_UNIQUE'
+		: 'HISTORICAL_BINDING_EXACT';
+	const canonicalVectorState = !target ? 'UNAVAILABLE'
+		: !target.vector_present ? 'EMPTY'
+		: String(target.embedding_model ?? '').startsWith('embeddinggemma:latest') ? 'LEGACY_VECTOR_PRESENT'
+		: 'OTHER_VECTOR_PRESENT';
+	const vectorText = typeof target?.vector_text === 'string' ? target.vector_text : null;
+	const canonicalVectorTextSha256 = vectorText === null ? null
+		: `sha256:${createHash('sha256').update(vectorText, 'utf8').digest('hex')}`;
+	return {
+		sourceId: row.sourceId,
+		sourceRef: row.sourceRef,
+		receiptWorkspaceRevision: admittedWorkspaceRevision,
+		reportedWorkspaceRevision,
+		reportedWorkspaceBindingStatus,
+		reportedWorkspaceSourceRevision: reportedBindings.length === 1 ? reportedBindings[0].binding_source_revision : null,
+		currentSourceStatus,
+		identityStatus,
+		canonicalVectorState,
+		canonicalVectorTextSha256,
+		canonicalVectorReadbackStatus: !target || !target.vector_present ? 'NO_VECTOR'
+			: canonicalVectorTextSha256 ? 'VECTOR_TEXT_SHA256_READ_BACK' : 'VECTOR_TEXT_UNAVAILABLE',
+		canonicalWorkspaceRevision: target?.workspace_revision ?? null,
+		canonicalSourceRevision: target?.source_revision ?? null,
+		canonicalRepresentationRevision: target?.representation_revision ?? null,
+		canonicalEmbeddingModel: target?.embedding_model ?? null,
+		requiresReplacementReview: canonicalVectorState !== 'EMPTY' && canonicalVectorState !== 'UNAVAILABLE',
+		canonicalWriteAuthorized: false,
+	};
+}
+
 async function describe(file) {
 	const full = abs(file);
 	if (!existsSync(full)) return { path: file, present: false };
@@ -88,6 +167,11 @@ function databaseUrl() {
 async function main() {
 	const out = process.argv.find((a) => a.startsWith('--out='))?.slice(6);
 	if (!out) throw new Error('OUT_REQUIRED');
+	const admissionBytes = readFileSync(abs('docs/reports/workspace-revision-tournament-admission-v1.json'));
+	const admission = JSON.parse(admissionBytes.toString('utf8'));
+	const reportedWorkspaceRevision = admission.status === 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED'
+		&& admission.authority === true && /^sha256:[a-f0-9]{64}$/.test(admission.workspaceRevision ?? '')
+		? admission.workspaceRevision : null;
 
 	const runFiles = readdirSync(abs(RUN_DIR)).filter((f) => f.endsWith('.json') && !f.endsWith('.acceptance.json')).sort();
 	const runs = [];
@@ -139,6 +223,8 @@ async function main() {
 	let totalRows;
 	let unverifiedRows = [];
 	let exactRowProvenance = [];
+	const verifiedSourceRows = [];
+	let canonicalTargetRows = [];
 	let provenanceReceiptCount = 0;
 	let invalidProvenanceReceiptCount = 0;
 	try {
@@ -195,8 +281,29 @@ async function main() {
 			const key = `${row.sourceId}:${manifest.representationId}:${manifest.modelRevision}`;
 			const run = runById.get(manifest.runId);
 			const stored = storedByIdentity.get(key);
-			return classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: (claimCounts.get(key) ?? 0) > 1 });
+			const provenance = classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: (claimCounts.get(key) ?? 0) > 1 });
+			if (provenance.status === 'GPU_ROW_VERIFIED') verifiedSourceRows.push({ row, admittedWorkspaceRevision: manifest.admittedWorkspaceRevision });
+			return provenance;
 		});
+		const verifiedIds = [...new Set(verifiedSourceRows.map(({ row }) => row.sourceId))];
+		const receiptWorkspaces = [...new Set(verifiedSourceRows.map(({ admittedWorkspaceRevision }) => admittedWorkspaceRevision))];
+		if (reportedWorkspaceRevision) receiptWorkspaces.push(reportedWorkspaceRevision);
+		canonicalTargetRows = verifiedIds.length === 0 ? [] : (await client.query(
+			`SELECT c.id::text AS id, c.relative_path, c.source_ref, c.content_hash,
+			        c.workspace_revision, c.source_revision, c.representation_revision,
+		        c.embedding_model, c.content_embedding_768 IS NOT NULL AS vector_present,
+		        c.content_embedding_768::text AS vector_text,
+			        b.workspace_revision AS binding_workspace_revision,
+			        b.source_revision AS binding_source_revision,
+			        b.binding_checksum
+			   FROM public.codebase_chunk_index c
+			   LEFT JOIN public.atlas_workspace_source_bindings b
+			     ON b.repo_id='deeds-web-app' AND b.canonical_source_ref=c.relative_path
+			    AND b.workspace_revision = ANY($2::text[])
+			  WHERE c.id = ANY($1::uuid[])
+			  ORDER BY c.id, b.workspace_revision, b.source_revision`,
+			[verifiedIds, receiptWorkspaces],
+		)).rows;
 		await client.query('ROLLBACK');
 	} finally {
 		await client.end();
@@ -207,6 +314,18 @@ async function main() {
 	const windowAttributedGpuRows = accepted.reduce((sum, r) => sum + r.rowsCreatedInWindow, 0);
 	const attributed = apply.reduce((sum, r) => sum + r.rowsCreatedInWindow, 0);
 	const exactGpuVerifiedRows = exactRowProvenance.filter((row) => row.status === 'GPU_ROW_VERIFIED').length;
+	const sourceFetchPort = createLiveSourceFetchPortV1({ baseDirectories: [repoRoot] });
+	const currentSourceCrosswalk = verifiedSourceRows.map(({ row, admittedWorkspaceRevision }) => ({
+		...verifyCurrentEg2SourceSpanV1({ row, sourceFetchPort }),
+		admittedWorkspaceRevision,
+	}));
+	const sourceStatusById = new Map(currentSourceCrosswalk.map((row) => [row.sourceId, row.status]));
+	const canonicalPromotionTargets = verifiedSourceRows.map(({ row, admittedWorkspaceRevision }) =>
+		classifyCanonicalEg2TargetV1({
+			row, admittedWorkspaceRevision, reportedWorkspaceRevision,
+			currentSourceStatus: sourceStatusById.get(row.sourceId),
+			canonicalRows: canonicalTargetRows,
+		}));
 
 	const artifacts = [];
 	for (const file of [
@@ -219,9 +338,20 @@ async function main() {
 		schema: 'atlas.eg2-rtx-evidence-inventory.v1',
 		generatedAt: new Date().toISOString(),
 		representationId: REPRESENTATION_ID,
+		reportedWorkspaceAdmission: {
+			receiptSha256: `sha256:${createHash('sha256').update(admissionBytes).digest('hex')}`,
+			workspaceRevision: reportedWorkspaceRevision,
+			authorityClaim: admission.authority === true,
+			trustedCurrentAuthority: false,
+		},
 		summary: {
 			storedRows: totalRows,
 			rowsWithReverifiedExclusiveRtxProfile: exactGpuVerifiedRows,
+			currentSourceSpanStatuses: Object.fromEntries([...new Set(currentSourceCrosswalk.map((row) => row.status))].map((status) => [status, currentSourceCrosswalk.filter((row) => row.status === status).length])),
+			canonicalTargetIdentityStatuses: Object.fromEntries([...new Set(canonicalPromotionTargets.map((row) => row.identityStatus))].map((status) => [status, canonicalPromotionTargets.filter((row) => row.identityStatus === status).length])),
+			canonicalTargetVectorStates: Object.fromEntries([...new Set(canonicalPromotionTargets.map((row) => row.canonicalVectorState))].map((status) => [status, canonicalPromotionTargets.filter((row) => row.canonicalVectorState === status).length])),
+			canonicalVectorReadbackStatuses: Object.fromEntries([...new Set(canonicalPromotionTargets.map((row) => row.canonicalVectorReadbackStatus))].map((status) => [status, canonicalPromotionTargets.filter((row) => row.canonicalVectorReadbackStatus === status).length])),
+			reportedWorkspaceBindingStatuses: Object.fromEntries([...new Set(canonicalPromotionTargets.map((row) => row.reportedWorkspaceBindingStatus))].map((status) => [status, canonicalPromotionTargets.filter((row) => row.reportedWorkspaceBindingStatus === status).length])),
 			legacyWindowRowsAttributedToRuns: attributed,
 			legacyWindowRowsWithinAcceptedRuns: windowAttributedGpuRows,
 			legacyWindowRowsWithoutVerifiedProfile: unverifiedRows.length,
@@ -235,9 +365,13 @@ async function main() {
 			'Legacy creation-time windows are reported separately and are not counted as exact row-to-run proof.',
 			'Exact GPU_ROW_VERIFIED requires a valid row receipt, exact PG input and halfvec digest readback, a matching run/batch link, and an accepted finalized profile.',
 			'GPU placement is not source authority, workspace admission, retrieval quality or promotion.',
+			'Current source-span readback is scoped to this repository root and does not establish current workspace admission, canonical vector authority, or a task identity.',
+			'Canonical target readback describes existing rows and historical receipt bindings; it is not a replacement plan or write grant.',
 		],
 		runs,
 		exactRowProvenance,
+		currentSourceCrosswalk,
+		canonicalPromotionTargets,
 		artifacts,
 		unverifiedRows,
 		writesPerformed: false,

@@ -1,0 +1,379 @@
+/**
+ * End-to-End Batch `task_id` Completion Orchestrator (v1).
+ *
+ * Connects existing Parent Atlas owners in one deterministic, fail-closed pipeline:
+ *  1. `planKmeansConflictFreeCohortsV1` (cluster-grouped conflict-free `task_id` cohorts)
+ *  2. `runAgenticPatchRecommendationPipelineV1` (EG2 dense + AST symbol + Neo4j BFS/DFS + OBO/OpenSpec/.okf keywords + verified spans)
+ *  3. `deriveBatchCompletionLifecycleStateV1` (strict replay-verification lifecycle gate)
+ *
+ * Non-promotional invariants:
+ *  - `canonicalAuthority: false`, `writesPerformed: false`, `hiddenStatePersisted: false`
+ *  - `completionAllowed` is `true` ONLY when `verificationStatus === 'VERIFIED_PASS'`,
+ *    `recommendation.verified === true`, and `checkReceiptVerified === true`.
+ */
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import type { NumericalOrdinalAssignmentJoinV1 } from '../analysis/numerical-ordinal-assignment-adapter-v1.js';
+import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
+import type { PrefillRowV1 } from '../kanban/kanban-dag-prefill-v1.js';
+import type { AgenticDenseSearchDepsV1, AgenticSearchBudgetV1 } from '../retrieval/agentic-dense-search-helpers-v1.js';
+import {
+	runAgenticPatchRecommendationPipelineV1,
+	type AgenticPatchRecommendationResultV1,
+	type GraphTraversalStrategyV1,
+	type OboTaxonomyContextV1,
+} from '../retrieval/agentic-patch-recommendation-pipeline-v1.js';
+import type { IsolatedRepresentationFamilyV1 } from '../tensors/codebase-semantic-mlp-context-v1.js';
+import {
+	deriveBatchCompletionLifecycleStateV1,
+	type BatchCompletionLifecycleStateV1,
+} from './agentic-workboard-runner-v1.js';
+import {
+	planKmeansConflictFreeCohortsV1,
+	type KmeansBatchCohortPlanV1,
+} from './kmeans-batch-cohort-planner-v1.js';
+
+export const BATCH_TASK_E2E_PLAN_SCHEMA_V1 = 'atlas.batch-task-e2e-plan.v1' as const;
+const SHA256_RE = /^sha256:[a-f0-9]{64}$/;
+
+export const BatchTaskRecommendationRecordV1Schema = z.object({
+	schema: z.literal('atlas.batch-task-recommendation-record.v1'),
+	authority: z.literal('PROPOSAL_ONLY'),
+	promptFields: z.object({
+		task_id: z.string().min(1),
+		change_id: z.string().min(1),
+		task_text_sha256: z.string().regex(SHA256_RE),
+		task_source: z.object({
+			path: z.string().min(1),
+			line: z.number().int().positive(),
+			source_sha256: z.string().regex(SHA256_RE),
+			task_revision: z.string().regex(SHA256_RE),
+		}).strict().nullable(),
+		action: z.string().min(1),
+		evidence_refs: z.array(z.string().min(1)).max(256),
+	}).strict(),
+	lineage: z.object({
+		workspace_revision: z.string().regex(SHA256_RE),
+		candidate_snapshot_revision: z.string().regex(SHA256_RE),
+		ordinal_map_checksum: z.string().regex(SHA256_RE),
+		representation_id: z.enum(['semantic_768', 'eg2_768']),
+		representation_revision: z.string().regex(SHA256_RE),
+	}).strict(),
+	evidence_spans: z.array(z.object({
+		sourceRef: z.string().min(1),
+		sha256: z.string().regex(SHA256_RE),
+		byteLength: z.number().int().positive(),
+	}).strict()).max(8),
+	context: z.object({
+		status: z.literal('ACE_MANIFEST_ADMISSION_REQUIRED'),
+		manifestChecksum: z.null(),
+	}).strict(),
+	handoff: z.object({
+		protocol: z.literal('ACP_A2A'),
+		status: z.literal('NOT_DISPATCHED'),
+		dispatchAuthorized: z.literal(false),
+		completionAllowed: z.literal(false),
+	}).strict(),
+}).strict();
+export type BatchTaskRecommendationRecordV1 = z.infer<typeof BatchTaskRecommendationRecordV1Schema>;
+
+export interface WorkboardTaskInputV1 {
+	taskKey: string;
+	change: string;
+	text: string;
+	lane: string;
+	priority: number;
+	declaredSourceRef: string | null;
+	/** Optional workboard crosswalk data. Shape checks do not establish source authority. */
+	sourceBinding?: {
+		path: string;
+		line: number;
+		sourceSha256: string;
+		taskRevision: string;
+	};
+	ownedFiles?: readonly string[];
+}
+
+export interface TaskReplayVerdictInputV1 {
+	/** Caller claim only; the batch planner does not treat this as trusted execution proof. */
+	verificationStatus: 'VERIFIED_PASS' | 'VERIFIED_FAIL' | 'UNVERIFIED';
+	checkReceiptVerified: boolean;
+	ownerAccepted?: boolean;
+}
+
+export interface QloraReviewHandoffV1 {
+	schema: 'atlas.batch-task-qlora-review-handoff.v1';
+	queryGroupId: string;
+	workspaceRevision: string;
+	representationId: IsolatedRepresentationFamilyV1;
+	sourceRefs: string[];
+	kmeansClusterId: number | null;
+	somCoordinate: { row: number; column: number; bmuId: number } | null;
+	pageRankPrior: number | null;
+	oboConceptIds: string[];
+	grade: null;
+	reviewerKind: null;
+	reviewStatus: 'AWAITING_HUMAN_REVIEW';
+}
+
+export interface BatchTaskExecutionItemV1 {
+	taskKey: string;
+	change: string;
+	clusterKey: string;
+	kmeansClusterId: number | null;
+	somCoordinate: { row: number; column: number; bmuId: number } | null;
+	pageRankPrior: number | null;
+	recommendation: AgenticPatchRecommendationResultV1;
+	recommendationRecord: BatchTaskRecommendationRecordV1;
+	lifecycleState: BatchCompletionLifecycleStateV1;
+	completionAllowed: boolean;
+	qloraReviewHandoff: QloraReviewHandoffV1 | null;
+}
+
+export interface BatchTaskE2EPlanResultV1 {
+	schema: typeof BATCH_TASK_E2E_PLAN_SCHEMA_V1;
+	workspaceRevision: string;
+	representationId: IsolatedRepresentationFamilyV1;
+	cohortPlan: KmeansBatchCohortPlanV1;
+	tasks: BatchTaskExecutionItemV1[];
+	summary: {
+		totalTasks: number;
+		verifiedRecommendations: number;
+		completionAllowedCount: number;
+		blockedCount: number;
+	};
+	canonicalAuthority: false;
+	writesPerformed: false;
+	hiddenStatePersisted: false;
+	planChecksum: string;
+}
+
+export async function runBatchTaskCompletionPlanE2EV1(input: {
+	workspaceRevision: string;
+	representationId: IsolatedRepresentationFamilyV1;
+	assignmentJoin: NumericalOrdinalAssignmentJoinV1;
+	somAssignmentJoin?: NumericalOrdinalAssignmentJoinV1;
+	pageRankBySourceRef?: Readonly<Record<string, number>>;
+	ordinalMap: CandidateOrdinalMapV1;
+	workboardTasks: readonly WorkboardTaskInputV1[];
+	admittedSourceRefs: readonly string[];
+	okfCorpusKeywords: readonly string[];
+	symbolQueries?: readonly string[];
+	oboTaxonomy?: OboTaxonomyContextV1;
+	traversalStrategy?: GraphTraversalStrategyV1;
+	deps: AgenticDenseSearchDepsV1;
+	countTokens: (text: string) => number;
+	budgetBase: Omit<AgenticSearchBudgetV1, 'taskId'>;
+	replayVerdictByTaskKey?: Readonly<Record<string, TaskReplayVerdictInputV1>>;
+	maxTasks?: number;
+}): Promise<BatchTaskE2EPlanResultV1> {
+	const maxTasks = Math.min(20, Math.max(1, input.maxTasks ?? 8));
+	const selectedTasks = input.workboardTasks.slice(0, maxTasks);
+
+	const prefillRows: PrefillRowV1[] = [];
+	const ownedFilesByKey: Record<string, readonly string[]> = {};
+	const taskByKey = new Map<string, WorkboardTaskInputV1>();
+
+	for (const t of selectedTasks) {
+		taskByKey.set(t.taskKey, t);
+		const owned = t.ownedFiles?.length
+			? t.ownedFiles
+			: t.declaredSourceRef
+				? [t.declaredSourceRef]
+				: [];
+		ownedFilesByKey[t.taskKey] = owned;
+		prefillRows.push({
+			canonicalTaskKey: t.taskKey,
+			changeId: t.change,
+			taskId: t.taskKey,
+			taskTitle: t.text,
+			taskStatus: 'OPEN',
+			status: 'OPEN',
+			priority: t.priority,
+			clusterId: 0,
+			mortonCode: 0,
+			finalScore: 0.5,
+			targetRoute: '/admin/atlas',
+			evidenceRefs: owned,
+		} as unknown as PrefillRowV1);
+	}
+
+	const cohortPlan = planKmeansConflictFreeCohortsV1({
+		assignmentJoin: input.assignmentJoin,
+		ordinalMap: input.ordinalMap,
+		rows: prefillRows,
+		ownedFilesByKey,
+	});
+
+	const somBySourceRef = new Map<string, { row: number; column: number; bmuId: number }>();
+	if (input.somAssignmentJoin) {
+		const somByOrd = new Map<number, { row: number; column: number; bmuId: number }>();
+		for (const a of input.somAssignmentJoin.assignments) {
+			if (a.somRow !== null && a.somColumn !== null && a.somBmuId !== null) {
+				somByOrd.set(a.candidateOrdinal, {
+					row: a.somRow,
+					column: a.somColumn,
+					bmuId: a.somBmuId,
+				});
+			}
+		}
+		for (const c of input.ordinalMap.candidates) {
+			const coord = somByOrd.get(c.candidateOrdinal);
+			if (coord && !somBySourceRef.has(c.sourceRef)) {
+				somBySourceRef.set(c.sourceRef, coord);
+			}
+		}
+	}
+
+	const tasks: BatchTaskExecutionItemV1[] = [];
+	let verifiedRecommendations = 0;
+	let completionAllowedCount = 0;
+
+	for (const cohort of cohortPlan.cohorts) {
+		const scheduled = [...cohort.partition.workerA, ...cohort.partition.workerB];
+		for (const row of scheduled) {
+			const task = taskByKey.get(row.canonicalTaskKey);
+			if (!task) continue;
+
+			const recommendation = await runAgenticPatchRecommendationPipelineV1({
+				budget: { ...input.budgetBase, taskId: task.taskKey },
+				deps: input.deps,
+				countTokens: input.countTokens,
+				request: {
+					workspaceRevision: input.workspaceRevision,
+					query: task.text,
+					representationId: input.representationId,
+					symbolQueries: [...(input.symbolQueries ?? [])],
+					traversalStrategy: input.traversalStrategy ?? 'bfs',
+					maxHops: 2,
+					openspecSummary: {
+						changeId: task.change,
+						taskId: task.taskKey,
+						summary: task.text,
+						keywords: [task.lane],
+					},
+					oboTaxonomy: input.oboTaxonomy,
+					okfCorpusKeywords: [...input.okfCorpusKeywords],
+					admittedSourceRefs: [...input.admittedSourceRefs],
+					tokenBudget: 1024,
+					maxVerifiedSpans: 2,
+					spanByteLength: 512,
+				},
+			});
+
+			// `replayVerdictByTaskKey` is caller-supplied data, not trusted receipt readback.
+			// Preserve the input for compatibility, but never let it advance lifecycle state.
+			const taskTextSha256 = `sha256:${createHash('sha256').update(task.text, 'utf8').digest('hex')}`;
+			const recommendationRecord = BatchTaskRecommendationRecordV1Schema.parse({
+				schema: 'atlas.batch-task-recommendation-record.v1',
+				authority: 'PROPOSAL_ONLY',
+				promptFields: {
+					task_id: task.taskKey,
+					change_id: task.change,
+					task_text_sha256: taskTextSha256,
+					task_source: task.sourceBinding
+						? {
+							path: task.sourceBinding.path,
+							line: task.sourceBinding.line,
+							source_sha256: task.sourceBinding.sourceSha256,
+							task_revision: task.sourceBinding.taskRevision,
+						}
+						: null,
+					action: recommendation.recommendation.text,
+					evidence_refs: recommendation.recommendation.citedRefs,
+				},
+				lineage: {
+					workspace_revision: input.workspaceRevision,
+					candidate_snapshot_revision: input.ordinalMap.candidateSnapshotRevision,
+					ordinal_map_checksum: input.ordinalMap.ordinalMapChecksum,
+					representation_id: input.representationId,
+					representation_revision: input.assignmentJoin.representationRevision,
+				},
+				evidence_spans: recommendation.verifiedSpans,
+				context: { status: 'ACE_MANIFEST_ADMISSION_REQUIRED', manifestChecksum: null },
+				handoff: {
+					protocol: 'ACP_A2A',
+					status: 'NOT_DISPATCHED',
+					dispatchAuthorized: false,
+					completionAllowed: false,
+				},
+			});
+
+			const lifecycleState = deriveBatchCompletionLifecycleStateV1({
+				status: recommendation.recommendation.verified
+					? 'PROPOSAL_READY'
+					: 'BLOCKED_EVIDENCE_BRIEF',
+				authenticated: input.budgetBase.authorized,
+				recommendations: recommendation.recommendation.unsupportedRefs,
+				executionVerified: false,
+				dispatchReady: false,
+			});
+
+			// Only the independent execution/acceptance owners can advance a task beyond this plan.
+			const completionAllowed = false;
+
+			const topRef = recommendation.rankedCandidates[0]?.sourceRef ?? task.declaredSourceRef;
+			const somCoordinate = topRef ? (somBySourceRef.get(topRef) ?? null) : null;
+			const rawPr = topRef ? input.pageRankBySourceRef?.[topRef] : undefined;
+			const pageRankPrior =
+				typeof rawPr === 'number' && Number.isFinite(rawPr) ? rawPr : null;
+
+			const qloraReviewHandoff: QloraReviewHandoffV1 | null = completionAllowed
+				? {
+						schema: 'atlas.batch-task-qlora-review-handoff.v1',
+						queryGroupId: task.taskKey,
+						workspaceRevision: input.workspaceRevision,
+						representationId: input.representationId,
+						sourceRefs: recommendation.recommendation.citedRefs,
+						kmeansClusterId: cohort.kmeansClusterId,
+						somCoordinate,
+						pageRankPrior,
+						oboConceptIds: input.oboTaxonomy?.conceptIds ?? [],
+						grade: null,
+						reviewerKind: null,
+						reviewStatus: 'AWAITING_HUMAN_REVIEW',
+					}
+				: null;
+
+			if (recommendation.recommendation.verified) verifiedRecommendations += 1;
+			if (completionAllowed) completionAllowedCount += 1;
+
+			tasks.push({
+				taskKey: task.taskKey,
+				change: task.change,
+				clusterKey: cohort.clusterKey,
+				kmeansClusterId: cohort.kmeansClusterId,
+				somCoordinate,
+				pageRankPrior,
+				recommendation,
+				recommendationRecord,
+				lifecycleState,
+				completionAllowed,
+				qloraReviewHandoff,
+			});
+		}
+	}
+
+	const payload = {
+		schema: BATCH_TASK_E2E_PLAN_SCHEMA_V1,
+		workspaceRevision: input.workspaceRevision,
+		representationId: input.representationId,
+		cohortPlan,
+		tasks,
+		summary: {
+			totalTasks: tasks.length,
+			verifiedRecommendations,
+			completionAllowedCount,
+			blockedCount: tasks.length - completionAllowedCount,
+		},
+		canonicalAuthority: false as const,
+		writesPerformed: false as const,
+		hiddenStatePersisted: false as const,
+	};
+
+	const planChecksum = `sha256:${createHash('sha256')
+		.update(JSON.stringify(payload), 'utf8')
+		.digest('hex')}`;
+
+	return { ...payload, planChecksum };
+}

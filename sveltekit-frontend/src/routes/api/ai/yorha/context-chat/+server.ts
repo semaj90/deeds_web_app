@@ -11,21 +11,34 @@ import { pgRows } from '$lib/server/db/client';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
-import { LLAMA_SERVER_BASE_URL, LOCAL_VLM_MODEL } from '$lib/server/ai/local-llama-provider.js';
+import { resolveLlamaInferenceTarget } from '$lib/server/llm/runtime-contract.js';
 
 const yorhaChatSchema = z.object({
 	message: z.string().trim().min(1, 'Missing message').max(50000),
 	caseId: z.string().max(500).nullable().optional()
 });
 
-const MODEL = LOCAL_VLM_MODEL;
+
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user?.id) return json({ error: 'Unauthorized' }, { status: 401 });
-	const parsed = yorhaChatSchema.safeParse(await request.json());
+	let rawBody: unknown;
+	try {
+		rawBody = await request.json();
+	} catch {
+		return json({ error: 'Invalid JSON payload' }, { status: 400 });
+	}
+	const parsed = yorhaChatSchema.safeParse(rawBody);
 	if (!parsed.success) return json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
 	const message = parsed.data.message;
 	const caseId = parsed.data.caseId ?? null;
+
+	let target: Awaited<ReturnType<typeof resolveLlamaInferenceTarget>>;
+	try {
+		target = await resolveLlamaInferenceTarget();
+	} catch {
+		return json({ response: 'AI service unavailable. Please try again.', context: {} }, { status: 503 });
+	}
 
 	// Build prompt with optional case context
 	let systemPrompt = 'You are YorHA, a legal AI assistant. Provide concise, accurate legal analysis.';
@@ -50,11 +63,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	}
 
 	try {
-		const res = await fetch(`${LLAMA_SERVER_BASE_URL}/chat/completions`, {
+		const res = await fetch(`${target.baseUrl.replace(/\/+$/, '')}/v1/chat/completions`, {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify({
-				model: MODEL,
+				model: target.model,
 				messages: [
 					{ role: 'system', content: systemPrompt },
 					{ role: 'user', content: message }
@@ -86,7 +99,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				keywords,
 				keyPhrases,
 				suggestions: generateSuggestions(message),
-				model: MODEL,
+				model: target.model,
 				totalDuration: data.total_duration ? Math.round(data.total_duration / 1e6) : null
 			}
 		});

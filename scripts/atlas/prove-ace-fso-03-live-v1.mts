@@ -9,7 +9,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
-import { readOrfRowsForCandidateMapV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/orf-feature-row-reader-v1.ts';
+import { readOrfRowsForCandidateMapV1, validateOrfCandidateMapPinsV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/orf-feature-row-reader-v1.ts';
 
 const arg = (n: string) => { const i = process.argv.indexOf(n); return i >= 0 ? process.argv[i + 1] : null; };
 const mapPath = arg('--map'); const featureRevision = arg('--feature-revision'); const representationRevision = arg('--representation-revision');
@@ -25,14 +25,42 @@ if (isUnresolvedRevision(representationRevision) || isUnresolvedRevision(feature
 }
 const map = JSON.parse(fs.readFileSync(path.resolve(REPO_ROOT, mapPath), 'utf8'));
 const mapBytes = fs.readFileSync(path.resolve(REPO_ROOT, mapPath));
+const pinnedMap = validateOrfCandidateMapPinsV1({
+  ordinalMap: map,
+  expectedCandidateSnapshotRevision: expectedSnapshot,
+  expectedOrdinalMapChecksum: expectedOrdinalChecksum,
+  expectedWorkspaceRevision: expectedWorkspace,
+});
+if (pinnedMap.rowCount < 1 || pinnedMap.rowCount > 5000) throw new Error('ORF_LIVE_MAP_ROW_COUNT_OUT_OF_BOUNDS');
+const packetKeys = pinnedMap.candidates.map((candidate) => candidate.packetKey!);
+// Include a sentinel row so a large revision history fails closed instead of returning a truncated proof.
+const rowLimit = pinnedMap.rowCount * 16 + 1;
 
 const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1 });
 const c = await pool.connect(); let rows: any[] = [];
+let transactionOpen = false;
 try {
   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  rows = (await c.query('SELECT * FROM public.atlas_observation_feature_rows')).rows;
-  await c.query('ROLLBACK');
-} finally { c.release(); await pool.end(); }
+  transactionOpen = true;
+  await c.query("SET LOCAL statement_timeout = '15s'");
+  rows = (await c.query(
+    `SELECT packet_key, feature_revision, source_revision, registry_revision,
+            source_ref, source_version_receipt_id, workspace_revision,
+            representation_id, representation_revision, tree_node_id,
+            ontology_classes, ast_observation_kinds, langextract_classes,
+            flattened_tags, ontology_mask, ast_pattern_mask, structural_flags,
+            evidence_refs, producer_revision, input_digest
+       FROM public.atlas_observation_feature_rows
+      WHERE packet_key = ANY($1::text[])
+      ORDER BY packet_key, feature_revision
+      LIMIT $2`,
+    [packetKeys, rowLimit],
+  )).rows;
+  if (rows.length === rowLimit) throw new Error('ORF_LIVE_ROW_LIMIT_EXCEEDED');
+} finally {
+  try { if (transactionOpen) await c.query('ROLLBACK'); }
+  finally { c.release(); await pool.end(); }
+}
 
 const result = readOrfRowsForCandidateMapV1({
   ordinalMap: map,

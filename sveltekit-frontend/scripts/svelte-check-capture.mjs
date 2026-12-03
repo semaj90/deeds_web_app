@@ -20,6 +20,7 @@ const repoRoot = path.resolve(frontendRoot, '..');
 const args = process.argv.slice(2);
 
 export const SVELTE_DIAGNOSTIC_MCP_TOOL_POLICY = Object.freeze([
+  { name: 'inspect_postgres_backend', effect: 'READ_ONLY_RUNTIME_STATUS', decision: 'EXCLUDE' },
   { name: 'classify_intent', effect: 'LOCAL_PURE', decision: 'ALLOW' },
   { name: 'build_agentic_rag_context', effect: 'LIVE_RETRIEVAL_UNADMITTED', decision: 'EXCLUDE' },
   { name: 'build_recommendation', effect: 'LOCAL_PURE', decision: 'ALLOW' },

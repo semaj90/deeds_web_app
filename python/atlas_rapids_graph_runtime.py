@@ -214,6 +214,24 @@ class JaccardRequest(BaseModel):
     expectedGraphOrdinalMapChecksum: str | None = None
 
 
+class StructuralPageRankEdgeV1(BaseModel):
+    srcOrdinal: int = Field(ge=0)
+    dstOrdinal: int = Field(ge=0)
+    kind: str = Field(min_length=1)
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class StructuralPageRankRequestV1(BaseModel):
+    candidateOrdinals: list[int] = Field(min_length=1)
+    edges: list[StructuralPageRankEdgeV1] = Field(default_factory=list)
+    graphRevision: str = Field(min_length=1)
+    expectedGraphRevision: str | None = None
+    seedOrdinals: dict[int, float] | None = None
+    damping: float = Field(default=0.85, gt=0.0, lt=1.0)
+    minimumConfidence: float = Field(default=0.65, ge=0.0, le=1.0)
+    preferGpu: bool = True
+
+
 def normalize_seed_pairs(seeds: list[tuple[str, float]]) -> list[tuple[str, float]]:
     if not seeds:
         return []
@@ -1079,6 +1097,40 @@ def install_graph_routes(
     @router.post("/jaccard")
     def graph_jaccard(req: JaccardRequest) -> dict[str, Any]:
         return manager.jaccard(req)
+
+    @router.post("/structural-pagerank")
+    def graph_structural_pagerank(req: StructuralPageRankRequestV1) -> dict[str, Any]:
+        from atlas_graph_runtime.networkx_executor import TypedGraphEdge, run_structural_pagerank_v1
+
+        try:
+            receipt = run_structural_pagerank_v1(
+                graph_revision=req.graphRevision,
+                expected_graph_revision=req.expectedGraphRevision or req.graphRevision,
+                node_ordinals=req.candidateOrdinals,
+                edges=[
+                    TypedGraphEdge(
+                        src_ordinal=edge.srcOrdinal,
+                        dst_ordinal=edge.dstOrdinal,
+                        kind=edge.kind,
+                        weight=edge.confidence,
+                    )
+                    for edge in req.edges
+                ],
+                minimum_confidence=req.minimumConfidence,
+                seed_weights=req.seedOrdinals,
+                alpha=req.damping,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        backend = "networkx.structural_pagerank_oracle"
+        if req.preferGpu and cugraph is not None and cudf is not None:
+            backend = "networkx.structural_pagerank_oracle_parity_mode"
+        return {
+            **receipt,
+            "backend": backend,
+            "writes": {"postgres": False, "qdrant": False, "valkey": False},
+        }
 
     app.include_router(router)
     return manager
