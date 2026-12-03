@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildEmbeddingCacheIdentityV1,
+  buildEmbeddingGemma2TaskRepresentationLineageV1,
   EMBEDDINGGEMMA2_BASE_MODEL_ID,
   EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
   embeddingGemmaTaskRepresentationIdV1,
@@ -73,5 +74,28 @@ describe('EmbeddingGemma task representation V1', () => {
     const one = buildEmbeddingCacheIdentityV1(base);
     const two = buildEmbeddingCacheIdentityV1({ ...base, executorRevision: 'llama-r2' });
     expect(one).not.toBe(two);
+  });
+
+  it('builds explicit EmbeddingGemma 2 lineage without falling back to google/embeddinggemma-300m', () => {
+    const eg2 = buildEmbeddingGemma2TaskRepresentationLineageV1({
+      mode: 'retrieval_document',
+      dimension: 768,
+      modelRevision: 'sha256:' + 'a'.repeat(64),
+      representationRevision: 'eg2-rtx-v1',
+    });
+    expect(eg2.schema).toBe('atlas.embeddinggemma2-task-representation-lineage.v1');
+    expect(eg2.modelId).toBe(EMBEDDINGGEMMA2_BASE_MODEL_ID);
+    expect(eg2.promptRevision).toBe(EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1);
+    expect(eg2.representationId).toBe('eg2_retrieval_document_768');
+    expect(eg2.projectionMethod).toBe('native-l2');
+
+    const eg2Mrl = buildEmbeddingGemma2TaskRepresentationLineageV1({
+      mode: 'retrieval_document',
+      dimension: 512,
+      modelRevision: 'sha256:' + 'a'.repeat(64),
+      representationRevision: 'eg2-mrl-512-v1',
+    });
+    expect(eg2Mrl.representationId).toBe('eg2_retrieval_document_mrl_512');
+    expect(eg2Mrl.projectionMethod).toBe('mrl-prefix-l2-renorm');
   });
 });

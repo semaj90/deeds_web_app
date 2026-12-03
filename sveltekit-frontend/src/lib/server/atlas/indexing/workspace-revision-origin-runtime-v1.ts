@@ -11,7 +11,7 @@ import {
   type WorkspaceSourceManifestEntryV1,
 } from '../identity/workspace-source-binding-v1.js';
 
-export const WORKSPACE_REVISION_ORIGIN_RUNTIME_REVISION = 'atlas.workspace-revision-origin-runtime.2026-08-21.v1' as const;
+export const WORKSPACE_REVISION_ORIGIN_RUNTIME_REVISION = 'atlas.workspace-revision-origin-runtime.2026-12-02.v2' as const;
 
 const DEFAULT_SOURCE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.svelte',
@@ -82,7 +82,12 @@ function isSourceFile(relativePath: string, extensions: ReadonlySet<string>): bo
 
 function isGeneratedSourceArtifact(relativePath: string): boolean {
   const normalized = normalizeSourceRef(relativePath).toLowerCase();
-  return DEFAULT_GENERATED_SOURCE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+  // Tracked CMake output is still generated output. Its configure logs change
+  // during builds and must not invalidate the admitted source population.
+  const segments = normalized.split('/');
+  return DEFAULT_GENERATED_SOURCE_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+    || segments.includes('build-x64-cuda')
+    || segments.includes('cmakefiles');
 }
 
 export function materializeWorkspaceRevisionOriginV1(input: {

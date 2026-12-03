@@ -55,6 +55,24 @@ test('generated report changes do not alter the admitted source snapshot identit
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test('tracked CMake configure output does not change the source snapshot identity', () => {
+  const root = makeRepo();
+  try {
+    const generated = path.join(root, 'simd-bridge', 'cpp', 'build-x64-cuda', 'CMakeFiles', 'CMakeConfigureLog.yaml');
+    mkdirSync(path.dirname(generated), { recursive: true });
+    writeFileSync(generated, 'configure: first\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'tracked build output');
+    const first = captureStableSnapshot(root, 'ws-test');
+    assert.equal(first.sources.some((source) => source.sourceRef.endsWith('CMakeConfigureLog.yaml')), false);
+    writeFileSync(generated, 'configure: second\n');
+    const afterBuild = captureStableSnapshot(root, 'ws-test');
+    assert.equal(afterBuild.snapshotRevision, first.snapshotRevision);
+    assert.equal(afterBuild.repositories[0].gitChangedPaths.includes('simd-bridge/cpp/build-x64-cuda/CMakeFiles/CMakeConfigureLog.yaml'), false);
+    assert.equal(validateSnapshot(afterBuild).status, 'SNAPSHOT_BYTES_READBACK_PROVEN');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test('source owner can materialize an exact bounded path allowlist', () => {
   const root = makeRepo();
   try {

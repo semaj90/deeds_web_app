@@ -3102,7 +3102,7 @@ def _build_pass_results(
             {
                 "ast_units": len(ast_units),
             },
-            {"ast_units": [unit.model_dump() for unit in ast_units]},
+            {"ast_units": [unit.model_dump(exclude={"packet_key"}) for unit in ast_units]},
         )
 
     if "lexical" in requested:

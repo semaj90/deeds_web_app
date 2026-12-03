@@ -18,7 +18,8 @@ describe('GAN Validation Gate & PG18 / Ontology Recommender Integration', () => 
 			policy: string;
 		};
 		expect(parsed.hook).toBe('gan-validation-gate');
-		expect(parsed.status).toBe('PASS');
+		// The hook's clear status is CENSUS_CLEAR (zero violations); it never emits PASS.
+		expect(parsed.status).toBe('CENSUS_CLEAR');
 		expect(parsed.policy).toBe('CREATED != WIRED != PROVEN != DONE');
 		expect(parsed.census.total).toBe(
 			parsed.census.done + parsed.census.partial + parsed.census.open

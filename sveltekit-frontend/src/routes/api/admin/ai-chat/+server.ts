@@ -26,7 +26,12 @@ export async function POST({ request, locals }) {
     return json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const raw = await request.json();
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return json({ error: 'Invalid JSON payload' }, { status: 400 });
+  }
   const parsed = AdminAiChatSchema.safeParse(raw);
   if (!parsed.success) {
     return json({ error: 'Invalid payload: ' + parsed.error.issues[0]?.message }, { status: 400 });
@@ -89,10 +94,16 @@ Do NOT attempt to mutate data or generate code for production use.
         model: resolveOrnithRequestModelV1('BIFROST_OPENAI', LLM_MODEL_ID).requestModelId,
         messages: [{ role: 'user', content: prompt }],
         stream: false
-      })
+      }),
+      signal: AbortSignal.timeout(30_000)
     });
 
-    if (!bifrostRes.ok) throw new Error(`Bifrost returned ${bifrostRes.status}`);
+    if (!bifrostRes.ok) {
+      return json(
+        { error: `Inference upstream returned HTTP ${bifrostRes.status}` },
+        { status: bifrostRes.status >= 500 ? 503 : 502 }
+      );
+    }
     const data = await bifrostRes.json();
     const assistantReply = data.choices?.[0]?.message?.content || 'No response from AI.';
 

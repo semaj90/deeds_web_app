@@ -704,6 +704,7 @@ registerNativeAccelerationTools(server, async () => {
   const addon = getAddonInternal() as null | {
     getBackendInfo?: () => unknown;
     getExecutionCounters?: () => unknown;
+    getCudaMemory?: (free: BigInt64Array, total: BigInt64Array) => number;
     batchCosineTopK?: (query: Float32Array, corpus: Float32Array, rows: number, dimensions: number, topK: number) => {
       indices: ArrayLike<number>;
       scores: ArrayLike<number>;
@@ -720,6 +721,18 @@ registerNativeAccelerationTools(server, async () => {
     simdjsonTensorMetrics: async () => {
       const helper = await import(new URL('../../../scripts/atlas/lib/simdjson-graph-gather-v1.mjs', import.meta.url).href);
       return helper.proveSimdjsonGraphGather({ addon, input: helper.buildGraphGatherFixture() });
+    },
+    gpuMemory: () => {
+      if (!addon.getCudaMemory) throw new Error('CUDA_MEMORY_PROBE_UNAVAILABLE');
+      const free = new BigInt64Array(1);
+      const total = new BigInt64Array(1);
+      const queryStatus = addon.getCudaMemory(free, total);
+      const freeBytes = Number(free[0]);
+      const totalBytes = Number(total[0]);
+      if (!Number.isSafeInteger(freeBytes) || !Number.isSafeInteger(totalBytes)) {
+        throw new Error('CUDA_MEMORY_VALUE_OUT_OF_RANGE');
+      }
+      return { freeBytes, totalBytes, queryStatus };
     },
   };
 });

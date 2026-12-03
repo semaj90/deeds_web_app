@@ -13,6 +13,19 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .codex/hooks/gan-validation-stop.mjs",
+            "commandWindows": "node .codex/hooks/gan-validation-stop.mjs",
+            "timeout": 10,
+            "statusMessage": "Checking GAN completion evidence"
+          }
+        ]
+      }
     ]
   }
 }

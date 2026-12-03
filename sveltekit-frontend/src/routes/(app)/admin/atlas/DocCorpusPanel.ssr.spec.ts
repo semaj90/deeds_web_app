@@ -105,7 +105,16 @@ describe('DocCorpusPanel SSR (no client hydration)', () => {
 		expect(body).toContain('name="docprod"');
 		expect(body).toContain('name="docver"');
 		expect(body).toContain('filter pgvector @ CURRENT_UPSTREAM@2026-09-23');
+		expect(body).toContain('<mark class="bg-[#8a7135] text-[#fff4ca]">hnsw.iterative_scan</mark>');
+		expect(body).not.toContain('«hnsw.iterative_scan»');
 		expect(body).not.toContain('NONCANONICAL');
+	});
+
+	it('shows the repo-relative capture path only on local reference hits', () => {
+		const local = { ...search, hits: [{ ...search.hits[0]!, filePath: 'docs/.okf/dev/corpus/example.md' }] };
+		const { body } = render(DocCorpusPanel, { props: { snapshot, search: local, query: 'io_method' } });
+		expect(body).toContain('Local capture: docs/.okf/dev/corpus/example.md');
+		expect(body).toContain('NONCANONICAL');
 	});
 
 	it('renders a canonical zero-hit result as canonical (not a reference fallback)', () => {
@@ -114,6 +123,16 @@ describe('DocCorpusPanel SSR (no client hydration)', () => {
 		expect(body).toContain('SOURCE CANONICAL');
 		expect(body).toContain('No matching documentation.');
 		expect(body).not.toContain('NONCANONICAL');
+	});
+
+	it('shows verified citation byte coordinates without claiming an ACE packet', () => {
+		const withCitation: DocSearchResult = { ...canonicalSearch, citationReadback: {
+			status: 'VERIFIED', blockers: [], citations: [{ chunkId: canonicalSearch.hits[0]!.chunkId!, sourceRevision: 'sha256:page', chunkEvidenceRevision: 'sha256:chunk', startByte: 12, endByte: 38, chunkChecksum: 'a'.repeat(64) }]
+		} };
+		const { body } = render(DocCorpusPanel, { props: { snapshot, search: withCitation, query: 'hnsw' } });
+		expect(body).toContain('Verified chunk span: bytes 12–38');
+		expect(body).toContain('docs-verified-citation');
+		expect(body).not.toContain('ACE packet');
 	});
 
 	it('marks a database-failure fallback as noncanonical with the reason visible', () => {

@@ -1,46 +1,46 @@
 {
   "schema": "atlas.graphify-tournament-admission.v1",
-  "generatedAt": "2026-11-25T19:17:32.188Z",
+  "generatedAt": "2026-12-03T02:02:33.981Z",
   "mode": "READ_ONLY",
-  "status": "TOURNAMENT_ADMISSION_AUDIT_BLOCKED",
-  "proofLevel": "PARTIAL_PROVEN",
-  "authority": false,
-  "workspaceRevision": null,
-  "workspaceRevisionCandidate": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
+  "status": "TOURNAMENT_ADMISSION_BOUNDARY_PROVEN",
+  "proofLevel": "BOUNDED_LIVE_PROVEN",
+  "authority": true,
+  "workspaceRevision": "sha256:01bbf52d746b6574645ed9bbeab385a54c193fdbd4c77ea7fed4b14a97a22ebc",
+  "workspaceRevisionCandidate": "sha256:01bbf52d746b6574645ed9bbeab385a54c193fdbd4c77ea7fed4b14a97a22ebc",
   "writesPerformed": false,
   "datastoreWritesPerformed": false,
   "sourceSelectionPlan": {
     "path": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\graphify-source-selection-plan-v1.json",
     "status": "SOURCE_SELECTION_PLAN_READY_NOT_ADMITTED",
-    "snapshotRevision": "sha256:891a8d9c8a8f656bb4bc553ae77b188f043263b1b8323bbc43f1784010e9c258",
-    "workspaceRevisionCandidate": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
-    "snapshotSourceCount": 30327,
-    "sourceCount": 30105,
-    "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-10-12.v2",
-    "sourceInventoryChecksum": "sha256:f29251a2737d492973b16e959b539b910743f85689ee87f49f352baf8ad88264",
-    "sourceSelectionChecksum": "sha256:7c0c36d079a4a115e0157d2db53d1429f2a5805301bc1d35998bbb1773643131"
+    "snapshotRevision": "sha256:985646d09cfad054986564bc557d6dc5c6c8999e2e130e5ea44b556440093cc9",
+    "workspaceRevisionCandidate": "sha256:01bbf52d746b6574645ed9bbeab385a54c193fdbd4c77ea7fed4b14a97a22ebc",
+    "snapshotSourceCount": 33025,
+    "sourceCount": 32803,
+    "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+    "sourceInventoryChecksum": "sha256:f37edfb4f7a06a50885dfa59e59a8fee34f254852c7f198d831bc501973793eb",
+    "sourceSelectionChecksum": "sha256:1869215325762834d2dd186a55b29b3a036dadccbccc66950b2a053feab92dd8"
   },
   "admissionReceipt": {
     "path": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-revision-tournament-admission-v1.json",
     "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
-    "workspaceRevision": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
-    "snapshotRevision": "sha256:891a8d9c8a8f656bb4bc553ae77b188f043263b1b8323bbc43f1784010e9c258",
-    "snapshotSourceCount": 30327,
-    "sourceCount": 30105,
-    "repositoryCount": 7,
-    "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-10-12.v2",
-    "sourceInventoryChecksum": "sha256:f29251a2737d492973b16e959b539b910743f85689ee87f49f352baf8ad88264",
-    "sourceSelectionChecksum": "sha256:7c0c36d079a4a115e0157d2db53d1429f2a5805301bc1d35998bbb1773643131",
+    "workspaceRevision": "sha256:01bbf52d746b6574645ed9bbeab385a54c193fdbd4c77ea7fed4b14a97a22ebc",
+    "snapshotRevision": "sha256:985646d09cfad054986564bc557d6dc5c6c8999e2e130e5ea44b556440093cc9",
+    "snapshotSourceCount": 33025,
+    "sourceCount": 32803,
+    "repositoryCount": 6,
+    "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+    "sourceInventoryChecksum": "sha256:f37edfb4f7a06a50885dfa59e59a8fee34f254852c7f198d831bc501973793eb",
+    "sourceSelectionChecksum": "sha256:1869215325762834d2dd186a55b29b3a036dadccbccc66950b2a053feab92dd8",
     "graphifyExecutionAuthorized": false,
     "projectionWritesAuthorized": false
   },
   "workspaceRevisionDerivation": {
     "path": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-revision-from-sealed-multi-repo-snapshot-v1.json",
     "status": "WORKSPACE_REVISION_CANDIDATE_READY_FOR_ADMISSION",
-    "snapshotRevision": "sha256:4a550ae5b5cec9db0e1986972df05977d854a96d8c6a03de0457324059d51f7f",
-    "workspaceRevisionCandidate": "sha256:e935f3232b0b81e34c5bca530af8dbc318fece0af4207be4579ebdf93e8a4e13",
-    "sourceCount": 30314,
-    "repositoryCount": 7
+    "snapshotRevision": "sha256:985646d09cfad054986564bc557d6dc5c6c8999e2e130e5ea44b556440093cc9",
+    "workspaceRevisionCandidate": "sha256:01bbf52d746b6574645ed9bbeab385a54c193fdbd4c77ea7fed4b14a97a22ebc",
+    "sourceCount": 33025,
+    "repositoryCount": 6
   },
   "tournamentContract": {
     "tournamentOwner": "sveltekit-frontend/src/lib/server/agent/patch-tournament.ts",
@@ -51,15 +51,11 @@
   },
   "compatibility": {
     "planRevisionNull": true,
-    "tournamentCanAcceptPlan": false,
-    "reason": "Existing tournament request schema requires a non-null admitted workspaceRevision and a checksum-bound canonical source selection."
+    "tournamentCanAcceptPlan": true,
+    "reason": "Current admission receipt binds workspace, snapshot, source-inventory, and canonical source-selection provenance; Graphify execution remains separately gated."
   },
-  "blockers": [
-    "ADMISSION_DERIVATION_WORKSPACE_REVISION_MISMATCH",
-    "ADMISSION_DERIVATION_SNAPSHOT_MISMATCH",
-    "ADMISSION_DERIVATION_SNAPSHOT_SCOPE_MISMATCH"
-  ],
-  "firstBlockingInvariant": "ADMISSION_DERIVATION_WORKSPACE_REVISION_MISMATCH",
-  "nextGate": "WORKSPACE-REVISION-TOURNAMENT-SOURCE-AUTHORITY-01",
+  "blockers": [],
+  "firstBlockingInvariant": null,
+  "nextGate": "AUTHORIZE-GRAPHIFY-POST-PHASE16-TERMINAL-RUN-01",
   "safeNextCommand": "npm run atlas:graphify:source-selection:plan"
 }

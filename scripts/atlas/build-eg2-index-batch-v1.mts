@@ -406,11 +406,16 @@ const guards = createRunGuardsV1({
 					{ encoding: 'utf8', timeout: 60_000 },
 				);
 				const st = JSON.parse(raw);
+				const ownsActiveLease =
+					Boolean(admittedGpuLease?.owner) &&
+					st?.admissionState?.reason === `EXISTING_LEASE_ACTIVE:${admittedGpuLease.owner}` &&
+					st?.gpuLease?.leaseId === admittedGpuLease.leaseId &&
+					Number(st?.admissionState?.freeMiB ?? 0) >= Number(st?.admissionState?.minFreeMiB ?? 2000);
 				if (
 					st?.listenPid === null &&
 					st?.processIdentity?.pid === null &&
 					st?.admissionState?.state === 'VERIFIED_STOPPED' &&
-					st?.admissionState?.admissible === true
+					(st?.admissionState?.admissible === true || ownsActiveLease)
 				) {
 					lastVerifiedStoppedAtMs = now;
 					return [{ id: 0, is_processing: false, verifiedStopped: true }];
@@ -645,7 +650,7 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 				},
 				sourceBytes: sourceFile.bytes,
 				trustedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
-				manifestSha256: parsedManifest.manifestSha256,
+				manifestSha256: `sha256:${parsedManifest.manifestSha256}`,
 				expectedInputSha256: entry.inputSha256,
 				actualInputSha256: inputSha256,
 			});
@@ -891,7 +896,7 @@ try {
 							sourceByteLength: proof.sourceByteLength,
 							startByte: proof.startByte,
 							endByte: proof.endByte,
-							sourceSpanSha256: proof.sourceSpanSha256,
+							sourceSpanSha256: String(proof.sourceSpanSha256).replace(/^sha256:/i, ''),
 							inputSha256: verifiedContext.inputSha256,
 							inputTruncated: Boolean(item.expectedTruncated),
 							fp32Vector: vectorById.get(item.entry.id),
@@ -914,7 +919,7 @@ try {
 							runId: gpuRun.runId,
 							batchRequestId: requestId,
 							workerInstanceId: workerIdentity.instanceId,
-							profilePrefix: prefix,
+							profilePrefix: workerIdentity.profilePrefix,
 							modelArtifactSha256: workerIdentity.artifacts.model_file_sha256,
 							tokenizerSha256: workerIdentity.artifacts.tokenizer_sha256,
 							admittedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,

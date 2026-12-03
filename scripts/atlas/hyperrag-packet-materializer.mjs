@@ -24,9 +24,9 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import pg from 'pg';
-import { encode } from '../../sveltekit-frontend/node_modules/@msgpack/msgpack/dist.esm/index.mjs';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { buildCanonicalFeatureEnvelope } from './lib/envelope-builder.mjs';
+import { encodeHyperragPacketV1 } from './lib/hyperrag-packet-encoder-v1.mjs';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +35,8 @@ const { values: args } = parseArgs({
   options: {
     apply: { type: 'boolean', default: false },
     'dry-run': { type: 'boolean', default: false },
+    'emit-packets': { type: 'boolean', default: false },
+    'out-dir': { type: 'string' },
     limit: { type: 'string' },
     'batch-size': { type: 'string' },
     verbose: { type: 'boolean', default: false },
@@ -43,6 +45,7 @@ const { values: args } = parseArgs({
 });
 
 const APPLY = Boolean(args.apply);
+const EMIT_PACKETS = Boolean(args['emit-packets']);
 const DRY_RUN = Boolean(args['dry-run']) || !APPLY;
 const LIMIT = Number(args.limit ?? 500);
 const BATCH_SIZE = Number(args['batch-size'] ?? 200);
@@ -54,9 +57,13 @@ const pool = new Pool({
   max: 4,
 });
 
-const TMP_DIR = path.join(REPO_ROOT, '.tmp');
-const REPORT_DIR = path.join(REPO_ROOT, 'docs', 'reports');
-const HOT_DIR = path.join(REPO_ROOT, 'memory', 'packets');
+const OUT_DIR = args['out-dir'] ? path.resolve(REPO_ROOT, String(args['out-dir'])) : null;
+if (OUT_DIR) {
+  await fs.mkdir(OUT_DIR, { recursive: true });
+}
+const TMP_DIR = OUT_DIR ?? path.join(REPO_ROOT, '.tmp');
+const REPORT_DIR = OUT_DIR ?? path.join(REPO_ROOT, 'docs', 'reports');
+const HOT_DIR = OUT_DIR ?? path.join(REPO_ROOT, 'memory', 'packets');
 const MSGPACK_FILE = path.join(HOT_DIR, 'hyperrag-packets.msgpack');
 const MANIFEST_FILE = path.join(HOT_DIR, 'hyperrag-packets.manifest.json');
 const NDJSON_FILE = path.join(TMP_DIR, 'hyperrag-packet-materializer.ndjson');
@@ -465,45 +472,7 @@ async function ensureHotTable(client) {
 }
 
 async function upsertRegistry(client, packet) {
-  const payload = {
-    packet_key: packet.packet_key,
-    source_ref: packet.source_ref,
-    source_ref_key: packet.source_ref_key,
-    canonical_source_ref: packet.canonical_source_ref,
-    file_path: packet.file_path,
-    directory_path: packet.directory_path,
-    feature_id: packet.feature_id,
-    title_id: packet.title_id,
-    tree_node_id: packet.tree_node_id,
-    parent_node_id: packet.parent_node_id || null,
-    root_node_id: packet.root_node_id || null,
-    domain_class: packet.domain_class,
-    ontology_label: packet.ontology_label,
-    topology_label: packet.topology_label,
-    used_concepts: packet.used_concepts,
-    ast_symbols: packet.ast_symbols,
-    lexical_features: packet.lexical_features,
-    entities: packet.entities,
-    qdrant_point_id: packet.qdrant_point_id,
-    community_id: packet.community_id,
-    som_row: packet.som_row,
-    som_col: packet.som_col,
-    som_cluster: packet.som_cluster,
-    kmeans_cluster: packet.kmeans_cluster,
-    page_rank_score: packet.page_rank_score,
-    cheirank_score: packet.cheirank_score,
-    k_core: packet.k_core,
-    routing_hints: packet.routing_hints,
-    acp: packet.acp,
-    provenance: packet.provenance,
-  };
-
-  const msgpackBytes = encode(payload);
-  const checksum = sha256(Buffer.from(msgpackBytes));
-
-  const traceId = payload.acp.trace_id;
-  const registryPath = path.join('memory', 'packets', 'hyperrag', `${packet.packet_key}.msgpack`);
-  const valkeyKey = `bitfrost:hyperrag:${packet.packet_key}`;
+  const { payload, msgpackBytes, checksum, traceId, registryPath, valkeyKey } = encodeHyperragPacketV1(packet);
   const qdrantRegistryId = numericOrNull(packet.qdrant_point_id);
 
   await client.query(`
@@ -699,10 +668,11 @@ async function main() {
             row.feature_id && row.som_row != null && row.som_col != null ? `HAS_SOM:${row.feature_id}->${row.som_row},${row.som_col}` : null,
           ].filter(Boolean),
         };
-        // The previous implementation called upsertRegistry() unconditionally,
-        // making --dry-run mutate the live registry. Keep planning metadata in
-        // the report, but reserve the database call for explicit --apply.
-        const packed = APPLY ? await upsertRegistry(client, registryPacket) : null;
+        const packed = APPLY
+          ? await upsertRegistry(client, registryPacket)
+          : EMIT_PACKETS
+            ? encodeHyperragPacketV1(registryPacket)
+            : null;
         const plannedTraceId = makeTraceId(row.packet_key, row.source_ref);
         registryWrites.push({
           packet_key: row.packet_key,
@@ -712,7 +682,7 @@ async function main() {
           msgpack_bytes: packed?.msgpackBytes.length ?? 0,
           registry_path: packed?.registryPath ?? null,
           valkey_cache_key: packed?.valkeyKey ?? null,
-          planned: !APPLY,
+          planned: !APPLY && !EMIT_PACKETS,
         });
         if (packed) msgpackChunks.push(Buffer.from(packed.msgpackBytes));
         manifestEntries.push({
@@ -728,7 +698,7 @@ async function main() {
           length: packed?.msgpackBytes.length ?? 0,
           checksum_sha256: packed?.checksum ?? null,
           valkey_cache_key: packed?.valkeyKey ?? null,
-          planned: !APPLY,
+          planned: !APPLY && !EMIT_PACKETS,
         });
       }
     }
@@ -736,7 +706,9 @@ async function main() {
     const msgpackBytes = Buffer.concat(msgpackChunks);
     const manifest = {
       generated_at: new Date().toISOString(),
-      mode: APPLY ? 'apply' : 'dry-run',
+      mode: APPLY ? 'apply' : EMIT_PACKETS ? 'emit-packets-readonly' : 'dry-run',
+      canonical_authority: false,
+      writes_performed: APPLY,
       limit: LIMIT,
       batch_size: BATCH_SIZE,
       totals: {
@@ -770,16 +742,18 @@ async function main() {
       next_action: 'Use the validated MsgPack registry as the hot packet lane; keep rejected rows in audit storage only.',
     })}\n`, 'utf8');
 
-    if (APPLY) {
+    if (APPLY || EMIT_PACKETS) {
       await fs.writeFile(MSGPACK_FILE, msgpackBytes);
     }
 
     console.log(JSON.stringify({
-      status: APPLY ? 'APPLY' : 'DRY_RUN',
+      status: APPLY ? 'APPLY' : EMIT_PACKETS ? 'EMIT_PACKETS_READONLY' : 'DRY_RUN',
+      canonical_authority: false,
+      writes_performed: APPLY,
       rows_read: rows.length,
       validated: accepted.length,
       rejected: rejected.length,
-      registry_writes: registryWrites.length,
+      registry_writes: APPLY ? registryWrites.length : 0,
       msgpack_bytes: msgpackBytes.length,
       outputs: manifest.outputs,
     }, null, 2));

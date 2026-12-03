@@ -20,9 +20,14 @@ test('does not exclude ordinary source directories named archive', () => {
   assert.equal(classifyInventoryPath('src/archive/reader.ts'), 'CANONICAL_SOURCE');
 });
 
+test('excludes tracked CMake build output from the canonical source inventory', () => {
+  assert.equal(classifyInventoryPath('simd-bridge/cpp/build-x64-cuda/CMakeFiles/CMakeConfigureLog.yaml'), 'BUILD_OUTPUT');
+  assert.equal(classifyInventoryPath('native/build-other/CMakeFiles/CMakeConfigureLog.yaml'), 'BUILD_OUTPUT');
+});
+
 test('versions the changed inventory exclusion policy', () => {
   assert.equal(
     SOURCE_INVENTORY_HYGIENE_POLICY_REVISION,
-    'atlas.canonical-source-inventory-hygiene-policy.2026-10-12.v2',
+    'atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3',
   );
 });
