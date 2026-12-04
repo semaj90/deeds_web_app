@@ -14,9 +14,18 @@ SHA256_HEX_RE = re.compile(r"^[a-f0-9]{64}$")
 REV_SHA256_RE = re.compile(r"^sha256:[a-f0-9]{64}$")
 
 
+
+def _required_database_url(dsn: str | None) -> str:
+    db_url = dsn or os.getenv("DATABASE_URL")
+    if not db_url:
+        raise ValueError("DATABASE_URL_REQUIRED")
+    return db_url
+
+
 def canonical_sha256_hex(value: Any) -> str:
     payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
 
 
 def pack_cutile_ace_residency_key_v1(
@@ -38,6 +47,7 @@ def pack_cutile_ace_residency_key_v1(
 
 
 @dataclass(frozen=True)
+
 class AceBitfrostReadbackResultV1:
     schema: str
     status: str
@@ -50,6 +60,7 @@ class AceBitfrostReadbackResultV1:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
 
 
 def verify_manifest_row_v1(
@@ -138,6 +149,7 @@ def verify_manifest_row_v1(
     )
 
 
+
 def read_context_manifest_v2_readonly_v1(
     identity_checksum: str,
     *,
@@ -154,7 +166,7 @@ def read_context_manifest_v2_readonly_v1(
         )
     import psycopg
 
-    db_url = dsn or os.getenv("DATABASE_URL", "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db")
+    db_url = _required_database_url(dsn)
     try:
         with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
             with conn.cursor() as cur:
@@ -206,6 +218,7 @@ def read_context_manifest_v2_readonly_v1(
     )
 
 
+
 def build_pg18_scoped_readback_v1(
     *,
     workspace_revision: str,
@@ -215,12 +228,11 @@ def build_pg18_scoped_readback_v1(
     """Return a fail-closed `scoped_readback(checksum)` callback for `dspy_predict_ace_recommender_v1`."""
     import psycopg
 
-    db_url = dsn or os.getenv("DATABASE_URL", "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db")
-
     def _scoped_readback(checksum: str) -> Optional[tuple[dict[str, Any], list[dict[str, Any]]]]:
         if not SHA256_HEX_RE.match(checksum):
             return None
         try:
+            db_url = _required_database_url(dsn)
             with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
                 with conn.cursor() as cur:
                     cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -280,6 +292,7 @@ def build_pg18_scoped_readback_v1(
     return _scoped_readback
 
 
+
 def build_pg18_chunk_body_scoped_readback_v1(
     *,
     actor_id: str,
@@ -305,14 +318,11 @@ def build_pg18_chunk_body_scoped_readback_v1(
     if not REV_SHA256_RE.match(workspace_revision) or not REV_SHA256_RE.match(candidate_snapshot_revision):
         raise ValueError("INVALID_REVISION_FORMAT")
 
-    db_url = dsn or os.getenv("DATABASE_URL")
-    if not db_url:
-        raise ValueError("DATABASE_URL_REQUIRED")
-
     def _scoped_readback(checksum: str) -> Optional[tuple[dict[str, Any], list[dict[str, Any]]]]:
         if not SHA256_HEX_RE.match(checksum):
             return None
         try:
+            db_url = _required_database_url(dsn)
             with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
                 with conn.cursor() as cur:
                     cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")

@@ -664,6 +664,7 @@ ATLAS_RANK_FEATURE_NAMES_V1: tuple[str, ...] = (
 )
 
 ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1 = "atlas-rank-features-v1"
+ATLAS_RANK_FEATURE_AVAILABILITY_SCHEMA_V1 = "atlas.rank-feature-availability.v1"
 
 
 def atlas_rank_feature_schema_sha256_v1() -> str:
@@ -681,23 +682,82 @@ def atlas_rank_feature_schema_sha256_v1() -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
-def assemble_13d_candidate_features_v1(candidates: Sequence[Mapping[str, Any]]) -> np.ndarray:
-    """Extracts the 13 bounded float32 ranker features; `tree_node_id` is never a numeric feature."""
+def assemble_13d_candidate_feature_batch_v1(
+    candidates: Sequence[Mapping[str, Any]],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Returns the fixed 13D value ABI plus a separate per-feature availability mask.
+
+    Unavailable values use a zero storage placeholder only when the returned mask is false.
+    Callers must not score incomplete rows with the legacy 13-input model.
+    """
     if not candidates:
         raise ValueError("CANDIDATES_REQUIRED")
     rows: list[list[float]] = []
+    masks: list[list[bool]] = []
     for idx, cand in enumerate(candidates):
+        supplied_mask = cand.get("feature_availability_mask")
+        if supplied_mask is not None:
+            if not isinstance(supplied_mask, (list, tuple)) or len(supplied_mask) != len(ATLAS_RANK_FEATURE_NAMES_V1):
+                raise ValueError(f"EXPECTED_13_FEATURE_AVAILABILITY_BITS_AT_INDEX:{idx}")
+            if any(type(value) is not bool for value in supplied_mask):
+                raise ValueError(f"INVALID_FEATURE_AVAILABILITY_BIT_AT_INDEX:{idx}")
+            availability = list(supplied_mask)
+        else:
+            availability = []
+
         if "features" in cand and cand["features"] is not None:
             raw = list(cand["features"])
             if len(raw) != len(ATLAS_RANK_FEATURE_NAMES_V1):
                 raise ValueError(f"EXPECTED_13_FEATURES_AT_INDEX:{idx}:got={len(raw)}")
-            vec = [float(v) for v in raw]
+            if not availability:
+                availability = [True] * len(ATLAS_RANK_FEATURE_NAMES_V1)
+            vec = []
+            for feature_idx, value in enumerate(raw):
+                if value is None:
+                    if availability[feature_idx]:
+                        raise ValueError(f"AVAILABLE_FEATURE_VALUE_MISSING_AT_INDEX:{idx}:{ATLAS_RANK_FEATURE_NAMES_V1[feature_idx]}")
+                    vec.append(0.0)
+                    continue
+                if isinstance(value, bool):
+                    raise ValueError(f"INVALID_BOOLEAN_FEATURE_AT_INDEX:{idx}:{ATLAS_RANK_FEATURE_NAMES_V1[feature_idx]}")
+                numeric = float(value)
+                if not availability[feature_idx] and numeric != 0.0:
+                    raise ValueError(f"UNAVAILABLE_FEATURE_PLACEHOLDER_MUST_BE_ZERO_AT_INDEX:{idx}:{ATLAS_RANK_FEATURE_NAMES_V1[feature_idx]}")
+                vec.append(numeric if availability[feature_idx] else 0.0)
         else:
-            vec = [float(cand.get(name, 0.0)) for name in ATLAS_RANK_FEATURE_NAMES_V1]
-        if any(not math.isfinite(v) or abs(v) > np.finfo(np.float32).max for v in vec):
+            if not availability:
+                availability = [name in cand and cand[name] is not None for name in ATLAS_RANK_FEATURE_NAMES_V1]
+            vec = []
+            for feature_idx, name in enumerate(ATLAS_RANK_FEATURE_NAMES_V1):
+                value = cand.get(name)
+                if value is None:
+                    if availability[feature_idx]:
+                        raise ValueError(f"AVAILABLE_FEATURE_VALUE_MISSING_AT_INDEX:{idx}:{name}")
+                    vec.append(0.0)
+                    continue
+                if isinstance(value, bool):
+                    raise ValueError(f"INVALID_BOOLEAN_FEATURE_AT_INDEX:{idx}:{name}")
+                numeric = float(value)
+                if not availability[feature_idx] and numeric != 0.0:
+                    raise ValueError(f"UNAVAILABLE_FEATURE_PLACEHOLDER_MUST_BE_ZERO_AT_INDEX:{idx}:{name}")
+                vec.append(numeric if availability[feature_idx] else 0.0)
+        if any(available and (not math.isfinite(v) or abs(v) > np.finfo(np.float32).max)
+               for v, available in zip(vec, availability)):
             raise ValueError(f"NON_FINITE_FEATURE_AT_INDEX:{idx}")
         rows.append(vec)
-    return np.asarray(rows, dtype=np.float32)
+        masks.append(availability)
+    return np.asarray(rows, dtype=np.float32), np.asarray(masks, dtype=np.bool_)
+
+
+def assemble_13d_candidate_features_v1(candidates: Sequence[Mapping[str, Any]]) -> np.ndarray:
+    """Assembles a complete 13D row; incomplete rows require an availability-aware caller."""
+    values, availability = assemble_13d_candidate_feature_batch_v1(candidates)
+    if not availability.all():
+        row, column = np.argwhere(~availability)[0]
+        raise ValueError(
+            f"FEATURE_UNAVAILABLE_AT_INDEX:{int(row)}:{ATLAS_RANK_FEATURE_NAMES_V1[int(column)]}"
+        )
+    return values
 
 
 def validate_and_score_rank_feature_request_v1(
@@ -733,7 +793,8 @@ def validate_and_score_rank_feature_request_v1(
         chunk_ids.append(cid)
         tree_node_ids.append(tid)
 
-    x_np = assemble_13d_candidate_features_v1(candidates)
+    x_np, availability = assemble_13d_candidate_feature_batch_v1(candidates)
+    eligible_indices = [idx for idx, row in enumerate(availability) if bool(row.all())]
     if model is None:
         torch.manual_seed(23)
         ranker = FourHeadAtlasRankerV1(input_dim=len(ATLAS_RANK_FEATURE_NAMES_V1)).eval()
@@ -742,27 +803,50 @@ def validate_and_score_rank_feature_request_v1(
         ranker = model.eval()
         rank_head_trained = True
 
-    with torch.no_grad():
-        dom_logits, rel_pred, unk_logits, act_logits = ranker(torch.from_numpy(x_np))
-        if not all(torch.isfinite(head).all() for head in (dom_logits, rel_pred, unk_logits, act_logits)):
-            raise ValueError("NON_FINITE_FOUR_HEAD_OUTPUT")
-        unk_probs = torch.sigmoid(unk_logits).cpu().numpy()
-        rel_scores = rel_pred.cpu().numpy()
-        top_domains = torch.argmax(dom_logits, dim=-1).cpu().numpy()
-        top_actions = torch.argmax(act_logits, dim=-1).cpu().numpy()
+    predictions: dict[int, dict[str, Any]] = {}
+    if eligible_indices:
+        with torch.no_grad():
+            eligible_np = x_np[eligible_indices]
+            dom_logits, rel_pred, unk_logits, act_logits = ranker(torch.from_numpy(eligible_np))
+            if not all(torch.isfinite(head).all() for head in (dom_logits, rel_pred, unk_logits, act_logits)):
+                raise ValueError("NON_FINITE_FOUR_HEAD_OUTPUT")
+            unk_probs = torch.sigmoid(unk_logits).cpu().numpy()
+            rel_scores = rel_pred.cpu().numpy()
+            top_domains = torch.argmax(dom_logits, dim=-1).cpu().numpy()
+            top_actions = torch.argmax(act_logits, dim=-1).cpu().numpy()
+        for prediction_idx, candidate_idx in enumerate(eligible_indices):
+            predictions[candidate_idx] = {
+                "relevance_score": round(float(rel_scores[prediction_idx]), 6),
+                "unknown_prob": round(float(unk_probs[prediction_idx]), 6),
+                "top_domain_idx": int(top_domains[prediction_idx]),
+                "recommended_action_idx": int(top_actions[prediction_idx]),
+                "status": "SCORED_ADVISORY",
+            }
 
-    scored = [
-        {
-            "chunk_id": chunk_ids[i],
-            "tree_node_id": tree_node_ids[i],
-            "relevance_score": round(float(rel_scores[i]), 6),
-            "unknown_prob": round(float(unk_probs[i]), 6),
-            "top_domain_idx": int(top_domains[i]),
-            "recommended_action_idx": int(top_actions[i]),
-        }
-        for i in range(len(candidates))
-    ]
-    scored.sort(key=lambda r: (-r["relevance_score"], r["chunk_id"]))
+    scored = []
+    for idx in range(len(candidates)):
+        prediction = predictions.get(idx)
+        scored.append({
+            "chunk_id": chunk_ids[idx],
+            "tree_node_id": tree_node_ids[idx],
+            "featureAvailabilityMask": availability[idx].tolist(),
+            **(prediction if prediction is not None else {
+                "relevance_score": None,
+                "unknown_prob": None,
+                "top_domain_idx": None,
+                "recommended_action_idx": None,
+                "status": "FEATURES_UNAVAILABLE",
+                "unavailableFeatures": [
+                    name for feature_idx, name in enumerate(ATLAS_RANK_FEATURE_NAMES_V1)
+                    if not availability[idx, feature_idx]
+                ],
+            }),
+        })
+    scored.sort(key=lambda r: (
+        r["relevance_score"] is None,
+        -(r["relevance_score"] or 0.0),
+        r["chunk_id"],
+    ))
     return {
         "schema": "atlas.rank-feature-response.v1",
         "task_id": task_id,
@@ -771,6 +855,7 @@ def validate_and_score_rank_feature_request_v1(
         "featureSchemaRevision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
         "featureSchemaSha256": atlas_rank_feature_schema_sha256_v1(),
         "featureNames": list(ATLAS_RANK_FEATURE_NAMES_V1),
+        "featureAvailabilitySchema": ATLAS_RANK_FEATURE_AVAILABILITY_SCHEMA_V1,
         "results": scored,
         "rankHeadTrained": rank_head_trained,
         "rankingQualityProven": False,

@@ -8,6 +8,7 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import AgenticWorkflowProposalBoard from '$lib/components/atlas/AgenticWorkflowProposalBoard.svelte';
+import TaskScopedProposalReviewPanel from '$lib/components/atlas/TaskScopedProposalReviewPanel.svelte';
 import type { PageData } from './$types.js';
 
 	// Server Page Props (from load function)
@@ -544,6 +545,7 @@ import type { PageData } from './$types.js';
 				</div>
 			{:else if activeTab === 'proposals'}
 				<div class="tab-pane animate-slide-up">
+					<TaskScopedProposalReviewPanel />
 					<AgenticWorkflowProposalBoard />
 				</div>
 			{/if}

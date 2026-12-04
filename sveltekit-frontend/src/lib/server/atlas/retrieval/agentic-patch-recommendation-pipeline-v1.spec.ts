@@ -5,12 +5,26 @@ import {
 	traverseBoundedGraphEdgesV1,
 } from './agentic-patch-recommendation-pipeline-v1.js';
 import type {
-	AgenticDenseSearchDepsV1,
 	AgenticSearchBudgetV1,
 } from './agentic-dense-search-helpers-v1.js';
+import type { AgenticPatchRecommendationDepsV1 } from './agentic-patch-recommendation-pipeline-v1.js';
 
 const WORKSPACE_REV = `sha256:${'a'.repeat(64)}`;
 const SOURCE_REV = `sha256:${'b'.repeat(64)}`;
+const evidenceTextFor = (sourceRef: string) => `export function patchTarget() { /* ${sourceRef} */ }`;
+const hitFor = (id: string, sourceRef: string, score: number) => ({
+	id,
+	sourceRef,
+	sourceRevision: SOURCE_REV,
+	startByte: 0,
+	endByte: Buffer.byteLength(evidenceTextFor(sourceRef), 'utf8'),
+	score,
+});
+const fusedResultFor = (hits: ReturnType<typeof hitFor>[], qualifiedLanes = ['eg2' as const]) => ({
+	hits: hits.map((hit, index) => ({ ...hit, rank: index + 1, lanes: [...qualifiedLanes] })),
+	qualifiedLanes: [...qualifiedLanes],
+	degradedLanes: ['bm25', 'bm42', 'ast_vec'].filter((lane) => !qualifiedLanes.includes(lane as never)),
+});
 
 function makeBudget(overrides: Partial<AgenticSearchBudgetV1> = {}): AgenticSearchBudgetV1 {
 	return {
@@ -22,7 +36,7 @@ function makeBudget(overrides: Partial<AgenticSearchBudgetV1> = {}): AgenticSear
 	};
 }
 
-function makeDeps(overrides: Partial<AgenticDenseSearchDepsV1> = {}): AgenticDenseSearchDepsV1 {
+function makeDeps(overrides: Partial<AgenticPatchRecommendationDepsV1> = {}): AgenticPatchRecommendationDepsV1 {
 	return {
 		lookupSymbol: vi.fn(async (symbol) => [
 			{
@@ -40,13 +54,17 @@ function makeDeps(overrides: Partial<AgenticDenseSearchDepsV1> = {}): AgenticDen
 			},
 		]),
 		searchLexicalAst: vi.fn(async () => [
-			{ id: 'ast-1', sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', score: 0.92 },
-			{ id: 'ast-2', sourceRef: 'src/lib/server/atlas/unauthorized-secret.ts', score: 0.99 },
+			hitFor('ast-1', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.92),
+			hitFor('ast-2', 'src/lib/server/atlas/unauthorized-secret.ts', 0.99),
 		]),
 		searchDenseBackend: vi.fn(async () => [
-			{ id: 'den-1', sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', score: 0.95 },
-			{ id: 'den-2', sourceRef: 'src/lib/server/atlas/retrieval/graph-retriever.ts', score: 0.88 },
+			hitFor('den-1', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.95),
+			hitFor('den-2', 'src/lib/server/atlas/retrieval/graph-retriever.ts', 0.88),
 		]),
+		searchRuntimeFusedCandidates: vi.fn(async () => fusedResultFor([
+			hitFor('den-1', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.95),
+			hitFor('den-2', 'src/lib/server/atlas/retrieval/graph-retriever.ts', 0.88),
+		])),
 		scoreHamming: vi.fn(async () => []),
 		expandGraphBounded: vi.fn(async () => [
 			{
@@ -61,12 +79,16 @@ function makeDeps(overrides: Partial<AgenticDenseSearchDepsV1> = {}): AgenticDen
 			},
 		]),
 		rescoreExactTopK: vi.fn(async () => []),
-		readVerifiedSpan: vi.fn(async (sourceRef) => {
-			const text = `export function patchTarget() { /* ${sourceRef} */ }`;
+		readVerifiedSpan: vi.fn(async (sourceRef, startByte, endByte, workspaceRevision, sourceRevision) => {
+			const text = evidenceTextFor(sourceRef);
 			return {
 				sourceRef,
 				text,
-				sha256: `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+				workspaceRevision,
+				sourceRevision,
+				startByte,
+				endByte: Buffer.byteLength(text, 'utf8'),
+				spanSha256: `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
 			};
 		}),
 		synthesizeRecommendation: vi.fn(async (_query, _spans) => ({
@@ -105,9 +127,9 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 					domainLabels: ['retrieval'],
 				},
 				okfCorpusKeywords: ['workspaceRevision', 'graph-retriever'],
-				admittedSourceRefs: [
-					'src/lib/server/atlas/retrieval/search-runtime.ts',
-					'src/lib/server/atlas/retrieval/graph-retriever.ts',
+				admittedSourceBindings: [
+					{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV },
+					{ sourceRef: 'src/lib/server/atlas/retrieval/graph-retriever.ts', sourceRevision: SOURCE_REV },
 				],
 				tokenBudget: 1024,
 				maxVerifiedSpans: 2,
@@ -124,7 +146,8 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		expect(result.rankedCandidates[0].sourceRef).toBe(
 			'src/lib/server/atlas/retrieval/search-runtime.ts',
 		);
-		expect(result.rankedCandidates[0].lanes).toEqual(['dense', 'ast_lexical', 'symbol']);
+		expect(result.rankedCandidates[0].lanes).toEqual(['eg2', 'ast_lexical', 'symbol']);
+		expect(result.rankedCandidates[0].searchRuntimeRank).toBe(1);
 		expect(result.rrfProvenance.qualifiedLanes).toEqual(['eg2']);
 		expect(result.rrfProvenance.advisoryOnlySignals).toEqual(['ast_lexical', 'symbol']);
 		expect(result.rrfProvenance.degradedLanes).toEqual(['bm25', 'bm42', 'ast_vec']);
@@ -135,6 +158,20 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		);
 		expect(result.recommendation.verified).toBe(true);
 		expect(result.recommendation.unsupportedRefs).toEqual([]);
+		expect(result.recommendation.citedSpans).toHaveLength(1);
+		expect(result.recommendation.citedSpans[0]).toMatchObject({
+			sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts',
+			workspaceRevision: WORKSPACE_REV,
+			sourceRevision: SOURCE_REV,
+			startByte: 0,
+		});
+		expect(deps.readVerifiedSpan).toHaveBeenCalledWith(
+			'src/lib/server/atlas/retrieval/search-runtime.ts',
+			0,
+			Buffer.byteLength(evidenceTextFor('src/lib/server/atlas/retrieval/search-runtime.ts'), 'utf8'),
+			WORKSPACE_REV,
+			SOURCE_REV,
+		);
 		expect(result.envelopeChecksum).toMatch(/^sha256:[a-f0-9]{64}$/);
 	});
 
@@ -185,7 +222,7 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 				traversalStrategy: 'dfs',
 				maxHops: 1,
 				okfCorpusKeywords: [],
-				admittedSourceRefs: ['src/lib/server/atlas/retrieval/search-runtime.ts'],
+				admittedSourceBindings: [{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV }],
 				tokenBudget: 1024,
 				maxVerifiedSpans: 1,
 				spanByteLength: 256,
@@ -209,7 +246,7 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 					traversalStrategy: 'bfs',
 					maxHops: 1,
 					okfCorpusKeywords: [],
-					admittedSourceRefs: ['src/lib/server/atlas/retrieval/search-runtime.ts'],
+					admittedSourceBindings: [{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV }],
 					tokenBudget: 1024,
 					maxVerifiedSpans: 1,
 				spanByteLength: 256,
@@ -218,13 +255,120 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		).rejects.toThrow('AGENTIC_SEARCH_UNAUTHORIZED');
 	});
 
-	it('never relabels searchLexicalAst or lookupSymbol hits as BM25 or AST-vector RRF votes', async () => {
+	it('does not verify citations for an admitted source that was not actually read back', async () => {
+		const unreadRef = 'src/lib/server/atlas/retrieval/graph-retriever.ts';
 		const deps = makeDeps({
-			searchDenseBackend: vi.fn(async () => [
-				{ id: 'den-1', sourceRef: 'src/lib/server/atlas/retrieval/graph-retriever.ts', score: 0.91 },
-			]),
+			searchRuntimeFusedCandidates: vi.fn(async () => fusedResultFor([
+				hitFor('den-1', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.95),
+			])),
+			searchLexicalAst: vi.fn(async () => []),
+			synthesizeRecommendation: vi.fn(async () => ({ recommendation: 'Use graph retriever.', citedRefs: [unreadRef] })),
+		});
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps,
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Review retrieval routing',
+				representationId: 'eg2_768',
+				symbolQueries: [],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceBindings: [
+					{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV },
+					{ sourceRef: unreadRef, sourceRevision: SOURCE_REV },
+				],
+				tokenBudget: 1024,
+				maxVerifiedSpans: 1,
+				spanByteLength: 256,
+			},
+		});
+
+		expect(result.recommendation.verified).toBe(false);
+		expect(result.recommendation.unsupportedRefs).toEqual([unreadRef]);
+		expect(result.recommendation.citedSpans).toEqual([]);
+		expect(deps.readVerifiedSpan).toHaveBeenCalledTimes(1);
+	});
+
+	it('rejects source-span readback with a mismatched workspace revision or digest', async () => {
+		const deps = makeDeps({
+			readVerifiedSpan: vi.fn(async (sourceRef, startByte, _endByte, _workspaceRevision, sourceRevision) => {
+			const text = evidenceTextFor(sourceRef);
+				return {
+					sourceRef,
+					text,
+					workspaceRevision: `sha256:${'f'.repeat(64)}`,
+					sourceRevision,
+					startByte,
+					endByte: Buffer.byteLength(text, 'utf8'),
+					spanSha256: `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+				};
+			}),
+		});
+		await expect(runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps,
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Review source binding',
+				representationId: 'eg2_768',
+				symbolQueries: [],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceBindings: [{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV }],
+				tokenBudget: 1024,
+				maxVerifiedSpans: 1,
+				spanByteLength: 256,
+			},
+		})).rejects.toThrow('AGENTIC_SOURCE_SPAN_READBACK_MISMATCH');
+	});
+
+	it('refuses stale retrieval hits before reading source bytes', async () => {
+		const staleHit = {
+			...hitFor('dense-stale', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.95),
+			sourceRevision: `sha256:${'c'.repeat(64)}`,
+		};
+		const deps = makeDeps({
+			searchRuntimeFusedCandidates: vi.fn(async () => fusedResultFor([staleHit])),
+			searchLexicalAst: vi.fn(async () => []),
+		});
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps,
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Review current source',
+				representationId: 'eg2_768',
+				symbolQueries: [],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceBindings: [{ sourceRef: staleHit.sourceRef, sourceRevision: SOURCE_REV }],
+				tokenBudget: 512,
+				maxVerifiedSpans: 1,
+				spanByteLength: 256,
+			},
+		});
+
+		expect(result.rankedCandidates).toEqual([]);
+		expect(result.rejectedStaleSourceRefs).toEqual([staleHit.sourceRef]);
+		expect(result.recommendation.verified).toBe(false);
+		expect(deps.readVerifiedSpan).not.toHaveBeenCalled();
+	});
+
+	it('preserves SearchRuntime fusion while treating local AST and symbol hits as annotations', async () => {
+		const deps = makeDeps({
+			searchRuntimeFusedCandidates: vi.fn(async () => fusedResultFor([
+				hitFor('den-1', 'src/lib/server/atlas/retrieval/graph-retriever.ts', 0.91),
+				hitFor('den-2', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.84),
+			], ['bm25', 'eg2'])),
 			searchLexicalAst: vi.fn(async () => [
-				{ id: 'ast-1', sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', score: 0.99 },
+				hitFor('ast-1', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.99),
 			]),
 		});
 		const result = await runAgenticPatchRecommendationPipelineV1({
@@ -239,9 +383,9 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 				traversalStrategy: 'bfs',
 				maxHops: 1,
 				okfCorpusKeywords: [],
-				admittedSourceRefs: [
-					'src/lib/server/atlas/retrieval/search-runtime.ts',
-					'src/lib/server/atlas/retrieval/graph-retriever.ts',
+				admittedSourceBindings: [
+					{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV },
+					{ sourceRef: 'src/lib/server/atlas/retrieval/graph-retriever.ts', sourceRevision: SOURCE_REV },
 				],
 				tokenBudget: 1024,
 				maxVerifiedSpans: 2,
@@ -255,12 +399,47 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		const advisoryOnlyCandidate = result.rankedCandidates.find(
 			(c) => c.sourceRef === 'src/lib/server/atlas/retrieval/search-runtime.ts',
 		);
-		expect(result.rrfProvenance.qualifiedLanes).toEqual(['eg2']);
+		expect(result.rrfProvenance.qualifiedLanes).toEqual(['bm25', 'eg2']);
 		expect(result.rrfProvenance.advisoryOnlySignals).toEqual(['ast_lexical', 'symbol']);
 		expect(denseCandidate?.rrfScore).toBeGreaterThan(0);
-		expect(advisoryOnlyCandidate?.rrfScore).toBe(0);
+		expect(advisoryOnlyCandidate?.rrfScore).toBe(0.84);
 		expect(result.rankedCandidates[0].sourceRef).toBe(
 			'src/lib/server/atlas/retrieval/graph-retriever.ts',
 		);
+		expect(result.rankedCandidates.map((candidate) => candidate.searchRuntimeRank)).toEqual([1, 2]);
+	});
+
+	it('rejects malformed or duplicate SearchRuntime rankings instead of repairing their order locally', async () => {
+		const deps = makeDeps({
+			searchRuntimeFusedCandidates: vi.fn(async () => ({
+				hits: [
+					{ ...hitFor('dup', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.9), rank: 1, lanes: ['eg2' as const] },
+					{ ...hitFor('dup', 'src/lib/server/atlas/retrieval/graph-retriever.ts', 0.8), rank: 2, lanes: ['eg2' as const] },
+				],
+				qualifiedLanes: ['eg2' as const],
+				degradedLanes: ['bm25', 'bm42', 'ast_vec'],
+			})),
+		});
+		await expect(runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps,
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Review retrieval ranking',
+				representationId: 'eg2_768',
+				symbolQueries: [],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceBindings: [
+					{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV },
+					{ sourceRef: 'src/lib/server/atlas/retrieval/graph-retriever.ts', sourceRevision: SOURCE_REV },
+				],
+				tokenBudget: 512,
+				maxVerifiedSpans: 1,
+				spanByteLength: 256,
+			},
+		})).rejects.toThrow();
 	});
 });

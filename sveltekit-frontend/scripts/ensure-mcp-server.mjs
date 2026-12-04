@@ -46,7 +46,11 @@ export async function isTraceMcpHealthy() {
     const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(TIMEOUT) });
     if (!res.ok) return false;
     const body = await res.json();
-    return body?.ok === true && body?.degraded === false && body?.dependencies?.mcp === true;
+    return body?.ok === true
+      && body?.degraded === false
+      && body?.dependencies?.mcp === true
+      && body?.dependencies?.postgres === true
+      && body?.dependencies?.redis === true;
   } catch {
     return false;
   }
@@ -85,22 +89,6 @@ async function getTraceMcpTools() {
   }
 }
 
-function stopTraceMcpListener() {
-  if (process.platform !== 'win32') return false;
-  const { port } = getTraceMcpBase();
-
-  try {
-    const ps = spawnSync('powershell', [
-      '-NoProfile',
-      '-Command',
-      `$tcp = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if (-not $tcp) { exit 0 }; $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($tcp.OwningProcess)"; if (-not $proc -or $proc.CommandLine -notmatch 'trace-mcp-server\\.ts') { Write-Error "REFUSED_UNIDENTIFIED_PORT_OWNER:$($tcp.OwningProcess)"; exit 2 }; Stop-Process -Id $tcp.OwningProcess -ErrorAction Stop`,
-    ], { stdio: 'inherit' });
-    return ps.status === 0;
-  } catch {
-    return false;
-  }
-}
-
 function hasTraceMcpListener() {
   if (process.platform !== 'win32') return false;
   const { port } = getTraceMcpBase();
@@ -126,13 +114,11 @@ export async function ensureTraceMcp() {
     const tools = await getTraceMcpTools();
     if (tools && REQUIRED_TOOLS.every((tool) => tools.includes(tool))) return true;
 
-    console.warn('[ensure-mcp-server] TRACE MCP is healthy but missing required tools; restarting listener...');
-    stopTraceMcpListener();
-    await new Promise((r) => setTimeout(r, 500));
+    console.error('[ensure-mcp-server] TRACE MCP is healthy but its required tool registry is incomplete; refusing to terminate or replace the existing listener.');
+    return false;
   } else if (hasTraceMcpListener()) {
-    console.warn('[ensure-mcp-server] TRACE MCP listener exists but health check failed; replacing listener...');
-    stopTraceMcpListener();
-    await new Promise((r) => setTimeout(r, 500));
+    console.error('[ensure-mcp-server] TRACE MCP port is occupied by an unhealthy listener; refusing to terminate or replace the existing process.');
+    return false;
   }
 
   const serverEntry = path.join(projectRoot, 'src', 'mcp', 'trace-mcp-server.ts');

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { NumericalOrdinalAssignmentJoinV1 } from '../analysis/numerical-ordinal-assignment-adapter-v1.js';
 import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
-import type { AgenticDenseSearchDepsV1 } from '../retrieval/agentic-dense-search-helpers-v1.js';
+import type { AgenticPatchRecommendationDepsV1 } from '../retrieval/agentic-patch-recommendation-pipeline-v1.js';
 import {
 	BatchTaskRecommendationRecordV1Schema,
 	runBatchTaskCompletionPlanE2EV1,
@@ -13,10 +13,19 @@ const SOURCE_REV = `sha256:${'b'.repeat(64)}`;
 const MAP_CHECKSUM = `sha256:${'c'.repeat(64)}`;
 const SNAP_REV = `sha256:${'d'.repeat(64)}`;
 const ASSIGN_REV = `sha256:${'e'.repeat(64)}`;
+const evidenceTextFor = (sourceRef: string) => `export function ok() { /* ${sourceRef} */ }`;
+const hitFor = (id: string, sourceRef: string, score: number) => ({
+	id,
+	sourceRef,
+	sourceRevision: SOURCE_REV,
+	startByte: 0,
+	endByte: Buffer.byteLength(evidenceTextFor(sourceRef), 'utf8'),
+	score,
+});
 
 const countTokens = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
-function makeDeps(): AgenticDenseSearchDepsV1 {
+function makeDeps(): AgenticPatchRecommendationDepsV1 {
 	return {
 		lookupSymbol: vi.fn(async (symbol) => [
 			{
@@ -34,20 +43,29 @@ function makeDeps(): AgenticDenseSearchDepsV1 {
 			},
 		]),
 		searchLexicalAst: vi.fn(async () => [
-			{ id: 'ast-1', sourceRef: 'src/lib/server/atlas/retrieval/search.ts', score: 0.9 },
+			hitFor('ast-1', 'src/lib/server/atlas/retrieval/search.ts', 0.9),
 		]),
 		searchDenseBackend: vi.fn(async () => [
-			{ id: 'den-1', sourceRef: 'src/lib/server/atlas/retrieval/search.ts', score: 0.94 },
+			hitFor('den-1', 'src/lib/server/atlas/retrieval/search.ts', 0.94),
 		]),
+		searchRuntimeFusedCandidates: vi.fn(async () => ({
+			hits: [{ ...hitFor('fused-1', 'src/lib/server/atlas/retrieval/search.ts', 0.94), rank: 1, lanes: ['eg2'] as const }],
+			qualifiedLanes: ['eg2'] as const,
+			degradedLanes: ['bm25', 'bm42', 'ast_vec'],
+		})),
 		scoreHamming: vi.fn(async () => []),
 		expandGraphBounded: vi.fn(async () => []),
 		rescoreExactTopK: vi.fn(async () => []),
-		readVerifiedSpan: vi.fn(async (sourceRef) => {
-			const text = `export function ok() { /* ${sourceRef} */ }`;
+		readVerifiedSpan: vi.fn(async (sourceRef, startByte, _endByte, workspaceRevision, sourceRevision) => {
+			const text = evidenceTextFor(sourceRef);
 			return {
 				sourceRef,
 				text,
-				sha256: `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
+				workspaceRevision,
+				sourceRevision,
+				startByte,
+				endByte: Buffer.byteLength(text, 'utf8'),
+				spanSha256: `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`,
 			};
 		}),
 		synthesizeRecommendation: vi.fn(async () => ({
@@ -110,7 +128,7 @@ describe('batch-task-e2e-orchestrator-v1', () => {
 				'src/lib/server/atlas/retrieval/search.ts': 0.842,
 			},
 			ordinalMap,
-			admittedSourceRefs: ['src/lib/server/atlas/retrieval/search.ts'],
+			admittedSourceBindings: [{ sourceRef: 'src/lib/server/atlas/retrieval/search.ts', sourceRevision: SOURCE_REV }],
 			okfCorpusKeywords: ['workspaceRevision', 'kmeans'],
 			symbolQueries: ['runSearch'],
 			deps: makeDeps(),
@@ -162,6 +180,8 @@ describe('batch-task-e2e-orchestrator-v1', () => {
 		const t10 = res.tasks.find((t) => t.taskKey === 'chg:10')!;
 		const t11 = res.tasks.find((t) => t.taskKey === 'chg:11')!;
 		expect(t10.clusterKey).toBe('cluster-4');
+		const groupedTask = res.cohortPlan.cohorts.find((cohort) => cohort.clusterKey === 'cluster-4')?.partition.workerA[0];
+		expect(groupedTask).toEqual({ taskId: 'chg:10', canonicalTaskKey: 'chg:10', changeId: 'chg' });
 		expect(t10.somCoordinate).toEqual({ row: 3, column: 11, bmuId: 71 });
 		expect(t10.pageRankPrior).toBe(0.842);
 		expect(t10.lifecycleState).toBe('DESCRIPTOR_VALIDATED');

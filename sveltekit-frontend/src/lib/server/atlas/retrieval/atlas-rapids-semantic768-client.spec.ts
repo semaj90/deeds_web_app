@@ -11,7 +11,7 @@ function unitVector(hotIndex: number): number[] {
 }
 
 describe('Atlas semantic_768 exact client', () => {
-  it('calls the real /v1/knn/exact endpoint, not a fictional semantic768-specific route', async () => {
+  it('calls the legacy sidecar /v1/knn/exact route', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({
       operation: 'knn.exact',
       backend: 'cuvs.brute_force',

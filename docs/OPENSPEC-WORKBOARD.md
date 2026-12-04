@@ -10,27 +10,27 @@
 - The nested wire-agentic-workflows-e2e-test ledger is reference-only. WorkflowActionEventV1 and WorkflowExecutionCoordinatesV1 retain run/backend boundaries.
 - Planning reconciliation does not prove runtime convergence, authorize cache/datastore writes, or advance current source/cohort admission.
 
-Overall progress: [######----] 8402/15180 tasks
-Execution states: 5466 actionable; 1182 waiting on dependencies; 0 receipt-confirmed superseded/historical; 128 supersession-review candidates; 2 invariants.
+Overall progress: [######----] 8359/15188 tasks
+Execution states: 5513 actionable; 1185 waiting on dependencies; 0 receipt-confirmed superseded/historical; 129 supersession-review candidates; 2 invariants.
 Scheduler permission: 0 explicitly selected; READY/actionable rows are not selected automatically.
-Change states: 15 complete; 21 advanceable; 86 mixed actionable/waiting; 1 waiting/historical; 0 review required.
+Change states: 15 complete; 20 advanceable; 87 mixed actionable/waiting; 1 waiting/historical; 0 review required.
 ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 
 ## Execution program waves
 
-- **WAVE-00** Authority and lineage — PLANNED_NOT_SELECTED; depends on none; gates: SOURCE_AUTHORITY_AND_LINEAGE; leaves: 142
-- **WAVE-01** Identity and source qualification — PLANNED_NOT_SELECTED; depends on none; gates: IDENTITY_AUTHORITY_PROVEN; leaves: 609
+- **WAVE-00** Authority and lineage — PLANNED_NOT_SELECTED; depends on none; gates: SOURCE_AUTHORITY_AND_LINEAGE; leaves: 143
+- **WAVE-01** Identity and source qualification — PLANNED_NOT_SELECTED; depends on none; gates: IDENTITY_AUTHORITY_PROVEN; leaves: 610
 - **WAVE-02** Packet and chunk lineage — PLANNED_NOT_SELECTED; depends on none; gates: REVISION_QUALIFIED_PACKET_CHUNK_READBACK; leaves: 197
 - **WAVE-03** Canonical ingestion and index fabric — PLANNED_NOT_SELECTED; depends on none; gates: CANONICAL_ROWS_AND_READBACK; leaves: 677
 - **WAVE-04** Retrieval lane convergence — PLANNED_NOT_SELECTED; depends on none; gates: RETRIEVAL_LANES_CANONICAL; leaves: 621
 - **WAVE-05** Candidate features and matrices — PLANNED_NOT_SELECTED; depends on none; gates: FEATURE_MATRIX_REVISION_QUALIFIED; leaves: 269
 - **WAVE-06** Adaptive DAG and ContextManifest — PLANNED_NOT_SELECTED; depends on none; gates: CONTEXT_MANIFEST_BOUND; leaves: 104
-- **WAVE-07** Acceleration — PLANNED_NOT_SELECTED; depends on none; gates: PARITY_BEFORE_PERFORMANCE; leaves: 1110
-- **WAVE-08** LDR and validation — PLANNED_NOT_SELECTED; depends on none; gates: LDR_VALIDATION_PROVEN; leaves: 258
+- **WAVE-07** Acceleration — PLANNED_NOT_SELECTED; depends on none; gates: PARITY_BEFORE_PERFORMANCE; leaves: 1114
+- **WAVE-08** LDR and validation — PLANNED_NOT_SELECTED; depends on none; gates: LDR_VALIDATION_PROVEN; leaves: 259
 - **WAVE-09** Projections and executors — PLANNED_NOT_SELECTED; depends on none; gates: EXECUTOR_PARITY_PROVEN; leaves: 414
 - **WAVE-10** Learning and challengers — PLANNED_NOT_SELECTED; depends on none; gates: FROZEN_EVAL_AND_EXPLICIT_PROMOTION; leaves: 368
-- **UNCLASSIFIED_REVIEW** Unclassified task mapping review — REVIEW_REQUIRED; leaves: 1369.
-- Provisional bounded work packages: 1683; assigned open leaf tasks: 5409; unclassified leaves are review-only.
+- **UNCLASSIFIED_REVIEW** Unclassified task mapping review — REVIEW_REQUIRED; leaves: 1413.
+- Provisional bounded work packages: 1688; assigned open leaf tasks: 5416; unclassified leaves are review-only.
 
 ## Promotion-critical dependency rank
 
@@ -43,16 +43,16 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 
 ## Dependency-ordered execution steps
 
-- **WAVE-00** [######----] 269/443 complete; 174 open — Authority and lineage; depends on none; gate: SOURCE_AUTHORITY_AND_LINEAGE
-- **WAVE-01** [#####-----] 806/1513 complete; 707 open — Identity and source qualification; depends on WAVE-00; gate: IDENTITY_AUTHORITY_PROVEN
+- **WAVE-00** [######----] 269/444 complete; 175 open — Authority and lineage; depends on none; gate: SOURCE_AUTHORITY_AND_LINEAGE
+- **WAVE-01** [#####-----] 805/1514 complete; 709 open — Identity and source qualification; depends on WAVE-00; gate: IDENTITY_AUTHORITY_PROVEN
 - **WAVE-02** [#######---] 452/662 complete; 210 open — Packet and chunk lineage; depends on WAVE-01; gate: REVISION_QUALIFIED_PACKET_CHUNK_READBACK
-- **WAVE-03** [######----] 1053/1849 complete; 796 open — Canonical ingestion and index fabric; depends on WAVE-02; gate: CANONICAL_ROWS_AND_READBACK
+- **WAVE-03** [######----] 1051/1849 complete; 798 open — Canonical ingestion and index fabric; depends on WAVE-02; gate: CANONICAL_ROWS_AND_READBACK
 - **WAVE-04** [#####-----] 794/1484 complete; 690 open — Retrieval lane convergence; depends on WAVE-03; gate: RETRIEVAL_LANES_CANONICAL
 - **WAVE-05** [######----] 451/730 complete; 279 open — Candidate features and matrices; depends on WAVE-04; gate: FEATURE_MATRIX_REVISION_QUALIFIED
 - **WAVE-06** [#####-----] 128/244 complete; 116 open — Adaptive DAG and ContextManifest; depends on WAVE-05; gate: CONTEXT_MANIFEST_BOUND
-- **WAVE-07** [######----] 1930/3332 complete; 1402 open — Acceleration; depends on WAVE-06; gate: PARITY_BEFORE_PERFORMANCE
-- **WAVE-08** [#####-----] 328/608 complete; 280 open — LDR and validation; depends on WAVE-07; gate: LDR_VALIDATION_PROVEN
-- **WAVE-09** [####------] 363/839 complete; 476 open — Projections and executors; depends on WAVE-08; gate: EXECUTOR_PARITY_PROVEN
+- **WAVE-07** [######----] 1922/3335 complete; 1413 open — Acceleration; depends on WAVE-06; gate: PARITY_BEFORE_PERFORMANCE
+- **WAVE-08** [#####-----] 329/610 complete; 281 open — LDR and validation; depends on WAVE-07; gate: LDR_VALIDATION_PROVEN
+- **WAVE-09** [####------] 361/839 complete; 478 open — Projections and executors; depends on WAVE-08; gate: EXECUTOR_PARITY_PROVEN
 - **WAVE-10** [####------] 283/750 complete; 467 open — Learning and challengers; depends on WAVE-09; gate: FROZEN_EVAL_AND_EXPLICIT_PROMOTION
 
 ### Advisory task samples by wave (not selected for execution)
@@ -150,18 +150,19 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 
 ## Parallel proof frontiers
 
-- [ ] **P10** [parent-atlas-retrieval-fusion-reachability](openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md#L1601) Add or expose the canonical identity envelope at the caller boundary, — lane RETRIEVAL_ACE; last updated 2026-12-02T18:42:51.835Z (FILESYSTEM_MTIME); ETA UNKNOWN
+- [ ] **P10** [parent-atlas-retrieval-fusion-reachability](openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md#L1601) Add or expose the canonical identity envelope at the caller boundary, — lane RETRIEVAL_ACE; last updated 2026-12-04T03:31:57.113Z (FILESYSTEM_MTIME); ETA UNKNOWN
+- [ ] **P10** [parent-atlas-versioned-doc-intelligence](openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L1773) `DOC-BATCH-01` — freeze the indexed-document artifact/readback contract. Treat each source page and chunk as immutable revision-qualified records; publish JSON/JSONL manifests with schema/version, source ID, exact canonical URL, product/documentation version, source content hash, parser/normalizer revision, page/chunk IDs and evidence lineage. Keep raw Markdown/page files as immutable source artifacts and JSONL as bounded control/index transport; do not duplicate full page bodies into packet envelopes. Reopen artifacts independently and verify counts, uniqueness, hashes, source/version identity, and manifest-to-corpus joins before downstream work. No packet identity may be minted from a filename, ordinal, URL, or content hash alone. — lane GENERAL; last updated 2026-12-04T02:53:30.636Z (FILESYSTEM_MTIME); ETA UNKNOWN
+- [ ] **P10** [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion/tasks.md#L85) **Qualify numerical candidates and cohort hints.** Resolve canonical `semantic_768` model/recipe and vector bytes from PostgreSQL, seal a `CandidateOrdinalMapV1`, and bind any EG2 challenger, KMeans, or SOM result by source, workspace, representation, matrix digest, and ordinal-map checksum. Remove the hard-coded `embeddinggemma:latest` label; never join by research ordinal or substitute the 100 challenger rows for canonical vectors. — lane RETRIEVAL_ACE; last updated 2026-12-04T00:27:12.573Z (FILESYSTEM_MTIME); ETA UNKNOWN
+- [ ] **P10** [crime-scene-reconstruction](openspec/changes/crime-scene-reconstruction/tasks.md#L11) SCENE-02 Durable job lifecycle: distinguish bounded read-only plan/preview requests from work that is actually queued. The parameter and plan endpoints remain stateless; an explicit case-scoped `/scene-reconstruction/jobs` POST/GET/PATCH route, enqueue service, and dispatcher now exist behind `SCENE_GENERATION_JOBS_ENABLED`. The Drizzle/SQL owner remains a candidate-only sidecar migration and the flag defaults off, so live database operation is not proven. Keep `analysis_jobs` for evidence-bound analysis only; never attach an evidence-free blockout to a fabricated evidence ID. Before enabling/offloading, admit and rehearse the `scene_generation_jobs` owner with explicit `BLOCKOUT` or `EVIDENCE_BACKED` input kind, empty source snapshot only for `BLOCKOUT`, exact source revision/hash snapshots for evidence-backed requests, idempotency, bounded retry/state transitions, and authorized status reads. RabbitMQ may wake a worker but does not own completion state. Jobs record orchestration state only; `scene_document_revisions` remains authoritative for saved scene content. Upload alone never creates a scene job. — lane GENERAL; last updated 2026-12-02T19:46:54.137Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [evidence-analysis-bdd-pipeline](openspec/changes/evidence-analysis-bdd-pipeline/tasks.md#L104) 5.1 Route `upload_pipeline` video jobs through a source-revision-checked processor without creating a second legacy `evidence_items` record. — lane GENERAL; last updated 2026-11-29T23:09:23.354Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-ml-graph-retrieval-convergence](openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L16) ML-DATA-01 Trace the actual feature/label producer from `ranking-features.ts`, existing policy reranker and XGBoost grouped ranking inputs. Record schema, label origin, query group identity, snapshot/checksum, and train-only statistics. No labels inferred from production RRF scores as independent ground truth. — lane RETRIEVAL_ACE; last updated 2026-11-29T09:48:06.841Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [e2e-error-intelligence-kanban](openspec/changes/e2e-error-intelligence-kanban/tasks.md#L76) **QA-SEC-BYPASS-EXPOSURE-01** (OPEN, HIGHEST) — Observed 2026-11-28: `DEV_BYPASS_AUTH=true` and active. A cookie-less GET `/api/auth/session` returned `role: admin` (`dev-bypass-session`) on `127.0.0.1:5173`, through Caddy `https://localhost:5178`, and on the host's own LAN address `:5173`. Vite listens on `0.0.0.0:5173`; Caddy publishes `0.0.0.0:5178`; the active Windows network profile is Public. The hook applies the bypass identity with no client-address restriction seen. Not tested from a second device; firewall reachability unverified. While this holds, admin gates and ownership checks that trust `locals.user` do not stop an anonymous caller who can reach the port. — lane GENERAL; last updated 2026-11-28T20:33:26.894Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [feature-label-semantic-derivation](openspec/changes/feature-label-semantic-derivation/tasks.md#L186) Migration owner reviews the source-local identity semantics and the future evidence needed to — lane GENERAL; last updated 2026-11-28T16:26:19.202Z (FILESYSTEM_MTIME); ETA UNKNOWN
-- [ ] **P10** [crime-scene-reconstruction](openspec/changes/crime-scene-reconstruction/tasks.md#L11) SCENE-02 Durable job lifecycle: distinguish bounded read-only plan/preview requests from work that is actually queued. The parameter and plan endpoints remain stateless; an explicit case-scoped `/scene-reconstruction/jobs` POST/GET/PATCH route, enqueue service, and dispatcher now exist behind `SCENE_GENERATION_JOBS_ENABLED`. The Drizzle/SQL owner remains a candidate-only sidecar migration and the flag defaults off, so live database operation is not proven. Keep `analysis_jobs` for evidence-bound analysis only; never attach an evidence-free blockout to a fabricated evidence ID. Before enabling/offloading, admit and rehearse the `scene_generation_jobs` owner with explicit `BLOCKOUT` or `EVIDENCE_BACKED` input kind, empty source snapshot only for `BLOCKOUT`, exact source revision/hash snapshots for evidence-backed requests, idempotency, bounded retry/state transitions, and authorized status reads. RabbitMQ may wake a worker but does not own completion state. Jobs record orchestration state only; `scene_document_revisions` remains authoritative for saved scene content. Upload alone never creates a scene job. — lane GENERAL; last updated 2026-11-28T16:04:22.972Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-retrieval-lod-algorithm-taxonomy](openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy/tasks.md#L256) **LOD-02** Freeze `SemanticSnapshotV1` plus ordinal/canonical identity mapping as the immutable source: workspace/source/representation/ordinal-map revisions, rows, dimension 768, float32, normalization, ordinal, `packet_key`, optional `symbol_version_id`, and checksum. LOD transitions may evict/reload derived indexes but may not delete or rewrite canonical truth. Prefer Arrow IPC/mmap for direct tensor access; do not substitute Parquet where direct mmap is required. — lane RETRIEVAL_ACE; last updated 2026-11-28T08:53:04.537Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-gpu-sidecar-patch-tournament](openspec/changes/parent-atlas-gpu-sidecar-patch-tournament/tasks.md#L293) CAGRA endpoint (`POST /v1/knn/cagra`) with the same bounded identity manifest — tiny-fixture runtime and exact-oracle Recall@3 are proven, but production remains **quarantined** because larger-corpus recall, filter parity, revision swaps, fallback, and promotion approval are open. `RAPIDS_CAGRA_ENDPOINT: RUNTIME_PROVEN_ON_TINY_FIXTURE; PRODUCTION_QUARANTINED`. — lane GENERAL; last updated 2026-11-28T03:02:51.173Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-gpu-graph-vector-substrate](openspec/changes/parent-atlas-gpu-graph-vector-substrate/tasks.md#L47) 2.1 Canonical identity — confirm/fix the single identity join every retrieval — lane RETRIEVAL_ACE; last updated 2026-11-27T21:20:03.079Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-repair-candidate-feature-matrix](openspec/changes/parent-atlas-repair-candidate-feature-matrix/tasks.md#L213) **CEI-16b-02 SOURCE-CHUNK-ADMISSION**: select exactly one canonical `codebase_chunk_index.content_embedding` writer. Require one current `atlas_workspace_source_bindings` tuple and proven `atlas_packet_chunk_lineage` (`chunk_row_id`, `canonical_chunk_id`, `source_ref`, `source_revision`, exact workspace revision) for every selected chunk; require full-file source digest agreement; ambiguous/missing evidence blocks the row. Add mock/repository tests and a bounded read-only live replay. — lane RETRIEVAL_ACE; last updated 2026-11-27T20:59:58.851Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [atlas-directory-first-analysis-v1](openspec/changes/atlas-directory-first-analysis-v1/tasks.md#L33) 1.8 Validate `domain_class` independently from feature identity: resolve proposed taxonomy IDs/aliases through the versioned `.okf`/PostgreSQL taxonomy and OAK owner; classify unknown, deprecated, ambiguous, and case-variant values. Existing direct-label match counts are diagnostic only. — lane GENERAL; last updated 2026-11-26T05:59:25.979Z (FILESYSTEM_MTIME); ETA UNKNOWN
-- [ ] **P10** [parent-atlas-versioned-doc-intelligence](openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L1773) `DOC-BATCH-01` — freeze the indexed-document artifact/readback contract. Treat each source page and chunk as immutable revision-qualified records; publish JSON/JSONL manifests with schema/version, source ID, exact canonical URL, product/documentation version, source content hash, parser/normalizer revision, page/chunk IDs and evidence lineage. Keep raw Markdown/page files as immutable source artifacts and JSONL as bounded control/index transport; do not duplicate full page bodies into packet envelopes. Reopen artifacts independently and verify counts, uniqueness, hashes, source/version identity, and manifest-to-corpus joins before downstream work. No packet identity may be minted from a filename, ordinal, URL, or content hash alone. — lane GENERAL; last updated 2026-11-25T18:59:10.965Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-tensor-residency-integration](openspec/changes/parent-atlas-tensor-residency-integration/tasks.md#L2360) EVENT-QUEUE-01 Treat Kafka as an optional transport/queue only if a current producer-consumer need is demonstrated; document event identity, ordering, replay, backpressure, and idempotency against canonical packet IDs before adding a runtime dependency. — lane GENERAL; last updated 2026-11-23T06:45:32.054Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-pass-fabric](openspec/changes/parent-atlas-pass-fabric/tasks.md#L766) PF4B-EMBED-02 — freeze representation identity on new canonical — lane GENERAL; last updated 2026-11-23T00:44:44.275Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-search-classifier-sidecar](openspec/changes/parent-atlas-search-classifier-sidecar/tasks.md#L587) The probe returned `source_revision="unknown"` and no grounded entities; — lane GENERAL; last updated 2026-11-22T17:30:28.071Z (FILESYSTEM_MTIME); ETA UNKNOWN
@@ -199,7 +200,6 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [ ] **P10** [parent-atlas-governed-compute-fabric](openspec/changes/parent-atlas-governed-compute-fabric/tasks.md#L103) 2.2 Finalize `AtlasKernelSessionV1` identity: `sessionId`, kernel/environment — lane GENERAL; last updated 2026-10-23T04:07:00.515Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-ast-summary-lineage-pipeline](openspec/changes/parent-atlas-ast-summary-lineage-pipeline/tasks.md#L119) 2.2 Keep AST-grep matches as observations. They are not identity. — lane GENERAL; last updated 2026-10-22T16:41:01.328Z (FILESYSTEM_MTIME); ETA UNKNOWN
 - [ ] **P10** [parent-atlas-source-qualified-corpus-admission](openspec/changes/parent-atlas-source-qualified-corpus-admission/tasks.md#L13) 0.1 Read the existing OpenSpec changes, `docs/repo-analysis/atlas.md`, the AST V2 contract, feature-identity drafts, corpus manifests, writer receipts, and retrieval contracts. — lane RETRIEVAL_ACE; last updated 2026-10-21T20:28:30.409Z (FILESYSTEM_MTIME); ETA UNKNOWN
-- [ ] **P10** [parent-atlas-transport-memory-boundaries](openspec/changes/parent-atlas-transport-memory-boundaries/tasks.md#L14) **PROTO-02B-AUDIT-03** Record protocol-specific identity mapping and reject namespace confusion: Parent Atlas `packet_key`/source revisions, transport request/receipt IDs, vector-service document IDs, and Qdrant point IDs remain distinct. Confirm Qdrant messages come from the installed SDK rather than introducing a local duplicate proto. — lane RETRIEVAL_ACE; last updated 2026-10-18T02:35:25.451Z (FILESYSTEM_MTIME); ETA UNKNOWN
 
 ## Change execution states
 
@@ -214,7 +214,7 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [courtroom-simulation-runtime](openspec/changes/courtroom-simulation-runtime/) — **COMPLETE**; 0 actionable, 0 waiting, 0 superseded/historical; raw progress [##########] 10/10
 - [courtroom-text-analysis-ml](openspec/changes/courtroom-text-analysis-ml/) — **COMPLETE**; 0 actionable, 0 waiting, 0 superseded/historical; raw progress [##########] 6/6
 - [courtroom-upload-story-pipeline](openspec/changes/courtroom-upload-story-pipeline/) — **MIXED_ACTIONABLE_AND_WAITING**; 97 actionable, 7 waiting, 0 superseded/historical; raw progress [###-------] 44/149
-- [crime-scene-reconstruction](openspec/changes/crime-scene-reconstruction/) — **MIXED_ACTIONABLE_AND_WAITING**; 265 actionable, 25 waiting, 0 superseded/historical; raw progress [##--------] 75/372
+- [crime-scene-reconstruction](openspec/changes/crime-scene-reconstruction/) — **MIXED_ACTIONABLE_AND_WAITING**; 309 actionable, 27 waiting, 0 superseded/historical; raw progress [#---------] 29/372
 - [deep-audit-code-gates-aug22](openspec/changes/deep-audit-code-gates-aug22/) — **MIXED_ACTIONABLE_AND_WAITING**; 11 actionable, 1 waiting, 0 superseded/historical; raw progress [######----] 16/28
 - [docker-compose-duplication-remediation](openspec/changes/docker-compose-duplication-remediation/) — **COMPLETE**; 0 actionable, 0 waiting, 0 superseded/historical; raw progress [##########] 9/9
 - [e2e-error-intelligence-kanban](openspec/changes/e2e-error-intelligence-kanban/) — **MIXED_ACTIONABLE_AND_WAITING**; 28 actionable, 1 waiting, 0 superseded/historical; raw progress [######----] 43/72
@@ -232,7 +232,7 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [parent-atlas-adaptive-backprop-hll-monitoring](openspec/changes/parent-atlas-adaptive-backprop-hll-monitoring/) — **MIXED_ACTIONABLE_AND_WAITING**; 47 actionable, 6 waiting, 0 superseded/historical; raw progress [##--------] 10/64
 - [parent-atlas-adaptive-dag-fabric](openspec/changes/parent-atlas-adaptive-dag-fabric/) — **ADVANCEABLE**; 1 actionable, 0 waiting, 0 superseded/historical; raw progress [#########-] 12/13
 - [parent-atlas-agent-framework-integration-hardening](openspec/changes/parent-atlas-agent-framework-integration-hardening/) — **MIXED_ACTIONABLE_AND_WAITING**; 84 actionable, 5 waiting, 0 superseded/historical; raw progress [##--------] 17/106
-- [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion/) — **ADVANCEABLE**; 1 actionable, 0 waiting, 0 superseded/historical; raw progress [#########-] 10/11
+- [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion/) — **MIXED_ACTIONABLE_AND_WAITING**; 6 actionable, 1 waiting, 0 superseded/historical; raw progress [######----] 11/19
 - [parent-atlas-agentic-file-compiler](openspec/changes/parent-atlas-agentic-file-compiler/) — **MIXED_ACTIONABLE_AND_WAITING**; 74 actionable, 8 waiting, 0 superseded/historical; raw progress [###-------] 42/124
 - [parent-atlas-agentic-repair-bundle-integration](openspec/changes/parent-atlas-agentic-repair-bundle-integration/) — **MIXED_ACTIONABLE_AND_WAITING**; 49 actionable, 15 waiting, 0 superseded/historical; raw progress [###-------] 29/96
 - [parent-atlas-agentic-repair-fabric](openspec/changes/parent-atlas-agentic-repair-fabric/) — **MIXED_ACTIONABLE_AND_WAITING**; 5 actionable, 1 waiting, 0 superseded/historical; raw progress [#########-] 55/62
@@ -304,7 +304,7 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [parent-atlas-retrieval-logic-convergence](openspec/changes/parent-atlas-retrieval-logic-convergence/) — **ADVANCEABLE**; 42 actionable, 0 waiting, 0 superseded/historical; raw progress [####------] 32/74
 - [parent-atlas-rpc-packet-registry-fabric](openspec/changes/parent-atlas-rpc-packet-registry-fabric/) — **MIXED_ACTIONABLE_AND_WAITING**; 4 actionable, 7 waiting, 0 superseded/historical; raw progress [#######---] 30/41
 - [parent-atlas-rrf-fusion-consolidation](openspec/changes/parent-atlas-rrf-fusion-consolidation/) — **ADVANCEABLE**; 2 actionable, 0 waiting, 0 superseded/historical; raw progress [#######---] 5/7
-- [parent-atlas-runtime-log-remediation](openspec/changes/parent-atlas-runtime-log-remediation/) — **ADVANCEABLE**; 17 actionable, 0 waiting, 0 superseded/historical; raw progress [----------] 0/18
+- [parent-atlas-runtime-log-remediation](openspec/changes/parent-atlas-runtime-log-remediation/) — **ADVANCEABLE**; 15 actionable, 0 waiting, 0 superseded/historical; raw progress [#---------] 2/18
 - [parent-atlas-search-classifier-sidecar](openspec/changes/parent-atlas-search-classifier-sidecar/) — **MIXED_ACTIONABLE_AND_WAITING**; 12 actionable, 15 waiting, 0 superseded/historical; raw progress [#######---] 79/106
 - [parent-atlas-semantic-512-canonicalization](openspec/changes/parent-atlas-semantic-512-canonicalization/) — **MIXED_ACTIONABLE_AND_WAITING**; 5 actionable, 3 waiting, 0 superseded/historical; raw progress [#######---] 23/31
 - [parent-atlas-semantic-768-canonical-contract](openspec/changes/parent-atlas-semantic-768-canonical-contract/) — **MIXED_ACTIONABLE_AND_WAITING**; 25 actionable, 20 waiting, 0 superseded/historical; raw progress [######----] 71/116
@@ -329,18 +329,18 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 
 ## Task indexing coverage
 
-- Declared source_ref: 4/15180
-- Declared source_revision: 12/15180
-- Task ledger source pointer: 15180/15180 (OpenSpec file + line)
-- Metadata-unclassified rows: 15164/15180; no source identity was inferred.
+- Declared source_ref: 4/15188
+- Declared source_revision: 12/15188
+- Task ledger source pointer: 15188/15188 (OpenSpec file + line)
+- Metadata-unclassified rows: 15172/15188; no source identity was inferred.
 - Declared source fields are optional task metadata, not a measure of repository evidence coverage.
 
 ## Execution lanes
 
 - **DAILY_GRAPHIFY_KANBAN** 21 open / 42 total
-- **GENERAL** 3894 open / 8601 total
+- **GENERAL** 3937 open / 8605 total
 - **RESEARCH_CHALLENGER_EWIN_TANG** 47 open / 77 total
-- **RETRIEVAL_ACE** 2816 open / 6460 total
+- **RETRIEVAL_ACE** 2824 open / 6464 total
 
 ## Lane dependencies
 
@@ -350,13 +350,13 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 ## Daily Graphify Kanban reference
 
 - Status: **STALE_SNAPSHOT**; source: docs/graph/kanban-board.json
-- Snapshot age: 151 days; tasks: 123; sourceRefs: 246
+- Snapshot age: 152.4 days; tasks: 123; sourceRefs: 246
 - This snapshot is a reference/input surface only; it is not canonical identity or task authority.
 
 ## Historical and consolidation task sources
 
-- **HISTORICAL_TASK_RANKING_REFERENCE** HISTORICAL_OR_STALE: memory/exports/kanban-ranking-report.json; task/board records 858; age 174.6 days
-- **CURRENT_CONSOLIDATION_INPUT_REFERENCE** HISTORICAL_OR_STALE: docs/reports/kanban-turbovec-consolidation-latest.json; task/board records 123; age 38.4 days
+- **HISTORICAL_TASK_RANKING_REFERENCE** HISTORICAL_OR_STALE: memory/exports/kanban-ranking-report.json; task/board records 858; age 176 days
+- **CURRENT_CONSOLIDATION_INPUT_REFERENCE** HISTORICAL_OR_STALE: docs/reports/kanban-turbovec-consolidation-latest.json; task/board records 123; age 39.7 days
 - Historical ranking reports and consolidation inputs are evidence sources only; they are not merged into the OpenSpec task count automatically.
 
 ## Current consolidation reference
@@ -390,7 +390,7 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [courtroom-simulation-runtime](openspec/changes/courtroom-simulation-runtime/) [##########] 10/10 complete; 0 open
 - [courtroom-text-analysis-ml](openspec/changes/courtroom-text-analysis-ml/) [##########] 6/6 complete; 0 open
 - [courtroom-upload-story-pipeline](openspec/changes/courtroom-upload-story-pipeline/) [###-------] 44/149 complete; 105 open
-- [crime-scene-reconstruction](openspec/changes/crime-scene-reconstruction/) [##--------] 75/372 complete; 297 open
+- [crime-scene-reconstruction](openspec/changes/crime-scene-reconstruction/) [#---------] 29/372 complete; 343 open
 - [deep-audit-code-gates-aug22](openspec/changes/deep-audit-code-gates-aug22/) [######----] 16/28 complete; 12 open
 - [docker-compose-duplication-remediation](openspec/changes/docker-compose-duplication-remediation/) [##########] 9/9 complete; 0 open
 - [e2e-error-intelligence-kanban](openspec/changes/e2e-error-intelligence-kanban/) [######----] 43/72 complete; 29 open
@@ -408,7 +408,7 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [parent-atlas-adaptive-backprop-hll-monitoring](openspec/changes/parent-atlas-adaptive-backprop-hll-monitoring/) [##--------] 10/64 complete; 54 open
 - [parent-atlas-adaptive-dag-fabric](openspec/changes/parent-atlas-adaptive-dag-fabric/) [#########-] 12/13 complete; 1 open
 - [parent-atlas-agent-framework-integration-hardening](openspec/changes/parent-atlas-agent-framework-integration-hardening/) [##--------] 17/106 complete; 89 open
-- [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion/) [#########-] 10/11 complete; 1 open
+- [parent-atlas-agentic-completion](openspec/changes/parent-atlas-agentic-completion/) [######----] 11/19 complete; 8 open
 - [parent-atlas-agentic-file-compiler](openspec/changes/parent-atlas-agentic-file-compiler/) [###-------] 42/124 complete; 82 open
 - [parent-atlas-agentic-repair-bundle-integration](openspec/changes/parent-atlas-agentic-repair-bundle-integration/) [###-------] 29/96 complete; 67 open
 - [parent-atlas-agentic-repair-fabric](openspec/changes/parent-atlas-agentic-repair-fabric/) [#########-] 55/62 complete; 7 open
@@ -480,7 +480,7 @@ ETA: UNKNOWN — no receipt-linked throughput supports a defensible estimate.
 - [parent-atlas-retrieval-logic-convergence](openspec/changes/parent-atlas-retrieval-logic-convergence/) [####------] 32/74 complete; 42 open
 - [parent-atlas-rpc-packet-registry-fabric](openspec/changes/parent-atlas-rpc-packet-registry-fabric/) [#######---] 30/41 complete; 11 open
 - [parent-atlas-rrf-fusion-consolidation](openspec/changes/parent-atlas-rrf-fusion-consolidation/) [#######---] 5/7 complete; 2 open
-- [parent-atlas-runtime-log-remediation](openspec/changes/parent-atlas-runtime-log-remediation/) [----------] 0/18 complete; 18 open
+- [parent-atlas-runtime-log-remediation](openspec/changes/parent-atlas-runtime-log-remediation/) [#---------] 2/18 complete; 16 open
 - [parent-atlas-search-classifier-sidecar](openspec/changes/parent-atlas-search-classifier-sidecar/) [#######---] 79/106 complete; 27 open
 - [parent-atlas-semantic-512-canonicalization](openspec/changes/parent-atlas-semantic-512-canonicalization/) [#######---] 23/31 complete; 8 open
 - [parent-atlas-semantic-768-canonical-contract](openspec/changes/parent-atlas-semantic-768-canonical-contract/) [######----] 71/116 complete; 45 open

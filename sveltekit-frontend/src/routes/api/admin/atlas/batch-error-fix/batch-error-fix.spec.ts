@@ -2,10 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './+server.js';
 import { pool } from '$lib/server/db/client.js';
 import { runTaskToAceVerticalSliceV1 } from '$lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.js';
+import { findRepoRoot } from '$lib/server/atlas/admission/workspace-admission-panel-v1.js';
+import { createSearchRuntimeAgenticAdapterV1 } from '$lib/server/atlas/retrieval/search-runtime-agentic-adapter-v1.js';
 
 vi.mock('$lib/server/db/client.js', () => ({ pool: { query: vi.fn() } }));
 vi.mock('$lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.js', () => ({
 	runTaskToAceVerticalSliceV1: vi.fn()
+}));
+vi.mock('$lib/server/atlas/admission/workspace-admission-panel-v1.js', () => ({
+	findRepoRoot: vi.fn(async () => 'C:/fixture-repository')
+}));
+vi.mock('$lib/server/atlas/retrieval/search-runtime-agentic-adapter-v1.js', () => ({
+	createSearchRuntimeAgenticAdapterV1: vi.fn()
 }));
 
 function makeRequest(body: unknown): Request {
@@ -16,8 +24,21 @@ function makeRequest(body: unknown): Request {
 	});
 }
 
+let searchRuntimeFusedCandidatesMock: ReturnType<typeof vi.fn>;
+
 describe('POST /api/admin/atlas/batch-error-fix', () => {
-	beforeEach(() => vi.clearAllMocks());
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(findRepoRoot).mockResolvedValue('C:/fixture-repository');
+		searchRuntimeFusedCandidatesMock = vi.fn(async () => ({
+			hits: [{ id: 'chunk:originalEvidence', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'b'.repeat(64)}`, startByte: 0, endByte: 20, score: 0.7, rank: 1, lanes: ['bm25'] }],
+			qualifiedLanes: ['bm25'],
+			degradedLanes: ['bm42', 'eg2', 'ast_vec', 'graph_snapshot'],
+		}));
+		vi.mocked(createSearchRuntimeAgenticAdapterV1).mockReturnValue({
+			searchRuntimeFusedCandidates: searchRuntimeFusedCandidatesMock,
+		} as never);
+	});
 
 	it('rejects unauthenticated callers with 401', async () => {
 		await expect(
@@ -199,8 +220,22 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 				schema: 'atlas.task-to-ace-vertical-slice.v1',
 				status: 'ADMITTED_AND_REPLAYED',
 				taskIdentity: { stableKey: 'task:ml-cpu-01' },
-				provenChunks: [{ sourceRef: 'src/example.ts', workspaceRevision: workspaceRev }],
+				provenChunks: [{
+					sourceRef: 'src/example.ts', packetKey: 'packet:example', canonicalChunkId: 'chunk:example',
+					chunkRowId: 'row:example', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
+					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
+					sourceSpan: { unit: 'bytes', start: 0, end: 20 },
+				}],
+				ordinalMap: { candidates: [{
+					candidateOrdinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example',
+					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					graphRevision: `sha256:${'a'.repeat(64)}`,
+				}] },
+				representationRevision: `sha256:${'e'.repeat(64)}`,
+				graphRevision: `sha256:${'a'.repeat(64)}`,
 				contextManifest: { v1: { graphRevision: `sha256:${'a'.repeat(64)}` } },
+				acpProposal: { taskId: 'task:ml-cpu-01', proposalOnly: true },
 				canonicalAuthority: false,
 				writesPerformed: false
 			} as never;
@@ -215,9 +250,113 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 			})
 		} as never);
 		const body = await response.json();
-		expect(body.status).toBe('BLOCKED_NUMERICAL_ARTIFACT');
-		expect(body.blocker).toBe('NO_PERSISTED_REPRESENTATION_BUFFER_OR_SOM_ARTIFACT_FOR_WORKSPACE_REVISION');
+		expect(body.status).toBe('PROPOSAL_ONLY');
+		expect(body.taskId).toBe('task:ml-cpu-01');
+		expect(body.proposal).toEqual({ taskId: 'task:ml-cpu-01', proposalOnly: true });
+		expect(body.contextManifest.v1.graphRevision).toBe(`sha256:${'a'.repeat(64)}`);
 		expect(body.completionAllowed).toBe(false);
+		expect(body.dispatchAuthorized).toBe(false);
+		expect(body.canonicalAuthority).toBe(false);
+		expect(body.retrieval.qualifiedLanes).toEqual(['bm25']);
+		expect(body.retrieval.degradedLanes).toContain('eg2');
+		expect(createSearchRuntimeAgenticAdapterV1).toHaveBeenCalledOnce();
+		expect(findRepoRoot).toHaveBeenCalledOnce();
+		expect(runTaskToAceVerticalSliceV1).toHaveBeenCalledWith(expect.objectContaining({ repoRoot: 'C:/fixture-repository' }));
+		const adapterInput = vi.mocked(createSearchRuntimeAgenticAdapterV1).mock.calls[0]?.[0] as {
+			taskScope: { actorId: string; workspaceId: string; repositoryId: string; workspaceRevision: string };
+			searchRuntimeRepresentationRevision?: number;
+			sourceFetchPort: { lookupSpan: (candidate: { ordinal: number; canonicalId: string; packetKey: string; treeNodeId: null; symbolVersionId: null }) => unknown };
+		};
+		expect(adapterInput.taskScope).toEqual({
+			actorId: 'admin-1', workspaceId: '625743d2-092b-4fa8-abe0-9dc094920c80',
+			repositoryId: 'repo:root', workspaceRevision: workspaceRev,
+		});
+		expect(adapterInput).not.toHaveProperty('searchRuntimeRepresentationRevision');
+		expect(adapterInput.sourceFetchPort.lookupSpan({
+			ordinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example', treeNodeId: null, symbolVersionId: null,
+		})).toEqual({ sourceRef: 'src/example.ts', unit: 'bytes', start: 0, end: 20 });
+		expect(searchRuntimeFusedCandidatesMock).toHaveBeenCalledWith(expect.objectContaining({
+			taskId: 'task:ml-cpu-01', workspaceRevision: workspaceRev, representationId: 'semantic_768', limit: 10,
+			admittedSourceBindings: [{ sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}` }],
+		}));
 		expect(pool.query).toHaveBeenCalledTimes(2); // Pre-read authorization and fresh post-read grant check.
+	});
+
+	it('keeps the numerical-artifact gate when an admitted vertical slice has no ACE proposal', async () => {
+		const workspaceRev = `sha256:${'b'.repeat(64)}`;
+		vi.mocked(pool.query).mockResolvedValue({ rows: [{
+			actor_id: 'admin-1', actor_type: 'USER', tenant_id: null,
+			workspace_id: '625743d2-092b-4fa8-abe0-9dc094920c80',
+			workspace_revision: workspaceRev, repository_id: 'repo:root',
+			permitted_source_refs: ['src/example.ts'], grant_revision: `sha256:${'c'.repeat(64)}`,
+			status: 'GRANTED', issued_at: '2026-12-01T00:00:00.000Z', expires_at: null,
+			revoked_at: null, task_id: 'task:ml-cpu-01', operation_scope: 'ATLAS_TASK_EVIDENCE_READ'
+		}] } as never);
+		vi.mocked(runTaskToAceVerticalSliceV1).mockResolvedValue({
+			schema: 'atlas.task-to-ace-vertical-slice.v1',
+			status: 'ADMITTED_AND_REPLAYED',
+			taskIdentity: { stableKey: 'task:ml-cpu-01' },
+			provenChunks: [{ sourceRef: 'src/example.ts', workspaceRevision: workspaceRev }],
+			contextManifest: null,
+			acpProposal: null,
+			canonicalAuthority: false,
+			writesPerformed: false
+		} as never);
+
+		const response = await POST({
+			locals: { user: { id: 'admin-1', role: 'admin' } },
+			request: makeRequest({
+				taskKey: 'task:ml-cpu-01',
+				workspaceId: '625743d2-092b-4fa8-abe0-9dc094920c80',
+				repositoryId: 'repo:root'
+			})
+		} as never);
+		const body = await response.json();
+		expect(body.status).toBe('BLOCKED_NUMERICAL_ARTIFACT');
+		expect(body.blocker).toBe('ADMITTED_ACE_CONTEXT_OR_ACP_PROPOSAL_MISSING');
+		expect(body.completionAllowed).toBe(false);
+	});
+
+	it.each([
+		['actor mismatch', { actor_id: 'admin-other' }],
+		['workspace mismatch', { workspace_id: '00000000-0000-0000-0000-000000000001' }],
+		['repository mismatch', { repository_id: 'repo:other' }],
+		['workspace revision mismatch', { workspace_revision: `sha256:${'d'.repeat(64)}` }],
+		['expired grant', { expires_at: '2020-01-01T00:00:00.000Z' }],
+		['source is outside grant', { permitted_source_refs: ['src/other.ts'] }]
+	] as const)('blocks the final proposal when the fresh grant has %s', async (_label, override) => {
+		const workspaceRev = `sha256:${'b'.repeat(64)}`;
+		vi.mocked(pool.query).mockResolvedValue({ rows: [{
+			actor_id: 'admin-1', actor_type: 'USER', tenant_id: null,
+			workspace_id: '625743d2-092b-4fa8-abe0-9dc094920c80',
+			workspace_revision: workspaceRev, repository_id: 'repo:root',
+			permitted_source_refs: ['src/example.ts'], grant_revision: `sha256:${'c'.repeat(64)}`,
+			status: 'GRANTED', issued_at: '2026-12-01T00:00:00.000Z', expires_at: '2030-01-01T00:00:00.000Z',
+			revoked_at: null, task_id: 'task:ml-cpu-01', operation_scope: 'ATLAS_TASK_EVIDENCE_READ',
+			...override
+		}] } as never);
+		vi.mocked(runTaskToAceVerticalSliceV1).mockResolvedValue({
+			schema: 'atlas.task-to-ace-vertical-slice.v1',
+			status: 'ADMITTED_AND_REPLAYED',
+			taskIdentity: { stableKey: 'task:ml-cpu-01' },
+			provenChunks: [{ sourceRef: 'src/example.ts', workspaceRevision: workspaceRev }],
+			contextManifest: { v1: { graphRevision: `sha256:${'a'.repeat(64)}` } },
+			acpProposal: { taskId: 'task:ml-cpu-01', proposalOnly: true },
+			canonicalAuthority: false,
+			writesPerformed: false
+		} as never);
+
+		const response = await POST({
+			locals: { user: { id: 'admin-1', role: 'admin' } },
+			request: makeRequest({
+				taskKey: 'task:ml-cpu-01',
+				workspaceId: '625743d2-092b-4fa8-abe0-9dc094920c80',
+				repositoryId: 'repo:root'
+			})
+		} as never);
+		const body = await response.json();
+		expect(body.status).toBe('BLOCKED_AUTHORIZATION');
+		expect(body.completionAllowed).toBe(false);
+		expect(body.dispatchAuthorized).toBe(false);
 	});
 });

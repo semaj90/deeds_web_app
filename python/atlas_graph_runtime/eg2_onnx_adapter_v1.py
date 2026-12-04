@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import math
 import os
@@ -48,6 +49,12 @@ class Eg2OnnxEmbedResult:
     all_finite: bool
     all_normalized: bool
     latency_ms: Optional[float] = None
+    artifact_manifest_sha256: Optional[str] = None
+    tokenizer_sha256: Optional[str] = None
+    instance_id: Optional[str] = None
+    input_sha256: tuple[str, ...] = ()
+    execution_providers: tuple[str, ...] = ()
+    truncated_count: Optional[int] = None
 
     def to_metadata_dict(self) -> dict[str, Any]:
         return {
@@ -60,6 +67,12 @@ class Eg2OnnxEmbedResult:
             "allNormalized": self.all_normalized,
             "l2Norms": self.l2_norms,
             "latencyMs": self.latency_ms,
+            "artifactManifestSha256": self.artifact_manifest_sha256,
+            "tokenizerSha256": self.tokenizer_sha256,
+            "instanceId": self.instance_id,
+            "inputSha256": list(self.input_sha256),
+            "executionProviders": list(self.execution_providers),
+            "truncatedCount": self.truncated_count,
         }
 
 
@@ -170,6 +183,8 @@ class Eg2OnnxClientV1:
         dim: int = 768,
         task_prompt_name: Optional[str] = "CodeRetrieval",
         require_normalized: bool = True,
+        expected_artifact_manifest_sha256: Optional[str] = None,
+        expected_instance_id: Optional[str] = None,
     ) -> Eg2OnnxEmbedResult:
         if dim not in EG2_ONNX_ALLOWED_DIMS:
             raise ValueError(f"Unsupported EG2 ONNX dim={dim}; expected {EG2_ONNX_ALLOWED_DIMS}")
@@ -184,7 +199,12 @@ class Eg2OnnxClientV1:
                 raise ValueError("empty text not allowed")
             formatted.append(f"{prefix}{s}" if prefix else s)
 
-        payload = json.dumps({"texts": formatted, "dims": [dim]}).encode("utf-8")
+        payload_values: dict[str, Any] = {"texts": formatted, "dims": [dim]}
+        if expected_artifact_manifest_sha256 is not None:
+            payload_values["expected_artifact_manifest_sha256"] = expected_artifact_manifest_sha256
+        if expected_instance_id is not None:
+            payload_values["expected_instance_id"] = expected_instance_id
+        payload = json.dumps(payload_values).encode("utf-8")
         req = urllib.request.Request(
             f"{self.base_url}/embed",
             data=payload,
@@ -203,6 +223,32 @@ class Eg2OnnxClientV1:
         raw_vectors = (body.get("embeddings") or body.get("vectors") or {}).get(str(dim))
         if not isinstance(raw_vectors, list) or len(raw_vectors) != len(formatted):
             raise Eg2OnnxError(f"Expected {len(formatted)} vectors for dim={dim}, got {type(raw_vectors).__name__}")
+
+        expected_inputs = tuple(hashlib.sha256(text.encode("utf-8")).hexdigest() for text in formatted)
+        raw_input_hashes = body.get("input_sha256")
+        if not isinstance(raw_input_hashes, list) or tuple(raw_input_hashes) != expected_inputs:
+            raise Eg2OnnxError(
+                f"EG2_INPUT_CHECKSUM_READBACK_MISMATCH:expected={expected_inputs}:actual={raw_input_hashes}"
+            )
+        artifact_digest = body.get("artifact_manifest_sha256")
+        tokenizer_digest = body.get("tokenizer_sha256")
+        instance_id = body.get("instance_id")
+        if not isinstance(artifact_digest, str) or len(artifact_digest) != 64 or any(c not in "0123456789abcdef" for c in artifact_digest):
+            raise Eg2OnnxError("EG2_ARTIFACT_MANIFEST_DIGEST_MISSING")
+        if not isinstance(tokenizer_digest, str) or len(tokenizer_digest) != 64 or any(c not in "0123456789abcdef" for c in tokenizer_digest):
+            raise Eg2OnnxError("EG2_TOKENIZER_DIGEST_MISSING")
+        if not isinstance(instance_id, str) or not instance_id.strip():
+            raise Eg2OnnxError("EG2_WORKER_INSTANCE_ID_MISSING")
+        if expected_artifact_manifest_sha256 is not None and artifact_digest != expected_artifact_manifest_sha256:
+            raise Eg2OnnxError("EG2_ARTIFACT_MANIFEST_READBACK_MISMATCH")
+        if expected_instance_id is not None and instance_id != expected_instance_id:
+            raise Eg2OnnxError("EG2_WORKER_INSTANCE_READBACK_MISMATCH")
+        truncated_count = body.get("truncated_count")
+        if type(truncated_count) is not int or truncated_count != 0:
+            raise Eg2OnnxError("EG2_INPUT_TRUNCATION_DETECTED")
+        raw_providers = body.get("execution_providers")
+        if not isinstance(raw_providers, list) or any(not isinstance(item, str) for item in raw_providers):
+            raise Eg2OnnxError("EG2_EXECUTION_PROVIDER_READBACK_INVALID")
 
         vectors: list[list[float]] = []
         norms: list[float] = []
@@ -233,4 +279,10 @@ class Eg2OnnxClientV1:
             all_finite=all_finite,
             all_normalized=all_normalized,
             latency_ms=float(body["elapsed_ms"]) if body.get("elapsed_ms") is not None else (float(body["latency_ms"]) if body.get("latency_ms") is not None else None),
+            artifact_manifest_sha256=artifact_digest,
+            tokenizer_sha256=tokenizer_digest,
+            instance_id=instance_id,
+            input_sha256=expected_inputs,
+            execution_providers=tuple(raw_providers),
+            truncated_count=truncated_count,
         )

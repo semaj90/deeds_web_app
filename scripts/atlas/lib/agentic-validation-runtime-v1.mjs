@@ -73,6 +73,29 @@ export function classifyAgenticRuntimeStatusV1(input = {}) {
   return 'NOT_RUN';
 }
 
+/** Require the smoke query to use a workspace revision admitted for the exact current derived snapshot. */
+export function resolveCurrentWorkspaceAdmissionV1({ admission, currentCandidate, requestedWorkspaceRevision }) {
+  const sha256 = /^sha256:[a-f0-9]{64}$/;
+  if (admission?.status !== 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED'
+    || admission.authority !== true
+    || typeof admission.workspaceRevision !== 'string'
+    || !sha256.test(admission.workspaceRevision)
+    || typeof admission.snapshotRevision !== 'string'
+    || !sha256.test(admission.snapshotRevision)) {
+    throw new Error('WORKSPACE_REVISION_NOT_ADMITTED');
+  }
+  if (currentCandidate?.status !== 'WORKSPACE_REVISION_CANDIDATE_READY_FOR_ADMISSION'
+    || currentCandidate.authority !== false
+    || currentCandidate.workspaceRevisionCandidate !== admission.workspaceRevision
+    || currentCandidate.snapshotRevision !== admission.snapshotRevision) {
+    throw new Error('CURRENT_WORKSPACE_CANDIDATE_NOT_ADMITTED');
+  }
+  const requested = typeof requestedWorkspaceRevision === 'string' ? requestedWorkspaceRevision.trim() : '';
+  if (!sha256.test(requested)) throw new Error('ATLAS_ADMITTED_WORKSPACE_REVISION_REQUIRED');
+  if (requested !== admission.workspaceRevision) throw new Error('REQUESTED_WORKSPACE_REVISION_MISMATCH');
+  return admission.workspaceRevision;
+}
+
 export function buildAgenticValidationReceiptV1(input) {
   const traceUrl = new URL(input.traceUrl);
   if (traceUrl.port !== '8788') throw new Error('TRACE_MCP_PORT_MISMATCH');

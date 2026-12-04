@@ -378,12 +378,14 @@ export async function upsertKanbanDagPrefill(
   };
 }
 
-export interface ConflictFreePrefillPartitionV1 {
+export type PrefillConflictIdentityV1 = Pick<PrefillRowV1, 'taskId' | 'canonicalTaskKey' | 'changeId'>;
+
+export interface ConflictFreePrefillPartitionV1<TRow extends PrefillConflictIdentityV1 = PrefillRowV1> {
   schema: 'atlas.kanban-conflict-free-batch.v1';
   canonicalAuthority: false;
   writesPerformed: false;
-  workerA: PrefillRowV1[];
-  workerB: PrefillRowV1[];
+  workerA: TRow[];
+  workerB: TRow[];
   disjointVerified: boolean;
   skippedConflicts: string[];
 }
@@ -392,13 +394,13 @@ export interface ConflictFreePrefillPartitionV1 {
  * Partition prefill rows into two disjoint A2A/MCP worker queues using each task's
  * declared `ownedFilesByKey` map (never allowing two concurrent workers on the same file).
  */
-export function partitionConflictFreePrefillBatchV1(
-  rows: readonly PrefillRowV1[],
+export function partitionConflictFreePrefillBatchV1<TRow extends PrefillConflictIdentityV1>(
+  rows: readonly TRow[],
   ownedFilesByKey: Readonly<Record<string, readonly string[]>>,
   maxPerWorker = 4,
-): ConflictFreePrefillPartitionV1 {
-  const workerA: PrefillRowV1[] = [];
-  const workerB: PrefillRowV1[] = [];
+): ConflictFreePrefillPartitionV1<TRow> {
+  const workerA: TRow[] = [];
+  const workerB: TRow[] = [];
   const filesA = new Set<string>();
   const filesB = new Set<string>();
   const skippedConflicts: string[] = [];

@@ -1,8 +1,10 @@
+import { readFile } from 'node:fs/promises';
 import {
   assertNoCommittedMcpWritesV1,
   buildAgenticValidationReceiptV1,
   extractMcpTextV1,
   parseMcpResponseV1,
+  resolveCurrentWorkspaceAdmissionV1,
   validateMiniforgeHealthV1,
 } from './lib/agentic-validation-runtime-v1.mjs';
 
@@ -28,11 +30,18 @@ async function callMcpTool(name, args) {
 
 try {
   const representationId = process.env.ATLAS_RETRIEVAL_REPRESENTATION_ID ?? 'eg2_768';
-  const admittedWorkspaceRevision =
-    process.env.ATLAS_ADMITTED_WORKSPACE_REVISION ??
-    'sha256:4c0a2ce6d7eb4b234618e0a05f1a8c80d5ce6071406e5c068b65ed5aa12ebce0';
-  const semanticRepresentationRevision =
-    process.env.ATLAS_SEMANTIC_REPRESENTATION_REVISION ?? 'semantic_768_eg2_trt_rtx_v1';
+  const readJson = async (url) => JSON.parse(await readFile(url, 'utf8'));
+  const [admission, currentCandidate] = await Promise.all([
+    readJson(new URL('../../docs/reports/workspace-revision-tournament-admission-v1.json', import.meta.url)),
+    readJson(new URL('../../docs/reports/workspace-revision-from-sealed-multi-repo-snapshot-v1.json', import.meta.url)),
+  ]);
+  const admittedWorkspaceRevision = resolveCurrentWorkspaceAdmissionV1({
+    admission,
+    currentCandidate,
+    requestedWorkspaceRevision: process.env.ATLAS_ADMITTED_WORKSPACE_REVISION,
+  });
+  const semanticRepresentationRevision = process.env.ATLAS_SEMANTIC_REPRESENTATION_REVISION?.trim();
+  if (!semanticRepresentationRevision) throw new Error('ATLAS_SEMANTIC_REPRESENTATION_REVISION_REQUIRED');
 
   const retrievalResult = await callMcpTool('atlas.query', {
     query: 'Parent Atlas source-byte reader and profile provenance owners',

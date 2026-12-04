@@ -39,6 +39,16 @@ export interface AgenticSearchBudgetV1 {
 	authorized: boolean;
 }
 
+/** Retrieval hit with an exact source-relative UTF-8 byte range from its index owner. */
+export interface AgenticRetrievedHitV1 {
+	id: string;
+	sourceRef: string;
+	sourceRevision: string;
+	startByte: number;
+	endByte: number;
+	score: number;
+}
+
 export function assertAgenticBudgetV1(budget: AgenticSearchBudgetV1): void {
 	if (!budget.authorized) throw new Error('AGENTIC_SEARCH_UNAUTHORIZED');
 	if (!budget.taskId.trim()) throw new Error('AGENTIC_TASK_ID_REQUIRED');
@@ -62,12 +72,31 @@ export function computeGrpoGroupAdvantagesV1(rewards: readonly number[], eps = 1
 
 export interface AgenticDenseSearchDepsV1 {
 	lookupSymbol: (symbol: string, limit: number) => Promise<SymbolRegistryRecordV1[]>;
-	searchLexicalAst: (query: string, limit: number) => Promise<Array<{ id: string; sourceRef: string; score: number }>>;
-	searchDenseBackend: (encodedQuery: string, representationId: IsolatedRepresentationFamilyV1, limit: number) => Promise<Array<{ id: string; sourceRef: string; score: number }>>;
+	searchLexicalAst: (query: string, limit: number) => Promise<AgenticRetrievedHitV1[]>;
+	searchDenseBackend: (encodedQuery: string, representationId: IsolatedRepresentationFamilyV1, limit: number) => Promise<AgenticRetrievedHitV1[]>;
 	scoreHamming: (querySig: Uint8Array, maxRadius: number, limit: number) => Promise<Array<{ id: string; distance: number }>>;
 	expandGraphBounded: (seedIds: readonly string[], maxHops: number, limit: number) => Promise<Array<{ fromId: string; toId: string; relation: string }>>;
 	rescoreExactTopK: (queryVec: Float32Array, candidateIds: readonly string[], k: number) => Promise<Array<{ id: string; score: number; backend: string }>>;
-	readVerifiedSpan: (sourceRef: string, startByte: number, endByte: number) => Promise<{ sourceRef: string; text: string; sha256: string }>;
+	/**
+	 * Production adapters must compose the authenticated source-readback owner and
+	 * return the exact bytes/range plus independently resolved source/workspace revisions.
+	 * Caller-provided path/hash pairs are not sufficient evidence.
+	 */
+	readVerifiedSpan: (
+		sourceRef: string,
+		startByte: number,
+		endByte: number,
+		expectedWorkspaceRevision: string,
+		expectedSourceRevision: string,
+	) => Promise<{
+		sourceRef: string;
+		text: string;
+		workspaceRevision: string;
+		sourceRevision: string;
+		startByte: number;
+		endByte: number;
+		spanSha256: string;
+	}>;
 	synthesizeRecommendation: (query: string, verifiedSpans: readonly string[]) => Promise<{ recommendation: string; citedRefs: string[] }>;
 }
 
@@ -122,9 +151,22 @@ export function createAgenticDenseSearchToolsetV1(deps: AgenticDenseSearchDepsV1
 			assertAgenticBudgetV1(budget);
 			return deps.rescoreExactTopK(queryVec, candidateIds.slice(0, budget.candidateLimit), Math.min(k, budget.candidateLimit));
 		},
-		async read_source_span(budget: AgenticSearchBudgetV1, sourceRef: string, startByte: number, endByte: number) {
+		async read_source_span(
+			budget: AgenticSearchBudgetV1,
+			sourceRef: string,
+			startByte: number,
+			endByte: number,
+			expectedWorkspaceRevision: string,
+			expectedSourceRevision: string,
+		) {
 			assertAgenticBudgetV1(budget);
-			return deps.readVerifiedSpan(sourceRef, startByte, endByte);
+			return deps.readVerifiedSpan(
+				sourceRef,
+				startByte,
+				endByte,
+				expectedWorkspaceRevision,
+				expectedSourceRevision,
+			);
 		},
 		async recommend_functions(budget: AgenticSearchBudgetV1, query: string, verifiedSpans: readonly string[]) {
 			assertAgenticBudgetV1(budget);
@@ -136,13 +178,20 @@ export function createAgenticDenseSearchToolsetV1(deps: AgenticDenseSearchDepsV1
 			admittedRefs: readonly string[],
 		) {
 			assertAgenticBudgetV1(budget);
-			const allowed = new Set(admittedRefs);
-			const unsupported = citedRefs.filter((r) => !allowed.has(r));
-			return {
-				verified: citedRefs.length > 0 && unsupported.length === 0,
-				unsupported,
-				canonicalAuthority: false as const,
-			};
+			return verifyAgenticRecommendationRefsV1(citedRefs, admittedRefs);
 		},
+	};
+}
+
+export function verifyAgenticRecommendationRefsV1(
+	citedRefs: readonly string[],
+	readBackRefs: readonly string[],
+) {
+	const allowed = new Set(readBackRefs);
+	const unsupported = citedRefs.filter((ref) => !allowed.has(ref));
+	return {
+		verified: citedRefs.length > 0 && unsupported.length === 0,
+		unsupported,
+		canonicalAuthority: false as const,
 	};
 }

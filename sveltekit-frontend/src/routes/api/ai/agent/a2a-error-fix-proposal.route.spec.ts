@@ -300,6 +300,107 @@ describe('A2A agentic error-fix proposal skill', () => {
     expect(runGemma4Agent).not.toHaveBeenCalled();
   });
 
+  it('re-reads dense candidate references through the canonical task-bound citation owner', async () => {
+    const docTaskKey = 'parent-atlas-versioned-doc-intelligence:DOC-15';
+    const docTaskRevision = `sha256:${'d'.repeat(64)}`;
+    readTaskReceipt.mockResolvedValueOnce({
+      status: 'FOUND',
+      task: { key: docTaskKey, text: 'Prove versioned documentation retrieval.', sourceRef: 'openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md#L15', revision: docTaskRevision, checkboxState: 'Open' },
+      identity: {
+        logicalTaskKey: docTaskKey,
+        sourceFileSha256: `sha256:${'e'.repeat(64)}`,
+        workboardSnapshotSha256: `sha256:${'f'.repeat(64)}`,
+      },
+    });
+    const candidateRef = {
+      rank: 1,
+      chunkId: 'chunk-svelte-state-0',
+      pageId: 'page-1',
+      title: 'Svelte 5 $state',
+      sourceId: 'svelte-docs',
+      url: 'https://svelte.dev/docs/svelte/$state',
+      provider: 'svelte',
+      product: 'svelte',
+      productVersion: '5.0',
+      authorityClass: 'OFFICIAL',
+      revision: `sha256:${'a'.repeat(64)}`,
+      chunkEvidenceRevision: `sha256:${'b'.repeat(64)}`,
+      headingPath: ['svelte', 'runes'],
+      sourceClass: 'CANONICAL',
+    };
+    const response = await POST(event({
+      id: 'a2a-dense-doc-1',
+      message: { role: 'user', parts: [{ text: 'ground dense candidates' }] },
+      metadata: {
+        skill: 'external-doc-admitted-context',
+        docQuery: {
+          query: '$state runes',
+          limit: 5,
+          candidateRefs: [candidateRef],
+          taskRef: { logicalTaskKey: docTaskKey, taskRevision: docTaskRevision },
+        },
+      },
+    }));
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    const data = body.result.artifacts[0].parts[0].data;
+    expect(data).toMatchObject({
+      mode: 'POSTGRES_DENSE',
+      candidateSelection: { status: 'DENSE_PROPOSAL_ONLY', inputCount: 1, sourceTextIncluded: false },
+      citationReadbackStatus: 'VERIFIED',
+      contextManifest: { schema: 'atlas.context-manifest.v2' },
+    });
+    expect(searchDocCorpus).not.toHaveBeenCalled();
+    expect(readVerifiedCanonicalDocChunks).toHaveBeenCalledWith(expect.objectContaining({
+      hits: [expect.objectContaining({
+        chunkId: candidateRef.chunkId,
+        pageId: candidateRef.pageId,
+        revision: candidateRef.revision,
+        chunkEvidenceRevision: candidateRef.chunkEvidenceRevision,
+        excerpt: '',
+      })],
+    }));
+    expect(data.citations).toHaveLength(1);
+    expect(runGemma4Agent).not.toHaveBeenCalled();
+  });
+
+  it('rejects duplicate dense candidate identities before task lookup or source readback', async () => {
+    const repeatedCandidate = {
+      rank: 1,
+      chunkId: 'duplicate-chunk',
+      pageId: 'page-1',
+      title: 'Documentation',
+      sourceId: 'source-1',
+      url: 'https://example.com/docs',
+      provider: 'example',
+      product: 'example',
+      productVersion: '1',
+      authorityClass: 'OFFICIAL',
+      revision: `sha256:${'a'.repeat(64)}`,
+      chunkEvidenceRevision: `sha256:${'b'.repeat(64)}`,
+      headingPath: null,
+      sourceClass: 'CANONICAL',
+    };
+    const response = await POST(event({
+      id: 'a2a-dense-duplicate',
+      message: { role: 'user', parts: [{ text: 'invalid candidate set' }] },
+      metadata: {
+        skill: 'external-doc-admitted-context',
+        docQuery: {
+          query: 'documentation',
+          limit: 2,
+          candidateRefs: [repeatedCandidate, { ...repeatedCandidate, rank: 2 }],
+          taskRef: { logicalTaskKey: 'parent-atlas:task', taskRevision: `sha256:${'c'.repeat(64)}` },
+        },
+      },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(readTaskReceipt).not.toHaveBeenCalled();
+    expect(readVerifiedCanonicalDocChunks).not.toHaveBeenCalled();
+  });
+
   it('never exposes a manifest or partial citation bodies when official readback is blocked', async () => {
     const docTaskKey = 'parent-atlas-versioned-doc-intelligence:DOC-15';
     const docTaskRevision = `sha256:${'d'.repeat(64)}`;
@@ -310,7 +411,6 @@ describe('A2A agentic error-fix proposal skill', () => {
       logicalTaskKey: docTaskKey, sourceFileSha256: `sha256:${'e'.repeat(64)}`,
       workboardSnapshotSha256: `sha256:${'f'.repeat(64)}`,
     } });
-    searchDocCorpus.mockResolvedValueOnce({ query: 'test', mode: 'POSTGRES_FTS', hits: [] });
     readVerifiedCanonicalDocChunks.mockResolvedValueOnce({
       status: 'BLOCKED',
       blockers: [{ chunkId: 'stale', reason: 'CANONICAL_CHUNK_READBACK_MISSING' }],
@@ -319,16 +419,48 @@ describe('A2A agentic error-fix proposal skill', () => {
     const response = await POST(event({
       id: 'a2a-blocked-doc',
       message: { role: 'user', parts: [{ text: 'test' }] },
-      metadata: { skill: 'external-doc-admitted-context', docQuery: { query: 'test', taskRef: {
-        logicalTaskKey: docTaskKey, taskRevision: docTaskRevision,
-      } } },
+      metadata: { skill: 'external-doc-admitted-context', docQuery: {
+        query: 'test', taskRef: { logicalTaskKey: docTaskKey, taskRevision: docTaskRevision },
+        candidateRefs: [{
+          rank: 1, chunkId: 'stale', pageId: 'page-stale', title: 'Stale', sourceId: 'source-stale',
+          url: 'https://example.com/stale', provider: 'example', product: 'example', productVersion: '1',
+          authorityClass: 'OFFICIAL', revision: `sha256:${'1'.repeat(64)}`,
+          chunkEvidenceRevision: `sha256:${'2'.repeat(64)}`, headingPath: null, sourceClass: 'CANONICAL',
+        }],
+      } },
     }));
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.result.artifacts[0].parts[0].data).toMatchObject({
       citationReadbackStatus: 'BLOCKED', contextManifest: null, citations: [],
     });
+    expect(body.result.artifacts[0].parts[0].data.candidateSelection.status).toBe('DENSE_PROPOSAL_ONLY');
+    expect(searchDocCorpus).not.toHaveBeenCalled();
     expect(runGemma4Agent).not.toHaveBeenCalled();
+  });
+
+  it('rejects dense candidates that do not match requested product filters', async () => {
+    const response = await POST(event({
+      id: 'a2a-dense-filter-mismatch',
+      message: { role: 'user', parts: [{ text: 'find Svelte docs' }] },
+      metadata: {
+        skill: 'external-doc-admitted-context',
+        docQuery: {
+          query: '$state', product: 'svelte', productVersion: '5.0',
+          candidateRefs: [{
+            rank: 1, chunkId: 'wrong-product-chunk', pageId: 'page-1', title: 'Other docs', sourceId: 'other',
+            url: 'https://example.com/docs', provider: 'example', product: 'example', productVersion: '1',
+            authorityClass: 'OFFICIAL', revision: `sha256:${'1'.repeat(64)}`,
+            chunkEvidenceRevision: `sha256:${'2'.repeat(64)}`, headingPath: null, sourceClass: 'CANONICAL',
+          }],
+          taskRef: { logicalTaskKey: 'parent-atlas:task', taskRevision: `sha256:${'3'.repeat(64)}` },
+        },
+      },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(readTaskReceipt).not.toHaveBeenCalled();
+    expect(readVerifiedCanonicalDocChunks).not.toHaveBeenCalled();
   });
 
   it('rejects a stale or closed task before documentation search', async () => {

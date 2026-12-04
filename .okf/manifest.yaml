@@ -110,6 +110,8 @@ registries:
       - ast-entity-prefill.yaml
       - hmm-api-recommendation-v1.yaml
       - agentic-documentation-context-v1.yaml
+    schema_files:
+      agentic-documentation-context-v1.yaml: ../schemas/agentic-documentation-context-v1.schema.json
 
   indexes:
     path: indexes/

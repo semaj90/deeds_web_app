@@ -35,6 +35,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { fileURLToPath } from 'node:url';
+import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import {
   assertCandidateOrdinalMapIntegrityV1,
   materializeCandidateOrdinalMap,
@@ -122,7 +123,7 @@ async function loadAdmittedRootSourceCohort(workspaceRevision: string, candidate
   return { admission, snapshot, bySourceRef, rootSourceMembershipChecksum };
 }
 
-const DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
+const DATABASE_URL = resolveDatabaseUrl(loadRepoEnv(process.env));
 
 interface RawCandidateRow {
   packet_id: string;
@@ -168,9 +169,11 @@ async function main() {
 
   const pool = new pg.Pool({
     connectionString: DATABASE_URL,
-    max: 2,
+    max: 1,
     connectionTimeoutMillis: 5000,
     statement_timeout: 60_000,
+    application_name: 'atlas-candidate-ordinal-corpus-read-only',
+    options: '-c default_transaction_read_only=on',
   });
 
   const query = `
@@ -371,6 +374,7 @@ async function main() {
 
   const receipt = {
     schema: 'atlas.candidate-ordinal-corpus-receipt.v1',
+    status: candidates.length > 0 ? 'CANDIDATE_ORDINAL_CORPUS_READY' : 'BLOCKED_NO_QUALIFIED_CANDIDATES',
     workspaceRevision,
     packetRowsForRevision: revisionRows.length,
     packetRowsForAdmittedRootCohort: rootCohortRows.length,
@@ -409,6 +413,23 @@ async function main() {
     sampleFirst5: candidates.slice(0, 5).map((c) => ({ ordinal: c.candidateOrdinal, id: c.canonicalId, sourceRef: c.sourceRef })),
     sampleLast5: candidates.slice(-5).map((c) => ({ ordinal: c.candidateOrdinal, id: c.canonicalId, sourceRef: c.sourceRef })),
   };
+
+  if (candidates.length === 0) {
+    console.log(JSON.stringify({
+      status: 'BLOCKED_NO_QUALIFIED_CANDIDATES',
+      workspaceRevision,
+      candidateSnapshotRevision,
+      packetRowsForRevision: revisionRows.length,
+      packetRowsForAdmittedRootCohort: rootCohortRows.length,
+      rejectionCensus,
+      datastoreWrites: 0,
+      canonicalAuthority: false,
+      candidateMapWritten: false,
+      safeNextGate: 'MATERIALIZE_CURRENT_REVISION_PACKET_AND_PROVEN_CHUNK_BINDINGS',
+    }, null, 2));
+    process.exitCode = 2;
+    return;
+  }
 
   if (!dryRun) {
     await fs.mkdir(path.dirname(OUTPUT_MAP_PATH), { recursive: true });

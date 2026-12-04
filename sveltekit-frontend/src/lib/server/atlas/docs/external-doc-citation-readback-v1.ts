@@ -7,6 +7,75 @@ const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
 const MAX_CITATIONS = 10;
 const MAX_CHUNK_BYTES = 64 * 1024;
+const MAX_VERIFIED_PREVIEW_BYTES = 1024;
+const MAX_VERIFIED_PREVIEW_MATCHES = 8;
+
+export interface VerifiedCitationPreviewV1 {
+  verifiedPreview: string;
+  previewSourceByteStart: number;
+  previewSourceByteEnd: number;
+  highlightRanges: Array<{ startChar: number; endChar: number; startByte: number; endByte: number }>;
+}
+
+/** Return a bounded display excerpt and query ranges derived only from verified chunk bytes. */
+export function buildVerifiedCitationPreviewV1(input: {
+  verifiedText: string;
+  sourceStartByte: number;
+  query: string;
+  maxBytes?: number;
+}): VerifiedCitationPreviewV1 {
+  const maxBytes = input.maxBytes ?? MAX_VERIFIED_PREVIEW_BYTES;
+  if (!Number.isSafeInteger(input.sourceStartByte) || input.sourceStartByte < 0
+    || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_VERIFIED_PREVIEW_BYTES) {
+    throw new Error('VERIFIED_CITATION_PREVIEW_BOUNDS_INVALID');
+  }
+  const points = Array.from(input.verifiedText);
+  const pointBytes = points.map((point) => Buffer.byteLength(point, 'utf8'));
+  const textBytes = pointBytes.reduce((sum, size) => sum + size, 0);
+  const query = input.query.trim();
+  const matchIndex = query ? input.verifiedText.indexOf(query) : -1;
+  const matchPoint = matchIndex >= 0 ? Array.from(input.verifiedText.slice(0, matchIndex)).length : 0;
+
+  let startPoint = matchPoint;
+  let prefixBytes = 0;
+  while (startPoint > 0 && prefixBytes + pointBytes[startPoint - 1]! <= Math.floor(maxBytes / 3)) {
+    startPoint -= 1;
+    prefixBytes += pointBytes[startPoint]!;
+  }
+  let endPoint = startPoint;
+  let includedBytes = 0;
+  while (endPoint < points.length && includedBytes + pointBytes[endPoint]! <= maxBytes) {
+    includedBytes += pointBytes[endPoint]!;
+    endPoint += 1;
+  }
+  const preview = points.slice(startPoint, endPoint).join('');
+  const bytesBeforeStart = pointBytes.slice(0, startPoint).reduce((sum, size) => sum + size, 0);
+  const previewSourceByteStart = input.sourceStartByte + bytesBeforeStart;
+  const previewSourceByteEnd = previewSourceByteStart + includedBytes;
+
+  const highlightRanges: VerifiedCitationPreviewV1['highlightRanges'] = [];
+  if (query && matchIndex >= 0 && preview.includes(query)) {
+    let from = 0;
+    while (highlightRanges.length < MAX_VERIFIED_PREVIEW_MATCHES) {
+      const index = preview.indexOf(query, from);
+      if (index < 0) break;
+      const endIndex = index + query.length;
+      const startChar = Array.from(preview.slice(0, index)).length;
+      const endChar = Array.from(preview.slice(0, endIndex)).length;
+      highlightRanges.push({
+        startChar,
+        endChar,
+        startByte: previewSourceByteStart + Buffer.byteLength(preview.slice(0, index), 'utf8'),
+        endByte: previewSourceByteStart + Buffer.byteLength(preview.slice(0, endIndex), 'utf8'),
+      });
+      from = endIndex;
+    }
+  }
+  if (previewSourceByteEnd - previewSourceByteStart > maxBytes || previewSourceByteEnd > input.sourceStartByte + textBytes) {
+    throw new Error('VERIFIED_CITATION_PREVIEW_RANGE_INVALID');
+  }
+  return { verifiedPreview: preview, previewSourceByteStart, previewSourceByteEnd, highlightRanges };
+}
 
 export interface VerifiedExternalDocCitationV1 {
   schema: 'atlas.external-doc-verified-citation.v1';

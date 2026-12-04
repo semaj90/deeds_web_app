@@ -15,6 +15,14 @@ from datetime import datetime, timezone
 from typing import Any
 
 
+
+def _required_database_url(dsn: str | None) -> str:
+    db_url = dsn or os.getenv("DATABASE_URL")
+    if not db_url:
+        raise ValueError("DATABASE_URL_REQUIRED")
+    return db_url
+
+
 def _ensure_utc(dt: datetime | str | None) -> datetime | None:
     if dt is None:
         return None
@@ -25,6 +33,7 @@ def _ensure_utc(dt: datetime | str | None) -> datetime | None:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
+
 
 
 def classify_document_staleness_v1(
@@ -64,6 +73,7 @@ def classify_document_staleness_v1(
     return {"status": "FRESH", "eligibleForBatch": True, "ageHours": round(age_hours, 2)}
 
 
+
 def check_pg18_batch_staleness_v1(
     relative_paths: list[str],
     *,
@@ -79,10 +89,7 @@ def check_pg18_batch_staleness_v1(
     if not unique_paths:
         raise ValueError("BATCH_RELATIVE_PATHS_EMPTY")
 
-    db_url = dsn or os.environ.get(
-        "DATABASE_URL",
-        "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db",
-    )
+    db_url = _required_database_url(dsn)
 
     chunk_rows: dict[str, tuple[Any, ...]] = {}
     superseded_ast_paths: dict[str, str] = {}

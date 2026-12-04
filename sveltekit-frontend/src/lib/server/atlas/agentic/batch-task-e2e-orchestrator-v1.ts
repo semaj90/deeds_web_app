@@ -15,8 +15,8 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { NumericalOrdinalAssignmentJoinV1 } from '../analysis/numerical-ordinal-assignment-adapter-v1.js';
 import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
-import type { PrefillRowV1 } from '../kanban/kanban-dag-prefill-v1.js';
-import type { AgenticDenseSearchDepsV1, AgenticSearchBudgetV1 } from '../retrieval/agentic-dense-search-helpers-v1.js';
+import type { AgenticSearchBudgetV1 } from '../retrieval/agentic-dense-search-helpers-v1.js';
+import type { AgenticPatchRecommendationDepsV1 } from '../retrieval/agentic-patch-recommendation-pipeline-v1.js';
 import {
 	runAgenticPatchRecommendationPipelineV1,
 	type AgenticPatchRecommendationResultV1,
@@ -30,6 +30,7 @@ import {
 } from './agentic-workboard-runner-v1.js';
 import {
 	planKmeansConflictFreeCohortsV1,
+	type KmeansPrefillRoutingRowV1,
 	type KmeansBatchCohortPlanV1,
 } from './kmeans-batch-cohort-planner-v1.js';
 
@@ -61,9 +62,13 @@ export const BatchTaskRecommendationRecordV1Schema = z.object({
 	}).strict(),
 	evidence_spans: z.array(z.object({
 		sourceRef: z.string().min(1),
-		sha256: z.string().regex(SHA256_RE),
+		workspaceRevision: z.string().regex(SHA256_RE),
+		sourceRevision: z.string().regex(SHA256_RE),
+		startByte: z.number().int().nonnegative(),
+		endByte: z.number().int().positive(),
+		spanSha256: z.string().regex(SHA256_RE),
 		byteLength: z.number().int().positive(),
-	}).strict()).max(8),
+	}).strict().refine((span) => span.endByte > span.startByte && span.endByte - span.startByte === span.byteLength)).max(8),
 	context: z.object({
 		status: z.literal('ACE_MANIFEST_ADMISSION_REQUIRED'),
 		manifestChecksum: z.null(),
@@ -156,12 +161,13 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 	pageRankBySourceRef?: Readonly<Record<string, number>>;
 	ordinalMap: CandidateOrdinalMapV1;
 	workboardTasks: readonly WorkboardTaskInputV1[];
-	admittedSourceRefs: readonly string[];
+	/** Server-resolved source bindings from the authenticated task/workspace evidence scope. */
+	admittedSourceBindings: readonly { sourceRef: string; sourceRevision: string }[];
 	okfCorpusKeywords: readonly string[];
 	symbolQueries?: readonly string[];
 	oboTaxonomy?: OboTaxonomyContextV1;
 	traversalStrategy?: GraphTraversalStrategyV1;
-	deps: AgenticDenseSearchDepsV1;
+	deps: AgenticPatchRecommendationDepsV1;
 	countTokens: (text: string) => number;
 	budgetBase: Omit<AgenticSearchBudgetV1, 'taskId'>;
 	replayVerdictByTaskKey?: Readonly<Record<string, TaskReplayVerdictInputV1>>;
@@ -170,7 +176,7 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 	const maxTasks = Math.min(20, Math.max(1, input.maxTasks ?? 8));
 	const selectedTasks = input.workboardTasks.slice(0, maxTasks);
 
-	const prefillRows: PrefillRowV1[] = [];
+	const prefillRows: KmeansPrefillRoutingRowV1[] = [];
 	const ownedFilesByKey: Record<string, readonly string[]> = {};
 	const taskByKey = new Map<string, WorkboardTaskInputV1>();
 
@@ -183,19 +189,10 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 				: [];
 		ownedFilesByKey[t.taskKey] = owned;
 		prefillRows.push({
+			taskId: t.taskKey,
 			canonicalTaskKey: t.taskKey,
 			changeId: t.change,
-			taskId: t.taskKey,
-			taskTitle: t.text,
-			taskStatus: 'OPEN',
-			status: 'OPEN',
-			priority: t.priority,
-			clusterId: 0,
-			mortonCode: 0,
-			finalScore: 0.5,
-			targetRoute: '/admin/atlas',
-			evidenceRefs: owned,
-		} as unknown as PrefillRowV1);
+		});
 	}
 
 	const cohortPlan = planKmeansConflictFreeCohortsV1({
@@ -254,7 +251,7 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 					},
 					oboTaxonomy: input.oboTaxonomy,
 					okfCorpusKeywords: [...input.okfCorpusKeywords],
-					admittedSourceRefs: [...input.admittedSourceRefs],
+					admittedSourceBindings: input.admittedSourceBindings.map((binding) => ({ ...binding })),
 					tokenBudget: 1024,
 					maxVerifiedSpans: 2,
 					spanByteLength: 512,

@@ -8689,6 +8689,23 @@ this audit. No task statuses were changed.
 - [x] Wired the lexical receipt into `plan-okf-agentic-context-v1.mjs` through an optional
   revision-checked search input. Context assembly now rejects a search result whose workspace
   revision differs from the chunk plan, preventing stale candidates from entering ACE prefill.
+- **OKF format and source-byte audit (2026-12-03):** Extended the existing chunk-plan owner to
+  include the root `.okf` text corpus formats present in this checkout: 350 Markdown, 331 HTML,
+  45 YAML, 22 JSON, 2 JSONL, 2 XML, 4 OBO, and 2 TXT files. The planner preserves raw UTF-8 byte
+  spans and hashes; HTML/OBO/XML are not yet parsed into DOM or ontology relations by this step.
+  Search now independently re-reads and hashes every planned source and chunk before scoring;
+  plan validation also checks manifest digest, chunk identity, span bounds, UTF-8 validity, and
+  symlink escape. Eight-worker corpus run: 758/758 source bytes and 12,205/12,205 chunk spans
+  validated; lexical diagnostic returned 10 bounded candidates. Focused Node tests pass 3/3,
+  including stale bytes, forged chunk identity, worker-count parity, HTML/OBO/JSONL coverage, and
+  an outside-root junction. The digest is explicitly `SOURCE_MANIFEST_ONLY_NOT_ADMITTED_WORKSPACE`;
+  output remains proposal-only and no PG18, Qdrant, graph, cache, GPU, ACE, or model writes ran.
+  This advances implementation evidence for this ledger's existing OKF chunk-plan work only.
+  Cross-ledger follow-ups remain open: versioned-doc-intelligence `DOC-BATCH-01` (admitted artifact
+  and readback), `DOC-14` (reviewed HTML/ontology relations), `DOC-EMBED-03` (qualified EG2 chunks),
+  `DOC-SEARCH-05` (frozen-cohort retrieval evaluation), `DOC-AGENT-06`/`DOC-BATCH-06` (ACE/DAG),
+  and `DOC-GPU-08` (leased parity); atlas-feature-intelligence `FI-22E`, `FI-22F`, `FI-27`; and
+  parent-atlas-agentic-completion `AGENT-09`. No related task checkbox is changed by this note.
 - [ ] Keep implementation in `scripts/atlas` until the directory-index, evidence, ACE, DAG,
   language-parity, and cache readback gates each have their own receipts; only then consider
   promotion into `packages/atlas*`.

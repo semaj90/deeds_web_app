@@ -1,9 +1,13 @@
-"""Read-Only PG18 Frozen-Corpus EG2 + Contextual Late-Chunking + 4-Head Ranker + E2E ACE Replay (v1).
+"""Blocked prototype for EG2 contextual replay and four-head ranker evaluation.
 
 Strict invariants:
 - PG18 connection uses `SET TRANSACTION READ ONLY` and `ROLLBACK` (`writesPerformed: False`).
 - Zero Qdrant writes, zero service restarts, zero persistent raw hidden-state/KV tensors.
 - Keeps GPU allocations tiny (< 64 MiB) and fails closed if free VRAM < 256 MiB.
+
+Execution is currently disabled: the ranker labels are generated from same-domain
+heuristics and the golden-review owner has no authenticated, source-aligned judgment
+join for this corpus. Do not turn these labels into a trained/exported artifact.
 """
 
 from __future__ import annotations
@@ -54,7 +58,7 @@ from python.atlas_graph_runtime.snapshot_lifecycle_v1 import (
 from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     ATLAS_RANK_FEATURE_NAMES_V1,
     FourHeadAtlasRankerV1,
-    assemble_13d_candidate_features_v1,
+    assemble_13d_candidate_feature_batch_v1,
     encode_tree_nodes_graphsage_v1,
     evaluate_grouped_ranking_metrics_v1,
     fit_cognitive_hmm_from_traces_v1,
@@ -91,6 +95,19 @@ def _load_db_url() -> str:
     return m.group(1).strip().strip('"').strip("'")
 
 
+def _require_reviewed_ranker_labels_v1() -> None:
+    """Fail before DB/model/GPU work until the existing review owner is wired.
+
+    The current golden-review validator explicitly does not prove reviewer
+    authentication, and its packet-key judgments are not joined to this script's
+    source_id rows. A flag or caller-supplied receipt would not fix that gap.
+    """
+    raise RuntimeError(
+        "RANKER_REPLAY_BLOCKED_NO_AUTHENTICATED_SOURCE_ALIGNED_JUDGMENTS: "
+        "same-domain heuristic labels cannot train or evaluate the four-head ranker"
+    )
+
+
 def _parse_pgvector_text(raw: str) -> np.ndarray:
     arr = np.fromstring(raw.strip().lstrip("[").rstrip("]"), sep=",", dtype=np.float32)
     if arr.shape != (768,) or not np.all(np.isfinite(arr)):
@@ -107,7 +124,7 @@ def _build_query_groups(
     max_queries: int,
     candidates_per_query: int = 16,
     seed: int = 41,
-) -> tuple[np.ndarray, list[int], list[float], list[float], list[int], list[str], list[float]]:
+) -> tuple[np.ndarray, list[int], list[float], list[float], list[int], list[str], list[float], int]:
     """Constructs leak-free query-candidate ranking groups from real PG18 rows."""
     rng = np.random.default_rng(seed)
     n_rows = len(rows)
@@ -202,8 +219,11 @@ def _build_query_groups(
             ppr_val = ppr_by_tid.get(tree_nodes[j]["tree_node_id"], 0.0)
             sym_hit = 1.0 if sym.lower() in low_content else 0.0
             user_w = min(1.0, sum(float(t["weight"]) for t in q_plan["weightedTerms"] if t["term"] in low_content) / 6.0)
-            ast_depth = min(1.0, max(0.0, float(cand["line_start"]) / 400.0))
+            ast_depth_available = isinstance(cand["line_start"], int) and cand["line_start"] > 0
+            ast_depth = min(1.0, max(0.0, float(cand["line_start"]) / 400.0)) if ast_depth_available else 0.0
             span_log = min(1.0, math.log1p(max(1, len(cand["content"]))) / 10.0)
+            availability = [True] * len(ATLAS_RANK_FEATURE_NAMES_V1)
+            availability[ATLAS_RANK_FEATURE_NAMES_V1.index("ast_depth_norm")] = ast_depth_available
 
             cand_dicts.append({
                 "eg2_768_cos": c768,
@@ -219,6 +239,7 @@ def _build_query_groups(
                 "user_term_weight_norm": user_w,
                 "ast_depth_norm": ast_depth,
                 "byte_span_log_norm": span_log,
+                "feature_availability_mask": availability,
             })
             dom_labels.append(DOMAIN_TO_IDX_V1[cand["domain"]])
             if j == q_idx:
@@ -239,11 +260,27 @@ def _build_query_groups(
             group_ids.append(f"q_{anchor['source_id']}")
             eg2_baseline_scores.append(c768)
 
-    x_mat = assemble_13d_candidate_features_v1(cand_dicts)
-    return x_mat, dom_labels, rel_targets, unk_targets, act_labels, group_ids, eg2_baseline_scores
+    x_mat, availability = assemble_13d_candidate_feature_batch_v1(cand_dicts)
+    complete_indices = [idx for idx, mask in enumerate(availability) if bool(mask.all())]
+    excluded_missing_feature_rows = len(cand_dicts) - len(complete_indices)
+    if not complete_indices:
+        raise ValueError("RANKER_TRAINING_COHORT_HAS_NO_COMPLETE_FEATURE_ROWS")
+    return (
+        x_mat[complete_indices],
+        [dom_labels[idx] for idx in complete_indices],
+        [rel_targets[idx] for idx in complete_indices],
+        [unk_targets[idx] for idx in complete_indices],
+        [act_labels[idx] for idx in complete_indices],
+        [group_ids[idx] for idx in complete_indices],
+        [eg2_baseline_scores[idx] for idx in complete_indices],
+        excluded_missing_feature_rows,
+    )
 
 
 def main() -> None:
+    # Keep the prototype inert until reviewed labels are independently authenticated
+    # and joined to the exact source/chunk revisions consumed below.
+    _require_reviewed_ranker_labels_v1()
     representation_id = os.getenv("ATLAS_EG2_TRAIN_REPRESENTATION_ID", "").strip()
     model_revision = os.getenv("ATLAS_EG2_TRAIN_MODEL_REVISION", "").strip()
     if not representation_id or not model_revision:
@@ -266,8 +303,8 @@ def main() -> None:
                     e.embedding::text,
                     cci.symbol,
                     cci.kind,
-                    COALESCE(cci.line_start, 0),
-                    COALESCE(cci.line_end, 0),
+                    cci.line_start,
+                    cci.line_end,
                     COALESCE(cci.page_rank_score, 0.0),
                     cci.content,
                     COALESCE(cci.file_content_hash, e.content_hash),
@@ -295,8 +332,8 @@ def main() -> None:
                     "vec768": _parse_pgvector_text(rec[6]),
                     "symbol": rec[7] or "",
                     "kind": rec[8] or "chunk",
-                    "line_start": int(rec[9]),
-                    "line_end": int(rec[10]),
+                    "line_start": int(rec[9]) if rec[9] is not None else None,
+                    "line_end": int(rec[10]) if rec[10] is not None else None,
                     "page_rank_score": float(rec[11]),
                     "content": rec[12] or "",
                     "file_content_hash": rec[13],
@@ -387,9 +424,9 @@ def main() -> None:
     release_receipt = release_tensor_resources_v1(snap, gpu_res, completed_fence=2)
 
     # --- Real Frozen-Corpus 13-Feature 4-Head Ranker Training ---
-    x_tr, d_tr, r_tr, u_tr, a_tr, g_tr, _ = _build_query_groups(train_rows, max_queries=24, candidates_per_query=16, seed=11)
-    x_va, d_va, r_va, u_va, a_va, g_va, _ = _build_query_groups(val_rows, max_queries=8, candidates_per_query=16, seed=12)
-    x_te, d_te, r_te, u_te, a_te, g_te, eg2_te = _build_query_groups(test_rows, max_queries=10, candidates_per_query=16, seed=13)
+    x_tr, d_tr, r_tr, u_tr, a_tr, g_tr, _, excluded_train_features = _build_query_groups(train_rows, max_queries=24, candidates_per_query=16, seed=11)
+    x_va, d_va, r_va, u_va, a_va, g_va, _, excluded_validation_features = _build_query_groups(val_rows, max_queries=8, candidates_per_query=16, seed=12)
+    x_te, d_te, r_te, u_te, a_te, g_te, eg2_te, excluded_test_features = _build_query_groups(test_rows, max_queries=10, candidates_per_query=16, seed=13)
 
     free_vram_mib = 0.0
     train_device = "cpu"
@@ -523,6 +560,11 @@ def main() -> None:
             "trainRows": len(train_rows),
             "valRows": len(val_rows),
             "testRows": len(test_rows),
+            "rankerRowsExcludedForUnavailableFeatures": {
+                "train": excluded_train_features,
+                "validation": excluded_validation_features,
+                "test": excluded_test_features,
+            },
             "zeroFileHashLeakage": True,
         },
         "eg2ContextualLateChunking": {

@@ -59,7 +59,7 @@ class FeaturesConfigV1(BaseModel):
 
 
 class QdrantConfigV1(BaseModel):
-    collection: str = "external_programming_docs_768"
+    collection: str = "external_docs_eg2_768"
     url: str = "http://127.0.0.1:6333"
     api_key_env: Optional[str] = None
 
@@ -75,10 +75,39 @@ class QdrantConfigV1(BaseModel):
 
 
 class EmbeddingConfigV1(BaseModel):
-    url: str = "http://127.0.0.1:8081"
-    model: str = "embeddinggemma-300m-f16.gguf"
+    backend: Literal["EG2_ONNX", "LLAMA_SERVER_LEGACY"] = "EG2_ONNX"
+    url: str = "http://127.0.0.1:8094"
+    model: str = "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx"
+    document_prompt: str = "Document"
+    query_prompt: str = "Retrieval-query"
+    batch_size: int = Field(default=32, ge=1, le=128)
 
     model_config = _STRICT
+
+    @model_validator(mode="before")
+    @classmethod
+    def _preserve_explicit_legacy_model(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        # Old manifests explicitly name the legacy GGUF model. Keep those runs
+        # isolated without making the legacy model the default for new manifests.
+        model = str(data.get("model") or "").lower()
+        if "backend" not in data and model and "embeddinggemma2" not in model and "embeddinggemma-2" not in model:
+            data["backend"] = "LLAMA_SERVER_LEGACY"
+            data.setdefault("url", "http://127.0.0.1:8081")
+        return data
+
+    @model_validator(mode="after")
+    def _backend_model_identity(self) -> "EmbeddingConfigV1":
+        model = self.model.lower()
+        if self.backend == "EG2_ONNX" and "embeddinggemma2" not in model and "embeddinggemma-2" not in model:
+            raise ValueError("EG2_ONNX_MODEL_ID_REQUIRED")
+        if self.backend == "LLAMA_SERVER_LEGACY" and ("embeddinggemma2" in model or "embeddinggemma-2" in model):
+            raise ValueError("EG2_MODEL_CANNOT_USE_LEGACY_BACKEND")
+        if not self.document_prompt.strip() or not self.query_prompt.strip():
+            raise ValueError("EMBEDDING_PROMPT_NAMES_REQUIRED")
+        return self
 
 
 class SourceConfigV1(BaseModel):
@@ -185,8 +214,30 @@ class PipelineManifestV1(BaseModel):
 
     model_config = _STRICT
 
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_collection_when_omitted(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        embedding = data.get("embedding") or {}
+        qdrant = dict(data.get("qdrant") or {})
+        model = str(embedding.get("model") or "").lower() if isinstance(embedding, dict) else ""
+        backend = embedding.get("backend") if isinstance(embedding, dict) else None
+        is_legacy = backend == "LLAMA_SERVER_LEGACY" or (
+            backend is None and model and "embeddinggemma2" not in model and "embeddinggemma-2" not in model
+        )
+        if is_legacy and "collection" not in qdrant:
+            qdrant["collection"] = "external_programming_docs_768"
+            data["qdrant"] = qdrant
+        return data
+
     @model_validator(mode="after")
     def _unique_source_ids(self) -> "PipelineManifestV1":
+        if self.embedding.backend == "EG2_ONNX" and self.qdrant.collection == "external_programming_docs_768":
+            raise ValueError("EG2_REQUIRES_SEPARATE_QDRANT_COLLECTION")
+        if self.embedding.backend == "LLAMA_SERVER_LEGACY" and self.qdrant.collection == "external_docs_eg2_768":
+            raise ValueError("LEGACY_EMBEDDING_CANNOT_USE_EG2_COLLECTION")
         seen: set[str] = set()
         for source in self.sources:
             if source.source_id in seen:

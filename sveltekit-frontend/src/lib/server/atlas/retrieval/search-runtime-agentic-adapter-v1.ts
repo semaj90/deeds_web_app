@@ -1,0 +1,242 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { ActorWorkspaceGrantV1Schema, type ActorWorkspaceGrantV1 } from '../authorization/actor-workspace-grant-v1.js';
+import type { VerifiedContextWorkspaceScopeV1 } from '../execution/verified-context-service-v1.js';
+import type { SourceFetchPortV1 } from '../execution/topk-evidence-fetch-v1.js';
+import { resolveTopKEvidenceV1 } from '../execution/topk-evidence-fetch-v1.js';
+import {
+	assertCandidateOrdinalMapIntegrityV1,
+	candidateOrdinalMapV1Schema,
+	type CandidateOrdinalMapV1,
+} from '../features/canonical-candidate-v1.js';
+import type { IsolatedRepresentationFamilyV1 } from '../tensors/codebase-semantic-mlp-context-v1.js';
+import type { FeatureEnvelope } from '../../retrieval/feature-envelope.js';
+import { createSearchRuntime, type SearchResult } from '../../retrieval/search-runtime.js';
+import type { AgenticPatchRecommendationDepsV1 } from './agentic-patch-recommendation-pipeline-v1.js';
+
+const SHA256 = /^sha256:[a-f0-9]{64}$/;
+const MAX_EVIDENCE_SPAN_BYTES = 16 * 1024;
+const MAX_EVIDENCE_RESPONSE_BYTES = 64 * 1024;
+
+const bindingSchema = z.object({ sourceRef: z.string().min(1), sourceRevision: z.string().regex(SHA256) }).strict();
+
+function normalizeLaneSignals(packet: FeatureEnvelope, expectedRepresentationRevision: number | null): Array<'bm25' | 'bm42' | 'eg2' | 'ast_vec'> {
+	const lanes = new Set<'bm25' | 'bm42' | 'eg2' | 'ast_vec'>();
+	if (packet.lexical) lanes.add('bm25');
+	if (expectedRepresentationRevision !== null && packet.dense && packet.representation_id === 'semantic_768'
+		&& packet.representation_revision === expectedRepresentationRevision
+		&& packet.dense.embedding_native_dimension === 768
+		&& (packet.dense.embedding_lane === undefined || packet.dense.embedding_lane === 'dense_768')) lanes.add('eg2');
+	if (packet.ast) lanes.add('ast_vec');
+	if (packet.retrieval_source === 'bm42' || packet.retrieval_source === 'sparse') lanes.add('bm42');
+	return [...lanes];
+}
+
+/**
+ * Builds the pipeline's SearchRuntime callback from the canonical SearchRuntime and existing
+ * exact-source evidence resolver. The task-scope grant is re-read from the existing
+ * PostgreSQL grant owner for every call; request JSON cannot supply or widen it.
+ */
+export function createSearchRuntimeAgenticAdapterV1(input: {
+	taskScope: {
+		actorId: string;
+		workspaceId: string;
+		repositoryId: string;
+		workspaceRevision: string;
+	};
+	grantProvider: {
+		getTaskScopedEvidenceReadGrant: (
+			actorId: string,
+			workspaceId: string,
+			repositoryId: string,
+			workspaceRevision: string,
+			taskId: string,
+		) => Promise<ActorWorkspaceGrantV1 | null>;
+	};
+	ordinalMap: CandidateOrdinalMapV1 | unknown;
+	sourceFetchPort: SourceFetchPortV1;
+	/** Expected sealed EG2 model/representation revision in the candidate map. */
+	representationRevision: string;
+	/** SearchRuntime's numeric representation revision, supplied by its pinned owner. */
+	/** Omit until the SearchRuntime numeric revision is independently pinned; dense hits then stay degraded. */
+	searchRuntimeRepresentationRevision?: number;
+	/** Current admitted graph revision associated with the sealed candidate population. */
+	graphRevision?: string | null;
+	searchRuntime?: Pick<ReturnType<typeof createSearchRuntime>, 'search'>;
+}): Pick<AgenticPatchRecommendationDepsV1, 'searchRuntimeFusedCandidates'> {
+	const taskScope = z.object({
+		actorId: z.string().min(1),
+		workspaceId: z.string().uuid(),
+		repositoryId: z.string().min(1),
+		workspaceRevision: z.string().regex(SHA256),
+	}).strict().parse(input.taskScope);
+	const ordinalMap = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
+	assertCandidateOrdinalMapIntegrityV1(ordinalMap);
+	if (ordinalMap.workspaceRevision !== taskScope.workspaceRevision) throw new Error('AGENTIC_SEARCH_SCOPE_MAP_REVISION_MISMATCH');
+	if (!input.representationRevision.trim()) throw new Error('AGENTIC_SEARCH_REPRESENTATION_REVISION_MISSING');
+	if (input.searchRuntimeRepresentationRevision !== undefined
+		&& (!Number.isSafeInteger(input.searchRuntimeRepresentationRevision) || input.searchRuntimeRepresentationRevision <= 0)) {
+		throw new Error('AGENTIC_SEARCH_RUNTIME_REPRESENTATION_REVISION_INVALID');
+	}
+	if (input.graphRevision != null && !SHA256.test(input.graphRevision)) throw new Error('AGENTIC_SEARCH_GRAPH_REVISION_INVALID');
+	if (ordinalMap.candidates.some((candidate) => candidate.graphRevision !== (input.graphRevision ?? null))) {
+		throw new Error('AGENTIC_SEARCH_GRAPH_POPULATION_REVISION_MISMATCH');
+	}
+	const runtime = input.searchRuntime ?? createSearchRuntime({ userId: taskScope.actorId, readOnly: true });
+
+	return {
+		async searchRuntimeFusedCandidates(request) {
+			if (!request.taskId.trim()) throw new Error('AGENTIC_SEARCH_TASK_ID_MISSING');
+			if (request.workspaceRevision !== taskScope.workspaceRevision) throw new Error('AGENTIC_SEARCH_SCOPE_REVISION_MISMATCH');
+			if (request.representationId !== 'semantic_768') {
+				throw new Error('AGENTIC_SEARCH_UNQUALIFIED_REPRESENTATION_ALIAS');
+			}
+			const bindings = request.admittedSourceBindings.map((binding) => bindingSchema.parse(binding));
+			if (bindings.length === 0 || bindings.length > 100) throw new Error('AGENTIC_SEARCH_BINDING_COUNT_OUT_OF_RANGE');
+			if (new Set(bindings.map((binding) => binding.sourceRef)).size !== bindings.length) {
+				throw new Error('AGENTIC_SEARCH_DUPLICATE_SOURCE_BINDING');
+			}
+			const grantResult = await input.grantProvider.getTaskScopedEvidenceReadGrant(
+				taskScope.actorId,
+				taskScope.workspaceId,
+				taskScope.repositoryId,
+				taskScope.workspaceRevision,
+				request.taskId,
+			);
+			if (!grantResult) throw new Error('AGENTIC_SEARCH_TASK_GRANT_MISSING');
+			const grant = ActorWorkspaceGrantV1Schema.parse(grantResult);
+			if (grant.status !== 'GRANTED' || grant.actorId !== taskScope.actorId
+				|| grant.workspaceId !== taskScope.workspaceId || grant.repositoryId !== taskScope.repositoryId
+				|| grant.workspaceRevision !== taskScope.workspaceRevision) {
+				throw new Error('AGENTIC_SEARCH_TASK_GRANT_SCOPE_MISMATCH');
+			}
+			if (!grant.expiresAt || Date.parse(grant.expiresAt) <= Date.now()) throw new Error('AGENTIC_SEARCH_SCOPE_EXPIRED');
+			const allowedSourceRefs = grant.permittedSourceRefs ?? [];
+			if (allowedSourceRefs.length === 0 || new Set(allowedSourceRefs).size !== allowedSourceRefs.length) {
+				throw new Error('AGENTIC_SEARCH_TASK_GRANT_SOURCES_INVALID');
+			}
+			const scope: VerifiedContextWorkspaceScopeV1 & { expiresAt: string } = {
+				status: 'AUTHORIZED',
+				actorId: taskScope.actorId,
+				workspaceId: taskScope.workspaceId,
+				workspaceRevision: taskScope.workspaceRevision,
+				repositoryIds: [taskScope.repositoryId],
+				allowedSourceRefs,
+				authorityRef: `postgresql:atlas_actor_workspace_source_grants_v1:${canonicalSha256V1({
+					schema: 'atlas.task-scoped-search-authority.v1',
+					actorId: grant.actorId,
+					workspaceId: grant.workspaceId,
+					repositoryId: grant.repositoryId,
+					workspaceRevision: grant.workspaceRevision,
+					grantRevision: grant.grantRevision,
+					taskId: request.taskId,
+					permittedSourceRefs: allowedSourceRefs,
+				})}`,
+				expiresAt: grant.expiresAt,
+			};
+			const allowed = new Set(scope.allowedSourceRefs);
+			for (const binding of bindings) {
+				if (!allowed.has(binding.sourceRef)) throw new Error('AGENTIC_SEARCH_SCOPE_SOURCE_NOT_GRANTED');
+				const matches = ordinalMap.candidates.filter((candidate) => candidate.sourceRef === binding.sourceRef);
+				if (matches.length === 0 || matches.some((candidate) => candidate.sourceRevision !== binding.sourceRevision)) {
+					throw new Error('AGENTIC_SEARCH_SOURCE_MAP_BINDING_MISMATCH');
+				}
+			}
+
+			const result: SearchResult = await runtime.search({
+				text: request.query,
+				userId: scope.actorId,
+				workspaceId: scope.workspaceId,
+				workspaceRevision: scope.workspaceRevision,
+				representationId: request.representationId,
+				...(input.searchRuntimeRepresentationRevision === undefined
+					? {} : { representationRevision: input.searchRuntimeRepresentationRevision }),
+				topK: request.limit,
+				filters: { includeGenerated: false, includeLegacy: false, sourceRefs: bindings.map((binding) => binding.sourceRef) },
+			}, {
+				runId: randomUUID(),
+				taskId: request.taskId,
+				actorGrant: scope,
+				requireActorGrant: true,
+			});
+			if (result.provenance.hypergraphGraphRevision
+				&& result.provenance.hypergraphGraphRevision !== (input.graphRevision ?? null)) {
+				throw new Error('AGENTIC_SEARCH_HYPERGRAPH_REVISION_MISMATCH');
+			}
+			if (result.provenance.graphCandidateEvidence?.some((evidence) =>
+				!input.graphRevision || evidence.workspaceRevision !== scope.workspaceRevision || evidence.graphRevision !== input.graphRevision)) {
+				throw new Error('AGENTIC_SEARCH_GRAPH_EVIDENCE_REVISION_MISMATCH');
+			}
+
+			const bindingByRef = new Map(bindings.map((binding) => [binding.sourceRef, binding]));
+			const selected: Array<{ rank: number; ordinal: number; canonicalId: string; score: number }> = [];
+			const provisional: Array<{ packet: FeatureEnvelope; candidate: CandidateOrdinalMapV1['candidates'][number]; rank: number; score: number; lanes: Array<'bm25' | 'bm42' | 'eg2' | 'ast_vec'> }> = [];
+			const seen = new Set<string>();
+			for (const packet of result.packets) {
+				const sourceRef = packet.source_ref?.trim();
+				const sourceRevision = packet.source_revision ?? '';
+				// Without a pinned numeric SearchRuntime revision, a dense score could have
+				// affected the fused order even if we later omit its lane label.
+				if (input.searchRuntimeRepresentationRevision === undefined && packet.dense) continue;
+				if (!sourceRef || !SHA256.test(sourceRevision) || packet.workspace_revision !== scope.workspaceRevision) continue;
+				if (bindingByRef.get(sourceRef)?.sourceRevision !== sourceRevision) continue;
+				const packetKey = packet.packet_key ?? null;
+				const matches = ordinalMap.candidates.filter((candidate) => candidate.packetKey === packetKey
+					&& candidate.sourceRef === sourceRef && candidate.sourceRevision === sourceRevision
+					&& candidate.workspaceRevision === scope.workspaceRevision && !candidate.degradedIdentity);
+				if (matches.length !== 1) continue;
+				const candidate = matches[0]!;
+				if (candidate.graphRevision !== (input.graphRevision ?? null)) continue;
+				const id = candidate.canonicalId;
+				if (seen.has(id)) throw new Error('AGENTIC_SEARCH_DUPLICATE_CANONICAL_CANDIDATE');
+				const rank = packet.fusion_rank ?? packet.retrieved_rank;
+				const score = packet.fusion_score ?? packet.rrf_score;
+				const lanes = normalizeLaneSignals(packet, input.searchRuntimeRepresentationRevision ?? null);
+				if (!rank || !Number.isFinite(score) || lanes.length === 0) continue;
+				if (candidate.semanticRevision !== input.representationRevision) continue;
+				const representation = candidate.representationBindings.find((item) => item.representationId === 'semantic_768');
+				if (!representation?.available || representation.modelRevision !== input.representationRevision || representation.dimensions !== 768) continue;
+				seen.add(id);
+				selected.push({ rank, ordinal: candidate.candidateOrdinal, canonicalId: candidate.canonicalId, score });
+				provisional.push({ packet, candidate, rank, score, lanes });
+			}
+			provisional.sort((a, b) => a.rank - b.rank);
+			const evidence = resolveTopKEvidenceV1({
+				ordinalMap,
+				selected: selected.sort((a, b) => a.rank - b.rank),
+				port: input.sourceFetchPort,
+				maxItems: request.limit,
+			});
+			const qualifiedByOrdinal = new Map(evidence.qualified.map((item) => [item.ordinal, item]));
+			let emittedEvidenceBytes = 0;
+			const hits = provisional.flatMap((item) => {
+				const verified = qualifiedByOrdinal.get(item.candidate.candidateOrdinal);
+				if (!verified || verified.rank !== item.rank || verified.sourceRef !== item.candidate.sourceRef
+					|| verified.sourceRevision !== item.candidate.sourceRevision) return [];
+				const textBytes = Buffer.byteLength(verified.text, 'utf8');
+				if (textBytes > MAX_EVIDENCE_SPAN_BYTES || emittedEvidenceBytes + textBytes > MAX_EVIDENCE_RESPONSE_BYTES) return [];
+				emittedEvidenceBytes += textBytes;
+				return [{
+					id: item.candidate.canonicalId,
+					sourceRef: verified.sourceRef,
+					sourceRevision: verified.sourceRevision,
+					startByte: verified.byteStart,
+					endByte: verified.byteEnd,
+					text: verified.text,
+					spanChecksum: verified.spanChecksum,
+					score: item.score,
+					rank: item.rank,
+					lanes: item.lanes,
+				}];
+			});
+			const qualifiedLanes = [...new Set(hits.flatMap((hit) => hit.lanes))];
+			return {
+				hits,
+				qualifiedLanes,
+				degradedLanes: ['bm42', 'eg2', 'ast_vec', 'graph_snapshot'].filter((lane) => !qualifiedLanes.includes(lane as never)),
+			};
+		},
+	};
+}

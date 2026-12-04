@@ -39,14 +39,14 @@ const INIT_RADIUS = Math.max(GRID_W, GRID_H) / 2;
 const DIM        = 768;
 const REDIS_TTL  = 7 * 24 * 3600; // 7 days
 
-const pgPool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db',
-});
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error('DATABASE_URL_REQUIRED');
+const pgPool = new pg.Pool({ connectionString: DATABASE_URL });
 
 const redis = new Redis({
   host: process.env.REDIS_HOST || '127.0.0.1',
   port: parseInt(process.env.REDIS_PORT || '6379'),
-  password: process.env.REDIS_PASSWORD || 'redis',
+  ...(process.env.REDIS_PASSWORD ? { password: process.env.REDIS_PASSWORD } : {}),
   lazyConnect: true,
   maxRetriesPerRequest: 1,
   enableOfflineQueue: false,

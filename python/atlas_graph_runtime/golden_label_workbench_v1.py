@@ -40,8 +40,17 @@ FROZEN_17_DOMAIN_IDS = (
 )
 
 
+
+def _required_database_url(dsn: str | None) -> str:
+    db_url = dsn or os.getenv("DATABASE_URL")
+    if not db_url:
+        raise ValueError("DATABASE_URL_REQUIRED")
+    return db_url
+
+
 def _sha256_text(text: str) -> str:
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
 
 
 def export_golden_label_queue_v1(
@@ -53,10 +62,7 @@ def export_golden_label_queue_v1(
     """Export a stratified PENDING_HUMAN_REVIEW queue across the 17 taxonomy domains from PG18."""
     import psycopg
 
-    db_url = dsn or os.environ.get(
-        "DATABASE_URL",
-        "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db",
-    )
+    db_url = _required_database_url(dsn)
     rows_out: list[dict[str, Any]] = []
     with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
         with conn.cursor() as cur:
@@ -105,6 +111,7 @@ def export_golden_label_queue_v1(
         "exportedCount": len(rows_out),
         "domainsCovered": len({r["proposedDomain"] for r in rows_out}),
     }
+
 
 
 def validate_and_freeze_golden_corpus_v1(
@@ -161,6 +168,7 @@ def validate_and_freeze_golden_corpus_v1(
         "corpusSha256": corpus_sha256,
         "items": frozen_items,
     }
+
 
 
 def benchmark_jspace_mlp_vs_oracle_v1(frozen_corpus: dict[str, Any]) -> dict[str, Any]:

@@ -442,10 +442,15 @@ const atlasPacketDenseCodeSearchInputSchema = z.object({
 const atlasPacketDenseDocsSearchInputSchema = z.object({
   scope: z.literal('DOCS'),
   query_vector: z.array(z.number().finite()).length(PACKET_DENSE_VECTOR_DIMENSIONS),
+  query_label: z.string().trim().min(2).max(PACKET_SEARCH_TEXT_MAX_CHARS).optional(),
   query_recipe_revision: z.string().trim().min(1).max(256).optional(),
   product: z.string().trim().min(1).max(PACKET_DENSE_FILTER_MAX_CHARS).optional(),
   product_version: z.string().trim().min(1).max(PACKET_DENSE_FILTER_MAX_CHARS).optional(),
   limit: z.number().int().min(1).max(25).default(10).optional(),
+  task_ref: z.object({
+    logical_task_key: z.string().trim().min(1).max(512),
+    task_revision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  }).strict().optional().describe('Optional current open OpenSpec task binding; when supplied, dense candidates are independently read back into a task-bound ACE context.'),
 }).strict();
 
 export const atlasPacketDenseSearchInputSchema = z.union([
@@ -471,6 +476,7 @@ export const atlasPacketDenseSearchAdvertisedSchema = z.object({
   collection: z.enum(['codebase_chunks_768', 'codebase_chunks_768_v2']).optional().describe('CODE: required target Qdrant collection.'),
   query_text: z.string().optional().describe('CODE: exactly one of query_text or query_vector.'),
   query_vector: z.array(z.number()).optional().describe(`${PACKET_DENSE_VECTOR_DIMENSIONS}-D semantic_768 vector. CODE: alternative to query_text. DOCS: required.`),
+  query_label: z.string().optional().describe('DOCS: short human-readable label for the task-bound ACE manifest and verified preview highlighting; it does not change the supplied query vector.'),
   candidate_cap: z.number().optional().describe('CODE: max prefiltered candidates (1-2000, default 500).'),
   dense_limit: z.number().optional().describe('CODE: max dense results (1-50, default 10).'),
   score_threshold: z.number().optional().describe('CODE: minimum score (0-1).'),
@@ -479,4 +485,8 @@ export const atlasPacketDenseSearchAdvertisedSchema = z.object({
   product: z.string().optional().describe('DOCS: product filter.'),
   product_version: z.string().optional().describe('DOCS: product version filter.'),
   limit: z.number().optional().describe('DOCS: max results (1-25, default 10).'),
+  task_ref: z.object({
+    logical_task_key: z.string(),
+    task_revision: z.string(),
+  }).optional().describe('DOCS: optional current open task key and SHA-256 task revision; returns only independently verified, task-bound ACE citations.'),
 }).loose();

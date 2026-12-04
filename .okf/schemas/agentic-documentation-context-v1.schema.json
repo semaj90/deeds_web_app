@@ -16,6 +16,9 @@
     "analysis_lanes",
     "dspy",
     "ace",
+    "task_recommendations",
+    "agent_handoff",
+    "admin_review",
     "gan_validation",
     "outputs",
     "promotion_gates"
@@ -59,21 +62,164 @@
       }
     },
     "capture": { "type": "object", "required": ["discovery", "acquisition", "allowed_domains", "required_provenance", "parsing"] },
-    "chunking": { "type": "object", "required": ["owner", "attach_page_revision_to_every_chunk"] },
-    "indexing": { "type": "object", "required": ["canonical_owner", "admission", "lexical", "dense", "projections"] },
+    "chunking": {
+      "type": "object",
+      "required": ["owner", "attach_page_revision_to_every_chunk", "source_spans"],
+      "properties": {
+        "owner": { "type": "string", "minLength": 1 },
+        "attach_page_revision_to_every_chunk": { "const": true },
+        "preserve_heading_paths": { "const": true },
+        "preserve_code_blocks_and_api_signatures": { "const": true },
+        "chunk_identity": { "const": "content_hash_plus_page_revision_plus_ordinal" },
+        "source_spans": {
+          "type": "object",
+          "required": ["encoding", "offsets", "require_span_sha256", "verify_against_independent_source_readback", "missing_or_stale_span"],
+          "properties": {
+            "encoding": { "const": "UTF-8" },
+            "offsets": { "const": "byte_offsets_half_open" },
+            "require_span_sha256": { "const": true },
+            "verify_against_independent_source_readback": { "const": true },
+            "missing_or_stale_span": { "const": "REFUSE_CITATION" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "indexing": {
+      "type": "object",
+      "required": ["canonical_owner", "admission", "lexical", "dense", "projections"],
+      "properties": {
+        "canonical_owner": { "const": "PostgreSQL_atlas_external_doc_pages_and_atlas_external_doc_chunks" },
+        "admission": { "const": "explicit_external_doc_admission_required" },
+        "lexical": { "type": "string", "minLength": 1 },
+        "dense": {
+          "type": "object",
+          "required": ["representation", "authority", "model_id", "dimensions", "normalization", "require_exact_source_chunk_binding", "optional_until_representation_gate_passes", "missing_or_unadmitted_vectors"],
+          "properties": {
+            "representation": { "const": "semantic_768" },
+            "authority": { "const": "EmbeddingGemma" },
+            "model_id": { "const": "google/embeddinggemma-2" },
+            "dimensions": { "const": 768 },
+            "normalization": { "const": "l2" },
+            "require_exact_source_chunk_binding": { "const": true },
+            "optional_until_representation_gate_passes": { "const": true },
+            "missing_or_unadmitted_vectors": { "const": "mark_dense_coverage_false_and_abstain_from_dense_claims" }
+          },
+          "additionalProperties": false
+        },
+        "projections": { "type": "object", "required": ["qdrant", "valkey", "graph"] }
+      },
+      "additionalProperties": false
+    },
     "analysis_lanes": {
       "type": "object",
-      "required": ["rag", "kag", "dag", "recommendations"],
+      "required": ["rag", "kag", "dag", "recommendations", "clustering", "graph"],
       "properties": {
         "rag": { "type": "object", "required": ["fusion_owner", "raw_hits_to_model"] },
         "kag": { "type": "object", "required": ["relation_status", "identity_from_labels_or_embeddings"] },
         "dag": { "type": "object", "required": ["execution", "direct_store_writes_from_graph_nodes"] },
-        "recommendations": { "type": "object", "required": ["output", "allow_unqualified_abstention", "create_facts_or_ontology_edges"] }
+        "recommendations": { "type": "object", "required": ["output", "allow_unqualified_abstention", "create_facts_or_ontology_edges", "maximum_proposals_per_task", "percentage_semantics"] },
+        "clustering": {
+          "type": "object",
+          "required": ["owner", "input", "assignment_authority", "may_set_task_identity_or_labels", "may_add_retrieval_vote", "cpu_reference", "gpu_challenger", "umap", "cutile_cublas_cutlass"],
+          "properties": {
+            "owner": { "const": "existing_kmeans_and_som_owners" },
+            "input": { "const": "frozen_revision_qualified_semantic_768_matrix" },
+            "assignment_authority": { "const": "PROPOSAL_ONLY" },
+            "may_set_task_identity_or_labels": { "const": false },
+            "may_add_retrieval_vote": { "const": false },
+            "cpu_reference": { "type": "string", "minLength": 1 },
+            "gpu_challenger": { "type": "string", "minLength": 1 },
+            "umap": { "const": "offline_visualization_only" },
+            "cutile_cublas_cutlass": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "graph": {
+          "type": "object",
+          "required": ["source", "pagerank_role", "graph_added_retrieval_vote", "missing_or_stale_snapshot"],
+          "properties": {
+            "source": { "const": "admitted_revision_qualified_graph_snapshot_only" },
+            "pagerank_role": { "type": "string", "minLength": 1 },
+            "graph_added_retrieval_vote": { "const": false },
+            "missing_or_stale_snapshot": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     },
     "dspy": { "type": "object", "required": ["role", "candidate_optimizers", "evaluation", "proposal_contract"] },
-    "ace": { "type": "object", "required": ["input", "required_fields", "manifest_owner", "verify_manifest_checksum_and_evidence_allowlist"] },
+    "ace": {
+      "type": "object",
+      "required": ["input", "required_fields", "manifest_owner", "verify_manifest_checksum_and_evidence_allowlist", "inject_raw_search_or_crawl_results", "citation_binding"],
+      "properties": {
+        "input": { "const": "canonicalized_and_ranked_candidates_only" },
+        "required_fields": { "type": "array", "minItems": 4, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "manifest_owner": { "const": "existing_ContextManifest_contract" },
+        "verify_manifest_checksum_and_evidence_allowlist": { "const": true },
+        "inject_raw_search_or_crawl_results": { "const": false },
+        "citation_binding": {
+          "type": "object",
+          "required": ["preserve_existing_context_manifest_v2", "resolve_source_ref_through_authorized_source_owner", "require_source_revision_and_workspace_revision", "require_exact_utf8_byte_span_and_span_sha256", "independently_read_back_source_bytes", "stale_missing_or_unreadable_source", "citation_is_not_authorization"],
+          "properties": {
+            "preserve_existing_context_manifest_v2": { "const": true },
+            "resolve_source_ref_through_authorized_source_owner": { "const": true },
+            "require_source_revision_and_workspace_revision": { "const": true },
+            "require_exact_utf8_byte_span_and_span_sha256": { "const": true },
+            "independently_read_back_source_bytes": { "const": true },
+            "stale_missing_or_unreadable_source": { "const": "refuse_citation" },
+            "citation_is_not_authorization": { "const": true }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "task_recommendations": {
+      "type": "object",
+      "required": ["task_id_owner", "require_exact_current_task_id", "unresolved_or_ambiguous_task", "score_owner", "preserve_searchruntime_order_for_relevance", "clustering_role", "accepted_label_default", "completion_allowed", "training_export_allowed"],
+      "properties": {
+        "task_id_owner": { "const": "existing_kanban_and_openspec_task_owners" },
+        "require_exact_current_task_id": { "const": true },
+        "unresolved_or_ambiguous_task": { "const": "review_queue_no_dispatch" },
+        "score_owner": { "const": "existing_SearchRuntime_and_recommendation_owners" },
+        "preserve_searchruntime_order_for_relevance": { "const": true },
+        "clustering_role": { "const": "conflict_grouping_hint_only" },
+        "accepted_label_default": { "type": "null" },
+        "completion_allowed": { "const": false },
+        "training_export_allowed": { "const": false }
+      },
+      "additionalProperties": false
+    },
+    "agent_handoff": {
+      "type": "object",
+      "required": ["acp", "a2a", "mcp", "lease_or_grant_minting_by_model", "allowed_move_examples", "output"],
+      "properties": {
+        "acp": { "type": "string", "minLength": 1 },
+        "a2a": { "type": "string", "minLength": 1 },
+        "mcp": { "type": "string", "minLength": 1 },
+        "lease_or_grant_minting_by_model": { "const": false },
+        "allowed_move_examples": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "output": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "admin_review": {
+      "type": "object",
+      "required": ["page", "show_domain_and_topic_as_advisory", "show_top_k", "source_links", "highlight_only_independently_verified_source_spans", "label_percentages_as_score_shares_not_confidence", "display_signal_degradation_and_snapshot_revisions"],
+      "properties": {
+        "page": { "type": "string", "minLength": 1 },
+        "show_domain_and_topic_as_advisory": { "const": true },
+        "show_top_k": { "const": 10 },
+        "source_links": { "const": "resolve_source_ref_through_authorized_route" },
+        "highlight_only_independently_verified_source_spans": { "const": true },
+        "label_percentages_as_score_shares_not_confidence": { "const": true },
+        "display_signal_degradation_and_snapshot_revisions": { "const": true }
+      },
+      "additionalProperties": false
+    },
     "gan_validation": {
       "type": "object",
       "required": ["observation_owner", "mcp_adapter", "status_vocabulary", "proof_gates", "raw_hits_to_model", "mutation_authority"],
@@ -90,7 +236,21 @@
       },
       "additionalProperties": false
     },
-    "outputs": { "type": "object", "required": ["datastore_writes", "embedding_calls", "graph_writes"] },
+    "outputs": {
+      "type": "object",
+      "required": ["local_reference_export", "datastore_writes", "embedding_calls", "graph_writes", "recommendation_authority", "indexing_owner", "training_data_owner", "unreviewed_recommendations_to_training"],
+      "properties": {
+        "local_reference_export": { "type": "string", "minLength": 1 },
+        "datastore_writes": { "const": false },
+        "embedding_calls": { "const": 0 },
+        "graph_writes": { "const": 0 },
+        "recommendation_authority": { "const": "none" },
+        "indexing_owner": { "type": "string", "minLength": 1 },
+        "training_data_owner": { "type": "string", "minLength": 1 },
+        "unreviewed_recommendations_to_training": { "const": false }
+      },
+      "additionalProperties": false
+    },
     "promotion_gates": { "type": "array", "minItems": 1, "items": { "type": "string" } }
   },
   "additionalProperties": false

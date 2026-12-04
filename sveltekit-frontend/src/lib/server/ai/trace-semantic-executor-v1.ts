@@ -139,19 +139,28 @@ export async function executeTraceSemanticV1(
     );
     if (validationError) return blocked(`CUVS_FALLBACK_${validationError}`);
 
-    const receipt = await input.cuvsExact({
-      query: {
-        vector: input.queryVector,
-        representationId: 'semantic_768',
-        representationRevision: input.semanticRepresentationRevision,
-      },
-      corpus: cohort.map((row) => ({
-        packetKey: row.packetKey,
-        sourceRevision: row.sourceRevision,
-        vector: row.vector,
-      })),
-      topK: Math.min(input.topK, cohort.length),
-    });
+    let receipt: AtlasSemantic768ExactReceiptV1;
+    try {
+      receipt = await input.cuvsExact({
+        query: {
+          vector: input.queryVector,
+          representationId: 'semantic_768',
+          representationRevision: input.semanticRepresentationRevision,
+        },
+        corpus: cohort.map((row) => ({
+          packetKey: row.packetKey,
+          sourceRevision: row.sourceRevision,
+          vector: row.vector,
+        })),
+        topK: Math.min(input.topK, cohort.length),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (/ATLAS_SEMANTIC768_HTTP_404|ATLAS_SEMANTIC768_ROUTE_UNAVAILABLE/.test(message)) {
+        return blocked('CUVS_FALLBACK_EXECUTOR_ROUTE_UNAVAILABLE');
+      }
+      return blocked('CUVS_FALLBACK_EXECUTOR_FAILED');
+    }
     return {
       status: 'READY', logicalLane: 'semantic', voteKey: 'semantic', voteCount: 1,
       executor: 'CUVS_EXACT',

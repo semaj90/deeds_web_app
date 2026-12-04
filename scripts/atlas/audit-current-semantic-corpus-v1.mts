@@ -4,7 +4,7 @@
  *
  * Read-only semantic_768 representation admission over the current
  * CandidateOrdinalMap. This gate is intentionally independent from QRELS:
- * it proves which existing content_embedding rows can be bound to current
+ * it proves which existing content_embedding_768 rows can be bound to current
  * canonical chunk/source/workspace identity and sealed into a deterministic
  * representation revision. Human relevance judgments remain a later quality
  * promotion gate.
@@ -149,8 +149,8 @@ async function main(): Promise<void> {
         c.content::text AS content,
         c.embedding_model::text AS embedding_model,
         (to_jsonb(c)->>'embedding_version')::text AS embedding_version,
-        c.content_embedding::text AS vector_text,
-        vector_dims(c.content_embedding::vector)::int AS dims
+        c.content_embedding_768::text AS vector_text,
+        vector_dims(c.content_embedding_768::vector)::int AS dims
       FROM requested r
       JOIN public.atlas_packet_chunk_lineage l
         ON l.canonical_chunk_id::text = r."canonicalId"
@@ -165,7 +165,7 @@ async function main(): Promise<void> {
       JOIN public.codebase_chunk_index c
         ON c.id = l.chunk_row_id
        AND c.relative_path::text = l.source_ref::text
-      WHERE c.content_embedding IS NOT NULL
+      WHERE c.content_embedding_768 IS NOT NULL
       ORDER BY r."candidateOrdinal", c.id
     `, [JSON.stringify(requested), ordinalMap.workspaceRevision]);
     rows = result.rows;
@@ -212,7 +212,7 @@ async function main(): Promise<void> {
         evidenceRefs: [
           `postgres:atlas_packet_chunk_lineage:${row.chunk_row_id}:${row.canonical_id}`,
           `postgres:atlas_workspace_source_bindings:${row.source_ref}:${row.source_revision}:${row.workspace_revision}`,
-          `postgres:codebase_chunk_index:${row.chunk_row_id}:content_embedding`,
+          `postgres:codebase_chunk_index:${row.chunk_row_id}:content_embedding_768`,
         ],
       }));
       seenOrdinals.add(row.candidate_ordinal);
@@ -254,7 +254,6 @@ async function main(): Promise<void> {
   const manifest = buildSemanticCorpusManifestV1({
     ordinalMap,
     members,
-    modelProvenanceStatus: 'UNRESOLVED',
   });
   const boundMap = bindSemanticCorpusToOrdinalMapV1({
     ordinalMap,

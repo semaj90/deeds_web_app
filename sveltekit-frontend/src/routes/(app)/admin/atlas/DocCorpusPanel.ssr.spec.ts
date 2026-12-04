@@ -89,23 +89,26 @@ describe('DocCorpusPanel SSR (no client hydration)', () => {
 		query: 'hnsw.iterative_scan', mode: 'POSTGRES_FTS', postgresNote: null, filters: { product: 'pgvector', productVersion: 'CURRENT_UPSTREAM@2026-09-23' },
 		hits: [{ provider: 'pgvector', title: 'GitHub - pgvector/pgvector', sourceId: 'pgvector', url: 'https://github.com/pgvector/pgvector', product: 'pgvector', productVersion: 'CURRENT_UPSTREAM@2026-09-23', authorityClass: 'OFFICIAL',
 			revision: 'sha256:pagerevision0000000000', excerpt: 'SET «hnsw.iterative_scan» = strict_order;', badge: 'CANONICAL_POSTGRES', sourceClass: 'CANONICAL', pageId: 'aaaaaaaa-1111-2222-3333-444444444444',
-			chunkId: 'doc:pgvector:f9a6c0eb36814b08:12', chunkEvidenceRevision: 'sha256:chunkevidence1234567890abcdef', headingPath: ['Iterative Index Scans', 'HNSW'] }]
+			chunkId: 'doc:pgvector:f9a6c0eb36814b08:12', chunkEvidenceRevision: 'sha256:chunkevidence1234567890abcdef', headingPath: ['Iterative Index Scans', 'HNSW'], domainClass: 'retrieval', domainTags: ['vector-search', 'indexing'] }]
 	};
 
-	it('renders canonical Postgres hits with CANONICAL class, version and chunk/evidence provenance (server-side)', () => {
+	it('renders canonical Postgres hits with provenance and keeps FTS excerpts as plain previews', () => {
 		const { body } = render(DocCorpusPanel, { props: { snapshot, search: canonicalSearch, query: 'hnsw.iterative_scan', product: 'pgvector', version: 'CURRENT_UPSTREAM@2026-09-23' } });
 		expect(body).toContain('data-source-class="CANONICAL"');
 		expect(body).toContain('SOURCE CANONICAL');
 		expect(body).toContain('POSTGRES_FTS');
 		expect(body).toContain('pgvector / pgvector @ CURRENT_UPSTREAM@2026-09-23');
 		expect(body).toContain('docs-hit-provenance');
+		expect(body).toContain('Advisory metadata only · topic: Iterative Index Scans › HNSW · domain: retrieval · tags: vector-search, indexing');
 		expect(body).toContain('doc:pgvector:f9a6c0eb36814b08:12');
 		expect(body).toContain('sha256:chunkevidenc…');
 		expect(body).toContain('Iterative Index Scans › HNSW');
 		expect(body).toContain('name="docprod"');
 		expect(body).toContain('name="docver"');
 		expect(body).toContain('filter pgvector @ CURRENT_UPSTREAM@2026-09-23');
-		expect(body).toContain('<mark class="bg-[#8a7135] text-[#fff4ca]">hnsw.iterative_scan</mark>');
+		expect(body).toContain('Search excerpt preview');
+		expect(body).toContain('SET hnsw.iterative_scan = strict_order;');
+		expect(body).not.toContain('<mark');
 		expect(body).not.toContain('«hnsw.iterative_scan»');
 		expect(body).not.toContain('NONCANONICAL');
 	});
@@ -127,11 +130,18 @@ describe('DocCorpusPanel SSR (no client hydration)', () => {
 
 	it('shows verified citation byte coordinates without claiming an ACE packet', () => {
 		const withCitation: DocSearchResult = { ...canonicalSearch, citationReadback: {
-			status: 'VERIFIED', blockers: [], citations: [{ chunkId: canonicalSearch.hits[0]!.chunkId!, sourceRevision: 'sha256:page', chunkEvidenceRevision: 'sha256:chunk', startByte: 12, endByte: 38, chunkChecksum: 'a'.repeat(64) }]
+			status: 'VERIFIED', blockers: [], citations: [{
+				chunkId: canonicalSearch.hits[0]!.chunkId!, sourceRevision: 'sha256:page', chunkEvidenceRevision: 'sha256:chunk',
+				startByte: 12, endByte: 38, chunkChecksum: 'a'.repeat(64), verifiedPreview: 'before hnsw after',
+				previewSourceByteStart: 12, previewSourceByteEnd: 29,
+				highlightRanges: [{ startChar: 7, endChar: 11, startByte: 19, endByte: 23 }],
+			}]
 		} };
 		const { body } = render(DocCorpusPanel, { props: { snapshot, search: withCitation, query: 'hnsw' } });
 		expect(body).toContain('Verified chunk span: bytes 12–38');
+		expect(body).toContain('Verified source excerpt · bytes 12–29');
 		expect(body).toContain('docs-verified-citation');
+		expect(body).toContain('<mark class="bg-[#8a7135] text-[#fff4ca]" data-testid="docs-verified-highlight">hnsw</mark>');
 		expect(body).not.toContain('ACE packet');
 	});
 

@@ -19,6 +19,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -275,6 +276,12 @@ class PipelineManifest:
     kmeans_clusters: int
     som_rows: int
     som_columns: int
+    # Direct construction is still used by legacy tests and offline callers;
+    # manifest loading always supplies the validated backend and prompt names.
+    embedding_backend: str = "LLAMA_SERVER_LEGACY"
+    embedding_document_prompt: str = "Document"
+    embedding_query_prompt: str = "Retrieval-query"
+    embedding_batch_size: int = 32
 
 
 def _recrawl_source_key(source: SourceConfig) -> tuple[str, str, str | None, tuple[str, ...]]:
@@ -535,7 +542,137 @@ def load_manifest(path: str | Path) -> PipelineManifest:
         kmeans_clusters=validated.features.kmeans_clusters,
         som_rows=validated.features.som.rows,
         som_columns=validated.features.som.columns,
+        embedding_backend=validated.embedding.backend,
+        embedding_document_prompt=validated.embedding.document_prompt,
+        embedding_query_prompt=validated.embedding.query_prompt,
+        embedding_batch_size=validated.embedding.batch_size,
     )
+
+
+def _embed_manifest_texts_v1(
+    manifest: PipelineManifest,
+    texts: Sequence[str],
+    *,
+    purpose: str,
+    maximum_chars: int = 1600,
+) -> tuple[np.ndarray, Json]:
+    """Embed a bounded document/query batch using its manifest-pinned owner.
+
+    EG2 requests use the existing :8094 ONNX adapter and its task-specific
+    prompts. The legacy llama-server route remains available only to manifests
+    that explicitly validate as LLAMA_SERVER_LEGACY.
+    """
+    if purpose not in {"document", "query"}:
+        raise ValueError("EMBEDDING_PURPOSE_INVALID")
+    if not texts:
+        raise ValueError("EMBEDDING_TEXTS_REQUIRED")
+    if maximum_chars < 1:
+        raise ValueError("EMBEDDING_MAXIMUM_CHARS_INVALID")
+    if manifest.embedding_backend == "LLAMA_SERVER_LEGACY":
+        vectors = np.asarray(embed_llama_server_768(
+            texts,
+            base_url=manifest.embedding_url,
+            model=manifest.embedding_model,
+            max_chars_per_request=maximum_chars,
+        ), dtype=np.float32)
+        if vectors.shape != (len(texts), 768) or not np.isfinite(vectors).all():
+            raise ValueError("LEGACY_EMBEDDING_OUTPUT_INVALID")
+        return vectors, {
+            "backend": "LLAMA_SERVER_LEGACY",
+            "model": manifest.embedding_model,
+            "prompt_name": None,
+            "profile": "legacy-768",
+            "dimensions": 768,
+            "rows": len(texts),
+            "batches": 1,
+            "input_text_sha256": _sha(_stable(list(texts))),
+        }
+    if manifest.embedding_backend != "EG2_ONNX":
+        raise ValueError("EMBEDDING_BACKEND_UNSUPPORTED")
+
+    from atlas_graph_runtime.eg2_onnx_adapter_v1 import Eg2OnnxClientV1, load_task_prompts
+
+    prompt_name = (
+        manifest.embedding_document_prompt if purpose == "document" else manifest.embedding_query_prompt
+    )
+    if prompt_name not in load_task_prompts():
+        raise ValueError(f"EG2_PROMPT_NOT_IN_MODEL_CONFIG:{prompt_name}")
+    if any(len(text) > maximum_chars for text in texts):
+        raise ValueError("EG2_INPUT_TEXT_EXCEEDS_CONFIGURED_LIMIT")
+    batch_size = manifest.embedding_batch_size
+    if not 1 <= batch_size <= 128:
+        raise ValueError("EG2_BATCH_SIZE_OUT_OF_RANGE")
+    client = Eg2OnnxClientV1(base_url=manifest.embedding_url)
+    health = client.health()
+    if health.get("status") != "ok" or health.get("model_id") != manifest.embedding_model:
+        raise ValueError("EG2_HEALTH_IDENTITY_NOT_READY")
+    artifact_digest = health.get("artifact_manifest_sha256")
+    tokenizer_digest = (health.get("artifacts") or {}).get("tokenizer_sha256")
+    instance_id = health.get("instance_id")
+    if not isinstance(artifact_digest, str) or re.fullmatch(r"[0-9a-f]{64}", artifact_digest) is None:
+        raise ValueError("EG2_HEALTH_ARTIFACT_FINGERPRINT_MISSING")
+    if not isinstance(tokenizer_digest, str) or re.fullmatch(r"[0-9a-f]{64}", tokenizer_digest) is None:
+        raise ValueError("EG2_HEALTH_TOKENIZER_FINGERPRINT_MISSING")
+    if not isinstance(instance_id, str) or not instance_id.strip():
+        raise ValueError("EG2_HEALTH_INSTANCE_ID_MISSING")
+    batches: list[np.ndarray] = []
+    profile: str | None = None
+    providers: tuple[str, ...] | None = None
+    for start in range(0, len(texts), batch_size):
+        batch = texts[start : start + batch_size]
+        result = client.embed(
+            batch,
+            dim=768,
+            task_prompt_name=prompt_name,
+            require_normalized=True,
+            expected_artifact_manifest_sha256=artifact_digest,
+            expected_instance_id=instance_id,
+        )
+        if result.schema != "atlas.eg2-onnx-embed.v1":
+            raise ValueError("EG2_RESULT_SCHEMA_MISMATCH")
+        if result.model_id != manifest.embedding_model:
+            raise ValueError("EG2_MODEL_ID_MISMATCH")
+        if result.dimensions != 768 or len(result.vectors) != len(batch):
+            raise ValueError("EG2_RESULT_SHAPE_MISMATCH")
+        if result.encoder_profile != "eg2-onnx-q8-mrl-768":
+            raise ValueError("EG2_ENCODER_PROFILE_MISMATCH")
+        if not result.all_finite or not result.all_normalized:
+            raise ValueError("EG2_RESULT_NUMERICAL_QUALIFICATION_FAILED")
+        if result.artifact_manifest_sha256 != artifact_digest or result.tokenizer_sha256 != tokenizer_digest:
+            raise ValueError("EG2_ARTIFACT_FINGERPRINT_CHANGED")
+        if result.instance_id != instance_id or result.truncated_count != 0:
+            raise ValueError("EG2_WORKER_OR_TRUNCATION_MISMATCH")
+        matrix = np.asarray(result.vectors, dtype=np.float32)
+        if matrix.shape != (len(batch), 768) or not np.isfinite(matrix).all():
+            raise ValueError("EG2_RESULT_ARRAY_INVALID")
+        norms = np.linalg.norm(matrix, axis=1)
+        if not np.allclose(norms, 1.0, atol=1e-2, rtol=0.0):
+            raise ValueError("EG2_RESULT_NORMALIZATION_FAILED")
+        batches.append(matrix)
+        if profile is None:
+            profile = result.encoder_profile
+        elif result.encoder_profile != profile:
+            raise ValueError("EG2_ENCODER_PROFILE_CHANGED_WITHIN_BATCH")
+        if providers is None:
+            providers = result.execution_providers
+        elif result.execution_providers != providers:
+            raise ValueError("EG2_EXECUTION_PROVIDER_CHANGED_WITHIN_BATCH")
+    combined = np.concatenate(batches, axis=0)
+    return combined, {
+        "backend": "EG2_ONNX",
+        "model": manifest.embedding_model,
+        "prompt_name": prompt_name,
+        "profile": profile,
+        "dimensions": 768,
+        "rows": len(texts),
+        "batches": len(batches),
+        "normalized": True,
+        "input_text_sha256": _sha(_stable(list(texts))),
+        "artifact_manifest_sha256": artifact_digest,
+        "tokenizer_sha256": tokenizer_digest,
+        "worker_instance_id": instance_id,
+        "execution_providers": list(providers or ()),
+    }
 
 
 def read_ldr_export_urls(path: str | Path, *, allowed_domains: Sequence[str]) -> tuple[str, ...]:
@@ -919,6 +1056,7 @@ def build_qdrant_points(
     *,
     feature_rows: Mapping[str, Mapping[str, Any]],
     producer_revision: str,
+    embedding_recipe: Mapping[str, Any] | None = None,
 ) -> list[Json]:
     points = qdrant_points(
         chunks,
@@ -931,6 +1069,8 @@ def build_qdrant_points(
         point["payload"]["qdrant_point_id"] = point["id"]
         point["payload"]["qdrant_point_id_is_canonical"] = False
         point["payload"].setdefault("language", "en")
+        if embedding_recipe is not None:
+            point["payload"]["embedding_recipe"] = dict(embedding_recipe)
         coordinate = chunk.doc_coordinate
         if coordinate is not None:
             coordinate_payload = (
@@ -1092,6 +1232,7 @@ def qdrant_smoke_query(
     points = result.get("points") if isinstance(result, dict) else None
     if not isinstance(points, list):
         points = result if isinstance(result, list) else []
+    proposal_hits = _external_doc_proposal_hits_v1(points)
     return {
         "schema": "atlas.external-doc-retrieval-smoke-receipt.v1",
         "collection": manifest.qdrant_collection,
@@ -1109,10 +1250,68 @@ def qdrant_smoke_query(
         },
         "result_count": len(points),
         "result_ids": [str(point.get("id")) for point in points if isinstance(point, dict)],
+        "proposal_hits": proposal_hits,
+        "proposal_only": True,
         "response_checksum": _sha(_stable(response)),
         "canonical_authority": False,
         "writes_performed": False,
     }
+
+
+def _external_doc_proposal_hits_v1(points: Sequence[Any]) -> list[Json]:
+    """Validate and expose indexed Qdrant hit identity without claiming source authority.
+
+    The chunk checksum and byte span prove consistency with the stored payload
+    only. Independent source-page readback remains the citation authority.
+    """
+    hits: list[Json] = []
+    for rank, point in enumerate(points, start=1):
+        if not isinstance(point, Mapping):
+            raise ValueError(f"QDRANT_PROPOSAL_POINT_INVALID:{rank}")
+        payload = point.get("payload")
+        if not isinstance(payload, Mapping):
+            raise ValueError(f"QDRANT_PROPOSAL_PAYLOAD_MISSING:{rank}")
+        score = point.get("score")
+        if isinstance(score, bool) or not isinstance(score, (int, float)) or not math.isfinite(float(score)):
+            raise ValueError(f"QDRANT_PROPOSAL_SCORE_INVALID:{rank}")
+        text = payload.get("text")
+        start_byte = payload.get("start_byte")
+        end_byte = payload.get("end_byte")
+        if not isinstance(text, str) or not text:
+            raise ValueError(f"QDRANT_PROPOSAL_TEXT_MISSING:{rank}")
+        if type(start_byte) is not int or type(end_byte) is not int or start_byte < 0 or end_byte <= start_byte:
+            raise ValueError(f"QDRANT_PROPOSAL_BYTE_SPAN_INVALID:{rank}")
+        if len(text.encode("utf-8")) != end_byte - start_byte:
+            raise ValueError(f"QDRANT_PROPOSAL_BYTE_LENGTH_MISMATCH:{rank}")
+        chunk_checksum = payload.get("chunk_checksum")
+        if not isinstance(chunk_checksum, str) or chunk_checksum != _sha(text):
+            raise ValueError(f"QDRANT_PROPOSAL_CHUNK_CHECKSUM_MISMATCH:{rank}")
+        source_url = payload.get("source_url")
+        parsed_url = urlparse(source_url) if isinstance(source_url, str) else None
+        if parsed_url is None or parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+            raise ValueError(f"QDRANT_PROPOSAL_SOURCE_URL_INVALID:{rank}")
+        required = ("chunk_id", "source_id", "source_revision", "document_checksum")
+        if any(not isinstance(payload.get(key), str) or not payload[key].strip() for key in required):
+            raise ValueError(f"QDRANT_PROPOSAL_IDENTITY_INCOMPLETE:{rank}")
+        point_id = point.get("id")
+        if not isinstance(point_id, (str, int)) or isinstance(point_id, bool):
+            raise ValueError(f"QDRANT_PROJECTION_POINT_ID_INVALID:{rank}")
+        hits.append({
+            "rank": rank,
+            "score": float(score),
+            "projection_point_id": str(point_id),
+            "chunk_id": payload["chunk_id"],
+            "source_id": payload["source_id"],
+            "source_revision": payload["source_revision"],
+            "source_url": source_url,
+            "document_checksum": payload["document_checksum"],
+            "chunk_checksum": chunk_checksum,
+            "source_byte_span": {"start": start_byte, "end": end_byte},
+            "text": text,
+            "authority": "PROPOSAL_ONLY",
+            "evidence_qualification": "INDEX_PAYLOAD_ONLY",
+        })
+    return hits
 
 
 def qdrant_query_only(
@@ -1129,12 +1328,10 @@ def qdrant_query_only(
     normalized_query = query.strip()
     if not normalized_query:
         raise ValueError("QUERY_REQUIRED")
-    embedding = embed_llama_server_768(
-        [normalized_query],
-        base_url=manifest.embedding_url,
-        model=manifest.embedding_model,
-        max_chars_per_request=maximum_chars,
-    )[0]
+    query_vectors, embedding_recipe = _embed_manifest_texts_v1(
+        manifest, [normalized_query], purpose="query", maximum_chars=maximum_chars,
+    )
+    embedding = query_vectors[0]
     result = qdrant_smoke_query(
         manifest,
         embedding,
@@ -1148,6 +1345,9 @@ def qdrant_query_only(
         "status": "EXECUTED_READ_ONLY",
         "query_sha256": _sha(normalized_query),
         "embedding_model": manifest.embedding_model,
+        "embedding_backend": embedding_recipe["backend"],
+        "embedding_prompt_name": embedding_recipe["prompt_name"],
+        "embedding_recipe": embedding_recipe,
         "embedding_dimension": int(embedding.shape[0]),
         "embedding_sha256": _sha(np.ascontiguousarray(embedding, dtype=np.float32).tobytes()),
         "retrieval": result,
@@ -1511,11 +1711,8 @@ def run_pipeline(
         _write_utf8(receipt_path, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
         return receipt
 
-    embeddings = embed_llama_server_768(
-        [chunk.text for chunk in all_chunks],
-        base_url=manifest.embedding_url,
-        model=manifest.embedding_model,
-        max_chars_per_request=maximum_chars,
+    embeddings, embedding_recipe = _embed_manifest_texts_v1(
+        manifest, [chunk.text for chunk in all_chunks], purpose="document", maximum_chars=maximum_chars,
     )
     page_features, pagerank_receipt = compute_page_rank_features(all_pages, all_chunks)
     low_rank_features, low_rank_receipt = compute_low_rank_features(embeddings, all_chunks, rank=manifest.low_rank)
@@ -1535,6 +1732,7 @@ def run_pipeline(
         embeddings,
         feature_rows=features,
         producer_revision=manifest.producer_revision,
+        embedding_recipe=embedding_recipe,
     )
 
     qdrant_receipts: Json = {"write": False}
@@ -1547,12 +1745,10 @@ def run_pipeline(
 
     smoke_receipt = None
     if smoke_query:
-        query_embedding = embed_llama_server_768(
-            [smoke_query],
-            base_url=manifest.embedding_url,
-            model=manifest.embedding_model,
-            max_chars_per_request=maximum_chars,
-        )[0]
+        query_vectors, query_embedding_recipe = _embed_manifest_texts_v1(
+            manifest, [smoke_query], purpose="query", maximum_chars=maximum_chars,
+        )
+        query_embedding = query_vectors[0]
         smoke_receipt = qdrant_smoke_query(
             manifest,
             query_embedding,
@@ -1573,6 +1769,7 @@ def run_pipeline(
         "chunk_count": len(all_chunks),
         "embedding_shape": list(embeddings.shape),
         "embedding_checksum": _sha(np.ascontiguousarray(embeddings).tobytes()),
+        "embedding_recipe": embedding_recipe,
         "pagerank_receipt": pagerank_receipt,
         "low_rank_receipt": low_rank_receipt,
         "cluster_receipt": cluster_receipt,
@@ -1580,6 +1777,8 @@ def run_pipeline(
         "smoke": smoke_receipt,
         "canonical_authority": False,
     }
+    if smoke_query:
+        receipt["smoke_embedding_recipe"] = query_embedding_recipe
     if recrawl_plan is not None:
         receipt["recrawl_delta"] = recrawl_plan
     receipt["receipt_checksum"] = _sha(_stable(receipt))
@@ -1600,7 +1799,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--oak-review", action="store_true", help="Query the explicitly supplied read-only OAK sidecar for review suggestions and existing ontology relations")
     parser.add_argument("--oak-sidecar-url", help="Explicit base URL for the read-only OAK sidecar; required with --oak-review")
     parser.add_argument("--clusters", action="store_true", help="Run existing cuVS KMeans + deterministic SOM stages")
-    parser.add_argument("--write-qdrant", action="store_true", help="Create payload indexes and upsert external_programming_docs_768")
+    parser.add_argument("--write-qdrant", action="store_true", help="Create payload indexes and upsert the manifest-selected derived collection")
     parser.add_argument("--smoke-query")
     parser.add_argument("--query-only", action="store_true", help="Run one read-only filtered Qdrant query without crawling or writing the collection; requires --smoke-query")
     parser.add_argument("--smoke-provider")

@@ -791,6 +791,8 @@ export function rankCandidates(
 ): RankedCandidate[] {
   const combined = combineRRFLanes(buildRrfLaneMap(qdrantHits, turboVecHits, rgLexicalHits));
   const qdrantById = new Map(qdrantHits.map((hit) => [hit.id, hit]));
+  const qdrantRankById = new Map(qdrantHits.map((hit, index) => [hit.id, index + 1]));
+  const turboVecRankById = new Map(turboVecHits.map((hit) => [hit.id, hit.rank]));
 
   return combined
     .map((result) => {
@@ -865,8 +867,8 @@ export function rankCandidates(
         kind: pgData.kind,
         rg_matches: breakdown.has('lexical') ? 1 : 0,
         ranks: {
-          qdrant_dense: breakdown.get('dense_vector'),
-          turbovec: breakdown.get('turbovec'),
+          qdrant_dense: qdrantRankById.get(result.id),
+          turbovec: turboVecRankById.get(result.id),
           rg_lexical: breakdown.get('lexical')
         }
       } satisfies RankedCandidate;

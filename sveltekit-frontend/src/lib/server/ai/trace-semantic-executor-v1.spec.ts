@@ -52,6 +52,28 @@ describe('TRACE semantic executor', () => {
     expect(result).toMatchObject({ status: 'BLOCKED', executor: null, writesPerformed: false, reason: 'CUVS_FALLBACK_COHORT_WORKSPACE_REVISION_MISMATCH' });
   });
 
+  it('blocks when no qualified EG2 cohort is available and never calls cuVS', async () => {
+    const result = await executeTraceSemanticV1({
+      admittedWorkspaceRevision: revision, queryVector: vector, topK: 1,
+      semanticRepresentationRevision: 'semantic-768-test-v1',
+      qdrantSearch: async () => { throw new Error('qdrant unavailable'); },
+      loadCohort: async () => [],
+      cuvsExact: async () => { throw new Error('must not execute without a qualified cohort'); },
+    });
+    expect(result).toMatchObject({ status: 'BLOCKED', executor: null, fallbackUsed: false, hits: [], writesPerformed: false, reason: 'CUVS_FALLBACK_CURRENT_SEMANTIC_COHORT_EMPTY' });
+  });
+
+  it('blocks duplicate packet/source identities before calling cuVS', async () => {
+    const result = await executeTraceSemanticV1({
+      admittedWorkspaceRevision: revision, queryVector: vector, topK: 1,
+      semanticRepresentationRevision: 'semantic-768-test-v1',
+      qdrantSearch: async () => { throw new Error('qdrant unavailable'); },
+      loadCohort: async () => [cohort[0]!, cohort[0]!],
+      cuvsExact: async () => { throw new Error('must not execute with duplicate cohort identity'); },
+    });
+    expect(result).toMatchObject({ status: 'BLOCKED', executor: null, writesPerformed: false, reason: 'CUVS_FALLBACK_COHORT_DUPLICATE_PACKET_SOURCE_REVISION' });
+  });
+
   it('blocks malformed fallback queries before loading a cohort', async () => {
     const result = await executeTraceSemanticV1({
       admittedWorkspaceRevision: revision, queryVector: [Number.NaN], topK: 1,
@@ -88,5 +110,20 @@ describe('TRACE semantic executor', () => {
       });
       expect(result).toMatchObject({ status: 'BLOCKED', reason, writesPerformed: false });
     }
+  });
+
+  it('returns a typed blocker when the configured legacy executor route is absent', async () => {
+    const result = await executeTraceSemanticV1({
+      admittedWorkspaceRevision: revision, queryVector: vector, topK: 1,
+      semanticRepresentationRevision: 'semantic-768-test-v1',
+      qdrantSearch: async () => { throw new Error('qdrant unavailable'); },
+      loadCohort: async () => cohort,
+      cuvsExact: async () => { throw new Error('ATLAS_SEMANTIC768_HTTP_404: route missing'); },
+    });
+
+    expect(result).toMatchObject({
+      status: 'BLOCKED', executor: null, fallbackUsed: false, hits: [],
+      reason: 'CUVS_FALLBACK_EXECUTOR_ROUTE_UNAVAILABLE', writesPerformed: false,
+    });
   });
 });
