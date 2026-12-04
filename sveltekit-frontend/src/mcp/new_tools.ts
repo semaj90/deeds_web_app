@@ -6,11 +6,204 @@ import { traceRerank } from '../lib/server/ai/trace-reranker.js';
 import { lookupWikiNotes } from '../lib/server/graph/graph-intel.js';
 import { archiveSynthesisMemory } from '../lib/server/indexer/synthesis-memory-archiver.js';
 import { generateEmbedding } from '../lib/server/grpc/embedding-client.js';
+import { formatEmbeddingGemmaInputV1 } from '../lib/server/atlas/embedding/embeddinggemma-task-representation-v1.js';
 import { buildFeaturePrefetchContext } from './context-prefetch.js';
 import type { FeaturePrefetchContextResult } from './context-prefetch.js';
 import { DispatcherMiddleware } from './dispatcher-middleware.js';
 import { generateSessionId, createToolWithDispatcher } from './dispatcher-tool-integration.js';
 import { atlasContextInputSchema, atlasGetChunkInputSchema, serializeBoundedReadResult, traceSearchInputSchema } from './read-tool-bounds.js';
+import { EG2_MRL_COLLECTION_V1, resolveEg2MrlProjectionBinding } from '../lib/server/representations/representation-registry-service.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import {
+  recipeFromCompileReceiptV1,
+  validateGpuLeaseV1,
+  validateWorkerHealthV1,
+} from '../../../scripts/atlas/lib/eg2-reembed-batch-v1.mjs';
+
+export function l2NormalizePrefixV1(vec: readonly number[], dim: number): number[] | null {
+  if (vec.length < dim) return null;
+  const slice = vec.slice(0, dim);
+  let sumSq = 0;
+  for (let i = 0; i < slice.length; i++) sumSq += slice[i] * slice[i];
+  const norm = Math.sqrt(sumSq);
+  if (!Number.isFinite(norm) || norm <= 0) return null;
+  return slice.map((v) => v / norm);
+}
+
+export type AtlasQueryEg2GateResultV1 =
+  | { mode: 'legacy_semantic_768'; ok: true }
+  | { mode: 'eg2_768'; ok: true; projectionRevision: string }
+  | { mode: 'eg2_768'; ok: false; error: 'EG2_WORKSPACE_AND_REPRESENTATION_REQUIRED' | 'EG2_MRL_PROJECTION_BINDING_MISSING' | 'EG2_MRL_PROJECTION_REGISTRY_UNAVAILABLE' };
+
+export async function evaluateAtlasQueryEg2GateV1(
+  input: {
+    representationId?: 'semantic_768' | 'eg2_768';
+    admittedWorkspaceRevision?: string;
+    semanticRepresentationRevision?: string;
+  },
+  resolveBinding: typeof resolveEg2MrlProjectionBinding = resolveEg2MrlProjectionBinding,
+): Promise<AtlasQueryEg2GateResultV1> {
+  if (input.representationId !== 'eg2_768') {
+    return { mode: 'legacy_semantic_768', ok: true };
+  }
+  const workspaceRevision = input.admittedWorkspaceRevision?.trim();
+  const representationId = input.semanticRepresentationRevision?.trim();
+  if (!workspaceRevision || !representationId) {
+    return { mode: 'eg2_768', ok: false, error: 'EG2_WORKSPACE_AND_REPRESENTATION_REQUIRED' };
+  }
+  try {
+    const binding = await resolveBinding({
+      workspaceRevision,
+      representationId,
+      representationRevision: 1,
+      embeddingModelId: 'google/embeddinggemma-2',
+      embeddingModelRevision: 'embeddinggemma2.corpus-document.path-title-512.v1',
+    });
+    if (!binding) {
+      return { mode: 'eg2_768', ok: false, error: 'EG2_MRL_PROJECTION_BINDING_MISSING' };
+    }
+    return { mode: 'eg2_768', ok: true, projectionRevision: binding.projectionRevision };
+  } catch {
+    return { mode: 'eg2_768', ok: false, error: 'EG2_MRL_PROJECTION_REGISTRY_UNAVAILABLE' };
+  }
+}
+
+export async function encodeEg2QueryVectorV1(
+  query: string,
+  options?: {
+    embedUrl?: string;
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    admission?: {
+      expectedOwner: string;
+      expectedModelId: string;
+      expectedArtifactManifestSha256: string;
+      lease: unknown;
+      compileReceiptBytes: Uint8Array;
+      compileReceiptSha256: string;
+    };
+  }
+): Promise<
+  | { ok: true; vector: number[] }
+  | { ok: false; error: 'EG2_QUERY_ENCODER_UNAVAILABLE' | 'EG2_QUERY_ENCODER_NOT_ADMITTED' | 'EG2_QUERY_ENCODER_MODEL_MISMATCH' | 'EG2_QUERY_ENCODER_WORKER_MISMATCH' | 'EG2_INVALID_QUERY_VECTOR_DIMENSIONS' }
+> {
+  const embedUrl = (options?.embedUrl ?? process.env.EG2_EMBED_URL ?? 'http://127.0.0.1:18094').replace(/\/+$/, '');
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const formatted = formatEmbeddingGemmaInputV1({ mode: 'code_retrieval_query', text: query }).formattedText;
+  let admissionValidated = false;
+
+  try {
+    const configured = options?.admission ?? (() => {
+      const expectedOwner = process.env.EG2_GPU_LEASE_OWNER?.trim();
+      const expectedModelId = process.env.EG2_SERVER_MODEL_ID?.trim();
+      const expectedArtifactManifestSha256 = process.env.EG2_ARTIFACT_MANIFEST_SHA256?.trim().toLowerCase();
+      const receiptPath = process.env.EG2_COMPILE_RECEIPT_PATH?.trim();
+      const receiptSha256 = process.env.EG2_COMPILE_RECEIPT_SHA256?.trim();
+      const leasePath = process.env.ATLAS_GPU_LEASE_PATH?.trim();
+      if (!expectedOwner || !expectedModelId || !expectedArtifactManifestSha256 || !receiptPath || !receiptSha256 || !leasePath) return null;
+      try {
+        return {
+          expectedOwner,
+          expectedModelId,
+          expectedArtifactManifestSha256,
+          lease: JSON.parse(readFileSync(path.resolve(leasePath), 'utf8').replace(/^\uFEFF/, '')),
+          compileReceiptBytes: readFileSync(path.resolve(receiptPath)),
+          compileReceiptSha256: receiptSha256,
+        };
+      } catch {
+        return null;
+      }
+    })();
+    if (!configured) return { ok: false, error: 'EG2_QUERY_ENCODER_NOT_ADMITTED' };
+    if (!/^[a-f0-9]{64}$/.test(configured.expectedArtifactManifestSha256)) {
+      return { ok: false, error: 'EG2_QUERY_ENCODER_NOT_ADMITTED' };
+    }
+    const lease = validateGpuLeaseV1(configured.lease, { expectedOwner: configured.expectedOwner });
+    const recipe = recipeFromCompileReceiptV1(configured.compileReceiptBytes, configured.compileReceiptSha256);
+    admissionValidated = true;
+    const healthResponse = await fetchFn(`${embedUrl}/health`, {
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 5_000),
+    });
+    if (!healthResponse.ok) return { ok: false, error: 'EG2_QUERY_ENCODER_UNAVAILABLE' };
+    const health = await healthResponse.json() as Record<string, any>;
+    const worker = validateWorkerHealthV1(health, {
+      expectedModelId: configured.expectedModelId,
+      recipe,
+      expectedMaxTokens: 512,
+    });
+    if (
+      worker.instanceId !== lease.workerInstanceId ||
+      health.artifact_manifest_sha256 !== configured.expectedArtifactManifestSha256 ||
+      health.artifacts?.manifest_sha256 !== configured.expectedArtifactManifestSha256 ||
+      health.gpu_lease_valid !== true ||
+      health.gpu_lease_id !== lease.leaseId ||
+      health.gpu_lease_generation !== lease.generation ||
+      health.gpu_identity !== lease.gpuIdentity ||
+      health.gpu_worker_instance_id !== lease.workerInstanceId
+    ) {
+      return { ok: false, error: 'EG2_QUERY_ENCODER_WORKER_MISMATCH' };
+    }
+    const res = await fetchFn(`${embedUrl}/embed`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        texts: [formatted],
+        dims: [768],
+        expected_artifact_manifest_sha256: configured.expectedArtifactManifestSha256,
+      }),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 5_000),
+    });
+    if (!res.ok) {
+      return { ok: false, error: 'EG2_QUERY_ENCODER_UNAVAILABLE' };
+    }
+    const payload = (await res.json()) as {
+      model_id?: string;
+      instance_id?: string;
+      artifact_manifest_sha256?: string;
+      tokenizer_sha256?: string;
+      gpu_lease_id?: string;
+      gpu_lease_generation?: number;
+      gpu_identity?: string;
+      embeddings?: Record<string, number[][]> | number[][];
+      vectors?: number[][];
+    };
+    if (payload.model_id !== worker.modelId) {
+      return { ok: false, error: 'EG2_QUERY_ENCODER_MODEL_MISMATCH' };
+    }
+    if (
+      payload.instance_id !== worker.instanceId ||
+      payload.artifact_manifest_sha256 !== configured.expectedArtifactManifestSha256 ||
+      payload.tokenizer_sha256 !== worker.artifacts.tokenizer_sha256 ||
+      payload.gpu_lease_id !== lease.leaseId ||
+      payload.gpu_lease_generation !== lease.generation ||
+      payload.gpu_identity !== lease.gpuIdentity
+    ) {
+      return { ok: false, error: 'EG2_QUERY_ENCODER_WORKER_MISMATCH' };
+    }
+    const vec = Array.isArray(payload.embeddings)
+      ? payload.embeddings[0]
+      : Array.isArray(payload.embeddings?.['768'])
+        ? payload.embeddings['768'][0]
+        : Array.isArray(payload.vectors)
+          ? payload.vectors[0]
+          : null;
+    if (!Array.isArray(vec) || vec.length !== 768 || vec.some((value) => typeof value !== 'number' || !Number.isFinite(value))) {
+      return { ok: false, error: 'EG2_INVALID_QUERY_VECTOR_DIMENSIONS' };
+    }
+    let normSquared = 0;
+    for (const value of vec) normSquared += value * value;
+    if (!Number.isFinite(normSquared) || normSquared <= 0) {
+      return { ok: false, error: 'EG2_INVALID_QUERY_VECTOR_DIMENSIONS' };
+    }
+    return { ok: true, vector: vec };
+  } catch {
+    return {
+      ok: false,
+      error: admissionValidated ? 'EG2_QUERY_ENCODER_UNAVAILABLE' : 'EG2_QUERY_ENCODER_NOT_ADMITTED',
+    };
+  }
+}
 
 /**
  * Register new agentic tools for organizing messy text and advanced retrieval.
@@ -248,12 +441,118 @@ export function registerNewTools(
     query,
     limit,
     intent,
+    representationId,
+    admittedWorkspaceRevision,
+    semanticRepresentationRevision,
   }: {
     query: string;
     limit: number;
     intent?: string[];
+    representationId?: 'semantic_768' | 'eg2_768';
+    admittedWorkspaceRevision?: string;
+    semanticRepresentationRevision?: string;
   }, executionContext) {
     try {
+      const eg2Gate = await evaluateAtlasQueryEg2GateV1({
+        representationId,
+        admittedWorkspaceRevision,
+        semanticRepresentationRevision,
+      });
+      if (!eg2Gate.ok) {
+        return {
+          content: [{ type: 'text' as const, text: serializeBoundedReadResult({ ok: false, error: eg2Gate.error, representationId: 'eg2_768', canonicalAuthority: false }) }],
+          isError: true,
+        };
+      }
+
+      // P5: Explicit `eg2_768` requests encode via the compatible EG2 query encoder (:18094)
+      // and route through `atlas_codebase_eg2_mrl_v1` (256D prefetch -> 768D rescore) + PG18
+      // `codebase_chunk_index` join-back; never fall back to legacy `codebase_chunks_768` or Ollama.
+      if (eg2Gate.mode === 'eg2_768') {
+        const eg2Enc = await encodeEg2QueryVectorV1(query);
+        if (!eg2Enc.ok) {
+          return {
+            content: [{ type: 'text' as const, text: serializeBoundedReadResult({ ok: false, error: eg2Enc.error, representationId: 'eg2_768', canonicalAuthority: false }) }],
+            isError: true,
+          };
+        }
+        const v256 = l2NormalizePrefixV1(eg2Enc.vector, 256);
+        const v768 = l2NormalizePrefixV1(eg2Enc.vector, 768);
+        if (!v256 || !v768) {
+          return {
+            content: [{ type: 'text' as const, text: serializeBoundedReadResult({ ok: false, error: 'EG2_INVALID_QUERY_VECTOR_DIMENSIONS', representationId: 'eg2_768', canonicalAuthority: false }) }],
+            isError: true,
+          };
+        }
+        const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, '');
+        const filter = {
+          must: [
+            { key: 'workspace_revision', match: { value: admittedWorkspaceRevision } },
+            { key: 'representation_id', match: { value: semanticRepresentationRevision } },
+            { key: 'representation_revision', match: { value: eg2Gate.projectionRevision } },
+            { key: 'is_current', match: { value: true } },
+          ],
+        };
+        const qRes = await fetch(`${qdrantUrl}/collections/${EG2_MRL_COLLECTION_V1}/points/query`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            prefetch: { query: v256, using: 'eg2_256', filter, limit: Math.max(limit * 4, 20) },
+            query: v768,
+            using: 'eg2_768',
+            filter,
+            limit,
+            with_payload: true,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!qRes.ok) {
+          return {
+            content: [{ type: 'text' as const, text: serializeBoundedReadResult({ ok: false, error: `EG2_QDRANT_HTTP_${qRes.status}`, collection: EG2_MRL_COLLECTION_V1, canonicalAuthority: false }) }],
+            isError: true,
+          };
+        }
+        const qData = (await qRes.json()) as { result?: { points?: Array<{ id: string; score: number; payload?: Record<string, unknown> }> } };
+        const qPoints = qData.result?.points ?? [];
+        const chunkIds = qPoints
+          .map((pt) => String(pt.payload?.chunk_id ?? ''))
+          .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+        const byChunkId = new Map<string, { relative_path: string; content: string }>();
+        if (config.pgPool && chunkIds.length > 0) {
+          const rows = await config.pgPool.query(
+            `SELECT id::text AS id, relative_path, content FROM codebase_chunk_index WHERE id = ANY($1::uuid[])`,
+            [chunkIds],
+          );
+          for (const row of rows.rows) {
+            if (row.content) byChunkId.set(String(row.id), { relative_path: String(row.relative_path), content: String(row.content) });
+          }
+        }
+        if (qPoints.length > 0 && byChunkId.size === 0) {
+          return {
+            content: [{ type: 'text' as const, text: serializeBoundedReadResult({ ok: false, error: 'EG2_CANONICAL_JOIN_BACK_FAILED', candidateCount: qPoints.length, joinedCount: 0, canonicalAuthority: false }) }],
+            isError: true,
+          };
+        }
+        const eg2Results = qPoints.map((pt) => {
+          const chunkId = String(pt.payload?.chunk_id ?? '');
+          const pgRow = byChunkId.get(chunkId);
+          return {
+            id: pt.id,
+            chunkId,
+            score: pt.score,
+            path: pgRow?.relative_path ?? String(pt.payload?.source_ref ?? ''),
+            content: (pgRow?.content ?? '').slice(0, 1000),
+            representationId: 'eg2_768',
+            projectionRevision: eg2Gate.projectionRevision,
+            workspaceRevision: admittedWorkspaceRevision,
+            canonicalAuthority: false,
+          };
+        });
+        return {
+          content: [{ type: 'text' as const, text: serializeBoundedReadResult(eg2Results) }],
+        };
+      }
+
       const emb = await generateEmbedding(query, {
         executionMode: executionContext?.policy?.mode,
         skipCacheWrite: executionContext?.policy?.cache?.populate === false,
@@ -271,6 +570,8 @@ export function registerNewTools(
         queryEmbedding: emb,
         limit,
         intentOverride: intent,
+        admittedWorkspaceRevision,
+        semanticRepresentationRevision,
         executionMode: executionContext?.policy?.mode,
         recordSideEffect: (entry) => executionContext?.sideEffects?.record(entry),
       });

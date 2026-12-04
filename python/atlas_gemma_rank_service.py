@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from safetensors import safe_open
 from safetensors.torch import load as load_safetensors_bytes
 import torch
@@ -75,6 +75,9 @@ class CandidateFeatureRowV1(BaseModel):
     tree_node_id: str = Field(min_length=1, max_length=256)
     features: list[float] = Field(
         min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
+    )
+    feature_availability_mask: list[StrictBool] | None = Field(
+        default=None, min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
     )
 
 

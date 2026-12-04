@@ -19,7 +19,8 @@ const dotenvMode = process.env.DOTENV_LOAD_MODE ?? (process.env.NODE_ENV === 'pr
 loadRuntimeEnv({ cwd: projectRoot, mode: dotenvMode });
 
 const TIMEOUT = 5000;
-const RETRIES = 30;
+const STARTUP_DEADLINE_MS = 45_000;
+const POLL_INTERVAL_MS = 500;
 const REQUIRED_TOOLS = [
   'kag.record_agent_run',
   'kag.ingest_memory_directory',
@@ -45,7 +46,11 @@ export async function isTraceMcpHealthy() {
     const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(TIMEOUT) });
     if (!res.ok) return false;
     const body = await res.json();
-    return body?.ok === true && body?.dependencies?.mcp === true;
+    return body?.ok === true
+      && body?.degraded === false
+      && body?.dependencies?.mcp === true
+      && body?.dependencies?.postgres === true
+      && body?.dependencies?.redis === true;
   } catch {
     return false;
   }
@@ -84,22 +89,6 @@ async function getTraceMcpTools() {
   }
 }
 
-function stopTraceMcpListener() {
-  if (process.platform !== 'win32') return false;
-  const { port } = getTraceMcpBase();
-
-  try {
-    const ps = spawnSync('powershell', [
-      '-NoProfile',
-      '-Command',
-      `$tcp = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; if ($tcp) { Stop-Process -Id $tcp.OwningProcess -Force -ErrorAction SilentlyContinue }`,
-    ], { stdio: 'ignore' });
-    return ps.status === 0;
-  } catch {
-    return false;
-  }
-}
-
 function hasTraceMcpListener() {
   if (process.platform !== 'win32') return false;
   const { port } = getTraceMcpBase();
@@ -125,13 +114,11 @@ export async function ensureTraceMcp() {
     const tools = await getTraceMcpTools();
     if (tools && REQUIRED_TOOLS.every((tool) => tools.includes(tool))) return true;
 
-    console.warn('[ensure-mcp-server] TRACE MCP is healthy but missing required tools; restarting listener...');
-    stopTraceMcpListener();
-    await new Promise((r) => setTimeout(r, 500));
+    console.error('[ensure-mcp-server] TRACE MCP is healthy but its required tool registry is incomplete; refusing to terminate or replace the existing listener.');
+    return false;
   } else if (hasTraceMcpListener()) {
-    console.warn('[ensure-mcp-server] TRACE MCP listener exists but health check failed; replacing listener...');
-    stopTraceMcpListener();
-    await new Promise((r) => setTimeout(r, 500));
+    console.error('[ensure-mcp-server] TRACE MCP port is occupied by an unhealthy listener; refusing to terminate or replace the existing process.');
+    return false;
   }
 
   const serverEntry = path.join(projectRoot, 'src', 'mcp', 'trace-mcp-server.ts');
@@ -166,11 +153,30 @@ export async function ensureTraceMcp() {
   });
   child.unref();
 
-  for (let i = 0; i < RETRIES; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    if (await isTraceMcpHealthy()) return true;
+  const spawnAt = Date.now();
+  const deadline = spawnAt + STARTUP_DEADLINE_MS;
+  let healthyAt = null;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+    if (await isTraceMcpHealthy()) {
+      healthyAt ??= Date.now();
+      const tools = await getTraceMcpTools();
+      if (tools && REQUIRED_TOOLS.every((tool) => tools.includes(tool))) {
+        const now = Date.now();
+        if (process.env.TRACE_MCP_TIMINGS === '1') {
+          console.error(JSON.stringify({
+            schema: 'atlas.trace-mcp-startup-timings.v1',
+            healthMs: healthyAt - spawnAt,
+            toolsVerifyMs: now - healthyAt,
+            totalMs: now - spawnAt,
+            toolCount: tools.length,
+          }));
+        }
+        return true;
+      }
+    }
     if (child.exitCode !== null) {
-      console.error(`[ensure-mcp-server] TRACE MCP exited code=${child.exitCode} after ${(i + 1) * 500}ms`);
+      console.error(`[ensure-mcp-server] TRACE MCP exited code=${child.exitCode} after ${Date.now() - spawnAt}ms`);
       try {
         const tail = readFileSync(errPath, 'utf8').split('\n').slice(-15).join('\n');
         if (tail.trim()) console.error('  stderr (tail):\n  ' + tail.replace(/\n/g, '\n  '));
@@ -180,7 +186,7 @@ export async function ensureTraceMcp() {
     }
   }
 
-  console.error(`[ensure-mcp-server] TRACE MCP server did not become healthy in ${RETRIES * 500}ms`);
+  console.error(`[ensure-mcp-server] TRACE MCP server did not become healthy & tool-ready within ${STARTUP_DEADLINE_MS}ms`);
   console.error(`  stderr log: ${errPath}`);
   return false;
 }

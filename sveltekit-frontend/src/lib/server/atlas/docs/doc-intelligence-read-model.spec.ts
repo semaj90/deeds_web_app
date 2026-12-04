@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { Pool } from 'pg';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-	buildDocIntelligenceStudioSnapshotV1, collectLocalCaptures, computeCoverage, findRepoRoot, scanRequiredTerms, searchDocCorpus, searchDocCorpusDense,
+	buildDenseDocCandidateDiscoveryV1, buildDocIntelligenceStudioSnapshotV1, collectLocalCaptures, computeCoverage, findRepoRoot, scanRequiredTerms, searchDocCorpus, searchDocCorpusDense,
 	type RuntimeVersions
 } from './doc-intelligence-read-model.js';
 
@@ -178,7 +178,7 @@ describe('server read model', () => {
 
 describe('search', () => {
 	const canonicalRow = (over: Record<string, unknown> = {}) => ({
-		chunk_id: 'doc:pgvector:abc:3', chunk_evidence_revision: 'sha256:chunkrev', heading_path: ['Indexing', 'HNSW'], page_id: '11111111-2222-3333-4444-555555555555', title: 'pgvector',
+		chunk_id: 'doc:pgvector:abc:3', chunk_evidence_revision: 'sha256:chunkrev', heading_path: ['Indexing', 'HNSW'], domain_class: 'retrieval', domain_tags: ['vector-search', 'indexing'], page_id: '11111111-2222-3333-4444-555555555555', title: 'pgvector',
 		provider: 'pgvector', product: 'pgvector', product_version: '0.8.3', url: 'https://x', source_authority: 'OFFICIAL', page_evidence_revision: 'sha256:pagerev', excerpt: 'halfvec «index»', ...over
 	});
 
@@ -189,7 +189,7 @@ describe('search', () => {
 		expect(r.mode).toBe('POSTGRES_FTS');
 		expect(r.hits[0]).toMatchObject({
 			badge: 'CANONICAL_POSTGRES', sourceClass: 'CANONICAL', productVersion: '0.8.3', authorityClass: 'OFFICIAL', provider: 'pgvector', product: 'pgvector', url: 'https://x',
-			pageId: '11111111-2222-3333-4444-555555555555', chunkId: 'doc:pgvector:abc:3', chunkEvidenceRevision: 'sha256:chunkrev', revision: 'sha256:pagerev', headingPath: ['Indexing', 'HNSW']
+			pageId: '11111111-2222-3333-4444-555555555555', chunkId: 'doc:pgvector:abc:3', chunkEvidenceRevision: 'sha256:chunkrev', revision: 'sha256:pagerev', headingPath: ['Indexing', 'HNSW'], domainClass: 'retrieval', domainTags: ['vector-search', 'indexing']
 		});
 		// chunk grain and page grain must never be conflated
 		expect(r.hits[0].chunkEvidenceRevision).not.toBe(r.hits[0].revision);
@@ -320,7 +320,7 @@ describe('search', () => {
 
 describe('dense search', () => {
 	const vec = Array.from({ length: 768 }, (_, i) => (i % 7) / 10);
-	const row = { chunk_id: 'doc:x:1:2', chunk_evidence_revision: 'sha256:c', heading_path: ['A'], page_id: 'p1', title: 'T', provider: 'x', product: 'x', product_version: '1', url: 'https://x', source_authority: 'OFFICIAL', page_evidence_revision: 'sha256:p', excerpt: 'e' };
+	const row = { chunk_id: 'doc:x:1:2', chunk_evidence_revision: 'sha256:c', heading_path: ['A'], domain_class: 'retrieval', domain_tags: ['embedding', 'ranking', 'embedding'], page_id: 'p1', title: 'T', provider: 'x', product: 'x', product_version: '1', url: 'https://x', source_authority: 'OFFICIAL', page_evidence_revision: 'sha256:p', excerpt: 'e' };
 	const poolWith = (rows: Record<string, unknown>[], fail = false) => {
 		const calls: { sql: string; params: unknown[] }[] = [];
 		return { calls, pool: { async query(sql: string, params: unknown[]) { calls.push({ sql, params }); if (fail) throw new Error('down'); return { rows }; } } as never };
@@ -330,18 +330,39 @@ describe('dense search', () => {
 		const { pool, calls } = poolWith([row]);
 		const r = await searchDocCorpusDense({ pool, queryVector: vec, limit: 99, product: 'x', productVersion: '1' });
 		expect(r.mode).toBe('POSTGRES_DENSE');
-		expect(r.hits[0]).toMatchObject({ sourceClass: 'CANONICAL', chunkId: 'doc:x:1:2', chunkEvidenceRevision: 'sha256:c', revision: 'sha256:p' });
+		expect(r.hits[0]).toMatchObject({ sourceClass: 'CANONICAL', chunkId: 'doc:x:1:2', chunkEvidenceRevision: 'sha256:c', revision: 'sha256:p', domainClass: 'retrieval', domainTags: ['embedding', 'ranking'] });
 		expect(r.representationCaveat).toMatch(/PARITY_UNPROVEN/);
 		expect(r.representationAdmission).toEqual({
 			status: 'PARITY_UNPROVEN', queryDimension: 768, corpusDimension: 768,
 			queryRecipeRevision: null, corpusRecipeRevision: null, proofUsable: false
 		});
 		expect(r.queryIdentity).toEqual({ vectorChecksum: `sha256:${sha(JSON.stringify(vec))}`, queryRecipeRevision: null });
-		expect(calls[0].params.slice(1)).toEqual([25, 'x', '1', 0.45]);
+		expect(calls[0].params.slice(1)).toEqual([25, 'x', '1', 0.45, false]);
 		expect(r.minSimilarity).toBe(0.45);
 		expect(calls[0].sql).toContain('>= $5');
+		expect(calls[0].sql).toContain('c.domain_class, c.domain_tags');
 		expect(calls[0].sql).toContain('ORDER BY c.content_embedding <=> $1::vector, c.chunk_id');
 		expect(calls[0].sql).not.toMatch(/(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE)/i);
+	});
+
+	it('can constrain dense candidates to official sources for task-bound context', async () => {
+		const { pool, calls } = poolWith([row]);
+		await searchDocCorpusDense({ pool, queryVector: vec, canonicalOfficialOnly: true });
+		expect(calls[0].params[5]).toBe(true);
+		expect(calls[0].sql).toContain("AND (NOT $6::boolean OR p.source_authority = 'OFFICIAL')");
+	});
+
+	it('keeps MCP dense discovery proposal-only and omits source excerpt text', async () => {
+		const { pool } = poolWith([row]);
+		const response = await searchDocCorpusDense({ pool, queryVector: vec, limit: 1 });
+		const candidates = buildDenseDocCandidateDiscoveryV1(response.hits);
+		expect(candidates).toHaveLength(1);
+		expect(candidates[0]).toMatchObject({
+			rank: 1, chunkId: 'doc:x:1:2', sourceClass: 'CANONICAL',
+			selectionStatus: 'PROPOSAL_ONLY', sourceTextIncluded: false,
+			contextRequired: 'TASK_BOUND_ACE_READBACK',
+		});
+		expect(candidates[0]).not.toHaveProperty('excerpt');
 	});
 
 	it('passes a caller-supplied similarity floor to the query, clamped to [-1, 1]', async () => {

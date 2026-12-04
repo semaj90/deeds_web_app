@@ -16,6 +16,10 @@ import re
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+try:
+    from .okf_source_identity_v1 import workspace_source_ref_v1
+except ImportError:  # script-style imports used by the existing sidecar
+    from okf_source_identity_v1 import workspace_source_ref_v1
 
 
 @dataclass(frozen=True)
@@ -123,6 +127,116 @@ def parse_obo_terms_v1(obo_path: str | Path) -> dict[str, OboTermV1]:
                 cur_syns.append(m.group(1))
     flush()
     return terms
+
+
+def build_obo_term_source_evidence_v1(
+    obo_path: str | Path,
+    *,
+    repo_root: str | Path | None = None,
+    max_term_bytes: int = 65536,
+) -> dict[str, Any]:
+    """Bind existing parsed OBO terms to exact source-byte stanza spans.
+
+    This is a proposal/readback adapter around `parse_obo_terms_v1`; it does not
+    admit ontology IDs, merge proposal vocabularies, or write a graph/store.
+    """
+    path = Path(obo_path)
+    if not isinstance(max_term_bytes, int) or max_term_bytes < 256 or max_term_bytes > 1048576:
+        raise ValueError("OBO_TERM_SPAN_LIMIT_INVALID")
+    if repo_root is None:
+        source_ref = path.as_posix()
+    else:
+        repo = Path(repo_root).resolve()
+        okf_root = repo / ".okf"
+        if okf_root.is_dir():
+            try:
+                source_ref = workspace_source_ref_v1(path, source_root=okf_root)
+            except ValueError:
+                try:
+                    path.absolute().relative_to(okf_root.absolute())
+                except ValueError:
+                    source_ref = path.resolve().relative_to(repo).as_posix()
+                else:
+                    raise
+        else:
+            source_ref = path.resolve().relative_to(repo).as_posix()
+
+    raw = path.read_bytes()
+    raw.decode("utf-8", errors="strict")
+    terms = parse_obo_terms_v1(path)
+
+    source_revision = "sha256:" + sha256(raw).hexdigest()
+    evidence: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    start: int | None = None
+    term_id: str | None = None
+    offset = 0
+
+    def flush(end: int) -> None:
+        nonlocal start, term_id
+        if start is None:
+            return
+        stanza = raw[start:end]
+        if term_id:
+            if term_id in seen:
+                raise ValueError("OBO_DUPLICATE_TERM_ID")
+            if term_id not in terms:
+                raise ValueError("OBO_TERM_SOURCE_PARSE_MISMATCH")
+            seen.add(term_id)
+            if not stanza or len(stanza) > max_term_bytes:
+                raise ValueError("OBO_TERM_SPAN_LIMIT_EXCEEDED")
+            decoded = stanza.decode("utf-8", errors="strict")
+            if f"id: {term_id}" not in decoded:
+                raise ValueError("OBO_TERM_ID_NOT_IN_SOURCE_SPAN")
+            row = terms[term_id]
+            evidence.append({
+                "schema": "atlas.okf-obo-term-source-evidence.v1",
+                "sourceRef": source_ref,
+                "sourceRevision": source_revision,
+                "sourceByteLength": len(raw),
+                "ontologyRevision": source_revision,
+                "ontologyId": term_id,
+                "termLabel": row.name,
+                "startByte": start,
+                "endByte": end,
+                "byteLength": len(stanza),
+                "spanSha256": "sha256:" + sha256(stanza).hexdigest(),
+                "sourceText": decoded,
+                "status": "PROPOSED",
+                "authority": "PROPOSAL_ONLY",
+                "canonicalAuthority": False,
+            })
+        start = None
+        term_id = None
+
+    for line in raw.splitlines(keepends=True):
+        stripped = line.strip()
+        if stripped.startswith(b"[") and stripped.endswith(b"]"):
+            flush(offset)
+            if stripped == b"[Term]":
+                start = offset
+            offset += len(line)
+            continue
+        if start is not None and stripped.startswith(b"id:"):
+            try:
+                term_id = stripped[3:].strip().decode("utf-8", errors="strict")
+            except UnicodeDecodeError as exc:
+                raise ValueError("OBO_TERM_ID_INVALID_UTF8") from exc
+        offset += len(line)
+    flush(len(raw))
+    if seen != set(terms):
+        raise ValueError("OBO_TERM_SOURCE_COVERAGE_MISMATCH")
+    return {
+        "schema": "atlas.okf-obo-term-source-evidence-batch.v1",
+        "sourceRef": source_ref,
+        "sourceRevision": source_revision,
+        "ontologyRevision": source_revision,
+        "termCount": len(evidence),
+        "terms": evidence,
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+        "note": "Exact local OBO term spans for review; ontology IDs remain proposals until existing OAK/ontology admission approves them.",
+    }
 
 
 def detect_language_nuances_v1(relative_path: str, content: str) -> dict[str, Any]:

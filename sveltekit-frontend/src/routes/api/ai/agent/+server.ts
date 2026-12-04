@@ -23,12 +23,29 @@
 import { json }           from '@sveltejs/kit';
 import { z }              from 'zod';
 import { pool }           from '$lib/server/db/client.js';
-import { findRepoRoot, searchDocCorpus } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
+import { findRepoRoot, searchDocCorpus, type DocSearchHit } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
 import { buildExternalDocContextManifestV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { recommendFromOfficialDocReadbackV1 } from '$lib/server/atlas/docs/external-doc-dspy-v1.js';
 import { readOpenSpecTaskReceiptView } from '$lib/server/atlas/openspec-board/task-receipt-view-v1.js';
 import { runGemma4Agent } from '$lib/server/ai/gemma4-agent.js';
+
+const denseDocCandidateRefSchema = z.object({
+	rank: z.number().int().min(1).max(25),
+	chunkId: z.string().min(1).max(512),
+	pageId: z.string().min(1).max(128),
+	title: z.string().max(512),
+	sourceId: z.string().max(256),
+	url: z.string().url().max(2048),
+	provider: z.string().max(128).nullable(),
+	product: z.string().max(128).nullable(),
+	productVersion: z.string().max(128).nullable(),
+	authorityClass: z.literal('OFFICIAL'),
+	revision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+	chunkEvidenceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+	headingPath: z.array(z.string().max(256)).max(32).nullable(),
+	sourceClass: z.literal('CANONICAL'),
+}).strict();
 
 const a2aAdmittedDocContextRequestSchema = z.object({
   query: z.string().min(2).max(300),
@@ -37,11 +54,30 @@ const a2aAdmittedDocContextRequestSchema = z.object({
   limit: z.number().int().min(1).max(10).default(5),
   recommend: z.boolean().default(false),
   canonicalOfficialOnly: z.boolean().default(true),
+  /** Candidate IDs from dense MCP are hints only; this route re-reads each row from PG18. */
+	candidateRefs: z.array(denseDocCandidateRefSchema).min(1).max(10).optional(),
   taskRef: z.object({
     logicalTaskKey: z.string().min(1).max(512),
     taskRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   }).strict(),
-}).strict();
+}).strict().superRefine((value, ctx) => {
+	if (!value.candidateRefs) return;
+	if (value.candidateRefs.length > value.limit) {
+		ctx.addIssue({ code: 'custom', path: ['candidateRefs'], message: 'candidateRefs must fit within limit' });
+	}
+	if (value.candidateRefs.some((candidate, index) => candidate.rank !== index + 1)) {
+		ctx.addIssue({ code: 'custom', path: ['candidateRefs'], message: 'candidateRefs must preserve contiguous dense proposal rank order' });
+	}
+	if (value.candidateRefs.some((candidate) => value.product && candidate.product !== value.product)) {
+		ctx.addIssue({ code: 'custom', path: ['candidateRefs'], message: 'candidateRefs must match the requested product filter' });
+	}
+	if (value.candidateRefs.some((candidate) => value.productVersion && candidate.productVersion !== value.productVersion)) {
+		ctx.addIssue({ code: 'custom', path: ['candidateRefs'], message: 'candidateRefs must match the requested product version filter' });
+	}
+	if (new Set(value.candidateRefs.map((candidate) => candidate.chunkId)).size !== value.candidateRefs.length) {
+		ctx.addIssue({ code: 'custom', path: ['candidateRefs'], message: 'candidateRefs must not contain duplicate chunk identities' });
+	}
+});
 import { getRedis }       from '$lib/server/redis.js';
 import { recordSearchQuery, type HitPipeline } from '$lib/server/features/observability/index.js';
 import { ENV } from '$lib/server/env.server.js';
@@ -274,15 +310,38 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
       sourceFileSha256: taskLookup.identity.sourceFileSha256,
       workboardSnapshotSha256: taskLookup.identity.workboardSnapshotSha256,
     };
-    const docResult = await searchDocCorpus({
-      pool,
-      root: process.cwd(),
-      q: parsed.data.query,
-      limit: parsed.data.recommend ? Math.min(parsed.data.limit, 4) : parsed.data.limit,
-      product: parsed.data.product ?? null,
-      productVersion: parsed.data.productVersion ?? null,
-      canonicalOfficialOnly: parsed.data.canonicalOfficialOnly
-    });
+    const resultLimit = parsed.data.recommend ? Math.min(parsed.data.limit, 4) : parsed.data.limit;
+    const docResult = parsed.data.candidateRefs
+      ? {
+          query: parsed.data.query,
+          mode: 'POSTGRES_DENSE' as const,
+          hits: parsed.data.candidateRefs.slice(0, resultLimit).map(({ rank: _rank, ...candidate }): DocSearchHit => ({
+            chunkId: candidate.chunkId,
+            pageId: candidate.pageId,
+            title: candidate.title,
+            sourceId: candidate.sourceId,
+            url: candidate.url,
+            provider: candidate.provider ?? null,
+            product: candidate.product ?? null,
+            productVersion: candidate.productVersion ?? null,
+            authorityClass: candidate.authorityClass,
+            revision: candidate.revision,
+            chunkEvidenceRevision: candidate.chunkEvidenceRevision,
+            headingPath: candidate.headingPath ?? null,
+            sourceClass: candidate.sourceClass,
+            badge: 'CANONICAL_POSTGRES',
+            excerpt: '',
+          })),
+        }
+      : await searchDocCorpus({
+          pool,
+          root: process.cwd(),
+          q: parsed.data.query,
+          limit: resultLimit,
+          product: parsed.data.product ?? null,
+          productVersion: parsed.data.productVersion ?? null,
+          canonicalOfficialOnly: parsed.data.canonicalOfficialOnly
+        });
     const citationReadback = await readVerifiedCanonicalDocChunksV1({ pool, hits: docResult.hits });
     const contextManifest = buildExternalDocContextManifestV1({
       requestId: task.id,
@@ -323,6 +382,11 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
                   writesPerformed: false,
                   mode: docResult.mode,
                   query: docResult.query,
+                  candidateSelection: parsed.data.candidateRefs ? {
+                    status: 'DENSE_PROPOSAL_ONLY',
+                    inputCount: parsed.data.candidateRefs.length,
+                    sourceTextIncluded: false,
+                  } : null,
                   citationReadbackStatus: citationReadback.status,
                   citationBlockers: citationReadback.blockers,
                   contextManifest,

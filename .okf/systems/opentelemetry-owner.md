@@ -27,7 +27,7 @@ The OpenTelemetry SDK is the only trace producer and propagation owner for the S
 
 | Item | Location |
 |---|---|
-| Startup owner | `sveltekit-frontend/src/lib/server/observability/opentelemetry.ts` (`ensureOpenTelemetry`, `resolveOtlpTracesUrl`, `isOpenTelemetryEnabled`) |
+| Startup owner | `sveltekit-frontend/src/lib/server/observability/opentelemetry.ts` (`ensureOpenTelemetry`, `resolveOtlpTracesUrl`, `resolveOtlpMetricsUrl`, `resolveMetricsExporterMode`, `resolveTracesExporterMode`, `createCompactSummaryMetricExporterV1`, `isOpenTelemetryEnabled`) |
 | Trace exporter | `@opentelemetry/exporter-trace-otlp-http` 0.220.0, declared directly in `sveltekit-frontend/package.json` (exact version; lockfile records it as a root dependency; the lockfile is gitignored) |
 | SDK | `@opentelemetry/sdk-node` 0.220.0, `@opentelemetry/sdk-trace-base` 2.9.0, `@opentelemetry/sdk-metrics` 2.9.0, `@opentelemetry/auto-instrumentations-node` 0.78.0 |
 | Call site | `sveltekit-frontend/src/hooks.server.ts` imports `ensureOpenTelemetry` |
@@ -42,10 +42,13 @@ The OpenTelemetry SDK is the only trace producer and propagation owner for the S
 | Only `OTEL_EXPORTER_OTLP_ENDPOINT` set | OTLP/HTTP to `<base>/v1/traces`, trailing slashes removed | spec |
 | Both set | explicit traces endpoint wins | spec |
 | `OTEL_TRACES_EXPORTER=console` | console exporter even when an endpoint is set | spec |
+| `OTEL_TRACES_EXPORTER=none` | trace exporter disabled | spec |
 | Enable flag only (`OTEL_ENABLED`) | SDK on, traces stay on console; never a remote default | spec |
+| `OTEL_METRICS_EXPORTER` unset (no metrics OTLP endpoint) | compact `summary` exporter (`atlas.otel-metrics-summary.v1`) on 30 s interval (`OTEL_METRIC_EXPORT_INTERVAL_MS`); never dumps full `ConsoleMetricExporter` objects by default | spec (FIXTURE_PROVEN) |
+| `OTEL_METRICS_EXPORTER=none` | no `metricReader` attached | spec |
+| `OTEL_METRICS_EXPORTER=console` | opt-in `ConsoleMetricExporter` | spec |
+| `OTEL_METRICS_EXPORTER=otlp` / `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` | OTLP/HTTP metrics if `@opentelemetry/exporter-metrics-otlp-http` is installed; otherwise falls back to `summary` | code |
 | Exporter or SDK failure | logged as non-fatal; `started: false`; no throw into request handling | spec |
-
-Metrics always use `ConsoleMetricExporter` on a 60 s interval (`OTEL_METRIC_EXPORT_INTERVAL_MS`). No metrics backend is configured.
 
 ## Privacy and receipt boundary
 

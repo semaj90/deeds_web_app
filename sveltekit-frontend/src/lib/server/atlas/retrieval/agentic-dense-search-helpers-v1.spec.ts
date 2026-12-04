@@ -42,12 +42,27 @@ describe('agentic-dense-search-helpers-v1', () => {
 			searchLexicalAst: async () => [],
 			searchDenseBackend: async (q) => {
 				seenEncodedQuery = q;
-				return [{ id: '1', sourceRef: 'a.ts', score: 0.9 }];
+				return [{
+					id: '1',
+					sourceRef: 'a.ts',
+					sourceRevision: 'sha256:' + 'a'.repeat(64),
+					startByte: 0,
+					endByte: 2,
+					score: 0.9,
+				}];
 			},
 			scoreHamming: async () => [],
 			expandGraphBounded: async () => [],
 			rescoreExactTopK: async () => [],
-			readVerifiedSpan: async (sourceRef) => ({ sourceRef, text: 'fn', sha256: '0'.repeat(64) }),
+			readVerifiedSpan: async (sourceRef, startByte, _endByte, workspaceRevision, sourceRevision) => ({
+				sourceRef,
+				text: 'fn',
+				workspaceRevision,
+				sourceRevision,
+				startByte,
+				endByte: 2,
+				spanSha256: 'sha256:' + '0'.repeat(64),
+			}),
 			synthesizeRecommendation: async () => ({ recommendation: 'use a.ts', citedRefs: ['a.ts'] }),
 		});
 

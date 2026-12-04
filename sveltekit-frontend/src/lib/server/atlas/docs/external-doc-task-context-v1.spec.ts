@@ -1,0 +1,110 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+	buildExternalDocTaskContextV1,
+	type ExternalDocTaskContextDependenciesV1,
+} from './external-doc-task-context-v1.js';
+
+const taskKey = 'parent-atlas-versioned-doc-intelligence:DOC-15';
+const taskRevision = `sha256:${'a'.repeat(64)}`;
+const hit = {
+	provider: 'svelte', title: 'Svelte $state', sourceId: 'svelte-docs', url: 'https://svelte.dev/docs/$state',
+	product: 'svelte', productVersion: '5.0', authorityClass: 'OFFICIAL', revision: `sha256:${'b'.repeat(64)}`,
+	excerpt: 'preview from search must not be returned', badge: 'CANONICAL_POSTGRES' as const,
+	sourceClass: 'CANONICAL' as const, pageId: 'page-1', chunkId: 'chunk-1',
+	chunkEvidenceRevision: `sha256:${'c'.repeat(64)}`, headingPath: ['Svelte', '$state'],
+};
+
+const verifiedReadback = {
+	schema: 'atlas.external-doc-citation-readback.v1' as const,
+	status: 'VERIFIED' as const,
+	blockers: [],
+	readOnly: true as const,
+	writesPerformed: false as const,
+	citations: [{
+		schema: 'atlas.external-doc-verified-citation.v1' as const,
+		chunkId: 'chunk-1', pageId: 'page-1', url: 'https://svelte.dev/docs/$state',
+		provider: 'svelte', product: 'svelte', productVersion: '5.0',
+		sourceRevision: `sha256:${'b'.repeat(64)}`, chunkEvidenceRevision: `sha256:${'c'.repeat(64)}`,
+		startByte: 0, endByte: 40, chunkChecksum: 'd'.repeat(64),
+		verifiedText: 'Use $state runes for reactive state in components.',
+		sourceAuthority: 'OFFICIAL' as const, canonicalAuthority: false as const,
+	}],
+};
+
+function dependencies(overrides: Partial<ExternalDocTaskContextDependenciesV1> = {}) {
+	const readTask = vi.fn().mockResolvedValue({
+		status: 'FOUND',
+		task: { key: taskKey, revision: taskRevision, checkboxState: 'Open', sourceRef: 'openspec/tasks.md#L15' },
+		identity: {
+			logicalTaskKey: taskKey,
+			sourceFileSha256: `sha256:${'e'.repeat(64)}`,
+			workboardSnapshotSha256: `sha256:${'f'.repeat(64)}`,
+		},
+	});
+	const searchDense = vi.fn().mockResolvedValue({
+		query: '', mode: 'POSTGRES_DENSE', hits: [hit], postgresNote: null,
+		representationCaveat: 'CORPUS_EXECUTOR_PARITY_UNPROVEN',
+		representationAdmission: { status: 'PARITY_UNPROVEN', queryDimension: 768, corpusDimension: 768, queryRecipeRevision: null, corpusRecipeRevision: null, proofUsable: false },
+		queryIdentity: { vectorChecksum: `sha256:${'1'.repeat(64)}`, queryRecipeRevision: null }, minSimilarity: 0.45,
+	});
+	const readback = vi.fn().mockResolvedValue(verifiedReadback);
+	return {
+		readTask, searchDense, readback,
+		requestId: () => 'request-1',
+		...overrides,
+	} as unknown as ExternalDocTaskContextDependenciesV1 & { readTask: ReturnType<typeof vi.fn>; searchDense: ReturnType<typeof vi.fn>; readback: ReturnType<typeof vi.fn> };
+}
+
+describe('buildExternalDocTaskContextV1', () => {
+	const pool = { query: vi.fn() } as never;
+	const baseInput = {
+		pool,
+		taskRef: { logicalTaskKey: taskKey, taskRevision },
+		queryVector: Array.from({ length: 768 }, (_, index) => index === 0 ? 1 : 0),
+		queryLabel: '$state runes',
+		product: 'svelte',
+		productVersion: '5.0',
+	};
+
+	it('checks the open task, restricts dense search to official docs, and returns only verified bounded previews', async () => {
+		const deps = dependencies();
+		const result = await buildExternalDocTaskContextV1({ ...baseInput, limit: 25 }, deps);
+
+		expect(result.status).toBe('VERIFIED_READBACK');
+		expect(result.contextManifest).toMatchObject({
+		schema: 'atlas.context-manifest.v2',
+		identityInput: { taskBinding: { logicalTaskKey: taskKey, taskRevision } },
+		});
+		expect(deps.searchDense).toHaveBeenCalledWith(expect.objectContaining({
+			pool, product: 'svelte', productVersion: '5.0', limit: 10, canonicalOfficialOnly: true,
+		}));
+		expect(deps.readback).toHaveBeenCalledWith(expect.objectContaining({ hits: [hit] }));
+		expect(result.candidateSelection[0]).toMatchObject({ selectionStatus: 'PROPOSAL_ONLY', sourceTextIncluded: false });
+		expect(result.citations[0]).toMatchObject({ verifiedPreview: expect.any(String), chunkChecksum: 'd'.repeat(64) });
+		expect(result.citations[0]).not.toHaveProperty('verifiedText');
+		expect(result).toMatchObject({ canonicalAuthority: false, writesPerformed: false, tokenizerAccounting: 'NOT_PERFORMED' });
+	});
+
+	it('refuses stale task bindings before dense search', async () => {
+		const deps = dependencies({
+			readTask: vi.fn().mockResolvedValue({ status: 'FOUND', task: { key: taskKey, revision: `sha256:${'9'.repeat(64)}`, checkboxState: 'Open' }, identity: { logicalTaskKey: taskKey } }) as never,
+		});
+		const result = await buildExternalDocTaskContextV1(baseInput, deps);
+		expect(result.status).toBe('TASK_REFERENCE_NOT_CURRENT_OR_OPEN');
+		expect(deps.searchDense).not.toHaveBeenCalled();
+	});
+
+	it('withholds the ContextManifest and citation previews when PG18 readback blocks', async () => {
+		const deps = dependencies({
+			readback: vi.fn().mockResolvedValue({
+				schema: 'atlas.external-doc-citation-readback.v1', status: 'BLOCKED',
+				blockers: [{ chunkId: 'chunk-1', reason: 'SOURCE_REVISION_MISMATCH' }],
+				citations: [], readOnly: true, writesPerformed: false,
+			}) as never,
+		});
+		const result = await buildExternalDocTaskContextV1(baseInput, deps);
+		expect(result.status).toBe('BLOCKED_READBACK');
+		expect(result.contextManifest).toBeNull();
+		expect(result.citations).toEqual([]);
+	});
+});

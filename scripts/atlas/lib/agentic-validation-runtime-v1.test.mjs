@@ -6,6 +6,7 @@ import {
   classifyAgenticRuntimeStatusV1,
   extractMcpTextV1,
   parseMcpResponseV1,
+  resolveCurrentWorkspaceAdmissionV1,
   validateMiniforgeHealthV1,
 } from './agentic-validation-runtime-v1.mjs';
 
@@ -86,6 +87,45 @@ test('keeps configured, live, mock, failure, blocked, and unrun statuses distinc
   assert.equal(classifyAgenticRuntimeStatusV1({ failed: true }), 'FAIL');
   assert.equal(classifyAgenticRuntimeStatusV1({ blocked: true }), 'BLOCKED');
   assert.equal(classifyAgenticRuntimeStatusV1(), 'NOT_RUN');
+});
+
+test('admits the smoke query only when the requested workspace matches the current admitted snapshot', () => {
+  const revision = `sha256:${'a'.repeat(64)}`;
+  const snapshot = `sha256:${'b'.repeat(64)}`;
+  const admission = {
+    status: 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED',
+    authority: true,
+    workspaceRevision: revision,
+    snapshotRevision: snapshot,
+  };
+  const currentCandidate = {
+    status: 'WORKSPACE_REVISION_CANDIDATE_READY_FOR_ADMISSION',
+    authority: false,
+    workspaceRevisionCandidate: revision,
+    snapshotRevision: snapshot,
+  };
+  assert.equal(resolveCurrentWorkspaceAdmissionV1({ admission, currentCandidate, requestedWorkspaceRevision: revision }), revision);
+  assert.throws(() => resolveCurrentWorkspaceAdmissionV1({
+    admission,
+    currentCandidate: { ...currentCandidate, workspaceRevisionCandidate: `sha256:${'c'.repeat(64)}` },
+    requestedWorkspaceRevision: revision,
+  }), /CURRENT_WORKSPACE_CANDIDATE_NOT_ADMITTED/);
+  assert.throws(() => resolveCurrentWorkspaceAdmissionV1({
+    admission,
+    currentCandidate: { ...currentCandidate, snapshotRevision: `sha256:${'c'.repeat(64)}` },
+    requestedWorkspaceRevision: revision,
+  }), /CURRENT_WORKSPACE_CANDIDATE_NOT_ADMITTED/);
+  assert.throws(() => resolveCurrentWorkspaceAdmissionV1({ admission, currentCandidate, requestedWorkspaceRevision: undefined }), /ATLAS_ADMITTED_WORKSPACE_REVISION_REQUIRED/);
+  assert.throws(() => resolveCurrentWorkspaceAdmissionV1({
+    admission,
+    currentCandidate,
+    requestedWorkspaceRevision: `sha256:${'c'.repeat(64)}`,
+  }), /REQUESTED_WORKSPACE_REVISION_MISMATCH/);
+  assert.throws(() => resolveCurrentWorkspaceAdmissionV1({
+    admission: { ...admission, authority: false },
+    currentCandidate,
+    requestedWorkspaceRevision: revision,
+  }), /WORKSPACE_REVISION_NOT_ADMITTED/);
 });
 
 test('rejects validation receipts with wrong endpoints, invalid counts, or writes', () => {

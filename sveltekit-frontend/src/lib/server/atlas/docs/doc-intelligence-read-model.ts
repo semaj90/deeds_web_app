@@ -136,6 +136,9 @@ export interface DocSearchHit {
 	chunkId: string | null;
 	chunkEvidenceRevision: string | null;
 	headingPath: string[] | null;
+	/** Stored extraction hints only; never an admitted ontology or graph relation. */
+	domainClass?: string | null;
+	domainTags?: string[];
 }
 
 export interface DocSearchResult {
@@ -146,7 +149,18 @@ export interface DocSearchResult {
 	/** Read-only API presentation of independently reread canonical chunk citations. */
 	citationReadback?: {
 		status: 'VERIFIED' | 'BLOCKED' | 'NOT_APPLICABLE';
-		citations: Array<{ chunkId: string; sourceRevision: string; chunkEvidenceRevision: string; startByte: number; endByte: number; chunkChecksum: string }>;
+		citations: Array<{
+			chunkId: string;
+			sourceRevision: string;
+			chunkEvidenceRevision: string;
+			startByte: number;
+			endByte: number;
+			chunkChecksum: string;
+			verifiedPreview?: string;
+			previewSourceByteStart?: number;
+			previewSourceByteEnd?: number;
+			highlightRanges?: Array<{ startChar: number; endChar: number; startByte: number; endByte: number }>;
+		}>;
 		blockers: Array<{ chunkId: string; reason: string }>;
 	} | null;
 	/** Applied bounded, exact-match filters (canonical lane only). */
@@ -165,6 +179,24 @@ export interface DenseDocRepresentationAdmissionV1 {
 export interface DenseDocQueryIdentityV1 {
 	vectorChecksum: string;
 	queryRecipeRevision: string | null;
+}
+
+export type DenseDocCandidateDiscoveryV1 = Omit<DocSearchHit, 'excerpt'> & {
+	rank: number;
+	selectionStatus: 'PROPOSAL_ONLY';
+	sourceTextIncluded: false;
+	contextRequired: 'TASK_BOUND_ACE_READBACK';
+};
+
+/** Keep unproven dense search useful for candidate discovery without returning source text to MCP/model callers. */
+export function buildDenseDocCandidateDiscoveryV1(hits: readonly DocSearchHit[]): DenseDocCandidateDiscoveryV1[] {
+	return hits.slice(0, 25).map(({ excerpt: _excerpt, ...hit }, index) => ({
+		...hit,
+		rank: index + 1,
+		selectionStatus: 'PROPOSAL_ONLY',
+		sourceTextIncluded: false,
+		contextRequired: 'TASK_BOUND_ACE_READBACK',
+	}));
 }
 
 export interface VersionDriftRow {
@@ -600,7 +632,8 @@ function localLexicalSearch(root: string, q: string, limit: number, sources: Sou
 			excerpt: text.slice(Math.max(0, at - 80), at + 220).replace(/\s+/g, ' ').trim(),
 			badge: s.provenance === 'DEV_CORPUS' ? 'GENERATED_CORPUS' : 'REFERENCE_ONLY', score,
 			sourceClass: s.provenance === 'DEV_CORPUS' ? 'GENERATED_CORPUS' : 'REFERENCE_ONLY',
-			pageId: null, chunkId: null, chunkEvidenceRevision: null, headingPath: null
+			pageId: null, chunkId: null, chunkEvidenceRevision: null, headingPath: null,
+			domainClass: null, domainTags: []
 		});
 	}
 	return hits.sort((a, b) => b.score - a.score).slice(0, limit).map(({ score: _score, ...hit }) => hit);
@@ -612,7 +645,11 @@ function canonicalDocHit(r: Record<string, unknown>): DocSearchHit {
 		product: (r.product as string | null) ?? null, productVersion: (r.product_version as string | null) ?? null,
 		authorityClass: String(r.source_authority ?? ''), revision: (r.page_evidence_revision as string | null) ?? null, excerpt: String(r.excerpt ?? ''),
 		badge: 'CANONICAL_POSTGRES', sourceClass: 'CANONICAL', pageId: String(r.page_id), chunkId: String(r.chunk_id),
-		chunkEvidenceRevision: String(r.chunk_evidence_revision), headingPath: (r.heading_path as string[] | null) ?? []
+		chunkEvidenceRevision: String(r.chunk_evidence_revision), headingPath: (r.heading_path as string[] | null) ?? [],
+		domainClass: typeof r.domain_class === 'string' ? r.domain_class : null,
+		domainTags: Array.isArray(r.domain_tags)
+			? [...new Set(r.domain_tags.filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.trim()).filter(Boolean))].slice(0, 32)
+			: [],
 	};
 }
 
@@ -625,7 +662,7 @@ function canonicalDocHit(r: Record<string, unknown>): DocSearchHit {
 /** Default similarity floor (cosine, 1 - distance). Below it a hit is weak evidence, so it is dropped instead of returned as an answer. */
 export const DOC_DENSE_MIN_SIMILARITY_DEFAULT = 0.45;
 
-export async function searchDocCorpusDense(opts: { pool: Pool | null; queryVector: readonly number[]; limit?: number; product?: string | null; productVersion?: string | null; queryRecipeRevision?: string | null; minSimilarity?: number }): Promise<DocSearchResult & { representationCaveat: string; representationAdmission: DenseDocRepresentationAdmissionV1; queryIdentity: DenseDocQueryIdentityV1; minSimilarity: number }> {
+export async function searchDocCorpusDense(opts: { pool: Pool | null; queryVector: readonly number[]; limit?: number; product?: string | null; productVersion?: string | null; queryRecipeRevision?: string | null; minSimilarity?: number; canonicalOfficialOnly?: boolean }): Promise<DocSearchResult & { representationCaveat: string; representationAdmission: DenseDocRepresentationAdmissionV1; queryIdentity: DenseDocQueryIdentityV1; minSimilarity: number }> {
 	const limit = Math.min(Math.max(opts.limit ?? 10, 1), 25);
 	const minSimilarity = Math.min(Math.max(opts.minSimilarity ?? DOC_DENSE_MIN_SIMILARITY_DEFAULT, -1), 1);
 	const product = opts.product?.trim().slice(0, 100) || null;
@@ -649,14 +686,15 @@ export async function searchDocCorpusDense(opts: { pool: Pool | null; queryVecto
 	if (!opts.pool) return { ...base, postgresNote: 'POSTGRES_UNAVAILABLE:no pool' };
 	try {
 		const { rows } = await opts.pool.query(
-			`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, p.id AS page_id, p.title, p.provider, p.product,
+			`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, c.domain_class, c.domain_tags, p.id AS page_id, p.title, p.provider, p.product,
 			        p.product_version, p.url, p.source_authority, p.evidence_revision AS page_evidence_revision, left(c.text, 300) AS excerpt
 			   FROM atlas_external_doc_chunks c JOIN atlas_external_doc_pages p ON p.id = c.page_id
 			  WHERE c.content_embedding IS NOT NULL AND ($3::text IS NULL OR p.product = $3) AND ($4::text IS NULL OR p.product_version = $4)
 			  AND (1 - (c.content_embedding <=> $1::vector)) >= $5
+			  AND (NOT $6::boolean OR p.source_authority = 'OFFICIAL')
 			  ORDER BY c.content_embedding <=> $1::vector, c.chunk_id
 			  LIMIT $2`,
-			[`[${opts.queryVector.join(',')}]`, limit, product, productVersion, minSimilarity]
+			[`[${opts.queryVector.join(',')}]`, limit, product, productVersion, minSimilarity, opts.canonicalOfficialOnly ?? false]
 		);
 		return { ...base, postgresNote: null, hits: rows.map(canonicalDocHit) };
 	} catch (error) {
@@ -676,7 +714,7 @@ export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; 
 			if (counts.rows[0].n > 0) {
 				const { rows } = await opts.pool.query(
 					// Canonical lane: the existing generated search_vector (GIN) is the only lexical owner; filters are optional exact matches.
-					`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, p.id AS page_id, p.title, p.provider, p.product,
+					`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, c.domain_class, c.domain_tags, p.id AS page_id, p.title, p.provider, p.product,
 					        p.product_version, p.url, p.source_authority, p.evidence_revision AS page_evidence_revision,
 					        ts_headline('english', c.text, query, 'MaxFragments=1,MaxWords=35,MinWords=12,StartSel=«,StopSel=»') AS excerpt
 					   FROM atlas_external_doc_chunks c

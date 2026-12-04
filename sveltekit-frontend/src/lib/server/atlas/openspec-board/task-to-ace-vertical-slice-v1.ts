@@ -24,6 +24,12 @@ export interface TaskToAceVerticalSliceInputV1 {
   taskKey: string;
   targetSourceRef?: string;
   onlyTargetSourceRef?: boolean;
+  /** Optional qualified SearchRuntime candidate sourceRefs (preferred over regex path extraction). */
+  qualifiedCandidateRefs?: string[];
+  /** Optional trusted workspace revision to bind SQL candidate selection. */
+  trustedWorkspaceRevision?: string;
+  /** Explicit representation filter ('semantic_768' | 'semantic_768_eg2_trt_rtx_v1'). */
+  representationId?: 'semantic_768' | 'semantic_768_eg2_trt_rtx_v1';
   tokenBudget?: number;
   errorSignature?: string;
   reportDirectory?: string;
@@ -67,6 +73,38 @@ export interface ProvenChunkReadbackV1 {
   representationRevision: string | null;
   contentHash: string;
   diskSha256Matched: boolean;
+  /** Exact raw-file byte span, present only when the recorded chunk text matches it byte-for-byte. */
+  sourceSpan?: { unit: 'bytes'; start: number; end: number } | null;
+}
+
+/** Resolve stored one-based inclusive line anchors only when stored chunk text equals current raw bytes. */
+export function resolveExactChunkByteSpanV1(input: {
+  sourceBytes: Uint8Array;
+  lineStart: number | null | undefined;
+  lineEnd: number | null | undefined;
+  chunkContent: string | null | undefined;
+}): { unit: 'bytes'; start: number; end: number } | null {
+  if (!Number.isSafeInteger(input.lineStart) || !Number.isSafeInteger(input.lineEnd)
+    || input.lineStart! < 1 || input.lineEnd! < input.lineStart! || !input.chunkContent) return null;
+  const starts = [0];
+  for (let i = 0; i < input.sourceBytes.length; i += 1) {
+    if (input.sourceBytes[i] === 0x0a) starts.push(i + 1);
+  }
+  const start = starts[input.lineStart! - 1];
+  const nextLineStart = starts[input.lineEnd!];
+  if (start === undefined || input.lineEnd! > starts.length) return null;
+  let end = nextLineStart ?? input.sourceBytes.length;
+  // Line anchors identify line content; accept no newline or the exact recorded line ending,
+  // but never normalize CRLF/LF or infer a span from similar text.
+  const lineContentEnd = end > start && input.sourceBytes[end - 1] === 0x0a
+    ? end - (end - 1 > start && input.sourceBytes[end - 2] === 0x0d ? 2 : 1)
+    : end;
+  const expected = Buffer.from(input.chunkContent, 'utf8');
+  const equals = (candidateEnd: number) => candidateEnd - start === expected.byteLength
+    && Buffer.from(input.sourceBytes.subarray(start, candidateEnd)).equals(expected);
+  if (equals(lineContentEnd)) return { unit: 'bytes', start, end: lineContentEnd };
+  if (equals(end)) return { unit: 'bytes', start, end };
+  return null;
 }
 
 export interface CurrentGraphSnapshotReadbackV1 {
@@ -240,12 +278,27 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
 
   // 3. Determine candidate sourceRef(s) to read back from codebase_chunk_index + atlas_packet_chunk_lineage
   const candidateRefs = new Set<string>();
-  if (input.targetSourceRef) candidateRefs.add(input.targetSourceRef);
-  if (!input.onlyTargetSourceRef) {
-    candidateRefs.add(taskView.identity.sourceRef);
-    const pathMatches = taskView.task.text.match(/[a-zA-Z0-9_./-]+\.(?:ts|mts|mjs|js|py|md|rs|sql)/g) ?? [];
-    for (const m of pathMatches) candidateRefs.add(m);
+  if (Array.isArray(input.qualifiedCandidateRefs) && input.qualifiedCandidateRefs.length > 0) {
+    for (const ref of input.qualifiedCandidateRefs) {
+      if (typeof ref === 'string' && ref.trim()) candidateRefs.add(ref.trim());
+    }
+  } else {
+    if (input.targetSourceRef) candidateRefs.add(input.targetSourceRef);
+    if (!input.onlyTargetSourceRef) {
+      candidateRefs.add(taskView.identity.sourceRef);
+      const pathMatches = taskView.task.text.match(/[a-zA-Z0-9_./-]+\.(?:ts|mts|mjs|js|py|md|rs|sql)/g) ?? [];
+      for (const m of pathMatches) candidateRefs.add(m);
+    }
   }
+
+  const queryParams: unknown[] = [[...candidateRefs]];
+  const workspaceClause = input.trustedWorkspaceRevision
+    ? `AND b.workspace_revision = $${queryParams.push(input.trustedWorkspaceRevision)}`
+    : '';
+  const representationClause =
+    input.representationId === 'semantic_768_eg2_trt_rtx_v1'
+      ? `AND EXISTS (SELECT 1 FROM public.codebase_chunk_eg2_embeddings e WHERE e.source_id = c.id AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1')`
+      : `AND (c.content_embedding_768 IS NOT NULL OR EXISTS (SELECT 1 FROM public.codebase_chunk_eg2_embeddings e WHERE e.source_id = c.id AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'))`;
 
   const chunkQueryRes = await input.pool.query<{
     source_ref: string;
@@ -256,6 +309,9 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     workspace_revision: string;
     representation_revision: string | null;
     content_hash: string;
+    line_start: number | null;
+    line_end: number | null;
+    content: string | null;
   }>(
     `SELECT DISTINCT ON (l.canonical_chunk_id)
             l.source_ref,
@@ -265,18 +321,22 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
             l.source_revision,
             b.workspace_revision,
             c.representation_revision,
-            c.content_hash
+            c.content_hash,
+            c.line_start,
+            c.line_end,
+            c.content
      FROM public.atlas_packet_chunk_lineage l
      JOIN public.atlas_workspace_source_bindings b
        ON b.canonical_source_ref = l.source_ref
       AND b.source_revision = l.source_revision
      JOIN public.codebase_chunk_index c ON c.id = l.chunk_row_id
      WHERE l.revision_status = 'PROVEN'
-       AND c.content_embedding_768 IS NOT NULL
+       ${representationClause}
+       ${workspaceClause}
        AND l.source_ref = ANY($1::text[])
      ORDER BY l.canonical_chunk_id, b.observed_at DESC
-     LIMIT 8`,
-    [[...candidateRefs]],
+     LIMIT 32`,
+    queryParams,
   );
 
   const provenChunks: ProvenChunkReadbackV1[] = [];
@@ -297,16 +357,19 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       sourceReadAuthorizationDeniedCount += 1;
       continue;
     }
+    if (provenChunks.length >= 8) break;
 
     let diskSha256Matched = false;
+    let diskBytes: Uint8Array | null = null;
     try {
-      const diskBytes = sourceFetchPort.readBytes(row.source_ref);
+      diskBytes = sourceFetchPort.readBytes(row.source_ref);
       if (!diskBytes) continue;
       diskSha256Matched = sha256OfBuffer(diskBytes) === row.source_revision;
     } catch {
       diskSha256Matched = false;
     }
     if (diskSha256Matched) {
+      if (!diskBytes) continue;
       provenChunks.push({
         sourceRef: row.source_ref,
         packetKey: row.packet_key,
@@ -317,6 +380,12 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         representationRevision: row.representation_revision,
         contentHash: row.content_hash,
         diskSha256Matched,
+        sourceSpan: resolveExactChunkByteSpanV1({
+          sourceBytes: diskBytes,
+          lineStart: row.line_start,
+          lineEnd: row.line_end,
+          chunkContent: row.content,
+        }),
       });
     }
   }
@@ -699,6 +768,11 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     taskSourceIndexRow,
     domainTupleProposal,
     provenChunks,
+    // Expose the exact sealed population used by feature/ACE admission so downstream
+    // read-only consumers can join by canonical ordinal and checksum, never by row order.
+    ordinalMap,
+    graphRevision,
+    representationRevision,
     contextManifest,
     planReceipt,
     errorAgentReplay: {

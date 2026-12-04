@@ -6,7 +6,7 @@ import {
   type CandidateOrdinalMapV1,
 } from '../features/canonical-candidate-v1.js';
 
-export const DENSE_EXECUTOR_KINDS = ['QDRANT', 'CUVS_EXACT', 'CAGRA', 'TURBOVEC'] as const;
+export const DENSE_EXECUTOR_KINDS = ['QDRANT', 'CUVS_EXACT', 'CAGRA', 'TURBOVEC', 'ATLAS_8098_CPU', 'ATLAS_8098_CUPY'] as const;
 export const denseExecutorKindSchema = z.enum(DENSE_EXECUTOR_KINDS);
 
 const id = z.string().min(1);

@@ -1,0 +1,67 @@
+syntax = "proto3";
+package atlas.graph;
+
+import "common.proto";
+
+service GraphAnalysisService {
+  rpc ExpandNeighbors(ExpandRequest) returns (ExpandResponse);
+  rpc ScoreNodes(ScoreRequest) returns (ScoreResponse);
+  rpc ClusterGraph(ClusterRequest) returns (ClusterResponse);
+}
+
+message ExpandRequest {
+  atlas.common.ActorContext actor = 1;
+  repeated string node_ids = 2;
+  int32 depth = 3; // Max 3
+  repeated string edge_types = 4;
+  map<string, string> filters = 5;
+}
+
+message ExpandResponse {
+  repeated GraphNode nodes = 1;
+  repeated GraphEdge edges = 2;
+  int32 total_nodes = 3;
+  int32 total_edges = 4;
+  int64 latency_ms = 5;
+}
+
+message GraphNode {
+  string id = 1;
+  string type = 2;
+  bytes metadata_json = 3;
+  float authority_score = 4;
+}
+
+message GraphEdge {
+  string source = 1;
+  string target = 2;
+  string type = 3;
+  float weight = 4;
+  string source_ref = 5; // Required for AST CALLS & citation provenance
+}
+
+message ScoreRequest {
+  atlas.common.ActorContext actor = 1;
+  repeated string node_ids = 2;
+  string algorithm = 3; // "ppr", "pagerank", "betweenness", "authority"
+  map<string, float> params = 4;
+}
+
+message ScoreResponse {
+  map<string, float> scores = 1;
+  string engine = 2; // "cugraph" | "networkx-csr" | "libtorch-csr"
+  int64 latency_ms = 3;
+}
+
+message ClusterRequest {
+  atlas.common.ActorContext actor = 1;
+  repeated string node_ids = 2;
+  int32 num_clusters = 3;
+  string method = 4; // "kmeans", "som", "spectral"
+}
+
+message ClusterResponse {
+  map<string, int32> assignments = 1;
+  repeated bytes centroids_json = 2;
+  int64 latency_ms = 3;
+}

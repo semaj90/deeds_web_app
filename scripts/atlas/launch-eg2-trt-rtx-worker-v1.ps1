@@ -77,10 +77,10 @@ if ([string]::IsNullOrWhiteSpace($GpuLeaseOwner)) { throw 'REFUSED: EG2_GPU_LEAS
 $gpuLeasePath = Join-Path $root '.tmp\atlas\gpu-vram-lease.json'
 if (-not (Test-Path $gpuLeasePath)) { throw 'REFUSED: EG2_GPU_LEASE_UNAVAILABLE' }
 $leaseValidator = @'
-import { readFileSync } from "node:fs";
-import { validateGpuLeaseV1 } from "./scripts/atlas/lib/eg2-reembed-batch-v1.mjs";
+import { readFileSync } from 'node:fs';
+import { validateGpuLeaseV1 } from './scripts/atlas/lib/eg2-reembed-batch-v1.mjs';
 try {
-  const lease = JSON.parse(readFileSync(process.argv[1], "utf8"));
+  const lease = JSON.parse(readFileSync(process.argv[1], 'utf8').replace(/^\uFEFF/, ''));
   const result = validateGpuLeaseV1(lease, { expectedOwner: process.argv[2] });
   process.stdout.write(JSON.stringify(result));
 } catch (error) {
@@ -119,6 +119,7 @@ $env:ORT_INTRA_THREADS = '4'
 
 $env:HOST = '127.0.0.1'
 $env:PORT = '18094'
+$env:GEMMA2_ALLOW_LOCAL_SHUTDOWN = '1'
 $env:GEMMA2_ONNX_DIR = Join-Path $root 'models\embeddinggemma2\onnx-q8'
 $env:GEMMA2_ONNX_FILE = Join-Path $root '.tmp\review\eg2-rtx-ep-context-20261127\model_trt_ctx.onnx'
 $env:GEMMA2_MODEL_ID = 'onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx'

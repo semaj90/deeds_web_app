@@ -1,10 +1,10 @@
 #!/usr/bin/env tsx
 /**
- * Live Read-Only End-to-End Batch Task Completion Dry Run (v1).
+ * Synthetic Fixture for Batch Task Completion Contracts (v1).
  *
- * Reads real `docs/reports/openspec-workboard-v1.json` + runs parallel `rg`/`awk`
- * keyword/symbol/OBO extraction + executes `runBatchTaskCompletionPlanE2EV1`
- * over up to `--limit N` open tasks (`PROPOSAL_ONLY`, `0` DB writes).
+ * Reads a local workboard sample, then supplies synthetic revisions, assignments,
+ * search hits, and source bytes to exercise the existing planner. This is not a
+ * live source readback, model call, GPU run, dispatch, or task-completion proof.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -18,6 +18,7 @@ import type { CandidateOrdinalMapV1 } from '../../sveltekit-frontend/src/lib/ser
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const sha = (label: string) =>
   `sha256:${createHash('sha256').update(label, 'utf8').digest('hex')}`;
+const syntheticSpanText = (sourceRef: string) => `// Verified dry-run span for ${sourceRef}`;
 
 const limitIdx = process.argv.indexOf('--limit');
 const limit = limitIdx >= 0 ? Math.min(10, Math.max(1, Number(process.argv[limitIdx + 1] ?? 4))) : 4;
@@ -87,7 +88,7 @@ async function main() {
     representationId: 'eg2_768',
     assignmentJoin,
     ordinalMap,
-    admittedSourceRefs: admittedRefs,
+    admittedSourceBindings: admittedRefs.map((sourceRef) => ({ sourceRef, sourceRevision })),
     okfCorpusKeywords: rgResult.keywords.slice(0, 12),
     symbolQueries: rgResult.symbols.slice(0, 2),
     oboTaxonomy: {
@@ -125,20 +126,48 @@ async function main() {
         admittedRefs.slice(0, 3).map((ref, i) => ({
           id: `ast-${i}`,
           sourceRef: ref,
+          sourceRevision,
+          startByte: 0,
+          endByte: Buffer.byteLength(syntheticSpanText(ref), 'utf8'),
           score: 0.9 - i * 0.05,
         })),
       searchDenseBackend: async () =>
         admittedRefs.slice(0, 3).map((ref, i) => ({
           id: `dense-${i}`,
           sourceRef: ref,
+          sourceRevision,
+          startByte: 0,
+          endByte: Buffer.byteLength(syntheticSpanText(ref), 'utf8'),
           score: 0.92 - i * 0.04,
         })),
+      searchRuntimeFusedCandidates: async () => ({
+        hits: admittedRefs.slice(0, 3).map((ref, i) => ({
+          id: `search-runtime-${i}`,
+          sourceRef: ref,
+          sourceRevision,
+          startByte: 0,
+          endByte: Buffer.byteLength(syntheticSpanText(ref), 'utf8'),
+          score: 0.92 - i * 0.04,
+          rank: i + 1,
+          lanes: ['eg2'],
+        })),
+        qualifiedLanes: ['eg2'],
+        degradedLanes: ['bm25', 'bm42', 'ast_vec'],
+      }),
       scoreHamming: async () => [],
       expandGraphBounded: async () => [],
       rescoreExactTopK: async () => [],
-      readVerifiedSpan: async (sourceRef) => {
-        const text = `// Verified dry-run span for ${sourceRef}`;
-        return { sourceRef, text, sha256: sha(text) };
+      readVerifiedSpan: async (sourceRef, startByte, _endByte, expectedWorkspaceRevision, expectedSourceRevision) => {
+        const text = syntheticSpanText(sourceRef);
+        return {
+          sourceRef,
+          text,
+          workspaceRevision: expectedWorkspaceRevision,
+          sourceRevision: expectedSourceRevision,
+          startByte,
+          endByte: Buffer.byteLength(text, 'utf8'),
+          spanSha256: sha(text),
+        };
       },
       synthesizeRecommendation: async () => ({
         recommendation: `Proposed bounded repair grounded in ${primaryRef}.`,
@@ -151,9 +180,14 @@ async function main() {
     JSON.stringify(
       {
         schema: plan.schema,
+        status: 'FIXTURE_PROVEN',
+        executionMode: 'SYNTHETIC_FIXTURE',
+        sourceReadback: 'SYNTHETIC_BYTES',
+        modelInvocation: 'NONE',
+        dispatchAuthorized: false,
         workboardTotalTasks: workboard.summary?.totalTasks,
         sampledOpenTasks: plan.summary.totalTasks,
-        verifiedRecommendations: plan.summary.verifiedRecommendations,
+        fixtureRecommendationChecksPassed: plan.summary.verifiedRecommendations,
         completionAllowedCount: plan.summary.completionAllowedCount,
         blockedCount: plan.summary.blockedCount,
         cohorts: plan.cohortPlan.cohorts.map((c) => ({

@@ -145,7 +145,7 @@ ACE cards → ContextManifest → bounded agent/DAG execution
 - **Qdrant** is a rebuildable retrieval projection. Qdrant point IDs are projection IDs; they are never packet identity, source identity, or CandidateOrdinal. The logical `semantic_768` vector is stored under the Qdrant vector key `content`.
 - **SearchRuntime** owns cross-executor normalization, same-lane deduplication, and production fusion/RRF. Multiple executors for one logical lane produce one vote.
 - **8098** is the WSL2/Linux RAPIDS/cuVS/cuGraph executor lane. It is not a canonical store. Native-Windows TensorRT/LibTorch experiments are a separate lane. Current fixture ABI proofs do not imply that the live RAPIDS environment is installed or reachable.
-- **Neo4j/cuGraph/topology** are derived structural traversal and routing projections. SOM, latent, manifold, PageRank, and graph coordinates cannot create identity or an additional retrieval vote.
+- **Neo4j/cuGraph/topology** are derived structural traversal and routing projections. SOM, latent, manifold, PageRank, and graph coordinates cannot create identity or an additional retrieval vote. PageRank/PPR may prioritize which un-embedded or `FEATURES_UNAVAILABLE` candidates are logged (`canonicalErrorJoinKeyV1`) and scheduled next for E7 EG2 backfill, but it never substitutes for missing cosine similarity or hides `null` scores.
 
 ### Ornith, adapters, and agentic memory boundary
 
@@ -223,8 +223,9 @@ Every streamed event must remain bounded, revision-qualified where applicable, a
 - `.okf` documentation/analysis pipeline: present with schema-driven receipts; derived outputs remain non-canonical.
 - PostgreSQL `semantic_768` ↔ Qdrant `content` parity: frozen 15-candidate proof passed after projection repair.
 - CandidateFeatureMatrix manifest and graph A/B replay: proven for 15 candidates; graph features remain non-promotional.
-- CandidateOrdinal executor ABI: fixture-proven; live 8098/cuVS ABI remains open until a WSL RAPIDS interpreter with `torch` and `cuvs` is actually reachable.
+- CandidateOrdinal executor ABI: fixture-proven; `:8098` (`atlas-gpu-8098`) is reachable with `cudaAvailable: true`, `executionOnly: true`, and `torchAvailable: false` (live RAPIDS/`torch`/`cuvs`/`nx-cugraph` parity remains in bring-up).
 - Full-corpus source lineage, 128/768 scaling, learned sparse/classifier lanes, graph fan-out, and production mutation paths remain separate gates.
+- Sidecars & Environments Notice (2026-12-03): Sidecar environments (`:8098`, `:8095`, `:8788`, `:8889`, `:5173`, `:8100`, `:18094`) are still being integrated end-to-end; always check live `/health` and run bounded read-only / `PROPOSAL_ONLY` end-to-end tests first rather than treating `AGENTS.md` status notes as a static blocker against running experiments.
 
 ### MLP, DSPy RLM, ACE, and Residency v2
 
@@ -236,6 +237,7 @@ Every streamed event must remain bounded, revision-qualified where applicable, a
 6. **Native SIMD and CUDA execution:** C++/Node-API and SIMD may accelerate bitsets, INT4 codecs, sparse arithmetic, and bounded tensor transforms provided CPU reference parity and explicit native buffer ownership/finalizer tests pass. CUDA execution requires residency leases, bounded VRAM admission, transfer-completion events, and CPU/GPU parity; a residency FSM transition alone does not prove live GPU eviction/LRU.
 7. **Promotion and fail-closed rules:** Fail closed when source revisions, scope, model fingerprint, embedding dimensions, evidence spans, ontology identities, graph revisions, candidate ordinal maps, binary checksums, or required receipts are missing or inconsistent. Keep `PROPOSAL_ONLY`, `INDEX_ELIGIBLE`, `ACE_CANDIDATE_ADMITTED`, `GRAPH_ADMITTED`, and `CACHE_WRITE_AUTHORIZED` as separate authorization states.
 8. **Machine learning matrix building & feature snapshots:** Bind every ML matrix (`CandidateFeatureMatrix`, sparse CSR `Chunk × Term` / `Chunk × Concept`, dense `N × 768`, `Query × Candidate` `[K, F]`, and `Task × Document`) to a frozen `CandidateOrdinalMapV1`, pinned `source_revision` / `feature_revision` / `representation_revision`, and content checksum; changing row order or vocabulary mints a new `feature_revision`. Prefer sparse CSR for mostly-zero lexical/concept matrices and keep small CPU baselines on NumPy/SciPy until a measured crossover benchmark and VRAM/parity gate justify GPU offload. Never mix distinct embedding model families or revisions (e.g., `embeddinggemma-2`, legacy `embeddinggemma-300m`, or legacy `384`-d vectors) in one matrix column without a full re-embed, explicit `model_revision` isolation, and a parity/relevance receipt; keep training/validation/held-out splits strictly grouped with zero label leakage.
+9. **Null-stopper masks (`m_i`), QLoRA/SFT/safetensors, and CPU/RAM/NVMe native helpers:** Keep missing or unavailable feature scores explicitly `null` with availability mask `m_i = 0` (never zero-fill or impute missing cosine similarity with PageRank/cluster IDs). Keep QLoRA/SFT/DSPy safetensors artifacts in the separate training-artifact registry (`PROPOSAL_ONLY`, checksum-pinned, held-out evaluated) and swap only approved Engram/ACE JSON descriptors in Valkey/BitFrost. Enforce `PFB1` (`104B` header, zeroed tail bits/high nibble) bit/nibble synthesis, explicit C++/Node-API `radixSort` and gRPC buffer ownership/finalizers, and AVX2/AVX-512 CPU-reference parity for CPU/RAM/NVMe helpers.
 
 ## Reference docs (load on demand, not at startup)
 

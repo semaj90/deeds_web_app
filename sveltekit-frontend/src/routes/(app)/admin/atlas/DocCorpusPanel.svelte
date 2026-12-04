@@ -19,18 +19,29 @@
 	const cell = 'border border-[#3f3e37] bg-[#23221c] px-3 py-2';
 	const label = 'text-[#a39f90] font-bold uppercase';
 	const value = 'mt-1 text-[#efede4] font-mono';
-	const excerptParts = (excerpt: string) => {
-		let highlighted = false;
-		return excerpt.split(/([«»])/).flatMap((part) => {
-			if (part === '«') { highlighted = true; return []; }
-			if (part === '»') { highlighted = false; return []; }
-			return part ? [{ text: part, highlighted }] : [];
-		});
-	};
+	const excerptPreview = (excerpt: string) => excerpt.replace(/[«»]/g, '');
 	const verifiedCitation = (chunkId: string | null) =>
 		search?.citationReadback?.status === 'VERIFIED'
 			? search.citationReadback.citations.find((citation) => citation.chunkId === chunkId)
 			: null;
+	const verifiedPreviewParts = (citation: NonNullable<ReturnType<typeof verifiedCitation>>) => {
+		if (!citation.verifiedPreview) return [];
+		const chars = Array.from(citation.verifiedPreview);
+		const ranges = (citation.highlightRanges ?? [])
+			.filter((range) => Number.isSafeInteger(range.startChar) && Number.isSafeInteger(range.endChar)
+				&& range.startChar >= 0 && range.endChar > range.startChar && range.endChar <= chars.length)
+			.sort((a, b) => a.startChar - b.startChar);
+		const parts: Array<{ text: string; highlighted: boolean }> = [];
+		let cursor = 0;
+		for (const range of ranges) {
+			if (range.startChar < cursor) continue;
+			if (range.startChar > cursor) parts.push({ text: chars.slice(cursor, range.startChar).join(''), highlighted: false });
+			parts.push({ text: chars.slice(range.startChar, range.endChar).join(''), highlighted: true });
+			cursor = range.endChar;
+		}
+		if (cursor < chars.length) parts.push({ text: chars.slice(cursor).join(''), highlighted: false });
+		return parts;
+	};
 </script>
 
 <!-- Documentation Intelligence: server-rendered from DocIntelligenceStudioSnapshotV1; every section is native <details> and the search form is a plain GET, so it all works without JS. -->
@@ -136,9 +147,18 @@
 						<span class="text-[#a39f90] font-mono">{hit.provider ?? '—'} / {hit.product ?? hit.sourceId}{hit.productVersion ? ` @ ${hit.productVersion}` : ''} · {hit.authorityClass}{hit.revision && !hit.chunkEvidenceRevision ? ` · ${hit.revision}` : ''}</span>
 					</div>
 					{#if hit.chunkId}<p class="mt-1 text-[#a39f90] font-mono break-all" data-testid="docs-hit-provenance">chunk {hit.chunkId} · evidence {hit.chunkEvidenceRevision?.slice(0, 19)}… · page {hit.pageId?.slice(0, 8)}{hit.headingPath?.length ? ` · ${hit.headingPath.join(' › ')}` : ''}</p>{/if}
+					{#if hit.headingPath?.length || hit.domainClass || hit.domainTags?.length}
+						<p class="mt-1 text-[#d8b26a]" data-testid="docs-advisory-topic-domain">Advisory metadata only{hit.headingPath?.length ? ` · topic: ${hit.headingPath.join(' › ')}` : ''}{hit.domainClass ? ` · domain: ${hit.domainClass}` : ''}{hit.domainTags?.length ? ` · tags: ${hit.domainTags.join(', ')}` : ''}</p>
+					{/if}
 					{#if verifiedCitation(hit.chunkId)}<p class="mt-1 text-[#a8d394] font-mono" data-testid="docs-verified-citation">Verified chunk span: bytes {verifiedCitation(hit.chunkId)?.startByte}–{verifiedCitation(hit.chunkId)?.endByte} · SHA-256 {verifiedCitation(hit.chunkId)?.chunkChecksum.slice(0, 16)}…</p>
 					{:else if hit.sourceClass === 'CANONICAL' && search.citationReadback?.status === 'BLOCKED'}<p class="mt-1 text-[#d8b26a]">Citation readback blocked; this excerpt is not an ACE citation.</p>{/if}
-					<p class="mt-1 text-[#d1cdb8] leading-relaxed">{#each excerptParts(hit.excerpt) as part}{#if part.highlighted}<mark class="bg-[#8a7135] text-[#fff4ca]">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
+					{#if verifiedCitation(hit.chunkId)?.verifiedPreview}
+						<p class="mt-1 text-[#a39f90] text-[0.55rem] uppercase">Verified source excerpt · bytes {verifiedCitation(hit.chunkId)?.previewSourceByteStart}–{verifiedCitation(hit.chunkId)?.previewSourceByteEnd}</p>
+						<p class="text-[#d1cdb8] leading-relaxed whitespace-pre-wrap" data-testid="docs-verified-source-preview">{#each verifiedPreviewParts(verifiedCitation(hit.chunkId)!) as part}{#if part.highlighted}<mark class="bg-[#8a7135] text-[#fff4ca]" data-testid="docs-verified-highlight">{part.text}</mark>{:else}{part.text}{/if}{/each}</p>
+					{:else}
+						<p class="mt-1 text-[#a39f90] text-[0.55rem] uppercase">Search excerpt preview</p>
+						<p class="text-[#d1cdb8] leading-relaxed" data-testid="docs-search-excerpt-preview">{excerptPreview(hit.excerpt)}</p>
+					{/if}
 					{#if hit.filePath}<p class="mt-1 text-[#a39f90] font-mono break-all">Local capture: {hit.filePath}</p>{/if}
 					{#if hit.url}<a href={hit.url} class="text-[#a39f90] underline break-all" rel="noreferrer noopener">{hit.url}</a>{/if}
 				</li>

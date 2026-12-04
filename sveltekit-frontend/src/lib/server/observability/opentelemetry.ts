@@ -1,4 +1,8 @@
+import { performance } from 'node:perf_hooks';
 import { RedactingSpanExporterV1 } from './telemetry-redaction-v1.js';
+
+export type MetricsExporterMode = 'none' | 'summary' | 'console' | 'otlp';
+export type TracesExporterMode = 'none' | 'console' | 'otlp';
 
 type OpenTelemetryState = {
 	sdk: any | null;
@@ -33,12 +37,104 @@ export function isOpenTelemetryEnabled(): boolean {
 
 /** OTLP/HTTP traces URL when configured; otherwise null (console exporter). Never defaults to a remote host. */
 export function resolveOtlpTracesUrl(): string | null {
-	// Explicit console mode wins over any configured endpoint.
-	if (process.env.OTEL_TRACES_EXPORTER?.trim().toLowerCase() === 'console') return null;
+	// Explicit console or none mode wins over any configured endpoint.
+	const mode = process.env.OTEL_TRACES_EXPORTER?.trim().toLowerCase();
+	if (mode === 'console' || mode === 'none') return null;
 	const explicit = process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT?.trim();
 	if (explicit) return explicit;
 	const base = process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
 	return base ? `${base.replace(/\/+$/, '')}/v1/traces` : null;
+}
+
+export function resolveTracesExporterMode(): TracesExporterMode {
+	const explicit = process.env.OTEL_TRACES_EXPORTER?.trim().toLowerCase();
+	if (explicit === 'none') return 'none';
+	if (explicit === 'console') return 'console';
+	return resolveOtlpTracesUrl() ? 'otlp' : 'console';
+}
+
+/** OTLP/HTTP metrics URL when configured; otherwise null. Never defaults to a remote host. */
+export function resolveOtlpMetricsUrl(): string | null {
+	const mode = process.env.OTEL_METRICS_EXPORTER?.trim().toLowerCase();
+	if (mode === 'none' || mode === 'summary' || mode === 'console') return null;
+	const explicit = process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT?.trim();
+	if (explicit) return explicit;
+	const base = process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+	return base ? `${base.replace(/\/+$/, '')}/v1/metrics` : null;
+}
+
+/**
+ * Resolves the metrics exporter mode.
+ * Defaults to compact `summary` (never verbose `console`) unless explicitly opted in.
+ */
+export function resolveMetricsExporterMode(): MetricsExporterMode {
+	const explicit = process.env.OTEL_METRICS_EXPORTER?.trim().toLowerCase();
+	if (explicit === 'none' || explicit === 'summary' || explicit === 'console' || explicit === 'otlp') {
+		if (explicit === 'otlp' && !resolveOtlpMetricsUrl()) {
+			return 'summary';
+		}
+		return explicit;
+	}
+	return resolveOtlpMetricsUrl() ? 'otlp' : 'summary';
+}
+
+export function createCompactSummaryMetricExporterV1(
+	emit: (line: string) => void = (line) => console.log(line)
+) {
+	let prevElu = performance.eventLoopUtilization();
+	return {
+		export(resourceMetrics: any, resultCallback: (result: { code: number }) => void) {
+			try {
+				const mem = process.memoryUsage();
+				const nextElu = performance.eventLoopUtilization(prevElu);
+				prevElu = performance.eventLoopUtilization();
+
+				let scopeCount = 0;
+				let metricCount = 0;
+				const compactHighlights: Record<string, number> = {};
+
+				const scopeMetrics = Array.isArray(resourceMetrics?.scopeMetrics) ? resourceMetrics.scopeMetrics : [];
+				scopeCount = scopeMetrics.length;
+				for (const sm of scopeMetrics) {
+					const metricsList = Array.isArray(sm?.metrics) ? sm.metrics : [];
+					for (const m of metricsList) {
+						metricCount++;
+						const name = typeof m?.descriptor?.name === 'string' ? m.descriptor.name : '';
+						const firstPoint = Array.isArray(m?.dataPoints) ? m.dataPoints[0] : null;
+						const val = typeof firstPoint?.value === 'number' ? firstPoint.value : null;
+						if (
+							val !== null &&
+							Object.keys(compactHighlights).length < 8 &&
+							(name.includes('eventloop') || name.includes('heap') || name.includes('cpu') || name.includes('mcp'))
+						) {
+							compactHighlights[name] = Number(val.toFixed(4));
+						}
+					}
+				}
+
+				emit(
+					JSON.stringify({
+						schema: 'atlas.otel-metrics-summary.v1',
+						ts: new Date().toISOString(),
+						rssMb: Number((mem.rss / (1024 * 1024)).toFixed(1)),
+						heapUsedMb: Number((mem.heapUsed / (1024 * 1024)).toFixed(1)),
+						heapTotalMb: Number((mem.heapTotal / (1024 * 1024)).toFixed(1)),
+						eluUtilization: Number(nextElu.utilization.toFixed(4)),
+						eluActiveMs: Number(nextElu.active.toFixed(1)),
+						eluIdleMs: Number(nextElu.idle.toFixed(1)),
+						scopeCount,
+						metricCount,
+						highlights: compactHighlights,
+					})
+				);
+				resultCallback({ code: 0 });
+			} catch {
+				resultCallback({ code: 1 });
+			}
+		},
+		async forceFlush(): Promise<void> {},
+		async shutdown(): Promise<void> {},
+	};
 }
 
 /**
@@ -90,31 +186,72 @@ export async function ensureOpenTelemetry(): Promise<{ started: boolean; sdk: an
 				]);
 
 				const otlpTracesUrl = resolveOtlpTracesUrl();
+				const tracesMode = resolveTracesExporterMode();
 				const otlpHeaders = resolveOtlpHeaders();
-				const innerTraceExporter = otlpTracesUrl
-					? new (await import('@opentelemetry/exporter-trace-otlp-http')).OTLPTraceExporter({
-							url: otlpTracesUrl,
-							headers: Object.keys(otlpHeaders).length > 0 ? otlpHeaders : undefined,
-					  })
-					: new traceBase.ConsoleSpanExporter();
-				// OBS-06: only allowlisted attributes leave the process (see telemetry-redaction-v1.ts).
-				const traceExporter = new RedactingSpanExporterV1(innerTraceExporter as any);
-				const metricReader = new metrics.PeriodicExportingMetricReader({
-					exporter: new metrics.ConsoleMetricExporter(),
-					exportIntervalMillis: Number(process.env.OTEL_METRIC_EXPORT_INTERVAL_MS ?? 60_000),
-				});
+				let traceExporter: any = undefined;
+				if (tracesMode === 'otlp' && otlpTracesUrl) {
+					const innerTraceExporter = new (await import('@opentelemetry/exporter-trace-otlp-http')).OTLPTraceExporter({
+						url: otlpTracesUrl,
+						headers: Object.keys(otlpHeaders).length > 0 ? otlpHeaders : undefined,
+					});
+					// OBS-06: only allowlisted attributes leave the process (see telemetry-redaction-v1.ts).
+					traceExporter = new RedactingSpanExporterV1(innerTraceExporter as any);
+				} else if (tracesMode === 'console') {
+					traceExporter = new RedactingSpanExporterV1(new traceBase.ConsoleSpanExporter() as any);
+				}
+
+				const metricsMode = resolveMetricsExporterMode();
+				const exportIntervalMillis = Math.max(
+					5_000,
+					Number(process.env.OTEL_METRIC_EXPORT_INTERVAL_MS ?? 30_000) || 30_000
+				);
+				let metricReader: any = undefined;
+				let effectiveMetricsMode: MetricsExporterMode = metricsMode;
+
+				if (metricsMode === 'console') {
+					metricReader = new metrics.PeriodicExportingMetricReader({
+						exporter: new metrics.ConsoleMetricExporter(),
+						exportIntervalMillis,
+					});
+				} else if (metricsMode === 'otlp') {
+					const metricsUrl = resolveOtlpMetricsUrl();
+					try {
+						const otlpMetricsPkg = '@opentelemetry/exporter-metrics-otlp-http';
+						const mod: any = await import(/* @vite-ignore */ otlpMetricsPkg);
+						metricReader = new metrics.PeriodicExportingMetricReader({
+							exporter: new mod.OTLPMetricExporter({
+								url: metricsUrl,
+								headers: Object.keys(otlpHeaders).length > 0 ? otlpHeaders : undefined,
+							}),
+							exportIntervalMillis,
+						});
+					} catch {
+						effectiveMetricsMode = 'summary';
+						metricReader = new metrics.PeriodicExportingMetricReader({
+							exporter: createCompactSummaryMetricExporterV1() as any,
+							exportIntervalMillis,
+						});
+					}
+				} else if (metricsMode === 'summary') {
+					metricReader = new metrics.PeriodicExportingMetricReader({
+						exporter: createCompactSummaryMetricExporterV1() as any,
+						exportIntervalMillis,
+					});
+				}
 
 				const sdk = new NodeSDK({
 					serviceName: process.env.OTEL_SERVICE_NAME ?? 'deeds-web-app',
-					traceExporter,
-					metricReader,
+					...(traceExporter ? { traceExporter } : {}),
+					...(metricReader ? { metricReader } : {}),
 					instrumentations: [getNodeAutoInstrumentations()],
 				} as any);
 
 				await sdk.start();
 				state.sdk = sdk;
 				state.started = true;
-				console.log(`[OpenTelemetry] SDK started for ${process.env.OTEL_SERVICE_NAME ?? 'deeds-web-app'} (${process.env.PUBLIC_API_URL ?? 'unset'}) traces=${otlpTracesUrl ?? 'console'}`);
+				console.log(
+					`[OpenTelemetry] SDK started for ${process.env.OTEL_SERVICE_NAME ?? 'deeds-web-app'} (${process.env.PUBLIC_API_URL ?? 'unset'}) traces=${tracesMode === 'otlp' ? otlpTracesUrl : tracesMode} metrics=${effectiveMetricsMode}`
+				);
 				return { started: true, sdk };
 			} catch (err) {
 				console.warn('[OpenTelemetry] SDK init failed (non-fatal):', err instanceof Error ? err.message : String(err));

@@ -33,8 +33,9 @@ def test_valid_manifest_parses():
     assert isinstance(manifest, PipelineManifestV1)
     assert manifest.sources[0].source_id == "qdrant"
     assert manifest.sources[0].source_namespace is None
-    # defaults resolved same as the pre-DOC-01 hand-rolled loader
-    assert manifest.qdrant.collection == "external_programming_docs_768"
+    # New documents use the isolated EG2 projection by default.
+    assert manifest.embedding.backend == "EG2_ONNX"
+    assert manifest.qdrant.collection == "external_docs_eg2_768"
     assert manifest.features.som.rows == 20
 
 
@@ -132,7 +133,7 @@ def test_parse_manifest_json_v1_validates_raw_bytes_directly():
     raw = json.dumps(_VALID_PAYLOAD).encode("utf-8")
     manifest = parse_manifest_json_v1(raw)
     assert manifest.sources[0].source_id == "qdrant"
-    assert manifest.qdrant.collection == "external_programming_docs_768"
+    assert manifest.qdrant.collection == "external_docs_eg2_768"
 
 
 def test_unknown_top_level_field_rejected():
@@ -156,13 +157,45 @@ def test_unknown_nested_qdrant_field_rejected():
         parse_manifest_v1(payload)
 
 
-# Byte-for-byte copy of docs/.okf/dev/atlas-doc-fabric.manifest.example.json's
-# real content, as of this test's writing. That file lives outside this
-# container's mount (only python/ is bind-mounted at /app/python -- confirmed
-# live: `docker exec miniforge-nlp-sidecar ls /app/` shows only "python"), so
-# it can't be read from disk here. Embedded verbatim instead of a synthetic
-# payload so this test still proves the schema matches the real fixture's
-# shape, not just a shape this file's own author assumed.
+def test_explicit_legacy_model_keeps_legacy_backend_and_collection():
+    payload = {**_VALID_PAYLOAD, "embedding": {"model": "embeddinggemma-300m-f16.gguf"}}
+    manifest = parse_manifest_v1(payload)
+    assert manifest.embedding.backend == "LLAMA_SERVER_LEGACY"
+    assert manifest.embedding.url == "http://127.0.0.1:8081"
+    assert manifest.qdrant.collection == "external_programming_docs_768"
+
+
+def test_eg2_manifest_cannot_target_legacy_collection():
+    payload = {**_VALID_PAYLOAD, "qdrant": {"collection": "external_programming_docs_768"}}
+    with pytest.raises(ValueError, match="EG2_REQUIRES_SEPARATE_QDRANT_COLLECTION"):
+        parse_manifest_v1(payload)
+
+
+def test_legacy_backend_cannot_use_eg2_collection():
+    payload = {
+        **_VALID_PAYLOAD,
+        "embedding": {"backend": "LLAMA_SERVER_LEGACY", "url": "http://127.0.0.1:8081", "model": "embeddinggemma-300m-f16.gguf"},
+        "qdrant": {"collection": "external_docs_eg2_768"},
+    }
+    with pytest.raises(ValueError, match="LEGACY_EMBEDDING_CANNOT_USE_EG2_COLLECTION"):
+        parse_manifest_v1(payload)
+
+
+def test_checked_in_example_manifest_selects_eg2_and_isolated_collection():
+    from pathlib import Path
+
+    from atlas_doc_manifest import parse_manifest_json_v1
+
+    path = Path(__file__).resolve().parents[1] / "docs/.okf/dev/atlas-doc-fabric.manifest.example.json"
+    manifest = parse_manifest_json_v1(path.read_bytes())
+    assert manifest.embedding.backend == "EG2_ONNX"
+    assert manifest.embedding.document_prompt == "Document"
+    assert manifest.embedding.query_prompt == "Retrieval-query"
+    assert manifest.qdrant.collection == "external_docs_eg2_768"
+
+
+# Legacy compatibility fixture retained verbatim to prove explicit old model
+# manifests remain isolated from the EG2 collection.
 _REAL_FIXTURE_JSON = b"""{
   "manifest_revision": "okf-docs-manifest-r1",
   "workspace_revision": "workspace-current",

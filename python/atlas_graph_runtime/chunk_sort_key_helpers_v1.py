@@ -6,6 +6,7 @@ must never reorder or advance the EG2 index checkpoint. Standard library only.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 SORT_KEY_LAYOUT_REVISION_V1 = "atlas.chunk-sort-key.v1-proposed"
 # Highest nibble first, so ordinary ascending integer order sorts by priority, then domain, ...
@@ -113,4 +114,117 @@ def code_identifier_tokens_v1(identifier: str) -> list[str]:
     for piece in re.split(r"[^A-Za-z0-9]+", identifier):
         parts = [piece] if _NUMERONYM.fullmatch(piece) else _IDENTIFIER_PART.findall(piece)
         tokens.extend(part.lower() for part in parts)
+    return tokens
+
+
+def _char_class(ch: str) -> str:
+    cat = unicodedata.category(ch)
+    if cat == "Lu":
+        return "U"
+    if cat in ("Ll", "Lt", "Lm", "Lo"):
+        return "L"
+    if cat == "Nd":
+        return "D"
+    return "S"
+
+
+def code_identifier_tokens_unicode_v1(identifier: str) -> list[str]:
+    """SK-12: Unicode-aware identifier splitter with no stop-word removal."""
+    tokens: list[str] = []
+    classes = [_char_class(ch) for ch in identifier]
+    n = len(identifier)
+    i = 0
+    while i < n:
+        if classes[i] == "S":
+            i += 1
+            continue
+        j = i
+        while j < n and classes[j] != "S":
+            j += 1
+        piece = identifier[i:j]
+        p_cls = classes[i:j]
+        i = j
+
+        # Split whole piece on lower/digit -> Upper transitions, Upper+Upper -> Lower transitions,
+        # and handle numeronyms (i18n, a11y, k8s), plural acronyms (IDs, DBs), and 3D/768d suffixes.
+        m = len(piece)
+        k = 0
+        while k < m:
+            # Numeronym at current position: single lower + 1-2 ASCII digits + single lower
+            if (
+                k + 3 <= m
+                and p_cls[k] == "L"
+                and p_cls[k + 1] == "D"
+            ):
+                d_end = k + 1
+                while d_end < m and p_cls[d_end] == "D":
+                    d_end += 1
+                if (
+                    1 <= (d_end - (k + 1)) <= 2
+                    and d_end < m
+                    and p_cls[d_end] == "L"
+                    and (d_end + 1 == m or p_cls[d_end + 1] == "U")
+                ):
+                    tokens.append(piece[k : d_end + 1].lower())
+                    k = d_end + 1
+                    continue
+
+            # Dimension suffix: digits followed by d/D not followed by lowercase
+            if p_cls[k] == "D":
+                d_end = k
+                while d_end < m and p_cls[d_end] == "D":
+                    d_end += 1
+                if d_end < m and piece[d_end] in ("d", "D") and (d_end + 1 == m or p_cls[d_end + 1] != "L"):
+                    tokens.append(piece[k : d_end + 1].lower())
+                    k = d_end + 1
+                    continue
+                tokens.append(piece[k:d_end].lower())
+                k = d_end
+                continue
+
+            # Plural acronym: 2+ ASCII uppercase + 's' not followed by lowercase
+            if p_cls[k] == "U":
+                u_end = k
+                while u_end < m and p_cls[u_end] == "U":
+                    u_end += 1
+                if (u_end - k) >= 2 and u_end < m and piece[u_end] == "s" and (u_end + 1 == m or p_cls[u_end + 1] != "L"):
+                    tokens.append(piece[k : u_end + 1].lower())
+                    k = u_end + 1
+                    continue
+                # Acronym followed by TitleCase word: keep last Upper for the TitleCase word
+                if (u_end - k) >= 2 and u_end < m and p_cls[u_end] == "L":
+                    tokens.append(piece[k : u_end - 1].lower())
+                    k = u_end - 1
+                    continue
+                # Single Upper or Upper run + optional lowercase + optional trailing digits
+                end = u_end
+                if end < m and p_cls[end] == "L":
+                    while end < m and p_cls[end] == "L":
+                        end += 1
+                    # Keep trailing digits with word unless they start a 3D/768d dimension token
+                    d_start = end
+                    while end < m and p_cls[end] == "D":
+                        end += 1
+                    if end > d_start and end < m and piece[end] in ("d", "D") and (end + 1 == m or p_cls[end + 1] != "L"):
+                        end = d_start
+                elif end == u_end:
+                    # Upper run + trailing digits (e.g. V2)
+                    while end < m and p_cls[end] == "D":
+                        end += 1
+                tokens.append(piece[k:end].lower())
+                k = end
+                continue
+
+            # Lowercase run + optional trailing digits (unless starting 3D/768d)
+            end = k
+            while end < m and p_cls[end] == "L":
+                end += 1
+            d_start = end
+            while end < m and p_cls[end] == "D":
+                end += 1
+            if end > d_start and end < m and piece[end] in ("d", "D") and (end + 1 == m or p_cls[end + 1] != "L"):
+                end = d_start
+            tokens.append(piece[k:end].lower())
+            k = end
+
     return tokens

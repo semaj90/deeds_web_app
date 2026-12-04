@@ -1,12 +1,13 @@
 """Verify local OBO ontology satisfies miniforge_nlp_sidecar_v2 and oaklib pronto adapter."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from oaklib import get_adapter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OBO_ROOT = REPO_ROOT / ".okf" / "ontologies"
+OBO_ROOT = Path(os.environ.get("ATLAS_OAKLIB_ONTOLOGY_ROOT") or (REPO_ROOT / ".okf" / "ontologies"))
 OBO_FILE = "atlas-domain-taxonomy-v1.obo"
 
 

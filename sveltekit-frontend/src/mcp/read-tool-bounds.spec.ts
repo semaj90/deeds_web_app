@@ -538,7 +538,8 @@ describe('atlas.packet_dense_search advertised schema (MCP tools/list conformanc
   it('accepts every input the strict union accepts (no valid call is lost) and keeps unknown keys for strict DOCS rejection', () => {
     const code = { feature_id: 'feature-a', collection: 'codebase_chunks_768', query_text: 'q' };
     const docs = { scope: 'DOCS', query_vector: Array(PACKET_DENSE_VECTOR_DIMENSIONS).fill(0) };
-    for (const input of [code, docs]) {
+    const taskBoundDocs = { ...docs, query_label: 'OpenSpec retrieval task', task_ref: { logical_task_key: 'parent-atlas:task-1', task_revision: `sha256:${'a'.repeat(64)}` } };
+    for (const input of [code, docs, taskBoundDocs]) {
       expect(atlasPacketDenseSearchInputSchema.safeParse(input).success).toBe(true);
       expect(atlasPacketDenseSearchAdvertisedSchema.safeParse(input).success).toBe(true);
     }
@@ -554,6 +555,8 @@ describe('atlas.packet_dense_search: advertised schema never weakens runtime val
     ['valid CODE with text', { feature_id: 'f', collection: 'codebase_chunks_768', query_text: 'q' }, true],
     ['valid CODE with vector', { source_ref: 's', collection: 'codebase_chunks_768_v2', query_vector: vec }, true],
     ['valid DOCS', { scope: 'DOCS', query_vector: vec }, true],
+    ['valid task-bound DOCS', { scope: 'DOCS', query_vector: vec, query_label: 'task query', task_ref: { logical_task_key: 'parent-atlas:task', task_revision: `sha256:${'a'.repeat(64)}` } }, true],
+    ['task-bound DOCS with malformed revision', { scope: 'DOCS', query_vector: vec, task_ref: { logical_task_key: 'parent-atlas:task', task_revision: 'latest' } }, false],
     ['hybrid: DOCS scope carrying CODE-only fields (DOCS branch is strict)', { scope: 'DOCS', query_vector: vec, feature_id: 'f', collection: 'codebase_chunks_768' }, false],
     ['CODE without any selective filter', { collection: 'codebase_chunks_768', query_text: 'q' }, false],
     ['CODE with both query_text and query_vector', { feature_id: 'f', collection: 'codebase_chunks_768', query_text: 'q', query_vector: vec }, false],

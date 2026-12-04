@@ -17,6 +17,14 @@ from pathlib import Path
 from typing import Any
 
 
+
+def _required_database_url(dsn: str | None) -> str:
+    db_url = dsn or os.getenv("DATABASE_URL")
+    if not db_url:
+        raise ValueError("DATABASE_URL_REQUIRED")
+    return db_url
+
+
 def _resp_pfcount(host: str, port: int, key: str, timeout_s: float = 2.0) -> int | None:
     """Send a minimal RESP2 `PFCOUNT <key>` command over TCP and parse integer reply."""
     key_b = key.encode("utf-8")
@@ -29,6 +37,7 @@ def _resp_pfcount(host: str, port: int, key: str, timeout_s: float = 2.0) -> int
     if data.startswith("-"):
         raise RuntimeError(data.splitlines()[0])
     return None
+
 
 
 def inspect_valkey_hll_cardinality_v1(
@@ -65,6 +74,7 @@ def inspect_valkey_hll_cardinality_v1(
     }
 
 
+
 def audit_oak_hypergraph_blockers_v1(
     *,
     dsn: str | None = None,
@@ -75,10 +85,7 @@ def audit_oak_hypergraph_blockers_v1(
     """Run a read-only live audit of operator-gated OaK 2026 / HyperGraphRAG / QLoRA blockers."""
     import psycopg
 
-    db_url = dsn or os.environ.get(
-        "DATABASE_URL",
-        "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db",
-    )
+    db_url = _required_database_url(dsn)
     pg_counts: dict[str, int] = {}
     with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
         with conn.cursor() as cur:

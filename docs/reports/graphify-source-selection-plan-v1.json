@@ -1,22 +1,22 @@
 {
   "schema": "atlas.graphify-source-selection-plan.v1",
-  "generatedAt": "2026-12-03T05:53:46.454Z",
+  "generatedAt": "2026-12-03T21:32:06.009Z",
   "mode": "READ_ONLY_PLAN",
-  "status": "SOURCE_SELECTION_PLAN_BLOCKED",
-  "proofLevel": "BLOCKED",
+  "status": "SOURCE_SELECTION_PLAN_READY_NOT_ADMITTED",
+  "proofLevel": "PARTIAL_PROVEN",
   "authority": false,
   "workspaceRevision": null,
-  "workspaceRevisionCandidate": "sha256:5d0bf2c05a3c4c163823022caf82994b184faaa2f52b1b172804899b7dddf25a",
+  "workspaceRevisionCandidate": "sha256:4c0a2ce6d7eb4b234618e0a05f1a8c80d5ce6071406e5c068b65ed5aa12ebce0",
   "writesPerformed": false,
   "datastoreWritesPerformed": false,
-  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\79df907aa2449d5c5c3b007a994b9adc262d9d300836387ee74120929ff6cb57.json",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\25573e3b9bb04bc33bd23e6c40cdd5941f4178954c451cb8cd8f03c1e489f6bf.json",
   "hygienePath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\canonical-source-inventory-hygiene-v1.json",
-  "snapshotRevision": "sha256:79df907aa2449d5c5c3b007a994b9adc262d9d300836387ee74120929ff6cb57",
+  "snapshotRevision": "sha256:25573e3b9bb04bc33bd23e6c40cdd5941f4178954c451cb8cd8f03c1e489f6bf",
   "snapshotReadback": {
     "status": "SNAPSHOT_BYTES_READBACK_PROVEN",
-    "snapshotRevision": "sha256:79df907aa2449d5c5c3b007a994b9adc262d9d300836387ee74120929ff6cb57",
-    "sourceCount": 33038,
-    "exactMatches": 33038,
+    "snapshotRevision": "sha256:25573e3b9bb04bc33bd23e6c40cdd5941f4178954c451cb8cd8f03c1e489f6bf",
+    "sourceCount": 33050,
+    "exactMatches": 33050,
     "violations": [],
     "violationDetails": [],
     "violationCounts": {},
@@ -26,12 +26,12 @@
     "scope": "Recorded sources only; this does not assert current full-workspace membership or Graphify admission"
   },
   "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
-  "snapshotSourceCount": 33038,
-  "sourceCount": 32803,
-  "sourceSelectionChecksum": "sha256:1869215325762834d2dd186a55b29b3a036dadccbccc66950b2a053feab92dd8",
-  "snapshotMembershipChecksum": "sha256:0ed4fed874ed7afad692db19a90ac2e09e97785a30b29fa05f881d8f5a83564d",
+  "snapshotSourceCount": 33050,
+  "sourceCount": 32828,
+  "sourceSelectionChecksum": "sha256:c9f4d59122e00b8eaa024aa48230c60896cf875de30a2b70aaacd9d33ed1d515",
+  "snapshotMembershipChecksum": "sha256:ef7445cc6de305eab976b5452701bfa7728d20b98ea26fab210e1b63f0dee02b",
   "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
-  "sourceInventoryChecksum": "sha256:f37edfb4f7a06a50885dfa59e59a8fee34f254852c7f198d831bc501973793eb",
+  "sourceInventoryChecksum": "sha256:1869bda2fe55a86e507e8d0fb7759cd0fc1a3a46de1dfc219121785ace08b7f8",
   "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
   "sourceInventoryWriterExclusionPolicyRevision": "atlas.whole-codebase-source-exclusions.2026-12-02.v5",
   "sourceInventoryWriterExclusionPolicyChecksum": "sha256:3662f70c6fa1f0dae1f079073f1ed8c3cb087937db5c8359cdc9381bee217250",
@@ -4196,17 +4196,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": ".okf/manifest.yaml",
       "sourceRef": ".okf/manifest.yaml",
-      "codeSourceRevision": "sha256:6d824b540f050cef9b88de194cb74b07050e05c71a91da49039409fb8308ec5f",
-      "contentHash": "6d824b540f050cef9b88de194cb74b07050e05c71a91da49039409fb8308ec5f",
-      "byteLength": 8882
+      "codeSourceRevision": "sha256:a9138065904b13f898230b043d82d610d877301de6264eea908e1a84792291fe",
+      "contentHash": "a9138065904b13f898230b043d82d610d877301de6264eea908e1a84792291fe",
+      "byteLength": 9003
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": ".okf/pipelines/agentic-documentation-context-v1.yaml",
       "sourceRef": ".okf/pipelines/agentic-documentation-context-v1.yaml",
-      "codeSourceRevision": "sha256:28cdb721991db1692cdccdb2e6c4e0257e1073723cb82426df86b591ca7187bd",
-      "contentHash": "28cdb721991db1692cdccdb2e6c4e0257e1073723cb82426df86b591ca7187bd",
-      "byteLength": 5979
+      "codeSourceRevision": "sha256:50def8e7b1bd470c8811c3bb06013a293fbe45f7e3b1572709a97559eebe8d41",
+      "contentHash": "50def8e7b1bd470c8811c3bb06013a293fbe45f7e3b1572709a97559eebe8d41",
+      "byteLength": 8990
     },
     {
       "repositoryId": "repo:root",
@@ -4292,9 +4292,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": ".okf/schemas/agentic-documentation-context-v1.schema.json",
       "sourceRef": ".okf/schemas/agentic-documentation-context-v1.schema.json",
-      "codeSourceRevision": "sha256:9eab7d48a92a5a45be8c3e7f9b06185df7eff55e2cd0399652820d93cb98860f",
-      "contentHash": "9eab7d48a92a5a45be8c3e7f9b06185df7eff55e2cd0399652820d93cb98860f",
-      "byteLength": 4339
+      "codeSourceRevision": "sha256:29530ac1540080cb9e068ccefafd93e3185127c330388a136874a019a8ccf4de",
+      "contentHash": "29530ac1540080cb9e068ccefafd93e3185127c330388a136874a019a8ccf4de",
+      "byteLength": 13036
     },
     {
       "repositoryId": "repo:root",
@@ -15567,6 +15567,14 @@
       "codeSourceRevision": "sha256:99eb7b428cb418700f65c79ab0ed56459c8adfee6115656e6c2aa53a3a331f70",
       "contentHash": "99eb7b428cb418700f65c79ab0ed56459c8adfee6115656e6c2aa53a3a331f70",
       "byteLength": 23826
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "docker/atlas-gpu-8098/pin-baseline.json",
+      "sourceRef": "docker/atlas-gpu-8098/pin-baseline.json",
+      "codeSourceRevision": "sha256:e9d6d0596b757bc76e0d323a458c135530e7aea14ec73b68d22e79bd4c097a8a",
+      "contentHash": "e9d6d0596b757bc76e0d323a458c135530e7aea14ec73b68d22e79bd4c097a8a",
+      "byteLength": 17082
     },
     {
       "repositoryId": "repo:root",
@@ -40988,9 +40996,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md",
       "sourceRef": "openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md",
-      "codeSourceRevision": "sha256:1124f28644ab5031be2de84d105717e3ebf9acb6b67fb80defc9209c9b87bcd7",
-      "contentHash": "1124f28644ab5031be2de84d105717e3ebf9acb6b67fb80defc9209c9b87bcd7",
-      "byteLength": 734302
+      "codeSourceRevision": "sha256:293542fe7ddcf983f2d993ae8d1bbfe321aade90fc30dfa23f0ad190a01f64af",
+      "contentHash": "293542fe7ddcf983f2d993ae8d1bbfe321aade90fc30dfa23f0ad190a01f64af",
+      "byteLength": 754612
     },
     {
       "repositoryId": "repo:root",
@@ -41868,9 +41876,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md",
       "sourceRef": "openspec/changes/parent-atlas-versioned-doc-intelligence/tasks.md",
-      "codeSourceRevision": "sha256:11b58a46a4c7919585113a38aaac358b0da5e9d4552bad1084c58d7fa01c5327",
-      "contentHash": "11b58a46a4c7919585113a38aaac358b0da5e9d4552bad1084c58d7fa01c5327",
-      "byteLength": 334759
+      "codeSourceRevision": "sha256:9ac765aed158717e5acfdff02bc1896dbd84ff62f555c9d05e6a7f686b64a5bd",
+      "contentHash": "9ac765aed158717e5acfdff02bc1896dbd84ff62f555c9d05e6a7f686b64a5bd",
+      "byteLength": 338949
     },
     {
       "repositoryId": "repo:root",
@@ -53172,9 +53180,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "python/atlas_graph_runtime/chunk_sort_key_helpers_v1.py",
       "sourceRef": "python/atlas_graph_runtime/chunk_sort_key_helpers_v1.py",
-      "codeSourceRevision": "sha256:719eff25f340070e647a47c072f7b4b7d136905bcdb338e5cca47443c1a28c5f",
-      "contentHash": "719eff25f340070e647a47c072f7b4b7d136905bcdb338e5cca47443c1a28c5f",
-      "byteLength": 5165
+      "codeSourceRevision": "sha256:f567cc28f38656199857d14021f1b98ae72323840b84d1a7e0c0953608f83097",
+      "contentHash": "f567cc28f38656199857d14021f1b98ae72323840b84d1a7e0c0953608f83097",
+      "byteLength": 9650
     },
     {
       "repositoryId": "repo:root",
@@ -56202,6 +56210,22 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "python/tests/test_atlas_gpu_sparse_causal_cosine_v1.py",
+      "sourceRef": "python/tests/test_atlas_gpu_sparse_causal_cosine_v1.py",
+      "codeSourceRevision": "sha256:cc43a9d8f5b356e063efcba24a715cc40ec87501dc1fd23d73e589debefd61f2",
+      "contentHash": "cc43a9d8f5b356e063efcba24a715cc40ec87501dc1fd23d73e589debefd61f2",
+      "byteLength": 6943
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "python/tests/test_atlas_gpu_structural_pagerank_endpoint_v1.py",
+      "sourceRef": "python/tests/test_atlas_gpu_structural_pagerank_endpoint_v1.py",
+      "codeSourceRevision": "sha256:4fcf4232c19a51204149542a183b7fe20b7ced5b5a28f443f9bbe07302be19aa",
+      "contentHash": "4fcf4232c19a51204149542a183b7fe20b7ced5b5a28f443f9bbe07302be19aa",
+      "byteLength": 2188
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "python/tests/test_atlas_graph_networkx_mirror_v1.py",
       "sourceRef": "python/tests/test_atlas_graph_networkx_mirror_v1.py",
       "codeSourceRevision": "sha256:9716b569f6d2ab91b5a36d2bdb4c52da4d3915aa9c158a9188142abb887a8bb9",
@@ -56423,6 +56447,14 @@
       "codeSourceRevision": "sha256:dcf965f421e147481585acc90017844a672573dec97ffeed6eab06e3309fb12b",
       "contentHash": "dcf965f421e147481585acc90017844a672573dec97ffeed6eab06e3309fb12b",
       "byteLength": 1822
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "python/tests/test_bench_13d_mlp_fsm_proposal_v1.py",
+      "sourceRef": "python/tests/test_bench_13d_mlp_fsm_proposal_v1.py",
+      "codeSourceRevision": "sha256:8364344d880068e3e6ee6baa712c324698b66bb4ffb53ae4d2f8fe5ab56d772c",
+      "contentHash": "8364344d880068e3e6ee6baa712c324698b66bb4ffb53ae4d2f8fe5ab56d772c",
+      "byteLength": 1721
     },
     {
       "repositoryId": "repo:root",
@@ -57242,6 +57274,14 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "python/tests/test_oaklib_pfb1_13d_mlp_fsm_v1.py",
+      "sourceRef": "python/tests/test_oaklib_pfb1_13d_mlp_fsm_v1.py",
+      "codeSourceRevision": "sha256:e5a5237550c208eb93288891f103ba37f533d5c10567ddd395ca906d519abc7a",
+      "contentHash": "e5a5237550c208eb93288891f103ba37f533d5c10567ddd395ca906d519abc7a",
+      "byteLength": 4088
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "python/tests/test_obo_taxonomy_topk_helpers_v1.py",
       "sourceRef": "python/tests/test_obo_taxonomy_topk_helpers_v1.py",
       "codeSourceRevision": "sha256:a555494aef880173799fc46c2067c008caeea34aa19b58b174baba9b6947d62c",
@@ -57594,6 +57634,14 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "python/tests/test_run_12stage_numerical_slice_v1.py",
+      "sourceRef": "python/tests/test_run_12stage_numerical_slice_v1.py",
+      "codeSourceRevision": "sha256:eceb1db5ae389e1059ee3251527f56b9c9bfbf4dcf542ea595b2d061f90215b3",
+      "contentHash": "eceb1db5ae389e1059ee3251527f56b9c9bfbf4dcf542ea595b2d061f90215b3",
+      "byteLength": 4592
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "python/tests/test_run_doc14_scoped_predict_bridge_v1.py",
       "sourceRef": "python/tests/test_run_doc14_scoped_predict_bridge_v1.py",
       "codeSourceRevision": "sha256:5d7e392a9e1e0c0a8fbfac8008104173d170820927679b3005e27bf90804f8c9",
@@ -57623,6 +57671,14 @@
       "codeSourceRevision": "sha256:5e362607b2abe411b9020843749ab3d399da57195fd122637fd7aea1a93fae51",
       "contentHash": "5e362607b2abe411b9020843749ab3d399da57195fd122637fd7aea1a93fae51",
       "byteLength": 2213
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "python/tests/test_sk12_unicode_identifier_split_v1.py",
+      "sourceRef": "python/tests/test_sk12_unicode_identifier_split_v1.py",
+      "codeSourceRevision": "sha256:efa2540e52c7c1ff34a77b16ae64f18bb546c7b22e1f53681175e824f547f6c7",
+      "contentHash": "efa2540e52c7c1ff34a77b16ae64f18bb546c7b22e1f53681175e824f547f6c7",
+      "byteLength": 776
     },
     {
       "repositoryId": "repo:root",
@@ -65946,6 +66002,38 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/bench-13d-mlp-fsm-proposal-v1.py",
+      "sourceRef": "scripts/atlas/bench-13d-mlp-fsm-proposal-v1.py",
+      "codeSourceRevision": "sha256:f3c26bebe3d4cfc7fdc8bbe8aef59dd637a35ed3d9cb4f42a7c2dc5a063f6363",
+      "contentHash": "f3c26bebe3d4cfc7fdc8bbe8aef59dd637a35ed3d9cb4f42a7c2dc5a063f6363",
+      "byteLength": 5952
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/bench-cpu-numerical-tournament-v1.py",
+      "sourceRef": "scripts/atlas/bench-cpu-numerical-tournament-v1.py",
+      "codeSourceRevision": "sha256:9bf2017ff87a0defcb5e710a6dc428932503717061174c0d6bf655a102af1d10",
+      "contentHash": "9bf2017ff87a0defcb5e710a6dc428932503717061174c0d6bf655a102af1d10",
+      "byteLength": 8490
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/bench-eg2-cpu-representation-tournament-v1.py",
+      "sourceRef": "scripts/atlas/bench-eg2-cpu-representation-tournament-v1.py",
+      "codeSourceRevision": "sha256:d25b1c0bb48966fc3804a2ff8f539f8a747e0c9d50138d8e6af752f44fa21270",
+      "contentHash": "d25b1c0bb48966fc3804a2ff8f539f8a747e0c9d50138d8e6af752f44fa21270",
+      "byteLength": 16688
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/bench-eg2-mrl-oversampling-v1.py",
+      "sourceRef": "scripts/atlas/bench-eg2-mrl-oversampling-v1.py",
+      "codeSourceRevision": "sha256:6444afcf77c735855c5c49ddb1dbc1dcc3b8956f99850b56923da6d9b262d7a2",
+      "contentHash": "6444afcf77c735855c5c49ddb1dbc1dcc3b8956f99850b56923da6d9b262d7a2",
+      "byteLength": 4913
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/bench-g6-binary-transport-v1.py",
       "sourceRef": "scripts/atlas/bench-g6-binary-transport-v1.py",
       "codeSourceRevision": "sha256:aed85f685bca9029eed4a468e87c1d192a86a5dde92a63bb9d81346cfbeb10ee",
@@ -66564,9 +66652,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/build-eg2-index-batch-v1.mts",
       "sourceRef": "scripts/atlas/build-eg2-index-batch-v1.mts",
-      "codeSourceRevision": "sha256:301e04138d0e4cd1dd12b818ee93bcfbfd60acb0aed39ba069288f5d2ba8f283",
-      "contentHash": "301e04138d0e4cd1dd12b818ee93bcfbfd60acb0aed39ba069288f5d2ba8f283",
-      "byteLength": 51589
+      "codeSourceRevision": "sha256:222c23f713815da71f411b87bd29d7ecd3b35732ba137be8992c6ed7249ffb56",
+      "contentHash": "222c23f713815da71f411b87bd29d7ecd3b35732ba137be8992c6ed7249ffb56",
+      "byteLength": 51612
     },
     {
       "repositoryId": "repo:root",
@@ -71298,6 +71386,14 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/fixtures/sk12-unicode-identifier-fixtures-v1.json",
+      "sourceRef": "scripts/atlas/fixtures/sk12-unicode-identifier-fixtures-v1.json",
+      "codeSourceRevision": "sha256:85b7332e478b53f099200ecef8230932b12023396d091467e10229126df217b7",
+      "contentHash": "85b7332e478b53f099200ecef8230932b12023396d091467e10229126df217b7",
+      "byteLength": 1769
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/freeze-atlas-lexical-document-corpus-v1.mjs",
       "sourceRef": "scripts/atlas/freeze-atlas-lexical-document-corpus-v1.mjs",
       "codeSourceRevision": "sha256:7f0165fbbf43915c5e7fa51b517c09feac0a22b218847356b5cab299c318eef7",
@@ -73364,9 +73460,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/launch-eg2-trt-rtx-worker-v1.ps1",
       "sourceRef": "scripts/atlas/launch-eg2-trt-rtx-worker-v1.ps1",
-      "codeSourceRevision": "sha256:3419aebf691d3b363b0bb8c73463f91009668c65613c0c3b8f07eee1c134db66",
-      "contentHash": "3419aebf691d3b363b0bb8c73463f91009668c65613c0c3b8f07eee1c134db66",
-      "byteLength": 8482
+      "codeSourceRevision": "sha256:8cb2be54fbe5e76c378fc8127e4b1202f83259c46b53fd16661dee4937f5644a",
+      "contentHash": "8cb2be54fbe5e76c378fc8127e4b1202f83259c46b53fd16661dee4937f5644a",
+      "byteLength": 8545
     },
     {
       "repositoryId": "repo:root",
@@ -79210,6 +79306,22 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/lib/unicode-identifier-split-v1.mjs",
+      "sourceRef": "scripts/atlas/lib/unicode-identifier-split-v1.mjs",
+      "codeSourceRevision": "sha256:247a512d4568fbd913acb36852eba398987fed7e3f0f0d41fd577b3015d9044a",
+      "contentHash": "247a512d4568fbd913acb36852eba398987fed7e3f0f0d41fd577b3015d9044a",
+      "byteLength": 3620
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/lib/unicode-identifier-split-v1.test.mjs",
+      "sourceRef": "scripts/atlas/lib/unicode-identifier-split-v1.test.mjs",
+      "codeSourceRevision": "sha256:cabc4655cc61df6532c1d78cfd96410f823a795155152e44d8386a4528d91fdf",
+      "contentHash": "cabc4655cc61df6532c1d78cfd96410f823a795155152e44d8386a4528d91fdf",
+      "byteLength": 630
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/lib/valkey-centroid-cache-v1.mjs",
       "sourceRef": "scripts/atlas/lib/valkey-centroid-cache-v1.mjs",
       "codeSourceRevision": "sha256:2719f3f8f85289efc39d4ecb3d779b9af8d0af4aa5cdf7dece3e6ce4f39a8422",
@@ -82663,6 +82775,22 @@
       "codeSourceRevision": "sha256:fa3f244b9a79410d7e18c3f838c3d4d54ecb7d9a7c73ae74393d71454720f126",
       "contentHash": "fa3f244b9a79410d7e18c3f838c3d4d54ecb7d9a7c73ae74393d71454720f126",
       "byteLength": 9706
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/plan-eg2-mrl-qdrant-projection-v1.mjs",
+      "sourceRef": "scripts/atlas/plan-eg2-mrl-qdrant-projection-v1.mjs",
+      "codeSourceRevision": "sha256:b838b97bd20ef7fffcc748abf87e56d999ad3799c788f4a257ff2cf3c10b3c1a",
+      "contentHash": "b838b97bd20ef7fffcc748abf87e56d999ad3799c788f4a257ff2cf3c10b3c1a",
+      "byteLength": 5348
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/plan-eg2-mrl-qdrant-projection-v1.test.mjs",
+      "sourceRef": "scripts/atlas/plan-eg2-mrl-qdrant-projection-v1.test.mjs",
+      "codeSourceRevision": "sha256:eccc964aa0198371921b366d333b998101cb00efe2c3f92aeb732e7ea845a310",
+      "contentHash": "eccc964aa0198371921b366d333b998101cb00efe2c3f92aeb732e7ea845a310",
+      "byteLength": 1517
     },
     {
       "repositoryId": "repo:root",
@@ -88442,6 +88570,14 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/run-12stage-numerical-slice-v1.py",
+      "sourceRef": "scripts/atlas/run-12stage-numerical-slice-v1.py",
+      "codeSourceRevision": "sha256:efc19e93c1ae54fa4ffc11e4960d8050a4b2a36b7f584903216a271638b3c7d3",
+      "contentHash": "efc19e93c1ae54fa4ffc11e4960d8050a4b2a36b7f584903216a271638b3c7d3",
+      "byteLength": 6119
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/run-agent-execution-spine-fixture-v1.mts",
       "sourceRef": "scripts/atlas/run-agent-execution-spine-fixture-v1.mts",
       "codeSourceRevision": "sha256:788f45a8a7ff75f892115d301515bdfc8de3d0fd2ef460f74894d6db5849b4a4",
@@ -89596,9 +89732,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "scripts/atlas/sidecar_pin_check_v1.py",
       "sourceRef": "scripts/atlas/sidecar_pin_check_v1.py",
-      "codeSourceRevision": "sha256:61e8b22461f21b023a0a86f2af81294b02d1b9cd41bdca0ba227a86c55460b42",
-      "contentHash": "61e8b22461f21b023a0a86f2af81294b02d1b9cd41bdca0ba227a86c55460b42",
-      "byteLength": 18735
+      "codeSourceRevision": "sha256:ed984f3de554b7f2746b211920a7c1d53b22b352c1bf12e949aa929837b23565",
+      "contentHash": "ed984f3de554b7f2746b211920a7c1d53b22b352c1bf12e949aa929837b23565",
+      "byteLength": 21684
     },
     {
       "repositoryId": "repo:root",
@@ -90359,6 +90495,14 @@
       "codeSourceRevision": "sha256:053bdf193602405667dd495f4d526e94bccc18fa5ae9b9ada621f4638cce4447",
       "contentHash": "053bdf193602405667dd495f4d526e94bccc18fa5ae9b9ada621f4638cce4447",
       "byteLength": 11852
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "scripts/atlas/stage-eg2-arrow-tile-artifact-v1.py",
+      "sourceRef": "scripts/atlas/stage-eg2-arrow-tile-artifact-v1.py",
+      "codeSourceRevision": "sha256:7a1941c1aa81a8ad0ba5a46427834ffbc0a927e2d7fefe8574ecd316ff818f27",
+      "contentHash": "7a1941c1aa81a8ad0ba5a46427834ffbc0a927e2d7fefe8574ecd316ff818f27",
+      "byteLength": 4035
     },
     {
       "repositoryId": "repo:root",
@@ -103306,6 +103450,14 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "services/atlas-gpu-8098/sparse_causal_cosine_v1.py",
+      "sourceRef": "services/atlas-gpu-8098/sparse_causal_cosine_v1.py",
+      "codeSourceRevision": "sha256:8daa429e75542e62d21517f9931d497414f4d41bb05a30b8ef541085bc3510af",
+      "contentHash": "8daa429e75542e62d21517f9931d497414f4d41bb05a30b8ef541085bc3510af",
+      "byteLength": 13107
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "services/embedding-onnx-webgpu/package.json",
       "sourceRef": "services/embedding-onnx-webgpu/package.json",
       "codeSourceRevision": "sha256:05d8f6a06b9d16027c1283dff5ee0156dae214586142350e72a409b5f7a59cdf",
@@ -103420,17 +103572,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "services/go-retrieval-service/eg2_mrl_query.go",
       "sourceRef": "services/go-retrieval-service/eg2_mrl_query.go",
-      "codeSourceRevision": "sha256:ff3800e23fd370bf83e32fc44d6790d97e80ef1dd1c6b55d10ebc0dc8bdc7fd0",
-      "contentHash": "ff3800e23fd370bf83e32fc44d6790d97e80ef1dd1c6b55d10ebc0dc8bdc7fd0",
-      "byteLength": 23396
+      "codeSourceRevision": "sha256:81973702d2905ecd12f9e3b1669ca64271e220cf86cfc694de7129ad6a734316",
+      "contentHash": "81973702d2905ecd12f9e3b1669ca64271e220cf86cfc694de7129ad6a734316",
+      "byteLength": 27828
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "services/go-retrieval-service/eg2_mrl_query_test.go",
       "sourceRef": "services/go-retrieval-service/eg2_mrl_query_test.go",
-      "codeSourceRevision": "sha256:cbbd63f94b26befffeb9fcfb83d29fa720a0dcf3571da6911019a1a291abc072",
-      "contentHash": "cbbd63f94b26befffeb9fcfb83d29fa720a0dcf3571da6911019a1a291abc072",
-      "byteLength": 10844
+      "codeSourceRevision": "sha256:c393b3298764d18a7a4f8d9397a1a222e1aedf227946d32a520eabc3d2ff24d1",
+      "contentHash": "c393b3298764d18a7a4f8d9397a1a222e1aedf227946d32a520eabc3d2ff24d1",
+      "byteLength": 11987
     },
     {
       "repositoryId": "repo:root",
@@ -168332,9 +168484,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/scripts/ensure-mcp-server.mjs",
       "sourceRef": "sveltekit-frontend/scripts/ensure-mcp-server.mjs",
-      "codeSourceRevision": "sha256:205b561b799a112258bc2fdc84204ffb8c76e84db05102604dad9669f2c04ce0",
-      "contentHash": "205b561b799a112258bc2fdc84204ffb8c76e84db05102604dad9669f2c04ce0",
-      "byteLength": 6654
+      "codeSourceRevision": "sha256:0ac0886a82db482c1ecaebf49d8f571ee77590f197eb7e266424fbe6c4c3e6ff",
+      "contentHash": "0ac0886a82db482c1ecaebf49d8f571ee77590f197eb7e266424fbe6c4c3e6ff",
+      "byteLength": 7666
     },
     {
       "repositoryId": "repo:root",
@@ -170788,9 +170940,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/scripts/node-ts-loader.mjs",
       "sourceRef": "sveltekit-frontend/scripts/node-ts-loader.mjs",
-      "codeSourceRevision": "sha256:e5cd12c1c6098db4a36fd83b09cc333611d1bbc7c934717dfe397bbfee6bbefe",
-      "contentHash": "e5cd12c1c6098db4a36fd83b09cc333611d1bbc7c934717dfe397bbfee6bbefe",
-      "byteLength": 2623
+      "codeSourceRevision": "sha256:6e2a6d235af71a8bed4fbbab0756c1b6bbefba94ffc399680736b5956f5ac3e5",
+      "contentHash": "6e2a6d235af71a8bed4fbbab0756c1b6bbefba94ffc399680736b5956f5ac3e5",
+      "byteLength": 2665
     },
     {
       "repositoryId": "repo:root",
@@ -194244,17 +194396,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/ai/trace-semantic-executor-v1.spec.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/ai/trace-semantic-executor-v1.spec.ts",
-      "codeSourceRevision": "sha256:e64abb24f204277c4688a74233e45cc79dab02084c271f4bd84e278870fc89ef",
-      "contentHash": "e64abb24f204277c4688a74233e45cc79dab02084c271f4bd84e278870fc89ef",
-      "byteLength": 5661
+      "codeSourceRevision": "sha256:e5d1ab12028789b74746090a3408dc98173694607600f74b04c34d619ed880e8",
+      "contentHash": "e5d1ab12028789b74746090a3408dc98173694607600f74b04c34d619ed880e8",
+      "byteLength": 7767
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/ai/trace-semantic-executor-v1.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/ai/trace-semantic-executor-v1.ts",
-      "codeSourceRevision": "sha256:57d4df7f699e957e4dbf713bbce200ba14da9a4d014abdc4d22cbd7d38f96602",
-      "contentHash": "57d4df7f699e957e4dbf713bbce200ba14da9a4d014abdc4d22cbd7d38f96602",
-      "byteLength": 5983
+      "codeSourceRevision": "sha256:54c258feb86d68694aa9562744e7e20aa518477ed03fa56b8b172e05a1b917b6",
+      "contentHash": "54c258feb86d68694aa9562744e7e20aa518477ed03fa56b8b172e05a1b917b6",
+      "byteLength": 6389
     },
     {
       "repositoryId": "repo:root",
@@ -197772,17 +197924,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/context/ace-context-prompt-plan-bridge-v1.spec.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/context/ace-context-prompt-plan-bridge-v1.spec.ts",
-      "codeSourceRevision": "sha256:bc232f919931f0cf505f246f79fdd05eb2cc13cea87c78a464ab037982fdeea2",
-      "contentHash": "bc232f919931f0cf505f246f79fdd05eb2cc13cea87c78a464ab037982fdeea2",
-      "byteLength": 5639
+      "codeSourceRevision": "sha256:b5b9e0c6a22e1276140f38db2f73dd1802359bfd555bbd685499aa145d06299a",
+      "contentHash": "b5b9e0c6a22e1276140f38db2f73dd1802359bfd555bbd685499aa145d06299a",
+      "byteLength": 6257
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/context/ace-context-prompt-plan-bridge-v1.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/context/ace-context-prompt-plan-bridge-v1.ts",
-      "codeSourceRevision": "sha256:102c5f4027a32fb8daddeaccb7ac7aac42d9200aeb7a81624c80c16aa3dbd30a",
-      "contentHash": "102c5f4027a32fb8daddeaccb7ac7aac42d9200aeb7a81624c80c16aa3dbd30a",
-      "byteLength": 5841
+      "codeSourceRevision": "sha256:444f5bee17e9c28f80c744195976141e115402dc987f4f26398fda72d4cbe8b4",
+      "contentHash": "444f5bee17e9c28f80c744195976141e115402dc987f4f26398fda72d4cbe8b4",
+      "byteLength": 6202
     },
     {
       "repositoryId": "repo:root",
@@ -206436,17 +206588,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/policy/policy-router.spec.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/policy/policy-router.spec.ts",
-      "codeSourceRevision": "sha256:bd9faf887c825def474eb6d025c5ec5b4c7b5efa33aeb7a5d9d8ef2387ca3f7d",
-      "contentHash": "bd9faf887c825def474eb6d025c5ec5b4c7b5efa33aeb7a5d9d8ef2387ca3f7d",
-      "byteLength": 3700
+      "codeSourceRevision": "sha256:4450bb99a9cf6eb8fc0823b95f866f0ef7ceaa45cd48332301de34c9c3d432dc",
+      "contentHash": "4450bb99a9cf6eb8fc0823b95f866f0ef7ceaa45cd48332301de34c9c3d432dc",
+      "byteLength": 4818
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/policy/policy-router.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/policy/policy-router.ts",
-      "codeSourceRevision": "sha256:5fed6363434ef586dd3c42aff3a0e8ca7a68a026b2e9ba994a1d58ed81bcc4ea",
-      "contentHash": "5fed6363434ef586dd3c42aff3a0e8ca7a68a026b2e9ba994a1d58ed81bcc4ea",
-      "byteLength": 4330
+      "codeSourceRevision": "sha256:88d72b558ebf9660ce4468494415cdc69b032eca3b7afd7fe3cbb962b6bbafad",
+      "contentHash": "88d72b558ebf9660ce4468494415cdc69b032eca3b7afd7fe3cbb962b6bbafad",
+      "byteLength": 5622
     },
     {
       "repositoryId": "repo:root",
@@ -207490,6 +207642,38 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-8098-dense-hit-adapter-v1.spec.ts",
+      "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-8098-dense-hit-adapter-v1.spec.ts",
+      "codeSourceRevision": "sha256:21b716445bb175867f43bb379f668d452674aa5c4a246970dedcb899f29789cf",
+      "contentHash": "21b716445bb175867f43bb379f668d452674aa5c4a246970dedcb899f29789cf",
+      "byteLength": 15163
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-8098-dense-hit-adapter-v1.ts",
+      "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-8098-dense-hit-adapter-v1.ts",
+      "codeSourceRevision": "sha256:fcc974864e25e338fd41f00843d113d23d067db8c4b7cb90ecf6f8cf234630d1",
+      "contentHash": "fcc974864e25e338fd41f00843d113d23d067db8c4b7cb90ecf6f8cf234630d1",
+      "byteLength": 14068
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-gpu-sparse-causal-cosine-client-v1.spec.ts",
+      "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-gpu-sparse-causal-cosine-client-v1.spec.ts",
+      "codeSourceRevision": "sha256:be26285a0bcffb0f2217fde9b447aaeb27773378a832e17c042ff097a28aaab8",
+      "contentHash": "be26285a0bcffb0f2217fde9b447aaeb27773378a832e17c042ff097a28aaab8",
+      "byteLength": 13332
+    },
+    {
+      "repositoryId": "repo:root",
+      "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-gpu-sparse-causal-cosine-client-v1.ts",
+      "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-gpu-sparse-causal-cosine-client-v1.ts",
+      "codeSourceRevision": "sha256:528a0d1b76ecb9dcb89409417a9ec42f6fc9dbbe7e00401a835d080036edd2d4",
+      "contentHash": "528a0d1b76ecb9dcb89409417a9ec42f6fc9dbbe7e00401a835d080036edd2d4",
+      "byteLength": 16504
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-rapids-knn-client.spec.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-rapids-knn-client.spec.ts",
       "codeSourceRevision": "sha256:cf4836655816ad4c952bbfad53cfd28d6f415876de97902ce56db39b0a641f6e",
@@ -207532,17 +207716,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-rapids-semantic768-client.spec.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-rapids-semantic768-client.spec.ts",
-      "codeSourceRevision": "sha256:46d3e263ac80a2eeb0a5a7ec7bd21666575961b0d892d426ace4ef74a027ba6d",
-      "contentHash": "46d3e263ac80a2eeb0a5a7ec7bd21666575961b0d892d426ace4ef74a027ba6d",
-      "byteLength": 8965
+      "codeSourceRevision": "sha256:bbc0aa03ff794aed591a8e3252094a01481b1f14f941600f7a6877bebf493055",
+      "contentHash": "bbc0aa03ff794aed591a8e3252094a01481b1f14f941600f7a6877bebf493055",
+      "byteLength": 8928
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-rapids-semantic768-client.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/atlas-rapids-semantic768-client.ts",
-      "codeSourceRevision": "sha256:e94d07ce11492d379e332e1ddc83c84aed489e049c692db9ef504ad10ee38e14",
-      "contentHash": "e94d07ce11492d379e332e1ddc83c84aed489e049c692db9ef504ad10ee38e14",
-      "byteLength": 8791
+      "codeSourceRevision": "sha256:6c9f9c81f5da35d0a57603a2d10fb1220ae03907e870460bff483f437bd6789c",
+      "contentHash": "6c9f9c81f5da35d0a57603a2d10fb1220ae03907e870460bff483f437bd6789c",
+      "byteLength": 8774
     },
     {
       "repositoryId": "repo:root",
@@ -207748,9 +207932,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/dense-executor-candidate-ordinal-v1.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/dense-executor-candidate-ordinal-v1.ts",
-      "codeSourceRevision": "sha256:e3e5b9d0063a66ff16653622ee1868b35ca7f181939e5088332494f4c0601d8c",
-      "contentHash": "e3e5b9d0063a66ff16653622ee1868b35ca7f181939e5088332494f4c0601d8c",
-      "byteLength": 6875
+      "codeSourceRevision": "sha256:5416a801b75983fda4cb361fdfc1be63afc06b4002764209a97ef500701cd416",
+      "contentHash": "5416a801b75983fda4cb361fdfc1be63afc06b4002764209a97ef500701cd416",
+      "byteLength": 6912
     },
     {
       "repositoryId": "repo:root",
@@ -208444,17 +208628,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/semantic-candidate-snapshot-v1.spec.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/semantic-candidate-snapshot-v1.spec.ts",
-      "codeSourceRevision": "sha256:ee40dc51b465bad36fd17bf906d17e84852e1f745214e5a573ea83beff19dce1",
-      "contentHash": "ee40dc51b465bad36fd17bf906d17e84852e1f745214e5a573ea83beff19dce1",
-      "byteLength": 4238
+      "codeSourceRevision": "sha256:69b8abf5cf9b49e98481df3ae83da8ff043c94e905c3e5b089a684996e5c6026",
+      "contentHash": "69b8abf5cf9b49e98481df3ae83da8ff043c94e905c3e5b089a684996e5c6026",
+      "byteLength": 8295
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/atlas/retrieval/semantic-candidate-snapshot-v1.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/atlas/retrieval/semantic-candidate-snapshot-v1.ts",
-      "codeSourceRevision": "sha256:0f53a25c5ed96f1f1787dc28a5ccfa49a1fdc8703631b916e9966dee96ebbf6e",
-      "contentHash": "0f53a25c5ed96f1f1787dc28a5ccfa49a1fdc8703631b916e9966dee96ebbf6e",
-      "byteLength": 7529
+      "codeSourceRevision": "sha256:74ad244122349f087ad99b7f2c1b72cbcf8b560d4795278c852c4f9d861ddd17",
+      "contentHash": "74ad244122349f087ad99b7f2c1b72cbcf8b560d4795278c852c4f9d861ddd17",
+      "byteLength": 12847
     },
     {
       "repositoryId": "repo:root",
@@ -222882,6 +223066,14 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "sveltekit-frontend/src/lib/server/retrieval/__tests__/unified-orchestrator-rf6.spec.ts",
+      "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/__tests__/unified-orchestrator-rf6.spec.ts",
+      "codeSourceRevision": "sha256:5194fd19b01f1b1dbf4e152a1cda6893f66a525cda642be00d9400ad77ef1629",
+      "contentHash": "5194fd19b01f1b1dbf4e152a1cda6893f66a525cda642be00d9400ad77ef1629",
+      "byteLength": 1761
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/retrieval/ace-retrieval-logger.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/ace-retrieval-logger.ts",
       "codeSourceRevision": "sha256:65a7b0db503120a63f25dece681b138455fb9a928146119f0afbcf6ee0f20499",
@@ -225444,9 +225636,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/lib/server/retrieval/unified-orchestrator.ts",
       "sourceRef": "sveltekit-frontend/src/lib/server/retrieval/unified-orchestrator.ts",
-      "codeSourceRevision": "sha256:ad15306fd93980f4b663554da2227c5dad9c50377ca4adfeb675814fee121cf1",
-      "contentHash": "ad15306fd93980f4b663554da2227c5dad9c50377ca4adfeb675814fee121cf1",
-      "byteLength": 48553
+      "codeSourceRevision": "sha256:433ec24cb2f7d70f7958284bf3f2b69ea2cd48363a4955ae487b965ab2351538",
+      "contentHash": "433ec24cb2f7d70f7958284bf3f2b69ea2cd48363a4955ae487b965ab2351538",
+      "byteLength": 50420
     },
     {
       "repositoryId": "repo:root",
@@ -231898,11 +232090,19 @@
     },
     {
       "repositoryId": "repo:root",
+      "repositoryRelativePath": "sveltekit-frontend/src/mcp/new-tools-eg2-routing.spec.ts",
+      "sourceRef": "sveltekit-frontend/src/mcp/new-tools-eg2-routing.spec.ts",
+      "codeSourceRevision": "sha256:02995af6ab9039d0061268209356fc2dce16493ce2f0a74a3266ba37f21d84f2",
+      "contentHash": "02995af6ab9039d0061268209356fc2dce16493ce2f0a74a3266ba37f21d84f2",
+      "byteLength": 1994
+    },
+    {
+      "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/mcp/new_tools.ts",
       "sourceRef": "sveltekit-frontend/src/mcp/new_tools.ts",
-      "codeSourceRevision": "sha256:e32e59ccb0168d346f128d6f8fa91c6f06c3f9378a186450d1af7b781106d170",
-      "contentHash": "e32e59ccb0168d346f128d6f8fa91c6f06c3f9378a186450d1af7b781106d170",
-      "byteLength": 26747
+      "codeSourceRevision": "sha256:a8311c24f6a3a3d3f50470a5e555802bc7e85d1c94c3d1947c148c9fe21b50ef",
+      "contentHash": "a8311c24f6a3a3d3f50470a5e555802bc7e85d1c94c3d1947c148c9fe21b50ef",
+      "byteLength": 29292
     },
     {
       "repositoryId": "repo:root",
@@ -231988,9 +232188,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/mcp/read-tool-bounds.ts",
       "sourceRef": "sveltekit-frontend/src/mcp/read-tool-bounds.ts",
-      "codeSourceRevision": "sha256:5c609d3f0463f7d33fd31f95c569e21c695ab0cc3238b8056c086f3081f49097",
-      "contentHash": "5c609d3f0463f7d33fd31f95c569e21c695ab0cc3238b8056c086f3081f49097",
-      "byteLength": 23219
+      "codeSourceRevision": "sha256:c925afea8f138f6f327585a59ecbe1a713c631e1d6e2bb6b15dac91ffacbc28e",
+      "contentHash": "c925afea8f138f6f327585a59ecbe1a713c631e1d6e2bb6b15dac91ffacbc28e",
+      "byteLength": 23804
     },
     {
       "repositoryId": "repo:root",
@@ -232796,17 +232996,17 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/routes/(app)/admin/atlas/DocCorpusPanel.ssr.spec.ts",
       "sourceRef": "sveltekit-frontend/src/routes/(app)/admin/atlas/DocCorpusPanel.ssr.spec.ts",
-      "codeSourceRevision": "sha256:0838f564e8496307f45f66bd5979533094ce7965f858af24d09dfaa649678e26",
-      "contentHash": "0838f564e8496307f45f66bd5979533094ce7965f858af24d09dfaa649678e26",
-      "byteLength": 11113
+      "codeSourceRevision": "sha256:2eb15771f71cefe7b65a23642a528a9c609909c53a1fb712005ecdc347e72fbe",
+      "contentHash": "2eb15771f71cefe7b65a23642a528a9c609909c53a1fb712005ecdc347e72fbe",
+      "byteLength": 11200
     },
     {
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/routes/(app)/admin/atlas/DocCorpusPanel.svelte",
       "sourceRef": "sveltekit-frontend/src/routes/(app)/admin/atlas/DocCorpusPanel.svelte",
-      "codeSourceRevision": "sha256:82b6330038290aa197013fca2c4690de69a8a7a04a438c00d8a46deac7f9f7c7",
-      "contentHash": "82b6330038290aa197013fca2c4690de69a8a7a04a438c00d8a46deac7f9f7c7",
-      "byteLength": 15607
+      "codeSourceRevision": "sha256:8aa2194e04edda7c187d74ec3cc03b3b66603f4005b6d1205cb7c98e8b0cbb97",
+      "contentHash": "8aa2194e04edda7c187d74ec3cc03b3b66603f4005b6d1205cb7c98e8b0cbb97",
+      "byteLength": 15374
     },
     {
       "repositoryId": "repo:root",
@@ -238708,9 +238908,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/routes/api/admin/ai-chat/+server.ts",
       "sourceRef": "sveltekit-frontend/src/routes/api/admin/ai-chat/+server.ts",
-      "codeSourceRevision": "sha256:e31a5a2299ac0b5d206c6e6869171cfd2c34ea89bbc9dfab68dfe9cb5ff0fbe1",
-      "contentHash": "e31a5a2299ac0b5d206c6e6869171cfd2c34ea89bbc9dfab68dfe9cb5ff0fbe1",
-      "byteLength": 4498
+      "codeSourceRevision": "sha256:fe1344e953a838b67dc0c64ac41be0a5e963a355438f0fcd3b7903f5ee3e5f24",
+      "contentHash": "fe1344e953a838b67dc0c64ac41be0a5e963a355438f0fcd3b7903f5ee3e5f24",
+      "byteLength": 4772
     },
     {
       "repositoryId": "repo:root",
@@ -239244,9 +239444,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/routes/api/admin/chat/+server.ts",
       "sourceRef": "sveltekit-frontend/src/routes/api/admin/chat/+server.ts",
-      "codeSourceRevision": "sha256:740d54de96dbe160f78aef7d819d5b6de0ac8623e1dc532551bbcb3a2f8eb4da",
-      "contentHash": "740d54de96dbe160f78aef7d819d5b6de0ac8623e1dc532551bbcb3a2f8eb4da",
-      "byteLength": 4012
+      "codeSourceRevision": "sha256:91c96e736ce7812078f8cbf77bacc8a82dabf119bc24aaf24be1929dd964037b",
+      "contentHash": "91c96e736ce7812078f8cbf77bacc8a82dabf119bc24aaf24be1929dd964037b",
+      "byteLength": 4249
     },
     {
       "repositoryId": "repo:root",
@@ -239964,9 +240164,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/routes/api/ai/screen-analysis/+server.ts",
       "sourceRef": "sveltekit-frontend/src/routes/api/ai/screen-analysis/+server.ts",
-      "codeSourceRevision": "sha256:5fd61a2c86c6554e1176557a561ef7f51fd22abc939ff97207e8b2b9c9e8f463",
-      "contentHash": "5fd61a2c86c6554e1176557a561ef7f51fd22abc939ff97207e8b2b9c9e8f463",
-      "byteLength": 12768
+      "codeSourceRevision": "sha256:bb787336d9374786574f4ee3b7ade5bb75cb0d23608fc41f8f9635aed3cc3d00",
+      "contentHash": "bb787336d9374786574f4ee3b7ade5bb75cb0d23608fc41f8f9635aed3cc3d00",
+      "byteLength": 13463
     },
     {
       "repositoryId": "repo:root",
@@ -240044,9 +240244,9 @@
       "repositoryId": "repo:root",
       "repositoryRelativePath": "sveltekit-frontend/src/routes/api/ai/yorha/context-chat/+server.ts",
       "sourceRef": "sveltekit-frontend/src/routes/api/ai/yorha/context-chat/+server.ts",
-      "codeSourceRevision": "sha256:8bcdc4087c407f8698ede36d96c6dfb261a2b97182fd2d6f93721d3a35ba5cb2",
-      "contentHash": "8bcdc4087c407f8698ede36d96c6dfb261a2b97182fd2d6f93721d3a35ba5cb2",
-      "byteLength": 4920
+      "codeSourceRevision": "sha256:6382440d24782234988cc3a1660d0c7373b3ad4ae1be038185f254bfa7be8694",
+      "contentHash": "6382440d24782234988cc3a1660d0c7373b3ad4ae1be038185f254bfa7be8694",
+      "byteLength": 5282
     },
     {
       "repositoryId": "repo:root",
@@ -262471,10 +262671,8 @@
     "requiresTournamentOrSourceAuthority": true,
     "canCallRecordSourceSelectionStage": false
   },
-  "blockers": [
-    "SOURCE_INVENTORY_HYGIENE_NOT_BOUND_TO_SNAPSHOT"
-  ],
-  "nextGate": "SOURCE-INVENTORY-HYGIENE-01",
+  "blockers": [],
+  "nextGate": "WORKSPACE-REVISION-TOURNAMENT-SOURCE-AUTHORITY-01",
   "safeNextCommand": "npm run atlas:graphify:snapshot-binding:audit",
   "producerRevision": "atlas.graphify-source-selection-plan.v2"
 }

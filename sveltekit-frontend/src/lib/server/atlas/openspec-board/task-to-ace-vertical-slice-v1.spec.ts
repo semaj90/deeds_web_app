@@ -8,6 +8,7 @@ import * as taskReceiptView from './task-receipt-view-v1.js';
 import {
   matchesCurrentTaskSourceIndexRowV1,
   qualifyCanonicalEg2ReadbacksV1,
+  resolveExactChunkByteSpanV1,
   resolveCurrentGraphRevisionForWorkspaceV1,
   runTaskToAceVerticalSliceV1,
 } from './task-to-ace-vertical-slice-v1.js';
@@ -239,6 +240,23 @@ describe('resolveCurrentGraphRevisionForWorkspaceV1', () => {
     expect(resolveCurrentGraphRevisionForWorkspaceV1([{ ...validRow, workspace_revision: `sha256:${'e'.repeat(64)}` }], workspaceRevision)).toBeNull();
     expect(resolveCurrentGraphRevisionForWorkspaceV1([{ ...validRow, source_inventory_revision: null }], workspaceRevision)).toBeNull();
     expect(resolveCurrentGraphRevisionForWorkspaceV1([{ ...validRow, edge_count: 0 }], workspaceRevision)).toBeNull();
+  });
+});
+
+describe('resolveExactChunkByteSpanV1', () => {
+  it('returns raw UTF-8 offsets for exact CRLF and Unicode chunk bytes', () => {
+    const source = Buffer.from('header\r\nconst café = 1;\r\nfooter\r\n', 'utf8');
+    const content = 'const café = 1;';
+    const start = source.indexOf(Buffer.from(content, 'utf8'));
+    expect(resolveExactChunkByteSpanV1({ sourceBytes: source, lineStart: 2, lineEnd: 2, chunkContent: content }))
+      .toEqual({ unit: 'bytes', start, end: start + Buffer.byteLength(content, 'utf8') });
+  });
+
+  it('rejects missing, out-of-range, and text-mismatched anchors', () => {
+    const source = Buffer.from('one\r\ntwo\r\n', 'utf8');
+    expect(resolveExactChunkByteSpanV1({ sourceBytes: source, lineStart: null, lineEnd: 2, chunkContent: 'two' })).toBeNull();
+    expect(resolveExactChunkByteSpanV1({ sourceBytes: source, lineStart: 4, lineEnd: 4, chunkContent: 'two' })).toBeNull();
+    expect(resolveExactChunkByteSpanV1({ sourceBytes: source, lineStart: 2, lineEnd: 2, chunkContent: 'not two' })).toBeNull();
   });
 });
 

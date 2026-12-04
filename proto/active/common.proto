@@ -1,0 +1,14 @@
+syntax = "proto3";
+package atlas.common;
+
+message ActorContext {
+  string actor_id = 1;
+  string workspace_id = 2;
+  string grant_token = 3; // Verified under ACTOR-WORKSPACE-GRANT-02
+}
+
+message ArtifactReceipt {
+  string sha256 = 1;
+  string source_revision = 2;
+  int64 verified_at_ms = 3;
+}

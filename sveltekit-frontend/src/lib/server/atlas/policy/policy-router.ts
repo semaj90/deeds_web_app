@@ -22,6 +22,18 @@ export interface PolicyRouterWeights {
   budgetBias?: Partial<Record<BudgetTier, number>>;
 }
 
+export type PolicyBlockedDecisionV1 = {
+  revision: 'parent-atlas.policy-decision.v1';
+  status: 'BLOCKED';
+  reason: 'NO_FSM_ELIGIBLE_ACTIONS';
+  action: null;
+  model: null;
+  budget: null;
+  maxParallelToolCalls: 0;
+  rankedActions: [];
+  stateHint: HmmState;
+};
+
 export const POLICY_ACTION_MASKS: Readonly<Record<HmmState, readonly PolicyAction[]>> = {
   LOCATE: ['LEXICAL_SEARCH', 'SEMANTIC_SEARCH', 'GRAPH_TRACE', 'FAST_RERANK', 'INSPECT_SOURCE', 'RECOVER', 'TERMINATE'],
   UNDERSTAND: ['SEMANTIC_SEARCH', 'GRAPH_TRACE', 'FAST_RERANK', 'DEEP_RERANK', 'INSPECT_SOURCE', 'RECOVER', 'TERMINATE'],
@@ -64,8 +76,37 @@ export function routePolicy(
   state: PolicyStateVector,
   weights?: PolicyRouterWeights,
   modelPolicy?: ModelRoutingPolicy,
-): PolicyDecision {
-  const allowed = new Set(ALLOWED[state.stateHint]);
+): PolicyDecision;
+export function routePolicy(
+  state: PolicyStateVector,
+  weights: PolicyRouterWeights | undefined,
+  modelPolicy: ModelRoutingPolicy | undefined,
+  fsmEligibleActions: readonly PolicyAction[],
+): PolicyDecision | PolicyBlockedDecisionV1;
+export function routePolicy(
+  state: PolicyStateVector,
+  weights?: PolicyRouterWeights,
+  modelPolicy?: ModelRoutingPolicy,
+  fsmEligibleActions?: readonly PolicyAction[],
+): PolicyDecision | PolicyBlockedDecisionV1 {
+  const stateAllowed = ALLOWED[state.stateHint];
+  const effectiveAllowed = fsmEligibleActions === undefined
+    ? stateAllowed
+    : stateAllowed.filter((action) => fsmEligibleActions.includes(action));
+  if (effectiveAllowed.length === 0) {
+    return {
+      revision: 'parent-atlas.policy-decision.v1',
+      status: 'BLOCKED',
+      reason: 'NO_FSM_ELIGIBLE_ACTIONS',
+      action: null,
+      model: null,
+      budget: null,
+      maxParallelToolCalls: 0,
+      rankedActions: [],
+      stateHint: state.stateHint,
+    };
+  }
+  const allowed = new Set(effectiveAllowed);
   const rankedActions = POLICY_ACTIONS
     .filter((action) => allowed.has(action))
     .map((action) => ({

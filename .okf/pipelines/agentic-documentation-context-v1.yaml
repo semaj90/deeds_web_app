@@ -63,6 +63,8 @@ capture:
     - normalized_sha256
     - fetcher_revision
     - parser_revision
+    - snapshot_manifest_sha256
+    - source_revision
   parsing:
     engine: BeautifulSoup
     library: beautifulsoup4
@@ -78,6 +80,12 @@ chunking:
   preserve_code_blocks_and_api_signatures: true
   attach_page_revision_to_every_chunk: true
   chunk_identity: content_hash_plus_page_revision_plus_ordinal
+  source_spans:
+    encoding: UTF-8
+    offsets: byte_offsets_half_open
+    require_span_sha256: true
+    verify_against_independent_source_readback: true
+    missing_or_stale_span: REFUSE_CITATION
 
 indexing:
   canonical_owner: PostgreSQL_atlas_external_doc_pages_and_atlas_external_doc_chunks
@@ -86,8 +94,12 @@ indexing:
   dense:
     representation: semantic_768
     authority: EmbeddingGemma
+    model_id: google/embeddinggemma-2
+    dimensions: 768
+    normalization: l2
     require_exact_source_chunk_binding: true
     optional_until_representation_gate_passes: true
+    missing_or_unadmitted_vectors: mark_dense_coverage_false_and_abstain_from_dense_claims
   projections:
     qdrant: rebuildable_mirror_only
     valkey: revision_and_checksum_keyed_cache_only
@@ -111,6 +123,23 @@ analysis_lanes:
     output: ranked_advisory_candidates_with_supporting_source_refs
     allow_unqualified_abstention: true
     create_facts_or_ontology_edges: false
+    maximum_proposals_per_task: 4
+    percentage_semantics: normalized_score_share_not_probability
+  clustering:
+    owner: existing_kmeans_and_som_owners
+    input: frozen_revision_qualified_semantic_768_matrix
+    assignment_authority: PROPOSAL_ONLY
+    may_set_task_identity_or_labels: false
+    may_add_retrieval_vote: false
+    cpu_reference: existing_numpy_or_scikit_learn_owner
+    gpu_challenger: existing_8098_rapids_owner_under_process_bound_lease
+    umap: offline_visualization_only
+    cutile_cublas_cutlass: optional_benchmark_challengers_not_pipeline_dependencies
+  graph:
+    source: admitted_revision_qualified_graph_snapshot_only
+    pagerank_role: bounded_context_hint
+    graph_added_retrieval_vote: false
+    missing_or_stale_snapshot: zero_graph_weight_and_mark_degraded
 
 dspy:
   role: offline_program_and_prompt_optimizer
@@ -133,6 +162,48 @@ ace:
   manifest_owner: existing_ContextManifest_contract
   verify_manifest_checksum_and_evidence_allowlist: true
   inject_raw_search_or_crawl_results: false
+  citation_binding:
+    preserve_existing_context_manifest_v2: true
+    resolve_source_ref_through_authorized_source_owner: true
+    require_source_revision_and_workspace_revision: true
+    require_exact_utf8_byte_span_and_span_sha256: true
+    independently_read_back_source_bytes: true
+    stale_missing_or_unreadable_source: refuse_citation
+    citation_is_not_authorization: true
+
+task_recommendations:
+  task_id_owner: existing_kanban_and_openspec_task_owners
+  require_exact_current_task_id: true
+  unresolved_or_ambiguous_task: review_queue_no_dispatch
+  score_owner: existing_SearchRuntime_and_recommendation_owners
+  preserve_searchruntime_order_for_relevance: true
+  clustering_role: conflict_grouping_hint_only
+  accepted_label_default: null
+  completion_allowed: false
+  training_export_allowed: false
+
+agent_handoff:
+  acp: carry_task_identity_revision_and_context_manifest_reference
+  a2a: forward_only_an_already_authorized_bounded_job
+  mcp: typed_read_only_moves_with_per_call_scope_checks
+  lease_or_grant_minting_by_model: false
+  allowed_move_examples:
+    - lexical_search
+    - semantic_search
+    - task_bound_dense_doc_search_with_current_task_and_pg18_citation_readback
+    - source_span_readback
+    - dependency_lookup
+    - ontology_definition_lookup
+  output: 1_to_4_proposal_only_moves_with_citations
+
+admin_review:
+  page: existing_admin_search_and_review_surface
+  show_domain_and_topic_as_advisory: true
+  show_top_k: 10
+  source_links: resolve_source_ref_through_authorized_route
+  highlight_only_independently_verified_source_spans: true
+  label_percentages_as_score_shares_not_confidence: true
+  display_signal_degradation_and_snapshot_revisions: true
 
 gan_validation:
   observation_owner: packages/atlas-core/src/validation/gan-validation-hook-v1.ts
@@ -164,6 +235,9 @@ outputs:
   embedding_calls: 0
   graph_writes: 0
   recommendation_authority: none
+  indexing_owner: existing_canonical_postgresql18_embedding_and_document_owners
+  training_data_owner: separate_reviewed_rlhf_export_owner
+  unreviewed_recommendations_to_training: false
 
 promotion_gates:
   - exact_source_revision_and_hash_readback

@@ -46,6 +46,9 @@ export interface AceContextPromptPlanBridgeResultV1 {
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 export function bridgeContextManifestToPromptPlanV1(input: AceContextPromptPlanBridgeInputV1): AceContextPromptPlanBridgeResultV1 {
+  if (!input.tokenizer || typeof input.tokenizer.revision !== 'string' || !input.tokenizer.revision.trim() || typeof input.tokenizer.countTokens !== 'function') {
+    throw new Error('PROMPT_PLAN_BRIDGE_TOKENIZER_UNAVAILABLE');
+  }
   const { receipt, admission } = input.bridge;
   const manifest = admission.manifest;
   if (receipt.contextManifestIdentityChecksum !== manifest.identityChecksum) throw new Error('PROMPT_PLAN_BRIDGE_RECEIPT_MANIFEST_MISMATCH');
@@ -62,7 +65,12 @@ export function bridgeContextManifestToPromptPlanV1(input: AceContextPromptPlanB
 
   const raw: Array<Omit<PromptPlanSegmentV1, 'ordinal'> & { text: string }> = [];
   const push = (kind: PromptPlanSegmentV1['kind'], text: string, packetKey: string | null, evidenceRefs: readonly string[]) => {
-    const tokenCount = input.tokenizer.countTokens(text);
+    let tokenCount: number;
+    try {
+      tokenCount = input.tokenizer.countTokens(text);
+    } catch {
+      throw new Error('PROMPT_PLAN_BRIDGE_TOKENIZER_UNAVAILABLE');
+    }
     if (!Number.isInteger(tokenCount) || tokenCount < 0) throw new Error('PROMPT_PLAN_BRIDGE_TOKEN_COUNT_INVALID');
     raw.push({ kind, packetKey, evidenceRefs: [...evidenceRefs], contentChecksum: sha(text), tokenCount, text });
   };

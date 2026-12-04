@@ -86,6 +86,59 @@ export function buildChunkCorpusJsonl(envelopes) {
   };
 }
 
+export function verifyChunkCorpusJsonlReadbackV1(raw, expected = {}) {
+  const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from(raw, 'utf8');
+  const checksum = sha256(bytes);
+  if (expected.outputChecksum && checksum !== expected.outputChecksum) {
+    throw new Error('OUTPUT_CHECKSUM_READBACK_MISMATCH');
+  }
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error('OUTPUT_UTF8_INVALID');
+  }
+  if (text && !text.endsWith('\n')) throw new Error('JSONL_FINAL_NEWLINE_MISSING');
+
+  const rows = [];
+  const seen = new Set();
+  for (const [index, line] of text.split('\n').entries()) {
+    if (!line) continue;
+    let row;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      throw new Error(`JSONL_ROW_INVALID:${index + 1}`);
+    }
+    if (row?.schema !== 'atlas.external-doc-chunk-corpus.v1' || row.canonicalAuthority !== false) {
+      throw new Error(`JSONL_ROW_CONTRACT_INVALID:${index + 1}`);
+    }
+    if (typeof row.sourceId !== 'string' || !row.sourceId
+      || typeof row.canonicalUrl !== 'string' || !row.canonicalUrl
+      || typeof row.documentEvidenceRevision !== 'string' || !row.documentEvidenceRevision
+      || typeof row.chunkId !== 'string' || !row.chunkId
+      || typeof row.chunkEvidenceRevision !== 'string' || !row.chunkEvidenceRevision
+      || typeof row.text !== 'string' || !row.text
+      || !Number.isSafeInteger(row.ordinal) || row.ordinal < 0
+      || !Number.isSafeInteger(row.startByte) || !Number.isSafeInteger(row.endByte)
+      || row.startByte < 0 || row.endByte < row.startByte) {
+      throw new Error(`JSONL_ROW_IDENTITY_OR_SPAN_INVALID:${index + 1}`);
+    }
+    if (seen.has(row.chunkId)) throw new Error(`JSONL_DUPLICATE_CHUNK_ID:${row.chunkId}`);
+    seen.add(row.chunkId);
+    if (row.chunkChecksum !== sha256(row.text)) throw new Error(`JSONL_CHUNK_CHECKSUM_MISMATCH:${row.chunkId}`);
+    if (row.endByte - row.startByte !== Buffer.byteLength(row.text, 'utf8')) {
+      throw new Error(`JSONL_CHUNK_BYTE_LENGTH_MISMATCH:${row.chunkId}`);
+    }
+    rows.push(row);
+  }
+
+  const sourceCount = new Set(rows.map((row) => row.sourceId)).size;
+  if (expected.rowCount !== undefined && rows.length !== expected.rowCount) throw new Error('JSONL_ROW_COUNT_READBACK_MISMATCH');
+  if (expected.sourceCount !== undefined && sourceCount !== expected.sourceCount) throw new Error('JSONL_SOURCE_COUNT_READBACK_MISMATCH');
+  return { status: 'READBACK_VERIFIED', rowCount: rows.length, sourceCount, outputChecksum: checksum };
+}
+
 async function main(argv) {
   const inputAt = argv.indexOf('--input');
   const outputAt = argv.indexOf('--output');
@@ -97,7 +150,9 @@ async function main(argv) {
   const envelopes = JSON.parse(await readFile(inputPath, 'utf8'));
   const result = buildChunkCorpusJsonl(envelopes);
   await writeFile(outputPath, result.jsonl, 'utf8');
-  process.stdout.write(`${JSON.stringify({ ...result.receipt, inputPath, outputPath }, null, 2)}\n`);
+  const persisted = await readFile(outputPath);
+  const readback = verifyChunkCorpusJsonlReadbackV1(persisted, result.receipt);
+  process.stdout.write(`${JSON.stringify({ ...result.receipt, readback, inputPath, outputPath }, null, 2)}\n`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

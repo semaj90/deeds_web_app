@@ -65,6 +65,29 @@ describe('routePolicy', () => {
     expect(decision.maxParallelToolCalls).toBe(3);
   });
 
+  it('returns an explicit blocked result when the FSM has no eligible policy action', () => {
+    const policyState = buildPolicyStateVector(state('REPAIR'));
+    expect(routePolicy(policyState, undefined, undefined, [])).toMatchObject({
+      status: 'BLOCKED',
+      reason: 'NO_FSM_ELIGIBLE_ACTIONS',
+      action: null,
+      maxParallelToolCalls: 0,
+      rankedActions: [],
+    });
+  });
+
+  it('intersects FSM eligibility with the state policy mask before ranking', () => {
+    const policyState = buildPolicyStateVector(state('TRACE'));
+    const blocked = routePolicy(policyState, undefined, undefined, ['PATCH']);
+    expect(blocked).toMatchObject({ status: 'BLOCKED', reason: 'NO_FSM_ELIGIBLE_ACTIONS' });
+
+    const allowed = routePolicy(policyState, undefined, undefined, ['FAST_RERANK']);
+    expect('status' in allowed ? allowed.status : 'ROUTED').toBe('ROUTED');
+    if ('status' in allowed) throw new Error('expected policy decision');
+    expect(allowed.rankedActions.map(({ action }) => action)).toEqual(['FAST_RERANK']);
+    expect(allowed.action).toBe('FAST_RERANK');
+  });
+
   it('reduces the budget under pressure', () => {
     const decision = routePolicy(buildPolicyStateVector(state('RECOVER', 0.95)));
     expect(decision.budget).toBe('SMALL');

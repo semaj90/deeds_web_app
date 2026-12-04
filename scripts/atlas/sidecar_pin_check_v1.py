@@ -15,6 +15,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import zipfile
 import urllib.request
 from pathlib import Path
 
@@ -268,6 +269,7 @@ def release_plan_8098() -> int:
         for name, version in sorted(locked.items()) if installed_lower.get(name) != version
     ]
     extra_packages = sorted(name for name in installed_lower if name not in locked and name not in UNLOCKED)
+    allowed_inventory_only = sorted(name for name in installed_lower if name not in locked and name in UNLOCKED)
     deployed_files = {}
     for name in GPU_8098_BAKED_HELPERS:
         container_path = "/app/" + name
@@ -277,6 +279,19 @@ def release_plan_8098() -> int:
         attestation = get_json("http://127.0.0.1:8098/v1/runtime/source-attestation")
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
         attestation = None
+    runtime_source_paths = {
+        "app": "services/atlas-gpu-8098/app.py",
+        "shared_residency": "services/atlas-gpu-8098/shared_residency.py",
+        "sparse_causal_cosine_v1": "services/atlas-gpu-8098/sparse_causal_cosine_v1.py",
+        "knn_contract": "python/knn_contract.py",
+        "atlas_rapids_graph_runtime": "python/atlas_rapids_graph_runtime.py",
+        "atlas_semantic512_runtime": "python/atlas_semantic512_runtime.py",
+    }
+    runtime_module_matches = (
+        {name: attestation.get("modules", {}).get(name, {}).get("sha256") == source_files[path]
+         for name, path in runtime_source_paths.items()}
+        if attestation else None
+    )
     routes = sorted(get_json("http://127.0.0.1:8098/openapi.json")["paths"])
     expected_routes = ["/v1/sparse-causal-cosine/rank", "/v1/graph/structural-pagerank"]
     source_bundle_sha = hashlib.sha256(json.dumps(source_files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -292,8 +307,11 @@ def release_plan_8098() -> int:
         "deployedDiskMatchesSource": {name: deployed_files[name] == source_files[name] for name in GPU_8098_BAKED_HELPERS},
         "runtimeStartupAttestation": attestation,
         "runtimeStartupAttestationAvailable": attestation is not None,
+        "runtimeModuleMatchesSource": runtime_module_matches,
+        "runtimeModulesMatchSource": bool(runtime_module_matches) and all(runtime_module_matches.values()),
         "lockedPackageCount": len(locked),
         "installedPackageCount": len(installed_lower),
+        "allowedInventoryOnlyPackages": allowed_inventory_only,
         "packageDrift": package_drift,
         "extraPackagesBeyondAllowed": extra_packages,
         "liveRoutes": routes,
@@ -301,7 +319,23 @@ def release_plan_8098() -> int:
         "gpuProbePerformed": False,
         "containerRestarted": False,
         "canonicalWrites": 0,
+        "deploymentBoundary": {
+            "imageRebuildPerformed": False,
+            "containerRestarted": False,
+            "approvalRequiredBeforeDeployment": True,
+            "rebuildCommand": "docker compose -f docker/docker-compose.gpu.yml build atlas-gpu-8098",
+            "recreateCommand": "docker compose -f docker/docker-compose.gpu.yml up -d --no-deps --force-recreate atlas-gpu-8098",
+            "postDeployCheck": "py -3.13 scripts/atlas/sidecar_pin_check_v1.py check 8098",
+        },
     }
+    if (
+        not package_drift
+        and not extra_packages
+        and all(report["deployedDiskMatchesSource"].values())
+        and report["runtimeModulesMatchSource"]
+        and report["requiredRoutesPresent"]
+    ):
+        report["status"] = "CURRENT_RUNTIME_ATTESTED"
     report["receiptSha256"] = hashlib.sha256(json.dumps(report, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     output_dir = ROOT / ".tmp" / "atlas"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -310,8 +344,24 @@ def release_plan_8098() -> int:
     with output_path.open("x", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)
         handle.write("\n")
+    bundle_path = output_dir / f"gpu-8098-application-bundle-{generation}.zip"
+    with zipfile.ZipFile(bundle_path, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
+        for relative in fixed_paths:
+            bundle.write(ROOT / relative, arcname=relative)
+        bundle.writestr("application-release-plan.json", output_path.read_bytes())
+    bundle_sha = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+    with zipfile.ZipFile(bundle_path, "r") as bundle:
+        for relative, expected in source_files.items():
+            actual = hashlib.sha256(bundle.read(relative)).hexdigest()
+            if actual != expected:
+                raise RuntimeError(f"APPLICATION_BUNDLE_CHECKSUM_MISMATCH:{relative}")
+        bundled_plan = json.loads(bundle.read("application-release-plan.json"))
+        if bundled_plan.get("receiptSha256") != report["receiptSha256"]:
+            raise RuntimeError("APPLICATION_BUNDLE_RELEASE_PLAN_MISMATCH")
     print(json.dumps({"status": report["status"], "receiptSha256": report["receiptSha256"], "path": str(output_path),
+                      "bundlePath": str(bundle_path), "bundleSha256": bundle_sha,
                       "packageDrift": len(package_drift), "extraPackagesBeyondAllowed": extra_packages,
+                      "allowedInventoryOnlyPackages": allowed_inventory_only,
                       "runtimeStartupAttestationAvailable": report["runtimeStartupAttestationAvailable"]}, indent=2))
     return 0
 

@@ -46,7 +46,7 @@ const map = JSON.parse(await fs.readFile(mapPath, 'utf8')) as {
   workspaceRevision?: string;
   candidateSnapshotRevision?: string;
   ordinalMapChecksum?: string;
-  candidates?: Array<{ candidateOrdinal: number; canonicalId: string; packetKey: string | null; sourceRef: string | null; sourceRevision: string }>;
+  candidates?: Array<{ candidateOrdinal: number; canonicalId: string; packetKey: string | null; sourceRef: string | null; sourceRevision: string; semanticRevision?: string | null }>;
 };
 const candidates = Array.isArray(map.candidates) ? map.candidates : [];
 const workspaceRevision = lineage.scope?.workspaceRevision ?? null;
@@ -92,7 +92,7 @@ if (!workspaceRevision || !map.workspaceRevision || map.workspaceRevision !== wo
   process.exit(0);
 }
 
-if (!map.candidateSnapshotRevision || !map.ordinalMapChecksum || candidates.some((candidate) => !candidate.packetKey || !candidate.sourceRef || !candidate.sourceRevision)) {
+if (!map.candidateSnapshotRevision || !map.ordinalMapChecksum || candidates.some((candidate) => !candidate.packetKey || !candidate.sourceRef || !candidate.sourceRevision || !candidate.semanticRevision)) {
   throw new Error('CURRENT_CANDIDATE_MAP_IDENTITY_INCOMPLETE');
 }
 
@@ -101,9 +101,10 @@ try {
   const columnCheck = await pool.query(`
     SELECT 1
     FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'codebase_chunk_index' AND column_name = 'content_embedding'
+    WHERE table_schema = 'public' AND table_name = 'codebase_chunk_index'
+      AND column_name IN ('content_embedding_768', 'representation_revision')
   `);
-  if (columnCheck.rowCount !== 1) throw new Error('CANONICAL_SEMANTIC_768_COLUMN_MISSING');
+  if (columnCheck.rowCount !== 2) throw new Error('CANONICAL_SEMANTIC_768_LINEAGE_COLUMNS_MISSING');
 
   const packetKeys = candidates.map((candidate) => candidate.packetKey as string);
   const result = await pool.query(`
@@ -116,7 +117,8 @@ try {
            l.source_revision AS lineage_source_revision,
            l.chunk_row_id::text AS chunk_row_id,
            c.content_hash::text AS content_hash,
-           c.content_embedding::text AS embedding
+           c.representation_revision::text AS representation_revision,
+           c.content_embedding_768::text AS embedding
       FROM public.atlas_packets p
       JOIN public.atlas_packet_chunk_lineage l
         ON l.packet_key = p.packet_key
@@ -125,7 +127,7 @@ try {
        AND l.revision_status = 'PROVEN'
       JOIN public.codebase_chunk_index c ON c.id = l.chunk_row_id
      WHERE p.packet_key = ANY($1::text[])
-       AND c.content_embedding IS NOT NULL
+       AND c.content_embedding_768 IS NOT NULL
   `, [packetKeys]);
   const byPacket = new Map<string, typeof result.rows>();
   for (const row of result.rows) {
@@ -141,7 +143,8 @@ try {
       && String(row.lineage_source_revision) === candidate.sourceRevision
       && String(row.packet_workspace_revision) === workspaceRevision
       && String(row.lineage_source_ref) === candidate.sourceRef
-      && String(row.canonical_source_ref ?? row.packet_source_ref) === candidate.sourceRef,
+      && String(row.canonical_source_ref ?? row.packet_source_ref) === candidate.sourceRef
+      && String(row.representation_revision) === candidate.semanticRevision,
     );
     if (matches.length !== 1) throw new Error(`CURRENT_SEMANTIC_CANDIDATE_NOT_EXACT:${candidate.candidateOrdinal}:${matches.length}`);
     const row = matches[0];
@@ -153,14 +156,18 @@ try {
       sourceRef: candidate.sourceRef as string,
       sourceRevision: candidate.sourceRevision,
       chunkRowId: String(row.chunk_row_id),
+      representationRevision: String(row.representation_revision),
       embeddingDigest: sha256(JSON.stringify(vector)),
       vector,
     });
   }
 
+  const representationRevisions = [...new Set(rows.map((row) => row.representationRevision))];
+  if (representationRevisions.length !== 1) throw new Error('CURRENT_SEMANTIC_REPRESENTATION_REVISION_MIXED');
+
   const snapshot = buildSemanticCandidateSnapshotV1({
     ordinalMap: map as never,
-    representationRevision: 'semantic_768:v1',
+    representationRevision: representationRevisions[0],
     rows,
   });
   await fs.mkdir(path.dirname(snapshotPath), { recursive: true });

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocSearchHit } from './doc-intelligence-read-model.js';
 import { chunkEvidenceRevisionV1 } from './external-doc-intelligence-contracts-v1.js';
-import { readVerifiedCanonicalDocChunksV1 } from './external-doc-citation-readback-v1.js';
+import { buildVerifiedCitationPreviewV1, readVerifiedCanonicalDocChunksV1 } from './external-doc-citation-readback-v1.js';
 
 const pageRevision = `sha256:${'a'.repeat(64)}`;
 const text = 'Résumé 🔍: Firecrawl v2 scrape returns JSON.';
@@ -38,6 +38,19 @@ function poolWith(rows: ReturnType<typeof row>[]) {
 }
 
 describe('canonical official documentation citation readback', () => {
+	it('builds a bounded UTF-8 preview and absolute source byte range from verified chunk text', () => {
+		const verifiedText = `Résumé 🔍: needle ${'context '.repeat(300)}`;
+		const baseByte = 120;
+		const preview = buildVerifiedCitationPreviewV1({ verifiedText, sourceStartByte: baseByte, query: 'needle' });
+		const expectedStart = baseByte + Buffer.byteLength('Résumé 🔍: ', 'utf8');
+		expect(Buffer.byteLength(preview.verifiedPreview, 'utf8')).toBeLessThanOrEqual(1024);
+		expect(preview.verifiedPreview).toContain('needle');
+		expect(preview.highlightRanges[0]).toMatchObject({ startByte: expectedStart, endByte: expectedStart + 6 });
+		expect(preview.highlightRanges[0]?.startChar).toBe(Array.from(preview.verifiedPreview.slice(0, preview.verifiedPreview.indexOf('needle'))).length);
+		expect(preview.previewSourceByteStart).toBe(baseByte);
+		expect(preview.previewSourceByteEnd - preview.previewSourceByteStart).toBe(Buffer.byteLength(preview.verifiedPreview, 'utf8'));
+	});
+
 	it('returns exact current UTF-8 chunk bytes, not the FTS excerpt', async () => {
 		const pool = poolWith([row()]);
 		const result = await readVerifiedCanonicalDocChunksV1({ pool, hits: [hit()] });

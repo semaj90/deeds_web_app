@@ -1,11 +1,15 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+	createCompactSummaryMetricExporterV1,
 	ensureOpenTelemetry,
 	isOpenTelemetryEnabled,
 	resetOpenTelemetryForTests,
+	resolveMetricsExporterMode,
 	resolveOtlpHeaders,
+	resolveOtlpMetricsUrl,
 	resolveOtlpTracesUrl,
+	resolveTracesExporterMode,
 } from './opentelemetry.js';
 
 const KEYS = [
@@ -18,6 +22,7 @@ const KEYS = [
 	'OTEL_EXPORTER_OTLP_HEADERS',
 	'OTEL_EXPORTER_OTLP_TRACES_HEADERS',
 	'OTEL_TRACES_EXPORTER',
+	'OTEL_METRICS_EXPORTER',
 	'LANGFUSE_PUBLIC_KEY',
 	'LANGFUSE_SECRET_KEY',
 ];
@@ -100,5 +105,53 @@ describe('OpenTelemetry startup configuration', () => {
 			Authorization: 'Bearer custom-token',
 			'X-Custom': '123',
 		});
+	});
+
+	it('defaults metrics exporter to summary (never verbose console) and honors none/console/otlp', () => {
+		expect(resolveMetricsExporterMode()).toBe('summary');
+		expect(resolveOtlpMetricsUrl()).toBeNull();
+
+		process.env.OTEL_METRICS_EXPORTER = 'none';
+		expect(resolveMetricsExporterMode()).toBe('none');
+
+		process.env.OTEL_METRICS_EXPORTER = 'console';
+		expect(resolveMetricsExporterMode()).toBe('console');
+
+		delete process.env.OTEL_METRICS_EXPORTER;
+		process.env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT = 'http://127.0.0.1:4318/v1/metrics';
+		expect(resolveMetricsExporterMode()).toBe('otlp');
+		expect(resolveOtlpMetricsUrl()).toBe('http://127.0.0.1:4318/v1/metrics');
+
+		process.env.OTEL_TRACES_EXPORTER = 'none';
+		expect(resolveTracesExporterMode()).toBe('none');
+		expect(resolveOtlpTracesUrl()).toBeNull();
+	});
+
+	it('emits a single compact JSON summary line without full metric descriptors or bucket arrays', () => {
+		const lines: string[] = [];
+		const exporter = createCompactSummaryMetricExporterV1((line) => lines.push(line));
+		let callbackCode = -1;
+		exporter.export(
+			{
+				scopeMetrics: [
+					{
+						metrics: [
+							{ descriptor: { name: 'nodejs.eventloop.utilization' }, dataPoints: [{ value: 0.003578 }] },
+							{ descriptor: { name: 'http.server.duration' }, dataPoints: [{ value: 12.4, buckets: [1, 2, 3] }] },
+						],
+					},
+				],
+			},
+			(res) => {
+				callbackCode = res.code;
+			}
+		);
+		expect(callbackCode).toBe(0);
+		expect(lines).toHaveLength(1);
+		const parsed = JSON.parse(lines[0]);
+		expect(parsed.schema).toBe('atlas.otel-metrics-summary.v1');
+		expect(parsed.metricCount).toBe(2);
+		expect(parsed.highlights['nodejs.eventloop.utilization']).toBe(0.0036);
+		expect(lines[0]).not.toContain('buckets');
 	});
 });

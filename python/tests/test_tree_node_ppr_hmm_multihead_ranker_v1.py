@@ -14,6 +14,7 @@ from python.atlas_gemma_rank_service import (
 )
 from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     ATLAS_RANK_FEATURE_NAMES_V1,
+    assemble_13d_candidate_feature_batch_v1,
     ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
     assemble_13d_candidate_features_v1,
     atlas_rank_feature_schema_sha256_v1,
@@ -151,6 +152,61 @@ def test_13d_feature_contract_and_grouped_metrics_and_no_leakage() -> None:
     assert metrics["ndcgAtK"] == 1.0
 
 
+def test_named_feature_availability_is_separate_from_valid_numeric_zero() -> None:
+    measured_zero = {name: 0.0 for name in ATLAS_RANK_FEATURE_NAMES_V1}
+    values, availability = assemble_13d_candidate_feature_batch_v1([measured_zero])
+    assert values.shape == (1, 13)
+    assert values[0, 0] == 0.0
+    assert availability.all()
+    assert assemble_13d_candidate_features_v1([measured_zero]).shape == (1, 13)
+
+    missing = {name: 0.0 for name in ATLAS_RANK_FEATURE_NAMES_V1 if name != "ppr_score"}
+    values, availability = assemble_13d_candidate_feature_batch_v1([missing])
+    assert values[0, ATLAS_RANK_FEATURE_NAMES_V1.index("ppr_score")] == 0.0
+    assert not availability[0, ATLAS_RANK_FEATURE_NAMES_V1.index("ppr_score")]
+    with pytest.raises(ValueError, match="FEATURE_UNAVAILABLE_AT_INDEX:0:ppr_score"):
+        assemble_13d_candidate_features_v1([missing])
+
+
+def test_ranker_masks_unavailable_feature_rows_without_scoring_them() -> None:
+    complete = [0.0] * len(ATLAS_RANK_FEATURE_NAMES_V1)
+    incomplete = [0.0] * len(ATLAS_RANK_FEATURE_NAMES_V1)
+    availability = [True] * len(ATLAS_RANK_FEATURE_NAMES_V1)
+    availability[ATLAS_RANK_FEATURE_NAMES_V1.index("ppr_score")] = False
+    request = {
+        "task_id": "task:availability",
+        "feature_revision": ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+        "representation_id": "semantic_768",
+        "candidates": [
+            {"chunk_id": "complete", "tree_node_id": "tn_complete", "features": complete},
+            {
+                "chunk_id": "incomplete", "tree_node_id": "tn_incomplete",
+                "features": incomplete, "feature_availability_mask": availability,
+            },
+        ],
+    }
+    result = validate_and_score_rank_feature_request_v1(request)
+    by_id = {row["chunk_id"]: row for row in result["results"]}
+    assert result["featureAvailabilitySchema"] == "atlas.rank-feature-availability.v1"
+    assert by_id["complete"]["status"] == "SCORED_ADVISORY"
+    assert by_id["complete"]["relevance_score"] is not None
+    assert by_id["incomplete"]["status"] == "FEATURES_UNAVAILABLE"
+    assert by_id["incomplete"]["relevance_score"] is None
+    assert by_id["incomplete"]["unavailableFeatures"] == ["ppr_score"]
+    assert by_id["incomplete"]["featureAvailabilityMask"] == availability
+
+
+def test_rank_request_validates_availability_mask_shape_and_boolean_types() -> None:
+    common = {"chunk_id": "c1", "tree_node_id": "tn1", "features": [0.0] * 13}
+    valid_mask = [True] * 12 + [False]
+    row = CandidateFeatureRowV1(**common, feature_availability_mask=valid_mask)
+    assert row.feature_availability_mask == valid_mask
+    with pytest.raises(Exception):
+        CandidateFeatureRowV1(**common, feature_availability_mask=[True] * 12)
+    with pytest.raises(Exception):
+        CandidateFeatureRowV1(**common, feature_availability_mask=[True] * 12 + [1])
+
+
 def test_fastapi_rank_features_shadow_endpoint() -> None:
     req = RankFeaturesRequestV1(
         task_id="task_smoke_1",
@@ -249,9 +305,12 @@ def test_fastapi_rank_features_checks_checkpoint_and_embedding_recipe(tmp_path: 
     assert result["weightsSha256"] == digest and result["inferenceProvider"] == "PyTorchCPU"
     assert result["featureSchemaRevision"] == ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1
     assert result["featureSchemaSha256"] == atlas_rank_feature_schema_sha256_v1()
+    assert result["featureAvailabilitySchema"] == "atlas.rank-feature-availability.v1"
     assert result["results"] == [{
         "chunk_id": "c1", "tree_node_id": "tn1", "relevance_score": 0.75,
         "unknown_prob": 0.5, "top_domain_idx": 10, "recommended_action_idx": 2,
+        "featureAvailabilityMask": [True] * 13,
+        "status": "SCORED_ADVISORY",
     }]
 
 

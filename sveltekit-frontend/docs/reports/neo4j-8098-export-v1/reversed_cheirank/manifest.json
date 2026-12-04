@@ -1,0 +1,16 @@
+{
+  "workspaceRevision": "sha256:0db719c24d212c589a29404a06847e4ad2e596060417b62c4bca9ad1f2429892",
+  "graphRevision": "sha256:8e7e03374fabfbcd518b115f9a8f40fca957fe7a30ceef5bc1e92e1feb3b9f73",
+  "projectionRevision": "sha256:77238178d912d9edecc2b0193eda2799f97e3cc4876a90469fa9d6d2525cc78d",
+  "producerRevision": "export-neo4j-to-8098-pagerank-cheirank-v1",
+  "graphKind": "DIRECTED_CODE_SUBGRAPH",
+  "directed": true,
+  "symmetrizationPolicy": "NONE_DIRECTED",
+  "nodeCount": 460,
+  "edgeCount": 250,
+  "nodeTableHash": "ae0f030a7601a4f4ad234efd635be1d7b378159da47df3c708699b5738a6768e",
+  "edgeTableHash": "73203473f6483bb598b41fbbbc7c14991358563b41c476e25edea2ea29475bd8",
+  "ordinalMapChecksum": "54928167c94cee3436ebad26498a9e4091f82402536ec123aa2af6bf689052dd",
+  "graphOrdinalMapChecksum": "54928167c94cee3436ebad26498a9e4091f82402536ec123aa2af6bf689052dd",
+  "projectionChecksum": "sha256:48d848b906cb6f44dd8b96cfe9477e79d2d02abe0c0174a1099282a637b7fa16"
+}

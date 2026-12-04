@@ -11,7 +11,7 @@
  * Non-promotional invariants:
  *  - `canonicalAuthority: false`, `writesPerformed: false`, `hiddenStatePersisted: false`
  *  - Graph candidates (Neo4j / CSR BFS or DFS) provide advisory context/features only
- *    (`graphAddedRetrievalVote: false`) and never invent identity or bypass `admittedSourceRefs`.
+	 *    (`graphAddedRetrievalVote: false`) and never invent identity or bypass the server-resolved source bindings.
  *  - Dense queries remain strictly isolated to the caller's `IsolatedRepresentationFamilyV1`.
  */
 import { createHash } from 'node:crypto';
@@ -29,12 +29,12 @@ import type { IsolatedRepresentationFamilyV1 } from '../tensors/codebase-semanti
 import {
 	assertAgenticBudgetV1,
 	createAgenticDenseSearchToolsetV1,
+	verifyAgenticRecommendationRefsV1,
 	type AgenticDenseSearchDepsV1,
 	type AgenticSearchBudgetV1,
 	type SymbolRegistryRecordV1,
 } from './agentic-dense-search-helpers-v1.js';
 import {
-	computeFourLaneRrfV1,
 	type SearchRuntimeLaneNameV1,
 } from './four-lane-weight-renormalizer-v1.js';
 
@@ -42,7 +42,46 @@ export const AGENTIC_PATCH_RECOMMENDATION_SCHEMA_V1 =
 	'atlas.agentic-patch-recommendation.v1' as const;
 
 const SHA256_REV_RE = /^sha256:[a-f0-9]{64}$/;
-const RRF_K = 60;
+
+/** Server-owned SearchRuntime adapter response; this pipeline never re-fuses it. */
+export const AgenticSearchRuntimeFusedResultV1Schema = z.object({
+	hits: z.array(z.object({
+		id: z.string().min(1),
+		sourceRef: z.string().min(1),
+		sourceRevision: z.string().regex(SHA256_REV_RE),
+		startByte: z.number().int().nonnegative(),
+		endByte: z.number().int().positive(),
+		score: z.number().finite(),
+		rank: z.number().int().positive(),
+		lanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])).min(1),
+	}).strict().refine((hit) => hit.endByte > hit.startByte, 'SEARCH_RUNTIME_SPAN_INVALID')).max(100),
+	qualifiedLanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])),
+	degradedLanes: z.array(z.string().min(1)),
+}).strict().superRefine((result, ctx) => {
+	const ranks = new Set<number>();
+	const ids = new Set<string>();
+	for (const [index, hit] of result.hits.entries()) {
+		if (ranks.has(hit.rank) || ids.has(hit.id)) {
+			ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hits', index], message: 'SEARCH_RUNTIME_CANDIDATE_DUPLICATE' });
+		}
+		ranks.add(hit.rank);
+		ids.add(hit.id);
+		if (index > 0 && hit.rank <= result.hits[index - 1]!.rank) {
+			ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hits', index, 'rank'], message: 'SEARCH_RUNTIME_ORDER_INVALID' });
+		}
+	}
+});
+
+export type AgenticPatchRecommendationDepsV1 = AgenticDenseSearchDepsV1 & {
+	searchRuntimeFusedCandidates: (input: {
+		taskId: string;
+		query: string;
+		limit: number;
+		workspaceRevision: string;
+		representationId: IsolatedRepresentationFamilyV1;
+		admittedSourceBindings: readonly { sourceRef: string; sourceRevision: string }[];
+	}) => Promise<z.input<typeof AgenticSearchRuntimeFusedResultV1Schema>>;
+};
 
 export const GraphTraversalStrategyV1Schema = z.enum(['bfs', 'dfs']);
 export type GraphTraversalStrategyV1 = z.infer<typeof GraphTraversalStrategyV1Schema>;
@@ -72,7 +111,11 @@ export const AgenticPatchRecommendationRequestV1Schema = z.object({
 	openspecSummary: OpenSpecSummaryContextV1Schema.optional(),
 	oboTaxonomy: OboTaxonomyContextV1Schema.optional(),
 	okfCorpusKeywords: z.array(z.string().min(1)).max(64).default([]),
-	admittedSourceRefs: z.array(z.string().min(1)).min(1).max(256),
+	/** Server-resolved bindings from the authenticated task/workspace scope; never copied from request JSON. */
+	admittedSourceBindings: z.array(z.object({
+		sourceRef: z.string().min(1),
+		sourceRevision: z.string().regex(SHA256_REV_RE),
+	}).strict()).min(1).max(256),
 	tokenBudget: z.number().int().positive().max(32768).default(2048),
 	maxVerifiedSpans: z.number().int().min(1).max(8).default(3),
 	spanByteLength: z.number().int().min(64).max(8192).default(1024),
@@ -92,10 +135,11 @@ export interface BoundedGraphNodeVisitV1 {
 
 export interface RankedPatchCandidateV1 {
 	sourceRef: string;
+	searchRuntimeRank: number;
 	rrfScore: number;
 	keywordOverlapScore: number;
 	combinedAdvisoryScore: number;
-	lanes: Array<'dense' | 'ast_lexical' | 'symbol'>;
+	lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'>;
 	matchedSymbols: string[];
 	matchedKeywords: string[];
 	matchedOboConceptIds: string[];
@@ -121,12 +165,23 @@ export interface AgenticPatchRecommendationResultV1 {
 		degradedLanes: string[];
 	};
 	rejectedUnauthorizedRefs: string[];
+	rejectedStaleSourceRefs: string[];
+	rejectedInvalidSpanRefs: string[];
 	graphCandidates: BoundedGraphNodeVisitV1[];
 	packedContext: CompressionAwareContextSelectionV1<CompressionAwareContextCandidateV1>;
-	verifiedSpans: Array<{ sourceRef: string; sha256: string; byteLength: number }>;
+	verifiedSpans: Array<{
+		sourceRef: string;
+		workspaceRevision: string;
+		sourceRevision: string;
+		startByte: number;
+		endByte: number;
+		spanSha256: string;
+		byteLength: number;
+	}>;
 	recommendation: {
 		text: string;
 		citedRefs: string[];
+		citedSpans: AgenticPatchRecommendationResultV1['verifiedSpans'];
 		verified: boolean;
 		unsupportedRefs: string[];
 	};
@@ -230,13 +285,16 @@ function canonicalSha256(value: unknown): string {
 export async function runAgenticPatchRecommendationPipelineV1(input: {
 	budget: AgenticSearchBudgetV1;
 	request: AgenticPatchRecommendationRequestV1;
-	deps: AgenticDenseSearchDepsV1;
+	deps: AgenticPatchRecommendationDepsV1;
 	countTokens: (text: string) => number;
 }): Promise<AgenticPatchRecommendationResultV1> {
 	assertAgenticBudgetV1(input.budget);
 	const req = AgenticPatchRecommendationRequestV1Schema.parse(input.request);
 	const toolset = createAgenticDenseSearchToolsetV1(input.deps);
-	const admittedSet = new Set(req.admittedSourceRefs);
+	const sourceBindingByRef = new Map(req.admittedSourceBindings.map((binding) => [binding.sourceRef, binding]));
+	if (sourceBindingByRef.size !== req.admittedSourceBindings.length) {
+		throw new Error('AGENTIC_SOURCE_BINDING_DUPLICATE');
+	}
 
 	// Stage 1: Gold landing area classification + OpenSpec/OBO/.okf keyword union
 	const classificationText = [req.query, req.openspecSummary?.summary ?? ''].join(' ').trim();
@@ -249,7 +307,8 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	]);
 	const oboConcepts = req.oboTaxonomy?.conceptIds ?? [];
 
-	// Stage 2: AST symbol lookup + AST lexical + isolated EG2 dense retrieval
+	// Stage 2: SearchRuntime owns retrieval and fusion. AST/OBO/symbol helpers below
+	// enrich its candidates but cannot create another ranked population or RRF vote.
 	const symbolRecords: SymbolRegistryRecordV1[] = [];
 	for (const sym of req.symbolQueries) {
 		const found = await toolset.resolve_symbol(input.budget, sym);
@@ -260,57 +319,107 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		? `${req.query} | keywords: ${rankerKeywords.slice(0, 12).join(', ')}`
 		: req.query;
 
-	const [astLexicalHits, denseHits] = await Promise.all([
+	const [astLexicalHits, rawSearchRuntimeResult] = await Promise.all([
 		toolset.search_symbols(input.budget, enrichedQuery),
-		toolset.search_dense(input.budget, enrichedQuery, req.representationId),
+		input.deps.searchRuntimeFusedCandidates({
+			taskId: input.budget.taskId,
+			query: enrichedQuery,
+			limit: input.budget.candidateLimit,
+			workspaceRevision: req.workspaceRevision,
+			representationId: req.representationId,
+			admittedSourceBindings: req.admittedSourceBindings,
+		}),
 	]);
+	const searchRuntimeResult = AgenticSearchRuntimeFusedResultV1Schema.parse(rawSearchRuntimeResult);
 
 	// Deduplicate within each logical lane (one vote per logical lane)
 	const laneRanks = new Map<
 		string,
 		{
-			denseRank?: number;
-			astRank?: number;
-			symbolRank?: number;
+			searchRuntimeRank: number;
+			lanes: Set<SearchRuntimeLaneNameV1>;
+			advisoryLanes: Set<'ast_lexical' | 'symbol'>;
+			evidenceSpan: { startByte: number; endByte: number };
 			symbols: Set<string>;
 			symbolConceptIds: Set<string>;
 		}
 	>();
 	const rejectedUnauthorized = new Set<string>();
+	const rejectedStaleSources = new Set<string>();
+	const rejectedInvalidSpans = new Set<string>();
 
 	const recordLaneHit = (
 		sourceRef: string,
-		lane: 'dense' | 'ast_lexical' | 'symbol',
-		rank: number,
+		lane: 'ast_lexical' | 'symbol',
+		sourceRevision: string,
+		span?: { startByte: number; endByte: number },
 		symbol?: string,
 		conceptIds?: readonly string[],
 	) => {
-		if (!admittedSet.has(sourceRef)) {
+		const binding = sourceBindingByRef.get(sourceRef);
+		if (!binding) {
 			rejectedUnauthorized.add(sourceRef);
 			return;
 		}
-		let entry = laneRanks.get(sourceRef);
-		if (!entry) {
-			entry = { symbols: new Set(), symbolConceptIds: new Set() };
-			laneRanks.set(sourceRef, entry);
+		if (sourceRevision !== binding.sourceRevision) {
+			rejectedStaleSources.add(sourceRef);
+			return;
 		}
-		if (lane === 'dense' && entry.denseRank === undefined) entry.denseRank = rank;
-		if (lane === 'ast_lexical' && entry.astRank === undefined) entry.astRank = rank;
-		if (lane === 'symbol' && entry.symbolRank === undefined) entry.symbolRank = rank;
-		if (symbol) entry.symbols.add(symbol);
+		const validSpan = span &&
+			Number.isSafeInteger(span.startByte) &&
+			Number.isSafeInteger(span.endByte) &&
+			span.startByte >= 0 &&
+			span.endByte > span.startByte &&
+			span.endByte - span.startByte <= req.spanByteLength;
+		const entry = laneRanks.get(sourceRef);
+		if (!entry) return; // supplements cannot create a candidate outside SearchRuntime.
+		if (span && !validSpan) rejectedInvalidSpans.add(sourceRef);
+		if (validSpan && lane === 'ast_lexical') entry.advisoryLanes.add('ast_lexical');
+		if (symbol) {
+			entry.advisoryLanes.add('symbol');
+			entry.symbols.add(symbol);
+		}
 		if (conceptIds) {
 			for (const cid of conceptIds) entry.symbolConceptIds.add(cid);
 		}
 	};
 
-	denseHits.forEach((hit, idx) => recordLaneHit(hit.sourceRef, 'dense', idx + 1));
-	astLexicalHits.forEach((hit, idx) => recordLaneHit(hit.sourceRef, 'ast_lexical', idx + 1));
-	symbolRecords.forEach((rec, idx) =>
-		recordLaneHit(rec.source_ref, 'symbol', idx + 1, rec.symbol, rec.concept_ids),
+	const searchRuntimeHitsByRef = new Map<string, typeof searchRuntimeResult.hits[number]>();
+	for (const hit of searchRuntimeResult.hits) {
+		const binding = sourceBindingByRef.get(hit.sourceRef);
+		if (!binding) {
+			rejectedUnauthorized.add(hit.sourceRef);
+			continue;
+		}
+		if (hit.sourceRevision !== binding.sourceRevision) {
+			rejectedStaleSources.add(hit.sourceRef);
+			continue;
+		}
+		if (hit.endByte - hit.startByte > req.spanByteLength) {
+			rejectedInvalidSpans.add(hit.sourceRef);
+			continue;
+		}
+		if (searchRuntimeHitsByRef.has(hit.sourceRef)) continue;
+		searchRuntimeHitsByRef.set(hit.sourceRef, hit);
+		laneRanks.set(hit.sourceRef, {
+			searchRuntimeRank: hit.rank,
+			lanes: new Set(hit.lanes),
+			advisoryLanes: new Set(),
+			evidenceSpan: { startByte: hit.startByte, endByte: hit.endByte },
+			symbols: new Set(),
+			symbolConceptIds: new Set(),
+		});
+	}
+	astLexicalHits.forEach((hit) => recordLaneHit(hit.sourceRef, 'ast_lexical', hit.sourceRevision, {
+		startByte: hit.startByte,
+		endByte: hit.endByte,
+	}));
+	symbolRecords.forEach((rec) =>
+		recordLaneHit(rec.source_ref, 'symbol', rec.source_revision, undefined, rec.symbol, rec.concept_ids),
 	);
 
 	// Stage 3: Bounded Neo4j / graph BFS or DFS expansion (advisory only; no extra retrieval vote)
-	const seedIds = [...laneRanks.keys()].slice(0, Math.min(8, input.budget.candidateLimit));
+	const seedIds = [...searchRuntimeHitsByRef.keys()].slice(0, Math.min(8, input.budget.candidateLimit));
 	const rawEdges =
 		seedIds.length > 0 ? await toolset.expand_graph(input.budget, seedIds, req.maxHops) : [];
 	const graphCandidates = traverseBoundedGraphEdgesV1({
@@ -327,56 +436,23 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		}
 	}
 
-	// Stage 4: Single-owner 4-lane RRF fusion (only verified scorer provenance maps to canonical lanes).
-	// `search_dense` is bound to `IsolatedRepresentationFamilyV1` ('semantic_768' | 'eg2_768') -> `rankEg2`.
-	// `search_symbols` (`searchLexicalAst`) and `resolve_symbol` (`lookupSymbol`) are NOT PG18 BM25,
-	// ONNX BM42, or AST-vector scorers, so they remain strictly advisory and never fabricate lane votes.
-	const rrfByCandidate = new Map<string, number>();
-	const qualifiedRrfLanes: SearchRuntimeLaneNameV1[] = [];
+	// Stage 4: preserve SearchRuntime's fused rank/score exactly. Local feature helpers
+	// only annotate candidates and never calculate or alter another retrieval vote.
+	const qualifiedRrfLanes = [...searchRuntimeResult.qualifiedLanes];
 	const advisoryOnlySignals: Array<'ast_lexical' | 'symbol'> = [];
-	let degradedRrfLanes: string[] = ['bm25', 'bm42', 'eg2', 'ast_vec'];
-	if (laneRanks.size > 0) {
-		const hasDense = [...laneRanks.values()].some((s) => s.denseRank !== undefined);
-		const hasAstLexical = [...laneRanks.values()].some((s) => s.astRank !== undefined);
-		const hasSymbolLookup = [...laneRanks.values()].some((s) => s.symbolRank !== undefined);
-		if (hasDense) qualifiedRrfLanes.push('eg2');
-		if (hasAstLexical) advisoryOnlySignals.push('ast_lexical');
-		if (hasSymbolLookup) advisoryOnlySignals.push('symbol');
-
-		const rrfInputs = [...laneRanks.entries()].map(([sourceRef, s]) => ({
-			sourceRef,
-			rankBm25: null,
-			rankBm42: null,
-			rankEg2: s.denseRank ?? null,
-			rankAstVec: null,
-		}));
-		const rrfResult = computeFourLaneRrfV1(
-			rrfInputs,
-			{
-				bm25Admitted: false,
-				bm42Admitted: false,
-				eg2Admitted: hasDense,
-				astVecAdmitted: false,
-			},
-			{ rrfK: RRF_K, topK: Math.min(20, Math.max(1, rrfInputs.length)) },
-		);
-		degradedRrfLanes = rrfResult.degradedSignals.filter(
-			(s) => s === 'bm25' || s === 'bm42' || s === 'eg2' || s === 'ast_vec',
-		);
-		if (rrfResult.status === 'QUALIFIED') {
-			for (const row of rrfResult.rankedCandidates) {
-				rrfByCandidate.set(row.sourceRef, row.rrfScore);
-			}
-		}
-	}
+	if ([...laneRanks.values()].some((state) => state.advisoryLanes.has('ast_lexical'))) advisoryOnlySignals.push('ast_lexical');
+	if ([...laneRanks.values()].some((state) => state.advisoryLanes.has('symbol'))) advisoryOnlySignals.push('symbol');
+	const degradedRrfLanes = [...searchRuntimeResult.degradedLanes];
 
 	const rankedCandidates: RankedPatchCandidateV1[] = [];
 	for (const [sourceRef, state] of laneRanks.entries()) {
-		const lanes: Array<'dense' | 'ast_lexical' | 'symbol'> = [];
-		if (state.denseRank !== undefined) lanes.push('dense');
-		if (state.astRank !== undefined) lanes.push('ast_lexical');
-		if (state.symbolRank !== undefined) lanes.push('symbol');
-		const rrfScore = rrfByCandidate.get(sourceRef) ?? 0;
+		const searchHit = searchRuntimeHitsByRef.get(sourceRef);
+		if (!searchHit) continue;
+		const lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'> = [
+			...state.lanes,
+			...state.advisoryLanes,
+		];
+		const rrfScore = searchHit.score;
 
 		const lowerHaystack = `${sourceRef} ${[...state.symbols].join(' ')}`.toLowerCase();
 		const matchedKeywords = rankerKeywords.filter((kw) => lowerHaystack.includes(kw));
@@ -392,6 +468,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 
 		rankedCandidates.push({
 			sourceRef,
+			searchRuntimeRank: searchHit.rank,
 			rrfScore: Number(rrfScore.toFixed(6)),
 			keywordOverlapScore: Number(keywordOverlapScore.toFixed(4)),
 			combinedAdvisoryScore,
@@ -401,13 +478,13 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			matchedOboConceptIds,
 			graphReachable: graphDepth !== null,
 			graphDepth,
-			mandatoryEvidence: state.symbolRank !== undefined,
+			mandatoryEvidence: state.symbols.size > 0,
 		});
 	}
 
 	rankedCandidates.sort(
 		(a, b) =>
-			b.combinedAdvisoryScore - a.combinedAdvisoryScore ||
+			a.searchRuntimeRank - b.searchRuntimeRank ||
 			b.rrfScore - a.rrfScore ||
 			a.sourceRef.localeCompare(b.sourceRef),
 	);
@@ -431,21 +508,46 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 
 	// Stage 5: Verified UTF-8 span readback + grounded error-patch recommendation verification
 	const topForSpans = rankedCandidates.slice(0, req.maxVerifiedSpans);
-	const verifiedSpans: Array<{ sourceRef: string; sha256: string; byteLength: number }> = [];
+	const verifiedSpans: AgenticPatchRecommendationResultV1['verifiedSpans'] = [];
 	const spanTexts: string[] = [];
 	for (const cand of topForSpans) {
+		const binding = sourceBindingByRef.get(cand.sourceRef);
+		const state = laneRanks.get(cand.sourceRef);
+		if (!binding || !state?.evidenceSpan) continue;
 		const span = await toolset.read_source_span(
 			input.budget,
 			cand.sourceRef,
-			0,
-			req.spanByteLength,
+			state.evidenceSpan.startByte,
+			state.evidenceSpan.endByte,
+			req.workspaceRevision,
+			binding.sourceRevision,
 		);
+		const spanByteLength = Buffer.byteLength(span.text, 'utf8');
+		const observedSpanSha256 = `sha256:${createHash('sha256').update(span.text, 'utf8').digest('hex')}`;
+		if (
+			span.sourceRef !== cand.sourceRef ||
+			span.workspaceRevision !== req.workspaceRevision ||
+			span.sourceRevision !== binding.sourceRevision ||
+			span.startByte !== state.evidenceSpan.startByte ||
+			!Number.isSafeInteger(span.endByte) ||
+			span.endByte <= span.startByte ||
+			span.endByte - span.startByte > req.spanByteLength ||
+			span.endByte - span.startByte !== spanByteLength ||
+			!SHA256_REV_RE.test(span.spanSha256) ||
+			span.spanSha256 !== observedSpanSha256
+		) {
+			throw new Error('AGENTIC_SOURCE_SPAN_READBACK_MISMATCH');
+		}
 		verifiedSpans.push({
 			sourceRef: span.sourceRef,
-			sha256: span.sha256,
-			byteLength: Buffer.byteLength(span.text, 'utf8'),
+			workspaceRevision: span.workspaceRevision,
+			sourceRevision: span.sourceRevision,
+			startByte: span.startByte,
+			endByte: span.endByte,
+			spanSha256: span.spanSha256,
+			byteLength: spanByteLength,
 		});
-		spanTexts.push(`${span.sourceRef}: ${span.text}`);
+		spanTexts.push(`${span.sourceRef}#bytes=${span.startByte}-${span.endByte} source=${span.sourceRevision} span=${span.spanSha256}: ${span.text}`);
 	}
 
 	const synthesized =
@@ -453,11 +555,12 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			? await toolset.recommend_functions(input.budget, enrichedQuery, spanTexts)
 			: { recommendation: 'NO_AUTHORIZED_CANDIDATES_FOR_PATCH', citedRefs: [] };
 
-	const verification = toolset.verify_recommendation(
-		input.budget,
+	const verification = verifyAgenticRecommendationRefsV1(
 		synthesized.citedRefs,
-		req.admittedSourceRefs,
+		verifiedSpans.map((span) => span.sourceRef),
 	);
+	const citedRefSet = new Set(synthesized.citedRefs);
+	const citedSpans = verifiedSpans.filter((span) => citedRefSet.has(span.sourceRef));
 
 	const payload = {
 		schema: AGENTIC_PATCH_RECOMMENDATION_SCHEMA_V1,
@@ -476,12 +579,15 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			degradedLanes: degradedRrfLanes,
 		},
 		rejectedUnauthorizedRefs: [...rejectedUnauthorized].sort(),
+		rejectedStaleSourceRefs: [...rejectedStaleSources].sort(),
+		rejectedInvalidSpanRefs: [...rejectedInvalidSpans].sort(),
 		graphCandidates,
 		packedContext,
 		verifiedSpans,
 		recommendation: {
 			text: synthesized.recommendation,
 			citedRefs: synthesized.citedRefs,
+			citedSpans,
 			verified: verification.verified,
 			unsupportedRefs: verification.unsupported,
 		},

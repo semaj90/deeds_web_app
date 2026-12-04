@@ -17,6 +17,8 @@ const fixtures = [
   { name: 'chunk points at the wrong parent page', expect: 'every chunk resolves', mutate: (e) => { e[0].page.url = e[1].page.url; } },
   { name: 'stale evidence revision', expect: 'checksums and evidence revisions', mutate: (e) => { e[0].chunks[0].evidenceRevision = 'sha256:' + '1'.repeat(64); } },
   { name: 'wrong source revision', expect: 'resolved pages preserve exact manifest request', mutate: (e) => { e[0].sourceRevision = 'unqualified-stale-revision'; } },
+  { name: 'shifted chunk byte span', expect: 'chunk byte spans match exact normalized source bytes', mutate: (e) => { e[0].chunks[0].startByte += 1; } },
+  { name: 'duplicate chunk identity in envelope', expect: 'chunk identity is unique in envelopes', mutate: (e) => { e[0].chunks.push({ ...e[0].chunks[0] }); } },
   { name: 'unknown source namespace', expect: 'sources are exactly', mutate: (e) => { e[0].sourceId = 'trpc-beautifulsoup-r2'; } },
 ];
 let failed = 0;

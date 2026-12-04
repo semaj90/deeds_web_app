@@ -1,8 +1,13 @@
+import { createHash } from 'node:crypto';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import {
   assertCandidateOrdinalMapIntegrityV1,
   type CandidateOrdinalMapV1,
 } from '../features/canonical-candidate-v1.js';
+import {
+  SemanticRepresentationV2Schema,
+  type SemanticRepresentationV2,
+} from '../embedding/semantic-representation-v2.js';
 import {
   buildSemantic768IdentityManifestV1,
   type Semantic768IdentityManifestV1,
@@ -70,6 +75,113 @@ function canonicalRows(rows: readonly SemanticCandidateSnapshotRowV1[]): Semanti
       embeddingDigest: required(row.embeddingDigest, 'embedding_digest'),
       vector: assertVector(row.vector, row.candidateOrdinal),
     };
+  });
+}
+
+function vectorSha256Float32Le(vector: readonly number[]): string {
+  const bytes = Buffer.allocUnsafe(vector.length * 4);
+  vector.forEach((value, index) => bytes.writeFloatLE(Math.fround(value), index * 4));
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * Join independently supplied V2 representation readbacks to the sealed
+ * ordinal map before building the matrix consumed by numerical executors.
+ * This validates row lineage and vector bytes, but deliberately grants no
+ * canonical authority and does not attest how the readback was obtained.
+ */
+export function buildSemanticCandidateSnapshotFromV2ReadbackV1(input: {
+  ordinalMap: CandidateOrdinalMapV1;
+  readbacks: readonly {
+    candidateOrdinal: number;
+    representation: SemanticRepresentationV2 | unknown;
+    vector: readonly number[];
+  }[];
+}): SemanticCandidateSnapshotV1 {
+  assertCandidateOrdinalMapIntegrityV1(input.ordinalMap);
+  if (input.readbacks.length !== input.ordinalMap.rowCount) {
+    throw new Error('SEMANTIC_CANDIDATE_READBACK_ROW_COUNT_MISMATCH');
+  }
+
+  const seen = new Set<number>();
+  let cohortRepresentationRevision: string | undefined;
+  let cohortModelRevision: string | undefined;
+  let cohortTokenizerRevision: string | undefined;
+  const rows = input.readbacks.map((raw) => {
+    if (!Number.isInteger(raw.candidateOrdinal) || raw.candidateOrdinal < 0 || raw.candidateOrdinal >= input.ordinalMap.rowCount) {
+      throw new Error('SEMANTIC_CANDIDATE_READBACK_ORDINAL_OUT_OF_RANGE');
+    }
+    if (seen.has(raw.candidateOrdinal)) throw new Error('SEMANTIC_CANDIDATE_READBACK_DUPLICATE_ORDINAL');
+    seen.add(raw.candidateOrdinal);
+
+    const representation = SemanticRepresentationV2Schema.parse(raw.representation);
+    if (representation.lineageStatus !== 'REVISION_QUALIFIED'
+      || !representation.canonicalChunkId
+      || !representation.sourceRevision
+      || !representation.workspaceRevision
+      || !representation.representationRevision
+      || !representation.modelRevision
+      || !representation.tokenizerRevision
+      || !representation.inputDigest
+      || representation.inputDigest.algorithm === 'unqualified'
+      || !representation.vectorChecksum) {
+      throw new Error(`SEMANTIC_CANDIDATE_READBACK_LINEAGE_INCOMPLETE:${raw.candidateOrdinal}`);
+    }
+    if (raw.vector.length !== 768 || raw.vector.some((value) => !Number.isFinite(value) || !Number.isFinite(Math.fround(value)))) {
+      throw new Error(`SEMANTIC_CANDIDATE_READBACK_VECTOR_INVALID:${raw.candidateOrdinal}`);
+    }
+
+    const float32Vector = raw.vector.map((value) => Math.fround(value));
+    if (vectorSha256Float32Le(float32Vector) !== representation.vectorChecksum.toLowerCase()) {
+      throw new Error(`SEMANTIC_CANDIDATE_READBACK_VECTOR_CHECKSUM_MISMATCH:${raw.candidateOrdinal}`);
+    }
+    const vector = float32Vector.map((value) => (Object.is(value, -0) ? 0 : value));
+    const vectorNorm = Math.hypot(...vector);
+    if (!Number.isFinite(vectorNorm) || Math.abs(vectorNorm - 1) > 0.02) {
+      throw new Error(`SEMANTIC_CANDIDATE_READBACK_VECTOR_NOT_NORMALIZED:${raw.candidateOrdinal}`);
+    }
+
+    const candidate = input.ordinalMap.candidates[raw.candidateOrdinal];
+    if (!candidate
+      || candidate.canonicalId !== representation.canonicalChunkId
+      || candidate.packetKey !== representation.packetKey
+      || candidate.sourceRef !== representation.sourceRef
+      || candidate.sourceRevision !== representation.sourceRevision
+      || candidate.workspaceRevision !== representation.workspaceRevision
+      || candidate.semanticRevision !== representation.representationRevision) {
+      throw new Error(`SEMANTIC_CANDIDATE_READBACK_IDENTITY_MISMATCH:${raw.candidateOrdinal}`);
+    }
+    const binding = candidate.representationBindings.find((item) => item.representationId === 'semantic_768');
+    if (!binding?.available || binding.dimensions !== 768 || binding.modelRevision !== representation.modelRevision) {
+      throw new Error(`SEMANTIC_CANDIDATE_READBACK_MAP_BINDING_MISMATCH:${raw.candidateOrdinal}`);
+    }
+
+    if (cohortRepresentationRevision === undefined) {
+      cohortRepresentationRevision = representation.representationRevision;
+      cohortModelRevision = representation.modelRevision;
+      cohortTokenizerRevision = representation.tokenizerRevision;
+    } else if (cohortRepresentationRevision !== representation.representationRevision
+      || cohortModelRevision !== representation.modelRevision
+      || cohortTokenizerRevision !== representation.tokenizerRevision) {
+      throw new Error('SEMANTIC_CANDIDATE_READBACK_MIXED_RECIPE');
+    }
+
+    return {
+      candidateOrdinal: raw.candidateOrdinal,
+      canonicalId: representation.canonicalChunkId,
+      packetKey: representation.packetKey!,
+      sourceRef: representation.sourceRef,
+      sourceRevision: representation.sourceRevision,
+      chunkRowId: representation.chunkIndexId,
+      embeddingDigest: representation.vectorChecksum,
+      vector,
+    };
+  });
+
+  return buildSemanticCandidateSnapshotV1({
+    ordinalMap: input.ordinalMap,
+    representationRevision: cohortRepresentationRevision!,
+    rows,
   });
 }
 

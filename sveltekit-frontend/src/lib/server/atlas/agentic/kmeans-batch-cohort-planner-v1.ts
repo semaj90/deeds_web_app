@@ -18,11 +18,13 @@ import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.j
 import {
 	partitionConflictFreePrefillBatchV1,
 	type ConflictFreePrefillPartitionV1,
-	type PrefillRowV1,
+	type PrefillConflictIdentityV1,
 } from '../kanban/kanban-dag-prefill-v1.js';
 
 export const KMEANS_BATCH_COHORT_PLAN_SCHEMA_V1 =
 	'atlas.kmeans-batch-cohort-plan.v1' as const;
+
+export type KmeansPrefillRoutingRowV1 = PrefillConflictIdentityV1;
 
 export interface KmeansBatchCohortV1 {
 	clusterKey: string;
@@ -30,7 +32,7 @@ export interface KmeansBatchCohortV1 {
 	clusterRevision: string;
 	taskKeys: string[];
 	matchedSourceRefs: string[];
-	partition: ConflictFreePrefillPartitionV1;
+	partition: ConflictFreePrefillPartitionV1<KmeansPrefillRoutingRowV1>;
 }
 
 export interface KmeansBatchCohortPlanV1 {
@@ -52,7 +54,7 @@ export interface KmeansBatchCohortPlanV1 {
 export function planKmeansConflictFreeCohortsV1(input: {
 	assignmentJoin: NumericalOrdinalAssignmentJoinV1;
 	ordinalMap: CandidateOrdinalMapV1;
-	rows: readonly PrefillRowV1[];
+	rows: readonly KmeansPrefillRoutingRowV1[];
 	ownedFilesByKey: Readonly<Record<string, readonly string[]>>;
 	maxPerWorker?: number;
 }): KmeansBatchCohortPlanV1 {
@@ -96,7 +98,7 @@ export function planKmeansConflictFreeCohortsV1(input: {
 		string,
 		{
 			kmeansClusterId: number | null;
-			rows: PrefillRowV1[];
+			rows: KmeansPrefillRoutingRowV1[];
 			matchedSourceRefs: Set<string>;
 		}
 	>();

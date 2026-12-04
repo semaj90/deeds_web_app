@@ -74,4 +74,9 @@ describe('ACE3-07A manifest -> PromptPlanV1 bridge', () => {
     expect(() => bridgeContextManifestToPromptPlanV1(input({ bridge: bridge([0, 1], 'prompt:other') }))).toThrow('PROMPT_TEMPLATE_REVISION_MISMATCH');
     expect(() => bridgeContextManifestToPromptPlanV1(input({ maxInputTokens: 3 }))).toThrow('exceeds maxInputTokens');
   });
+  it('refuses when the actual tokenizer is missing, unversioned, or fails', () => {
+    expect(() => bridgeContextManifestToPromptPlanV1(input({ tokenizer: undefined }))).toThrow('PROMPT_PLAN_BRIDGE_TOKENIZER_UNAVAILABLE');
+    expect(() => bridgeContextManifestToPromptPlanV1(input({ tokenizer: { revision: '  ', countTokens: () => 1 } }))).toThrow('PROMPT_PLAN_BRIDGE_TOKENIZER_UNAVAILABLE');
+    expect(() => bridgeContextManifestToPromptPlanV1(input({ tokenizer: { revision: 'tok:r1', countTokens: () => { throw new Error('tokenizer down'); } } }))).toThrow('PROMPT_PLAN_BRIDGE_TOKENIZER_UNAVAILABLE');
+  });
 });

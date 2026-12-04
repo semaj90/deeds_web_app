@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -25,12 +26,15 @@ from atlas_okf_docs_pipeline import (
     main as pipeline_main,
     qdrant_payload_index_requests,
     qdrant_query_body,
+    qdrant_query_only,
     read_ldr_export_urls,
     run_pipeline,
     write_source_artifacts,
     preview_domain_ontology_admission,
     plan_manifest_recrawl_delta_v1,
     _sources_selected_by_recrawl_plan,
+    _embed_manifest_texts_v1,
+    _external_doc_proposal_hits_v1,
 )
 from parent_atlas_ontology.domain_mapping import mapping_revision
 
@@ -548,6 +552,210 @@ class OkfDocsPipelineTests(unittest.TestCase):
         self.assertTrue(is_uuid(points[0]["id"]))
         self.assertEqual(points[0]["payload"]["qdrant_point_id"], points[0]["id"])
         self.assertFalse(points[0]["payload"]["qdrant_point_id_is_canonical"])
+
+    def test_eg2_manifest_embedding_uses_document_and_query_prompts_in_bounded_batches(self) -> None:
+        manifest = replace(
+            self._recrawl_manifest("eg2-test", self._recrawl_source()),
+            embedding_backend="EG2_ONNX",
+            embedding_model="onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+            embedding_url="http://127.0.0.1:8094",
+            embedding_batch_size=2,
+        )
+        calls: list[tuple[tuple[str, ...], dict[str, object]]] = []
+
+        class FakeClient:
+            def __init__(self, *, base_url: str) -> None:
+                self.base_url = base_url
+
+            def health(self):
+                return {
+                    "status": "ok",
+                    "model_id": manifest.embedding_model,
+                    "artifact_manifest_sha256": "a" * 64,
+                    "instance_id": "eg2-worker-fixture-1",
+                    "artifacts": {"tokenizer_sha256": "b" * 64},
+                }
+
+            def embed(
+                self, texts, *, dim, task_prompt_name, require_normalized,
+                expected_artifact_manifest_sha256, expected_instance_id,
+            ):
+                calls.append((tuple(texts), {
+                    "dim": dim,
+                    "task_prompt_name": task_prompt_name,
+                    "require_normalized": require_normalized,
+                    "expected_artifact_manifest_sha256": expected_artifact_manifest_sha256,
+                    "expected_instance_id": expected_instance_id,
+                }))
+                return SimpleNamespace(
+                    schema="atlas.eg2-onnx-embed.v1",
+                    model_id=manifest.embedding_model,
+                    encoder_profile="eg2-onnx-q8-mrl-768",
+                    dimensions=768,
+                    vectors=[[1.0] + [0.0] * 767 for _ in texts],
+                    all_finite=True,
+                    all_normalized=True,
+                    artifact_manifest_sha256="a" * 64,
+                    tokenizer_sha256="b" * 64,
+                    instance_id="eg2-worker-fixture-1",
+                    execution_providers=("CPUExecutionProvider",),
+                    truncated_count=0,
+                )
+
+        with patch("atlas_graph_runtime.eg2_onnx_adapter_v1.load_task_prompts", return_value={
+            "Document": "title: none | text: ",
+            "Retrieval-query": "task: search result | query: ",
+        }), patch("atlas_graph_runtime.eg2_onnx_adapter_v1.Eg2OnnxClientV1", FakeClient):
+            docs, doc_recipe = _embed_manifest_texts_v1(
+                manifest, ["a", "b", "c"], purpose="document",
+            )
+            query, query_recipe = _embed_manifest_texts_v1(
+                manifest, ["find c"], purpose="query",
+            )
+
+        self.assertEqual(docs.shape, (3, 768))
+        self.assertEqual(query.shape, (1, 768))
+        self.assertEqual([len(texts) for texts, _ in calls], [2, 1, 1])
+        self.assertEqual([args["task_prompt_name"] for _, args in calls], ["Document", "Document", "Retrieval-query"])
+        self.assertEqual(doc_recipe["batches"], 2)
+        self.assertEqual(doc_recipe["backend"], "EG2_ONNX")
+        self.assertEqual(query_recipe["prompt_name"], "Retrieval-query")
+        self.assertEqual(doc_recipe["artifact_manifest_sha256"], "a" * 64)
+        self.assertEqual(doc_recipe["tokenizer_sha256"], "b" * 64)
+        self.assertEqual(doc_recipe["worker_instance_id"], "eg2-worker-fixture-1")
+        self.assertTrue(all(args["expected_artifact_manifest_sha256"] == "a" * 64 for _, args in calls))
+
+    def test_eg2_manifest_embedding_rejects_model_identity_mismatch(self) -> None:
+        manifest = replace(
+            self._recrawl_manifest("eg2-bad-model", self._recrawl_source()),
+            embedding_backend="EG2_ONNX",
+            embedding_model="onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+        )
+
+        class FakeClient:
+            def __init__(self, *, base_url: str) -> None:
+                pass
+
+            def health(self):
+                return {
+                    "status": "ok",
+                    "model_id": manifest.embedding_model,
+                    "artifact_manifest_sha256": "a" * 64,
+                    "instance_id": "eg2-worker-fixture-1",
+                    "artifacts": {"tokenizer_sha256": "b" * 64},
+                }
+
+            def embed(self, texts, **kwargs):
+                return SimpleNamespace(
+                    schema="atlas.eg2-onnx-embed.v1",
+                    model_id="embeddinggemma-300m-f16.gguf",
+                    encoder_profile="wrong-model",
+                    dimensions=768,
+                    vectors=[[1.0] + [0.0] * 767 for _ in texts],
+                    all_finite=True,
+                    all_normalized=True,
+                    artifact_manifest_sha256="a" * 64,
+                    tokenizer_sha256="b" * 64,
+                    instance_id="eg2-worker-fixture-1",
+                    execution_providers=("CPUExecutionProvider",),
+                    truncated_count=0,
+                )
+
+        with patch("atlas_graph_runtime.eg2_onnx_adapter_v1.load_task_prompts", return_value={"Document": ""}), \
+             patch("atlas_graph_runtime.eg2_onnx_adapter_v1.Eg2OnnxClientV1", FakeClient), \
+             self.assertRaisesRegex(ValueError, "EG2_MODEL_ID_MISMATCH"):
+            _embed_manifest_texts_v1(manifest, ["doc"], purpose="document")
+
+    def test_eg2_manifest_embedding_stops_before_inference_when_worker_is_unpinned(self) -> None:
+        manifest = replace(
+            self._recrawl_manifest("eg2-unpinned-worker", self._recrawl_source()),
+            embedding_backend="EG2_ONNX",
+            embedding_model="onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+        )
+
+        class FakeClient:
+            def __init__(self, *, base_url: str) -> None:
+                pass
+
+            def health(self):
+                return {"status": "ok", "model_id": manifest.embedding_model, "instance_id": None}
+
+            def embed(self, *args, **kwargs):
+                raise AssertionError("INFERENCE_MUST_NOT_START_WITHOUT_WORKER_PIN")
+
+        with patch("atlas_graph_runtime.eg2_onnx_adapter_v1.load_task_prompts", return_value={"Document": ""}), \
+             patch("atlas_graph_runtime.eg2_onnx_adapter_v1.Eg2OnnxClientV1", FakeClient), \
+             self.assertRaisesRegex(ValueError, "EG2_HEALTH_ARTIFACT_FINGERPRINT_MISSING"):
+            _embed_manifest_texts_v1(manifest, ["doc"], purpose="document")
+
+    def test_qdrant_proposal_hit_preserves_ranked_source_and_utf8_span_without_authority(self) -> None:
+        text = "café"
+        point = {
+            "id": "projection-1",
+            "score": 0.875,
+            "payload": {
+                "chunk_id": "doc:source:page:0",
+                "source_id": "source",
+                "source_revision": "source-r7",
+                "source_url": "https://docs.example.test/guide",
+                "document_checksum": "a" * 64,
+                "chunk_checksum": sha256(text.encode("utf-8")).hexdigest(),
+                "start_byte": 100,
+                "end_byte": 105,
+                "text": text,
+            },
+        }
+        hits = _external_doc_proposal_hits_v1([point])
+        self.assertEqual(hits[0]["rank"], 1)
+        self.assertEqual(hits[0]["score"], 0.875)
+        self.assertEqual(hits[0]["source_byte_span"], {"start": 100, "end": 105})
+        self.assertEqual(hits[0]["chunk_id"], "doc:source:page:0")
+        self.assertEqual(hits[0]["authority"], "PROPOSAL_ONLY")
+        self.assertEqual(hits[0]["evidence_qualification"], "INDEX_PAYLOAD_ONLY")
+
+    def test_qdrant_proposal_hit_rejects_tampered_chunk_payload(self) -> None:
+        point = {
+            "id": "projection-1",
+            "score": 0.5,
+            "payload": {
+                "chunk_id": "chunk-1", "source_id": "source", "source_revision": "r1",
+                "source_url": "https://docs.example.test/guide", "document_checksum": "d" * 64,
+                "chunk_checksum": "0" * 64, "start_byte": 0, "end_byte": 3, "text": "abc",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "QDRANT_PROPOSAL_CHUNK_CHECKSUM_MISMATCH"):
+            _external_doc_proposal_hits_v1([point])
+
+    def test_qdrant_proposal_hit_rejects_invalid_scores_and_span_lengths(self) -> None:
+        text = "café"
+        base = {
+            "chunk_id": "chunk-1", "source_id": "source", "source_revision": "r1",
+            "source_url": "https://docs.example.test/guide", "document_checksum": "d" * 64,
+            "chunk_checksum": sha256(text.encode("utf-8")).hexdigest(),
+            "start_byte": 0, "end_byte": 5, "text": text,
+        }
+        with self.assertRaisesRegex(ValueError, "QDRANT_PROPOSAL_SCORE_INVALID"):
+            _external_doc_proposal_hits_v1([{"id": "p1", "score": float("nan"), "payload": base}])
+        with self.assertRaisesRegex(ValueError, "QDRANT_PROPOSAL_BYTE_LENGTH_MISMATCH"):
+            _external_doc_proposal_hits_v1([{
+                "id": "p1", "score": 0.1, "payload": {**base, "end_byte": 4},
+            }])
+
+    def test_query_only_receipt_preserves_embedding_recipe_and_proposal_boundary(self) -> None:
+        manifest = self._recrawl_manifest("query-only-receipt", self._recrawl_source())
+        recipe = {
+            "backend": "EG2_ONNX", "model": "embeddinggemma2", "prompt_name": "Retrieval-query",
+            "artifact_manifest_sha256": "a" * 64, "tokenizer_sha256": "b" * 64,
+            "worker_instance_id": "worker-1", "input_text_sha256": "c" * 64,
+        }
+        retrieval = {"proposal_only": True, "proposal_hits": [], "writes_performed": False}
+        with patch("atlas_okf_docs_pipeline._embed_manifest_texts_v1", return_value=(
+            np.asarray([[1.0] + [0.0] * 767], dtype=np.float32), recipe,
+        )), patch("atlas_okf_docs_pipeline.qdrant_smoke_query", return_value=retrieval):
+            receipt = qdrant_query_only(manifest, "find an example")
+        self.assertEqual(receipt["embedding_recipe"], recipe)
+        self.assertTrue(receipt["retrieval"]["proposal_only"])
+        self.assertFalse(receipt["writes_performed"])
 
 
 if __name__ == "__main__":

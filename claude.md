@@ -1050,7 +1050,7 @@ Postgres builtin still works.
 | BM25 index | `idx_codebase_chunk_pgsearch_bm25` on `codebase_chunk_index (id, content, relative_path)`, `USING bm25 ... WITH (key_field=id)` |
 | API | Both work on installed 0.25.1: `@@@` with `paradedb.score`, and the triple-pipe (any term) and triple-ampersand (all terms) operators with `pdb.score`. `USING paradedb` untested. Upstream has since published 0.25.9 and 0.25.10 packages for PostgreSQL 18; upgrade remains a separate, unmade decision. |
 | Native FTS | Built in (not an extension): GIN `idx_codebase_chunk_bm25_search` on `codebase_chunk_index.search_vector` (English tsvector, misleadingly named "bm25"). Declared owner path `search_code_lexical` reads `code_retrieval_chunks` (41,662 rows, `stable_key`), a different table and grain |
-| Canonical HNSW | `codebase_chunk_index_content_hnsw` on `content_embedding` halfvec(768), `halfvec_cosine_ops`, m=16, ef_construction=200. HNSW comes from pgvector, not ParadeDB. Measured recall@10 0.997 vs exact (100 in-corpus queries, ef_search 40/100/200), ~5-30 ms vs ~530-730 ms exact. Filtered/iterative-scan not yet proven |
+| Canonical HNSW | `idx_codebase_chunk_content_embedding_768_hnsw` on `content_embedding_768` (`vector(768)`, `vector_cosine_ops`, m=16, ef_construction=64; legacy `content_embedding` has no HNSW index). HNSW comes from pgvector, not ParadeDB. Filtered/iterative-scan (`SET LOCAL hnsw.iterative_scan = 'relaxed_order'`) not yet proven |
 
 **Rules**
 - **Probe the right server first.** Host port 5432 is a separate Windows-native `postgres.exe` service; the app uses 5434. Before any extension/index probe record `inet_server_port()`, `data_directory`, `version()`; never let a probe without that fingerprint overwrite this table.

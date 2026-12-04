@@ -24,7 +24,8 @@ const OUT_MD = path.join(REPORTS_DIR, 'som-tricubic-adjacency-report.md');
 dotenv.config({ path: path.join(REPO_ROOT, '.env') });
 dotenv.config({ path: path.join(REPO_ROOT, 'sveltekit-frontend', '.env.local'), override: false });
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) throw new Error('DATABASE_URL_REQUIRED');
 const APPLY = process.argv.includes('--apply');
 const DRY_RUN = !APPLY;
 const VERBOSE = process.argv.includes('--verbose');

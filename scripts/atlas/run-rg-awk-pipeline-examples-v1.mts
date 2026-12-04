@@ -21,6 +21,7 @@ import type { PrefillRowV1 } from '../../sveltekit-frontend/src/lib/server/atlas
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const sha = (label: string) =>
   `sha256:${createHash('sha256').update(label, 'utf8').digest('hex')}`;
+const syntheticSpanText = (sourceRef: string) => `// Verified readback sample for ${sourceRef}`;
 
 async function main() {
   const rgResult = await runParallelRgKeywordSearchV1({
@@ -72,7 +73,7 @@ async function main() {
         domainLabels: ['retrieval', 'agentic'],
       },
       okfCorpusKeywords: rgResult.keywords.slice(8, 16),
-      admittedSourceRefs: admittedRefs,
+      admittedSourceBindings: admittedRefs.map((sourceRef) => ({ sourceRef, sourceRevision })),
       tokenBudget: 1024,
       maxVerifiedSpans: 2,
       spanByteLength: 512,
@@ -97,22 +98,50 @@ async function main() {
         admittedRefs.slice(0, 3).map((ref, i) => ({
           id: `ast-${i}`,
           sourceRef: ref,
+          sourceRevision,
+          startByte: 0,
+          endByte: Buffer.byteLength(syntheticSpanText(ref), 'utf8'),
           score: 0.95 - i * 0.05,
         })),
       searchDenseBackend: async () =>
         admittedRefs.slice(0, 3).map((ref, i) => ({
           id: `dense-${i}`,
           sourceRef: ref,
+          sourceRevision,
+          startByte: 0,
+          endByte: Buffer.byteLength(syntheticSpanText(ref), 'utf8'),
           score: 0.92 - i * 0.04,
         })),
+      searchRuntimeFusedCandidates: async () => ({
+        hits: admittedRefs.slice(0, 3).map((ref, i) => ({
+          id: `search-runtime-${i}`,
+          sourceRef: ref,
+          sourceRevision,
+          startByte: 0,
+          endByte: Buffer.byteLength(syntheticSpanText(ref), 'utf8'),
+          score: 0.92 - i * 0.04,
+          rank: i + 1,
+          lanes: ['eg2'],
+        })),
+        qualifiedLanes: ['eg2'],
+        degradedLanes: ['bm25', 'bm42', 'ast_vec'],
+      }),
       scoreHamming: async () => [],
       expandGraphBounded: async () => [
         { fromId: primaryRef, toId: secondaryRef, relation: 'CALLS' },
       ],
       rescoreExactTopK: async () => [],
-      readVerifiedSpan: async (sourceRef) => {
-        const text = `// Verified readback sample for ${sourceRef}`;
-        return { sourceRef, text, sha256: sha(text) };
+      readVerifiedSpan: async (sourceRef, startByte, _endByte, expectedWorkspaceRevision, expectedSourceRevision) => {
+        const text = syntheticSpanText(sourceRef);
+        return {
+          sourceRef,
+          text,
+          workspaceRevision: expectedWorkspaceRevision,
+          sourceRevision: expectedSourceRevision,
+          startByte,
+          endByte: Buffer.byteLength(text, 'utf8'),
+          spanSha256: sha(text),
+        };
       },
       synthesizeRecommendation: async () => ({
         recommendation: `Apply bounded patch on ${primaryRef} using verified cluster cohort.`,
@@ -176,6 +205,11 @@ async function main() {
     JSON.stringify(
       {
         schema: 'atlas.rg-awk-e2e-example.v1',
+        status: 'FIXTURE_PROVEN',
+        executionMode: 'SYNTHETIC_FIXTURE',
+        sourceReadback: 'SYNTHETIC_BYTES',
+        modelInvocation: 'NONE',
+        dispatchAuthorized: false,
         canonicalAuthority: false,
         writesPerformed: false,
         rgRootsQueried: rgResult.rootsQueried,
@@ -183,7 +217,7 @@ async function main() {
         extractedSymbols: rgResult.symbols,
         extractedOboConceptIds: rgResult.oboConceptIds,
         topRankedCandidate: recommendation.rankedCandidates[0],
-        recommendationVerified: recommendation.recommendation.verified,
+        fixtureCitationContractPassed: recommendation.recommendation.verified,
         kmeansCohorts: cohortPlan.cohorts.map((c) => ({
           clusterKey: c.clusterKey,
           taskKeys: c.taskKeys,

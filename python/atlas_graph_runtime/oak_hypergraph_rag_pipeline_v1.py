@@ -31,6 +31,14 @@ from atlas_graph_runtime.sealed_oak_manifest_v1 import (
 )
 
 
+
+def _required_database_url(dsn: str | None) -> str:
+    db_url = dsn or os.getenv("DATABASE_URL")
+    if not db_url:
+        raise ValueError("DATABASE_URL_REQUIRED")
+    return db_url
+
+
 def _hydrate_chunk_texts_readonly_v1(
     chunk_ids: list[str],
     *,
@@ -42,10 +50,7 @@ def _hydrate_chunk_texts_readonly_v1(
 
     if not chunk_ids:
         return {}
-    db_url = dsn or os.environ.get(
-        "DATABASE_URL",
-        "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db",
-    )
+    db_url = _required_database_url(dsn)
     out: dict[str, dict[str, str]] = {}
     with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
         with conn.cursor() as cur:
@@ -68,6 +73,7 @@ def _hydrate_chunk_texts_readonly_v1(
                     "text": str(text or ""),
                 }
     return out
+
 
 
 def run_sealed_oak_hypergraph_rag_v1(

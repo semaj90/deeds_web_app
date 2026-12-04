@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChunkCorpusJsonl } from './export-external-doc-chunks-jsonl-v1.mjs';
+import { buildChunkCorpusJsonl, verifyChunkCorpusJsonlReadbackV1 } from './export-external-doc-chunks-jsonl-v1.mjs';
 import { createHash } from 'node:crypto';
 
 function envelope(text, overrides = {}) {
@@ -57,4 +57,24 @@ test('rejects duplicate chunk identities across envelopes', () => {
   const second = envelope('two');
   second.sourceId = 'other';
   assert.throws(() => buildChunkCorpusJsonl([first, second]), /DUPLICATE_CHUNK_ID/);
+});
+
+test('independently verifies serialized JSONL counts, source identity, and checksums', () => {
+  const built = buildChunkCorpusJsonl([envelope('API: café')]);
+  const result = verifyChunkCorpusJsonlReadbackV1(Buffer.from(built.jsonl), built.receipt);
+
+  assert.equal(result.status, 'READBACK_VERIFIED');
+  assert.equal(result.rowCount, 1);
+  assert.equal(result.sourceCount, 1);
+  assert.equal(result.outputChecksum, built.receipt.outputChecksum);
+});
+
+test('readback rejects changed bytes, broken JSONL, and tampered chunk text', () => {
+  const built = buildChunkCorpusJsonl([envelope('source text')]);
+  assert.throws(() => verifyChunkCorpusJsonlReadbackV1(Buffer.from(`${built.jsonl}x`), built.receipt), /OUTPUT_CHECKSUM_READBACK_MISMATCH/);
+  assert.throws(() => verifyChunkCorpusJsonlReadbackV1(Buffer.from('{bad}\n')), /JSONL_ROW_INVALID/);
+  const row = JSON.parse(built.jsonl.trim());
+  row.text = 'tampered';
+  const tampered = `${JSON.stringify(row)}\n`;
+  assert.throws(() => verifyChunkCorpusJsonlReadbackV1(Buffer.from(tampered)), /JSONL_CHUNK_CHECKSUM_MISMATCH/);
 });

@@ -1,0 +1,27 @@
+{
+  "schema": "atlas.sk12-unicode-identifier-fixtures.v1",
+  "description": "Shared cross-language Unicode-aware identifier splitting fixtures (SK-12). Index-time tokenization preserves stop-words and Unicode letters.",
+  "cases": [
+    { "input": "camelCaseWord", "expected": ["camel", "case", "word"] },
+    { "input": "PascalCaseIdentifier", "expected": ["pascal", "case", "identifier"] },
+    { "input": "parseJSONPayload", "expected": ["parse", "json", "payload"] },
+    { "input": "HTTPServerV2", "expected": ["http", "server", "v2"] },
+    { "input": "getUserIDs", "expected": ["get", "user", "ids"] },
+    { "input": "syncDBs", "expected": ["sync", "dbs"] },
+    { "input": "snake_case_token", "expected": ["snake", "case", "token"] },
+    { "input": "kebab-case-token", "expected": ["kebab", "case", "token"] },
+    { "input": "src/lib/server/atlas.ts", "expected": ["src", "lib", "server", "atlas", "ts"] },
+    { "input": "i18nConfig", "expected": ["i18n", "config"] },
+    { "input": "a11yAudit", "expected": ["a11y", "audit"] },
+    { "input": "k8sPod", "expected": ["k8s", "pod"] },
+    { "input": "render3DScene", "expected": ["render", "3d", "scene"] },
+    { "input": "semantic_768d_vec", "expected": ["semantic", "768d", "vec"] },
+    { "input": "eg2_768", "expected": ["eg2", "768"] },
+    { "input": "caféOrderHandler", "expected": ["café", "order", "handler"] },
+    { "input": "naïve_Bayes_Model", "expected": ["naïve", "bayes", "model"] },
+    { "input": "überParser", "expected": ["über", "parser"] },
+    { "input": "αβGammaNode", "expected": ["αβ", "gamma", "node"] },
+    { "input": "résuméPDFExport", "expected": ["résumé", "pdf", "export"] },
+    { "input": "get_the_and_for", "expected": ["get", "the", "and", "for"] }
+  ]
+}
