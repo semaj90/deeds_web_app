@@ -145,7 +145,7 @@ ACE cards → ContextManifest → bounded agent/DAG execution
 - **Qdrant** is a rebuildable retrieval projection. Qdrant point IDs are projection IDs; they are never packet identity, source identity, or CandidateOrdinal. The logical `semantic_768` vector is stored under the Qdrant vector key `content`.
 - **SearchRuntime** owns cross-executor normalization, same-lane deduplication, and production fusion/RRF. Multiple executors for one logical lane produce one vote.
 - **8098** is the WSL2/Linux RAPIDS/cuVS/cuGraph executor lane. It is not a canonical store. Native-Windows TensorRT/LibTorch experiments are a separate lane. Current fixture ABI proofs do not imply that the live RAPIDS environment is installed or reachable.
-- **Neo4j/cuGraph/topology** are derived structural traversal and routing projections. SOM, latent, manifold, PageRank, and graph coordinates cannot create identity or an additional retrieval vote.
+- **Neo4j/cuGraph/topology** are derived structural traversal and routing projections. SOM, latent, manifold, PageRank, and graph coordinates cannot create identity or an additional retrieval vote. PageRank/PPR may prioritize which un-embedded or `FEATURES_UNAVAILABLE` candidates are logged (`canonicalErrorJoinKeyV1`) and scheduled next for E7 EG2 backfill, but it never substitutes for missing cosine similarity or hides `null` scores.
 
 ### Ornith, adapters, and agentic memory boundary
 
