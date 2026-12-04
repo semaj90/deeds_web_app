@@ -385,6 +385,63 @@ export async function resolveEg2MrlProjectionBinding(input: {
   return { projectionRevision: expectedRevision };
 }
 
+export interface RegisteredEg2MrlTupleV1 {
+  collectionName: typeof EG2_MRL_COLLECTION_V1;
+  representationId: string;
+  representationRevision: number;
+  embeddingModelId: string;
+  embeddingModelRevision: string;
+  projectionRevision: string;
+}
+
+/**
+ * Server-owned discovery of the registered EG2 MRL tuple from PG18.
+ * Never fabricates numeric revisions from hashes, timestamps, or model strings.
+ */
+export async function discoverRegisteredEg2MrlTupleV1(input: {
+  workspaceRevision: string;
+  representationId?: string;
+}): Promise<RegisteredEg2MrlTupleV1 | null> {
+  const representationId = (input.representationId ?? 'semantic_768_eg2_trt_rtx_v1').trim();
+  if (!representationId || !input.workspaceRevision.trim()) return null;
+
+  const result = await db.execute(sql`
+    SELECT m.vector_name, m.details_jsonb->'eg2_mrl_binding_v1' AS binding
+    FROM public.atlas_qdrant_collection_mappings m
+    WHERE m.collection_name = ${EG2_MRL_COLLECTION_V1}
+      AND m.workspace_revision = ${input.workspaceRevision}
+      AND m.representation_id = ${representationId}
+      AND m.vector_name = 'eg2_768'
+    LIMIT 1
+  `);
+  const row = result.rows?.[0] as { binding?: any } | undefined;
+  const b = row?.binding;
+  if (!b || typeof b.representationRevision !== 'number' || !Number.isSafeInteger(b.representationRevision) || b.representationRevision <= 0) {
+    return null;
+  }
+  if (typeof b.embeddingModelId !== 'string' || typeof b.embeddingModelRevision !== 'string') {
+    return null;
+  }
+
+  const verified = await resolveEg2MrlProjectionBinding({
+    workspaceRevision: input.workspaceRevision,
+    representationId,
+    representationRevision: b.representationRevision,
+    embeddingModelId: b.embeddingModelId,
+    embeddingModelRevision: b.embeddingModelRevision,
+  });
+  if (!verified) return null;
+
+  return {
+    collectionName: EG2_MRL_COLLECTION_V1,
+    representationId,
+    representationRevision: b.representationRevision,
+    embeddingModelId: b.embeddingModelId,
+    embeddingModelRevision: b.embeddingModelRevision,
+    projectionRevision: verified.projectionRevision,
+  };
+}
+
 /**
  * Update Qdrant vector mapping verification status
  */
