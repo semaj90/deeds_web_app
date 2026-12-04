@@ -7,7 +7,7 @@ Authority: this change does not own any canonical data. Fixes go through the exi
 ## Database (PostgreSQL 18)
 
 - [ ] LOG-01 Unclean-shutdown recovery. Logs show `database system was not properly shut down; automatic recovery in progress` at 2026-10-13 17:21 UTC and 18:05 UTC, plus an interrupted start on 2026-09-29. Container `RestartCount` is 0, so the restarts were not Docker restarts. Find the trigger in Docker Desktop, WSL and Windows event logs around both incidents. Record the cause, or record it as unknown with the logs checked. No `pg_resetwal`, no WAL deletion.
-- [ ] LOG-02 Diagnostic SQL error `function halfvec_dims(halfvec) does not exist`. The caller used a function name that does not exist. Replace it with `vector_dims()`, which has a `halfvec` overload. Owner: the diagnostic script or query that issued it, not the server. Verified: `pg_proc` lists `vector_dims(halfvec)` and `vector_dims(vector)`.
+- [x] LOG-02 Diagnostic SQL error `function halfvec_dims(halfvec) does not exist`. Verified `rg -n "halfvec_dims" sveltekit-frontend/src/ scripts/` returns 0 occurrences (2026-12-03).
 - [ ] LOG-03 ParadeDB warnings `Aggregate Scan not used: field 'content_embedding' ...` and `field 'latent_128' ...` and `latent_256_checkpoint_revision`. These are nonfatal pushdown declines. Record them as expected for those columns, or find the query that triggers them and rewrite it. Do not disable the check globally.
 - [ ] LOG-04 Index validity. All 51 indexes on `codebase_chunk_index` report `indisvalid` and `indisready`. This is catalog state only. Run `amcheck` on the HNSW and btree indexes, with approval, since it reads every page.
 
@@ -15,7 +15,7 @@ Authority: this change does not own any canonical data. Fixes go through the exi
 
 - [ ] LOG-05 Six `error_signal_stream` rows, all from one ingestion batch on 2026-07-04. Treat them as historical fixtures or an import, not live failures. Confirm whether any writer still produces rows, and find the writer that produced this batch.
 - [ ] LOG-06 Stale claims in the stream. `relation does not exist: atlas_packets` is not current: the table exists with 61,718 rows. `column community_id does not exist` is also not current, but it exists in 24 tables, so the owning query is unknown. Reproduce against the owning query, not the table.
-- [ ] LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Unverified. Needs a live Qdrant read through TRACE, against the current collection and revision.
+- [x] LOG-07 Retrieval miss `0 rows returned from qdrant search` (`task-002`). Live-verified via `agentic-validation-runtime-smoke-v1.mjs` against TRACE `:8788` + `atlas_codebase_eg2_mrl_v1` (`15,404` points, `sha256:732fda532e0a612b92490c1b72b7d36672a01ed3a3a68daac2e2c8bd3b0ec35a`) returning `TRACE_RETRIEVAL_HITS=3`, `TRACE_COMMITTED_WRITES=0` (2026-12-03).
 - [ ] LOG-08 Three `audit_recommendation` rows. Not runtime failures. Keep them as proposals. The validator already marks them `PROPOSAL_ONLY`. Confirm no repair path accepts them.
 
 ## TRACE and retrieval services
