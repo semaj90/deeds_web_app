@@ -142,6 +142,12 @@ export interface Eg2BatchExecutionReceiptRowV1 extends Omit<AlgorithmExecutionRe
     profilePrefix: string;
     modelArtifactSha256: string;
     tokenizerSha256: string;
+    /** Optional only when reading historical v1 receipts created before this field existed. */
+    inputRecipe?: Eg2EmbeddingInputRecipeV1;
+    inputRecipeSha256?: string;
+    representationRevision?: string;
+    /** This v1 batch owner writes a challenger projection, never the canonical semantic column. */
+    writeTarget?: 'public.codebase_chunk_eg2_embeddings';
     admittedWorkspaceRevision: string;
     manifestSha256: string;
     representationId: string;
@@ -170,6 +176,23 @@ export interface Eg2BatchExecutionReceiptRowV1 extends Omit<AlgorithmExecutionRe
   };
 }
 
+export interface Eg2EmbeddingInputRecipeV1 {
+  schema: 'atlas.eg2-embedding-input-recipe.v1';
+  modelId: 'google/embeddinggemma-2';
+  compileReceiptSha256: string;
+  sourceGraphSha256: string;
+  weightsSha256: string;
+  contextModelSha256: string;
+  engineSha256: string;
+  ortVersion: string;
+  modelRevision: string;
+  tokenizerSha256: string;
+  representationId: string;
+  maxTokens: number;
+  corpusPromptRevision: string;
+  encoderRevision: 'embeddinggemma2-corpus-encoder-v1';
+}
+
 const SHA256_HEX_V1 = /^[a-f0-9]{64}$/i;
 const SHA256_REVISION_V1 = /^sha256:([a-f0-9]{64})$/i;
 const UUID_V1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -191,6 +214,7 @@ export function buildEg2BatchExecutionReceiptV1(input: {
   profilePrefix: string;
   modelArtifactSha256: string;
   tokenizerSha256: string;
+  inputRecipe: Eg2EmbeddingInputRecipeV1;
   admittedWorkspaceRevision: string;
   manifestSha256: string;
   representationId: string;
@@ -215,6 +239,24 @@ export function buildEg2BatchExecutionReceiptV1(input: {
   const manifestSha256 = requireDigestV1(input.manifestSha256, 'MANIFEST_SHA256');
   const modelArtifactSha256 = requireDigestV1(input.modelArtifactSha256, 'MODEL_ARTIFACT_SHA256');
   const tokenizerSha256 = requireDigestV1(input.tokenizerSha256, 'TOKENIZER_SHA256');
+  const inputRecipe = input.inputRecipe;
+  const inputRecipeDigestFields = [inputRecipe.compileReceiptSha256, inputRecipe.sourceGraphSha256,
+    inputRecipe.weightsSha256, inputRecipe.contextModelSha256, inputRecipe.engineSha256,
+    inputRecipe.tokenizerSha256].map((value, index) => requireDigestV1(value, `INPUT_RECIPE_DIGEST_${index}`));
+  if (inputRecipe.schema !== 'atlas.eg2-embedding-input-recipe.v1'
+    || inputRecipe.modelId !== 'google/embeddinggemma-2'
+    || inputRecipeDigestFields.length !== 6
+    || inputRecipe.modelRevision !== input.modelRevision
+    || inputRecipe.tokenizerSha256.toLowerCase() !== tokenizerSha256
+    || inputRecipe.representationId !== input.representationId
+    || !Number.isSafeInteger(inputRecipe.maxTokens) || inputRecipe.maxTokens < 512 || inputRecipe.maxTokens > 8192
+    || typeof inputRecipe.ortVersion !== 'string' || !inputRecipe.ortVersion.trim()
+    || typeof inputRecipe.corpusPromptRevision !== 'string' || !inputRecipe.corpusPromptRevision.trim()
+    || inputRecipe.encoderRevision !== 'embeddinggemma2-corpus-encoder-v1') {
+    throw new Error('EG2_PROVENANCE_INPUT_RECIPE_INVALID');
+  }
+  const inputRecipeSha256 = canonicalSha256V1(inputRecipe);
+  const representationRevision = `sha256:${inputRecipeSha256}`;
   if (!Array.isArray(input.rows) || input.rows.length < 1 || input.rows.length > 32) throw new Error('EG2_PROVENANCE_ROWS_INVALID');
 
   const seen = new Set<string>();
@@ -275,6 +317,10 @@ export function buildEg2BatchExecutionReceiptV1(input: {
     profilePrefix: input.profilePrefix,
     modelArtifactSha256,
     tokenizerSha256,
+    inputRecipe,
+    inputRecipeSha256,
+    representationRevision,
+    writeTarget: 'public.codebase_chunk_eg2_embeddings' as const,
     admittedWorkspaceRevision: input.admittedWorkspaceRevision.toLowerCase(),
     manifestSha256,
     representationId: input.representationId,
@@ -301,7 +347,7 @@ export function buildEg2BatchExecutionReceiptV1(input: {
     transport: 'loopback_http',
     serialization: 'json_or_arpc_msgpack_float32_le',
     source_snapshot_revision: manifest.admittedWorkspaceRevision,
-    representation_revision: input.modelRevision,
+    representation_revision: representationRevision,
     graph_snapshot_revision: null,
     relationship_snapshot_revision: null,
     input_checksum: inputChecksum,
@@ -329,13 +375,26 @@ export function validateEg2BatchExecutionReceiptV1(row: Eg2BatchExecutionReceipt
       [entry.sourceFileSha256, entry.chunkSha256, entry.storedChunkHash, entry.bindingChecksum, entry.sourceSpanSha256,
         entry.inputSha256, entry.fp32OutputSha256, entry.persistedHalfvecWireSha256].every((digest) => SHA256_HEX_V1.test(digest));
   });
+  const inputRecipeValid = manifest.inputRecipe === undefined
+    ? manifest.inputRecipeSha256 === undefined && manifest.representationRevision === undefined
+    : manifest.inputRecipe.schema === 'atlas.eg2-embedding-input-recipe.v1'
+      && manifest.inputRecipe.modelId === 'google/embeddinggemma-2'
+      && manifest.inputRecipeSha256 === canonicalSha256V1(manifest.inputRecipe)
+      && manifest.representationRevision === `sha256:${manifest.inputRecipeSha256}`
+      && manifest.inputRecipe.modelRevision === manifest.modelRevision
+      && manifest.inputRecipe.representationId === manifest.representationId
+      && manifest.inputRecipe.tokenizerSha256 === manifest.tokenizerSha256;
+  const writeTargetValid = manifest.inputRecipe === undefined
+    ? manifest.writeTarget === undefined || manifest.writeTarget === 'public.codebase_chunk_eg2_embeddings'
+    : manifest.writeTarget === 'public.codebase_chunk_eg2_embeddings';
   if (manifest.schema !== 'atlas.eg2-batch-row-provenance.v1' ||
       !UUID_V1.test(manifest.runId) || !UUID_V1.test(manifest.batchRequestId) ||
       manifestRows.length < 1 || manifestRows.length > 32 ||
-      uniqueSourceIds.size !== manifestRows.length || !rowDigestsValid ||
+      uniqueSourceIds.size !== manifestRows.length || !rowDigestsValid || !inputRecipeValid || !writeTargetValid ||
       row.execution_id !== `eg2-batch:${manifest.runId}:${manifest.batchRequestId}` ||
       row.workflow_id !== manifest.taskId || row.action_id !== manifest.batchRequestId ||
-      row.source_snapshot_revision !== manifest.admittedWorkspaceRevision || row.representation_revision !== manifest.modelRevision ||
+      row.source_snapshot_revision !== manifest.admittedWorkspaceRevision ||
+      row.representation_revision !== (manifest.representationRevision ?? manifest.modelRevision) ||
       row.compute_backend !== 'NvTensorRTRTXExecutionProvider' ||
       row.manifest_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-receipt-checksum.v1', manifest: row.manifest }) ||
       row.input_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-inputs.v1', rows: row.manifest.rows.map(({ sourceId, inputSha256, inputTruncated }) => ({ sourceId, inputSha256, inputTruncated })) }) ||

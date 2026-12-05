@@ -4,9 +4,9 @@
  * Usage:
  *   import { traceLLM, traceEmbedding, traceRAG } from '$lib/server/observability/langfuse.js';
  *
- *   const result = await traceLLM('legal-query', { caseId }, async (gen) => {
+ *   const result = await traceLLM('legal-query', { backend: 'local' }, async (gen) => {
  *     const res = await generateCompletion(prompt, opts);
- *     gen.end({ output: res.content, usage: { promptTokens: res.promptEvalCount, completionTokens: res.evalCount } });
+ *     gen.end({ usage: { promptTokens: res.promptEvalCount, completionTokens: res.evalCount } });
  *     return res;
  *   });
  *
@@ -14,6 +14,58 @@
  */
 import { ENV } from '../env.server.js';
 import { SERVER_CHAT_MODEL } from '../../ai/model-ids.js';
+import { z } from 'zod';
+
+const AtlasRouterTraceMetadataV1Schema = z.object({
+	queryHash: z.string().regex(/^(?:sha256:)?[a-f0-9]{64}$/i).nullable(),
+	queryLength: z.number().int().nonnegative().max(1_000_000),
+	featureId: z.string().regex(/^[A-Za-z0-9_.:-]{1,96}$/).nullable(),
+	cacheHit: z.boolean(),
+	cacheTier: z.enum(['valkey-exact', 'valkey-semantic', 'qdrant-fallback', 'postgres-fallback', 'gemma4-generate', 'none']),
+	reward: z.number().finite().min(0).max(1).nullable(),
+	sourceRefCount: z.number().int().nonnegative().max(100_000),
+	durationMs: z.number().finite().nonnegative().max(86_400_000),
+	routeLanes: z.array(z.object({
+		name: z.enum(['valkey-exact', 'valkey-semantic', 'qdrant-fallback', 'postgres-fallback', 'gemma4-generate']),
+		hit: z.boolean(),
+		latencyMs: z.number().finite().nonnegative().max(86_400_000),
+	}).strict()).max(16),
+}).strict();
+
+export type AtlasRouterTraceMetadataV1 = z.infer<typeof AtlasRouterTraceMetadataV1Schema>;
+
+/**
+ * Project a router decision onto Langfuse's metadata-only telemetry contract.
+ * Query text, packet IDs, lane metadata, prompt content, and model state are
+ * deliberately excluded from the external trace payload.
+ */
+export function buildAtlasRouterTraceMetadataV1(input: {
+	query: string;
+	queryHash: string;
+	featureId?: string;
+	cacheHit: boolean;
+	cacheTier: AtlasRouterTraceMetadataV1['cacheTier'];
+	reward?: number;
+	sourceRefCount?: number;
+	durationMs: number;
+	routeLanes?: Array<{ name: string; hit: boolean; latency_ms: number; metadata?: Record<string, unknown> }>;
+}): AtlasRouterTraceMetadataV1 {
+	const hash = /^(?:sha256:)?[a-f0-9]{64}$/i.test(input.queryHash) ? input.queryHash.replace(/^sha256:/i, '').toLowerCase() : null;
+	const laneNames = new Set(['valkey-exact', 'valkey-semantic', 'qdrant-fallback', 'postgres-fallback', 'gemma4-generate']);
+	return AtlasRouterTraceMetadataV1Schema.parse({
+		queryHash: hash,
+		queryLength: Buffer.byteLength(input.query, 'utf8'),
+		featureId: input.featureId && /^[A-Za-z0-9_.:-]{1,96}$/.test(input.featureId) ? input.featureId : null,
+		cacheHit: input.cacheHit,
+		cacheTier: input.cacheTier,
+		reward: input.reward ?? null,
+		sourceRefCount: input.sourceRefCount ?? 0,
+		durationMs: input.durationMs,
+		routeLanes: (input.routeLanes ?? [])
+			.filter((lane) => laneNames.has(lane.name))
+			.map((lane) => ({ name: lane.name, hit: lane.hit, latencyMs: lane.latency_ms })),
+	});
+}
 
 // Lazy singleton — only created when LANGFUSE_ENABLED=true
 let _langfuse: any = null;
@@ -41,6 +93,35 @@ function _safeStringify(obj: unknown, max = 300): string {
 			return '';
 		}
 	}
+}
+
+const LANGFUSE_SAFE_METADATA_KEYS = new Set([
+	'model', 'modelSource', 'backend', 'operation', 'table', 'collection', 'queue', 'taskType', 'dbName',
+	'expectedDimensions', 'textLength', 'sourceTextLength', 'queryLength', 'promptTokens', 'completionTokens',
+	'totalTokens', 'resultCount', 'rowCount', 'cacheHit', 'cacheTier', 'hit', 'status', 'statusCode',
+	'hasError', 'featureId', 'sourceRefCount', 'durationMs', 'latencyMs', 'round', 'iteration', 'toolName',
+	'callCount', 'cardsCount', 'cacheHits', 'outputLength', 'outputLengthBytes', 'errorName',
+]);
+
+/** Project arbitrary local instrumentation onto a content-free Langfuse envelope. */
+export function buildLangfuseSafeMetadataV1(input: unknown): Record<string, string | number | boolean> {
+	if (input === null || typeof input !== 'object' || Array.isArray(input)) return {};
+	const safe: Record<string, string | number | boolean> = {};
+	for (const [key, value] of Object.entries(input)) {
+		if (!LANGFUSE_SAFE_METADATA_KEYS.has(key)) continue;
+		if (typeof value === 'boolean') {
+			safe[key] = value;
+		} else if (typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 100_000_000) {
+			safe[key] = value;
+		} else if (typeof value === 'string' && value.length <= 128 && /^[A-Za-z0-9_.:/+-]*$/.test(value)) {
+			safe[key] = value;
+		}
+	}
+	return safe;
+}
+
+function safeLangfuseErrorLevel(): 'ERROR' {
+	return 'ERROR';
 }
 
 export async function getLangfuse() {
@@ -72,6 +153,7 @@ export async function getLangfuse() {
 
 export interface TraceGenerationHandle {
 	end(params: {
+		/** Accepted for API compatibility; prompt and completion text are never sent to Langfuse. */
 		output?: string;
 		usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number };
 		statusMessage?: string;
@@ -95,17 +177,20 @@ export async function traceLLM<T>(
 		return safeCb({ end: () => {} } as TraceGenerationHandle);
 	}
 
+	const safeMetadata = buildLangfuseSafeMetadataV1(metadata);
 	const trace = langfuse.trace({
     name,
-    metadata,
-    tags: [(metadata.backend as string) ?? 'llm', (metadata.model as string) ?? SERVER_CHAT_MODEL],
+    metadata: safeMetadata,
+    tags: [
+			String(safeMetadata.backend ?? 'llm'),
+			String(safeMetadata.model ?? SERVER_CHAT_MODEL),
+		],
   });
 
 	const generation = trace.generation({
 		name: `${name}-generation`,
-		model: (metadata.model as string) ?? SERVER_CHAT_MODEL,
-		input: metadata.prompt ?? metadata.messages ?? undefined,
-		metadata,
+		model: typeof safeMetadata.model === 'string' ? safeMetadata.model : SERVER_CHAT_MODEL,
+		metadata: safeMetadata,
 	});
 
 	const startTime = Date.now();
@@ -113,9 +198,8 @@ export async function traceLLM<T>(
 		const result = await callback({
 			end: (params) => {
 				generation.end({
-					output: params.output,
-					usage: params.usage,
-					statusMessage: params.statusMessage,
+					usage: buildLangfuseSafeMetadataV1(params.usage),
+					statusMessage: params.level === 'ERROR' ? 'LLM_GENERATION_FAILED' : 'LLM_GENERATION_COMPLETED',
 					level: params.level ?? 'DEFAULT',
 					completionStartTime: new Date(startTime),
 				});
@@ -124,8 +208,8 @@ export async function traceLLM<T>(
 		return result;
 	} catch (err) {
 		generation.end({
-			statusMessage: (err as Error).message,
-			level: 'ERROR',
+			statusMessage: 'LLM_GENERATION_FAILED',
+			level: safeLangfuseErrorLevel(),
 		});
 		throw err;
 	}
@@ -144,23 +228,24 @@ export async function traceEmbedding<T>(
 	const safeCb = _safeCallback(callback, undefined as unknown as T);
 	if (!langfuse) return safeCb();
 
+	const safeModel = String(buildLangfuseSafeMetadataV1({ model }).model ?? 'embedding');
 	const trace = langfuse.trace({
 		name: 'embedding',
-		metadata: {
-			model,
+		metadata: buildLangfuseSafeMetadataV1({
+			model: safeModel,
 			textLength: text.length,
 			...metadata,
-		},
-		tags: ['embedding', model],
+		}),
+		tags: ['embedding', safeModel],
 	});
 
 	const span = trace.span({
 		name: 'embed-generation',
-		input: _safeStringify({
-			model,
+		input: _safeStringify(buildLangfuseSafeMetadataV1({
+			model: safeModel,
 			textLength: text.length,
 			...metadata,
-		}, 500),
+		}), 500),
 	});
 	const start = Date.now();
 
@@ -173,7 +258,7 @@ export async function traceEmbedding<T>(
 		span.end({ output: `${dimension} (${Date.now() - start}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'EMBEDDING_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -197,8 +282,7 @@ export async function traceRAG<T>(
 
 	const trace = langfuse.trace({
 		name: 'rag-pipeline',
-		input: query,
-		metadata,
+		metadata: buildLangfuseSafeMetadataV1({ ...metadata, queryLength: Buffer.byteLength(query, 'utf8') }),
 		tags: ['rag'],
 	});
 
@@ -206,7 +290,7 @@ export async function traceRAG<T>(
 		span: (name: string) => {
 			const s = trace.span({ name });
 			return {
-				end: (output?: string) => s.end({ output }),
+				end: (output?: string) => s.end({ metadata: { outputLength: typeof output === 'string' ? output.length : 0 } }),
 			};
 		},
 	});
@@ -230,13 +314,13 @@ export async function traceVectorSearch<T>(
 
 	const trace = langfuse.trace({
 		name: `vector:${collection}`,
-		metadata: { collection, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ collection, ...metadata }),
 		tags: ['qdrant', collection],
 	});
 
 	const span = trace.span({
 		name: 'vector-search',
-		input: _safeStringify(metadata, 500),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 500),
 	});
 	const start = Date.now();
 
@@ -247,7 +331,7 @@ export async function traceVectorSearch<T>(
 		span.end({ output: `${count} results (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'VECTOR_SEARCH_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -266,13 +350,15 @@ export async function traceDB<T>(
 
 	const trace = langfuse.trace({
 		name: `db:${operation}`,
-		metadata,
+		metadata: buildLangfuseSafeMetadataV1({ operation, ...metadata }),
 		tags: ['postgresql', operation],
 	});
 
 	const span = trace.span({
 		name: operation,
-		input: metadata.table ? String(metadata.table) : undefined,
+		input: typeof buildLangfuseSafeMetadataV1(metadata).table === 'string'
+			? String(buildLangfuseSafeMetadataV1(metadata).table)
+			: undefined,
 	});
 	const start = Date.now();
 
@@ -283,7 +369,7 @@ export async function traceDB<T>(
 		span.end({ output: `${rowCount} rows (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'DATABASE_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -303,13 +389,13 @@ export async function traceQueue<T>(
 
 	const trace = langfuse.trace({
 		name: `queue:${operation}:${queue}`,
-		metadata: { queue, operation, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ queue, operation, ...metadata }),
 		tags: ['rabbitmq', operation, queue],
 	});
 
 	const span = trace.span({
 		name: `${operation}-${queue}`,
-		input: _safeStringify(metadata, 300),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 300),
 	});
 	const start = Date.now();
 
@@ -318,7 +404,7 @@ export async function traceQueue<T>(
 		span.end({ output: `${operation} ok (${Date.now() - start}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'QUEUE_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -337,13 +423,13 @@ export async function traceWorker<T>(
 
 	const trace = langfuse.trace({
 		name: `worker:${taskType}`,
-		metadata: { taskType, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ taskType, ...metadata }),
 		tags: ['worker-thread', taskType],
 	});
 
 	const span = trace.span({
 		name: `compute-${taskType}`,
-		input: _safeStringify(metadata, 300),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 300),
 	});
 	const start = Date.now();
 
@@ -352,7 +438,7 @@ export async function traceWorker<T>(
 		span.end({ output: `${taskType} done (${Date.now() - start}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'WORKER_TASK_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -371,7 +457,7 @@ export async function traceCouchDB<T>(
 
 	const trace = langfuse.trace({
 		name: `couchdb:${operation}`,
-		metadata: { dbName, operation },
+		metadata: buildLangfuseSafeMetadataV1({ dbName, operation }),
 		tags: ['couchdb', operation],
 	});
 
@@ -383,7 +469,7 @@ export async function traceCouchDB<T>(
 		span.end({ output: `${operation} ok (${Date.now() - start}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'COUCHDB_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -402,7 +488,7 @@ export async function traceCache<T>(
 
 	const trace = langfuse.trace({
 		name: `cache:${operation}`,
-		metadata: { operation, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ operation, ...metadata }),
 		tags: ['cache', operation],
 	});
 
@@ -416,7 +502,7 @@ export async function traceCache<T>(
 		span.end({ output: `${hit ? 'HIT' : 'MISS'} (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'CACHE_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -435,13 +521,13 @@ export async function traceGraph<T>(
 
 	const trace = langfuse.trace({
 		name: `graph:${operation}`,
-		metadata: { operation, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ operation, ...metadata }),
 		tags: ['kag', operation],
 	});
 
 	const span = trace.span({
 		name: `graph-${operation}`,
-		input: _safeStringify(metadata, 300),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 300),
 	});
 	const start = Date.now();
 
@@ -452,7 +538,7 @@ export async function traceGraph<T>(
 		span.end({ output: `${count} results (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'GRAPH_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -471,13 +557,13 @@ export async function tracePolicy<T>(
 
 	const trace = langfuse.trace({
 		name: `policy:${operation}`,
-		metadata: { operation, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ operation, ...metadata }),
 		tags: ['ace-policy', operation],
 	});
 
 	const span = trace.span({
 		name: `policy-${operation}`,
-		input: _safeStringify(metadata, 300),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 300),
 	});
 	const start = Date.now();
 
@@ -486,7 +572,7 @@ export async function tracePolicy<T>(
 		span.end({ output: `policy ok (${Date.now() - start}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'POLICY_EVALUATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -506,13 +592,13 @@ export async function traceCartridge<T>(
 
 	const trace = langfuse.trace({
 		name: `cartridge:${operation}`,
-		metadata: { operation, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ operation, ...metadata }),
 		tags: ['chr97', operation],
 	});
 
 	const span = trace.span({
 		name: `cartridge-${operation}`,
-		input: _safeStringify(metadata, 400),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 400),
 	});
 	const start = Date.now();
 
@@ -523,7 +609,7 @@ export async function traceCartridge<T>(
 		span.end({ output: count !== null ? `${count} results (${ms}ms)` : `ok (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'CARTRIDGE_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -543,13 +629,13 @@ export async function traceMCPTool<T>(
 
 	const trace = langfuse.trace({
 		name: `mcp:${toolName}`,
-		metadata: { toolName, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ toolName, ...metadata }),
 		tags: ['mcp', 'trace-mcp-server', toolName],
 	});
 
 	const span = trace.span({
 		name: `tool-${toolName}`,
-		input: _safeStringify(metadata, 400),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 400),
 	});
 	const start = Date.now();
 
@@ -560,7 +646,7 @@ export async function traceMCPTool<T>(
 		span.end({ output: count !== null ? `${count} results (${ms}ms)` : `ok (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'MCP_TOOL_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -580,13 +666,13 @@ export async function traceBifrost<T>(
 
 	const trace = langfuse.trace({
 		name: `bifrost:${operation}`,
-		metadata: { operation, ...metadata },
+		metadata: buildLangfuseSafeMetadataV1({ operation, ...metadata }),
 		tags: ['bifrost', 'l2-cache', operation],
 	});
 
 	const span = trace.span({
 		name: `bifrost-${operation}`,
-		input: _safeStringify(metadata, 300),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 300),
 	});
 	const start = Date.now();
 
@@ -596,7 +682,7 @@ export async function traceBifrost<T>(
 		span.end({ output: `${operation} (${ms}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'BIFROST_OPERATION_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -628,13 +714,13 @@ export async function traceSpan<T>(
 
 	const trace = langfuse.trace({
 		name,
-		metadata,
+		metadata: buildLangfuseSafeMetadataV1(metadata),
 		tags: ['custom-span', name],
 	});
 
 	const span = trace.span({
 		name,
-		input: _safeStringify(metadata, 500),
+		input: _safeStringify(buildLangfuseSafeMetadataV1(metadata), 500),
 	});
 	const start = Date.now();
 
@@ -643,7 +729,7 @@ export async function traceSpan<T>(
 		span.end({ output: `ok (${Date.now() - start}ms)` });
 		return result;
 	} catch (err) {
-		span.end({ statusMessage: (err as Error).message, level: 'ERROR' });
+		span.end({ statusMessage: 'CUSTOM_SPAN_FAILED', level: safeLangfuseErrorLevel() });
 		throw err;
 	}
 }
@@ -674,44 +760,32 @@ export async function traceRouterDecision(opts: {
 }): Promise<void> {
 	const langfuse = await getLangfuse();
 	if (!langfuse) return;
+	let safeMetadata: AtlasRouterTraceMetadataV1;
+	try {
+		safeMetadata = buildAtlasRouterTraceMetadataV1(opts);
+	} catch {
+		return;
+	}
 
 	const trace = langfuse.trace({
 		name: 'ace.query',
-		input: opts.query.slice(0, 500),
-		metadata: {
-			queryHash: opts.queryHash,
-			featureId: opts.featureId ?? 'unknown',
-			cacheHit: opts.cacheHit,
-			cacheTier: opts.cacheTier,
-			reward: opts.reward ?? 0,
-			sourceRefCount: opts.sourceRefCount ?? 0,
-			packetUuid: opts.packetUuid,
-			durationMs: opts.durationMs,
-		},
+		metadata: safeMetadata,
 		tags: [
 			'bifrost',
 			'ace-query',
 			opts.cacheHit ? 'cache-hit' : 'cache-miss',
 			opts.cacheTier,
-			opts.featureId ?? 'unknown',
 		],
 	});
 
-	for (const lane of (opts.routeLanes ?? [])) {
+	for (const lane of safeMetadata.routeLanes) {
 		const span = trace.span({
 			name: lane.name,
-			input: _safeStringify(lane.metadata ?? {}, 200),
 		});
 		span.end({
-			output: `${lane.hit ? 'HIT' : 'MISS'} (${lane.latency_ms}ms)`,
+			output: `${lane.hit ? 'HIT' : 'MISS'} (${lane.latencyMs}ms)`,
 			level: lane.hit ? 'DEFAULT' : 'WARNING',
 		});
-	}
-
-	// Top-level span for reward write
-	if (opts.reward !== undefined && opts.reward > 0) {
-		const rwSpan = trace.span({ name: 'reward.write', input: String(opts.reward) });
-		rwSpan.end({ output: `reward=${opts.reward.toFixed(4)}` });
 	}
 
 	try {

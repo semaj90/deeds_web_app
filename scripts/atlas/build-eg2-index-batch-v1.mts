@@ -238,6 +238,22 @@ if (maxTokens !== 512 && !representationId.endsWith(`_ctx${maxTokens}`)) {
 	throw new Error(`EG2_CONTEXT_PROFILE_REQUIRES_VERSIONED_REPRESENTATION_ID suffix=_ctx${maxTokens}`);
 }
 const recipe = recipeFromCompileReceiptV1(readFileSync(path.resolve(requiredFlag('compile-receipt'))), requiredFlag('compile-receipt-sha256'));
+const inputRecipe = {
+	schema: 'atlas.eg2-embedding-input-recipe.v1' as const,
+	modelId: EMBEDDINGGEMMA2_BASE_MODEL_ID,
+	compileReceiptSha256: recipe.receiptSha256,
+	sourceGraphSha256: recipe.sourceGraphSha256,
+	weightsSha256: recipe.weightsSha256,
+	contextModelSha256: recipe.contextModelSha256,
+	engineSha256: recipe.engineSha256,
+	ortVersion: recipe.ortVersion,
+	modelRevision: recipe.modelRevision,
+	tokenizerSha256: recipe.tokenizerSha256,
+	representationId,
+	maxTokens,
+	corpusPromptRevision: EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
+	encoderRevision: 'embeddinggemma2-corpus-encoder-v1' as const,
+};
 // The graph and weights are compile inputs (the engine embeds them), so check those lineage files here.
 for (const [file, expected] of [
 	[recipe.sourceGraphPath, recipe.sourceGraphSha256],
@@ -922,6 +938,7 @@ try {
 							profilePrefix: workerIdentity.profilePrefix,
 							modelArtifactSha256: workerIdentity.artifacts.model_file_sha256,
 							tokenizerSha256: workerIdentity.artifacts.tokenizer_sha256,
+							inputRecipe,
 							admittedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
 							manifestSha256: parsedManifest.manifestSha256,
 							representationId,

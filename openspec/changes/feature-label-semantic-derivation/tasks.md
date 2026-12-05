@@ -215,4 +215,14 @@ Baseline (read-only, 61,718 packets): 61,660 non-blank `feature_label` values, 4
 - [ ] FLC-07 UNRESOLVED (6,303): consider AST/summary evidence or a trained classifier only after FLC-05.
 - [ ] FLC-08 Apply path: not implemented. Needs a measured eval, the V2 label tables or another approved target, rehearsal, and explicit write authorization.
 
+### 2026-12-04 — OpenSpec/.okf batch crosswalk candidate (proposal-only)
+
+The refreshed W4 batch audit passed for the local workboard: 6,829/6,829 open task rows bound, 3,794 proposals, 1,124 unique evidence chunks and 1,431 module citation lines byte-verified, with 0 audit failures. The next refreshed W1/W4 run must be audited against the final bytes of this ledger. Audit output is recorded under `.tmp/atlas/openspec-okf-batch-refresh-20261204231931539-w4/`.
+
+`scripts/atlas/build-pass2-reviewed-feature-mapping-v1.mjs` validates its input batch artifacts and source-byte spans, then emits exact alias-token feature-label suggestions from the existing 12-key shared label registry. Its current full candidate report is `.tmp/atlas/pass2-reviewed-feature-mapping-v1-refresh-all-20261204.json`.
+
+The report verifies all 5,231 declaration recommendation references against current source bytes and queues all 5,231 task-bound mappings for review; 3,228 have deterministic shared-label suggestions. A bounded read-only OAK probe queried 25 rows and returned hints for 21. `canonicalSymbolIdsResolved=0`, `registeredFeatureIdsResolved=0`, `featureLabelProposal` remains null, and no workspace revision is admitted. The 12-key classifier labels are not converted into the separate 21-key product taxonomy. No task was marked complete; no ACE/cache injection, model call, dispatch, canonical write, or GPU execution occurred. The Colab bundle copy of the builder/helper/registry matches the working files by SHA-256.
+
+This is candidate generation evidence only. FLC-05 human review, the FLC-06 vocabulary decision, canonical symbol/feature identity readback, and current workspace/feature-snapshot admission remain open.
+
 **Calibration-set integrity finding (`docs/reports/domain-calibration-gold-v2.jsonl`, 13-group domain set):** do NOT treat as human gold without the operator confirming how it was made. 455/455 `reviewedGroup` equal `proposedOntologyGroup`; all rows share one `reviewedAt` and one note; the 46 second reviews carry a name and time (the same time) but no second label; exactly 35 rows per class; sampled rows include a Cargo fingerprint labelled `gpu` and a Qdrant snapshot labelled `retrieval`. No tracked script that writes the file was found in the paths searched (readers exist). The file was not modified. The 2026-11-08 eval over it (accuracy 0.101) is not a valid measurement either way.

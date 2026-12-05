@@ -196,6 +196,13 @@ describe('batch-task-e2e-orchestrator-v1', () => {
 			task_revision: `sha256:${'f'.repeat(64)}`,
 		});
 		expect(t10.recommendationRecord.context.status).toBe('ACE_MANIFEST_ADMISSION_REQUIRED');
+		expect(t10.recommendationRecord.symbol_candidates).toEqual([{
+			symbolId: 'sym:runSearch',
+			sourceRef: 'src/lib/server/atlas/retrieval/search.ts',
+			sourceRevision: SOURCE_REV,
+			searchRuntimeRank: 1,
+			status: 'ADVISORY_ONLY',
+		}]);
 		expect(t10.recommendationRecord.handoff.dispatchAuthorized).toBe(false);
 		expect(t11.clusterKey).toBe('unclustered');
 		expect(t11.completionAllowed).toBe(false);
@@ -224,6 +231,7 @@ describe('batch-task-e2e-orchestrator-v1', () => {
 				representation_revision: ASSIGN_REV,
 			},
 			evidence_spans: [],
+			symbol_candidates: [],
 			context: { status: 'ACE_MANIFEST_ADMISSION_REQUIRED', manifestChecksum: null },
 			handoff: {
 				protocol: 'ACP_A2A',

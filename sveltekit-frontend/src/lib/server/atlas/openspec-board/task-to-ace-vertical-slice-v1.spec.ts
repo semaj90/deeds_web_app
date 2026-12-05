@@ -212,10 +212,49 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
         authorizeSourceRead: async () => true,
       });
       expect(result.status).toBe('BLOCKED_NUMERICAL_ARTIFACT');
+      expect(result.blocker).toBe('CANONICAL_EG2_READBACK_PROVIDER_NOT_CONFIGURED');
+      expect(result.numericalArtifactGap).toBe('PROVIDER_NOT_CONFIGURED');
       expect(result.provenChunks).toHaveLength(1);
       expect(result.contextManifest).toBeNull();
       expect(result.canonicalAuthority).toBe(false);
       expect(query).toHaveBeenCalledTimes(3);
+
+      const resetReadbackPrerequisites = () => query.mockReset()
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockResolvedValueOnce({ rows: [{
+          source_ref: targetSourceRef, packet_key: 'packet-1', canonical_chunk_id: 'chunk-1',
+          chunk_row_id: 'chunk-row-1', source_revision: sourceRevision,
+          workspace_revision: workspaceRevision, representation_revision: `sha256:${'b'.repeat(64)}`,
+          content_hash: `sha256:${'c'.repeat(64)}`,
+        }] })
+        .mockResolvedValueOnce({ rows: [{
+          status: 'VALIDATED', workspace_revision: workspaceRevision,
+          source_inventory_revision: `sha256:${'d'.repeat(64)}`,
+          graph_revision: 'e'.repeat(64), revision_checksum: 'f'.repeat(64),
+          node_count: 2, edge_count: 1,
+        }] });
+
+      resetReadbackPrerequisites();
+      const readbackFailure = await runTaskToAceVerticalSliceV1({
+        taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+        authorizeSourceRead: async () => true,
+        readCanonicalEg2Evidence: async () => { throw new Error('readback unavailable'); },
+      });
+      expect(readbackFailure.status).toBe('BLOCKED_NUMERICAL_ARTIFACT');
+      expect(readbackFailure.blocker).toBe('CANONICAL_EG2_READBACK_FAILED');
+      expect(readbackFailure.numericalArtifactGap).toBe('READBACK_FAILED');
+      expect(readbackFailure.contextManifest).toBeNull();
+
+      resetReadbackPrerequisites();
+      const invalidReadback = await runTaskToAceVerticalSliceV1({
+        taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+        authorizeSourceRead: async () => true,
+        readCanonicalEg2Evidence: async () => [],
+      });
+      expect(invalidReadback.status).toBe('BLOCKED_NUMERICAL_ARTIFACT');
+      expect(invalidReadback.blocker).toBe('CANONICAL_EG2_READBACK_QUALIFICATION_FAILED');
+      expect(invalidReadback.numericalArtifactGap).toBe('QUALIFICATION_FAILED');
+      expect(invalidReadback.contextManifest).toBeNull();
     } finally {
       view.mockRestore();
     }

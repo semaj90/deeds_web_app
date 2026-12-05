@@ -8,7 +8,7 @@ vi.mock('$lib/server/llm/runtime-contract.js', () => {
 import { applyConfiguredLatent256Dedup, rankCandidates } from './unified-orchestrator';
 
 describe('unified orchestrator RRF fusion', () => {
-  it('fuses dense, turbovec, and lexical lanes into one ranked winner', () => {
+  it('keeps executor-local IDs separate until revision-qualified identity can prove a cross-lane join', () => {
     const qdrantHits = [
       { id: 'packet:a', score: 0.92, payload: {
         relative_path: 'src/a.ts', packet_key: 'chunk-uuid-a', source_ref: 'src/a.ts',
@@ -33,17 +33,20 @@ describe('unified orchestrator RRF fusion', () => {
 
     const ranked = rankCandidates(qdrantHits, turboVecHits, lexicalHits, postgresMap);
 
-    expect(ranked[0].id).toBe('packet:a');
-    expect(ranked[0].path).toBe('src/a.ts');
-    expect(ranked[0].symbol).toBe('findPacket');
-    expect(ranked[0].kind).toBe('function');
-    expect(ranked[0].qdrantPointId).toBe('packet:a');
-    expect(ranked[0].candidateId).toBe('chunk-id-a');
-    expect(ranked[0].packetKey).toBe('chunk-uuid-a');
-    expect(ranked[0].sourceRef).toBe('src/a.ts');
-    expect(ranked[0].sourceRevision).toBe('src-rev-a');
-    expect(ranked[0].workspaceRevision).toBe('workspace-rev-1');
-    expect(ranked[0].identity).toMatchObject({
+    const dense = ranked.find((candidate) => candidate.ranks.qdrant_dense !== undefined)!;
+    const lexical = ranked.find((candidate) => candidate.ranks.rg_lexical !== undefined)!;
+    const turbovec = ranked.find((candidate) => candidate.ranks.turbovec !== undefined)!;
+    expect(dense.id).toBe('packet:a');
+    expect(dense.path).toBe('src/a.ts');
+    expect(dense.symbol).toBe('findPacket');
+    expect(dense.kind).toBe('function');
+    expect(dense.qdrantPointId).toBe('packet:a');
+    expect(dense.candidateId).toBe('chunk-id-a');
+    expect(dense.packetKey).toBe('chunk-uuid-a');
+    expect(dense.sourceRef).toBe('src/a.ts');
+    expect(dense.sourceRevision).toBe('src-rev-a');
+    expect(dense.workspaceRevision).toBe('workspace-rev-1');
+    expect(dense.identity).toMatchObject({
       qdrantPointId: 'packet:a',
       candidateId: 'chunk-id-a',
       packetKey: 'chunk-uuid-a',
@@ -54,10 +57,12 @@ describe('unified orchestrator RRF fusion', () => {
       identitySource: 'QDRANT_PAYLOAD_V1',
       missingFields: [],
     });
-    expect(ranked[0].ranks.qdrant_dense).toBeDefined();
-    expect(ranked[0].ranks.turbovec).toBeDefined();
-    expect(ranked[0].ranks.rg_lexical).toBeDefined();
-    expect(ranked[0].score).toBeGreaterThan(ranked[1].score);
+    expect(dense.ranks.turbovec).toBeUndefined();
+    expect(dense.ranks.rg_lexical).toBeUndefined();
+    expect(lexical.path).toBe('src/a.ts');
+    expect(lexical.identity.identitySource).toBe('NOT_AVAILABLE');
+    expect(turbovec.identity.identitySource).toBe('NOT_AVAILABLE');
+    expect(ranked.filter((candidate) => candidate.id === 'packet:a')).toHaveLength(3);
   });
 
   it('does not promote a projection ID or display path into canonical identity', () => {

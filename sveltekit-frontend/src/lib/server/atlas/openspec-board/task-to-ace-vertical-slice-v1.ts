@@ -507,20 +507,29 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   const representationRevision = [...representationRevisions][0]!;
 
   let canonicalEg2Readbacks: Map<string, CanonicalEg2EvidenceV1> | null = null;
-  try {
-    if (input.readCanonicalEg2Evidence) {
+  let canonicalEg2ReadbackFailure: 'PROVIDER_NOT_CONFIGURED' | 'READBACK_FAILED' | 'QUALIFICATION_FAILED' | null = null;
+  if (!input.readCanonicalEg2Evidence) {
+    canonicalEg2ReadbackFailure = 'PROVIDER_NOT_CONFIGURED';
+  } else {
+    try {
       canonicalEg2Readbacks = qualifyCanonicalEg2ReadbacksV1(
         provenChunks, await input.readCanonicalEg2Evidence(provenChunks),
       );
+      if (!canonicalEg2Readbacks) canonicalEg2ReadbackFailure = 'QUALIFICATION_FAILED';
+    } catch {
+      canonicalEg2ReadbackFailure = 'READBACK_FAILED';
     }
-  } catch {
-    canonicalEg2Readbacks = null;
   }
   if (!canonicalEg2Readbacks) {
     return {
       schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
       status: 'BLOCKED_NUMERICAL_ARTIFACT' as const,
-      blocker: 'CANONICAL_EG2_MODEL_RECIPE_VECTOR_READBACK_UNAVAILABLE',
+      blocker: canonicalEg2ReadbackFailure === 'PROVIDER_NOT_CONFIGURED'
+        ? 'CANONICAL_EG2_READBACK_PROVIDER_NOT_CONFIGURED'
+        : canonicalEg2ReadbackFailure === 'READBACK_FAILED'
+          ? 'CANONICAL_EG2_READBACK_FAILED'
+          : 'CANONICAL_EG2_READBACK_QUALIFICATION_FAILED',
+      numericalArtifactGap: canonicalEg2ReadbackFailure,
       checkedRefs: [...candidateRefs],
       task: taskView.task,
       taskIdentity: taskView.identity,

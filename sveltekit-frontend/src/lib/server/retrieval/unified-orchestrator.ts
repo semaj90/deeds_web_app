@@ -19,6 +19,9 @@ import fetch from 'node-fetch';
 import { Pool } from 'pg';
 import { getRgPool, type RgSearchOptions } from '$lib/server/search/rg-pool.js';
 import { combineRRFLanes } from './rrf-combiner-utils.js';
+import type { FusionIdentityEnvelopeV1 } from './fusion-contribution-v1.js';
+import { turbovecSearch, type TurboVecSearchResult } from './turbovec-prefilter.js';
+import type { TurboVecCandidateIdentity } from '$lib/server/grpc/turbovec-cuda-client.js';
 import type { SearchFilter, SearchLane } from './types.js';
 import type { SearchTier } from './search-contract.js';
 import { inferRetrievalTier } from './search-contract.js';
@@ -119,11 +122,18 @@ export interface RankedCandidate {
   /** Exact codebase_chunk_index.id when the canonical Postgres join resolved it. */
   candidateId?: string;
   /** Compatibility accessors; canonical callers should consume `identity`. */
-  qdrantPointId: QdrantPointId;
+  qdrantPointId: QdrantPointId | null;
   packetKey?: string;
   sourceRef?: string;
   sourceRevision?: string;
   workspaceRevision?: string;
+  /** Sidecar provenance for diagnostics only; it is not a fusion identity or authority proof. */
+  executorProvenance?: {
+    executor: 'turbovec';
+    authority: 'PROPOSAL_ONLY';
+    fusionEligibility: 'UNQUALIFIED';
+    identity: TurboVecCandidateIdentity;
+  };
   score: number;
   path: string;
   symbol: string;
@@ -137,6 +147,23 @@ export interface RankedCandidate {
     freshness?: number;
   };
   rg_matches?: number;
+}
+
+interface CanonicalFusionBindingV1 {
+  candidateId: string;
+  qdrantPointId: string | null;
+  relative_path: string;
+  symbol: string;
+  kind: string;
+  packetKey: string | null;
+  sourceRef: string | null;
+  sourceRevision: string | null;
+  workspaceRevision: string | null;
+  representationRevision: string | null;
+  evidenceRefs: readonly string[] | null;
+  revisionBinding: 'EXACT_BINDING' | 'REVISION_CONFLICT' | 'NONE';
+  packetBinding: 'LINEAGE_PROVEN' | 'SOURCE_REF_UNIQUE' | 'NONE';
+  fusionIdentity?: FusionIdentityEnvelopeV1;
 }
 
 export type RetrievalLaneStatusV1 =
@@ -516,29 +543,23 @@ async function turboVecPrefilter(
   config: RetrievalConfig,
   limit: number = 10,
   filters?: SearchFilter
-): Promise<Array<{ id: string; score: number; rank: number }>> {
-  const startTime = Date.now();
+): Promise<Array<{ id: string; score: number; rank: number; cluster: number; identity?: TurboVecCandidateIdentity }>> {
   try {
-    const res = await fetch(
-      `http://${config.turbovec.host}:${config.turbovec.port}/search`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          vector: embedding.slice(0, 64), // Use first 64-dim as proxy
-          limit: filters?.per_lane_limit ?? limit,
-          cluster_filter: filters?.kmeans_cluster_ids,
-          threshold: 0.3
-        })
-      }
-    );
-
-    if (!res.ok) throw new Error(`TurboVec search failed: ${res.status}`);
-    const data = await res.json() as { ids: string[]; scores: number[] };
-    return (data.ids || []).map((id, idx) => ({
-      id,
-      score: data.scores?.[idx] || 0,
-      rank: idx + 1
+    // Keep the existing TurboVec owner as the only sidecar client. The 64D input
+    // projection preserves this legacy caller's query shape; returned identity is
+    // carried as advisory provenance and is never promoted to a fusion envelope here.
+    const result: TurboVecSearchResult = await turbovecSearch(embedding.slice(0, 64), {
+      topK: filters?.per_lane_limit ?? limit,
+      timeoutMs: 300,
+      baseUrl: `http://${config.turbovec.host}:${config.turbovec.port}`,
+      useGrpc: false,
+    });
+    return result.candidates.map((candidate, idx) => ({
+      id: candidate.id,
+      score: candidate.score,
+      rank: idx + 1,
+      cluster: candidate.cluster,
+      ...(candidate.identity ? { identity: candidate.identity } : {}),
     }));
   } catch (err) {
     console.error('TurboVec prefilter failed:', err);
@@ -567,7 +588,39 @@ async function readAdmittedWorkspaceRevision(): Promise<string | null> {
 
 /** Bridge and binding must agree on source_revision; a disagreement attaches no revision rather than choosing one. */
 function revisionConflict(r: any): boolean {
-  return Boolean(r.lineage_source_revision && r.binding_source_revision && r.lineage_source_revision !== r.binding_source_revision);
+  const sourceRevisions = [r.source_revision, r.lineage_source_revision, r.binding_source_revision]
+    .filter((value): value is string => typeof value === 'string' && value.length > 0);
+  const workspaceRevisions = [r.workspace_revision, r.binding_workspace_revision]
+    .filter((value): value is string => typeof value === 'string' && value.length > 0);
+  return new Set(sourceRevisions).size > 1 || new Set(workspaceRevisions).size > 1;
+}
+
+function buildCanonicalFusionIdentityV1(input: {
+  candidateId?: string | null;
+  packetKey?: string | null;
+  sourceRef?: string | null;
+  sourceRevision?: string | null;
+  workspaceRevision?: string | null;
+  representationRevision?: string | number | null;
+  revisionBinding?: string | null;
+}): FusionIdentityEnvelopeV1 | undefined {
+  const candidateId = input.candidateId?.trim();
+  const sourceRef = input.sourceRef?.trim();
+  const sourceRevision = input.sourceRevision?.trim();
+  const workspaceRevision = input.workspaceRevision?.trim();
+  const representationRevision = input.representationRevision == null ? '' : String(input.representationRevision).trim();
+  if (!candidateId || !sourceRef || !sourceRevision || !workspaceRevision || !representationRevision || input.revisionBinding !== 'EXACT_BINDING') return undefined;
+  return {
+    canonicalId: candidateId,
+    chunkId: candidateId,
+    packetKey: input.packetKey?.trim() || null,
+    sourceRef,
+    sourceRevision,
+    workspaceRevision,
+    representationId: 'semantic_768',
+    representationRevision,
+    identityResolutionSource: 'POSTGRES_CANONICAL_WORKSPACE_BINDING_V1',
+  };
 }
 
 async function postgresPgvectorSearch(
@@ -619,9 +672,9 @@ async function postgresPgvectorSearch(
   }
   return merged.map((r, idx) => ({
     id: String(r.id), score: Number(r.cosine),
-    payload: { packet_key: r.lineage_packet_key ?? packetByRef.get(r.source_ref) ?? undefined, source_ref: r.source_ref ?? undefined, source_revision: revisionConflict(r) ? undefined : (r.source_revision ?? r.lineage_source_revision ?? r.binding_source_revision ?? undefined),
+      payload: { candidate_id: String(r.id), packet_key: r.lineage_packet_key ?? packetByRef.get(r.source_ref) ?? undefined, source_ref: r.source_ref ?? undefined, source_revision: revisionConflict(r) ? undefined : (r.source_revision ?? r.lineage_source_revision ?? r.binding_source_revision ?? undefined),
       evidence_refs: Array.isArray(r.lineage_evidence_refs) ? r.lineage_evidence_refs.map(String) : undefined,
-      workspace_revision: revisionConflict(r) ? undefined : (r.workspace_revision ?? r.binding_workspace_revision ?? undefined), revision_binding: revisionConflict(r) ? 'REVISION_CONFLICT' : r.binding_workspace_revision ? 'EXACT_BINDING' : 'NONE', representation_revision: r.representation_revision ?? undefined, relative_path: r.relative_path, symbol: r.symbol, kind: r.kind,
+      workspace_revision: revisionConflict(r) ? undefined : (r.binding_workspace_revision ?? undefined), revision_binding: revisionConflict(r) ? 'REVISION_CONFLICT' : r.binding_workspace_revision ? 'EXACT_BINDING' : 'NONE', representation_id: 'semantic_768', representation_revision: r.representation_revision ?? undefined, relative_path: r.relative_path, symbol: r.symbol, kind: r.kind,
       backend: 'postgres_pgvector', embedding_column: 'content_embedding_768', packet_binding: r.lineage_packet_key ? 'LINEAGE_PROVEN' : packetByRef.get(r.source_ref) ? 'SOURCE_REF_UNIQUE' : 'NONE', pgvector_rank: idx + 1 },
   }));
 }
@@ -633,7 +686,7 @@ async function postgresPgvectorSearch(
 async function postgresJoin(
   qdrantIds: string[],
   config: RetrievalConfig
-): Promise<Map<string, { candidateId: string; relative_path: string; symbol: string; kind: string }>> {
+): Promise<Map<string, CanonicalFusionBindingV1>> {
   if (qdrantIds.length === 0) return new Map();
   if (!config.postgres.password) {
     // No credential in source: an unconfigured join is an explicit failure, never a guess.
@@ -641,24 +694,65 @@ async function postgresJoin(
   }
   const pool = new Pool(config.postgres);
   try {
+    const admittedWorkspace = await readAdmittedWorkspaceRevision();
+    const client = await pool.connect();
+    let rows: any[] = [];
+    try {
+      await client.query('BEGIN READ ONLY');
+      const res = await client.query(
+        `SELECT c.id, c.qdrant_id, c.relative_path, c.symbol, c.kind, c.source_ref,
+                c.source_revision, c.workspace_revision, c.representation_revision,
+                l.packet_key AS lineage_packet_key, l.source_revision AS lineage_source_revision,
+                l.evidence_refs AS lineage_evidence_refs,
+                b.workspace_revision AS binding_workspace_revision, b.source_revision AS binding_source_revision,
+                count(*) OVER (PARTITION BY c.qdrant_id) AS qdrant_match_count
+           FROM public.codebase_chunk_index c
+           LEFT JOIN public.atlas_packet_chunk_lineage l
+             ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
+           LEFT JOIN public.atlas_workspace_source_bindings b
+             ON $2::text IS NOT NULL AND b.workspace_revision = $2
+            AND b.canonical_source_ref = c.source_ref AND b.content_digest = c.file_content_hash
+          WHERE c.qdrant_id = ANY($1::text[])`,
+        [qdrantIds.map((id) => String(id)), admittedWorkspace],
+      );
+      rows = res.rows as any[];
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
 
-    const res = await pool.query(
-      `SELECT id, qdrant_id, relative_path, symbol, kind
-         FROM codebase_chunk_index
-        WHERE qdrant_id = ANY($1::text[])
-        LIMIT 20`,
-      [qdrantIds.map((id) => String(id))]
-    );
-
-    const map = new Map<string, any>();
-    (res.rows || []).forEach((row) => {
-      map.set(String(row.qdrant_id), {
-        candidateId: String(row.id),
-        relative_path: row.relative_path,
-        symbol: row.symbol,
-        kind: row.kind
+    const map = new Map<string, CanonicalFusionBindingV1>();
+    for (const row of rows) {
+      const id = String(row.qdrant_id ?? '');
+      if (!id || Number(row.qdrant_match_count) !== 1) continue;
+      const conflict = revisionConflict(row);
+      const sourceRevision = conflict ? null : (row.source_revision ?? row.lineage_source_revision ?? row.binding_source_revision ?? null);
+      const workspaceRevision = conflict ? null : (row.binding_workspace_revision ?? null);
+      const packetKey = row.lineage_packet_key ?? null;
+      const fusionIdentity = buildCanonicalFusionIdentityV1({
+        candidateId: String(row.id), packetKey, sourceRef: row.source_ref,
+        sourceRevision, workspaceRevision, representationRevision: row.representation_revision,
+        revisionBinding: conflict ? 'REVISION_CONFLICT' : row.binding_workspace_revision ? 'EXACT_BINDING' : 'NONE',
       });
-    });
+      const binding: CanonicalFusionBindingV1 = {
+        candidateId: String(row.id), qdrantPointId: id,
+        relative_path: String(row.relative_path ?? ''), symbol: String(row.symbol ?? ''), kind: String(row.kind ?? ''),
+        packetKey: typeof packetKey === 'string' ? packetKey : null,
+        sourceRef: typeof row.source_ref === 'string' ? row.source_ref : null,
+        sourceRevision: typeof sourceRevision === 'string' ? sourceRevision : null,
+        workspaceRevision: typeof workspaceRevision === 'string' ? workspaceRevision : null,
+        representationRevision: row.representation_revision == null ? null : String(row.representation_revision),
+        evidenceRefs: Array.isArray(row.lineage_evidence_refs) ? row.lineage_evidence_refs.map(String) : null,
+        revisionBinding: conflict ? 'REVISION_CONFLICT' : row.binding_workspace_revision ? 'EXACT_BINDING' : 'NONE',
+        packetBinding: row.lineage_packet_key ? 'LINEAGE_PROVEN' : 'NONE',
+        ...(fusionIdentity ? { fusionIdentity } : {}),
+      };
+      map.set(id, binding);
+      map.set(binding.candidateId, binding);
+    }
     return map;
   } catch (err) {
     console.error('Postgres join failed:', err);
@@ -679,94 +773,53 @@ function laneContribution(rank: number, laneWeight: number): number {
 
 function buildRrfLaneMap(
   qdrantHits: Array<{ id: string; score: number; payload: any }>,
-  turboVecHits: Array<{ id: string; score: number; rank: number }>,
+  turboVecHits: Array<{ id: string; score: number; rank: number; cluster?: number; identity?: TurboVecCandidateIdentity }>,
   rgLexicalHits: Array<{ id: string; file: string; line: number; score: number; rank: number }>,
+  postgresMap: Map<string, CanonicalFusionBindingV1>,
 ): Map<string, Array<{ id: string; rrfContribution: number; rank: number; metadata?: Record<string, unknown>; text?: string }>> {
-  const laneMap = new Map<string, Array<{ id: string; rrfContribution: number; rank: number; metadata?: Record<string, unknown>; text?: string }>>();
+  const laneMap = new Map<string, Array<{
+    id: string;
+    rrfContribution: number;
+    rank: number;
+    metadata?: Record<string, unknown>;
+    text?: string;
+    logicalLane: string;
+    executorId: string;
+  }>>();
 
-  // RF6: qdrant_dense and turbovec are two executors of one logical `semantic` lane.
-  // Keep the stronger single contribution per candidate ID and retain both physical
-  // executors in `metadata.executors` as provenance (never double-vote).
-  const semanticById = new Map<
-    string,
-    {
-      id: string;
-      rrfContribution: number;
-      rank: number;
-      metadata: Record<string, unknown>;
-      text?: string;
-      executors: string[];
-    }
-  >();
-
-  qdrantHits.forEach((hit, idx) => {
+  const denseHits = qdrantHits.map((hit, idx) => {
     const rank = idx + 1;
-    const contrib = laneContribution(rank, RRF_LANE_WEIGHTS.dense_vector);
-    const existing = semanticById.get(hit.id);
-    if (!existing) {
-      semanticById.set(hit.id, {
-        id: hit.id,
-        rank,
-        rrfContribution: contrib,
-        metadata: {
-          source: 'qdrant_dense',
-          score: hit.score,
-          payload: hit.payload,
-          executors: ['qdrant_dense'],
-        },
-        text: hit.payload?.relative_path ?? hit.payload?.source_ref ?? hit.id,
-        executors: ['qdrant_dense'],
-      });
-    } else if (contrib > existing.rrfContribution) {
-      existing.rank = rank;
-      existing.rrfContribution = contrib;
-      existing.metadata = {
-        ...existing.metadata,
-        source: 'qdrant_dense',
-        score: hit.score,
-        payload: hit.payload,
-        executors: existing.executors,
-      };
-      existing.text = hit.payload?.relative_path ?? hit.payload?.source_ref ?? hit.id;
-    }
+    return {
+      id: hit.id,
+      rank,
+      rrfContribution: laneContribution(rank, RRF_LANE_WEIGHTS.dense_vector),
+      logicalLane: 'semantic',
+      executorId: 'qdrant_dense',
+      ...(postgresMap.get(hit.id)?.fusionIdentity ? { identityEnvelope: postgresMap.get(hit.id)!.fusionIdentity } : {}),
+      metadata: { source: 'qdrant_dense', score: hit.score, payload: hit.payload },
+      text: hit.payload?.relative_path ?? hit.payload?.source_ref ?? hit.id,
+    };
   });
 
-  for (const hit of turboVecHits) {
-    const contrib = laneContribution(hit.rank, RRF_LANE_WEIGHTS.turbovec);
-    const existing = semanticById.get(hit.id);
-    if (!existing) {
-      semanticById.set(hit.id, {
-        id: hit.id,
-        rank: hit.rank,
-        rrfContribution: contrib,
-        metadata: {
-          source: 'turbovec',
-          score: hit.score,
-          executors: ['turbovec'],
-        },
-        executors: ['turbovec'],
-      });
-    } else {
-      if (!existing.executors.includes('turbovec')) {
-        existing.executors.push('turbovec');
-      }
-      if (contrib > existing.rrfContribution) {
-        existing.rank = hit.rank;
-        existing.rrfContribution = contrib;
-        existing.metadata = {
-          ...existing.metadata,
-          source: 'turbovec',
-          score: hit.score,
-        };
-      }
-      existing.metadata.executors = [...existing.executors];
-    }
-  }
+  const turboHits = turboVecHits.map((hit) => ({
+    id: hit.id,
+    rank: hit.rank,
+    rrfContribution: laneContribution(hit.rank, RRF_LANE_WEIGHTS.turbovec),
+    logicalLane: 'semantic',
+    executorId: 'turbovec',
+    ...(postgresMap.get(hit.id)?.fusionIdentity ? { identityEnvelope: postgresMap.get(hit.id)!.fusionIdentity } : {}),
+    metadata: {
+      source: 'turbovec',
+      score: hit.score,
+      ...(hit.cluster !== undefined ? { cluster: hit.cluster } : {}),
+      ...(hit.identity ? { turboVecIdentity: hit.identity } : {}),
+    },
+  }));
 
-  laneMap.set(
-    'semantic',
-    [...semanticById.values()].map(({ executors: _executors, ...entry }) => entry)
-  );
+  // Keep executor streams separate here. combineRRFLanes can collapse them only when
+  // both carry the same complete revision-qualified identity envelope.
+  laneMap.set('qdrant_dense', denseHits);
+  laneMap.set('turbovec', turboHits);
 
   laneMap.set(
     'lexical',
@@ -774,6 +827,8 @@ function buildRrfLaneMap(
       id: hit.id,
       rank: hit.rank,
       rrfContribution: laneContribution(hit.rank, RRF_LANE_WEIGHTS.lexical),
+      logicalLane: 'lexical',
+      executorId: 'rg_pool',
       metadata: { source: 'rg_pool', score: hit.score, file: hit.file, line: hit.line },
       text: `${hit.file}:${hit.line}`
     }))
@@ -784,46 +839,50 @@ function buildRrfLaneMap(
 
 export function rankCandidates(
   qdrantHits: Array<{ id: string; score: number; payload: any }>,
-  turboVecHits: Array<{ id: string; score: number; rank: number }>,
+  turboVecHits: Array<{ id: string; score: number; rank: number; cluster?: number; identity?: TurboVecCandidateIdentity }>,
   rgLexicalHits: Array<{ id: string; file: string; line: number; score: number; rank: number }>,
   postgresMap: Map<string, any>,
   resultLimit = 10,
 ): RankedCandidate[] {
-  const combined = combineRRFLanes(buildRrfLaneMap(qdrantHits, turboVecHits, rgLexicalHits));
+  const combined = combineRRFLanes(buildRrfLaneMap(qdrantHits, turboVecHits, rgLexicalHits, postgresMap as Map<string, CanonicalFusionBindingV1>));
   const qdrantById = new Map(qdrantHits.map((hit) => [hit.id, hit]));
   const qdrantRankById = new Map(qdrantHits.map((hit, index) => [hit.id, index + 1]));
   const turboVecRankById = new Map(turboVecHits.map((hit) => [hit.id, hit.rank]));
 
   return combined
     .map((result) => {
-      const pgData = postgresMap.get(result.id) || {
-        candidateId: null,
-        relative_path: 'N/A',
-        symbol: 'N/A',
-        kind: 'N/A'
-      };
-      const qdrant = qdrantById.get(result.id);
+      const localId = result.sourceId ?? result.id;
+      const pgData = postgresMap.get(localId) ?? (result.identityEnvelope ? postgresMap.get(result.identityEnvelope.canonicalId) : undefined);
+      const qdrantId = result.executorId === 'qdrant_dense' ? localId : pgData?.qdrantPointId;
+      const qdrant = qdrantId == null ? undefined : qdrantById.get(String(qdrantId));
       const payload = qdrant?.payload ?? {};
-      const packetKey = typeof payload.packet_key === 'string' && payload.packet_key.length > 0
-        ? payload.packet_key
-        : typeof payload.packetKey === 'string' && payload.packetKey.length > 0
-          ? payload.packetKey
-          : undefined;
-      const sourceRef = typeof payload.source_ref === 'string' && payload.source_ref.length > 0
-        ? payload.source_ref
-        : typeof payload.sourceRef === 'string' && payload.sourceRef.length > 0
-          ? payload.sourceRef
-          : undefined;
-      const sourceRevision = typeof payload.source_revision === 'string' && payload.source_revision.length > 0
-        ? payload.source_revision
-        : typeof payload.sourceRevision === 'string' && payload.sourceRevision.length > 0
-          ? payload.sourceRevision
-          : undefined;
-      const workspaceRevision = typeof payload.workspace_revision === 'string' && payload.workspace_revision.length > 0
-        ? payload.workspace_revision
-        : typeof payload.workspaceRevision === 'string' && payload.workspaceRevision.length > 0
-          ? payload.workspaceRevision
-          : undefined;
+      const metadataFile = typeof result.metadata?.file === 'string' ? result.metadata.file : undefined;
+      const metadataSymbol = typeof result.metadata?.symbol === 'string' ? result.metadata.symbol : undefined;
+      const metadataKind = typeof result.metadata?.kind === 'string' ? result.metadata.kind : undefined;
+      const turboVecIdentity = result.executorId === 'turbovec' && result.metadata?.turboVecIdentity &&
+        typeof result.metadata.turboVecIdentity === 'object'
+        ? result.metadata.turboVecIdentity as TurboVecCandidateIdentity
+        : undefined;
+      const packetKey = result.identityEnvelope
+        ? (result.identityEnvelope.packetKey ?? undefined)
+        : (typeof payload.packet_key === 'string' && payload.packet_key.length > 0
+          ? payload.packet_key
+          : typeof payload.packetKey === 'string' && payload.packetKey.length > 0 ? payload.packetKey : undefined);
+      const sourceRef = result.identityEnvelope
+        ? result.identityEnvelope.sourceRef
+        : (typeof payload.source_ref === 'string' && payload.source_ref.length > 0
+          ? payload.source_ref
+          : typeof payload.sourceRef === 'string' && payload.sourceRef.length > 0 ? payload.sourceRef : undefined);
+      const sourceRevision = result.identityEnvelope
+        ? result.identityEnvelope.sourceRevision
+        : (typeof payload.source_revision === 'string' && payload.source_revision.length > 0
+          ? payload.source_revision
+          : typeof payload.sourceRevision === 'string' && payload.sourceRevision.length > 0 ? payload.sourceRevision : undefined);
+      const workspaceRevision = result.identityEnvelope
+        ? result.identityEnvelope.workspaceRevision
+        : (typeof payload.workspace_revision === 'string' && payload.workspace_revision.length > 0
+          ? payload.workspace_revision
+          : typeof payload.workspaceRevision === 'string' && payload.workspaceRevision.length > 0 ? payload.workspaceRevision : undefined);
       const symbolVersionId = typeof payload.symbol_version_id === 'string' && payload.symbol_version_id.length > 0
         ? payload.symbol_version_id
         : typeof payload.symbolVersionId === 'string' && payload.symbolVersionId.length > 0
@@ -831,11 +890,11 @@ export function rankCandidates(
           : null;
       const missingFields = (['packetKey', 'sourceRef', 'sourceRevision', 'workspaceRevision'] as const)
         .filter(field => ({ packetKey, sourceRef, sourceRevision, workspaceRevision }[field] == null));
-      const fromPostgres = payload.backend === 'postgres_pgvector';
-      const qdrantPointId = fromPostgres ? null : (qdrant?.id ?? null);
-      const candidateId = typeof pgData.candidateId === 'string' && pgData.candidateId.length > 0
+      const fromPostgres = Boolean(result.identityEnvelope);
+      const qdrantPointId = pgData?.qdrantPointId ?? (payload.backend === 'postgres_pgvector' ? null : (qdrant?.id ?? null));
+      const candidateId = result.identityEnvelope?.canonicalId ?? (typeof pgData?.candidateId === 'string' && pgData.candidateId.length > 0
         ? pgData.candidateId
-        : null;
+        : null);
       const identity: CandidateIdentityV1 = {
         candidateId,
         qdrantPointId,
@@ -844,32 +903,42 @@ export function rankCandidates(
         sourceRevision: sourceRevision ?? null,
         workspaceRevision: workspaceRevision ?? null,
         symbolVersionId,
-        evidenceRefs: Array.isArray(payload.evidence_refs) ? payload.evidence_refs : null,
-        packetBinding: fromPostgres ? (payload.packet_binding ?? 'NONE') : undefined,
-        revisionBinding: fromPostgres ? (payload.revision_binding ?? 'NONE') : undefined,
+        evidenceRefs: pgData?.evidenceRefs ?? (Array.isArray(payload.evidence_refs) ? payload.evidence_refs : null),
+        packetBinding: fromPostgres ? (pgData?.packetBinding ?? payload.packet_binding ?? 'NONE') : undefined,
+        revisionBinding: fromPostgres ? (pgData?.revisionBinding ?? payload.revision_binding ?? 'NONE') : undefined,
         identitySource: fromPostgres ? 'POSTGRES_CANONICAL_V1' : qdrant ? 'QDRANT_PAYLOAD_V1' : 'NOT_AVAILABLE',
         missingFields,
       };
       const breakdown = new Map(result.rrfBreakdown.map((item) => [item.lane, item.contribution]));
 
       return {
-        id: result.id,
+        id: result.identityEnvelope?.canonicalId ?? result.id,
         identity,
         ...(candidateId ? { candidateId } : {}),
-        qdrantPointId: qdrantPointId ?? result.id,
+        ...(turboVecIdentity ? {
+          executorProvenance: {
+            executor: 'turbovec' as const,
+            authority: 'PROPOSAL_ONLY' as const,
+            fusionEligibility: 'UNQUALIFIED' as const,
+            identity: turboVecIdentity,
+          },
+        } : {}),
+        qdrantPointId,
         packetKey,
         sourceRef,
         sourceRevision,
         workspaceRevision,
         score: result.finalScore,
-        path: pgData.relative_path,
-        symbol: pgData.symbol,
-        kind: pgData.kind,
+        path: pgData?.relative_path ?? metadataFile ?? 'N/A',
+        symbol: pgData?.symbol ?? metadataSymbol ?? 'N/A',
+        kind: pgData?.kind ?? metadataKind ?? 'N/A',
         rg_matches: breakdown.has('lexical') ? 1 : 0,
         ranks: {
-          qdrant_dense: qdrantRankById.get(result.id),
-          turbovec: turboVecRankById.get(result.id),
-          rg_lexical: breakdown.get('lexical')
+          qdrant_dense: qdrant ? qdrantRankById.get(String(qdrantId)) : undefined,
+          turbovec: result.identityEnvelope
+            ? turboVecRankById.get(result.identityEnvelope.canonicalId)
+            : (result.executorId === 'turbovec' ? turboVecRankById.get(localId) : undefined),
+          rg_lexical: result.executorId === 'rg_pool' ? breakdown.get('lexical') : undefined
         }
       } satisfies RankedCandidate;
     })
@@ -1074,11 +1143,41 @@ export async function executeUnifiedRetrieval(
     let qdrantHits: Array<{ id: string; score: number; payload: any }> = [];
     // Semantic executor (same lane, one vote): Postgres pgvector by default because Qdrant projection is not finished; UNIFIED_SEMANTIC_EXECUTOR=qdrant restores the Qdrant/Rust path.
     const semanticExecutor = process.env.UNIFIED_SEMANTIC_EXECUTOR === 'qdrant' ? 'qdrant' : 'postgres_pgvector';
-    const pgMap = new Map<string, { candidateId: string; relative_path: string; symbol: string; kind: string }>();
+    const pgMap = new Map<string, CanonicalFusionBindingV1>();
     if (queryVectors && embedding && semanticExecutor === 'postgres_pgvector') {
       try {
         qdrantHits = await postgresPgvectorSearch(embedding, config, request.filters, retrievalLimit);
-        for (const h of qdrantHits) pgMap.set(h.id, { candidateId: h.id, relative_path: h.payload.relative_path, symbol: h.payload.symbol, kind: h.payload.kind });
+        for (const h of qdrantHits) {
+          const payload = h.payload;
+          const candidateId = typeof payload.candidate_id === 'string' ? payload.candidate_id : h.id;
+          const fusionIdentity = buildCanonicalFusionIdentityV1({
+            candidateId,
+            packetKey: payload.packet_key,
+            sourceRef: payload.source_ref,
+            sourceRevision: payload.source_revision,
+            workspaceRevision: payload.workspace_revision,
+            representationRevision: payload.representation_revision,
+            revisionBinding: payload.revision_binding,
+          });
+          const binding: CanonicalFusionBindingV1 = {
+            candidateId,
+            qdrantPointId: null,
+            relative_path: String(payload.relative_path ?? ''),
+            symbol: String(payload.symbol ?? ''),
+            kind: String(payload.kind ?? ''),
+            packetKey: typeof payload.packet_key === 'string' ? payload.packet_key : null,
+            sourceRef: typeof payload.source_ref === 'string' ? payload.source_ref : null,
+            sourceRevision: typeof payload.source_revision === 'string' ? payload.source_revision : null,
+            workspaceRevision: typeof payload.workspace_revision === 'string' ? payload.workspace_revision : null,
+            representationRevision: payload.representation_revision == null ? null : String(payload.representation_revision),
+            evidenceRefs: Array.isArray(payload.evidence_refs) ? payload.evidence_refs.map(String) : null,
+            revisionBinding: payload.revision_binding === 'EXACT_BINDING' ? 'EXACT_BINDING' : payload.revision_binding === 'REVISION_CONFLICT' ? 'REVISION_CONFLICT' : 'NONE',
+            packetBinding: payload.packet_binding === 'LINEAGE_PROVEN' ? 'LINEAGE_PROVEN' : payload.packet_binding === 'SOURCE_REF_UNIQUE' ? 'SOURCE_REF_UNIQUE' : 'NONE',
+            ...(fusionIdentity ? { fusionIdentity } : {}),
+          };
+          pgMap.set(h.id, binding);
+          pgMap.set(candidateId, binding);
+        }
         semanticLane = { status: 'OK', executor: 'postgres_pgvector', note: PGVECTOR_EXECUTOR_CAVEAT };
         stages.push('postgres_pgvector_search');
       } catch (err) {

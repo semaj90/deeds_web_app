@@ -38,7 +38,7 @@ describe('TaskScopedProposalReviewPanel', () => {
 			retrieval: {
 				hits: [{
 					id: 'chunk:1', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'b'.repeat(64)}`,
-					startByte: 12, endByte: 35, text: 'const verified = true;\n',
+					startByte: 12, endByte: 90, text: 'const qualified source readback = true;\n<img src=x onerror=alert(1)>',
 					spanChecksum: `sha256:${'c'.repeat(64)}`, score: 0.02, rank: 1, lanes: ['bm25'],
 				}],
 				qualifiedLanes: ['bm25'], degradedLanes: ['eg2', 'graph_snapshot'],
@@ -49,7 +49,7 @@ describe('TaskScopedProposalReviewPanel', () => {
 			writesPerformed: false,
 		}), { status: 200, headers: { 'content-type': 'application/json' } }));
 		vi.stubGlobal('fetch', fetchMock);
-		render(TaskScopedProposalReviewPanel);
+		const { container } = render(TaskScopedProposalReviewPanel);
 		await fillRequest();
 		await fireEvent.click(screen.getByRole('button', { name: 'Review task evidence' }));
 
@@ -64,7 +64,11 @@ describe('TaskScopedProposalReviewPanel', () => {
 			}),
 		}));
 		expect(screen.getByText('src/example.ts')).toBeTruthy();
-		expect(screen.getByText('const verified = true;')).toBeTruthy();
+		const evidence = container.querySelector('article.evidence');
+		expect(evidence?.textContent).toContain('const qualified source readback = true;');
+		expect([...evidence!.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['qualified', 'source', 'readback']);
+		expect(evidence!.querySelector('img')).toBeNull();
+		expect(evidence!.textContent).toContain('<img src=x onerror=alert(1)>');
 		expect(screen.getByText(/span sha256:/)).toBeTruthy();
 		expect(screen.getByText(/Dispatch: disabled · Completion: disabled/)).toBeTruthy();
 	});

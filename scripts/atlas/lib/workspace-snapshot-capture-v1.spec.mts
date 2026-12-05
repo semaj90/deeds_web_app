@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, symlinkSync, realpathSync, lstatSync, mkdtempSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { captureStableSnapshot, createSymlinkProbeV1, createDigestCacheContext, hash, observeSnapshot, loadDigestCache, saveDigestCache, validateSnapshot } from './workspace-snapshot-capture-v1.mts';
-import { materializeWorkspaceRevisionOriginV1 } from '../../../sveltekit-frontend/src/lib/server/atlas/indexing/workspace-revision-origin-runtime-v1.js';
+import { DEFAULT_SOURCE_EXTENSIONS, materializeWorkspaceRevisionOriginV1 } from '../../../sveltekit-frontend/src/lib/server/atlas/indexing/workspace-revision-origin-runtime-v1.js';
 import type { WorkspaceDigestCacheV1 } from '../../../sveltekit-frontend/src/lib/server/atlas/indexing/workspace-revision-origin-runtime-v1.js';
 import { buildIncrementalWorkspaceSourceInventoryV1 } from './incremental-workspace-source-inventory-v1.mjs';
 import { collectRepositorySourceGitDeltaV1 } from './workspace-source-git-delta-v1.mjs';
@@ -116,6 +116,29 @@ test('source owner hashes caller-supplied bytes and rejects byte-length drift', 
     });
     assert.deepEqual(rejected.bindings.map((row) => row.sourceRef), ['a.ts']);
     assert.deepEqual(rejected.skipped, [{ sourceRef: 'b.md', reason: 'SOURCE_BYTES_CHANGED_DURING_OBSERVATION' }]);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('an explicit OKF plan allowlist includes ignored HTML and ontology files with exact byte readback', () => {
+  const root = makeRepo();
+  try {
+    writeFileSync(path.join(root, '.gitignore'), '.tmp/\n.okf/\n');
+    mkdirSync(path.join(root, '.okf'), { recursive: true });
+    writeFileSync(path.join(root, '.okf', 'guide.html'), '<h1>Revision-bound docs</h1>\n');
+    writeFileSync(path.join(root, '.okf', 'terms.obo'), '[Term]\nid: ATLAS:1\n');
+    writeFileSync(path.join(root, '.okf', 'not-in-plan.md'), '# excluded\n');
+    const include = ['.okf/guide.html', '.okf/terms.obo'];
+    const extensions = new Set([...DEFAULT_SOURCE_EXTENSIONS, '.html', '.obo']);
+    const snapshot = captureStableSnapshot(root, 'ws-test', {
+      includeIgnoredSourceRefs: include,
+      sourceExtensions: extensions,
+    });
+    const refs = snapshot.sources.map((row: any) => row.sourceRef);
+    assert.ok(refs.includes('.okf/guide.html'));
+    assert.ok(refs.includes('.okf/terms.obo'));
+    assert.ok(!refs.includes('.okf/not-in-plan.md'));
+    assert.equal(snapshot.status, 'CAPTURE_VERIFIED_REQUIRES_PROCESSING_READBACK');
+    assert.equal(validateSnapshot(snapshot, { sourceReadRoot: root }).status, 'SNAPSHOT_BYTES_READBACK_PROVEN');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

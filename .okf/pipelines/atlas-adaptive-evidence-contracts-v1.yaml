@@ -1,0 +1,44 @@
+schema: atlas.adaptive-evidence-contracts.v1
+status: proposal_contract
+authority:
+  canonical_authority: false
+  canonical_writes: false
+  production_dispatch: false
+  model_training: false
+owners:
+  runtime_schema: sveltekit-frontend/src/lib/server/atlas/agentic/contracts/atlas-adaptive-evidence-contracts-v1.ts
+  context_manifest: sveltekit-frontend/src/lib/server/atlas/graph/context-manifest-v2.ts
+  proposal_batch_builder: scripts/atlas/build-openspec-okf-evidence-proposals-v1.mjs
+  feature_identity: sveltekit-frontend/drizzle/manual/20261021_feature_identity_v2.sql
+  source_feature_registry: sveltekit-frontend/src/lib/server/db/schema/atlas-feature-identity.ts
+contracts:
+  gap_ledger:
+    schema: atlas.gap-ledger-entry.v1
+    rule: Preserve typed disposition, nullable value, and disposition-specific availability mask; never impute missing evidence as numeric zero.
+    dispositions:
+      MISSING_CANONICAL_SOURCE: { chunk: 0, eg2: 0, action: QUEUE_SOURCE_INGESTION }
+      SOURCE_CONTENT_CHANGED: { chunk: 0, eg2: 0, action: INVALIDATE_AND_RECHUNK_DELTA }
+      MISSING_EG2_REPRESENTATION: { chunk: 1, eg2: 0, action: QUEUE_EG2_BACKFILL }
+      UNRESOLVED_CANONICAL_SYMBOL: { canonical: 0, action: KEEP_ADVISORY }
+      MISSING_FEATURE_ID: { canonical: 0, action: KEEP_ADVISORY }
+      ADVISORY_PENDING_REVIEW: { promoted: 0, action: REQUIRE_REVIEW_RECEIPT }
+      TASK_APPLIED_NOT_PROMOTED_REQUIRES_REVIEW: { promoted: 0, action: REQUIRE_REVIEW_RECEIPT }
+  multi_document_ace:
+    schema: atlas.multi-document-ace-proposal.v1
+    rule: Keep canonical evidence separate from advisory corpus/taxonomy candidates; selected excerpts are byte-bound and token-budgeted; output is only input to existing ContextManifestV2 admission.
+    lineage: Require workboard, .okf plan, source manifest, source revision, content checksum, and exact byte spans.
+    vocabularies: [classifier_12, product_taxonomy_21, feature_registry_189, okf_topics]
+    current_wiring: The read-only proposal builder emits byte-rechecked advisory excerpts, a typed gap ledger, and a proposal ContextManifestV2 reference; it does not create canonical evidence or call the model.
+  contextual_routing_and_hidden_state:
+    routing_features: 16
+    lanes: [lexical, eg2, ast, okf, ppr, engram]
+    all_lanes_unavailable: ABSTAIN_NO_AVAILABLE_LANES
+    baseline: Reuse the deterministic intent controller; zero unqueried lanes and renormalize over actually available retrieval lanes.
+    hidden_state_challenger: { input_dimensions: 4096, output_dimensions: 64, modifies_145d_abi: false, persists_raw_hidden_state: false }
+    learning: Offline only; require independently verified outcome receipt.
+  feature_registry_governance:
+    schema: atlas.feature-vocabulary-crosswalk-candidate.v1
+    database_owner: atlas_feature_concepts_and_revisioned_crosswalk
+    rule: Keep classifier, product taxonomy, feature registry, and .okf topic vocabularies distinct; canonical feature IDs require a reviewed crosswalk receipt.
+    ddl: Existing migration owner only; no parallel registry tables or implicit advisory promotion.
+    current_change: Contract-only; migration not applied and canonical rows not written.

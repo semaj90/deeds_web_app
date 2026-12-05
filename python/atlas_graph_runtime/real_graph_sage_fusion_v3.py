@@ -304,11 +304,16 @@ def _build_norm_adj_csr(
             cols.append(j)
             vals.append(w)
         crow.append(len(cols))
+    if crow[0] != 0 or crow[-1] != len(cols) or len(cols) != len(vals):
+        raise ValueError("INVALID_GRAPHSAGE_CSR_OFFSETS")
+    if any(not math.isfinite(w) or w < 0.0 for w in vals):
+        raise ValueError("INVALID_GRAPHSAGE_CSR_WEIGHTS")
     return torch.sparse_csr_tensor(
         torch.tensor(crow, dtype=torch.int64, device=device),
         torch.tensor(cols, dtype=torch.int64, device=device),
         torch.tensor(vals, dtype=torch.float32, device=device),
         size=(n_nodes, n_nodes),
+        check_invariants=True,
     )
 
 

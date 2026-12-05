@@ -8,6 +8,7 @@ import {
 	parseOpenSpecTaskFileV1,
 	resolveCurrentAdmittedWorkspaceV1,
 	resolveWorkboardTaskBindingV1,
+	classifyUnboundChecklistRowV1,
 } from './openspec-task-proposal-v1.mjs';
 
 test('OpenSpec parser preserves UTF-8 byte spans and routes missing IDs to review', () => {
@@ -29,6 +30,22 @@ test('OpenSpec parser preserves UTF-8 byte spans and routes missing IDs to revie
 	assert.equal(parsed.rows[1].explicitTaskId, null);
 });
 
+test('OpenSpec parser preserves in-progress and applied-not-promoted markers', () => {
+	const bytes = Buffer.from('- [~] [DOC-2] active work\n- [!] [DOC-3] applied but not promoted\n', 'utf8');
+	const parsed = parseOpenSpecTaskFileV1({ bytes, filePath: 'openspec/changes/example/tasks.md', changeId: 'example-change' });
+	assert.deepEqual(parsed.rows.map((row) => [row.checkboxMarker, row.taskMarkerDisposition]), [
+		['~', 'IN_PROGRESS'],
+		['!', 'APPLIED_NOT_PROMOTED'],
+	]);
+	assert.equal(parsed.reviewQueue.length, 0);
+});
+
+test('an unbound applied-not-promoted marker is review-only, never an open-task identity', () => {
+	assert.equal(classifyUnboundChecklistRowV1({ checkboxMarker: '!', matchingWorkboardRows: 0 }), 'TASK_APPLIED_NOT_PROMOTED_REQUIRES_REVIEW');
+	assert.equal(classifyUnboundChecklistRowV1({ checkboxMarker: ' ', matchingWorkboardRows: 0 }), 'WORKBOARD_TASK_ROW_MISSING');
+	assert.equal(classifyUnboundChecklistRowV1({ checkboxMarker: '!', matchingWorkboardRows: 2 }), 'WORKBOARD_TASK_ROW_AMBIGUOUS');
+});
+
 test('workboard join supplies its existing stable identity for unkeyed ledger rows', () => {
 	const bytes = Buffer.from('- [ ] unkeyed task\n', 'utf8');
 	const fileSha256 = createHash('sha256').update(bytes).digest('hex');
@@ -42,6 +59,7 @@ test('workboard join supplies its existing stable identity for unkeyed ledger ro
 		}],
 	};
 	assert.equal(resolveWorkboardTaskBindingV1({ workboard, sourcePath: 'openspec/changes/example/tasks.md', lineNumber: 1, fileSha256 }).status, 'BOUND_TO_CURRENT_WORKBOARD_ROW');
+	assert.equal(resolveWorkboardTaskBindingV1({ workboard, sourcePath: 'openspec/changes/example/tasks.md', lineNumber: 2, fileSha256, checkboxMarker: '!' }).status, 'TASK_APPLIED_NOT_PROMOTED_REQUIRES_REVIEW');
 	assert.equal(resolveWorkboardTaskBindingV1({ workboard, sourcePath: 'openspec/changes/example/tasks.md', lineNumber: 1, fileSha256: '0'.repeat(64) }).status, 'WORKBOARD_SOURCE_HASH_MISMATCH');
 });
 

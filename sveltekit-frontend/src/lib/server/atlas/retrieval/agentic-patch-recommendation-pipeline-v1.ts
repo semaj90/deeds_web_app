@@ -141,6 +141,8 @@ export interface RankedPatchCandidateV1 {
 	combinedAdvisoryScore: number;
 	lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'>;
 	matchedSymbols: string[];
+	/** Advisory registry IDs; these do not establish canonical feature or task identity. */
+	matchedSymbolIds: string[];
 	matchedKeywords: string[];
 	matchedOboConceptIds: string[];
 	graphReachable: boolean;
@@ -341,6 +343,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			advisoryLanes: Set<'ast_lexical' | 'symbol'>;
 			evidenceSpan: { startByte: number; endByte: number };
 			symbols: Set<string>;
+		symbolIds: Set<string>;
 			symbolConceptIds: Set<string>;
 		}
 	>();
@@ -354,6 +357,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		sourceRevision: string,
 		span?: { startByte: number; endByte: number },
 		symbol?: string,
+		symbolId?: string,
 		conceptIds?: readonly string[],
 	) => {
 		const binding = sourceBindingByRef.get(sourceRef);
@@ -379,6 +383,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			entry.advisoryLanes.add('symbol');
 			entry.symbols.add(symbol);
 		}
+		if (symbolId) entry.symbolIds.add(symbolId);
 		if (conceptIds) {
 			for (const cid of conceptIds) entry.symbolConceptIds.add(cid);
 		}
@@ -407,6 +412,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			advisoryLanes: new Set(),
 			evidenceSpan: { startByte: hit.startByte, endByte: hit.endByte },
 			symbols: new Set(),
+			symbolIds: new Set(),
 			symbolConceptIds: new Set(),
 		});
 	}
@@ -415,7 +421,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		endByte: hit.endByte,
 	}));
 	symbolRecords.forEach((rec) =>
-		recordLaneHit(rec.source_ref, 'symbol', rec.source_revision, undefined, rec.symbol, rec.concept_ids),
+		recordLaneHit(rec.source_ref, 'symbol', rec.source_revision, undefined, rec.symbol, rec.symbol_id, rec.concept_ids),
 	);
 
 	// Stage 3: Bounded Neo4j / graph BFS or DFS expansion (advisory only; no extra retrieval vote)
@@ -474,6 +480,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			combinedAdvisoryScore,
 			lanes,
 			matchedSymbols: [...state.symbols].sort(),
+			matchedSymbolIds: [...state.symbolIds].sort(),
 			matchedKeywords,
 			matchedOboConceptIds,
 			graphReachable: graphDepth !== null,

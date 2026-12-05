@@ -1,4 +1,4 @@
-import { getLangfuse } from './langfuse.js';
+import { buildLangfuseSafeMetadataV1, getLangfuse } from './langfuse.js';
 
 export interface TraceKagRunParams {
   query: string;
@@ -16,33 +16,26 @@ export interface TraceKagRunParams {
   error?: any;
 }
 
-/**
- * Sanitizes an object to remove forbidden properties per the Zero Hidden Thoughts Policy:
- * hiddenThoughts, chainOfThought, kv_cache, tensor, cudaPointer.
- */
+export function buildKagLangfuseTraceMetadataV1(params: Pick<TraceKagRunParams,
+  'query' | 'selectedCards' | 'mcpCalls' | 'cacheHits' | 'bifrostModel' | 'error'>) {
+  return buildLangfuseSafeMetadataV1({
+    queryLength: Buffer.byteLength(params.query, 'utf8'),
+    cardsCount: params.selectedCards.length,
+    callCount: params.mcpCalls?.length ?? 0,
+    cacheHits: typeof params.cacheHits === 'number' ? params.cacheHits : undefined,
+    model: params.bifrostModel,
+    hasError: !!params.error,
+  });
+}
+
+/** Legacy export retained for callers; Langfuse receives only scalar telemetry fields. */
 export function sanitizeObject(val: any): any {
-  if (val === null || val === undefined) return val;
-  if (Array.isArray(val)) {
-    return val.map(sanitizeObject);
-  }
   if (val instanceof Error) {
     return {
-      message: val.message,
       name: val.name,
-      stack: val.stack,
     };
   }
-  if (typeof val === 'object') {
-    const cleaned: Record<string, any> = {};
-    for (const key of Object.keys(val)) {
-      if (['hiddenThoughts', 'chainOfThought', 'kv_cache', 'tensor', 'cudaPointer'].includes(key)) {
-        continue;
-      }
-      cleaned[key] = sanitizeObject(val[key]);
-    }
-    return cleaned;
-  }
-  return val;
+  return buildLangfuseSafeMetadataV1(val);
 }
 
 /**
@@ -55,9 +48,7 @@ export async function traceKagRun(params: TraceKagRunParams): Promise<void> {
   }
 
   const {
-    query,
     selectedCards,
-    toonHash,
     mcpCalls = [],
     cacheHits = 0,
     bifrostModel,
@@ -66,40 +57,32 @@ export async function traceKagRun(params: TraceKagRunParams): Promise<void> {
   } = params;
 
   try {
+    const safeMetadata = buildKagLangfuseTraceMetadataV1(params);
     const trace = langfuse.trace({
       name: 'kag-run',
-      input: query,
-      output: error ? undefined : output,
-      tags: ['kag-run', ...(toonHash ? [toonHash] : [])],
-      metadata: sanitizeObject({
-        toonHash,
-        cacheHits,
-        hasError: !!error,
-      }),
+      tags: ['kag-run'],
+      metadata: safeMetadata,
     });
 
     // Log the cards retrieval as a span
     const cardsSpan = trace.span({
       name: 'cards-retrieval',
-      input: query,
-      metadata: sanitizeObject({
-        selectedCards,
-      }),
+      metadata: { cardsCount: selectedCards.length },
     });
-    cardsSpan.end({
-      output: `Retrieved ${selectedCards.length} cards`,
-    });
+    cardsSpan.end({ metadata: { cardsCount: selectedCards.length } });
 
     // Log MCP tool calls as individual spans
     if (mcpCalls.length > 0) {
       for (const call of mcpCalls) {
         const mcpSpan = trace.span({
           name: `mcp:${call.tool}`,
-          input: sanitizeObject(call.input),
-          metadata: sanitizeObject(call.metadata),
+          metadata: buildLangfuseSafeMetadataV1({ toolName: call.tool, ...call.metadata }),
         });
         mcpSpan.end({
-          output: typeof call.output === 'string' ? call.output : JSON.stringify(sanitizeObject(call.output)),
+          metadata: buildLangfuseSafeMetadataV1({
+            outputLength: typeof call.output === 'string' ? call.output.length : undefined,
+            resultCount: Array.isArray(call.output) ? call.output.length : undefined,
+          }),
         });
       }
     }
@@ -109,19 +92,16 @@ export async function traceKagRun(params: TraceKagRunParams): Promise<void> {
       const gen = trace.generation({
         name: 'synthesis-generation',
         model: bifrostModel,
-        input: query,
-        metadata: sanitizeObject({
-          cacheHits,
-        }),
+        metadata: safeMetadata,
       });
       if (error) {
         gen.end({
-          statusMessage: error.message || String(error),
+          statusMessage: 'SYNTHESIS_FAILED',
           level: 'ERROR',
         });
       } else {
         gen.end({
-          output: output,
+          metadata: buildLangfuseSafeMetadataV1({ outputLength: output?.length }),
           level: 'DEFAULT',
         });
       }
@@ -129,10 +109,10 @@ export async function traceKagRun(params: TraceKagRunParams): Promise<void> {
       // If error occurred but no generation trace was started, log it as an error span
       const errorSpan = trace.span({
         name: 'execution-error',
-        input: error.message || String(error),
+        metadata: { errorName: typeof error?.name === 'string' ? error.name : 'Error' },
       });
       errorSpan.end({
-        statusMessage: error.message || String(error),
+        statusMessage: 'KAG_RUN_FAILED',
         level: 'ERROR',
       });
     }

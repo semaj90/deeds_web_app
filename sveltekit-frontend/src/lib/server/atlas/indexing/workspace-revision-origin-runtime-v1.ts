@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { deriveCodeSourceRevisionV1 } from '../identity/code-source-revision-v1.js';
@@ -13,7 +13,7 @@ import {
 
 export const WORKSPACE_REVISION_ORIGIN_RUNTIME_REVISION = 'atlas.workspace-revision-origin-runtime.2026-12-02.v2' as const;
 
-const DEFAULT_SOURCE_EXTENSIONS = new Set([
+export const DEFAULT_SOURCE_EXTENSIONS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.svelte',
   '.py', '.go', '.rs', '.java', '.kt', '.kts', '.cs',
   '.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp',
@@ -98,6 +98,8 @@ export function materializeWorkspaceRevisionOriginV1(input: {
   maxSourceBytes?: number;
   sourceExtensions?: ReadonlySet<string>;
   sourceRefs?: readonly string[];
+  /** Include only these explicit sourceRefs even when Git ignores them. */
+  includeIgnoredSourceRefs?: readonly string[];
   sourceBytesByRef?: ReadonlyMap<string, Uint8Array>;
   onProgress?: (progress: { completed: number; total: number; sourceRef: string }) => void;
   digestCache?: WorkspaceDigestCacheV1;
@@ -141,9 +143,19 @@ export function materializeWorkspaceRevisionOriginV1(input: {
   ]);
   const dirtyPaths = new Set(dirtyOutput.split('\0').filter(Boolean).map(normalizeSourceRef));
   const untrackedOutput = git(workspaceRoot, ['ls-files', '--others', '--exclude-standard', '-z']);
+  const explicitlyIncludedUntracked = (input.includeIgnoredSourceRefs ?? [])
+    .map(normalizeSourceRef)
+    .filter((sourceRef) => {
+      const absolute = path.resolve(workspaceRoot, sourceRef);
+      return !trackedAtHead.has(sourceRef)
+        && absolute !== workspaceRoot
+        && absolute.startsWith(`${workspaceRoot}${path.sep}`)
+        && existsSync(absolute);
+    });
   const gitChangedPaths = [...new Set([
     ...dirtyPaths,
     ...untrackedOutput.split('\0').filter(Boolean).map(normalizeSourceRef),
+    ...explicitlyIncludedUntracked,
   ])]
     // Generated receipts are excluded from the source manifest above. Keep them out of
     // the checksum-bearing dirty-path metadata too, otherwise writing the admission receipt
@@ -156,10 +168,12 @@ export function materializeWorkspaceRevisionOriginV1(input: {
   const currentOutput = git(workspaceRoot, [
     'ls-files', '--cached', '--others', '--exclude-standard', '-z', ...(requestedSourceRefs ? ['--', ...literalPathspecs] : []),
   ]);
-  const files = [...new Set(currentOutput
+  const listedFiles = currentOutput
     .split('\0')
     .filter(Boolean)
-    .map(normalizeSourceRef)
+    .map(normalizeSourceRef);
+  const explicitlyIncluded = (input.includeIgnoredSourceRefs ?? []).map(normalizeSourceRef);
+  const files = [...new Set([...listedFiles, ...explicitlyIncluded]
     .filter((sourceRef) => !isGeneratedSourceArtifact(sourceRef))
     .filter((sourceRef) => isSourceFile(sourceRef, extensions))
     .filter((sourceRef) => requestedSourceRefs === null || requestedSourceRefs.includes(sourceRef)))]

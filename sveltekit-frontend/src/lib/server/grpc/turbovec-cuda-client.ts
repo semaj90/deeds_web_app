@@ -48,6 +48,14 @@ export interface TurboVecCandidateIdentity {
   sourceRevision?: string | null;
   workspaceRevision?: string | null;
   namespace?: string | null;
+  canonicalChunkId?: string | null;
+  sourceId?: string | null;
+  representationId?: string | null;
+  representationRevision?: number | null;
+  modelRevision?: string | null;
+  inputSha256?: string | null;
+  indexGenerationId?: string | null;
+  ordinalMapChecksum?: string | null;
 }
 
 export interface TurboVecGrpcSearchResponse {

@@ -1,6 +1,6 @@
 {
   "schema": "atlas.patch-tournament-worktree-fixture.v1",
-  "generatedAt": "2026-11-26T06:33:38.431Z",
+  "generatedAt": "2026-12-04T19:30:02.297Z",
   "mode": "FIXTURE_ISOLATED_WORKTREE_EXECUTION",
   "status": "FIXTURE_EXECUTION_PROVEN",
   "proofLevel": "FIXTURE_PROVEN",
@@ -9,16 +9,16 @@
   "canonicalWrites": false,
   "autoApply": false,
   "training": false,
-  "baseRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+  "baseRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
   "candidateCount": 3,
   "candidateExecution": [
     {
       "candidateId": "candidate-a",
       "runId": "fixture-run-candidate-a",
-      "sourceRevision": "git:3c8df4913a491bd7b2e90f374d3147b5105542d6",
+      "sourceRevision": "git:f0ba19609a735b77fa91c4dbadbe893779769898",
       "patchDigest": "sha256:2aedfe7c8f9fc1e46243b62c3d715de3373913a262ca452913a0e1209556ae9a",
       "branchName": "fixture/candidate-a",
-      "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-a",
+      "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-a",
       "patchSummary": "minimal syntax repair",
       "compileError": "fixture-syntax-error",
       "touchedFiles": [
@@ -47,8 +47,8 @@
       ],
       "riskSignals": [],
       "readback": {
-        "beforeRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
-        "afterRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+        "beforeRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
+        "afterRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
         "baseRevisionMatch": true,
         "beforeSourceHash": "bd186eff37ea15f0f0fd14fff794fe5021bbafc845e1ca26a70aa7127d620e28",
         "changedFiles": [
@@ -65,10 +65,10 @@
     {
       "candidateId": "candidate-b",
       "runId": "fixture-run-candidate-b",
-      "sourceRevision": "git:3c8df4913a491bd7b2e90f374d3147b5105542d6",
+      "sourceRevision": "git:f0ba19609a735b77fa91c4dbadbe893779769898",
       "patchDigest": "sha256:30ea1cf8c4fee2dac87f953193e1546da88cc7afd22815e1f5eb5ab5798229a8",
       "branchName": "fixture/candidate-b",
-      "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-b",
+      "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-b",
       "patchSummary": "broader syntax repair with extra file",
       "compileError": "fixture-syntax-error",
       "touchedFiles": [
@@ -100,8 +100,8 @@
         "broader-scope"
       ],
       "readback": {
-        "beforeRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
-        "afterRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+        "beforeRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
+        "afterRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
         "baseRevisionMatch": true,
         "beforeSourceHash": "bd186eff37ea15f0f0fd14fff794fe5021bbafc845e1ca26a70aa7127d620e28",
         "changedFiles": [
@@ -119,10 +119,10 @@
     {
       "candidateId": "candidate-c",
       "runId": "fixture-run-candidate-c",
-      "sourceRevision": "git:3c8df4913a491bd7b2e90f374d3147b5105542d6",
+      "sourceRevision": "git:f0ba19609a735b77fa91c4dbadbe893779769898",
       "patchDigest": "sha256:78c7a1b35dd04fdaf912990ab38c665a4071cc944a6289c4d353b87435b9ea9c",
       "branchName": "fixture/candidate-c",
-      "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c",
+      "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c",
       "patchSummary": "non-repairing candidate",
       "compileError": "fixture-syntax-error",
       "touchedFiles": [
@@ -152,8 +152,8 @@
         "syntax-failure"
       ],
       "readback": {
-        "beforeRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
-        "afterRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+        "beforeRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
+        "afterRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
         "baseRevisionMatch": true,
         "beforeSourceHash": "bd186eff37ea15f0f0fd14fff794fe5021bbafc845e1ca26a70aa7127d620e28",
         "changedFiles": [],
@@ -161,13 +161,13 @@
         "noOp": true
       },
       "diagnostics": {
-        "static": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at checkSyntax (node:internal/main/check_syntax:78:3)\r\n\r\nNode.js v22.23.3",
-        "focused": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at Module._compile (node:internal/modules/cjs/loader:1755:20)\r\n    at Object..js (node:internal/modules/cjs/loader:1913:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1505:32)\r\n    at Function._load (node:internal/modules/cjs/loader:1309:12)\r\n    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)\r\n    at Module.require (node:internal/modules/cjs/loader:1527:12)\r\n    at require (node:internal/modules/helpers:147:16)\r\n    at Object.<anonymous> (C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c\\fixture-test.cjs:1:19)\r\n    at Module._compile (node:internal/modules/cjs/loader:1781:14)\r\n\r\nNode.js v22.23.3"
+        "static": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at checkSyntax (node:internal/main/check_syntax:78:3)\r\n\r\nNode.js v22.23.3",
+        "focused": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at Module._compile (node:internal/modules/cjs/loader:1755:20)\r\n    at Object..js (node:internal/modules/cjs/loader:1913:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1505:32)\r\n    at Function._load (node:internal/modules/cjs/loader:1309:12)\r\n    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)\r\n    at Module.require (node:internal/modules/cjs/loader:1527:12)\r\n    at require (node:internal/modules/helpers:147:16)\r\n    at Object.<anonymous> (C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c\\fixture-test.cjs:1:19)\r\n    at Module._compile (node:internal/modules/cjs/loader:1781:14)\r\n\r\nNode.js v22.23.3"
       }
     }
   ],
   "tournament": {
-    "tournamentId": "tournament:5666a35588840818521f6a6b0fdfcac6314079c106462e22844a908eaa2853b1",
+    "tournamentId": "tournament:59ff83dea52800b6e1fa4100311f3ca284d434163ac49b8f79b1256697f0589b",
     "objective": "bounded fixture compile-error tournament",
     "workspaceId": "fixture-workspace",
     "workspaceRevision": "fixture-unbound-workspace-revision",
@@ -177,10 +177,10 @@
       {
         "candidateId": "candidate-a",
         "runId": "fixture-run-candidate-a",
-        "sourceRevision": "git:3c8df4913a491bd7b2e90f374d3147b5105542d6",
+        "sourceRevision": "git:f0ba19609a735b77fa91c4dbadbe893779769898",
         "patchDigest": "sha256:2aedfe7c8f9fc1e46243b62c3d715de3373913a262ca452913a0e1209556ae9a",
         "branchName": "fixture/candidate-a",
-        "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-a",
+        "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-a",
         "patchSummary": "minimal syntax repair",
         "compileError": "fixture-syntax-error",
         "touchedFiles": [
@@ -209,8 +209,8 @@
         ],
         "riskSignals": [],
         "readback": {
-          "beforeRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
-          "afterRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+          "beforeRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
+          "afterRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
           "baseRevisionMatch": true,
           "beforeSourceHash": "bd186eff37ea15f0f0fd14fff794fe5021bbafc845e1ca26a70aa7127d620e28",
           "changedFiles": [
@@ -231,10 +231,10 @@
       {
         "candidateId": "candidate-b",
         "runId": "fixture-run-candidate-b",
-        "sourceRevision": "git:3c8df4913a491bd7b2e90f374d3147b5105542d6",
+        "sourceRevision": "git:f0ba19609a735b77fa91c4dbadbe893779769898",
         "patchDigest": "sha256:30ea1cf8c4fee2dac87f953193e1546da88cc7afd22815e1f5eb5ab5798229a8",
         "branchName": "fixture/candidate-b",
-        "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-b",
+        "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-b",
         "patchSummary": "broader syntax repair with extra file",
         "compileError": "fixture-syntax-error",
         "touchedFiles": [
@@ -266,8 +266,8 @@
           "broader-scope"
         ],
         "readback": {
-          "beforeRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
-          "afterRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+          "beforeRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
+          "afterRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
           "baseRevisionMatch": true,
           "beforeSourceHash": "bd186eff37ea15f0f0fd14fff794fe5021bbafc845e1ca26a70aa7127d620e28",
           "changedFiles": [
@@ -289,10 +289,10 @@
       {
         "candidateId": "candidate-c",
         "runId": "fixture-run-candidate-c",
-        "sourceRevision": "git:3c8df4913a491bd7b2e90f374d3147b5105542d6",
+        "sourceRevision": "git:f0ba19609a735b77fa91c4dbadbe893779769898",
         "patchDigest": "sha256:78c7a1b35dd04fdaf912990ab38c665a4071cc944a6289c4d353b87435b9ea9c",
         "branchName": "fixture/candidate-c",
-        "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c",
+        "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c",
         "patchSummary": "non-repairing candidate",
         "compileError": "fixture-syntax-error",
         "touchedFiles": [
@@ -322,8 +322,8 @@
           "syntax-failure"
         ],
         "readback": {
-          "beforeRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
-          "afterRevision": "3c8df4913a491bd7b2e90f374d3147b5105542d6",
+          "beforeRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
+          "afterRevision": "f0ba19609a735b77fa91c4dbadbe893779769898",
           "baseRevisionMatch": true,
           "beforeSourceHash": "bd186eff37ea15f0f0fd14fff794fe5021bbafc845e1ca26a70aa7127d620e28",
           "changedFiles": [],
@@ -331,8 +331,8 @@
           "noOp": true
         },
         "diagnostics": {
-          "static": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at checkSyntax (node:internal/main/check_syntax:78:3)\r\n\r\nNode.js v22.23.3",
-          "focused": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at Module._compile (node:internal/modules/cjs/loader:1755:20)\r\n    at Object..js (node:internal/modules/cjs/loader:1913:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1505:32)\r\n    at Function._load (node:internal/modules/cjs/loader:1309:12)\r\n    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)\r\n    at Module.require (node:internal/modules/cjs/loader:1527:12)\r\n    at require (node:internal/modules/helpers:147:16)\r\n    at Object.<anonymous> (C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c\\fixture-test.cjs:1:19)\r\n    at Module._compile (node:internal/modules/cjs/loader:1781:14)\r\n\r\nNode.js v22.23.3"
+          "static": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at checkSyntax (node:internal/main/check_syntax:78:3)\r\n\r\nNode.js v22.23.3",
+          "focused": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c\\fixture.cjs:1\r\nmodule.exports = { value: };\r\n                          ^\r\n\r\nSyntaxError: Unexpected token '}'\r\n    at wrapSafe (node:internal/modules/cjs/loader:1713:18)\r\n    at Module._compile (node:internal/modules/cjs/loader:1755:20)\r\n    at Object..js (node:internal/modules/cjs/loader:1913:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1505:32)\r\n    at Function._load (node:internal/modules/cjs/loader:1309:12)\r\n    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)\r\n    at Module.require (node:internal/modules/cjs/loader:1527:12)\r\n    at require (node:internal/modules/helpers:147:16)\r\n    at Object.<anonymous> (C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c\\fixture-test.cjs:1:19)\r\n    at Module._compile (node:internal/modules/cjs/loader:1781:14)\r\n\r\nNode.js v22.23.3"
         },
         "rank": 3,
         "score": -8,
@@ -342,7 +342,7 @@
     ],
     "acePacket": {
       "schemaVersion": "atlas.ace.patch-tournament.v1",
-      "packetId": "tournament:5666a35588840818521f6a6b0fdfcac6314079c106462e22844a908eaa2853b1",
+      "packetId": "tournament:59ff83dea52800b6e1fa4100311f3ca284d434163ac49b8f79b1256697f0589b",
       "objective": "bounded fixture compile-error tournament",
       "workspaceRevision": "fixture-unbound-workspace-revision",
       "compileErrorDigest": "sha256:c6d228b8d5169a647b062ac7686f8a2a41f3e58744905a1eb72f813ab85a7c33",
@@ -354,7 +354,7 @@
           "reviewStatus": "review_first",
           "rationale": "1/1 static checks pass the evidence-field gate; 1/1 focused tests pass the evidence-field gate; 2 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided",
           "patchSummary": "minimal syntax repair",
-          "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-a",
+          "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-a",
           "branchName": "fixture/candidate-a",
           "evidenceRefs": [
             "fixture:candidate-a:source-readback",
@@ -369,7 +369,7 @@
           "reviewStatus": "review_first",
           "rationale": "1/1 static checks pass the evidence-field gate; 1/1 focused tests pass the evidence-field gate; 2 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided; 1 risk signals",
           "patchSummary": "broader syntax repair with extra file",
-          "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-b",
+          "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-b",
           "branchName": "fixture/candidate-b",
           "evidenceRefs": [
             "fixture:candidate-b:source-readback",
@@ -384,7 +384,7 @@
           "reviewStatus": "blocked",
           "rationale": "0/1 static checks pass the evidence-field gate; 0/1 focused tests pass the evidence-field gate; 0 check evidence refs pass the evidence-field gate (not independently verified); isolated worktree provided; 1 risk signals",
           "patchSummary": "non-repairing candidate",
-          "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-c",
+          "worktreePath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-c",
           "branchName": "fixture/candidate-c",
           "evidenceRefs": [
             "fixture:candidate-c:source-readback",
@@ -402,20 +402,20 @@
       ]
     },
     "kanbanCard": {
-      "cardId": "tournament:5666a35588840818521f6a6b0fdfcac6314079c106462e22844a908eaa2853b1",
+      "cardId": "tournament:59ff83dea52800b6e1fa4100311f3ca284d434163ac49b8f79b1256697f0589b",
       "title": "Patch tournament: bounded fixture compile-error tournament",
       "status": "ready_for_human_review",
       "summary": "Top review candidate is candidate-a with score 86. minimal syntax repair",
       "topCandidateId": "candidate-a",
-      "safeNextCommand": "review candidate-a in C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-a"
+      "safeNextCommand": "review candidate-a in C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-a"
     },
     "noAutoApply": true,
     "noTraining": true,
-    "safeNextCommand": "review candidate-a in C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX\\worktrees\\candidate-a"
+    "safeNextCommand": "review candidate-a in C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy\\worktrees\\candidate-a"
   },
   "outcomeReceipts": [
     {
-      "executionId": "patchtour:9bd80d3bf6ef9fc49fdc251daf3e1b2f738ab9582247fd516f2cb536c193ee58",
+      "executionId": "patchtour:cc5f3b8d02eef20316c909159a12f0e7abf9954744217ae9fe3d45ae682518ea",
       "candidateId": "candidate-a",
       "outcome": "PASSED_UNVERIFIED",
       "rank": 1,
@@ -434,7 +434,7 @@
       ]
     },
     {
-      "executionId": "patchtour:6ec87383b50f72afb7d4c1b21b8de78d4dad7c9384485be22ef4cc8cbe438fdb",
+      "executionId": "patchtour:19726f6aa8ad8513b5cb170309561353272172b38946a617a7b903c4ca360b96",
       "candidateId": "candidate-b",
       "outcome": "PASSED_UNVERIFIED",
       "rank": 2,
@@ -453,7 +453,7 @@
       ]
     },
     {
-      "executionId": "patchtour:dec188fa1be603d3c49761dd939527671e6300dd5f2ced742f490d5fa42de9f3",
+      "executionId": "patchtour:ffa291bce94f78de369345455a4d6b32276af298b2acbca47adef69a99a54571",
       "candidateId": "candidate-c",
       "outcome": "CHECK_FAILED",
       "rank": 3,
@@ -484,7 +484,7 @@
   "dbRehearsal": null,
   "cleanup": {
     "keepWorktrees": false,
-    "fixtureRoot": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-dAOWtX",
+    "fixtureRoot": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\patch-tournament-worktree-fixture-KDMlMy",
     "cleanedUp": true
   },
   "nextGate": "ADMITTED_SOURCE_FRAME_AND_AUTHORIZED_LIVE_WORKTREE_EXECUTION",

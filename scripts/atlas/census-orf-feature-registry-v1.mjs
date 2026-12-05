@@ -11,6 +11,7 @@ const paths={
  projectionSource:'sveltekit-frontend/src/lib/server/atlas/contracts/observation-feature-projection-v1.ts',
  aggregationSource:'scripts/atlas/aggregate-observation-feature-plan.mjs',
  compilerSource:'packages/parent-atlas/src/core/observation-feature-compiler.ts',
+ crosswalkSource:'scripts/atlas/lib/orf-ast-kind-crosswalk-v1.mjs',
 };
 const args=process.argv.slice(2);
 if(args.some(a=>!a.startsWith('--report='))) throw Error('UNKNOWN_ARGUMENT');
