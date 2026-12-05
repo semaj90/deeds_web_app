@@ -147,6 +147,7 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 			'src/lib/server/atlas/retrieval/search-runtime.ts',
 		);
 		expect(result.rankedCandidates[0].lanes).toEqual(['eg2', 'ast_lexical', 'symbol']);
+		expect(result.rankedCandidates[0].matchedSymbolIds).toEqual(['sym:runSearchRuntime']);
 		expect(result.rankedCandidates[0].searchRuntimeRank).toBe(1);
 		expect(result.rrfProvenance.qualifiedLanes).toEqual(['eg2']);
 		expect(result.rrfProvenance.advisoryOnlySignals).toEqual(['ast_lexical', 'symbol']);

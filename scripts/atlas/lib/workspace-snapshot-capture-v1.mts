@@ -165,7 +165,12 @@ export function createSymlinkProbeV1(root: string) {
   };
 }
 
-export function observeSnapshot(rootInput: string, workspaceId: string, options: { digestCache?: WorkspaceDigestCacheV1; digestStats?: { reused: number; rehashed: number } } = {}) {
+export function observeSnapshot(rootInput: string, workspaceId: string, options: {
+  digestCache?: WorkspaceDigestCacheV1;
+  digestStats?: { reused: number; rehashed: number };
+  includeIgnoredSourceRefs?: readonly string[];
+  sourceExtensions?: ReadonlySet<string>;
+} = {}) {
   const root = realpathSync(rootInput);
   if (realpathSync(git(root, ['rev-parse', '--show-toplevel']).trim()) !== root) throw new Error('ROOT_IS_NOT_REPOSITORY_ROOT');
   const isUnsafeSource = createSymlinkProbeV1(root);
@@ -193,6 +198,10 @@ export function observeSnapshot(rootInput: string, workspaceId: string, options:
     const observed = materializeWorkspaceRevisionOriginV1({
       workspaceRoot: directory, repositoryId: workspaceId,
       producerRevision: policy.revision, generatedAt: '2000-01-01T00:00:00.000Z',
+      includeIgnoredSourceRefs: relativePath === '' ? options.includeIgnoredSourceRefs : undefined,
+      // A caller-supplied extension set accompanies a root-repository allowlist.
+      // Do not broaden source discovery in nested repositories as a side effect.
+      sourceExtensions: relativePath === '' ? options.sourceExtensions : undefined,
       digestCache: options.digestCache,
       digestStats: options.digestStats,
     });
@@ -261,7 +270,13 @@ export function sealSnapshot(first: ReturnType<typeof observeSnapshot>, second: 
 export function captureStableSnapshot(
   root: string,
   workspaceId: string,
-  options: { maxAttempts?: number; digestCachePath?: string; onDigestStats?: (scans: Array<{ reused: number; rehashed: number }>) => void } = {},
+  options: {
+    maxAttempts?: number;
+    digestCachePath?: string;
+    onDigestStats?: (scans: Array<{ reused: number; rehashed: number }>) => void;
+    includeIgnoredSourceRefs?: readonly string[];
+    sourceExtensions?: ReadonlySet<string>;
+  } = {},
 ) {
   const maxAttempts = Number.isInteger(options.maxAttempts) && (options.maxAttempts ?? 0) > 0
     ? options.maxAttempts!
@@ -272,10 +287,16 @@ export function captureStableSnapshot(
   const digestCache: WorkspaceDigestCacheV1 = options.digestCachePath ? loadDigestCache(options.digestCachePath, cacheContext) : new Map();
   const scanStats: Array<{ reused: number; rehashed: number }> = [];
   const newScanStats = () => { const s = { reused: 0, rehashed: 0 }; scanStats.push(s); return s; };
-  let first = observeSnapshot(root, workspaceId, { digestCache, digestStats: newScanStats() });
+  const observeOptions = () => ({
+    digestCache,
+    digestStats: newScanStats(),
+    includeIgnoredSourceRefs: options.includeIgnoredSourceRefs,
+    sourceExtensions: options.sourceExtensions,
+  });
+  let first = observeSnapshot(root, workspaceId, observeOptions());
   let transientDriftObserved = false;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const second = observeSnapshot(root, workspaceId, { digestCache, digestStats: newScanStats() });
+    const second = observeSnapshot(root, workspaceId, observeOptions());
     const report = sealSnapshot(first, second);
     const drifted = report.violations.includes('WORKSPACE_CHANGED_BETWEEN_SCANS');
     if (!drifted || attempt === maxAttempts) {

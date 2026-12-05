@@ -46,6 +46,7 @@ function argValues(name: string): string[] {
 
 const kClusters = Math.max(2, Math.min(64, Number(argValue('--k') ?? '12') || 12));
 const limit = Math.max(1, Number(argValue('--limit') ?? '500') || 500);
+const offset = Number(argValue('--offset') ?? '0');
 const workerCount = Math.max(1, Math.min(8, Number(argValue('--workers') ?? '4') || 4));
 const includeArchived = process.argv.includes('--include-archived');
 const includeChecked = process.argv.includes('--include-checked');
@@ -221,6 +222,9 @@ interface RawTuple {
   lineSha256: string;
   fileSha256: string;
   checked: boolean;
+  checkboxMarker: string;
+  taskMarkerDisposition: string;
+  sourceCheckboxState: string;
   title: string;
   sourceLocatorRefs: string[];
   helpers: DagKagHelperLane[];
@@ -240,9 +244,12 @@ for (const file of files) {
       sourcePath: relPath,
       lineNumber: row.lineNumber,
       fileSha256: row.fileSha256,
+      checkboxMarker: row.checkboxMarker,
     });
     if (binding.status !== 'BOUND_TO_CURRENT_WORKBOARD_ROW') {
-      reviewQueue.push({ reason: binding.status, filePath: relPath, lineNumber: row.lineNumber, utf8ByteStart: row.utf8ByteStart, utf8ByteEnd: row.utf8ByteEnd, fileSha256: row.fileSha256 });
+      reviewQueue.push({ reason: binding.status, taskId: null, filePath: relPath, lineNumber: row.lineNumber,
+        utf8ByteStart: row.utf8ByteStart, utf8ByteEnd: row.utf8ByteEnd, lineSha256: row.lineSha256,
+        fileSha256: row.fileSha256, checkboxMarker: row.checkboxMarker });
       continue;
     }
     const boardTask = binding.task;
@@ -262,6 +269,9 @@ for (const file of files) {
       lineSha256: row.lineSha256,
       fileSha256: row.fileSha256,
       checked: row.checked,
+      checkboxMarker: row.checkboxMarker,
+      taskMarkerDisposition: row.taskMarkerDisposition,
+      sourceCheckboxState: boardTask.sourceCheckboxState ?? 'UNKNOWN',
       title: row.title,
       sourceLocatorRefs,
       helpers,
@@ -288,7 +298,10 @@ if (missingRequestedTaskIds.length > 0) {
 const taskScopedTuples = requestedTaskIds.length > 0
   ? uniqueTuples.filter((tuple) => requestedTaskIds.includes(tuple.logicalTaskKey ?? '') && !tuple.checked)
   : uniqueTuples;
-const selectedTuples = taskScopedTuples.slice(0, limit);
+if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1) {
+  throw new Error('TASK_PROPOSAL_BATCH_BOUNDS_INVALID');
+}
+const selectedTuples = taskScopedTuples.slice(offset, offset + limit);
 const effectiveWorkerCount = Math.max(1, Math.min(workerCount, availableParallelism(), selectedTuples.length || 1));
 
 const { assignments, centroids } = await runDeterministicKmeans(
@@ -320,6 +333,9 @@ const packets = selectedTuples.map((t, idx) => {
       verification: 'LOCAL_CAPTURE_ONLY',
     },
     checked: t.checked,
+    checkboxMarker: t.checkboxMarker,
+    taskMarkerDisposition: t.taskMarkerDisposition,
+    sourceCheckboxState: t.sourceCheckboxState,
     workspaceRevision,
     workspaceAdmissionStatus: admission.status,
     kmeansClusterId: clusterId,
@@ -350,11 +366,19 @@ for (const p of packets) {
 
 const bundle = {
   schema: 'atlas.openspec-dag-kag-proposal-bundle.v1' as const,
-  generatedAt: new Date().toISOString(),
+  generatedAt: process.argv.includes('--deterministic') ? '1970-01-01T00:00:00.000Z' : new Date().toISOString(),
   workspaceRevision,
   kClusters: Math.min(kClusters, packets.length),
   cpuAssignmentWorkers: effectiveWorkerCount,
   packetCount: packets.length,
+  batch: {
+    offset,
+    limit,
+    eligibleTaskCount: taskScopedTuples.length,
+    selectedTaskCount: selectedTuples.length,
+    nextOffset: offset + selectedTuples.length,
+    hasMoreTasks: offset + selectedTuples.length < taskScopedTuples.length,
+  },
   scannedFiles: files.length,
   workboardSnapshotSha256: workboardSnapshot?.sha256 ?? null,
   workboardRowsBound: tuples.length,
@@ -395,6 +419,7 @@ console.log(
     {
       schema: bundle.schema,
       packetCount: bundle.packetCount,
+      batch: bundle.batch,
       kClusters: bundle.kClusters,
       cpuAssignmentWorkers: bundle.cpuAssignmentWorkers,
       scannedFiles: bundle.scannedFiles,

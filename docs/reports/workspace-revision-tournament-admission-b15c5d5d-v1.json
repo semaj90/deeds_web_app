@@ -1,0 +1,33 @@
+{
+  "schema": "atlas.workspace-revision-tournament-admission.v1",
+  "generatedAt": "2026-12-05T05:19:18.550Z",
+  "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
+  "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
+  "proofLevel": "BOUNDED_LIVE_PROVEN",
+  "authority": true,
+  "workspaceRevision": "sha256:b15c5d5dc78394d9bd6929a47c2342ec4735ed11a49ddc9119024fe0f9d51438",
+  "snapshotRevision": "sha256:1370477b26c3cdb02c214dee23f7afa4a41dfc4e427e77f08e5448bd7aa23a56",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "snapshotSourceCount": 33507,
+  "sourceCount": 33284,
+  "sourceSelectionChecksum": "sha256:277d63232da0d0b883ebc5009cb13aa800fe00108c4bd79da185ade9ae89382e",
+  "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+  "sourceInventoryChecksum": "sha256:b49c99de19c46acab1947dee8188a219ff90928992ca3d0d43834fe7279c4e04",
+  "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
+  "snapshotMembershipChecksum": "sha256:44e864c017c669453355cecf636473a651294f5d53ab64a576e813c423eace2b",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\1370477b26c3cdb02c214dee23f7afa4a41dfc4e427e77f08e5448bd7aa23a56.json",
+  "manifestSha256": "sha256:031eba30623b190e54dff4ff451c4a154c023a2a6c92f37ca316a8425077372a",
+  "validationReceiptSha256": "sha256:5ca034abc616b29d1105e87aebe57a26c4e51ecffe682921292158ce727b9d4e",
+  "approval": {
+    "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
+    "scope": "CANONICAL_SOURCE_BINDING_WRITE"
+  },
+  "graphifyExecutionAuthorized": false,
+  "projectionWritesAuthorized": false,
+  "autoApply": false,
+  "training": false,
+  "writesPerformed": false,
+  "datastoreWritesPerformed": false,
+  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\okf-inclusive-source-authority-20261205.json",
+  "nextGate": "GRAPHIFY-BOUNDED-TOURNAMENT-CANARY-01"
+}

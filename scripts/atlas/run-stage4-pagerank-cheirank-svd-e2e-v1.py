@@ -12,6 +12,7 @@ packs via `:8095/step1/pack-pfb1` (`PFB1`), and writes `.tmp/atlas/stage4-pagera
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import urllib.request
@@ -45,6 +46,10 @@ def post_json(url: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rank", type=int, default=8)
+    args = parser.parse_args()
+
     avx2 = json.loads(AVX2_PATH.read_text(encoding="utf-8"))
     graph = json.loads(GRAPH_PATH.read_text(encoding="utf-8"))
 
@@ -98,18 +103,32 @@ def main() -> int:
 
     mat_np = np.asarray(rows_mat, dtype=np.float32)
     svd_backend = "numpy.linalg.svd"
-    q_rank = min(8, mat_np.shape[0], mat_np.shape[1])
+    q_rank = min(max(1, args.rank), mat_np.shape[0], mat_np.shape[1])
+    l2_norms: list[float] = []
+    softmax_probs: list[float] = []
     try:
         import torch
+        import torch.nn.functional as F
 
         tensor = torch.from_numpy(mat_np)
         u, s, v = torch.svd_lowrank(tensor, q=q_rank, niter=2)
-        proj = (u * s).numpy()
+        proj_t = u * s
+        proj_l2 = F.normalize(proj_t, p=2, dim=-1)
+        l2_norms = [round(float(x), 6) for x in torch.linalg.vector_norm(proj_l2, dim=-1).tolist()]
+        # Uncalibrated softmax over 1st singular projection (probability simplex, sum=1; not confidence)
+        softmax_probs = [round(float(x), 6) for x in F.softmax(proj_t[:, 0], dim=0).tolist()]
+        proj = proj_l2.numpy()
         singular_values = [round(float(x), 6) for x in s.tolist()]
-        svd_backend = f"torch.svd_lowrank(torch=={torch.__version__})"
+        svd_backend = f"torch.svd_lowrank(torch=={torch.__version__},rank={q_rank})"
     except ImportError:
         u, s, _vt = np.linalg.svd(mat_np, full_matrices=False)
-        proj = u[:, :q_rank] * s[:q_rank]
+        proj_raw = u[:, :q_rank] * s[:q_rank]
+        norms = np.linalg.norm(proj_raw, axis=-1, keepdims=True)
+        norms = np.where(norms > 0, norms, 1.0)
+        proj = proj_raw / norms
+        l2_norms = [round(float(x), 6) for x in np.linalg.norm(proj, axis=-1).tolist()]
+        exp_x = np.exp(proj_raw[:, 0] - np.max(proj_raw[:, 0]))
+        softmax_probs = [round(float(x), 6) for x in (exp_x / exp_x.sum()).tolist()]
         singular_values = [round(float(x), 6) for x in s[:q_rank].tolist()]
 
     # Project first 2 latent dims onto 20x20 SOM grid (0..19, 0..19)
@@ -124,7 +143,9 @@ def main() -> int:
     gy = to_grid(p1)
     for i, m in enumerate(meta_rows):
         m["somBmu"] = {"x": gx[i], "y": gy[i], "cellId": gy[i] * 20 + gx[i]}
-        m["svdLatentTop3"] = [round(float(v), 6) for v in proj[i, : min(3, proj.shape[1])]]
+        m["svdLatentL2Norm"] = l2_norms[i]
+        m["softmaxSimplexUncalibrated"] = softmax_probs[i]
+        m["svdLatentTopK"] = [round(float(v), 6) for v in proj[i, : min(q_rank, proj.shape[1])]]
 
     pfb_res = post_json(
         f"{NLP_URL}/step1/pack-pfb1",

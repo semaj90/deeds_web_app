@@ -53,6 +53,7 @@
 	}).passthrough();
 
 	type ProposalResponse = z.infer<typeof ResponseSchema>;
+	type TextSegment = { text: string; matched: boolean };
 
 	let taskKey = $state('');
 	let workspaceId = $state('');
@@ -61,7 +62,46 @@
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let result = $state<ProposalResponse | null>(null);
+	let resultQuery = $state('');
 	let activeController: AbortController | null = null;
+
+	function highlightSegments(text: string, searchQuery: string): TextSegment[] {
+		const terms = [...new Set(searchQuery.match(/[\p{L}\p{N}_-]+/gu) ?? [])]
+			.sort((a, b) => b.length - a.length);
+		if (!terms.length) return [{ text, matched: false }];
+
+		const matches: Array<{ start: number; end: number }> = [];
+		for (const term of terms) {
+			const needle = term.toLocaleLowerCase();
+			const haystack = text.toLocaleLowerCase();
+			let from = 0;
+			while (from < haystack.length) {
+				const start = haystack.indexOf(needle, from);
+				if (start < 0) break;
+				matches.push({ start, end: start + term.length });
+				from = start + Math.max(needle.length, 1);
+			}
+		}
+		if (!matches.length) return [{ text, matched: false }];
+
+		matches.sort((a, b) => a.start - b.start || b.end - a.end);
+		const merged: Array<{ start: number; end: number }> = [];
+		for (const match of matches) {
+			const previous = merged.at(-1);
+			if (previous && match.start <= previous.end) previous.end = Math.max(previous.end, match.end);
+			else merged.push({ ...match });
+		}
+
+		const segments: TextSegment[] = [];
+		let cursor = 0;
+		for (const match of merged) {
+			if (match.start > cursor) segments.push({ text: text.slice(cursor, match.start), matched: false });
+			segments.push({ text: text.slice(match.start, match.end), matched: true });
+			cursor = match.end;
+		}
+		if (cursor < text.length) segments.push({ text: text.slice(cursor), matched: false });
+		return segments;
+	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -92,6 +132,7 @@
 				return;
 			}
 			result = parsed.data;
+			resultQuery = request.data.query;
 			if (!response.ok) error = result.blocker ?? `Request failed (${response.status}).`;
 			else if (result.status !== 'PROPOSAL_ONLY') error = result.blocker ?? result.status;
 		} catch (err) {
@@ -159,7 +200,7 @@
 						<article class="evidence">
 							<header><strong>#{hit.rank} · {hit.sourceRef}</strong><span>{hit.lanes.join(', ')}</span></header>
 							<p>Chunk {hit.id} · Bytes {hit.startByte}–{hit.endByte} · score {hit.score.toFixed(5)}</p>
-							<pre><mark>{hit.text}</mark></pre>
+							<pre>{#each highlightSegments(hit.text, resultQuery) as segment, index (`${hit.id}:${index}`)}{#if segment.matched}<mark>{segment.text}</mark>{:else}{segment.text}{/if}{/each}</pre>
 							<small>Source {hit.sourceRevision} · span {hit.spanChecksum}</small>
 						</article>
 					{/each}

@@ -137,12 +137,13 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
     const miss = await readContextPrefixDescriptorFromBitfrostV1(redis as unknown as Pick<Redis, 'get'>, input);
     expect(miss.status).toBe('MISS');
 
-    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'set'>, {
+    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, {
       ...input,
       ttlSeconds: 90,
     });
     expect(write.status).toBe('WRITTEN');
     expect(write.cacheWritePerformed).toBe(true);
+    expect(write.readbackVerified).toBe(true);
     expect(write.canonicalWritePerformed).toBe(false);
     expect(write.portableKvStored).toBe(false);
     if (write.status !== 'WRITTEN') throw new Error(write.reason);
@@ -160,7 +161,7 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
     };
-    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'set'>, current);
+    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, current);
     expect(write.status).toBe('WRITTEN');
 
     const stale = await readContextPrefixDescriptorFromBitfrostV1(redis as unknown as Pick<Redis, 'get'>, {
@@ -179,7 +180,7 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
     };
-    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'set'>, input);
+    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, input);
     if (write.status !== 'WRITTEN') throw new Error(write.reason);
     const raw = redis.strings.get(write.cacheKey);
     if (!raw) throw new Error('fixture write missing');
@@ -211,7 +212,7 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
   it('rejects TTLs outside the disposable-cache bound', async () => {
     const redis = new FakeRedis();
     const fixture = makeFixture();
-    const result = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'set'>, {
+    const result = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, {
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
@@ -221,7 +222,27 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       status: 'BLOCKED',
       reason: 'TTL_OUT_OF_BOUNDS',
       cacheWritePerformed: false,
+      readbackVerified: false,
       canonicalWritePerformed: false,
+    });
+  });
+
+  it('reports an unverified write when the stored descriptor cannot be read back', async () => {
+    const redis = new FakeRedis();
+    redis.get = async () => null;
+    const fixture = makeFixture();
+    const result = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, {
+      admission: fixture.admission,
+      compiled: fixture.compiled,
+      workspaceRevision: 'workspace:r1',
+    });
+    expect(result).toMatchObject({
+      status: 'BLOCKED',
+      reason: 'CACHE_READBACK_MISMATCH',
+      cacheWritePerformed: true,
+      readbackVerified: false,
+      canonicalWritePerformed: false,
+      portableKvStored: false,
     });
   });
 });

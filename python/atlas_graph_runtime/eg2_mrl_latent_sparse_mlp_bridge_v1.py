@@ -106,12 +106,20 @@ def score_bm25_csr_torch_v1(
     counts = np.bincount(nz_rows, minlength=bm25_weights.shape[0])
     crow = np.zeros(bm25_weights.shape[0] + 1, dtype=np.int64)
     np.cumsum(counts, out=crow[1:])
+    cols = nz_cols.astype(np.int64)
+    if crow[0] != 0 or crow[-1] != vals.size or np.any(np.diff(crow) < 0):
+        raise ValueError("INVALID_CSR_CROW_INVARIANTS")
+    if cols.size > 0 and (int(cols.min()) < 0 or int(cols.max()) >= bm25_weights.shape[1]):
+        raise ValueError("INVALID_CSR_COL_BOUNDS")
+    if not np.all(np.isfinite(vals)):
+        raise ValueError("NON_FINITE_CSR_VALUES")
     csr = torch.sparse_csr_tensor(
         torch.from_numpy(crow).to(device=device),
-        torch.from_numpy(nz_cols.astype(np.int64)).to(device=device),
+        torch.from_numpy(cols).to(device=device),
         torch.from_numpy(vals).to(device=device),
         size=bm25_weights.shape,
         device=device,
+        check_invariants=True,
     )
     q_t = torch.from_numpy(np.asarray(query_tf, dtype=np.float32)).to(device=device).unsqueeze(1)
     scores = torch.sparse.mm(csr, q_t).squeeze(1).detach().cpu().numpy()

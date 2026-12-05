@@ -1,23 +1,23 @@
 # Import Gemma4 Summaries
 
-Generated: 2026-07-01T01:01:03.103Z
+Generated: 2026-12-04T18:59:23.722Z
 Mode: dry-run
-Input: `C:\Users\james\Desktop\colab_630\upload-parent-atlas\atlas_summary_layers.ndjson`
-Accepted rows: 1131
+Input: `.tmp/gemma4-summaries-5k.ndjson`
+Accepted rows: 4996
 Inserted rows: 0
 Duplicate skips: 0
-Rejected rows: 6399
+Rejected rows: 2
 Status skips: 0
 Parse errors: 0
 Summary packet export: `.tmp/gemma4-summary-packets.ndjson`
 
 ## Sample
 
-- packet:0003260092b1 | null | 299 chars
-- packet:0003260092b1 | null | 458 chars
-- packet:0003260092b1 | sveltekit-frontend.llm_synthesis_mapping | 317 chars
-- packet:0003260092b1 | sveltekit-frontend.llm_synthesis_mapping | 643 chars
-- packet:0003850e84ca | null | 617 chars
+- packet:0afd7c4be8a6 | null | 517 chars
+- packet:110dda44151b | null | 600 chars
+- packet:04e9ff55d7c2 | null | 603 chars
+- packet:16fb900669ca | null | 421 chars
+- packet:04ea324d6539 | null | 581 chars
 
 ## Next Steps
 

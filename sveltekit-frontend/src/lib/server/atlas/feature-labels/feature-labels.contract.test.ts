@@ -63,6 +63,18 @@ describe('atlas_feature_labels migration draft', () => {
     expect(MIGRATION).toContain("WHERE latest_decision.label_status = 'REVIEWED'");
   });
 
+  it('guards canonical and composite identity keys against in-place mutation', () => {
+    expect(MIGRATION).toContain('CREATE OR REPLACE FUNCTION atlas_feature_identity_v2_guard_immutable_keys()');
+    expect(MIGRATION).toContain('ATLAS_FEATURE_CONCEPT_ID_IMMUTABLE');
+    expect(MIGRATION).toContain('ATLAS_FEATURE_SOURCE_IDENTITY_IMMUTABLE');
+    expect(MIGRATION).toContain('ATLAS_FEATURE_CROSSWALK_IDENTITY_IMMUTABLE');
+    expect(MIGRATION).toContain('ATLAS_FEATURE_LABEL_IDENTITY_IMMUTABLE');
+    expect(MIGRATION).toContain('CREATE TRIGGER atlas_feature_source_identities_identity_immutable');
+    expect(MIGRATION).toContain('CREATE TRIGGER atlas_feature_concept_crosswalk_identity_immutable');
+    expect(MIGRATION).toContain('CREATE TRIGGER atlas_feature_labels_identity_immutable');
+    expect(ROLLBACK).toContain('DROP FUNCTION IF EXISTS atlas_feature_identity_v2_guard_immutable_keys()');
+  });
+
   it('is additive: no drops, deletes, inserts, or data updates outside the updated_at trigger', () => {
     expect(MIGRATION).not.toMatch(/\bDROP\s+TABLE\b/i);
     expect(MIGRATION).not.toMatch(/\bDELETE\s+FROM\b/i);

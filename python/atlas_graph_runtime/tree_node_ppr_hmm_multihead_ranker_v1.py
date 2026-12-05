@@ -173,11 +173,17 @@ def encode_tree_nodes_graphsage_v1(
             vals.append(w)
         crow.append(len(cols))
 
+    if crow[0] != 0 or crow[-1] != len(cols) or len(cols) != len(vals):
+        raise ValueError("INVALID_GRAPHSAGE_CSR_OFFSETS")
+    if any(not math.isfinite(w) or w < 0.0 for w in vals):
+        raise ValueError("INVALID_GRAPHSAGE_CSR_WEIGHTS")
+
     adj_csr = torch.sparse_csr_tensor(
         torch.tensor(crow, dtype=torch.int64),
         torch.tensor(cols, dtype=torch.int64),
         torch.tensor(vals, dtype=torch.float32),
         size=(n_count, n_count),
+        check_invariants=True,
     )
 
     torch.manual_seed(seed)

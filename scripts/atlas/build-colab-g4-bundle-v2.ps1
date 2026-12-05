@@ -25,7 +25,14 @@ $scriptFiles = @(
   'search-okf-chunk-plan-v1.mjs',
   'validate-okf-chunk-plan-v1.mjs',
   'audit-okf-html-obo-source-lineage-v1.py',
+  'build-okf-masked-span-dataset-v1.py',
+  'audit-okf-masked-span-dataset-v1.py',
+  'evaluate-okf-masked-span-baseline-v1.py',
   'build-openspec-okf-evidence-proposals-v1.mjs',
+  'run-openspec-okf-proposal-batches-v2.mjs',
+  'audit-openspec-okf-proposal-batches-v2.mjs',
+  'task-okf-recommendations-v1.mjs',
+  'build-openspec-okf-evidence-proposals-v1.test.mjs',
   'okf-chunk-plan-v1.test.mjs',
   'plan-okf-directory-index-v1.mjs',
   'plan-okf-agentic-context-v1.mjs',
@@ -196,6 +203,7 @@ if ($DryRun) {
     zipPath = $zipPath
     files = $sourceHashes.Count
     sourceBytes = $includedBytes
+    atlasScripts = @($sourceHashes | Where-Object { $_.bundleRelative -like 'code/scripts/atlas/*' } | ForEach-Object { $_.bundleRelative })
     categoryCounts = $categoryCounts
     excludedCount = $excluded.Count
     quarantinedFiles = @($blockedSecrets | ForEach-Object { $_.path })
@@ -223,7 +231,7 @@ This is a local transfer package. It has not been uploaded or executed.
 
 - `corpus/.okf/` contains the `.okf` corpus, schemas, manifests, pipelines, and ontologies.
 - `code/` contains selected Atlas helpers, Python owners, Colab notebooks, and TurboVec source.
-- The chunk-plan validator and HTML/OBO lineage audit provide local read-only source-byte checks; generated records stay proposal-only.
+- The chunk-plan validator, HTML/OBO lineage audit, and masked-span dataset auditor provide local read-only source-byte checks; generated records stay proposal-only.
 - Model weights, compiled engines, caches, and build outputs are excluded.
 - Files containing credential-shaped values are quarantined and listed in the manifest; they are not copied.
 - The manifest binds every copied asset to its source path, byte length, and SHA-256.

@@ -38,7 +38,13 @@ TRAINING_AUTHORITY_PROVEN = False
 DEFAULT_DATABASE_URL = "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db"
 
 
-def blocked_training_report(with_context: bool = False) -> dict:
+def blocked_training_report(
+    with_context: bool = False,
+    quant_bits: int = 0,
+    with_ldr: bool = False,
+    with_firecrawl: bool = False,
+) -> dict:
+    quant_label = {0: "NONE", 1: "1_BIT_SIGN_CHALLENGER", 2: "2_BIT_TERNARY_CHALLENGER"}.get(quant_bits, "NONE")
     report = {
         "schema": "atlas.latent-autoencoder-training-plan.v1",
         "status": "TRAINING_BLOCKED",
@@ -56,8 +62,14 @@ def blocked_training_report(with_context: bool = False) -> dict:
             "parameterDtype": "float32",
             "activationDtype": "float32",
             "autocast": "DISABLED",
-            "quantization": "NONE",
-            "lowerPrecisionChallengers": "NOT_ENABLED",
+            "quantization": quant_label,
+            "quantBits": quant_bits,
+            "lowerPrecisionChallengers": "PROPOSAL_ONLY_CHALLENGER_NOT_PROMOTED" if quant_bits in (1, 2) else "NOT_ENABLED",
+        },
+        "optionalEnrichment": {
+            "withLdr": with_ldr,
+            "withFirecrawl": with_firecrawl,
+            "canonicalAuthority": False,
         },
         "outputs": {
             "latent_256": "learned_intermediate",
@@ -236,12 +248,43 @@ def source_grouped_split(source_refs: list[str], val_fraction: float, seed: int)
 
 def main() -> None:
     with_context = "--with-context" in sys.argv[1:]
+    with_ldr = "--with-ldr" in sys.argv[1:]
+    with_firecrawl = "--with-firecrawl" in sys.argv[1:]
+    quant_bits = 0
+    for arg in sys.argv[1:]:
+        if arg.startswith("--quant-bits="):
+            quant_bits = int(arg.split("=", 1)[1])
+    if quant_bits not in (0, 1, 2):
+        raise ValueError(f"UNSUPPORTED_QUANT_BITS:{quant_bits}")
     if "--plan-only" in sys.argv[1:]:
-        print(json.dumps({**blocked_training_report(with_context=with_context), "mode": "PLAN_ONLY"}, sort_keys=True))
+        print(
+            json.dumps(
+                {
+                    **blocked_training_report(
+                        with_context=with_context,
+                        quant_bits=quant_bits,
+                        with_ldr=with_ldr,
+                        with_firecrawl=with_firecrawl,
+                    ),
+                    "mode": "PLAN_ONLY",
+                },
+                sort_keys=True,
+            )
+        )
         return
 
     if not TRAINING_AUTHORITY_PROVEN:
-        print(json.dumps(blocked_training_report(with_context=with_context), sort_keys=True))
+        print(
+            json.dumps(
+                blocked_training_report(
+                    with_context=with_context,
+                    quant_bits=quant_bits,
+                    with_ldr=with_ldr,
+                    with_firecrawl=with_firecrawl,
+                ),
+                sort_keys=True,
+            )
+        )
         raise SystemExit(78)
 
     # Heavy/runtime imports happen only after the provenance gate opens.

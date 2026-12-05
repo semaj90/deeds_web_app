@@ -455,16 +455,28 @@ This is the highest-value fix: it protects real production traffic through
       score is the stronger single contribution, not the sum. Focused RF6 tests pass; this does
       not change the separate `unified-orchestrator.ts::combineRRFLanes` owner. No datastore or
       projection writes were performed.
-- [ ] Apply the equivalent fix to `unified-orchestrator.ts`'s `combineRRFLanes` — NOT started (RF6).
-      **Pending contract/owner work:** its current `rrf-combiner-utils.ts` input is a plain
-      `Map<string, hits>` with caller-provided IDs and lane names, without the revision-qualified
-      canonical identity envelope required to distinguish executor aliases from distinct entities.
-      Existing compatibility coverage still passes `7/7` (`unified-orchestrator.spec.ts` and
-      `rrf-split.test.ts`) on 2026-09-06; that is not evidence to apply a lane-name heuristic here.
-      **2026-09-09 re-check**: confirmed retirement is not the right call for this owner either
-      (real production breadth — see the duplicate finding under RF6-IDENTITY-AUDIT-01 below). Not
-      started still applies; path forward is the same `FusionCoreV1`-delegation-after-live-replay
-      sequence as `rrf-fuse.ts`.
+- [ ] Apply and live-verify the equivalent identity-safe fix in `unified-orchestrator.ts`'s
+      `combineRRFLanes` (RF6; PARTIAL, still open).
+      **Historical decision (2026-09-09):** do not use lane-name heuristics to equate backend IDs;
+      this production owner has real breadth and must preserve chunk-level identity.
+      **Implementation update (2026-12-03):** `combineRRFLanes` accepts the existing
+      `FusionIdentityEnvelopeV1` and shares a fusion key only for complete envelopes; otherwise
+      it isolates by logical lane, executor ID, and local ID. Qdrant and TurboVec producer streams
+      remain separate before the combiner.
+      **Implementation update (2026-12-04):** `unified-orchestrator.ts` now builds semantic
+      fusion envelopes only from canonical Postgres rows with a non-conflicting source revision,
+      an exact binding to the admitted workspace revision, and a recorded representation revision.
+      Qdrant projection IDs and TurboVec IDs can join only through their exact unique Postgres
+      mapping; equal paths, projection IDs, or sidecar identity metadata do not qualify a merge.
+      Postgres binding conflicts suppress the envelope. Lexical file/line hits remain lane-local
+      until an exact canonical chunk join exists. Focused verification:
+      `npx vitest run src/lib/server/retrieval/unified-orchestrator.spec.ts
+      src/lib/server/retrieval/__tests__/unified-orchestrator-rf6.spec.ts
+      src/lib/server/retrieval/__tests__/rrf-combiner-utils-selftest.test.ts` — 14/14 passed;
+      `npm run check:native` — 2,196 files, 0 errors, 0 warnings; scoped `git diff --check` passed.
+      **Still open:** no live Postgres/Qdrant/TurboVec replay or production parity was run. Keep the
+      task unchecked until a bounded read-only replay proves exact identity, representation,
+      source/workspace revision agreement, one semantic vote, and distinct-chunk separation.
 - [x] **RF5 live trace attempted (2026-08-08) — surfaced a real bug in the RF4 fix itself, not
       yet corrected.** Traced `codebase_chunk_index.id = 8a56e975-ae96-4102-813c-894de6d8975a`
       (`source_ref = src/routes/api/reports/generate/+server.ts`, canonical
@@ -2918,6 +2930,26 @@ Artifact hashes: manifest `e8a0f441a5030876a1266e703b6d8e2e94b4254826f5cd9f94293
 
 ### NEXT SESSION START (added at session close, after the HANDOFF above)
 
+#### 2026-12-03 Handoff — End-to-End Numerical, Graph, AVX2, E12 & `ae:train` Alignment (PROPOSAL_ONLY)
+- **LDR + SearXNG (`:8889`) + BeautifulSoup/Pydantic (`:8095/evidence/web`) + Node-API `radixSortSomCandidateIndicesV1`:**
+  - `scripts/atlas/ingest-ldr-searxng-radix-v1.mts` (synced to `.tmp/atlas/colab-g4-bundle/scripts/atlas/`) verified live (`5/5` `BS4_PYDANTIC_8095`, `ldr.start_research`..`ldr.quick_summary`, `atlas_native_core.node` `radixSortSomCandidateIndicesV1`, `simdJsonValid: true`, `.tmp/atlas/ldr-searxng-radix-ingest-v1.json`).
+- **E12 Normalization & E8 Interleaved Benchmark (Read-Only):**
+  - `scripts/atlas/materialize-e12-candidate-table-v1.mjs` → `.tmp/atlas/e12-candidate-table-v1.ndjson` (`60` queries, `2,433` candidate rows, `1` quarantined summary-prompt query, `60` unbound snapshot queries, `0` graded; original bound pool untouched).
+  - `scripts/atlas/benchmark-e8-hnsw-interleaved-v1.mjs` → `.tmp/atlas/e8-hnsw-interleaved-benchmark-v1.json` (`8` interleaved reps: `default_hnsw` median `2.354 ms`, `relaxed_hnsw` cold `681.931 ms` / median `2.838 ms`, `exact_cosine` median `48.16 ms`, `Recall@10 = 1.0`).
+- **Stages 1–4 + Neo4j Community → `:8098` PageRank/CheiRank → PyTorch `svd_lowrank`:**
+  - `scripts/atlas/probe-stages-1-4-live-v1.mjs` → `.tmp/atlas/stages-1-4-live-probe-v1.json` (`:8095` `oaklib 0.7.4` `atlas-postgres`; PG18 `18.4` `uuidv7()` + `jsonb_strip_nulls(..., true)`; Neo4j `5.26.30` `community` with `623,179` nodes and `446` GDS procs).
+  - `scripts/atlas/export-neo4j-to-8098-pagerank-cheirank-v1.py` → `.tmp/atlas/neo4j-8098-pagerank-cheirank-v1.json` (`460` nodes, `250` edges, `:8098` `cugraph.pagerank` forward PageRank `cpuGpuMaxAbsError: 3.753e-06` and reversed CheiRank $G^\top$ `1.44e-07`).
+  - `scripts/atlas/run-avx2-agentic-dense-retrieval-e2e-v1.mts` → `.tmp/atlas/avx2-agentic-dense-retrieval-e2e-v1.json` (`avx2Supported: true`, `simdJsonBackend: "icelake (Intel/AMD AVX512)"`, `maxCosineParityDelta: 1.0985e-7`, `ARPC` `ZLIB_FRAMED` `2,138` bytes).
+  - `scripts/atlas/run-stage4-pagerank-cheirank-svd-e2e-v1.py` → `.tmp/atlas/stage4-pagerank-cheirank-svd-e2e-v1.json` (`[12, 770]` tensor, `torch.svd_lowrank` `2.13.0+cu130`, `12` `PFB1` rows).
+- **`ae:train` 1-bit/2-bit + LDR/Firecrawl + Naive Bayes Unknown Solver:**
+  - `python/train_latent_autoencoder.py` + `sveltekit-frontend/package.json` (`ae:train:1bit:dry`, `ae:train:2bit:dry`, `ae:train:ldr:dry`, fail-closed `PROPOSAL_ONLY_CHALLENGER_NOT_PROMOTED`).
+  - Unknown-path Naive Bayes + Firecrawl owners: `python/atlas_graph_runtime/unknown_path_nb_logreg_classifier_v1.py`, `scripts/atlas/enrich-unknowns-with-nb-baseline-v1.mjs`, `python/atlas_graph_runtime/firecrawl_lexical_api_recommender_v1.py`.
+- **Remaining Open Gates for Next Session:**
+  1. Quiet/committed `E0` window before running `build-eg2-index-batch-v1.mts --apply` (`E3`/`E6`/`E7`).
+  2. Wire `/v1/annotate/batch` on `:8095`, `RETURNING WITH (OLD AS previous, NEW AS current)` in `ontology-linked-tuple-postgres.ts`, and `:HyperEdge` / `:SOM_GRID_ADJACENT` materialization in Neo4j Community.
+  3. Rebuild Qdrant mirror (`codebase_chunks_eg2_768_q8` → named `eg2_768`, `turbo8`, nested `ast_nodes` payload index, `indexing_threshold = 0 -> 10000`).
+
+
 Start with the HANDOFF section above; treat its table as a snapshot and recheck it. No work was done after it; this block only records the next step.
 
 - [ ] E0 only, first: check `git status`, recent commits and file edit times. If another session is still editing, stop and name the files.
@@ -4848,3 +4880,5 @@ Honest status: rows 1, 4, 6–9, and 15 can complete without approval. Rows 10�
 - Current admission and sealed-snapshot reports disagree, so `workspaceRevision` is withheld (`BLOCKED_ADMISSION_SNAPSHOT_MISMATCH`). The output bundle binds the generated workboard SHA-256. No ACE ContextManifest, LLM call, datastore write, GPU operation, dispatch, or task completion occurred.
 
 - **RF6 unified-orchestrator rank metadata check (2026-12-03):** `combineRRFLanes` already delegates cross-lane RRF arithmetic to `FusionCoreV1`; its input still lacks a revision-qualified canonical identity envelope. Restored the existing `RankedCandidate.ranks` Qdrant/TurboVec diagnostic fields from their original executor result lists while preserving the single semantic-lane vote. This does not use lane names, source paths, or projection IDs to infer canonical identity and does not close the cross-lane identity gap. The focused unified/RF6/FusionCore suites pass 5 files / 16 tests. No live replay, PG18/Qdrant/cache access, or writes occurred; RF6 identity admission remains open.
+- **RF6 legacy TurboVec provenance update (2026-12-04):** `unified-orchestrator.ts` now calls the existing `turbovecSearch` owner instead of maintaining a second direct HTTP client, preserving optional sidecar identity as explicitly `PROPOSAL_ONLY` / `UNQUALIFIED` diagnostic provenance. The lane builder still does not convert that metadata into a fusion envelope. `qdrantPointId` is now null for TurboVec and lexical-only results rather than copying an executor-local ID into the Qdrant field. Focused fusion tests pass 13/13; `npm run check:native` passes 2,196 files with 0 errors and 0 warnings. Cross-lane identity admission and live replay remain open; no live services, canonical stores, GPU, or dispatch were used.
+- **RF6 TurboVec response validation follow-up (2026-12-04):** The existing `turbovecSearch` HTTP response now passes Zod validation for the envelope, candidate IDs, finite scores, cluster values, and optional identity metadata; malformed candidate rows are dropped and unknown fields are stripped. The orchestrator continues to label TurboVec metadata `PROPOSAL_ONLY` / `UNQUALIFIED`, so validation does not qualify executor-local IDs as canonical identity. Focused retrieval tests pass 4 files / 14 tests; `npm run check:native` passes 2,196 files with 0 errors and 0 warnings; scoped `git diff --check` passes. The existing Qdrant-to-TurboVec producers still omit a complete canonical identity/revision envelope, so RF6 remains open. No live service, datastore, GPU, or dispatch was used.

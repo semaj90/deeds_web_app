@@ -1,0 +1,33 @@
+{
+  "schema": "atlas.workspace-revision-tournament-admission.v1",
+  "generatedAt": "2026-12-04T21:36:49.433Z",
+  "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
+  "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
+  "proofLevel": "BOUNDED_LIVE_PROVEN",
+  "authority": true,
+  "workspaceRevision": "sha256:708bd2d12e24a15212db60cbeaf91e481dc31870ec22c3267594bfb3fa71bce7",
+  "snapshotRevision": "sha256:bdcdc557eff2ee0283ecd31ee5b6edc275f883ae912018d366eabb1805458b7c",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "snapshotSourceCount": 33115,
+  "sourceCount": 32893,
+  "sourceSelectionChecksum": "sha256:67af0c3c7d9ccc7bf745a5aa202a75de9cae3e5643a7faad416fc22555daac77",
+  "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+  "sourceInventoryChecksum": "sha256:71833c929a21c839e615701fbdeecc7121a465918eb42100a21317a329bb925d",
+  "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
+  "snapshotMembershipChecksum": "sha256:91cd5e37e196937bc46f12d2f480a2919f6741aac833790b1af75993c3f5559b",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\bdcdc557eff2ee0283ecd31ee5b6edc275f883ae912018d366eabb1805458b7c.json",
+  "manifestSha256": "sha256:19c54e5ac58f9332baff26465b8a1d5baf946d03313259e7c76c7328b50bae9b",
+  "validationReceiptSha256": "sha256:2b3fe0ee0878c4a16cb92c11a22260aadd8cef23f34c97c3643d455cf0a31f0a",
+  "approval": {
+    "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
+    "scope": "CANONICAL_SOURCE_BINDING_WRITE"
+  },
+  "graphifyExecutionAuthorized": false,
+  "projectionWritesAuthorized": false,
+  "autoApply": false,
+  "training": false,
+  "writesPerformed": false,
+  "datastoreWritesPerformed": false,
+  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\workspace-20261204T213014Z-live-preflight.json",
+  "nextGate": "GRAPHIFY-BOUNDED-TOURNAMENT-CANARY-01"
+}

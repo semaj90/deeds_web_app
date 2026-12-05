@@ -69,6 +69,13 @@ export const BatchTaskRecommendationRecordV1Schema = z.object({
 		spanSha256: z.string().regex(SHA256_RE),
 		byteLength: z.number().int().positive(),
 	}).strict().refine((span) => span.endByte > span.startByte && span.endByte - span.startByte === span.byteLength)).max(8),
+	symbol_candidates: z.array(z.object({
+		symbolId: z.string().min(1),
+		sourceRef: z.string().min(1),
+		sourceRevision: z.string().regex(SHA256_RE),
+		searchRuntimeRank: z.number().int().positive(),
+		status: z.literal('ADVISORY_ONLY'),
+	}).strict()).max(16),
 	context: z.object({
 		status: z.literal('ACE_MANIFEST_ADMISSION_REQUIRED'),
 		manifestChecksum: z.null(),
@@ -261,6 +268,18 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 			// `replayVerdictByTaskKey` is caller-supplied data, not trusted receipt readback.
 			// Preserve the input for compatibility, but never let it advance lifecycle state.
 			const taskTextSha256 = `sha256:${createHash('sha256').update(task.text, 'utf8').digest('hex')}`;
+			const verifiedRevisionByRef = new Map(recommendation.verifiedSpans.map((span) => [span.sourceRef, span.sourceRevision]));
+			const symbolCandidates = recommendation.rankedCandidates.flatMap((candidate) => {
+				const sourceRevision = verifiedRevisionByRef.get(candidate.sourceRef);
+				if (!sourceRevision) return [];
+				return candidate.matchedSymbolIds.map((symbolId) => ({
+					symbolId,
+					sourceRef: candidate.sourceRef,
+					sourceRevision,
+					searchRuntimeRank: candidate.searchRuntimeRank,
+					status: 'ADVISORY_ONLY' as const,
+				}));
+			}).slice(0, 16);
 			const recommendationRecord = BatchTaskRecommendationRecordV1Schema.parse({
 				schema: 'atlas.batch-task-recommendation-record.v1',
 				authority: 'PROPOSAL_ONLY',
@@ -287,6 +306,7 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 					representation_revision: input.assignmentJoin.representationRevision,
 				},
 				evidence_spans: recommendation.verifiedSpans,
+				symbol_candidates: symbolCandidates,
 				context: { status: 'ACE_MANIFEST_ADMISSION_REQUIRED', manifestChecksum: null },
 				handoff: {
 					protocol: 'ACP_A2A',

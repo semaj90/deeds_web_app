@@ -9,7 +9,7 @@
  */
 
 import { fuseContributionsV1 } from './fusion-core-v1.js';
-import type { FusionContributionV1 } from './fusion-contribution-v1.js';
+import { hasCompleteFusionIdentityEnvelope, type FusionContributionV1, type FusionIdentityEnvelopeV1 } from './fusion-contribution-v1.js';
 
 /**
  * RF6/RF7: `combineRRFLanes` receives PRE-COMPUTED `rrfContribution` values per hit (this
@@ -33,6 +33,11 @@ export interface LaneContribution {
 
 export interface HitWithContributions {
   id: string;
+  sourceId?: string;
+  fusionKey?: string;
+  executorId?: string;
+  identityEnvelope?: FusionIdentityEnvelopeV1;
+  identityStatus?: 'REVISION_QUALIFIED' | 'LANE_LOCAL_UNQUALIFIED';
   finalScore: number;
   contributions: LaneContribution[];
   primaryLane: string;
@@ -43,6 +48,13 @@ export interface HitWithContributions {
 
 export interface CombinedRRFResult {
   id: string;
+  /** Internal grouping key; unlike `id`, this is safe for map keys across lanes. */
+  fusionKey: string;
+  /** Original executor-local id, retained for source lookup and diagnostics. */
+  sourceId?: string;
+  executorId?: string;
+  identityEnvelope?: FusionIdentityEnvelopeV1;
+  identityStatus?: 'REVISION_QUALIFIED' | 'LANE_LOCAL_UNQUALIFIED';
   finalScore: number;
   sourceCount: number;
   sources: string[];
@@ -61,10 +73,20 @@ export interface CombinedRRFResult {
  * @returns Sorted array of combined results with final RRF scores
  */
 export function combineRRFLanes(
-  lanedHits: Map<string, Array<{ id: string; rrfContribution: number; rank: number; metadata?: Record<string, unknown>; text?: string }>>
+  lanedHits: Map<string, Array<{
+    id: string;
+    rrfContribution: number;
+    rank: number;
+    metadata?: Record<string, unknown>;
+    text?: string;
+    logicalLane?: string;
+    executorId?: string;
+    identityEnvelope?: FusionIdentityEnvelopeV1;
+  }>>
 ): CombinedRRFResult[] {
-  // Accumulate per-lane support/metadata per hit ID (unchanged) -- only the cross-lane SUM
-  // arithmetic itself is delegated to FusionCoreV1 below, RF6/RF7.
+  // Backend ids are coordinates, not identity. Cross-lane fusion requires a complete,
+  // revision-qualified envelope. Without one, isolate the hit by logical lane, executor,
+  // and local id so equal-looking projection ids cannot merge distinct chunks.
   const hitAccumulator = new Map<string, HitWithContributions>();
   const contributions: FusionContributionV1[] = [];
 
@@ -74,31 +96,54 @@ export function combineRRFLanes(
       // despite the string typing; fuseContributionsV1 requires a string canonicalId.
       if (rawHit.id === null || rawHit.id === undefined || String(rawHit.id).trim() === '') return;
       const hit = { ...rawHit, id: String(rawHit.id) };
+      const logicalLane = (hit.logicalLane ?? laneName).trim() || laneName;
+      const executorId = (hit.executorId ?? laneName).trim() || laneName;
+      const envelope = hasCompleteFusionIdentityEnvelope(hit.identityEnvelope) ? hit.identityEnvelope : undefined;
+      const identityKey = envelope
+        ? `qualified:${JSON.stringify([
+            envelope.canonicalId,
+            envelope.symbolVersionId ?? null,
+            envelope.packetKey ?? null,
+            envelope.chunkId ?? null,
+            envelope.sourceRef,
+            envelope.sourceRevision,
+            envelope.workspaceRevision,
+            envelope.representationId,
+            String(envelope.representationRevision),
+          ])}`
+        : `local:${JSON.stringify([logicalLane, executorId, hit.id])}`;
+      const outputId = hit.id;
       const clampedRank = Math.max(1, hit.rank);
       contributions.push({
-        canonicalId: hit.id,
-        logicalLane: laneName,
+        canonicalId: identityKey,
+        logicalLane,
         rank: clampedRank,
         weight: hit.rrfContribution * (COMBINER_PSEUDO_K + clampedRank),
-        executorId: laneName,
-        provenanceRefs: [laneName],
+        executorId,
+        provenanceRefs: [executorId],
+        ...(envelope ? { identityEnvelope: envelope } : {}),
       });
 
-      if (!hitAccumulator.has(hit.id)) {
-        hitAccumulator.set(hit.id, {
-          id: hit.id,
+      if (!hitAccumulator.has(identityKey)) {
+        hitAccumulator.set(identityKey, {
+          id: outputId,
+          sourceId: hit.id,
+          fusionKey: identityKey,
+          executorId,
+          ...(envelope ? { identityEnvelope: envelope } : {}),
+          identityStatus: envelope ? 'REVISION_QUALIFIED' : 'LANE_LOCAL_UNQUALIFIED',
           finalScore: 0, // filled in from fuseContributionsV1's result below
           contributions: [],
-          primaryLane: laneName,
+          primaryLane: logicalLane,
           primaryLaneContribution: hit.rrfContribution,
           metadata: hit.metadata,
           text: hit.text
         });
       }
 
-      const accumulated = hitAccumulator.get(hit.id)!;
+      const accumulated = hitAccumulator.get(identityKey)!;
       const existingLaneIndex = accumulated.contributions.findIndex(
-        (contribution) => contribution.lane === laneName,
+        (contribution) => contribution.lane === logicalLane,
       );
       if (existingLaneIndex >= 0) {
         const existingLane = accumulated.contributions[existingLaneIndex]!;
@@ -109,21 +154,24 @@ export function combineRRFLanes(
         // dedup is for the metadata/support bookkeeping it still owns.)
         if (hit.rrfContribution <= existingLane.rrfContribution) return;
         accumulated.contributions[existingLaneIndex] = {
-          lane: laneName,
+          lane: logicalLane,
           laneWeight: 1.0,
           rank: hit.rank,
           rrfContribution: hit.rrfContribution,
         };
         if (hit.rrfContribution > accumulated.primaryLaneContribution) {
-          accumulated.primaryLane = laneName;
+          accumulated.primaryLane = logicalLane;
           accumulated.primaryLaneContribution = hit.rrfContribution;
+          accumulated.sourceId = hit.id;
+          accumulated.executorId = executorId;
+          if (envelope) accumulated.identityEnvelope = envelope;
           accumulated.metadata = hit.metadata;
         }
         return;
       }
 
       accumulated.contributions.push({
-        lane: laneName,
+        lane: logicalLane,
         laneWeight: 1.0, // Will be set by caller if needed
         rank: hit.rank,
         rrfContribution: hit.rrfContribution
@@ -131,8 +179,11 @@ export function combineRRFLanes(
 
       // Update primary lane if this contribution is larger
       if (hit.rrfContribution > accumulated.primaryLaneContribution) {
-        accumulated.primaryLane = laneName;
+        accumulated.primaryLane = logicalLane;
         accumulated.primaryLaneContribution = hit.rrfContribution;
+        accumulated.sourceId = hit.id;
+        accumulated.executorId = executorId;
+        if (envelope) accumulated.identityEnvelope = envelope;
         accumulated.metadata = hit.metadata;
       }
     });
@@ -141,8 +192,8 @@ export function combineRRFLanes(
   const fusedFinalScoreById = new Map(
     fuseContributionsV1(contributions, { k: COMBINER_PSEUDO_K }).map((c) => [c.canonicalId, c.fusionScore])
   );
-  for (const hit of hitAccumulator.values()) {
-    hit.finalScore = fusedFinalScoreById.get(hit.id) ?? 0;
+  for (const [identityKey, hit] of hitAccumulator) {
+    hit.finalScore = fusedFinalScoreById.get(identityKey) ?? 0;
   }
 
   // Sort by final score descending
@@ -153,6 +204,11 @@ export function combineRRFLanes(
   // Convert to output format with breakdown
   return sorted.map(hit => ({
     id: hit.id,
+    fusionKey: hit.fusionKey!,
+    sourceId: hit.sourceId,
+    executorId: hit.executorId,
+    identityEnvelope: hit.identityEnvelope,
+    identityStatus: hit.identityStatus,
     finalScore: hit.finalScore,
     sourceCount: hit.contributions.length,
     sources: [...new Set(hit.contributions.map(c => c.lane))],
@@ -231,14 +287,25 @@ export function testRRFCombiner(): {
   tests: Array<{ name: string; pass: boolean }>;
 } {
   const tests: Array<{ name: string; pass: boolean }> = [];
+  const qualified = (id: string): FusionIdentityEnvelopeV1 => ({
+    canonicalId: id,
+    packetKey: id,
+    chunkId: `chunk:${id}`,
+    sourceRef: `src/${id}.ts`,
+    sourceRevision: `sha256:${'a'.repeat(64)}`,
+    workspaceRevision: `sha256:${'b'.repeat(64)}`,
+    representationId: 'semantic_768',
+    representationRevision: 'eg2-v1',
+    identityResolutionSource: 'fixture-canonical-binding',
+  });
 
   // Test 1: Hit appears in multiple lanes
   const test1Lanes = new Map([
     ['dense_vector', [
-      { id: 'auth:session:validator', rrfContribution: 0.015, rank: 3, metadata: { source: 'dense' } }
+      { id: 'auth:session:validator', rrfContribution: 0.015, rank: 3, metadata: { source: 'dense' }, identityEnvelope: qualified('auth:session:validator') }
     ]],
     ['graph_authority', [
-      { id: 'auth:session:validator', rrfContribution: 0.012, rank: 5, metadata: { source: 'graph' } }
+      { id: 'auth:session:validator', rrfContribution: 0.012, rank: 5, metadata: { source: 'graph' }, identityEnvelope: qualified('auth:session:validator') }
     ]]
   ]);
   const test1Result = combineRRFLanes(test1Lanes);
@@ -262,11 +329,11 @@ export function testRRFCombiner(): {
 
   // Test 3: All lanes contribute
   const test3Lanes = new Map([
-    ['dense_vector', [{ id: 'consensus:hit', rrfContribution: 0.015, rank: 1 }]],
-    ['graph_authority', [{ id: 'consensus:hit', rrfContribution: 0.012, rank: 2 }]],
-    ['lexical', [{ id: 'consensus:hit', rrfContribution: 0.008, rank: 3 }]],
-    ['cache', [{ id: 'consensus:hit', rrfContribution: 0.010, rank: 4 }]],
-    ['temporal', [{ id: 'consensus:hit', rrfContribution: 0.006, rank: 5 }]]
+    ['dense_vector', [{ id: 'consensus:hit', rrfContribution: 0.015, rank: 1, identityEnvelope: qualified('consensus:hit') }]],
+    ['graph_authority', [{ id: 'consensus:hit', rrfContribution: 0.012, rank: 2, identityEnvelope: qualified('consensus:hit') }]],
+    ['lexical', [{ id: 'consensus:hit', rrfContribution: 0.008, rank: 3, identityEnvelope: qualified('consensus:hit') }]],
+    ['cache', [{ id: 'consensus:hit', rrfContribution: 0.010, rank: 4, identityEnvelope: qualified('consensus:hit') }]],
+    ['temporal', [{ id: 'consensus:hit', rrfContribution: 0.006, rank: 5, identityEnvelope: qualified('consensus:hit') }]]
   ]);
   const test3Result = combineRRFLanes(test3Lanes);
   tests.push({
@@ -304,8 +371,8 @@ export function testRRFCombiner(): {
 
   // Test 6: Metadata from highest-contributing lane
   const test6Lanes = new Map([
-    ['dense_vector', [{ id: 'x', rrfContribution: 0.02, rank: 1, metadata: { high: true } }]],
-    ['lexical', [{ id: 'x', rrfContribution: 0.005, rank: 10, metadata: { high: false } }]]
+    ['dense_vector', [{ id: 'x', rrfContribution: 0.02, rank: 1, metadata: { high: true }, identityEnvelope: qualified('x') }]],
+    ['lexical', [{ id: 'x', rrfContribution: 0.005, rank: 10, metadata: { high: false }, identityEnvelope: qualified('x') }]]
   ]);
   const test6Result = combineRRFLanes(test6Lanes);
   tests.push({

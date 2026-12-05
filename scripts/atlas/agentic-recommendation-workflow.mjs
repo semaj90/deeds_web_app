@@ -6,7 +6,7 @@
  *
  * Replaces the single checkParentAtlasRegistry() stub with a real 3-call
  * identity chain against the live TRACE MCP server, followed by candidate
- * retrieval and bounded Ornith 1.5 synthesis.
+ * retrieval and bounded synthesis through the configured llama-server model.
  *
  * Pipeline stages:
  *   L0  Intent classification
@@ -15,7 +15,7 @@
  *   L3  Memory: engram.chat_memory_recent + kag.recall_similar_fix
  *   L4  Hybrid retrieval: kag.multi_lane_search + ace.compact_search + graph.expand_neighborhood
  *   L5  Rerank: turbovec.rank_chunks
- *   L6  Synthesis: Ornith 1.5 via the loaded llama-server model
+ *   L6  Synthesis: configured model via the loaded llama-server model
  *   L7  Decision: patch_existing | merge_card | create_card | ask_permission
  *
  * Usage:
@@ -44,16 +44,12 @@ const TRACE_MCP_URL = (process.env.TRACE_MCP_URL ?? 'http://127.0.0.1:8788').rep
 const LLAMA_SERVER_BASE_URL = (process.env.TURBOQUANT_BASE_URL ?? 'http://127.0.0.1:8090')
   .replace(/\/$/, '')
   .replace(/\/v1$/i, '');
-const LLAMA_SERVER_MODEL = (process.env.LLAMA_SERVER_MODEL ?? 'ornith-1.5-9b').trim();
+const LLAMA_SERVER_MODEL = (process.env.LLAMA_SERVER_MODEL ?? '').trim();
 const ATLAS_TOOLS_MCP_SERVER = path.join(REPO_ROOT, 'sveltekit-frontend', 'scripts', 'mcp', 'atlas-tools-mcp.mjs');
 const WORKFLOW_REPORT_PATH = path.join(REPO_ROOT, 'docs', 'reports', 'agentic-recommendation-workflow.json');
 const WORKFLOW_REPORT_PATH_ALT = path.join(REPO_ROOT, 'docs', 'reports', 'atlas', 'agentic-recommendation-workflow.json');
 
 export async function resolveAgenticWorkflowModel({ fetchImpl = fetch, baseUrl = LLAMA_SERVER_BASE_URL, expectedModel = LLAMA_SERVER_MODEL } = {}) {
-  if (!/^ornith[-_.]?1[-_.]5(?:[-_.]9b)?$/i.test(expectedModel)) {
-    throw new Error(`AGENTIC_WORKFLOW_MODEL_NOT_ORNITH_1_5:${expectedModel}`);
-  }
-
   let response;
   try {
     response = await fetchImpl(`${baseUrl.replace(/\/+$/, '').replace(/\/v1$/i, '')}/v1/models`, {
@@ -68,11 +64,18 @@ export async function resolveAgenticWorkflowModel({ fetchImpl = fetch, baseUrl =
   const loadedModels = Array.isArray(body?.data)
     ? body.data.map((item) => typeof item?.id === 'string' ? item.id : null).filter(Boolean)
     : [];
-  const loadedModel = loadedModels.find((id) => id === expectedModel);
-  if (!loadedModel) {
-    throw new Error(`AGENTIC_WORKFLOW_EXPECTED_MODEL_NOT_LOADED:${expectedModel}`);
+  const configuredModel = typeof expectedModel === 'string' ? expectedModel.trim() : '';
+  if (configuredModel) {
+    const loadedModel = loadedModels.find((id) => id === configuredModel);
+    if (!loadedModel) {
+      throw new Error(`AGENTIC_WORKFLOW_EXPECTED_MODEL_NOT_LOADED:${configuredModel}`);
+    }
+    return loadedModel;
   }
-  return loadedModel;
+  if (loadedModels.length !== 1) {
+    throw new Error(`AGENTIC_WORKFLOW_MODEL_IDENTITY_AMBIGUOUS:${loadedModels.length}`);
+  }
+  return loadedModels[0];
 }
 
 let VERBOSE = false;
@@ -649,7 +652,7 @@ export function buildAceDagSynthesisPacket({
   };
 }
 
-// ── L6: Ornith 1.5 synthesis (bounded) ────────────────────────────────────────
+// ── L6: configured llama-server synthesis (bounded) ───────────────────────────
 
 async function l6Synthesis(query, identity, memory, aceContext = null) {
   const { acePacket, aceCards } = buildAceEvidenceBlocks(aceContext);
@@ -715,7 +718,7 @@ async function l6Synthesis(query, identity, memory, aceContext = null) {
     const jsonMatch = assembled.match(/\{[\s\S]*\}/);
     if (jsonMatch) return JSON.parse(jsonMatch[0]);
   } catch (e) {
-    console.warn(`  [L6] Ornith 1.5 synthesis: ${e.message}`);
+    console.warn(`  [L6] configured-model synthesis: ${e.message}`);
   }
 
   return { summary: '(synthesis unavailable)', risk: 'unknown', rationale: '(no evidence synthesized)', priority: 'medium' };
@@ -842,7 +845,7 @@ export async function runRecommendationWorkflow(userQuery, initialSourceRefs = [
   console.log(`top_score: ${rerankResult.top_score.toFixed(3)}, ${rerankResult.ranked.length} hits`);
 
   // L6 — Synthesis
-  process.stdout.write('  [L6] Ornith 1.5 synthesis (bounded)... ');
+  process.stdout.write('  [L6] configured-model synthesis (bounded)... ');
   const gemma4 = await l6Synthesis(userQuery, identity, memory, aceContext);
   appendWorkflowStage(workflow, 'synthesize', 'SYNTHESIZE', {
     dependsOn: ['rerank'],
@@ -1064,25 +1067,20 @@ export async function emitBoardProposal(recommendation) {
 
 // ── recordOutcome ────────────────────────────────────────────────────────────
 
-export async function recordOutcome(recommendation, outcome = {}) {
-  const outcomePath = path.join(REPO_ROOT, '.opencode', 'outcome-ledger.ndjson');
-  const completedAt = new Date().toISOString();
+export function buildProposalObservationV1(recommendation, outcome = {}, completedAt = new Date().toISOString()) {
   const entry = {
     id: recommendation.task_promotion?.recommendation_id ?? recommendation.source_id ?? createHash('sha256').update(JSON.stringify(recommendation)).digest('hex').slice(0, 36),
     intent: recommendation.gemma4?.intent ?? recommendation.decision ?? 'planning',
-    tool: recommendation.task_promotion?.gate_decision === 'PROMOTE'
-      ? 'atlas-tools_build_recommendation'
-      : 'atlas-tools_record_outcome',
+    tool: 'agentic_recommendation_proposal',
     sourceRefs: Array.from(new Set([
       ...(recommendation.evidence?.rg_matches ?? []),
       ...(recommendation.evidence?.sourceRefs ?? []),
       ...(recommendation.target_files ?? []),
       ...(outcome.sourceRefs ?? []),
     ])).filter(Boolean).slice(0, 20),
-    recommendationAccepted: recommendation.task_promotion?.gate_decision === 'PROMOTE',
-    reward: typeof outcome.reward === 'number'
-      ? outcome.reward
-      : (recommendation.task_promotion?.gate_decision === 'PROMOTE' ? 1 : 0.5),
+    recommendationAccepted: false,
+    reward: null,
+    rewardStatus: 'UNDERIVED_NO_VERIFIER',
     graphVersion: outcome.graphVersion ?? recommendation.task_promotion?.graph_version ?? null,
     workflowState: recommendation.workflow_state ?? recommendation.workflow_report?.workflow_state ?? null,
     workflowStatus: recommendation.workflow_status ?? recommendation.workflow_report?.workflow_status ?? null,
@@ -1094,7 +1092,7 @@ export async function recordOutcome(recommendation, outcome = {}) {
     schema: 'atlas.agent-work-receipt.v1',
     receiptId: String(entry.id),
     runId: String(recommendation.source_id ?? recommendation.task_promotion?.recommendation_id ?? entry.id),
-    taskId: null,
+    taskId: recommendation.taskId ?? recommendation.task_id ?? null,
     openspecChange: null,
     openspecTaskIds: [],
     agentId: 'agentic-recommendation-workflow',
@@ -1115,14 +1113,21 @@ export async function recordOutcome(recommendation, outcome = {}) {
     registryRevision: null,
     inputChecksum: null,
     outputChecksum: null,
-    filesObserved: recommendation.target_files ?? [],
+    filesObserved: [],
     filesEdited: [],
     commandsExecuted: [],
-    validationReceipts: recommendation.validation_commands ?? [],
-    status: 'SUCCEEDED',
+    validationReceipts: [],
+    status: 'PARTIAL',
     writesPerformed: false,
     completionChecksum: null,
   };
+  return { entry, receiptContent };
+}
+
+export async function recordOutcome(recommendation, outcome = {}) {
+  const outcomePath = path.join(REPO_ROOT, '.opencode', 'outcome-ledger.ndjson');
+  const { entry, receiptContent } = buildProposalObservationV1(recommendation, outcome);
+  const completedAt = receiptContent.completedAt;
   const receiptUrl = (process.env.ATLAS_RECEIPT_API_URL ?? 'http://127.0.0.1:5173/api/agent-work-receipts').replace(/\/$/, '');
   const receiptResponse = await fetch(receiptUrl, {
     method: 'POST',
@@ -1167,28 +1172,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const proposal = await emitBoardProposal(rec);
         rec.board_proposal = proposal;
       }
-      if (args.includes('--record-outcome') || args.includes('--emit-board-proposal')) {
+      if (args.includes('--record-outcome')) {
         rec.outcome_record = await recordOutcome(rec, {
-          reward: rec.task_promotion?.gate_decision === 'PROMOTE' ? 1 : 0.5,
           graphVersion: rec.task_promotion?.graph_version ?? null,
           sourceRefs: rec.evidence?.rg_matches ?? [],
         });
         if (rec.workflow_report) {
           rec.workflow_report.outcome = rec.outcome_record;
-          rec.workflow_report.workflow_status = 'COMPLETE';
-          rec.workflow_report.workflow_state = 'COMPLETE';
+          rec.workflow_report.workflow_status = 'PROPOSAL_ONLY';
+          rec.workflow_report.workflow_state = 'RECOMMENDATION_RECORDED';
           const recordStage = rec.workflow_report.dag?.find((stage) => stage.stage === 'record_outcome');
-          if (recordStage) recordStage.status = 'ok';
-          rec.workflow_report.dag?.push({
-            stage: 'complete',
-            state: 'COMPLETE',
-            status: 'ok',
-            dependsOn: ['record_outcome'],
-            evidenceRefs: [],
-            outputRef: 'workflow.complete',
-            updated_at: new Date().toISOString(),
-            notes: null,
-          });
+          if (recordStage) recordStage.status = 'partial';
           await writeWorkflowReport(rec.workflow_report, rec, rec.outcome_record);
         }
       }

@@ -5,7 +5,7 @@
 // evidence-laundering chain this gate exists to prevent. Both acePacket and aceCards must be
 // gated on the same admission check.
 import assert from 'node:assert/strict';
-import { buildAceDagSynthesisPacket, buildAceEvidenceBlocks, resolveAgenticWorkflowModel } from './agentic-recommendation-workflow.mjs';
+import { buildAceDagSynthesisPacket, buildAceEvidenceBlocks, buildProposalObservationV1, resolveAgenticWorkflowModel } from './agentic-recommendation-workflow.mjs';
 
 const sampleCards = [{ title: 'unrelated cached card', sourceRef: 'src/some/unrelated/file.ts' }];
 
@@ -55,30 +55,45 @@ const sampleCards = [{ title: 'unrelated cached card', sourceRef: 'src/some/unre
   assert.equal(aceCards, '');
 }
 
-// The workflow must use the exact configured Ornith alias only when llama-server
-// reports that same model as loaded; it must not fall back to a GGUF filename.
+// The workflow uses an explicitly configured model only when llama-server reports
+// that exact identity; without configuration, it accepts only an unambiguous model list.
 {
   let requestedUrl = null;
   const model = await resolveAgenticWorkflowModel({
     baseUrl: 'http://127.0.0.1:8090/v1/',
-    expectedModel: 'ornith-1.5-9b',
+    expectedModel: 'gemma4-legal-iq4xs-direct.gguf',
     fetchImpl: async (url) => {
       requestedUrl = url;
-      return new Response(JSON.stringify({ data: [{ id: 'ornith-1.5-9b' }] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: 'gemma4-legal-iq4xs-direct.gguf' }] }), { status: 200 });
     },
   });
   assert.equal(requestedUrl, 'http://127.0.0.1:8090/v1/models');
-  assert.equal(model, 'ornith-1.5-9b');
+  assert.equal(model, 'gemma4-legal-iq4xs-direct.gguf');
 }
 
 {
   await assert.rejects(
     resolveAgenticWorkflowModel({
       baseUrl: 'http://127.0.0.1:8090',
-      expectedModel: 'ornith-1.5-9b',
+      expectedModel: 'gemma4-legal-iq4xs-direct.gguf',
       fetchImpl: async () => new Response(JSON.stringify({ data: [{ id: 'another-model' }] }), { status: 200 }),
     }),
     /AGENTIC_WORKFLOW_EXPECTED_MODEL_NOT_LOADED/,
+  );
+}
+
+{
+  const model = await resolveAgenticWorkflowModel({
+    expectedModel: '',
+    fetchImpl: async () => new Response(JSON.stringify({ data: [{ id: 'one-loaded-model' }] }), { status: 200 }),
+  });
+  assert.equal(model, 'one-loaded-model');
+  await assert.rejects(
+    resolveAgenticWorkflowModel({
+      expectedModel: '',
+      fetchImpl: async () => new Response(JSON.stringify({ data: [{ id: 'model-a' }, { id: 'model-b' }] }), { status: 200 }),
+    }),
+    /AGENTIC_WORKFLOW_MODEL_IDENTITY_AMBIGUOUS/,
   );
 }
 
@@ -155,7 +170,26 @@ console.log('agentic-recommendation-workflow.build-ace-evidence-blocks.test.mjs:
 
 {
   await assert.rejects(
-    resolveAgenticWorkflowModel({ expectedModel: 'gemma4-9b', fetchImpl: async () => { throw new Error('must not be called'); } }),
-    /AGENTIC_WORKFLOW_MODEL_NOT_ORNITH_1_5/,
+    resolveAgenticWorkflowModel({ expectedModel: '', fetchImpl: async () => { throw new Error('must not be called'); } }),
+    /AGENTIC_WORKFLOW_LLAMA_SERVER_UNREACHABLE/,
   );
+}
+
+// A recommendation is not an accepted repair or a verified outcome. Proposal
+// recording leaves reward unknown and emits only a partial work observation.
+{
+  const { entry, receiptContent } = buildProposalObservationV1({
+    task_promotion: { gate_decision: 'PROMOTE', graph_version: 'graph-v1', recommendation_id: 'rec-1' },
+    target_files: ['src/unverified.ts'],
+    validation_commands: ['npm test'],
+    evidence: { rg_matches: ['src/unverified.ts'] },
+  }, { reward: 1 }, '2026-12-05T00:00:00.000Z');
+  assert.equal(entry.recommendationAccepted, false);
+  assert.equal(entry.reward, null);
+  assert.equal(entry.rewardStatus, 'UNDERIVED_NO_VERIFIER');
+  assert.equal(receiptContent.status, 'PARTIAL');
+  assert.equal(receiptContent.taskId, null);
+  assert.deepEqual(receiptContent.filesObserved, []);
+  assert.deepEqual(receiptContent.validationReceipts, []);
+  assert.equal(receiptContent.writesPerformed, false);
 }

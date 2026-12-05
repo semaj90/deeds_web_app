@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildEg2BatchExecutionReceiptV1,
   persistEg2BatchExecutionReceiptV1,
+  validateEg2BatchExecutionReceiptV1,
   type Eg2BatchExecutionReceiptRowV1,
   type SqlClientV1,
 } from './topk-execution-receipt-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 
 const runId = '50a143cf-60dd-4bd3-9d1f-7054b58c42a2';
 const batchRequestId = '647af072-0d8c-45fc-823c-215a6e9a0180';
@@ -21,6 +23,15 @@ function receipt(vectorValue = 0.25): Eg2BatchExecutionReceiptRowV1 {
     profilePrefix: '.tmp/review/ort/fixture',
     modelArtifactSha256: sha('1'),
     tokenizerSha256: sha('2'),
+    inputRecipe: {
+      schema: 'atlas.eg2-embedding-input-recipe.v1',
+      modelId: 'google/embeddinggemma-2',
+      compileReceiptSha256: sha('a'), sourceGraphSha256: sha('b'), weightsSha256: sha('c'),
+      contextModelSha256: sha('d'), engineSha256: sha('e'), ortVersion: '1.23.0',
+      modelRevision: 'embeddinggemma2-fp32-trt-rtx-v1', tokenizerSha256: sha('2'),
+      representationId: 'semantic_768_eg2_trt_rtx_v1', maxTokens: 512,
+      corpusPromptRevision: 'embeddinggemma2-corpus-v1', encoderRevision: 'embeddinggemma2-corpus-encoder-v1',
+    },
     admittedWorkspaceRevision: `sha256:${sha('3')}`,
     manifestSha256: sha('4'),
     representationId: 'semantic_768_eg2_trt_rtx_v1',
@@ -55,6 +66,17 @@ describe('EG2 batch execution row provenance receipt', () => {
     const replay = receipt();
     expect(first).toEqual(replay);
     expect(first.manifest.schema).toBe('atlas.eg2-batch-row-provenance.v1');
+    expect(first.manifest.inputRecipeSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(first.manifest.representationRevision).toBe(`sha256:${first.manifest.inputRecipeSha256}`);
+    expect(first.manifest.writeTarget).toBe('public.codebase_chunk_eg2_embeddings');
+    expect(first.representation_revision).toBe(first.manifest.representationRevision);
+    expect(first.manifest.inputRecipe).toMatchObject({
+      schema: 'atlas.eg2-embedding-input-recipe.v1',
+      modelId: 'google/embeddinggemma-2',
+      compileReceiptSha256: sha('a'),
+      representationId: 'semantic_768_eg2_trt_rtx_v1',
+      maxTokens: 512,
+    });
     expect(first.manifest.rows[0]).toMatchObject({
       sourceId,
       sourceRef: 'src/example.ts',
@@ -79,6 +101,15 @@ describe('EG2 batch execution row provenance receipt', () => {
     const base = {
       runId, batchRequestId, workerInstanceId: 'fixture-worker-1', profilePrefix: '.tmp/review/ort/fixture',
       modelArtifactSha256: sha('1'), tokenizerSha256: sha('2'), admittedWorkspaceRevision: `sha256:${sha('3')}`,
+      inputRecipe: {
+        schema: 'atlas.eg2-embedding-input-recipe.v1' as const,
+        modelId: 'google/embeddinggemma-2' as const,
+        compileReceiptSha256: sha('a'), sourceGraphSha256: sha('b'), weightsSha256: sha('c'),
+        contextModelSha256: sha('d'), engineSha256: sha('e'), ortVersion: '1.23.0',
+        modelRevision: 'embeddinggemma2-fp32-trt-rtx-v1', tokenizerSha256: sha('2'),
+        representationId: 'semantic_768_eg2_trt_rtx_v1', maxTokens: 512,
+        corpusPromptRevision: 'embeddinggemma2-corpus-v1', encoderRevision: 'embeddinggemma2-corpus-encoder-v1' as const,
+      },
       manifestSha256: sha('4'), representationId: 'semantic_768_eg2_trt_rtx_v1',
       modelRevision: 'embeddinggemma2-fp32-trt-rtx-v1', actorId: 'operator-james', taskId: 'task-eg2-fixture',
       rows: [{ sourceId, sourceRef: 'src/example.ts', chunkId: 'fullrepo:src/example.ts:7', sourceRevision: `sha256:${sha('5')}`, sourceFileSha256: sha('5'), chunkSha256: sha('6'), storedChunkHash: sha('6'), bindingChecksum: sha('8'), hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' as const, sourceByteLength: 100, startByte: 10, endByte: 24, sourceSpanSha256: sha('6'), inputSha256: sha('7'), inputTruncated: false, fp32Vector: Array(768).fill(0), halfvecSendBytes: new Uint8Array(1540) }],
@@ -87,6 +118,23 @@ describe('EG2 batch execution row provenance receipt', () => {
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], sourceFileSha256: sha('8') }] })).toThrow('SOURCE_REVISION_DIGEST_MISMATCH');
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], fp32Vector: Array(767).fill(0) }] })).toThrow('FP32_VECTOR_INVALID');
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], halfvecSendBytes: new Uint8Array(1536) }] })).toThrow('HALFVEC_READBACK_INVALID');
+  });
+
+  it('keeps historical v1 receipts readable while validating recipe-bound receipts', () => {
+    const historical = structuredClone(receipt());
+    delete historical.manifest.inputRecipe;
+    delete historical.manifest.inputRecipeSha256;
+    delete historical.manifest.representationRevision;
+    historical.representation_revision = historical.manifest.modelRevision;
+    historical.manifest_checksum = canonicalSha256V1({
+      schema: 'atlas.eg2-batch-receipt-checksum.v1',
+      manifest: historical.manifest,
+    });
+    expect(() => validateEg2BatchExecutionReceiptV1(historical)).not.toThrow();
+
+    const tampered = structuredClone(receipt());
+    tampered.manifest.inputRecipe!.maxTokens = 1024;
+    expect(() => validateEg2BatchExecutionReceiptV1(tampered)).toThrow('EG2_PROVENANCE_RECEIPT_CHECKSUM_MISMATCH');
   });
 
   it('persists idempotently through the shared execution-receipt table contract and rejects content conflicts', async () => {

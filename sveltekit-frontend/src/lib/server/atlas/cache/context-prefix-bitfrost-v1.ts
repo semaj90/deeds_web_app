@@ -99,8 +99,8 @@ export type ContextPrefixBitfrostReadV1 =
   | { status: 'BLOCKED'; cacheKey: null; reason: string; cacheWritePerformed: false; canonicalWritePerformed: false };
 
 export type ContextPrefixBitfrostWriteV1 =
-  | { status: 'WRITTEN'; cacheKey: string; ttlSeconds: number; cacheWritePerformed: true; canonicalWritePerformed: false; portableKvStored: false }
-  | { status: 'BLOCKED'; cacheKey: null; reason: string; cacheWritePerformed: false; canonicalWritePerformed: false; portableKvStored: false };
+  | { status: 'WRITTEN'; cacheKey: string; ttlSeconds: number; cacheWritePerformed: true; readbackVerified: true; canonicalWritePerformed: false; portableKvStored: false }
+  | { status: 'BLOCKED'; cacheKey: null; reason: string; cacheWritePerformed: boolean; readbackVerified: false; canonicalWritePerformed: false; portableKvStored: false };
 
 function blocked(reason: string): ContextPrefixBitfrostAdmissionV1 {
   return {
@@ -300,7 +300,7 @@ export async function readContextPrefixDescriptorFromBitfrostV1(
 }
 
 export async function writeContextPrefixDescriptorToBitfrostV1(
-  redis: Pick<Redis, 'set'>,
+  redis: Pick<Redis, 'get' | 'set'>,
   input: {
     admission: AceContextManifestAdmissionV1;
     compiled: ManifestBoundPromptPlanV1;
@@ -315,6 +315,7 @@ export async function writeContextPrefixDescriptorToBitfrostV1(
       cacheKey: null,
       reason: cacheAdmission.reason,
       cacheWritePerformed: false,
+      readbackVerified: false,
       canonicalWritePerformed: false,
       portableKvStored: false,
     };
@@ -327,6 +328,7 @@ export async function writeContextPrefixDescriptorToBitfrostV1(
       cacheKey: null,
       reason: 'TTL_OUT_OF_BOUNDS',
       cacheWritePerformed: false,
+      readbackVerified: false,
       canonicalWritePerformed: false,
       portableKvStored: false,
     };
@@ -340,6 +342,33 @@ export async function writeContextPrefixDescriptorToBitfrostV1(
       cacheKey: null,
       reason: 'CACHE_WRITE_FAILED',
       cacheWritePerformed: false,
+      readbackVerified: false,
+      canonicalWritePerformed: false,
+      portableKvStored: false,
+    };
+  }
+
+  let raw: string | null;
+  try {
+    raw = await redis.get(cacheAdmission.cacheKey);
+  } catch {
+    return {
+      status: 'BLOCKED',
+      cacheKey: null,
+      reason: 'CACHE_READBACK_FAILED',
+      cacheWritePerformed: true,
+      readbackVerified: false,
+      canonicalWritePerformed: false,
+      portableKvStored: false,
+    };
+  }
+  if (!raw || !verifyStoredDescriptor(raw, cacheAdmission)) {
+    return {
+      status: 'BLOCKED',
+      cacheKey: null,
+      reason: 'CACHE_READBACK_MISMATCH',
+      cacheWritePerformed: true,
+      readbackVerified: false,
       canonicalWritePerformed: false,
       portableKvStored: false,
     };
@@ -349,6 +378,7 @@ export async function writeContextPrefixDescriptorToBitfrostV1(
     cacheKey: cacheAdmission.cacheKey,
     ttlSeconds,
     cacheWritePerformed: true,
+    readbackVerified: true,
     canonicalWritePerformed: false,
     portableKvStored: false,
   };

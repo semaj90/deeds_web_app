@@ -1452,6 +1452,13 @@
       "reason": "Per-representation partial HNSW indexes (halfvec cosine, m=16, ef_construction=200) on codebase_chunk_eg2_embeddings. The combined index is kept. No row changes.",
       "appliedBy": "applied 2026-11-30 to legal_ai_db (operator requested index creation in chat). Rollback rehearsal left the 3 prior indexes; apply via psql with CONCURRENTLY. Readback: both indexes valid and ready, rows 15304 + 1000, single-query EXPLAIN used each new index, recall@10 0.998 vs exact over 100 queries per representation at ef_search=100.",
       "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261021_feature_identity_v2.sql",
+      "status": "proposal_only",
+      "reason": "Defines canonical feature concepts, namespace-qualified source identities, revisioned reviewed crosswalks, labels, constraints, and current-decision views. PG18 read-only inspection found these four relations absent. Not applied; contains no seed/upsert data. Rehearse on disposable PostgreSQL 18 and obtain operator authorization before any live apply.",
+      "appliedBy": "none",
+      "requiresJournalEntry": false
     }
   ]
 }

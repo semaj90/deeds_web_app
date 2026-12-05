@@ -163,6 +163,29 @@ FROM (
 WHERE latest_decision.label_status = 'REVIEWED';
 
 -- 8. updated_at maintenance on every table with a mutable lifecycle.
+CREATE OR REPLACE FUNCTION atlas_feature_identity_v2_guard_immutable_keys() RETURNS trigger AS $$
+BEGIN
+  IF TG_TABLE_NAME = 'atlas_feature_concepts'
+     AND NEW.canonical_feature_id IS DISTINCT FROM OLD.canonical_feature_id THEN
+    RAISE EXCEPTION 'ATLAS_FEATURE_CONCEPT_ID_IMMUTABLE' USING ERRCODE = '23514';
+  ELSIF TG_TABLE_NAME = 'atlas_feature_source_identities'
+     AND (NEW.source_namespace IS DISTINCT FROM OLD.source_namespace
+       OR NEW.local_feature_id IS DISTINCT FROM OLD.local_feature_id) THEN
+    RAISE EXCEPTION 'ATLAS_FEATURE_SOURCE_IDENTITY_IMMUTABLE' USING ERRCODE = '23514';
+  ELSIF TG_TABLE_NAME = 'atlas_feature_concept_crosswalk'
+     AND (NEW.source_namespace IS DISTINCT FROM OLD.source_namespace
+       OR NEW.local_feature_id IS DISTINCT FROM OLD.local_feature_id
+       OR NEW.crosswalk_revision IS DISTINCT FROM OLD.crosswalk_revision) THEN
+    RAISE EXCEPTION 'ATLAS_FEATURE_CROSSWALK_IDENTITY_IMMUTABLE' USING ERRCODE = '23514';
+  ELSIF TG_TABLE_NAME = 'atlas_feature_labels'
+     AND (NEW.canonical_feature_id IS DISTINCT FROM OLD.canonical_feature_id
+       OR NEW.label_revision IS DISTINCT FROM OLD.label_revision) THEN
+    RAISE EXCEPTION 'ATLAS_FEATURE_LABEL_IDENTITY_IMMUTABLE' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
 CREATE OR REPLACE FUNCTION atlas_feature_identity_v2_touch_updated_at() RETURNS trigger AS $$
 BEGIN
   NEW.updated_at := now();
@@ -171,15 +194,27 @@ END;
 $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS atlas_feature_concepts_touch ON atlas_feature_concepts;
+DROP TRIGGER IF EXISTS atlas_feature_concepts_identity_immutable ON atlas_feature_concepts;
+CREATE TRIGGER atlas_feature_concepts_identity_immutable BEFORE UPDATE ON atlas_feature_concepts
+  FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_guard_immutable_keys();
 CREATE TRIGGER atlas_feature_concepts_touch BEFORE UPDATE ON atlas_feature_concepts
   FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_touch_updated_at();
 DROP TRIGGER IF EXISTS atlas_feature_source_identities_touch ON atlas_feature_source_identities;
+DROP TRIGGER IF EXISTS atlas_feature_source_identities_identity_immutable ON atlas_feature_source_identities;
+CREATE TRIGGER atlas_feature_source_identities_identity_immutable BEFORE UPDATE ON atlas_feature_source_identities
+  FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_guard_immutable_keys();
 CREATE TRIGGER atlas_feature_source_identities_touch BEFORE UPDATE ON atlas_feature_source_identities
   FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_touch_updated_at();
 DROP TRIGGER IF EXISTS atlas_feature_concept_crosswalk_touch ON atlas_feature_concept_crosswalk;
+DROP TRIGGER IF EXISTS atlas_feature_concept_crosswalk_identity_immutable ON atlas_feature_concept_crosswalk;
+CREATE TRIGGER atlas_feature_concept_crosswalk_identity_immutable BEFORE UPDATE ON atlas_feature_concept_crosswalk
+  FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_guard_immutable_keys();
 CREATE TRIGGER atlas_feature_concept_crosswalk_touch BEFORE UPDATE ON atlas_feature_concept_crosswalk
   FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_touch_updated_at();
 DROP TRIGGER IF EXISTS atlas_feature_labels_touch ON atlas_feature_labels;
+DROP TRIGGER IF EXISTS atlas_feature_labels_identity_immutable ON atlas_feature_labels;
+CREATE TRIGGER atlas_feature_labels_identity_immutable BEFORE UPDATE ON atlas_feature_labels
+  FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_guard_immutable_keys();
 CREATE TRIGGER atlas_feature_labels_touch BEFORE UPDATE ON atlas_feature_labels
   FOR EACH ROW EXECUTE FUNCTION atlas_feature_identity_v2_touch_updated_at();
 

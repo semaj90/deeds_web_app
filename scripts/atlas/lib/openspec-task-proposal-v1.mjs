@@ -24,9 +24,10 @@ export function parseOpenSpecTaskFileV1({ bytes, filePath, changeId, includeChec
 		if (contentEnd > start && raw[contentEnd - 1] === 0x0d) contentEnd -= 1;
 		const lineBytes = raw.subarray(start, contentEnd);
 		const line = lineBytes.toString('utf8');
-		const item = /^\s*[-*]\s+\[([ xX])\]\s+(.+)$/.exec(line);
+		const item = /^\s*[-*]\s+\[([ xX~!])\]\s+(.+)$/.exec(line);
 		if (item) {
-			const checked = item[1].toLowerCase() === 'x';
+			const marker = item[1].toLowerCase();
+			const checked = marker === 'x';
 			if (includeChecked || !checked) {
 				const title = item[2].trim();
 				const identity = TASK_ID_AT_START_RE.exec(title);
@@ -50,6 +51,8 @@ export function parseOpenSpecTaskFileV1({ bytes, filePath, changeId, includeChec
 					changeId,
 					title: identity ? identity[2].trim() : title,
 					checked,
+					checkboxMarker: marker,
+					taskMarkerDisposition: marker === '~' ? 'IN_PROGRESS' : marker === '!' ? 'APPLIED_NOT_PROMOTED' : checked ? 'DONE' : 'OPEN',
 					...locator,
 				});
 			}
@@ -73,7 +76,7 @@ export function resolveCurrentAdmittedWorkspaceV1(admission, latestCandidate) {
 }
 
 /** Join a source/line row to the existing workboard identity owner on exact file and task revisions. */
-export function resolveWorkboardTaskBindingV1({ workboard, sourcePath, lineNumber, fileSha256 }) {
+export function resolveWorkboardTaskBindingV1({ workboard, sourcePath, lineNumber, fileSha256, checkboxMarker = null }) {
 	if (workboard?.schema !== 'atlas.openspec.workboard.v1' || !Array.isArray(workboard.taskInventory) || !workboard.sourceFileHashes) {
 		return { status: 'WORKBOARD_SNAPSHOT_UNAVAILABLE', task: null };
 	}
@@ -81,13 +84,21 @@ export function resolveWorkboardTaskBindingV1({ workboard, sourcePath, lineNumbe
 		return { status: 'WORKBOARD_SOURCE_HASH_MISMATCH', task: null };
 	}
 	const matches = workboard.taskInventory.filter((task) => task.source === sourcePath && task.line === lineNumber);
-	if (matches.length !== 1) return { status: matches.length ? 'WORKBOARD_TASK_ROW_AMBIGUOUS' : 'WORKBOARD_TASK_ROW_MISSING', task: null };
+	if (matches.length !== 1) return { status: classifyUnboundChecklistRowV1({ checkboxMarker, matchingWorkboardRows: matches.length }), task: null };
 	const task = matches[0];
 	if (task.state !== 'OPEN') return { status: 'WORKBOARD_TASK_NOT_OPEN', task: null };
 	if (!task.taskKey || !task.stableKey || !task.taskIdentity?.taskRevision || task.taskIdentity.taskRevision !== task.blockHash) {
 		return { status: 'WORKBOARD_TASK_IDENTITY_INVALID', task: null };
 	}
 	return { status: 'BOUND_TO_CURRENT_WORKBOARD_ROW', task };
+}
+
+/** A verified `[!]` ledger marker is a review record, not a missing open task. */
+export function classifyUnboundChecklistRowV1({ checkboxMarker, matchingWorkboardRows }) {
+	if (String(checkboxMarker ?? '').toLowerCase() === '!' && matchingWorkboardRows === 0) {
+		return 'TASK_APPLIED_NOT_PROMOTED_REQUIRES_REVIEW';
+	}
+	return matchingWorkboardRows > 1 ? 'WORKBOARD_TASK_ROW_AMBIGUOUS' : 'WORKBOARD_TASK_ROW_MISSING';
 }
 
 /** Avoid replacing previous scratch generations or writing outside local Atlas scratch. */

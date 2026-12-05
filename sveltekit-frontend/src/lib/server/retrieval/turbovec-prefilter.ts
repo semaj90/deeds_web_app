@@ -40,8 +40,31 @@ const EMPTY_SEARCH: TurboVecSearchResult = {
   durationMs: 0,
 };
 
-function sidecarUrl(): string {
-  return ENV.TURBOVEC_SIDECAR;
+const optionalIdentityString = z.string().trim().min(1).nullable().optional();
+const turboVecCandidateIdentitySchema = z.object({
+  symbolVersionId: optionalIdentityString,
+  packetKey: optionalIdentityString,
+  sourceRef: optionalIdentityString,
+  contentHash: optionalIdentityString,
+  sourceRevision: optionalIdentityString,
+  workspaceRevision: optionalIdentityString,
+  namespace: optionalIdentityString,
+});
+
+const turboVecHttpCandidateSchema = z.object({
+  id: z.union([z.string().trim().min(1), z.number().finite()]).transform(String),
+  score: z.number().finite(),
+  cluster: z.number().int().nonnegative().optional().default(0),
+  identity: turboVecCandidateIdentitySchema.optional(),
+});
+
+const turboVecHttpSearchSchema = z.object({
+  candidates: z.array(z.unknown()),
+  backend: z.enum(['python', 'js', 'offline']).optional(),
+});
+
+function sidecarUrl(baseUrl?: string): string {
+  return baseUrl ?? ENV.TURBOVEC_SIDECAR;
 }
 
 /**
@@ -83,12 +106,12 @@ export async function turbovecPrefilter(
  */
 export async function turbovecSearch(
   embedding: Float32Array | number[],
-  opts: { topK?: number; timeoutMs?: number } = {}
+  opts: { topK?: number; timeoutMs?: number; baseUrl?: string; useGrpc?: boolean } = {}
 ): Promise<TurboVecSearchResult> {
   const t0 = Date.now();
   const topK = opts.topK ?? 200;
 
-  if (ENV.TURBOVEC_SIDECAR_GRPC_ENABLED) {
+  if (opts.useGrpc ?? ENV.TURBOVEC_SIDECAR_GRPC_ENABLED) {
     try {
       const grpcResult = await turbovecGrpcSearch(embedding, topK);
       if (grpcResult) {
@@ -110,7 +133,7 @@ export async function turbovecSearch(
 
   const timeoutMs = opts.timeoutMs ?? 300;
   try {
-    const res = await fetch(`${sidecarUrl()}/search`, {
+    const res = await fetch(`${sidecarUrl(opts.baseUrl)}/search`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -120,19 +143,18 @@ export async function turbovecSearch(
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return EMPTY_SEARCH;
-    const data = await res.json();
+    const data: unknown = await res.json();
+    const response = turboVecHttpSearchSchema.safeParse(data);
+    if (!response.success) {
+      return { ...EMPTY_SEARCH, durationMs: Date.now() - t0 };
+    }
+    const candidates = response.data.candidates.flatMap((candidate) => {
+      const parsed = turboVecHttpCandidateSchema.safeParse(candidate);
+      return parsed.success ? [{ ...parsed.data, id: String(parsed.data.id) }] : [];
+    });
     return {
-      candidates: Array.isArray(data.candidates)
-        ? data.candidates.map((candidate: Record<string, unknown>) => ({
-            id: String(candidate.id ?? ''),
-            score: Number(candidate.score ?? 0),
-            cluster: Number(candidate.cluster ?? 0),
-            ...(candidate.identity && typeof candidate.identity === 'object'
-              ? { identity: candidate.identity as TurboVecCandidateIdentity }
-              : {}),
-          }))
-        : [],
-      backend: data.backend ?? 'js',
+      candidates,
+      backend: response.data.backend ?? 'js',
       durationMs: Date.now() - t0,
     };
   } catch {
