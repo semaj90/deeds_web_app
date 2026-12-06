@@ -83,7 +83,7 @@ export const atlasWorkspaceEventParticipants = pgTable('atlas_workspace_event_pa
 export const atlasWorkspaceHeads = pgTable('atlas_workspace_heads', {
   workspaceId: text('workspace_id').primaryKey().notNull(),
   baseSnapshotRevision: text('base_snapshot_revision').notNull(),
-  lastEventSequence: bigint('last_event_sequence', { mode: 'bigint' }).notNull().default(0n),
+  lastEventSequence: bigint('last_event_sequence', { mode: 'bigint' }).notNull().default(sql`0`),
   lastEventId: uuid('last_event_id'),
   lastEventChecksum: text('last_event_checksum'),
   deltaRootChecksum: text('delta_root_checksum').notNull(),

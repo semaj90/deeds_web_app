@@ -29,7 +29,10 @@ export interface GoRetrievalRequestContext {
   runId: string;
   workspaceId: string;
   workspaceRevision: string;
-  sourceRevision: string;
+  /** Scalar scope for legacy single-revision requests. */
+  sourceRevision?: string;
+  /** Exact per-source scope for multi-document queries spanning revisions. */
+  sourceRevisionByRef?: Readonly<Record<string, string>>;
   representationId: string;
   representationRevision: number;
   embeddingModelId: string;
@@ -95,7 +98,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
       const context = input.context;
       if (!context || ![
         context.requestId, context.taskId, context.runId, context.workspaceId,
-        context.workspaceRevision, context.sourceRevision, context.representationId,
+        context.workspaceRevision, context.representationId,
         context.embeddingModelId, context.embeddingModelRevision,
       ].every((value) => typeof value === 'string' && value.trim().length > 0) ||
         !Number.isSafeInteger(context.representationRevision) || context.representationRevision! < 1) {
@@ -108,6 +111,17 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
       }
       if (!serviceAuthToken) return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SERVICE_AUTH_NOT_CONFIGURED');
       const allowedSourceRefs = new Set(context.allowedSourceRefs);
+      const sourceRevisionByRef = context.sourceRevisionByRef;
+      if (sourceRevisionByRef) {
+        const revisionRefs = Object.keys(sourceRevisionByRef);
+        if (revisionRefs.length !== allowedSourceRefs.size ||
+          revisionRefs.some((ref) => !allowedSourceRefs.has(ref)) ||
+          context.allowedSourceRefs.some((ref) => !/^sha256:[a-f0-9]{64}$/.test(sourceRevisionByRef[ref] ?? ''))) {
+          return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SOURCE_REVISION_MAP_INVALID');
+        }
+      } else if (typeof context.sourceRevision !== 'string' || context.sourceRevision.trim().length === 0) {
+        return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SOURCE_REVISION_MISSING');
+      }
       const projectionRevision = context.projectionRevision;
       if (context.representationId.startsWith('embeddinggemma2') &&
         (typeof projectionRevision !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(projectionRevision))) {
@@ -134,13 +148,14 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             task_id: context.taskId,
             request_id: context.requestId,
             source_refs: [...allowedSourceRefs],
+            ...(sourceRevisionByRef ? { source_revision_by_ref: sourceRevisionByRef } : {}),
             ...(projectionRevision ? { projection_revision: projectionRevision } : {}),
             atlas_context: {
               tool_call_id: context.requestId,
               run_id: context.runId,
               workspace_id: context.workspaceId,
               workspace_revision: context.workspaceRevision,
-              source_revision: context.sourceRevision,
+              source_revision: context.sourceRevision ?? '',
               // Search does not yet know a seed packet identity. Never invent one.
               packet_key: '',
               packet_revision: '',
@@ -186,7 +201,8 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           const representationRevision = row.representation_revision === String(context.representationRevision)
             ? context.representationRevision : row.representation_revision;
           if (!packetKey || !sourceRef || !contentHash || !workspaceRevision || !sourceRevision ||
-            workspaceRevision !== context.workspaceRevision || sourceRevision !== context.sourceRevision ||
+            workspaceRevision !== context.workspaceRevision ||
+            sourceRevision !== (sourceRevisionByRef?.[sourceRef] ?? context.sourceRevision) ||
             representationId !== context.representationId || representationRevision !== context.representationRevision ||
             (projectionRevision && row.projection_revision !== projectionRevision)) {
             return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH', representationUsed);

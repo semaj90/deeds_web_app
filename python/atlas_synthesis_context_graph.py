@@ -67,11 +67,22 @@ class SynthesisContextCandidateV1(BaseModel):
     source_representation_ref: Optional[str] = Field(default=None, max_length=256)
 
 
+class SynthesisTraversalBudgetV1(BaseModel):
+    max_depth: int = Field(default=2, ge=1, le=3)
+    max_fanout: int = Field(default=8, ge=1, le=32)
+    max_candidates: int = Field(default=16, ge=1, le=128)
+    token_budget: int = Field(default=1200, ge=1, le=4096)
+
+
 class SynthesisContextGraphRequest(BaseModel):
     candidates: list[SynthesisContextCandidateV1] = Field(min_length=1, max_length=MAX_CANDIDATES)
     model_id: Optional[str] = None
     ground_concepts: bool = True
     include_ontology_neighbors: bool = False
+    workspace_revision: Optional[str] = Field(default=None, max_length=128)
+    graph_revision: Optional[str] = Field(default=None, max_length=128)
+    qualified_seed_ids: list[str] = Field(default_factory=list, max_length=16)
+    traversal_budget: Optional[SynthesisTraversalBudgetV1] = None
 
 
 def _mention_node_id(packet_key: str, start_char: int, end_char: int) -> str:
@@ -193,12 +204,30 @@ def build_synthesis_context_graph(request: SynthesisContextGraphRequest) -> dict
         (u, v, attrs.get("edge_type", "UNKNOWN")) for u, v, attrs in graph.edges(data=True)
     ]
 
+    ordered_paths: list[dict[str, Any]] = []
+    if request.qualified_seed_ids or request.traversal_budget is not None:
+        budget = request.traversal_budget or SynthesisTraversalBudgetV1()
+        seed_set = set(request.qualified_seed_ids)
+        for u, v, edge_type in edges:
+            if seed_set and (u not in seed_set and v not in seed_set):
+                continue
+            ordered_paths.append({
+                "from": u,
+                "to": v,
+                "edgeType": edge_type,
+            })
+            if len(ordered_paths) >= budget.max_candidates:
+                break
+
     return {
         "schema": "atlas.synthesis-context-graph.v1",
         "nodeCount": graph.number_of_nodes(),
         "edgeCount": graph.number_of_edges(),
         "nodes": nodes,
         "edges": edges,
+        "workspaceRevision": request.workspace_revision,
+        "graphRevision": request.graph_revision,
+        "orderedPaths": ordered_paths,
         "grounding": {
             "adapterConfigured": adapter_configured,
             "adapterAvailable": OAKLIB_AVAILABLE,

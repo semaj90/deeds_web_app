@@ -28,6 +28,14 @@ test('excludes tracked CMake build output from the canonical source inventory', 
 test('versions the changed inventory exclusion policy', () => {
   assert.equal(
     SOURCE_INVENTORY_HYGIENE_POLICY_REVISION,
-    'atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3',
+    'atlas.canonical-source-inventory-hygiene-policy.2026-12-05.v4',
   );
+});
+
+test('excludes named virtual environments without excluding similar source names', () => {
+  for (const name of ['.venv-cu130', '.venv-eg2-gpu', '.venv_turbovec']) {
+    assert.equal(classifyInventoryPath(`nested/${name}/Lib/site-packages/example.py`), 'VENDORED_RUNTIME');
+  }
+  assert.equal(classifyInventoryPath('src/.venv-docs.md'), 'CANONICAL_SOURCE');
+  assert.equal(classifyInventoryPath('src/venv-helper/example.py'), 'CANONICAL_SOURCE');
 });

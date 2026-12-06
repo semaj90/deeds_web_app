@@ -1,10 +1,18 @@
 import { sql } from 'drizzle-orm';
 import {
   pgTable, text, integer, doublePrecision, bigint, jsonb,
-  timestamp, index, uuid, boolean, real, customType,
+  timestamp, index, uuid, boolean, real, customType, varchar, pgEnum,
 } from 'drizzle-orm/pg-core';
 import { vector } from 'drizzle-orm/pg-core';
 import { atlasTreeNodes } from './atlas-tree-nodes.js';
+
+// These enums are existing PG18 types; this mirrors their live labels without
+// proposing or applying DDL.
+const filePurposeEnum = pgEnum('file_purpose_enum', [
+  'audit', 'config', 'utility', 'core', 'test', 'demo', 'deprecated', 'archived', 'infrastructure', 'other',
+]);
+const thoroughnessEnum = pgEnum('thoroughness_enum', ['stub', 'outline', 'partial', 'feature_complete', 'battle_tested']);
+const appCriticalityEnum = pgEnum('app_criticality_enum', ['core', 'high_risk', 'mid_tier', 'optional', 'experimental']);
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {
@@ -70,7 +78,7 @@ export const atlasPackets = pgTable('atlas_packets', {
   sourceRefKey: text('source_ref_key'),
   // Canonical chunk/file hash used for exact lexical identity joins.
   // This is distinct from sha256, which is a legacy Qdrant payload hash.
-  contentHash: text('content_hash'),
+  contentHash: varchar('content_hash', { length: 64 }),
   // Exact source-content revision when proven; distinct from repository/workspace revisions.
   // Applied by the additive canonical-owner revision-axes sidecar migration.
   sourceRevision: text('source_revision'),
@@ -83,7 +91,7 @@ export const atlasPackets = pgTable('atlas_packets', {
   neo4jNodeId: text('neo4j_node_id'),
   treeNodeId: uuid('tree_node_id').references(() => atlasTreeNodes.nodeId, { onDelete: 'set null' }),
   redisCentroidKey: text('redis_centroid_key'),
-  domainClass: text('domain_class'),
+  domainClass: varchar('domain_class', { length: 255 }),
   domainMemberships: text('domain_memberships').array().default(sql`'{}'::text[]`),
   primaryDomain: text('primary_domain'),
   tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
@@ -100,7 +108,7 @@ export const atlasPackets = pgTable('atlas_packets', {
   latent64: bytea('latent_64'),
 
   // Phase 110: Workspace-scoped caching + representation versioning
-  workspaceId: text('workspace_id'),
+  workspaceId: varchar('workspace_id', { length: 256 }),
   // Workspace identity for cache scoping (can be null for legacy packets)
 
   workspaceRevision: integer('workspace_revision').notNull().default(0),
@@ -116,9 +124,9 @@ export const atlasPackets = pgTable('atlas_packets', {
   // source_representation_id: lane constant for raw embedding (e.g. 'semantic_768')
   // projection_representation_id: lane constant for compressed projection (e.g. 'latent_64')
   // Actively read/written by feature-tracking-layer.ts and trace-reranker.ts.
-  sourceRepresentationId: text('source_representation_id'),
+  sourceRepresentationId: varchar('source_representation_id', { length: 32 }),
   sourceDimension: integer('source_dimension'),
-  projectionRepresentationId: text('projection_representation_id'),
+  projectionRepresentationId: varchar('projection_representation_id', { length: 32 }),
   projectionDimension: integer('projection_dimension'),
   encoderRevision: text('encoder_revision'),
   somRevision: text('som_revision'),
@@ -141,6 +149,81 @@ export const atlasPackets = pgTable('atlas_packets', {
 
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
+
+  // Columns present in the live PG18 table but absent from the prior Drizzle
+  // mirror. Types/defaults below were read from information_schema/pg_catalog.
+  groupId: text('group_id'),
+  packetUniverse: text('packet_universe').default('atlas'),
+  somCluster: text('som_cluster'),
+  contentEmbedding384: vector('content_embedding_384', { dimensions: 384 }),
+  embeddingStatus: text('embedding_status').default('pending'),
+  embeddingTimestamp: timestamp('embedding_timestamp', { withTimezone: true }),
+  extractedEntities: jsonb('extracted_entities').default(sql`'[]'::jsonb`),
+  keywords: text('keywords').array().default(sql`'{}'::text[]`),
+  errorPattern: varchar('error_pattern', { length: 255 }),
+  featureGroupId: varchar('feature_group_id', { length: 255 }),
+  taxonomyLevel: integer('taxonomy_level').default(0),
+  bm25IndexedAt: timestamp('bm25_indexed_at', { withTimezone: true }),
+  bm25Score: real('bm25_score'),
+  bm25Terms: text('bm25_terms').array(),
+  pageRankScore: real('page_rank_score'),
+  kmeansClusterId: integer('kmeans_cluster_id'),
+  routingHints: text('routing_hints').array(),
+  kCore: integer('k_core'),
+  ngrams: text('ngrams').array(),
+  trigrams: text('trigrams').array(),
+  engrams: text('engrams').array(),
+  usedConcepts: text('used_concepts').array(),
+  topologCluster: integer('topolog_cluster'),
+  topologConfidence: real('topolog_confidence').default(0.5),
+  topologMethod: text('topolog_method').default('unassigned'),
+  topologAppliedAt: timestamp('topolog_applied_at', { withTimezone: true }),
+  repositoryId: uuid('repository_id'),
+  directoryId: uuid('directory_id'),
+  fileId: uuid('file_id'),
+  moduleId: uuid('module_id'),
+  symbolId: uuid('symbol_id'),
+  chunkId: uuid('chunk_id'),
+  recoveryLane: text('recovery_lane').default('canonical'),
+  somClusterId: integer('som_cluster_id'),
+  ontology: jsonb('ontology'),
+  packetTypeTest: text('packet_type_test'),
+  packetType: text('packet_type').default('code'),
+  packetOntology: jsonb('packet_ontology').default(sql`'{"tags": [], "examples": {}, "constraints": {}, "capabilities": []}'::jsonb`),
+  parentPacketKey: text('parent_packet_key'),
+  relatedPackets: text('related_packets').array().default(sql`'{}'::text[]`),
+  telemetry: jsonb('telemetry').default(sql`'{"failure_count": 0, "success_count": 0, "avg_latency_ms": 0, "execution_count": 0}'::jsonb`),
+  embeddingEligible: boolean('embedding_eligible').notNull().default(false),
+  summaryHash: text('summary_hash'),
+  embeddingVersion: text('embedding_version'),
+  embeddingClaimedAt: timestamp('embedding_claimed_at', { withTimezone: true }),
+  embeddingClaimedBy: text('embedding_claimed_by'),
+  featureEnvelope: jsonb('feature_envelope'),
+  domainConfidence: doublePrecision('domain_confidence'),
+  titleGeneratorVersion: text('title_generator_version').default('v1'),
+  filePurpose: filePurposeEnum('file_purpose').default('other'),
+  thoroughness: thoroughnessEnum('thoroughness').default('stub'),
+  appCriticality: appCriticalityEnum('app_criticality').default('optional'),
+  testCoveragePct: integer('test_coverage_pct').default(0),
+  fileUnderstandingComputedAt: timestamp('file_understanding_computed_at'),
+  fileUnderstandingMethod: text('file_understanding_method'),
+  openspecId: uuid('openspec_id'),
+  gsdId: uuid('gsd_id'),
+  enrichmentUpdatedAt: timestamp('enrichment_updated_at'),
+  somCellX: integer('som_cell_x'),
+  somCellY: integer('som_cell_y'),
+  astScore: real('ast_score').default(0),
+  communityBoost: real('community_boost').default(1),
+  rerankFeatures: jsonb('rerank_features').default(sql`'{}'::jsonb`),
+  pagerankScore: real('pagerank_score').default(0),
+  somDistance: real('som_distance').default(0),
+  predictedDomain: text('predicted_domain'),
+  classifierKind: text('classifier_kind'),
+  classifierVersion: text('classifier_version'),
+  pagerankRaw: real('pagerank_raw'),
+  authorityScore: real('authority_score'),
+  semanticAnchor: varchar('semantic_anchor', { length: 512 }).default('unknown'),
+  ontologyVersion: varchar('ontology_version', { length: 64 }),
 }, (table) => ({
   identityIdx: index('idx_atlas_packets_identity').on(table.packetKey, table.sourceRef, table.featureId, table.directoryPath),
   sourceRefIdx: index('idx_atlas_packets_source_feature').on(table.sourceRef, table.featureId),

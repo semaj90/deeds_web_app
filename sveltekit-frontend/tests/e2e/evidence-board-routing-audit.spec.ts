@@ -1,30 +1,47 @@
 import { test, expect } from '@playwright/test';
+import { registerTestUser, seedCasesForUser, cleanupSeededCases } from '../utils/seed-cases';
 
 /**
  * Evidence Board Interactive Routing & Lex AI Dossier NeoUI Brutal Audit E2E Test
- * Case: 3ac1c56f-8812-4f3b-9a10-20261106a1b2 (State v. Johnson & Arulian Corp)
- * Route: /cases/3ac1c56f-8812-4f3b-9a10-20261106a1b2/board
+ * Seeds a real case via /api/cases and verifies /cases/<id>/board routing & modals.
  */
 
-const CASE_ID = '3ac1c56f-8812-4f3b-9a10-20261106a1b2';
-const BOARD_URL = `/cases/${CASE_ID}/board`;
-
 test.describe('Evidence Board Interactive Routing & Lex AI Dossier Audit', () => {
+	let caseId = '';
+	let boardUrl = '';
+
 	test.beforeEach(async ({ page }) => {
-		// Authenticate as demo admin
-		await page.goto('/');
-		await page.request.post('/api/auth/demo-login', {
-			data: { email: 'admin@yorha.dev', role: 'admin' }
+		// Authenticate as demo admin and seed a real case for the board route
+		await registerTestUser(page.request);
+		const [seeded] = await seedCasesForUser({
+			request: page.request,
+			cases: [
+				{
+					title: 'State v. Johnson & Arulian Corp (Board Audit)',
+					description: 'Seeded case for evidence board interactive routing & dossier audit.',
+					status: 'open',
+					priority: 'high'
+				}
+			]
 		});
+		caseId = seeded.id;
+		boardUrl = `/cases/${caseId}/board`;
+	});
+
+	test.afterEach(async ({ page }) => {
+		if (caseId) {
+			await cleanupSeededCases({ request: page.request, caseIds: [caseId] });
+			caseId = '';
+		}
 	});
 
 	test('validates all evidence board interactive buttons, modals, and route destinations', async ({ page }) => {
-		await page.goto(BOARD_URL, { waitUntil: 'networkidle' });
+		await page.goto(boardUrl, { waitUntil: 'networkidle' });
 
 		// Verify page loaded cleanly and displays case docket
 		await expect(page.locator('#main-content')).toBeVisible({ timeout: 20_000 });
 		const pageContent = await page.content();
-		expect(pageContent).toContain('3AC1C56F');
+		expect(pageContent.toUpperCase()).toContain(caseId.slice(0, 8).toUpperCase());
 
 		// 1. Switch Case [⌘K] Popover Trigger & Escape Dismissal
 		const switchCaseBtn = page.locator('.case-switcher button.action-btn:has-text("Switch Case")');
@@ -77,23 +94,23 @@ test.describe('Evidence Board Interactive Routing & Lex AI Dossier Audit', () =>
 		const reliefLink = page.locator('a[data-testid="relief-demo-link"]');
 		await expect(reliefLink).toBeVisible({ timeout: 10_000 });
 		await reliefLink.click();
-		await page.waitForURL(`**/cases/${CASE_ID}/board/relief`, { timeout: 15_000 });
+		await page.waitForURL(`**/cases/${caseId}/board/relief`, { timeout: 15_000 });
 
 		// Verify 3D relief page loaded with Lex AI Dossier styling
 		const reliefHeader = page.locator('h1:has-text("Relief demo")');
 		await expect(reliefHeader).toBeVisible();
 
 		// Navigate back to the board
-		await page.goto(BOARD_URL, { waitUntil: 'networkidle' });
+		await page.goto(boardUrl, { waitUntil: 'networkidle' });
 
 		// 7. Case Subnav Navigation Routes Verification
 		const subnavTargets = [
-			{ label: 'DOSSIER HUB', path: `/cases/${CASE_ID}` },
-			{ label: '✦ AI COUNSEL CHAT', path: `/cases/${CASE_ID}/chat` },
-			{ label: 'OVERVIEW', path: `/cases/${CASE_ID}/overview` },
-			{ label: 'NOTES', path: `/cases/${CASE_ID}/notes` },
-			{ label: 'EVIDENCE CANVAS', path: `/cases/${CASE_ID}/canvas` },
-			{ label: 'REPORTS', path: `/cases/${CASE_ID}/reports` }
+			{ label: 'DOSSIER HUB', path: `/cases/${caseId}` },
+			{ label: '✦ AI COUNSEL CHAT', path: `/cases/${caseId}/chat` },
+			{ label: 'OVERVIEW', path: `/cases/${caseId}/overview` },
+			{ label: 'NOTES', path: `/cases/${caseId}/notes` },
+			{ label: 'EVIDENCE CANVAS', path: `/cases/${caseId}/canvas` },
+			{ label: 'REPORTS', path: `/cases/${caseId}/reports` }
 		];
 
 		for (const target of subnavTargets) {

@@ -16,7 +16,7 @@ const pool = new pg.Pool({
   connectionString: resolveDatabaseUrl(env),
   max: 1,
   connectionTimeoutMillis: 5000,
-  statement_timeout: 10000,
+  statement_timeout: 60000,
 });
 
 const report = {

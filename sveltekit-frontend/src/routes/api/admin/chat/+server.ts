@@ -4,6 +4,8 @@ import { requireAdmin } from '$lib/server/auth-utils.js';
 import { resolveLlamaInferenceTarget } from '$lib/server/llm/runtime-contract.js';
 import { db } from '$lib/server/db/client.js';
 import { chatMessages } from '$lib/server/db/schema.js';
+import { ensureChatSessionOwnerV1, ChatSessionOwnerErrorV1 } from '$lib/server/chat/chat-session-owner-v1.js';
+import { chatSessionOwnerDepsV1 } from '$lib/server/chat/chat-session-owner-db-v1.js';
 import { z } from 'zod';
 
 const chatSchema = z.object({
@@ -35,6 +37,19 @@ export const POST: RequestHandler = async (event) => {
   }
   const { message, history, chatId, systemContext } = parsedBody.data;
   const userId = user.id ? Number(user.id) : undefined;
+  // Fail closed: a non-numeric actor cannot own or append to any chat.
+  if (userId === undefined || !Number.isSafeInteger(userId) || userId <= 0) {
+    return json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  // The chat id comes from the request body, so bind it to the authenticated actor before any write.
+  // Foreign and legacy-unowned chats get the same non-disclosing 404.
+  try {
+    await ensureChatSessionOwnerV1({ chatId, userId, caseId: null }, chatSessionOwnerDepsV1());
+  } catch (err) {
+    if (err instanceof ChatSessionOwnerErrorV1) return json({ error: 'Session not found' }, { status: 404 });
+    console.error('[AdminChat] session ownership check failed:', err instanceof Error ? err.name : 'unknown');
+    return json({ error: 'session_unavailable' }, { status: 503 });
+  }
   let target: Awaited<ReturnType<typeof resolveLlamaInferenceTarget>>;
   try {
     target = await resolveLlamaInferenceTarget();
@@ -87,8 +102,16 @@ export const POST: RequestHandler = async (event) => {
       );
     }
 
-    const data = await response.json();
-    const assistantContent = data.choices?.[0]?.message?.content || 'Error: No response from model.';
+    let data: { choices?: Array<{ message?: { content?: unknown } }>; usage?: unknown };
+    try {
+      data = await response.json() as typeof data;
+    } catch {
+      return json({ error: 'invalid_inference_response' }, { status: 502 });
+    }
+    const assistantContent = typeof data.choices?.[0]?.message?.content === 'string'
+      ? data.choices[0].message.content.trim()
+      : '';
+    if (!assistantContent) return json({ error: 'empty_inference_response' }, { status: 502 });
 
     const assistantMsgId = `msg_${Date.now()}_a`;
     await db.insert(chatMessages).values({
@@ -102,7 +125,8 @@ export const POST: RequestHandler = async (event) => {
 
     return json({ content: assistantContent, id: assistantMsgId });
   } catch (err) {
-    console.error('Admin Chat Error:', err);
-    return json({ error: 'Failed to reach inference server.' }, { status: 502 });
+    console.error('[AdminChat] inference request failed:', err instanceof Error ? err.name : 'unknown');
+    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return json({ error: timedOut ? 'inference_timeout' : 'inference_unavailable' }, { status: timedOut ? 504 : 503 });
   }
 };

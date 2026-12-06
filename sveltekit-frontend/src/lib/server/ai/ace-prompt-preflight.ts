@@ -3,11 +3,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { getQdrantClient } from '$lib/server/vector/qdrant-singleton.js';
 import Redis from 'ioredis';
-import { ENV } from '$lib/server/env.server.js';
-import { getOllamaEmbeddingEndpoint } from '$lib/server/ollama.js';
-import { tryEmbedCanonical } from '$lib/server/embedding/canonical-embed.js';
 import { countTokens, enforceTokenBudget } from '$lib/server/llm/token-budget.js';
 import { getRedis } from '$lib/server/redis.js';
 import { turbovecPrefilter, turbovecSearch } from '$lib/server/retrieval/turbovec-prefilter.js';
@@ -15,7 +11,6 @@ import { existsSync } from 'node:fs';
 import { validateAceSchema, type SchemaValidationResult } from '$lib/server/ai/ace-schema-validator.js';
 
 const execFileAsync = promisify(execFile);
-const DOCUMENT_KNOWLEDGE_COLLECTION = 'document_knowledge_768';
 const DOCUMENT_KNOWLEDGE_QUERY_PREFIX = 'knowledge:query:';
 const DOCUMENT_KNOWLEDGE_CARD_PREFIX = 'knowledge:card:';
 const DOCUMENT_KNOWLEDGE_PACKET_PREFIX = 'knowledge:packet:';
@@ -171,7 +166,7 @@ function extractQueryEntities(query: string): QueryEntities {
     (query.match(/\b(redis|qdrant|postgres|ollama|bifrost|langextract|turbovec|duckdb|langchain|gemma4|gemma3|libtorch|webgpu|cuda|xgboost)\b/gi) ?? []).map((value) => value.toLowerCase())
   );
   const commands = uniq(query.match(/(?:npm run [\w:-]+|node [\w./\\-]+|npx [\w./\\-]+|python [\w./\\-]+|pwsh [\w./\\-]+|`[^`]{2,180}`)/gi)?.map((value) => value.replace(/`/g, '')) ?? []);
-  const models = uniq(query.match(/\b(?:embeddinggemma:latest|gemma4[-_:\w]*|gemma3[-_:\w]*|nomic-embed-text|qwen[\w.-]*)\b/gi)?.map((value) => value.toLowerCase()) ?? []);
+  const models = uniq(query.match(/\b(?:gemma4[-_:\w]*|gemma3[-_:\w]*|nomic-embed-text|qwen[\w.-]*)\b/gi)?.map((value) => value.toLowerCase()) ?? []);
   const tokens = uniq(query.match(/[A-Za-z0-9_./:-]{4,}/g) ?? []).slice(0, 40);
   const tables = uniq(query.match(/\b(?:agent_memory_observations|intent_synthesis|intent_synthesis_rewards|llm_context_cache|summary_cards|document_knowledge|feature_maps|codebase_chunks_768|knowledge_base)\b/gi)?.map((value) => value.toLowerCase()) ?? []);
   return { files, routes, tables, envVars, services, commands, models, tokens };
@@ -330,7 +325,7 @@ function normalizeCardFromPayload(payload: Record<string, unknown>, overrides: P
     reason: '',
   };
   const retrievalObj = parseJsonObject(payload.retrieval) ?? overrides.retrieval ?? {
-    embeddingModel: 'embeddinggemma:latest',
+    embeddingModel: 'unqualified',
     embeddingDim: 768,
   };
   const retrievalRedisKey = String(retrievalObj.redisKey ?? overrides.retrieval?.redisKey ?? '');
@@ -384,7 +379,7 @@ function normalizeCardFromPayload(payload: Record<string, unknown>, overrides: P
     retrieval: {
       redisKey: retrievalRedisKey,
       qdrantPointId: retrievalQdrantPointId,
-      embeddingModel: String(retrievalObj.embeddingModel ?? 'embeddinggemma:latest'),
+      embeddingModel: String(retrievalObj.embeddingModel ?? 'unqualified'),
       embeddingDim: Number(retrievalObj.embeddingDim ?? 768),
       score: Number(retrievalObj.score ?? overrides.retrieval?.score ?? 0),
     },
@@ -516,7 +511,7 @@ export async function buildAcePromptPreflight(
             retrieval: {
               redisKey: exactHit.redisKey ?? `${DOCUMENT_KNOWLEDGE_CARD_PREFIX}${exactHit.cardId}`,
               qdrantPointId: exactHit.qdrantPointId ?? '',
-              embeddingModel: 'embeddinggemma:latest',
+              embeddingModel: 'unqualified',
               embeddingDim: 768,
               score: 1,
             },
@@ -572,71 +567,13 @@ export async function buildAcePromptPreflight(
     }
   }
 
-  // 4. Qdrant dense search
-  const qdrantStart = Date.now();
-  let queryEmbedding: number[] | null = null;
-    const embedded = await tryEmbedCanonical(input.query, {
-      model: 'embeddinggemma:latest',
-      baseUrl: getOllamaEmbeddingEndpoint(),
-      timeoutMs: 4000,
-    }).catch(() => null);
-  if (embedded?.embedding) {
-    queryEmbedding = embedded.embedding;
-  } else {
-    degraded = true;
-  }
-
-  const qdrant = getQdrantClient();
-  const qdrantCandidates: Array<Record<string, unknown>> = [];
-  if (queryEmbedding) {
-    const search = async (collection: string, limit: number) => {
-      try {
-        const { points } = await qdrant.query(collection, {
-          query: queryEmbedding!,
-          limit,
-          with_payload: true,
-        });
-        return points;
-      } catch {
-        return [];
-      }
-    };
-    const [documentHits, codebaseHits] = await Promise.all([
-      search(DOCUMENT_KNOWLEDGE_COLLECTION, 8),
-      queryEntities.files.length > 0 || queryEntities.commands.length > 0 || queryEntities.models.length > 0
-        ? search('codebase_chunks_768', 5)
-        : Promise.resolve([]),
-    ]);
-    qdrantCandidates.push(
-      ...(documentHits as Array<Record<string, unknown>>),
-      ...(codebaseHits as Array<Record<string, unknown>>)
-    );
-  }
-  qdrantMs = Date.now() - qdrantStart;
-
-  for (const hit of qdrantCandidates) {
-    const payload = parseJsonObject(hit.payload) ?? {};
-    const payloadRetrieval = parseJsonObject(payload.retrieval) ?? {};
-    const card = normalizeCardFromPayload(payload, {
-      sourceKind: 'qdrant',
-      retrieval: {
-        redisKey: String(payloadRetrieval.redisKey ?? ''),
-        qdrantPointId: String(hit.id ?? payloadRetrieval.qdrantPointId ?? ''),
-        embeddingModel: 'embeddinggemma:latest',
-        embeddingDim: 768,
-        score: Number(hit.score ?? 0),
-      },
-      qdrantScore: Number(hit.score ?? 0),
-      semanticScore: clamp01(Number(hit.score ?? 0)),
-    });
-    if (!selectedCards.some((existing) => existing.cardId === card.cardId)) {
-      selectedCards.push(card);
-    }
-    if (card.packetId) packetIds.add(card.packetId);
-    if (card.packetUlid) packetUlids.add(card.packetUlid);
-    if (card.titleId) titleIds.add(card.titleId);
-    if (card.featureId) featureIds.add(card.featureId);
-  }
+  // 4. Dense evidence must come from the revision-qualified SearchRuntime lane.
+  // This preflight's direct Qdrant path used an unversioned legacy embedding
+  // vector, which cannot be assumed compatible with EG2 projections.
+  // Keep dense retrieval unavailable until SearchRuntime supplies a matching EG2 envelope.
+  const queryEmbedding: number[] | null = null;
+  qdrantMs = 0;
+  degraded = true;
 
   // 5. Postgres JSONB/sourceRef filter
   // Best-effort sourceRef alignment from locally persisted packet metadata.

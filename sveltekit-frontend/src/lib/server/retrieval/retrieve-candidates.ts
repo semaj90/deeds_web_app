@@ -205,7 +205,7 @@ export interface RetrievalLaneReceipt {
   cancellationSupport?: 'aborted' | 'unsupported' | 'not_requested';
   lexicalFallback?: {
     status: 'not_needed' | 'not_admitted';
-    strategy: 'postgres_substring_like';
+    strategy: 'none';
     reason?: 'fts_returned_hits' | 'no_indexed_fallback_path';
   };
   binding?: {
@@ -471,7 +471,8 @@ export async function retrieveAllCandidatesWithReceipts(
   const requestStartedAt = Date.now();
   try {
     const laneOutcomes = await Promise.all([
-      runLane('bm25', 'lexical', (signal) => retrieveBM25(lexicalQuery, signal, (decision) => {
+      // `bm25` is the legacy logical receipt key; candidate provenance is postgres_fts.
+      runLane('bm25', 'lexical', (signal) => retrievePostgresFts(lexicalQuery, signal, (decision) => {
         lexicalFallbackDecision = decision;
       })),
       runLane(
@@ -587,7 +588,7 @@ export async function retrieveAllCandidates(
  */
 export type LexicalFallbackDecision = NonNullable<RetrievalLaneReceipt['lexicalFallback']>;
 
-export async function retrieveBM25(
+export async function retrievePostgresFts(
   query: string,
   signal?: AbortSignal,
   onFallbackDecision?: (decision: LexicalFallbackDecision) => void,
@@ -633,8 +634,8 @@ export async function retrieveBM25(
     `, signal);
 
     if (result.rows.length > 0) {
-      onFallbackDecision?.({ status: 'not_needed', strategy: 'postgres_substring_like', reason: 'fts_returned_hits' });
-      type BM25Row = {
+      onFallbackDecision?.({ status: 'not_needed', strategy: 'none', reason: 'fts_returned_hits' });
+      type PostgresFtsRow = {
         id: string;
         source_ref: string;
         metadata: Record<string, unknown> | null;
@@ -643,7 +644,7 @@ export async function retrieveBM25(
         score: number;
       };
 
-    return (result.rows as BM25Row[]).map(row => ({
+    return (result.rows as PostgresFtsRow[]).map(row => ({
       id: row.id,
       sourceRef: row.source_ref || '',
       summary: row.summary || '',
@@ -663,13 +664,16 @@ export async function retrieveBM25(
       }));
     }
 
-    onFallbackDecision?.({ status: 'not_admitted', strategy: 'postgres_substring_like', reason: 'no_indexed_fallback_path' });
+    onFallbackDecision?.({ status: 'not_admitted', strategy: 'none', reason: 'no_indexed_fallback_path' });
     return [];
   } catch (error) {
-    onFallbackDecision?.({ status: 'not_admitted', strategy: 'postgres_substring_like', reason: 'no_indexed_fallback_path' });
+    onFallbackDecision?.({ status: 'not_admitted', strategy: 'none', reason: 'no_indexed_fallback_path' });
     throw error;
   }
 }
+
+/** @deprecated Legacy export name; this executor is PostgreSQL FTS, not Okapi BM25. */
+export const retrieveBM25 = retrievePostgresFts;
 
 /**
  * Semantic retrieval via Qdrant ANN search

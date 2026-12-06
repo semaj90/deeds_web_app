@@ -34,9 +34,8 @@ export type SeedCaseResult = {
  * The demo-login endpoint creates a real DB user/session and sets the auth_session cookie.
  */
 export async function registerTestUser(request: APIRequestContext) {
-	const id = Math.random().toString(36).substring(2, 10);
 	const user = {
-    email: `pw-seed-${id}@test.local`,
+    email: 'demo@legal-ai.local',
     role: 'admin',
   };
 

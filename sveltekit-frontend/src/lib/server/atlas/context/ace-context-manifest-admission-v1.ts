@@ -15,6 +15,12 @@ import type { RetrievalCacheIdentityV1 } from '$lib/server/ace/cache-keys.js';
 export interface AceContextManifestAdmissionInputV1 {
   snapshot: CandidateFeatureSnapshotV1;
   requestId: string;
+  /** Optional ordinal-bound source identities supplied by the verified ACE V3 bridge. */
+  sourceRevisionBindingsByOrdinal?: readonly {
+    candidateOrdinal: number;
+    sourceRef: string;
+    sourceRevision: string;
+  }[];
   selectedOrdinals?: readonly number[];
   tokenBudget: number;
   retrievalPolicyRevision: string;
@@ -173,6 +179,36 @@ export function buildAceContextManifestAdmissionV1(
     schema: 'atlas.ace-context-source-revision-set.v1',
     revisions: [...new Set(rows.map((row) => row.sourceRevision))].sort(),
   });
+  const sourceRevisionByRef = new Map<string, string>();
+  let sourceRevisionBindingsComplete = true;
+  const perOrdinalBindings = input.sourceRevisionBindingsByOrdinal;
+  if (perOrdinalBindings && perOrdinalBindings.length !== rows.length) {
+    throw new Error('ACE_MANIFEST_SOURCE_BINDING_ORDINAL_COUNT_MISMATCH');
+  }
+  const byOrdinal = new Map(perOrdinalBindings?.map((binding) => [binding.candidateOrdinal, binding]) ?? []);
+  if (perOrdinalBindings && byOrdinal.size !== rows.length) throw new Error('ACE_MANIFEST_SOURCE_BINDING_DUPLICATE_ORDINAL');
+  for (const row of rows) {
+    const binding = byOrdinal.get(row.candidateOrdinal);
+    if (perOrdinalBindings && (!binding || binding.sourceRevision !== row.sourceRevision
+      || (row.sourceRef !== null && binding.sourceRef !== row.sourceRef))) {
+      throw new Error(`ACE_MANIFEST_SOURCE_BINDING_ROW_MISMATCH:${row.candidateOrdinal}`);
+    }
+    const sourceRef = binding?.sourceRef ?? row.sourceRef;
+    if (!sourceRef) {
+      sourceRevisionBindingsComplete = false;
+      continue;
+    }
+    const prior = sourceRevisionByRef.get(sourceRef);
+    if (prior !== undefined && prior !== row.sourceRevision) {
+      throw new Error(`ACE_MANIFEST_SOURCE_REF_REVISION_CONFLICT:${sourceRef}`);
+    }
+    sourceRevisionByRef.set(sourceRef, row.sourceRevision);
+  }
+  const sourceRevisionBindings = sourceRevisionBindingsComplete
+    ? [...sourceRevisionByRef.entries()]
+      .map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision }))
+      .sort((a, b) => a.sourceRef.localeCompare(b.sourceRef))
+    : null;
   const v1: ContextManifestV1 = {
     schema: 'atlas.context-manifest.v1',
     requestId: input.requestId,
@@ -196,6 +232,13 @@ export function buildAceContextManifestAdmissionV1(
       modelRevision: input.modelRevision ?? null,
       promptTemplateRevision: input.promptTemplateRevision ?? null,
     },
+    ...(sourceRevisionBindings ? {
+      sourceRevisionBindings,
+      sourceRevisionBindingsChecksum: canonicalSha256V1({
+        schema: 'atlas.context-manifest-source-revision-bindings.v1',
+        bindings: sourceRevisionBindings,
+      }),
+    } : {}),
     ordinalMapChecksum: snapshot.ordinalMapChecksum,
     retrievalPolicyRevision: input.retrievalPolicyRevision,
     acePlaybookRevision: input.acePlaybookRevision,

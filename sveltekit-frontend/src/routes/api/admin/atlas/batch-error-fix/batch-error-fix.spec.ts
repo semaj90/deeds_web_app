@@ -15,6 +15,16 @@ vi.mock('$lib/server/atlas/admission/workspace-admission-panel-v1.js', () => ({
 vi.mock('$lib/server/atlas/retrieval/search-runtime-agentic-adapter-v1.js', () => ({
 	createSearchRuntimeAgenticAdapterV1: vi.fn()
 }));
+vi.mock('$lib/server/representations/representation-registry-service.js', () => ({
+	discoverRegisteredEg2MrlTupleV1: vi.fn(async () => ({
+		collectionName: 'atlas_codebase_eg2_mrl_v1',
+		representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
+		representationRevision: 17,
+		embeddingModelId: 'google/embeddinggemma-2',
+		embeddingModelRevision: 'eg2-trt-test-v1',
+		projectionRevision: `sha256:${'a'.repeat(64)}`,
+	})),
+}));
 
 function makeRequest(body: unknown): Request {
 	return new Request('http://localhost/api/admin/atlas/batch-error-fix', {
@@ -31,9 +41,9 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		vi.clearAllMocks();
 		vi.mocked(findRepoRoot).mockResolvedValue('C:/fixture-repository');
 		searchRuntimeFusedCandidatesMock = vi.fn(async () => ({
-			hits: [{ id: 'chunk:originalEvidence', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'b'.repeat(64)}`, startByte: 0, endByte: 20, score: 0.7, rank: 1, lanes: ['bm25'] }],
-			qualifiedLanes: ['bm25'],
-			degradedLanes: ['bm42', 'eg2', 'ast_vec', 'graph_snapshot'],
+			hits: [{ id: 'chunk:example', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 0, endByte: 20, score: 0.7, rank: 1, lanes: ['eg2'] }],
+			qualifiedLanes: ['eg2'],
+			degradedLanes: ['bm25', 'bm42', 'ast_vec', 'graph_snapshot'],
 		}));
 		vi.mocked(createSearchRuntimeAgenticAdapterV1).mockReturnValue({
 			searchRuntimeFusedCandidates: searchRuntimeFusedCandidatesMock,
@@ -186,7 +196,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		expect(body.completionAllowed).toBe(false);
 	});
 
-	it('advances past authorization to BLOCKED_NUMERICAL_ARTIFACT when an active ATLAS_TASK_EVIDENCE_READ grant covers all chunks', async () => {
+	it('runs qualified EG2 SearchRuntime retrieval before returning the admitted ACE context', async () => {
 		const workspaceRev = `sha256:${'b'.repeat(64)}`;
 		vi.mocked(pool.query).mockResolvedValue({
 			rows: [
@@ -216,6 +226,25 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 				workspaceRevision: workspaceRev
 			});
 			expect(authorized).toBe(true);
+			const preAce = await input.retrieveBeforeAce?.({
+				taskId: 'task:ml-cpu-01',
+				chunks: [{
+					sourceRef: 'src/example.ts', packetKey: 'packet:example', canonicalChunkId: 'chunk:example',
+					chunkRowId: 'row:example', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
+					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
+					sourceSpan: { unit: 'bytes', start: 0, end: 20 },
+				}],
+				ordinalMap: { candidates: [{
+					candidateOrdinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example',
+					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					graphRevision: `sha256:${'a'.repeat(64)}`,
+				}] },
+				workspaceRevision: workspaceRev,
+				representationRevision: `sha256:${'e'.repeat(64)}`,
+				graphRevision: `sha256:${'a'.repeat(64)}`,
+			});
+			expect(preAce?.selectedCanonicalChunkIds).toEqual(['chunk:example']);
 			return {
 				schema: 'atlas.task-to-ace-vertical-slice.v1',
 				status: 'ADMITTED_AND_REPLAYED',
@@ -257,8 +286,8 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		expect(body.completionAllowed).toBe(false);
 		expect(body.dispatchAuthorized).toBe(false);
 		expect(body.canonicalAuthority).toBe(false);
-		expect(body.retrieval.qualifiedLanes).toEqual(['bm25']);
-		expect(body.retrieval.degradedLanes).toContain('eg2');
+		expect(body.retrieval.qualifiedLanes).toEqual(['eg2']);
+		expect(body.retrieval.degradedLanes).not.toContain('eg2');
 		expect(createSearchRuntimeAgenticAdapterV1).toHaveBeenCalledOnce();
 		expect(findRepoRoot).toHaveBeenCalledOnce();
 		expect(runTaskToAceVerticalSliceV1).toHaveBeenCalledWith(expect.objectContaining({ repoRoot: 'C:/fixture-repository' }));
@@ -271,7 +300,12 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 			actorId: 'admin-1', workspaceId: '625743d2-092b-4fa8-abe0-9dc094920c80',
 			repositoryId: 'repo:root', workspaceRevision: workspaceRev,
 		});
-		expect(adapterInput).not.toHaveProperty('searchRuntimeRepresentationRevision');
+		expect(adapterInput.searchRuntimeRepresentationRevision).toBe(17);
+		expect(adapterInput).toMatchObject({
+			searchRuntimeRepresentationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
+			embeddingModelId: 'google/embeddinggemma-2',
+			embeddingModelRevision: 'eg2-trt-test-v1',
+		});
 		expect(adapterInput.sourceFetchPort.lookupSpan({
 			ordinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example', treeNodeId: null, symbolVersionId: null,
 		})).toEqual({ sourceRef: 'src/example.ts', unit: 'bytes', start: 0, end: 20 });
@@ -279,7 +313,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 			taskId: 'task:ml-cpu-01', workspaceRevision: workspaceRev, representationId: 'semantic_768', limit: 10,
 			admittedSourceBindings: [{ sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}` }],
 		}));
-		expect(pool.query).toHaveBeenCalledTimes(2); // Pre-read authorization and fresh post-read grant check.
+		expect(pool.query).toHaveBeenCalledTimes(3); // Source-read, pre-search and final fresh grant checks.
 	});
 
 	it('keeps the numerical-artifact gate when an admitted vertical slice has no ACE proposal', async () => {

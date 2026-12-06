@@ -354,7 +354,9 @@ describe('miniforge-nlp-sidecar', () => {
         engine_version: '0.1.0',
         language: 'typescript',
         file_path: 'src/example.ts',
+        source_ref: 'repo:root/src/example.ts',
         source_revision: 'rev-1',
+        workspace_revision: 'sha256:' + 'a'.repeat(64),
         scan_completeness: 'COMPLETE',
         scan_failure: null,
         chunks: [{
@@ -395,9 +397,13 @@ describe('miniforge-nlp-sidecar', () => {
       language: 'typescript',
       filePath: 'src/example.ts',
       sourceRevision: 'rev-1',
+      sourceRef: 'repo:root/src/example.ts',
+      workspaceRevision: 'sha256:' + 'a'.repeat(64),
     });
 
     expect(evidence.schema).toBe('atlas.ast.evidence.v1');
+    expect(evidence.source_ref).toBe('repo:root/src/example.ts');
+    expect(evidence.workspace_revision).toBe('sha256:' + 'a'.repeat(64));
     expect(evidence.chunks[0]?.upstream_chunk_id).toBe('upstream-only');
     expect(evidence.chunks[0]?.kind).toBe('function');
     expect(evidence.edges[0]?.type).toBe('CALLS');
@@ -410,7 +416,9 @@ describe('miniforge-nlp-sidecar', () => {
       schema: 'atlas.ast.evidence.v1',
       scan_completeness: 'COMPLETE',
       file_path: 'src/example.ts',
+      source_ref: 'repo:root/src/example.ts',
       source_revision: 'rev-1',
+      workspace_revision: 'sha256:' + 'a'.repeat(64),
       chunks: [],
       edges: [],
       diagnostics: [],
@@ -418,14 +426,21 @@ describe('miniforge-nlp-sidecar', () => {
     }), { status: 200 });
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(response({ source_revision: 'stale-rev' }))
-      .mockResolvedValueOnce(response({ file_path: undefined }));
+      .mockResolvedValueOnce(response({ file_path: undefined }))
+      .mockResolvedValueOnce(response({ source_ref: 'repo:other/src/example.ts' }))
+      .mockResolvedValueOnce(response({ workspace_revision: 'sha256:' + 'b'.repeat(64) }));
 
     const { createMiniforgeNlpSidecarClient } = await import('./miniforge-nlp-sidecar.js');
     const client = createMiniforgeNlpSidecarClient();
-    const request = { source: 'const value = 1;', language: 'typescript', filePath: 'src/example.ts', sourceRevision: 'rev-1' };
+    const request = {
+      source: 'const value = 1;', language: 'typescript', filePath: 'src/example.ts', sourceRevision: 'rev-1',
+      sourceRef: 'repo:root/src/example.ts', workspaceRevision: 'sha256:' + 'a'.repeat(64),
+    };
 
     await expect(client.astChunk(request)).rejects.toThrow(/source_revision does not match/);
     await expect(client.astChunk(request)).rejects.toThrow(/file_path does not match/);
+    await expect(client.astChunk(request)).rejects.toThrow(/source_ref does not match/);
+    await expect(client.astChunk(request)).rejects.toThrow(/workspace_revision does not match/);
   });
 
   it('preserves byte-bound parser observations and treats ERROR or MISSING nodes as recovered syntax', async () => {

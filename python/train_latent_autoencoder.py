@@ -35,7 +35,6 @@ sys.path.insert(0, os.path.dirname(__file__))
 # entrypoint fail-closed too; the npm wrapper is not the only way to invoke it.
 TRAINING_AUTHORITY_PROVEN = False
 
-DEFAULT_DATABASE_URL = "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db"
 
 
 def blocked_training_report(
@@ -303,7 +302,11 @@ def main() -> None:
     )
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--database-url", default=os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
+    parser.add_argument(
+        "--database-url",
+        default=os.getenv("DATABASE_URL"),
+        help="Protected PostgreSQL connection string; required only after the training authority gate opens.",
+    )
     parser.add_argument("--limit", type=int, default=2000, help="0 = full corpus")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=256)
@@ -315,6 +318,8 @@ def main() -> None:
     parser.add_argument("--require-cuda", action="store_true", help="fail closed instead of silently falling back to CPU")
     parser.add_argument("--seed", type=int, default=0xA71A5)
     args = parser.parse_args()
+    if not args.database_url:
+        parser.error("DATABASE_URL_REQUIRED: configure protected DATABASE_URL or pass --database-url after training authority is admitted")
 
     # Determinism: seed every RNG this run touches, and force deterministic CUDA kernels rather
     # than silently accepting whichever algorithm is fastest. If an op refuses deterministic

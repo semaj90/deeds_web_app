@@ -41,7 +41,7 @@ async function main() {
   let db;
 
   try {
-    db = await createAtlasDuckDB();
+    db = await createAtlasDuckDB({ readOnly: true });
     const pgAlias = await attachCanonicalPostgres(db.connection);
 
     console.log(`\n📋 Schema Validation`);

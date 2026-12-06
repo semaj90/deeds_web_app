@@ -766,6 +766,19 @@ function throwIfAborted(signal?: AbortSignal): void {
 	}
 }
 
+/** Validate native source indices before using them to address candidate records. */
+export function assertNativeRadixSourcePermutationV1(indices: Uint32Array, candidateCount: number): void {
+	if (!Number.isSafeInteger(candidateCount) || candidateCount < 1 || indices.length !== candidateCount) {
+		throw new Error('SOM_RADIX_NATIVE_RESULT_SHAPE_INVALID');
+	}
+	const seen = new Uint8Array(candidateCount);
+	for (const index of indices) {
+		if (index >= candidateCount) throw new Error(`SOM_RADIX_NATIVE_INDEX_OUT_OF_RANGE:${index}`);
+		if (seen[index]) throw new Error(`SOM_RADIX_NATIVE_INDEX_DUPLICATE:${index}`);
+		seen[index] = 1;
+	}
+}
+
 /**
  * Executes the full CPU-only, proposal-only 10-step PARENT-ATLAS-NES-FSM-NATIVE-RUNTIME-01 vertical slice.
  * Never mutates PostgreSQL, Valkey, Qdrant, or `:8090`.
@@ -815,6 +828,7 @@ export function runNesFsmNativeRuntimeV1(
 	if (!types.isUint32Array(sortedSourceIndices) || sortedSourceIndices.length !== resolvedRecords.length) {
 		throw new Error('SOM_RADIX_NATIVE_RESULT_SHAPE_INVALID');
 	}
+	assertNativeRadixSourcePermutationV1(sortedSourceIndices, resolvedRecords.length);
 
 	const nativeDfaProposal = loaded.addon.detectRfcOrLanguage
 		? (() => {

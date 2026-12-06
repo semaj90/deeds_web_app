@@ -85,6 +85,54 @@ describe('Go Retrieval retriever request and outcome contract', () => {
     expect(result.status).toBe('ZERO_HITS');
   });
 
+  it('forwards exact mixed source revisions and rejects a hit bound to the wrong file revision', async () => {
+    const sourceRevisionByRef = {
+      'src/a.ts': `sha256:${'1'.repeat(64)}`,
+      'src/b.ts': `sha256:${'2'.repeat(64)}`,
+    };
+    const multi = {
+      ...context,
+      sourceRevision: undefined,
+      sourceRevisionByRef,
+      allowedSourceRefs: Object.keys(sourceRevisionByRef),
+    };
+    const fetchImpl = vi.fn(async () => response({
+      chunks: [{
+        packet_key: 'packet-b', source_ref: 'src/b.ts', content_hash: 'sha256:content', score: 0.8,
+        workspace_revision: context.workspaceRevision, source_revision: sourceRevisionByRef['src/a.ts'],
+        representation_id: context.representationId, representation_revision: context.representationRevision,
+      }],
+      representation_used: context.representationId,
+      representation_revision: context.representationRevision,
+      embedding_model_id: context.embeddingModelId,
+      embedding_model_revision: context.embeddingModelRevision,
+      request_id: context.requestId,
+      task_id: context.taskId,
+    }));
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    const result = await adapter.retrieve({ query: 'needle', limit: 5, context: multi });
+    const request = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
+    expect(request.source_revision_by_ref).toEqual(sourceRevisionByRef);
+    expect(request.atlas_context.source_revision).toBe('');
+    expect(result).toMatchObject({ status: 'REPRESENTATION_MISMATCH', errorCode: 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH', hits: [] });
+  });
+
+  it('rejects a source revision map that is incomplete or contains an ungranted source', async () => {
+    const fetchImpl = vi.fn();
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    const incomplete = await adapter.retrieve({
+      query: 'needle', limit: 5,
+      context: { ...context, sourceRevision: undefined, sourceRevisionByRef: { 'src/a.ts': `sha256:${'1'.repeat(64)}` }, allowedSourceRefs: ['src/a.ts', 'src/b.ts'] },
+    });
+    expect(incomplete).toMatchObject({ status: 'AUTHORIZATION_BLOCKED', errorCode: 'GO_RETRIEVAL_SOURCE_REVISION_MAP_INVALID' });
+    const extra = await adapter.retrieve({
+      query: 'needle', limit: 5,
+      context: { ...context, sourceRevision: undefined, sourceRevisionByRef: { 'src/a.ts': `sha256:${'1'.repeat(64)}`, 'src/other.ts': `sha256:${'2'.repeat(64)}` }, allowedSourceRefs: ['src/a.ts'] },
+    });
+    expect(extra).toMatchObject({ status: 'AUTHORIZATION_BLOCKED', errorCode: 'GO_RETRIEVAL_SOURCE_REVISION_MAP_INVALID' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('returns hits only when each candidate matches the request identity', async () => {
     const fetchImpl = vi.fn(async () => response({
       chunks: [{

@@ -78,3 +78,110 @@ export function expandAgenticHyperEdgeV1(
     writesPerformed: false,
   });
 }
+
+export interface BoundedHypergraphTraversalResultV1 {
+  mode: 'ENTITY_FIRST' | 'RELATION_FIRST';
+  orderedEdgeIds: string[];
+  expansions: AgenticHyperGraphExpansionV1[];
+  evaluatedEdges: number;
+  canonicalAuthority: false;
+  writesPerformed: false;
+}
+
+/**
+ * Entity-first HyperGraphRAG traversal over verified AgenticHyperEdgeV1 edges.
+ * Expands only edges containing at least one RESOLVED member matching qualifiedSeedIds.
+ */
+export function expandAgenticHypergraphEntityFirstV1(
+  edges: readonly AgenticHyperEdgeV1[],
+  qualifiedSeedIds: readonly string[],
+  options: { maxFanout?: number; maxCandidates?: number; producerRevision?: string } = {},
+): BoundedHypergraphTraversalResultV1 {
+  const seedSet = new Set(qualifiedSeedIds);
+  const maxFanout = Math.max(1, options.maxFanout ?? 8);
+  const maxCandidates = Math.max(1, options.maxCandidates ?? 16);
+  const seenEdgeIds = new Set<string>();
+  const expansions: AgenticHyperGraphExpansionV1[] = [];
+  const orderedEdgeIds: string[] = [];
+  let evaluatedEdges = 0;
+
+  for (const edge of edges) {
+    if (seenEdgeIds.has(edge.edgeId)) continue;
+    seenEdgeIds.add(edge.edgeId);
+    evaluatedEdges++;
+
+    const parsed = AgenticHyperEdgeV1Schema.parse(edge);
+    const hasSeed = parsed.members.some(
+      (m) => m.resolutionState === 'RESOLVED' && m.canonicalId !== null && seedSet.has(m.canonicalId),
+    );
+    if (!hasSeed) continue;
+
+    const expanded = expandAgenticHyperEdgeV1(parsed, {
+      maxExpansions: maxFanout,
+      producerRevision: options.producerRevision,
+    });
+    if (expanded.status === 'EXPANDED') {
+      expansions.push(expanded);
+      orderedEdgeIds.push(parsed.edgeId);
+      if (orderedEdgeIds.length >= maxCandidates) break;
+    }
+  }
+
+  return {
+    mode: 'ENTITY_FIRST',
+    orderedEdgeIds,
+    expansions,
+    evaluatedEdges,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+}
+
+/**
+ * Relation-first HyperGraphRAG traversal over verified AgenticHyperEdgeV1 edges.
+ * Filters by actionId or memberRole before expanding RESOLVED members.
+ */
+export function expandAgenticHypergraphRelationFirstV1(
+  edges: readonly AgenticHyperEdgeV1[],
+  filter: { actionId?: string; memberRole?: string },
+  options: { maxFanout?: number; maxCandidates?: number; producerRevision?: string } = {},
+): BoundedHypergraphTraversalResultV1 {
+  const maxFanout = Math.max(1, options.maxFanout ?? 8);
+  const maxCandidates = Math.max(1, options.maxCandidates ?? 16);
+  const seenEdgeIds = new Set<string>();
+  const expansions: AgenticHyperGraphExpansionV1[] = [];
+  const orderedEdgeIds: string[] = [];
+  let evaluatedEdges = 0;
+
+  for (const edge of edges) {
+    if (seenEdgeIds.has(edge.edgeId)) continue;
+    seenEdgeIds.add(edge.edgeId);
+    evaluatedEdges++;
+
+    const parsed = AgenticHyperEdgeV1Schema.parse(edge);
+    const matchesAction = filter.actionId ? parsed.actionId === filter.actionId : true;
+    const matchesRole = filter.memberRole
+      ? parsed.members.some((m) => m.resolutionState === 'RESOLVED' && m.memberRole === filter.memberRole)
+      : true;
+    if (!matchesAction || !matchesRole) continue;
+
+    const expanded = expandAgenticHyperEdgeV1(parsed, {
+      maxExpansions: maxFanout,
+      producerRevision: options.producerRevision,
+    });
+    if (expanded.status === 'EXPANDED') {
+      expansions.push(expanded);
+      orderedEdgeIds.push(parsed.edgeId);
+      if (orderedEdgeIds.length >= maxCandidates) break;
+    }
+  }
+
+  return {
+    mode: 'RELATION_FIRST',
+    orderedEdgeIds,
+    expansions,
+    evaluatedEdges,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+}

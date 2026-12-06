@@ -1,0 +1,33 @@
+{
+  "schema": "atlas.workspace-revision-tournament-admission.v1",
+  "generatedAt": "2026-12-05T22:26:39.954Z",
+  "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
+  "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
+  "proofLevel": "BOUNDED_LIVE_PROVEN",
+  "authority": true,
+  "workspaceRevision": "sha256:9e731af4b5e262e7e544d1b927e4780fb949ed838c277a2b8634b16663d068c1",
+  "snapshotRevision": "sha256:91315120a8c0c798234c90aab368a321a5d7bd1ae65bfde03c839b33d0d670cb",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "snapshotSourceCount": 33511,
+  "sourceCount": 33288,
+  "sourceSelectionChecksum": "sha256:4618a9cd5253fc68dd763c6c378711b55d2f5e42160328abc97720f6cc879df7",
+  "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+  "sourceInventoryChecksum": "sha256:c25c6863dcff969a1d0f2d29daf13be188f7e912425305d80913006ac3113ede",
+  "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
+  "snapshotMembershipChecksum": "sha256:d2c45ced5a3f8e78d5eb24dc4e57987e04d9a564a764a03e5f248369af47ec96",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\91315120a8c0c798234c90aab368a321a5d7bd1ae65bfde03c839b33d0d670cb.json",
+  "manifestSha256": "sha256:cc0b21bde50c052efe5ed63155106f9401a65b8e1bddcf4c1cf6519980508ab3",
+  "validationReceiptSha256": "sha256:05f57849ac1c2ff7068efcae4f8a9c154f4ae3f13e6b200e9cc918132ef73323",
+  "approval": {
+    "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
+    "scope": "CANONICAL_SOURCE_BINDING_WRITE"
+  },
+  "graphifyExecutionAuthorized": false,
+  "projectionWritesAuthorized": false,
+  "autoApply": false,
+  "training": false,
+  "writesPerformed": false,
+  "datastoreWritesPerformed": false,
+  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\workspace-revision-tournament-source-authority-20261205T222219Z.json",
+  "nextGate": "GRAPHIFY-BOUNDED-TOURNAMENT-CANARY-01"
+}

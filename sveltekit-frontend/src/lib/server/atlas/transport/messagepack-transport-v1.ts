@@ -19,7 +19,11 @@ export const MessagePackEnvelopeSchema = z
     byteLength: z.number().int().min(0),
     canonicalAuthority: z.literal(false),
   })
-  .strict();
+  .strict()
+  .refine((envelope) => envelope.byteLength === envelope.payloadBytes.byteLength, {
+    path: ['byteLength'],
+    message: 'declared byteLength must match payloadBytes.byteLength',
+  });
 
 export type MessagePackEnvelope = z.infer<typeof MessagePackEnvelopeSchema>;
 
@@ -48,14 +52,17 @@ export function encodeMessagePackPayload<T extends Record<string, unknown>>(
 
 export function decodeMessagePackPayload<T = unknown>(
   envelope: MessagePackEnvelope,
-): { data: T; verified: boolean } {
+): { data: T; verified: true } {
   MessagePackEnvelopeSchema.parse(envelope);
   const decoded = decode(envelope.payloadBytes) as T;
   const canonicalJson = JSON.stringify(decoded);
   const reconstructedChecksum = sha256(canonicalJson);
+  if (reconstructedChecksum !== envelope.canonicalJsonChecksum) {
+    throw new Error('MSGPACK_CANONICAL_CHECKSUM_MISMATCH');
+  }
 
   return {
     data: decoded,
-    verified: reconstructedChecksum === envelope.canonicalJsonChecksum,
+    verified: true,
   };
 }

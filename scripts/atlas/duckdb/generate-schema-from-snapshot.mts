@@ -134,7 +134,7 @@ async function main() {
   let db: Awaited<ReturnType<typeof createAtlasDuckDB>> | null = null;
 
   try {
-    db = await createAtlasDuckDB();
+    db = await createAtlasDuckDB({ readOnly: true });
 
     // Get all tables in the DuckDB database
     const tableNames = await db.connection.query(`

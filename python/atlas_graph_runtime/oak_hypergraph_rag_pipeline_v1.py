@@ -15,12 +15,10 @@ Strictly non-canonical and read-only (`canonicalAuthority: False`,
 from __future__ import annotations
 
 import os
-from typing import Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
-from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import (
-    ScopedAceReadbackV1,
-    run_dspy_predict_ace_recommender_v1,
-)
+if TYPE_CHECKING:
+    from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import ScopedAceReadbackV1
 from atlas_graph_runtime.pgvector_kmeans_dag_prefill_v1 import (
     fetch_pgvector_kmeans_dag_prefill_v1,
 )
@@ -42,10 +40,11 @@ def _required_database_url(dsn: str | None) -> str:
 def _hydrate_chunk_texts_readonly_v1(
     chunk_ids: list[str],
     *,
+    workspace_revision: str,
     dsn: str | None = None,
     max_chars: int = 900,
 ) -> dict[str, dict[str, str]]:
-    """Fetch bounded chunk text + source_revision from PG18 read-only for cited verification."""
+    """Fetch bounded text only through an exact, digest-checked source binding."""
     import psycopg
 
     if not chunk_ids:
@@ -56,20 +55,30 @@ def _hydrate_chunk_texts_readonly_v1(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id::text, relative_path, source_revision,
-                       left(coalesce(content, ''), %s)
-                FROM codebase_chunk_index
-                WHERE id::text = ANY(%s)
+                SELECT c.id::text, b.canonical_source_ref, b.source_revision,
+                       b.workspace_revision, left(coalesce(c.content, ''), %s)
+                FROM codebase_chunk_index c
+                JOIN atlas_stable_file_revision_binding b
+                  ON b.repository_id = c.repo_id
+                 AND b.canonical_source_ref = c.source_ref
+                 AND b.source_revision = c.source_revision
+                 AND b.workspace_revision = c.workspace_revision
+                 AND b.content_digest = lower(regexp_replace(c.file_content_hash, '^sha256:', '', 'i'))
+                WHERE c.id::text = ANY(%s)
+                  AND b.workspace_revision = %s
                 """,
-                (int(max_chars), chunk_ids),
+                (int(max_chars), chunk_ids, workspace_revision),
             )
-            for cid, rel_path, src_rev, text in cur.fetchall():
-                if not isinstance(src_rev, str) or not src_rev.strip():
+            for cid, canonical_source_ref, src_rev, bound_workspace_revision, text in cur.fetchall():
+                if not all(isinstance(value, str) and value.strip() for value in (
+                    canonical_source_ref, src_rev, bound_workspace_revision,
+                )):
                     continue
                 out[str(cid)] = {
                     "chunkId": str(cid),
-                    "sourceRef": str(rel_path or ""),
-                    "sourceRevision": str(src_rev or "pg18:unversioned"),
+                    "sourceRef": canonical_source_ref,
+                    "sourceRevision": src_rev,
+                    "workspaceRevision": bound_workspace_revision,
                     "text": str(text or ""),
                 }
     return out
@@ -111,8 +120,7 @@ def run_sealed_oak_hypergraph_rag_v1(
         dsn=dsn,
     )
     hits = prefill.get("hits") or []
-    source_refs = [h["relativePath"] for h in hits if h.get("relativePath")]
-    if not source_refs:
+    if not hits:
         return {
             "schema": "atlas.oak-hypergraph-rag-pipeline.v1",
             "status": "NO_PREFILL_HITS",
@@ -132,6 +140,60 @@ def run_sealed_oak_hypergraph_rag_v1(
             "hiddenStatePersisted": False,
         }
 
+    # Caller-supplied hydration is useful for fixtures, but cannot prove the
+    # database source binding. Never seal it as if it were qualified evidence.
+    if hydrated_chunks is not None:
+        return {
+            "schema": "atlas.oak-hypergraph-rag-pipeline.v1",
+            "status": "PREFILL_BINDING_READBACK_REQUIRED",
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+            "hiddenStatePersisted": False,
+        }
+
+    chunk_ids = [
+        str(hit["chunkId"])
+        for hit in hits
+        if isinstance(hit, dict) and isinstance(hit.get("chunkId"), str) and hit["chunkId"].strip()
+    ][:top_k]
+    if not chunk_ids:
+        return {
+            "schema": "atlas.oak-hypergraph-rag-pipeline.v1",
+            "status": "PREFILL_CHUNK_ID_REQUIRED",
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+            "hiddenStatePersisted": False,
+        }
+
+    hydrated = _hydrate_chunk_texts_readonly_v1(
+        chunk_ids,
+        workspace_revision=workspace_revision,
+        dsn=dsn,
+    )
+    if any(chunk_id not in hydrated for chunk_id in chunk_ids):
+        return {
+            "schema": "atlas.oak-hypergraph-rag-pipeline.v1",
+            "status": "PREFILL_SOURCE_BINDING_READBACK_INCOMPLETE",
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+            "hiddenStatePersisted": False,
+        }
+
+    source_refs = sorted({row["sourceRef"] for row in hydrated.values()})
+    if any(
+        hydrated[chunk_id].get("workspaceRevision") != workspace_revision
+        or not hydrated[chunk_id].get("sourceRef")
+        or not hydrated[chunk_id].get("sourceRevision")
+        for chunk_id in chunk_ids
+    ):
+        return {
+            "schema": "atlas.oak-hypergraph-rag-pipeline.v1",
+            "status": "PREFILL_SOURCE_BINDING_READBACK_INVALID",
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+            "hiddenStatePersisted": False,
+        }
+
     sealed_manifest = build_sealed_oak_manifest_v1(
         task_id=task_id,
         source_refs=source_refs,
@@ -144,12 +206,6 @@ def run_sealed_oak_hypergraph_rag_v1(
     if not verify_sealed_oak_manifest_v1(sealed_manifest):
         raise RuntimeError("SEALED_MANIFEST_VERIFICATION_FAILED")
 
-    chunk_ids = [str(h["chunkId"]) for h in hits[:top_k]]
-    hydrated = (
-        hydrated_chunks
-        if hydrated_chunks is not None
-        else _hydrate_chunk_texts_readonly_v1(chunk_ids, dsn=dsn)
-    )
     if context_manifest_v2 is None or scoped_ace_readback is None:
         recommendation = {
             "schema": "atlas.dspy-predict-ace-recommendation.v1",
@@ -159,6 +215,11 @@ def run_sealed_oak_hypergraph_rag_v1(
             "writesPerformed": False,
         }
     else:
+        # DSPy is only needed for the separately admitted synthesis branch.
+        from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import (
+            run_dspy_predict_ace_recommender_v1,
+        )
+
         recommendation = run_dspy_predict_ace_recommender_v1(
             task_query=query_text,
             context_manifest=context_manifest_v2,

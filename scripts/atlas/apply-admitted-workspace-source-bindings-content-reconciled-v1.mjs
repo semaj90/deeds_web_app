@@ -24,21 +24,30 @@ import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import {
   planWorkspaceSourceBindingsV1,
+  validateWorkspaceSourceRefScopeV1,
   verifyWorkspaceSourceBindingReadbackV1,
 } from './lib/workspace-source-binding-reconciliation-v1.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
-const ADMISSION_PATH = resolve(ROOT, 'docs/reports/workspace-revision-tournament-admission-v1.json');
+const admissionArg = process.argv.find((v) => v.startsWith('--admission='))?.slice('--admission='.length);
+const ADMISSION_PATH = resolve(ROOT, admissionArg ?? 'docs/reports/workspace-revision-tournament-admission-v1.json');
+const relativeAdmissionPath = relative(ROOT, ADMISSION_PATH);
+if (!relativeAdmissionPath || relativeAdmissionPath.startsWith('..') || isAbsolute(relativeAdmissionPath)) {
+  throw new Error('REPOSITORY_ADMISSION_PATH_REQUIRED');
+}
 const REPO_ID = 'deeds-web-app';
 const ownerArg = process.argv.find((v) => v.startsWith('--owner-run-revision='))?.slice('--owner-run-revision='.length);
 const OWNER_RUN_WORKSPACE_REVISION = ownerArg ?? 'sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb';
 const APPLY = process.argv.includes('--apply');
+const sourceRefScopeArg = process.argv.find((v) => v.startsWith('--source-ref-scope='))?.slice('--source-ref-scope='.length) ?? null;
 const expectedCandidateSetSha256 = process.argv.find((v) => v.startsWith('--expected-candidate-set-sha256='))?.slice('--expected-candidate-set-sha256='.length) ?? null;
 const expectedCandidateCountText = process.argv.find((v) => v.startsWith('--expected-candidate-count='))?.slice('--expected-candidate-count='.length) ?? null;
 
-const admission = JSON.parse(readFileSync(ADMISSION_PATH, 'utf8'));
+const admissionBytes = readFileSync(ADMISSION_PATH);
+const admission = JSON.parse(admissionBytes.toString('utf8'));
 const admittedWorkspaceRevision = admission.workspaceRevision;
+const admissionSha256 = `sha256:${createHash('sha256').update(admissionBytes).digest('hex')}`;
 const confirmToken = '--confirm-canonical-source-bindings-v1=AUTHORIZE_CANONICAL_SOURCE_BINDING_WRITE_V1';
 const reportArg = process.argv.find((v) => v.startsWith('--report='))?.slice('--report='.length);
 const defaultReportPath = `docs/reports/apply-admitted-workspace-source-bindings-content-reconciled-${admittedWorkspaceRevision.slice(7, 19)}-v1.json`;
@@ -73,6 +82,28 @@ if (APPLY) {
 }
 if (snapshot.snapshotRevision !== admission.snapshotRevision) throw new Error('SEALED_SNAPSHOT_MISMATCH');
 const rootSources = snapshot.sources.filter((s) => s.repositoryId === 'repo:root');
+let sourceRefScope = null;
+let sourceRefScopeSha256 = null;
+let sourceRefScopeManifestSha256 = null;
+if (sourceRefScopeArg) {
+  const scopePath = resolve(ROOT, sourceRefScopeArg);
+  const scratchRoot = resolve(ROOT, '.tmp/atlas');
+  const relativeScope = relative(scratchRoot, scopePath);
+  if (!relativeScope || relativeScope.startsWith('..') || isAbsolute(relativeScope)) {
+    throw new Error('SCRATCH_SOURCE_REF_SCOPE_REQUIRED');
+  }
+  const scopeBytes = readFileSync(scopePath);
+  sourceRefScopeManifestSha256 = `sha256:${createHash('sha256').update(scopeBytes).digest('hex')}`;
+  const scope = JSON.parse(scopeBytes.toString('utf8'));
+  const validatedScope = validateWorkspaceSourceRefScopeV1(scope, {
+    workspaceRevision: admittedWorkspaceRevision,
+    snapshotRevision: admission.snapshotRevision,
+    admissionSha256,
+    allowedSourceRefs: rootSources.map((source) => source.sourceRef),
+  });
+  sourceRefScope = validatedScope.sourceRefs;
+  sourceRefScopeSha256 = validatedScope.sourceRefsSha256;
+}
 
 const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1, statement_timeout: 120000 });
 let report;
@@ -103,11 +134,25 @@ try {
     workspaceRevision: admittedWorkspaceRevision,
     producerRevision,
   });
-  const bindingRows = plan.rows;
+  const sourceRefScopeSet = sourceRefScope ? new Set(sourceRefScope) : null;
+  const bindingRows = sourceRefScopeSet
+    ? plan.rows.filter((row) => sourceRefScopeSet.has(row.sourceRef))
+    : plan.rows;
+  const unresolvedScopedRefs = sourceRefScope
+    ? sourceRefScope.filter((sourceRef) => !bindingRows.some((row) => row.sourceRef === sourceRef))
+    : [];
+  const candidateBindingSetSha256 = `sha256:${createHash('sha256').update(JSON.stringify(bindingRows), 'utf8').digest('hex')}`;
 
-  if (APPLY && (expectedCandidateSetSha256 !== plan.candidateBindingSetSha256
+  if (APPLY && !sourceRefScope && (expectedCandidateSetSha256 !== plan.candidateBindingSetSha256
     || Number(expectedCandidateCountText) !== bindingRows.length)) {
     throw new Error('APPROVED_CANDIDATE_SET_MISMATCH');
+  }
+  if (APPLY && (sourceRefScope && unresolvedScopedRefs.length > 0)) {
+    throw new Error('SOURCE_REF_SCOPE_NOT_FULLY_CANDIDATE');
+  }
+  if (APPLY && (expectedCandidateSetSha256 !== candidateBindingSetSha256
+    || Number(expectedCandidateCountText) !== bindingRows.length)) {
+    throw new Error('APPROVED_SCOPED_CANDIDATE_SET_MISMATCH');
   }
 
   report = {
@@ -119,9 +164,16 @@ try {
     admittedRootSources: rootSources.length,
     counts: {
       ...plan.counts,
+      wholePlanCandidateBindings: plan.rows.length,
+      requestedScopedSourceRefs: sourceRefScope?.length ?? null,
+      unresolvedScopedSourceRefs: unresolvedScopedRefs.length,
       candidateBindings: bindingRows.length,
     },
-    candidateBindingSetSha256: plan.candidateBindingSetSha256,
+    candidateBindingSetSha256,
+    sourceRefScopeSha256,
+    sourceRefScopeManifestSha256,
+    sourceRefScope,
+    admissionSha256,
     candidateBindingSamples: bindingRows.slice(0, 5).map((row) => ({
       repoId: row.repoId,
       workspaceRevision: row.workspaceRevision,
@@ -139,7 +191,7 @@ try {
     status: 'PLANNED',
   };
 
-  if (APPLY && bindingRows.length > 0) {
+  if (APPLY && bindingRows.length > 0 && unresolvedScopedRefs.length === 0) {
     await pool.query('BEGIN');
     try {
       const insertResult = await pool.query(

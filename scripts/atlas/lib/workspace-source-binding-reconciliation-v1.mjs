@@ -3,6 +3,31 @@ import { createHash } from 'node:crypto';
 const normalizeDigest = (value) => String(value ?? '').trim().toLowerCase().replace(/^sha256:/, '');
 const hashJson = (value) => `sha256:${createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex')}`;
 
+export function validateWorkspaceSourceRefScopeV1(scope, {
+	workspaceRevision,
+	snapshotRevision,
+	admissionSha256,
+	allowedSourceRefs,
+}) {
+	if (!scope || scope.schema !== 'atlas.workspace-source-ref-scope.v1'
+		|| scope.workspaceRevision !== workspaceRevision
+		|| scope.snapshotRevision !== snapshotRevision
+		|| scope.admissionSha256 !== admissionSha256
+		|| !Array.isArray(scope.sourceRefs)
+		|| !Array.isArray(allowedSourceRefs)) {
+		throw new Error('WORKSPACE_SOURCE_REF_SCOPE_BINDING_INVALID');
+	}
+	const refs = scope.sourceRefs;
+	if (refs.length < 1 || refs.some((ref) => typeof ref !== 'string' || !ref.trim())
+		|| refs.some((ref, index) => index > 0 && refs[index - 1].localeCompare(ref) >= 0)) {
+		throw new Error('WORKSPACE_SOURCE_REF_SCOPE_ORDER_OR_DUPLICATE_INVALID');
+	}
+	if (scope.sourceRefsSha256 !== hashJson(refs)) throw new Error('WORKSPACE_SOURCE_REF_SCOPE_SHA256_MISMATCH');
+	const allowed = new Set(allowedSourceRefs);
+	if (refs.some((ref) => !allowed.has(ref))) throw new Error('WORKSPACE_SOURCE_REF_SCOPE_NOT_IN_SNAPSHOT');
+	return { sourceRefs: refs, sourceRefsSha256: scope.sourceRefsSha256 };
+}
+
 const bindingChecksum = (row) => createHash('sha256')
 	.update(`${row.repoId}:${row.workspaceRevision}:${row.sourceRef}:${row.sourceRevision}:${row.contentDigest}:${row.byteLength}:${row.producerRevision}`, 'utf8')
 	.digest('hex');

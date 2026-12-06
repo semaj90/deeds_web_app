@@ -94,4 +94,18 @@ describe('admitGroundedOntologyLinkedTupleV1', () => {
 			sourceBytes, expectedSourceRevision: sourceRevision,
 		})).toThrow('GROUNDED_TUPLE_EVIDENCE_CHECKSUM_MISMATCH');
 	});
+
+	it('rejects malformed UTF-8 even when replacement text and byte hashes match', () => {
+		const bytes = Buffer.from([0x80]);
+		const revision = sha256(bytes);
+		const original = tuple();
+		const malformed = {
+			...original,
+			surfaceText: '\ufffd',
+			evidenceSpan: { ...original.evidenceSpan!, start: 0, end: 1 },
+			provenance: { ...original.provenance, sourceRevision: revision, evidenceSpanChecksum: revision },
+		};
+		expect(() => admitGroundedOntologyLinkedTupleV1({ tuple: malformed, sourceBytes: bytes, expectedSourceRevision: revision }))
+			.toThrow('GROUNDED_TUPLE_EVIDENCE_UTF8_INVALID');
+	});
 });

@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * Zod contract for the active Parent Atlas runtime stack:
  * - :8090 llama-server -> Gemma 4 legal merge (supersedes Ornith 1.5)
- * - :8094 EG2 ONNX -> EmbeddingGemma 2 MRL 768/512/256/128 (supersedes embeddinggemma_300m_onnx / 384-dim / Nomic)
+ * - :8094 EG2 ONNX CPU Q8 -> challenger representation only
+ * - :18094 EG2 TensorRT-RTX -> bounded RTX representation; CPU/GPU compatibility is not implied
  * - :8095 miniforge-nlp-sidecar -> oaklib + OBO + PFB1
  * - :8098 FastAPI/RAPIDS -> domain classifier & ML sidecar (.safetensors / .pt / .onnx), advisory only
  */
@@ -23,12 +24,25 @@ export const CurrentStackContractV1Schema = z.object({
 	embedding8094: z.object({
 		port: z.literal(8094),
 		modelFamily: z.literal('embeddinggemma2'),
+		executionProvider: z.literal('onnx-cpu'),
+		representationId: z.literal('embeddinggemma2-q8-challenger'),
 		modelId: z.string().min(1).refine(
 			(id) => !RETIRED_EMBEDDING_MODELS.some((retired) => id.toLowerCase().includes(retired)),
 			{ message: 'SUPERSEDED_EMBEDDING_MODEL: legacy embeddinggemma_300m_onnx / nomic is superseded by :8094 embeddinggemma2' },
 		),
-		canonicalDim: z.literal(768),
+		dimensions: z.literal(768),
 		mrlDims: z.tuple([z.literal(768), z.literal(512), z.literal(256), z.literal(128)]),
+		canonicalAuthority: z.literal(false),
+	}),
+	embeddingTrtRtx18094: z.object({
+		port: z.literal(18094),
+		modelFamily: z.literal('embeddinggemma2'),
+		executionProvider: z.literal('tensorrt-rtx'),
+		representationId: z.literal('semantic_768_eg2_trt_rtx_v1'),
+		dimensions: z.literal(768),
+		maxInputTokens: z.literal(512),
+		queryCompatibilityWith8094: z.enum(['UNPROVEN', 'PROVEN']),
+		canonicalAuthority: z.literal(false),
 	}),
 	nlpSidecar8095: z.object({
 		port: z.literal(8095),
@@ -72,9 +86,22 @@ export const CURRENT_WORKSTATION_STACK_V1: CurrentStackContractV1 = {
 	embedding8094: {
 		port: 8094,
 		modelFamily: 'embeddinggemma2',
+		executionProvider: 'onnx-cpu',
+		representationId: 'embeddinggemma2-q8-challenger',
 		modelId: 'onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx',
-		canonicalDim: 768,
+		dimensions: 768,
 		mrlDims: [768, 512, 256, 128],
+		canonicalAuthority: false,
+	},
+	embeddingTrtRtx18094: {
+		port: 18094,
+		modelFamily: 'embeddinggemma2',
+		executionProvider: 'tensorrt-rtx',
+		representationId: 'semantic_768_eg2_trt_rtx_v1',
+		dimensions: 768,
+		maxInputTokens: 512,
+		queryCompatibilityWith8094: 'UNPROVEN',
+		canonicalAuthority: false,
 	},
 	nlpSidecar8095: {
 		port: 8095,

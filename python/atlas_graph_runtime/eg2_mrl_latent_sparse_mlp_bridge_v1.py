@@ -11,6 +11,7 @@ Invariants:
 
 from __future__ import annotations
 
+import hashlib
 import math
 import struct
 from typing import Any, Sequence
@@ -80,6 +81,102 @@ def unpack_vectors_bytea_v1(blob: bytes) -> np.ndarray:
     if len(blob) != expected:
         raise ValueError(f"BYTEA_LENGTH_MISMATCH:{len(blob)}!={expected}")
     return np.frombuffer(blob[BYTEA_HEADER.size :], dtype=dt).reshape(rows, dim).astype(np.float32)
+
+
+def unpack_vectors_bytea_torch_v1(blob: bytes) -> torch.Tensor:
+    """Decode LB21 BYTEA directly into a PyTorch float32 tensor via torch.frombuffer."""
+    if len(blob) < BYTEA_HEADER.size:
+        raise ValueError("BYTEA_HEADER_TRUNCATED")
+    magic, dim, dtype_code, rows, _ = BYTEA_HEADER.unpack_from(blob, 0)
+    if magic != BYTEA_MAGIC:
+        raise ValueError(f"BYTEA_BAD_MAGIC:{magic!r}")
+    torch_dt = torch.float16 if dtype_code == 1 else (torch.float32 if dtype_code == 2 else None)
+    if torch_dt is None:
+        raise ValueError(f"BYTEA_BAD_DTYPE:{dtype_code}")
+    elem_bytes = 2 if dtype_code == 1 else 4
+    expected = BYTEA_HEADER.size + rows * dim * elem_bytes
+    if len(blob) != expected:
+        raise ValueError(f"BYTEA_LENGTH_MISMATCH:{len(blob)}!={expected}")
+    if rows == 0 or dim == 0:
+        return torch.empty((rows, dim), dtype=torch.float32)
+    buf = bytearray(blob[BYTEA_HEADER.size :])
+    return torch.frombuffer(buf, dtype=torch_dt).reshape(rows, dim).to(torch.float32)
+
+
+NIBBLE_BITSET_MAGIC = b"PNB1"
+NIBBLE_BITSET_HEADER = struct.Struct("<4sII32s")  # magic, nibble_count, flag_count, body_sha256
+
+
+def pack_nibble_bitset_bytea_v1(nibbles: Sequence[int], flags: Sequence[bool | int]) -> bytes:
+    """Pack 4-bit nibbles (0..15) + LSB0 boolean bitset into a SHA-256-sealed BYTEA packet."""
+    n_count = len(nibbles)
+    f_count = len(flags)
+    nibble_buf = bytearray((n_count + 1) // 2)
+    for i, raw in enumerate(nibbles):
+        val = int(raw)
+        if val < 0 or val > 15:
+            raise ValueError(f"NIBBLE_OUT_OF_RANGE:{val}")
+        if (i & 1) == 0:
+            nibble_buf[i >> 1] |= val & 0x0F
+        else:
+            nibble_buf[i >> 1] |= (val & 0x0F) << 4
+
+    flag_buf = bytearray((f_count + 7) // 8)
+    for j, flag in enumerate(flags):
+        if bool(flag):
+            flag_buf[j >> 3] |= 1 << (j & 7)
+
+    body = bytes(nibble_buf) + bytes(flag_buf)
+    digest = hashlib.sha256(body).digest()
+    return NIBBLE_BITSET_HEADER.pack(NIBBLE_BITSET_MAGIC, n_count, f_count, digest) + body
+
+
+def unpack_nibble_bitset_torch_v1(blob: bytes) -> dict[str, Any]:
+    """Fail-closed SHA-256 verification + PyTorch torch.frombuffer nibble/bitset unpack."""
+    if len(blob) < NIBBLE_BITSET_HEADER.size:
+        raise ValueError("PNB1_HEADER_TRUNCATED")
+    magic, n_count, f_count, expected_digest = NIBBLE_BITSET_HEADER.unpack_from(blob, 0)
+    if magic != NIBBLE_BITSET_MAGIC:
+        raise ValueError(f"PNB1_BAD_MAGIC:{magic!r}")
+    nibble_bytes_len = (n_count + 1) // 2
+    flag_bytes_len = (f_count + 7) // 8
+    expected_len = NIBBLE_BITSET_HEADER.size + nibble_bytes_len + flag_bytes_len
+    if len(blob) != expected_len:
+        raise ValueError(f"PNB1_LENGTH_MISMATCH:{len(blob)}!={expected_len}")
+
+    body = blob[NIBBLE_BITSET_HEADER.size :]
+    actual_digest = hashlib.sha256(body).digest()
+    if actual_digest != expected_digest:
+        raise ValueError("PNB1_SHA256_MISMATCH")
+
+    if n_count == 0:
+        nibbles_t = torch.empty((0,), dtype=torch.uint8)
+    else:
+        n_raw = torch.frombuffer(bytearray(body[:nibble_bytes_len]), dtype=torch.uint8)
+        lo = n_raw & 0x0F
+        hi = (n_raw >> 4) & 0x0F
+        if (n_count & 1) == 1 and int(hi[-1].item()) != 0:
+            raise ValueError("PNB1_NONZERO_HIGH_NIBBLE")
+        nibbles_t = torch.stack((lo, hi), dim=1).reshape(-1)[:n_count]
+
+    if f_count == 0:
+        flags_t = torch.empty((0,), dtype=torch.bool)
+    else:
+        f_raw = torch.frombuffer(bytearray(body[nibble_bytes_len:]), dtype=torch.uint8)
+        unused_bits = (8 - (f_count & 7)) & 7
+        if unused_bits > 0:
+            tail_mask = (0xFF >> unused_bits) & 0xFF
+            if (int(f_raw[-1].item()) & (~tail_mask & 0xFF)) != 0:
+                raise ValueError("PNB1_NONZERO_TAIL_BITS")
+        shifts = torch.arange(8, dtype=torch.uint8)
+        flags_t = ((f_raw.unsqueeze(1) >> shifts) & 1).reshape(-1)[:f_count].to(torch.bool)
+
+    return {
+        "nibbles": nibbles_t,
+        "flags": flags_t,
+        "sha256": actual_digest.hex(),
+        "canonicalAuthority": False,
+    }
 
 
 def score_bm25_csr_torch_v1(

@@ -8,7 +8,11 @@ export type HyperRagHit = {
   packetKey?: string;
   sourceRef?: string;
   contentHash?: string | null;
+  sourceRevision?: string | null;
   workspaceRevision?: string | null;
+  identityStatus?: 'canonical' | 'projection_exact' | 'source_group' | 'degraded' | null;
+  representationId?: string | null;
+  representationRevision?: number | null;
   treeNodeId?: string | null;
   featureId?: string | null;
   featureLabel?: string | null;

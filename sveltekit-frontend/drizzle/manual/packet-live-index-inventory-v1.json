@@ -1,0 +1,1223 @@
+{
+  "schema": "atlas.postgres-live-packet-index-inventory.v1",
+  "artifactKind": "READ_ONLY_AUDIT_INVENTORY_NOT_MIGRATION",
+  "generatedAt": "2026-12-06T00:54:17.055Z",
+  "databaseScope": "public schema; catalog read only",
+  "sourceAudit": {
+    "path": "../.tmp/review/drizzle-live-contract-audit/root-rerun-20261205/report-current.json",
+    "sha256": "sha256:fb649e3b8a7ffcb8ef64693e0bc79598ae45938bdf5e2532baf0afd7e9dc8d39"
+  },
+  "canonicalAuthority": false,
+  "writesPerformed": false,
+  "ddlApplied": false,
+  "tables": [
+    {
+      "table": "atlas_packets",
+      "drizzleSchemaIndexNames": [
+        "idx_atlas_packets_betweenness",
+        "idx_atlas_packets_canonical_source_ref",
+        "idx_atlas_packets_cluster_id",
+        "idx_atlas_packets_community_confidence",
+        "idx_atlas_packets_created_at",
+        "idx_atlas_packets_directory_feature",
+        "idx_atlas_packets_directory_path",
+        "idx_atlas_packets_eigenvector",
+        "idx_atlas_packets_embedding_digest",
+        "idx_atlas_packets_identity",
+        "idx_atlas_packets_identity_lane",
+        "idx_atlas_packets_lineage_binding_checksum",
+        "idx_atlas_packets_metadata_gin",
+        "idx_atlas_packets_neo4j_node_id",
+        "idx_atlas_packets_packet_ulid",
+        "idx_atlas_packets_pagerank",
+        "idx_atlas_packets_payload_gin",
+        "idx_atlas_packets_permissions_gin",
+        "idx_atlas_packets_qdrant_point_id",
+        "idx_atlas_packets_redis_centroid_key",
+        "idx_atlas_packets_representation_revision",
+        "idx_atlas_packets_reward_prior",
+        "idx_atlas_packets_source_feature",
+        "idx_atlas_packets_source_revision",
+        "idx_atlas_packets_title_id",
+        "idx_atlas_packets_topology_gin",
+        "idx_atlas_packets_tree_node_id",
+        "idx_atlas_packets_updated_at",
+        "idx_atlas_packets_vectors_gin",
+        "idx_atlas_packets_workspace_revision",
+        "idx_atlas_packets_workspace_revision_key_source"
+      ],
+      "manualSqlIndexNames": [
+        "atlas_packets_feature_idx",
+        "atlas_packets_identity_idx",
+        "atlas_packets_metadata_gin_idx",
+        "atlas_packets_metadata_hash_idx",
+        "atlas_packets_metadata_path_idx",
+        "atlas_packets_payload_gin",
+        "atlas_packets_payload_hash_idx",
+        "atlas_packets_source_ref_lower_pattern_idx",
+        "atlas_packets_source_ref_pattern_idx",
+        "atlas_packets_workspace_representation_idx",
+        "idx_atlas_packets_betweenness",
+        "idx_atlas_packets_bm25_indexed_at",
+        "idx_atlas_packets_bm25_terms",
+        "idx_atlas_packets_community_id",
+        "idx_atlas_packets_concept_ids",
+        "idx_atlas_packets_criticality",
+        "idx_atlas_packets_domain_class",
+        "idx_atlas_packets_eigenvector",
+        "idx_atlas_packets_error_pattern",
+        "idx_atlas_packets_extracted_entities",
+        "idx_atlas_packets_feature_group_id",
+        "idx_atlas_packets_feature_id",
+        "idx_atlas_packets_feature_id_composite",
+        "idx_atlas_packets_feature_summary",
+        "idx_atlas_packets_file_purpose",
+        "idx_atlas_packets_identity_lane",
+        "idx_atlas_packets_keywords",
+        "idx_atlas_packets_metadata_domain",
+        "idx_atlas_packets_metadata_feature_id",
+        "idx_atlas_packets_metadata_gin",
+        "idx_atlas_packets_metadata_som",
+        "idx_atlas_packets_neo4j_node_id",
+        "idx_atlas_packets_packet_key",
+        "idx_atlas_packets_pagerank",
+        "idx_atlas_packets_payload_domain_class",
+        "idx_atlas_packets_payload_feature_label",
+        "idx_atlas_packets_payload_file_url",
+        "idx_atlas_packets_payload_path",
+        "idx_atlas_packets_permissions_gin",
+        "idx_atlas_packets_qdrant_point",
+        "idx_atlas_packets_qdrant_point_id",
+        "idx_atlas_packets_recovery_lane",
+        "idx_atlas_packets_redis_centroid_key",
+        "idx_atlas_packets_source_kind",
+        "idx_atlas_packets_source_ref",
+        "idx_atlas_packets_source_ref_key",
+        "idx_atlas_packets_source_revision",
+        "idx_atlas_packets_summary_fts",
+        "idx_atlas_packets_summary_trgm",
+        "idx_atlas_packets_taxonomy_level",
+        "idx_atlas_packets_test_coverage",
+        "idx_atlas_packets_thoroughness",
+        "idx_atlas_packets_title_trgm",
+        "idx_atlas_packets_topology_gin",
+        "idx_atlas_packets_tree_node_id",
+        "idx_atlas_packets_vectors_gin",
+        "idx_packet_payload_feature",
+        "idx_packet_payload_path",
+        "idx_packets_agentic_grouping",
+        "idx_packets_centroid_cache",
+        "idx_packets_community_feature",
+        "idx_packets_export_alignment",
+        "idx_packets_feature_count",
+        "idx_packets_qdrant_prefilter",
+        "idx_packets_som_feature_grouping",
+        "idx_packets_source_feature_multi_hop"
+      ],
+      "liveIndexDefinitions": [
+        {
+          "name": "atlas_packets_domain_unclassified_idx",
+          "definition": "CREATE INDEX atlas_packets_domain_unclassified_idx ON public.atlas_packets USING btree (packet_key) WHERE (domain_class IS NULL)"
+        },
+        {
+          "name": "atlas_packets_metadata_gin_idx",
+          "definition": "CREATE INDEX atlas_packets_metadata_gin_idx ON public.atlas_packets USING gin (metadata)"
+        },
+        {
+          "name": "atlas_packets_packet_key_key",
+          "definition": "CREATE UNIQUE INDEX atlas_packets_packet_key_key ON public.atlas_packets USING btree (packet_key)"
+        },
+        {
+          "name": "atlas_packets_pkey",
+          "definition": "CREATE UNIQUE INDEX atlas_packets_pkey ON public.atlas_packets USING btree (packet_id)"
+        },
+        {
+          "name": "atlas_packets_source_ref_lower_pattern_idx",
+          "definition": "CREATE INDEX atlas_packets_source_ref_lower_pattern_idx ON public.atlas_packets USING btree (lower(source_ref) text_pattern_ops)"
+        },
+        {
+          "name": "atlas_packets_source_ref_pattern_idx",
+          "definition": "CREATE INDEX atlas_packets_source_ref_pattern_idx ON public.atlas_packets USING btree (source_ref text_pattern_ops)"
+        },
+        {
+          "name": "atlas_packets_workspace_representation_idx",
+          "definition": "CREATE INDEX atlas_packets_workspace_representation_idx ON public.atlas_packets USING btree (workspace_revision, representation_revision, packet_key) WHERE (workspace_revision IS NOT NULL)"
+        },
+        {
+          "name": "idx_atlas_packets_ast_score",
+          "definition": "CREATE INDEX idx_atlas_packets_ast_score ON public.atlas_packets USING btree (ast_score)"
+        },
+        {
+          "name": "idx_atlas_packets_bm25_indexed_at",
+          "definition": "CREATE INDEX idx_atlas_packets_bm25_indexed_at ON public.atlas_packets USING btree (bm25_indexed_at DESC)"
+        },
+        {
+          "name": "idx_atlas_packets_bm25_terms",
+          "definition": "CREATE INDEX idx_atlas_packets_bm25_terms ON public.atlas_packets USING gin (bm25_terms)"
+        },
+        {
+          "name": "idx_atlas_packets_canonical_source_ref",
+          "definition": "CREATE INDEX idx_atlas_packets_canonical_source_ref ON public.atlas_packets USING btree (canonical_source_ref)"
+        },
+        {
+          "name": "idx_atlas_packets_chunk_id",
+          "definition": "CREATE INDEX idx_atlas_packets_chunk_id ON public.atlas_packets USING btree (chunk_id)"
+        },
+        {
+          "name": "idx_atlas_packets_community_boost",
+          "definition": "CREATE INDEX idx_atlas_packets_community_boost ON public.atlas_packets USING btree (community_boost)"
+        },
+        {
+          "name": "idx_atlas_packets_community_confidence_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_community_confidence_idx ON public.atlas_packets USING btree (community_confidence)"
+        },
+        {
+          "name": "idx_atlas_packets_community_id",
+          "definition": "CREATE INDEX idx_atlas_packets_community_id ON public.atlas_packets USING btree (community_id)"
+        },
+        {
+          "name": "idx_atlas_packets_community_source_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_community_source_idx ON public.atlas_packets USING btree (community_source)"
+        },
+        {
+          "name": "idx_atlas_packets_concept_ids",
+          "definition": "CREATE INDEX idx_atlas_packets_concept_ids ON public.atlas_packets USING gin (concept_ids)"
+        },
+        {
+          "name": "idx_atlas_packets_directory_id",
+          "definition": "CREATE INDEX idx_atlas_packets_directory_id ON public.atlas_packets USING btree (directory_id)"
+        },
+        {
+          "name": "idx_atlas_packets_domain_class",
+          "definition": "CREATE INDEX idx_atlas_packets_domain_class ON public.atlas_packets USING btree (domain_class)"
+        },
+        {
+          "name": "idx_atlas_packets_domain_confidence",
+          "definition": "CREATE INDEX idx_atlas_packets_domain_confidence ON public.atlas_packets USING btree (domain_confidence) WHERE ((domain_confidence IS NOT NULL) AND (domain_confidence > (0.7)::double precision))"
+        },
+        {
+          "name": "idx_atlas_packets_domain_memberships",
+          "definition": "CREATE INDEX idx_atlas_packets_domain_memberships ON public.atlas_packets USING gin (domain_memberships)"
+        },
+        {
+          "name": "idx_atlas_packets_embedding_digest",
+          "definition": "CREATE INDEX idx_atlas_packets_embedding_digest ON public.atlas_packets USING btree (embedding_digest)"
+        },
+        {
+          "name": "idx_atlas_packets_embedding_status",
+          "definition": "CREATE INDEX idx_atlas_packets_embedding_status ON public.atlas_packets USING btree (embedding_status) WHERE (embedding_status = 'pending'::text)"
+        },
+        {
+          "name": "idx_atlas_packets_envelope_fts",
+          "definition": "CREATE INDEX idx_atlas_packets_envelope_fts ON public.atlas_packets USING gin (to_tsvector('english'::regconfig, ((((((COALESCE((payload ->> 'title'::text), ''::text) || ' '::text) || COALESCE(summary, ''::text)) || ' '::text) || COALESCE(feature_label, ''::text)) || ' '::text) || COALESCE(feature_id, ''::text))))"
+        },
+        {
+          "name": "idx_atlas_packets_error_pattern",
+          "definition": "CREATE INDEX idx_atlas_packets_error_pattern ON public.atlas_packets USING btree (error_pattern)"
+        },
+        {
+          "name": "idx_atlas_packets_extracted_entities",
+          "definition": "CREATE INDEX idx_atlas_packets_extracted_entities ON public.atlas_packets USING gin (extracted_entities)"
+        },
+        {
+          "name": "idx_atlas_packets_feature_group_id",
+          "definition": "CREATE INDEX idx_atlas_packets_feature_group_id ON public.atlas_packets USING btree (feature_group_id)"
+        },
+        {
+          "name": "idx_atlas_packets_feature_id",
+          "definition": "CREATE INDEX idx_atlas_packets_feature_id ON public.atlas_packets USING btree (feature_id)"
+        },
+        {
+          "name": "idx_atlas_packets_feature_id_composite",
+          "definition": "CREATE INDEX idx_atlas_packets_feature_id_composite ON public.atlas_packets USING btree (feature_id, feature_label)"
+        },
+        {
+          "name": "idx_atlas_packets_feature_label_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_feature_label_idx ON public.atlas_packets USING btree (feature_label)"
+        },
+        {
+          "name": "idx_atlas_packets_file_id",
+          "definition": "CREATE INDEX idx_atlas_packets_file_id ON public.atlas_packets USING btree (file_id)"
+        },
+        {
+          "name": "idx_atlas_packets_file_path",
+          "definition": "CREATE INDEX idx_atlas_packets_file_path ON public.atlas_packets USING btree (file_path)"
+        },
+        {
+          "name": "idx_atlas_packets_file_path_trgm",
+          "definition": "CREATE INDEX idx_atlas_packets_file_path_trgm ON public.atlas_packets USING gin (file_path gin_trgm_ops)"
+        },
+        {
+          "name": "idx_atlas_packets_hierarchy",
+          "definition": "CREATE INDEX idx_atlas_packets_hierarchy ON public.atlas_packets USING btree (repository_id, directory_id, file_id, module_id, symbol_id, feature_id)"
+        },
+        {
+          "name": "idx_atlas_packets_identity_compound_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_identity_compound_idx ON public.atlas_packets USING btree (packet_key, source_ref, feature_id, title_id)"
+        },
+        {
+          "name": "idx_atlas_packets_identity_lane",
+          "definition": "CREATE INDEX idx_atlas_packets_identity_lane ON public.atlas_packets USING btree (identity_lane)"
+        },
+        {
+          "name": "idx_atlas_packets_keywords",
+          "definition": "CREATE INDEX idx_atlas_packets_keywords ON public.atlas_packets USING gin (keywords)"
+        },
+        {
+          "name": "idx_atlas_packets_kmeans_cluster_id",
+          "definition": "CREATE INDEX idx_atlas_packets_kmeans_cluster_id ON public.atlas_packets USING btree (kmeans_cluster_id)"
+        },
+        {
+          "name": "idx_atlas_packets_kmeans_cluster_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_kmeans_cluster_idx ON public.atlas_packets USING btree (kmeans_cluster)"
+        },
+        {
+          "name": "idx_atlas_packets_ledger_type_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_ledger_type_idx ON public.atlas_packets USING btree (ledger_type)"
+        },
+        {
+          "name": "idx_atlas_packets_lineage_binding_checksum",
+          "definition": "CREATE INDEX idx_atlas_packets_lineage_binding_checksum ON public.atlas_packets USING btree (lineage_binding_checksum) WHERE (lineage_binding_checksum IS NOT NULL)"
+        },
+        {
+          "name": "idx_atlas_packets_lineage_version_idx",
+          "definition": "CREATE INDEX idx_atlas_packets_lineage_version_idx ON public.atlas_packets USING btree (lineage_version)"
+        },
+        {
+          "name": "idx_atlas_packets_module_id",
+          "definition": "CREATE INDEX idx_atlas_packets_module_id ON public.atlas_packets USING btree (module_id)"
+        },
+        {
+          "name": "idx_atlas_packets_neo4j_node_id",
+          "definition": "CREATE INDEX idx_atlas_packets_neo4j_node_id ON public.atlas_packets USING btree (neo4j_node_id) WHERE (neo4j_node_id IS NOT NULL)"
+        },
+        {
+          "name": "idx_atlas_packets_ontology_gin",
+          "definition": "CREATE INDEX idx_atlas_packets_ontology_gin ON public.atlas_packets USING gin (packet_ontology)"
+        },
+        {
+          "name": "idx_atlas_packets_packet_key",
+          "definition": "CREATE INDEX idx_atlas_packets_packet_key ON public.atlas_packets USING btree (packet_key)"
+        },
+        {
+          "name": "idx_atlas_packets_packet_ulid",
+          "definition": "CREATE INDEX idx_atlas_packets_packet_ulid ON public.atlas_packets USING btree (packet_ulid)"
+        },
+        {
+          "name": "idx_atlas_packets_page_rank_score",
+          "definition": "CREATE INDEX idx_atlas_packets_page_rank_score ON public.atlas_packets USING btree (page_rank_score DESC NULLS LAST)"
+        },
+        {
+          "name": "idx_atlas_packets_pagerank_score",
+          "definition": "CREATE INDEX idx_atlas_packets_pagerank_score ON public.atlas_packets USING btree (pagerank_score)"
+        },
+        {
+          "name": "idx_atlas_packets_payload_gin",
+          "definition": "CREATE INDEX idx_atlas_packets_payload_gin ON public.atlas_packets USING gin (payload)"
+        },
+        {
+          "name": "idx_atlas_packets_payload_path",
+          "definition": "CREATE INDEX idx_atlas_packets_payload_path ON public.atlas_packets USING gin (payload jsonb_path_ops)"
+        },
+        {
+          "name": "idx_atlas_packets_permissions_gin_pathops",
+          "definition": "CREATE INDEX idx_atlas_packets_permissions_gin_pathops ON public.atlas_packets USING gin (permissions jsonb_path_ops)"
+        },
+        {
+          "name": "idx_atlas_packets_primary_domain",
+          "definition": "CREATE INDEX idx_atlas_packets_primary_domain ON public.atlas_packets USING btree (primary_domain) WHERE (primary_domain IS NOT NULL)"
+        },
+        {
+          "name": "idx_atlas_packets_qdrant_point_id",
+          "definition": "CREATE INDEX idx_atlas_packets_qdrant_point_id ON public.atlas_packets USING btree (qdrant_point_id)"
+        },
+        {
+          "name": "idx_atlas_packets_redis_centroid_key",
+          "definition": "CREATE INDEX idx_atlas_packets_redis_centroid_key ON public.atlas_packets USING btree (redis_centroid_key) WHERE (redis_centroid_key IS NOT NULL)"
+        },
+        {
+          "name": "idx_atlas_packets_repository_id",
+          "definition": "CREATE INDEX idx_atlas_packets_repository_id ON public.atlas_packets USING btree (repository_id)"
+        },
+        {
+          "name": "idx_atlas_packets_representation_revision",
+          "definition": "CREATE INDEX idx_atlas_packets_representation_revision ON public.atlas_packets USING btree (representation_revision)"
+        },
+        {
+          "name": "idx_atlas_packets_rerank_features",
+          "definition": "CREATE INDEX idx_atlas_packets_rerank_features ON public.atlas_packets USING gin (rerank_features)"
+        },
+        {
+          "name": "idx_atlas_packets_routing_hints",
+          "definition": "CREATE INDEX idx_atlas_packets_routing_hints ON public.atlas_packets USING gin (routing_hints)"
+        },
+        {
+          "name": "idx_atlas_packets_som_cell",
+          "definition": "CREATE INDEX idx_atlas_packets_som_cell ON public.atlas_packets USING btree (som_cell_x, som_cell_y)"
+        },
+        {
+          "name": "idx_atlas_packets_som_cluster",
+          "definition": "CREATE INDEX idx_atlas_packets_som_cluster ON public.atlas_packets USING btree (som_cluster)"
+        },
+        {
+          "name": "idx_atlas_packets_som_distance",
+          "definition": "CREATE INDEX idx_atlas_packets_som_distance ON public.atlas_packets USING btree (som_distance)"
+        },
+        {
+          "name": "idx_atlas_packets_som_index",
+          "definition": "CREATE INDEX idx_atlas_packets_som_index ON public.atlas_packets USING btree (som_index)"
+        },
+        {
+          "name": "idx_atlas_packets_source_feature",
+          "definition": "CREATE INDEX idx_atlas_packets_source_feature ON public.atlas_packets USING btree (source_ref, feature_id)"
+        },
+        {
+          "name": "idx_atlas_packets_source_kind",
+          "definition": "CREATE INDEX idx_atlas_packets_source_kind ON public.atlas_packets USING btree (source_kind)"
+        },
+        {
+          "name": "idx_atlas_packets_source_ref",
+          "definition": "CREATE INDEX idx_atlas_packets_source_ref ON public.atlas_packets USING btree (source_ref)"
+        },
+        {
+          "name": "idx_atlas_packets_source_ref_key",
+          "definition": "CREATE INDEX idx_atlas_packets_source_ref_key ON public.atlas_packets USING btree (source_ref_key)"
+        },
+        {
+          "name": "idx_atlas_packets_source_revision",
+          "definition": "CREATE INDEX idx_atlas_packets_source_revision ON public.atlas_packets USING btree (source_revision) WHERE (source_revision IS NOT NULL)"
+        },
+        {
+          "name": "idx_atlas_packets_summary_fts",
+          "definition": "CREATE INDEX idx_atlas_packets_summary_fts ON public.atlas_packets USING gin (to_tsvector('english'::regconfig, COALESCE(summary, ''::text)))"
+        },
+        {
+          "name": "idx_atlas_packets_symbol_id",
+          "definition": "CREATE INDEX idx_atlas_packets_symbol_id ON public.atlas_packets USING btree (symbol_id)"
+        },
+        {
+          "name": "idx_atlas_packets_tags",
+          "definition": "CREATE INDEX idx_atlas_packets_tags ON public.atlas_packets USING gin (tags)"
+        },
+        {
+          "name": "idx_atlas_packets_taxonomy_level",
+          "definition": "CREATE INDEX idx_atlas_packets_taxonomy_level ON public.atlas_packets USING btree (taxonomy_level)"
+        },
+        {
+          "name": "idx_atlas_packets_title_id",
+          "definition": "CREATE INDEX idx_atlas_packets_title_id ON public.atlas_packets USING btree (title_id)"
+        },
+        {
+          "name": "idx_atlas_packets_topology_gin_pathops",
+          "definition": "CREATE INDEX idx_atlas_packets_topology_gin_pathops ON public.atlas_packets USING gin (topology jsonb_path_ops)"
+        },
+        {
+          "name": "idx_atlas_packets_tree_node_id",
+          "definition": "CREATE INDEX idx_atlas_packets_tree_node_id ON public.atlas_packets USING btree (tree_node_id)"
+        },
+        {
+          "name": "idx_atlas_packets_type",
+          "definition": "CREATE INDEX idx_atlas_packets_type ON public.atlas_packets USING btree (packet_type)"
+        },
+        {
+          "name": "idx_atlas_packets_vectors_gin_pathops",
+          "definition": "CREATE INDEX idx_atlas_packets_vectors_gin_pathops ON public.atlas_packets USING gin (vectors jsonb_path_ops)"
+        },
+        {
+          "name": "idx_atlas_packets_workspace_revision",
+          "definition": "CREATE INDEX idx_atlas_packets_workspace_revision ON public.atlas_packets USING btree (workspace_revision)"
+        },
+        {
+          "name": "idx_atlas_packets_workspace_revision_key_source",
+          "definition": "CREATE INDEX idx_atlas_packets_workspace_revision_key_source ON public.atlas_packets USING btree (workspace_revision_key, source_ref) WHERE ((workspace_revision_key IS NOT NULL) AND (source_ref IS NOT NULL))"
+        },
+        {
+          "name": "idx_latent_64_not_null",
+          "definition": "CREATE INDEX idx_latent_64_not_null ON public.atlas_packets USING hash (packet_id) WHERE (latent_64 IS NOT NULL)"
+        },
+        {
+          "name": "idx_packets_centroid_cache",
+          "definition": "CREATE INDEX idx_packets_centroid_cache ON public.atlas_packets USING btree (feature_id) WHERE (som_cluster_id IS NOT NULL)"
+        },
+        {
+          "name": "idx_packets_feature_envelope",
+          "definition": "CREATE INDEX idx_packets_feature_envelope ON public.atlas_packets USING gin (feature_envelope)"
+        },
+        {
+          "name": "idx_packets_used_concepts_gin",
+          "definition": "CREATE INDEX idx_packets_used_concepts_gin ON public.atlas_packets USING gin (used_concepts)"
+        }
+      ],
+      "auditDiff": {
+        "onlyInA": [
+          "idx_atlas_packets_betweenness",
+          "idx_atlas_packets_cluster_id",
+          "idx_atlas_packets_community_confidence",
+          "idx_atlas_packets_created_at",
+          "idx_atlas_packets_directory_feature",
+          "idx_atlas_packets_directory_path",
+          "idx_atlas_packets_eigenvector",
+          "idx_atlas_packets_identity",
+          "idx_atlas_packets_metadata_gin",
+          "idx_atlas_packets_pagerank",
+          "idx_atlas_packets_permissions_gin",
+          "idx_atlas_packets_reward_prior",
+          "idx_atlas_packets_topology_gin",
+          "idx_atlas_packets_updated_at",
+          "idx_atlas_packets_vectors_gin"
+        ],
+        "onlyInB": [
+          "atlas_packets_domain_unclassified_idx",
+          "atlas_packets_metadata_gin_idx",
+          "atlas_packets_source_ref_lower_pattern_idx",
+          "atlas_packets_source_ref_pattern_idx",
+          "atlas_packets_workspace_representation_idx",
+          "idx_atlas_packets_ast_score",
+          "idx_atlas_packets_bm25_indexed_at",
+          "idx_atlas_packets_bm25_terms",
+          "idx_atlas_packets_chunk_id",
+          "idx_atlas_packets_community_boost",
+          "idx_atlas_packets_community_confidence_idx",
+          "idx_atlas_packets_community_id",
+          "idx_atlas_packets_community_source_idx",
+          "idx_atlas_packets_concept_ids",
+          "idx_atlas_packets_directory_id",
+          "idx_atlas_packets_domain_class",
+          "idx_atlas_packets_domain_confidence",
+          "idx_atlas_packets_domain_memberships",
+          "idx_atlas_packets_embedding_status",
+          "idx_atlas_packets_envelope_fts",
+          "idx_atlas_packets_error_pattern",
+          "idx_atlas_packets_extracted_entities",
+          "idx_atlas_packets_feature_group_id",
+          "idx_atlas_packets_feature_id",
+          "idx_atlas_packets_feature_id_composite",
+          "idx_atlas_packets_feature_label_idx",
+          "idx_atlas_packets_file_id",
+          "idx_atlas_packets_file_path",
+          "idx_atlas_packets_file_path_trgm",
+          "idx_atlas_packets_hierarchy",
+          "idx_atlas_packets_identity_compound_idx",
+          "idx_atlas_packets_kmeans_cluster_id",
+          "idx_atlas_packets_kmeans_cluster_idx",
+          "idx_atlas_packets_ledger_type_idx",
+          "idx_atlas_packets_lineage_version_idx",
+          "idx_atlas_packets_module_id",
+          "idx_atlas_packets_ontology_gin",
+          "idx_atlas_packets_page_rank_score",
+          "idx_atlas_packets_pagerank_score",
+          "idx_atlas_packets_payload_path",
+          "idx_atlas_packets_permissions_gin_pathops",
+          "idx_atlas_packets_primary_domain",
+          "idx_atlas_packets_repository_id",
+          "idx_atlas_packets_rerank_features",
+          "idx_atlas_packets_routing_hints",
+          "idx_atlas_packets_som_cell",
+          "idx_atlas_packets_som_cluster",
+          "idx_atlas_packets_som_distance",
+          "idx_atlas_packets_som_index",
+          "idx_atlas_packets_source_kind",
+          "idx_atlas_packets_source_ref",
+          "idx_atlas_packets_summary_fts",
+          "idx_atlas_packets_symbol_id",
+          "idx_atlas_packets_tags",
+          "idx_atlas_packets_taxonomy_level",
+          "idx_atlas_packets_topology_gin_pathops",
+          "idx_atlas_packets_type",
+          "idx_atlas_packets_vectors_gin_pathops",
+          "idx_latent_64_not_null",
+          "idx_packets_centroid_cache",
+          "idx_packets_feature_envelope",
+          "idx_packets_used_concepts_gin"
+        ]
+      }
+    },
+    {
+      "table": "task_semantic_packets",
+      "drizzleSchemaIndexNames": [
+        "idx_task_semantic_packets_agent_pickup_ready",
+        "idx_task_semantic_packets_alias_id",
+        "idx_task_semantic_packets_community_confidence_idx",
+        "idx_task_semantic_packets_community_id_idx",
+        "idx_task_semantic_packets_community_source_idx",
+        "idx_task_semantic_packets_domain_class_idx",
+        "idx_task_semantic_packets_feature_id",
+        "idx_task_semantic_packets_feature_label_idx",
+        "idx_task_semantic_packets_kmeans_cluster_idx",
+        "idx_task_semantic_packets_ledger_type_idx",
+        "idx_task_semantic_packets_lineage_version_idx",
+        "idx_task_semantic_packets_metadata",
+        "idx_task_semantic_packets_metadata_gin",
+        "idx_task_semantic_packets_packet_key",
+        "idx_task_semantic_packets_packet_key_idx",
+        "idx_task_semantic_packets_som_col_idx",
+        "idx_task_semantic_packets_som_index_idx",
+        "idx_task_semantic_packets_som_row_idx",
+        "idx_task_semantic_packets_source_ref",
+        "idx_task_semantic_packets_status_feature",
+        "idx_task_semantic_packets_tags_gin",
+        "idx_task_semantic_packets_validation_status",
+        "idx_task_semantic_packets_workspace_task_created",
+        "tsp_source_ref_hash_idx"
+      ],
+      "manualSqlIndexNames": [
+        "idx_task_semantic_packets_agent_pickup_ready",
+        "idx_task_semantic_packets_alias_id",
+        "idx_task_semantic_packets_centroid_id",
+        "idx_task_semantic_packets_cluster_id",
+        "idx_task_semantic_packets_community_confidence_idx",
+        "idx_task_semantic_packets_community_id_idx",
+        "idx_task_semantic_packets_community_source_idx",
+        "idx_task_semantic_packets_created_at",
+        "idx_task_semantic_packets_domain_class_idx",
+        "idx_task_semantic_packets_feature_id",
+        "idx_task_semantic_packets_feature_id_idx",
+        "idx_task_semantic_packets_feature_label_idx",
+        "idx_task_semantic_packets_kmeans_cluster_idx",
+        "idx_task_semantic_packets_ledger_type_idx",
+        "idx_task_semantic_packets_lineage_version_idx",
+        "idx_task_semantic_packets_metadata",
+        "idx_task_semantic_packets_metadata_gin",
+        "idx_task_semantic_packets_packet_key",
+        "idx_task_semantic_packets_packet_key_idx",
+        "idx_task_semantic_packets_point_kind",
+        "idx_task_semantic_packets_qdrant_point_id",
+        "idx_task_semantic_packets_related_feature_ids_gin",
+        "idx_task_semantic_packets_related_file_paths_gin",
+        "idx_task_semantic_packets_related_task_ids_gin",
+        "idx_task_semantic_packets_semantic_path_gin",
+        "idx_task_semantic_packets_som_col_idx",
+        "idx_task_semantic_packets_som_index_idx",
+        "idx_task_semantic_packets_som_row_idx",
+        "idx_task_semantic_packets_source_ref",
+        "idx_task_semantic_packets_source_ref_idx",
+        "idx_task_semantic_packets_status",
+        "idx_task_semantic_packets_status_feature",
+        "idx_task_semantic_packets_tags_gin",
+        "idx_task_semantic_packets_updated_at",
+        "idx_task_semantic_packets_validation_status",
+        "idx_task_semantic_packets_workspace_id",
+        "idx_task_semantic_packets_workspace_task_created",
+        "idx_task_semantic_packets_workspace_task_id",
+        "task_semantic_packets_alias_id_idx",
+        "task_semantic_packets_packet_key_key",
+        "tsp_source_ref_hash_idx"
+      ],
+      "liveIndexDefinitions": [
+        {
+          "name": "idx_task_semantic_packets_agent_pickup_ready",
+          "definition": "CREATE INDEX idx_task_semantic_packets_agent_pickup_ready ON public.task_semantic_packets USING btree (agent_pickup_ready)"
+        },
+        {
+          "name": "idx_task_semantic_packets_alias_id",
+          "definition": "CREATE INDEX idx_task_semantic_packets_alias_id ON public.task_semantic_packets USING btree (alias_id)"
+        },
+        {
+          "name": "idx_task_semantic_packets_community_confidence_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_community_confidence_idx ON public.task_semantic_packets USING btree (community_confidence)"
+        },
+        {
+          "name": "idx_task_semantic_packets_community_id_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_community_id_idx ON public.task_semantic_packets USING btree (community_id)"
+        },
+        {
+          "name": "idx_task_semantic_packets_community_source_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_community_source_idx ON public.task_semantic_packets USING btree (community_source)"
+        },
+        {
+          "name": "idx_task_semantic_packets_domain_class_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_domain_class_idx ON public.task_semantic_packets USING btree (domain_class)"
+        },
+        {
+          "name": "idx_task_semantic_packets_feature_id",
+          "definition": "CREATE INDEX idx_task_semantic_packets_feature_id ON public.task_semantic_packets USING btree (feature_id)"
+        },
+        {
+          "name": "idx_task_semantic_packets_feature_label_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_feature_label_idx ON public.task_semantic_packets USING btree (feature_label)"
+        },
+        {
+          "name": "idx_task_semantic_packets_kmeans_cluster_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_kmeans_cluster_idx ON public.task_semantic_packets USING btree (kmeans_cluster)"
+        },
+        {
+          "name": "idx_task_semantic_packets_ledger_type_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_ledger_type_idx ON public.task_semantic_packets USING btree (ledger_type)"
+        },
+        {
+          "name": "idx_task_semantic_packets_lineage_version_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_lineage_version_idx ON public.task_semantic_packets USING btree (lineage_version)"
+        },
+        {
+          "name": "idx_task_semantic_packets_metadata",
+          "definition": "CREATE INDEX idx_task_semantic_packets_metadata ON public.task_semantic_packets USING gin (metadata)"
+        },
+        {
+          "name": "idx_task_semantic_packets_packet_key",
+          "definition": "CREATE INDEX idx_task_semantic_packets_packet_key ON public.task_semantic_packets USING btree (packet_key)"
+        },
+        {
+          "name": "idx_task_semantic_packets_som_col_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_som_col_idx ON public.task_semantic_packets USING btree (som_col)"
+        },
+        {
+          "name": "idx_task_semantic_packets_som_index_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_som_index_idx ON public.task_semantic_packets USING btree (som_index)"
+        },
+        {
+          "name": "idx_task_semantic_packets_som_row_idx",
+          "definition": "CREATE INDEX idx_task_semantic_packets_som_row_idx ON public.task_semantic_packets USING btree (som_row)"
+        },
+        {
+          "name": "idx_task_semantic_packets_source_ref",
+          "definition": "CREATE INDEX idx_task_semantic_packets_source_ref ON public.task_semantic_packets USING btree (source_ref)"
+        },
+        {
+          "name": "idx_task_semantic_packets_status_feature",
+          "definition": "CREATE INDEX idx_task_semantic_packets_status_feature ON public.task_semantic_packets USING btree (status, feature_id)"
+        },
+        {
+          "name": "idx_task_semantic_packets_tags_gin",
+          "definition": "CREATE INDEX idx_task_semantic_packets_tags_gin ON public.task_semantic_packets USING gin (tags)"
+        },
+        {
+          "name": "idx_task_semantic_packets_validation_status",
+          "definition": "CREATE INDEX idx_task_semantic_packets_validation_status ON public.task_semantic_packets USING btree (validation_status)"
+        },
+        {
+          "name": "idx_task_semantic_packets_workspace_task_created",
+          "definition": "CREATE INDEX idx_task_semantic_packets_workspace_task_created ON public.task_semantic_packets USING btree (workspace_task_id, created_at DESC)"
+        },
+        {
+          "name": "task_semantic_packets_packet_key_key",
+          "definition": "CREATE UNIQUE INDEX task_semantic_packets_packet_key_key ON public.task_semantic_packets USING btree (packet_key)"
+        },
+        {
+          "name": "task_semantic_packets_pkey",
+          "definition": "CREATE UNIQUE INDEX task_semantic_packets_pkey ON public.task_semantic_packets USING btree (id)"
+        },
+        {
+          "name": "tsp_source_ref_hash_idx",
+          "definition": "CREATE INDEX tsp_source_ref_hash_idx ON public.task_semantic_packets USING btree (source_ref_hash)"
+        }
+      ],
+      "auditDiff": {
+        "onlyInA": [
+          "idx_task_semantic_packets_metadata_gin",
+          "idx_task_semantic_packets_packet_key_idx"
+        ],
+        "onlyInB": []
+      }
+    },
+    {
+      "table": "nes_chrom_packets",
+      "drizzleSchemaIndexNames": [
+        "idx_nes_chrom_packets_betweenness",
+        "idx_nes_chrom_packets_community_confidence_idx",
+        "idx_nes_chrom_packets_community_id_idx",
+        "idx_nes_chrom_packets_community_source_idx",
+        "idx_nes_chrom_packets_domain_class_idx",
+        "idx_nes_chrom_packets_eigenvector",
+        "idx_nes_chrom_packets_feature_id",
+        "idx_nes_chrom_packets_feature_id_idx",
+        "idx_nes_chrom_packets_feature_ids_gin",
+        "idx_nes_chrom_packets_feature_label_idx",
+        "idx_nes_chrom_packets_feature_source",
+        "idx_nes_chrom_packets_kmeans_cluster_idx",
+        "idx_nes_chrom_packets_lane_ids_gin",
+        "idx_nes_chrom_packets_ledger_type_idx",
+        "idx_nes_chrom_packets_lineage_version_idx",
+        "idx_nes_chrom_packets_metadata_gin",
+        "idx_nes_chrom_packets_neo4j_node_id",
+        "idx_nes_chrom_packets_packet_key_idx",
+        "idx_nes_chrom_packets_pagerank",
+        "idx_nes_chrom_packets_permissions_gin",
+        "idx_nes_chrom_packets_redis_centroid_key",
+        "idx_nes_chrom_packets_som_cluster",
+        "idx_nes_chrom_packets_som_index_idx",
+        "idx_nes_chrom_packets_source_ref",
+        "idx_nes_chrom_packets_source_ref_idx",
+        "idx_nes_chrom_packets_tags_gin",
+        "idx_nes_chrom_packets_topology_gin",
+        "idx_nes_chrom_packets_vectors_gin",
+        "nes_chrom_packets_chunk_id_idx",
+        "nes_chrom_packets_confidence_score_idx",
+        "nes_chrom_packets_embedding_hnsw",
+        "nes_chrom_packets_feature_code_idx",
+        "nes_chrom_packets_feature_id_idx",
+        "nes_chrom_packets_feature_ids_gin",
+        "nes_chrom_packets_kag_run_idx",
+        "nes_chrom_packets_kmeans_cluster_idx",
+        "nes_chrom_packets_lane_ids_gin",
+        "nes_chrom_packets_metadata_gin",
+        "nes_chrom_packets_norm_source_ref_trgm_idx",
+        "nes_chrom_packets_packet_key_key",
+        "nes_chrom_packets_packet_zstd_idx",
+        "nes_chrom_packets_payload_gin",
+        "nes_chrom_packets_qdrant_point_idx",
+        "nes_chrom_packets_query_hash_idx",
+        "nes_chrom_packets_som_code_idx",
+        "nes_chrom_packets_som_index_idx",
+        "nes_chrom_packets_source_ref_id_idx",
+        "nes_chrom_packets_source_ref_idx",
+        "nes_chrom_packets_source_ref_trgm_idx",
+        "nes_chrom_packets_source_refs_gin",
+        "nes_chrom_packets_summary_trgm_idx",
+        "nes_chrom_packets_tags_gin"
+      ],
+      "manualSqlIndexNames": [
+        "idx_nes_chrom_packets_betweenness",
+        "idx_nes_chrom_packets_community_confidence_idx",
+        "idx_nes_chrom_packets_community_id_idx",
+        "idx_nes_chrom_packets_community_source_idx",
+        "idx_nes_chrom_packets_domain_class_idx",
+        "idx_nes_chrom_packets_eigenvector",
+        "idx_nes_chrom_packets_feature_id",
+        "idx_nes_chrom_packets_feature_id_idx",
+        "idx_nes_chrom_packets_feature_ids_gin",
+        "idx_nes_chrom_packets_feature_label_idx",
+        "idx_nes_chrom_packets_feature_source",
+        "idx_nes_chrom_packets_kmeans_cluster_idx",
+        "idx_nes_chrom_packets_lane_ids_gin",
+        "idx_nes_chrom_packets_ledger_type_idx",
+        "idx_nes_chrom_packets_lineage_version_idx",
+        "idx_nes_chrom_packets_metadata_gin",
+        "idx_nes_chrom_packets_neo4j_node_id",
+        "idx_nes_chrom_packets_packet_key_idx",
+        "idx_nes_chrom_packets_pagerank",
+        "idx_nes_chrom_packets_permissions_gin",
+        "idx_nes_chrom_packets_redis_centroid_key",
+        "idx_nes_chrom_packets_som_cluster",
+        "idx_nes_chrom_packets_som_index_idx",
+        "idx_nes_chrom_packets_source_ref",
+        "idx_nes_chrom_packets_source_ref_idx",
+        "idx_nes_chrom_packets_tags_gin",
+        "idx_nes_chrom_packets_topology_gin",
+        "idx_nes_chrom_packets_vectors_gin",
+        "nes_chrom_packets_chunk_id_idx",
+        "nes_chrom_packets_confidence_score_idx",
+        "nes_chrom_packets_embedding_hnsw",
+        "nes_chrom_packets_feature_code_idx",
+        "nes_chrom_packets_feature_id_idx",
+        "nes_chrom_packets_feature_ids_gin",
+        "nes_chrom_packets_kag_run_idx",
+        "nes_chrom_packets_kmeans_cluster_idx",
+        "nes_chrom_packets_lane_ids_gin",
+        "nes_chrom_packets_metadata_gin",
+        "nes_chrom_packets_norm_source_ref_trgm_idx",
+        "nes_chrom_packets_packet_key_key",
+        "nes_chrom_packets_packet_zstd_idx",
+        "nes_chrom_packets_payload_gin",
+        "nes_chrom_packets_qdrant_point_idx",
+        "nes_chrom_packets_query_hash_idx",
+        "nes_chrom_packets_som_code_idx",
+        "nes_chrom_packets_som_index_idx",
+        "nes_chrom_packets_source_ref_id_idx",
+        "nes_chrom_packets_source_ref_idx",
+        "nes_chrom_packets_source_ref_trgm_idx",
+        "nes_chrom_packets_source_refs_gin",
+        "nes_chrom_packets_summary_trgm_idx",
+        "nes_chrom_packets_tags_gin"
+      ],
+      "liveIndexDefinitions": [
+        {
+          "name": "idx_nes_chrom_packets_betweenness",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_betweenness ON public.nes_chrom_packets USING btree (betweenness)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_community_confidence_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_community_confidence_idx ON public.nes_chrom_packets USING btree (community_confidence)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_community_id_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_community_id_idx ON public.nes_chrom_packets USING btree (community_id)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_community_source_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_community_source_idx ON public.nes_chrom_packets USING btree (community_source)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_domain_class_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_domain_class_idx ON public.nes_chrom_packets USING btree (domain_class)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_eigenvector",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_eigenvector ON public.nes_chrom_packets USING btree (eigenvector)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_feature_id",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_feature_id ON public.nes_chrom_packets USING btree (feature_id)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_feature_label_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_feature_label_idx ON public.nes_chrom_packets USING btree (feature_label)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_feature_source",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_feature_source ON public.nes_chrom_packets USING btree (feature_id, source_ref)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_kmeans_cluster_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_kmeans_cluster_idx ON public.nes_chrom_packets USING btree (kmeans_cluster)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_ledger_type_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_ledger_type_idx ON public.nes_chrom_packets USING btree (ledger_type)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_lineage_version_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_lineage_version_idx ON public.nes_chrom_packets USING btree (lineage_version)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_neo4j_node_id",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_neo4j_node_id ON public.nes_chrom_packets USING btree (neo4j_node_id)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_packet_key_idx",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_packet_key_idx ON public.nes_chrom_packets USING btree (packet_key)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_pagerank",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_pagerank ON public.nes_chrom_packets USING btree (pagerank)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_permissions_gin",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_permissions_gin ON public.nes_chrom_packets USING gin (permissions)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_redis_centroid_key",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_redis_centroid_key ON public.nes_chrom_packets USING btree (redis_centroid_key)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_som_cluster",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_som_cluster ON public.nes_chrom_packets USING btree (som_cluster)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_source_ref",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_source_ref ON public.nes_chrom_packets USING btree (source_ref)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_topology_gin",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_topology_gin ON public.nes_chrom_packets USING gin (topology)"
+        },
+        {
+          "name": "idx_nes_chrom_packets_vectors_gin",
+          "definition": "CREATE INDEX idx_nes_chrom_packets_vectors_gin ON public.nes_chrom_packets USING gin (vectors)"
+        },
+        {
+          "name": "nes_chrom_packets_chunk_id_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_chunk_id_idx ON public.nes_chrom_packets USING btree (chunk_id)"
+        },
+        {
+          "name": "nes_chrom_packets_confidence_score_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_confidence_score_idx ON public.nes_chrom_packets USING btree (confidence_score)"
+        },
+        {
+          "name": "nes_chrom_packets_embedding_hnsw",
+          "definition": "CREATE INDEX nes_chrom_packets_embedding_hnsw ON public.nes_chrom_packets USING hnsw (embedding vector_cosine_ops)"
+        },
+        {
+          "name": "nes_chrom_packets_feature_code_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_feature_code_idx ON public.nes_chrom_packets USING btree (feature_code)"
+        },
+        {
+          "name": "nes_chrom_packets_feature_ids_gin",
+          "definition": "CREATE INDEX nes_chrom_packets_feature_ids_gin ON public.nes_chrom_packets USING gin (feature_ids)"
+        },
+        {
+          "name": "nes_chrom_packets_kag_run_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_kag_run_idx ON public.nes_chrom_packets USING btree (kag_dag_run_id)"
+        },
+        {
+          "name": "nes_chrom_packets_lane_ids_gin",
+          "definition": "CREATE INDEX nes_chrom_packets_lane_ids_gin ON public.nes_chrom_packets USING gin (lane_ids)"
+        },
+        {
+          "name": "nes_chrom_packets_metadata_gin",
+          "definition": "CREATE INDEX nes_chrom_packets_metadata_gin ON public.nes_chrom_packets USING gin (metadata)"
+        },
+        {
+          "name": "nes_chrom_packets_norm_source_ref_trgm_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_norm_source_ref_trgm_idx ON public.nes_chrom_packets USING gin (lower(source_ref) gin_trgm_ops)"
+        },
+        {
+          "name": "nes_chrom_packets_packet_key_key",
+          "definition": "CREATE UNIQUE INDEX nes_chrom_packets_packet_key_key ON public.nes_chrom_packets USING btree (packet_key)"
+        },
+        {
+          "name": "nes_chrom_packets_packet_zstd_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_packet_zstd_idx ON public.nes_chrom_packets USING btree (packet_zstd)"
+        },
+        {
+          "name": "nes_chrom_packets_payload_gin",
+          "definition": "CREATE INDEX nes_chrom_packets_payload_gin ON public.nes_chrom_packets USING gin (payload)"
+        },
+        {
+          "name": "nes_chrom_packets_pkey",
+          "definition": "CREATE UNIQUE INDEX nes_chrom_packets_pkey ON public.nes_chrom_packets USING btree (id)"
+        },
+        {
+          "name": "nes_chrom_packets_qdrant_point_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_qdrant_point_idx ON public.nes_chrom_packets USING btree (qdrant_point_id)"
+        },
+        {
+          "name": "nes_chrom_packets_query_hash_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_query_hash_idx ON public.nes_chrom_packets USING btree (query_hash)"
+        },
+        {
+          "name": "nes_chrom_packets_som_code_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_som_code_idx ON public.nes_chrom_packets USING btree (som_code)"
+        },
+        {
+          "name": "nes_chrom_packets_som_index_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_som_index_idx ON public.nes_chrom_packets USING btree (som_index)"
+        },
+        {
+          "name": "nes_chrom_packets_source_ref_id_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_source_ref_id_idx ON public.nes_chrom_packets USING btree (source_ref_id)"
+        },
+        {
+          "name": "nes_chrom_packets_source_ref_trgm_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_source_ref_trgm_idx ON public.nes_chrom_packets USING gin (source_ref gin_trgm_ops)"
+        },
+        {
+          "name": "nes_chrom_packets_source_refs_gin",
+          "definition": "CREATE INDEX nes_chrom_packets_source_refs_gin ON public.nes_chrom_packets USING gin (source_refs)"
+        },
+        {
+          "name": "nes_chrom_packets_summary_trgm_idx",
+          "definition": "CREATE INDEX nes_chrom_packets_summary_trgm_idx ON public.nes_chrom_packets USING gin (summary gin_trgm_ops)"
+        },
+        {
+          "name": "nes_chrom_packets_tags_gin",
+          "definition": "CREATE INDEX nes_chrom_packets_tags_gin ON public.nes_chrom_packets USING gin (tags)"
+        }
+      ],
+      "auditDiff": {
+        "onlyInA": [
+          "idx_nes_chrom_packets_feature_id_idx",
+          "idx_nes_chrom_packets_feature_ids_gin",
+          "idx_nes_chrom_packets_lane_ids_gin",
+          "idx_nes_chrom_packets_metadata_gin",
+          "idx_nes_chrom_packets_som_index_idx",
+          "idx_nes_chrom_packets_source_ref_idx",
+          "idx_nes_chrom_packets_tags_gin",
+          "nes_chrom_packets_feature_id_idx",
+          "nes_chrom_packets_kmeans_cluster_idx",
+          "nes_chrom_packets_source_ref_idx"
+        ],
+        "onlyInB": []
+      }
+    },
+    {
+      "table": "route_runtime_packets",
+      "drizzleSchemaIndexNames": [
+        "idx_route_runtime_packets_community_confidence_idx",
+        "idx_route_runtime_packets_community_id_idx",
+        "idx_route_runtime_packets_community_source_idx",
+        "idx_route_runtime_packets_domain_class_idx",
+        "idx_route_runtime_packets_feature_id",
+        "idx_route_runtime_packets_feature_id_idx",
+        "idx_route_runtime_packets_feature_ids_gin",
+        "idx_route_runtime_packets_feature_label_idx",
+        "idx_route_runtime_packets_kmeans_cluster_idx",
+        "idx_route_runtime_packets_ledger_type_idx",
+        "idx_route_runtime_packets_lineage_version_idx",
+        "idx_route_runtime_packets_metadata_gin",
+        "idx_route_runtime_packets_packet_key_idx",
+        "idx_route_runtime_packets_raw_gin",
+        "idx_route_runtime_packets_som_col_idx",
+        "idx_route_runtime_packets_som_index_idx",
+        "idx_route_runtime_packets_som_row_idx",
+        "idx_route_runtime_packets_source_ref",
+        "idx_route_runtime_packets_source_ref_idx",
+        "idx_route_runtime_packets_source_refs_gin",
+        "idx_route_runtime_packets_tags_gin",
+        "idx_route_runtime_packets_tree_node_id",
+        "idx_rrp_captured_at",
+        "idx_rrp_cluster_id",
+        "idx_rrp_feature_cluster",
+        "idx_rrp_feature_ids_gin",
+        "idx_rrp_git_sha",
+        "idx_rrp_packet_version",
+        "idx_rrp_raw_domain",
+        "idx_rrp_raw_feature_id",
+        "idx_rrp_raw_gin",
+        "idx_rrp_route",
+        "idx_rrp_source_ref_quality",
+        "idx_rrp_source_refs_gin",
+        "idx_rrp_superseded_by",
+        "route_runtime_packets_packet_uuid_uq",
+        "rrp_feature_idx",
+        "rrp_packet_uuid_uidx",
+        "rrp_raw_gin",
+        "rrp_state_idx"
+      ],
+      "manualSqlIndexNames": [
+        "idx_route_runtime_packets_community_confidence_idx",
+        "idx_route_runtime_packets_community_id_idx",
+        "idx_route_runtime_packets_community_source_idx",
+        "idx_route_runtime_packets_domain_class_idx",
+        "idx_route_runtime_packets_feature_id",
+        "idx_route_runtime_packets_feature_id_idx",
+        "idx_route_runtime_packets_feature_ids_gin",
+        "idx_route_runtime_packets_feature_label_idx",
+        "idx_route_runtime_packets_kmeans_cluster_idx",
+        "idx_route_runtime_packets_ledger_type_idx",
+        "idx_route_runtime_packets_lineage_version_idx",
+        "idx_route_runtime_packets_metadata_gin",
+        "idx_route_runtime_packets_packet_key_idx",
+        "idx_route_runtime_packets_raw_gin",
+        "idx_route_runtime_packets_som_col_idx",
+        "idx_route_runtime_packets_som_index_idx",
+        "idx_route_runtime_packets_som_row_idx",
+        "idx_route_runtime_packets_source_ref",
+        "idx_route_runtime_packets_source_ref_idx",
+        "idx_route_runtime_packets_source_refs_gin",
+        "idx_route_runtime_packets_tags_gin",
+        "idx_route_runtime_packets_tree_node_id",
+        "idx_rrp_captured_at",
+        "idx_rrp_cluster_id",
+        "idx_rrp_feature_cluster",
+        "idx_rrp_feature_ids_gin",
+        "idx_rrp_git_sha",
+        "idx_rrp_packet_version",
+        "idx_rrp_raw_domain",
+        "idx_rrp_raw_feature_id",
+        "idx_rrp_raw_gin",
+        "idx_rrp_route",
+        "idx_rrp_source_ref_quality",
+        "idx_rrp_source_refs_gin",
+        "idx_rrp_superseded_by",
+        "route_runtime_packets_packet_uuid_uq",
+        "rrp_feature_idx",
+        "rrp_packet_uuid_uidx",
+        "rrp_raw_gin",
+        "rrp_state_idx"
+      ],
+      "liveIndexDefinitions": [
+        {
+          "name": "idx_route_runtime_packets_community_confidence_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_community_confidence_idx ON public.route_runtime_packets USING btree (community_confidence)"
+        },
+        {
+          "name": "idx_route_runtime_packets_community_id_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_community_id_idx ON public.route_runtime_packets USING btree (community_id)"
+        },
+        {
+          "name": "idx_route_runtime_packets_community_source_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_community_source_idx ON public.route_runtime_packets USING btree (community_source)"
+        },
+        {
+          "name": "idx_route_runtime_packets_domain_class_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_domain_class_idx ON public.route_runtime_packets USING btree (domain_class)"
+        },
+        {
+          "name": "idx_route_runtime_packets_feature_label_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_feature_label_idx ON public.route_runtime_packets USING btree (feature_label)"
+        },
+        {
+          "name": "idx_route_runtime_packets_kmeans_cluster_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_kmeans_cluster_idx ON public.route_runtime_packets USING btree (kmeans_cluster)"
+        },
+        {
+          "name": "idx_route_runtime_packets_ledger_type_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_ledger_type_idx ON public.route_runtime_packets USING btree (ledger_type)"
+        },
+        {
+          "name": "idx_route_runtime_packets_lineage_version_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_lineage_version_idx ON public.route_runtime_packets USING btree (lineage_version)"
+        },
+        {
+          "name": "idx_route_runtime_packets_metadata_gin",
+          "definition": "CREATE INDEX idx_route_runtime_packets_metadata_gin ON public.route_runtime_packets USING gin (metadata)"
+        },
+        {
+          "name": "idx_route_runtime_packets_packet_key_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_packet_key_idx ON public.route_runtime_packets USING btree (packet_key)"
+        },
+        {
+          "name": "idx_route_runtime_packets_som_col_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_som_col_idx ON public.route_runtime_packets USING btree (som_col)"
+        },
+        {
+          "name": "idx_route_runtime_packets_som_index_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_som_index_idx ON public.route_runtime_packets USING btree (som_index)"
+        },
+        {
+          "name": "idx_route_runtime_packets_som_row_idx",
+          "definition": "CREATE INDEX idx_route_runtime_packets_som_row_idx ON public.route_runtime_packets USING btree (som_row)"
+        },
+        {
+          "name": "idx_route_runtime_packets_source_ref",
+          "definition": "CREATE INDEX idx_route_runtime_packets_source_ref ON public.route_runtime_packets USING btree (source_ref)"
+        },
+        {
+          "name": "idx_route_runtime_packets_tags_gin",
+          "definition": "CREATE INDEX idx_route_runtime_packets_tags_gin ON public.route_runtime_packets USING gin (tags)"
+        },
+        {
+          "name": "idx_rrp_captured_at",
+          "definition": "CREATE INDEX idx_rrp_captured_at ON public.route_runtime_packets USING btree (captured_at DESC)"
+        },
+        {
+          "name": "idx_rrp_cluster_id",
+          "definition": "CREATE INDEX idx_rrp_cluster_id ON public.route_runtime_packets USING btree (cluster_id) WHERE (cluster_id IS NOT NULL)"
+        },
+        {
+          "name": "idx_rrp_feature_ids_gin",
+          "definition": "CREATE INDEX idx_rrp_feature_ids_gin ON public.route_runtime_packets USING gin (feature_ids)"
+        },
+        {
+          "name": "idx_rrp_packet_version",
+          "definition": "CREATE INDEX idx_rrp_packet_version ON public.route_runtime_packets USING btree (packet_version)"
+        },
+        {
+          "name": "idx_rrp_raw_gin",
+          "definition": "CREATE INDEX idx_rrp_raw_gin ON public.route_runtime_packets USING gin (raw)"
+        },
+        {
+          "name": "idx_rrp_route",
+          "definition": "CREATE INDEX idx_rrp_route ON public.route_runtime_packets USING btree (route, captured_at DESC)"
+        },
+        {
+          "name": "idx_rrp_source_ref_quality",
+          "definition": "CREATE INDEX idx_rrp_source_ref_quality ON public.route_runtime_packets USING btree (source_ref_quality)"
+        },
+        {
+          "name": "idx_rrp_source_refs_gin",
+          "definition": "CREATE INDEX idx_rrp_source_refs_gin ON public.route_runtime_packets USING gin (source_refs)"
+        },
+        {
+          "name": "route_runtime_packets_packet_uuid_uq",
+          "definition": "CREATE UNIQUE INDEX route_runtime_packets_packet_uuid_uq ON public.route_runtime_packets USING btree (packet_uuid) WHERE (packet_uuid IS NOT NULL)"
+        },
+        {
+          "name": "route_runtime_packets_pkey",
+          "definition": "CREATE UNIQUE INDEX route_runtime_packets_pkey ON public.route_runtime_packets USING btree (id)"
+        }
+      ],
+      "auditDiff": {
+        "onlyInA": [
+          "idx_route_runtime_packets_feature_id",
+          "idx_route_runtime_packets_feature_id_idx",
+          "idx_route_runtime_packets_feature_ids_gin",
+          "idx_route_runtime_packets_raw_gin",
+          "idx_route_runtime_packets_source_ref_idx",
+          "idx_route_runtime_packets_source_refs_gin",
+          "idx_route_runtime_packets_tree_node_id",
+          "idx_rrp_feature_cluster",
+          "idx_rrp_git_sha",
+          "idx_rrp_raw_domain",
+          "idx_rrp_raw_feature_id",
+          "idx_rrp_superseded_by",
+          "rrp_feature_idx",
+          "rrp_packet_uuid_uidx",
+          "rrp_raw_gin",
+          "rrp_state_idx"
+        ],
+        "onlyInB": []
+      }
+    }
+  ]
+}

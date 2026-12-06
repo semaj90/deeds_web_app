@@ -1,0 +1,33 @@
+{
+  "schema": "atlas.workspace-revision-tournament-admission.v1",
+  "generatedAt": "2026-12-05T21:28:41.509Z",
+  "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
+  "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
+  "proofLevel": "BOUNDED_LIVE_PROVEN",
+  "authority": true,
+  "workspaceRevision": "sha256:1fcba93f3c7fa7a708fbbb37f5681e79d6b1362150bbb9cf48dbf876e7fba192",
+  "snapshotRevision": "sha256:7368e5e14d6ee2c0c6c7765a20d11ff505613054f54dfa3715135017e5300328",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "snapshotSourceCount": 33511,
+  "sourceCount": 33288,
+  "sourceSelectionChecksum": "sha256:4618a9cd5253fc68dd763c6c378711b55d2f5e42160328abc97720f6cc879df7",
+  "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+  "sourceInventoryChecksum": "sha256:4e6882968809ab51bb6c675f52a9e3a3aa3d17c75621a3a8622644e27aafb2c4",
+  "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
+  "snapshotMembershipChecksum": "sha256:d2c45ced5a3f8e78d5eb24dc4e57987e04d9a564a764a03e5f248369af47ec96",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\7368e5e14d6ee2c0c6c7765a20d11ff505613054f54dfa3715135017e5300328.json",
+  "manifestSha256": "sha256:b244efcfeb679f62da893106ce513245cdb123226c55d578c901c2f7bca5dca5",
+  "validationReceiptSha256": "sha256:421857a3a93a84b851493ece24daa9c49aee4a706ba4ae216c8795f631479950",
+  "approval": {
+    "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
+    "scope": "CANONICAL_SOURCE_BINDING_WRITE"
+  },
+  "graphifyExecutionAuthorized": false,
+  "projectionWritesAuthorized": false,
+  "autoApply": false,
+  "training": false,
+  "writesPerformed": false,
+  "datastoreWritesPerformed": false,
+  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\eg2-current-source-authority-preflight-canonical-20261205T212026Z.json",
+  "nextGate": "GRAPHIFY-BOUNDED-TOURNAMENT-CANARY-01"
+}

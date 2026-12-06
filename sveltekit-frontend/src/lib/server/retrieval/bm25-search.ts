@@ -25,7 +25,7 @@ export interface Bm25SearchHit {
   summary: string;
   stable_key: string;
   file_path: string;
-  // BM25/trigram search never populates these — vector-search-only fields.
+  // PostgreSQL FTS never populates these — vector-search-only fields.
   // Declared optional so cross-signal merge code (rrf-integration.ts) that
   // defensively reads them via `?? null`/`?? undefined` type-checks; real
   // values are always undefined from this signal.

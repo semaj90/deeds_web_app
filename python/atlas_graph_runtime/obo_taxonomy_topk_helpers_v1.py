@@ -352,6 +352,39 @@ def rank_recommendation_topk_v1(
     return scored[:k]
 
 
+def map_obo_topic_domains_v1(
+    query: str,
+    obo_terms: Mapping[str, OboTermV1],
+    canonical_domains: Sequence[str],
+) -> dict[str, Any]:
+    """Map a topic query to canonical domains via ATLASDOM:<domain>[.sub] terms (PROPOSAL_ONLY).
+
+    Exact match only: a term id's first segment must equal a caller-supplied canonical domain.
+    The caller owns the domain list (TypeScript `CANONICAL_DOMAINS` in domain-taxonomy.ts),
+    so no second copy of the list lives here. No aliases, no fuzzy matching.
+    """
+    canonical = set(canonical_domains)
+    matched = map_keywords_and_relations_v1(query, "", obo_terms)["matchedTermIds"]
+    domains: set[str] = set()
+    unresolved: list[str] = []
+    for term_id in matched:
+        if not term_id.startswith("ATLASDOM:"):
+            continue
+        head = term_id.split(":", 1)[1].split(".", 1)[0]
+        if head in canonical:
+            domains.add(head)
+        else:
+            unresolved.append(term_id)
+    return {
+        "schema": "atlas.obo-topic-domain-proposal.v1",
+        "domains": sorted(domains),
+        "unresolvedTermIds": sorted(unresolved),
+        "matchedTermIds": matched,
+        "canonicalAuthority": False,
+        "advisoryOnly": True,
+    }
+
+
 def build_rlm_dspy_recommendation_prompt_v1(
     query: str,
     topk_candidates: Sequence[Mapping[str, Any]],

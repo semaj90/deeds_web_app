@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 import {
   WHOLE_CODEBASE_EXCLUDE_GLOBS,
@@ -33,4 +37,17 @@ test('policy checksum is deterministic and revision-addressed', () => {
   const second = exclusionPolicyChecksum();
   assert.equal(first, second);
   assert.match(first, /^sha256:[0-9a-f]{64}$/);
+});
+
+test('ripgrep excludes named virtual environments but keeps ordinary source', () => {
+  const root = mkdtempSync(join(tmpdir(), 'atlas-exclusions-'));
+  try {
+    for (const dir of ['.venv-cu130', '.venv_eg2', 'src/venv-helper']) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, 'module.py'), 'pass\n');
+    }
+    const result = spawnSync('rg', ['--files', '--hidden', '--no-ignore', ...WHOLE_CODEBASE_EXCLUDE_GLOBS.map((glob) => `--glob=!${glob}`)], { cwd: root, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.stdout.trim().replaceAll('\\', '/').split(/\r?\n/), ['src/venv-helper/module.py']);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

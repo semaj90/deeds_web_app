@@ -65,6 +65,7 @@ describe('live structural lane provider', () => {
         canonicalId: 'symbol-version:7',
         packetKey: 'packet:7',
         sourceRef,
+        filePath: 'src/target.ts',
         sourceRevision,
         workspaceRevision: 'sha256:workspace-current',
       }],
@@ -73,13 +74,17 @@ describe('live structural lane provider', () => {
         astChunk: async (request) => {
           sidecarCalls += 1;
           expect(request.sourceRevision).toBe(sourceRevision);
+          expect(request.sourceRef).toBe(sourceRef);
+          expect(request.workspaceRevision).toBe('sha256:workspace-current');
           return {
             schema: 'atlas.ast.evidence.v1',
             engine: 'treesitter-chunker',
             engine_version: 'fixture-1',
             language: 'typescript',
-            file_path: sourceRef,
+            file_path: 'src/target.ts',
+            source_ref: sourceRef,
             source_revision: sourceRevision,
+            workspace_revision: 'sha256:workspace-current',
             chunks: [{
               upstream_node_id: 'node:7',
               upstream_file_id: 'file:7',
@@ -129,6 +134,7 @@ describe('live structural lane provider', () => {
         canonicalId: 'symbol-version:7',
         packetKey: 'packet:7',
         sourceRef,
+        filePath: 'src/target.ts',
         sourceRevision,
         workspaceRevision: 'sha256:workspace-current',
       }],
@@ -139,7 +145,7 @@ describe('live structural lane provider', () => {
           engine: 'treesitter-chunker',
           engine_version: 'fixture-1',
           language: 'typescript',
-          file_path: sourceRef,
+          file_path: 'src/target.ts',
           source_revision: sourceRevision,
           chunks: [],
           edges: [],
@@ -170,6 +176,7 @@ describe('live structural lane provider', () => {
         canonicalId: 'symbol-version:7',
         packetKey: 'packet:7',
         sourceRef,
+        filePath: 'src/target.ts',
         sourceRevision,
         workspaceRevision: 'sha256:workspace-current',
       }],

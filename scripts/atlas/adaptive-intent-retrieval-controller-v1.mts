@@ -105,10 +105,50 @@ export interface VerifiedLaneFeedbackReceiptV1 {
   readonly laneRewards: Partial<Record<RetrievalLaneV1, number>>;
 }
 
+export interface ExplicitIdentifierSignalsV1 {
+  readonly hasExplicitIdentifier: boolean;
+  readonly errorCodes: string[];
+  readonly dottedIdentifiers: string[];
+  readonly symbolIdentifiers: string[];
+  readonly cliFlags: string[];
+}
+
+/**
+ * Detects explicit technical identifiers (error codes, dotted API params,
+ * camelCase/snake_case symbols, CLI flags) in a prompt.
+ * Advisory retrieval signal only: never establishes canonical identity or permission.
+ */
+export function detectExplicitIdentifiersV1(prompt: string): ExplicitIdentifierSignalsV1 {
+  const uniq = (matches: readonly string[] | null) =>
+    Array.from(new Set((matches ?? []).map((m) => m.trim()).filter(Boolean)));
+
+  const errorCodes = uniq(prompt.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g));
+  const dottedIdentifiers = uniq(prompt.match(/\b[a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_.]*\b/g));
+  const symbolIdentifiers = uniq(
+    prompt.match(/\b(?:[a-z]+[A-Z][a-zA-Z0-9]*|[a-z]+_[a-z0-9_]+)\b/g),
+  );
+  const cliFlags = uniq(
+    Array.from(prompt.matchAll(/(?:^|\s)(--[a-z0-9-]+)\b/gi), (m) => m[1]),
+  );
+
+  return {
+    hasExplicitIdentifier:
+      errorCodes.length > 0 ||
+      dottedIdentifiers.length > 0 ||
+      symbolIdentifiers.length > 0 ||
+      cliFlags.length > 0,
+    errorCodes,
+    dottedIdentifiers,
+    symbolIdentifiers,
+    cliFlags,
+  };
+}
+
 export function classifyAdaptiveIntentV1(prompt: string): {
   intentClass: AdaptiveIntentClassV1;
   opencodeRoute: ReturnType<typeof classifyOpenCodeIntent>;
   extractedConcepts: string[];
+  explicitIdentifiers: ExplicitIdentifierSignalsV1;
 } {
   const lower = prompt.toLowerCase();
   const opencodeRoute = classifyOpenCodeIntent(prompt);
@@ -128,19 +168,26 @@ export function classifyAdaptiveIntentV1(prompt: string): {
     intentClass,
     opencodeRoute,
     extractedConcepts: taskTerms(prompt).slice(0, 16),
+    explicitIdentifiers: detectExplicitIdentifiersV1(prompt),
   };
 }
 
 /**
  * Computes contextual retrieval lane weights w_t from intent preset + non-decaying
- * user preferences, normalized to sum to 1.0 over available lanes a_t.
+ * user preferences + optional identifier boost, normalized to sum to 1.0 over available lanes a_t.
  */
 export function computeAdaptiveLaneWeightsV1(input: {
   intentClass: AdaptiveIntentClassV1;
   preferences?: readonly PersistentPreferenceV1[];
   availableLanes?: Partial<Record<RetrievalLaneV1, boolean>>;
+  explicitIdentifierBoost?: boolean;
 }): Record<RetrievalLaneV1, number> {
   const base = { ...INTENT_PRESET_WEIGHTS_V1[input.intentClass] };
+  if (input.explicitIdentifierBoost) {
+    // Advisory boost for exact diagnostic/symbol queries; never grants canonical authority.
+    base.lexical_bm25 = Math.max(0, base.lexical_bm25 + 0.10);
+    base.ast_cst_lsp = Math.max(0, base.ast_cst_lsp + 0.05);
+  }
   for (const pref of input.preferences ?? []) {
     for (const [lane, delta] of Object.entries(pref.boostLanes ?? {})) {
       const k = lane as RetrievalLaneV1;

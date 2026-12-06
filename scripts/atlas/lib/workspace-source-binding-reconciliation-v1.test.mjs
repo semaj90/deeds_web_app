@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
 	planWorkspaceSourceBindingsV1,
+	validateWorkspaceSourceRefScopeV1,
 	verifyWorkspaceSourceBindingReadbackV1,
 } from './workspace-source-binding-reconciliation-v1.mjs';
 
@@ -96,4 +98,36 @@ test('readback requires every exact row and rejects missing, duplicate, or alter
 	assert.throws(() => verifyWorkspaceSourceBindingReadbackV1(expected, []), /READBACK_MISMATCH/);
 	assert.throws(() => verifyWorkspaceSourceBindingReadbackV1(expected, [...actual, ...actual]), /READBACK_MISMATCH/);
 	assert.throws(() => verifyWorkspaceSourceBindingReadbackV1(expected, [{ ...actual[0], binding_checksum: 'bad' }]), /READBACK_MISMATCH/);
+});
+
+test('source-ref scope is pinned to admission and sorted unique snapshot identities', () => {
+	const refs = ['src/a.ts', 'src/b.ts'];
+	const scope = {
+		schema: 'atlas.workspace-source-ref-scope.v1',
+		workspaceRevision,
+		snapshotRevision: `sha256:${'c'.repeat(64)}`,
+		admissionSha256: `sha256:${'d'.repeat(64)}`,
+		sourceRefs: refs,
+		sourceRefsSha256: `sha256:${createHash('sha256').update(JSON.stringify(refs), 'utf8').digest('hex')}`,
+	};
+	const expected = {
+		workspaceRevision,
+		snapshotRevision: scope.snapshotRevision,
+		admissionSha256: scope.admissionSha256,
+		allowedSourceRefs: ['src/a.ts', 'src/b.ts', 'src/c.ts'],
+	};
+	assert.deepEqual(validateWorkspaceSourceRefScopeV1(scope, expected), {
+		sourceRefs: refs,
+		sourceRefsSha256: scope.sourceRefsSha256,
+	});
+	assert.throws(() => validateWorkspaceSourceRefScopeV1({ ...scope, admissionSha256: `sha256:${'e'.repeat(64)}` }, expected), /SCOPE_BINDING_INVALID/);
+	assert.throws(() => validateWorkspaceSourceRefScopeV1({ ...scope, sourceRefs: ['src/b.ts', 'src/a.ts'] }, expected), /ORDER_OR_DUPLICATE_INVALID/);
+	assert.throws(() => validateWorkspaceSourceRefScopeV1({ ...scope, sourceRefs: ['src/a.ts', 'src/a.ts'] }, expected), /ORDER_OR_DUPLICATE_INVALID/);
+	assert.throws(() => validateWorkspaceSourceRefScopeV1({ ...scope, sourceRefsSha256: `sha256:${'f'.repeat(64)}` }, expected), /SCOPE_SHA256_MISMATCH/);
+	const outsideRefs = ['src/outside.ts'];
+	assert.throws(() => validateWorkspaceSourceRefScopeV1({
+		...scope,
+		sourceRefs: outsideRefs,
+		sourceRefsSha256: `sha256:${createHash('sha256').update(JSON.stringify(outsideRefs), 'utf8').digest('hex')}`,
+	}, expected), /NOT_IN_SNAPSHOT/);
 });

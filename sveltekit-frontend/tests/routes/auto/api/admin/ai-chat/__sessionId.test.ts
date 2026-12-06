@@ -13,9 +13,9 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Add hoisted mocks here when handler logic is filled in:
-// const { mockFoo } = vi.hoisted(() => ({ mockFoo: vi.fn() }));
-// vi.mock('$lib/server/foo', () => ({ foo: mockFoo }));
+const svc = vi.hoisted(() => ({ getOwnedSessionId: vi.fn(), getHistory: vi.fn() }));
+vi.mock('$lib/server/admin/ai-chat-service.js', () => ({ AdminAiChatService: svc }));
+vi.mock('$lib/server/env.server.js', () => ({ ENV: { DEV_BYPASS_AUTH: false } }));
 
 describe('src/routes/api/admin/ai-chat/[sessionId]/+server.ts', () => {
   describe('GET /api/admin/ai-chat/:sessionId', () => {
@@ -48,9 +48,32 @@ describe('src/routes/api/admin/ai-chat/[sessionId]/+server.ts', () => {
       expect([200, 400, 401, 403, 404, 405, 429, 500, 503]).toContain(status);
     });
 
-    it.todo('400 — bad input shape returns degraded JSON envelope');
-    it.todo('200 — happy path returns expected schema');
-    it.todo('degraded — upstream failure returns same top-level shape with empty defaults');
+    const call = (locals: Record<string, unknown>, sessionId = 's1') =>
+      handler({ request: makeReq(), locals, url: makeUrl(), params: { sessionId } });
+
+    it('403 — non-admin cannot read session history', async () => {
+      const resp = await call({ user: { id: '9', role: 'user' } });
+      expect(resp.status).toBe(403);
+      expect(svc.getHistory).not.toHaveBeenCalled();
+    });
+
+    it('404 — session owned by another user is indistinguishable from unknown', async () => {
+      svc.getOwnedSessionId.mockResolvedValue(null);
+      const resp = await call({ user: { id: '7', role: 'admin' } }, 'foreign');
+      expect(resp.status).toBe(404);
+      expect(svc.getHistory).not.toHaveBeenCalled();
+    });
+
+    it('200 — owned session returns its history', async () => {
+      svc.getOwnedSessionId.mockResolvedValue('s1');
+      svc.getHistory.mockResolvedValue([{ role: 'user', content: 'hi' }]);
+      const resp = await call({ user: { id: '7', role: 'admin' } });
+      expect(resp.status).toBe(200);
+      expect(svc.getHistory).toHaveBeenCalledWith('s1');
+      expect(await resp.json()).toEqual({ history: [{ role: 'user', content: 'hi' }] });
+    });
+
+    it.todo('degraded — history read failure returns 500 with generic error (not a fabricated history)');
   });
 
 });

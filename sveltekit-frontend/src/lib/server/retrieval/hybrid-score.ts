@@ -1,4 +1,8 @@
 /**
+ * @deprecated Legacy unused fixed-weight scorer. Production lane normalization/fusion belongs to
+ * SearchRuntime; this utility consumes caller-supplied pgTrgm and graph values and does not retrieve
+ * or verify them. Do not treat its output as an admitted relevance score.
+ *
  * Hybrid Retrieval Score — Loop A Feedback
  *
  * Blends multiple retrieval signals with learned demand_score weighting:

@@ -1,3 +1,26 @@
+const EXCLUDED_RELATIVE_DIRECTORIES_V1 = new Set([
+  'docs/reports',
+  'sveltekit-frontend/docs/reports',
+]);
+
+export const MAX_INDEXED_JSON_BYTES_V1 = 10 * 1024 * 1024;
+
+export function isExplicitlyExcludedIndexDirectoryV1(relativePath) {
+  const normalized = String(relativePath ?? '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, '');
+  for (const excluded of EXCLUDED_RELATIVE_DIRECTORIES_V1) {
+    if (normalized === excluded || normalized.startsWith(`${excluded}/`)) return true;
+  }
+  return false;
+}
+
+export function isWithinIndexedFileSizeLimitV1(relativePath, sizeBytes) {
+  const normalized = String(relativePath ?? '').replace(/\\/g, '/');
+  if (normalized.toLowerCase().endsWith('.json')) {
+    return Number.isSafeInteger(sizeBytes) && sizeBytes >= 0 && sizeBytes <= MAX_INDEXED_JSON_BYTES_V1;
+  }
+  return true;
+}
+
 export function isSvelteKitSourcePathV1(relativePath) {
   return relativePath.startsWith('src/') || relativePath.startsWith('sveltekit-frontend/src/');
 }

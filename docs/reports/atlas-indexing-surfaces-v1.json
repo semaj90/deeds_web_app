@@ -1,6 +1,6 @@
 {
   "schema": "atlas.indexing-surfaces.v1",
-  "generatedAt": "2026-11-23T03:44:13.643Z",
+  "generatedAt": "2026-12-06T08:29:06.596Z",
   "readOnly": true,
   "canonicalAuthority": "postgres",
   "ast": {
@@ -491,7 +491,7 @@
       },
       "codebaseChunk_summary_embedding": {
         "exists": true,
-        "count": 1160
+        "count": 66522
       },
       "codebaseChunk_signature_embedding": {
         "exists": true,
@@ -511,7 +511,7 @@
       },
       "codebaseChunk_eg2_embeddings": {
         "exists": true,
-        "count": 1000
+        "count": 16404
       },
       "packetAstSymbols": {
         "exists": true,
@@ -581,6 +581,11 @@
         "table": "atlas_algorithm_execution_receipts",
         "name": "atlas_algorithm_execution_receipts_manifest_gin",
         "definition": "CREATE INDEX atlas_algorithm_execution_receipts_manifest_gin ON public.atlas_algorithm_execution_receipts USING gin (manifest jsonb_path_ops)"
+      },
+      {
+        "table": "atlas_analysis_jsonb_snapshots",
+        "name": "idx_atlas_analysis_jsonb_snapshots_gin_path_ops",
+        "definition": "CREATE INDEX idx_atlas_analysis_jsonb_snapshots_gin_path_ops ON public.atlas_analysis_jsonb_snapshots USING gin (snapshot jsonb_path_ops)"
       },
       {
         "table": "atlas_artifacts",
@@ -899,6 +904,11 @@
       },
       {
         "table": "atlas_packet_metrics",
+        "name": "idx_atlas_packet_metrics_jepa_eval_gin",
+        "definition": "CREATE INDEX idx_atlas_packet_metrics_jepa_eval_gin ON public.atlas_packet_metrics USING gin (jepa_evaluation)"
+      },
+      {
+        "table": "atlas_packet_metrics",
         "name": "idx_atlas_packet_metrics_metadata",
         "definition": "CREATE INDEX idx_atlas_packet_metrics_metadata ON public.atlas_packet_metrics USING gin (metadata)"
       },
@@ -964,16 +974,6 @@
       },
       {
         "table": "atlas_packets",
-        "name": "idx_atlas_packets_metadata_gin",
-        "definition": "CREATE INDEX idx_atlas_packets_metadata_gin ON public.atlas_packets USING gin (metadata)"
-      },
-      {
-        "table": "atlas_packets",
-        "name": "idx_atlas_packets_metadata_gin_pathops",
-        "definition": "CREATE INDEX idx_atlas_packets_metadata_gin_pathops ON public.atlas_packets USING gin (metadata jsonb_path_ops)"
-      },
-      {
-        "table": "atlas_packets",
         "name": "idx_atlas_packets_ontology_gin",
         "definition": "CREATE INDEX idx_atlas_packets_ontology_gin ON public.atlas_packets USING gin (packet_ontology)"
       },
@@ -981,11 +981,6 @@
         "table": "atlas_packets",
         "name": "idx_atlas_packets_payload_gin",
         "definition": "CREATE INDEX idx_atlas_packets_payload_gin ON public.atlas_packets USING gin (payload)"
-      },
-      {
-        "table": "atlas_packets",
-        "name": "idx_atlas_packets_payload_gin_pathops",
-        "definition": "CREATE INDEX idx_atlas_packets_payload_gin_pathops ON public.atlas_packets USING gin (payload jsonb_path_ops)"
       },
       {
         "table": "atlas_packets",
@@ -1016,11 +1011,6 @@
         "table": "atlas_packets",
         "name": "idx_atlas_packets_tags",
         "definition": "CREATE INDEX idx_atlas_packets_tags ON public.atlas_packets USING gin (tags)"
-      },
-      {
-        "table": "atlas_packets",
-        "name": "idx_atlas_packets_tags_gin",
-        "definition": "CREATE INDEX idx_atlas_packets_tags_gin ON public.atlas_packets USING gin (tags)"
       },
       {
         "table": "atlas_packets",
@@ -1123,11 +1113,6 @@
         "definition": "CREATE INDEX idx_cluster_summaries_metadata_gin ON public.cluster_summaries USING gin (metadata jsonb_path_ops)"
       },
       {
-        "table": "cluster_summaries",
-        "name": "idx_cluster_summaries_tags_gin",
-        "definition": "CREATE INDEX idx_cluster_summaries_tags_gin ON public.cluster_summaries USING gin (tags)"
-      },
-      {
         "table": "code_features",
         "name": "idx_code_features_tags",
         "definition": "CREATE INDEX idx_code_features_tags ON public.code_features USING gin (static_tags)"
@@ -1163,24 +1148,19 @@
         "definition": "CREATE INDEX codebase_chunk_eg2_embeddings_hnsw ON public.codebase_chunk_eg2_embeddings USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200')"
       },
       {
+        "table": "codebase_chunk_eg2_embeddings",
+        "name": "codebase_chunk_eg2_q8_challenger_hnsw",
+        "definition": "CREATE INDEX codebase_chunk_eg2_q8_challenger_hnsw ON public.codebase_chunk_eg2_embeddings USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200') WHERE (representation_id = 'embeddinggemma2-q8-challenger'::text)"
+      },
+      {
+        "table": "codebase_chunk_eg2_embeddings",
+        "name": "codebase_chunk_eg2_trt_rtx_v1_hnsw",
+        "definition": "CREATE INDEX codebase_chunk_eg2_trt_rtx_v1_hnsw ON public.codebase_chunk_eg2_embeddings USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200') WHERE (representation_id = 'semantic_768_eg2_trt_rtx_v1'::text)"
+      },
+      {
         "table": "codebase_chunk_index",
         "name": "codebase_chunk_index_cluster_summary_gin",
         "definition": "CREATE INDEX codebase_chunk_index_cluster_summary_gin ON public.codebase_chunk_index USING gin (cluster_summary jsonb_path_ops)"
-      },
-      {
-        "table": "codebase_chunk_index",
-        "name": "codebase_chunk_index_content_hnsw",
-        "definition": "CREATE INDEX codebase_chunk_index_content_hnsw ON public.codebase_chunk_index USING hnsw (content_embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200')"
-      },
-      {
-        "table": "codebase_chunk_index",
-        "name": "codebase_chunk_index_metadata_gin",
-        "definition": "CREATE INDEX codebase_chunk_index_metadata_gin ON public.codebase_chunk_index USING gin (metadata jsonb_path_ops)"
-      },
-      {
-        "table": "codebase_chunk_index",
-        "name": "codebase_chunk_index_semantic_tags_gin",
-        "definition": "CREATE INDEX codebase_chunk_index_semantic_tags_gin ON public.codebase_chunk_index USING gin (semantic_tags)"
       },
       {
         "table": "codebase_chunk_index",
@@ -1266,6 +1246,11 @@
         "table": "concept_records",
         "name": "idx_concept_records_strategy_dist_gin",
         "definition": "CREATE INDEX idx_concept_records_strategy_dist_gin ON public.concept_records USING gin (strategy_distribution)"
+      },
+      {
+        "table": "dispatcher_audit_log",
+        "name": "idx_dispatcher_audit_mirror_syncs",
+        "definition": "CREATE INDEX idx_dispatcher_audit_mirror_syncs ON public.dispatcher_audit_log USING gin (mirror_syncs)"
       },
       {
         "table": "document_embeddings",
@@ -1494,28 +1479,8 @@
       },
       {
         "table": "nes_chrom_packets",
-        "name": "idx_nes_chrom_packets_feature_ids_gin",
-        "definition": "CREATE INDEX idx_nes_chrom_packets_feature_ids_gin ON public.nes_chrom_packets USING gin (feature_ids)"
-      },
-      {
-        "table": "nes_chrom_packets",
-        "name": "idx_nes_chrom_packets_lane_ids_gin",
-        "definition": "CREATE INDEX idx_nes_chrom_packets_lane_ids_gin ON public.nes_chrom_packets USING gin (lane_ids)"
-      },
-      {
-        "table": "nes_chrom_packets",
-        "name": "idx_nes_chrom_packets_metadata_gin",
-        "definition": "CREATE INDEX idx_nes_chrom_packets_metadata_gin ON public.nes_chrom_packets USING gin (metadata)"
-      },
-      {
-        "table": "nes_chrom_packets",
         "name": "idx_nes_chrom_packets_permissions_gin",
         "definition": "CREATE INDEX idx_nes_chrom_packets_permissions_gin ON public.nes_chrom_packets USING gin (permissions)"
-      },
-      {
-        "table": "nes_chrom_packets",
-        "name": "idx_nes_chrom_packets_tags_gin",
-        "definition": "CREATE INDEX idx_nes_chrom_packets_tags_gin ON public.nes_chrom_packets USING gin (tags)"
       },
       {
         "table": "nes_chrom_packets",
@@ -1743,14 +1708,14 @@
         "definition": "CREATE INDEX idx_semantic_signals_evidence_ids ON public.semantic_signals USING gin (evidence_ids)"
       },
       {
-        "table": "task_semantic_packets",
-        "name": "idx_task_semantic_packets_metadata",
-        "definition": "CREATE INDEX idx_task_semantic_packets_metadata ON public.task_semantic_packets USING gin (metadata)"
+        "table": "semantic_top_k",
+        "name": "idx_semantic_top_k_component_scores",
+        "definition": "CREATE INDEX idx_semantic_top_k_component_scores ON public.semantic_top_k USING gin (component_scores)"
       },
       {
         "table": "task_semantic_packets",
-        "name": "idx_task_semantic_packets_metadata_gin",
-        "definition": "CREATE INDEX idx_task_semantic_packets_metadata_gin ON public.task_semantic_packets USING gin (metadata)"
+        "name": "idx_task_semantic_packets_metadata",
+        "definition": "CREATE INDEX idx_task_semantic_packets_metadata ON public.task_semantic_packets USING gin (metadata)"
       },
       {
         "table": "task_semantic_packets",
@@ -1824,8 +1789,8 @@
           "size": 768,
           "distance": "Cosine"
         },
-        "points": 45,
-        "pointsCount": 45,
+        "points": 56,
+        "pointsCount": 56,
         "vectorsCount": null,
         "indexedVectors": 0,
         "indexedVectorsCount": 0,
@@ -1837,37 +1802,37 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "cache_key": {
-            "data_type": "keyword",
-            "points": 45
-          },
-          "model": {
-            "data_type": "keyword",
-            "points": 45
+          "from_bifrost_semantic_cache_plugin": {
+            "data_type": "bool",
+            "points": 56
           },
           "expires_at": {
             "data_type": "integer",
-            "points": 45
+            "points": 56
           },
-          "provider": {
+          "cache_key": {
             "data_type": "keyword",
-            "points": 45
-          },
-          "from_bifrost_semantic_cache_plugin": {
-            "data_type": "bool",
-            "points": 45
-          },
-          "params_hash": {
-            "data_type": "keyword",
-            "points": 45
-          },
-          "response": {
-            "data_type": "keyword",
-            "points": 43
+            "points": 56
           },
           "stream_chunks": {
             "data_type": "keyword",
             "points": 4
+          },
+          "response": {
+            "data_type": "keyword",
+            "points": 54
+          },
+          "provider": {
+            "data_type": "keyword",
+            "points": 56
+          },
+          "params_hash": {
+            "data_type": "keyword",
+            "points": 56
+          },
+          "model": {
+            "data_type": "keyword",
+            "points": 56
           }
         },
         "quantizationConfig": null,
@@ -1894,22 +1859,6 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "tags": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "ide": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "source": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "source_refs": {
-            "data_type": "keyword",
-            "points": 0
-          },
           "session_id": {
             "data_type": "keyword",
             "points": 0
@@ -1918,7 +1867,23 @@
             "data_type": "keyword",
             "points": 0
           },
+          "source_refs": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "source": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "tags": {
+            "data_type": "keyword",
+            "points": 0
+          },
           "project_path": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "ide": {
             "data_type": "keyword",
             "points": 0
           }
@@ -1930,6 +1895,74 @@
             "always_ram": false
           }
         },
+        "segmentsCount": 4,
+        "optimizerStatus": "ok",
+        "status": "green"
+      },
+      {
+        "name": "atlas_codebase_eg2_mrl_turbo8_challenger",
+        "vectors": {
+          "eg2_256": {
+            "size": 256,
+            "distance": "Cosine",
+            "on_disk": true
+          },
+          "eg2_768": {
+            "size": 768,
+            "distance": "Cosine",
+            "on_disk": true
+          }
+        },
+        "points": 0,
+        "pointsCount": 0,
+        "vectorsCount": null,
+        "indexedVectors": 0,
+        "indexedVectorsCount": 0,
+        "hnswConfig": {
+          "m": 16,
+          "ef_construct": 128,
+          "full_scan_threshold": 10000,
+          "max_indexing_threads": 0,
+          "on_disk": true
+        },
+        "payloadIndexes": {},
+        "quantizationConfig": {
+          "scalar": {
+            "type": "int8",
+            "quantile": 0.99,
+            "always_ram": true
+          }
+        },
+        "segmentsCount": 4,
+        "optimizerStatus": "ok",
+        "status": "green"
+      },
+      {
+        "name": "atlas_codebase_eg2_mrl_v1",
+        "vectors": {
+          "eg2_256": {
+            "size": 256,
+            "distance": "Cosine"
+          },
+          "eg2_768": {
+            "size": 768,
+            "distance": "Cosine"
+          }
+        },
+        "points": 15404,
+        "pointsCount": 15404,
+        "vectorsCount": null,
+        "indexedVectors": 49020,
+        "indexedVectorsCount": 49020,
+        "hnswConfig": {
+          "m": 16,
+          "ef_construct": 100,
+          "full_scan_threshold": 10000,
+          "max_indexing_threads": 0,
+          "on_disk": false
+        },
+        "payloadIndexes": {},
+        "quantizationConfig": null,
         "segmentsCount": 4,
         "optimizerStatus": "ok",
         "status": "green"
@@ -2030,8 +2063,8 @@
             "distance": "Cosine"
           }
         },
-        "points": 101,
-        "pointsCount": 101,
+        "points": 104,
+        "pointsCount": 104,
         "vectorsCount": null,
         "indexedVectors": 0,
         "indexedVectorsCount": 0,
@@ -2084,25 +2117,25 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "language": {
+          "source": {
             "data_type": "keyword",
-            "points": 0
-          },
-          "subreddit": {
-            "data_type": "keyword",
-            "points": 0
+            "points": 11
           },
           "repo": {
             "data_type": "keyword",
             "points": 11
           },
+          "language": {
+            "data_type": "keyword",
+            "points": 0
+          },
           "fetched_at": {
             "data_type": "datetime",
             "points": 11
           },
-          "source": {
+          "subreddit": {
             "data_type": "keyword",
-            "points": 11
+            "points": 0
           }
         },
         "quantizationConfig": {
@@ -2289,25 +2322,145 @@
           "on_disk": false
         },
         "payloadIndexes": {
+          "source_revision": {
+            "data_type": "keyword",
+            "points": 30
+          },
+          "cluster_key": {
+            "data_type": "keyword",
+            "points": 21046
+          },
+          "observed_at": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "error_id": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "projection_revision": {
+            "data_type": "keyword",
+            "points": 576
+          },
+          "semantic_path": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "next_action": {
+            "data_type": "keyword",
+            "points": 0
+          },
           "centroid_id": {
             "data_type": "keyword",
             "points": 0
           },
-          "updated_at": {
+          "representation_revision": {
             "data_type": "integer",
             "points": 0
+          },
+          "qdrant_point_id": {
+            "data_type": "keyword",
+            "points": 106291
           },
           "source_ref": {
             "data_type": "keyword",
             "points": 328348
           },
-          "file_path": {
+          "cluster_id": {
             "data_type": "keyword",
-            "points": 328299
+            "points": 0
+          },
+          "sourceRefs": {
+            "data_type": "keyword",
+            "points": 106289
+          },
+          "updated_at": {
+            "data_type": "integer",
+            "points": 0
+          },
+          "topo_class": {
+            "data_type": "keyword",
+            "points": 120
+          },
+          "feature_id": {
+            "data_type": "keyword",
+            "points": 328332
+          },
+          "parent_centroid_id": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "content_hash": {
+            "data_type": "keyword",
+            "points": 325550
+          },
+          "agent_pickup_ready": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "language": {
+            "data_type": "keyword",
+            "points": 222035
+          },
+          "chunk_id": {
+            "data_type": "keyword",
+            "points": 243401
           },
           "workspace_revision": {
             "data_type": "keyword",
             "points": 30
+          },
+          "workspace_id": {
+            "data_type": "keyword",
+            "points": 52366
+          },
+          "kind": {
+            "data_type": "keyword",
+            "points": 229163
+          },
+          "repo": {
+            "data_type": "keyword",
+            "points": 222010
+          },
+          "path": {
+            "data_type": "keyword",
+            "points": 328418
+          },
+          "embedding_model": {
+            "data_type": "keyword",
+            "points": 52971
+          },
+          "representation_name": {
+            "data_type": "keyword",
+            "points": 219221
+          },
+          "tags": {
+            "data_type": "keyword",
+            "points": 106482
+          },
+          "workspace_task_id": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "postgres_id": {
+            "data_type": "keyword",
+            "points": 52380
+          },
+          "point_kind": {
+            "data_type": "keyword",
+            "points": 1
+          },
+          "file_path": {
+            "data_type": "keyword",
+            "points": 328299
+          },
+          "stable_symbol_id": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "model_revision_state": {
+            "data_type": "keyword",
+            "points": 0
           },
           "representation_id": {
             "data_type": "keyword",
@@ -2317,99 +2470,15 @@
             "data_type": "keyword",
             "points": 0
           },
-          "representation_name": {
+          "packet_key": {
             "data_type": "keyword",
-            "points": 219221
-          },
-          "sourceRefs": {
-            "data_type": "keyword",
-            "points": 106289
-          },
-          "embedding_model": {
-            "data_type": "keyword",
-            "points": 52971
-          },
-          "summary_hash": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "kind": {
-            "data_type": "keyword",
-            "points": 229163
+            "points": 328348
           },
           "som_cluster": {
             "data_type": "integer",
             "points": 106223
           },
-          "parent_centroid_id": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "path": {
-            "data_type": "keyword",
-            "points": 328418
-          },
-          "tags": {
-            "data_type": "keyword",
-            "points": 106482
-          },
-          "cluster_id": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "feature_id": {
-            "data_type": "keyword",
-            "points": 328332
-          },
-          "packet_key": {
-            "data_type": "keyword",
-            "points": 328348
-          },
-          "error_id": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "repo": {
-            "data_type": "keyword",
-            "points": 222010
-          },
-          "agent_pickup_ready": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "model_revision_state": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "projection_revision": {
-            "data_type": "keyword",
-            "points": 576
-          },
-          "next_action": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "cluster_key": {
-            "data_type": "keyword",
-            "points": 21046
-          },
-          "workspace_id": {
-            "data_type": "keyword",
-            "points": 52366
-          },
-          "chunk_id": {
-            "data_type": "keyword",
-            "points": 243401
-          },
           "symbol_version_id": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "point_kind": {
-            "data_type": "keyword",
-            "points": 1
-          },
-          "semantic_path": {
             "data_type": "keyword",
             "points": 0
           },
@@ -2417,44 +2486,8 @@
             "data_type": "keyword",
             "points": 0
           },
-          "language": {
+          "summary_hash": {
             "data_type": "keyword",
-            "points": 222035
-          },
-          "qdrant_point_id": {
-            "data_type": "keyword",
-            "points": 106291
-          },
-          "observed_at": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "topo_class": {
-            "data_type": "keyword",
-            "points": 120
-          },
-          "postgres_id": {
-            "data_type": "keyword",
-            "points": 52380
-          },
-          "stable_symbol_id": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "content_hash": {
-            "data_type": "keyword",
-            "points": 325550
-          },
-          "workspace_task_id": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "source_revision": {
-            "data_type": "keyword",
-            "points": 30
-          },
-          "representation_revision": {
-            "data_type": "integer",
             "points": 0
           }
         },
@@ -2465,6 +2498,105 @@
             "always_ram": false
           }
         },
+        "segmentsCount": 4,
+        "optimizerStatus": "ok",
+        "status": "green"
+      },
+      {
+        "name": "codebase_chunks_768_turbo16",
+        "vectors": {
+          "content": {
+            "size": 768,
+            "distance": "Cosine",
+            "datatype": "turbo16"
+          },
+          "error": {
+            "size": 768,
+            "distance": "Cosine",
+            "datatype": "turbo16"
+          },
+          "signature": {
+            "size": 768,
+            "distance": "Cosine",
+            "datatype": "turbo16"
+          }
+        },
+        "points": 76000,
+        "pointsCount": 76000,
+        "vectorsCount": null,
+        "indexedVectors": 68419,
+        "indexedVectorsCount": 68419,
+        "hnswConfig": {
+          "m": 16,
+          "ef_construct": 100,
+          "full_scan_threshold": 10000,
+          "max_indexing_threads": 0,
+          "on_disk": false
+        },
+        "payloadIndexes": {
+          "workspace_revision": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "code_text": {
+            "data_type": "text",
+            "params": {
+              "type": "text",
+              "tokenizer": "code",
+              "lowercase": true,
+              "scoring": {
+                "type": "bm25"
+              }
+            },
+            "points": 75995
+          },
+          "language": {
+            "data_type": "keyword",
+            "points": 65017
+          },
+          "domain_id": {
+            "data_type": "keyword",
+            "points": 74079
+          }
+        },
+        "quantizationConfig": null,
+        "segmentsCount": 4,
+        "optimizerStatus": "ok",
+        "status": "green"
+      },
+      {
+        "name": "codebase_chunks_768_turbo8",
+        "vectors": {
+          "content": {
+            "size": 768,
+            "distance": "Cosine",
+            "datatype": "turbo8"
+          },
+          "error": {
+            "size": 768,
+            "distance": "Cosine",
+            "datatype": "turbo8"
+          },
+          "signature": {
+            "size": 768,
+            "distance": "Cosine",
+            "datatype": "turbo8"
+          }
+        },
+        "points": 5000,
+        "pointsCount": 5000,
+        "vectorsCount": null,
+        "indexedVectors": 0,
+        "indexedVectorsCount": 0,
+        "hnswConfig": {
+          "m": 16,
+          "ef_construct": 100,
+          "full_scan_threshold": 10000,
+          "max_indexing_threads": 0,
+          "on_disk": false
+        },
+        "payloadIndexes": {},
+        "quantizationConfig": null,
         "segmentsCount": 4,
         "optimizerStatus": "ok",
         "status": "green"
@@ -2498,7 +2630,31 @@
           "on_disk": false
         },
         "payloadIndexes": {
+          "qdrant_point_id": {
+            "data_type": "keyword",
+            "points": 52380
+          },
+          "content_hash": {
+            "data_type": "keyword",
+            "points": 45472
+          },
+          "chunk_id": {
+            "data_type": "keyword",
+            "points": 16805
+          },
+          "postgres_id": {
+            "data_type": "keyword",
+            "points": 52380
+          },
+          "source_ref": {
+            "data_type": "keyword",
+            "points": 52815
+          },
           "indexed_at": {
+            "data_type": "keyword",
+            "points": 52380
+          },
+          "model_revision_state": {
             "data_type": "keyword",
             "points": 52380
           },
@@ -2510,33 +2666,9 @@
             "data_type": "keyword",
             "points": 52380
           },
-          "model_revision_state": {
-            "data_type": "keyword",
-            "points": 52380
-          },
-          "qdrant_point_id": {
-            "data_type": "keyword",
-            "points": 52380
-          },
           "representation_name": {
             "data_type": "keyword",
             "points": 52380
-          },
-          "postgres_id": {
-            "data_type": "keyword",
-            "points": 52380
-          },
-          "source_ref": {
-            "data_type": "keyword",
-            "points": 52815
-          },
-          "content_hash": {
-            "data_type": "keyword",
-            "points": 45472
-          },
-          "chunk_id": {
-            "data_type": "keyword",
-            "points": 16805
           }
         },
         "quantizationConfig": {
@@ -2556,8 +2688,8 @@
           "size": 768,
           "distance": "Cosine"
         },
-        "points": 0,
-        "pointsCount": 0,
+        "points": 1271,
+        "pointsCount": 1271,
         "vectorsCount": null,
         "indexedVectors": 0,
         "indexedVectorsCount": 0,
@@ -2570,6 +2702,64 @@
         },
         "payloadIndexes": {},
         "quantizationConfig": null,
+        "segmentsCount": 4,
+        "optimizerStatus": "ok",
+        "status": "green"
+      },
+      {
+        "name": "codebase_chunks_eg2_trt_rtx_canary_100",
+        "vectors": {
+          "content": {
+            "size": 768,
+            "distance": "Cosine"
+          }
+        },
+        "points": 100,
+        "pointsCount": 100,
+        "vectorsCount": null,
+        "indexedVectors": 100,
+        "indexedVectorsCount": 100,
+        "hnswConfig": {
+          "m": 16,
+          "ef_construct": 100,
+          "full_scan_threshold": 10000,
+          "max_indexing_threads": 0,
+          "on_disk": false
+        },
+        "payloadIndexes": {},
+        "quantizationConfig": null,
+        "segmentsCount": 4,
+        "optimizerStatus": "ok",
+        "status": "green"
+      },
+      {
+        "name": "codebase_chunks_eg2_trt_rtx_canary_100_turbo8",
+        "vectors": {
+          "content": {
+            "size": 768,
+            "distance": "Cosine"
+          }
+        },
+        "points": 100,
+        "pointsCount": 100,
+        "vectorsCount": null,
+        "indexedVectors": 100,
+        "indexedVectorsCount": 100,
+        "hnswConfig": {
+          "m": 16,
+          "ef_construct": 100,
+          "full_scan_threshold": 10000,
+          "max_indexing_threads": 0,
+          "on_disk": false
+        },
+        "payloadIndexes": {},
+        "quantizationConfig": {
+          "scalar": {
+            "type": "int8",
+            "quantile": 0.99,
+            "always_ram": true
+          }
+        },
         "segmentsCount": 4,
         "optimizerStatus": "ok",
         "status": "green"
@@ -2749,11 +2939,7 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "kind": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "clusterTags": {
+          "sourceRefs": {
             "data_type": "keyword",
             "points": 0
           },
@@ -2761,15 +2947,7 @@
             "data_type": "keyword",
             "points": 0
           },
-          "sourceRefs": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "status": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "featureLabels": {
+          "clusterTags": {
             "data_type": "keyword",
             "points": 0
           },
@@ -2777,7 +2955,19 @@
             "data_type": "keyword",
             "points": 0
           },
+          "kind": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "featureLabels": {
+            "data_type": "keyword",
+            "points": 0
+          },
           "topoClass": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "status": {
             "data_type": "keyword",
             "points": 0
           }
@@ -2989,6 +3179,14 @@
           "on_disk": false
         },
         "payloadIndexes": {
+          "cluster_id": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "tags": {
+            "data_type": "keyword",
+            "points": 0
+          },
           "evidence_id": {
             "data_type": "keyword",
             "points": 5
@@ -3000,14 +3198,6 @@
           "case_id": {
             "data_type": "keyword",
             "points": 5
-          },
-          "tags": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "cluster_id": {
-            "data_type": "keyword",
-            "points": 0
           },
           "entity_labels": {
             "data_type": "keyword",
@@ -3046,15 +3236,7 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "model_artifact_sha256": {
-            "data_type": "keyword",
-            "points": 0
-          },
           "modality": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "source_revision": {
             "data_type": "keyword",
             "points": 0
           },
@@ -3063,6 +3245,14 @@
             "points": 0
           },
           "evidence_id": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "source_revision": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "model_artifact_sha256": {
             "data_type": "keyword",
             "points": 0
           }
@@ -3198,7 +3388,7 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "jurisdiction": {
+          "case_id": {
             "data_type": "keyword",
             "points": 0
           },
@@ -3206,7 +3396,7 @@
             "data_type": "keyword",
             "points": 0
           },
-          "case_id": {
+          "jurisdiction": {
             "data_type": "keyword",
             "points": 0
           }
@@ -3228,8 +3418,8 @@
           "size": 768,
           "distance": "Cosine"
         },
-        "points": 26,
-        "pointsCount": 26,
+        "points": 58,
+        "pointsCount": 58,
         "vectorsCount": null,
         "indexedVectors": 0,
         "indexedVectorsCount": 0,
@@ -3273,11 +3463,7 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "jurisdiction": {
-            "data_type": "keyword",
-            "points": 0
-          },
-          "authority_level": {
+          "semantic_label": {
             "data_type": "keyword",
             "points": 0
           },
@@ -3285,7 +3471,11 @@
             "data_type": "keyword",
             "points": 0
           },
-          "semantic_label": {
+          "authority_level": {
+            "data_type": "keyword",
+            "points": 0
+          },
+          "jurisdiction": {
             "data_type": "keyword",
             "points": 0
           }
@@ -3354,13 +3544,13 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "document_type": {
-            "data_type": "keyword",
-            "points": 8
-          },
           "case_id": {
             "data_type": "keyword",
             "points": 4
+          },
+          "document_type": {
+            "data_type": "keyword",
+            "points": 8
           }
         },
         "quantizationConfig": {
@@ -3595,11 +3785,7 @@
           "on_disk": false
         },
         "payloadIndexes": {
-          "contentHash": {
-            "data_type": "keyword",
-            "points": 1025
-          },
-          "filePath": {
+          "relativePath": {
             "data_type": "keyword",
             "points": 1025
           },
@@ -3607,7 +3793,11 @@
             "data_type": "keyword",
             "points": 1025
           },
-          "relativePath": {
+          "contentHash": {
+            "data_type": "keyword",
+            "points": 1025
+          },
+          "filePath": {
             "data_type": "keyword",
             "points": 1025
           }
@@ -3786,8 +3976,8 @@
   },
   "drizzle": {
     "journalEntries": 41,
-    "manualSqlFiles": 422,
-    "declaredSidecars": 166,
+    "manualSqlFiles": 429,
+    "declaredSidecars": 178,
     "untrackedManualFiles": [
       "0009_hybrid_graph_indexes.sql",
       "0010_distilled_table_store.sql",

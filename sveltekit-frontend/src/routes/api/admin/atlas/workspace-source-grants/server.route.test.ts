@@ -135,6 +135,38 @@ describe('POST /api/admin/atlas/workspace-source-grants', () => {
 		expect((insert?.[1] as unknown[])[0]).toBe('7');
 	});
 
+	it('issues one exact parent-scoped grant with more than 500 refs up to the 5k cap', async () => {
+		const sourceRefs = Array.from({ length: 501 }, (_, index) => `src/batch-${index.toString().padStart(4, '0')}.ts`);
+		const sourceRows = sourceRefs.map((canonical_source_ref) => {
+			const bytes = `export const item_${canonical_source_ref.slice(-8, -3)} = 1;`;
+			writeFileSync(path.join(repoRoot, canonical_source_ref), bytes);
+			return {
+				canonical_source_ref,
+				source_revision: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+				byte_length: String(Buffer.byteLength(bytes)),
+			};
+		});
+		mocks.query.mockImplementation(async (sql: string) => {
+			if (sql.includes('information_schema.columns')) return { rows: [{ present: 2 }], rowCount: 1 };
+			if (sql.includes('public.users')) return { rows: [{ actor_active: true, issuer_active_admin: true }], rowCount: 1 };
+			if (sql.includes('public.kanban_tasks')) return { rows: [{ task_id: 'atlas-eg2-canary' }], rowCount: 1 };
+			if (sql.includes('public.workspaces')) return { rows: [{ id: workspaceId }], rowCount: 1 };
+			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: sourceRows, rowCount: sourceRows.length };
+			return { rows: [], rowCount: 1 };
+		});
+
+		const response = await POST(event(grantBody({
+			sourceRefs,
+			taskId: 'atlas-eg2-canary',
+			operationScope: 'EG2_CANONICAL_EMBEDDING_WRITE',
+		})));
+		const body = await response.json();
+		const insert = mocks.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO public.atlas_actor_workspace_source_grants_v1'));
+		expect(response.status).toBe(200);
+		expect(body.writesPerformed).toBe(true);
+		expect((insert?.[1] as unknown[])[4]).toHaveLength(501);
+	});
+
 	it('refuses a source that has no binding at the trusted workspace revision', async () => {
 		mocks.query.mockImplementation(async (sql: string) => {
 			if (sql.includes('information_schema.columns')) return { rows: [{ present: 2 }], rowCount: 1 };

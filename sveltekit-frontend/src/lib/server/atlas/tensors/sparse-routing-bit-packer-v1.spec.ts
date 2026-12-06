@@ -8,7 +8,48 @@ import {
 	applyAvx2SparseRoutingToFloatTensor,
 	encodeBitNetPolynomialRoutingByte,
 	PackedSparseRoutingEnvelopeV1Schema,
+	unpackQualifiedSparseRoutingV1,
+	sparseRoutingOrderedChecksumV1,
 } from './sparse-routing-bit-packer-v1.js';
+import { computeOrdinalMapChecksumV1, OrdinalMapGenerationV1, type TurboVecOrdinalBindingV1, type TurboVecIndexGenerationV1 } from '../../retrieval/turbovec-index-generation-v1.js';
+
+describe('qualified sparse routing', () => {
+	const sha = `sha256:${'a'.repeat(64)}`;
+	const bindings: TurboVecOrdinalBindingV1[] = [0, 1].map((candidateOrdinal) => ({
+		candidateOrdinal, executorId: 'fixture', canonicalChunkId: `chunk-${candidateOrdinal}`,
+		sourceId: `source-${candidateOrdinal}`, symbolVersionId: null, packetKey: null,
+		sourceRevision: sha, sourceRef: `src/${candidateOrdinal}.ts`, contentHash: sha, inputSha256: sha, projectionPointId: null,
+	}));
+	const generation: TurboVecIndexGenerationV1 = {
+		schema: 'atlas.turbovec-index-generation.v1', indexGenerationId: 'generation-1', workspaceRevision: sha,
+		sourceManifestSha256: sha, representationId: 'semantic_768_eg2_trt_rtx_v1', representationRevision: 1,
+		modelRevision: 'model-1', dimensions: 768, distanceMetric: 'Cosine', encodingRecipeId: 'recipe-1',
+		vectorCount: bindings.length, ordinalMapChecksum: computeOrdinalMapChecksumV1(bindings),
+		vectorArtifactChecksum: sha, projectionManifestChecksum: sha, canonicalAuthority: false,
+	};
+	const ordinalMap = new OrdinalMapGenerationV1(generation, bindings);
+	const buffer = Uint8Array.from([0x81, 0x02, 0, 0]);
+	const ordinals = [1, 0];
+	const fence = ordinalMap.fence;
+	const expectedOrderedChecksum = sparseRoutingOrderedChecksumV1(buffer, ordinals, fence);
+	const valid = { buffer, ordinals, fence, ordinalMap, expectedOrderedChecksum };
+
+	it('maps each routing byte through the checked permutation', () => {
+		const result = unpackQualifiedSparseRoutingV1(valid);
+		expect(result.map(({ candidateId, sparseActive, shifter7 }) => [candidateId, sparseActive, shifter7]))
+			.toEqual([['chunk-1', true, 1], ['chunk-0', false, 2]]);
+	});
+
+	it('rejects stale fences, reordered or duplicate ordinals, tampered bytes, underflow, and nonzero padding', () => {
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, fence: { ...fence, indexGenerationId: 'stale' } })).toThrow(/REVISION_FENCE_MISMATCH/);
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, ordinals: [0, 1] })).toThrow(/ORDERED_CHECKSUM_MISMATCH/);
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, ordinals: [0, 0] })).toThrow(/DUPLICATE_PERMUTATION/);
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, ordinals: [0, 99] })).toThrow(/OUT_OF_RANGE_ORDINAL/);
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, buffer: Uint8Array.from([0x80, 2, 0, 0]) })).toThrow(/ORDERED_CHECKSUM_MISMATCH/);
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, buffer: Uint8Array.of(1) })).toThrow(/UNDERFLOW/);
+		expect(() => unpackQualifiedSparseRoutingV1({ ...valid, buffer: Uint8Array.from([0x81, 2, 1]) })).toThrow(/NONZERO_PADDING/);
+	});
+});
 
 describe('SparseRoutingBitPackerV1', () => {
 	it('encodes and decodes 1-bit sparse routing and 7-bit AVX2 shifter', () => {

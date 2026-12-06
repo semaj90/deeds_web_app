@@ -77,13 +77,13 @@ async function main() {
   let db: Awaited<ReturnType<typeof createAtlasDuckDB>> | null = null;
 
   try {
-    db = await createAtlasDuckDB({ databasePath: path.join(SNAPSHOT_DIR, 'atlas-vector-snapshot-5k.duckdb') });
+    db = await createAtlasDuckDB({ databasePath: path.join(SNAPSHOT_DIR, 'atlas-vector-snapshot-5k.duckdb'), readOnly: false });
     const pgAlias = await attachCanonicalPostgres(db.connection);
 
     const stats = await buildVectorSnapshot(db.connection, pgAlias, {
       limit,
       outputTable: 'vector_snapshot_packets_5k',
-      sourceColumn: 'embedding',
+      representationId: 'semantic_768',
       expectedDimension: 768,
     });
 

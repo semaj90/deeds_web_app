@@ -156,6 +156,7 @@ describe('search runtime bridge', () => {
 
   it('uses the receipt adapter and binds its diagnostics to the task and requested revisions', async () => {
     const projectionRevision = `sha256:${'b'.repeat(64)}`;
+    const sourceRevision = `sha256:${'c'.repeat(64)}`;
     mockResolveEg2MrlProjectionBinding.mockResolvedValueOnce({ projectionRevision });
     mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({
       candidates: [],
@@ -167,7 +168,7 @@ describe('search runtime bridge', () => {
       text: 'no-match-query',
       workspaceId,
       workspaceRevision: 'sha256:workspace',
-      sourceRevision: 'sha256:source',
+      sourceRevision,
       representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
       representationRevision: 1,
       topK: 1,
@@ -198,7 +199,8 @@ describe('search runtime bridge', () => {
         runId: 'run-1',
         workspaceId,
         workspaceRevision: 'sha256:workspace',
-        sourceRevision: 'sha256:source',
+        sourceRevision,
+        sourceRevisionByRef: { 'src/example.ts': sourceRevision },
         representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
         representationRevision: 1,
         embeddingModelId: 'embeddinggemma2-fixture',
@@ -216,7 +218,7 @@ describe('search runtime bridge', () => {
         taskId: 'task-1',
         workspaceId,
         workspaceRevision: 'sha256:workspace',
-        sourceRevision: 'sha256:source',
+        sourceRevision,
         representationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
         representationRevision: 1,
         bindingStatus: 'complete',
@@ -1057,7 +1059,7 @@ describe('search runtime bridge', () => {
     const runtime = createSearchRuntime({
       userId: 'shadow-user',
       readOnly: true,
-      retrievers: [makeRetriever('sparse'), makeRetriever('dense')],
+      retrievers: [makeRetriever('bm25'), makeRetriever('dense')],
     });
     const baseRequest = {
       topK: 5,
@@ -1071,7 +1073,7 @@ describe('search runtime bridge', () => {
 
     expect(expansion.literalTerms).toContain('TurboVec');
     expect(observedQueries.filter((value) => value.startsWith('dense:'))).toHaveLength(2);
-    expect(observedQueries.some((value) => value === `sparse:${query}`)).toBe(true);
+    expect(observedQueries.some((value) => value === `bm25:${query}`)).toBe(true);
     expect(observedQueries.some((value) => value === `dense:${expandedQuery}`)).toBe(true);
     expect(observedWorkspaceRevisions).toEqual(Array(4).fill(baseRequest.workspaceRevision));
     expect(literalResult.provenance.readOnly).toBe(true);
@@ -1081,7 +1083,7 @@ describe('search runtime bridge', () => {
       symbolVersionId: string | null;
     }>;
     expect(hydratedCandidates).toEqual(expect.arrayContaining([
-      expect.objectContaining({ packetKey: 'sparse-shared', symbolVersionId: null }),
+      expect.objectContaining({ packetKey: 'bm25-shared', symbolVersionId: null }),
     ]));
     expect(literalResult.provenance.promotionAttempted).toBe(false);
     expect(expandedResult.provenance.promotionAttempted).toBe(false);

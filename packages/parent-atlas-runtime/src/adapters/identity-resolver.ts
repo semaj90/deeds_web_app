@@ -19,8 +19,9 @@
  * - missing feature_id
  */
 
+import { sql } from 'drizzle-orm';
 import type { RankedCandidate } from '@deeds/parent-atlas-core';
-import type { Database } from 'drizzle-orm';
+import type { RuntimeDatabase } from '../db-types.js';
 
 export interface CandidateForIdentityResolution {
   id?: string;
@@ -42,7 +43,7 @@ export interface IdentityResolutionResult {
 }
 
 export interface IdentityResolverOptions {
-  db: Database;
+  db: RuntimeDatabase;
   allowMissingPacketKey?: boolean;
 }
 
@@ -122,17 +123,24 @@ export async function validatePacketLineage(
   featureId: string,
   options: IdentityResolverOptions
 ): Promise<boolean> {
-  // TODO: Wire Postgres query
-  // const row = await options.db.query.atlas_packets.findFirst({
-  //   where: (t, { eq, and }) => and(
-  //     eq(t.packet_key, packetKey),
-  //     eq(t.source_ref, sourceRef),
-  //     eq(t.feature_id, featureId)
-  //   )
-  // });
-  // return !!row;
+  if (!packetKey || !sourceRef || !featureId) {
+    return false;
+  }
 
-  return true; // Placeholder
+  const db = options?.db as unknown as {
+    execute?: (query: unknown) => Promise<{ rows?: unknown[] } | unknown[]>;
+  };
+  if (!db || typeof db.execute !== 'function') {
+    throw new Error(
+      'validatePacketLineage requires a live Drizzle Database instance with execute()'
+    );
+  }
+
+  const result = await db.execute(
+    sql`SELECT 1 FROM atlas_packets WHERE packet_key = ${packetKey} AND source_ref = ${sourceRef} AND feature_id = ${featureId} LIMIT 1`
+  );
+  const rows = Array.isArray(result) ? result : (result?.rows ?? []);
+  return rows.length > 0;
 }
 
 /**

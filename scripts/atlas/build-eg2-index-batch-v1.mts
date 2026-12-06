@@ -4,17 +4,25 @@
 // apply schema changes or treat exact disk bytes as workspace admission.
 // APPLY rows stay unaccepted until, after stopping that worker, `--verify-gpu-run=<run.json>` accepts
 // the profile it wrote. `--check-worker` runs the same checks on 8 chunks without database writes.
-// APPLY is currently restricted to a digest-pinned manifest with exactly 100 entries,
-// --limit=100, and the dedicated canary checkpoint. Larger cohorts require a separate approved change.
-// Usage: npx tsx scripts/atlas/build-eg2-index-batch-v1.mts --manifest=<eligible.ndjson> --manifest-sha256=<sha256> --representation-id=<id> --compile-receipt=<receipt.json> --compile-receipt-sha256=<sha256> [--limit=100] [--apply|--check-worker --server-model-id=<id> --gpu-lease-owner=<owner>] | --verify-gpu-run=<run.json>
+// Direct APPLY remains restricted to the exact 100-row canary. Bulk APPLY is accepted only
+// for one digest-validated 100-row child of an immutable parent plan, with separate parent scope.
+// Bulk: first build an immutable parent with build-eg2-parent-batch-plan-v1.mts, then pass one child
+// manifest plus --parent-manifest/--parent-manifest-sha256/--parent-source-manifest/--child-index.
+// Child 0 is the exact-100 canary; later children require --canary-run and --canary-acceptance.
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import {
 	assert100RowApplyCohortV1,
+	assertEg2ParentChildBatchLimitV1,
+	selectEg2ResumeEntriesV1,
+	assertEg2ParentBatchApplyV1,
+	assertEg2ParentGrantSourceCoverageV1,
 	parseManifestV1,
+	validateEg2ParentBatchPlanV1,
+	validateEg2ProvenanceCohortV1,
 	validateCheckpointV1,
 	validateEmbeddingResponseV1,
 	decodeEmbeddingHttpBodyV1,
@@ -52,6 +60,15 @@ function flag(name: string): string | undefined {
 	const value = process.argv.slice(2).find((arg) => arg.startsWith(prefix));
 	return value?.slice(prefix.length);
 }
+
+// Requested per-call batch, validated before any other argument so bad values fail fast.
+// Default stays 8 (unchanged behavior). Each call is still capped at the worker's
+// advertised max_batch via Math.min(batchSize, worker.maxBatch).
+const requestedBatchSize = Number(flag('batch') ?? '8');
+if (!Number.isSafeInteger(requestedBatchSize) || requestedBatchSize < 1 || requestedBatchSize > 32) {
+	throw new Error('EG2_BATCH_INVALID');
+}
+const batchSize = requestedBatchSize;
 
 function requiredFlag(name: string): string {
 	const value = flag(name)?.trim();
@@ -170,29 +187,88 @@ const applyWrites = process.argv.includes('--apply');
 const checkWorker = process.argv.includes('--check-worker');
 const canaryCheckpointPath = path.resolve(repoRoot, '.tmp/review/eg2-checkpoints/eg2-trt-rtx-canary-authorized.json');
 if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
-let admittedGpuLease: ReturnType<typeof validateGpuLeaseV1> | null = null;
+// Cast on the initializer keeps the declared union (see workerIdentity below).
+let admittedGpuLease = null as ReturnType<typeof validateGpuLeaseV1> | null;
 // Apply preflight: runs before any database or worker access. Every refusal writes a blocked receipt.
 let applyWorkspaceAuthority: TrustedWorkspaceAuthorityV1 | null = null;
 let applyActorId: string | null = null;
 let applyTaskId: string | null = null;
+let applyParentPlan: { parent: any; parentSha256: string; child: any; childIndex: number; sourceEntries: any[] } | null = null;
 if (applyWrites) {
 	try {
-		const applyLimit = Number(flag('limit') ?? '1000');
+		const parentManifestPath = flag('parent-manifest');
 		const applyManifestBytes = readFileSync(path.resolve(requiredFlag('manifest')));
 		const applyManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
 		const boundedManifest = parseManifestV1(applyManifestBytes, {
 			expectedSha256: applyManifestSha256,
 			limit: 101,
 		});
+		const applyLimit = Number(flag('limit') ?? (parentManifestPath ? String(boundedManifest.entries.length) : '1000'));
 		const requestedCheckpoint = flag('checkpoint');
-		assert100RowApplyCohortV1({
-			limit: applyLimit,
-			manifestEntryCount: boundedManifest.entries.length,
-			checkpointPath: requestedCheckpoint ? path.resolve(requestedCheckpoint) : '',
-			requiredCheckpointPath: canaryCheckpointPath,
-		});
+		if (parentManifestPath) {
+			const parentBytes = readFileSync(path.resolve(parentManifestPath));
+			const parentSha = requiredFlag('parent-manifest-sha256').replace(/^sha256:/i, '').toLowerCase();
+			const sourceManifestBytes = readFileSync(path.resolve(requiredFlag('parent-source-manifest')));
+			const provenanceSourceBytes = readFileSync(path.resolve(requiredFlag('provenance-source-manifest')));
+			const provenanceAuditBytes = readFileSync(path.resolve(requiredFlag('provenance-audit')));
+			const childIndex = Number(requiredFlag('child-index'));
+			const parent = JSON.parse(parentBytes.toString('utf8'));
+			const childBytesByIndex = new Map<number, Buffer>();
+			for (const child of parent.children ?? []) {
+				const expectedChildPath = `children/child-${String(child.childIndex).padStart(3, '0')}.ndjson`;
+				if (child.path !== expectedChildPath || !Number.isSafeInteger(child.childIndex)) throw new Error('EG2_PARENT_CHILD_PATH_INVALID');
+				childBytesByIndex.set(child.childIndex, readFileSync(path.resolve(path.dirname(path.resolve(parentManifestPath)), child.path)));
+			}
+			const validatedPlan = validateEg2ParentBatchPlanV1({ parentBytes, expectedParentSha256: parentSha, sourceManifestBytes, childBytesByIndex });
+			const provenance = validateEg2ProvenanceCohortV1({
+				fullManifestBytes: provenanceSourceBytes,
+				auditBytes: provenanceAuditBytes,
+				expectedFullManifestSha256: requiredFlag('provenance-source-manifest-sha256').replace(/^sha256:/i, '').toLowerCase(),
+				expectedAuditSha256: requiredFlag('provenance-audit-sha256'),
+				workspaceRevision: validatedPlan.parent.workspaceRevision,
+				qualifiedManifestBytes: sourceManifestBytes,
+				expectedQualifiedManifestSha256: validatedPlan.sourceManifestSha256,
+			});
+			if (provenance.auditSha256 !== validatedPlan.parent.provenanceAuditSha256 ||
+				provenance.fullManifestSha256 !== validatedPlan.parent.provenanceManifestSha256 ||
+				provenance.refusedRows !== validatedPlan.parent.refusedRowCount) throw new Error('EG2_PARENT_PROVENANCE_RECEIPT_MISMATCH');
+			const canaryRunPath = flag('canary-run');
+			const canaryAcceptancePath = flag('canary-acceptance');
+			const canaryRunBytes = canaryRunPath ? readFileSync(path.resolve(canaryRunPath)) : null;
+			const canaryRun = canaryRunBytes ? { bytes: canaryRunBytes, ...JSON.parse(canaryRunBytes.toString('utf8')) } : undefined;
+			const canaryAcceptance = canaryAcceptancePath ? JSON.parse(readFileSync(path.resolve(canaryAcceptancePath), 'utf8')) : undefined;
+			const parentGate = assertEg2ParentBatchApplyV1({
+				parent: validatedPlan.parent, expectedParentSha256: parentSha, taskId: requiredFlag('task-id'),
+				workspaceRevision: process.env.ATLAS_ADMITTED_WORKSPACE_REVISION?.trim() ?? '',
+				representationId: requiredFlag('representation-id'), modelRevision: requiredFlag('model-revision'), childIndex,
+				canaryAcceptance, canaryRun,
+			});
+			assertEg2ParentChildBatchLimitV1({ limit: applyLimit,
+				manifestEntryCount: boundedManifest.entries.length, childEntryCount: parentGate.child.entryCount,
+				parent: validatedPlan.parent, child: parentGate.child,
+				childManifestBytes: childBytesByIndex.get(childIndex)!, sourceEntries: validatedPlan.sourceEntries });
+			if (parentGate.child.manifestSha256 !== boundedManifest.manifestSha256) throw new Error('EG2_PARENT_CHILD_MANIFEST_MISMATCH');
+			const childCheckpoint = path.resolve(requestedCheckpoint ?? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${parentSha.slice(0, 16)}`, `child-${String(childIndex).padStart(3, '0')}.json`));
+			const checkpointRoot = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints');
+			if (!childCheckpoint.startsWith(checkpointRoot + path.sep) || childCheckpoint === canaryCheckpointPath) throw new Error('EG2_PARENT_CHECKPOINT_PATH_INVALID');
+			const requiredChildCheckpoint = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints', `parent-${parentSha.slice(0, 16)}`, `child-${String(childIndex).padStart(3, '0')}.json`);
+			if (childCheckpoint !== requiredChildCheckpoint) throw new Error('EG2_PARENT_CHECKPOINT_IDENTITY_MISMATCH');
+			applyParentPlan = { parent: validatedPlan.parent, parentSha256: validatedPlan.parentSha256, child: parentGate.child, childIndex, sourceEntries: validatedPlan.sourceEntries };
+		} else {
+			assert100RowApplyCohortV1({
+				limit: applyLimit,
+				manifestEntryCount: boundedManifest.entries.length,
+				checkpointPath: requestedCheckpoint ? path.resolve(requestedCheckpoint) : '',
+				requiredCheckpointPath: canaryCheckpointPath,
+			});
+		}
 		const admissionPath = path.resolve(repoRoot, flag('admission') ?? 'docs/reports/workspace-revision-tournament-admission-v1.json');
-		const admission = JSON.parse(readFileSync(admissionPath, 'utf8'));
+		const admissionBytes = readFileSync(admissionPath);
+		const admission = JSON.parse(admissionBytes.toString('utf8'));
+		if (applyParentPlan && (!applyParentPlan.parent.sourceAdmissionReceiptSha256 ||
+			applyParentPlan.parent.sourceAdmissionReceiptSha256 !== sha256Hex(admissionBytes))) {
+			throw new Error('EG2_PARENT_ADMISSION_RECEIPT_DIGEST_MISMATCH');
+		}
 		assertCanonicalWriteAuthorized({
 			root: repoRoot,
 			admission,
@@ -267,6 +343,10 @@ const modelRevision = recipe.modelRevision;
 if (flag('model-revision') && flag('model-revision') !== modelRevision) {
 	throw new Error(`EG2_MODEL_REVISION_IS_DERIVED expected=${modelRevision}`);
 }
+if (applyParentPlan && (applyParentPlan.parent.modelRevision !== modelRevision ||
+	applyParentPlan.parent.compileReceiptSha256 !== recipe.receiptSha256)) {
+	throw new Error('EG2_PARENT_MODEL_OR_COMPILE_RECEIPT_MISMATCH');
+}
 const cpuModelSha256 = flag('compare-cpu-model-sha256');
 if (cpuModelSha256 !== undefined && (!checkWorker || !/^[a-f0-9]{64}$/.test(cpuModelSha256))) {
 	throw new Error('EG2_CPU_COMPARISON_REQUIRES_CHECK_WORKER_AND_MODEL_DIGEST');
@@ -276,23 +356,35 @@ const binaryEmbedResponse = process.argv.includes('--binary-embed-response');
 if (binaryEmbedResponse && !useWorker) throw new Error('EG2_BINARY_RESPONSE_REQUIRES_WORKER');
 if (checkWorker) admittedGpuLease = assertGpuLeaseForWorker(true);
 const limit = Number(flag('limit') ?? (checkWorker ? '8' : '1000'));
-const batchSize = 8;
+const transactionBatchSize = applyParentPlan ? 100 : batchSize;
 if (!Number.isSafeInteger(limit) || limit < 1 || limit > 201587) throw new Error('EG2_LIMIT_INVALID');
 if (!/^[a-f0-9]{64}$/.test(expectedManifestSha256)) throw new Error('EG2_MANIFEST_SHA256_INVALID');
 const manifestBytes = readFileSync(manifestPath);
 const parsedManifest = parseManifestV1(manifestBytes, { expectedSha256: expectedManifestSha256, limit: 201587 });
 const identity = { manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision };
-const checkpointPath = path.resolve(flag('checkpoint') ?? path.join('.tmp', 'review', 'eg2-checkpoints', `${parsedManifest.manifestSha256.slice(0, 16)}.json`));
+const checkpointPath = path.resolve(flag('checkpoint') ?? (applyParentPlan
+	? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${applyParentPlan.parentSha256.slice(0, 16)}`, `child-${String(applyParentPlan.childIndex).padStart(3, '0')}.json`)
+	: path.join('.tmp', 'review', 'eg2-checkpoints', `${parsedManifest.manifestSha256.slice(0, 16)}.json`)));
 const checkpointRoot = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints');
 if (!checkpointPath.startsWith(checkpointRoot + path.sep)) throw new Error('EG2_CHECKPOINT_PATH_OUTSIDE_REVIEW_DIR');
-if (applyWrites && checkpointPath !== canaryCheckpointPath) throw new Error('EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT');
+if (applyWrites && !applyParentPlan && checkpointPath !== canaryCheckpointPath) throw new Error('EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT');
+if (applyParentPlan && checkpointPath === canaryCheckpointPath) throw new Error('EG2_PARENT_CHECKPOINT_MUST_BE_PARENT_SCOPED');
 const checkpoint = existsSync(checkpointPath)
-	? validateCheckpointV1(JSON.parse(readFileSync(checkpointPath, 'utf8')), identity)
+	? validateCheckpointV1(JSON.parse(readFileSync(checkpointPath, 'utf8')), {
+		...identity,
+		...(applyParentPlan ? { parentManifestSha256: applyParentPlan.parentSha256, childManifestSha256: applyParentPlan.child.manifestSha256, childIndex: applyParentPlan.childIndex } : {}),
+	})
 	: { lastId: '' };
 if (checkpoint.lastId && !parsedManifest.entries.some((entry: any) => entry.id === checkpoint.lastId)) {
 	throw new Error('EG2_CHECKPOINT_LAST_ID_NOT_IN_MANIFEST');
 }
-const entries = parsedManifest.entries.filter((entry: any) => entry.id > checkpoint.lastId).slice(0, limit);
+// Parent children always reconcile every row against PG18. The checkpoint is progress metadata,
+// never authority to skip readback after a commit/checkpoint interruption.
+const entries = selectEg2ResumeEntriesV1({
+	entries: parsedManifest.entries,
+	lastId: checkpoint.lastId,
+	reconcileAll: Boolean(applyParentPlan),
+}).slice(0, limit);
 
 const embedUrl = (flag('embed-url') ?? process.env.EG2_EMBED_URL ?? 'http://127.0.0.1:18094').replace(/\/+$/, '');
 const workerUrl = new URL(embedUrl);
@@ -320,11 +412,19 @@ async function time<T>(stage: keyof typeof timingMs, run: () => Promise<T>): Pro
 let cpuWorkerInstanceId: string | null = null;
 const comparison = { count: 0, minimumCosine: 1, sumCosine: 0, belowThreshold: 0, belowThresholdTruncated: 0 };
 const comparisonOutliers: Array<{ inputSha256: string; tokenCount: number; truncated: boolean; cosine: number }> = [];
-let workerIdentity: ReturnType<typeof validateWorkerHealthV1> | null = null;
+// Cast on the initializer keeps the declared union; a bare `= null` narrows later reads to `null`
+// because assignments inside admitWorker() are not tracked by control-flow analysis.
+let workerIdentity = null as ReturnType<typeof validateWorkerHealthV1> | null;
 let gpuRun: any = null;
 let gpuRunPath: string | null = null;
 
 const saveGpuRun = () => writeFileSync(gpuRunPath!, JSON.stringify(gpuRun, null, 2) + '\n');
+function persistCheckpointAtomically(checkpoint: Record<string, unknown>) {
+	mkdirSync(path.dirname(checkpointPath), { recursive: true });
+	const temporaryPath = `${checkpointPath}.${randomUUID()}.tmp`;
+	writeFileSync(temporaryPath, `${JSON.stringify(checkpoint)}\n`, { flag: 'wx' });
+	renameSync(temporaryPath, checkpointPath);
+}
 
 /** Admit the worker and open the run record before any request, so a crash still leaves it pending. */
 async function admitWorker() {
@@ -340,7 +440,7 @@ async function admitWorker() {
 	if (!path.isAbsolute(prefix) || !existsSync(path.dirname(prefix))) throw new Error('EG2_WORKER_PROFILE_PREFIX_MUST_BE_ABSOLUTE_AND_LOCAL');
 	const profiles = matchingProfileNamesV1(readdirSync(path.dirname(prefix)), path.basename(prefix));
 	// ORT can create a zero-byte profile at initialization and finalize it only at shutdown.
-	if (profiles.length > 1 || profiles.some((name) => {
+	if (profiles.length > 1 || profiles.some((name: string) => {
 		const profile = statSync(path.join(path.dirname(prefix), name));
 		return !profile.isFile() || profile.size !== 0;
 	})) {
@@ -378,6 +478,9 @@ async function admitWorker() {
 			trtRtxEngineVersion: workerIdentity.trtRtxEngineVersion,
 		},
 		manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision, recipe,
+		...(applyParentPlan ? { parentManifestSha256: applyParentPlan.parentSha256, childManifestSha256: applyParentPlan.child.manifestSha256,
+			childIndex: applyParentPlan.childIndex, parentEntryCount: applyParentPlan.parent.entryCount,
+			workspaceRevision: applyWorkspaceAuthority?.workspaceRevision ?? null } : {}),
 		adaptiveBatching: { contextTokens: maxTokens, maxBatch: Math.min(batchSize, workerIdentity.maxBatch), maxPaddedTokens: workerIdentity.maxPaddedTokens, orderPreserved: true },
 		embedRequests: 0, embedResponseFormat: binaryEmbedResponse ? 'ARPC_MSGPACK_FLOAT32_LE_V1' : 'JSON',
 		embedResponseBytes: 0, embedResponseDecodeMs: 0,
@@ -422,10 +525,11 @@ const guards = createRunGuardsV1({
 					{ encoding: 'utf8', timeout: 60_000 },
 				);
 				const st = JSON.parse(raw);
+				const lease = admittedGpuLease;
 				const ownsActiveLease =
-					Boolean(admittedGpuLease?.owner) &&
-					st?.admissionState?.reason === `EXISTING_LEASE_ACTIVE:${admittedGpuLease.owner}` &&
-					st?.gpuLease?.leaseId === admittedGpuLease.leaseId &&
+					Boolean(lease?.owner) &&
+					st?.admissionState?.reason === `EXISTING_LEASE_ACTIVE:${lease?.owner}` &&
+					st?.gpuLease?.leaseId === lease?.leaseId &&
 					Number(st?.admissionState?.freeMiB ?? 0) >= Number(st?.admissionState?.minFreeMiB ?? 2000);
 				if (
 					st?.listenPid === null &&
@@ -589,7 +693,7 @@ function readBoundSourceFile(relativePath: string, sourceId: string, cache: Map<
 	return file;
 }
 
-async function fetchRows(batch: any[], lock = false) {
+async function fetchRows(batch: any[], lock = false): Promise<Map<string, any>> {
 	const ids = batch.map((entry) => entry.id);
 	const admittedRev = applyWorkspaceAuthority?.status === 'TRUSTED' ? applyWorkspaceAuthority.workspaceRevision : '';
 	const result = await client.query(
@@ -620,14 +724,14 @@ async function fetchRows(batch: any[], lock = false) {
 		  ${lock ? 'FOR SHARE OF c' : ''}`,
 		[ids, representationId, modelRevision, admittedRev],
 	);
-	return new Map(result.rows.map((row: any) => [String(row.id), row]));
+	return new Map<string, any>(result.rows.map((row: any) => [String(row.id), row]));
 }
 
 // Run-level grant, loaded before the first validation. The write transaction passes a re-read grant.
 let applyGrant: any = null;
 
 async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: any = applyGrant) {
-	const prepared = [];
+	const prepared: any[] = [];
 	const nowIso = new Date().toISOString();
 	const sourceCache = new Map<string, VerifiedSourceFile>();
 	for (const entry of batch) {
@@ -737,6 +841,7 @@ try {
 		if (!applyGrant || applyGrant.status !== 'GRANTED') {
 			throw new Error(`EG2_WRITE_AUTHORITY_REFUSED reason=${applyGrant ? `GRANT_NOT_ACTIVE:${applyGrant.status}` : 'GRANT_MISSING'}`);
 		}
+		if (applyParentPlan) assertEg2ParentGrantSourceCoverageV1({ grant: applyGrant, entries: applyParentPlan.sourceEntries });
 	}
 	if (entries.length === 0) {
 		zeroWorkResult = await verifyZeroWorkResumeV1({
@@ -780,8 +885,8 @@ try {
 			try {
 				const existingRows = new Map<string, any>();
 				let allExisting = true;
-				for (let offset = 0; offset < entries.length; offset += batchSize) {
-					const batch = entries.slice(offset, offset + batchSize);
+				for (let offset = 0; offset < entries.length; offset += transactionBatchSize) {
+					const batch = entries.slice(offset, offset + transactionBatchSize);
 					const rows = await fetchRows(batch);
 					const prepared = await validateBatch(batch, rows);
 					for (const item of prepared) {
@@ -806,6 +911,12 @@ try {
 					counts.sourceMatched = entries.length;
 					counts.alreadyPresent = entries.length;
 					workEntries = [];
+					if (applyParentPlan && entries.length > 0) {
+						persistCheckpointAtomically({ ...identity,
+							parentManifestSha256: applyParentPlan.parentSha256, childManifestSha256: applyParentPlan.child.manifestSha256, childIndex: applyParentPlan.childIndex,
+							lastId: entries.at(-1)!.id, status: 'COMMITTED', verifiedRows: entries.length,
+							updatedAt: new Date().toISOString() });
+					}
 				}
 			} finally {
 				await client.query('ROLLBACK');
@@ -813,8 +924,8 @@ try {
 		}
 	}
 
-	for (let offset = 0; offset < workEntries.length; offset += batchSize) {
-		const batch = workEntries.slice(offset, offset + batchSize);
+	for (let offset = 0; offset < workEntries.length; offset += transactionBatchSize) {
+		const batch = workEntries.slice(offset, offset + transactionBatchSize);
 		const rows = await time('pgRead', () => fetchRows(batch));
 		const prepared = await time('sourceValidation', () => validateBatch(batch, rows, applyGrant));
 		counts.sourceMatched += prepared.length;
@@ -850,6 +961,7 @@ try {
 				if (!txGrant || txGrant.status !== 'GRANTED') {
 					throw new Error(`EG2_TX_AUTHORITY_REFUSED reason=${txGrant ? `GRANT_NOT_ACTIVE:${txGrant.status}` : 'GRANT_MISSING'}`);
 				}
+				if (applyParentPlan) assertEg2ParentGrantSourceCoverageV1({ grant: txGrant, entries: applyParentPlan.sourceEntries });
 				const vectorById = new Map(needsEmbedding.map((item, i) => [item.entry.id, vectors[i]]));
 				const batchRequestIdById = new Map(needsEmbedding.map((item, i) => [item.entry.id, batchRequestIdByIndex[i]]));
 				const truncationById = new Map(needsEmbedding.map((item, i) => [item.entry.id, tokenInfo.wouldTruncate[i]]));
@@ -930,14 +1042,16 @@ try {
 						batchRows.push(receiptRow);
 						rowsByRequestId.set(requestId, batchRows);
 					}
+					const admittedWorker = workerIdentity;
+					if (!admittedWorker) throw new Error('EG2_WORKER_NOT_ADMITTED');
 					for (const [requestId, rows] of rowsByRequestId) {
 						const executionReceipt = buildEg2BatchExecutionReceiptV1({
 							runId: gpuRun.runId,
 							batchRequestId: requestId,
-							workerInstanceId: workerIdentity.instanceId,
-							profilePrefix: workerIdentity.profilePrefix,
-							modelArtifactSha256: workerIdentity.artifacts.model_file_sha256,
-							tokenizerSha256: workerIdentity.artifacts.tokenizer_sha256,
+							workerInstanceId: admittedWorker.instanceId,
+							profilePrefix: admittedWorker.profilePrefix,
+							modelArtifactSha256: admittedWorker.artifacts.model_file_sha256,
+							tokenizerSha256: admittedWorker.artifacts.tokenizer_sha256,
 							inputRecipe,
 							admittedWorkspaceRevision: applyWorkspaceAuthority!.workspaceRevision!,
 							manifestSha256: parsedManifest.manifestSha256,
@@ -962,8 +1076,11 @@ try {
 			}
 		}
 		if (applyWrites) {
-			mkdirSync(path.dirname(checkpointPath), { recursive: true });
-			writeFileSync(checkpointPath, JSON.stringify({ ...identity, lastId: batch.at(-1)!.id, ...(gpuRunPath ? { gpuRunPath } : {}), updatedAt: new Date().toISOString() }) + '\n');
+			const checkpointRecord = { ...identity,
+				...(applyParentPlan ? { parentManifestSha256: applyParentPlan.parentSha256, childManifestSha256: applyParentPlan.child.manifestSha256, childIndex: applyParentPlan.childIndex,
+					status: 'COMMITTED', verifiedRows: batch.length } : {}),
+				lastId: batch.at(-1)!.id, ...(gpuRunPath ? { gpuRunPath } : {}), updatedAt: new Date().toISOString() };
+			persistCheckpointAtomically(checkpointRecord);
 		}
 		if ((offset + batch.length) % 128 === 0 || offset + batch.length === workEntries.length) {
 			const elapsed = Date.now() - startedAt;
@@ -984,6 +1101,9 @@ try {
 		generatedAt: new Date().toISOString(),
 		manifestPath: path.relative(repoRoot, manifestPath),
 		manifestSha256: parsedManifest.manifestSha256,
+		...(applyParentPlan ? { parentManifestSha256: applyParentPlan.parentSha256, childIndex: applyParentPlan.childIndex,
+			childManifestSha256: applyParentPlan.child.manifestSha256, childEntryCount: applyParentPlan.child.entryCount,
+			parentEntryCount: applyParentPlan.parent.entryCount } : {}),
 		table: 'codebase_chunk_eg2_embeddings',
 		representationId,
 		modelRevision,

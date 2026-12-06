@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   assertDisjointTrainingSourceRevisionsV1,
+  assertDisjointTrainingTupleSourcesV1,
+  assertTrainingTupleIntegrityV1,
   buildVerifiedTrainingTupleEligibilityV1,
 } from './verified-training-tuple-eligibility-v1.js';
 
@@ -69,5 +71,18 @@ describe('VerifiedTrainingTupleEligibilityV1', () => {
     expect(tuple.offlineOnly).toBe(true);
     expect(tuple.onlineWeightMutationAllowed).toBe(false);
     expect(tuple.canonicalWritesAllowed).toBe(false);
+  });
+
+  it('rejects tampered tuples and cross-split reuse of a source at a different revision', () => {
+    const train = buildVerifiedTrainingTupleEligibilityV1(base);
+    const heldOut = buildVerifiedTrainingTupleEligibilityV1({ ...base, split: 'HELD_OUT', sourceRevision: sha('new source') });
+    expect(() => assertTrainingTupleIntegrityV1({ ...train, sourceRef: 'src/other.ts' }))
+      .toThrow('TRAINING_TUPLE_CHECKSUM_MISMATCH');
+    expect(() => assertDisjointTrainingTupleSourcesV1({ train: [train], heldOut: [heldOut] }))
+      .toThrow('TRAIN_HELD_OUT_SOURCE_REF_OVERLAP');
+    expect(() => assertDisjointTrainingTupleSourcesV1({ train: [train], heldOut: [] }))
+      .toThrow('TRAINING_SPLIT_LINEAGE_REQUIRED');
+    const distinct = buildVerifiedTrainingTupleEligibilityV1({ ...base, split: 'HELD_OUT', sourceRef: 'src/other.ts', sourceRevision: sha('other source') });
+    expect(() => assertDisjointTrainingTupleSourcesV1({ train: [train], heldOut: [distinct] })).not.toThrow();
   });
 });

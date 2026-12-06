@@ -84,6 +84,18 @@ export class AdminAiChatService {
   }
 
   /**
+   * Return the session id only when it belongs to this user. Returns null for
+   * unknown or foreign sessions so callers can answer without disclosing which.
+   */
+  static async getOwnedSessionId(sessionId: string, userId: string): Promise<string | null> {
+    const res = await pool.query(
+      `SELECT id FROM admin_ai_chat_sessions WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      [sessionId, userId]
+    );
+    return res.rows[0]?.id ?? null;
+  }
+
+  /**
    * List recent sessions for an admin.
    */
   static async listSessions(userId: string) {

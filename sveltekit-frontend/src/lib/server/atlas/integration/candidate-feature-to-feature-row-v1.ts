@@ -17,6 +17,8 @@ import {
   verifyOntologyObservationTupleV1,
   type OntologyObservationTupleV1,
 } from '../evidence/ontology-observation-tuple-v1.js';
+import type { OntologyLinkedTupleV1 } from '../contracts/ontology-linked-tuple-v1.js';
+import { admitGroundedOntologyLinkedTupleV1 } from './grounded-ontology-linked-tuple-admission-v1.js';
 import {
   isGenuineQualifiedEvidenceV1,
   type QualifiedEvidenceV1,
@@ -46,6 +48,7 @@ export interface PromoteCandidateFeatureRowV1Input {
   lexicalEvidence?: LexicalInputProofV1;
   astEvidence?: AtlasCanonicalAstEvidenceV1 & { sourceEvidence: QualifiedEvidenceV1 };
   ontologyEvidence?: readonly OntologyObservationTupleV1[];
+  groundedOntologyEvidence?: readonly { tuple: OntologyLinkedTupleV1; sourceBytes: Uint8Array }[];
   semanticEvidence?: {
     packetKey: string;
     canonicalId: string;
@@ -191,6 +194,27 @@ export function promoteCandidateFeatureRowV1(input: PromoteCandidateFeatureRowV1
       throw new Error('CANDIDATE_FEATURE_ONTOLOGY_SOURCE_REVISION_MISMATCH');
     }
   }
+  const groundedOntologyEvidence = (input.groundedOntologyEvidence ?? []).map(({ tuple, sourceBytes }) => {
+    const admitted = admitGroundedOntologyLinkedTupleV1({
+      tuple,
+      sourceBytes,
+      expectedSourceRevision: candidate.sourceRevision,
+    });
+    if (admitted.tuple.sourceRef !== candidate.sourceRef || admitted.tuple.sourceRef !== locator.sourceRef) {
+      throw new Error('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_SOURCE_REF_MISMATCH');
+    }
+    if (admitted.tuple.provenance.workspaceRevision !== candidate.workspaceRevision
+      || admitted.tuple.provenance.workspaceRevision !== locator.workspaceRevision) {
+      throw new Error('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_WORKSPACE_REVISION_MISMATCH');
+    }
+    if (admitted.tuple.packetKey && admitted.tuple.packetKey !== candidate.packetKey) {
+      throw new Error('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_PACKET_KEY_MISMATCH');
+    }
+    if (admitted.tuple.treeNodeId && admitted.tuple.treeNodeId !== candidate.treeNodeId) {
+      throw new Error('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_TREE_NODE_MISMATCH');
+    }
+    return admitted.tuple;
+  });
   if (candidate.graphRevision === null) throw new Error('CANDIDATE_FEATURE_GRAPH_REVISION_REQUIRED');
   if (candidate.semanticRevision === null) throw new Error('CANDIDATE_FEATURE_SEMANTIC_REVISION_REQUIRED');
   assertRepresentationBindingSet(candidate.representationBindings);
@@ -267,7 +291,7 @@ export function promoteCandidateFeatureRowV1(input: PromoteCandidateFeatureRowV1
     evidenceRefs: [...new Set([
       ...candidate.evidenceRefs,
       ...astEvidenceRefs,
-      ...ontologyEvidence.flatMap((tuple) => tuple.evidenceRefs),
+      ...groundedOntologyEvidence.flatMap((tuple) => tuple.evidenceRefs),
     ])].sort(),
   });
 }

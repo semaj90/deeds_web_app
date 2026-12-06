@@ -5,6 +5,14 @@ import path from 'node:path';
 import test from 'node:test';
 import {
 	assert100RowApplyCohortV1,
+	assertEg2ParentChildBatchLimitV1,
+	selectEg2ResumeEntriesV1,
+	buildEg2ParentBatchPlanV1,
+	validateEg2ParentBatchPlanV1,
+	assertEg2ParentBatchApplyV1,
+	assertEg2ParentGrantSourceCoverageV1,
+	reconcileEg2ChildReadbackV1,
+	validateEg2ProvenanceCohortV1,
 	parseManifestV1,
 	validateCheckpointV1,
 	validateEmbeddingResponseV1,
@@ -181,6 +189,218 @@ test('resume checkpoint is tied to manifest and representation identity', () => 
 	assert.throws(() => validateCheckpointV1({ ...identity, manifestSha256: '0'.repeat(64), lastId: 'chunk-1' }, identity), /CHECKPOINT_IDENTITY_MISMATCH/);
 });
 
+function parentFixture(count = 205) {
+	const rows = Array.from({ length: count }, (_, i) => ({
+		id: `chunk-${String(i).padStart(4, '0')}`,
+		relativePath: `src/${String(i).padStart(4, '0')}.ts`,
+		chunkContentHash: shaOf(Buffer.from(`chunk-${i}`)),
+		inputSha256: shaOf(Buffer.from(`input-${i}`)),
+	}));
+	const manifestBytes = Buffer.from(`${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+	const manifestSha256 = shaOf(manifestBytes);
+	const plan = buildEg2ParentBatchPlanV1({
+		manifestBytes,
+		expectedManifestSha256: manifestSha256,
+		parentId: '12345678-1234-1234-1234-123456789012',
+		taskId: 'task-eg2-indexing-v1',
+		workspaceRevision: `sha256:${'a'.repeat(64)}`,
+		sourceAdmissionReceiptSha256: 'b'.repeat(64),
+		provenanceAuditSha256: 'd'.repeat(64),
+		provenanceManifestSha256: 'e'.repeat(64),
+		refusedRowCount: 6,
+		representationId: 'semantic_768_eg2_trt_rtx_v1',
+		modelRevision: 'eg2-model-v1',
+		compileReceiptSha256: 'c'.repeat(64),
+	});
+	return { rows, manifestBytes, manifestSha256, ...plan };
+}
+
+test('parent plan creates immutable contiguous 100-row children and validates exact bytes', () => {
+	const fixture = parentFixture();
+	assert.deepEqual(fixture.childManifests.map((child) => child.entryCount), [100, 100, 5]);
+	assert.equal(fixture.parent.entryCount, 205);
+	const childBytesByIndex = new Map(fixture.childManifests.map((child) => [child.childIndex, child.bytes]));
+	const validated = validateEg2ParentBatchPlanV1({
+		parentBytes: fixture.parentBytes,
+		expectedParentSha256: fixture.parentSha256,
+		sourceManifestBytes: fixture.manifestBytes,
+		childBytesByIndex,
+	});
+	assert.equal(validated.entryCount, 205);
+	const altered = new Map(childBytesByIndex);
+	altered.set(0, Buffer.concat([altered.get(0), Buffer.from(' ') ]));
+	assert.throws(() => validateEg2ParentBatchPlanV1({
+		parentBytes: fixture.parentBytes, expectedParentSha256: fixture.parentSha256,
+		sourceManifestBytes: fixture.manifestBytes, childBytesByIndex: altered,
+	}), /CHILD/);
+});
+
+test('5,000-row parent creates exactly fifty fixed-size children while 4,994 remains representable', () => {
+	const full = parentFixture(5000);
+	assert.equal(full.parent.entryCount, 5000);
+	assert.equal(full.childManifests.length, 50);
+	assert.ok(full.childManifests.every((child) => child.entryCount === 100));
+	const reduced = parentFixture(4994);
+	assert.equal(reduced.parent.entryCount, 4994);
+	assert.equal(reduced.childManifests.length, 50);
+	assert.equal(reduced.childManifests.at(-1).entryCount, 94);
+});
+
+test('audit cohort keeps refused rows separate and is fenced to its workspace revision', () => {
+	const rows = Array.from({ length: 10 }, (_, i) => ({
+		id: `chunk-${String(i).padStart(4, '0')}`, relativePath: `src/${i}.ts`,
+		chunkContentHash: shaOf(Buffer.from(`chunk-${i}`)), inputSha256: shaOf(Buffer.from(`input-${i}`)),
+	}));
+	const fullBytes = Buffer.from(`${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+	const fullSha = shaOf(fullBytes);
+	const qualifiedRows = rows.slice(0, 9);
+	const qualifiedBytes = Buffer.from(`${qualifiedRows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+	const auditBytes = Buffer.from(JSON.stringify({
+		schema: 'atlas.eg2-binding-derived-provenance-audit.v1', manifestSha256: `sha256:${fullSha}`,
+		workspaceRevision: `sha256:${'a'.repeat(64)}`, checkedRows: 10, exactBindingDerivedProofs: 9,
+		refusedRows: 1, duplicateBindingRows: 0, sampleRefused: [{ id: rows[9].id, reasons: ['SOURCE_FILE_DIGEST_MISMATCH'] }],
+	}));
+	const result = validateEg2ProvenanceCohortV1({
+		fullManifestBytes: fullBytes, auditBytes, expectedFullManifestSha256: fullSha,
+		expectedAuditSha256: shaOf(auditBytes), workspaceRevision: `sha256:${'a'.repeat(64)}`,
+		qualifiedManifestBytes: qualifiedBytes, expectedQualifiedManifestSha256: shaOf(qualifiedBytes),
+	});
+	assert.equal(result.qualifiedRows, 9);
+	assert.equal(result.refusedRows, 1);
+	assert.throws(() => validateEg2ProvenanceCohortV1({
+		fullManifestBytes: fullBytes, auditBytes, expectedFullManifestSha256: fullSha,
+		expectedAuditSha256: shaOf(auditBytes), workspaceRevision: `sha256:${'f'.repeat(64)}`,
+		qualifiedManifestBytes: qualifiedBytes, expectedQualifiedManifestSha256: shaOf(qualifiedBytes),
+	}), /NOT_EXACT_OR_CURRENT/);
+});
+
+test('bulk child apply requires exact parent grant scope and accepted matching canary', () => {
+	const fixture = parentFixture();
+	assert.throws(() => assert100RowApplyCohortV1({ limit: 5000, manifestEntryCount: 5000 }), /MUST_BE_100/);
+	assert.throws(() => assertEg2ParentGrantSourceCoverageV1({
+		grant: { status: 'GRANTED', permittedSourceRefs: ['src/0000.ts'] }, entries: fixture.rows,
+	}), /DOES_NOT_COVER/);
+	const canaryRun = {
+		bytes: Buffer.from('accepted 100-row canary'), mode: 'APPLY', insertedRows: 100,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+		workspaceRevision: fixture.parent.workspaceRevision, parentManifestSha256: fixture.parentSha256, childIndex: 0,
+	};
+	const result = assertEg2ParentBatchApplyV1({
+		parent: fixture.parent, expectedParentSha256: fixture.parentSha256,
+		taskId: fixture.parent.taskId, workspaceRevision: fixture.parent.workspaceRevision,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+		childIndex: 0,
+	});
+	assert.equal(result.child.entryCount, 100);
+	assert.doesNotThrow(() => assertEg2ParentGrantSourceCoverageV1({
+		grant: { status: 'GRANTED', permittedSourceRefs: fixture.rows.map((row) => row.relativePath) }, entries: fixture.rows,
+	}));
+	assert.throws(() => assertEg2ParentBatchApplyV1({
+		parent: fixture.parent, expectedParentSha256: fixture.parentSha256,
+		taskId: fixture.parent.taskId, workspaceRevision: fixture.parent.workspaceRevision,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+		childIndex: 1,
+	}), /ACCEPTED_MATCHING_100_ROW_CANARY/);
+	assert.doesNotThrow(() => assertEg2ParentBatchApplyV1({
+		parent: fixture.parent, expectedParentSha256: fixture.parentSha256,
+		taskId: fixture.parent.taskId, workspaceRevision: fixture.parent.workspaceRevision,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+		childIndex: 1, canaryRun,
+		canaryAcceptance: { schema: 'atlas.eg2-gpu-run-acceptance.v1', status: 'ACCEPTED', runSha256: shaOf(canaryRun.bytes) },
+	}));
+});
+
+test('4,994-row parent binds the exact 94-row final child and rejects partial intermediate or standalone apply', () => {
+	const fixture = parentFixture(4994);
+	const child = fixture.childManifests.at(-1);
+	assert.equal(child.entryCount, 94);
+	assert.deepEqual(assertEg2ParentChildBatchLimitV1({
+		limit: 94, manifestEntryCount: 94, childEntryCount: 94, parent: fixture.parent, child,
+		childManifestBytes: child.bytes, sourceEntries: fixture.rows,
+	}), { limit: 94, manifestEntryCount: 94, childEntryCount: 94, childIndex: 49, firstOrdinal: 4900, lastOrdinal: 4993 });
+	assert.throws(() => assertEg2ParentChildBatchLimitV1({
+		limit: 94, manifestEntryCount: 94, childEntryCount: 94, parent: fixture.parent,
+		child: { ...child, childIndex: 48, offset: 4800, firstOrdinal: 4800, lastOrdinal: 4893 },
+		childManifestBytes: child.bytes, sourceEntries: fixture.rows,
+	}), /PLAN_BINDING_MISMATCH/);
+	assert.throws(() => assertEg2ParentChildBatchLimitV1({
+		limit: 100, manifestEntryCount: 94, childEntryCount: 94, parent: fixture.parent, child,
+		childManifestBytes: child.bytes, sourceEntries: fixture.rows,
+	}), /CHILD_APPLY_SIZE_MISMATCH/);
+	assert.throws(() => assertEg2ParentChildBatchLimitV1({ limit: 94, manifestEntryCount: 94, childEntryCount: 94 }), /PLAN_BINDING_REQUIRED/);
+	assert.throws(() => assert100RowApplyCohortV1({ limit: 94, manifestEntryCount: 94,
+		checkpointPath: 'C:/repo/.tmp/review/eg2-checkpoints/short.json', requiredCheckpointPath: 'C:/repo/.tmp/review/eg2-checkpoints/canary.json' }), /MUST_BE_100/);
+	assert.throws(() => assertEg2ParentChildBatchLimitV1({ limit: 101, manifestEntryCount: 101, childEntryCount: 101,
+		parent: fixture.parent, child, childManifestBytes: child.bytes, sourceEntries: fixture.rows }), /CHILD_APPLY_SIZE_MISMATCH/);
+	assert.throws(() => assertEg2ParentChildBatchLimitV1({ limit: 0, manifestEntryCount: 0, childEntryCount: 0,
+		parent: fixture.parent, child, childManifestBytes: child.bytes, sourceEntries: fixture.rows }), /CHILD_APPLY_SIZE_MISMATCH/);
+});
+
+test('4,994-row parent can recover a committed final partial child before checkpoint persistence', () => {
+	const fixture = parentFixture(4994);
+	const child = fixture.childManifests.at(-1);
+	const entries = child.bytes.toString('utf8').trim().split('\n').map(JSON.parse);
+	const committedRows = entries.map((row) => ({ source_id: row.id, input_sha256: row.inputSha256,
+		representation_id: fixture.parent.representationId, model_revision: fixture.parent.modelRevision, vector_dim: 768 }));
+	const recovered = reconcileEg2ChildReadbackV1({ parentSha256: fixture.parentSha256, child, entries, committedRows,
+		checkpoint: null, representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision });
+	assert.equal(recovered.recoveredCommitBeforeCheckpoint, true);
+	assert.equal(recovered.checkpoint.verifiedRows, 94);
+	assert.equal(recovered.pending.length, 0);
+});
+
+test('parent child plan rejects an undersized intermediate shard during byte validation', () => {
+	const fixture = parentFixture(205);
+	const alteredParent = structuredClone(fixture.parent);
+	alteredParent.children[0].entryCount = 99;
+	const parentBytes = Buffer.from(`${JSON.stringify(alteredParent, null, 2)}\n`);
+	const childBytesByIndex = new Map(fixture.childManifests.map((entry) => [entry.childIndex, entry.bytes]));
+	assert.throws(() => validateEg2ParentBatchPlanV1({ parentBytes,
+		expectedParentSha256: shaOf(parentBytes), sourceManifestBytes: fixture.manifestBytes, childBytesByIndex }), /CHILD_IDENTITY_INVALID/);
+});
+
+test('parent resume reads every child row even when checkpoint claims progress', () => {
+	const entries = Array.from({ length: 100 }, (_, index) => ({ id: `chunk-${String(index).padStart(3, '0')}` }));
+	assert.equal(selectEg2ResumeEntriesV1({ entries, lastId: 'chunk-049', reconcileAll: true }).length, 100);
+	assert.deepEqual(selectEg2ResumeEntriesV1({ entries, lastId: 'chunk-049' }).map((entry) => entry.id),
+		entries.slice(50).map((entry) => entry.id));
+	assert.throws(() => selectEg2ResumeEntriesV1({ entries: null, lastId: '' }), /RESUME_SELECTION_INPUT_INVALID/);
+});
+
+test('child readback recovers commit before checkpoint, rejects checkpoint-ahead and stale inputs', () => {
+	const fixture = parentFixture(2);
+	const entries = fixture.childManifests[0].bytes.toString('utf8').trim().split('\n').map(JSON.parse);
+	const committedRows = entries.map((row) => ({
+		source_id: row.id, input_sha256: row.inputSha256,
+		representation_id: fixture.parent.representationId,
+		model_revision: fixture.parent.modelRevision, vector_dim: 768,
+	}));
+	const recovered = reconcileEg2ChildReadbackV1({
+		parentSha256: fixture.parentSha256, child: fixture.childManifests[0], entries,
+		committedRows, checkpoint: null,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+	});
+	assert.equal(recovered.recoveredCommitBeforeCheckpoint, true);
+	assert.equal(recovered.checkpoint.verifiedRows, 2);
+	assert.throws(() => reconcileEg2ChildReadbackV1({
+		parentSha256: fixture.parentSha256, child: fixture.childManifests[0], entries,
+		committedRows: committedRows.slice(0, 1), checkpoint: { ...recovered.checkpoint },
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+	}), /CHECKPOINT_AHEAD/);
+	assert.throws(() => reconcileEg2ChildReadbackV1({
+		parentSha256: fixture.parentSha256, child: fixture.childManifests[0], entries,
+		committedRows: [{ ...committedRows[0], input_sha256: '0'.repeat(64) }], checkpoint: null,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+	}), /IDENTITY_CONFLICT/);
+	const beforeCommit = reconcileEg2ChildReadbackV1({
+		parentSha256: fixture.parentSha256, child: fixture.childManifests[0], entries,
+		committedRows: [], checkpoint: null,
+		representationId: fixture.parent.representationId, modelRevision: fixture.parent.modelRevision,
+	});
+	assert.equal(beforeCommit.pending.length, 2);
+	assert.equal(beforeCommit.checkpoint, null);
+});
+
 test('execution profile must be checksum-pinned and contain only TensorRT-RTX node events', () => {
 	const profile = Buffer.from(JSON.stringify([
 		{ cat: 'Node', args: { provider: 'NvTensorRTRTXExecutionProvider' } },
@@ -230,6 +450,12 @@ test('adaptive token batches preserve order and respect context, batch, and padd
 		{ start: 0, end: 1, count: 1, maxEffectiveTokens: 8192, paddedTokens: 8192 },
 		{ start: 1, end: 2, count: 1, maxEffectiveTokens: 100, paddedTokens: 100 },
 	]);
+	const tail = planAdaptiveTokenBatchesV1(Array.from({ length: 94 }, (_, index) => 32 + (index % 7)), {
+		maxTokens: 512, maxBatch: 8, maxPaddedTokens: 4096,
+	});
+	assert.deepEqual(tail.map((batch) => batch.count), Array(11).fill(8).concat(6));
+	assert.equal(tail.at(-1).end, 94);
+	assert.equal(tail.reduce((sum, batch) => sum + batch.count, 0), 94, 'worker requests contain only real rows; no padding rows');
 	assert.throws(() => planAdaptiveTokenBatchesV1([9000], {
 		maxTokens: 8192, maxBatch: 8, maxPaddedTokens: 4096,
 	}), /ITEM_EXCEEDS_PADDED_BUDGET/);

@@ -280,7 +280,8 @@ async function main() {
   });
 
   try {
-    db = await createAtlasDuckDB();
+    // This batch writes prediction/run tables into its rebuildable DuckDB snapshot.
+    db = await createAtlasDuckDB({ readOnly: false });
     console.log(`✓ DuckDB instance created`);
 
     await attachCanonicalPostgres(db.connection);

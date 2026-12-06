@@ -40,7 +40,7 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 const SNAPSHOT_DIR = path.join(REPO_ROOT, '.tmp', 'atlas-vector-snapshots');
 const MANIFEST_PATH = path.join(SNAPSHOT_DIR, 'vector-snapshot-5k-768-manifest.json');
 const PARQUET_PATH = path.join(SNAPSHOT_DIR, 'vector-snapshot-5k-768.parquet');
-const SOURCE_COLUMN = 'embedding';
+const REPRESENTATION_ID = 'semantic_768';
 const EXPECTED_DIMENSION = 768;
 
 /** Verify working directory is project root */
@@ -74,7 +74,7 @@ async function main() {
   console.log(`🔨 Freezing ${limit}-packet vector snapshot (768-dim fixed variant)...`);
   console.log(`Working directory: ${process.cwd()}`);
   console.log(`Contract: ${EMBEDDINGGEMMA_FULL768_V1}`);
-  console.log(`Source column: atlas_packets.${SOURCE_COLUMN}`);
+  console.log(`Representation: ${REPRESENTATION_ID} (atlas_packets.embedding)`);
   console.log(`DuckDB output: ${path.relative(REPO_ROOT, PARQUET_PATH)}`);
   console.log(`Threads: ${process.env.ATLAS_DUCKDB_THREADS || 'auto'}`);
   console.log(`Memory limit: ${process.env.ATLAS_DUCKDB_MEMORY_LIMIT || '4GB'}`);
@@ -85,13 +85,13 @@ async function main() {
   let db: Awaited<ReturnType<typeof createAtlasDuckDB>> | null = null;
 
   try {
-    db = await createAtlasDuckDB({ databasePath: path.join(SNAPSHOT_DIR, 'atlas-vector-snapshot-5k-768.duckdb') });
+    db = await createAtlasDuckDB({ databasePath: path.join(SNAPSHOT_DIR, 'atlas-vector-snapshot-5k-768.duckdb'), readOnly: false });
     const pgAlias = await attachCanonicalPostgres(db.connection);
 
     const stats = await buildVectorSnapshot(db.connection, pgAlias, {
       limit,
       outputTable: 'vector_snapshot_packets_5k_768',
-      sourceColumn: SOURCE_COLUMN,
+      representationId: REPRESENTATION_ID,
       expectedDimension: EXPECTED_DIMENSION,
     });
 
@@ -137,7 +137,7 @@ async function main() {
 
     const manifest = {
       contract_version: EMBEDDINGGEMMA_FULL768_V1,
-      source_column: SOURCE_COLUMN,
+      representation_id: REPRESENTATION_ID,
       expected_dimension: EXPECTED_DIMENSION,
       generated_at: new Date().toISOString(),
       snapshot_kind: 'deterministic-5k-vector-freeze-768',

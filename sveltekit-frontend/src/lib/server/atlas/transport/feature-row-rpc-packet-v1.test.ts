@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { buildFeatureRowV1, type FeatureRowV1 } from '../ranking/feature-row-v1.js';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
+import { computeOrdinalMapChecksumV1, OrdinalMapGenerationV1, type TurboVecOrdinalBindingV1 } from '../../retrieval/turbovec-index-generation-v1.js';
+import { packSparseRoutingBuffer, sparseRoutingOrderedChecksumV1 } from '../tensors/sparse-routing-bit-packer-v1.js';
+import { loadAtlasNativeCoreAddon } from '../fsm/nes-fsm-native-runtime-v1.js';
 import {
 	bindFeatureRowRpcPacketToOrdinalMapV1,
 	buildFeatureRowRpcPacketV1,
 	decodeOrdinalBoundFeatureRowRpcPacketV1,
+	crosswalkSparseRoutingToFeatureRowsV1,
+	sortQualifiedSparseFeatureRowsV1,
 	decodeFeatureRowRpcPacketV1,
 	float32ToFloat16Bytes,
 	quantizeFloat32ToInt8,
@@ -95,6 +100,57 @@ describe('feature-row-rpc-packet-v1', () => {
 		expect(packet.presenceMaskBytes[crossEncoderBit >> 3] & (1 << (crossEncoderBit & 7))).toBe(0);
 		expect(decoded.tensor[pprBit]).toBe(0);
 		expect(decoded.verified).toBe(true);
+	});
+
+	it('crosswalks native radix order to feature rows while preserving missing masks', () => {
+		const rows = [makeRow('a', 0.7), { ...makeRow('b', 0.6), pprAffinity: null, crossEncoder: null }];
+		const packet = buildFeatureRowRpcPacketV1(rows);
+		const ordinalMap = materializeCandidateOrdinalMap({ candidateSnapshotRevision: 'snapshot-1', workspaceRevision: rows[0].workspaceRevision,
+			producerRevision: 'producer-1', candidates: rows.map((row) => ({ canonicalId: row.canonicalId, packetKey: row.packetKey,
+				sourceRef: row.sourceRef, treeNodeId: null, symbolVersionId: null, workspaceRevision: row.workspaceRevision,
+				sourceRevision: row.sourceRevision, graphRevision: row.graphRevision, semanticRevision: row.semanticRevision,
+				degradedIdentity: false, evidenceRefs: row.evidenceRefs, representationBindings: [] })) });
+		const sha = `sha256:${'a'.repeat(64)}`;
+		// The two generation owners can assign different ordinals to the same source.
+		const bindings: TurboVecOrdinalBindingV1[] = [...rows].reverse().map((row, candidateOrdinal) => ({ candidateOrdinal,
+			executorId: 'fixture', canonicalChunkId: row.canonicalId, sourceId: `source-${candidateOrdinal}`,
+			symbolVersionId: null, packetKey: row.packetKey, sourceRevision: row.sourceRevision, sourceRef: row.sourceRef,
+			contentHash: sha, inputSha256: sha, projectionPointId: null }));
+		const routingOrdinalMap = new OrdinalMapGenerationV1({ schema: 'atlas.turbovec-index-generation.v1', indexGenerationId: 'fixture',
+			workspaceRevision: rows[0].workspaceRevision, sourceManifestSha256: sha, representationId: 'fixture', representationRevision: 1,
+			modelRevision: 'fixture', dimensions: 768, distanceMetric: 'Cosine', encodingRecipeId: 'fixture', vectorCount: 2,
+			ordinalMapChecksum: computeOrdinalMapChecksumV1(bindings), vectorArtifactChecksum: sha, projectionManifestChecksum: sha,
+			canonicalAuthority: false }, bindings);
+		const indices = loadAtlasNativeCoreAddon().addon.radixSortSomCandidateIndicesV1(Uint16Array.from([1, 0]), Uint16Array.from([0, 0]), Uint32Array.from([0, 1]));
+		const routingOrdinals = [...indices].map((index) => bindings[index].candidateOrdinal);
+		const { buffer } = packSparseRoutingBuffer(routingOrdinals.map((ordinal) => ({ candidateId: bindings[ordinal].canonicalChunkId, sparseActive: true, shifter7: ordinal })));
+		const request = { packet, ordinalMap, routingBuffer: buffer, routingOrdinals, routingFence: routingOrdinalMap.fence, routingOrdinalMap,
+			expectedRoutingChecksum: sparseRoutingOrderedChecksumV1(buffer, routingOrdinals, routingOrdinalMap.fence) };
+		const result = crosswalkSparseRoutingToFeatureRowsV1(request);
+		expect(result.rows.map((row) => row.canonicalId)).toEqual([rows[0].canonicalId, rows[1].canonicalId]);
+		for (const row of result.rows) {
+			expect(row.featureOrdinal).toBe(ordinalMap.candidates.find((candidate) => candidate.canonicalId === row.canonicalId)?.candidateOrdinal);
+			expect(row.featureRowIndex).toBe(rows.findIndex((candidate) => candidate.canonicalId === row.canonicalId));
+		}
+		expect(result.rows.every((row) => row.routingOrdinal !== row.featureOrdinal)).toBe(true);
+		expect(result.presenceMaskBytes).toEqual(packet.presenceMaskBytes);
+		const sort = loadAtlasNativeCoreAddon().addon.radixSortSomCandidateIndicesV1;
+		const sorted = sortQualifiedSparseFeatureRowsV1({ ...request, clusters: Uint16Array.from([1, 0]),
+			somCells: Uint16Array.from([0, 0]), sort });
+		expect(sorted.rows.map((row) => row.canonicalId)).toEqual([rows[1].canonicalId, rows[0].canonicalId]);
+		expect([...sorted.reorderedOrdinals]).toEqual([...routingOrdinals].reverse());
+		// Row b has missing PPR and cross-encoder values. Its mask moves with it.
+		expect(sorted.presenceMaskBytes[0] & (1 << 5)).toBe(0);
+		expect(sorted.presenceMaskBytes[1] & 1).toBe(0);
+		expect(sorted.presenceMaskBytes[1] & (1 << 7)).not.toBe(0);
+		let calls = 0;
+		expect(() => sortQualifiedSparseFeatureRowsV1({ ...request, routingFence: { ...request.routingFence, workspaceRevision: 'stale' },
+			clusters: Uint16Array.from([1, 0]), somCells: Uint16Array.from([0, 0]), sort: () => { calls++; return Uint32Array.from([0, 1]); } })).toThrow();
+		expect(calls).toBe(0);
+		expect(() => sortQualifiedSparseFeatureRowsV1({ ...request, clusters: Uint16Array.from([1, 0]),
+			somCells: Uint16Array.from([0, 0]), sort: () => Uint32Array.from([0, 0]) })).toThrow(/PERMUTATION_INVALID/);
+		expect(() => crosswalkSparseRoutingToFeatureRowsV1({ ...request, routingOrdinals: [...routingOrdinals].reverse() })).toThrow(/CHECKSUM_MISMATCH/);
+		expect(() => crosswalkSparseRoutingToFeatureRowsV1({ ...request, routingFence: { ...request.routingFence, workspaceRevision: 'stale' } })).toThrow(/WORKSPACE_MISMATCH/);
 	});
 
 	it('refuses tensor-byte or MessagePack-metadata tampering', () => {
@@ -236,6 +292,19 @@ describe('feature-row-rpc-packet-v1', () => {
 		});
 		expect(() => bindFeatureRowRpcPacketToOrdinalMapV1(packet, changedMap))
 			.toThrow('FEATURE_ROW_RPC_CANDIDATE_NOT_BOUND_TO_ORDINAL_MAP');
+		const { schema: _schema, candidateOrdinal: _ordinal, candidateSnapshotRevision: _snapshot, ...candidate } = ordinalMap.candidates[0];
+		for (const revisions of [
+			{ graphRevision: 'stale-graph', semanticRevision: row.semanticRevision },
+			{ graphRevision: row.graphRevision, semanticRevision: 'stale-semantic' },
+			{ graphRevision: null, semanticRevision: row.semanticRevision },
+			{ graphRevision: row.graphRevision, semanticRevision: null },
+		]) {
+			const revisedMap = materializeCandidateOrdinalMap({ candidateSnapshotRevision: ordinalMap.candidateSnapshotRevision,
+				workspaceRevision: ordinalMap.workspaceRevision, producerRevision: 'ordinal-producer-r1',
+				candidates: [{ ...candidate, ...revisions }] });
+			expect(() => bindFeatureRowRpcPacketToOrdinalMapV1(packet, revisedMap))
+				.toThrow('FEATURE_ROW_RPC_CANDIDATE_NOT_BOUND_TO_ORDINAL_MAP');
+		}
 		expect(() => decodeOrdinalBoundFeatureRowRpcPacketV1({
 			packet,
 			binding: { ...binding, candidateOrdinals: [1] },

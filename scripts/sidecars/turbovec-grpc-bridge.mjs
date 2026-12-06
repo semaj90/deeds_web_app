@@ -44,6 +44,7 @@ const grpc        = sfRequire('@grpc/grpc-js');
 const protoLoader = sfRequire('@grpc/proto-loader');
 
 const PORT           = Number(process.env.PORT ?? 50062);
+const BIND_HOST      = process.env.TURBOVEC_GRPC_HOST ?? '127.0.0.1';
 const PYTHON_SIDECAR = (process.env.PYTHON_SIDECAR ?? 'http://127.0.0.1:8791').replace(/\/+$/, '');
 const ANN_PROTO_PATH = path.join(ROOT, 'proto', 'active', 'turbovec.proto');
 const GPU_PROTO_PATH = path.join(ROOT, 'proto', 'active', 'gpu_bridge.proto');
@@ -417,12 +418,12 @@ server.addService(legacySvcDef, {
   upsert,
 });
 
-server.bindAsync(`0.0.0.0:${PORT}`, grpc.ServerCredentials.createInsecure(), (err, port) => {
+server.bindAsync(`${BIND_HOST}:${PORT}`, grpc.ServerCredentials.createInsecure(), (err, port) => {
   if (err) {
     console.error('[bridge] bind failed:', err.message);
     process.exit(1);
   }
-  console.log(`[bridge] TurboVecService + GpuBridgeService listening on 0.0.0.0:${port}`);
+  console.log(`[bridge] TurboVecService + GpuBridgeService listening on ${BIND_HOST}:${port}`);
   console.log(`[bridge] python sidecar:    ${PYTHON_SIDECAR}`);
   console.log(`[bridge] addon cuda code:   ${addonCudaCode} (0=cpu, 1=cuda, 2=cuda+cudnn)`);
 });

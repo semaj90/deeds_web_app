@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
+import { types } from 'node:util';
 import { z } from 'zod';
+import { unpackQualifiedSparseRoutingV1 } from '../tensors/sparse-routing-bit-packer-v1.js';
+import { type OrdinalMapGenerationV1, type RevisionFenceV1 } from '../../retrieval/turbovec-index-generation-v1.js';
 import {
 	assertCandidateOrdinalMapIntegrityV1,
 	candidateOrdinalMapV1Schema,
@@ -103,6 +106,8 @@ export function bindFeatureRowRpcPacketToOrdinalMapV1(
 			|| candidate.sourceRef !== packet.sourceRefs[index]
 			|| candidate.sourceRevision !== packet.sourceRevisions[index]
 			|| candidate.workspaceRevision !== packet.workspaceRevision
+			|| candidate.graphRevision !== packet.graphRevision
+			|| candidate.semanticRevision !== packet.semanticRevision
 			|| candidate.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision) {
 			throw new Error('FEATURE_ROW_RPC_CANDIDATE_NOT_BOUND_TO_ORDINAL_MAP');
 		}
@@ -140,6 +145,77 @@ export function decodeOrdinalBoundFeatureRowRpcPacketV1(input: {
 		...decodeFeatureRowRpcPacketV1(packet),
 		candidateOrdinals: [...binding.candidateOrdinals],
 	};
+}
+
+/** Crosswalk routing order to feature-row order by verified source identity, never by ordinal equality. */
+export function crosswalkSparseRoutingToFeatureRowsV1(input: {
+	packet: FeatureRowRpcPacketV1;
+	ordinalMap: CandidateOrdinalMapV1;
+	routingBuffer: Uint8Array;
+	routingOrdinals: readonly number[];
+	routingFence: RevisionFenceV1;
+	routingOrdinalMap: OrdinalMapGenerationV1;
+	expectedRoutingChecksum: string;
+}) {
+	const binding = bindFeatureRowRpcPacketToOrdinalMapV1(input.packet, input.ordinalMap);
+	const decoded = decodeOrdinalBoundFeatureRowRpcPacketV1({ packet: input.packet, ordinalMap: input.ordinalMap, binding });
+	if (input.routingFence.workspaceRevision !== input.packet.workspaceRevision) throw new Error('ROUTING_FEATURE_WORKSPACE_MISMATCH');
+	const routing = unpackQualifiedSparseRoutingV1({ buffer: input.routingBuffer, ordinals: input.routingOrdinals,
+		fence: input.routingFence, ordinalMap: input.routingOrdinalMap, expectedOrderedChecksum: input.expectedRoutingChecksum });
+	if (routing.length !== input.packet.rows) throw new Error('ROUTING_FEATURE_ROW_COUNT_MISMATCH');
+	const candidateById = new Map(input.ordinalMap.candidates.map((candidate) => [candidate.canonicalId, candidate]));
+	const rowById = new Map(input.packet.canonicalIds.map((id, row) => [id, row]));
+	const rows = routing.map((entry) => {
+		const row = rowById.get(entry.candidateId);
+		const candidate = candidateById.get(entry.candidateId);
+		if (row === undefined || !candidate || candidate.degradedIdentity || !candidate.packetKey
+			|| candidate.packetKey !== entry.binding.packetKey || candidate.sourceRef !== entry.binding.sourceRef
+			|| candidate.sourceRevision !== entry.binding.sourceRevision
+			|| candidate.symbolVersionId !== entry.binding.symbolVersionId) throw new Error('ROUTING_FEATURE_IDENTITY_MISMATCH');
+		return { routingOrdinal: entry.binding.candidateOrdinal, featureOrdinal: binding.candidateOrdinals[row],
+			canonicalId: entry.candidateId, featureRowIndex: row, sparseActive: entry.sparseActive, shifter7: entry.shifter7 };
+	});
+	return { schema: 'atlas.sparse-routing-feature-crosswalk.v1' as const, rows, featurePacketChecksum: input.packet.checksumSha256,
+		featureOrdinalMapChecksum: binding.ordinalMapChecksum, routingOrdinalMapChecksum: input.routingFence.ordinalMapChecksum,
+		presenceMaskBytes: Uint8Array.from(decoded.presenceMaskBytes), canonicalAuthority: false as const, writesPerformed: false as const };
+}
+
+/** Run a bounded sort only after identity checks, then project feature masks into its order. */
+export function sortQualifiedSparseFeatureRowsV1(input: Parameters<typeof crosswalkSparseRoutingToFeatureRowsV1>[0] & {
+	clusters: Uint16Array;
+	somCells: Uint16Array;
+	sort: (clusters: Uint16Array, somCells: Uint16Array, ordinals: Uint32Array) => Uint32Array;
+}) {
+	const count = input.routingOrdinals.length;
+	if (!types.isUint16Array(input.clusters) || !types.isUint16Array(input.somCells)
+		|| input.clusters.length !== count || input.somCells.length !== count || count === 0) {
+		throw new Error('ROUTING_FEATURE_SORT_INPUT_INVALID');
+	}
+	// Validate fence, ordinals, identity, packet and masks before invoking native code.
+	const original = crosswalkSparseRoutingToFeatureRowsV1(input);
+	const ordinals = Uint32Array.from(input.routingOrdinals);
+	const permutation = input.sort(Uint16Array.from(input.clusters), Uint16Array.from(input.somCells), Uint32Array.from(ordinals));
+	if (!types.isUint32Array(permutation) || permutation.length !== count) throw new Error('ROUTING_FEATURE_SORT_RESULT_INVALID');
+	const seen = new Uint8Array(count);
+	for (const index of permutation) {
+		if (index >= count || seen[index]) throw new Error('ROUTING_FEATURE_SORT_PERMUTATION_INVALID');
+		seen[index] = 1;
+	}
+	const reorderedOrdinals = Uint32Array.from(permutation, (index) => ordinals[index]);
+	input.routingOrdinalMap.checkedGather(reorderedOrdinals, input.routingFence);
+	const rows = Array.from(permutation, (index) => original.rows[index]);
+	const cols = input.packet.cols;
+	const presenceMaskBytes = new Uint8Array(Math.ceil(count * cols / 8));
+	for (let row = 0; row < count; row++) {
+		for (let col = 0; col < cols; col++) {
+			const sourceBit = rows[row].featureRowIndex * cols + col;
+			if (original.presenceMaskBytes[sourceBit >> 3] & (1 << (sourceBit & 7))) {
+				const targetBit = row * cols + col;
+				presenceMaskBytes[targetBit >> 3] |= 1 << (targetBit & 7);
+			}
+		}
+	}
+	return { ...original, rows, reorderedOrdinals, presenceMaskBytes };
 }
 
 function sha256(value: string): string {
@@ -298,7 +374,7 @@ export function decodeFeatureRowRpcPacketV1(packet: FeatureRowRpcPacketV1): {
 	const expectedMetadata = metadataFor(packet);
 	const decodedMetadata = decodeMessagePackPayload<Record<string, unknown>>(packet.messagePackEnvelope);
 	if (
-		!decodedMetadata.verified ||
+		decodedMetadata.verified !== true ||
 		packet.messagePackEnvelope.byteLength !== packet.messagePackEnvelope.payloadBytes.byteLength ||
 		JSON.stringify(decodedMetadata.data) !== JSON.stringify(expectedMetadata)
 	) throw new Error('FEATURE_ROW_RPC_PACKET_METADATA_MISMATCH');

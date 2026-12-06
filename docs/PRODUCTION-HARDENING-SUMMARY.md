@@ -1,7 +1,7 @@
 # Production Hardening Summary: Docker Recovery Complete ✅
 
-**Date**: June 28, 2026 (Session 89 Continuation)  
-**Status**: Layer 1 + 2 Infrastructure Restored & Documented  
+**Date**: June 28, 2026 (Session 89 Continuation)
+**Status**: Layer 1 + 2 Infrastructure Restored & Documented
 **Next**: Layer 3 (Gemma4 synthesis) + Langfuse (optional observability)
 
 ---
@@ -42,16 +42,16 @@
 **Three-Layer Model Documented**:
 1. **Layer 1** (Data Pipeline) — Deterministic, no LLM
    - Raw files → Parse → LangExtract → Canonical Packet → Postgres
-   
+
 2. **Layer 2** (Semantic Pipeline) — Deterministic, no LLM
    - Packet → embeddinggemma → Qdrant → Topology → Neo4j/Redis
-   
+
 3. **Layer 3** (Synthesis) — LLM context-aware
    - Query → Redis/Qdrant → Packet assembly → Gemma4 → Summary
 
 **Key Schemas Created**:
 - `packet-canonical.ts` — Zod schema for all packet stages
-- `dimension-policy.md` — 384-dim embeddinggemma truth + SOM 20×20
+- `dimension-policy.md` — 768 embeddinggemma2 -dim embeddinggemma truth + SOM 20×20
 - `PRODUCTION-HARDENING-CLAUDE-PROMPT.md` — Reproducible recovery blueprint
 
 ### ✅ Phase 4: Production-Hardening Framework
@@ -127,14 +127,14 @@ Independent layers execute in parallel. Summary (Layer 3) waits for embeddings (
 
 ## Key Decisions
 
-### Embedding Dimension: 384 (Not 768, Not 512)
+### Embedding Dimension: 768 (Not 384)
 
-- **embeddinggemma** outputs 384-dim vectors
+- **embeddinggemma2** outputs 768-dim vectors
 - **Normalized** (L2-norm on unit hypersphere)
 - **Deterministic** (same input = same vector)
-- **All Qdrant collections use 384-dim**
+- **All Qdrant collections use 768-dim**
 
-### AE Compression (384→64) is Optional & Future
+### AE Compression (768→64) is Optional & Future
 
 - **DO NOT use for search** (only for memory optimization)
 - **DO NOT train yet** (current AE is untrained, useless)
@@ -301,11 +301,11 @@ VERIFIED:
 
 ---
 
-**Status**: Ready for Layer 1 full rebuild (40K summaries)  
-**Blocker**: Extract results table missing (implement schema + backfill)  
+**Status**: Ready for Layer 1 full rebuild (40K summaries)
+**Blocker**: Extract results table missing (implement schema + backfill)
 **Next Session**: Wire Layer 3 (Gemma4) + Langfuse (optional observability)
 
 ---
 
-**Claude Code Authority**  
+**Claude Code Authority**
 **June 28, 2026 — Session 89 Production Hardening Complete**

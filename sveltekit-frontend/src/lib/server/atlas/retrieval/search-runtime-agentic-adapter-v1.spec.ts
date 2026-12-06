@@ -12,7 +12,7 @@ const graphRevision = `sha256:${'e'.repeat(64)}`;
 const sourceBytes = new TextEncoder().encode('export function originalEvidence() { return 7; }\n');
 const sourceRevision = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
 
-function fixture(options: { graphRevision?: string | null; dense?: boolean } = {}) {
+function fixture(options: { graphRevision?: string | null; dense?: boolean; resultRepresentationId?: string } = {}) {
 	const pinnedGraphRevision = options.graphRevision === undefined ? graphRevision : options.graphRevision;
 	const ordinalMap = materializeCandidateOrdinalMap({
 		candidateSnapshotRevision,
@@ -52,8 +52,8 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean } = {
 			source_ref: 'src/original.ts',
 			source_revision: sourceRevision,
 			workspace_revision: workspaceRevision,
-			representation_id: 'semantic_768',
-			representation_revision: 1,
+			representation_id: options.resultRepresentationId ?? 'semantic_768',
+			representation_revision: options.dense ? 7 : 1,
 			...(options.dense ? { dense: { embedding_native_dimension: 768, embedding_lane: 'dense_768', score: 0.99 } } : {}),
 			lexical: { name: 'lexical', score: 0.9, matched_terms: ['originalEvidence'], query_coverage: 1, confidence: 1 },
 			fusion_score: 0.02,
@@ -150,6 +150,36 @@ describe('SearchRuntime agentic adapter v1', () => {
 		expect(result.hits).toHaveLength(0);
 		expect(result.qualifiedLanes).toEqual([]);
 		expect(result.degradedLanes).toContain('eg2');
+	});
+
+	it('qualifies dense hits against the registered executable EG2 query representation', async () => {
+		const representationId = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+		const f = fixture({ dense: true, resultRepresentationId: representationId });
+		const adapter = createSearchRuntimeAgenticAdapterV1({
+			taskScope: f.taskScope,
+			grantProvider: f.grantProvider,
+			ordinalMap: f.ordinalMap,
+			sourceFetchPort: f.sourceFetchPort,
+			representationRevision,
+			searchRuntimeRepresentationRevision: 7,
+			searchRuntimeRepresentationId: representationId,
+			embeddingModelId: 'google/embeddinggemma-2',
+			embeddingModelRevision: 'eg2-trt-rtx-v1',
+			graphRevision,
+			searchRuntime: { search: f.search },
+		});
+		const result = await adapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601',
+			query: 'originalEvidence',
+			limit: 5,
+			workspaceRevision,
+			representationId: 'semantic_768',
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		});
+
+		expect(result.qualifiedLanes).toContain('eg2');
+		expect(result.hits[0]?.lanes).toContain('eg2');
+		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId }), expect.anything());
 	});
 
 	it('preserves SearchRuntime fusion rank and only emits independently read-back authorized spans', async () => {

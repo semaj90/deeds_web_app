@@ -1459,6 +1459,20 @@
       "reason": "Defines canonical feature concepts, namespace-qualified source identities, revisioned reviewed crosswalks, labels, constraints, and current-decision views. PG18 read-only inspection found these four relations absent. Not applied; contains no seed/upsert data. Rehearse on disposable PostgreSQL 18 and obtain operator authorization before any live apply.",
       "appliedBy": "none",
       "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20260419_chunk_index_summary_mirror.sql",
+      "status": "active_candidate",
+      "reason": "Registered for reconciliation. Read-only PG18 readback confirms the qdrant unique index and supporting columns, but codebase_chunk_index_summary_hnsw is absent; the full SQL file is therefore not proven applied and must not be marked applied.",
+      "appliedBy": "not-applied; partial live catalog evidence only",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261206_eg2_language_and_multicolumn_indexes_v1.sql",
+      "status": "applied",
+      "reason": "Additive language column + multi-column indexes on codebase_chunk_eg2_embeddings, plus multi-column (language, relative_path, file_content_hash) and ParadeDB USING bm25 index on codebase_chunk_index. Operator-requested in chat.",
+      "appliedBy": "applied 2026-12-06 to legal_ai_db (autocommit CONCURRENTLY). Readback: 16,246 language rows backfilled; all 4 indexes indisvalid=true, indisready=true.",
+      "requiresJournalEntry": false
     }
   ]
 }

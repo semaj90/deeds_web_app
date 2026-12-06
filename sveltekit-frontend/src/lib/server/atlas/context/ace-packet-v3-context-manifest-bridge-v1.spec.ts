@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { buildAcePacketV3 } from '../../../../../../packages/parent-atlas/src/core/ace-packet-v3.js';
 import { bridgeAcePacketsToContextManifestV1 } from './ace-packet-v3-context-manifest-bridge-v1.js';
+import { ContextManifestV2Schema } from '../graph/context-manifest-v2.js';
 
 const sha = (c: string) => `sha256:${c.repeat(64)}`;
 const sec = (data: unknown, status = 'CURRENT', revision: string | null = 'r1') => ({ status, revision, evidence_refs: [], data });
 
-interface PacketOpts { semantic?: string; topology?: string; rep?: string | null; graph?: string | null; sourceRevision?: string; workspace?: string; key?: string }
+interface PacketOpts { semantic?: string; topology?: string; rep?: string | null; graph?: string | null; sourceRevision?: string; workspace?: string; key?: string; sourceRef?: string }
 
 function packet(i: number, opts: PacketOpts = {}) {
   const key = opts.key ?? `packet:${i}`;
-  const ref = `src/f${i}.ts`;
+  const ref = opts.sourceRef ?? `src/f${i}.ts`;
   const srcRev = opts.sourceRevision ?? `src-r${i}`;
   const semanticStatus = opts.semantic ?? 'HINT';
   const topoStatus = opts.topology ?? 'HINT';
@@ -77,6 +78,28 @@ describe('ACE3-06A packet -> context manifest bridge', () => {
     const a = bridgeAcePacketsToContextManifestV1(base());
     const b = bridgeAcePacketsToContextManifestV1(base({ selectedOrdinals: [0, 2], packets: [packet(0), packet(2)] }));
     expect(a.receipt.selectedPacketSetChecksum).not.toBe(b.receipt.selectedPacketSetChecksum);
+  });
+  it('binds every selected sourceRef to its exact source revision in ContextManifestV2', () => {
+    const result = bridgeAcePacketsToContextManifestV1(base());
+    expect(result.admission.manifest.identityInput.sourceRevisionBindings).toEqual([
+      { sourceRef: 'src/f0.ts', sourceRevision: 'src-r0' },
+      { sourceRef: 'src/f1.ts', sourceRevision: 'src-r1' },
+    ]);
+    expect(result.admission.manifest.identityInput.sourceRevisionBindingsChecksum).toMatch(/^[a-f0-9]{64}$/);
+  });
+  it('rejects one sourceRef bound to conflicting source revisions', () => {
+    const rows = { ...snapshot, rows: [row(0), row(1, { sourceRef: null })] };
+    expect(() => bridgeAcePacketsToContextManifestV1(base({
+      featureAdmission: { status: 'ADMITTED', snapshot: rows },
+      packets: [packet(0), packet(1, { sourceRef: 'src/f0.ts' })],
+    }))).toThrow('ACE_MANIFEST_SOURCE_REF_REVISION_CONFLICT:src/f0.ts');
+  });
+  it('rejects a tampered source revision mapping checksum', () => {
+    const manifest = bridgeAcePacketsToContextManifestV1(base()).admission.manifest;
+    expect(() => ContextManifestV2Schema.parse({
+      ...manifest,
+      identityInput: { ...manifest.identityInput, sourceRevisionBindingsChecksum: '0'.repeat(64) },
+    })).toThrow('SOURCE_REVISION_BINDINGS_CHECKSUM_MISMATCH');
   });
   it('rejects tampered packet checksum', () => {
     const p = JSON.parse(JSON.stringify(packet(0)));

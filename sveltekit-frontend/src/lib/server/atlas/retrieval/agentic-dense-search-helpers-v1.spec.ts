@@ -76,4 +76,41 @@ describe('agentic-dense-search-helpers-v1', () => {
 			tools.search_dense({ ...budget, authorized: false }, 'fuseRrf', 'eg2_768'),
 		).rejects.toThrow('AGENTIC_SEARCH_UNAUTHORIZED');
 	});
+
+	it('bounds dense backend calls and propagates timeout and cancellation', async () => {
+		let backendSignal: AbortSignal | undefined;
+		let backendCalls = 0;
+		const tools = createAgenticDenseSearchToolsetV1({
+			lookupSymbol: async () => [], searchLexicalAst: async () => [],
+			searchDenseBackend: async (_query, _representation, _limit, signal) => {
+				backendCalls++;
+				backendSignal = signal;
+				return new Promise(() => {});
+			},
+			scoreHamming: async () => [], expandGraphBounded: async () => [], rescoreExactTopK: async () => [],
+			readVerifiedSpan: async () => { throw new Error('unused'); },
+			synthesizeRecommendation: async () => ({ recommendation: '', citedRefs: [] }),
+		});
+		await expect(tools.search_dense({ ...budget, deadlineMs: 5 }, 'query', 'eg2_768')).rejects.toThrow('AGENTIC_SEARCH_TIMEOUT');
+		expect(backendSignal?.aborted).toBe(true);
+		const controller = new AbortController();
+		const pending = tools.search_dense(budget, 'query', 'eg2_768', controller.signal);
+		await Promise.resolve();
+		controller.abort();
+		await expect(pending).rejects.toThrow('AGENTIC_SEARCH_CANCELLED');
+		expect(backendSignal?.aborted).toBe(true);
+		await expect(tools.search_dense(budget, 'query', 'eg2_768', controller.signal)).rejects.toThrow('AGENTIC_SEARCH_CANCELLED');
+		expect(backendCalls).toBe(2);
+	});
+
+	it('rejects dense results beyond the authorized candidate limit', async () => {
+		const hit = { id: '1', sourceRef: 'a.ts', sourceRevision: 'sha256:' + 'a'.repeat(64), startByte: 0, endByte: 1, score: 0.5 };
+		const tools = createAgenticDenseSearchToolsetV1({
+			lookupSymbol: async () => [], searchLexicalAst: async () => [], searchDenseBackend: async () => [hit, hit],
+			scoreHamming: async () => [], expandGraphBounded: async () => [], rescoreExactTopK: async () => [],
+			readVerifiedSpan: async () => { throw new Error('unused'); },
+			synthesizeRecommendation: async () => ({ recommendation: '', citedRefs: [] }),
+		});
+		await expect(tools.search_dense({ ...budget, candidateLimit: 1 }, 'query', 'eg2_768')).rejects.toThrow('AGENTIC_DENSE_RESULT_LIMIT_EXCEEDED');
+	});
 });

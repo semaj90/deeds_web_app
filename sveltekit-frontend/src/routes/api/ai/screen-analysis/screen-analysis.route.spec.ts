@@ -2,18 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockDbExecute = vi.fn();
 const mockGetAuthorizedCase = vi.fn();
-const mockRedisSet = vi.fn().mockResolvedValue('OK');
 const mockGetActiveLocalVlmModel = vi.fn();
 const mockGetLlamaSessionDescriptor = vi.fn();
+const mockSearch = vi.fn();
 
 vi.mock('$lib/server/db/client.js', () => ({
 	db: { execute: (...args: unknown[]) => mockDbExecute(...args) },
 	pgRows: (res: unknown) => (Array.isArray(res) ? res : ((res as { rows?: unknown[] })?.rows ?? []))
 }));
 vi.mock('$lib/server/case-access.js', () => ({ getAuthorizedCase: (...args: unknown[]) => mockGetAuthorizedCase(...args) }));
-
-vi.mock('$lib/server/redis.js', () => ({
-	getRedis: () => ({ set: mockRedisSet })
+vi.mock('$lib/server/retrieval/search-runtime.js', () => ({
+	createSearchRuntime: () => ({ search: (...args: unknown[]) => mockSearch(...args) })
 }));
 
 vi.mock('$lib/server/ai/local-llama-provider.js', () => ({
@@ -29,10 +28,10 @@ describe('/api/ai/screen-analysis route contract', () => {
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		mockGetActiveLocalVlmModel.mockResolvedValue('ornith-1.5-9b');
+		mockGetActiveLocalVlmModel.mockResolvedValue('gemma4-test');
 		mockGetLlamaSessionDescriptor.mockResolvedValue({
 			healthy: true,
-			modelId: 'ornith-1.5-9b'
+			modelId: 'gemma4-test'
 		});
 		mockDbExecute.mockResolvedValue({
 			rows: [
@@ -47,13 +46,38 @@ describe('/api/ai/screen-analysis route contract', () => {
 			]
 		});
 		mockGetAuthorizedCase.mockResolvedValue({ id: '986b5214-1962-43b2-aff9-c132cdf21e69' });
+		mockSearch.mockResolvedValue({ packets: [] });
+	});
+
+	it('returns grounded proposal cards only for canonical, revision-pinned Parent Atlas hits', async () => {
+		mockSearch.mockResolvedValueOnce({ packets: [{
+			packetKey: 'packet-1', sourceRef: 'scripts/atlas/search.mts', identityStatus: 'canonical',
+			sourceRevision: `sha256:${'a'.repeat(64)}`, workspaceRevision: `sha256:${'b'.repeat(64)}`,
+			score: 0.7, title: 'Search pipeline'
+		}] });
+		globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+			const url = String(input);
+			if (url.endsWith('/health')) return new Response('{}', { status: 200 });
+			if (url.endsWith('/props')) return new Response(JSON.stringify({ modalities: { vision: false } }), { status: 200 });
+			return new Response(JSON.stringify({ model: 'gemma4-test', choices: [{ message: { content: 'Here is a grounded response.' } }] }), { status: 200 });
+		}) as unknown as typeof fetch;
+		const req = new Request('http://localhost/api/screen-analysis', {
+			method: 'POST', headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ mode: 'chat', message: 'Find the retrieval owner.', currentRoute: '/admin/atlas' })
+		});
+		const res = await POST({ request: req, locals: { user: { id: '10' } } } as never);
+		expect(res.status).toBe(200);
+		const body = await res.json();
+		expect(body.proposals).toHaveLength(1);
+		expect(body.proposals[0]).toMatchObject({ candidateId: 'packet-1', status: 'PROPOSAL_ONLY', executionAllowed: false });
+		expect(body.contextDescriptor).toMatchObject({ canonicalAuthority: false, authority: 'USER_VISIBLE_CONTEXT' });
 	});
 
 	afterEach(() => {
 		globalThis.fetch = originalFetch;
 	});
 
-	it('GET returns stable top-level keys even when Ornith probe throws', async () => {
+	it('GET returns stable top-level keys even when the model probe throws', async () => {
 		mockGetLlamaSessionDescriptor.mockRejectedValueOnce(new Error('probe failed'));
 		globalThis.fetch = vi.fn().mockRejectedValue(new Error('network down')) as unknown as typeof fetch;
 
@@ -104,7 +128,7 @@ describe('/api/ai/screen-analysis route contract', () => {
 		expect(mockDbExecute).not.toHaveBeenCalled();
 	});
 
-	it('POST sends multimodal image_url when :8090 vision projector is loaded, strips <think>, and writes ACE packet', async () => {
+	it('POST sends multimodal image_url when :8090 vision projector is loaded, strips <think>, and labels UI context noncanonical', async () => {
 		let capturedCompletionBody: Record<string, unknown> | null = null;
 		globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = String(input);
@@ -162,11 +186,12 @@ describe('/api/ai/screen-analysis route contract', () => {
 		expect(body.visionProjectorLoaded).toBe(true);
 		expect(body.answer).not.toContain('<think>');
 		expect(body.answer).toContain('custody affidavit exhibit');
-		expect(body.acePacket).toMatchObject({
+		expect(body.contextDescriptor).toMatchObject({
 			sourceRef: 'case:986b5214-1962-43b2-aff9-c132cdf21e69',
-			ConceptID: 'vlm_screen_reconnaissance'
+			authority: 'USER_VISIBLE_CONTEXT',
+			canonicalAuthority: false
 		});
-		expect(mockRedisSet).toHaveBeenCalledTimes(1);
+		expect(body).not.toHaveProperty('acePacket');
 
 		const messages = (capturedCompletionBody?.messages ?? []) as Array<{
 			role: string;

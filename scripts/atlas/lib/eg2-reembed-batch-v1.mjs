@@ -13,6 +13,46 @@ export function assert100RowApplyCohortV1({ limit, manifestEntryCount, checkpoin
 	return { limit, manifestEntryCount, checkpointPath };
 }
 
+/** A partial child is valid only as the exact digest-pinned final range of its immutable parent. */
+export function assertEg2ParentChildBatchLimitV1({ limit, manifestEntryCount, childEntryCount,
+	parent, child, childManifestBytes, sourceEntries }) {
+	if (!Number.isSafeInteger(childEntryCount) || childEntryCount < 1 || childEntryCount > 100 ||
+		manifestEntryCount !== childEntryCount || limit !== childEntryCount) {
+		throw new Error('EG2_PARENT_CHILD_APPLY_SIZE_MISMATCH');
+	}
+	if (!parent || parent.schema !== 'atlas.eg2-parent-batch-manifest.v1' || !Array.isArray(parent.children) ||
+		!child || !Number.isSafeInteger(child.childIndex) || !Buffer.isBuffer(childManifestBytes) || !Array.isArray(sourceEntries)) {
+		throw new Error('EG2_PARENT_CHILD_PLAN_BINDING_REQUIRED');
+	}
+	const index = child.childIndex;
+	const expectedOffset = index * 100;
+	const expectedCount = Math.min(100, parent.entryCount - expectedOffset);
+	const parentChild = parent.children[index];
+	if (index < 0 || index >= parent.children.length || !parentChild ||
+		(parentChild.entryCount < 100 && index !== parent.children.length - 1) ||
+		parentChild.offset !== expectedOffset || parentChild.firstOrdinal !== expectedOffset ||
+		parentChild.lastOrdinal !== expectedOffset + expectedCount - 1 || parentChild.entryCount !== expectedCount ||
+		child.manifestSha256 !== parentChild.manifestSha256 || child.offset !== parentChild.offset ||
+		child.firstOrdinal !== parentChild.firstOrdinal || child.lastOrdinal !== parentChild.lastOrdinal ||
+		child.entryCount !== parentChild.entryCount || childManifestBytes.length === 0 ||
+		sha256Hex(childManifestBytes) !== parentChild.manifestSha256 || sourceEntries.length !== parent.entryCount) {
+		throw new Error('EG2_PARENT_CHILD_PLAN_BINDING_MISMATCH');
+	}
+	const range = sourceEntries.slice(expectedOffset, expectedOffset + expectedCount);
+	if (range.length !== expectedCount || range[0]?.id !== parentChild.firstId || range.at(-1)?.id !== parentChild.lastId ||
+		childManifestBytes.toString('utf8') !== `${range.map((entry) => JSON.stringify(entry)).join('\n')}\n`) {
+		throw new Error('EG2_PARENT_CHILD_ORDINAL_RANGE_MISMATCH');
+	}
+	return { limit, manifestEntryCount, childEntryCount, childIndex: index,
+		firstOrdinal: expectedOffset, lastOrdinal: expectedOffset + expectedCount - 1 };
+}
+
+/** Parent-child resume always re-reads the full child; checkpoint IDs never skip canonical readback. */
+export function selectEg2ResumeEntriesV1({ entries, lastId, reconcileAll = false }) {
+	if (!Array.isArray(entries) || typeof lastId !== 'string') throw new Error('EG2_RESUME_SELECTION_INPUT_INVALID');
+	return reconcileAll ? [...entries] : entries.filter((entry) => entry.id > lastId);
+}
+
 export function parseManifestV1(bytes, { expectedSha256, limit }) {
 	if (!/^[a-f0-9]{64}$/i.test(String(expectedSha256 ?? ''))) {
 		throw new Error('EG2_MANIFEST_SHA256_REQUIRED');
@@ -51,6 +91,248 @@ export function parseManifestV1(bytes, { expectedSha256, limit }) {
 		if (entries.length < limit) entries.push(item);
 	}
 	return { manifestSha256, entries };
+}
+
+/** Rebuild the eligible manifest from an exact audit; refused rows remain attached as evidence. */
+export function validateEg2ProvenanceCohortV1({ fullManifestBytes, auditBytes, expectedFullManifestSha256,
+	expectedAuditSha256, workspaceRevision, qualifiedManifestBytes, expectedQualifiedManifestSha256 }) {
+	if (sha256Hex(auditBytes) !== String(expectedAuditSha256 ?? '').replace(/^sha256:/i, '').toLowerCase()) throw new Error('EG2_PROVENANCE_AUDIT_SHA256_MISMATCH');
+	const full = parseManifestV1(fullManifestBytes, { expectedSha256: expectedFullManifestSha256, limit: 5001 });
+	let audit;
+	try { audit = JSON.parse(Buffer.from(auditBytes).toString('utf8')); } catch { throw new Error('EG2_PROVENANCE_AUDIT_JSON_INVALID'); }
+	if (audit.schema !== 'atlas.eg2-binding-derived-provenance-audit.v1' ||
+		String(audit.manifestSha256).replace(/^sha256:/i, '').toLowerCase() !== full.manifestSha256 ||
+		audit.workspaceRevision !== workspaceRevision || audit.checkedRows !== full.entries.length ||
+		audit.exactBindingDerivedProofs + audit.refusedRows + audit.duplicateBindingRows !== audit.checkedRows ||
+		audit.duplicateBindingRows !== 0 || !Array.isArray(audit.sampleRefused) || audit.sampleRefused.length !== audit.refusedRows) {
+		throw new Error('EG2_PROVENANCE_AUDIT_NOT_EXACT_OR_CURRENT');
+	}
+	const refusedIds = new Set(audit.sampleRefused.map((row) => String(row.id)));
+	if (refusedIds.size !== audit.refusedRows || [...refusedIds].some((id) => !full.entries.some((entry) => entry.id === id))) {
+		throw new Error('EG2_PROVENANCE_REFUSED_ID_SET_INVALID');
+	}
+	const eligible = full.entries.filter((entry) => !refusedIds.has(entry.id));
+	const rebuiltBytes = Buffer.from(`${eligible.map((entry) => JSON.stringify(entry)).join('\n')}\n`, 'utf8');
+	if (eligible.length !== audit.exactBindingDerivedProofs || !Buffer.from(qualifiedManifestBytes).equals(rebuiltBytes) ||
+		sha256Hex(qualifiedManifestBytes) !== String(expectedQualifiedManifestSha256 ?? '').replace(/^sha256:/i, '').toLowerCase()) {
+		throw new Error('EG2_PROVENANCE_QUALIFIED_MANIFEST_MISMATCH');
+	}
+	return { fullManifestSha256: full.manifestSha256, auditSha256: sha256Hex(auditBytes), qualifiedManifestSha256: sha256Hex(qualifiedManifestBytes),
+		requestedRows: full.entries.length, qualifiedRows: eligible.length, refusedRows: audit.refusedRows,
+		refused: audit.sampleRefused };
+}
+
+const EG2_PARENT_CHILD_SIZE_V1 = 100;
+const SHA256_REVISION = /^sha256:[a-f0-9]{64}$/i;
+
+/** Build an immutable parent/child plan. It is a proposal until current source admission and task grant bind it. */
+export function buildEg2ParentBatchPlanV1({
+	manifestBytes,
+	expectedManifestSha256,
+	parentId,
+	taskId,
+	workspaceRevision,
+	sourceAdmissionReceiptSha256 = null,
+	provenanceAuditSha256 = null,
+	provenanceManifestSha256 = null,
+	refusedRowCount = 0,
+	representationId,
+	modelRevision,
+	compileReceiptSha256,
+	childSize = EG2_PARENT_CHILD_SIZE_V1,
+}) {
+	if (!Buffer.isBuffer(manifestBytes) && !(manifestBytes instanceof Uint8Array)) throw new Error('EG2_PARENT_MANIFEST_BYTES_REQUIRED');
+	const parsed = parseManifestV1(manifestBytes, { expectedSha256: expectedManifestSha256, limit: 5001 });
+	if (parsed.entries.length < 1 || parsed.entries.length > 5000) throw new Error('EG2_PARENT_ROW_COUNT_OUT_OF_RANGE');
+	if (childSize !== EG2_PARENT_CHILD_SIZE_V1) throw new Error('EG2_PARENT_CHILD_SIZE_MUST_BE_100');
+	if (!/^[a-f0-9-]{16,128}$/i.test(String(parentId ?? ''))) throw new Error('EG2_PARENT_ID_INVALID');
+	if (typeof taskId !== 'string' || !taskId.trim()) throw new Error('EG2_PARENT_TASK_ID_REQUIRED');
+	if (!SHA256_REVISION.test(String(workspaceRevision ?? ''))) throw new Error('EG2_PARENT_WORKSPACE_REVISION_INVALID');
+	if (sourceAdmissionReceiptSha256 !== null && !/^[a-f0-9]{64}$/i.test(sourceAdmissionReceiptSha256)) throw new Error('EG2_PARENT_ADMISSION_RECEIPT_SHA256_INVALID');
+	if (provenanceAuditSha256 !== null && !/^[a-f0-9]{64}$/i.test(provenanceAuditSha256)) throw new Error('EG2_PARENT_PROVENANCE_AUDIT_SHA256_INVALID');
+	if (provenanceManifestSha256 !== null && !/^[a-f0-9]{64}$/i.test(provenanceManifestSha256)) throw new Error('EG2_PARENT_PROVENANCE_MANIFEST_SHA256_INVALID');
+	if (!Number.isSafeInteger(refusedRowCount) || refusedRowCount < 0) throw new Error('EG2_PARENT_REFUSED_ROW_COUNT_INVALID');
+	if (typeof representationId !== 'string' || !representationId.trim() || typeof modelRevision !== 'string' || !modelRevision.trim()) {
+		throw new Error('EG2_PARENT_REPRESENTATION_IDENTITY_REQUIRED');
+	}
+	if (!/^[a-f0-9]{64}$/i.test(String(compileReceiptSha256 ?? ''))) throw new Error('EG2_PARENT_COMPILE_RECEIPT_SHA256_INVALID');
+	const childManifests = [];
+	for (let offset = 0, childIndex = 0; offset < parsed.entries.length; offset += childSize, childIndex += 1) {
+		const entries = parsed.entries.slice(offset, offset + childSize);
+		const childBytes = Buffer.from(`${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`, 'utf8');
+		childManifests.push({
+			childIndex,
+			offset,
+			firstOrdinal: offset,
+			lastOrdinal: offset + entries.length - 1,
+			entryCount: entries.length,
+			firstId: entries[0].id,
+			lastId: entries.at(-1).id,
+			path: `children/child-${String(childIndex).padStart(3, '0')}.ndjson`,
+			manifestSha256: sha256Hex(childBytes),
+			bytes: childBytes,
+		});
+	}
+	const body = {
+		schema: 'atlas.eg2-parent-batch-manifest.v1',
+		parentId,
+		status: sourceAdmissionReceiptSha256 ? 'CANDIDATE_REQUIRES_CURRENT_AUTHORITY' : 'PROPOSAL_ONLY',
+		createdAt: new Date().toISOString(),
+		taskId,
+		workspaceRevision,
+		sourceAdmissionReceiptSha256,
+		provenanceAuditSha256,
+		provenanceManifestSha256,
+		refusedRowCount,
+		sourceManifestSha256: `sha256:${parsed.manifestSha256}`,
+		compileReceiptSha256: String(compileReceiptSha256).toLowerCase(),
+		representationId,
+		modelRevision,
+		writeTarget: 'public.codebase_chunk_eg2_embeddings',
+		entryCount: parsed.entries.length,
+		childSize,
+		children: childManifests.map(({ bytes: _bytes, ...child }) => child),
+		canonicalAuthority: false,
+		writesPerformed: false,
+	};
+	return {
+		parent: body,
+		parentBytes: Buffer.from(`${JSON.stringify(body, null, 2)}\n`, 'utf8'),
+		parentSha256: sha256Hex(Buffer.from(`${JSON.stringify(body, null, 2)}\n`, 'utf8')),
+		childManifests,
+	};
+}
+
+/** Validate all parent and child bytes before a child can be associated with an apply request. */
+export function validateEg2ParentBatchPlanV1({ parentBytes, expectedParentSha256, sourceManifestBytes, childBytesByIndex }) {
+	if (!Buffer.isBuffer(parentBytes) && !(parentBytes instanceof Uint8Array)) throw new Error('EG2_PARENT_BYTES_REQUIRED');
+	if (sha256Hex(parentBytes) !== String(expectedParentSha256 ?? '').replace(/^sha256:/i, '').toLowerCase()) {
+		throw new Error('EG2_PARENT_SHA256_MISMATCH');
+	}
+	let parent;
+	try { parent = JSON.parse(Buffer.from(parentBytes).toString('utf8')); } catch { throw new Error('EG2_PARENT_JSON_INVALID'); }
+	if (parent?.schema !== 'atlas.eg2-parent-batch-manifest.v1' || parent.canonicalAuthority !== false || parent.writesPerformed !== false) {
+		throw new Error('EG2_PARENT_SCHEMA_OR_AUTHORITY_INVALID');
+	}
+	const sourceHash = sha256Hex(sourceManifestBytes);
+	if (parent.sourceManifestSha256 !== `sha256:${sourceHash}`) throw new Error('EG2_PARENT_SOURCE_MANIFEST_MISMATCH');
+	const source = parseManifestV1(sourceManifestBytes, { expectedSha256: sourceHash, limit: 5001 });
+	if (source.entries.length !== parent.entryCount || source.entries.length < 1 || source.entries.length > 5000 ||
+		parent.childSize !== EG2_PARENT_CHILD_SIZE_V1 || !Array.isArray(parent.children)) {
+		throw new Error('EG2_PARENT_COUNTS_INVALID');
+	}
+	if (parent.children.length !== Math.ceil(parent.entryCount / EG2_PARENT_CHILD_SIZE_V1) || childBytesByIndex.size !== parent.children.length) {
+		throw new Error('EG2_PARENT_CHILD_COVERAGE_INVALID');
+	}
+	for (let childIndex = 0; childIndex < parent.children.length; childIndex += 1) {
+		const child = parent.children[childIndex];
+		const offset = childIndex * EG2_PARENT_CHILD_SIZE_V1;
+		const expectedEntries = source.entries.slice(offset, offset + EG2_PARENT_CHILD_SIZE_V1);
+		const childBytes = childBytesByIndex.get(childIndex);
+		if (!childBytes || sha256Hex(childBytes) !== child.manifestSha256 || child.offset !== offset ||
+			child.childIndex !== childIndex || child.firstOrdinal !== offset ||
+			child.lastOrdinal !== offset + expectedEntries.length - 1 || child.entryCount !== expectedEntries.length ||
+			child.firstId !== expectedEntries[0]?.id || child.lastId !== expectedEntries.at(-1)?.id) {
+			throw new Error(`EG2_PARENT_CHILD_IDENTITY_INVALID:${childIndex}`);
+		}
+		const expectedBytes = Buffer.from(`${expectedEntries.map((entry) => JSON.stringify(entry)).join('\n')}\n`, 'utf8');
+		if (!Buffer.from(childBytes).equals(expectedBytes)) throw new Error(`EG2_PARENT_CHILD_CONTENT_MISMATCH:${childIndex}`);
+	}
+	return { parent, parentSha256: sha256Hex(parentBytes), sourceManifestSha256: sourceHash,
+		entryCount: source.entries.length, sourceEntries: source.entries };
+}
+
+/** Validate the explicit E7 bulk gate while leaving the exact-100 canary guard unchanged. */
+export function assertEg2ParentBatchApplyV1({ parent, expectedParentSha256, taskId, workspaceRevision,
+	representationId, modelRevision, childIndex, canaryAcceptance, canaryRun }) {
+	if (!parent || parent.schema !== 'atlas.eg2-parent-batch-manifest.v1' || parent.canonicalAuthority !== false || parent.writesPerformed !== false) {
+		throw new Error('EG2_PARENT_APPLY_PARENT_INVALID');
+	}
+	if (sha256Hex(Buffer.from(`${JSON.stringify(parent, null, 2)}\n`, 'utf8')) !== String(expectedParentSha256 ?? '').replace(/^sha256:/i, '').toLowerCase()) {
+		throw new Error('EG2_PARENT_APPLY_DIGEST_MISMATCH');
+	}
+	if (parent.status !== 'CANDIDATE_REQUIRES_CURRENT_AUTHORITY' || !SHA256_REVISION.test(parent.workspaceRevision) ||
+		!parent.sourceAdmissionReceiptSha256 || !/^[a-f0-9]{64}$/i.test(String(parent.provenanceAuditSha256 ?? '')) ||
+		!/^[a-f0-9]{64}$/i.test(String(parent.provenanceManifestSha256 ?? '')) || !Number.isSafeInteger(parent.refusedRowCount)) {
+		throw new Error('EG2_PARENT_CURRENT_ADMISSION_REQUIRED');
+	}
+	if (parent.taskId !== taskId || parent.workspaceRevision !== workspaceRevision) throw new Error('EG2_PARENT_TASK_OR_WORKSPACE_MISMATCH');
+	if (parent.representationId !== representationId || parent.modelRevision !== modelRevision) throw new Error('EG2_PARENT_REPRESENTATION_MISMATCH');
+	if (parent.entryCount < 1 || parent.entryCount > 5000 || parent.childSize !== 100 || !Array.isArray(parent.children)) {
+		throw new Error('EG2_PARENT_SIZE_OR_CHILD_PLAN_INVALID');
+	}
+	if (!Number.isSafeInteger(childIndex) || childIndex < 0 || childIndex >= parent.children.length) throw new Error('EG2_PARENT_CHILD_INDEX_INVALID');
+	const child = parent.children[childIndex];
+	const expectedOffset = childIndex * 100;
+	const expectedCount = Math.min(100, parent.entryCount - expectedOffset);
+	if (child.childIndex !== childIndex || child.offset !== expectedOffset || child.firstOrdinal !== expectedOffset ||
+		child.lastOrdinal !== expectedOffset + expectedCount - 1 || child.entryCount !== expectedCount ||
+		child.entryCount < 1 || child.entryCount > 100 || (child.entryCount < 100 && childIndex !== parent.children.length - 1)) {
+		throw new Error('EG2_PARENT_CHILD_DESCRIPTOR_INVALID');
+	}
+	if (childIndex === 0 && child.entryCount !== 100) throw new Error('EG2_PARENT_FIRST_CHILD_MUST_BE_100_ROW_CANARY');
+	if (childIndex > 0 && (!canaryAcceptance || canaryAcceptance.schema !== 'atlas.eg2-gpu-run-acceptance.v1' || canaryAcceptance.status !== 'ACCEPTED' ||
+		!canaryRun || canaryAcceptance.runSha256 !== sha256Hex(canaryRun.bytes) || canaryRun.mode !== 'APPLY' || canaryRun.insertedRows !== 100 ||
+		canaryRun.representationId !== representationId || canaryRun.modelRevision !== modelRevision || canaryRun.workspaceRevision !== workspaceRevision ||
+		canaryRun.parentManifestSha256 !== String(expectedParentSha256).replace(/^sha256:/i, '').toLowerCase() || canaryRun.childIndex !== 0)) {
+		throw new Error('EG2_PARENT_REQUIRES_ACCEPTED_MATCHING_100_ROW_CANARY');
+	}
+	return { parentSha256: String(expectedParentSha256).replace(/^sha256:/i, '').toLowerCase(), child, childIndex };
+}
+
+/** Existing task grants authorize exact source refs. Require full parent coverage before any child write. */
+export function assertEg2ParentGrantSourceCoverageV1({ grant, entries }) {
+	if (!grant || grant.status !== 'GRANTED' || !Array.isArray(grant.permittedSourceRefs) || !Array.isArray(entries) || entries.length < 1) {
+		throw new Error('EG2_PARENT_GRANT_SOURCE_SCOPE_INVALID');
+	}
+	const permitted = new Set(grant.permittedSourceRefs);
+	const required = new Set(entries.map((entry) => entry.relativePath));
+	if ([...required].some((sourceRef) => !permitted.has(sourceRef))) throw new Error('EG2_PARENT_GRANT_DOES_NOT_COVER_PARENT_COHORT');
+	return { requiredSourceCount: required.size, permittedSourceCount: permitted.size };
+}
+
+/** Reconcile committed PG rows with the immutable child before advancing its checkpoint. */
+export function reconcileEg2ChildReadbackV1({ parentSha256, child, entries, committedRows, checkpoint,
+	representationId, modelRevision }) {
+	const normalizedParent = String(parentSha256 ?? '').replace(/^sha256:/i, '').toLowerCase();
+	if (!/^[a-f0-9]{64}$/.test(normalizedParent) || !child?.manifestSha256 || !Array.isArray(entries) || entries.length !== child.entryCount) {
+		throw new Error('EG2_CHILD_RECONCILIATION_INPUT_INVALID');
+	}
+	if (checkpoint && (checkpoint.parentManifestSha256 !== normalizedParent || checkpoint.childManifestSha256 !== child.manifestSha256 ||
+		checkpoint.childIndex !== child.childIndex || checkpoint.status !== 'COMMITTED')) throw new Error('EG2_CHILD_CHECKPOINT_IDENTITY_MISMATCH');
+	const rows = new Map();
+	for (const row of committedRows ?? []) {
+		const id = String(row.source_id ?? row.id ?? '');
+		if (!id || rows.has(id)) throw new Error('EG2_CHILD_READBACK_DUPLICATE_OR_EMPTY_ID');
+		rows.set(id, row);
+	}
+	const pending = [];
+	let compatibleExisting = 0;
+	for (const entry of entries) {
+		const row = rows.get(entry.id);
+		if (!row) { pending.push(entry); continue; }
+		if (row.input_sha256 !== entry.inputSha256 || row.representation_id !== representationId ||
+			row.model_revision !== modelRevision || Number(row.vector_dim ?? 768) !== 768) {
+			throw new Error(`EG2_CHILD_READBACK_IDENTITY_CONFLICT:${entry.id}`);
+		}
+		compatibleExisting += 1;
+	}
+	for (const id of rows.keys()) if (!entries.some((entry) => entry.id === id)) throw new Error(`EG2_CHILD_READBACK_EXTRA_ID:${id}`);
+	if (checkpoint && pending.length > 0) throw new Error('EG2_CHILD_CHECKPOINT_AHEAD_OF_READBACK');
+	return {
+		compatibleExisting,
+		pending,
+		childCommitted: pending.length === 0,
+		recoveredCommitBeforeCheckpoint: !checkpoint && pending.length === 0,
+		checkpoint: pending.length === 0 ? {
+			parentManifestSha256: normalizedParent,
+			childManifestSha256: child.manifestSha256,
+			childIndex: child.childIndex,
+			lastId: child.lastId,
+			status: 'COMMITTED',
+			verifiedRows: compatibleExisting,
+		} : null,
+	};
 }
 
 export function validateManifestSourceRowV1(entry, row, formattedInputSha256) {
@@ -237,11 +519,17 @@ export function validateCheckpointV1(checkpoint, identity) {
 	if (checkpoint.manifestSha256 !== identity.manifestSha256 ||
 		checkpoint.representationId !== identity.representationId ||
 		checkpoint.modelRevision !== identity.modelRevision ||
+		(identity.parentManifestSha256 && checkpoint.parentManifestSha256 !== identity.parentManifestSha256) ||
+		(identity.childIndex !== undefined && checkpoint.childIndex !== identity.childIndex) ||
+		(identity.childManifestSha256 && checkpoint.childManifestSha256 !== identity.childManifestSha256) ||
+		(identity.parentManifestSha256 && checkpoint.status !== 'COMMITTED') ||
 		typeof checkpoint.lastId !== 'string') {
 		throw new Error('EG2_CHECKPOINT_IDENTITY_MISMATCH');
 	}
 	return {
 		lastId: checkpoint.lastId,
+		...(checkpoint.parentManifestSha256 ? { parentManifestSha256: checkpoint.parentManifestSha256 } : {}),
+		...(Number.isSafeInteger(checkpoint.childIndex) ? { childIndex: checkpoint.childIndex } : {}),
 		...(typeof checkpoint.gpuRunPath === 'string' ? { gpuRunPath: checkpoint.gpuRunPath } : {}),
 	};
 }

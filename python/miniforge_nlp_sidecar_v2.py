@@ -1402,11 +1402,20 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
             if normalized.get("byte_start") is not None
             and normalized.get("byte_end") is not None
         }
+        file_id_hex = hashlib.sha1(req.file_path.replace("\\", "/").encode("utf-8")).hexdigest()
         for template_chunk in legacy._svelte_template_chunks(req.source):
             key = (int(template_chunk.start), int(template_chunk.end), template_chunk.symbol)
             if key in existing_spans:
                 continue
+            chunk_seed = (
+                f"{req.file_path.replace(chr(92), '/')}|{template_chunk.kind}|"
+                f"{template_chunk.symbol or ''}|{int(template_chunk.start)}:{int(template_chunk.end)}"
+            )
+            chunk_id_hex = hashlib.sha1(chunk_seed.encode("utf-8")).hexdigest()
             raw_chunks.append({
+                "chunk_id": chunk_id_hex,
+                "node_id": chunk_id_hex,
+                "file_id": file_id_hex,
                 "node_type": template_chunk.kind,
                 "name": template_chunk.symbol,
                 "byte_start": int(template_chunk.start),

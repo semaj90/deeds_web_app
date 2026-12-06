@@ -41,7 +41,7 @@ async function main() {
 
   try {
     // Create or open DuckDB instance
-    db = await createAtlasDuckDB();
+    db = await createAtlasDuckDB({ readOnly: false });
     console.log(`✓ DuckDB instance created`);
 
     // Attach PostgreSQL

@@ -313,7 +313,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				// Sync to PostgreSQL codebase_chunk_index
 				try {
 					const { db } = await import('$lib/server/db/client.js');
-					const { codebaseChunkIndex } = await import('$lib/server/db/schema/search-analytics.js');
+					const { codebaseChunkIndex } = await import('$lib/server/db/schema-postgres.js');
 					
 					// Format vector as string literal for pgvector [v1,v2,...]
 					const vecLiteral = `[${vector.join(',')}]`;
@@ -325,7 +325,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 							symbol: `wiki:${entry.path}`,
 							kind: 'wiki-entry',
 							content: wikiText,
-							summary: entry.wiki.summary,
+							signature: entry.wiki.summary,
 							summaryEmbedding: vecLiteral as any,
 							metadata: {
 								path: resolve(ROOT, entry.path),
@@ -341,7 +341,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 							target: codebaseChunkIndex.qdrantId,
 							set: {
 								content: wikiText,
-								summary: entry.wiki.summary,
+								signature: entry.wiki.summary,
 								summaryEmbedding: vecLiteral as any,
 								metadata: {
 									path: resolve(ROOT, entry.path),

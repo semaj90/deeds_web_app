@@ -39,7 +39,7 @@ async function main() {
   let db;
 
   try {
-    db = await createAtlasDuckDB();
+    db = await createAtlasDuckDB({ readOnly: false });
     console.log(`✓ DuckDB instance created`);
 
     await attachCanonicalPostgres(db.connection);

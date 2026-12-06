@@ -344,9 +344,9 @@ canonical promotion is authorized.
 ## 14 — Offline learning / QLoRA boundary
 
 - [x] TRAIN-01 Define `VerifiedTrainingTupleEligibilityV1`. Evidence: `sveltekit-frontend/src/lib/server/atlas/neural/verified-training-tuple-eligibility-v1.ts` defines the revision-bound, offline-only tuple eligibility contract.
-- [x] TRAIN-02 Require successful execution/validation evidence before tuple admission. Evidence: the contract requires `executionReceiptChecksum`, `validationReceiptChecksum`, and both statuses to be `PROVEN`; focused tests cover eligible and rejected tuples.
+- [ ] TRAIN-02 Independently resolve successful execution/validation receipts before tuple admission. The tuple contract requires receipt checksums and `PROVEN` status fields, but those fields are caller assertions until the referenced receipts are independently read back and matched to the tuple. No production receipt resolver is wired to the training exporter.
 - [x] TRAIN-03 Bind query/source/packet/workspace/representation/model revisions. Evidence: the eligibility schema binds query/label checksums, sourceRef/sourceRevision, packetKey/workspaceRevision, representation, model, and adapter revisions.
-- [x] TRAIN-04 Split train/held-out data by source revision. Evidence: `sveltekit-frontend/src/lib/server/atlas/classification/xgboost-ranking-lineage-v1.ts` requires disjoint `trainSourceRevisions` and `heldOutSourceRevisions`; `xgboost-ranking-lineage-v1.spec.ts` proves both admission and overlap rejection.
+- [ ] TRAIN-04 Split all training partitions by verified source family. The xgboost ranking helper rejects direct source-revision overlap, and the OKF masked-span builder now keeps a single-repository `sourceRef` family stable across source revisions and joins byte-identical chunk families. Cross-repository aliases, shared distractor evidence, and full train/validation/test source-family readback are not yet integrated into the production exporter.
 - [x] TRAIN-05 Reject generated text as sole ground truth. Evidence: `generatedTextOnly` is structurally `false`, `groundTruthVerified` is structurally `true`, and the builder rejects either unsafe condition.
 - [x] TRAIN-06 Keep QLoRA/SFT offline and noncanonical. Evidence: the tuple contract requires `offlineOnly=true`, `onlineWeightMutationAllowed=false`, and `canonicalWritesAllowed=false`; existing QLoRA gate remains the downstream sufficiency/evaluation owner.
 - [x] TRAIN-07 Keep DPO downstream of proven SFT/evaluation. Evidence:
@@ -355,6 +355,13 @@ canonical promotion is authorized.
   focused tests keep the result offline, shadow-only, noncanonical, and non-promotional. No DPO
   training or model-state writes were performed.
 - [x] TRAIN-08 Prohibit online weight mutation in this change. Evidence: the training eligibility schema makes online mutation and canonical writes literal `false`; no training or weight-writing path is invoked.
+
+### Training dataset closure evidence (2026-12-05)
+
+- `scripts/atlas/build-okf-masked-span-dataset-v1.py --self-test`: `Ran 9 tests ... OK`. The added adversarial case proves that one `sourceRef` keeps the same component ID and split after its `sourceRevision` changes. `git diff --check -- scripts/atlas/build-okf-masked-span-dataset-v1.py`: exit 0. This is fixture proof for the local masked-span builder only.
+- Bounded local SSL-01 artifact: `.tmp/atlas/ssl-01-masked-reconstruction-v1-20261205/`. Input plan `.tmp/atlas/okf-root-chunk-plan-current-v2-20261205.json` passed `VALIDATED_PRE_ADMISSION` with 759/759 source and 12,206/12,206 chunk readbacks. The dataset contains 32 selected sources and 256 examples, split 215/3/38 (train/validation/test); independent audit reports 32 source-byte and 256 span readbacks, 26 source families, zero family overlap, and `PASS_BYTE_AND_SPLIT_AUDIT`. Dataset digest: `sha256:374eb2cdd9b37eb4e972ac233278c24d97d44d0598a3e65e389f31081101894d`; source bindings digest: `sha256:fd2abab323a09a694d6ba18d77aec32706277d33f9a0117148a80495ce40704e`. This remains `LOCAL_PRETEXT_PROPOSAL_ONLY`, `trainingAdmission:false`, with no reviewed labels and license status `NOT_RECORDED`; it is not an SFT or preference dataset.
+- Independent auditor tamper probe copied the artifact to `.tmp/atlas/ssl-01-masked-reconstruction-v1-20261205-tamper-probe/`, appended one byte to `examples.jsonl`, and returned `EXPECTED_REJECTION:EXAMPLES_CHECKSUM_MISMATCH`. The probe copy is intentionally retained as scratch evidence. The builder's source-family key is scoped to this single-repository plan; cross-repository aliases are not inferred.
+- `VerifiedTrainingTupleEligibilityV1` checksum validation does not verify receipt existence or truth by itself. The training tuple guard is not wired to an independent receipt readback or to the masked-span/export pipeline. No SFT, DPO, GRPO, DSPy/GEPA run, training artifact, database write, GPU execution, or upload occurred.
 
 ## 15 — Promotion and rollback
 

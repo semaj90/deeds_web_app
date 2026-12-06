@@ -42,8 +42,34 @@ async function archiveLargeFile(filePath, hash, size) {
   const baseName = path.basename(filePath);
   const hashPrefix = hash.replace('sha256:', '').substring(0, 8);
   const destPath = path.join(archiveDir, `${hashPrefix}_${baseName}`);
-  fs.copyFileSync(filePath, destPath);
-  fs.unlinkSync(filePath);
+
+  const digestFile = async (targetPath) => {
+    const digest = crypto.createHash('sha256');
+    for await (const chunk of fs.createReadStream(targetPath)) digest.update(chunk);
+    return digest.digest('hex');
+  };
+
+  const sourceDigest = await digestFile(filePath);
+  const sourceStat = fs.statSync(filePath);
+  if (sourceStat.size !== size) {
+    throw new Error(`ARCHIVE_SOURCE_SIZE_CHANGED: ${filePath}`);
+  }
+
+  if (fs.existsSync(destPath)) {
+    if ((await digestFile(destPath)) !== sourceDigest) {
+      throw new Error(`ARCHIVE_DESTINATION_CONFLICT: ${destPath}`);
+    }
+  } else {
+    // Keep the original source. Archive is a verified copy, never a move/delete.
+    fs.copyFileSync(filePath, destPath, fs.constants.COPYFILE_EXCL);
+  }
+
+  if ((await digestFile(destPath)) !== sourceDigest) {
+    throw new Error(`ARCHIVE_COPY_CHECKSUM_MISMATCH: ${destPath}`);
+  }
+  if (!fs.existsSync(filePath) || (await digestFile(filePath)) !== sourceDigest) {
+    throw new Error(`ARCHIVE_SOURCE_CHANGED_OR_MISSING: ${filePath}`);
+  }
   return destPath;
 }
 

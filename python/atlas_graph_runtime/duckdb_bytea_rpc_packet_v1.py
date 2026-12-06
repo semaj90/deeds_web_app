@@ -49,9 +49,36 @@ except ImportError:
 
 RPC_MAGIC = b"ARPC"
 RPC_VERSION = 1
+ALLOWED_EG2_REPRESENTATIONS_V1 = frozenset(
+    {
+        "semantic_768",
+        "semantic_768_eg2_trt_rtx_v1",
+        "embeddinggemma2-q8-challenger",
+        "eg2-text-512-v1",
+        "eg2-mrl-512-v1",
+        "eg2-mrl-256-v1",
+        "eg2-mrl-128-v1",
+        "latent_64",
+    }
+)
 FORBIDDEN_RUNTIME_KEYS = frozenset(
     {"hiddenthoughts", "chainofthought", "kv_cache", "kvcache", "hidden_state", "hiddenstate", "device_ptr"}
 )
+
+
+def validate_duckdb_representation_v1(representation_id: str | None) -> str:
+    """Require an explicit allowlisted representation ID; never infer or fall back to legacy 384D."""
+    rep = str(representation_id or "").strip()
+    if rep not in ALLOWED_EG2_REPRESENTATIONS_V1:
+        raise ValueError(f"DUCKDB_REPRESENTATION_NOT_ALLOWLISTED:{rep or 'EMPTY'}")
+    return rep
+
+
+def open_duckdb_readonly_v1(db_path: str | Path) -> Any:
+    """Open a file-backed DuckDB snapshot strictly in read-only mode."""
+    if not _HAS_DUCKDB or _duckdb is None:
+        raise RuntimeError("DUCKDB_UNAVAILABLE")
+    return _duckdb.connect(str(db_path), read_only=True)
 
 
 def _assert_no_forbidden_keys(obj: Any) -> None:

@@ -1,15 +1,156 @@
 {
   "schema": "atlas.postgres-fts-vs-pgsearch-bm25-comparison.v1",
-  "generatedAt": "2026-08-26T22:19:00.597Z",
+  "generatedAt": "2026-12-06T09:06:52.125Z",
   "readOnly": true,
   "databaseWrites": false,
+  "promotionEligible": false,
+  "isolation": "REPEATABLE READ READ ONLY",
+  "timingCaveat": "One FTS-first trial per query; plans execute a second read. Cache/order effects are uncontrolled, and tied scores have no deterministic tie-break.",
   "scopeNote": "NOT a Recall@K/NDCG/MRR benchmark -- no ground truth exists for this corpus. Measures result count, latency, and top-10 overlap only. Descriptive, not evaluative.",
   "perQueryResults": [
     {
       "query": "IngestionJobStatus",
       "postgresFts": {
         "resultCount": 10,
-        "latencyMs": 30.1,
+        "latencyMs": 108.16,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 4565.81,
+            "Total Cost": 4565.83,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 0.719,
+            "Actual Total Time": 0.722,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 220,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 4565.81,
+                "Total Cost": 4568.65,
+                "Plan Rows": 1139,
+                "Plan Width": 86,
+                "Actual Startup Time": 0.717,
+                "Actual Total Time": 0.719,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''ingestionjobstatus'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 220,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 371.58,
+                    "Total Cost": 4541.19,
+                    "Plan Rows": 1139,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.401,
+                    "Actual Total Time": 0.69,
+                    "Actual Rows": 27,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''ingestionjobstatus'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 27,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 220,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 371.29,
+                        "Plan Rows": 1139,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.326,
+                        "Actual Total Time": 0.326,
+                        "Actual Rows": 27,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''ingestionjobstatus'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 85,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.649,
+          "Triggers": [],
+          "Execution Time": 0.758
+        },
         "top3": [
           {
             "path": "src/lib/server/embedding/embedding-repository.ts",
@@ -27,30 +168,280 @@
       },
       "pgSearchBm25": {
         "resultCount": 10,
-        "latencyMs": 245.2,
+        "latencyMs": 190.95,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.37,
+            "Total Cost": 10.39,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 7.522,
+            "Actual Total Time": 7.55,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 159,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.37,
+                "Total Cost": 10.39,
+                "Plan Rows": 10,
+                "Plan Width": 86,
+                "Actual Startup Time": 7.519,
+                "Actual Total Time": 7.542,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 159,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.2,
+                    "Plan Rows": 10,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 3.601,
+                    "Actual Total Time": 7.149,
+                    "Actual Rows": 24,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 24,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"IngestionJobStatus\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 159,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 70,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 2.583,
+          "Triggers": [],
+          "Execution Time": 8.26
+        },
         "top3": [
           {
             "path": "src/lib/server/embedding/embedding-repository.ts",
-            "score": 16.17827606201172
+            "score": 17.821678161621094
+          },
+          {
+            "path": "sveltekit-frontend/src/lib/server/embedding/embedding-repository.ts",
+            "score": 17.71068000793457
           },
           {
             "path": "src/lib/server/embedding/embedding-repository.ts",
-            "score": 15.652374267578125
-          },
-          {
-            "path": "src/lib/server/embedding/ingestion-queue.ts",
-            "score": 14.630727767944336
+            "score": 17.235002517700195
           }
         ]
       },
-      "top10OverlapCount": 5,
-      "top10JaccardApprox": 0.333
+      "top10OverlapCount": 2,
+      "top10JaccardApprox": 0.111
     },
     {
       "query": "GpuConfig",
       "postgresFts": {
         "resultCount": 10,
-        "latencyMs": 2.23,
+        "latencyMs": 79.19,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 4565.81,
+            "Total Cost": 4565.83,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 1.398,
+            "Actual Total Time": 1.402,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 336,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 4565.81,
+                "Total Cost": 4568.65,
+                "Plan Rows": 1139,
+                "Plan Width": 86,
+                "Actual Startup Time": 1.394,
+                "Actual Total Time": 1.396,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''gpuconfig'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 336,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 371.58,
+                    "Total Cost": 4541.19,
+                    "Plan Rows": 1139,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.82,
+                    "Actual Total Time": 1.358,
+                    "Actual Rows": 51,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''gpuconfig'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 47,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 336,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 371.29,
+                        "Plan Rows": 1139,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.744,
+                        "Actual Total Time": 0.745,
+                        "Actual Rows": 51,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''gpuconfig'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 85,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 4.322,
+          "Triggers": [],
+          "Execution Time": 1.496
+        },
         "top3": [
           {
             "path": "src/lib/server/ai/types.ts",
@@ -67,72 +458,572 @@
         ]
       },
       "pgSearchBm25": {
-        "resultCount": 4,
-        "latencyMs": 42.44,
+        "resultCount": 10,
+        "latencyMs": 22.24,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.37,
+            "Total Cost": 10.39,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 4.38,
+            "Actual Total Time": 4.387,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 140,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.37,
+                "Total Cost": 10.39,
+                "Plan Rows": 10,
+                "Plan Width": 86,
+                "Actual Startup Time": 4.377,
+                "Actual Total Time": 4.382,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 140,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.2,
+                    "Plan Rows": 10,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 2.937,
+                    "Actual Total Time": 4.331,
+                    "Actual Rows": 22,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 22,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"GpuConfig\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 140,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 68,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 7.032,
+          "Triggers": [],
+          "Execution Time": 4.784
+        },
         "top3": [
           {
-            "path": "src/lib/server/ai/types.ts",
-            "score": 14.460679054260254
+            "path": "scripts/api-cleanup/reports/backup-2025-12-14T20-51-26-276Z/ollama/gpu-config/+server.ts",
+            "score": 15.509147644042969
           },
           {
             "path": "src/lib/server/ai/types.ts",
-            "score": 13.750042915344238
+            "score": 14.477042198181152
           },
           {
             "path": "src/lib/server/ai/types.ts",
-            "score": 13.750042915344238
+            "score": 13.834486961364746
           }
         ]
       },
       "top10OverlapCount": 4,
-      "top10JaccardApprox": 0.4
+      "top10JaccardApprox": 0.25
     },
     {
       "query": "SystemStatus",
       "postgresFts": {
         "resultCount": 10,
-        "latencyMs": 3.08,
+        "latencyMs": 284.73,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 4565.81,
+            "Total Cost": 4565.83,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 5.899,
+            "Actual Total Time": 5.903,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 2604,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 4565.81,
+                "Total Cost": 4568.65,
+                "Plan Rows": 1139,
+                "Plan Width": 86,
+                "Actual Startup Time": 5.897,
+                "Actual Total Time": 5.899,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''systemstatus'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 2604,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 371.58,
+                    "Total Cost": 4541.19,
+                    "Plan Rows": 1139,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.502,
+                    "Actual Total Time": 5.685,
+                    "Actual Rows": 500,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''systemstatus'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 484,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 2604,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 371.29,
+                        "Plan Rows": 1139,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.422,
+                        "Actual Total Time": 0.422,
+                        "Actual Rows": 500,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''systemstatus'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 85,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.715,
+          "Triggers": [],
+          "Execution Time": 5.932
+        },
         "top3": [
           {
             "path": "src/lib/types/global.ts",
             "score": 0.782608687877655
           },
           {
-            "path": "src/lib/types/global.ts",
-            "score": 0.7222222089767456
+            "path": "src/lib/types/ai.ts",
+            "score": 0.782608687877655
           },
           {
-            "path": "src/lib/types/global.ts",
-            "score": 0.6666666865348816
+            "path": "src/lib/types/yorha-interface.ts",
+            "score": 0.782608687877655
           }
         ]
       },
       "pgSearchBm25": {
         "resultCount": 10,
-        "latencyMs": 38.38,
+        "latencyMs": 35.59,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.37,
+            "Total Cost": 10.39,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 2.793,
+            "Actual Total Time": 2.796,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 317,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.37,
+                "Total Cost": 10.39,
+                "Plan Rows": 10,
+                "Plan Width": 86,
+                "Actual Startup Time": 2.791,
+                "Actual Total Time": 2.792,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 317,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.2,
+                    "Plan Rows": 10,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.436,
+                    "Actual Total Time": 2.641,
+                    "Actual Rows": 151,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 151,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"SystemStatus\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 317,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 70,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 1.684,
+          "Triggers": [],
+          "Execution Time": 2.969
+        },
         "top3": [
           {
-            "path": "src/lib/components/ai/EnhancedFileUpload.svelte",
-            "score": 11.812848091125488
+            "path": "scripts/api-cleanup/reports/backup-2025-12-14T20-51-26-276Z/v1/nats/+server.ts",
+            "score": 13.871030807495117
           },
           {
-            "path": "src/lib/components/yorha/_simulations/YoRHaSystemStatus.svelte",
-            "score": 11.2081880569458
+            "path": "sveltekit-frontend/src/lib/components/ai/EnhancedFileUpload.svelte",
+            "score": 13.85465145111084
           },
           {
-            "path": "src/lib/types/yorha-interface.ts",
-            "score": 11.201000213623047
+            "path": "sveltekit-frontend/src/lib/components/RAGSearchComponent.svelte",
+            "score": 13.33895492553711
           }
         ]
       },
-      "top10OverlapCount": 0,
-      "top10JaccardApprox": 0
+      "top10OverlapCount": 1,
+      "top10JaccardApprox": 0.053
     },
     {
       "query": "ErrorPatchLogInsert",
       "postgresFts": {
         "resultCount": 10,
-        "latencyMs": 2.25,
+        "latencyMs": 40.32,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 4565.81,
+            "Total Cost": 4565.83,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 0.874,
+            "Actual Total Time": 0.876,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 301,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 4565.81,
+                "Total Cost": 4568.65,
+                "Plan Rows": 1139,
+                "Plan Width": 86,
+                "Actual Startup Time": 0.873,
+                "Actual Total Time": 0.874,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''errorpatchloginsert'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 301,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 371.58,
+                    "Total Cost": 4541.19,
+                    "Plan Rows": 1139,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.427,
+                    "Actual Total Time": 0.852,
+                    "Actual Rows": 44,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''errorpatchloginsert'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 44,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 301,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 371.29,
+                        "Plan Rows": 1139,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.37,
+                        "Actual Total Time": 0.371,
+                        "Actual Rows": 44,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''errorpatchloginsert'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 85,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 1.278,
+          "Triggers": [],
+          "Execution Time": 0.905
+        },
         "top3": [
           {
             "path": "src/lib/server/db/schema-phase78.ts",
@@ -149,27 +1040,281 @@
         ]
       },
       "pgSearchBm25": {
-        "resultCount": 2,
-        "latencyMs": 34.06,
+        "resultCount": 7,
+        "latencyMs": 12.37,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.28,
+            "Total Cost": 10.3,
+            "Plan Rows": 8,
+            "Plan Width": 86,
+            "Actual Startup Time": 1.127,
+            "Actual Total Time": 1.137,
+            "Actual Rows": 7,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 110,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.28,
+                "Total Cost": 10.3,
+                "Plan Rows": 8,
+                "Plan Width": 86,
+                "Actual Startup Time": 1.124,
+                "Actual Total Time": 1.13,
+                "Actual Rows": 7,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "quicksort",
+                "Sort Space Used": 25,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 110,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.16,
+                    "Plan Rows": 8,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.505,
+                    "Actual Total Time": 1.102,
+                    "Actual Rows": 7,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 7,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"ErrorPatchLogInsert\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 110,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 70,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 2.325,
+          "Triggers": [],
+          "Execution Time": 1.419
+        },
         "top3": [
           {
             "path": "src/lib/server/db/schema-phase78.ts",
-            "score": 16.117652893066406
+            "score": 16.9364070892334
+          },
+          {
+            "path": "sveltekit-frontend/src/lib/server/db/schema-phase78.ts",
+            "score": 13.176056861877441
           },
           {
             "path": "src/lib/server/db/schema-phase78.ts",
-            "score": 11.566792488098145
+            "score": 12.268105506896973
           }
         ]
       },
       "top10OverlapCount": 2,
-      "top10JaccardApprox": 0.2
+      "top10JaccardApprox": 0.133
     },
     {
       "query": "extractLegalEntities",
       "postgresFts": {
-        "resultCount": 6,
-        "latencyMs": 2.06,
+        "resultCount": 10,
+        "latencyMs": 35.75,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 4565.81,
+            "Total Cost": 4565.83,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 1.257,
+            "Actual Total Time": 1.267,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 317,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 4565.81,
+                "Total Cost": 4568.65,
+                "Plan Rows": 1139,
+                "Plan Width": 86,
+                "Actual Startup Time": 1.255,
+                "Actual Total Time": 1.26,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''extractlegalent'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 317,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 371.58,
+                    "Total Cost": 4541.19,
+                    "Plan Rows": 1139,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.286,
+                    "Actual Total Time": 1.134,
+                    "Actual Rows": 48,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''extractlegalent'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 44,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 317,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 371.29,
+                        "Plan Rows": 1139,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.238,
+                        "Actual Total Time": 0.239,
+                        "Actual Rows": 48,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''extractlegalent'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 85,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 1.083,
+          "Triggers": [],
+          "Execution Time": 1.295
+        },
         "top3": [
           {
             "path": "src/lib/server/rag/tag-extractor.ts",
@@ -180,154 +1325,733 @@
             "score": 0.5454545617103577
           },
           {
-            "path": "src/lib/server/rag/tag-extractor.ts",
-            "score": 0.1666666716337204
+            "path": "scripts/api-cleanup/reports/backup-2025-12-14T20-51-26-276Z/t5-transformer/+server.ts",
+            "score": 0.2857142984867096
           }
         ]
       },
       "pgSearchBm25": {
-        "resultCount": 6,
-        "latencyMs": 48.71,
+        "resultCount": 10,
+        "latencyMs": 9.98,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.37,
+            "Total Cost": 10.39,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 0.795,
+            "Actual Total Time": 0.798,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 183,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.37,
+                "Total Cost": 10.39,
+                "Plan Rows": 10,
+                "Plan Width": 86,
+                "Actual Startup Time": 0.792,
+                "Actual Total Time": 0.794,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 183,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.2,
+                    "Plan Rows": 10,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.459,
+                    "Actual Total Time": 0.763,
+                    "Actual Rows": 48,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 48,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"extractLegalEntities\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 183,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 68,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 2.712,
+          "Triggers": [],
+          "Execution Time": 1.097
+        },
         "top3": [
           {
-            "path": "src/lib/server/rag/tag-extractor.ts",
-            "score": 12.983795166015625
+            "path": "scripts/api-cleanup/reports/backup-2025-12-14T20-51-26-276Z/t5-transformer/+server.ts",
+            "score": 13.083670616149902
+          },
+          {
+            "path": "sveltekit-frontend/src/lib/server/rag/tag-extractor.ts",
+            "score": 12.53634262084961
           },
           {
             "path": "src/lib/server/rag/tag-extractor.ts",
-            "score": 12.983795166015625
-          },
-          {
-            "path": "src/types/ambient.d.ts",
-            "score": 9.66728687286377
+            "score": 12.44752025604248
           }
         ]
       },
-      "top10OverlapCount": 6,
-      "top10JaccardApprox": 1
+      "top10OverlapCount": 4,
+      "top10JaccardApprox": 0.25
     },
     {
       "query": "CourtroomScene",
       "postgresFts": {
-        "resultCount": 5,
-        "latencyMs": 2.78,
+        "resultCount": 10,
+        "latencyMs": 10.91,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 4565.81,
+            "Total Cost": 4565.83,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 1.204,
+            "Actual Total Time": 1.207,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 146,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 4565.81,
+                "Total Cost": 4568.65,
+                "Plan Rows": 1139,
+                "Plan Width": 86,
+                "Actual Startup Time": 1.203,
+                "Actual Total Time": 1.204,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''courtroomscen'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "quicksort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 146,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 371.58,
+                    "Total Cost": 4541.19,
+                    "Plan Rows": 1139,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 0.888,
+                    "Actual Total Time": 1.181,
+                    "Actual Rows": 12,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''courtroomscen'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 12,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 146,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 371.29,
+                        "Plan Rows": 1139,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.755,
+                        "Actual Total Time": 0.755,
+                        "Actual Rows": 12,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''courtroomscen'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 85,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.591,
+          "Triggers": [],
+          "Execution Time": 1.243
+        },
         "top3": [
           {
             "path": "src/lib/courtroom/courtroom-scene.svelte.ts",
             "score": 0.6153846383094788
           },
           {
-            "path": "src/routes/(app)/demos/courtroom-sim/+page.svelte",
+            "path": "src/lib/courtroom/timeline-engine.svelte.ts",
             "score": 0.1666666716337204
           },
           {
-            "path": "src/lib/courtroom/timeline-engine.svelte.ts",
+            "path": "scripts/atlas/audit-postgres-fts-identity-coverage.mjs",
             "score": 0.1666666716337204
           }
         ]
       },
       "pgSearchBm25": {
-        "resultCount": 7,
-        "latencyMs": 84.71,
+        "resultCount": 10,
+        "latencyMs": 14.62,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.37,
+            "Total Cost": 10.39,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 3.346,
+            "Actual Total Time": 3.35,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 138,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.37,
+                "Total Cost": 10.39,
+                "Plan Rows": 10,
+                "Plan Width": 86,
+                "Actual Startup Time": 3.343,
+                "Actual Total Time": 3.346,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "quicksort",
+                "Sort Space Used": 26,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 138,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.2,
+                    "Plan Rows": 10,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 1.842,
+                    "Actual Total Time": 3.316,
+                    "Actual Rows": 15,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 15,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"CourtroomScene\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 138,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 68,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 2.379,
+          "Triggers": [],
+          "Execution Time": 3.611
+        },
         "top3": [
           {
+            "path": "scripts/atlas/audit-postgres-fts-identity-coverage.mjs",
+            "score": 10.13957691192627
+          },
+          {
+            "path": "sveltekit-frontend/src/lib/courtroom/timeline-engine.svelte.ts",
+            "score": 10.13957691192627
+          },
+          {
             "path": "src/lib/courtroom/timeline-engine.svelte.ts",
-            "score": 9.118172645568848
-          },
-          {
-            "path": "src/routes/(app)/demos/courtroom-sim/+page.svelte",
-            "score": 8.932085990905762
-          },
-          {
-            "path": "src/routes/(app)/demos/courtroom-sim/+page.svelte",
-            "score": 8.932085990905762
+            "score": 10.13957691192627
           }
         ]
       },
-      "top10OverlapCount": 5,
-      "top10JaccardApprox": 0.714
+      "top10OverlapCount": 7,
+      "top10JaccardApprox": 0.538
     },
     {
       "query": "embedding search",
       "postgresFts": {
         "resultCount": 10,
-        "latencyMs": 53,
+        "latencyMs": 2877.37,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 8453.77,
+            "Total Cost": 8453.8,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 431.331,
+            "Actual Total Time": 431.334,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 12454,
+            "Shared Read Blocks": 8705,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 1570,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 8453.77,
+                "Total Cost": 8459.49,
+                "Plan Rows": 2287,
+                "Plan Width": 86,
+                "Actual Startup Time": 431.329,
+                "Actual Total Time": 431.331,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((ts_rank_cd(ci.search_vector, '''embed'' & ''search'''::tsquery, 32))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 12454,
+                "Shared Read Blocks": 8705,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 1570,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "ci",
+                    "Startup Cost": 394.83,
+                    "Total Cost": 8404.35,
+                    "Plan Rows": 2287,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 11.663,
+                    "Actual Total Time": 425.497,
+                    "Actual Rows": 4187,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Recheck Cond": "(search_vector @@ '''embed'' & ''search'''::tsquery)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 3886,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 12454,
+                    "Shared Read Blocks": 8705,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 1570,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "idx_codebase_chunk_bm25_search",
+                        "Startup Cost": 0,
+                        "Total Cost": 394.25,
+                        "Plan Rows": 2287,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 10.946,
+                        "Actual Total Time": 10.946,
+                        "Actual Rows": 4187,
+                        "Actual Loops": 1,
+                        "Disabled": false,
+                        "Index Cond": "(search_vector @@ '''embed'' & ''search'''::tsquery)",
+                        "Index Searches": 1,
+                        "Shared Hit Blocks": 102,
+                        "Shared Read Blocks": 33,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 5,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 1.242,
+          "Triggers": [],
+          "Execution Time": 431.432
+        },
         "top3": [
           {
-            "path": "scripts/ai/smoke_scenario_pipeline.mjs",
-            "score": 0.4739997088909149
+            "path": "docs/PHASE-D-EXECUTION-READY.md",
+            "score": 0.576974093914032
           },
           {
-            "path": "src/lib/data/route-groups-config.ts",
-            "score": 0.4285714328289032
+            "path": "docs/PHASE-D-EXECUTION-READY.md",
+            "score": 0.5569113492965698
           },
           {
-            "path": "src/routes/api/analytics/research-graph/+server.ts",
-            "score": 0.4257540702819824
+            "path": "docs/PHASE-D-EXECUTION-READY.md",
+            "score": 0.556806206703186
           }
         ]
       },
       "pgSearchBm25": {
         "resultCount": 10,
-        "latencyMs": 235.46,
+        "latencyMs": 328.85,
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 10.38,
+            "Total Cost": 10.4,
+            "Plan Rows": 10,
+            "Plan Width": 86,
+            "Actual Startup Time": 205.454,
+            "Actual Total Time": 205.458,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Disabled": false,
+            "Shared Hit Blocks": 101,
+            "Shared Read Blocks": 22038,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 74,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 10.38,
+                "Total Cost": 10.4,
+                "Plan Rows": 10,
+                "Plan Width": 86,
+                "Actual Startup Time": 205.451,
+                "Actual Total Time": 205.453,
+                "Actual Rows": 10,
+                "Actual Loops": 1,
+                "Disabled": false,
+                "Sort Key": [
+                  "((paradedb.score(id))::double precision) DESC"
+                ],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 101,
+                "Shared Read Blocks": 22038,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 74,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Custom Scan",
+                    "Parent Relationship": "Outer",
+                    "Custom Plan Provider": "ParadeDB Base Scan",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "codebase_chunk_index",
+                    "Alias": "codebase_chunk_index",
+                    "Startup Cost": 10,
+                    "Total Cost": 10.21,
+                    "Plan Rows": 10,
+                    "Plan Width": 86,
+                    "Actual Startup Time": 1.116,
+                    "Actual Total Time": 193.232,
+                    "Actual Rows": 27436,
+                    "Actual Loops": 1,
+                    "Disabled": false,
+                    "Table": "codebase_chunk_index",
+                    "Index": "idx_codebase_chunk_pgsearch_bm25",
+                    "Segment Count": 4,
+                    "Heap Fetches": 27436,
+                    "Exec Method": "NormalScanExecState",
+                    "Scores": true,
+                    "Tantivy Query": "{\"with_index\":{\"query\":{\"parse_with_field\":{\"field\":\"content\",\"query_string\":\"embedding search\",\"lenient\":null,\"conjunction_mode\":null}}}}",
+                    "Shared Hit Blocks": 101,
+                    "Shared Read Blocks": 22038,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 74,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Settings": {},
+          "Planning": {
+            "Shared Hit Blocks": 68,
+            "Shared Read Blocks": 6,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 1.96,
+          "Triggers": [],
+          "Execution Time": 205.762
+        },
         "top3": [
           {
             "path": "docs/dimension-policy.md",
-            "score": 8.92684268951416
+            "score": 10.181078910827637
           },
           {
             "path": "src/lib/server/ace/context-assembler.ts",
-            "score": 8.867870330810547
+            "score": 10.140012741088867
           },
           {
-            "path": "src/lib/server/streaming/chunked-response.ts",
-            "score": 8.738487243652344
+            "path": "scripts/api-cleanup/reports/backup-2025-12-14T20-51-26-276Z/documents/search/+server.ts",
+            "score": 10.107593536376953
           }
         ]
       },
-      "top10OverlapCount": 1,
-      "top10JaccardApprox": 0.053
-    },
-    {
-      "query": "packet identity",
-      "postgresFts": {
-        "resultCount": 10,
-        "latencyMs": 47.6,
-        "top3": [
-          {
-            "path": "docs/PARENT-ATLAS-PACKET-IDENTITY-OS.md",
-            "score": 0.4660201668739319
-          },
-          {
-            "path": "docs/PHASE-1-SESSION-83-MIGRATION-SUMMARY.md",
-            "score": 0.43779346346855164
-          },
-          {
-            "path": "docs/architecture/grpc-binary-memory-registry-plan.md",
-            "score": 0.4067796766757965
-          }
-        ]
-      },
-      "pgSearchBm25": {
-        "resultCount": 10,
-        "latencyMs": 70.1,
-        "top3": [
-          {
-            "path": "docs/PHASE-1-SESSION-83-MIGRATION-SUMMARY.md",
-            "score": 13.995383262634277
-          },
-          {
-            "path": "packages/parent-atlas/src/core/packet-validator-materializer.ts",
-            "score": 13.805143356323242
-          },
-          {
-            "path": "packages/parent-atlas/src/core/packet-validator-materializer.ts",
-            "score": 13.01198959350586
-          }
-        ]
-      },
-      "top10OverlapCount": 4,
-      "top10JaccardApprox": 0.25
+      "top10OverlapCount": 0,
+      "top10JaccardApprox": 0
     }
-  ]
+  ],
+  "databaseContext": {
+    "database": "legal_ai_db",
+    "server_version": "18.4 (Debian 18.4-1.pgdg12+1)",
+    "transaction_read_only": "on",
+    "transaction_isolation": "repeatable read",
+    "observed_at": "2026-12-06T09:06:52.197Z"
+  },
+  "fatalError": "canceling statement due to statement timeout"
 }

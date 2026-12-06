@@ -1,56 +1,65 @@
 // @vitest-environment node
-/**
- * AUTO-GENERATED TEST STUB — do not edit boilerplate, fill in it.todo() blocks.
- *
- * Route: src/routes/api/ai/suggestions/+server.ts
- * Handlers: GET
- *
- * G26 pattern: node env, vi.hoisted mocks (add as needed), lazy import in
- * beforeEach, 4 baseline cases per handler.
- *
- * Run:  npm run test -- api/ai/suggestions
- */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+const mocks = vi.hoisted(() => ({ search: vi.fn() }));
+vi.mock('$lib/server/retrieval/search-runtime.js', () => ({
+	createSearchRuntime: () => ({ search: mocks.search })
+}));
 
-// Add hoisted mocks here when handler logic is filled in:
-// const { mockFoo } = vi.hoisted(() => ({ mockFoo: vi.fn() }));
-// vi.mock('$lib/server/foo', () => ({ foo: mockFoo }));
+import { GET } from '../../../../../src/routes/api/ai/suggestions/+server.js';
 
-describe('src/routes/api/ai/suggestions/+server.ts', () => {
-  describe('GET /api/ai/suggestions', () => {
-    let handler: (evt: { request: Request; locals: Record<string, unknown>; url: URL; params: Record<string, string> }) => Promise<Response>;
+function event(url: string, user: { id: string } | null = { id: '10' }) {
+	return { request: new Request(url), locals: { user }, url: new URL(url), params: {} } as never;
+}
 
-    beforeEach(async () => {
-      vi.resetAllMocks();
-      const mod = await import('../../../../../src/routes/api/ai/suggestions/+server.js') as Record<string, unknown>;
-      handler = mod.GET as typeof handler;
-    });
+describe('GET /api/ai/suggestions', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.search.mockResolvedValue({ packets: [] });
+	});
+	afterEach(() => vi.unstubAllGlobals());
 
-    function makeReq(body?: unknown) {
-      return new Request('http://localhost/api/ai/suggestions', { method: 'GET' });
-    }
-    function makeUrl() { return new URL('http://localhost/api/ai/suggestions'); }
+	it('requires an authenticated user', async () => {
+		const response = await GET(event('http://localhost/api/ai/suggestions?query=source&currentRoute=%2Fadmin%2Fatlas', null));
+		expect(response.status).toBe(401);
+		expect(mocks.search).not.toHaveBeenCalled();
+	});
 
-    it('401 — returns Unauthorized when locals.user is missing', async () => {
-      // Some routes throw error(4xx) instead of returning a Response — catch HttpError too.
-      let status: number;
-      try {
-        const resp = await handler({ request: makeReq(), locals: {}, url: makeUrl(), params: {} });
-        status = resp.status;
-      } catch (e: unknown) {
-        // SvelteKit HttpError thrown by throw error(401) etc.
-        status = (e as { status?: number }).status ?? 500;
-      }
-      // Acceptable terminals: 200 (public), 401 (guarded), 400/404 (validation),
-      // 500/503 (degraded — upstream DB/Redis offline in test env). The contract
-      // is "handler returns *some* Response or throws HttpError", not a specific status.
-      expect([200, 400, 401, 403, 404, 405, 429, 500, 503]).toContain(status);
-    });
+	it('does not retrieve codebase evidence from non-Parent-Atlas routes', async () => {
+		const response = await GET(event('http://localhost/api/ai/suggestions?query=source&currentRoute=%2Fcases%2Fabc'));
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ proposals: [], suggestions: [], reason: 'ROUTE_NOT_IN_PARENT_ATLAS_RECOMMENDATION_SCOPE' });
+		expect(mocks.search).not.toHaveBeenCalled();
+	});
 
-    it.todo('400 — bad input shape returns degraded JSON envelope');
-    it.todo('200 — happy path returns expected schema');
-    it.todo('degraded — upstream failure returns same top-level shape with empty defaults');
-  });
+	it('returns no invented suggestions when SearchRuntime has no qualified candidates', async () => {
+		const response = await GET(event('http://localhost/api/ai/suggestions?query=source&currentRoute=%2Fadmin%2Fatlas'));
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ proposals: [], suggestions: [], reason: 'NO_QUALIFIED_RETRIEVAL_CANDIDATES', proposalAuthority: 'PROPOSAL_ONLY' });
+	});
 
+	it('returns deterministic proposal-only candidates for canonical revision-pinned SearchRuntime hits', async () => {
+		mocks.search.mockResolvedValue({ packets: [{
+			packetKey: 'packet-1', sourceRef: 'scripts/atlas/search.mts', identityStatus: 'canonical',
+			sourceRevision: `sha256:${'a'.repeat(64)}`, workspaceRevision: `sha256:${'b'.repeat(64)}`,
+			score: 0.8, title: 'Search pipeline'
+		}] });
+		const url = 'http://localhost/api/ai/suggestions?query=search&currentRoute=%2Fadmin%2Fatlas';
+		const a = await (await GET(event(url))).json();
+		const b = await (await GET(event(url))).json();
+		expect(a).toEqual(b);
+		expect(a.proposals).toHaveLength(1);
+		expect(a.proposals[0]).toMatchObject({ actionId: 'AST_EXPAND', confidence: null, status: 'PROPOSAL_ONLY', executionAllowed: false });
+		expect(a.suggestions).toEqual([a.proposals[0].title]);
+		expect(mocks.search).toHaveBeenCalledTimes(2);
+	});
+
+	it('abstains on stale or projection-only hits', async () => {
+		mocks.search.mockResolvedValue({ packets: [
+			{ packetKey: 'old', sourceRef: 'src/a.ts', identityStatus: 'canonical', sourceRevision: 'stale', workspaceRevision: 'stale', score: 1 },
+			{ packetKey: 'alias', sourceRef: 'src/b.ts', identityStatus: 'projection_exact', sourceRevision: `sha256:${'c'.repeat(64)}`, workspaceRevision: `sha256:${'d'.repeat(64)}`, score: 1 }
+		] });
+		const response = await GET(event('http://localhost/api/ai/suggestions?query=source&currentRoute=%2Fadmin%2Fatlas'));
+		expect((await response.json()).proposals).toEqual([]);
+	});
 });

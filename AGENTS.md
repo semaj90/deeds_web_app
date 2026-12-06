@@ -289,6 +289,12 @@ Durable mutations MUST go through: promotion queue → schema gates → validati
   4. **NLP, `EmbeddingGemma 2` & Offline Training:** Rename `LANGEXTRACT_ORNITH` in `python/miniforge_nlp_sidecar_v2.py`, wire `:8095` `checkpoint.joblib` classifier consumer, run isolated `EmbeddingGemma 2` (`768/512/256/128` MRL + `CodeRetrieval`) benchmark, grade the `2` pending `doc14` queries + `341` `UNRESOLVED` calibration rows, and run offline `ae:train` / `GEPA` / `MLP` / `QLoRA` only after provenance & held-out eval pass.
   5. **WebGPU & Optional GPU Challengers:** Seed `topology_snapshots`, verify live browser WebGPU 4D render at `:5173/code-intel/topology`, and keep TensorRT-RTX (`TENSORRT_RTX_NOT_INSTALLED_OR_PROVEN`) / `:8098` RAPIDS as isolated challengers behind VRAM release.
 
+### PG18 `bytea`, PyTorch Zero-Copy & `PFB1` Nibble/Bitset Synthesis
+
+- **Indexed search vs. `bytea` storage:** PostgreSQL `bytea` B-tree/hash indexes support only exact equality/order (`=`, `<`, `>`), not HNSW or Hamming similarity over MessagePack-framed blobs. Keep searchable embeddings in `pgvector` (`vector(768)`, `halfvec(768)`, `bit(n)`) and scalar metadata (`packet_key`, `feature_id`, `source_ref`, `payload_hash`), and store compact `PFB1` / MsgPack / `latent_64` payloads in `bytea` for bounded candidate-set fetch (`WHERE packet_key = ANY(...)`).
+- **Independent PG18 verification:** Verify `bytea` integrity against `payload_hash` using `pgcrypto` (`octet_length(col)` + `encode(digest(col, 'sha256'), 'hex')`) before decoding; fail closed on mismatch.
+- **PyTorch zero-copy + `PFB1` nibble/bitset synthesis:** `python/atlas_graph_runtime/eg2_mrl_latent_sparse_mlp_bridge_v1.py` (`unpack_vectors_bytea_torch_v1`, `pack_nibble_bitset_bytea_v1`, `unpack_nibble_bitset_torch_v1`) reads `bytea` buffers via `torch.frombuffer(..., dtype=torch.uint8)` and unpacks 4-bit nibbles (`lo = b & 0x0F`, `hi = (b >> 4) & 0x0F`, zeroed unused high nibble/tail bits) + LSB0 legality/feature bitsets for candidate-batch rescoring.
+
 <!-- OPENWIKI:START -->
 
 ## OpenWiki

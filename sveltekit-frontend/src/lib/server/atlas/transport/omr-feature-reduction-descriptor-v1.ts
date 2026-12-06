@@ -118,7 +118,7 @@ export function encodePacketDescriptorV1(descriptor: TensorKvRpcDescriptorV1): M
 /** Decode and verify: envelope checksum, packet identity, artifact and snapshot digests, revision scope, payload digest. */
 export function decodePacketDescriptorV1(envelope: MessagePackEnvelope, expected: DescriptorExpectationV1): TensorKvRpcDescriptorV1 {
   const { data, verified } = decodeMessagePackPayload<TensorKvRpcDescriptorV1>(envelope);
-  if (!verified) throw new Error('ENVELOPE_CHECKSUM_MISMATCH');
+  if (verified !== true) throw new Error('ENVELOPE_CHECKSUM_MISMATCH');
   if (data.schema_id !== TENSOR_KV_RPC_SCHEMA_ID || data.version !== 1) throw new Error('DESCRIPTOR_VERSION_UNSUPPORTED');
   if (data.packet_key !== expected.packet_key) throw new Error('PACKET_IDENTITY_MISMATCH');
   if (data.workspace_revision !== expected.workspace_revision) throw new Error('WORKSPACE_REVISION_MISMATCH');

@@ -154,9 +154,9 @@ export interface HydratedCandidatesWithProof {
 }
 
 function buildLexicalSignal(candidate: FusedCandidate) {
-  // 'postgres_trigram' is a legacy label; the actual query (retrieve-candidates.ts)
-  // is real ts_rank() BM25 full-text search against the GIN-indexed search_vector
-  // column, pre-clamped to [0.5, 1.0]. Re-clamp defensively to the schema's [0,1].
+  // Only PostgreSQL FTS contributes this hydrated lexical signal. A true
+  // postgres_trigram result is a separate spelling fallback and is not hydrated here.
+  // Re-clamp defensively to the schema's [0,1].
   if (candidate.scoreSource !== 'postgres_fts') {
     return undefined;
   }

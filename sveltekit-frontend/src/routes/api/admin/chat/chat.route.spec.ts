@@ -28,6 +28,13 @@ vi.mock('$lib/server/db/client.js', () => ({
 
 vi.mock('$lib/server/db/schema.js', () => ({ chatMessages: {} }));
 
+const ownerMocks = vi.hoisted(() => ({ ensure: vi.fn() }));
+vi.mock('$lib/server/chat/chat-session-owner-v1.js', async () => {
+	const actual = await vi.importActual<typeof import('$lib/server/chat/chat-session-owner-v1.js')>('$lib/server/chat/chat-session-owner-v1.js');
+	return { ...actual, ensureChatSessionOwnerV1: ownerMocks.ensure };
+});
+vi.mock('$lib/server/chat/chat-session-owner-db-v1.js', () => ({ chatSessionOwnerDepsV1: () => ({}) }));
+
 function makeEvent(body: unknown, user: { id: string; role: string } | null = { id: '7', role: 'admin' }) {
 	return {
 		request: new Request('http://localhost/api/admin/chat', {
@@ -43,7 +50,8 @@ describe('POST /api/admin/chat', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		mocks.insertValues.mockResolvedValue(undefined);
-		mocks.resolveTarget.mockResolvedValue({ baseUrl: 'http://llama.test/', model: 'ornith-1.5-9b' });
+		mocks.resolveTarget.mockResolvedValue({ baseUrl: 'http://llama.test/', model: 'gemma4-test' });
+		ownerMocks.ensure.mockResolvedValue({ userId: 7, caseId: null });
 		vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
 			choices: [{ message: { content: 'grounded answer' } }],
 			usage: { total_tokens: 12 },
@@ -90,8 +98,48 @@ describe('POST /api/admin/chat', () => {
 		expect(await response.json()).toMatchObject({ content: 'grounded answer' });
 		expect(fetchMock).toHaveBeenCalledWith('http://llama.test/v1/chat/completions', expect.objectContaining({
 			method: 'POST',
-			body: expect.stringContaining('"model":"ornith-1.5-9b"'),
+			body: expect.stringContaining('"model":"gemma4-test"'),
 		}));
 		expect(mocks.insertValues).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not persist invalid or empty upstream output as an assistant answer', async () => {
+		for (const payload of ['not-json', JSON.stringify({ choices: [{ message: { content: '  ' } }] })]) {
+			vi.mocked(fetch).mockResolvedValueOnce(new Response(payload, { status: 200 }));
+			const response = await POST(makeEvent({ message: 'hello', chatId: 'test' }));
+			expect(response.status).toBe(502);
+			expect(mocks.insertValues).toHaveBeenCalledTimes(1);
+			mocks.insertValues.mockClear();
+		}
+	});
+
+	it('refuses a chat owned by another actor before resolving the model or writing', async () => {
+		const { ChatSessionOwnerErrorV1 } = await import('$lib/server/chat/chat-session-owner-v1.js');
+		ownerMocks.ensure.mockRejectedValueOnce(new ChatSessionOwnerErrorV1('CHAT_SESSION_NOT_OWNED'));
+		const response = await POST(makeEvent({ message: 'hello', chatId: 'someone-elses-chat' }));
+		expect(response.status).toBe(404);
+		expect(await response.json()).toEqual({ error: 'Session not found' });
+		expect(mocks.resolveTarget).not.toHaveBeenCalled();
+		expect(mocks.insertValues).not.toHaveBeenCalled();
+	});
+
+	it('binds the chat to the authenticated numeric actor, not a body field', async () => {
+		await POST(makeEvent({ message: 'hello', chatId: 'test' }));
+		expect(ownerMocks.ensure).toHaveBeenCalledWith(expect.objectContaining({ chatId: 'test', userId: 7 }), expect.anything());
+	});
+
+	it('fails closed for a non-numeric actor id', async () => {
+		const response = await POST(makeEvent({ message: 'hello', chatId: 'test' }, { id: 'dev-admin', role: 'admin' }));
+		expect(response.status).toBe(401);
+		expect(ownerMocks.ensure).not.toHaveBeenCalled();
+		expect(mocks.insertValues).not.toHaveBeenCalled();
+	});
+
+	it('returns a bounded timeout response without persisting an assistant error', async () => {
+		vi.mocked(fetch).mockRejectedValueOnce(Object.assign(new Error('timeout'), { name: 'TimeoutError' }));
+		const response = await POST(makeEvent({ message: 'hello', chatId: 'test' }));
+		expect(response.status).toBe(504);
+		expect(await response.json()).toEqual({ error: 'inference_timeout' });
+		expect(mocks.insertValues).toHaveBeenCalledTimes(1);
 	});
 });

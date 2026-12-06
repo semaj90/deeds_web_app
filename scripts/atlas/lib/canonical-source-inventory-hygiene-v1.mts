@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export const SOURCE_INVENTORY_HYGIENE_POLICY_REVISION =
-  'atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3' as const;
+  'atlas.canonical-source-inventory-hygiene-policy.2026-12-05.v4' as const;
 
 export type SourceInventoryClassification =
   | 'CANONICAL_SOURCE'
@@ -81,7 +81,7 @@ function looksLikeWorktreeDuplicate(path: string): boolean {
 }
 
 function looksLikePythonRuntime(path: string): boolean {
-  return hasSegment(path, [
+  return segments(path).slice(0, -1).some((segment) => /^\.venv[-_].+/.test(segment)) || hasSegment(path, [
     '.python311',
     'python311',
     '.venv',

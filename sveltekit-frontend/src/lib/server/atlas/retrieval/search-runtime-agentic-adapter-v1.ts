@@ -22,10 +22,14 @@ const MAX_EVIDENCE_RESPONSE_BYTES = 64 * 1024;
 
 const bindingSchema = z.object({ sourceRef: z.string().min(1), sourceRevision: z.string().regex(SHA256) }).strict();
 
-function normalizeLaneSignals(packet: FeatureEnvelope, expectedRepresentationRevision: number | null): Array<'bm25' | 'bm42' | 'eg2' | 'ast_vec'> {
+function normalizeLaneSignals(
+	packet: FeatureEnvelope,
+	expectedRepresentationRevision: number | null,
+	expectedRepresentationId: string,
+): Array<'bm25' | 'bm42' | 'eg2' | 'ast_vec'> {
 	const lanes = new Set<'bm25' | 'bm42' | 'eg2' | 'ast_vec'>();
 	if (packet.lexical) lanes.add('bm25');
-	if (expectedRepresentationRevision !== null && packet.dense && packet.representation_id === 'semantic_768'
+	if (expectedRepresentationRevision !== null && packet.dense && packet.representation_id === expectedRepresentationId
 		&& packet.representation_revision === expectedRepresentationRevision
 		&& packet.dense.embedding_native_dimension === 768
 		&& (packet.dense.embedding_lane === undefined || packet.dense.embedding_lane === 'dense_768')) lanes.add('eg2');
@@ -62,6 +66,10 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 	/** SearchRuntime's numeric representation revision, supplied by its pinned owner. */
 	/** Omit until the SearchRuntime numeric revision is independently pinned; dense hits then stay degraded. */
 	searchRuntimeRepresentationRevision?: number;
+	/** Exact query representation registered for Go Retrieval, separate from storage representation identity. */
+	searchRuntimeRepresentationId?: string;
+	embeddingModelId?: string;
+	embeddingModelRevision?: string;
 	/** Current admitted graph revision associated with the sealed candidate population. */
 	graphRevision?: string | null;
 	searchRuntime?: Pick<ReturnType<typeof createSearchRuntime>, 'search'>;
@@ -80,6 +88,8 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 		&& (!Number.isSafeInteger(input.searchRuntimeRepresentationRevision) || input.searchRuntimeRepresentationRevision <= 0)) {
 		throw new Error('AGENTIC_SEARCH_RUNTIME_REPRESENTATION_REVISION_INVALID');
 	}
+	const runtimeRepresentationId = input.searchRuntimeRepresentationId ?? 'semantic_768';
+	if (!runtimeRepresentationId.trim()) throw new Error('AGENTIC_SEARCH_RUNTIME_REPRESENTATION_ID_MISSING');
 	if (input.graphRevision != null && !SHA256.test(input.graphRevision)) throw new Error('AGENTIC_SEARCH_GRAPH_REVISION_INVALID');
 	if (ordinalMap.candidates.some((candidate) => candidate.graphRevision !== (input.graphRevision ?? null))) {
 		throw new Error('AGENTIC_SEARCH_GRAPH_POPULATION_REVISION_MISMATCH');
@@ -150,7 +160,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				userId: scope.actorId,
 				workspaceId: scope.workspaceId,
 				workspaceRevision: scope.workspaceRevision,
-				representationId: request.representationId,
+				representationId: runtimeRepresentationId,
 				...(input.searchRuntimeRepresentationRevision === undefined
 					? {} : { representationRevision: input.searchRuntimeRepresentationRevision }),
 				topK: request.limit,
@@ -158,6 +168,9 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 			}, {
 				runId: randomUUID(),
 				taskId: request.taskId,
+				...(input.embeddingModelId ? { embeddingModelId: input.embeddingModelId } : {}),
+				...(input.embeddingModelRevision ? { embeddingModelRevision: input.embeddingModelRevision } : {}),
+				sourceRevisionByRef: Object.fromEntries(bindings.map((binding) => [binding.sourceRef, binding.sourceRevision])),
 				actorGrant: scope,
 				requireActorGrant: true,
 			});
@@ -193,7 +206,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				if (seen.has(id)) throw new Error('AGENTIC_SEARCH_DUPLICATE_CANONICAL_CANDIDATE');
 				const rank = packet.fusion_rank ?? packet.retrieved_rank;
 				const score = packet.fusion_score ?? packet.rrf_score;
-				const lanes = normalizeLaneSignals(packet, input.searchRuntimeRepresentationRevision ?? null);
+				const lanes = normalizeLaneSignals(packet, input.searchRuntimeRepresentationRevision ?? null, runtimeRepresentationId);
 				if (!rank || !Number.isFinite(score) || lanes.length === 0) continue;
 				if (candidate.semanticRevision !== input.representationRevision) continue;
 				const representation = candidate.representationBindings.find((item) => item.representationId === 'semantic_768');

@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { db, pgRows } from '$lib/server/db/client.js';
 import { getAuthorizedCase } from '$lib/server/case-access.js';
-import { getRedis } from '$lib/server/redis.js';
+import { createSearchRuntime } from '$lib/server/retrieval/search-runtime.js';
+import { buildContextualProposalsFromSearchPacketsV1, isParentAtlasAssistantRouteV1 } from '$lib/server/ai/contextual-proposals-v1.js';
 import {
 	LLAMA_SERVER_BASE_URL,
 	getActiveLocalVlmModel,
@@ -104,7 +105,7 @@ function extractLegalKeywords(text: string): string[] {
 
 /**
  * GET /api/ai/screen-analysis
- * Stable JSON contract reporting live Ornith (:8090) model & VLM vision readiness.
+ * Stable JSON contract reporting the configured :8090 model and VLM vision readiness.
  */
 export const GET: RequestHandler = async () => {
 	const fallback = {
@@ -113,7 +114,7 @@ export const GET: RequestHandler = async () => {
 		model: 'unidentified',
 		healthy: false,
 		visionProjectorLoaded: false,
-		mode: 'offline' as 'vlm-multimodal' | 'ornith-dom-recon' | 'offline',
+		mode: 'offline' as 'vlm-multimodal' | 'model-dom-recon' | 'offline',
 		timestamp: new Date().toISOString()
 	};
 
@@ -129,7 +130,7 @@ export const GET: RequestHandler = async () => {
 			model: descriptor.modelId,
 			healthy,
 			visionProjectorLoaded: props.vision,
-			mode: !healthy ? 'offline' : props.vision ? 'vlm-multimodal' : 'ornith-dom-recon',
+			mode: !healthy ? 'offline' : props.vision ? 'vlm-multimodal' : 'model-dom-recon',
 			timestamp: new Date().toISOString()
 		});
 	} catch {
@@ -139,7 +140,7 @@ export const GET: RequestHandler = async () => {
 
 /**
  * POST /api/ai/screen-analysis
- * Contextual Legal Chat + Screen VLM Analysis backed by Ornith on llama-server :8090.
+ * Contextual Legal Chat + Screen VLM Analysis backed by the resolved llama-server model.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const devBypass = process.env.DEV_BYPASS_AUTH === 'true';
@@ -258,40 +259,50 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 	const contextBlob = reconLines.join('\n');
 
-	// 3. ACE Context Editor Gate Canonical Packet (transient Redis injection, no hidden thoughts/tensors)
-	const runId = `screen_${Date.now().toString(36)}`;
-	const acePacket = {
+	// This is user-visible prompt context, not an admitted ACE ContextManifest.
+	const screenContext = {
+		schema: 'atlas.user-visible-assistant-context.v1',
 		sourceRef,
 		ConceptID: mode === 'screen' ? 'vlm_screen_reconnaissance' : 'contextual_legal_counsel',
-		ContextBlob: contextBlob.slice(0, 3600)
+		ContextBlob: contextBlob.slice(0, 3600),
+		authority: 'USER_VISIBLE_CONTEXT' as const,
+		canonicalAuthority: false as const
 	};
 
-	try {
-		const redis = getRedis();
-		if (redis) {
-			await redis.set(`ace:packet:${runId}`, JSON.stringify(acePacket), 'EX', 300).catch(() => {});
+	// Parent Atlas pages may show proposals from the existing SearchRuntime only.
+	// Legal case pages and general app screens do not query the codebase corpus.
+	let proposals = buildContextualProposalsFromSearchPacketsV1([], { fsmState: 'RETRIEVAL_COMPLETE' });
+	if (!caseId && isParentAtlasAssistantRouteV1(currentRoute)) {
+		try {
+			const searchResult = await createSearchRuntime({ userId: String(locals.user?.id), readOnly: true }).search({
+				text: message.slice(0, 1000),
+				userId: String(locals.user?.id),
+				topK: 12,
+				filters: { includeGenerated: false, includeLegacy: false }
+			}, { signal: AbortSignal.timeout(4000) });
+			proposals = buildContextualProposalsFromSearchPacketsV1(searchResult.packets as never[], { fsmState: 'RETRIEVAL_COMPLETE' });
+		} catch (err) {
+			console.warn('[ScreenAnalysis] SearchRuntime proposal lookup unavailable:', err instanceof Error ? err.name : 'unknown');
 		}
-	} catch {
-		// non-fatal transient packet write
 	}
 
-	// 4. Probe live Ornith (:8090) model & vision modality
+	// 4. Probe the configured local model (:8090) and vision modality
 	const [model, props] = await Promise.all([
 		getActiveLocalVlmModel(true),
 		probeLlamaProps()
 	]);
 
 	const useMultimodalVision = Boolean(props.vision && imageBase64);
-	const modality: 'vlm-vision' | 'ornith-screen-recon' | 'ornith-contextual-chat' = useMultimodalVision
+	const modality: 'vlm-vision' | 'model-screen-recon' | 'model-contextual-chat' = useMultimodalVision
 		? 'vlm-vision'
 		: mode === 'screen'
-			? 'ornith-screen-recon'
-			: 'ornith-contextual-chat';
+			? 'model-screen-recon'
+			: 'model-contextual-chat';
 
 	const systemPrompt =
 		mode === 'screen'
-			? `You are YoRHa Legal Counsel powered by Ornith (:8090). Analyze the user's live legal application screen concisely using crisp markdown bullets (**Posture**, **Visible Telemetry & Gaps**, **Recommended Next Actions**). Distinguish visible observations from conclusions, and do not claim source verification unless specific source references are provided.${useMultimodalVision ? ' Consider the attached screen frame as user-provided context.' : ''} Keep response under 220 words.`
-			: `You are YoRHa Contextual Legal Counsel powered by Ornith (:8090). Use the supplied context snapshot carefully, distinguish general guidance from case-specific facts, and do not claim source verification unless specific source references are provided. Use concise markdown headings or bullets where helpful. Keep response under 260 words.\n\n[CONTEXT SNAPSHOT]\n${acePacket.ContextBlob}`;
+			? `You are YoRHa Legal Counsel powered by ${model} (:8090). Analyze the user's live legal application screen concisely using crisp markdown bullets (**Posture**, **Visible Telemetry & Gaps**, **Recommended Next Actions**). Distinguish visible observations from conclusions, and do not claim source verification unless specific source references are provided.${useMultimodalVision ? ' Consider the attached screen frame as user-provided context.' : ''} Keep response under 220 words.`
+			: `You are YoRHa Contextual Legal Counsel powered by ${model} (:8090). Use the supplied context snapshot carefully, distinguish general guidance from case-specific facts, and do not claim source verification unless specific source references are provided. The snapshot is user-visible context, not an admitted ACE ContextManifest. Use concise markdown headings or bullets where helpful. Keep response under 260 words.\n\n[USER-VISIBLE CONTEXT SNAPSHOT]\n${screenContext.ContextBlob}`;
 
 	const priorMessages = history.slice(-8).map((turn) => ({
 		role: turn.role,
@@ -300,7 +311,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 	const userText =
 		mode === 'screen'
-			? `${message}\n\n[ACE SCREEN CONTEXT PACKET]\n${acePacket.ContextBlob}`
+			? `${message}\n\n[USER-VISIBLE SCREEN CONTEXT]\n${screenContext.ContextBlob}`
 			: message;
 
 	const finalUserContent = useMultimodalVision && imageBase64
@@ -330,51 +341,38 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		});
 
 		if (!llmRes.ok) {
-			const errText = await llmRes.text().catch(() => '');
+			console.warn('[ScreenAnalysis] inference upstream returned non-success status', llmRes.status);
 			return json(
 				{
 					ok: false,
-					error: `Ornith (:8090) returned HTTP ${llmRes.status}${errText ? `: ${errText.slice(0, 120)}` : ''}`,
+					error: 'Inference service returned an error',
 					answer: '',
 					model,
 					modality,
-					acePacket
+					contextDescriptor: { authority: 'USER_VISIBLE_CONTEXT', canonicalAuthority: false }
 				},
 				{ status: 502 }
 			);
 		}
 
-		const data = (await llmRes.json()) as {
+		let data: {
 			model?: string;
 			choices?: Array<{ message?: { content?: string } }>;
 		};
+		try {
+			data = await llmRes.json() as typeof data;
+		} catch {
+			return json({ ok: false, error: 'Invalid inference response', answer: '', model, modality }, { status: 502 });
+		}
 
 		const rawContent = String(data.choices?.[0]?.message?.content ?? '');
-		const answer = stripThinkingBlocks(rawContent) || 'Analysis complete — no additional findings reported.';
+		const answer = stripThinkingBlocks(rawContent);
+		if (!answer) {
+			return json({ ok: false, error: 'Empty inference response', answer: '', model, modality }, { status: 502 });
+		}
 		const latencyMs = Date.now() - t0;
 		const keywords = extractLegalKeywords(answer);
-
-		// Grounded 1-4 proposal-only self-prompting follow-ups derived from extracted keywords & ACE scope
-		const groundedProposals: string[] = [];
-		const addProposal = (text: string) => {
-			if (groundedProposals.length < 4 && !groundedProposals.includes(text)) {
-				groundedProposals.push(text);
-			}
-		};
-		if (keywords.length > 0) {
-			addProposal(`Inspect source evidence and citations for ${keywords.slice(0, 2).join(' and ')}`);
-		}
-		if (acePacket.ConceptID) {
-			addProposal(`Check open gaps or risks scoped to ${acePacket.ConceptID}`);
-		}
-		if (mode === 'screen') {
-			addProposal('Draft a quick intake checklist for the visible workspace posture');
-			addProposal('Summarize visible risks and missing evidence on this screen');
-		} else {
-			addProposal('Identify missing chain-of-custody elements from this context');
-			addProposal('Outline a concise next-step brief grounded in verified sources');
-		}
-		const suggestions = groundedProposals.slice(0, 4);
+		const suggestions = proposals.map((proposal) => proposal.title);
 
 		return json({
 			ok: true,
@@ -385,27 +383,27 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			latencyMs,
 			keywords,
 			suggestions,
+			proposals,
+			proposalReason: proposals.length === 0 ? (caseId ? 'NO_CASE_ACTION_CANDIDATES' : 'NO_QUALIFIED_RETRIEVAL_CANDIDATES') : null,
 			proposalAuthority: 'PROPOSAL_ONLY',
-			acePacket: {
-				sourceRef: acePacket.sourceRef,
-				ConceptID: acePacket.ConceptID,
-				ConfidenceScore: null
+			contextDescriptor: {
+				sourceRef: screenContext.sourceRef,
+				ConceptID: screenContext.ConceptID,
+				authority: screenContext.authority,
+				canonicalAuthority: false
 			}
 		});
 	} catch (err) {
 		return json(
 			{
 				ok: false,
-				error: err instanceof Error ? err.message : 'Ornith (:8090) connection timed out',
+				error: 'Inference request failed',
 				answer: '',
 				model,
 				modality,
-				acePacket: {
-					sourceRef: acePacket.sourceRef,
-					ConceptID: acePacket.ConceptID
-				}
+				contextDescriptor: { authority: 'USER_VISIBLE_CONTEXT', canonicalAuthority: false }
 			},
-			{ status: 503 }
+			{ status: err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError') ? 504 : 503 }
 		);
 	}
 };

@@ -111,6 +111,10 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
   };
 }
 
+/**
+ * @param {{ createdAt?: string, manifestSha256?: string | null, representationId?: string | null, blockers?: string[] }} [input]
+ *   JSDoc types keep the nullable defaults from narrowing callers to `null` in TypeScript.
+ */
 export function createEg2BlockedApplyReceiptV1({
   createdAt = new Date().toISOString(),
   manifestSha256 = null,
