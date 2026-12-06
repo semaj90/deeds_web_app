@@ -120,6 +120,19 @@ export const GET: RequestHandler = ({ url }) => {
         inputModes: ['application/json'],
         outputModes: ['application/json'],
       },
+      {
+        id: 'contextual-proposals-read',
+        name: 'Contextual Proposals (read-only)',
+        description:
+          'List proposal-only review items through the authenticated ACP tool surface '
+          + '(contextual_proposals:list). Each item is advisory: confidence is null, execution is '
+          + 'never allowed, and listing requires the proposal permission tier. It does not create '
+          + 'tasks, write to the kanban board, or execute anything.',
+        tags: ['proposal-only', 'read-only', 'acp', 'advisory'],
+        examples: ['List the newest proposal-only review items for a task'],
+        inputModes: ['application/json'],
+        outputModes: ['application/json'],
+      },
     ],
   } satisfies AgentCard, {
     headers: {

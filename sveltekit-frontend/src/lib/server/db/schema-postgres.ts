@@ -4753,6 +4753,7 @@ export const codebaseChunkIndex = pgTable('codebase_chunk_index', {
 	summaryText: text('summary_text'),
 
 	embeddingModel: varchar('embedding_model', { length: 100 }),
+	embeddingNormalized: boolean('embedding_normalized').default(true),
 	summaryModel: varchar('summary_model', { length: 100 }),
 	// Nullable, revision-bound provenance for chunk summaries. Proposals and
 	// unknown model/prompt/generation details remain NULL until proven.
@@ -4820,16 +4821,18 @@ export const codebaseChunkIndex = pgTable('codebase_chunk_index', {
 	enrichedAt: timestamp('enriched_at', { withTimezone: true }),
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().default(sql`now()`),
 }, (table) => ({
-	qdrantIdUq:   unique('codebase_chunk_index_qdrant_id_key').on(table.qdrantId),
-	repoIdIdx:    index('codebase_chunk_index_repo_id_idx').on(table.repoId),
+	qdrantIdUq:   uniqueIndex('codebase_chunk_index_qdrant_id_unique').on(table.qdrantId),
 	gpuClusterIdx: index('codebase_chunk_index_gpu_cluster_idx').on(table.gpuCluster),
 	domainIdx:    index('codebase_chunk_index_domain_idx').on(table.domain),
 	extensionIdx: index('codebase_chunk_index_extension_idx').on(table.extension),
 	centroidIdx:  index('codebase_chunk_index_centroid_idx').on(table.centroidId),
 	routingTierIdx: index('codebase_chunk_index_routing_tier_idx').on(table.routingTier),
 	// Declared here to match drizzle/manual/20260915_codebase_chunk_index_whole_file_hash.sql,
-	// which is the actual applier (partial index, CREATE INDEX CONCURRENTLY -- not yet run).
+	// which is the actual applier (partial index). Present in the live DB as of 2026-12-05 (read-only check).
 	fileContentHashIdx: index('idx_codebase_chunk_index_file_content_hash').on(table.sourceRef, table.fileContentHash),
+	somBmuIdx: index('codebase_chunk_index_som_bmu_idx').on(table.somBmuRow, table.somBmuCol),
+	embeddingModelNormalizedIdx: index('idx_codebase_chunk_embedding_model_normalized').on(table.embeddingModel, table.embeddingNormalized).where(sql`embedding_model IS NOT NULL AND embedding_normalized = true`),
+	workspaceSourceLineageIdx: index('idx_codebase_chunk_index_workspace_source_lineage').on(table.workspaceRevision, table.sourceRef).where(sql`workspace_revision IS NOT NULL AND source_ref IS NOT NULL`),
 }));
 
 /** EmbeddingGemma 2 challenger embeddings keyed by (source_id, representation_id, model_revision).
@@ -4838,6 +4841,7 @@ export const codebaseChunkEg2Embeddings = pgTable('codebase_chunk_eg2_embeddings
 	sourceId: uuid('source_id').notNull(),
 	relativePath: text('relative_path').notNull(),
 	domain: varchar('domain'),
+	language: text('language'),
 	contentHash: text('content_hash'),
 	representationId: text('representation_id').notNull().default('embeddinggemma2-q8-challenger'),
 	modelRevision: text('model_revision').notNull(),
@@ -4851,7 +4855,75 @@ export const codebaseChunkEg2Embeddings = pgTable('codebase_chunk_eg2_embeddings
 		columns: [table.sourceId, table.representationId, table.modelRevision],
 	}),
 	domainIdx: index('codebase_chunk_eg2_embeddings_domain_idx').on(table.domain),
+	repLangPathIdx: index('idx_codebase_chunk_eg2_rep_lang_path').on(table.representationId, table.language, table.relativePath),
+	repHashIdx: index('idx_codebase_chunk_eg2_rep_hash').on(table.representationId, table.contentHash),
+	// Live names and predicates match drizzle/manual/codebase_chunk_eg2_embeddings.sql (FK, combined HNSW)
+	// and drizzle/manual/20261130_eg2_per_representation_hnsw_v1.sql (partial HNSW). Keep them in sync.
+	sourceIdFk: foreignKey({
+		name: 'codebase_chunk_eg2_embeddings_source_id_fkey',
+		columns: [table.sourceId],
+		foreignColumns: [codebaseChunkIndex.id],
+	}).onDelete('cascade'),
+	hnswCombined: index('codebase_chunk_eg2_embeddings_hnsw')
+		.using('hnsw', table.embedding.op('halfvec_cosine_ops'))
+		.with({ m: 16, ef_construction: 200 }),
+	hnswTrtRtxV1: index('codebase_chunk_eg2_trt_rtx_v1_hnsw')
+		.using('hnsw', table.embedding.op('halfvec_cosine_ops'))
+		.with({ m: 16, ef_construction: 200 })
+		.where(sql`representation_id = 'semantic_768_eg2_trt_rtx_v1'`),
+	hnswQ8Challenger: index('codebase_chunk_eg2_q8_challenger_hnsw')
+		.using('hnsw', table.embedding.op('halfvec_cosine_ops'))
+		.with({ m: 16, ef_construction: 200 })
+		.where(sql`representation_id = 'embeddinggemma2-q8-challenger'`),
 }));
+
+/** Proposal-only contextual assistant rows (ContextualProposalV1). Live table: drizzle/manual/20261206_contextual_proposals_v1.sql.
+ * Guards live as CHECK constraints in the database: status = PROPOSAL_ONLY, execution_allowed = false, confidence IS NULL,
+ * sha256 revisions, non-empty evidence_refs. Insert only through contextual-proposals-v1.ts. */
+export const contextualProposals = pgTable('contextual_proposals', {
+	proposalId: text('proposal_id').primaryKey(),
+	taskId: text('task_id'),
+	candidateId: text('candidate_id').notNull(),
+	actionId: text('action_id').notNull(),
+	title: text('title').notNull(),
+	rationale: text('rationale').notNull(),
+	rank: integer('rank').notNull(),
+	relativeScoreShare: numeric('relative_score_share', { precision: 7, scale: 4 }),
+	confidence: numeric('confidence'),
+	workspaceRevision: text('workspace_revision'),
+	sourceRevision: text('source_revision').notNull(),
+	evidenceRefs: jsonb('evidence_refs').$type<string[]>().notNull(),
+	requiredTools: jsonb('required_tools').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+	prerequisites: jsonb('prerequisites').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+	status: text('status').notNull().default('PROPOSAL_ONLY'),
+	executionAllowed: boolean('execution_allowed').notNull().default(false),
+	qualification: text('qualification').notNull().default('ADVISORY'),
+	contextManifestChecksum: text('context_manifest_checksum'),
+	rankerRevision: text('ranker_revision'),
+	threadId: text('thread_id'),
+	turnId: text('turn_id'),
+	runId: text('run_id'),
+	evidenceDigest: text('evidence_digest'),
+	receiptRef: text('receipt_ref'),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
+}, (table) => [
+	index('contextual_proposals_task_rank_idx').on(table.taskId, table.rank),
+	index('contextual_proposals_thread_turn_idx').on(table.threadId, table.turnId).where(sql`thread_id IS NOT NULL`),
+	check('contextual_proposals_qualification_check', sql`qualification IN ('ADVISORY', 'QUALIFIED', 'ABSTAIN')`),
+	check('contextual_proposals_manifest_checksum_check', sql`context_manifest_checksum IS NULL OR context_manifest_checksum ~ '^[a-f0-9]{64}$'`),
+	check('contextual_proposals_qualified_requires_manifest_check', sql`qualification <> 'QUALIFIED' OR context_manifest_checksum IS NOT NULL`),
+	check('contextual_proposals_evidence_digest_check', sql`evidence_digest IS NULL OR evidence_digest ~ '^[a-f0-9]{64}$'`),
+	check('contextual_proposals_confidence_check', sql`confidence IS NULL`),
+	check('contextual_proposals_evidence_refs_check', sql`(jsonb_typeof(evidence_refs) = 'array') AND (jsonb_array_length(evidence_refs) > 0)`),
+	check('contextual_proposals_execution_allowed_check', sql`execution_allowed = false`),
+	check('contextual_proposals_prerequisites_check', sql`jsonb_typeof(prerequisites) = 'array'`),
+	check('contextual_proposals_rank_check', sql`rank >= 1`),
+	check('contextual_proposals_relative_score_share_check', sql`(relative_score_share IS NULL) OR ((relative_score_share >= 0) AND (relative_score_share <= 1))`),
+	check('contextual_proposals_required_tools_check', sql`jsonb_typeof(required_tools) = 'array'`),
+	check('contextual_proposals_source_revision_check', sql`source_revision ~ '^sha256:[a-f0-9]{64}$'`),
+	check('contextual_proposals_status_check', sql`status = 'PROPOSAL_ONLY'`),
+	check('contextual_proposals_workspace_revision_check', sql`(workspace_revision IS NULL) OR (workspace_revision ~ '^sha256:[a-f0-9]{64}$')`),
+]);
 
 /** Cluster-level LLM summaries — one row per (repo_id, gpu_cluster) pair */
 export const clusterSummaries = pgTable('cluster_summaries', {

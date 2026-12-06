@@ -35,6 +35,17 @@
 		confidence?: number;
 		keywords?: string[];
 		suggestions?: string[];
+		proposals?: Array<{
+			proposalId: string;
+			title: string;
+			rationale: string;
+			rank: number;
+			relativeScoreShare: number | null;
+			confidence: null;
+			status: 'PROPOSAL_ONLY';
+			executionAllowed: false;
+			evidenceRefs: string[];
+		}>;
 		sourceRefs?: Array<{ sourceRef: string; label: string }>;
 	}
 
@@ -56,9 +67,9 @@
 		mode: string;
 	}>({
 		ok: true,
-		model: 'ornith-1.5-9b',
+		model: 'unverified',
 		visionProjectorLoaded: false,
-		mode: 'ornith-dom-recon'
+		mode: 'model-dom-recon'
 	});
 
 	async function refreshRuntimeStatus() {
@@ -68,9 +79,9 @@
 				const data = await res.json();
 				statusState = {
 					ok: Boolean(data.ok),
-					model: String(data.model || 'ornith-1.5-9b'),
+					model: String(data.model || 'unverified'),
 					visionProjectorLoaded: Boolean(data.visionProjectorLoaded),
-					mode: String(data.mode || 'ornith-dom-recon')
+					mode: String(data.mode || 'model-dom-recon')
 				};
 			}
 		} catch {
@@ -209,7 +220,7 @@
 			ctx.fillStyle = '#E5C77B';
 			ctx.font = '9px monospace';
 			ctx.fillText(
-				`ORNITH :8090 RECON · ${recon.viewport.width}x${recon.viewport.height} · ${recon.pathname.slice(0, 32)}`,
+				`MODEL :8090 RECON · ${recon.viewport.width}x${recon.viewport.height} · ${recon.pathname.slice(0, 32)}`,
 				38,
 				H - 12
 			);
@@ -336,7 +347,7 @@
 
 			const data = await res.json().catch(() => ({}));
 			if (!res.ok || !data.ok) {
-				errorMessage = data.error || `Ornith (:8090) request failed (${res.status})`;
+					errorMessage = data.error || `Assistant (:8090) request failed (${res.status})`;
 				return;
 			}
 
@@ -353,16 +364,22 @@
 				content: String(data.answer || ''),
 				timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 				mode: opts.mode,
-				model: String(data.model || 'ornith-1.5-9b'),
-				modality: String(data.modality || 'ornith-screen-recon'),
+				model: String(data.model || 'unverified'),
+				modality: String(data.modality || 'model-screen-recon'),
 				latencyMs: Number(data.latencyMs || 0),
-				confidence:
-					typeof data.acePacket?.ConfidenceScore === 'number' &&
-					Number.isFinite(data.acePacket.ConfidenceScore)
-						? data.acePacket.ConfidenceScore
-					: undefined,
+				confidence: undefined,
 				keywords: Array.isArray(data.keywords) ? data.keywords : [],
 				suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
+				proposals: Array.isArray(data.proposals)
+					? data.proposals.filter((proposal: unknown): proposal is NonNullable<AssistantTurn['proposals']>[number] =>
+						typeof proposal === 'object' && proposal !== null &&
+						typeof (proposal as { proposalId?: unknown }).proposalId === 'string' &&
+						typeof (proposal as { title?: unknown }).title === 'string' &&
+						(proposal as { status?: unknown }).status === 'PROPOSAL_ONLY' &&
+						(proposal as { executionAllowed?: unknown }).executionAllowed === false &&
+						Array.isArray((proposal as { evidenceRefs?: unknown }).evidenceRefs)
+					)
+					: [],
 				sourceRefs: Array.isArray(data.sourceRefs)
 					? data.sourceRefs.filter((ref: unknown): ref is { sourceRef: string; label: string } =>
 						typeof ref === 'object' && ref !== null &&
@@ -429,7 +446,7 @@
 			await dispatchAssistantTurn({
 				mode: 'screen',
 				promptText:
-					'Analyze this captured live window frame and current legal dossier context via Ornith (:8090).',
+					'Analyze this captured live window frame and current legal dossier context.',
 				explicitImage: frame
 			});
 		}
@@ -518,7 +535,7 @@
 			<div
 				class="dock-window"
 				role="dialog"
-				aria-label="Contextual Legal AI and Ornith Screen VLM Assistant"
+				aria-label="Contextual Legal AI and screen assistant"
 				data-testid="yorha-assistant-panel"
 			>
 				<div class="dock-arcana-inner" aria-hidden="true"></div>
@@ -538,7 +555,7 @@
 							<div class="dock-header-sub truncate">
 								<span>{statusState.model}</span>
 								<span>·</span>
-								<span>{statusState.visionProjectorLoaded ? 'VLM MMPROJ' : 'SCREEN RECON + ACE'}</span>
+								<span>{statusState.visionProjectorLoaded ? 'VLM MMPROJ' : 'SCREEN RECON · USER CONTEXT'}</span>
 								{#if caseId}
 									<span>· #{caseId.slice(0, 8).toUpperCase()}</span>
 								{/if}
@@ -618,7 +635,7 @@
 							disabled={isBusy}
 							onclick={() => void triggerScreenScanNow()}
 							class="dock-vlm-trigger"
-							title="Capture current screen state and analyze via Ornith (:8090)"
+							title="Capture current screen state and analyze via the configured model (:8090)"
 						>
 							<svg viewBox="0 0 16 16" class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="1.6">
 								<path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" stroke-linecap="round" />
@@ -663,7 +680,7 @@
 							</div>
 							<p class="dock-empty-title">
 								{activeTab === 'screen'
-									? 'ORNITH :8090 SCREEN VLM & DOM RECON'
+										? 'MODEL :8090 SCREEN VLM & DOM RECON'
 									: 'CONTEXTUAL LEGAL AI COUNSEL'}
 							</p>
 							<p class="dock-empty-desc">
@@ -716,7 +733,7 @@
 					{#each turns as turn (turn.id)}
 						<article class={['dock-turn', turn.role === 'user' ? 'dock-turn-user' : 'dock-turn-assistant']}>
 							<div class="dock-turn-meta">
-								<span>{turn.role === 'user' ? 'COUNSEL' : `ORNITH · ${turn.modality?.toUpperCase() ?? ':8090'}`}</span>
+					<span>{turn.role === 'user' ? 'YOU' : `ASSISTANT · ${turn.modality?.toUpperCase() ?? ':8090'}`}</span>
 								<span>{turn.timestamp}</span>
 							</div>
 
@@ -741,7 +758,7 @@
 
 							{#if turn.role === 'assistant'}
 								<div class="dock-turn-footer">
-									<span>{turn.model ?? 'ornith-1.5-9b'}</span>
+									<span>{turn.model ?? 'unverified model'}</span>
 					<span>{turn.sourceRefs?.length
 						? `Source references returned (${turn.sourceRefs.length})`
 						: caseId && turn.mode === 'chat'
@@ -750,15 +767,30 @@
 					{#each turn.sourceRefs ?? [] as source (source.sourceRef)}
 						<span title={source.sourceRef}>{source.label}</span>
 					{/each}
-									{#if turn.confidence}
-										<span>ACE {(turn.confidence * 100).toFixed(0)}%</span>
+									{#if turn.proposals?.length}
+										<span>Grounded proposals · review only</span>
 									{/if}
 									{#if turn.latencyMs}
 										<span>{turn.latencyMs}ms</span>
 									{/if}
 								</div>
 
-								{#if turn.suggestions && turn.suggestions.length > 0}
+								{#if turn.proposals && turn.proposals.length > 0}
+									<div class="grid gap-1 mt-2">
+										{#each turn.proposals as proposal (proposal.proposalId)}
+											<button type="button" data-unstyled disabled={isBusy}
+												onclick={() => void dispatchAssistantTurn({ mode: activeTab, promptText: proposal.title })}
+												class="dock-suggest-chip text-left">
+												<strong>{proposal.rank}. {proposal.title}</strong>
+												<small>{proposal.rationale} · proposal only · no execution</small>
+												<small>Sources: {proposal.evidenceRefs.join(', ')}</small>
+												{#if proposal.relativeScoreShare !== null}
+													<small>Relative rank share {(proposal.relativeScoreShare * 100).toFixed(1)}% · not confidence</small>
+												{/if}
+											</button>
+										{/each}
+									</div>
+								{:else if turn.suggestions && turn.suggestions.length > 0}
 									<div class="flex flex-wrap gap-1 mt-2">
 										{#each turn.suggestions as suggestion (suggestion)}
 											<button
@@ -827,7 +859,7 @@
 						oninput={(e) => (inputText = (e.currentTarget as HTMLTextAreaElement).value)}
 						onkeydown={handleInputKeydown}
 						placeholder={activeTab === 'screen'
-							? 'Ask Ornith about what is visible on screen…'
+							? 'Ask about what is visible on screen…'
 							: 'Ask contextual legal counsel (Enter to send)…'}
 						class="dock-input"
 					></textarea>
@@ -836,7 +868,7 @@
 						data-unstyled
 						disabled={isBusy || (!inputText.trim() && !attachedImageDataUri)}
 						class="dock-send-btn"
-						aria-label="Send message to Ornith (:8090)"
+						aria-label="Send message to assistant (:8090)"
 					>
 						<span>Send</span>
 					</button>
@@ -856,7 +888,7 @@
 							onclick={() => void triggerScreenScanNow()}
 							class={['dock-orb-vlm', isOpen && activeTab === 'screen' && 'dock-orb-active']}
 							data-testid="yorha-screen-vlm-btn"
-							aria-label="Analyze current screen with Ornith VLM (:8090)"
+						aria-label="Analyze current screen with the VLM (:8090)"
 						>
 							<span class="dock-orb-star" aria-hidden="true">✦</span>
 							<svg viewBox="0 0 20 20" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
@@ -868,7 +900,7 @@
 				</Tooltip.Trigger>
 				<Tooltip.Portal>
 					<Tooltip.Content side="left" sideOffset={10} class="dock-tooltip">
-						Analyze Screen · Ornith VLM (:8090)
+						Analyze Screen · VLM (:8090)
 					</Tooltip.Content>
 				</Tooltip.Portal>
 			</Tooltip.Root>

@@ -43,6 +43,22 @@ def test_nibble_pack_unpack_roundtrip():
     assert unpack_nibbles_v1(packed, len(vals)) == vals
 
 
+def test_nibble_codec_layout_is_pinned_and_fails_closed():
+    # Pins the existing owner's layout (low nibble = even index) so no second codec is needed.
+    assert pack_nibbles_v1([0x1, 0x2, 0x3]) == bytes([0x21, 0x03])
+    assert pack_nibbles_v1([]) == b""
+    assert unpack_nibbles_v1(b"", 0) == []
+    full = list(range(16))
+    assert unpack_nibbles_v1(pack_nibbles_v1(full), 16) == full
+    for bad in (-1, 16):
+        with pytest.raises(ValueError, match="NIBBLE_OUT_OF_RANGE"):
+            pack_nibbles_v1([1, bad])
+    with pytest.raises(ValueError, match="NIBBLE_BUFFER_UNDERSIZED"):
+        unpack_nibbles_v1(b"!", 3)
+    with pytest.raises(ValueError, match="NIBBLE_BUFFER_UNDERSIZED"):
+        unpack_nibbles_v1(b"", -1)
+
+
 def test_step1_refuses_dictionary_that_would_collide_in_single_word_mask():
     source = b"symbol"
     base = _identity(source_bytes=source, start_byte=0, end_byte=len(source),

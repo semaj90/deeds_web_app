@@ -1,0 +1,123 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+
+import { buildEg2BatchExecutionReceiptV1 } from '../execution/topk-execution-receipt-v1.js';
+import { readCanonicalEg2EvidenceV1 } from './canonical-eg2-evidence-reader-v1.js';
+
+const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
+const sourceId = 'a8c7c089-31f8-4ce7-94d2-bc43d419e53a';
+const runId = '6fae5981-2f79-4fb4-8e92-72fa53b4b7a1';
+const batchRequestId = '38c98507-e6eb-4876-9b53-29d6efcfe438';
+const sourceRevision = `sha256:${sha('source')}`;
+const workspaceRevision = `sha256:${sha('workspace')}`;
+const inputSha256 = sha('formatted-input');
+const modelRevision = 'embeddinggemma2-trt-rtx-v1';
+const representationId = 'semantic_768_eg2_trt_rtx_v1';
+const recipe = {
+	schema: 'atlas.eg2-embedding-input-recipe.v1' as const,
+	modelId: 'google/embeddinggemma-2' as const,
+	compileReceiptSha256: sha('compile'),
+	sourceGraphSha256: sha('graph'),
+	weightsSha256: sha('weights'),
+	contextModelSha256: sha('context'),
+	engineSha256: sha('engine'),
+	ortVersion: '1.23.2',
+	modelRevision,
+	tokenizerSha256: sha('tokenizer'),
+	representationId,
+	maxTokens: 512,
+	corpusPromptRevision: 'embeddinggemma2-corpus-v1',
+	encoderRevision: 'embeddinggemma2-corpus-encoder-v1' as const,
+};
+
+function makeFixture() {
+	const halfvecWireBytes = new Uint8Array(1540);
+	const fp32Vector = new Array<number>(768).fill(0);
+	fp32Vector[0] = 1;
+	const receipt = buildEg2BatchExecutionReceiptV1({
+		runId,
+		batchRequestId,
+		workerInstanceId: 'worker-eg2-test',
+		profilePrefix: 'smoke',
+		modelArtifactSha256: sha('model'),
+		tokenizerSha256: recipe.tokenizerSha256,
+		inputRecipe: recipe,
+		admittedWorkspaceRevision: workspaceRevision,
+		manifestSha256: sha('parent-manifest'),
+		representationId,
+		modelRevision,
+		actorId: 'actor-test',
+		taskId: 'task-test',
+		rows: [{
+			sourceId,
+			sourceRef: 'src/example.ts',
+			chunkId: 'chunk-1',
+			sourceRevision,
+			sourceFileSha256: sha('source'),
+			chunkSha256: sha('chunk'),
+			storedChunkHash: sha('stored-chunk'),
+			bindingChecksum: sha('binding'),
+			hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1',
+			sourceByteLength: 10,
+			startByte: 0,
+			endByte: 5,
+			sourceSpanSha256: sha('chunk'),
+			inputSha256,
+			inputTruncated: false,
+			fp32Vector,
+			halfvecSendBytes: halfvecWireBytes,
+		}],
+	});
+	const chunks = [{
+		chunkRowId: sourceId,
+		packetKey: 'packet-1',
+		sourceRef: 'src/example.ts',
+		canonicalChunkId: 'chunk-1',
+		sourceRevision,
+		workspaceRevision,
+		representationRevision: receipt.manifest.representationRevision!,
+		contentHash: sha('chunk'),
+		diskSha256Matched: true,
+	}];
+	const dbRow = {
+		chunk_row_id: sourceId,
+		canonical_chunk_id: 'chunk-1',
+		packet_key: 'packet-1',
+		source_ref: 'src/example.ts',
+		source_revision: sourceRevision,
+		workspace_revision: workspaceRevision,
+		representation_id: representationId,
+		model_revision: modelRevision,
+		input_sha256: inputSha256,
+		embedding_text: `[${fp32Vector.join(',')}]`,
+		halfvec_wire_hex: Buffer.from(halfvecWireBytes).toString('hex'),
+		...receipt,
+		receipt_row: receipt.manifest.rows[0],
+	};
+	return { chunks, dbRow };
+}
+
+describe('readCanonicalEg2EvidenceV1', () => {
+	it('qualifies PG18 stored EG2 vectors against exact batch receipt identity and wire digest', async () => {
+		const { chunks, dbRow } = makeFixture();
+		const pool = { query: async () => ({ rows: [dbRow] }) } as never;
+		const result = await readCanonicalEg2EvidenceV1(pool, chunks);
+		expect(result).toHaveLength(1);
+		expect(result[0]).toMatchObject({
+			chunkRowId: sourceId,
+			packetKey: 'packet-1',
+			modelId: 'google/embeddinggemma-2',
+			receiptVerified: true,
+			sourceRevision,
+			workspaceRevision,
+		});
+		expect(result[0]!.vectorBytes.byteLength).toBe(768 * 4);
+	});
+
+	it('rejects a PG18 vector whose halfvec wire bytes no longer match the immutable receipt', async () => {
+		const { chunks, dbRow } = makeFixture();
+		const mutated = { ...dbRow, halfvec_wire_hex: `${'01'.repeat(1540)}` };
+		const pool = { query: async () => ({ rows: [mutated] }) } as never;
+		await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+	});
+});
