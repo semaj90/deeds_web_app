@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import importlib.metadata
 import json
+import math
 import os
 import pathlib
 import sys
@@ -32,6 +33,11 @@ from python.atlas_graph_runtime.qdrant_v120_graphrag_adapter_v1 import (  # noqa
 )
 
 DEFAULT_CHECKPOINT = ROOT / ".tmp" / "turbo16-projection-checkpoint.json"
+
+# EG2 source mode: only digest-verified TRT-RTX rows (input_sha256 recomputed against the owner recipe,
+# 15,404/15,404 matched on 2026-12-06). The q8 challenger cohort has no stored digest and is excluded.
+EG2_SOURCE = "eg2-trt-rtx"
+EG2_REPRESENTATION_ID = "semantic_768_eg2_trt_rtx_v1"
 
 
 def _load_dsn() -> str:
@@ -62,12 +68,13 @@ def ensure_turbo_collection(
     collection: str,
     datatype: str = "turbo16",
     qdrant_url: str = "http://127.0.0.1:6333",
+    dim: int = 768,
 ) -> None:
     if client.collection_exists(collection):
         return
     spec = build_turboquant_code_bm25_collection_spec_v1(
         collection_name=collection,
-        vector_size=768,
+        vector_size=dim,
         datatype=datatype,
         vector_name="content",
     )
@@ -76,7 +83,7 @@ def ensure_turbo_collection(
         body = json.dumps(
             {
                 "vectors": {
-                    name: {"size": 768, "distance": "Cosine", "datatype": "turbo8"}
+                    name: {"size": dim, "distance": "Cosine", "datatype": "turbo8"}
                     for name in ("content", "signature", "error")
                 }
             }
@@ -92,7 +99,7 @@ def ensure_turbo_collection(
     else:
         vectors_config = {
             name: models.VectorParams(
-                size=768,
+                size=dim,
                 distance=models.Distance.COSINE,
                 datatype=models.Datatype.TURBO16,
             )
@@ -168,18 +175,51 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--limit", type=int, default=0, help="0 = all canonical emb768 rows")
     parser.add_argument("--checkpoint", default=str(DEFAULT_CHECKPOINT))
+    parser.add_argument(
+        "--source",
+        choices=("pg18-canonical", EG2_SOURCE),
+        default="pg18-canonical",
+        help="pg18-canonical = content_embedding_768 (EG1). eg2-trt-rtx = codebase_chunk_eg2_embeddings (EG2); needs an EG2 collection.",
+    )
+    parser.add_argument(
+        "--dims",
+        type=int,
+        choices=(768, 512, 256, 128),
+        default=768,
+        help="EG2 source only. <768 = Matryoshka prefix of the 768 vector, L2-renormalized (no training). Needs a collection named *mrl<dims>*.",
+    )
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
+    is_eg2 = args.source == EG2_SOURCE
+    if is_eg2 != ("eg2" in args.collection):
+        # Never mix embedding families in one vector space.
+        print(json.dumps({"status": "REFUSED", "reason": "SOURCE_COLLECTION_FAMILY_MISMATCH", "source": args.source, "collection": args.collection}))
+        return 2
+
+    if args.dims != 768 and (not is_eg2 or f"mrl{args.dims}" not in args.collection):
+        print(json.dumps({"status": "REFUSED", "reason": "MRL_DIMS_REQUIRE_EG2_SOURCE_AND_MRL_NAMED_COLLECTION", "dims": args.dims, "collection": args.collection}))
+        return 2
+    if is_eg2 and args.dims == 768 and "mrl" in args.collection:
+        print(json.dumps({"status": "REFUSED", "reason": "MRL_COLLECTION_REQUIRES_PREFIX_DIMS", "collection": args.collection}))
+        return 2
+
     dsn = _load_dsn()
-    if args.limit > 0:
-        total_eligible = args.limit
+    if is_eg2:
+        count_sql = (
+            "SELECT COUNT(*) FROM codebase_chunk_eg2_embeddings "
+            "WHERE representation_id = %s AND input_sha256 IS NOT NULL"
+        )
+        count_args: tuple = (EG2_REPRESENTATION_ID,)
     else:
-        with psycopg.connect(dsn, options="-c default_transaction_read_only=on") as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT COUNT(*) FROM codebase_chunk_index WHERE content_embedding_768 IS NOT NULL")
-                total_eligible = int(cur.fetchone()[0])
+        count_sql = "SELECT COUNT(*) FROM codebase_chunk_index WHERE content_embedding_768 IS NOT NULL"
+        count_args = ()
+    with psycopg.connect(dsn, options="-c default_transaction_read_only=on") as conn:
+        with conn.cursor() as cur:
+            cur.execute(count_sql, count_args)
+            db_eligible = int(cur.fetchone()[0])
+    total_eligible = min(db_eligible, args.limit) if args.limit > 0 else db_eligible
 
     ckpt_path = pathlib.Path(args.checkpoint)
     last_id = "00000000-0000-0000-0000-000000000000"
@@ -198,6 +238,8 @@ def main() -> int:
                     "mode": "DRY_RUN",
                     "qdrantClientVersion": importlib.metadata.version("qdrant-client"),
                     "collection": args.collection,
+                    "source": args.source,
+                    "dims": args.dims,
                     "totalEligiblePg18": total_eligible,
                     "targetCount": target_count,
                     "batchSize": args.batch_size,
@@ -211,7 +253,7 @@ def main() -> int:
         return 0
 
     client = _make_client(args.qdrant_url, args.grpc_port, prefer_grpc=True, timeout=120)
-    ensure_turbo_collection(client, args.collection, datatype=args.datatype, qdrant_url=args.qdrant_url)
+    ensure_turbo_collection(client, args.collection, datatype=args.datatype, qdrant_url=args.qdrant_url, dim=args.dims if is_eg2 else 768)
 
     t0 = time.perf_counter()
     projected = 0
@@ -222,7 +264,25 @@ def main() -> int:
                 if remaining <= 0:
                     break
                 fetch_n = min(args.batch_size, remaining)
-                cur.execute(
+                if is_eg2:
+                    cur.execute(
+                        """
+                        SELECT e.source_id::text, NULL::text, e.relative_path, c.symbol, e.language, e.domain,
+                               LEFT(COALESCE(c.content, ''), 8192) AS code_text,
+                               e.content_hash, c.workspace_revision, c.source_revision,
+                               e.embedding::vector(768)::real[], NULL::real[], NULL::real[],
+                               e.model_revision, e.input_sha256
+                        FROM codebase_chunk_eg2_embeddings e
+                        JOIN codebase_chunk_index c ON c.id = e.source_id
+                        WHERE e.representation_id = %s AND e.input_sha256 IS NOT NULL
+                          AND e.source_id > %s::uuid
+                        ORDER BY e.source_id ASC
+                        LIMIT %s
+                        """,
+                        (EG2_REPRESENTATION_ID, last_id, fetch_n),
+                    )
+                else:
+                  cur.execute(
                     """
                     SELECT id::text, qdrant_id, relative_path, symbol, language, domain,
                            LEFT(COALESCE(content, ''), 8192) AS code_text,
@@ -245,7 +305,14 @@ def main() -> int:
                 batch_last_id = last_id
                 for r in rows:
                     batch_last_id = r[0]
-                    vecs: dict[str, list[float]] = {"content": [float(x) for x in r[10]]}
+                    content_vec = [float(x) for x in r[10]]
+                    if is_eg2 and args.dims < 768:
+                        content_vec = content_vec[: args.dims]
+                        norm = math.sqrt(sum(x * x for x in content_vec))
+                        if not norm > 0.0:
+                            raise RuntimeError(f"MRL_{args.dims}_PREFIX_HAS_ZERO_NORM id={r[0]}")
+                        content_vec = [x / norm for x in content_vec]
+                    vecs: dict[str, list[float]] = {"content": content_vec}
                     if r[11] is not None:
                         vecs["signature"] = [float(x) for x in r[11]]
                     if r[12] is not None:
@@ -264,7 +331,16 @@ def main() -> int:
                                 "content_hash": r[7],
                                 "workspace_revision": r[8],
                                 "source_revision": r[9],
-                                "representation_id": "semantic_768",
+                                "representation_id": (
+                                    (EG2_REPRESENTATION_ID if args.dims == 768 else f"{EG2_REPRESENTATION_ID}_mrl{args.dims}")
+                                    if is_eg2
+                                    else "semantic_768"
+                                ),
+                                **(
+                                    {"model_revision": r[13], "input_sha256": r[14]}
+                                    if is_eg2
+                                    else {}
+                                ),
                                 "canonical_authority": False,
                             },
                         )
