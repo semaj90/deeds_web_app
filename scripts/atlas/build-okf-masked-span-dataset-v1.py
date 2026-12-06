@@ -37,12 +37,20 @@ def split_for(group_key: str, seed: str = SEED) -> str:
 
 
 def source_split_groups(chunks: list[dict], sources: dict[str, dict], seed: str = SEED) -> tuple[dict[str, tuple[str, str]], int]:
-    """Keep source revisions and byte-identical chunk content in one split component."""
+    """Keep source families and byte-identical chunk content in one split component.
+
+    The component identity omits sourceRevision so separately pinned generations of
+    the same sourceRef retain the same split. Exact chunk checksums join distinct
+    source refs with overlapping bytes. Cross-repository aliases require an
+    independently verified shared source binding and are not inferred here.
+    """
     parents: dict[str, str] = {}
+    source_ref_by_group: dict[str, str] = {}
     by_chunk_checksum: dict[str, set[str]] = collections.defaultdict(set)
     for source_ref, source in sources.items():
         group = f"{source_ref}|{source['sourceRevision']}"
         parents[group] = group
+        source_ref_by_group[group] = source_ref
     for chunk in chunks:
         source = sources[chunk['sourceRef']]
         group = f"{chunk['sourceRef']}|{source['sourceRevision']}"
@@ -66,7 +74,8 @@ def source_split_groups(chunks: list[dict], sources: dict[str, dict], seed: str 
         components[find(group)].append(group)
     assignment: dict[str, tuple[str, str]] = {}
     for members in components.values():
-        component_id = f"sha256:{sha(json.dumps(members, ensure_ascii=False, separators=(',', ':')))}"
+        source_families = sorted({source_ref_by_group[member] for member in members})
+        component_id = f"sha256:{sha(json.dumps(source_families, ensure_ascii=False, separators=(',', ':')))}"
         split = split_for(component_id, seed)
         for member in members:
             assignment[member] = (component_id, split)
@@ -341,7 +350,7 @@ def build(plan_path: Path, out_dir: Path, workers: int = 4, max_sources: int | N
         'sourceGroupsBySplit': {key: len(value) for key, value in split_groups.items()},
         'sourceGroupsCrossingSplits': len(overlap),
         'duplicateChunkChecksumGroupsJoinedBeforeSplit': duplicate_checksum_group_count,
-        'splitStrategy': 'SOURCE_REVISION_UNIONED_BY_EXACT_CHUNK_CHECKSUM',
+        'splitStrategy': 'SOURCE_FAMILY_UNIONED_BY_EXACT_CHUNK_CHECKSUM',
         'rejected': dict(rejected.most_common()),
         'tokenizerUsed': False,
         'modelCalls': 0,
@@ -420,6 +429,12 @@ class Tests(unittest.TestCase):
     def test_split_is_stable_per_source_revision(self):
         first = split_for('sha256:abc')
         self.assertEqual(first, split_for('sha256:abc'))
+
+    def test_source_family_split_is_stable_across_revisions(self):
+        source_ref = 'workspace:docs/shared.md'
+        first, _ = source_split_groups([], {source_ref: {'sourceRevision': 'sha256:old'}})
+        second, _ = source_split_groups([], {source_ref: {'sourceRevision': 'sha256:new'}})
+        self.assertEqual(first[f'{source_ref}|sha256:old'], second[f'{source_ref}|sha256:new'])
 
     def test_identical_chunks_union_source_groups_before_splitting(self):
         sources = {

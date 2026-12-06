@@ -111,6 +111,7 @@ type config struct {
 	EG2EmbedArtifactManifestSHA256    string
 	EG2QdrantCollection               string
 	ServiceAuthToken                  string
+	GRPCBindHost                      string
 	GRPCPort                          string
 	HTTPPort                          string
 	CacheTTL                          time.Duration
@@ -171,6 +172,7 @@ func loadConfig() config {
 		EG2EmbedArtifactManifestSHA256:    envOr("EG2_EMBED_ARTIFACT_MANIFEST_SHA256", ""),
 		EG2QdrantCollection:               envOr("EG2_QDRANT_COLLECTION", "codebase_chunks_768_eg2"),
 		ServiceAuthToken:                  strings.TrimSpace(os.Getenv("SERVICE_AUTH_TOKEN")),
+		GRPCBindHost:                      envOr("GRPC_BIND_HOST", "127.0.0.1"),
 		GRPCPort:                          envOr("GRPC_PORT", "50053"),
 		HTTPPort:                          envOr("HTTP_PORT", "8100"),
 		CacheTTL:                          time.Duration(cacheTTL) * time.Second,
@@ -292,7 +294,7 @@ var representationRegistry = map[string]representationEntry{
 	// Stored-row identity is recognized but intentionally not query-executable until its
 	// indexed input recipe and accepted row provenance are aligned with the query encoder.
 	eg2StoredRTXRepresentationID: {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: false},
-	"latent_256":            {dimension: 256, collection: "codebase_chunks_latent256", queryEncoder: false},
+	"latent_256":                 {dimension: 256, collection: "codebase_chunks_latent256", queryEncoder: false},
 }
 
 // resolveRepresentation never silently substitutes: if the caller's requested representation
@@ -3111,6 +3113,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		HTTPMethod             string                          `json:"http_method"`
 		PacketKeys             []string                        `json:"packet_keys"`
 		SourceRefs             []string                        `json:"source_refs"`
+		SourceRevisionByRef    map[string]string               `json:"source_revision_by_ref"`
 		ProjectionRevision     string                          `json:"projection_revision"`
 		Tags                   []string                        `json:"tags"`
 		RepresentationID       string                          `json:"representation_id"`
@@ -3169,13 +3172,30 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 	if body.SourceRefs != nil {
 		valid := len(body.SourceRefs) > 0 && len(body.SourceRefs) <= 768 &&
 			strings.TrimSpace(body.AtlasContext.GetWorkspaceId()) != "" &&
-			strings.TrimSpace(body.AtlasContext.GetWorkspaceRevision()) != "" &&
-			strings.TrimSpace(body.AtlasContext.GetSourceRevision()) != ""
+			isSHA256Revision(body.AtlasContext.GetWorkspaceRevision())
 		for _, ref := range body.SourceRefs {
 			if ref == "" || ref != strings.TrimSpace(ref) || len(ref) > 2048 {
 				valid = false
 			}
 			sourceScope[ref] = struct{}{}
+		}
+		if len(body.SourceRevisionByRef) > 0 {
+			valid = valid && len(body.SourceRevisionByRef) == len(sourceScope)
+			for ref, revision := range body.SourceRevisionByRef {
+				_, allowed := sourceScope[ref]
+				if !allowed || !isSHA256Revision(revision) {
+					valid = false
+				}
+			}
+			if body.AtlasContext.GetSourceRevision() != "" {
+				for _, revision := range body.SourceRevisionByRef {
+					if revision != body.AtlasContext.GetSourceRevision() {
+						valid = false
+					}
+				}
+			}
+		} else if !isSHA256Revision(body.AtlasContext.GetSourceRevision()) {
+			valid = false
 		}
 		if !valid {
 			w.Header().Set("Content-Type", "application/json")
@@ -3204,9 +3224,13 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Type", "application/json")
 	if failureCode == "" && len(sourceScope) > 0 {
 		for _, chunk := range resp.GetChunks() {
+			expectedSourceRevision := body.SourceRevisionByRef[chunk.GetSourceRef()]
+			if expectedSourceRevision == "" {
+				expectedSourceRevision = body.AtlasContext.GetSourceRevision()
+			}
 			if _, allowed := sourceScope[chunk.GetSourceRef()]; !allowed ||
 				chunk.GetWorkspaceRevision() != body.AtlasContext.GetWorkspaceRevision() ||
-				chunk.GetSourceRevision() != body.AtlasContext.GetSourceRevision() {
+				chunk.GetSourceRevision() != expectedSourceRevision {
 				w.WriteHeader(http.StatusForbidden)
 				_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "GO_RETRIEVAL_RESULT_OUTSIDE_SOURCE_SCOPE"})
 				return
@@ -3483,7 +3507,7 @@ func main() {
 	}
 
 	// gRPC server
-	lis, err := net.Listen("tcp", ":"+cfg.GRPCPort)
+	lis, err := net.Listen("tcp", net.JoinHostPort(cfg.GRPCBindHost, cfg.GRPCPort))
 	if err != nil {
 		log.Fatalf("[retrieval] gRPC listen: %v", err)
 	}

@@ -24,6 +24,9 @@ export const DpoTrainingGateV1Schema = z.object({
   trainSourceRevisions: z.array(z.string().min(1)),
   heldOutSourceRevisions: z.array(z.string().min(1)),
   sourceRevisionOverlap: z.boolean(),
+  trainSourceFamilyIds: z.array(z.string().trim().min(1)),
+  heldOutSourceFamilyIds: z.array(z.string().trim().min(1)),
+  sourceFamilyOverlap: z.boolean(),
   offlineOnly: z.literal(true),
   onlineWeightMutationAllowed: z.literal(false),
   canonicalWritesAllowed: z.literal(false),
@@ -43,6 +46,9 @@ export function evaluateDpoTrainingGateV1(input: {
   minimumPreferencePairs: number;
   trainSourceRevisions: string[];
   heldOutSourceRevisions: string[];
+  /** Derived from the dataset's independently verified source-family grouping. */
+  trainSourceFamilyIds?: string[];
+  heldOutSourceFamilyIds?: string[];
   sftEvaluationProven: boolean;
   heldOutEvaluationProven: boolean;
   shadowMetricsPassed?: boolean;
@@ -51,12 +57,24 @@ export function evaluateDpoTrainingGateV1(input: {
   const train = new Set(input.trainSourceRevisions);
   const heldOut = new Set(input.heldOutSourceRevisions);
   const overlap = [...train].filter((revision) => heldOut.has(revision));
+  const trainFamilies = new Set((input.trainSourceFamilyIds ?? []).map((id) => id.trim()));
+  const heldOutFamilies = new Set((input.heldOutSourceFamilyIds ?? []).map((id) => id.trim()));
+  const familyOverlap = [...trainFamilies].filter((id) => heldOutFamilies.has(id));
   const reasonCodes: string[] = [];
   let state: DpoTrainingStateV1 = 'DEFERRED';
 
   if (overlap.length > 0) {
     state = 'REJECTED';
     reasonCodes.push('TRAIN_HELD_OUT_SOURCE_REVISION_OVERLAP');
+  } else if (familyOverlap.some(Boolean)) {
+    state = 'REJECTED';
+    reasonCodes.push('TRAIN_HELD_OUT_SOURCE_FAMILY_OVERLAP');
+  } else if (train.size === 0 || heldOut.size === 0) {
+    state = 'DATASET_INSUFFICIENT';
+    reasonCodes.push('TRAIN_HELD_OUT_SOURCE_REVISIONS_REQUIRED');
+  } else if (trainFamilies.size === 0 || heldOutFamilies.size === 0 || trainFamilies.has('') || heldOutFamilies.has('')) {
+    state = 'DATASET_INSUFFICIENT';
+    reasonCodes.push('TRAIN_HELD_OUT_SOURCE_FAMILIES_REQUIRED');
   } else if (!input.preferenceDatasetRevision || input.preferencePairCount < input.minimumPreferencePairs) {
     state = 'DATASET_INSUFFICIENT';
     reasonCodes.push('PREFERENCE_DATASET_INSUFFICIENT');
@@ -87,6 +105,9 @@ export function evaluateDpoTrainingGateV1(input: {
     trainSourceRevisions: [...train].sort(),
     heldOutSourceRevisions: [...heldOut].sort(),
     sourceRevisionOverlap: overlap.length > 0,
+    trainSourceFamilyIds: [...trainFamilies].filter(Boolean).sort(),
+    heldOutSourceFamilyIds: [...heldOutFamilies].filter(Boolean).sort(),
+    sourceFamilyOverlap: familyOverlap.some(Boolean),
     offlineOnly: true,
     onlineWeightMutationAllowed: false,
     canonicalWritesAllowed: false,

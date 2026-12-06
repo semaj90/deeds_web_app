@@ -4,6 +4,8 @@ import { buildLexicalInputProof, sha256Utf8 } from '../contracts/lexical-input-p
 import { sha256Stable } from '../agentic-file-compiler/contracts.js';
 import { materializeOntologyObservationTupleV1 } from '../evidence/ontology-observation-tuple-v1.js';
 import { spanChecksumOf } from '../execution/topk-evidence-fetch-v1.js';
+import { projectGroundedNlpFactToOntologyTupleV1 } from '../contracts/ontology-linked-tuple-v1.js';
+import { groundNlpFeatureV1 } from '../../nlp/nlp-observation-lineage-v1.js';
 import type { CandidateFeatureRowV1 } from '../features/candidate-feature-row-v1.js';
 import {
   promoteAuthorizedCandidateFeatureRowV1,
@@ -263,7 +265,7 @@ describe('candidate-feature-to-feature-row-v1', () => {
     })).toThrow('CANDIDATE_FEATURE_AST_SOURCE_EVIDENCE_UNVERIFIED');
   });
 
-  it('joins ontology observations by subject, source, and revisions as evidence without adding a score', () => {
+  it('validates legacy ontology observations but does not promote their unspanned refs as evidence', () => {
     const candidate = makeCandidate();
     const tuple = materializeOntologyObservationTupleV1({
       subjectCanonicalId: candidate.canonicalId,
@@ -287,7 +289,7 @@ describe('candidate-feature-to-feature-row-v1', () => {
       rrf: 0.75,
       freshness: 0.9,
     });
-    expect(joined.evidenceRefs).toContain('tuple-evidence:one');
+    expect(joined.evidenceRefs).not.toContain('tuple-evidence:one');
     expect(joined.dense).toBe(candidate.semanticRelevance);
     expect(joined.sparse).toBe(candidate.lexicalRelevance);
 
@@ -379,11 +381,131 @@ describe('candidate-feature-to-feature-row-v1', () => {
 
     expect(joined.evidenceRefs).toEqual([
       'evidence:chunk:01',
-      'ontology-evidence:retrieval',
       'source-evidence:verified-fixture',
     ]);
     expect(joined).toMatchObject({ dense: 0.85, sparse: 0.7, ast: 0.6 });
     expect(joined).not.toHaveProperty('feature_label');
+  });
+
+  it('forwards ontology tuple references only after exact source-byte and revision admission', () => {
+    const sourceBytes = Buffer.from('verified fixture source', 'utf8');
+    const sourceRevision = `sha256:${sha256Utf8(sourceBytes.toString('utf8'))}`;
+    const boundLocator = { ...locator, sourceRevision };
+    const candidate = makeCandidate({ sourceRevision });
+    const spanStart = sourceBytes.indexOf(Buffer.from('fixture', 'utf8'));
+    const fact = groundNlpFeatureV1({
+      feature: {
+        kind: 'concept',
+        name: 'fixture',
+        description: 'source-grounded tuple evidence',
+        source: 'langextract',
+        byteStart: spanStart,
+        byteEnd: spanStart + Buffer.byteLength('fixture', 'utf8'),
+        rawText: 'fixture',
+        confidence: 0.9,
+      },
+      context: {
+        sourceRef: candidate.sourceRef!,
+        sourceRevision,
+        workspaceRevision: candidate.workspaceRevision,
+        providerRevision: 'langextract:fixture-v1',
+        producerRevision: 'fixture-producer-v1',
+      },
+      sourceBytes,
+      taskRef: 'task:fixture',
+      canonicalTaskRef: 'task:fixture#fact',
+      taskRevision: `sha256:${sha256Utf8('task fixture')}`,
+      evidenceCardChecksum: `sha256:${sha256Utf8('evidence fixture')}`,
+    });
+    const projected = projectGroundedNlpFactToOntologyTupleV1({
+      fact,
+      ontologyIds: ['ontology:fixture'],
+      conceptIds: ['concept:fixture'],
+      labelKind: 'ontology',
+      ontologyRevision: 'ontology:fixture-v1',
+    });
+    const groundedTuple = {
+      ...projected.tuple,
+      packetKey: candidate.packetKey!,
+      relationRevision: 'relation:fixture-v1',
+      participants: [
+        { entityId: candidate.canonicalId, entityKind: 'packet' as const, role: 'actor' as const },
+        { entityId: 'concept:fixture', entityKind: 'semantic_concept' as const, role: 'target' as const },
+      ],
+    };
+
+    const joined = promoteCandidateFeatureRowV1Actual({
+      candidate,
+      locator: boundLocator,
+      pagerank: validPromotedPageRank,
+      semanticEvidence: semanticEvidenceFor(candidate),
+      lexicalEvidence: lexicalEvidenceFor(candidate),
+      astEvidence: astEvidenceFor(candidate),
+      groundedOntologyEvidence: [{ tuple: groundedTuple, sourceBytes }],
+      rrf: 0.75,
+      freshness: 0.9,
+    });
+    expect(joined.evidenceRefs).toContain(fact.canonicalTaskRef);
+    expect(joined.dense).toBe(candidate.semanticRelevance);
+    expect(projected.canonicalAuthority).toBe(false);
+
+    expect(() => promoteCandidateFeatureRowV1Actual({
+      candidate,
+      locator: boundLocator,
+      pagerank: validPromotedPageRank,
+      semanticEvidence: semanticEvidenceFor(candidate),
+      lexicalEvidence: lexicalEvidenceFor(candidate),
+      astEvidence: astEvidenceFor(candidate),
+      groundedOntologyEvidence: [{ tuple: groundedTuple, sourceBytes: Buffer.from('changed bytes') }],
+      rrf: 0.75,
+      freshness: 0.9,
+    })).toThrow('GROUNDED_TUPLE_SOURCE_BYTES_MISMATCH');
+    expect(() => promoteCandidateFeatureRowV1Actual({
+      candidate,
+      locator: boundLocator,
+      pagerank: validPromotedPageRank,
+      semanticEvidence: semanticEvidenceFor(candidate),
+      lexicalEvidence: lexicalEvidenceFor(candidate),
+      astEvidence: astEvidenceFor(candidate),
+      groundedOntologyEvidence: [{
+        tuple: {
+          ...groundedTuple,
+          sourceRef: 'src/other.ts',
+          evidenceSpan: { ...groundedTuple.evidenceSpan!, sourceRef: 'src/other.ts' },
+        },
+        sourceBytes,
+      }],
+      rrf: 0.75,
+      freshness: 0.9,
+    })).toThrow('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_SOURCE_REF_MISMATCH');
+    expect(() => promoteCandidateFeatureRowV1Actual({
+      candidate,
+      locator: boundLocator,
+      pagerank: validPromotedPageRank,
+      semanticEvidence: semanticEvidenceFor(candidate),
+      lexicalEvidence: lexicalEvidenceFor(candidate),
+      astEvidence: astEvidenceFor(candidate),
+      groundedOntologyEvidence: [{
+        tuple: {
+          ...groundedTuple,
+          provenance: { ...groundedTuple.provenance, workspaceRevision: 'workspace:stale' },
+        },
+        sourceBytes,
+      }],
+      rrf: 0.75,
+      freshness: 0.9,
+    })).toThrow('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_WORKSPACE_REVISION_MISMATCH');
+    expect(() => promoteCandidateFeatureRowV1Actual({
+      candidate,
+      locator: boundLocator,
+      pagerank: validPromotedPageRank,
+      semanticEvidence: semanticEvidenceFor(candidate),
+      lexicalEvidence: lexicalEvidenceFor(candidate),
+      astEvidence: astEvidenceFor(candidate),
+      groundedOntologyEvidence: [{ tuple: { ...groundedTuple, packetKey: 'packet:stale' }, sourceBytes }],
+      rrf: 0.75,
+      freshness: 0.9,
+    })).toThrow('CANDIDATE_FEATURE_GROUNDED_ONTOLOGY_PACKET_KEY_MISMATCH');
   });
 
   it('refuses mismatched semantic identity or incompatible query/document recipes', () => {

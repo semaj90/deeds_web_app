@@ -233,7 +233,11 @@ function parseSchemaBlock(block, tableName) {
   if (!block) return null;
   const columns = new Set();
   const indexes = new Set();
-  const columnsEnd = block.indexOf('},');
+  // A SQL/JSON default may itself contain the characters `},` (for example
+  // packetOntology). Bound the table's column block by the Drizzle callback
+  // line instead of the first matching substring inside a literal.
+  const callbackBoundary = block.match(/\r?\n\s*\},\s*\([A-Za-z_$][\w$]*\)\s*=>\s*(?:\(\{|\[)/);
+  const columnsEnd = callbackBoundary?.index ?? -1;
   const columnsBlock = columnsEnd >= 0 ? block.slice(0, columnsEnd) : block;
   const indexesBlock = columnsEnd >= 0 ? block.slice(columnsEnd) : '';
 
@@ -454,10 +458,13 @@ function classifyTable({ schema, manual, live, tableName, staticIdentityFields, 
     staticClassification = 'SQL_AND_DRIZZLE_ALIGNED';
   }
 
-  const contractColumns = isView
-    ? uniq(schemaColumns.length ? schemaColumns : staticColumns)
-    : uniq(staticColumns);
-  const contractIndexes = isView ? [] : uniq(staticIndexes);
+  // Compare live state to the current Drizzle owner when one exists. Historical
+  // and additive sidecar SQL remains visible in the static schema-vs-SQL
+  // classification above, but must not be unioned into today's live contract:
+  // old sidecars can contain columns or index names that were never applied or
+  // have since been superseded.
+  const contractColumns = uniq(schemaColumns.length ? schemaColumns : staticColumns);
+  const contractIndexes = isView ? [] : uniq(schemaIndexes.length ? schemaIndexes : staticIndexes);
 
   let liveClassification = 'LIVE_DB_UNAVAILABLE';
   let liveColumns = [];

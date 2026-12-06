@@ -87,6 +87,11 @@ export function bridgeAcePacketsToContextManifestV1(input: AcePacketV3ContextMan
   const admission = buildAceContextManifestAdmissionV1({
     snapshot,
     requestId: input.requestId,
+    sourceRevisionBindingsByOrdinal: items.map((item) => ({
+      candidateOrdinal: item.ordinal,
+      sourceRef: item.id.source_ref,
+      sourceRevision: item.id.source_revision,
+    })),
     selectedOrdinals: ordinals,
     tokenBudget: input.tokenBudget,
     retrievalPolicyRevision: input.retrievalPolicyRevision,

@@ -41,7 +41,12 @@ import path from 'path';
 import { createHash } from 'crypto';
 import { fileURLToPath } from 'url';
 import { analyzeRouteHandlers } from '../../scripts/atlas/lib/route-handler-ast-analyzer-v1.mjs';
-import { canonicalPublishBlockerV1, isSvelteKitSourcePathV1 } from './lib/index-codebase-fast-contract-v1.mjs';
+import {
+  canonicalPublishBlockerV1,
+  isExplicitlyExcludedIndexDirectoryV1,
+  isSvelteKitSourcePathV1,
+  isWithinIndexedFileSizeLimitV1,
+} from './lib/index-codebase-fast-contract-v1.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SVELTEKIT_ROOT = path.resolve(__dirname, '..');
@@ -319,13 +324,15 @@ const EXCLUDE_DIRS = new Set([
   // against — not a hang, just genuinely catastrophic regex cost against a
   // single huge minified blob that was never meant to be scanned as source.
   '.venv', 'venv', '.venv-cu130', '.venv-gemma4', 'site-packages',
+  // Generated report/snapshot/worktree dirs (docs/reports & >10 MiB JSON enforced via index-codebase-fast-contract-v1)
+  'graphify', '.claude',
 ]);
 
 function* walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     const relFromRoot = path.relative(relativeRoot, full).replace(/\\/g, '/');
-    if (EXCLUDE_DIRS.has(entry.name) || relFromRoot === 'src') continue;
+    if (EXCLUDE_DIRS.has(entry.name) || isExplicitlyExcludedIndexDirectoryV1(relFromRoot) || relFromRoot === 'src') continue;
     if (entry.isDirectory()) {
       yield* walk(full);
     } else if (EXTENSIONS.has(path.extname(entry.name))) {
@@ -677,7 +684,11 @@ for (const filePath of walk(scanRoot)) {
     currentFileForDiagnostics = path.relative(relativeRoot, filePath).replace(/\\/g, '/');
   if (processed % 100 === 0) writeProgress(`\r   [SCAN_FILES] ${processed} files... last: ${currentFileForDiagnostics}`);
   let src;
-  try { src = fs.readFileSync(filePath, 'utf8'); } catch { continue; }
+  try {
+    const sizeBytes = fs.statSync(filePath).size;
+    if (!isWithinIndexedFileSizeLimitV1(currentFileForDiagnostics, sizeBytes)) continue;
+    src = fs.readFileSync(filePath, 'utf8');
+  } catch { continue; }
 
   // Full-content hash for cache key (vs prior 4KB-prefix hash which missed late-file edits).
   const contentHash = createHash('sha1').update(src).digest('hex').slice(0, 16);
@@ -771,7 +782,11 @@ if (!NO_EXTRA_INDEX_DIRS) {
       if (processed % 100 === 0) writeProgress(`\r   [SCAN_FILES] ${processed} files... last: ${currentFileForDiagnostics}`);
 
       let src;
-      try { src = fs.readFileSync(filePath, 'utf8'); } catch { continue; }
+      try {
+        const sizeBytes = fs.statSync(filePath).size;
+        if (!isWithinIndexedFileSizeLimitV1(currentFileForDiagnostics, sizeBytes)) continue;
+        src = fs.readFileSync(filePath, 'utf8');
+      } catch { continue; }
       const contentHash = createHash('sha1').update(src).digest('hex').slice(0, 16);
       const cacheKey = `code:index:meta:${META_CACHE_VERSION}:${contentHash}`;
       let meta = await rget(cacheKey);
@@ -1665,6 +1680,18 @@ const hitRate = totalScanned ? ((cacheHits / totalScanned) * 100).toFixed(1) : '
 console.log(`   KV cache: ${cacheHits} hit / ${cacheMisses} miss (${hitRate}% hit rate)  ${redis ? '' : '(redis offline — no caching)'}`);
 console.log(`   Redis wiki:note:dir: ${redis ? dirRows.length + ' written' : 'skipped (no Redis)'}`);
 console.log(`   Outputs: docs/graph/codebase-graph.json  docs/graph/codebase-map.md`);
+
+const expectedGraphOut = PUBLISH_CANONICAL
+  ? graphJsonPath
+  : path.join(PROBE_DIR, `codebase-graph.${RUN_ID}.json`);
+const expectedMapOut = PUBLISH_CANONICAL
+  ? path.join(GRAPH_DIR, 'codebase-map.md')
+  : path.join(PROBE_DIR, `codebase-map.${RUN_ID}.md`);
+
+if (files.length === 0 || !fs.existsSync(expectedGraphOut) || !fs.existsSync(expectedMapOut)) {
+  console.error('❌ Fast index failed: empty eligible file population or missing expected graph/map output.');
+  process.exit(1);
+}
 
 // Flush any remaining checkpoint batch then clear the key — run completed successfully.
 await flushCheckpoint();

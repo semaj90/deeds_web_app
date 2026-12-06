@@ -11,9 +11,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { resolveCanonicalSourceRefV1 } from './lib/canonical-source-ref-resolver-v1.mjs';
+import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const DB_URL = process.env.DATABASE_URL ?? 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
+const DB_URL = resolveDatabaseUrl(loadRepoEnv(process.env));
 
 async function main() {
   const batchDir = path.join(ROOT, '.tmp/atlas/openspec-okf-proposal-batches-p1-20261204');
@@ -42,6 +44,7 @@ async function main() {
 
   let chunkRows = [];
   let eg2PathRows = [];
+  let bindingRows = [];
   try {
     const chunkRes = await client.query(
       `SELECT relative_path, chunk_id, symbol, kind, line_start, line_end, file_content_hash, source_revision, representation_revision
@@ -58,8 +61,33 @@ async function main() {
       [allPaths],
     );
     eg2PathRows = eg2Res.rows;
+
+    const locators = allPaths.map((p) => `workspace:${p}`).concat(allPaths);
+    const bindRes = await client.query(
+      `SELECT repo_id, workspace_revision, canonical_source_ref, source_revision, content_digest, binding_checksum
+       FROM atlas_workspace_source_bindings
+       WHERE canonical_source_ref = ANY($1::text[])`,
+      [locators],
+    );
+    bindingRows = bindRes.rows;
   } finally {
     await client.end();
+  }
+
+  const bindingsByRef = new Map();
+  for (const b of bindingRows) {
+    const arr = bindingsByRef.get(b.canonical_source_ref) ?? [];
+    arr.push(b);
+    bindingsByRef.set(b.canonical_source_ref, arr);
+  }
+  const sourceRefStatusCounts = {};
+  for (const relPath of allPaths) {
+    const resolved = await resolveCanonicalSourceRefV1(
+      ROOT,
+      relPath,
+      async (loc, rel) => (bindingsByRef.get(loc) ?? []).concat(bindingsByRef.get(rel) ?? []),
+    );
+    sourceRefStatusCounts[resolved.status] = (sourceRefStatusCounts[resolved.status] ?? 0) + 1;
   }
 
   const chunksByPath = new Map();
@@ -172,6 +200,8 @@ async function main() {
     pg18PathsWithEg2Embeddings: eg2JoinedPaths,
     pg18ChunkRowsFetched: chunkRows.length,
     pg18Eg2RowsFetched: eg2PathRows.length,
+    pg18BindingRowsFetched: bindingRows.length,
+    sourceRefStatusCounts,
     joinOutcomes: {
       hashMatchedLineJoins,
       hashMatchedWithCompatibleEg2,

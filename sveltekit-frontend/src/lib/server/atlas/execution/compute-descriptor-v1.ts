@@ -96,8 +96,17 @@ export function decodeComputeDescriptorV1(
     throw new Error('COMPUTE_DESCRIPTOR_ENVELOPE_LENGTH_MISMATCH');
   }
 
-  const { data, verified } = decodeMessagePackPayload<unknown>(envelope);
-  if (!verified) throw new Error('COMPUTE_DESCRIPTOR_ENVELOPE_CHECKSUM_MISMATCH');
+  let data: unknown;
+  try {
+    const decoded = decodeMessagePackPayload<unknown>(envelope);
+    if (decoded.verified !== true) throw new Error('MSGPACK_UNVERIFIED_ENVELOPE_REJECTED');
+    data = decoded.data;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'MSGPACK_CANONICAL_CHECKSUM_MISMATCH') {
+      throw new Error('COMPUTE_DESCRIPTOR_ENVELOPE_CHECKSUM_MISMATCH');
+    }
+    throw error;
+  }
 
   const descriptor = ComputeDescriptorV1Schema.parse(data);
   for (const [field, expectedValue] of Object.entries(expected)) {

@@ -43,7 +43,13 @@ export function admitGroundedOntologyLinkedTupleV1(input: unknown): GroundedTupl
 	}
 	const spanBytes = sourceBytes.slice(span.start, span.end);
 	const evidenceSpanChecksum = sha256(spanBytes);
-	if (Buffer.from(spanBytes).toString('utf8') !== tuple.surfaceText) {
+	let evidenceText: string;
+	try {
+		evidenceText = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(spanBytes);
+	} catch {
+		throw new Error('GROUNDED_TUPLE_EVIDENCE_UTF8_INVALID');
+	}
+	if (evidenceText !== tuple.surfaceText) {
 		throw new Error('GROUNDED_TUPLE_EVIDENCE_TEXT_MISMATCH');
 	}
 	if (tuple.provenance.evidenceSpanChecksum !== evidenceSpanChecksum) {

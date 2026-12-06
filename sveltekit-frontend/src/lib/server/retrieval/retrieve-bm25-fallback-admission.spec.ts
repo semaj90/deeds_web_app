@@ -17,7 +17,7 @@ vi.mock('$lib/server/db/client.js', () => ({
   pool: { connect: mockPgConnect },
 }));
 
-import { retrieveBM25 } from './retrieve-candidates.js';
+import { retrievePostgresFts } from './retrieve-candidates.js';
 
 describe('retrieveBM25 fallback admission', () => {
   beforeEach(() => {
@@ -33,12 +33,12 @@ describe('retrieveBM25 fallback admission', () => {
 
   it('keeps a successful zero-hit FTS result empty and reports fallback denial', async () => {
     const decisions: unknown[] = [];
-    const results = await retrieveBM25('xyznonexistenttoken999999', undefined, (decision) => decisions.push(decision));
+    const results = await retrievePostgresFts('xyznonexistenttoken999999', undefined, (decision) => decisions.push(decision));
 
     expect(results).toEqual([]);
     expect(decisions).toEqual([{
       status: 'not_admitted',
-      strategy: 'postgres_substring_like',
+      strategy: 'none',
       reason: 'no_indexed_fallback_path',
     }]);
     const stringQueries = mockPgQuery.mock.calls.map(([query]) => query).filter((query) => typeof query === 'string');
@@ -59,11 +59,11 @@ describe('retrieveBM25 fallback admission', () => {
       return { rows: [] };
     });
 
-    await expect(retrieveBM25('xyznonexistenttoken999999', undefined, (decision) => decisions.push(decision)))
+    await expect(retrievePostgresFts('xyznonexistenttoken999999', undefined, (decision) => decisions.push(decision)))
       .rejects.toThrow('PG_FTS_TEST_FAILURE');
     expect(decisions).toEqual([{
       status: 'not_admitted',
-      strategy: 'postgres_substring_like',
+      strategy: 'none',
       reason: 'no_indexed_fallback_path',
     }]);
     expect(mockRelease).toHaveBeenCalledTimes(1);

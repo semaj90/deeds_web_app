@@ -78,3 +78,26 @@ test('close releases an injected transport', async () => {
   await client.close();
   assert.equal(closed, true);
 });
+
+test('does not invent source_ref, feature_id, packet_key, or numeric score when missing', async () => {
+  const client = createGrpcClient({
+    address: '127.0.0.1',
+    transport: {
+      async searchCodebase() {
+        return { chunks: [{ chunkId: 'chunk-only', filePath: 'src/unqualified.ts' }] };
+      },
+      async searchEvidence() { return {}; },
+      async *streamCodebase() {},
+      async *streamEvidence() {},
+      async health() { return {}; },
+    },
+  });
+  const res = await client.search({ query: 'unqualified', useCase: 'code_search' });
+  assert.equal(res.candidates[0].source_ref, null);
+  assert.equal(res.candidates[0].canonical_source_ref, null);
+  assert.equal(res.candidates[0].feature_id, null);
+  assert.equal(res.candidates[0].packet_key, null);
+  assert.equal(res.candidates[0].score, null);
+  assert.equal(res.candidates[0].retrievedVia, 'retrieval.grpc.searchCodebase');
+  assert.deepEqual(res.trace.selectedPackets, []);
+});

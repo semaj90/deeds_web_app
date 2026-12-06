@@ -11,12 +11,14 @@ source_refs:
   - docs/reports/atlas-domain-classification-evidence-audit-2026-10-27.md
 related: []
 generated:
-  by: claude-code:2026-10-29 (unreviewed; counts re-read live that day)
+  by: codex:2026-12-05 (local source review; unreviewed; counts are diagnostic only)
 ---
 
 # OKF, OAK (:8095), rg and Domain Classification Cheat Sheet
 
-**Status**: draft | **Date**: 2026-10-29 | **Authority**: none (`canonical_authority: false`)
+**Status**: stale draft | **Date**: 2026-12-05 review | **Authority**: none (`canonical_authority: false`)
+
+> Currentness correction: this runbook is guidance, not an admission policy. Its historical directory counts and live-service claims are not current evidence. A raw disk census reports 1,482,895 files across the workspace, while a current `.okf` path count is 759; neither count establishes source eligibility, source binding, or training permission. The current source-selection artifact is bound to an older workspace revision and must not be reused as the current cohort.
 
 ## TL;DR
 
@@ -26,11 +28,11 @@ generated:
 
 | Piece | Job | Authority |
 |---|---|---|
-| `.okf/` (743 files) | Declares languages, domains, concepts, corpora, indexes | None |
+| `.okf/` (759 paths in current local count; diagnostic only) | Declares languages, domains, concepts, corpora, indexes | None |
 | `.okf/schemas/*.schema.json` | Validates those files | Gate only |
 | `rg` | Exact-text lexical lane | Not proof of structure |
 | Tree-sitter, ast-grep | Structural facts, byte spans | Decides structure |
-| `:8095` OAK | Concept lookup/search over an `atlas-postgres` adapter | Proposal only |
+| `:8095` OAK / NLP sidecar | Concept lookup/search and classification proposal routes; source code includes `/classify` | Proposal only; route presence is not live-service or model-quality proof |
 | Classifier | Proposes a domain label | Proposal only |
 | PostgreSQL 18 | Canonical rows | Truth |
 
@@ -68,7 +70,7 @@ generated:
 | Frozen functions | `lookup`, `search`, `ancestors`, `descendants` |
 | Routes | `/oak/{lookup,search,traverse,kernel,health,profile}`, `/oak/assertion/check`, `/oak/profile-check`, `/ontology/oaklib/{search,candidates}`, `/domain/candidate/bind` |
 | Profile checker | `UNAVAILABLE` (no OWL profile check or reasoning) |
-| Classify route | None. `/domain/candidate/bind` binds a calibration example and needs a source revision |
+| Classify route | `/classify` exists in `python/miniforge_nlp_sidecar.py`; `/domain/candidate/bind` is a separate proposal/calibration path | Source-code presence only; verify runtime identity and model revision before use |
 
 ## OAK vs OaK vs DSPy (three different things)
 
@@ -91,6 +93,8 @@ generated:
 4. OAK resolves concepts. Result is a proposal.
 
 ## Current state
+
+The values below are historical observations from the 2026-10-27 audit, not current counts or readiness claims. The sidecar currently contains EG2/legacy classifier-selection code, but reviewed gold labels, held-out calibration, and promotion evidence are still required before classifier output can affect production decisions.
 
 | Item | Value |
 |---|---|

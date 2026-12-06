@@ -343,14 +343,14 @@ async function main() {
   await fs.mkdir(SNAPSHOT_DIR, { recursive: true });
 
   const startedAt = performance.now();
-  const db = await createAtlasDuckDB({ databasePath: path.join(SNAPSHOT_DIR, 'atlas-vector-index-lanes.duckdb') });
+  const db = await createAtlasDuckDB({ databasePath: path.join(SNAPSHOT_DIR, 'atlas-vector-index-lanes.duckdb'), readOnly: false });
 
   try {
     const pgAlias = await attachCanonicalPostgres(db.connection);
     await buildVectorSnapshot(db.connection, pgAlias, {
       limit,
       outputTable: 'vector_snapshot_packets',
-      sourceColumn: 'embedding',
+      representationId: 'semantic_768',
       expectedDimension: 768,
     });
 

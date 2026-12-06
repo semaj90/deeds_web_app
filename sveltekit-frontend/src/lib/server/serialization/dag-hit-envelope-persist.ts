@@ -8,14 +8,14 @@
 
 import { db } from '$lib/server/db/client.js';
 import { eq, sql } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
 import { encodePacketToMsgpack, decodePacketFromMsgpack } from './packet-msgpack-codec.js';
 import type { PacketTopologyEnvelope } from '$lib/server/hyperrag/packet-topology-envelope.js';
 import { packetBinaryRegistry } from '$lib/server/db/schema/packet-binary-registry.js';
 
 type DagHitSource = 'dag_hit' | 'cache_swap' | 'repair';
 
-function sha256Hex(input: string): string {
-  const { createHash } = require('node:crypto') as typeof import('node:crypto');
+function sha256Hex(input: Uint8Array): string {
   return createHash('sha256').update(input).digest('hex');
 }
 
@@ -29,7 +29,9 @@ export async function persistDagHitEnvelope(
   ttlSeconds = 300
 ): Promise<string> {
   const binary = encodePacketToMsgpack(packet);
-  const hash = sha256Hex(JSON.stringify({ packet_key: packet.packet_key, source_ref: packet.source_ref }));
+  const binaryPayload = Buffer.from(binary);
+  const hash = sha256Hex(binaryPayload);
+  const updatedAt = new Date();
 
   await db
     .insert(packetBinaryRegistry)
@@ -45,12 +47,12 @@ export async function persistDagHitEnvelope(
       somCol: packet.som_col ?? null,
       transportType: 'grpc',
       payloadFormat: 'msgpack',
-      binaryPayload: Buffer.from(binary),
+      binaryPayload,
       payloadHash: hash,
       ttlSeconds,
       dagHitKind: source,
-      updatedAt: new Date(),
-      lastAccessedAt: new Date(),
+      updatedAt,
+      lastAccessedAt: updatedAt,
     })
     .onConflictDoUpdate({
       target: packetBinaryRegistry.packetKey,
@@ -65,12 +67,13 @@ export async function persistDagHitEnvelope(
         somCol: packet.som_col ?? null,
         transportType: 'grpc',
         payloadFormat: 'msgpack',
-        binaryPayload: Buffer.from(binary),
+        binaryPayload,
         payloadHash: hash,
         ttlSeconds,
         dagHitKind: source,
-        updatedAt: new Date(),
-        lastAccessedAt: new Date(),
+        createdAt: updatedAt,
+        updatedAt,
+        lastAccessedAt: updatedAt,
       },
     });
 
@@ -86,7 +89,9 @@ export async function retrieveDagHitEnvelope(
   const rows = await db
     .select({
       binaryPayload: packetBinaryRegistry.binaryPayload,
+      payloadHash: packetBinaryRegistry.payloadHash,
       createdAt: packetBinaryRegistry.createdAt,
+      updatedAt: packetBinaryRegistry.updatedAt,
       ttlSeconds: packetBinaryRegistry.ttlSeconds,
     })
     .from(packetBinaryRegistry)
@@ -96,16 +101,20 @@ export async function retrieveDagHitEnvelope(
   const row = rows[0];
   if (!row?.binaryPayload) return null;
 
-  if (row.createdAt && row.ttlSeconds) {
-    const expiresAt = new Date(row.createdAt.getTime() + row.ttlSeconds * 1000);
+  const anchorMs = Math.max(row.updatedAt?.getTime() ?? 0, row.createdAt?.getTime() ?? 0);
+  if (anchorMs > 0 && row.ttlSeconds) {
+    const expiresAt = new Date(anchorMs + row.ttlSeconds * 1000);
     if (expiresAt <= new Date()) return null;
   }
 
-  const decoded = decodePacketFromMsgpack(
-    row.binaryPayload instanceof Buffer
-      ? row.binaryPayload
-      : Buffer.from(row.binaryPayload as unknown as string, 'hex')
-  );
+  const payload = row.binaryPayload instanceof Buffer
+    ? row.binaryPayload
+    : Buffer.from(row.binaryPayload as unknown as string, 'hex');
+  if (!row.payloadHash || sha256Hex(payload) !== row.payloadHash) {
+    throw new Error('DAG_HIT_PAYLOAD_HASH_MISMATCH');
+  }
+
+  const decoded = decodePacketFromMsgpack(payload);
 
   await db
     .update(packetBinaryRegistry)
@@ -122,7 +131,7 @@ export async function retrieveDagHitEnvelope(
 export async function purgeExpiredDagHitEnvelopes(): Promise<number> {
   const result = await db.execute(sql`
     DELETE FROM packet_binary_registry
-    WHERE (created_at + (ttl_seconds || ' seconds')::interval) <= NOW()
+    WHERE (GREATEST(updated_at, created_at) + (ttl_seconds || ' seconds')::interval) <= NOW()
   `);
   return (result as { rowCount?: number }).rowCount ?? 0;
 }

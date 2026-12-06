@@ -1312,6 +1312,41 @@ Verbatim original (architecture diagram, simdjson/LibTorch bridge APIs, N-API bu
 
 ---
 
+## EG2 (EmbeddingGemma 2) challenger lane (verified 2026-12-06)
+
+- **Status (operator decision 2026-12-06: EG2 replaces EG1 as the target canonical embedding):** the decision is recorded; the cutover is NOT done. Runtime is still EG1 (`embeddinggemma:latest`, Ollama, `:8097` default) because all 274,428 `content_embedding_768` rows are EG1 vectors, and an EG2 query against EG1 vectors is the same size but a different space. Do not flip any default, query path, Qdrant vector, or schema const to EG2 until every gate below holds.
+- **Cutover gates (all required, in order):** (1) re-embed the corpus with the prefix-aware EG2 recipe into the challenger table (currently 15,404 + 1,000 of 274,428 rows); (2) CPU-vs-TRT-RTX parity receipt; (3) recall@10 tie-aware on the frozen 1,000-query set at least matching EG1 (0.984 pgvector HNSW); (4) one `representation_id` and `model_revision` recorded for the canonical lane; (5) a reviewed migration for the canonical column or an alias, with archive of the EG1 column (archive, never delete); (6) in one change: `:8097` default `EMBED_MODEL`, Qdrant named vector, schema consts, `.okf` pipelines and the retrieval doc; (7) service restarts are human-only. Until then callers that want EG2 request it explicitly (`POST :8097/embed` accepts `model`, verified returning 768-d norm 1.0 for `embeddinggemma2:q8_0`) with the task prefix and the EG2 `representation_id`.
+- **Model and prompts:** `google/embeddinggemma-2`, 768-dim, L2-normalized. Query prompts: `task: code retrieval | query: {text}` (code) and `task: search result | query: {text}` (prose). Document prompt: `title: {title} | text: {text}`. Prompt revision `embeddinggemma2.corpus-document.path-title-512.v1` (`src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts`).
+- **Representations (distinct IDs; never merged):** `semantic_768_eg2_trt_rtx_v1` (TRT-RTX lane, 15,404 rows) and `embeddinggemma2-q8-challenger` (1,000 rows). The stored `model_revision` names the execution provider, so a CPU run is a different revision and is not comparable until a CPU-vs-TRT parity receipt exists.
+- **Storage:** `codebase_chunk_eg2_embeddings` only. The canonical `content_embedding_768` is never written by EG2 code.
+- **Pipelines updated:** `.okf/pipelines/ast-entity-prefill.yaml` (`embedding` block now EG2, `storage` = challenger table, `canonical_writes: false`); `.okf/pipelines/feature-label-agentic-error-fixing-v1.yaml` (the `:8094` reference names EG2 on the CPU ONNX worker).
+- **Left on `semantic_768` until the cutover gates pass (not forgotten):** schema consts (`agentic-documentation-context-v1.schema.json`, `pca-projection-experiment-v1.schema.json`), the Qdrant named vector in `feature-intelligence.yaml`, and the disabled code-explore semantic lanes. These name the canonical lane and change only with the canonical decision above.
+- **Stale doc:** `.okf/pipelines/retrieval-ranking-synthesis.md` describes the old Qdrant lane (40.5K points, `embeddinggemma:latest`). Rewrite it with the canonical decision, not before.
+- **Gate:** `npx svelte-check-native --workspace . --threshold error` is the gate for schema files. The editor diagnostics call missed a 40-error parse failure on 2026-12-06 and must not be used as proof.
+
+## Corpus policy: frozen snapshots for evaluation and learning, growing corpus for live search (operator-approved 2026-12-06)
+
+- **Live search (cold tier):** dense retrieval runs over the growing corpus in PostgreSQL pgvector. Every row carries its `source_revision`. Hot and warm caches are derived from that tier and are never authoritative.
+- **Evaluation and training:** learned components (MLP, GRU, Q-network, projections) train and are evaluated only on a frozen, revision-pinned snapshot. Splits are grouped by source family so no family appears in both train and test.
+- **Revision change:** a new corpus revision invalidates every artifact tied to the old one. Retire it; do not rewrite it.
+- **Promotion:** a promotion receipt must name the snapshot revision it used, and needs held-out results on that snapshot.
+- **Scope:** this policy does not promote any learned component or change any canonical table. Writers and promotions still need their own approvals.
+
+## PostgreSQL 18 + Drizzle: write paths, indexing, drift checks (verified 2026-12-05)
+
+- **Live stack:** PostgreSQL 18.4 (`legal-ai-postgres`, `legal_ai_db`), pgvector 0.8.3, pg_search 0.25.1, pg_trgm 1.6. Verified with read-only queries.
+- **Schema changes:** write `drizzle/manual/<date>_<slug>.sql` with a pre-image note and post-checks. Rehearse it in a transaction that ends in `ROLLBACK`. Apply with `psql -v ON_ERROR_STOP=1` only after explicit approval. Then read back the table, indexes, and CHECK names. Then add the Drizzle declaration and confirm it with the `drizzle-kit pull` check below. Never send `BEGIN` in a call that can end without `COMMIT` or `ROLLBACK`; a dropped session discards the work silently.
+- **`drizzle-kit pull` (scratch config only):** reads the live catalog for the tables named in `tablesFilter`. It writes `schema.ts`, `relations.ts`, and a SQL snapshot to the `out` directory. It does not change the database or `schema-postgres.ts`. Compare its output by hand against the repo declaration: column types, nullability, defaults, index names and columns, and CHECK names. Use a scratch URL from the environment, never a literal.
+- **`drizzle-kit generate` diffs the repo snapshots in `drizzle/meta/`, not the live database.** Use `pull` to check live drift.
+- **Writers (verified 2026-12-05):**
+  - `contextual_proposals` (live, 0 rows): no writer yet. `toContextualProposalRowV1` in `src/lib/server/ai/contextual-proposals-v1.ts` is a pure mapper with no database access. Its insert belongs to the caller that owns the transaction.
+  - `codebase_chunk_eg2_embeddings`: the only insert is in `scripts/atlas/build-eg2-index-batch-v1.mts`. It runs inside a transaction that requires an active `GRANTED` grant (`EG2_TX_AUTHORITY_REFUSED` otherwise). It never writes `content_embedding_768`.
+- **Indexing:**
+  - EG2 table: primary key `(source_id, representation_id, model_revision)`, a foreign key on `source_id` with `ON DELETE CASCADE`, a `domain` btree, and three `halfvec_cosine_ops` HNSW indexes (combined, TRT-RTX partial, q8 challenger partial). Drizzle declares all of these. Domain-scoped vector queries post-filter HNSW; add a composite index only after `EXPLAIN (ANALYZE, BUFFERS)` shows it helps.
+  - `codebase_chunk_index`: Drizzle declares the file-content-hash multi-column index and several single-column indexes. **Drift closed 2026-12-05:** the live multi-column btrees `(som_bmu_row, som_bmu_col)`, `(embedding_model, embedding_normalized)` (partial), and `(workspace_revision, source_ref)` (partial) are now declared, and `embedding_normalized` (boolean, default true) is declared as a column. Those three names matched live. **Not fully closed (checked 2026-12-06 with TRACE `db_table_inspect`):** Drizzle declares the unique `codebase_chunk_index_qdrant_id_key` (`schema-postgres.ts` line 4824) but the live unique index is `codebase_chunk_index_qdrant_id_unique`, so "every name matched" was wrong. Renaming either side needs a decision (a rename affects the `drizzle/meta` snapshots); nothing was changed. Remaining live indexes that Drizzle does not declare are listed by `pull` and are not drift until they are used by code.
+  - HNSW indexes on the chunk table are created in `drizzle/manual` SQL. Drizzle's `index()` cannot express the vector operator classes reliably there.
+  - Do not add per-row columns or batch-update `codebase_chunk_index` (see the write-amplification note above).
+
 ## Drizzle ORM 0.45 (PostgreSQL 18.4 + pgvector; installed 0.45.2, verified 2026-11-04)
 
 **Main schema**: `src/lib/server/db/schema-postgres.ts` (70+ tables, 14 enums)

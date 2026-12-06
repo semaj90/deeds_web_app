@@ -279,6 +279,23 @@ export function decodePacketFromMsgpack(bytes: Uint8Array): PacketTopologyEnvelo
 }
 
 /**
+ * Fail-closed MsgPack envelope decoder requiring exact buffer byte length and explicit verified === true.
+ */
+export function decodeVerifiedMsgpackEnvelopeV1(
+  bytes: Uint8Array,
+  expectedByteLength?: number
+): Record<string, unknown> & { verified: true } {
+  if (expectedByteLength !== undefined && bytes.byteLength !== expectedByteLength) {
+    throw new Error(`MSGPACK_BYTE_LENGTH_MISMATCH:expected=${expectedByteLength}:actual=${bytes.byteLength}`);
+  }
+  const decoded = decode(bytes) as Record<string, unknown>;
+  if (!decoded || typeof decoded !== 'object' || decoded.verified !== true) {
+    throw new Error('MSGPACK_UNVERIFIED_ENVELOPE_REJECTED');
+  }
+  return decoded as Record<string, unknown> & { verified: true };
+}
+
+/**
  * Batch encode packets for streaming (e.g., SSE payload).
  * Returns newline-delimited transport frames.
  */

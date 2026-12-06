@@ -745,11 +745,11 @@ export async function runCHR97Search(
   let cartridgeResults: any[] = [];
   const rgFallbackPromise = runRgAsync(buildRgFallbackQuery(query), ['src', 'scripts']);
   try {
-    const { codebaseChunkIndex } = await import('$lib/server/db/schema/search-analytics.js');
+    const { codebaseChunkIndex } = await import('$lib/server/db/schema-postgres.js');
     const rows = await db
       .select({
         relativePath: codebaseChunkIndex.relativePath,
-        summary: codebaseChunkIndex.summary,
+        summary: codebaseChunkIndex.signature,
         summaryEmbedding: codebaseChunkIndex.summaryEmbedding,
         gpuCluster: codebaseChunkIndex.gpuCluster,
       })
@@ -6855,7 +6855,7 @@ export async function fetchCodebaseContext(
       const missingSeeds = seedChunks.filter((c) => c.path && !existingPaths.has(c.path));
       if (missingSeeds.length > 0) {
         try {
-          const { codebaseChunkIndex } = await import('$lib/server/db/schema/search-analytics.js');
+          const { codebaseChunkIndex } = await import('$lib/server/db/schema-postgres.js');
           const seedPaths = missingSeeds.map((c) => c.path).filter(Boolean);
           const rows = await db
             .select()
@@ -6872,7 +6872,7 @@ export async function fetchCodebaseContext(
               chunk: {
                 path: row.relativePath,
                 relativePath: row.relativePath,
-                content: row.content || row.summary || '',
+                content: row.content || row.signature || '',
                 neo4j_gpuCluster: row.gpuCluster ?? row.neo4jGpuCluster,
                 neo4j_pageRankScore: row.pageRankScore,
                 som_cluster: row.somCluster,

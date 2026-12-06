@@ -2,7 +2,7 @@
  * Cognitive Smart Router for ACE Retrieval Lanes
  *
  * Routes queries into specialized retrieval lanes before full-file reads:
- * 1. Lexical (BM25/rg/pg_trgm)
+ * 1. Lexical (PostgreSQL FTS; optional rg; pg_trgm only when an actual trigram executor is wired)
  * 2. Vector ANN (Qdrant/TurboVec)
  * 3. Topology (SOM/clustering/prefilter)
  * 4. Graph (KAG/DAG/Neo4j)
@@ -24,7 +24,7 @@ export const routerIntentSchema = z.enum([
 export type RouterIntent = z.infer<typeof routerIntentSchema>;
 
 export const retrievalLaneSchema = z.enum([
-  'bm25',       // Lexical: pg_trgm trigram / Fuse.js FTS
+  'bm25',       // Legacy logical key; current PostgreSQL executor is postgres_fts, not Okapi BM25.
   'ann',        // Vector: Qdrant / TurboVec dense search
   'som',        // Topology: SOM cell + Moore radius neighbors
   'graph',      // Graph: Neo4j Cypher + CouchDB PageRank
@@ -119,7 +119,7 @@ export function routeQuery(query: string): RouterOutput {
       clusterBudget: 0,
       readFiles: false,
       reason:
-        'Query contains file path or symbol name. Using lexical search (BM25/pg_trgm) + ANN for fallback.',
+        'Query contains file path or symbol name. Using the lexical lane (currently PostgreSQL FTS) + ANN fallback.',
       confidence: 0.9,
     };
   }
@@ -270,7 +270,7 @@ Never read full files first. For every repo question:
 5. **Never load whole files** unless explicitly requested
 
 ## Search Order (by lane execution priority)
-1. rg / pg_trgm exact match (lexical)
+1. PostgreSQL FTS and exact identifier search; use pg_trgm only when a trigram executor is explicitly available
 2. parent_atlas packet lookup (identity)
 3. TurboVec/Qdrant ANN (768d semantic)
 4. SOM centroid expansion (topology)

@@ -93,3 +93,16 @@ test('apply with a pin but no exclusive GPU lease is refused before database acc
     /EG2_GPU_LEASE_OWNER_REQUIRED/,
   );
 });
+
+test('--batch outside 1..32 is refused at argument parsing, before any worker or database access', () => {
+  for (const batch of ['0', '33', 'abc']) {
+    const env = { ...process.env, DATABASE_URL: 'postgresql://x:x@127.0.0.1:1/x' };
+    delete env.ATLAS_ADMITTED_WORKSPACE_REVISION;
+    const res = spawnSync(process.execPath, [path.join(root, 'node_modules/tsx/dist/cli.mjs'), BUILDER, `--batch=${batch}`], {
+      cwd: root, env, encoding: 'utf8', timeout: 120_000,
+    });
+    assert.notEqual(res.status, 0, `--batch=${batch} should fail`);
+    assert.match(res.stderr, /EG2_BATCH_INVALID/, `--batch=${batch}`);
+    assert.doesNotMatch(res.stderr, /ECONNREFUSED/);
+  }
+});

@@ -21,8 +21,10 @@ are finalized on graceful shutdown. Use one worker for request attribution.
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import importlib.metadata
+import signal
 import json
 import math
 import os
@@ -118,6 +120,21 @@ MULTIMODAL_PINNED_FILES = (
 )
 
 _session_pool: queue.Queue[ort.InferenceSession] = queue.Queue(maxsize=ORT_WORKERS)
+_run_options: ort.RunOptions = ort.RunOptions()
+
+
+def _handle_sigint_terminate(_signum: int, _frame: object) -> None:
+    try:
+        _run_options.terminate = True
+    except Exception:
+        pass
+
+
+if hasattr(signal, "SIGINT"):
+    try:
+        signal.signal(signal.SIGINT, _handle_sigint_terminate)
+    except ValueError:
+        pass
 _providers: List[str] = []
 _requested_providers: List[str] = []
 _tokenizer: Tokenizer | None = None
@@ -136,6 +153,45 @@ def _parse_lease_time_v1(value: object) -> datetime:
     if parsed.tzinfo is None:
         raise ValueError("GPU_LEASE_TIMEZONE_REQUIRED")
     return parsed.astimezone(timezone.utc)
+
+
+HARD_TOKEN_BUDGET_CAP = int(os.environ.get("GEMMA2_HARD_TOKEN_CAP", "16384"))
+SHAPE_BUCKETS_V1 = (64, 128, 256, 512, 1024, 2048, 4096, 8192)
+
+
+def bucket_seq_len_v1(raw_width: int, max_tokens: int) -> int:
+    """Round sequence length up to a small static bucket to prevent TensorRT-RTX#48 host RAM leaks."""
+    capped = max(1, min(raw_width, max_tokens))
+    for b in SHAPE_BUCKETS_V1:
+        if b >= capped and b <= max_tokens:
+            return b
+    return max_tokens
+
+
+def validate_forward_token_cap_v1(batch_size: int, bucket_width: int, hard_cap: int = HARD_TOKEN_BUDGET_CAP) -> None:
+    if batch_size * bucket_width > hard_cap:
+        raise ValueError(f"EG2_FORWARD_TOKEN_CAP_EXCEEDED:{batch_size}*{bucket_width}>{hard_cap}")
+
+
+def _warmup_trt_rtx_session_v1(sess: ort.InferenceSession) -> None:
+    """Immunize against TensorRT-RTX#42 first-inference batch-1 corruption via max-batch warmup."""
+    if os.environ.get("GEMMA2_STARTUP_WARMUP", "1") == "0":
+        return
+    warmup_batch = MAX_BATCH
+    warmup_len = min(MAX_TOKENS, 128)
+    if MAX_PADDED_TOKENS > 0 and warmup_batch * warmup_len > MAX_PADDED_TOKENS:
+        warmup_batch = max(1, min(MAX_BATCH, MAX_PADDED_TOKENS // warmup_len))
+    empty = np.zeros((0, 512), dtype=np.float32)
+    sess.run(
+        ["sentence_embedding"],
+        {
+            "input_ids": np.ones((warmup_batch, warmup_len), dtype=np.int64),
+            "attention_mask": np.ones((warmup_batch, warmup_len), dtype=np.int64),
+            "image_features": empty,
+            "video_features": empty,
+            "audio_features": empty,
+        },
+    )
 
 
 def validate_gpu_lease_binding_v1() -> dict | None:
@@ -201,12 +257,22 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
-        if ORT_PROFILE_PREFIX:
-            while not _session_pool.empty():
-                _session_pool.get_nowait().end_profiling()
-            for pool in _multimodal_sessions.values():
-                while not pool.empty():
-                    pool.get_nowait().end_profiling()
+        _run_options.terminate = True
+        for pool in (_session_pool, *_multimodal_sessions.values()):
+            while not pool.empty():
+                sess = pool.get_nowait()
+                if ORT_PROFILE_PREFIX:
+                    try:
+                        sess.end_profiling()
+                    except Exception:
+                        pass
+                if hasattr(sess, "release_captured_graph"):
+                    try:
+                        sess.release_captured_graph()
+                    except Exception:
+                        pass
+                del sess
+        gc.collect()
 
 
 app = FastAPI(title="gemma2-onnx-embed", version="1.2.0", lifespan=lifespan)
@@ -258,10 +324,21 @@ def _trt_rtx_ep_name(available: List[str]) -> str | None:
 
 
 def _trt_rtx_provider_entry(ep_name: str) -> object:
+    opts: dict[str, str] = {
+        "nv_max_workspace_size": str(int(os.environ.get("ORT_TRT_MAX_WORKSPACE_BYTES", str(512 * 1024 * 1024)))),
+        "enable_cuda_graph": "1" if os.environ.get("GEMMA2_ENABLE_CUDA_GRAPH", "0") == "1" else "0",
+    }
     if TRT_CACHE_DIR:
         Path(TRT_CACHE_DIR).mkdir(parents=True, exist_ok=True)
-        return (ep_name, {"nv_runtime_cache_path": TRT_CACHE_DIR})
-    return ep_name
+        opts["nv_runtime_cache_path"] = TRT_CACHE_DIR
+    p_min = os.environ.get("ORT_TRT_PROFILE_MIN_SHAPES", "").strip()
+    p_opt = os.environ.get("ORT_TRT_PROFILE_OPT_SHAPES", "").strip()
+    p_max = os.environ.get("ORT_TRT_PROFILE_MAX_SHAPES", "").strip()
+    if p_min and p_opt and p_max:
+        opts["nv_profile_min_shapes"] = p_min
+        opts["nv_profile_opt_shapes"] = p_opt
+        opts["nv_profile_max_shapes"] = p_max
+    return (ep_name, opts)
 
 
 def _resolve_providers(mode: str, available: List[str], fallback_to_cpu: bool = ORT_FALLBACK_TO_CPU) -> List[object]:
@@ -423,6 +500,8 @@ def _load() -> None:
                 )
                 if not ORT_FALLBACK_TO_CPU:
                     sess.disable_fallback()
+                if "NvTensorRTRTXExecutionProvider" in sess.get_providers():
+                    _warmup_trt_rtx_session_v1(sess)
                 _session_pool.put(sess)
                 if not _providers:
                     _providers = sess.get_providers()
@@ -832,7 +911,12 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
 
     encs = _tokenizer.encode_batch(req.texts)
     truncated_indices = [i for i, e in enumerate(encs) if getattr(e, "overflowing", None)]
-    width = max(len(e.ids) for e in encs)
+    raw_width = max(len(e.ids) for e in encs)
+    width = bucket_seq_len_v1(raw_width, MAX_TOKENS)
+    try:
+        validate_forward_token_cap_v1(len(encs), width)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     ids = np.zeros((len(encs), width), dtype=np.int64)
     mask = np.zeros((len(encs), width), dtype=np.int64)
     for i, e in enumerate(encs):
@@ -851,7 +935,7 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
     except queue.Empty as exc:
         raise HTTPException(status_code=503, detail="ONNX_SESSION_POOL_TIMEOUT") from exc
     try:
-        out = sess.run(["sentence_embedding"], feeds)[0]
+        out = sess.run(["sentence_embedding"], feeds, run_options=_run_options)[0]
     finally:
         _session_pool.put(sess)
     try:

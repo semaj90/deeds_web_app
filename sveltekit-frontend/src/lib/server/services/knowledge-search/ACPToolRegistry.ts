@@ -944,6 +944,126 @@ const handlers: Record<string, HandlerFn> = {
 
   // Read-only OpenSpec workboard view (WORKBOARD-02 in parent-atlas-retrieval-staging-planes).
   // Wraps the existing board snapshot reader; no second implementation, no writes, advisory only.
+  async contextualProposalsList(args: any, options?: ACPToolOptions): Promise<ToolResult> {
+    const startTime = Date.now();
+    const limit = Math.min(50, Math.max(1, Number(args?.limit) || 10));
+    const taskId = typeof args?.task_id === 'string' && args.task_id.trim() ? args.task_id.trim().slice(0, 200) : null;
+
+    if (options?.dryRun) {
+      return planResult([
+        { action: 'read', target: 'postgres/contextual_proposals', detail: `Newest ${limit} PROPOSAL_ONLY rows${taskId ? ` for task ${taskId}` : ''}; read-only, no writes` },
+      ], startTime);
+    }
+
+    try {
+      const { contextualProposals } = await import('$lib/server/db/schema-postgres.js');
+      const { asc, desc, eq } = await import('drizzle-orm');
+      const rows = await db
+        .select()
+        .from(contextualProposals)
+        .where(taskId ? eq(contextualProposals.taskId, taskId) : undefined)
+        .orderBy(desc(contextualProposals.createdAt), asc(contextualProposals.rank))
+        .limit(limit);
+      return {
+        success: true,
+        kind: 'result',
+        data: {
+          schema: 'atlas.contextual-proposals-list.v1',
+          count: rows.length,
+          proposals: rows.map((r) => ({
+            proposalId: r.proposalId,
+            taskId: r.taskId,
+            candidateId: r.candidateId,
+            actionId: r.actionId,
+            title: r.title,
+            rationale: r.rationale,
+            rank: r.rank,
+            relativeScoreShare: r.relativeScoreShare === null ? null : Number(r.relativeScoreShare),
+            confidence: null,
+            workspaceRevision: r.workspaceRevision,
+            sourceRevision: r.sourceRevision,
+            evidenceRefs: r.evidenceRefs,
+            requiredTools: r.requiredTools,
+            prerequisites: r.prerequisites,
+            status: 'PROPOSAL_ONLY',
+            executionAllowed: false,
+            qualification: r.qualification,
+            contextManifestChecksum: r.contextManifestChecksum,
+            rankerRevision: r.rankerRevision,
+            threadId: r.threadId,
+            turnId: r.turnId,
+            runId: r.runId,
+            receiptRef: r.receiptRef,
+            createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+          })),
+          advisoryOnly: true,
+          canonicalAuthority: false,
+          writesPerformed: false,
+        },
+        duration: Date.now() - startTime,
+      };
+    } catch (err) {
+      return fail(`contextual_proposals read failed: ${err instanceof Error ? err.message : String(err)}`, startTime);
+    }
+  },
+
+  async contextualProposalsFromWorkboard(args: any, options?: ACPToolOptions): Promise<ToolResult> {
+    const startTime = Date.now();
+    if (options?.dryRun) {
+      return planResult([
+        { action: 'analyze', target: 'openspec-board', detail: 'openspec:workboard_recommend ready list (read-only)' },
+        { action: 'analyze', target: 'source-files', detail: 'hash exact bytes of each task file ref under the repo root, then sveltekit-frontend/ (read-only, 5 MB cap)' },
+      ], startTime);
+    }
+    try {
+      const [{ existsSync }, nodePath] = await Promise.all([import('node:fs'), import('node:path')]);
+      const cwd = process.cwd();
+      // The frontend folder has its own AGENTS.md and a nested sveltekit-frontend folder, so the repo root is
+      // the nearest ancestor that holds .git, never a folder chosen by those names.
+      const repoRoot = [cwd, nodePath.resolve(cwd, '..'), nodePath.resolve(cwd, '..', '..'), nodePath.resolve(cwd, '..', '..', '..')].find(
+        (dir) => existsSync(nodePath.join(dir, '.git'))
+      );
+      if (!repoRoot) {
+        return { success: false, kind: 'result', error: 'contextual_proposals from_workboard failed: REPO_ROOT_NOT_FOUND', duration: Date.now() - startTime };
+      }
+      const board = await handlers.openspecWorkboardRecommend(
+        { limit: args?.limit, change_id: args?.change_id, released_events: args?.released_events },
+        undefined
+      );
+      if (!board.success) return { ...board, error: `contextual_proposals from_workboard failed: ${board.error ?? 'workboard unavailable'}`, duration: Date.now() - startTime };
+      const ready = ((board.data as { ready?: unknown[] } | undefined)?.ready ?? []) as Array<{
+        stableKey: string; changeId: string; title: string; blockerKey?: string | null; blockerClass?: string; fileRefs: string[];
+      }>;
+      const { resolveWorkboardSourceRevisionsV1 } = await import('$lib/server/atlas/openspec-board/workboard-source-revision-resolver-v1.js');
+      const { buildProposalsFromWorkboardTasksV1, withTaskDocumentFallbackV1 } = await import('$lib/server/ai/contextual-proposals-v1.js');
+      const grounded = withTaskDocumentFallbackV1(ready);
+      const resolved = await resolveWorkboardSourceRevisionsV1(
+        grounded.flatMap((t) => t.fileRefs ?? []),
+        [repoRoot, nodePath.join(repoRoot, 'sveltekit-frontend')]
+      );
+      const built = buildProposalsFromWorkboardTasksV1(grounded, { sourceRevisionFor: (ref) => resolved.revisions.get(ref) ?? null });
+      return {
+        success: true,
+        kind: 'result',
+        data: {
+          schema: 'atlas.contextual-proposals-from-workboard.v1',
+          count: built.proposals.length,
+          proposals: built.proposals,
+          dropped: built.dropped,
+          unresolvedRefs: resolved.unresolved,
+          rootsTried: ['repo-root', 'sveltekit-frontend'],
+          persisted: false,
+          advisoryOnly: true,
+          canonicalAuthority: false,
+          writesPerformed: false,
+        },
+        duration: Date.now() - startTime,
+      };
+    } catch (error: any) {
+      return { success: false, kind: 'result', error: `contextual_proposals from_workboard failed: ${error?.message ?? String(error)}`, duration: Date.now() - startTime };
+    }
+  },
+
   async openspecWorkboardRecommend(args: any, options?: ACPToolOptions): Promise<ToolResult> {
     const startTime = Date.now();
     const limit = Math.min(50, Math.max(1, Number(args?.limit) || 10));
@@ -1191,7 +1311,7 @@ const DRY_RUN_TOOLS = new Set([
   'error:analyze', 'fix:synthesize', 'fix:apply', 'metrics:snapshot', 'metrics:health',
   'langextract:extract', 'langextract:batch', 'search:hyperrag',
   'nlp:capabilities', 'nlp:analyze', 'nlp:ast-chunk', 'nlp:classify_domain',
-  'phase89:board-workflow', 'graph:snapshot-parity:validate',
+  'phase89:board-workflow', 'graph:snapshot-parity:validate', 'contextual_proposals:list', 'contextual_proposals:from_workboard',
   'atlas:cugraph:pagerank', 'atlas:cugraph:pagerank:dry',
   'atlas.kanban.list', 'atlas.kanban.show',
   'atlas:bash-worker'
@@ -1590,6 +1710,51 @@ export const TOOLS: Record<string, ACPTool> = {
       }
     ],
     handler: handlers.nlpClassifyDomain
+  },
+  'contextual_proposals:list': {
+    name: 'contextual_proposals:list',
+    description: 'Read-only list of PROPOSAL_ONLY contextual proposals (newest first). Rows are advisory review items: confidence is always null, executionAllowed is always false, and this tool never writes or executes anything.',
+    category: 'search',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Max proposals to return (1-50, default 10)', minimum: 1, maximum: 50 },
+        task_id: { type: 'string', description: 'Optional task id to filter to', maxLength: 200 }
+      },
+      additionalProperties: false
+    },
+    outputSchema: { type: 'object' },
+    examples: [
+      {
+        input: { limit: 5 },
+        output: { schema: 'atlas.contextual-proposals-list.v1', count: 0, proposals: [], advisoryOnly: true, canonicalAuthority: false, writesPerformed: false },
+        description: 'Newest five proposal-only rows'
+      }
+    ],
+    handler: handlers.contextualProposalsList
+  },
+  'contextual_proposals:from_workboard': {
+    name: 'contextual_proposals:from_workboard',
+    description: 'Read-only: turn the top ready OpenSpec workboard tasks into proposal-only review items (ADVISORY, board order, no model score). Source revisions are the sha256 of each task file ref read under the repo root then sveltekit-frontend/; tasks with no provable revision are dropped and listed. Writes nothing and persists nothing.',
+    category: 'search',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: 'Ready tasks to read from the board (1-50, default 10); at most 4 proposals are returned', minimum: 1, maximum: 50 },
+        change_id: { type: 'string', description: 'Optional OpenSpec change id to filter to', maxLength: 200 },
+        released_events: { type: 'array', items: { type: 'string', maxLength: 200 }, maxItems: 20, description: 'Gates the caller has proven; passed through to the workboard tool' }
+      },
+      additionalProperties: false
+    },
+    outputSchema: { type: 'object' },
+    examples: [
+      {
+        input: { limit: 5 },
+        output: { schema: 'atlas.contextual-proposals-from-workboard.v1', count: 0, proposals: [], dropped: [], persisted: false, advisoryOnly: true, canonicalAuthority: false, writesPerformed: false },
+        description: 'Advisory proposals from the top ready workboard tasks'
+      }
+    ],
+    handler: handlers.contextualProposalsFromWorkboard
   },
   'openspec:workboard_recommend': {
     name: 'openspec:workboard_recommend',

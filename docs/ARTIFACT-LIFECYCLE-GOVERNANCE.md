@@ -1,8 +1,9 @@
-# Parent Atlas Artifact Lifecycle & Governance (Complete Reference)
+# Parent Atlas Artifact Lifecycle & Governance (Historical Proposal; Review Required)
 
 **Date**: July 24, 2026  
-**Status**: Architecture specification (not yet implemented)  
+**Historical status (2026-07-24)**: Architecture proposal; implementation status below is not current verification
 **Scope**: Unifying all existing infrastructure (Postgres, Qdrant, Neo4j, Valkey, Go Retrieval, TurboVec) under one canonical identity and versioning model.
+> **Current alignment (2026-12-06):** This July proposal is not current runtime status. Its row counts, “operational” labels, and 384-dimensional primary-search design are historical claims, not live evidence. PostgreSQL 18 owns canonical identity/evidence; `semantic_768` is the established canonical representation; EG2 is isolated as a challenger pending source qualification and independent readback. SearchRuntime owns cross-lane fusion. Valkey/Redis may cache approved bounded manifests/descriptors, not vectors. Recheck current owners and receipts before implementing recommendations below.
 
 ---
 

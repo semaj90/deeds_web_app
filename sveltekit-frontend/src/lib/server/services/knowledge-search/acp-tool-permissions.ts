@@ -58,6 +58,9 @@ export const ACP_TOOL_REQUIRED_PERMISSION: Record<string, AtlasToolPermission> =
 	'error:analyze': 'code:propose',
 	'fix:synthesize': 'code:propose',
 	'llm:generate': 'code:propose',
+	// Proposals have no owner column, so listing them is proposal-tier, not search-tier.
+	'contextual_proposals:list': 'code:propose',
+	'contextual_proposals:from_workboard': 'code:propose',
 
 	// Highest tier: applies a fix, runs arbitrary allowlisted shell actions,
 	// or executes caller-supplied SQL against the canonical database

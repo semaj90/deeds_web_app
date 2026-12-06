@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 import { requireAdmin } from '$lib/server/auth-utils.js';
@@ -8,13 +9,19 @@ import { ActorWorkspaceGrantV1Schema, type ActorWorkspaceGrantV1 } from '$lib/se
 import { findRepoRoot } from '$lib/server/atlas/admission/workspace-admission-panel-v1.js';
 import { createLiveSourceFetchPortV1 } from '$lib/server/atlas/execution/live-source-fetch-port-v1.js';
 import { createSearchRuntimeAgenticAdapterV1 } from '$lib/server/atlas/retrieval/search-runtime-agentic-adapter-v1.js';
+import { readCanonicalEg2EvidenceV1 } from '$lib/server/atlas/openspec-board/canonical-eg2-evidence-reader-v1.js';
+import { getGemma4Invoker } from '$lib/server/ace/gemma4-invocation.js';
+import { countTokens } from '$lib/server/llm/token-budget.js';
+
+const EG2_SEARCH_REPRESENTATION_ID = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
 
 const BatchErrorFixRequestSchema = z.object({
 	taskKey: z.string().trim().min(1),
 	targetSourceRef: z.string().trim().min(1).optional(),
 	workspaceId: z.string().uuid().optional(),
 	repositoryId: z.string().trim().min(1).max(256).optional(),
-	query: z.string().trim().min(1).default('batch error-fix vertical slice'),
+	query: z.string().trim().min(1).max(4000).default('batch error-fix vertical slice'),
+	synthesizeWithGemma4: z.boolean().default(true),
 	requestId: z.string().trim().min(1).optional(),
 	executionId: z.string().trim().min(1).optional(),
 	errorSignature: z.string().trim().min(1).optional()
@@ -83,11 +90,22 @@ export const POST: RequestHandler = async (event) => {
 	if (!repoRoot) {
 		return blocked('BLOCKED_SOURCE_READBACK', 'TRUSTED_REPOSITORY_ROOT_UNAVAILABLE');
 	}
+	let retrieval: unknown = null;
+	let eg2Binding: {
+		collectionName: string;
+		representationId: string;
+		representationRevision: number;
+		embeddingModelId: string;
+		embeddingModelRevision: string;
+		projectionRevision: string;
+	} | null = null;
 	const verticalSlice = await runTaskToAceVerticalSliceV1({
 		taskKey,
 		targetSourceRef,
 		errorSignature,
+		representationId: 'semantic_768_eg2_trt_rtx_v1',
 		repoRoot,
+		readCanonicalEg2Evidence: (chunks) => readCanonicalEg2EvidenceV1(pool, chunks),
 		authorizeSourceRead: async ({ taskId, sourceRef, workspaceRevision }) => {
 			const grant = await grantProvider.getTaskScopedEvidenceReadGrant(
 				String(admin.id),
@@ -104,6 +122,78 @@ export const POST: RequestHandler = async (event) => {
 				workspaceRevision,
 				sourceRef,
 			});
+		},
+		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, graphRevision }) => {
+			const grant = await grantProvider.getTaskScopedEvidenceReadGrant(
+				String(admin.id), workspaceId, repositoryId, workspaceRevision, taskId
+			);
+			if (!chunks.length || !chunks.every((chunk) => taskGrantCoversSource({
+				grant,
+				actorId: String(admin.id),
+				workspaceId,
+				repositoryId,
+				workspaceRevision,
+				sourceRef: chunk.sourceRef,
+			}))) throw new Error('TASK_TO_ACE_PRE_RETRIEVAL_GRANT_INVALID');
+			const sourceRevisionByRef = new Map<string, string>();
+			for (const chunk of chunks) {
+				const previous = sourceRevisionByRef.get(chunk.sourceRef);
+				if (previous && previous !== chunk.sourceRevision) throw new Error('TASK_TO_ACE_PRE_RETRIEVAL_SOURCE_REVISION_CONFLICT');
+				sourceRevisionByRef.set(chunk.sourceRef, chunk.sourceRevision);
+			}
+			const byCanonicalId = new Map(chunks.map((chunk) => [chunk.canonicalChunkId, chunk]));
+			const sourceFetchPort = createLiveSourceFetchPortV1({
+				baseDirectories: [repoRoot],
+				spanResolver: (pick) => {
+					const candidate = ordinalMap.candidates[pick.ordinal];
+					const chunk = candidate ? byCanonicalId.get(candidate.canonicalId) : undefined;
+					if (!candidate || candidate.candidateOrdinal !== pick.ordinal || candidate.canonicalId !== pick.canonicalId
+						|| !chunk || chunk.packetKey !== candidate.packetKey || chunk.sourceRef !== candidate.sourceRef
+						|| chunk.sourceRevision !== candidate.sourceRevision || !chunk.sourceSpan) return null;
+					return { sourceRef: chunk.sourceRef, unit: 'bytes' as const, start: chunk.sourceSpan.start, end: chunk.sourceSpan.end };
+				},
+			});
+			const { discoverRegisteredEg2MrlTupleV1 } = await import('$lib/server/representations/representation-registry-service.js');
+			eg2Binding = await discoverRegisteredEg2MrlTupleV1({
+				workspaceRevision,
+				representationId: EG2_SEARCH_REPRESENTATION_ID,
+			});
+			if (!eg2Binding) throw new Error('REGISTERED_EG2_SEARCH_REPRESENTATION_UNAVAILABLE');
+			const searchAdapter = createSearchRuntimeAgenticAdapterV1({
+				taskScope: { actorId: String(admin.id), workspaceId, repositoryId, workspaceRevision },
+				grantProvider,
+				ordinalMap,
+				sourceFetchPort,
+				representationRevision,
+				searchRuntimeRepresentationRevision: eg2Binding.representationRevision,
+				searchRuntimeRepresentationId: eg2Binding.representationId,
+				embeddingModelId: eg2Binding.embeddingModelId,
+				embeddingModelRevision: eg2Binding.embeddingModelRevision,
+				graphRevision,
+			});
+			retrieval = await searchAdapter.searchRuntimeFusedCandidates({
+				taskId,
+				query: parsed.data.query,
+				limit: 10,
+				workspaceRevision,
+				representationId: 'semantic_768',
+				admittedSourceBindings: [...sourceRevisionByRef].map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision })),
+			});
+			const denseHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits
+				?.filter((hit) => hit.lanes?.includes('eg2')) ?? [];
+			if (!denseHits.length) throw new Error('QUALIFIED_EG2_SEARCHRUNTIME_HITS_EMPTY');
+			return {
+				selectedCanonicalChunkIds: denseHits.map((hit) => hit.id),
+				receipt: {
+					representationId: eg2Binding.representationId,
+					representationRevision: eg2Binding.representationRevision,
+					projectionRevision: eg2Binding.projectionRevision,
+					hitCount: denseHits.length,
+					hits: denseHits,
+					canonicalAuthority: false,
+					writesPerformed: false,
+				},
+			};
 		},
 		pool
 	});
@@ -161,10 +251,8 @@ export const POST: RequestHandler = async (event) => {
 		);
 	}
 
-	// A SOM/KMeans assignment can help group already-qualified work, but it is not
-	// required to return the proposal that the vertical slice has already sealed into
-	// an admitted ACE ContextManifest. Keep this route read-only and non-promotional.
-	// If either artifact is absent, retain the fail-closed response.
+	// SearchRuntime retrieval now runs inside the vertical slice before ACE admission.
+	// Keep the final response read-only and proposal-only.
 	if (!verticalSlice.contextManifest || !verticalSlice.acpProposal) {
 		return blocked(
 			'BLOCKED_NUMERICAL_ARTIFACT',
@@ -173,84 +261,101 @@ export const POST: RequestHandler = async (event) => {
 		);
 	}
 
-	const provenByCanonicalId = new Map(verticalSlice.provenChunks.map((chunk) => [chunk.canonicalChunkId, chunk]));
-	const sourceRevisionByRef = new Map<string, string>();
-	for (const chunk of verticalSlice.provenChunks) {
-		const existingRevision = sourceRevisionByRef.get(chunk.sourceRef);
-		if (existingRevision && existingRevision !== chunk.sourceRevision) {
-			return blocked('BLOCKED_SOURCE_READBACK', 'CONFLICTING_SOURCE_REVISIONS_IN_TASK_EVIDENCE', verticalSlice);
+	if (!retrieval || !eg2Binding) return blocked('BLOCKED_RETRIEVAL', 'QUALIFIED_EG2_SEARCHRUNTIME_RETRIEVAL_MISSING', verticalSlice);
+
+	let modelSynthesis: Record<string, unknown> | null = null;
+	if (parsed.data.synthesizeWithGemma4) {
+		const selectedChunks = verticalSlice.provenChunks;
+		const sourcePort = createLiveSourceFetchPortV1({ baseDirectories: [repoRoot] });
+		const rankedIds = new Map<string, number>();
+		for (const hit of (retrieval as { hits?: Array<{ id: string; rank?: number }> }).hits ?? []) {
+			rankedIds.set(hit.id, hit.rank ?? Number.MAX_SAFE_INTEGER);
 		}
-		sourceRevisionByRef.set(chunk.sourceRef, chunk.sourceRevision);
-	}
-	const sourceFetchPort = createLiveSourceFetchPortV1({
-		baseDirectories: [repoRoot],
-		spanResolver: (pick) => {
-			const candidate = verticalSlice.ordinalMap.candidates[pick.ordinal];
-			const chunk = candidate ? provenByCanonicalId.get(candidate.canonicalId) : undefined;
-			if (!candidate || candidate.candidateOrdinal !== pick.ordinal || candidate.canonicalId !== pick.canonicalId
-				|| !chunk || chunk.packetKey !== candidate.packetKey || chunk.sourceRef !== candidate.sourceRef
-				|| chunk.sourceRevision !== candidate.sourceRevision || !chunk.sourceSpan) return null;
-			return {
+		const excerpts: Array<{ canonicalChunkId: string; sourceRef: string; sourceRevision: string; contentHash: string; byteSpan: [number, number]; text: string }> = [];
+		for (const chunk of [...selectedChunks].sort((a, b) =>
+			(rankedIds.get(a.canonicalChunkId) ?? Number.MAX_SAFE_INTEGER)
+				- (rankedIds.get(b.canonicalChunkId) ?? Number.MAX_SAFE_INTEGER))) {
+			if (!chunk.sourceSpan || chunk.sourceSpan.unit !== 'bytes') continue;
+			const bytes = sourcePort.readBytes(chunk.sourceRef);
+			if (!bytes) continue;
+			const digest = `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+			if (digest !== chunk.sourceRevision || chunk.sourceSpan.start < 0 || chunk.sourceSpan.end <= chunk.sourceSpan.start
+				|| chunk.sourceSpan.end > bytes.byteLength) continue;
+			let text: string;
+			try {
+				text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(chunk.sourceSpan.start, chunk.sourceSpan.end));
+			} catch {
+				continue;
+			}
+			excerpts.push({
+				canonicalChunkId: chunk.canonicalChunkId,
 				sourceRef: chunk.sourceRef,
-				unit: 'bytes' as const,
-				start: chunk.sourceSpan.start,
-				end: chunk.sourceSpan.end,
-			};
-		},
-	});
-	let eg2Binding: {
-		collectionName: string;
-		representationId: string;
-		representationRevision: number;
-		embeddingModelId: string;
-		embeddingModelRevision: string;
-		projectionRevision: string;
-	} | null = null;
-	try {
-		const { discoverRegisteredEg2MrlTupleV1 } = await import('$lib/server/representations/representation-registry-service.js');
-		eg2Binding = await discoverRegisteredEg2MrlTupleV1({ workspaceRevision });
-	} catch {
-		eg2Binding = null;
-	}
-	const searchAdapter = createSearchRuntimeAgenticAdapterV1({
-		taskScope: {
-			actorId: String(admin.id),
-			workspaceId,
-			repositoryId,
-			workspaceRevision,
-		},
-		grantProvider,
-		ordinalMap: verticalSlice.ordinalMap,
-		sourceFetchPort,
-		representationRevision: verticalSlice.representationRevision,
-		...(eg2Binding ? { searchRuntimeRepresentationRevision: eg2Binding.representationRevision } : {}),
-		graphRevision: verticalSlice.graphRevision,
-	});
-	let retrieval;
-	try {
-		retrieval = await searchAdapter.searchRuntimeFusedCandidates({
-			taskId: taskStableKey,
-			query: parsed.data.query,
-			limit: 10,
-			workspaceRevision,
-			representationId: 'semantic_768',
-			admittedSourceBindings: [...sourceRevisionByRef].map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision })),
-		});
-	} catch {
-		return blocked('BLOCKED_RETRIEVAL', 'SEARCH_RUNTIME_AGENTIC_ADAPTER_FAILED', verticalSlice);
+				sourceRevision: chunk.sourceRevision,
+				contentHash: chunk.contentHash,
+				byteSpan: [chunk.sourceSpan.start, chunk.sourceSpan.end],
+				text,
+			});
+		}
+
+		const manifestIdentity = verticalSlice.contextManifest.identityInput;
+		const manifestIdentityComplete = Boolean(
+			verticalSlice.contextManifest.identityChecksum
+			&& manifestIdentity.ordinalMapChecksum
+			&& manifestIdentity.retrievalPolicyRevision
+			&& manifestIdentity.acePlaybookRevision
+			&& manifestIdentity.evidenceRevisions.sourceRevision
+			&& manifestIdentity.evidenceRevisions.representationRevision
+			&& manifestIdentity.evidenceRevisions.featureRevision
+			&& verticalSlice.contextManifest.v1.requestId === `request:${taskStableKey}`
+		);
+		if (excerpts.length === 0 || !manifestIdentityComplete) {
+			modelSynthesis = { status: 'BLOCKED_EXACT_ADMITTED_ACE_EVIDENCE_UNAVAILABLE' };
+		} else {
+			const systemPrompt = [
+				'You are Gemma 4 assisting with a task-scoped engineering proposal.',
+				'Use only the supplied admitted ACE evidence. Do not invent file contents, identities, test results, or scores.',
+				'If evidence is insufficient, say so. Cite each claim with its sourceRef and byte span.',
+				'Return a concise proposal only. Do not claim to have edited files or executed actions.',
+			].join('\n');
+			const chosen: typeof excerpts = [];
+			const basePrompt = `Task: ${taskStableKey}\nQuery: ${parsed.data.query}`;
+			for (const excerpt of excerpts) {
+				const candidate = [...chosen, excerpt];
+				const candidatePrompt = `${basePrompt}\n\nAdmitted ACE evidence:\n${candidate.map((item) => JSON.stringify(item)).join('\n')}`;
+				if (countTokens(`${systemPrompt}\n${candidatePrompt}`) <= 4500) chosen.push(excerpt);
+			}
+			if (chosen.length === 0) {
+				modelSynthesis = { status: 'BLOCKED_ACE_PROMPT_BUDGET' };
+			} else {
+				const userPrompt = `${basePrompt}\n\nAdmitted ACE evidence:\n${chosen.map((item) => JSON.stringify(item)).join('\n')}`;
+				const estimatedPromptTokens = countTokens(`${systemPrompt}\n${userPrompt}`);
+				const response = await getGemma4Invoker().invoke(systemPrompt, userPrompt);
+				modelSynthesis = {
+					status: response.finish_reason === 'error' ? 'FAILED' : 'GENERATED_PROPOSAL_ONLY',
+					model: response.model,
+					finishReason: response.finish_reason,
+					content: response.content,
+					inputEvidence: chosen.map(({ text: _text, ...identity }) => identity),
+					estimatedPromptTokens,
+					canonicalAuthority: false,
+					writesPerformed: false,
+				};
+			}
+		}
 	}
 
 	return json({
 		schema: 'atlas.admin-batch-error-fix-response.v1',
 		status: 'PROPOSAL_ONLY',
 		blocker: null,
-		retrievalMode: 'ADMITTED_CONTEXT_REPLAY',
+		retrievalMode: 'EG2_SEARCHRUNTIME_BEFORE_ACE',
 		eg2Binding,
 		taskId: taskStableKey,
 		workspaceRevision,
 		contextManifest: verticalSlice.contextManifest,
 		proposal: verticalSlice.acpProposal,
 		retrieval,
+		modelSynthesis,
 		flow: null,
 		completionAllowed: false,
 		dispatchAuthorized: false,

@@ -4,6 +4,7 @@ import {
   build16DRoutingVectorV1,
   classifyAdaptiveIntentV1,
   computeAdaptiveLaneWeightsV1,
+  detectExplicitIdentifiersV1,
   normalizeWeightsForUsableScoresV1,
   scoreCandidateMaskedV1,
   scoreEpisodicMemoryV1,
@@ -115,4 +116,33 @@ test('adaptive controller classifies intent, decays episodic memory, builds 16D 
   }, 0.2);
   assert.equal(malformed.status, 'BLOCKED_INVALID_VERIFIED_RECEIPT');
   assert.deepEqual(malformed.weights, base);
+});
+
+test('detectExplicitIdentifiersV1 and explicitIdentifierBoost prioritize lexical_bm25 and ast_cst_lsp', () => {
+  const prompt = 'Fix UPSTREAM_CHUNK_ID_INVALID in hnsw.iterative_scan with batchCosineTopK --dry-run';
+  const signals = detectExplicitIdentifiersV1(prompt);
+  assert.equal(signals.hasExplicitIdentifier, true);
+  assert.deepEqual(signals.errorCodes, ['UPSTREAM_CHUNK_ID_INVALID']);
+  assert.ok(signals.dottedIdentifiers.includes('hnsw.iterative_scan'));
+  assert.ok(signals.symbolIdentifiers.includes('batchCosineTopK'));
+  assert.ok(signals.cliFlags.includes('--dry-run'));
+
+  const classified = classifyAdaptiveIntentV1(prompt);
+  assert.equal(classified.intentClass, 'VERIFICATION_FIX_ERRORS');
+  assert.equal(classified.explicitIdentifiers.hasExplicitIdentifier, true);
+
+  const plainWeights = computeAdaptiveLaneWeightsV1({
+    intentClass: classified.intentClass,
+    explicitIdentifierBoost: false,
+  });
+  const boostedWeights = computeAdaptiveLaneWeightsV1({
+    intentClass: classified.intentClass,
+    explicitIdentifierBoost: true,
+  });
+  assert.ok(boostedWeights.lexical_bm25 > plainWeights.lexical_bm25);
+  const sum = Object.values(boostedWeights).reduce((acc, v) => acc + v, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-4);
+
+  const proseOnly = detectExplicitIdentifiersV1('Explain how retrieval ranking works in general');
+  assert.equal(proseOnly.hasExplicitIdentifier, false);
 });

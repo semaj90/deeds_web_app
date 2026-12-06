@@ -24,7 +24,7 @@ vi.mock('$lib/server/db/client', () => ({
     connect: async () => ({ query: (...args: unknown[]) => mocks.pgQuery(...args), release() {} }),
   },
 }));
-vi.mock('pg', () => ({ Pool: class { query = mocks.pgQuery; end = () => Promise.resolve(); on = () => this; connect = () => Promise.resolve({ release() {} }); } }));
+vi.mock('pg', () => ({ Pool: class { query = mocks.pgQuery; end = () => Promise.resolve(); on = () => this; connect = () => Promise.resolve({ query: (...args: unknown[]) => mocks.pgQuery(...args), release() {} }); } }));
 vi.mock('./parent-atlas-bridge.js', () => ({
   resolveParentAtlasContext: vi.fn(),
   enrichFilterWithDomainTaxonomy: vi.fn(async (f: unknown) => f),
@@ -136,7 +136,7 @@ describe('unified orchestrator execution mode (KERNEL-REAL-02B, E)', () => {
     expect(r.read_only_receipt!.entries.map((e) => e.operation)).toEqual(
       expect.arrayContaining(['embedding', 'qdrant_search', 'rg_pool_lexical', 'postgres_join']),
     );
-    for (const [sql] of mocks.pgQuery.mock.calls) expect(String(sql).trim().toUpperCase()).toMatch(/^SELECT/);
+    for (const [sql] of mocks.pgQuery.mock.calls) expect(String(sql).trim().toUpperCase()).toMatch(/^(SELECT|BEGIN READ ONLY|COMMIT|ROLLBACK)/);
     for (const [url] of mocks.fetch.mock.calls) {
       expect(String(url)).not.toMatch(/upsert|\/points(\?|$)|\/payload|\/delete|\/snapshots/);
     }
@@ -225,6 +225,4 @@ describe('unified orchestrator pgvector semantic executor (default; Qdrant proje
   it('fails the lane instead of silently dropping a filter it cannot apply', async () => {
     wirePg();
     const r = await executeUnifiedRetrieval({ query: 'find a', filters: { feature_ids: ['f1'] } as never }, config);
-    expect(r.lanes?.semantic).toMatchObject({ status: 'UNAVAILABLE', detail: expect.stringMatching(/PGVECTOR_FILTER_UNSUPPORTED:feature_ids/) });
-  });
-});
+    expect(r.lanes?.semantic).toMatchObject({ status: 'UNAVAILABLE', detail: expect.stringMatching(/PGVECTOR_FILTER_UNSUPPORT

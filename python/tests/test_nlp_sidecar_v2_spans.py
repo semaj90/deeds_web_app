@@ -1,6 +1,9 @@
 import hashlib
+import pytest
 
-from python.miniforge_nlp_sidecar import AstChunkRequest
+from pydantic import ValidationError
+
+from python.miniforge_nlp_sidecar import AstChunkRequest, AstEvidenceChunk, _ast_evidence
 from python.miniforge_nlp_sidecar_v2 import _native_ast_evidence, _span_matches_original
 
 
@@ -120,6 +123,60 @@ def test_yaml_chunker_terminal_newline_fixture_is_clean_and_span_exact():
         span = source_bytes[chunk.start_byte:chunk.end_byte]
         assert span
         span.decode("utf-8")
+
+
+def test_ast_evidence_echoes_request_source_and_workspace_provenance():
+    source = "version: 1\nlanguage: yaml\n"
+    revision = "sha256:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
+    request = AstChunkRequest(
+        source=source,
+        language="yaml",
+        filePath="docs/config.yaml",
+        sourceRef="repo:root/docs/config.yaml",
+        sourceRevision=revision,
+        workspaceRevision="sha256:" + ("a" * 64),
+    )
+
+    result = _ast_evidence(request)
+
+    assert result.file_path == "docs/config.yaml"
+    assert result.source_ref == "repo:root/docs/config.yaml"
+    assert result.source_revision == revision
+    assert result.workspace_revision == "sha256:" + ("a" * 64)
+
+
+def test_ast_evidence_does_not_invent_missing_source_binding_fields():
+    source = "version: 1\nlanguage: yaml\n"
+    revision = "sha256:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+    result = _ast_evidence(AstChunkRequest(
+        source=source,
+        language="yaml",
+        filePath="docs/config.yaml",
+        sourceRevision=revision,
+    ))
+
+    assert result.source_ref is None
+    assert result.workspace_revision is None
+
+
+def test_ast_evidence_chunk_requires_valid_upstream_chunk_id():
+    valid = {
+        "upstream_chunk_id": "4a336c00064ef7a12cbeda4c7180f029c3426d6c",
+        "node_type": "snippet_statement",
+        "kind": "fragment",
+        "start_byte": 130,
+        "end_byte": 234,
+        "start_line": 7,
+        "start_column": 0,
+        "end_line": 11,
+        "end_column": 0,
+    }
+    assert AstEvidenceChunk.model_validate(valid).upstream_chunk_id == valid["upstream_chunk_id"]
+
+    for invalid_id in (None, "", "bad id", "bad#id"):
+        with pytest.raises(ValidationError):
+            AstEvidenceChunk.model_validate({**valid, "upstream_chunk_id": invalid_id})
 
 
 def test_clean_tree_sitter_fallbacks_emit_observations_without_upstream_ids():

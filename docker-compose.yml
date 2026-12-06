@@ -987,7 +987,7 @@ services:
         reservations:
           memory: 256M
     ports:
-      - "50053:50053"
+      - "127.0.0.1:50053:50053"
       - "8100:8100"
     environment:
       DATABASE_URL: postgresql://legal_admin:123456@postgres:5432/legal_ai_db
@@ -1008,6 +1008,8 @@ services:
       QDRANT_VECTOR_NAME: ${QDRANT_VECTOR_NAME:-content}
       QDRANT_BM25_BRANCH_ACTIVE: ${QDRANT_BM25_BRANCH_ACTIVE:-false}
       SERVICE_AUTH_TOKEN: ${SERVICE_AUTH_TOKEN:-}
+      # Container interface is private to the compose network; host publish is loopback-only.
+      GRPC_BIND_HOST: "0.0.0.0"
       GRPC_PORT: "50053"
       HTTP_PORT: "8100"
     extra_hosts:

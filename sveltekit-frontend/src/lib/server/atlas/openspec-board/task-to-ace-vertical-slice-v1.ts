@@ -6,7 +6,7 @@ import { readOpenSpecTaskReceiptView } from './task-receipt-view-v1.js';
 import { buildAcpErrorFixProposalWithReceiptV1 } from './error-fix-task-receipt-v1.js';
 import { classifyDomainTaxonomy } from '../domain-taxonomy.js';
 import { buildOkfDomainClassificationBatchV1 } from '../domain-classification-adapter-v1.js';
-import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
+import { materializeCandidateOrdinalMap, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import { admitCurrentCandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { admitCurrentAceContextManifestV1 } from '../context/ace-context-manifest-admission-v1.js';
 import {
@@ -42,6 +42,15 @@ export interface TaskToAceVerticalSliceInputV1 {
   }) => Promise<boolean>;
   /** Server-owned canonical PG vector and provenance receipt readback. Never request supplied. */
   readCanonicalEg2Evidence?: (chunks: readonly ProvenChunkReadbackV1[]) => Promise<readonly CanonicalEg2EvidenceV1[]>;
+  /** Optional canonical SearchRuntime retrieval, executed before feature/ACE admission. */
+  retrieveBeforeAce?: (input: {
+    taskId: string;
+    chunks: readonly ProvenChunkReadbackV1[];
+    ordinalMap: CandidateOrdinalMapV1;
+    workspaceRevision: string;
+    representationRevision: string;
+    graphRevision: string | null;
+  }) => Promise<{ selectedCanonicalChunkIds: readonly string[]; receipt: unknown }>;
   pool: Pick<pg.Pool, 'query'>;
 }
 
@@ -339,7 +348,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     queryParams,
   );
 
-  const provenChunks: ProvenChunkReadbackV1[] = [];
+  let provenChunks: ProvenChunkReadbackV1[] = [];
   let sourceReadAuthorizationDeniedCount = 0;
   for (const row of chunkQueryRes.rows) {
     let authorized = false;
@@ -544,7 +553,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     };
   }
 
-  const ordinalMap = materializeCandidateOrdinalMap({
+  let ordinalMap = materializeCandidateOrdinalMap({
     candidates: provenChunks.map((chunk) => ({
       canonicalId: chunk.canonicalChunkId,
       packetKey: chunk.packetKey,
@@ -587,6 +596,59 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     workspaceRevision,
     producerRevision: 'task-to-ace-vertical-slice-v1',
   });
+
+  let preAceRetrieval: unknown = null;
+  if (input.retrieveBeforeAce) {
+    try {
+      const retrieval = await input.retrieveBeforeAce({
+        taskId: taskView.identity.stableKey,
+        chunks: provenChunks,
+        ordinalMap,
+        workspaceRevision,
+        representationRevision,
+        graphRevision,
+      });
+      const selectedIds = new Set(retrieval.selectedCanonicalChunkIds);
+      if (selectedIds.size === 0 || selectedIds.size !== retrieval.selectedCanonicalChunkIds.length
+        || [...selectedIds].some((id) => !ordinalMap.candidates.some((candidate) => candidate.canonicalId === id))) {
+        throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_SELECTION_INVALID');
+      }
+      provenChunks = provenChunks.filter((chunk) => selectedIds.has(chunk.canonicalChunkId));
+      if (provenChunks.length !== selectedIds.size) throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_CHUNK_SET_MISMATCH');
+      const selectedCandidateIds = new Set(selectedIds);
+      const subsetCandidateSnapshotRevision = sha256OfBuffer(JSON.stringify({
+        schema: 'atlas.task-to-ace-retrieved-candidate-snapshot.v1',
+        parentCandidateSnapshotRevision: ordinalMap.candidateSnapshotRevision,
+        selectedCanonicalChunkIds: [...selectedIds].sort(),
+      }));
+      ordinalMap = materializeCandidateOrdinalMap({
+        candidates: ordinalMap.candidates
+          .filter((candidate) => selectedCandidateIds.has(candidate.canonicalId))
+          .map(({ schema: _schema, candidateOrdinal: _ordinal, candidateSnapshotRevision: _snapshot, ...candidate }) => candidate),
+        candidateSnapshotRevision: subsetCandidateSnapshotRevision,
+        workspaceRevision,
+        producerRevision: 'task-to-ace-vertical-slice-v1-search-selected',
+      });
+      preAceRetrieval = retrieval.receipt;
+    } catch {
+      return {
+        schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
+        status: 'BLOCKED_RETRIEVAL' as const,
+        blocker: 'PRE_ADMISSION_SEARCHRUNTIME_RETRIEVAL_OR_SELECTION_FAILED',
+        checkedRefs: [...candidateRefs],
+        task: taskView.task,
+        taskIdentity: taskView.identity,
+        taskSourceIndexRow,
+        domainTupleProposal,
+        provenChunks,
+        contextManifest: null,
+        errorAgentReplay: null,
+        acpProposal: null,
+        canonicalAuthority: false as const,
+        writesPerformed: false as const,
+      };
+    }
+  }
 
   const featureRevision = sha256OfBuffer(JSON.stringify({
     schema: 'atlas.task-to-ace-feature-snapshot.v1',
@@ -777,6 +839,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     taskSourceIndexRow,
     domainTupleProposal,
     provenChunks,
+    preAceRetrieval,
     // Expose the exact sealed population used by feature/ACE admission so downstream
     // read-only consumers can join by canonical ordinal and checksum, never by row order.
     ordinalMap,

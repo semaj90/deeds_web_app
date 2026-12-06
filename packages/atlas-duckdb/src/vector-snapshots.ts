@@ -47,15 +47,51 @@ export interface VectorSnapshotValidationResult extends VectorSnapshotStats {
 export interface BuildVectorSnapshotOptions {
   limit?: number;
   outputTable?: string;
-  /**
-   * Postgres source column to snapshot. Defaults to the canonical
-   * `embedding` column (semantic_768). Pass `content_embedding_384`
-   * explicitly only for legacy replay or migration snapshots that are
-   * deliberately preserving the legacy 384 lane.
-   */
-  sourceColumn?: string;
+  /** Explicit representation contract. Never infer representation from a column name. */
+  representationId?: string;
   expectedDimension?: number;
 }
+
+type VectorSnapshotRepresentation =
+  | { status: 'SUPPORTED'; sourceTable: 'atlas_packets'; sourceColumn: string; outputColumn: string; dimension: number }
+  | { status: 'BLOCKED'; reason: string };
+
+/**
+ * This is a representation allowlist, not a dimension lookup. EG2, MRL, and
+ * latent IDs are named explicitly so they cannot fall through to the legacy
+ * 384-D lane. They remain blocked until their source binding and model/input
+ * revision contract is part of the snapshot query.
+ */
+const VECTOR_SNAPSHOT_REPRESENTATIONS: Record<string, VectorSnapshotRepresentation> = {
+  semantic_768: {
+    status: 'SUPPORTED',
+    sourceTable: 'atlas_packets',
+    sourceColumn: 'embedding',
+    outputColumn: 'semantic_embedding_768',
+    dimension: 768,
+  },
+  legacy_384: {
+    status: 'SUPPORTED',
+    sourceTable: 'atlas_packets',
+    sourceColumn: 'content_embedding_384',
+    outputColumn: 'content_embedding_384',
+    dimension: 384,
+  },
+  semantic_768_eg2_trt_rtx_v1: {
+    status: 'BLOCKED',
+    reason: 'EG2 source binding and workspace/source revision join are not in the atlas_packets snapshot contract',
+  },
+  'embeddinggemma2-q8-challenger': {
+    status: 'BLOCKED',
+    reason: 'EG2 challenger rows require their own source-bound snapshot contract',
+  },
+  semantic_mrl_512: { status: 'BLOCKED', reason: 'MRL transform/input revision is not part of this snapshot contract' },
+  semantic_mrl_256: { status: 'BLOCKED', reason: 'MRL transform/input revision is not part of this snapshot contract' },
+  semantic_mrl_128: { status: 'BLOCKED', reason: 'MRL transform/input revision is not part of this snapshot contract' },
+  latent_256: { status: 'BLOCKED', reason: 'latent checkpoint and per-row source lineage are not qualified by this snapshot contract' },
+  latent_128: { status: 'BLOCKED', reason: 'latent derivation and per-row source lineage are not qualified by this snapshot contract' },
+  latent_64: { status: 'BLOCKED', reason: 'legacy latent values lack a qualified checkpoint/source contract for this snapshot' },
+};
 
 export function parsePgVector(value: unknown): number[] {
   if (Array.isArray(value)) {
@@ -88,10 +124,19 @@ export async function buildVectorSnapshot(
 ): Promise<VectorSnapshotStats> {
   const limit = options.limit ?? 5000;
   const snapshotTable = options.outputTable ?? 'vector_snapshot_packets';
-  const sourceColumn = options.sourceColumn ?? 'embedding';
-  const expectedDimension = options.expectedDimension ?? 768;
-  const outputEmbeddingColumn = sourceColumn === 'embedding' ? 'semantic_embedding_768' : 'content_embedding_384';
-  const expectedRepresentationId = sourceColumn === 'embedding' ? 'semantic_768' : 'legacy_384';
+  const representationId = options.representationId ?? 'semantic_768';
+  const sourceContract = VECTOR_SNAPSHOT_REPRESENTATIONS[representationId];
+  if (!sourceContract) throw new Error(`DUCKDB_VECTOR_REPRESENTATION_UNSUPPORTED:${representationId}`);
+  if (sourceContract.status !== 'SUPPORTED') {
+    throw new Error(`DUCKDB_VECTOR_REPRESENTATION_NOT_QUALIFIED:${representationId}`);
+  }
+  const expectedDimension = options.expectedDimension ?? sourceContract.dimension;
+  if (expectedDimension !== sourceContract.dimension) {
+    throw new Error('DUCKDB_VECTOR_DIMENSION_REPRESENTATION_MISMATCH');
+  }
+  const sourceColumn = sourceContract.sourceColumn;
+  const outputEmbeddingColumn = sourceContract.outputColumn;
+  const expectedRepresentationId = representationId;
   const tableSql = quoteIdentifier(snapshotTable);
   const sourceColumnSql = quoteIdentifier(sourceColumn);
   const outputEmbeddingColumnSql = quoteIdentifier(outputEmbeddingColumn);

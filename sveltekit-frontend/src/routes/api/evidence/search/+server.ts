@@ -28,7 +28,7 @@ import { sql } from 'drizzle-orm';
 import { qdrant } from '$lib/server/vector/qdrant-manager.js';
 import { createEvidenceEmbeddingProducer } from '$lib/server/evidence/evidence-embedding-producer.js';
 import { EVIDENCE_EMBEDDING_TYPE } from '$lib/server/evidence/evidence-embedding-contract.js';
-import { buildEvidenceBm25QueryV1 } from '$lib/server/evidence/evidence-search-query-v1.js';
+import { buildEvidenceFtsQueryV1 } from '$lib/server/evidence/evidence-search-query-v1.js';
 import { traceEmbedding } from '$lib/server/observability/langfuse.js';
 import { getVectorCache, setVectorCache } from '$lib/server/vector-cache.js';
 import { ENV } from '$lib/server/env.server.js';
@@ -38,6 +38,7 @@ import { productionLogger } from '$lib/server/production-logger.js';
 import { legalPageRank } from '$lib/server/retrieval/legal-pagerank.js';
 import { CitationGraph } from '$lib/server/retrieval/citation-graph.js';
 import { recordSearchQuery, recordChunkHits } from '$lib/server/analytics/search-analytics.js';
+import { getAuthorizedCase } from '$lib/server/case-access.js';
 import { z } from 'zod';
 
 const evidenceSearchSchema = z.object({
@@ -166,19 +167,26 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     } = parsed.data;
 
     const start = performance.now();
-    const userId = locals.user?.id ?? null;
+    const actorId = Number(locals.user?.id);
+    if (!Number.isSafeInteger(actorId) || actorId <= 0) {
+      return json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const userId = String(actorId);
+    if (caseId && !(await getAuthorizedCase(caseId, actorId))) {
+      return json({ error: 'Case not found or access denied' }, { status: 404 });
+    }
 
     // Record in Search Intelligence hot-query ring (fire-and-forget)
     recordSearchQuery({ query, pipeline: 'rag', cacheHit: false, userId: userId ?? undefined });
 
     // ── gRPC fast-path: delegate to RetrievalService if available ────
-    const grpcResult = await searchEvidenceViaGrpc({
+    const grpcResult = caseId ? await searchEvidenceViaGrpc({
       query,
       caseId,
       limit,
       expandSections,
       jurisdiction,
-    });
+    }) : null;
     if (grpcResult) {
       console.log(
         `[Evidence Search] gRPC hit for "${query.slice(0, 40)}..." (${grpcResult.timing.totalMs}ms)`
@@ -186,7 +194,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       return json(grpcResult);
     }
     // gRPC unavailable or disabled — try HTTP REST fast-path
-    const httpResult = await searchEvidenceViaHttp({ query, caseId, limit, jurisdiction });
+    const httpResult = caseId ? await searchEvidenceViaHttp({ query, caseId, limit, jurisdiction }) : null;
     if (httpResult) {
       console.log(
         `[Evidence Search] HTTP hit for "${query.slice(0, 40)}..." (${httpResult.timing.totalMs}ms)`
@@ -197,6 +205,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
     // ── Cache check: session-scoped key (user + filters + query) ─────
     const cacheKey = buildEvidenceSearchCacheKey({
+      version: 'v2-actor-case-scope',
       userId,
       query,
       filters: { caseId, jurisdiction, expandSections, sectionTypes },
@@ -225,10 +234,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     }
     const embedMs = performance.now() - start;
 
-    // 2. Hybrid search: Qdrant + pgvector + BM25 merged via RRF
+    // 2. Hybrid search: Qdrant + pgvector + PostgreSQL FTS merged via this route's RRF.
     const searchStart = performance.now();
     const fetchLimit = Math.min(limit * 3, 50); // over-fetch for rerank headroom
-    const rawHits = await hybridSearch(queryEmbedding, query, caseId, fetchLimit, sectionTypes);
+    const rawHits = await hybridSearch(queryEmbedding, query, caseId, actorId, fetchLimit, sectionTypes);
     const searchMs = performance.now() - searchStart;
 
 
@@ -460,16 +469,17 @@ async function hybridSearch(
 	embedding: number[],
 	query: string,
 	caseId: string | undefined,
+	actorId: number,
 	limit: number,
 	sectionTypes?: string[]
 ): Promise<SearchResult[]> {
-	const [pgResults, qdrantResults, bm25Results] = await Promise.all([
-		searchPgvector(embedding, caseId, limit, sectionTypes),
-		searchQdrant(embedding, caseId, limit, sectionTypes).catch((err) => {
-			console.warn('[Evidence Search] Qdrant unavailable, using pgvector/bm25 only:', err instanceof Error ? err.message : err);
+	const [pgResults, qdrantResults, ftsResults] = await Promise.all([
+		searchPgvector(embedding, caseId, actorId, limit, sectionTypes),
+		caseId ? searchQdrant(embedding, caseId, limit, sectionTypes).catch((err) => {
+			console.warn('[Evidence Search] Qdrant unavailable, using pgvector/PostgreSQL FTS only:', err instanceof Error ? err.message : err);
 			return [] as SearchResult[];
-		}),
-		searchBm25(query, caseId, limit),
+		}) : Promise.resolve([] as SearchResult[]),
+		searchPostgresFts(query, caseId, actorId, limit),
 	]);
 
 	// Reciprocal Rank Fusion (RRF)
@@ -487,7 +497,7 @@ async function hybridSearch(
 
 	applyRRF(pgResults, 1.0);     // Vector weight
 	applyRRF(qdrantResults, 1.0);   // Qdrant weight
-	applyRRF(bm25Results, 0.8);     // BM25 weight (slightly lower as it's document-level here)
+	applyRRF(ftsResults, 0.8);     // Existing lexical weight; executor is PostgreSQL FTS.
 
 	return Array.from(scoreMap.values())
 		.sort((a, b) => b.score - a.score)
@@ -502,26 +512,27 @@ async function hybridSearch(
 		}));
 }
 
-async function searchBm25(
+async function searchPostgresFts(
 	query: string,
 	caseId: string | undefined,
+	actorId: number,
 	limit: number
 ): Promise<SearchResult[]> {
-	// Simple BM25-like search using ts_rank_cd on evidence table
-	const sqlQuery = buildEvidenceBm25QueryV1({ caseId, query, limit });
+	// PostgreSQL full-text search using ts_rank_cd on the evidence table.
+	const sqlQuery = buildEvidenceFtsQueryV1({ caseId, actorId, query, limit });
 
 	const result = await db.execute(sqlQuery);
 	const rows = extractRows(result);
 
 	return rows.map((row) => ({
 		evidenceId: row.id,
-		chunkIndex: 0, // BM25 is document-level in this implementation
+		chunkIndex: 0, // FTS result is document-level in this implementation.
 		content: row.description || row.summary || row.title,
 		score: parseFloat(row.rank) || 0,
 		metadata: {
 			fileName: row.fileName || row.title,
 			title: row.title,
-			searchType: 'bm25'
+			searchType: 'postgres_fts'
 		},
 	}));
 }
@@ -578,6 +589,7 @@ async function searchQdrant(
 async function searchPgvector(
 	embedding: number[],
 	caseId: string | undefined,
+	actorId: number,
 	limit: number,
 	sectionTypes?: string[]
 ): Promise<SearchResult[]> {
@@ -591,21 +603,19 @@ async function searchPgvector(
       )})`
     : sql``;
 
-  const query = caseId
-    ? sql`
+	const scope = caseId
+		? sql`e.case_id = ${caseId}`
+		: sql`((e.case_id IS NULL AND (e.user_id = ${actorId} OR e.uploaded_by = ${actorId})) OR c.user_id = ${actorId} OR c.assigned_attorney = ${actorId})`;
+
+	const query = sql`
 			SELECT ev.evidence_id, ev.chunk_index, ev.content, ev.metadata,
 				1 - (ev.embedding <=> ${vectorStr}::vector) AS score
 			FROM evidence_vectors ev
 			JOIN evidence e ON e.id = ev.evidence_id
-			WHERE e.case_id = ${caseId} AND ev.embedding_type = ${EVIDENCE_EMBEDDING_TYPE}${sectionFilter}
-			ORDER BY ev.embedding <=> ${vectorStr}::vector
-			LIMIT ${limit}
-		`
-    : sql`
-			SELECT ev.evidence_id, ev.chunk_index, ev.content, ev.metadata,
-				1 - (ev.embedding <=> ${vectorStr}::vector) AS score
-			FROM evidence_vectors ev
-			WHERE ev.embedding_type = ${EVIDENCE_EMBEDDING_TYPE}${sectionFilter}
+			LEFT JOIN cases c ON c.id = e.case_id
+			WHERE ${scope}
+				AND e.deleted_at IS NULL
+				AND ev.embedding_type = ${EVIDENCE_EMBEDDING_TYPE}${sectionFilter}
 			ORDER BY ev.embedding <=> ${vectorStr}::vector
 			LIMIT ${limit}
 		`;

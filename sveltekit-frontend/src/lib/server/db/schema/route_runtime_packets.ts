@@ -67,12 +67,8 @@ export const routeRuntimePackets = pgTable('route_runtime_packets', {
     index('idx_rrp_captured_at').on(t.capturedAt.desc()),
     index('idx_rrp_route').on(t.route, t.capturedAt.desc()),
     index('idx_rrp_cluster_id').on(t.clusterId).where(sql`${t.clusterId} IS NOT NULL`),
-    index('idx_rrp_feature_cluster').on(t.featureId, t.clusterId),
-    index('idx_rrp_raw_domain').using('gin', sql`${t.raw} -> 'domain'`),
-    index('idx_rrp_raw_feature_id').using('gin', sql`${t.raw} -> 'feature_id'`),
     index('idx_rrp_raw_gin').using('gin', t.raw),
     index('idx_route_runtime_packets_packet_key_idx').on(t.packetKey),
-    index('idx_route_runtime_packets_source_ref_idx').on(t.sourceRef),
     index('idx_route_runtime_packets_source_ref').on(t.sourceRef),
     index('idx_route_runtime_packets_feature_label_idx').on(t.featureLabel),
     index('idx_route_runtime_packets_community_id_idx').on(t.communityId),
@@ -89,24 +85,11 @@ export const routeRuntimePackets = pgTable('route_runtime_packets', {
     index('idx_route_runtime_packets_kmeans_cluster_idx').on(t.kmeansCluster),
     index('idx_rrp_source_refs_gin').using('gin', t.sourceRefs),
     index('idx_rrp_feature_ids_gin').using('gin', t.featureIds),
-    index('idx_route_runtime_packets_feature_id').on(t.featureId),
-    index('idx_route_runtime_packets_feature_id_idx').on(t.featureId),
-    index('idx_route_runtime_packets_feature_ids_gin').using('gin', t.featureIds),
-    index('idx_route_runtime_packets_source_refs_gin').using('gin', t.sourceRefs),
-    index('idx_route_runtime_packets_tree_node_id').on(t.treeNodeId),
-    index('idx_route_runtime_packets_raw_gin').using('gin', t.raw),
-    index('idx_rrp_git_sha').on(t.gitSha),
     index('idx_rrp_packet_version').on(t.packetVersion),
     index('idx_rrp_source_ref_quality').on(t.sourceRefQuality),
-    index('idx_rrp_superseded_by').on(t.supersededBy),
-    index('rrp_raw_gin').using('gin', t.raw),
-    index('rrp_state_idx').on(t.routeState, t.capturedAt.desc()),
-    index('rrp_feature_idx').on(t.featureId, t.capturedAt.desc()),
     uniqueIndex('route_runtime_packets_packet_uuid_uq')
       .on(t.packetUuid)
       .where(sql`${t.packetUuid} IS NOT NULL`),
-    uniqueIndex('rrp_packet_uuid_uidx')
-      .on(t.packetUuid),
   ]
 );
 

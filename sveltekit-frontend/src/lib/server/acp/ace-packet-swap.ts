@@ -117,9 +117,17 @@ export function verifyPacketRoundTrip(packet: PacketTopologyEnvelope): Transport
 async function loadRecoveryPacket(
   recoveryPacketKey: string
 ): Promise<PacketTopologyEnvelope | null> {
-  // L1: dag-hit binary blob store
-  const fromCache = await retrieveDagHitEnvelope(recoveryPacketKey);
-  if (fromCache) return fromCache;
+  // L1: dag-hit binary blob store. A transient cache must never break recovery: any failure
+  // (missing table, payload hash mismatch, decode error) is logged and falls through to Postgres L2.
+  try {
+    const fromCache = await retrieveDagHitEnvelope(recoveryPacketKey);
+    if (fromCache) return fromCache;
+  } catch (err) {
+    console.warn(
+      `[ACE Swap] L1 dag-hit read failed for ${recoveryPacketKey}; falling back to Postgres: ` +
+      `${err instanceof Error ? err.message : String(err)}`
+    );
+  }
 
   // L2: Postgres canonical truth
   const rows = await db.execute(sql`
@@ -245,7 +253,13 @@ export async function swapPacketIfRecoveryAvailable(
   }
 
   // Persist the verified packet to the dag-hit cache so future lookups hit L1
-  await persistDagHitEnvelope(recoveryPacket, 'cache_swap').catch(() => {});
+  // The cache write is non-fatal, but a failure must be visible (e.g. packet_binary_registry missing).
+  await persistDagHitEnvelope(recoveryPacket, 'cache_swap').catch((err: unknown) => {
+    console.warn(
+      `[ACE Swap] dag-hit persist failed for ${recoveryPacket.packet_key}: ` +
+      `${err instanceof Error ? err.message : String(err)}`
+    );
+  });
 
   console.log(
     `[ACE Swap] ${packet.packet_key} → ${recoveryPacket.packet_key}` +

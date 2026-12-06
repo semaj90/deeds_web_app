@@ -16,7 +16,9 @@ const GrantActionSchema = z.discriminatedUnion('action', [
 		actorId: z.string().trim().min(1).max(128),
 		workspaceId: z.string().uuid(),
 		repositoryId: z.string().trim().min(1).max(256),
-		sourceRefs: z.array(z.string().min(1).max(2048)).min(1).max(500),
+		// A single parent-scoped indexing grant may cover several thousand exact source
+		// bindings. Keep the bound finite while allowing the existing EG2 5k cohort owner.
+		sourceRefs: z.array(z.string().min(1).max(2048)).min(1).max(5000),
 		taskId: z.string().trim().min(1).max(256).optional(),
 		operationScope: z.enum(['EG2_CANONICAL_EMBEDDING_WRITE', 'ATLAS_TASK_EVIDENCE_READ']).optional(),
 		expiresAt: z.string().datetime().optional(),

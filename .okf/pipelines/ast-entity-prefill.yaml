@@ -26,11 +26,18 @@ nlp:
   status: later_grounded_pass
   authority: semantic_entities_only
 embedding:
-  model: embeddinggemma-full768-v1
-  representation: semantic_768
-  query_role: QUERY
-  document_role: DOCUMENT
+  model: google/embeddinggemma-2
+  model_revision: bound_at_write_time   # exact artifact fingerprint is recorded per run; never hardcode here
+  representation: semantic_768_eg2_trt_rtx_v1
+  challenger_representation: embeddinggemma2-q8-challenger
+  dimension: 768
+  query_prompt:
+    code: "task: code retrieval | query: {text}"
+    prose: "task: search result | query: {text}"
+  document_prompt: "title: {title} | text: {text}"
+  prompt_revision: embeddinggemma2.corpus-document.path-title-512.v1
   normalization: L2_VECTOR
+  storage: codebase_chunk_eg2_embeddings   # challenger table; canonical content_embedding_768 is not written
   status: later_prefill_pass
 domain:
   classifier: pending_neural_encoder

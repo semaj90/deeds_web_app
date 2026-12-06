@@ -27,7 +27,7 @@ export const featureMaps = pgTable('feature_maps', {
   graphTriples: jsonb('graph_triples').notNull().default(sql`'[]'::jsonb`),
   
   // Flags & Glyph
-  flags:       bigint('flags', { mode: 'bigint' }).notNull().default(0n),
+  flags:       bigint('flags', { mode: 'bigint' }).notNull().default(sql`0`),
   glyph:       text('glyph'), // Base64 encoded binary glyph (8x8)
   
   metadata:    jsonb('metadata').notNull().default(sql`'{}'::jsonb`),

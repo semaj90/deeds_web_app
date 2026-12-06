@@ -34,6 +34,7 @@ import {
 	loadAtlasNativeCoreAddon,
 	readbackAndVerifyBinaryDescriptorV1,
 	runNesFsmNativeRuntimeV1,
+	assertNativeRadixSourcePermutationV1,
 } from './nes-fsm-native-runtime-v1.js';
 import { load as loadNesFsmDemoPage } from '../../../../routes/demos/nes-fsm-chr-runtime/+page.server.js';
 
@@ -45,6 +46,22 @@ function recomputePayloadDigest(buf: Uint8Array, candidateCount: number): void {
 }
 
 describe('PARENT-ATLAS-NES-FSM-NATIVE-RUNTIME-01 (CPU-only vertical slice)', () => {
+	it('rejects malformed native source-index permutations before candidate lookup', () => {
+		expect(() => assertNativeRadixSourcePermutationV1(Uint32Array.from([2, 0, 1]), 3)).not.toThrow();
+		expect(() => assertNativeRadixSourcePermutationV1(Uint32Array.from([0, 0, 2]), 3)).toThrow(/INDEX_DUPLICATE/);
+		expect(() => assertNativeRadixSourcePermutationV1(Uint32Array.from([0, 1, 3]), 3)).toThrow(/INDEX_OUT_OF_RANGE/);
+		expect(() => assertNativeRadixSourcePermutationV1(Uint32Array.from([0]), 2)).toThrow(/SHAPE_INVALID/);
+	});
+
+	it('matches native radix source positions against scalar tuple ordering', () => {
+		const addon = loadAtlasNativeCoreAddon().addon;
+		const clusters = Uint16Array.from([3, 1, 1, 0, 1]);
+		const cells = Uint16Array.from([2, 6, 6, 12, 3]);
+		const ordinals = Uint32Array.from([40, 18, 5, 9, 30]);
+		const expected = Array.from({ length: ordinals.length }, (_, index) => index)
+			.sort((a, b) => clusters[a] - clusters[b] || cells[a] - cells[b] || ordinals[a] - ordinals[b]);
+		expect([...addon.radixSortSomCandidateIndicesV1(clusters, cells, ordinals)]).toEqual(expected);
+	});
 	it('executes the 10-step native FSM runtime on the frozen 16-candidate batch with verified readback and buffer swap', () => {
 		const bufferSlot = new DoubleBufferDescriptorSlotV1();
 		expect(bufferSlot.getSnapshot().hasActive).toBe(false);

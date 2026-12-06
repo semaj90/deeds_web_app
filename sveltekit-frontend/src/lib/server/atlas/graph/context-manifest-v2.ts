@@ -28,6 +28,11 @@ export const ContextManifestTaskBindingV1Schema = z.object({
   workboardSnapshotSha256: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 }).strict();
 
+export const ContextManifestSourceRevisionBindingV1Schema = z.object({
+  sourceRef: z.string().min(1).max(2_000),
+  sourceRevision: z.string().min(1).max(256),
+}).strict();
+
 export const ContextManifestV2IdentityInputSchema = z.object({
   selectedOrdinalSetChecksum: z.string().min(1),
   evidenceRevisions: z.object({
@@ -45,7 +50,27 @@ export const ContextManifestV2IdentityInputSchema = z.object({
   orderedSelectionChecksum: z.string().min(1).optional(),
   // Optional for backward compatibility; task-bound documentation flows include this in identity.
   taskBinding: ContextManifestTaskBindingV1Schema.optional(),
-}).strict();
+  // Exact per-source mapping; aggregate sourceRevision alone cannot qualify multi-source evidence.
+  sourceRevisionBindings: z.array(ContextManifestSourceRevisionBindingV1Schema).min(1).optional(),
+  sourceRevisionBindingsChecksum: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}).strict().superRefine((value, ctx) => {
+  if ((value.sourceRevisionBindings === undefined) !== (value.sourceRevisionBindingsChecksum === undefined)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceRevisionBindings'], message: 'SOURCE_REVISION_BINDINGS_CHECKSUM_PAIR_REQUIRED' });
+    return;
+  }
+  if (!value.sourceRevisionBindings) return;
+  const ordered = [...value.sourceRevisionBindings].sort((a, b) => a.sourceRef.localeCompare(b.sourceRef));
+  if (ordered.some((binding, index) => binding !== value.sourceRevisionBindings?.[index])) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceRevisionBindings'], message: 'SOURCE_REVISION_BINDINGS_NOT_CANONICALLY_ORDERED' });
+  }
+  if (new Set(ordered.map(({ sourceRef }) => sourceRef)).size !== ordered.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceRevisionBindings'], message: 'SOURCE_REVISION_BINDINGS_DUPLICATE_SOURCE_REF' });
+  }
+  const expected = canonicalSha256V1({ schema: 'atlas.context-manifest-source-revision-bindings.v1', bindings: ordered });
+  if (expected !== value.sourceRevisionBindingsChecksum) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceRevisionBindingsChecksum'], message: 'SOURCE_REVISION_BINDINGS_CHECKSUM_MISMATCH' });
+  }
+});
 
 export type ContextManifestV2IdentityInput = z.infer<typeof ContextManifestV2IdentityInputSchema>;
 

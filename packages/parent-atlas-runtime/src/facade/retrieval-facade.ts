@@ -16,7 +16,6 @@
  * Zero dependencies on SvelteKit; pure orchestration.
  */
 
-import type { Database } from 'drizzle-orm';
 import type {
   RetrievalFacade,
   RetrievalRequest,
@@ -27,12 +26,13 @@ import type {
 import { getPolicyRegistry } from '@deeds/parent-atlas-core';
 import { searchPostgresBM25, type BM25Candidate } from '../adapters/postgres-bm25.adapter.js';
 import { searchQdrantANN, type QdrantRecallResult } from '../adapters/qdrant-recall.adapter.js';
-import { resolveCanonicalIdentity, type IdentityResolutionResult } from '../adapters/identity-resolver.js';
+import { resolveCanonicalIdentity } from '../adapters/identity-resolver.js';
 import { fuseWithRRF } from '../adapters/rrf-fusion.adapter.js';
 import type { RetrievalTrace } from '@deeds/parent-atlas-core';
+import type { RuntimeDatabase } from '../db-types.js';
 
 export interface RetrievalFacadeConfig {
-  db: Database;
+  db: RuntimeDatabase;
   qdrant_url: string;
   neo4j_url?: string;
   embedding_service_url?: string;
@@ -107,9 +107,12 @@ export class ParentAtlasRetrievalFacade implements RetrievalFacade {
 
       // Stage 4: RRF Fusion
       const rrfStart = Date.now();
-      const rrfInput = resolved.map((r, idx) => ({
+      // Qdrant recall is currently an explicit empty placeholder above, so this
+      // facade has lexical inputs only. Preserve that fact instead of assigning
+      // lanes by array position or copying one score into every score field.
+      const rrfInput = resolved.map((r) => ({
         ...r,
-        source_stage: (idx < bm25Candidates.length ? 'bm25' : 'qdrant') as const,
+        source_stage: 'bm25' as const,
         original_score: r.score
       }));
       const fused = fuseWithRRF(rrfInput, policy.rffLimit);
@@ -167,18 +170,13 @@ export class ParentAtlasRetrievalFacade implements RetrievalFacade {
 
       // Final output: limit to policy.outputLimit
       const ranked: RankedCandidate[] = candidates.slice(0, policy.outputLimit).map(c => ({
-        packet_key: c.canonical_packet_key,
-        source_ref: c.source_ref,
-        feature_id: c.feature_id,
-        summary: '',
+        packetKey: c.canonical_packet_key,
+        sourceRef: c.source_ref,
+        featureId: c.feature_id,
+        content: '',
         score: c.rrf_score,
-        retrievedVia: 'bm25', // TODO: track actual retrieval stage
-        scores: {
-          semantic: c.rrf_score,
-          bm25: c.rrf_score,
-          topology: c.rrf_score,
-          xgboost: c.rrf_score
-        }
+        rank: candidates.indexOf(c) + 1,
+        retrievedVia: 'bm25'
       }));
 
       return {
@@ -187,10 +185,14 @@ export class ParentAtlasRetrievalFacade implements RetrievalFacade {
         candidates: ranked,
         context,
         trace: {
-          total_duration_ms: Date.now() - startTime,
-          stages,
-          candidate_count_by_stage: stages.map(s => ({ stage: s.name, count: s.candidate_count }))
-        } as RetrievalTrace
+          queryId: globalThis.crypto.randomUUID(),
+          query: request.query,
+          timestamp: new Date(),
+          stages: {},
+          totalMs: Date.now() - startTime,
+          cacheHitRate: 0,
+          selectedPackets: ranked.map(candidate => candidate.packetKey)
+        }
       };
     } catch (err) {
       throw new Error(
@@ -225,22 +227,19 @@ export class ParentAtlasRetrievalFacade implements RetrievalFacade {
    * Assemble ACE context (Agent Context Envelope)
    */
   private assembleACEContext(
-    candidates: IdentityResolutionResult[],
+    candidates: ReturnType<typeof fuseWithRRF>,
     request: RetrievalRequest,
     policy: RetrievalPolicy
   ) {
     return {
-      task: 'search',
-      state: 'retrieving',
-      packets: candidates.map(c => ({
-        packet_key: c.canonical_packet_key,
-        source_ref: c.source_ref,
-        feature_id: c.feature_id,
-        score: c.score
+      kind: 'ace' as const,
+      cards: candidates.map(c => ({
+        packetKey: c.canonical_packet_key,
+        sourceRef: c.source_ref,
+        featureId: c.feature_id,
+        score: c.rrf_score
       })),
-      constraints: [],
-      decisions: [],
-      tokenEstimate: policy.defaultTokenBudget
+      tokenBudget: policy.defaultTokenBudget
     };
   }
 
@@ -248,22 +247,19 @@ export class ParentAtlasRetrievalFacade implements RetrievalFacade {
    * Assemble RLM context (Retrieval with Long-term Memory)
    */
   private assembleLRMContext(
-    candidates: IdentityResolutionResult[],
+    candidates: ReturnType<typeof fuseWithRRF>,
     request: RetrievalRequest,
     policy: RetrievalPolicy
   ) {
     return {
-      objective: request.query,
-      workingSet: candidates.map(c => ({
-        packet_key: c.canonical_packet_key,
-        source_ref: c.source_ref,
-        feature_id: c.feature_id,
-        evidence: '',
-        confidence: c.score
+      kind: 'rlm' as const,
+      items: candidates.map(c => ({
+        packetKey: c.canonical_packet_key,
+        sourceRef: c.source_ref,
+        featureId: c.feature_id,
+        score: c.rrf_score
       })),
-      unresolvedQuestions: [],
-      retrievalHistory: [],
-      synthesisBudget: policy.defaultTokenBudget
+      tokenBudget: policy.defaultTokenBudget
     };
   }
 }

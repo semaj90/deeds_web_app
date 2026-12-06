@@ -30,7 +30,7 @@ async function main() {
     // Step 1: Initialize DuckDB and attach PostgreSQL
     // ========================================================================
     console.log(`📦 Initializing DuckDB snapshot infrastructure...\n`);
-    db = await createAtlasDuckDB();
+    db = await createAtlasDuckDB({ readOnly: false });
     console.log(`✓ DuckDB instance created`);
 
     await attachCanonicalPostgres(db.connection);

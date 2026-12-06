@@ -18,7 +18,7 @@ async function main() {
   try {
     // GATE 1: DuckDB initialization
     console.log(`[GATE 1] DuckDB Initialization`);
-    db = await createAtlasDuckDB();
+    db = await createAtlasDuckDB({ readOnly: true });
     console.log(`  ✓ DuckDB instance created`);
     console.log(`  ✓ Config: threads=${process.env.ATLAS_DUCKDB_THREADS || 'auto'}, memory=${process.env.ATLAS_DUCKDB_MEMORY_LIMIT || '4GB'}`);
     passed++;

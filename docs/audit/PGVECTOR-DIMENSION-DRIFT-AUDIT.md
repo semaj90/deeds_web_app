@@ -1,8 +1,9 @@
 # pgvector Dimension Drift Audit
 
-**Status**: Audit Framework Ready (Blocking DDL)  
+**Historical status (2026-07-20)**: Audit framework draft; not a current DDL blocker
 **Date**: July 20, 2026  
-**Severity**: CRITICAL — All Phase 1-17 ingestion work is blocked until resolved
+**Historical severity**: CRITICAL was assigned in July 2026; current blocker state is not established by this audit
+> **Current alignment (2026-12-06):** This is a historical schema/code inventory, not a current database audit. The 384/768 hypotheses, collection counts, and blocking status are not current measurements. `semantic_768` remains the established canonical lane; EG2 and other representations remain isolated until provenance and admission receipts pass. Do not apply DDL based on this report. Recheck the current Drizzle schema, manual migration owner, and PG18 catalog read-only; use a reviewed migration for any later change.
 
 ---
 

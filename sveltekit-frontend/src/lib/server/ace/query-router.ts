@@ -8,8 +8,9 @@
  *   1. Redis hot packet      — exact query hash hit (0ms)
  *   2. sourceRef lookup      — if query looks like a file path (1ms)
  *   3. SOM cluster lookup    — if cluster_id known from prior context (1ms)
- *   4. Qdrant dense search   — embed query → ANN (50-200ms)
- *   5. Parent Atlas expand   — feature/lane expansion from Qdrant hits (10ms)
+ *   4. Dense search          — unavailable here until SearchRuntime supplies
+ *                              a revision-qualified EG2 query representation
+ *   5. Parent Atlas expand   — feature/lane expansion from qualified hits
  *   6. Neo4j neighbors       — graph hop from matched source_refs (50ms)
  *
  * Output: AceFullPacket with all fields populated from real data.
@@ -17,7 +18,6 @@
 
 import { ENV } from '$lib/server/env.server.js';
 import { getValkeyClient } from '$lib/server/cache/valkey-client.js';
-import { getOllamaEmbeddingEndpoint } from '$lib/server/ollama.js';
 import { bifrostKey } from '$lib/server/cache-keys.js';
 import {
   bifrostRetrievalCacheLookupKey,
@@ -38,52 +38,13 @@ import { nearestCluster } from '$lib/server/retrieval/centroid-cache.js';
 import { CANONICAL_SOURCE_COLLECTION } from '$lib/server/vector/vector-contracts.js';
 import crypto from 'crypto';
 
-// ── Embed query via embeddinggemma :8081 or Ollama fallback ──────────────
+// ── Dense retrieval stays unavailable until this legacy router delegates to
+// SearchRuntime with a revision-qualified EG2 query representation. The
+// :8094 ONNX challenger and :18094 TensorRT-RTX corpus are not interchangeable.
 
 async function embedQuery(query: string): Promise<number[] | null> {
-  const embedUrl = getOllamaEmbeddingEndpoint();
-  const model = ENV.OLLAMA_EMBED_MODEL ?? 'embeddinggemma:latest';
-
-  const isV1 = embedUrl.includes('8081') || embedUrl.includes('/v1');
-  const targetUrl = isV1
-    ? `${embedUrl.replace(/\/v1\/embeddings$/, '').replace(/\/$/, '')}/v1/embeddings`
-    : `${embedUrl.replace(/\/$/, '')}/api/embeddings`;
-
-  const body = isV1
-    ? { model, input: query }
-    : { model, prompt: query };
-
-  try {
-    const res = await fetch(targetUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json() as any;
-    if (isV1) {
-      return data.data?.[0]?.embedding ?? null;
-    }
-    return data.embedding ?? null;
-  } catch {
-    if (isV1) {
-      try {
-        const fallbackUrl = `${embedUrl.replace(/\/$/, '')}/api/embeddings`;
-        const res = await fetch(fallbackUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, prompt: query }),
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (res.ok) {
-          const data = await res.json() as { embedding?: number[] };
-          return data.embedding ?? null;
-        }
-      } catch { /* ignore fallback error */ }
-    }
-    return null;
-  }
+  void query;
+  return null;
 }
 
 // ── Qdrant dense search ───────────────────────────────────────────────────

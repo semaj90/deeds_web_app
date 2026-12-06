@@ -890,7 +890,7 @@ export function rankCandidates(
           : null;
       const missingFields = (['packetKey', 'sourceRef', 'sourceRevision', 'workspaceRevision'] as const)
         .filter(field => ({ packetKey, sourceRef, sourceRevision, workspaceRevision }[field] == null));
-      const fromPostgres = Boolean(result.identityEnvelope);
+      const fromPostgres = Boolean(result.identityEnvelope) || payload.backend === 'postgres_pgvector';
       const qdrantPointId = pgData?.qdrantPointId ?? (payload.backend === 'postgres_pgvector' ? null : (qdrant?.id ?? null));
       const candidateId = result.identityEnvelope?.canonicalId ?? (typeof pgData?.candidateId === 'string' && pgData.candidateId.length > 0
         ? pgData.candidateId

@@ -89,7 +89,7 @@ export class A2aRetrievalAgent implements RetrievalFacade {
         answer,
         taskId,
         metadata: payload.metadata ?? {},
-      } as RetrievalResult['context'],
+      } as unknown as RetrievalResult['context'],
       trace: {
         queryId: taskId,
         query: request.query,

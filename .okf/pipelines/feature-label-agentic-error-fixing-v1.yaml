@@ -179,7 +179,7 @@ compute_lanes:
     role: deterministic candidate discovery and structural observations
     promotion: require exact source bytes, parser revision, and source binding
   embedding:
-    reference: EmbeddingGemma semantic_768 through existing CPU ONNX :8094
+    reference: EmbeddingGemma 2 (google/embeddinggemma-2) through existing CPU ONNX worker :8094; representation name semantic_768 pending the EG2 representation decision
     rtx_worker: NOT_INSTALLED_OR_PROVEN
     role: one retrieval lane; keep model/tokenizer/pooling/normalization revisions pinned
   pg18:

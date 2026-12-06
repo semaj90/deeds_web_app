@@ -48,9 +48,10 @@ describe('src/routes/api/ai/yorha/context-chat/+server.ts', () => {
       expect([200, 400, 401, 403, 404, 405, 429, 500, 503]).toContain(status);
     });
 
-    it.todo('400 — bad input shape returns degraded JSON envelope');
-    it.todo('200 — happy path returns expected schema');
-    it.todo('degraded — upstream failure returns same top-level shape with empty defaults');
+    // 400 / 200 / degraded cases are implemented in
+    // src/routes/api/ai/yorha/context-chat/context-chat.route.spec.ts (malformed input, resolved
+    // model with no invented proposals, malformed upstream output, and 504 on timeout).
+    // Keep this stub's placeholder list empty so the coverage is not counted twice.
   });
 
 });

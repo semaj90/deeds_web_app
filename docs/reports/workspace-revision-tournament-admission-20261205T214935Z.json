@@ -1,0 +1,33 @@
+{
+  "schema": "atlas.workspace-revision-tournament-admission.v1",
+  "generatedAt": "2026-12-05T21:55:03.017Z",
+  "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
+  "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
+  "proofLevel": "BOUNDED_LIVE_PROVEN",
+  "authority": true,
+  "workspaceRevision": "sha256:c814c4176287524b42ea584f952dc6301cb9a0fa58e800bcce7e58d282a457f2",
+  "snapshotRevision": "sha256:f818b9c32782b5360d0612d64d6f4a5bbfed761ecece1078978184c11a9491fa",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "snapshotSourceCount": 33511,
+  "sourceCount": 33288,
+  "sourceSelectionChecksum": "sha256:4618a9cd5253fc68dd763c6c378711b55d2f5e42160328abc97720f6cc879df7",
+  "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-02.v3",
+  "sourceInventoryChecksum": "sha256:223112faebb77498d7c869cfb66dc5b9adcb801a986eca8bd122365ad6f6f82e",
+  "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
+  "snapshotMembershipChecksum": "sha256:d2c45ced5a3f8e78d5eb24dc4e57987e04d9a564a764a03e5f248369af47ec96",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\f818b9c32782b5360d0612d64d6f4a5bbfed761ecece1078978184c11a9491fa.json",
+  "manifestSha256": "sha256:1f9f81b1525024fdf09879103e864e1d8a5db5467a8efbccb083b22f9f1cdb7c",
+  "validationReceiptSha256": "sha256:0b653143dc217d4c371872fb18356a4fa52cf7d12f4ca7fa55f9b6498dfa7d75",
+  "approval": {
+    "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
+    "scope": "CANONICAL_SOURCE_BINDING_WRITE"
+  },
+  "graphifyExecutionAuthorized": false,
+  "projectionWritesAuthorized": false,
+  "autoApply": false,
+  "training": false,
+  "writesPerformed": false,
+  "datastoreWritesPerformed": false,
+  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\eg2-source-authority-preflight-20261205T214935Z.json",
+  "nextGate": "GRAPHIFY-BOUNDED-TOURNAMENT-CANARY-01"
+}

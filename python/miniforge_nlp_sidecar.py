@@ -243,7 +243,9 @@ class AstChunkRequest(BaseModel):
 
 
 class AstEvidenceChunk(BaseModel):
-    upstream_chunk_id: Optional[str] = None
+    # The AST chunk route uses this as a stable observation key. Callers that
+    # need a source-bound chunk must still validate its source/revision binding.
+    upstream_chunk_id: str = Field(..., min_length=1, max_length=256, pattern=r"^[A-Za-z0-9][A-Za-z0-9:._-]{0,255}$")
     node_type: str
     kind: str
     name: Optional[str] = None
@@ -281,7 +283,11 @@ class AstEvidenceResponse(BaseModel):
     engine_version: str
     language: str
     file_path: str
+    # Echoed request provenance for the caller to join against its authoritative
+    # source-binding receipt. These fields are identifiers, not admission proof.
+    source_ref: Optional[str] = Field(default=None, alias="sourceRef")
     source_revision: str
+    workspace_revision: Optional[str] = Field(default=None, alias="workspaceRevision")
     chunks: list[AstEvidenceChunk]
     edges: list[AstEvidenceEdge] = Field(default_factory=list)
     diagnostics: list[str] = Field(default_factory=list)
@@ -3589,7 +3595,9 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
             engine_version=_package_version("treesitter-chunker", "treesitter_chunker", "tree_sitter_chunker", "chunker") or "unknown",
             language=language,
             file_path=req.file_path,
+            sourceRef=req.source_ref,
             source_revision=req.source_revision,
+            workspaceRevision=req.workspace_revision,
             chunks=[],
             edges=[],
             diagnostics=[language_error],
@@ -3606,7 +3614,9 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
             engine_version="unknown",
             language=req.language,
             file_path=req.file_path,
+            sourceRef=req.source_ref,
             source_revision=req.source_revision,
+            workspaceRevision=req.workspace_revision,
             chunks=[],
             edges=[],
             diagnostics=diagnostics,
@@ -3782,7 +3792,9 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
         engine_version=engine_version,
         language=language,
         file_path=req.file_path,
+        sourceRef=req.source_ref,
         source_revision=req.source_revision,
+        workspaceRevision=req.workspace_revision,
         chunks=evidence_chunks,
         edges=edges,
         diagnostics=diagnostics,

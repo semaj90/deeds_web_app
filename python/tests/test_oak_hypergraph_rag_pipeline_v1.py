@@ -13,6 +13,7 @@ def test_oak_prefill_does_not_masquerade_as_admitted_ace_context() -> None:
             {
                 "chunkId": "c-1",
                 "relativePath": "docs/atlas/db-schema-migration-guidelines.md",
+                "sourceRef": "workspace:docs/atlas/db-schema-migration-guidelines.md",
                 "cosineSimilarity": 0.89,
             }
         ],
@@ -37,18 +38,31 @@ def test_oak_prefill_does_not_masquerade_as_admitted_ace_context() -> None:
     assert res["canonicalAuthority"] is False
     assert res["writesPerformed"] is False
     assert res["hiddenStatePersisted"] is False
-    assert res["status"] == "CANONICAL_ACE_CONTEXT_REQUIRED"
-    assert res["prefillManifestChecksum"].startswith("sha256:")
-    assert res["recommendation"]["citationVerified"] is False
+    assert res["status"] == "PREFILL_BINDING_READBACK_REQUIRED"
 
 
 def test_oak_prefill_rejects_missing_revision_inputs_instead_of_minting_defaults() -> None:
     res = run_sealed_oak_hypergraph_rag_v1(
         task_id="oak-pipe-2",
         query_text="How should Drizzle migrations run?",
-        prefill_result={"hits": [{"chunkId": "c-1", "relativePath": "docs/migrations.md"}]},
+        prefill_result={"hits": [{"chunkId": "c-1", "sourceRef": "workspace:docs/migrations.md", "relativePath": "docs/migrations.md"}]},
         hydrated_chunks={"c-1": {"chunkId": "c-1", "sourceRef": "docs/migrations.md", "sourceRevision": "untrusted", "text": "Use migrate."}},
     )
     assert res["status"] == "PREFILL_LINEAGE_REQUIRED"
+    assert res["canonicalAuthority"] is False
+    assert res["writesPerformed"] is False
+
+
+def test_oak_prefill_does_not_promote_relative_path_to_source_identity() -> None:
+    res = run_sealed_oak_hypergraph_rag_v1(
+        task_id="oak-pipe-unbound",
+        query_text="How should documentation evidence be bound?",
+        source_revision="sha256:" + "a" * 64,
+        workspace_revision="sha256:" + "b" * 64,
+        graph_snapshot_revision="sha256:" + "c" * 64,
+        prefill_result={"hits": [{"chunkId": "c-1", "relativePath": "docs/unbound.md"}]},
+        hydrated_chunks={"c-1": {"chunkId": "c-1", "sourceRef": "docs/unbound.md", "sourceRevision": "untrusted", "text": "unqualified"}},
+    )
+    assert res["status"] == "PREFILL_BINDING_READBACK_REQUIRED"
     assert res["canonicalAuthority"] is False
     assert res["writesPerformed"] is False

@@ -9,6 +9,7 @@ from python.atlas_graph_runtime.obo_taxonomy_topk_helpers_v1 import (
     build_obo_term_source_evidence_v1,
     build_unsupervised_cluster_hint_v1,
     map_keywords_and_relations_v1,
+    map_obo_topic_domains_v1,
     parse_obo_terms_v1,
     rank_recommendation_topk_v1,
 )
@@ -145,3 +146,30 @@ def test_topk_rejects_non_finite_candidate_scores() -> None:
                 [{"id": "bad", "relative_path": "x.py", "content": "", "cosine": bad_score}],
                 {},
             )
+
+
+def test_topic_query_maps_to_canonical_domains_exact_only(tmp_path: Path) -> None:
+    lines = [
+        "[Term]",
+        "id: ATLASDOM:auth",
+        "name: Authentication",
+        "",
+        "[Term]",
+        "id: ATLASDOM:database.postgresql",
+        "name: PostgreSQL",
+        "",
+        "[Term]",
+        "id: ATLASDOM:compiler",
+        "name: Compiler",
+    ]
+    obo = tmp_path / "domains.obo"
+    obo.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    terms = parse_obo_terms_v1(obo)
+    canonical = ["auth", "ui", "database", "cache"]
+    out = map_obo_topic_domains_v1(
+        "postgresql authentication and a compiler pass", terms, canonical,
+    )
+    assert out["domains"] == ["auth", "database"]
+    assert out["unresolvedTermIds"] == ["ATLASDOM:compiler"]
+    assert out["canonicalAuthority"] is False
+    assert map_obo_topic_domains_v1("nothing relevant here", terms, canonical)["domains"] == []

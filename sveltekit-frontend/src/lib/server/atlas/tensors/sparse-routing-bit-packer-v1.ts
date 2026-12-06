@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ALIGNMENT_BYTES } from './aligned-bitset-blob-v1.js';
+import { OrdinalMapGenerationV1, type RevisionFenceV1, type TurboVecOrdinalBindingV1 } from '../../retrieval/turbovec-index-generation-v1.js';
 
 export const SPARSE_ROUTING_BYTE_MASK = 0x80; // Bit 7: 1 = sparse active, 0 = pruned
 export const SHIFTER_7BIT_MASK = 0x7f;        // Bits 0..6: 7-bit AVX2 tensor shifter (0..127)
@@ -50,7 +51,7 @@ export function decodeSparseRoutingByte(byte: number): { sparseActive: boolean; 
 }
 
 /**
- * Packs an array of candidate routing entries into a 64-byte-aligned byte buffer
+ * Packs candidate routing entries into a byte buffer with length padded to a 64-byte multiple
  * suitable for PostgreSQL bytea, gRPC binary payload, or ACE JSON streaming.
  */
 export function packSparseRoutingBuffer(entries: readonly SparseRoutingEntry[]): {
@@ -59,7 +60,7 @@ export function packSparseRoutingBuffer(entries: readonly SparseRoutingEntry[]):
 	hex64Checksum: string;
 } {
 	const count = entries.length;
-	// Align to 64-byte boundary for AVX-512 / AVX2 DMA alignment
+	// Padding the length does not guarantee the underlying buffer address is aligned.
 	const alignedLength = Math.max(ALIGNMENT_BYTES, Math.ceil(count / ALIGNMENT_BYTES) * ALIGNMENT_BYTES);
 	const buffer = new Uint8Array(alignedLength);
 
@@ -104,6 +105,41 @@ export function unpackSparseRoutingBuffer(
 		};
 	}
 	return entries;
+}
+
+/** Digest the ordered ordinal/byte pairs. This detects transport tampering but is not an admission receipt. */
+export function sparseRoutingOrderedChecksumV1(buffer: Uint8Array, ordinals: readonly number[], fence: RevisionFenceV1): string {
+	if (buffer.length < ordinals.length) throw new Error('SPARSE_ROUTING_BUFFER_UNDERFLOW');
+	const hash = createHash('sha256');
+	hash.update(JSON.stringify({ schema: 'atlas.sparse-routing-ordered.v1', fence, ordinals: [...ordinals] }), 'utf8');
+	hash.update(buffer.subarray(0, ordinals.length));
+	return `sha256:${hash.digest('hex')}`;
+}
+
+/** Resolve routing bytes through a prequalified map; no numeric position becomes an identity. */
+export function unpackQualifiedSparseRoutingV1(input: {
+	buffer: Uint8Array;
+	ordinals: readonly number[];
+	fence: RevisionFenceV1;
+	ordinalMap: OrdinalMapGenerationV1;
+	expectedOrderedChecksum: string;
+}): Array<SparseRoutingEntry & { binding: TurboVecOrdinalBindingV1 }> {
+	if (!(input.ordinalMap instanceof OrdinalMapGenerationV1)) throw new Error('SPARSE_ROUTING_ORDINAL_MAP_REQUIRED');
+	if (!(input.buffer instanceof Uint8Array) || !Array.isArray(input.ordinals)) throw new Error('SPARSE_ROUTING_INPUT_INVALID');
+	if (input.buffer.length < input.ordinals.length) throw new Error('SPARSE_ROUTING_BUFFER_UNDERFLOW');
+	for (let i = input.ordinals.length; i < input.buffer.length; i++) {
+		if (input.buffer[i] !== 0) throw new Error('SPARSE_ROUTING_NONZERO_PADDING');
+	}
+	const bindings = input.ordinalMap.checkedGather(input.ordinals, input.fence);
+	if (!/^sha256:[a-f0-9]{64}$/.test(input.expectedOrderedChecksum)
+		|| sparseRoutingOrderedChecksumV1(input.buffer, input.ordinals, input.fence) !== input.expectedOrderedChecksum) {
+		throw new Error('SPARSE_ROUTING_ORDERED_CHECKSUM_MISMATCH');
+	}
+	return bindings.map((binding, index) => ({
+		candidateId: binding.canonicalChunkId,
+		...decodeSparseRoutingByte(input.buffer[index]),
+		binding,
+	}));
 }
 
 /**

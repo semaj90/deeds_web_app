@@ -251,3 +251,43 @@ Planned: Colab G4 training run on existing 3000+ codebase chunks (Qdrant `codeba
 | `src/lib/server/cache/topo-candidate-cache.ts` | Existing topo-byte cache (ACE Stage A0) |
 | `docs/reports/turbovec-evaluation-plan.md` | TurboVec 128d routing evaluation plan |
 | `models/model-manifest.json` | Model registry (autoencoder weights will be listed here) |
+
+---
+
+## Current Serialization and Analytical Storage Alignment (2026-12-06)
+
+This section records the current code owners and supersedes older diagrams above wherever they imply that CouchDB, DuckDB, or a binary transport owns canonical packet or vector identity.
+
+| Owner | Responsibility | Authority boundary | Current gap |
+|---|---|---|---|
+| `sveltekit-frontend/src/lib/server/serialization/packet-msgpack-codec.ts` | Compact tagged packet-envelope encoding/decoding | Wire/storage representation only; packet identity remains the PostgreSQL/source-binding identity | Keep this codec distinct from the generic transport envelope below; both formats need explicit schema/version selection at their boundary. |
+| `sveltekit-frontend/src/lib/server/atlas/transport/messagepack-transport-v1.ts` | Generic MessagePack transport envelope with a logical-JSON SHA-256 | `canonicalAuthority: false`; transport bytes do not establish admission | Schema now rejects a declared `byteLength` that differs from `payloadBytes.byteLength`. Checksum mismatch still returns `verified: false`; consumers must require `verified === true`. |
+| PostgreSQL `packet_binary_registry.binary_payload` (`bytea`) | Short-lived serialized DAG-hit packet payload, identified by packet/source metadata and TTL | PostgreSQL owns the row/index/expiry metadata; the blob is transient and is not a new packet/source authority | Writer now hashes the serialized bytes; reader checks that digest before decoding. TTL is measured from `updated_at` in both retrieval and purge so an upsert refreshes expiry. Rows written by the old identity-hash behavior will fail closed until rewritten or expired. Live PG18 readback remains unverified. |
+| PostgreSQL `codebase_chunk_index.latent64_msgpack` (`bytea`) | Declared packed-latent column | No active writer was found in the scoped source search; the canonical/qualified embedding owners remain separate | Do not treat this as a second general-purpose packet blob or write it until a specific codec, representation revision, and reader are identified. |
+| CouchDB wiki and regeneration writers | Human-readable wiki/gap documents and generated directory cards | Derived document projection; PostgreSQL/source bindings remain authoritative | Preserve canonical `sourceRef` and revision/checksum references where available. CouchDB `_id`/`_rev` are document-store identities, not source identity or admission. Writes are not a canonical PG18 transaction. |
+| `packages/atlas-duckdb` | Local analytical snapshots and validation over PostgreSQL-derived rows | Rebuildable analytics; never canonical identity, evidence, or production fusion | `buildVectorSnapshot` takes an explicit `representationId`; the allowlist supports `semantic_768` and `legacy_384` only. It explicitly names `semantic_768_eg2_trt_rtx_v1`, `embeddinggemma2-q8-challenger`, MRL 512/256/128, and latent 256/128/64 as blocked IDs, preventing dimension/column fallback into legacy 384. EG2/MRL/latent require a qualified source table, source binding, model/checkpoint, and per-row revision contract. `createAtlasDuckDB({ readOnly: true })` uses DuckDB `OPEN_READONLY`; read-only consumers pass it explicitly and snapshot builders pass `readOnly: false`. |
+
+### Required handoff
+
+```text
+PostgreSQL/source-binding owner
+  → qualified packet/source identity and representation descriptor
+  → DuckDB snapshot for bounded offline analysis, or MessagePack for bounded transport
+  → optional PostgreSQL bytea blob only under its transient registry contract
+  → CouchDB only for derived human-readable documents that point back to verified source identities
+```
+
+Never infer `sourceRef`, source revision, workspace revision, or embedding family from a file path, CouchDB document ID, DuckDB column name, or MessagePack payload. A valid decode, checksum, DuckDB row, or CouchDB revision is not an admission receipt. Do not store hidden thoughts, model activations, KV cache, or unapproved tensor state in any of these stores.
+
+### Verification status
+
+- **CREATED/WIRED:** bytea payload hashing/read verification and update-based TTL alignment; MessagePack exact-length validation and checksum mismatch throws before decoded data is returned; production descriptor/feature-row callers require `verified === true`; DuckDB explicit representation-ID allowlist/dimension guard and driver-backed read-only mode. CouchDB remains a derived document projection; no CouchDB changes were made. EG2/MRL/latent IDs are enumerated as refusal cases, not approved snapshot lanes.
+- **Adversarial probe:** From `sveltekit-frontend`, ran the inline `tsx` probe against `buildVectorSnapshot`, `MessagePackEnvelopeSchema`, and `decodeMessagePackPayload`. It tested all eight named EG2/MRL/latent IDs, dimension mismatch, MessagePack length mismatch, checksum mismatch throwing, and zero DuckDB connection calls.
+- **Exact output:** `STORAGE_ALIGNMENT_ADVERSARIAL_OK blocked_representation_ids=8 dimension_mismatch=true msgpack_length_mismatch=true checksum_mismatch_throws=true duckdb_calls=0` (exit 0). Scope: helper-level negative validation only; no PG18, CouchDB, or GPU call.
+- **DuckDB driver probe:** a local scratch DB was created in a separate process, reopened with `OPEN_READONLY`, read back, and a `CREATE TABLE` attempt was refused. Exact output: `{"result":"DUCKDB_DRIVER_READ_ONLY_PROBE_OK","readback":7,"writeRefused":true}`. Scratch artifacts are retained under `.tmp/review/duckdb-driver-readonly-*.duckdb` per the archive rule.
+- **Focused verification:** five Vitest files passed, `48/48` tests; `npm --prefix packages/atlas-duckdb run check` exited `0` (`tsc --noEmit`). `git diff --check` exited `0` for the scoped storage files (Git printed line-ending normalization notices only).
+- **Launcher admission:** `powershell.exe -ExecutionPolicy Bypass -File scripts/atlas/launch-eg2-trt-rtx-worker-v1.ps1 -ValidateOnly` returned `REFUSED: EG2_GPU_LEASE_OWNER_REQUIRED`. Retrying with the owner read from `.tmp/atlas/gpu-vram-lease.json` returned `EG2_GPU_LEASE_EXPIREDREFUSED: EG2_GPU_LEASE_INVALID`. This is **BLOCKED**, not a successful worker validation; no worker was started.
+- **Package runtime limitation:** the DuckDB factory probe could not load the nested package native binding at `packages/atlas-duckdb/node_modules/duckdb/lib/binding/duckdb.node`. The underlying root DuckDB driver passed its isolated read-only probe, but factory read-only open remains fixture-unproven until the package binding is available.
+- **Revision/scope:** base `HEAD` `2ed2e2cd780676175dee15d4e2b947b68c91adcc`; listed edits are uncommitted. Evidence is local helper/driver validation and package type-check only.
+- **User-reported, not independently rerun:** `.venv-eg2-gpu` inventory and EG2 `py_compile`/guard assertions. Source inspection finds `bucket_seq_len_v1`, the `B * L` cap, and `_warmup_trt_rtx_session_v1` in the main worker and `.tmp` copy. The builder already plans microbatches using the worker-advertised `max_batch` and `max_padded_tokens`; no HTTP 422 replay was run. The worker source does not import `psutil`, so the reported absence does not currently break startup.
+- **Not verified:** live CouchDB/PG18 state, bytea database readback, an existing DuckDB snapshot opened through the factory, DuckDB snapshot membership, production caller reachability, or cross-store replay. No canonical DB write, CouchDB write, production snapshot build, service call, or GPU inference occurred. Three small scratch DuckDB files from the probe are retained; none are canonical data.

@@ -21,7 +21,17 @@ export async function createAtlasDuckDB(
   overrides: Partial<AtlasDuckDBConfig> = {}
 ): Promise<AtlasDuckDB> {
   const config = resolveDuckDBConfig(overrides);
-  if (config.databasePath !== ':memory:') {
+  if (config.readOnly && config.databasePath === ':memory:') {
+    throw new Error('DUCKDB_READ_ONLY_IN_MEMORY_UNSUPPORTED');
+  }
+  if (config.readOnly && config.databasePath !== ':memory:') {
+    try {
+      await fs.access(config.databasePath);
+    } catch {
+      throw new Error('DUCKDB_READ_ONLY_FILE_MISSING');
+    }
+  }
+  if (!config.readOnly && config.databasePath !== ':memory:') {
     await fs.mkdir(path.dirname(config.databasePath), { recursive: true });
   }
 
@@ -33,7 +43,13 @@ export async function createAtlasDuckDB(
     throw new Error('Database class unavailable from duckdb');
   }
 
-  const db = new Database(config.databasePath === ':memory:' ? ':memory:' : config.databasePath);
+  const openReadOnly = (duckdbModule as any).OPEN_READONLY ?? (duckdbModule.default as any)?.OPEN_READONLY;
+  if (config.readOnly && !Number.isInteger(openReadOnly)) {
+    throw new Error('DUCKDB_READ_ONLY_MODE_UNAVAILABLE');
+  }
+  const db = config.readOnly
+    ? new Database(config.databasePath, openReadOnly)
+    : new Database(config.databasePath === ':memory:' ? ':memory:' : config.databasePath);
   const rawConnection = db.connect();
 
   const connection = {

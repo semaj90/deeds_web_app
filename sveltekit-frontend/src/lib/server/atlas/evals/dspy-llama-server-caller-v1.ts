@@ -1,4 +1,5 @@
 import { ENV } from '$lib/server/env.server.js';
+import { resolveLlamaInferenceTarget } from '$lib/server/llm/runtime-contract.js';
 import type { ContextManifestV2 } from '../graph/context-manifest-v2.js';
 import {
 	buildDspyRepairRequestV1,
@@ -32,7 +33,7 @@ export interface DspyLlamaCallerResult {
  * Conforms to Self-Prompting DSPy & Llama-Server Boundary in openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md.
  *
  * Invariants:
- * 1. Model authority: ornith-1.5-9b on :8090 (or ENV.LLAMA_SERVER_URL).
+ * 1. Model authority comes from the shared live llama-server model resolver.
  * 2. DSPy structured output strictly verified against admitted ContextManifestV2.
  * 3. Zero hidden thoughts, zero raw KV cache tensors persisted (kvCachePersisted: false).
  * 4. Zero mutations to canonical stores (canonicalAuthority: false).
@@ -43,8 +44,11 @@ export async function executeDspyLlamaServerRepair(input: {
   options?: DspyLlamaCallerOptions;
 }): Promise<DspyLlamaCallerResult> {
   const workerUrl = input.options?.workerUrl || (ENV as Record<string, any>).DSPY_WORKER_URL;
-  const llamaUrl = input.options?.llamaServerUrl || ENV.LLAMA_SERVER_URL || 'http://127.0.0.1:8090';
-  const model = input.options?.model || ENV.LLAMA_SERVER_MODEL || 'ornith-1.5-9b';
+  const runtimeTarget = workerUrl || (input.options?.model && input.options?.llamaServerUrl)
+    ? null
+    : await resolveLlamaInferenceTarget();
+  const llamaUrl = input.options?.llamaServerUrl || runtimeTarget?.baseUrl || ENV.LLAMA_SERVER_URL || 'http://127.0.0.1:8090';
+  const model = input.options?.model || runtimeTarget?.model || 'worker-managed';
   const timeoutMs = input.options?.timeoutMs ?? 7000;
 
   const manifest = input.manifest;
@@ -121,7 +125,7 @@ export async function executeDspyLlamaServerRepair(input: {
   const allowedTargets = request.allowedTargetCandidateIds;
 
   const systemPrompt = [
-    'You are Ornith 1.5 acting as a structured DSPy repair program.',
+    `You are ${model} acting as a structured DSPy repair program.`,
     'You must emit ONLY a valid JSON object conforming exactly to the following schema:',
     '{',
     '  "schema": "atlas.dspy-repair-output.v1",',

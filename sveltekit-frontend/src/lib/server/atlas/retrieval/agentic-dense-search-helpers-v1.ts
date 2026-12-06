@@ -73,7 +73,7 @@ export function computeGrpoGroupAdvantagesV1(rewards: readonly number[], eps = 1
 export interface AgenticDenseSearchDepsV1 {
 	lookupSymbol: (symbol: string, limit: number) => Promise<SymbolRegistryRecordV1[]>;
 	searchLexicalAst: (query: string, limit: number) => Promise<AgenticRetrievedHitV1[]>;
-	searchDenseBackend: (encodedQuery: string, representationId: IsolatedRepresentationFamilyV1, limit: number) => Promise<AgenticRetrievedHitV1[]>;
+	searchDenseBackend: (encodedQuery: string, representationId: IsolatedRepresentationFamilyV1, limit: number, signal?: AbortSignal) => Promise<AgenticRetrievedHitV1[]>;
 	scoreHamming: (querySig: Uint8Array, maxRadius: number, limit: number) => Promise<Array<{ id: string; distance: number }>>;
 	expandGraphBounded: (seedIds: readonly string[], maxHops: number, limit: number) => Promise<Array<{ fromId: string; toId: string; relation: string }>>;
 	rescoreExactTopK: (queryVec: Float32Array, candidateIds: readonly string[], k: number) => Promise<Array<{ id: string; score: number; backend: string }>>;
@@ -114,10 +114,34 @@ export function createAgenticDenseSearchToolsetV1(deps: AgenticDenseSearchDepsV1
 			budget: AgenticSearchBudgetV1,
 			query: string,
 			representationId: IsolatedRepresentationFamilyV1,
+			signal?: AbortSignal,
 		) {
 			assertAgenticBudgetV1(budget);
+			if (signal?.aborted) throw new Error('AGENTIC_SEARCH_CANCELLED');
+			if (budget.deadlineMs > 2_147_483_647) throw new Error('AGENTIC_BUDGET_INVALID');
 			const encoded = buildAgenticDenseSearchQueryV1(query, representationId);
-			return deps.searchDenseBackend(encoded, representationId, budget.candidateLimit);
+			const controller = new AbortController();
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			let onAbort: (() => void) | undefined;
+			const interrupted = new Promise<never>((_, reject) => {
+				onAbort = () => { reject(new Error('AGENTIC_SEARCH_CANCELLED')); controller.abort(); };
+				signal?.addEventListener('abort', onAbort, { once: true });
+				timer = setTimeout(() => { reject(new Error('AGENTIC_SEARCH_TIMEOUT')); controller.abort(); }, budget.deadlineMs);
+			});
+			try {
+				const hits = await Promise.race([
+					Promise.resolve().then(() => {
+						if (controller.signal.aborted) throw new Error('AGENTIC_SEARCH_CANCELLED');
+						return deps.searchDenseBackend(encoded, representationId, budget.candidateLimit, controller.signal);
+					}),
+					interrupted,
+				]);
+				if (!Array.isArray(hits) || hits.length > budget.candidateLimit) throw new Error('AGENTIC_DENSE_RESULT_LIMIT_EXCEEDED');
+				return hits;
+			} finally {
+				if (timer !== undefined) clearTimeout(timer);
+				if (onAbort) signal?.removeEventListener('abort', onAbort);
+			}
 		},
 		async search_hamming_range(
 			budget: AgenticSearchBudgetV1,

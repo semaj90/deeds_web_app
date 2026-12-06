@@ -36,12 +36,12 @@
  *     consumers can always tell which lane produced a given match.
  */
 
-import type { Database } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
 import type { CandidateForIdentityResolution } from './identity-resolver.js';
+import type { RuntimeDatabase } from '../db-types.js';
 
 export interface PostgresFtsSearchOptions {
-  db: Database;
+  db: RuntimeDatabase;
   query: string;
   limit: number;
   sourceScope?: string[];

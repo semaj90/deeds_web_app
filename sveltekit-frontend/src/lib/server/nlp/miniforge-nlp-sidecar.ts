@@ -153,6 +153,8 @@ export interface AtlasStructuralEvidence {
   language: string;
   file_path: string;
   source_revision: string;
+  source_ref?: string | null;
+  workspace_revision?: string | null;
   chunks: AtlasStructuralEvidenceChunk[];
   edges: AtlasStructuralEvidenceEdge[];
   diagnostics: string[];
@@ -377,7 +379,14 @@ export interface MiniforgeNlpSidecarClient {
   analyze(req: NlpAnalyzeRequest): Promise<NlpAnalyzeResponse>;
   extract(req: NlpAnalyzeRequest): Promise<NlpExtractResponse>;
   pos(text: string): Promise<NlpPosResponse>;
-  astChunk(req: { source: string; language: string; filePath: string; sourceRevision: string }): Promise<AtlasStructuralEvidence>;
+  astChunk(req: {
+    source: string;
+    language: string;
+    filePath: string;
+    sourceRevision: string;
+    sourceRef?: string;
+    workspaceRevision?: string;
+  }): Promise<AtlasStructuralEvidence>;
 }
 
 export class MiniforgeNlpRuntimeBindingUnavailableError extends Error {
@@ -741,6 +750,12 @@ export function createMiniforgeNlpSidecarClient(baseUrl?: string): MiniforgeNlpS
       if (raw.file_path !== req.filePath) {
         throw new Error('[miniforge-nlp] ast/chunk file_path does not match the requested source reference');
       }
+      if (req.sourceRef !== undefined && raw.source_ref !== req.sourceRef) {
+        throw new Error('[miniforge-nlp] ast/chunk source_ref does not match the canonical source binding');
+      }
+      if (req.workspaceRevision !== undefined && raw.workspace_revision !== req.workspaceRevision) {
+        throw new Error('[miniforge-nlp] ast/chunk workspace_revision does not match the admitted workspace');
+      }
       // Fail closed: a partial AST scan is never returned as complete evidence.
       // A missing receipt (older sidecar) is treated as incomplete.
       const scanCompleteness = (raw as { scan_completeness?: string }).scan_completeness;
@@ -765,6 +780,8 @@ export function createMiniforgeNlpSidecarClient(baseUrl?: string): MiniforgeNlpS
         language: String(raw.language ?? req.language),
         file_path: raw.file_path,
         source_revision: raw.source_revision,
+        source_ref: raw.source_ref ?? null,
+        workspace_revision: raw.workspace_revision ?? null,
         chunks: raw.chunks.map((chunk) => ({
           upstream_chunk_id: chunk.upstream_chunk_id,
           upstream_node_id: chunk.upstream_node_id,

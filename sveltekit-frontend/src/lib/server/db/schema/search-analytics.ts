@@ -32,7 +32,13 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from '../schema-postgres.js';
-import { codeRepos } from './codebase-intelligence.js';
+import { codebaseChunkIndex, type CodebaseChunkIndex, type NewCodebaseChunkIndex } from '../schema-postgres.js';
+
+// Keep one Drizzle owner for codebase_chunk_index. schema-postgres.ts is the
+// canonical declaration; this module re-exports it for legacy callers and uses
+// it as the FK target below without defining a second, narrower table shape.
+export { codebaseChunkIndex };
+export type { CodebaseChunkIndex, NewCodebaseChunkIndex };
 
 // ── chunk_hit_log ──────────────────────────────────────────────────────────────
 // Per-chunk retrieval event log. One row per chunk × query × pipeline pass.
@@ -196,99 +202,6 @@ export const predictiveTodos = pgTable('predictive_todos', {
 
 export type PredictiveTodo    = typeof predictiveTodos.$inferSelect;
 export type NewPredictiveTodo = typeof predictiveTodos.$inferInsert;
-
-// ── codebase_chunk_index ──────────────────────────────────────────────────────
-// pgvector mirror of Qdrant codebase_chunks_768 — enables SQL joins, QLoRA hydration,
-// and summary-based vector search without Qdrant dependency.
-
-export const codebaseChunkIndex = pgTable(
-  'codebase_chunk_index',
-  {
-    id: uuid('id').defaultRandom().primaryKey(),
-    qdrantId: varchar('qdrant_id', { length: 64 }).unique(),
-    repoId: uuid('repo_id').references(() => codeRepos.repoId, { onDelete: 'set null' }),
-    relativePath: text('relative_path').notNull(),
-    symbol: varchar('symbol', { length: 255 }),
-    kind: varchar('kind', { length: 50 }),
-    domain: varchar('domain', { length: 50 }),
-    language: varchar('language', { length: 20 }),
-    extension: varchar('extension', { length: 20 }),
-    lineStart: integer('line_start'),
-    lineEnd: integer('line_end'),
-    contentHash: text('content_hash'),
-    tokenCount: integer('token_count'),
-    content: text('content'),
-    summary: text('summary'),
-    // Historical/transition 768-D surface is halfvec in PostgreSQL. Existing
-    // rows are not admitted semantic_768 representations without lineage.
-    contentEmbedding: halfvec('content_embedding', { dimensions: 768 }),
-    // Canonical semantic_768 storage target. The column's physical presence
-    // does not qualify existing values or establish a production writer.
-    contentEmbedding768: vector('content_embedding_768', { dimensions: 768 }),
-    // Derived candidate storage declarations only. Existing values may belong
-    // to older checkpoint/derivation revisions; these types do not authorize
-    // training, writes, or projection to Qdrant.
-    latent256: halfvec('latent_256', { dimensions: 256 }),
-    latent128: halfvec('latent_128', { dimensions: 128 }),
-    latent64: vector('latent_64', { dimensions: 64 }),
-    latent256CheckpointRevision: varchar('latent_256_checkpoint_revision', { length: 64 }),
-    latent64Model: text('latent64_model'),
-    signatureEmbedding: vector('signature_embedding', { dimensions: 768 }),
-    summaryEmbedding: vector('summary_embedding', { dimensions: 768 }),
-    gpuCluster: integer('gpu_cluster'),
-    somCluster: integer('som_cluster'),
-    neo4jGpuCluster: integer('neo4j_gpu_cluster'),
-    pageRankScore: real('page_rank_score'),
-    communityId: integer('community_id'),
-    tags: jsonb('tags')
-      .notNull()
-      .default(sql`'[]'::jsonb`), // legacy jsonb tags
-    semanticTags: text('semantic_tags').array(), // typed Karpathy atoms
-    clusterSummary: jsonb('cluster_summary')
-      .notNull()
-      .default(sql`'{}'::jsonb`),
-    neoMeta: jsonb('neo4j_meta')
-      .notNull()
-      .default(sql`'{}'::jsonb`),
-    // compressedEmbedding: vector('compressed_embedding', { dimensions: 128 }),
-    reconstructionError: real('reconstruction_error'),
-    centroidId: integer('centroid_id'),
-    embeddingModel: varchar('embedding_model', { length: 100 }),
-    summaryModel: varchar('summary_model', { length: 100 }),
-    metadata: jsonb('metadata')
-      .notNull()
-      .default(sql`'{}'::jsonb`), // flexible enrichment
-    /**
-     * Structured 1-3 sentence summary + citations + confidence.
-     * Stored as JSONB so simdjson AVX2 fast-parse can decode at 2-5× V8 speed
-     * when ACE bulk-fetches cached RAG/KAG/DAG outputs across a cluster.
-     * Schema matches CodeLlmOutputMeta from code_llm_index.
-     */
-    outputMeta: jsonb('output_meta')
-      .notNull()
-      .default(sql`'{}'::jsonb`),
-    indexedAt: timestamp('indexed_at', { withTimezone: true })
-      .notNull()
-      .default(sql`now()`),
-    enrichedAt: timestamp('enriched_at', { withTimezone: true }),
-    updatedAt: timestamp('updated_at', { withTimezone: true })
-      .notNull()
-      .default(sql`now()`),
-  },
-  (t) => ({
-    pathIdx: index('codebase_chunk_index_path_idx').on(t.relativePath),
-    gpuClusterIdx: index('codebase_chunk_index_gpu_cluster_idx').on(t.gpuCluster),
-    somClusterIdx: index('codebase_chunk_index_som_cluster_idx').on(t.somCluster),
-    domainIdx: index('codebase_chunk_index_domain_idx').on(t.domain),
-    languageIdx: index('codebase_chunk_index_language_idx').on(t.language),
-    extensionIdx: index('codebase_chunk_index_extension_idx').on(t.extension),
-    repoIdx: index('idx_codebase_chunk_index_repo_id').on(t.repoId),
-    neo4jClusterIdx: index('idx_codebase_chunk_index_neo4j_gpu_cluster').on(t.neo4jGpuCluster),
-  })
-);
-
-export type CodebaseChunkIndex    = typeof codebaseChunkIndex.$inferSelect;
-export type NewCodebaseChunkIndex = typeof codebaseChunkIndex.$inferInsert;
 
 // ── cluster_summaries ─────────────────────────────────────────────────────────
 // One row per (repo, gpu_cluster) — GPU-derived narrative + representative chunks.

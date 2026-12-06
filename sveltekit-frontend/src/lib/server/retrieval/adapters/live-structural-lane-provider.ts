@@ -18,6 +18,8 @@ type CandidateEntry = {
   canonicalId: string;
   packetKey: string | null;
   sourceRef: string;
+  /** Locator resolved by the source-binding owner; never derive from sourceRef. */
+  filePath: string;
   sourceRevision: string;
   workspaceRevision: string;
 };
@@ -104,15 +106,19 @@ export function createLiveStructuralLaneRetrieverV1(input: {
       if (requestedRefs.length === 0) return [];
       const allowed = new Set(requestedRefs);
       const entries = input.candidateEntries.filter(
-        (entry) => allowed.has(entry.sourceRef) && resolveStructuralLanguageV1(entry.sourceRef) !== null,
+        (entry) => allowed.has(entry.sourceRef) && resolveStructuralLanguageV1(entry.filePath) !== null,
       );
       if (entries.length === 0) return [];
       const observations = [];
       for (const sourceRef of [...new Set(entries.map((entry) => entry.sourceRef))].sort()) {
-        const language = resolveStructuralLanguageV1(sourceRef);
+        const matchingEntries = entries.filter((entry) => entry.sourceRef === sourceRef);
+        const filePaths = new Set(matchingEntries.map((entry) => entry.filePath));
+        if (filePaths.size !== 1) continue;
+        const [filePath] = filePaths;
+        if (!filePath) continue;
+        const language = resolveStructuralLanguageV1(filePath);
         if (language === null) continue;
         const record = await input.loadSource(sourceRef);
-        const matchingEntries = entries.filter((entry) => entry.sourceRef === sourceRef);
         const sourceRevision = record.sourceRevision;
         if (!matchingEntries.every((entry) => entry.sourceRevision === sourceRevision) || !sourceRevision) continue;
         if (!sourceRevisionMatchesUtf8SourceV1(record.source, sourceRevision)) continue;
@@ -120,11 +126,19 @@ export function createLiveStructuralLaneRetrieverV1(input: {
         // Fail closed per file: a partial or unreceipted scan (the client throws) contributes no hits, and the rest of the batch continues.
         let evidence: Awaited<ReturnType<typeof input.sidecar.astChunk>>;
         try {
-          evidence = await input.sidecar.astChunk({ source: record.source, language, filePath: sourceRef, sourceRevision });
+          evidence = await input.sidecar.astChunk({
+            source: record.source,
+            language,
+            filePath,
+            sourceRef,
+            sourceRevision,
+            workspaceRevision: input.workspaceRevision,
+          });
         } catch {
           continue;
         }
-        if (evidence.source_revision !== sourceRevision || evidence.file_path !== sourceRef) continue;
+        if (evidence.source_revision !== sourceRevision || evidence.file_path !== filePath
+          || evidence.source_ref !== sourceRef || evidence.workspace_revision !== input.workspaceRevision) continue;
         const grepLanguage = astGrepLanguage(language);
         if (grepLanguage === null) continue;
         const chunks = evidence.chunks.flatMap((chunk) => {
@@ -187,7 +201,7 @@ export function createLiveStructuralLaneRetrieverV1(input: {
       const identity = resolveStructuralIdentityV1({
         queryResult,
         workspaceRevision: input.workspaceRevision,
-        candidateEntries: entries,
+        candidateEntries: entries.map(({ filePath: _filePath, ...entry }) => entry),
       });
       const lane = buildStructuralLaneResultV1({ queryResult, identityBridge: identity });
       return structuralLaneHitsToCandidates(lane.hits, input.workspaceRevision).slice(0, request.limit);

@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package atlas.patch.v1;
+
+service AtlasPatchService {
+  rpc ProposePatch(ProposePatchRequest) returns (ProposePatchResponse);
+  rpc ApplyPatch(ApplyPatchRequest) returns (ApplyPatchResponse);
+}
+
+message ProposePatchRequest {
+  string run_id = 1;
+  string target_path = 2;
+  string target_snippet = 3;
+  string replacement_snippet = 4;
+  repeated string validation_commands = 5;
+}
+
+message ProposePatchResponse {
+  bool proposed = 1;
+  string target_path = 2;
+  string before_hash = 3;
+  string unified_diff = 4;
+  string current_state = 5;
+  string reason = 6;
+}
+
+message ApplyPatchRequest {
+  string run_id = 1;
+  string target_path = 2;
+  string expected_before_hash = 3;
+  string target_snippet = 4;
+  string replacement_snippet = 5;
+}
+
+message ApplyPatchResponse {
+  bool applied = 1;
+  string target_path = 2;
+  string before_hash = 3;
+  string after_hash = 4;
+  string current_state = 5;
+  string reason = 6;
+}

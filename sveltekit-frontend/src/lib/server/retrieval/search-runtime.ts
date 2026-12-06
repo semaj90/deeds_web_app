@@ -728,6 +728,8 @@ export class SearchRuntime {
       taskId?: string;
       embeddingModelId?: string;
       embeddingModelRevision?: string;
+      /** Exact source revisions for a multi-source, task-scoped retrieval. */
+      sourceRevisionByRef?: Readonly<Record<string, string>>;
       actorGrant?: import('../atlas/execution/verified-context-service-v1.js').VerifiedContextWorkspaceScopeV1 & {
         expiresAt?: string;
         revoked?: boolean;
@@ -819,8 +821,18 @@ export class SearchRuntime {
       const goAllowedSources = validatedGrant?.allowedSourceRefs.filter((ref) =>
         (!query.filters.sourceRefs?.length || query.filters.sourceRefs.includes(ref)) &&
         (!query.filters.pathPrefixes?.length || query.filters.pathPrefixes.some((prefix) => ref.startsWith(prefix))));
+      const sourceRevisionByRef = executionContext.sourceRevisionByRef
+        ? Object.fromEntries(Object.entries(executionContext.sourceRevisionByRef).filter(([ref]) => goAllowedSources?.includes(ref)))
+        : query.sourceRevision && goAllowedSources?.length
+          ? Object.fromEntries(goAllowedSources.map((ref) => [ref, query.sourceRevision!]))
+          : undefined;
+      const sourceRevisionValues = sourceRevisionByRef ? [...new Set(Object.values(sourceRevisionByRef))] : [];
+      const sourceRevision = sourceRevisionValues.length === 1 ? sourceRevisionValues[0] : undefined;
+      const sourceRevisionMapComplete = Boolean(goAllowedSources?.length && sourceRevisionByRef &&
+        Object.keys(sourceRevisionByRef).length === goAllowedSources.length &&
+        goAllowedSources.every((ref) => /^sha256:[a-f0-9]{64}$/.test(sourceRevisionByRef[ref] ?? '')));
       const goRetrievalContext = this.userId && validatedGrant && goAllowedSources?.length && executionContext.taskId?.trim() && goWorkspaceId && goWorkspaceRevision &&
-        query.sourceRevision && query.representationId && query.representationRevision &&
+        sourceRevisionMapComplete && query.representationId && query.representationRevision &&
         executionContext.embeddingModelId && executionContext.embeddingModelRevision
         ? {
             requestId: `${runId}:go-retrieval`,
@@ -828,7 +840,8 @@ export class SearchRuntime {
             runId,
             workspaceId: goWorkspaceId,
             workspaceRevision: goWorkspaceRevision,
-            sourceRevision: query.sourceRevision,
+            ...(sourceRevision ? { sourceRevision } : {}),
+            sourceRevisionByRef,
             representationId: query.representationId,
             representationRevision: query.representationRevision,
             embeddingModelId: executionContext.embeddingModelId,
@@ -861,7 +874,7 @@ export class SearchRuntime {
       });
       executionContext.signal?.throwIfAborted();
       const bindingComplete = Boolean(executionContext.taskId && query.workspaceId && query.workspaceRevision
-        && query.sourceRevision && query.representationId && query.representationRevision);
+        && sourceRevisionMapComplete && query.representationId && query.representationRevision);
       const laneReceipts = rawLaneReceipts.map((receipt) => ({
         ...receipt,
         binding: {
@@ -869,7 +882,7 @@ export class SearchRuntime {
           taskId: executionContext.taskId?.trim() || null,
           workspaceId: query.workspaceId ?? null,
           workspaceRevision: query.workspaceRevision ?? null,
-          sourceRevision: query.sourceRevision ?? null,
+          sourceRevision: sourceRevision ?? null,
           representationId: query.representationId ?? null,
           representationRevision: query.representationRevision ?? null,
           bindingStatus: bindingComplete ? 'complete' as const : 'incomplete' as const,
@@ -1558,15 +1571,7 @@ export class SearchRuntime {
       summary: String(lc.metadata?.['summary'] ?? ''),
       content: String(lc.metadata?.['content'] ?? ''),
       score: lc.score ?? 0,
-      scoreSource: (
-        lc.lane === 'dense'
-          ? 'qdrant_768'
-          : lc.lane === 'exact'
-          ? 'exact_symbol'
-          : lc.lane === 'ast'
-            ? 'ast_tree'
-            : 'postgres_trigram'
-      ) as Candidate['scoreSource'],
+      scoreSource: scoreSourceForInjectedLane(lc),
       workspaceId: typeof lc.workspaceId === 'string' ? lc.workspaceId : undefined,
       workspaceRevision: typeof lc.workspaceRevision === 'string' ? lc.workspaceRevision : undefined,
       sourceRevision: typeof lc.sourceRevision === 'string' ? lc.sourceRevision : undefined,
@@ -2105,11 +2110,11 @@ export class SearchRuntime {
   /**
    * Helper: Extract which sources contributed to the final candidate set
    */
-  private getRetrievalSources(candidates: Candidate[]): Array<'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'> {
-    const sources = new Set<'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'>();
+  private getRetrievalSources(candidates: Candidate[]): Array<'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'> {
+    const sources = new Set<'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'>();
     for (const c of candidates) {
       if (c.scoreSource !== 'schema') {
-        sources.add(c.scoreSource as 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword');
+        sources.add(c.scoreSource);
       }
     }
     return Array.from(sources);
@@ -2134,7 +2139,7 @@ export class SearchRuntime {
     const { query, rawCandidates, fusedCandidates, hydrationProof, finalPackets } = input;
     const rawQdrantCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'qdrant' || candidate.scoreSource === 'qdrant_768').length;
     const semanticLaneCount = rawQdrantCount;
-    const lexicalLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'postgres_trigram').length;
+    const lexicalLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'postgres_fts' || candidate.scoreSource === 'postgres_trigram').length;
     const graphLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'ast_tree').length;
     const pagerankLaneCount = finalPackets.filter((packet) => typeof packet.page_rank_score === 'number' && Number.isFinite(packet.page_rank_score)).length;
     const summaryLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'rg_keyword').length;
@@ -2249,10 +2254,8 @@ function getFusionBackendIdentityKey(candidate: Candidate): string {
 /**
  * RF7-LANE-ALIAS-CONVERGENCE-01: dense/lexical alias recognition now consults the same shared
  * table as `rrf-fuse.ts`'s `toLogicalLaneName()` (`retrieval-lane-aliases.ts`) instead of a
- * second, independently hand-maintained alias list. `Candidate.scoreSource`'s closed union only
- * ever produces 'qdrant'/'qdrant_768'/'postgres_trigram' out of that table's broader set today,
- * so this is a zero-behavior-change substitution -- verified against every value `scoreSource`
- * can currently take.
+ * second, independently hand-maintained alias list. FTS and trigram remain distinct provenance
+ * values while both normalize to the one logical lexical vote.
  */
 function getFusionLogicalLane(candidate: Candidate): LogicalRetrievalLane {
   if (candidate.embeddingLane === 'bm42') return 'bm42';
@@ -2272,6 +2275,36 @@ function getFusionLogicalLane(candidate: Candidate): LogicalRetrievalLane {
       return 'rg';
     default:
       return 'lexical';
+  }
+}
+
+/**
+ * The injected-retriever path must not infer source provenance from a broad adapter name.
+ * Go Retrieval can multiplex logical lanes, so it must declare the actual score source in metadata.
+ * The sparse and BM42 compatibility adapters are inert until their real producers are admitted.
+ */
+function scoreSourceForInjectedLane(candidate: LaneCandidate): Candidate['scoreSource'] {
+  switch (candidate.lane) {
+    case 'dense': return 'qdrant_768';
+    case 'exact': return 'exact_symbol';
+    case 'ast': return 'ast_tree';
+    case 'bm25': return 'postgres_fts';
+    case 'rg': return 'rg_keyword';
+    case 'sparse':
+    case 'bm42':
+      throw new Error(`INERT_RETRIEVAL_LANE_RETURNED_CANDIDATES:${candidate.lane}`);
+    case 'go-retrieval': {
+      const declared = candidate.metadata?.['score_source'];
+      const allowed: readonly Candidate['scoreSource'][] = [
+        'postgres_fts', 'postgres_trigram', 'qdrant', 'qdrant_768', 'exact_symbol', 'ast_tree', 'schema', 'rg_keyword',
+      ];
+      if (typeof declared === 'string' && allowed.includes(declared as Candidate['scoreSource'])) {
+        return declared as Candidate['scoreSource'];
+      }
+      throw new Error('GO_RETRIEVAL_SCORE_SOURCE_REQUIRED');
+    }
+    default:
+      throw new Error(`UNMAPPED_RETRIEVAL_SCORE_PROVENANCE:${String(candidate.lane)}`);
   }
 }
 

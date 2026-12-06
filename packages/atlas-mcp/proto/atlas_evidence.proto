@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package atlas.evidence.v1;
+
+service AtlasEvidenceService {
+  rpc AppendEvidence(AppendEvidenceRequest) returns (AppendEvidenceResponse);
+  rpc GetRunState(GetRunStateRequest) returns (GetRunStateResponse);
+  rpc AttemptTransition(AttemptTransitionRequest) returns (AttemptTransitionResponse);
+}
+
+message EvidenceEnvelope {
+  string evidence_id = 1;
+  string run_id = 2;
+  string tool_name = 3;
+  string timestamp = 4;
+  string target_path = 5;
+  string content_hash = 6;
+  string command = 7;
+  int32 exit_code = 8;
+  string stdout_excerpt = 9;
+  string stderr_excerpt = 10;
+  bool verified = 11;
+  string failure_state = 12;
+}
+
+message AppendEvidenceRequest {
+  string run_id = 1;
+  string state = 2;
+  EvidenceEnvelope evidence = 3;
+}
+
+message AppendEvidenceResponse {
+  int32 seq = 1;
+  string recorded_at = 2;
+}
+
+message GetRunStateRequest {
+  string run_id = 1;
+}
+
+message GetRunStateResponse {
+  string run_id = 1;
+  string current_state = 2;
+  string target_path = 3;
+  string latest_content_hash = 4;
+  int32 history_count = 5;
+}
+
+message AttemptTransitionRequest {
+  string run_id = 1;
+  string target_state = 2;
+  EvidenceEnvelope evidence = 3;
+}
+
+message AttemptTransitionResponse {
+  bool transitioned = 1;
+  string state = 2;
+  string reason = 3;
+}

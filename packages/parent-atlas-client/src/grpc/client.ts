@@ -81,6 +81,7 @@ export interface GrpcCodebaseChunk {
   packetKey?: string;
   sourceRef?: string;
   canonicalSourceRef?: string;
+  featureId?: string;
   symbolVersionId?: string;
   contentHash?: string;
   workspaceRevision?: string;
@@ -102,46 +103,47 @@ function endpoint(config: GrpcClientConfig): string {
 }
 
 function mapResponse(request: RetrievalRequest, response: GrpcCodebaseSearchResponse): RetrievalResult {
-  const candidates = (response.chunks ?? []).map((chunk, index) => ({
-    id: chunk.chunkId ?? chunk.filePath ?? `grpc-chunk-${index}`,
-    packet_key: chunk.packetKey ?? chunk.chunkId ?? chunk.filePath ?? `grpc-chunk-${index}`,
-    source_ref: chunk.sourceRef ?? chunk.filePath ?? '',
+  const candidates = (response.chunks ?? []).map((chunk, index) => {
+    const numericScore = typeof chunk.score === 'number' && Number.isFinite(chunk.score) ? chunk.score : null; return {
+    id: chunk.chunkId ?? `grpc-chunk-${index}`,
+    packet_key: chunk.packetKey ?? null,
+    source_ref: chunk.sourceRef ?? null,
     file_path: chunk.filePath ?? '',
     directory_path: '',
     function_symbol: '',
-    feature_id: chunk.chunkId ?? '',
+    feature_id: chunk.featureId ?? null,
     feature_label: chunk.kind ?? 'codebase chunk',
     summary: chunk.contentPreview ?? '',
-    canonical_source_ref: chunk.canonicalSourceRef ?? chunk.sourceRef ?? chunk.filePath ?? '',
+    canonical_source_ref: chunk.canonicalSourceRef ?? chunk.sourceRef ?? null,
     symbol_version_id: chunk.symbolVersionId ?? '',
     content_hash: chunk.contentHash ?? '',
     workspace_revision: chunk.workspaceRevision ?? '',
     source_revision: chunk.sourceRevision ?? '',
     representation_id: chunk.representationId ?? '',
     representation_revision: chunk.representationRevision ?? '',
-    retrievedVia: 'qdrant' as const,
-    score: Number(chunk.score ?? 0),
+    retrievedVia: 'retrieval.grpc.searchCodebase' as const,
+    score: numericScore,
     rank: index + 1,
-    scores: { semantic: Number(chunk.score ?? 0) },
+    scores: { semantic: numericScore },
     tags: chunk.tags ?? [],
-  }));
+  }; });
 
   const elapsedMs = Number(response.totalMs ?? 0);
   return {
     query: request.query,
     useCase: request.useCase,
-    candidates: candidates as RetrievalResult['candidates'],
+    candidates: candidates as unknown as RetrievalResult['candidates'],
     // SearchCodebase returns chunks, not assembled ACE/RLM context.
     // Keep this explicit so callers cannot mistake transport success for context assembly.
-    context: { kind: 'unassembled', source: 'retrieval.grpc.searchCodebase' } as RetrievalResult['context'],
+    context: { kind: 'unassembled', source: 'retrieval.grpc.searchCodebase' } as unknown as RetrievalResult['context'],
     trace: {
       queryId: `grpc:${Date.now().toString(36)}`,
       query: request.query,
       timestamp: new Date(),
-      stages: { qdrant: { queryMs: elapsedMs, resultCount: candidates.length, topScore: Number(candidates[0]?.score ?? 0) } },
+      stages: { qdrant: { queryMs: elapsedMs, resultCount: candidates.length, topScore: (typeof candidates[0]?.score === 'number' ? candidates[0].score : null) as unknown as number } },
       totalMs: elapsedMs,
       cacheHitRate: 0,
-      selectedPackets: candidates.map((candidate) => candidate.packet_key),
+      selectedPackets: candidates.map((candidate) => candidate.packet_key).filter((key): key is string => typeof key === 'string' && key.length > 0),
     },
   };
 }

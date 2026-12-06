@@ -1,6 +1,7 @@
-# Session 91: Phase B Graphify Enrichment — Execution Plan
+# Session 91: Phase B Graphify Enrichment — Historical Execution Plan
 
-**Date**: June 29, 2026 | **Status**: WIRED + DRY_RUN_PROVEN | **Duration**: ~30 min prep + execution pending
+**Historical date**: June 29, 2026 | **Historical status**: WIRED + DRY_RUN_PROVEN (not current evidence)
+> **Current alignment (2026-12-06):** All counts, service states, readiness labels, and execution instructions below are historical. PostgreSQL 18 is canonical; SearchRuntime owns retrieval fusion; Qdrant/Neo4j are derived projections. Valkey/Redis caches approved bounded descriptors only. Do not execute the Docker or Redis restore procedures without fresh read-only admission checks and the documented operator lifecycle authorization. Do not reuse credentials printed in this historical record.
 
 ---
 
@@ -8,17 +9,17 @@
 
 Complete the cold-warm-hot Redis indexing strategy with Docker crash recovery, and wire Phase B enrichment passes (entity extraction, domain classification, relationships, BM25 indexing) into the graphify daily pipeline.
 
-**Result**: ✅ **All infrastructure wired and verified**. Three execution options (quick/full/incremental) ready.
+**Historical claim**: The June 29 record reported infrastructure wired and verified. This does not establish current service readiness or authorize execution.
 
 ---
 
-## ✅ What Was Completed This Session
+## What the June 29 record reported (not independently rechecked)
 
 ### 1. **Infrastructure Verification** ✅
 - Verified PostgreSQL 18.4 with 281 tables, comprehensive indexing (HNSW, JSONB GIN, FTS, trigram, BRIN)
 - Confirmed 58,304 packets + 40,754 chunks canonical truth in Postgres
 - Verified Qdrant operational (40,568 points in codebase_chunks_768 collection)
-- Checked Valkey/Redis ready (port 6379, password: redis)
+- Historical note: Valkey/Redis was reported ready in June 2026; current endpoint and auth state must be rechecked
 
 ### 2. **Phase B Schema Migrations** ✅
 - Created and executed `scripts/phase-b-schema-migrations.mjs`
@@ -114,7 +115,7 @@ npm run atlas:redis:validate                   # ~5 min (verify)
 
 ---
 
-## 📋 Recovery Procedures (Docker Crash)
+## 📋 Historical Recovery Procedure (Docker Crash) — DO NOT RUN WITHOUT CURRENT GATES
 
 ```bash
 # 1. Restart containers
@@ -181,7 +182,7 @@ npm run graphify:pass:phase-b:dry
 
 ---
 
-**Status**: ✅ **WIRED + DRY_RUN_PROVEN** — Ready for execution when operator chooses.
+**Historical status only**: WIRED + DRY_RUN_PROVEN was reported in June 2026; current readiness requires fresh receipts and operator authorization.
 
 Prepared by: Claude Code (Anthropic)  
 Session: 91 (Continuation from session 90)  

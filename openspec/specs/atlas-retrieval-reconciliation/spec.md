@@ -16,19 +16,40 @@ Multiple executors for one lane SHALL NOT receive independent fusion votes.
 
 ### Current owner status and references
 
-The verified Graphify lexical owner is PostgreSQL native full-text search:
-`tsvector` candidate lookup through GIN and `ts_rank_cd` relevance scoring.
-This SHALL be labeled `POSTGRES_FTS_AST` in receipts. The repository has not
-demonstrated a `pg_search` BM25 index or scorer, so `BM25_AST` remains an
-unproven alternate owner rather than a production claim.
+The production lexical candidate lane is PostgreSQL native full-text search:
+`tsvector` candidate lookup through GIN and `ts_rank`/`ts_rank_cd` scoring.
+Its executor provenance SHALL be labeled `postgres_fts`; the logical lane may
+still be called `lexical` for SearchRuntime fusion. Do not label PostgreSQL FTS
+as Okapi BM25 merely because an older adapter or RRF weight uses that name.
+
+`postgres_trigram` is a separate `pg_trgm` spelling/substring fallback label.
+It must only be emitted when a real trigram executor ran and returned a score;
+it is not a synonym for FTS or generic `ILIKE`. The current
+`retrieve-candidates.ts` FTS path has no admitted trigram fallback and reports
+`strategy: none` when FTS returns no candidates.
+
+The repository contains a registered manual migration for
+`idx_codebase_chunk_pgsearch_bm25` and the sidecar inventory records it as
+applied. That establishes a migration/readback claim in repository metadata,
+not that the production retrieval caller uses ParadeDB BM25. Until a live
+catalog check and an actual caller prove otherwise, treat `pg_search` BM25 as
+an experimental challenger, not the production lexical lane.
+
+Qdrant projection joins and deduplication SHALL use a verified canonical UUID
+or the explicit `qdrant_id`/`qdrant_point_id` binding. `chunk_id` and
+`(chunk_id, content_hash)` are not assumed unique. Historical duplicate-pair
+counts are observations that require a current read-only reconciliation;
+they do not authorize deduplication or deletion.
 
 Reference URLs:
 
 - PostgreSQL full-text search: https://www.postgresql.org/docs/18/textsearch.html
 - PostgreSQL GIN indexes: https://www.postgresql.org/docs/current/gin.html
 - PostgreSQL pg_trgm: https://www.postgresql.org/docs/18/pgtrgm.html
+- PostgreSQL text-search ranking functions: https://www.postgresql.org/docs/18/functions-textsearch.html
 - ParadeDB pg_search BM25: https://www.paradedb.com/learn/search-in-postgresql/bm25
 - ParadeDB pg_search source: https://github.com/paradedb/paradedb/blob/main/pg_search/README.md
+- ParadeDB pg_search release/API inventory: https://pgxn.org/dist/pg_search/
 
 The structural lane SHALL use AST-grep/tree-sitter structure rather than
 regular-expression source parsing. AST-grep patterns and rules are structural
@@ -62,7 +83,7 @@ Reference URLs:
 
 ## Requirement: Canonical identity promotion before fusion
 
-Candidate results from Postgres/BM25, Qdrant, Neo4j, NetworkX/cuGraph, AST indexes or low-rank factors SHALL resolve to canonical candidate/feature identity before cross-lane fusion whenever possible.
+Candidate results from PostgreSQL FTS, PostgreSQL trigram, ParadeDB BM25, Qdrant, Neo4j, NetworkX/cuGraph, AST indexes or low-rank factors SHALL retain their actual executor provenance and resolve to canonical candidate/feature identity before cross-lane fusion whenever possible. An adapter/lane name alone SHALL NOT be used to invent a score source.
 
 Degraded identity SHALL remain explicit and observable.
 

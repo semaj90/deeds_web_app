@@ -44,6 +44,28 @@ func TestHTTPCodebaseSearchRejectsUnboundSourceScope(t *testing.T) {
 	}
 }
 
+func TestHTTPCodebaseSearchAcceptsExactMultiSourceRevisionMapBeforeBackend(t *testing.T) {
+	s := &retrievalServer{}
+	body := `{"query":"needle","source_refs":["src/a.ts","src/b.ts"],"source_revision_by_ref":{"src/a.ts":"sha256:` + strings.Repeat("a", 64) + `","src/b.ts":"sha256:` + strings.Repeat("b", 64) + `"},"atlas_context":{"workspace_id":"workspace","workspace_revision":"sha256:` + strings.Repeat("c", 64) + `","source_revision":""}}`
+	req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(body))
+	res := httptest.NewRecorder()
+	s.httpSearchCodebase(res, req)
+	if res.Code == http.StatusForbidden || strings.Contains(res.Body.String(), "GO_RETRIEVAL_SOURCE_SCOPE_INVALID") {
+		t.Fatalf("an exact per-source revision map should pass scope validation, got %d %s", res.Code, res.Body.String())
+	}
+}
+
+func TestHTTPCodebaseSearchRejectsIncompleteMultiSourceRevisionMap(t *testing.T) {
+	s := &retrievalServer{}
+	body := `{"query":"needle","source_refs":["src/a.ts","src/b.ts"],"source_revision_by_ref":{"src/a.ts":"sha256:` + strings.Repeat("a", 64) + `"},"atlas_context":{"workspace_id":"workspace","workspace_revision":"sha256:` + strings.Repeat("c", 64) + `","source_revision":""}}`
+	req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(body))
+	res := httptest.NewRecorder()
+	s.httpSearchCodebase(res, req)
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "GO_RETRIEVAL_SOURCE_SCOPE_INVALID") {
+		t.Fatalf("an incomplete per-source revision map must be rejected, got %d %s", res.Code, res.Body.String())
+	}
+}
+
 func TestHTTPCodebaseSearchDoesNotFallBackForProjectionRequest(t *testing.T) {
 	s := &retrievalServer{}
 	req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(

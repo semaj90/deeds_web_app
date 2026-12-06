@@ -1,7 +1,27 @@
 # Production Hardening: Post-Docker-Erase Recovery Prompt
+**Original proposal date**: June 28, 2026
+**Updated**: December 6, 2026
+**Status**: Historical recovery prompt with current alignment notes below.
 
-**Date**: June 28, 2026  
-**Context**: Docker Desktop data loss requires rebuilding all mirrors (Qdrant, Neo4j, Redis caches) from canonical Postgres source. No assumptions about volume persistence.  
+## Current alignment — 2026-12-06
+
+This update supersedes old counts, 384-dimensional retrieval claims, and unverified completion statements in the historical plan. Docker data loss must be established by a current read-only inventory before recovery is considered.
+
+- PostgreSQL 18 owns canonical packet/chunk identity, source bindings, revisions, eligibility, evidence, and the established `semantic_768` representation. Counts such as 58K packets and 40K chunks are historical, not current targets.
+- Resolve `sourceRef` through a unique verified source binding. `filePath` locates bytes but is not canonical identity; verify repository, source/workspace revisions, and digest.
+- Keep EG2 TensorRT-RTX/ONNX vectors isolated as a versioned challenger until its cohort, provenance, admission, and independent readback pass. Do not assume 384 dimensions or mix representation families.
+- SearchRuntime is the sole cross-lane normalization, deduplication, and fusion owner. Graph, cluster, ontology, and parser observations remain advisory and cannot fill null dense/BM25 scores or add votes.
+- Send only admitted, bounded ACE ContextManifest evidence to the resolved active model. Preserve exact source references, revisions, spans, checksums, and ordinal alignment; calibrated confidence stays null without reviewed held-out outcomes.
+- Valkey/Redis may hold authorized revision-scoped manifests/descriptors, not vectors, source bodies, tensors, hidden state, or GPU pointers.
+- The pinned Linux Svelte grammar fixture passed, but its `sourceRef` and `workspaceRevision` are null and its source-binding lookup found no match. It is unqualified. Do not recapture a workspace revision until concurrent editing sessions are confirmed paused.
+- This document update did not check live services/databases or run inference. No service, database, cache, or GPU changes are authorized by this prompt.
+
+**First gate:** scoped read-only inventory and source-binding verification. Stop on stale or ambiguous identity. Resume snapshot admission only after editing sessions are paused.
+
+---
+
+**Original date**: June 28, 2026
+**Context**: Docker Desktop data loss requires rebuilding all mirrors (Qdrant, Neo4j, Redis caches) from canonical Postgres source. No assumptions about volume persistence.
 **Authority**: Treat Postgres + repo files as the only surviving truth.
 
 ---
@@ -11,17 +31,17 @@
 ```
 We are rebuilding the Atlas/LangExtract/Gemma4 summarization pipeline after Docker Desktop data loss.
 
-GOAL: Create a production-hardening recovery path that repopulates summaries, semantic indexes, 
+GOAL: Create a production-hardening recovery path that repopulates summaries, semantic indexes,
 registry mappings, and validation reports from canonical files. Do not assume Docker volumes survived.
 
 ARCHITECTURE:
-- Postgres = canonical truth (58K packets, 40K chunks)
+- PostgreSQL 18 = canonical identity/evidence authority; count only from a fresh revision-scoped read (58K/40K are historical figures)
 - Qdrant/TurboVec = ANN semantic search (mirrors, rebuilt from Postgres)
 - Redis/Valkey = cache only (ephemeral, warmed from Postgres)
 - Neo4j/KAG = topology/ontology edges (mirrors, rebuilt from Postgres)
 - DuckDB = offline validation/map-reduce joins (read-only analysis)
 - LangExtract = structured extraction (entities/events/claims, not training)
-- embeddinggemma = embeddings (384-dim, normalized)
+- Embedding representations = registry-bound model/revision, dimensions, normalization, query recipe, source hash, and producer receipt
 - Gemma4 llama-server = summaries/synthesis (only after packets built)
 - Langfuse = optional observability (added AFTER core path proven)
 
@@ -33,12 +53,12 @@ Layer 1 — Data Pipeline (deterministic, no LLM):
   Output: Postgres atlas_packets + metadata_envelopes
 
 Layer 2 — Semantic Pipeline (deterministic, no LLM):
-  Packet → embeddinggemma (384-dim) → Qdrant payload → KMeans/SOM/AE → Topology fields
+  Packet → embeddinggemma (768-dim) → Qdrant payload → KMeans/SOM/AE → Topology fields
   Every stage has one responsibility.
   Output: Qdrant indexes + Redis warm cache + Neo4j edges
 
 Layer 3 — Synthesis (LLM, context-aware):
-  User Query → Redis → Qdrant → JSONB filters → Topology neighbors → Packet join → Gemma4
+  User query → qualified lanes → SearchRuntime fusion → source-binding readback → ACE ContextManifest → active-model resolver
   Gemma4 sees: entity graph + ontology + neighbor packets + source refs + chunk hashes
   Output: Summary packet + validation report
 
@@ -60,7 +80,7 @@ TASKS:
   - scripts/phase85 (LangExtract, P9)
   - existing artifacts (.ndjson, .jsonl, .tmp reports)
   - package.json scripts (list all atlas:*, langextract:*)
-  
+
   Output: inventory.md listing all canonical sources
 
 [Task 2] Schema matching audit (read-only):
@@ -72,11 +92,11 @@ TASKS:
   - trace_id (execution lineage)
   - payload_json (JSONB, flexible)
   - summary (text, Gemma4 output)
-  - embedding (vector, embeddinggemma 384-dim)
+  - embedding reference (registered representation ID/revision and provenance; never assume dimension from model name)
   - som_cluster / som_cell_row / som_cell_col (topology)
   - kmeans_cluster (topic clustering)
   - ontology_tags (domain/semantic tags)
-  
+
   Output: schema-match-report.md
   - Expected columns per table
   - Actual columns (via \d table_name)
@@ -96,17 +116,17 @@ TASKS:
   - cluster ids (SOM row/col, KMeans cluster, ontology tags)
   - trace_id (execution chain for audit)
   - validation status (PASS/SOFT_WARN/HARD_FAIL)
-  
+
   Output: packet-schema.ts (Zod type + examples)
 
 [Task 4] Dimension policy (enforce consistency):
-  - Use 384 for embeddinggemma truth (NOT 768, NOT 512)
-  - Optional AE compression: 384→64 (for memory paths, not search)
+  - Use the registered representation contract: semantic_768 is established canonical; EG2 remains a separate challenger until admitted
+  - AE/MRL output is a separate derived representation and requires its own parity, quality, provenance, and admission receipts
   - SOM grid: 20×20 (400 cells max)
   - KMeans: domain-specific K (5-50, configurable)
-  - NEVER mix 384 and 768 in same Qdrant collection
+  - Never mix model families, representation IDs, or revisions unless the registered contract and independent receipts explicitly permit it
   - NEVER store AE-compressed vectors in search indexes
-  
+
   Output: dimension-policy.md (rules + exceptions)
 
 [Task 5] Index types audit (four-system design):
@@ -114,10 +134,10 @@ TASKS:
   - Qdrant/TurboVec = semantic similarity (ANN, dense)
   - DuckDB = offline joins/audits (read-only, structured analytics)
   - Neo4j = graph traversal (ontology, topology edges)
-  
+
   Use all four; do not replace Postgres with one index.
   Verify each is populated and consistent.
-  
+
   Output: index-types-audit.md (each system checked)
 
 [Task 6] Create recovery scripts (deterministic, all --dry-run mode):
@@ -130,7 +150,7 @@ TASKS:
   npm run atlas:index:topology:dry             # Preview topology
   npm run atlas:index:topology:apply           # Apply SOM+KMeans+Neo4j
   npm run atlas:validate:gan                   # GAN validation gate
-  
+
   Each script outputs JSON report to .tmp/
 
 [Task 7] GAN validation gate (before replacement):
@@ -141,7 +161,7 @@ TASKS:
   4. Run smoke test (10 samples, both old + new)
   5. If test passes: update registry pointer + write report
   6. If test fails: log, skip replacement, add to blockers
-  
+
   Output: gan-validation-report.json
   ```json
   {
@@ -162,33 +182,33 @@ TASKS:
     "timestamp": "2026-06-28T...",
     "mode": "production-hardening",
     "phase": "Layer 1 complete, Layer 2 in progress, Layer 3 deferred",
-    
+
     "CREATED": [
       "atlas:rebuild:inventory",
       "atlas:schema:match:readonly",
       "langextract-canonical-pipeline.mjs",
       "restore-mirrors-from-postgres.mjs"
     ],
-    
+
     "WIRED": [
-      "Postgres → Qdrant (40K points restored)",
-      "Postgres → Neo4j (40K Packet nodes)",
+      "Postgres → Qdrant (current point membership and revision-bound parity receipt required)",
+      "Postgres → Neo4j (current graph revision and source membership receipt required)",
       "LangExtract Stage 1-6 (transactional)"
     ],
-    
+
     "PROVEN": [
       "Mirror restoration (Qdrant/Neo4j agree)",
       "Extraction schema validation",
       "Redis cache invalidation pattern"
     ],
-    
+
     "NOT_PROVEN": [
       "End-to-end Gemma4 summaries",
       "Semantic reranking (TurboVec)",
       "Concurrent RabbitMQ pipeline",
       "Langfuse tracing"
     ],
-    
+
     "DATA_LOST_RECOVERED": {
       "postgres_packets": 58304,
       "postgres_chunks": 40754,
@@ -196,31 +216,31 @@ TASKS:
       "neo4j_restored": 40754,
       "redis_ephemeral": "warming in progress"
     },
-    
+
     "COMMANDS_RUN": [
       "npm run atlas:restore:mirrors",
       "npm run langextract:canonical:dry"
     ],
-    
+
     "TABLES_CHECKED": [
       "atlas_packets (58K, canonical)",
       "codebase_chunk_index (40K, 99.5% embeddings)",
       "embedded_summaries (2 items tested)",
       "extract_results (MISSING, TODO)"
     ],
-    
+
     "INDEXES_CHECKED": [
       "Qdrant codebase_chunks_768 (40K points)",
       "Neo4j :Packet nodes (40K nodes)",
       "Postgres GIN indexes (verified)"
     ],
-    
+
     "FILES_CHANGED": [
       "scripts/atlas/restore-mirrors-from-postgres.mjs (created)",
       "scripts/phase85/langextract-canonical-pipeline.mjs (created)",
       "package.json (added 4 npm scripts)"
     ],
-    
+
     "NEXT_BLOCKER": "Extract results table missing; implement extract_results schema + backfill pipeline"
   }
   ```
@@ -275,9 +295,9 @@ Before any further Parent Atlas implementation work, reconcile the repository ro
 
 ### 5) Keep embedding lane classifications explicit
 
-- Treat `768` as canonical native, `384` as canonical retrieval contract, and `64` as routing feature where the repository says so.
+- Follow the registered representation contract. semantic_768 is canonical; EG2, MRL, and AE remain separate until independently admitted.
 - Do not assume every `codebase_chunks_768` reference is stale.
-- Classify collection references as `CANONICAL_NATIVE_768`, `MIGRATE_TO_RETRIEVAL_384`, `ROUTING_64`, `TEST_ONLY`, `LEGACY_DISABLED`, `UNCLASSIFIED`, or `DELETE`.
+- Classify collection references as `CANONICAL_NATIVE_768`, `LEGACY_REPRESENTATION_REVIEW_REQUIRED`, `ROUTING_64`, `TEST_ONLY`, `LEGACY_DISABLED`, `UNCLASSIFIED`, or `DELETE`.
 - The defect is bypassing the registry or using an unexplained lane, not merely using `768`.
 
 ### 6) Keep migration policy strict
@@ -400,12 +420,12 @@ Postgres atlas_packets (canonical storage)
 Canonical Packet (from Layer 1)
   │
   ▼
-embeddinggemma (384-dim)
-  │ Summarize packet JSON → 384-dimensional vector
+embeddinggemma 2 (768-dim)
+  │ Summarize packet JSON → 768-dimensional vector
   │ Deterministic (same input = same output)
   │
   ▼
-Qdrant Payload (384-dim "content" vector)
+Qdrant turbo8 Payload (768-dim "content" vector)
 {
   "id": "550e8400...",
   "vector": {"content": [0.12, -0.45, ...], "error": [...], "signature": [...]},
@@ -440,8 +460,8 @@ Neo4j Edges (Topology Mirror)
   │ Create BELONGS_TO_CLUSTER edges (KMeans)
   │
   ▼
-Redis Warm Cache
-  │ bitfrost:packet:{key} → embedding vector
+Valkey/Redis bounded manifest cache (no embeddings or tensors)
+  │ bitfrost:packet:{key} → approved compact revision-bound manifest/descriptor only
   │ centroid:kmeans:{cluster} → cluster center
   │ topology:som:{row}:{col} → neighbors list
   │ TTL = 24h (ephemeral)
@@ -459,14 +479,14 @@ User Query
   ▼
 Routing Decision (4-way)
   │
-  ├─ [L1 Redis Exact] bitfrost:query_hash → cached answer (5ms)
+  ├─ [L1 Redis-valkey Exact] bitfrost:query_hash → cached answer (5ms)
   ├─ [L2 Bifrost Semantic] ≈query in 0.8+ similarity (2-5s, Qdrant)
   ├─ [L3 Live Postgres] Full-text search + JSONB filter
   └─ [L4 Fresh Inference] Gemma4 generation (30s+)
   │
   ▼
 Candidate Assembly (Context Window)
-  │ Qdrant: find 50 neighbors (384-dim cosine similarity)
+  │ Qdrant: find 50 neighbors (768-dim cosine similarity)
   │ Postgres: filter by packet_key/source_ref/feature_id
   │ Neo4j: expand via SIMILAR_TOPOLOGY + BELONGS_TO_CLUSTER (2-hop)
   │ DuckDB: offline join validation (audit only)
@@ -583,12 +603,12 @@ NEW:
   scripts/atlas/schema-match-audit.mjs
   scripts/phase85/langextract-canonical-pipeline.mjs (already done)
   scripts/atlas/restore-mirrors-from-postgres.mjs (already done)
-  
+
   docs/production-hardening-report.md
   docs/packet-schema.ts (Zod types)
   docs/dimension-policy.md
   docs/index-types-audit.md
-  
+
   .tmp/atlas-recovery-hardening-report.json (output)
 
 MODIFY:
@@ -598,6 +618,7 @@ MODIFY:
 
 ---
 
-**Authority**: Claude Code (Anthropic)  
-**Last Updated**: June 28, 2026  
-**Status**: Ready for implementation
+**Authority**: Claude Code (Anthropic)
+**Original proposal date**: June 28, 2026
+**Updated**: December 6, 2026
+**Status**: Historical plan; current source cohort and projection state require read-only reconciliation.
