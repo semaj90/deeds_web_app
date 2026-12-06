@@ -6,6 +6,7 @@
  * Separate from metadata registries — these are transient binary payloads.
  */
 
+import { createHash } from 'node:crypto';
 import { db } from '$lib/server/db/client.js';
 import { eq, sql } from 'drizzle-orm';
 import { encodePacketToMsgpack, decodePacketFromMsgpack } from './packet-msgpack-codec.js';
@@ -14,8 +15,7 @@ import { packetBinaryRegistry } from '$lib/server/db/schema/packet-binary-regist
 
 type DagHitSource = 'dag_hit' | 'cache_swap' | 'repair';
 
-function sha256Hex(input: string): string {
-  const { createHash } = require('node:crypto') as typeof import('node:crypto');
+function sha256Hex(input: Uint8Array): string {
   return createHash('sha256').update(input).digest('hex');
 }
 
@@ -28,8 +28,11 @@ export async function persistDagHitEnvelope(
   source: DagHitSource,
   ttlSeconds = 300
 ): Promise<string> {
+  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0 || ttlSeconds > 2147483647) {
+    throw new Error('DAG_HIT_INVALID_TTL');
+  }
   const binary = encodePacketToMsgpack(packet);
-  const hash = sha256Hex(JSON.stringify({ packet_key: packet.packet_key, source_ref: packet.source_ref }));
+  const hash = sha256Hex(binary);
 
   await db
     .insert(packetBinaryRegistry)
@@ -86,7 +89,13 @@ export async function retrieveDagHitEnvelope(
   const rows = await db
     .select({
       binaryPayload: packetBinaryRegistry.binaryPayload,
-      createdAt: packetBinaryRegistry.createdAt,
+      updatedAt: packetBinaryRegistry.updatedAt,
+      payloadHash: packetBinaryRegistry.payloadHash,
+      payloadFormat: packetBinaryRegistry.payloadFormat,
+      packetId: packetBinaryRegistry.packetId,
+      sourceRef: packetBinaryRegistry.sourceRef,
+      titleId: packetBinaryRegistry.titleId,
+      featureId: packetBinaryRegistry.featureId,
       ttlSeconds: packetBinaryRegistry.ttlSeconds,
     })
     .from(packetBinaryRegistry)
@@ -96,24 +105,21 @@ export async function retrieveDagHitEnvelope(
   const row = rows[0];
   if (!row?.binaryPayload) return null;
 
-  if (row.createdAt && row.ttlSeconds) {
-    const expiresAt = new Date(row.createdAt.getTime() + row.ttlSeconds * 1000);
-    if (expiresAt <= new Date()) return null;
+  if (!row.updatedAt || !Number.isSafeInteger(row.ttlSeconds) || row.ttlSeconds <= 0) return null;
+  if (row.updatedAt.getTime() + row.ttlSeconds * 1000 <= Date.now()) return null;
+  if (row.payloadFormat !== 'msgpack' || !Buffer.isBuffer(row.binaryPayload)) return null;
+  if (sha256Hex(row.binaryPayload) !== row.payloadHash) return null;
+
+  try {
+    const decoded = decodePacketFromMsgpack(row.binaryPayload);
+    if (decoded.packet_key !== packetKey || decoded.packet_id !== row.packetId ||
+        decoded.source_ref !== row.sourceRef || decoded.title_id !== row.titleId ||
+        decoded.feature_id !== row.featureId) return null;
+    // Transport integrity only: caller must independently qualify source/revision.
+    return decoded;
+  } catch {
+    return null;
   }
-
-  const decoded = decodePacketFromMsgpack(
-    row.binaryPayload instanceof Buffer
-      ? row.binaryPayload
-      : Buffer.from(row.binaryPayload as unknown as string, 'hex')
-  );
-
-  await db
-    .update(packetBinaryRegistry)
-    .set({ lastAccessedAt: new Date() })
-    .where(eq(packetBinaryRegistry.packetKey, packetKey))
-    .catch(() => {});
-
-  return decoded as unknown as PacketTopologyEnvelope;
 }
 
 /**
@@ -122,7 +128,7 @@ export async function retrieveDagHitEnvelope(
 export async function purgeExpiredDagHitEnvelopes(): Promise<number> {
   const result = await db.execute(sql`
     DELETE FROM packet_binary_registry
-    WHERE (created_at + (ttl_seconds || ' seconds')::interval) <= NOW()
+    WHERE (updated_at + (ttl_seconds || ' seconds')::interval) <= NOW()
   `);
   return (result as { rowCount?: number }).rowCount ?? 0;
 }
