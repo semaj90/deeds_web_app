@@ -23,7 +23,7 @@
 - [ ] **Optional WSL2 cuVS CAGRA challenger (`:8098`)**: Benchmark only under an explicit GPU lease when corpus scale or offline batch fits justify GPU transfer overhead.
 
 ## 4. Corpus Indexing, Admission & `SearchRuntime` → `ACE` Wiring
-- [ ] **Re-index `docs/` (`7,981` tracked files)**: Run `sveltekit-frontend/scripts/index-codebase-fast.mjs` (with `'docs'` now included) to close the unindexed tracked-file gap (`20,589` tracked paths missing from `codebase_chunk_index`).
+- [ ] **Re-index `docs/` (partly done)**: live 2026-12-06 read: 8,477 tracked `docs/` files, 6,473 chunks from 500 distinct `docs/` paths already in `codebase_chunk_index`, so about 7,977 files remain unindexed (the earlier 7,981 figure was stale). Run `sveltekit-frontend/scripts/index-codebase-fast.mjs` (with `'docs'` included) to close the gap; chunk counts change when it runs, so re-query before citing.
 - [ ] **Refresh Graphify snapshot & pass 11-predicate admission**: Pause editing sessions, refresh `docs/reports/graphify-daily-lifecycle-v1.json`, and pass `SAFE_TO_PROJECT` in the canonical projection fabric audit.
 - [ ] **Wire `SearchRuntime` → `ACE` binary consumers**: Connect `feature-row-rpc-packet-v1.ts` and `lod-ladder-cache-adapter-v1.ts` to `CandidateOrdinalMapV1` once workspace admission is `SAFE_TO_PROJECT`.
 
@@ -47,3 +47,13 @@
 - [ ] **6.7 Candidates to proposals only**: verified claim -> `KernelDagCandidate` -> `contextual_proposals` through `contextual-proposals-v1.ts` (`PROPOSAL_ONLY`, `executionAllowed:false`, `confidence:null`, `ADVISORY` until a context manifest checksum exists). No repair dispatch, no kanban mutation, no cache write.
 - [ ] **6.8 Evaluation and promotion gate**: held-out results on the frozen snapshot, receipt naming the snapshot revision, compared against the EG1 baseline (pgvector HNSW 0.984, TurboVec K=100 0.950). A corpus revision change retires the artifacts tied to the old revision.
 - [ ] **6.9 Learned components stay offline**: AE (`ae:train`, currently `TRAINING_BLOCKED`), MLP, XGBoost and GEPA run only after `TRAINING_AUTHORITY_PROVEN`, a qualified EG2 dataset and held-out admission. No online training, no hidden-state or KV-cache persistence, no self-rewriting of rankers or prompts.
+
+## 7. Canonical Places: Kanban, OpenSpec Workboard, Fusion Boundary (verified read-only 2026-12-06)
+
+- **Task state queue**: PostgreSQL `kanban_tasks` (4,515 rows) is the canonical execution queue. `atlas_packets` (61,718 rows) and `task_semantic_packets` hold derived packet and topology metadata. Join by `packet_key` and `source_ref`, never `feature_id` alone.
+- **Cluster and SOM columns (live)**: `kmeans_cluster`, `som_row`, `som_col`, `som_index` exist on `atlas_packets`, `task_semantic_packets`, `nes_chrom_packets`, `route_runtime_packets`. `centroid_id` exists on `task_semantic_packets` only. These organize shards and features; they carry no domain authority and no retrieval vote.
+- **OpenSpec workboard**: source of truth is `openspec/changes/<change>/tasks.md`. Proposal owners: `scripts/atlas/task-okf-recommendations-v1.mjs`, `scripts/atlas/build-openspec-okf-evidence-proposals-v1.mjs`, `python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py`. All exist.
+- **Latest proposal batch** (`.tmp/atlas/openspec-okf-proposal-batches-20261206-v2/batch-audit-final.json`, `PASS_READ_ONLY_PROPOSAL_BATCH_AUDIT`, `PROPOSAL_ONLY`, 0 canonical writes, 0 model calls): 6,831 open rows, 3,796 proposals, 3,035 flagged for review (`CURRENT_TASK_IDENTITY_MISMATCH_OR_NOT_OPEN`). Of the flagged rows, 2,866 take their task id from a migration-title hash and 169 from an ambiguous declared id (47 ambiguous groups).
+- **Known limits of that batch**: `canonicalSymbolVersionCount` is 0, 1,010 module recommendations are `unresolved`, and `deterministicManifestParity` is null (no determinism check yet). Do not attach these proposals to tasks, or mark any task DONE, from this batch.
+- **Fusion boundary**: lexical (BM25, pg_trgm), AST/CST (`:8095`), semantic (`semantic_768` or EG2) and graph (PageRank, PPR) signals fuse only in `SearchRuntime`, then ACE `ContextManifest`.
+- **Scratch**: large `.tmp/` runs may be archived to `deeds_labs/archive/` (copy plus manifest, never delete).
