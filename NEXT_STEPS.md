@@ -1,364 +1,115 @@
-# Next Steps: Gemma4 Summaries → RFF Index Pipeline
+# Next Steps: Summaries → EG2 Indexing → RFF Retrieval
 
-**Date**: June 29, 2026 | **Status**: Awaiting Gemma4 summaries | **Target**: Index summaries for RFF retrieval
+**Updated**: 2026-12-06 | **Scope**: summary generation, EG2 (768-d) indexing, reranking lanes | **No 384-d lane** (retired)
 
----
+## TL;DR
 
-## Current Summaries Infrastructure
+Retrieval indexes `semantic_768` vectors. EG2 (`google/embeddinggemma-2`) is the target canonical embedding, but only 15,404 of 274,428 chunks have a digest-verified EG2 row; the rest wait on source admission, a write grant and the `:18094` RTX worker. Summaries exist for 15,807 of 61,718 packets. Nothing below is production-proven unless its status says `LIVE_PROVEN`.
 
-### Summary Generation (Gemma4)
+## Live state (read-only, 2026-12-06)
 
-**Script**: `sveltekit-frontend/scripts/atlas/gemma4-batch-summarize-packets.mjs`
+| Item | State | Status |
+|---|---|---|
+| `atlas_packets` | 61,718 rows, 15,807 with a summary | CREATED |
+| `atlas_packets` embedding columns | `embedding`, `content_embedding_384` (retired, keep values). No `summary_embedding` column | BLOCKED (needs a schema decision) |
+| `codebase_chunk_index` | 274,465 chunks, 274,428 EG1 `content_embedding_768` | LIVE_PROVEN |
+| EG2 rows | 15,404 `semantic_768_eg2_trt_rtx_v1` (input digest verified), 1,000 q8 challenger (no digest, unverifiable) | LIVE_PROVEN (subset) |
+| EG2 Qdrant lanes | `codebase_chunks_eg2_768_turbo8`, `_mrl512_turbo8`, `_mrl128_turbo8` (15,404 each), `atlas_codebase_eg2_mrl_v1` | LIVE_PROVEN (diagnostic recall only) |
+| EG1 Qdrant lanes | `codebase_chunks_768_turbo16` (76,000), `_turbo8` (5,000), `_v2` (52,816) | CREATED, keep |
+| TurboVec `:8791` | 274,428 indexed, 128-d 4-bit, `CHALLENGER_ONLY` | LIVE_PROVEN (274k; 10M unmeasured) |
+| `packet_binary_registry` | live, 0 rows; real persist/retrieve/purge 5/5 | LIVE_PROVEN |
+| `:8090` llama-server | not answering at last probe; intended model `gemma4-legal-iq4xs-direct.gguf` (verify with `GET :8090/props`) | UNVERIFIED |
+| `:18094` EG2 RTX worker | not running; start is human-only and needs a GPU lease owner | BLOCKED |
+| EG2 write grant | request prepared, route returned 403 because the dev-bypass session is refused by design | BLOCKED |
 
-**Flow**:
-1. Query packets WHERE `summary IS NULL` from `atlas_packets`
-2. Batch into 10-packet chunks (configurable)
-3. Call Gemma4 at `:8090` (TurboQuant) with source_ref + feature_id context
-4. Strip reasoning blocks (`<think>`, `<|assistant_thinking|>`, etc.)
-5. Write summaries back to `atlas_packets.summary` (upsert)
-6. Emit telemetry: successes, failures, tokens, latency
+## Embedding lanes (no 384, no `latent512`)
 
-**Status**: ✅ READY TO RUN
-```bash
-npm run gemma4:batch:summarize-packets              # Dry-run
-npm run gemma4:batch:summarize-packets -- --apply   # Execute
-```
+| Lane | Dims | How made | Training |
+|---|---|---|---|
+| EG2 full | 768 | `:18094` worker, canonical in `codebase_chunk_eg2_embeddings` | none |
+| EG2 MRL512 / 256 / 128 | 512 / 256 / 128 | prefix of the 768 vector, L2 renormalized | none |
+| `latent_256`, `latent_128`, `latent_64` | 256 / 128 / 64 | AE (`ae:train`), `latent_64` = prefix of `latent_128` | blocked until a qualified EG2 dataset exists |
 
-**Batch Size**: 10 packets  
-**Concurrency**: 2 parallel batches  
-**Model**: `gemma4-rotorquant:latest` at :8090 (TurboQuant GGUF)
+`latent_512` is not an AE output (512 is a hidden layer). Each representation keeps its own collection, `representation_id` and model revision; EG1 and EG2 vectors are never mixed in one collection.
 
----
+## Pipeline order
 
-## Reranking Strategy (Multi-Lane)
+| Step | What | Owner | Status |
+|---|---|---|---|
+| A | Generate summaries into `atlas_packets.summary` | `sveltekit-frontend/scripts/atlas/gemma4-batch-summarize-packets.mjs` (dry-run by default; `--apply` writes) | NOT_RUN, needs `:8090` verified |
+| B | Embed summaries with EG2 | no script exists (`phase1-backfill-summary-embeddings.mjs` was never created); target column or table undecided | BLOCKED |
+| C | Qdrant payload sync | `sveltekit-frontend/scripts/atlas/phase2-sync-qdrant-rff-payloads.mjs` | CREATED, not extended for summaries |
+| D | Cache warmup | no script exists (`phase4-rff-cache-warmup.mjs`); BitFrost writes need their own approval | BLOCKED |
+| E | End-to-end retrieval check | Go Retrieval `:8100` HTTP / `:50053` gRPC, PG18 BM25, `SearchRuntime` as the only fusion owner (`:8096` is retired) | NOT_RUN |
 
-### Lane 1: XGBoost Reranker (Phase 18)
+Writes to `atlas_packets`, Qdrant payloads and caches each need explicit approval. Postgres first, mirrors after.
 
-**Script**: `sveltekit-frontend/scripts/atlas/phase18-xgboost-reranker.mjs`
+## Reranking lanes (all `CHALLENGER_ONLY` until held-out evaluation passes)
 
-**Input**: PyTorch feature embeddings (Phase 17)  
-**Output**: Ranked candidates with scores and reasoning  
-**Fallback**: JS heuristic (card_id % 100 heuristic if Python unavailable)
+| Pass | Method | Notes |
+|---|---|---|
+| 1st: candidate generation | BM25 / Postgres FTS, MRL256/512 prefilter, KMeans shard probe, explicit identifier and `:8095` AST symbol match | KMeans routes shards; it never reranks final hits |
+| 2nd: rerank | full 768-d cosine rescore, then XGBoost / MLP over the 145-d feature matrix (13 PFB1 + 64 GraphSAGE or GATv2 + 64 AE + 4 context) | gated by held-out receipts before replacing RRF |
+| 4D topology | `sveltekit-frontend/scripts/atlas/topology-rerank.mjs`, x/y/z/w from `atlas_topology_index` | derived projection, no identity |
+| XGBoost | `sveltekit-frontend/scripts/atlas/phase18-xgboost-reranker.mjs` | needs reviewed labels |
 
-**Status**: ✅ WIRED
-```bash
-npm run phase18:xgboost:rerank -- --input <path> --out <path> --publish
-```
+Polars and DuckDB (CPU, host RAM) assemble the feature tables; the 8 GB RTX is reserved for EG2 embedding and explicitly leased CUDA jobs. cuVS CAGRA in WSL2 (`/home/james/miniforge3/envs/atlas-rapids-cu13`, `:8098`) stays an offline, leased challenger. PyTorch env for WSL jobs: that same env's `bin/python`; Windows TensorRT-RTX ONNX: `.venv-eg2-gpu\Scripts\python.exe`.
 
-### Lane 2: Topology Reranker (4D Manifold)
+## What blocks more EG2 rows (first unresolved invariant: source admission)
 
-**Script**: `sveltekit-frontend/scripts/atlas/topology-rerank.mjs`
+1. No admitted workspace revision (`c63620c4…`, `72dc0854…` and `9e731af4…` are candidates only).
+2. Grant: submit `.tmp/review/eg2-parent-task-grant-request-9e731af4-v1.json` from a real signed-in admin session (the dev-bypass session is refused).
+3. A human starts the `:18094` worker with a GPU lease owner; `:8090` must be idle.
+4. Existing plan: `.tmp/review/eg2-parent-batches-9e731af4-20261205/` (4,993 entries, 50 children of 100).
 
-**Method**: 4D Euclidean distance in feature-state topology
-- x-axis: Semantic focus (feature/architecture vs error/bug)
-- y-axis: Complexity (simple vs deep/comprehensive)
-- z-axis: Linkage density
-- w-axis: Entropy (chaos metric)
+## Restored detail (from the June 2026 plan, corrected)
 
-**Status**: ✅ WIRED
-```bash
-node scripts/atlas/topology-rerank.mjs \
-  --input tmp/chunks/parents-corpus-4d.ndjson \
-  --query "how does kmeans-worker handle errors" \
-  --limit 5
-```
+### Retrieval lanes feeding RRF (5 lanes, one fusion owner)
 
-### Lane 3: LangExtract (Information Extraction)
+| Lane | Source | State |
+|---|---|---|
+| 1 Content semantic | EG2 768 (target) or EG1 `content` named vector today | EG2 only on 15,404 rows |
+| 2 Error pattern | Qdrant `error` named vector (turbo collections carry `content`, `signature`, `error`) | CREATED, EG1-derived |
+| 3 Code signature | Qdrant `signature` named vector | CREATED, EG1-derived |
+| 4 BM25 / FTS over summaries | PG18 native FTS (`postgres_fts`), `pg_search` BM25 as unpromoted challenger; call Go Retrieval `:8100` | needs summaries (15,807 of 61,718 packets) |
+| 5 Topology | Neo4j bounded 1-hop plus `atlas_topology_index` 4D | derived, no identity |
 
-**Location**: `src/lib/server/services/langextract-service.ts`  
-**Role**: Extract entities, relationships, error patterns from code  
-**Integration**: Feeds into ACE context assembly
+Flow: embed the error with the EG2 query prompt (768-d, never 384) -> lanes 1-5 -> `SearchRuntime` RRF `score = sum(1 / (k + rank_i))` -> top candidates -> ACE `ContextManifest` -> bounded synthesis. Raw hits never go to the model.
 
-**Status**: ✅ WIRED (referenced in multiple task distillates)
+### Reranker scripts and their real invocations (no npm wrappers exist for these)
 
----
+| Script | Run | Safe default |
+|---|---|---|
+| Summaries | `node sveltekit-frontend/scripts/atlas/gemma4-batch-summarize-packets.mjs` (add `--apply` to write) | dry-run; model from `GEMMA4_MODEL` or `LLAMA_SERVER_MODEL`, default `gemma4-legal-iq4xs-direct.gguf`; batch 10, concurrency 2 |
+| XGBoost rerank | `node sveltekit-frontend/scripts/atlas/phase18-xgboost-reranker.mjs --input <path> --out <path>` | Redis writes only with `--publish`; falls back to a JS heuristic if Python is unavailable |
+| 4D topology rerank | `node sveltekit-frontend/scripts/atlas/topology-rerank.mjs --input <ndjson> --query "<text>" --limit 5` | read-only; axes x semantic focus, y complexity, z linkage density, w entropy |
+| Qdrant payload sync | `node sveltekit-frontend/scripts/atlas/phase2-sync-qdrant-rff-payloads.mjs --dry-run` (then `--apply`) | dry first; not yet extended for summary fields. The npm wrappers `atlas:phase2:sync:rff:dry/apply` point at `../scripts/atlas/...` (repo root), where the file does not exist, so they fail until the path is fixed |
+| LangExtract | `src/lib/server/services/langextract-service.ts` | evidence-only proposals, feeds ACE assembly, no identity |
 
-## Summary Indexing Pipeline (After Gemma4)
+### Verification gates (run after each step; all read-only)
 
-Once Gemma4 summaries are written to `atlas_packets.summary`:
-
-### Step 1: Embed Summaries (384-dim)
-
-**Script**: TBD (similar to Phase 1 backfill pattern)
-
-```bash
-npm run atlas:phase1:backfill:summary:embeddings:apply
-```
-
-**Details**:
-- Read `atlas_packets.summary` from Postgres
-- Embed via Ollama `embeddinggemma:latest` (`semantic_768`, 768-dim native; truncation lanes are derived only)
-- Write `summary_embedding` column
-- Time: ~30 minutes for ~58K packets
-
-### Step 2: Sync Summary Vectors to Qdrant
-
-**Script**: Extend Phase 2 sync pattern
-
-**Add to Qdrant payload**:
-- `summary_embedding_id` → Reference to summary vector
-- `summary_bm25_score` → Full-text relevance
-- `summary_confidence` → Quality metric
-
-### Step 3: Create BM25 Index (Stage 4)
-
-**Integration**: Go semantic search service at `:8096`
-
-**BM25 on**: summaries + source_ref + feature_id (inverted index)
-
----
-
-## RFF Lane 4: BM25 Full-Text (Summary-Based)
-
-Currently deferred, required for complete RFF:
-
-```
-Lane 4: BM25 Full-Text
-  ↓
-Query: "TypeError: undefined is not a function"
-  ↓
-BM25 search on summaries:
-  - "Error handling patterns"
-  - "TypeError fixes in upload handler"
-  - "Async/await function calls"
-  ↓
-Top-K candidates ranked by BM25
-  ↓
-Fused with Lanes 1,2,3,5 via RRF
-```
-
-**Action**: Wire Go semantic search `/api/search/bm25` endpoint
-
----
-
-## Execution Roadmap
-
-### Phase A: Gemma4 Summaries (Waiting for you)
-- [ ] Run `npm run gemma4:batch:summarize-packets -- --apply`
-- [ ] Verify: `SELECT count(*) FROM atlas_packets WHERE summary IS NOT NULL`
-- [ ] Expected: ~58K summaries written
-- **Time**: 30-45 minutes
-
-### Phase B: Summary Embedding Backfill (New script needed)
-- [ ] Create `phase1-backfill-summary-embeddings.mjs`
-- [ ] Run backfill: `npm run atlas:phase1:backfill:summary:apply`
-- [ ] Verify: `SELECT count(*) FROM atlas_packets WHERE summary_embedding IS NOT NULL`
-- **Time**: 30 minutes
-
-### Phase C: Qdrant Payload Sync (Extend Phase 2)
-- [ ] Extend Phase 2 to include summary vectors
-- [ ] Run: `npm run atlas:phase2:sync:summaries:apply`
-- **Time**: 15 minutes
-
-### Phase D: RFF Index Warmup (New script)
-- [ ] Create `phase4-rff-cache-warmup.mjs`
-- [ ] Pre-compute RRF scores for hot queries
-- **Time**: 5 minutes
-
-### Phase E: Verify RFF Search End-to-End
-- [ ] Test RFF search endpoint
-- [ ] Verify all 5 lanes returning ranked results
-- **Time**: 10 minutes
-
----
-
-## Summary Statistics (Expected)
-
-| Metric | Current | After Gemma4 | After Indexing |
-|--------|---------|--------------|-----------------|
-| **atlas_packets** rows | 58,304 | 58,304 | 58,304 |
-| With summary | ~50% | ~100% | 100% |
-| With embedding | 0% | 0% | 100% |
-| Qdrant points | 40,568 | 40,568 | 40,568 |
-| BM25 indexed | 0% | 0% | 100% |
-| RFF lanes active | 3 of 5 | 4 of 5 | 5 of 5 |
-
----
-
-## Scripts to Create
-
-### 1. Phase 1: Summary Embedding Backfill
-
-**Location**: `sveltekit-frontend/scripts/atlas/phase1-backfill-summary-embeddings.mjs`
-
-**Pattern**: Similar to Phase 1 error/signature backfill
-- Read from `atlas_packets.summary`
-- Embed via Ollama
-- Write to `atlas_packets.summary_embedding`
-
-```bash
-npm run atlas:phase1:backfill:summary:dry
-npm run atlas:phase1:backfill:summary:apply
-```
-
-### 2. Phase 2: Extend Qdrant Sync
-
-**Location**: Extend `phase2-sync-qdrant-rff-payloads.mjs`
-
-**Add fields**:
-- `summary_embedding_id`
-- `summary_bm25_score`
-- `summary_confidence`
-
-```bash
-npm run atlas:phase2:sync:summaries:apply
-```
-
-### 3. Phase 4: RFF Cache Warmup
-
-**Location**: `sveltekit-frontend/scripts/atlas/phase4-rff-cache-warmup.mjs`
-
-**Pre-compute**: Top 100 RFF queries, cache in Redis
-
-```bash
-npm run atlas:phase4:rff:warm-cache:apply
-```
-
----
-
-## Integration Points
-
-### Gemma4 Summary Path
-```
-atlas_packets.summary (NULL)
-  ↓ [Gemma4 at :8090]
-atlas_packets.summary (written)
-  ↓ [Ollama embed]
-atlas_packets.summary_embedding (384-dim)
-  ↓ [Qdrant sync]
-Qdrant codebase_chunks_768.payload.summary_embedding_id
-  ↓ [BM25 index]
-Go service :8096 (summary inverted index)
-  ↓ [RFF fusion]
-Lane 4 (BM25) active
-```
-
-### RFF Complete Flow (All 5 Lanes)
-```
-User error query
-  ↓
-Embed error (384-dim)
-  ↓
-┌─ Lane 1: Content semantic (Qdrant content vector)
-├─ Lane 2: Error pattern (Qdrant error vector) [Phase 1]
-├─ Lane 3: Code signature (Qdrant signature vector) [Phase 1]
-├─ Lane 4: BM25 summaries (Go service, requires this work)
-└─ Lane 5: Neo4j topology (graph edges) [Phase 3]
-  ↓
-Fuse via RRF: score = Σ(1 / (k + rank_i))
-  ↓
-Top-20 candidates
-  ↓
-ACE synthesis + Gemma4 fix proposal
-```
-
----
-
-## Verification Gates (After Each Phase)
-
-### After Phase A (Gemma4)
 ```sql
-SELECT 
-  count(*) as total,
-  count(summary) as with_summary,
-  ROUND(count(summary)::numeric / count(*) * 100, 1) as coverage_pct
-FROM atlas_packets;
--- Expected: 58304, ~58304, ~100%
+-- After A: summaries
+SELECT count(*) AS total, count(*) FILTER (WHERE summary IS NOT NULL AND btrim(summary) <> '') AS with_summary FROM atlas_packets;
+-- EG2 coverage and recipe state
+SELECT representation_id, count(*) FROM codebase_chunk_eg2_embeddings GROUP BY 1;
 ```
-
-### After Phase B (Summary Embeddings)
-```sql
-SELECT 
-  count(*) as total,
-  count(summary_embedding) as with_embedding
-FROM atlas_packets;
--- Expected: 58304, ~58304
-```
-
-### After Phase C (Qdrant Sync)
-```bash
-curl "http://127.0.0.1:6333/collections/codebase_chunks_768/points?ids=1&with_payload=true" \
-  | jq '.result.points[0].payload | keys' | grep summary_embedding_id
-# Expected: ["summary_embedding_id", ...]
-```
-
-### After Phase E (RFF Complete)
-```bash
-curl -X POST http://localhost:8096/search \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "TypeError: undefined is not a function",
-    "vectors": ["error", "content"],
-    "fusion": "rrf",
-    "k": 20
-  }' | jq '.results[0] | {rank, score, summary}'
-# Expected: RRF scores with summaries visible in results
-```
-
----
-
-## Status Dashboard
-
-| Phase | Status | Blocker |
-|-------|--------|---------|
-| **A**: Gemma4 summaries | ⏳ WAITING | Running `--apply` |
-| **B**: Summary embeddings | ⏳ WAITING | Gemma4 completion |
-| **C**: Qdrant sync summaries | ⏳ WAITING | Phase B |
-| **D**: RFF cache warmup | ⏳ WAITING | Phase C |
-| **E**: RFF end-to-end test | ⏳ WAITING | Phase D |
-| **Lanes 1-3**: Error/Signature | ✅ READY | — |
-| **Lane 4**: BM25 summaries | ⏳ THIS PHASE | Go service integration |
-| **Lane 5**: Topology | ✅ READY | — |
-
----
-
-## Timeline Estimate
-
-| Phase | Duration | Cumulative |
-|-------|----------|------------|
-| A: Gemma4 | 45 min | 45 min |
-| B: Summary embeddings | 30 min | 75 min |
-| C: Qdrant sync | 15 min | 90 min |
-| D: Cache warmup | 5 min | 95 min |
-| E: Verification | 10 min | **105 min (~1.75 hr)** |
-
----
-
-## Commands to Run (In Order)
 
 ```bash
-# Phase A: Gemma4 Summaries
-cd sveltekit-frontend
-npm run gemma4:batch:summarize-packets -- --apply
-
-# Phase B: Summary Embedding Backfill (after script created)
-npm run atlas:phase1:backfill:summary:apply
-
-# Phase C: Qdrant Sync (after script extended)
-npm run atlas:phase2:sync:summaries:apply
-
-# Phase D: RFF Cache Warmup (after script created)
-npm run atlas:phase4:rff:warm-cache:apply
-
-# Phase E: Verify
-curl -X POST http://localhost:8096/search \
-  -H "Content-Type: application/json" \
-  -d '{"query": "TypeError", "vectors": ["error", "content"], "fusion": "rrf", "k": 20}'
+# Qdrant lane point counts
+curl -s http://127.0.0.1:6333/collections/codebase_chunks_eg2_768_turbo8
+# Go Retrieval health before any lane test
+curl -s http://127.0.0.1:8100/health
 ```
 
----
+Summary-embedding and cache-warmup gates stay `NOT_RUN` until their scripts and target columns exist. A passing gate is evidence for that gate only.
 
-## Next Instructions for You
+### Rough effort (estimate, not measured)
 
-1. **Execute Phase A**: Run Gemma4 batch summarizer to populate `atlas_packets.summary`
-2. **Notify when complete**: Message "summaries written" and I'll:
-   - Create Phase B script (summary embedding backfill)
-   - Create Phase C extension (Qdrant summary sync)
-   - Create Phase D script (RFF cache warmup)
-   - Wire all 5 RFF lanes into retrieval pipeline
+Summaries: ~16,000 remaining at the script's 10-per-batch, 2-concurrent rate needs `:8090` verified first. EG2 re-embed of 258,773 chunks is a long GPU job and runs only in resumable child batches under a lease.
 
----
+## Standing rules
 
-**Status**: Ready for Gemma4 execution  
-**Next Signal**: "summaries written" → proceed with Phases B-E  
-**Target Completion**: June 29, 2026 20:00 UTC
+- Postgres is truth; Qdrant, Valkey and Neo4j are rebuildable mirrors; join by `packet_key` and `source_ref`, never `feature_id` alone.
+- No summary or embedding fabricated when a service is down; seed scripts fail closed.
+- Checklist: `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.

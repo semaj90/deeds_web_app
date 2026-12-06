@@ -1,0 +1,49 @@
+# Parent Atlas — EG2 MRL, Binary Transport & Two-Pass Reranker Pipeline
+
+> Status rules: `[x]` = verified in this workspace with observed tool output; `[ ]` = pending/gated (`PROPOSAL_ONLY` / `CHALLENGER_ONLY` until admission & held-out eval pass).
+
+## 1. Storage, Transport & Native Factory Foundations
+- [x] **DuckDB native factory & EG2-aware representation guard**: Rebuilt `duckdb@1.4.4` native binary in `packages/atlas-duckdb`, fixed `"noEmit": false` in `packages/atlas-duckdb/tsconfig.json`, and verified `createAtlasDuckDB` + 8-ID EG2/MRL/latent refusal in `packages/atlas-duckdb/test/duckdb-factory-and-representations.test.mjs` (`3/3` passed).
+- [x] **PG18 `bytea` + PyTorch `torch.frombuffer` + Go `PNB1`/`LB21` parity**: Implemented `unpack_vectors_bytea_torch_v1`, `pack_nibble_bitset_bytea_v1`, and `unpack_nibble_bitset_torch_v1` in `python/atlas_graph_runtime/eg2_mrl_latent_sparse_mlp_bridge_v1.py` (`2/2` pytest passed) and mirrored `PNB1`/`LB21` in `services/go-retrieval-service/pnb1_lb21_codec.go` (`go test ./...` passed).
+- [x] **Drizzle live index alignment (`10/11`)**: Removed duplicate/unapplied index declarations on `task_semantic_packets`, `nes_chrom_packets`, and `route_runtime_packets` (`npm run audit:drizzle` → `10/11` live aligned; `npm run check:native` → `0 ERRORS 0 WARNINGS`).
+- [x] **`packet_binary_registry` created and proven live**: migration 0038 never created it; `drizzle/manual/20261206_packet_binary_registry_v1.sql` applied (19 columns, 12 indexes), and `dag-hit-envelope-persist.live.spec.ts` ran the real persist/retrieve/purge 5/5 (hash over serialized bytes, tamper and legacy refusal, expiry boundary, refresh). Not proven: concurrent refresh and purge, TTL under the running app. Commit `a4a655c9160`.
+- [ ] **`atlas_packets` (`NEEDS_REVIEW`) manual-SQL vs Drizzle index drift**: still open; the `packet_binary_registry` half is closed above.
+
+## 2. EG2 MRL, Qdrant `turbo8`/`turbo16` & TurboVec `:8791`
+- [x] **Subset (`15,404` rows) EG2 MRL tie-aware Recall@10 baseline**: Measured `codebase_chunks_eg2_768_turbo8` (`0.988`), `codebase_chunks_eg2_mrl512_turbo8` (`0.896`), `atlas_codebase_eg2_mrl_v1` `eg2_256` (`0.771`), and `codebase_chunks_eg2_mrl128_turbo8` (`0.613`) over 200 stored queries.
+- [ ] **Start & benchmark TurboVec `:8791`**: Run tie-aware Recall@10 + P95 check on the `274,428` 128D 4-bit MRL points and align EG2 recipe-bound generation in `sveltekit-frontend/src/lib/server/retrieval/turbovec-index-generation-v1.ts`.
+- [ ] **Re-embed remaining `258,773` EG2 chunks**: Requires operator-authorized `:18094` GPU lease (`:8090` stopped) and admitted workspace revision.
+- [ ] **Complete `codebase_chunks_768_turbo16` / `turbo8` & frozen 1,000-query gate**: Pass full-corpus tie-aware Recall@10 & P95 before retiring FP32 `codebase_chunks_768`.
+
+## 3. Polars Prep, 1st-Pass KMeans Routing & 2nd-Pass Symbol + XGBoost/MLP Reranker
+- [x] **Explicit identifier/regex signal boost (`PROPOSAL_ONLY`)**: Wired `detectExplicitIdentifiersV1` + `explicitIdentifierBoost` into `scripts/atlas/adaptive-intent-retrieval-controller-v1.mts` (`4/4` tests passed).
+- [x] **Polars CPU columnar feature prep (`Plane 3`, `FIXTURE_PROVEN`)**: Implemented `assemble_fusion_145d_polars_v1` in `python/atlas_graph_runtime/polars_145d_fusion_reranker_v1.py` (`13D` PFB1 + `64D` GraphSAGE64/GATv2-64 + `64D` AE + `4D` context = `145D`, recipe-guarded, CPU host RAM).
+- [ ] **1st-pass KMeans coarse shard routing**: Fit/refresh KMeans centroids (`cuml_executor.py` / `Valkey`) for multi-cluster boundary probing (shard selection only, zero retrieval vote).
+- [x] **2nd-pass XGBoost `145D` challenger & `GATv2-64` vs `GraphSAGE64` harness (`CHALLENGER_ONLY`, `FIXTURE_PROVEN`)**: Implemented `train_and_eval_xgboost_145d_challenger_v1` and `benchmark_graphsage_vs_gatv2_145d_v1` (`device="cpu"`, zero train/held-out overlap enforced; `2/2` unit tests passed in `0.400s`; live promotion remains gated on reviewed labels + `SAFE_TO_PROJECT`).
+- [ ] **Optional WSL2 cuVS CAGRA challenger (`:8098`)**: Benchmark only under an explicit GPU lease when corpus scale or offline batch fits justify GPU transfer overhead.
+
+## 4. Corpus Indexing, Admission & `SearchRuntime` → `ACE` Wiring
+- [ ] **Re-index `docs/` (`7,981` tracked files)**: Run `sveltekit-frontend/scripts/index-codebase-fast.mjs` (with `'docs'` now included) to close the unindexed tracked-file gap (`20,589` tracked paths missing from `codebase_chunk_index`).
+- [ ] **Refresh Graphify snapshot & pass 11-predicate admission**: Pause editing sessions, refresh `docs/reports/graphify-daily-lifecycle-v1.json`, and pass `SAFE_TO_PROJECT` in the canonical projection fabric audit.
+- [ ] **Wire `SearchRuntime` → `ACE` binary consumers**: Connect `feature-row-rpc-packet-v1.ts` and `lod-ladder-cache-adapter-v1.ts` to `CandidateOrdinalMapV1` once workspace admission is `SAFE_TO_PROJECT`.
+
+## 5. Gemma4 Summaries → EG2 Summary Embeddings → RFF/BM25 Reconciliation (June 29 Doc Audit)
+- [x] **Updated `:8090` default model ID in `gemma4-batch-summarize-packets.mjs`**: Changed stale `'ornith-1.5-9b'` fallback to `'gemma4-legal-iq4xs-direct.gguf'` (matching `AGENTS.md`; `:8090` is currently stopped so `:18094` / GPU jobs stay uncontended).
+- [ ] **Reconcile summary embedding contract (`768D` EG2, not `384D`)**: Any future `atlas_packets.summary_embedding` backfill (`61,718` live rows, not `58,304`) must target canonical `768D` (`EmbeddingGemma 2` / `:18094` under a valid GPU lease); `MRL512/256/128` are L2-renormalized prefixes and `latent_256/128/64` are AE outputs (no `latent512`).
+- [ ] **Verify Python/PyTorch & script paths before running Phase 18 / topology rerankers**: Use `sveltekit-frontend/scripts/atlas/topology-rerank.mjs` (not `scripts/atlas/topology-rerank.mjs`), WSL2 `/home/james/miniforge3/envs/atlas-rapids-cu13/bin/python` for PyTorch/cuML, and `.venv-eg2-gpu\Scripts\python.exe` for Windows TensorRT-RTX ONNX.
+- [ ] **Route BM25 & RRF through Go Retrieval `:8100`/`:50053` + `SearchRuntime`**: Do not target retired `:8096`; use `services/go-retrieval-service` (`:8100` HTTP / `:50053` gRPC) and PG18 `idx_codebase_chunk_pgsearch_bm25`, keeping `SearchRuntime` as the single fusion owner.
+
+## 6. EG2 Repo Indexing for Agentic Error Fixing (Unsupervised, Proposal-Only)
+
+> Meaning of "unsupervised" here: no human-labeled gold is required to *generate candidates* (clustering, graph rank, error-log co-occurrence). Candidates are proposals only. Nothing trains online, nothing self-promotes, and a reward or label counts only when independently verified. 384-d is retired and not used anywhere in this section.
+
+- [x] **EG2 subset lanes exist for retrieval tests**: `codebase_chunks_eg2_768_turbo8`, `_mrl512_turbo8`, `_mrl128_turbo8` and `atlas_codebase_eg2_mrl_v1` hold the 15,404 digest-verified TRT-RTX rows (input digests recomputed 15,404/15,404). Diagnostic only; covers about 6% of 274,428 chunks.
+- [ ] **6.1 EG2 index coverage for the repo**: embed the remaining chunks (258,773 without an EG2 row) through the existing parent/child plan owner (`scripts/atlas/lib/eg2-reembed-batch-v1.mjs`, plan `.tmp/review/eg2-parent-batches-9e731af4-20261205/`, 4,993 entries so far). Blocked on admitted workspace revision, a real-admin-session write grant (dev-bypass is refused by design) and a human-started `:18094` worker with a GPU lease owner.
+- [ ] **6.2 Order un-embedded candidates by structure, not by guess**: use PageRank/PPR (CPU NetworkX oracle) only to prioritize which candidates are logged and scheduled for EG2 backfill; it never substitutes for a missing cosine score and `null` features stay `null` with presence mask 0.
+- [ ] **6.3 Error query embedding contract**: embed error text and stack traces with the EG2 query prompt (`task: code retrieval | query: {text}`), recipe-matched to the document side (`task`/`title: {relative_path} | text:`, 512 tokens). Per-request model selection on `:8097` is available; no 384 path, no EG1 vectors against EG2 queries.
+- [ ] **6.4 Retrieval for an error**: MRL512 turbo8 prefilter, then full 768 rescore, as one SearchRuntime lane with one fusion vote; Go Retrieval `:8100` / `:50053` is the read-only executor. Measure tie-aware Recall@10, MRR and P95 on a frozen EG2 query set (the frozen 1,000-query set is EG1 and cannot be reused as-is).
+- [ ] **6.5 Unsupervised structure (offline, frozen snapshot)**: KMeans shard routing and SOM 20x20 routing over EG2 768 vectors, fit on a frozen revision-pinned snapshot with splits grouped by source family; CPU reference first (cuVS/cuML only under an explicit GPU lease). Cluster and BMU IDs are derived features, never identity, and zero is a valid ID only when bound to the verified assignment artifact.
+- [ ] **6.6 Error-log corpus as unlabeled signal**: use `error_logs` (live; restored earlier) and fix history as weak co-occurrence signals for candidate ranking. They are not gold. Reviewed gold needs at least 200 rows and 30 per class before any accuracy claim.
+- [ ] **6.7 Candidates to proposals only**: verified claim -> `KernelDagCandidate` -> `contextual_proposals` through `contextual-proposals-v1.ts` (`PROPOSAL_ONLY`, `executionAllowed:false`, `confidence:null`, `ADVISORY` until a context manifest checksum exists). No repair dispatch, no kanban mutation, no cache write.
+- [ ] **6.8 Evaluation and promotion gate**: held-out results on the frozen snapshot, receipt naming the snapshot revision, compared against the EG1 baseline (pgvector HNSW 0.984, TurboVec K=100 0.950). A corpus revision change retires the artifacts tied to the old revision.
+- [ ] **6.9 Learned components stay offline**: AE (`ae:train`, currently `TRAINING_BLOCKED`), MLP, XGBoost and GEPA run only after `TRAINING_AUTHORITY_PROVEN`, a qualified EG2 dataset and held-out admission. No online training, no hidden-state or KV-cache persistence, no self-rewriting of rankers or prompts.
