@@ -54,7 +54,7 @@ export function verifyPacketRoundTrip(packet: PacketTopologyEnvelope): Transport
   const failures: string[] = [];
 
   let encoded: Uint8Array;
-  let decoded: Record<string, unknown>;
+  let decoded: PacketTopologyEnvelope;
 
   try {
     encoded = encodePacketToMsgpack(packet);
@@ -84,12 +84,14 @@ export function verifyPacketRoundTrip(packet: PacketTopologyEnvelope): Transport
     };
   }
 
-  // Verify identity fields survive the codec round-trip
-  // Decoded keys are numeric tags (0, 3, 4 …) — map back via PacketMsgpackTags
-  const decodedKey     = decoded[0] as string | undefined;
-  const decodedTitle   = decoded[3] as string | undefined;
-  const decodedFeature = decoded[4] as string | undefined;
-  const decodedSummary = decoded[17] as string | undefined;
+  // The decoder returns field-named envelopes, not raw numeric tags.
+  const decodedKey = decoded.packet_key;
+  const decodedTitle = decoded.title_id;
+  const decodedFeature = decoded.feature_id;
+  const decodedSummary = decoded.summary;
+
+  if (decoded.packet_id !== packet.packet_id) failures.push('packet_id mismatch');
+  if (decoded.source_ref !== packet.source_ref) failures.push('source_ref mismatch');
 
   const packet_key_match   = decodedKey     === packet.packet_key;
   const title_id_match     = decodedTitle   === packet.title_id;
@@ -216,6 +218,12 @@ export async function swapPacketIfRecoveryAvailable(
   // In practice this would query error_cluster_groups for recovery_packet_key;
   // for now we load the canonical packet itself to prove transport integrity.
   const recoveryPacketKey = packet.packet_key; // self-test path when no cluster exists
+  // A transport self-test is not a distinct, authorized recovery action.
+  if (recoveryPacketKey === packet.packet_key) {
+    const verification = verifyPacketRoundTrip(packet);
+    return { swapped: false, packet, classification, verification,
+      reason: 'transport self-test only; qualified recovery procedure unresolved' };
+  }
   const recoveryPacket = await loadRecoveryPacket(recoveryPacketKey);
 
   if (!recoveryPacket) {
