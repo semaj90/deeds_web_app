@@ -18,13 +18,13 @@ test('query is read-only SQL', () => {
 });
 
 test('review reports inventory-only counts and never approves writes', async () => {
-  const port = { query: async () => ({ rows: [{ inventory: 10, has_revision: 8, symbol_exact: 3, symbol_ref_any: 5, ast_exact: 1, ast_path_any: 4 }] }) };
+  const port = { query: async () => ({ rows: [{ inventory: 10, has_revision: 8, symbol_exact: 3, symbol_ref_any: 5, ast_exact: 1, ast_path_any: 4, ast_unattributed_exact: 2, ast_unattributed_path_any: 5 }] }) };
   const out = await reviewEg2InventoryAlignmentV1(port);
   assert.equal(out.status, 'INVENTORY_ONLY');
   assert.equal(out.writeApproved, false);
   assert.equal(out.writesPerformed, false);
   assert.deepEqual(out.symbol, { sourceRefAndRevisionMatchedScreening: 3, refOnlyRevisionUnmatched: 2 });
-  assert.deepEqual(out.ast, { repositoryPathAndRevisionMatchedScreening: 1, pathOnlyRevisionUnmatched: 3 });
+  assert.deepEqual(out.ast, { repositoryPathAndRevisionMatchedScreening: 1, pathOnlyRevisionUnmatched: 3, unattributedNilRepoId: { pathAndRevisionMatchedScreening: 2, pathOnlyRevisionUnmatched: 3 } });
 });
 
 test('missing row fails closed', async () => {

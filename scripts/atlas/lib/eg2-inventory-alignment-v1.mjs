@@ -56,7 +56,21 @@ SELECT count(*)::int AS inventory,
                                WHERE r.source_authority_repo_id = $2)
             AND an.relative_path = inv.relative_path
             AND an.superseded_by IS NULL
-       ))::int AS ast_path_any
+       ))::int AS ast_path_any,
+       -- Nodes written before repository identity was attached carry the nil repo_id. They are
+       -- reported as their own bucket and never merged into the repository-scoped counts above.
+       count(*) FILTER (WHERE EXISTS (
+         SELECT 1 FROM public.atlas_ast_nodes an
+          WHERE an.repo_id = '00000000-0000-0000-0000-000000000000'::uuid
+            AND an.relative_path = inv.relative_path
+            AND an.source_revision = inv.source_revision AND an.superseded_by IS NULL
+       ))::int AS ast_unattributed_exact,
+       count(*) FILTER (WHERE EXISTS (
+         SELECT 1 FROM public.atlas_ast_nodes an
+          WHERE an.repo_id = '00000000-0000-0000-0000-000000000000'::uuid
+            AND an.relative_path = inv.relative_path
+            AND an.superseded_by IS NULL
+       ))::int AS ast_unattributed_path_any
   FROM inv
   CROSS JOIN LATERAL (
     SELECT count(*)::int AS match_count
@@ -107,6 +121,11 @@ export async function reviewEg2InventoryAlignmentV1(queryPort, {
     ast: {
       repositoryPathAndRevisionMatchedScreening: n(r.ast_exact),
       pathOnlyRevisionUnmatched: n(r.ast_path_any) - n(r.ast_exact),
+      // Nil repo_id rows: repository attribution unknown, so screening only. Not evidence for this repo.
+      unattributedNilRepoId: {
+        pathAndRevisionMatchedScreening: n(r.ast_unattributed_exact ?? 0),
+        pathOnlyRevisionUnmatched: n(r.ast_unattributed_path_any ?? 0) - n(r.ast_unattributed_exact ?? 0),
+      },
     },
   };
 }
