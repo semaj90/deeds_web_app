@@ -12,6 +12,11 @@ import {
 	packSparseRoutingBuffer,
 	type SparseRoutingEntry,
 } from '../tensors/sparse-routing-bit-packer-v1.js';
+import {
+	assertCandidateOrdinalMapIntegrityV1,
+	candidateOrdinalMapV1Schema,
+	type CandidateOrdinalMapV1,
+} from '../features/canonical-candidate-v1.js';
 
 export const LOD_CACHE_ENTRY_SCHEMA_V1 = 'atlas.lod-cache-entry.v1' as const;
 
@@ -385,4 +390,104 @@ export async function readLoDCacheEntryV1(
 	} catch {
 		return null;
 	}
+}
+
+export const LOD_CACHE_ORDINAL_BINDING_SCHEMA_V1 = 'atlas.lod-cache-ordinal-binding.v1' as const;
+
+export const LoDCacheOrdinalBindingV1Schema = z
+	.object({
+		schema: z.literal(LOD_CACHE_ORDINAL_BINDING_SCHEMA_V1),
+		cacheKey: z.string().min(1),
+		payloadSha256: z.string().regex(/^[a-f0-9]{64}$/),
+		workspaceRevision: z.string().min(1),
+		candidateSnapshotRevision: z.string().min(1),
+		ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+		candidateIds: z.array(z.string().min(1)).min(1),
+		candidateOrdinals: z.array(z.number().int().nonnegative()).min(1),
+		workspaceAdmissionStatus: z.literal('SAFE_TO_PROJECT'),
+		checksumSha256: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+		canonicalAuthority: z.literal(false),
+		writesPerformed: z.literal(false),
+	})
+	.strict();
+
+export type LoDCacheOrdinalBindingV1 = z.infer<typeof LoDCacheOrdinalBindingV1Schema>;
+
+/**
+ * Binds an LoD cache entry to a verified CandidateOrdinalMapV1 only when workspace admission is SAFE_TO_PROJECT.
+ */
+export function bindLoDCacheEntryToOrdinalMapV1(input: {
+	entry: LoDCacheEntryV1;
+	ordinalMap: CandidateOrdinalMapV1;
+	workspaceAdmissionStatus: string;
+}): LoDCacheOrdinalBindingV1 {
+	if (input.workspaceAdmissionStatus !== 'SAFE_TO_PROJECT') {
+		throw new Error('LOD_CACHE_WORKSPACE_ADMISSION_NOT_SAFE_TO_PROJECT');
+	}
+	const entry = LoDCacheEntryV1Schema.parse(input.entry);
+	const ordinalMap = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
+	assertCandidateOrdinalMapIntegrityV1(ordinalMap);
+	if (entry.candidateRevision !== ordinalMap.candidateSnapshotRevision) {
+		throw new Error('LOD_CACHE_CANDIDATE_REVISION_MISMATCH');
+	}
+	if (entry.candidateIds.length === 0) {
+		throw new Error('LOD_CACHE_ORDINAL_BINDING_EMPTY_CANDIDATES');
+	}
+
+	const byCanonicalId = new Map(ordinalMap.candidates.map((candidate) => [candidate.canonicalId, candidate]));
+	const candidateOrdinals = entry.candidateIds.map((candidateId) => {
+		const candidate = byCanonicalId.get(candidateId);
+		if (!candidate
+			|| candidate.workspaceRevision !== ordinalMap.workspaceRevision
+			|| candidate.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision) {
+			throw new Error(`LOD_CACHE_CANDIDATE_NOT_BOUND_TO_ORDINAL_MAP:${candidateId}`);
+		}
+		return candidate.candidateOrdinal;
+	});
+
+	const payload = {
+		schema: LOD_CACHE_ORDINAL_BINDING_SCHEMA_V1,
+		cacheKey: entry.cacheKey,
+		payloadSha256: entry.payloadSha256,
+		workspaceRevision: ordinalMap.workspaceRevision,
+		candidateSnapshotRevision: ordinalMap.candidateSnapshotRevision,
+		ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
+		candidateIds: [...entry.candidateIds],
+		candidateOrdinals,
+		workspaceAdmissionStatus: 'SAFE_TO_PROJECT' as const,
+		canonicalAuthority: false as const,
+		writesPerformed: false as const,
+	};
+
+	const checksumSha256 = `sha256:${createHash('sha256').update(JSON.stringify(payload)).digest('hex')}`;
+	return LoDCacheOrdinalBindingV1Schema.parse({ ...payload, checksumSha256 });
+}
+
+/**
+ * Verifies an LoD cache entry against its CandidateOrdinalMapV1 binding before downstream ACE consumption.
+ */
+export function verifyOrdinalBoundLoDCacheEntryV1(input: {
+	entry: LoDCacheEntryV1;
+	binding: LoDCacheOrdinalBindingV1;
+	ordinalMap: CandidateOrdinalMapV1;
+}): {
+	entry: LoDCacheEntryV1;
+	binding: LoDCacheOrdinalBindingV1;
+	candidateOrdinals: number[];
+} {
+	const entry = LoDCacheEntryV1Schema.parse(input.entry);
+	const binding = LoDCacheOrdinalBindingV1Schema.parse(input.binding);
+	const expected = bindLoDCacheEntryToOrdinalMapV1({
+		entry,
+		ordinalMap: input.ordinalMap,
+		workspaceAdmissionStatus: binding.workspaceAdmissionStatus,
+	});
+	if (JSON.stringify(binding) !== JSON.stringify(expected)) {
+		throw new Error('LOD_CACHE_ORDINAL_BINDING_MISMATCH');
+	}
+	return {
+		entry,
+		binding,
+		candidateOrdinals: [...binding.candidateOrdinals],
+	};
 }

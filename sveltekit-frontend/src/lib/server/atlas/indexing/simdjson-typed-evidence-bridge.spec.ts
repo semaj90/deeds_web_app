@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { isSimdJsonAvailable } from '$lib/server/gpu/simdjson-bridge.js';
+import { fastJsonParseWithBackend, getSimdjsonBackend, isSimdJsonAvailable } from '$lib/server/gpu/simdjson-bridge.js';
 import { parseNdjsonTypedEvidence, parseNdjsonTypedEvidenceStream } from './simdjson-typed-evidence-bridge.js';
 
 const receiptSchema = z
@@ -58,7 +58,7 @@ describe('parseNdjsonTypedEvidence', () => {
 
 	it('reports the parser backend actually used and aligns typed output with V8 JSON.parse', () => {
 		const expected = {
-			receiptId: `alignment-${randomUUID()}`,
+			receiptId: `alignment-${randomUUID().replaceAll('-0', '-1')}`,
 			status: 'PASS' as const,
 			durationMs: 23,
 		};
@@ -105,6 +105,36 @@ describe('parseNdjsonTypedEvidence', () => {
 		expect(report.rejected[0]!.recordIndex).toBe(1);
 		expect(report.rejected[0]!.code).toBe('SCHEMA_REJECTED');
 		expect(report.rejected[0]!.reason).toContain('status');
+	});
+
+	it('walks strict schemas and rejects unused top-level and nested JSONL fields', () => {
+		const strictNestedSchema = receiptSchema.extend({
+			metadata: z.object({ source: z.string().min(1) }).strict(),
+		}).strict();
+		const ndjson = [
+			JSON.stringify({ receiptId: 'r1', status: 'PASS', durationMs: 5, metadata: { source: 'fixture' } }),
+			JSON.stringify({ receiptId: 'r2', status: 'PASS', durationMs: 5, unusedTopLevel: true, metadata: { source: 'fixture' } }),
+			JSON.stringify({ receiptId: 'r3', status: 'PASS', durationMs: 5, metadata: { source: 'fixture', unusedNested: true } }),
+		].map((line) => `${line}${' '.repeat(1100)}`).join('\n');
+		const report = parseNdjsonTypedEvidence({
+			artifactRef: 'artifact:test:strict-schema-walk',
+			artifactRevision: 'sha256:' + 'a'.repeat(64),
+			ndjson,
+			payloadSchema: strictNestedSchema,
+			payloadSchemaId: 'atlas.receipt.strict.v1',
+		});
+
+		expect(report.accepted).toHaveLength(1);
+		expect(report.rejected).toHaveLength(2);
+		expect(report.rejected.map((row) => row.code)).toEqual(['SCHEMA_REJECTED', 'SCHEMA_REJECTED']);
+		expect(report.rejected[0]!.reason).toContain('unusedTopLevel');
+		expect(report.rejected[1]!.reason).toContain('unusedNested');
+		if (isSimdJsonAvailable()) {
+			expect(report.parserExecution.nativeParses).toBe(3);
+			expect(getSimdjsonBackend()).toMatch(/^[a-z0-9_-]+ \(.+\)$/i);
+		} else {
+			expect(report.parserExecution.fallbackParses).toBe(3);
+		}
 	});
 
 	it('rejects a malformed JSON line without throwing', () => {
@@ -222,5 +252,38 @@ describe('parseNdjsonTypedEvidence', () => {
 		};
 		await expect(consume(`${line}\n${line}`, { maxRecords: 1 })).rejects.toThrow('maxRecords=1');
 		await expect(consume(line, { maxTotalBytes: 8 })).rejects.toThrow('maxTotalBytes=8');
+	});
+
+	it('TILE-04: verifies scalar (V8) vs AVX2 (simdjson) equivalence on schema-qualified tuples and malformed UTF-8', async () => {
+		const tuple = {
+			receiptId: 'tile04-parity-1',
+			status: 'PASS' as const,
+			durationMs: 17,
+		};
+		const padded = `${JSON.stringify(tuple)}${' '.repeat(1100)}`;
+		const scalar = fastJsonParseWithBackend<typeof tuple>(padded, { forceBackend: 'v8', skipCache: true });
+		expect(scalar.backend).toBe('V8_JSON_PARSE');
+		expect(receiptSchema.parse(scalar.value)).toEqual(tuple);
+
+		if (isSimdJsonAvailable()) {
+			const avx2 = fastJsonParseWithBackend<typeof tuple>(padded, { forceBackend: 'native', skipCache: true });
+			expect(avx2.backend).toBe('SIMDJSON_NAPI');
+			expect(receiptSchema.parse(avx2.value)).toEqual(scalar.value);
+		}
+
+		// Malformed UTF-8 byte sequence fails closed in streaming bridge
+		const malformedChunks = async function* () {
+			yield new Uint8Array([0xff, 0xfe, 0xfd]);
+		};
+		const consumeMalformed = async () => {
+			for await (const _rec of parseNdjsonTypedEvidenceStream({
+				artifactRef: 'artifact:test:tile04-bad-utf8',
+				artifactRevision: 'sha256:' + 'f'.repeat(64),
+				chunks: malformedChunks(),
+				payloadSchema: receiptSchema,
+				payloadSchemaId: 'atlas.receipt.v1',
+			})) { }
+		};
+		await expect(consumeMalformed()).rejects.toThrow('NDJSON_UTF8_DECODE_FAILED');
 	});
 });

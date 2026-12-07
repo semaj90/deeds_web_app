@@ -455,3 +455,78 @@ def run_structural_pagerank_v1(
         "canonicalAuthority": False,
         "writesPerformed": False,
     }
+
+
+GNN02_EDGE_KIND_FAMILIES_V1: dict[str, str] = {
+    "ast": "AST_CODE",
+    "ast_code": "AST_CODE",
+    "code": "AST_CODE",
+    "call": "AST_CODE",
+    "import": "AST_CODE",
+    "symbol": "AST_CODE",
+    "hypergraph": "HYPERGRAPH_INCIDENCE",
+    "hypergraph_incidence": "HYPERGRAPH_INCIDENCE",
+    "incidence": "HYPERGRAPH_INCIDENCE",
+    "ann": "ANN_HNSW_ADJACENCY",
+    "hnsw": "ANN_HNSW_ADJACENCY",
+    "ann_hnsw": "ANN_HNSW_ADJACENCY",
+    "ann_hnsw_adjacency": "ANN_HNSW_ADJACENCY",
+    "similarity": "ANN_HNSW_ADJACENCY",
+}
+
+
+def export_typed_1_2_hop_neighborhood_v1(
+    *,
+    graph_revision: str,
+    node_ordinals: Sequence[int],
+    edges: Sequence[TypedGraphEdge],
+    source_ordinal: int,
+    max_depth: int = 2,
+) -> dict[str, Any]:
+    """Export a frozen, revision-qualified 1-2 hop neighborhood preserving edge families.
+
+    Distinguishes AST/code edges, hypergraph incidence, and ANN/HNSW adjacency,
+    attaches the GraphExecutionReceiptV2, and never grants canonical authority.
+    """
+    if isinstance(max_depth, bool) or max_depth not in (1, 2):
+        raise ValueError("ATLAS_GNN02_MAX_DEPTH_MUST_BE_1_OR_2")
+
+    bfs_rows, receipt = run_bfs_neighborhood(
+        graph_revision=graph_revision,
+        node_ordinals=node_ordinals,
+        edges=edges,
+        source_ordinal=source_ordinal,
+        max_depth=max_depth,
+    )
+    included_nodes = {ordinal for ordinal, _depth, _parent in bfs_rows}
+    edges_by_family: dict[str, list[dict[str, Any]]] = {
+        "AST_CODE": [],
+        "HYPERGRAPH_INCIDENCE": [],
+        "ANN_HNSW_ADJACENCY": [],
+    }
+    for edge in sorted(edges, key=lambda e: (e.src_ordinal, e.dst_ordinal, e.kind)):
+        family = GNN02_EDGE_KIND_FAMILIES_V1.get(edge.kind.strip().lower())
+        if family is None:
+            raise ValueError(f"ATLAS_GNN02_UNKNOWN_EDGE_KIND:{edge.kind}")
+        if edge.src_ordinal in included_nodes and edge.dst_ordinal in included_nodes:
+            edges_by_family[family].append({
+                "srcOrdinal": edge.src_ordinal,
+                "dstOrdinal": edge.dst_ordinal,
+                "kind": edge.kind,
+                "weight": float(edge.weight),
+            })
+
+    return {
+        "schema": "atlas.gnn02-typed-neighborhood-export.v1",
+        "graphRevision": graph_revision,
+        "sourceOrdinal": source_ordinal,
+        "maxDepth": max_depth,
+        "nodes": [
+            {"ordinal": ordinal, "depth": depth, "parentOrdinal": parent}
+            for ordinal, depth, parent in bfs_rows
+        ],
+        "edgesByFamily": edges_by_family,
+        "receipt": receipt,
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+    }

@@ -8,6 +8,7 @@ import {
   embeddingGemmaTaskRepresentationIdV1,
   encodeClassificationInput,
   encodeCodeRetrievalQuery,
+  encodeEg2ErrorQueryV1,
   encodeRetrievalDocument,
   encodeRetrievalQuery,
   projectEmbeddingGemmaMrlV1,
@@ -97,5 +98,23 @@ describe('EmbeddingGemma task representation V1', () => {
     });
     expect(eg2Mrl.representationId).toBe('eg2_retrieval_document_mrl_512');
     expect(eg2Mrl.projectionMethod).toBe('mrl-prefix-l2-renorm');
+  });
+
+  it('formats EG2 error queries with code-retrieval prompt and blocks EG1/384 mixing', () => {
+    const encoded = encodeEg2ErrorQueryV1({
+      errorText: 'TypeError: Cannot read properties of undefined',
+      stackTrace: 'at fuseRrf (src/lib/server/retrieval/search-runtime.ts:42:10)',
+    });
+    expect(encoded.schema).toBe('atlas.eg2-error-query-embedding.v1');
+    expect(encoded.modelId).toBe('google/embeddinggemma-2');
+    expect(encoded.targetRepresentationId).toBe('semantic_768_eg2_trt_rtx_v1');
+    expect(encoded.maxTokens).toBe(512);
+    expect(encoded.nativeDimension).toBe(768);
+    expect(encoded.reject384Path).toBe(true);
+    expect(encoded.allowEg1VectorsAgainstEg2Query).toBe(false);
+    expect(encoded.formatted.formattedText).toBe(
+      'task: code retrieval | query: TypeError: Cannot read properties of undefined\nat fuseRrf (src/lib/server/retrieval/search-runtime.ts:42:10)'
+    );
+    expect(() => encodeEg2ErrorQueryV1({ errorText: '   ' })).toThrow('EG2_ERROR_QUERY_TEXT_REQUIRED');
   });
 });

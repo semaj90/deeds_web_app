@@ -230,3 +230,39 @@ export class OrdinalMapGenerationV1 {
     return [...merged];
   }
 }
+
+export const EG2_TURBOVEC_REPRESENTATION_IDS = [
+  'semantic_768_eg2_trt_rtx_v1',
+  'semantic_768_eg2_mrl_512',
+  'semantic_768_eg2_mrl_256',
+  'semantic_768_eg2_mrl_128',
+  'embeddinggemma2-q8-challenger',
+] as const;
+
+export const EG2_TURBOVEC_MRL_DIMS = [768, 512, 256, 128] as const;
+
+/**
+ * Fails closed if a TurboVec generation mixes EG1 (semantic_768 / legacy_384) or mismatched
+ * MRL dimensions / modelRevision with an EG2 query or projection lane.
+ */
+export function assertEg2TurboVecGenerationCompatibilityV1(
+  generation: TurboVecIndexGenerationV1,
+  expected: { dimensions?: number; modelRevision?: string } = {}
+): void {
+  if (!(EG2_TURBOVEC_REPRESENTATION_IDS as readonly string[]).includes(generation.representationId)) {
+    throw new Error(`TURBOVEC_EG2_FAMILY_MISMATCH:${generation.representationId}`);
+  }
+  if (!(EG2_TURBOVEC_MRL_DIMS as readonly number[]).includes(generation.dimensions)) {
+    throw new Error(`TURBOVEC_EG2_DIM_UNSUPPORTED:${generation.dimensions}`);
+  }
+  if (expected.dimensions !== undefined && generation.dimensions !== expected.dimensions) {
+    throw new Error(`TURBOVEC_EG2_DIM_MISMATCH:${generation.dimensions}!=${expected.dimensions}`);
+  }
+  const rev = generation.modelRevision.toLowerCase();
+  if (!rev.includes('eg2') && !rev.includes('embeddinggemma-2') && !rev.includes('embeddinggemma2')) {
+    throw new Error(`TURBOVEC_EG2_MODEL_REVISION_INVALID:${generation.modelRevision}`);
+  }
+  if (expected.modelRevision !== undefined && generation.modelRevision !== expected.modelRevision) {
+    throw new Error(`TURBOVEC_EG2_MODEL_REVISION_MISMATCH:${generation.modelRevision}!=${expected.modelRevision}`);
+  }
+}

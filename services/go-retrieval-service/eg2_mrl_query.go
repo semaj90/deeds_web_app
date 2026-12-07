@@ -17,8 +17,190 @@ import (
 )
 
 const DefaultEG2MRLCollection = "atlas_codebase_eg2_mrl_v1"
+const DefaultEG2MRL512Turbo8Collection = "codebase_chunks_eg2_mrl512_turbo8"
+const DefaultEG2Semantic768Turbo8Collection = "codebase_chunks_eg2_768_turbo8"
 const eg2MRLProjectionSchema = "eg2-mrl-v1"
 const eg2SparseTokenizerRevision = "unicode-word-lower-fnv1a32-tf-v1"
+const eg2MRL512RepresentationID = "semantic_768_eg2_trt_rtx_v1_mrl512"
+const eg2Semantic768RepresentationID = "semantic_768_eg2_trt_rtx_v1"
+
+type EG2Turbo8QueryParams struct {
+	MRL512CollectionName  string
+	Semantic768Collection string
+	Query768              []float32
+	WorkspaceID           string
+	WorkspaceRevision     string
+	ExtraFilters          []*qdrantclient.Condition
+	PrefilterLimit        uint64
+	FinalLimit            uint64
+}
+
+// BuildEG2Turbo8PrefilterQuery requests the qualified 512D MRL representation.
+// The 512D rows only nominate point IDs; they do not contribute a second score.
+func BuildEG2Turbo8PrefilterQuery(params EG2Turbo8QueryParams) (*qdrantclient.QueryPoints, error) {
+	query512, err := MRLPrefix(params.Query768, 512)
+	if err != nil {
+		return nil, fmt.Errorf("eg2 MRL512 prefix: %w", err)
+	}
+	collection := strings.TrimSpace(params.MRL512CollectionName)
+	if collection == "" {
+		collection = DefaultEG2MRL512Turbo8Collection
+	}
+	limit := params.PrefilterLimit
+	if limit == 0 {
+		limit = 200
+	}
+	if limit > 200 {
+		return nil, fmt.Errorf("EG2_TURBO8_PREFILTER_LIMIT_EXCEEDED")
+	}
+	filter := &qdrantclient.Filter{Must: []*qdrantclient.Condition{
+		qdrantclient.NewMatch("representation_id", eg2MRL512RepresentationID),
+	}}
+	if strings.TrimSpace(params.WorkspaceID) != "" {
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("workspace_id", params.WorkspaceID))
+	}
+	if strings.TrimSpace(params.WorkspaceRevision) != "" {
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("workspace_revision", params.WorkspaceRevision))
+	}
+	for _, condition := range params.ExtraFilters {
+		if condition != nil {
+			filter.Must = append(filter.Must, condition)
+		}
+	}
+	vectorName := "content"
+	return &qdrantclient.QueryPoints{
+		CollectionName: collection,
+		Query:          qdrantclient.NewQueryDense(query512),
+		Using:          &vectorName,
+		Filter:         filter,
+		Limit:          qdrantclient.PtrOf(limit),
+		WithPayload:    qdrantclient.NewWithPayload(true),
+	}, nil
+}
+
+// BuildEG2Turbo8RescoreQuery rescans only the IDs returned by the MRL512
+// collection against the full 768D EG2 representation in its separate
+// Turbo8 collection. The Qdrant point ID is only a projection join key; the
+// caller must cross-check payload identity and hydrate canonical lineage.
+func BuildEG2Turbo8RescoreQuery(params EG2Turbo8QueryParams, prefiltered []*qdrantclient.ScoredPoint) (*qdrantclient.QueryPoints, error) {
+	query768, err := MRLPrefix(params.Query768, 768)
+	if err != nil {
+		return nil, fmt.Errorf("eg2 semantic_768 query: %w", err)
+	}
+	if len(prefiltered) == 0 || len(prefiltered) > 200 {
+		return nil, fmt.Errorf("EG2_TURBO8_PREFILTER_RESULT_COUNT_INVALID")
+	}
+	ids := make([]*qdrantclient.PointId, 0, len(prefiltered))
+	seen := make(map[string]struct{}, len(prefiltered))
+	for _, point := range prefiltered {
+		if point == nil || point.GetId() == nil || point.GetId().GetUuid() == "" {
+			return nil, fmt.Errorf("EG2_TURBO8_PREFILTER_POINT_ID_INVALID")
+		}
+		pointID := point.GetId().GetUuid()
+		var parsed pgtype.UUID
+		if err := parsed.Scan(pointID); err != nil || !parsed.Valid {
+			return nil, fmt.Errorf("EG2_TURBO8_PREFILTER_POINT_ID_INVALID")
+		}
+		if _, exists := seen[pointID]; exists {
+			return nil, fmt.Errorf("EG2_TURBO8_PREFILTER_DUPLICATE_POINT_ID")
+		}
+		seen[pointID] = struct{}{}
+		ids = append(ids, qdrantclient.NewID(pointID))
+	}
+	collection := strings.TrimSpace(params.Semantic768Collection)
+	if collection == "" {
+		collection = DefaultEG2Semantic768Turbo8Collection
+	}
+	limit := params.FinalLimit
+	if limit == 0 || limit > uint64(len(ids)) {
+		limit = uint64(len(ids))
+	}
+	filter := &qdrantclient.Filter{Must: []*qdrantclient.Condition{
+		qdrantclient.NewMatch("representation_id", eg2Semantic768RepresentationID),
+		qdrantclient.NewHasID(ids...),
+	}}
+	if strings.TrimSpace(params.WorkspaceID) != "" {
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("workspace_id", params.WorkspaceID))
+	}
+	if strings.TrimSpace(params.WorkspaceRevision) != "" {
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("workspace_revision", params.WorkspaceRevision))
+	}
+	for _, condition := range params.ExtraFilters {
+		if condition != nil {
+			filter.Must = append(filter.Must, condition)
+		}
+	}
+	vectorName := "content"
+	return &qdrantclient.QueryPoints{
+		CollectionName: collection,
+		Query:          qdrantclient.NewQueryDense(query768),
+		Using:          &vectorName,
+		Filter:         filter,
+		Limit:          qdrantclient.PtrOf(limit),
+		WithPayload:    qdrantclient.NewWithPayload(true),
+	}, nil
+}
+
+// ValidateEG2Turbo8Crosswalk requires the two projection stages to preserve the
+// same point IDs and source/content identity. Canonical identity still comes
+// from PostgreSQL hydration after this projection-level guard.
+func ValidateEG2Turbo8Crosswalk(prefiltered, rescored []*qdrantclient.ScoredPoint, workspaceID, workspaceRevision string) error {
+	if len(prefiltered) == 0 || len(prefiltered) > 200 || len(rescored) > len(prefiltered) {
+		return fmt.Errorf("EG2_TURBO8_CROSSWALK_CARDINALITY_INVALID")
+	}
+	byID := make(map[string]*qdrantclient.ScoredPoint, len(prefiltered))
+	for _, point := range prefiltered {
+		if point == nil || point.GetId() == nil || point.GetId().GetUuid() == "" {
+			return fmt.Errorf("EG2_TURBO8_PREFILTER_POINT_ID_INVALID")
+		}
+		id := point.GetId().GetUuid()
+		if _, exists := byID[id]; exists {
+			return fmt.Errorf("EG2_TURBO8_PREFILTER_DUPLICATE_POINT_ID")
+		}
+		byID[id] = point
+	}
+	seen := make(map[string]struct{}, len(rescored))
+	for _, full := range rescored {
+		if full == nil || full.GetId() == nil || full.GetId().GetUuid() == "" {
+			return fmt.Errorf("EG2_TURBO8_RESCORE_POINT_ID_INVALID")
+		}
+		id := full.GetId().GetUuid()
+		prior, ok := byID[id]
+		if !ok {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_UNEXPECTED_POINT")
+		}
+		if _, exists := seen[id]; exists {
+			return fmt.Errorf("EG2_TURBO8_RESCORE_DUPLICATE_POINT_ID")
+		}
+		seen[id] = struct{}{}
+		for _, key := range []string{"source_ref", "source_revision", "content_hash", "workspace_id", "workspace_revision"} {
+			if qdrantPayloadString(prior, key) != qdrantPayloadString(full, key) {
+				return fmt.Errorf("EG2_TURBO8_CROSSWALK_PAYLOAD_MISMATCH:%s", key)
+			}
+		}
+		if qdrantPayloadString(prior, "source_ref") == "" || !validEG2InputDigest(qdrantPayloadString(prior, "content_hash")) {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_IDENTITY_MISSING")
+		}
+		if workspaceRevision != "" && qdrantPayloadString(full, "workspace_revision") != workspaceRevision {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_WORKSPACE_REVISION_MISMATCH")
+		}
+		if workspaceID != "" && qdrantPayloadString(full, "workspace_id") != workspaceID {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_WORKSPACE_ID_MISMATCH")
+		}
+		if qdrantPayloadString(prior, "representation_id") != eg2MRL512RepresentationID ||
+			qdrantPayloadString(full, "representation_id") != eg2Semantic768RepresentationID {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_REPRESENTATION_MISMATCH")
+		}
+	}
+	return nil
+}
+
+func qdrantPayloadString(point *qdrantclient.ScoredPoint, key string) string {
+	if point == nil || point.GetPayload() == nil || point.GetPayload()[key] == nil {
+		return ""
+	}
+	return point.GetPayload()[key].GetStringValue()
+}
 
 // MRLPrefix slices a 768D EmbeddingGemma 2 vector to {128, 256, 512, 768} and L2-normalizes it
 // without mutating the input slice.

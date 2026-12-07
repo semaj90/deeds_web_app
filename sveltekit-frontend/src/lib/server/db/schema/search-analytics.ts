@@ -32,17 +32,30 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from '../schema-postgres.js';
-import { codebaseChunkIndex, type CodebaseChunkIndex, type NewCodebaseChunkIndex } from '../schema-postgres.js';
+import {
+	codebaseChunkIndex,
+	codebaseChunkEg2Embeddings,
+	type CodebaseChunkIndex,
+	type NewCodebaseChunkIndex,
+} from '../schema-postgres.js';
 
-// Keep one Drizzle owner for codebase_chunk_index. schema-postgres.ts is the
-// canonical declaration; this module re-exports it for legacy callers and uses
-// it as the FK target below without defining a second, narrower table shape.
-export { codebaseChunkIndex };
-export type { CodebaseChunkIndex, NewCodebaseChunkIndex };
+// Keep one Drizzle owner for codebase_chunk_index and codebase_chunk_eg2_embeddings.
+// schema-postgres.ts is the canonical declaration; this module re-exports them for
+// analytics callers without defining duplicate table shapes.
+export { codebaseChunkIndex, codebaseChunkEg2Embeddings };
+export type {
+	CodebaseChunkIndex,
+	NewCodebaseChunkIndex,
+};
+export type CodebaseChunkEg2Embedding = typeof codebaseChunkEg2Embeddings.$inferSelect;
+export type NewCodebaseChunkEg2Embedding = typeof codebaseChunkEg2Embeddings.$inferInsert;
 
 // ── chunk_hit_log ──────────────────────────────────────────────────────────────
 // Per-chunk retrieval event log. One row per chunk × query × pipeline pass.
 // Powers: heatmap, pipeline memory, cross-pipeline champions, trending queries.
+
+export const EG1_ANALYTICS_REPRESENTATION_ID = 'semantic_768' as const;
+export const EG2_ANALYTICS_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1' as const;
 
 export const chunkHitLog = pgTable('chunk_hit_log', {
 	id:               bigserial('id', { mode: 'number' }).primaryKey(),
@@ -58,6 +71,9 @@ export const chunkHitLog = pgTable('chunk_hit_log', {
 	promotionState:   text('promotion_state'),                 // 'fresh'|'engaged'|'warm'|'hot'|'archived'
 	promotionBoost:   real('promotion_boost'),                 // 1.0, 1.2, 1.8, 3.0, 0.1
 	baseScore:        real('base_score'),                      // Original score before boost
+	// Null means the legacy row's representation is unknown. Never infer it.
+	representationId: text('representation_id'),
+	modelRevision:    text('model_revision'),
 	userId:           integer('user_id'),
 	caseId:           uuid('case_id'),
 	hitAt:            timestamp('hit_at', { withTimezone: true }).notNull().default(sql`now()`),
@@ -65,6 +81,7 @@ export const chunkHitLog = pgTable('chunk_hit_log', {
 	pipelineClusterIdx: index('chunk_hit_pipeline_cluster_idx').on(t.pipeline, t.gpuCluster, t.hitAt),
 	queryHashIdx:       index('chunk_hit_query_hash_idx').on(t.queryHash, t.hitAt),
 	promotionStateIdx:   index('chunk_hit_promotion_state_idx').on(t.promotionState, t.hitAt),
+	representationIdx:  index('chunk_hit_representation_idx').on(t.representationId, t.modelRevision, t.hitAt),
 }));
 
 export type ChunkHitLog    = typeof chunkHitLog.$inferSelect;
@@ -118,10 +135,14 @@ export const ragQueryLog = pgTable('rag_query_log', {
 	dagEnabled:         boolean('dag_enabled').notNull().default(true),
 	dagStatus:          varchar('dag_status', { length: 20 }),
 	hybridSearch:       boolean('hybrid_search').notNull().default(false),
+	// Null means the legacy row's representation is unknown. Never infer it.
+	representationId:   text('representation_id'),
+	modelRevision:      text('model_revision'),
 	createdAt:          timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
 }, (t) => ({
 	userCreatedIdx: index('rag_query_log_user_created_idx').on(t.userId, t.createdAt),
 	hashIdx:        index('rag_query_log_hash_idx').on(t.queryHash),
+	repCreatedIdx:  index('rag_query_log_rep_created_idx').on(t.representationId, t.modelRevision, t.createdAt),
 }));
 
 export type RagQueryLog    = typeof ragQueryLog.$inferSelect;
@@ -147,13 +168,17 @@ export const qloraExamples = pgTable('qlora_examples', {
 	somClusters:    jsonb('som_clusters').notNull().default(sql`'[]'::jsonb`),
 	pipelineHits:   jsonb('pipeline_hits').notNull().default(sql`'{}'::jsonb`),
 	entityTags:     jsonb('entity_tags').notNull().default(sql`'[]'::jsonb`),  // extracted statute + case entity tags
-	modelVersion:   text('model_version'),  // e.g. 'ornith-1.5-9b'
+	modelVersion:   text('model_version'),  // e.g. 'gemma4-legal-iq4xs-direct.gguf'
+	// Null means the legacy row's representation is unknown. Never infer it.
+	representationId: text('representation_id'),
+	modelRevision:  text('model_revision'),
 	datasetSplit:   text('dataset_split'),   // 'train'|'eval'|'test' — frozen after first assignment
 	retrievalStrategy: text('retrieval_strategy').$type<'vector_only' | 'lexical_only' | 'structural_only' | 'fusion' | 'cold_neschrom'>().default('fusion'),
 	createdAt:      timestamp('created_at', { withTimezone: true }).notNull().default(sql`now()`),
 }, (t) => ({
 	queryHashIdx: index('qlora_examples_query_hash_idx').on(t.queryHash),
 	qualityIdx:   index('qlora_examples_quality_idx').on(t.qualityTier, t.responseScore),
+	repCreatedIdx: index('qlora_examples_rep_created_idx').on(t.representationId, t.modelRevision, t.createdAt),
 	createdIdx:   index('qlora_examples_created_idx').on(t.createdAt),
 }));
 

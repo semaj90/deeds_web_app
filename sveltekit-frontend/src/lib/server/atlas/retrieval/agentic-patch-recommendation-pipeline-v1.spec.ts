@@ -443,4 +443,84 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 			},
 		})).rejects.toThrow();
 	});
+
+	it('verifies bounded canonical EG2 evidence readback (<=8 chunks) and strips raw vector bytes from the manifest', async () => {
+		const chunk = {
+			sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts',
+			packetKey: 'pkt:search-runtime:1',
+			canonicalChunkId: 'chunk-uuid-1',
+			chunkRowId: 'row-uuid-1',
+			sourceRevision: SOURCE_REV,
+			workspaceRevision: WORKSPACE_REV,
+			representationRevision: 'sha256:' + 'c'.repeat(64),
+			contentHash: 'sha256:' + 'd'.repeat(64),
+			diskSha256Matched: true,
+		};
+		const reader = vi.fn(async () => [
+			{
+				chunkRowId: chunk.chunkRowId,
+				packetKey: chunk.packetKey,
+				sourceRef: chunk.sourceRef,
+				sourceRevision: chunk.sourceRevision,
+				workspaceRevision: chunk.workspaceRevision,
+				representationRevision: chunk.representationRevision,
+				modelId: 'google/embeddinggemma-2' as const,
+				modelArtifactSha256: `sha256:${'1'.repeat(64)}`,
+				tokenizerSha256: `sha256:${'2'.repeat(64)}`,
+				inputRecipeSha256: `sha256:${'3'.repeat(64)}`,
+				inputSha256: `sha256:${'4'.repeat(64)}`,
+				vectorSha256: `sha256:${'5'.repeat(64)}`,
+				vectorBytes: new Uint8Array([1, 2, 3, 4]),
+				executionReceiptSha256: `sha256:${'6'.repeat(64)}`,
+				receiptVerified: true as const,
+			},
+		]);
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps: makeDeps({ readCanonicalEg2Evidence: { chunks: [chunk], reader } }),
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Verify canonical EG2 readback provenance',
+				representationId: 'eg2_768',
+				symbolQueries: [],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceBindings: [
+					{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV },
+				],
+				tokenBudget: 512,
+				maxVerifiedSpans: 1,
+				spanByteLength: 256,
+			},
+		});
+		expect(reader).toHaveBeenCalledTimes(1);
+		expect(result.canonicalEg2Evidence).toHaveLength(1);
+		expect(result.canonicalEg2Evidence[0]?.receiptVerified).toBe(true);
+		expect('vectorBytes' in (result.canonicalEg2Evidence[0] as unknown as Record<string, unknown>)).toBe(false);
+
+		// Enforce >8 chunk fail-closed cap
+		const nineChunks = Array.from({ length: 9 }, (_, i) => ({ ...chunk, chunkRowId: `row-${i}` }));
+		await expect(runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(),
+			deps: makeDeps({ readCanonicalEg2Evidence: { chunks: nineChunks, reader } }),
+			countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV,
+				query: 'Exceed 8-chunk readback bound',
+				representationId: 'eg2_768',
+				symbolQueries: [],
+				traversalStrategy: 'bfs',
+				maxHops: 1,
+				okfCorpusKeywords: [],
+				admittedSourceBindings: [
+					{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV },
+				],
+				tokenBudget: 512,
+				maxVerifiedSpans: 1,
+				spanByteLength: 256,
+			},
+		})).rejects.toThrow('AGENTIC_EG2_READBACK_LIMIT_EXCEEDED');
+	});
 });

@@ -48,7 +48,6 @@ import sklearn
 from sklearn.decomposition import TruncatedSVD
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DATABASE_URL = "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db"
 BASIS_DIR = REPO_ROOT / "models" / "pca-svd-basis"
 
 # Recorded comparison results per dimension from pca-svd-representation-comparison-v1.json --
@@ -105,7 +104,7 @@ def sha256_of_array(array: np.ndarray) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database-url", default=os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
+    parser.add_argument("--database-url", default=os.getenv("DATABASE_URL"))
     parser.add_argument("--dim", type=int, default=64, choices=[64, 128, 256],
                          help="Output dimension to freeze a basis for (default: 64)")
     parser.add_argument("--fit-limit", type=int, default=10000,
@@ -116,6 +115,19 @@ def main() -> None:
     dim = args.dim
     basis_out = basis_path(dim)
     projections_out = projections_path(dim)
+
+    # Frozen artifacts are immutable by path. A new fit must use a new artifact
+    # revision/path; never silently replace an existing basis or its projections.
+    existing_outputs = [str(path.relative_to(REPO_ROOT)) for path in (basis_out, projections_out) if path.exists()]
+    if existing_outputs:
+        print(json.dumps({
+            "status": "FROZEN_ARTIFACT_PATH_ALREADY_EXISTS",
+            "existingOutputs": existing_outputs,
+            "writesPerformed": False,
+        }, indent=2))
+        sys.exit(2)
+    if not args.database_url:
+        parser.error("provide --database-url or set DATABASE_URL")
 
     conn = psycopg2.connect(args.database_url)
     try:

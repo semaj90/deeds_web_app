@@ -31,6 +31,7 @@ const esmRequire = createRequire(import.meta.url);
 interface SimdJsonAddon {
 	simdJsonParse: (json: string) => string;
 	simdJsonValidate: (json: string) => boolean;
+	simdJsonBackend?: () => string;
 	simdJsonExtractNumbers: (json: string, pointer: string) => Float64Array;
 }
 
@@ -209,8 +210,18 @@ function needsV8Fidelity(input: string): boolean {
  */
 export type FastJsonParseBackend = 'SIMDJSON_NAPI' | 'V8_JSON_PARSE' | 'CACHE';
 
-export function fastJsonParseWithBackend<T = unknown>(input: string): { value: T; backend: FastJsonParseBackend } {
+export interface FastJsonParseOptions {
+	forceBackend?: 'auto' | 'v8' | 'native';
+	skipCache?: boolean;
+}
+
+export function fastJsonParseWithBackend<T = unknown>(
+	input: string,
+	options?: FastJsonParseOptions,
+): { value: T; backend: FastJsonParseBackend } {
 	const inputBytes = utf8InputByteLength(input);
+	const forceBackend = options?.forceBackend ?? 'auto';
+	const skipCache = options?.skipCache ?? false;
 
 	// OOM guard — bail before any allocation
 	if (inputBytes > MAX_INPUT_BYTES) {
@@ -222,14 +233,24 @@ export function fastJsonParseWithBackend<T = unknown>(input: string): { value: T
 
 	// Check LRU cache (hash computed over L1-friendly prefix)
 	const cacheKey = sha256Key(input);
-	const cached = lruGet(cacheKey);
-	if (cached !== undefined) return { value: cached as T, backend: 'CACHE' };
+	if (!skipCache) {
+		const cached = lruGet(cacheKey);
+		if (cached !== undefined) return { value: cached as T, backend: 'CACHE' };
+	}
 
 	stats.misses++;
 	stats.totalBytesParsed += inputBytes;
 
 	let result: T;
-	const native = inputBytes >= MIN_NATIVE_BYTES && !needsV8Fidelity(input) ? getSimdJsonAddon() : null;
+	const native =
+		forceBackend === 'v8'
+			? null
+			: forceBackend === 'native'
+				? getSimdJsonAddon()
+				: (inputBytes >= MIN_NATIVE_BYTES && !needsV8Fidelity(input) ? getSimdJsonAddon() : null);
+	if (forceBackend === 'native' && !native) {
+		throw new Error('SIMDJSON_NATIVE_ADDON_UNAVAILABLE');
+	}
 
 	if (native) {
 		const start = performance.now();
@@ -446,4 +467,12 @@ export function clearSimdjsonCache(): void {
  */
 export function isSimdJsonAvailable(): boolean {
 	return getSimdJsonAddon() !== null;
+}
+
+/** Return the native simdjson runtime-dispatch backend, or null when unavailable. */
+export function getSimdjsonBackend(): string | null {
+	const native = getSimdJsonAddon();
+	if (!native || typeof native.simdJsonBackend !== 'function') return null;
+	const backend = native.simdJsonBackend().trim();
+	return backend.length > 0 ? backend : null;
 }

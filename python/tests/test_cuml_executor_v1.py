@@ -18,6 +18,8 @@ class TestCuMLExecutorV1(unittest.TestCase):
         self.assertEqual(result.n_clusters, 4)
         self.assertTrue("KMeans" in result.backend)
         self.assertIsNotNone(result.inertia)
+        self.assertFalse(result.canonical_authority)
+        self.assertTrue(result.diagnostic_only)
         unique_labels = np.unique(result.labels)
         self.assertTrue(len(unique_labels) <= 4)
 
@@ -26,6 +28,8 @@ class TestCuMLExecutorV1(unittest.TestCase):
         self.assertEqual(result.embedding.shape, (100, 2))
         self.assertEqual(result.n_components, 2)
         self.assertTrue("UMAP" in result.backend or "TruncatedSVD" in result.backend)
+        self.assertFalse(result.canonical_authority)
+        self.assertTrue(result.diagnostic_only)
 
     def test_empty_or_invalid_inputs(self):
         with self.assertRaises(ValueError):

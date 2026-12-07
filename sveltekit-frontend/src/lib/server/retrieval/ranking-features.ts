@@ -3,8 +3,8 @@
  *
  * Extracts a fixed-shape numeric feature vector from a retrieval hit.
  * Each row maps to one candidate chunk. The boosted-reranker uses these
- * rows to compute a final score; the grpo-exporter uses them as training
- * inputs with a `selected` + `reward` label.
+ * rows to compute a runtime score. Feedback fields are behavioral observations,
+ * not reviewed relevance labels or training admission.
  *
  * Feature semantics:
  *   cosine          — embedding cosine similarity (0–1)
@@ -16,8 +16,8 @@
  *   hmm_error_risk  — 0–1 penalty from HmmErrorClass labels
  *   rerank_score    — cross-encoder pointwise score if available (0–1)
  *
- * `selected` and `reward` are set after user feedback and written back
- * via reward-events.ts before the row is flushed to grpo-exporter.
+ * `selected` and `reward` are weak behavioral observations. The current
+ * exporter marks them unadmitted until source bindings and reviewed outcomes exist.
  */
 
 import type { UnifiedRetrievalResult } from '$lib/server/types/retrieval.js';
@@ -25,6 +25,12 @@ import type { HmmErrorClass } from '$lib/server/ace/ace-payload-selector.js';
 import { hmmErrorRisk } from '$lib/server/ace/ace-payload-selector.js';
 
 // ── Feature row ───────────────────────────────────────────────────────────────
+
+/** Version of the legacy runtime feature-row shape consumed by offline adapters. */
+export const RANKING_FEATURE_ROW_SCHEMA_V1 = 'atlas.ranking-feature-row.v1' as const;
+export const RANKING_FEATURE_ROW_NAMES_V1 = [
+  'cosine', 'bm25', 'topology', 'authority', 'recency', 'cache_hit', 'hmm_error_risk', 'rerank_score',
+] as const satisfies readonly (keyof RankingFeatureRow)[];
 
 export interface RankingFeatureRow {
   // retrieval scores (all 0–1)

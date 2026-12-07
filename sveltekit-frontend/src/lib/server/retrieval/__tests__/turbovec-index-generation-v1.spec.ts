@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  assertEg2TurboVecGenerationCompatibilityV1,
   assertRevisionFenceV1,
   computeOrdinalMapChecksumV1,
   OrdinalMapGenerationV1,
@@ -144,5 +145,21 @@ describe('turbovec-index-generation-v1 (RF6 Pass 2-3)', () => {
     ).toThrow(/REVISION_FENCE_MISMATCH:indexGenerationId/);
     expect(mapGen.validatePermutation([0, 0]).error).toBe('DUPLICATE_PERMUTATION_ORDINAL:0');
     expect(() => mapGen.checkedGather([99], mapGen.fence)).toThrow(/OUT_OF_RANGE_ORDINAL:99/);
+  });
+
+  it('enforces EG2 TurboVec representation, MRL dimension, and modelRevision boundaries', () => {
+    const bindings = [makeBinding(0)];
+    const eg1Gen = { ...makeGeneration(bindings), representationId: 'semantic_768' };
+    expect(() => assertEg2TurboVecGenerationCompatibilityV1(eg1Gen)).toThrow(/TURBOVEC_EG2_FAMILY_MISMATCH:semantic_768/);
+
+    const eg2Gen = {
+      ...eg1Gen,
+      representationId: 'semantic_768_eg2_mrl_128',
+      dimensions: 128,
+      modelRevision: 'eg2-trt-epcontext@sha256:abc',
+    };
+    expect(() => assertEg2TurboVecGenerationCompatibilityV1(eg2Gen, { dimensions: 128, modelRevision: 'eg2-trt-epcontext@sha256:abc' })).not.toThrow();
+    expect(() => assertEg2TurboVecGenerationCompatibilityV1(eg2Gen, { dimensions: 768 })).toThrow(/TURBOVEC_EG2_DIM_MISMATCH:128!=768/);
+    expect(() => assertEg2TurboVecGenerationCompatibilityV1({ ...eg2Gen, modelRevision: 'embeddinggemma:latest' })).toThrow(/TURBOVEC_EG2_MODEL_REVISION_INVALID/);
   });
 });

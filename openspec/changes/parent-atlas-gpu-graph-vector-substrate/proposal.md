@@ -1,8 +1,9 @@
 ## Why
 
-This repo already has independent, working pieces of GPU/graph/vector infrastructure
-(Neo4j GDS PageRank/Louvain — just proven live in `parent-atlas-graph-analysis-contract`
-Patch C/D; a live cuVS exact-KNN sidecar in `parent-atlas-gpu-sidecar-patch-tournament`;
+This repo already has independent pieces of GPU/graph/vector infrastructure
+(Neo4j GDS PageRank/Louvain — proven live in `parent-atlas-graph-analysis-contract`
+Patch C/D; a cuVS exact-search implementation and a readback-verified tile fixture in
+`parent-atlas-gpu-sidecar-patch-tournament`;
 F19/F20 reranker evidence, AST-aware chunking, CodeBERT/GraphCodeBERT experiments,
 SOM/manifold/custom-CUDA-tiling scattered across `src/lib/gpu/` and
 `src/lib/server/graph/`) with no shared substrate underneath them. The risk, already
@@ -13,12 +14,24 @@ real distances/predecessors, and cuVS already supplies exact/CAGRA ANN plus KMea
 PCA — building custom CUDA for any of these before those are exhausted repeats the
 same duplication this repo's other changes exist to stop.
 
+## Current runtime reconciliation (2026-12-06)
+
+The deployed owner is `services/atlas-gpu-8098/app.py`, not the legacy
+`python/atlas_rapids_sidecar.py` API contract. The live service exposes
+`POST /v1/tile-artifact/cuvs-exact-scan`; its startup source-attestation hashes match
+the checked-in service/runtime modules. The 16-row Arrow tile artifact has a passing
+readback receipt, but it is a fixture with no admitted `workspaceRevision`, and the
+exact-search route has not been invoked in this pass. Current GPU admission is blocked
+by an active EG2 TensorRT-RTX lease and unreachable `:8090/slots`; route presence and
+artifact readback are not GPU execution proof.
+
 ## What Changes
 
 - Establish RAPIDS **cuGraph** (traversal: BFS/SSSP; analytics: k-core, betweenness
-  centrality) and **cuVS** (exact/CAGRA ANN, KMeans, PCA) as the canonical shared GPU
-  substrate, extending the already-live `python/atlas_rapids_sidecar.py` (port 8098,
-  `RUNTIME_SMOKE_PROVEN` exact-KNN) rather than standing up a second GPU service.
+  centrality) and **cuVS** (exact/CAGRA ANN, KMeans, PCA) as the shared GPU execution
+  substrate, extending `services/atlas-gpu-8098/app.py` rather than standing up a
+  second GPU service. Require a live exact-search receipt before calling execution
+  proven.
 - Define a typed "topology program" contract (`ERROR_REPAIR`, `TEST_IMPACT`,
   `DEPENDENCY_REPAIR`) so agentic error-fixing gets bounded seed/projection/edges/depth
   queries instead of raw graph access — executable via Neo4j APOC (query-time, small
@@ -52,9 +65,10 @@ extends the live sidecar's implementation surface, not its existing contract)
 
 ## Impact
 
-- **Extends** `python/atlas_rapids_sidecar.py` (owned by
-  `parent-atlas-gpu-sidecar-patch-tournament`) with new bounded endpoints — coordinate
-  with that change rather than forking a second sidecar.
+- **Extends** `services/atlas-gpu-8098/app.py` and its existing imported graph,
+  residency, and KNN-contract owners with bounded endpoints. Keep
+  `python/atlas_rapids_sidecar.py` as a separate legacy API contract; do not mistake
+  its routes for the deployed service or create another sidecar.
 - **Extends** `sveltekit-frontend/src/lib/server/graph/graph-analysis-runner.ts`'s
   `runSkippedAnalysis('kcore', ...)` / `runSkippedAnalysis('betweenness', ...)` stubs
   (built live this session in `parent-atlas-graph-analysis-contract`) with a

@@ -26,6 +26,15 @@ import {
 	type CodebaseLandingAreaV1,
 } from '../routing/task-routing-okf-kag-prefill-v1.js';
 import type { IsolatedRepresentationFamilyV1 } from '../tensors/codebase-semantic-mlp-context-v1.js';
+import type { HyperRelationV1 } from '../graph/hyper-relation-v1.js';
+import {
+	retrieveHypergraphContextV1,
+	type HypergraphRetrievalResultV1,
+} from './hypergraph-retrieval-v1.js';
+import type {
+	CanonicalEg2EvidenceV1,
+	ProvenChunkReadbackV1,
+} from '../openspec-board/task-to-ace-vertical-slice-v1.js';
 import {
 	assertAgenticBudgetV1,
 	createAgenticDenseSearchToolsetV1,
@@ -81,6 +90,21 @@ export type AgenticPatchRecommendationDepsV1 = AgenticDenseSearchDepsV1 & {
 		representationId: IsolatedRepresentationFamilyV1;
 		admittedSourceBindings: readonly { sourceRef: string; sourceRevision: string }[];
 	}) => Promise<z.input<typeof AgenticSearchRuntimeFusedResultV1Schema>>;
+	/** Optional revision-bound n-ary hypergraph relations for strictly advisory post-SearchRuntime enrichment. */
+	hypergraphRelations?: {
+		sourceRevision: string;
+		graphRevision?: string | null;
+		relations: readonly HyperRelationV1[];
+	};
+	/**
+	 * Optional server-owned canonical PG18 EG2 readback (e.g. `readCanonicalEg2EvidenceV1`).
+	 * Strictly bounded to `<= 8` chunks per call; verifies `halfvec` wire bytes and
+	 * immutable `atlas_algorithm_execution_receipts` without persisting raw vector bytes.
+	 */
+	readCanonicalEg2Evidence?: {
+		chunks: readonly ProvenChunkReadbackV1[];
+		reader: (chunks: readonly ProvenChunkReadbackV1[]) => Promise<readonly CanonicalEg2EvidenceV1[]>;
+	};
 };
 
 export const GraphTraversalStrategyV1Schema = z.enum(['bfs', 'dfs']);
@@ -150,6 +174,19 @@ export interface RankedPatchCandidateV1 {
 	mandatoryEvidence: boolean;
 }
 
+export interface CanonicalEg2EvidenceSummaryV1 {
+	chunkRowId: string;
+	packetKey: string;
+	sourceRef: string;
+	sourceRevision: string;
+	workspaceRevision: string;
+	representationRevision: string;
+	modelId: 'google/embeddinggemma-2';
+	vectorSha256: string;
+	executionReceiptSha256: string;
+	receiptVerified: true;
+}
+
 export interface AgenticPatchRecommendationResultV1 {
 	schema: typeof AGENTIC_PATCH_RECOMMENDATION_SCHEMA_V1;
 	taskId: string;
@@ -170,6 +207,8 @@ export interface AgenticPatchRecommendationResultV1 {
 	rejectedStaleSourceRefs: string[];
 	rejectedInvalidSpanRefs: string[];
 	graphCandidates: BoundedGraphNodeVisitV1[];
+	hypergraphAdvisory: HypergraphRetrievalResultV1 | null;
+	canonicalEg2Evidence: CanonicalEg2EvidenceSummaryV1[];
 	packedContext: CompressionAwareContextSelectionV1<CompressionAwareContextCandidateV1>;
 	verifiedSpans: Array<{
 		sourceRef: string;
@@ -569,6 +608,80 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	const citedRefSet = new Set(synthesized.citedRefs);
 	const citedSpans = verifiedSpans.filter((span) => citedRefSet.has(span.sourceRef));
 
+	const hypergraphAdvisory =
+		input.deps.hypergraphRelations && rankedCandidates.length > 0
+			? retrieveHypergraphContextV1({
+				workspaceRevision: req.workspaceRevision,
+				sourceRevision: input.deps.hypergraphRelations.sourceRevision,
+				graphRevision: input.deps.hypergraphRelations.graphRevision,
+				queryRevision: canonicalSha256({ query: req.query, workspaceRevision: req.workspaceRevision }),
+				mode: 'hybrid',
+				seeds: rankedCandidates.slice(0, 8).map((cand) => ({
+					canonicalId: cand.sourceRef,
+					score: cand.rrfScore,
+					source: 'semantic_768' as const,
+					evidenceRef: cand.sourceRef,
+				})),
+				relations: input.deps.hypergraphRelations.relations,
+				budget: {
+					maxSeeds: 8,
+					maxHops: req.maxHops,
+					maxRelations: 16,
+					maxEntities: 32,
+					maxEvidenceRefs: 32,
+				},
+			})
+			: null;
+
+	const canonicalEg2Evidence: CanonicalEg2EvidenceSummaryV1[] = [];
+	if (input.deps.readCanonicalEg2Evidence && input.deps.readCanonicalEg2Evidence.chunks.length > 0) {
+		const requestedChunks = input.deps.readCanonicalEg2Evidence.chunks;
+		if (requestedChunks.length > 8) {
+			throw new Error('AGENTIC_EG2_READBACK_LIMIT_EXCEEDED');
+		}
+		for (const chunk of requestedChunks) {
+			const binding = sourceBindingByRef.get(chunk.sourceRef);
+			if (
+				!binding ||
+				chunk.workspaceRevision !== req.workspaceRevision ||
+				chunk.sourceRevision !== binding.sourceRevision
+			) {
+				throw new Error('AGENTIC_EG2_READBACK_BINDING_MISMATCH');
+			}
+		}
+		const verifiedRows = await input.deps.readCanonicalEg2Evidence.reader(requestedChunks);
+		if (verifiedRows.length !== requestedChunks.length) {
+			throw new Error('AGENTIC_EG2_READBACK_RECEIPT_INVALID');
+		}
+		const requestedByChunkRowId = new Map(requestedChunks.map((c) => [c.chunkRowId, c]));
+		for (const row of verifiedRows) {
+			const expected = requestedByChunkRowId.get(row.chunkRowId);
+			if (
+				!expected ||
+				row.receiptVerified !== true ||
+				row.sourceRef !== expected.sourceRef ||
+				row.sourceRevision !== expected.sourceRevision ||
+				row.workspaceRevision !== req.workspaceRevision ||
+				!SHA256_REV_RE.test(row.vectorSha256) ||
+				!SHA256_REV_RE.test(row.executionReceiptSha256)
+			) {
+				throw new Error('AGENTIC_EG2_READBACK_RECEIPT_INVALID');
+			}
+			canonicalEg2Evidence.push({
+				chunkRowId: row.chunkRowId,
+				packetKey: row.packetKey,
+				sourceRef: row.sourceRef,
+				sourceRevision: row.sourceRevision,
+				workspaceRevision: row.workspaceRevision,
+				representationRevision: row.representationRevision,
+				modelId: row.modelId,
+				vectorSha256: row.vectorSha256,
+				executionReceiptSha256: row.executionReceiptSha256,
+				receiptVerified: true,
+			});
+		}
+	}
+
 	const payload = {
 		schema: AGENTIC_PATCH_RECOMMENDATION_SCHEMA_V1,
 		taskId: input.budget.taskId,
@@ -589,6 +702,8 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		rejectedStaleSourceRefs: [...rejectedStaleSources].sort(),
 		rejectedInvalidSpanRefs: [...rejectedInvalidSpans].sort(),
 		graphCandidates,
+		hypergraphAdvisory,
+		canonicalEg2Evidence,
 		packedContext,
 		verifiedSpans,
 		recommendation: {

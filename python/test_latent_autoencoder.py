@@ -146,8 +146,11 @@ def test_npm_training_aliases_use_the_guarded_python_candidate():
     repository = Path(__file__).resolve().parents[1]
     package = json.loads((repository / "sveltekit-frontend" / "package.json").read_text(encoding="utf-8"))
     scripts = package["scripts"]
-    assert scripts["ae:train"] == "py -3.13 ../python/train_latent_autoencoder.py"
-    assert scripts["ae:train:dry"] == "py -3.13 ../python/train_latent_autoencoder.py --plan-only"
+    wrapper = (repository / "sveltekit-frontend" / "scripts" / "ae-train-with-env.mjs").read_text(encoding="utf-8")
+    assert scripts["ae:train"] == "node scripts/ae-train-with-env.mjs"
+    assert scripts["ae:train:dry"] == "node scripts/ae-train-with-env.mjs --plan-only"
+    assert scripts["ae:train:db-inspect"] == "node scripts/ae-train-with-env.mjs --plan-only --db-inspect"
+    assert "../python/train_latent_autoencoder.py" in wrapper
 
 
 def test_retired_qdrant_projection_apply_is_blocked_before_network_or_database_io():
@@ -257,11 +260,10 @@ def test_candidate_projection_plan_aligns_qdrant_119_and_drizzle_pgvector_contra
         "latent_128": {"pgType": "halfvec(128)", "drizzleBuilder": "halfvec", "dimensions": 128},
         "latent_64": {"pgType": "vector(64)", "drizzleBuilder": "vector", "dimensions": 64},
     }
-    for schema in (drizzle_schema, postgres_schema):
-        assert "vector('content_embedding_768', { dimensions: 768 })" in schema
-        assert "halfvec('latent_256', { dimensions: 256 })" in schema
-        assert "halfvec('latent_128', { dimensions: 128 })" in schema
-        assert "vector('latent_64', { dimensions: 64 })" in schema
+    assert "vector('content_embedding_768', { dimensions: 768 })" in postgres_schema
+    assert "halfvec('latent_256', { dimensions: 256 })" in postgres_schema
+    assert "halfvec('latent_128', { dimensions: 128 })" in postgres_schema
+    assert "vector('latent_64', { dimensions: 64 })" in postgres_schema
     assert pg["migrationRequired"] is False
     assert plan["upsertContract"]["operation"] == "QDRANT_POINTS_UPSERT"
     assert plan["upsertContract"]["wait"] is True

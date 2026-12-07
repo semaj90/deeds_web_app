@@ -55,6 +55,36 @@ def test_4d_quaternion_hilbert_and_hamming_helpers() -> None:
     assert res == {"indices": [0, 1], "distances": [0, 1]}
 
 
+def test_so4_rotation_preserves_metrics_and_separates_signed_embeddings() -> None:
+    # The double-cover identifies (qL, qR) with (-qL, -qR) as the same
+    # SO(4) rotation. Flipping only one quaternion negates the rotated vector.
+    # That orientation convention must not be applied to signed embeddings.
+    vectors = np.array(
+        [[1.0, 2.0, -1.0, 0.5], [-0.5, 0.25, 0.75, -1.0], [0.2, -0.7, 1.1, 2.0]],
+        dtype=np.float32,
+    )
+    qL = np.array([0.5, 0.5, 0.5, 0.5], dtype=np.float64)
+    qR = np.array([np.sqrt(0.5), 0.0, np.sqrt(0.5), 0.0], dtype=np.float64)
+
+    rotated = rotate_4d_quaternions_v1(vectors, qL, qR)
+    same_rotation = rotate_4d_quaternions_v1(vectors, -qL, -qR)
+    sign_reversed = rotate_4d_quaternions_v1(vectors, -qL, qR)
+    assert np.allclose(same_rotation, rotated, atol=1e-6)
+    assert np.allclose(sign_reversed, -rotated, atol=1e-6)
+
+    # Orthogonality preserves pairwise dot products and Euclidean distances.
+    assert np.allclose(rotated @ rotated.T, vectors @ vectors.T, atol=1e-5)
+    original_distances = np.linalg.norm(vectors[:, None, :] - vectors[None, :, :], axis=2)
+    rotated_distances = np.linalg.norm(rotated[:, None, :] - rotated[None, :, :], axis=2)
+    assert np.allclose(rotated_distances, original_distances, atol=1e-5)
+
+    # Signed embedding direction remains meaningful: antipodes are distinct.
+    signed = vectors[0] / np.linalg.norm(vectors[0])
+    antipode = -signed
+    assert np.isclose(float(np.dot(signed, antipode)), -1.0, atol=1e-6)
+    assert not np.allclose(signed, antipode)
+
+
 def test_six_state_hmm_repair_and_pairwise_ranking_mlp() -> None:
     base = {
         "packet_key": "packet:fixture", "feature_id": "feature:fixture",

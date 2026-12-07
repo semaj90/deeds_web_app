@@ -38,9 +38,36 @@ const bodySchema = z.object({
   minRerankScore: z.number().min(0).max(1).default(0.8),
   minResponseScore: z.number().min(0).max(1).default(0.8),
   limit: z.number().int().min(1).max(500).default(100),
+  representationId: z.enum(['semantic_768', 'semantic_768_eg2_trt_rtx_v1']),
+  modelRevision: z.string().min(1).nullable(),
   dryRun: z.boolean().default(false),
   background: z.boolean().default(false), // true → publish to qlora.distill queue and return immediately
+}).superRefine((value, ctx) => {
+  if (value.representationId === 'semantic_768_eg2_trt_rtx_v1' && !value.modelRevision) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['modelRevision'], message: 'EG2 modelRevision is required' });
+  }
 });
+
+async function hasRepresentationAnalyticsSchema(): Promise<boolean> {
+  try {
+    const result = await pool.query<{ required_columns: number }>(
+      `SELECT COUNT(*)::int AS required_columns
+       FROM information_schema.columns
+       WHERE table_schema = 'public'
+         AND ( (table_name = 'chunk_hit_log' AND column_name IN ('representation_id', 'model_revision'))
+            OR (table_name = 'rag_query_log' AND column_name IN ('representation_id', 'model_revision'))
+            OR (table_name = 'qlora_examples' AND column_name IN ('representation_id', 'model_revision')) )`
+    );
+    return result.rows[0]?.required_columns === 6;
+  } catch {
+    return false;
+  }
+}
+
+// No canonical persisted validation-receipt reader currently exists.
+function hasPersistedValidationReceiptOwnerV1(): boolean {
+	return false;
+}
 
 // ── Alpaca format helper ───────────────────────────────────────────────────
 
@@ -55,6 +82,8 @@ interface AlpacaExample {
     som_clusters: number[];
     pipeline_hits: Record<string, number>;
     created_at: string;
+    representation_id: string | null;
+    model_revision: string | null;
   };
 }
 
@@ -69,6 +98,8 @@ function toAlpacaFormat(row: {
   som_clusters: unknown;
   pipeline_hits: unknown;
   created_at: string;
+  representation_id: string | null;
+  model_revision: string | null;
 }): AlpacaExample {
   const chunks = (Array.isArray(row.context_chunks) ? row.context_chunks : []) as Array<{
     content?: string;
@@ -109,6 +140,8 @@ function toAlpacaFormat(row: {
       som_clusters: somClusters,
       pipeline_hits: hits,
       created_at: row.created_at,
+      representation_id: row.representation_id,
+      model_revision: row.model_revision,
     },
   };
 }
@@ -120,14 +153,23 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 	const raw = await request.json().catch(() => ({}));
   const parsed = bodySchema.safeParse(raw);
-  const { minRerankScore, minResponseScore, limit, dryRun, background } = parsed.success
-    ? parsed.data
-    : bodySchema.parse({});
+	if (!parsed.success) return json({ error: 'Invalid request', details: parsed.error.flatten() }, { status: 400 });
+	const { minRerankScore, minResponseScore, limit, representationId, modelRevision, dryRun, background } = parsed.data;
+	if (!dryRun && !hasPersistedValidationReceiptOwnerV1()) {
+		return json({
+			error: 'QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED',
+			message: 'Durable QLoRA example writes are disabled until an immutable validation-receipt owner is implemented and verified.',
+			writesPerformed: false,
+		}, { status: 409 });
+	}
+	if (!(await hasRepresentationAnalyticsSchema())) {
+		return json({ error: 'Representation analytics migration is not applied' }, { status: 503 });
+	}
 
   // Background mode: publish to qlora.distill queue and return immediately
   if (background && !dryRun) {
     const queued = await rabbitmq
-      .publishQLoRADistill({ minRerankScore, minResponseScore, limit })
+	      .publishQLoRADistill({ minRerankScore, minResponseScore, limit, representationId, modelRevision })
       .catch(() => false);
     return json({ queued, background: true });
   }
@@ -141,17 +183,25 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       entity_statutes: unknown;
       entity_cases: unknown;
       created_at: string;
+      representation_id: string | null;
+      model_revision: string | null;
     }>(
-      `SELECT ql.query, ql.query_hash, ql.top_rerank_score,
-		        ql.entity_statutes, ql.entity_cases, ql.created_at::text
+	      `SELECT ql.query, ql.query_hash, ql.top_rerank_score,
+			        ql.entity_statutes, ql.entity_cases, ql.created_at::text,
+			        ql.representation_id, ql.model_revision
 		 FROM   rag_query_log ql
 		 WHERE  ql.top_rerank_score >= $1
+		   AND  ql.representation_id = $3
+		   AND  ql.model_revision IS NOT DISTINCT FROM $4
 		   AND  NOT EXISTS (
-		     SELECT 1 FROM qlora_examples qe WHERE qe.query_hash = ql.query_hash
+		     SELECT 1 FROM qlora_examples qe
+		     WHERE qe.query_hash = ql.query_hash
+		       AND qe.representation_id = ql.representation_id
+		       AND qe.model_revision IS NOT DISTINCT FROM ql.model_revision
 		   )
 		 ORDER  BY ql.top_rerank_score DESC
 		 LIMIT  $2`,
-      [minRerankScore, limit]
+	      [minRerankScore, limit, representationId, modelRevision]
     )
     .catch(() => ({
       rows: [] as Array<{
@@ -161,6 +211,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         entity_statutes: unknown;
         entity_cases: unknown;
         created_at: string;
+        representation_id: string | null;
+        model_revision: string | null;
       }>,
     }));
 
@@ -185,14 +237,18 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           pipeline: string;
           score: number;
           rerank_score: number | null;
+          representation_id: string | null;
+          model_revision: string | null;
         }>(
-          `SELECT chunk_id, relative_path, gpu_cluster, som_cluster, pipeline,
-				        score, rerank_score
+	          `SELECT chunk_id, relative_path, gpu_cluster, som_cluster, pipeline,
+				        score, rerank_score, representation_id, model_revision
 				 FROM   chunk_hit_log
 				 WHERE  query_hash = $1
+				   AND  representation_id = $2
+				   AND  model_revision IS NOT DISTINCT FROM $3
 				 ORDER  BY COALESCE(rerank_score, score) DESC
 				 LIMIT  10`,
-          [row.query_hash]
+	          [row.query_hash, row.representation_id, row.model_revision]
         )
         .catch(() => ({
           rows: [] as Array<{
@@ -203,6 +259,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
             pipeline: string;
             score: number;
             rerank_score: number | null;
+            representation_id: string | null;
+            model_revision: string | null;
           }>,
         }));
 
@@ -290,10 +348,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         `INSERT INTO qlora_examples
 				   (query, query_hash, instruction, context_chunks, graph_summary,
 				    response, response_score, pipeline_hits, gpu_clusters, som_clusters, avg_rerank_score,
-				    entity_tags, quality_tier, model_version, dataset_split)
+				    entity_tags, quality_tier, model_version, dataset_split, representation_id, model_revision)
 				 VALUES
 				   ($1, $2, $3, $4::jsonb, $5, $6, $7, $8::jsonb, $9::jsonb, $10::jsonb, $11,
-				    $12::jsonb, $13, $14, $15)
+				    $12::jsonb, $13, $14, $15, $16, $17)
 				 ON CONFLICT DO NOTHING`,
         [
           row.query,
@@ -314,6 +372,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           tier, // quality_tier
           process.env.OLLAMA_MODEL ?? LLM_MODEL_ID,
           datasetSplit, // dataset_split — frozen on first insert
+          row.representation_id,
+          row.model_revision,
         ]
       );
 
@@ -352,8 +412,25 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 
   // JSONL export for QLoRA training — hydrates chunk content from pgvector
   if (exportFormat === 'jsonl') {
+	    if (!hasPersistedValidationReceiptOwnerV1()) return json({
+      error: 'QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED',
+      message: 'Training export is disabled until examples are admitted by an immutable persisted validation receipt.',
+      writesPerformed: false,
+    }, { status: 409 });
+
     const split = url.searchParams.get('split') ?? 'train';
     const hydrate = url.searchParams.get('hydrate') !== 'false'; // default true
+    const representationId = url.searchParams.get('representationId');
+    const modelRevision = url.searchParams.get('modelRevision');
+    if (representationId !== 'semantic_768' && representationId !== 'semantic_768_eg2_trt_rtx_v1') {
+      return json({ error: 'representationId must name a supported representation' }, { status: 400 });
+    }
+    if (representationId === 'semantic_768_eg2_trt_rtx_v1' && !modelRevision) {
+      return json({ error: 'modelRevision is required for EG2 export' }, { status: 400 });
+    }
+    if (!(await hasRepresentationAnalyticsSchema())) {
+      return json({ error: 'Representation analytics migration is not applied' }, { status: 503 });
+    }
 
     const rowsResult = await pool
       .query<{
@@ -367,14 +444,18 @@ export const GET: RequestHandler = async ({ locals, url }) => {
         som_clusters: unknown;
         pipeline_hits: unknown;
         created_at: string;
+        representation_id: string | null;
+        model_revision: string | null;
       }>(
-        `SELECT instruction, context_chunks, graph_summary, response,
+	      `SELECT instruction, context_chunks, graph_summary, response,
 			        quality_tier, avg_rerank_score, gpu_clusters, som_clusters, pipeline_hits,
-			        created_at::text
+			        created_at::text, representation_id, model_revision
 			 FROM   qlora_examples
 			 WHERE  dataset_split = $1
+			   AND  representation_id = $2
+			   AND  model_revision IS NOT DISTINCT FROM $3
 			 ORDER  BY response_score DESC`,
-        [split]
+	      [split, representationId, modelRevision]
       )
       .catch(() => ({
         rows: [] as Array<{
@@ -388,6 +469,8 @@ export const GET: RequestHandler = async ({ locals, url }) => {
           som_clusters: unknown;
           pipeline_hits: unknown;
           created_at: string;
+          representation_id: string | null;
+          model_revision: string | null;
         }>,
       }));
 
@@ -421,29 +504,7 @@ export const GET: RequestHandler = async ({ locals, url }) => {
           contentMap.set(r.qdrant_id, r.content);
         }
 
-        // Fallback: also query Qdrant for any IDs not in pgvector
-        const missing = ids.filter((id) => !contentMap.has(id));
-        if (missing.length > 0) {
-          try {
-            const qdrantUrl = process.env.QDRANT_URL ?? 'http://localhost:6333';
-            const res = await fetch(`${qdrantUrl}/collections/codebase_chunks_768/points`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ids: missing, with_payload: true, with_vector: false }),
-              signal: AbortSignal.timeout(10_000),
-            });
-            if (res.ok) {
-              const data = (await res.json()) as {
-                result?: Array<{ id: string; payload?: { content?: string } }>;
-              };
-              for (const pt of data.result ?? []) {
-                if (pt.payload?.content) contentMap.set(String(pt.id), pt.payload.content);
-              }
-            }
-          } catch {
-            /* Qdrant unavailable — use stub content */
-          }
-        }
+        // Never hydrate from an unrelated Qdrant collection: unresolved IDs stay unhydrated.
       }
 
       // Inject content back into context_chunks

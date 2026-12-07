@@ -12,7 +12,7 @@ const graphRevision = `sha256:${'e'.repeat(64)}`;
 const sourceBytes = new TextEncoder().encode('export function originalEvidence() { return 7; }\n');
 const sourceRevision = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
 
-function fixture(options: { graphRevision?: string | null; dense?: boolean; resultRepresentationId?: string } = {}) {
+function fixture(options: { graphRevision?: string | null; dense?: boolean; resultRepresentationId?: string; candidateRepresentationId?: string } = {}) {
 	const pinnedGraphRevision = options.graphRevision === undefined ? graphRevision : options.graphRevision;
 	const ordinalMap = materializeCandidateOrdinalMap({
 		candidateSnapshotRevision,
@@ -31,7 +31,7 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean; resu
 			degradedIdentity: false,
 			evidenceRefs: ['ast:originalEvidence'],
 			representationBindings: [{
-				representationId: 'semantic_768',
+				representationId: options.candidateRepresentationId ?? 'semantic_768',
 				family: 'EMBEDDINGGEMMA_MRL',
 				dimensions: 768,
 				modelRevision: representationRevision,
@@ -152,17 +152,19 @@ describe('SearchRuntime agentic adapter v1', () => {
 		expect(result.degradedLanes).toContain('eg2');
 	});
 
-	it('qualifies dense hits against the registered executable EG2 query representation', async () => {
-		const representationId = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
-		const f = fixture({ dense: true, resultRepresentationId: representationId });
+	it('qualifies EG2 hits while keeping query recipe and stored representation identities separate', async () => {
+		const queryRepresentationId = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+		const storedRepresentationId = 'semantic_768_eg2_trt_rtx_v1';
+		const f = fixture({ dense: true, resultRepresentationId: storedRepresentationId, candidateRepresentationId: storedRepresentationId });
 		const adapter = createSearchRuntimeAgenticAdapterV1({
 			taskScope: f.taskScope,
 			grantProvider: f.grantProvider,
 			ordinalMap: f.ordinalMap,
 			sourceFetchPort: f.sourceFetchPort,
 			representationRevision,
+			candidateRepresentationId: storedRepresentationId,
 			searchRuntimeRepresentationRevision: 7,
-			searchRuntimeRepresentationId: representationId,
+			searchRuntimeRepresentationId: queryRepresentationId,
 			embeddingModelId: 'google/embeddinggemma-2',
 			embeddingModelRevision: 'eg2-trt-rtx-v1',
 			graphRevision,
@@ -173,13 +175,79 @@ describe('SearchRuntime agentic adapter v1', () => {
 			query: 'originalEvidence',
 			limit: 5,
 			workspaceRevision,
-			representationId: 'semantic_768',
+			representationId: storedRepresentationId,
 			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
 		});
 
 		expect(result.qualifiedLanes).toContain('eg2');
 		expect(result.hits[0]?.lanes).toContain('eg2');
-		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId }), expect.anything());
+		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId: queryRepresentationId }), expect.anything());
+	});
+
+	it('accepts explicit semantic_768_eg2_trt_rtx_v1 requests when registered and rejects mismatched aliases', async () => {
+		const targetRep = 'semantic_768_eg2_trt_rtx_v1';
+		const queryRep = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+		const f = fixture({ dense: true, resultRepresentationId: targetRep, candidateRepresentationId: targetRep });
+		const adapter = createSearchRuntimeAgenticAdapterV1({
+			taskScope: f.taskScope,
+			grantProvider: f.grantProvider,
+			ordinalMap: f.ordinalMap,
+			sourceFetchPort: f.sourceFetchPort,
+			representationRevision,
+			candidateRepresentationId: targetRep,
+			searchRuntimeRepresentationRevision: 7,
+			searchRuntimeRepresentationId: queryRep,
+			embeddingModelId: 'google/embeddinggemma-2',
+			embeddingModelRevision: 'eg2-trt-rtx-v1',
+			graphRevision,
+			searchRuntime: { search: f.search },
+		});
+		const result = await adapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601',
+			query: 'originalEvidence',
+			limit: 5,
+			workspaceRevision,
+			representationId: targetRep,
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		});
+		expect(result.qualifiedLanes).toContain('eg2');
+		expect(result.hits[0]?.lanes).toContain('eg2');
+		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId: queryRep }), expect.anything());
+
+		const mismatched = fixture({ dense: true, resultRepresentationId: targetRep });
+		const mismatchedAdapter = createSearchRuntimeAgenticAdapterV1({
+			taskScope: mismatched.taskScope,
+			grantProvider: mismatched.grantProvider,
+			ordinalMap: mismatched.ordinalMap,
+			sourceFetchPort: mismatched.sourceFetchPort,
+			representationRevision,
+			candidateRepresentationId: targetRep,
+			searchRuntimeRepresentationRevision: 7,
+			searchRuntimeRepresentationId: queryRep,
+			embeddingModelId: 'google/embeddinggemma-2',
+			embeddingModelRevision: 'eg2-trt-rtx-v1',
+			graphRevision,
+			searchRuntime: { search: mismatched.search },
+		});
+		const mismatchedResult = await mismatchedAdapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601',
+			query: 'originalEvidence',
+			limit: 5,
+			workspaceRevision,
+			representationId: targetRep,
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		});
+		expect(mismatchedResult.qualifiedLanes).not.toContain('eg2');
+		expect(mismatchedResult.hits).toHaveLength(0);
+
+		await expect(adapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601',
+			query: 'originalEvidence',
+			limit: 5,
+			workspaceRevision,
+			representationId: 'unregistered_alias_v1',
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		})).rejects.toThrow('AGENTIC_SEARCH_UNQUALIFIED_REPRESENTATION_ALIAS');
 	});
 
 	it('preserves SearchRuntime fusion rank and only emits independently read-back authorized spans', async () => {

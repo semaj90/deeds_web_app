@@ -1,6 +1,6 @@
 {
   "schema": "atlas.turbovec-runtime-receipt.v1",
-  "generatedAt": "2026-10-20T23:21:04.548Z",
+  "generatedAt": "2026-12-06T22:43:05.995Z",
   "status": "RUNTIME_OBSERVED_UNPROMOTED",
   "endpoint": "http://127.0.0.1:8791",
   "importProbe": {
@@ -22,7 +22,7 @@
     "ok": true,
     "body": {
       "ok": true,
-      "indexed": 219998,
+      "indexed": 274428,
       "dim": 128,
       "bits": 4,
       "turbovec": true,
@@ -31,18 +31,29 @@
       "projection": "mrl",
       "representationId": "embeddinggemma_mrl128_l2_4bit_v1",
       "domainSlotPopulated": true,
-      "domainResolved": 114177,
+      "domainResolved": 125309,
       "domainOrdinals": {
         "cache": 0,
         "compiler": 1,
-        "frontend": 2,
-        "gpu": 3,
-        "graph": 4,
-        "retrieval": 5
+        "database": 2,
+        "frontend": 3,
+        "gpu": 4,
+        "graph": 5,
+        "retrieval": 6
       },
       "role": "CHALLENGER_ONLY",
       "defaultK": 100
     }
+  },
+  "representationIdentity": {
+    "representationId": "embeddinggemma_mrl128_l2_4bit_v1",
+    "modelFamily": "EG1_LEGACY",
+    "dim": 128,
+    "bits": 4,
+    "indexed": 274428,
+    "collection": "codebase_chunks_768_v2",
+    "role": "CHALLENGER_ONLY",
+    "eg2Compatible": false
   },
   "executor": "turbovec",
   "role": "semantic_prefilter_challenger",

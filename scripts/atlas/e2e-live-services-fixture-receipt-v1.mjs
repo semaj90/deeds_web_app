@@ -107,7 +107,8 @@ async function main() {
   stages.eg1_embed_8097 = { ok: eg1Ok, status: eg1.status, dim: vec?.length ?? 0, l2Norm: eg1Norm };
   if (!eg1Ok) degraded.push('eg1_embed_unavailable');
 
-  const eg2 = await fetchJson('http://127.0.0.1:8094/embed', {
+  const eg2Url = (process.env.EG2_URL || 'http://127.0.0.1:18094').replace(/\/+$/, '');
+  const eg2 = await fetchJson(`${eg2Url}/embed`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ texts: [`task: code retrieval | query: ${query}`], dims: [768] }),
@@ -115,12 +116,24 @@ async function main() {
   const eg2Vec = Array.isArray(eg2.data?.embeddings?.['768']?.[0]) ? eg2.data.embeddings['768'][0] : null;
   const eg2Norm = l2Norm(eg2Vec);
   const eg2Ok = Boolean(eg2.ok && eg2Vec && eg2Vec.length === 768 && eg2Norm !== null && Math.abs(eg2Norm - 1) < 0.05);
-  stages.eg2_embed_8094 = {
+  let eg2QdrantHits = [];
+  if (eg2Ok) {
+    const qEg2Res = await fetchJson('http://127.0.0.1:6333/collections/atlas_codebase_eg2_mrl_v1/points/query', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: eg2Vec, using: 'eg2_768', limit: 5, with_payload: ['source_id', 'source_ref', 'representation_id'] }),
+    });
+    eg2QdrantHits = Array.isArray(qEg2Res.data?.result?.points) ? qEg2Res.data.result.points : [];
+  }
+  stages.eg2_embed_18094 = {
     ok: eg2Ok,
+    endpoint: eg2Url,
     status: eg2.status,
     dim: eg2Vec?.length ?? 0,
     l2Norm: eg2Norm,
     isolatedFromEg1Qdrant: true,
+    qdrantCollection: 'atlas_codebase_eg2_mrl_v1',
+    qdrantHitCount: eg2QdrantHits.length,
   };
   if (!eg2Ok) degraded.push('eg2_embed_unavailable');
 

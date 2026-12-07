@@ -1,10 +1,15 @@
 // Fail-closed write authority decision for canonical EG2 embedding writes (v1).
 //
-// Pure function: no database, no network, no environment reads. The caller supplies:
-//   - workspaceAuthority: the result of resolveTrustedWorkspaceAuthorityV1() (existing owner).
-//   - grant: the active actor/task grant record, or null when none was found.
-//   - row: the chunk row as read from PG18 plus its source-binding presence.
+// Exports (all used by build-eg2-index-batch-v1.mts and the audit scripts; do not remove):
+//   - evaluateEg2WriteAuthorityV1: the write decision. Pure: no database, no network, no environment reads.
+//       workspaceAuthority: result of resolveTrustedWorkspaceAuthorityV1() (existing owner).
+//       grant: the active actor/task grant record, or null when none was found.
+//       row: the chunk row as read from PG18 plus its source-binding presence.
+//   - verifyEg2BindingDerivedChunkProvenanceV1: pure byte-level provenance proof (evidence only).
+//   - createEg2BlockedApplyReceiptV1: pure refusal receipt.
+//   - loadActiveActorWorkspaceGrantV1: the ONLY function here that touches the database (read-only SELECT).
 // Any missing, ambiguous or mismatched input refuses the write. Nothing here grants authority.
+// Read-only inventory counts live in eg2-inventory-alignment-v1.mjs; they never approve writes.
 
 import { createHash } from 'node:crypto';
 import { qualifyChunkSourceSpanV1 } from './chunk-source-span-v1.mjs';

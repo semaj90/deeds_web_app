@@ -256,6 +256,115 @@ func TestBuildEG2MRLRawQueriesPreserveScopesAndDeferFusion(t *testing.T) {
 	}
 }
 
+func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
+	workspaceRevision := "sha256:" + strings.Repeat("a", 64)
+	params := EG2Turbo8QueryParams{
+		Query768:          makeSample768(),
+		WorkspaceID:       "workspace-1",
+		WorkspaceRevision: workspaceRevision,
+		ExtraFilters:      []*qdrantclient.Condition{qdrantclient.NewMatch("source_revision", "sha256:source")},
+		PrefilterLimit:    96,
+		FinalLimit:        24,
+	}
+	prefilter, err := BuildEG2Turbo8PrefilterQuery(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prefilter.GetCollectionName() != DefaultEG2MRL512Turbo8Collection || prefilter.GetUsing() != "content" || prefilter.GetLimit() != 96 {
+		t.Fatalf("unexpected MRL512 prefilter request: %v", prefilter)
+	}
+	query512 := prefilter.GetQuery().GetNearest().GetDense().GetData()
+	if len(query512) != 512 {
+		t.Fatalf("prefilter vector width=%d; want 512", len(query512))
+	}
+	if len(prefilter.GetFilter().GetMust()) != 4 {
+		t.Fatalf("expected representation, workspace ID/revision, and source revision filters: %v", prefilter.GetFilter())
+	}
+	if prefilter.GetFilter().GetMust()[0].GetField().GetKey() != "representation_id" {
+		t.Fatal("prefilter must pin the EG2 MRL512 representation")
+	}
+
+	pointID := "0000136c-8cbb-4188-a860-28dce80d3b87"
+	prefilterPoint := &qdrantclient.ScoredPoint{
+		Id:    qdrantclient.NewID(pointID),
+		Score: 0.7,
+		Payload: qdrantclient.NewValueMap(map[string]any{
+			"representation_id":  eg2MRL512RepresentationID,
+			"source_ref":         "src/example.ts",
+			"content_hash":       strings.Repeat("b", 64),
+			"workspace_id":       params.WorkspaceID,
+			"workspace_revision": workspaceRevision,
+		}),
+	}
+	rescore, err := BuildEG2Turbo8RescoreQuery(params, []*qdrantclient.ScoredPoint{prefilterPoint})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rescore.GetCollectionName() != DefaultEG2Semantic768Turbo8Collection || rescore.GetUsing() != "content" || rescore.GetLimit() != 1 {
+		t.Fatalf("unexpected 768D rescore request: %v", rescore)
+	}
+	if len(rescore.GetQuery().GetNearest().GetDense().GetData()) != 768 {
+		t.Fatal("rescore query must preserve full semantic_768 dimension")
+	}
+	hasIDs := rescore.GetFilter().GetMust()[1].GetHasId().GetHasId()
+	if len(hasIDs) != 1 || hasIDs[0].GetUuid() != pointID {
+		t.Fatalf("rescore must be restricted to exact prefilter point IDs: %v", hasIDs)
+	}
+	fullPoint := &qdrantclient.ScoredPoint{
+		Id:    qdrantclient.NewID(pointID),
+		Score: 0.91,
+		Payload: qdrantclient.NewValueMap(map[string]any{
+			"representation_id":  eg2Semantic768RepresentationID,
+			"source_ref":         "src/example.ts",
+			"content_hash":       strings.Repeat("b", 64),
+			"workspace_id":       params.WorkspaceID,
+			"workspace_revision": workspaceRevision,
+		}),
+	}
+	if err := ValidateEG2Turbo8Crosswalk([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision); err != nil {
+		t.Fatalf("matching cross-collection identity should pass: %v", err)
+	}
+	fullPoint.Payload["content_hash"] = qdrantclient.NewValueString(strings.Repeat("c", 64))
+	if err := ValidateEG2Turbo8Crosswalk([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision); err == nil || !strings.Contains(err.Error(), "PAYLOAD_MISMATCH") {
+		t.Fatalf("changed content identity must fail closed: %v", err)
+	}
+	fullPoint.Payload["content_hash"] = qdrantclient.NewValueString(strings.Repeat("b", 64))
+	fullPoint.Payload["workspace_revision"] = qdrantclient.NewValueString("sha256:" + strings.Repeat("d", 64))
+	if err := ValidateEG2Turbo8Crosswalk([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision); err == nil {
+		t.Fatal("stale workspace revision must fail closed")
+	}
+	if _, err := BuildEG2Turbo8RescoreQuery(params, []*qdrantclient.ScoredPoint{prefilterPoint, prefilterPoint}); err == nil {
+		t.Fatal("duplicate prefilter point IDs must be rejected")
+	}
+}
+
+func TestEG2Turbo8HydratedProjectionMustMatchCanonicalReadback(t *testing.T) {
+	projected := qdrantChunk{
+		ID:                "point-1",
+		ContentHash:       strings.Repeat("a", 64),
+		SourceRevision:    "",
+		WorkspaceRevision: "",
+	}
+	canonical := qdrantChunk{
+		ID:                "point-1",
+		ContentHash:       strings.Repeat("a", 64),
+		SourceRevision:    "sha256:" + strings.Repeat("b", 64),
+		WorkspaceRevision: "sha256:" + strings.Repeat("c", 64),
+	}
+	if err := validateEG2Turbo8HydratedProjection(projected, canonical); err != nil {
+		t.Fatalf("matching canonical content hash should pass when the projection omitted revision fields: %v", err)
+	}
+	projected.ContentHash = strings.Repeat("d", 64)
+	if err := validateEG2Turbo8HydratedProjection(projected, canonical); err == nil {
+		t.Fatal("projection content hash mismatch must fail closed")
+	}
+	projected.ContentHash = canonical.ContentHash
+	projected.SourceRevision = "sha256:" + strings.Repeat("e", 64)
+	if err := validateEG2Turbo8HydratedProjection(projected, canonical); err == nil {
+		t.Fatal("non-null projection source revision mismatch must fail closed")
+	}
+}
+
 func TestSplitCodeIdentifierUnicodeV1MatchesSK12Fixtures(t *testing.T) {
 	fixturePath := filepath.Join("..", "..", "scripts", "atlas", "fixtures", "sk12-unicode-identifier-fixtures-v1.json")
 	raw, err := os.ReadFile(fixturePath)

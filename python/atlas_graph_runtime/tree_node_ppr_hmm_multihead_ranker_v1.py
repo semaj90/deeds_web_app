@@ -936,3 +936,40 @@ def evaluate_grouped_ranking_metrics_v1(
         "ndcgAtK": round(sum(ndcgs) / n, 6),
         "groupCount": int(n),
     }
+
+
+def prioritize_unembedded_eg2_candidates_by_ppr_v1(
+    candidates: Sequence[Mapping[str, Any]],
+    *,
+    ppr_scores: Mapping[str, float] | None = None,
+) -> list[dict[str, Any]]:
+    """Order un-embedded EG2 candidates for backfill scheduling using CPU PageRank/PPR.
+
+    Preserves missing cosine similarity as ``None`` with ``cosinePresenceMask: 0``;
+    PPR never substitutes for a missing cosine score or grants retrieval/canonical authority.
+    """
+    unembedded: list[dict[str, Any]] = []
+    for cand in candidates:
+        if bool(cand.get("hasEg2Embedding", False)):
+            continue
+        source_id = str(cand.get("sourceId") or cand.get("nodeId") or "").strip()
+        if not source_id:
+            raise ValueError("UNEMBEDDED_EG2_CANDIDATE_SOURCE_ID_REQUIRED")
+        raw_ppr = (
+            ppr_scores.get(source_id)
+            if ppr_scores is not None and source_id in ppr_scores
+            else cand.get("pprScore", cand.get("pagerank", 0.0))
+        )
+        ppr_val = float(raw_ppr) if raw_ppr is not None and math.isfinite(float(raw_ppr)) else 0.0
+        unembedded.append({
+            "sourceId": source_id,
+            "sourceRef": str(cand.get("sourceRef") or ""),
+            "pprScore": round(max(0.0, ppr_val), 8),
+            "cosineScore": None,
+            "cosinePresenceMask": 0,
+            "status": "BACKFILL_PRIORITY_ONLY",
+            "canonicalAuthority": False,
+            "retrievalVote": False,
+        })
+    unembedded.sort(key=lambda item: (-item["pprScore"], item["sourceId"]))
+    return unembedded

@@ -274,19 +274,39 @@ def main() -> int:
             "status": "ZERO_HITS",
         }
 
-    # 6. Polars strict GPUEngine(raise_on_fail=True)
+    # 6. Polars strict GPUEngine(raise_on_fail=True) + CPU oracle parity
     polars_status: dict[str, Any] = {
         "polarsInstalled": importlib.util.find_spec("polars") is not None,
         "cudfPolarsInstalled": importlib.util.find_spec("cudf_polars") is not None,
+        "rapidsmpfInstalled": importlib.util.find_spec("rapidsmpf") is not None,
         "executed": False,
+        "cpuGpuParityPass": False,
     }
     if polars_status["polarsInstalled"] and polars_status["cudfPolarsInstalled"]:
         try:
+            import cudf_polars
             import polars as pl
+            from polars.testing import assert_frame_equal
 
-            lf = pl.scan_parquet(str(parquet_path)).group_by("domain").agg(pl.len().alias("cnt"))
+            polars_status["polarsVersion"] = getattr(pl, "__version__", None)
+            polars_status["cudfPolarsVersion"] = getattr(cudf_polars, "__version__", None)
+            lf = (
+                pl.scan_parquet(str(parquet_path))
+                .group_by("domain")
+                .agg(pl.len().alias("cnt"))
+                .sort("domain")
+            )
+            df_cpu = lf.collect(engine="auto")
             df_gpu = lf.collect(engine=pl.GPUEngine(raise_on_fail=True))
+            assert_frame_equal(
+                df_cpu,
+                df_gpu,
+                check_exact=False,
+                rel_tol=1e-6,
+                abs_tol=1e-6,
+            )
             polars_status["executed"] = True
+            polars_status["cpuGpuParityPass"] = True
             polars_status["domainGroupCount"] = int(df_gpu.height)
             polars_status["status"] = "PROVEN"
         except Exception as exc:

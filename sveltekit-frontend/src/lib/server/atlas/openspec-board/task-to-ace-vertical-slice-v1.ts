@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type pg from 'pg';
+import { resolveExactChunkByteSpanV1 } from './exact-chunk-source-byte-span-v1.mjs';
+export { resolveExactChunkByteSpanV1 };
 import { createLiveSourceFetchPortV1 } from '../execution/live-source-fetch-port-v1.js';
 import { readOpenSpecTaskReceiptView } from './task-receipt-view-v1.js';
 import { buildAcpErrorFixProposalWithReceiptV1 } from './error-fix-task-receipt-v1.js';
@@ -84,36 +86,6 @@ export interface ProvenChunkReadbackV1 {
   diskSha256Matched: boolean;
   /** Exact raw-file byte span, present only when the recorded chunk text matches it byte-for-byte. */
   sourceSpan?: { unit: 'bytes'; start: number; end: number } | null;
-}
-
-/** Resolve stored one-based inclusive line anchors only when stored chunk text equals current raw bytes. */
-export function resolveExactChunkByteSpanV1(input: {
-  sourceBytes: Uint8Array;
-  lineStart: number | null | undefined;
-  lineEnd: number | null | undefined;
-  chunkContent: string | null | undefined;
-}): { unit: 'bytes'; start: number; end: number } | null {
-  if (!Number.isSafeInteger(input.lineStart) || !Number.isSafeInteger(input.lineEnd)
-    || input.lineStart! < 1 || input.lineEnd! < input.lineStart! || !input.chunkContent) return null;
-  const starts = [0];
-  for (let i = 0; i < input.sourceBytes.length; i += 1) {
-    if (input.sourceBytes[i] === 0x0a) starts.push(i + 1);
-  }
-  const start = starts[input.lineStart! - 1];
-  const nextLineStart = starts[input.lineEnd!];
-  if (start === undefined || input.lineEnd! > starts.length) return null;
-  let end = nextLineStart ?? input.sourceBytes.length;
-  // Line anchors identify line content; accept no newline or the exact recorded line ending,
-  // but never normalize CRLF/LF or infer a span from similar text.
-  const lineContentEnd = end > start && input.sourceBytes[end - 1] === 0x0a
-    ? end - (end - 1 > start && input.sourceBytes[end - 2] === 0x0d ? 2 : 1)
-    : end;
-  const expected = Buffer.from(input.chunkContent, 'utf8');
-  const equals = (candidateEnd: number) => candidateEnd - start === expected.byteLength
-    && Buffer.from(input.sourceBytes.subarray(start, candidateEnd)).equals(expected);
-  if (equals(lineContentEnd)) return { unit: 'bytes', start, end: lineContentEnd };
-  if (equals(end)) return { unit: 'bytes', start, end };
-  return null;
 }
 
 export interface CurrentGraphSnapshotReadbackV1 {

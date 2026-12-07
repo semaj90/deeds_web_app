@@ -5,6 +5,8 @@ import polars as pl
 from python.atlas_graph_runtime.polars_145d_fusion_reranker_v1 import (
     assemble_fusion_145d_polars_v1,
     benchmark_graphsage_vs_gatv2_145d_v1,
+    fit_spherical_kmeans_shards_v1,
+    route_query_to_kmeans_shards_v1,
     train_and_eval_xgboost_145d_challenger_v1,
 )
 
@@ -66,6 +68,26 @@ class TestPolars145DFusionReranker(unittest.TestCase):
                 tr["matrix"], y, tr["candidateIds"],
                 tr["matrix"], y, tr["candidateIds"],
             )
+
+    def test_spherical_kmeans_coarse_shard_routing(self):
+        rng = np.random.default_rng(7)
+        c0 = rng.normal(loc=[3.0, 0.0, 0.0, 0.0], scale=0.1, size=(12, 4)).astype(np.float32)
+        c1 = rng.normal(loc=[0.0, 3.0, 0.0, 0.0], scale=0.1, size=(12, 4)).astype(np.float32)
+        vecs = np.vstack([c0, c1])
+        fitted = fit_spherical_kmeans_shards_v1(vecs, num_clusters=2)
+        self.assertEqual(fitted["canonicalAuthority"], False)
+        self.assertEqual(fitted["retrievalVote"], False)
+        self.assertEqual(fitted["centroids"].shape, (2, 4))
+
+        probe = route_query_to_kmeans_shards_v1(
+            np.array([1.0, 0.2, 0.0, 0.0], dtype=np.float32),
+            fitted["centroids"],
+            probe_clusters=2,
+        )
+        self.assertEqual(probe["canonicalAuthority"], False)
+        self.assertEqual(probe["retrievalVote"], False)
+        self.assertEqual(len(probe["clusterIds"]), 2)
+        self.assertEqual(probe["clusterIds"][0], fitted["assignments"][0])
 
 
 if __name__ == "__main__":

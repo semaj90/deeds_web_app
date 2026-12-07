@@ -154,6 +154,26 @@ describe('Go Retrieval retriever request and outcome contract', () => {
     expect(result.hits[0]).toMatchObject({ packetKey: 'packet-1', sourceRef: 'src/a.ts', representationId: 'semantic_768' });
   });
 
+  it('rejects missing or non-finite backend scores instead of fabricating zero', async () => {
+    const fetchImpl = vi.fn(async () => response({
+      chunks: [{
+        packet_key: 'packet-1', source_ref: 'src/a.ts', content_hash: 'sha256:content',
+        workspace_revision: context.workspaceRevision, source_revision: context.sourceRevision,
+        representation_id: context.representationId, representation_revision: context.representationRevision,
+      }],
+      representation_used: context.representationId,
+      representation_revision: context.representationRevision,
+      embedding_model_id: context.embeddingModelId,
+      embedding_model_revision: context.embeddingModelRevision,
+      request_id: context.requestId,
+      task_id: context.taskId,
+    }));
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    await expect(adapter.retrieve({ query: 'needle', limit: 5, context })).resolves.toMatchObject({
+      status: 'BACKEND_UNAVAILABLE', errorCode: 'GO_RETRIEVAL_SCORE_INVALID', hits: [],
+    });
+  });
+
   it('blocks an absent source grant and refuses a hit outside the grant', async () => {
     const fetchImpl = vi.fn(async () => response({
       chunks: [{

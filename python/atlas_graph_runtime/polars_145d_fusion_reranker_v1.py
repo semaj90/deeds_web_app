@@ -177,3 +177,81 @@ def benchmark_graphsage_vs_gatv2_145d_v1(
         "canonicalAuthority": False,
         "results": results,
     }
+
+
+def fit_spherical_kmeans_shards_v1(
+    vectors: np.ndarray,
+    *,
+    num_clusters: int = 8,
+    max_iters: int = 20,
+    seed: int = 42,
+) -> dict:
+    """
+    1st-pass coarse shard clustering on L2-normalized vectors (CPU host RAM).
+    Organizes shard routing only; never grants domain authority or a retrieval vote.
+    """
+    arr = np.asarray(vectors, dtype=np.float32)
+    if arr.ndim != 2 or arr.shape[0] < 2:
+        raise ValueError("KMEANS_EXPECTED_2D_NONEMPTY")
+    if not np.isfinite(arr).all():
+        raise ValueError("KMEANS_NON_FINITE_INPUT")
+    k = max(1, min(int(num_clusters), arr.shape[0]))
+    norms = np.linalg.norm(arr, axis=1, keepdims=True)
+    unit = arr / np.maximum(norms, 1e-12)
+
+    rng = np.random.default_rng(seed)
+    init_idx = rng.choice(unit.shape[0], size=k, replace=False)
+    centroids = unit[init_idx].copy()
+
+    assignments = np.zeros(unit.shape[0], dtype=np.int32)
+    for _ in range(max_iters):
+        sims = unit @ centroids.T
+        new_assign = np.argmax(sims, axis=1).astype(np.int32)
+        if np.array_equal(new_assign, assignments) and _ > 0:
+            break
+        assignments = new_assign
+        for cid in range(k):
+            mask = assignments == cid
+            if np.any(mask):
+                mean_vec = np.mean(unit[mask], axis=0)
+                c_norm = float(np.linalg.norm(mean_vec))
+                centroids[cid] = mean_vec / max(c_norm, 1e-12)
+
+    return {
+        "schema": "atlas.kmeans-coarse-shards.v1",
+        "canonicalAuthority": False,
+        "retrievalVote": False,
+        "numClusters": k,
+        "centroids": centroids.astype(np.float32),
+        "assignments": assignments,
+    }
+
+
+def route_query_to_kmeans_shards_v1(
+    query_vec: np.ndarray,
+    centroids: np.ndarray,
+    *,
+    probe_clusters: int = 2,
+) -> dict:
+    """
+    Select top-M nearest KMeans shards for boundary-aware 1st-pass candidate probing.
+    """
+    q = np.asarray(query_vec, dtype=np.float32).reshape(-1)
+    c = np.asarray(centroids, dtype=np.float32)
+    if c.ndim != 2 or q.shape[0] != c.shape[1]:
+        raise ValueError("KMEANS_QUERY_CENTROID_DIM_MISMATCH")
+    if not np.isfinite(q).all() or not np.isfinite(c).all():
+        raise ValueError("KMEANS_NON_FINITE_QUERY_OR_CENTROIDS")
+
+    q_unit = q / max(float(np.linalg.norm(q)), 1e-12)
+    c_unit = c / np.maximum(np.linalg.norm(c, axis=1, keepdims=True), 1e-12)
+    sims = c_unit @ q_unit
+    top_m = max(1, min(int(probe_clusters), c.shape[0]))
+    order = np.argsort(-sims)[:top_m]
+    return {
+        "schema": "atlas.kmeans-shard-probe.v1",
+        "canonicalAuthority": False,
+        "retrievalVote": False,
+        "clusterIds": [int(i) for i in order],
+        "cosineSimilarities": [round(float(sims[i]), 6) for i in order],
+    }

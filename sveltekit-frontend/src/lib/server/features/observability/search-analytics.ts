@@ -45,6 +45,8 @@ export interface ChunkHit {
 	promotionState?:      'fresh' | 'engaged' | 'warm' | 'hot' | 'archived';
 	promotionBoost?:      number; // 1.0, 1.2, 1.8, 3.0, 0.1
 	baseScore?:           number; // Original score before promotion boost
+	representationId?:    string | null;
+	modelRevision?:       string | null;
 }
 
 export interface QueryLogEntry {
@@ -66,6 +68,35 @@ export interface QueryLogEntry {
 	hybridSearch?:     boolean;
 	entityStatutes?:   string[];
 	entityCases?:      string[];
+	representationId?: string | null;
+	modelRevision?:    string | null;
+}
+
+function analyticsUserId(value?: string): number | null {
+	if (!value || !/^\d+$/.test(value)) return null;
+	const parsed = Number(value);
+	return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+let representationColumnsReadyUntil = 0;
+let representationColumnsReady = false;
+
+async function hasRepresentationAnalyticsColumns(): Promise<boolean> {
+	if (Date.now() < representationColumnsReadyUntil) return representationColumnsReady;
+	try {
+		const result = await pool.query<{ column_count: number }>(
+			`SELECT COUNT(*)::int AS column_count
+			 FROM information_schema.columns
+			 WHERE table_schema = 'public'
+			   AND column_name IN ('representation_id', 'model_revision')
+			   AND table_name IN ('chunk_hit_log', 'rag_query_log', 'qlora_examples')`
+		);
+		representationColumnsReady = result.rows[0]?.column_count === 6;
+	} catch {
+		representationColumnsReady = false;
+	}
+	representationColumnsReadyUntil = Date.now() + 30_000;
+	return representationColumnsReady;
 }
 
 // ── Key helpers ─────────────────────────────────────────────────────────────
@@ -152,42 +183,58 @@ export function recordChunkHits(
   if (!hits.length) return;
   const qHash = queryHash(query);
 
-  pool
-    .query(
+	const write = (async () => {
+		const hasRepresentationColumns = await hasRepresentationAnalyticsColumns();
+		if (!hasRepresentationColumns && hits.some((hit) => hit.representationId || hit.modelRevision)) return;
+		const payload = JSON.stringify(hits.map((hit) => ({
+			chunk_id: hit.id,
+			relative_path: hit.relativePath ?? '',
+			gpu_cluster: hit.gpuCluster != null ? String(hit.gpuCluster) : null,
+			som_cluster: hit.somCluster != null ? String(hit.somCluster) : null,
+			pipeline,
+			query_hash: qHash,
+			score: String(hit.score),
+			rerank_score: hit.rerankScore != null ? String(hit.rerankScore) : null,
+			promotion_state: hit.promotionState ?? 'fresh',
+			promotion_boost: hit.promotionBoost != null ? String(hit.promotionBoost) : '1.0',
+			base_score: hit.baseScore != null ? String(hit.baseScore) : String(hit.score),
+			user_id: analyticsUserId(opts.userId),
+			case_id: opts.caseId ?? null,
+			representation_id: hit.representationId ?? null,
+			model_revision: hit.modelRevision ?? null,
+		})));
+		if (!hasRepresentationColumns) {
+			await pool.query(
+				`INSERT INTO chunk_hit_log
+				 (chunk_id, relative_path, gpu_cluster, som_cluster, pipeline, query_hash, score, rerank_score, user_id, case_id)
+				 SELECT t.chunk_id, t.relative_path, t.gpu_cluster::int, t.som_cluster::int,
+				        t.pipeline, t.query_hash, t.score::real, t.rerank_score::real, t.user_id::int, t.case_id::uuid
+				 FROM jsonb_to_recordset($1::jsonb) AS t(
+				   chunk_id text, relative_path text, gpu_cluster text, som_cluster text, pipeline text,
+				   query_hash text, score text, rerank_score text, user_id text, case_id text)`,
+				[payload]
+			);
+			return;
+		}
+		await pool.query(
       `INSERT INTO chunk_hit_log
 		   (chunk_id, relative_path, gpu_cluster, som_cluster, pipeline, query_hash,
-		    score, rerank_score, promotion_state, promotion_boost, base_score, user_id, case_id)
+		    score, rerank_score, promotion_state, promotion_boost, base_score, user_id, case_id,
+		    representation_id, model_revision)
 		 SELECT t.chunk_id, t.relative_path, t.gpu_cluster::int, t.som_cluster::int,
 		        t.pipeline, t.query_hash, t.score::real, t.rerank_score::real,
 		        t.promotion_state, t.promotion_boost::real, t.base_score::real,
-		        t.user_id::uuid, t.case_id::uuid
+		        t.user_id::int, t.case_id::uuid, t.representation_id, t.model_revision
 		 FROM jsonb_to_recordset($1::jsonb) AS t(
 		   chunk_id text, relative_path text, gpu_cluster text, som_cluster text,
 		   pipeline text, query_hash text, score text, rerank_score text,
 		   promotion_state text, promotion_boost text, base_score text,
-		   user_id text, case_id text
+		   user_id text, case_id text, representation_id text, model_revision text
 		 )`,
-      [
-        JSON.stringify(
-          hits.map((h) => ({
-            chunk_id: h.id,
-            relative_path: h.relativePath ?? '',
-            gpu_cluster: h.gpuCluster != null ? String(h.gpuCluster) : null,
-            som_cluster: h.somCluster != null ? String(h.somCluster) : null,
-            pipeline,
-            query_hash: qHash,
-            score: String(h.score),
-            rerank_score: h.rerankScore != null ? String(h.rerankScore) : null,
-            promotion_state: h.promotionState ?? 'fresh',
-            promotion_boost: h.promotionBoost != null ? String(h.promotionBoost) : '1.0',
-            base_score: h.baseScore != null ? String(h.baseScore) : String(h.score),
-            user_id: opts.userId ?? null,
-            case_id: opts.caseId ?? null,
-          }))
-        ),
-      ]
-    )
-    .catch(() => {});
+			[payload]
+		);
+	})();
+	void write.catch(() => {});
 }
 
 /**
@@ -195,39 +242,42 @@ export function recordChunkHits(
  * Fire-and-forget. Embedding is stored async separately.
  */
 export function recordQueryLog(entry: QueryLogEntry): void {
-  pool
-    .query(
+  const write = (async () => {
+	const hasRepresentationColumns = await hasRepresentationAnalyticsColumns();
+	if (!hasRepresentationColumns && (entry.representationId || entry.modelRevision)) return;
+	const values = [
+	  analyticsUserId(entry.userId), entry.caseId ?? null, entry.query, entry.queryHash,
+	  entry.totalFound ?? 0, entry.searchTimeMs ?? null, entry.rerankTimeMs ?? null,
+	  entry.rerankL0Hit ?? false, entry.rerankL1Hits ?? 0, entry.rerankFreshScored ?? 0,
+	  entry.topChunkId ?? null, entry.topChunkScore ?? null, entry.topRerankScore ?? null,
+	  entry.dagEnabled ?? true, entry.dagStatus ?? null, entry.hybridSearch ?? false,
+	  JSON.stringify(entry.entityStatutes ?? []), JSON.stringify(entry.entityCases ?? []),
+	];
+	if (!hasRepresentationColumns) {
+	  await pool.query(
+	    `INSERT INTO rag_query_log
+	     (user_id, case_id, query, query_hash, total_found, search_time_ms, rerank_time_ms,
+	      rerank_l0_hit, rerank_l1_hits, rerank_fresh_scored, top_chunk_id, top_chunk_score,
+	      top_rerank_score, dag_enabled, dag_status, hybrid_search, entity_statutes, entity_cases)
+	     VALUES ($1::int, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+	             $14, $15, $16, $17::jsonb, $18::jsonb)`, values
+	  );
+	  return;
+	}
+	await pool.query(
       `INSERT INTO rag_query_log
 		   (user_id, case_id, query, query_hash, total_found, search_time_ms, rerank_time_ms,
 		    rerank_l0_hit, rerank_l1_hits, rerank_fresh_scored,
 		    top_chunk_id, top_chunk_score, top_rerank_score,
 		    dag_enabled, dag_status, hybrid_search,
-		    entity_statutes, entity_cases)
+		    entity_statutes, entity_cases, representation_id, model_revision)
 		 VALUES
-		   ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-		    $14, $15, $16, $17::jsonb, $18::jsonb)`,
-      [
-        entry.userId ?? null,
-        entry.caseId ?? null,
-        entry.query,
-        entry.queryHash,
-        entry.totalFound ?? 0,
-        entry.searchTimeMs ?? null,
-        entry.rerankTimeMs ?? null,
-        entry.rerankL0Hit ?? false,
-        entry.rerankL1Hits ?? 0,
-        entry.rerankFreshScored ?? 0,
-        entry.topChunkId ?? null,
-        entry.topChunkScore ?? null,
-        entry.topRerankScore ?? null,
-        entry.dagEnabled ?? true,
-        entry.dagStatus ?? null,
-        entry.hybridSearch ?? false,
-        JSON.stringify(entry.entityStatutes ?? []),
-        JSON.stringify(entry.entityCases ?? []),
-      ]
-    )
-    .catch(() => {});
+		   ($1::int, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+		    $14, $15, $16, $17::jsonb, $18::jsonb, $19, $20)`,
+	    [...values, entry.representationId ?? null, entry.modelRevision ?? null]
+	);
+	})();
+	void write.catch(() => {});
 }
 
 /**

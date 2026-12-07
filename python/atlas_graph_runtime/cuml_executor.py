@@ -43,6 +43,8 @@ class ClusterResultV1:
     n_clusters: int
     backend: str
     inertia: float | None = None
+    canonical_authority: bool = False
+    diagnostic_only: bool = True
 
 
 @dataclass(frozen=True)
@@ -50,6 +52,8 @@ class ManifoldResultV1:
     embedding: np.ndarray
     n_components: int
     backend: str
+    canonical_authority: bool = False
+    diagnostic_only: bool = True
 
 
 def is_cuml_available() -> bool:

@@ -51,6 +51,43 @@ describe('retrieveBM25 fallback admission', () => {
     expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves the executor raw FTS scores and truthful lane identity', async () => {
+    const observed = [8.4, 2.7, 1.2];
+    mockPgQuery.mockImplementation(async (query: string) => {
+      if (query === 'SELECT set_config(\'statement_timeout\', $1, true)') return { rows: [] };
+      if (query.includes('ts_rank(search_vector')) {
+        return {
+          rows: observed.map((score, index) => ({
+            id: `chunk-${index}`,
+            source_ref: `workspace:src/${index}.ts`,
+            metadata: {
+              packet_key: `packet-${index}`,
+              workspace_revision: 'workspace-revision-1',
+              source_revision: `sha256:${String(index + 1).repeat(64)}`,
+            },
+            summary: `summary-${index}`,
+            content: `content-${index}`,
+            score,
+          })),
+        };
+      }
+      return { rows: [] };
+    });
+
+    const candidates = await retrievePostgresFts('cache hit');
+
+    expect(candidates.map((candidate) => candidate.score)).toEqual(observed);
+    expect(candidates.map((candidate) => candidate.scoreSource)).toEqual([
+      'postgres_fts', 'postgres_fts', 'postgres_fts',
+    ]);
+    expect(candidates.map((candidate) => candidate.packetKey)).toEqual([
+      'packet-0', 'packet-1', 'packet-2',
+    ]);
+    expect(candidates.every((candidate) => candidate.scoreSource !== 'bm25')).toBe(true);
+    expect(mockPgQuery.mock.calls.some(([query]) => query === 'BEGIN READ ONLY')).toBe(true);
+    expect(mockPgQuery.mock.calls.some(([query]) => query === 'ROLLBACK')).toBe(true);
+  });
+
   it('propagates FTS execution errors and does not turn them into empty results', async () => {
     const decisions: unknown[] = [];
     mockPgQuery.mockImplementation(async (query: string) => {

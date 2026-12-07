@@ -1,8 +1,8 @@
 {
   "schema": "atlas.ast-backfill-receipt.v1",
-  "generatedAt": "2026-08-30T00:40:26.748Z",
+  "generatedAt": "2026-12-07T03:47:33.944Z",
   "mode": "DRY_RUN",
-  "limit": 100,
+  "limit": 1000,
   "status": "DRY_RUN_COMPLETE",
   "gates": {
     "AST_BF_01": {
@@ -14,7 +14,7 @@
         "current_user": "legal_admin",
         "current_schema": "public",
         "configured_search_path": "\"$user\", public",
-        "server_address": "172.18.0.9/32",
+        "server_address": "172.18.0.18/32",
         "server_port": 5432
       },
       "baselineReportPath": "docs/reports/live-source-lineage-table-audit.json",
@@ -28,7 +28,7 @@
         "configuredSearchPath": "\"$user\", public",
         "effectiveSearchPath": "{pg_catalog,public}",
         "serverVersion": "18.4 (Debian 18.4-1.pgdg12+1)",
-        "serverAddress": "172.18.0.9/32",
+        "serverAddress": "172.18.0.19/32",
         "serverPort": 5432,
         "relations": [
           {
@@ -102,7 +102,7 @@
             "selectable": true
           }
         ],
-        "fingerprintSha256": "00b2406e36705e721d9e00add05329494edd1beb5f33db579556610a161b1848"
+        "fingerprintSha256": "083bcb8339210159c91193beac752b989db6fc114dc83bce50cdcd423c681293"
       },
       "comparedFields": [
         "databaseName",
@@ -112,6 +112,15 @@
         "serverPort"
       ],
       "note": "Compares core identity fields against audit-live-source-lineage-tables.mjs's last report, not a full relation-set hash match (that hash is sensitive to which candidate tables that script happens to probe, which is not a meaningful equality condition for this gate)."
+    },
+    "AST_BF_01B": {
+      "name": "REPOSITORY_IDENTITY_PROVEN",
+      "proven": true,
+      "sourceAuthorityRepoId": "deeds-web-app",
+      "resolvedRepoId": "01a13137-1378-7df9-9968-53738dbf0e48",
+      "allowLegacyNilRepoId": false,
+      "matchedRows": 1,
+      "note": "Resolves canonical repository_id from public.atlas_repository_identity and refuses nil UUID unless --allow-legacy-nil-repo-id is set."
     },
     "AST_BF_02": {
       "name": "SOURCE_SCOPE_FROZEN",
@@ -140,7 +149,7 @@
       ],
       "tablePresent": true,
       "hasWorkspaceRevisionColumn": true,
-      "rowCount": 885,
+      "rowCount": 26014,
       "blockedReason": null,
       "note": "This is the current hard blocker (per DBCTX-01 correction entry, TABLE-AUDIT-02, and audit-atlas-migration-owners.mjs). The candidate JSONL's own source_revision/workspace_revision fields are synthetic placeholders (\"workspace:0\", 0) baked in at generation time, not derived from this table — they do not satisfy this gate."
     },
@@ -165,7 +174,7 @@
       "qualifiedNamePolicyRevision": "ast-source-ref-key.v1-whitespace-collapse",
       "casePolicy": "CASE_SENSITIVE_EXACT_PROVISIONAL",
       "status": "PROVISIONAL_PENDING_AST_ID_06_OPERATOR_FREEZE",
-      "repoId": "00000000-0000-0000-0000-000000000000",
+      "repoId": "01a13137-1378-7df9-9968-53738dbf0e48",
       "repoIdSource": "live atlas_ast_nodes.repo_id convention (nil UUID), confirmed via direct query 2026-08-26"
     },
     "AST_BF_06": {
@@ -179,9 +188,9 @@
         "candidate_key"
       ],
       "inScopeCandidateTotal": 35293,
-      "selectedCount": 100,
-      "requestedLimit": 100,
-      "selectionChecksum": "505deb2ded6bc6b02682284efe166d963c98911c0ba8e7eb097c2b8ba052f855"
+      "selectedCount": 1000,
+      "requestedLimit": 1000,
+      "selectionChecksum": "8acaa579eeb13b0135bb3da729d4a0a583925ea97fa171c522e09a52ec0f5ef6"
     },
     "AST_BF_07": {
       "name": "INSERT_ONLY_APPLY_PROVEN",
@@ -209,12 +218,14 @@
       "valkeyWrites": false
     }
   },
-  "databaseContextChecksum": "069c10376584dffdaf6ed2815b50ef8496c67cdb35c68ddf62efea878059b4b7",
+  "databaseContextChecksum": "fb9177d48d92e715529aa25426fed7acee5889b920b36ad97b2c003bc093bfb6",
+  "sourceAuthorityRepoId": "deeds-web-app",
+  "resolvedRepoId": "01a13137-1378-7df9-9968-53738dbf0e48",
   "sourceInventoryChecksum": "141e519366fa68affeb58f3cd085c6f3cf5ae472743e3e7c7ca42a0b54e365f7",
   "candidateArtifactChecksum": "c15de830fafefdcee2d3a6c38d9ef012f970f874d7df1ef8d653014156d6b463",
-  "selectionChecksum": "505deb2ded6bc6b02682284efe166d963c98911c0ba8e7eb097c2b8ba052f855",
+  "selectionChecksum": "8acaa579eeb13b0135bb3da729d4a0a583925ea97fa171c522e09a52ec0f5ef6",
   "counts": {
-    "selected": 100,
+    "selected": 1000,
     "inserted": 0,
     "alreadyPresent": 0,
     "rejected": 0,

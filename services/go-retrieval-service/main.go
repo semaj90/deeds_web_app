@@ -110,6 +110,7 @@ type config struct {
 	EG2EmbedModelRevision             string
 	EG2EmbedArtifactManifestSHA256    string
 	EG2QdrantCollection               string
+	EG2MRL512QdrantCollection         string
 	ServiceAuthToken                  string
 	GRPCBindHost                      string
 	GRPCPort                          string
@@ -170,7 +171,8 @@ func loadConfig() config {
 		EG2EmbedModelID:                   envOr("EG2_EMBED_MODEL_ID", ""),
 		EG2EmbedModelRevision:             envOr("EG2_EMBED_MODEL_REVISION", ""),
 		EG2EmbedArtifactManifestSHA256:    envOr("EG2_EMBED_ARTIFACT_MANIFEST_SHA256", ""),
-		EG2QdrantCollection:               envOr("EG2_QDRANT_COLLECTION", "codebase_chunks_768_eg2"),
+		EG2QdrantCollection:               envOr("EG2_QDRANT_COLLECTION", DefaultEG2Semantic768Turbo8Collection),
+		EG2MRL512QdrantCollection:         envOr("EG2_MRL512_QDRANT_COLLECTION", DefaultEG2MRL512Turbo8Collection),
 		ServiceAuthToken:                  strings.TrimSpace(os.Getenv("SERVICE_AUTH_TOKEN")),
 		GRPCBindHost:                      envOr("GRPC_BIND_HOST", "127.0.0.1"),
 		GRPCPort:                          envOr("GRPC_PORT", "50053"),
@@ -289,11 +291,11 @@ func isEmbeddingGemma2RepresentationID(id string) bool {
 
 var representationRegistry = map[string]representationEntry{
 	defaultRepresentationID: {dimension: 768, collection: collectionCodebase, queryEncoder: true},
-	"embeddinggemma2_768":   {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
-	eg2TRTRepresentationID:  {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: true},
+	"embeddinggemma2_768":   {dimension: 768, collection: DefaultEG2Semantic768Turbo8Collection, queryEncoder: true},
+	eg2TRTRepresentationID:  {dimension: 768, collection: DefaultEG2Semantic768Turbo8Collection, queryEncoder: true},
 	// Stored-row identity is recognized but intentionally not query-executable until its
 	// indexed input recipe and accepted row provenance are aligned with the query encoder.
-	eg2StoredRTXRepresentationID: {dimension: 768, collection: "codebase_chunks_768_eg2", queryEncoder: false},
+	eg2StoredRTXRepresentationID: {dimension: 768, collection: DefaultEG2Semantic768Turbo8Collection, queryEncoder: false},
 	"latent_256":                 {dimension: 256, collection: "codebase_chunks_latent256", queryEncoder: false},
 }
 
@@ -935,6 +937,115 @@ func buildCodebasePrefetchQueries(contentVec string, sigVec string, vec []float3
 
 func (s *retrievalServer) qdrantSearchCodebase(ctx context.Context, vec []float32, queryText string, kinds []string, pathPrefixes []string, extraFilters []*qdrantclient.Condition, limit int) ([]qdrantChunk, error) {
 	return s.qdrantSearchCodebaseWithCollection(ctx, s.cfg.QdrantCollection, vec, queryText, kinds, pathPrefixes, extraFilters, limit)
+}
+
+// qdrantSearchEG2Turbo8Codebase uses MRL512 only for bounded candidate
+// discovery, then scores those exact projection IDs with the full 768D EG2
+// vector. It does not add a second SearchRuntime vote and never falls back to
+// a different representation if either stage or its identity crosswalk fails.
+func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
+	ctx context.Context,
+	vec []float32,
+	kinds []string,
+	pathPrefixes []string,
+	extraFilters []*qdrantclient.Condition,
+	workspaceID string,
+	workspaceRevision string,
+	limit int,
+) ([]qdrantChunk, error) {
+	if limit <= 0 || limit > maxLimit {
+		return nil, fmt.Errorf("EG2_TURBO8_FINAL_LIMIT_INVALID")
+	}
+	filters := append([]*qdrantclient.Condition(nil), extraFilters...)
+	if len(kinds) > 0 {
+		should := make([]*qdrantclient.Condition, 0, len(kinds))
+		for _, kind := range kinds {
+			should = append(should, qdrantclient.NewMatch("kind", kind))
+		}
+		filters = append(filters, &qdrantclient.Condition{
+			ConditionOneOf: &qdrantclient.Condition_Filter{Filter: &qdrantclient.Filter{Should: should}},
+		})
+	}
+	prefilterLimit := uint64(limit * 3)
+	if prefilterLimit < 64 {
+		prefilterLimit = 64
+	}
+	if prefilterLimit > 200 {
+		prefilterLimit = 200
+	}
+	params := EG2Turbo8QueryParams{
+		MRL512CollectionName:  s.cfg.EG2MRL512QdrantCollection,
+		Semantic768Collection: s.cfg.EG2QdrantCollection,
+		Query768:              vec,
+		WorkspaceID:           workspaceID,
+		WorkspaceRevision:     workspaceRevision,
+		ExtraFilters:          filters,
+		PrefilterLimit:        prefilterLimit,
+		FinalLimit:            uint64(limit),
+	}
+	prefilterReq, err := BuildEG2Turbo8PrefilterQuery(params)
+	if err != nil {
+		return nil, err
+	}
+	prefiltered, err := s.qdrant.Query(ctx, prefilterReq)
+	if err != nil {
+		return nil, fmt.Errorf("EG2_TURBO8_MRL512_PREFILTER_FAILED: %w", err)
+	}
+	if len(prefiltered) == 0 {
+		return []qdrantChunk{}, nil
+	}
+	rescoreReq, err := BuildEG2Turbo8RescoreQuery(params, prefiltered)
+	if err != nil {
+		return nil, err
+	}
+	rescored, err := s.qdrant.Query(ctx, rescoreReq)
+	if err != nil {
+		return nil, fmt.Errorf("EG2_TURBO8_SEMANTIC768_RESCORE_FAILED: %w", err)
+	}
+	if err := ValidateEG2Turbo8Crosswalk(prefiltered, rescored, workspaceID, workspaceRevision); err != nil {
+		return nil, err
+	}
+	chunks := qdrantPointsToChunks(rescored, true)
+	projectionChunks := append([]qdrantChunk(nil), chunks...)
+	if _, err := s.hydrateCanonicalChunkLineage(ctx, chunks); err != nil {
+		return nil, fmt.Errorf("EG2_TURBO8_CANONICAL_LINEAGE_HYDRATION_FAILED: %w", err)
+	}
+	for i := range chunks {
+		if chunks[i].CanonicalLineageStatus != "QUALIFIED" {
+			continue
+		}
+		if err := validateEG2Turbo8HydratedProjection(projectionChunks[i], chunks[i]); err != nil {
+			chunks[i].CanonicalLineageStatus = "REVIEW_REQUIRED"
+			chunks[i].CanonicalLineageReason = "PROJECTION_CANONICAL_BINDING_MISMATCH"
+		}
+	}
+	if len(pathPrefixes) > 0 {
+		filtered := chunks[:0]
+		for _, chunk := range chunks {
+			for _, prefix := range pathPrefixes {
+				if strings.HasPrefix(chunk.FilePath, prefix) {
+					filtered = append(filtered, chunk)
+					break
+				}
+			}
+		}
+		chunks = filtered
+	}
+	return chunks, nil
+}
+
+func validateEG2Turbo8HydratedProjection(projected, canonical qdrantChunk) error {
+	if projected.ID == "" || projected.ID != canonical.ID || projected.ContentHash == "" ||
+		projected.ContentHash != canonical.ContentHash {
+		return fmt.Errorf("EG2_TURBO8_CANONICAL_CONTENT_BINDING_MISMATCH")
+	}
+	if projected.SourceRevision != "" && projected.SourceRevision != canonical.SourceRevision {
+		return fmt.Errorf("EG2_TURBO8_CANONICAL_SOURCE_REVISION_MISMATCH")
+	}
+	if projected.WorkspaceRevision != "" && projected.WorkspaceRevision != canonical.WorkspaceRevision {
+		return fmt.Errorf("EG2_TURBO8_CANONICAL_WORKSPACE_REVISION_MISMATCH")
+	}
+	return nil
 }
 
 func (s *retrievalServer) qdrantSearchCodebaseWithCollection(ctx context.Context, collectionName string, vec []float32, queryText string, kinds []string, pathPrefixes []string, extraFilters []*qdrantclient.Condition, limit int) ([]qdrantChunk, error) {
@@ -2457,7 +2568,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		limit = maxLimit
 	}
 
-	representationUsed, repEntry, representationFallbackReason := resolveRepresentation(req.RepresentationId)
+	representationUsed, _, representationFallbackReason := resolveRepresentation(req.RepresentationId)
 	if isEmbeddingGemma2RepresentationID(req.GetRepresentationId()) && representationFallbackReason != "" {
 		const failure = "EG2_QUERY_REPRESENTATION_UNAVAILABLE"
 		return &pb.CodebaseSearchResponse{
@@ -2493,15 +2604,17 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		extraFilters = append(extraFilters, sourceFilter)
 	}
 
-	targetCollection := s.cfg.QdrantCollection
+	var chunks []qdrantChunk
 	if isEG2 {
-		if strings.TrimSpace(s.cfg.EG2QdrantCollection) != "" {
-			targetCollection = s.cfg.EG2QdrantCollection
-		} else {
-			targetCollection = repEntry.collection
+		workspaceID, workspaceRevision := "", ""
+		if req.GetAtlasContext() != nil {
+			workspaceID = req.GetAtlasContext().GetWorkspaceId()
+			workspaceRevision = req.GetAtlasContext().GetWorkspaceRevision()
 		}
+		chunks, err = s.qdrantSearchEG2Turbo8Codebase(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, limit)
+	} else {
+		chunks, err = s.qdrantSearchCodebaseWithCollection(ctx, s.cfg.QdrantCollection, vec, req.GetQuery(), req.Kinds, req.PathPrefixes, extraFilters, limit)
 	}
-	chunks, err := s.qdrantSearchCodebaseWithCollection(ctx, targetCollection, vec, req.GetQuery(), req.Kinds, req.PathPrefixes, extraFilters, limit)
 	if err != nil {
 		slog.Warn("[retrieval] codebase search failed", "err", err)
 		return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed, RepresentationFallbackReason: representationFallbackReason, Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", "ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE", "")}, "ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE"
@@ -3250,6 +3363,16 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 	if chunks == nil {
 		chunks = []*pb.CodebaseChunk{}
 	}
+	traceCollection := s.cfg.QdrantCollection
+	traceVector := s.cfg.QdrantVectorName
+	traceBM25 := s.cfg.QdrantBM25BranchActive
+	if isEmbeddingGemma2RepresentationID(resp.GetRepresentationUsed()) {
+		traceCollection = s.cfg.EG2MRL512QdrantCollection + "->" + s.cfg.EG2QdrantCollection
+		traceVector = "content:512->content:768"
+		// Turbo8 EG2 collections have no BM25 vector. The lexical executor is
+		// separate and remains a separate SearchRuntime lane.
+		traceBM25 = false
+	}
 	json.NewEncoder(w).Encode(map[string]any{
 		"chunks":                         chunks,
 		"representation_used":            resp.GetRepresentationUsed(),
@@ -3260,7 +3383,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"request_id":                     body.RequestID,
 		"task_id":                        body.TaskID,
 		"total_ms":                       resp.GetTotalMs(),
-		"query_stage_trace":              buildCodebaseStageTrace(s.cfg.QdrantCollection, s.cfg.QdrantVectorName, len(resp.GetChunks()), s.cfg.QdrantBM25BranchActive),
+		"query_stage_trace":              buildCodebaseStageTrace(traceCollection, traceVector, len(resp.GetChunks()), traceBM25),
 		"error_code":                     errorCode,
 	})
 }
