@@ -35,6 +35,18 @@ try {
 
 const wheelPaths = wheelCandidates.map((file) => ({ file, present: existsSync(file) }));
 const installed = Boolean(importProbe?.importable || health?.ok);
+const repId = typeof health?.body?.representationId === 'string' ? health.body.representationId : null;
+const modelFamily = repId && repId.toLowerCase().includes('eg2') ? 'EG2' : (repId ? 'EG1_LEGACY' : 'UNKNOWN');
+const representationIdentity = {
+  representationId: repId,
+  modelFamily,
+  dim: Number.isFinite(health?.body?.dim) ? Number(health.body.dim) : null,
+  bits: Number.isFinite(health?.body?.bits) ? Number(health.body.bits) : null,
+  indexed: Number.isFinite(health?.body?.indexed) ? Number(health.body.indexed) : null,
+  collection: typeof health?.body?.collection === 'string' ? health.body.collection : null,
+  role: typeof health?.body?.role === 'string' ? health.body.role : null,
+  eg2Compatible: modelFamily === 'EG2',
+};
 const report = {
   schema: 'atlas.turbovec-runtime-receipt.v1',
   generatedAt: new Date().toISOString(),
@@ -43,6 +55,7 @@ const report = {
   importProbe,
   wheelPaths,
   health,
+  representationIdentity,
   executor: 'turbovec',
   role: 'semantic_prefilter_challenger',
   additionalSemanticVote: false,
@@ -51,4 +64,4 @@ const report = {
 };
 mkdirSync(dirname(reportPath), { recursive: true });
 writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-console.log(JSON.stringify({ status: report.status, endpoint, importable: Boolean(importProbe?.importable), healthy: Boolean(health?.ok), reportPath }, null, 2));
+console.log(JSON.stringify({ status: report.status, endpoint, importable: Boolean(importProbe?.importable), healthy: Boolean(health?.ok), representationIdentity, reportPath }, null, 2));

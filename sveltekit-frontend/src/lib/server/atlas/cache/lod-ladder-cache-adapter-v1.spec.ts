@@ -8,9 +8,12 @@ import {
 	writeLoDCacheEntryV1,
 	readLoDCacheEntryV1,
 	float16BytesToFloat32,
+	bindLoDCacheEntryToOrdinalMapV1,
+	verifyOrdinalBoundLoDCacheEntryV1,
 	type RedisLike,
 } from './lod-ladder-cache-adapter-v1.js';
 import { float32ToFloat16Bytes } from '../transport/feature-row-rpc-packet-v1.js';
+import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 
 describe('LoD Ladder Multi-Tier Compute Cache Adapter V1', () => {
 	const sampleQueryChecksum = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
@@ -304,6 +307,78 @@ describe('LoD Ladder Multi-Tier Compute Cache Adapter V1', () => {
 				// Non-fatal if container not bound in mock run
 				console.warn('Valkey live test bypassed:', err);
 			}
+		});
+	});
+
+	describe('4. CandidateOrdinalMapV1 Binding & SAFE_TO_PROJECT Gate', () => {
+		function makeOrdinalMap(candidateRevision: string) {
+			return materializeCandidateOrdinalMap({
+				candidateSnapshotRevision: candidateRevision,
+				workspaceRevision: 'ws-rev-lod-1',
+				producerRevision: 'ordinal-producer-r1',
+				candidates: [{
+					canonicalId: 'cand-ordinal-1',
+					packetKey: 'ace:packet:feature:lod-1',
+					sourceRef: 'src/lib/server/atlas/cache/lod-ladder-cache-adapter-v1.ts',
+					treeNodeId: null,
+					symbolVersionId: null,
+					workspaceRevision: 'ws-rev-lod-1',
+					sourceRevision: 'src-rev-1',
+					graphRevision: 'graph-rev-1',
+					semanticRevision: 'sem-rev-1',
+					degradedIdentity: false,
+					evidenceRefs: ['ev-1'],
+					representationBindings: [],
+				}],
+			});
+		}
+
+		it('binds and verifies an LoDCacheEntryV1 against CandidateOrdinalMapV1 when SAFE_TO_PROJECT', () => {
+			const entry = buildLoDCacheEntryV1({
+				tier: 8,
+				queryChecksum: sampleQueryChecksum,
+				candidateRevision: sampleRevision,
+				candidateIds: ['cand-ordinal-1'],
+				tensor: new Float32Array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]),
+			});
+			const ordinalMap = makeOrdinalMap(sampleRevision);
+			const binding = bindLoDCacheEntryToOrdinalMapV1({
+				entry,
+				ordinalMap,
+				workspaceAdmissionStatus: 'SAFE_TO_PROJECT',
+			});
+			expect(binding.candidateOrdinals).toEqual([0]);
+			expect(binding.ordinalMapChecksum).toBe(ordinalMap.ordinalMapChecksum);
+			expect(binding.canonicalAuthority).toBe(false);
+			expect(binding.writesPerformed).toBe(false);
+
+			const verified = verifyOrdinalBoundLoDCacheEntryV1({ entry, binding, ordinalMap });
+			expect(verified.candidateOrdinals).toEqual([0]);
+			expect(verified.entry.cacheKey).toBe(entry.cacheKey);
+		});
+
+		it('fails closed when workspaceAdmissionStatus is not SAFE_TO_PROJECT or candidateRevision mismatches', () => {
+			const entry = buildLoDCacheEntryV1({
+				tier: 8,
+				queryChecksum: sampleQueryChecksum,
+				candidateRevision: sampleRevision,
+				candidateIds: ['cand-ordinal-1'],
+				tensor: new Float32Array(10),
+			});
+			const ordinalMap = makeOrdinalMap(sampleRevision);
+
+			expect(() => bindLoDCacheEntryToOrdinalMapV1({
+				entry,
+				ordinalMap,
+				workspaceAdmissionStatus: 'BLOCKED_UNADMITTED',
+			})).toThrow('LOD_CACHE_WORKSPACE_ADMISSION_NOT_SAFE_TO_PROJECT');
+
+			const mismatchedMap = makeOrdinalMap('rev-other');
+			expect(() => bindLoDCacheEntryToOrdinalMapV1({
+				entry,
+				ordinalMap: mismatchedMap,
+				workspaceAdmissionStatus: 'SAFE_TO_PROJECT',
+			})).toThrow('LOD_CACHE_CANDIDATE_REVISION_MISMATCH');
 		});
 	});
 });

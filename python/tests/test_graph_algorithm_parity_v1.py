@@ -5,6 +5,7 @@ from pathlib import Path
 
 import networkx as nx
 import numpy as np
+import pytest
 
 from atlas_graph_runtime.graph_algorithm_parity_v1 import (
     verify_bfs_parity,
@@ -29,6 +30,39 @@ def test_topology_4d_l1_knn_deterministic() -> None:
     assert res["writes_performed"] is False
     assert [h["packet_key"] for h in res["hits"]] == ["pkt:a", "pkt:c"]
     assert res["hits"][0]["l1_distance_4d"] == 0.0
+
+
+def test_topology_4d_l1_knn_uses_stable_packet_key_ties_and_empty_result() -> None:
+    tied = topology_4d_l1_knn(
+        [0.0, 0.0, 0.0, 0.0],
+        np.asarray([[1.0, 0.0, 0.0, 0.0], [-1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
+        ["pkt:z", "pkt:a"],
+        top_k=2,
+    )
+    assert [hit["packet_key"] for hit in tied["hits"]] == ["pkt:a", "pkt:z"]
+    assert [hit["rank"] for hit in tied["hits"]] == [1, 2]
+    assert tied["canonical_authority"] is False
+    assert tied["writes_performed"] is False
+
+    empty = topology_4d_l1_knn([0.0] * 4, np.empty((0, 4), dtype=np.float32), [], top_k=3)
+    assert empty["hits"] == []
+    assert empty["canonical_authority"] is False
+    assert empty["writes_performed"] is False
+
+
+def test_topology_4d_l1_knn_rejects_invalid_shapes_nonfinite_inputs_and_k() -> None:
+    with pytest.raises(ValueError, match="top_k must be between"):
+        topology_4d_l1_knn([0.0] * 4, np.zeros((1, 4)), ["pkt:a"], top_k=0)
+    with pytest.raises(ValueError, match="top_k must be between"):
+        topology_4d_l1_knn([0.0] * 4, np.zeros((1, 4)), ["pkt:a"], top_k=51)
+    with pytest.raises(ValueError, match="query_coords must have shape"):
+        topology_4d_l1_knn([0.0] * 3, np.zeros((1, 4)), ["pkt:a"])
+    with pytest.raises(ValueError, match="corpus_coords must have shape"):
+        topology_4d_l1_knn([0.0] * 4, np.zeros((1, 3)), ["pkt:a"])
+    with pytest.raises(ValueError, match="packet_keys length"):
+        topology_4d_l1_knn([0.0] * 4, np.zeros((1, 4)), [])
+    with pytest.raises(ValueError, match="NON_FINITE_4D_TOPOLOGY_INPUT"):
+        topology_4d_l1_knn([np.nan, 0.0, 0.0, 0.0], np.zeros((1, 4)), ["pkt:a"])
 
 
 def test_networkx_parity_and_receipts(tmp_path: Path) -> None:

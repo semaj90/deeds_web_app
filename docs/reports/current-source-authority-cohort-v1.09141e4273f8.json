@@ -1,0 +1,661 @@
+{
+  "schema": "atlas.current-source-authority-cohort.v1",
+  "status": "CURRENT_SOURCE_AUTHORITY_BLOCKED",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "workspaceRevision": "sha256:72dc08546f071ccea5f6e35b9b9789552ea4e798a447e7b9579221a502a9a4be",
+  "sourceCount": 32910,
+  "sourceSelectionChecksum": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "snapshotSelectionChecksum": "sha256:e9b8b694601999df2bfab8df2a5dc957d4cfb63e7679251ae18fb0e0e0f429fa",
+  "membershipSetChecksum": "sha256:16bb50917b5a5703693fc4e23d3e6501b7f7608ee747733fcd98e11c3b881f9b",
+  "snapshotMembershipSetChecksum": "sha256:f03ef55c0dfe53250d85ea80aa8618460b47682ba421b54524e7d687ff9c051f",
+  "counts": {
+    "qualified": 0,
+    "missingRevision": 0,
+    "revisionMismatch": 0,
+    "namespaceAmbiguous": 0,
+    "notInAdmittedCohort": 32910
+  },
+  "proof": {
+    "workspaceAuthorityProven": true,
+    "selectedCohortBoundToSnapshot": true,
+    "exactMembershipProven": false,
+    "sourceIdentityProven": true,
+    "sourceRevisionProven": true,
+    "sourceSelectionChecksumProven": false,
+    "independentChecksumParityProven": true
+  },
+  "registryCoverage": {
+    "exact": 0,
+    "absent": 0,
+    "mismatch": 0
+  },
+  "stableFileIdentityClaimed": false,
+  "role": "S01_07_COHORT_PROOF",
+  "classificationCounts": {
+    "QUALIFIED": 0,
+    "MISSING_REVISION": 0,
+    "REVISION_MISMATCH": 0,
+    "NAMESPACE_AMBIGUOUS": 0,
+    "NOT_IN_ADMITTED_COHORT": 32910
+  },
+  "independentSourceSelectionChecksum": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "sealedCohort": {
+    "question": "What exact source cohort was admitted/sealed?",
+    "admitted": 32910,
+    "qualified": 0,
+    "blockers": 5,
+    "qualification": "SEALED_AUTHORITY_QUALIFIED"
+  },
+  "liveWorkingTreeDrift": {
+    "question": "Does today's working tree still match that sealed cohort?",
+    "state": "NO_DRIFT",
+    "admitted": 0,
+    "liveExactMatch": 0,
+    "changedSinceSeal": 0,
+    "excludedNestedRepository": 0,
+    "unavailable": 0,
+    "notObserved": 0,
+    "driftCount": 0,
+    "plannerRowsOutsideCohort": 25542,
+    "plannerLabelCounts": {
+      "EXACT_CURRENT_BINDING": 22474,
+      "CURRENT_BINDING_MISMATCH": 1967,
+      "EXCLUDED_SUBMODULE": 1086,
+      "SOURCE_UNAVAILABLE": 15
+    },
+    "affectsAuthorityProof": false,
+    "mustBeRespectedByFutureLiveCanary": true,
+    "drifted": [],
+    "observation": {
+      "file": "docs/reports/current-source-authority-repair-plan-v1.json",
+      "generatedAt": "2026-10-16T19:53:20.797Z",
+      "status": "REPAIR_PLAN_PARTIAL_EXACT_BLOCKED",
+      "ownerRunId": "74d50c86-8194-45ea-8c3d-61aab737ef83",
+      "ownerRunIsCohortExecution": false,
+      "currentWorkspaceRevision": "sha256:80e3b8ad6e6ed24d263ab9aeeefcc44461048e7771f6e88da167b7d0d7ffb80e",
+      "plannerCounts": {
+        "EXACT_CURRENT_BINDING": 22474,
+        "CURRENT_BINDING_MISMATCH": 1967,
+        "EXCLUDED_SUBMODULE": 1086,
+        "SOURCE_UNAVAILABLE": 15
+      }
+    },
+    "note": "Planner labels are preserved verbatim in plannerLabelCounts. The drift census reflects the working tree at the planner report generatedAt, not now; re-run the planner for a fresh reading."
+  },
+  "existingPlannerClassifications": {
+    "EXACT_CURRENT_BINDING": 22474,
+    "CURRENT_BINDING_MISMATCH": 1967,
+    "EXCLUDED_SUBMODULE": 1086,
+    "SOURCE_UNAVAILABLE": 15
+  },
+  "generatedAt": "2026-12-07T05:33:29.495Z",
+  "blockers": [
+    "OWNER_EXECUTION_NOT_UNIQUE:0",
+    "OWNER_EXECUTION_LEGACY_AUTHORITY_DISAGREE",
+    "PROOF_FLAG_FALSE:exactMembershipProven",
+    "PROOF_FLAG_FALSE:sourceSelectionChecksumProven",
+    "NON_QUALIFIED_SOURCES:32910"
+  ],
+  "owners": {
+    "admissionReceipt": {
+      "file": "docs/reports/workspace-revision-tournament-admission-v1.json",
+      "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
+      "authority": true,
+      "sourceCount": 32910
+    },
+    "admissionChecksumSemantics": "The admission field `sourceSelectionChecksum` hashes the SORTED IDENTITY KEYS ONLY (membership set = snapshot.sourceMembershipChecksum). It is NOT the content-bearing GraphifyInputIdentityV1 sourceSelectionChecksumV1 reported above; the two are different quantities that share a name.",
+    "snapshotManifest": {
+      "file": "docs/reports/workspace-source-snapshots/349fdf29eec115635506ebedaec357b64ab7a8e0a37f4868de0db8fad1510183.json",
+      "digest": "sha256:953fa6bc1300a2d4b54d75435fb68c69b765ccde095fe8b5a4f96b807698c6a7",
+      "status": "CAPTURE_VERIFIED_REQUIRES_PROCESSING_READBACK",
+      "snapshotRevision": "sha256:349fdf29eec115635506ebedaec357b64ab7a8e0a37f4868de0db8fad1510183",
+      "selfDigestValid": true,
+      "workspaceRevisionClaimedBySnapshot": null,
+      "violations": 0
+    },
+    "admissionPreflight": {
+      "file": "C:/Users/james/Videos/deeds-web-app/.tmp/atlas/reports/workspace-revision-tournament-source-authority-current-v1.json",
+      "status": "CANDIDATE_READY_FOR_EXPLICIT_TOURNAMENT_ADMISSION",
+      "workspaceRevisionCandidate": "sha256:72dc08546f071ccea5f6e35b9b9789552ea4e798a447e7b9579221a502a9a4be",
+      "snapshotRevision": "sha256:349fdf29eec115635506ebedaec357b64ab7a8e0a37f4868de0db8fad1510183"
+    },
+    "workspaceRevisionDerivationRecomputed": false,
+    "graphifyExecution": {
+      "executionId": null,
+      "ownerAgreesWithAuthorityShadow": false,
+      "authorityState": null,
+      "parityStatus": "NO_SELECTION",
+      "runtimeOwner": "LEGACY_CANONICAL_AUTHORITY"
+    },
+    "registry": {
+      "table": "atlas_workspace_source_bindings",
+      "bindingRowsForRevision": 0,
+      "registryRepoIds": [],
+      "membershipRepoIds": [],
+      "repoIdMapAssumed": {},
+      "rootRepositoryMembers": 0,
+      "note": "Registry uses a different repo namespace than Graphify. The map is an assumption, supported (not proven) by exact binding count vs root member count."
+    }
+  },
+  "independentRecomputation": {
+    "selectionChecksum": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "matchesHelper": true,
+    "membershipSetChecksum": "sha256:16bb50917b5a5703693fc4e23d3e6501b7f7608ee747733fcd98e11c3b881f9b",
+    "membershipSetMatchesAdmission": true,
+    "snapshotMembershipSetChecksum": "sha256:f03ef55c0dfe53250d85ea80aa8618460b47682ba421b54524e7d687ff9c051f",
+    "snapshotMembershipSetMatchesManifest": true
+  },
+  "blockerCensus": {
+    "reasonCounts": {
+      "SNAPSHOT_ONLY": 32910
+    },
+    "byRepository": {
+      "repo:claude-mem": {
+        "sources": 761,
+        "registryExact": 0,
+        "registryAbsent": 761,
+        "registryMismatch": 0
+      },
+      "repo:granite-docling-258M": {
+        "sources": 10,
+        "registryExact": 0,
+        "registryAbsent": 10,
+        "registryMismatch": 0
+      },
+      "repo:mcp-server-mcp": {
+        "sources": 188,
+        "registryExact": 0,
+        "registryAbsent": 188,
+        "registryMismatch": 0
+      },
+      "repo:root": {
+        "sources": 31837,
+        "registryExact": 0,
+        "registryAbsent": 31837,
+        "registryMismatch": 0
+      },
+      "repo:sites/parent-atlas-gateboard": {
+        "sources": 21,
+        "registryExact": 0,
+        "registryAbsent": 21,
+        "registryMismatch": 0
+      },
+      "repo:turbovec": {
+        "sources": 93,
+        "registryExact": 0,
+        "registryAbsent": 93,
+        "registryMismatch": 0
+      }
+    },
+    "registryCoverage": {
+      "exact": 0,
+      "absent": 0,
+      "mismatch": 0
+    },
+    "nonQualifiedSample": [
+      {
+        "sourceIdentityKey": "repo:claude-mem:.agent/rules/claude-mem-context.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.agents/plugins/marketplace.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.claude-plugin/marketplace.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.claude-plugin/plugin.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.claude/commands/anti-pattern-czar.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.claude/plans/animated-installer.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.claude/reports/test-audit-2026-01-05.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.claude/settings.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.codex-plugin/plugin.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.github/FUNDING.yml",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.github/ISSUE_TEMPLATE/bug_report.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.github/ISSUE_TEMPLATE/feature_request.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.github/copilot-instructions.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.markdownlint.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.plan/issue-2341-reliability-slice.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.plan/npx-distribution.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.plan/subagent-summary-disable-and-labeling.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.translation-cache.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:.windsurf/rules/claude-mem-context.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:CHANGELOG.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:CLAUDE.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:README.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:SECURITY.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:WARP.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:bunfig.toml",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/CONTEXT-INJECTION.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/INTEGRATION.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/PARITY.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/QUICKSTART.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/README.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/REVIEW.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/STANDALONE-SETUP.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/cursorrules-template.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:cursor-hooks/hooks.json",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker-compose.e2e.yml",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker-compose.yml",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker/claude-mem/README.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker/claude-mem/build.sh",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker/claude-mem/entrypoint.sh",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker/claude-mem/run.sh",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docker/e2e/server-beta-e2e.mjs",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/SESSION_ID_ARCHITECTURE.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/adapters.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/anti-pattern-cleanup-plan.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/api.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/architecture-overview.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/bug-fixes/windows-spaces-issue.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/context/agent-sdk-v2-examples.ts",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/context/agent-sdk-v2-preview.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      },
+      {
+        "sourceIdentityKey": "repo:claude-mem:docs/context/cursor-hooks-reference.md",
+        "cls": "NOT_IN_ADMITTED_COHORT",
+        "reasons": [
+          "SNAPSHOT_ONLY"
+        ],
+        "membershipState": "SNAPSHOT_ONLY",
+        "registryBinding": "ABSENT"
+      }
+    ]
+  },
+  "safety": {
+    "databaseWrites": 0,
+    "graphifyRun": false,
+    "inputIdentityBackfill": false,
+    "readerCutover": false,
+    "vectorWrites": 0,
+    "graphWrites": 0,
+    "cacheWrites": 0,
+    "acePromotion": false,
+    "cagraPromotion": false,
+    "transaction": "REPEATABLE READ READ ONLY, ROLLBACK"
+  },
+  "receiptChecksum": "sha256:09141e4273f8b58ae4ef5079ad66923c6bd34af492b2143278397f0b3c0415d7"
+}

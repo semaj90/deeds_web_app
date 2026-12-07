@@ -1,5 +1,17 @@
 ## Context
 
+### Current runtime reconciliation (2026-12-06)
+
+The current deployed service owner is `services/atlas-gpu-8098/app.py`. Its live
+`/v1/runtime/source-attestation` hashes match the checked-in app and imported runtime
+modules. The live API exposes `/v1/tile-artifact/exact-scan` and
+`/v1/tile-artifact/cuvs-exact-scan`; it does not expose the legacy
+`/v1/capabilities` or `/v1/knn/exact` routes described below. The 16-row Arrow tile
+fixture has a readback receipt, but no admitted workspace revision, and no exact
+search request was run because the active GPU lease belongs to the EG2 worker and
+`:8090/slots` is unreachable. The historical notes below describe the August design
+and research state, not current execution proof.
+
 This session (2026-08-09) proved live, in `parent-atlas-graph-analysis-contract`:
 - **Patch C** — a PageRank adapter wrapping `neo4j-gds-client.ts::runPageRankClient`,
   the only one of 5 competing PageRank implementations in this repo with a runtime
@@ -19,10 +31,10 @@ This session (2026-08-09) proved live, in `parent-atlas-graph-analysis-contract`
 - `leiden`, `cheirank`, `kcore`, `betweenness` remain honest `runSkippedAnalysis(...)`
   stubs with specific reasons, not silently absent.
 
-Separately, `parent-atlas-gpu-sidecar-patch-tournament` already runtime-proved a real
-GPU sidecar: `python/atlas_rapids_sidecar.py` (port 8098) — `GET /health`,
-`GET /v1/capabilities` (reports `knn.exact` and `knn.cagra` capabilities separately),
-`POST /v1/knn/exact` using cuVS `brute_force.search()`, with fail-closed guards
+Historical August evidence for `parent-atlas-gpu-sidecar-patch-tournament` described
+`python/atlas_rapids_sidecar.py` (port 8098), `GET /health`,
+`GET /v1/capabilities`, and `POST /v1/knn/exact` using cuVS `brute_force.search()`,
+with fail-closed guards
 (`DIMENSION_MISMATCH`, `MISSING_PACKET_IDENTITY`, `MISSING_REVISION_IDENTITY`,
 `DUPLICATE_CORPUS_IDENTITY`, `INVALID_TOPK`, `CORPUS_TOO_LARGE`, `EMPTY_CORPUS`,
 `INSUFFICIENT_GPU_MEMORY`, `DEADLINE_EXPIRED`, `CUVS_UNAVAILABLE`) and a TypeScript
@@ -57,9 +69,9 @@ surface, which was previously named but not specified.
   SOM/manifold/custom-CUDA-tiling, so the latter are built as substrate consumers.
 
 **Non-Goals:**
-- No new standalone GPU service. Every new endpoint is added to the existing
-  `atlas_rapids_sidecar.py` (port 8098) — coordinate with
-  `parent-atlas-gpu-sidecar-patch-tournament`, don't fork it.
+- No new standalone GPU service. Add any approved endpoint to the existing
+  `services/atlas-gpu-8098/app.py` and its current shared owners — do not treat the
+  legacy `python/atlas_rapids_sidecar.py` as the deployed API or fork another service.
 - No custom CUDA kernels for BFS/SSSP/k-core/betweenness/KMeans/PCA — cuGraph and
   cuVS already implement all of these; building bespoke CUDA for any of them before
   exhausting the library API repeats this session's 5-PageRank-implementations
@@ -122,11 +134,12 @@ used as semantic dimensions or silently folded into CAGRA, cuVS, or cuGraph
 identities. The promotion order is: logical matrix contract, CPU reference,
 GPU physical layout, output parity, then performance receipt.
 
-**API surface** (fetched live from `docs.rapids.ai/api/cuvs/stable/python_api/`,
-2026-08-09):
+**cuVS API research** (fetched from `docs.rapids.ai/api/cuvs/stable/python_api/`,
+2026-08-09; library API reference, not current route proof):
 - Exact KNN: `brute_force.build()` / `brute_force.search()` / `brute_force.Index`
-  (`save()`/`load()`) — **already the implementation behind the live
-  `POST /v1/knn/exact` endpoint**, no change needed there.
+  (`save()`/`load()`). The current service route is
+  `POST /v1/tile-artifact/cuvs-exact-scan`, not the historical
+  `POST /v1/knn/exact`; a live route invocation and GPU receipt remain open.
 - CAGRA (approximate ANN): `cagra.IndexParams` / `cagra.SearchParams` /
   `cagra.build()` / `cagra.search()` / `cagra.Index` (`save()`/`load()`/`extend()`) —
   capability already discovered (`knn.cagra`) but no live endpoint; this design's
@@ -209,12 +222,13 @@ tool is not).
 
 ## Risks / Trade-offs
 
-- **[Risk]** cuGraph/cuVS require CUDA + RAPIDS environment parity with the already-
-  frozen `atlas-rapids-cu13` environment (`parent-atlas-gpu-sidecar-patch-tournament`
-  Part A) — a version mismatch here breaks the existing exact-KNN endpoint too.
-  → **Mitigation**: extend the existing sidecar process/environment, never a second
-  one; any new endpoint must pass the same live health/capability checks before
-  merging.
+- **[Risk]** cuGraph/cuVS require CUDA + RAPIDS parity with the deployed
+  `atlas-gpu-8098` image; historical `atlas-rapids-cu13` environment notes do not
+  prove the current container's runtime behavior. A version mismatch can break the
+  existing tile exact-search routes.
+  → **Mitigation**: extend the attested `services/atlas-gpu-8098` process, never a
+  second one; require source attestation, route inspection, a current residency lease,
+  idle-slot evidence, and a live execution receipt before claiming runtime proof.
 - **[Risk]** Running cuGraph BFS/SSSP colocated with cuVS KNN in one sidecar process
   risks one algorithm's GPU memory pressure starving the other.
   → **Mitigation**: reuse the existing `ATLAS_RAPIDS_KNN_MIN_FREE_GPU_MB`-style
@@ -242,9 +256,10 @@ nothing existing depends on them yet.
 
 ## Open Questions
 
-- Does `atlas_rapids_sidecar.py`'s process model support colocating cuGraph
-  Graph-object construction with the existing cuVS index build/search without a
-  restart between calls? Needs a live check before Gate-adjacent work assumes it.
+- Does the deployed `atlas-gpu-8098` process support concurrent cuGraph operations
+  and CuVS tile exact-search within one validated residency budget? Route presence
+  and source attestation do not establish safe concurrent execution; answer only from
+  a lease-qualified runtime replay.
 - Should `TEST_IMPACT`'s `atlas_test_v1` projection be a genuinely separate GDS/cuGraph
   projection, or a filtered view over `atlas_execution_v1` plus `TEST_COVERS_FILE`?
   Affects whether it needs its own `ensureProjectionClient()` call or can reuse an

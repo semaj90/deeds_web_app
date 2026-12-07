@@ -91,6 +91,22 @@ describe('ACE Packet I/O Boundary', () => {
     expect(encoded.byteLength).toBe(16);
   });
 
+  it('uses explicit little-endian bytes and rejects truncated or nonfinite float payloads', () => {
+    expect([...encodeFP16([1])]).toEqual([0x00, 0x3c]);
+    expect([...encodeFP32([1])]).toEqual([0x00, 0x00, 0x80, 0x3f]);
+    expect(() => decodeFP16(new Uint8Array(3))).toThrow('FP16_BYTE_LENGTH_MISALIGNED');
+    expect(() => decodeFP32(new Uint8Array(5))).toThrow('FP32_BYTE_LENGTH_MISALIGNED');
+    expect(() => encodeFP16([Number.NaN])).toThrow('FP16_VALUE_NONFINITE_AT_INDEX_0');
+    expect(() => encodeFP16([1e20])).toThrow('FP16_VALUE_OUT_OF_RANGE_AT_INDEX_0');
+    expect(() => encodeFP32([Number.POSITIVE_INFINITY])).toThrow('FP32_VALUE_NONFINITE_AT_INDEX_0');
+
+    const nonfiniteFp16 = new Uint8Array([0x00, 0x7e]);
+    expect(() => decodeFP16(nonfiniteFp16)).toThrow('FP16_VALUE_NONFINITE_AT_INDEX_0');
+    const nonfiniteFp32 = new Uint8Array(4);
+    new DataView(nonfiniteFp32.buffer).setFloat32(0, Number.NaN, true);
+    expect(() => decodeFP32(nonfiniteFp32)).toThrow('FP32_VALUE_NONFINITE_AT_INDEX_0');
+  });
+
   // ── Test 4: Full Packet Round-Trip ────────────────────────────────────
 
   it('decoded packet matches canonical envelope shape', () => {

@@ -2,6 +2,13 @@
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
     {
+      "file": "manual/20261206_search_analytics_eg2_isolation_v1.sql",
+      "status": "active_candidate",
+      "reason": "Adds nullable representation_id/model_revision columns and matching representation indexes to search analytics tables. Historical representation remains unqualified; not applied to live PG18.",
+      "appliedBy": "not-applied",
+      "requiresJournalEntry": false
+    },
+    {
       "file": "0048_query_cache_metrics.sql",
       "status": "applied",
       "reason": "Creates query_cache_metrics + composite index (cache_namespace, cache_hit_source, last_accessed DESC)",

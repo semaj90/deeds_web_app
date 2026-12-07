@@ -32,6 +32,10 @@ const args = new Map(process.argv.slice(2).map((arg) => {
 }));
 const MODE = args.has('apply-bounded') ? 'APPLY_BOUNDED' : args.has('replay') ? 'REPLAY' : 'DRY_RUN';
 const LIMIT = Math.max(1, Math.min(5000, Number(args.get('limit') ?? 1000)));
+const SOURCE_AUTHORITY_REPO_ID = String(args.get('source-authority-repo-id') ?? 'deeds-web-app').trim();
+const EXPLICIT_REPO_ID = args.has('repo-id') ? String(args.get('repo-id')).trim() : null;
+const ALLOW_LEGACY_NIL_REPO_ID = args.has('allow-legacy-nil-repo-id');
+const NIL_REPO_ID = '00000000-0000-0000-0000-000000000000';
 
 const BASELINE_FINGERPRINT_REPORT = path.join(REPO_ROOT, 'docs/reports/live-source-lineage-table-audit.json');
 const SCOPE_REPORT = path.join(REPO_ROOT, 'docs/reports/graphify-ast-scope-active-app-v1.json');
@@ -48,9 +52,8 @@ const IDENTITY_POLICY = {
   casePolicy: 'CASE_SENSITIVE_EXACT_PROVISIONAL',
   status: 'PROVISIONAL_PENDING_AST_ID_06_OPERATOR_FREEZE',
 };
-// Live-table convention confirmed via `SELECT repo_id, count(*) FROM atlas_ast_nodes
-// GROUP BY repo_id` (2026-08-26): all 11,067 rows use the nil UUID, not a slug string.
-const REPO_ID = '00000000-0000-0000-0000-000000000000';
+// Resolved from public.atlas_repository_identity at runtime (never default to nil UUID).
+let resolvedRepoId = null;
 
 const VALID_STORAGE_KINDS = new Set([
   'file', 'module', 'class', 'interface', 'type', 'function', 'method',
@@ -76,6 +79,8 @@ const receipt = {
   status: 'UNKNOWN',
   gates: {},
   databaseContextChecksum: null,
+  sourceAuthorityRepoId: SOURCE_AUTHORITY_REPO_ID,
+  resolvedRepoId: null,
   sourceInventoryChecksum: null,
   candidateArtifactChecksum: null,
   selectionChecksum: null,
@@ -138,6 +143,27 @@ try {
       'candidate tables that script happens to probe, which is not a meaningful equality ' +
       'condition for this gate).',
   });
+
+  // ---- AST_BF_01B REPOSITORY_IDENTITY_PROVEN ----
+  const repoRows = EXPLICIT_REPO_ID
+    ? [{ repository_id: EXPLICIT_REPO_ID, source_authority_repo_id: SOURCE_AUTHORITY_REPO_ID }]
+    : (await pool.query(
+      `SELECT repository_id::text AS repository_id, source_authority_repo_id
+         FROM public.atlas_repository_identity
+        WHERE source_authority_repo_id = $1`,
+      [SOURCE_AUTHORITY_REPO_ID],
+    )).rows;
+  resolvedRepoId = repoRows.length === 1 ? repoRows[0].repository_id : null;
+  const repoIdValid = Boolean(resolvedRepoId) && (ALLOW_LEGACY_NIL_REPO_ID || resolvedRepoId !== NIL_REPO_ID);
+  receipt.resolvedRepoId = resolvedRepoId;
+  const bf01b = gate('AST_BF_01B', 'REPOSITORY_IDENTITY_PROVEN', repoIdValid, {
+    sourceAuthorityRepoId: SOURCE_AUTHORITY_REPO_ID,
+    resolvedRepoId,
+    allowLegacyNilRepoId: ALLOW_LEGACY_NIL_REPO_ID,
+    matchedRows: repoRows.length,
+    note: 'Resolves canonical repository_id from public.atlas_repository_identity and refuses nil UUID unless --allow-legacy-nil-repo-id is set.',
+  });
+  if (!bf01b) allGatesForApplyPass = false;
   allGatesForApplyPass &&= bf01;
 
   // ---- AST_BF_02 SOURCE_SCOPE_FROZEN ----
@@ -221,7 +247,7 @@ try {
   // ---- AST_BF_05 IDENTITY_POLICY_PROVEN ----
   const bf05 = gate('AST_BF_05', 'IDENTITY_POLICY_PROVEN', true, {
     ...IDENTITY_POLICY,
-    repoId: REPO_ID,
+    repoId: resolvedRepoId,
     repoIdSource: 'live atlas_ast_nodes.repo_id convention (nil UUID), confirmed via direct query 2026-08-26',
   });
   allGatesForApplyPass &&= bf05;
@@ -298,8 +324,8 @@ try {
         let inserted = 0, alreadyPresent = 0, rejected = 0;
         const insertedIds = [];
         for (const c of selection) {
-          const tid = treeNodeId(REPO_ID, c.normalizedSourceRef, 'typescript', c.nodeKind, c.qualifiedName, null, '');
-          const sk = structuralKey(REPO_ID, c.normalizedSourceRef, c.nodeKind, c.qualifiedName);
+          const tid = treeNodeId(resolvedRepoId, c.normalizedSourceRef, 'typescript', c.nodeKind, c.qualifiedName, null, '');
+          const sk = structuralKey(resolvedRepoId, c.normalizedSourceRef, c.nodeKind, c.qualifiedName);
           const res = await client.query(
             `INSERT INTO atlas_ast_nodes
               (tree_node_id, structural_key, repo_id, relative_path, node_kind, qualified_symbol,
@@ -307,7 +333,7 @@ try {
                source_ref_key)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
              ON CONFLICT DO NOTHING RETURNING tree_node_id`,
-            [tid, sk, REPO_ID, c.normalizedSourceRef, c.nodeKind, c.qualifiedName,
+            [tid, sk, resolvedRepoId, c.normalizedSourceRef, c.nodeKind, c.qualifiedName,
               c.byteStart, c.byteEnd, tid, tid, 'ast-grep', 'UNKNOWN', c.refKey],
           );
           if (res.rowCount > 0) { inserted++; insertedIds.push(tid); } else { alreadyPresent++; }

@@ -1,8 +1,8 @@
 /**
  * Go Search Service Bridge — gRPC/JSON-RPC integration
  *
- * Wraps the Go legal search microservice (:8096 HTTP or :50055 gRPC)
- * providing parallel index retrieval with RRF fusion.
+ * Wraps the unified Go Retrieval service (:8100 HTTP / :50053 gRPC)
+ * providing parallel index retrieval (SearchRuntime remains single fusion owner).
  *
  * Routes:
  * - HTTP  POST /search (faster, default)
@@ -106,8 +106,7 @@ export interface GoCitationResponse {
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
-// Use the unified go-retrieval HTTP endpoint (supports both search and codeintel)
-// Falls back to dedicated search service on :8096 if needed
+// Use the unified go-retrieval HTTP endpoint (:8100 HTTP / :50053 gRPC; :8096 is retired)
 const GO_SEARCH_HTTP_URL = ENV.GO_RETRIEVAL_HTTP_URL || ENV.RETRIEVAL_HTTP_URL || 'http://127.0.0.1:8100';
 const GO_SEARCH_TIMEOUT_MS = 30_000;
 

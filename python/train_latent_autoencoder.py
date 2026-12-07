@@ -98,6 +98,133 @@ def blocked_training_report(
     return report
 
 
+def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]:
+    """Read-only PG18 + pgvector + LangChain SQLDatabase readiness probe for ae:train."""
+    import importlib.util
+
+    langchain_sql_db_available = importlib.util.find_spec("langchain_community") is not None
+    if not database_url:
+        return False, {
+            "schema": "atlas.ae-db-inspect.v1",
+            "status": "UNCONFIGURED",
+            "error": "DATABASE_URL_NOT_SET",
+            "langchainSqlDatabaseAvailable": langchain_sql_db_available,
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+        }
+
+    import psycopg2
+    import psycopg2.extras
+
+    conn = None
+    try:
+        conn = psycopg2.connect(database_url)
+        conn.set_session(readonly=True, autocommit=True)
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SHOW server_version")
+            pg_version = cur.fetchone()["server_version"]
+            cur.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
+            vec_row = cur.fetchone()
+            pgvector_version = vec_row["extversion"] if vec_row else None
+
+            cur.execute(
+                """
+                SELECT
+                  COUNT(*)::bigint AS total_rows,
+                  COUNT(*) FILTER (WHERE content_embedding_768 IS NOT NULL)::bigint AS semantic_768_rows,
+                  COUNT(*) FILTER (WHERE source_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_source_rev_rows,
+                  COUNT(*) FILTER (WHERE workspace_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_workspace_rev_rows,
+                  COUNT(*) FILTER (
+                    WHERE content_embedding_768 IS NOT NULL
+                      AND source_ref IS NOT NULL AND source_ref <> ''
+                      AND source_revision ~ '^sha256:[a-f0-9]{64}$'
+                      AND workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                  )::bigint AS ledger_eligible_rows,
+                  COUNT(DISTINCT workspace_revision) FILTER (
+                    WHERE workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                  )::bigint AS distinct_qualified_workspace_revisions
+                FROM public.codebase_chunk_index
+                """
+            )
+            chunk_stats = dict(cur.fetchone())
+
+            cur.execute(
+                """
+                SELECT workspace_revision, COUNT(*)::bigint AS rows
+                FROM public.codebase_chunk_index
+                WHERE content_embedding_768 IS NOT NULL
+                  AND source_ref IS NOT NULL AND source_ref <> ''
+                  AND source_revision ~ '^sha256:[a-f0-9]{64}$'
+                  AND workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                GROUP BY workspace_revision
+                ORDER BY rows DESC
+                """
+            )
+            chunk_stats["workspace_revision_breakdown"] = [dict(r) for r in cur.fetchall()]
+
+            cur.execute("SELECT to_regclass('public.codebase_chunk_eg2_embeddings') IS NOT NULL AS present")
+            eg2_present = bool(cur.fetchone()["present"])
+            eg2_by_rep = []
+            if eg2_present:
+                cur.execute(
+                    """
+                    SELECT representation_id, COUNT(*)::bigint AS rows
+                    FROM public.codebase_chunk_eg2_embeddings
+                    GROUP BY representation_id
+                    ORDER BY representation_id
+                    """
+                )
+                eg2_by_rep = [dict(r) for r in cur.fetchall()]
+
+            cur.execute(
+                """
+                SELECT tablename, indexname, indexdef
+                FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND tablename IN ('codebase_chunk_index', 'codebase_chunk_eg2_embeddings')
+                  AND (indexdef ILIKE '%USING hnsw%' OR indexdef ILIKE '%USING bm25%' OR indexdef ILIKE '%USING ivfflat%')
+                ORDER BY tablename, indexname
+                """
+            )
+            indexes = [dict(r) for r in cur.fetchall()]
+
+        eligible = int(chunk_stats["ledger_eligible_rows"])
+        distinct_ws = int(chunk_stats["distinct_qualified_workspace_revisions"])
+        verdict = (
+            "READY_FOR_CANDIDATE_SNAPSHOT"
+            if eligible > 0 and distinct_ws == 1
+            else "BLOCKED_UNQUALIFIED_SOURCE_REVISIONS"
+        )
+        return True, {
+            "schema": "atlas.ae-db-inspect.v1",
+            "status": "OK",
+            "postgresVersion": pg_version,
+            "pgvectorVersion": pgvector_version,
+            "langchainSqlDatabaseAvailable": langchain_sql_db_available,
+            "codebaseChunkIndex": chunk_stats,
+            "codebaseChunkEg2Embeddings": {
+                "tablePresent": eg2_present,
+                "rowsByRepresentation": eg2_by_rep,
+            },
+            "vectorAndBm25Indexes": indexes,
+            "readinessVerdict": verdict,
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+        }
+    except Exception as exc:
+        return False, {
+            "schema": "atlas.ae-db-inspect.v1",
+            "status": "UNREACHABLE",
+            "error": str(exc).splitlines()[0],
+            "langchainSqlDatabaseAvailable": langchain_sql_db_available,
+            "canonicalAuthority": False,
+            "writesPerformed": False,
+        }
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def fetch_semantic_768(database_url: str, limit: int):
     """Read-only candidate source, ordered by chunk id with source/workspace revisions."""
     import numpy as np
@@ -249,6 +376,7 @@ def main() -> None:
     with_context = "--with-context" in sys.argv[1:]
     with_ldr = "--with-ldr" in sys.argv[1:]
     with_firecrawl = "--with-firecrawl" in sys.argv[1:]
+    db_inspect = "--db-inspect" in sys.argv[1:]
     quant_bits = 0
     for arg in sys.argv[1:]:
         if arg.startswith("--quant-bits="):
@@ -256,20 +384,20 @@ def main() -> None:
     if quant_bits not in (0, 1, 2):
         raise ValueError(f"UNSUPPORTED_QUANT_BITS:{quant_bits}")
     if "--plan-only" in sys.argv[1:]:
-        print(
-            json.dumps(
-                {
-                    **blocked_training_report(
-                        with_context=with_context,
-                        quant_bits=quant_bits,
-                        with_ldr=with_ldr,
-                        with_firecrawl=with_firecrawl,
-                    ),
-                    "mode": "PLAN_ONLY",
-                },
-                sort_keys=True,
-            )
-        )
+        report = {
+            **blocked_training_report(
+                with_context=with_context,
+                quant_bits=quant_bits,
+                with_ldr=with_ldr,
+                with_firecrawl=with_firecrawl,
+            ),
+            "mode": "PLAN_ONLY",
+        }
+        if db_inspect:
+            db_read, db_report = inspect_ae_database_readiness(os.environ.get("DATABASE_URL"))
+            report["databaseRead"] = db_read
+            report["dbInspect"] = db_report
+        print(json.dumps(report, sort_keys=True))
         return
 
     if not TRAINING_AUTHORITY_PROVEN:

@@ -212,6 +212,9 @@ export interface ACEContext {
     sourceRef?: string | null;
     sourceRevision?: string | null;
     workspaceRevision?: string | null;
+    /** Observed retrieval projection identity; not canonical source authority. */
+    representationId?: string | null;
+    modelRevision?: string | null;
     lineStart?: number;
     lineEnd?: number;
     tags?: string[];

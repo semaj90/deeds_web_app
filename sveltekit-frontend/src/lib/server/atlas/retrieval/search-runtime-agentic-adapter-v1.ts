@@ -63,6 +63,8 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 	sourceFetchPort: SourceFetchPortV1;
 	/** Expected sealed EG2 model/representation revision in the candidate map. */
 	representationRevision: string;
+	/** Storage representation bound to each canonical candidate. */
+	candidateRepresentationId?: string;
 	/** SearchRuntime's numeric representation revision, supplied by its pinned owner. */
 	/** Omit until the SearchRuntime numeric revision is independently pinned; dense hits then stay degraded. */
 	searchRuntimeRepresentationRevision?: number;
@@ -88,7 +90,9 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 		&& (!Number.isSafeInteger(input.searchRuntimeRepresentationRevision) || input.searchRuntimeRepresentationRevision <= 0)) {
 		throw new Error('AGENTIC_SEARCH_RUNTIME_REPRESENTATION_REVISION_INVALID');
 	}
-	const runtimeRepresentationId = input.searchRuntimeRepresentationId ?? 'semantic_768';
+	const candidateRepresentationId = input.candidateRepresentationId ?? 'semantic_768';
+	if (!candidateRepresentationId.trim()) throw new Error('AGENTIC_CANDIDATE_REPRESENTATION_ID_MISSING');
+	const runtimeRepresentationId = input.searchRuntimeRepresentationId ?? candidateRepresentationId;
 	if (!runtimeRepresentationId.trim()) throw new Error('AGENTIC_SEARCH_RUNTIME_REPRESENTATION_ID_MISSING');
 	if (input.graphRevision != null && !SHA256.test(input.graphRevision)) throw new Error('AGENTIC_SEARCH_GRAPH_REVISION_INVALID');
 	if (ordinalMap.candidates.some((candidate) => candidate.graphRevision !== (input.graphRevision ?? null))) {
@@ -100,7 +104,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 		async searchRuntimeFusedCandidates(request) {
 			if (!request.taskId.trim()) throw new Error('AGENTIC_SEARCH_TASK_ID_MISSING');
 			if (request.workspaceRevision !== taskScope.workspaceRevision) throw new Error('AGENTIC_SEARCH_SCOPE_REVISION_MISMATCH');
-			if (request.representationId !== 'semantic_768') {
+			if (request.representationId !== candidateRepresentationId) {
 				throw new Error('AGENTIC_SEARCH_UNQUALIFIED_REPRESENTATION_ALIAS');
 			}
 			const bindings = request.admittedSourceBindings.map((binding) => bindingSchema.parse(binding));
@@ -206,10 +210,10 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				if (seen.has(id)) throw new Error('AGENTIC_SEARCH_DUPLICATE_CANONICAL_CANDIDATE');
 				const rank = packet.fusion_rank ?? packet.retrieved_rank;
 				const score = packet.fusion_score ?? packet.rrf_score;
-				const lanes = normalizeLaneSignals(packet, input.searchRuntimeRepresentationRevision ?? null, runtimeRepresentationId);
+				const lanes = normalizeLaneSignals(packet, input.searchRuntimeRepresentationRevision ?? null, candidateRepresentationId);
 				if (!rank || !Number.isFinite(score) || lanes.length === 0) continue;
 				if (candidate.semanticRevision !== input.representationRevision) continue;
-				const representation = candidate.representationBindings.find((item) => item.representationId === 'semantic_768');
+				const representation = candidate.representationBindings.find((item) => item.representationId === candidateRepresentationId);
 				if (!representation?.available || representation.modelRevision !== input.representationRevision || representation.dimensions !== 768) continue;
 				seen.add(id);
 				selected.push({ rank, ordinal: candidate.candidateOrdinal, canonicalId: candidate.canonicalId, score });

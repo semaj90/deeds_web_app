@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readAceAnalyticsRepresentationV1 } from './analytics-representation-identity-v1.js';
 import { pgRows, db } from '$lib/server/db/client.js';
 import { syncTokenMap } from './packet-reward-writer.js';
 import { enrichRetrievalChunksPhase5 } from './phase-e-enrichment-bridge.js';
@@ -3636,6 +3637,8 @@ export async function assembleACEContext(opts: {
             relativePath: c.filePath,
             gpuCluster: c.gpuCluster ?? c.somCluster ?? null,
             somCluster: c.somCluster ?? null,
+            representationId: c.representationId ?? null,
+            modelRevision: c.modelRevision ?? null,
             score: c.score,
             rerankScore: c.rerankBreakdown?.final,
             rerankBreakdown: c.rerankBreakdown ?? null,
@@ -6961,6 +6964,7 @@ export async function fetchCodebaseContext(
       content: String(r.chunk.content ?? ''),
       score: scoreOverride ?? r.score,
       ...readAceCacheProjectionIdentityV1(r.chunk as Record<string, unknown>),
+      ...readAceAnalyticsRepresentationV1(r as unknown as Record<string, unknown>),
       lineStart: typeof r.chunk.lineStart === 'number' ? r.chunk.lineStart : undefined,
       lineEnd: typeof r.chunk.lineEnd === 'number' ? r.chunk.lineEnd : undefined,
       tags: Array.isArray(r.chunk.tags) ? (r.chunk.tags as string[]) : undefined,

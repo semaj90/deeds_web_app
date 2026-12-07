@@ -1707,13 +1707,17 @@ export class RabbitMQManager extends EventEmitter {
       minRerankScore?: number;
       minResponseScore?: number;
       limit?: number;
-    } = {}
+      representationId: 'semantic_768' | 'semantic_768_eg2_trt_rtx_v1';
+      modelRevision: string | null;
+    }
   ): Promise<boolean> {
     if (!this.isReady()) return false;
     await this.publish(this.exchanges.document_processing, 'qlora.distill', {
       minRerankScore: opts.minRerankScore ?? 0.8,
       minResponseScore: opts.minResponseScore ?? 0.8,
       limit: opts.limit ?? 50,
+      representationId: opts.representationId,
+      modelRevision: opts.modelRevision,
       ts: Date.now(),
     });
     return true;
@@ -1929,11 +1933,30 @@ export class RabbitMQManager extends EventEmitter {
   private async handleQLoRADistill(msg: AmqpMessage): Promise<void> {
     const channel = this.channel;
     if (!msg || !channel) return;
+    if (!this.hasPersistedValidationReceiptOwnerV1()) {
+    // Do not create durable QLoRA examples from retrieval/self-evaluation scores.
+    // The queue has a dead-letter route; preserve blocked jobs there until a
+    // persisted immutable validation-receipt reader is implemented.
+      console.warn('[qlora.distill] Persisted validation-receipt admission is unavailable; routing job to DLQ');
+      channel.nack(msg, false, false);
+      return;
+    }
+
     try {
       const data = this.parseMessage(msg) ?? {};
       const minRerankScore = Number(data.minRerankScore ?? 0.8);
       const minResponseScore = Number(data.minResponseScore ?? 0.8);
       const limit = Math.min(Number(data.limit ?? 50), 200);
+      const representationId = data.representationId;
+      const modelRevision = data.modelRevision ?? null;
+      if (
+        (representationId !== 'semantic_768' && representationId !== 'semantic_768_eg2_trt_rtx_v1') ||
+        (representationId === 'semantic_768_eg2_trt_rtx_v1' && typeof modelRevision !== 'string')
+      ) {
+        console.warn('[qlora.distill] Missing or invalid representation identity; refusing unqualified job');
+        channel.ack(msg);
+        return;
+      }
 
       console.log(
         `[qlora.distill] Starting distillation: minRerank=${minRerankScore} limit=${limit}`
@@ -1954,16 +1977,23 @@ export class RabbitMQManager extends EventEmitter {
         top_rerank_score: number | null;
         entity_statutes: unknown;
         entity_cases: unknown;
+        representation_id: string | null;
+        model_revision: string | null;
       };
       const candidates: CandidateRow[] = await this.db
         .execute(
           drizzleSql`
         SELECT ql.query, ql.query_hash, ql.top_rerank_score,
-               ql.entity_statutes, ql.entity_cases
+               ql.entity_statutes, ql.entity_cases, ql.representation_id, ql.model_revision
         FROM   rag_query_log ql
         WHERE  ql.top_rerank_score >= ${minRerankScore}
+          AND  ql.representation_id = ${representationId}
+          AND  ql.model_revision IS NOT DISTINCT FROM ${modelRevision}
           AND  NOT EXISTS (
-            SELECT 1 FROM qlora_examples qe WHERE qe.query_hash = ql.query_hash
+            SELECT 1 FROM qlora_examples qe
+            WHERE qe.query_hash = ql.query_hash
+              AND qe.representation_id = ql.representation_id
+              AND qe.model_revision IS NOT DISTINCT FROM ql.model_revision
           )
         ORDER  BY ql.top_rerank_score DESC
         LIMIT  ${limit}
@@ -1985,13 +2015,18 @@ export class RabbitMQManager extends EventEmitter {
             pipeline: string;
             score: number;
             rerank_score: number | null;
+            representation_id: string | null;
+            model_revision: string | null;
           };
           const hits: HitRow[] = await this.db
             .execute(
               drizzleSql`
-            SELECT chunk_id, relative_path, gpu_cluster, pipeline, score, rerank_score
+            SELECT chunk_id, relative_path, gpu_cluster, pipeline, score, rerank_score,
+                   representation_id, model_revision
             FROM   chunk_hit_log
             WHERE  query_hash = ${row.query_hash}
+              AND  representation_id = ${row.representation_id}
+              AND  model_revision IS NOT DISTINCT FROM ${row.model_revision}
             ORDER  BY COALESCE(rerank_score, score) DESC
             LIMIT  10
           `
@@ -2076,14 +2111,15 @@ export class RabbitMQManager extends EventEmitter {
             INSERT INTO qlora_examples
               (query, query_hash, instruction, context_chunks, graph_summary,
                response, response_score, pipeline_hits, gpu_clusters, avg_rerank_score,
-               entity_tags, quality_tier, model_version)
+              entity_tags, quality_tier, model_version, representation_id, model_revision)
             VALUES (
               ${row.query}, ${row.query_hash}, ${row.query.trim()},
               ${JSON.stringify(contextChunks)}::jsonb, ${graphSummary},
               ${llmResponse}, ${avgRerank},
               ${JSON.stringify(pipelineHits)}::jsonb,
               ${JSON.stringify(clusterIds)}::jsonb,
-              ${avgRerank}, ${entityTags}::jsonb, ${tier}, ${modelVersion}
+              ${avgRerank}, ${entityTags}::jsonb, ${tier}, ${modelVersion},
+              ${row.representation_id}, ${row.model_revision}
             )
             ON CONFLICT DO NOTHING
           `);
@@ -2109,6 +2145,11 @@ export class RabbitMQManager extends EventEmitter {
       }
       this.retryOrDLQ(msg, error, channel);
     }
+  }
+
+  /** No persisted validation-receipt reader is wired yet; keep distillation closed. */
+  private hasPersistedValidationReceiptOwnerV1(): boolean {
+    return false;
   }
 
   /**

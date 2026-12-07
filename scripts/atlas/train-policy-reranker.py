@@ -267,7 +267,10 @@ def list_mle_loss(scores, labels, groups):
     for i, g in enumerate(groups):
         group_indices[g].append(i)
 
-    total_loss = torch.tensor(0.0, requires_grad=True)
+    # Keep the accumulator on the same dtype/device as scores. The policy
+    # trainer may dispatch to CUDA, so a CPU scalar accumulator would fail when
+    # the first group loss is added to a CUDA tensor.
+    total_loss = scores.new_zeros(())
     n_groups = 0
 
     for g, idxs in group_indices.items():
@@ -296,7 +299,11 @@ def list_mle_loss(scores, labels, groups):
 
         n_groups += 1
 
-    return total_loss / max(1, n_groups)
+    if n_groups == 0:
+        # Preserve a differentiable zero for batches containing only singleton
+        # groups so the caller can safely run loss.backward().
+        return scores.sum() * 0.0
+    return total_loss / n_groups
 
 # ── Evaluation ─────────────────────────────────────────────────────────────────
 

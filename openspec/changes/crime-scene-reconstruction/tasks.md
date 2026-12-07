@@ -1081,7 +1081,7 @@ Needed:
 - [ ] SCENE-NEED-04: `video-vlm-processor.ts` spawns bare `ffprobe`, ignoring `FFMPEG_PATH`; verify it resolves in the app environment, else add `FFPROBE_PATH`.
 - [ ] SCENE-NEED-05: no SAM2/YOLOX/pyannote model-loading or TRELLIS runner found (Python search only for the first three). Only Depth-Anything has a worker (`:8092`, not checked running); `depth-producer-v1.ts` has no importer found. One-model-at-a-time VRAM queue is required before adding GPU stages.
 - [ ] SCENE-NEED-06: no own-WASM build found; defer until a measured main-thread stall justifies it.
-- Deferred: `scene_evidence_768` Qdrant collection (no vectors to store yet), GLB LOD/decimation (not confirmed either way), new bytecode compiler, HMM.
+- Deferred: `scene_evidence_768` Qdrant collection (no admitted image/frame vectors to store yet), GLB LOD/decimation (not confirmed either way), new bytecode compiler, HMM. Go Retrieval's EG2 MRL512→768 Turbo8 lane is for code/task retrieval; it does not retrieve or qualify source images, reconstructed meshes, or scene evidence. Keep mesh/GLB identity and provenance in the case-scoped asset registry and scene-revision writer.
 - LangChain/LangGraph are already dependencies with 6 importing files; "do not add" applies to this path only, not removal.
 
 ## CASE-REASONING-01: evidence-grounded character hypotheses (2026-11-28)

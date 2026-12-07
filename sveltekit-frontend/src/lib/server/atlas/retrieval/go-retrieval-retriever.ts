@@ -200,6 +200,9 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           const representationId = typeof row.representation_id === 'string' ? row.representation_id : '';
           const representationRevision = row.representation_revision === String(context.representationRevision)
             ? context.representationRevision : row.representation_revision;
+          if (typeof row.score !== 'number' || !Number.isFinite(row.score)) {
+            return empty('BACKEND_UNAVAILABLE', 'GO_RETRIEVAL_SCORE_INVALID', representationUsed);
+          }
           if (!packetKey || !sourceRef || !contentHash || !workspaceRevision || !sourceRevision ||
             workspaceRevision !== context.workspaceRevision ||
             sourceRevision !== (sourceRevisionByRef?.[sourceRef] ?? context.sourceRevision) ||
@@ -214,7 +217,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             packetKey,
             sourceRef,
             contentHash,
-            score: typeof row.score === 'number' && Number.isFinite(row.score) ? row.score : 0,
+            score: row.score,
             workspaceRevision,
             sourceRevision,
             representationId,

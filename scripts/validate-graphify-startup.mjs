@@ -3,15 +3,15 @@
 /**
  * Graphify Daily Startup Validation
  *
- * Validates all critical services before running graphify:daily with:
+ * Validates services before running Graphify. Standard mode includes:
  * - Port availability checks (LangExtract :8095, LLaMA :8090, etc.)
  * - OpenTelemetry schema detection
  * - Service health probes
  * - Dimensional conformance (EmbeddingGemma 768-dim embeddings)
  *
- * Critical Services:
+ * Standard-mode critical services:
  *   - Embedding service (embeddinggemma:latest, 768-dim)
- *   - Synthesis server (llama-server at :8090 — whatever model is currently
+ *   - Synthesis server in standard mode (llama-server at :8090 — whatever model is currently
  *     loaded there; historically Gemma4 RotorQuant, currently Ornith 1.5 9B.
  *     See src/lib/ai/model-ids.ts for the drift note on hardcoding this.)
  *   - Go Retrieval (embedding sidecar + search)
@@ -206,11 +206,19 @@ async function runCheck(check) {
 }
 
 async function main() {
+  const structuralOnly = process.argv.includes('--structural-only');
+  const activeChecks = structuralOnly
+    ? checks.filter((check) => check.name !== 'LLM Synthesis (:8090)')
+    : checks;
+
   console.log('\n🔍 GRAPHIFY STARTUP VALIDATION\n');
+  if (structuralOnly) {
+    console.log('Mode: structural pipeline (LLM synthesis readiness is not required)\n');
+  }
   console.log('🔌 Port Availability & Service Health\n');
 
   // Check critical ports first
-  const criticalPorts = [8097, 8090, 8100, 8791];
+  const criticalPorts = structuralOnly ? [8097, 8100, 8791] : [8097, 8090, 8100, 8791];
   const portStatus = {};
   for (const port of criticalPorts) {
     const listening = await isPortListening(port);
@@ -227,14 +235,14 @@ async function main() {
   console.log('Service                                Status');
   console.log('─'.repeat(60));
 
-  const results = await Promise.all(checks.map(runCheck));
+  const results = await Promise.all(activeChecks.map(runCheck));
   
   const criticalServices = [
     'Embedding Service (:8097)',
-    'LLM Synthesis (:8090)',
     'Qdrant Vector DB (:6333)',
     'Postgres Truth Layer (port 5434)'
   ];
+  if (!structuralOnly) criticalServices.push('LLM Synthesis (:8090)');
 
   let criticalPassed = true;
   let hasWarnings = false;
@@ -275,10 +283,15 @@ async function main() {
     }
 
     // Report schema conformance
-    const llmSynthesisModel = results.find(r => r.name === 'LLM Synthesis (:8090)')?.schema?.model ?? 'unknown';
     console.log('📊 Schema Conformance:');
     console.log(`  Embedding Dimension: 768-dim (canonical)`);
-    console.log(`  LLM Synthesis Model: ${llmSynthesisModel} (live from :8090 /v1/models) + 4-bit (TurboVec)`);
+    if (!structuralOnly) {
+      const llmSynthesisModel = results.find(r => r.name === 'LLM Synthesis (:8090)')?.schema?.model ?? 'unknown';
+      console.log(`  LLM Synthesis Model: ${llmSynthesisModel} (live from :8090 /v1/models)`);
+    } else {
+      console.log('  LLM Synthesis: deferred to a synthesis-enabled stage');
+    }
+    console.log(`  TurboVec: checked separately as an optional retrieval service`);
     console.log(`  OpenTelemetry: ${otelServices.length > 0 ? otelServices.join(', ') : 'Not detected'}`);
     console.log();
 

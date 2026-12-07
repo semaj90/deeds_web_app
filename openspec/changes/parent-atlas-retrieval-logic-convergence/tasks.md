@@ -271,7 +271,26 @@ retained. `Vibreti` is not treated as a current implementation or owner.
   structural symbols/concepts as Entities, deterministic AST/LSP/Graphify
   edges as Relationships, grounded semantic assertions as Claims, and graph
   communities as Communities. Prefer deterministic structural extraction over
-  LLM re-extraction where facts already exist.
+  LLM re-extraction where facts already exist. Keep this as a read-only,
+  revision-bound export assembled from existing owners: resolve each source
+  through `atlas_workspace_source_bindings`; join chunks through the existing
+  packet/chunk lineage owner; join AST tree nodes and canonical symbol versions
+  by exact source/workspace revisions, content digest and byte spans; attach
+  domain, entity and ontology tuple records only as their existing status allows
+  (`PROPOSAL` stays out of admitted graph edges); preserve contextual JSONB as
+  bounded evidence metadata rather than a second identity store. Build typed
+  n-ary incidence with participant roles/ordinals and evidence refs, then derive
+  PageRank/communities and a Neo4j projection from the same frozen graph
+  revision. PostgreSQL remains canonical, SearchRuntime remains the retrieval
+  fusion owner, and Neo4j/PageRank are derived outputs. Current read-only
+  `audit-hypergraph-current-arity-census-v1.mjs` result:
+  `.tmp/review/hypergraph-arity-census-current-20261206.json` reports 62,802
+  hyperedges, all arity 2, zero arity-3+ edges, and zero rows in the census's
+  `atlas_ontology_tuples` table (it does not count `feature_ontology_tuples`).
+  The rows use workspace `git:0084288f26`; current binding is unproven because no expected
+  admitted workspace/graph revisions were supplied. Thus this task remains
+  open: existing incidence/export code is not proof of the full source-to-graph
+  crosswalk or a qualified Neo4j/PageRank projection.
 - [ ] **GRAPHRAG-FEATURES-02 — Bound LLM synthesis to appropriate artifacts.**
   Use synthesis for directory/community summaries, ambiguous concept
   reconciliation, and optional grounded claims. Do not LLM-extract CALLS,

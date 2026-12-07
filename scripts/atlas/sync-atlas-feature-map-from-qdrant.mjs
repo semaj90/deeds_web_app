@@ -12,7 +12,8 @@
  * Usage:
  *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs
  *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --dry-run
- *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --limit=5000
+ *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --eg2 --dry-run
+ *   node scripts/atlas/sync-atlas-feature-map-from-qdrant.mjs --collection=codebase_chunks_eg2_768_turbo8 --limit=5000
  */
 
 import fs from 'node:fs';
@@ -24,6 +25,8 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT  = path.resolve(__dir, '../..');
 
 const DRY_RUN   = process.argv.includes('--dry-run');
+const USE_EG2   = process.argv.includes('--eg2');
+const COL_ARG   = process.argv.find(a => a.startsWith('--collection='));
 const LIMIT_ARG = process.argv.find(a => a.startsWith('--limit='));
 const LIMIT     = LIMIT_ARG ? parseInt(LIMIT_ARG.split('=')[1]) : null;
 const BATCH     = 250;
@@ -58,7 +61,11 @@ function normalizeSourceRef(value) {
 
 const env = loadEnv();
 const QDRANT_URL = env.QDRANT_URL ?? 'http://127.0.0.1:6333';
-const COLLECTION = 'codebase_chunks_768';
+const COLLECTION = COL_ARG
+  ? COL_ARG.slice('--collection='.length)
+  : USE_EG2
+    ? 'codebase_chunks_eg2_768_turbo8'
+    : (env.QDRANT_FEATURE_MAP_COLLECTION ?? 'codebase_chunks_768');
 const DATABASE_URL = env.DATABASE_URL ?? `postgresql://${env.DB_USER ?? 'legal_admin'}:${env.DB_PASSWORD ?? 'legal_password'}@${env.DB_HOST ?? '127.0.0.1'}:${env.DB_PORT ?? '5432'}/${env.DB_NAME ?? 'legal_ai_db'}`;
 
 // ── Pass 1: scroll Qdrant, group by normalized file path ──────────────────────

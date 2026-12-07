@@ -649,19 +649,22 @@ export async function retrievePostgresFts(
       sourceRef: row.source_ref || '',
       summary: row.summary || '',
       content: row.content || '',
-        score: Math.max(0.5, Math.min(1.0, row.score)), // Normalize to 0.5-1.0 range
-        scoreSource: 'postgres_fts' as const,
-        workspaceRevision: pickString(row.metadata?.workspace_revision, row.metadata?.workspaceRevision),
-        sourceRevision: pickNullableString(row.metadata?.source_revision, row.metadata?.sourceRevision),
-        representationId: pickNullableString(row.metadata?.representation_id, row.metadata?.representationId),
-        representationRevision: pickNumber(row.metadata?.representation_revision, row.metadata?.representationRevision),
-        ...deriveIdentity({
-          symbolVersionId: row.metadata?.symbol_version_id,
-          packetKey: row.metadata?.packet_key,
-          sourceRef: row.source_ref,
-          fallbackId: row.id,
-        }),
-      }));
+      // Preserve the executor's observed ts_rank_cd score. Cross-lane ranking
+      // and normalization belong to SearchRuntime; a fixed floor fabricates
+      // relevance and collapses distinct low-score FTS results into ties.
+      score: row.score,
+      scoreSource: 'postgres_fts' as const,
+      workspaceRevision: pickString(row.metadata?.workspace_revision, row.metadata?.workspaceRevision),
+      sourceRevision: pickNullableString(row.metadata?.source_revision, row.metadata?.sourceRevision),
+      representationId: pickNullableString(row.metadata?.representation_id, row.metadata?.representationId),
+      representationRevision: pickNumber(row.metadata?.representation_revision, row.metadata?.representationRevision),
+      ...deriveIdentity({
+        symbolVersionId: row.metadata?.symbol_version_id,
+        packetKey: row.metadata?.packet_key,
+        sourceRef: row.source_ref,
+        fallbackId: row.id,
+      }),
+    }));
     }
 
     onFallbackDecision?.({ status: 'not_admitted', strategy: 'none', reason: 'no_indexed_fallback_path' });

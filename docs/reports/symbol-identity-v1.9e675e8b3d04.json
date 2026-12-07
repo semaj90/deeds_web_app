@@ -1,0 +1,126 @@
+{
+  "schema": "atlas.symbol-identity-audit.v1",
+  "gate": "S01-09",
+  "generatedAt": "2026-12-07T02:49:39.618Z",
+  "result": "SYMBOL_IDENTITY_BLOCKED",
+  "blockers": [
+    "STABLE_FILE_LINK:BLOCKED_UPSTREAM_FILE_ID_MISSING",
+    "SYMBOL_ID_PATH_INDEPENDENT:BLOCKED_NO_EVIDENCE",
+    "UNCHANGED_AND_CHANGED_SYMBOL_ACROSS_REVISIONS:BLOCKED_NO_EVIDENCE",
+    "MOVE_AND_RENAME:BLOCKED_NO_EVIDENCE",
+    "TREE_NODE_OCCURRENCE_UNIQUE_TO_SYMBOL:VIOLATED"
+  ],
+  "audit": {
+    "registry": {
+      "symbols": 42922,
+      "createdFromRevisionShapes": {
+        "QUALIFIED_SHA256": 42922
+      },
+      "symbolsWithVersionRows": 32897,
+      "activeSymbols": 42872,
+      "activeKeysEmbeddingAFilePath": 0,
+      "retiredKeysEmbeddingAFilePath": 50
+    },
+    "versions": {
+      "rows": 32897,
+      "sourceRevisionShapes": {
+        "QUALIFIED_SHA256": 32897
+      },
+      "workspaceRevisionShapes": {
+        "QUALIFIED_SHA256": 32897
+      },
+      "admissible": 0,
+      "notAdmissible": 32897,
+      "revisionQualified": 32897,
+      "withStableFileLink": 32418,
+      "stableFileIdMembershipVerified": 0,
+      "treeNodesSharedAcrossStableSymbols": 22
+    },
+    "predicates": {
+      "TREE_NODE_NOT_CANONICAL_SYMBOL_ID": {
+        "state": "PROVEN"
+      },
+      "VERSION_HAS_QUALIFIED_SOURCE_REVISION": {
+        "state": "PROVEN",
+        "detail": "0 of 32897 versions lack a sha256-qualified source/workspace revision (32897 qualify); fully admissible incl. the stable-file link: 0"
+      },
+      "REGISTRY_CREATED_FROM_QUALIFIED_REVISION": {
+        "state": "PROVEN"
+      },
+      "STABLE_FILE_LINK": {
+        "state": "BLOCKED_UPSTREAM_FILE_ID_MISSING",
+        "detail": "0/32897 upstream_file_id values match atlas_stable_file_identity; mere non-empty text is not canonical membership. Stable-file population and the S01-08M FK remain separately gated."
+      },
+      "SYMBOL_ID_PATH_INDEPENDENT": {
+        "state": "BLOCKED_NO_EVIDENCE",
+        "detail": "0 active keys embed a path; 50 retired legacy keys do. Active keys are opaque hashes, but whether the hash input includes the path is not established from the key format, so path independence is not proven"
+      },
+      "UNCHANGED_AND_CHANGED_SYMBOL_ACROSS_REVISIONS": {
+        "state": "BLOCKED_NO_EVIDENCE",
+        "detail": "0 symbols observed at 2+ source revisions"
+      },
+      "MOVE_AND_RENAME": {
+        "state": "BLOCKED_NO_EVIDENCE",
+        "detail": "move/rename aliases: 0; kinds present: {\"symbol_key\":32612,\"qualified_name\":32612}"
+      },
+      "TREE_NODE_OCCURRENCE_UNIQUE_TO_SYMBOL": {
+        "state": "VIOLATED",
+        "detail": "22 tree nodes are attached to more than one stable symbol"
+      }
+    },
+    "noFuzzyOrLatestSubstitutionInThisAudit": true
+  },
+  "chain": "stableFileId -> symbolId -> symbolVersionId -> treeNodeId",
+  "fileLevelGap": "Stable-file identity has a canonical owner, but population and atlas_symbol_versions FK admission are separate gates; upstream_file_id is not proven by non-empty text alone.",
+  "writers": {
+    "note": "static scan; liveness UNKNOWN",
+    "evidence": [
+      {
+        "file": "scripts/atlas/promote-ast-symbols-to-registry.mjs",
+        "exists": true,
+        "writesRegistry": true,
+        "writesVersions": false,
+        "writesAliases": false,
+        "mentionsWorkspacePlaceholder": false,
+        "classification": "UNKNOWN"
+      },
+      {
+        "file": "scripts/atlas/materialize-ast-symbol-versions.mjs",
+        "exists": true,
+        "writesRegistry": false,
+        "writesVersions": true,
+        "writesAliases": false,
+        "mentionsWorkspacePlaceholder": false,
+        "classification": "UNKNOWN"
+      },
+      {
+        "file": "scripts/atlas/apply-current-tree-bound-symbol-registry-canary-v1.mjs",
+        "exists": true,
+        "writesRegistry": true,
+        "writesVersions": false,
+        "writesAliases": false,
+        "mentionsWorkspacePlaceholder": false,
+        "classification": "UNKNOWN"
+      }
+    ]
+  },
+  "coverage": {
+    "registrySymbols": 42922,
+    "symbolsWithVersionRows": 32897,
+    "admissibleVersions": 0
+  },
+  "safety": {
+    "databaseWrites": 0,
+    "registryWrites": 0,
+    "schemaChanges": 0,
+    "graphifyRun": false,
+    "readerCutover": false,
+    "inputIdentityBackfill": false,
+    "vectorWrites": 0,
+    "graphWrites": 0,
+    "cacheWrites": 0,
+    "newIdentityNamespaceCreated": false,
+    "transaction": "REPEATABLE READ READ ONLY, ROLLBACK"
+  },
+  "receiptChecksum": "sha256:9e675e8b3d040dfd0218ae3acc51e2b4da56d57b7a9623721beeed4e57dc8ff7"
+}

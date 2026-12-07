@@ -6,6 +6,7 @@ export const CANDIDATE_ORDINAL_MAP_SCHEMA = 'atlas.candidate-ordinal-map.v1' as 
 
 const candidateRepresentationId = z.enum([
   'semantic_768',
+  'semantic_768_eg2_trt_rtx_v1',
   'semantic_mrl_512',
   'semantic_mrl_256',
   'semantic_mrl_128',
@@ -19,6 +20,9 @@ const mrlDimensions: Record<string, number> = {
   semantic_mrl_512: 512,
   semantic_mrl_256: 256,
   semantic_mrl_128: 128,
+};
+const storedEg2Dimensions: Record<string, number> = {
+  semantic_768_eg2_trt_rtx_v1: 768,
 };
 const latentDimensions: Record<string, number> = {
   latent_256: 256,
@@ -38,7 +42,9 @@ export const candidateRepresentationBindingV1Schema = z.object({
   available: z.boolean(),
   availabilityReason: z.string().min(1).nullable(),
 }).strict().superRefine((binding, ctx) => {
-  const expected = mrlDimensions[binding.representationId] ?? latentDimensions[binding.representationId];
+  const expected = mrlDimensions[binding.representationId]
+    ?? storedEg2Dimensions[binding.representationId]
+    ?? latentDimensions[binding.representationId];
   if (binding.dimensions !== expected) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['dimensions'], message: 'REPRESENTATION_DIMENSION_MISMATCH' });
   }
@@ -56,6 +62,15 @@ export const candidateRepresentationBindingV1Schema = z.object({
     }
     if (!isCanonical && binding.projectionRevision === null) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['projectionRevision'], message: 'MRL_PROJECTION_REVISION_REQUIRED' });
+    }
+  }
+
+  if (binding.representationId in storedEg2Dimensions) {
+    if (binding.family !== 'EMBEDDINGGEMMA_MRL') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['family'], message: 'EG2_STORED_FAMILY_MISMATCH' });
+    }
+    if (binding.projectionKind !== 'NONE' || binding.sourceRepresentationId !== null || binding.projectionRevision !== null) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['projectionKind'], message: 'EG2_STORED_REPRESENTATION_MUST_NOT_BE_TREATED_AS_A_PROJECTION' });
     }
   }
 

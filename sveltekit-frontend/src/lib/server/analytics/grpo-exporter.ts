@@ -1,27 +1,25 @@
 /**
  * GRPO Exporter
  *
- * Drains the Redis reward-event queue and converts events into the
- * GRPO (Group Relative Policy Optimization) training format:
+ * Converts Redis reward-event observations into a diagnostic row shape:
  *   { prompt, chosen_chunks, rejected_chunks, reward, features, error_labels }
  *
- * Output: JSONL strings written to disk (logs/grpo/) or returned to callers.
+ * Exported rows remain NOT_ADMITTED until source binding and reviewed outcome
+ * receipts are present. JSONL output is not training authorization.
  *
  * Downstream use:
  *   - Fine-tuning pipeline reads JSONL from logs/grpo/
- *   - scripts/grpo-flush.mjs runs this on a cron (daily or on-demand)
  *   - /api/admin/grpo/flush triggers a manual export
  */
 
-import { join } from 'path';
-import { writeFileSync, mkdirSync } from 'fs';
-import { drainRewardQueue, type RewardEvent } from './reward-events.js';
+import { peekRewardQueue, type RewardEvent } from './reward-events.js';
 import type { RankingFeatureRow } from '$lib/server/retrieval/ranking-features.js';
 import type { HmmErrorClass } from '$lib/server/ace/ace-payload-selector.js';
 
 // ── Training row shape ────────────────────────────────────────────────────────
 
 export interface GrpoTrainRow {
+  schema:            'atlas.grpo-export-row.v2';
   prompt:           string;           // the original query
   chosen_chunks:    string[];         // chunk_ids that received positive reward
   rejected_chunks:  string[];         // chunk_ids that received negative / zero reward
@@ -33,11 +31,18 @@ export interface GrpoTrainRow {
   pipeline:         string;
   session_id:       string;
   timestamp:        number;
+  /** Queue observations lack reviewed outcomes and canonical source lineage. */
+  label_evidence_status: 'WEAK_BEHAVIORAL_PROXY' | 'UNREVIEWED_USER_FEEDBACK';
+  training_eligibility: {
+    eligible: false;
+    status: 'NOT_ADMITTED';
+    blockers: readonly ['SOURCE_BINDING_MISSING', 'REVIEWED_LABEL_RECEIPT_MISSING'];
+  };
 }
 
 // ── Conversion ────────────────────────────────────────────────────────────────
 
-function eventToTrainRow(ev: RewardEvent): GrpoTrainRow {
+export function mapRewardEventToExportRowV1(ev: RewardEvent): GrpoTrainRow {
   const features: Partial<RankingFeatureRow> = {};
   if (ev.weight_snapshot) {
     for (const [k, v] of Object.entries(ev.weight_snapshot)) {
@@ -46,6 +51,7 @@ function eventToTrainRow(ev: RewardEvent): GrpoTrainRow {
   }
 
   return {
+    schema:          'atlas.grpo-export-row.v2',
     prompt:          ev.query,
     chosen_chunks:   ev.reward > 0 ? ev.selected_chunk_ids : [],
     rejected_chunks: ev.reward <= 0 ? ev.selected_chunk_ids : ev.rejected_chunk_ids,
@@ -56,6 +62,12 @@ function eventToTrainRow(ev: RewardEvent): GrpoTrainRow {
     pipeline:        ev.pipeline ?? 'ace',
     session_id:      ev.session_id ?? '',
     timestamp:       ev.timestamp,
+    label_evidence_status: ev.signal === 'answer_served' ? 'WEAK_BEHAVIORAL_PROXY' : 'UNREVIEWED_USER_FEEDBACK',
+    training_eligibility: {
+      eligible: false,
+      status: 'NOT_ADMITTED',
+      blockers: ['SOURCE_BINDING_MISSING', 'REVIEWED_LABEL_RECEIPT_MISSING'],
+    },
   };
 }
 
@@ -65,72 +77,20 @@ export function exportToJsonl(rows: GrpoTrainRow[]): string {
   return rows.map(r => JSON.stringify(r)).join('\n');
 }
 
-// ── Flush ─────────────────────────────────────────────────────────────────────
-
-export interface GrpoFlushResult {
-  rowCount:      number;
-  filePath:      string | null;   // null when returnOnly=true
-  jsonl:         string;
-  durationMs:    number;
-  drainedEvents: number;
-}
+// ── Selective, non-destructive positive proposal inspection ──────────────────
 
 /**
- * flushGrpoQueue — drain Redis reward queue → GrpoTrainRow[] → JSONL.
- *
- * @param opts.batchSize   Max events to drain per call (default 500)
- * @param opts.writeToDisk Write JSONL to logs/grpo/<timestamp>.jsonl (default true)
- * @param opts.returnOnly  Skip disk write, return JSONL only (default false)
- * @param opts.rootDir     Workspace root for log path resolution
+ * Read positive reward events as non-destructive, non-admitted proposals.
+ * A positive reward is not a reviewed label or training authorization.
  */
-export async function flushGrpoQueue(opts: {
-  batchSize?:   number;
-  writeToDisk?: boolean;
-  returnOnly?:  boolean;
-  rootDir?:     string;
-} = {}): Promise<GrpoFlushResult> {
-  const t0 = Date.now();
-  const batchSize  = opts.batchSize   ?? 500;
-  const writeToDisk = opts.writeToDisk ?? true;
-  const returnOnly  = opts.returnOnly  ?? false;
-
-  const events = await drainRewardQueue(batchSize);
-  const rows   = events.map(eventToTrainRow);
-  const jsonl  = exportToJsonl(rows);
-
-  let filePath: string | null = null;
-
-  if (!returnOnly && writeToDisk && rows.length > 0) {
-    const rootDir  = opts.rootDir ?? process.cwd();
-    const outDir   = join(rootDir, 'logs', 'grpo');
-    const filename = `grpo-${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`;
-    filePath = join(outDir, filename);
-    try {
-      mkdirSync(outDir, { recursive: true });
-      writeFileSync(filePath, jsonl, 'utf8');
-    } catch {
-      filePath = null;
-    }
-  }
-
-  return {
-    rowCount:      rows.length,
-    filePath,
-    jsonl,
-    durationMs:    Date.now() - t0,
-    drainedEvents: events.length,
-  };
-}
-
-// ── Selective export (positive-only, for DPO / SFT warm-start) ───────────────
-
-/**
- * exportPositiveRows — returns only chosen (reward > 0) examples.
- * Useful for SFT warm-start or DPO reference set.
- */
-export async function exportPositiveRows(batchSize = 500): Promise<GrpoTrainRow[]> {
-  const events = await drainRewardQueue(batchSize);
+export async function peekPositiveRewardProposalsV1(limit = 500): Promise<GrpoTrainRow[]> {
+  const events = await peekRewardQueue(limit);
   return events
     .filter(e => e.reward > 0)
-    .map(eventToTrainRow);
+    .map(mapRewardEventToExportRowV1);
+}
+
+/** @deprecated Use peekPositiveRewardProposalsV1; this function no longer drains the queue. */
+export async function exportPositiveRows(limit = 500): Promise<GrpoTrainRow[]> {
+  return peekPositiveRewardProposalsV1(limit);
 }

@@ -87,6 +87,24 @@ describe('ACE3-06A packet -> context manifest bridge', () => {
     ]);
     expect(result.admission.manifest.identityInput.sourceRevisionBindingsChecksum).toMatch(/^[a-f0-9]{64}$/);
   });
+  it('joins reranker-reordered ordinals to packets in the same order before manifest admission', () => {
+    const result = bridgeAcePacketsToContextManifestV1(base({
+      selectedOrdinals: [2, 0],
+      packets: [packet(2), packet(0)],
+    }));
+
+    expect(result.admission.manifest.identityInput.sourceRevisionBindings).toEqual([
+      { sourceRef: 'src/f0.ts', sourceRevision: 'src-r0' },
+      { sourceRef: 'src/f2.ts', sourceRevision: 'src-r2' },
+    ]);
+    expect(result.receipt.selectedOrdinals).toEqual([0, 2]);
+  });
+  it('rejects packets that no longer match a reranker-reordered ordinal crosswalk', () => {
+    expect(() => bridgeAcePacketsToContextManifestV1(base({
+      selectedOrdinals: [2, 0],
+      packets: [packet(0), packet(2)],
+    }))).toThrow('ACE3_BRIDGE_PACKET_KEY_MISMATCH:2');
+  });
   it('rejects one sourceRef bound to conflicting source revisions', () => {
     const rows = { ...snapshot, rows: [row(0), row(1, { sourceRef: null })] };
     expect(() => bridgeAcePacketsToContextManifestV1(base({

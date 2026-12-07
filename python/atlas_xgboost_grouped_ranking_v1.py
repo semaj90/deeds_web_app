@@ -64,8 +64,11 @@ def prepare_grouped_ranking_dataset_v1(
             raise ValueError(f"XGB_DUPLICATE_QID_CANDIDATE:{qid_label}:{candidate_key}")
         seen_pairs.add(pair)
 
+        raw_label = row.get(label_field)
+        if raw_label is None or (isinstance(raw_label, str) and not raw_label.strip()):
+            raise ValueError("XGB_LABEL_MISSING")
         try:
-            label = float(row.get(label_field, 0.0))
+            label = float(raw_label)
         except (TypeError, ValueError) as exc:
             raise ValueError("XGB_LABEL_INVALID") from exc
         if not math.isfinite(label):

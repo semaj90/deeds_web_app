@@ -68,17 +68,22 @@ export function encodeFP16(values: number[]): Uint8Array {
   const buf = new Uint8Array(values.length * 2);
   const view = new DataView(buf.buffer);
   for (let i = 0; i < values.length; i++) {
-    view.setUint16(i * 2, floatToFP16(values[i]), true); // little-endian
+    if (!Number.isFinite(values[i])) throw new Error(`FP16_VALUE_NONFINITE_AT_INDEX_${i}`);
+    const encoded = floatToFP16(values[i]);
+    if (!Number.isFinite(fp16ToFloat(encoded))) throw new Error(`FP16_VALUE_OUT_OF_RANGE_AT_INDEX_${i}`);
+    view.setUint16(i * 2, encoded, true); // little-endian
   }
   return buf;
 }
 
 /** Decode FP16 raw bytes back to float array. */
 export function decodeFP16(bytes: Uint8Array): number[] {
+  if (bytes.byteLength % 2 !== 0) throw new Error('FP16_BYTE_LENGTH_MISALIGNED');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const out: number[] = new Array(bytes.length / 2);
+  const out: number[] = new Array(bytes.byteLength / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = fp16ToFloat(view.getUint16(i * 2, true));
+    if (!Number.isFinite(out[i])) throw new Error(`FP16_VALUE_NONFINITE_AT_INDEX_${i}`);
   }
   return out;
 }
@@ -88,17 +93,26 @@ export function decodeFP16(bytes: Uint8Array): number[] {
  * manifold_4d uses FP32 to preserve coordinate precision.
  */
 export function encodeFP32(values: number[]): Uint8Array {
-  const buf = new Float32Array(values);
-  return new Uint8Array(buf.buffer);
+  const bytes = new Uint8Array(values.length * 4);
+  const view = new DataView(bytes.buffer);
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) throw new Error(`FP32_VALUE_NONFINITE_AT_INDEX_${i}`);
+    const rounded = Math.fround(values[i]);
+    if (!Number.isFinite(rounded)) throw new Error(`FP32_VALUE_OUT_OF_RANGE_AT_INDEX_${i}`);
+    view.setFloat32(i * 4, rounded, true); // Explicit little-endian wire encoding.
+  }
+  return bytes;
 }
 
 /** Decode FP32 raw bytes back to float array (alignment-safe for unaligned MsgPack byte offsets). */
 export function decodeFP32(bytes: Uint8Array): number[] {
+  if (bytes.byteLength % 4 !== 0) throw new Error('FP32_BYTE_LENGTH_MISALIGNED');
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const count = Math.floor(bytes.byteLength / 4);
+  const count = bytes.byteLength / 4;
   const out: number[] = new Array(count);
   for (let i = 0; i < count; i++) {
     out[i] = view.getFloat32(i * 4, true);
+    if (!Number.isFinite(out[i])) throw new Error(`FP32_VALUE_NONFINITE_AT_INDEX_${i}`);
   }
   return out;
 }

@@ -212,3 +212,42 @@ export function buildEmbeddingCacheIdentityV1(input: {
   if (fields.some((value) => !value.trim())) throw new Error('EMBEDDING_CACHE_IDENTITY_FIELD_REQUIRED');
   return `egcache:${sha256(fields.join('\u001f'))}`;
 }
+
+export interface Eg2ErrorQueryEmbeddingContractV1 {
+  schema: 'atlas.eg2-error-query-embedding.v1';
+  modelId: typeof EMBEDDINGGEMMA2_BASE_MODEL_ID;
+  targetRepresentationId: 'semantic_768_eg2_trt_rtx_v1';
+  documentPromptRevision: typeof EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1;
+  maxTokens: 512;
+  nativeDimension: typeof EMBEDDINGGEMMA_NATIVE_DIMENSION;
+  reject384Path: true;
+  allowEg1VectorsAgainstEg2Query: false;
+  formatted: EmbeddingGemmaFormattedInputV1;
+}
+
+/**
+ * Formats error text and optional stack trace for EG2 code-retrieval error search
+ * (`task: code retrieval | query: {text}`), recipe-matched to 512-token EG2 documents.
+ */
+export function encodeEg2ErrorQueryV1(input: {
+  errorText: string;
+  stackTrace?: string | null;
+}): Eg2ErrorQueryEmbeddingContractV1 {
+  const errorText = input.errorText.trim();
+  if (!errorText) {
+    throw new Error('EG2_ERROR_QUERY_TEXT_REQUIRED');
+  }
+  const stackTrace = input.stackTrace?.trim();
+  const combined = stackTrace ? `${errorText}\n${stackTrace}` : errorText;
+  return {
+    schema: 'atlas.eg2-error-query-embedding.v1',
+    modelId: EMBEDDINGGEMMA2_BASE_MODEL_ID,
+    targetRepresentationId: 'semantic_768_eg2_trt_rtx_v1',
+    documentPromptRevision: EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
+    maxTokens: 512,
+    nativeDimension: EMBEDDINGGEMMA_NATIVE_DIMENSION,
+    reject384Path: true,
+    allowEg1VectorsAgainstEg2Query: false,
+    formatted: encodeCodeRetrievalQuery(combined),
+  };
+}

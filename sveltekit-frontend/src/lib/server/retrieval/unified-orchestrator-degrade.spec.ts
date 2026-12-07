@@ -225,4 +225,6 @@ describe('unified orchestrator pgvector semantic executor (default; Qdrant proje
   it('fails the lane instead of silently dropping a filter it cannot apply', async () => {
     wirePg();
     const r = await executeUnifiedRetrieval({ query: 'find a', filters: { feature_ids: ['f1'] } as never }, config);
-    expect(r.lanes?.semantic).toMatchObject({ status: 'UNAVAILABLE', detail: expect.stringMatching(/PGVECTOR_FILTER_UNSUPPORT
+    expect(r.lanes?.semantic).toMatchObject({ status: 'UNAVAILABLE', detail: expect.stringMatching(/PGVECTOR_FILTER_UNSUPPORTED:feature_ids/) });
+  });
+});

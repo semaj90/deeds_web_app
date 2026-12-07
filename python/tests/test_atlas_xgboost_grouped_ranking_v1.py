@@ -61,3 +61,22 @@ def test_grouped_dataset_requires_two_candidates_per_query():
             {"qid": "q1", "packet_key": "p1", "label": 1, "f": 1},
             {"qid": "q2", "packet_key": "p2", "label": 0, "f": 2},
         ], ["f"])
+
+
+@pytest.mark.parametrize("missing_label", [None, "", "   "])
+def test_grouped_dataset_rejects_missing_labels_without_inventing_negatives(missing_label):
+    rows = [
+        {"qid": "q1", "packet_key": "p1", "label": missing_label, "f": 1.0},
+        {"qid": "q1", "packet_key": "p2", "label": 0.0, "f": 2.0},
+    ]
+    with pytest.raises(ValueError, match="XGB_LABEL_MISSING"):
+        prepare_grouped_ranking_dataset_v1(rows, ["f"])
+
+
+def test_grouped_dataset_rejects_absent_label_field():
+    rows = [
+        {"qid": "q1", "packet_key": "p1", "f": 1.0},
+        {"qid": "q1", "packet_key": "p2", "label": 0.0, "f": 2.0},
+    ]
+    with pytest.raises(ValueError, match="XGB_LABEL_MISSING"):
+        prepare_grouped_ranking_dataset_v1(rows, ["f"])

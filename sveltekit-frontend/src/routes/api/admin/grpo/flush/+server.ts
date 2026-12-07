@@ -1,15 +1,15 @@
 /**
  * POST /api/admin/grpo/flush
  *
- * Drains the Redis reward-event queue → GrpoTrainRow[] → JSONL file on disk
- * (logs/grpo/<timestamp>.jsonl).  Returns stats so the dashboard can display them.
+ * Queue inspection and flushing are blocked until reward rows pass source and
+ * reviewed-outcome admission. No Redis read or local JSONL write occurs here.
  *
  * GET  /api/admin/grpo/flush — queue depth + last flush metadata (read-only).
  */
 
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
-import { flushGrpoQueue } from '$lib/server/analytics/grpo-exporter.js';
+import { isAdminRole } from '$lib/server/auth-utils.js';
 import { rewardQueueLength } from '$lib/server/analytics/reward-events.js';
 
 const FlushRequestSchema = z
@@ -19,7 +19,10 @@ const FlushRequestSchema = z
   .strict();
 
 export const GET: RequestHandler = async ({ locals }) => {
-  if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401 });
+  if (!locals.user) return json({ queueDepth: 0, flushed: false, error: 'Unauthorized' }, { status: 401 });
+  if (!isAdminRole(locals.user.role) || locals.session?.id === 'dev-bypass-session') {
+    return json({ queueDepth: 0, flushed: false, error: 'Forbidden' }, { status: 403 });
+  }
 
   const queueDepth = await rewardQueueLength();
   return json({ queueDepth, flushed: false });
@@ -27,6 +30,9 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401 });
+  if (!isAdminRole(locals.user.role) || locals.session?.id === 'dev-bypass-session') {
+    return json({ error: 'Forbidden' }, { status: 403 });
+  }
 
   const body = await request.json().catch(() => ({}));
   const parsedBody = FlushRequestSchema.safeParse(body);
@@ -34,19 +40,13 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     return json({ error: 'Invalid request body' }, { status: 400 });
   }
 
-  const batchSize = parsedBody.data.batchSize ?? 500;
-
-  const result = await flushGrpoQueue({
-    batchSize,
-    writeToDisk: true,
-    rootDir: process.cwd(),
-  });
-
   return json({
-    rowCount:      result.rowCount,
-    drainedEvents: result.drainedEvents,
-    filePath:      result.filePath,
-    durationMs:    result.durationMs,
-    flushed:       true,
-  });
+    error: 'TRAINING_ROWS_NOT_ADMITTED',
+    message: 'Reward events lack qualified source bindings and reviewed outcome receipts; the queue was left unchanged.',
+    requestedBatchSize: parsedBody.data.batchSize ?? 500,
+    rowCount: 0,
+    drainedEvents: 0,
+    filePath: null,
+    flushed: false,
+  }, { status: 409 });
 };
