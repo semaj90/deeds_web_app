@@ -83,15 +83,16 @@ CPU_MEMORY_PROFILE = os.environ.get("GEMMA2_CPU_MEMORY_PROFILE", "default").stri
 ORT_FALLBACK_TO_CPU = os.environ.get("ORT_FALLBACK_TO_CPU", "1").strip().lower() not in ("0", "false", "no")
 TRT_RTX_TARGET_VERSION = "1.7"
 TRT_CACHE_DIR = os.environ.get("ORT_TRT_CACHE_DIR", "/tmp/trt-rtx-cache")
-MAX_BATCH = int(os.environ.get("GEMMA2_MAX_BATCH", "32"))
+MAX_BATCH = int(os.environ.get("GEMMA2_MAX_BATCH", "4"))
 MAX_CHARS = int(os.environ.get("GEMMA2_MAX_CHARS", "8000"))
 MAX_TOKENS = int(os.environ.get("GEMMA2_MAX_TOKENS", "512"))
 REJECT_OVER_CONTEXT = os.environ.get("GEMMA2_REJECT_OVER_CONTEXT", "0") == "1"
-MAX_PADDED_TOKENS = int(os.environ.get("GEMMA2_MAX_PADDED_TOKENS", "0"))
+MAX_PADDED_TOKENS = int(os.environ.get("GEMMA2_MAX_PADDED_TOKENS", "2048"))
 SESSION_ACQUIRE_TIMEOUT_SEC = float(os.environ.get("GEMMA2_SESSION_ACQUIRE_TIMEOUT_SEC", "30.0"))
 REPORT_ARTIFACT_HASHES = os.environ.get("GEMMA2_REPORT_ARTIFACT_HASHES", "1") == "1"
 # The governed RTX launcher binds the process identity to the shared GPU lease.
 INSTANCE_ID = os.environ.get("ATLAS_EG2_WORKER_INSTANCE_ID", "").strip() or uuid.uuid4().hex
+SESSION_ID = uuid.uuid4().hex
 GPU_LEASE_PATH = Path(os.environ.get("ATLAS_GPU_LEASE_PATH", "").strip()) if os.environ.get("ATLAS_GPU_LEASE_PATH", "").strip() else None
 GPU_LEASE_ID = os.environ.get("ATLAS_GPU_LEASE_ID", "").strip()
 GPU_LEASE_GENERATION = os.environ.get("ATLAS_GPU_LEASE_GENERATION", "").strip()
@@ -684,6 +685,7 @@ def health() -> dict:
         "trt_cache_dir": TRT_CACHE_DIR,
         "ort_profile_prefix": ORT_PROFILE_PREFIX or None,
         "instance_id": INSTANCE_ID,
+        "session_id": SESSION_ID,
         "gpu_lease_valid": lease_binding_error is None and (lease_binding is not None or ORT_PROVIDER_MODE == "cpu"),
         "gpu_lease_error": lease_binding_error,
         "gpu_lease_id": lease_binding.get("leaseId") if lease_binding else None,
@@ -840,6 +842,7 @@ async def run_multimodal_tensor_rpc(modality: str, request: Request) -> Response
         "schema": "atlas.eg2-multimodal-tensor-rpc.v1",
         "request_id": envelope["request_id"],
         "instance_id": INSTANCE_ID,
+        "session_id": SESSION_ID,
         "modality": modality,
         "provider": _multimodal_graph_providers["text"],
         "feature_provider": _multimodal_graph_providers.get(feature_modality) if feature_modality else None,
@@ -865,6 +868,7 @@ def tokenize(req: TokenizeRequest) -> dict:
     return {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
+        "session_id": SESSION_ID,
         "gpu_lease_id": lease_binding.get("leaseId") if lease_binding else None,
         "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
         "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
@@ -945,6 +949,7 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
     response_metadata = {
         "model_id": MODEL_ID,
         "instance_id": INSTANCE_ID,
+        "session_id": SESSION_ID,
         "gpu_lease_id": lease_binding.get("leaseId") if lease_binding else None,
         "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
         "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
@@ -1014,7 +1019,7 @@ def shutdown(request: Request):
     if _uvicorn_server is None:
         raise HTTPException(status_code=409, detail="server handle unavailable")
     _uvicorn_server.should_exit = True
-    return {"status": "shutting_down", "instance_id": INSTANCE_ID}
+    return {"status": "shutting_down", "instance_id": INSTANCE_ID, "session_id": SESSION_ID}
 
 
 if __name__ == "__main__":

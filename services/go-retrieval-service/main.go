@@ -73,6 +73,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	qdrantclient "github.com/qdrant/go-client/qdrant"
 	"github.com/redis/go-redis/v9"
+	"github.com/redis/go-redis/v9/maintnotifications"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/reflection"
@@ -3038,6 +3039,37 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 
 // ── HTTP handlers ──────────────────────────────────────────────────────────
 
+func probeEG2Health(ctx context.Context, cfg config) (bool, string) {
+	base := strings.TrimRight(strings.TrimSpace(cfg.EG2EmbedServiceURL), "/")
+	if base == "" {
+		return false, "EG2_EMBED_SERVICE_URL_NOT_CONFIGURED"
+	}
+	if strings.TrimSpace(cfg.EG2EmbedModelID) == "" {
+		return false, "EG2_EMBED_MODEL_ID_NOT_CONFIGURED"
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+"/health", nil)
+	if err != nil {
+		return false, "EG2_HEALTH_REQUEST_INVALID"
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false, "EG2_SERVICE_UNREACHABLE"
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Sprintf("EG2_HEALTH_HTTP_%d", resp.StatusCode)
+	}
+	var payload struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || payload.Status != "ok" {
+		return false, "EG2_HEALTH_NOT_OK"
+	}
+	return true, "READY"
+}
+
 func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	h, _ := s.Health(r.Context(), &pb.HealthRequest{})
 	codebaseSearchReady := embeddingReceiptPolicyConfigured(s.cfg)
@@ -3045,20 +3077,21 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	if !codebaseSearchReady {
 		codebaseSearchReason = "EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED"
 	}
+	eg2Ready, eg2Reason := probeEG2Health(r.Context(), s.cfg)
 	readinessState := "READY_DEGRADED"
 	switch {
 	case !h.GetPgvectorConnected():
 		readinessState = "NOT_READY"
 	case !h.GetQdrantConnected():
 		readinessState = "NOT_READY"
-	case !h.GetEmbeddingServiceUp():
+	case !h.GetEmbeddingServiceUp() && !eg2Ready:
 		readinessState = "NOT_READY"
-	case !codebaseSearchReady:
-		readinessState = "READY_DEGRADED"
-	case !h.GetRedisConnected():
-		readinessState = "READY_DEGRADED"
-	default:
+	case codebaseSearchReady && h.GetRedisConnected():
 		readinessState = "READY_FULL"
+	case eg2Ready && h.GetRedisConnected():
+		readinessState = "READY_EG2"
+	default:
+		readinessState = "READY_DEGRADED"
 	}
 
 	code := http.StatusOK
@@ -3075,6 +3108,31 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 			"reason":         codebaseSearchReason,
 			"representation": s.cfg.EmbeddingRepresentation,
 		},
+		"eg2_search": map[string]any{
+			"ready":          eg2Ready,
+			"reason":         eg2Reason,
+			"representation": eg2TRTRepresentationID,
+			"collection":     DefaultEG2Semantic768Turbo8Collection,
+			"service_url":    s.cfg.EG2EmbedServiceURL,
+			"model_id":       s.cfg.EG2EmbedModelID,
+		},
+		"representations": map[string]any{
+			"semantic_768": map[string]any{
+				"lane":   "EG1",
+				"ready":  codebaseSearchReady,
+				"reason": codebaseSearchReason,
+			},
+			eg2TRTRepresentationID: map[string]any{
+				"lane":                 "EG2",
+				"transport_connected":  eg2Ready,
+				"receipt_policy_ready": nil,
+				"gpu_execution_proven": nil,
+				"pg_reconciled_count":  nil,
+				"projection_ready":     nil,
+				"production_ready":     false,
+			},
+		},
+		"direct_ollama_embedding_fallback": false,
 		"dependencies": map[string]any{
 			"postgres": map[string]any{
 				"connected": h.GetPgvectorConnected(),
@@ -3196,6 +3254,10 @@ type queryStageTrace struct {
 }
 
 func buildCodebaseStageTrace(collection string, primaryVector string, chunkCount int, bm25Active bool) queryStageTrace {
+	return buildCodebaseStageTraceWithCounts(collection, primaryVector, chunkCount, bm25Active, 0)
+}
+
+func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount int) queryStageTrace {
 	vecName := primaryVector
 	if vecName == "" {
 		vecName = "content"
@@ -3205,12 +3267,29 @@ func buildCodebaseStageTrace(collection string, primaryVector string, chunkCount
 		DensePrefetchVectors:   []string{vecName, "signature"},
 		QdrantCandidateCount:   chunkCount,
 		QdrantBM25BranchActive: bm25Active,
-		// Go Retrieval emits candidates; SearchRuntime owns cross-lane fusion
-		// and canonical PostgreSQL rejoin is reported by that later boundary.
+		// Go Retrieval emits candidates; SearchRuntime owns cross-lane fusion.
+		// PGReconciledCount reflects chunks hydrated with identity_status == "PASS".
 		RRFUsed:             false,
-		PGReconciledCount:   0,
+		PGReconciledCount:   pgReconciledCount,
 		GraphExpansionCount: 0,
 	}
+}
+
+func countPGReconciledChunks(chunks []*pb.CodebaseChunk) int {
+	reconciled := 0
+	for _, chunk := range chunks {
+		if chunk == nil {
+			continue
+		}
+		if chunk.GetCandidateId() != "" &&
+			chunk.GetPacketKey() != "" &&
+			chunk.GetSourceRevision() != "" &&
+			chunk.GetWorkspaceRevision() != "" &&
+			chunk.GetRepresentationRevision() != "" {
+			reconciled++
+		}
+	}
+	return reconciled
 }
 
 func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Request) {
@@ -3383,7 +3462,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"request_id":                     body.RequestID,
 		"task_id":                        body.TaskID,
 		"total_ms":                       resp.GetTotalMs(),
-		"query_stage_trace":              buildCodebaseStageTrace(traceCollection, traceVector, len(resp.GetChunks()), traceBM25),
+		"query_stage_trace":              buildCodebaseStageTraceWithCounts(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, countPGReconciledChunks(chunks)),
 		"error_code":                     errorCode,
 	})
 }
@@ -3583,6 +3662,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("[retrieval] redis URL: %v", err)
 	}
+	rOpts.MaintNotificationsConfig = &maintnotifications.Config{Mode: maintnotifications.ModeDisabled}
 	rdb := redis.NewClient(rOpts)
 	defer rdb.Close()
 	redisConnected := false

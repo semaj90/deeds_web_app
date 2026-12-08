@@ -14,6 +14,7 @@ import { getGemma4Invoker } from '$lib/server/ace/gemma4-invocation.js';
 import { countTokens } from '$lib/server/llm/token-budget.js';
 
 const EG2_SEARCH_REPRESENTATION_ID = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
+const EG2_STORED_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
 const BatchErrorFixRequestSchema = z.object({
 	taskKey: z.string().trim().min(1),
@@ -103,7 +104,7 @@ export const POST: RequestHandler = async (event) => {
 		taskKey,
 		targetSourceRef,
 		errorSignature,
-		representationId: 'semantic_768_eg2_trt_rtx_v1',
+		representationId: EG2_STORED_REPRESENTATION_ID,
 		repoRoot,
 		readCanonicalEg2Evidence: (chunks) => readCanonicalEg2EvidenceV1(pool, chunks),
 		authorizeSourceRead: async ({ taskId, sourceRef, workspaceRevision }) => {
@@ -165,6 +166,7 @@ export const POST: RequestHandler = async (event) => {
 				ordinalMap,
 				sourceFetchPort,
 				representationRevision,
+				candidateRepresentationId: EG2_STORED_REPRESENTATION_ID,
 				searchRuntimeRepresentationRevision: eg2Binding.representationRevision,
 				searchRuntimeRepresentationId: eg2Binding.representationId,
 				embeddingModelId: eg2Binding.embeddingModelId,
@@ -176,7 +178,7 @@ export const POST: RequestHandler = async (event) => {
 				query: parsed.data.query,
 				limit: 10,
 				workspaceRevision,
-				representationId: 'semantic_768',
+				representationId: 'eg2_768',
 				admittedSourceBindings: [...sourceRevisionByRef].map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision })),
 			});
 			const denseHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits

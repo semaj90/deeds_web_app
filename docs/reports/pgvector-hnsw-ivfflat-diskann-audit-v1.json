@@ -1,7 +1,914 @@
 {
   "schema": "atlas.pgvector-hnsw-ivfflat-diskann-audit.v1",
-  "generatedAt": "2026-10-24T23:05:39.740939+00:00",
+  "generatedAt": "2026-12-07T18:26:21.782423+00:00",
   "readOnlyTransaction": true,
+  "server": {
+    "version": "18.4 (Debian 18.4-1.pgdg12+1)",
+    "versionNum": "180004",
+    "ioMethod": "worker",
+    "effectiveIoConcurrency": "16"
+  },
+  "relevantColumns": [
+    {
+      "table": "atlas_domain_ontology",
+      "column": "id",
+      "dataType": "uuid",
+      "udtName": "uuid"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "group_id",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "group_label",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "parent_group_id",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "description",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "taxonomy_level",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "confidence",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "examples",
+      "dataType": "ARRAY",
+      "udtName": "_text"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "created_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "atlas_domain_ontology",
+      "column": "updated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "normalized_path",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "source_ref",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "feature_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "related_feature_ids",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "cluster_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "centroid_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "som_cluster",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "qdrant_point_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "lane_ids",
+      "dataType": "ARRAY",
+      "udtName": "_text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "packet_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "atlas_feature_map",
+      "column": "indexed_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "id",
+      "dataType": "uuid",
+      "udtName": "uuid"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "qdrant_id",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "relative_path",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "symbol",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kind",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "line_start",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "line_end",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_embedding",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "gpu_cluster",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "som_cluster",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "page_rank_score",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "community_id",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "tags",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "neo4j_meta",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "indexed_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "enriched_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "updated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "cluster_summary",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary_embedding",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "signature_embedding",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "domain",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "language",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "extension",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_model",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary_model",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "metadata",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "semantic_tags",
+      "dataType": "ARRAY",
+      "udtName": "_text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "som_bmu_row",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "som_bmu_col",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "manifold4",
+      "dataType": "ARRAY",
+      "udtName": "_float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "chunk_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "repo_id",
+      "dataType": "uuid",
+      "udtName": "uuid"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_hash",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "token_count",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "neo4j_gpu_cluster",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "output_meta",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary_embedding_384",
+      "dataType": "USER-DEFINED",
+      "udtName": "vector"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_dimension",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_normalized",
+      "dataType": "boolean",
+      "udtName": "bool"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "source_ref",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent_64",
+      "dataType": "USER-DEFINED",
+      "udtName": "vector"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent64_model",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent64_meta",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent64_validated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent64_msgpack",
+      "dataType": "bytea",
+      "udtName": "bytea"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_eligible",
+      "dataType": "boolean",
+      "udtName": "bool"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary_hash",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_version",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_dtype",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "embedding_created_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "encoder_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent_embedding_valid",
+      "dataType": "boolean",
+      "udtName": "bool"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent_embedding_validated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "search_vector",
+      "dataType": "tsvector",
+      "udtName": "tsvector"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "ast_symbols",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "ast_imports",
+      "dataType": "ARRAY",
+      "udtName": "_text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "ast_exports",
+      "dataType": "ARRAY",
+      "udtName": "_text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "ast_facts_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans_cluster",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "centroid_distance",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "second_cluster_id",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "second_distance",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "cluster_margin",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans_model_version",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans_assigned_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans_vector_contract",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_cluster",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_distance",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_second_id",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_second_dist",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_margin",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_model_version",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans384_assigned_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "kmeans_distance",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_embedding_768",
+      "dataType": "USER-DEFINED",
+      "udtName": "vector"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "centroid_id",
+      "dataType": "uuid",
+      "udtName": "uuid"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "reconstruction_error",
+      "dataType": "real",
+      "udtName": "float4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "routing_tier",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent_256",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent_256_checkpoint_revision",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent_256",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent_256_checkpoint_revision",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent_64",
+      "dataType": "USER-DEFINED",
+      "udtName": "vector"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent64_model",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent_valid",
+      "dataType": "boolean",
+      "udtName": "bool"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent_validated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "latent_128",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "error_embedding_latent_128",
+      "dataType": "USER-DEFINED",
+      "udtName": "halfvec"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "file_content_hash",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_hash_scope",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_hash_algorithm",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_hash_length",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "content_hash_version",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "workspace_revision",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "source_revision",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "representation_revision",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "lineage_binding_checksum",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "lineage_producer_revision",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary_provenance",
+      "dataType": "jsonb",
+      "udtName": "jsonb"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "summary_text",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "codebase_chunk_index",
+      "column": "domain_id",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "id",
+      "dataType": "uuid",
+      "udtName": "uuid"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "label",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "domain_id",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "version",
+      "dataType": "integer",
+      "udtName": "int4"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "is_active",
+      "dataType": "boolean",
+      "udtName": "bool"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "description",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "parent_domain_id",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "deprecated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "deprecation_reason",
+      "dataType": "text",
+      "udtName": "text"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "replaced_by",
+      "dataType": "character varying",
+      "udtName": "varchar"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "created_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    },
+    {
+      "table": "domain_taxonomy_v1",
+      "column": "updated_at",
+      "dataType": "timestamp with time zone",
+      "udtName": "timestamptz"
+    }
+  ],
+  "representativePlans": [
+    {
+      "name": "codebase_source_ref_bounded_read",
+      "sql": "SELECT source_ref FROM public.codebase_chunk_index WHERE source_ref IS NOT NULL LIMIT 10",
+      "plan": [
+        {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 0.42,
+            "Total Cost": 0.78,
+            "Plan Rows": 10,
+            "Plan Width": 62,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Index Only Scan",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Scan Direction": "Forward",
+                "Index Name": "idx_codebase_chunk_source_ref",
+                "Relation Name": "codebase_chunk_index",
+                "Alias": "codebase_chunk_index",
+                "Startup Cost": 0.42,
+                "Total Cost": 9838.79,
+                "Plan Rows": 272050,
+                "Plan Width": 62,
+                "Disabled": false,
+                "Index Cond": "(source_ref IS NOT NULL)"
+              }
+            ]
+          },
+          "Settings": {}
+        }
+      ]
+    },
+    {
+      "name": "codebase_semantic_768_topk",
+      "sql": "SELECT id FROM public.codebase_chunk_index WHERE content_embedding_768 IS NOT NULL ORDER BY content_embedding_768 <=> $query_vector::vector LIMIT 10",
+      "plan": [
+        {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 1366.7,
+            "Total Cost": 1398.49,
+            "Plan Rows": 10,
+            "Plan Width": 24,
+            "Disabled": false,
+            "Plans": [
+              {
+                "Node Type": "Index Scan",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Scan Direction": "Forward",
+                "Index Name": "idx_codebase_chunk_content_embedding_768_hnsw",
+                "Relation Name": "codebase_chunk_index",
+                "Alias": "codebase_chunk_index",
+                "Startup Cost": 1366.7,
+                "Total Cost": 873749.21,
+                "Plan Rows": 274428,
+                "Plan Width": 24,
+                "Disabled": false,
+                "Order By": "(content_embedding_768 <=> '[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'::vector)",
+                "Filter": "(content_embedding_768 IS NOT NULL)"
+              }
+            ]
+          },
+          "Settings": {}
+        }
+      ]
+    }
+  ],
   "authorityNote": "Diagnostic read-only catalog receipt; does not mutate indexes or promote retrieval lanes.",
   "installedExtensions": [
     {
@@ -51,12 +958,12 @@
     "pgvector_version": "0.8.3"
   },
   "summaryCounts": {
-    "totalVectorIndexes": 36,
-    "hnswCount": 34,
+    "totalVectorIndexes": 40,
+    "hnswCount": 38,
     "ivfflatCount": 2,
-    "fp32VectorCount": 27,
-    "fp16HalfvecCount": 9,
-    "findingsCount": 5
+    "fp32VectorCount": 30,
+    "fp16HalfvecCount": 10,
+    "findingsCount": 6
   },
   "findings": [
     {
@@ -111,6 +1018,18 @@
       "detail": "cluster_summaries.summary_embedding maintains both a legacy IVFFlat index and an HNSW index, doubling write amplification without recall benefit."
     },
     {
+      "findingCode": "DUPLICATE_HNSW_INDEX",
+      "severity": "MEDIUM",
+      "tablename": "codebase_chunk_eg2_embeddings",
+      "columnName": "embedding",
+      "indexes": [
+        "codebase_chunk_eg2_embeddings_hnsw",
+        "codebase_chunk_eg2_q8_challenger_hnsw",
+        "codebase_chunk_eg2_trt_rtx_v1_hnsw"
+      ],
+      "detail": "codebase_chunk_eg2_embeddings.embedding has 3 duplicate HNSW indexes: codebase_chunk_eg2_embeddings_hnsw, codebase_chunk_eg2_q8_challenger_hnsw, codebase_chunk_eg2_trt_rtx_v1_hnsw"
+    },
+    {
       "findingCode": "MIXED_FP32_VECTOR_AND_FP16_HALFVEC_INDEXES",
       "severity": "INFO",
       "tablename": "codebase_chunk_index",
@@ -120,7 +1039,6 @@
         "latent_64"
       ],
       "fp16HalfvecColumns": [
-        "content_embedding",
         "error_embedding",
         "error_embedding_latent_128",
         "error_embedding_latent_256",
@@ -228,6 +1146,19 @@
       "indexdef": "CREATE INDEX atlas_relationship_embeddings_hnsw_cosine_idx ON public.atlas_relationship_embeddings USING hnsw (embedding vector_cosine_ops)"
     },
     {
+      "tablename": "atlas_tool_manifest_vectors_v1",
+      "indexname": "idx_atlas_tool_manifest_vectors_v1_embedding_hnsw",
+      "accessMethod": "hnsw",
+      "columnName": "embedding",
+      "operatorClass": "vector_cosine_ops",
+      "precisionLane": "fp32_vector",
+      "options": {
+        "m": "16",
+        "ef_construction": "64"
+      },
+      "indexdef": "CREATE INDEX idx_atlas_tool_manifest_vectors_v1_embedding_hnsw ON public.atlas_tool_manifest_vectors_v1 USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')"
+    },
+    {
       "tablename": "chat_embeddings",
       "indexname": "idx_chat_embeddings_embedding",
       "accessMethod": "ivfflat",
@@ -291,17 +1222,30 @@
       "indexdef": "CREATE INDEX codebase_chunk_eg2_embeddings_hnsw ON public.codebase_chunk_eg2_embeddings USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200')"
     },
     {
-      "tablename": "codebase_chunk_index",
-      "indexname": "codebase_chunk_index_content_hnsw",
+      "tablename": "codebase_chunk_eg2_embeddings",
+      "indexname": "codebase_chunk_eg2_q8_challenger_hnsw",
       "accessMethod": "hnsw",
-      "columnName": "content_embedding",
+      "columnName": "embedding",
       "operatorClass": "halfvec_cosine_ops",
       "precisionLane": "fp16_halfvec",
       "options": {
         "m": "16",
         "ef_construction": "200"
       },
-      "indexdef": "CREATE INDEX codebase_chunk_index_content_hnsw ON public.codebase_chunk_index USING hnsw (content_embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200')"
+      "indexdef": "CREATE INDEX codebase_chunk_eg2_q8_challenger_hnsw ON public.codebase_chunk_eg2_embeddings USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200') WHERE (representation_id = 'embeddinggemma2-q8-challenger'::text)"
+    },
+    {
+      "tablename": "codebase_chunk_eg2_embeddings",
+      "indexname": "codebase_chunk_eg2_trt_rtx_v1_hnsw",
+      "accessMethod": "hnsw",
+      "columnName": "embedding",
+      "operatorClass": "halfvec_cosine_ops",
+      "precisionLane": "fp16_halfvec",
+      "options": {
+        "m": "16",
+        "ef_construction": "200"
+      },
+      "indexdef": "CREATE INDEX codebase_chunk_eg2_trt_rtx_v1_hnsw ON public.codebase_chunk_eg2_embeddings USING hnsw (embedding halfvec_cosine_ops) WITH (m='16', ef_construction='200') WHERE (representation_id = 'semantic_768_eg2_trt_rtx_v1'::text)"
     },
     {
       "tablename": "codebase_chunk_index",
@@ -442,6 +1386,29 @@
       "indexdef": "CREATE INDEX embedding_cache_hnsw_idx ON public.embedding_cache USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')"
     },
     {
+      "tablename": "error_logs",
+      "indexname": "idx_error_logs_message_embedding_hnsw",
+      "accessMethod": "hnsw",
+      "columnName": "message_embedding",
+      "operatorClass": "vector_cosine_ops",
+      "precisionLane": "fp32_vector",
+      "options": {
+        "m": "16",
+        "ef_construction": "64"
+      },
+      "indexdef": "CREATE INDEX idx_error_logs_message_embedding_hnsw ON public.error_logs USING hnsw (message_embedding vector_cosine_ops) WITH (m='16', ef_construction='64')"
+    },
+    {
+      "tablename": "evidence_multimodal_vectors",
+      "indexname": "evidence_multimodal_vectors_hnsw_idx",
+      "accessMethod": "hnsw",
+      "columnName": "embedding",
+      "operatorClass": "vector_cosine_ops",
+      "precisionLane": "fp32_vector",
+      "options": {},
+      "indexdef": "CREATE INDEX evidence_multimodal_vectors_hnsw_idx ON public.evidence_multimodal_vectors USING hnsw (embedding vector_cosine_ops)"
+    },
+    {
       "tablename": "evidence_vectors",
       "indexname": "evidence_vectors_hnsw_idx",
       "accessMethod": "hnsw",
@@ -569,5 +1536,5 @@
       "indexdef": "CREATE INDEX warden_chunks_hnsw_idx ON public.warden_chunks USING hnsw (embedding vector_cosine_ops) WITH (m='16', ef_construction='64')"
     }
   ],
-  "receiptChecksum": "sha256:5464ec873fb52575367691f4a898ed663accd037f343bb1a55a68c19901e7c82"
+  "receiptChecksum": "sha256:4682f7adc2386ee76a09404178422b0f650b2d202b1b8802fd00533c44caec56"
 }

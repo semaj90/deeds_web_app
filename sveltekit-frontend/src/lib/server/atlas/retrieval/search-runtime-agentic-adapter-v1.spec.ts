@@ -175,7 +175,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			query: 'originalEvidence',
 			limit: 5,
 			workspaceRevision,
-			representationId: storedRepresentationId,
+			representationId: 'eg2_768',
 			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
 		});
 
@@ -184,7 +184,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId: queryRepresentationId }), expect.anything());
 	});
 
-	it('accepts explicit semantic_768_eg2_trt_rtx_v1 requests when registered and rejects mismatched aliases', async () => {
+	it('maps the eg2_768 request family to its exact registered stored representation', async () => {
 		const targetRep = 'semantic_768_eg2_trt_rtx_v1';
 		const queryRep = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
 		const f = fixture({ dense: true, resultRepresentationId: targetRep, candidateRepresentationId: targetRep });
@@ -207,7 +207,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			query: 'originalEvidence',
 			limit: 5,
 			workspaceRevision,
-			representationId: targetRep,
+			representationId: 'eg2_768',
 			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
 		});
 		expect(result.qualifiedLanes).toContain('eg2');
@@ -234,7 +234,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			query: 'originalEvidence',
 			limit: 5,
 			workspaceRevision,
-			representationId: targetRep,
+			representationId: 'eg2_768',
 			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
 		});
 		expect(mismatchedResult.qualifiedLanes).not.toContain('eg2');
@@ -246,6 +246,15 @@ describe('SearchRuntime agentic adapter v1', () => {
 			limit: 5,
 			workspaceRevision,
 			representationId: 'unregistered_alias_v1',
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		})).rejects.toThrow('AGENTIC_SEARCH_UNQUALIFIED_REPRESENTATION_ALIAS');
+
+		await expect(adapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601',
+			query: 'originalEvidence',
+			limit: 5,
+			workspaceRevision,
+			representationId: 'semantic_768',
 			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
 		})).rejects.toThrow('AGENTIC_SEARCH_UNQUALIFIED_REPRESENTATION_ALIAS');
 	});

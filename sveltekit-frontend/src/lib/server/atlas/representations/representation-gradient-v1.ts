@@ -105,6 +105,56 @@ export type KMeansAssignmentV1 = z.infer<typeof KMeansAssignmentV1Schema>;
 export type MlpProvenance = z.infer<typeof MlpProvenanceSchema>;
 export type ClusterCodebook = z.infer<typeof ClusterCodebookSchema>;
 
+type ManifoldPca4V1BuildInput = Omit<
+  ManifoldPca4V1,
+  'schema' | 'representationId' | 'representationRevision' | 'outputChecksum' | 'canonicalAuthority'
+>;
+
+function manifoldPca4RepresentationRevisionV1(pcaProvenance: PcaSvdProvenance): string {
+  return `sha256:${canonicalSha256V1({ representationId: 'manifold_pca_4', pcaProvenance })}`;
+}
+
+function manifoldPca4OutputChecksumV1(
+  body: Omit<ManifoldPca4V1, 'outputChecksum'>,
+): string {
+  return `sha256:${canonicalSha256V1(body)}`;
+}
+
+/** Build a candidate-bound PCA4 result; caller must supply every canonical lineage binding. */
+export function buildManifoldPca4V1(input: ManifoldPca4V1BuildInput): ManifoldPca4V1 {
+  const body = ManifoldPca4V1Schema.omit({ representationRevision: true, outputChecksum: true }).parse({
+    schema: 'atlas.manifold-pca4.v1',
+    representationId: 'manifold_pca_4',
+    canonicalCandidateId: input.canonicalCandidateId,
+    workspaceRevision: input.workspaceRevision,
+    candidateRevision: input.candidateRevision,
+    inputArtifactRef: input.inputArtifactRef,
+    inputArtifactRevision: input.inputArtifactRevision,
+    pcaProvenance: input.pcaProvenance,
+    pcaCoordinates: input.pcaCoordinates,
+    canonicalAuthority: false,
+  });
+  const representationRevision = manifoldPca4RepresentationRevisionV1(body.pcaProvenance);
+  const checksumBody = { ...body, representationRevision };
+  return ManifoldPca4V1Schema.parse({
+    ...checksumBody,
+    representationRevision,
+    outputChecksum: manifoldPca4OutputChecksumV1(checksumBody),
+  });
+}
+
+export function assertManifoldPca4V1(value: ManifoldPca4V1): ManifoldPca4V1 {
+  const record = ManifoldPca4V1Schema.parse(value);
+  if (record.representationRevision !== manifoldPca4RepresentationRevisionV1(record.pcaProvenance)) {
+    throw new Error('MANIFOLD_PCA4_REPRESENTATION_REVISION_MISMATCH');
+  }
+  const { outputChecksum, ...body } = record;
+  if (outputChecksum !== manifoldPca4OutputChecksumV1(body)) {
+    throw new Error('MANIFOLD_PCA4_OUTPUT_CHECKSUM_MISMATCH');
+  }
+  return record;
+}
+
 export function buildKMeansAssignmentV1(
   input: Omit<KMeansAssignmentV1, 'schema' | 'assignmentChecksum' | 'canonicalAuthority'>,
 ): KMeansAssignmentV1 {

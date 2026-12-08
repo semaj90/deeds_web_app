@@ -22,6 +22,9 @@ const EP_CONTEXT_RECEIPT = path.resolve(
 );
 const MAX_CHARS = 8000;
 const MAX_TOKENS = 512;
+const missingOnly = process.argv.includes('--missing-only');
+const shardSizeArg = process.argv.find((a) => a.startsWith('--shard-size='));
+const shardSize = shardSizeArg ? Math.max(1, Math.min(5000, Number(shardSizeArg.slice('--shard-size='.length)))) : 5000;
 const stamp = new Date().toISOString().replace(/[-:.]/g, '');
 const OUT = path.join(ROOT, '.tmp/review', `eg2-reembed-manifest-${stamp}`);
 
@@ -154,9 +157,15 @@ async function main() {
     throw new Error('EG2_PINNED_TOKENIZER_PYTHON_MISSING');
   }
   fs.mkdirSync(OUT, { recursive: true });
+  const whereClause = missingOnly
+    ? `c.content IS NOT NULL AND btrim(c.content) <> '' AND NOT EXISTS (
+        SELECT 1 FROM codebase_chunk_eg2_embeddings e
+        WHERE e.source_id = c.id AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
+      )`
+    : `c.content IS NOT NULL AND btrim(c.content) <> ''`;
   const sql = `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
-    SELECT json_build_object('id', id, 'path', relative_path, 'hash', content_hash, 'content', content)
-      FROM codebase_chunk_index WHERE content IS NOT NULL AND btrim(content) <> '' ORDER BY id;
+    SELECT json_build_object('id', c.id, 'path', c.relative_path, 'hash', c.content_hash, 'content', c.content)
+      FROM codebase_chunk_index c WHERE ${whereClause} ORDER BY c.id;
     COMMIT;`;
   const child = spawn('docker', ['exec', 'legal-ai-postgres', 'psql', '-U', 'legal_admin', '-d', 'legal_ai_db', '-qAt', '-v', 'ON_ERROR_STOP=1', '--set=FETCH_COUNT=2000', '-c', sql], { stdio: ['ignore', 'pipe', 'inherit'] });
   const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
@@ -231,10 +240,30 @@ async function main() {
     fs.writeFileSync(path.join(OUT, name), body);
     return { name, rows: rows.length, sha256: createHash('sha256').update(body).digest('hex') };
   };
+  const shardsDir = path.join(OUT, 'shards');
+  fs.mkdirSync(shardsDir, { recursive: true });
+  const shards: { shardIndex: number; name: string; rows: number; sha256: string }[] = [];
+  for (let i = 0; i < eligible.length; i += shardSize) {
+    const shardIndex = Math.floor(i / shardSize);
+    const slice = eligible.slice(i, i + shardSize);
+    const body = slice.map((r) => JSON.stringify(r)).join('\n') + '\n';
+    const name = `shards/shard-${String(shardIndex).padStart(3, '0')}.ndjson`;
+    fs.writeFileSync(path.join(OUT, name), body);
+    shards.push({
+      shardIndex,
+      name,
+      rows: slice.length,
+      sha256: createHash('sha256').update(body).digest('hex'),
+    });
+  }
   const receipt = {
     schema: 'atlas.eg2-reembed-manifest.v1',
     generatedAt: new Date().toISOString(),
     command: 'npx tsx scripts/atlas/build-eg2-reembed-manifest-readonly-v1.mts',
+    missingOnly,
+    shardSize,
+    shardCount: shards.length,
+    shards,
     commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     scriptSha256: createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'scripts/atlas/build-eg2-reembed-manifest-readonly-v1.mts'))).digest('hex'),
     canonicalAuthority: false,

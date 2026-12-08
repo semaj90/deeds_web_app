@@ -1,7 +1,8 @@
 /**
  * POST /api/persons/face-synth
  *
- * QLoRA synthetic data generator for POI face identity fine-tuning.
+ * Preview-only POI face-description synthesis. Generated output is not a
+ * reviewed identity label and is never eligible for QLoRA training export.
  *
  * Generates JSONL training pairs:
  *   { "instruction": "...", "input": "<image: base64>", "output": "..." }
@@ -11,7 +12,7 @@
  *   "compare"     — llama-server compares same-person photo pairs → positive/negative contrast pairs
  *   "adversarial" — llama-server generates "looks similar but different" pairs from different POIs
  *
- * Output is written to qlora_examples table (existing) and returned as JSONL download.
+ * No QLoRA rows are persisted and JSONL download is disabled.
  * Accessible from /admin/face-gallery admin dashboard.
  *
  * Body: { poiIds?: string[], mode?: "description"|"compare"|"adversarial", limit?: number }
@@ -21,7 +22,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from '@sveltejs/kit';
 import { db } from '$lib/server/db/client';
 import { personsOfInterest, poiPhotos } from '$lib/server/db/schema-postgres.js';
-import { eq, sql, desc, inArray } from 'drizzle-orm';
+import { eq, desc, inArray } from 'drizzle-orm';
 import { LLAMA_SERVER_BASE_URL, LOCAL_VLM_MODEL } from '$lib/server/ai/local-llama-provider.js';
 import { isUuid } from '$lib/server/validation.js';
 import { z } from 'zod';
@@ -141,6 +142,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (!parsed.success) return json({ error: 'Invalid request body', details: parsed.error.issues }, { status: 400 });
 
   const { poiIds, mode, limit, download } = parsed.data;
+
+  if (download) {
+    return json({
+      error: 'QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED',
+      message: 'Face-synthesis examples cannot be exported for training without a separately admitted, receipt-backed dataset path.',
+      writesPerformed: false,
+      trainingEligible: false,
+    }, { status: 409 });
+  }
 
   // Load POIs + photos
   let poiQuery = db
@@ -266,45 +276,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     }
   }
 
-  // ── Persist to qlora_examples if table exists ─────────────────────────────
-  let persisted = 0;
-  if (examples.length > 0) {
-    try {
-      await db.execute(sql`
-        INSERT INTO qlora_examples (query, response, pipeline, quality_tier, metadata)
-        SELECT
-          x.instruction,
-          x.output,
-          'face-synth',
-          CASE WHEN x.mode LIKE 'compare%' THEN 'gold' WHEN x.mode = 'adversarial' THEN 'silver' ELSE 'standard' END,
-          jsonb_build_object('mode', x.mode, 'poiId', x.poi_id, 'inputRef', x.input_ref)
-        FROM jsonb_to_recordset(${JSON.stringify(
-          examples.map(e => ({ instruction: e.instruction, output: e.output, mode: e.mode, poi_id: e.poiId, input_ref: e.input }))
-        )}::jsonb) AS x(instruction text, output text, mode text, poi_id text, input_ref text)
-        ON CONFLICT DO NOTHING
-      `);
-      persisted = examples.length;
-    } catch {
-      // qlora_examples may not have these columns — continue silently
-    }
-  }
-
-  if (download) {
-    // Return as JSONL download
-    const jsonl = examples.map(e => JSON.stringify({ instruction: e.instruction, input: e.input, output: e.output })).join('\n');
-    return new Response(jsonl, {
-      headers: {
-        'Content-Type': 'application/jsonl',
-        'Content-Disposition': `attachment; filename="face-synth-${mode}-${Date.now()}.jsonl"`,
-      },
-    });
-  }
+  // Preview generation is not dataset admission. Persistence is owned by the
+  // receipt-gated QLoRA dataset path and is intentionally absent here.
+  const persisted = 0;
 
   return json({
     count: examples.length,
     persisted,
     mode,
-    examples: examples.slice(0, 20), // preview — full set via download=true
-    message: `Generated ${examples.length} training examples (${persisted} persisted to qlora_examples).`,
+    examples: examples.slice(0, 20), // preview only; JSONL export remains disabled
+    message: `Generated ${examples.length} preview candidates (${persisted} persisted; training export remains receipt-gated).`,
   });
 };

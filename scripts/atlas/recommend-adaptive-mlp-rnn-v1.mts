@@ -14,9 +14,11 @@
  */
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from '../../sveltekit-frontend/node_modules/yaml/dist/index.js';
+import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const TMP_ATLAS = path.join(ROOT, '.tmp/atlas');
@@ -90,9 +92,78 @@ async function loadOkfTopics(): Promise<Array<{ id: string; terms: string[] }>> 
 const { path: proposalsPath, rows } = await loadLatestProposals();
 const okfTopics = await loadOkfTopics();
 
+async function loadQualifiedEg2CosineBySourcePath(packets: readonly ProposalPacket[]) {
+  const byPath = new Map<string, number>();
+  const uniquePaths = [...new Set(packets.map((p) => String(p.sourcePath ?? '').replaceAll('\\', '/')).filter(Boolean))];
+  if (uniquePaths.length === 0) return { byPath, status: 'NO_SOURCE_PATHS', endpoint: null as string | null };
+
+  const embedEndpoints = [
+    process.env.EG2_TRT_EMBED_URL ?? 'http://127.0.0.1:18094/embed',
+    process.env.EG2_ONNX_EMBED_URL ?? 'http://127.0.0.1:8094/embed',
+  ];
+  let queryVec: number[] | null = null;
+  let endpointUsed: string | null = null;
+  const probeQuery = 'task: code retrieval | query: adaptive patch recommendation search runtime retrieval';
+
+  for (const url of embedEndpoints) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ texts: [probeQuery], dims: [768] }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) continue;
+      const body = (await res.json()) as { embeddings?: Record<string, number[][]> };
+      const vec = body.embeddings?.['768']?.[0];
+      if (Array.isArray(vec) && vec.length === 768 && vec.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+        queryVec = vec;
+        endpointUsed = url;
+        break;
+      }
+    } catch {
+      // Try next EG2 endpoint; fail closed to null + m_eg2=0 if none respond.
+    }
+  }
+  if (!queryVec) return { byPath, status: 'EG2_EMBED_UNAVAILABLE', endpoint: null };
+
+  const require = createRequire(import.meta.url);
+  const pg = require(path.join(ROOT, 'sveltekit-frontend/node_modules/pg'));
+  const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1, connectionTimeoutMillis: 5000 });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const vecLiteral = `[${queryVec.join(',')}]`;
+    const res = await client.query(
+      `SELECT relative_path, max(1 - (embedding <=> $1::halfvec(768)))::float8 AS cosine_sim
+         FROM public.codebase_chunk_eg2_embeddings
+        WHERE representation_id = 'semantic_768_eg2_trt_rtx_v1'
+          AND relative_path = ANY($2::text[])
+        GROUP BY relative_path`,
+      [vecLiteral, uniquePaths],
+    );
+    await client.query('ROLLBACK');
+    for (const row of res.rows) {
+      const sim = Number(row.cosine_sim);
+      if (Number.isFinite(sim)) {
+        byPath.set(String(row.relative_path), Number(sim.toFixed(6)));
+      }
+    }
+    return { byPath, status: byPath.size > 0 ? 'QUALIFIED_EG2_LOOKUP_APPLIED' : 'NO_MATCHING_EG2_ROWS', endpoint: endpointUsed };
+  } catch {
+    await client.query('ROLLBACK').catch(() => {});
+    return { byPath, status: 'PG18_EG2_LOOKUP_FAILED', endpoint: endpointUsed };
+  } finally {
+    client.release();
+    await pool.end();
+  }
+}
+
+const eg2Lookup = await loadQualifiedEg2CosineBySourcePath(rows);
+
 // Build masked numerical features (10-D):
 // [x0: centroidSim, x1: helperDensity, x2: okfOverlap, x3: mcpToolCount, x4: eg2Score(0 if null),
-//  m0: 1, m1: 1, m2: 1, m3: 1, m4: 0 (EG2 unavailable)]
+//  m0: 1, m1: 1, m2: 1, m3: 1, m4: 1 if eg2Score !== null else 0]
 const INPUT_DIM = 10;
 const HIDDEN_DIM = 8;
 
@@ -110,19 +181,22 @@ const samples: Sample[] = rows.map((p) => {
   const okfOverlap = Math.min(1, matchedTopics.length / 4);
   const helperDensity = Math.min(1, (p.dagKagHelpers?.length ?? 0) / 4);
   const mcpToolNorm = Math.min(1, (p.recommendedMcpTools?.length ?? 0) / 4);
-  const eg2Score: number | null = null; // Explicitly null until E7 backfill provides real cosine
+  const normPath = String(p.sourcePath ?? '').replaceAll('\\', '/');
+  const lookedUp = eg2Lookup.byPath.get(normPath);
+  const eg2Score: number | null = typeof lookedUp === 'number' && Number.isFinite(lookedUp) ? lookedUp : null;
+  const mEg2 = eg2Score !== null ? 1 : 0;
   const centSim = typeof p.centroidSimilarity === 'number' && Number.isFinite(p.centroidSimilarity) ? p.centroidSimilarity : 0;
   const x = [
     centSim,
     helperDensity,
     okfOverlap,
     mcpToolNorm,
-    0, // x'_4 = 0 when m_4 = 0
+    eg2Score ?? 0, // x'_4 = 0 only when m_4 = 0
     1,
     1,
     1,
     1,
-    0, // m_eg2 = 0
+    mEg2,
   ];
   // Advisory structural target combining helper density, OKF topic coverage, and cluster coherence
   const target = Number((0.4 * okfOverlap + 0.35 * helperDensity + 0.25 * Math.max(0, centSim)).toFixed(6));
@@ -296,12 +370,21 @@ const report = {
   okfChunkPlanSummary,
   okfTopicCount: okfTopics.length,
   sampleCount: samples.length,
+  eg2Lookup: {
+    status: eg2Lookup.status,
+    representationId: 'semantic_768_eg2_trt_rtx_v1',
+    endpointUsed: eg2Lookup.endpoint,
+    matchedCount: samples.filter((s) => s.eg2Score !== null).length,
+    nullCount: samples.filter((s) => s.eg2Score === null).length,
+  },
   epochs,
   finalMse: Number(finalMse.toFixed(6)),
   top10,
   deepResearch,
   gapsIdentified: [
-    'EG2_SCORE_MASKED_NULL: m_eg2=0 across all proposals until E7 100-row canary + bulk backfill complete',
+    ...(samples.some((s) => s.eg2Score === null)
+      ? [`EG2_PARTIAL_OR_NULL: ${samples.filter((s) => s.eg2Score === null).length}/${samples.length} proposals have m_eg2=0`]
+      : []),
     'E3_WORKSPACE_NOT_ADMITTED: requires quiet workspace window for capture -> admit-workspace-revision-tournament-v1',
     'DOCS_DENSE_PARITY_UNPROVEN: :8788 needs restart with pinned compile-receipt + artifact-manifest',
     'E12_HUMAN_LABELS_PENDING: 2,433 candidates in golden-relevance-review-pool-bound-v1.ndjson await human 0-3 grades',

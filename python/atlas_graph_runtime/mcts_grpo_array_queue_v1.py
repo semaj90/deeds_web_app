@@ -114,11 +114,19 @@ def build_feature_and_topology_arrays_v1(
     rows: Sequence[Sequence[float]],
     *,
     prefer_cuml_umap: bool = False,
+    projection_basis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build contiguous float32 [N, D] feature array and derived 4D TopologyCoordinate4V1 array."""
+    """Build a feature matrix and 4D coordinates.
+
+    Without a frozen basis, coordinates are batch-local diagnostics and must not
+    be compared across calls. A supplied checksum-bound basis makes the derived
+    coordinates comparable across batches with the same feature revision.
+    """
     arr = np.ascontiguousarray(np.asarray(rows, dtype=np.float32))
     if arr.ndim != 2 or arr.shape[0] == 0 or arr.shape[1] == 0:
         raise ValueError("ARRAY_SHAPE_INVALID")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("ARRAY_NONFINITE")
 
     backend = "cpu_svd_4d"
     if prefer_cuml_umap:
@@ -129,15 +137,23 @@ def build_feature_and_topology_arrays_v1(
         except ImportError:
             backend = "cpu_svd_4d_cuml_unavailable"
 
-    centered = arr - np.mean(arr, axis=0, keepdims=True)
-    _u, _s, vt = np.linalg.svd(centered, full_matrices=False)
-    k = min(4, vt.shape[0])
-    proj = centered @ vt[:k].T
-    if k < 4:
-        pad = np.zeros((arr.shape[0], 4 - k), dtype=np.float32)
-        topo4 = np.ascontiguousarray(np.hstack([proj, pad]), dtype=np.float32)
+    if projection_basis is None:
+        centered = arr - np.mean(arr, axis=0, keepdims=True)
+        _u, _s, vt = np.linalg.svd(centered, full_matrices=False)
+        k = min(4, vt.shape[0])
+        proj = centered @ vt[:k].T
+        if k < 4:
+            pad = np.zeros((arr.shape[0], 4 - k), dtype=np.float32)
+            topo4 = np.ascontiguousarray(np.hstack([proj, pad]), dtype=np.float32)
+        else:
+            topo4 = np.ascontiguousarray(proj[:, :4], dtype=np.float32)
+        coordinate_frame = "BATCH_LOCAL"
+        comparable_across_batches = False
+        basis_revision = None
     else:
-        topo4 = np.ascontiguousarray(proj[:, :4], dtype=np.float32)
+        topo4, basis_revision = apply_topology_projection_basis_v1(arr, projection_basis)
+        coordinate_frame = "FROZEN_BASIS"
+        comparable_across_batches = True
 
     return {
         "featureArray": arr,
@@ -147,9 +163,154 @@ def build_feature_and_topology_arrays_v1(
         "featureChecksum": f"sha256:{hashlib.sha256(arr.tobytes()).hexdigest()}",
         "topologyChecksum": f"sha256:{hashlib.sha256(topo4.tobytes()).hexdigest()}",
         "topologyBackend": backend,
+        "coordinateFrame": coordinate_frame,
+        "comparableAcrossBatches": comparable_across_batches,
+        "projectionBasisRevision": basis_revision,
+        "pcaProvenance": projection_basis.get("pcaProvenance") if projection_basis is not None else None,
         "derivedMetadataOnly": True,
         "canonicalAuthority": False,
+        "writesPerformed": False,
     }
+
+
+def _topology_basis_checksum_v1(
+    *,
+    feature_schema_revision: str,
+    training_manifest_sha256: str,
+    fit_row_count: int,
+    mean: np.ndarray,
+    components: np.ndarray,
+) -> str:
+    metadata = {
+        "basisKind": "CPU_PCA4_FROZEN_BASIS",
+        "featureSchemaRevision": feature_schema_revision,
+        "trainingCohortRevision": training_manifest_sha256,
+        "fitRowCount": fit_row_count,
+        "inputDim": int(mean.shape[0]),
+        "outputDim": 4,
+        "signConvention": "largest-absolute-loading-positive",
+    }
+    digest = hashlib.sha256(json.dumps(metadata, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    digest.update(np.ascontiguousarray(mean, dtype="<f4").tobytes())
+    digest.update(np.ascontiguousarray(components, dtype="<f4").tobytes())
+    return f"sha256:{digest.hexdigest()}"
+
+
+def fit_topology_projection_basis_v1(
+    rows: Sequence[Sequence[float]],
+    *,
+    feature_schema_revision: str,
+    training_manifest_sha256: str,
+) -> dict[str, Any]:
+    """Fit a CPU PCA4 basis for offline evaluation; this function persists nothing.
+
+    The manifest digest must identify the training-only fit population. The
+    returned basis is a derived transform, never canonical identity or model
+    hidden state, and callers must use the approved artifact flow before storage.
+    """
+    arr = np.ascontiguousarray(np.asarray(rows, dtype=np.float32))
+    if arr.ndim != 2 or arr.shape[0] < 2 or arr.shape[1] == 0:
+        raise ValueError("BASIS_FIT_SHAPE_INVALID")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("BASIS_FIT_NONFINITE")
+    if not isinstance(feature_schema_revision, str) or not feature_schema_revision.strip():
+        raise ValueError("BASIS_FEATURE_SCHEMA_REVISION_REQUIRED")
+    manifest_digest = str(training_manifest_sha256).lower()
+    if not manifest_digest.startswith("sha256:") or len(manifest_digest) != 71 or any(
+        ch not in "0123456789abcdef" for ch in manifest_digest[7:]
+    ):
+        raise ValueError("BASIS_TRAINING_MANIFEST_SHA256_INVALID")
+
+    mean = np.ascontiguousarray(arr.mean(axis=0), dtype=np.float32)
+    centered = arr - mean
+    _u, _s, vt = np.linalg.svd(centered, full_matrices=False)
+    rank = min(4, vt.shape[0])
+    components = np.zeros((4, arr.shape[1]), dtype=np.float32)
+    components[:rank] = vt[:rank].astype(np.float32, copy=False)
+    # PCA signs are arbitrary. Freeze a deterministic orientation in this basis.
+    for component in components[:rank]:
+        pivot = int(np.argmax(np.abs(component)))
+        if component[pivot] < 0:
+            component *= -1
+    components = np.ascontiguousarray(components, dtype=np.float32)
+    checksum = _topology_basis_checksum_v1(
+        feature_schema_revision=feature_schema_revision.strip(),
+        training_manifest_sha256=manifest_digest,
+        fit_row_count=int(arr.shape[0]),
+        mean=mean,
+        components=components,
+    )
+    mean_digest = f"sha256:{hashlib.sha256(np.ascontiguousarray(mean, dtype='<f4').tobytes()).hexdigest()}"
+    components_digest = f"sha256:{hashlib.sha256(np.ascontiguousarray(components, dtype='<f4').tobytes()).hexdigest()}"
+    return {
+        "basisKind": "CPU_PCA4_FROZEN_BASIS",
+        "featureSchemaRevision": feature_schema_revision.strip(),
+        "trainingCohortRevision": manifest_digest,
+        "fitRowCount": int(arr.shape[0]),
+        "inputDim": int(arr.shape[1]),
+        "outputDim": 4,
+        "signConvention": "largest-absolute-loading-positive",
+        "mean": mean,
+        "components": components,
+        "basisRevision": checksum,
+        "pcaProvenance": {
+            "basisRevision": checksum,
+            "trainingCohortRevision": manifest_digest,
+            "meanDigest": mean_digest,
+            "componentsDigest": components_digest,
+        },
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+    }
+
+
+def apply_topology_projection_basis_v1(
+    rows: Sequence[Sequence[float]], basis: dict[str, Any]
+) -> tuple[np.ndarray, str]:
+    """Apply a frozen PCA4 basis and verify its digest before projecting rows."""
+    arr = np.ascontiguousarray(np.asarray(rows, dtype=np.float32))
+    if arr.ndim != 2 or arr.shape[0] == 0 or arr.shape[1] == 0:
+        raise ValueError("PROJECTION_INPUT_SHAPE_INVALID")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("PROJECTION_INPUT_NONFINITE")
+    if basis.get("basisKind") != "CPU_PCA4_FROZEN_BASIS" or basis.get("outputDim") != 4:
+        raise ValueError("PROJECTION_BASIS_SCHEMA_INVALID")
+    if basis.get("inputDim") != arr.shape[1]:
+        raise ValueError("PROJECTION_BASIS_INPUT_DIM_MISMATCH")
+    mean = np.ascontiguousarray(np.asarray(basis.get("mean"), dtype=np.float32))
+    components = np.ascontiguousarray(np.asarray(basis.get("components"), dtype=np.float32))
+    if mean.shape != (arr.shape[1],) or components.shape != (4, arr.shape[1]):
+        raise ValueError("PROJECTION_BASIS_SHAPE_INVALID")
+    if not np.all(np.isfinite(mean)) or not np.all(np.isfinite(components)):
+        raise ValueError("PROJECTION_BASIS_NONFINITE")
+    feature_revision = basis.get("featureSchemaRevision")
+    manifest_digest = basis.get("trainingCohortRevision")
+    fit_row_count = basis.get("fitRowCount")
+    if not isinstance(feature_revision, str) or not feature_revision.strip() or not isinstance(manifest_digest, str):
+        raise ValueError("PROJECTION_BASIS_PROVENANCE_MISSING")
+    if not isinstance(fit_row_count, int) or fit_row_count < 2:
+        raise ValueError("PROJECTION_BASIS_FIT_COUNT_INVALID")
+    expected = _topology_basis_checksum_v1(
+        feature_schema_revision=feature_revision,
+        training_manifest_sha256=manifest_digest,
+        fit_row_count=fit_row_count,
+        mean=mean,
+        components=components,
+    )
+    if basis.get("basisRevision") != expected:
+        raise ValueError("PROJECTION_BASIS_CHECKSUM_MISMATCH")
+    provenance = basis.get("pcaProvenance")
+    expected_mean_digest = f"sha256:{hashlib.sha256(np.ascontiguousarray(mean, dtype='<f4').tobytes()).hexdigest()}"
+    expected_components_digest = f"sha256:{hashlib.sha256(np.ascontiguousarray(components, dtype='<f4').tobytes()).hexdigest()}"
+    if not isinstance(provenance, dict) or provenance != {
+        "basisRevision": expected,
+        "trainingCohortRevision": manifest_digest,
+        "meanDigest": expected_mean_digest,
+        "componentsDigest": expected_components_digest,
+    }:
+        raise ValueError("PROJECTION_BASIS_PROVENANCE_MISMATCH")
+    projected = np.ascontiguousarray((arr - mean) @ components.T, dtype=np.float32)
+    return projected, expected
 
 
 def run_mcts_grpo_rollout_v1(

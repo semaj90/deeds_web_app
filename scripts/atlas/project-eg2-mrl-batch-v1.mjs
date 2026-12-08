@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -72,34 +72,67 @@ function runPsql(sql) {
 
 const apply = process.argv.includes('--apply');
 const limitArg = process.argv.find((a) => a.startsWith('--limit='));
-const maxRows = limitArg ? Math.max(1, Number(limitArg.slice(8))) : 50_000;
+const manifestArg = process.argv.find((a) => a.startsWith('--manifest='))?.slice('--manifest='.length);
+const maxRows = limitArg ? Math.max(1, Number(limitArg.slice(8))) : 1_000_000;
 const pgPageSize = 1000;
 const qdrantBatchSize = 250;
 const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, '');
 
 const rows = [];
-for (let offset = 0; offset < maxRows; offset += pgPageSize) {
-  const pageLimit = Math.min(pgPageSize, maxRows - offset);
-  const sql = [
-    'BEGIN READ ONLY;',
-    "SET LOCAL statement_timeout='45s';",
-    "SELECT coalesce(json_agg(t), '[]') FROM (",
-    '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
-    '    coalesce(e.content_hash, \'\') AS content_hash, e.representation_id, e.model_revision,',
-    '    e.embedding::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
-    '    e.input_truncated, coalesce(c.content, \'\') AS content',
-    '  FROM public.codebase_chunk_eg2_embeddings e',
-    '  JOIN public.codebase_chunk_index c ON c.id = e.source_id',
-    `  WHERE e.representation_id = '${REPRESENTATION_ID}'`,
-    '  ORDER BY e.created_at ASC, e.source_id ASC',
-    `  LIMIT ${pageLimit} OFFSET ${offset}`,
-    ') t;',
-    'ROLLBACK;',
-  ].join('\n');
-  const page = JSON.parse(runPsql(sql) || '[]');
-  if (!Array.isArray(page) || page.length === 0) break;
-  rows.push(...page);
-  if (page.length < pageLimit) break;
+if (manifestArg) {
+  const manifestIds = [...new Set(
+    readFileSync(path.resolve(manifestArg), 'utf8')
+      .split(/\r?\n/)
+      .filter((l) => l.trim())
+      .map((l) => JSON.parse(l).id)
+      .filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)),
+  )];
+  for (let i = 0; i < manifestIds.length; i += pgPageSize) {
+    const slice = manifestIds.slice(i, i + pgPageSize);
+    const idList = slice.map((id) => `'${id}'::uuid`).join(',');
+    const sql = [
+      'BEGIN READ ONLY;',
+      "SET LOCAL statement_timeout='45s';",
+      "SELECT coalesce(json_agg(t), '[]') FROM (",
+      '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
+      '    coalesce(e.content_hash, \'\') AS content_hash, e.representation_id, e.model_revision,',
+      '    e.embedding::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
+      '    e.input_truncated, coalesce(c.content, \'\') AS content',
+      '  FROM public.codebase_chunk_eg2_embeddings e',
+      '  JOIN public.codebase_chunk_index c ON c.id = e.source_id',
+      `  WHERE e.representation_id = '${REPRESENTATION_ID}'`,
+      `    AND e.source_id IN (${idList})`,
+      '  ORDER BY e.created_at ASC, e.source_id ASC',
+      ') t;',
+      'ROLLBACK;',
+    ].join('\n');
+    const page = JSON.parse(runPsql(sql) || '[]');
+    if (Array.isArray(page) && page.length > 0) rows.push(...page);
+  }
+} else {
+  for (let offset = 0; offset < maxRows; offset += pgPageSize) {
+    const pageLimit = Math.min(pgPageSize, maxRows - offset);
+    const sql = [
+      'BEGIN READ ONLY;',
+      "SET LOCAL statement_timeout='45s';",
+      "SELECT coalesce(json_agg(t), '[]') FROM (",
+      '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
+      '    coalesce(e.content_hash, \'\') AS content_hash, e.representation_id, e.model_revision,',
+      '    e.embedding::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
+      '    e.input_truncated, coalesce(c.content, \'\') AS content',
+      '  FROM public.codebase_chunk_eg2_embeddings e',
+      '  JOIN public.codebase_chunk_index c ON c.id = e.source_id',
+      `  WHERE e.representation_id = '${REPRESENTATION_ID}'`,
+      '  ORDER BY e.created_at ASC, e.source_id ASC',
+      `  LIMIT ${pageLimit} OFFSET ${offset}`,
+      ') t;',
+      'ROLLBACK;',
+    ].join('\n');
+    const page = JSON.parse(runPsql(sql) || '[]');
+    if (!Array.isArray(page) || page.length === 0) break;
+    rows.push(...page);
+    if (page.length < pageLimit) break;
+  }
 }
 
 const points = [];
@@ -158,16 +191,19 @@ let readbackPointsCount = null;
 let readbackVerifiedCount = 0;
 let pgBindingUpdated = false;
 
+const skipSnapshot = process.argv.includes('--skip-snapshot');
 if (apply && points.length > 0) {
-  const snapRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/snapshots`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!snapRes.ok) {
-    throw new Error(`QDRANT_SNAPSHOT_FAILED:${snapRes.status}:${await snapRes.text()}`);
+  if (!skipSnapshot) {
+    const snapRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/snapshots`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!snapRes.ok) {
+      throw new Error(`QDRANT_SNAPSHOT_FAILED:${snapRes.status}:${await snapRes.text()}`);
+    }
+    const snapJson = await snapRes.json();
+    snapshotName = snapJson?.result?.name ?? null;
   }
-  const snapJson = await snapRes.json();
-  snapshotName = snapJson?.result?.name ?? null;
 
   for (let i = 0; i < points.length; i += qdrantBatchSize) {
     const batch = points.slice(i, i + qdrantBatchSize);
@@ -190,37 +226,64 @@ if (apply && points.length > 0) {
   }
 
   const expectedIds = new Set(points.map((p) => p.id));
-  let nextOffset = null;
-  while (true) {
-    const body = {
-      limit: 500,
-      with_payload: true,
-      with_vector: false,
-      ...(nextOffset !== null ? { offset: nextOffset } : {}),
-    };
-    const scrollRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points/scroll`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!scrollRes.ok) {
-      throw new Error(`QDRANT_SCROLL_FAILED:${scrollRes.status}`);
-    }
-    const scrollData = await scrollRes.json();
-    const pts = scrollData?.result?.points ?? [];
-    for (const pt of pts) {
-      if (
-        expectedIds.has(pt.id) &&
-        pt.payload?.workspace_revision === WORKSPACE_REV &&
-        pt.payload?.representation_id === REPRESENTATION_ID &&
-        pt.payload?.representation_revision === sealedProjectionRevision
-      ) {
-        readbackVerifiedCount++;
+  if (manifestArg) {
+    const idArr = [...expectedIds];
+    for (let i = 0; i < idArr.length; i += 500) {
+      const slice = idArr.slice(i, i + 500);
+      const getRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: slice, with_payload: true, with_vector: false }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!getRes.ok) {
+        throw new Error(`QDRANT_POINTS_READBACK_FAILED:${getRes.status}`);
+      }
+      const getData = await getRes.json();
+      for (const pt of getData?.result ?? []) {
+        if (
+          expectedIds.has(pt.id) &&
+          pt.payload?.workspace_revision === WORKSPACE_REV &&
+          pt.payload?.representation_id === REPRESENTATION_ID &&
+          pt.payload?.representation_revision === sealedProjectionRevision
+        ) {
+          readbackVerifiedCount++;
+        }
       }
     }
-    nextOffset = scrollData?.result?.next_page_offset ?? null;
-    if (nextOffset === null || pts.length === 0) break;
+  } else {
+    let nextOffset = null;
+    while (true) {
+      const body = {
+        limit: 500,
+        with_payload: true,
+        with_vector: false,
+        ...(nextOffset !== null ? { offset: nextOffset } : {}),
+      };
+      const scrollRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points/scroll`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!scrollRes.ok) {
+        throw new Error(`QDRANT_SCROLL_FAILED:${scrollRes.status}`);
+      }
+      const scrollData = await scrollRes.json();
+      const pts = scrollData?.result?.points ?? [];
+      for (const pt of pts) {
+        if (
+          expectedIds.has(pt.id) &&
+          pt.payload?.workspace_revision === WORKSPACE_REV &&
+          pt.payload?.representation_id === REPRESENTATION_ID &&
+          pt.payload?.representation_revision === sealedProjectionRevision
+        ) {
+          readbackVerifiedCount++;
+        }
+      }
+      nextOffset = scrollData?.result?.next_page_offset ?? null;
+      if (nextOffset === null || pts.length === 0) break;
+    }
   }
 
   if (readbackVerifiedCount === points.length) {

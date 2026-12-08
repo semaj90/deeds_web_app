@@ -29,6 +29,27 @@ class Route05MlpVsXgboostTests(unittest.TestCase):
         self.assertEqual(res1["pytorchMlp"]["evalMse"], res2["pytorchMlp"]["evalMse"])
         self.assertEqual(res1["xgboost"]["evalMse"], res2["xgboost"]["evalMse"])
 
+    def test_grouped_split_holds_out_query_groups_and_checks_source_families(self) -> None:
+        rng = np.random.default_rng(8)
+        x = rng.uniform(0.0, 1.0, size=(24, 6)).astype(np.float32)
+        x[0, 0] = np.nan  # Missing cosine stays masked; model imputation is train-only.
+        y = rng.uniform(0.0, 4.0, size=24).astype(np.float32)
+        groups = [f"q{idx // 6}" for idx in range(24)]
+        families = [f"family-{idx // 6}" for idx in range(24)]
+        result = MOD.run_frozen_mlp_vs_xgboost_v1(
+            x, y, seed=7, epochs=3, query_groups=groups, source_families=families,
+        )
+        self.assertEqual(result["split"]["mode"], "query_group_holdout")
+        self.assertTrue(set(result["split"]["trainGroups"]).isdisjoint(result["split"]["evalGroups"]))
+        self.assertEqual(result["missingFeatureHandling"], "TRAIN_ONLY_MEDIAN_WITH_EXPLICIT_AVAILABILITY_MASK")
+
+        leaked_families = list(families)
+        leaked_families[-1] = leaked_families[0]
+        with self.assertRaisesRegex(ValueError, "SOURCE_FAMILY_LEAKAGE_ACROSS_GROUP_SPLIT"):
+            MOD.run_frozen_mlp_vs_xgboost_v1(
+                x, y, seed=7, epochs=3, query_groups=groups, source_families=leaked_families,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

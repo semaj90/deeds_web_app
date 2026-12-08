@@ -3,7 +3,7 @@ version: 1
 pipeline_id: feature-label-agentic-error-fixing
 status: DESIGN_ONLY
 owner: parent-atlas
-updated: 2026-11-26
+updated: 2026-12-07
 
 authority:
   canonical_authority: false
@@ -179,7 +179,12 @@ compute_lanes:
     role: deterministic candidate discovery and structural observations
     promotion: require exact source bytes, parser revision, and source binding
   embedding:
-    reference: EmbeddingGemma 2 (google/embeddinggemma-2) through existing CPU ONNX worker :8094; representation name semantic_768 pending the EG2 representation decision
+    model_family: EmbeddingGemma 2 (google/embeddinggemma-2)
+    canonical_representation: semantic_768
+    eg2_storage_representation: semantic_768_eg2_trt_rtx_v1
+    agentic_request_family: eg2_768
+    query_recipe_revision: embeddinggemma2-trt-rtx-code-retrieval-doc-v1
+    rule: Keep canonical semantic_768 and the EG2 storage representation distinct; require exact model, recipe, dimension, and source-revision binding.
     rtx_worker: NOT_INSTALLED_OR_PROVEN
     role: one retrieval lane; keep model/tokenizer/pooling/normalization revisions pinned
   pg18:
@@ -193,12 +198,72 @@ compute_lanes:
     role: advisory grouping, navigation, candidate generation only
     retrieval_vote: false
   qlora_gepa_xgboost_mlp_rl:
-    status: DEFERRED
+    status: BLOCKED_NO_QUALIFIED_GOLDEN_CORPUS
     prerequisites:
       - verified repair episodes
       - reviewed labels and held-out split
       - pinned base model, tokenizer, data, and training recipe
       - authorized artifact registry and promotion receipt
+  qlora_dataset_alignment:
+    runtime_eligibility_owner: sveltekit-frontend/src/lib/server/atlas/neural/verified-training-tuple-eligibility-v1.ts
+    runtime_gate_owner: sveltekit-frontend/src/lib/server/atlas/neural/qlora-training-gate.ts
+    frozen_inventory: frozen_corpus/manifest.json
+    current_status: BLOCKED_NO_QUALIFIED_EXAMPLES
+    required_lineage:
+      - source_family_id
+      - source_ref
+      - source_revision
+      - workspace_revision
+      - packet_key
+      - representation_id
+      - representation_revision
+      - model_revision
+      - execution_receipt_checksum
+      - validation_receipt_checksum
+    independent_golden_label_sources:
+      - human_review_decision_with_persisted_review_receipt
+      - independently_verified_execution_and_regression_receipt
+    contextual_features_only:
+      - domain_entities
+      - atlas_concepts
+      - taxonomy_revision
+      - oak_ontology_id_and_revision
+      - lexical_bm25_executor_and_rank
+      - eg2_representation_and_rank
+      - bounded_graph_pagerank_revision_and_rank
+    context_is_not_ground_truth:
+      - OAK candidate status
+      - taxonomy classification
+      - EG2 similarity score
+      - BM25 or FTS score
+      - PageRank, cluster, PCA, or SVD score
+      - generated explanation or synthetic trace
+    split_policy:
+      unit: source_family_id
+      require_disjoint_train_held_out: true
+      require_checksum_pinned_manifest: true
+    training_gate_requirements:
+      - persisted_dataset_receipt_readback
+      - persisted_reviewed_label_readback
+      - verified_source_family_split
+      - exact_representation_lineage_readback
+      - baseline_tournament_receipt
+      - held_out_shadow_evaluation
+    state_machine:
+      transitions:
+        - DATASET_INSUFFICIENT
+        - EVAL_BASELINE_MISSING
+        - READY_FOR_SHADOW_TRAINING
+        - SHADOW_VALIDATED
+        - REJECTED
+      online_weight_mutation_allowed: false
+      canonical_writes_allowed: false
+      adapter_promotion_requires_independent_receipt: true
+    rule: >-
+      Taxonomy and OAK 2026 evidence may annotate a qualified example as separate,
+      revisioned context features. They cannot supply or overwrite the golden label.
+      Ranker, MLP, adaptive-weight, and QLoRA comparisons use the same frozen
+      candidate set and source-family split; candidate scores are never labels.
   airflow:
     status: NOT_REQUIRED_FOR_CURRENT_VERTICAL_SLICE
     note: Use current PG18 jobs/outbox and existing scheduler owners until a measured orchestration gap exists.

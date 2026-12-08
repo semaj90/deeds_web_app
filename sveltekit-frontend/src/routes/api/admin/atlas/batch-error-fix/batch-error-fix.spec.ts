@@ -290,10 +290,13 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		expect(body.retrieval.degradedLanes).not.toContain('eg2');
 		expect(createSearchRuntimeAgenticAdapterV1).toHaveBeenCalledOnce();
 		expect(findRepoRoot).toHaveBeenCalledOnce();
-		expect(runTaskToAceVerticalSliceV1).toHaveBeenCalledWith(expect.objectContaining({ repoRoot: 'C:/fixture-repository' }));
+		expect(runTaskToAceVerticalSliceV1).toHaveBeenCalledWith(expect.objectContaining({
+			repoRoot: 'C:/fixture-repository', representationId: 'semantic_768_eg2_trt_rtx_v1'
+		}));
 		const adapterInput = vi.mocked(createSearchRuntimeAgenticAdapterV1).mock.calls[0]?.[0] as {
 			taskScope: { actorId: string; workspaceId: string; repositoryId: string; workspaceRevision: string };
 			searchRuntimeRepresentationRevision?: number;
+			candidateRepresentationId?: string;
 			sourceFetchPort: { lookupSpan: (candidate: { ordinal: number; canonicalId: string; packetKey: string; treeNodeId: null; symbolVersionId: null }) => unknown };
 		};
 		expect(adapterInput.taskScope).toEqual({
@@ -302,6 +305,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		});
 		expect(adapterInput.searchRuntimeRepresentationRevision).toBe(17);
 		expect(adapterInput).toMatchObject({
+			candidateRepresentationId: 'semantic_768_eg2_trt_rtx_v1',
 			searchRuntimeRepresentationId: 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1',
 			embeddingModelId: 'google/embeddinggemma-2',
 			embeddingModelRevision: 'eg2-trt-test-v1',
@@ -310,7 +314,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 			ordinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example', treeNodeId: null, symbolVersionId: null,
 		})).toEqual({ sourceRef: 'src/example.ts', unit: 'bytes', start: 0, end: 20 });
 		expect(searchRuntimeFusedCandidatesMock).toHaveBeenCalledWith(expect.objectContaining({
-			taskId: 'task:ml-cpu-01', workspaceRevision: workspaceRev, representationId: 'semantic_768', limit: 10,
+			taskId: 'task:ml-cpu-01', workspaceRevision: workspaceRev, representationId: 'eg2_768', limit: 10,
 			admittedSourceBindings: [{ sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}` }],
 		}));
 		expect(pool.query).toHaveBeenCalledTimes(3); // Source-read, pre-search and final fresh grant checks.

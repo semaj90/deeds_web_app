@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { topologyCoordinate4V1Schema } from '../orchestration/atlas-pipeline-stage-contracts-v1.js';
 import {
+  assertManifoldPca4V1,
   assertKMeansAssignmentV1,
+  buildManifoldPca4V1,
   buildKMeansAssignmentV1,
   KMeansAssignmentV1Schema,
   ManifoldPca4V1Schema,
@@ -45,6 +47,19 @@ describe('ManifoldPca4V1 representation identity', () => {
     expect(ManifoldPca4V1Schema.parse(pca)).toEqual(pca);
     expect(ManifoldPca4V1Schema.safeParse({ ...pca, inputArtifactRevision: undefined }).success).toBe(false);
     expect(ManifoldPca4V1Schema.safeParse({ ...pca, canonicalAuthority: true }).success).toBe(false);
+  });
+
+  it('builds and verifies a lineage-bound PCA4 record without inventing candidate identity', () => {
+    const { schema: _schema, representationId: _id, representationRevision: _revision,
+      outputChecksum: _checksum, canonicalAuthority: _authority, ...input } = pca;
+    const built = buildManifoldPca4V1(input);
+    expect(built.representationRevision).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(built.outputChecksum).toMatch(/^sha256:[a-f0-9]{64}$/);
+    expect(assertManifoldPca4V1(built)).toEqual(built);
+    expect(() => assertManifoldPca4V1({ ...built, pcaCoordinates: [0, 0, 0, 0] }))
+      .toThrow(/MANIFOLD_PCA4_OUTPUT_CHECKSUM_MISMATCH/);
+    expect(() => buildManifoldPca4V1({ ...input, canonicalCandidateId: '' }))
+      .toThrow();
   });
 
   it('rejects a topology coordinate as PCA and PCA coordinates as topology', () => {

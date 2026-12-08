@@ -22,15 +22,16 @@ const originalParsed = parseManifestV1(originalManifestBytes, { expectedSha256: 
 const auditPath = path.resolve(required('provenance-audit'));
 const auditBytes = readFileSync(auditPath);
 const audit = JSON.parse(auditBytes.toString('utf8'));
+const refusedList = Array.isArray(audit.refused) ? audit.refused : audit.sampleRefused;
 if (audit.schema !== 'atlas.eg2-binding-derived-provenance-audit.v1' ||
 	String(audit.manifestSha256).replace(/^sha256:/i, '').toLowerCase() !== originalManifestSha256 ||
 	audit.checkedRows !== originalParsed.entries.length || audit.exactBindingDerivedProofs + audit.refusedRows + audit.duplicateBindingRows !== audit.checkedRows ||
-	audit.duplicateBindingRows !== 0 || !Array.isArray(audit.sampleRefused) || audit.sampleRefused.length !== audit.refusedRows) {
+	audit.duplicateBindingRows !== 0 || !Array.isArray(refusedList) || refusedList.length !== audit.refusedRows) {
 	throw new Error('EG2_PARENT_PROVENANCE_AUDIT_NOT_EXACT');
 }
 const workspaceRevision = required('workspace-revision');
 if (audit.workspaceRevision !== workspaceRevision) throw new Error('EG2_PARENT_AUDIT_WORKSPACE_REVISION_MISMATCH');
-const refusedIds = new Set(audit.sampleRefused.map((row: any) => String(row.id)));
+const refusedIds = new Set(refusedList.map((row: any) => String(row.id)));
 if (refusedIds.size !== audit.refusedRows || [...refusedIds].some((id) => !originalParsed.entries.some((entry: any) => entry.id === id))) {
 	throw new Error('EG2_PARENT_AUDIT_REFUSED_ID_SET_INVALID');
 }
