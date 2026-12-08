@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
 	MeshBVH,
 	ObjectBVH,
+	PointsBVH,
 	SkinnedMeshBVH,
 	acceleratedRaycast
 } from 'three-mesh-bvh';
@@ -9,20 +10,25 @@ import {
 export interface SpatialBvhInventoryV1 {
 	tlasBuilt: boolean;
 	staticMeshCount: number;
+	pointCloudCount: number;
+	indexedPointCount: number;
 	skinnedMeshCount: number;
 	indexedTriangleCount: number;
 }
 
-type OriginalRaycast = THREE.Mesh['raycast'];
+type PickableGeometryObject = THREE.Mesh | THREE.Points;
+type OriginalRaycast = PickableGeometryObject['raycast'];
 
 /** CPU-side scene picking acceleration. It never owns GPU resources or asset data. */
 export class SpatialBvhManagerV1 {
 	private roots: THREE.Object3D[] = [];
 	private tlas: ObjectBVH | null = null;
 	private readonly staticMeshes: THREE.Mesh[] = [];
+	private readonly pointClouds: THREE.Points[] = [];
+	private readonly pointTrees = new Map<THREE.Points, PointsBVH>();
 	private readonly skinnedMeshes: THREE.SkinnedMesh[] = [];
 	private readonly skinnedTrees = new Map<THREE.SkinnedMesh, SkinnedMeshBVH>();
-	private readonly originalRaycasts = new Map<THREE.Mesh, OriginalRaycast>();
+	private readonly originalRaycasts = new Map<PickableGeometryObject, OriginalRaycast>();
 	private readonly ownedGeometryTrees = new Map<THREE.BufferGeometry, MeshBVH>();
 	private readonly meshTrees = new Set<MeshBVH>();
 
@@ -42,6 +48,20 @@ export class SpatialBvhManagerV1 {
 					this.skinnedTrees.set(mesh, tree);
 					mesh.raycast = (raycaster, intersections) => tree.raycastObject3D(mesh, raycaster, intersections);
 					this.skinnedMeshes.push(mesh);
+					return;
+				}
+
+				if ((object as THREE.Points).isPoints) {
+					const points = object as THREE.Points;
+					const geometry = points.geometry;
+					if (!geometry?.getAttribute('position')) return;
+					geometry.computeBoundingBox();
+					geometry.computeBoundingSphere();
+					const tree = new PointsBVH(geometry, { indirect: true, verbose: false });
+					this.pointTrees.set(points, tree);
+					this.originalRaycasts.set(points, points.raycast);
+					points.raycast = (raycaster, intersections) => tree.raycastObject3D(points, raycaster, intersections);
+					this.pointClouds.push(points);
 					return;
 				}
 
@@ -77,9 +97,13 @@ export class SpatialBvhManagerV1 {
 			const vertexCount = mesh.geometry.getAttribute('position')?.count ?? 0;
 			indexedTriangleCount += Math.floor((indexCount ?? vertexCount) / 3);
 		}
+		let indexedPointCount = 0;
+		for (const points of this.pointClouds) indexedPointCount += points.geometry.getAttribute('position')?.count ?? 0;
 		return {
 			tlasBuilt: this.tlas !== null,
 			staticMeshCount: this.staticMeshes.length,
+			pointCloudCount: this.pointClouds.length,
+			indexedPointCount,
 			skinnedMeshCount: this.skinnedMeshes.length,
 			indexedTriangleCount
 		};
@@ -96,6 +120,7 @@ export class SpatialBvhManagerV1 {
 		if (!this.tlas) return;
 		for (const root of this.roots) root.updateWorldMatrix(true, true);
 		for (const tree of this.meshTrees) tree.refit();
+		for (const tree of this.pointTrees.values()) tree.refit();
 		for (const [mesh, tree] of this.skinnedTrees) {
 			mesh.skeleton.update();
 			// ObjectBVH uses the SkinnedMesh's cached object-level box for its
@@ -114,6 +139,8 @@ export class SpatialBvhManagerV1 {
 		this.tlas = null;
 		this.roots = [];
 		this.staticMeshes.length = 0;
+		this.pointClouds.length = 0;
+		this.pointTrees.clear();
 		this.skinnedMeshes.length = 0;
 		this.skinnedTrees.clear();
 		this.meshTrees.clear();

@@ -337,7 +337,7 @@ class HyperRAGRetriever:
     def hyper_retriever(
         self,
         seed_entities: set[str],
-        semantic_score_fn: Callable[[NaryFact], float],
+        semantic_score_fn: Callable[[NaryFact], float] | None = None,
         max_hops: int = 3,
         token_budget: int = 1200,
     ) -> list[NaryFact]:
@@ -354,6 +354,8 @@ class HyperRAGRetriever:
 
             def rank_key(fact: NaryFact) -> float:
                 overlap = len(frontier.intersection(fact.entities)) / max(len(fact.entities), 1)
+                if semantic_score_fn is None:
+                    return overlap
                 return 0.65 * semantic_score_fn(fact) + 0.35 * overlap
 
             candidates.sort(key=rank_key, reverse=True)

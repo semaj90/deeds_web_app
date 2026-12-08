@@ -1,35 +1,19 @@
 #!/usr/bin/env python3
-"""
-Prepare Training Datasets for Google Colab Upload
+"""Disabled legacy Colab packager.
 
-This script generates JSONL files from various sources and saves them to a directory
-ready for upload to Google Drive /COLAB_PACKAGE/training-datasets/
-
-Usage:
-    python prepare_colab_datasets.py --output ./colab-datasets
-
-Generates 10 JSONL files (103.5K examples total):
-    1. evidence_qlora.jsonl (1K) - from local API
-    2. tool_calling_glaive.jsonl (15K) - HuggingFace
-    3. tool_calling_hermes.jsonl (10K) - HuggingFace
-    4. tool_calling_xlam.jsonl (3K) - HuggingFace
-    5. tool_calling_sharegpt.jsonl (3K) - HuggingFace
-    6. video_webvid.jsonl (50K) - HuggingFace
-    7. video_activitynet.jsonl (20K) - HuggingFace
-    8. detective_mode.jsonl (500) - generated (base codebase investigation)
-    9. detective_mode_enhanced.jsonl (500) - generated (advanced workflows)
-   10. detective_mode_full.jsonl (1000) - combined base + enhanced
+The historical script mixes externally downloaded corpora and generated traces;
+it does not consume Parent Atlas' receipt-qualified frozen corpus. Invoking it
+now reports the current corpus gate and exits before creating files or making
+network requests. Keep dataset construction in the qualified export owner.
 """
 
 import argparse
 import json
 from pathlib import Path
-import requests
-from datasets import load_dataset
-from tqdm import tqdm
 
 def fetch_evidence_dataset(api_url: str, output_path: Path, limit: int = 1000):
     """Fetch evidence dataset from local API"""
+    import requests
     print(f"\n[1/8] Fetching evidence dataset from {api_url}...")
 
     try:
@@ -46,14 +30,13 @@ def fetch_evidence_dataset(api_url: str, output_path: Path, limit: int = 1000):
     except requests.exceptions.RequestException as e:
         print(f"   ⚠️  Failed to fetch evidence dataset: {e}")
         print(f"   💡 Make sure dev server is running: npm run dev")
-        print(f"   💡 Or manually download:")
-        print(f"      curl '{api_url}/api/qlora/generate?limit={limit}' > {output_path}")
-
-        # Create empty file as placeholder
-        output_path.write_text('', encoding='utf-8')
+        print("   ⛔ Refusing to create an empty placeholder dataset; fix admission/export first.")
+        raise RuntimeError('QLORA_EVIDENCE_DATASET_EXPORT_BLOCKED') from e
 
 def download_hf_dataset(dataset_name: str, config: str, split: str, slice_spec: str, output_path: Path, text_field: str = 'text'):
     """Download HuggingFace dataset and convert to JSONL"""
+    from datasets import load_dataset
+    from tqdm import tqdm
     print(f"\n   Loading {dataset_name} ({slice_spec})...")
 
     try:
@@ -88,6 +71,36 @@ def main():
     parser.add_argument('--skip-hf', action='store_true', help='Skip HuggingFace datasets (for Option B: ACE Synthesis only)')
 
     args = parser.parse_args()
+
+    # This legacy packager downloads unrelated HuggingFace corpora and invokes
+    # synthetic generators. It does not consume the frozen, receipt-qualified
+    # Atlas corpus, so it must not create a Colab package for this pipeline.
+    repo_root = Path(__file__).resolve().parents[2]
+    frozen_manifest_path = repo_root / 'frozen_corpus' / 'manifest.json'
+    try:
+        frozen_manifest = json.loads(frozen_manifest_path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        frozen_manifest = {}
+    counts = frozen_manifest.get('counts', {}) if isinstance(frozen_manifest, dict) else {}
+    if not isinstance(counts, dict):
+        counts = {}
+    blockers = frozen_manifest.get('blockers', []) if isinstance(frozen_manifest, dict) else []
+    qualified = frozen_manifest.get('trainingEligible') is True and counts.get('qualifiedRows', 0) > 0
+    status = 'BLOCKED_EXPORT_OWNER_NOT_IMPLEMENTED' if qualified else 'BLOCKED_NO_QUALIFIED_FROZEN_CORPUS'
+    blocker = 'QLORA_COLAB_EXPORT_OWNER_NOT_WIRED' if qualified else 'QLORA_COLAB_PACKAGE_REQUIRES_RECEIPT_QUALIFIED_FROZEN_CORPUS'
+    print(json.dumps({
+        'schema': 'atlas.qlora-colab-package-preflight.v1',
+        'status': status,
+        'blocker': blocker,
+        'frozenManifest': str(frozen_manifest_path),
+        'trainingEligible': frozen_manifest.get('trainingEligible') is True,
+        'qualifiedRows': counts.get('qualifiedRows', 0),
+        'blockers': blockers,
+        'outputDirectoryCreated': False,
+        'networkDownloadsStarted': False,
+        'trainingStarted': False,
+    }, indent=2))
+    raise SystemExit(2)
 
     output_dir = Path(args.output)
     output_dir.mkdir(exist_ok=True)

@@ -38,12 +38,12 @@ if (typeof manifestArg !== 'string' || !/^[a-f0-9]{64}$/i.test(manifestShaArg)
   throw new Error('MANIFEST_HASH_AND_WORKSPACE_REVISION_REQUIRED');
 }
 const limit = Number(args.get('limit') ?? 500);
-if (!Number.isSafeInteger(limit) || limit < 1 || limit > 5000) throw new Error('LIMIT_MUST_BE_1_TO_5000');
+if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000_000) throw new Error('LIMIT_MUST_BE_1_TO_1000000');
 const offset = Number(args.get('offset') ?? 0);
-if (!Number.isSafeInteger(offset) || offset < 0 || offset > 201586) throw new Error('OFFSET_MUST_BE_0_TO_201586');
+if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('OFFSET_MUST_BE_NON_NEGATIVE_INTEGER');
 const manifestPath = path.resolve(REPO_ROOT, manifestArg);
 const manifestBytes = readFileSync(manifestPath);
-const parsedManifest = parseManifestV1(manifestBytes, { expectedSha256: manifestShaArg, limit: Math.max(1, Math.min(201587, offset + limit)) });
+const parsedManifest = parseManifestV1(manifestBytes, { expectedSha256: manifestShaArg, limit: Math.max(1, offset + limit) });
 const selectedEntries = parsedManifest.entries.slice(offset, offset + limit);
 if (!selectedEntries.length) throw new Error('MANIFEST_OFFSET_HAS_NO_ENTRIES');
 const manifest = { ...parsedManifest, entries: selectedEntries };
@@ -136,6 +136,7 @@ try {
       if (!row) {
         summary.refusedRows += 1;
         summary.refusalReasons.CHUNK_ROW_MISSING = (summary.refusalReasons.CHUNK_ROW_MISSING ?? 0) + 1;
+        summary.sampleRefused.push({ id, reason: 'CHUNK_ROW_MISSING' });
         continue;
       }
       const bindingCount = Number(rowCounts.get(id) ?? 0);
@@ -147,7 +148,7 @@ try {
         summary.refusedRows += 1;
         const reason = error instanceof Error ? error.message.split(':')[0] : 'SOURCE_READ_FAILED';
         summary.refusalReasons[reason] = (summary.refusalReasons[reason] ?? 0) + 1;
-        if (summary.sampleRefused.length < 20) summary.sampleRefused.push({ id, reason });
+        summary.sampleRefused.push({ id, reason });
         continue;
       }
       const formatted = encodeRetrievalDocument(String(row.content ?? ''), String(row.relative_path ?? ''));
@@ -196,7 +197,7 @@ try {
         for (const reason of new Set(proofReasons)) {
           summary.refusalReasons[reason] = (summary.refusalReasons[reason] ?? 0) + 1;
         }
-        if (summary.sampleRefused.length < 20) summary.sampleRefused.push({ id, reasons: proofReasons });
+        summary.sampleRefused.push({ id, reasons: proofReasons });
       }
     }
   }

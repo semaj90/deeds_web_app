@@ -516,6 +516,8 @@ test('GPU work requires the one active lease and its matching owner', () => {
 	assert.throws(() => validateGpuLeaseV1({ ...lease, status: 'RELEASED' }, { expectedOwner: lease.owner }), /LEASE_NOT_ACTIVE/);
 	assert.throws(() => validateGpuLeaseV1(lease, { expectedOwner: 'other-task' }), /OWNER_MISMATCH/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, admissionState: 'UNKNOWN' }, { expectedOwner: lease.owner }), /ADMISSION_UNVERIFIED/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, admissionState: 'RUNNING_IDLE' }, { expectedOwner: lease.owner }), /expected VERIFIED_STOPPED, received RUNNING_IDLE/);
+	assert.throws(() => validateGpuLeaseV1({ ...lease, admissionState: undefined }, { expectedOwner: lease.owner }), /expected VERIFIED_STOPPED, received MISSING/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, freeMiBAtGrant: 1999 }, { expectedOwner: lease.owner }), /VRAM_FLOOR_NOT_MET/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, grantedAt: 'bad-time' }, { expectedOwner: lease.owner }), /TIMESTAMP_INVALID/);
 	assert.throws(() => validateGpuLeaseV1({ ...lease, expiresAt: new Date(now - 1).toISOString() }, { expectedOwner: lease.owner }), /LEASE_EXPIRED/);
@@ -783,5 +785,142 @@ test('verified persistence callback runs only after row recipe readback passes',
 		readbackBatch: async () => new Map([[item.entry.id, { target_present: true, input_sha256: 'b'.repeat(64), input_truncated: 'false', vector_dim: 768 }]]),
 		onVerified: async () => assert.fail('must not issue provenance callback for mismatched readback'),
 	}), /EXISTING_RECIPE_INPUT_DIGEST_MISMATCH/);
+});
+
+test('tokenizeInBoundedBatchesV1 chunks 1, 4, 5, 92, 100 texts by maxBatch=4 and preserves order', async () => {
+	const { tokenizeInBoundedBatchesV1 } = await import('./eg2-reembed-batch-v1.mjs');
+	const cases = [
+		{ n: 1, expectedCalls: 1 },
+		{ n: 4, expectedCalls: 1 },
+		{ n: 5, expectedCalls: 2 },
+		{ n: 92, expectedCalls: 23 },
+		{ n: 100, expectedCalls: 25 },
+	];
+	for (const { n, expectedCalls } of cases) {
+		const texts = Array.from({ length: n }, (_, i) => `chunk-${i}`);
+		const seenSliceSizes = [];
+		const result = await tokenizeInBoundedBatchesV1({
+			texts,
+			maxBatch: 4,
+			maxTokens: 512,
+			expectedModelId: 'eg2-test-model',
+			requestSlice: async (slice) => {
+				seenSliceSizes.push(slice.length);
+				assert.ok(slice.length >= 1 && slice.length <= 4);
+				const counts = slice.map((t) => Number(t.split('-')[1]) + 10);
+				return {
+					model_id: 'eg2-test-model',
+					max_tokens: 512,
+					token_counts: counts,
+					would_truncate: counts.map((c) => c > 512),
+				};
+			},
+		});
+		assert.equal(result.requestCount, expectedCalls);
+		assert.equal(seenSliceSizes.length, expectedCalls);
+		assert.deepEqual(result.tokenCounts, Array.from({ length: n }, (_, i) => i + 10));
+	}
+	await assert.rejects(() => tokenizeInBoundedBatchesV1({
+		texts: ['a', 'b', 'c'],
+		maxBatch: 4,
+		maxTokens: 512,
+		expectedModelId: 'eg2-test-model',
+		requestSlice: async () => ({
+			model_id: 'eg2-test-model',
+			max_tokens: 512,
+			token_counts: [5, 6],
+			would_truncate: [false, false],
+		}),
+	}), /EG2_TOKENIZE_RESPONSE_INVALID/);
+});
+
+test('validateWorkerHealthV1 preserves per-process sessionId alongside lease-scoped instanceId', () => {
+	const health = validateWorkerHealthV1({
+		status: 'ok',
+		model_id: 'eg2-model',
+		fallback_to_cpu: false,
+		fallback_used: false,
+		requested_providers: ['NvTensorRTRTXExecutionProvider'],
+		providers: ['NvTensorRTRTXExecutionProvider', 'CPUExecutionProvider'],
+		max_tokens: 512,
+		max_batch: 4,
+		max_padded_tokens: 2048,
+		ort_version: '1.32.0',
+		ep_package_version: '0.5.0',
+		trt_rtx_engine_version: '1.7',
+		artifacts: { model_file_sha256: 'a'.repeat(64), tokenizer_sha256: 'b'.repeat(64), engines: [{ sha256: 'c'.repeat(64) }] },
+		instance_id: 'lease-instance-1',
+		session_id: 'proc-session-2',
+		ort_profile_prefix: '/tmp/prof',
+	}, {
+		expectedModelId: 'eg2-model',
+		recipe: { ortVersion: '1.32.0', contextModelSha256: 'a'.repeat(64), tokenizerSha256: 'b'.repeat(64), engineSha256: 'c'.repeat(64) },
+	});
+	assert.equal(health.instanceId, 'lease-instance-1');
+	assert.equal(health.sessionId, 'proc-session-2');
+});
+
+test('reduceEg2ParentReceiptsV1 enforces N = Nq + Nn + Nu + Nf + Np and rejects duplicates/stale receipts', async () => {
+	const { reduceEg2ParentReceiptsV1 } = await import('./eg2-reembed-batch-v1.mjs');
+	const parentIds = ['id-1', 'id-2', 'id-3', 'id-4', 'id-5'];
+	const parentSha = 'd'.repeat(64);
+	const reduced = reduceEg2ParentReceiptsV1({
+		parentManifestSha256: parentSha,
+		parentEntryIds: parentIds,
+		childReceipts: [
+			{
+				childIndex: 0,
+				parentManifestSha256: parentSha,
+				rows: [
+					{ id: 'id-1', classification: 'QUALIFIED_PRIOR' },
+					{ id: 'id-2', classification: 'QUALIFIED_NEW' },
+					{ id: 'id-3', classification: 'PERSISTED_UNQUALIFIED' },
+					{ id: 'id-4', classification: 'FAILED_RECOVERY' },
+				],
+			},
+		],
+	});
+	assert.equal(reduced.conserved, true);
+	assert.equal(reduced.totalRowsN, 5);
+	assert.equal(reduced.qualifiedPriorNq, 1);
+	assert.equal(reduced.qualifiedNewNn, 1);
+	assert.equal(reduced.persistedUnqualifiedNu, 1);
+	assert.equal(reduced.failedRecoveryNf, 1);
+	assert.equal(reduced.pendingNp, 1);
+	assert.equal(reduced.fullyQualified, false);
+
+	assert.throws(() => reduceEg2ParentReceiptsV1({
+		parentManifestSha256: parentSha,
+		parentEntryIds: parentIds,
+		childReceipts: [
+			{ childIndex: 0, parentManifestSha256: parentSha, rows: [{ id: 'id-1', classification: 'QUALIFIED_NEW' }] },
+			{ childIndex: 0, parentManifestSha256: parentSha, rows: [{ id: 'id-2', classification: 'QUALIFIED_NEW' }] },
+		],
+	}), /EG2_DUPLICATE_CHILD_RECEIPT/);
+
+	assert.throws(() => reduceEg2ParentReceiptsV1({
+		parentManifestSha256: parentSha,
+		parentEntryIds: parentIds,
+		childReceipts: [
+			{ childIndex: 0, parentManifestSha256: 'e'.repeat(64), rows: [{ id: 'id-1', classification: 'QUALIFIED_NEW' }] },
+		],
+	}), /EG2_STALE_CHILD_RECEIPT/);
+});
+
+test('assertEg2ParentConservationV1 verifies N = Nq + Nn + Nu + Nf + Np for parent session receipts', async () => {
+	const { assertEg2ParentConservationV1 } = await import('./eg2-reembed-batch-v1.mjs');
+	const ok = assertEg2ParentConservationV1({
+		totalRowsN: 1992,
+		qualifiedRowsNq: 1892,
+		pendingOrPresentNp: 100,
+		refusedNf: 0,
+	});
+	assert.equal(ok.conserved, true);
+	assert.throws(() => assertEg2ParentConservationV1({
+		totalRowsN: 1992,
+		qualifiedRowsNq: 1800,
+		pendingOrPresentNp: 100,
+		refusedNf: 0,
+	}), /EG2_PARENT_CONSERVATION_MISMATCH/);
 });
 

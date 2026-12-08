@@ -10,7 +10,9 @@ import numpy as np
 
 from atlas_graph_runtime.mcts_grpo_array_queue_v1 import (
     BoundedLinkedQueueV1,
+    apply_topology_projection_basis_v1,
     build_feature_and_topology_arrays_v1,
+    fit_topology_projection_basis_v1,
     load_grpo_pairs_jsonl,
     run_mcts_grpo_rollout_v1,
 )
@@ -40,6 +42,58 @@ def test_feature_and_4d_topology_arrays_are_contiguous_float32():
     assert out["topologyShape"] == [3, 4]
     assert out["derivedMetadataOnly"] is True
     assert out["canonicalAuthority"] is False
+    assert out["coordinateFrame"] == "BATCH_LOCAL"
+    assert out["comparableAcrossBatches"] is False
+    assert out["projectionBasisRevision"] is None
+
+
+def test_frozen_pca4_basis_is_stable_across_4096_wide_batches():
+    rows = np.zeros((8, 4096), dtype=np.float32)
+    rows[:, :8] = np.array([
+        [1, 0, 0, 0, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0, 0, 0, 0],
+        [0, 0, 1, 0, 0, 0, 0, 0],
+        [0, 0, 0, 1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 1, 0, 0, 0],
+        [0, 0, 0, 0, 0, 1, 0, 0],
+        [0, 0, 0, 0, 0, 0, 1, 0],
+        [0, 0, 0, 0, 0, 0, 0, 1],
+    ], dtype=np.float32)
+    basis = fit_topology_projection_basis_v1(
+        rows,
+        feature_schema_revision="test-hidden-feature-v1",
+        training_manifest_sha256="sha256:" + "a" * 64,
+    )
+
+    all_at_once, revision = apply_topology_projection_basis_v1(rows, basis)
+    first, first_revision = apply_topology_projection_basis_v1(rows[:3], basis)
+    second, second_revision = apply_topology_projection_basis_v1(rows[3:], basis)
+    assert all_at_once.shape == (8, 4)
+    assert np.array_equal(all_at_once, np.vstack([first, second]))
+    assert revision == first_revision == second_revision == basis["basisRevision"]
+
+    built = build_feature_and_topology_arrays_v1(rows[:2], projection_basis=basis)
+    assert built["coordinateFrame"] == "FROZEN_BASIS"
+    assert built["comparableAcrossBatches"] is True
+    assert built["projectionBasisRevision"] == basis["basisRevision"]
+    assert built["pcaProvenance"] == basis["pcaProvenance"]
+    assert built["topologyShape"] == [2, 4]
+    assert built["writesPerformed"] is False
+
+
+def test_frozen_pca4_basis_rejects_dimension_or_checksum_drift():
+    rows = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=np.float32)
+    basis = fit_topology_projection_basis_v1(
+        rows,
+        feature_schema_revision="feature-v1",
+        training_manifest_sha256="sha256:" + "b" * 64,
+    )
+    with pytest.raises(ValueError, match="PROJECTION_BASIS_INPUT_DIM_MISMATCH"):
+        apply_topology_projection_basis_v1(np.ones((2, 4), dtype=np.float32), basis)
+    tampered = {**basis, "components": basis["components"].copy()}
+    tampered["components"][0, 0] += 0.125
+    with pytest.raises(ValueError, match="PROJECTION_BASIS_CHECKSUM_MISMATCH"):
+        apply_topology_projection_basis_v1(rows, tampered)
 
 
 def test_mcts_rejects_heuristic_doc14_pairs_as_unverified_training_data():

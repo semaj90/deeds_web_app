@@ -25,6 +25,7 @@
 	import { SpatialBvhManagerV1 } from '$lib/splat/spatial-bvh-manager-v1.js';
 	import { fetchScenePalettePreviewV1, type ScenePalettePreviewV1 } from '$lib/splat/indexed-palette-artifact-v1.js';
 	import { decodeIndexed4BppToRgbaV1 } from '$lib/splat/indexed-palette-texture-v1.js';
+	import { createCameraDepthPointCloudV1, type SceneDepthMapV1 } from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
 
 	/**
 	 * Estimated 2.5D relief from ONE image + its depth map (both MUST describe the same frame).
@@ -36,6 +37,7 @@
 		imageUrl: string;
 		depthUrl: string | null;
 		artifactDigests?: { image: string; depth: string };
+		depthModelRevision?: string | null;
 		palettePreview?: ScenePalettePreviewV1 | null;
 		relief?: number;
 		discontinuity?: number;
@@ -64,6 +66,7 @@
 		imageUrl,
 		depthUrl,
 		artifactDigests,
+		depthModelRevision = null,
 		palettePreview = null,
 		relief = 0.85,
 		discontinuity = 0.17,
@@ -97,6 +100,8 @@
 	let loading = $state(true);
 	let localWireframe = $state(false);
 	let showEvidenceBounds = $state(true);
+	let showDepthPointCloud = $state(false);
+	let depthPointCloudAvailable = $state(false);
 	let localSamplingMode = $state<ReliefSamplingMode>('native');
 	const activeSamplingMode = $derived(samplingMode ?? localSamplingMode);
 	let applySampling: ((mode: ReliefSamplingMode) => void) | null = null;
@@ -113,6 +118,7 @@
 	let exportSpz = $state<(() => void) | null>(null);
 	let exportGlb = $state<(() => Promise<void>) | null>(null);
 	let applySavedGlb: ((bytes: ArrayBuffer | null) => Promise<void>) | null = null;
+	let applyDepthPointCloudMode: ((enabled: boolean) => void) | null = null;
 	let showPalette = $state(false);
 	let paletteState = $state<'off' | 'loading' | 'ready' | 'unavailable'>('off');
 	let applyPalette = $state<((preview: ScenePalettePreviewV1 | null) => void) | null>(null);
@@ -120,6 +126,7 @@
 	$effect(() => updateRelief?.(relief));
 	$effect(() => applySampling?.(activeSamplingMode));
 	$effect(() => { void applySavedGlb?.(savedGlb); });
+	$effect(() => applyDepthPointCloudMode?.(showDepthPointCloud));
 	$effect(() => {
 		const preview = showPalette && !savedGlb && palettePreview?.sourceRevision === artifactDigests?.image
 			? palettePreview : null;
@@ -152,6 +159,7 @@
 		async function boot() {
 			let colorBitmap: ImageBitmap | null = null;
 			let depthBitmap: ImageBitmap | null = null;
+			let depthPointCloud: any = null;
 			let renderer: any = null;
 			let scene: any = null;
 			let controls: any = null;
@@ -184,6 +192,8 @@
 				exportSpz = null;
 				exportGlb = null;
 				applySavedGlb = null;
+				applyDepthPointCloudMode = null;
+				depthPointCloudAvailable = false;
 				if (savedScene) {
 					scene.remove(savedScene);
 					savedScene.traverse?.((node: any) => {
@@ -428,11 +438,96 @@
 				geometries.push(backPlane.geometry);
 				backPlane.position.z = -Math.abs(relief) * 0.5 - 0.045;
 				scene.add(backPlane);
+
+				// Optional sampled point view reuses the exact loaded image/depth pair. The
+				// camera intrinsics below are fitted to this preview plane, not recovered
+				// from the evidence camera; relative depth stays explicitly non-metric.
+				try {
+					const maxSide = 384;
+					const scale = Math.min(1, maxSide / Math.max(colorBitmap.width, colorBitmap.height));
+					const sampleWidth = Math.max(2, Math.round(colorBitmap.width * scale));
+					const sampleHeight = Math.max(2, Math.round(colorBitmap.height * scale));
+					const sampleCanvas = document.createElement('canvas');
+					sampleCanvas.width = sampleWidth;
+					sampleCanvas.height = sampleHeight;
+					const sampleContext = sampleCanvas.getContext('2d', { willReadFrequently: true });
+					if (!sampleContext) throw new Error('Point-cloud preview canvas unavailable');
+					sampleContext.drawImage(colorBitmap, 0, 0, sampleWidth, sampleHeight);
+					const rgba = sampleContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
+					const rgb = new Uint8Array(sampleWidth * sampleHeight * 3);
+					for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+						rgb[j] = rgba[i]!;
+						rgb[j + 1] = rgba[i + 1]!;
+						rgb[j + 2] = rgba[i + 2]!;
+					}
+					sampleContext.clearRect(0, 0, sampleWidth, sampleHeight);
+					sampleContext.drawImage(depthBitmap!, 0, 0, sampleWidth, sampleHeight);
+					const depthPixels = sampleContext.getImageData(0, 0, sampleWidth, sampleHeight).data;
+					const depthValues = new Float32Array(sampleWidth * sampleHeight);
+					for (let i = 0; i < depthValues.length; i++) depthValues[i] = depthPixels[i * 4]! / 255;
+					const previewCameraDistance = 3.4;
+					const depthRange = Math.max(0.001, Math.abs(relief));
+					const previewDepth: SceneDepthMapV1 = depthSourceMode === 'STORED_MONOCULAR_DEPTH'
+						? {
+							kind: 'relative_01', values: depthValues,
+							nearPlaneDepth: previewCameraDistance - depthRange / 2,
+							farPlaneDepth: previewCameraDistance + depthRange / 2,
+							nearValue: invertDepth ? 'low' : 'high', modelRevision: depthModelRevision
+						}
+						: {
+							kind: 'illustrative_01', values: depthValues,
+							nearPlaneDepth: previewCameraDistance - depthRange / 2,
+							farPlaneDepth: previewCameraDistance + depthRange / 2,
+							nearValue: invertDepth ? 'low' : 'high', modelRevision: null
+						};
+					const result = createCameraDepthPointCloudV1({
+						rgb,
+						channels: 3,
+						intrinsics: {
+							imageWidth: sampleWidth,
+							imageHeight: sampleHeight,
+							fx: sampleWidth * previewCameraDistance / width,
+							fy: sampleHeight * previewCameraDistance / height,
+							cx: sampleWidth / 2,
+							cy: sampleHeight / 2,
+							calibrated: false
+						},
+						cameraToWorld: { position: [0, 0, previewCameraDistance], quaternion: [0, 0, 0, 1], calibrated: false },
+						depth: previewDepth,
+						sourceRevision: artifactDigests?.image ?? null,
+						sourceSha256: artifactDigests?.image ?? null,
+						depthSourceSha256: artifactDigests?.depth ?? null,
+						provenance: 'hypothesis',
+						sampleStep: 2,
+						pointSize: Math.max(0.006, width / sampleWidth * 1.5),
+						name: `evidence-depth-points:${depthSourceMode.toLowerCase()}`
+					});
+					depthPointCloud = result.points;
+					depthPointCloud.visible = false;
+					depthPointCloud.renderOrder = 2;
+					depthPointCloud.material.transparent = true;
+					depthPointCloud.material.opacity = 0.92;
+					depthPointCloud.material.depthWrite = false;
+					depthPointCloud.material.depthTest = false;
+					geometries.push(depthPointCloud.geometry);
+					materials.push(depthPointCloud.material);
+					scene.add(depthPointCloud);
+					depthPointCloudAvailable = true;
+				} catch {
+					// Point preview is optional; the source-backed relief mesh remains usable.
+					depthPointCloud = null;
+				}
 				const sourceWidth = colorBitmap.width;
 				const sourceHeight = colorBitmap.height;
 				const applyColorMaps = () => {
 					material.map = paletteTexture ?? textureLevels[currentLod] ?? texture;
 					backMaterial.map = paletteTexture ?? texture;
+				};
+				applyDepthPointCloudMode = (enabled) => {
+					const showPoints = enabled && !savedGlb && depthPointCloud !== null;
+					lods.forEach((lod, index) => (lod.mesh.visible = !savedGlb && !showPoints && index === Math.max(0, currentLod)));
+					backPlane.visible = !savedGlb && !showPoints;
+					if (depthPointCloud) depthPointCloud.visible = showPoints;
 				};
 				applyPalette = (preview) => {
 					paletteRequest?.abort();
@@ -492,8 +587,10 @@
 						});
 						savedScene = null;
 					}
-					lods.forEach((lod) => (lod.mesh.visible = !bytes && lod === lods[currentLod]));
-					backPlane.visible = !bytes;
+					const showPoints = !bytes && showDepthPointCloud && depthPointCloud !== null;
+						lods.forEach((lod, index) => (lod.mesh.visible = !bytes && !showPoints && index === Math.max(0, currentLod)));
+					backPlane.visible = !bytes && !showPoints;
+					if (depthPointCloud) depthPointCloud.visible = showPoints;
 					if (!bytes) return;
 					try {
 						const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
@@ -503,8 +600,10 @@
 						savedScene.name = 'Saved source-bound 2.5D hypothesis';
 						scene.add(savedScene);
 					} catch (cause) {
-						lods.forEach((lod) => (lod.mesh.visible = lod === lods[currentLod]));
-						backPlane.visible = true;
+						const showPoints = showDepthPointCloud && depthPointCloud !== null;
+						lods.forEach((lod, index) => (lod.mesh.visible = !showPoints && index === Math.max(0, currentLod)));
+						backPlane.visible = !showPoints;
+						if (depthPointCloud) depthPointCloud.visible = showPoints;
 						error = `Saved mesh could not be decoded: ${cause instanceof Error ? cause.message : String(cause)}`;
 						onLoadState?.('error');
 					}
@@ -719,7 +818,9 @@
 					if (cameraZoom !== zoomPercent) zoomPercent = cameraZoom;
 					const lod = pickLod(camera.position.distanceTo(controls.target));
 					if (lod !== currentLod) {
-						lods.forEach((l, i) => (l.mesh.visible = i === lod));
+						lods.forEach((l, i) => (l.mesh.visible = i === lod && !showDepthPointCloud && !savedGlb));
+						if (depthPointCloud) depthPointCloud.visible = showDepthPointCloud && !savedGlb;
+						backPlane.visible = !showDepthPointCloud && !savedGlb;
 						applyColorMaps();
 						material.needsUpdate = true;
 						currentLod = lod;
@@ -850,6 +951,11 @@
 			{#if paletteState === 'loading'}<span class="note" role="status">Loading 4-bit texture…</span>{/if}
 			{#if paletteState === 'ready'}<span class="note" role="status">4-bit texture applied</span>{/if}
 			{#if paletteState === 'unavailable'}<span class="note" role="status">4-bit texture unavailable. Showing source image.</span>{/if}
+		{/if}
+		{#if depthPointCloudAvailable && sourceMode !== 'DEPTH_UNAVAILABLE' && !savedGlb}
+					<button type="button" aria-pressed={showDepthPointCloud} onclick={() => (showDepthPointCloud = !showDepthPointCloud)} title="Show a sampled, uncalibrated camera-depth point-cloud preview">
+					{showDepthPointCloud ? 'Relief surface' : 'Depth points · preview'}
+			</button>
 		{/if}
 		<span class="note">
 			<Icon name="yorha-evidence" size={16} />

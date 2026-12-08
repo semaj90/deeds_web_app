@@ -9,27 +9,10 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sql } from 'drizzle-orm';
 import { ENV } from '$lib/server/env.server.js';
-import { LLM_MODEL_ID } from '$lib/server/llm/runtime-contract.js';
 import type { Redis } from 'ioredis';
 import { getRedis } from '$lib/server/redis.js';
 import { db } from '$lib/server/db/client';
-import { z } from 'zod';
 import { embedOrChatFetch } from '$lib/server/ollama.js';
-
-const qloraConfigSchema = z.object({
-	epochs: z.number().int().min(1).max(100).optional(),
-	batchSize: z.number().int().min(1).max(128).optional(),
-	learningRate: z.number().min(1e-6).max(1).optional(),
-	loraRank: z.number().int().min(1).max(256).optional(),
-	loraAlpha: z.number().int().min(1).max(512).optional(),
-	maxSeqLength: z.number().int().min(64).max(32768).optional()
-});
-
-const qloraSubmitSchema = z.object({
-	model: z.string().max(200).optional().default(LLM_MODEL_ID),
-	dataset: z.string().max(200).optional().default('legal-qa-pairs'),
-	config: qloraConfigSchema.optional().default({})
-});
 
 interface TrainingJob {
 	id: string;
@@ -69,13 +52,6 @@ async function getJobs(): Promise<TrainingJob[]> {
 	}
 }
 
-async function saveJobs(jobs: TrainingJob[]): Promise<void> {
-	try {
-		const redis: Redis = getRedis();
-		await redis.set(JOBS_KEY, JSON.stringify(jobs));
-	} catch { /* non-critical */ }
-}
-
 export const GET: RequestHandler = async ({ locals }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401 });
 	const jobs = await getJobs();
@@ -106,11 +82,10 @@ export const GET: RequestHandler = async ({ locals }) => {
 		jobs: jobs.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
 		datasets: {
 			evidenceDocuments: datasetCount,
-			trainingFiles: [
-				{ name: 'legal-qa-pairs', format: 'jsonl', records: 153, description: 'Citation discipline Q&A from fictional cases + canon chunks' },
-				{ name: 'case-summaries', format: 'jsonl', records: 306, description: 'Fictional case narrative → structured analysis (153 cases × 2 formats)' },
-				{ name: 'statute-analysis', format: 'jsonl', records: 117, description: 'Canon chunk statute/rule plain-language analysis (59 chunks)' }
-			]
+			trainingFiles: [],
+			eligibleExamples: 0,
+			trainingEligible: false,
+			blocker: 'QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED'
 		},
 		availableModels: models,
 		defaultConfig: {
@@ -124,43 +99,13 @@ export const GET: RequestHandler = async ({ locals }) => {
 	});
 }
 
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async ({ locals }) => {
 	if (!locals.user) return json({ error: 'Unauthorized' }, { status: 401 });
-
-	const raw = await request.json();
-	const parsed = qloraSubmitSchema.safeParse(raw);
-	if (!parsed.success) {
-		return json({ error: parsed.error.issues[0]?.message ?? 'Invalid input' }, { status: 400 });
-	}
-	const { model, dataset, config } = parsed.data;
-
-	const job: TrainingJob = {
-		id: `qlora-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-		model,
-		dataset,
-		status: 'queued',
-		config: {
-			epochs: config.epochs ?? 3,
-			batchSize: config.batchSize ?? 4,
-			learningRate: config.learningRate ?? 2e-4,
-			loraRank: config.loraRank ?? 16,
-			loraAlpha: config.loraAlpha ?? 32,
-			maxSeqLength: config.maxSeqLength ?? 2048
-		},
-		progress: { epoch: 0, step: 0, loss: 0, samplesProcessed: 0 },
-		createdAt: new Date().toISOString(),
-		startedAt: null,
-		completedAt: null,
-		error: null
-	};
-
-	const jobs = await getJobs();
-	jobs.push(job);
-	await saveJobs(jobs);
-
 	return json({
-		jobId: job.id,
-		status: 'queued',
-		message: 'Training job queued. Start the Python training backend to begin processing.'
-	}, { status: 201 });
+		error: 'QLORA_TRAINING_WORKER_NOT_CONFIGURED',
+		message: 'No receipt-gated offline training worker consumes jobs. The former Redis-only queue did not execute training and is disabled.',
+		queued: false,
+		trainingStarted: false,
+		writesPerformed: false,
+	}, { status: 503 });
 }

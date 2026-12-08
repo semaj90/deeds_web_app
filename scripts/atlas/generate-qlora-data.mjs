@@ -17,6 +17,21 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import pg from 'pg';
 
+// This legacy generator fabricates success traces from checklist text and has
+// no persisted validation-receipt reader. Stop before loading local env files,
+// connecting to PG18, or writing output so neither invocation can create data.
+const blockedReceipt = {
+  schema: 'atlas.qlora-legacy-generator-block.v1',
+  status: 'BLOCKED_PERSISTED_VALIDATION_RECEIPT_REQUIRED',
+  reason: 'Legacy task-derived traces are not verified repair outcomes.',
+  writesPerformed: false,
+  outputWritten: false,
+  trainingEligible: false,
+  canonicalAuthority: false,
+};
+console.error(JSON.stringify(blockedReceipt));
+process.exit(3);
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, '../..');

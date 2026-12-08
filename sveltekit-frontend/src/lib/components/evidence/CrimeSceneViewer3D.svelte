@@ -19,6 +19,14 @@
 	import { ScenePrimitiveManager, type ScenePrimitiveSnapshot } from '$lib/n64-fsm/scene-primitive-sync.js';
 	import { ARENA_BYTE_LENGTH } from '$lib/n64-fsm/scene-fsm-cache.js';
 	import { SpatialBvhManagerV1 } from '$lib/splat/spatial-bvh-manager-v1.js';
+	import { SceneCameraDirectorV1, evaluateSceneCameraTrackAtSourceTimeV1, type SceneCameraTrackV1 } from '$lib/client/scenes/scene-camera-director-v1.js';
+	import {
+		createCameraDepthPointCloudV1,
+		createScenePointCloudThreeV1,
+		createSceneSplineLineV1,
+		type SceneCameraDepthProjectionInputV1,
+		type ScenePointCloudDataV1
+	} from '$lib/reconstruction/scene-spatial-visuals-three-v1.js';
 	import { createAnimationClipRegistryV1, type AnimationClipActionV1 } from '$lib/courtroom/animation-clip-registry-v1.js';
 	import { createIndexedPaletteShaderMaterialV1 } from '$lib/splat/indexed-palette-shader-v1.js';
 	import { INDEXED_PALETTE16_V1, quantizeRgbaToIndexed4BppV1 } from '$lib/splat/indexed-palette-texture-v1.js';
@@ -32,6 +40,7 @@
 		new Float32Array(ARENA_BYTE_LENGTH / Float32Array.BYTES_PER_ELEMENT)
 	);
 	const pickBvhManager = new SpatialBvhManagerV1();
+	const sceneCameraDirector = new SceneCameraDirectorV1();
 	type CaseMarker = { id: string; posX: number; posY: number; posZ: number };
 
 	interface Props {
@@ -48,6 +57,12 @@
 		visualStyle?: 'pbr' | 'cel-shaded';
 		activeMotion?: 'none' | AtlasLegalMotionKey;
 		trajectoryProgress?: number;
+		pointCloud?: ScenePointCloudDataV1 | null;
+		cameraDepthFrame?: SceneCameraDepthProjectionInputV1 | null;
+		cameraTrack?: SceneCameraTrackV1 | null;
+		cameraTrackClockId?: string | null;
+		cameraTrackSourceTimeUs?: number | null;
+		followCameraTrack?: boolean;
 		onSelectEvidence?: (evidence: any) => void;
 		onSelectMarker?: (markerId: number) => void;
 		onSelectScenePrimitive?: (selection: ScenePrimitiveSnapshot) => void;
@@ -78,6 +93,12 @@
 		visualStyle = 'pbr',
 		activeMotion = 'none',
 		trajectoryProgress = 0,
+		pointCloud = null,
+		cameraDepthFrame = null,
+		cameraTrack = null,
+		cameraTrackClockId = null,
+		cameraTrackSourceTimeUs = null,
+		followCameraTrack = false,
 		onSelectEvidence,
 		onSelectMarker,
 		onSelectScenePrimitive,
@@ -128,6 +149,9 @@
 	let environmentGroup: THREE.Group;
 	let groundMesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial> | null = null;
 	let solidFloorMaterial: THREE.MeshStandardMaterial | null = null;
+	let pointCloudObject: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
+	let pointCloudError = $state<string | null>(null);
+	let cameraTrackError = $state<string | null>(null);
 	let blockout: THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> | null = null;
 	let caseMarkerReady = $state(false);
 	let sceneReady = $state(false);
@@ -546,6 +570,33 @@
 			packed.textures.dispose();
 			uvMap.dispose();
 		};
+	});
+
+	$effect(() => {
+		if (!sceneReady || !reconstructionGroup) return;
+		pointCloudError = null;
+		if (pointCloudObject) {
+			pointCloudObject.removeFromParent();
+			pointCloudObject.geometry.dispose();
+			pointCloudObject.material.dispose();
+			pointCloudObject = null;
+		}
+		if (pointCloud && cameraDepthFrame) {
+			pointCloudError = 'Choose one point-cloud input source.';
+			reconstructionGroup.userData.pointCloudStatus = 'INPUT_AMBIGUOUS';
+			return;
+		}
+		if (!pointCloud && !cameraDepthFrame) return;
+		try {
+			pointCloudObject = cameraDepthFrame
+				? createCameraDepthPointCloudV1(cameraDepthFrame).points
+				: createScenePointCloudThreeV1(pointCloud!);
+			reconstructionGroup.add(pointCloudObject);
+			reconstructionGroup.userData.pointCloudStatus = 'VISUALIZATION_ONLY';
+		} catch (cause) {
+			pointCloudError = cause instanceof Error ? cause.message : 'Point-cloud preview unavailable.';
+			reconstructionGroup.userData.pointCloudStatus = 'REJECTED';
+		}
 	});
 
 	let isWebGLAvailable = $state(true);
@@ -1165,19 +1216,10 @@
 			});
 
 			// 13. Reconstruction Trajectory Line (Cyan dotted arc)
-			const trajCurve = new THREE.QuadraticBezierCurve3(
-				new THREE.Vector3(-1.8, 0.05, 1.6),
-				new THREE.Vector3(0.5, 0.45, 0.0),
-				new THREE.Vector3(2.4, 0.05, -1.2)
+			const trajLine = createSceneSplineLineV1(
+				trajectoryWaypoints.map(({ x, y, z }) => [x, y, z] as const),
+				{ coordinateStatus: 'illustrative_uncalibrated', provenance: 'fixture', samples: 40, dashed: true, name: 'fixture-trajectory-spline' }
 			);
-			const trajGeo = new THREE.BufferGeometry().setFromPoints(trajCurve.getPoints(40));
-			const trajMat = new THREE.LineDashedMaterial({
-				color: 0x22d3ee,
-				dashSize: 0.12,
-				gapSize: 0.06
-			});
-			const trajLine = new THREE.Line(trajGeo, trajMat);
-			trajLine.computeLineDistances();
 			reconstructionGroup.add(trajLine);
 
 			// Update visibility according to initial prop state
@@ -1250,7 +1292,33 @@
 					scenePrimitiveManager.writeMatrixToArena(4, detectiveActor.matrixWorld);
 				}
 
+				let evaluatedCameraPose: ReturnType<typeof evaluateSceneCameraTrackAtSourceTimeV1> | null = null;
+				if (followCameraTrack) {
+					try {
+						if (!cameraTrack || !cameraTrackClockId || cameraTrackSourceTimeUs === null) {
+							throw new Error('CAMERA_TRACK_SOURCE_CLOCK_INPUT_REQUIRED');
+						}
+						if (sceneCameraDirector.state.policy !== 'TIMELINE_CINEMATIC') {
+							sceneCameraDirector.setPolicy('TIMELINE_CINEMATIC', { allowExitSourceLock: true });
+						}
+						evaluatedCameraPose = evaluateSceneCameraTrackAtSourceTimeV1(cameraTrack, cameraTrackClockId, cameraTrackSourceTimeUs);
+						controls!.enabled = false;
+						cameraTrackError = null;
+					} catch (cause) {
+						cameraTrackError = cause instanceof Error ? cause.message : 'Camera track rejected.';
+						sceneCameraDirector.setPolicy('ORBIT_EDITOR', { allowExitSourceLock: true });
+						controls!.enabled = true;
+					}
+				} else {
+					if (sceneCameraDirector.state.policy === 'TIMELINE_CINEMATIC') sceneCameraDirector.setPolicy('ORBIT_EDITOR');
+					controls!.enabled = true;
+					cameraTrackError = null;
+				}
 				controls?.update();
+				if (evaluatedCameraPose) {
+					sceneCameraDirector.applyTimelineQuaternionPose(camera!, evaluatedCameraPose);
+					controls!.enabled = false;
+				}
 				renderer?.render(scene!, camera!);
 			};
 			animate();
@@ -1557,6 +1625,10 @@
 		controls?.dispose();
 		caseMarkerGeometry?.dispose();
 		caseMarkerMaterial?.dispose();
+		pointCloudObject?.removeFromParent();
+		pointCloudObject?.geometry.dispose();
+		pointCloudObject?.material.dispose();
+		pointCloudObject = null;
 		previewMaterial?.dispose();
 		solidFloorMaterial?.dispose();
 		groundMesh?.geometry.dispose();
@@ -1584,6 +1656,12 @@
 	{/if}
 	{#if guideVisible && guideLoadState === 'fallback'}
 		<p class="case-guide-fallback" role="status">Using the static guide. Its animations are unavailable.</p>
+	{/if}
+	{#if pointCloudError}
+		<p class="case-guide-fallback" role="status">Point-cloud preview unavailable: {pointCloudError}</p>
+	{/if}
+	{#if cameraTrackError}
+		<p class="case-guide-fallback" role="status">Camera track not applied: {cameraTrackError}</p>
 	{/if}
 	{#if isWebGLAvailable}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

@@ -17,9 +17,11 @@ import { createRequire } from 'node:module';
 import {
 	assert100RowApplyCohortV1,
 	assertEg2ParentChildBatchLimitV1,
+	tokenizeInBoundedBatchesV1,
 	selectEg2ResumeEntriesV1,
 	assertEg2ParentBatchApplyV1,
 	assertEg2ParentGrantSourceCoverageV1,
+	assertEg2ParentConservationV1,
 	parseManifestV1,
 	validateEg2ParentBatchPlanV1,
 	validateEg2ProvenanceCohortV1,
@@ -62,9 +64,9 @@ function flag(name: string): string | undefined {
 }
 
 // Requested per-call batch, validated before any other argument so bad values fail fast.
-// Default stays 8 (unchanged behavior). Each call is still capped at the worker's
+// Conservative default is 4 to match the RTX launcher's VRAM-safe default. Each call is capped at the worker's
 // advertised max_batch via Math.min(batchSize, worker.maxBatch).
-const requestedBatchSize = Number(flag('batch') ?? '8');
+const requestedBatchSize = Number(flag('batch') ?? '4');
 if (!Number.isSafeInteger(requestedBatchSize) || requestedBatchSize < 1 || requestedBatchSize > 32) {
 	throw new Error('EG2_BATCH_INVALID');
 }
@@ -185,8 +187,10 @@ if (verifyRunPath) {
 const repoRoot = path.resolve('.');
 const applyWrites = process.argv.includes('--apply');
 const checkWorker = process.argv.includes('--check-worker');
+const parentSessionMode = process.argv.includes('--parent-session');
 const canaryCheckpointPath = path.resolve(repoRoot, '.tmp/review/eg2-checkpoints/eg2-trt-rtx-canary-authorized.json');
 if (applyWrites && checkWorker) throw new Error('EG2_APPLY_AND_CHECK_WORKER_ARE_EXCLUSIVE');
+if (parentSessionMode && !applyWrites) throw new Error('EG2_PARENT_SESSION_REQUIRES_APPLY');
 // Cast on the initializer keeps the declared union (see workerIdentity below).
 let admittedGpuLease = null as ReturnType<typeof validateGpuLeaseV1> | null;
 // Apply preflight: runs before any database or worker access. Every refusal writes a blocked receipt.
@@ -194,16 +198,11 @@ let applyWorkspaceAuthority: TrustedWorkspaceAuthorityV1 | null = null;
 let applyActorId: string | null = null;
 let applyTaskId: string | null = null;
 let applyParentPlan: { parent: any; parentSha256: string; child: any; childIndex: number; sourceEntries: any[] } | null = null;
+let applyParentSession: { parent: any; parentSha256: string; childStart: number; childEnd: number; sourceEntries: any[]; childEntriesByOffset: Map<number, { child: any; childIndex: number }> } | null = null;
 if (applyWrites) {
 	try {
 		const parentManifestPath = flag('parent-manifest');
-		const applyManifestBytes = readFileSync(path.resolve(requiredFlag('manifest')));
-		const applyManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
-		const boundedManifest = parseManifestV1(applyManifestBytes, {
-			expectedSha256: applyManifestSha256,
-			limit: 101,
-		});
-		const applyLimit = Number(flag('limit') ?? (parentManifestPath ? String(boundedManifest.entries.length) : '1000'));
+		if (parentSessionMode && !parentManifestPath) throw new Error('EG2_PARENT_SESSION_REQUIRES_PARENT_MANIFEST');
 		const requestedCheckpoint = flag('checkpoint');
 		if (parentManifestPath) {
 			const parentBytes = readFileSync(path.resolve(parentManifestPath));
@@ -211,7 +210,6 @@ if (applyWrites) {
 			const sourceManifestBytes = readFileSync(path.resolve(requiredFlag('parent-source-manifest')));
 			const provenanceSourceBytes = readFileSync(path.resolve(requiredFlag('provenance-source-manifest')));
 			const provenanceAuditBytes = readFileSync(path.resolve(requiredFlag('provenance-audit')));
-			const childIndex = Number(requiredFlag('child-index'));
 			const parent = JSON.parse(parentBytes.toString('utf8'));
 			const childBytesByIndex = new Map<number, Buffer>();
 			for (const child of parent.children ?? []) {
@@ -237,24 +235,70 @@ if (applyWrites) {
 			const canaryRunBytes = canaryRunPath ? readFileSync(path.resolve(canaryRunPath)) : null;
 			const canaryRun = canaryRunBytes ? { bytes: canaryRunBytes, ...JSON.parse(canaryRunBytes.toString('utf8')) } : undefined;
 			const canaryAcceptance = canaryAcceptancePath ? JSON.parse(readFileSync(path.resolve(canaryAcceptancePath), 'utf8')) : undefined;
-			const parentGate = assertEg2ParentBatchApplyV1({
-				parent: validatedPlan.parent, expectedParentSha256: parentSha, taskId: requiredFlag('task-id'),
-				workspaceRevision: process.env.ATLAS_ADMITTED_WORKSPACE_REVISION?.trim() ?? '',
-				representationId: requiredFlag('representation-id'), modelRevision: requiredFlag('model-revision'), childIndex,
-				canaryAcceptance, canaryRun,
-			});
-			assertEg2ParentChildBatchLimitV1({ limit: applyLimit,
-				manifestEntryCount: boundedManifest.entries.length, childEntryCount: parentGate.child.entryCount,
-				parent: validatedPlan.parent, child: parentGate.child,
-				childManifestBytes: childBytesByIndex.get(childIndex)!, sourceEntries: validatedPlan.sourceEntries });
-			if (parentGate.child.manifestSha256 !== boundedManifest.manifestSha256) throw new Error('EG2_PARENT_CHILD_MANIFEST_MISMATCH');
-			const childCheckpoint = path.resolve(requestedCheckpoint ?? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${parentSha.slice(0, 16)}`, `child-${String(childIndex).padStart(3, '0')}.json`));
-			const checkpointRoot = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints');
-			if (!childCheckpoint.startsWith(checkpointRoot + path.sep) || childCheckpoint === canaryCheckpointPath) throw new Error('EG2_PARENT_CHECKPOINT_PATH_INVALID');
-			const requiredChildCheckpoint = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints', `parent-${parentSha.slice(0, 16)}`, `child-${String(childIndex).padStart(3, '0')}.json`);
-			if (childCheckpoint !== requiredChildCheckpoint) throw new Error('EG2_PARENT_CHECKPOINT_IDENTITY_MISMATCH');
-			applyParentPlan = { parent: validatedPlan.parent, parentSha256: validatedPlan.parentSha256, child: parentGate.child, childIndex, sourceEntries: validatedPlan.sourceEntries };
+			if (parentSessionMode) {
+				const rangeRaw = flag('child-range') ?? `0..${validatedPlan.parent.children.length - 1}`;
+				const rangeMatch = rangeRaw.match(/^(\d+)\.\.(\d+)$/);
+				if (!rangeMatch) throw new Error(`EG2_CHILD_RANGE_INVALID:${rangeRaw}`);
+				const childStart = Number(rangeMatch[1]);
+				const childEnd = Number(rangeMatch[2]);
+				if (childStart < 0 || childEnd < childStart || childEnd >= validatedPlan.parent.children.length) {
+					throw new Error(`EG2_CHILD_RANGE_OUT_OF_BOUNDS:${rangeRaw}`);
+				}
+				if (childEnd - childStart + 1 > 50) throw new Error('EG2_PARENT_SESSION_MAX_50_CHILDREN');
+				const childEntriesByOffset = new Map<number, { child: any; childIndex: number }>();
+				let sessionOffset = 0;
+				for (let idx = childStart; idx <= childEnd; idx += 1) {
+					const childBytes = childBytesByIndex.get(idx)!;
+					const childParsed = parseManifestV1(childBytes, { expectedSha256: validatedPlan.parent.children[idx].manifestSha256, limit: 101 });
+					const parentGate = assertEg2ParentBatchApplyV1({
+						parent: validatedPlan.parent, expectedParentSha256: parentSha, taskId: requiredFlag('task-id'),
+						workspaceRevision: process.env.ATLAS_ADMITTED_WORKSPACE_REVISION?.trim() ?? '',
+						representationId: requiredFlag('representation-id'), modelRevision: requiredFlag('model-revision'), childIndex: idx,
+						canaryAcceptance, canaryRun,
+					});
+					assertEg2ParentChildBatchLimitV1({ limit: childParsed.entries.length,
+						manifestEntryCount: childParsed.entries.length, childEntryCount: parentGate.child.entryCount,
+						parent: validatedPlan.parent, child: parentGate.child,
+						childManifestBytes: childBytes, sourceEntries: validatedPlan.sourceEntries });
+					childEntriesByOffset.set(sessionOffset, { child: parentGate.child, childIndex: idx });
+					sessionOffset += childParsed.entries.length;
+				}
+				applyParentSession = { parent: validatedPlan.parent, parentSha256: validatedPlan.parentSha256, childStart, childEnd, sourceEntries: validatedPlan.sourceEntries, childEntriesByOffset };
+			} else {
+				const applyManifestBytes = readFileSync(path.resolve(requiredFlag('manifest')));
+				const applyManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
+				const boundedManifest = parseManifestV1(applyManifestBytes, {
+					expectedSha256: applyManifestSha256,
+					limit: 101,
+				});
+				const applyLimit = Number(flag('limit') ?? String(boundedManifest.entries.length));
+				const childIndex = Number(requiredFlag('child-index'));
+				const parentGate = assertEg2ParentBatchApplyV1({
+					parent: validatedPlan.parent, expectedParentSha256: parentSha, taskId: requiredFlag('task-id'),
+					workspaceRevision: process.env.ATLAS_ADMITTED_WORKSPACE_REVISION?.trim() ?? '',
+					representationId: requiredFlag('representation-id'), modelRevision: requiredFlag('model-revision'), childIndex,
+					canaryAcceptance, canaryRun,
+				});
+				assertEg2ParentChildBatchLimitV1({ limit: applyLimit,
+					manifestEntryCount: boundedManifest.entries.length, childEntryCount: parentGate.child.entryCount,
+					parent: validatedPlan.parent, child: parentGate.child,
+					childManifestBytes: childBytesByIndex.get(childIndex)!, sourceEntries: validatedPlan.sourceEntries });
+				if (parentGate.child.manifestSha256 !== boundedManifest.manifestSha256) throw new Error('EG2_PARENT_CHILD_MANIFEST_MISMATCH');
+				const childCheckpoint = path.resolve(requestedCheckpoint ?? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${parentSha.slice(0, 16)}`, `child-${String(childIndex).padStart(3, '0')}.json`));
+				const checkpointRoot = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints');
+				if (!childCheckpoint.startsWith(checkpointRoot + path.sep) || childCheckpoint === canaryCheckpointPath) throw new Error('EG2_PARENT_CHECKPOINT_PATH_INVALID');
+				const requiredChildCheckpoint = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints', `parent-${parentSha.slice(0, 16)}`, `child-${String(childIndex).padStart(3, '0')}.json`);
+				if (childCheckpoint !== requiredChildCheckpoint) throw new Error('EG2_PARENT_CHECKPOINT_IDENTITY_MISMATCH');
+				applyParentPlan = { parent: validatedPlan.parent, parentSha256: validatedPlan.parentSha256, child: parentGate.child, childIndex, sourceEntries: validatedPlan.sourceEntries };
+			}
 		} else {
+			const applyManifestBytes = readFileSync(path.resolve(requiredFlag('manifest')));
+			const applyManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
+			const boundedManifest = parseManifestV1(applyManifestBytes, {
+				expectedSha256: applyManifestSha256,
+				limit: 101,
+			});
+			const applyLimit = Number(flag('limit') ?? '1000');
 			assert100RowApplyCohortV1({
 				limit: applyLimit,
 				manifestEntryCount: boundedManifest.entries.length,
@@ -304,8 +348,10 @@ if (applyWrites) {
 	}
 }
 
-const manifestPath = path.resolve(requiredFlag('manifest'));
-const expectedManifestSha256 = requiredFlag('manifest-sha256').toLowerCase();
+const manifestPath = path.resolve(applyParentSession ? requiredFlag('parent-source-manifest') : requiredFlag('manifest'));
+const expectedManifestSha256 = (applyParentSession
+	? String(applyParentSession.parent.sourceManifestSha256).replace(/^sha256:/i, '')
+	: requiredFlag('manifest-sha256')).toLowerCase();
 const representationId = requiredFlag('representation-id');
 const maxTokens = Number(flag('max-tokens') ?? '512');
 if (!Number.isSafeInteger(maxTokens) || maxTokens < 512 || maxTokens > 8192) throw new Error('EG2_MAX_TOKENS_INVALID');
@@ -355,20 +401,22 @@ const useWorker = applyWrites || checkWorker;
 const binaryEmbedResponse = process.argv.includes('--binary-embed-response');
 if (binaryEmbedResponse && !useWorker) throw new Error('EG2_BINARY_RESPONSE_REQUIRES_WORKER');
 if (checkWorker) admittedGpuLease = assertGpuLeaseForWorker(true);
-const limit = Number(flag('limit') ?? (checkWorker ? '8' : '1000'));
-const transactionBatchSize = applyParentPlan ? 100 : batchSize;
-if (!Number.isSafeInteger(limit) || limit < 1 || limit > 201587) throw new Error('EG2_LIMIT_INVALID');
+const limit = Number(flag('limit') ?? (checkWorker ? '8' : (applyParentSession ? String(applyParentSession.sourceEntries.length) : '1000')));
+const transactionBatchSize = (applyParentPlan || applyParentSession) ? 100 : batchSize;
+if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000_000) throw new Error('EG2_LIMIT_INVALID');
 if (!/^[a-f0-9]{64}$/.test(expectedManifestSha256)) throw new Error('EG2_MANIFEST_SHA256_INVALID');
 const manifestBytes = readFileSync(manifestPath);
-const parsedManifest = parseManifestV1(manifestBytes, { expectedSha256: expectedManifestSha256, limit: 201587 });
+const parsedManifest = parseManifestV1(manifestBytes, { expectedSha256: expectedManifestSha256, limit: 1_000_000 });
 const identity = { manifestSha256: parsedManifest.manifestSha256, representationId, modelRevision };
-const checkpointPath = path.resolve(flag('checkpoint') ?? (applyParentPlan
-	? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${applyParentPlan.parentSha256.slice(0, 16)}`, `child-${String(applyParentPlan.childIndex).padStart(3, '0')}.json`)
-	: path.join('.tmp', 'review', 'eg2-checkpoints', `${parsedManifest.manifestSha256.slice(0, 16)}.json`)));
+const checkpointPath = path.resolve(flag('checkpoint') ?? (applyParentSession
+	? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${applyParentSession.parentSha256.slice(0, 16)}`, `session-${applyParentSession.childStart}-${applyParentSession.childEnd}.json`)
+	: applyParentPlan
+		? path.join('.tmp', 'review', 'eg2-checkpoints', `parent-${applyParentPlan.parentSha256.slice(0, 16)}`, `child-${String(applyParentPlan.childIndex).padStart(3, '0')}.json`)
+		: path.join('.tmp', 'review', 'eg2-checkpoints', `${parsedManifest.manifestSha256.slice(0, 16)}.json`)));
 const checkpointRoot = path.resolve(repoRoot, '.tmp', 'review', 'eg2-checkpoints');
 if (!checkpointPath.startsWith(checkpointRoot + path.sep)) throw new Error('EG2_CHECKPOINT_PATH_OUTSIDE_REVIEW_DIR');
-if (applyWrites && !applyParentPlan && checkpointPath !== canaryCheckpointPath) throw new Error('EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT');
-if (applyParentPlan && checkpointPath === canaryCheckpointPath) throw new Error('EG2_PARENT_CHECKPOINT_MUST_BE_PARENT_SCOPED');
+if (applyWrites && !applyParentPlan && !applyParentSession && checkpointPath !== canaryCheckpointPath) throw new Error('EG2_APPLY_REQUIRES_DEDICATED_CANARY_CHECKPOINT');
+if ((applyParentPlan || applyParentSession) && checkpointPath === canaryCheckpointPath) throw new Error('EG2_PARENT_CHECKPOINT_MUST_BE_PARENT_SCOPED');
 const checkpoint = existsSync(checkpointPath)
 	? validateCheckpointV1(JSON.parse(readFileSync(checkpointPath, 'utf8')), {
 		...identity,
@@ -380,10 +428,15 @@ if (checkpoint.lastId && !parsedManifest.entries.some((entry: any) => entry.id =
 }
 // Parent children always reconcile every row against PG18. The checkpoint is progress metadata,
 // never authority to skip readback after a commit/checkpoint interruption.
+const sessionStartOffset = applyParentSession ? applyParentSession.parent.children[applyParentSession.childStart].offset : 0;
+const sessionEndOffset = applyParentSession
+	? applyParentSession.parent.children[applyParentSession.childEnd].offset + applyParentSession.parent.children[applyParentSession.childEnd].entryCount
+	: parsedManifest.entries.length;
+const scopedEntries = applyParentSession ? parsedManifest.entries.slice(sessionStartOffset, sessionEndOffset) : parsedManifest.entries;
 const entries = selectEg2ResumeEntriesV1({
-	entries: parsedManifest.entries,
+	entries: scopedEntries,
 	lastId: checkpoint.lastId,
-	reconcileAll: Boolean(applyParentPlan),
+	reconcileAll: Boolean(applyParentPlan || applyParentSession),
 }).slice(0, limit);
 
 const embedUrl = (flag('embed-url') ?? process.env.EG2_EMBED_URL ?? 'http://127.0.0.1:18094').replace(/\/+$/, '');
@@ -469,7 +522,7 @@ async function admitWorker() {
 	gpuRun = {
 		schema: 'atlas.eg2-gpu-run.v1', status: 'PENDING_GPU_VERIFICATION', mode: applyWrites ? 'APPLY' : 'CHECK_WORKER',
 		runId: randomUUID(), batchRequestIds: [], batchReceiptIds: [],
-		startedAt: new Date().toISOString(), workerInstanceId: workerIdentity.instanceId, profilePrefix: prefix,
+		startedAt: new Date().toISOString(), workerInstanceId: workerIdentity.instanceId, workerSessionId: workerIdentity.sessionId, profilePrefix: prefix,
 		gpuLease: admittedGpuLease,
 		profileNameAtAdmission: profiles[0] ?? null,
 		runtimeIdentity: {
@@ -566,14 +619,23 @@ async function embedOnAdmittedWorker(texts: string[]) {
 	const sameWorker = (payload: any) => {
 		if (payload.model_id !== workerIdentity!.modelId) throw new Error('EG2_RESPONSE_MODEL_ID_MISMATCH');
 		if (payload.instance_id !== workerIdentity!.instanceId) throw new Error('EG2_WORKER_RESTARTED_OR_CHANGED');
+		if (workerIdentity!.sessionId && payload.session_id !== workerIdentity!.sessionId) {
+			throw new Error('EG2_WORKER_SESSION_RESTARTED_OR_CHANGED');
+		}
 		if (payload.artifact_manifest_sha256 !== workerIdentity!.artifacts.manifest_sha256) throw new Error('EG2_RESPONSE_ARTIFACT_MANIFEST_MISMATCH');
 		if (payload.tokenizer_sha256 !== workerIdentity!.artifacts.tokenizer_sha256) throw new Error('EG2_RESPONSE_TOKENIZER_SHA256_MISMATCH');
 		if (payload.gpu_lease_id !== admittedGpuLease!.leaseId || payload.gpu_lease_generation !== admittedGpuLease!.generation ||
 			payload.gpu_identity !== admittedGpuLease!.gpuIdentity) throw new Error('EG2_RESPONSE_GPU_LEASE_BINDING_MISMATCH');
 	};
-	const tokenPayload = await time('gpuTokenize', () => postJson(`${embedUrl}/tokenize`, { texts }));
-	sameWorker(tokenPayload);
-	const tokenInfo = validateTokenizeResponseV1(tokenPayload, texts.length, maxTokens);
+	const tokenizeBatch = Math.max(1, Math.min(batchSize, admittedWorkerIdentity.maxBatch));
+	const tokenInfo = await tokenizeInBoundedBatchesV1({
+		texts,
+		maxBatch: tokenizeBatch,
+		maxTokens,
+		expectedModelId: admittedWorkerIdentity.modelId,
+		requestSlice: (slice) => time('gpuTokenize', () => postJson(`${embedUrl}/tokenize`, { texts: slice })),
+		onResponse: (payload) => sameWorker(payload),
+	});
 	const plans = planAdaptiveTokenBatchesV1(tokenInfo.tokenCounts, {
 		maxTokens,
 		maxBatch: Math.min(batchSize, admittedWorkerIdentity.maxBatch),
@@ -961,7 +1023,7 @@ try {
 				if (!txGrant || txGrant.status !== 'GRANTED') {
 					throw new Error(`EG2_TX_AUTHORITY_REFUSED reason=${txGrant ? `GRANT_NOT_ACTIVE:${txGrant.status}` : 'GRANT_MISSING'}`);
 				}
-				if (applyParentPlan) assertEg2ParentGrantSourceCoverageV1({ grant: txGrant, entries: applyParentPlan.sourceEntries });
+				if (applyParentPlan || applyParentSession) assertEg2ParentGrantSourceCoverageV1({ grant: txGrant, entries: (applyParentPlan ?? applyParentSession)!.sourceEntries });
 				const vectorById = new Map(needsEmbedding.map((item, i) => [item.entry.id, vectors[i]]));
 				const batchRequestIdById = new Map(needsEmbedding.map((item, i) => [item.entry.id, batchRequestIdByIndex[i]]));
 				const truncationById = new Map(needsEmbedding.map((item, i) => [item.entry.id, tokenInfo.wouldTruncate[i]]));
@@ -1104,6 +1166,15 @@ try {
 		...(applyParentPlan ? { parentManifestSha256: applyParentPlan.parentSha256, childIndex: applyParentPlan.childIndex,
 			childManifestSha256: applyParentPlan.child.manifestSha256, childEntryCount: applyParentPlan.child.entryCount,
 			parentEntryCount: applyParentPlan.parent.entryCount } : {}),
+		...(applyParentSession ? { parentManifestSha256: applyParentSession.parentSha256, childStart: applyParentSession.childStart,
+			childEnd: applyParentSession.childEnd, childCount: applyParentSession.childEnd - applyParentSession.childStart + 1,
+			parentEntryCount: applyParentSession.parent.entryCount,
+			conservation: assertEg2ParentConservationV1({
+				totalRowsN: entries.length,
+				qualifiedRowsNq: counts.inserted,
+				pendingOrPresentNp: counts.alreadyPresent,
+				refusedNf: entries.length - counts.sourceMatched,
+			}) } : {}),
 		table: 'codebase_chunk_eg2_embeddings',
 		representationId,
 		modelRevision,

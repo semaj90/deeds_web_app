@@ -74,7 +74,8 @@ try {
   await client.connect();
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   transactionOpen = true;
-  await client.query("SET LOCAL statement_timeout = '60s'");
+  await client.query('SET LOCAL jit = off');
+  await client.query("SET LOCAL statement_timeout = '120s'");
 
   const identity = await client.query(`
     SELECT current_database() AS database,

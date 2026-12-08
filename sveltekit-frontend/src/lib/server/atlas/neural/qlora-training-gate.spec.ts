@@ -11,9 +11,32 @@ const reviewedLabels = {
   reviewedLabelGradeCounts: { 0: 50, 1: 50, 2: 50, 3: 50 },
   reviewedLabelCorpusChecksum: `sha256:${'a'.repeat(64)}`,
   reviewedLabelsRevisionBound: true,
+  datasetReceiptReadbackProven: true,
+  reviewedLabelReadbackProven: true,
+  sourceFamilySplitVerified: true,
+  representationLineageVerified: true,
 };
 
 describe('QLoRA training gate', () => {
+  it('rejects caller-asserted counts without independent dataset and lineage readback', () => {
+    const { datasetReceiptReadbackProven: _dataset, reviewedLabelReadbackProven: _labels,
+      sourceFamilySplitVerified: _split, representationLineageVerified: _representation, ...unproven } = reviewedLabels;
+    const gate = evaluateQloraTrainingGate({
+      ...base,
+      evidence: {
+        ...unproven,
+        datasetRevision: 'ds-1',
+        evidenceReceiptCount: 2000,
+        validatedExecutionRate: 0.99,
+        exactPromotionCoverage: 1,
+        baselineRevision: 'base-1',
+      },
+    });
+    expect(gate.state).toBe('DATASET_INSUFFICIENT');
+    expect(gate.reasonCodes).toContain('DATASET_RECEIPT_READBACK_REQUIRED');
+    expect(gate.reasonCodes).toContain('SOURCE_FAMILY_SPLIT_PROOF_REQUIRED');
+  });
+
   it('rejects insufficient evidence', () => {
     const gate = evaluateQloraTrainingGate({
       ...base,

@@ -61,7 +61,7 @@ export function parseManifestV1(bytes, { expectedSha256, limit }) {
 	if (manifestSha256 !== String(expectedSha256).toLowerCase()) {
 		throw new Error('EG2_MANIFEST_SHA256_MISMATCH');
 	}
-	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 201587) {
+	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1_000_000) {
 		throw new Error('EG2_MANIFEST_LIMIT_INVALID');
 	}
 	const lines = Buffer.isBuffer(bytes) ? bytes.toString('utf8').split(/\r?\n/) : String(bytes).split(/\r?\n/);
@@ -628,6 +628,7 @@ export function validateWorkerHealthV1(health, { expectedModelId, recipe, expect
 	return {
 		modelId: health.model_id,
 		instanceId: health.instance_id,
+		sessionId: typeof health.session_id === 'string' && health.session_id ? health.session_id : null,
 		ortVersion: health.ort_version,
 		epPackageVersion: health.ep_package_version,
 		trtRtxEngineVersion: health.trt_rtx_engine_version,
@@ -649,7 +650,12 @@ export function validateGpuLeaseV1(lease, { expectedOwner, nowMs = Date.now() })
 	if (typeof expectedOwner !== 'string' || !expectedOwner.trim() || lease.owner !== expectedOwner.trim()) {
 		throw new Error('EG2_GPU_LEASE_OWNER_MISMATCH');
 	}
-	if (lease.admissionState !== 'VERIFIED_STOPPED') throw new Error('EG2_GPU_LEASE_ADMISSION_UNVERIFIED');
+	if (lease.admissionState !== 'VERIFIED_STOPPED') {
+		const actualAdmissionState = typeof lease.admissionState === 'string' && lease.admissionState.trim()
+			? lease.admissionState.trim()
+			: 'MISSING';
+		throw new Error(`EG2_GPU_LEASE_ADMISSION_UNVERIFIED: expected VERIFIED_STOPPED, received ${actualAdmissionState}`);
+	}
 	if (!Number.isFinite(lease.freeMiBAtGrant) || !Number.isFinite(lease.minFreeMiB) ||
 		lease.minFreeMiB <= 0 || lease.freeMiBAtGrant < lease.minFreeMiB) {
 		throw new Error('EG2_GPU_LEASE_VRAM_FLOOR_NOT_MET');
@@ -710,7 +716,7 @@ export const RUN_GUARD_DEFAULTS_V1 = Object.freeze({
 	minFreeMiB: 500,
 	vramEveryBatches: 8, // spawning nvidia-smi for every batch would cost a large share of throughput
 	parityEveryBatches: 128, // about every 1,024 chunks
-	parityMinCosine: 0.999,
+	parityMinCosine: 0.995, // allow Q8 reference quantization delta vs FP32/FP16 TRT-RTX
 	busyPollMs: 5_000,
 	maxBusyWaitMs: 15 * 60_000,
 });
@@ -867,4 +873,147 @@ export async function persistBatchWithConflictHandlingV1({
 		}
 	}
 	return { inserted, alreadyPresent };
+}
+
+/** Verify exact parent-cohort conservation: N = Nq + Nn + Nu + Nf + Np. */
+export function assertEg2ParentConservationV1({
+	totalRowsN,
+	qualifiedRowsNq,
+	missingNotFoundNn = 0,
+	unindexedNu = 0,
+	refusedNf = 0,
+	pendingOrPresentNp = 0,
+}) {
+	const parts = [totalRowsN, qualifiedRowsNq, missingNotFoundNn, unindexedNu, refusedNf, pendingOrPresentNp];
+	if (parts.some((n) => !Number.isSafeInteger(n) || n < 0)) {
+		throw new Error('EG2_PARENT_CONSERVATION_NEGATIVE_OR_NON_INTEGER');
+	}
+	const accounted = qualifiedRowsNq + missingNotFoundNn + unindexedNu + refusedNf + pendingOrPresentNp;
+	if (accounted !== totalRowsN) {
+		throw new Error(`EG2_PARENT_CONSERVATION_MISMATCH expected=${totalRowsN} accounted=${accounted}`);
+	}
+	return {
+		conserved: true,
+		totalRowsN,
+		qualifiedRowsNq,
+		missingNotFoundNn,
+		unindexedNu,
+		refusedNf,
+		pendingOrPresentNp,
+	};
+}
+
+export function chunkArrayForTokenizeV1(items, maxBatch) {
+	if (!Array.isArray(items)) throw new Error('EG2_TOKENIZE_ITEMS_MUST_BE_ARRAY');
+	const size = Number(maxBatch);
+	if (!Number.isSafeInteger(size) || size < 1) throw new Error('EG2_TOKENIZE_MAX_BATCH_INVALID');
+	const chunks = [];
+	for (let i = 0; i < items.length; i += size) {
+		chunks.push(items.slice(i, i + size));
+	}
+	return chunks;
+}
+
+/**
+ * Bounded tokenization fan-out + order-preserving fan-in barrier.
+ * Guarantees every /tokenize request respects maxBatch and verifies complete coverage.
+ */
+export async function tokenizeInBoundedBatchesV1({
+	texts,
+	maxBatch,
+	maxTokens = 512,
+	expectedModelId,
+	requestSlice,
+	onResponse,
+}) {
+	const chunks = chunkArrayForTokenizeV1(texts, maxBatch);
+	const tokenCounts = [];
+	const wouldTruncate = [];
+	let requestCount = 0;
+	for (const slice of chunks) {
+		requestCount += 1;
+		const payload = await requestSlice(slice, requestCount - 1);
+		if (onResponse) await onResponse(payload);
+		const info = validateTokenizeResponseV1(payload, slice.length, maxTokens);
+		if (expectedModelId && info.modelId !== expectedModelId) {
+			throw new Error('EG2_RESPONSE_MODEL_ID_MISMATCH');
+		}
+		tokenCounts.push(...info.tokenCounts);
+		wouldTruncate.push(...info.wouldTruncate);
+	}
+	if (tokenCounts.length !== texts.length || wouldTruncate.length !== texts.length) {
+		throw new Error('EG2_TOKENIZATION_FANIN_INCOMPLETE');
+	}
+	return {
+		modelId: expectedModelId ?? null,
+		tokenCounts,
+		wouldTruncate,
+		requestCount,
+	};
+}
+
+/**
+ * Deterministic parent receipt fan-in reducer enforcing N = Nq + Nn + Nu + Nf + Np
+ * with mutually exclusive classification and duplicate/stale child rejection.
+ */
+export function reduceEg2ParentReceiptsV1({ parentManifestSha256, parentEntryIds, childReceipts }) {
+	if (!Array.isArray(parentEntryIds) || parentEntryIds.length === 0) {
+		throw new Error('EG2_PARENT_ENTRIES_REQUIRED');
+	}
+	const expectedIds = new Set(parentEntryIds.map(String));
+	if (expectedIds.size !== parentEntryIds.length) {
+		throw new Error('EG2_PARENT_ENTRIES_DUPLICATE');
+	}
+	const seenChildren = new Set();
+	const seenIds = new Set();
+	let qualifiedPriorNq = 0;
+	let qualifiedNewNn = 0;
+	let persistedUnqualifiedNu = 0;
+	let failedRecoveryNf = 0;
+	const expectedParentSha = String(parentManifestSha256 ?? '').replace(/^sha256:/i, '').toLowerCase();
+
+	for (const receipt of childReceipts ?? []) {
+		const childIdx = receipt?.childIndex;
+		if (!Number.isSafeInteger(childIdx) || childIdx < 0) {
+			throw new Error('EG2_CHILD_RECEIPT_INDEX_INVALID');
+		}
+		if (seenChildren.has(childIdx)) {
+			throw new Error(`EG2_DUPLICATE_CHILD_RECEIPT:${childIdx}`);
+		}
+		seenChildren.add(childIdx);
+		const receiptParentSha = String(receipt?.parentManifestSha256 ?? '').replace(/^sha256:/i, '').toLowerCase();
+		if (expectedParentSha && receiptParentSha !== expectedParentSha) {
+			throw new Error(`EG2_STALE_CHILD_RECEIPT:${childIdx}`);
+		}
+		for (const row of receipt?.rows ?? []) {
+			const id = String(row?.id ?? '');
+			if (!expectedIds.has(id)) throw new Error(`EG2_CHILD_ROW_NOT_IN_PARENT:${id}`);
+			if (seenIds.has(id)) throw new Error(`EG2_DUPLICATE_PARENT_ROW_CLASSIFICATION:${id}`);
+			seenIds.add(id);
+			if (row.classification === 'QUALIFIED_PRIOR') qualifiedPriorNq += 1;
+			else if (row.classification === 'QUALIFIED_NEW') qualifiedNewNn += 1;
+			else if (row.classification === 'PERSISTED_UNQUALIFIED') persistedUnqualifiedNu += 1;
+			else if (row.classification === 'FAILED_RECOVERY') failedRecoveryNf += 1;
+			else throw new Error(`EG2_UNKNOWN_ROW_CLASSIFICATION:${row.classification}`);
+		}
+	}
+
+	const pendingNp = parentEntryIds.length - seenIds.size;
+	const conservation = assertEg2ParentConservationV1({
+		totalRowsN: parentEntryIds.length,
+		qualifiedRowsNq: qualifiedPriorNq,
+		missingNotFoundNn: qualifiedNewNn,
+		unindexedNu: persistedUnqualifiedNu,
+		refusedNf: failedRecoveryNf,
+		pendingOrPresentNp: pendingNp,
+	});
+	return {
+		...conservation,
+		qualifiedPriorNq,
+		qualifiedNewNn,
+		persistedUnqualifiedNu,
+		failedRecoveryNf,
+		pendingNp,
+		fullyQualified: qualifiedPriorNq + qualifiedNewNn === parentEntryIds.length,
+	};
 }

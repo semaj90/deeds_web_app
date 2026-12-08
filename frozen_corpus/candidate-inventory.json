@@ -1,0 +1,436 @@
+{
+  "schema": "atlas.qlora-candidate-inventory.v1",
+  "status": "REVIEW_ONLY_NOT_TRAINING_ELIGIBLE",
+  "generatedAt": "2026-12-07T17:56:18.404Z",
+  "sourceDirectory": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets",
+  "sourceFilesCopied": false,
+  "sourceContentsIncluded": false,
+  "summary": {
+    "fileCount": 29,
+    "parsedCandidateRows": 6296,
+    "exactCanonicalRowHashes": 4567,
+    "repeatedRowsAcrossFiles": 1729,
+    "invalidNonemptyLines": 0,
+    "rowsWithValidationReceiptReference": 0,
+    "rowsWithSourceOrWorkspaceRevision": 0,
+    "rowsWithSourceFamily": 0,
+    "rowsExplicitlyTrainingEligible": 0,
+    "qualifiedRows": 0
+  },
+  "warningPacketArtifact": {
+    "sourcePath": "docs/.okf/pinned/sveltekit/qlora-warning-fix-packets.json",
+    "sha256": "sha256:89f3630d17663206a2807c98e66e1bbc46850cb1ffe5e020bbab4ba922eb4dcb",
+    "sampleCount": null,
+    "canonicalAuthority": null,
+    "writesPerformed": null,
+    "disposition": "CANDIDATE_ONLY_NOT_TRAINING_ELIGIBLE"
+  },
+  "files": [
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/GEMMA3-LEGAL-TRAINING-FINAL.jsonl",
+      "sha256": "sha256:5c7fa2c32db2e6e4591f61e06eeab1798cfb7ba46581ba4526641f7f2dfdac3e",
+      "byteLength": 595290,
+      "parsedRows": 622,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/MASTER-TRAINING-COMPLETE.jsonl",
+      "sha256": "sha256:77b2d0c774add78dd3462cf404dd329a5c2d661433c9988b99aafe2e88769911",
+      "byteLength": 286830,
+      "parsedRows": 280,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/advanced-fullstack-combined.jsonl",
+      "sha256": "sha256:627576c485d2164abe895b762b5e31828db6dc3827eae51efe185377ae0ed9b0",
+      "byteLength": 112793,
+      "parsedRows": 108,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/bits-ui-curated.jsonl",
+      "sha256": "sha256:70ec420b8b47852e2384e090bc06fa5e65274f87603dbfc515722b623990a544",
+      "byteLength": 9715,
+      "parsedRows": 7,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/bits-ui-extracted.jsonl",
+      "sha256": "sha256:2b9e7c6c425204e6bb1dcca54da3410ac7f56421f0999c22ff0afa0297e2c0f0",
+      "byteLength": 6384,
+      "parsedRows": 8,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/complete-training-dataset.jsonl",
+      "sha256": "sha256:568dc6bb456901d7296f14f265ed8dee88413aa99526fcb4d331cec29f0a98a7",
+      "byteLength": 308460,
+      "parsedRows": 342,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/cuda.jsonl",
+      "sha256": "sha256:362cd836bd5dc43a30a24701b1c675e726097b41f0f1d6f279c4b7fe4baffd0a",
+      "byteLength": 75125,
+      "parsedRows": 70,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/drizzle-orm-extracted.jsonl",
+      "sha256": "sha256:e545177d2b3ef233b4fa4b94df9bd6b59718c89c9c02cc1b6e895f3f0282250c",
+      "byteLength": 66643,
+      "parsedRows": 87,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/fullstack-integration.jsonl",
+      "sha256": "sha256:de25c30cf226ef06840dc5fea90f3194cc7b4c2a6dc20fb02ef0632ff70688d0",
+      "byteLength": 3868,
+      "parsedRows": 2,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/fullstack-training-combined.jsonl",
+      "sha256": "sha256:d991e130969c3ab914eaebcffdf086090eab691fe968e2aba355fc362d0b94d4",
+      "byteLength": 30480,
+      "parsedRows": 32,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/legal-analysis-expanded.jsonl",
+      "sha256": "sha256:54e0f2131dd214bc532cd7723e12b9e576beb26ac3c5830f5b5f95a12f05f6cf",
+      "byteLength": 42433,
+      "parsedRows": 14,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/multilang-patterns.jsonl",
+      "sha256": "sha256:e5b1822b36d644c54835b4154e84fdfe7171c9857a1b4bf76e62d7ea47f0f4c1",
+      "byteLength": 89377,
+      "parsedRows": 87,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/phase77-master-dataset.jsonl",
+      "sha256": "sha256:7ed1bc6156a0aec6c344a8b1662934b24293da3d6e96438f5bab7af248a6d867",
+      "byteLength": 308117,
+      "parsedRows": 342,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/python-async.jsonl",
+      "sha256": "sha256:3f91ebfccd2014a10435aacf2f3b449de287c77a150665281ba223e6b2f35e36",
+      "byteLength": 3827,
+      "parsedRows": 4,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/rag-hits.jsonl",
+      "sha256": "sha256:63d1277cdb05b0f68c7986998e45619b0175bba287fc39237d43df9aba0bf431",
+      "byteLength": 48615,
+      "parsedRows": 16,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/rag-retrieval-patterns.jsonl",
+      "sha256": "sha256:7f4a6a382b33ebc507454ccfab01d7a59da89fcebf07e8d4919f7c2aebae9398",
+      "byteLength": 15886,
+      "parsedRows": 5,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/style-guide.jsonl",
+      "sha256": "sha256:5061544d23b61f147a44c2e0f702f3cb14214fffdfbcea73244d98a2f0453b0e",
+      "byteLength": 8521,
+      "parsedRows": 10,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/svelte5-official-docs.jsonl",
+      "sha256": "sha256:a520daa2fb2427fe5f25b9ad1fa314e686b96f57500e32711f27f1a3fb3b6b95",
+      "byteLength": 18526,
+      "parsedRows": 21,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/svelte5-runes-extracted.jsonl",
+      "sha256": "sha256:4250df36714f2a31e9c2a80be75efed3eab7a8c6ba2232a3da3ae71757648c22",
+      "byteLength": 2559908,
+      "parsedRows": 3875,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/svelte5-runes.jsonl",
+      "sha256": "sha256:8fa8f5eaf6c93479faa1748ccc82b6c6de17a2b8d41f9de02af06191ee473bc9",
+      "byteLength": 18089,
+      "parsedRows": 20,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/sveltekit-api-extracted.jsonl",
+      "sha256": "sha256:9d3e350551723511ecd89416516e5d99312a8d676e2e194f1da4f73f68c95ffa",
+      "byteLength": 23407,
+      "parsedRows": 24,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/sveltekit-api.jsonl",
+      "sha256": "sha256:04df95b6a0d4c6d0313cb0b9728c36a699d87526854a76cdf88658dc9f0a8ee0",
+      "byteLength": 4231,
+      "parsedRows": 5,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/sveltekit-load.jsonl",
+      "sha256": "sha256:5f6d8d8d390caf24db1abc52c79141355b6b31734a3bc6f00540645e9ec71a5a",
+      "byteLength": 9454,
+      "parsedRows": 10,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/typescript-advanced-curated.jsonl",
+      "sha256": "sha256:7186e76aaaa2c814ddb501799e10ebe82d9aa3bf84b5ff80292a95c4cc9adee5",
+      "byteLength": 10721,
+      "parsedRows": 7,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/typescript-advanced.jsonl",
+      "sha256": "sha256:6c6000532536d1219021d99a056fb9dd4fa5d5eabe58d31fc418b7835a6e0a7c",
+      "byteLength": 3884,
+      "parsedRows": 5,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/typescript-enhanced.jsonl",
+      "sha256": "sha256:959188ccd74722319ead2d3b6641a97c8ac86125d24bb33e4a469e77472ad8ca",
+      "byteLength": 169731,
+      "parsedRows": 202,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/typescript-extracted.jsonl",
+      "sha256": "sha256:a84d26b47b1d2465685b097879e40725fbffbb827e51cbae69a2b15e6dd5f1ac",
+      "byteLength": 45361,
+      "parsedRows": 77,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/validation.jsonl",
+      "sha256": "sha256:d34d74b74b54c103396fa3f3ef513b7b26fff6b5dca9d2937ef0f75c34924e33",
+      "byteLength": 8736,
+      "parsedRows": 8,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    },
+    {
+      "sourcePath": "scripts/unsloth-training/COLAB_PACKAGE/training-datasets/webgpu.jsonl",
+      "sha256": "sha256:bb67bd3fdb96e6e52cf510abdc3fbf58be628cc14e2acfdea06af06df4666370",
+      "byteLength": 7530,
+      "parsedRows": 6,
+      "topLevelKeys": [
+        "messages",
+        "metadata"
+      ],
+      "rowsWithValidationReceiptReference": 0,
+      "rowsWithSourceOrWorkspaceRevision": 0,
+      "rowsWithSourceFamily": 0,
+      "rowsExplicitlyTrainingEligible": 0
+    }
+  ]
+}

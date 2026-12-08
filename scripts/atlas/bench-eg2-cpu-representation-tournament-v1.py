@@ -13,7 +13,10 @@ import hashlib
 import json
 import os
 import platform
-import resource
+try:
+    import resource
+except ImportError:  # Windows does not ship the Unix resource module
+    resource = None  # type: ignore[assignment]
 import sys
 import time
 from datetime import datetime, timezone
@@ -293,8 +296,8 @@ def main() -> None:
         "blasThreadsRequested": args.threads,
         "blasThreadsEnvironment": os.environ.get("OPENBLAS_NUM_THREADS"),
         "logicalCpuCount": os.cpu_count(),
-        "cpuModel": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name")), None),
-        "processPeakRssBytes": int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024),
+        "cpuModel": next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name")), None) if Path("/proc/cpuinfo").exists() else (platform.processor() or None),
+        "processPeakRssBytes": int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024) if resource is not None else None,
         "rows": int(x.shape[0]),
         "dimensions": int(x.shape[1]),
         "queries": N_QUERIES,

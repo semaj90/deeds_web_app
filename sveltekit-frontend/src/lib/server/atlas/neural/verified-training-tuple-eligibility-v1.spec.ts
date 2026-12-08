@@ -14,6 +14,7 @@ const base = {
   queryChecksum: sha('query'),
   labelChecksum: sha('label'),
   labelKind: 'HUMAN_DECISION' as const,
+  sourceFamilyId: 'family:example-repository',
   sourceRef: 'src/example.ts',
   sourceRevision: sha('source'),
   packetKey: 'packet:example',
@@ -82,7 +83,21 @@ describe('VerifiedTrainingTupleEligibilityV1', () => {
       .toThrow('TRAIN_HELD_OUT_SOURCE_REF_OVERLAP');
     expect(() => assertDisjointTrainingTupleSourcesV1({ train: [train], heldOut: [] }))
       .toThrow('TRAINING_SPLIT_LINEAGE_REQUIRED');
-    const distinct = buildVerifiedTrainingTupleEligibilityV1({ ...base, split: 'HELD_OUT', sourceRef: 'src/other.ts', sourceRevision: sha('other source') });
+    const distinct = buildVerifiedTrainingTupleEligibilityV1({
+      ...base,
+      split: 'HELD_OUT',
+      sourceFamilyId: 'family:other-repository',
+      sourceRef: 'src/other.ts',
+      sourceRevision: sha('other source'),
+    });
     expect(() => assertDisjointTrainingTupleSourcesV1({ train: [train], heldOut: [distinct] })).not.toThrow();
+    const sameFamily = buildVerifiedTrainingTupleEligibilityV1({
+      ...base,
+      split: 'HELD_OUT',
+      sourceRef: 'src/other.ts',
+      sourceRevision: sha('other source'),
+    });
+    expect(() => assertDisjointTrainingTupleSourcesV1({ train: [train], heldOut: [sameFamily] }))
+      .toThrow('TRAIN_HELD_OUT_SOURCE_FAMILY_OVERLAP');
   });
 });

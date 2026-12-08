@@ -436,9 +436,10 @@ export async function readLatestLiveReadbackV1(root: string | null): Promise<Non
     if (!snapshotRevision || summary.snapshotRevision !== snapshotRevision || !isVerifiedScratchReadbackV1(summary)) {
       return { ok: true, snapshotRevision, proven: false, error: 'SCRATCH_SUMMARY_SNAPSHOT_MISMATCH' };
     }
-    const sealedReadback = validateSnapshot(sealed, { sourceReadRoot: root });
-    const current = captureStableSnapshot(root, String(sealed.workspaceId ?? summary.workspaceId ?? ''), { maxAttempts: 2 });
-    const currentReadback = validateSnapshot(current, { sourceReadRoot: root });
+    const digestCachePath = path.join(root, '.tmp', 'atlas', 'workspace-digest-cache-v1.json');
+    const sealedReadback = validateSnapshot(sealed, { sourceReadRoot: root, digestCachePath });
+    const current = captureStableSnapshot(root, String(sealed.workspaceId ?? summary.workspaceId ?? ''), { maxAttempts: 2, digestCachePath });
+    const currentReadback = validateSnapshot(current, { sourceReadRoot: root, digestCachePath });
     const currentIdentity = snapshotCurrentnessIdentityV1(current);
     const sealedIdentity = snapshotCurrentnessIdentityV1(sealed);
     const proven = sealedReadback.status === 'SNAPSHOT_BYTES_READBACK_PROVEN'

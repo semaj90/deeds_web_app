@@ -19,6 +19,7 @@ import type { AgenticPatchRecommendationDepsV1 } from './agentic-patch-recommend
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const MAX_EVIDENCE_SPAN_BYTES = 16 * 1024;
 const MAX_EVIDENCE_RESPONSE_BYTES = 64 * 1024;
+const EG2_STORED_SEMANTIC_768_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
 const bindingSchema = z.object({ sourceRef: z.string().min(1), sourceRevision: z.string().regex(SHA256) }).strict();
 
@@ -36,6 +37,15 @@ function normalizeLaneSignals(
 	if (packet.ast) lanes.add('ast_vec');
 	if (packet.retrieval_source === 'bm42' || packet.retrieval_source === 'sparse') lanes.add('bm42');
 	return [...lanes];
+}
+
+function requestMatchesCandidateRepresentationV1(
+	requestRepresentationId: IsolatedRepresentationFamilyV1,
+	candidateRepresentationId: string,
+): boolean {
+	if (requestRepresentationId === 'semantic_768') return candidateRepresentationId === 'semantic_768';
+	return requestRepresentationId === 'eg2_768'
+		&& candidateRepresentationId === EG2_STORED_SEMANTIC_768_REPRESENTATION_ID;
 }
 
 /**
@@ -104,7 +114,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 		async searchRuntimeFusedCandidates(request) {
 			if (!request.taskId.trim()) throw new Error('AGENTIC_SEARCH_TASK_ID_MISSING');
 			if (request.workspaceRevision !== taskScope.workspaceRevision) throw new Error('AGENTIC_SEARCH_SCOPE_REVISION_MISMATCH');
-			if (request.representationId !== candidateRepresentationId) {
+			if (!requestMatchesCandidateRepresentationV1(request.representationId, candidateRepresentationId)) {
 				throw new Error('AGENTIC_SEARCH_UNQUALIFIED_REPRESENTATION_ALIAS');
 			}
 			const bindings = request.admittedSourceBindings.map((binding) => bindingSchema.parse(binding));

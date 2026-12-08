@@ -8,7 +8,7 @@ param(
   [string]$Receipt = '.tmp/review/eg2-rtx-ep-context-20261127/receipt.json',
   [string]$ReceiptSha256 = 'b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de',
   [string]$ProfileDirName = "eg2-rtx-18094-$(Get-Date -Format 'yyyyMMddTHHmmss')",
-  # Measured 2026-11-28: batch 8 at 512 tokens took about 1,971 MiB of GPU memory; this keeps ~500 MiB spare.
+  # Conservative VRAM default. Batch 8 at 512 tokens measured about 1,971 MiB; larger batches need explicit review.
   [ValidateRange(2500, 8192)]
   [int]$MinFreeVramMiB = 2500,
   # Must match the owner recorded in the shared GPU lease issued by the existing lifecycle owner.
@@ -18,9 +18,9 @@ param(
   [ValidateSet(512, 1024, 2048, 4096, 8192)]
   [int]$ContextTokens = 512,
   [ValidateRange(1, 8)]
-  [int]$BatchSize = 8,
+  [int]$BatchSize = 4,
   [ValidateRange(512, 65536)]
-  [int]$MaxPaddedTokens = 4096,
+  [int]$MaxPaddedTokens = 2048,
   [ValidateRange(2048, 65536)]
   [int]$MaxChars = 8192,
   # Run the preflight and print settings without starting the worker or running inference.
@@ -82,15 +82,20 @@ import { validateGpuLeaseV1 } from './scripts/atlas/lib/eg2-reembed-batch-v1.mjs
 try {
   const lease = JSON.parse(readFileSync(process.argv[1], 'utf8').replace(/^\uFEFF/, ''));
   const result = validateGpuLeaseV1(lease, { expectedOwner: process.argv[2] });
-  process.stdout.write(JSON.stringify(result));
+  process.stdout.write(JSON.stringify({ ok: true, lease: result }));
 } catch (error) {
-  process.stderr.write(String(error?.message ?? error));
+  process.stdout.write(JSON.stringify({ ok: false, error: String(error?.message ?? error) }));
   process.exitCode = 2;
 }
 '@
-$leaseSummaryJson = & node --input-type=module -e $leaseValidator $gpuLeasePath $GpuLeaseOwner
-if ($LASTEXITCODE -ne 0) { throw "REFUSED: EG2_GPU_LEASE_INVALID $leaseSummaryJson" }
-$leaseSummary = $leaseSummaryJson | ConvertFrom-Json
+$leaseValidationJson = & node --input-type=module -e $leaseValidator $gpuLeasePath $GpuLeaseOwner
+$leaseValidationExitCode = $LASTEXITCODE
+$leaseValidation = $leaseValidationJson | ConvertFrom-Json
+if ($leaseValidationExitCode -ne 0 -or -not $leaseValidation.ok) {
+  $leaseValidationDiagnostic = if ($leaseValidation.error) { $leaseValidation.error } else { 'VALIDATION_OUTPUT_INVALID' }
+  throw "REFUSED: EG2_GPU_LEASE_INVALID $leaseValidationDiagnostic"
+}
+$leaseSummary = $leaseValidation.lease
 $gpuIdentity = (& nvidia-smi --query-gpu=uuid --format=csv,noheader,nounits | Select-Object -First 1).Trim()
 if ([string]::IsNullOrWhiteSpace($gpuIdentity) -or $gpuIdentity -ne $leaseSummary.gpuIdentity) {
   throw 'REFUSED: EG2_GPU_IDENTITY_MISMATCH'

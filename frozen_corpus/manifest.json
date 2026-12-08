@@ -1,0 +1,42 @@
+{
+  "schema": "atlas.qlora-frozen-corpus-manifest.v1",
+  "status": "BLOCKED_NO_QUALIFIED_EXAMPLES",
+  "generatedAt": "2026-12-07T17:56:18.404Z",
+  "corpusKind": "METADATA_ONLY_CANDIDATE_INVENTORY",
+  "trainingEligible": false,
+  "colabUploadAllowed": false,
+  "trainingStarted": false,
+  "sourceContentsCopied": false,
+  "splitFilesEmitted": false,
+  "counts": {
+    "candidateFiles": 29,
+    "candidateRows": 6296,
+    "distinctCanonicalRowHashes": 4567,
+    "repeatedRowsAcrossFiles": 1729,
+    "qualifiedRows": 0,
+    "train": 0,
+    "validation": 0,
+    "heldOut": 0
+  },
+  "blockers": [
+    "NO_PERSISTED_VALIDATION_RECEIPT_REFERENCES_IN_CANDIDATES",
+    "NO_SOURCE_OR_WORKSPACE_REVISION_FIELDS_IN_CANDIDATES",
+    "NO_SOURCE_FAMILY_FIELDS_FOR_LEAKAGE_SAFE_SPLITS",
+    "NO_EXPLICIT_TRAINING_ELIGIBILITY",
+    "QLORA_EXPORT_RECEIPT_READER_AND_DURABLE_EXPORT_GATE_NOT_PROVEN"
+  ],
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "sha256:bc1e2d8f7ce6d146a41c4fc2b905106a326943522e7a07efd2de6866094e5d26"
+    },
+    {
+      "path": "candidate-inventory.json",
+      "sha256": "sha256:2f8e6d52cb8ce47dce8d4d6766394bba4601ef616aafc5dc348d5f9593492aa6"
+    }
+  ],
+  "authority": {
+    "canonicalAuthority": false,
+    "writesPerformed": false
+  }
+}

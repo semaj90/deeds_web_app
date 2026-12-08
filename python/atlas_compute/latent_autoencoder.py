@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
 
 import numpy as np
 import torch
@@ -212,6 +212,116 @@ def knn_recall(reference: np.ndarray, candidate: np.ndarray, k: int) -> float:
     for ref_row, candidate_row in zip(reference_neighbors, candidate_neighbors, strict=True):
         overlap += len(set(map(int, ref_row)).intersection(map(int, candidate_row)))
     return overlap / (len(reference_neighbors) * k)
+
+
+def quantize_int8_rows_v1(vectors: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Symmetric per-vector INT8 candidate-storage quantizer; returns codes and FP32 scales."""
+    values = np.asarray(vectors, dtype=np.float32)
+    if values.ndim != 2 or values.shape[0] == 0 or values.shape[1] == 0:
+        raise ValueError("INT8_EXPECTED_NONEMPTY_MATRIX")
+    if not np.isfinite(values).all():
+        raise ValueError("INT8_NON_FINITE_INPUT")
+    max_abs = np.max(np.abs(values), axis=1)
+    scales = (max_abs / np.float32(127.0)).astype(np.float32)
+    scales[scales == 0] = np.float32(1.0)
+    codes = np.clip(np.rint(values / scales[:, None]), -127, 127).astype(np.int8)
+    return codes, scales
+
+
+def dequantize_int8_rows_v1(codes: np.ndarray, scales: np.ndarray) -> np.ndarray:
+    """Validate and decode rowwise symmetric INT8 values to FP32."""
+    quantized = np.asarray(codes)
+    scale_values = np.asarray(scales, dtype=np.float32)
+    if quantized.ndim != 2 or quantized.dtype != np.int8 or quantized.shape[0] == 0 or quantized.shape[1] == 0:
+        raise ValueError("INT8_EXPECTED_NONEMPTY_INT8_MATRIX")
+    if scale_values.shape != (quantized.shape[0],):
+        raise ValueError("INT8_SCALE_ROW_COUNT_MISMATCH")
+    if not np.isfinite(scale_values).all() or np.any(scale_values <= 0):
+        raise ValueError("INT8_SCALE_INVALID")
+    if np.any(quantized == np.iinfo(np.int8).min):
+        raise ValueError("INT8_RESERVED_NEGATIVE_128")
+    decoded = quantized.astype(np.float32) * scale_values[:, None]
+    if not np.isfinite(decoded).all():
+        raise ValueError("INT8_DEQUANTIZED_NON_FINITE")
+    return decoded
+
+
+def evaluate_int8_candidate_retrieval_v1(
+    queries: np.ndarray,
+    candidates: np.ndarray,
+    *,
+    k: int = 10,
+    excluded_candidate_ordinals: Sequence[int | None] | None = None,
+) -> dict[str, Any]:
+    """Compare FP32 query-to-candidate Top-K with rowwise-INT8 candidate Top-K.
+
+    This is a proposal-only CPU measurement. It does not train a model, create a durable
+    representation, or establish judged relevance.
+    """
+    query_values = np.asarray(queries, dtype=np.float32)
+    candidate_values = np.asarray(candidates, dtype=np.float32)
+    if query_values.ndim != 2 or candidate_values.ndim != 2 or query_values.shape[1] != candidate_values.shape[1]:
+        raise ValueError("INT8_QUERY_CANDIDATE_SHAPE_MISMATCH")
+    if query_values.shape[0] == 0 or candidate_values.shape[0] == 0:
+        raise ValueError("INT8_QUERY_CANDIDATE_EMPTY")
+    if not np.isfinite(query_values).all() or not np.isfinite(candidate_values).all():
+        raise ValueError("INT8_NON_FINITE_INPUT")
+    if not 0 < k < candidate_values.shape[0]:
+        raise ValueError("INT8_TOPK_INVALID")
+    if excluded_candidate_ordinals is None:
+        excluded = [None] * query_values.shape[0]
+    else:
+        excluded = list(excluded_candidate_ordinals)
+        if len(excluded) != query_values.shape[0]:
+            raise ValueError("INT8_EXCLUSION_ROW_COUNT_MISMATCH")
+        if any(value is not None and (not isinstance(value, (int, np.integer)) or value < 0 or value >= candidate_values.shape[0]) for value in excluded):
+            raise ValueError("INT8_EXCLUSION_ORDINAL_INVALID")
+
+    query_norms = np.linalg.norm(query_values, axis=1, keepdims=True)
+    candidate_norms = np.linalg.norm(candidate_values, axis=1, keepdims=True)
+    if np.any(query_norms <= 0) or np.any(candidate_norms <= 0):
+        raise ValueError("INT8_ZERO_NORM_VECTOR")
+    normalized_queries = query_values / query_norms
+    normalized_candidates = candidate_values / candidate_norms
+    codes, scales = quantize_int8_rows_v1(normalized_candidates)
+    decoded = dequantize_int8_rows_v1(codes, scales)
+    decoded_norms = np.linalg.norm(decoded, axis=1, keepdims=True)
+    if np.any(decoded_norms <= 0):
+        raise ValueError("INT8_DEQUANTIZED_ZERO_NORM")
+    decoded /= decoded_norms
+
+    fp32_scores = normalized_queries @ normalized_candidates.T
+    int8_scores = normalized_queries @ decoded.T
+    fp32_topk = np.empty((query_values.shape[0], k), dtype=np.int64)
+    int8_topk = np.empty_like(fp32_topk)
+    for row, excluded_ordinal in enumerate(excluded):
+        if excluded_ordinal is not None:
+            fp32_scores[row, int(excluded_ordinal)] = -np.inf
+            int8_scores[row, int(excluded_ordinal)] = -np.inf
+        fp32_topk[row] = np.argsort(-fp32_scores[row], kind="stable")[:k]
+        int8_topk[row] = np.argsort(-int8_scores[row], kind="stable")[:k]
+    overlap = [len(set(ref).intersection(map(int, got))) / k for ref, got in zip(fp32_topk, int8_topk, strict=True)]
+    fp32_payload_bytes = int(normalized_candidates.nbytes)
+    int8_payload_bytes = int(codes.nbytes + scales.nbytes)
+    return {
+        "schema": "atlas.int8-candidate-retrieval-evaluation.v1",
+        "status": "FIXTURE_OR_FROZEN_COHORT_ONLY",
+        "authority": "PROPOSAL_ONLY",
+        "canonicalAuthority": False,
+        "retrievalVote": False,
+        "rows": int(candidate_values.shape[0]),
+        "queries": int(query_values.shape[0]),
+        "dimensions": int(candidate_values.shape[1]),
+        "topK": k,
+        "recallAtKVsFp32": float(np.mean(overlap)),
+        "fp32PayloadBytes": fp32_payload_bytes,
+        "int8PayloadBytes": int8_payload_bytes,
+        "storageRatioInt8ToFp32": int8_payload_bytes / fp32_payload_bytes,
+        "scalePolicy": "SYMMETRIC_PER_ROW_FP32_SCALE_S127",
+        "queryPrecision": "FP32",
+        "candidateRescore": "NONE",
+        "judgedRelevance": False,
+    }
 
 
 def evaluate_nested_latents(

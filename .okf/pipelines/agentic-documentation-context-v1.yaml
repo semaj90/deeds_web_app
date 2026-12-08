@@ -41,6 +41,48 @@ sources:
     url: https://www.crummy.com/software/BeautifulSoup/bs4/doc/
     version_policy: resolve_and_record_page_revision_at_capture
     topics: [html-parsing, document-normalization]
+  - source_id: threejs-buffergeometry-0-186-1
+    publisher: Three.js
+    authority: OFFICIAL
+    url: https://threejs.org/docs/pages/BufferGeometry.html
+    version: 0.186.1
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [buffer-geometry, indexed-geometry, buffer-attributes, bounds]
+  - source_id: threejs-perspectivecamera-0-186-1
+    publisher: Three.js
+    authority: OFFICIAL
+    url: https://threejs.org/docs/pages/PerspectiveCamera.html
+    version: 0.186.1
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [pinhole-intrinsics, asymmetric-projection, camera-frustum]
+  - source_id: three-mesh-bvh-0-9-18
+    publisher: three-mesh-bvh
+    authority: OFFICIAL
+    url: https://github.com/gkjohnson/three-mesh-bvh
+    version: 0.9.18
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [mesh-bvh, points-bvh, refit, raycasting]
+  - source_id: opencv-calib3d-4-11-0
+    publisher: OpenCV
+    authority: OFFICIAL
+    url: https://docs.opencv.org/4.11.0/d9/d0c/group__calib3d.html
+    version: 4.11.0
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [camera-calibration, intrinsics, extrinsics, reprojection-error]
+  - source_id: depth-anything-v2
+    publisher: Depth Anything V2
+    authority: OFFICIAL
+    url: https://github.com/DepthAnything/Depth-Anything-V2
+    version_policy: record_git_commit_and_model_checkpoint_sha256_at_capture
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [relative-depth, metric-depth, depth-model-revision]
+  - source_id: colmap-camera-models-and-reconstruction
+    publisher: COLMAP
+    authority: OFFICIAL
+    url: https://colmap.github.io/
+    version_policy: resolve_and_record_release_and_page_revision_at_capture
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [camera-models, poses, multi-view-reconstruction]
 
 capture:
   discovery: firecrawl_map_or_bounded_search
@@ -49,6 +91,10 @@ capture:
     - ai.google.dev
     - dspy.ai
     - www.crummy.com
+    - threejs.org
+    - github.com
+    - docs.opencv.org
+    - colmap.github.io
   external_links: false
   preserve_raw_bytes: true
   snapshot_storage: LOCAL_IMMUTABLE_SNAPSHOT

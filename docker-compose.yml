@@ -1007,6 +1007,12 @@ services:
       QDRANT_COLLECTION: ${QDRANT_COLLECTION:-codebase_chunks_768}
       QDRANT_VECTOR_NAME: ${QDRANT_VECTOR_NAME:-content}
       QDRANT_BM25_BRANCH_ACTIVE: ${QDRANT_BM25_BRANCH_ACTIVE:-false}
+      EG2_EMBED_SERVICE_URL: ${EG2_EMBED_SERVICE_URL:-http://host.docker.internal:8094}
+      EG2_EMBED_MODEL_ID: ${EG2_EMBED_MODEL_ID:-onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx}
+      EG2_EMBED_MODEL_REVISION: ${EG2_EMBED_MODEL_REVISION:-}
+      EG2_EMBED_ARTIFACT_MANIFEST_SHA256: ${EG2_EMBED_ARTIFACT_MANIFEST_SHA256:-}
+      EG2_QDRANT_COLLECTION: ${EG2_QDRANT_COLLECTION:-codebase_chunks_eg2_768_turbo8}
+      EG2_MRL512_QDRANT_COLLECTION: ${EG2_MRL512_QDRANT_COLLECTION:-codebase_chunks_eg2_mrl512_turbo8}
       SERVICE_AUTH_TOKEN: ${SERVICE_AUTH_TOKEN:-}
       # Container interface is private to the compose network; host publish is loopback-only.
       GRPC_BIND_HOST: "0.0.0.0"

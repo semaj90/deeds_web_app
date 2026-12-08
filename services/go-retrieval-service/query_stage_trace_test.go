@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	pb "github.com/deeds-web-app/services/go-retrieval-service/proto/retrieval"
 )
 
 func TestBuildCodebaseStageTrace(t *testing.T) {
@@ -42,5 +44,27 @@ func TestBuildCodebasePrefetchQueries(t *testing.T) {
 	withBM25 := buildCodebasePrefetchQueries("content", "signature", vec, "drizzle schema", true, 30)
 	if len(withBM25) != 3 || withBM25[2].GetUsing() != "code_text" {
 		t.Fatalf("expected 3rd code_text BM25 prefetch when enabled, got %+v", withBM25)
+	}
+}
+
+func TestBuildCodebaseStageTraceWithCounts(t *testing.T) {
+	chunks := []*pb.CodebaseChunk{
+		{
+			CandidateId:            "cand-1",
+			PacketKey:              "pkt:1",
+			SourceRevision:         "sha256:aaa",
+			WorkspaceRevision:      "sha256:bbb",
+			RepresentationRevision: "sha256:ccc",
+		},
+		{CandidateId: "cand-2", PacketKey: "pkt:2"}, // incomplete lineage
+		nil,
+	}
+	reconciled := countPGReconciledChunks(chunks)
+	if reconciled != 1 {
+		t.Fatalf("expected 1 reconciled chunk, got %d", reconciled)
+	}
+	trace := buildCodebaseStageTraceWithCounts("atlas_codebase_eg2_mrl_v1", "content:512->content:768", 3, false, reconciled)
+	if trace.PGReconciledCount != 1 {
+		t.Fatalf("expected PGReconciledCount=1, got %d", trace.PGReconciledCount)
 	}
 }

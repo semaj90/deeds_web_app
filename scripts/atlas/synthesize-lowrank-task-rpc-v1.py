@@ -35,7 +35,30 @@ ROOT = HERE.parents[1]
 
 # This script does not encode the canonical FeatureRowRpcPacketV1 MessagePack envelope.
 LOWRANK_ARTIFACT_SCHEMA_V1 = "atlas.openspec-lowrank-task-rpc.v3"
-FEATURE_ROW_NUMERIC_COLS = 10  # [lexical, exact, dense, sparse, rrf, pagerank, community, pprAffinity, crossEncoder, finalScore]
+LOWRANK_FEATURE_SCHEMA_ID = "atlas.lowrank-task-rpc-feature-row.v1"
+LOWRANK_ORDERED_FEATURE_NAMES = (
+    "lexical",
+    "exact",
+    "dense",
+    "sparse",
+    "rrf",
+    "pagerank",
+    "community",
+    "pprAffinity",
+    "crossEncoder",
+    "finalScore",
+)
+FEATURE_ROW_NUMERIC_COLS = len(LOWRANK_ORDERED_FEATURE_NAMES)
+
+
+def pack_presence_mask_lsb0(presence_matrix: np.ndarray) -> bytes:
+    """Pack a boolean (rows, cols) presence matrix into LSB0 bytes without fabricating 0xFF."""
+    flat = np.asarray(presence_matrix, dtype=bool).reshape(-1)
+    out = np.zeros(math.ceil(flat.size / 8), dtype=np.uint8)
+    for bit_index, present in enumerate(flat):
+        if present:
+            out[bit_index >> 3] |= 1 << (bit_index & 7)
+    return out.tobytes()
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -296,8 +319,9 @@ def main():
     print(f"Wrote {len(bitset_bytes)} bytes occupancy bitset to {occupancy_path}")
 
     # 7. Synthesize FeatureRowRpcPacketV1 Byte Buffers
-    numeric_buffer_bytes = feature_matrix.tobytes()
-    presence_mask_bytes = np.full(math.ceil(num_tasks * FEATURE_ROW_NUMERIC_COLS / 8), 0xFF, dtype=np.uint8).tobytes()
+    presence_matrix = np.isfinite(feature_matrix)
+    numeric_buffer_bytes = np.where(presence_matrix, feature_matrix, np.float32(0.0)).astype(np.float32).tobytes()
+    presence_mask_bytes = pack_presence_mask_lsb0(presence_matrix)
 
     packet_sha = sha256_bytes(numeric_buffer_bytes)
     binary_sha = sha256_bytes(binary_payload)
@@ -305,6 +329,9 @@ def main():
     # 8. Qualified Result Envelope
     packet_meta = {
         "schema": LOWRANK_ARTIFACT_SCHEMA_V1,
+        "featureSchemaId": LOWRANK_FEATURE_SCHEMA_ID,
+        "featureSchemaRevision": "1",
+        "orderedFeatureNames": list(LOWRANK_ORDERED_FEATURE_NAMES),
         "rows": num_tasks,
         "cols": FEATURE_ROW_NUMERIC_COLS,
         "workspaceRevision": tasks[0]["workspace_revision"],
@@ -319,6 +346,7 @@ def main():
         "semanticRevision": tasks[0]["semantic_representation_revision"],
         "numericEncoding": "float32-le",
         "presenceMaskBitOrder": "lsb0",
+        "presenceMaskSha256": sha256_bytes(presence_mask_bytes),
         "numericByteLength": len(numeric_buffer_bytes),
         "binaryChunkByteLength": len(binary_payload),
         "binaryChunkSha256": binary_sha,

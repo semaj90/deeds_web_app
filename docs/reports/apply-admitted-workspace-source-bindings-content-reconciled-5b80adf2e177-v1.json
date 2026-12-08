@@ -1,0 +1,92 @@
+{
+  "schema": "atlas.apply-admitted-workspace-source-bindings-content-reconciled.v1",
+  "generatedAt": "2026-12-07T19:15:01.539Z",
+  "apply": true,
+  "admittedWorkspaceRevision": "sha256:5b80adf2e1776cfaae3de47e02b61279cba6a56785e8443e05984ec5e2b5a8f7",
+  "ownerRunWorkspaceRevision": "sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb",
+  "admittedRootSources": 32172,
+  "counts": {
+    "notInGraph": 8563,
+    "duplicateGraphRows": 0,
+    "contentMismatch": 3145,
+    "byteLengthMismatch": 0,
+    "notInRegistry": 0,
+    "duplicateRegistryRows": 0,
+    "sourceTypeMismatch": 0,
+    "registryContentMismatch": 3,
+    "sourceRevisionMismatch": 0,
+    "alreadyBound": 0,
+    "bindingConflict": 0,
+    "duplicateExistingBindings": 0,
+    "candidateBindings": 20461,
+    "wholePlanCandidateBindings": 20461,
+    "requestedScopedSourceRefs": null,
+    "unresolvedScopedSourceRefs": 0
+  },
+  "candidateBindingSetSha256": "sha256:5e8028aa0e824733f85da74179aaddb6120a0916e95a517ab0444ea5f7c22461",
+  "sourceRefScopeSha256": null,
+  "sourceRefScopeManifestSha256": null,
+  "sourceRefScope": null,
+  "admissionSha256": "sha256:73ac147ca4ee967de09122dae14fc6299074601e4b67563df2b49f8974f9309b",
+  "candidateBindingSamples": [
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:5b80adf2e1776cfaae3de47e02b61279cba6a56785e8443e05984ec5e2b5a8f7",
+      "sourceRef": "__tests__/data-hashing.spec.ts",
+      "sourceRevision": "sha256:da7c6ceeb3c983e9e49ae0cc8e5cdb761ada6264f8c40d78296fac48b502c3ba",
+      "contentDigest": "da7c6ceeb3c983e9e49ae0cc8e5cdb761ada6264f8c40d78296fac48b502c3ba",
+      "byteLength": 4781,
+      "sourceManifestOrdinal": 1028,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:e0dc2711-vs-5b80adf2",
+      "bindingChecksum": "d3d9a82b7b2da03652d9661b6b366f9af1ae87e2f4fe04954ab20d9e03fff000"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:5b80adf2e1776cfaae3de47e02b61279cba6a56785e8443e05984ec5e2b5a8f7",
+      "sourceRef": ".claude/AGENT_CONSTITUTION.md",
+      "sourceRevision": "sha256:2d3ee7fcce1beb28a75b8c53ea0e5417906dcd2d29fa4692475da6d7b14d0bdc",
+      "contentDigest": "2d3ee7fcce1beb28a75b8c53ea0e5417906dcd2d29fa4692475da6d7b14d0bdc",
+      "byteLength": 251,
+      "sourceManifestOrdinal": 27,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:e0dc2711-vs-5b80adf2",
+      "bindingChecksum": "9a28710e7667bbe6db55404c745af465a1a184fe75bc051f26d89b8e1f1f3157"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:5b80adf2e1776cfaae3de47e02b61279cba6a56785e8443e05984ec5e2b5a8f7",
+      "sourceRef": ".claude/AGENT_RECOMMENDATIONS.md",
+      "sourceRevision": "sha256:427724d93ed9949cbf21c0373ac711059097f6a1c16f0e4aebff7f6b46cc6072",
+      "contentDigest": "427724d93ed9949cbf21c0373ac711059097f6a1c16f0e4aebff7f6b46cc6072",
+      "byteLength": 507,
+      "sourceManifestOrdinal": 28,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:e0dc2711-vs-5b80adf2",
+      "bindingChecksum": "cd4e37d7cd87174416abf7211937cc5890efc33830796047d25f4fe23b0d419f"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:5b80adf2e1776cfaae3de47e02b61279cba6a56785e8443e05984ec5e2b5a8f7",
+      "sourceRef": ".claude/agents/drizzle-inspector.md",
+      "sourceRevision": "sha256:14f3954b456e2b64a82e7dacf5eeaf1c530a267fcddefe0af182ed8c47660bcd",
+      "contentDigest": "14f3954b456e2b64a82e7dacf5eeaf1c530a267fcddefe0af182ed8c47660bcd",
+      "byteLength": 3538,
+      "sourceManifestOrdinal": 45,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:e0dc2711-vs-5b80adf2",
+      "bindingChecksum": "5a4164242a4933fb4a86bb04183fd925a9d39486503ac4818cac67118e6c435d"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:5b80adf2e1776cfaae3de47e02b61279cba6a56785e8443e05984ec5e2b5a8f7",
+      "sourceRef": ".claude/agents/obsidian-cartographer.md",
+      "sourceRevision": "sha256:d2a56441921f791e79501c3bbd887c44fb548233883be1c95b5b798e8464020e",
+      "contentDigest": "d2a56441921f791e79501c3bbd887c44fb548233883be1c95b5b798e8464020e",
+      "byteLength": 4090,
+      "sourceManifestOrdinal": 46,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:e0dc2711-vs-5b80adf2",
+      "bindingChecksum": "9c607c58f6011e89397bc250ae42bf9eb64aa8e8db75197b821331f813674fe1"
+    }
+  ],
+  "committed": true,
+  "insertedCount": 20461,
+  "readbackCount": 20461,
+  "status": "BINDINGS_INSERT_AND_ROW_READBACK_PROVEN"
+}

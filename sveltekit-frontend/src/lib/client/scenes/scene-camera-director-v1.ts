@@ -33,6 +33,68 @@ export interface SceneCameraDirectorStateV1 {
 	sourcePoseLabel: string;
 }
 
+export const SCENE_CAMERA_TRACK_MAX_KEYFRAMES_V1 = 600;
+export interface SceneCameraTrackKeyframeV1 {
+	sourceTimeUs: number;
+	position: readonly [number, number, number];
+	quaternion: readonly [number, number, number, number];
+	fovDeg: number;
+}
+export interface SceneCameraTrackV1 {
+	clockId: string;
+	sourceRevision: string;
+	keyframes: readonly SceneCameraTrackKeyframeV1[];
+}
+export interface EvaluatedSceneCameraPoseV1 extends SceneCameraTrackKeyframeV1 {
+	interpolationAlpha: number;
+}
+
+/** Evaluate an explicitly clock-bound camera track; no camera path is inferred from image content. */
+export function evaluateSceneCameraTrackAtSourceTimeV1(
+	track: SceneCameraTrackV1,
+	clockId: string,
+	sourceTimeUs: number
+): EvaluatedSceneCameraPoseV1 {
+	if (!track.clockId.trim() || track.clockId !== clockId || !track.sourceRevision.trim() ||
+		!Number.isSafeInteger(sourceTimeUs) || sourceTimeUs < 0 ||
+		track.keyframes.length < 2 || track.keyframes.length > SCENE_CAMERA_TRACK_MAX_KEYFRAMES_V1) {
+		throw new Error('SCENE_CAMERA_TRACK_BINDING_INVALID');
+	}
+	for (let i = 0; i < track.keyframes.length; i++) {
+		const frame = track.keyframes[i]!;
+		if (!Number.isSafeInteger(frame.sourceTimeUs) || frame.sourceTimeUs < 0 ||
+			(i > 0 && frame.sourceTimeUs <= track.keyframes[i - 1]!.sourceTimeUs) ||
+			!frame.position.every(Number.isFinite) || !frame.quaternion.every(Number.isFinite) ||
+			!Number.isFinite(frame.fovDeg) || frame.fovDeg <= 0 || frame.fovDeg >= 180 ||
+			Math.hypot(...frame.quaternion) < 1e-8) {
+			throw new Error('SCENE_CAMERA_TRACK_KEYFRAME_INVALID');
+		}
+	}
+	const frames = track.keyframes;
+	if (sourceTimeUs <= frames[0]!.sourceTimeUs) return { ...frames[0]!, sourceTimeUs, interpolationAlpha: 0 };
+	if (sourceTimeUs >= frames[frames.length - 1]!.sourceTimeUs) return { ...frames[frames.length - 1]!, sourceTimeUs, interpolationAlpha: 1 };
+	let low = 0;
+	let high = frames.length - 1;
+	while (low + 1 < high) {
+		const mid = (low + high) >>> 1;
+		if (frames[mid]!.sourceTimeUs <= sourceTimeUs) low = mid;
+		else high = mid;
+	}
+	const a = frames[low]!;
+	const b = frames[high]!;
+	const alpha = (sourceTimeUs - a.sourceTimeUs) / (b.sourceTimeUs - a.sourceTimeUs);
+	const position = new THREE.Vector3(...a.position).lerp(new THREE.Vector3(...b.position), alpha);
+	const quaternion = new THREE.Quaternion(...a.quaternion).normalize()
+		.slerp(new THREE.Quaternion(...b.quaternion).normalize(), alpha).normalize();
+	return {
+		sourceTimeUs,
+		position: [position.x, position.y, position.z],
+		quaternion: [quaternion.x, quaternion.y, quaternion.z, quaternion.w],
+		fovDeg: THREE.MathUtils.lerp(a.fovDeg, b.fovDeg, alpha),
+		interpolationAlpha: alpha
+	};
+}
+
 export class SceneCameraDirectorV1 {
 	public state: SceneCameraDirectorStateV1;
 	private readonly presets = new Map<string, CameraPresetV1>();
@@ -68,6 +130,16 @@ export class SceneCameraDirectorV1 {
 		this.state.sourcePoseLabel = pose.calibrated ? pose.label : `UNCALIBRATED:${pose.label}`;
 		camera.position.set(...pose.position);
 		camera.lookAt(...pose.target);
+		camera.updateMatrixWorld();
+	}
+
+	/** Apply a source-time pose only after the caller explicitly selected TIMELINE_CINEMATIC policy. */
+	public applyTimelineQuaternionPose(camera: THREE.PerspectiveCamera, pose: EvaluatedSceneCameraPoseV1): void {
+		if (this.state.policy !== 'TIMELINE_CINEMATIC') throw new Error('CAMERA_TIMELINE_POLICY_REQUIRED');
+		camera.position.set(...pose.position);
+		camera.quaternion.set(...pose.quaternion).normalize();
+		camera.fov = pose.fovDeg;
+		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
 	}
 

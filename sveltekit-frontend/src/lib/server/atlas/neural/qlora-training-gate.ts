@@ -34,6 +34,10 @@ export const QloraTrainingGateV1Schema = z.object({
   minimumReviewedLabelsPerGrade: z.number().int().positive(),
   reviewedLabelCorpusChecksum: z.string().regex(/^sha256:[0-9a-f]{64}$/).nullable(),
   reviewedLabelsRevisionBound: z.boolean(),
+  datasetReceiptReadbackProven: z.boolean(),
+  reviewedLabelReadbackProven: z.boolean(),
+  sourceFamilySplitVerified: z.boolean(),
+  representationLineageVerified: z.boolean(),
   validatedExecutionRate: z.number().min(0).max(1),
   minimumValidatedExecutionRate: z.number().min(0).max(1),
   exactPromotionCoverage: z.number().min(0).max(1),
@@ -58,6 +62,10 @@ export interface QloraTrainingEvidenceSummary {
   reviewedLabelGradeCounts: Record<0 | 1 | 2 | 3, number>;
   reviewedLabelCorpusChecksum?: string | null;
   reviewedLabelsRevisionBound: boolean;
+  datasetReceiptReadbackProven?: boolean;
+  reviewedLabelReadbackProven?: boolean;
+  sourceFamilySplitVerified?: boolean;
+  representationLineageVerified?: boolean;
   validatedExecutionRate: number;
   exactPromotionCoverage: number;
   baselineRevision?: string | null;
@@ -85,10 +93,25 @@ export function evaluateQloraTrainingGate(input: {
   const minimumExactPromotionCoverage = input.minimumExactPromotionCoverage ?? 0.99;
   const reasonCodes: string[] = [];
 
+  // Counts and checksums supplied by a caller are not proof that the backing
+  // dataset, labels, source-family split, or representation were read back.
+  // Require the independent audit receipt before any shadow-training state.
+  const datasetReceiptReadbackProven = input.evidence.datasetReceiptReadbackProven === true;
+  const reviewedLabelReadbackProven = input.evidence.reviewedLabelReadbackProven === true;
+  const sourceFamilySplitVerified = input.evidence.sourceFamilySplitVerified === true;
+  const representationLineageVerified = input.evidence.representationLineageVerified === true;
+
   let state: QloraTrainingState = 'DEFERRED';
   const gradeFloorMet = [0, 1, 2, 3].every((grade) =>
     input.evidence.reviewedLabelGradeCounts[grade as 0 | 1 | 2 | 3] >= minimumReviewedLabelsPerGrade);
-  if (input.evidence.reviewedLabelCount < minimumReviewedLabelCount || !gradeFloorMet) {
+  if (!datasetReceiptReadbackProven || !reviewedLabelReadbackProven
+    || !sourceFamilySplitVerified || !representationLineageVerified) {
+    state = 'DATASET_INSUFFICIENT';
+    if (!datasetReceiptReadbackProven) reasonCodes.push('DATASET_RECEIPT_READBACK_REQUIRED');
+    if (!reviewedLabelReadbackProven) reasonCodes.push('REVIEWED_LABEL_READBACK_REQUIRED');
+    if (!sourceFamilySplitVerified) reasonCodes.push('SOURCE_FAMILY_SPLIT_PROOF_REQUIRED');
+    if (!representationLineageVerified) reasonCodes.push('REPRESENTATION_LINEAGE_PROOF_REQUIRED');
+  } else if (input.evidence.reviewedLabelCount < minimumReviewedLabelCount || !gradeFloorMet) {
     state = 'DATASET_INSUFFICIENT';
     reasonCodes.push('REVIEWED_LABEL_TRUST_FLOOR_NOT_MET');
   } else if (!input.evidence.reviewedLabelCorpusChecksum || !input.evidence.reviewedLabelsRevisionBound) {
@@ -130,6 +153,10 @@ export function evaluateQloraTrainingGate(input: {
     minimumReviewedLabelsPerGrade,
     reviewedLabelCorpusChecksum: input.evidence.reviewedLabelCorpusChecksum ?? null,
     reviewedLabelsRevisionBound: input.evidence.reviewedLabelsRevisionBound,
+    datasetReceiptReadbackProven,
+    reviewedLabelReadbackProven,
+    sourceFamilySplitVerified,
+    representationLineageVerified,
     validatedExecutionRate: input.evidence.validatedExecutionRate,
     minimumValidatedExecutionRate,
     exactPromotionCoverage: input.evidence.exactPromotionCoverage,
