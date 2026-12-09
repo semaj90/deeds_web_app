@@ -1,0 +1,51 @@
+{
+  "schema": "atlas.eg2-epcontext-relocation.v1",
+  "recordedAt": "2026-12-09T04:00:03.5270944Z",
+  "from": ".tmp/review/eg2-rtx-ep-context-20261127",
+  "to": "models/embeddinggemma2/onnx-trt-rtx/ep-context-20261127",
+  "originalRetained": true,
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "workerStarted": false,
+  "compileReceiptSha256": "b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de",
+  "modelRevision": "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd",
+  "modelRevisionSameFromBothLocations": true,
+  "relocatedWorkerReplay": "NOT_PROVEN",
+  "files": [
+    {
+      "path": "ep-context_2026-11-27_18-58-16_019.json",
+      "bytes": 3362,
+      "oldSha256": "fa21d165be927be56db58fcba75d2a284fd6a6bed79bb5675071903a8c9715b5",
+      "newSha256": "fa21d165be927be56db58fcba75d2a284fd6a6bed79bb5675071903a8c9715b5",
+      "identical": true
+    },
+    {
+      "path": "model_trt_ctx.onnx",
+      "bytes": 1625,
+      "oldSha256": "0a1f0a6aca8204375eb12242d179310df9220c6519c358e0f4007941d38d1416",
+      "newSha256": "0a1f0a6aca8204375eb12242d179310df9220c6519c358e0f4007941d38d1416",
+      "identical": true
+    },
+    {
+      "path": "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_2552299184765699740_0_0.engine",
+      "bytes": 1112467212,
+      "oldSha256": "f77a4fd3cc1e6841cbf40921fc043eb44a34057d99958f96ef478dafbd768b78",
+      "newSha256": "f77a4fd3cc1e6841cbf40921fc043eb44a34057d99958f96ef478dafbd768b78",
+      "identical": true
+    },
+    {
+      "path": "receipt.json",
+      "bytes": 2516,
+      "oldSha256": "b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de",
+      "newSha256": "b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de",
+      "identical": true
+    },
+    {
+      "path": "receipt.json.sha256",
+      "bytes": 80,
+      "oldSha256": "9bec78a178a4c422a35a7c5d1b26f88aabd8c946f46485205ff9041f2ef59213",
+      "newSha256": "9bec78a178a4c422a35a7c5d1b26f88aabd8c946f46485205ff9041f2ef59213",
+      "identical": true
+    }
+  ]
+}

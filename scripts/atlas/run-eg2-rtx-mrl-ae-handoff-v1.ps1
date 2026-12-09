@@ -19,7 +19,7 @@ param(
   [string]$ActorId = "5",
   [string]$WorkspaceId = "625743d2-092b-4fa8-abe0-9dc094920c80",
   [string]$TaskId = "parent-atlas-retrieval-fusion-reachability#eg2-semantic768-indexing-v1",
-  [string]$CompileReceipt = ".tmp/review/eg2-rtx-ep-context-20261127/receipt.json",
+  [string]$CompileReceipt = "models/embeddinggemma2/onnx-trt-rtx/ep-context-20261127/receipt.json",
   [string]$CompileReceiptSha256 = "b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de",
   [string]$ServerModelId = "onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx",
   [int]$ChildIndex = 0
