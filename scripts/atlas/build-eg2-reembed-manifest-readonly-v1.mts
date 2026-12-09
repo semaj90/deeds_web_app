@@ -18,7 +18,7 @@ const LOCAL_TOKENIZER_PYTHON = path.join(ROOT, '.venv-eg2-gpu/Scripts/python.exe
 const TOKENIZER_FILE = path.join(ROOT, 'models/embeddinggemma2/onnx-trt-rtx/tokenizer.json');
 const EP_CONTEXT_RECEIPT = path.resolve(
   ROOT,
-  process.env.ATLAS_EG2_EP_CONTEXT_RECEIPT ?? '.tmp/review/eg2-rtx-ep-context-20261127/receipt.json',
+  process.env.ATLAS_EG2_EP_CONTEXT_RECEIPT ?? 'models/embeddinggemma2/onnx-trt-rtx/ep-context-20261127/receipt.json',
 );
 const MAX_CHARS = 8000;
 const MAX_TOKENS = 512;

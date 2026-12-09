@@ -13,7 +13,7 @@ import { matchingProfileNamesV1, verifyGpuRunV1 } from './lib/eg2-reembed-batch-
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 const RUN_DIR = '.tmp/review/eg2-gpu-runs';
-const COMPILE_DIR = '.tmp/review/eg2-rtx-ep-context-20261127';
+const COMPILE_DIR = 'models/embeddinggemma2/onnx-trt-rtx/ep-context-20261127';
 const MANIFEST = '.tmp/review/eg2-reembed-manifest-20261129T001042415Z/eligible.ndjson';
 const CHECKPOINT = '.tmp/review/eg2-checkpoints/eg2-trt-rtx-v1.json';
 

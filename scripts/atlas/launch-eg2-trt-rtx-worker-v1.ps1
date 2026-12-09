@@ -5,7 +5,7 @@
 # Refuses to start unless the EPContext graph and engine match the sealed compile receipt.
 [CmdletBinding()]
 param(
-  [string]$Receipt = '.tmp/review/eg2-rtx-ep-context-20261127/receipt.json',
+  [string]$Receipt = 'models/embeddinggemma2/onnx-trt-rtx/ep-context-20261127/receipt.json',
   [string]$ReceiptSha256 = 'b77f6ae7fb3471d76d7e422e7d27f6f013ab5c5ca7b6e5591045693de46b15de',
   [string]$ProfileDirName = "eg2-rtx-18094-$(Get-Date -Format 'yyyyMMddTHHmmss')",
   # Conservative VRAM default. Batch 8 at 512 tokens measured about 1,971 MiB; larger batches need explicit review.
@@ -43,16 +43,22 @@ $EnvironmentPath = '.venv-eg2-gpu\Scripts\python.exe'
 
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
-$receiptPath = Join-Path $root $Receipt
+$receiptPath = if ([IO.Path]::IsPathRooted($Receipt)) { $Receipt } else { Join-Path $root $Receipt }
 
 # 1. Receipt integrity
 $actualReceiptHash = (Get-FileHash -Algorithm SHA256 -Path $receiptPath).Hash.ToLowerInvariant()
 if ($actualReceiptHash -ne $ReceiptSha256) { throw "REFUSED: receipt sha256 mismatch ($actualReceiptHash)" }
-$receipt = Get-Content -Raw -Path $receiptPath | ConvertFrom-Json
+# PowerShell names are case-insensitive: do not call this $receipt, which is the [string]$Receipt parameter.
+$compileReceipt = Get-Content -Raw -Path $receiptPath | ConvertFrom-Json
 
-# 2. Artifact hashes must match the receipt before anything starts
-foreach ($a in $receipt.artifacts) {
-  $full = Join-Path $root ($a.path -replace '/', '\')
+# 2. Artifact hashes must match the receipt before anything starts. Paths are relative to the receipt's folder.
+$artifactDir = Split-Path -Parent $receiptPath
+$artifacts = @($compileReceipt.artifacts | Where-Object { $_ })
+if (@($artifacts | Where-Object { $_.path -eq 'model_trt_ctx.onnx' }).Count -ne 1 -or @($artifacts | Where-Object { $_.path -like '*.engine' }).Count -ne 1) {
+  throw 'REFUSED: receipt must list exactly one model_trt_ctx.onnx and one .engine artifact'
+}
+foreach ($a in $artifacts) {
+  $full = Join-Path $artifactDir ($a.path -replace '/', '\')
   if (-not (Test-Path $full)) { throw "REFUSED: artifact missing: $($a.path)" }
   $h = (Get-FileHash -Algorithm SHA256 -Path $full).Hash.ToLowerInvariant()
   if ($h -ne $a.sha256) { throw "REFUSED: artifact digest mismatch: $($a.path)" }
@@ -126,14 +132,14 @@ $env:HOST = '127.0.0.1'
 $env:PORT = '18094'
 $env:GEMMA2_ALLOW_LOCAL_SHUTDOWN = '1'
 $env:GEMMA2_ONNX_DIR = Join-Path $root 'models\embeddinggemma2\onnx-q8'
-$env:GEMMA2_ONNX_FILE = Join-Path $root '.tmp\review\eg2-rtx-ep-context-20261127\model_trt_ctx.onnx'
+$env:GEMMA2_ONNX_FILE = Join-Path $artifactDir 'model_trt_ctx.onnx'
 $env:GEMMA2_MODEL_ID = 'onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx'
 $env:GEMMA2_MAX_TOKENS = "$ContextTokens"
 $env:ORT_PROVIDER_MODE = 'trt_rtx'
 $env:ORT_FALLBACK_TO_CPU = '0'
 $env:ORT_WORKERS = '1'
 $env:GEMMA2_REPORT_ARTIFACT_HASHES = '1'
-$env:ORT_TRT_CACHE_DIR = Join-Path $root '.tmp\review\eg2-rtx-ep-context-20261127\trt_cache'
+$env:ORT_TRT_CACHE_DIR = Join-Path $artifactDir 'trt_cache'
 $env:ORT_PROFILE_PREFIX = Join-Path $profileDir 'prof'
 $env:ATLAS_GPU_LEASE_PATH = $gpuLeasePath
 $env:ATLAS_GPU_LEASE_ID = [string]$leaseSummary.leaseId
