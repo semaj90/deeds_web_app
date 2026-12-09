@@ -1,23 +1,23 @@
 {
   "schema": "atlas.workspace-revision-tournament-admission.v1",
-  "generatedAt": "2026-12-08T00:00:28.263Z",
+  "generatedAt": "2026-12-08T19:02:24.329Z",
   "mode": "EXPLICIT_BOUNDED_ADMISSION_RECEIPT",
   "status": "WORKSPACE_REVISION_TOURNAMENT_ADMITTED",
   "proofLevel": "BOUNDED_LIVE_PROVEN",
   "authority": true,
-  "workspaceRevision": "sha256:36af0c3a244c03a2b07dbaaec325380fb6472b50508c467a952df33c5276b456",
-  "snapshotRevision": "sha256:1c42b2e8e6a21882885a1de3e1852d5192ba387c8ff61b47b36d29e1663d42fe",
+  "workspaceRevision": "sha256:5d9e6bc6741e5ce2b4bd73f8487557e7e7a7a8fd9382f291fa1170240e57f7f3",
+  "snapshotRevision": "sha256:b4c7f9d5fe3540ab2db32cb38d81069a3aeaf40e2f1487f26fbfb8a698d06bda",
   "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
   "snapshotSourceCount": 33252,
   "sourceCount": 33030,
   "sourceSelectionChecksum": "sha256:7099aea24dab5b8cff3ebc70df5ed5a2dfa9b1146620be4af860937950ae9599",
   "sourceInventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-05.v4",
-  "sourceInventoryChecksum": "sha256:9d2733e955aaccf6a1faf196ed399fe2a203fc6a2997fe6a817ef9972e8ec6dc",
+  "sourceInventoryChecksum": "sha256:9b326791b1096257d9e4cfd3c5b177f10d971556a8c10e929c7efba5943e5921",
   "sourceInventoryWriterRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
   "snapshotMembershipChecksum": "sha256:c621b85630ff4e0c530c187b53bc6138f6a933feab40815a8b894b2705fed259",
-  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\1c42b2e8e6a21882885a1de3e1852d5192ba387c8ff61b47b36d29e1663d42fe.json",
-  "manifestSha256": "sha256:319b7fe3288d1326c79b06789c150b5eca1c5d83169a899c0f54421157fa4229",
-  "validationReceiptSha256": "sha256:a3f262ec877bd69ded68a77e473b07b8113a0d863b7b1e62e7694eb4d02703f4",
+  "manifestPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\b4c7f9d5fe3540ab2db32cb38d81069a3aeaf40e2f1487f26fbfb8a698d06bda.json",
+  "manifestSha256": "sha256:fedce99abe71d8c46e967bb0ec1f5057f32f29ad1a8dd2741c9ee60cfc35e2eb",
+  "validationReceiptSha256": "sha256:802faa7005e237bdd8d9700b91a4bc620e7159ab80e15b28e18e92e910f0eedb",
   "approval": {
     "confirmation": "AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1",
     "scope": "CANONICAL_SOURCE_BINDING_WRITE"
@@ -28,6 +28,6 @@
   "training": false,
   "writesPerformed": false,
   "datastoreWritesPerformed": false,
-  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\workspace-revision-tournament-source-authority-1796688003239-5abc9e05-1b0a-4a35-a6f4-7324a85afcb5.json",
+  "preflightPath": "C:\\Users\\james\\Videos\\deeds-web-app\\.tmp\\atlas\\reports\\workspace-revision-tournament-source-authority-reseal.json",
   "nextGate": "GRAPHIFY-BOUNDED-TOURNAMENT-CANARY-01"
 }

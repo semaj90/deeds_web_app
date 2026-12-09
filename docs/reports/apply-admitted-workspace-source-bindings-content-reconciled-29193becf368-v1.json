@@ -1,0 +1,92 @@
+{
+  "schema": "atlas.apply-admitted-workspace-source-bindings-content-reconciled.v1",
+  "generatedAt": "2026-12-08T18:55:49.581Z",
+  "apply": true,
+  "admittedWorkspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+  "ownerRunWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+  "admittedRootSources": 32172,
+  "counts": {
+    "notInGraph": 0,
+    "duplicateGraphRows": 0,
+    "contentMismatch": 0,
+    "byteLengthMismatch": 0,
+    "notInRegistry": 0,
+    "duplicateRegistryRows": 0,
+    "sourceTypeMismatch": 0,
+    "registryContentMismatch": 0,
+    "sourceRevisionMismatch": 0,
+    "alreadyBound": 709,
+    "bindingConflict": 20461,
+    "duplicateExistingBindings": 0,
+    "candidateBindings": 11002,
+    "wholePlanCandidateBindings": 11002,
+    "requestedScopedSourceRefs": null,
+    "unresolvedScopedSourceRefs": 0
+  },
+  "candidateBindingSetSha256": "sha256:e0434816079aaa647fdce4bc4e2df92313020be9952dcb9fb52fe05683fff7e3",
+  "sourceRefScopeSha256": null,
+  "sourceRefScopeManifestSha256": null,
+  "sourceRefScope": null,
+  "admissionSha256": "sha256:0404e37c9fecd4b6febebb4cfb6274971250e9fd4b0aec5891c6c8262a490f09",
+  "candidateBindingSamples": [
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+      "sourceRef": ".agents/hooks.json",
+      "sourceRevision": "sha256:71d9d3afc01503087a4df4fa2df92be5f9fa68020802cae10fee6200ae7be925",
+      "contentDigest": "71d9d3afc01503087a4df4fa2df92be5f9fa68020802cae10fee6200ae7be925",
+      "byteLength": 321,
+      "sourceManifestOrdinal": 0,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:f5f859b0-vs-29193bec",
+      "bindingChecksum": "d49a9e2bf75c89c97adc8463b698d2aa1a807146876b1351bf2c6cf3f9a07d73"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+      "sourceRef": ".agents/skills/gan-validation/SKILL.md",
+      "sourceRevision": "sha256:44e9b15716895c1a8f41cad703faaf7848ccf9e19aed10639e489f4e5707f21e",
+      "contentDigest": "44e9b15716895c1a8f41cad703faaf7848ccf9e19aed10639e489f4e5707f21e",
+      "byteLength": 1274,
+      "sourceManifestOrdinal": 1,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:f5f859b0-vs-29193bec",
+      "bindingChecksum": "24964bafd07299d1399ea313ad1a11ec92d994c66f5cfec277f6ee52cf12547d"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+      "sourceRef": ".archive/2026-10-06-workboard-backup/OPENSPEC-WORKBOARD.md",
+      "sourceRevision": "sha256:acf368d0aab0d89831450788eb314b909d3283f1899a95c015a92d48283c019d",
+      "contentDigest": "acf368d0aab0d89831450788eb314b909d3283f1899a95c015a92d48283c019d",
+      "byteLength": 80584,
+      "sourceManifestOrdinal": 2,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:f5f859b0-vs-29193bec",
+      "bindingChecksum": "a1103aba9331c19142f9113093d83b618604835f2be77d8e527ad7f9f677cabb"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+      "sourceRef": ".archive/2026-10-06-workspace-reseal-historical/workspace-snapshot-reseal-v1.2026-09-18.json",
+      "sourceRevision": "sha256:02342c38e10235b650c62844f849ebee87362ca7e590d910e8cb916a92dcdad0",
+      "contentDigest": "02342c38e10235b650c62844f849ebee87362ca7e590d910e8cb916a92dcdad0",
+      "byteLength": 581,
+      "sourceManifestOrdinal": 3,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:f5f859b0-vs-29193bec",
+      "bindingChecksum": "779791a81a4134cc2aba14ad63de0584bcea4e496782d378ecba1b2a8b9491ae"
+    },
+    {
+      "repoId": "deeds-web-app",
+      "workspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+      "sourceRef": ".archive/2026-10-18-4x6-tile/agent.atlas-rank-input-adapter-v1.spec.ts",
+      "sourceRevision": "sha256:ee400f842bcc37235a1f1fe3665b9c7c15f7443888ac3dc3cba5645ad6587a6a",
+      "contentDigest": "ee400f842bcc37235a1f1fe3665b9c7c15f7443888ac3dc3cba5645ad6587a6a",
+      "byteLength": 7173,
+      "sourceManifestOrdinal": 4,
+      "producerRevision": "workspace-revision-content-reconciliation.v1:f5f859b0-vs-29193bec",
+      "bindingChecksum": "2211f8ef7629f6fd15843468d73f68ee4bb80b7f2f5deecb97ba62558b00b310"
+    }
+  ],
+  "committed": true,
+  "insertedCount": 11002,
+  "readbackCount": 11002,
+  "status": "BINDINGS_INSERT_AND_ROW_READBACK_PROVEN"
+}
