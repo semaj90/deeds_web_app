@@ -81,6 +81,8 @@ export interface VerifiedExternalDocCitationV1 {
   schema: 'atlas.external-doc-verified-citation.v1';
   chunkId: string;
   pageId: string;
+  /** Source corpus ordinal, distinct from request-local candidateOrdinal. */
+  documentChunkOrdinal: number;
   url: string;
   provider: string | null;
   product: string | null;
@@ -230,7 +232,7 @@ export async function readVerifiedCanonicalDocChunksV1(input: {
     }
     citations.push({
       schema: 'atlas.external-doc-verified-citation.v1',
-      chunkId, pageId: row.page_id, url: row.url, provider: row.provider, product: row.product,
+      chunkId, pageId: row.page_id, documentChunkOrdinal: ordinal, url: row.url, provider: row.provider, product: row.product,
       productVersion: row.product_version, sourceRevision: row.page_evidence_revision,
       chunkEvidenceRevision: row.chunk_evidence_revision, startByte, endByte,
       chunkChecksum: row.chunk_checksum, verifiedText: row.text,

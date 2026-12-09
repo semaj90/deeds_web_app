@@ -51,7 +51,32 @@ async function main(): Promise<void> {
 		if (verify) {
 			const frozen = readJson(OUT);
 			const ok = frozen?.cohortChecksum === cohortChecksum && frozen?.representationRevision === representationRevision;
-			console.log(JSON.stringify({ verify: ok ? 'COHORT_UNCHANGED' : 'COHORT_DRIFT', frozen: frozen?.cohortChecksum, live: cohortChecksum }));
+			console.log(JSON.stringify({
+				verify: ok ? 'COHORT_UNCHANGED' : 'COHORT_DRIFT',
+				frozen: frozen ? {
+					cohortChecksum: frozen.cohortChecksum ?? null,
+					representationRevision: frozen.representationRevision ?? null,
+					chunkCount: frozen.chunkCount ?? null,
+					sourceCorpusChecksum: frozen.sourceCorpusChecksum ?? null,
+					liveStats: frozen.liveStats ?? null,
+				} : null,
+				live: {
+					cohortChecksum,
+					representationRevision,
+					chunkCount: rows.length,
+					sourceCorpusChecksum: corpusChecksum,
+					stats: {
+						total: stats.total,
+						embedded: stats.embedded,
+						dim768: stats.dim768,
+						minNorm: norms.mn,
+						maxNorm: norms.mx,
+					},
+				},
+				sourceCorpusUnchanged: frozen?.sourceCorpusChecksum === corpusChecksum,
+				rowCountUnchanged: frozen?.chunkCount === rows.length,
+				writesPerformed: false,
+			}));
 			if (!ok) process.exitCode = 1;
 			return;
 		}

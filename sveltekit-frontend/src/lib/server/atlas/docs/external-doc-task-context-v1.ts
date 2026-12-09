@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { buildDenseDocCandidateDiscoveryV1, searchDocCorpusDense } from './doc-intelligence-read-model.js';
 import { buildVerifiedCitationPreviewV1, readVerifiedCanonicalDocChunksV1 } from './external-doc-citation-readback-v1.js';
-import { buildExternalDocContextManifestV1 } from './external-doc-context-manifest-v1.js';
+import { buildExternalDocCandidateOrdinalMapV1, buildExternalDocContextManifestV1 } from './external-doc-context-manifest-v1.js';
 import { readOpenSpecTaskReceiptView } from '../openspec-board/task-receipt-view-v1.js';
 
 export interface ExternalDocTaskRefV1 {
@@ -69,13 +69,19 @@ export async function buildExternalDocTaskContextV1(input: {
 		canonicalOfficialOnly: true,
 	});
 	const readback = await dependencies.readback({ pool: input.pool, hits: search.hits });
-	const contextManifest = buildExternalDocContextManifestV1({
+	const candidateOrdinalMap = buildExternalDocCandidateOrdinalMapV1({
+		readback,
+		queryVectorChecksum: search.queryIdentity.vectorChecksum,
+		queryRecipeRevision: search.queryIdentity.queryRecipeRevision,
+	});
+	const contextManifest = candidateOrdinalMap ? buildExternalDocContextManifestV1({
 		requestId: dependencies.requestId(),
 		query: input.queryLabel?.trim().slice(0, 300) || `dense-vector:${search.queryIdentity.vectorChecksum}`,
 		tokenBudget: 2048,
 		readback,
+		candidateOrdinalMap: candidateOrdinalMap ?? undefined,
 		taskBinding,
-	});
+	}) : null;
 	const citations = contextManifest ? readback.citations.map((citation) => {
 		const { verifiedText, ...citationIdentity } = citation;
 		return {
@@ -97,7 +103,8 @@ export async function buildExternalDocTaskContextV1(input: {
 		queryIdentity: search.queryIdentity,
 		representationAdmission: search.representationAdmission,
 		representationCaveat: search.representationCaveat,
-		candidateSelection: buildDenseDocCandidateDiscoveryV1(search.hits),
+		candidateOrdinalMap,
+		candidateSelection: candidateOrdinalMap ? buildDenseDocCandidateDiscoveryV1(search.hits) : [],
 		citationReadbackStatus: readback.status,
 		citationBlockers: readback.blockers,
 		contextManifest,

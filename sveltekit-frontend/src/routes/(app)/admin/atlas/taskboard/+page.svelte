@@ -17,8 +17,14 @@
 </svelte:head>
 
 <main class="board-page">
-	<header>
-		<a href="/admin/atlas">Back to Atlas Studio</a>
+	<header class="dossier-card board-header">
+		<div class="dossier-arcana-inner"></div>
+		<span class="dossier-star dossier-star-tl" aria-hidden="true">✦</span>
+		<span class="dossier-star dossier-star-tr" aria-hidden="true">✦</span>
+		<div class="header-top">
+			<a class="back-link" href="/admin/atlas">← Back to Atlas Studio</a>
+			<span class="dossier-badge">HERMES · LEX AI DOSSIER</span>
+		</div>
 		<h1>Atlas Task Board</h1>
 		<p class="note">
 			Review tickets and OpenSpec candidates. Agent dispatch requires a validated worker.
@@ -29,7 +35,7 @@
 		{/if}
 	</header>
 
-	<section class="events" aria-labelledby="quick-hit-heading">
+	<section class="events dossier-card panel-block" aria-labelledby="quick-hit-heading">
 		<h2 id="quick-hit-heading">Quick-Hit recommendations</h2>
 		{#if data.previewStatus === 'MISSING'}
 			<p class="empty">No Quick-Hit review preview is available.</p>
@@ -37,7 +43,7 @@
 			<p class="error" role="alert">The Quick-Hit preview could not be validated.</p>
 		{/if}
 		{#each data.recommendations as recommendation (`${recommendation.sourceRef}:${recommendation.sourceLine}`)}
-			<article class="card">
+			<article class="card dossier-card">
 				<h3>{recommendation.taskText}</h3>
 				<p><code>{recommendation.sourceRef}:{recommendation.sourceLine}</code></p>
 				{#if !recommendation.current}
@@ -73,7 +79,7 @@
 	</section>
 
 	{#if data.selected || data.selectionError}
-		<section class="events" id="ticket-details" aria-labelledby="ticket-heading">
+		<section class="events dossier-card panel-block" id="ticket-details" aria-labelledby="ticket-heading">
 			<h2 id="ticket-heading">Ticket details</h2>
 			{#if data.selectionError}<p class="error" role="alert">{data.selectionError}</p>{/if}
 			{#if data.selected}
@@ -99,10 +105,10 @@
 
 	<section class="lanes" aria-label="Ticket lanes">
 		{#each lanes as lane (lane.key)}
-			<div class="lane">
-				<h2>{lane.title} <span class="badge">{lane.tasks.length}</span></h2>
+			<div class="lane dossier-card-dark">
+				<h2 class="lane-title">{lane.title} <span class="badge">{lane.tasks.length}</span></h2>
 				{#each lane.tasks as task (task.taskId)}
-					<article class="card" data-status={task.status}>
+					<article class="card dossier-card" data-status={task.status}>
 						<h3><a href={`?ticket=${encodeURIComponent(task.taskId)}#ticket-details`}>{task.featureLabel}</a></h3>
 						<p class="meta">
 							<code>{task.taskId}</code>
@@ -128,14 +134,14 @@
 						</p>
 					</article>
 				{:else}
-					<p class="empty">No tickets.</p>
+					<p class="empty empty-dark">No tickets.</p>
 				{/each}
 			</div>
 		{/each}
 	</section>
 
 	{#if data.invalid.length > 0}
-		<section class="invalid">
+		<section class="invalid dossier-card panel-block">
 			<h2>Rows failing schema ({data.invalid.length})</h2>
 			<ul>
 				{#each data.invalid as row (row.taskId)}
@@ -145,7 +151,7 @@
 		</section>
 	{/if}
 
-	<section class="events">
+	<section class="events dossier-card panel-block">
 		<h2>Recent events</h2>
 		<ul>
 			{#each data.events as event (`${event.taskId}:${event.eventType}:${event.createdAt}`)}
@@ -162,12 +168,46 @@
 </main>
 
 <style>
-	.card a, header a { text-decoration: underline; text-underline-offset: 0.2em; }
+	.card a, header a {
+		color: var(--dossier-crimson, #67140F);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
 	.card code, #ticket-details code { overflow-wrap: anywhere; }
 	.board-page {
-		padding: 16px;
+		min-height: 100vh;
+		padding: 20px;
 		display: grid;
-		gap: 16px;
+		gap: 18px;
+		background: var(--dossier-bg-workspace, #ECE7DC);
+		color: var(--dossier-text-main, #141312);
+	}
+	.board-header,
+	.panel-block {
+		padding: 16px 18px;
+		display: grid;
+		gap: 8px;
+	}
+	.header-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+	}
+	.dossier-badge {
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		padding: 3px 8px;
+		border-radius: var(--dossier-radius-control, 6px);
+		border: 1px solid var(--dossier-hairline-gold, rgba(201, 168, 106, 0.55));
+		background: var(--dossier-bg-dark, #161412);
+		color: var(--dossier-gold-light, #FFE59A);
+	}
+	h1, h2 {
+		margin: 0;
+		color: var(--dossier-text-main, #141312);
 	}
 	.note,
 	.counts,
@@ -175,10 +215,15 @@
 	.meta,
 	.attempts {
 		font-size: 0.85rem;
-		opacity: 0.8;
+		color: var(--dossier-text-muted-aa, #6B6150);
+	}
+	.empty-dark {
+		color: var(--dossier-text-light, #FAF4EC);
+		opacity: 0.75;
 	}
 	.error {
-		color: #b42318;
+		color: var(--dossier-crimson, #67140F);
+		font-weight: 600;
 	}
 	.lanes {
 		display: grid;
@@ -187,26 +232,47 @@
 		align-items: start;
 	}
 	.lane {
+		padding: 14px;
 		display: grid;
 		min-width: 0;
-		gap: 8px;
+		gap: 10px;
+	}
+	.lane-title {
+		color: var(--dossier-gold-light, #FFE59A);
+		font-size: 1rem;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		border-bottom: 1px solid var(--dossier-border-dark, rgba(212, 175, 55, 0.35));
+		padding-bottom: 8px;
 	}
 	.badge {
 		font-size: 0.75rem;
-		padding: 0 6px;
-		border-radius: 8px;
-		background: rgba(127, 127, 127, 0.2);
+		padding: 2px 8px;
+		border-radius: var(--dossier-radius-control, 6px);
+		border: 1px solid var(--dossier-border-dark, rgba(212, 175, 55, 0.35));
+		background: rgba(201, 168, 106, 0.16);
+		color: var(--dossier-gold-light, #FFE59A);
 	}
 	.card {
 		min-width: 0;
-		padding: 10px;
-		border: 1px solid rgba(127, 127, 127, 0.35);
-		border-radius: 6px;
+		padding: 12px;
 		display: grid;
-		gap: 4px;
+		gap: 6px;
+		color: var(--dossier-text-main, #141312);
 	}
 	.card[data-status='failed'] {
-		border-color: #b42318;
+		border-color: var(--dossier-crimson, #67140F);
+	}
+	.status {
+		padding: 1px 6px;
+		border-radius: var(--dossier-radius-control, 6px);
+		border: 1px solid var(--dossier-hairline-strong, #CDBFA9);
+		background: var(--dossier-bg-card-alt, #FAF4EC);
+		color: var(--dossier-mocha, #483D36);
+		font-weight: 600;
+		text-transform: uppercase;
+		font-size: 0.72rem;
 	}
 	.card h3 {
 		font-size: 0.95rem;
@@ -221,6 +287,7 @@
 		flex-wrap: wrap;
 		gap: 8px;
 		margin: 0;
+		align-items: center;
 	}
 	.refs {
 		margin: 0;

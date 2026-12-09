@@ -12,6 +12,8 @@ import {
 } from './go-retrieval-grpc-client.js';
 
 const environment = vi.hoisted(() => ({
+  // This suite runs against an in-process gRPC fixture and must never connect to a live database.
+  DATABASE_URL: 'postgresql://fixture:fixture@127.0.0.1:1/fixture',
   RETRIEVAL_GRPC_URL: '',
   GO_RETRIEVAL_HTTP_URL: '',
 }));

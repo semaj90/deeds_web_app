@@ -247,6 +247,9 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				emittedEvidenceBytes += textBytes;
 				return [{
 					id: item.candidate.canonicalId,
+					candidateOrdinal: item.candidate.candidateOrdinal,
+					candidateSnapshotRevision: ordinalMap.candidateSnapshotRevision,
+					ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
 					sourceRef: verified.sourceRef,
 					sourceRevision: verified.sourceRevision,
 					startByte: verified.byteStart,

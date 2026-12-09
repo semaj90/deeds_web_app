@@ -36,6 +36,8 @@ export interface TraceToolProfile {
   avgLatencyMs:       number;
   /** Average observed gain score — 0 means no history */
   avgGainScore:       number;
+  /** Receipt-backed execution success rate. Null/absent means unknown. */
+  priorSuccessRate?:  number | null;
   /** Invocation risk level */
   risk:               ToolRisk;
 }
@@ -52,6 +54,8 @@ export interface ToolRankingRequest {
   confidence:   number;
   /** If provided, only tools whose `accepts` includes one of these are returned */
   inputManifold?: string[];
+  /** Exact tools admitted by the caller's authorization owner for this request. */
+  authorizedToolNames?: string[];
   /** Maximum tools to return (default 3) */
   limit?:        number;
 }
@@ -102,8 +106,13 @@ export function scoreToolForContext(
   const expectedGain = Math.min(1, tool.avgGainScore);
   if (expectedGain > 0.6) why.push('high_prior_gain');
 
-  // Prior success rate — derived from success / (success + failure) via avgGainScore proxy
-  const priorSuccessRate = expectedGain;
+  // Keep execution success distinct from expected utility. Until a validated
+  // receipt source is connected, unknown success is neutral rather than copied
+  // from the gain estimate.
+  const priorSuccessRate = Number.isFinite(tool.priorSuccessRate)
+    ? Math.max(0, Math.min(1, tool.priorSuccessRate as number))
+    : 0.5;
+  if (tool.priorSuccessRate == null) why.push('prior_success_unknown');
 
   // Cache warmth (caller-supplied — from Redis prefetch keys)
   const cacheWarmthNorm = Math.min(1, cacheWarmth);
@@ -137,11 +146,16 @@ export function scoreToolForContext(
  * Rank all registered tools for a given HMM context and return the top-N.
  */
 export function rankTools(req: ToolRankingRequest): RankedTool[] {
-  const { hmmSection, confidence, inputManifold, limit = 3 } = req;
+  const { hmmSection, confidence, inputManifold, authorizedToolNames = [], limit = 3 } = req;
+  const authorized = new Set(authorizedToolNames);
 
   const candidates: RankedTool[] = [];
 
   for (const tool of TOOL_REGISTRY.values()) {
+    // Risk is an eligibility gate, not a score penalty. A high relevance score
+    // must never make a write-capable tool eligible by itself.
+    if (tool.risk !== 'read_only' && !authorized.has(tool.name)) continue;
+
     // Filter by input manifold compatibility when specified
     if (inputManifold && inputManifold.length > 0) {
       const compatible = inputManifold.some((m) => tool.accepts.includes(m));

@@ -70,12 +70,16 @@ async function loadDomainOntologyRows(): Promise<DomainOntologyRow[]> {
 }
 
 function computeOntologyRevision(rows: readonly DomainOntologyRow[]): string {
-  const maxUpdatedAtMs = rows.reduce<number>(
-    (max, row) => Math.max(max, new Date(row.updated_at).getTime()),
-    0
-  );
-  const maxUpdatedAtIso = maxUpdatedAtMs > 0 ? new Date(maxUpdatedAtMs).toISOString() : 'empty';
-  return `atlas-domain-ontology:v1:${rows.length}:${maxUpdatedAtIso}`;
+  const orderedRecords = [...rows]
+    .sort((a, b) => a.group_id.localeCompare(b.group_id))
+    .map((row) => ({
+      group_id: row.group_id,
+      group_label: row.group_label,
+      parent_group_id: row.parent_group_id ?? null,
+      examples: [...(row.examples ?? [])].sort(),
+    }));
+  const digest = sha256Hex(JSON.stringify(orderedRecords));
+  return `atlas-domain-ontology:v2:sha256:${digest}`;
 }
 
 function rowToConceptId(groupId: string): string {

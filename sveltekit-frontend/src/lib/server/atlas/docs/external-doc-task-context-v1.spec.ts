@@ -22,7 +22,7 @@ const verifiedReadback = {
 	writesPerformed: false as const,
 	citations: [{
 		schema: 'atlas.external-doc-verified-citation.v1' as const,
-		chunkId: 'chunk-1', pageId: 'page-1', url: 'https://svelte.dev/docs/$state',
+		chunkId: 'chunk-1', pageId: 'page-1', documentChunkOrdinal: 4, url: 'https://svelte.dev/docs/$state',
 		provider: 'svelte', product: 'svelte', productVersion: '5.0',
 		sourceRevision: `sha256:${'b'.repeat(64)}`, chunkEvidenceRevision: `sha256:${'c'.repeat(64)}`,
 		startByte: 0, endByte: 40, chunkChecksum: 'd'.repeat(64),
@@ -80,6 +80,15 @@ describe('buildExternalDocTaskContextV1', () => {
 		}));
 		expect(deps.readback).toHaveBeenCalledWith(expect.objectContaining({ hits: [hit] }));
 		expect(result.candidateSelection[0]).toMatchObject({ selectionStatus: 'PROPOSAL_ONLY', sourceTextIncluded: false });
+		expect(result.candidateOrdinalMap).toMatchObject({
+			schema: 'atlas.external-doc-candidate-ordinal-map.v1',
+			universeKind: 'EXTERNAL_DOC_CHUNK',
+			representationAdmission: 'PARITY_UNPROVEN',
+			rankingOwner: 'POSTGRES_DENSE_ORDER_ONLY',
+			rowCount: 1,
+			candidates: [{ candidateOrdinal: 0, retrievalRank: 1, documentChunkOrdinal: 4, chunkId: 'chunk-1', pageId: 'page-1' }],
+		});
+		expect(result.candidateOrdinalMap.ordinalMapChecksum).toBe(result.contextManifest?.identityInput.ordinalMapChecksum);
 		expect(result.citations[0]).toMatchObject({ verifiedPreview: expect.any(String), chunkChecksum: 'd'.repeat(64) });
 		expect(result.citations[0]).not.toHaveProperty('verifiedText');
 		expect(result).toMatchObject({ canonicalAuthority: false, writesPerformed: false, tokenizerAccounting: 'NOT_PERFORMED' });
@@ -106,5 +115,7 @@ describe('buildExternalDocTaskContextV1', () => {
 		expect(result.status).toBe('BLOCKED_READBACK');
 		expect(result.contextManifest).toBeNull();
 		expect(result.citations).toEqual([]);
+		expect(result.candidateOrdinalMap).toBeNull();
+		expect(result.candidateSelection).toEqual([]);
 	});
 });

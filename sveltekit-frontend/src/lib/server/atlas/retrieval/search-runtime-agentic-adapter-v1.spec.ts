@@ -109,6 +109,12 @@ describe('SearchRuntime agentic adapter v1', () => {
 			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
 		});
 		expect(result.hits).toHaveLength(1);
+		expect(result.hits[0]).toMatchObject({
+			id: 'symbol:originalEvidence',
+			candidateOrdinal: 0,
+			candidateSnapshotRevision,
+			ordinalMapChecksum: f.ordinalMap.ordinalMapChecksum,
+		});
 		expect(result.qualifiedLanes).toEqual(['bm25']);
 		expect(result.degradedLanes).toContain('eg2');
 		expect(result.degradedLanes).toContain('graph_snapshot');
@@ -181,6 +187,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 
 		expect(result.qualifiedLanes).toContain('eg2');
 		expect(result.hits[0]?.lanes).toContain('eg2');
+		expect(result.hits[0]?.candidateOrdinal).toBe(0);
 		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId: queryRepresentationId }), expect.anything());
 	});
 
@@ -282,7 +289,10 @@ describe('SearchRuntime agentic adapter v1', () => {
 
 		expect(result.hits).toEqual([{
 			id: 'symbol:originalEvidence',
-		sourceRef: 'src/original.ts',
+			candidateOrdinal: 0,
+			candidateSnapshotRevision,
+			ordinalMapChecksum: f.ordinalMap.ordinalMapChecksum,
+			sourceRef: 'src/original.ts',
 			sourceRevision,
 			startByte: 0,
 			endByte: sourceBytes.length,

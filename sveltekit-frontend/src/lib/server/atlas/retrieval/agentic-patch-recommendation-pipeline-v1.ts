@@ -56,6 +56,9 @@ const SHA256_REV_RE = /^sha256:[a-f0-9]{64}$/;
 export const AgenticSearchRuntimeFusedResultV1Schema = z.object({
 	hits: z.array(z.object({
 		id: z.string().min(1),
+		candidateOrdinal: z.number().int().nonnegative(),
+		candidateSnapshotRevision: z.string().min(1),
+		ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
 		sourceRef: z.string().min(1),
 		sourceRevision: z.string().regex(SHA256_REV_RE),
 		startByte: z.number().int().nonnegative(),
@@ -69,15 +72,27 @@ export const AgenticSearchRuntimeFusedResultV1Schema = z.object({
 }).strict().superRefine((result, ctx) => {
 	const ranks = new Set<number>();
 	const ids = new Set<string>();
+	const ordinals = new Set<number>();
+	const candidateSnapshotRevisions = new Set<string>();
+	const ordinalMapChecksums = new Set<string>();
 	for (const [index, hit] of result.hits.entries()) {
-		if (ranks.has(hit.rank) || ids.has(hit.id)) {
+		if (ranks.has(hit.rank) || ids.has(hit.id) || ordinals.has(hit.candidateOrdinal)) {
 			ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hits', index], message: 'SEARCH_RUNTIME_CANDIDATE_DUPLICATE' });
 		}
 		ranks.add(hit.rank);
 		ids.add(hit.id);
+		ordinals.add(hit.candidateOrdinal);
+		candidateSnapshotRevisions.add(hit.candidateSnapshotRevision);
+		ordinalMapChecksums.add(hit.ordinalMapChecksum);
 		if (index > 0 && hit.rank <= result.hits[index - 1]!.rank) {
 			ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hits', index, 'rank'], message: 'SEARCH_RUNTIME_ORDER_INVALID' });
 		}
+	}
+	if (candidateSnapshotRevisions.size > 1) {
+		ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hits'], message: 'SEARCH_RUNTIME_SNAPSHOT_MIXED' });
+	}
+	if (ordinalMapChecksums.size > 1) {
+		ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['hits'], message: 'SEARCH_RUNTIME_ORDINAL_MAP_MIXED' });
 	}
 });
 
@@ -158,6 +173,10 @@ export interface BoundedGraphNodeVisitV1 {
 }
 
 export interface RankedPatchCandidateV1 {
+	candidateOrdinal: number;
+	canonicalId: string;
+	candidateSnapshotRevision: string;
+	ordinalMapChecksum: string;
 	sourceRef: string;
 	searchRuntimeRank: number;
 	rrfScore: number;
@@ -375,8 +394,13 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 
 	// Deduplicate within each logical lane (one vote per logical lane)
 	const laneRanks = new Map<
-		string,
+		number,
 		{
+			candidateOrdinal: number;
+			canonicalId: string;
+			candidateSnapshotRevision: string;
+			ordinalMapChecksum: string;
+			sourceRef: string;
 			searchRuntimeRank: number;
 			lanes: Set<SearchRuntimeLaneNameV1>;
 			advisoryLanes: Set<'ast_lexical' | 'symbol'>;
@@ -394,7 +418,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		sourceRef: string,
 		lane: 'ast_lexical' | 'symbol',
 		sourceRevision: string,
-		span?: { startByte: number; endByte: number },
+		span: { startByte: number; endByte: number },
 		symbol?: string,
 		symbolId?: string,
 		conceptIds?: readonly string[],
@@ -414,21 +438,25 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			span.startByte >= 0 &&
 			span.endByte > span.startByte &&
 			span.endByte - span.startByte <= req.spanByteLength;
-		const entry = laneRanks.get(sourceRef);
-		if (!entry) return; // supplements cannot create a candidate outside SearchRuntime.
-		if (span && !validSpan) rejectedInvalidSpans.add(sourceRef);
-		if (validSpan && lane === 'ast_lexical') entry.advisoryLanes.add('ast_lexical');
-		if (symbol) {
-			entry.advisoryLanes.add('symbol');
-			entry.symbols.add(symbol);
+		if (!validSpan) {
+			rejectedInvalidSpans.add(sourceRef);
+			return;
 		}
-		if (symbolId) entry.symbolIds.add(symbolId);
-		if (conceptIds) {
-			for (const cid of conceptIds) entry.symbolConceptIds.add(cid);
+		const entries = [...laneRanks.values()].filter((candidate) => candidate.sourceRef === sourceRef
+			&& span.startByte < candidate.evidenceSpan.endByte && span.endByte > candidate.evidenceSpan.startByte);
+		if (entries.length === 0) return; // supplements cannot create a candidate outside SearchRuntime.
+		for (const entry of entries) {
+			if (lane === 'ast_lexical') entry.advisoryLanes.add('ast_lexical');
+			if (symbol) {
+				entry.advisoryLanes.add('symbol');
+				entry.symbols.add(symbol);
+			}
+			if (symbolId) entry.symbolIds.add(symbolId);
+			if (conceptIds) for (const cid of conceptIds) entry.symbolConceptIds.add(cid);
 		}
 	};
 
-	const searchRuntimeHitsByRef = new Map<string, typeof searchRuntimeResult.hits[number]>();
+	const searchRuntimeHitsByOrdinal = new Map<number, typeof searchRuntimeResult.hits[number]>();
 	for (const hit of searchRuntimeResult.hits) {
 		const binding = sourceBindingByRef.get(hit.sourceRef);
 		if (!binding) {
@@ -443,9 +471,14 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			rejectedInvalidSpans.add(hit.sourceRef);
 			continue;
 		}
-		if (searchRuntimeHitsByRef.has(hit.sourceRef)) continue;
-		searchRuntimeHitsByRef.set(hit.sourceRef, hit);
-		laneRanks.set(hit.sourceRef, {
+		if (searchRuntimeHitsByOrdinal.has(hit.candidateOrdinal)) continue;
+		searchRuntimeHitsByOrdinal.set(hit.candidateOrdinal, hit);
+		laneRanks.set(hit.candidateOrdinal, {
+			candidateOrdinal: hit.candidateOrdinal,
+			canonicalId: hit.id,
+			candidateSnapshotRevision: hit.candidateSnapshotRevision,
+			ordinalMapChecksum: hit.ordinalMapChecksum,
+			sourceRef: hit.sourceRef,
 			searchRuntimeRank: hit.rank,
 			lanes: new Set(hit.lanes),
 			advisoryLanes: new Set(),
@@ -460,11 +493,15 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		endByte: hit.endByte,
 	}));
 	symbolRecords.forEach((rec) =>
-		recordLaneHit(rec.source_ref, 'symbol', rec.source_revision, undefined, rec.symbol, rec.symbol_id, rec.concept_ids),
+		recordLaneHit(rec.source_ref, 'symbol', rec.source_revision, {
+			startByte: rec.start_byte,
+			endByte: rec.end_byte,
+		}, rec.symbol, rec.symbol_id, rec.concept_ids),
 	);
 
 	// Stage 3: Bounded Neo4j / graph BFS or DFS expansion (advisory only; no extra retrieval vote)
-	const seedIds = [...searchRuntimeHitsByRef.keys()].slice(0, Math.min(8, input.budget.candidateLimit));
+	const seedIds = [...new Set([...searchRuntimeHitsByOrdinal.values()].map((hit) => hit.sourceRef))]
+		.slice(0, Math.min(8, input.budget.candidateLimit));
 	const rawEdges =
 		seedIds.length > 0 ? await toolset.expand_graph(input.budget, seedIds, req.maxHops) : [];
 	const graphCandidates = traverseBoundedGraphEdgesV1({
@@ -490,8 +527,8 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	const degradedRrfLanes = [...searchRuntimeResult.degradedLanes];
 
 	const rankedCandidates: RankedPatchCandidateV1[] = [];
-	for (const [sourceRef, state] of laneRanks.entries()) {
-		const searchHit = searchRuntimeHitsByRef.get(sourceRef);
+	for (const [candidateOrdinal, state] of laneRanks.entries()) {
+		const searchHit = searchRuntimeHitsByOrdinal.get(candidateOrdinal);
 		if (!searchHit) continue;
 		const lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'> = [
 			...state.lanes,
@@ -499,7 +536,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		];
 		const rrfScore = searchHit.score;
 
-		const lowerHaystack = `${sourceRef} ${[...state.symbols].join(' ')}`.toLowerCase();
+		const lowerHaystack = `${state.sourceRef} ${[...state.symbols].join(' ')}`.toLowerCase();
 		const matchedKeywords = rankerKeywords.filter((kw) => lowerHaystack.includes(kw));
 		const matchedOboConceptIds = oboConcepts.filter((cid) => state.symbolConceptIds.has(cid));
 		const keywordOverlapScore =
@@ -509,10 +546,14 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		const combinedAdvisoryScore = Number(
 			(rrfScore + keywordOverlapScore * 0.004 + matchedOboConceptIds.length * 0.0005).toFixed(6),
 		);
-		const graphDepth = graphDepthByNode.get(sourceRef) ?? null;
+		const graphDepth = graphDepthByNode.get(state.sourceRef) ?? null;
 
 		rankedCandidates.push({
-			sourceRef,
+			candidateOrdinal,
+			canonicalId: searchHit.id,
+			candidateSnapshotRevision: searchHit.candidateSnapshotRevision,
+			ordinalMapChecksum: searchHit.ordinalMapChecksum,
+			sourceRef: state.sourceRef,
 			searchRuntimeRank: searchHit.rank,
 			rrfScore: Number(rrfScore.toFixed(6)),
 			keywordOverlapScore: Number(keywordOverlapScore.toFixed(4)),
@@ -532,7 +573,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		(a, b) =>
 			a.searchRuntimeRank - b.searchRuntimeRank ||
 			b.rrfScore - a.rrfScore ||
-			a.sourceRef.localeCompare(b.sourceRef),
+			a.candidateOrdinal - b.candidateOrdinal,
 	);
 
 	// Compression-aware context packing via existing owner (explicit tokenizer callback)
@@ -542,7 +583,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		items: rankedCandidates.map((cand) => {
 			const text = `${cand.sourceRef} symbols=[${cand.matchedSymbols.join(',')}] kw=[${cand.matchedKeywords.join(',')}] obo=[${cand.matchedOboConceptIds.join(',')}]`;
 			return {
-				id: cand.sourceRef,
+			id: cand.canonicalId,
 				text,
 				relevanceScore: cand.combinedAdvisoryScore,
 				graphScore: cand.graphReachable ? 1 / (1 + (cand.graphDepth ?? 1)) : 0,
@@ -558,7 +599,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	const spanTexts: string[] = [];
 	for (const cand of topForSpans) {
 		const binding = sourceBindingByRef.get(cand.sourceRef);
-		const state = laneRanks.get(cand.sourceRef);
+		const state = laneRanks.get(cand.candidateOrdinal);
 		if (!binding || !state?.evidenceSpan) continue;
 		const span = await toolset.read_source_span(
 			input.budget,

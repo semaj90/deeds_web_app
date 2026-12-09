@@ -22,6 +22,8 @@ describe('agentic-dense-search-helpers-v1', () => {
 			kind: 'function',
 			source_ref: 'simd-bridge/cpp/binding.cc',
 			source_revision: 'sha256:' + 'a'.repeat(64),
+			start_byte: 0,
+			end_byte: 42,
 			feature_label: 'masked_cosine_topk',
 			concept_ids: ['ATLASDOM:retrieval'],
 			representation_id: 'embeddinggemma2_768',
@@ -29,6 +31,8 @@ describe('agentic-dense-search-helpers-v1', () => {
 			relationships: ['CALLS:batch_cosine_dot_norm_avx2_tu'],
 		});
 		expect(rec.symbol).toBe('batchCosineTopKMasked');
+		const { start_byte: _startByte, end_byte: _endByte, ...withoutSpan } = rec;
+		expect(() => SymbolRegistryRecordV1Schema.parse(withoutSpan)).toThrow();
 
 		const adv = computeGrpoGroupAdvantagesV1([0.82, 0.94, 0.41]);
 		expect(adv[1]).toBeGreaterThan(adv[0]);

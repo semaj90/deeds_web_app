@@ -783,7 +783,8 @@
 		selectLane(recipe.eventLanes[0]?.clockId ?? '');
 		planBytes = new TextEncoder().encode(JSON.stringify(plan)).byteLength;
 		let disposed = false;
-		let renderer: import('three').WebGLRenderer | null = null;
+		let renderer: Awaited<ReturnType<typeof import('$lib/reconstruction/scene-browser-runtime-v1.js').createRendererV1>>['renderer'] | null = null;
+		let rendererBackend: 'webgpu' | 'webgl2' | null = null;
 		let runtime: Awaited<ReturnType<typeof import('$lib/reconstruction/scene-runtime-three-v1.js').createSceneRuntimeThreeV1>> | null = null;
 		let controls: import('three/addons/controls/OrbitControls.js').OrbitControls | null = null;
 		let frame = 0;
@@ -794,8 +795,9 @@
 		document.addEventListener('visibilitychange', resetFrameWindow);
 		async function start() {
 			try {
-				const [THREE, orbit, runtimeModule] = await Promise.all([
-					import('three'), import('three/addons/controls/OrbitControls.js'), import('$lib/reconstruction/scene-runtime-three-v1.js')
+				const [THREE, orbit, runtimeModule, browserScene] = await Promise.all([
+					import('three'), import('three/addons/controls/OrbitControls.js'), import('$lib/reconstruction/scene-runtime-three-v1.js'),
+					import('$lib/reconstruction/scene-browser-runtime-v1.js')
 				]);
 				if (disposed) return;
 				runtime = runtimeModule.createSceneRuntimeThreeV1(recipe);
@@ -829,7 +831,9 @@
 				const camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 2000);
 				if (recipe.environment.kind === 'four-bedroom-house') camera.position.set(14, 21, 17);
 				else camera.position.set(34, 25, 38);
-				renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'low-power' });
+				const rendererHandle = await browserScene.createRendererV1(canvas, { antialias: false, preferWebGPU: true });
+				renderer = rendererHandle.renderer;
+				rendererBackend = rendererHandle.backend;
 				readRenderMetrics = () => renderer && renderer.info.render.frame > 0 ? {
 					calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 					geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
@@ -925,7 +929,7 @@
 				const prefabSuffix = runtime.prefabAssemblySummary.spawnedCount > 0
 					? ` · ${runtime.prefabAssemblySummary.spawnedCount} prefab components`
 					: '';
-				status = `Illustrative preview · ${runtime.environmentInstanceCount} repeated environment instances · 8 MiB authored-data target${prefabSuffix}`;
+				status = `Illustrative preview · ${rendererBackend} · ${runtime.environmentInstanceCount} repeated environment instances · 8 MiB authored-data target${prefabSuffix}`;
 				onPreviewReady?.();
 				const draw = (now: number) => {
 					if (disposed || !renderer) return;
