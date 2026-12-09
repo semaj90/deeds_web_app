@@ -106,7 +106,7 @@ function revisionStatus(point, row, resolution) {
   const payload = point.payload ?? {};
   const pScope = text(payload.content_hash_scope);
   const pAlgorithm = text(payload.content_hash_algorithm);
-  const pHash = text(payload.content_hash);
+  const pHash = text(payload.content_hash) ?? text(payload.chunk_hash);
   const pRevision = text(payload.source_revision);
   const pSourceRef = text(payload.source_ref);
   const cScope = text(row.content_hash_scope);
@@ -115,6 +115,8 @@ function revisionStatus(point, row, resolution) {
   const cRevision = text(row.source_revision);
 
   const exactIdentity = text(row.qdrant_id) === String(point.id)
+    || resolution === 'PG_ID'
+    || resolution === 'CANONICAL_CHUNK_ID'
     || (text(row.chunk_id) !== null && text(row.chunk_id) === text(payload.chunk_id))
     || resolution === 'SOURCE_REVISION_HASH';
   const exactSource = pSourceRef !== null && pSourceRef === text(row.source_ref);
@@ -142,7 +144,7 @@ async function main() {
       SELECT table_name, column_name
       FROM information_schema.columns
       WHERE table_schema = 'public'
-        AND table_name IN ('codebase_chunk_index', 'atlas_packets', 'atlas_packet_identity_aliases')
+        AND table_name IN ('codebase_chunk_index', 'codebase_chunk_eg2_embeddings', 'atlas_packets', 'atlas_packet_identity_aliases')
     `);
     const columnSet = new Set(columnsResult.rows.map((r) => `${r.table_name}.${r.column_name}`));
     const packetRows = await client.query(`
@@ -157,6 +159,13 @@ async function main() {
              source_revision, workspace_revision, representation_revision
       FROM codebase_chunk_index
     `);
+    const eg2EmbeddingRows = columnSet.has('codebase_chunk_eg2_embeddings.source_id')
+      ? await client.query(`
+          SELECT source_id::text AS source_id, representation_id, model_revision,
+                 input_sha256, content_hash
+          FROM codebase_chunk_eg2_embeddings
+        `)
+      : { rows: [] };
     const aliasRows = columnSet.has('atlas_packet_identity_aliases.alias_key')
       ? await client.query(`SELECT alias_key, canonical_packet_key, alias_kind FROM atlas_packet_identity_aliases`)
       : { rows: [] };
@@ -171,16 +180,24 @@ async function main() {
     for (const row of aliasRows.rows) add(aliasesByKey, normKey(row.alias_key), row);
 
     const rowsByQdrantId = new Map();
+    const rowsByCanonicalId = new Map();
     const rowsByChunkId = new Map();
     const rowsBySourceHash = new Map();
     const rowsBySourceRevisionHash = new Map();
     for (const row of chunkRows.rows) {
       add(rowsByQdrantId, normKey(row.qdrant_id), row);
+      add(rowsByCanonicalId, normKey(row.canonical_row_id), row);
       add(rowsByChunkId, normKey(row.chunk_id), row);
       if (row.content_hash && row.content_hash_scope && row.content_hash_algorithm) {
         add(rowsBySourceHash, sourceHashTuple(row), row);
         if (row.source_revision) add(rowsBySourceRevisionHash, hashTuple(row), row);
       }
+    }
+    const eg2RowsByIdentity = new Map();
+    for (const row of eg2EmbeddingRows.rows) {
+      add(eg2RowsByIdentity, JSON.stringify([
+        normKey(row.source_id), normKey(row.representation_id), normKey(row.model_revision),
+      ]), row);
     }
 
     const collectionBefore = await fetch(`${qdrantUrl}/collections/${collection}`).then(async (res) => {
@@ -194,7 +211,7 @@ async function main() {
       'ORPHAN', 'UNRESOLVED',
     ].map((key) => [key, 0]));
     const resolvedBy = {
-      qdrantId: 0, chunkId: 0, atlasPacketKeyMatched: 0,
+      qdrantId: 0, pgId: 0, canonicalChunkId: 0, chunkId: 0, atlasPacketKeyMatched: 0,
       packetKeyToUniqueCodebaseChunk: 0, packetKeyWithAmbiguousChunk: 0,
       sourceRevisionAndHash: 0,
       sourceHash: 0, declaredAlias: 0, prefixAlias: 0, representationIdObserved: 0,
@@ -202,13 +219,31 @@ async function main() {
     const payloadCoverage = {
       sourceRevision: 0, workspaceRevision: 0, representationId: 0,
       representationRevision: 0, contentHashScope: 0, contentHashAlgorithm: 0,
-      contentHash: 0, chunkId: 0, packetKey: 0,
+      contentHash: 0, pgId: 0, chunkId: 0, packetKey: 0,
     };
     const payloadHashLengthCounts = {};
     const payloadPacketKeyPrefixes = { packet: 0, acePacket: 0, other: 0, missing: 0 };
     const payloadSourceRevisionStates = { missing: 0, present: 0 };
     const resolutionCounts = {};
     const qdrantIdSourceRef = { matchedPointIds: 0, exactSourceRef: 0, pathEquivalent: 0, mismatchOrMissing: 0 };
+    const directCanonicalIdLineage = {
+      directCanonicalIdMatched: 0,
+      sourceRefExact: 0,
+      sourceRevisionExact: 0,
+      workspaceRevisionExact: 0,
+      contentHashExact: 0,
+      allObservedLineageExact: 0,
+      comparableHashScopeAndAlgorithmPresent: 0,
+    };
+    const eg2StoredVectorIdentity = {
+      pgEmbeddingRows: eg2EmbeddingRows.rowCount ?? eg2EmbeddingRows.rows.length,
+      pointsWithCanonicalSource: 0,
+      pointsWithRepresentationAndModelRevision: 0,
+      exactStoredRepresentationRow: 0,
+      exactInputSha256: 0,
+      exactContentHash: 0,
+      fullStoredIdentityAndRecipeMatch: 0,
+    };
     const pointIds = new Set();
     const qdrantIdsMatchedInPg = new Set();
     const candidatePoints = [];
@@ -224,7 +259,8 @@ async function main() {
           'source_ref', 'packet_key', 'content_hash', 'content_hash_scope',
           'content_hash_algorithm', 'source_revision', 'workspace_revision',
           'representation_id', 'representation_revision', 'kind', 'chunk_id',
-          'relative_path',
+          'relative_path', 'pg_id', 'model_revision', 'embedding_revision',
+          'input_sha256', 'chunk_hash',
         ],
       };
       if (offset !== undefined && offset !== null) body.offset = offset;
@@ -252,11 +288,15 @@ async function main() {
           contentHashScope: 'content_hash_scope',
           contentHashAlgorithm: 'content_hash_algorithm',
           contentHash: 'content_hash',
+          pgId: 'pg_id',
           chunkId: 'chunk_id',
           packetKey: 'packet_key',
         };
         for (const [metric, field] of Object.entries(payloadFieldByMetric)) {
           if (payload[field] !== undefined && payload[field] !== null) payloadCoverage[metric] += 1;
+        }
+        if (payload.chunk_hash !== undefined && payload.chunk_hash !== null && !payload.content_hash) {
+          payloadCoverage.contentHash += 1;
         }
         if (payload.representation_id) resolvedBy.representationIdObserved += 1;
 
@@ -274,6 +314,24 @@ async function main() {
           else qdrantIdSourceRef.mismatchOrMissing += 1;
         } else if (qidMatches.length > 1) {
           resolution = 'AMBIGUOUS_QDRANT_ID';
+        }
+
+        if (!row && resolution !== 'AMBIGUOUS_QDRANT_ID') {
+          const pgId = text(payload.pg_id);
+          const pgIdMatches = pgId ? rowsByCanonicalId.get(pgId) ?? [] : [];
+          if (pgIdMatches.length === 1) {
+            row = pgIdMatches[0]; resolution = 'PG_ID'; resolvedBy.pgId += 1;
+          } else if (pgIdMatches.length > 1) {
+            resolution = 'AMBIGUOUS_PG_ID';
+          }
+        }
+
+        if (!row && resolution !== 'AMBIGUOUS_QDRANT_ID' && resolution !== 'AMBIGUOUS_PG_ID') {
+          const canonicalChunkId = text(payload.chunk_id);
+          const canonicalIdMatches = canonicalChunkId ? rowsByCanonicalId.get(canonicalChunkId) ?? [] : [];
+          if (canonicalIdMatches.length === 1) {
+            row = canonicalIdMatches[0]; resolution = 'CANONICAL_CHUNK_ID'; resolvedBy.canonicalChunkId += 1;
+          }
         }
 
         if (!row && resolution !== 'AMBIGUOUS_QDRANT_ID') {
@@ -334,6 +392,54 @@ async function main() {
           } else if (hashMatches.length > 1) resolution = 'AMBIGUOUS_SOURCE_HASH';
         }
 
+        if (row && (resolution === 'PG_ID' || resolution === 'CANONICAL_CHUNK_ID')) {
+          directCanonicalIdLineage.directCanonicalIdMatched += 1;
+          const checks = {
+            sourceRefExact: text(payload.source_ref) === text(row.source_ref),
+            sourceRevisionExact: text(payload.source_revision) !== null
+              && text(payload.source_revision) === text(row.source_revision),
+            workspaceRevisionExact: text(payload.workspace_revision) !== null
+              && text(payload.workspace_revision) === text(row.workspace_revision),
+            contentHashExact: text(payload.content_hash) !== null
+              && text(payload.content_hash) === text(row.content_hash),
+          };
+          const payloadHash = text(payload.content_hash) ?? text(payload.chunk_hash);
+          checks.contentHashExact = payloadHash !== null && payloadHash === text(row.content_hash);
+          for (const [key, matches] of Object.entries(checks)) {
+            if (matches) directCanonicalIdLineage[key] += 1;
+          }
+          if (Object.values(checks).every(Boolean)) directCanonicalIdLineage.allObservedLineageExact += 1;
+          if (text(payload.content_hash_scope) !== null && text(payload.content_hash_algorithm) !== null) {
+            directCanonicalIdLineage.comparableHashScopeAndAlgorithmPresent += 1;
+          }
+        }
+
+        const canonicalSourceId = row?.canonical_row_id ?? text(payload.pg_id);
+        const projectionRepresentationId = text(payload.representation_id);
+        const projectionModelRevision = text(payload.model_revision) ?? text(payload.embedding_revision);
+        const projectionInputSha256 = text(payload.input_sha256);
+        const projectionContentHash = text(payload.content_hash) ?? text(payload.chunk_hash);
+        if (canonicalSourceId) eg2StoredVectorIdentity.pointsWithCanonicalSource += 1;
+        if (projectionRepresentationId && projectionModelRevision) {
+          eg2StoredVectorIdentity.pointsWithRepresentationAndModelRevision += 1;
+        }
+        if (canonicalSourceId && projectionRepresentationId && projectionModelRevision) {
+          const storedMatches = eg2RowsByIdentity.get(JSON.stringify([
+            canonicalSourceId, projectionRepresentationId, projectionModelRevision,
+          ])) ?? [];
+          if (storedMatches.length === 1) {
+            const stored = storedMatches[0];
+            eg2StoredVectorIdentity.exactStoredRepresentationRow += 1;
+            const inputDigestExact = projectionInputSha256 !== null
+              && projectionInputSha256 === text(stored.input_sha256);
+            const contentHashExact = projectionContentHash !== null
+              && projectionContentHash === text(stored.content_hash);
+            if (inputDigestExact) eg2StoredVectorIdentity.exactInputSha256 += 1;
+            if (contentHashExact) eg2StoredVectorIdentity.exactContentHash += 1;
+            if (inputDigestExact && contentHashExact) eg2StoredVectorIdentity.fullStoredIdentityAndRecipeMatch += 1;
+          }
+        }
+
         let identityState = 'UNRESOLVED';
         if (row) identityState = revisionStatus(point, row, resolution);
         else if (legacyAlias && packetMatches.length === 1) identityState = 'LEGACY_ALIAS_RESOLVABLE';
@@ -343,7 +449,8 @@ async function main() {
         const payloadHash = text(payload.content_hash);
         const payloadPacketKey = text(payload.packet_key);
         const payloadSourceRevision = text(payload.source_revision);
-        if (payloadHash !== null) payloadHashLengthCounts[payloadHash.length] = (payloadHashLengthCounts[payloadHash.length] ?? 0) + 1;
+        const effectivePayloadHash = payloadHash ?? text(payload.chunk_hash);
+        if (effectivePayloadHash !== null) payloadHashLengthCounts[effectivePayloadHash.length] = (payloadHashLengthCounts[effectivePayloadHash.length] ?? 0) + 1;
         if (payloadPacketKey === null) payloadPacketKeyPrefixes.missing += 1;
         else if (payloadPacketKey.startsWith('packet:')) payloadPacketKeyPrefixes.packet += 1;
         else if (payloadPacketKey.startsWith('ace:packet:')) payloadPacketKeyPrefixes.acePacket += 1;
@@ -425,6 +532,7 @@ async function main() {
         codebaseChunkRowsWithSourceRevision: chunkRows.rows.filter((r) => r.source_revision).length,
         codebaseChunkRowsWithWorkspaceRevision: chunkRows.rows.filter((r) => r.workspace_revision).length,
         codebaseChunkRowsWithRepresentationRevision: chunkRows.rows.filter((r) => r.representation_revision).length,
+        eg2StoredRepresentationRows: eg2EmbeddingRows.rowCount ?? eg2EmbeddingRows.rows.length,
         atlasPacketRows: packetRows.rowCount,
         atlasPacketKeys: packetsByKey.size,
         atlasPacketRowsWithQdrantPointId: packetRows.rows.filter((r) => r.qdrant_point_id).length,
@@ -439,6 +547,8 @@ async function main() {
       },
       resolvedBy,
       qdrantIdSourceRef,
+      directCanonicalIdLineage,
+      eg2StoredVectorIdentity,
       qdrantPayloadCoverage: payloadCoverage,
       qdrantPayloadShape: {
         contentHashLengthCounts: payloadHashLengthCounts,
@@ -459,6 +569,7 @@ async function main() {
       safeguards: {
         staleRequiresSameLogicalIdentityAndSameHashScopeAndAlgorithm: true,
         qdrantIdEqualityAloneDoesNotMeanCurrent: true,
+        pgIdEqualityAloneDoesNotMeanCurrent: true,
         aliasesResolvedOnlyByDeclaredAliasOrExactPacketPrefixCounterpart: true,
         representationIdAloneIsNotCanonicalIdentity: true,
         noRandomIdsCreated: true,

@@ -1,55 +1,99 @@
-import { test } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertValidVector, deterministicPointId, documentPointIdV5 } from './index-programming-docs-qdrant.mjs';
+import { createHash } from 'node:crypto';
+import { buildFrozenDocPoint, computeExternalDocChunkEvidenceRevision, deterministicPointId, verifyFrozenDocRows } from './index-programming-docs-qdrant.mjs';
 
-const identity = {
-  packetKey: 'pk-1',
-  chunkId: 'nodejs:nodejs22-reference:b931ac4f',
-  sourceRevision: 'sha256:' + 'a'.repeat(64),
-  representationRevision: 'semantic_768:r1',
-  embeddingModelRevision: 'embeddinggemma:latest@r1',
-};
+const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
-test('rejects zero-norm, wrong-length and non-finite embeddings', () => {
-  assert.throws(() => assertValidVector(new Array(768).fill(0)), /EMBEDDING_ZERO_NORM/);
-  assert.throws(() => assertValidVector(new Array(384).fill(0.1)), /EMBEDDING_DIMENSION_MISMATCH/);
-  const bad = new Array(768).fill(0.1);
-  bad[3] = Number.NaN;
-  assert.throws(() => assertValidVector(bad), /EMBEDDING_NON_FINITE_VALUE/);
+function frozenRow(chunkId, revision, vectorText = JSON.stringify([1, ...Array(767).fill(0)])) {
+  const text = 'A frozen documentation chunk: café';
+  const row = {
+    chunk_id: chunkId,
+    embedding_text: vectorText,
+    page_id: '8abeef93-47ac-49eb-b20c-525aea2ff21c',
+    page_evidence_revision: revision,
+    url: 'https://example.test/docs',
+    source_authority: 'OFFICIAL',
+    source_authority: 'OFFICIAL',
+    text,
+    chunk_checksum: sha(text),
+    content_hash: 'b'.repeat(64),
+    ordinal: 0,
+    heading_path: ['API'],
+    start_char: 0,
+    end_char: text.length,
+    start_byte: 0,
+    end_byte: Buffer.byteLength(text, 'utf8'),
+    provider: 'example',
+    product: 'example-docs',
+    product_version: 'v1',
+    domain_class: 'api',
+  };
+  row.evidence_revision = computeExternalDocChunkEvidenceRevision(row);
+  return row;
+}
+
+function manifest(rows) {
+  const ordered = [...rows].sort((a, b) => a.evidence_revision < b.evidence_revision ? -1 : a.evidence_revision > b.evidence_revision ? 1 : 0);
+  const cohortHash = createHash('sha256');
+  for (const row of ordered) cohortHash.update(`${row.evidence_revision}\n${row.embedding_text}\n`, 'utf8');
+  return {
+    schema: 'atlas.semantic-doc-embedding-cohort-manifest.v1',
+    representation: 'semantic_768',
+    representationRevision: 'semantic_768:test:cohort-v1',
+    dimension: 768,
+    rowLocalProvenance: false,
+    generatedAt: '2026-09-23T21:28:28.461Z',
+    chunkCount: rows.length,
+    cohortChecksum: cohortHash.digest('hex'),
+    sourceCorpusChecksum: sha(ordered.map((row) => row.evidence_revision).join('\n')),
+    model: 'EmbeddingGemma legacy test fixture',
+    executor: 'fixture',
+  };
+}
+
+test('verifies the frozen cohort from exact revision and vector bytes', () => {
+  const rows = [frozenRow('b', 'sha256:' + 'b'.repeat(64)), frozenRow('a', 'sha256:' + 'a'.repeat(64))];
+  const receipt = verifyFrozenDocRows(rows, manifest(rows));
+  assert.equal(receipt.rows.length, 2);
+  assert.equal(receipt.rows[0].chunk_id, 'a');
 });
 
-test('accepts a finite 768D vector with nonzero norm', () => {
-  const v = new Array(768).fill(0.01);
-  assert.equal(assertValidVector(v), v);
+test('matches the shared TypeScript/Python chunk evidence revision golden', () => {
+  assert.equal(computeExternalDocChunkEvidenceRevision({
+    page_evidence_revision: 'sha256:abcdefgh', ordinal: 0, start_byte: 0, end_byte: 5, chunk_checksum: 'a'.repeat(64),
+  }), 'sha256:98cbfe4d64ab8f50dd05e59da3b31ddcc8bd9445bde3327eada3bdcf732be786');
 });
 
-test('v5 point ID is deterministic with v5 version and RFC variant bits', () => {
-  const a = documentPointIdV5(identity);
-  assert.equal(a, documentPointIdV5({ ...identity }));
-  assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+test('rejects added, missing, or changed frozen rows', () => {
+  const original = [frozenRow('a', 'sha256:' + 'a'.repeat(64))];
+  const frozen = manifest(original);
+  assert.throws(() => verifyFrozenDocRows([...original, frozenRow('b', 'sha256:' + 'b'.repeat(64))], frozen), /FROZEN_DOC_COHORT_ROW_COUNT_OR_VECTOR_MISMATCH/);
+  const changed = [frozenRow('a', 'sha256:' + 'a'.repeat(64), JSON.stringify([0.5, ...Array(767).fill(0)]))];
+  assert.throws(() => verifyFrozenDocRows(changed, frozen), /FROZEN_DOC_COHORT_CHECKSUM_MISMATCH/);
 });
 
-test('v5 point ID changes when any identity field changes', () => {
-  const base = documentPointIdV5(identity);
-  for (const k of Object.keys(identity)) {
-    assert.notEqual(documentPointIdV5({ ...identity, [k]: identity[k] + 'x' }), base, k);
-  }
+test('builds a source-bound semantic_768 point with the existing point ID scheme', () => {
+  const row = frozenRow('chunk-a', 'sha256:' + 'a'.repeat(64));
+  const receipt = manifest([row]);
+  const point = buildFrozenDocPoint(row, receipt);
+  assert.equal(point.id, deterministicPointId(row.chunk_id)); // preserve the existing projection key
+  assert.ok(Number.isSafeInteger(point.id));
+  assert.equal(buildFrozenDocPoint(row, receipt).id, point.id);
+  assert.equal(point.vector.length, 768);
+  assert.equal(point.payload.source_id, row.page_id);
+  assert.equal(point.payload.source_revision, row.page_evidence_revision);
+  assert.equal(point.payload.representation_id, 'semantic_768');
+  assert.equal(point.payload.representation_revision, receipt.representationRevision);
+  assert.equal(point.payload.canonical_authority, false);
+  assert.equal(point.payload.chunk_checksum, sha(row.text));
+  assert.equal(point.payload.source_authority, 'OFFICIAL');
 });
 
-test('v5 framing prevents field-boundary ambiguity', () => {
-  const a = documentPointIdV5({ ...identity, packetKey: 'ab', chunkId: 'c' });
-  const b = documentPointIdV5({ ...identity, packetKey: 'a', chunkId: 'bc' });
-  assert.notEqual(a, b);
-});
-
-test('v5 point ID refuses incomplete identity', () => {
-  assert.throws(() => documentPointIdV5({ ...identity, chunkId: '  ' }), /PROJECTION_IDENTITY_INCOMPLETE/);
-  assert.throws(() => documentPointIdV5({ ...identity, packetKey: undefined }), /PROJECTION_IDENTITY_INCOMPLETE/);
-});
-
-test('legacy point ID stays deterministic (migration not approved)', () => {
-  const a = deterministicPointId('chunk:alpha');
-  assert.equal(a, deterministicPointId('chunk:alpha'));
-  assert.equal(typeof a, 'number');
-  assert.ok(a >= 0 && a < 2147483648);
+test('rejects changed chunk bytes and invalid vector dimensions', () => {
+  const row = frozenRow('chunk-a', 'sha256:' + 'a'.repeat(64));
+  const receipt = manifest([row]);
+  assert.throws(() => buildFrozenDocPoint({ ...row, text: 'different' }, receipt), /FROZEN_DOC_CHUNK_CHECKSUM_MISMATCH/);
+  assert.throws(() => buildFrozenDocPoint(frozenRow('chunk-b', 'sha256:' + 'b'.repeat(64), JSON.stringify([1, 2])), receipt), /EMBEDDING_DIMENSION_MISMATCH/);
+  assert.throws(() => buildFrozenDocPoint({ ...row, evidence_revision: 'sha256:' + 'c'.repeat(64) }, receipt), /FROZEN_DOC_EVIDENCE_REVISION_MISMATCH/);
 });

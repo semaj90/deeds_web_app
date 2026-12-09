@@ -90,7 +90,9 @@ async function main() {
   const pool = new Pool({ connectionString: DB_URL, connectionTimeoutMillis: 10_000 });
   const client = await pool.connect();
   try {
-    await client.query('BEGIN READ ONLY');
+    // Keep the census, representation totals, and missing-row export on one
+    // database snapshot even if an indexer is adding rows concurrently.
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
 
     if (CHECK_FILE) {
       const fileChunks = await client.query(
@@ -238,6 +240,7 @@ async function main() {
       generatedAt,
       purpose: 'READ_ONLY_PG18_CHUNK_INVENTORY',
       scope: 'nonempty chunk rows already stored in public.codebase_chunk_index; not a filesystem crawl',
+      transactionMode: 'REPEATABLE READ READ ONLY',
       targetRepresentationId: TARGET_REP_ID,
       modelRevisionScope: 'any model revision for this representation; exact recipe key is checked by the apply builder',
       observedTargetModelRevisions: modelRevisionRes.rows.map((row) => ({

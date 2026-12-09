@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import math
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Literal, Sequence
 
 import httpx
-from fastapi import APIRouter, FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, FastAPI, HTTPException, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from scripts.atlas.hypergraph_rag_helpers_v1 import (
     HyperRAGRetriever,
@@ -75,46 +76,85 @@ def extract_lexical_and_ly_features(
 def stitch_bm25_chunks(
     rows: Sequence[dict[str, Any]],
     *,
-    max_chars: int = 2400,
+    max_bytes: int = 2400,
 ) -> list[dict[str, Any]]:
-    """Stitch adjacent PG18 pg_search BM25/FTS chunks by (source_ref, start_byte) without duplicating."""
-    ordered = sorted(
-        rows,
-        key=lambda r: (str(r.get("source_ref") or ""), int(r.get("start_byte") or 0)),
-    )
-    stitched: list[dict[str, Any]] = []
-    total_chars = 0
-
-    for row in ordered:
-        text = str(row.get("content") or row.get("text") or "").strip()
-        if not text:
-            continue
-        if stitched and stitched[-1]["source_ref"] == row.get("source_ref"):
-            prev_end = int(stitched[-1].get("end_byte") or 0)
-            cur_start = int(row.get("start_byte") or 0)
-            if cur_start <= prev_end + 64:
-                merged = stitched[-1]["content"] + "\n" + text
-                if total_chars + len(text) + 1 <= max_chars:
-                    stitched[-1]["content"] = merged
-                    stitched[-1]["end_byte"] = max(prev_end, int(row.get("end_byte") or prev_end))
-                    stitched[-1]["bm25_score"] = max(
-                        float(stitched[-1].get("bm25_score") or 0.0),
-                        float(row.get("bm25_score") or 0.0),
-                    )
-                    total_chars += len(text) + 1
-                    continue
-        if total_chars + len(text) > max_chars:
-            break
-        stitched.append({
-            "source_ref": row.get("source_ref"),
-            "source_revision": row.get("source_revision"),
-            "start_byte": int(row.get("start_byte") or 0),
-            "end_byte": int(row.get("end_byte") or len(text)),
+    """Stitch only byte-contiguous chunks from one revision; preserve rank and source text."""
+    by_source_revision: dict[tuple[str, str], list[tuple[int, dict[str, Any]]]] = {}
+    unqualified: list[dict[str, Any]] = []
+    for input_order, row in enumerate(rows):
+        text_value = row.get("content", row.get("text", ""))
+        text = text_value if isinstance(text_value, str) else ""
+        source_ref = row.get("source_ref")
+        source_revision = row.get("source_revision")
+        start = row.get("start_byte")
+        end = row.get("end_byte")
+        valid_span = (
+            isinstance(source_ref, str) and bool(source_ref)
+            and isinstance(source_revision, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", source_revision) is not None
+            and isinstance(start, int) and not isinstance(start, bool)
+            and isinstance(end, int) and not isinstance(end, bool)
+            and 0 <= start < end
+            and len(text.encode("utf-8")) == end - start
+        )
+        try:
+            score = float(row.get("bm25_score") or 0.0)
+            if not math.isfinite(score):
+                score = 0.0
+        except (TypeError, ValueError, OverflowError):
+            score = 0.0
+        try:
+            retrieval_rank = int(row.get("retrieval_rank", input_order + 1))
+            if retrieval_rank < 1:
+                retrieval_rank = input_order + 1
+        except (TypeError, ValueError, OverflowError):
+            retrieval_rank = input_order + 1
+        candidate = {
+            "source_ref": source_ref,
+            "source_revision": source_revision,
+            "start_byte": start if isinstance(start, int) and not isinstance(start, bool) else None,
+            "end_byte": end if isinstance(end, int) and not isinstance(end, bool) else None,
             "content": text,
-            "bm25_score": float(row.get("bm25_score") or 0.0),
-        })
-        total_chars += len(text)
-    return stitched
+            "bm25_score": score,
+            "retrieval_rank": retrieval_rank,
+            "source_window_verified": False,
+            "span_byte_length_matches_content": valid_span,
+            "stitch_status": "BYTE_CONTIGUITY_CHECKED" if valid_span else "UNQUALIFIED_SPAN_OR_REVISION",
+        }
+        if valid_span:
+            by_source_revision.setdefault((source_ref, source_revision), []).append((input_order, candidate))
+        elif text:
+            unqualified.append(candidate)
+
+    groups: list[dict[str, Any]] = []
+    for (source_ref, source_revision), candidates in by_source_revision.items():
+        ordered = sorted(candidates, key=lambda item: (item[1]["start_byte"], item[0]))
+        current: dict[str, Any] | None = None
+        for _, candidate in ordered:
+            if current and candidate["start_byte"] == current["end_byte"]:
+                merged_bytes = len(current["content"].encode("utf-8")) + len(candidate["content"].encode("utf-8"))
+                if merged_bytes <= max_bytes:
+                    current["content"] += candidate["content"]
+                    current["end_byte"] = candidate["end_byte"]
+                    current["bm25_score"] = max(current["bm25_score"], candidate["bm25_score"])
+                    current["retrieval_rank"] = min(current["retrieval_rank"], candidate["retrieval_rank"])
+                    continue
+            if current:
+                groups.append(current)
+            current = dict(candidate)
+        if current:
+            groups.append(current)
+
+    # Input retrieval order is authoritative for presentation; byte order is only
+    # an internal aid to verify adjacency. Overlaps and gaps remain separate.
+    output: list[dict[str, Any]] = []
+    used_bytes = 0
+    for candidate in sorted([*groups, *unqualified], key=lambda item: item["retrieval_rank"]):
+        byte_length = len(candidate["content"].encode("utf-8"))
+        if used_bytes + byte_length > max_bytes:
+            continue
+        output.append(candidate)
+        used_bytes += byte_length
+    return output
 
 
 # ---------------------------------------------------------------------------
@@ -223,9 +263,24 @@ def build_compact_candidate_handles(
             "end_byte": int(chunk.get("end_byte") or 0),
             "summary": content[:160],
             "bm25_score": float(chunk.get("bm25_score") or 0.0),
+            "retrieval_rank": int(chunk.get("retrieval_rank") or idx + 1),
+            "source_window_verified": bool(chunk.get("source_window_verified", False)),
+            "authority": "UNVERIFIED_CANDIDATE_INPUT",
             "fetch_hint": "atlas_read_source_window(source_ref, start_byte, end_byte)",
         })
     return handles
+
+
+def is_valid_query_embedding_batch(vectors: Any, expected_dimension: int) -> bool:
+    if not isinstance(vectors, (list, tuple)) or len(vectors) != 1:
+        return False
+    vector = vectors[0]
+    if not isinstance(vector, (list, tuple)) or len(vector) != expected_dimension:
+        return False
+    try:
+        return all(math.isfinite(float(value)) for value in vector)
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 async def run_consolidated_async_recall(
@@ -237,14 +292,15 @@ async def run_consolidated_async_recall(
     bm25_rows: Sequence[dict[str, Any]],
     clients: AtlasAsyncClients | None = None,
     http_client: httpx.AsyncClient | None = None,
-    pg_memory_recall_fn: Callable[[str], list[dict[str, Any]]] | None = None,
+    pg_memory_recall_fn: Callable[[str], Any] | None = None,
+    embedding_dim: int = 768,
 ) -> dict[str, Any]:
     """Async/await orchestrator combining EG2 (:8094), POS/AST/OBO (:8095), BM25 stitching, and MCP memory."""
     cfg = clients or AtlasAsyncClients()
     owns_client = http_client is None
     client = http_client or httpx.AsyncClient()
     try:
-        eg2_task = asyncio.create_task(cfg.embed_eg2(client, [query], dim=768))
+        eg2_task = asyncio.create_task(cfg.embed_eg2(client, [query], dim=embedding_dim))
         pos_task = asyncio.create_task(cfg.pos_tag_8095(client, query))
         eg2_vecs, pos_payload = await asyncio.gather(eg2_task, pos_task)
     finally:
@@ -253,14 +309,24 @@ async def run_consolidated_async_recall(
 
     lexical = extract_lexical_and_ly_features(query, pos_payload)
     stitched = stitch_bm25_chunks(bm25_rows)
-    embedding_available = bool(eg2_vecs and len(eg2_vecs) > 0)
+    embedding_available = is_valid_query_embedding_batch(eg2_vecs, embedding_dim)
     # Query embedding is not candidate retrieval. This scaffold has no qualified
     # EG2 retrieval provider and must not claim a dense lane from an encoder response.
     dense_retrieval_available = False
 
     # Keyword-triggered persistent PostgreSQL MCP memory recall
     memory_triggered = should_trigger_mcp_memory(query)
-    memory_hits = pg_memory_recall_fn(lexical.bm25_query) if (memory_triggered and pg_memory_recall_fn) else []
+    memory_hits: list[dict[str, Any]] = []
+    if memory_triggered and pg_memory_recall_fn:
+        if inspect.iscoroutinefunction(pg_memory_recall_fn):
+            pending_hits = await pg_memory_recall_fn(lexical.bm25_query)
+        else:
+            # The legacy callback contract may be synchronous. Keep its I/O off
+            # the FastAPI event loop while retaining awaitable-provider support.
+            pending_hits = await asyncio.to_thread(pg_memory_recall_fn, lexical.bm25_query)
+            if inspect.isawaitable(pending_hits):
+                pending_hits = await pending_hits
+        memory_hits = pending_hits if isinstance(pending_hits, list) else []
 
     retriever = HyperRAGRetriever(facts)
     seed_entities = {f"kw:{tok}" for tok in lexical.identifiers[:4]}
@@ -303,6 +369,8 @@ async def run_consolidated_async_recall(
         "dense_available": dense_retrieval_available,
         "dense_score": None,
         "embedding_available": embedding_available,
+        "executed_representation": None,
+        "representation_status": "QUERY_EMBEDDING_ONLY_UNVERIFIED",
         "reason": "EG2_RETRIEVAL_NOT_WIRED" if embedding_available else "EG2_RUNTIME_UNAVAILABLE",
         "direct_ollama_embedding_fallback": False,
         "active_lanes": (["BM25_CANDIDATE_INPUT"] if stitched else []) + (["HYPERGRAPH_ADVISORY_INPUT"] if facts else []),
@@ -366,24 +434,33 @@ async def run_consolidated_async_recall(
 # ---------------------------------------------------------------------------
 router = APIRouter(prefix="/atlas-rag", tags=["atlas-async-rag"])
 
-EG2_MRL_ALLOWED_DIMS = frozenset({768, 512, 256, 128})
 AE_LATENT_ALLOWED_DIMS = frozenset({512, 256, 128, 64})
+EG2_STORED_REPRESENTATION_ID = "semantic_768_eg2_trt_rtx_v1"
+EG2_QUERY_REPRESENTATION_ID = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
 
 
 def validate_representation_isolation(
     representation_id: str,
     representation_family: Literal["EG2_MRL", "AE_LATENT"],
     dim: int,
+    query_representation_id: str | None = None,
 ) -> None:
-    """Prevent EG1/EG2 aliasing and MRL-vs-Autoencoder cross-family substitution."""
+    """Allow only the registered EG2 768D query contract supported by this scaffold."""
     if representation_id == "semantic_768":
         raise HTTPException(status_code=400, detail="EG1_EG2_ALIASING_FORBIDDEN")
     if representation_family == "EG2_MRL":
-        if dim not in EG2_MRL_ALLOWED_DIMS or representation_id.startswith("latent_"):
-            raise HTTPException(status_code=400, detail="EG2_MRL_AE_CROSS_FAMILY_FORBIDDEN")
+        if representation_id != EG2_STORED_REPRESENTATION_ID:
+            raise HTTPException(status_code=400, detail="EG2_STORED_REPRESENTATION_ID_UNQUALIFIED")
+        if dim != 768:
+            raise HTTPException(status_code=400, detail="EG2_QUERY_DIMENSION_NOT_REGISTERED")
+        if query_representation_id not in (None, EG2_QUERY_REPRESENTATION_ID):
+            raise HTTPException(status_code=400, detail="EG2_QUERY_REPRESENTATION_ID_UNQUALIFIED")
     elif representation_family == "AE_LATENT":
-        if dim not in AE_LATENT_ALLOWED_DIMS or "eg2" in representation_id.lower():
+        if "eg2" in representation_id.lower() or representation_id == EG2_STORED_REPRESENTATION_ID:
             raise HTTPException(status_code=400, detail="AE_LATENT_EG2_CROSS_FAMILY_FORBIDDEN")
+        if dim not in AE_LATENT_ALLOWED_DIMS:
+            raise HTTPException(status_code=400, detail="AE_LATENT_DIMENSION_INVALID")
+        raise HTTPException(status_code=503, detail="AE_LATENT_QUERY_ENCODER_NOT_CONFIGURED")
 
 
 def detect_keyword_route(query: str) -> str:
@@ -399,33 +476,42 @@ def detect_keyword_route(query: str) -> str:
     return "memory_recall"
 
 
-class RouteRequest(BaseModel):
+class StrictAtlasRequest(BaseModel):
+    """Reject identity or authority fields this proposal endpoint cannot verify."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class RouteRequest(StrictAtlasRequest):
     query: str = Field(..., min_length=1, max_length=8000)
     task_id: str = Field(..., min_length=1)
     workspace_revision: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$")
     deadline_ms: int = Field(..., gt=0)
     candidate_limit: int = Field(..., gt=0, le=128)
-    representation_id: str = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
+    representation_id: str = EG2_STORED_REPRESENTATION_ID
+    query_representation_id: str = EG2_QUERY_REPRESENTATION_ID
     representation_family: Literal["EG2_MRL", "AE_LATENT"] = "EG2_MRL"
     dim: int = 768
     detail: Literal["summary", "chunk", "full"] = "summary"
 
 
-class RecallFactInput(BaseModel):
+class RecallFactInput(StrictAtlasRequest):
     fact_id: str = Field(..., min_length=1)
     entities: tuple[str, ...] = Field(..., min_length=1)
     text: str = Field(..., min_length=1)
     tokens: int = Field(default=64, gt=0)
     workspace_revision: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$")
+    source_revision: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$")
 
 
-class RecallRequest(BaseModel):
+class RecallRequest(StrictAtlasRequest):
     query: str = Field(..., min_length=1, max_length=8000)
     task_id: str = Field(..., min_length=1)
     workspace_revision: str = Field(..., pattern=r"^sha256:[0-9a-f]{64}$")
     deadline_ms: int = Field(..., gt=0, le=30000)
     candidate_limit: int = Field(..., gt=0, le=128)
-    representation_id: str = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
+    representation_id: str = EG2_STORED_REPRESENTATION_ID
+    query_representation_id: str = EG2_QUERY_REPRESENTATION_ID
     representation_family: Literal["EG2_MRL", "AE_LATENT"] = "EG2_MRL"
     dim: int = 768
     detail: Literal["summary", "chunk", "full"] = "summary"
@@ -435,7 +521,9 @@ class RecallRequest(BaseModel):
 
 @router.post("/v1/route")
 async def route_query(req: RouteRequest) -> dict[str, Any]:
-    validate_representation_isolation(req.representation_id, req.representation_family, req.dim)
+    validate_representation_isolation(
+        req.representation_id, req.representation_family, req.dim, req.query_representation_id
+    )
     # No server-side authorization or real retrieval/SearchRuntime provider is
     # injected here. Do not treat request-body booleans or empty candidate inputs
     # as permission or a successful retrieval response.
@@ -443,19 +531,23 @@ async def route_query(req: RouteRequest) -> dict[str, Any]:
 
 
 @router.post("/v1/recall")
-async def recall_consolidated(req: RecallRequest) -> dict[str, Any]:
-    validate_representation_isolation(req.representation_id, req.representation_family, req.dim)
+async def recall_consolidated(req: RecallRequest, request: Request) -> dict[str, Any]:
+    validate_representation_isolation(
+        req.representation_id, req.representation_family, req.dim, req.query_representation_id
+    )
     facts = [
         NaryFact(
             f.fact_id,
             f.entities,
             f.text,
             f.tokens,
-            f.workspace_revision,
+            f.source_revision,
         )
         for f in req.facts
     ]
-    clients = getattr(recall_consolidated, "_clients", None)
+    if any(f.workspace_revision != req.workspace_revision for f in req.facts):
+        raise HTTPException(status_code=409, detail="FACT_WORKSPACE_REVISION_MISMATCH")
+    clients = request.app.state.atlas_async_clients
     try:
         payload = await asyncio.wait_for(
             run_consolidated_async_recall(
@@ -465,6 +557,7 @@ async def recall_consolidated(req: RecallRequest) -> dict[str, Any]:
                 facts=facts,
                 bm25_rows=req.bm25_rows,
                 clients=clients,
+                embedding_dim=req.dim,
             ),
             timeout=req.deadline_ms / 1000.0,
         )
@@ -475,18 +568,21 @@ async def recall_consolidated(req: RecallRequest) -> dict[str, Any]:
     if req.detail == "summary":
         payload["stitchedBm25Chunks"] = []
     payload["route"] = detect_keyword_route(req.query)
-    payload["representation_id"] = req.representation_id
-    payload["representation_family"] = req.representation_family
-    payload["dim"] = req.dim
+    payload["candidate_evidence_status"] = "UNVERIFIED_CALLER_SUPPLIED_INPUTS"
+    payload["requested_representation"] = {
+        "stored_representation_id": req.representation_id,
+        "query_representation_id": req.query_representation_id,
+        "family": req.representation_family,
+        "dimension": req.dim,
+    }
     payload["detail"] = req.detail
     return payload
 
 
 def create_atlas_rag_app(*, clients: AtlasAsyncClients | None = None) -> FastAPI:
     """Create a standalone FastAPI app exposing the Atlas async RAG consolidation router."""
-    if clients is not None:
-        recall_consolidated._clients = clients  # type: ignore[attr-defined]
     application = FastAPI(title="Atlas Async RAG Consolidation", version="1.0.0")
+    application.state.atlas_async_clients = clients or AtlasAsyncClients()
     application.include_router(router)
     return application
 

@@ -28,7 +28,9 @@ import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.m
 const ADMISSION_PATH = resolve(ROOT, 'docs/reports/workspace-revision-tournament-admission-v1.json');
 const REPORT_PATH = resolve(ROOT, 'docs/reports/apply-file-level-source-refs-content-reconciled-v1.json');
 const REPO_ID = 'deeds-web-app';
-const OWNER_RUN_WORKSPACE_REVISION = 'sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb';
+const ownerArg = process.argv.find((v) => v.startsWith('--owner-run-revision='))?.slice('--owner-run-revision='.length);
+const OWNER_RUN_WORKSPACE_REVISION = ownerArg ?? 'sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb';
+const RECONCILE_STALE = process.argv.includes('--reconcile-stale');
 const APPLY = process.argv.includes('--apply');
 const BATCH_SIZE = 500;
 
@@ -54,39 +56,51 @@ try {
   }
 
   const existingResult = await pool.query(
-    `SELECT source_ref_key FROM public.atlas_source_refs WHERE repo_id = $1`,
+    `SELECT source_ref_key, source_type, content_hash FROM public.atlas_source_refs WHERE repo_id = $1`,
     [REPO_ID],
   );
-  const existingSet = new Set(existingResult.rows.map((r) => r.source_ref_key));
+  const existingMap = new Map(existingResult.rows.map((r) => [r.source_ref_key, r]));
 
   let notInGraph = 0;
   let contentMismatch = 0;
   let alreadyPresent = 0;
   const candidates = [];
+  const staleUpdates = [];
   for (const s of rootSources) {
     const graphHash = graphByRef.get(s.sourceRef);
     if (graphHash === undefined) { notInGraph += 1; continue; }
     if (graphHash !== s.contentDigest) { contentMismatch += 1; continue; }
-    if (existingSet.has(s.sourceRef)) { alreadyPresent += 1; continue; }
+    const existing = existingMap.get(s.sourceRef);
+    if (existing) {
+      if (RECONCILE_STALE && existing.source_type === 'code' && existing.content_hash !== s.contentDigest) {
+        staleUpdates.push({ sourceRefKey: s.sourceRef, contentHash: s.contentDigest });
+      } else {
+        alreadyPresent += 1;
+      }
+      continue;
+    }
     candidates.push({ sourceRefKey: s.sourceRef, relativePath: s.sourceRef, contentHash: s.contentDigest });
   }
   candidates.sort((a, b) => a.sourceRefKey.localeCompare(b.sourceRefKey));
+  staleUpdates.sort((a, b) => a.sourceRefKey.localeCompare(b.sourceRefKey));
 
   report = {
     schema: 'atlas.apply-file-level-source-refs-content-reconciled.v1',
     generatedAt: new Date().toISOString(),
     apply: APPLY,
+    reconcileStale: RECONCILE_STALE,
     admittedWorkspaceRevision: admission.workspaceRevision,
     ownerRunWorkspaceRevision: OWNER_RUN_WORKSPACE_REVISION,
     admittedRootSources: rootSources.length,
-    counts: { notInGraph, contentMismatch, alreadyPresent, candidateInserts: candidates.length },
+    counts: { notInGraph, contentMismatch, alreadyPresent, candidateInserts: candidates.length, staleUpdates: staleUpdates.length },
     committed: false,
     insertedCount: 0,
+    updatedCount: 0,
     readbackCount: 0,
     status: 'PLANNED',
   };
 
-  if (APPLY && candidates.length > 0) {
+  if (APPLY && (candidates.length > 0 || staleUpdates.length > 0)) {
     await pool.query('BEGIN');
     try {
       let inserted = 0;
@@ -107,15 +121,32 @@ try {
         );
         inserted += result.rowCount ?? 0;
       }
+      let updated = 0;
+      for (let i = 0; i < staleUpdates.length; i += BATCH_SIZE) {
+        const batch = staleUpdates.slice(i, i + BATCH_SIZE);
+        const result = await pool.query(
+          `UPDATE public.atlas_source_refs r
+              SET content_hash = u.content_hash
+             FROM unnest($2::text[], $3::text[]) AS u(source_ref_key, content_hash)
+            WHERE r.repo_id = $1 AND r.source_ref_key = u.source_ref_key AND r.source_type = 'code'`,
+          [REPO_ID, batch.map((u) => u.sourceRefKey), batch.map((u) => u.contentHash)],
+        );
+        updated += result.rowCount ?? 0;
+      }
+      const allTouched = [...candidates, ...staleUpdates];
       const readback = await pool.query(
-        `SELECT count(*)::int AS n FROM public.atlas_source_refs WHERE repo_id = $1 AND source_ref_key = ANY($2::text[])`,
-        [REPO_ID, candidates.map((c) => c.sourceRefKey)],
+        `SELECT count(*)::int AS n FROM public.atlas_source_refs r
+          JOIN unnest($2::text[], $3::text[]) AS u(source_ref_key, content_hash)
+            ON r.source_ref_key = u.source_ref_key AND r.content_hash = u.content_hash
+          WHERE r.repo_id = $1`,
+        [REPO_ID, allTouched.map((c) => c.sourceRefKey), allTouched.map((c) => c.contentHash)],
       );
       await pool.query('COMMIT');
       report.committed = true;
       report.insertedCount = inserted;
+      report.updatedCount = updated;
       report.readbackCount = readback.rows[0].n;
-      report.status = report.readbackCount === candidates.length ? 'FILE_LEVEL_SOURCE_REFS_INSERT_AND_READBACK_PROVEN' : 'READBACK_MISMATCH';
+      report.status = report.readbackCount === allTouched.length ? 'FILE_LEVEL_SOURCE_REFS_INSERT_AND_READBACK_PROVEN' : 'READBACK_MISMATCH';
     } catch (error) {
       await pool.query('ROLLBACK').catch(() => {});
       report.status = 'APPLY_FAILED';

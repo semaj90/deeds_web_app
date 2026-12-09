@@ -17,6 +17,7 @@ from scripts.atlas.atlas_async_rag_pipeline_v1 import (
     create_atlas_rag_app,
     detect_keyword_route,
     extract_lexical_and_ly_features,
+    is_valid_query_embedding_batch,
     normalize_ly_adverb,
     run_consolidated_async_recall,
     route_query,
@@ -62,14 +63,43 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
             validate_representation_isolation("semantic_768", "EG2_MRL", 768)
         with self.assertRaises(HTTPException):
             validate_representation_isolation("latent_256", "EG2_MRL", 256)
+        with self.assertRaises(HTTPException) as dimension_error:
+            validate_representation_isolation(
+                "semantic_768_eg2_trt_rtx_v1", "EG2_MRL", 512,
+                "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
+            )
+        self.assertEqual(dimension_error.exception.detail, "EG2_QUERY_DIMENSION_NOT_REGISTERED")
+        with self.assertRaises(HTTPException) as latent_error:
+            validate_representation_isolation("latent_128", "AE_LATENT", 128)
+        self.assertEqual(latent_error.exception.status_code, 503)
+        self.assertEqual(latent_error.exception.detail, "AE_LATENT_QUERY_ENCODER_NOT_CONFIGURED")
 
         stitched = stitch_bm25_chunks([
-            {"source_ref": "a.ts", "start_byte": 0, "end_byte": 10, "content": "part one", "bm25_score": 0.4},
-            {"source_ref": "a.ts", "start_byte": 20, "end_byte": 35, "content": "part two", "bm25_score": 0.8},
+            {"source_ref": "a.ts", "source_revision": "sha256:" + ("a" * 64), "start_byte": 0, "end_byte": 8, "content": "part one", "bm25_score": 0.4},
+            {"source_ref": "a.ts", "source_revision": "sha256:" + ("a" * 64), "start_byte": 8, "end_byte": 16, "content": "part two", "bm25_score": 0.8},
         ])
         self.assertEqual(len(stitched), 1)
-        self.assertIn("part one\npart two", stitched[0]["content"])
+        self.assertEqual(stitched[0]["content"], "part onepart two")
         self.assertEqual(stitched[0]["bm25_score"], 0.8)
+        self.assertEqual(stitched[0]["stitch_status"], "BYTE_CONTIGUITY_CHECKED")
+        self.assertFalse(stitched[0]["source_window_verified"])
+
+    def test_bm25_stitching_keeps_revision_gaps_overlaps_and_unicode_separate(self) -> None:
+        revision_a = "sha256:" + ("a" * 64)
+        revision_b = "sha256:" + ("b" * 64)
+        rows = [
+            {"source_ref": "b.ts", "source_revision": revision_a, "start_byte": 0, "end_byte": 2, "content": "é", "bm25_score": 0.9},
+            {"source_ref": "a.ts", "source_revision": revision_a, "start_byte": 0, "end_byte": 3, "content": "one", "bm25_score": 0.8},
+            {"source_ref": "a.ts", "source_revision": revision_b, "start_byte": 3, "end_byte": 6, "content": "two", "bm25_score": 0.7},
+            {"source_ref": "a.ts", "source_revision": revision_a, "start_byte": 8, "end_byte": 11, "content": "gap", "bm25_score": 0.6},
+            {"source_ref": "a.ts", "source_revision": revision_a, "start_byte": 2, "end_byte": 5, "content": "erl", "bm25_score": 0.5},
+        ]
+        stitched = stitch_bm25_chunks(rows)
+        self.assertEqual([row["source_ref"] for row in stitched], ["b.ts", "a.ts", "a.ts", "a.ts", "a.ts"])
+        self.assertEqual(stitched[0]["content"], "é")
+        self.assertEqual(stitched[0]["end_byte"] - stitched[0]["start_byte"], len("é".encode("utf-8")))
+        self.assertEqual([row["content"] for row in stitched[1:]], ["one", "two", "gap", "erl"])
+        self.assertTrue(all(row["source_window_verified"] is False for row in stitched))
 
     def test_degraded_lexical_and_keyword_mcp_memory(self) -> None:
         self.assertTrue(should_trigger_mcp_memory("recall previous schema error fix"))
@@ -137,8 +167,13 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
         self.assertIsNone(result["dense_score"])
         self.assertEqual(result["reason"], "EG2_RETRIEVAL_NOT_WIRED")
         self.assertEqual(result["retrieval_mode"], "NO_RETRIEVAL_CANDIDATES")
+        self.assertIsNone(result["executed_representation"])
+        self.assertEqual(result["representation_status"], "QUERY_EMBEDDING_ONLY_UNVERIFIED")
         self.assertEqual(result["rrfFusionHint"]["lanes"], [])
         self.assertFalse(result["rrfFusionHint"]["fusionReady"])
+        self.assertFalse(is_valid_query_embedding_batch([[0.1] * 512], 768))
+        self.assertFalse(is_valid_query_embedding_batch([[float("nan")] * 768], 768))
+        self.assertFalse(is_valid_query_embedding_batch([["not-a-number"] * 768], 768))
 
     def test_8095_pos_endpoint_matches_existing_sidecar_route(self) -> None:
         seen = {}
@@ -186,6 +221,7 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
 
         async def run_asgi() -> None:
             transport = httpx.ASGITransport(app=create_atlas_rag_app(clients=_OfflineMockClients()))
+            embedding_transport = httpx.ASGITransport(app=create_atlas_rag_app(clients=_EmbeddingOnlyClients()))
             async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
                 res = await client.post(
                     "/atlas-rag/v1/recall",
@@ -195,7 +231,8 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
                         "workspace_revision": rev,
                         "deadline_ms": 2000,
                         "candidate_limit": 1,
-                        "representation_id": "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
+                        "representation_id": "semantic_768_eg2_trt_rtx_v1",
+                        "query_representation_id": "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
                         "representation_family": "EG2_MRL",
                         "dim": 768,
                         "detail": "summary",
@@ -210,6 +247,7 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
                                 "text": "schema fix",
                                 "tokens": 40,
                                 "workspace_revision": rev,
+                                "source_revision": "sha256:" + ("f" * 64),
                             }
                         ],
                     },
@@ -218,9 +256,39 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
                 body = res.json()
                 self.assertEqual(body["authority"], "PROPOSAL_ONLY")
                 self.assertFalse(body["executionAllowed"])
+                self.assertEqual(body["candidate_evidence_status"], "UNVERIFIED_CALLER_SUPPLIED_INPUTS")
+                self.assertIsNone(body["executed_representation"])
+                self.assertEqual(
+                    body["requested_representation"],
+                    {
+                        "stored_representation_id": "semantic_768_eg2_trt_rtx_v1",
+                        "query_representation_id": "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
+                        "family": "EG2_MRL",
+                        "dimension": 768,
+                    },
+                )
                 self.assertEqual(len(body["handles"]), 1)
                 self.assertEqual(body["stitchedBm25Chunks"], [])
                 self.assertEqual(body["route"], "memory_recall")
+
+                # The proposal endpoint does not resolve model/representation
+                # revisions. Reject those claims instead of silently ignoring them.
+                unverified_identity = await client.post(
+                    "/atlas-rag/v1/recall",
+                    json={
+                        "query": "fix schema error",
+                        "task_id": "task-fastapi-unverified-identity",
+                        "workspace_revision": rev,
+                        "deadline_ms": 1000,
+                        "candidate_limit": 5,
+                        "model_revision": "claimed-model-revision",
+                    },
+                )
+                self.assertEqual(unverified_identity.status_code, 422)
+                self.assertIn(
+                    "model_revision",
+                    str(unverified_identity.json()["detail"]),
+                )
 
                 bad = await client.post(
                     "/atlas-rag/v1/recall",
@@ -237,6 +305,58 @@ class AtlasAsyncRagPipelineTest(unittest.TestCase):
                 )
                 self.assertEqual(bad.status_code, 400)
                 self.assertEqual(bad.json()["detail"], "EG1_EG2_ALIASING_FORBIDDEN")
+
+                bad_dim = await client.post(
+                    "/atlas-rag/v1/recall",
+                    json={
+                        "query": "must not silently return 768 for MRL512",
+                        "task_id": "task-fastapi-bad-dim",
+                        "workspace_revision": rev,
+                        "deadline_ms": 1000,
+                        "candidate_limit": 5,
+                        "representation_id": "semantic_768_eg2_trt_rtx_v1",
+                        "query_representation_id": "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
+                        "representation_family": "EG2_MRL",
+                        "dim": 512,
+                    },
+                )
+                self.assertEqual(bad_dim.status_code, 400)
+                self.assertEqual(bad_dim.json()["detail"], "EG2_QUERY_DIMENSION_NOT_REGISTERED")
+
+                bad_latent = await client.post(
+                    "/atlas-rag/v1/recall",
+                    json={
+                        "query": "must not use EG2 encoder for AE latent",
+                        "task_id": "task-fastapi-bad-latent",
+                        "workspace_revision": rev,
+                        "deadline_ms": 1000,
+                        "candidate_limit": 5,
+                        "representation_id": "latent_128",
+                        "representation_family": "AE_LATENT",
+                        "dim": 128,
+                    },
+                )
+                self.assertEqual(bad_latent.status_code, 503)
+                self.assertEqual(bad_latent.json()["detail"], "AE_LATENT_QUERY_ENCODER_NOT_CONFIGURED")
+
+            async with httpx.AsyncClient(transport=embedding_transport, base_url="http://testserver") as embedding_client:
+                embedding_res = await embedding_client.post(
+                    "/atlas-rag/v1/recall",
+                    json={
+                        "query": "same app must not share clients",
+                        "task_id": "task-fastapi-embedding",
+                        "workspace_revision": rev,
+                        "deadline_ms": 1000,
+                        "candidate_limit": 5,
+                        "representation_id": "semantic_768_eg2_trt_rtx_v1",
+                        "query_representation_id": "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
+                        "representation_family": "EG2_MRL",
+                        "dim": 768,
+                    },
+                )
+                self.assertEqual(embedding_res.status_code, 200)
+                self.assertTrue(embedding_res.json()["embedding_available"])
+                self.assertFalse(embedding_res.json()["dense_available"])
 
             slow_transport = httpx.ASGITransport(app=create_atlas_rag_app(clients=_SlowClients()))
             async with httpx.AsyncClient(transport=slow_transport, base_url="http://testserver") as slow_client:
