@@ -49,7 +49,14 @@ function makeDeps(): AgenticPatchRecommendationDepsV1 {
 			hitFor('den-1', 'src/lib/server/atlas/retrieval/search.ts', 0.94),
 		]),
 		searchRuntimeFusedCandidates: vi.fn(async () => ({
-			hits: [{ ...hitFor('fused-1', 'src/lib/server/atlas/retrieval/search.ts', 0.94), rank: 1, lanes: ['eg2'] as const }],
+			hits: [{
+				...hitFor('fused-1', 'src/lib/server/atlas/retrieval/search.ts', 0.94),
+				candidateOrdinal: 0,
+				candidateSnapshotRevision: `sha256:${'c'.repeat(64)}`,
+				ordinalMapChecksum: 'd'.repeat(64),
+				rank: 1,
+				lanes: ['eg2'] as const,
+			}],
 			qualifiedLanes: ['eg2'] as const,
 			degradedLanes: ['bm25', 'bm42', 'ast_vec'],
 		})),

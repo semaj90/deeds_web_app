@@ -137,9 +137,9 @@ const SCAN_DIRS = TARGET
 
 const INDEXABLE_EXTS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs',
-  '.svelte', '.go', '.rs', '.py',
+  '.svelte', '.go', '.rs', '.py', '.proto', '.obo',
   '.md', '.sql', '.json', '.toml', '.yaml', '.yml',
-  '.cc', '.cpp', '.h', '.hpp', '.c', '.sh',
+  '.cc', '.cpp', '.h', '.hpp', '.c', '.cu', '.cuh', '.sh', '.ps1',
 ]);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -976,7 +976,25 @@ async function main() {
   }
 
   // Connect to Postgres
-  const pool = new pg.Pool({ connectionString: DATABASE_URL });
+  let databaseFailure = null;
+  const pool = new pg.Pool({
+    connectionString: DATABASE_URL,
+    application_name: 'atlas-full-repo-indexer',
+    max: 4,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 30000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
+  });
+  pool.on('error', (err) => {
+    databaseFailure ??= err;
+    console.error(JSON.stringify({
+      event: 'ATLAS_PG_POOL_CONNECTION_LOST',
+      code: err?.code ?? null,
+      message: err?.message ?? String(err),
+      timestamp: new Date().toISOString(),
+    }));
+  });
 
   const stats = {
     files: 0, chunks: 0, skipped: 0, skippedLargeFiles: 0, skippedLargeFileBytes: 0, errors: 0, reuseReasons: {},
@@ -988,24 +1006,34 @@ async function main() {
   const startTime = Date.now();
   let processed = 0;
 
-  for (const absPath of filesToProcess) {
-    await processFile(absPath, pool, stats, sourcePlanRefsByPath.get(absPath) ?? null);
-    processed++;
+  try {
+    for (const absPath of filesToProcess) {
+      if (databaseFailure) {
+        console.error(`[PG-POOL] Stopping batch loop after databaseFailure: ${databaseFailure?.message ?? databaseFailure}`);
+        break;
+      }
+      await processFile(absPath, pool, stats, sourcePlanRefsByPath.get(absPath) ?? null);
+      processed++;
 
-    if (processed % 100 === 0 || processed === filesToProcess.length) {
-      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-      const pct = ((processed / filesToProcess.length) * 100).toFixed(1);
-      if (process.stdout.isTTY) {
-        process.stdout.write(
-          `\r  Progress: ${processed}/${filesToProcess.length} (${pct}%) | ` +
-          `files=${stats.files} chunks=${stats.chunks} skip=${stats.skipped} err=${stats.errors} | ${elapsed}s`
-        );
+      if (processed % 100 === 0 || processed === filesToProcess.length) {
+        const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+        const pct = ((processed / filesToProcess.length) * 100).toFixed(1);
+        if (process.stdout.isTTY) {
+          process.stdout.write(
+            `\r  Progress: ${processed}/${filesToProcess.length} (${pct}%) | ` +
+            `files=${stats.files} chunks=${stats.chunks} skip=${stats.skipped} err=${stats.errors} | ${elapsed}s`
+          );
+        }
       }
     }
+  } finally {
+    await pool.end();
   }
 
   console.log('\n');
-  await pool.end();
+  if (databaseFailure) {
+    process.exitCode = 1;
+  }
 
   // ── Ontology report ─────────────────────────────────────────────────────────
   const domainEntries = Object.entries(stats.domainCounts).sort((a, b) => b[1] - a[1]);

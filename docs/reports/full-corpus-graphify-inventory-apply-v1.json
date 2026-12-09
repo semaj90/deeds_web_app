@@ -2,15 +2,15 @@
   "status": "FULL_CORPUS_GRAPHIFY_APPLY_PROVEN",
   "mode": "APPLY",
   "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
-  "workspaceRevision": "sha256:7a95c0843ebb4203309bc4396ba31313fbd973d08439822ee2bdbd39531fb401",
-  "repositoryRevision": "85e6f3d509856c75d77e175fc823623c2cd4e18c",
+  "workspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+  "repositoryRevision": "0ed0713fafc0ad381626ff93181cfb472a4f6e83",
   "dirty": true,
-  "totalSourceCount": 25258,
-  "selectedSourceCount": 25258,
+  "totalSourceCount": 38628,
+  "selectedSourceCount": 38628,
   "batchSize": 1000,
-  "batchCount": 26,
+  "batchCount": 39,
   "limit": null,
-  "runId": "369e4270-7689-4536-8816-4ec4a5517b3e",
+  "runId": "239312e5-2fe3-4b84-b12d-dd68c379e4d8",
   "batchReceipts": [
     {
       "batchIndex": 0,
@@ -139,18 +139,83 @@
     },
     {
       "batchIndex": 25,
-      "selectedSourceCount": 258,
-      "writtenSourceCount": 258
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 26,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 27,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 28,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 29,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 30,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 31,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 32,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 33,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 34,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 35,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 36,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 37,
+      "selectedSourceCount": 1000,
+      "writtenSourceCount": 1000
+    },
+    {
+      "batchIndex": 38,
+      "selectedSourceCount": 628,
+      "writtenSourceCount": 628
     }
   ],
-  "totalWrittenReadback": 25258,
+  "totalWrittenReadback": 38628,
   "completion": {
     "schema": "atlas.graphify-run-completion.v2",
-    "runId": "369e4270-7689-4536-8816-4ec4a5517b3e",
+    "runId": "239312e5-2fe3-4b84-b12d-dd68c379e4d8",
     "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
     "previousStatus": "RUNNING",
     "status": "COMPLETED",
-    "completedAt": "Wed Sep 02 2026 17:55:51 GMT-0700 (Pacific Daylight Time)",
+    "completedAt": "Tue Dec 08 2026 10:54:06 GMT-0800 (Pacific Standard Time)",
     "readbackVerified": true
   }
 }

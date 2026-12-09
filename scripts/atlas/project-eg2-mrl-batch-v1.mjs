@@ -12,12 +12,16 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  buildEg2QdrantProjectionPayloadV1,
+  matchesEg2QdrantProjectionPayloadReadbackV1,
+} from './lib/eg2-qdrant-projection-payload-v1.mjs';
 
 const COLLECTION = 'atlas_codebase_eg2_mrl_v1';
 const REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 const EMBEDDING_SCHEMA = 'eg2-mrl-v1';
 const SPARSE_TOKENIZER_REV = 'unicode-word-lower-fnv1a32-tf-v1';
-const WORKSPACE_REV = 'sha256:4c0a2ce6d7eb4b234618e0a05f1a8c80d5ce6071406e5c068b65ed5aa12ebce0';
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function deterministicPointUuid(chunkId, representationId, embeddingRevision, embeddingSchema) {
   const buf = createHash('sha256')
@@ -73,10 +77,60 @@ function runPsql(sql) {
 const apply = process.argv.includes('--apply');
 const limitArg = process.argv.find((a) => a.startsWith('--limit='));
 const manifestArg = process.argv.find((a) => a.startsWith('--manifest='))?.slice('--manifest='.length);
+const receiptArg = process.argv.find((a) => a.startsWith('--receipt='))?.slice('--receipt='.length);
 const maxRows = limitArg ? Math.max(1, Number(limitArg.slice(8))) : 1_000_000;
 const pgPageSize = 1000;
 const qdrantBatchSize = 250;
 const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, '');
+
+function buildProjectionPageSql({ ids, limit, offset }) {
+  const filters = ids
+    ? `    AND e.source_id IN (${ids.map((id) => `'${id}'::uuid`).join(',')})`
+    : '';
+  const paging = ids ? '' : `  LIMIT ${limit} OFFSET ${offset}`;
+  return [
+    'BEGIN READ ONLY;',
+    "SET LOCAL statement_timeout='45s';",
+    "SELECT coalesce(json_agg(t), '[]') FROM (",
+    '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
+    "    CASE WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN lineage.qualified_source_ref ELSE coalesce(c.source_ref, '') END AS source_ref,",
+    '    c.source_revision, c.workspace_revision,',
+    '    coalesce(c.content_hash, \'\') AS content_hash, coalesce(e.content_hash, \'\') AS embedding_content_hash,',
+    '    c.content_hash_scope, c.content_hash_algorithm, e.representation_id, e.model_revision,',
+    '    e.embedding::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
+    '    e.input_truncated, coalesce(c.content, \'\') AS content,',
+    '    lineage.packet_key, lineage.candidate_id, lineage.qualified_source_ref, lineage.proven_lineage_count, lineage.bound_lineage_count,',
+    '    CASE',
+    "      WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN 'EXACT_UNIQUE_BOUND'",
+    "      WHEN lineage.proven_lineage_count > 1 OR lineage.bound_lineage_count > 1 THEN 'AMBIGUOUS'",
+    "      WHEN lineage.proven_lineage_count = 1 THEN 'PROVEN_LINEAGE_UNBOUND'",
+    "      ELSE 'NO_PROVEN_LINEAGE'",
+    '    END AS lineage_binding_status',
+    '  FROM public.codebase_chunk_eg2_embeddings e',
+    '  JOIN public.codebase_chunk_index c ON c.id = e.source_id',
+    '  LEFT JOIN LATERAL (',
+    '    SELECT',
+    "      count(DISTINCT l.id) FILTER (WHERE l.revision_status = 'PROVEN' AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER') AND l.canonical_chunk_id = c.chunk_id AND l.source_revision = c.source_revision)::int AS proven_lineage_count,",
+    "      count(DISTINCT l.id) FILTER (WHERE l.revision_status = 'PROVEN' AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER') AND l.canonical_chunk_id = c.chunk_id AND l.source_revision = c.source_revision AND b.canonical_source_ref IS NOT NULL)::int AS bound_lineage_count,",
+    "      (array_agg(l.packet_key ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER') AND l.canonical_chunk_id = c.chunk_id AND l.source_revision = c.source_revision AND b.canonical_source_ref IS NOT NULL))[1] AS packet_key,",
+    "      (array_agg(l.canonical_chunk_id ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER') AND l.canonical_chunk_id = c.chunk_id AND l.source_revision = c.source_revision AND b.canonical_source_ref IS NOT NULL))[1] AS candidate_id,",
+    "      (array_agg(b.canonical_source_ref ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER') AND l.canonical_chunk_id = c.chunk_id AND l.source_revision = c.source_revision AND b.canonical_source_ref IS NOT NULL))[1] AS qualified_source_ref",
+    '    FROM public.atlas_packet_chunk_lineage l',
+    '    LEFT JOIN public.atlas_workspace_source_bindings b',
+    "      ON b.repo_id = 'deeds-web-app'",
+    '     AND b.canonical_source_ref = l.source_ref',
+    '     AND b.source_revision = l.source_revision',
+    '     AND b.workspace_revision = c.workspace_revision',
+    '    WHERE l.chunk_row_id = c.id',
+    '  ) lineage ON TRUE',
+    `  WHERE e.representation_id = '${REPRESENTATION_ID}'`,
+    filters,
+    '  ORDER BY e.created_at ASC, e.source_id ASC',
+    paging,
+    ') t;',
+    'ROLLBACK;',
+  ].filter(Boolean).join('\n');
+}
 
 const rows = [];
 if (manifestArg) {
@@ -89,45 +143,14 @@ if (manifestArg) {
   )];
   for (let i = 0; i < manifestIds.length; i += pgPageSize) {
     const slice = manifestIds.slice(i, i + pgPageSize);
-    const idList = slice.map((id) => `'${id}'::uuid`).join(',');
-    const sql = [
-      'BEGIN READ ONLY;',
-      "SET LOCAL statement_timeout='45s';",
-      "SELECT coalesce(json_agg(t), '[]') FROM (",
-      '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
-      '    coalesce(e.content_hash, \'\') AS content_hash, e.representation_id, e.model_revision,',
-      '    e.embedding::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
-      '    e.input_truncated, coalesce(c.content, \'\') AS content',
-      '  FROM public.codebase_chunk_eg2_embeddings e',
-      '  JOIN public.codebase_chunk_index c ON c.id = e.source_id',
-      `  WHERE e.representation_id = '${REPRESENTATION_ID}'`,
-      `    AND e.source_id IN (${idList})`,
-      '  ORDER BY e.created_at ASC, e.source_id ASC',
-      ') t;',
-      'ROLLBACK;',
-    ].join('\n');
+    const sql = buildProjectionPageSql({ ids: slice, limit: 0, offset: 0 });
     const page = JSON.parse(runPsql(sql) || '[]');
     if (Array.isArray(page) && page.length > 0) rows.push(...page);
   }
 } else {
   for (let offset = 0; offset < maxRows; offset += pgPageSize) {
     const pageLimit = Math.min(pgPageSize, maxRows - offset);
-    const sql = [
-      'BEGIN READ ONLY;',
-      "SET LOCAL statement_timeout='45s';",
-      "SELECT coalesce(json_agg(t), '[]') FROM (",
-      '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
-      '    coalesce(e.content_hash, \'\') AS content_hash, e.representation_id, e.model_revision,',
-      '    e.embedding::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
-      '    e.input_truncated, coalesce(c.content, \'\') AS content',
-      '  FROM public.codebase_chunk_eg2_embeddings e',
-      '  JOIN public.codebase_chunk_index c ON c.id = e.source_id',
-      `  WHERE e.representation_id = '${REPRESENTATION_ID}'`,
-      '  ORDER BY e.created_at ASC, e.source_id ASC',
-      `  LIMIT ${pageLimit} OFFSET ${offset}`,
-      ') t;',
-      'ROLLBACK;',
-    ].join('\n');
+    const sql = buildProjectionPageSql({ limit: pageLimit, offset });
     const page = JSON.parse(runPsql(sql) || '[]');
     if (!Array.isArray(page) || page.length === 0) break;
     rows.push(...page);
@@ -147,7 +170,17 @@ for (const row of rows) {
   manifestEntries.push({
     pointId: id,
     chunkId: row.chunk_id,
-    sourceRef: row.relative_path,
+    sourceRef: row.source_ref || null,
+    sourceRevision: row.source_revision || null,
+    workspaceRevision: row.workspace_revision || null,
+    packetKey: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.packet_key : null,
+    candidateId: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.candidate_id : null,
+    lineageBindingStatus: row.lineage_binding_status ?? 'NO_PROVEN_LINEAGE',
+    provenLineageCount: Number(row.proven_lineage_count ?? 0),
+    boundLineageCount: Number(row.bound_lineage_count ?? 0),
+    contentHash: row.content_hash,
+    contentHashScope: row.content_hash_scope || null,
+    contentHashAlgorithm: row.content_hash_algorithm || null,
     inputSha256: row.input_sha256 || null,
     embeddingRevision: row.model_revision,
   });
@@ -156,29 +189,18 @@ for (const row of rows) {
   points.push({
     id,
     vector,
-    payload: {
-      chunk_id: row.chunk_id,
-      source_ref: row.relative_path,
-      source_path: row.relative_path,
-      domain_id: row.domain || null,
-      chunk_hash: row.content_hash || null,
-      workspace_revision: WORKSPACE_REV,
-      representation_id: row.representation_id,
-      representation_revision: 'pending',
-      embedding_model: 'google/embeddinggemma-2',
-      embedding_revision: row.model_revision,
-      embedding_schema: EMBEDDING_SCHEMA,
-      sparse_tokenizer_revision: SPARSE_TOKENIZER_REV,
-      input_sha256: row.input_sha256 || null,
-      input_truncated: Boolean(row.input_truncated),
-      is_current: true,
-    },
+    payload: buildEg2QdrantProjectionPayloadV1(row, {
+      representationId: row.representation_id,
+      embeddingSchema: EMBEDDING_SCHEMA,
+      sparseTokenizerRevision: SPARSE_TOKENIZER_REV,
+      projectionRevision: 'pending',
+    }),
   });
 }
 
 manifestEntries.sort((a, b) => a.pointId.localeCompare(b.pointId));
 const sealedProjectionRevision = `sha256:${createHash('sha256')
-  .update(JSON.stringify({ collection: COLLECTION, workspaceRevision: WORKSPACE_REV, representationId: REPRESENTATION_ID, entries: manifestEntries }))
+  .update(JSON.stringify({ collection: COLLECTION, representationId: REPRESENTATION_ID, entries: manifestEntries }))
   .digest('hex')}`;
 
 for (const pt of points) {
@@ -193,6 +215,37 @@ let pgBindingUpdated = false;
 
 const skipSnapshot = process.argv.includes('--skip-snapshot');
 if (apply && points.length > 0) {
+  const requiredServingFields = [
+    'workspace_id',
+    'workspace_revision',
+    'representation_id',
+    'representation_revision',
+    'embedding_revision',
+    'embedding_schema',
+    'embedding_model',
+    'chunk_id',
+    'candidate_id',
+    'packet_key',
+    'source_ref',
+    'source_revision',
+    'source_path',
+    'file_path',
+    'content_hash',
+    'chunk_hash',
+    'input_sha256',
+  ];
+  const nonServingQualified = points.filter(({ payload }) =>
+    payload.is_current !== true || payload.is_superseded !== false ||
+    typeof payload.input_truncated !== 'boolean' ||
+    requiredServingFields.some((field) => typeof payload[field] !== 'string' || payload[field].trim() === '')
+  );
+  if (nonServingQualified.length > 0) {
+    throw new Error(
+      `EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${nonServingQualified.length}/${points.length}:` +
+      'requires current source admission, exact packet/chunk lineage, and registered representation scope',
+    );
+  }
+
   if (!skipSnapshot) {
     const snapRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/snapshots`, {
       method: 'POST',
@@ -225,7 +278,8 @@ if (apply && points.length > 0) {
     readbackPointsCount = Number(info?.result?.points_count ?? 0);
   }
 
-  const expectedIds = new Set(points.map((p) => p.id));
+  const expectedById = new Map(points.map((p) => [p.id, p.payload]));
+  const expectedIds = new Set(expectedById.keys());
   if (manifestArg) {
     const idArr = [...expectedIds];
     for (let i = 0; i < idArr.length; i += 500) {
@@ -243,9 +297,7 @@ if (apply && points.length > 0) {
       for (const pt of getData?.result ?? []) {
         if (
           expectedIds.has(pt.id) &&
-          pt.payload?.workspace_revision === WORKSPACE_REV &&
-          pt.payload?.representation_id === REPRESENTATION_ID &&
-          pt.payload?.representation_revision === sealedProjectionRevision
+          matchesEg2QdrantProjectionPayloadReadbackV1(expectedById.get(pt.id), pt.payload)
         ) {
           readbackVerifiedCount++;
         }
@@ -274,9 +326,7 @@ if (apply && points.length > 0) {
       for (const pt of pts) {
         if (
           expectedIds.has(pt.id) &&
-          pt.payload?.workspace_revision === WORKSPACE_REV &&
-          pt.payload?.representation_id === REPRESENTATION_ID &&
-          pt.payload?.representation_revision === sealedProjectionRevision
+          matchesEg2QdrantProjectionPayloadReadbackV1(expectedById.get(pt.id), pt.payload)
         ) {
           readbackVerifiedCount++;
         }
@@ -301,19 +351,33 @@ if (apply && points.length > 0) {
   }
 }
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const outPath = path.join(root, '.tmp', 'atlas', 'eg2-mrl-batch-projection-receipt-v1.json');
+const outPath = receiptArg
+  ? path.resolve(REPO_ROOT, receiptArg)
+  : path.join(REPO_ROOT, '.tmp', 'atlas', 'eg2-mrl-batch-projection-receipt-v1.json');
+const tmpRoot = path.join(REPO_ROOT, '.tmp');
+const relativeToTmp = path.relative(tmpRoot, outPath);
+if (!relativeToTmp || relativeToTmp === '..' || relativeToTmp.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToTmp)) {
+  throw new Error('EG2_PROJECTION_RECEIPT_MUST_BE_WRITTEN_UNDER_TMP');
+}
 mkdirSync(path.dirname(outPath), { recursive: true });
 const receipt = {
   schema: 'atlas.eg2-mrl-batch-projection.v1',
   mode: apply ? 'APPLY_BATCH_PROJECTION' : 'DRY_RUN',
   collection: COLLECTION,
   representationId: REPRESENTATION_ID,
-  workspaceRevision: WORKSPACE_REV,
+  workspaceRevisionSource: 'per-point codebase_chunk_index.workspace_revision',
+  sourceRevisionSource: 'per-point codebase_chunk_index.source_revision',
+  currentnessPolicy: 'UNRESOLVED_UNTIL_SOURCE_BINDING_AND_WORKSPACE_ADMISSION',
   projectionRevision: sealedProjectionRevision,
   snapshotPreImage: snapshotName,
   pg18RowsRead: rows.length,
   pointsPrepared: points.length,
+  lineageBindingCounts: rows.reduce((counts, row) => {
+    const key = row.lineage_binding_status ?? 'NO_PROVEN_LINEAGE';
+    counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {}),
+  exactUniqueBoundLineageRows: rows.filter((row) => row.lineage_binding_status === 'EXACT_UNIQUE_BOUND').length,
   pointsUpserted: upserted,
   qdrantReadbackPointsCount: readbackPointsCount,
   qdrantReadbackVerifiedCount: readbackVerifiedCount,
@@ -322,4 +386,4 @@ const receipt = {
   canonicalAuthority: false,
 };
 writeFileSync(outPath, JSON.stringify(receipt, null, 2), 'utf8');
-console.log(JSON.stringify({ ...receipt, reportPath: outPath }, null, 2));
+console.log(JSON.stringify({ ...receipt, reportPath: path.relative(REPO_ROOT, outPath).replaceAll('\\', '/') }, null, 2));

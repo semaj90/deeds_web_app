@@ -223,4 +223,26 @@ describe('OAKLIB-equivalent resolution boundary (ontology-resolution-boundary-po
     expect(ambiguous).toMatchObject({ resolutionState: 'AMBIGUOUS', resolvedConceptId: null });
     expect(unavailable).toMatchObject({ resolutionState: 'RESOLUTION_UNAVAILABLE', resolvedConceptId: null });
   });
+
+  it('derives a deterministic SHA-256 ontologyRevision from ordered concepts, aliases, and parent links', async () => {
+    const base = seedRows();
+    const reversed = [...base].reverse();
+    const aliasMutated = base.map((row) =>
+      row.group_id === 'retrieval' ? { ...row, examples: ['Qdrant', 'BM25', 'vector search', 'RRF'] } : row
+    );
+    const { resolveOntologyLabelV1 } = await import('./ontology-resolution-boundary-postgres.js');
+
+    queryMock.mockResolvedValueOnce({ rows: base });
+    const r1 = await resolveOntologyLabelV1({ schemaVersion: 'atlas.ontology-resolution-request.v1', label: 'vector search' });
+
+    queryMock.mockResolvedValueOnce({ rows: reversed });
+    const r2 = await resolveOntologyLabelV1({ schemaVersion: 'atlas.ontology-resolution-request.v1', label: 'vector search' });
+
+    queryMock.mockResolvedValueOnce({ rows: aliasMutated });
+    const r3 = await resolveOntologyLabelV1({ schemaVersion: 'atlas.ontology-resolution-request.v1', label: 'vector search' });
+
+    expect(r1.ontologyRevision).toMatch(/^atlas-domain-ontology:v2:sha256:[0-9a-f]{64}$/);
+    expect(r2.ontologyRevision).toBe(r1.ontologyRevision);
+    expect(r3.ontologyRevision).not.toBe(r1.ontologyRevision);
+  });
 });

@@ -79,7 +79,7 @@ export function registerAtlasEmbeddingTools(server: McpServer, redisUrl?: string
         embedding: z
           .array(z.number())
           .length(SOURCE_EMBEDDING_DIMENSION)
-          .describe(`${SOURCE_EMBEDDING_DIMENSION}-dimensional embedding vector from embeddinggemma:latest`),
+          .describe(`${SOURCE_EMBEDDING_DIMENSION}-dimensional embedding vector from EmbeddingGemma`),
         topK: z
           .number()
           .int()

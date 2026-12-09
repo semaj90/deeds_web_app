@@ -23,12 +23,14 @@ export const SymbolRegistryRecordV1Schema = z.object({
 	kind: z.string().min(1),
 	source_ref: z.string().min(1),
 	source_revision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+	start_byte: z.number().int().nonnegative(),
+	end_byte: z.number().int().positive(),
 	feature_label: z.string().min(1),
 	concept_ids: z.array(z.string()),
 	representation_id: z.string().min(1),
 	vector_ref: z.string().min(1),
 	relationships: z.array(z.string()),
-}).strict();
+}).strict().refine((record) => record.end_byte > record.start_byte, 'SYMBOL_EVIDENCE_SPAN_INVALID');
 
 export type SymbolRegistryRecordV1 = z.infer<typeof SymbolRegistryRecordV1Schema>;
 
@@ -104,7 +106,8 @@ export function createAgenticDenseSearchToolsetV1(deps: AgenticDenseSearchDepsV1
 	return {
 		async resolve_symbol(budget: AgenticSearchBudgetV1, symbol: string) {
 			assertAgenticBudgetV1(budget);
-			return deps.lookupSymbol(symbol, budget.candidateLimit);
+			const records = await deps.lookupSymbol(symbol, budget.candidateLimit);
+			return records.map((record) => SymbolRegistryRecordV1Schema.parse(record));
 		},
 		async search_symbols(budget: AgenticSearchBudgetV1, query: string) {
 			assertAgenticBudgetV1(budget);

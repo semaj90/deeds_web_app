@@ -1,0 +1,521 @@
+{
+  "schema": "atlas.symbol-domain-fixture-corpus.v1",
+  "corpusId": "atlas-symbol-domain-fixture-v1",
+  "fixtureOnly": true,
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "trainingEligible": false,
+  "producerRevision": "scripts/atlas/lib/symbol-domain-fixture-corpus-v1.mjs@1",
+  "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+  "classifierRevision": "fixture-domain-classifier-v1",
+  "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+  "ontologySource": {
+    "path": ".okf/ontologies/atlas-domain-and-language-terms-v1.obo",
+    "sha256": "8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c"
+  },
+  "parserRevisions": {
+    "svelteCompiler": "svelte@5.53.3",
+    "treeSitterRuntime": "tree-sitter@0.25.1",
+    "treeSitterTypeScript": "tree-sitter-typescript@0.23.2",
+    "treeSitterPython": "tree-sitter-python@0.25.0",
+    "astGrep": "@ast-grep/napi@0.45.3",
+    "tsMorph": "ts-morph@27.0.2"
+  },
+  "files": [
+    {
+      "path": "python/retry_policy.py",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+      "language": "python",
+      "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+      "contentBytes": 93,
+      "contentSha256": "c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "packetKey": "fixture:packet:python/retry_policy.py",
+      "expectedDomain": "backend",
+      "classifierRevision": "fixture-domain-classifier-v1",
+      "domainStatus": "FIXTURE_EXPECTATION",
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:python/retry_policy.py",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "4",
+          "byteEnd": "20",
+          "qualifiedName": "retry_policy::retry_failed_job",
+          "symbolVersionId": "fixture:symbol-version:python-retry-failed-job",
+          "stableSymbolId": "fixture:stable-symbol:retry-failed-job",
+          "syntaxKind": "function_definition",
+          "fixtureOnly": true,
+          "evidenceSpan": {
+            "byteStart": 4,
+            "byteEnd": 20
+          }
+        }
+      ],
+      "entities": [
+        {
+          "needle": "retry_failed_job",
+          "entityId": "fixture:entity:retry-failed-job-python",
+          "entityKind": "CALLABLE_MENTION",
+          "symbolVersionRef": "fixture:symbol-version:python-retry-failed-job",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "evidenceSpan": {
+            "byteStart": 4,
+            "byteEnd": 20
+          },
+          "fixtureOnly": true
+        }
+      ]
+    },
+    {
+      "path": "svelte/RetryPanel.svelte",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+      "language": "svelte",
+      "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+      "contentBytes": 357,
+      "contentSha256": "58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+      "expectedDomain": "frontend",
+      "classifierRevision": "fixture-domain-classifier-v1",
+      "domainStatus": "FIXTURE_EXPECTATION",
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "158",
+          "byteEnd": "166",
+          "qualifiedName": "RetryPanel.svelte::retryNow",
+          "symbolVersionId": "fixture:symbol-version:svelte-retry-now",
+          "stableSymbolId": "fixture:stable-symbol:retry-now",
+          "syntaxKind": "function_declaration",
+          "fixtureOnly": true,
+          "evidenceSpan": {
+            "byteStart": 158,
+            "byteEnd": 166
+          }
+        },
+        {
+          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "240",
+          "byteEnd": "251",
+          "qualifiedName": "RetryPanel.svelte::retryButton",
+          "symbolVersionId": "fixture:symbol-version:svelte-retry-button",
+          "stableSymbolId": "fixture:stable-symbol:retry-button",
+          "syntaxKind": "snippet_declaration",
+          "fixtureOnly": true,
+          "evidenceSpan": {
+            "byteStart": 240,
+            "byteEnd": 251
+          }
+        }
+      ],
+      "entities": [
+        {
+          "needle": "retryFailedJob",
+          "occurrence": 1,
+          "entityId": "fixture:entity:retry-failed-job-call",
+          "entityKind": "CALLABLE_MENTION",
+          "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "evidenceSpan": {
+            "byteStart": 189,
+            "byteEnd": 203
+          },
+          "fixtureOnly": true
+        },
+        {
+          "needle": "$state",
+          "entityId": "fixture:entity:svelte-state-rune",
+          "entityKind": "FRAMEWORK_RUNE_MENTION",
+          "symbolVersionRef": null,
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "evidenceSpan": {
+            "byteStart": 92,
+            "byteEnd": 98
+          },
+          "fixtureOnly": true
+        }
+      ]
+    },
+    {
+      "path": "typescript/jobs.ts",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+      "language": "typescript",
+      "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+      "contentBytes": 85,
+      "contentSha256": "5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "packetKey": "fixture:packet:typescript/jobs.ts",
+      "expectedDomain": "backend",
+      "classifierRevision": "fixture-domain-classifier-v1",
+      "domainStatus": "FIXTURE_EXPECTATION",
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:typescript/jobs.ts",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "16",
+          "byteEnd": "30",
+          "qualifiedName": "jobs.ts::retryFailedJob",
+          "symbolVersionId": "fixture:symbol-version:typescript-retry-failed-job",
+          "stableSymbolId": "fixture:stable-symbol:retry-failed-job",
+          "syntaxKind": "function_declaration",
+          "fixtureOnly": true,
+          "evidenceSpan": {
+            "byteStart": 16,
+            "byteEnd": 30
+          }
+        }
+      ],
+      "entities": [
+        {
+          "needle": "retryFailedJob",
+          "entityId": "fixture:entity:retry-failed-job-typescript",
+          "entityKind": "CALLABLE_MENTION",
+          "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "evidenceSpan": {
+            "byteStart": 16,
+            "byteEnd": 30
+          },
+          "fixtureOnly": true
+        }
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "needle": "retry_failed_job",
+      "entityId": "fixture:entity:retry-failed-job-python",
+      "entityKind": "CALLABLE_MENTION",
+      "symbolVersionRef": "fixture:symbol-version:python-retry-failed-job",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+      "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "evidenceSpan": {
+        "byteStart": 4,
+        "byteEnd": 20
+      },
+      "fixtureOnly": true
+    },
+    {
+      "needle": "retryFailedJob",
+      "occurrence": 1,
+      "entityId": "fixture:entity:retry-failed-job-call",
+      "entityKind": "CALLABLE_MENTION",
+      "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+      "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "evidenceSpan": {
+        "byteStart": 189,
+        "byteEnd": 203
+      },
+      "fixtureOnly": true
+    },
+    {
+      "needle": "$state",
+      "entityId": "fixture:entity:svelte-state-rune",
+      "entityKind": "FRAMEWORK_RUNE_MENTION",
+      "symbolVersionRef": null,
+      "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+      "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "evidenceSpan": {
+        "byteStart": 92,
+        "byteEnd": 98
+      },
+      "fixtureOnly": true
+    },
+    {
+      "needle": "retryFailedJob",
+      "entityId": "fixture:entity:retry-failed-job-typescript",
+      "entityKind": "CALLABLE_MENTION",
+      "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+      "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "evidenceSpan": {
+        "byteStart": 16,
+        "byteEnd": 30
+      },
+      "fixtureOnly": true
+    }
+  ],
+  "conceptLinks": [
+    {
+      "entityId": "fixture:entity:retry-failed-job-python",
+      "conceptId": "ATLASLANG:python",
+      "candidateCurie": "ATLASLANG:python",
+      "resolutionState": "FIXTURE_RESOLVED",
+      "mappingBasis": "FIXTURE_AUTHORED_LANGUAGE_CONTEXT",
+      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "mappingAuthority": "FIXTURE_ONLY",
+      "canonicalAuthority": false,
+      "fixtureOnly": true
+    },
+    {
+      "entityId": "fixture:entity:svelte-state-rune",
+      "conceptId": null,
+      "candidateCurie": null,
+      "resolutionState": "UNRESOLVED",
+      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "mappingAuthority": "FIXTURE_ONLY",
+      "canonicalAuthority": false,
+      "fixtureOnly": true
+    },
+    {
+      "entityId": "fixture:entity:retry-failed-job-typescript",
+      "conceptId": null,
+      "candidateCurie": null,
+      "resolutionState": "UNRESOLVED",
+      "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+      "mappingAuthority": "FIXTURE_ONLY",
+      "canonicalAuthority": false,
+      "fixtureOnly": true
+    }
+  ],
+  "relations": [
+    {
+      "relationId": "fixture:relation:svelte-retry-to-policy",
+      "predicate": "CALLS",
+      "participants": [
+        {
+          "entityId": "fixture:entity:svelte-state-rune",
+          "role": "TRIGGER_CONTEXT"
+        },
+        {
+          "entityId": "fixture:entity:retry-failed-job-call",
+          "role": "CALL_SITE"
+        },
+        {
+          "entityId": "fixture:entity:retry-failed-job-typescript",
+          "role": "DECLARATION"
+        }
+      ],
+      "lifecycle": "PROPOSED",
+      "evidenceState": "GATED",
+      "evidenceFiles": [
+        "svelte/RetryPanel.svelte",
+        "typescript/jobs.ts"
+      ],
+      "fixtureOnly": true,
+      "canonicalAuthority": false
+    }
+  ],
+  "featureContract": {
+    "semanticRepresentationId": "semantic_768_eg2_trt_rtx_v1",
+    "semanticScore": null,
+    "semanticAvailable": false,
+    "lexicalScore": null,
+    "lexicalAvailable": false,
+    "graphScores": null,
+    "graphAvailable": false,
+    "fixtureValuesAreTrainingLabels": false,
+    "semanticMask": 0,
+    "lexicalMask": 0,
+    "graphMask": 0,
+    "fixtureOnly": true
+  },
+  "symbolCrosswalkInputs": [
+    {
+      "packetKey": "fixture:packet:python/retry_policy.py",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+      "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "observations": [
+        {
+          "observation": {
+            "observation_id": "fixture:ast-observation:python/retry_policy.py:0",
+            "source_ref": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+            "source_revision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+            "canonical_authority": false,
+            "byte_start": 4,
+            "byte_end": 20,
+            "captures": {
+              "name": "retry_failed_job",
+              "syntax_kind": "function_definition"
+            },
+            "fixture_only": true
+          }
+        }
+      ],
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:python/retry_policy.py",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "4",
+          "byteEnd": "20",
+          "qualifiedName": "retry_policy::retry_failed_job",
+          "symbolVersionId": "fixture:symbol-version:python-retry-failed-job",
+          "stableSymbolId": "fixture:stable-symbol:retry-failed-job",
+          "fixtureOnly": true
+        }
+      ]
+    },
+    {
+      "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+      "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "observations": [
+        {
+          "observation": {
+            "observation_id": "fixture:ast-observation:svelte/RetryPanel.svelte:0",
+            "source_ref": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+            "source_revision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+            "canonical_authority": false,
+            "byte_start": 158,
+            "byte_end": 166,
+            "captures": {
+              "name": "retryNow",
+              "syntax_kind": "function_declaration"
+            },
+            "fixture_only": true
+          }
+        },
+        {
+          "observation": {
+            "observation_id": "fixture:ast-observation:svelte/RetryPanel.svelte:1",
+            "source_ref": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+            "source_revision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+            "canonical_authority": false,
+            "byte_start": 240,
+            "byte_end": 251,
+            "captures": {
+              "name": "retryButton",
+              "syntax_kind": "snippet_declaration"
+            },
+            "fixture_only": true
+          }
+        }
+      ],
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "158",
+          "byteEnd": "166",
+          "qualifiedName": "RetryPanel.svelte::retryNow",
+          "symbolVersionId": "fixture:symbol-version:svelte-retry-now",
+          "stableSymbolId": "fixture:stable-symbol:retry-now",
+          "fixtureOnly": true
+        },
+        {
+          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "240",
+          "byteEnd": "251",
+          "qualifiedName": "RetryPanel.svelte::retryButton",
+          "symbolVersionId": "fixture:symbol-version:svelte-retry-button",
+          "stableSymbolId": "fixture:stable-symbol:retry-button",
+          "fixtureOnly": true
+        }
+      ]
+    },
+    {
+      "packetKey": "fixture:packet:typescript/jobs.ts",
+      "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+      "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+      "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+      "observations": [
+        {
+          "observation": {
+            "observation_id": "fixture:ast-observation:typescript/jobs.ts:0",
+            "source_ref": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+            "source_revision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+            "canonical_authority": false,
+            "byte_start": 16,
+            "byte_end": 30,
+            "captures": {
+              "name": "retryFailedJob",
+              "syntax_kind": "function_declaration"
+            },
+            "fixture_only": true
+          }
+        }
+      ],
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:typescript/jobs.ts",
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "registryStatus": "active",
+          "byteStart": "16",
+          "byteEnd": "30",
+          "qualifiedName": "jobs.ts::retryFailedJob",
+          "symbolVersionId": "fixture:symbol-version:typescript-retry-failed-job",
+          "stableSymbolId": "fixture:stable-symbol:retry-failed-job",
+          "fixtureOnly": true
+        }
+      ]
+    }
+  ],
+  "conceptMappingEvidence": [
+    {
+      "entityId": "fixture:entity:retry-failed-job-python",
+      "conceptId": "ATLASLANG:python",
+      "candidateCurie": "ATLASLANG:python",
+      "resolutionState": "FIXTURE_RESOLVED",
+      "exactTermPresentInPinnedOntology": true,
+      "mappingAuthority": "FIXTURE_ONLY",
+      "canonicalAuthority": false
+    },
+    {
+      "entityId": "fixture:entity:svelte-state-rune",
+      "conceptId": null,
+      "candidateCurie": null,
+      "resolutionState": "UNRESOLVED",
+      "exactTermPresentInPinnedOntology": null,
+      "mappingAuthority": "FIXTURE_ONLY",
+      "canonicalAuthority": false
+    },
+    {
+      "entityId": "fixture:entity:retry-failed-job-typescript",
+      "conceptId": null,
+      "candidateCurie": null,
+      "resolutionState": "UNRESOLVED",
+      "exactTermPresentInPinnedOntology": null,
+      "mappingAuthority": "FIXTURE_ONLY",
+      "canonicalAuthority": false
+    }
+  ],
+  "counts": {
+    "files": 3,
+    "symbols": 4,
+    "entities": 4,
+    "conceptsFixtureMapped": 1,
+    "conceptsUnresolved": 2,
+    "relationsArity3Plus": 1
+  }
+}

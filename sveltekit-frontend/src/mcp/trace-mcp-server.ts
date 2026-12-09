@@ -85,7 +85,6 @@ import { buildAcpErrorFixProposalWithReceiptV1 } from '../lib/server/atlas/opens
 import { EngramMemoryBridge } from './memory-bridge.js';
 import type { LangGraphBridge } from './langgraph-bridge.js';
 import { extractKeywordsFromState } from './langgraph-bridge.js';
-import { fastJsonExtractPointer } from '../lib/server/gpu/n-api-primitives.js';
 
 process.on('uncaughtException', (err) => {
   console.error('[mcp] UNCAUGHT EXCEPTION:', err);
@@ -508,18 +507,16 @@ async function pumpServiceWorkers(): Promise<void> {
           });
         } else if (job.kind === 'context.build_ace_packet') {
           const sourceRef = typeof payload.sourceRef === 'string' ? payload.sourceRef : undefined;
-          const markdown = typeof payload.markdown === 'string' ? payload.markdown : undefined;
           const query = typeof payload.query === 'string' ? payload.query : undefined;
           const featureId = typeof payload.featureId === 'string' ? payload.featureId : undefined;
           const forceRefresh = Boolean(payload.forceRefresh);
 
-          if (!sourceRef && !markdown) {
-            throw new Error('sourceRef or markdown is required');
+          if (!sourceRef?.trim()) {
+            throw new Error('WORKSPACE_SOURCE_REF_REQUIRED');
           }
 
           result = await buildAcePacketFromSource({
-            sourceRef,
-            markdown,
+            sourceRef: sourceRef.trim(),
             query,
             featureId,
             forceRefresh,
@@ -650,6 +647,124 @@ if (LANGGRAPH_ENABLED) {
 // Initialize DispatcherMiddleware with all required dependencies
 // Pass langgraphBridge (may be null) and LANGGRAPH_ENABLED flag
 const dispatcherMiddleware = new DispatcherMiddleware(pool, engramBridge, langgraphBridge, LANGGRAPH_ENABLED);
+
+type ToolHandler = (args: Record<string, unknown>, extra?: unknown) => Promise<unknown>;
+const toolRegistry = new Map<string, ToolHandler>();
+
+// Several handlers in this file return a bare object (e.g. `{ status: 'success', workstation }`)
+// instead of the MCP SDK's required `{ content: [{ type: 'text', text }] }` tool-result shape.
+// The SDK can't serialize a non-conforming return value into a content block, so those calls
+// complete with no visible output at all — not an error, just silently empty. Normalize every
+// handler's return value here rather than fixing each of the 17+ call sites individually.
+function normalizeToolResult(result: unknown): { content: Array<{ type: 'text'; text: string }>; isError?: boolean } {
+  if (
+    result &&
+    typeof result === 'object' &&
+    Array.isArray((result as { content?: unknown }).content)
+  ) {
+    return result as { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
+  }
+  return {
+    content: [
+      {
+        type: 'text',
+        text: typeof result === 'string' ? result : JSON.stringify(result, null, 2),
+      },
+    ],
+  };
+}
+
+// Monkey-patch both registerTool and tool so they populate the batch_call registry
+// AND record tool invocations to Engram memory (PostgreSQL + BM25/HNSW)
+const _origRegister = server.registerTool.bind(server);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(server as any).registerTool = (name: string, options: any, handler: any) => {
+  const wrappedHandler = async (args: any, extra: any) => {
+    const startTime = Date.now();
+    try {
+      console.log(`[mcp] DISPATCH tool: ${name}`);
+      const result = await handler(args, extra);
+
+      // Record successful tool invocation to Engram memory (fire-and-forget)
+      const inputHash = EngramMemoryBridge.hashInput(args);
+      const outputSummary =
+        typeof result === 'string'
+          ? result.slice(0, 500)
+          : typeof result === 'object'
+            ? JSON.stringify(result).slice(0, 500)
+            : String(result).slice(0, 500);
+
+      engramBridge
+        .recordObservation({
+          agent_name: 'gemma4-opencode',
+          tool_name: name,
+          input_hash: inputHash,
+          output_summary: outputSummary,
+          decision_context: {
+            args_keys: Object.keys(args),
+            result_type: typeof result,
+            observation_confidence: 'UNASSESSED',
+            outcome_basis: 'HANDLER_RETURNED_NOT_INDEPENDENTLY_VERIFIED',
+          },
+          bm25_tags: [name.split('.')[0], name.split('.')[1]].filter(Boolean),
+        })
+        .catch((err) => console.warn(`[mcp] Engram record failed for ${name}:`, err));
+
+      return normalizeToolResult(result);
+    } catch (err) {
+      console.error(`[mcp] ERROR in tool ${name}:`, err);
+
+      // Record failed tool invocation to Engram memory (fire-and-forget)
+      const errorMsg = err instanceof Error ? err.message : String(err);
+      engramBridge
+        .recordObservation({
+          agent_name: 'gemma4-opencode',
+          tool_name: name,
+          input_hash: EngramMemoryBridge.hashInput(args),
+          output_summary: `ERROR: ${errorMsg.slice(0, 200)}`,
+          decision_context: {
+            args_keys: Object.keys(args),
+            error: errorMsg.slice(0, 100),
+            elapsed_ms: Date.now() - startTime,
+            observation_confidence: 'UNASSESSED',
+            outcome_basis: 'HANDLER_THROWN_NOT_INDEPENDENTLY_VERIFIED',
+          },
+          bm25_tags: [name.split('.')[0], name.split('.')[1], 'error'].filter(Boolean),
+        })
+        .catch((err2) => console.warn(`[mcp] Engram record failed for ${name} (error path):`, err2));
+
+      throw err;
+    }
+  };
+  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+  try {
+    return _origRegister(name, options, wrappedHandler);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes('already registered')) return undefined;
+    throw err;
+  }
+};
+
+const _origTool = server.tool.bind(server);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+(server as any).tool = (name: string, ...rest: any[]) => {
+  const handler = rest[rest.length - 1];
+  const wrappedHandler = async (args: any, extra: any) => {
+    try {
+      console.log(`[mcp] DISPATCH tool (legacy): ${name}`);
+      return await handler(args, extra);
+    } catch (err) {
+      console.error(`[mcp] ERROR in tool ${name} (legacy):`, err);
+      throw err;
+    }
+  };
+  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+  const newRest = [...rest];
+  newRest[newRest.length - 1] = wrappedHandler;
+  return (_origTool as any)(name, ...newRest);
+};
+
 
 // Register core tools with dispatcher middleware
 registerNewTools(server, { rerankUrl: RERANK_URL, pgPool: pool }, dispatcherMiddleware, ENABLE_LEGACY_ALIASES);
@@ -1167,118 +1282,6 @@ async function sveltePost(path: string, body: unknown) {
   });
   return res.json();
 }
-
-type ToolHandler = (args: Record<string, unknown>) => Promise<unknown>;
-const toolRegistry = new Map<string, ToolHandler>();
-
-// Several handlers in this file return a bare object (e.g. `{ status: 'success', workstation }`)
-// instead of the MCP SDK's required `{ content: [{ type: 'text', text }] }` tool-result shape.
-// The SDK can't serialize a non-conforming return value into a content block, so those calls
-// complete with no visible output at all — not an error, just silently empty. Normalize every
-// handler's return value here rather than fixing each of the 17+ call sites individually.
-function normalizeToolResult(result: unknown): { content: Array<{ type: 'text'; text: string }>; isError?: boolean } {
-  if (
-    result &&
-    typeof result === 'object' &&
-    Array.isArray((result as { content?: unknown }).content)
-  ) {
-    return result as { content: Array<{ type: 'text'; text: string }>; isError?: boolean };
-  }
-  return {
-    content: [
-      {
-        type: 'text',
-        text: typeof result === 'string' ? result : JSON.stringify(result, null, 2),
-      },
-    ],
-  };
-}
-
-// Monkey-patch both registerTool and tool so they populate the batch_call registry
-// AND record tool invocations to Engram memory (PostgreSQL + BM25/HNSW)
-const _origRegister = server.registerTool.bind(server);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(server as any).registerTool = (name: string, options: any, handler: any) => {
-  const wrappedHandler = async (args: any, extra: any) => {
-    const startTime = Date.now();
-    try {
-      console.log(`[mcp] DISPATCH tool: ${name}`);
-      const result = await handler(args, extra);
-
-      // Record successful tool invocation to Engram memory (fire-and-forget)
-      const inputHash = EngramMemoryBridge.hashInput(args);
-      const outputSummary =
-        typeof result === 'string'
-          ? result.slice(0, 500)
-          : typeof result === 'object'
-            ? JSON.stringify(result).slice(0, 500)
-            : String(result).slice(0, 500);
-
-      engramBridge
-        .recordObservation({
-          agent_name: 'gemma4-opencode',
-          tool_name: name,
-          input_hash: inputHash,
-          output_summary: outputSummary,
-          decision_context: { args_keys: Object.keys(args), result_type: typeof result },
-          confidence: 0.9,
-          bm25_tags: [name.split('.')[0], name.split('.')[1]].filter(Boolean),
-        })
-        .catch((err) => console.warn(`[mcp] Engram record failed for ${name}:`, err));
-
-      return normalizeToolResult(result);
-    } catch (err) {
-      console.error(`[mcp] ERROR in tool ${name}:`, err);
-
-      // Record failed tool invocation to Engram memory (fire-and-forget)
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      engramBridge
-        .recordObservation({
-          agent_name: 'gemma4-opencode',
-          tool_name: name,
-          input_hash: EngramMemoryBridge.hashInput(args),
-          output_summary: `ERROR: ${errorMsg.slice(0, 200)}`,
-          decision_context: {
-            args_keys: Object.keys(args),
-            error: errorMsg.slice(0, 100),
-            elapsed_ms: Date.now() - startTime,
-          },
-          confidence: 0.3,
-          bm25_tags: [name.split('.')[0], name.split('.')[1], 'error'].filter(Boolean),
-        })
-        .catch((err2) => console.warn(`[mcp] Engram record failed for ${name} (error path):`, err2));
-
-      throw err;
-    }
-  };
-  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
-  try {
-    return _origRegister(name, options, wrappedHandler);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message.includes('already registered')) return undefined;
-    throw err;
-  }
-};
-
-const _origTool = server.tool.bind(server);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(server as any).tool = (name: string, ...rest: any[]) => {
-  const handler = rest[rest.length - 1];
-  const wrappedHandler = async (args: any, extra: any) => {
-    try {
-      console.log(`[mcp] DISPATCH tool (legacy): ${name}`);
-      return await handler(args, extra);
-    } catch (err) {
-      console.error(`[mcp] ERROR in tool ${name} (legacy):`, err);
-      throw err;
-    }
-  };
-  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
-  const newRest = [...rest];
-  newRest[newRest.length - 1] = wrappedHandler;
-  return (_origTool as any)(name, ...newRest);
-};
 
 server.registerTool(
   'file.read_window',
@@ -6566,8 +6569,13 @@ const BATCH_DENYLIST = new Set([
   'llama_server.unload',
   'llama_server.switch',
 ]);
+// Batch dispatch is opt-in. Only tools with reviewed read-only owners and
+// bounded database work are eligible; every other tool stays direct-call only.
+const BATCH_READ_ONLY_ALLOWLIST = new Set([
+  'db.schema_overview',
+  'db.table_inspect',
+]);
 const BATCH_MAX_CALLS = 8;
-const BATCH_TIMEOUT_MS = 30_000;
 
 server.registerTool(
   'tools.batch_call',
@@ -6587,28 +6595,24 @@ server.registerTool(
         .min(1)
         .max(BATCH_MAX_CALLS)
         .describe(`Up to ${BATCH_MAX_CALLS} tool calls dispatched in parallel`),
-      timeoutMs: z
-        .number()
-        .int()
-        .min(1_000)
-        .max(120_000)
-        .default(BATCH_TIMEOUT_MS)
-        .optional()
-        .describe('Per-call timeout (ms)'),
     }),
   },
-  async ({ calls, timeoutMs = BATCH_TIMEOUT_MS }) => {
+  async ({ calls }, extra) => {
     const start = Date.now();
     const results = await Promise.allSettled(
       calls.map(async (call) => {
         const callStart = Date.now();
-        if (BATCH_DENYLIST.has(call.name)) {
+        if (!BATCH_READ_ONLY_ALLOWLIST.has(call.name) || BATCH_DENYLIST.has(call.name)) {
           return {
             name: call.name,
             status: 'denied' as const,
-            error: 'tool not allowed in batch (operator-gated or recursive)',
+            error: 'tool not in the reviewed read-only batch allowlist',
             ms: 0,
           };
+        }
+        const requestSignal = (extra as { signal?: AbortSignal } | undefined)?.signal;
+        if (requestSignal?.aborted) {
+          return { name: call.name, status: 'cancelled' as const, error: 'batch request cancelled before dispatch', ms: 0 };
         }
         const handler = toolRegistry.get(call.name);
         if (!handler) {
@@ -6620,15 +6624,10 @@ server.registerTool(
           };
         }
         try {
-          const result = await Promise.race([
-            handler(call.arguments ?? {}),
-            new Promise((_, reject) =>
-              setTimeout(
-                () => reject(new Error(`batch_call timeout after ${timeoutMs}ms`)),
-                timeoutMs
-              )
-            ),
-          ]);
+          // Do not race a timeout against uncancellable work. The two admitted
+          // handlers use their own bounded read-only SQL contract; forward the
+          // MCP request context so cancellation-aware handlers can observe it.
+          const result = await handler(call.arguments ?? {}, extra);
           return { name: call.name, status: 'ok' as const, result, ms: Date.now() - callStart };
         } catch (err) {
           return {
@@ -9161,17 +9160,20 @@ const nodeServer = http.createServer(async (req, res) => {
     const rawBody = Buffer.concat(chunks).toString('utf8');
     if (rawBody.trim().length > 0) {
       try {
-        const extractedMethod = fastJsonExtractPointer<unknown>(rawBody, '/method');
+        // Single parse: the native pointer extractor is not exported by the loaded addon
+        // (tensorrt_bridge.node), so the old pointer-then-parse path parsed the body twice.
+        parsedBody = JSON.parse(rawBody);
+        const body = parsedBody as { method?: unknown; params?: { name?: unknown } } | null;
+        const extractedMethod = body && typeof body === 'object' ? body.method : undefined;
         if (typeof extractedMethod === 'string' && extractedMethod.length > 0) {
           rpcMethod = extractedMethod;
           if (rpcMethod === 'tools/call') {
-            const extractedTool = fastJsonExtractPointer<unknown>(rawBody, '/params/name');
+            const extractedTool = body?.params?.name;
             if (typeof extractedTool === 'string' && extractedTool.length > 0) {
               toolName = extractedTool;
             }
           }
         }
-        parsedBody = JSON.parse(rawBody);
       } catch {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error: Invalid JSON' }, id: null }));
@@ -11395,12 +11397,11 @@ server.registerTool(
   'context.build_ace_packet',
   {
     description:
-      'Build and persist a bounded ACE packet from a sourceRef or markdown content. ' +
+      'Build a bounded ACE candidate packet from a workspace sourceRef. This packet is not canonical evidence; ' +
       'Reads a local file when sourceRef resolves, enriches with variance recovery, writes to Redis ACE packet store, ' +
-      'and returns only compact packet metadata for injection-safe reuse.',
+      'and returns compact metadata. Model use still requires canonical ContextManifest admission.',
     inputSchema: z.object({
-      sourceRef: z.string().optional().describe('Workspace-relative file or doc path to packetize'),
-      markdown: z.string().optional().describe('Inline markdown content to packetize directly'),
+      sourceRef: z.string().min(1).describe('Workspace-relative source path to packetize; inline content is not accepted'),
       query: z.string().optional().describe('Optional synthesis query/title for the packet'),
       featureId: z.string().optional().describe('Optional feature identity to thread into the packet'),
       forceRefresh: z.boolean().default(false).describe('Bypass sourceRef packet cache and rebuild'),
@@ -11409,8 +11410,7 @@ server.registerTool(
   },
   async (input: Record<string, unknown>) => {
     try {
-      const sourceRef = typeof input.sourceRef === 'string' ? input.sourceRef : undefined;
-      const markdown = typeof input.markdown === 'string' ? input.markdown : undefined;
+      const sourceRef = typeof input.sourceRef === 'string' ? input.sourceRef.trim() : '';
       const query = typeof input.query === 'string' ? input.query : undefined;
       const featureId = typeof input.featureId === 'string' ? input.featureId : undefined;
       const forceRefresh = Boolean(input.forceRefresh);
@@ -11419,7 +11419,6 @@ server.registerTool(
       if (defer) {
         const job = enqueueServiceWorker('context.build_ace_packet', {
           sourceRef,
-          markdown,
           query,
           featureId,
           forceRefresh,
@@ -11433,13 +11432,12 @@ server.registerTool(
         };
       }
 
-      if (!sourceRef && !markdown) {
-        return { status: 'error', error: 'sourceRef or markdown is required' };
+      if (!sourceRef) {
+        return { status: 'error', error: 'WORKSPACE_SOURCE_REF_REQUIRED' };
       }
 
       const result = await buildAcePacketFromSource({
         sourceRef,
-        markdown,
         query,
         featureId,
         forceRefresh,

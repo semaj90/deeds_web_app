@@ -1,18 +1,21 @@
 {
   "schema": "atlas.apply-file-level-source-refs-content-reconciled.v1",
-  "generatedAt": "2026-09-13T03:52:07.124Z",
+  "generatedAt": "2026-12-08T18:55:36.697Z",
   "apply": true,
-  "admittedWorkspaceRevision": "sha256:322ed1a6f8ffc52576314fde9a33afd1faba015c3fc8cd60609052c5ca2dfbaf",
-  "ownerRunWorkspaceRevision": "sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb",
-  "admittedRootSources": 24205,
+  "reconcileStale": true,
+  "admittedWorkspaceRevision": "sha256:29193becf368f3853a8ebb4588b1f45e4d696df54a7868b731d0d29875df4af6",
+  "ownerRunWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+  "admittedRootSources": 32172,
   "counts": {
-    "notInGraph": 460,
-    "contentMismatch": 376,
-    "alreadyPresent": 117,
-    "candidateInserts": 23252
+    "notInGraph": 0,
+    "contentMismatch": 0,
+    "alreadyPresent": 21170,
+    "candidateInserts": 7857,
+    "staleUpdates": 3145
   },
   "committed": true,
-  "insertedCount": 23252,
-  "readbackCount": 23252,
+  "insertedCount": 7857,
+  "updatedCount": 3145,
+  "readbackCount": 11002,
   "status": "FILE_LEVEL_SOURCE_REFS_INSERT_AND_READBACK_PROVEN"
 }

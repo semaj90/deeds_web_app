@@ -1,0 +1,89 @@
+{
+  "schema": "atlas.symbol-domain-fixture-definition.v1",
+  "corpusId": "atlas-symbol-domain-fixture-v1",
+  "fixtureOnly": true,
+  "canonicalAuthority": false,
+  "productionAdmission": false,
+  "trainingEligible": false,
+  "classifierRevision": "fixture-domain-classifier-v1",
+  "ontologySourcePath": ".okf/ontologies/atlas-domain-and-language-terms-v1.obo",
+  "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+  "parserRevisions": {
+    "svelteCompiler": "svelte@5.53.3",
+    "treeSitterRuntime": "tree-sitter@0.25.1",
+    "treeSitterTypeScript": "tree-sitter-typescript@0.23.2",
+    "treeSitterPython": "tree-sitter-python@0.25.0",
+    "astGrep": "@ast-grep/napi@0.45.3",
+    "tsMorph": "ts-morph@27.0.2"
+  },
+  "files": [
+    {
+      "path": "python/retry_policy.py",
+      "language": "python",
+      "expectedDomain": "backend",
+      "symbols": [
+        { "needle": "retry_failed_job", "symbolVersionId": "fixture:symbol-version:python-retry-failed-job", "stableSymbolId": "fixture:stable-symbol:retry-failed-job", "qualifiedName": "retry_policy::retry_failed_job", "syntaxKind": "function_definition" }
+      ],
+      "entities": [
+        { "needle": "retry_failed_job", "entityId": "fixture:entity:retry-failed-job-python", "entityKind": "CALLABLE_MENTION", "symbolVersionRef": "fixture:symbol-version:python-retry-failed-job" }
+      ],
+      "conceptLinks": [
+        { "entityId": "fixture:entity:retry-failed-job-python", "conceptId": "ATLASLANG:python", "candidateCurie": "ATLASLANG:python", "resolutionState": "FIXTURE_RESOLVED", "mappingBasis": "FIXTURE_AUTHORED_LANGUAGE_CONTEXT" }
+      ]
+    },
+    {
+      "path": "svelte/RetryPanel.svelte",
+      "language": "svelte",
+      "expectedDomain": "frontend",
+      "symbols": [
+        { "needle": "retryNow", "symbolVersionId": "fixture:symbol-version:svelte-retry-now", "stableSymbolId": "fixture:stable-symbol:retry-now", "qualifiedName": "RetryPanel.svelte::retryNow", "syntaxKind": "function_declaration" },
+        { "needle": "retryButton", "symbolVersionId": "fixture:symbol-version:svelte-retry-button", "stableSymbolId": "fixture:stable-symbol:retry-button", "qualifiedName": "RetryPanel.svelte::retryButton", "syntaxKind": "snippet_declaration" }
+      ],
+      "entities": [
+        { "needle": "retryFailedJob", "occurrence": 1, "entityId": "fixture:entity:retry-failed-job-call", "entityKind": "CALLABLE_MENTION", "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job" },
+        { "needle": "$state", "entityId": "fixture:entity:svelte-state-rune", "entityKind": "FRAMEWORK_RUNE_MENTION", "symbolVersionRef": null }
+      ],
+      "conceptLinks": [
+        { "entityId": "fixture:entity:svelte-state-rune", "conceptId": null, "candidateCurie": null, "resolutionState": "UNRESOLVED" }
+      ]
+    },
+    {
+      "path": "typescript/jobs.ts",
+      "language": "typescript",
+      "expectedDomain": "backend",
+      "symbols": [
+        { "needle": "retryFailedJob", "symbolVersionId": "fixture:symbol-version:typescript-retry-failed-job", "stableSymbolId": "fixture:stable-symbol:retry-failed-job", "qualifiedName": "jobs.ts::retryFailedJob", "syntaxKind": "function_declaration" }
+      ],
+      "entities": [
+        { "needle": "retryFailedJob", "entityId": "fixture:entity:retry-failed-job-typescript", "entityKind": "CALLABLE_MENTION", "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job" }
+      ],
+      "conceptLinks": [
+        { "entityId": "fixture:entity:retry-failed-job-typescript", "conceptId": null, "candidateCurie": null, "resolutionState": "UNRESOLVED" }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "relationId": "fixture:relation:svelte-retry-to-policy",
+      "predicate": "CALLS",
+      "participants": [
+        { "entityId": "fixture:entity:svelte-state-rune", "role": "TRIGGER_CONTEXT" },
+        { "entityId": "fixture:entity:retry-failed-job-call", "role": "CALL_SITE" },
+        { "entityId": "fixture:entity:retry-failed-job-typescript", "role": "DECLARATION" }
+      ],
+      "lifecycle": "PROPOSED",
+      "evidenceState": "GATED",
+      "evidenceFiles": ["svelte/RetryPanel.svelte", "typescript/jobs.ts"]
+    }
+  ],
+  "featureContract": {
+    "semanticRepresentationId": "semantic_768_eg2_trt_rtx_v1",
+    "semanticScore": null,
+    "semanticAvailable": false,
+    "lexicalScore": null,
+    "lexicalAvailable": false,
+    "graphScores": null,
+    "graphAvailable": false,
+    "fixtureValuesAreTrainingLabels": false
+  }
+}
