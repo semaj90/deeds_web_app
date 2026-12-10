@@ -806,3 +806,13 @@ Scope: Align speculative decoding launchers and OpenSpec tasks to prevent runtim
   Validate `openspec validate parent-atlas-kv-cache-adaptation-research --strict` and produce execution receipt.
   Status: APPLY_PROVEN (passed strict validation, verified with scripts/launch-turboquant.ps1 Gate 2).
 
+### H.1 Live state and next gates (2026-12-10, read-only)
+
+- Live `:8090`: `C:\Users\james\Desktop\llama-server-cuda\llama-server.exe` stock build `8757 (a29e4c0b7)`, model `gemma4-legal-iq4xs-direct.gguf` (LoRA-merged legal), `/v1/models` meta `n_embd=2560`, `n_params=7518069290`, ctx 65536, `-ctk q8_0 -ctv q8_0 -fa on`, no draft model, slot `speculative:false`. No RotorQuant/TurboQuant/IsoQuant KV in use.
+- Correction to MTP-ALIGN-01's E2B note: the live legal target reports `n_embd=2560` (E4B-class), so the E4B assistant drafter (`n_embd=2560`) matches its width. `models/model-manifest.json` still describes it as "Gemma 4 E2B"; fix after confirming the base from the GGUF header.
+- Last MTP measurement (`.tmp/atomicbot-legal-mtp-8092.err.log`, 2026-07-03, AtomicBot build, E4B assistant f16 drafter, `n_max=6`, `p_min=0.00`): draft acceptance 0.167-0.181 over 3 short runs (138 drafted tokens), decode 58 tok/s. Sample too small; sampling settings unconfirmed. Likely cause: base-trained MTP head vs legal fine-tuned IQ4_XS target.
+- The stock `:8090` binary has no `draft-mtp`: `--spec-type` offers only `none|ngram-cache|ngram-simple|ngram-map-k|ngram-map-k4v|ngram-mod`; classic `-md/--model-draft` exists. MTP requires the AtomicBot fork.
+- [ ] MTP-BENCH-01 Run `scripts/bench-llama-spec-ngram-v1.mjs` (read-only client; fixed 8 legal/code prompts + 1 tool-call prompt, temperature 0, identical-output check, receipt under `.tmp/atlas/`). Lanes in order: target-only baseline, `ngram-simple`, `ngram-cache` (stock binary, no drafter), then AtomicBot `draft-mtp` with `n_max` 2/3/4 and `p_min` ~0.5. Pass = identical outputs and median decode speedup >= 1.3x. Needs an operator GPU window: the 8 GB card cannot hold two 7.5B servers, so lanes run one at a time with `:8090` stopped and restarted by the operator.
+- [ ] MTP-HEAD-01 Only if MTP-BENCH-01 shows no gain for every lane: distill/train an MTP head on the legal target's own outputs. Needs the merged Hugging Face checkpoint, frozen prompts, held-out evaluation and a checksummed artifact in the training-artifact registry.
+- [ ] MTP-CONTRACT-01 Before any lane replaces `:8090`: re-prove the 3-point startup contract (clean streaming, real `tool_calls`, model identity) on that exact binary and flags; operator decision to switch.
+
