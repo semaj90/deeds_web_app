@@ -115,6 +115,9 @@ class AstEvidenceResponseV2(BaseModel):
     engine_version: str
     language: str
     file_path: str
+    # Echoed caller identity for request/response correlation. This remains an
+    # observation envelope, not proof of repository or workspace admission.
+    source_ref: Optional[str] = None
     source_revision: str
     workspace_revision: Optional[str] = None
     chunks: list[AstEvidenceChunkV2]
@@ -1318,6 +1321,7 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
             engine_version=engine_version,
             language=language,
             file_path=req.file_path,
+            source_ref=req.source_ref,
             source_revision=req.source_revision,
             workspace_revision=req.workspace_revision,
             chunks=[],
@@ -1336,6 +1340,7 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
             engine_version="unknown",
             language=language,
             file_path=req.file_path,
+            source_ref=req.source_ref,
             source_revision=req.source_revision,
             workspace_revision=req.workspace_revision,
             chunks=[],
@@ -1674,6 +1679,7 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
         engine_version=response_engine_version,
         language=language,
         file_path=req.file_path,
+        source_ref=req.source_ref,
         source_revision=req.source_revision,
         workspace_revision=req.workspace_revision,
         chunks=evidence_chunks,

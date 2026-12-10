@@ -1,9 +1,11 @@
+import asyncio
 import hashlib
 import pytest
+import httpx
 
 from pydantic import ValidationError
 
-from python.miniforge_nlp_sidecar import AstChunkRequest, AstEvidenceChunk, _ast_evidence
+from python.miniforge_nlp_sidecar import AstChunkRequest, AstEvidenceChunk, _ast_evidence, app
 from python.miniforge_nlp_sidecar_v2 import _native_ast_evidence, _span_matches_original
 
 
@@ -158,6 +160,36 @@ def test_ast_evidence_does_not_invent_missing_source_binding_fields():
 
     assert result.source_ref is None
     assert result.workspace_revision is None
+
+
+def test_ast_chunk_http_response_echoes_source_ref_and_revision_bindings():
+    source = "def retry_job():\n    return True\n"
+    revision = "sha256:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
+    source_ref = "fixture://ast-response-contract/retry.py"
+    workspace_revision = "sha256:" + ("b" * 64)
+
+    async def post_ast_chunk():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+        ) as client:
+            return await client.post("/ast/chunk", json={
+                "source": source,
+                "language": "python",
+                "filePath": "retry.py",
+                "sourceRef": source_ref,
+                "sourceRevision": revision,
+                "workspaceRevision": workspace_revision,
+            })
+
+    response = asyncio.run(post_ast_chunk())
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload.get("source_ref", payload.get("sourceRef")) == source_ref
+    assert payload.get("source_revision", payload.get("sourceRevision")) == revision
+    assert payload.get("workspace_revision", payload.get("workspaceRevision")) == workspace_revision
+    assert payload["scan_completeness"] == "COMPLETE"
 
 
 def test_ast_evidence_chunk_requires_valid_upstream_chunk_id():

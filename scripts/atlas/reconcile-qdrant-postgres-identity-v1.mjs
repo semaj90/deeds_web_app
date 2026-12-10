@@ -9,7 +9,7 @@
  * UNRESOLVED; a point ID match alone is never promoted to current.
  *
  * Usage:
- *   node scripts/atlas/reconcile-qdrant-postgres-identity-v1.mjs --report docs/reports/<unique>.json
+ *   node scripts/atlas/reconcile-qdrant-postgres-identity-v1.mjs --collection=<name> --report docs/reports/<unique>.json
  */
 
 import pg from 'pg';
@@ -37,7 +37,11 @@ if (typeof reportArg !== 'string' || reportArg.length === 0) {
 }
 
 const qdrantUrl = process.env.QDRANT_URL || 'http://127.0.0.1:6333';
-const collection = process.env.ATLAS_QDRANT_COLLECTION || 'codebase_chunks_768';
+const collectionArg = args.get('collection');
+const collection = typeof collectionArg === 'string'
+  ? collectionArg
+  : process.env.ATLAS_QDRANT_COLLECTION || 'codebase_chunks_768';
+if (!collection.trim() || collection.includes('/')) throw new Error('INVALID_QDRANT_COLLECTION_NAME');
 const pgConfig = {
   host: process.env.DB_HOST || process.env.PGHOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || process.env.PGPORT || 5434),

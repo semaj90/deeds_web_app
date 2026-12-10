@@ -1,9 +1,9 @@
 # Go Retrieval Smoke
 
 Status: PASS
-Generated: 2026-12-07T17:16:41.409Z
+Generated: 2026-12-09T19:59:35.708Z
 
-- HTTP: READY http://127.0.0.1:8100/health (83ms)
+- HTTP: READY http://127.0.0.1:8100/health (341ms)
 - gRPC/TCP: READY 127.0.0.1:50053 (2ms)
 
 ## HTTP Health
@@ -36,11 +36,11 @@ Generated: 2026-12-07T17:16:41.409Z
   "direct_ollama_embedding_fallback": false,
   "eg2_search": {
     "collection": "codebase_chunks_eg2_768_turbo8",
-    "model_id": "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+    "model_id": "onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx",
     "ready": true,
     "reason": "READY",
     "representation": "embeddinggemma2-trt-rtx-code-retrieval-doc-v1",
-    "service_url": "http://host.docker.internal:8094"
+    "service_url": "http://host.docker.internal:18094"
   },
   "embeddingServiceUp": true,
   "pgvectorConnected": true,
@@ -64,6 +64,6 @@ Generated: 2026-12-07T17:16:41.409Z
     }
   },
   "status": "healthy",
-  "timestamp": 1796663801437
+  "timestamp": 1796846375822
 }
 ```

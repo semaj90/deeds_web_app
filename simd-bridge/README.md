@@ -87,6 +87,30 @@ node simd-bridge/cpp/test-addon.cjs
 # Expected: 38 passed, 0 failed
 ```
 
+### Verified Windows Toolchain and simdjson Exports (2026-12-09)
+
+The following is a workstation build/readback snapshot, not a claim that every
+CUDA preset or deployment uses the same toolchain:
+
+| Item | Verified value |
+|------|----------------|
+| Build generator/compiler | Visual Studio 17 2022, x64; MSVC toolset `v143`, compiler `19.42.34440.0` |
+| Visual Studio | `17.13.35828.75` |
+| Windows SDK | `10.0.20348.0` |
+| CMake | `4.0.0` |
+| C++ language mode | C++17 (`CMAKE_CXX_STANDARD=17`; generated project uses `stdcpp17`) |
+| LLVM/Clang installed | LLVM/Clang `20.1.2`, target `x86_64-pc-windows-msvc`; installed but **not** used for this build |
+| Node.js / N-API addon | Node.js `22.23.3`; existing CMake target `tensorrt_bridge.node` built with CPU fallback (CUDA, cuBLAS, cuVS, and LibTorch disabled) |
+| Vendored simdjson | `4.5.0` |
+
+The built addon exported and loaded these simdjson N-API functions:
+`simdJsonParse`, `simdJsonValidate`, `simdJsonValidateAstSpans`,
+`simdJsonExtractNumbers`, `simdJsonBackend`, and `simdJsonToCSR`.
+`simdJsonBackend()` returned `"icelake (Intel/AMD AVX512)"` on this host.
+That value is simdjson's runtime implementation diagnostic; it does not mean
+Clang was used, nor does it prove CUDA execution. The readback used the local
+CPU-fallback addon built from `simd-bridge/cpp/build-x64-fallback`.
+
 ---
 
 ## Performance (RTX 3060 Ti, CUDA 13.0)

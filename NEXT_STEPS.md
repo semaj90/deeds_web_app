@@ -113,3 +113,59 @@ Summaries: ~16,000 remaining at the script's 10-per-batch, 2-concurrent rate nee
 - Postgres is truth; Qdrant, Valkey and Neo4j are rebuildable mirrors; join by `packet_key` and `source_ref`, never `feature_id` alone.
 - No summary or embedding fabricated when a service is down; seed scripts fail closed.
 - Checklist: `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.
+
+## Mode 7 topology alignment (reviewed 2026-12-09)
+
+Checkboxes from the original plan are unchanged. The corrections below come from a read-only repo check. Nothing here is started or proven.
+
+### Premise corrections
+
+| Plan says | Repo shows | Action |
+|---|---|---|
+| Trace the existing Mode 7 producer | No topology producer. "Mode 7" hits are the SNES palette name and `src/lib/splat/mode7-uv-affine-v1.ts` (visual UV metadata, not identity) | Rename the topology work. P2's affine recipes reuse or reject `mode7-uv-affine-v1` |
+| Resolve 0021 vs 0043 | Both `drizzle/manual/0021_p1_phase_2b_topology_index.sql` and `0043_parent_atlas_plugin_core_schema.sql` create `atlas_topology_index` with `IF NOT EXISTS`. 0021 is keyed by `packet_key` with x/y/z/w coordinates. 0043 is an edge table with UUID foreign keys. `0107` alters the 0021 shape. `drizzle/` also has two `0043_*` files | Blocker for P1. Pick the 0021 shape as canonical, archive the 0043 edge definition (do not delete), and record the decision |
+| Integrate ContextManifestV2 (P6) | Exists: `src/lib/server/atlas/graph/context-manifest-v2.ts`. Also `contextual-ace-packet-v2.ts` (owner not confirmed) | Extend, don't create. Confirm which of the two is the owner |
+| Integrate FeatureRowRpcPacketV1 (P4) | Exists: `src/lib/server/atlas/transport/feature-row-rpc-packet-v1.ts` | Reuse |
+| SO(4) six-plane reference (P2) and CPU SO(4) quantization (P7) | One item. Owner: `scripts/atlas/evaluate-embedding-isoquant-so4-v1.mjs` (quaternion pair on 6,527 prefix-64 vectors). Also `python/atlas_graph_runtime/adaptive_hmm_quaternion_hilbert_v1.py` (advisory) | Merge P2 and P7 SO(4) items. Make the evaluator the owner |
+| KMeans centroid audit (P3) | Artifacts exist (`build-taxonomy-400-kmeans-*`) | Start the audit there |
+
+### Gates to add
+
+- **P1 is blocked by admission.** Source and workspace revision checks can't pass until a workspace snapshot is admitted. Operator gate.
+- **P3 is blocked by EG2 authority.** EG2 rows are not admitted. MRL slices are derived projections with no representation of their own. The 20×20 SOM is routing only and must not create identity.
+- **P5 ranking challengers** (polynomial, MLP shadow, XGBoost) need reviewed relevance labels, a held-out split grouped by source family, and calibration metrics.
+- **P5 HMM** stays `NOT_EVALUATED` until revision-bound observations exist.
+- **Promotion states.** Each challenger carries one of `PROPOSAL_ONLY`, `INDEX_ELIGIBLE`, `ACE_CANDIDATE_ADMITTED`, `GRAPH_ADMITTED`, `CACHE_WRITE_AUTHORIZED`, plus a promotion receipt.
+- **P6 cache writes** need an authorized writer, TTL, invalidation, and readback. Valkey holds bounded descriptors only: no vectors, tensors, or KV state.
+- **P7 KV evaluation** runs only on an isolated GPU lease with an idle `/slots` precheck. Nothing is persisted.
+- **P8 "enable production shadow"** requires explicit operator approval.
+- **P4 missing features** stay `null` with availability mask `m_i = 0`. Never zero-fill.
+- **P0 baseline** is tie-aware recall@10 against exact 768 cosine on the frozen 1,000-query set (pgvector HNSW reference 0.984).
+- **P8 fusion** has one owner: SearchRuntime.
+
+### Suggested order
+
+P0 schema decision and producer trace → P2 (merged SO(4)) → P1 once admission is done → P4 and P3 once EG2 authority exists → P5 with label and held-out gates → P6 → P8 shadow only with operator sign-off.
+
+### P0 result (read-only, 2026-12-09)
+
+| Item | Finding |
+|---|---|
+| Canonical shape | 0021 (`packet_key`-keyed 4D: `x_cosine`, `y_graph`, `z_som`, `w_authority`). Live table matches: 67,189 rows, `x_cosine` populated on all 67,189 |
+| 0043 edge table | Not live. No code references `source_packet_id`, `target_packet_id` or `relation_strength` under `packages/` or `sveltekit-frontend/src/` |
+| 0107 | Adds PageRank columns to the 0021 shape. Live: `pagerank_raw` populated on 0 rows |
+| Live drift | Columns not in 0021 or 0107 are present (`relation_type`, `pagerank`, `betweenness`, `eigenvector`, `nn_1..4`, `ae_distance`, `topology_version`, `cheirank_*`), from other migrations. Not yet traced |
+| Writers | `scripts/atlas/backfill-topology-index.mjs` and `packages/parent-atlas/src/pipelines/backfill-topology-index.ts`, both writing the 4D shape. Not wired in `sveltekit-frontend/package.json` |
+| Consumers | `src/lib/server/topology/pagerank-schema-audit.ts`, `python/atlas_graph_runtime/topology_4d_l1_v1.py`, `packages/atlas-orchestrator/src/steps/compute-pagerank-gds.ts` |
+| Producer for Mode 7 | None found. The 4D writer above is the only producer of this table |
+
+Proposed decision (not applied): treat 0021 as canonical. Keep the 0043 edge definition as a historical record, moved to an archive with its SHA-256, not deleted. Operator sign-off needed before the move.
+
+Open before P1: the two `0043_*` files under `drizzle/` need a numbering decision, and the undocumented live columns need tracing.
+
+### Pass 1 (topology alignment columns): rehearsed, not applied (2026-12-09)
+
+- File: `sveltekit-frontend/drizzle/manual/20261209_topology_index_pass1_additive.sql`. Adds `som_bmu_row`, `som_bmu_col`, `kmeans_cluster_id`, `kmeans_run_id`, `latent_64_vec vector(64)`, `topology_revision`, a NOT VALID bounds CHECK for the 20x20 grid, and 3 btree indexes plus one HNSW (cosine) on the vector column.
+- Rehearsal (`.tmp/review/topology-pass1-rehearsal.psql`, `ROLLBACK`): inside the transaction, 67,189 rows, 6 new columns, 4 new indexes. After rollback: 0 new columns, 67,189 rows.
+- **APPLIED 2026-12-09** after explicit approval. Read back: 67,189 rows unchanged, 6 columns present, 0 populated, bounds CHECK `convalidated=false` (NOT VALID), 4 indexes present (`idx_topo_som_bmu`, `idx_topo_kmeans_run`, `idx_topo_revision`, `idx_topo_latent64_hnsw`).
+- Pass 2 (populate from KMeans, SOM and AE artifacts) is NOT started. Blocked on: no canonical AE checkpoint; no workspace admission binding KMeans/SOM assignments; PageRank parity not run.

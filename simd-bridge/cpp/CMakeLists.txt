@@ -373,14 +373,20 @@ set(ADDON_SOURCES
   tree_ensemble.cc
   manifold_interpolate.cc
   nes_lut_avx2.cc
+  nes_lut_filter_avx2.cpp
+  mrl_prefix_renorm_avx2.cpp
   rotate4d_avx512.cc
 )
 
 if(MSVC)
   set_source_files_properties(nes_lut_avx2.cc PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+  set_source_files_properties(nes_lut_filter_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+  set_source_files_properties(mrl_prefix_renorm_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
   set_source_files_properties(rotate4d_avx512.cc PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
 else()
   set_source_files_properties(nes_lut_avx2.cc PROPERTIES COMPILE_OPTIONS "-mavx2")
+  set_source_files_properties(nes_lut_filter_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
+  set_source_files_properties(mrl_prefix_renorm_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
   set_source_files_properties(rotate4d_avx512.cc PROPERTIES COMPILE_OPTIONS "-mavx512f")
 endif()
 

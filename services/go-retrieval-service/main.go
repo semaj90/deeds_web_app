@@ -3529,6 +3529,7 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		   AND b.source_revision = l.source_revision
 		   AND b.workspace_revision = c.workspace_revision
 		  WHERE l.chunk_row_id = c.id
+		    AND l.revision_status = 'PROVEN'
 		) lineage ON TRUE
 		WHERE c.search_vector @@ websearch_to_tsquery('english', $1)
 		ORDER BY score DESC, c.indexed_at DESC NULLS LAST

@@ -43,7 +43,7 @@ dependencies:
   - cpython=3.14.6
   - cuda-bindings=13.3.1
   - cuda-cccl_linux-64=13.3.3.4.1
-  - cuda-core=0.7.0
+  - cuda-core=1.0.1
   - cuda-crt-dev_linux-64=13.3.73
   - cuda-crt-tools=13.3.73
   - cuda-cudart=13.3.29
@@ -220,8 +220,8 @@ dependencies:
   - psutil=7.2.2
   - pthread-stubs=0.4
   - py-xgboost=3.3.0
-  - pyarrow=24.0.0
-  - pyarrow-core=24.0.0
+  - pyarrow=23.0.1
+  - pyarrow-core=23.0.1
   - pygments=2.20.0
   - pylibcudf=26.06.01
   - pylibcugraph=26.06.00

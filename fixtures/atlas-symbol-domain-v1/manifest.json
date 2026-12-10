@@ -48,6 +48,7 @@
           "stableSymbolId": "fixture:stable-symbol:retry-failed-job",
           "syntaxKind": "function_definition",
           "fixtureOnly": true,
+          "name": "retry_failed_job",
           "evidenceSpan": {
             "byteStart": 4,
             "byteEnd": 20
@@ -97,6 +98,7 @@
           "stableSymbolId": "fixture:stable-symbol:retry-now",
           "syntaxKind": "function_declaration",
           "fixtureOnly": true,
+          "name": "retryNow",
           "evidenceSpan": {
             "byteStart": 158,
             "byteEnd": 166
@@ -115,6 +117,7 @@
           "stableSymbolId": "fixture:stable-symbol:retry-button",
           "syntaxKind": "snippet_declaration",
           "fixtureOnly": true,
+          "name": "retryButton",
           "evidenceSpan": {
             "byteStart": 240,
             "byteEnd": 251
@@ -179,6 +182,7 @@
           "stableSymbolId": "fixture:stable-symbol:retry-failed-job",
           "syntaxKind": "function_declaration",
           "fixtureOnly": true,
+          "name": "retryFailedJob",
           "evidenceSpan": {
             "byteStart": 16,
             "byteEnd": 30
@@ -510,12 +514,201 @@
       "canonicalAuthority": false
     }
   ],
+  "retrievalCases": [
+    {
+      "caseId": "fixture:retrieval:exact-python-symbol",
+      "query": "retry_failed_job",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "python/retry_policy.py",
+          "expectedDomain": "backend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:python-retry-failed-job"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "svelte/RetryPanel.svelte",
+          "expectedDomain": "frontend"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "typescript/jobs.ts",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "Exact identifier match; same callable concept appears in multiple languages.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:svelte-rune-and-handler",
+      "query": "Svelte 5 $state retryNow handler",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "svelte/RetryPanel.svelte",
+          "expectedDomain": "frontend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:svelte-retry-now"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "python/retry_policy.py",
+          "expectedDomain": "backend"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "typescript/jobs.ts",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "Framework/rune and frontend-domain match; unresolved ontology mapping stays null.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:backend-domain-retry-policy",
+      "query": "backend retry policy maximum attempts",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "python/retry_policy.py",
+          "expectedDomain": "backend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:python-retry-failed-job"
+          ]
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "typescript/jobs.ts",
+          "expectedDomain": "backend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:typescript-retry-failed-job"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "svelte/RetryPanel.svelte",
+          "expectedDomain": "frontend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "Domain classification should keep backend policy evidence separate from Svelte caller context.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:caller-to-declaration",
+      "query": "where does RetryPanel retryFailedJob call resolve",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "svelte/RetryPanel.svelte",
+          "expectedDomain": "frontend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:svelte-retry-now"
+          ]
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "typescript/jobs.ts",
+          "expectedDomain": "backend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:typescript-retry-failed-job"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ec69b98f5c34af0e5f2534c20b752847f03d408a890f4e124aa33e567418c9e0",
+          "path": "python/retry_policy.py",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "The proposed CALLS relation is contextual evidence, not an admitted graph edge.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    }
+  ],
   "counts": {
     "files": 3,
     "symbols": 4,
     "entities": 4,
     "conceptsFixtureMapped": 1,
     "conceptsUnresolved": 2,
-    "relationsArity3Plus": 1
+    "relationsArity3Plus": 1,
+    "retrievalCases": 4
   }
 }

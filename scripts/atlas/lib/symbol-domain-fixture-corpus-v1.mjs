@@ -169,10 +169,67 @@ export async function buildSymbolDomainFixtureCorpusV1(root = SYMBOL_DOMAIN_FIXT
       expectedDomain: file.expectedDomain,
       classifierRevision: definition.classifierRevision,
       domainStatus: 'FIXTURE_EXPECTATION',
-      symbols: symbols.map(({ observationId, name, span, ...symbol }) => ({ ...symbol, evidenceSpan: span })),
+      symbols: symbols.map(({ observationId, span, ...symbol }) => ({ ...symbol, evidenceSpan: span })),
       entities: fileEntities,
     });
   }
+
+  const fileByPath = new Map(outputFiles.map((file) => [file.path, file]));
+  const retrievalCases = (definition.retrievalCases ?? []).map((item) => {
+    if (typeof item.caseId !== 'string' || !item.caseId.startsWith('fixture:')
+      || typeof item.query !== 'string' || !item.query.trim()
+      || !Array.isArray(item.positiveSourcePaths) || item.positiveSourcePaths.length === 0
+      || !Array.isArray(item.hardNegativeSourcePaths)
+      || !Array.isArray(item.positiveSymbolVersionIds) || item.positiveSymbolVersionIds.length === 0) {
+      throw new Error('FIXTURE_RETRIEVAL_CASE_INVALID');
+    }
+    const positivePaths = [...new Set(item.positiveSourcePaths)].sort();
+    const negativePaths = [...new Set(item.hardNegativeSourcePaths)].sort();
+    if (positivePaths.some((filePath) => !fileByPath.has(filePath))
+      || negativePaths.some((filePath) => !fileByPath.has(filePath))
+      || positivePaths.some((filePath) => negativePaths.includes(filePath))) {
+      throw new Error(`FIXTURE_RETRIEVAL_CASE_SOURCE_SET_INVALID:${item.caseId}`);
+    }
+    const positiveSymbols = new Set(positivePaths.flatMap((filePath) =>
+      fileByPath.get(filePath).symbols.map((symbol) => symbol.symbolVersionId)));
+    const positiveSymbolVersionIds = [...new Set(item.positiveSymbolVersionIds)].sort();
+    if (positiveSymbolVersionIds.some((id) => !positiveSymbols.has(id))) {
+      throw new Error(`FIXTURE_RETRIEVAL_CASE_SYMBOL_NOT_POSITIVE:${item.caseId}`);
+    }
+    return {
+      caseId: item.caseId,
+      query: item.query.trim(),
+      positiveCandidates: positivePaths.map((filePath) => ({
+        sourceRef: fileByPath.get(filePath).sourceRef,
+        sourceRevision: fileByPath.get(filePath).sourceRevision,
+        workspaceRevision,
+        path: filePath,
+        expectedDomain: fileByPath.get(filePath).expectedDomain,
+        symbolVersionIds: fileByPath.get(filePath).symbols.map((symbol) => symbol.symbolVersionId)
+          .filter((id) => positiveSymbolVersionIds.includes(id)),
+      })),
+      hardNegativeCandidates: negativePaths.map((filePath) => ({
+        sourceRef: fileByPath.get(filePath).sourceRef,
+        sourceRevision: fileByPath.get(filePath).sourceRevision,
+        workspaceRevision,
+        path: filePath,
+        expectedDomain: fileByPath.get(filePath).expectedDomain,
+      })),
+      labelBasis: 'MANUAL_FIXTURE_EXPECTATION',
+      reason: String(item.reason ?? '').slice(0, 300),
+      fixtureOnly: true,
+      canonicalAuthority: false,
+      productionAdmission: false,
+      trainingEligible: false,
+      relevanceLabelStatus: 'NOT_A_REVIEWED_GOLDEN_LABEL',
+      semanticScore: null,
+      semanticAvailable: false,
+      lexicalScore: null,
+      lexicalAvailable: false,
+      graphScore: null,
+      graphAvailable: false,
+    };
+  });
 
   const output = {
     schema: SYMBOL_DOMAIN_FIXTURE_SCHEMA_V1,
@@ -215,6 +272,7 @@ export async function buildSymbolDomainFixtureCorpusV1(root = SYMBOL_DOMAIN_FIXT
       mappingAuthority: 'FIXTURE_ONLY',
       canonicalAuthority: false,
     })),
+    retrievalCases,
     counts: {
       files: outputFiles.length,
       symbols: outputFiles.reduce((sum, file) => sum + file.symbols.length, 0),
@@ -224,6 +282,7 @@ export async function buildSymbolDomainFixtureCorpusV1(root = SYMBOL_DOMAIN_FIXT
         && ontologyText.split(/\r?\n/).includes(`id: ${link.conceptId}`)).length,
       conceptsUnresolved: conceptLinks.filter((link) => link.resolutionState === 'UNRESOLVED' && link.conceptId === null).length,
       relationsArity3Plus: definition.relations.filter((relation) => relation.participants.length >= 3).length,
+      retrievalCases: retrievalCases.length,
     },
   };
   return output;

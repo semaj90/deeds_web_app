@@ -17,6 +17,7 @@ def _response(request: AstChunkRequest) -> AstEvidenceResponseV2:
         engine_version="fixture",
         language=request.language,
         file_path=request.file_path,
+        source_ref=request.source_ref,
         source_revision=request.source_revision,
         workspace_revision=request.workspace_revision,
         chunks=[],
@@ -55,10 +56,13 @@ def test_ast_chunk_accepts_matching_content_digest(monkeypatch):
         source=source,
         language="typescript",
         filePath="src/current.ts",
+        sourceRef="repo:root/src/current.ts",
         sourceRevision=revision,
     )
 
-    assert ast_chunk(request).source_revision == revision
+    response = ast_chunk(request)
+    assert response.source_revision == revision
+    assert response.source_ref == request.source_ref
 
 
 def test_ast_chunk_preserves_opaque_caller_revision(monkeypatch):
@@ -123,6 +127,7 @@ def test_ast_chunk_http_route_accepts_large_source(monkeypatch):
                     "source": source,
                     "language": "typescript",
                     "filePath": "src/large-source.ts",
+                    "sourceRef": "repo:root/src/large-source.ts",
                     "sourceRevision": revision,
                 },
             )
@@ -131,6 +136,7 @@ def test_ast_chunk_http_route_accepts_large_source(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["source_revision"] == revision
+    assert response.json()["source_ref"] == "repo:root/src/large-source.ts"
     # Wire contract: the HTTP key stays "schema" even though the Python attribute is schema_.
     assert response.json()["schema"] == "atlas.ast.evidence.v1"
     assert "schema_" not in response.json()
@@ -194,6 +200,7 @@ def test_ast_evidence_response_model_schema_field_is_aliased_to_schema():
     assert "schema" in props and "schema_" not in props
     assert AstEvidenceResponseV2.model_fields["schema_"].alias == "schema"
     assert "workspace_revision" in AstEvidenceResponseV2.model_json_schema(by_alias=True)["properties"]
+    assert "source_ref" in props
 
 
 _EXISTING_PACKET = {

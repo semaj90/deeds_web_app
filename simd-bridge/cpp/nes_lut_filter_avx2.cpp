@@ -20,13 +20,14 @@ NES_LUT_API bool nes_lut_cpu_supports_avx2(void) {
 #if defined(_WIN32)
     int cpuInfo[4] = {0};
     __cpuid(cpuInfo, 0);
-    int nIds = cpuInfo[0];
-    if (nIds >= 7) {
-        int cpuInfo7[4] = {0};
-        __cpuidex(cpuInfo7, 7, 0);
-        return (cpuInfo7[1] & (1 << 5)) != 0; // AVX2 is bit 5 in EBX
-    }
-    return false;
+    if (cpuInfo[0] < 7) return false;
+    __cpuid(cpuInfo, 1);
+    const bool osxsave = (cpuInfo[2] & (1 << 27)) != 0;
+    const bool avx = (cpuInfo[2] & (1 << 28)) != 0;
+    if (!osxsave || !avx) return false;
+    if ((_xgetbv(0) & 0x6) != 0x6) return false; // OS-enabled XMM + YMM state
+    __cpuidex(cpuInfo, 7, 0);
+    return (cpuInfo[1] & (1 << 5)) != 0; // AVX2 is bit 5 in EBX
 #else
     return __builtin_cpu_supports("avx2");
 #endif
