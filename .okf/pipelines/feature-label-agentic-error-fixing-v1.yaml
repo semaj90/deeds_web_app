@@ -208,6 +208,11 @@ compute_lanes:
     runtime_eligibility_owner: sveltekit-frontend/src/lib/server/atlas/neural/verified-training-tuple-eligibility-v1.ts
     runtime_gate_owner: sveltekit-frontend/src/lib/server/atlas/neural/qlora-training-gate.ts
     frozen_inventory: frozen_corpus/manifest.json
+    eg2_lineage_census: docs/reports/qlora-frozen-corpus-eg2-lineage-census-v1.json
+    eg2_lineage_note: >-
+      2026-12-10 read-only census: 28 of 6,296 candidate rows match an EG2 TRT-RTX chunk by exact path;
+      1,432 more would match only under the unapproved sveltekit-frontend/ prefix rule. A path match
+      is not representation lineage: candidate rows carry no source_revision.
     current_status: BLOCKED_NO_QUALIFIED_EXAMPLES
     required_lineage:
       - source_family_id

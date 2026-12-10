@@ -1,0 +1,45 @@
+{
+  "schema": "atlas.qlora-frozen-corpus-eg2-lineage-census.v1",
+  "generatedAt": "2026-12-10T22:41:36.537Z",
+  "mode": "READ_ONLY_ROLLBACK_TRANSACTION",
+  "status": "BLOCKED_NO_QUALIFIED_EXAMPLES",
+  "trainingEligible": false,
+  "writesPerformed": false,
+  "canonicalAuthority": false,
+  "inputs": {
+    "frozenCorpusManifest": {
+      "path": "frozen_corpus/manifest.json",
+      "sha256": "sha256:bc6616657f93092cf9ea5897e53e7984b28488d61f5db179156af4937dfb10a9"
+    },
+    "candidateInventory": {
+      "path": "frozen_corpus/candidate-inventory.json",
+      "sha256": "sha256:2f8e6d52cb8ce47dce8d4d6766394bba4601ef616aafc5dc348d5f9593492aa6"
+    },
+    "database": "legal_ai_db (legal-ai-postgres, host port 5434)",
+    "eg2Representation": "semantic_768_eg2_trt_rtx_v1",
+    "joinTable": "codebase_chunk_eg2_embeddings JOIN codebase_chunk_index ON id = source_id"
+  },
+  "method": "Candidate rows read from each inventory sourcePath; metadata.source taken as the path; only transformation is backslash to slash. Exact equality against codebase_chunk_index.source_ref. A second count applies the unapproved sveltekit-frontend/ prefix for information only; it is not a join used for any decision.",
+  "counts": {
+    "candidateRows": 6296,
+    "rowsWithMetadataSource": 6175,
+    "rowsWithoutMetadataSource": 121,
+    "distinctSourcePaths": 1669,
+    "rowsExactPathMatchEg2": 28,
+    "rowsExactPathMatchEg2WithSourceRevision": 28,
+    "rowsMatchOnlyIfPrefixRuleApproved": 1432,
+    "rowsMatchOnlyIfPrefixRuleApprovedWithSourceRevision": 1431,
+    "rowsVendorOrVenvPaths": 236
+  },
+  "caveats": [
+    "A path match means the file currently has an EG2 vector; it does not prove the training example was built from that file revision. Candidate rows carry no source_revision, so representation lineage cannot be bound to them.",
+    "EG2 similarity is a context feature, not a label (qlora_dataset_alignment.context_is_not_ground_truth).",
+    "Manifest blockers unchanged: no validation-receipt references, no source/workspace revision, no source_family_id, no explicit training eligibility, QLoRA export gate not proven.",
+    "No generator script for frozen_corpus/manifest.json was found in the repo; it came from commit 0ed0713fafc."
+  ],
+  "blockedOn": [
+    "bare src/ prefix rule (operator decision 5, parent-atlas-p0-p1-authority-reconciliation)",
+    "per-row source_revision and source_family_id for candidates",
+    "reviewed labels or verified execution receipts"
+  ]
+}
