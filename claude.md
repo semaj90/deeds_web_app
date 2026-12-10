@@ -81,6 +81,14 @@ Verbatim original (all bullets, the 8-step remaining implementation order, the M
 - Research authorization permits the requested LDR-local history/report artifacts, not canonical PostgreSQL writes, Graphify publication, Qdrant/Neo4j projection, Valkey warming, model/service lifecycle changes, or training. Source-revision backfill stays deferred. No hidden reasoning, KV cache, or tensors may be persisted.
 - Validation: `node --test scripts/atlas/ldr-report-v1.test.mjs scripts/atlas/ldr-session-v1.test.mjs`. Details and closeout fields: `docs/ldr/README.md`.
 
+## 🛡️ Embedding Rule: EG2 Is the Target, No New Ollama Embedding Work (2026-12-10, production hardening)
+
+- **Target canonical embedding: EG2** (`google/embeddinggemma-2`, 768-d), per operator decision 2026-12-06. The cutover gates in the EG2 section are unchanged and still apply.
+- **No new Ollama embedding use.** No new code, script, route, or config may call Ollama (`:11434`) for embeddings. New embedding work uses EG2 through `:18094` (RTX worker, only with a verified GPU lease) or `:8094` (CPU challenger), or fails closed. Never substitute a placeholder or hash vector.
+- **Existing EG1 Ollama call sites are frozen legacy** until the cutover gates pass. Do not extend them. Do not delete Ollama or stop its service without an explicit operator decision (archive rule).
+- **Live state (2026-12-10):** the EG2 RTX worker is not running, `:18094` is unreachable, and the Go retrieval EG2 search is not ready. EG2 embedding writes are blocked, so EG1 Ollama is still the only live embedding path. That is a gap to close, not permission to add Ollama callers.
+- **Unchanged:** Ollama is never used for chat, synthesis, or tool calls; embeddings are never sent to llama-server `:8090`.
+
 ## 🔄 Ollama Phase-Out + Chat/Synthesis Model Switch (2026-09-03 — IN PROGRESS, not complete)
 
 Two related, active changes — neither finished, both stated operator direction rather than
@@ -663,7 +671,7 @@ See `memory/ide-linter-workarounds.md` for full details.
 - **Native addons**: C++ N-API (`node-addon-api` 6.1.0, `simd-bridge/cpp/binding.gyp`) and a Rust addon (`simd-bridge/rust-simdjson`). Toolchain verified 2026-11-04: clang/clang++ 20.1.2, CMake 4.0.0, Ninja 1.13.1, node-gyp, Visual Studio present.
 - **Vector DB**: Qdrant (GPU-accelerated)
 - **AI Models**:
-    - **Embeddings Lane**: Ollama (`embeddinggemma:latest` via `/api/embed`)
+    - **Embeddings Lane**: EG2 target (`google/embeddinggemma-2`, see the Embedding Rule section); runtime is still EG1 Ollama (`embeddinggemma:latest` via `/api/embed`) until the cutover gates pass. No new Ollama embedding callers.
     - **Generation Lane**: `Gemma4` / `Qwen` via `llama-server` (TurboQuant + Bitfrost)
     - **Vision**: `gemma4-rotorquant:latest` (unified text+vision, GRPO legal LoRA merged)
 - **Client AI**: ONNX Runtime (WebGPU → WASM SIMD → CPU) + gemma 270M quantized
@@ -2070,7 +2078,8 @@ Open:
 - **Still human-only:** supplying the operator secret, and any correct-token check that would expose it to a model-visible argument. The operator runs that check or confirms its outcome.
 - Record the decision and each restart receipt in the owning OpenSpec `tasks.md`.
 - **Seed/backfill scripts fail closed:** a script that writes embeddings must not substitute a placeholder or hash vector when the embedding service fails (the 2026-11-01 `seed-tool-manifest-vectors.mjs` incident wrote 337 pseudo-vectors silently). Fixtures may opt in explicitly (`SEED_ALLOW_PSEUDO_VECTORS=1`) and must label the rows.
-- **Ollama host normalization:** `OLLAMA_HOST=0.0.0.0` has no port; normalize to `127.0.0.1:11434` before building URLs.
+- **Ollama host normalization:** `OLLAMA_HOST=0.0.0.0` has no port; normalize to `127.0.0.1:11434` before building URLs (only for the frozen legacy EG1 path; see the Embedding Rule section, which forbids new Ollama embedding callers).
+- **EG2 embedding writes under production hardening:** a write needs the EG2 write-authority guard and a verified GPU lease for `:18094`. Do not stop `:8090` or any service to free VRAM without the lifecycle gates above. A worker launch that reports `EG2_GPU_LEASE_ADMISSION_UNVERIFIED` is a refusal, not a retry target.
 
 ## Service capability ranking hook (2026-11-02)
 
@@ -2094,6 +2103,7 @@ Open:
 - `scripts/atlas/embedding-validity-guard-v1.mjs` (read-only, ~42 s): `NO_PLACEHOLDER_SIGNATURE_FOUND` on 274,428 embedded chunks: 0 wrong dims, 0 zero/non-unit norm, 6,231 exact-duplicate vector groups all benign (same trimmed text), re-embed parity 40/40 cosine >= 0.99996 via `:8097`. It detects specific signatures only; it is not proof of validity.
 - Live counts (supersede the 219,998 / 560 figures above): 274,465 chunks; 274,428 embedded; 40,306 summarized; 234,159 embedded and unsummarized. 219,239 embedded rows have no `embedding_version`. `embedding_eligible` (true for 52,379) is a lineage-stamp flag, not a validity signal.
 - `scripts/atlas/summary-work-queue-dryrun-v1.mjs` (read-only): the revision-qualified summary queue is EMPTY: 0 of 234,159 eligible chunks have `source_revision`. No ranking exists (weights unset; `token_count`, `enriched_at` empty). Blocked on `source_revision` backfill, deferred until after Phase 20.
+- **Update 2026-12-10 (read-only, `legal_ai_db`; supersedes the "0 have `source_revision`" figures above and in the AE section):** `codebase_chunk_index` has 284,905 rows; 190,521 carry `source_revision`; 180,081 carry both `source_revision` and `content_embedding_768`. The writer and time of that change were not identified in this pass, so do not cite these rows as revision-qualified without the producer receipt. **EG2 coverage** (`codebase_chunk_eg2_embeddings`): `semantic_768_eg2_trt_rtx_v1` 135,287 rows (131,962 on a chunk with `source_revision`); `embeddinggemma2-q8-challenger` 1,000 rows (638). 58,482 revisioned chunks have no EG2 vector. These counts do not satisfy any EG2 cutover gate.
 
 ## svelte-check upgrade and fast-check lanes (2026-11-03)
 
