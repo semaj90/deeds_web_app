@@ -2637,3 +2637,29 @@ Statuses use CREATED / WIRED / PROVEN / DONE. No item here is DONE. Evidence is 
   - No pass/fail result exists. Do not apply from this rehearsal.
   - Table is write-amplified (48 indexes, 768 MB HNSW; CLAUDE.md forbids unplanned batch updates). Next session: rehearse in batches (for example 20,000 rows by primary key range), each in its own transaction with a read-back, measure time per batch, and apply only after explicit approval.
   - Scope: only rows where `repo_id` is NULL or nil. Do not touch rows already on the real UUID.
+
+## Handoff: end-to-end closure, WB-CARD and reconciliation (2026-12-10)
+
+Statuses use CREATED / WIRED / PROVEN / DONE. Nothing in this section is DONE. Live counts were re-read on 2026-12-10 with `default_transaction_read_only=on`. Report: `docs/reports/openspec-reconciliation-e2e-closure-v1.md`.
+
+- [~] RECON-REPORT-01 CREATED (read-only, `writesPerformed:false`): reconciliation report with live state, existing owners, missing joins, test status and operator decisions. Commit with this handoff.
+- [x] TOPO-AST-REPO-ID-LIVE-01 LIVE_VERIFIED 2026-12-10: `atlas_ast_nodes` 523,271 rows, all `01a13137-1378-7df9-9968-53738dbf0e48`, 0 nil. Brief item 4 is already satisfied; no new migration is needed.
+- [~] EG2-RECON-01 OPEN: total verified 136,287 (`semantic_768_eg2_trt_rtx_v1` 135,287; `embeddinggemma2-q8-challenger` 1,000). Not verified: per-row digest, source identity or qualification. Next: read-only reconciliation query per representation. Do not delete existing rows.
+- [ ] CHUNK-REPO-ID-02 BLOCKED on approval: `codebase_chunk_index` 245,936 NULL and 38,969 nil `repo_id`, 0 real. Use the batched rehearsal from TOPO-CHUNK-REPO-ID-01, one transaction per primary-key range, read-back per batch. Needs explicit approval before any live write.
+- [ ] SOURCE-BINDING-ADMIT-01 BLOCKED: admitted receipt `12caff55…` has no COMPLETED Graphify execution; its binding count was 0 at the last check (2026-12-09) and was not re-counted on 2026-12-10. Needs operator decision: create the Graphify execution, or choose another admitted workspace.
+- [ ] E2E-CLOSURE-01 OPEN (brief 2026-12-10, items 1-7): item 1 exposed secrets, no action taken, needs operator direction; item 2 workspace/admission audit, open; item 3 EG2 reconciliation, see EG2-RECON-01; item 4 done (TOPO-AST-REPO-ID-LIVE-01); items 5-7 (source/symbol/AST/span reconciliation, 100-row EG2 canary, projection parity) open and blocked on the items above.
+- [ ] PLAN-P1-P11-01 RECORDED, NOT SCHEDULED (pasted 2026-12-10): binary transport, quantization, progressive LOD, nested AE, 13D to 5D routing, native radix/LUT, multi-lane RPC, XGBoost challenger, agentic DAG/HMM, evaluation. Constraints carried forward: no redundant columns; FP32 reference vectors preserved; quantization recipes registered (scale, zero point, axis, block size, clipping, rounding); L4SZ is not an assumed codec; LOD tiers use existing BitFrost/Valkey owners; NestedSemanticAutoencoder via `ae:train`; 13D ABI preserved; XGBoost trained only on qualified query groups with no fabricated labels; HMM stays at eight states. Each item needs its existing owner mapped before work starts.
+- [ ] WB-CARD-01 PARTIAL: TaskCardV1 exists (`scripts/atlas/lib/openspec-task-card-v1.mjs`, read-only review 2026-12-10). Missing fields: `proofLevel`, `writeRisk`, `mutationClass`, `gateState`, `fanoutCount`, `criticalPathRank`, `artifactOutputs`, `owner`, `canonicalOwner`, `summary`, domain/concept hints. Recommended path: extend the EvidenceCard fabric, not a new card family (see `docs/reports/analysis-evidencecard-owner-v1-20261003.md`). The "Not built" wording earlier in this file is stale.
+- [ ] WB-CARD-02 BLOCKED: `readSet`/`writeSet` declared on about 4 tasks; needs a human declaration or classified inference before the ranker can use them.
+- [ ] WB-RANK-01 BLOCKED on WB-CARD-02: ranker returns neutral identity order (`NO_REVISION_BOUND_TASKCARD_RANK_FEATURES`); no task prioritization is meaningful until revision-bound features exist.
+
+**Operator decisions pending (2026-12-10):**
+1. Exposed-secrets finding (brief item 1): direction needed before any action. No credential was read, printed or committed.
+2. Approve the batched rollback rehearsal for `codebase_chunk_index` `repo_id`.
+3. Admitted receipt `12caff55`: create a Graphify execution, or name a different workspace.
+4. EG2 100-row canary: approve a grant and a GPU lease after decisions 2 and 3.
+5. WB-CARD: extend the EvidenceCard fabric (recommended) or define a separate card type.
+
+**Resume point (next session):** (a) decision 1; (b) read-only EG2 reconciliation query (EG2-RECON-01); (c) recount source bindings for `12caff55` and the `:18094`, `:8090`, Qdrant and TurboVec status (read-only probes, not run on 2026-12-10); (d) batched chunk `repo_id` rehearsal, only with approval.
+
+**Evidence rule:** a status can move to DONE only with a live readback or an independent receipt (TaskAttemptReceiptV1 or equivalent). Passing unit tests, file existence and CREATED reports do not qualify.
