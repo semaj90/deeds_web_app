@@ -278,29 +278,27 @@ def topk_paginate(
                 has_more=offset + page_idx.shape[0] < total_candidates,
             )
         else:
-            # Exceeded budget: fail over to stable_topk CPU heap
+            # Exceeded budget: fail over to a bounded CPU heap over tensor indices.
+            # Select indices directly (O(N log(offset + k)) time, O(offset + k) heap)
+            # under the same SCORE_DESC_ORDINAL_ASC_ID_ASC key as stable_topk, with the
+            # tensor index as the final tie-break. Never parse indices out of IDs.
             ord_list = ordinals.tolist() if ordinals is not None else [0] * total_candidates
             cid_list = list(canonical_ids) if canonical_ids is not None else [f"cand_{i}" for i in range(total_candidates)]
             score_list = scores.tolist()
-            all_records = [
-                {
-                    "idx": i,
-                    "score": score_list[i],
-                    "candidateOrdinal": ord_list[i],
-                    "canonicalId": cid_list[i],
-                }
-                for i in range(total_candidates)
-            ]
-            cpu_res = stable_topk(all_records, k=k, offset=offset)
-            page_idx_list = [int(c["canonicalId"].replace("cand_", "")) if c["canonicalId"].startswith("cand_") else 0 for c in cpu_res["candidates"]]
-            page_sc_list = [c["score"] for c in cpu_res["candidates"]]
+            selected = heapq.nsmallest(
+                target_capacity,
+                range(total_candidates),
+                key=lambda i: (-score_list[i], ord_list[i], cid_list[i], i),
+            )
+            page_idx_list = selected[offset:target_capacity]
+            page_sc_list = [score_list[i] for i in page_idx_list]
             return TopKResult(
                 indices=torch.tensor(page_idx_list, dtype=torch.long, device=scores.device),
                 scores=torch.tensor(page_sc_list, dtype=scores.dtype, device=scores.device),
                 total_candidates=total_candidates,
                 k=k,
                 offset=offset,
-                has_more=cpu_res["hasMore"],
+                has_more=offset + len(page_idx_list) < total_candidates,
             )
 
     # 3. If no ties at boundary or no ordinals, check if within top_scores there are ties
