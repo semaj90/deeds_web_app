@@ -35,6 +35,7 @@
  *   node scripts/atlas/index-full-repo-for-search.mjs --apply --roots=sveltekit-frontend,scripts,packages
  *   node scripts/atlas/index-full-repo-for-search.mjs --dry-run --max-file-bytes=10485760
  *   node scripts/atlas/index-full-repo-for-search.mjs --dry-run --include-doc-reports
+ *   node scripts/atlas/index-full-repo-for-search.mjs --dry-run --include-okf-recommendations
  *   node scripts/atlas/index-full-repo-for-search.mjs --apply --verbose
  */
 
@@ -95,7 +96,11 @@ const SOURCE_PLAN_PATH = getArgValue('--source-plan');
 const FILE_ARG = getArgValue('--file');
 const MAX_INDEX_FILE_BYTES = parseMaxIndexFileBytes(getArgValue('--max-file-bytes'));
 const INCLUDE_DOC_REPORTS = argv.includes('--include-doc-reports');
-const skipIndexPath = (value) => shouldSkipIndexPath(value, { includeDocReports: INCLUDE_DOC_REPORTS });
+const INCLUDE_OKF_RECOMMENDATIONS = argv.includes('--include-okf-recommendations');
+const skipIndexPath = (value) => shouldSkipIndexPath(value, {
+  includeDocReports: INCLUDE_DOC_REPORTS,
+  includeOkfRecommendations: INCLUDE_OKF_RECOMMENDATIONS,
+});
 
 // ── Config ───────────────────────────────────────────────────────────────────
 const OLLAMA_URL   = process.env.OLLAMA_URL   ?? 'http://localhost:11434';
@@ -133,7 +138,10 @@ let AST_MANIFEST = new Map();
 // ── Scan targets ─────────────────────────────────────────────────────────────
 const SCAN_DIRS = TARGET
   ? [TARGET]
-  : (ROOTS_ARG ? parseRoots(ROOTS_ARG) : DEFAULT_SCAN_ROOTS);
+  : [...new Set([
+    ...(ROOTS_ARG ? parseRoots(ROOTS_ARG) : DEFAULT_SCAN_ROOTS),
+    ...(INCLUDE_OKF_RECOMMENDATIONS ? ['.okf'] : []),
+  ])];
 
 const INDEXABLE_EXTS = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs',
@@ -884,6 +892,9 @@ async function main() {
   }
   if (APPLY && process.env.ATLAS_AUTHORIZE_SEMANTIC_768_BACKFILL !== '1') {
     throw new Error('EXPLICIT_SEMANTIC_768_BACKFILL_AUTHORIZATION_REQUIRED');
+  }
+  if (APPLY && INCLUDE_OKF_RECOMMENDATIONS) {
+    throw new Error('OKF_RECOMMENDATION_CORPUS_REQUIRES_QUALIFIED_EG2_RECIPE');
   }
   if (!/^embeddinggemma(?::|$)/i.test(EMBED_MODEL)) {
     throw new Error(`CANONICAL_EMBEDDING_MODEL_REQUIRED:received=${EMBED_MODEL}`);

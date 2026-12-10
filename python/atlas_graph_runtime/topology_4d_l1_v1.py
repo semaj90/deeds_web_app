@@ -67,46 +67,70 @@ def topology_4d_l1_knn(
 def fetch_topology_4d_l1_neighbors(
     query_coords: Sequence[float],
     *,
+    candidate_packet_keys: Sequence[str],
     top_k: int = 10,
-    candidate_limit: int = 2000,
     dsn: str | None = None,
 ) -> dict[str, Any]:
-    """Read-only PG18 L1 query over bounded atlas_topology_index rows."""
+    """Rank an explicit, bounded semantic candidate set by advisory 4D L1.
+
+    Packet keys must come from the caller's already-qualified candidate map
+    (for example, the bounded pgvector result). Input position is deliberately
+    not returned or treated as CandidateOrdinal. The caller must join results
+    back through its checksum-verified CandidateOrdinalMapV1.
+    """
     import psycopg
 
     if top_k < 1 or top_k > MAX_TOPOLOGY_L1_K:
         raise ValueError(f"top_k must be between 1 and {MAX_TOPOLOGY_L1_K}, got {top_k}")
-    if candidate_limit < 1 or candidate_limit > 10000:
-        raise ValueError(f"candidate_limit must be between 1 and 10000, got {candidate_limit}")
+    if len(candidate_packet_keys) > 10000:
+        raise ValueError("candidate_packet_keys must contain at most 10000 entries")
+    if any(not isinstance(key, str) or not key.strip() for key in candidate_packet_keys):
+        raise ValueError("candidate_packet_keys must contain non-empty strings")
+    if len(set(candidate_packet_keys)) != len(candidate_packet_keys):
+        raise ValueError("candidate_packet_keys must be unique")
     q = np.asarray(query_coords, dtype=np.float32)
     if q.shape != (4,) or not np.isfinite(q).all():
         raise ValueError("query_coords must be 4 finite floats")
+
+    if not candidate_packet_keys:
+        return {
+            "schema": "atlas.topology-4d-l1.v1",
+            "metric": "manhattan_l1_4d",
+            "candidate_scope": "EXPLICIT_INPUT_PACKET_KEYS",
+            "candidate_key_count": 0,
+            "canonical_authority": False,
+            "proof_usable": False,
+            "writes_performed": False,
+            "transaction_read_only": True,
+            "hit_count": 0,
+            "hits": [],
+        }
 
     db_url = dsn or os.environ.get("DATABASE_URL")
     if not db_url:
         raise RuntimeError("DATABASE_URL environment variable or explicit dsn is required")
 
     sql = """
-        SELECT packet_key,
-               x_cosine::float4,
-               y_graph::float4,
-               z_som::float4,
-               w_authority::float4,
-               (ABS(x_cosine - %s) + ABS(y_graph - %s) + ABS(z_som - %s) + ABS(w_authority - %s)) AS l1_dist
-        FROM (
-            SELECT packet_key, x_cosine, y_graph, z_som, w_authority
-            FROM atlas_topology_index
-            WHERE x_cosine IS NOT NULL
-              AND y_graph IS NOT NULL
-              AND z_som IS NOT NULL
-              AND w_authority IS NOT NULL
-            ORDER BY packet_key
-            LIMIT %s
-        ) sub
-        ORDER BY l1_dist ASC, packet_key ASC
+        WITH candidate_scope AS (
+            SELECT packet_key
+            FROM unnest(%s::text[]) AS requested(packet_key)
+        )
+        SELECT t.packet_key,
+               t.x_cosine::float4,
+               t.y_graph::float4,
+               t.z_som::float4,
+               t.w_authority::float4,
+               (ABS(t.x_cosine - %s) + ABS(t.y_graph - %s) + ABS(t.z_som - %s) + ABS(t.w_authority - %s)) AS l1_dist
+        FROM candidate_scope requested
+        JOIN atlas_topology_index t ON t.packet_key = requested.packet_key
+        WHERE t.x_cosine IS NOT NULL
+          AND t.y_graph IS NOT NULL
+          AND t.z_som IS NOT NULL
+          AND t.w_authority IS NOT NULL
+        ORDER BY l1_dist ASC, t.packet_key ASC
         LIMIT %s
     """
-    params = [float(q[0]), float(q[1]), float(q[2]), float(q[3]), int(candidate_limit), int(top_k)]
+    params = [list(candidate_packet_keys), float(q[0]), float(q[1]), float(q[2]), float(q[3]), int(top_k)]
     with psycopg.connect(db_url, options="-c default_transaction_read_only=on") as conn:
         with conn.cursor() as cur:
             cur.execute(sql, params)
@@ -125,7 +149,10 @@ def fetch_topology_4d_l1_neighbors(
     return {
         "schema": "atlas.topology-4d-l1.v1",
         "metric": "manhattan_l1_4d",
+        "candidate_scope": "EXPLICIT_INPUT_PACKET_KEYS",
+        "candidate_key_count": len(candidate_packet_keys),
         "canonical_authority": False,
+        "proof_usable": False,
         "writes_performed": False,
         "transaction_read_only": True,
         "hit_count": len(hits),

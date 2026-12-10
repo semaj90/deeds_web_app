@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { matchPacketAstObservationsToCanonicalSymbolsV1 } from './packet-ast-canonical-symbol-crosswalk-v1.mjs';
+import { crosswalkSymbolSpansToAstChunksV1 } from './symbol-domain-ast-structure-crosswalk-v1.mjs';
 import {
   buildSymbolDomainFixtureCorpusV1,
   SYMBOL_DOMAIN_FIXTURE_ROOT_V1,
@@ -20,6 +21,7 @@ test('checksummed fixture corpus is deterministic and explicitly non-canonical',
   assert.equal(first.writesPerformed, false);
   assert.equal(first.counts.files, 3);
   assert.equal(first.counts.symbols, 4);
+  assert.equal(first.counts.retrievalCases, 4);
 });
 
 test('fixture AST observations crosswalk one-to-one to fixture-namespaced symbol versions', async () => {
@@ -118,4 +120,112 @@ test('unavailable production retrieval signals remain null with zero masks', asy
   assert.equal(corpus.featureContract.graphScores, null);
   assert.equal(corpus.featureContract.graphMask, 0);
   assert.equal(corpus.featureContract.fixtureValuesAreTrainingLabels, false);
+});
+
+test('frozen retrieval cases bind positives and hard negatives to the fixture workspace only', async () => {
+  const corpus = await buildSymbolDomainFixtureCorpusV1();
+  assert.equal(corpus.retrievalCases.length, 4);
+  for (const retrievalCase of corpus.retrievalCases) {
+    assert.equal(retrievalCase.fixtureOnly, true);
+    assert.equal(retrievalCase.canonicalAuthority, false);
+    assert.equal(retrievalCase.productionAdmission, false);
+    assert.equal(retrievalCase.trainingEligible, false);
+    assert.equal(retrievalCase.relevanceLabelStatus, 'NOT_A_REVIEWED_GOLDEN_LABEL');
+    assert.ok(retrievalCase.positiveCandidates.length > 0);
+    assert.ok(retrievalCase.hardNegativeCandidates.length > 0);
+    assert.ok([...retrievalCase.positiveCandidates, ...retrievalCase.hardNegativeCandidates]
+      .every((candidate) => candidate.workspaceRevision === corpus.workspaceRevision
+        && candidate.sourceRef.startsWith('fixture://atlas-symbol-domain-v1/')));
+    const positivePaths = new Set(retrievalCase.positiveCandidates.map((candidate) => candidate.path));
+    assert.ok(retrievalCase.hardNegativeCandidates.every((candidate) => !positivePaths.has(candidate.path)));
+    assert.equal(retrievalCase.semanticScore, null);
+    assert.equal(retrievalCase.semanticAvailable, false);
+    assert.equal(retrievalCase.lexicalScore, null);
+    assert.equal(retrievalCase.lexicalAvailable, false);
+    assert.equal(retrievalCase.graphScore, null);
+    assert.equal(retrievalCase.graphAvailable, false);
+  }
+  const callerCase = corpus.retrievalCases.find((item) => item.caseId === 'fixture:retrieval:caller-to-declaration');
+  assert.deepEqual(callerCase.positiveCandidates.map((item) => item.path), [
+    'svelte/RetryPanel.svelte',
+    'typescript/jobs.ts',
+  ]);
+  assert.equal(callerCase.hardNegativeCandidates[0].path, 'python/retry_policy.py');
+});
+
+test('8095 structural spans can enrich fixture symbols without claiming identity or authority', async () => {
+  const corpus = await buildSymbolDomainFixtureCorpusV1();
+  const sourceFile = corpus.files.find((file) => file.path === 'typescript/jobs.ts');
+  const sourceBytes = await readFile(path.join(SYMBOL_DOMAIN_FIXTURE_ROOT_V1, sourceFile.path));
+  const crosswalk = crosswalkSymbolSpansToAstChunksV1({
+    file: sourceFile,
+    sourceBytes,
+    workspaceRevision: corpus.workspaceRevision,
+    astResponse: {
+      schema: 'atlas.ast.evidence.v1',
+      engine: 'treesitter-chunker',
+      engine_version: '4.0.0',
+      language: 'typescript',
+      file_path: sourceFile.path,
+      source_ref: sourceFile.sourceRef,
+      source_revision: sourceFile.sourceRevision,
+      workspace_revision: corpus.workspaceRevision,
+      scan_completeness: 'COMPLETE',
+      diagnostics: [],
+      chunks: [
+        { node_type: 'export_statement', kind: 'export', start_byte: 0, end_byte: sourceBytes.length },
+        { node_type: 'function_declaration', kind: 'function', start_byte: 7, end_byte: sourceBytes.length },
+      ],
+    },
+  });
+  assert.equal(crosswalk.counts.symbols, 1);
+  assert.equal(crosswalk.counts.withStructuralContainer, 1);
+  assert.equal(crosswalk.counts.nestedOrTied, 1);
+  assert.equal(crosswalk.matches[0].selectedStructuralNode.nodeType, 'function_declaration');
+  assert.equal(crosswalk.canonicalAuthority, false);
+  assert.equal(crosswalk.productionAdmission, false);
+  assert.equal(crosswalk.trainingEligible, false);
+});
+
+test('structural crosswalk refuses stale workspace/source and incomplete parser receipts', async () => {
+  const corpus = await buildSymbolDomainFixtureCorpusV1();
+  const sourceFile = corpus.files[0];
+  const sourceBytes = await readFile(path.join(SYMBOL_DOMAIN_FIXTURE_ROOT_V1, sourceFile.path));
+  const astResponse = {
+    schema: 'atlas.ast.evidence.v1',
+    engine: 'treesitter-chunker',
+    engine_version: '4.0.0',
+    language: 'python',
+    file_path: sourceFile.path,
+    source_ref: sourceFile.sourceRef,
+    source_revision: sourceFile.sourceRevision,
+    workspace_revision: corpus.workspaceRevision,
+    scan_completeness: 'COMPLETE',
+    diagnostics: [],
+    chunks: [{ node_type: 'function_definition', kind: 'function', start_byte: 0, end_byte: sourceBytes.length }],
+  };
+  assert.throws(() => crosswalkSymbolSpansToAstChunksV1({
+    file: sourceFile,
+    sourceBytes,
+    workspaceRevision: `sha256:${'f'.repeat(64)}`,
+    astResponse,
+  }), /FIXTURE_AST_RESPONSE_IDENTITY_MISMATCH/);
+  assert.throws(() => crosswalkSymbolSpansToAstChunksV1({
+    file: sourceFile,
+    sourceBytes,
+    workspaceRevision: corpus.workspaceRevision,
+    astResponse: { ...astResponse, scan_completeness: 'PARTIAL_AST_FAILED' },
+  }), /FIXTURE_AST_SCAN_NOT_COMPLETE/);
+  assert.throws(() => crosswalkSymbolSpansToAstChunksV1({
+    file: sourceFile,
+    sourceBytes,
+    workspaceRevision: corpus.workspaceRevision,
+    astResponse: { ...astResponse, source_revision: `sha256:${'a'.repeat(64)}` },
+  }), /FIXTURE_AST_RESPONSE_IDENTITY_MISMATCH/);
+  assert.throws(() => crosswalkSymbolSpansToAstChunksV1({
+    file: sourceFile,
+    sourceBytes,
+    workspaceRevision: corpus.workspaceRevision,
+    astResponse: { ...astResponse, source_ref: 'fixture://wrong/source.py' },
+  }), /FIXTURE_AST_RESPONSE_IDENTITY_MISMATCH/);
 });

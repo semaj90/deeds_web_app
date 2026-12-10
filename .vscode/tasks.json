@@ -577,14 +577,11 @@
       "detail": "Orchestrates: (1) npm run dev:gpu with LiteRT-LM backend (:8070), (2) Opens LiteRT.js-Mocap workspace in new VS Code window. Run manually from Command Palette."
     },
     {
-      "label": "🎯 EmbeddingGemma Backfill Admission Preview (startup)",
+      "label": "🎯 EG2 Source/Workspace Admission Preflight (read-only)",
       "type": "shell",
-      "command": "node scripts/startup/run-detached.mjs worker:embedding:batch:dry",
+      "command": "node scripts/atlas/audit-eg2-onnx-cohort-preflight-v1.mjs",
       "options": {
-        "cwd": "${workspaceFolder}/sveltekit-frontend"
-      },
-      "runOptions": {
-        "runOn": "folderOpen"
+        "cwd": "${workspaceFolder}"
       },
       "group": "build",
       "problemMatcher": [],
@@ -596,7 +593,7 @@
         "showReuseMessage": false,
         "clear": false
       },
-      "detail": "AUTO-STARTS on folder open — runs the no-write admission preview only. The current p1-embedding-backfill entry point is fail-closed and reports missing source/workspace revisions, target-column reconciliation, and model/producer pins; it does not call Ollama or write embeddings."
+      "detail": "Run manually from the Command Palette. Reads PG18 in a repeatable-read, read-only transaction and writes one local scratch receipt under .tmp/review. It does not embed, authorize a cohort, or write PostgreSQL/Qdrant vectors."
     },
     {
       "label": "Dev Server (gRPC Retrieval)",

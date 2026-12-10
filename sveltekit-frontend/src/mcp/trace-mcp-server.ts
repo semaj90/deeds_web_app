@@ -650,6 +650,13 @@ const dispatcherMiddleware = new DispatcherMiddleware(pool, engramBridge, langgr
 
 type ToolHandler = (args: Record<string, unknown>, extra?: unknown) => Promise<unknown>;
 const toolRegistry = new Map<string, ToolHandler>();
+// These handlers are explicitly read-only and their dispatcher policy suppresses
+// durable observations. Keep the outer TRACE wrapper from reintroducing an
+// Engram/PostgreSQL write on either the success or error path.
+const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set([
+  'db.schema_overview',
+  'db.table_inspect',
+]);
 
 // Several handlers in this file return a bare object (e.g. `{ status: 'success', workstation }`)
 // instead of the MCP SDK's required `{ content: [{ type: 'text', text }] }` tool-result shape.
@@ -685,53 +692,59 @@ const _origRegister = server.registerTool.bind(server);
       console.log(`[mcp] DISPATCH tool: ${name}`);
       const result = await handler(args, extra);
 
-      // Record successful tool invocation to Engram memory (fire-and-forget)
-      const inputHash = EngramMemoryBridge.hashInput(args);
-      const outputSummary =
-        typeof result === 'string'
-          ? result.slice(0, 500)
-          : typeof result === 'object'
-            ? JSON.stringify(result).slice(0, 500)
-            : String(result).slice(0, 500);
+      // Read-only inspection must remain non-persistent even though it passes
+      // through this generic wrapper (including when invoked by batch_call).
+      if (!NON_PERSISTENT_OBSERVABILITY_TOOLS.has(name)) {
+        const inputHash = EngramMemoryBridge.hashInput(args);
+        const outputSummary =
+          typeof result === 'string'
+            ? result.slice(0, 500)
+            : typeof result === 'object'
+              ? JSON.stringify(result).slice(0, 500)
+              : String(result).slice(0, 500);
 
-      engramBridge
-        .recordObservation({
-          agent_name: 'gemma4-opencode',
-          tool_name: name,
-          input_hash: inputHash,
-          output_summary: outputSummary,
-          decision_context: {
-            args_keys: Object.keys(args),
-            result_type: typeof result,
-            observation_confidence: 'UNASSESSED',
-            outcome_basis: 'HANDLER_RETURNED_NOT_INDEPENDENTLY_VERIFIED',
-          },
-          bm25_tags: [name.split('.')[0], name.split('.')[1]].filter(Boolean),
-        })
-        .catch((err) => console.warn(`[mcp] Engram record failed for ${name}:`, err));
+        engramBridge
+          .recordObservation({
+            agent_name: 'gemma4-opencode',
+            tool_name: name,
+            input_hash: inputHash,
+            output_summary: outputSummary,
+            decision_context: {
+              args_keys: Object.keys(args),
+              result_type: typeof result,
+              observation_confidence: 'UNASSESSED',
+              outcome_basis: 'HANDLER_RETURNED_NOT_INDEPENDENTLY_VERIFIED',
+            },
+            bm25_tags: [name.split('.')[0], name.split('.')[1]].filter(Boolean),
+          })
+          .catch((err) => console.warn(`[mcp] Engram record failed for ${name}:`, err));
+      }
 
       return normalizeToolResult(result);
     } catch (err) {
       console.error(`[mcp] ERROR in tool ${name}:`, err);
 
-      // Record failed tool invocation to Engram memory (fire-and-forget)
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      engramBridge
-        .recordObservation({
-          agent_name: 'gemma4-opencode',
-          tool_name: name,
-          input_hash: EngramMemoryBridge.hashInput(args),
-          output_summary: `ERROR: ${errorMsg.slice(0, 200)}`,
-          decision_context: {
-            args_keys: Object.keys(args),
-            error: errorMsg.slice(0, 100),
-            elapsed_ms: Date.now() - startTime,
-            observation_confidence: 'UNASSESSED',
-            outcome_basis: 'HANDLER_THROWN_NOT_INDEPENDENTLY_VERIFIED',
-          },
-          bm25_tags: [name.split('.')[0], name.split('.')[1], 'error'].filter(Boolean),
-        })
-        .catch((err2) => console.warn(`[mcp] Engram record failed for ${name} (error path):`, err2));
+      // Preserve the READ_ONLY contract on failures too. Recording an error
+      // observation here would still be a durable write.
+      if (!NON_PERSISTENT_OBSERVABILITY_TOOLS.has(name)) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        engramBridge
+          .recordObservation({
+            agent_name: 'gemma4-opencode',
+            tool_name: name,
+            input_hash: EngramMemoryBridge.hashInput(args),
+            output_summary: `ERROR: ${errorMsg.slice(0, 200)}`,
+            decision_context: {
+              args_keys: Object.keys(args),
+              error: errorMsg.slice(0, 100),
+              elapsed_ms: Date.now() - startTime,
+              observation_confidence: 'UNASSESSED',
+              outcome_basis: 'HANDLER_THROWN_NOT_INDEPENDENTLY_VERIFIED',
+            },
+            bm25_tags: [name.split('.')[0], name.split('.')[1], 'error'].filter(Boolean),
+          })
+          .catch((err2) => console.warn(`[mcp] Engram record failed for ${name} (error path):`, err2));
+      }
 
       throw err;
     }

@@ -28,10 +28,12 @@ MRL_API int mrl_cpu_supports_avx2(void) {
     if ((xcr0 & 0x6) != 0x6) return 0; /* XMM + YMM state enabled by OS */
     int info7[4] = {0};
     __cpuidex(info7, 7, 0);
-    return (info7[1] >> 5) & 1;
+    const bool avx2 = (info7[1] & (1 << 5)) != 0;
+    const bool fma = (info1[2] & (1 << 12)) != 0;
+    return avx2 && fma;
 #else
     __builtin_cpu_init();
-    return __builtin_cpu_supports("avx2") ? 1 : 0;
+    return (__builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma")) ? 1 : 0;
 #endif
 }
 

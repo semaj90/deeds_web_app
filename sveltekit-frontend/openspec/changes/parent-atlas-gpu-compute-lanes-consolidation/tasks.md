@@ -2616,3 +2616,24 @@ Follows CHAT-ATTACHMENT-SESSION-KEY-01. No checkbox changed; no schema, migratio
 ### 2026-11-13: simdjson-bridge mirror back-port (SIMDJSON-BRIDGE-MIRROR-01)
 
 Two copies existed: canonical `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts` (newer) and mirror `packages/parent-atlas-retrieval/src/gpu/simdjson-bridge.ts` (older, 145 diff lines). The mirror now carries the canonical `fastJsonParseWithBackend`, `nativeParseErrors` telemetry, the cache re-insert byte-accounting fix and the 32 MB budget (was 8 MB). It deliberately differs from canonical in three places: exported `utf8ByteLength` (re-exported by `gpu/index.ts`, used by its spec) and two `../../simd-bridge/...` addon paths (the package runs from `packages/<pkg>`; its spec loaded the addon through one). Specs: canonical 6/6, mirror 5/5. Old mirror archived at `docs/reports/archive/2026-11-13-simdjson-bridge-backport/`. **Open (SIMDJSON-MIRROR-TYPES-01):** the package has no `@types/node`, so `tsgo --noEmit` reports 301 errors package-wide (30 in this file and its spec, all `Cannot find name process/path/fs`); the back-port is not type-proven. Not installed (DEPENDENCY-CAPABILITY-GUARD-01). Source and mirror SHA-256 do not match by design.
+
+## Topology alignment: Pass 0 and Pass 1 status (2026-12-09)
+
+Statuses use CREATED / WIRED / PROVEN / DONE. No item here is DONE. Evidence is listed per item.
+
+- [x] TOPO-P0-01 PROVEN (read-only): 0021 is the canonical `packet_key` 4D shape; live table has 67,189 rows with `x_cosine` populated on all rows. 0043 edge table is not live and has no code references. Evidence: `NEXT_STEPS.md` "P0 result"; migration files `drizzle/manual/0021_p1_phase_2b_topology_index.sql`, `drizzle/manual/0043_parent_atlas_plugin_core_schema.sql`, `drizzle/0107_f_pagerank_topology_schema.sql`.
+- [x] TOPO-P0-02 PROVEN (read-only): one producer of the 4D shape, `scripts/atlas/backfill-topology-index.mjs`, mirrored by `packages/parent-atlas/src/pipelines/backfill-topology-index.ts`. Not wired in `sveltekit-frontend/package.json`. No Mode 7 producer exists.
+- [~] TOPO-P1-01 APPLIED (not DONE: no population) 2026-12-09 (operator-approved): `drizzle/manual/20261209_topology_index_pass1_additive.sql` adds nullable `som_bmu_row`, `som_bmu_col`, `kmeans_cluster_id`, `kmeans_run_id`, `latent_64_vec vector(64)`, `topology_revision`; bounds CHECK `atlas_topology_som_bmu_bounds` (NOT VALID); indexes `idx_topo_som_bmu`, `idx_topo_kmeans_run`, `idx_topo_revision`, `idx_topo_latent64_hnsw`. Read-back: 67,189 rows unchanged, 6 columns present, 0 populated. Rehearsal: `.tmp/review/topology-pass1-rehearsal.psql` (ROLLBACK). Dimension 64 is provisional until the AE checkpoint is approved.
+- [ ] TOPO-P2-01 BLOCKED: populate KMeans, SOM and AE values. Needs a canonical AE checkpoint (none exists; the legacy 3-tier `.pt` does not load into the current class), an admitted workspace binding for KMeans/SOM assignments, and a PageRank parity run.
+- [ ] TOPO-P2-02 BLOCKED: `kmeans_run_id` writer must generate UUIDv7 per repo UUID policy (column has no default by design).
+- [x] TOPO-REPO-ID-01 APPLIED 2026-12-09 (operator-approved; committed; read-back 523,271 real, 0 nil; pre-image in `.tmp/review/repo-id-rehearsal-20261209.sql`, apply output `.tmp/review/repo-id-apply-20261209.out`): set `atlas_ast_nodes.repo_id` from `00000000-0000-0000-0000-000000000000` to `01a13137-1378-7df9-9968-53738dbf0e48` (523,271 rows). Rehearsal passed previously; must be re-run before apply.
+- [ ] TOPO-EG2-WRITE-01 BLOCKED: EG2 chunk writes need an admission receipt with `CANONICAL_SOURCE_BINDING_WRITE` scope, a Graphify execution, a grant covering the actor and task, and the RTX worker on `:18094` (not responding on last check). The revision guard is not bypassed.
+
+## Handoff: codebase_chunk_index repo_id (2026-12-09)
+
+- [ ] TOPO-CHUNK-REPO-ID-01 NOT APPLIED. Handoff state:
+  - Live (verified after termination): 284,905 rows; 245,936 NULL `repo_id`; 38,969 nil UUID `00000000-0000-0000-0000-000000000000`; 0 rows on real `01a13137-1378-7df9-9968-53738dbf0e48`.
+  - Rehearsal `.tmp/review/chunk-repo-id-rehearsal-20261209.sql` (single `UPDATE` in one ROLLBACK transaction) did not complete. Backend PID 3547 ran about 37 minutes holding locks, then was terminated by approval; the rollback left no idle-in-transaction sessions and no changes.
+  - No pass/fail result exists. Do not apply from this rehearsal.
+  - Table is write-amplified (48 indexes, 768 MB HNSW; CLAUDE.md forbids unplanned batch updates). Next session: rehearse in batches (for example 20,000 rows by primary key range), each in its own transaction with a read-back, measure time per batch, and apply only after explicit approval.
+  - Scope: only rows where `repo_id` is NULL or nil. Do not touch rows already on the real UUID.

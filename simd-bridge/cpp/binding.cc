@@ -73,6 +73,7 @@ napi_status napi_create_object(napi_env, napi_value*);
 #include <cstring>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <initializer_list>
 
 #include "gpu_error_codes.h"
@@ -81,6 +82,8 @@ napi_status napi_create_object(napi_env, napi_value*);
 #include "tree_ensemble.h"
 #include "manifold_interpolate.h"
 #include "nes_lut_filter.h"
+#include "nes_lut_filter_avx2.h"
+#include "mrl_prefix_renorm_avx2.h"
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
@@ -124,24 +127,7 @@ static void rotate4d_quaternions_scalar_reference(
 }
 
 static bool nes_lut_runtime_supports_avx2() {
-  static const bool supported = []() -> bool {
-#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
-    int info[4] = {0, 0, 0, 0};
-    __cpuid(info, 0);
-    if (info[0] < 7) return false;
-    __cpuid(info, 1);
-    const bool osxsave = (info[2] & (1 << 27)) != 0;
-    const bool avx     = (info[2] & (1 << 28)) != 0;
-    if (!osxsave || !avx) return false;
-    if ((_xgetbv(0) & 0x6) != 0x6) return false;
-    __cpuidex(info, 7, 0);
-    return (info[1] & (1 << 5)) != 0;
-#elif defined(__x86_64__) || defined(__i386__)
-    return __builtin_cpu_supports("avx2");
-#else
-    return false;
-#endif
-  }();
+  static const bool supported = nes_lut_cpu_supports_avx2();
   return supported;
 }
 
@@ -208,7 +194,7 @@ static ExportBackendClassification classifyExportBackend(
     return {"cpu_fallback", "host_counter_control_only"};
   }
 
-  if (exportNameIn(name, {"graphBFS", "graphBFSExtended", "graphAStar", "graphGreedySearch", "traverseAstLinkedList", "forestPredict", "slerpEmbeddings", "manifoldInterpolate4D", "matchNesLutMask", "nesLutSupportsAvx2", "batchCosineTopKMasked", "rotate4dQuaternions", "hilbert4dEncode", "hammingRangeFilter"})) {
+  if (exportNameIn(name, {"graphBFS", "graphBFSExtended", "graphAStar", "graphGreedySearch", "traverseAstLinkedList", "forestPredict", "slerpEmbeddings", "manifoldInterpolate4D", "matchNesLutMask", "nesLutSupportsAvx2", "batchCosineTopKMasked", "mrlPrefixRenormF32", "nesLutFilterMask", "nesLutFilterMaskScalar", "nesLutFilterMaskAvx2", "rotate4dQuaternions", "hilbert4dEncode", "hammingRangeFilter"})) {
     return {"cpu_reference", "bounded_graph_search_and_manifold_interpolation"};
   }
 
@@ -2652,6 +2638,156 @@ static napi_value MatchNesLutMaskWrapper(napi_env env, napi_callback_info info) 
   return result;
 }
 
+static bool read_size_value(napi_env env, napi_value value, size_t* out, bool allow_zero) {
+  double number = 0.0;
+  if (napi_get_value_double(env, value, &number) != napi_ok ||
+      !std::isfinite(number) || number < (allow_zero ? 0.0 : 1.0) ||
+      number > 9007199254740991.0 ||
+      number > static_cast<double>(std::numeric_limits<size_t>::max()) ||
+      std::floor(number) != number) {
+    return false;
+  }
+  *out = static_cast<size_t>(number);
+  return true;
+}
+
+// The kernel uses unaligned AVX2 loads/stores, so valid Float32Array views do
+// not need 32-byte base alignment. N-API returns the view's adjusted data
+// pointer, preserving TypedArray byte offsets. This call is synchronous: the
+// backing stores remain rooted by the JS arguments for the duration of the call.
+static napi_value MrlPrefixRenormF32Wrapper(napi_env env, napi_callback_info info) {
+  size_t argc = 5;
+  napi_value argv[5];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc < 4) {
+    return throw_type_error(env, "mrlPrefixRenormF32(input, rows, inputDim, outputDim, output?)");
+  }
+
+  napi_typedarray_type input_type;
+  size_t input_len = 0;
+  void* input_data = nullptr;
+  if (napi_get_typedarray_info(env, argv[0], &input_type, &input_len, &input_data, nullptr, nullptr) != napi_ok ||
+      input_type != napi_float32_array) {
+    return throw_type_error(env, "input must be a Float32Array");
+  }
+
+  size_t rows = 0, input_dim = 0, output_dim = 0;
+  if (!read_size_value(env, argv[1], &rows, true) ||
+      !read_size_value(env, argv[2], &input_dim, false) ||
+      !read_size_value(env, argv[3], &output_dim, false) ||
+      output_dim > input_dim || rows > std::numeric_limits<size_t>::max() / input_dim ||
+      input_len < rows * input_dim || rows > std::numeric_limits<size_t>::max() / output_dim ||
+      rows * output_dim > std::numeric_limits<size_t>::max() / sizeof(float)) {
+    return throw_type_error(env, "invalid MRL row/dimension values or insufficient input length");
+  }
+
+  const size_t output_len = rows * output_dim;
+  float* output_data = nullptr;
+  napi_value output_array = nullptr;
+  napi_value output_buffer = nullptr;
+  if (argc >= 5) {
+    napi_typedarray_type output_type;
+    size_t supplied_output_len = 0;
+    void* supplied_output_data = nullptr;
+    if (napi_get_typedarray_info(env, argv[4], &output_type, &supplied_output_len, &supplied_output_data, nullptr, nullptr) != napi_ok ||
+        output_type != napi_float32_array || supplied_output_len < output_len) {
+      return throw_type_error(env, "output must be a sufficiently large Float32Array");
+    }
+    output_data = static_cast<float*>(supplied_output_data);
+    output_array = argv[4];
+  } else {
+    void* raw_output = nullptr;
+    if (create_pooled_ab(env, output_len * sizeof(float), &raw_output, &output_buffer) != napi_ok ||
+        napi_create_typedarray(env, napi_float32_array, output_len, output_buffer, 0, &output_array) != napi_ok) {
+      return throw_error(env, "mrlPrefixRenormF32 output allocation failed");
+    }
+    output_data = static_cast<float*>(raw_output);
+  }
+
+  const int status = mrl_prefix_renorm_f32(static_cast<const float*>(input_data), rows, input_dim, output_dim, output_data);
+  if (status != MRL_OK) {
+    return throw_error(env, status == MRL_ERR_UNSUPPORTED_HARDWARE
+      ? "MRL_AVX2_FMA_OS_STATE_UNAVAILABLE"
+      : (status == MRL_ERR_ZERO_NORM ? "MRL_PREFIX_ZERO_OR_NONFINITE_NORM" : "MRL_PREFIX_RENORM_FAILED"));
+  }
+  return output_array;
+}
+
+// Returns original candidate positions into the caller's frozen ordinal map;
+// it does not create or reinterpret canonical identities.
+static napi_value NesLutFilterMaskNative(napi_env env, napi_callback_info info, int dispatch_mode) {
+  size_t argc = 2;
+  napi_value argv[2];
+  napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr);
+  if (argc < 2) return throw_type_error(env, "nesLutFilterMask(lut: Uint8Array, domainMask: integer)");
+
+  napi_typedarray_type lut_type;
+  size_t lut_len = 0;
+  void* lut_data = nullptr;
+  if (napi_get_typedarray_info(env, argv[0], &lut_type, &lut_len, &lut_data, nullptr, nullptr) != napi_ok ||
+      lut_type != napi_uint8_array) {
+    return throw_type_error(env, "lut must be a Uint8Array");
+  }
+
+  double raw_mask = 0.0;
+  if (napi_get_value_double(env, argv[1], &raw_mask) != napi_ok || !std::isfinite(raw_mask) ||
+      raw_mask < 0.0 || raw_mask > 65535.0 || std::floor(raw_mask) != raw_mask) {
+    return throw_type_error(env, "domainMask must be a uint16 integer");
+  }
+
+  if (lut_len > static_cast<size_t>(std::numeric_limits<uint32_t>::max()) + 1 ||
+      lut_len > std::numeric_limits<size_t>::max() / sizeof(uint32_t)) {
+    return throw_type_error(env, "NES LUT output size overflow");
+  }
+  const size_t output_bytes = lut_len * sizeof(uint32_t);
+  void* raw_output = nullptr;
+  napi_value output_buffer = nullptr;
+  napi_value result = nullptr, indices = nullptr, count_value = nullptr, backend_value = nullptr;
+  if (create_pooled_ab(env, output_bytes, &raw_output, &output_buffer) != napi_ok) {
+    return throw_error(env, "nesLutFilterMask output allocation failed");
+  }
+
+  size_t matched = 0;
+  NesLutFilterStatus status;
+  const auto* lut = static_cast<const uint8_t*>(lut_data);
+  auto* output = static_cast<uint32_t*>(raw_output);
+  const uint16_t domain_mask = static_cast<uint16_t>(raw_mask);
+  const bool use_avx2 = dispatch_mode == 1 || (dispatch_mode == 2 && nes_lut_cpu_supports_avx2());
+  if (use_avx2) {
+    status = nes_lut_filter_mask_avx2(lut, lut_len, domain_mask, output, lut_len, &matched);
+  } else {
+    status = nes_lut_filter_mask_scalar(lut, lut_len, domain_mask, output, lut_len, &matched);
+  }
+  if (status != NES_LUT_FILTER_OK) {
+    return throw_error(env, status == NES_LUT_FILTER_ERR_UNSUPPORTED_HARDWARE
+      ? "NES_LUT_AVX2_OS_STATE_UNAVAILABLE"
+      : "NES_LUT_FILTER_FAILED");
+  }
+
+  if (napi_create_typedarray(env, napi_uint32_array, matched, output_buffer, 0, &indices) != napi_ok ||
+      napi_create_object(env, &result) != napi_ok ||
+      napi_create_double(env, static_cast<double>(matched), &count_value) != napi_ok ||
+      napi_create_string_utf8(env, use_avx2 ? "avx2" : "scalar", NAPI_AUTO_LENGTH, &backend_value) != napi_ok) {
+    return throw_error(env, "nesLutFilterMask result allocation failed");
+  }
+  napi_set_named_property(env, result, "indices", indices);
+  napi_set_named_property(env, result, "count", count_value);
+  napi_set_named_property(env, result, "backend", backend_value);
+  return result;
+}
+
+static napi_value NesLutFilterMaskScalarWrapper(napi_env env, napi_callback_info info) {
+  return NesLutFilterMaskNative(env, info, 0);
+}
+
+static napi_value NesLutFilterMaskAvx2Wrapper(napi_env env, napi_callback_info info) {
+  return NesLutFilterMaskNative(env, info, 1);
+}
+
+static napi_value NesLutFilterMaskDispatchWrapper(napi_env env, napi_callback_info info) {
+  return NesLutFilterMaskNative(env, info, 2);
+}
+
 // ── rotate4dQuaternions(vectors4d, qL4, qR4, n, inverse?, forceScalar?, backendOverride?) ──
 static napi_value Rotate4dQuaternionsWrapper(napi_env env, napi_callback_info info) {
   size_t argc = 7;
@@ -2927,6 +3063,10 @@ static napi_value Init(napi_env env, napi_value exports) {
   registerFn(env, exports, "manifoldInterpolate4D", ManifoldInterpolate4DWrapper);
   registerFn(env, exports, "nesLutSupportsAvx2", NesLutSupportsAvx2Wrapper);
   registerFn(env, exports, "matchNesLutMask", MatchNesLutMaskWrapper);
+  registerFn(env, exports, "mrlPrefixRenormF32", MrlPrefixRenormF32Wrapper);
+  registerFn(env, exports, "nesLutFilterMask", NesLutFilterMaskDispatchWrapper);
+  registerFn(env, exports, "nesLutFilterMaskScalar", NesLutFilterMaskScalarWrapper);
+  registerFn(env, exports, "nesLutFilterMaskAvx2", NesLutFilterMaskAvx2Wrapper);
   registerFn(env, exports, "getExecutionCounters", GetExecutionCountersWrapper);
   registerFn(env, exports, "resetExecutionCounters", ResetExecutionCountersWrapper);
   // Register last so getBackendInfo can enumerate every other native export.

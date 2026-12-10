@@ -53,6 +53,58 @@ const DEFAULT_IGNORE_INDEX_PATHS = new Set([
   'sveltekit-frontend/uploads',
 ]);
 
+// `.okf` is useful recommendation context, but contains downloaded docs and
+// generated snapshots too. Admit only reviewed contracts and knowledge files;
+// adding a file here is an explicit corpus-scope change that needs a fresh
+// source inventory/revision.
+const OKF_RETRIEVAL_ALLOWLIST = new Set([
+  '.okf/index.md',
+  '.okf/manifest.yaml',
+  '.okf/architecture/parent-atlas-ingestion-agent-integrations-glossary-v1.md',
+  '.okf/concepts/cluster-run-lineage-gap.yaml',
+  '.okf/concepts/concept-edge-ledger-gap.yaml',
+  '.okf/concepts/domain-lineage-gap.yaml',
+  '.okf/concepts/representation-fragmentation-gap.yaml',
+  '.okf/concepts/som-run-lineage-gap.yaml',
+  '.okf/concepts/topology-schema-drift-gap.yaml',
+  '.okf/corpora/keyword-corpus.schema.json',
+  '.okf/corpora/keyword-corpus.yaml',
+  '.okf/domains/atlas-domain-taxonomy.yaml',
+  '.okf/domains/feature-intelligence.yaml',
+  '.okf/domains/index.md',
+  '.okf/domains/parent-atlas-execution.yaml',
+  '.okf/domains/repository-capability-classification-v1.yaml',
+  '.okf/domains/repository-capability-classification.md',
+  '.okf/domains/structured-value.yaml',
+  '.okf/indexes/code-capability-knowledge-v1.yaml',
+  '.okf/indexes/code-exploration.yaml',
+  '.okf/indexes/feature-intelligence.yaml',
+  '.okf/indexes/parent-atlas-code-explore.yaml',
+  '.okf/ontologies/atlas-codebase-semantic-terms-v1.obo',
+  '.okf/ontologies/atlas-domain-and-language-terms-v1.obo',
+  '.okf/ontologies/atlas-domain-taxonomy-v1.obo',
+  '.okf/ontologies/proposals/atlas-codebase-semantic-terms-v1.proposal.obo',
+  '.okf/pipelines/agentic-documentation-context-v1.yaml',
+  '.okf/pipelines/all-routes-qa-feature-review-v1.json',
+  '.okf/pipelines/ast-entity-prefill.yaml',
+  '.okf/pipelines/atlas-adaptive-evidence-contracts-v1.yaml',
+  '.okf/pipelines/feature-label-agentic-error-fixing-v1.yaml',
+  '.okf/pipelines/hmm-api-recommendation-v1.yaml',
+  '.okf/pipelines/retrieval-ranking-synthesis.md',
+  '.okf/predicates/feature-relationships.yaml',
+  '.okf/runbooks/okf-oak-domain-classification-cheatsheet.md',
+  '.okf/schemas/agentic-documentation-context-v1.schema.json',
+  '.okf/schemas/domain-taxonomy-v1.schema.json',
+  '.okf/schemas/feature-relationships-v1.schema.json',
+  '.okf/schemas/hmm-api-recommendation-procedure-v1.schema.json',
+  '.okf/schemas/keyword-corpus.schema.json',
+  '.okf/schemas/nary-fact-proposal-v1.schema.json',
+  '.okf/schemas/okf-concept-gap-v1.schema.json',
+  '.okf/systems/hyperrag.md',
+  '.okf/systems/parent-atlas-compute-ownership.md',
+  '.okf/tools/ml-ranking-sidecar.md',
+]);
+
 function containsPath(normalized, candidate) {
   return normalized === candidate
     || normalized.startsWith(`${candidate}/`)
@@ -76,14 +128,32 @@ export function shouldSkipDirectory(dir) {
   if ([...DEFAULT_IGNORE_DIRS].some((name) => normalized === name || normalized.startsWith(`${name}/`) || normalized.includes(`/${name}/`))) {
     return true;
   }
-  // Any dot-prefixed directory segment. Confirmed live 2026-08-26: every one
-  // of .agent, .cache, .docker-build, .github, .husky, .kiro, .okf,
-  // .tmp-audit, .venv_turbovec, .vscode turned out to be tooling/config/
-  // generated data, not real application source -- maintaining an
-  // ever-growing explicit list was already missing new ones on the second
-  // pass. A dot-directory holding real indexable source would be a genuine
-  // exception to repo convention; none has been found in this repo.
+  // Dot-prefixed directories are excluded unless shouldSkipIndexPath has
+  // established that this exact `.okf` path is in, or leads to, the curated
+  // retrieval allowlist. All other dot directories remain excluded.
   return normalized.split('/').some((segment) => segment.startsWith('.') && segment !== '.' && segment !== '..');
+}
+
+function isCuratedOkfPath(normalized) {
+  if (OKF_RETRIEVAL_ALLOWLIST.has(normalized)) return true;
+  const prefix = `${normalized.replace(/\/$/, '')}/`;
+  for (const allowedPath of OKF_RETRIEVAL_ALLOWLIST) {
+    if (allowedPath.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+function shouldSkipDirectoryForIndexPath(normalized, allowCuratedOkf) {
+  if (!allowCuratedOkf) return shouldSkipDirectory(normalized);
+  if (DEFAULT_IGNORE_PATHS.has(normalized)
+    || [...DEFAULT_IGNORE_PATHS].some((ignoredPath) => normalized.startsWith(`${ignoredPath}/`))) return true;
+  if ([...DEFAULT_IGNORE_DIRS].some((name) => normalized === name || normalized.startsWith(`${name}/`) || normalized.includes(`/${name}/`))) {
+    return true;
+  }
+  return normalized.split('/').some((segment) => segment.startsWith('.')
+    && segment !== '.'
+    && segment !== '..'
+    && segment !== '.okf');
 }
 
 export function shouldSkipIndexPath(dir, options = {}) {
@@ -91,5 +161,9 @@ export function shouldSkipIndexPath(dir, options = {}) {
   const isDocReport = containsPath(normalized, 'docs/reports');
   if (isDocReport && options.includeDocReports !== true) return true;
   if ([...DEFAULT_IGNORE_INDEX_PATHS].some((ignoredPath) => containsPath(normalized, ignoredPath))) return true;
+  if (normalized === '.okf' || normalized.startsWith('.okf/')) {
+    if (options.includeOkfRecommendations !== true) return true;
+    return !isCuratedOkfPath(normalized) || shouldSkipDirectoryForIndexPath(normalized, true);
+  }
   return shouldSkipDirectory(normalized);
 }

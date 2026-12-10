@@ -27,7 +27,16 @@ async function main(): Promise<void> {
 		await pool.query('BEGIN READ ONLY');
 		const stats = (await pool.query(`SELECT count(*)::int total, count(content_embedding)::int embedded, count(*) FILTER (WHERE vector_dims(content_embedding) = 768)::int dim768 FROM atlas_external_doc_chunks`)).rows[0];
 		const norms = (await pool.query(`SELECT min(vector_norm(content_embedding))::float8 mn, max(vector_norm(content_embedding))::float8 mx FROM atlas_external_doc_chunks`)).rows[0];
-		const rows = (await pool.query(`SELECT evidence_revision, chunk_id, content_embedding::text AS v FROM atlas_external_doc_chunks ORDER BY evidence_revision`)).rows as { evidence_revision: string; chunk_id: string; v: string }[];
+		const rows = (await pool.query(`
+			SELECT evidence_revision, chunk_id, content_embedding::text AS v,
+			       vector_dims(content_embedding) AS dimensions
+			FROM atlas_external_doc_chunks
+			WHERE content_embedding IS NOT NULL
+			ORDER BY evidence_revision
+		`)).rows as { evidence_revision: string; chunk_id: string; v: string; dimensions: number }[];
+		if (rows.length !== Number(stats.embedded) || rows.some((row) => row.dimensions !== 768)) {
+			throw new Error('COHORT_EMBEDDED_ROW_COUNT_OR_DIMENSION_MISMATCH');
+		}
 		await pool.query('ROLLBACK');
 		const h = createHash('sha256');
 		for (const r of rows) h.update(`${r.evidence_revision}\n${r.v}\n`, 'utf8');

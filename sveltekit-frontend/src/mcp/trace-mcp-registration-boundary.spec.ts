@@ -28,6 +28,22 @@ describe('TRACE MCP registration boundary', () => {
     expect(batchSource).not.toContain('timeoutMs');
   });
 
+  it('does not add durable Engram observations around read-only DB inspection tools', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
+    const wrapperStart = source.indexOf('const wrappedHandler = async (args: any, extra: any)');
+    const wrapperEnd = source.indexOf('const _origTool = server.tool.bind(server)', wrapperStart);
+    const wrapperSource = source.slice(wrapperStart, wrapperEnd);
+
+    expect(source).toContain('const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set');
+    expect(wrapperSource).toContain('if (!NON_PERSISTENT_OBSERVABILITY_TOOLS.has(name))');
+    expect(wrapperSource.match(/if \(!NON_PERSISTENT_OBSERVABILITY_TOOLS\.has\(name\)\)/g)).toHaveLength(2);
+    const nonPersistentToolsStart = source.indexOf('const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set');
+    const nonPersistentToolsEnd = source.indexOf(']);', nonPersistentToolsStart);
+    const nonPersistentTools = source.slice(nonPersistentToolsStart, nonPersistentToolsEnd);
+    expect(nonPersistentTools).toContain("'db.schema_overview'");
+    expect(nonPersistentTools).toContain("'db.table_inspect'");
+  });
+
   it('does not invent confidence or treat handler completion as verified utility', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
     const wrapperStart = source.indexOf('const wrappedHandler = async (args: any, extra: any)');

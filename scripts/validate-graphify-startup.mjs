@@ -28,6 +28,7 @@ import http from 'http';
 import net from 'net';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { classifyGoRetrievalHealth, capabilityNote } from './lib/go-retrieval-health-capability-v1.mjs';
 
 const execAsync = promisify(exec);
 
@@ -103,9 +104,11 @@ const checks = [
                      data.embeddingServiceUp &&
                      data.pgvectorConnected &&
                      data.qdrantConnected;
+      // `status: healthy` covers dependency connectivity only; report retrieval capability separately.
+      const note = capabilityNote(classifyGoRetrievalHealth(data));
       return {
         ok: healthy,
-        msg: healthy ? '✓ All backends healthy' : `⚠ Missing: ${!data.embeddingServiceUp ? 'embed ' : ''}${!data.pgvectorConnected ? 'pgvector ' : ''}${!data.qdrantConnected ? 'qdrant' : ''} (optional for graphify:daily)`,
+        msg: healthy ? `✓ All backends healthy${note}` : `⚠ Missing: ${!data.embeddingServiceUp ? 'embed ' : ''}${!data.pgvectorConnected ? 'pgvector ' : ''}${!data.qdrantConnected ? 'qdrant' : ''} (optional for graphify:daily)`,
         schema: { service: 'go-retrieval', backends: { embedding: data.embeddingServiceUp, pgvector: data.pgvectorConnected, qdrant: data.qdrantConnected } }
       };
     }

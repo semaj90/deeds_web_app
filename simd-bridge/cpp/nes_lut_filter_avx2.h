@@ -41,7 +41,7 @@ typedef enum NesLutFilterStatus {
 } NesLutFilterStatus;
 
 /**
- * Returns true if the host CPU supports AVX2 and BMI2 instructions.
+ * Returns true if AVX2 is supported and the OS has enabled XMM/YMM state.
  */
 NES_LUT_API bool nes_lut_cpu_supports_avx2(void);
 

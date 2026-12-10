@@ -62,6 +62,46 @@
       ]
     }
   ],
+  "retrievalCases": [
+    {
+      "caseId": "fixture:retrieval:exact-python-symbol",
+      "query": "retry_failed_job",
+      "positiveSourcePaths": ["python/retry_policy.py"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:python-retry-failed-job"],
+      "hardNegativeSourcePaths": ["svelte/RetryPanel.svelte", "typescript/jobs.ts"],
+      "reason": "Exact identifier match; same callable concept appears in multiple languages."
+    },
+    {
+      "caseId": "fixture:retrieval:svelte-rune-and-handler",
+      "query": "Svelte 5 $state retryNow handler",
+      "positiveSourcePaths": ["svelte/RetryPanel.svelte"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:svelte-retry-now"],
+      "hardNegativeSourcePaths": ["python/retry_policy.py", "typescript/jobs.ts"],
+      "reason": "Framework/rune and frontend-domain match; unresolved ontology mapping stays null."
+    },
+    {
+      "caseId": "fixture:retrieval:backend-domain-retry-policy",
+      "query": "backend retry policy maximum attempts",
+      "positiveSourcePaths": ["python/retry_policy.py", "typescript/jobs.ts"],
+      "positiveSymbolVersionIds": [
+        "fixture:symbol-version:python-retry-failed-job",
+        "fixture:symbol-version:typescript-retry-failed-job"
+      ],
+      "hardNegativeSourcePaths": ["svelte/RetryPanel.svelte"],
+      "reason": "Domain classification should keep backend policy evidence separate from Svelte caller context."
+    },
+    {
+      "caseId": "fixture:retrieval:caller-to-declaration",
+      "query": "where does RetryPanel retryFailedJob call resolve",
+      "positiveSourcePaths": ["svelte/RetryPanel.svelte", "typescript/jobs.ts"],
+      "positiveSymbolVersionIds": [
+        "fixture:symbol-version:svelte-retry-now",
+        "fixture:symbol-version:typescript-retry-failed-job"
+      ],
+      "hardNegativeSourcePaths": ["python/retry_policy.py"],
+      "reason": "The proposed CALLS relation is contextual evidence, not an admitted graph edge."
+    }
+  ],
   "relations": [
     {
       "relationId": "fixture:relation:svelte-retry-to-policy",
