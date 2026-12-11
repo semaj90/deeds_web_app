@@ -1,0 +1,1658 @@
+{
+  "schema": "top-level-dir-relevance-v1",
+  "generatedAt": "2026-12-11T01:01:28.923Z",
+  "head": "e5cf95a8fc6f91f6c93fd706c57cc01730f22abe",
+  "liveTops": [
+    "sveltekit-frontend",
+    "scripts",
+    "packages",
+    "python",
+    "services"
+  ],
+  "astError": null,
+  "astNote": "graphify_symbols spans several workspace revisions; relevance hint only",
+  "writesPerformed": [
+    "docs/reports/top-level-dir-relevance-v1.json",
+    "docs/reports/top-level-dir-relevance-v1.md"
+  ],
+  "rows": [
+    {
+      "dir": "gsd_archives",
+      "files": 116,
+      "lastCommit": "2026-07-11",
+      "refs": {
+        "live": 3,
+        "config": 0,
+        "receipt": 87
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+        "scripts/atlas/prove-source-admission-parity-v1.mts",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 1,
+        "sameAst": 1,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "experiments",
+      "files": 73,
+      "lastCommit": "2026-10-08",
+      "refs": {
+        "live": 3,
+        "config": 0,
+        "receipt": 11
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-candidate-feature-execution-fabric/tasks.md",
+        "openspec/changes/parent-atlas-document-governance-master-index/specs/document-governance/spec.md",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "atlas-openspec-awareness-v2",
+      "files": 40,
+      "lastCommit": "2026-09-20",
+      "refs": {
+        "live": 2,
+        "config": 0,
+        "receipt": 15
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-kv-cache-adaptation-research/tasks.md",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "parent-atlas-rtx-gpu-lab",
+      "files": 14,
+      "lastCommit": "2026-08-23",
+      "refs": {
+        "live": 2,
+        "config": 0,
+        "receipt": 92
+      },
+      "liveRefFiles": [
+        "scripts/atlas/audit-cohort-6527-workboard-crosswalk-v1.mjs",
+        "scripts/atlas/lib/workboard-source-binding-audit-v1.test.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": ".parent-atlas",
+      "files": 12,
+      "lastCommit": "2026-08-19",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 210
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-governed-compute-fabric/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": ".cline",
+      "files": 11,
+      "lastCommit": "2026-09-03",
+      "refs": {
+        "live": 6,
+        "config": 0,
+        "receipt": 209
+      },
+      "liveRefFiles": [
+        "datasets/JSONL-INVENTORY.md",
+        "datasets/README.md",
+        "docs/documents-atlas-index.md",
+        "memory/atlas/documents-atlas.latest.md",
+        "openspec/changes/local-llm-offload-ownership/tasks.md",
+        "scripts/atlas/audit-offline-vector-artifacts.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": ".scripts",
+      "files": 8,
+      "lastCommit": "2026-05-31",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 73
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/docs_readme/DIRECTORY_AUDIT_2026-03-10.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "parent-atlas-capability-census-v5",
+      "files": 7,
+      "lastCommit": "2026-09-20",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 11
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": ".proofs",
+      "files": 6,
+      "lastCommit": "2026-06-25",
+      "refs": {
+        "live": 6,
+        "config": 0,
+        "receipt": 85
+      },
+      "liveRefFiles": [
+        "docs/FOUR-LANE-PROOF-SUMMARY.md",
+        "docs/P4-EXECUTION-CHECKLIST.md",
+        "docs/SESSION-81-FOUR-LANES-COMPLETE.md",
+        "scripts/atlas/P4-proof-of-truth-orchestrator.mjs",
+        "scripts/atlas/measure-identity-stability.mjs",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "go-retrieval-classifier",
+      "files": 6,
+      "lastCommit": "2026-07-08",
+      "refs": {
+        "live": 8,
+        "config": 0,
+        "receipt": 79
+      },
+      "liveRefFiles": [
+        "CLASSIFIER-SIDECAR-INDEX.md",
+        "docs/CLASSIFIER-SIDECAR-QUICKSTART.md",
+        "docs/SESSION-125-CLASSIFIER-DELIVERABLES.md",
+        "docs/XGBOOST-IN-CONTEXT.md",
+        "docs/contracts/retrieval-contract.md",
+        "docs/documents-atlas-index.md",
+        "memory/atlas/documents-atlas.latest.md",
+        "tests/classifier/source-kind-classifier.spec.ts"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": ".githooks",
+      "files": 5,
+      "lastCommit": "2026-05-14",
+      "refs": {
+        "live": 3,
+        "config": 0,
+        "receipt": 10
+      },
+      "liveRefFiles": [
+        "claude.md",
+        "sveltekit-frontend/docs_readme/DIRECTORY_AUDIT_2026-03-10.md",
+        "sveltekit-frontend/openspec/changes/parent-atlas-gpu-compute-lanes-consolidation/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "karpathy-wiki",
+      "files": 5,
+      "lastCommit": "2026-09-07",
+      "refs": {
+        "live": 11,
+        "config": 0,
+        "receipt": 128
+      },
+      "liveRefFiles": [
+        "llm/llm.md",
+        "openspec/changes/parent-atlas-okf-knowledge-layers/tasks.md",
+        "sveltekit-frontend/docs/todo/gpu_karpathy_feature_mapping_atlas_plan.md",
+        "sveltekit-frontend/docs/trace-kag-pipeline.md",
+        "sveltekit-frontend/next_steps/plans/gpu_karpathy_feature_mapping_atlas_plan.md",
+        "sveltekit-frontend/scripts/features/record-feature-implementation.ts",
+        "sveltekit-frontend/src/lib/server/features/codebase-intel/indexer/karpathy-wiki.ts",
+        "sveltekit-frontend/src/lib/server/obsidian/wiki-vault-watcher.ts"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "parent-atlas-rel-01a3-explicit-alias-review",
+      "files": 5,
+      "lastCommit": "2026-08-27",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 75
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 6,
+        "sameAst": 6,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "python-workers",
+      "files": 4,
+      "lastCommit": "2026-07-11",
+      "refs": {
+        "live": 17,
+        "config": 0,
+        "receipt": 78
+      },
+      "liveRefFiles": [
+        "MASTER-TODO.md",
+        "P2E-EXECUTION-INDEX.md",
+        "P2E-QUICK-START-WSL2.md",
+        "docs/FEATURE-ALIGNMENT-SPECIFICATION.md",
+        "docs/GRAPHIFY-GSD-INTEGRATION-PLAN.md",
+        "docs/P2-PHASE-EXECUTION-SESSION-138.md",
+        "docs/P2-PHASE-EXECUTION-VALIDATED-SESSION-137.md",
+        "docs/P2E-EXECUTION-CHECKLIST.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "sql",
+      "files": 4,
+      "lastCommit": "2026-06-02",
+      "refs": {
+        "live": 12,
+        "config": 0,
+        "receipt": 81
+      },
+      "liveRefFiles": [
+        "docs/INTEGRATION-KITS-SUMMARY-JUL29.md",
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md",
+        "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md",
+        "packages/parent-atlas/src/core/summary-context.ts",
+        "scripts/atlas/classify-openspec-receipts-v1.mjs",
+        "scripts/atlas/derive-lod-summaries.mjs",
+        "scripts/atlas/lib/symbol-domain-fixture-corpus-v1.test.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "duckdb",
+      "files": 3,
+      "lastCommit": "2026-05-31",
+      "refs": {
+        "live": 12,
+        "config": 0,
+        "receipt": 88
+      },
+      "liveRefFiles": [
+        "docs/ATLAS-DUCKDB-IMPLEMENTATION.md",
+        "docs/atlas/phase-1.5-atlas-feature-registry.md",
+        "docs/documents-atlas-index.md",
+        "docs/opencode/SUB-MASTER-FEATURE-TODO-2026-05-27.md",
+        "memory/atlas/documents-atlas.latest.md",
+        "openspec/changes/parent-atlas-768-dim-migration/SPEC.md",
+        "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+        "scripts/atlas/duckdb-source-ref-audit.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "examples",
+      "files": 3,
+      "lastCommit": "2026-09-06",
+      "refs": {
+        "live": 32,
+        "config": 0,
+        "receipt": 76
+      },
+      "liveRefFiles": [
+        "docs/.okf/dev/context-engineering-docs-v1/run-20261006-v2/raw/msgpack-spec/msgpack-org-index-html-index-html.md",
+        "docs/.okf/dev/context-engineering-docs-v1/run-20261006/raw/msgpack-spec/msgpack-org-index-html-index-html.md",
+        "docs/.okf/dev/raw/fastapi-pydantic-langextract/github-com-google-langextract-langextract.md",
+        "docs/.okf/langextract/raw/providers.md",
+        "docs/.okf/langextract/raw/readme.md",
+        "docs/.okf/langextract/raw/repository.md",
+        "docs/.okf/ldr/raw/ldr-api-quickstart.beautifulsoup.md",
+        "docs/.okf/ldr/raw/ldr-api-quickstart.firecrawl.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "parent-atlas-ampere-quantization-proof-kit",
+      "files": 3,
+      "lastCommit": "2026-08-11",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 74
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "cmd",
+      "files": 2,
+      "lastCommit": "2026-06-28",
+      "refs": {
+        "live": 17,
+        "config": 0,
+        "receipt": 81
+      },
+      "liveRefFiles": [
+        "CLASSIFIER-SIDECAR-INDEX.md",
+        "docs/ARCHITECTURE-DIAGRAM-COMPLETE.md",
+        "docs/CLASSIFIER-FUTURE-ENHANCEMENTS.md",
+        "docs/CLASSIFIER-SIDECAR-QUICKSTART.md",
+        "docs/PHASE-5-AGENT-OS-WIRED.md",
+        "docs/PHASE-5-EXTENDED-EVENT-SOURCING-ARCHITECTURE.md",
+        "docs/SESSION-125-CLASSIFIER-DELIVERABLES.md",
+        "docs/SESSION-94-OPENSPEC-ARCHITECTURE-COMPLETE.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "migrations",
+      "files": 2,
+      "lastCommit": "2026-08-18",
+      "refs": {
+        "live": 23,
+        "config": 0,
+        "receipt": 202
+      },
+      "liveRefFiles": [
+        ".archive/2026-10-06-workboard-backup/OPENSPEC-WORKBOARD.md",
+        "docs/OPENSPEC-WORKBOARD-evidence-v2.md",
+        "docs/OPENSPEC-WORKBOARD.md",
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "docs/legacy-reference/ARCHIVE_MANIFEST.md",
+        "openspec/changes/atlas-feature-intelligence/tasks.md",
+        "openspec/changes/parent-atlas-compute-rank-cache-eval-dspy-gepa/tasks.md",
+        "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "nginx",
+      "files": 2,
+      "lastCommit": "2026-02-28",
+      "refs": {
+        "live": 7,
+        "config": 0,
+        "receipt": 12
+      },
+      "liveRefFiles": [
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "docs/security/CLAUDE_MEM.md",
+        "next_steps/completed/production-history/OPTIMIZATION_COMPARISON.md",
+        "next_steps/completed/production-history/PRODUCTION_OPTIMIZATIONS_COMPLETE.md",
+        "next_steps/completed/production-history/PRODUCTION_READINESS_ROADMAP.md",
+        "sveltekit-frontend/CODEBASE_MAP.md",
+        "sveltekit-frontend/docs_readme/DIRECTORY_AUDIT_2026-03-10.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "openspec-changes",
+      "files": 2,
+      "lastCommit": "2026-08-03",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 71
+      },
+      "liveRefFiles": [
+        "openspec/changes/local-llm-offload-ownership/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "specs",
+      "files": 2,
+      "lastCommit": "2026-07-30",
+      "refs": {
+        "live": 65,
+        "config": 0,
+        "receipt": 232
+      },
+      "liveRefFiles": [
+        ".claude/commands/opsx/explore.md",
+        ".claude/commands/opsx/sync.md",
+        ".claude/skills/openspec-explore/SKILL.md",
+        ".claude/skills/openspec-sync-specs/SKILL.md",
+        ".cline/skills/openspec-explore/SKILL.md",
+        ".cline/skills/openspec-sync-specs/SKILL.md",
+        ".clinerules/workflows/opsx-explore.md",
+        ".clinerules/workflows/opsx-sync.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "audit",
+      "files": 1,
+      "lastCommit": "2026-05-05",
+      "refs": {
+        "live": 59,
+        "config": 0,
+        "receipt": 258
+      },
+      "liveRefFiles": [
+        "claude.md",
+        "datasets/QUICK-START.md",
+        "datasets/README.md",
+        "deeds-web-app/temp_poc_amqp_test/poc_amqp_diagnostics.mjs",
+        "docs/P4-EXECUTION-CHECKLIST.md",
+        "docs/VECTOR-STORAGE-CONTRACT.md",
+        "docs/architecture/parent-atlas-event-driven-bulk-data-flow-v1.md",
+        "docs/atlas/AGENT-3-LANE-2-READY-FOR-EXECUTION.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "cypress",
+      "files": 1,
+      "lastCommit": "2026-07-17",
+      "refs": {
+        "live": 2,
+        "config": 0,
+        "receipt": 153
+      },
+      "liveRefFiles": [
+        "docs/parent-atlas-workstation-todo.md",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "deeds_lab",
+      "files": 1,
+      "lastCommit": "2026-08-19",
+      "refs": {
+        "live": 2,
+        "config": 0,
+        "receipt": 79
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/scripts/atlas/build-deeds-lab-code-graph.mts",
+        "sveltekit-frontend/src/lib/server/atlas/code-archaeology/code-asset-graph.ts"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "graphify",
+      "files": 1,
+      "lastCommit": "2026-08-08",
+      "refs": {
+        "live": 37,
+        "config": 0,
+        "receipt": 89
+      },
+      "liveRefFiles": [
+        ".claude/skills/codebase-mapping-json-ingestion.md",
+        ".gitignore",
+        ".rgignore",
+        "docs/architecture/kanban-parent-atlas-alignment.md",
+        "drizzle/manual/20260916_codebase_chunk_index_lineage.sql",
+        "neo4j/README.md",
+        "openspec/changes/ace-hyperrag-chr97-graphify-audit/tasks.md",
+        "openspec/changes/local-llm-offload-ownership/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "mcp-server-mcp",
+      "files": 1,
+      "lastCommit": "2026-07-16",
+      "refs": {
+        "live": 9,
+        "config": 0,
+        "receipt": 101
+      },
+      "liveRefFiles": [
+        ".archive/production-hardening-2026-10-12/docs/MASTER-TOC.md",
+        "docs/MASTER-TOC-v2.md",
+        "docs/MASTER-TOC.md",
+        "openspec/changes/local-llm-offload-ownership/tasks.md",
+        "openspec/changes/parent-atlas-document-governance-master-index/tasks.md",
+        "scripts/atlas/enrich-codebase-atlas-dirs-with-universal-v1.py",
+        "scripts/atlas/export-obo-eg2-low-rank-helper-artifact-v1.py",
+        "scripts/env/audit-env-files.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "plans",
+      "files": 1,
+      "lastCommit": "2026-06-26",
+      "refs": {
+        "live": 9,
+        "config": 0,
+        "receipt": 80
+      },
+      "liveRefFiles": [
+        ".okf/docs/dspy/snapshots/20260928T203954Z-1d0dffe4ef63/pages/f5335cd63bb9e32e5506a73707160abf0cd634ea944d698d6d61c0f1d89edec2.md",
+        ".okf/docs/dspy/snapshots/20260928T205007Z-9bd30a9471d9/pages/1edb5b1a3ff413cc4bbe3e4763e4cf316f566feca014b809049b985260ecbd5c.md",
+        "docs/documents-atlas-index.md",
+        "docs/session-notes/SESSION-COMPLETION-CHECKPOINT.md",
+        "memory/atlas/documents-atlas.latest.md",
+        "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+        "openspec/changes/parent-atlas-graphify-recovery-proof-ladder/tasks.md",
+        "scripts/atlas/categorize-next-steps-corpus-v1.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "sites",
+      "files": 1,
+      "lastCommit": "2026-08-09",
+      "refs": {
+        "live": 15,
+        "config": 0,
+        "receipt": 185
+      },
+      "liveRefFiles": [
+        ".gitmodules",
+        "docs/architecture/agentic-openspec-tasks-error-fixing-playbook.md",
+        "docs/master_feature_todo_1011.md",
+        "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+        "openspec/changes/parent-atlas-graphify-recovery-proof-ladder/tasks.md",
+        "openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md",
+        "openspec/changes/parent-atlas-prefill-routing-residency-convergence/tasks.md",
+        "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "ssl",
+      "files": 1,
+      "lastCommit": "2025-09-10",
+      "refs": {
+        "live": 3,
+        "config": 0,
+        "receipt": 8
+      },
+      "liveRefFiles": [
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "sveltekit-frontend/CODEBASE_MAP.md",
+        "sveltekit-frontend/docs_readme/DIRECTORY_AUDIT_2026-03-10.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "vectors",
+      "files": 1,
+      "lastCommit": "2026-07-25",
+      "refs": {
+        "live": 36,
+        "config": 0,
+        "receipt": 223
+      },
+      "liveRefFiles": [
+        ".gitignore",
+        "NEXT-ACTIONS-CHECKLIST.md",
+        "SESSION-103-PHASE8-READY.md",
+        "SESSION-121-PATH-A-FAST-EXECUTION.md",
+        "docs/PHASE-106-107-EXECUTION-COMPLETE.md",
+        "docs/PHASE-106-107-FINAL-REPORT.md",
+        "docs/PHASE-106-107-GSD-SPEC.md",
+        "docs/PHASE-5-MULTI-LAYER-EVALUATION-FRAMEWORK.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "workers",
+      "files": 1,
+      "lastCommit": "2026-05-30",
+      "refs": {
+        "live": 38,
+        "config": 0,
+        "receipt": 158
+      },
+      "liveRefFiles": [
+        "FORENSIC-AUDIT-GPU-RETRIEVAL-LANE-2026-07-10.md",
+        "PHASE-7-PRODUCTION-GATES-VERIFIED.md",
+        "docs/CODEBASE_DIRECTORY_MAP.md",
+        "docs/atlas/export-cluster-worker.md",
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "docs/legacy-reference/ARCHIVE_MANIFEST.md",
+        "experiments/atlas-helper-proofs/NEXT-ML-PROOF-GATES.md",
+        "legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_AFTER_REF_UPDATE"
+    },
+    {
+      "dir": "specify",
+      "files": 13,
+      "lastCommit": "2026-07-29",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 161
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": ".clinerules",
+      "files": 10,
+      "lastCommit": "2026-09-03",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 170
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": "scripts-data",
+      "files": 7,
+      "lastCommit": "2026-06-30",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 80
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 1,
+        "sameAst": 1,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": ".woodpecker",
+      "files": 3,
+      "lastCommit": "2026-05-26",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 162
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": "mockups",
+      "files": 2,
+      "lastCommit": "2026-11-14",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 1
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": ".clarity",
+      "files": 1,
+      "lastCommit": "2026-09-15",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 37
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": "souffle",
+      "files": 1,
+      "lastCommit": "2026-08-19",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 2
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "ARCHIVE_CANDIDATE"
+    },
+    {
+      "dir": "src",
+      "files": 196,
+      "lastCommit": "2026-09-20",
+      "refs": {
+        "live": 7791,
+        "config": 32,
+        "receipt": 1676
+      },
+      "liveRefFiles": [
+        ".archive/2026-10-06-workboard-backup/OPENSPEC-WORKBOARD.md",
+        ".claude/ATLAS-ENGINEERING-PROMPT.md",
+        ".claude/LLMS.md",
+        ".claude/RETRIEVAL-20-STEP-TODO.md",
+        ".claude/agents/drizzle-inspector.md",
+        ".claude/agents/obsidian-cartographer.md",
+        ".claude/agents/sveltekit-route-auditor.md",
+        ".claude/agents/topology-medic.md"
+      ],
+      "configRefFiles": [
+        ".github/agents/import-audit-engineer.agent.md",
+        ".github/agents/legal-library-engineer.agent.md",
+        ".github/agents/search-platform-engineer.agent.md",
+        ".github/copilot-instructions.md",
+        ".github/instructions/opencode-context-prefetch.instructions.md",
+        ".vscode/sveltekit-powershell.code-snippets",
+        ".vscode/tasks.json",
+        "package.json",
+        "packages/atlas-core/tsconfig.json",
+        "packages/atlas-core/tsconfig.prompt-adapter.json",
+        "packages/atlas-mcp/tsconfig.json",
+        "packages/atlas-orchestrator/tsconfig.json",
+        "packages/parent-atlas-client/tsconfig.json",
+        "packages/parent-atlas-core/tsconfig.json",
+        "packages/parent-atlas-ingest/tsconfig.json",
+        "packages/parent-atlas-opencode/tsconfig.json",
+        "packages/parent-atlas-retrieval/tsconfig.json",
+        "packages/parent-atlas-runtime/tsconfig.json",
+        "packages/parent-atlas-workstation-integration-kit/tsconfig.json",
+        "packages/parent-atlas/tsconfig.json",
+        "packages/semantic-contracts/tsconfig.json",
+        "sveltekit-frontend/.docker-build/package.json",
+        "sveltekit-frontend/package.json",
+        "sveltekit-frontend/scripts/tsconfig.scripts.json",
+        "sveltekit-frontend/tsconfig.check.json",
+        "sveltekit-frontend/tsconfig.frontend.json",
+        "sveltekit-frontend/tsconfig.json",
+        "sveltekit-frontend/tsconfig.library-ingestion-check.json",
+        "sveltekit-frontend/tsconfig.parent-atlas-document-governance-check.json",
+        "sveltekit-frontend/tsconfig.retrieval.json",
+        "sveltekit-frontend/tsconfig.scripts.json",
+        "sveltekit-frontend/vite.config.ts"
+      ],
+      "ast": {
+        "fns": 323,
+        "sameAst": 9,
+        "sameNameDiffBody": 93,
+        "unique": 221
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "data",
+      "files": 28,
+      "lastCommit": "2026-06-04",
+      "refs": {
+        "live": 117,
+        "config": 1,
+        "receipt": 263
+      },
+      "liveRefFiles": [
+        ".gitignore",
+        ".okf/tools/ml-ranking-sidecar.md",
+        "SESSION-121-GATE-4-FAILURE-ANALYSIS.md",
+        "claude.md",
+        "colab_atlas_gpu_analysis/README.md",
+        "colab_atlas_gpu_analysis/TODO.md",
+        "colab_atlas_gpu_analysis/notebooks/atlas_gpu_batch_analysis.ipynb",
+        "colab_atlas_gpu_analysis/src/python/cudf_aten_rl_check.py"
+      ],
+      "configRefFiles": [
+        ".vscode/tasks.json"
+      ],
+      "ast": {
+        "fns": 12,
+        "sameAst": 0,
+        "sameNameDiffBody": 6,
+        "unique": 6
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "tools",
+      "files": 11,
+      "lastCommit": "2026-08-04",
+      "refs": {
+        "live": 315,
+        "config": 2,
+        "receipt": 402
+      },
+      "liveRefFiles": [
+        ".archive/2026-10-06-workboard-backup/OPENSPEC-WORKBOARD.md",
+        ".claude/skills/codebase-mapping-json-ingestion.md",
+        ".gitignore",
+        ".okf/index.md",
+        ".okf/manifest.yaml",
+        ".okf/pipelines/retrieval-ranking-synthesis.md",
+        ".okf/pipelines/web-sources.md",
+        ".okf/runbooks/okf-oak-domain-classification-cheatsheet.md"
+      ],
+      "configRefFiles": [
+        ".vscode/tasks.json",
+        "sveltekit-frontend/.docker-build/package.json"
+      ],
+      "ast": {
+        "fns": 2,
+        "sameAst": 0,
+        "sameNameDiffBody": 2,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "neo4j",
+      "files": 5,
+      "lastCommit": "2026-08-08",
+      "refs": {
+        "live": 24,
+        "config": 5,
+        "receipt": 159
+      },
+      "liveRefFiles": [
+        ".gitignore",
+        ".rgignore",
+        "MASTER-TODO.md",
+        "docs/CRITICAL-BLOCKERS-CHECKLIST.md",
+        "docs/NEO4J-AUTHENTICATION-TROUBLESHOOTING.md",
+        "docs/PHASE-4B-TASK-2-NEO4J-READY.md",
+        "memory/SESSION-146-PHASE-109-COMPLETION-FINAL.md",
+        "next_steps/active/2026-05-30_PHASE_19C_CONSOLIDATION_COMPLETE.md"
+      ],
+      "configRefFiles": [
+        "docker-compose.production.yml",
+        "docker-compose.test.yml",
+        "docker-compose.yml",
+        "sveltekit-frontend/docker-compose.dev.yml",
+        "sveltekit-frontend/docker-compose.phase89.yml"
+      ],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "config",
+      "files": 2,
+      "lastCommit": "2026-08-20",
+      "refs": {
+        "live": 44,
+        "config": 1,
+        "receipt": 207
+      },
+      "liveRefFiles": [
+        ".claude/skills/codebase-indexing-agentic-error-fixing.md",
+        ".codex/skills/graphify-lineage-e2e/SKILL.md",
+        ".gitignore",
+        "ACE-TO-RETRIEVAL-COMPLETION-AUDIT.md",
+        "SESSION-137-DELIVERY-SUMMARY.md",
+        "claude.md",
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "docs/legacy-reference/ARCHIVE_MANIFEST.md"
+      ],
+      "configRefFiles": [
+        ".vscode/tasks.json"
+      ],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "static",
+      "files": 2,
+      "lastCommit": "2026-11-07",
+      "refs": {
+        "live": 157,
+        "config": 1,
+        "receipt": 199
+      },
+      "liveRefFiles": [
+        ".gitignore",
+        ".planning/codebase/CONCERNS.md",
+        ".planning/codebase/STACK.md",
+        "ARCHITECTURE_SPEC.md",
+        "BATCH-GPU-ACCELERATION-ANALYSIS.md",
+        "RUNTIME-CACHE-AUDIT-2026-07-10.md",
+        "RUNTIME_MATRIX.md",
+        "SESSION-130-RUNTIME-CACHE-PROMOTION-WIRED.md"
+      ],
+      "configRefFiles": [
+        "sveltekit-frontend/.docker-build/package.json"
+      ],
+      "ast": {
+        "fns": 3,
+        "sameAst": 0,
+        "sameNameDiffBody": 1,
+        "unique": 2
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "test",
+      "files": 2,
+      "lastCommit": "2026-07-25",
+      "refs": {
+        "live": 75,
+        "config": 1,
+        "receipt": 165
+      },
+      "liveRefFiles": [
+        ".codex/skills/graphify-lineage-e2e/SKILL.md",
+        ".codex/skills/graphify-pipeline-gap-audit/SKILL.md",
+        "codex.md",
+        "docs/.okf/ast-grep/raw/ast-grep.github.io-reference-yaml.md",
+        "docs/.okf/dev/context-engineering-docs-v1/run-20261006-v2/raw/duckdb-interchange/duckdb-org-parquet-overview-overview.md",
+        "docs/.okf/dev/context-engineering-docs-v1/run-20261006-v2/raw/msgpack-spec/msgpack-org-index-html-index-html.md",
+        "docs/.okf/dev/context-engineering-docs-v1/run-20261006-v3/raw/pgvector-reference/github-com-pgvector-pgvector-pgvector.md",
+        "docs/.okf/dev/context-engineering-docs-v1/run-20261006/raw/duckdb-interchange/duckdb-org-parquet-overview-overview.md"
+      ],
+      "configRefFiles": [
+        "packages/parent-atlas-client/package.json"
+      ],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "minio",
+      "files": 1,
+      "lastCommit": "2025-11-25",
+      "refs": {
+        "live": 22,
+        "config": 6,
+        "receipt": 162
+      },
+      "liveRefFiles": [
+        ".planning/codebase/INTEGRATIONS.md",
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "docs/legacy-reference/granite-docling-worker-README.md",
+        "next_steps/canonical/PRODUCTION_DEPLOYMENT.md",
+        "next_steps/completed/DEEP_REVIEW_AUDIT_2026-04-01.md",
+        "next_steps/completed/session-history/SESSION_TODO_2026-04-03.md",
+        "openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md",
+        "scripts/PHASE76_README.md"
+      ],
+      "configRefFiles": [
+        "docker-compose.dev.yml",
+        "docker-compose.test.yml",
+        "docker-compose.yml",
+        "docker/docker-compose.gpu.yml",
+        "sveltekit-frontend/docker-compose.dev.yml",
+        "sveltekit-frontend/docker-compose.full.yml"
+      ],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "qdrant",
+      "files": 1,
+      "lastCommit": "2025-11-02",
+      "refs": {
+        "live": 229,
+        "config": 11,
+        "receipt": 240
+      },
+      "liveRefFiles": [
+        ".okf/languages/typescript.yaml",
+        ".planning/codebase/STACK.md",
+        "AGENTS.md",
+        "CONSOLIDATION-README.md",
+        "MISSING-DEPENDENCIES-CHECKLIST.md",
+        "SESSION-118-READY-FOR-PRODUCTION-EXECUTION.md",
+        "backfill-qdrant-by-packet-key.mjs",
+        "backfill-qdrant-identity.mjs"
+      ],
+      "configRefFiles": [
+        "docker-compose.dev.yml",
+        "docker-compose.production.yml",
+        "docker-compose.test.yml",
+        "docker-compose.vector.yml",
+        "docker-compose.yml",
+        "docker/docker-compose.gpu.yml",
+        "package.json",
+        "sveltekit-frontend/.docker-build/package.json",
+        "sveltekit-frontend/docker-compose.dev.yml",
+        "sveltekit-frontend/docker-compose.full.yml",
+        "sveltekit-frontend/package.json"
+      ],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "redis",
+      "files": 1,
+      "lastCommit": "2026-03-14",
+      "refs": {
+        "live": 32,
+        "config": 1,
+        "receipt": 19
+      },
+      "liveRefFiles": [
+        "RUNTIME-CACHE-AUDIT-2026-07-10.md",
+        "atlas-openspec-awareness-v2/scripts/atlas/audit-atlas-runtime-readiness-v1.mjs",
+        "docs/legacy-reference/ARCHIVE_INDEX.md",
+        "docs/opencode/VECTOR_CACHE_SETUP.md",
+        "next_steps/active/2026-05-09_gemma4-mcp-synthesis-loop.md",
+        "next_steps/active/2026-05-30_ARCHITECTURE_TODO_CLIENT_SERVER_SEPARATION.md",
+        "next_steps/completed/2026-03-13_SEMANTIC_CACHE_AND_EXTENSIONS.md",
+        "next_steps/completed/PHASE0_CONFIG_AUDIT.md"
+      ],
+      "configRefFiles": [
+        "docker-compose.vector.yml"
+      ],
+      "ast": {
+        "fns": 0,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 0
+      },
+      "verdict": "KEEP_WIRED"
+    },
+    {
+      "dir": "phase13graph_exportgenerator",
+      "files": 10,
+      "lastCommit": "2026-09-30",
+      "refs": {
+        "live": 0,
+        "config": 0,
+        "receipt": 111
+      },
+      "liveRefFiles": [],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 16,
+        "sameAst": 14,
+        "sameNameDiffBody": 2,
+        "unique": 0
+      },
+      "verdict": "REVIEW_DIVERGED_COPY"
+    },
+    {
+      "dir": "parent_atlas_tensor_residency_integration_v2",
+      "files": 88,
+      "lastCommit": "2026-09-20",
+      "refs": {
+        "live": 7,
+        "config": 0,
+        "receipt": 108
+      },
+      "liveRefFiles": [
+        "openspec/changes/atlas-directory-first-analysis-v1/tasks.md",
+        "openspec/changes/parent-atlas-kv-cache-adaptation-research/tasks.md",
+        "openspec/changes/parent-atlas-memory-architecture-freeze/proposal.md",
+        "openspec/changes/parent-atlas-memory-architecture-freeze/tasks.md",
+        "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md",
+        "parent-atlas-workstation-todo.md",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 38,
+        "sameAst": 34,
+        "sameNameDiffBody": 2,
+        "unique": 2
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "parent-atlas-tensor-residency-integration",
+      "files": 63,
+      "lastCommit": "2026-08-09",
+      "refs": {
+        "live": 10,
+        "config": 0,
+        "receipt": 139
+      },
+      "liveRefFiles": [
+        "openspec/changes/atlas-directory-first-analysis-v1/tasks.md",
+        "openspec/changes/parent-atlas-graph-analysis-contract/tasks.md",
+        "openspec/changes/parent-atlas-kv-cache-adaptation-research/tasks.md",
+        "openspec/changes/parent-atlas-memory-architecture-freeze/proposal.md",
+        "openspec/changes/parent-atlas-memory-architecture-freeze/tasks.md",
+        "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+        "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md",
+        "parent-atlas-workstation-todo.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 28,
+        "sameAst": 25,
+        "sameNameDiffBody": 1,
+        "unique": 2
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "parent-atlas-graph-runtime-enhancement",
+      "files": 24,
+      "lastCommit": "2026-08-08",
+      "refs": {
+        "live": 6,
+        "config": 0,
+        "receipt": 92
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-graph-runtime-enhancement/tasks.md",
+        "parent-atlas-workstation-todo.md",
+        "scripts/atlas/check-simd-json-runtime.mjs",
+        "scripts/atlas/lib/workboard-source-binding-audit-v1.test.mjs",
+        "sveltekit-frontend/docs/graph/codebase-map.md",
+        "sveltekit-frontend/docs/todo/codex_workstation_agentic_todos.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 2,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 2
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "parent-atlas-gpu-math-bundle",
+      "files": 22,
+      "lastCommit": "2026-08-09",
+      "refs": {
+        "live": 3,
+        "config": 0,
+        "receipt": 78
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-canonical-directory-ingestion-fabric/tasks.md",
+        "sveltekit-frontend/docs/graph/codebase-map.md",
+        "sveltekit-frontend/src/lib/server/atlas/runtime/known-execution-manifests.ts"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 9,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 9
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "triton-trt-llm",
+      "files": 17,
+      "lastCommit": "2026-07-02",
+      "refs": {
+        "live": 4,
+        "config": 0,
+        "receipt": 166
+      },
+      "liveRefFiles": [
+        ".gitignore",
+        "openspec/changes/parent-atlas-ontology-kernel/tasks.md",
+        "sveltekit-frontend/docs/graph/codebase-map.md",
+        "sveltekit-frontend/openspec/changes/parent-atlas-gpu-compute-lanes-consolidation/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 15,
+        "sameAst": 6,
+        "sameNameDiffBody": 1,
+        "unique": 8
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "vscode-extension",
+      "files": 14,
+      "lastCommit": "2026-05-31",
+      "refs": {
+        "live": 9,
+        "config": 0,
+        "receipt": 189
+      },
+      "liveRefFiles": [
+        "docs/codebase_atlas/package_map.md",
+        "docs/documents-atlas-index.md",
+        "docs/graph/parent-atlas-feature-command-atlas.cypher",
+        "llm/llm_inventory.md",
+        "memory/atlas/documents-atlas.latest.md",
+        "openspec/changes/local-llm-offload-ownership/tasks.md",
+        "scripts/atlas/audit-offline-vector-artifacts.mjs",
+        "scripts/ops/lib/workspace-feature-ownership-v1.mjs"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 31,
+        "sameAst": 0,
+        "sameNameDiffBody": 5,
+        "unique": 26
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "parent-atlas-graph-revision-fix-v1",
+      "files": 11,
+      "lastCommit": "2026-08-27",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 78
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 18,
+        "sameAst": 0,
+        "sameNameDiffBody": 14,
+        "unique": 4
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "parent-atlas-qas-bundle",
+      "files": 10,
+      "lastCommit": "2026-08-14",
+      "refs": {
+        "live": 3,
+        "config": 0,
+        "receipt": 90
+      },
+      "liveRefFiles": [
+        "scripts/atlas/audit-cohort-6527-workboard-crosswalk-v1.mjs",
+        "scripts/atlas/lib/workboard-source-binding-audit-v1.test.mjs",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 7,
+        "sameAst": 0,
+        "sameNameDiffBody": 2,
+        "unique": 5
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "ace-vector-selection-slice",
+      "files": 7,
+      "lastCommit": "2026-08-12",
+      "refs": {
+        "live": 5,
+        "config": 0,
+        "receipt": 193
+      },
+      "liveRefFiles": [
+        "openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md",
+        "openspec/changes/parent-atlas-canonical-directory-ingestion-fabric/tasks.md",
+        "openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md",
+        "scripts/atlas/build-ast-observation-graph-overlay-v1.mjs",
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 16,
+        "sameAst": 14,
+        "sameNameDiffBody": 1,
+        "unique": 1
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "parent-atlas-rel-01a-current-ontology-cohort",
+      "files": 4,
+      "lastCommit": "2026-08-27",
+      "refs": {
+        "live": 1,
+        "config": 0,
+        "receipt": 76
+      },
+      "liveRefFiles": [
+        "sveltekit-frontend/docs/graph/codebase-map.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 7,
+        "sameAst": 0,
+        "sameNameDiffBody": 5,
+        "unique": 2
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "__tests__",
+      "files": 1,
+      "lastCommit": "2026-07-27",
+      "refs": {
+        "live": 15,
+        "config": 0,
+        "receipt": 172
+      },
+      "liveRefFiles": [
+        "CROSS-RANKER-DELIVERY-SUMMARY.md",
+        "docs/parent-atlas-workstation-todo.md",
+        "legal/openspec/changes/legal-corpus-california-codes/tasks.md",
+        "openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md",
+        "openspec/changes/parent-atlas-ontology-kernel/tasks.md",
+        "openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md",
+        "openspec/changes/parent-atlas-retrieval-lod-algorithm-taxonomy/proposal.md",
+        "openspec/changes/parent-atlas-unified-symbol-ranking/tasks.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 4,
+        "sameAst": 0,
+        "sameNameDiffBody": 0,
+        "unique": 4
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    },
+    {
+      "dir": "deeds-web-app",
+      "files": 1,
+      "lastCommit": "2026-07-25",
+      "refs": {
+        "live": 32,
+        "config": 0,
+        "receipt": 80
+      },
+      "liveRefFiles": [
+        ".planning/codebase/STRUCTURE.md",
+        "CONSOLIDATION-README.md",
+        "PHASE-D-INDEX.md",
+        "claude.md",
+        "docs/DUPLICATE-DIRECTORY-ARCHIVAL-COMPLETE.md",
+        "docs/PARENT-ATLAS-CONSOLIDATION-INVENTORY.md",
+        "docs/documents-atlas-index.md",
+        "memory/atlas/documents-atlas.latest.md"
+      ],
+      "configRefFiles": [],
+      "ast": {
+        "fns": 2,
+        "sameAst": 0,
+        "sameNameDiffBody": 1,
+        "unique": 1
+      },
+      "verdict": "REVIEW_UNIQUE_LOGIC"
+    }
+  ]
+}
