@@ -113,8 +113,39 @@ function makeDeps(overrides: Partial<AgenticPatchRecommendationDepsV1> = {}): Ag
 const countTokens = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
 
 describe('agentic-patch-recommendation-pipeline-v1', () => {
-	it('runs end-to-end semantic EG2 + AST symbol + Neo4j BFS + OBO/OpenSpec/.okf ranking and verifies citations', async () => {
+	it('does not send or admit a verified span that exceeds the evidence token budget', async () => {
 		const deps = makeDeps();
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(), deps,
+			countTokens: (text) => text.includes('#bytes=') ? 100 : 1,
+			request: {
+				workspaceRevision: WORKSPACE_REV, query: 'Fix error', representationId: 'semantic_768',
+				symbolQueries: [], traversalStrategy: 'dfs', maxHops: 1, okfCorpusKeywords: [],
+				admittedSourceBindings: [{ sourceRef: 'src/lib/server/atlas/retrieval/search-runtime.ts', sourceRevision: SOURCE_REV }],
+				tokenBudget: 2, maxVerifiedSpans: 1, spanByteLength: 256,
+			},
+		});
+		expect(deps.synthesizeRecommendation).not.toHaveBeenCalled();
+		expect(result.verifiedSpans).toEqual([]);
+		expect(result.recommendation.text).toBe('NO_EVIDENCE_WITHIN_TOKEN_BUDGET');
+		expect(result.recommendation.verified).toBe(false);
+	});
+	it('runs end-to-end semantic EG2 + AST symbol + Neo4j BFS + OBO/OpenSpec/.okf ranking and verifies citations', async () => {
+		const deps = makeDeps({
+			hypergraphRelations: {
+				sourceRevision: SOURCE_REV,
+				graphRevision: 'graph:r1',
+				relations: [{
+					schema: 'atlas.hyper-relation.v1', relationId: 'relation:1', relationType: 'CALLS',
+					workspaceRevision: WORKSPACE_REV, sourceRevision: SOURCE_REV,
+					graphRevision: 'graph:r1', producerRevision: 'fixture:r1',
+					participants: [
+						{ canonicalId: 'den-1', role: 'caller', ordinal: 0 },
+						{ canonicalId: 'den-2', role: 'callee', ordinal: 1 },
+					], evidenceRefs: ['evidence:relation-1'],
+				}],
+			},
+		});
 		const result = await runAgenticPatchRecommendationPipelineV1({
 			budget: makeBudget(),
 			deps,
@@ -152,6 +183,20 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		expect(result.writesPerformed).toBe(false);
 		expect(result.hiddenStatePersisted).toBe(false);
 		expect(result.graphAddedRetrievalVote).toBe(false);
+		expect(result.hypergraphAdvisory?.seedIds).toContain('den-1');
+		expect(result.hypergraphAdvisory?.relations.map((relation) => relation.relationId)).toEqual(['relation:1']);
+		const synthesisCall = vi.mocked(deps.synthesizeRecommendation).mock.calls[0];
+		expect(synthesisCall?.[2]).toMatchObject({
+			status: 'ADVISORY_ONLY',
+			hypergraph: {
+				workspaceRevision: WORKSPACE_REV,
+				sourceRevision: SOURCE_REV,
+				graphRevision: 'graph:r1',
+				relations: [{ relationId: 'relation:1', evidenceRefs: ['evidence:relation-1'] }],
+			},
+		});
+		expect(synthesisCall?.[1]?.[0]).toContain('span=sha256:');
+		expect(result.rankedCandidates.map((candidate) => candidate.canonicalId)).toEqual(['den-1', 'den-2']);
 		expect(result.representationId).toBe('eg2_768');
 		expect(result.rejectedUnauthorizedRefs).toEqual(['src/lib/server/atlas/unauthorized-secret.ts']);
 		expect(result.rankedCandidates[0].sourceRef).toBe(
@@ -188,6 +233,39 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		expect(result.envelopeChecksum).toMatch(/^sha256:[a-f0-9]{64}$/);
 	});
 
+	it.each([undefined, null, '   '])('withholds graph advisory when the graph revision is missing (%s)', async (graphRevision) => {
+		const sourceRef = 'src/lib/server/atlas/retrieval/search-runtime.ts';
+		const deps = makeDeps({ hypergraphRelations: {
+			sourceRevision: SOURCE_REV, graphRevision,
+			relations: [{ schema: 'atlas.hyper-relation.v1', relationId: 'unqualified', relationType: 'CALLS',
+				workspaceRevision: WORKSPACE_REV, sourceRevision: SOURCE_REV, producerRevision: 'fixture:r1',
+				participants: [{ canonicalId: 'den-1', role: 'caller', ordinal: 0 }, { canonicalId: 'den-2', role: 'callee', ordinal: 1 }],
+				evidenceRefs: ['evidence:unqualified'] }],
+		} });
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(), deps, countTokens,
+			request: { workspaceRevision: WORKSPACE_REV, query: 'trace retrieval', representationId: 'eg2_768',
+				admittedSourceBindings: [{ sourceRef, sourceRevision: SOURCE_REV }] },
+		});
+		expect(result.hypergraphAdvisory).toBeNull();
+		expect(vi.mocked(deps.synthesizeRecommendation).mock.calls[0]?.[2]).toMatchObject({ hypergraph: null });
+	});
+
+	it('seeds graph traversal only with ordinals whose spans were verified at the graph source revision', async () => {
+		const sourceRef = 'src/lib/server/atlas/retrieval/search-runtime.ts';
+		const deps = makeDeps({
+			searchRuntimeFusedCandidates: vi.fn(async () => fusedResultFor([hitFor('chunk:first', sourceRef, 0.91), hitFor('chunk:second', sourceRef, 0.88)])),
+			hypergraphRelations: { sourceRevision: SOURCE_REV, graphRevision: 'graph:r1', relations: [] },
+		});
+		const result = await runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(), deps, countTokens,
+			request: { workspaceRevision: WORKSPACE_REV, query: 'trace retrieval', representationId: 'eg2_768',
+				admittedSourceBindings: [{ sourceRef, sourceRevision: SOURCE_REV }], maxVerifiedSpans: 1 },
+		});
+		expect(result.rankedCandidates).toHaveLength(2);
+		expect(result.hypergraphAdvisory?.seedIds).toEqual(['chunk:first']);
+	});
+
 	it('keeps multiple chunks from one source distinct by candidate ordinal', async () => {
 		const sourceRef = 'src/lib/server/atlas/retrieval/search-runtime.ts';
 		const result = await runAgenticPatchRecommendationPipelineV1({
@@ -197,6 +275,18 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 					hitFor('chunk:first', sourceRef, 0.91),
 					hitFor('chunk:second', sourceRef, 0.88),
 				])),
+				hypergraphRelations: {
+					sourceRevision: SOURCE_REV, graphRevision: 'graph:r1',
+					relations: [{
+						schema: 'atlas.hyper-relation.v1', relationId: 'relation:chunk', relationType: 'CALLS',
+						workspaceRevision: WORKSPACE_REV, sourceRevision: SOURCE_REV,
+						graphRevision: 'graph:r1', producerRevision: 'fixture:r1',
+						participants: [
+							{ canonicalId: 'chunk:first', role: 'caller', ordinal: 0 },
+							{ canonicalId: 'chunk:second', role: 'callee', ordinal: 1 },
+						], evidenceRefs: ['evidence:chunk-relation'],
+					}],
+				},
 			}),
 			countTokens,
 			request: {
@@ -209,6 +299,13 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		expect(result.rankedCandidates).toHaveLength(2);
 		expect(result.rankedCandidates.map((candidate) => candidate.candidateOrdinal)).toEqual([0, 1]);
 		expect(result.rankedCandidates.map((candidate) => candidate.canonicalId)).toEqual(['chunk:first', 'chunk:second']);
+		expect(result.hypergraphAdvisory?.seedIds).toEqual(['chunk:first', 'chunk:second']);
+		expect(result.hypergraphAdvisory?.relations[0]).toMatchObject({
+			relationId: 'relation:chunk', participantIds: ['chunk:first', 'chunk:second'],
+			evidenceRefs: ['evidence:chunk-relation'],
+		});
+		expect(result.hypergraphAdvisory).toMatchObject({ workspaceRevision: WORKSPACE_REV, sourceRevision: SOURCE_REV, graphRevision: 'graph:r1' });
+		expect(result.graphAddedRetrievalVote).toBe(false);
 	});
 
 	it('rejects a fused SearchRuntime response that mixes candidate ordinal snapshots', async () => {
@@ -229,6 +326,20 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 				admittedSourceBindings: [{ sourceRef, sourceRevision: SOURCE_REV }],
 			},
 		})).rejects.toThrow('SEARCH_RUNTIME_SNAPSHOT_MIXED');
+	});
+
+	it('refuses duplicate relative-path bindings that cannot distinguish repositories', async () => {
+		const sourceRef = 'src/shared.ts';
+		await expect(runAgenticPatchRecommendationPipelineV1({
+			budget: makeBudget(), deps: makeDeps(), countTokens,
+			request: {
+				workspaceRevision: WORKSPACE_REV, query: 'trace shared source', representationId: 'eg2_768',
+				admittedSourceBindings: [
+					{ sourceRef, sourceRevision: SOURCE_REV },
+					{ sourceRef, sourceRevision: `sha256:${'f'.repeat(64)}` },
+				],
+			},
+		})).rejects.toThrow('AGENTIC_SOURCE_BINDING_DUPLICATE');
 	});
 
 	it('binds a symbol annotation only to the overlapping SearchRuntime chunk span', async () => {

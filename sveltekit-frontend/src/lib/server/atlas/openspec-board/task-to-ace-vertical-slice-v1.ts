@@ -9,6 +9,7 @@ import { buildAcpErrorFixProposalWithReceiptV1 } from './error-fix-task-receipt-
 import { classifyDomainTaxonomy } from '../domain-taxonomy.js';
 import { buildOkfDomainClassificationBatchV1 } from '../domain-classification-adapter-v1.js';
 import { materializeCandidateOrdinalMap, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
+import type { CandidateFeatureLaneV1 } from '../features/retrieval-router-to-candidate-feature-snapshot-v1.js';
 import { admitCurrentCandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { admitCurrentAceContextManifestV1 } from '../context/ace-context-manifest-admission-v1.js';
 import {
@@ -52,7 +53,12 @@ export interface TaskToAceVerticalSliceInputV1 {
     workspaceRevision: string;
     representationRevision: string;
     graphRevision: string | null;
-  }) => Promise<{ selectedCanonicalChunkIds: readonly string[]; receipt: unknown }>;
+  }) => Promise<{
+    selectedCanonicalChunkIds: readonly string[];
+    /** Lane availability must come from the selected SearchRuntime evidence, not defaults. */
+    featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
+    receipt: unknown;
+  }>;
   pool: Pick<pg.Pool, 'query'>;
 }
 
@@ -570,6 +576,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   });
 
   let preAceRetrieval: unknown = null;
+  let featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>> = {};
   if (input.retrieveBeforeAce) {
     try {
       const retrieval = await input.retrieveBeforeAce({
@@ -585,6 +592,13 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         || [...selectedIds].some((id) => !ordinalMap.candidates.some((candidate) => candidate.canonicalId === id))) {
         throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_SELECTION_INVALID');
       }
+      const selectedLanes = retrieval.featureLanesByCanonicalId;
+      if (Object.keys(selectedLanes).length !== selectedIds.size
+        || Object.keys(selectedLanes).some((id) => !selectedIds.has(id))
+        || [...selectedIds].some((id) => !Array.isArray(selectedLanes[id]) || selectedLanes[id]!.length === 0)) {
+        throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_LANE_IDENTITY_INVALID');
+      }
+      featureLanesByCanonicalId = selectedLanes;
       provenChunks = provenChunks.filter((chunk) => selectedIds.has(chunk.canonicalChunkId));
       if (provenChunks.length !== selectedIds.size) throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_CHUNK_SET_MISMATCH');
       const selectedCandidateIds = new Set(selectedIds);
@@ -656,7 +670,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       graphRevision,
       semanticRevision: representationRevision,
       featureRevision,
-      laneMask: ['semantic', 'lexical'],
+      laneMask: [...(featureLanesByCanonicalId[chunk.canonicalChunkId] ?? [])],
       evidenceRefs: [chunk.sourceRef, taskView.task.sourceRef],
     })),
     featureRevision,

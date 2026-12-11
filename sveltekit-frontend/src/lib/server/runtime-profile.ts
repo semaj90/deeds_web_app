@@ -147,9 +147,8 @@ export function resolveParentAtlasRuntimeProfile(
   if (explicit && explicit.trim()) {
     const normalized = normalizeProfileToken(explicit);
     const profile = PROFILE_ALIASES[normalized];
-    if (profile) {
-      return { profile, source: 'explicit_env', raw: explicit };
-    }
+    if (!profile) throw new Error('UNKNOWN_PARENT_ATLAS_RUNTIME_PROFILE');
+    return { profile, source: 'explicit_env', raw: explicit };
   }
 
   if ((env.ENGRAM_ONLY ?? '').trim().toLowerCase() === 'true') {

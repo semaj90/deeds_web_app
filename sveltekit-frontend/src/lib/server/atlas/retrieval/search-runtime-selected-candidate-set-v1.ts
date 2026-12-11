@@ -244,7 +244,10 @@ export function buildSearchRuntimeSelectedFeatureRowsV1(input: {
       || row.workspaceRevision !== selected.workspaceRevision
       || row.featureRevision !== featureSnapshot.featureRevision
       || row.treeNodeId !== candidate.treeNodeId
-      || row.symbolVersionId !== candidate.symbolVersionId) {
+      || row.symbolVersionId !== candidate.symbolVersionId
+      || row.graphRevision !== candidate.graphRevision
+      || row.semanticRevision !== candidate.semanticRevision
+      || row.degradedIdentity !== candidate.degradedIdentity) {
       throw new Error(`SELECTED_FEATURE_ROW_IDENTITY_REVISION_MISMATCH:${selected.candidateOrdinal}`);
     }
     return CandidateFeatureRowV1Schema.parse(row);

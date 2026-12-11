@@ -35,6 +35,8 @@ function makeDeps(): AgenticPatchRecommendationDepsV1 {
 				kind: 'function',
 				source_ref: 'src/lib/server/atlas/retrieval/search.ts',
 				source_revision: SOURCE_REV,
+				start_byte: 0,
+				end_byte: 8,
 				feature_label: 'retrieval',
 				concept_ids: ['ATLAS:0001'],
 				representation_id: 'eg2_768',

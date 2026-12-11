@@ -93,74 +93,27 @@ function computeQueryHash(query) {
 }
 
 /**
- * Export TurboVec evaluation data for policy training.
- * Called after Phase 1 evaluation completes (50–100 queries).
- *
- * Produces CSV row with all 16 policy features + turbovec evaluation metadata.
- *
- * @param {Object} params
- * @param {string} params.packetId - Packet/chunk ID
- * @param {number} params.cosineScore - Qdrant ANN similarity
- * @param {number} params.turbovecScore - TurboVec rerank score (NEW)
- * @param {number} params.pageRankScore - Karpathy PageRank
- * @param {number} params.somCacheHit - Redis SOM cache hit {0, 1}
- * @param {Array<string>} params.concepts - Query concepts for overlap
- * @param {string} params.featureId - Feature/domain classification
- * @param {number} params.queryHitCount - Historical query popularity
- * @param {string} params.traceId - Evaluation trace ID
- * @returns {Object} Policy feature row (16 scalars + som_cell_id)
+ * The former exporter manufactured feature values and a positive relevance
+ * label, and its column names did not match the serving sidecar ABI. Keep the
+ * symbol during migration so an old caller fails closed instead of emitting
+ * synthetic training/scoring data. A replacement must consume a checksummed,
+ * admitted candidate snapshot plus an independently reviewed label receipt.
  */
-export function exportPolicyFeatureRow(params) {
-  const {
-    packetId,
-    cosineScore = 0.5,
-    turbovecScore = 0.5,
-    pageRankScore = 0.3,
-    somCacheHit = 0,
-    concepts = [],
-    featureId = 'unknown',
-    queryHitCount = 0,
-    traceId = '',
-  } = params;
+export interface PolicyFeatureRowExportBlockedV1 {
+  schema: 'atlas.policy-feature-row-export.v1';
+  status: 'BLOCKED';
+  reason: 'LEGACY_FEATURES_UNQUALIFIED_AND_ABI_MISMATCHED';
+  trainingEligible: false;
+  featureRow: null;
+}
 
-  // Placeholder: these would be computed from packet metadata in production
-  const bm25RankNorm = 0.4; // From sparse search
-  const conceptOverlap = Math.min(concepts.length / 5, 1.0);
-  const sameFeature = featureId !== 'unknown' ? 1 : 0;
-  const communityConf = 0.8; // From provenance
-  const rewardPrior = Math.min(queryHitCount / 10, 1.0);
-  const domainClassMatch = 1;
-  const freshnessScore = 0.9; // Time decay
-  const packetHitCountNorm = Math.min(queryHitCount / 100, 1.0);
-  const nRetrievedNorm = 0.7; // Log-scaled
-  const nConceptsNorm = Math.min(concepts.length / 20, 1.0);
-  const traceScore = 0.85;
-  const provenanceGitAge = 0.1; // (now - mtime) / 365
-
+export function exportPolicyFeatureRow(_params: unknown): PolicyFeatureRowExportBlockedV1 {
   return {
-    // 16 policy scalars
-    cosine_score: cosineScore,
-    bm25_rank_norm: bm25RankNorm,
-    ann_turbovec_score: turbovecScore, // NEW: from TurboVec rerank
-    concept_overlap: conceptOverlap,
-    same_feature: sameFeature,
-    community_conf: communityConf,
-    reward_prior: rewardPrior,
-    domain_class_match: domainClassMatch,
-    freshness_score: freshnessScore,
-    pagerank_score: pageRankScore,
-    som_cache_hit: somCacheHit,
-    packet_hit_count_norm: packetHitCountNorm,
-    n_retrieved_norm: nRetrievedNorm,
-    n_concepts_norm: nConceptsNorm,
-    trace_score: traceScore,
-    provenance_git_age: provenanceGitAge,
-
-    // Metadata
-    som_cell_id: 142, // Placeholder: would be looked up from packet
-    packet_id: packetId,
-    trace_id: traceId,
-    label: 1, // Positive: shown to user, assume relevant
+    schema: 'atlas.policy-feature-row-export.v1',
+    status: 'BLOCKED',
+    reason: 'LEGACY_FEATURES_UNQUALIFIED_AND_ABI_MISMATCHED',
+    trainingEligible: false,
+    featureRow: null,
   };
 }
 

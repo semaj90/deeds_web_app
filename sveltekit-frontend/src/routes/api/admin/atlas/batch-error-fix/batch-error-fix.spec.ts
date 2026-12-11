@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { POST } from './+server.js';
+import { POST, selectTaskAceExcerptsWithinTokenBudgetV1 } from './+server.js';
 import { pool } from '$lib/server/db/client.js';
 import { runTaskToAceVerticalSliceV1 } from '$lib/server/atlas/openspec-board/task-to-ace-vertical-slice-v1.js';
 import { findRepoRoot } from '$lib/server/atlas/admission/workspace-admission-panel-v1.js';
@@ -35,6 +35,37 @@ function makeRequest(body: unknown): Request {
 }
 
 let searchRuntimeFusedCandidatesMock: ReturnType<typeof vi.fn>;
+
+describe('Task-to-ACE prompt budget handoff', () => {
+	it('caps system prompt and selected evidence to the admitted manifest budget', () => {
+		const evidence = [
+			{ canonicalChunkId: 'chunk:1', sourceRef: 'src/a.ts', sourceRevision: 'sha256:a', contentHash: 'sha256:b', byteSpan: [0, 10] as [number, number], text: 'first verified excerpt' },
+			{ canonicalChunkId: 'chunk:2', sourceRef: 'src/b.ts', sourceRevision: 'sha256:c', contentHash: 'sha256:d', byteSpan: [10, 20] as [number, number], text: 'second verified excerpt' },
+		];
+		const countTokens = (text: string) => text.length;
+		const systemPrompt = 'system';
+		const basePrompt = 'task and query';
+		const oneExcerptPrompt = `${systemPrompt}\n${basePrompt}\n\nAdmitted ACE evidence:\n${JSON.stringify(evidence[0])}`;
+		const result = selectTaskAceExcerptsWithinTokenBudgetV1({
+			systemPrompt,
+			basePrompt,
+			evidence,
+			tokenBudget: oneExcerptPrompt.length + 1,
+			countTokens,
+		});
+
+		expect(result.chosen.map(({ canonicalChunkId }) => canonicalChunkId)).toEqual(['chunk:1']);
+		expect(result.estimatedPromptTokens).toBeLessThanOrEqual(oneExcerptPrompt.length + 1);
+		expect(result.userPrompt).toContain('first verified excerpt');
+		expect(result.userPrompt).not.toContain('second verified excerpt');
+	});
+
+	it('rejects invalid manifest budgets', () => {
+		expect(() => selectTaskAceExcerptsWithinTokenBudgetV1({
+			systemPrompt: 'system', basePrompt: 'query', evidence: [], tokenBudget: 0, countTokens: (text) => text.length,
+		})).toThrow('TASK_ACE_TOKEN_BUDGET_INVALID');
+	});
+});
 
 describe('POST /api/admin/atlas/batch-error-fix', () => {
 	beforeEach(() => {
@@ -245,6 +276,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 				graphRevision: `sha256:${'a'.repeat(64)}`,
 			});
 			expect(preAce?.selectedCanonicalChunkIds).toEqual(['chunk:example']);
+		expect(preAce?.featureLanesByCanonicalId).toEqual({ 'chunk:example': ['semantic'] });
 			return {
 				schema: 'atlas.task-to-ace-vertical-slice.v1',
 				status: 'ADMITTED_AND_REPLAYED',

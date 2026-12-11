@@ -15,6 +15,7 @@ import {
 	type Hilbert4dBitsV1,
 	type Topology4dCandidateV1,
 } from './hilbert-4d-hamming128-bridge-v1.js';
+import type { HypergraphRetrievalResultV1 } from './hypergraph-retrieval-v1.js';
 
 export const SymbolRegistryRecordV1Schema = z.object({
 	symbol_id: z.string().min(1),
@@ -39,6 +40,12 @@ export interface AgenticSearchBudgetV1 {
 	deadlineMs: number;
 	candidateLimit: number;
 	authorized: boolean;
+}
+
+/** Optional graph context for synthesis. It is advisory and never citation authority. */
+export interface AgenticSynthesisAdvisoryContextV1 {
+	status: 'ADVISORY_ONLY';
+	hypergraph: HypergraphRetrievalResultV1 | null;
 }
 
 /** Retrieval hit with an exact source-relative UTF-8 byte range from its index owner. */
@@ -99,7 +106,11 @@ export interface AgenticDenseSearchDepsV1 {
 		endByte: number;
 		spanSha256: string;
 	}>;
-	synthesizeRecommendation: (query: string, verifiedSpans: readonly string[]) => Promise<{ recommendation: string; citedRefs: string[] }>;
+	synthesizeRecommendation: (
+		query: string,
+		verifiedSpans: readonly string[],
+		advisoryContext?: AgenticSynthesisAdvisoryContextV1,
+	) => Promise<{ recommendation: string; citedRefs: string[] }>;
 }
 
 export function createAgenticDenseSearchToolsetV1(deps: AgenticDenseSearchDepsV1) {
@@ -195,9 +206,14 @@ export function createAgenticDenseSearchToolsetV1(deps: AgenticDenseSearchDepsV1
 				expectedSourceRevision,
 			);
 		},
-		async recommend_functions(budget: AgenticSearchBudgetV1, query: string, verifiedSpans: readonly string[]) {
+		async recommend_functions(
+			budget: AgenticSearchBudgetV1,
+			query: string,
+			verifiedSpans: readonly string[],
+			advisoryContext?: AgenticSynthesisAdvisoryContextV1,
+		) {
 			assertAgenticBudgetV1(budget);
-			return deps.synthesizeRecommendation(query, verifiedSpans);
+			return deps.synthesizeRecommendation(query, verifiedSpans, advisoryContext);
 		},
 		verify_recommendation(
 			budget: AgenticSearchBudgetV1,
