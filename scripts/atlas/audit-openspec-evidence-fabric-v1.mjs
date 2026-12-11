@@ -834,6 +834,7 @@ function buildChangeRecords(root) {
   const roots = [
     { path: path.join(root, 'openspec', 'changes'), authorityScope: 'openspec://root' },
     { path: path.join(root, 'sveltekit-frontend', 'openspec', 'changes'), authorityScope: 'openspec://frontend' },
+    { path: path.join(root, 'legal', 'openspec', 'changes'), authorityScope: 'openspec://legal' },
   ];
   const records = [];
   for (const { path: changesRoot, authorityScope } of roots) {
@@ -872,7 +873,7 @@ function buildChangeRecords(root) {
 }
 
 function sourceManifest(root) {
-  const roots = [path.join(root, 'openspec', 'changes'), path.join(root, 'sveltekit-frontend', 'openspec', 'changes')];
+  const roots = [path.join(root, 'openspec', 'changes'), path.join(root, 'sveltekit-frontend', 'openspec', 'changes'), path.join(root, 'legal', 'openspec', 'changes')];
   return roots.flatMap(listFiles)
     .map((file) => ({ source: relative(root, file), checksum: sha256(fs.readFileSync(file)) }))
     .sort((left, right) => left.source.localeCompare(right.source));

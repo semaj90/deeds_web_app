@@ -105,8 +105,8 @@ $$\mathbf{S} = \mathbf{Q} \mathbf{X}^T \in \mathbb{R}^{32 \times 10000}$$
 
 ## 5. Visual Element Rendering, HTML5 Semantic DOM & N-ary Hyperedge Governance
 
-### 5.1 OpenSpec Ownership (`openspec/changes/visual-element-rendering/`)
-To avoid polluting `svelte-a11y-warning-remediation` with 3D/WebGPU/DOM-splitter concerns, visual and template surfaces are governed under `openspec/changes/visual-element-rendering/`:
+### 5.1 OpenSpec Ownership (`legal/openspec/changes/visual-element-rendering/`)
+To avoid polluting `svelte-a11y-warning-remediation` with 3D/WebGPU/DOM-splitter concerns, visual and template surfaces are governed under `legal/openspec/changes/visual-element-rendering/`:
 - **Vertex Skinning (`VER-01`)**: `sveltekit-frontend/src/lib/courtroom/courtroom-scene.svelte.ts` (browser/worker skeletal animation and bone weight invariants).
 - **Pixel & Bitmap Encoding (`VER-02`)**: `texture-streaming.ts` and `N64TextureLODSystem.ts` (CPU reference parity and Phase 14 byte budgets: 2 KB active / 40 KB total).
 - **Template Elements, Handlers & Runes (`VER-03`)**: `scripts/atlas/svelte-dom-splitter-v1.mjs`, `scripts/atlas/svelte-rune-crosscheck-v1.mjs`, `scripts/atlas/svelte-handler-crosscheck-v1.mjs`, and `scripts/graphify/lib/svelte-ast-extractor.mjs` (proven across 10 components: 50 runes, 27 handlers, 0 span or count mismatches).

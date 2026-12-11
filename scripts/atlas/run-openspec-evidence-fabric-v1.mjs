@@ -72,6 +72,7 @@ function taskLedgerSnapshot() {
   const roots = [
     path.join(ROOT, 'openspec', 'changes'),
     path.join(ROOT, 'sveltekit-frontend', 'openspec', 'changes'),
+    path.join(ROOT, 'legal', 'openspec', 'changes'),
   ];
   const files = [];
   for (const root of roots) {

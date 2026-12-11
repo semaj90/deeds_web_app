@@ -225,7 +225,7 @@ Registry checksum: `7038730ffb0e7aa111c127b798a1ef300f8b90a185b3131d62814c2d1888
 - [atlas-feature-intelligence](openspec/changes/atlas-feature-intelligence) — 27/82 tasks (33%)
 - [deep-audit-code-gates-aug22](openspec/changes/deep-audit-code-gates-aug22) — 16/28 tasks (57%)
 - [feature-label-semantic-derivation](openspec/changes/feature-label-semantic-derivation) — 6/9 tasks (67%)
-- [legal-corpus-california-codes](openspec/changes/legal-corpus-california-codes) — 61/107 tasks (57%)
+- [legal-corpus-california-codes](legal/openspec/changes/legal-corpus-california-codes) — 61/107 tasks (57%)
 - [local-llm-offload-ownership](openspec/changes/local-llm-offload-ownership) — 49/82 tasks (60%)
 - [manual-migration-reconciliation](openspec/changes/manual-migration-reconciliation) — 98/132 tasks (74%)
 - [parent-atlas-ace-bitfrost-cache-correctness](openspec/changes/parent-atlas-ace-bitfrost-cache-correctness) — 57/110 tasks (52%)

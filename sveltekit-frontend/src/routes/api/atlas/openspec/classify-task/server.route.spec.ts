@@ -22,7 +22,7 @@ function taskView(revision = taskRevision, checkboxState: 'Open' | 'Partial' | '
 		task: {
 			key: 'crime-scene-reconstruction#task-1',
 			text: 'Add a deterministic classification proposal.',
-			sourceRef: 'openspec/changes/crime-scene-reconstruction/tasks.md#L12',
+			sourceRef: 'legal/openspec/changes/crime-scene-reconstruction/tasks.md#L12',
 			revision,
 			checkboxState
 		},
@@ -30,7 +30,7 @@ function taskView(revision = taskRevision, checkboxState: 'Open' | 'Partial' | '
 			workboardTaskId: 'crime-scene-reconstruction:12',
 			stableKey: 'crime-scene-reconstruction#task-1',
 			logicalTaskKey: 'crime-scene-reconstruction#task-1',
-			sourceRef: 'openspec/changes/crime-scene-reconstruction/tasks.md',
+			sourceRef: 'legal/openspec/changes/crime-scene-reconstruction/tasks.md',
 			sourceFileSha256,
 			workboardSnapshotSha256: `sha256:${'c'.repeat(64)}`
 		},
@@ -39,7 +39,7 @@ function taskView(revision = taskRevision, checkboxState: 'Open' | 'Partial' | '
 	};
 }
 
-function proposal(sourceRef = 'openspec/changes/crime-scene-reconstruction/tasks.md#L12') {
+function proposal(sourceRef = 'legal/openspec/changes/crime-scene-reconstruction/tasks.md#L12') {
 	return {
 		schema: 'atlas.nlp-classification-proposal.v1',
 		producerRevision: 'classifier-test-v1',

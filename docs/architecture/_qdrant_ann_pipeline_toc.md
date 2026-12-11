@@ -1,6 +1,6 @@
 # Qdrant ANN Projection Pipeline (gRPC + REST) — Index
 
-**Status**: index only; no canonical authority | **Date**: 2026-10-17 | **Tracking**: `openspec/changes/legal-corpus-california-codes/tasks.md` (QDRANT-GRPC-01, REPR-MANIFEST-01, KMEANS-REBUILD-01)
+**Status**: index only; no canonical authority | **Date**: 2026-10-17 | **Tracking**: `legal/openspec/changes/legal-corpus-california-codes/tasks.md` (QDRANT-GRPC-01, REPR-MANIFEST-01, KMEANS-REBUILD-01)
 
 ---
 

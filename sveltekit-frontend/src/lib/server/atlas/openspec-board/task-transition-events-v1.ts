@@ -234,7 +234,7 @@ export function diffOpenSpecTaskSnapshotsV1(input: {
 		if (before === after) continue;
 		events.push(eventFromPayload({
 			kind: 'SOURCE_FILE_CHANGED',
-			changeId: sourcePath.match(/^openspec\/changes\/([^/]+)\/tasks\.md$/)?.[1] ?? 'UNSCOPED_SOURCE',
+			changeId: sourcePath.match(/^(?:legal\/)?openspec\/changes\/([^/]+)\/tasks\.md$/)?.[1] ?? 'UNSCOPED_SOURCE',
 			taskStableKey: null,
 			taskKey: null,
 			sourcePath,

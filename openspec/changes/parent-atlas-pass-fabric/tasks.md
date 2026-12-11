@@ -1979,7 +1979,7 @@ do not call this test lane safe or proven yet.
 is opened but never submitted; the general config's `test-results/` is wiped each run, so the forensic JSON goes to
 `logs/task-output/legal-corpus-e2e-errors.json`. Not traced: the storage side effect of `recordSearchQuery` in the search
 routes. This is one bounded, executed role for the legal-library routes, not closure of `PLAYWRIGHT-CONFIG-ROLE-01`.
-Tracking: `openspec/changes/legal-corpus-california-codes/tasks.md`.
+Tracking: `legal/openspec/changes/legal-corpus-california-codes/tasks.md`.
 
 ### Job identity key (apply to PF4 ledger + PF1 queue going forward)
 

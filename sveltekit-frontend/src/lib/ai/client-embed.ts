@@ -4,7 +4,7 @@
  * The browser used to run the QInt8 `model.onnx` locally, but that graph exposes only `last_hidden_state`
  * and this module skipped EmbeddingGemma's two Dense projection layers, so its vectors were NOT in the
  * `embeddinggemma:latest` space (cosine ~0 against stored vectors; ~0.59 even with Dense added).
- * See openspec/changes/legal-corpus-california-codes/tasks.md ONNX-ROOTCAUSE-01.
+ * See legal/openspec/changes/legal-corpus-california-codes/tasks.md ONNX-ROOTCAUSE-01.
  * Vectors are therefore requested from the canonical server route, POST /api/embed, and cached per
  * browser under a versioned key so entries written by the old ONNX path are never served.
  *

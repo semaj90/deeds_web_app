@@ -1173,7 +1173,7 @@ The receipt remains `PARTIAL`; compacting its detail does not change the portabi
 
 **Current state:** CREATED — separate EG2 challenger and Turbo datatype owners exist. WIRED — source-level defaults point to EG1 `semantic_768`; some EG2 offline/challenger paths exist, while MCP/KAG/RAG production caller coverage is unresolved. UNIT_PROVEN / LIVE_PROVEN — no new proof claimed by this continuation. DONE — no; no challenger has been promoted. See `.tmp/review/embedding-representation-turbo8-readiness-v1.json` for the read-only evidence summary and exact claim scope.
 
-**Source references checked:** `services/go-retrieval-service/main.go`; `sveltekit-frontend/src/lib/server/retrieval/embedding-service.ts`; `python/atlas_graph_runtime/eg2_challenger_lane_v1.py`; `python/atlas_graph_runtime/qdrant_v120_graphrag_adapter_v1.py`; `python/atlas_graph_runtime/qdrant_v120_turbo_benchmark_v1.py`; `openspec/changes/parent-atlas-evidence-agent-proposals/tasks.md` task 12.10; `sveltekit-frontend/drizzle/schema.ts` canonical vector declaration. No live database or service read was performed for this continuation.
+**Source references checked:** `services/go-retrieval-service/main.go`; `sveltekit-frontend/src/lib/server/retrieval/embedding-service.ts`; `python/atlas_graph_runtime/eg2_challenger_lane_v1.py`; `python/atlas_graph_runtime/qdrant_v120_graphrag_adapter_v1.py`; `python/atlas_graph_runtime/qdrant_v120_turbo_benchmark_v1.py`; `legal/openspec/changes/parent-atlas-evidence-agent-proposals/tasks.md` task 12.10; `sveltekit-frontend/drizzle/schema.ts` canonical vector declaration. No live database or service read was performed for this continuation.
 
 ### Readiness probe update — 2026-11-26
 

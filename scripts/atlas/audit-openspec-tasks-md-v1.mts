@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Audits every tasks.md under openspec/changes/** and sveltekit-frontend/openspec/changes/**
+ * Audits every tasks.md under openspec/changes/**, sveltekit-frontend/openspec/changes/** and legal/openspec/changes/**
  * (including each tree's archive/ subdirectory) for checkbox completion and structural
  * completeness, flags simple staleness signals, and writes:
  *   - docs/reports/openspec-tasks-md-audit-v1.json (machine-readable, overwritten each run)
@@ -31,6 +31,7 @@ const TREES = [
     label: 'sveltekit-frontend',
     changesDir: join(REPO_ROOT, 'sveltekit-frontend', 'openspec', 'changes'),
   },
+  { label: 'legal', changesDir: join(REPO_ROOT, 'legal', 'openspec', 'changes') },
 ];
 
 // Case-sensitive, all-caps-only — a lowercase "stale"/"superseded" inside ordinary prose (e.g.

@@ -84,13 +84,15 @@ REPOSITORY + DATABASE + DOCS + RUNTIME
 
 A feature may be highly central in PageRank, highly similar in Qdrant, or strongly associated in an SVD factor while still being unverified. Completion must be determined from acceptance evidence, not topology or similarity alone.
 
-## Change areas: Parent Atlas vs legal product (index only, 2026-12-10)
+## Change areas: Parent Atlas vs legal product (2026-12-10)
 
-Two OpenSpec trees exist: `openspec/changes/` (root) and `sveltekit-frontend/openspec/changes/` (marked `sf:` below). This section only groups them. **No folder is moved or renamed.** Hundreds of paths in `CLAUDE.md`, `tasks.md` files and workboard scripts cite the current locations. Both areas share one database (`legal_ai_db` on container `legal-ai-postgres`, host :5434). Splitting the database is deferred until after the EG2 cutover.
+Three OpenSpec roots exist: `openspec/changes/` (root, Parent Atlas + shared platform), `sveltekit-frontend/openspec/changes/` (marked `sf:` below), and `legal/openspec/changes/` (legal product, created 2026-12-10). Both product areas still share one database (`legal_ai_db` on container `legal-ai-postgres`, host :5434). Splitting the database is deferred until after the EG2 cutover.
 
-A `parent-atlas-` prefix does not decide the area. Some legal-product changes carry it (marked *misnamed*).
+**Move of 2026-12-10.** The 14 Area A changes were moved with `git mv` from `openspec/changes/<name>/` to `legal/openspec/changes/<name>/`. Live docs and code were rewritten to the new path. **Generated receipts were not rewritten** (`docs/reports/**`, archives, `*.json`, `*.ndjson`, `*.html`), so a historical receipt citing `openspec/changes/<name>` for a name in the Area A table now resolves to `legal/openspec/changes/<name>`. Portfolio-wide scanners that read several roots now include `legal/`: `build-openspec-workboard-v1.mjs`, `audit-openspec-evidence-fabric-v1.mjs`, `audit-openspec-ledger-classification-v1.mjs`, `audit-openspec-tasks-md-v1.mts`, `reconcile-openspec-portfolio-v2.mjs`, `run-openspec-evidence-fabric-v1.mjs`. Single-root Parent Atlas scanners intentionally read `openspec/changes/` only. Run the OpenSpec CLI from `legal/` for legal changes.
 
-### Area A: Legal product (cases, evidence, courtroom, statutes)
+A `parent-atlas-` prefix does not decide the area. Some legal-product changes carry it (marked *misnamed*; names kept so references stay stable).
+
+### Area A: Legal product (cases, evidence, courtroom, statutes) — `legal/openspec/changes/`
 
 | Change | Note |
 |---|---|

@@ -16,6 +16,7 @@ const RELATIONS_REPORT = path.join(REPORT_DIR, 'openspec-portfolio-relations-v2.
 const CHANGE_ROOTS = [
   { tree: 'ROOT', path: path.join(ROOT, 'openspec', 'changes') },
   { tree: 'SVELTEKIT', path: path.join(ROOT, 'sveltekit-frontend', 'openspec', 'changes') },
+  { tree: 'LEGAL', path: path.join(ROOT, 'legal', 'openspec', 'changes') },
 ];
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');

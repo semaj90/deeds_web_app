@@ -17,7 +17,7 @@ Type check: `svelte-check` with a scoped tsconfig over the courtroom page, compo
 | H-07 | Browser proof of the tick-200 walk | DONE (local preview, no DB writes) | defense character (-4.0, 1.3) -> (2.0, -3.0) in ~5 s, height 1.0, one arrival, 0 errors; probe `walk2-*` |
 | H-08 | bits-ui action bar, timeline panel, cast dialog, coordinate readout | DONE, type-checked | `CourtroomActionBar/TimelinePanel/CastDialog/CoordinateReadout.svelte` |
 | H-09 | Text-to-emotion (offline lexicon) | CREATED, not wired to the page | `text-emotion-v1.ts` |
-| H-10 | Moved 2026-11-16 to `openspec/changes/jester-accessory-demo/tasks.md`. | MOVED | |
+| H-10 | Moved 2026-11-16 to `legal/openspec/changes/jester-accessory-demo/tasks.md`. | MOVED | |
 | H-11 | Alice GLB variants full / N64 / SNES from `alice.blend` | DONE | `scripts/atlas/export-alice-variants-v1.py`; three Alice GLBs are included in checkpoint commit `1161e901d25` (7.73 MB total) |
 
 | H-12 | Timeline keyframe moves routed through the validated `moveTo` (no direct position setter) | REPORTED by the other session, not re-verified here | scene file edit in their report |
@@ -26,7 +26,7 @@ Type check: `svelte-check` with a scoped tsconfig over the courtroom page, compo
 Known open from the ledger: station occupancy (CSP-12), stray `room_*.glb` "environment" model in the foreground, `P/I/G` toggles only added to preview mode, icons from `@iconify-json/lucide` blank (CSP-60).
 
 ## 1. Cue model
-Moved 2026-11-16 to `openspec/changes/courtroom-simulation-runtime/tasks.md`.
+Moved 2026-11-16 to `legal/openspec/changes/courtroom-simulation-runtime/tasks.md`.
 ## 1b. Legal-AI API calls (evidence, video, sharing)
 
 - [x] CSP-15 Allowlist of courtroom-callable routes: `courtroom-api-allowlist-v1.ts` (7 operations: registry, evidence search/analyze/upload/progress, video ingest, dialogue). Each entry is checked by spec against `src/routes/api/**` (file exists, method exported). Writes are refused without approval and always refused in the local preview. DONE, unit-tested (7 tests); no route was called.
@@ -55,18 +55,18 @@ Moved 2026-11-16 to `openspec/changes/courtroom-simulation-runtime/tasks.md`.
 - [x] CSP-42 Quota and eviction rules; the store is a cache, never the record. Implemented in `story/store.ts` (`evictOldRunsAndChunks` with maxRuns/maxChunks bounds and orphan chunk pruning), verified in `store.spec.ts`.
 
 ## 5. Inverse retrieval and grounded cues
-Moved 2026-11-16 to `openspec/changes/courtroom-text-analysis-ml/tasks.md`.
+Moved 2026-11-16 to `legal/openspec/changes/courtroom-text-analysis-ml/tasks.md`.
 ## 6. Demo mode
-Moved 2026-11-16 to `openspec/changes/courtroom-simulation-runtime/tasks.md`.
+Moved 2026-11-16 to `legal/openspec/changes/courtroom-simulation-runtime/tasks.md`.
 ## 7. Audio
 
 - [x] CSP-70 Add licensed `.mp3` files under `static/audio/` with a manifest (id, title, licence, loop). Created `static/audio/manifest.json` and 5 CC0-1.0 encoded audio tracks (`trial-opening.mp3`, `testimony-moderato.mp3`, `cross-examination.mp3`, `cornered-presto.mp3`, `solemn-verdict.mp3`).
 - [x] CSP-71 `<audio>` player: starts only after a user gesture, volume and mute, stops on exit; `music` cues set the track. Implemented in `courtroom-audio-player-v1.ts` and Svelte 5 `CourtroomAudioPlayer.svelte`, verified with 5 unit tests in `courtroom-audio-player-v1.spec.ts`.
 
 ## 8. Ranking tournament (optional, separate)
-Moved 2026-11-16 to `openspec/changes/courtroom-text-analysis-ml/tasks.md`.
+Moved 2026-11-16 to `legal/openspec/changes/courtroom-text-analysis-ml/tasks.md`.
 ## 9. UI
-Moved 2026-11-16 to `openspec/changes/courtroom-simulation-runtime/tasks.md`.
+Moved 2026-11-16 to `legal/openspec/changes/courtroom-simulation-runtime/tasks.md`.
 ## 10. Verification gates
 
 - [x] CSP-95 Gate A: all courtroom specs and a scoped type check green. VERIFIED (2026-10-31): 45/45 courtroom & reconstruction test suites passed (248/248 tests green) in 14.06s; scoped TypeScript typecheck (`tsc --target es2022 --module esnext`) passed with 0 errors across all courtroom story, audio, and bridge controllers.
@@ -113,7 +113,7 @@ Current-session update (2026-11-04): `src/routes/api/evidence/upload/+server.ts`
 **2026-11-11 route-scope reconciliation (source review; no runtime or datastore calls):** Keep the upload paths distinct. CSP-53/CSP-97 above establish the authenticated `/evidence` page action path: it stores the object first, then a PostgreSQL transaction inserts the evidence row and `analysis_jobs` row and issues `pg_notify`. This is not exact SeaweedFS object readback before admission, nor proof that RabbitMQ `workflow_outbox` dispatches this job. The separate `POST /api/evidence/upload` handler currently inserts the evidence row before `putFileToSeaweed`, then creates/enqueues the processing job; its catch path deletes the uploaded object and evidence row. Those cross-store operations are compensating cleanup, not one atomic transaction, and this route has not been proven by CSP-97. Keep this route-specific failure/recovery and exact-object readback gap open under FAIL-07; add isolated failure-injection coverage before claiming durable admission. The existing `workflow_outbox` is a separate workflow-task publisher with at-least-once delivery (confirmed publish can be replayed after a crash before the database commit); it is not exactly-once evidence dispatch. `PARENT-ATLAS-EVIDENCE-ADMISSION-OUTBOX-01` from the pasted review is a proposed label, not an existing canonical OpenSpec task ID; this existing change remains the ledger owner. No task was closed by this source review.
 
 ## 13. Uploaded evidence to "set the scene" to Detective Mode (planned, 2026-11-04)
-Moved 2026-11-16 to `openspec/changes/crime-scene-reconstruction/tasks.md`.
+Moved 2026-11-16 to `legal/openspec/changes/crime-scene-reconstruction/tasks.md`.
 ### 13c. Coverage map: evidence, image, crime-scene reconstruction, Three.js helpers, image/video/evidence analysis, recommendations, AI chat assistant (2026-11-16)
 
 Each row lists existing owners found in the repo. Owners are not admission: a file's presence does not prove it is live or wired. Status values follow the project vocabulary.
@@ -322,7 +322,7 @@ This checklist captures the remaining integration gaps between existing in-repo 
 - [ ] **Stage 2C (N64 4KB LOD Streaming, Labeled Upscale Boundary & Spatial Upload Wiring):** Connect `sharp` Lanczos3 resizing (`sveltekit-frontend/src/routes/api/evidence/[id]/upscale/+server.ts`, `evidence-image-tools.ts`) with `sveltekit-frontend/src/lib/webgpu/N64TextureLODSystem.ts` (`4 KB` `TMEM_SIZE` pages) and `sveltekit-frontend/src/lib/webgpu/mbvh4-accelerator.ts` (`lodTier` `0..3`), keeping any learned super-resolution labeled `HYPOTHESIS` and excluded from exhibit export (`SCENE-15`), and wire `multimodal-spatial-upload-contract-v1.ts` into `analysis-upload-pipeline-v1.ts` and `evidence-process-payload-v1.ts`.
 
 ### Pointer: Stage 2 facts and next steps moved (2026-11-13)
-- Evidence-upload / image-video analysis status, Qdrant 1.20 TurboQuant and EmbeddingGemma 2 facts, and the ordered handoff now live in `openspec/changes/evidence-analysis-bdd-pipeline/tasks.md` ("Handoff — next steps"). This file is the courtroom-simulation lane; keep one status copy.
+- Evidence-upload / image-video analysis status, Qdrant 1.20 TurboQuant and EmbeddingGemma 2 facts, and the ordered handoff now live in `legal/openspec/changes/evidence-analysis-bdd-pipeline/tasks.md` ("Handoff — next steps"). This file is the courtroom-simulation lane; keep one status copy.
 
 ### Addendum: authorized image/video findings browser acceptance
 - [ ] **17B.12 (Signed-in, case-bound source-context Playwright acceptance):** Implement the acceptance contract in `sveltekit-frontend/tests/e2e/evidence-findings-source-context.spec.ts` using an explicit authenticated `PW_EVIDENCE_STORAGE_STATE`, case ID, image/video evidence IDs, immutable source revisions, and video finding time. Prove the existing case board opens the selected original source and that durable findings load beside it; selecting an image finding must show a source-coordinate region plus model/preprocessing revisions, and selecting a video finding must seek the player to its source time while retaining revision and unreviewed-proposal state. Use `sveltekit-frontend/playwright.evidence-findings.config.ts` (no global setup or seeding). Keep this task open until the required finding/sidebar UI is wired and the test passes against an authorized disposable case with independent source/result readback; a skipped or mocked run is not proof.

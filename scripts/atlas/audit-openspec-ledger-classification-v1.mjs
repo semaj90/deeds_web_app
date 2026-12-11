@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULT_ROOTS = ['openspec/changes', 'sveltekit-frontend/openspec/changes'];
+export const DEFAULT_ROOTS = ['openspec/changes', 'sveltekit-frontend/openspec/changes', 'legal/openspec/changes'];
 // Pre-existing tasks-only directories not yet classified (tolerated debt; a NEW one fails).
 export const TOLERATED_UNCLASSIFIED = new Set(['session-96-event-sourcing-gpu-complete']);
 

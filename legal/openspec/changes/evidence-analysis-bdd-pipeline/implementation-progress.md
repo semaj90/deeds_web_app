@@ -126,7 +126,7 @@ The change contains 56 scenario-backed tasks. Fourteen case-journey tasks have P
 
 - `cd sveltekit-frontend; npm exec -- vitest run src/routes/api/evidence/upload/evidence-upload.route.spec.ts` — 1 file, 5 tests passed.
 - `openspec validate evidence-analysis-bdd-pipeline --strict` — valid.
-- `git diff --check -- openspec/changes/evidence-analysis-bdd-pipeline` — passed.
+- `git diff --check -- legal/openspec/changes/evidence-analysis-bdd-pipeline` — passed.
 
 ## Next safe implementation slice
 
@@ -175,7 +175,7 @@ patch_targets:
   - sveltekit-frontend/src/lib/server/features/evidence/video/video-ingest-service.ts
   - sveltekit-frontend/src/lib/server/features/evidence/video/video-ingest-types.ts
   - sveltekit-frontend/src/lib/server/features/evidence/video/__tests__/video-ingest-service.spec.ts
-  - openspec/changes/evidence-analysis-bdd-pipeline/implementation-progress.md
+  - legal/openspec/changes/evidence-analysis-bdd-pipeline/implementation-progress.md
 safe_next_command: "Inspect analysis_jobs and public.evidence ownership together with the video upload route before changing admission."
 smoke_command: "cd sveltekit-frontend; npm exec -- vitest run src/lib/server/features/evidence/video/__tests__/video-ingest-service.spec.ts src/lib/server/features/evidence/video/__tests__/storyboard-and-video-ingest.spec.ts src/lib/server/features/evidence/video/video-qdrant-point-v1.spec.ts --reporter=verbose"
 report_path: docs/reports/video-transcript-pipeline-review-20261113.md
@@ -216,7 +216,7 @@ patch_targets:
   - sveltekit-frontend/src/lib/components/evidence/EvidenceViewModal.svelte
 safe_next_command: "Review the scoped diff and verify the candidate schema remains uninstalled before planning an approved migration."
 smoke_command: "cd sveltekit-frontend; npm exec -- vitest run 'src/routes/api/evidence/[id]/multimodal-analysis/multimodal-analysis.route.spec.ts' src/lib/components/evidence/evidence-image-tools.spec.ts"
-report_path: openspec/changes/evidence-analysis-bdd-pipeline/implementation-progress.md
+report_path: legal/openspec/changes/evidence-analysis-bdd-pipeline/implementation-progress.md
 ```
 
 **GAN:** CREATED: authorized image-analysis readback endpoint and client adapter. WIRED: image modal loads the saved, revision-matched analysis. PROVEN: 8 focused tests and Svelte compiler run; one accessibility warning remains. DONE: no; live schema deployment, browser proof, review writes, and video/audio processing remain open.
