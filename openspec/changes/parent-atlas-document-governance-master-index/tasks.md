@@ -247,3 +247,13 @@ Operator goal: BM25 + quantized vector + semantic with a ranking %, a symbol reg
 - [ ] **FG-PASS-4 4D coordinates + feature_label grouping:** read `atlas_topology_index` (`x_cosine`, `y_graph`, `z_som`, `w_authority`; 67,189 rows, derived) for the bound symbols' packets. Group files by `feature_label` from `atlas_feature_labels` via exact `source_ref` joins. Topology neighbours are listed as PROPOSED related files only, never merged into a feature without the exact join.
 - [ ] **FG-OUT Index result:** one artifact per `feature_label`: member files (exact), proposed neighbours (topology, labelled), symbols, lane % per representative query, revisions and checksums. Scratch or `docs/reports/` with `--output`; no canonical writes.
 - Order: FG-PASS-1 -> 2 -> 3 -> 4. Pass 1-2 are CPU and read-only; Pass 3 uses existing services; Pass 4 reads derived tables. Stop at source admission, canonical writes and GPU handoff.
+
+## Session close-out and next starts (2026-12-10)
+
+Commits this session (none pushed): `5e5172a3328` `beb8d0b53de` `583e546f209` `c9c3d187da0` `da48b70cc10` `d686f49f250` `c28274c33bc` `d7d600375f2` `ea23331ec3c` `ca8b418f9f7` `26711c28edc` `d8e6260d644` `bc1711a1b0a` `c96a04b85d4` `b32b5196780`. Only DB write: the approved `embeddinggemma2-q8-challenger` row in `atlas_representations` (undo: delete that one row).
+
+- [ ] **NEXT-01 Fresh session start:** `FG-PASS-1` (symbol registry -> feature-grouped ranking) or `WS-HANDOFF-01` (lexical-only external-document slice). Both are above in this file.
+- [ ] **DECIDE-01 `mirror-qdrant-to-postgres.ts`** (`sveltekit-frontend/scripts/`, DEAD, writes Postgres from Qdrant, no dry-run, no invoker). Options: (a) leave as is; (b) add a run guard that exits unless `MIRROR_QDRANT_TO_PG_ALLOW=1` (recommended); (c) archive with manifest + SHA-256. Do not move it into `scripts/atlas/` (reads as active work).
+- [ ] **DECIDE-02 P2 registry:** register the 6 proposed owners (recommendations, openai_facade, gan_validation, golden_labels_eval, CouchDB config resolver, EG2 indexing writer); `/api/tools/search` (demo-only vs route through `runtime-mcp-tool-selector.mjs`); the two materializers; rename the duplicate `assembleACEContext` in `wiki/encyclopedia.ts`; CouchDB group A migration.
+- [ ] **DECIDE-03 Domain:** `DOC-KC-P2-SPLIT-CLUSTERING`, `DOC-KC-DOMAIN-VOCAB`, `DOC-KC-DOMAIN-GOLD` (human labelling of the 49 revision-qualified rows).
+- [ ] **HANDOFF-GPU-01 (other session's files):** the uncommitted EG2 grant check in `scripts/lib/llama-8090-vram-guards.ps1` is keyed to owner `eg2-trt-rtx-18094`; the launcher check applies to every owner. Key it on the EG2-exclusive workload and add busy/unknown/expired/active tests.
