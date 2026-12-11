@@ -1315,10 +1315,37 @@ The safer chain is:
 - `graphify_files.file_id` is not yet proven to be a stable cross-revision file identity; treat it as a source identity candidate until the derivation is inspected.
 - `graphify_symbols.symbol_id` exists, but cross-revision stability and `stable_symbol_key` formula are not yet proven.
 - `graphify_edges` has valid row identity, but endpoint continuity still depends on the symbol identity proof.
-- `symbol_id` is the best stable-symbol candidate visible in the repo, but the `symbol_version_id` contract is still missing.
+- `symbol_id` is the best stable-symbol candidate visible in the repo. (2026-12-10: `atlas_symbol_versions` now exists, but only 285 of 32,897 rows are bound to a packet; see the live correction below.)
 - `concept_ids` are annotations attached to packets, not identity keys.
 - `atlas_packet_registry` and `atlas_topology_index` are projections or mirrors, not canonical truth. Canonical packet coverage in `atlas_topology_index` is now proven; extra synthetic rows remain noncanonical.
 - `codebase_chunk_index` is the bridge surface for retrieval and backfill, not the canonical packet owner.
+
+**Live correction — 2026-12-10 (read-only census, `legal_ai_db` on container `legal-ai-postgres`, host :5434; supersedes the matching rows above)**
+
+| Surface | Table above says | Live 2026-12-10 |
+|---|---|---|
+| `tree_node_id` on packets | present on all packets | 61,659 of 61,718; all 61,659 resolve to `atlas_tree_nodes` (269,972 rows); 59 packets lack it |
+| `qdrant_point_id` | PARTIAL | 23,270 of 61,718 (38%) |
+| `canonical_source_ref` | PASS | 58,366 of 61,718 (about 3.3k missing) |
+| `graphify_edges` | PASS | **0 rows**: edge identity and endpoint continuity are untestable, not passing |
+| `graphify_symbols` | PARTIAL | 73,309 rows, all with `stable_symbol_key`; cross-revision stability still unproven |
+| `symbol_version_id` contract | missing | `atlas_symbol_versions` exists (32,897 rows); only 285 carry `packet_key` (about 0.9%) |
+| `parse_node_id` | not defined | still absent from every table |
+| `graph_node_key` | in the target chain | only on `graph_community_resolution_seeds`; not an identity column yet |
+| `atlas_representation_records` | PARTIAL | table does not exist; live owner is `atlas_representations` (9 rows) plus 6 `atlas_representation_*` tables |
+| `atlas_packet_registry` | PARTIAL | 61,718 rows (row parity with `atlas_packets`); still a projection |
+| `atlas_topology_index` | canonical coverage proven | 67,189 rows; 61,659 match a packet; 5,530 noncanonical |
+
+The `source_ref → source_revision → …` chain cannot be marked proven: `source_revision` writes are deferred until after Phase 20 (CLAUDE.md, source identity rules).
+
+**Next steps — 2026-12-10 (in order; each write needs its own explicit approval)**
+
+1. **Pick the graph-edge owner.** `graphify_edges` is empty. Decide whether it is populated (by which writer) or retired in favor of an existing edge table, before any edge-continuity gate runs. Read-only first: `scripts/atlas/audit-graph-sources-readonly-v1.mjs`.
+2. **Bind symbol versions to packets.** 285 of 32,897. Join by `packet_key` + `source_ref` + `source_revision` only; this is the open "bind symbol versions" work-state item and depends on the repo_id UPDATE for `atlas_ast_nodes` (rehearsed, awaiting approval).
+3. **Backfill the 59 packets without `tree_node_id`.** Small, but list them read-only first; do not use the heuristic backfill scripts named above without review.
+4. **Define `parse_node_id`.** Still the first missing link in the chain; spec it in `openspec/changes/parent-atlas-graph-retrieval-proof/tasks.md` (GS1.9–GS1.11) before any column is added.
+5. **Leave `qdrant_point_id` (38%) alone** until the EG2 cutover gates decide which collection is the mirror; backfilling against the EG1 collection now would be redone.
+6. **Regenerate the evidence artifacts** listed under "Evidence artifacts" (all dated 2026-07-23 to 2026-10-31) before citing them; archive the old copies first.
 
 **Identity status summary**
 
