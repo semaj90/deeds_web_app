@@ -31,6 +31,16 @@ test('release remains fail-closed until drain and shutdown are implemented', () 
 	assert.doesNotMatch(manager, /Stop-Process\s+-Id\s+\$listenPid/);
 });
 
+test('EG2 lease admission rejects RUNNING_IDLE while allowing VERIFIED_STOPPED', () => {
+	const guardsPath = 'scripts/lib/llama-8090-vram-guards.ps1';
+	const command = [
+		`. '${guardsPath}'`,
+		`Assert-Eg2GpuLeaseAdmissionStateV1 -Owner 'eg2-trt-rtx-18094' -AdmissionState 'VERIFIED_STOPPED'`,
+		`try { Assert-Eg2GpuLeaseAdmissionStateV1 -Owner 'eg2-trt-rtx-18094' -AdmissionState 'RUNNING_IDLE'; exit 1 } catch { if ($_.Exception.Message -like 'REFUSED_GPU_EG2_REQUIRES_STOPPED:*') { exit 0 }; exit 2 }`,
+	].join('; ');
+	execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' });
+});
+
 test('release refuses non-llama process identity on ephemeral port (fail-closed)', async () => {
 	const srv = http.createServer((_req, res) => {
 		res.writeHead(200, { 'content-type': 'application/json' });
