@@ -1,0 +1,38 @@
+{
+  "schema": "atlas.eg2-qdrant-projection-parity.v1",
+  "collection": "atlas_codebase_eg2_mrl_v1",
+  "generatedAt": "2026-12-11T03:39:14.403Z",
+  "canonicalAuthority": false,
+  "writesPerformed": false,
+  "verdict": "PARITY_PASS",
+  "projectedRepresentations": [
+    "semantic_768_eg2_trt_rtx_v1"
+  ],
+  "unprojectedPgRepresentations": [
+    "embeddinggemma2-q8-challenger"
+  ],
+  "config": {
+    "eg2_768": true,
+    "eg2_256": true,
+    "pointsCount": 135287
+  },
+  "pgDuplicateKeys": 0,
+  "identity": {
+    "pgRows": 136287,
+    "pgRowsInProjectedReps": 135287,
+    "qdrantPoints": 135287,
+    "matched": 135287,
+    "missingInQdrant": 0,
+    "orphanInQdrant": 0,
+    "duplicatePoints": 0,
+    "fieldMismatch": {},
+    "examples": {}
+  },
+  "vectorParity": {
+    "sampled": 200,
+    "compared": 200,
+    "minCosine": 0.9999999999999971,
+    "belowFloor": 0,
+    "floor": 0.999
+  }
+}
