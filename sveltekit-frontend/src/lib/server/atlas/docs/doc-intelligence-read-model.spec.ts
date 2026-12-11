@@ -206,6 +206,19 @@ describe('search', () => {
 		expect(none.ftsParams[0]).toEqual(['halfvec', 10, null, null]);
 	});
 
+	it('keeps the any-term challenger opt-in and parameterizes the question', async () => {
+		const f = fakePool({ chunks: 3, ftsRows: [canonicalRow()] });
+		const question = "vector'); DROP TABLE atlas_external_doc_chunks; --";
+		await searchDocCorpus({ pool: f.pool, root, q: question, ftsQueryMode: 'ANY_TERM_REVIEW_ONLY', canonicalOfficialOnly: true });
+		const statement = f.statements.find((sql) => sql.includes('tsvector_to_array'));
+		expect(statement).toContain("to_tsvector('english', $1)");
+		expect(statement).not.toContain(question);
+		expect(f.ftsParams[0]?.[0]).toBe(question);
+		const baseline = fakePool({ chunks: 3, ftsRows: [] });
+		await searchDocCorpus({ pool: baseline.pool, root, q: 'vector' });
+		expect(baseline.statements.some((sql) => sql.includes("plainto_tsquery('english', $1)"))).toBe(true);
+	});
+
 	it('preserves CURRENT_UPSTREAM@ / UNVERSIONED@ qualification exactly (no invented semver)', async () => {
 		writeDev(); writeAllGroups();
 		const { pool } = fakePool({ chunks: 3, ftsRows: [canonicalRow({ product_version: 'CURRENT_UPSTREAM@2026-09-23' }), canonicalRow({ chunk_id: 'c2', chunk_evidence_revision: 'sha256:r2', product_version: 'UNVERSIONED@2026-09-23' })] });

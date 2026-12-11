@@ -30,20 +30,49 @@ export interface ExternalDocCandidateOrdinalMapV1 {
   canonicalAuthority: false;
 }
 
+export interface ExternalDocLexicalOrdinalMapV1 {
+  schema: 'atlas.external-doc-lexical-ordinal-map.v1';
+  universeKind: 'EXTERNAL_DOC_CHUNK';
+  candidateSnapshotRevision: string;
+  queryChecksum: string;
+  rankingOwner: 'POSTGRES_FTS_ORDER_ONLY';
+  candidates: ExternalDocCandidateOrdinalMapV1['candidates'];
+  rowCount: number;
+  ordinalMapChecksum: string;
+  identityAuthority: false;
+  canonicalAuthority: false;
+}
+
+/** Bind FTS ordering to verified citations without assigning an embedding representation. */
+export function buildExternalDocLexicalOrdinalMapV1(input: {
+  readback: ExternalDocCitationReadbackV1;
+  query: string;
+}): ExternalDocLexicalOrdinalMapV1 | null {
+  const query = input.query.trim().slice(0, 300);
+  if (query.length < 2) return null;
+  const queryChecksum = `sha256:${canonicalSha256V1({ schema: 'atlas.external-doc-fts-query.v1', query })}`;
+  const validated = buildVerifiedCitationOrdinals(input.readback);
+  if (!validated) return null;
+  const { candidates, ordinalMapChecksum } = validated;
+  return {
+    schema: 'atlas.external-doc-lexical-ordinal-map.v1', universeKind: 'EXTERNAL_DOC_CHUNK',
+    candidateSnapshotRevision: `sha256:${canonicalSha256V1({
+      schema: 'atlas.external-doc-lexical-snapshot.v1', queryChecksum, ordinalMapChecksum,
+    })}`,
+    queryChecksum, rankingOwner: 'POSTGRES_FTS_ORDER_ONLY', candidates, rowCount: candidates.length, ordinalMapChecksum,
+    identityAuthority: false, canonicalAuthority: false,
+  };
+}
+
 /**
  * Bind verified document citations to their request-local retrieval order.
  * This is deliberately document-specific: code CandidateOrdinalMapV1 requires
  * workspace/packet identity and must not be populated with fabricated values.
  */
-export function buildExternalDocCandidateOrdinalMapV1(input: {
-  readback: ExternalDocCitationReadbackV1;
-  queryVectorChecksum: string;
-  queryRecipeRevision: string | null;
-}): ExternalDocCandidateOrdinalMapV1 | null {
-  if (input.readback.status !== 'VERIFIED' || input.readback.blockers.length || !input.readback.citations.length) return null;
-  if (!/^sha256:[a-f0-9]{64}$/.test(input.queryVectorChecksum)) return null;
+function buildVerifiedCitationOrdinals(readback: ExternalDocCitationReadbackV1) {
+  if (readback.status !== 'VERIFIED' || readback.blockers.length || !readback.citations.length) return null;
   const seenChunks = new Set<string>();
-  const candidates = input.readback.citations.map(({ verifiedText: _text, ...citation }, candidateOrdinal) => {
+  const candidates = readback.citations.map(({ verifiedText: _text, ...citation }, candidateOrdinal) => {
     if (seenChunks.has(citation.chunkId)) throw new Error('EXTERNAL_DOC_ORDINAL_DUPLICATE_CHUNK');
     seenChunks.add(citation.chunkId);
     if (citation.sourceAuthority !== 'OFFICIAL' || citation.canonicalAuthority !== false
@@ -56,6 +85,18 @@ export function buildExternalDocCandidateOrdinalMapV1(input: {
   });
   const identityRows = candidates.map(({ candidateOrdinal: _ordinal, retrievalRank: _rank, ...identity }) => identity);
   const ordinalMapChecksum = canonicalSha256V1(identityRows);
+  return { candidates, ordinalMapChecksum };
+}
+
+export function buildExternalDocCandidateOrdinalMapV1(input: {
+  readback: ExternalDocCitationReadbackV1;
+  queryVectorChecksum: string;
+  queryRecipeRevision: string | null;
+}): ExternalDocCandidateOrdinalMapV1 | null {
+  if (!/^sha256:[a-f0-9]{64}$/.test(input.queryVectorChecksum)) return null;
+  const verified = buildVerifiedCitationOrdinals(input.readback);
+  if (!verified) return null;
+  const { candidates, ordinalMapChecksum } = verified;
   const candidateSnapshotRevision = `sha256:${canonicalSha256V1({
     schema: 'atlas.external-doc-candidate-snapshot.v1',
     queryVectorChecksum: input.queryVectorChecksum,
@@ -84,7 +125,7 @@ export function buildExternalDocContextManifestV1(input: {
   query: string;
   tokenBudget: number;
   readback: ExternalDocCitationReadbackV1;
-  candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1;
+  candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
   taskBinding?: DocumentationTaskBindingV1;
 }) {
   if (input.readback.status !== 'VERIFIED' || input.readback.blockers.length) return null;
@@ -97,7 +138,23 @@ export function buildExternalDocContextManifestV1(input: {
   if (new Set(evidenceRefs).size !== evidenceRefs.length) return null;
   const ordinals = citations.map((_, index) => index);
   const ordinalMapChecksum = canonicalSha256V1(citations.map(({ verifiedText: _text, ...identity }) => identity));
-  if (input.candidateOrdinalMap && input.candidateOrdinalMap.ordinalMapChecksum !== ordinalMapChecksum) return null;
+  if (input.candidateOrdinalMap) {
+    // Rebuild from the independently read citations, rather than trusting a caller's checksum.
+    // This also binds ordering, query identity, snapshot revision and admission flags.
+    let expected: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1 | null;
+    try {
+      expected = input.candidateOrdinalMap.schema === 'atlas.external-doc-lexical-ordinal-map.v1'
+        ? buildExternalDocLexicalOrdinalMapV1({ readback: input.readback, query: input.query })
+        : buildExternalDocCandidateOrdinalMapV1({
+            readback: input.readback,
+            queryVectorChecksum: input.candidateOrdinalMap.queryVectorChecksum,
+            queryRecipeRevision: input.candidateOrdinalMap.queryRecipeRevision,
+          });
+    } catch {
+      return null;
+    }
+    if (!expected || canonicalSha256V1(expected) !== canonicalSha256V1(input.candidateOrdinalMap)) return null;
+  }
   const snapshotId = canonicalSha256V1({
     query: input.query,
     tokenBudget: input.tokenBudget,

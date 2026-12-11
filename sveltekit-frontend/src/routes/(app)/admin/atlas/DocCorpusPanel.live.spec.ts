@@ -7,13 +7,40 @@ import { describe, expect, it } from 'vitest';
 import DocCorpusPanel from './DocCorpusPanel.svelte';
 import { buildDocIntelligenceStudioSnapshotV1, findRepoRoot, searchDocCorpus } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
-import { buildExternalDocContextManifestV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
+import { buildExternalDocContextManifestV1, buildExternalDocLexicalOrdinalMapV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { verifyContextManifestV2Selection } from '$lib/server/atlas/graph/context-manifest-v2.js';
 import { recommendFromOfficialDocReadbackV1 } from '$lib/server/atlas/docs/external-doc-dspy-v1.js';
 
 const live = process.env.ATLAS_LIVE_DOC_DB === '1' && !!process.env.DATABASE_URL;
 
 describe.skipIf(!live)('DocCorpusPanel SSR from live canonical Postgres (read-only)', () => {
+	it('binds live FTS citations to a lexical ordinal map and rejects a changed query', async () => {
+		const endpoint = new URL(process.env.DATABASE_URL!);
+		expect(endpoint.port).toBe('5434');
+		expect(endpoint.pathname).toBe('/legal_ai_db');
+		const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+		const client = await pool.connect();
+		try {
+			await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+			await client.query("SET LOCAL statement_timeout = '10s'");
+			const identity = await client.query('SELECT current_database() AS database');
+			expect(identity.rows[0].database).toBe('legal_ai_db');
+			const search = await searchDocCorpus({ pool: client, root: findRepoRoot(), q: 'hnsw.iterative_scan', limit: 5, canonicalOfficialOnly: true });
+			expect(search.mode).toBe('POSTGRES_FTS');
+			expect(search.postgresNote).toBeNull();
+			expect(search.hits.length).toBeGreaterThan(0);
+			const readback = await readVerifiedCanonicalDocChunksV1({ pool: client, hits: search.hits });
+			expect(readback.status, JSON.stringify(readback.blockers)).toBe('VERIFIED');
+			const map = buildExternalDocLexicalOrdinalMapV1({ readback, query: search.query });
+			expect(map?.candidates.map(({ chunkId }) => chunkId)).toEqual(readback.citations.map(({ chunkId }) => chunkId));
+			expect(buildExternalDocContextManifestV1({ requestId: 'live-doc-fts', query: search.query, tokenBudget: 512, readback, candidateOrdinalMap: map! })).not.toBeNull();
+			expect(buildExternalDocContextManifestV1({ requestId: 'live-doc-fts', query: 'different query', tokenBudget: 512, readback, candidateOrdinalMap: map! })).toBeNull();
+		} finally {
+			await client.query('ROLLBACK');
+			client.release();
+			await pool.end();
+		}
+	});
 	it.skipIf(process.env.ATLAS_LIVE_DOC_DSPY !== '1')('runs Predict on current official PostgreSQL citations', async () => {
 		const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 		try {

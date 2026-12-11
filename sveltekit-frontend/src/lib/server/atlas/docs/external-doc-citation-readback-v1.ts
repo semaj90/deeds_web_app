@@ -5,7 +5,7 @@ import type { DocSearchHit } from './doc-intelligence-read-model.js';
 
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const HEX64 = /^[a-f0-9]{64}$/;
-const MAX_CITATIONS = 10;
+export const MAX_EXTERNAL_DOC_CITATIONS = 10;
 const MAX_CHUNK_BYTES = 64 * 1024;
 const MAX_VERIFIED_PREVIEW_BYTES = 1024;
 const MAX_VERIFIED_PREVIEW_MATCHES = 8;
@@ -132,7 +132,15 @@ export async function readVerifiedCanonicalDocChunksV1(input: {
   pool: Pick<pg.Pool, 'query'> | null;
   hits: readonly DocSearchHit[];
 }): Promise<ExternalDocCitationReadbackV1> {
-  const candidates = input.hits.slice(0, MAX_CITATIONS);
+  if (input.hits.length > MAX_EXTERNAL_DOC_CITATIONS) {
+    return {
+      schema: 'atlas.external-doc-citation-readback.v1',
+      status: 'BLOCKED', citations: [],
+      blockers: [{ chunkId: '', reason: 'CANONICAL_CITATION_LIMIT_EXCEEDED' }],
+      readOnly: true, writesPerformed: false,
+    };
+  }
+  const candidates = input.hits;
   const blockers: ExternalDocCitationReadbackV1['blockers'] = [];
   const eligible = candidates.filter((hit) => {
     if (hit.sourceClass !== 'CANONICAL' || hit.authorityClass !== 'OFFICIAL') {
