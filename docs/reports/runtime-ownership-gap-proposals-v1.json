@@ -208,28 +208,28 @@
       "stage": "materializer",
       "inRegistry": false,
       "verdict": "UNRESOLVED",
-      "note": "Two materializers with different scopes (ACE context vs ACP packets). Decide whether they are one capability or two.",
+      "note": "Two different jobs that share the export name materializePacket: ace-materializer projects validated packets to Qdrant/Redis mirrors; packet-materializer-pipeline is the Postgres-first truth flow (write, invalidate, emit). Neither has a runtime caller (tests and audit scripts only; audit-dormant-writer-admission-v1.mjs lists the ACP one as dormant). Recommendation: two capabilities (mirror projection vs truth-flow writer); register neither as owner until a caller is admitted.",
       "candidates": [
         {
           "file": "sveltekit-frontend/src/lib/server/ace/ace-materializer.ts",
-          "export": null,
-          "classification": "CANONICAL_OWNER",
-          "why": "ACE context materialization.",
+          "export": "materializePacket",
+          "classification": "EXPERIMENT",
+          "why": "Mirror projection writer (Qdrant + bifrost:sem:packet). Dormant: no runtime caller.",
           "exists": true,
-          "searchToken": "ace-materializer",
-          "importers": 9,
-          "tests": 1,
+          "searchToken": "ace/ace-materializer",
+          "importers": 5,
+          "tests": 0,
           "lastCommit": "2026-09-13"
         },
         {
           "file": "sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts",
-          "export": null,
-          "classification": "CANONICAL_OWNER",
-          "why": "ACP packet materialization.",
+          "export": "materializePacket",
+          "classification": "EXPERIMENT",
+          "why": "Postgres-first 5-step truth-flow writer. Dormant: no runtime caller.",
           "exists": true,
-          "searchToken": "packet-materializer-pipeline",
+          "searchToken": "acp/packet-materializer-pipeline",
           "importers": 7,
-          "tests": 1,
+          "tests": 0,
           "lastCommit": "2026-09-15"
         }
       ]

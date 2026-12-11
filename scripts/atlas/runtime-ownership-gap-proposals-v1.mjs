@@ -55,10 +55,10 @@ export const STAGES = [
       ['sveltekit-frontend/src/routes/api/v1/chat/completions/+server.ts', 'POST', 'ADAPTER', 'HTTP surface.'],
     ]],
   ['materializer', 'UNRESOLVED',
-    'Two materializers with different scopes (ACE context vs ACP packets). Decide whether they are one capability or two.',
+    'Two different jobs that share the export name materializePacket: ace-materializer projects validated packets to Qdrant/Redis mirrors; packet-materializer-pipeline is the Postgres-first truth flow (write, invalidate, emit). Neither has a runtime caller (tests and audit scripts only; audit-dormant-writer-admission-v1.mjs lists the ACP one as dormant). Recommendation: two capabilities (mirror projection vs truth-flow writer); register neither as owner until a caller is admitted.',
     [
-      ['sveltekit-frontend/src/lib/server/ace/ace-materializer.ts', null, 'CANONICAL_OWNER', 'ACE context materialization.'],
-      ['sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts', null, 'CANONICAL_OWNER', 'ACP packet materialization.'],
+      ['sveltekit-frontend/src/lib/server/ace/ace-materializer.ts', 'materializePacket', 'EXPERIMENT', 'Mirror projection writer (Qdrant + bifrost:sem:packet). Dormant: no runtime caller.', 'ace/ace-materializer'],
+      ['sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts', 'materializePacket', 'EXPERIMENT', 'Postgres-first 5-step truth-flow writer. Dormant: no runtime caller.', 'acp/packet-materializer-pipeline'],
     ]],
   ['indexing', 'UNRESOLVED',
     'EG2 has one writer. EG1 chunk-index writers are frozen legacy (no new Ollama callers). scripts/atlas/audit-semantic-768-writer-ownership-v1.mjs already audits the 768 writers; reuse its output before choosing.',
