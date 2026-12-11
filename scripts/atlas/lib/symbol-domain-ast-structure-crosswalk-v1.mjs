@@ -1,4 +1,9 @@
 const SHA256_REVISION = /^sha256:[a-f0-9]{64}$/;
+// Some grammars (notably SQL) emit a generic `statement` wrapper with the
+// exact same byte range as a concrete statement node. Prefer the concrete
+// syntax node when both are equally small; keep genuine concrete-node ties
+// unresolved.
+const GENERIC_STRUCTURAL_WRAPPER_NODE_TYPES = new Set(['statement']);
 
 function parseSpan(value, label) {
   const start = value?.byteStart ?? value?.start_byte;
@@ -63,7 +68,9 @@ export function crosswalkSymbolSpansToAstChunksV1({ file, sourceBytes, workspace
       .filter((chunk) => chunk.startByte <= span.start && chunk.endByte >= span.end)
       .sort((left, right) => left.byteLength - right.byteLength || left.nodeType.localeCompare(right.nodeType));
     const bestLength = containers[0]?.byteLength ?? null;
-    const mostSpecific = bestLength === null ? [] : containers.filter((chunk) => chunk.byteLength === bestLength);
+    const equallySmall = bestLength === null ? [] : containers.filter((chunk) => chunk.byteLength === bestLength);
+    const concreteNodes = equallySmall.filter((chunk) => !GENERIC_STRUCTURAL_WRAPPER_NODE_TYPES.has(chunk.nodeType));
+    const mostSpecific = concreteNodes.length > 0 ? concreteNodes : equallySmall;
     return {
       symbolVersionId: symbol.symbolVersionId,
       qualifiedName: symbol.qualifiedName,

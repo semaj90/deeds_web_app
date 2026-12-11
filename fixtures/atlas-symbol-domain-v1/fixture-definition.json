@@ -60,6 +60,38 @@
       "conceptLinks": [
         { "entityId": "fixture:entity:retry-failed-job-typescript", "conceptId": null, "candidateCurie": null, "resolutionState": "UNRESOLVED" }
       ]
+    },
+    {
+      "path": "sql/feature_label_registry.sql",
+      "language": "sql",
+      "expectedDomain": "database",
+      "symbols": [
+        { "needle": "atlas_feature_label_fixture", "symbolVersionId": "fixture:symbol-version:sql-feature-label-table", "stableSymbolId": "fixture:stable-symbol:feature-label-table", "qualifiedName": "public::atlas_feature_label_fixture", "syntaxKind": "table_definition" },
+        { "needle": "idx_fixture_feature_domain_label", "symbolVersionId": "fixture:symbol-version:sql-feature-domain-index", "stableSymbolId": "fixture:stable-symbol:feature-domain-index", "qualifiedName": "public::idx_fixture_feature_domain_label", "syntaxKind": "index_definition" }
+      ],
+      "entities": [
+        { "needle": "feature_label", "entityId": "fixture:entity:sql-feature-label-column", "entityKind": "SCHEMA_FIELD_MENTION", "symbolVersionRef": null },
+        { "needle": "domain_class", "entityId": "fixture:entity:sql-domain-class-column", "entityKind": "SCHEMA_FIELD_MENTION", "symbolVersionRef": null }
+      ],
+      "conceptLinks": [
+        { "entityId": "fixture:entity:sql-domain-class-column", "conceptId": null, "candidateCurie": "ATLAS:domain-class", "resolutionState": "UNRESOLVED" }
+      ]
+    },
+    {
+      "path": "typescript/error_fix.ts",
+      "language": "typescript",
+      "expectedDomain": "ranking",
+      "symbols": [
+        { "needle": "buggyNumericOrder", "symbolVersionId": "fixture:symbol-version:buggy-numeric-order", "stableSymbolId": "fixture:stable-symbol:numeric-order-bug", "qualifiedName": "error_fix.ts::buggyNumericOrder", "syntaxKind": "function_declaration" },
+        { "needle": "fixedNumericOrder", "symbolVersionId": "fixture:symbol-version:fixed-numeric-order", "stableSymbolId": "fixture:stable-symbol:numeric-order-fix", "qualifiedName": "error_fix.ts::fixedNumericOrder", "syntaxKind": "function_declaration" }
+      ],
+      "entities": [
+        { "needle": "buggyNumericOrder", "entityId": "fixture:entity:numeric-order-bug", "entityKind": "REPAIR_BUG_MENTION", "symbolVersionRef": "fixture:symbol-version:buggy-numeric-order" },
+        { "needle": "fixedNumericOrder", "entityId": "fixture:entity:numeric-order-fix", "entityKind": "REPAIR_FIX_MENTION", "symbolVersionRef": "fixture:symbol-version:fixed-numeric-order" }
+      ],
+      "conceptLinks": [
+        { "entityId": "fixture:entity:numeric-order-bug", "conceptId": null, "candidateCurie": "ATLAS:ranking", "resolutionState": "UNRESOLVED" }
+      ]
     }
   ],
   "retrievalCases": [
@@ -100,6 +132,22 @@
       ],
       "hardNegativeSourcePaths": ["python/retry_policy.py"],
       "reason": "The proposed CALLS relation is contextual evidence, not an admitted graph edge."
+    },
+    {
+      "caseId": "fixture:retrieval:postgres-feature-domain-schema",
+      "query": "PostgreSQL feature label domain classification registry schema",
+      "positiveSourcePaths": ["sql/feature_label_registry.sql"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:sql-feature-label-table", "fixture:symbol-version:sql-feature-domain-index"],
+      "hardNegativeSourcePaths": ["python/retry_policy.py", "svelte/RetryPanel.svelte"],
+      "reason": "Schema and domain fields are database evidence; candidate concept remains unresolved."
+    },
+    {
+      "caseId": "fixture:retrieval:numeric-ranking-error-fix",
+      "query": "fix numeric candidate ranking where default sort puts 10 before 2",
+      "positiveSourcePaths": ["typescript/error_fix.ts"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:buggy-numeric-order", "fixture:symbol-version:fixed-numeric-order"],
+      "hardNegativeSourcePaths": ["sql/feature_label_registry.sql", "svelte/RetryPanel.svelte"],
+      "reason": "The repair pair demonstrates the lexicographic sort defect and a numeric, non-mutating correction."
     }
   ],
   "relations": [
@@ -114,6 +162,17 @@
       "lifecycle": "PROPOSED",
       "evidenceState": "GATED",
       "evidenceFiles": ["svelte/RetryPanel.svelte", "typescript/jobs.ts"]
+    },
+    {
+      "relationId": "fixture:relation:numeric-order-fix",
+      "predicate": "FIXES",
+      "participants": [
+        { "entityId": "fixture:entity:numeric-order-bug", "role": "BUGGY_IMPLEMENTATION" },
+        { "entityId": "fixture:entity:numeric-order-fix", "role": "CORRECTED_IMPLEMENTATION" }
+      ],
+      "lifecycle": "PROPOSED",
+      "evidenceState": "GATED",
+      "evidenceFiles": ["typescript/error_fix.ts"]
     }
   ],
   "featureContract": {
