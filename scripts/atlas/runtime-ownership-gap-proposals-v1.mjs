@@ -34,10 +34,10 @@ export const STAGES = [
       ['sveltekit-frontend/src/lib/server/atlas/recommendations/recommendation-evidence-bundle-v1.ts', null, 'BACKEND', 'Evidence bundle used by the ranker.'],
     ]],
   ['fsm_hmm_mapping', 'UNRESOLVED',
-    'Viterbi/HMM tool selection is CHALLENGER_ONLY (CLAUDE.md, DEFER-VIBRETI-01). Production tool selection is a different file. XState machines under src/lib/machines are UI orchestration, not this stage.',
+    'Recommendation: owner = scripts/atlas/runtime-mcp-tool-selector.mjs, loaded at runtime by src/mcp/server.ts and routes/api/acp/tools. Finding: routes/api/tools/search imports selectTool from hmm-tool-selector.ts, so the HMM selector that CLAUDE.md calls CHALLENGER_ONLY (DEFER-VIBRETI-01) is also served by a live route: a second tool-selection path. Decide whether that route is demo-only or must route through the canonical selector. XState machines are UI orchestration, not this stage.',
     [
       ['sveltekit-frontend/src/lib/server/analysis/k-best-viterbi.ts', null, 'OPTIONAL_CHALLENGER', 'Decoder kernel.'],
-      ['sveltekit-frontend/src/lib/server/retrieval/hmm-tool-selector.ts', null, 'OPTIONAL_CHALLENGER', 'HMM tool selector, proposal-only.'],
+      ['sveltekit-frontend/src/lib/server/retrieval/hmm-tool-selector.ts', null, 'OPTIONAL_CHALLENGER', 'HMM tool selector; imported by live route api/tools/search (second selection path).'],
       ['sveltekit-frontend/src/lib/server/retrieval/mcp-tool-viterbi-bridge-v1.ts', null, 'OPTIONAL_CHALLENGER', 'MCP bridge, canonicalAuthority:false.'],
       ['scripts/atlas/runtime-mcp-tool-selector.mjs', null, 'CANONICAL_OWNER', 'Current production query-to-tool selection (Qdrant tool_manifest, registry fallback).'],
     ]],
