@@ -48,6 +48,11 @@ import Redis     from 'ioredis';
 import { writeFileSync, mkdirSync, renameSync, readFileSync } from 'node:fs';
 import path      from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  parseNullableBooleanFeatureV1,
+  parseNullableFiniteFeatureV1,
+  xgboostCsvCellV1,
+} from './lib/xgboost-csv-values-v1.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT  = path.resolve(__dir, '../..');
@@ -61,7 +66,7 @@ const MAX_TRACES = LIMIT_ARG ? parseInt(LIMIT_ARG.split('=')[1], 10) : 10_000;
 const BRIDGE_ARG = process.argv.find(a => a.startsWith('--bridge='));
 const BRIDGE_PATH = BRIDGE_ARG ? path.resolve(ROOT, BRIDGE_ARG.slice('--bridge='.length)) : null;
 
-const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
+const DATABASE_URL = process.env.DATABASE_URL?.trim();
 const REDIS_HOST   = process.env.REDIS_HOST   || '127.0.0.1';
 const REDIS_PORT   = parseInt(process.env.REDIS_PORT || '6379', 10);
 const REDIS_PASS   = process.env.REDIS_PASSWORD || process.env.REDIS_PASS || 'redis';
@@ -118,13 +123,16 @@ const DOMAIN_CONCEPT_MAP = {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function freshnessScore(createdAt) {
-  if (!createdAt) return 0.5;
-  const ageDays = (Date.now() - new Date(createdAt).getTime()) / 86_400_000;
+  if (!createdAt) return null;
+  const createdAtMs = new Date(createdAt).getTime();
+  if (!Number.isFinite(createdAtMs)) return null;
+  const ageDays = (Date.now() - createdAtMs) / 86_400_000;
   return Math.max(0.1, 1.0 - (ageDays / 365) * 0.9);
 }
 
 function jaccard(setA, setB) {
-  if (!setA?.length || !setB?.length) return 0;
+  if (!Array.isArray(setA) || !Array.isArray(setB)) return null;
+  if (!setA.length || !setB.length) return 0;
   const a = new Set(setA.map(s => s.toLowerCase()));
   const b = new Set(setB.map(s => s.toLowerCase()));
   const intersection = [...a].filter(x => b.has(x)).length;
@@ -133,7 +141,7 @@ function jaccard(setA, setB) {
 }
 
 function domainClassMatch(packetDomainClass, traceConceptDomain) {
-  if (!packetDomainClass || !traceConceptDomain) return 0;
+  if (!packetDomainClass || !traceConceptDomain) return null;
   if (packetDomainClass === traceConceptDomain) return 1;
   // Check partial overlap via domain concept map
   const domConcepts = DOMAIN_CONCEPT_MAP[packetDomainClass] ?? [];
@@ -155,13 +163,6 @@ function isSyntheticTrace(trace) {
   );
 }
 
-// CSV escape
-function csv(v) {
-  if (v === null || v === undefined) return '0';
-  if (typeof v === 'number') return isFinite(v) ? v.toFixed(6) : '0';
-  return `"${String(v).replace(/"/g, '""')}"`;
-}
-
 const CSV_HEADER = [
   'trace_id', 'packet_key',
   // retrieval signals
@@ -179,6 +180,10 @@ const CSV_HEADER = [
 
 async function main() {
   console.log(`\n═══ XGBoost Feature Export ${DRY_RUN ? '(dry-run)' : '(APPLY)'} ═══\n`);
+
+  if (!DATABASE_URL) {
+    throw new Error('XGBOOST_EXPORT_DATABASE_URL_REQUIRED: configure the intended database profile explicitly.');
+  }
 
   // Apply is intentionally impossible without an explicit, checksummed bridge.
   // Dry-run remains useful for measuring the current mismatch without creating data.
@@ -202,7 +207,7 @@ async function main() {
     redisReady = true;
     console.log('Redis: connected (Karpathy blend scores available)');
   } catch {
-    console.log('Redis: offline — pagerank_score will be 0');
+    console.log('Redis: offline — pagerank_score remains unavailable');
   }
 
   try {
@@ -299,7 +304,7 @@ async function main() {
           for (const [ref, val] of Object.entries(raw)) {
             try {
               const parsed = JSON.parse(val);
-              karpathyScores.set(ref, parsed.blend ?? 0);
+              karpathyScores.set(ref, parsed.blend ?? null);
             } catch { /* skip malformed */ }
           }
           console.log(`Karpathy scores loaded: ${karpathyScores.size}`);
@@ -327,8 +332,9 @@ async function main() {
 
     for (const trace of eligibleTraces) {
       const baseLabel    = OUTCOME_LABEL[trace.outcome] ?? 0;
-      const traceScore   = Number(trace.score ?? 0);
-      const traceConcepts = trace.selected_concepts ?? [];
+      const traceScore = parseNullableFiniteFeatureV1(trace.score);
+      const hasTraceConcepts = Array.isArray(trace.selected_concepts);
+      const traceConcepts = hasTraceConcepts ? trace.selected_concepts : [];
 
       // Determine the primary concept domain of this trace
       const traceConceptDomain = traceConcepts[0]
@@ -339,7 +345,7 @@ async function main() {
 
       const refs = trace.retrieved_packets ?? [];
       const nRetrieved = refs.length;
-      const nConcepts  = traceConcepts.length;
+      const nConcepts = hasTraceConcepts ? traceConcepts.length : null;
 
       // BM25 rank: position in the retrieved_packets array (earlier = higher rank)
       const refIndex = new Map(refs.map((r, i) => [r, i]));
@@ -355,28 +361,37 @@ async function main() {
           seenInTrace.add(p.packet_key);
 
           const bm25Rank    = refIndex.get(ref) ?? nRetrieved;
-          const bm25RankNorm = nRetrieved > 0 ? 1.0 - (bm25Rank / nRetrieved) : 0;
+          const bm25RankNorm = nRetrieved > 0 && refIndex.has(ref)
+            ? 1.0 - (bm25Rank / nRetrieved)
+            : null;
 
-          const conceptOverlap  = jaccard(traceConcepts, p.concept_ids);
-          const sameFeature     = p.feature_id && traceConcepts.includes(p.feature_id) ? 1 : 0;
-          const communityConf   = p.community_confidence !== null ? Number(p.community_confidence) : 0;
-          const rewardNorm      = Math.min(1.0, Number(p.reward_prior ?? 0) / 10);
+          const conceptOverlap = hasTraceConcepts ? jaccard(traceConcepts, p.concept_ids) : null;
+          const sameFeature = hasTraceConcepts && p.feature_id != null
+            ? (traceConcepts.includes(p.feature_id) ? 1 : 0)
+            : null;
+          const communityConf = parseNullableFiniteFeatureV1(p.community_confidence);
+          const rewardPrior = parseNullableFiniteFeatureV1(p.reward_prior);
+          const rewardNorm = rewardPrior === null ? null : Math.min(1.0, rewardPrior / 10);
           const domMatch        = domainClassMatch(p.domain_class, traceConceptDomain);
           const freshness       = freshnessScore(p.created_at);
-          const pagerank        = karpathyScores.get(p.source_ref) ?? 0;
-          const cosine          = p.cosine_score_raw ? Number(p.cosine_score_raw) : 0;
+          const pagerank = parseNullableFiniteFeatureV1(karpathyScores.get(p.source_ref));
+          const cosine = parseNullableFiniteFeatureV1(p.cosine_score_raw);
           const hitCount        = packetHitCount.get(p.packet_key) ?? 0;
 
           // New signals for PyTorch policy network
-          const somCellId       = p.som_cell_id !== undefined && p.som_cell_id !== null
-                                    ? Math.max(0, Math.min(399, Number(p.som_cell_id))) : 0;
-          const somCacheHit     = p.som_cache_hit ? 1 : 0;
+          const rawSomCellId = parseNullableFiniteFeatureV1(p.som_cell_id);
+          const somCellId = rawSomCellId === null
+            ? null
+            : Math.max(0, Math.min(399, Math.trunc(rawSomCellId)));
+          const somCacheHit = parseNullableBooleanFeatureV1(p.som_cache_hit);
           // Provenance git age: (now - packet.created_at) / 365 days, clamped [0,1]
-          const gitAgeDays      = p.created_at
-                                    ? (Date.now() - new Date(p.created_at).getTime()) / 86_400_000 : 180;
-          const provenanceGitAge = Math.min(1.0, gitAgeDays / 365);
+          const createdAtMs = p.created_at ? new Date(p.created_at).getTime() : Number.NaN;
+          const gitAgeDays = Number.isFinite(createdAtMs)
+            ? (Date.now() - createdAtMs) / 86_400_000
+            : null;
+          const provenanceGitAge = gitAgeDays === null ? null : Math.min(1.0, gitAgeDays / 365);
           // TurboVec scalar score — stored in payload if available
-          const annTurboVec     = p.ann_turbovec_score ? Number(p.ann_turbovec_score) : 0;
+          const annTurboVec = parseNullableFiniteFeatureV1(p.ann_turbovec_score);
 
           // Label: scale by hit_count proportion to reduce position bias.
           // Found 2026-09-08: this previously also multiplied in Math.max(traceScore, 0.5) —
@@ -425,7 +440,9 @@ async function main() {
     const NUMERIC_FEATURES = ['cosine_score','bm25_rank_norm','concept_overlap','community_conf',
                                'reward_prior','freshness_score','pagerank_score','trace_score'];
     const completeRows = rows.filter(r =>
-      NUMERIC_FEATURES.filter(f => r[f] > 0).length >= 5
+      NUMERIC_FEATURES.filter((feature) =>
+        r[feature] !== null && r[feature] !== undefined && Number.isFinite(r[feature]),
+      ).length >= 5
     ).length;
     const completenessPct = rows.length > 0 ? completeRows / rows.length : 0;
 
@@ -508,16 +525,16 @@ async function main() {
     const lines = [CSV_HEADER];
     for (const r of rows) {
       lines.push([
-        csv(r.trace_id), csv(r.packet_key),
+        xgboostCsvCellV1(r.trace_id), xgboostCsvCellV1(r.packet_key),
         // retrieval signals
-        csv(r.cosine_score), csv(r.bm25_rank_norm), csv(r.ann_turbovec_score ?? 0), csv(r.concept_overlap),
-        r.same_feature, csv(r.community_conf), csv(r.reward_prior),
-        csv(r.domain_class_match), csv(r.freshness_score), csv(r.pagerank_score),
+        xgboostCsvCellV1(r.cosine_score), xgboostCsvCellV1(r.bm25_rank_norm), xgboostCsvCellV1(r.ann_turbovec_score), xgboostCsvCellV1(r.concept_overlap),
+        xgboostCsvCellV1(r.same_feature), xgboostCsvCellV1(r.community_conf), xgboostCsvCellV1(r.reward_prior),
+        xgboostCsvCellV1(r.domain_class_match), xgboostCsvCellV1(r.freshness_score), xgboostCsvCellV1(r.pagerank_score),
         // provenance + topology
-        r.som_cell_id ?? 0, r.som_cache_hit ?? 0, csv(r.provenance_git_age ?? 0),
+        xgboostCsvCellV1(r.som_cell_id), xgboostCsvCellV1(r.som_cache_hit), xgboostCsvCellV1(r.provenance_git_age),
         // trace context
-        r.packet_hit_count, r.n_retrieved, r.n_concepts, csv(r.trace_score),
-        csv(r.label),
+        xgboostCsvCellV1(r.packet_hit_count), xgboostCsvCellV1(r.n_retrieved), xgboostCsvCellV1(r.n_concepts), xgboostCsvCellV1(r.trace_score),
+        xgboostCsvCellV1(r.label),
       ].join(','));
     }
 

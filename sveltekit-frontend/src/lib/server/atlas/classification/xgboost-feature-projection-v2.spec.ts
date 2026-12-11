@@ -88,4 +88,18 @@ describe('XGBoost feature projection V2', () => {
     expect(result).toEqual({ status: 'REJECTED', reason: 'SOURCE_REF_MISSING:0' });
   });
 
+  it('rejects changed values, counts, and ordinal or revision mismatches', () => {
+    const original = snapshot();
+    const changed = structuredClone(original);
+    changed.rows[0]!.semanticRelevance = 0.9;
+    expect(materializeXgboostFeatureProjectionV2({ manifest: manifest(), snapshot: changed }))
+      .toEqual({ status: 'REJECTED', reason: 'SNAPSHOT_CHECKSUM_MISMATCH' });
+    expect(materializeXgboostFeatureProjectionV2({ manifest: manifest(), snapshot: { ...original, rowCount: 2 } }))
+      .toEqual({ status: 'REJECTED', reason: 'SNAPSHOT_ROW_COUNT_MISMATCH' });
+    expect(materializeXgboostFeatureProjectionV2({ manifest: manifest(), snapshot: snapshot({ candidateOrdinal: 1 }) }))
+      .toEqual({ status: 'REJECTED', reason: 'SNAPSHOT_ORDINAL_SEQUENCE_INVALID' });
+    expect(materializeXgboostFeatureProjectionV2({ manifest: manifest(), snapshot: snapshot({ workspaceRevision: 'workspace:other' }) }))
+      .toEqual({ status: 'REJECTED', reason: 'SNAPSHOT_ROW_REVISION_MISMATCH' });
+  });
+
 });

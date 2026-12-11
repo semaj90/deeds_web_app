@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
-import { candidateFeatureSnapshotV1Schema } from '../features/candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotIntegrityErrorV1, candidateFeatureSnapshotV1Schema } from '../features/candidate-feature-snapshot-v1.js';
 import { CANDIDATE_SCALAR_FEATURES } from '../features/candidate-feature-columnar-v1.js';
 
 export const XGBOOST_FEATURE_PROJECTION_V2_SCHEMA =
@@ -108,6 +108,8 @@ export function materializeXgboostFeatureProjectionV2(input: {
   const parsedSnapshot = candidateFeatureSnapshotV1Schema.safeParse(input.snapshot);
   if (!parsedSnapshot.success) return { status: 'REJECTED', reason: 'CANDIDATE_SNAPSHOT_INVALID' };
   const snapshot = parsedSnapshot.data;
+  const integrityError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
+  if (integrityError) return { status: 'REJECTED', reason: integrityError };
   if (snapshot.featureRevision !== manifest.sourceFeatureRevision) {
     return { status: 'REJECTED', reason: 'SOURCE_FEATURE_REVISION_MISMATCH' };
   }

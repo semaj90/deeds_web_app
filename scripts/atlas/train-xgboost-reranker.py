@@ -130,19 +130,33 @@ def load_csv(path: Path):
 
 
 def build_arrays(rows: list[dict]):
-    """Convert CSV rows to numpy arrays. Returns X, y, groups (trace_ids)."""
+    """Convert complete, finite CSV rows to arrays; never manufacture features or labels."""
     import numpy as np
 
+    if not rows:
+        raise ValueError('XGB_TRAINING_ROWS_REQUIRED')
+
     X_list, y_list, groups = [], [], []
-    for row in rows:
+    for index, row in enumerate(rows):
+        missing = [name for name in FEATURE_COLS if row.get(name) is None or str(row.get(name)).strip() == '']
+        if missing:
+            raise ValueError(f'XGB_TRAINING_FEATURE_MISSING:row={index}:{missing[0]}')
+        raw_label = row.get(LABEL_COL)
+        if raw_label is None or str(raw_label).strip() == '':
+            raise ValueError(f'XGB_TRAINING_LABEL_MISSING:row={index}')
+        group = row.get(ID_COL)
+        if group is None or not str(group).strip():
+            raise ValueError(f'XGB_TRAINING_QUERY_ID_MISSING:row={index}')
         try:
-            x = [float(row.get(c, 0) or 0) for c in FEATURE_COLS]
-            y = float(row.get(LABEL_COL, 0) or 0)
-        except (ValueError, TypeError):
-            continue
+            x = [float(row[c]) for c in FEATURE_COLS]
+            y = float(raw_label)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f'XGB_TRAINING_NUMERIC_VALUE_INVALID:row={index}') from exc
+        if any(not math.isfinite(value) for value in x) or not math.isfinite(y):
+            raise ValueError(f'XGB_TRAINING_NUMERIC_VALUE_NONFINITE:row={index}')
         X_list.append(x)
         y_list.append(y)
-        groups.append(row.get(ID_COL, ''))
+        groups.append(str(group).strip())
 
     X = np.array(X_list, dtype=np.float32)
     y = np.array(y_list, dtype=np.float32)
@@ -153,12 +167,7 @@ def train_val_split(X, y, groups: list[str], val_ratio: float = 0.2, seed: int =
     """Split by trace_id to prevent data leakage between train and val."""
     import numpy as np
 
-    unique_traces = list(set(groups))
-    rng = np.random.default_rng(seed)
-    rng.shuffle(unique_traces)
-    n_val  = max(1, int(len(unique_traces) * val_ratio))
-    val_traces  = set(unique_traces[:n_val])
-    train_traces = set(unique_traces[n_val:])
+    train_traces, val_traces = _partition_trace_ids(groups, val_ratio, seed)
 
     train_idx = [i for i, g in enumerate(groups) if g in train_traces]
     val_idx   = [i for i, g in enumerate(groups) if g in val_traces]
@@ -173,17 +182,32 @@ def split_rows_by_trace(rows: list[dict], val_ratio: float = 0.2, seed: int = 42
     qid group boundaries (derived downstream from trace_id) are never split
     across train/val, and so a group's rows never get separated by an
     unrelated shuffle of extracted arrays."""
-    import numpy as np
-
-    unique_traces = list({row.get(ID_COL, '') for row in rows})
-    rng = np.random.default_rng(seed)
-    rng.shuffle(unique_traces)
-    n_val = max(1, int(len(unique_traces) * val_ratio))
-    val_traces = set(unique_traces[:n_val])
-
-    train_rows = [row for row in rows if row.get(ID_COL, '') not in val_traces]
+    groups = [row.get(ID_COL, '') for row in rows]
+    train_traces, val_traces = _partition_trace_ids(groups, val_ratio, seed)
+    train_rows = [row for row in rows if row.get(ID_COL, '') in train_traces]
     val_rows   = [row for row in rows if row.get(ID_COL, '') in val_traces]
     return train_rows, val_rows
+
+
+def _partition_trace_ids(groups: list[str], val_ratio: float, seed: int) -> tuple[set[str], set[str]]:
+    """Return deterministic, disjoint query-group partitions for a fixed input and seed."""
+    import numpy as np
+
+    if not math.isfinite(val_ratio) or not 0 < val_ratio < 1:
+        raise ValueError('XGB_VALIDATION_RATIO_INVALID')
+    if any(not isinstance(group, str) or not group.strip() for group in groups):
+        raise ValueError('XGB_TRAINING_QUERY_ID_MISSING')
+    # Sorting before seeded shuffle avoids Python hash-randomization changing the split
+    # across processes while retaining deterministic randomization for the chosen seed.
+    unique_traces = sorted(set(groups))
+    if len(unique_traces) < 2:
+        raise ValueError('XGB_TRAINING_QUERY_GROUPS_REQUIRED')
+    rng = np.random.default_rng(seed)
+    rng.shuffle(unique_traces)
+    n_val = min(len(unique_traces) - 1, max(1, int(len(unique_traces) * val_ratio)))
+    val_traces = set(unique_traces[:n_val])
+    train_traces = set(unique_traces[n_val:])
+    return train_traces, val_traces
 
 
 def build_ranking_dataset(rows: list[dict]):

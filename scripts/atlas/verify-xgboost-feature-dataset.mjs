@@ -1,35 +1,38 @@
 #!/usr/bin/env node
 /**
- * Smoke test 5: XGBoost feature dataset readiness
+ * Smoke test 5: XGBoost feature coverage diagnostics
  *
  * Verifies that atlas_packets has the stable features XGBoost needs:
  *   bm25_score, cosine_score / qdrant_point_id, pagerank,
  *   som_index, domain_class (domain_confidence), summary length (quality proxy)
  *
- * Outputs a sample feature row and coverage stats.
- * Does NOT train XGBoost — just validates data readiness.
+ * Outputs feature coverage stats and sample diagnostics only.
+ * It does not export training rows, assign labels, or train XGBoost.
  *
  * Usage:
  *   node scripts/atlas/verify-xgboost-feature-dataset.mjs
- *   node scripts/atlas/verify-xgboost-feature-dataset.mjs --export features.jsonl
+ *   node scripts/atlas/verify-xgboost-feature-dataset.mjs --export features.jsonl # intentionally refused
  */
 
 import pg from 'pg';
-import fs from 'node:fs';
 import { config } from 'dotenv';
 import { resolve } from 'path';
 
 config({ path: resolve('.', '.env') });
 config({ path: resolve('.', 'sveltekit-frontend/.env.local'), override: false });
 
-const pgPool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db',
-});
+if (!process.env.DATABASE_URL?.trim()) {
+  console.error('DATABASE_URL_REQUIRED: configure the intended read-only Parent Atlas profile before running this diagnostic.');
+  process.exit(2);
+}
+if (process.argv.includes('--export')) {
+  console.error('XGBOOST_DIAGNOSTIC_EXPORT_DISABLED: this script has no qualified feature/label export contract.');
+  process.exit(2);
+}
 
-const exportPath = (() => {
-  const idx = process.argv.indexOf('--export');
-  return idx >= 0 ? process.argv[idx + 1] : null;
-})();
+const pgPool = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+});
 
 let exitCode = 0;
 
@@ -43,7 +46,7 @@ function check(label, coverage, total, threshold = 0.01) {
 
 async function main() {
   console.log('\n╔══════════════════════════════════════════════════════════════════╗');
-  console.log('║  Smoke Test 5: XGBoost Feature Dataset Readiness                ║');
+  console.log('║  Smoke Test 5: XGBoost Feature Coverage Diagnostics             ║');
   console.log('╚══════════════════════════════════════════════════════════════════╝\n');
 
   let client;
@@ -93,15 +96,14 @@ async function main() {
     const sample = await client.query(`
       SELECT
         source_ref,
-        COALESCE(bm25_score, 0)::float               AS bm25_score,
-        COALESCE(bm25_score, 0)::float               AS cosine_score,
-        COALESCE(pagerank, 0)::float                 AS pagerank,
-        COALESCE(som_index, -1)::int                 AS som_index,
-        COALESCE(community_confidence, 0)::float     AS domain_confidence,
+        bm25_score::float                            AS bm25_score,
+        NULL::float                                  AS cosine_score,
+        pagerank::float                              AS pagerank,
+        som_index::int                               AS som_index,
+        community_confidence::float                  AS domain_confidence,
         CASE WHEN summary IS NOT NULL AND length(summary) > 30
              THEN LEAST(length(summary)::float / 500.0, 1.0)
-             ELSE 0 END                              AS summary_quality,
-        NULL::int                                    AS accepted_reward
+             ELSE NULL END                           AS summary_quality_proxy
       FROM atlas_packets
       WHERE packet_key IS NOT NULL
         AND bm25_score IS NOT NULL
@@ -110,45 +112,21 @@ async function main() {
     `);
 
     if (sample.rows.length > 0) {
-      console.log('\n  Sample feature rows:');
+      console.log('\n  Sample diagnostic rows (not a training dataset):');
       for (const row of sample.rows) {
         console.log(`    ${JSON.stringify(row, null, 0)}`);
       }
-
-      if (exportPath) {
-        const exportRes = await client.query(`
-          SELECT
-            source_ref,
-            packet_key,
-            COALESCE(bm25_score, 0)::float               AS bm25_score,
-            COALESCE(bm25_score, 0)::float               AS cosine_score,
-            COALESCE(pagerank, 0)::float                 AS pagerank,
-            COALESCE(som_index, -1)::int                 AS som_index,
-            COALESCE(community_confidence, 0)::float     AS domain_confidence,
-            CASE WHEN summary IS NOT NULL AND length(summary) > 30
-                 THEN LEAST(length(summary)::float / 500.0, 1.0)
-                 ELSE 0 END                              AS summary_quality,
-            NULL::int                                    AS accepted_reward
-          FROM atlas_packets
-          WHERE packet_key IS NOT NULL
-            AND bm25_score IS NOT NULL
-            AND domain_class IS NOT NULL
-          LIMIT 10000
-        `);
-        const lines = exportRes.rows.map(r => JSON.stringify(r)).join('\n');
-        fs.writeFileSync(exportPath, lines + '\n');
-        console.log(`\n  ✅ Exported ${exportRes.rows.length} feature rows to ${exportPath}`);
-      }
     }
 
-    console.log('\n  Required before training:');
+    console.log('\n  Diagnostic only; this script does not prepare training data:');
     if (Number(r.with_pagerank) === 0) {
       console.log('    Parent Atlas V2 authority promotion is intentionally blocked pending persisted live parity.');
     }
     if (Number(r.with_som_index) === 0) {
       console.log('    node scripts/atlas/backfill-som-coordinates.mjs --apply');
     }
-    console.log('  Then: node scripts/sidecars/start-xgboost-reranker.mjs');
+    console.log('    The diagnostic values above are not model features or reviewed relevance labels.');
+    console.log('    The legacy launcher is disabled; use the governed trainer only after a reviewed dataset and ABI mapping exist.');
 
   } catch (err) {
     console.error(`\n❌ Error: ${err.message}`);
