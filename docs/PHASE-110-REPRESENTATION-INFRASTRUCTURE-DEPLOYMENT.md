@@ -1,3 +1,40 @@
+---
+documentStatus: LEGACY_REFERENCE
+topicIds: [embedding.eg2-migration]
+---
+
+<!-- eg2-update:begin v1 -->
+> **EG2 update (2026-12-10).** This document describes the EG1 embedding era and is kept as a legacy reference. Where it conflicts with the facts below, the facts below win.
+>
+> - **Target embedding:** EG2, `google/embeddinggemma-2`, 768-d, L2-normalized (operator decision 2026-12-06). Cutover gates are not yet passed.
+> - **EG1 (`embeddinggemma:latest` via Ollama `:11434`, `/api/embed`):** frozen legacy. No new callers. Still the only live embedding path until the EG2 cutover gates pass.
+> - **EG2 lanes:** `semantic_768_eg2_trt_rtx_v1` (RTX worker `:18094`) and `embeddinggemma2-q8-challenger` (CPU `:8094`), stored in `codebase_chunk_eg2_embeddings`. EG2 code never writes `content_embedding_768`.
+> - **Recipe:** document `title: {relative_path} | text: {content.trim()}`; code query `task: code retrieval | query: {text}`. 384-d is retired.
+> - **Authority:** `CLAUDE.md` sections "Embedding Rule: EG2 Is the Target" and "EG2 recovery, parity and RTX benchmark findings"; `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.
+>
+> **Superseded EG1 statements in this document (20); read them as history, not current behaviour:**
+> - 1. **Provider fallback** (same vector space, different endpoint) — Same representation served from Ollama or ONNX
+> - | 'embeddinggemma_300m_768_native_ollama_v1' | EmbeddingGemma | 768 | NATIVE | CANDIDATE | UNVERIFIED | Google-documented native output. Ollama endpoint '/api/embed' with 'dimensio
+> - - Sends test prompt to Ollama '/api/embeddings'
+> - - Runs ONNX health check + Ollama embedding test (as applicable)
+> - endpointUrl: 'http://127.0.0.1:11434'
+> - - Provider fallback (Ollama → ONNX for same representation) requires **empirically proven compatibility**:
+> - 2. Test paired outputs: same 100 queries, 384 ONNX vs. 768 Ollama
+> - - [ ] OLLAMA_MODEL_IDENTITY_PROBED — 'curl http://127.0.0.1:11434/api/tags' confirms 'embeddinggemma:latest' available
+> - - [ ] OLLAMA_768_DIMENSION_PROVEN — '/api/embed' request with 'dimensions: 768' returns 768-length vector
+> - - [ ] OLLAMA_MRL_512_TESTED — '/api/embed' with 'dimensions: 512' works, returns re-normalized vector
+> - - [ ] OLLAMA_MRL_256_TESTED — '/api/embed' with 'dimensions: 256' works, returns re-normalized vector
+> - - [ ] OLLAMA_MRL_128_TESTED — '/api/embed' with 'dimensions: 128' works, returns re-normalized vector
+> - - [ ] ONNX_384_PAIRED_OUTPUTS_TESTED — 384 ONNX vs. 768 Ollama on 100 samples, correlation computed
+> - **Goal**: Confirm Ollama 768, MRL truncations, and ONNX 384 actually work as claimed.
+> - # 1. Probe Ollama capabilities
+> - curl http://127.0.0.1:11434/api/tags | jq '.models[] | select(.name | contains("embeddinggemma")) | {name, digest}'
+> - curl http://127.0.0.1:11434/api/embed \
+> - # - Embed with Ollama 768 native
+> - # - codebase_chunks_512_eval (re-embed with Ollama 512)
+> - # - codebase_chunks_768_eval (re-embed with Ollama 768)
+<!-- eg2-update:end -->
+
 # Phase 110 Representation Infrastructure — Deployment & Validation Guide
 
 **Status**: 🔧 **STATIC COMPONENTS IMPLEMENTED — DEPLOYMENT AND RUNTIME VALIDATION PENDING**  

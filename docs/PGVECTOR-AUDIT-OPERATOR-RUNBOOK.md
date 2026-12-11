@@ -1,3 +1,39 @@
+---
+documentStatus: LEGACY_REFERENCE
+topicIds: [embedding.eg2-migration]
+---
+
+<!-- eg2-update:begin v1 -->
+> **EG2 update (2026-12-10).** This document describes the EG1 embedding era and is kept as a legacy reference. Where it conflicts with the facts below, the facts below win.
+>
+> - **Target embedding:** EG2, `google/embeddinggemma-2`, 768-d, L2-normalized (operator decision 2026-12-06). Cutover gates are not yet passed.
+> - **EG1 (`embeddinggemma:latest` via Ollama `:11434`, `/api/embed`):** frozen legacy. No new callers. Still the only live embedding path until the EG2 cutover gates pass.
+> - **EG2 lanes:** `semantic_768_eg2_trt_rtx_v1` (RTX worker `:18094`) and `embeddinggemma2-q8-challenger` (CPU `:8094`), stored in `codebase_chunk_eg2_embeddings`. EG2 code never writes `content_embedding_768`.
+> - **Recipe:** document `title: {relative_path} | text: {content.trim()}`; code query `task: code retrieval | query: {text}`. 384-d is retired.
+> - **Authority:** `CLAUDE.md` sections "Embedding Rule: EG2 Is the Target" and "EG2 recovery, parity and RTX benchmark findings"; `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.
+>
+> **Superseded EG1 statements in this document (19); read them as history, not current behaviour:**
+> - docker images | grep -E '(ollama|qdrant|postgres)'
+> - ## Step 1: Verify embeddinggemma:latest Dimension
+> - ### 1a. Start Ollama Service
+> - # Start or restart Ollama (port 11434)
+> - docker-compose up -d ollama
+> - curl -s http://127.0.0.1:11434/api/tags | jq '.models[] | select(.name | contains("embedding"))'
+> - **Expected output**: Should list 'embeddinggemma:latest' or similar
+> - docker exec legal-ai-ollama ollama pull embeddinggemma:latest
+> - curl -s http://127.0.0.1:11434/api/embeddings \
+> - -d '{"model":"embeddinggemma:latest","prompt":"test embedding"}' | \
+> - ## embeddinggemma:latest Dimension
+> - Tested via live Ollama endpoint (:11434):
+> - curl -s http://127.0.0.1:11434/api/embeddings \\
+> - -d '{"model":"embeddinggemma:latest","prompt":"test"}' | \\
+> - Option A: Recompute via embeddinggemma:latest (safe, slow)
+> - - **Embedding Model**: embeddinggemma:latest (${DIMENSION}-dim output, verified live)
+> - - Step 1: embeddinggemma:latest = ${DIMENSION}-dim ✅
+> - | 1 | Ollama not running | 'docker-compose up -d ollama && sleep 30' |
+> - | 1 | Model not found | 'docker exec legal-ai-ollama ollama pull embeddinggemma:latest' |
+<!-- eg2-update:end -->
+
 # pgvector Dimension Audit — Operator Runbook
 
 **For**: Project Operator  

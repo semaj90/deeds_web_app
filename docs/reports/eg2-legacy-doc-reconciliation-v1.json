@@ -1,0 +1,2035 @@
+{
+  "schema": "atlas.eg2-legacy-doc-reconciliation.v1",
+  "generator": "scripts/atlas/eg2-legacy-doc-reconciliation-v1.mjs",
+  "canonicalAuthority": false,
+  "liveFacts": {
+    "probedAt": "2026-12-10",
+    "atlasRepresentationsRows": 9,
+    "eg2RegistryRows": "semantic_768_eg2_trt_rtx_v1 + _mrl512: CANDIDATE / SAMPLE_VERIFIED; embeddinggemma2-q8-challenger has vectors but no registry row",
+    "eg1RegistryRows": "semantic_768/512/384: CANDIDATE / UNVERIFIED",
+    "eg2Vectors": {
+      "semantic_768_eg2_trt_rtx_v1": 135287,
+      "embeddinggemma2-q8-challenger": 1000
+    },
+    "qdrant": {
+      "atlas_codebase_eg2_mrl_v1": 135287,
+      "codebase_chunks_768": 338908,
+      "codebase_chunks_384": 0
+    },
+    "packetEmbeddings768TableExists": false,
+    "eg2CpuRtxParity": "CLAUDE.md 2026-12-09: cosine mean >= 0.9999 at 768/512/256/128, 100 docs / 200 queries",
+    "eg2CutoverGates": "not passed (EG2 tasks.md gate list; source-binding admission blocked)"
+  },
+  "totals": {
+    "HISTORICALLY_VERIFIED": 76,
+    "EG2_IMPLEMENTED": 5,
+    "EG2_FIXTURE_PROVEN": 0,
+    "EG2_LIVE_VERIFIED": 8,
+    "EG2_REVALIDATION_REQUIRED": 30,
+    "SUPERSEDED": 56,
+    "BLOCKED": 9
+  },
+  "itemCount": 184,
+  "unclassified": [],
+  "docs": [
+    {
+      "doc": "docs/EMBEDDING-DIMENSION-CONSOLIDATION.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/EMBEDDING-MODEL-DIMENSION.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/EMBEDDINGGEMMA-VARIANTS-INVENTORY.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/embedding-service.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 1,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/EMBEDDINGGEMMA-VERIFICATION-GUIDE.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/EMBEDDINGGEMMA-COMPLETE-REFERENCE.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "python/atlas_compute/latent_autoencoder.py",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/scripts/turbovec-sidecar.py",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/schemas/turbovec-contract.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "python/test_domain_mapping.py",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "packages/parent-atlas-core/.../turbovec-contract.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/vector/turbovec-contract.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "python/atlas_compute/ast_chunk_routing_helpers.py",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "packages/parent-atlas-core/src/schemas/turbovec-contract.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/manual/20261018_domain_vocabulary_crosswalk_v1.sql",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 7,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 2,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/EMBEDDINGGEMMA-DIMENSION-MATRIX.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-110-INTEGRATION-PHASE-108D-DUAL-VECTORS.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "src/lib/auth.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/0152_atlas_representations_registry_revised.sql",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/embeddings/representation-contract-validator.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/audit-qdrant-representations.mjs",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 3,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 1,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-110-REPRESENTATION-SPECIFICATION-UPDATE.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 210,
+          "text": "`atlas_representations` table created and seeded",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 211,
+          "text": "All active representations validated via health checks",
+          "rule": "registry-health",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "EG1 rows are UNVERIFIED; EG2 rows are SAMPLE_VERIFIED only. Promotion needs the cutover gates.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 212,
+          "text": "Qdrant audit completed (`audit-qdrant-representations.mjs` output reviewed)",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 213,
+          "text": "384-dim collections either upgraded to 768 or explicitly re-registered",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 214,
+          "text": "Representation contract validator tests pass (100% pass rate)",
+          "rule": "registry-health",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "EG1 rows are UNVERIFIED; EG2 rows are SAMPLE_VERIFIED only. Promotion needs the cutover gates.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 215,
+          "text": "Fallback chain proof gates pass (if fallbacks configured)",
+          "rule": "registry-health",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "EG1 rows are UNVERIFIED; EG2 rows are SAMPLE_VERIFIED only. Promotion needs the cutover gates.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 216,
+          "text": "Phase 110 spec updated with active representation IDs",
+          "rule": "representation-id-wiring",
+          "status": "EG2_IMPLEMENTED",
+          "eg2Equivalent": "EG2 writers stamp representation_id + model_revision on every row (codebase_chunk_eg2_embeddings primary key).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 217,
+          "text": "Indexing scripts wire `--representation-id` parameter",
+          "rule": "representation-id-wiring",
+          "status": "EG2_IMPLEMENTED",
+          "eg2Equivalent": "EG2 writers stamp representation_id + model_revision on every row (codebase_chunk_eg2_embeddings primary key).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 218,
+          "text": "Post-indexing validation confirms all Qdrant collections match registry",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/audit-qdrant-representations.mjs",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/validate-all-representations.mjs",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 2,
+        "EG2_IMPLEMENTED": 2,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 5,
+        "SUPERSEDED": 2,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-110-END-TO-END-IMPLEMENTATION.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "drizzle/0152_atlas_representations_registry_revised.sql",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/representations/representation-registry-service.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/phase110-init-and-probe.mts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/db/schema-postgres.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/db/schema-postgres.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 5,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-110-MIGRATION-0152-REVISIONS-SUMMARY.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 506,
+          "text": "Migration applies without errors",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 507,
+          "text": "All tables created successfully",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 508,
+          "text": "All indexes created successfully",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 509,
+          "text": "Seed data inserted (5 representations)",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 510,
+          "text": "No constraint violations",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 511,
+          "text": "Trigger fires correctly (test by attempting to update PRODUCTION_VERIFIED representation)",
+          "rule": "registry-trigger",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Registry constraint behaviour was never receipted; needs a rollback-rehearsed check before the EG2 row is promoted.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 512,
+          "text": "Foreign key cascade/restrict rules work as expected",
+          "rule": "registry-trigger",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Registry constraint behaviour was never receipted; needs a rollback-rehearsed check before the EG2 row is promoted.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 513,
+          "text": "Unique constraints prevent duplicate selections",
+          "rule": "registry-trigger",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Registry constraint behaviour was never receipted; needs a rollback-rehearsed check before the EG2 row is promoted.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/0152_atlas_representations_registry.sql",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/0152_atlas_representations_registry_revised.sql",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/embeddings/representation-contract-validator.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/audit-qdrant-representations.mjs",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 9,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 3,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-110-REPRESENTATION-INFRASTRUCTURE-DEPLOYMENT.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 347,
+          "text": "MIGRATION_STATIC_VALIDATION — Migration schema reviewed, no conflicts with existing tables",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 348,
+          "text": "MIGRATION_APPLIED — `npm run drizzle:migrate` succeeded, all tables created",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 349,
+          "text": "OLLAMA_MODEL_IDENTITY_PROBED — `curl http://127.0.0.1:11434/api/tags` confirms `embeddinggemma:latest` available",
+          "rule": "ollama-identity",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "EG1 Ollama identity probe. EG2 identity = registry artifact digest (eg2-trt-epcontext@sha256:ca64...).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 350,
+          "text": "OLLAMA_768_DIMENSION_PROVEN — `/api/embed` request with `dimensions: 768` returns 768-length vector",
+          "rule": "ollama-768-dim-norm",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 768-d, L2 norm 1.0 verified live on :8097 (model embeddinggemma2:q8_0) and the RTX worker :18094.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 351,
+          "text": "OLLAMA_768_NORMALIZATION_PROVEN — Returned vector norm ≈ 1.0 (within 1e-4)",
+          "rule": "ollama-768-dim-norm",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 768-d, L2 norm 1.0 verified live on :8097 (model embeddinggemma2:q8_0) and the RTX worker :18094.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 352,
+          "text": "OLLAMA_PROMPT_CONTRACT_VERIFIED — Query vs. document prompt formatting tested and documented",
+          "rule": "ollama-prompt",
+          "status": "EG2_IMPLEMENTED",
+          "eg2Equivalent": "EG2 prompts fixed in embeddinggemma-task-representation-v1.ts (document title/text, code-retrieval query). JS-trim/BOM contract has tests.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 353,
+          "text": "OLLAMA_MRL_512_TESTED — `/api/embed` with `dimensions: 512` works, returns re-normalized vector",
+          "rule": "ollama-mrl",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 MRL 512/256/128 prefixes: CPU/RTX parity cosine >= 0.9999 (2026-12-09). Lane semantic_768_eg2_trt_rtx_v1_mrl512 is SAMPLE_VERIFIED.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 354,
+          "text": "OLLAMA_MRL_256_TESTED — `/api/embed` with `dimensions: 256` works, returns re-normalized vector",
+          "rule": "ollama-mrl",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 MRL 512/256/128 prefixes: CPU/RTX parity cosine >= 0.9999 (2026-12-09). Lane semantic_768_eg2_trt_rtx_v1_mrl512 is SAMPLE_VERIFIED.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 355,
+          "text": "OLLAMA_MRL_128_TESTED — `/api/embed` with `dimensions: 128` works, returns re-normalized vector",
+          "rule": "ollama-mrl",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 MRL 512/256/128 prefixes: CPU/RTX parity cosine >= 0.9999 (2026-12-09). Lane semantic_768_eg2_trt_rtx_v1_mrl512 is SAMPLE_VERIFIED.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 356,
+          "text": "ONNX_384_ENDPOINT_RESPONDS — `curl http://127.0.0.1:8081/health` returns 200",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 357,
+          "text": "ONNX_384_DERIVATION_INSPECTED — ONNX graph analyzed, derivation method identified or documented as UNKNOWN",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 358,
+          "text": "ONNX_384_PAIRED_OUTPUTS_TESTED — 384 ONNX vs. 768 Ollama on 100 samples, correlation computed",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 359,
+          "text": "QDRANT_DIMENSION_AUDIT_RUN — `audit-qdrant-representations.mjs` executed, collection classification confirmed",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 360,
+          "text": "QDRANT_PAYLOAD_AUDIT_RUN — Sampled collection points, verified payload structure and representation_id",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 361,
+          "text": "RETRIEVAL_ABLATION_PLANNED — 384, 512, 768 eval collections staged, ready for evaluation run",
+          "rule": "retrieval-ablation",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 3: tie-aware recall@10 on the frozen 1,000-query set >= EG1 0.984.",
+          "owner": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 362,
+          "text": "RETRIEVAL_ABLATION_RUN — Corpus retrieval evaluation complete: 384 vs 512 vs 768 quality metrics recorded",
+          "rule": "retrieval-ablation",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 3: tie-aware recall@10 on the frozen 1,000-query set >= EG1 0.984.",
+          "owner": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 363,
+          "text": "PHASE110_PRIMARY_REPRESENTATION_SELECTED — Based on proof gates + evaluation, one representation chosen as primary",
+          "rule": "primary-selection",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "768 was chosen (2026-08-23); EG2 replaces EG1 as the target (2026-12-06). One canonical representation_id is cutover gate 4.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 364,
+          "text": "POSTGRES_QDRANT_PARITY_SAMPLED — Post-migration verification: Postgres artifact ID matches Qdrant payload",
+          "rule": "pg-qdrant-parity",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "EG2 Postgres rows (135,287) and Qdrant atlas_codebase_eg2_mrl_v1 (135,287) match in count; no per-id parity receipt yet.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 365,
+          "text": "PHASE110_PRODUCTION_READY — All gates pass, representation verified, new indexing can begin",
+          "rule": "production-ready",
+          "status": "BLOCKED",
+          "eg2Equivalent": "EG2 cutover gates not passed; source-binding admission and Graphify execution are operator-owned.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 555,
+          "text": "MIGRATION_STATIC_VALIDATION — Schema reviewed",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 556,
+          "text": "MIGRATION_APPLIED — Tables created",
+          "rule": "registry-table",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "atlas_representations exists with 9 rows, including two EG2 rows. Migration 0152 (revised) is applied.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 557,
+          "text": "OLLAMA_MODEL_IDENTITY_PROBED — Model available",
+          "rule": "ollama-identity",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "EG1 Ollama identity probe. EG2 identity = registry artifact digest (eg2-trt-epcontext@sha256:ca64...).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 558,
+          "text": "OLLAMA_768_DIMENSION_PROVEN — 768-length vectors returned",
+          "rule": "ollama-768-dim-norm",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 768-d, L2 norm 1.0 verified live on :8097 (model embeddinggemma2:q8_0) and the RTX worker :18094.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 559,
+          "text": "OLLAMA_768_NORMALIZATION_PROVEN — Norm ≈ 1.0",
+          "rule": "ollama-768-dim-norm",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 768-d, L2 norm 1.0 verified live on :8097 (model embeddinggemma2:q8_0) and the RTX worker :18094.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 560,
+          "text": "OLLAMA_PROMPT_CONTRACT_VERIFIED — Query/document formatting tested",
+          "rule": "ollama-prompt",
+          "status": "EG2_IMPLEMENTED",
+          "eg2Equivalent": "EG2 prompts fixed in embeddinggemma-task-representation-v1.ts (document title/text, code-retrieval query). JS-trim/BOM contract has tests.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 561,
+          "text": "OLLAMA_MRL_512_TESTED, _256_TESTED, _128_TESTED — Truncations work",
+          "rule": "ollama-mrl",
+          "status": "EG2_LIVE_VERIFIED",
+          "eg2Equivalent": "EG2 MRL 512/256/128 prefixes: CPU/RTX parity cosine >= 0.9999 (2026-12-09). Lane semantic_768_eg2_trt_rtx_v1_mrl512 is SAMPLE_VERIFIED.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 562,
+          "text": "ONNX_384_ENDPOINT_RESPONDS — Health check passes",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 563,
+          "text": "ONNX_384_DERIVATION_INSPECTED — Dimension method identified (or UNKNOWN + noted)",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 564,
+          "text": "ONNX_384_PAIRED_OUTPUTS_TESTED — Correlation computed",
+          "rule": "retired-384",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "384 is retired from retrieval (CLAUDE.md Embedding Dimensions Policy). Qdrant codebase_chunks_384 has 0 points.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 565,
+          "text": "QDRANT_DIMENSION_AUDIT_RUN — Collection classification complete",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 566,
+          "text": "QDRANT_PAYLOAD_AUDIT_RUN — Sample points verified",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 567,
+          "text": "RETRIEVAL_ABLATION_PLANNED — Eval collections staged",
+          "rule": "retrieval-ablation",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 3: tie-aware recall@10 on the frozen 1,000-query set >= EG1 0.984.",
+          "owner": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 568,
+          "text": "RETRIEVAL_ABLATION_RUN — Quality metrics recorded (384 vs. 512 vs. 768)",
+          "rule": "retrieval-ablation",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 3: tie-aware recall@10 on the frozen 1,000-query set >= EG1 0.984.",
+          "owner": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 569,
+          "text": "PHASE110_PRIMARY_REPRESENTATION_SELECTED — Decision made with evidence",
+          "rule": "primary-selection",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "768 was chosen (2026-08-23); EG2 replaces EG1 as the target (2026-12-06). One canonical representation_id is cutover gate 4.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 570,
+          "text": "Indexing scripts wire `--representation-id` parameter",
+          "rule": "representation-id-wiring",
+          "status": "EG2_IMPLEMENTED",
+          "eg2Equivalent": "EG2 writers stamp representation_id + model_revision on every row (codebase_chunk_eg2_embeddings primary key).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 571,
+          "text": "POSTGRES_QDRANT_PARITY_SAMPLED — Post-indexing spot check passes",
+          "rule": "pg-qdrant-parity",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "EG2 Postgres rows (135,287) and Qdrant atlas_codebase_eg2_mrl_v1 (135,287) match in count; no per-id parity receipt yet.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/drizzle/0152_atlas_representations_registry.sql",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/embeddings/representation-contract-validator.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/audit-qdrant-representations.mjs",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/validate-all-representations.mjs",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/db/client.js",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 9,
+        "EG2_IMPLEMENTED": 3,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 8,
+        "EG2_REVALIDATION_REQUIRED": 10,
+        "SUPERSEDED": 10,
+        "BLOCKED": 1
+      }
+    },
+    {
+      "doc": "docs/PHASE-106-FINAL-READINESS.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-106-STAGE-4-COMPLETION.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-106-STAGE-4-EXECUTION-IN-PROGRESS.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/phase106-stage4-embedding-backfill.mjs",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/phase106-add-768-column.mjs",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 2,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PHASE-106-STAGE-4-QUICK-START.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 142,
+          "text": "Stage 4: 40K+ embeddings, 99%+ coverage",
+          "rule": "phase106-stage",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Phase 106 EG1 backfill bookkeeping. EG2 coverage is tracked by the EG2 recovery matrix (93,067 first-stage candidates).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 143,
+          "text": "Stages 5-13: All lanes complete",
+          "rule": "phase106-stage",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Phase 106 EG1 backfill bookkeeping. EG2 coverage is tracked by the EG2 recovery matrix (93,067 first-stage candidates).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 144,
+          "text": "Qdrant synced from Postgres",
+          "rule": "pg-qdrant-parity",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "EG2 Postgres rows (135,287) and Qdrant atlas_codebase_eg2_mrl_v1 (135,287) match in count; no per-id parity receipt yet.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 145,
+          "text": "Redis cache warmed",
+          "rule": "cache-hit",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Old cache claim; BitFrost warming is a separate gated canary.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 146,
+          "text": "Neo4j topology built",
+          "rule": "phase106-stage",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Phase 106 EG1 backfill bookkeeping. EG2 coverage is tracked by the EG2 recovery matrix (93,067 first-stage candidates).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 147,
+          "text": "Search ranking operational",
+          "rule": "retrieval-ablation",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 3: tie-aware recall@10 on the frozen 1,000-query set >= EG1 0.984.",
+          "owner": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 148,
+          "text": "Compilation complete",
+          "rule": "phase106-stage",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Phase 106 EG1 backfill bookkeeping. EG2 coverage is tracked by the EG2 recovery matrix (93,067 first-stage candidates).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 149,
+          "text": "Zero data loss",
+          "rule": "phase106-stage",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Phase 106 EG1 backfill bookkeeping. EG2 coverage is tracked by the EG2 recovery matrix (93,067 first-stage candidates).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 150,
+          "text": "Zero corruption",
+          "rule": "phase106-stage",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Phase 106 EG1 backfill bookkeeping. EG2 coverage is tracked by the EG2 recovery matrix (93,067 first-stage candidates).",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 2,
+        "SUPERSEDED": 7,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PGVECTOR-AUDIT-NEXT-STEPS.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/embedding-service.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/qdrant-manager.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/vector/turbovec-prefilter.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/collection-resolver.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 1,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 3,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/PGVECTOR-AUDIT-OPERATOR-RUNBOOK.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 14,
+          "text": "Docker Desktop is running",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 15,
+          "text": "Current terminal is in project root: `c:\\Users\\james\\Videos\\deeds-web-app`",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 16,
+          "text": "Git working tree is clean (no uncommitted changes)",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 17,
+          "text": "Latest branch is pulled: `git pull origin main`",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 652,
+          "text": "All 7 output documents exist (`docs/EMBEDDING-MODEL-DIMENSION.md`, etc.)",
+          "rule": "step-audits",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "Completed in the 2026-08 pgvector dimension audit; superseded in detail by the EG2 facts.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 653,
+          "text": "`docs/DIMENSION-POLICY.md` is finalized with concrete dimension (384 or 768)",
+          "rule": "primary-selection",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "768 was chosen (2026-08-23); EG2 replaces EG1 as the target (2026-12-06). One canonical representation_id is cutover gate 4.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 654,
+          "text": "Collection alias resolver is implemented and tested",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 655,
+          "text": "Git status is clean (new files added, ready to commit)",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 656,
+          "text": "DDL gates are lifted (safe to proceed to Phase 1)",
+          "rule": "production-ready",
+          "status": "BLOCKED",
+          "eg2Equivalent": "EG2 cutover gates not passed; source-binding admission and Graphify execution are operator-owned.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/gpu/encode-768-to-64.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/gpu/encode-768-to-64.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/0NNN_migrate_to_384d_canonical.sql",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/0NNN_migrate_to_768d_canonical.sql",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/retrieval/collection-resolver.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/collection-resolver.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/retrieval/collection-resolver.test.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/collection-resolver.test.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 4,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 1,
+        "SUPERSEDED": 11,
+        "BLOCKED": 1
+      }
+    },
+    {
+      "doc": "docs/PHASE-0-DDL-GATE.md",
+      "items": [],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/SESSION-138-FINAL-SUMMARY.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 173,
+          "text": "**Postgres**: `docker exec legal-ai-postgres psql -U legal_admin -d legal_ai_db -c \"SELECT COUNT(*) FROM atlas_packets\"`",
+          "rule": "session138-health",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Point-in-time health commands. Current health: service-capability-rank-v1.mjs (service_capabilities).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 174,
+          "text": "**Qdrant**: `curl -s http://127.0.0.1:6333/collections | jq .result`",
+          "rule": "session138-health",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Point-in-time health commands. Current health: service-capability-rank-v1.mjs (service_capabilities).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 175,
+          "text": "**Embedding Service**: `curl -s http://127.0.0.1:8081/v1/models | jq .`",
+          "rule": "session138-health",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Point-in-time health commands. Current health: service-capability-rank-v1.mjs (service_capabilities).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 176,
+          "text": "**Redis**: `docker exec legal-ai-valkey valkey-cli ping` → PONG",
+          "rule": "session138-health",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Point-in-time health commands. Current health: service-capability-rank-v1.mjs (service_capabilities).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 177,
+          "text": "**HyperRAG RPC** (optional): `curl http://127.0.0.1:8094/health`",
+          "rule": "session138-health",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Point-in-time health commands. Current health: service-capability-rank-v1.mjs (service_capabilities).",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/phase-17-hyperrag-indexing-e2e.mjs",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 1,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 5,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/audit/PGVECTOR-DIMENSION-DRIFT-AUDIT.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 265,
+          "text": "Docker is running (Ollama :11434, Qdrant :6333, Postgres :5434)",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 266,
+          "text": "Git is clean (no uncommitted changes)",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 267,
+          "text": "Branch is current (synced with main)",
+          "rule": "runbook-precondition",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "None: one-off runbook precondition.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 270,
+          "text": "Step 1: embeddinggemma:latest dimension verified + documented",
+          "rule": "ollama-identity",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "EG1 Ollama identity probe. EG2 identity = registry artifact digest (eg2-trt-epcontext@sha256:ca64...).",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 271,
+          "text": "Step 2: Qdrant collections inventoried + documented",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 272,
+          "text": "Step 3: Retrieval code hard-codes audited + documented",
+          "rule": "step-audits",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "Completed in the 2026-08 pgvector dimension audit; superseded in detail by the EG2 facts.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 273,
+          "text": "Step 4: Autoencoder dimension contract verified + documented",
+          "rule": "step-audits",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "Completed in the 2026-08 pgvector dimension audit; superseded in detail by the EG2 facts.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 276,
+          "text": "Canonical dimension chosen (384 OR 768)",
+          "rule": "primary-selection",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "768 was chosen (2026-08-23); EG2 replaces EG1 as the target (2026-12-06). One canonical representation_id is cutover gate 4.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 277,
+          "text": "Postgres migration plan written",
+          "rule": "pg-migration-plan",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 5: a reviewed migration or alias for the canonical column, EG1 column archived.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 278,
+          "text": "Backfill SOP defined",
+          "rule": "pg-migration-plan",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 5: a reviewed migration or alias for the canonical column, EG1 column archived.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 279,
+          "text": "Drizzle migration file created (NOT applied)",
+          "rule": "pg-migration-plan",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 5: a reviewed migration or alias for the canonical column, EG1 column archived.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 282,
+          "text": "Qdrant cutover strategy defined (if needed)",
+          "rule": "pg-migration-plan",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 5: a reviewed migration or alias for the canonical column, EG1 column archived.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 283,
+          "text": "Collection resolver designed + implemented",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 284,
+          "text": "Tests pass",
+          "rule": "step-audits",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "Completed in the 2026-08 pgvector dimension audit; superseded in detail by the EG2 facts.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 287,
+          "text": "All 7 output documents exist and are internally consistent",
+          "rule": "step-audits",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "Completed in the 2026-08 pgvector dimension audit; superseded in detail by the EG2 facts.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 288,
+          "text": "No contradictions between dimension policy + code + schema",
+          "rule": "primary-selection",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "768 was chosen (2026-08-23); EG2 replaces EG1 as the target (2026-12-06). One canonical representation_id is cutover gate 4.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 289,
+          "text": "DIMENSION_POLICY.md is Single Source of Truth",
+          "rule": "primary-selection",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "768 was chosen (2026-08-23); EG2 replaces EG1 as the target (2026-12-06). One canonical representation_id is cutover gate 4.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/retrieval/autoencoder-compression-pipeline.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/retrieval/encoded-cluster-prefilter.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/retrieval/collection-resolver.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 9,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 6,
+        "SUPERSEDED": 5,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "sveltekit-frontend/docs/VECTOR-SCHEMA-768D-CANONICAL.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 349,
+          "text": "`packet_embeddings_768` table created with HNSW index",
+          "rule": "packet-embeddings-768",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "packet_embeddings_768 does not exist. EG2 storage is codebase_chunk_eg2_embeddings; canonical stays codebase_chunk_index.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 350,
+          "text": "52,380 vectors backfilled from codebase_chunk_index",
+          "rule": "packet-embeddings-768",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "packet_embeddings_768 does not exist. EG2 storage is codebase_chunk_eg2_embeddings; canonical stays codebase_chunk_index.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 351,
+          "text": "`codebase_chunks_768` collection created in Qdrant with named vectors",
+          "rule": "packet-embeddings-768",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "packet_embeddings_768 does not exist. EG2 storage is codebase_chunk_eg2_embeddings; canonical stays codebase_chunk_index.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 352,
+          "text": "Go retrieval health check returns `dimension: 768, representation: semantic_768`",
+          "rule": "go-health-768",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": ":8100 reports READY_EG2 but production_ready:false; consumers must gate on capability (go-retrieval-health-capability-v1.mjs).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 353,
+          "text": "One end-to-end semantic query executed (query → embed → validate → Qdrant search)",
+          "rule": "retrieval-ablation",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Cutover gate 3: tie-aware recall@10 on the frozen 1,000-query set >= EG1 0.984.",
+          "owner": "openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 354,
+          "text": "Second identical query verified as cache hit",
+          "rule": "cache-hit",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Old cache claim; BitFrost warming is a separate gated canary.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 355,
+          "text": "Postgres model_revision audit shows all 52,380 rows = '2026-07-29'",
+          "rule": "packet-embeddings-768",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "packet_embeddings_768 does not exist. EG2 storage is codebase_chunk_eg2_embeddings; canonical stays codebase_chunk_index.",
+          "owner": null
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 356,
+          "text": "Qdrant payload inspection confirms packet_key + model_revision on all points",
+          "rule": "qdrant-audit",
+          "status": "EG2_REVALIDATION_REQUIRED",
+          "eg2Equivalent": "Re-run audit-qdrant-representations.mjs against atlas_codebase_eg2_mrl_v1 (135,287 points) before any cutover.",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 0,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 3,
+        "SUPERSEDED": 5,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "sveltekit-frontend/docs/REPRESENTATION-CONSOLIDATION-AUDIT-COMPLETE-STEPS-1-5.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "packages/semantic-contracts/src/vector-manifest.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/schema.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/scripts/atlas/audit-representation-drift.mts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/audit-representation-drift.mts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 4,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 0,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "sveltekit-frontend/docs/REPRESENTATION-CONSOLIDATION-AUDIT-STEP2.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "packages/semantic-contracts/src/vector-manifest.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/mcp/trace-mcp-server.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/schemas/packet-canonical.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/vector/lane-registry.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/telemetry/retrieval-event-schema.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/telemetry/retrieval-event-schema.spec.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/vector/embeddinggemma-prefix384.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/mcp/atlas_embedding_tools.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/gpu/autoencoder-compression.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/vector/encoder-validation-pipeline.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/serialization/packet-msgpack-codec.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "services/go-embedding-service/main.go",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "services/go-retrieval-service/main.go",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "drizzle/schema.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "services/go-search-service/main.go",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "sveltekit-frontend/src/lib/server/vector/lane-registry.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/agentic/atlas-langgraph-startup.mjs",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/telemetry/workflow-trace-logger.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 17,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 1,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/EMBEDDING-SERVICE-ONNX-INTEGRATION-PLAN.md",
+      "items": [
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/embedding/onnx-embed.ts",
+          "state": "exists",
+          "rule": "coderef-exists",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists; no EG1 call in it.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/atlas/verify-embedding-sources.mjs",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 1,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 1,
+        "BLOCKED": 0
+      }
+    },
+    {
+      "doc": "docs/next_steps/litert-conversion-pathway.md",
+      "items": [
+        {
+          "kind": "open_checkbox",
+          "line": 188,
+          "text": "Mobile/PWA offline mode becomes critical (iOS/Android native)",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 189,
+          "text": "File size optimization is blocking deployment (CDN cost)",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 190,
+          "text": "Server inference throughput becomes bottleneck (>1000 req/s)",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 191,
+          "text": "MediaPipe Tasks ecosystem provides a direct win (audio/video multimodal)",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 194,
+          "text": "Phase 106 completes ahead of schedule",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 195,
+          "text": "Phase 107+ roadmap includes mobile support",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "open_checkbox",
+          "line": 196,
+          "text": "Vector quantization lane (Phase 107) needs smaller base models",
+          "rule": "litert-trigger",
+          "status": "BLOCKED",
+          "eg2Equivalent": "Decision triggers, not tasks. Carried as LITERT-01 (EG2 re-scoped); waits on a trigger firing.",
+          "owner": "openspec/changes/parent-atlas-onnx-webgpu-embedding-promotion/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/ai/mediapipe-embed.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/embedding/tflite-embed.ts",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        },
+        {
+          "kind": "code_ref",
+          "text": "src/lib/server/grpc/embedding-client.ts",
+          "state": "eg1",
+          "rule": "coderef-eg1",
+          "status": "HISTORICALLY_VERIFIED",
+          "eg2Equivalent": "File exists and still calls the EG1 path (frozen legacy; do not extend).",
+          "owner": "openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md"
+        },
+        {
+          "kind": "code_ref",
+          "text": "scripts/convert-onnx-to-tflite.py",
+          "state": "missing",
+          "rule": "coderef-missing",
+          "status": "SUPERSEDED",
+          "eg2Equivalent": "Referenced file no longer exists.",
+          "owner": null
+        }
+      ],
+      "counts": {
+        "HISTORICALLY_VERIFIED": 1,
+        "EG2_IMPLEMENTED": 0,
+        "EG2_FIXTURE_PROVEN": 0,
+        "EG2_LIVE_VERIFIED": 0,
+        "EG2_REVALIDATION_REQUIRED": 0,
+        "SUPERSEDED": 3,
+        "BLOCKED": 7
+      }
+    }
+  ]
+}

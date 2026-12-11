@@ -356,7 +356,7 @@ async function main() {
   let courtroomTaskBytesSha256: string | null = null;
   let courtroomTaskLineText: string | null = null;
   try {
-    const taskFileBytes = await readFile(path.join(ROOT, 'openspec/changes/courtroom-upload-story-pipeline/tasks.md'));
+    const taskFileBytes = await readFile(path.join(ROOT, 'legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md'));
     courtroomTaskBytesSha256 = sha256(taskFileBytes);
     const taskLines = taskFileBytes.toString('utf8').split(/\r?\n/);
     courtroomTaskLineText = taskLines[306] ?? null;
@@ -376,7 +376,7 @@ async function main() {
     logicalTaskKey: null,
     canonicalTaskIdentityAvailable: false,
     identityBasis: workboardRow?.taskIdentity?.basis ?? 'MIGRATION_TITLE_HASH',
-    sourceRef: 'openspec/changes/courtroom-upload-story-pipeline/tasks.md',
+    sourceRef: 'legal/openspec/changes/courtroom-upload-story-pipeline/tasks.md',
     lineNumber: 307,
     fileSha256: courtroomTaskBytesSha256,
     sourceLineText: courtroomTaskLineText,

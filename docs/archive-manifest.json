@@ -843,5 +843,334 @@
     "sha256": "9edf1d64ae9de0e1dde1fc3d0534498b0d777c39901376541bc7e86b0b281cd5",
     "archived": "2026-11-30T19:35:43.319Z",
     "reason": "Broken import and obsolete pass rules; superseded by phase1-identity-stability-gate-v2.mts. sha256 covers the original bytes, which follow the 8-line header. Restore with git history of the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/CONSTITUTION.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/CONSTITUTION.md",
+    "sha256": "59ed4c25fff0d79365c564af2eae487adaff874396133f42727360f11d3027b0",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/contracts/continuity-checkpoint-v1.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/contracts/continuity-checkpoint-v1.md",
+    "sha256": "4b7d356f27fa991411af14f8e5705c925761af9b7249fa7ac0fcce3bd8fb5653",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/contracts/domain-classification-v1.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/contracts/domain-classification-v1.md",
+    "sha256": "7926b21c7a148246fce28e1850f8763c70b835c24648eaff54b1705f5e129871",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/contracts/query-analysis-v1.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/contracts/query-analysis-v1.md",
+    "sha256": "cd69ce43dd2bfeb0d946d11ab4c1325fc8dfdbc3b5cc1d31634ea51837cf31f5",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/contracts/recommendation-v1.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/contracts/recommendation-v1.md",
+    "sha256": "3d782d6b87b55418f0cc5cf0f2252a0dfdd38ee82e6bf2f386f1f11acdc2956b",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/contracts/semantic-signal-v1.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/contracts/semantic-signal-v1.md",
+    "sha256": "a52e424ab58b5c82b7fc0ffb408a2d9754b255a3404ef5476f54b7586ea69ba3",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/contracts/traversal-budget-v1.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/contracts/traversal-budget-v1.md",
+    "sha256": "ecfd09e2ff4db89903df2eeae308f77ce6a866f656f21d0a874e51130f05ee8f",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/DATA-MODEL.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/DATA-MODEL.md",
+    "sha256": "08f2c1e02692a2fde029eb867f1535b1dbe1d4f27a5f041e02f5a093eec11bc5",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/OWNERSHIP.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/OWNERSHIP.md",
+    "sha256": "41e86446c2b6185f63a19414fe0554dfa0f4580fc8b9bf98d36c00936e3b9c43",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/PLAN.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/PLAN.md",
+    "sha256": "77c2160c706ce08658ea694cb4824fc59a0ae34486921ac7e69f80bf8e82ab80",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/RESEARCH.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/RESEARCH.md",
+    "sha256": "b9a0cd792c551ecbbe97acc2272eef24055a8cfc699889aae96c37dc08a38ae1",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/SPEC.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/SPEC.md",
+    "sha256": "decd6bca9144e474a802763bf11f739680e8124a52457df5b63c38757c9253f3",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "specify/phase-109a-semantic-signal-routing/TASKS.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/specify/phase-109a-semantic-signal-routing/TASKS.md",
+    "sha256": "d198ff5668795aa1b6d178faaae89c2bd39c66a92e62ac2e755d9b9681b067ec",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder specify: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/00-project-contract.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/00-project-contract.md",
+    "sha256": "857cdc93695eb13ec0530bc1e9b86c2b7ee35cc1b4d543989992c0c571c737e2",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/10-architecture.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/10-architecture.md",
+    "sha256": "4bc1d531a8a7b2240d81cc4544487803242ea95d557d470738b0d03a080c71d2",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/10-backend-retrieval.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/10-backend-retrieval.md",
+    "sha256": "8a3e7d5674a9fedc847cefca7265b4b0328d84226a1082d68df3a39bc7ffb346",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/15-agent-loop-safety.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/15-agent-loop-safety.md",
+    "sha256": "93dc73a48d3892f5dc9cccaeddde3d0bd666e08135003147b5de602575804f7d",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/20-validation.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/20-validation.md",
+    "sha256": "7e54f06a0dc00327c7516373d011b2a7266fc4702ffc787c922c1980118b8150",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/workflows/opsx-apply.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/workflows/opsx-apply.md",
+    "sha256": "55528112d2cc94fe447912d288fea41173ec5a46fcaf91f329553239580d86b3",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/workflows/opsx-archive.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/workflows/opsx-archive.md",
+    "sha256": "9f05d6bc80f2ef5bb997cd09204fbbcce1a91d9997e8d037bb05d47cd62546bf",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/workflows/opsx-explore.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/workflows/opsx-explore.md",
+    "sha256": "f08b7e27c97cc10ac71557f185a22231aebca2c810f2a4bfdfa770e3b0fc87bb",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/workflows/opsx-propose.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/workflows/opsx-propose.md",
+    "sha256": "59366239b5418dbc8c6abb6279c955d84599c1dc4107b4c3074810589f4ee1f5",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clinerules/workflows/opsx-sync.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clinerules/workflows/opsx-sync.md",
+    "sha256": "1dd1468adc5545513f9e86edfcf554092467f65274a57eb958d563529c28aba6",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clinerules: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/clusters-v2-100clusters.jsonl",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/clusters-v2-100clusters.jsonl",
+    "sha256": "52cc56c34ddcb21a2a4d8d2230034b59aa0cd4546ba88824cfcbd20b04e09ce6",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Gitignored local file, moved on disk only. Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/COLAB-CLUSTER-ENRICHMENT-GUIDE.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/COLAB-CLUSTER-ENRICHMENT-GUIDE.md",
+    "sha256": "a4d9b4de2ea095d09e2e7f061e3909ade07ae65130d65121e4e88afb4af32455",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/colab-cluster-summary-batches.jsonl",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/colab-cluster-summary-batches.jsonl",
+    "sha256": "bdd4867577cfb8eca184ec2368ab561fed7afad3bbdc5d970121953c8d37db29",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Gitignored local file, moved on disk only. Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/colab-enrich-clusters.py",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/colab-enrich-clusters.py",
+    "sha256": "5aaa7b3d0b9a3b4ac5cdd392dde08ca49f17b98f6c37e504345758e78ebf45e8",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/COLAB-OPTIONS-MERGED.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/COLAB-OPTIONS-MERGED.md",
+    "sha256": "65a893d05d4d315662e981218aa174f6859a45a8494fa848c631395ee0412f99",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/colab-summarize-v2.py",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/colab-summarize-v2.py",
+    "sha256": "c28608c023f263a1682ef2e1e74366f327ad07975c55c02e17320e2b7faab2b2",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/COLAB-WORKFLOW-SUMMARY.txt",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/COLAB-WORKFLOW-SUMMARY.txt",
+    "sha256": "879fab0432f11ac4b74f7301937079bb6d331493bc7c07b252e7f9ed1828f6aa",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Gitignored local file, moved on disk only. Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/FINAL-CHECKLIST.txt",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/FINAL-CHECKLIST.txt",
+    "sha256": "f45190481b297475de09167b749d63e3fffca6a7007ce17650a356566f3f512d",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Gitignored local file, moved on disk only. Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/IMPORT-AFTER-COLAB.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/IMPORT-AFTER-COLAB.md",
+    "sha256": "b3a2e12996e2fcfe5551b1389d1e206444f38ea062d6f2e8a64c91d5e5aa256d",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/import-cluster-summaries.mjs",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/import-cluster-summaries.mjs",
+    "sha256": "868627a85685187a1e8942b26107a9969c1d34050c3f26c25aa32687ba4cfb83",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/PICK-YOUR-PATH.txt",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/PICK-YOUR-PATH.txt",
+    "sha256": "b611412728206dd90b92d94fbd708f64036a7012b3ec2ba17d51b97be5fdb495",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Gitignored local file, moved on disk only. Restore with git mv back to the original path."
+  },
+  {
+    "path": "scripts-data/README.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/scripts-data/README.md",
+    "sha256": "21b14c6b110567af8c0be09ce24d7a385e80f139939ed196c140c4d11d6ac299",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder scripts-data: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".woodpecker/cheap-ci.yml",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.woodpecker/cheap-ci.yml",
+    "sha256": "1d138af64b98d88365b0ccee931d209d29c226acf0352c7370ca11fc445cea48",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .woodpecker: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".woodpecker/local-gpu-heavy.yml",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.woodpecker/local-gpu-heavy.yml",
+    "sha256": "3a85999ccef48698e6d2c8f1d075a8ca767addd31bcee63ed83818d74b9f3467",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .woodpecker: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".woodpecker/README.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.woodpecker/README.md",
+    "sha256": "2725f275f2693210ff5255ceb889d49ddbca41df2799e0a647ceb08ca97ad847",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .woodpecker: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "mockups/case-workspace-dossier.html",
+    "archive_path": ".archive/2026-12-10-top-level-stale/mockups/case-workspace-dossier.html",
+    "sha256": "bcd91d2b6f570f1784207c602cf14009f8e168eddb7021795b62bfae05c7997c",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder mockups: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "mockups/compare-case-workspace.png",
+    "archive_path": ".archive/2026-12-10-top-level-stale/mockups/compare-case-workspace.png",
+    "sha256": "5d706a4ff6faf3f779eb953f57dfd49e982bfaa4e2fece477db9b1796b2ecaef",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder mockups: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": ".clarity/ff1-plan.md",
+    "archive_path": ".archive/2026-12-10-top-level-stale/.clarity/ff1-plan.md",
+    "sha256": "a7ff32004a057b55fe1847c9becded73811e70307c3ec2e521b525d7289db8d6",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder .clarity: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "souffle/atlas_claim_verification.dl",
+    "archive_path": ".archive/2026-12-10-top-level-stale/souffle/atlas_claim_verification.dl",
+    "sha256": "8a4ec7d5fe54f595cd159615e68813b547408ab8ff7f5555d7f00285c1de155a",
+    "archived": "2026-12-11T01:38:05.894Z",
+    "reason": "Top-level folder souffle: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "docs/legacy-reference/HUGGINGFACE_MODELS.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/docs/legacy-reference/HUGGINGFACE_MODELS.md",
+    "sha256": "e475acebc830095bec627b35ed654951f963437789e3c4faa45f873ac48ccb7f",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Legacy model list already marked legacy-reference; EG2 is the embedding target. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "next_steps/completed/2026-04-06_gemma4-community-integration-checklist.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/completed/2026-04-06_gemma4-community-integration-checklist.md",
+    "sha256": "c83eb02a9c6ef7e7e025470f8e78612c1764eb8cf22469f4f6c069c03c9b335a",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Completed checklist (April 2026); historical. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "next_steps/completed/GRANITE_DOCLING_258M_INTEGRATION_2026-04-05.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/completed/GRANITE_DOCLING_258M_INTEGRATION_2026-04-05.md",
+    "sha256": "6d3ea4073b9dcf85bccf6173e081b1ef714604fa2287ba449d617165d83b67dd",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Completed integration plan (April 2026); historical. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "next_steps/archive/COMPREHENSIVE_CONSOLIDATION_ROADMAP.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/archive/COMPREHENSIVE_CONSOLIDATION_ROADMAP.md",
+    "sha256": "c3cb2bcadb73dc79614a156806443b1031b7c9e496b798a9e55583b1315e4e8e",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Already in an archive folder; superseded consolidation roadmap. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "sveltekit-frontend/next_steps/plans/langfuse_embedding_subagent_observability_todo.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/sveltekit-frontend/next_steps/plans/langfuse_embedding_subagent_observability_todo.md",
+    "sha256": "6d69254449c2e19c50a17bbd5e197a2a28eda6e21cc5828fa00cfa6c6b37b9fb",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Byte-identical duplicate of sveltekit-frontend/docs/todo/langfuse_embedding_subagent_observability_todo.md (kept). EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
   }
 ]

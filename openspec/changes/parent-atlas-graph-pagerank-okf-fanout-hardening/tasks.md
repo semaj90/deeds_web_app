@@ -157,15 +157,19 @@ handoff.
 - [x] **TOPK-05 Pagination Consistency**:
   - Validated boundary offset pagination: no missing or repeated IDs across contiguous slices [offset : offset + k].
   - Schema alignment: CanonicalTopKResultV1 emitted by both canonicalTopKPaginate() in TypeScript and stable_topk() in Python.
-- [ ] **TOPK-06 Memory Ceiling**:
+- [x] **TOPK-06 Memory Ceiling** (closed 2026-12-10, FIXTURE_PROVEN; CPU `stable_topk` only, not the tensor `topk_paginate` path):
   - Bounded retention test for 162K candidate snapshots: enforce O(offset + k) heap/slice memory envelope instead of full-array sorting.
+  - Evidence: `python/tests/test_topk_paginator.py::test_stable_topk_memory_ceiling_162k` (162,000 candidates, 3-decimal scores so ties are common; `tracemalloc` peak < 1 MiB at offset 40/k 10 and < 8 MiB at offset 1000/k 24; page equals a full reference sort). Calibration: heap peak 7-24 KiB vs ~67 MB for a full sort. Mutation check: swapping in a full-sort implementation fails with `67539232 not less than 1048576`. Command: `cd python && PYTHONPATH=. py -3.13 -m unittest discover -s tests -p test_topk_paginator.py` -> 9/9 OK.
 - [ ] **TOPK-07 Revision/Canonical ID Readback**:
   - Verify selected candidates resolve cleanly against PostgreSQL 18 (sourceRef, sourceRevision, CandidateOrdinal) state.
-- [ ] **TOPK-08 N-API/Sidecar Boundary Audit**:
+  - BLOCKED 2026-12-10 (read-only census, `legal_ai_db`): no table holds all three fields. `atlas_class_search_index_v1` has 3,675 unique `candidate_ordinal` (179-3853) and `source_ref`, but 0 `source_revision`. `atlas_symbol_versions` (32,897) and `atlas_callable_search` (285) have 0 `candidate_ordinal`; `atlas_projection_outbox` has 0 rows. `codebase_chunk_index` has 190,521 `source_revision` (180,081 with a 768-d vector) but no ordinal. An exact `source_ref` join from the class index to revisioned chunks matches 0 of 3,675: the class index uses frontend-relative symbol refs (`src/lib/...#class:X`), the chunk index uses repo-relative file refs (`sveltekit-frontend/src/lib/...`). Joining them needs the explicit, revision-qualified namespace rule (the pending bare-`src/` prefix decision in `parent-atlas-p0-p1-authority-reconciliation`); fuzzy matching is not allowed.
+- [x] **TOPK-08 N-API/Sidecar Boundary Audit** (closed 2026-12-10, FIXTURE_PROVEN; scope = `topk_paginator` helpers only; evidence after the two policy bullets below):
   - Python computation adapter re-exports tested helpers cleanly under tlas_compute without premature custom CUDA/N-API bindings.
   - Defer custom GEMM kernels; PyTorch and cuBLASLt own tensor operations until a measured latency or memory gap is proven.
+  - Evidence: `atlas_compute/__init__.py` lazy map exports `stable_topk`, `topk_paginate`, `CanonicalTopKResultV1`, `RankedCandidateV1`, `TopKResult` from `.topk_paginator`. On Python 3.14 with no torch installed, `atlas_compute.stable_topk` resolves and runs, torch stays unloaded, and `topk_paginate` fails closed with `PYTORCH_REQUIRED_FOR_TENSOR_TOPK_PAGINATION`. `topk_paginator.py` has no ctypes/cffi/`.node`/`cpp_extension` imports. Regression test: `test_package_reexport_stays_torch_free` (isolated subprocess); suite 9/9 OK on `py -3.13`. No custom kernel exists, so the deferral holds.
+  - Fixed 2026-12-10 (FIXTURE_PROVEN): the `topk_paginate` CPU-failover branch parsed indices out of `canonicalId` and returned `0` for any id not shaped `cand_<n>`, so with real `canonical_ids` and a boundary tie larger than `expansion_budget` the indices were wrong. It now selects tensor indices directly with a bounded `heapq.nsmallest` under the same `SCORE_DESC_ORDINAL_ASC_ID_ASC` key (tensor index as the final tie-break). Regression test `test_tensor_failover_returns_true_indices_with_real_ids` failed before the fix (`[0, 0, 0, 0] != [0, 37, 34, 31]`) and passes after; suite 10/10 OK on `py -3.13`. No callers outside the `atlas_compute` re-export.
 - [ ] **TOPK-09 Agentic Search Integration**:
-  - Guarantee identical admitted ContextManifest cold and warm across BitFrost token FSM swaps and local llama-server:8090 (ornith-1.5-9b).
+  - Guarantee identical admitted ContextManifest cold and warm across BitFrost token FSM swaps and the model served on local llama-server:8090 (currently `gemma4-legal-iq4xs-direct.gguf`, read from `/v1/models` 2026-12-10; was ornith-1.5-9b when written). Resolve the model through `llama-server-model-resolver.ts`; do not hardcode it.
 
 ### TRACE Live Diagnostic Audit (2026-10-13; Read-Only)
 

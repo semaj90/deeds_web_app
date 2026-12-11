@@ -444,3 +444,13 @@ Timing run status: 100-chunk sample written to %TEMP%\eg-timing\chunks.json (rea
 - [ ] U2 cuVS and cuGraph: sources conflict (v26.06.00 vs v26.10.00); no November 2026 release found. Our WSL env is pinned at 26.06.00. Confirm on rapids.ai and the cuVS GitHub releases page. Any upgrade is a separate decision (no second RAPIDS environment).
 - Status: user is checking these release pages directly. Nothing changed in the repo or services.
 
+
+## Carry-over from EG1-era plans (2026-12-10)
+
+Open items moved here from `docs/EMBEDDING-SERVICE-ONNX-INTEGRATION-PLAN.md` and `docs/next_steps/litert-conversion-pathway.md`. Both were written for the EG1 cascade (`embeddinggemma:latest`, with an Ollama tier). EG2 (`google/embeddinggemma-2`) is now the target and new Ollama embedding callers are not allowed, so every item is re-scoped to EG2. Those two docs are kept as legacy references.
+
+- [ ] ONNX-CARRY-01 — Re-scope the ONNX embedding tier to EG2. Any ONNX, browser or offline tier emits the EG2 representation with its own `representation_id` and the pinned recipe (`title: {relative_path} | text: {content.trim()}`; query `task: code retrieval | query: {text}`). It never adds an Ollama tier, and its vectors are never mixed with EG1 vectors. (Source: plan Steps 1-3.)
+- [ ] ONNX-CARRY-02 — Fail-closed validation: 768 dimensions, L2 norm 1.0 within tolerance, `source`/`model_revision`/execution provider recorded per vector; reject placeholder or hash vectors. (Source: plan Step 4, "Lineage & Provenance".)
+- [ ] ONNX-CARRY-03 — Parity before use: a CPU-vs-RTX parity receipt against stored `semantic_768_eg2_trt_rtx_v1` vectors (the 2026-12-09 CPU Q8 bar: cosine mean >= 0.9999, min >= 0.9995) before the ONNX lane serves queries or votes. (Source: plan "Verification Script", "Success Criteria".)
+- [ ] ONNX-CARRY-04 — Tests for the happy and degraded paths (ONNX unavailable, model missing on first run): explicit unavailable result, no silent fallback to a different representation. (Source: plan Step 5, "Fallback Behavior".)
+- [ ] LITERT-01 — LiteRT/TFLite conversion stays optional. Start only from a parity-proven EG2 ONNX artifact (ONNX-CARRY-03), and only when one of these triggers holds: mobile/PWA offline mode is required; model size blocks deployment; server throughput exceeds ~1000 req/s; a MediaPipe Tasks capability gives a direct win; the roadmap adds mobile support; a quantization lane needs a smaller base model. A converted model needs its own `representation_id` and parity receipt. (Source: litert pathway "When to Prioritize", Steps 1-5.)

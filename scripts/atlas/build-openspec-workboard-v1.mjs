@@ -16,6 +16,7 @@ import { buildArchitectureOverlay, buildProgramGates, buildProgramHierarchy, bui
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const changesRoot = join(root, 'openspec', 'changes');
 const secondaryChangesRoot = join(root, 'sveltekit-frontend', 'openspec', 'changes');
+const legalChangesRoot = join(root, 'legal', 'openspec', 'changes');
 const includeSecondaryRoots = process.argv.includes('--include-secondary-roots');
 const includeCohortSourceRoots = process.argv.includes('--include-cohort-source-roots');
 const taskSnapshotMode = process.argv.includes('--task-snapshot-stdout');
@@ -97,7 +98,7 @@ const priorityFor = (text) => {
 const sourceFileHashes = {};
 
 const taskFiles = [];
-const activeChangesRoots = includeSecondaryRoots ? [changesRoot, secondaryChangesRoot] : [changesRoot];
+const activeChangesRoots = includeSecondaryRoots ? [changesRoot, secondaryChangesRoot, legalChangesRoot] : [changesRoot];
 if (includeCohortSourceRoots) {
   activeChangesRoots.push(
     join(root, 'openspec', 'specs', 'openspec', 'changes'),

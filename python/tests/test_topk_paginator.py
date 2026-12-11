@@ -115,6 +115,85 @@ class TestTopKPaginator(unittest.TestCase):
         self.assertEqual(res.indices.tolist(), [4, 1, 3])  # 4 is score 0.9; 1 is ord 1; 3 is ord 2
         self.assertTrue(torch.allclose(res.scores, torch.tensor([0.9, 0.5, 0.5])))
 
+    def test_tensor_failover_returns_true_indices_with_real_ids(self) -> None:
+        """CPU failover (boundary tie > expansion_budget) must return real tensor indices.
+
+        Regression: the failover branch parsed indices back out of canonicalId and
+        returned 0 for any id not shaped ``cand_<n>``.
+        """
+        n = 40
+        scores = torch.tensor([0.5] * n)
+        scores[7] = 0.9
+        ordinals = torch.tensor([(i * 13) % n for i in range(n)])
+        cids = [f"src/file_{i:02d}.ts" for i in range(n)]
+        res = topk_paginate(scores, k=4, offset=1, ordinals=ordinals, canonical_ids=cids, expansion_budget=8)
+
+        ord_list = ordinals.tolist()
+        score_list = scores.tolist()
+        expected = sorted(range(n), key=lambda i: (-score_list[i], ord_list[i], cids[i]))[1:5]
+        self.assertEqual(res.indices.tolist(), expected)
+        self.assertTrue(torch.allclose(res.scores, scores[expected]))
+        self.assertTrue(res.has_more)
+
+    def test_stable_topk_memory_ceiling_162k(self) -> None:
+        """TOPK-06: peak traced memory stays O(offset + k), not O(N), on 162K candidates.
+
+        Calibrated 2026-12-10 (Python 3.14): heap peak ~7-24 KiB versus ~67 MB for a
+        full sort of the same 162,000 wrapped candidates. The bounds below sit far
+        under the full-sort footprint, so a regression to full sorting fails.
+        """
+        import random
+        import tracemalloc
+
+        rng = random.Random(7)
+        n = 162_000
+        cands = [
+            {
+                "canonicalId": f"c{i:06d}",
+                "candidateOrdinal": i,
+                "score": round(rng.random(), 3),  # 3 decimals forces many ties
+                "sourceRevision": "sha256:fixture",
+            }
+            for i in range(n)
+        ]
+        reference = sorted(cands, key=lambda c: (-c["score"], c["candidateOrdinal"], c["canonicalId"]))
+
+        for offset, k, bound_bytes in ((40, 10, 1 << 20), (1000, 24, 8 << 20)):
+            tracemalloc.start()
+            try:
+                result = stable_topk(cands, k=k, offset=offset)
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            self.assertLess(peak, bound_bytes, f"offset={offset} k={k} peak={peak}")
+            self.assertEqual(
+                [c["canonicalId"] for c in result["candidates"]],
+                [c["canonicalId"] for c in reference[offset : offset + k]],
+            )
+            self.assertEqual(result["totalCandidates"], n)
+            self.assertTrue(result["hasMore"])
+
+    def test_package_reexport_stays_torch_free(self) -> None:
+        """TOPK-08: atlas_compute re-exports stable_topk without importing torch or native bindings."""
+        import os
+        import subprocess
+        import sys
+
+        python_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]);"
+            "import atlas_compute as ac;"
+            "r = ac.stable_topk([{'canonicalId':'a','candidateOrdinal':1,'score':0.5},"
+            "{'canonicalId':'b','candidateOrdinal':0,'score':0.5}], k=1);"
+            "assert ac.stable_topk.__module__ == 'atlas_compute.topk_paginator';"
+            "assert r['candidates'][0]['canonicalId'] == 'b';"
+            "assert 'torch' not in sys.modules, 'torch imported by CPU top-k path'"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-I", "-c", code, python_dir], capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

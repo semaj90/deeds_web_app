@@ -284,7 +284,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - [agent-branch-review-fanout-ace-centroid-aug22](openspec/changes/agent-branch-review-fanout-ace-centroid-aug22) — 17/20 tasks (85%)
 - [atlas-feature-intelligence](openspec/changes/atlas-feature-intelligence) — 27/82 tasks (33%)
 - [deep-audit-code-gates-aug22](openspec/changes/deep-audit-code-gates-aug22) — 16/28 tasks (57%)
-- [legal-corpus-california-codes](openspec/changes/legal-corpus-california-codes) — 61/107 tasks (57%)
+- [legal-corpus-california-codes](legal/openspec/changes/legal-corpus-california-codes) — 61/107 tasks (57%)
 - [local-llm-offload-ownership](openspec/changes/local-llm-offload-ownership) — 49/82 tasks (60%)
 - [manual-migration-reconciliation](openspec/changes/manual-migration-reconciliation) — 98/132 tasks (74%)
 - [parent-atlas-ace-bitfrost-cache-correctness](openspec/changes/parent-atlas-ace-bitfrost-cache-correctness) — 57/110 tasks (52%)
@@ -372,7 +372,7 @@ Directory audit owners and evidence: `scripts/atlas/audit-ignored-directories.mj
 - [parent-atlas-xgboost-cuda-runtime-proof](openspec/changes/parent-atlas-xgboost-cuda-runtime-proof) — 12/30 tasks (40%)
 - [route-import-infra-isolation](openspec/changes/route-import-infra-isolation) — 16/17 tasks (94%)
 - [svelte-a11y-warning-remediation](openspec/changes/svelte-a11y-warning-remediation) — 13/20 tasks (65%)
-- [visual-element-rendering](openspec/changes/visual-element-rendering) — 15/16 tasks (94%)
+- [visual-element-rendering](legal/openspec/changes/visual-element-rendering) — 15/16 tasks (94%)
 
 ## Ordered workboard
 

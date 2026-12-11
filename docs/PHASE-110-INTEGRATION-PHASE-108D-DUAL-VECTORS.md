@@ -1,3 +1,29 @@
+---
+documentStatus: LEGACY_REFERENCE
+topicIds: [embedding.eg2-migration]
+---
+
+<!-- eg2-update:begin v1 -->
+> **EG2 update (2026-12-10).** This document describes the EG1 embedding era and is kept as a legacy reference. Where it conflicts with the facts below, the facts below win.
+>
+> - **Target embedding:** EG2, `google/embeddinggemma-2`, 768-d, L2-normalized (operator decision 2026-12-06). Cutover gates are not yet passed.
+> - **EG1 (`embeddinggemma:latest` via Ollama `:11434`, `/api/embed`):** frozen legacy. No new callers. Still the only live embedding path until the EG2 cutover gates pass.
+> - **EG2 lanes:** `semantic_768_eg2_trt_rtx_v1` (RTX worker `:18094`) and `embeddinggemma2-q8-challenger` (CPU `:8094`), stored in `codebase_chunk_eg2_embeddings`. EG2 code never writes `content_embedding_768`.
+> - **Recipe:** document `title: {relative_path} | text: {content.trim()}`; code query `task: code retrieval | query: {text}`. 384-d is retired.
+> - **Authority:** `CLAUDE.md` sections "Embedding Rule: EG2 Is the Target" and "EG2 recovery, parity and RTX benchmark findings"; `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.
+>
+> **Superseded EG1 statements in this document (9); read them as history, not current behaviour:**
+> - -- Notes: "Official EmbeddingGemma native output via Ollama.
+> - ✅ Static validation complete — no Qdrant/Ollama/ONNX probing yet
+> - endpoint_url: http://127.0.0.1:11434
+> - 2. Probe Ollama /api/embed endpoint
+> - POST /api/embed with test prompt
+> - Test: Ollama /api/embed with --dimensions 512 flag
+> - If primary provider (Ollama @ 127.0.0.1:11434) is unavailable, fallback is controlled by registry:
+> - queryEmbedding = await embedViaOllama(query, { endpoint: 'http://127.0.0.1:11434' });
+> - | **110-1** | Probe Ollama/ONNX endpoints | ✅ Dimensions verified; representations STATIC_VERIFIED |
+<!-- eg2-update:end -->
+
 # Phase 110 Integration: Representation Registry ← Phase 108D Dual-Vector Lanes
 
 **Date**: July 29, 2026  

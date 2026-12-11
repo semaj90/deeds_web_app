@@ -1,0 +1,476 @@
+{
+  "schema": "atlas.runtime-ownership-gap-proposals.v1",
+  "generator": "scripts/atlas/runtime-ownership-gap-proposals-v1.mjs",
+  "status": "PROPOSAL_ONLY",
+  "registryEdited": false,
+  "registry": "docs/architecture/runtime-ownership-registry.json",
+  "verdictCounts": {
+    "PROPOSED_OWNER": 6,
+    "COVERED_BY_EXISTING": 1,
+    "UNRESOLVED": 4
+  },
+  "stages": [
+    {
+      "stage": "kmeans_som_clustering",
+      "inRegistry": false,
+      "verdict": "UNRESOLVED",
+      "note": "Recommendation: split into kmeans_clustering (one executor: cuVS run_cuvs_soft_kmeans, proposable owner) and som_routing (no owner yet). A 2026-12-10 multiline search for UPDATE ... SET som_* found at least 20 writer scripts under scripts/atlas (search hit its time limit, so the count is a floor), including Qdrant-sourced and heuristic backfills (phase-1b-sync-som-from-qdrant, phase-1b-som-backfill-heuristic). SOM stays routing-only; name a single SOM writer before registering it.",
+      "candidates": [
+        {
+          "file": "python/atlas_compute/cluster_softmax.py",
+          "export": "run_cuvs_soft_kmeans",
+          "classification": "CANONICAL_OWNER",
+          "why": "CLAUDE.md: KMeans executor is cuVS (WSL atlas-rapids-cu13).",
+          "exists": true,
+          "searchToken": "run_cuvs_soft_kmeans",
+          "importers": 7,
+          "tests": 1,
+          "lastCommit": "2026-10-03"
+        },
+        {
+          "file": "python/atlas_compute/som.py",
+          "export": "SomReceipt",
+          "classification": "BACKEND",
+          "why": "SOM lattice with receipts and checksums.",
+          "exists": true,
+          "searchToken": "SomReceipt",
+          "importers": 2,
+          "tests": 0,
+          "lastCommit": "2026-10-26"
+        },
+        {
+          "file": "python/atlas_compute/gpu_mini_fabric/atlas_som_lite_v1.py",
+          "export": null,
+          "classification": "EXPERIMENT",
+          "why": "GPU mini-fabric SOM lite.",
+          "exists": true,
+          "searchToken": "atlas_som_lite_v1",
+          "importers": 2,
+          "tests": 1,
+          "lastCommit": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "stage": "recommendations",
+      "inRegistry": false,
+      "verdict": "PROPOSED_OWNER",
+      "note": "One ranker plus its evidence bundle. Low-rank sampling inside the bundle stays challenger evidence.",
+      "candidates": [
+        {
+          "file": "sveltekit-frontend/src/lib/server/atlas/recommendations/contextual-candidate-ranker-v1.ts",
+          "export": "recommendContextualCandidatesV1",
+          "classification": "CANONICAL_OWNER",
+          "why": "Named in the P2 plan; called from search-runtime top-k and classification control plane.",
+          "exists": true,
+          "searchToken": "recommendContextualCandidatesV1",
+          "importers": 2,
+          "tests": 1,
+          "lastCommit": "2026-10-16"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/atlas/recommendations/recommendation-evidence-bundle-v1.ts",
+          "export": null,
+          "classification": "BACKEND",
+          "why": "Evidence bundle used by the ranker.",
+          "exists": true,
+          "searchToken": "recommendation-evidence-bundle-v1",
+          "importers": 4,
+          "tests": 5,
+          "lastCommit": "2026-11-07"
+        }
+      ]
+    },
+    {
+      "stage": "fsm_hmm_mapping",
+      "inRegistry": false,
+      "verdict": "UNRESOLVED",
+      "note": "Recommendation: owner = scripts/atlas/runtime-mcp-tool-selector.mjs, loaded at runtime by src/mcp/server.ts and routes/api/acp/tools. Finding: routes/api/tools/search imports selectTool from hmm-tool-selector.ts, so the HMM selector that CLAUDE.md calls CHALLENGER_ONLY (DEFER-VIBRETI-01) is also served by a live route: a second tool-selection path. Decide whether that route is demo-only or must route through the canonical selector. XState machines are UI orchestration, not this stage.",
+      "candidates": [
+        {
+          "file": "sveltekit-frontend/src/lib/server/analysis/k-best-viterbi.ts",
+          "export": null,
+          "classification": "OPTIONAL_CHALLENGER",
+          "why": "Decoder kernel.",
+          "exists": true,
+          "searchToken": "k-best-viterbi",
+          "importers": 4,
+          "tests": 2,
+          "lastCommit": "2026-08-16"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/retrieval/hmm-tool-selector.ts",
+          "export": null,
+          "classification": "OPTIONAL_CHALLENGER",
+          "why": "HMM tool selector; imported by live route api/tools/search (second selection path).",
+          "exists": true,
+          "searchToken": "hmm-tool-selector",
+          "importers": 5,
+          "tests": 4,
+          "lastCommit": "2026-10-13"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/retrieval/mcp-tool-viterbi-bridge-v1.ts",
+          "export": null,
+          "classification": "OPTIONAL_CHALLENGER",
+          "why": "MCP bridge, canonicalAuthority:false.",
+          "exists": true,
+          "searchToken": "mcp-tool-viterbi-bridge-v1",
+          "importers": 6,
+          "tests": 2,
+          "lastCommit": "2026-09-02"
+        },
+        {
+          "file": "scripts/atlas/runtime-mcp-tool-selector.mjs",
+          "export": null,
+          "classification": "CANONICAL_OWNER",
+          "why": "Current production query-to-tool selection (Qdrant tool_manifest, registry fallback).",
+          "exists": true,
+          "searchToken": "runtime-mcp-tool-selector",
+          "importers": 6,
+          "tests": 1,
+          "lastCommit": "2026-11-01"
+        }
+      ]
+    },
+    {
+      "stage": "couchdb_storage",
+      "inRegistry": false,
+      "verdict": "PROPOSED_OWNER",
+      "note": "Recommendation: register couchdb_storage as an optional, non-authoritative store whose owner is the config resolver resolveCouchDbConfigV1 (couchdb-config.ts); CouchDB is never the registry or truth (CLAUDE.md storage decision tree). 2026-12-10 count: 30 non-test files in sveltekit-frontend/src touch CouchDB (COUCHDB_URL, :5984 or the config module) but only 14 import the resolver, so about 16 build their own connection: consolidation candidates. CouchDB 3.3.3 is live on :5984.",
+      "candidates": [
+        {
+          "file": "sveltekit-frontend/src/lib/server/config/couchdb-config.ts",
+          "export": "resolveCouchDbConfigV1",
+          "classification": "CANONICAL_OWNER",
+          "why": "Shared connection config; 14 importers.",
+          "exists": true,
+          "searchToken": "resolveCouchDbConfigV1",
+          "importers": 17,
+          "tests": 3,
+          "lastCommit": "2026-10-24"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/agents/regen/writers/couchdb-writer.ts",
+          "export": null,
+          "classification": "ADAPTER",
+          "why": "Card writer.",
+          "exists": true,
+          "searchToken": "couchdb-writer",
+          "importers": 5,
+          "tests": 1,
+          "lastCommit": "2026-10-28"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/graph/couchdb-pagerank.ts",
+          "export": null,
+          "classification": "ADAPTER",
+          "why": "PageRank over CouchDB; the canonical PageRank owner is graph_analysis.",
+          "exists": true,
+          "searchToken": "couchdb-pagerank",
+          "importers": 11,
+          "tests": 1,
+          "lastCommit": "2026-04-24"
+        }
+      ]
+    },
+    {
+      "stage": "openai_facade",
+      "inRegistry": false,
+      "verdict": "PROPOSED_OWNER",
+      "note": "One route and one implementation, documented in CLAUDE.md \"OpenAI-Compatible v1 Facade\".",
+      "candidates": [
+        {
+          "file": "sveltekit-frontend/src/lib/server/ai/openai-facade.ts",
+          "export": "runChatCompletion",
+          "classification": "CANONICAL_OWNER",
+          "why": "Imported by routes/api/v1/chat/completions.",
+          "exists": true,
+          "searchToken": "runChatCompletion",
+          "importers": 6,
+          "tests": 1,
+          "lastCommit": "2026-10-19"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/v1/chat/completions/+server.ts",
+          "export": "POST",
+          "classification": "ADAPTER",
+          "why": "HTTP surface.",
+          "exists": true,
+          "searchToken": "api/v1/chat/completions",
+          "importers": 12,
+          "tests": 3,
+          "lastCommit": "2026-07-28"
+        }
+      ]
+    },
+    {
+      "stage": "materializer",
+      "inRegistry": false,
+      "verdict": "UNRESOLVED",
+      "note": "Two different jobs that share the export name materializePacket: ace-materializer projects validated packets to Qdrant/Redis mirrors; packet-materializer-pipeline is the Postgres-first truth flow (write, invalidate, emit). Neither has a runtime caller (tests and audit scripts only; audit-dormant-writer-admission-v1.mjs lists the ACP one as dormant). Recommendation: two capabilities (mirror projection vs truth-flow writer); register neither as owner until a caller is admitted.",
+      "candidates": [
+        {
+          "file": "sveltekit-frontend/src/lib/server/ace/ace-materializer.ts",
+          "export": "materializePacket",
+          "classification": "EXPERIMENT",
+          "why": "Mirror projection writer (Qdrant + bifrost:sem:packet). Dormant: no runtime caller.",
+          "exists": true,
+          "searchToken": "ace/ace-materializer",
+          "importers": 5,
+          "tests": 0,
+          "lastCommit": "2026-09-13"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts",
+          "export": "materializePacket",
+          "classification": "EXPERIMENT",
+          "why": "Postgres-first 5-step truth-flow writer. Dormant: no runtime caller.",
+          "exists": true,
+          "searchToken": "acp/packet-materializer-pipeline",
+          "importers": 7,
+          "tests": 0,
+          "lastCommit": "2026-09-15"
+        }
+      ]
+    },
+    {
+      "stage": "indexing",
+      "inRegistry": false,
+      "verdict": "PROPOSED_OWNER",
+      "note": "Analyzed 2026-12-10 from docs/reports/semantic-768-writer-ownership-followup-20261003.json (18 writers, verdict OWNER_NOT_PROVEN; it predates the EG2 decision). Per surface: (1) EG2 target table codebase_chunk_eg2_embeddings has exactly one grant-guarded writer, build-eg2-index-batch-v1.mts: propose it as CANONICAL_OWNER for the EG2 representation; it never writes content_embedding_768. (2) EG1 content_embedding_768: 2 writers (1 guarded 15-row lineage backfill, 1 unguarded); frozen legacy, no promotion. (3) Legacy content_embedding (halfvec): 4 writers, 3 unguarded; historical. (4) atlas_packets.embedding: 11 unguarded writers, but that column is legacy and not the embedding source (CLAUDE.md schema split); classify all 11 COMPATIBILITY/DEAD in one sweep, never as owners. mirror-qdrant-to-postgres.ts writes Postgres FROM the Qdrant mirror (reverse truth direction), has no dry-run or apply flag, and no npm/task invoker: DEAD, archive candidate, must not be run.",
+      "candidates": [
+        {
+          "file": "scripts/atlas/build-eg2-index-batch-v1.mts",
+          "export": null,
+          "classification": "CANONICAL_OWNER",
+          "why": "Only insert into codebase_chunk_eg2_embeddings; grant-guarded.",
+          "exists": true,
+          "searchToken": "build-eg2-index-batch-v1",
+          "importers": 7,
+          "tests": 1,
+          "lastCommit": "2026-12-07"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts",
+          "export": "POST",
+          "classification": "COMPATIBILITY",
+          "why": "EG1 chunk-index writer (frozen).",
+          "exists": true,
+          "searchToken": "api/codebase-index/index-stream",
+          "importers": 13,
+          "tests": 1,
+          "lastCommit": "2026-10-21"
+        },
+        {
+          "file": "scripts/atlas/index-full-repo-for-search.mjs",
+          "export": null,
+          "classification": "COMPATIBILITY",
+          "why": "EG1 chunk-index writer (frozen).",
+          "exists": true,
+          "searchToken": "index-full-repo-for-search",
+          "importers": 6,
+          "tests": 3,
+          "lastCommit": "2026-12-09"
+        },
+        {
+          "file": "sveltekit-frontend/scripts/batch-upsert-codeintel.mjs",
+          "export": null,
+          "classification": "COMPATIBILITY",
+          "why": "EG1 chunk-index writer (frozen).",
+          "exists": true,
+          "searchToken": "batch-upsert-codeintel",
+          "importers": 2,
+          "tests": 0,
+          "lastCommit": "2026-04-23"
+        },
+        {
+          "file": "sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts",
+          "export": null,
+          "classification": "DEAD",
+          "why": "Writes Postgres from Qdrant (reverse truth direction); unguarded, no invoker. Archive candidate; never run.",
+          "exists": true,
+          "searchToken": "mirror-qdrant-to-postgres",
+          "importers": 3,
+          "tests": 0,
+          "lastCommit": "2026-08-04"
+        }
+      ]
+    },
+    {
+      "stage": "concat_synthesis",
+      "inRegistry": false,
+      "verdict": "COVERED_BY_EXISTING",
+      "note": "Concatenation is ace_context_assembler (context-assembler.ts); answer synthesis is the facade calling llama-server :8090. Finding: a second exported assembleACEContext exists in wiki/encyclopedia.ts with a different signature.",
+      "candidates": [
+        {
+          "file": "sveltekit-frontend/src/lib/server/features/ai/ace/context-assembler.ts",
+          "export": "assembleACEContext",
+          "classification": "CANONICAL_OWNER",
+          "why": "Registry capability ace_context_assembler.",
+          "exists": true,
+          "searchToken": "ace/context-assembler",
+          "importers": 76,
+          "tests": 21,
+          "lastCommit": "2026-12-06"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/wiki/encyclopedia.ts",
+          "export": "assembleACEContext",
+          "classification": "COMPATIBILITY",
+          "why": "Same export name, different contract; only caller is routes/api/wiki/encyclopedia. Rename candidate.",
+          "exists": true,
+          "searchToken": "wiki/encyclopedia",
+          "importers": 7,
+          "tests": 0,
+          "lastCommit": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "stage": "qlora_training",
+      "inRegistry": false,
+      "verdict": "UNRESOLVED",
+      "note": "Training is not authorized (plan rules). No trainer owner should be named until a training-artifact registry is approved. Checked 2026-12-10: the 2026-12-07 change (0ed0713fafc) CLOSED the routes rather than opening training. Every durable-write/export surface returns 409/503 QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED with writesPerformed:false. The gate is a hard-coded `hasPersistedValidationReceiptOwnerV1() { return false }`, duplicated in the analytics route and rabbitmq-manager-fixed.ts; the missing piece is one immutable validation-receipt reader, which would replace both copies.",
+      "candidates": [
+        {
+          "file": "python/parent_atlas_learning/task_prefill_ace_qlora_packet_v1.py",
+          "export": null,
+          "classification": "EXPERIMENT",
+          "why": "QLoRA packet preparation.",
+          "exists": true,
+          "searchToken": "task_prefill_ace_qlora_packet_v1",
+          "importers": 4,
+          "tests": 1,
+          "lastCommit": "2026-12-02"
+        },
+        {
+          "file": "python/atlas_corpus_lib/atlas_corpus_lib/schema_validator_qlora.py",
+          "export": null,
+          "classification": "EXPERIMENT",
+          "why": "Dataset schema validator.",
+          "exists": true,
+          "searchToken": "schema_validator_qlora",
+          "importers": 3,
+          "tests": 0,
+          "lastCommit": "2026-10-26"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/qlora/generate/+server.ts",
+          "export": "GET",
+          "classification": "COMPATIBILITY",
+          "why": "Legacy evidence->JSONL export; closed 2026-12-07 (always 409, no DB read).",
+          "exists": true,
+          "searchToken": "api/qlora/generate",
+          "importers": 7,
+          "tests": 0,
+          "lastCommit": "2026-12-07"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/admin/qlora/+server.ts",
+          "export": "POST",
+          "classification": "COMPATIBILITY",
+          "why": "Admin status (GET trainingEligible:false); POST always 503, no writes.",
+          "exists": true,
+          "searchToken": "api/admin/qlora",
+          "importers": 11,
+          "tests": 0,
+          "lastCommit": "2026-12-07"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/analytics/qlora-dataset/+server.ts",
+          "export": "POST",
+          "classification": "EXPERIMENT",
+          "why": "Dataset candidate builder; dry-run allowed, durable writes, background distill and JSONL export refused by the receipt gate (spec: qlora-dataset-receipt-gate.route.spec.ts).",
+          "exists": true,
+          "searchToken": "api/analytics/qlora-dataset",
+          "importers": 9,
+          "tests": 2,
+          "lastCommit": "2026-12-06"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/queue/rabbitmq-manager-fixed.ts",
+          "export": "hasPersistedValidationReceiptOwnerV1",
+          "classification": "EXPERIMENT",
+          "why": "qlora.distill consumer; dead-letters jobs while the gate is false. Second copy of the gate constant.",
+          "exists": true,
+          "searchToken": "hasPersistedValidationReceiptOwnerV1",
+          "importers": 2,
+          "tests": 0,
+          "lastCommit": "2026-12-06"
+        }
+      ]
+    },
+    {
+      "stage": "gan_validation",
+      "inRegistry": false,
+      "verdict": "PROPOSED_OWNER",
+      "note": "CLAUDE.md names the GAN audit orchestrator (Postgres -> validate -> Postgres -> Redis invalidate -> NATS). The hooks are advisory and never authorize.",
+      "candidates": [
+        {
+          "file": "packages/atlas-core/src/validation/gan-audit-integration.ts",
+          "export": null,
+          "classification": "CANONICAL_OWNER",
+          "why": "GAN audit orchestrator.",
+          "exists": true,
+          "searchToken": "gan-audit-integration",
+          "importers": 8,
+          "tests": 1,
+          "lastCommit": "2026-09-26"
+        },
+        {
+          "file": "packages/atlas-core/src/validation/gan-deep-audit.ts",
+          "export": null,
+          "classification": "BACKEND",
+          "why": "Deep audit checks.",
+          "exists": true,
+          "searchToken": "gan-deep-audit",
+          "importers": 5,
+          "tests": 1,
+          "lastCommit": "2026-08-23"
+        },
+        {
+          "file": "scripts/atlas/gan-validation-hook.mjs",
+          "export": null,
+          "classification": "ADAPTER",
+          "why": "Advisory report only.",
+          "exists": true,
+          "searchToken": "gan-validation-hook",
+          "importers": 5,
+          "tests": 2,
+          "lastCommit": "2026-12-10"
+        }
+      ]
+    },
+    {
+      "stage": "golden_labels_eval",
+      "inRegistry": false,
+      "verdict": "PROPOSED_OWNER",
+      "note": "One workbench; P7 fixes its queue floor and synthetic-key fallback before it can be promoted.",
+      "candidates": [
+        {
+          "file": "python/atlas_graph_runtime/golden_label_workbench_v1.py",
+          "export": null,
+          "classification": "CANONICAL_OWNER",
+          "why": "Named in the P2 plan; has python/tests/test_golden_label_workbench_v1.py.",
+          "exists": true,
+          "searchToken": "golden_label_workbench_v1",
+          "importers": 3,
+          "tests": 1,
+          "lastCommit": "2026-12-03"
+        },
+        {
+          "file": "scripts/atlas/build-golden-label-proposals-v1.mjs",
+          "export": null,
+          "classification": "ADAPTER",
+          "why": "Builds proposals for review.",
+          "exists": true,
+          "searchToken": "build-golden-label-proposals-v1",
+          "importers": 1,
+          "tests": 0,
+          "lastCommit": "2026-11-24"
+        }
+      ]
+    }
+  ]
+}

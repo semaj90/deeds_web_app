@@ -94,7 +94,7 @@ def apply_reverse_byte_span_swaps(raw_bytes: bytes, ops: List[ByteSpanSwapOp]) -
 
 def main():
     print("[AST UUID Bridge] Testing deterministic UUIDv7 and reverse byte-span splicing...")
-    test_seed = "openspec/changes/parent-atlas-spz-detective-renderer/tasks.md:120:{{SCENE_ID}}"
+    test_seed = "legal/openspec/changes/parent-atlas-spz-detective-renderer/tasks.md:120:{{SCENE_ID}}"
     uuid_val = derive_deterministic_uuidv7(test_seed)
     print(f"Derived UUIDv7: {uuid_val}")
     assert uuid_val.split("-")[2].startswith("7"), "Must be UUID version 7"

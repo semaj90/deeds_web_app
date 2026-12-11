@@ -106,7 +106,7 @@ def run_rehearsal(dry_run_only: bool = False) -> dict:
 
     swaps = swap_data.get("proposedSwaps", [
         {
-            "file": "openspec/changes/parent-atlas-spz-detective-renderer/tasks.md",
+            "file": "legal/openspec/changes/parent-atlas-spz-detective-renderer/tasks.md",
             "placeholder": "{{SCENE_ID}}",
             "derivedUuid": "019307e4-8b2a-7c10-9a11-4056789abcde",
         }

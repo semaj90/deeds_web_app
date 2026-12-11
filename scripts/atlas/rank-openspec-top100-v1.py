@@ -3,7 +3,7 @@
 OpenSpec Crime Scene Reconstruction — Top 100 Quick-Hit Ranker (v1)
 
 Parses all open (`- [ ]`) and partial (`- [~]`) tasks from
-openspec/changes/crime-scene-reconstruction/tasks.md, scores each task on a
+legal/openspec/changes/crime-scene-reconstruction/tasks.md, scores each task on a
 transparent 100-point Quick-Hit Rubric, and writes:
   - docs/reports/crime-scene-top100-quick-hits-v1.md
   - docs/reports/crime-scene-top100-quick-hits-v1.json
@@ -23,7 +23,7 @@ from atlas_compute.topk_paginator import stable_topk
 from atlas_compute.typed_graph_runtime import run_pagerank
 from atlas_graph_runtime.contracts import TypedGraphEdge
 
-TASKS_MD = REPO_ROOT / "openspec/changes/crime-scene-reconstruction/tasks.md"
+TASKS_MD = REPO_ROOT / "legal/openspec/changes/crime-scene-reconstruction/tasks.md"
 ONTO_REC_JSON = REPO_ROOT / "docs/reports/scene-ontology-kmeans-pagerank-v1.json"
 OUT_MD = REPO_ROOT / "docs/reports/crime-scene-top100-quick-hits-v1.md"
 OUT_JSON = REPO_ROOT / "docs/reports/crime-scene-top100-quick-hits-v1.json"
@@ -234,7 +234,7 @@ def main():
 
     payload = {
         "schema": "atlas.openspec-top100-quick-hits.v1",
-        "source": "openspec/changes/crime-scene-reconstruction/tasks.md",
+        "source": "legal/openspec/changes/crime-scene-reconstruction/tasks.md",
         "canonicalAuthority": False,
         "topkSchema": topk_result["schema"],
         "topkOrder": topk_result["order"],
@@ -256,7 +256,7 @@ def main():
     md_lines = [
         "# Crime Scene Reconstruction — Top 100 Quick-Hit Tasks",
         "",
-        f"- **Source**: `openspec/changes/crime-scene-reconstruction/tasks.md`",
+        f"- **Source**: `legal/openspec/changes/crime-scene-reconstruction/tasks.md`",
         f"- **Census**: {counts['total']} total ({counts['done']} Done, {counts['partial']} Partial, {counts['open']} Open)",
         f"- **Ranked Candidates**: {len(candidates)} actionable (`PARTIAL` + `OPEN`) -> Top 100 listed below",
         "",

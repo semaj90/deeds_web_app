@@ -53,7 +53,7 @@ function main() {
 	const prefillTasks = top100.top100.slice(0, 16).map((item, idx) => {
 		const nlp = nlpByTaskId.get(item.taskId);
 		const scopedTaskId = item.scopedTaskId ?? `openspec:crime-scene-reconstruction:${item.taskId}#L${item.line}`;
-		const sourceRef = `openspec/changes/crime-scene-reconstruction/tasks.md#L${item.line}`;
+		const sourceRef = `legal/openspec/changes/crime-scene-reconstruction/tasks.md#L${item.line}`;
 		const chain = createPromptContextChain({
 			chainId: `task_${item.taskId.replace(/[^A-Za-z0-9_-]/g, '_')}_${item.line}`,
 			domain: nlp?.domain ?? 'SCENE_RECONSTRUCTION'
@@ -135,7 +135,7 @@ function main() {
 		canonicalAuthority: false,
 		writesPerformed: false,
 		redisKeyHint: 'ace:packet:openspec-crime-scene-reconstruction-v1',
-		sourceRef: 'openspec/changes/crime-scene-reconstruction/tasks.md',
+		sourceRef: 'legal/openspec/changes/crime-scene-reconstruction/tasks.md',
 		ConceptID: 'openspec:crime-scene-reconstruction',
 		ConfidenceScore: 0.88,
 		ContextBlob: contextBlob,

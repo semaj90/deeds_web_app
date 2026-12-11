@@ -73,4 +73,4 @@ Proposed semantic labels (proposal only; canonical feature_label mutation is hum
 | src/lib/webgpu/gaussian-splat-renderer.ts | webgpu.gaussian-splat-renderer (consumer of /reconstruct/gaussian-splat output) |
 | /glyph/condition (app.py L1195-1296) | image-synthesis.glyph-conditioning (depends on chr97 tile atlas, embeddinggemma) |
 
-Dependents found: `openspec/changes/visual-element-rendering`, `parent-atlas-transport-memory-boundaries`, webgpu gaussian files; code path to :8092 from SvelteKit was not found (api-endpoints.ts :8092 is a different Go service).
+Dependents found: `legal/openspec/changes/visual-element-rendering`, `parent-atlas-transport-memory-boundaries`, webgpu gaussian files; code path to :8092 from SvelteKit was not found (api-endpoints.ts :8092 is a different Go service).

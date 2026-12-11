@@ -3,7 +3,7 @@
  * Antigravity GAN Validation Lifecycle Hook (read-only gate)
  *
  * Enforces the gan-validation skill invariants on edit/write/stop events:
- * - Verifies openspec/changes/crime-scene-reconstruction/tasks.md remains well-formed.
+ * - Verifies legal/openspec/changes/crime-scene-reconstruction/tasks.md remains well-formed.
  * - Flags any [x] DONE task modified without an accompanying spec/test/report/receipt reference.
  * - Inspects docs/reports/task-attempt-receipts-v1.jsonl (when present) for COMPLETED attempt receipts.
  * - Advisory reporting only: never mutates workspace files or promotes status automatically.
@@ -14,7 +14,7 @@ import { resolve } from 'node:path';
 
 const repoRoot = resolve(import.meta.dirname, '..', '..');
 const taskPaths = [
-	resolve(repoRoot, 'openspec/changes/crime-scene-reconstruction/tasks.md'),
+	resolve(repoRoot, 'legal/openspec/changes/crime-scene-reconstruction/tasks.md'),
 	resolve(repoRoot, 'openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md'),
 ];
 const receiptsPath = resolve(repoRoot, 'docs/reports/task-attempt-receipts-v1.jsonl');

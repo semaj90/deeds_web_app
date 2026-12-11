@@ -290,7 +290,7 @@ Paste one block at a time. Each block sets scope, constraints, and the evidence 
 
 **Prompt A: item 8, shared Three.js texture lifecycle**
 ```
-Continue openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 8 (renderer resources released on unmount).
+Continue legal/openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 8 (renderer resources released on unmount).
 Repo: C:\Users\james\Videos\deeds-web-app\sveltekit-frontend. Demo: src/routes/(app)/demos/indexed-palette-check/+page.svelte.
 Current state: after client-side navigation, renderer.info.memory.textures goes 5 -> 1. Browser instrumentation identifies the survivor as `DFG_LUT`, the 16x16 RG16F lookup created by Three.js `getDFGLUT()` and consumed by PBR lighting. It is not the actor map or bone texture. The app disposes its page-owned palette textures, GLB map, bone texture, geometries, BVH and renderer.
 Goal: retain the distinction between page-owned resources and Three.js's shared renderer-internal lookup. Do not dispose the shared LUT through private Three.js APIs from this demo. If lifecycle proof is pursued, open/close the PBR renderer repeatedly and measure whether WebGL contexts/listeners accumulate; otherwise document one renderer-owned lookup as an expected library allocation rather than a page leak.
@@ -300,7 +300,7 @@ Report: owner, page-owned before/after counts, repeated lifecycle findings, and 
 
 **Prompt B: item 9, memory telemetry**
 ```
-Continue openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 9 (packed and decoded CPU/GPU memory measured separately).
+Continue legal/openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 9 (packed and decoded CPU/GPU memory measured separately).
 Existing byte accounting: src/lib/splat/indexed-palette-memory-v1.spec.ts (packed 8,192 B, decoded RGBA 65,536 B, GPU allocation 8,345 B).
 Goal: propose and implement the smallest honest device-memory measurement. WebGL does not expose GPU bytes; state what can and cannot be measured in the browser (renderer.info counts, JS heap via performance.memory where available). Record FPS only with the software-GL caveat.
 Constraints: no service restarts, no live writes. Do not commit.
@@ -309,7 +309,7 @@ Report: what was measured, what cannot be measured, and the new status.
 
 **Prompt C: item 7, evidence and canonical geometry unchanged**
 ```
-Continue openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 7 (no evidence original or canonical scene geometry changed).
+Continue legal/openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 7 (no evidence original or canonical scene geometry changed).
 Goal: a read-only proof that the retro and palette paths do not write to stored evidence or canonical geometry. Start from src/lib/splat/reviewed-motion-display-v1.ts and view-mode-separation-v1.ts.
 Constraints: read-only against PostgreSQL and SeaweedFS. No live writes, no schema changes, no service restarts. If a real case is needed, ask the operator for the case ID and do not pick one yourself. Do not commit.
 Report: the proof method, what was checked, and the status.
@@ -317,7 +317,7 @@ Report: the proof method, what was checked, and the status.
 
 **Prompt D: 15.A4, native-to-Node TypedArray benchmark**
 ```
-Continue openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 15.A4 and the Phase 6 benchmark list.
+Continue legal/openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 15.A4 and the Phase 6 benchmark list.
 Existing native packer: simd-bridge/cpp/indexed_palette_4bpp.h (parity-proven with clang via a scratch harness). TypeScript reference: src/lib/splat/indexed-palette-texture-v1.ts.
 Goal: benchmark pure TypeScript nibble packing against the C++ scalar packer, and measure native-to-Node TypedArray transfer cost. Any external buffer must have deterministic ownership and release. AVX-512 only if runtime detection and benchmarks justify it.
 Constraints: this needs an N-API addon or a child-process path; decide and state the choice before building. Keep harness code in the session scratchpad unless a permanent test is needed. No service restarts, no live writes. Do not commit.
@@ -326,7 +326,7 @@ Report: the path chosen, the numbers, the environment (CPU, Node version), and t
 
 **Prompt E: item 5 remainder, multi-bone posing and render**
 ```
-Continue openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 5 remainder.
+Continue legal/openspec/changes/crime-scene-reconstruction/tasks.md section 15, item 5 remainder.
 Proven: a one-bone posed pick matches three.js's unaccelerated skinned raycast (nearest-to-nearest, 0.0000 m) in the palette-check demo.
 Goal: repeat with a bone that drives many vertices, and check that the rendered pixels change after posing. Keep the nearest-to-nearest comparison.
 Constraints: no service restarts, no live writes. Do not commit.
