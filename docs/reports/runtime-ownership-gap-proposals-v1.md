@@ -2,14 +2,14 @@
 **Status**: PROPOSAL_ONLY | **Registry edited**: no | **Generator**: `scripts/atlas/runtime-ownership-gap-proposals-v1.mjs`
 
 ## TL;DR
-Owner proposals for the 11 pipeline stages missing from `docs/architecture/runtime-ownership-registry.json`: 4 with one clear owner, 1 already covered by an existing capability, 6 needing an operator decision. Adding any of them to the registry is your call.
+Owner proposals for the 11 pipeline stages missing from `docs/architecture/runtime-ownership-registry.json`: 5 with one clear owner, 1 already covered by an existing capability, 5 needing an operator decision. Adding any of them to the registry is your call.
 
 | Stage | Verdict | Proposed owner | Note |
 |---|---|---|---|
 | kmeans_som_clustering | UNRESOLVED | `python/atlas_compute/cluster_softmax.py` | Recommendation: split into kmeans_clustering (one executor: cuVS run_cuvs_soft_kmeans, proposable owner) and som_routing (no owner yet). A 2026-12-10 multiline search for UPDATE ... SET som_* found at least 20 writer scripts under scripts/atlas (search hit its time limit, so the count is a floor), including Qdrant-sourced and heuristic backfills (phase-1b-sync-som-from-qdrant, phase-1b-som-backfill-heuristic). SOM stays routing-only; name a single SOM writer before registering it. |
 | recommendations | PROPOSED_OWNER | `sveltekit-frontend/src/lib/server/atlas/recommendations/contextual-candidate-ranker-v1.ts` | One ranker plus its evidence bundle. Low-rank sampling inside the bundle stays challenger evidence. |
 | fsm_hmm_mapping | UNRESOLVED | `scripts/atlas/runtime-mcp-tool-selector.mjs` | Recommendation: owner = scripts/atlas/runtime-mcp-tool-selector.mjs, loaded at runtime by src/mcp/server.ts and routes/api/acp/tools. Finding: routes/api/tools/search imports selectTool from hmm-tool-selector.ts, so the HMM selector that CLAUDE.md calls CHALLENGER_ONLY (DEFER-VIBRETI-01) is also served by a live route: a second tool-selection path. Decide whether that route is demo-only or must route through the canonical selector. XState machines are UI orchestration, not this stage. |
-| couchdb_storage | UNRESOLVED | - | CouchDB is optional and never the registry (CLAUDE.md storage decision tree). Several modules talk to it directly; no shared client owner. |
+| couchdb_storage | PROPOSED_OWNER | `sveltekit-frontend/src/lib/server/config/couchdb-config.ts` | Recommendation: register couchdb_storage as an optional, non-authoritative store whose owner is the config resolver resolveCouchDbConfigV1 (couchdb-config.ts); CouchDB is never the registry or truth (CLAUDE.md storage decision tree). 2026-12-10 count: 30 non-test files in sveltekit-frontend/src touch CouchDB (COUCHDB_URL, :5984 or the config module) but only 14 import the resolver, so about 16 build their own connection: consolidation candidates. CouchDB 3.3.3 is live on :5984. |
 | openai_facade | PROPOSED_OWNER | `sveltekit-frontend/src/lib/server/ai/openai-facade.ts` | One route and one implementation, documented in CLAUDE.md "OpenAI-Compatible v1 Facade". |
 | materializer | UNRESOLVED | - | Two different jobs that share the export name materializePacket: ace-materializer projects validated packets to Qdrant/Redis mirrors; packet-materializer-pipeline is the Postgres-first truth flow (write, invalidate, emit). Neither has a runtime caller (tests and audit scripts only; audit-dormant-writer-admission-v1.mjs lists the ACP one as dormant). Recommendation: two capabilities (mirror projection vs truth-flow writer); register neither as owner until a caller is admitted. |
 | indexing | UNRESOLVED | `scripts/atlas/build-eg2-index-batch-v1.mts` | EG2 has one writer. EG1 chunk-index writers are frozen legacy (no new Ollama callers). scripts/atlas/audit-semantic-768-writer-ownership-v1.mjs already audits the 768 writers; reuse its output before choosing. |
@@ -21,7 +21,7 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 ## Candidate evidence
 | Stage | File | Class | Token | Exists | Importers | Tests | Last commit |
 |---|---|---|---|---|---|---|---|
-| kmeans_som_clustering | `python/atlas_compute/cluster_softmax.py` (run_cuvs_soft_kmeans) | CANONICAL_OWNER | `run_cuvs_soft_kmeans` | yes | 7 | 1 | 2026-10-03 |
+| kmeans_som_clustering | `python/atlas_compute/cluster_softmax.py` (run_cuvs_soft_kmeans) | CANONICAL_OWNER | `run_cuvs_soft_kmeans` | yes | 6 | 1 | 2026-10-03 |
 | kmeans_som_clustering | `python/atlas_compute/som.py` (SomReceipt) | BACKEND | `SomReceipt` | yes | 2 | 0 | 2026-10-26 |
 | kmeans_som_clustering | `python/atlas_compute/gpu_mini_fabric/atlas_som_lite_v1.py` | EXPERIMENT | `atlas_som_lite_v1` | yes | 2 | 1 | 2026-09-15 |
 | recommendations | `sveltekit-frontend/src/lib/server/atlas/recommendations/contextual-candidate-ranker-v1.ts` (recommendContextualCandidatesV1) | CANONICAL_OWNER | `recommendContextualCandidatesV1` | yes | 2 | 1 | 2026-10-16 |
@@ -30,7 +30,7 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 | fsm_hmm_mapping | `sveltekit-frontend/src/lib/server/retrieval/hmm-tool-selector.ts` | OPTIONAL_CHALLENGER | `hmm-tool-selector` | yes | 5 | 4 | 2026-10-13 |
 | fsm_hmm_mapping | `sveltekit-frontend/src/lib/server/retrieval/mcp-tool-viterbi-bridge-v1.ts` | OPTIONAL_CHALLENGER | `mcp-tool-viterbi-bridge-v1` | yes | 6 | 2 | 2026-09-02 |
 | fsm_hmm_mapping | `scripts/atlas/runtime-mcp-tool-selector.mjs` | CANONICAL_OWNER | `runtime-mcp-tool-selector` | yes | 6 | 1 | 2026-11-01 |
-| couchdb_storage | `sveltekit-frontend/src/lib/server/config/couchdb-config.ts` | ADAPTER | `couchdb-config` | yes | 18 | 2 | 2026-10-24 |
+| couchdb_storage | `sveltekit-frontend/src/lib/server/config/couchdb-config.ts` (resolveCouchDbConfigV1) | CANONICAL_OWNER | `resolveCouchDbConfigV1` | yes | 17 | 3 | 2026-10-24 |
 | couchdb_storage | `sveltekit-frontend/src/lib/server/agents/regen/writers/couchdb-writer.ts` | ADAPTER | `couchdb-writer` | yes | 4 | 1 | 2026-10-28 |
 | couchdb_storage | `sveltekit-frontend/src/lib/server/graph/couchdb-pagerank.ts` | ADAPTER | `couchdb-pagerank` | yes | 7 | 1 | 2026-04-24 |
 | openai_facade | `sveltekit-frontend/src/lib/server/ai/openai-facade.ts` (runChatCompletion) | CANONICAL_OWNER | `runChatCompletion` | yes | 5 | 1 | 2026-10-19 |
@@ -38,7 +38,7 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 | materializer | `sveltekit-frontend/src/lib/server/ace/ace-materializer.ts` (materializePacket) | EXPERIMENT | `ace/ace-materializer` | yes | 5 | 0 | 2026-09-13 |
 | materializer | `sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts` (materializePacket) | EXPERIMENT | `acp/packet-materializer-pipeline` | yes | 7 | 0 | 2026-09-15 |
 | indexing | `scripts/atlas/build-eg2-index-batch-v1.mts` | CANONICAL_OWNER | `build-eg2-index-batch-v1` | yes | 7 | 1 | 2026-12-07 |
-| indexing | `sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts` (POST) | COMPATIBILITY | `api/codebase-index/index-stream` | yes | 9 | 1 | 2026-10-21 |
+| indexing | `sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts` (POST) | COMPATIBILITY | `api/codebase-index/index-stream` | yes | 8 | 1 | 2026-10-21 |
 | indexing | `scripts/atlas/index-full-repo-for-search.mjs` | COMPATIBILITY | `index-full-repo-for-search` | yes | 6 | 3 | 2026-12-09 |
 | indexing | `sveltekit-frontend/scripts/batch-upsert-codeintel.mjs` | COMPATIBILITY | `batch-upsert-codeintel` | yes | 2 | 0 | 2026-04-23 |
 | indexing | `sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts` | COMPATIBILITY | `mirror-qdrant-to-postgres` | yes | 3 | 0 | 2026-08-04 |

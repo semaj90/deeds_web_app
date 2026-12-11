@@ -5,9 +5,9 @@
   "registryEdited": false,
   "registry": "docs/architecture/runtime-ownership-registry.json",
   "verdictCounts": {
-    "PROPOSED_OWNER": 4,
+    "PROPOSED_OWNER": 5,
     "COVERED_BY_EXISTING": 1,
-    "UNRESOLVED": 6
+    "UNRESOLVED": 5
   },
   "stages": [
     {
@@ -23,7 +23,7 @@
           "why": "CLAUDE.md: KMeans executor is cuVS (WSL atlas-rapids-cu13).",
           "exists": true,
           "searchToken": "run_cuvs_soft_kmeans",
-          "importers": 7,
+          "importers": 6,
           "tests": 1,
           "lastCommit": "2026-10-03"
         },
@@ -136,18 +136,18 @@
     {
       "stage": "couchdb_storage",
       "inRegistry": false,
-      "verdict": "UNRESOLVED",
-      "note": "CouchDB is optional and never the registry (CLAUDE.md storage decision tree). Several modules talk to it directly; no shared client owner.",
+      "verdict": "PROPOSED_OWNER",
+      "note": "Recommendation: register couchdb_storage as an optional, non-authoritative store whose owner is the config resolver resolveCouchDbConfigV1 (couchdb-config.ts); CouchDB is never the registry or truth (CLAUDE.md storage decision tree). 2026-12-10 count: 30 non-test files in sveltekit-frontend/src touch CouchDB (COUCHDB_URL, :5984 or the config module) but only 14 import the resolver, so about 16 build their own connection: consolidation candidates. CouchDB 3.3.3 is live on :5984.",
       "candidates": [
         {
           "file": "sveltekit-frontend/src/lib/server/config/couchdb-config.ts",
-          "export": null,
-          "classification": "ADAPTER",
-          "why": "Connection config.",
+          "export": "resolveCouchDbConfigV1",
+          "classification": "CANONICAL_OWNER",
+          "why": "Shared connection config; 14 importers.",
           "exists": true,
-          "searchToken": "couchdb-config",
-          "importers": 18,
-          "tests": 2,
+          "searchToken": "resolveCouchDbConfigV1",
+          "importers": 17,
+          "tests": 3,
           "lastCommit": "2026-10-24"
         },
         {
@@ -258,7 +258,7 @@
           "why": "EG1 chunk-index writer (frozen).",
           "exists": true,
           "searchToken": "api/codebase-index/index-stream",
-          "importers": 9,
+          "importers": 8,
           "tests": 1,
           "lastCommit": "2026-10-21"
         },

@@ -41,10 +41,10 @@ export const STAGES = [
       ['sveltekit-frontend/src/lib/server/retrieval/mcp-tool-viterbi-bridge-v1.ts', null, 'OPTIONAL_CHALLENGER', 'MCP bridge, canonicalAuthority:false.'],
       ['scripts/atlas/runtime-mcp-tool-selector.mjs', null, 'CANONICAL_OWNER', 'Current production query-to-tool selection (Qdrant tool_manifest, registry fallback).'],
     ]],
-  ['couchdb_storage', 'UNRESOLVED',
-    'CouchDB is optional and never the registry (CLAUDE.md storage decision tree). Several modules talk to it directly; no shared client owner.',
+  ['couchdb_storage', 'PROPOSED_OWNER',
+    'Recommendation: register couchdb_storage as an optional, non-authoritative store whose owner is the config resolver resolveCouchDbConfigV1 (couchdb-config.ts); CouchDB is never the registry or truth (CLAUDE.md storage decision tree). 2026-12-10 count: 30 non-test files in sveltekit-frontend/src touch CouchDB (COUCHDB_URL, :5984 or the config module) but only 14 import the resolver, so about 16 build their own connection: consolidation candidates. CouchDB 3.3.3 is live on :5984.',
     [
-      ['sveltekit-frontend/src/lib/server/config/couchdb-config.ts', null, 'ADAPTER', 'Connection config.'],
+      ['sveltekit-frontend/src/lib/server/config/couchdb-config.ts', 'resolveCouchDbConfigV1', 'CANONICAL_OWNER', 'Shared connection config; 14 importers.'],
       ['sveltekit-frontend/src/lib/server/agents/regen/writers/couchdb-writer.ts', null, 'ADAPTER', 'Card writer.'],
       ['sveltekit-frontend/src/lib/server/graph/couchdb-pagerank.ts', null, 'ADAPTER', 'PageRank over CouchDB; the canonical PageRank owner is graph_analysis.'],
     ]],
