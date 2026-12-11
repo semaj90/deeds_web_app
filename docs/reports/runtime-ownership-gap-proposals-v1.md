@@ -14,14 +14,14 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 | materializer | UNRESOLVED | - | Two different jobs that share the export name materializePacket: ace-materializer projects validated packets to Qdrant/Redis mirrors; packet-materializer-pipeline is the Postgres-first truth flow (write, invalidate, emit). Neither has a runtime caller (tests and audit scripts only; audit-dormant-writer-admission-v1.mjs lists the ACP one as dormant). Recommendation: two capabilities (mirror projection vs truth-flow writer); register neither as owner until a caller is admitted. |
 | indexing | UNRESOLVED | `scripts/atlas/build-eg2-index-batch-v1.mts` | EG2 has one writer. EG1 chunk-index writers are frozen legacy (no new Ollama callers). scripts/atlas/audit-semantic-768-writer-ownership-v1.mjs already audits the 768 writers; reuse its output before choosing. |
 | concat_synthesis | COVERED_BY_EXISTING | `sveltekit-frontend/src/lib/server/features/ai/ace/context-assembler.ts` | Concatenation is ace_context_assembler (context-assembler.ts); answer synthesis is the facade calling llama-server :8090. Finding: a second exported assembleACEContext exists in wiki/encyclopedia.ts with a different signature. |
-| qlora_training | UNRESOLVED | - | Training is not authorized (plan rules). Only packet/schema preparation exists; no trainer owner should be named until a training-artifact registry is approved. |
+| qlora_training | UNRESOLVED | - | Training is not authorized (plan rules). No trainer owner should be named until a training-artifact registry is approved. Checked 2026-12-10: the 2026-12-07 change (0ed0713fafc) CLOSED the routes rather than opening training. Every durable-write/export surface returns 409/503 QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED with writesPerformed:false. The gate is a hard-coded `hasPersistedValidationReceiptOwnerV1() { return false }`, duplicated in the analytics route and rabbitmq-manager-fixed.ts; the missing piece is one immutable validation-receipt reader, which would replace both copies. |
 | gan_validation | PROPOSED_OWNER | `packages/atlas-core/src/validation/gan-audit-integration.ts` | CLAUDE.md names the GAN audit orchestrator (Postgres -> validate -> Postgres -> Redis invalidate -> NATS). The hooks are advisory and never authorize. |
 | golden_labels_eval | PROPOSED_OWNER | `python/atlas_graph_runtime/golden_label_workbench_v1.py` | One workbench; P7 fixes its queue floor and synthetic-key fallback before it can be promoted. |
 
 ## Candidate evidence
 | Stage | File | Class | Token | Exists | Importers | Tests | Last commit |
 |---|---|---|---|---|---|---|---|
-| kmeans_som_clustering | `python/atlas_compute/cluster_softmax.py` (run_cuvs_soft_kmeans) | CANONICAL_OWNER | `run_cuvs_soft_kmeans` | yes | 6 | 1 | 2026-10-03 |
+| kmeans_som_clustering | `python/atlas_compute/cluster_softmax.py` (run_cuvs_soft_kmeans) | CANONICAL_OWNER | `run_cuvs_soft_kmeans` | yes | 7 | 1 | 2026-10-03 |
 | kmeans_som_clustering | `python/atlas_compute/som.py` (SomReceipt) | BACKEND | `SomReceipt` | yes | 2 | 0 | 2026-10-26 |
 | kmeans_som_clustering | `python/atlas_compute/gpu_mini_fabric/atlas_som_lite_v1.py` | EXPERIMENT | `atlas_som_lite_v1` | yes | 2 | 1 | 2026-09-15 |
 | recommendations | `sveltekit-frontend/src/lib/server/atlas/recommendations/contextual-candidate-ranker-v1.ts` (recommendContextualCandidatesV1) | CANONICAL_OWNER | `recommendContextualCandidatesV1` | yes | 2 | 1 | 2026-10-16 |
@@ -38,7 +38,7 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 | materializer | `sveltekit-frontend/src/lib/server/ace/ace-materializer.ts` (materializePacket) | EXPERIMENT | `ace/ace-materializer` | yes | 5 | 0 | 2026-09-13 |
 | materializer | `sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts` (materializePacket) | EXPERIMENT | `acp/packet-materializer-pipeline` | yes | 7 | 0 | 2026-09-15 |
 | indexing | `scripts/atlas/build-eg2-index-batch-v1.mts` | CANONICAL_OWNER | `build-eg2-index-batch-v1` | yes | 7 | 1 | 2026-12-07 |
-| indexing | `sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts` (POST) | COMPATIBILITY | `api/codebase-index/index-stream` | yes | 8 | 1 | 2026-10-21 |
+| indexing | `sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts` (POST) | COMPATIBILITY | `api/codebase-index/index-stream` | yes | 9 | 1 | 2026-10-21 |
 | indexing | `scripts/atlas/index-full-repo-for-search.mjs` | COMPATIBILITY | `index-full-repo-for-search` | yes | 6 | 3 | 2026-12-09 |
 | indexing | `sveltekit-frontend/scripts/batch-upsert-codeintel.mjs` | COMPATIBILITY | `batch-upsert-codeintel` | yes | 2 | 0 | 2026-04-23 |
 | indexing | `sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts` | COMPATIBILITY | `mirror-qdrant-to-postgres` | yes | 3 | 0 | 2026-08-04 |
@@ -46,7 +46,10 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 | concat_synthesis | `sveltekit-frontend/src/lib/server/wiki/encyclopedia.ts` (assembleACEContext) | COMPATIBILITY | `wiki/encyclopedia` | yes | 3 | 0 | 2026-05-12 |
 | qlora_training | `python/parent_atlas_learning/task_prefill_ace_qlora_packet_v1.py` | EXPERIMENT | `task_prefill_ace_qlora_packet_v1` | yes | 4 | 1 | 2026-12-02 |
 | qlora_training | `python/atlas_corpus_lib/atlas_corpus_lib/schema_validator_qlora.py` | EXPERIMENT | `schema_validator_qlora` | yes | 3 | 0 | 2026-10-26 |
-| qlora_training | `sveltekit-frontend/src/routes/api/qlora/generate/+server.ts` (POST) | EXPERIMENT | `api/qlora/generate` | yes | 4 | 0 | 2026-12-07 |
+| qlora_training | `sveltekit-frontend/src/routes/api/qlora/generate/+server.ts` (GET) | COMPATIBILITY | `api/qlora/generate` | yes | 4 | 0 | 2026-12-07 |
+| qlora_training | `sveltekit-frontend/src/routes/api/admin/qlora/+server.ts` (POST) | COMPATIBILITY | `api/admin/qlora` | yes | 7 | 0 | 2026-12-07 |
+| qlora_training | `sveltekit-frontend/src/routes/api/analytics/qlora-dataset/+server.ts` (POST) | EXPERIMENT | `api/analytics/qlora-dataset` | yes | 5 | 2 | 2026-12-06 |
+| qlora_training | `sveltekit-frontend/src/lib/server/queue/rabbitmq-manager-fixed.ts` (hasPersistedValidationReceiptOwnerV1) | EXPERIMENT | `hasPersistedValidationReceiptOwnerV1` | yes | 2 | 0 | 2026-12-06 |
 | gan_validation | `packages/atlas-core/src/validation/gan-audit-integration.ts` | CANONICAL_OWNER | `gan-audit-integration` | yes | 8 | 1 | 2026-09-26 |
 | gan_validation | `packages/atlas-core/src/validation/gan-deep-audit.ts` | BACKEND | `gan-deep-audit` | yes | 5 | 1 | 2026-08-23 |
 | gan_validation | `scripts/atlas/gan-validation-hook.mjs` | ADAPTER | `gan-validation-hook` | yes | 5 | 2 | 2026-12-10 |

@@ -23,7 +23,7 @@
           "why": "CLAUDE.md: KMeans executor is cuVS (WSL atlas-rapids-cu13).",
           "exists": true,
           "searchToken": "run_cuvs_soft_kmeans",
-          "importers": 6,
+          "importers": 7,
           "tests": 1,
           "lastCommit": "2026-10-03"
         },
@@ -258,7 +258,7 @@
           "why": "EG1 chunk-index writer (frozen).",
           "exists": true,
           "searchToken": "api/codebase-index/index-stream",
-          "importers": 8,
+          "importers": 9,
           "tests": 1,
           "lastCommit": "2026-10-21"
         },
@@ -331,7 +331,7 @@
       "stage": "qlora_training",
       "inRegistry": false,
       "verdict": "UNRESOLVED",
-      "note": "Training is not authorized (plan rules). Only packet/schema preparation exists; no trainer owner should be named until a training-artifact registry is approved.",
+      "note": "Training is not authorized (plan rules). No trainer owner should be named until a training-artifact registry is approved. Checked 2026-12-10: the 2026-12-07 change (0ed0713fafc) CLOSED the routes rather than opening training. Every durable-write/export surface returns 409/503 QLORA_PERSISTED_VALIDATION_RECEIPT_REQUIRED with writesPerformed:false. The gate is a hard-coded `hasPersistedValidationReceiptOwnerV1() { return false }`, duplicated in the analytics route and rabbitmq-manager-fixed.ts; the missing piece is one immutable validation-receipt reader, which would replace both copies.",
       "candidates": [
         {
           "file": "python/parent_atlas_learning/task_prefill_ace_qlora_packet_v1.py",
@@ -357,14 +357,47 @@
         },
         {
           "file": "sveltekit-frontend/src/routes/api/qlora/generate/+server.ts",
-          "export": "POST",
-          "classification": "EXPERIMENT",
-          "why": "Generation route.",
+          "export": "GET",
+          "classification": "COMPATIBILITY",
+          "why": "Legacy evidence->JSONL export; closed 2026-12-07 (always 409, no DB read).",
           "exists": true,
           "searchToken": "api/qlora/generate",
           "importers": 4,
           "tests": 0,
           "lastCommit": "2026-12-07"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/admin/qlora/+server.ts",
+          "export": "POST",
+          "classification": "COMPATIBILITY",
+          "why": "Admin status (GET trainingEligible:false); POST always 503, no writes.",
+          "exists": true,
+          "searchToken": "api/admin/qlora",
+          "importers": 7,
+          "tests": 0,
+          "lastCommit": "2026-12-07"
+        },
+        {
+          "file": "sveltekit-frontend/src/routes/api/analytics/qlora-dataset/+server.ts",
+          "export": "POST",
+          "classification": "EXPERIMENT",
+          "why": "Dataset candidate builder; dry-run allowed, durable writes, background distill and JSONL export refused by the receipt gate (spec: qlora-dataset-receipt-gate.route.spec.ts).",
+          "exists": true,
+          "searchToken": "api/analytics/qlora-dataset",
+          "importers": 5,
+          "tests": 2,
+          "lastCommit": "2026-12-06"
+        },
+        {
+          "file": "sveltekit-frontend/src/lib/server/queue/rabbitmq-manager-fixed.ts",
+          "export": "hasPersistedValidationReceiptOwnerV1",
+          "classification": "EXPERIMENT",
+          "why": "qlora.distill consumer; dead-letters jobs while the gate is false. Second copy of the gate constant.",
+          "exists": true,
+          "searchToken": "hasPersistedValidationReceiptOwnerV1",
+          "importers": 2,
+          "tests": 0,
+          "lastCommit": "2026-12-06"
         }
       ]
     },
