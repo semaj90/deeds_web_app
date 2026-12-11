@@ -185,3 +185,33 @@ Evidence: `node scripts/atlas/build-master-toc.mjs` is deterministic for fixed i
 - [ ] **DOC-GOV-TOC-SNAPSHOT-01** Optional: pin the generator's inputs to a git revision (`git ls-files` + `git show`) when a deterministic receipt is required, instead of reading the live working tree. Defer until DOC-GOV-TOC-CHECK-01 shows whether drift is the only cause.
 - [ ] **DOC-GOV-TOC-CLAUDE-SYNC-01** Keep the "Revision definitions" table in `scripts/atlas/build-master-toc.mjs` identical in wording to the `sourceRevision and workspaceRevision` sections in `codex.md` and `CLAUDE.md`. Add a check so future edits to either side are caught.
 - [ ] **DOC-GOV-DISK-GUARD-01** Before any build that writes the 9.9 MB registry, check free space on the repo drive and refuse below a set threshold. Disk exhaustion at 0.1 GB free was the reason the earlier reproduction copy never completed.
+
+## Doc-knowledge consolidation P0-P2 follow-ups (2026-12-10)
+
+Derived from the committed reports; status here is open work, not proof. Reports: `docs/reports/document-use-need-overlay-v1.md` (P0), `docs/reports/eg2-legacy-doc-reconciliation-v1.md` (P1), `docs/reports/runtime-ownership-gap-proposals-v1.md` (P2), `docs/reports/eg2-qdrant-projection-parity-20261210.json`.
+
+Done this session (commits 19d6359e801..d7d600375f2):
+- [x] **DOC-KC-P0** Use/need + 23-stage overlay, 5/5 tests (`ed3d18898b5`).
+- [x] **DOC-KC-P1** 25 EG1-era docs: 184 items mapped to 7 statuses, 0 unclassified (`5e5172a3328`).
+- [x] **DOC-KC-EG2-PARITY** EG2 Postgres -> Qdrant `atlas_codebase_eg2_mrl_v1`: 135,287/135,287 rows matched by chunk_id, revision and hashes; vector sample min cosine 0.99999999 (`583e546f209`).
+- [x] **DOC-KC-REGISTRY-CONSTRAINTS** `atlas_representations` constraints + immutability trigger: 11/11 cases in a ROLLBACK-only rehearsal (`c9c3d187da0`).
+- [x] **DOC-KC-Q8-REGISTRY** `embeddinggemma2-q8-challenger` registered 2026-12-11 03:48 UTC with operator approval (rows 9 -> 10, CANDIDATE/UNVERIFIED, prompt/tokenizer `unknown`). Undo: delete that one row (no FK references yet).
+
+Open, owned elsewhere (do not duplicate):
+- [ ] **DOC-KC-EG2-RECALL** Cutover gate 3 (tie-aware recall@10 >= 0.984) and gate 5 (canonical column migration/alias). Owner: `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`. Blocked: EG2 covers 135,287 of 284,905 chunks; filling it needs the operator-owned source-binding admission.
+- [ ] **DOC-KC-Q8-PARITY** The q8 challenger rows have no `input_sha256` and an unrecorded prompt template: re-embed a sample with the current recipe and compare to the RTX lane before citing them. Owner: the EG2 change.
+
+Open, P2 operator decisions (registry edits stay operator-only; `audit-runtime-ownership.mjs` must still pass after each):
+- [ ] **DOC-KC-P2-REGISTER** Register the 5 proposed owners: recommendations, openai_facade, gan_validation, golden_labels_eval (after P7), couchdb_storage (config resolver, non-authoritative).
+- [ ] **DOC-KC-P2-SPLIT-CLUSTERING** Split `kmeans_clustering` (owner: cuVS `run_cuvs_soft_kmeans`) from `som_routing` (20+ writer scripts; pick one writer first).
+- [ ] **DOC-KC-P2-TOOL-SEARCH-ROUTE** Decide whether `routes/api/tools/search` (imports the challenger-only `hmm-tool-selector`) is demo-only or must route through `scripts/atlas/runtime-mcp-tool-selector.mjs`.
+- [ ] **DOC-KC-P2-MATERIALIZERS** Two dormant capabilities sharing the export name `materializePacket` (mirror projection vs truth flow). No owner until a caller is admitted; consider renaming one export.
+- [ ] **DOC-KC-P2-ENCYCLOPEDIA-RENAME** Rename `assembleACEContext` in `wiki/encyclopedia.ts` (one caller: `routes/api/wiki/encyclopedia`) so it no longer shadows the canonical assembler's name.
+- [ ] **DOC-KC-P2-COUCHDB-BYPASS** About 16 of 30 CouchDB touchpoints build their own connection instead of `resolveCouchDbConfigV1`: list and migrate.
+- [ ] **DOC-KC-P2-INDEXING** Not yet analyzed: reuse `scripts/atlas/audit-semantic-768-writer-ownership-v1.mjs`; EG2 writer is `build-eg2-index-batch-v1.mts`; `mirror-qdrant-to-postgres.ts` writes Postgres from Qdrant (reverse of the truth direction) and needs review.
+- [ ] **DOC-KC-P2-QLORA** Not yet analyzed: only data preparation exists; `routes/api/qlora/generate` changed 2026-12-07 although training is not authorized. No trainer owner until a training-artifact registry is approved.
+
+Next phases (plan in the claude-mem list `doc-knowledge-consolidation`):
+- [ ] **DOC-KC-P3..P5** Multi-pass doc classification, feature tree/task graph, numerical matrices (quantization challengers such as Hadamard rotation / Lloyd-Max levels stay P5 challengers).
+- [ ] **DOC-KC-P6..P8** Retrieval integration, golden-label workbench fixes (queue floor 15 vs 30 per class; remove synthetic key fallback), read-only QLoRA lineage census.
+- [ ] **DOC-KC-P9..P12** Adaptive learning, GAN cases, family-by-family consolidation (AST -> search -> ranking), end-to-end acceptance.
