@@ -21,7 +21,7 @@ export const VERDICTS = ['PROPOSED_OWNER', 'COVERED_BY_EXISTING', 'UNRESOLVED'];
 /** [stage, verdict, note, candidates: [path, export|null, proposedClassification, why, searchToken?]] (token overrides a shared export name) */
 export const STAGES = [
   ['kmeans_som_clustering', 'UNRESOLVED',
-    'KMeans has one executor (cuVS). SOM has several writers (CLAUDE.md: 5 SOM writers found by SQL search). Split into two capabilities before naming owners; SOM stays routing-only.',
+    'Recommendation: split into kmeans_clustering (one executor: cuVS run_cuvs_soft_kmeans, proposable owner) and som_routing (no owner yet). A 2026-12-10 multiline search for UPDATE ... SET som_* found at least 20 writer scripts under scripts/atlas (search hit its time limit, so the count is a floor), including Qdrant-sourced and heuristic backfills (phase-1b-sync-som-from-qdrant, phase-1b-som-backfill-heuristic). SOM stays routing-only; name a single SOM writer before registering it.',
     [
       ['python/atlas_compute/cluster_softmax.py', 'run_cuvs_soft_kmeans', 'CANONICAL_OWNER', 'CLAUDE.md: KMeans executor is cuVS (WSL atlas-rapids-cu13).'],
       ['python/atlas_compute/som.py', 'SomReceipt', 'BACKEND', 'SOM lattice with receipts and checksums.'],

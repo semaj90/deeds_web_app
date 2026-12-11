@@ -14,7 +14,7 @@
       "stage": "kmeans_som_clustering",
       "inRegistry": false,
       "verdict": "UNRESOLVED",
-      "note": "KMeans has one executor (cuVS). SOM has several writers (CLAUDE.md: 5 SOM writers found by SQL search). Split into two capabilities before naming owners; SOM stays routing-only.",
+      "note": "Recommendation: split into kmeans_clustering (one executor: cuVS run_cuvs_soft_kmeans, proposable owner) and som_routing (no owner yet). A 2026-12-10 multiline search for UPDATE ... SET som_* found at least 20 writer scripts under scripts/atlas (search hit its time limit, so the count is a floor), including Qdrant-sourced and heuristic backfills (phase-1b-sync-som-from-qdrant, phase-1b-som-backfill-heuristic). SOM stays routing-only; name a single SOM writer before registering it.",
       "candidates": [
         {
           "file": "python/atlas_compute/cluster_softmax.py",

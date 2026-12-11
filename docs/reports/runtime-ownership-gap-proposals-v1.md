@@ -6,7 +6,7 @@ Owner proposals for the 11 pipeline stages missing from `docs/architecture/runti
 
 | Stage | Verdict | Proposed owner | Note |
 |---|---|---|---|
-| kmeans_som_clustering | UNRESOLVED | `python/atlas_compute/cluster_softmax.py` | KMeans has one executor (cuVS). SOM has several writers (CLAUDE.md: 5 SOM writers found by SQL search). Split into two capabilities before naming owners; SOM stays routing-only. |
+| kmeans_som_clustering | UNRESOLVED | `python/atlas_compute/cluster_softmax.py` | Recommendation: split into kmeans_clustering (one executor: cuVS run_cuvs_soft_kmeans, proposable owner) and som_routing (no owner yet). A 2026-12-10 multiline search for UPDATE ... SET som_* found at least 20 writer scripts under scripts/atlas (search hit its time limit, so the count is a floor), including Qdrant-sourced and heuristic backfills (phase-1b-sync-som-from-qdrant, phase-1b-som-backfill-heuristic). SOM stays routing-only; name a single SOM writer before registering it. |
 | recommendations | PROPOSED_OWNER | `sveltekit-frontend/src/lib/server/atlas/recommendations/contextual-candidate-ranker-v1.ts` | One ranker plus its evidence bundle. Low-rank sampling inside the bundle stays challenger evidence. |
 | fsm_hmm_mapping | UNRESOLVED | `scripts/atlas/runtime-mcp-tool-selector.mjs` | Viterbi/HMM tool selection is CHALLENGER_ONLY (CLAUDE.md, DEFER-VIBRETI-01). Production tool selection is a different file. XState machines under src/lib/machines are UI orchestration, not this stage. |
 | couchdb_storage | UNRESOLVED | - | CouchDB is optional and never the registry (CLAUDE.md storage decision tree). Several modules talk to it directly; no shared client owner. |
