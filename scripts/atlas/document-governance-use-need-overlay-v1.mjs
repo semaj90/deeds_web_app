@@ -15,60 +15,17 @@ const outDir = outArg ? outArg.slice(10) : 'docs/reports';
 const STALE_DAYS = Number(process.env.DOC_STALE_DAYS ?? 60);
 const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 30 });
 
-const EXCLUDED = /^(\.archive|docs\/archive|deeds_labs)\//;
-const isReceiptPath = (p) => /(^|\/)(reports|docs\/reports|\.tmp)\//.test(p) || /^docs\/(audit|audits)\//.test(p);
-const isOpenspec = (p) => /(^|\/)openspec\//.test(p);
-const isTaskLedger = (p) => isOpenspec(p) && p.endsWith('/tasks.md');
-const isInstruction = (p) =>
-  /(^|\/)(CLAUDE|AGENTS|claude|codex|GEMINI)\.md$/.test(p) || /^\.(claude|opencode|codex|agents)\//.test(p) || /SKILL\.md$/.test(p);
-// Generated retrieval cards and vendored doc corpora are consumed by folder/glob, not by filename reference.
-const isGeneratedOrCorpus = (p) =>
-  /(^|\/)LLMS\.md$/.test(p) || /^\.okf\/docs\//.test(p) || /^docs\/\.okf\//.test(p) ||
-  /(^|\/)obsidian-vault\//.test(p) || /^data\/external-docs\//.test(p);
-const isCode = (p) => /\.(m?[jt]s|mts|cts|svelte|py|go|ps1|sh|bat|ya?ml|toml)$/.test(p) || /(^|\/)package\.json$/.test(p) || /^\.vscode\//.test(p);
+import {
+  EXCLUDED, isReceiptPath, isOpenspec, isInstruction, isGeneratedOrCorpus,
+  runReferenceGrep, makeResolver, referenceBucket,
+} from './lib/document-use-need-overlay-core-v1.mjs';
 
 const docs = git(['ls-files', '*.md']).split('\n').filter((p) => p && !EXCLUDED.test(p));
-const docSet = new Set(docs);
-const byBase = new Map();
-for (const d of docs) {
-  const b = path.posix.basename(d);
-  if (!byBase.has(b)) byBase.set(b, []);
-  byBase.get(b).push(d);
-}
 
-// Suffix index: every trailing path (>=2 segments) of every doc.
-const bySuffix = new Map();
-for (const d of docs) {
-  const parts = d.split('/');
-  for (let i = 1; i < parts.length - 1; i++) {
-    const suf = parts.slice(i).join('/');
-    if (!bySuffix.has(suf)) bySuffix.set(suf, []);
-    bySuffix.get(suf).push(d);
-  }
-}
-
-// One pass: every .md-looking token in every tracked text file.
-let grepOut = '';
-try {
-  // Receipt formats are excluded: they are not live use, and including them overflows the buffer (~4M lines).
-  grepOut = git(['grep', '-I', '-oE', '[A-Za-z0-9_.@/-]+\\.md', '--', '.', ':!.archive', ':!docs/archive',
-    ':!*.json', ':!*.ndjson', ':!*.jsonl', ':!*.html', ':!*.csv', ':!docs/reports', ':!reports']);
-} catch (e) {
-  if (e.status !== 1) throw e; // 1 = no matches; anything else (e.g. ENOBUFS) must fail loudly
-  grepOut = '';
-}
-if (!grepOut) throw new Error('reference grep returned nothing; refusing to classify everything as unreferenced');
+// One pass: every .md-looking token in every tracked non-receipt text file.
+const grepOut = runReferenceGrep(git);
 const inbound = new Map(docs.map((d) => [d, { taskLedgers: new Set(), instructions: new Set(), code: new Set(), docs: new Set(), receipts: new Set(), ambiguous: 0 }]));
-const resolve = (tok, from) => {
-  const t = tok.replace(/^\.?\//, '');
-  if (t.includes('/')) {
-    if (docSet.has(t)) return [t];
-    const rel = path.posix.normalize(path.posix.join(path.posix.dirname(from), t));
-    if (docSet.has(rel)) return [rel];
-    return bySuffix.get(t) ?? [];
-  }
-  return byBase.get(t) ?? [];
-};
+const resolve = makeResolver(docs);
 const tokenCache = new Map();
 for (const line of grepOut.split('\n')) {
   const i = line.indexOf(':');
@@ -82,11 +39,7 @@ for (const line of grepOut.split('\n')) {
     if (target === from) continue;
     const rec = inbound.get(target);
     if (hits.length > 1) { rec.ambiguous++; continue; }
-    if (isTaskLedger(from)) rec.taskLedgers.add(from);
-    else if (isInstruction(from)) rec.instructions.add(from);
-    else if (isReceiptPath(from) || /\.(json|ndjson|jsonl|html|csv)$/.test(from)) rec.receipts.add(from);
-    else if (isCode(from)) rec.code.add(from);
-    else rec.docs.add(from);
+    rec[referenceBucket(from)].add(from);
   }
 }
 
@@ -163,7 +116,8 @@ const STAGES = [
   ['context_assembler', ['ace_context_assembler'], /context[- ]assembl|ContextManifest|PromptPlan|ace context|assembleACEContext/gi],
   ['validator', ['ace_packet_validator', 'packet_envelope_validation', 'atlas_envelope_validation'], /validator|envelope validation|fail[- ]closed|readback|\bzod\b/gi],
   ['indexing', [], /\bindex(ing|er)\b|backfill|ingest(ion)?\b|projection/gi],
-  ['concat_synthesis', ['n_ary_relationship_synthesis'], /synthesis|concatenat|grounded answer|citation readback|llama-server|:8090/gi],
+  // n_ary_relationship_synthesis is KAG hyperedge relationship synthesis, not answer synthesis: no registered owner.
+  ['concat_synthesis', [], /synthesis|concatenat|grounded answer|citation readback|llama-server|:8090/gi],
   ['topk_ranking_fusion', ['rrf_fusion'], /top-?k\b|\brrf\b|reciprocal rank|fusion|SearchRuntime|recall@/gi],
   ['qlora_training', [], /qlora|\blora\b|\bsft\b|fine-?tun|unsloth|\bdpo\b|\bgrpo\b|gepa/gi],
   ['gan_validation', [], /\bgan\b|adversarial|ganValidated|gan-audit/gi],

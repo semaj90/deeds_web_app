@@ -1,18 +1,18 @@
 # Document use/need overlay v1
-**Generated**: 2026-12-11T02:59:46.896Z | **Writes**: none | **Base registry**: docs/reports/document-governance-registry-v2.json (8120 records, DETERMINISTIC)
+**Generated**: 2026-12-11T03:16:59.545Z | **Writes**: none | **Base registry**: docs/reports/document-governance-registry-v2.json (8120 records, DETERMINISTIC)
 
 ## TL;DR
-10089 tracked .md files (archives excluded). INSTRUCTION 138, GENERATED_OR_CORPUS 5285, OPENSPEC_ARTIFACT 780, ACTIVE_REFERENCED 302, DOC_LINKED_ONLY 1734, RECEIPT 1287, RECEIPT_CITED_ONLY 0, UNREFERENCED_RECENT 46, UNREFERENCED_STALE 517. 83 exact-duplicate groups, 26 name-stem groups (>2 files). 754 doc→OpenSpec citation tuples (PROPOSAL_ONLY). Nothing is archived by this report.
+10085 tracked .md files (archives excluded). INSTRUCTION 138, GENERATED_OR_CORPUS 5285, OPENSPEC_ARTIFACT 780, ACTIVE_REFERENCED 324, DOC_LINKED_ONLY 1710, RECEIPT 1288, RECEIPT_CITED_ONLY 0, UNREFERENCED_RECENT 46, UNREFERENCED_STALE 514. 82 exact-duplicate groups, 26 name-stem groups (>2 files). 755 doc→OpenSpec citation tuples (PROPOSAL_ONLY). Nothing is archived by this report.
 
 ## By top folder
 | Folder | Total | INSTRUCTION | GENERATED_OR_CORPUS | OPENSPEC_ARTIFACT | ACTIVE_REFERENCED | DOC_LINKED_ONLY | RECEIPT | RECEIPT_CITED_ONLY | UNREFERENCED_RECENT | UNREFERENCED_STALE |
 |---|---|---|---|---|---|---|---|---|---|---|
-| sveltekit-frontend | 5483 | 12 | 4557 | 145 | 84 | 292 | 110 | 0 | 9 | 274 |
-| docs | 2468 | 0 | 338 | 6 | 129 | 772 | 1143 | 0 | 16 | 64 |
+| sveltekit-frontend | 5482 | 12 | 4557 | 145 | 87 | 289 | 110 | 0 | 9 | 273 |
+| docs | 2468 | 0 | 338 | 6 | 149 | 753 | 1144 | 0 | 16 | 62 |
 | openspec | 575 | 0 | 0 | 575 | 0 | 0 | 0 | 0 | 0 | 0 |
-| (root) | 387 | 3 | 1 | 0 | 15 | 341 | 0 | 0 | 4 | 23 |
+| (root) | 387 | 3 | 1 | 0 | 14 | 342 | 0 | 0 | 4 | 23 |
 | .okf | 352 | 0 | 332 | 0 | 9 | 3 | 0 | 0 | 5 | 3 |
-| next_steps | 217 | 0 | 1 | 0 | 24 | 192 | 0 | 0 | 0 | 0 |
+| next_steps | 214 | 0 | 1 | 0 | 24 | 189 | 0 | 0 | 0 | 0 |
 | scripts | 95 | 0 | 14 | 0 | 8 | 64 | 3 | 0 | 1 | 5 |
 | memory | 76 | 0 | 0 | 0 | 15 | 26 | 1 | 0 | 0 | 34 |
 | .claude | 63 | 63 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -113,11 +113,11 @@
 ## Pipeline stages (primary stage per doc; canonical = cited by OpenSpec/instructions/code)
 | Stage | Registry owner | Docs | Keep | Merge/archive review | Top OpenSpec change | Canonical candidate |
 |---|---|---|---|---|---|---|
-| eg2_chunking_embedding | semantic_768 | 100 | 32 | 23 | `parent-atlas-openspec-task-triage-pipeline` | `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md` |
+| eg2_chunking_embedding | semantic_768 | 107 | 54 | 7 | `parent-atlas-onnx-webgpu-embedding-promotion` | `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md` |
 | ast_grep_extraction | ast_structural_extraction, structural_extraction, symbol_identity | 92 | 24 | 16 | `parent-atlas-ontology-kernel` | `openspec/changes/parent-atlas-nlp-sidecar-feature-compiler/tasks.md` |
 | keyword_lexical_search | lexical_exact | 92 | 24 | 39 | `parent-atlas-gpu-graph-vector-substrate` | `.okf/architecture/parent-atlas-ingestion-agent-integrations-glossary-v1.md` |
-| semantic_index_search | semantic_768 | 867 | 122 | 442 | `parent-atlas-ace-rlm-bitfrost-integration` | `openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md` |
-| kmeans_som_clustering | **none (gap)** | 1864 | 75 | 281 | `legal-corpus-california-codes` | `sveltekit-frontend/openspec/changes/parent-atlas-gpu-compute-lanes-consolidation/tasks.md` |
+| semantic_index_search | semantic_768 | 858 | 123 | 433 | `parent-atlas-ace-rlm-bitfrost-integration` | `openspec/changes/parent-atlas-neural-prefill-encoder/tasks.md` |
+| kmeans_som_clustering | **none (gap)** | 1864 | 74 | 282 | `legal-corpus-california-codes` | `sveltekit-frontend/openspec/changes/parent-atlas-gpu-compute-lanes-consolidation/tasks.md` |
 | graph_analysis_passes | graph_analysis | 709 | 142 | 229 | `parent-atlas-retrieval-lineage-dag-convergence` | `openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md` |
 | recommendations | **none (gap)** | 180 | 53 | 54 | `parent-atlas-transport-memory-boundaries` | `packages/parent-atlas/INTEGRATION-GUIDE.md` |
 | mlp_learned_ranking | rerank | 121 | 34 | 56 | `parent-atlas-ace-rlm-bitfrost-integration` | `openspec/changes/parent-atlas-best-fit-score-fabric/tasks.md` |
@@ -125,13 +125,13 @@
 | token_feature_matrix | random_fourier_features | 48 | 16 | 25 | `parent-atlas-workboard-feature-utility-fabric` | `models/nested-semantic-autoencoder/README.md` |
 | rtx_gpu_acceleration | tensorrt_rtx_decoder_challenger, cutile_kernel_challenger | 713 | 157 | 302 | `parent-atlas-ace-rlm-bitfrost-integration` | `openspec/changes/parent-atlas-tensor-residency-integration/tasks.md` |
 | couchdb_storage | **none (gap)** | 21 | 0 | 3 | `parent-atlas-capability-owner-matrix-v1` | - |
-| rpc_packet_creation | hyperrag_rpc_packet, chr97_cartridge_glyph | 147 | 18 | 74 | `legal-corpus-california-codes` | `docs/architecture/CANONICAL-PACKET-WIRING-BLUEPRINT.md` |
+| rpc_packet_creation | hyperrag_rpc_packet, chr97_cartridge_glyph | 148 | 18 | 74 | `legal-corpus-california-codes` | `docs/architecture/CANONICAL-PACKET-WIRING-BLUEPRINT.md` |
 | openai_facade | **none (gap)** | 10 | 1 | 0 | - | `openspec/changes/inference-wiring-deep-audit-aug22/specs/inference-runtime-wiring/spec.md` |
 | materializer | **none (gap)** | 48 | 13 | 22 | `parent-atlas-transport-memory-boundaries` | `openspec/changes/parent-atlas-transport-memory-boundaries/temporal-post-dispatch-recorder-addendum.md` |
 | context_assembler | ace_context_assembler | 24 | 8 | 9 | `parent-atlas-ace-bitfrost-cache-correctness` | `openspec/changes/parent-atlas-agentic-run-receipt-binding/tasks.md` |
 | validator | ace_packet_validator, packet_envelope_validation, atlas_envelope_validation | 132 | 32 | 25 | `crime-scene-reconstruction` | `docs/CODEBASE_DIRECTORY_MAP.md` |
-| indexing | **none (gap)** | 344 | 82 | 104 | `parent-atlas-ace-rlm-bitfrost-integration` | `docs/OPENSPEC-WORKBOARD.md` |
-| concat_synthesis | n_ary_relationship_synthesis | 156 | 36 | 79 | `parent-atlas-ontology-kernel` | `sveltekit-frontend/docs/graph/codebase-map.md` |
+| indexing | **none (gap)** | 341 | 82 | 101 | `parent-atlas-ace-rlm-bitfrost-integration` | `docs/OPENSPEC-WORKBOARD.md` |
+| concat_synthesis | **none (gap)** | 156 | 36 | 79 | `parent-atlas-ontology-kernel` | `sveltekit-frontend/docs/graph/codebase-map.md` |
 | topk_ranking_fusion | rrf_fusion | 123 | 35 | 60 | `parent-atlas-ace-rlm-bitfrost-integration` | `openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md` |
 | qlora_training | **none (gap)** | 423 | 5 | 49 | `legal-corpus-california-codes` | `docs/okf/OaK2026/findings-and-integration-gates.md` |
 | gan_validation | **none (gap)** | 35 | 4 | 25 | `parent-atlas-adaptive-backprop-hll-monitoring` | `docs/parent-atlas-phase1-20-master-todo.md` |
