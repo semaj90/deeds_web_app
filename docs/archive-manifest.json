@@ -1137,5 +1137,40 @@
     "sha256": "8a4ec7d5fe54f595cd159615e68813b547408ab8ff7f5555d7f00285c1de155a",
     "archived": "2026-12-11T01:38:05.894Z",
     "reason": "Top-level folder souffle: no references from live docs, code or config and no functions unique to it (docs/reports/top-level-dir-relevance-v1.md, verdict ARCHIVE_CANDIDATE). Restore with git mv back to the original path."
+  },
+  {
+    "path": "docs/legacy-reference/HUGGINGFACE_MODELS.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/docs/legacy-reference/HUGGINGFACE_MODELS.md",
+    "sha256": "e475acebc830095bec627b35ed654951f963437789e3c4faa45f873ac48ccb7f",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Legacy model list already marked legacy-reference; EG2 is the embedding target. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "next_steps/completed/2026-04-06_gemma4-community-integration-checklist.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/completed/2026-04-06_gemma4-community-integration-checklist.md",
+    "sha256": "c83eb02a9c6ef7e7e025470f8e78612c1764eb8cf22469f4f6c069c03c9b335a",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Completed checklist (April 2026); historical. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "next_steps/completed/GRANITE_DOCLING_258M_INTEGRATION_2026-04-05.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/completed/GRANITE_DOCLING_258M_INTEGRATION_2026-04-05.md",
+    "sha256": "6d3ea4073b9dcf85bccf6173e081b1ef714604fa2287ba449d617165d83b67dd",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Completed integration plan (April 2026); historical. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "next_steps/archive/COMPREHENSIVE_CONSOLIDATION_ROADMAP.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/next_steps/archive/COMPREHENSIVE_CONSOLIDATION_ROADMAP.md",
+    "sha256": "c3cb2bcadb73dc79614a156806443b1031b7c9e496b798a9e55583b1315e4e8e",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Already in an archive folder; superseded consolidation roadmap. EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
+  },
+  {
+    "path": "sveltekit-frontend/next_steps/plans/langfuse_embedding_subagent_observability_todo.md",
+    "archive_path": ".archive/2026-12-10-eg2-stage-leftovers/sveltekit-frontend/next_steps/plans/langfuse_embedding_subagent_observability_todo.md",
+    "sha256": "6d69254449c2e19c50a17bbd5e197a2a28eda6e21cc5828fa00cfa6c6b37b9fb",
+    "archived": "2026-12-11T03:13:23.155Z",
+    "reason": "Byte-identical duplicate of sveltekit-frontend/docs/todo/langfuse_embedding_subagent_observability_todo.md (kept). EG2-stage review 2026-12-10 (docs/reports/document-use-need-overlay-v1.md). Restore with git mv back to the original path."
   }
 ]
