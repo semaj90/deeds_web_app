@@ -27,7 +27,7 @@
 //
 // ENV:
 //
-//	DATABASE_URL        — PostgreSQL (required; Docker compose uses postgres:5432, host-native tools should set 127.0.0.1:5434)
+//	DATABASE_URL        — PostgreSQL (required; Compose uses its service DNS on postgres:5432. This checkout publishes Legal-AI PG18 on host :5434; host-native Workstation tools must use their own explicit, authenticated DSN and must not inherit that Legal-AI endpoint.)
 //	QDRANT_URL          — Qdrant REST endpoint (default http://localhost:6333)
 //	QDRANT_GRPC_HOST    — Qdrant gRPC host (default localhost)
 //	QDRANT_GRPC_PORT    — Qdrant gRPC port (default 6334)
@@ -2657,6 +2657,8 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			RepresentationId:       c.RepresentationID,
 			RepresentationRevision: c.RepresentationRevision,
 			CandidateId:            c.CandidateID,
+			CanonicalLineageStatus: c.CanonicalLineageStatus,
+			CanonicalLineageReason: c.CanonicalLineageReason,
 		}
 		if c.CandidateOrdinal != nil {
 			protoChunks[i].CandidateOrdinal = *c.CandidateOrdinal
@@ -2702,6 +2704,8 @@ func (s *retrievalServer) StreamCodebase(req *pb.CodebaseSearchRequest, stream p
 // ── Health ─────────────────────────────────────────────────────────────────
 
 func (s *retrievalServer) Health(ctx context.Context, _ *pb.HealthRequest) (*pb.HealthResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	resp := &pb.HealthResponse{Timestamp: time.Now().UnixMilli()}
 	var wg sync.WaitGroup
 	wg.Add(4)
@@ -3039,7 +3043,8 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 
 // ── HTTP handlers ──────────────────────────────────────────────────────────
 
-func probeEG2Health(ctx context.Context, cfg config) (bool, string) {
+func (s *retrievalServer) probeEG2Health(ctx context.Context) (bool, string) {
+	cfg := s.cfg
 	base := strings.TrimRight(strings.TrimSpace(cfg.EG2EmbedServiceURL), "/")
 	if base == "" {
 		return false, "EG2_EMBED_SERVICE_URL_NOT_CONFIGURED"
@@ -3047,25 +3052,13 @@ func probeEG2Health(ctx context.Context, cfg config) (bool, string) {
 	if strings.TrimSpace(cfg.EG2EmbedModelID) == "" {
 		return false, "EG2_EMBED_MODEL_ID_NOT_CONFIGURED"
 	}
+	if strings.TrimSpace(cfg.EG2EmbedModelRevision) == "" || !validEG2InputDigest(cfg.EG2EmbedArtifactManifestSHA256) {
+		return false, "EG2_QUERY_WORKER_ARTIFACT_PIN_MISSING"
+	}
 	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+"/health", nil)
-	if err != nil {
-		return false, "EG2_HEALTH_REQUEST_INVALID"
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return false, "EG2_SERVICE_UNREACHABLE"
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Sprintf("EG2_HEALTH_HTTP_%d", resp.StatusCode)
-	}
-	var payload struct {
-		Status string `json:"status"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || payload.Status != "ok" {
-		return false, "EG2_HEALTH_NOT_OK"
+	if _, err := s.readEG2QueryWorker(probeCtx, base, strings.TrimSpace(cfg.EG2EmbedModelID), cfg.EG2EmbedArtifactManifestSHA256, true); err != nil {
+		return false, "EG2_QUERY_WORKER_NOT_QUALIFIED"
 	}
 	return true, "READY"
 }
@@ -3077,7 +3070,7 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	if !codebaseSearchReady {
 		codebaseSearchReason = "EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED"
 	}
-	eg2Ready, eg2Reason := probeEG2Health(r.Context(), s.cfg)
+	eg2Ready, eg2Reason := s.probeEG2Health(r.Context())
 	readinessState := "READY_DEGRADED"
 	switch {
 	case !h.GetPgvectorConnected():
@@ -3123,13 +3116,14 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 				"reason": codebaseSearchReason,
 			},
 			eg2TRTRepresentationID: map[string]any{
-				"lane":                 "EG2",
-				"transport_connected":  eg2Ready,
-				"receipt_policy_ready": nil,
-				"gpu_execution_proven": nil,
-				"pg_reconciled_count":  nil,
-				"projection_ready":     nil,
-				"production_ready":     false,
+				"lane":                   "EG2",
+				"transport_connected":    nil,
+				"query_worker_qualified": eg2Ready,
+				"receipt_policy_ready":   nil,
+				"gpu_execution_proven":   nil,
+				"pg_reconciled_count":    nil,
+				"projection_ready":       nil,
+				"production_ready":       false,
 			},
 		},
 		"direct_ollama_embedding_fallback": false,
@@ -3249,15 +3243,15 @@ type queryStageTrace struct {
 	QdrantCandidateCount   int      `json:"qdrant_candidate_count"`
 	QdrantBM25BranchActive bool     `json:"qdrant_bm25_branch_active"`
 	RRFUsed                bool     `json:"rrf_used"`
-	PGReconciledCount      int      `json:"pg_reconciled_count"`
+	PGReconciledCount      *int     `json:"pg_reconciled_count"`
 	GraphExpansionCount    int      `json:"graph_expansion_count"`
 }
 
 func buildCodebaseStageTrace(collection string, primaryVector string, chunkCount int, bm25Active bool) queryStageTrace {
-	return buildCodebaseStageTraceWithCounts(collection, primaryVector, chunkCount, bm25Active, 0)
+	return buildCodebaseStageTraceWithCounts(collection, primaryVector, chunkCount, bm25Active, nil)
 }
 
-func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount int) queryStageTrace {
+func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount *int) queryStageTrace {
 	vecName := primaryVector
 	if vecName == "" {
 		vecName = "content"
@@ -3268,28 +3262,29 @@ func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, 
 		QdrantCandidateCount:   chunkCount,
 		QdrantBM25BranchActive: bm25Active,
 		// Go Retrieval emits candidates; SearchRuntime owns cross-lane fusion.
-		// PGReconciledCount reflects chunks hydrated with identity_status == "PASS".
+		// A count requires per-candidate reconciliation evidence, not just populated fields.
 		RRFUsed:             false,
 		PGReconciledCount:   pgReconciledCount,
 		GraphExpansionCount: 0,
 	}
 }
 
-func countPGReconciledChunks(chunks []*pb.CodebaseChunk) int {
-	reconciled := 0
+// Unknown statuses are not evidence of either a successful or failed PG join.
+func countPGReconciledChunks(chunks []*pb.CodebaseChunk) *int {
+	count := 0
 	for _, chunk := range chunks {
 		if chunk == nil {
-			continue
+			return nil
 		}
-		if chunk.GetCandidateId() != "" &&
-			chunk.GetPacketKey() != "" &&
-			chunk.GetSourceRevision() != "" &&
-			chunk.GetWorkspaceRevision() != "" &&
-			chunk.GetRepresentationRevision() != "" {
-			reconciled++
+		switch chunk.GetCanonicalLineageStatus() {
+		case "QUALIFIED":
+			count++
+		case "REVIEW_REQUIRED":
+		default:
+			return nil
 		}
 	}
-	return reconciled
+	return &count
 }
 
 func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Request) {
@@ -3442,6 +3437,10 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 	if chunks == nil {
 		chunks = []*pb.CodebaseChunk{}
 	}
+	var reconciledCount *int
+	if failureCode == "" {
+		reconciledCount = countPGReconciledChunks(chunks)
+	}
 	traceCollection := s.cfg.QdrantCollection
 	traceVector := s.cfg.QdrantVectorName
 	traceBM25 := s.cfg.QdrantBM25BranchActive
@@ -3462,7 +3461,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"request_id":                     body.RequestID,
 		"task_id":                        body.TaskID,
 		"total_ms":                       resp.GetTotalMs(),
-		"query_stage_trace":              buildCodebaseStageTraceWithCounts(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, countPGReconciledChunks(chunks)),
+		"query_stage_trace":              buildCodebaseStageTraceWithCounts(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, reconciledCount),
 		"error_code":                     errorCode,
 	})
 }
@@ -3664,6 +3663,7 @@ func main() {
 		log.Fatalf("[retrieval] redis URL: %v", err)
 	}
 	rOpts.MaintNotificationsConfig = &maintnotifications.Config{Mode: maintnotifications.ModeDisabled}
+	rOpts.ContextTimeoutEnabled = true
 	rdb := redis.NewClient(rOpts)
 	defer rdb.Close()
 	redisConnected := false

@@ -1298,8 +1298,11 @@ type CodebaseChunk struct {
 	// not carry a proven bridge and must not be inferred from Qdrant IDs.
 	CandidateId      string `protobuf:"bytes,20,opt,name=candidate_id,json=candidateId,proto3" json:"candidate_id,omitempty"`
 	CandidateOrdinal int64  `protobuf:"varint,21,opt,name=candidate_ordinal,json=candidateOrdinal,proto3" json:"candidate_ordinal,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Result of canonical PG lineage verification; empty means not verified.
+	CanonicalLineageStatus string `protobuf:"bytes,22,opt,name=canonical_lineage_status,json=canonicalLineageStatus,proto3" json:"canonical_lineage_status,omitempty"`
+	CanonicalLineageReason string `protobuf:"bytes,23,opt,name=canonical_lineage_reason,json=canonicalLineageReason,proto3" json:"canonical_lineage_reason,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CodebaseChunk) Reset() {
@@ -1477,6 +1480,20 @@ func (x *CodebaseChunk) GetCandidateOrdinal() int64 {
 		return x.CandidateOrdinal
 	}
 	return 0
+}
+
+func (x *CodebaseChunk) GetCanonicalLineageStatus() string {
+	if x != nil {
+		return x.CanonicalLineageStatus
+	}
+	return ""
+}
+
+func (x *CodebaseChunk) GetCanonicalLineageReason() string {
+	if x != nil {
+		return x.CanonicalLineageReason
+	}
+	return ""
 }
 
 type GraphHopPolicy struct {
@@ -4215,7 +4232,7 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x05chunk\x18\x01 \x01(\v2\x1e.yorha.retrieval.CodebaseChunkH\x00R\x05chunk\x12@\n" +
 	"\bprogress\x18\x02 \x01(\v2\".yorha.retrieval.RetrievalProgressH\x00R\bprogress\x127\n" +
 	"\x05error\x18\x03 \x01(\v2\x1f.yorha.retrieval.RetrievalErrorH\x00R\x05errorB\a\n" +
-	"\x05event\"\xf1\x05\n" +
+	"\x05event\"\xe5\x06\n" +
 	"\rCodebaseChunk\x12\x19\n" +
 	"\bchunk_id\x18\x01 \x01(\tR\achunkId\x12\x1b\n" +
 	"\tfile_path\x18\x02 \x01(\tR\bfilePath\x12\x12\n" +
@@ -4242,7 +4259,9 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x11representation_id\x18\x12 \x01(\tR\x10representationId\x127\n" +
 	"\x17representation_revision\x18\x13 \x01(\tR\x16representationRevision\x12!\n" +
 	"\fcandidate_id\x18\x14 \x01(\tR\vcandidateId\x12+\n" +
-	"\x11candidate_ordinal\x18\x15 \x01(\x03R\x10candidateOrdinal\"\x85\x01\n" +
+	"\x11candidate_ordinal\x18\x15 \x01(\x03R\x10candidateOrdinal\x128\n" +
+	"\x18canonical_lineage_status\x18\x16 \x01(\tR\x16canonicalLineageStatus\x128\n" +
+	"\x18canonical_lineage_reason\x18\x17 \x01(\tR\x16canonicalLineageReason\"\x85\x01\n" +
 	"\x0eGraphHopPolicy\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\x05R\x04mode\x12$\n" +
 	"\x0emax_hop_chunks\x18\x02 \x01(\x05R\fmaxHopChunks\x129\n" +

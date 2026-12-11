@@ -238,6 +238,9 @@ message CodebaseChunk {
   // not carry a proven bridge and must not be inferred from Qdrant IDs.
   string candidate_id = 20;
   int64 candidate_ordinal = 21;
+  // Result of canonical PG lineage verification; empty means not verified.
+  string canonical_lineage_status = 22;
+  string canonical_lineage_reason = 23;
 }
 
 // ── Policies ────────────────────────────────────────────────────────────

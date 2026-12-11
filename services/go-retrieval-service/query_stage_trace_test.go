@@ -22,7 +22,7 @@ func TestBuildCodebaseStageTrace(t *testing.T) {
 	if trace.RRFUsed {
 		t.Fatal("expected RRFUsed=false (SearchRuntime owns cross-lane RRF fusion)")
 	}
-	if trace.PGReconciledCount != 0 || trace.GraphExpansionCount != 0 {
+	if trace.PGReconciledCount != nil || trace.GraphExpansionCount != 0 {
 		t.Fatalf("unexpected counts: %+v", trace)
 	}
 
@@ -32,6 +32,9 @@ func TestBuildCodebaseStageTrace(t *testing.T) {
 	}
 	if strings.Contains(string(raw), "embedding") || strings.Contains(string(raw), "query_text") {
 		t.Fatalf("sensitive field leaked in trace: %s", string(raw))
+	}
+	if !strings.Contains(string(raw), `"pg_reconciled_count":null`) {
+		t.Fatalf("unproven reconciliation count must be null: %s", string(raw))
 	}
 }
 
@@ -48,23 +51,20 @@ func TestBuildCodebasePrefetchQueries(t *testing.T) {
 }
 
 func TestBuildCodebaseStageTraceWithCounts(t *testing.T) {
-	chunks := []*pb.CodebaseChunk{
-		{
-			CandidateId:            "cand-1",
-			PacketKey:              "pkt:1",
-			SourceRevision:         "sha256:aaa",
-			WorkspaceRevision:      "sha256:bbb",
-			RepresentationRevision: "sha256:ccc",
-		},
-		{CandidateId: "cand-2", PacketKey: "pkt:2"}, // incomplete lineage
-		nil,
+	trace := buildCodebaseStageTraceWithCounts("atlas_codebase_eg2_mrl_v1", "content:512->content:768", 3, false, nil)
+	if trace.PGReconciledCount != nil {
+		t.Fatal("missing per-candidate evidence must not produce a reconciliation count")
 	}
-	reconciled := countPGReconciledChunks(chunks)
-	if reconciled != 1 {
-		t.Fatalf("expected 1 reconciled chunk, got %d", reconciled)
+}
+
+func TestCountPGReconciledRequiresExplicitStatuses(t *testing.T) {
+	qualified := &pb.CodebaseChunk{CanonicalLineageStatus: "QUALIFIED"}
+	review := &pb.CodebaseChunk{CanonicalLineageStatus: "REVIEW_REQUIRED"}
+	count := countPGReconciledChunks([]*pb.CodebaseChunk{qualified, review})
+	if count == nil || *count != 1 {
+		t.Fatal("expected one qualified candidate")
 	}
-	trace := buildCodebaseStageTraceWithCounts("atlas_codebase_eg2_mrl_v1", "content:512->content:768", 3, false, reconciled)
-	if trace.PGReconciledCount != 1 {
-		t.Fatalf("expected PGReconciledCount=1, got %d", trace.PGReconciledCount)
+	if countPGReconciledChunks([]*pb.CodebaseChunk{qualified, {CandidateId: "looks-qualified"}}) != nil {
+		t.Fatal("populated fields without a status must stay unknown")
 	}
 }
