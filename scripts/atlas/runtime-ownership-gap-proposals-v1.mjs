@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+// P2 (doc-knowledge-consolidation): owner proposals for the 11 pipeline stages that have no capability in
+// docs/architecture/runtime-ownership-registry.json. Read-only and PROPOSAL_ONLY: it never edits the registry
+// (adding an owner is an operator decision). Candidates are hand-picked from code search; the evidence columns
+// (file exists, non-test importer count, test file present, last commit date) are computed mechanically.
+// Writes docs/reports/runtime-ownership-gap-proposals-v1.{json,md}. --check exits 1 if the report is stale.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const REGISTRY = 'docs/architecture/runtime-ownership-registry.json';
+const SEARCH_ROOTS = ['sveltekit-frontend/src', 'sveltekit-frontend/scripts', 'scripts', 'python', 'packages', 'services'];
+
+/** Registry vocabulary plus the challenger labels audit-runtime-ownership.mjs accepts. */
+export const CLASSIFICATIONS = ['CANONICAL_OWNER', 'BACKEND', 'ADAPTER', 'EXPERIMENT', 'COMPATIBILITY', 'FIXTURE_ONLY', 'DEAD', 'OPTIONAL_CHALLENGER'];
+/** PROPOSED_OWNER: one clear candidate. COVERED_BY_EXISTING: an existing registry capability already owns it. UNRESOLVED: peers, needs an operator decision. */
+export const VERDICTS = ['PROPOSED_OWNER', 'COVERED_BY_EXISTING', 'UNRESOLVED'];
+
+/** [stage, verdict, note, candidates: [path, export|null, proposedClassification, why, searchToken?]] (token overrides a shared export name) */
+export const STAGES = [
+  ['kmeans_som_clustering', 'UNRESOLVED',
+    'KMeans has one executor (cuVS). SOM has several writers (CLAUDE.md: 5 SOM writers found by SQL search). Split into two capabilities before naming owners; SOM stays routing-only.',
+    [
+      ['python/atlas_compute/cluster_softmax.py', 'run_cuvs_soft_kmeans', 'CANONICAL_OWNER', 'CLAUDE.md: KMeans executor is cuVS (WSL atlas-rapids-cu13).'],
+      ['python/atlas_compute/som.py', 'SomReceipt', 'BACKEND', 'SOM lattice with receipts and checksums.'],
+      ['python/atlas_compute/gpu_mini_fabric/atlas_som_lite_v1.py', null, 'EXPERIMENT', 'GPU mini-fabric SOM lite.'],
+    ]],
+  ['recommendations', 'PROPOSED_OWNER',
+    'One ranker plus its evidence bundle. Low-rank sampling inside the bundle stays challenger evidence.',
+    [
+      ['sveltekit-frontend/src/lib/server/atlas/recommendations/contextual-candidate-ranker-v1.ts', 'recommendContextualCandidatesV1', 'CANONICAL_OWNER', 'Named in the P2 plan; called from search-runtime top-k and classification control plane.'],
+      ['sveltekit-frontend/src/lib/server/atlas/recommendations/recommendation-evidence-bundle-v1.ts', null, 'BACKEND', 'Evidence bundle used by the ranker.'],
+    ]],
+  ['fsm_hmm_mapping', 'UNRESOLVED',
+    'Viterbi/HMM tool selection is CHALLENGER_ONLY (CLAUDE.md, DEFER-VIBRETI-01). Production tool selection is a different file. XState machines under src/lib/machines are UI orchestration, not this stage.',
+    [
+      ['sveltekit-frontend/src/lib/server/analysis/k-best-viterbi.ts', null, 'OPTIONAL_CHALLENGER', 'Decoder kernel.'],
+      ['sveltekit-frontend/src/lib/server/retrieval/hmm-tool-selector.ts', null, 'OPTIONAL_CHALLENGER', 'HMM tool selector, proposal-only.'],
+      ['sveltekit-frontend/src/lib/server/retrieval/mcp-tool-viterbi-bridge-v1.ts', null, 'OPTIONAL_CHALLENGER', 'MCP bridge, canonicalAuthority:false.'],
+      ['scripts/atlas/runtime-mcp-tool-selector.mjs', null, 'CANONICAL_OWNER', 'Current production query-to-tool selection (Qdrant tool_manifest, registry fallback).'],
+    ]],
+  ['couchdb_storage', 'UNRESOLVED',
+    'CouchDB is optional and never the registry (CLAUDE.md storage decision tree). Several modules talk to it directly; no shared client owner.',
+    [
+      ['sveltekit-frontend/src/lib/server/config/couchdb-config.ts', null, 'ADAPTER', 'Connection config.'],
+      ['sveltekit-frontend/src/lib/server/agents/regen/writers/couchdb-writer.ts', null, 'ADAPTER', 'Card writer.'],
+      ['sveltekit-frontend/src/lib/server/graph/couchdb-pagerank.ts', null, 'ADAPTER', 'PageRank over CouchDB; the canonical PageRank owner is graph_analysis.'],
+    ]],
+  ['openai_facade', 'PROPOSED_OWNER',
+    'One route and one implementation, documented in CLAUDE.md "OpenAI-Compatible v1 Facade".',
+    [
+      ['sveltekit-frontend/src/lib/server/ai/openai-facade.ts', 'runChatCompletion', 'CANONICAL_OWNER', 'Imported by routes/api/v1/chat/completions.'],
+      ['sveltekit-frontend/src/routes/api/v1/chat/completions/+server.ts', 'POST', 'ADAPTER', 'HTTP surface.'],
+    ]],
+  ['materializer', 'UNRESOLVED',
+    'Two materializers with different scopes (ACE context vs ACP packets). Decide whether they are one capability or two.',
+    [
+      ['sveltekit-frontend/src/lib/server/ace/ace-materializer.ts', null, 'CANONICAL_OWNER', 'ACE context materialization.'],
+      ['sveltekit-frontend/src/lib/server/acp/packet-materializer-pipeline.ts', null, 'CANONICAL_OWNER', 'ACP packet materialization.'],
+    ]],
+  ['indexing', 'UNRESOLVED',
+    'EG2 has one writer. EG1 chunk-index writers are frozen legacy (no new Ollama callers). scripts/atlas/audit-semantic-768-writer-ownership-v1.mjs already audits the 768 writers; reuse its output before choosing.',
+    [
+      ['scripts/atlas/build-eg2-index-batch-v1.mts', null, 'CANONICAL_OWNER', 'Only insert into codebase_chunk_eg2_embeddings; grant-guarded.'],
+      ['sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts', 'POST', 'COMPATIBILITY', 'EG1 chunk-index writer (frozen).'],
+      ['scripts/atlas/index-full-repo-for-search.mjs', null, 'COMPATIBILITY', 'EG1 chunk-index writer (frozen).'],
+      ['sveltekit-frontend/scripts/batch-upsert-codeintel.mjs', null, 'COMPATIBILITY', 'EG1 chunk-index writer (frozen).'],
+      ['sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts', null, 'COMPATIBILITY', 'Writes Postgres from Qdrant: reverses the truth direction; review.'],
+    ]],
+  ['concat_synthesis', 'COVERED_BY_EXISTING',
+    'Concatenation is ace_context_assembler (context-assembler.ts); answer synthesis is the facade calling llama-server :8090. Finding: a second exported assembleACEContext exists in wiki/encyclopedia.ts with a different signature.',
+    [
+      ['sveltekit-frontend/src/lib/server/features/ai/ace/context-assembler.ts', 'assembleACEContext', 'CANONICAL_OWNER', 'Registry capability ace_context_assembler.', 'ace/context-assembler'],
+      ['sveltekit-frontend/src/lib/server/wiki/encyclopedia.ts', 'assembleACEContext', 'COMPATIBILITY', 'Same export name, different contract; only caller is routes/api/wiki/encyclopedia. Rename candidate.', 'wiki/encyclopedia'],
+    ]],
+  ['qlora_training', 'UNRESOLVED',
+    'Training is not authorized (plan rules). Only packet/schema preparation exists; no trainer owner should be named until a training-artifact registry is approved.',
+    [
+      ['python/parent_atlas_learning/task_prefill_ace_qlora_packet_v1.py', null, 'EXPERIMENT', 'QLoRA packet preparation.'],
+      ['python/atlas_corpus_lib/atlas_corpus_lib/schema_validator_qlora.py', null, 'EXPERIMENT', 'Dataset schema validator.'],
+      ['sveltekit-frontend/src/routes/api/qlora/generate/+server.ts', 'POST', 'EXPERIMENT', 'Generation route.'],
+    ]],
+  ['gan_validation', 'PROPOSED_OWNER',
+    'CLAUDE.md names the GAN audit orchestrator (Postgres -> validate -> Postgres -> Redis invalidate -> NATS). The hooks are advisory and never authorize.',
+    [
+      ['packages/atlas-core/src/validation/gan-audit-integration.ts', null, 'CANONICAL_OWNER', 'GAN audit orchestrator.'],
+      ['packages/atlas-core/src/validation/gan-deep-audit.ts', null, 'BACKEND', 'Deep audit checks.'],
+      ['scripts/atlas/gan-validation-hook.mjs', null, 'ADAPTER', 'Advisory report only.'],
+    ]],
+  ['golden_labels_eval', 'PROPOSED_OWNER',
+    'One workbench; P7 fixes its queue floor and synthetic-key fallback before it can be promoted.',
+    [
+      ['python/atlas_graph_runtime/golden_label_workbench_v1.py', null, 'CANONICAL_OWNER', 'Named in the P2 plan; has python/tests/test_golden_label_workbench_v1.py.'],
+      ['scripts/atlas/build-golden-label-proposals-v1.mjs', null, 'ADAPTER', 'Builds proposals for review.'],
+    ]],
+];
+
+const isTest = (p) => /(\.spec|\.test)\.[cm]?[jt]s$|(^|\/)tests?\/|(^|\/)test_[^/]+\.py$/.test(p);
+
+function lastCommit(p) {
+  try {
+    return execFileSync('git', ['log', '-1', '--format=%cs', '--', p], { cwd: ROOT, encoding: 'utf8' }).trim() || null;
+  } catch { return null; }
+}
+
+/** Token searched for a candidate: route URL for +server files, else the named export, else the module stem. */
+export function searchToken(file, exp, override) {
+  if (override) return override;
+  if (file.includes('/routes/')) return file.split('/routes/')[1].replace(/\/\+server\.ts$/, '');
+  if (exp && exp !== 'POST') return exp;
+  return path.basename(file).replace(/\.[^.]+$/, '');
+}
+
+/** One rg pass for all tokens -> Map(token -> Set(file)). */
+function mentionIndex(tokens) {
+  let out = '';
+  try {
+    out = execFileSync('rg', ['-o', '--with-filename', '--no-line-number', '--no-messages', '-g', '!.archive/**', '-g', '!**/node_modules/**', '-g', '!**/docs/**', '-g', '!*.md', '-g', '!*.json', '-g', '!*.jsonl', '-F', ...tokens.flatMap((t) => ['-e', t]), ...SEARCH_ROOTS], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  } catch (e) {
+    if (e.status !== 1) throw e;
+  }
+  const idx = new Map(tokens.map((t) => [t, new Set()]));
+  for (const line of out.split(/\r?\n/)) {
+    const i = line.lastIndexOf(':');
+    if (i < 0) continue;
+    const tok = line.slice(i + 1);
+    if (idx.has(tok)) idx.get(tok).add(line.slice(0, i).replace(/\\/g, '/'));
+  }
+  return idx;
+}
+
+/** Mechanical evidence for one candidate. Importers = non-test files (other than itself) that mention its token. */
+export function evidenceFor(file, token, idx) {
+  const exists = existsSync(path.join(ROOT, file));
+  const mentions = [...(idx.get(token) ?? [])].filter((p) => p !== file);
+  return { exists, searchToken: token, importers: mentions.filter((p) => !isTest(p)).length, tests: mentions.filter(isTest).length, lastCommit: exists ? lastCommit(file) : null };
+}
+
+export function buildReport() {
+  const registry = JSON.parse(readFileSync(path.join(ROOT, REGISTRY), 'utf8'));
+  const tokens = [...new Set(STAGES.flatMap(([, , , cands]) => cands.map(([f, e, , , o]) => searchToken(f, e, o))))];
+  const idx = mentionIndex(tokens);
+  const stages = STAGES.map(([stage, verdict, note, cands]) => ({
+    stage,
+    inRegistry: Object.prototype.hasOwnProperty.call(registry.capabilities, stage),
+    verdict,
+    note,
+    candidates: cands.map(([file, exp, classification, why, o]) => ({ file, export: exp, classification, why, ...evidenceFor(file, searchToken(file, exp, o), idx) })),
+  }));
+  return {
+    schema: 'atlas.runtime-ownership-gap-proposals.v1',
+    generator: 'scripts/atlas/runtime-ownership-gap-proposals-v1.mjs',
+    status: 'PROPOSAL_ONLY',
+    registryEdited: false,
+    registry: REGISTRY,
+    verdictCounts: Object.fromEntries(VERDICTS.map((v) => [v, stages.filter((s) => s.verdict === v).length])),
+    stages,
+  };
+}
+
+export function renderMarkdown(r) {
+  const out = [
+    '# Runtime ownership gap proposals (P2)',
+    `**Status**: ${r.status} | **Registry edited**: no | **Generator**: \`${r.generator}\``,
+    '',
+    '## TL;DR',
+    `Owner proposals for the 11 pipeline stages missing from \`${r.registry}\`: ${r.verdictCounts.PROPOSED_OWNER} with one clear owner, ${r.verdictCounts.COVERED_BY_EXISTING} already covered by an existing capability, ${r.verdictCounts.UNRESOLVED} needing an operator decision. Adding any of them to the registry is your call.`,
+    '',
+    '| Stage | Verdict | Proposed owner | Note |',
+    '|---|---|---|---|',
+  ];
+  for (const s of r.stages) {
+    const owner = s.candidates.filter((c) => c.classification === 'CANONICAL_OWNER').map((c) => `\`${c.file}\``).join('<br>') || '-';
+    out.push(`| ${s.stage} | ${s.verdict} | ${owner} | ${s.note} |`);
+  }
+  out.push('', '## Candidate evidence', '| Stage | File | Class | Token | Exists | Importers | Tests | Last commit |', '|---|---|---|---|---|---|---|---|');
+  for (const s of r.stages) for (const c of s.candidates) {
+    out.push(`| ${s.stage} | \`${c.file}\`${c.export ? ` (${c.export})` : ''} | ${c.classification} | \`${c.searchToken}\` | ${c.exists ? 'yes' : 'NO'} | ${c.importers} | ${c.tests} | ${c.lastCommit ?? '-'} |`);
+  }
+  out.push('', 'Importers and tests count non-test and test files that mention the search token (export name, route path, or module stem). A mention is not proof of a live call.', '');
+  return out.join('\n');
+}
+
+const OUT_JSON = 'docs/reports/runtime-ownership-gap-proposals-v1.json';
+const OUT_MD = 'docs/reports/runtime-ownership-gap-proposals-v1.md';
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const r = buildReport();
+  const json = JSON.stringify(r, null, 2) + '\n';
+  const md = renderMarkdown(r);
+  if (process.argv.includes('--check')) {
+    const stale = [[OUT_JSON, json], [OUT_MD, md]].filter(([p, s]) => !existsSync(path.join(ROOT, p)) || readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n') !== s);
+    if (stale.length) { console.error(`STALE: ${stale.map(([p]) => p).join(', ')}`); process.exit(1); }
+    console.log('runtime ownership gap proposals up to date');
+  } else {
+    writeFileSync(path.join(ROOT, OUT_JSON), json);
+    writeFileSync(path.join(ROOT, OUT_MD), md);
+    console.log(JSON.stringify(r.verdictCounts));
+  }
+}
