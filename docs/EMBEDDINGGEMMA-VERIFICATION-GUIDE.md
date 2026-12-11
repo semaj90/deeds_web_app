@@ -1,3 +1,46 @@
+---
+documentStatus: LEGACY_REFERENCE
+topicIds: [embedding.eg2-migration]
+---
+
+<!-- eg2-update:begin v1 -->
+> **EG2 update (2026-12-10).** This document describes the EG1 embedding era and is kept as a legacy reference. Where it conflicts with the facts below, the facts below win.
+>
+> - **Target embedding:** EG2, `google/embeddinggemma-2`, 768-d, L2-normalized (operator decision 2026-12-06). Cutover gates are not yet passed.
+> - **EG1 (`embeddinggemma:latest` via Ollama `:11434`, `/api/embed`):** frozen legacy. No new callers. Still the only live embedding path until the EG2 cutover gates pass.
+> - **EG2 lanes:** `semantic_768_eg2_trt_rtx_v1` (RTX worker `:18094`) and `embeddinggemma2-q8-challenger` (CPU `:8094`), stored in `codebase_chunk_eg2_embeddings`. EG2 code never writes `content_embedding_768`.
+> - **Recipe:** document `title: {relative_path} | text: {content.trim()}`; code query `task: code retrieval | query: {text}`. 384-d is retired.
+> - **Authority:** `CLAUDE.md` sections "Embedding Rule: EG2 Is the Target" and "EG2 recovery, parity and RTX benchmark findings"; `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.
+>
+> **Superseded EG1 statements in this document (26); read them as history, not current behaviour:**
+> - # Quick check: what dimension does embeddinggemma:latest output?
+> - curl -s http://127.0.0.1:11434/api/embeddings \
+> - -d '{"model":"embeddinggemma:latest","prompt":"test"}' \
+> - # Check if Ollama is running
+> - curl -s http://127.0.0.1:11434/api/tags | jq '.models[] | {name, size}'
+> - ps aux | grep ollama
+> - docker ps | grep ollama
+> - -d '{"model":"embeddinggemma:latest","prompt":"legal"}' \
+> - -d '{"model":"embeddinggemma:latest","prompt":"What is the canonical embedding dimension?"}' \
+> - -d '{"model":"embeddinggemma:latest","prompt":"The plaintiff hereby submits this motion in support of the claim."}' \
+> - -d "{\"model\":\"embeddinggemma:latest\",\"prompt\":\"$LONG_TEXT\"}" \
+> - curl -s http://127.0.0.1:11434/api/tags | jq '.models[] | select(.name | startswith("embedding")) | {name, size}'
+> - # "name": "embeddinggemma:latest",
+> - MODELS=("embeddinggemma:latest" "nomic-embed-text:latest" "all-minilm:22-v2")
+> - DIM=$(curl -s http://127.0.0.1:11434/api/embeddings \
+> - curl -s http://127.0.0.1:5173/api/embed?q=test | jq '{dimension, model, cached}'
+> - # Expected if using embeddinggemma:latest with target_dim=768:
+> - # "model": "embeddinggemma:latest",
+> - GEMMA=$(curl -s http://127.0.0.1:11434/api/embeddings \
+> - -d "{\"model\":\"embeddinggemma:latest\",\"prompt\":\"$TEST_QUERY\"}" \
+> - NOMIC=$(curl -s http://127.0.0.1:11434/api/embeddings \
+> - MODEL="embeddinggemma:latest"
+> - curl -s -X POST http://127.0.0.1:5173/api/embed \
+> - ACTUAL_DIM=$(curl -s http://127.0.0.1:11434/api/embeddings \
+> - # EmbeddingGemma:latest Dimension Verification
+> - **Command**: curl -s http://127.0.0.1:11434/api/embeddings ...
+<!-- eg2-update:end -->
+
 # EmbeddingGemma Verification & Testing Guide
 
 **Purpose**: Practical commands to verify, test, and compare all embeddinggemma variants and dimensions.

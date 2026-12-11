@@ -1,3 +1,44 @@
+---
+documentStatus: LEGACY_REFERENCE
+topicIds: [embedding.eg2-migration]
+---
+
+<!-- eg2-update:begin v1 -->
+> **EG2 update (2026-12-10).** This document describes the EG1 embedding era and is kept as a legacy reference. Where it conflicts with the facts below, the facts below win.
+>
+> - **Target embedding:** EG2, `google/embeddinggemma-2`, 768-d, L2-normalized (operator decision 2026-12-06). Cutover gates are not yet passed.
+> - **EG1 (`embeddinggemma:latest` via Ollama `:11434`, `/api/embed`):** frozen legacy. No new callers. Still the only live embedding path until the EG2 cutover gates pass.
+> - **EG2 lanes:** `semantic_768_eg2_trt_rtx_v1` (RTX worker `:18094`) and `embeddinggemma2-q8-challenger` (CPU `:8094`), stored in `codebase_chunk_eg2_embeddings`. EG2 code never writes `content_embedding_768`.
+> - **Recipe:** document `title: {relative_path} | text: {content.trim()}`; code query `task: code retrieval | query: {text}`. 384-d is retired.
+> - **Authority:** `CLAUDE.md` sections "Embedding Rule: EG2 Is the Target" and "EG2 recovery, parity and RTX benchmark findings"; `openspec/changes/parent-atlas-eg2-mrl-symbol-reranker-pipeline/tasks.md`.
+>
+> **Superseded EG1 statements in this document (24); read them as history, not current behaviour:**
+> - | 'embeddinggemma:latest' | Ollama | **384 or 768?** | mean | Distilled from larger | Current canonical | 🔴 **UNVERIFIED** |
+> - ## Ollama Deployment Variants
+> - ### Ollama 'embeddinggemma' Tags
+> - | 'embeddinggemma:latest' | ~1.3GB | F32 (or Q8?) | ~50-100ms | ~2GB | Baseline | 🔴 **DIMENSION UNKNOWN** |
+> - | 'embeddinggemma:latest-int4' | ~0.5GB | INT4 quantized | ~30-50ms | ~1GB | -2-5% accuracy loss | ⏳ Untested |
+> - - Ollama distilled it to 384-dim at some point
+> - - Current 'embeddinggemma:latest' tag changed dimension over time
+> - **Execute this command with Docker running (Ollama :11434)**:
+> - # Verify embeddinggemma:latest dimension
+> - curl -s http://127.0.0.1:11434/api/embeddings \
+> - -d '{"model":"embeddinggemma:latest","prompt":"test"}' \
+> - # Start Ollama
+> - ollama pull embeddinggemma:latest
+> - strings ~/.ollama/models/blobs/sha256-<hash> | grep -i "dim\|vocab_size"
+> - # Or via Ollama CLI
+> - ollama show embeddinggemma:latest
+> - ### Ollama Tags Used in Code
+> - embed_model: 'embeddinggemma:latest', // ← THE CRITICAL ONE (dimension unknown)
+> - ollama_url: 'http://127.0.0.1:11434',
+> - - **Embeddings Lane**: Ollama ('embeddinggemma:latest' via '/api/embed')
+> - ### If embeddinggemma:latest = 384-dim
+> - - Step 2: Backfill embeddings via embeddinggemma HTTP (Ollama :11434)
+> - ### If embeddinggemma:latest = 768-dim
+> - - **Owner**: Operator (requires Docker + Ollama :11434)
+<!-- eg2-update:end -->
+
 # EmbeddingGemma Variants Inventory (2026-07-20)
 
 **Purpose**: Complete inventory of all embeddinggemma models, their dimensions, capabilities, and deployment configurations.
