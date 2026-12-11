@@ -5,9 +5,9 @@
   "registryEdited": false,
   "registry": "docs/architecture/runtime-ownership-registry.json",
   "verdictCounts": {
-    "PROPOSED_OWNER": 5,
+    "PROPOSED_OWNER": 6,
     "COVERED_BY_EXISTING": 1,
-    "UNRESOLVED": 5
+    "UNRESOLVED": 4
   },
   "stages": [
     {
@@ -157,7 +157,7 @@
           "why": "Card writer.",
           "exists": true,
           "searchToken": "couchdb-writer",
-          "importers": 4,
+          "importers": 5,
           "tests": 1,
           "lastCommit": "2026-10-28"
         },
@@ -168,7 +168,7 @@
           "why": "PageRank over CouchDB; the canonical PageRank owner is graph_analysis.",
           "exists": true,
           "searchToken": "couchdb-pagerank",
-          "importers": 7,
+          "importers": 11,
           "tests": 1,
           "lastCommit": "2026-04-24"
         }
@@ -187,7 +187,7 @@
           "why": "Imported by routes/api/v1/chat/completions.",
           "exists": true,
           "searchToken": "runChatCompletion",
-          "importers": 5,
+          "importers": 6,
           "tests": 1,
           "lastCommit": "2026-10-19"
         },
@@ -198,7 +198,7 @@
           "why": "HTTP surface.",
           "exists": true,
           "searchToken": "api/v1/chat/completions",
-          "importers": 9,
+          "importers": 12,
           "tests": 3,
           "lastCommit": "2026-07-28"
         }
@@ -237,8 +237,8 @@
     {
       "stage": "indexing",
       "inRegistry": false,
-      "verdict": "UNRESOLVED",
-      "note": "EG2 has one writer. EG1 chunk-index writers are frozen legacy (no new Ollama callers). scripts/atlas/audit-semantic-768-writer-ownership-v1.mjs already audits the 768 writers; reuse its output before choosing.",
+      "verdict": "PROPOSED_OWNER",
+      "note": "Analyzed 2026-12-10 from docs/reports/semantic-768-writer-ownership-followup-20261003.json (18 writers, verdict OWNER_NOT_PROVEN; it predates the EG2 decision). Per surface: (1) EG2 target table codebase_chunk_eg2_embeddings has exactly one grant-guarded writer, build-eg2-index-batch-v1.mts: propose it as CANONICAL_OWNER for the EG2 representation; it never writes content_embedding_768. (2) EG1 content_embedding_768: 2 writers (1 guarded 15-row lineage backfill, 1 unguarded); frozen legacy, no promotion. (3) Legacy content_embedding (halfvec): 4 writers, 3 unguarded; historical. (4) atlas_packets.embedding: 11 unguarded writers, but that column is legacy and not the embedding source (CLAUDE.md schema split); classify all 11 COMPATIBILITY/DEAD in one sweep, never as owners. mirror-qdrant-to-postgres.ts writes Postgres FROM the Qdrant mirror (reverse truth direction), has no dry-run or apply flag, and no npm/task invoker: DEAD, archive candidate, must not be run.",
       "candidates": [
         {
           "file": "scripts/atlas/build-eg2-index-batch-v1.mts",
@@ -258,7 +258,7 @@
           "why": "EG1 chunk-index writer (frozen).",
           "exists": true,
           "searchToken": "api/codebase-index/index-stream",
-          "importers": 9,
+          "importers": 13,
           "tests": 1,
           "lastCommit": "2026-10-21"
         },
@@ -287,8 +287,8 @@
         {
           "file": "sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts",
           "export": null,
-          "classification": "COMPATIBILITY",
-          "why": "Writes Postgres from Qdrant: reverses the truth direction; review.",
+          "classification": "DEAD",
+          "why": "Writes Postgres from Qdrant (reverse truth direction); unguarded, no invoker. Archive candidate; never run.",
           "exists": true,
           "searchToken": "mirror-qdrant-to-postgres",
           "importers": 3,
@@ -310,7 +310,7 @@
           "why": "Registry capability ace_context_assembler.",
           "exists": true,
           "searchToken": "ace/context-assembler",
-          "importers": 71,
+          "importers": 76,
           "tests": 21,
           "lastCommit": "2026-12-06"
         },
@@ -321,7 +321,7 @@
           "why": "Same export name, different contract; only caller is routes/api/wiki/encyclopedia. Rename candidate.",
           "exists": true,
           "searchToken": "wiki/encyclopedia",
-          "importers": 3,
+          "importers": 7,
           "tests": 0,
           "lastCommit": "2026-05-12"
         }
@@ -362,7 +362,7 @@
           "why": "Legacy evidence->JSONL export; closed 2026-12-07 (always 409, no DB read).",
           "exists": true,
           "searchToken": "api/qlora/generate",
-          "importers": 4,
+          "importers": 7,
           "tests": 0,
           "lastCommit": "2026-12-07"
         },
@@ -373,7 +373,7 @@
           "why": "Admin status (GET trainingEligible:false); POST always 503, no writes.",
           "exists": true,
           "searchToken": "api/admin/qlora",
-          "importers": 7,
+          "importers": 11,
           "tests": 0,
           "lastCommit": "2026-12-07"
         },
@@ -384,7 +384,7 @@
           "why": "Dataset candidate builder; dry-run allowed, durable writes, background distill and JSONL export refused by the receipt gate (spec: qlora-dataset-receipt-gate.route.spec.ts).",
           "exists": true,
           "searchToken": "api/analytics/qlora-dataset",
-          "importers": 5,
+          "importers": 9,
           "tests": 2,
           "lastCommit": "2026-12-06"
         },
