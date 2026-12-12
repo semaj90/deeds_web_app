@@ -2058,14 +2058,29 @@ def _mask_non_script(segment: str) -> str:
     return "".join(ch if ch in "\r\n" else " " * len(ch.encode("utf-8")) for ch in segment)
 
 
+_BYTE_OFFSET_CACHE: dict[str, Any] = {"text": None, "table": None}
+
+
+def _byte_offset_table(text: str) -> list[int]:
+    """table[i] = UTF-8 byte offset of code point i (len(text)+1 entries); cached for the last text."""
+    if _BYTE_OFFSET_CACHE["text"] is not text:
+        acc, table = 0, [0]
+        for ch in text:
+            o = ord(ch)
+            acc += 1 if o < 0x80 else 2 if o < 0x800 else 3 if o < 0x10000 else 4
+            table.append(acc)
+        _BYTE_OFFSET_CACHE["text"], _BYTE_OFFSET_CACHE["table"] = text, table
+    return _BYTE_OFFSET_CACHE["table"]
+
+
 def _node_byte_span(text: str, node: object) -> dict[str, int]:
     """UTF-8 byte span of an ast-grep-py node. In this binding range().index counts code points
-    (str indices), so bytes are taken through the encoded prefix; any failure yields no span."""
+    (str indices), so bytes come from a cached prefix table (linear, not a re-encode per node);
+    any failure yields no span."""
     try:
         rg = node.range()  # type: ignore[attr-defined]
-        start = len(text[: rg.start.index].encode("utf-8"))
-        end = len(text[: rg.end.index].encode("utf-8"))
-        return {"byteStart": start, "byteEnd": end}
+        table = _byte_offset_table(text)
+        return {"byteStart": table[rg.start.index], "byteEnd": table[rg.end.index]}
     except Exception:
         return {}
 
