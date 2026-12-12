@@ -54,7 +54,7 @@ function featureRow(
     semantic: {
       representationId: 'semantic_768' as const,
       representationRevision: input.representationRevision ?? 'semantic_768:fixture',
-      dimension: 768,
+      dimension: 768 as const,
       cosine: cosine ?? null,
     },
     latent: null,
