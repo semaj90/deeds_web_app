@@ -324,6 +324,12 @@ class Relationship(BaseModel):
     source: str = "regex"
 
 
+try:
+    _LOADED_SOURCE_SHA256 = __import__("hashlib").sha256(open(__file__, "rb").read()).hexdigest()
+except Exception:  # unreadable source: report absence, never a guess
+    _LOADED_SOURCE_SHA256 = None
+
+
 class Feature(BaseModel):
     kind: str
     name: str
@@ -332,6 +338,8 @@ class Feature(BaseModel):
     lineNumber: Optional[int] = None
     confidence: float = 0.7
     rawText: Optional[str] = None
+    byteStart: Optional[int] = None  # exact UTF-8 byte span in the analysed text (ast-grep features only)
+    byteEnd: Optional[int] = None
 
 
 class EvidenceSpan(BaseModel):
@@ -1993,10 +2001,99 @@ def _ast_grep_grammar_for(language: str) -> str | None:
     return _AST_GREP_GRAMMARS.get((language or "").strip().lower())
 
 
+_SVELTE_SCRIPT_RE = re.compile(r"(<script\b([^>]*)>)(.*?)(</script\s*>)", re.IGNORECASE | re.DOTALL)
+
+
+def _svelte_script_view(text: str) -> tuple[str, str] | None:
+    """Mask everything outside <script> blocks so ast-grep sees only script code.
+
+    ast-grep-py has no Svelte grammar. Every character outside a script body is replaced by as many
+    spaces as it has UTF-8 bytes (newlines kept), so line numbers and byte offsets in the result are
+    identical to the original file. Returns (masked_text, grammar) or None when there is no script.
+    """
+    parts: list[str] = []
+    cursor = 0
+    grammar = "javascript"
+    found = False
+    for match in _SVELTE_SCRIPT_RE.finditer(text):
+        found = True
+        body_start, body_end = match.start(3), match.end(3)
+        parts.append(_mask_non_script(text[cursor:body_start]))
+        parts.append(text[body_start:body_end])
+        cursor = body_end
+        if re.search(r"""\blang\s*=\s*["']?(ts|typescript)\b""", match.group(2), re.IGNORECASE):
+            grammar = "typescript"
+    if not found:
+        return None
+    parts.append(_mask_non_script(text[cursor:]))
+    return "".join(parts), grammar
+
+
+def _svelte_script_spans(text: str) -> list[dict[str, object]]:
+    """Exact UTF-8 byte spans of each <script> body, with independent scope and language.
+
+    Units are explicit: byte_start/byte_end are UTF-8 byte offsets into text.encode("utf-8"); the
+    regex works on str indices and every offset is converted through the encoded prefix, so astral
+    characters (emoji, 2 UTF-16 units / 4 bytes) and accents (2 bytes) cannot skew them. Scope is
+    "module" for `module` or `context="module"` attributes, else "instance". An empty body keeps a
+    zero-length span. A script without a closing tag is not matched (malformed: no span, no guess).
+    """
+    spans: list[dict[str, object]] = []
+    for match in _SVELTE_SCRIPT_RE.finditer(text):
+        attrs = match.group(2)
+        is_ts = re.search(r"""\blang\s*=\s*["']?(ts|typescript)\b""", attrs, re.IGNORECASE) is not None
+        is_module = re.search(r"""(?:\bmodule\b|\bcontext\s*=\s*["']module["'])""", attrs, re.IGNORECASE) is not None
+        start = len(text[: match.start(3)].encode("utf-8"))
+        end = start + len(match.group(3).encode("utf-8"))
+        spans.append({
+            "scope": "module" if is_module else "instance",
+            "grammar": "typescript" if is_ts else "javascript",
+            "byte_start": start,
+            "byte_end": end,
+        })
+    return spans
+
+
+def _mask_non_script(segment: str) -> str:
+    return "".join(ch if ch in "\r\n" else " " * len(ch.encode("utf-8")) for ch in segment)
+
+
+def _node_byte_span(text: str, node: object) -> dict[str, int]:
+    """UTF-8 byte span of an ast-grep-py node. In this binding range().index counts code points
+    (str indices), so bytes are taken through the encoded prefix; any failure yields no span."""
+    try:
+        rg = node.range()  # type: ignore[attr-defined]
+        start = len(text[: rg.start.index].encode("utf-8"))
+        end = len(text[: rg.end.index].encode("utf-8"))
+        return {"byteStart": start, "byteEnd": end}
+    except Exception:
+        return {}
+
+
 def _code_features_ast_grep(text: str, language: str) -> list[Feature]:
     if not AST_GREP_AVAILABLE:
         return []
     grammar = _ast_grep_grammar_for(language)
+    if grammar is None and (language or "").strip().lower() == "svelte":
+        # One view per <script>, each with its own grammar (a TS and a JS script no longer share one),
+        # offsets preserved by masking everything else. Results are merged and deduped.
+        spans = _svelte_script_spans(text)
+        if not spans:
+            return []
+        raw = text.encode("utf-8")
+        merged: list[Feature] = []
+        seen_svelte: set[tuple[str, str, int | None, int | None]] = set()
+        for sp in spans:
+            start, end = int(sp["byte_start"]), int(sp["byte_end"])  # type: ignore[arg-type]
+            prefix = _mask_non_script(raw[:start].decode("utf-8"))
+            body = raw[start:end].decode("utf-8")
+            suffix = _mask_non_script(raw[end:].decode("utf-8"))
+            for feat in _code_features_ast_grep(prefix + body + suffix, str(sp["grammar"])):
+                key = (feat.kind, feat.name, feat.byteStart, feat.byteEnd)
+                if key not in seen_svelte:
+                    seen_svelte.add(key)
+                    merged.append(feat)
+        return merged
     if grammar is None:
         return []
     try:
@@ -2017,6 +2114,102 @@ def _code_features_ast_grep(text: str, language: str) -> list[Feature]:
     ]
     features: list[Feature] = []
     seen: set[tuple[str, str, int]] = set()
+    if grammar in ("typescript", "tsx", "javascript"):
+        # The `class $NAME { $$$BODY }` text pattern misses `extends`, `export class`, abstract classes and
+        # bodies containing `;`; the grammar's own class_declaration node covers them.
+        for class_kind in ("class_declaration", "abstract_class_declaration"):
+            try:
+                class_nodes = root.find_all({"rule": {"kind": class_kind}})
+            except Exception:
+                class_nodes = []
+            for node in class_nodes:
+                try:
+                    name_node = node.field("name")
+                    class_name = name_node.text().strip()[:120] if name_node else ""
+                    class_line = node.range().start.line + 1
+                except Exception:
+                    continue
+                if len(class_name) < 2 or (kind_key := ("ast_class", class_name, class_line)) in seen:
+                    continue
+                seen.add(kind_key)
+                features.append(
+                    Feature(
+                        kind="ast_class",
+                        name=class_name,
+                        description="ast_class extracted by ast-grep",
+                        source="ast-grep",
+                        lineNumber=class_line,
+                        confidence=0.92,
+                        rawText=node.text()[:2000],**_node_byte_span(text, node),
+                    )
+                )
+    if grammar in ("typescript", "tsx", "javascript"):
+        # Grammar-field pass: names come from the CST `name` field (valid Unicode and 1-character
+        # identifiers included), not from an ASCII-only regex. Covers exported/async/generator
+        # functions, interfaces, type aliases and class methods that the text patterns miss.
+        for node_kind, feature_kind in (
+            ("function_declaration", "ast_function"),
+            ("generator_function_declaration", "ast_function"),
+            ("interface_declaration", "ast_interface"),
+            ("type_alias_declaration", "ast_type_alias"),
+            ("method_definition", "ast_method"),
+        ):
+            try:
+                cst_nodes = root.find_all({"rule": {"kind": node_kind}})
+            except Exception:
+                cst_nodes = []
+            for node in cst_nodes:
+                try:
+                    name_node = node.field("name")
+                    cst_name = name_node.text().strip()[:120] if name_node else ""
+                    cst_line = node.range().start.line + 1
+                except Exception:
+                    continue
+                if not cst_name or (cst_key := (feature_kind, cst_name, cst_line)) in seen:
+                    continue
+                seen.add(cst_key)
+                features.append(
+                    Feature(
+                        kind=feature_kind,
+                        name=cst_name,
+                        description=f"{feature_kind} extracted by ast-grep (CST name field)",
+                        source="ast-grep",
+                        lineNumber=cst_line,
+                        confidence=0.92,
+                        rawText=node.text()[:2000],**_node_byte_span(text, node),
+                    )
+                )
+        # Zod: SYNTACTIC matches only. `z` is not resolved to the zod package here; an import-resolved
+        # check needs the TypeScript compiler and is a separate (unproven) step.
+        for zod_kind, zod_pattern, name_meta in (
+            ("ast_zod_schema", "const $NAME = z.$METHOD($$$ARGS)", "NAME"),
+            ("ast_zod_safeparse", "$OBJ.safeParse($$$ARGS)", "OBJ"),
+        ):
+            try:
+                zod_nodes = root.find_all(pattern=zod_pattern)
+            except Exception:
+                zod_nodes = []
+            for node in zod_nodes:
+                try:
+                    captured = node.get_match(name_meta)
+                    zod_name = captured.text().strip()[:120] if captured else ""
+                    zod_line = node.range().start.line + 1
+                except Exception:
+                    continue
+                if not zod_name or (zod_key := (zod_kind, zod_name, zod_line)) in seen:
+                    continue
+                seen.add(zod_key)
+                features.append(
+                    Feature(
+                        kind=zod_kind,
+                        name=zod_name,
+                        description=f"{zod_kind}: syntactic zod match, import not type-resolved",
+                        source="ast-grep",
+                        lineNumber=zod_line,
+                        confidence=0.6,
+                        rawText=node.text()[:2000],**_node_byte_span(text, node),
+                    )
+                )
     for kind, pattern, name_pattern in patterns:
         try:
             matches = root.find_all(pattern=pattern)
@@ -2059,7 +2252,7 @@ def _code_features_ast_grep(text: str, language: str) -> list[Feature]:
                     source="ast-grep",
                     lineNumber=line,
                     confidence=0.92,
-                    rawText=text_value[:2000],
+                    rawText=text_value[:2000],**_node_byte_span(text, node),
                 )
             )
     return features
@@ -3805,6 +3998,24 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
     )
 
 
+def _source_readback() -> dict[str, Any]:
+    """Digest of the sidecar source file as LOADED at import, plus feature flags for the new code paths.
+
+    Compare `loadedSha256` with the sha256 of python/miniforge_nlp_sidecar.py on disk: equal means the
+    running process executes this source (restart picked it up); different means a restart is pending.
+    This reads only; it does not prove anything about other modules or the container image."""
+    return {
+        "file": "miniforge_nlp_sidecar.py",
+        "loadedSha256": _LOADED_SOURCE_SHA256,
+        "features": {
+            "svelteScriptSpans": callable(globals().get("_svelte_script_spans")),
+            "astNativeByteSpans": "byteStart" in Feature.model_fields,
+            "cstExtraction": True,
+            "svelteGrammarMounted": False,
+        },
+    }
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     return {
@@ -3814,6 +4025,7 @@ def health() -> dict[str, Any]:
         "capabilities": _capabilities(),
         "capabilityDetails": _capability_report()["capabilityDetails"],
         "imports": _module_proof(),
+        "sourceReadback": _source_readback(),
         "timestamp": int(time.time() * 1000),
     }
 
