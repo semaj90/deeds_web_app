@@ -5,6 +5,7 @@
 
 export * from './schema-postgres.js';
 export * from './schema-atlas-lut-validation.js';
+export * from './schema-feature-label-evidence.js';
 export * from './schema/evidence-multi-modal.js';
 export * from './schema/scene-document-revisions.js';
 export * from './schema/scene-assets.js';
