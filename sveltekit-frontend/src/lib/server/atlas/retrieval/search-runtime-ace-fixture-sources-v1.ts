@@ -52,7 +52,7 @@ function featureRow(
     featureRevision: 'fixture-feature:r1',
     graphRevision: input.graphRevision ?? null,
     semantic: {
-      representationId: 'semantic_768',
+      representationId: 'semantic_768' as const,
       representationRevision: input.representationRevision ?? 'semantic_768:fixture',
       dimension: 768,
       cosine: cosine ?? null,
