@@ -449,6 +449,13 @@ if (useWorker && !expectedServerModelId) throw new Error('EG2_SERVER_MODEL_ID_RE
 const databaseUrl = loadDatabaseUrl(repoRoot);
 const client = new Client({ connectionString: databaseUrl });
 await client.connect();
+const fp32StorageColumnCheck = await client.query(
+	`SELECT EXISTS (
+		SELECT 1 FROM information_schema.columns
+		WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings' AND column_name='embedding_fp32'
+	) AS available`,
+);
+const fp32StorageColumnAvailable = fp32StorageColumnCheck.rows[0]?.available === true;
 
 const counts = { requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0, truncated: 0, inferenceRequests: 0, maxPaddedTokensObserved: 0 };
 let workEntries = entries;
@@ -772,10 +779,15 @@ async function fetchRows(batch: any[], lock = false): Promise<Map<string, any>> 
 		        b.content_digest AS binding_content_digest,
 		        b.byte_length AS binding_byte_length,
 		        b.binding_checksum AS binding_checksum,
-		        e.source_id IS NOT NULL AS target_present,
+		        e.source_id IS NOT NULL AS row_present,
+		        ${fp32StorageColumnAvailable ? 'e.embedding_fp32 IS NOT NULL' : 'FALSE'} AS target_present,
 		        to_jsonb(e)->>'input_sha256' AS input_sha256,
 		        to_jsonb(e)->>'input_truncated' AS input_truncated,
-		        vector_dims(e.embedding) AS vector_dim,
+		        e.relative_path AS eg2_relative_path,
+		        e.content_hash AS eg2_content_hash,
+		        ${fp32StorageColumnAvailable ? 'vector_dims(e.embedding_fp32)' : 'NULL::integer'} AS vector_dim,
+		        vector_dims(e.embedding) AS halfvec_dim,
+		        ${fp32StorageColumnAvailable ? 'e.embedding_fp32::text' : 'NULL::text'} AS embedding_fp32_text,
 		        encode(halfvec_send(e.embedding), 'hex') AS embedding_halfvec_wire_hex
 		   FROM codebase_chunk_index c
 		   LEFT JOIN public.atlas_workspace_source_bindings b
@@ -866,14 +878,20 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 		const formatted = encodeRetrievalDocument(String(row.content), String(row.relative_path));
 		const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
 		validateManifestSourceRowV1(entry, row, inputSha256);
-		if (row.target_present && row.input_sha256 !== entry.inputSha256) {
+		if (row.row_present && row.input_sha256 !== entry.inputSha256) {
 			throw new Error(`EG2_EXISTING_RECIPE_INPUT_DIGEST_MISMATCH id=${entry.id}`);
 		}
-		if (row.target_present && !['true', 'false'].includes(String(row.input_truncated))) {
+		if (row.row_present && !['true', 'false'].includes(String(row.input_truncated))) {
 			throw new Error(`EG2_EXISTING_RECIPE_TRUNCATION_UNVERIFIED id=${entry.id}`);
+		}
+		if (row.row_present && (row.eg2_relative_path !== row.relative_path || row.eg2_content_hash !== row.content_hash)) {
+			throw new Error(`EG2_EXISTING_ROW_SOURCE_METADATA_MISMATCH id=${entry.id}`);
 		}
 		if (row.target_present && row.vector_dim !== 768) {
 			throw new Error(`EG2_EXISTING_RECIPE_DIMENSION_MISMATCH id=${entry.id}`);
+		}
+		if (row.row_present && row.halfvec_dim !== 768) {
+			throw new Error(`EG2_EXISTING_HALFVEC_DIMENSION_MISMATCH id=${entry.id}`);
 		}
 		prepared.push({
 			entry, row, text: formatted.formattedText, inputSha256,
@@ -935,10 +953,10 @@ try {
 			const requiredColumns = await client.query(
 				`SELECT count(*)::int AS n FROM information_schema.columns
 				  WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings'
-				    AND column_name IN ('input_sha256','input_truncated')`,
+				    AND column_name IN ('input_sha256','input_truncated','embedding_fp32')`,
 			);
-			if (!pk.includes('representation_id') || !pk.includes('model_revision') || requiredColumns.rows[0]?.n !== 2) {
-				throw new Error(`EG2_RECIPE_PRIMARY_KEY_REQUIRED: pk=${pk}; apply the reviewed migration first`);
+			if (!pk.includes('representation_id') || !pk.includes('model_revision') || requiredColumns.rows[0]?.n !== 3) {
+				throw new Error(`EG2_FP32_CANONICAL_SCHEMA_REQUIRED: pk=${pk}; apply the reviewed FP32 canonical-vector migration first`);
 			}
 
 			// A checkpoint is only a hint. Read back the selected recipe rows first so an
@@ -1030,7 +1048,11 @@ try {
 				const newlyInsertedIds = new Set<string>();
 				const rowProvenance: any[] = [];
 				const persisted = await persistBatchWithConflictHandlingV1({
-					items: needsEmbedding.map((item) => ({ ...item, expectedTruncated: truncationById.get(item.entry.id) })),
+					items: needsEmbedding.map((item) => ({
+						...item,
+						expectedTruncated: truncationById.get(item.entry.id),
+						expectedEmbedding: vectorById.get(item.entry.id),
+					})),
 					fetchFreshRows: async (items: any[]) => {
 						const rows = await fetchRows(items.map((item) => item.entry), true);
 						const fresh = await validateBatch(items.map((item) => item.entry), rows, txGrant);
@@ -1043,9 +1065,15 @@ try {
 						const literal = `[${vector.join(',')}]`;
 						const result = await client.query(
 							`INSERT INTO codebase_chunk_eg2_embeddings
-							   (source_id, relative_path, domain, content_hash, representation_id, model_revision, embedding, input_sha256, input_truncated)
-							 VALUES ($1, $2, $3, $4, $5, $6, $7::halfvec, $8, $9)
-							 ON CONFLICT (source_id, representation_id, model_revision) DO NOTHING`,
+							   (source_id, relative_path, domain, content_hash, representation_id, model_revision, embedding_fp32, embedding, input_sha256, input_truncated)
+							 VALUES ($1, $2, $3, $4, $5, $6, $7::vector(768), $7::halfvec(768), $8, $9)
+							 ON CONFLICT (source_id, representation_id, model_revision) DO UPDATE
+							 SET embedding_fp32 = EXCLUDED.embedding_fp32
+							 WHERE codebase_chunk_eg2_embeddings.embedding_fp32 IS NULL
+							   AND codebase_chunk_eg2_embeddings.relative_path = EXCLUDED.relative_path
+							   AND codebase_chunk_eg2_embeddings.content_hash = EXCLUDED.content_hash
+							   AND codebase_chunk_eg2_embeddings.input_sha256 = EXCLUDED.input_sha256
+							   AND codebase_chunk_eg2_embeddings.input_truncated = EXCLUDED.input_truncated`,
 							[item.entry.id, current.relative_path, current.domain, current.content_hash,
 							 representationId, modelRevision, literal, item.inputSha256, item.expectedTruncated],
 						);
@@ -1072,6 +1100,18 @@ try {
 						if (!proof?.verified) throw new Error(`EG2_ROW_PROVENANCE_SOURCE_SPAN_MISSING id=${item.entry.id}`);
 						const halfvecHex = String(readbackRow.embedding_halfvec_wire_hex ?? '');
 						if (!/^(?:[a-f0-9]{2}){1540}$/i.test(halfvecHex)) throw new Error(`EG2_HALFVEC_WIRE_READBACK_INVALID id=${item.entry.id}`);
+						let persistedFp32: unknown;
+						try { persistedFp32 = JSON.parse(String(readbackRow.embedding_fp32_text)); }
+						catch { throw new Error(`EG2_FP32_READBACK_INVALID id=${item.entry.id}`); }
+						const expectedFp32 = item.expectedEmbedding;
+						if (!isValidEmbeddingVectorV1(persistedFp32, 768) || !isValidEmbeddingVectorV1(expectedFp32, 768)) {
+							throw new Error(`EG2_FP32_READBACK_INVALID id=${item.entry.id}`);
+						}
+						const persistedVector = persistedFp32 as number[];
+						const expectedVector = expectedFp32 as number[];
+						if (persistedVector.some((value, index) => Math.fround(value) !== Math.fround(expectedVector[index]))) {
+							throw new Error(`EG2_FP32_READBACK_MISMATCH id=${item.entry.id}`);
+						}
 						rowProvenance.push({
 							batchRequestId: batchRequestIdById.get(item.entry.id),
 							sourceId: item.entry.id,

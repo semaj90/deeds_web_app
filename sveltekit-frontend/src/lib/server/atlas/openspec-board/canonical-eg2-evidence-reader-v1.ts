@@ -17,7 +17,7 @@ function digest(bytes: Uint8Array): string {
 	return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }
 
-function parseStoredHalfvec(text: unknown): { vectorBytes: Uint8Array; vectorSha256: string } | null {
+function parseStoredFp32(text: unknown): { vectorBytes: Uint8Array; vectorSha256: string } | null {
 	if (typeof text !== 'string') return null;
 	const raw = text.trim().replace(/^\[|\]$/g, '');
 	const values = raw.split(',');
@@ -36,8 +36,8 @@ function parseStoredHalfvec(text: unknown): { vectorBytes: Uint8Array; vectorSha
 }
 
 /**
- * Read PG18's stored EG2 halfvec together with the immutable receipt that binds
- * its exact wire bytes to the original 768D inference output. This is read-only;
+ * Read PG18's canonical EG2 FP32 vector together with the immutable inference
+ * receipt that binds its exact float32 bytes to the original 768D model output. This is read-only;
  * missing, duplicate, stale, or mismatched rows are rejected as a whole.
  */
 export async function readCanonicalEg2EvidenceV1(
@@ -47,7 +47,9 @@ export async function readCanonicalEg2EvidenceV1(
 	if (chunks.length === 0 || chunks.length > 8) throw new Error('EG2_CANONICAL_READBACK_CHUNK_COUNT_INVALID');
 	const ids = chunks.map((chunk) => chunk.chunkRowId);
 	if (new Set(ids).size !== ids.length) throw new Error('EG2_CANONICAL_READBACK_DUPLICATE_CHUNK_ID');
-	const result = await pool.query<Record<string, unknown>>(
+	let result: { rows: Record<string, unknown>[] };
+	try {
+		result = await pool.query<Record<string, unknown>>(
 		`SELECT c.id::text AS chunk_row_id,
 		        c.chunk_id::text AS canonical_chunk_id,
 		        c.source_ref,
@@ -56,8 +58,7 @@ export async function readCanonicalEg2EvidenceV1(
 		        e.representation_id,
 		        e.model_revision,
 		        e.input_sha256,
-		        e.embedding::text AS embedding_text,
-		        encode(halfvec_send(e.embedding), 'hex') AS halfvec_wire_hex,
+		        e.embedding_fp32::text AS embedding_text,
 		        r.execution_id, r.workflow_id, r.action_id, r.dag_node_id, r.stage,
 		        r.logical_lane, r.algorithm_class, r.algorithm, r.geometry, r.metric,
 		        r.compute_backend, r.compilation_mode, r.transport, r.serialization,
@@ -75,13 +76,20 @@ export async function readCanonicalEg2EvidenceV1(
 	  WHERE c.id = ANY($1::uuid[])
 	    AND receipt_row.item->>'sourceId' = c.id::text
 	    AND e.representation_id = $2
+	    AND e.embedding_fp32 IS NOT NULL
 	    AND r.manifest->>'representationId' = e.representation_id
 	    AND r.manifest->>'modelRevision' = e.model_revision
 	    AND r.source_snapshot_revision = c.workspace_revision
 	    AND r.representation_revision = r.manifest->>'representationRevision'
 	  ORDER BY c.id::text, r.execution_id`,
 		[ids, STORED_RTX_REPRESENTATION],
-	);
+		);
+	} catch (error) {
+		if (typeof error === 'object' && error !== null && 'code' in error && error.code === '42703') {
+			throw new Error('EG2_FP32_CANONICAL_STORAGE_UNAVAILABLE');
+		}
+		throw error;
+	}
 	const byId = new Map<string, Record<string, unknown>>();
 	for (const row of result.rows) {
 		const id = String(row.chunk_row_id ?? '');
@@ -121,11 +129,10 @@ export async function readCanonicalEg2EvidenceV1(
 		const manifest = receipt.manifest;
 		const receiptRow = manifest.rows.find((item) => item.sourceId === chunk.chunkRowId);
 		const recipe = manifest.inputRecipe;
-		const vector = parseStoredHalfvec(row.embedding_text);
-		const wireHex = String(row.halfvec_wire_hex ?? '');
-		const expectedWireSha = receiptRow?.persistedHalfvecWireSha256;
-		if (!receiptRow || !recipe || !vector || !SHA256.test(wireHex) && !/^(?:[a-f0-9]{2}){1540}$/i.test(wireHex)
-			|| digest(Buffer.from(wireHex, 'hex')) !== `sha256:${expectedWireSha}`
+		const vector = parseStoredFp32(row.embedding_text);
+		const expectedFp32Sha = receiptRow?.fp32OutputSha256;
+		if (!receiptRow || !recipe || !vector || !SHA256.test(String(expectedFp32Sha ?? ''))
+			|| vector.vectorSha256 !== `sha256:${expectedFp32Sha}`
 			|| row.representation_id !== STORED_RTX_REPRESENTATION
 			|| row.source_ref !== chunk.sourceRef
 			|| row.source_revision !== chunk.sourceRevision || row.workspace_revision !== chunk.workspaceRevision

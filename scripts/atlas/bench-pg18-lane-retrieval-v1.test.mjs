@@ -6,6 +6,7 @@ import {
   buildLaneBinaryPrefilterRerankSqlV1,
   fuseSingleVoteRrfV1,
   parseCliArgsV1,
+  summarizeExactPlanV1,
 } from './bench-pg18-lane-retrieval-v1.mjs';
 
 test('resolveLaneConfigV1 maps eg2_rtx, eg2_semantic, and eg1_semantic cleanly', () => {
@@ -33,6 +34,24 @@ test('SQL builders emit representation-scoped exact and binary_quantize queries'
   const binSql = buildLaneBinaryPrefilterRerankSqlV1(rtx);
   assert.match(binSql, /binary_quantize\(e\.embedding\)::bit\(768\) <~>/);
   assert.match(binSql, /LIMIT \$4/);
+});
+
+test('stored query identity is excluded in both exact and binary candidate populations', () => {
+  for (const lane of ['eg2_rtx', 'eg2_mrl512_derived', 'eg1_semantic']) {
+    const cfg = resolveLaneConfigV1(lane);
+    const exact = buildLaneExactQuerySqlV1(cfg, { excludeQueryId: true });
+    const binary = buildLaneBinaryPrefilterRerankSqlV1(cfg, { excludeQueryId: true });
+    assert.ok(exact.includes(`e.${cfg.idColumn}::text <> ${cfg.representationId ? '$4' : '$3'}`));
+    assert.ok(binary.includes(`e.${cfg.idColumn}::text <> ${cfg.representationId ? '$5' : '$4'}`));
+  }
+});
+
+test('exact plan requires a sequential vector-table scan and rejects index or bitmap scans', () => {
+  const plan = (node) => [{ Plan: { 'Node Type': 'Limit', Plans: [node] } }];
+  assert.equal(summarizeExactPlanV1(plan({ 'Node Type': 'Seq Scan', 'Relation Name': 'codebase_chunk_eg2_embeddings' })).exact, true);
+  assert.equal(summarizeExactPlanV1(plan({ 'Node Type': 'Index Scan', 'Relation Name': 'codebase_chunk_eg2_embeddings' })).exact, false);
+  assert.equal(summarizeExactPlanV1(plan({ 'Node Type': 'Bitmap Heap Scan', 'Relation Name': 'codebase_chunk_eg2_embeddings' })).exact, false);
+  assert.throws(() => summarizeExactPlanV1([]), /EXACT_PLAN_MISSING/);
 });
 
 test('fuseSingleVoteRrfV1 computes deterministic single-vote RRF fusion', () => {

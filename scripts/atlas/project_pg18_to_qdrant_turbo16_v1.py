@@ -10,6 +10,7 @@ Follows Parent Atlas ownership rules:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
 import json
 import math
@@ -38,6 +39,37 @@ DEFAULT_CHECKPOINT = ROOT / ".tmp" / "turbo16-projection-checkpoint.json"
 # 15,404/15,404 matched on 2026-12-06). The q8 challenger cohort has no stored digest and is excluded.
 EG2_SOURCE = "eg2-trt-rtx"
 EG2_REPRESENTATION_ID = "semantic_768_eg2_trt_rtx_v1"
+
+
+def eg2_projection_revision(datatype: str, mrl_dimensions: int) -> str:
+    """Digest the shared 768 identity + normalized MRL-prefix projection recipe.
+
+    This is a recipe-family revision shared by paired 768/512 collections. It
+    is not a source/workspace revision or numeric registry representation
+    revision; those remain independently required for admission.
+    """
+    recipe = {
+        "schema": "atlas.eg2-mrl-prefix-projection.v1",
+        "sourceRepresentation": EG2_REPRESENTATION_ID,
+        "outputs": [
+            {"dimensions": 768, "transform": "identity"},
+            {
+                "dimensions": mrl_dimensions,
+                "transform": "prefix-truncate-l2-normalize",
+            },
+        ],
+        "vectorName": "content",
+        "qdrantDatatype": datatype,
+    }
+    canonical = json.dumps(recipe, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def eg2_projection_revision_for_output(datatype: str, dimensions: int) -> str:
+    # The 768 collection is the parent lane for the MRL512 pair. Other reduced
+    # outputs have their own transform family and cannot qualify that pair.
+    paired_mrl_dimensions = 512 if dimensions == 768 else dimensions
+    return eg2_projection_revision(datatype, paired_mrl_dimensions)
 
 
 def _load_dsn() -> str:
@@ -205,6 +237,8 @@ def main() -> int:
         print(json.dumps({"status": "REFUSED", "reason": "MRL_COLLECTION_REQUIRES_PREFIX_DIMS", "collection": args.collection}))
         return 2
 
+    projection_revision = eg2_projection_revision_for_output(args.datatype, args.dims) if is_eg2 else None
+
     dsn = _load_dsn()
     if is_eg2:
         count_sql = (
@@ -240,6 +274,7 @@ def main() -> int:
                     "collection": args.collection,
                     "source": args.source,
                     "dims": args.dims,
+                    "projectionRevision": projection_revision,
                     "totalEligiblePg18": total_eligible,
                     "targetCount": target_count,
                     "batchSize": args.batch_size,
@@ -338,6 +373,11 @@ def main() -> int:
                                 ),
                                 **(
                                     {"model_revision": r[13], "input_sha256": r[14]}
+                                    if is_eg2
+                                    else {}
+                                ),
+                                **(
+                                    {"projection_revision": projection_revision}
                                     if is_eg2
                                     else {}
                                 ),

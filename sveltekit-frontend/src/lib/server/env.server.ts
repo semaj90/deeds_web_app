@@ -23,6 +23,29 @@ import { resolveStorageBuckets } from './storage/storage-buckets.js';
 const privateEnv: NodeJS.ProcessEnv = process.env;
 const resolvedStorageBuckets = resolveStorageBuckets(privateEnv);
 
+export type AtlasDataEnvironmentV1 = 'workstation' | 'legal-ai' | 'legacy-unscoped';
+
+export function resolveAtlasDatabaseProfileV1(env: NodeJS.ProcessEnv): {
+  environment: AtlasDataEnvironmentV1;
+  databaseUrl: string | undefined;
+} {
+  const requested = env.ATLAS_DATA_ENVIRONMENT?.trim().toLowerCase();
+  if (!requested) return { environment: 'legacy-unscoped', databaseUrl: env.DATABASE_URL };
+  if (requested === 'workstation') {
+    const databaseUrl = env.ATLAS_WORKSTATION_DATABASE_URL?.trim();
+    if (!databaseUrl) throw new Error('ATLAS_DATABASE_PROFILE_NOT_CONFIGURED:workstation');
+    return { environment: 'workstation', databaseUrl };
+  }
+  if (requested === 'legal-ai') {
+    const databaseUrl = env.LEGAL_AI_DATABASE_URL?.trim();
+    if (!databaseUrl) throw new Error('ATLAS_DATABASE_PROFILE_NOT_CONFIGURED:legal-ai');
+    return { environment: 'legal-ai', databaseUrl };
+  }
+  throw new Error('ATLAS_DATA_ENVIRONMENT_INVALID');
+}
+
+const atlasDatabaseProfile = resolveAtlasDatabaseProfileV1(privateEnv);
+
 function parseBoolean(value: string | undefined, defaultValue = false): boolean {
   if (!value?.trim()) return defaultValue;
 
@@ -74,7 +97,8 @@ function parseInteger(value: string | undefined, fallback: number, name: string)
 export const ENV = Object.freeze({
   NODE_ENV: nodeEnvironment,
 
-  DATABASE_URL: privateEnv.DATABASE_URL,
+  ATLAS_DATA_ENVIRONMENT: atlasDatabaseProfile.environment,
+  DATABASE_URL: atlasDatabaseProfile.databaseUrl,
 
   VALKEY_URL: privateEnv.VALKEY_URL ?? privateEnv.REDIS_URL ?? 'redis://127.0.0.1:6379/0',
   VALKEY_PASSWORD: privateEnv.VALKEY_PASSWORD ?? privateEnv.REDIS_PASSWORD,

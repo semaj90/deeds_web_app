@@ -1,7 +1,7 @@
 {
   "schema_version": "atlas.runtime-ownership.v1",
-  "generated": "2026-08-09",
-  "note": "Populated only from repository evidence gathered live this session (grep for callers, live DB/Neo4j checks). Entries marked \"unproven\": true are named but their live wiring was not independently confirmed — do not treat them as verified facts.",
+  "generated": "2026-12-11",
+  "note": "Owner paths below were reconciled against the current repository on 2026-12-11. A listed owner proves source presence only unless its entry has fresh runtime evidence; entries marked unproven remain unverified. Do not treat this registry as proof of live wiring, current source admission, or model quality.",
   "implementation_inventory": {
     "dag_topology_helpers": {
       "authorityNote": "Cross-cutting inventory only; this entry creates no shared DAG/topology owner and grants no identity, scheduling, or persistence authority.",
@@ -207,7 +207,7 @@
         "path": "PostgreSQL 18 public.codebase_chunk_index.content_embedding_768",
         "writer_status": "UNRESOLVED_NOT_PROVEN",
         "unproven": true,
-        "note": "PostgreSQL owns canonical semantic_768 storage and row eligibility at codebase_chunk_index.content_embedding_768. This does not establish a unique production embedding writer, complete representation provenance, or Qdrant projection parity. Qdrant/cuVS and graph projections may nominate candidates but must be requalified against PostgreSQL before SearchRuntime fusion. See docs/architecture/parent-atlas-workstation-compute-fabric.md and openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md."
+        "note": "This capability names the existing public.codebase_chunk_index.content_embedding_768 lane; its label is not proof that its vectors are EmbeddingGemma 2. Keep its model and representation identity distinct from semantic_768_eg2_trt_rtx_v1 in codebase_chunk_eg2_embeddings. Neither writer qualification nor Qdrant parity follows from this storage declaration. Requalify every projection against PostgreSQL before SearchRuntime fusion."
       }
     },
     "lexical_exact": {
@@ -561,6 +561,264 @@
         "no promotion to Qdrant without an admission receipt"
       ],
       "note": "Added 2026-10-13. A duplicate RFF module created this session was archived to .archive/duplicates-2026-10-13/."
+    },
+    "eg2_semantic_768": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "PostgreSQL 18 public.codebase_chunk_eg2_embeddings",
+        "representation_id": "semantic_768_eg2_trt_rtx_v1",
+        "unproven": true,
+        "evidence": "Target EG2 table/representation is present in the existing preflight and batch-ingestion contract. Current write eligibility, worker execution, source admission, and projection parity must be verified by their own receipts."
+      },
+      "backends": [
+        {
+          "name": "eg2-batch-writer",
+          "path": "scripts/atlas/build-eg2-index-batch-v1.mts",
+          "classification": "BACKEND",
+          "evidence": "Existing bounded producer for the EG2 PostgreSQL representation; not a second canonical store."
+        },
+        {
+          "name": "qdrant-eg2-projection",
+          "path": "scripts/atlas/project-eg2-mrl-batch-v1.mjs",
+          "classification": "BACKEND",
+          "evidence": "Derived Qdrant projection path; point counts do not prove exact source/currentness or transform compatibility."
+        }
+      ],
+      "status": "SOURCE_OWNER_PRESENT_RUNTIME_UNPROVEN",
+      "note": "Do not alias the historical semantic_768 lane or infer compatibility from matching 768-dimensional shape."
+    },
+    "kmeans_som_clustering": {
+      "note": "Distinct derived feature owners. Clustering may route candidates but cannot create candidate identity, graph evidence, or hot/warm/cold residency.",
+      "owners": [
+        {
+          "domain": "KMEANS_CLUSTERING",
+          "classification": "CANONICAL_OWNER",
+          "path": "python/atlas_compute/cluster_softmax.py",
+          "unproven": true,
+          "evidence": "Existing KMeans/clustering implementation; current model revision and join to the active candidate ordinal map are not established."
+        },
+        {
+          "domain": "SOM_ROUTING",
+          "classification": "CANONICAL_OWNER",
+          "path": "python/atlas_compute/som.py",
+          "unproven": true,
+          "evidence": "Existing SOM implementation; current 20x20 assignments and source/representation revision alignment remain unproven."
+        }
+      ],
+      "status": "SOURCE_OWNERS_PRESENT_ALIGNMENT_UNPROVEN"
+    },
+    "recommendation_generation": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/atlas/retrieval/agentic-patch-recommendation-pipeline-v1.ts",
+        "unproven": true,
+        "evidence": "Existing recommendation pipeline owner. Graph evidence ordering, production callers, and pre-synthesis evidence admission require a separate execution trace."
+      },
+      "status": "SOURCE_PRESENT_CALLER_UNPROVEN"
+    },
+    "fsm_execution_policy": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/atlas/cache/bitfrost-token-fsm-v1.ts",
+        "unproven": true,
+        "evidence": "Existing deterministic FSM/token policy owner; this entry does not grant tool execution authority or establish a live caller."
+      },
+      "status": "SOURCE_PRESENT_RUNTIME_UNPROVEN"
+    },
+    "hmm_tool_ranking": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+        "unproven": true,
+        "evidence": "Existing HMM/PPR multihead ranking implementation. A production MCP tool-selection caller and live executable-tool registry were not established in this review."
+      },
+      "status": "SOURCE_PRESENT_PRODUCTION_CALLER_UNPROVEN"
+    },
+    "couchdb_offline_replication": {
+      "owner": {
+        "classification": "UNKNOWN",
+        "path": "scripts/atlas/lib/couchdb-offline-batch-v1.mjs",
+        "unproven": true,
+        "evidence": "Existing offline batch/serialization helper. It does not make CouchDB canonical and does not establish a live CouchDB deployment or production caller."
+      },
+      "status": "OPTIONAL_HELPER_ONLY"
+    },
+    "openai_compatible_generation": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/ai/openai-facade.ts",
+        "unproven": true,
+        "evidence": "Existing OpenAI-compatible inference facade. A Parent Atlas production call after context admission is not established by source presence."
+      },
+      "status": "SOURCE_PRESENT_CALLER_UNPROVEN"
+    },
+    "graph_materialization": {
+      "note": "These producers have separate source-observation and graph-snapshot responsibilities; neither promotes graph identity or admission.",
+      "owners": [
+        {
+          "domain": "STRUCTURAL_SOURCE_OBSERVATIONS",
+          "classification": "CANONICAL_OWNER",
+          "path": "sveltekit-frontend/src/lib/server/atlas/indexing/graphify-structural-materializer.ts",
+          "unproven": true,
+          "evidence": "Existing structural observation materializer; current admitted-source execution and readback are separate gates."
+        },
+        {
+          "domain": "DERIVED_GRAPH_SNAPSHOT",
+          "classification": "CANONICAL_OWNER",
+          "path": "sveltekit-frontend/src/lib/server/atlas/graph/graph-snapshot-materializer.ts",
+          "unproven": true,
+          "evidence": "Existing derived graph snapshot materializer; source and graph revision alignment with current candidates is unproven."
+        }
+      ],
+      "status": "SOURCE_OWNERS_PRESENT_LIVE_ALIGNMENT_UNPROVEN"
+    },
+    "feature_schema_remapping": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/atlas/ranking/feature-schema-remap-v1.ts",
+        "unproven": true,
+        "evidence": "Existing named-feature remapper validates revisions, model/representation identity, ordinal checksums, and explicit presence. It is not a producer for missing features and has no current production scorer caller proven here."
+      },
+      "status": "CONTRACT_PRESENT_PRODUCTION_CALLER_UNPROVEN"
+    },
+    "golden_relevance_review": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "scripts/atlas/lib/golden-review-journal-v1.mjs",
+        "unproven": true,
+        "evidence": "Existing append-only human judgment contract. Current readback found 60 registered queries, 1,287 local candidate judgments, 0 completed grades, and no source/workspace-revision-qualified local candidates."
+      },
+      "backends": [
+        {
+          "name": "candidate_pool_builder",
+          "path": "scripts/atlas/build_golden_query_candidates_v1.py; python/prepare_golden_review_pool_v1.py",
+          "classification": "BACKEND",
+          "evidence": "Existing retrieval/pooling preparation; proposed candidates do not constitute reviewed labels."
+        },
+        {
+          "name": "human_review_surface",
+          "path": "scripts/atlas/serve-golden-review-v1.mjs",
+          "classification": "BACKEND",
+          "evidence": "Existing reviewer UI writes only to the local append-only journal and eligibility files; starting it is an interactive write action."
+        },
+        {
+          "name": "review_validation",
+          "path": "scripts/atlas/validate-golden-relevance-review-queue-v1.mjs",
+          "classification": "BACKEND",
+          "evidence": "Existing validator checks grades, evidence refs, source revisions, duplicate IDs, and hard negatives."
+        }
+      ],
+      "status": "REVIEW_PIPELINE_PRESENT_LABELS_NOT_QUALIFIED"
+    },
+    "qlora_training_eligibility": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/atlas/neural/qlora-training-gate.ts",
+        "unproven": true,
+        "evidence": "Existing QLoRA admission gate; the inventory records zero rows with source/workspace revision fields, source-family assignments, validation-receipt references, or explicit training eligibility. A separate 2026-12-10 EG2 crosswalk found 28 exact-path candidates with source revision, but that subset still lacks the complete admission, family split, reviewed label, and validation-receipt chain."
+      },
+      "backends": [
+        {
+          "name": "verified_training_tuple_eligibility",
+          "path": "sveltekit-frontend/src/lib/server/atlas/neural/verified-training-tuple-eligibility-v1.ts",
+          "classification": "BACKEND",
+          "evidence": "Existing row-level eligibility contract; no current candidate row passes the required lineage census."
+        }
+      ],
+      "status": "GATE_PRESENT_DATASET_INELIGIBLE"
+    },
+    "gan_validation_lifecycle": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "packages/atlas-core/src/validation/gan-validation-hook-v1.ts",
+        "unproven": true,
+        "evidence": "Defines CREATED/WIRED/PROVEN/DONE validation lifecycle states. This is a proof-state hook, not evidence of a trained GAN or a successful repair."
+      },
+      "status": "LIFECYCLE_CONTRACT_PRESENT"
+    },
+    "source_chunk_preparation": {
+      "owner": {
+        "classification": "COMPATIBILITY",
+        "path": "sveltekit-frontend/src/lib/server/indexer/ast-chunker.ts",
+        "unproven": true,
+        "evidence": "chunkFiles() emits AST-aware code chunks and is called by sveltekit-frontend/src/routes/api/codebase/index/+server.ts before indexChunks(). This is a legacy route, not proof of current workspace admission, exact source-byte binding, or the EG2 canonical chunk recipe. Keep the 8095 CST/AST observation owner distinct from source chunk creation."
+      },
+      "backends": [
+        {
+          "name": "legacy_full_repo_window_chunker",
+          "path": "scripts/atlas/index-full-repo-for-search.mjs",
+          "classification": "BACKEND",
+          "evidence": "Uses 800-character windows with 100-character overlap, default embeddinggemma:latest/Ollama configuration, and the codebase_chunks_768 collection. Do not use for new EG2 writes."
+        },
+        {
+          "name": "eg2_batch_embedder",
+          "path": "scripts/atlas/build-eg2-index-batch-v1.mts",
+          "classification": "BACKEND",
+          "evidence": "Consumes pre-existing codebase_chunk_index rows and writes the separate EG2 representation; it does not prepare or re-chunk source files."
+        }
+      ],
+      "status": "LEGACY_PRODUCERS_IDENTIFIED_CURRENT_EG2_CHUNK_OWNER_UNPROVEN"
+    },
+    "eg2_embedding_execution": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "scripts/atlas/gemma2-onnx-embed-server-v1.py",
+        "unproven": true,
+        "evidence": "Existing EG2 FastAPI worker contract. The RTX worker's live process, pinned artifact, GPU provider and actual execution are not established by this registry entry."
+      },
+      "backends": [
+        {
+          "name": "qualified_batch_writer",
+          "path": "scripts/atlas/build-eg2-index-batch-v1.mts",
+          "classification": "BACKEND",
+          "evidence": "Existing PostgreSQL batch writer remains behind admission, source binding, grant, canary and independent readback gates."
+        }
+      ],
+      "status": "WORKER_CONTRACT_PRESENT_LIVE_EXECUTION_UNPROVEN"
+    },
+    "semantic_retrieval": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/retrieval/search-runtime.ts",
+        "unproven": true,
+        "evidence": "Existing SearchRuntime owns lane fusion and candidate ordering. Current qualified EG2 query execution and a shared candidate snapshot replay are not established."
+      },
+      "status": "FUSION_OWNER_PRESENT_LIVE_CANDIDATE_ALIGNMENT_UNPROVEN"
+    },
+    "candidate_feature_matrix": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/atlas/features/retrieval-router-to-candidate-feature-snapshot-v1.ts",
+        "unproven": true,
+        "evidence": "Existing CandidateFeatureSnapshotV1 materializer. It emits a 12-scalar ABI; current candidate-map admission, production scorer caller and sidecar ABI compatibility remain open."
+      },
+      "backends": [
+        {
+          "name": "named_feature_remapping",
+          "path": "sveltekit-frontend/src/lib/server/atlas/ranking/feature-schema-remap-v1.ts",
+          "classification": "BACKEND",
+          "evidence": "Revision/checksum-aware named remapping with missingness; not a feature producer."
+        }
+      ],
+      "status": "SNAPSHOT_CONTRACT_PRESENT_PRODUCTION_CALLER_UNPROVEN"
+    },
+    "feature_row_rpc_packet": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "sveltekit-frontend/src/lib/server/atlas/transport/feature-row-rpc-packet-v1.ts",
+        "unproven": true,
+        "evidence": "Existing typed feature-row packet transport contract. A live packet built from the current candidate map and read back through a production caller was not observed."
+      },
+      "status": "TRANSPORT_CONTRACT_PRESENT_PRODUCTION_HANDOFF_UNPROVEN"
+    },
+    "ontology_resolution": {
+      "owner": {
+        "classification": "CANONICAL_OWNER",
+        "path": "python/atlas_oak_kernel.py",
+        "unproven": true,
+        "evidence": "Existing OAK/OBO lookup adapter. It does not own packet identity or promote tuples; current ontology tuple tables were empty in the 2026-12-11 read-only Workstation check."
+      },
+      "status": "LOOKUP_OWNER_PRESENT_TUPLE_POPULATION_UNPROVEN"
     }
   }
 }

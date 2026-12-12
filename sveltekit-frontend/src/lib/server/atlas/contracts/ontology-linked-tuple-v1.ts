@@ -3,6 +3,11 @@ import { z } from 'zod';
 import type { ClassificationEnvelopeV1 } from './classification-envelope-v1.js';
 import type { FeatureMatrixRowV1 } from '../feature-matrix-schema.js';
 import type { GroundedNlpFactV1 } from '../../nlp/nlp-observation-lineage-v1.js';
+import {
+  assertCandidateOrdinalMapIntegrityV1,
+  candidateOrdinalMapV1Schema,
+  type CandidateOrdinalMapV1,
+} from '../features/canonical-candidate-v1.js';
 
 export const OntologyLinkedTupleEvidenceStateSchema = z.enum([
   'ACTIVE_VERIFIED',
@@ -255,6 +260,7 @@ export function buildOntologyLinkedTuplesFromClassification(input: {
   ontologyVersion?: string | null;
   nlpVersion?: string | null;
   sourceRevision?: string | null;
+  workspaceRevision?: string | null;
   representationId?: string | null;
   representationRevision?: string | null;
   producerId?: string | null;
@@ -335,6 +341,7 @@ export function buildOntologyLinkedTuplesFromClassification(input: {
       ontologyVersion: input.ontologyVersion ?? null,
       nlpVersion: input.nlpVersion ?? null,
       sourceRevision: input.sourceRevision ?? null,
+      workspaceRevision: input.workspaceRevision ?? null,
       representationId: input.representationId ?? null,
       representationRevision: input.representationRevision ?? null,
       producerId: input.producerId ?? null,
@@ -385,6 +392,7 @@ export function buildOntologyLinkedTuplesFromClassification(input: {
         ontologyVersion: input.ontologyVersion ?? null,
         nlpVersion: input.nlpVersion ?? null,
         sourceRevision: input.sourceRevision ?? null,
+        workspaceRevision: input.workspaceRevision ?? null,
         representationId: input.representationId ?? null,
         representationRevision: input.representationRevision ?? null,
         producerId: input.producerId ?? null,
@@ -436,6 +444,7 @@ export function buildOntologyLinkedTuplesFromClassification(input: {
         ontologyVersion: input.ontologyVersion ?? null,
         nlpVersion: input.nlpVersion ?? null,
         sourceRevision: input.sourceRevision ?? null,
+        workspaceRevision: input.workspaceRevision ?? null,
         representationId: input.representationId ?? null,
         representationRevision: input.representationRevision ?? null,
         producerId: input.producerId ?? null,
@@ -466,6 +475,7 @@ export function buildOntologyLinkedTuplesFromFeatureRow(input: {
   ontologyVersion?: string | null;
   nlpVersion?: string | null;
   sourceRevision?: string | null;
+  workspaceRevision?: string | null;
   representationId?: string | null;
   representationRevision?: string | null;
   producerId?: string | null;
@@ -487,7 +497,7 @@ export function buildOntologyLinkedTuplesFromFeatureRow(input: {
         packetKey: input.packetKey,
         sourceRef: input.sourceRef,
         contentHash: '',
-        workspaceRevision: '',
+        workspaceRevision: input.workspaceRevision ?? '',
         featureId: input.featureRow.identity.feature_id,
         featureLabel: input.featureLabel,
         titleId: input.featureRow.identity.title_id ?? null,
@@ -518,7 +528,7 @@ export function buildOntologyLinkedTuplesFromFeatureRow(input: {
         packetKey: input.packetKey,
         sourceRef: input.sourceRef,
         contentHash: '',
-        workspaceRevision: '',
+        workspaceRevision: input.workspaceRevision ?? '',
         validatedBy: 'feature-row-bridge',
         phase: 'feature-row-bridge',
         canPromotion: 'NOT_PROVEN',
@@ -535,6 +545,7 @@ export function buildOntologyLinkedTuplesFromFeatureRow(input: {
     ontologyVersion: input.ontologyVersion,
     nlpVersion: input.nlpVersion,
     sourceRevision: input.sourceRevision,
+    workspaceRevision: input.workspaceRevision,
     representationId: input.representationId,
     representationRevision: input.representationRevision,
     producerId: input.producerId,
@@ -550,4 +561,93 @@ export function buildOntologyLinkedTuplesFromFeatureRow(input: {
     participants: input.participants,
     evidenceRefs: input.evidenceRefs,
   });
+}
+
+export type OntologyTupleCandidateAlignmentV1 = {
+  schema: 'atlas.ontology-tuple-candidate-alignment.v1';
+  status: 'ALIGNED_PROPOSAL' | 'BLOCKED';
+  tupleId: string;
+  candidateOrdinal: number | null;
+  canonicalId: string | null;
+  ordinalMapChecksum: string | null;
+  reason: string | null;
+  canonicalAuthority: false;
+  promotionEligible: false;
+};
+
+/**
+ * Align an already-grounded OBO tuple to the existing canonical candidate map.
+ * This is a derived feature join only; it cannot admit ontology facts or replace
+ * source authority. The map has no byte spans, so tree-node identity and a
+ * source-bound tuple span are required; ambiguous candidates are rejected.
+ */
+export function alignOntologyTupleToCandidateOrdinalV1(input: {
+  tuple: OntologyLinkedTupleV1;
+  ordinalMap: CandidateOrdinalMapV1;
+  expectedWorkspaceRevision: string;
+}): OntologyTupleCandidateAlignmentV1 {
+  const blocked = (reason: string, ordinalMapChecksum: string | null = null): OntologyTupleCandidateAlignmentV1 => ({
+    schema: 'atlas.ontology-tuple-candidate-alignment.v1',
+    status: 'BLOCKED',
+    tupleId: input.tuple?.tupleId ?? '',
+    candidateOrdinal: null,
+    canonicalId: null,
+    ordinalMapChecksum,
+    reason,
+    canonicalAuthority: false,
+    promotionEligible: false,
+  });
+
+  let tuple: OntologyLinkedTupleV1;
+  let ordinalMap: CandidateOrdinalMapV1;
+  try {
+    tuple = OntologyLinkedTupleV1Schema.parse(input.tuple);
+    ordinalMap = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
+    assertCandidateOrdinalMapIntegrityV1(ordinalMap);
+  } catch {
+    return blocked('TUPLE_OR_ORDINAL_MAP_INVALID');
+  }
+
+  if (!input.expectedWorkspaceRevision || ordinalMap.workspaceRevision !== input.expectedWorkspaceRevision) {
+    return blocked('ORDINAL_MAP_WORKSPACE_REVISION_MISMATCH', ordinalMap.ordinalMapChecksum);
+  }
+  const sourceRevision = tuple.provenance.sourceRevision;
+  const workspaceRevision = tuple.provenance.workspaceRevision;
+  if (!sourceRevision || !workspaceRevision) {
+    return blocked('TUPLE_SOURCE_OR_WORKSPACE_REVISION_MISSING', ordinalMap.ordinalMapChecksum);
+  }
+  if (workspaceRevision !== ordinalMap.workspaceRevision) {
+    return blocked('TUPLE_WORKSPACE_REVISION_MISMATCH', ordinalMap.ordinalMapChecksum);
+  }
+  if (tuple.evidenceState !== 'ACTIVE_VERIFIED' || tuple.labelKind !== 'ontology' ||
+      (tuple.ontologyIds.length === 0 && tuple.conceptIds.length === 0)) {
+    return blocked('TUPLE_ONTOLOGY_EVIDENCE_NOT_QUALIFIED', ordinalMap.ordinalMapChecksum);
+  }
+  if (!tuple.packetKey || !tuple.treeNodeId || !tuple.evidenceSpan ||
+      tuple.evidenceSpan.sourceRef !== tuple.sourceRef) {
+    return blocked('TUPLE_CANONICAL_EVIDENCE_BINDING_INCOMPLETE', ordinalMap.ordinalMapChecksum);
+  }
+
+  const matches = ordinalMap.candidates.filter((candidate) =>
+    candidate.packetKey === tuple.packetKey &&
+    candidate.sourceRef === tuple.sourceRef &&
+    candidate.sourceRevision === sourceRevision &&
+    candidate.workspaceRevision === workspaceRevision &&
+    candidate.treeNodeId === tuple.treeNodeId
+  );
+  if (matches.length === 0) return blocked('TUPLE_CANDIDATE_NOT_FOUND', ordinalMap.ordinalMapChecksum);
+  if (matches.length !== 1) return blocked('TUPLE_CANDIDATE_AMBIGUOUS', ordinalMap.ordinalMapChecksum);
+
+  const candidate = matches[0]!;
+  return {
+    schema: 'atlas.ontology-tuple-candidate-alignment.v1',
+    status: 'ALIGNED_PROPOSAL',
+    tupleId: tuple.tupleId,
+    candidateOrdinal: candidate.candidateOrdinal,
+    canonicalId: candidate.canonicalId,
+    ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
+    reason: null,
+    canonicalAuthority: false,
+    promotionEligible: false,
+  };
 }

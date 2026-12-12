@@ -95,33 +95,36 @@ const records = docs.map((d) => {
   };
 });
 
-// Pipeline stages, in pipeline order. `capability` names the owner in
-// docs/architecture/runtime-ownership-registry.json; null = no registered owner (a gap, not a new taxonomy).
+// Pipeline stages, in pipeline order. Capability IDs point at existing owners
+// in docs/architecture/runtime-ownership-registry.json. The fourth field marks
+// a genuine owner gap even where a neighboring capability is registered; it
+// does not describe runtime or data readiness.
 const STAGES = [
-  ['eg2_chunking_embedding', ['semantic_768'], /embeddinggemma|\beg2\b|semantic_768|content_embedding|chunk(ing|er)\b|re-?embed/gi],
-  ['ast_grep_extraction', ['ast_structural_extraction', 'structural_extraction', 'symbol_identity'], /ast-grep|ast_grep|tree-sitter|treesitter|\bcst\b|symbol_version|atlas_ast_nodes|ts-morph/gi],
+  ['eg2_chunking_embedding', ['source_chunk_preparation', 'eg2_embedding_execution', 'eg2_semantic_768'], /embeddinggemma|\beg2\b|semantic_768|content_embedding|chunk(ing|er)\b|re-?embed/gi, true],
+  ['ast_grep_extraction', ['ast_structural_extraction', 'structural_extraction', 'symbol_identity'], /ast-grep|ast_grep|tree-sitter|treesitter|\bcst\b|symbol_version|atlas_ast_nodes|ts-morph/gi, true],
   ['keyword_lexical_search', ['lexical_exact'], /\bbm25\b|tsvector|pg_search|paradedb|\bfts\b|pg_trgm|ripgrep|lexical/gi],
-  ['semantic_index_search', ['semantic_768'], /pgvector|\bhnsw\b|qdrant|turbovec|\bann\b|dense search|vector search/gi],
-  ['kmeans_som_clustering', [], /k-?means|\bsom\b|self-organizing|cluster(ing)?\b|centroid|cuvs/gi],
-  ['graph_analysis_passes', ['graph_analysis'], /pagerank|cheirank|neo4j|networkx|cugraph|louvain|graphsage|hypergraph|graphify/gi],
-  ['recommendations', [], /recommendation|recommend(er)?\b|next[- ]action|kanban/gi],
+  ['semantic_index_search', ['eg2_semantic_768', 'semantic_retrieval'], /pgvector|\bhnsw\b|qdrant|turbovec|\bann\b|dense search|vector search/gi],
+  ['kmeans_som_clustering', ['kmeans_som_clustering'], /k-?means|\bsom\b|self-organizing|cluster(ing)?\b|centroid|cuvs/gi],
+  ['graph_analysis_passes', ['graph_analysis', 'ontology_resolution'], /pagerank|cheirank|neo4j|networkx|cugraph|louvain|graphsage|hypergraph|graphify|obo|oaklib/gi, true],
+  ['recommendations', ['recommendation_generation'], /recommendation|recommend(er)?\b|next[- ]action|kanban/gi],
   ['mlp_learned_ranking', ['rerank'], /\bmlp\b|xgboost|rerank|learning[- ]to[- ]rank|backprop|logistic regression/gi],
-  ['fsm_hmm_mapping', [], /\bfsm\b|state machine|xstate|\bhmm\b|viterbi|baum-welch/gi],
-  ['token_feature_matrix', ['random_fourier_features'], /feature matrix|CandidateFeatureMatrix|feature_revision|token remap|\bmrl\b|matryoshka|latent_(64|128|256)|autoencoder|random fourier|\brff\b/gi],
-  ['rtx_gpu_acceleration', ['tensorrt_rtx_decoder_challenger', 'cutile_kernel_challenger'], /\brtx\b|tensorrt|\bcuda\b|cutile|libtorch|\bvram\b|\bgpu\b/gi],
-  ['couchdb_storage', [], /couchdb|pouchdb/gi],
-  ['rpc_packet_creation', ['hyperrag_rpc_packet', 'chr97_cartridge_glyph'], /packet[- ]rpc|json-rpc|\bgrpc\b|msgpack|packet_key|AcePacketV3|packet creation|\bpfb1\b/gi],
-  ['openai_facade', [], /openai[- ]compatible|\/api\/v1\/chat|openai facade|chat\/completions/gi],
-  ['materializer', [], /materiali[sz]e[rd]?|materialization/gi],
+  ['fsm_hmm_mapping', ['fsm_execution_policy', 'hmm_tool_ranking'], /\bfsm\b|state machine|xstate|\bhmm\b|viterbi|baum-welch/gi],
+  ['token_feature_matrix', ['candidate_feature_matrix', 'feature_schema_remapping'], /feature matrix|CandidateFeatureMatrix|feature_revision|token remap|\bmrl\b|matryoshka|latent_(64|128|256)|autoencoder|random fourier|\brff\b/gi],
+  ['rtx_gpu_acceleration', ['eg2_embedding_execution', 'tensorrt_rtx_decoder_challenger', 'cutile_kernel_challenger'], /\brtx\b|tensorrt|\bcuda\b|cutile|libtorch|\bvram\b|\bgpu\b/gi, true],
+  ['couchdb_storage', ['couchdb_offline_replication'], /couchdb|pouchdb/gi],
+  ['rpc_packet_creation', ['hyperrag_rpc_packet', 'feature_row_rpc_packet'], /packet[- ]rpc|json-rpc|\bgrpc\b|msgpack|packet_key|AcePacketV3|packet creation|\bpfb1\b/gi, true],
+  ['openai_facade', ['openai_compatible_generation'], /openai[- ]compatible|\/api\/v1\/chat|openai facade|chat\/completions/gi],
+  ['materializer', ['graph_materialization'], /materiali[sz]e[rd]?|materialization/gi, true],
   ['context_assembler', ['ace_context_assembler'], /context[- ]assembl|ContextManifest|PromptPlan|ace context|assembleACEContext/gi],
   ['validator', ['ace_packet_validator', 'packet_envelope_validation', 'atlas_envelope_validation'], /validator|envelope validation|fail[- ]closed|readback|\bzod\b/gi],
-  ['indexing', [], /\bindex(ing|er)\b|backfill|ingest(ion)?\b|projection/gi],
-  // n_ary_relationship_synthesis is KAG hyperedge relationship synthesis, not answer synthesis: no registered owner.
-  ['concat_synthesis', [], /synthesis|concatenat|grounded answer|citation readback|llama-server|:8090/gi],
+  ['indexing', ['eg2_semantic_768', 'ast_structural_extraction'], /\bindex(ing|er)\b|backfill|ingest(ion)?\b|projection/gi, true],
+  // Answer synthesis belongs to the OpenAI-compatible generation facade;
+  // n_ary_relationship_synthesis is ontology/KAG relationship synthesis.
+  ['concat_synthesis', ['openai_compatible_generation'], /synthesis|concatenat|grounded answer|citation readback|llama-server|:8090/gi, true],
   ['topk_ranking_fusion', ['rrf_fusion'], /top-?k\b|\brrf\b|reciprocal rank|fusion|SearchRuntime|recall@/gi],
-  ['qlora_training', [], /qlora|\blora\b|\bsft\b|fine-?tun|unsloth|\bdpo\b|\bgrpo\b|gepa/gi],
-  ['gan_validation', [], /\bgan\b|adversarial|ganValidated|gan-audit/gi],
-  ['golden_labels_eval', [], /golden|gold label|reviewed label|held-?out|ground truth|relevance judg/gi],
+  ['qlora_training', ['qlora_training_eligibility'], /qlora|\blora\b|\bsft\b|fine-?tun|unsloth|\bdpo\b|\bgrpo\b|gepa/gi, true],
+  ['gan_validation', ['gan_validation_lifecycle'], /\bgan\b|adversarial|ganValidated|gan-audit/gi],
+  ['golden_labels_eval', ['golden_relevance_review'], /golden|gold label|reviewed label|held-?out|ground truth|relevance judg/gi],
 ];
 const MIN_HITS = Number(process.env.DOC_STAGE_MIN_HITS ?? 3);
 const stageDocText = (p) => {
@@ -140,7 +143,7 @@ for (const rec of records) {
 }
 const KEEP = new Set(['INSTRUCTION', 'OPENSPEC_ARTIFACT', 'ACTIVE_REFERENCED']);
 const MERGE = new Set(['DOC_LINKED_ONLY', 'UNREFERENCED_STALE', 'UNREFERENCED_RECENT']);
-const stageIndex = STAGES.map(([id, capability]) => {
+const stageIndex = STAGES.map(([id, capability, , stageHasGap]) => {
   const members = records.filter((r) => r.primaryStage === id);
   const by = (set) => members.filter((r) => set.has(r.useNeed));
   const score = (r) => (r.stages[0]?.hits ?? 0) + 20 * r.citedByTaskLedgers.length + 10 * r.citedByInstructions + 5 * r.citedByCode;
@@ -149,7 +152,7 @@ const stageIndex = STAGES.map(([id, capability]) => {
   return {
     id,
     registryCapabilities: capability,
-    ownerGap: capability.length === 0,
+    ownerGap: stageHasGap ?? capability.length === 0,
     primaryDocs: members.length,
     byUseNeed: members.reduce((m, r) => ((m[r.useNeed] = (m[r.useNeed] ?? 0) + 1), m), {}),
     canonicalCandidates: by(KEEP).filter((r) => r.useNeed !== 'INSTRUCTION').sort((a, b) => score(b) - score(a)).slice(0, 5).map((r) => r.path),

@@ -65,9 +65,9 @@ export const AgenticSearchRuntimeFusedResultV1Schema = z.object({
 		endByte: z.number().int().positive(),
 		score: z.number().finite(),
 		rank: z.number().int().positive(),
-		lanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])).min(1),
+		lanes: z.array(z.enum(['bm25', 'postgres_fts', 'bm42', 'eg2', 'ast_vec'])).min(1),
 	}).strict().refine((hit) => hit.endByte > hit.startByte, 'SEARCH_RUNTIME_SPAN_INVALID')).max(100),
-	qualifiedLanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])),
+	qualifiedLanes: z.array(z.enum(['bm25', 'postgres_fts', 'bm42', 'eg2', 'ast_vec'])),
 	degradedLanes: z.array(z.string().min(1)),
 }).strict().superRefine((result, ctx) => {
 	const ranks = new Set<number>();
@@ -182,7 +182,7 @@ export interface RankedPatchCandidateV1 {
 	rrfScore: number;
 	keywordOverlapScore: number;
 	combinedAdvisoryScore: number;
-	lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'>;
+	lanes: Array<SearchRuntimeLaneNameV1 | 'postgres_fts' | 'ast_lexical' | 'symbol'>;
 	matchedSymbols: string[];
 	/** Advisory registry IDs; these do not establish canonical feature or task identity. */
 	matchedSymbolIds: string[];
@@ -218,7 +218,7 @@ export interface AgenticPatchRecommendationResultV1 {
 	traversalStrategy: GraphTraversalStrategyV1;
 	rankedCandidates: RankedPatchCandidateV1[];
 	rrfProvenance: {
-		qualifiedLanes: SearchRuntimeLaneNameV1[];
+		qualifiedLanes: Array<SearchRuntimeLaneNameV1 | 'postgres_fts'>;
 		advisoryOnlySignals: Array<'ast_lexical' | 'symbol'>;
 		degradedLanes: string[];
 	};
@@ -402,7 +402,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			ordinalMapChecksum: string;
 			sourceRef: string;
 			searchRuntimeRank: number;
-			lanes: Set<SearchRuntimeLaneNameV1>;
+			lanes: Set<SearchRuntimeLaneNameV1 | 'postgres_fts'>;
 			advisoryLanes: Set<'ast_lexical' | 'symbol'>;
 			evidenceSpan: { startByte: number; endByte: number };
 			symbols: Set<string>;
@@ -530,7 +530,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	for (const [candidateOrdinal, state] of laneRanks.entries()) {
 		const searchHit = searchRuntimeHitsByOrdinal.get(candidateOrdinal);
 		if (!searchHit) continue;
-		const lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'> = [
+		const lanes: Array<SearchRuntimeLaneNameV1 | 'postgres_fts' | 'ast_lexical' | 'symbol'> = [
 			...state.lanes,
 			...state.advisoryLanes,
 		];

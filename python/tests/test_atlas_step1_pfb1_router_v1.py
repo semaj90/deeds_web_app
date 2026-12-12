@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
 from python.atlas_graph_runtime.packed_feature_block_v1 import (
     decode_packed_feature_block_v1,
     unpack_nibble_v1,
@@ -71,7 +74,10 @@ def test_step1_pack_pfb1_binary_halves_hex_payload_and_preserves_parity():
     assert decoded.nibble_count == 3
 
 
-def test_step1_query_intent_proposal():
+def test_step1_query_intent_proposal(monkeypatch):
+    ontology_root = Path(__file__).resolve().parents[2] / '.okf' / 'ontologies'
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_ROOT', str(ontology_root))
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_FILE', 'atlas-domain-and-language-terms-v1.obo')
     routes = {r.path for r in step1_pfb1_router.routes}
     assert "/step1/query-intent" in routes
 
@@ -94,3 +100,41 @@ def test_step1_obo_proposal_fails_closed_when_ontology_is_missing(monkeypatch):
     assert result["status"] == "UNAVAILABLE"
     assert result["canonicalAuthority"] is False
     assert result["advisoryOnly"] is True
+
+
+def test_step1_configured_resource_tracks_exact_bytes_after_same_path_rewrite(tmp_path, monkeypatch):
+    path = tmp_path / 'custom.obo'
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_ROOT', str(tmp_path))
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_FILE', path.name)
+    path.write_text('format-version: 1.2\n\n[Term]\nid: ATLAS:one\nname: alphaengine\n', encoding='utf-8')
+    first = _obo_query_proposal_v1('alphaengine')
+    assert first['matchedTermIds'] == ['ATLAS:one']
+    assert first['ontologyRevision'] == 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+    path.write_text('format-version: 1.2\n\n[Term]\nid: ATLAS:two\nname: betaengine\n', encoding='utf-8')
+    second = _obo_query_proposal_v1('betaengine')
+    assert second['matchedTermIds'] == ['ATLAS:two']
+    assert second['ontologyRevision'] == 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+    assert second['ontologyRevision'] != first['ontologyRevision']
+
+
+def test_step1_rejects_import_and_path_escape(tmp_path, monkeypatch):
+    root = tmp_path / 'root'
+    root.mkdir()
+    path = root / 'unsafe.obo'
+    path.write_text('format-version: 1.2\nimport: https://example.org/remote.obo\n', encoding='utf-8')
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_ROOT', str(root))
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_FILE', path.name)
+    assert _obo_query_proposal_v1('anything')['reason'] == 'OAKLIB_SOURCE_INVALID'
+    (tmp_path / 'outside.obo').write_text('format-version: 1.2\n', encoding='utf-8')
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_FILE', '../outside.obo')
+    assert _obo_query_proposal_v1('anything')['reason'] == 'OAKLIB_SOURCE_INVALID'
+
+
+def test_step1_rejects_invalid_utf8_and_unconfigured_source(tmp_path, monkeypatch):
+    path = tmp_path / 'invalid.obo'
+    path.write_bytes(b'format-version: 1.2\n\xff')
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_ROOT', str(tmp_path))
+    monkeypatch.setenv('ATLAS_OAKLIB_ONTOLOGY_FILE', path.name)
+    assert _obo_query_proposal_v1('anything')['reason'] == 'OAKLIB_SOURCE_INVALID'
+    monkeypatch.delenv('ATLAS_OAKLIB_ONTOLOGY_FILE')
+    assert _obo_query_proposal_v1('anything')['reason'] == 'OAKLIB_SOURCE_NOT_CONFIGURED'

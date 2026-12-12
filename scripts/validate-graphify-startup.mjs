@@ -7,13 +7,12 @@
  * - Port availability checks (LangExtract :8095, LLaMA :8090, etc.)
  * - OpenTelemetry schema detection
  * - Service health probes
- * - Dimensional conformance (EmbeddingGemma 768-dim embeddings)
+ * - EG2 worker identity and 768-dim dimensional conformance
  *
  * Standard-mode critical services:
- *   - Embedding service (embeddinggemma:latest, 768-dim)
+ *   - EG2 TRT-RTX worker at :18094 (pinned model, 768-dim, valid lease)
  *   - Synthesis server in standard mode (llama-server at :8090 — whatever model is currently
- *     loaded there; historically Gemma4 RotorQuant, currently Ornith 1.5 9B.
- *     See src/lib/ai/model-ids.ts for the drift note on hardcoding this.)
+ *     loaded there; resolve the active model from the service response.)
  *   - Go Retrieval (embedding sidecar + search)
  *   - TurboVec (vector prefilter at :8791)
  *
@@ -28,9 +27,58 @@ import http from 'http';
 import net from 'net';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import { resolve } from 'path';
+import { fileURLToPath } from 'url';
 import { classifyGoRetrievalHealth, capabilityNote } from './lib/go-retrieval-health-capability-v1.mjs';
 
 const execAsync = promisify(exec);
+const EG2_MODEL_ID = 'onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx';
+const EG2_RTX_PROVIDER = 'NvTensorRTRTXExecutionProvider';
+
+/** Service readiness only; this does not establish inference-profile or write admission. */
+export function validateEg2WorkerReadinessV1(data) {
+  const requestedProviders = Array.isArray(data?.requested_providers) ? data.requested_providers : [];
+  const providers = Array.isArray(data?.providers) ? data.providers : [];
+  const leaseGeneration = Number(data?.gpu_lease_generation);
+  const checks = {
+    status: data?.status === 'ok',
+    model: data?.model_id === EG2_MODEL_ID,
+    dimension: Number(data?.native_dim) === 768,
+    providerMode: data?.provider_mode === 'trt_rtx',
+    requestedRtxProvider: requestedProviders.includes(EG2_RTX_PROVIDER),
+    activeRtxProvider: providers.includes(EG2_RTX_PROVIDER),
+    cpuFallbackDisabled: data?.fallback_to_cpu === false && data?.fallback_used === false,
+    validLease: data?.gpu_lease_valid === true
+      && typeof data?.gpu_lease_id === 'string' && data.gpu_lease_id.length > 0
+      && Number.isInteger(leaseGeneration) && leaseGeneration > 0,
+  };
+  const reasons = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+  const executionProofStatus = typeof data?.execution_proof_status === 'string'
+    ? data.execution_proof_status
+    : 'MISSING';
+  const gpuExecutionProven = data?.gpu_execution_proven === true;
+  const ready = reasons.length === 0;
+  return {
+    ok: ready,
+    msg: ready
+      ? `✓ EG2 RTX worker ready (768-dim, lease gen ${leaseGeneration}); inference proof=${executionProofStatus}${gpuExecutionProven ? '' : ' (not proven by health)'}`
+      : `✗ EG2 worker not qualified for startup: ${reasons.join(', ')}`,
+    schema: {
+      service: 'eg2-trt-rtx',
+      model: data?.model_id ?? null,
+      dim: Number(data?.native_dim ?? 0),
+      providerMode: data?.provider_mode ?? null,
+      requestedRtxProvider: checks.requestedRtxProvider,
+      activeRtxProvider: checks.activeRtxProvider,
+      gpuLeaseValid: checks.validLease,
+      gpuLeaseGeneration: Number.isInteger(leaseGeneration) ? leaseGeneration : null,
+      gpuExecutionProven,
+      executionProofStatus,
+      cpuFallbackDisabled: checks.cpuFallbackDisabled,
+      writeAdmission: false,
+    },
+  };
+}
 
 /**
  * Port availability check (cross-platform)
@@ -55,23 +103,11 @@ async function isPortListening(port) {
 
 const checks = [
   {
-    name: 'Embedding Service (:8097)',
-    port: 8097,
-    url: 'http://127.0.0.1:8097/stats',
-    schema: { service: 'go-embedding', model: 'embeddinggemma', dim: 768, critical: true },
-    validate: (data) => {
-      const embeddingLength = Number(data.embedding_dimension ?? data.embeddingDimension ?? 0);
-      const modelName = data.model_name ?? data.modelName ?? 'embeddinggemma:latest';
-      const modelLoaded = data.is_loaded ?? data.isLoaded ?? false;
-      const gpuAvailable = data.gpu_available ?? data.gpuAvailable ?? false;
-      const hasEmbedding = modelLoaded && embeddingLength === 768;
-      const dims = hasEmbedding ? `${embeddingLength}-dim` : 'unknown';
-      return {
-        ok: hasEmbedding,
-        msg: hasEmbedding ? `✓ Ready (${dims}, ${gpuAvailable ? 'GPU' : 'CPU'})` : `✗ Invalid embedding service (${modelName}, dim=${embeddingLength})`,
-        schema: { service: 'go-embedding', dim: embeddingLength, model: modelName, gpuAvailable }
-      };
-    }
+    name: 'EG2 TRT-RTX Worker (:18094)',
+    port: 18094,
+    url: 'http://127.0.0.1:18094/health',
+    schema: { service: 'eg2-trt-rtx', model: EG2_MODEL_ID, dim: 768, critical: true },
+    validate: validateEg2WorkerReadinessV1,
   },
   {
     name: 'LLM Synthesis (:8090)',
@@ -83,7 +119,7 @@ const checks = [
       // actually loaded (see src/lib/server/ai/llama-server-model-resolver.ts's docstring for
       // the same principle applied server-side). This check only verifies *a* model is
       // reachable and reporting an id, not that it matches a specific hardcoded name — the
-      // model has already changed once (Gemma4 RotorQuant -> Ornith 1.5 9B) and will again.
+      // model can change; do not hardcode a model ID in this availability check.
       const model = data.data?.[0];
       const hasModel = typeof model?.id === 'string' && model.id.length > 0;
       const quantNote = model?.id?.includes('iq4') ? ' (IQ4_XS)' : '';
@@ -221,7 +257,7 @@ async function main() {
   console.log('🔌 Port Availability & Service Health\n');
 
   // Check critical ports first
-  const criticalPorts = structuralOnly ? [8097, 8100, 8791] : [8097, 8090, 8100, 8791];
+  const criticalPorts = structuralOnly ? [18094, 8100, 8791] : [18094, 8090, 8100, 8791];
   const portStatus = {};
   for (const port of criticalPorts) {
     const listening = await isPortListening(port);
@@ -230,7 +266,7 @@ async function main() {
 
   console.log('Port Status:');
   Object.entries(portStatus).forEach(([port, listening]) => {
-    const portMap = { 8097: 'Go Embedding', 8090: 'LLM Synthesis', 8100: 'Go Retrieval', 8791: 'TurboVec' };
+    const portMap = { 18094: 'EG2 TRT-RTX Embedding', 8090: 'LLM Synthesis', 8100: 'Go Retrieval', 8791: 'TurboVec' };
     console.log(`  ${listening ? '✓' : '✗'} :${port} (${portMap[port]})`);
   });
   console.log();
@@ -241,10 +277,12 @@ async function main() {
   const results = await Promise.all(activeChecks.map(runCheck));
   
   const criticalServices = [
-    'Embedding Service (:8097)',
     'Qdrant Vector DB (:6333)',
     'Postgres Truth Layer (port 5434)'
   ];
+  // Structural dry-runs do not embed. Report the EG2 state but do not block this mode;
+  // standard startup requires the pinned EG2 runtime, never the legacy EG1 :8097 service.
+  if (!structuralOnly) criticalServices.push('EG2 TRT-RTX Worker (:18094)');
   if (!structuralOnly) criticalServices.push('LLM Synthesis (:8090)');
 
   let criticalPassed = true;
@@ -287,7 +325,7 @@ async function main() {
 
     // Report schema conformance
     console.log('📊 Schema Conformance:');
-    console.log(`  Embedding Dimension: 768-dim (canonical)`);
+    console.log('  Embedding target: EG2 768-dim; worker health is not inference-execution proof');
     if (!structuralOnly) {
       const llmSynthesisModel = results.find(r => r.name === 'LLM Synthesis (:8090)')?.schema?.model ?? 'unknown';
       console.log(`  LLM Synthesis Model: ${llmSynthesisModel} (live from :8090 /v1/models)`);
@@ -305,11 +343,13 @@ async function main() {
     console.log('Fix the services marked above and retry\n');
     console.log('Debug tips:');
     console.log('  • Windows port check: Get-NetTCPConnection -LocalPort <port> -State Listen');
-    console.log('  • Kill hung process: Stop-Process -Id <pid> -Force');
-    console.log('  • Check logs: docker logs <service>');
+    console.log('  • Inspect the owning service and use its documented lifecycle procedure');
+    console.log('  • Check logs for the named service');
     console.log();
     process.exit(1);
   }
 }
 
-main().catch(console.error);
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main().catch(console.error);
+}

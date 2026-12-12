@@ -35,12 +35,12 @@ const { mockReadKagCodeHyperedgesV1, mockResolveKagPacketBindingsV1 } = vi.hoist
 const { mockExecuteGraphV2BoundedTraversalV1 } = vi.hoisted(() => ({
   mockExecuteGraphV2BoundedTraversalV1: vi.fn(),
 }));
-const { mockResolveEg2MrlProjectionBinding } = vi.hoisted(() => ({
-  mockResolveEg2MrlProjectionBinding: vi.fn(),
+const { mockResolveEg2Turbo8ProjectionBindingV1 } = vi.hoisted(() => ({
+  mockResolveEg2Turbo8ProjectionBindingV1: vi.fn(),
 }));
 
 vi.mock('../representations/representation-registry-service.js', () => ({
-  resolveEg2MrlProjectionBinding: mockResolveEg2MrlProjectionBinding,
+  resolveEg2Turbo8ProjectionBindingV1: mockResolveEg2Turbo8ProjectionBindingV1,
 }));
 
 vi.mock('./retrieve-candidates.js', async (importOriginal) => {
@@ -157,7 +157,7 @@ describe('search runtime bridge', () => {
   it('uses the receipt adapter and binds its diagnostics to the task and requested revisions', async () => {
     const projectionRevision = `sha256:${'b'.repeat(64)}`;
     const sourceRevision = `sha256:${'c'.repeat(64)}`;
-    mockResolveEg2MrlProjectionBinding.mockResolvedValueOnce({ projectionRevision });
+    mockResolveEg2Turbo8ProjectionBindingV1.mockResolvedValueOnce({ projectionRevision });
     mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({
       candidates: [],
       laneReceipts: [{ lane: 'bm25', logicalLane: 'lexical', status: 'empty', hitCount: 0, elapsedMs: 3, deadlineMs: 5000 }],
@@ -477,6 +477,60 @@ describe('search runtime bridge', () => {
     expect(result.provenance.hypergraphNeighbors).toBeUndefined();
   });
 
+  it('keeps explicit EG2 requests on the normal fusion and rerank path without probing Ollama', async () => {
+    const workspaceId = '11111111-1111-4111-8111-111111111111';
+    const workspaceRevision = 'ws-rev:eg2-test';
+    const sourceRevision = `sha256:${'3'.repeat(64)}`;
+    const sourceRef = 'src/allowed.ts';
+    const runtime = new SearchRuntime({
+      userId: 'actor-eg2',
+      readOnly: true,
+      retrievers: [{
+        lane: 'ast',
+        retrieve: async () => [{
+          packetKey: 'packet-eg2', sourceRef, sourceRevision, workspaceRevision,
+          rank: 1, score: 0.9, lane: 'ast',
+        }],
+      }],
+    });
+    mockHydrateCandidatesWithProof.mockResolvedValueOnce({
+      envelopes: [{
+        chunk_id: 'chunk-eg2', packet_key: 'packet-eg2', source_ref: sourceRef,
+        source_revision: sourceRevision, workspace_revision: workspaceRevision,
+        summary: 'qualified fixture', content: 'qualified fixture', retrieved_rank: 1,
+      }],
+      proof: {
+        canonicalJoinedCount: 1, canonicalJoinMissingCount: 0, workspaceRejectedCount: 0,
+        workspaceRevisionRejectedCount: 0, sourceRevisionRejectedCount: 0, representationRejectedCount: 0,
+        representationRevisionRejectedCount: 0, graphScoreAttachedCount: 0, graphScoreMissingCount: 1,
+        summaryResolvedCount: 1, summaryStaleRejectedCount: 0, validationReasons: {}, candidateResolutions: [],
+      },
+    });
+    mockRerankCanonicalFeatureEnvelopes.mockResolvedValueOnce({
+      results: [{ chunk_id: 'chunk-eg2', packet_key: 'packet-eg2', source_ref: sourceRef, retrieved_rank: 1, rank_after: 1 }],
+      provenance: {
+        cacheStatus: 'miss', cacheKey: 'eg2-test', modelVersion: 'fallback', rendererVersion: 'search-runtime-v1',
+        authScope: 'actor-eg2', topK: 1, maxLength: 1024, crossEncoderAttempted: false,
+        crossEncoderUsed: false, fallbackUsed: true, latencyMs: 0,
+      },
+    } as any);
+
+    const result = await runtime.search({
+      text: 'find source', topK: 1, workspaceId, workspaceRevision, sourceRevision,
+      representationId: 'semantic_768_eg2_trt_rtx_v1', representationRevision: 1,
+    }, {
+      actorGrant: {
+        status: 'AUTHORIZED', actorId: 'actor-eg2', workspaceId, workspaceRevision,
+        repositoryIds: ['deeds-web-app'], allowedSourceRefs: [sourceRef],
+        authorityRef: 'postgresql:atlas_actor_workspace_source_grants_v1:eg2-test',
+      },
+    });
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mockRerankCanonicalFeatureEnvelopes).toHaveBeenCalledTimes(1);
+    expect(result.packets.map((packet) => packet.packet_key)).toEqual(['packet-eg2']);
+  });
+
   it('populates provenance.hypergraphNeighbors from real KAG rows without altering packets/metadata (KAG next-steps item 1)', async () => {
     mockRetrieveAllCandidates.mockResolvedValue([
       {
@@ -708,7 +762,7 @@ describe('search runtime bridge', () => {
     expect(result.provenance.retrievalSources).toContain('ast_tree');
   });
 
-  it('carries a bounded GraphV2 multi-hop path through hydration, final Top-K, and graph evidence provenance', async () => {
+  it('carries one-hop GraphV2 evidence through hydration and final Top-K, while rejecting deeper provider results', async () => {
     const workspaceRevision = `sha256:${'5'.repeat(64)}`;
     const graphRevision = '6'.repeat(64);
     const sourceRevision = `sha256:${'7'.repeat(64)}`;
@@ -718,11 +772,22 @@ describe('search runtime bridge', () => {
       sourceRevision,
       workspaceRevision,
       graphRevision,
-      relationId: 'edge:last',
+      relationId: 'edge:first',
       relationKind: 'CALLS',
       relationConfidence: 0.72,
+      traversalDepth: 1,
+      relationPathIds: ['edge:first'],
+    }, {
+      packetKey: 'packet-3',
+      sourceRef: 'src/server/deeper.ts',
+      sourceRevision,
+      workspaceRevision,
+      graphRevision,
+      relationId: 'edge:deeper',
+      relationKind: 'CALLS',
+      relationConfidence: 0.7,
       traversalDepth: 2,
-      relationPathIds: ['edge:first', 'edge:last'],
+      relationPathIds: ['edge:first', 'edge:deeper'],
     }]);
     mockHydrateCandidatesWithProof.mockImplementation(async (items: Array<Record<string, unknown>>) => ({
       envelopes: items.map((candidate, index) => ({
@@ -763,15 +828,18 @@ describe('search runtime bridge', () => {
     const result = await runtime.search({ text: 'follow graph path', topK: 2, workspaceRevision });
 
     expect(mockExecuteGraphV2BoundedTraversalV1).toHaveBeenCalledWith(expect.objectContaining({
-      workspaceRevision, graphRevision, maxDepth: 3,
+      workspaceRevision, graphRevision, maxDepth: 1,
       seeds: [{ packetKey: 'packet-1', sourceRef: 'src/client/seed.ts', sourceRevision }],
     }));
     expect(mockHydrateCandidatesWithProof.mock.calls[0]?.[0].map((item: { packetKey: string }) => item.packetKey))
       .toContain('packet-2');
+    expect(mockHydrateCandidatesWithProof.mock.calls[0]?.[0].map((item: { packetKey: string }) => item.packetKey))
+      .not.toContain('packet-3');
     expect(result.packets.map((packet) => packet.packet_key)).toContain('packet-2');
+    expect(result.packets.map((packet) => packet.packet_key)).not.toContain('packet-3');
     expect(result.provenance.graphCandidateEvidence).toContainEqual(expect.objectContaining({
       packetKey: 'packet-2',
-      evidenceRefs: ['graph-v2:edge:first', 'graph-v2:edge:last'],
+      evidenceRefs: ['graph-v2:edge:first'],
     }));
   });
 

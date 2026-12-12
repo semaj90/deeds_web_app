@@ -3,6 +3,8 @@ import {
 	buildExternalDocTaskContextV1,
 	type ExternalDocTaskContextDependenciesV1,
 } from './external-doc-task-context-v1.js';
+import { buildExternalDocContextManifestV1, buildExternalDocLexicalOrdinalMapV1 } from './external-doc-context-manifest-v1.js';
+import { buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 
 const taskKey = 'parent-atlas-versioned-doc-intelligence:DOC-15';
 const taskRevision = `sha256:${'a'.repeat(64)}`;
@@ -101,6 +103,66 @@ describe('buildExternalDocTaskContextV1', () => {
 		const result = await buildExternalDocTaskContextV1(baseInput, deps);
 		expect(result.status).toBe('TASK_REFERENCE_NOT_CURRENT_OR_OPEN');
 		expect(deps.searchDense).not.toHaveBeenCalled();
+	});
+
+	it('rejects a candidate map whose row was altered while retaining the original checksum', async () => {
+		const result = await buildExternalDocTaskContextV1(baseInput, dependencies());
+		if (!result.candidateOrdinalMap) throw new Error('expected candidate map');
+		const map = structuredClone(result.candidateOrdinalMap);
+		map.candidates[0]!.chunkId = 'different-chunk';
+		expect(buildExternalDocContextManifestV1({
+			requestId: 'request-1', query: '$state runes', tokenBudget: 2048,
+			readback: verifiedReadback, candidateOrdinalMap: map,
+		})).toBeNull();
+	});
+
+	it('binds lexical selection to the query and independently verified citation identities', () => {
+		const map = buildExternalDocLexicalOrdinalMapV1({ readback: verifiedReadback, query: '$state runes' });
+		if (!map) throw new Error('expected lexical map');
+		expect(buildExternalDocContextManifestV1({ requestId: 'r', query: '$state runes', tokenBudget: 512, readback: verifiedReadback, candidateOrdinalMap: map })).not.toBeNull();
+		expect(buildExternalDocContextManifestV1({ requestId: 'r', query: 'different query', tokenBudget: 512, readback: verifiedReadback, candidateOrdinalMap: map })).toBeNull();
+		map.candidates[0]!.chunkId = 'different-chunk';
+		expect(buildExternalDocContextManifestV1({ requestId: 'r', query: '$state runes', tokenBudget: 512, readback: verifiedReadback, candidateOrdinalMap: map })).toBeNull();
+	});
+
+	it('materializes a shared corpus-discriminated feature snapshot from verified lexical ordinals only', () => {
+		const ordinalMap = buildExternalDocLexicalOrdinalMapV1({ readback: verifiedReadback, query: '$state runes' });
+		if (!ordinalMap) throw new Error('expected lexical map');
+		const envelope = buildExternalDocLexicalFeatureSnapshotV1({
+			ordinalMap,
+			producerRevision: 'external-doc-feature-fixture-v1',
+		});
+		expect(envelope).toMatchObject({
+			universeKind: 'EXTERNAL_DOC_CHUNK',
+			snapshot: {
+				featureRevision: 'external-doc-fts-rank-only-v1',
+				ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
+				rows: [{
+					candidateOrdinal: 0,
+					retrievalRank: 1,
+					identity: {
+						corpusId: 'atlas_external_doc_chunks',
+						chunkId: 'chunk-1',
+						evidenceRevision: `sha256:${'c'.repeat(64)}`,
+						startByte: 0,
+						endByte: 40,
+					},
+					featureAvailability: {
+						lexicalRank: true,
+						lexicalScore: false,
+						semanticScore: false,
+						astEvidence: false,
+						graphEvidence: false,
+					},
+				}],
+			},
+		});
+		if (!envelope || envelope.universeKind !== 'EXTERNAL_DOC_CHUNK') throw new Error('expected document snapshot envelope');
+		expect(envelope.snapshot.snapshotChecksum).toMatch(/^[a-f0-9]{64}$/);
+
+		const tampered = structuredClone(ordinalMap);
+		tampered.candidates[0]!.chunkId = 'changed-chunk';
+		expect(buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: tampered, producerRevision: 'external-doc-feature-fixture-v1' })).toBeNull();
 	});
 
 	it('withholds the ContextManifest and citation previews when PG18 readback blocks', async () => {

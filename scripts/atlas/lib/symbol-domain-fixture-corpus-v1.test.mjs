@@ -69,7 +69,8 @@ test('fixture crosswalk rejects ambiguous, inactive, wrong-source, and span-mism
 
   const wrongSource = matchPacketAstObservationsToCanonicalSymbolsV1({
     ...input,
-    symbols: [{ ...input.symbols[0], sourceRef: 'fixture://another-repository/retry_policy.py' }],
+    // Same relative path, different repository identity must not bind.
+    symbols: [{ ...input.symbols[0], sourceRef: 'fixture://another-repository/python/retry_policy.py' }],
   });
   assert.equal(wrongSource.matches.length, 0);
   assert.equal(wrongSource.invalidSymbols.length, 1);

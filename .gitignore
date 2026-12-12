@@ -1153,3 +1153,6 @@ docs/reports/canonical-source-inventory-hygiene-v1.json
 docs/reports/canonical-source-inventory-hygiene-v1.json
 docs/reports/current-source-cohort-lineage-v1.json
 docs/reports/graphify-source-selection-plan-v1.json
+
+# PostgreSQL 18.7 manual PDF (16 MB): manifest.json stays tracked, the PDF does not
+.okf/docs/postgresql/**/*.pdf

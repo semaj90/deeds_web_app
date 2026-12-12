@@ -5,10 +5,11 @@ import { materializeCandidateFeatureSnapshot } from './candidate-feature-snapsho
 import {
   CANDIDATE_LANE_BITS,
   CANDIDATE_SCALAR_FEATURES,
+  deriveCandidateFeatureNullDispositionV1,
   materializeCandidateFeatureColumnar,
 } from './candidate-feature-columnar-v1.js';
 
-function fixtureSnapshot() {
+function fixtureData() {
   const ordinalMap = materializeCandidateOrdinalMap({
     candidateSnapshotRevision: 'candidate-snapshot:v1',
     workspaceRevision: 'workspace:v1',
@@ -41,7 +42,7 @@ function fixtureSnapshot() {
     ],
   });
 
-  return materializeCandidateFeatureSnapshot({
+  const snapshot = materializeCandidateFeatureSnapshot({
     ordinalMap,
     featureRevision: 'features:v1',
     producerRevision: 'feature-snapshot:test',
@@ -106,9 +107,76 @@ function fixtureSnapshot() {
       },
     ],
   });
+  return { ordinalMap, snapshot };
+}
+
+function fixtureSnapshot() {
+  return fixtureData().snapshot;
 }
 
 describe('CandidateFeatureColumnarV1', () => {
+  it('derives null causes without confusing null with observed zero', () => {
+    const { ordinalMap, snapshot } = fixtureData();
+    const report = deriveCandidateFeatureNullDispositionV1({
+      ordinalMap,
+      snapshot,
+      producerRevision: 'null-disposition:test',
+      nullCausesByOrdinalFeature: {
+        '0:lexicalRelevance': 'PRODUCER_ABSENT',
+        '1:astAffinity': 'EXACT_JOIN_FAILED',
+      },
+    });
+
+    const lexical = report.features.find((feature) => feature.featureName === 'lexicalRelevance')!;
+    expect(lexical).toMatchObject({
+      candidateDenominator: 2,
+      observedZeroCount: 1,
+      nullCount: 1,
+      nullCauseCounts: { PRODUCER_ABSENT: 1, CAUSE_UNATTRIBUTED: 0 },
+    });
+    expect(report.rows.find((row) => row.candidateOrdinal === 0 && row.featureName === 'lexicalRelevance'))
+      .toMatchObject({ disposition: 'NULL', value: null, nullCause: 'PRODUCER_ABSENT' });
+    expect(report.rows.find((row) => row.candidateOrdinal === 1 && row.featureName === 'lexicalRelevance'))
+      .toMatchObject({ disposition: 'OBSERVED_ZERO', value: 0, nullCause: null });
+    expect(report.identityAuthority).toBe(false);
+    expect(report.writesPerformed).toBe(false);
+  });
+
+  it('rejects null cause claims for observed cells and mismatched ordinal maps', () => {
+    const { ordinalMap, snapshot } = fixtureData();
+    expect(() => deriveCandidateFeatureNullDispositionV1({
+      ordinalMap,
+      snapshot,
+      producerRevision: 'null-disposition:test',
+      nullCausesByOrdinalFeature: { '1:lexicalRelevance': 'SOURCE_NULL' },
+    })).toThrow('FEATURE_NULL_REPORT_CAUSE_NOT_FOR_NULL_CELL');
+
+    const otherMap = materializeCandidateOrdinalMap({
+      candidateSnapshotRevision: 'other-snapshot',
+      workspaceRevision: 'workspace:v1',
+      producerRevision: 'other-map:test',
+      candidates: ordinalMap.candidates.map((candidate) => ({
+        canonicalId: candidate.canonicalId,
+        packetKey: candidate.packetKey,
+        sourceRef: candidate.sourceRef,
+        treeNodeId: candidate.treeNodeId,
+        symbolVersionId: candidate.symbolVersionId,
+        workspaceRevision: candidate.workspaceRevision,
+        sourceRevision: candidate.sourceRevision,
+        graphRevision: candidate.graphRevision,
+        semanticRevision: candidate.semanticRevision,
+        degradedIdentity: candidate.degradedIdentity,
+        evidenceRefs: candidate.evidenceRefs,
+        representationBindings: candidate.representationBindings,
+      })),
+    });
+    expect(() => deriveCandidateFeatureNullDispositionV1({
+      ordinalMap: otherMap,
+      snapshot,
+      producerRevision: 'null-disposition:test',
+    })).toThrow('FEATURE_NULL_REPORT_ORDINAL_MAP_BINDING_MISMATCH');
+  });
+
   it('compiles logical rows into deterministic portable columnar buffers', () => {
     const snapshot = fixtureSnapshot();
     const a = materializeCandidateFeatureColumnar({ snapshot, producerRevision: 'columnar:test' });

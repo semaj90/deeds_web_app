@@ -1,20 +1,20 @@
 # Export Stack Status
 
-**Date**: July 6, 2026 (Session 109+)  
-**Status**: ✅ COMPLETE (5/5 scripts created + wired)
+**Snapshot date**: July 6, 2026 (Session 109+)
+**Current status**: Historical inventory; its completion/readiness claims are superseded by the 2026-12-12 lineage review below.
 
 ---
 
 ## Summary
 
-All export stack scripts have been created and integrated into the npm build system. These support the canonical packet serialization and training data preparation pipeline.
+This historical inventory records script presence and earlier wiring. Script presence does not prove current corpus eligibility, source admission, or training readiness.
 
 | Script | Status | Dependencies | Purpose |
 |--------|--------|--------------|---------|
 | **arrow-batch-export.mjs** | ✅ Present | apache-arrow | Serialize to Arrow IPC format |
 | **gin-index-accelerate.mjs** | ✅ Present | pg | Create FTS + vector indexes |
 | **msgpack-envelope-materialize.mjs** | ✅ Present | msgpack5 | Binary hot cache format |
-| **autoencoder-dataset-readiness.mjs** | ✅ **TESTED** | pg | QLoRA dataset analysis + export |
+| **autoencoder-dataset-readiness.mjs** | ✅ **CONTRACT-TESTED** | pg | Review-only EG2/AE candidate inventory; not a QLoRA exporter |
 | **slm-agent-event-pubsub.mjs** | ✅ Present | ioredis, amqplib | Event routing for SLM inference |
 | **triton-trt-llm-batch-orchestrator.mjs** | ✅ Present | ioredis | TensorRT-LLM + QLoRA adapter swapping |
 
@@ -23,14 +23,10 @@ All export stack scripts have been created and integrated into the npm build sys
 ## Tested & Verified ✅
 
 **autoencoder-dataset-readiness.mjs**:
-- npm alias: `npm run atlas:export:qlora:analyze`
-- Coverage analysis performed on live database
-- Results:
-  - Identity fields: 100% complete (packet_key, feature_id, domain_class, etc.)
-  - Embeddings: 99.7% ready (52,235 of 52,400 embeddings present)
-  - Topology: 21.6% (SOM 4.6%, PageRank 21.6%, community 21.6%)
-  - Features: 0.9% (ast_symbols), 2.4% (lexical), 0% (entities)
-  - Status: **EMBEDDINGS READY FOR TRAINING** (waiting on LAYER 2 feature extraction)
+- Current command: `npm run atlas:review:ae-candidate-inventory:analyze`
+- This owner produces a review inventory only. Candidate rows are `REVIEW_REQUIRED`, `training_eligible=false`, and `source_authority=NOT_VERIFIED` until independently admitted and labeled.
+- The old `atlas:export:qlora:*` names remain compatibility aliases; they do not authorize or create a training-ready QLoRA dataset.
+- Historical live counts below are stale and must not be used as current readiness evidence.
 
 ---
 
@@ -51,24 +47,28 @@ LAYER 1 (Identity) ✅ COMPLETE
     ↓
 Export Stack (arrow, msgpack, gin-index)
     ↓
-Autoencoder Dataset (384-dim embeddings + topology labels)
+Historical autoencoder candidate inventory (not canonical EG2; not training eligible)
     ↓
 LAYER 2 (Compiler Output) ⏳ NEEDS ast-grep, lexical, entities
     ↓
-QLoRA Training (768→384→64 latent compression)
+Offline training (blocked pending reviewed, revision-pinned examples and held-out evaluation)
 ```
 
-**Immediate Next Step**: Execute LAYER 2 Phase 2A (fix ast-grep integration to write real packet_keys instead of synthetic ones). This unblocks all remaining LAYER 2 feature extraction.
+The historical LAYER 2 action below is retained as an archive of the July plan. Current work is tracked in the Parent Atlas convergence OpenSpec; do not use this page as current execution order or readiness evidence.
 
 ---
 
 ## npm Scripts Reference
 
 ```bash
-# QLoRA Dataset Analysis
-npm run atlas:export:qlora:analyze          # Coverage stats
-npm run atlas:export:qlora:prepare          # Export full dataset (58K)
-npm run atlas:export:qlora:prepare:sample   # Export 1K sample
+# Review-only AE candidate inventory (no training eligibility)
+npm run atlas:review:ae-candidate-inventory:analyze
+npm run atlas:review:ae-candidate-inventory:prepare
+npm run atlas:review:ae-candidate-inventory:sample
+# Deprecated compatibility aliases; these run the same review-only owner
+npm run atlas:export:qlora:analyze
+npm run atlas:export:qlora:prepare
+npm run atlas:export:qlora:prepare:sample
 
 # SLM Event Pub/Sub (requires Redis + RabbitMQ)
 npm run atlas:slm:event-pubsub:listen

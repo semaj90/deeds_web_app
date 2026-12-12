@@ -66,15 +66,15 @@ func TestHTTPCodebaseSearchRejectsIncompleteMultiSourceRevisionMap(t *testing.T)
 	}
 }
 
-func TestHTTPCodebaseSearchDoesNotFallBackForProjectionRequest(t *testing.T) {
+func TestHTTPCodebaseSearchRequiresRegisteredProjectionRevision(t *testing.T) {
 	s := &retrievalServer{}
 	req := httptest.NewRequest(http.MethodPost, "/search/codebase", strings.NewReader(
-		`{"query":"needle","representation_id":"embeddinggemma2-trt-rtx-code-retrieval-doc-v1","projection_revision":"sha256:`+strings.Repeat("a", 64)+`"}`,
+		`{"query":"needle","representation_id":"embeddinggemma2-trt-rtx-code-retrieval-doc-v1"}`,
 	))
 	res := httptest.NewRecorder()
 	s.httpSearchCodebase(res, req)
-	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "EG2_MRL_EXECUTION_UNAVAILABLE") {
-		t.Fatalf("projection request must not use the legacy reader, got %d %s", res.Code, res.Body.String())
+	if res.Code != http.StatusServiceUnavailable || !strings.Contains(res.Body.String(), "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING") {
+		t.Fatalf("unbound projection must be refused before query execution, got %d %s", res.Code, res.Body.String())
 	}
 }
 
@@ -94,14 +94,17 @@ func TestEmbedEG2(t *testing.T) {
 	const formatted = "task: code retrieval | query: search runtime"
 	const rtxProvider = "NvTensorRTRTXExecutionProvider"
 	manifest := strings.Repeat("b", 64)
+	workerSource := strings.Repeat("c", 64)
 	for _, tc := range []struct {
 		name, expectedError string
 	}{
 		{"matching worker", ""},
 		{"unpinned worker", "EG2_QUERY_WORKER_ARTIFACT_PIN_MISSING"},
 		{"different artifact", "EG2_QUERY_WORKER_ARTIFACT_MISMATCH"},
+		{"missing worker source", "EG2_QUERY_WORKER_ARTIFACT_MISMATCH"},
 		{"cpu fallback", "EG2_QUERY_WORKER_RTX_POLICY_MISMATCH"},
 		{"restarted worker", "EG2_QUERY_WORKER_IDENTITY_CHANGED"},
+		{"changed worker source", "EG2_QUERY_WORKER_IDENTITY_CHANGED"},
 		{"wrong input", "EG2_QUERY_INPUT_RECEIPT_MISMATCH"},
 		{"truncated input", "EG2_QUERY_INPUT_RECEIPT_MISMATCH"},
 		{"nonunit vector", "EG2_QUERY_VECTOR_NOT_UNIT_NORMALIZED"},
@@ -117,12 +120,16 @@ func TestEmbedEG2(t *testing.T) {
 				}
 				if r.URL.Path == "/health" && r.Method == http.MethodGet {
 					hash := manifest
+					workerSourceValue := any(workerSource)
 					if tc.name == "different artifact" {
 						hash = strings.Repeat("a", 64)
 					}
+					if tc.name == "missing worker source" {
+						workerSourceValue = nil
+					}
 					_ = json.NewEncoder(w).Encode(map[string]any{
 						"status": "ok", "model_id": "eg2-fixture", "instance_id": "runtime-a",
-						"artifact_manifest_sha256": hash, "max_tokens": 512,
+						"artifact_manifest_sha256": hash, "worker_source_sha256": workerSourceValue, "max_tokens": 512,
 						"requested_providers": []string{rtxProvider}, "providers": []string{rtxProvider, "CPUExecutionProvider"},
 						"fallback_to_cpu": tc.name == "cpu fallback", "fallback_used": false,
 					})
@@ -137,10 +144,11 @@ func TestEmbedEG2(t *testing.T) {
 					Texts         []string `json:"texts"`
 					RejectOver    bool     `json:"reject_over_context"`
 					Manifest      string   `json:"expected_artifact_manifest_sha256"`
+					WorkerSource  string   `json:"expected_worker_source_sha256"`
 					ExpectedRunID string   `json:"expected_instance_id"`
 				}
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Texts) != 1 || body.Texts[0] != formatted ||
-					!body.RejectOver || body.Manifest != manifest || body.ExpectedRunID != "runtime-a" {
+					!body.RejectOver || body.Manifest != manifest || body.WorkerSource != workerSource || body.ExpectedRunID != "runtime-a" {
 					t.Errorf("invalid pinned query: %+v (%v)", body, err)
 					w.WriteHeader(http.StatusBadRequest)
 					return
@@ -149,6 +157,7 @@ func TestEmbedEG2(t *testing.T) {
 				vector[0] = 1
 				response := map[string]any{
 					"model_id": "eg2-fixture", "instance_id": "runtime-a", "artifact_manifest_sha256": manifest,
+					"worker_source_sha256": workerSource,
 					"count": 1, "input_sha256": []string{fmt.Sprintf("%x", sha256.Sum256([]byte(formatted)))},
 					"max_tokens": 512, "token_counts": []int{8}, "truncated_count": 0,
 					"embeddings": map[string]any{"768": [][]float32{vector}},
@@ -156,6 +165,8 @@ func TestEmbedEG2(t *testing.T) {
 				switch tc.name {
 				case "restarted worker":
 					response["instance_id"] = "runtime-b"
+				case "changed worker source":
+					response["worker_source_sha256"] = strings.Repeat("d", 64)
 				case "wrong input":
 					response["input_sha256"] = []string{strings.Repeat("c", 64)}
 				case "truncated input":

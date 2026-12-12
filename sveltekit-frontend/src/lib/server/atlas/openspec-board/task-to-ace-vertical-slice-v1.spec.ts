@@ -5,12 +5,15 @@ import path from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as taskReceiptView from './task-receipt-view-v1.js';
+import * as candidateFeatures from '../features/candidate-feature-snapshot-v1.js';
+import * as aceAdmission from '../context/ace-context-manifest-admission-v1.js';
 import {
   matchesCurrentTaskSourceIndexRowV1,
   qualifyCanonicalEg2ReadbacksV1,
   resolveExactChunkByteSpanV1,
   resolveCurrentGraphRevisionForWorkspaceV1,
   runTaskToAceVerticalSliceV1,
+  type TaskToAceVerticalSliceInputV1,
 } from './task-to-ace-vertical-slice-v1.js';
 
 describe('canonical EG2 readback qualification', () => {
@@ -255,6 +258,112 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
       expect(invalidReadback.blocker).toBe('CANONICAL_EG2_READBACK_QUALIFICATION_FAILED');
       expect(invalidReadback.numericalArtifactGap).toBe('QUALIFICATION_FAILED');
       expect(invalidReadback.contextManifest).toBeNull();
+
+      // Exercise the actual vertical-slice → retrieval callback using qualified
+      // fixture evidence; do not invoke retrieval or persist an ACE packet.
+      resetReadbackPrerequisites();
+      const vectorBytes = new Uint8Array(768 * 4);
+      new DataView(vectorBytes.buffer).setFloat32(0, 1, true);
+      const digest = (value: Uint8Array | string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+      const retrieveBeforeAce = vi.fn(async (_input: Parameters<NonNullable<TaskToAceVerticalSliceInputV1['retrieveBeforeAce']>>[0]) => {
+        throw new Error('FIXTURE_STOP_AFTER_BINDING');
+      });
+      const bindingProbe = await runTaskToAceVerticalSliceV1({
+        taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+        authorizeSourceRead: async () => true,
+        readCanonicalEg2Evidence: async (chunks) => chunks.map((chunk) => ({
+          chunkRowId: chunk.chunkRowId, packetKey: chunk.packetKey, sourceRef: chunk.sourceRef,
+          sourceRevision: chunk.sourceRevision, workspaceRevision: chunk.workspaceRevision,
+          representationRevision: chunk.representationRevision!,
+          modelId: 'google/embeddinggemma-2' as const,
+          modelArtifactSha256: digest('model'), tokenizerSha256: digest('tokenizer'),
+          inputRecipeSha256: digest('recipe'), inputSha256: digest('input'),
+          vectorSha256: digest(vectorBytes), vectorBytes,
+          executionReceiptSha256: digest('receipt'), receiptVerified: true as const,
+        })),
+        retrieveBeforeAce,
+      });
+      expect(retrieveBeforeAce).toHaveBeenCalledOnce();
+      expect(retrieveBeforeAce.mock.calls[0]![0].modelArtifactSha256).toBe(digest('model'));
+      expect(retrieveBeforeAce.mock.calls[0]![0].representationRevision).not.toBe(digest('model'));
+      const ordinalMap = retrieveBeforeAce.mock.calls[0]![0].ordinalMap;
+      expect(ordinalMap.candidates).toHaveLength(1);
+      expect(ordinalMap.candidates[0]!.representationBindings).toEqual([
+        expect.objectContaining({
+          representationId: 'semantic_768_eg2_trt_rtx_v1',
+          modelRevision: digest('model'), available: true,
+        }),
+      ]);
+      expect(bindingProbe.status).toBe('BLOCKED_RETRIEVAL');
+
+      // The database and retrieval may return a different order than the
+      // ordinal owner. Exercise the real feature admission using both lanes.
+      const chunkRow = (id: string) => ({
+        source_ref: targetSourceRef, packet_key: `packet-${id}`, canonical_chunk_id: `chunk-${id}`,
+        chunk_row_id: `chunk-row-${id}`, source_revision: sourceRevision,
+        workspace_revision: workspaceRevision, representation_revision: `sha256:${'b'.repeat(64)}`,
+        content_hash: `sha256:${'c'.repeat(64)}`,
+      });
+      query.mockReset()
+        .mockResolvedValueOnce({ rows: [row] })
+        .mockResolvedValueOnce({ rows: [chunkRow('z'), chunkRow('a')] })
+        .mockResolvedValueOnce({ rows: [{
+          status: 'VALIDATED', workspace_revision: workspaceRevision,
+          source_inventory_revision: `sha256:${'d'.repeat(64)}`,
+          graph_revision: 'e'.repeat(64), revision_checksum: 'f'.repeat(64), node_count: 2, edge_count: 1,
+        }] });
+      const realAdmit = candidateFeatures.admitCurrentCandidateFeatureSnapshotV1;
+      const realAceAdmit = aceAdmission.admitCurrentAceContextManifestV1;
+      const observed: { admitted: ReturnType<typeof realAdmit> | null; ace: ReturnType<typeof realAceAdmit> | null } = { admitted: null, ace: null };
+      const admissionSpy = vi.spyOn(candidateFeatures, 'admitCurrentCandidateFeatureSnapshotV1')
+        .mockImplementation((args) => {
+          observed.admitted = realAdmit(args);
+          return observed.admitted;
+        });
+      const aceSpy = vi.spyOn(aceAdmission, 'admitCurrentAceContextManifestV1').mockImplementation((args) => {
+        observed.ace = realAceAdmit(args);
+        throw new Error('FIXTURE_STOP_AFTER_ACE_ADMISSION');
+      });
+      try {
+        await expect(runTaskToAceVerticalSliceV1({
+          taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+          authorizeSourceRead: async () => true,
+          readCanonicalEg2Evidence: async (chunks) => chunks.map((chunk) => ({
+            chunkRowId: chunk.chunkRowId, packetKey: chunk.packetKey, sourceRef: chunk.sourceRef,
+            sourceRevision: chunk.sourceRevision, workspaceRevision: chunk.workspaceRevision,
+            representationRevision: chunk.representationRevision!, modelId: 'google/embeddinggemma-2' as const,
+            modelArtifactSha256: digest('model'), tokenizerSha256: digest('tokenizer'),
+            inputRecipeSha256: digest('recipe'), inputSha256: digest('input'),
+            vectorSha256: digest(vectorBytes), vectorBytes,
+            executionReceiptSha256: digest('receipt'), receiptVerified: true as const,
+          })),
+          retrieveBeforeAce: async () => ({
+            selectedCanonicalChunkIds: ['chunk-z', 'chunk-a'],
+            featureLanesByCanonicalId: { 'chunk-z': ['lexical'], 'chunk-a': ['semantic'] },
+            receipt: { fixture: true },
+          }),
+        })).rejects.toThrow('FIXTURE_STOP_AFTER_ACE_ADMISSION');
+        expect(admissionSpy).toHaveBeenCalledOnce();
+        expect(aceSpy).toHaveBeenCalledOnce();
+        expect(observed.admitted?.status).toBe('ADMITTED');
+        expect(observed.admitted?.snapshot?.rows.map((feature) => ({
+          id: feature.canonicalId, ordinal: feature.candidateOrdinal, lanes: feature.laneMask,
+          representation: feature.representationBindings[0]?.representationId,
+        }))).toEqual([
+          { id: 'chunk-a', ordinal: 0, lanes: ['semantic'], representation: 'semantic_768_eg2_trt_rtx_v1' },
+          { id: 'chunk-z', ordinal: 1, lanes: ['lexical'], representation: 'semantic_768_eg2_trt_rtx_v1' },
+        ]);
+        expect(observed.ace?.status).toBe('ADMITTED');
+        expect(observed.ace?.manifest?.v1.selectedNodeKeys).toEqual(['chunk-a', 'chunk-z']);
+        expect(observed.ace?.manifest?.v1.evidenceRefs).toContain(targetSourceRef);
+        expect(observed.ace?.manifest?.identityInput.sourceRevisionBindings).toEqual([
+          { sourceRef: targetSourceRef, sourceRevision },
+        ]);
+        expect(observed.ace?.manifest?.identityInput.ordinalMapChecksum).toBe(observed.admitted?.snapshot?.ordinalMapChecksum);
+      } finally {
+        admissionSpy.mockRestore();
+        aceSpy.mockRestore();
+      }
     } finally {
       view.mockRestore();
     }
@@ -395,6 +504,11 @@ describe('Task-to-ACE Vertical Slice (P0 Canonical Readback + P1 Error-Agent Rec
     expect(result.task?.key).toBe('parent-atlas-ml-graph-retrieval-convergence:ML-CPU-01');
     expect(result.taskSourceIndexRow?.source_ref).toBe('openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md#L23');
     expect(result.provenChunks.length).toBeGreaterThanOrEqual(1);
+    expect(result.ordinalMap?.candidates.every((candidate) =>
+      candidate.representationBindings.some((binding) =>
+        binding.representationId === 'semantic_768_eg2_trt_rtx_v1' && binding.available,
+      ),
+    )).toBe(true);
     const primaryChunk = result.provenChunks[0]!;
     expect(primaryChunk.sourceRef).toBe('scripts/atlas/train-policy-reranker.py');
     expect(primaryChunk.diskSha256Matched).toBe(true);

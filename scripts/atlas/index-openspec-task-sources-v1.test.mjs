@@ -4,11 +4,26 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { assertSnapshotSize, buildSourceRows, canonicalJson } from './index-openspec-task-sources-v1.mjs';
+import { assertSnapshotSize, buildReport, buildSourceRows, canonicalJson } from './index-openspec-task-sources-v1.mjs';
 import { computeOpenSpecWorkspaceRevisionV1 } from './audit-openspec-evidence-fabric-v1.mjs';
 import { blockHash, taskBlock } from './lib/wfu-metadata.mjs';
 
 const digest = (value) => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
+
+test('locator readiness reports diagnostic census and does not claim task promotion', () => {
+  const report = buildReport('census.json', {
+    checksum: 'checksum', parserAudit: { censusStatus: 'DIAGNOSTIC_ONLY_NOT_PROMOTABLE', promotionEligible: false },
+  }, {
+    invalid: [], rows: [{ identityStatus: 'AMBIGUOUS' }], snapshotId: 'snapshot',
+    workspaceRevision: 'revision', rowManifestChecksum: 'manifest',
+  });
+  assert.equal(report.status, 'READY_FOR_BOUNDED_APPLY');
+  assert.equal(report.censusStatus, 'DIAGNOSTIC_ONLY_NOT_PROMOTABLE');
+  assert.equal(report.censusPromotionEligible, false);
+  assert.equal(report.identityStates.AMBIGUOUS, 1);
+  assert.match(report.semantics.readinessScope, /not task admission, promotion, execution, or write authorization/);
+  assert.equal(report.writesPerformed, false);
+});
 
 test('caps each apply snapshot and rejects invalid row counts', () => {
   assertSnapshotSize(10_000);

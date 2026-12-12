@@ -329,6 +329,85 @@ export async function getQdrantVectorMappings(collectionName: string) {
 
 export const EG2_MRL_COLLECTION_V1 = 'atlas_codebase_eg2_mrl_v1';
 
+const EG2_TURBO8_PROJECTION_BINDING_SCHEMA_V1 = 'atlas.eg2-turbo8-projection-binding.v1';
+export const EG2_MRL512_TRANSFORM_REVISION_V1 = 'eg2-mrl-prefix-l2-f32-v1';
+const EG2_MRL512_PARENT_REPRESENTATION_ID_V1 = 'semantic_768_eg2_trt_rtx_v1';
+const EG2_TURBO8_768_COLLECTION_V1 = 'codebase_chunks_eg2_768_turbo8';
+const EG2_TURBO8_MRL512_COLLECTION_V1 = 'codebase_chunks_eg2_mrl512_turbo8';
+const eg2Turbo8ProjectionBindingSchemaV1 = z.object({
+	schema: z.literal(EG2_TURBO8_PROJECTION_BINDING_SCHEMA_V1),
+	projectionRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+	representationRevision: z.number().int().positive().max(2_147_483_647),
+	embeddingModelId: z.string().trim().min(1).max(256),
+	embeddingModelRevision: z.string().trim().min(1).max(512),
+	modelRevision: z.string().trim().min(1).max(512),
+	mrlTransformRevision: z.literal(EG2_MRL512_TRANSFORM_REVISION_V1),
+	mrlParentRepresentationId: z.literal(EG2_MRL512_PARENT_REPRESENTATION_ID_V1),
+}).strict();
+const eg2Turbo8ProjectionRowsSchemaV1 = z.array(z.object({
+	collection_name: z.enum([EG2_TURBO8_768_COLLECTION_V1, EG2_TURBO8_MRL512_COLLECTION_V1]),
+	dimensions: z.number().int(),
+	representation_id: z.string(),
+	binding: eg2Turbo8ProjectionBindingSchemaV1,
+})).length(2);
+
+/**
+ * Resolve the actual production MRL512 -> EG2-768 Turbo8 pair. The older
+ * atlas_codebase_eg2_mrl_v1 registry describes a separate MRL256/768 layout;
+ * it must never authorize the MRL512 Turbo8 collections. Existing rows without
+ * an explicit transform revision remain unavailable.
+ */
+export async function resolveEg2Turbo8ProjectionBindingV1(input: {
+	workspaceRevision: string;
+	representationId: string;
+	representationRevision: number;
+	embeddingModelId: string;
+	embeddingModelRevision: string;
+}): Promise<{ projectionRevision: string } | null> {
+	const stored768Id = input.representationId.trim();
+	if (!stored768Id || !input.workspaceRevision.trim()) return null;
+	const result = await db.execute(sql`
+		SELECT m.collection_name, m.dimensions, m.representation_id,
+			m.details_jsonb->'eg2_turbo8_binding_v1' AS binding
+		FROM public.atlas_qdrant_collection_mappings m
+		JOIN public.atlas_representations r
+			ON r.representation_id = ${stored768Id}
+		WHERE m.collection_name IN (${EG2_TURBO8_768_COLLECTION_V1}, ${EG2_TURBO8_MRL512_COLLECTION_V1})
+			AND m.workspace_revision = ${input.workspaceRevision}
+			AND m.payload_schema_version = 'eg2-turbo8-v1'
+			AND m.distance_metric = 'Cosine'
+			AND m.verification_status = 'PROVENANCE_CONFIRMED'
+			AND m.payload_sample_verified
+			AND m.verified_dimensions = m.dimensions
+			AND ((m.collection_name = ${EG2_TURBO8_768_COLLECTION_V1}
+				AND m.vector_name = 'content' AND m.dimensions = 768
+				AND m.representation_id = ${stored768Id})
+			OR (m.collection_name = ${EG2_TURBO8_MRL512_COLLECTION_V1}
+				AND m.vector_name = 'content' AND m.dimensions = 512
+				AND m.representation_id = ${stored768Id + '_mrl512'}))
+			AND r.native_dimensions = 768 AND r.output_dimensions = 768 AND r.normalization = 'L2'
+			AND r.verification_status IN ('SAMPLE_VERIFIED', 'PRODUCTION_VERIFIED')
+		ORDER BY m.collection_name
+	`);
+	const rows = eg2Turbo8ProjectionRowsSchemaV1.safeParse(result.rows);
+	if (!rows.success) return null;
+	const row768 = rows.data.find((row) => row.collection_name === EG2_TURBO8_768_COLLECTION_V1);
+	const row512 = rows.data.find((row) => row.collection_name === EG2_TURBO8_MRL512_COLLECTION_V1);
+	if (!row768 || !row512 || row768.dimensions !== 768 || row512.dimensions !== 512 ||
+		row768.representation_id !== stored768Id || row512.representation_id !== `${stored768Id}_mrl512`) return null;
+	const binding = row768.binding;
+	for (const row of rows.data) {
+		if (row.binding.projectionRevision !== binding.projectionRevision ||
+			row.binding.representationRevision !== input.representationRevision ||
+			row.binding.embeddingModelId !== input.embeddingModelId ||
+			row.binding.embeddingModelRevision !== input.embeddingModelRevision ||
+			row.binding.modelRevision !== binding.modelRevision ||
+			row.binding.mrlTransformRevision !== EG2_MRL512_TRANSFORM_REVISION_V1 ||
+			row.binding.mrlParentRepresentationId !== EG2_MRL512_PARENT_REPRESENTATION_ID_V1) return null;
+	}
+	return { projectionRevision: binding.projectionRevision };
+}
+
 const eg2MrlProjectionBindingSchema = z.object({
   schema: z.literal('atlas.eg2-mrl-projection-binding.v1'),
   representationRevision: z.number().int().positive().max(2_147_483_647),

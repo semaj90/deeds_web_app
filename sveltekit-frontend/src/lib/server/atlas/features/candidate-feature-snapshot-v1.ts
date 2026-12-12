@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 import {
   candidateOrdinalMapV1Schema,
+  assertCandidateOrdinalMapIntegrityV1,
+  candidateOrdinalMapChecksum,
   type CandidateOrdinalMapV1,
 } from './canonical-candidate-v1.js';
 import {
@@ -10,6 +12,8 @@ import {
   type CandidateFeatureRowV1,
 } from './candidate-feature-row-v1.js';
 import { resolveTrustedWorkspaceAuthorityV1 } from '$lib/server/retrieval/trusted-workspace-authority-v1.js';
+import type { ExternalDocLexicalOrdinalMapV1 } from '../docs/external-doc-context-manifest-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 
 export type { CandidateFeatureRowV1 } from './candidate-feature-row-v1.js';
 
@@ -31,6 +35,146 @@ export const candidateFeatureSnapshotV1Schema = z.object({
   producerRevision: revision,
 }).strict();
 export type CandidateFeatureSnapshotV1 = z.infer<typeof candidateFeatureSnapshotV1Schema>;
+
+const externalDocFeatureRowV1Schema = z.object({
+  candidateOrdinal: z.number().int().nonnegative(),
+  identity: z.object({
+    universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+    corpusId: z.literal('atlas_external_doc_chunks'),
+    chunkId: z.string().min(1),
+    pageId: z.string().min(1),
+    url: z.string().url(),
+    sourceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    evidenceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    startByte: z.number().int().nonnegative(),
+    endByte: z.number().int().positive(),
+    chunkChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+    sourceAuthority: z.literal('OFFICIAL'),
+    canonicalAuthority: z.literal(false),
+  }).strict().superRefine((identity, ctx) => {
+    if (identity.endByte <= identity.startByte) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endByte'], message: 'EXTERNAL_DOC_BYTE_SPAN_INVALID' });
+    }
+  }),
+  retrievalRank: z.number().int().positive(),
+  featureAvailability: z.object({
+    lexicalRank: z.literal(true),
+    lexicalScore: z.literal(false),
+    semanticScore: z.literal(false),
+    astEvidence: z.literal(false),
+    graphEvidence: z.literal(false),
+  }).strict(),
+}).strict();
+
+export const externalDocCandidateFeatureSnapshotV1Schema = z.object({
+  schema: z.literal('atlas.external-doc-candidate-feature-snapshot.v1'),
+  universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+  candidateSnapshotRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  queryChecksum: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  sourceRevisionSetChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  featureRevision: z.literal('external-doc-fts-rank-only-v1'),
+  rowCount: z.number().int().nonnegative(),
+  rows: z.array(externalDocFeatureRowV1Schema),
+  snapshotChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  identityAuthority: z.literal(false),
+  writesPerformed: z.literal(false),
+  producerRevision: z.string().min(1),
+}).strict().superRefine((snapshot, ctx) => {
+  if (snapshot.rowCount !== snapshot.rows.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rowCount'], message: 'EXTERNAL_DOC_FEATURE_ROW_COUNT_MISMATCH' });
+  }
+  snapshot.rows.forEach((row, index) => {
+    if (row.candidateOrdinal !== index || row.retrievalRank !== index + 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rows', index], message: 'EXTERNAL_DOC_FEATURE_ORDINAL_ORDER_INVALID' });
+    }
+  });
+});
+export type ExternalDocCandidateFeatureSnapshotV1 = z.infer<typeof externalDocCandidateFeatureSnapshotV1Schema>;
+
+/** One shared envelope preserves corpus identity while keeping each corpus' revision grains distinct. */
+export const candidateFeatureSnapshotEnvelopeV1Schema = z.discriminatedUnion('universeKind', [
+  z.object({ universeKind: z.literal('CODE_CHUNK'), snapshot: candidateFeatureSnapshotV1Schema }).strict(),
+  z.object({ universeKind: z.literal('EXTERNAL_DOC_CHUNK'), snapshot: externalDocCandidateFeatureSnapshotV1Schema }).strict(),
+]);
+export type CandidateFeatureSnapshotEnvelopeV1 = z.infer<typeof candidateFeatureSnapshotEnvelopeV1Schema>;
+
+/** Materialize only the FTS rank and verified citation identity; no dense score is inferred. */
+export function buildExternalDocLexicalFeatureSnapshotV1(input: {
+  ordinalMap: ExternalDocLexicalOrdinalMapV1 | null | undefined;
+  producerRevision: string;
+}): CandidateFeatureSnapshotEnvelopeV1 | null {
+  const map = input.ordinalMap;
+  if (!map || map.schema !== 'atlas.external-doc-lexical-ordinal-map.v1'
+    || map.universeKind !== 'EXTERNAL_DOC_CHUNK'
+    || map.rankingOwner !== 'POSTGRES_FTS_ORDER_ONLY'
+    || !/^sha256:[a-f0-9]{64}$/.test(map.candidateSnapshotRevision)
+    || !/^sha256:[a-f0-9]{64}$/.test(map.queryChecksum)
+    || !/^[a-f0-9]{64}$/.test(map.ordinalMapChecksum)
+    || !input.producerRevision.trim()) return null;
+
+  const seen = new Set<string>();
+  const rows = map.candidates.map((candidate, candidateOrdinal) => {
+    if (candidate.candidateOrdinal !== candidateOrdinal || candidate.retrievalRank !== candidateOrdinal + 1
+      || seen.has(candidate.chunkId) || candidate.sourceAuthority !== 'OFFICIAL' || candidate.canonicalAuthority !== false
+      || !/^sha256:[a-f0-9]{64}$/.test(candidate.sourceRevision)
+      || !/^sha256:[a-f0-9]{64}$/.test(candidate.chunkEvidenceRevision)
+      || !/^[a-f0-9]{64}$/.test(candidate.chunkChecksum)
+      || !Number.isSafeInteger(candidate.startByte) || !Number.isSafeInteger(candidate.endByte)
+      || candidate.startByte < 0 || candidate.endByte <= candidate.startByte) return null;
+    seen.add(candidate.chunkId);
+    return {
+      candidateOrdinal,
+      identity: {
+        universeKind: 'EXTERNAL_DOC_CHUNK' as const,
+        corpusId: 'atlas_external_doc_chunks' as const,
+        chunkId: candidate.chunkId,
+        pageId: candidate.pageId,
+        url: candidate.url,
+        sourceRevision: candidate.sourceRevision,
+        evidenceRevision: candidate.chunkEvidenceRevision,
+        startByte: candidate.startByte,
+        endByte: candidate.endByte,
+        chunkChecksum: candidate.chunkChecksum,
+        sourceAuthority: candidate.sourceAuthority,
+        canonicalAuthority: candidate.canonicalAuthority,
+      },
+      retrievalRank: candidate.retrievalRank,
+      featureAvailability: {
+        lexicalRank: true as const,
+        lexicalScore: false as const,
+        semanticScore: false as const,
+        astEvidence: false as const,
+        graphEvidence: false as const,
+      },
+    };
+  });
+  if (rows.some((row) => row === null)) return null;
+
+  const identityRows = map.candidates.map(({ candidateOrdinal: _ordinal, retrievalRank: _rank, ...identity }) => identity);
+  if (canonicalSha256V1(identityRows) !== map.ordinalMapChecksum) return null;
+  const sourceRevisionSetChecksum = canonicalSha256V1([...new Set(map.candidates.map((candidate) => candidate.sourceRevision))].sort());
+  const payload = {
+    candidateSnapshotRevision: map.candidateSnapshotRevision,
+    ordinalMapChecksum: map.ordinalMapChecksum,
+    queryChecksum: map.queryChecksum,
+    sourceRevisionSetChecksum,
+    featureRevision: 'external-doc-fts-rank-only-v1' as const,
+    rows,
+  };
+  const snapshot = externalDocCandidateFeatureSnapshotV1Schema.safeParse({
+    schema: 'atlas.external-doc-candidate-feature-snapshot.v1',
+    universeKind: 'EXTERNAL_DOC_CHUNK',
+    ...payload,
+    rowCount: rows.length,
+    snapshotChecksum: candidateFeatureSnapshotChecksum(payload),
+    identityAuthority: false,
+    writesPerformed: false,
+    producerRevision: input.producerRevision,
+  });
+  if (!snapshot.success) return null;
+  return candidateFeatureSnapshotEnvelopeV1Schema.parse({ universeKind: 'EXTERNAL_DOC_CHUNK', snapshot: snapshot.data });
+}
 
 export const currentCandidateFeatureAdmissionV1Schema = z.object({
   schema: z.literal('atlas.current-candidate-feature-admission.v1'),
@@ -76,6 +220,21 @@ export function candidateFeatureSnapshotChecksum(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value)).digest('hex');
 }
 
+/** Checks internal integrity only; admission and ordinal-map identity remain separate gates. */
+export function candidateFeatureSnapshotIntegrityErrorV1(snapshot: CandidateFeatureSnapshotV1): string | null {
+  if (snapshot.rowCount !== snapshot.rows.length) return 'SNAPSHOT_ROW_COUNT_MISMATCH';
+  if (snapshot.rows.some((row, index) => row.candidateOrdinal !== index)) return 'SNAPSHOT_ORDINAL_SEQUENCE_INVALID';
+  if (snapshot.rows.some((row) => row.workspaceRevision !== snapshot.workspaceRevision || row.featureRevision !== snapshot.featureRevision)) return 'SNAPSHOT_ROW_REVISION_MISMATCH';
+  const payload = {
+    candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+    ordinalMapChecksum: snapshot.ordinalMapChecksum,
+    workspaceRevision: snapshot.workspaceRevision,
+    featureRevision: snapshot.featureRevision,
+    rows: snapshot.rows,
+  };
+  return candidateFeatureSnapshotChecksum(payload) === snapshot.snapshotChecksum ? null : 'SNAPSHOT_CHECKSUM_MISMATCH';
+}
+
 function assertRowMatchesCandidate(row: CandidateFeatureRowV1, map: CandidateOrdinalMapV1): void {
   const candidate = map.candidates[row.candidateOrdinal];
   if (!candidate) throw new Error(`FEATURE_ROW_ORDINAL_NOT_IN_MAP:${row.candidateOrdinal}`);
@@ -91,6 +250,7 @@ function assertRowMatchesCandidate(row: CandidateFeatureRowV1, map: CandidateOrd
     ['graphRevision', row.graphRevision, candidate.graphRevision],
     ['semanticRevision', row.semanticRevision, candidate.semanticRevision],
     ['degradedIdentity', row.degradedIdentity, candidate.degradedIdentity],
+    ['representationBindings', candidateOrdinalMapChecksum(row.representationBindings), candidateOrdinalMapChecksum(candidate.representationBindings)],
   ];
 
   for (const [field, actual, expected] of identityPairs) {
@@ -98,6 +258,45 @@ function assertRowMatchesCandidate(row: CandidateFeatureRowV1, map: CandidateOrd
       throw new Error(`FEATURE_ROW_IDENTITY_REVISION_MISMATCH:${row.candidateOrdinal}:${field}`);
     }
   }
+}
+
+/**
+ * Independently binds a feature snapshot to its caller-supplied candidate map.
+ * Snapshot checksums cover the snapshot payload only; they cannot establish that
+ * its opaque ordinal-map checksum names the same ordered canonical candidates.
+ */
+export function candidateFeatureSnapshotOrdinalMapBindingErrorV1(input: {
+  snapshot: unknown;
+  ordinalMap: unknown;
+}): string | null {
+  const parsedSnapshot = candidateFeatureSnapshotV1Schema.safeParse(input.snapshot);
+  if (!parsedSnapshot.success) return 'SNAPSHOT_INVALID';
+  const parsedMap = candidateOrdinalMapV1Schema.safeParse(input.ordinalMap);
+  if (!parsedMap.success) return 'ORDINAL_MAP_INVALID';
+  const snapshot = parsedSnapshot.data;
+  const ordinalMap = parsedMap.data;
+
+  const snapshotIntegrityError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
+  if (snapshotIntegrityError) return snapshotIntegrityError;
+  try {
+    assertCandidateOrdinalMapIntegrityV1(ordinalMap);
+  } catch (error) {
+    return error instanceof Error ? `ORDINAL_MAP_INTEGRITY_INVALID:${error.message}` : 'ORDINAL_MAP_INTEGRITY_INVALID';
+  }
+
+  if (snapshot.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum) return 'ORDINAL_MAP_CHECKSUM_MISMATCH';
+  if (snapshot.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision) return 'CANDIDATE_SNAPSHOT_REVISION_MISMATCH';
+  if (snapshot.workspaceRevision !== ordinalMap.workspaceRevision) return 'WORKSPACE_REVISION_MISMATCH';
+  if (snapshot.rowCount !== ordinalMap.rowCount) return 'ORDINAL_MAP_ROW_COUNT_MISMATCH';
+
+  for (const row of snapshot.rows) {
+    try {
+      assertRowMatchesCandidate(row, ordinalMap);
+    } catch (error) {
+      return error instanceof Error ? error.message : `ORDINAL_MAP_ROW_BINDING_MISMATCH:${row.candidateOrdinal}`;
+    }
+  }
+  return null;
 }
 
 /**

@@ -31,9 +31,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  assertEmbeddingApiConfiguredForApplyV1,
-  requestEmbeddingV1,
-  resolveEmbeddingApiBaseUrlV1,
+  requestEg2EmbeddingV1,
 } from './lib/embedding-api-client-v1.mjs';
 
 const __dir = dirname(fileURLToPath(import.meta.url));
@@ -51,8 +49,9 @@ const QDRANT_URL   = process.env.QDRANT_URL   || 'http://127.0.0.1:6333';
 const NEO4J_URL    = process.env.NEO4J_URL    || 'http://localhost:7474';
 const NEO4J_USER   = process.env.NEO4J_USER   || 'neo4j';
 const NEO4J_PASS   = process.env.NEO4J_PASS   || 'neo4j123';
-const EMBEDDING_API_BASE_URL = resolveEmbeddingApiBaseUrlV1();
-const COLLECTION   = 'codebase_chunks_768';
+// Require an explicitly chosen EG2-only destination. The former default
+// codebase_chunks_768 is a legacy collection and cannot accept EG2 vectors.
+const COLLECTION = process.env.ATLAS_MCP_TOOL_MANIFEST_EG2_COLLECTION?.trim() ?? '';
 
 // ── Domain ontology map ────────────────────────────────────────────────────────
 const DOMAIN_ONTOLOGY = {
@@ -412,14 +411,10 @@ async function discoverFromMcpFiles() {
   return tools;
 }
 
-// ── Canonical embedding API; preserve the existing unprompted corpus recipe ──
+// ── EG2 document embedding via the pinned TRT-RTX worker (fails closed) ──
 
 async function embed(text) {
-  return requestEmbeddingV1({
-    baseUrl: EMBEDDING_API_BASE_URL,
-    text,
-    mode: 'unprompted_legacy',
-  });
+  return requestEg2EmbeddingV1({ text, title: 'tool_manifest' });
 }
 
 // ── Neo4j helper ───────────────────────────────────────────────────────────────
@@ -454,6 +449,21 @@ async function qdrantUpsert(points) {
   });
   if (!res.ok) throw new Error(`Qdrant upsert HTTP ${res.status}`);
   return (await res.json()).result;
+}
+
+async function assertEg2ManifestCollectionReady() {
+  if (!COLLECTION || !/(mcp|tool).*manifest.*eg2|eg2.*(mcp|tool).*manifest/i.test(COLLECTION)) {
+    throw new Error('EG2_QDRANT_COLLECTION_REQUIRED: configure a dedicated MCP tool-manifest EG2 collection');
+  }
+  const response = await fetch(`${QDRANT_URL}/collections/${COLLECTION}`, {
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) throw new Error(`EG2_QDRANT_COLLECTION_UNAVAILABLE:${response.status}`);
+  const data = await response.json();
+  const content = data.result?.config?.params?.vectors?.content;
+  if (content?.size !== 768 || String(content?.distance).toLowerCase() !== 'cosine') {
+    throw new Error('EG2_QDRANT_COLLECTION_SCHEMA_MISMATCH');
+  }
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -627,11 +637,10 @@ async function main() {
     return;
   }
 
-  assertEmbeddingApiConfiguredForApplyV1({
-    apply: APPLY,
-    noQdrant: NO_QDRANT,
-    baseUrl: EMBEDDING_API_BASE_URL,
-  });
+  if (APPLY && !NO_QDRANT && (!COLLECTION || !/eg2/i.test(COLLECTION))) {
+    throw new Error('EG2_QDRANT_COLLECTION_REQUIRED: set ATLAS_MCP_TOOL_MANIFEST_EG2_COLLECTION to a dedicated EG2 collection');
+  }
+  if (APPLY && !NO_QDRANT) await assertEg2ManifestCollectionReady();
 
   // ── 4. Postgres insert ────────────────────────────────────────────────────
   console.log(`\nInserting into atlas_packets…`);
@@ -672,21 +681,8 @@ async function main() {
   let qdrantOk = 0;
   if (!NO_QDRANT) {
     console.log(`\nUpserting into Qdrant ${COLLECTION}…`);
-    // Check if collection has 768d vectors
-    let dim768 = true;
-    try {
-      const info = await fetch(`${QDRANT_URL}/collections/${COLLECTION}`,
-        { signal: AbortSignal.timeout(5_000) });
-      const d = await info.json();
-      const sz = d.result?.config?.params?.vectors?.content?.size
-              ?? d.result?.config?.params?.vectors?.size
-              ?? 768;
-      dim768 = sz === 768;
-    } catch { dim768 = false; }
-
-    if (!dim768) {
-      console.log(`  Qdrant collection dimension mismatch — skipping vector upsert`);
-    } else {
+    await assertEg2ManifestCollectionReady();
+    {
       const QDRANT_BATCH = 10;
       for (let i = 0; i < packets.length; i += QDRANT_BATCH) {
         const batch = packets.slice(i, i + QDRANT_BATCH);
@@ -712,7 +708,7 @@ async function main() {
               ontology:         p.payload.ontology,
               transport:        p.payload.transport,
               atlas_enriched:   true,
-              embedding_input_recipe: embedded.inputRecipe,
+              embedding_input_recipe: embedded.provenance,
               canonicalSourceRef: p.source_ref,
               file_path:        p.payload.file,
             },

@@ -53,3 +53,47 @@ describe('TURBOVEC_HEALTH_URL', () => {
     expect(ENV.SEAWEED_EVIDENCE_BUCKET).toBe('legal-evidence');
   });
 });
+
+describe('Atlas runtime database profile isolation', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('selects only the explicit Workstation DSN when Workstation is requested', async () => {
+    vi.stubEnv('ATLAS_DATA_ENVIRONMENT', 'workstation');
+    vi.stubEnv('ATLAS_WORKSTATION_DATABASE_URL', 'postgresql://workstation.test/atlas');
+    vi.stubEnv('LEGAL_AI_DATABASE_URL', 'postgresql://legal.test/legal');
+    vi.stubEnv('DATABASE_URL', 'postgresql://legacy.test/default');
+
+    const { ENV } = await import('./env.server.js');
+    expect(ENV.ATLAS_DATA_ENVIRONMENT).toBe('workstation');
+    expect(ENV.DATABASE_URL).toBe('postgresql://workstation.test/atlas');
+  });
+
+  it('refuses Workstation when its DSN is absent even if Legal-AI and legacy DSNs exist', async () => {
+    vi.stubEnv('ATLAS_DATA_ENVIRONMENT', 'workstation');
+    vi.stubEnv('ATLAS_WORKSTATION_DATABASE_URL', '');
+    vi.stubEnv('LEGAL_AI_DATABASE_URL', 'postgresql://legal.test/legal');
+    vi.stubEnv('DATABASE_URL', 'postgresql://legacy.test/default');
+
+    await expect(import('./env.server.js')).rejects.toThrow(
+      'ATLAS_DATABASE_PROFILE_NOT_CONFIGURED:workstation',
+    );
+  });
+
+  it('requires the Legal-AI DSN when the Legal-AI profile is selected', async () => {
+    vi.stubEnv('ATLAS_DATA_ENVIRONMENT', 'legal-ai');
+    vi.stubEnv('LEGAL_AI_DATABASE_URL', 'postgresql://legal.test/legal');
+    vi.stubEnv('ATLAS_WORKSTATION_DATABASE_URL', 'postgresql://workstation.test/atlas');
+
+    const { ENV } = await import('./env.server.js');
+    expect(ENV.ATLAS_DATA_ENVIRONMENT).toBe('legal-ai');
+    expect(ENV.DATABASE_URL).toBe('postgresql://legal.test/legal');
+  });
+
+  it('rejects unknown runtime profiles', async () => {
+    vi.stubEnv('ATLAS_DATA_ENVIRONMENT', 'legal');
+    await expect(import('./env.server.js')).rejects.toThrow('ATLAS_DATA_ENVIRONMENT_INVALID');
+  });
+});

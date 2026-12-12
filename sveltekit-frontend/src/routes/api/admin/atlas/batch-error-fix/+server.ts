@@ -158,7 +158,7 @@ export const POST: RequestHandler = async (event) => {
 				sourceRef,
 			});
 		},
-		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, graphRevision }) => {
+		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, modelArtifactSha256, graphRevision }) => {
 			const grant = await grantProvider.getTaskScopedEvidenceReadGrant(
 				String(admin.id), workspaceId, repositoryId, workspaceRevision, taskId
 			);
@@ -200,6 +200,7 @@ export const POST: RequestHandler = async (event) => {
 				ordinalMap,
 				sourceFetchPort,
 				representationRevision,
+				candidateModelRevision: modelArtifactSha256,
 				candidateRepresentationId: EG2_STORED_REPRESENTATION_ID,
 				searchRuntimeRepresentationRevision: eg2Binding.representationRevision,
 				searchRuntimeRepresentationId: eg2Binding.representationId,
@@ -215,29 +216,28 @@ export const POST: RequestHandler = async (event) => {
 				representationId: 'eg2_768',
 				admittedSourceBindings: [...sourceRevisionByRef].map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision })),
 			});
-			const denseHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits
-				?.filter((hit) => hit.lanes?.includes('eg2')) ?? [];
-			if (!denseHits.length) throw new Error('QUALIFIED_EG2_SEARCHRUNTIME_HITS_EMPTY');
+			const qualifiedHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits ?? [];
+			if (!qualifiedHits.some((hit) => hit.lanes?.includes('eg2'))) throw new Error('QUALIFIED_EG2_SEARCHRUNTIME_HITS_EMPTY');
 			const featureLanesByCanonicalId: Record<string, Array<'semantic' | 'lexical' | 'ast'>> = {};
-			for (const hit of denseHits) {
+			for (const hit of qualifiedHits) {
 				const lanes = new Set<'semantic' | 'lexical' | 'ast'>();
 				for (const lane of hit.lanes ?? []) {
 					if (lane === 'eg2') lanes.add('semantic');
-					else if (lane === 'bm25') lanes.add('lexical');
+					else if (lane === 'bm25' || lane === 'postgres_fts' || lane === 'bm42') lanes.add('lexical');
 					else if (lane === 'ast_vec') lanes.add('ast');
 				}
 				if (lanes.size === 0) throw new Error('SEARCHRUNTIME_FEATURE_LANE_MAPPING_EMPTY');
 				featureLanesByCanonicalId[hit.id] = [...lanes];
 			}
 			return {
-				selectedCanonicalChunkIds: denseHits.map((hit) => hit.id),
+				selectedCanonicalChunkIds: qualifiedHits.map((hit) => hit.id),
 				featureLanesByCanonicalId,
 				receipt: {
 					representationId: eg2Binding.representationId,
 					representationRevision: eg2Binding.representationRevision,
 					projectionRevision: eg2Binding.projectionRevision,
-					hitCount: denseHits.length,
-					hits: denseHits,
+					hitCount: qualifiedHits.length,
+					hits: qualifiedHits,
 					canonicalAuthority: false,
 					writesPerformed: false,
 				},

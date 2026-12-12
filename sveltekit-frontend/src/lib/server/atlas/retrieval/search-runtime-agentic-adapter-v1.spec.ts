@@ -12,7 +12,7 @@ const graphRevision = `sha256:${'e'.repeat(64)}`;
 const sourceBytes = new TextEncoder().encode('export function originalEvidence() { return 7; }\n');
 const sourceRevision = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
 
-function fixture(options: { graphRevision?: string | null; dense?: boolean; resultRepresentationId?: string; candidateRepresentationId?: string } = {}) {
+function fixture(options: { graphRevision?: string | null; dense?: boolean; resultRepresentationId?: string; candidateRepresentationId?: string; candidateModelRevision?: string } = {}) {
 	const pinnedGraphRevision = options.graphRevision === undefined ? graphRevision : options.graphRevision;
 	const ordinalMap = materializeCandidateOrdinalMap({
 		candidateSnapshotRevision,
@@ -34,7 +34,7 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean; resu
 				representationId: options.candidateRepresentationId ?? 'semantic_768',
 				family: 'EMBEDDINGGEMMA_MRL',
 				dimensions: 768,
-				modelRevision: representationRevision,
+				modelRevision: options.candidateModelRevision ?? representationRevision,
 				projectionKind: 'NONE',
 				sourceRepresentationId: null,
 				projectionRevision: null,
@@ -115,7 +115,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			candidateSnapshotRevision,
 			ordinalMapChecksum: f.ordinalMap.ordinalMapChecksum,
 		});
-		expect(result.qualifiedLanes).toEqual(['bm25']);
+		expect(result.qualifiedLanes).toEqual(['postgres_fts']);
 		expect(result.degradedLanes).toContain('eg2');
 		expect(result.degradedLanes).toContain('graph_snapshot');
 		expect(f.search).toHaveBeenCalledWith(expect.objectContaining({ representationId: 'semantic_768' }), expect.anything());
@@ -169,6 +169,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			sourceFetchPort: f.sourceFetchPort,
 			representationRevision,
 			candidateRepresentationId: storedRepresentationId,
+			candidateModelRevision: representationRevision,
 			searchRuntimeRepresentationRevision: 7,
 			searchRuntimeRepresentationId: queryRepresentationId,
 			embeddingModelId: 'google/embeddinggemma-2',
@@ -194,7 +195,8 @@ describe('SearchRuntime agentic adapter v1', () => {
 	it('maps the eg2_768 request family to its exact registered stored representation', async () => {
 		const targetRep = 'semantic_768_eg2_trt_rtx_v1';
 		const queryRep = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
-		const f = fixture({ dense: true, resultRepresentationId: targetRep, candidateRepresentationId: targetRep });
+		const modelArtifactRevision = `sha256:${'d'.repeat(64)}`;
+		const f = fixture({ dense: true, resultRepresentationId: targetRep, candidateRepresentationId: targetRep, candidateModelRevision: modelArtifactRevision });
 		const adapter = createSearchRuntimeAgenticAdapterV1({
 			taskScope: f.taskScope,
 			grantProvider: f.grantProvider,
@@ -202,6 +204,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			sourceFetchPort: f.sourceFetchPort,
 			representationRevision,
 			candidateRepresentationId: targetRep,
+			candidateModelRevision: modelArtifactRevision,
 			searchRuntimeRepresentationRevision: 7,
 			searchRuntimeRepresentationId: queryRep,
 			embeddingModelId: 'google/embeddinggemma-2',
@@ -220,6 +223,20 @@ describe('SearchRuntime agentic adapter v1', () => {
 		expect(result.qualifiedLanes).toContain('eg2');
 		expect(result.hits[0]?.lanes).toContain('eg2');
 		expect(f.searchMock).toHaveBeenCalledWith(expect.objectContaining({ representationId: queryRep }), expect.anything());
+		const wrongModel = createSearchRuntimeAgenticAdapterV1({
+			taskScope: f.taskScope, grantProvider: f.grantProvider, ordinalMap: f.ordinalMap,
+			sourceFetchPort: f.sourceFetchPort, representationRevision,
+			candidateRepresentationId: targetRep, candidateModelRevision: `sha256:${'f'.repeat(64)}`,
+			searchRuntimeRepresentationRevision: 7, searchRuntimeRepresentationId: queryRep,
+			embeddingModelId: 'google/embeddinggemma-2', embeddingModelRevision: 'eg2-trt-rtx-v1',
+			graphRevision, searchRuntime: { search: f.search },
+		});
+		const rejectedModel = await wrongModel.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601', query: 'originalEvidence',
+			limit: 5, workspaceRevision, representationId: 'eg2_768',
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		});
+		expect(rejectedModel.hits).toHaveLength(0);
 
 		const mismatched = fixture({ dense: true, resultRepresentationId: targetRep });
 		const mismatchedAdapter = createSearchRuntimeAgenticAdapterV1({
@@ -229,6 +246,7 @@ describe('SearchRuntime agentic adapter v1', () => {
 			sourceFetchPort: mismatched.sourceFetchPort,
 			representationRevision,
 			candidateRepresentationId: targetRep,
+			candidateModelRevision: modelArtifactRevision,
 			searchRuntimeRepresentationRevision: 7,
 			searchRuntimeRepresentationId: queryRep,
 			embeddingModelId: 'google/embeddinggemma-2',
@@ -305,9 +323,9 @@ describe('SearchRuntime agentic adapter v1', () => {
 			}),
 			score: 0.02,
 			rank: 1,
-			lanes: ['bm25'],
+			lanes: ['postgres_fts'],
 		}]);
-		expect(result.qualifiedLanes).toEqual(['bm25']);
+		expect(result.qualifiedLanes).toEqual(['postgres_fts']);
 		expect(f.search).toHaveBeenCalledWith(expect.objectContaining({
 			workspaceRevision,
 			representationRevision: 7,

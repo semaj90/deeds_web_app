@@ -229,6 +229,13 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 
 	it('runs qualified EG2 SearchRuntime retrieval before returning the admitted ACE context', async () => {
 		const workspaceRev = `sha256:${'b'.repeat(64)}`;
+		searchRuntimeFusedCandidatesMock.mockResolvedValueOnce({
+			hits: [
+				{ id: 'chunk:example', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 0, endByte: 20, score: 0.7, rank: 1, lanes: ['eg2'] },
+				{ id: 'chunk:lexical', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 20, endByte: 40, score: 0.6, rank: 2, lanes: ['postgres_fts'] },
+			],
+			qualifiedLanes: ['eg2', 'postgres_fts'], degradedLanes: ['bm42', 'ast_vec', 'graph_snapshot'],
+		});
 		vi.mocked(pool.query).mockResolvedValue({
 			rows: [
 				{
@@ -265,18 +272,29 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
 					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
 					sourceSpan: { unit: 'bytes', start: 0, end: 20 },
+				}, {
+					sourceRef: 'src/example.ts', packetKey: 'packet:lexical', canonicalChunkId: 'chunk:lexical',
+					chunkRowId: 'row:lexical', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					workspaceRevision: workspaceRev, representationRevision: `sha256:${'e'.repeat(64)}`,
+					contentHash: `sha256:${'f'.repeat(64)}`, diskSha256Matched: true,
+					sourceSpan: { unit: 'bytes', start: 20, end: 40 },
 				}],
 				ordinalMap: { candidates: [{
 					candidateOrdinal: 0, canonicalId: 'chunk:example', packetKey: 'packet:example',
 					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
 					graphRevision: `sha256:${'a'.repeat(64)}`,
+				}, {
+					candidateOrdinal: 1, canonicalId: 'chunk:lexical', packetKey: 'packet:lexical',
+					sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`,
+					graphRevision: `sha256:${'a'.repeat(64)}`,
 				}] },
 				workspaceRevision: workspaceRev,
 				representationRevision: `sha256:${'e'.repeat(64)}`,
+				modelArtifactSha256: `sha256:${'c'.repeat(64)}`,
 				graphRevision: `sha256:${'a'.repeat(64)}`,
 			});
-			expect(preAce?.selectedCanonicalChunkIds).toEqual(['chunk:example']);
-		expect(preAce?.featureLanesByCanonicalId).toEqual({ 'chunk:example': ['semantic'] });
+			expect(preAce?.selectedCanonicalChunkIds).toEqual(['chunk:example', 'chunk:lexical']);
+			expect(preAce?.featureLanesByCanonicalId).toEqual({ 'chunk:example': ['semantic'], 'chunk:lexical': ['lexical'] });
 			return {
 				schema: 'atlas.task-to-ace-vertical-slice.v1',
 				status: 'ADMITTED_AND_REPLAYED',
@@ -318,7 +336,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		expect(body.completionAllowed).toBe(false);
 		expect(body.dispatchAuthorized).toBe(false);
 		expect(body.canonicalAuthority).toBe(false);
-		expect(body.retrieval.qualifiedLanes).toEqual(['eg2']);
+		expect(body.retrieval.qualifiedLanes).toEqual(['eg2', 'postgres_fts']);
 		expect(body.retrieval.degradedLanes).not.toContain('eg2');
 		expect(createSearchRuntimeAgenticAdapterV1).toHaveBeenCalledOnce();
 		expect(findRepoRoot).toHaveBeenCalledOnce();

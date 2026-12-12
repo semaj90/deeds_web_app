@@ -22,7 +22,7 @@ const hitFor = (id: string, sourceRef: string, score: number) => ({
 	endByte: Buffer.byteLength(evidenceTextFor(sourceRef), 'utf8'),
 	score,
 });
-const fusedResultFor = (hits: ReturnType<typeof hitFor>[], qualifiedLanes = ['eg2' as const]) => ({
+const fusedResultFor = (hits: ReturnType<typeof hitFor>[], qualifiedLanes: Array<'bm25' | 'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'> = ['eg2']) => ({
 	hits: hits.map((hit, index) => ({
 		...hit,
 		candidateOrdinal: index,
@@ -588,7 +588,7 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 			searchRuntimeFusedCandidates: vi.fn(async () => fusedResultFor([
 				hitFor('den-1', 'src/lib/server/atlas/retrieval/graph-retriever.ts', 0.91),
 				hitFor('den-2', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.84),
-			], ['bm25', 'eg2'])),
+			], ['postgres_fts', 'eg2'])),
 			searchLexicalAst: vi.fn(async () => [
 				hitFor('ast-1', 'src/lib/server/atlas/retrieval/search-runtime.ts', 0.99),
 			]),
@@ -621,7 +621,7 @@ describe('agentic-patch-recommendation-pipeline-v1', () => {
 		const advisoryOnlyCandidate = result.rankedCandidates.find(
 			(c) => c.sourceRef === 'src/lib/server/atlas/retrieval/search-runtime.ts',
 		);
-		expect(result.rrfProvenance.qualifiedLanes).toEqual(['bm25', 'eg2']);
+		expect(result.rrfProvenance.qualifiedLanes).toEqual(['postgres_fts', 'eg2']);
 		expect(result.rrfProvenance.advisoryOnlySignals).toEqual(['ast_lexical', 'symbol']);
 		expect(denseCandidate?.rrfScore).toBeGreaterThan(0);
 		expect(advisoryOnlyCandidate?.rrfScore).toBe(0.84);

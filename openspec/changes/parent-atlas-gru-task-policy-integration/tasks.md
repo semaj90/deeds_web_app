@@ -1,0 +1,42 @@
+# GRU task-policy integration (planning, all open)
+
+Summary: Integrate the downloaded task-policy GRU as an offline Safetensors challenger to the existing FM Rank-4 task-policy owner. It does not replace the canonical owner and remains unusable for training until a trusted host admission adapter and reviewed episode data exist.
+
+## 1. Owner decision (operator)
+- [x] 1.1 Owner decision recorded by operator 2026-12-12: keep the downloaded task-policy GRU as an offline challenger to FM Rank-4; do not replace the `.okf` domain GRU notebook or the generic sequence fixture trainer. The generic trainer uses a different multiclass ABI and lacks the task-outcome admission seam. Reviewer: operator.
+- [x] 1.2 Read-only overlap review: the in-repo Hermes-style `hermes-adaptive-pipeline-v1.ts` already ranks functions with FM Rank-4 and learns offline from verified execution receipts. The task-policy GRU is therefore a separate challenger for the same success-prediction objective, not a new execution/fusion owner. Reviewer decision recorded by operator 2026-12-12. Hermes production caller tracing remains outside this owner-choice task and is not implied complete.
+
+## 2. Read-only review (no copy)
+- [x] 2.1 Extract the downloaded archive to a scratch folder and record SHA-256 of the three files (README, module, tests). Evidence: README 18047b20…, module a6da3e98…, tests 51d43de4… (scratch `.tmp/atlas/gru-zip-untrusted/x`, not repo).
+- [x] 2.2 Read the module and tests. Confirm source-family separation, missing-feature masks, and Safetensors export as claimed. Static review confirmed strict TRAIN/HELD_OUT family separation, explicit availability mask, finite checks, bounded Adam/cosine-schedule training, binary log loss/Brier/accuracy, checkpoint digest, and CPU/device parity. Gaps: the Python `Admission` callback is caller-supplied and is not authority; the episode transport has no task/source/workspace/representation revisions or receipt IDs, so an independent host adapter must validate and bind these before exporting it. It only supports binary success labels and TRAIN/HELD_OUT; it does not define action selection or produce labels. CPU tests passed 7/7 on 2026-12-12 after the source files were copied; no training or checkpoint generation was run.
+- [ ] 2.3 Map the policy gym owner (`scripts/atlas/run-unsupervised-policy-gym-eval-v1.py`, `sveltekit-frontend/src/lib/ai/edge/phase23-eval-gym.ts`) and the model registry (`sveltekit-frontend/src/lib/server/models/model-registry.ts`) to the GRU's inputs and outputs. Partial source review: `run-unsupervised-policy-gym-eval-v1.py` emits `PROPOSAL_ONLY` episodes and computes synthetic rewards from cosine/PPR availability; those are not reviewed success labels and must not feed this trainer. `model-registry.ts` describes model inference bindings/artifact hashes, not an independently reviewed training-artifact registry. The host bridge to verified task/TRACE receipts remains unimplemented.
+
+## 3. Copy (only after 1.1 and 2.x)
+- [x] 3.1 Copy `scripts/atlas/atlas_task_policy_gru_v1.py` and its test only if no competing owner remains. Never overwrite existing files. The operator approved this as a task-success challenger to the existing FM Rank-4 owner; the existing generic GRU fixture trainer has a different multiclass ABI and was not replaced.
+- [x] 3.2 Verify SHA-256 before and after the copy, and run the CPU tests from the repo root. Source and destination hashes match exactly: module `a6da3e98…`, test `51d43de4…`; `py -3.13 -m unittest discover -s scripts/atlas -p test_atlas_task_policy_gru_v1.py -v` passed 7/7. No training ran.
+
+## 4. Admission and training (blocked)
+- [ ] 4.1 Identify the trusted training-admission owner. `python/train_latent_autoencoder.py` is fail-closed on `TRAINING_AUTHORITY_PROVEN`; confirm whether it is the same gate.
+- [ ] 4.2 No training run until 4.1 is satisfied, a source-family-separated episode set exists, and the deterministic and MLP baselines are evaluated.
+- [ ] 4.3 Checkpoints are Safetensors weights plus a JSON manifest, stored in the model-artifact registry. No checkpoint is produced by this change.
+
+## 5. Gates
+- [ ] 5.1 Nothing here marks a GRU as promoted. A passing unit test is not evidence of a trained, calibrated model.
+
+## 6. Retraining and Colab readiness gates (review 2026-12-12; planning, all open)
+Read-only review. Nothing installed, signed in, trained or uploaded.
+- [ ] 6.1 Reviewed labels: floor is 200 reviewed rows and 30 per class, with a second reviewer on at least 10%. Current qualified set is 49 rows and the largest class has 11. This is the blocking gate; Colab does not change it.
+- [ ] 6.2 Source revisions: rows need `source_revision` evidence. The backfill is deferred until after Phase 20; do not propose a source_revision write as a next step.
+- [ ] 6.3 Training authority (`TRAINING_AUTHORITY_PROVEN`, see 4.1) must be satisfied. The existing Colab notebooks refuse real training until then.
+- [ ] 6.4 One domain vocabulary: classifier `classId` values (`atlas:<Name>Domain`, 14 labels) and OBO/Postgres `ATLASDOM:*` ids overlap on 7 of 17 terms. Operator decision on the canonical set, then a reviewed exact-match crosswalk. Detail: `parent-atlas-ontology-oaklib-fanout-bitmap/tasks.md` 10.6.8.
+- [ ] 6.5 Frozen dataset export: `frozen_learning_views_v1.py` is present (8 fixture tests pass); a real reviewed export does not exist yet.
+- [ ] 6.6 Which model needs a GPU: the domain classifier is sklearn and retrains on CPU in seconds, so it needs no Colab. It is also not served through `:8095` (`EG2_INPUT_CHECKSUM_READBACK_MISMATCH`, 10.6.7). Colab only matters for the GRU, autoencoder or QLoRA runs, and only after 6.1 to 6.3.
+- [ ] 6.7 Colab access: the `google.colab` VS Code extension is installed (with the Jupyter and WSL extensions). The Colab CLI is not installed and WSL has no `uv`; installing either is optional and needs a proven capability gap first (DEPENDENCY-CAPABILITY-GUARD-01). Google sign-in is an operator action in the browser; an agent cannot do it.
+- [ ] 6.8 Upload rule: only a reviewed, checksummed, version-pinned training bundle goes to Colab. Never the repository, database dumps, `.env` files, credentials or private legal records. A Colab runtime cannot reach local `:8095`, `:5434` or Qdrant.
+
+## Downloads integration review (2026-12-12)
+- Generic GRU trainer admission correction: `train-gru-safetensors-v1.py` previously treated a caller-supplied `reviewed` flag and revision string as sufficient for `--confirm-run`. Real-data training now fails with `TRAINING_ADMISSION_ADAPTER_REQUIRED` before opening the dataset or initializing CUDA; its dry-run plan reports `trainingEligible: false`. The temp-only synthetic smoke remains distinct. `py -3.13 -m pytest python/tests/test_train_gru_safetensors_v1.py -q` passed 3/3, including the early refusal. A trusted adapter and real training remain open.
+- Copied only the task-policy GRU module and its fixture tests from `Downloads/atlas-gru-safetensors-scaffold/`; original download preserved. These are an offline challenger library, not a new production owner or authority gate. No dataset, admission adapter, CLI training command, inference caller, or promotion path was copied.
+- Reviewed the downloaded MRL parity helper as INT8 packet-region codec parity, not EG2 MRL prefix/query parity. Keep using the repository's normalized-prefix smoke and `mrl_gpu_fanout_evaluation_v1.py`; do not copy the unrelated codec harness into the MRL retrieval owner.
+- The downloaded feature-runtime wiring audit, ontology-context helper, lineage audit, and concept-routing helper overlap existing repository paths/owners. Do not replace the local revisions with downloaded snapshots. Static file-presence audits do not establish a live feature join.
+- Training integration remains blocked: map policy-gym observations and verified TRACE/task outcomes into the existing eligibility gates; bind canonical task identity, source/workspace/representation revisions, feature availability time, reviewed label evidence, and family splits; independently read the receipts; then pass only an approved episode bundle to the Python callback. `model-registry.ts` identifies inference artifacts and is not by itself a training-artifact promotion registry. Do not manufacture `Admission` values or weaken `verified-training-tuple-eligibility-v1.ts` / `qlora-training-gate.ts` thresholds.

@@ -12,8 +12,10 @@ services:
     volumes:
       - ../../models/embeddinggemma2/onnx-q8:/models/embeddinggemma2/onnx-q8:ro
     environment:
-      ORT_PROVIDER_MODE: "auto"
-      ORT_FALLBACK_TO_CPU: "1"
+      # This service is the isolated CPU challenger. Do not let auto-provider
+      # selection or GPU fallback make CPU execution ambiguous in receipts.
+      ORT_PROVIDER_MODE: "cpu"
+      ORT_FALLBACK_TO_CPU: "0"
       # One session, as the container ran before. Each extra worker loads its own model copy; 4 is unmeasured here.
       ORT_WORKERS: "1"
       ORT_INTRA_THREADS: "4"

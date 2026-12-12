@@ -27,9 +27,10 @@ function normalizeLaneSignals(
 	packet: FeatureEnvelope,
 	expectedRepresentationRevision: number | null,
 	expectedRepresentationId: string,
-): Array<'bm25' | 'bm42' | 'eg2' | 'ast_vec'> {
-	const lanes = new Set<'bm25' | 'bm42' | 'eg2' | 'ast_vec'>();
-	if (packet.lexical) lanes.add('bm25');
+): Array<'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'> {
+	const lanes = new Set<'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'>();
+	// The hydration owner emits packet.lexical only for PostgreSQL FTS.
+	if (packet.lexical) lanes.add('postgres_fts');
 	if (expectedRepresentationRevision !== null && packet.dense && packet.representation_id === expectedRepresentationId
 		&& packet.representation_revision === expectedRepresentationRevision
 		&& packet.dense.embedding_native_dimension === 768
@@ -71,8 +72,10 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 	};
 	ordinalMap: CandidateOrdinalMapV1 | unknown;
 	sourceFetchPort: SourceFetchPortV1;
-	/** Expected sealed EG2 model/representation revision in the candidate map. */
+	/** Expected semantic representation revision in the candidate map. */
 	representationRevision: string;
+	/** Verified model artifact fingerprint from the candidate readback. */
+	candidateModelRevision?: string;
 	/** Storage representation bound to each canonical candidate. */
 	candidateRepresentationId?: string;
 	/** SearchRuntime's numeric representation revision, supplied by its pinned owner. */
@@ -102,6 +105,9 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 	}
 	const candidateRepresentationId = input.candidateRepresentationId ?? 'semantic_768';
 	if (!candidateRepresentationId.trim()) throw new Error('AGENTIC_CANDIDATE_REPRESENTATION_ID_MISSING');
+	if (candidateRepresentationId === EG2_STORED_SEMANTIC_768_REPRESENTATION_ID
+		&& !input.candidateModelRevision?.trim()) throw new Error('AGENTIC_CANDIDATE_MODEL_REVISION_MISSING');
+	const candidateModelRevision = input.candidateModelRevision ?? input.representationRevision;
 	const runtimeRepresentationId = input.searchRuntimeRepresentationId ?? candidateRepresentationId;
 	if (!runtimeRepresentationId.trim()) throw new Error('AGENTIC_SEARCH_RUNTIME_REPRESENTATION_ID_MISSING');
 	if (input.graphRevision != null && !SHA256.test(input.graphRevision)) throw new Error('AGENTIC_SEARCH_GRAPH_REVISION_INVALID');
@@ -199,7 +205,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 
 			const bindingByRef = new Map(bindings.map((binding) => [binding.sourceRef, binding]));
 			const selected: Array<{ rank: number; ordinal: number; canonicalId: string; score: number }> = [];
-			const provisional: Array<{ packet: FeatureEnvelope; candidate: CandidateOrdinalMapV1['candidates'][number]; rank: number; score: number; lanes: Array<'bm25' | 'bm42' | 'eg2' | 'ast_vec'> }> = [];
+			const provisional: Array<{ packet: FeatureEnvelope; candidate: CandidateOrdinalMapV1['candidates'][number]; rank: number; score: number; lanes: Array<'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'> }> = [];
 			const seen = new Set<string>();
 			for (const packet of result.packets) {
 				const sourceRef = packet.source_ref?.trim();
@@ -224,7 +230,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				if (!rank || !Number.isFinite(score) || lanes.length === 0) continue;
 				if (candidate.semanticRevision !== input.representationRevision) continue;
 				const representation = candidate.representationBindings.find((item) => item.representationId === candidateRepresentationId);
-				if (!representation?.available || representation.modelRevision !== input.representationRevision || representation.dimensions !== 768) continue;
+				if (!representation?.available || representation.modelRevision !== candidateModelRevision || representation.dimensions !== 768) continue;
 				seen.add(id);
 				selected.push({ rank, ordinal: candidate.candidateOrdinal, canonicalId: candidate.canonicalId, score });
 				provisional.push({ packet, candidate, rank, score, lanes });

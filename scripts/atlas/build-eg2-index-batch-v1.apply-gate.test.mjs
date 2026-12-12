@@ -129,3 +129,22 @@ test('--batch outside 1..32 is refused at argument parsing, before any worker or
     assert.doesNotMatch(res.stderr, /ECONNREFUSED/);
   }
 });
+
+test('EG2 writer preserves FP32 canonical output and retains halfvec only as a separate challenger column', () => {
+  const builder = readFileSync(path.join(root, BUILDER), 'utf8');
+  const schema = readFileSync(path.join(root, 'sveltekit-frontend/src/lib/server/db/schema-postgres.ts'), 'utf8');
+  const migration = readFileSync(path.join(root, 'sveltekit-frontend/drizzle/manual/20261212_eg2_fp32_canonical_vector_DRAFT.sql'), 'utf8');
+  const canaryProjector = readFileSync(path.join(root, 'scripts/atlas/project-eg2-mrl-canary-v1.mjs'), 'utf8');
+  const batchProjector = readFileSync(path.join(root, 'scripts/atlas/project-eg2-mrl-batch-v1.mjs'), 'utf8');
+
+  assert.match(builder, /embedding_fp32, embedding[\s\S]+\$7::vector\(768\), \$7::halfvec\(768\)/);
+  assert.match(builder, /EG2_FP32_READBACK_MISMATCH/);
+  assert.match(builder, /embedding_fp32 IS NULL[\s\S]+input_sha256 = EXCLUDED\.input_sha256/);
+  assert.match(schema, /embeddingFp32: vector\('embedding_fp32', \{ dimensions: 768 \}\)/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS embedding_fp32 vector\(768\)/);
+  assert.match(migration, /Do not cast\/backfill existing halfvec rows/);
+  assert.match(migration, /\(embedding_fp32::halfvec\(768\)\) halfvec_cosine_ops/);
+  assert.match(migration, /exact-rescore returned candidates from embedding_fp32/);
+  assert.match(canaryProjector, /e\.embedding_fp32::text AS embedding_text/);
+  assert.match(batchProjector, /e\.embedding_fp32::text AS embedding_text/);
+});

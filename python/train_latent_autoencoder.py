@@ -1,13 +1,14 @@
 """Train a candidate NestedSemanticAutoencoder from the canonical 768-D column.
 
-The source query reads codebase_chunk_index.content_embedding_768. That column's unique
-EmbeddingGemma writer and per-row provenance are not yet proven, so any artifact from this
-trainer remains a candidate and cannot close SEMANTIC_OWNER_PROVEN or LATENT_FAMILY_PROVEN.
+The source query reads the revisioned EG2 representation from
+codebase_chunk_eg2_embeddings and joins identity/revisions from codebase_chunk_index.
+The admitted source authority and per-row provenance gates remain closed, so any artifact
+from this trainer is a candidate and cannot close SEMANTIC_OWNER_PROVEN or LATENT_FAMILY_PROVEN.
 It writes a local checkpoint and checksummed receipt, never Postgres rows.
 
 Usage:
   python train_latent_autoencoder.py --limit 2000 --epochs 20            # bounded proof run
-  python train_latent_autoencoder.py --limit 0 --epochs 50 --out ckpt.pt # full corpus
+  python train_latent_autoencoder.py --limit 0 --epochs 50 --out ckpt.safetensors # full corpus
 """
 from __future__ import annotations
 
@@ -29,11 +30,13 @@ import time
 from hashlib import sha256
 
 sys.path.insert(0, os.path.dirname(__file__))
+from atlas_compute.checkpoint_io_v1 import save_state_dict_safetensors
 
 # Deliberately false until SEMANTIC_OWNER_PROVEN and a frozen, admitted
 # semantic_768 input manifest are independently proven. Keep the direct Python
 # entrypoint fail-closed too; the npm wrapper is not the only way to invoke it.
 TRAINING_AUTHORITY_PROVEN = False
+TARGET_EG2_REPRESENTATION_ID = "semantic_768_eg2_trt_rtx_v1"
 
 
 
@@ -53,7 +56,8 @@ def blocked_training_report(
             "representation": "semantic_768",
             "expectedModelFamily": "EmbeddingGemma",
             "dimensions": 768,
-            "canonicalColumn": "codebase_chunk_index.content_embedding_768",
+            "canonicalColumn": "codebase_chunk_eg2_embeddings.embedding",
+            "representationId": TARGET_EG2_REPRESENTATION_ID,
             "writerAndPerRowProvenance": "NOT_PROVEN",
         },
         "encoderDimensions": [768, 512, 256, 128],
@@ -129,36 +133,46 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
 
             cur.execute(
                 """
-                SELECT
-                  COUNT(*)::bigint AS total_rows,
-                  COUNT(*) FILTER (WHERE content_embedding_768 IS NOT NULL)::bigint AS semantic_768_rows,
-                  COUNT(*) FILTER (WHERE source_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_source_rev_rows,
-                  COUNT(*) FILTER (WHERE workspace_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_workspace_rev_rows,
+                SELECT COUNT(*)::bigint AS total_rows,
+                  COUNT(*) FILTER (WHERE e.embedding IS NOT NULL)::bigint AS eg2_768_rows,
+                  COUNT(*) FILTER (WHERE c.source_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_source_rev_rows,
+                  COUNT(*) FILTER (WHERE c.workspace_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_workspace_rev_rows,
                   COUNT(*) FILTER (
-                    WHERE content_embedding_768 IS NOT NULL
-                      AND source_ref IS NOT NULL AND source_ref <> ''
-                      AND source_revision ~ '^sha256:[a-f0-9]{64}$'
-                      AND workspace_revision ~ '^sha256:[a-f0-9]{64}$'
-                  )::bigint AS ledger_eligible_rows,
-                  COUNT(DISTINCT workspace_revision) FILTER (
-                    WHERE workspace_revision ~ '^sha256:[a-f0-9]{64}$'
-                  )::bigint AS distinct_qualified_workspace_revisions
-                FROM public.codebase_chunk_index
-                """
+                    WHERE e.embedding IS NOT NULL AND c.source_ref IS NOT NULL AND c.source_ref <> ''
+                      AND c.source_revision ~ '^sha256:[a-f0-9]{64}$'
+                      AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                      AND e.input_sha256 ~ '^[a-f0-9]{64}$'
+                      AND e.input_truncated IS FALSE
+                      AND e.model_revision IS NOT NULL AND btrim(e.model_revision) <> ''
+                  )::bigint AS lineage_shaped_rows,
+                  COUNT(DISTINCT c.workspace_revision) FILTER (
+                    WHERE c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                  )::bigint AS distinct_qualified_workspace_revisions,
+                  COUNT(DISTINCT e.model_revision)::bigint AS distinct_model_revisions
+                FROM public.codebase_chunk_eg2_embeddings e
+                JOIN public.codebase_chunk_index c ON c.id = e.source_id
+                WHERE e.representation_id = %s
+                """,
+                (TARGET_EG2_REPRESENTATION_ID,),
             )
             chunk_stats = dict(cur.fetchone())
 
             cur.execute(
                 """
-                SELECT workspace_revision, COUNT(*)::bigint AS rows
-                FROM public.codebase_chunk_index
-                WHERE content_embedding_768 IS NOT NULL
-                  AND source_ref IS NOT NULL AND source_ref <> ''
-                  AND source_revision ~ '^sha256:[a-f0-9]{64}$'
-                  AND workspace_revision ~ '^sha256:[a-f0-9]{64}$'
-                GROUP BY workspace_revision
+                SELECT c.workspace_revision, e.model_revision, COUNT(*)::bigint AS rows
+                FROM public.codebase_chunk_eg2_embeddings e
+                JOIN public.codebase_chunk_index c ON c.id = e.source_id
+                WHERE e.representation_id = %s
+                  AND e.embedding IS NOT NULL
+                  AND c.source_ref IS NOT NULL AND c.source_ref <> ''
+                  AND c.source_revision ~ '^sha256:[a-f0-9]{64}$'
+                  AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                  AND e.input_sha256 ~ '^[a-f0-9]{64}$'
+                  AND e.input_truncated IS FALSE
+                GROUP BY c.workspace_revision, e.model_revision
                 ORDER BY rows DESC
-                """
+                """,
+                (TARGET_EG2_REPRESENTATION_ID,),
             )
             chunk_stats["workspace_revision_breakdown"] = [dict(r) for r in cur.fetchall()]
 
@@ -168,10 +182,11 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
             if eg2_present:
                 cur.execute(
                     """
-                    SELECT representation_id, COUNT(*)::bigint AS rows
+                    SELECT representation_id, model_revision, COUNT(*)::bigint AS rows,
+                           COUNT(*) FILTER (WHERE input_sha256 ~ '^[a-f0-9]{64}$')::bigint AS digest_shaped_rows
                     FROM public.codebase_chunk_eg2_embeddings
-                    GROUP BY representation_id
-                    ORDER BY representation_id
+                    GROUP BY representation_id, model_revision
+                    ORDER BY representation_id, model_revision
                     """
                 )
                 eg2_by_rep = [dict(r) for r in cur.fetchall()]
@@ -188,20 +203,20 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
             )
             indexes = [dict(r) for r in cur.fetchall()]
 
-        eligible = int(chunk_stats["ledger_eligible_rows"])
+        eligible = int(chunk_stats["lineage_shaped_rows"])
         distinct_ws = int(chunk_stats["distinct_qualified_workspace_revisions"])
-        verdict = (
-            "READY_FOR_CANDIDATE_SNAPSHOT"
-            if eligible > 0 and distinct_ws == 1
-            else "BLOCKED_UNQUALIFIED_SOURCE_REVISIONS"
-        )
+        distinct_models = int(chunk_stats["distinct_model_revisions"])
+        verdict = "BLOCKED_TRAINING_AUTHORITY_NOT_PROVEN"
+        if eligible == 0 or distinct_ws != 1 or distinct_models != 1:
+            verdict = "BLOCKED_EG2_LINEAGE_OR_SINGLE_RECIPE_REQUIREMENTS"
         return True, {
             "schema": "atlas.ae-db-inspect.v1",
             "status": "OK",
             "postgresVersion": pg_version,
             "pgvectorVersion": pgvector_version,
             "langchainSqlDatabaseAvailable": langchain_sql_db_available,
-            "codebaseChunkIndex": chunk_stats,
+            "targetRepresentationId": TARGET_EG2_REPRESENTATION_ID,
+            "eg2TrainingCohort": chunk_stats,
             "codebaseChunkEg2Embeddings": {
                 "tablePresent": eg2_present,
                 "rowsByRepresentation": eg2_by_rep,
@@ -226,7 +241,7 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
 
 
 def fetch_semantic_768(database_url: str, limit: int):
-    """Read-only candidate source, ordered by chunk id with source/workspace revisions."""
+    """Read-only EG2 source, exact representation/model scoped and joined to chunk revisions."""
     import numpy as np
     import psycopg2
     import psycopg2.extras
@@ -234,29 +249,43 @@ def fetch_semantic_768(database_url: str, limit: int):
     conn = psycopg2.connect(database_url)
     try:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            sql = "SELECT id::text AS id, source_ref, source_revision, workspace_revision, content_embedding_768::text AS embedding FROM codebase_chunk_index WHERE content_embedding_768 IS NOT NULL ORDER BY id"
+            sql = """SELECT e.source_id::text AS id, c.source_ref, c.source_revision, c.workspace_revision,
+                            e.representation_id, e.model_revision, e.input_sha256, e.input_truncated,
+                            e.embedding::text AS embedding
+                       FROM public.codebase_chunk_eg2_embeddings e
+                       JOIN public.codebase_chunk_index c ON c.id = e.source_id
+                      WHERE e.representation_id = %s
+                        AND e.input_truncated IS FALSE
+                      ORDER BY e.source_id, e.model_revision"""
+            params: tuple = (TARGET_EG2_REPRESENTATION_ID,)
             if limit > 0:
-                sql += f" LIMIT {int(limit)}"
-            cur.execute(sql)
+                sql += " LIMIT %s"
+                params += (int(limit),)
+            cur.execute(sql, params)
             rows = cur.fetchall()
     finally:
         conn.close()
     if not rows:
-        return [], [], [], [], np.empty((0, 768), dtype=np.float32)
+        return [], [], [], [], [], [], [], np.empty((0, 768), dtype=np.float32)
     ids = [row["id"] for row in rows]
     source_refs = [row["source_ref"] for row in rows]
     source_revisions = [row["source_revision"] for row in rows]
     workspace_revisions = [row["workspace_revision"] for row in rows]
+    representation_ids = [row["representation_id"] for row in rows]
+    model_revisions = [row["model_revision"] for row in rows]
+    input_sha256s = [row["input_sha256"] for row in rows]
+    if any(row["input_truncated"] is not False for row in rows):
+        raise ValueError("EG2_INPUT_TRUNCATION_UNQUALIFIED")
     # pgvector returns a string like "[0.1,0.2,...]" via psycopg2 without a registered adapter.
     vectors = np.array(
         [np.fromstring(row["embedding"].strip("[]"), sep=",", dtype=np.float32) for row in rows],
         dtype=np.float32,
     )
     if vectors.ndim != 2 or vectors.shape[1] != 768:
-        raise ValueError(f"canonical content_embedding_768 must be [N,768], got {vectors.shape}")
+        raise ValueError(f"target EG2 representation must be [N,768], got {vectors.shape}")
     if not np.isfinite(vectors).all():
-        raise ValueError("canonical content_embedding_768 contains non-finite values")
-    return ids, source_refs, source_revisions, workspace_revisions, vectors
+        raise ValueError("target EG2 embedding contains non-finite values")
+    return ids, source_refs, source_revisions, workspace_revisions, representation_ids, model_revisions, input_sha256s, vectors
 
 
 def build_input_row_digest_ledger(
@@ -264,12 +293,15 @@ def build_input_row_digest_ledger(
     source_refs: list[str],
     source_revisions: list[str],
     workspace_revisions: list[str],
+    representation_ids: list[str],
+    model_revisions: list[str],
+    input_sha256s: list[str],
     embeddings,
 ) -> tuple[bytes, str, str]:
     import numpy as np
 
     row_count = len(ids)
-    if not row_count or any(len(values) != row_count for values in (source_refs, source_revisions, workspace_revisions)):
+    if not row_count or any(len(values) != row_count for values in (source_refs, source_revisions, workspace_revisions, representation_ids, model_revisions, input_sha256s)):
         raise ValueError("INPUT_ROW_LEDGER_CARDINALITY_MISMATCH")
     matrix = np.ascontiguousarray(embeddings, dtype=np.float32)
     if matrix.shape != (row_count, 768) or not np.isfinite(matrix).all():
@@ -285,10 +317,16 @@ def build_input_row_digest_ledger(
         raise ValueError("INPUT_ROW_LEDGER_WORKSPACE_REVISION_UNQUALIFIED")
     if len(set(workspace_revisions)) != 1:
         raise ValueError("INPUT_ROW_LEDGER_WORKSPACE_REVISION_MIXED")
+    if set(representation_ids) != {TARGET_EG2_REPRESENTATION_ID}:
+        raise ValueError("INPUT_ROW_LEDGER_EG2_REPRESENTATION_MISMATCH")
+    if any(not isinstance(value, str) or not value.strip() for value in model_revisions) or len(set(model_revisions)) != 1:
+        raise ValueError("INPUT_ROW_LEDGER_EG2_MODEL_REVISION_MISSING_OR_MIXED")
+    if any(not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value) for value in input_sha256s):
+        raise ValueError("INPUT_ROW_LEDGER_EG2_INPUT_SHA256_UNQUALIFIED")
 
     lines = []
-    for ordinal, (chunk_id, source_ref, source_revision, workspace_revision, vector) in enumerate(
-        zip(ids, source_refs, source_revisions, workspace_revisions, matrix, strict=True)
+    for ordinal, (chunk_id, source_ref, source_revision, workspace_revision, representation_id, model_revision, input_sha256, vector) in enumerate(
+        zip(ids, source_refs, source_revisions, workspace_revisions, representation_ids, model_revisions, input_sha256s, matrix, strict=True)
     ):
         row = {
             "schema": "atlas.latent-training-input-row.v1",
@@ -297,6 +335,9 @@ def build_input_row_digest_ledger(
             "sourceRef": source_ref,
             "sourceRevision": source_revision,
             "workspaceRevision": workspace_revision,
+            "representationId": representation_id,
+            "modelRevision": model_revision,
+            "inputSha256": input_sha256,
             "embeddingSha256": sha256(np.ascontiguousarray(vector, dtype=np.float32).tobytes()).hexdigest(),
         }
         lines.append(json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
@@ -441,7 +482,7 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--weight-decay", type=float, default=1e-4)
     parser.add_argument("--val-fraction", type=float, default=0.1)
-    parser.add_argument("--out", default="latent_autoencoder_768_512_256_128_candidate.pt")
+    parser.add_argument("--out", default="latent_autoencoder_768_512_256_128_candidate.safetensors")
     parser.add_argument("--receipt-out", default="docs/reports/latent-autoencoder-training-receipt-v2-candidate.json")
     parser.add_argument("--require-cuda", action="store_true", help="fail closed instead of silently falling back to CPU")
     parser.add_argument("--seed", type=int, default=0xA71A5)
@@ -479,14 +520,16 @@ def main() -> None:
         print(json.dumps({"event": "NO_FALLBACK_NOTICE", "message": "CUDA unavailable; training on CPU. This is logged explicitly, not silent. Pass --require-cuda to fail closed instead."}))
 
     print(json.dumps({"event": "fetching_data", "limit": args.limit}))
-    ids, source_refs, source_revisions, workspace_revisions, embeddings = fetch_semantic_768(args.database_url, args.limit)
+    (ids, source_refs, source_revisions, workspace_revisions, representation_ids,
+     model_revisions, input_sha256s, embeddings) = fetch_semantic_768(args.database_url, args.limit)
     if len(ids) == 0:
         print(json.dumps({"status": "FAILED", "reason": "no rows fetched"}))
         sys.exit(1)
     print(json.dumps({"event": "data_fetched", "row_count": len(ids), "embedding_dim": embeddings.shape[1]}))
 
     input_ledger_bytes, input_ledger_checksum, input_workspace_revision = build_input_row_digest_ledger(
-        ids, source_refs, source_revisions, workspace_revisions, embeddings
+        ids, source_refs, source_revisions, workspace_revisions,
+        representation_ids, model_revisions, input_sha256s, embeddings
     )
     input_matrix_checksum = semantic_matrix_checksum(embeddings)
     input_snapshot_revision = semantic_input_snapshot_revision(
@@ -547,7 +590,17 @@ def main() -> None:
 
     input_ledger_path = f"{args.receipt_out}.input-row-digests.jsonl"
     write_input_row_digest_ledger(input_ledger_path, input_ledger_bytes)
-    torch.save(model.state_dict(), args.out)
+    save_state_dict_safetensors(
+        model.state_dict(),
+        args.out,
+        metadata={
+            "architecture_revision": config.architecture_revision,
+            "input_representation": "semantic_768",
+            "representation_id": representation_ids[0],
+            "model_revision": model_revisions[0],
+            "artifact_kind": "inference_state_dict",
+        },
+    )
     print(json.dumps({"event": "checkpoint_saved", "path": args.out}))
 
     receipt = build_training_receipt(
@@ -568,6 +621,8 @@ def main() -> None:
     receipt["train_rows"] = len(train_idx)
     receipt["val_rows"] = len(val_idx)
     receipt["checkpoint_path"] = args.out
+    receipt["checkpoint_sha256"] = sha256(Path(args.out).read_bytes()).hexdigest()
+    receipt["checkpoint_format"] = "safetensors"
     receipt["seed"] = args.seed
     receipt["deterministic_algorithms"] = deterministic_algorithms_enabled
     receipt["require_cuda"] = args.require_cuda
@@ -577,11 +632,13 @@ def main() -> None:
     # bytes trained on.
     receipt["training_snapshot"] = {
         "schema": "atlas.latent-training-input-snapshot.v3",
-        "sourceTable": "codebase_chunk_index",
-        "sourceColumn": "content_embedding_768",
+        "sourceTable": "codebase_chunk_eg2_embeddings",
+        "sourceColumn": "embedding",
+        "identityJoin": "codebase_chunk_eg2_embeddings.source_id = codebase_chunk_index.id",
+        "representationId": representation_ids[0],
         "representationClaim": "semantic_768",
         "expectedEmbeddingFamily": "EmbeddingGemma",
-        "embeddingModelRevision": None,
+        "embeddingModelRevision": model_revisions[0],
         "tokenizerRevision": None,
         "authorityStatus": "CANDIDATE_ROW_LINEAGE_CAPTURED_SEMANTIC_WRITER_AUTHORITY_UNPROVEN",
         "orderedRowIdentityChecksum": ordered_row_identity_checksum(ids),

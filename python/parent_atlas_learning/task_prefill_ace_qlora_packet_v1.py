@@ -265,7 +265,11 @@ def make_human_reviewed_qlora_sample_v1(
     return QloraTrainingSampleV1.model_validate(sample).model_dump(mode="json")
 
 
-_COLAB_REQUIRED_FIELDS = ("id", "instruction", "input", "output", "split", "group", "reviewer")
+_COLAB_REQUIRED_FIELDS = (
+    "id", "instruction", "input", "output", "split", "group", "reviewer",
+    "schema", "candidate_packet_key", "source_ref", "source_revision", "workspace_revision",
+    "grade", "reviewer_kind",
+)
 _COLAB_VALID_SPLITS = ("train", "val", "test")
 _DEFAULT_GRADE_LABELS: dict[int, str] = {
     0: "grade_0_irrelevant",
@@ -379,6 +383,20 @@ def validate_colab_reviewed_examples_v1(
             reasons["MISSING_REQUIRED_FIELD"] += 1
         if r.get("split") not in _COLAB_VALID_SPLITS:
             reasons["BAD_SPLIT"] += 1
+        if r.get("schema") != "atlas.colab-reviewed-example.v1":
+            reasons["BAD_REVIEWED_EXAMPLE_SCHEMA"] += 1
+        if not isinstance(r.get("candidate_packet_key"), str) or len(r["candidate_packet_key"].strip()) < 8:
+            reasons["CANONICAL_CANDIDATE_ID_REQUIRED"] += 1
+        if not isinstance(r.get("source_ref"), str) or not r["source_ref"].strip():
+            reasons["SOURCE_REF_REQUIRED"] += 1
+        for field in ("source_revision", "workspace_revision"):
+            if not isinstance(r.get(field), str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", r[field]):
+                reasons[f"{field.upper()}_MUST_BE_SHA256"] += 1
+        grade = r.get("grade")
+        if isinstance(grade, bool) or not isinstance(grade, int) or not 0 <= grade <= 3:
+            reasons["HUMAN_GRADE_MUST_BE_INTEGER_0_TO_3"] += 1
+        if r.get("reviewer_kind") != "HUMAN":
+            reasons["HUMAN_REVIEWER_REQUIRED"] += 1
         if re.search(r"Reward\s*:", str(r.get("output", "")), re.I):
             reasons["OUTPUT_CONTAINS_REWARD"] += 1
         if any(
@@ -390,17 +408,23 @@ def validate_colab_reviewed_examples_v1(
     answers: dict[tuple[str, str], set[str]] = defaultdict(set)
     key_splits: dict[tuple[str, str], set[Any]] = defaultdict(set)
     group_splits: dict[Any, set[Any]] = defaultdict(set)
+    source_ref_splits: dict[Any, set[Any]] = defaultdict(set)
+    source_revision_splits: dict[Any, set[Any]] = defaultdict(set)
     ids: Counter[Any] = Counter()
     for r in rows:
         key = (str(r.get("instruction", "")).strip(), str(r.get("input", "")).strip())
         answers[key].add(str(r.get("output", "")).strip())
         key_splits[key].add(r.get("split"))
         group_splits[r.get("group")].add(r.get("split"))
+        source_ref_splits[r.get("source_ref")].add(r.get("split"))
+        source_revision_splits[r.get("source_revision")].add(r.get("split"))
         ids[r.get("id")] += 1
 
     reasons["CONTRADICTORY_DUPLICATE_INPUT"] += sum(len(v) > 1 for v in answers.values())
     reasons["SAME_INPUT_ACROSS_SPLITS"] += sum(len(v) > 1 for v in key_splits.values())
     reasons["GROUP_ACROSS_SPLITS"] += sum(len(v) > 1 for k, v in group_splits.items() if k)
+    reasons["SOURCE_REF_ACROSS_SPLITS"] += sum(len(v) > 1 for k, v in source_ref_splits.items() if k)
+    reasons["SOURCE_REVISION_ACROSS_SPLITS"] += sum(len(v) > 1 for k, v in source_revision_splits.items() if k)
     reasons["DUPLICATE_ID"] += sum(n > 1 for k, n in ids.items() if k)
 
     classes = Counter(str(r.get("output", "")).strip() for r in rows)

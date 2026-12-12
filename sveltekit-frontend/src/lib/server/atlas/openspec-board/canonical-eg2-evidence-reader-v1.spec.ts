@@ -31,7 +31,6 @@ const recipe = {
 };
 
 function makeFixture() {
-	const halfvecWireBytes = new Uint8Array(1540);
 	const fp32Vector = new Array<number>(768).fill(0);
 	fp32Vector[0] = 1;
 	const receipt = buildEg2BatchExecutionReceiptV1({
@@ -65,7 +64,7 @@ function makeFixture() {
 			inputSha256,
 			inputTruncated: false,
 			fp32Vector,
-			halfvecSendBytes: halfvecWireBytes,
+			halfvecSendBytes: new Uint8Array(1540),
 		}],
 	});
 	const chunks = [{
@@ -90,7 +89,6 @@ function makeFixture() {
 		model_revision: modelRevision,
 		input_sha256: inputSha256,
 		embedding_text: `[${fp32Vector.join(',')}]`,
-		halfvec_wire_hex: Buffer.from(halfvecWireBytes).toString('hex'),
 		...receipt,
 		receipt_row: receipt.manifest.rows[0],
 	};
@@ -98,7 +96,7 @@ function makeFixture() {
 }
 
 describe('readCanonicalEg2EvidenceV1', () => {
-	it('qualifies PG18 stored EG2 vectors against exact batch receipt identity and wire digest', async () => {
+	it('qualifies PG18 canonical FP32 vectors against the immutable inference receipt', async () => {
 		const { chunks, dbRow } = makeFixture();
 		const pool = { query: async () => ({ rows: [dbRow] }) } as never;
 		const result = await readCanonicalEg2EvidenceV1(pool, chunks);
@@ -114,10 +112,17 @@ describe('readCanonicalEg2EvidenceV1', () => {
 		expect(result[0]!.vectorBytes.byteLength).toBe(768 * 4);
 	});
 
-	it('rejects a PG18 vector whose halfvec wire bytes no longer match the immutable receipt', async () => {
+	it('rejects a PG18 FP32 vector whose exact float32 bytes differ from the immutable receipt', async () => {
 		const { chunks, dbRow } = makeFixture();
-		const mutated = { ...dbRow, halfvec_wire_hex: `${'01'.repeat(1540)}` };
+		const mutated = { ...dbRow, embedding_text: `[${new Array(768).fill(0).join(',')}]` };
 		const pool = { query: async () => ({ rows: [mutated] }) } as never;
 		await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+	});
+
+	it('fails with a typed refusal while FP32 canonical storage is not installed', async () => {
+		const { chunks } = makeFixture();
+		const missingColumn = Object.assign(new Error('column e.embedding_fp32 does not exist'), { code: '42703' });
+		const pool = { query: async () => { throw missingColumn; } } as never;
+		await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_FP32_CANONICAL_STORAGE_UNAVAILABLE');
 	});
 });
