@@ -218,5 +218,45 @@ describe('POST /api/admin/atlas/workspace-source-grants', () => {
 		await expectDiskRefusal(503, 'REPOSITORY_ROOT_UNAVAILABLE');
 	});
 
+
+	it('requires explicit, bounded expiry for evidence-read grants before DB access', async () => {
+		for (const expiry of [undefined, new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString()]) {
+			vi.clearAllMocks();
+			const payload = grantBody({
+				taskId: 'atlas-eg2-canary',
+				operationScope: 'ATLAS_TASK_EVIDENCE_READ',
+				...(expiry ? { expiresAt: expiry } : {}),
+			});
+			const response = await POST(event(payload));
+			expect(response.status).toBe(400);
+			expect((await response.json()).error).toBe('EVIDENCE_READ_GRANT_EXPIRY_REQUIRED_WITHIN_24H');
+			expect(mocks.connect).not.toHaveBeenCalled();
+		}
+	});
+
+	it('issues an explicitly scoped, short-lived evidence-read grant with no EG2 scope substitution', async () => {
+		const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+		mocks.query.mockImplementation(async (sql: string) => {
+			if (sql.includes('information_schema.columns')) return { rows: [{ present: 2 }], rowCount: 1 };
+			if (sql.includes('public.users')) return { rows: [{ actor_active: true, issuer_active_admin: true }], rowCount: 1 };
+			if (sql.includes('public.kanban_tasks')) return { rows: [{ task_id: 'atlas-eg2-canary' }], rowCount: 1 };
+			if (sql.includes('public.workspaces')) return { rows: [{ id: workspaceId }], rowCount: 1 };
+			if (sql.includes('public.atlas_workspace_source_bindings')) return { rows: [boundRow], rowCount: 1 };
+			return { rows: [], rowCount: 1 };
+		});
+		const response = await POST(event(grantBody({
+			taskId: 'atlas-eg2-canary',
+			operationScope: 'ATLAS_TASK_EVIDENCE_READ',
+			expiresAt,
+		})));
+		const body = await response.json();
+		const insert = mocks.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO public.atlas_actor_workspace_source_grants_v1'));
+		expect(response.status).toBe(200);
+		expect(body.writesPerformed).toBe(true);
+		expect(String(insert?.[0])).toContain('task_id, operation_scope');
+		expect(insert?.[1]).toEqual(expect.arrayContaining(['atlas-eg2-canary', 'ATLAS_TASK_EVIDENCE_READ', expiresAt]));
+		expect(insert?.[1]).not.toContain('EG2_CANONICAL_EMBEDDING_WRITE');
+	});
+
 	afterAll(() => rmSync(repoRoot, { recursive: true, force: true }));
 });

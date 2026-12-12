@@ -84,6 +84,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		}
 	}
 	const targetActorId = input.actorId === 'self' ? String(locals.user.id) : input.actorId;
+	// A task-scoped evidence-read grant is explicit, expiring, and never implied by an EG2 write grant.
+	if (input.operationScope === 'ATLAS_TASK_EVIDENCE_READ' && (!input.expiresAt ||
+		new Date(input.expiresAt).getTime() > Date.now() + 24 * 60 * 60 * 1000)) {
+		return json({ success: false, action: 'grant', grantRevision: null, error: 'EVIDENCE_READ_GRANT_EXPIRY_REQUIRED_WITHIN_24H', writesPerformed: false }, { status: 400 });
+	}
 	if (Boolean(input.taskId) !== Boolean(input.operationScope)) {
 		return json({ success: false, action: 'grant', grantRevision: null, error: 'TASK_AND_OPERATION_SCOPE_MUST_BE_PAIRED', writesPerformed: false }, { status: 400 });
 	}
@@ -130,7 +135,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			inTransaction = false;
 			return json({ success: false, action: 'grant', grantRevision: null, error: 'GRANT_ACTOR_OR_ISSUER_NOT_ACTIVE', writesPerformed: false }, { status: 403 });
 		}
-		if (input.operationScope) {
+		if (input.operationScope === 'EG2_CANONICAL_EMBEDDING_WRITE' || input.operationScope === 'ATLAS_TASK_EVIDENCE_READ') {
 			const scopeColumns = await client.query(
 				`SELECT count(*)::int AS present
 				 FROM information_schema.columns
@@ -194,7 +199,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			issuedAt,
 			expiresAt: input.expiresAt ?? null,
 		})}`;
-		if (input.operationScope) {
+		if (input.operationScope === 'EG2_CANONICAL_EMBEDDING_WRITE' || input.operationScope === 'ATLAS_TASK_EVIDENCE_READ') {
 			await client.query(
 				`INSERT INTO public.atlas_actor_workspace_source_grants_v1
 				 (actor_id, actor_type, workspace_id, workspace_revision, repository_id,
