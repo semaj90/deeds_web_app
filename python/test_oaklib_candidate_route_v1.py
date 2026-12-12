@@ -278,6 +278,7 @@ def test_oaklib_label_search_consumes_only_the_bounded_iterator_prefix():
     class CountingOakAdapter(FakeOakAdapter):
         def basic_search(self, search_term, config=None):
             observed["search_config_limit"] = getattr(config, "limit", None)
+            observed["search_config_partial"] = getattr(config, "is_partial", None)
 
             def results():
                 for index in range(1000):
@@ -298,6 +299,8 @@ def test_oaklib_label_search_consumes_only_the_bounded_iterator_prefix():
     # The producer-side SearchConfiguration and consumer-side islice must agree:
     # no adapter may force an unbounded iterator to be materialized.
     assert observed["consumed"] == 16
+    if observed.get("search_config_partial") is not None:
+        assert observed["search_config_partial"] is True
     if observed["search_config_limit"] is not None:
         assert observed["search_config_limit"] == 16
     assert result["matches"][0]["externalIds"] == ["EX:0000", "EX:0001"]
