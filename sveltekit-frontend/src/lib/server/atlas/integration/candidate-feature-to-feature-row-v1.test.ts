@@ -199,6 +199,40 @@ describe('candidate-feature-to-feature-row-v1', () => {
     expect(featureRow.freshness).toBe(0.9);
   });
 
+  it('refuses null required features instead of substituting zero, while retaining measured zeros', () => {
+    const required: Array<[keyof CandidateFeatureRowV1, string]> = [
+      ['semanticRelevance', 'semanticRelevance'],
+      ['lexicalRelevance', 'lexicalRelevance'],
+      ['astAffinity', 'astAffinity'],
+      ['domainAffinity', 'domainAffinity'],
+      ['executionUtility', 'executionUtility'],
+    ];
+    for (const [field, name] of required) {
+      expect(() => promoteCandidateFeatureRowV1({
+        candidate: makeCandidate({ [field]: null }),
+        locator,
+        pagerank: validPromotedPageRank,
+        rrf: 0.75,
+        freshness: 0.9,
+      })).toThrow(`CANDIDATE_FEATURE_REQUIRED_VALUE_MISSING:${name}`);
+    }
+
+    const measuredZero = promoteCandidateFeatureRowV1({
+      candidate: makeCandidate({
+        semanticRelevance: 0,
+        lexicalRelevance: 0,
+        astAffinity: 0,
+        domainAffinity: 0,
+        executionUtility: 0,
+      }),
+      locator,
+      pagerank: validPromotedPageRank,
+      rrf: 0,
+      freshness: 0,
+    });
+    expect(measuredZero).toMatchObject({ dense: 0, sparse: 0, ast: 0, domainAffinity: 0, executionUtility: 0 });
+  });
+
   it('refuses semantic ranking when the query/document recipe evidence is absent', () => {
     expect(() => promoteCandidateFeatureRowV1Actual({
       candidate: makeCandidate({ laneMask: ['semantic'], lexicalRelevance: null, astAffinity: null }),

@@ -70,12 +70,19 @@ class AstChunkTensorFeaturesV1(BaseModel):
     checksum: str
 
 
+def _atlasdom_candidate(label: str) -> str | None:
+    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import map_classifier_label
+    out = map_classifier_label(label)
+    return str(out["atlasdomId"]) if out["status"] == "MAPPED_EXACT" else None
+
+
 class AstChunkDomainRoutingProposalV1(BaseModel):
     schema_: Literal["atlas.ast-chunk.domain-routing-proposal.v1"] = Field(default="atlas.ast-chunk.domain-routing-proposal.v1", alias="schema")
     status: Literal["PROPOSAL_ONLY", "BLOCKED_SOURCE_REF_MISSING", "BLOCKED_SOURCE_REVISION_MISMATCH"]
     domainLabel: str
     ontologyLabelCandidates: tuple[str, ...]
     mappedOntologyClassCandidate: str | None = None
+    atlasdomCandidate: str | None = None  # canonical ATLASDOM id; exact crosswalk match only, proposal
     mappingStatus: str
     mappingRevision: str
     routeKeyCandidate: str | None = None
@@ -254,6 +261,7 @@ def build_ast_chunk_helper_analysis_v1(
         domainLabel=domain_label,
         ontologyLabelCandidates=ontology_labels,
         mappedOntologyClassCandidate=mapping.classId,
+        atlasdomCandidate=_atlasdom_candidate(domain_label),
         mappingStatus=mapping.status,
         mappingRevision=mapping_revision(),
         routeKeyCandidate=None,

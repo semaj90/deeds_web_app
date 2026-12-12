@@ -28,6 +28,17 @@ export const LANE_CONFIGS_V1 = Object.freeze({
     vectorCast: 'halfvec(768)',
     representationId: 'semantic_768_eg2_trt_rtx_v1',
   }),
+  // Read-only diagnostic: derive a normalized 512D MRL prefix from the
+  // canonical EG2 768D row in PostgreSQL. This is not a stored/indexed lane.
+  eg2_mrl512_derived: Object.freeze({
+    laneId: 'eg2_mrl512_derived',
+    table: 'public.codebase_chunk_eg2_embeddings',
+    idColumn: 'source_id',
+    vectorColumn: 'embedding',
+    vectorCast: 'halfvec(512)',
+    representationId: 'semantic_768_eg2_trt_rtx_v1',
+    mrlDimensions: 512,
+  }),
   eg2_q8: Object.freeze({
     laneId: 'eg2_q8',
     table: 'public.codebase_chunk_eg2_embeddings',
@@ -62,21 +73,27 @@ export function buildLaneWhereClauseV1(cfg, alias = 'e') {
     : `${alias}.${cfg.vectorColumn} IS NOT NULL`;
 }
 
-export function buildLaneExactQuerySqlV1(cfg, { k = 20 } = {}) {
+export function buildLaneVectorExpressionV1(cfg, alias = 'e') {
+  if (cfg.mrlDimensions !== 512) return `${alias}.${cfg.vectorColumn}`;
+  return `l2_normalize(subvector(${alias}.${cfg.vectorColumn}, 1, 512))`;
+}
+
+export function buildLaneExactQuerySqlV1(cfg, { k = 20, excludeQueryId = false } = {}) {
   const where = buildLaneWhereClauseV1(cfg, 'e');
   const vecParam = cfg.representationId ? '$2' : '$1';
   const limitParam = cfg.representationId ? '$3' : '$2';
+  const vectorExpr = buildLaneVectorExpressionV1(cfg, 'e');
   return `
     SELECT e.${cfg.idColumn}::text AS id,
-           (e.${cfg.vectorColumn} <=> ${vecParam}::${cfg.vectorCast}) AS distance
+           (${vectorExpr} <=> ${vecParam}::${cfg.vectorCast}) AS distance
       FROM ${cfg.table} e
-     WHERE ${where}
-     ORDER BY e.${cfg.vectorColumn} <=> ${vecParam}::${cfg.vectorCast}, e.${cfg.idColumn}
+     WHERE ${where}${excludeQueryId ? ` AND e.${cfg.idColumn}::text <> ${cfg.representationId ? '$4' : '$3'}` : ''}
+     ORDER BY ${vectorExpr} <=> ${vecParam}::${cfg.vectorCast}, e.${cfg.idColumn}
      LIMIT ${limitParam}
   `.trim();
 }
 
-export function buildLaneBinaryPrefilterRerankSqlV1(cfg) {
+export function buildLaneBinaryPrefilterRerankSqlV1(cfg, { excludeQueryId = false } = {}) {
   const where = buildLaneWhereClauseV1(cfg, 'e');
   const vecParam = cfg.representationId ? '$2' : '$1';
   const preLimitParam = cfg.representationId ? '$3' : '$2';
@@ -85,7 +102,7 @@ export function buildLaneBinaryPrefilterRerankSqlV1(cfg) {
     WITH ham AS MATERIALIZED (
       SELECT e.${cfg.idColumn} AS id, e.${cfg.vectorColumn} AS vec
         FROM ${cfg.table} e
-       WHERE ${where}
+       WHERE ${where}${excludeQueryId ? ` AND e.${cfg.idColumn}::text <> ${cfg.representationId ? '$5' : '$4'}` : ''}
        ORDER BY binary_quantize(e.${cfg.vectorColumn})::bit(768) <~> binary_quantize(${vecParam}::${cfg.vectorCast})::bit(768),
                 e.${cfg.idColumn}
        LIMIT ${preLimitParam}
@@ -96,6 +113,24 @@ export function buildLaneBinaryPrefilterRerankSqlV1(cfg) {
      ORDER BY h.vec <=> ${vecParam}::${cfg.vectorCast}, h.id
      LIMIT ${kParam}
   `.trim();
+}
+
+// A planner setting alone is not evidence that the vector table was scanned
+// exactly. Require a sequential scan and reject every index/bitmap scan in
+// the actual EXPLAIN ANALYZE tree before treating it as the exact oracle.
+export function summarizeExactPlanV1(explain) {
+  const root = explain?.[0];
+  if (!root?.Plan) throw new Error('EXACT_PLAN_MISSING');
+  const nodes = [];
+  const visit = (node) => {
+    nodes.push({ node: node['Node Type'], relation: node['Relation Name'] ?? null,
+      index: node['Index Name'] ?? null });
+    for (const child of node.Plans ?? []) visit(child);
+  };
+  visit(root.Plan);
+  const exact = nodes.some((n) => n.node === 'Seq Scan' && n.relation === 'codebase_chunk_eg2_embeddings')
+    && !nodes.some((n) => /Index|Bitmap/i.test(n.node ?? ''));
+  return { exact, nodes, executionMs: root['Execution Time'] ?? null, settings: root.Settings ?? {} };
 }
 
 export function fuseSingleVoteRrfV1(semanticIds, bm25Ids, { kRrf = 60, limit = 10 } = {}) {
@@ -143,6 +178,9 @@ export function parseCliArgsV1(argv) {
 async function runCli() {
   const opts = parseCliArgsV1(process.argv.slice(2));
   const cfg = resolveLaneConfigV1(opts.lane);
+  if (cfg.mrlDimensions && opts.prefilter !== 'none') {
+    throw new Error('DERIVED_MRL512_DIAGNOSTIC_REQUIRES_PREFILTER_NONE');
+  }
   const require = createRequire(import.meta.url);
   const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const dotenv = require(path.join(rootDir, 'sveltekit-frontend/node_modules/dotenv'));
@@ -161,6 +199,11 @@ async function runCli() {
 
   try {
     await client.query('BEGIN READ ONLY');
+    // The reference ranks must be exact, independent of an installed HNSW
+    // index. The measured derived MRL lane is also an exact scan, not an ANN
+    // claim or a production serving path.
+    await client.query('SET LOCAL enable_indexscan = off');
+    await client.query('SET LOCAL enable_bitmapscan = off');
     if (opts.iterativeScan !== 'off') {
       await client.query(`SET LOCAL hnsw.iterative_scan = '${opts.iterativeScan}'`);
     }
@@ -168,7 +211,8 @@ async function runCli() {
     const where = buildLaneWhereClauseV1(cfg, 'e');
     const limitParam = cfg.representationId ? '$2' : '$1';
     const sampleSql = `
-      SELECT e.${cfg.idColumn}::text AS id, e.${cfg.vectorColumn}::text AS vec
+      SELECT e.${cfg.idColumn}::text AS id, e.${cfg.vectorColumn}::text AS vec,
+             ${cfg.mrlDimensions ? `${buildLaneVectorExpressionV1(cfg, 'e')}::text` : 'NULL::text'} AS mrl_vec
         FROM ${cfg.table} e
        WHERE ${where}
        ORDER BY e.${cfg.idColumn}
@@ -177,26 +221,48 @@ async function runCli() {
     const sampleParams = cfg.representationId ? [cfg.representationId, opts.queries] : [opts.queries];
     const sampled = (await client.query(sampleSql, sampleParams)).rows;
 
-    const exactSql = buildLaneExactQuerySqlV1(cfg, { k: opts.k });
-    const binarySql = buildLaneBinaryPrefilterRerankSqlV1(cfg);
+    const exactSql = buildLaneExactQuerySqlV1(cfg, { k: opts.k, excludeQueryId: true });
+    const oracleCfg = cfg.mrlDimensions ? resolveLaneConfigV1('eg2_rtx') : cfg;
+    const oracleSql = buildLaneExactQuerySqlV1(oracleCfg, { k: opts.k, excludeQueryId: true });
+    const binarySql = cfg.mrlDimensions ? null : buildLaneBinaryPrefilterRerankSqlV1(cfg, { excludeQueryId: true });
+
+    let exactPlans = null;
+    if (cfg.mrlDimensions && sampled.length) {
+      const first = sampled[0];
+      const explain = async (sql, vector) => summarizeExactPlanV1((await client.query(
+        `EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) ${sql}`,
+        [cfg.representationId, vector, opts.k, first.id],
+      )).rows[0]['QUERY PLAN']);
+      exactPlans = { oracle: await explain(oracleSql, first.vec), derived: await explain(exactSql, first.mrl_vec) };
+      if (!exactPlans.oracle.exact || !exactPlans.derived.exact) throw new Error('EXACT_PLAN_NOT_VERIFIED');
+    }
 
     const overlaps = [];
     const exactMs = [];
     const prefilterMs = [];
+    const laneMs = [];
     let firstSemanticIds = [];
 
     for (let i = 0; i < sampled.length; i += 1) {
       const row = sampled[i];
-      const exactParams = cfg.representationId ? [cfg.representationId, row.vec, opts.k] : [row.vec, opts.k];
+      const queryVec = cfg.mrlDimensions ? row.mrl_vec : row.vec;
+      const exactParams = cfg.representationId ? [cfg.representationId, queryVec, opts.k, row.id] : [queryVec, opts.k, row.id];
       const t0 = performance.now();
-      const exactRows = (await client.query(exactSql, exactParams)).rows;
+      const exactRows = (await client.query(oracleSql, cfg.mrlDimensions ? [cfg.representationId, row.vec, opts.k, row.id] : exactParams)).rows;
       exactMs.push(performance.now() - t0);
       const exactSet = new Set(exactRows.map((r) => r.id));
 
-      if (opts.prefilter === 'binary_hamming') {
+      if (cfg.mrlDimensions) {
+        const laneStart = performance.now();
+        const laneRows = (await client.query(exactSql, exactParams)).rows;
+        laneMs.push(performance.now() - laneStart);
+        const hitCount = laneRows.filter((r) => exactSet.has(r.id)).length;
+        overlaps.push(hitCount / Math.max(1, exactRows.length));
+        if (i === 0) firstSemanticIds = laneRows.map((r) => r.id);
+      } else if (opts.prefilter === 'binary_hamming') {
         const binParams = cfg.representationId
-          ? [cfg.representationId, row.vec, opts.prefilterLimit, opts.k]
-          : [row.vec, opts.prefilterLimit, opts.k];
+          ? [cfg.representationId, row.vec, opts.prefilterLimit, opts.k, row.id]
+          : [row.vec, opts.prefilterLimit, opts.k, row.id];
         const t1 = performance.now();
         const binRows = (await client.query(binarySql, binParams)).rows;
         prefilterMs.push(performance.now() - t1);
@@ -230,6 +296,38 @@ async function runCli() {
       );
     }
 
+    let storageObservation = null;
+    if (cfg.mrlDimensions) {
+      const storage = (await client.query(`
+        SELECT min(pg_typeof(e.embedding)::text) AS stored_type,
+               count(*)::bigint AS rows,
+               avg(pg_column_size(e.embedding))::numeric(12,2)::text AS avg_stored_bytes,
+               avg(pg_column_size(l2_normalize(subvector(e.embedding, 1, 512))))::numeric(12,2)::text AS avg_derived_mrl512_bytes,
+               coalesce((
+                 SELECT jsonb_agg(jsonb_build_object(
+                   'index', ci.relname,
+                   'bytes', pg_relation_size(i.indexrelid),
+                   'definition', pg_get_indexdef(i.indexrelid)
+                 ) ORDER BY ci.relname)
+                   FROM pg_index i
+                   JOIN pg_class ci ON ci.oid = i.indexrelid
+                  WHERE i.indrelid = 'public.codebase_chunk_eg2_embeddings'::regclass
+                    AND pg_get_indexdef(i.indexrelid) ILIKE '%embedding%'
+               ), '[]'::jsonb) AS embedding_indexes
+          FROM public.codebase_chunk_eg2_embeddings e
+         WHERE e.representation_id = $1
+      `, [cfg.representationId])).rows[0];
+      storageObservation = {
+        storedType: storage?.stored_type ?? null,
+        rows: Number(storage?.rows ?? 0),
+        avgStored768Bytes: storage?.avg_stored_bytes ?? null,
+        avgDerivedMrl512Bytes: storage?.avg_derived_mrl512_bytes ?? null,
+        existingEmbeddingIndexes: storage?.embedding_indexes ?? [],
+        fullPrecisionEg2ReferenceCompared: false,
+        note: 'Storage sizes are measured for the current halfvec parent and an on-the-fly derived halfvec prefix; this does not measure a halfvec-vs-FP32 recall or index-size challenger.',
+      };
+    }
+
     await client.query('ROLLBACK');
 
     const avg = (arr) => (arr.length ? Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(3)) : null);
@@ -241,15 +339,22 @@ async function runCli() {
           canonicalAuthority: false,
           lane: cfg.laneId,
           representationId: cfg.representationId,
+          comparedAgainst: cfg.mrlDimensions ? 'eg2_rtx exact top-k on the same stored EG2 rows' : `exact ${cfg.laneId} top-k`,
+          transform: cfg.mrlDimensions ? 'l2_normalize(subvector(canonical_eg2_768,1,512))' : 'identity',
           prefilter: opts.prefilter,
           iterativeScan: opts.iterativeScan,
           k: opts.k,
           prefilterLimit: opts.prefilter === 'binary_hamming' ? opts.prefilterLimit : null,
           numQueries: sampled.length,
+          selfMatchExcluded: true,
+          querySampling: 'stored vectors ordered by source id; not representative labeled queries',
+          exactPlans,
           avgRecallAtK: overlaps.length ? Number((overlaps.reduce((a, b) => a + b, 0) / overlaps.length).toFixed(4)) : null,
           minRecallAtK: overlaps.length ? Number(Math.min(...overlaps).toFixed(4)) : null,
           avgExactMs: avg(exactMs),
           avgPrefilterMs: avg(prefilterMs),
+          avgLaneMs: avg(laneMs),
+          storageObservation,
           bm25Query: opts.bm25Query,
           bm25Sample,
           rrfTopHits,

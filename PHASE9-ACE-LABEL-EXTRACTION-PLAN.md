@@ -57,8 +57,8 @@ Phase 9 transforms Phase 7 raw summaries into machine-actionable **ACE routing l
 ## 8-Pass Extraction Pipeline
 
 ### Pass 1: AST Structure (Tree-sitter)
-**Input**: relative_path + content  
-**Output**: code_kind, function_count, exported_symbols, import_edges  
+**Input**: relative_path + content
+**Output**: code_kind, function_count, exported_symbols, import_edges
 **Tool**: `scripts/atlas/ast-grep-extraction.mjs` (existing)
 
 ```javascript
@@ -69,8 +69,8 @@ Phase 9 transforms Phase 7 raw summaries into machine-actionable **ACE routing l
 ```
 
 ### Pass 2: Lexical Features (Regex + Tokenizer)
-**Input**: content + summary  
-**Output**: nouns, verbs, adjectives, entities  
+**Input**: content + summary
+**Output**: nouns, verbs, adjectives, entities
 **Tool**: `scripts/atlas/lexical-extraction.mjs` (new, simple regex)
 
 ```javascript
@@ -81,8 +81,8 @@ const verbs = ["defines"];
 ```
 
 ### Pass 3: Semantic Label (Gemma4 synthesis)
-**Input**: relative_path + summary + nouns + verbs  
-**Output**: semantic_label, title_id, feature_id, concepts  
+**Input**: relative_path + summary + nouns + verbs
+**Output**: semantic_label, title_id, feature_id, concepts
 **Tool**: `scripts/atlas/semantic-label-generator.mjs` (uses Gemma4)
 
 ```bash
@@ -103,9 +103,9 @@ Output JSON:
 }
 ```
 
-### Pass 4: Embedding (EmbeddingGemma)
-**Input**: human_summary + semantic_label + concepts  
-**Output**: 768-dim vector (pgvector)  
+### Pass 4: Embedding (EmbeddingGemma2)
+**Input**: human_summary + semantic_label + concepts
+**Output**: 768-dim vector (pgvector)
 **Tool**: Existing `/api/embed` endpoint
 
 ```
@@ -114,8 +114,8 @@ Also: Qdrant ace_labels collection for semantic search
 ```
 
 ### Pass 5: Relation Extraction (AST + Gemma4)
-**Input**: exported_symbols + imports + summary  
-**Output**: relations array  
+**Input**: exported_symbols + imports + summary
+**Output**: relations array
 **Tool**: `scripts/atlas/relation-extractor.mjs`
 
 ```javascript
@@ -127,8 +127,8 @@ relations: [
 ```
 
 ### Pass 6: Routing Hints (Heuristic + Gemma4)
-**Input**: feature_id + concepts + relations  
-**Output**: routing_hints array (for Stage A0 cache)  
+**Input**: feature_id + concepts + relations
+**Output**: routing_hints array (for Stage A0 cache)
 **Tool**: `scripts/atlas/routing-hint-generator.mjs`
 
 ```javascript
@@ -142,8 +142,8 @@ Result: ["api", "server_lane", "error_handling", "http"]
 ```
 
 ### Pass 7: Validation Gate
-**Input**: ace_label object  
-**Output**: validation_status, rejection_reason (if failed)  
+**Input**: ace_label object
+**Output**: validation_status, rejection_reason (if failed)
 **Tool**: `validateAceLabel()` function (existing spec)
 
 ```javascript
@@ -167,8 +167,8 @@ export function validateAceLabel(x) {
 **If validation fails**: Log to `ace_labels.validation_errors`, skip to next chunk.
 
 ### Pass 8: Persist & Fan-Out
-**Input**: validated ace_label  
-**Output**: Postgres + Neo4j + Qdrant + Redis  
+**Input**: validated ace_label
+**Output**: Postgres + Neo4j + Qdrant + Redis
 **Tool**: `scripts/atlas/ace-label-persister.mjs`
 
 ```javascript
@@ -309,6 +309,6 @@ npm run phase9:extract:apply
 
 ---
 
-**Architecture**: Phase 7 (Summary) → Phase 8 (Warm) → Phase 9 (Label) → ACE Router  
-**Timing**: Pipelined (concurrent, not sequential)  
+**Architecture**: Phase 7 (Summary) → Phase 8 (Warm) → Phase 9 (Label) → ACE Router
+**Timing**: Pipelined (concurrent, not sequential)
 **Data flow**: Postgres → Qdrant/Neo4j/Redis → ACE Planner

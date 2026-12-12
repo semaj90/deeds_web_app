@@ -33,9 +33,10 @@ def build_runtime_artifact_manifest_v1(
     model_root: Path,
     model_file: Path,
     tokenizer_file: Path,
+    worker_source_file: Path,
     engine_files: Iterable[Path] = (),
 ) -> dict[str, object]:
-    """Fingerprint the exact files used by one embedding worker, with stable relative paths."""
+    """Fingerprint model, tokenizer, engines, and the exact worker source."""
     root = model_root.resolve()
     required = (("model_graph", model_file), ("tokenizer", tokenizer_file))
     entries: list[dict[str, object]] = []
@@ -60,6 +61,7 @@ def build_runtime_artifact_manifest_v1(
 
     for role, candidate in required:
         add(role, candidate, required_file=True)
+    add("worker_source", worker_source_file, required_file=True)
 
     # ONNX external tensor data is commonly stored beside the graph as <graph>.onnx_data.
     external_data = model_file.with_name(model_file.name + "_data")
@@ -83,6 +85,7 @@ def build_runtime_artifact_manifest_v1(
     manifest_sha256 = hashlib.sha256(canonical).hexdigest()
     model_sha = next(str(item["sha256"]) for item in entries if item["role"] == "model_graph")
     tokenizer_sha = next(str(item["sha256"]) for item in entries if item["role"] == "tokenizer")
+    worker_source_sha = next(str(item["sha256"]) for item in entries if item["role"] == "worker_source")
     external = [item for item in entries if item["role"] == "external_weights"]
     configs = {str(item["path"]): str(item["sha256"]) for item in entries if item["role"] == "model_config"}
     engines = [
@@ -95,6 +98,7 @@ def build_runtime_artifact_manifest_v1(
         "files": entries,
         "model_file_sha256": model_sha,
         "tokenizer_sha256": tokenizer_sha,
+        "worker_source_sha256": worker_source_sha,
         "external_data_sha256": str(external[0]["sha256"]) if external else None,
         "processor_config_sha256": configs.get("processor_config.json"),
         "engines": engines,

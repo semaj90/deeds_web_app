@@ -286,4 +286,66 @@ describe('parseNdjsonTypedEvidence', () => {
 		};
 		await expect(consumeMalformed()).rejects.toThrow('NDJSON_UTF8_DECODE_FAILED');
 	});
+
+	it('SIMD-AUDIT-03: streamed records and checksums are identical for every chunk size and equal the whole-buffer parse', async () => {
+		const schema = receiptSchema.extend({ note: z.string() });
+		const rows = [
+			JSON.stringify({ receiptId: 'r1', status: 'PASS', durationMs: 1, note: '東京 🧪' }),
+			'',
+			JSON.stringify({ receiptId: 'r2', status: 'FAIL', durationMs: 2, note: 'café' }),
+			JSON.stringify({ receiptId: 'r3', status: 'PASS', durationMs: 3, note: 'plain' }),
+		];
+		// LF, CRLF and a missing final newline, each with a blank line and multibyte text.
+		const variants = { lf: rows.join('\n'), crlf: rows.join('\r\n') + '\r\n', trailingBlank: rows.join('\n') + '\n\n' };
+		for (const [name, text] of Object.entries(variants)) {
+			const oracle = parseNdjsonTypedEvidence({
+				artifactRef: `artifact:test:inv-${name}`,
+				artifactRevision: 'sha256:' + 'a'.repeat(64),
+				ndjson: text,
+				payloadSchema: schema,
+				payloadSchemaId: 'atlas.receipt.v1',
+			});
+			const expected = oracle.accepted.map((row) => row.envelope.typedEvidenceChecksum);
+			expect(expected).toHaveLength(3);
+			// the V8 oracle on the same lines
+			expect(oracle.accepted.map((row) => row.payload)).toEqual(
+				text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line)),
+			);
+			const bytes = new TextEncoder().encode(text);
+			for (const size of [1, 7, 64, 4096, bytes.length]) {
+				async function* chunks() {
+					for (let offset = 0; offset < bytes.length; offset += size) yield bytes.slice(offset, offset + size);
+				}
+				const got: Array<string | null> = [];
+				for await (const row of parseNdjsonTypedEvidenceStream({
+					artifactRef: `artifact:test:inv-${name}`,
+					artifactRevision: 'sha256:' + 'a'.repeat(64),
+					chunks: chunks(),
+					payloadSchema: schema,
+					payloadSchemaId: 'atlas.receipt.v1',
+				})) got.push(row.status === 'ACCEPTED' ? row.envelope.typedEvidenceChecksum : null);
+				expect(got, `${name} chunk=${size}`).toEqual(expected);
+			}
+		}
+	});
+
+	it('SIMD-AUDIT-03: a truncated last record is rejected, never silently accepted, at every chunk size', async () => {
+		const good = JSON.stringify({ receiptId: 'ok', status: 'PASS', durationMs: 1 });
+		const text = good + '\n' + '{"receiptId":"cut","status":"PA';
+		const bytes = new TextEncoder().encode(text);
+		for (const size of [1, 7, 64, bytes.length]) {
+			async function* chunks() {
+				for (let offset = 0; offset < bytes.length; offset += size) yield bytes.slice(offset, offset + size);
+			}
+			const statuses: string[] = [];
+			for await (const row of parseNdjsonTypedEvidenceStream({
+				artifactRef: 'artifact:test:inv-trunc',
+				artifactRevision: 'sha256:' + 'b'.repeat(64),
+				chunks: chunks(),
+				payloadSchema: receiptSchema,
+				payloadSchemaId: 'atlas.receipt.v1',
+			})) statuses.push(row.status);
+			expect(statuses, `chunk=${size}`).toEqual(['ACCEPTED', 'REJECTED']);
+		}
+	});
 });

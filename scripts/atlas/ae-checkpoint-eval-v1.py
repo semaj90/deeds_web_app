@@ -21,7 +21,7 @@ matrix without per-row source/workspace/representation revisions cannot support 
 Usage (from any directory; use an interpreter that has torch, e.g. `py -3.13`):
   py -3.13 scripts/atlas/ae-checkpoint-eval-v1.py --arch legacy-v3 \
       --checkpoint models/nested-semantic-autoencoder/nested_semantic_autoencoder_v3_full01.pt
-  py -3.13 scripts/atlas/ae-checkpoint-eval-v1.py --arch current --checkpoint <ckpt.pt>
+  py -3.13 scripts/atlas/ae-checkpoint-eval-v1.py --arch current --checkpoint <ckpt.safetensors>
   py -3.13 scripts/atlas/ae-checkpoint-eval-v1.py --arch current --untrained-smoke   # code path only
 """
 from __future__ import annotations
@@ -43,6 +43,7 @@ from torch.nn import functional as F
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
+from atlas_compute.checkpoint_io_v1 import load_state_dict_checkpoint, require_checkpoint_metadata
 
 DEFAULT_MATRIX = ROOT / "docs" / "reports" / "semantic768" / "frozen_semantic_768_v4_matrix.f32bin"
 DEFAULT_MATRIX_SHA = "bd36c163938a661f9c0b3f68dd1a0eb7e576405268ebe9c2221df689697441b0"
@@ -132,7 +133,7 @@ def evaluate(spaces: dict[str, torch.Tensor], xn: torch.Tensor, n_queries: int, 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arch", choices=["current", "legacy-v3"], default="current")
-    ap.add_argument("--checkpoint", type=Path, help="state_dict .pt matching --arch")
+    ap.add_argument("--checkpoint", type=Path, help="state_dict .safetensors (preferred) or historical weights-only .pt")
     ap.add_argument("--untrained-smoke", action="store_true", help="random-init model; checks the code path only")
     ap.add_argument("--matrix", type=Path, default=DEFAULT_MATRIX)
     ap.add_argument("--matrix-sha256", default=DEFAULT_MATRIX_SHA, help="'' disables the check")
@@ -170,9 +171,20 @@ def main() -> int:
             )
             return 2
         report["checkpoint"] = {"path": str(args.checkpoint), "sha256": sha256_file(args.checkpoint)}
-        state = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-        if isinstance(state, dict) and "state_dict" in state:
-            state = state["state_dict"]
+        state, metadata = load_state_dict_checkpoint(args.checkpoint, map_location="cpu")
+        if args.checkpoint.suffix == ".safetensors":
+            expected = {
+                "architecture_revision": "atlas.latent-ae.768-512-256-128.v2",
+                "input_representation": "semantic_768",
+                "representation_id": "semantic_768_eg2_trt_rtx_v1",
+                "artifact_kind": "inference_state_dict",
+            }
+            try:
+                require_checkpoint_metadata(metadata, expected)
+                if not metadata.get("model_revision", "").strip():
+                    raise ValueError("CHECKPOINT_MODEL_REVISION_MISSING")
+            except ValueError as error:
+                raise SystemExit("CHECKPOINT_SAFETENSORS_METADATA_MISMATCH") from error
         try:
             model.load_state_dict(state, strict=True)
         except RuntimeError as err:

@@ -392,8 +392,11 @@ def search_oaklib_label_candidates_v1(
 
     try:
         from oaklib.datamodels.search import SearchConfiguration
+        # is_partial: without it OAK matches the whole label exactly, so "NDJSON" misses
+        # "NDJSON / JSON Lines" (verified on :8095 with real oaklib 0.7.4, 2026-12-12).
         search_config = SearchConfiguration(
             limit=max_candidates_per_term * 8,
+            is_partial=True,
         )
     except ImportError:  # Keep the protocol usable with dependency-free test adapters.
         search_config = None

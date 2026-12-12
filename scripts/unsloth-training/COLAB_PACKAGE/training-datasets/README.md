@@ -2,6 +2,8 @@
 
 Generated: 2025-12-21T03:32:06.915Z
 
+**Qualification notice:** These are historical examples and summary counts, not an admitted Parent Atlas training dataset. The current frozen inventory covers the package's candidate files and reports zero qualified rows; its rows lack source/workspace revisions, source-family splits, and validation receipts. `metadata.category` values do not substitute for reviewed labels or transfer approval. Do not upload these files for Parent Atlas training until the existing QLoRA eligibility and export gates produce a reviewed, revision-bound dataset.
+
 ## Datasets
 
 | File | Examples | Description |

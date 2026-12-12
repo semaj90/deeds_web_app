@@ -24,9 +24,9 @@ import {
   buildCanonicalRerankCacheKey,
   canonicalEnvelopeToRerankCandidate,
   rerankCanonicalFeatureEnvelopes,
+  retrievalOrderFallback,
   type CanonicalRerankEnvelope,
 } from './canonical-rerank-executor.js';
-import { ENV } from '$lib/server/env.server.js';
 import {
   XGBOOST_SIDECAR_FEATURES,
   xgboostSidecarFeatureSchemaRevision,
@@ -107,7 +107,7 @@ describe('canonical rerank executor', () => {
     expect(mockRerankWithCrossEncoder).not.toHaveBeenCalled();
     expect(result.provenance.crossEncoderAttempted).toBe(false);
     expect(result.provenance.crossEncoderUsed).toBe(false);
-    expect(result.provenance.modelVersion).toBe('xgboost-fallback');
+    expect(result.provenance.modelVersion).toBe('deterministic-local-fallback-v1');
     expect(result.results.every((row) => row.model_version !== 'mixedbread-ai/mxbai-rerank-base-v2')).toBe(true);
   });
 
@@ -167,6 +167,55 @@ describe('canonical rerank executor', () => {
     expect(ranked.results[1]?.rank_after).toBe(2);
   });
 
+  it('refuses partial cross-encoder results and falls back without inventing scores', async () => {
+    const input = [...envelopes];
+    mockGetRedis.mockReturnValue({
+      get: vi.fn().mockResolvedValue(null),
+      setex: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
+    });
+    mockRerankWithCrossEncoder.mockResolvedValue({
+      results: [{
+        doc: { documentId: input[0]!.packet_key },
+        rerankScore: 0.91,
+        cached: false,
+      }],
+      stats: {},
+    });
+
+    const output = await rerankCanonicalFeatureEnvelopes('partial rerank', input, {
+      cachePolicy: 'disabled',
+    });
+
+    expect(output.results).toHaveLength(input.length);
+    expect(output.results.map((row) => row.packet_key)).toEqual(input.map((row) => row.packet_key));
+    expect(output.provenance.crossEncoderUsed).toBe(false);
+    expect(output.provenance.fallbackUsed).toBe(true);
+    expect(output.provenance.fallbackReason).toBe('xgboost_feature_snapshot_unavailable');
+    expect(output.results.every((row) => row.cross_encoder_score === undefined)).toBe(true);
+  });
+
+  it('does not synthesize a retrieval score when a candidate has no dense or lexical score', async () => {
+    const input = [...envelopes];
+    input[1] = { ...input[1]!, dense: undefined, lexical: undefined };
+    mockGetRedis.mockReturnValue({
+      get: vi.fn().mockResolvedValue(null),
+      setex: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
+    });
+
+    const output = await rerankCanonicalFeatureEnvelopes('missing retrieval score', input, {
+      cachePolicy: 'disabled',
+    });
+
+    expect(mockRerankWithCrossEncoder).not.toHaveBeenCalled();
+    expect(output.results).toHaveLength(input.length);
+    expect(output.results.map((row) => row.packet_key)).toEqual(input.map((row) => row.packet_key));
+    expect(output.provenance.crossEncoderUsed).toBe(false);
+    expect(output.provenance.fallbackUsed).toBe(true);
+    expect(output.provenance.fallbackReason).toBe('xgboost_feature_snapshot_unavailable');
+  });
+
   it('routes the fast tier through the configured Mixedbread model without changing the canonical executor owner', async () => {
     const get = vi.fn().mockResolvedValue(null);
     const setex = vi.fn().mockResolvedValue('OK');
@@ -219,7 +268,7 @@ describe('canonical rerank executor', () => {
 
   it('returns a cached canonical rerank response without recomputing', async () => {
     const cachedPayload = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       modelVersion: 'mixedbread-ai/mxbai-rerank-base-v2',
       rendererVersion: 'renderer-v1',
       authScope: 'scope-a',
@@ -232,11 +281,13 @@ describe('canonical rerank executor', () => {
         {
           packetKey: 'packet-1',
           score: 0.94,
+          crossEncoderScore: 0.72,
           outputRank: 1,
         },
         {
           packetKey: 'packet-2',
           score: 0.81,
+          crossEncoderScore: 0.61,
           outputRank: 2,
         },
       ],
@@ -261,7 +312,8 @@ describe('canonical rerank executor', () => {
     expect(ranked.provenance.crossEncoderAttempted).toBe(false);
     expect(ranked.provenance.fallbackUsed).toBe(false);
     expect(ranked.results[0]?.packet_key).toBe('packet-1');
-    expect(ranked.results[0]?.cross_encoder_score).toBe(0.94);
+    expect(ranked.results[0]?.cross_encoder_score).toBe(0.72);
+    expect(ranked.results[0]?.blended_score).toBe(0.94);
     expect(ranked.results[0]?.rank_after).toBe(1);
   });
 
@@ -411,8 +463,23 @@ describe('canonical rerank executor', () => {
     expect(same).not.toEqual(differentScope);
   });
 
-  it('falls back to the learned reranker (XGBoost) lane when the cross-encoder fails, ' +
-    'in XGBOOST_RERANK_MODE=active', async () => {
+  it('binds the actual candidate scores, source revision and scoring configuration to the cache key', async () => {
+    mockRerankWithCrossEncoder.mockRejectedValue(new Error('offline'));
+    const opts = { cachePolicy: 'disabled' as const, rerankTier: 'fast' as const };
+    const baseline = await rerankCanonicalFeatureEnvelopes('q', envelopes, opts);
+    const changedScore = await rerankCanonicalFeatureEnvelopes('q', [
+      { ...envelopes[0], dense: { ...envelopes[0].dense!, score: 0.1 } }, envelopes[1],
+    ], opts);
+    const changedRevision = await rerankCanonicalFeatureEnvelopes('q', [
+      { ...envelopes[0], source_revision: 'revision-2' }, envelopes[1],
+    ], opts);
+    const changedTier = await rerankCanonicalFeatureEnvelopes('q', envelopes, { ...opts, rerankTier: 'deep' });
+    expect(baseline.provenance.cacheKey).not.toBe(changedScore.provenance.cacheKey);
+    expect(baseline.provenance.cacheKey).not.toBe(changedRevision.provenance.cacheKey);
+    expect(baseline.provenance.cacheKey).not.toBe(changedTier.provenance.cacheKey);
+  });
+
+  it('refuses learned scoring without an admitted snapshot in active mode', async () => {
     const previousMode = process.env.XGBOOST_RERANK_MODE;
     process.env.XGBOOST_RERANK_MODE = 'active';
     try {
@@ -467,24 +534,18 @@ describe('canonical rerank executor', () => {
       expect(ranked.provenance.crossEncoderAttempted).toBe(true);
       expect(ranked.provenance.crossEncoderUsed).toBe(false);
       expect(ranked.provenance.fallbackUsed).toBe(true);
-      expect(ranked.provenance.fallbackReason).toBe('crossencoder_unavailable');
-      expect(scoredRows[1]?.community_conf).toBe(0.72);
-      expect(scoredRows[1]?.pagerank_score).toBe(0.5);
-      expect(scoredRows[0]?.pagerank_score).toBe(0.41);
-      // Sidecar's real model identity is retained so reports can distinguish true
-      // learned-reranker scores from the local weighted fallback. It is NOT stored
-      // as a crossEncoderScore (FINDING-XGB-01) — only in the dedicated
-      // learnedReranker* fields, with scoreMethod: 'LEARNED_MODEL'.
-      expect(ranked.results[0]?.model_version).toBe('xgboost-sidecar');
+      expect(ranked.provenance.fallbackReason).toBe('xgboost_feature_snapshot_unavailable');
+      expect(scoredRows).toEqual([]);
+      expect(ranked.results[0]?.model_version).not.toBe('xgboost-sidecar');
       expect((ranked.results[0] as any).cross_encoder_score).toBeUndefined();
-      expect(setex).toHaveBeenCalledTimes(1);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(setex).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       if (previousMode === undefined) delete process.env.XGBOOST_RERANK_MODE; else process.env.XGBOOST_RERANK_MODE = previousMode;
     }
   });
 
-  it('refuses a learned reranker whose declared feature schema does not match the ordered ABI', async () => {
+  it('does not contact a sidecar without an admitted feature snapshot', async () => {
     const previousMode = process.env.XGBOOST_RERANK_MODE;
     process.env.XGBOOST_RERANK_MODE = 'active';
     try {
@@ -512,7 +573,7 @@ describe('canonical rerank executor', () => {
     }
   });
 
-  it('refuses a sidecar with a matching schema hash but mismatched ordered feature names', async () => {
+  it('does not rely on sidecar schema claims without an admitted feature snapshot', async () => {
     const previousMode = process.env.XGBOOST_RERANK_MODE;
     process.env.XGBOOST_RERANK_MODE = 'active';
     try {
@@ -547,7 +608,7 @@ describe('canonical rerank executor', () => {
     ['missing score feature-schema revision', { modelRevision: 'xgboost-sidecar' }],
     ['changed score feature-schema revision', { modelRevision: 'xgboost-sidecar', featureSchemaRevision: 'features:v1' }],
     ['changed score model revision', { modelRevision: 'xgboost-sidecar-next', featureSchemaRevision: FEATURE_SCHEMA_REVISION }],
-  ])('refuses score response with %s', async (_label, scoreIdentity) => {
+  ])('does not request score response with %s before admission', async (_label, scoreIdentity) => {
     const previousMode = process.env.XGBOOST_RERANK_MODE;
     process.env.XGBOOST_RERANK_MODE = 'active';
     try {
@@ -572,8 +633,7 @@ describe('canonical rerank executor', () => {
         cachePolicy: 'disabled',
       });
 
-      expect(requestedUrls.some((url) => url.endsWith('/score'))).toBe(true);
-      expect(requestedUrls.some((url) => url.startsWith(`${ENV.XGBOOST_SIDECAR_URL}/score`))).toBe(true);
+      expect(requestedUrls.some((url) => url.endsWith('/score'))).toBe(false);
       expect(ranked.results[0]?.model_version).not.toBe('xgboost-sidecar');
       expect(ranked.provenance.fallbackUsed).toBe(true);
     } finally {
@@ -581,8 +641,7 @@ describe('canonical rerank executor', () => {
     }
   });
 
-  it('does NOT let the learned reranker affect served ranking in the default ' +
-    '(shadow) mode, but still calls the sidecar to emit an evaluation receipt', async () => {
+  it('refuses shadow scoring and receipt writes without an admitted snapshot', async () => {
     const previousMode = process.env.XGBOOST_RERANK_MODE;
     delete process.env.XGBOOST_RERANK_MODE; // exercise the real default
     try {
@@ -617,25 +676,8 @@ describe('canonical rerank executor', () => {
         cachePolicy: 'disabled',
       });
 
-      // Sidecar was consulted (for the shadow receipt) ...
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(xadd).toHaveBeenCalledTimes(1);
-      const xaddArgs = xadd.mock.calls[0];
-      expect(xaddArgs[0]).toBe('atlas:xgboost:shadow:receipts:v1');
-      expect(xaddArgs.slice(1, 4)).toEqual(['MAXLEN', '~', 10_000]);
-      const receiptFieldIndex = xaddArgs.indexOf('receipt');
-      const receiptPayload = JSON.parse(xaddArgs[receiptFieldIndex + 1]);
-      expect(receiptPayload.schema).toBe('atlas.xgboost-shadow-receipt.v1');
-      expect(receiptPayload.evaluationPopulation).toBe('CROSS_ENCODER_FALLBACK_ELIGIBLE');
-      expect(receiptPayload.eligibilityReason).toBe('CROSS_ENCODER_UNAVAILABLE');
-      expect(receiptPayload.challenger.featureRevision).toBe(FEATURE_SCHEMA_REVISION);
-      expect(receiptPayload.challenger.featureRevisionStatus).toBe('PROVEN_SIDECAR_SCHEMA_ONLY');
-      expect(xaddArgs).not.toContain('unversioned');
-      expect(receiptPayload.servedOrderChecksum).toBe(receiptPayload.baselineOrderChecksum);
-      expect(receiptPayload.challenger.scoreMethod).toBe('LEARNED_MODEL');
-      expect(receiptPayload.challenger.isProbability).toBe(false);
-      // ... but did NOT become the served ranking — falls through to the local
-      // weighted fallback, never 'xgboost-sidecar'.
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(xadd).not.toHaveBeenCalled();
       expect(ranked.results[0]?.model_version).not.toBe('xgboost-sidecar');
       expect(ranked.provenance.fallbackUsed).toBe(true);
 
@@ -648,7 +690,7 @@ describe('canonical rerank executor', () => {
         cachePolicy: 'disabled',
         shadowReceiptPolicy: 'disabled',
       });
-      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(fetchMock).not.toHaveBeenCalled();
       expect(xadd).not.toHaveBeenCalled();
     } finally {
       if (previousMode === undefined) delete process.env.XGBOOST_RERANK_MODE; else process.env.XGBOOST_RERANK_MODE = previousMode;
@@ -771,16 +813,21 @@ describe('rerank fail-open contract (Session 188)', () => {
     );
   });
 
-  it('missing content does not throw (n_concepts derives from sourceRef/packetKey)', async () => {
-    // Explicitly force the learned-reranker fallback active so this test still exercises the
-    // feature mapper end-to-end (the default is shadow mode, which never lets the sidecar's
-    // order become the served ranking — see the dedicated shadow-mode test above).
+  it('does not label an unavailable cross-encoder score as zero in the retrieval-order fallback', () => {
+    const candidate = canonicalEnvelopeToRerankCandidate(makeEnvelopes(1)[0]!, 0, 1024);
+    const fallback = retrievalOrderFallback([candidate], 'reranker_unavailable');
+
+    expect(fallback.ranked[0]?.scoreMethod).toBe('RETRIEVAL_ORDER_FALLBACK');
+    expect(fallback.ranked[0]?.crossEncoderScore).toBeUndefined();
+    expect(fallback.ranked[0]?.rankAfter).toBe(1);
+  });
+
+  it('preserves candidates with missing content without fabricating learned features', async () => {
     const previousMode = process.env.XGBOOST_RERANK_MODE;
     process.env.XGBOOST_RERANK_MODE = 'active';
     try {
       const input = makeEnvelopes(5).map((env) => ({ ...env, content: undefined }));
       mockRerankWithCrossEncoder.mockRejectedValue(new Error('unavailable'));
-      // Sidecar reachable this time so the feature mapper actually runs
       vi.stubGlobal('fetch', vi.fn().mockImplementation(async (rawInput: any) => {
         const url = String(rawInput);
         if (url.endsWith('/health')) {
@@ -804,7 +851,7 @@ describe('rerank fail-open contract (Session 188)', () => {
 
       expect(output.results).toHaveLength(5);
       expect(output.provenance.fallbackUsed).toBe(true);
-      expect(output.provenance.modelVersion).toBe('xgboost-sidecar');
+      expect(output.provenance.modelVersion).not.toBe('xgboost-sidecar');
     } finally {
       if (previousMode === undefined) delete process.env.XGBOOST_RERANK_MODE; else process.env.XGBOOST_RERANK_MODE = previousMode;
     }

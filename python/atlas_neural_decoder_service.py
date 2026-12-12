@@ -64,6 +64,8 @@ SERVICE_SCHEMA = "atlas.neural-decoder-service.v1"
 CHECKPOINT_REVISION = "d6e9395e60f0bb039dd03368012697c5c393d36bb001b8f020b6d7ba22654259"
 MAX_BATCH = 32
 DEFAULT_CHECKPOINTS = (
+    Path("/models/nested-semantic-autoencoder/nested_semantic_autoencoder_768_512_256_128.safetensors"),
+    Path("models/nested-semantic-autoencoder/nested_semantic_autoencoder_768_512_256_128.safetensors"),
     Path("/models/nested-semantic-autoencoder/nested_semantic_autoencoder_v3_full01.pt"),
     Path("models/nested-semantic-autoencoder/nested_semantic_autoencoder_v3_full01.pt"),
     Path("python/checkpoints/nested_semantic_autoencoder_v3_full01.pt"),
@@ -142,10 +144,23 @@ class NeuralDecoderRuntime:
         if os.getenv("ATLAS_NEURAL_DECODER_CHECKPOINT_REVISION", CHECKPOINT_REVISION) != CHECKPOINT_REVISION:
             raise RuntimeError("NEURAL_DECODER_CHECKPOINT_REVISION_MISMATCH")
         self.device_name = _device()
-        state = torch.load(path, map_location=self.device_name, weights_only=True)
-        if isinstance(state, dict) and "state_dict" in state:
-            state = state["state_dict"]
-        # 1. Prioritize canonical architecture (768 -> 512 -> 256 -> 128)
+        from atlas_compute.checkpoint_io_v1 import load_state_dict_checkpoint, require_checkpoint_metadata
+
+        state, metadata = load_state_dict_checkpoint(path, map_location=self.device_name)
+        if path.suffix == ".safetensors":
+            expected = {
+                "architecture_revision": NestedAutoencoderConfig().architecture_revision,
+                "input_representation": "semantic_768",
+                "representation_id": "semantic_768_eg2_trt_rtx_v1",
+                "artifact_kind": "inference_state_dict",
+            }
+            try:
+                require_checkpoint_metadata(metadata, expected)
+                if not metadata.get("model_revision", "").strip():
+                    raise ValueError("CHECKPOINT_MODEL_REVISION_MISSING")
+            except ValueError as error:
+                raise RuntimeError("NEURAL_DECODER_SAFETENSORS_METADATA_MISMATCH") from error
+        # Prefer the canonical safetensors artifact; .pt remains legacy-only compatibility.
         canonical_model = NestedSemanticAutoencoder(NestedAutoencoderConfig())
         try:
             canonical_model.load_state_dict(state, strict=True)

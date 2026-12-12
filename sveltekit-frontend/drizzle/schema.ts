@@ -1,6 +1,50 @@
 import { pgTable, unique, uuid, text, jsonb, timestamp, foreignKey, doublePrecision, integer, index, varchar, real, serial, vector, bigint, smallint, boolean, check, bigserial, type AnyPgColumn, char, interval, uniqueIndex, numeric, date, inet, primaryKey, pgView, pgMaterializedView, pgSequence, pgEnum } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
+export const atlasBatchQueueReceipts = pgTable("atlas_batch_queue_receipts", {
+	receiptId: uuid("receipt_id").defaultRandom().primaryKey().notNull(),
+	schemaVersion: text("schema_version").notNull(),
+	generatedAt: timestamp("generated_at", { withTimezone: true, mode: 'string' }).notNull(),
+	workboardSha256: text("workboard_sha256").notNull(),
+	receiptSha256: text("receipt_sha256").notNull(),
+	poolSize: integer("pool_size").notNull(),
+	queued: integer().notNull(),
+	previewBuilt: integer("preview_built").notNull(),
+	blocked: integer().notNull(),
+	writesPerformed: integer("writes_performed").notNull(),
+	canonical: boolean().default(false).notNull(),
+	outcomes: jsonb().notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	workspaceRevision: text("workspace_revision"),
+	sourceRevisionSetChecksum: text("source_revision_set_checksum"),
+	candidateSnapshotRevision: text("candidate_snapshot_revision"),
+	ordinalMapChecksum: text("ordinal_map_checksum"),
+	representationId: text("representation_id"),
+	representationRevision: text("representation_revision"),
+	embeddingModelRevision: text("embedding_model_revision"),
+	graphRevision: text("graph_revision"),
+	ontologyRevision: text("ontology_revision"),
+	featureSchemaRevision: text("feature_schema_revision"),
+	featureSnapshotChecksum: text("feature_snapshot_checksum"),
+	contextManifestChecksum: text("context_manifest_checksum"),
+	topkReceiptChecksum: text("topk_receipt_checksum"),
+	validationReceiptChecksum: text("validation_receipt_checksum"),
+	trainingEligible: boolean("training_eligible").default(false).notNull(),
+}, (table) => [
+	unique("atlas_batch_queue_receipts_sha_unique").on(table.receiptSha256),
+	index("atlas_batch_queue_receipts_generated_idx").using("btree", table.generatedAt.desc().nullsLast().op("timestamptz_ops")),
+	check("atlas_batch_queue_receipts_schema_version_check", sql`schema_version = 'atlas.batch-queue-receipt.v1'::text`),
+	check("atlas_batch_queue_receipts_workboard_sha256_check", sql`workboard_sha256 ~ '^sha256:[0-9a-f]{64}$'::text`),
+	check("atlas_batch_queue_receipts_receipt_sha256_check", sql`receipt_sha256 ~ '^sha256:[0-9a-f]{64}$'::text`),
+	check("atlas_batch_queue_receipts_pool_size_check", sql`pool_size BETWEEN 1 AND 3`),
+	check("atlas_batch_queue_receipts_queued_check", sql`queued >= 0`),
+	check("atlas_batch_queue_receipts_preview_built_check", sql`preview_built >= 0`),
+	check("atlas_batch_queue_receipts_blocked_check", sql`blocked >= 0`),
+	check("atlas_batch_queue_receipts_writes_performed_check", sql`writes_performed = 0`),
+	check("atlas_batch_queue_receipts_canonical_check", sql`canonical = false`),
+	check("atlas_batch_queue_receipts_outcomes_check", sql`jsonb_typeof(outcomes) = 'array'::text`),
+]);
+
 export const activityStatus = pgEnum("activity_status", ['pending', 'in_progress', 'completed', 'cancelled'])
 export const appCriticalityEnum = pgEnum("app_criticality_enum", ['core', 'high_risk', 'mid_tier', 'optional', 'experimental'])
 export const auditOperation = pgEnum("audit_operation", ['CREATE', 'UPDATE', 'DELETE'])

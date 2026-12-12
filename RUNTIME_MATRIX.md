@@ -43,12 +43,9 @@ curl http://localhost:8070/health
 ```
 **Status**: ✅ **INTEGRATED** (inference-router.ts lines 542-593, client-router.ts tier 3)
 ---
-### 2. Ollama Lane 🦙
+### 2. update deprecated Ollama Lane 🦙
 **Purpose**: Primary server-side LLM inference with GPU acceleration
 **Technology Stack**:
-- **Runtime**: Ollama v0.5.2 (native binary)
-- **Acceleration**: CUDA 12.1 (RTX 3060 Ti, 8GB VRAM)Model
-- **Embeddings**: `embeddinggemma:latest` (307M BF16, 768-dim, 622MB)
 - **KV Cache**: Q8_0 quantized (50% memory vs FP16)
 - **Flash Attention**: Enabled (2× context capacity)
 - **Latency**: 20-30s for 200 tokens (GPU), 25-30s (CPU fallback)
@@ -66,9 +63,6 @@ PROTOCOL: HTTP/1.1 (Ollama native API + OpenAI-compatible)
 **Models**:
 | Model | Size | Purpose | VRAM |
 |-------|------|---------|------|
-| `embeddinggemma:latest` | 622MB | 768-dim embeddings | 800MB |
-| `gemma3:12b-vlm` | 8.2GB | Vision + text multimodal | 6.5GB |
-| `llama3.2:latest` | 2.0GB | Lightweight fallback | 2.5GB |
 **Routing Policy**:
 - **Server-side**: Tier 7 fallback (final tier, always succeeds)
 - **Use when**:

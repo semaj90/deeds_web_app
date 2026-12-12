@@ -25,6 +25,21 @@ class DomainTupleBridgeTests(unittest.TestCase):
         self.assertEqual(result.tupleValue.provenance.sourceRevision, value.provenance.sourceRevision)
         self.assertIn("atlas:RetrievalDomain", result.tupleValue.ontologyIds)
 
+    def test_exact_label_adds_atlasdom_alongside_legacy_class(self):
+        value = OntologyLinkedTupleV1.from_dict(json.loads(FIXTURE.read_text()))
+        result = admit_domain_classification_to_tuple(value, "retrieval", confidence=0.95)
+        self.assertIn("atlas:RetrievalDomain", result.tupleValue.ontologyIds)
+        self.assertIn("ATLASDOM:retrieval", result.tupleValue.ontologyIds)
+        self.assertEqual(result.tupleValue.tupleId, value.tupleId)
+        t = admit_domain_classification_to_tuple(value, "testing", confidence=0.95)
+        self.assertIn("ATLASDOM:test", t.tupleValue.ontologyIds)
+
+    def test_alias_and_proposal_only_labels_add_no_atlasdom(self):
+        value = OntologyLinkedTupleV1.from_dict(json.loads(FIXTURE.read_text()))
+        for label in ("rag_retrieval", "workflow", "code"):
+            result = admit_domain_classification_to_tuple(value, label, confidence=0.95)
+            self.assertFalse(any(i.startswith("ATLASDOM:") for i in result.tupleValue.ontologyIds if i not in value.ontologyIds), label)
+
     def test_unknown_label_fails_closed_without_tuple(self):
         value = OntologyLinkedTupleV1.from_dict(json.loads(FIXTURE.read_text()))
         result = admit_domain_classification_to_tuple(value, "mcp_agents", confidence=0.95)

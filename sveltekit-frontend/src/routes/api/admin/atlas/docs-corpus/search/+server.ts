@@ -8,11 +8,11 @@ import { z } from 'zod';
 import { pool } from '$lib/server/db/client';
 import { requireAdmin } from '$lib/server/auth-utils';
 import { findRepoRoot, searchDocCorpus } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
-import { buildVerifiedCitationPreviewV1, readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
+import { buildVerifiedCitationPreviewV1, MAX_EXTERNAL_DOC_CITATIONS, readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
 
 const querySchema = z.object({
 	q: z.string().trim().min(2).max(300),
-	limit: z.coerce.number().int().min(1).max(25).default(10),
+	limit: z.coerce.number().int().min(1).max(MAX_EXTERNAL_DOC_CITATIONS).default(MAX_EXTERNAL_DOC_CITATIONS),
 	product: z.string().trim().max(100).optional(),
 	productVersion: z.string().trim().max(100).optional()
 });

@@ -10,6 +10,14 @@ Canonical lanes:
 - ACE / NES: context cards and prompt injection
 - TurboVec / Karpathy / SOM: quantization, clustering, and routing hints
 
+## Parent Atlas Workstation PostgreSQL endpoint (operator-confirmed 2026-12-11)
+
+- Use the configured Parent Atlas Workstation PostgreSQL endpoint on host `127.0.0.1:5434` (`legal_ai_db`) for current Workstation reads. Do not require or invent a separate `:5432` Workstation database/DSN. A listener on `:5432` is not proof of a usable PostgreSQL database identity; its current process/service/catalog were not verified.
+- The read-only `:5434` catalog reported PostgreSQL 18.4 and pgvector extension `vector` 0.8.3. PostgreSQL vector support is present; do not report pgvector as missing.
+- Tiger Data (formerly Timescale) extensions are distinct: `vectorscale` is pgvectorscale, an optional indexing extension that complements pgvector; `timescaledb` is a separate time-series extension. Neither `vectorscale` nor `timescaledb` was installed/available in the inspected `:5434` image. Do not install either as a prerequisite for the existing pgvector path.
+- Keep vector-search challengers distinct by extension and status: pgvector/HNSW remains the current canonical baseline; Tiger Data's `pg_vectorsearch` (PRISM/RaBitQ) is an upstream alpha; PGXN `pg_turbovec` 2.17.1 is a separate TurboQuant extension; pgvectorscale (`vectorscale`) is the separate StreamingDiskANN challenger. The existing TurboVec sidecar is another separate runtime. These are benchmark candidates, not installed Workstation capabilities. Do not add extensions or indexes to the canonical database for an exploratory comparison; use an isolated qualification environment, frozen vector/candidate set, exact-rescore oracle, recall/latency/storage/write-cost measurements, and the existing SearchRuntime fusion owner.
+- Keep corpus/profile scoping explicit. The `:5434` catalog contains both Parent Atlas and legal-document tables, so a Compose service name or database name alone does not prove exclusive runtime ownership. PostgreSQL remains canonical; Qdrant and caches remain projections.
+
 ## Parent Atlas model, corpus, and training-data boundaries (2026-12-06)
 
 - Keep code and legal-document corpora separate. Code chunks use the code-retrieval EmbeddingGemma 2 input recipe and code EG2 representation/collection family; legal documents use their own document-oriented recipe and legal collections. Never mix their candidates or vectors solely because both are 768-dimensional.

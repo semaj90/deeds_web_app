@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
-import { materializeCandidateFeatureSnapshot } from '../features/candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotChecksum, materializeCandidateFeatureSnapshot } from '../features/candidate-feature-snapshot-v1.js';
 import {
   buildSearchRuntimeSelectedCandidateSetV1,
   buildSearchRuntimeSelectedFeatureRowsV1,
@@ -57,6 +57,26 @@ const featureSnapshot = materializeCandidateFeatureSnapshot({
 });
 
 describe('SearchRuntimeSelectedCandidateSetV1', () => {
+  it.each(['graphRevision', 'semanticRevision', 'degradedIdentity'] as const)(
+    'rejects a re-checksummed selected feature with mismatched %s', (field) => {
+      const selection = buildSearchRuntimeSelectedCandidateSetV1({
+        ordinalMap, requestId: 'request:r1', queryDigest: QUERY,
+        retrievalPolicyRevision: 'search-policy:r1', selectedCandidates: [selectedB],
+      });
+      const changed = structuredClone(featureSnapshot);
+      if (field === 'degradedIdentity') changed.rows[1].degradedIdentity = true;
+      else changed.rows[1][field] = 'revision:other';
+      changed.snapshotChecksum = candidateFeatureSnapshotChecksum({
+        candidateSnapshotRevision: changed.candidateSnapshotRevision,
+        ordinalMapChecksum: changed.ordinalMapChecksum,
+        workspaceRevision: changed.workspaceRevision,
+        featureRevision: changed.featureRevision,
+        rows: changed.rows,
+      });
+      expect(() => buildSearchRuntimeSelectedFeatureRowsV1({ selection, ordinalMap, featureSnapshot: changed }))
+        .toThrow('SELECTED_FEATURE_ROW_IDENTITY_REVISION_MISMATCH:1');
+    },
+  );
   it('binds a request-scoped hit to its original parent ordinal and map checksum', () => {
     const receipt = buildSearchRuntimeSelectedCandidateSetV1({
       ordinalMap,

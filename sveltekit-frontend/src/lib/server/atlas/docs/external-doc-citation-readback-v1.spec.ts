@@ -38,6 +38,15 @@ function poolWith(rows: ReturnType<typeof row>[]) {
 }
 
 describe('canonical official documentation citation readback', () => {
+	it('refuses an oversized selection rather than silently verifying only its first ten hits', async () => {
+		const query = vi.fn();
+		const hits = Array.from({ length: 11 }, (_, index) => hit({ chunkId: `chunk-${index}` }));
+		const result = await readVerifiedCanonicalDocChunksV1({ pool: { query } as never, hits });
+		expect(result.status).toBe('BLOCKED');
+		expect(result.citations).toEqual([]);
+		expect(result.blockers).toContainEqual({ chunkId: '', reason: 'CANONICAL_CITATION_LIMIT_EXCEEDED' });
+		expect(query).not.toHaveBeenCalled();
+	});
 	it('builds a bounded UTF-8 preview and absolute source byte range from verified chunk text', () => {
 		const verifiedText = `Résumé 🔍: needle ${'context '.repeat(300)}`;
 		const baseByte = 120;

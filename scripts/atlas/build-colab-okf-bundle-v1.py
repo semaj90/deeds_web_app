@@ -2,8 +2,9 @@
 """Build the upload bundle for the RTX PRO 6000 Colab notebook.
 
 Local and read-only apart from one new zip under .tmp/colab-bundles/. Uploads nothing.
-Includes git-tracked .okf files (untracked ones are skipped), the listed datasets and the
-existing OaK kernel module. Stops without writing if any file contains a local env secret
+Includes git-tracked .okf files (untracked ones are skipped) and the existing OaK kernel
+module. Training rows are included only through --reviewed and only when the existing
+reviewed-example gate passes. Stops without writing if any file contains a local env secret
 value (12+ characters) or a known credential pattern. That screen cannot find short or
 unlisted secrets, so review the manifest before uploading.
 
@@ -22,10 +23,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATASETS = (
-    'memory/packets/lora-training-pairs.jsonl',
-    'memory/packets/lora-training-pairs-contrastive.jsonl',
-)
 CODE = ('python/atlas_oak_kernel.py',)
 ENV_FILES = ('.env', '.env.local', 'sveltekit-frontend/.env', 'sveltekit-frontend/.env.local',
              'sveltekit-frontend/.env.ldr.local')
@@ -50,6 +47,30 @@ def local_secret_values() -> dict[bytes, str]:
     return values
 
 
+def validate_reviewed_dataset(path: Path) -> dict:
+    """Use the canonical exporter gate before allowing reviewed rows into a bundle."""
+    sys.path.insert(0, str(ROOT / 'python'))
+    try:
+        from parent_atlas_learning.task_prefill_ace_qlora_packet_v1 import validate_colab_reviewed_examples_v1
+    except Exception as exc:
+        raise RuntimeError(f'REVIEWED_DATASET_VALIDATOR_UNAVAILABLE:{type(exc).__name__}') from exc
+    rows = []
+    for line_no, line in enumerate(path.read_text(encoding='utf-8').splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f'REVIEWED_DATASET_INVALID_JSONL:line={line_no}') from exc
+        if not isinstance(row, dict):
+            raise ValueError(f'REVIEWED_DATASET_ROW_NOT_OBJECT:line={line_no}')
+        rows.append(row)
+    gate = validate_colab_reviewed_examples_v1(rows)
+    if gate['status'] != 'PASS':
+        raise ValueError('REVIEWED_DATASET_GATE_BLOCKED:' + json.dumps(gate['reasons'], sort_keys=True))
+    return gate
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reviewed', help='human-reviewed examples; stored as data/reviewed_examples.jsonl')
@@ -58,10 +79,19 @@ def main() -> int:
 
     tracked = subprocess.run(['git', 'ls-files', '-z', '.okf'], cwd=ROOT, capture_output=True, check=True).stdout
     entries: list[tuple[str, Path]] = [(p, ROOT / p) for p in tracked.decode().split('\0') if p]
-    entries += [(f'data/{Path(p).name}', ROOT / p) for p in DATASETS]
     entries += [(f'code/{Path(p).name}', ROOT / p) for p in CODE]
+    reviewed_gate = None
     if args.reviewed:
-        entries.append(('data/reviewed_examples.jsonl', Path(args.reviewed).resolve()))
+        reviewed_path = Path(args.reviewed).resolve()
+        if not reviewed_path.is_file() or reviewed_path.is_symlink():
+            print('REVIEWED_DATASET_MISSING_OR_LINK', file=sys.stderr)
+            return 2
+        try:
+            reviewed_gate = validate_reviewed_dataset(reviewed_path)
+        except (RuntimeError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 4
+        entries.append(('data/reviewed_examples.jsonl', reviewed_path))
 
     secrets = local_secret_values()
     files, blocked, payload = [], [], []
@@ -88,6 +118,7 @@ def main() -> int:
         'note': 'Working-tree bytes of tracked paths; gitHead does not prove they are committed.',
         'secretScreen': {'envValuesChecked': len(secrets), 'minLength': 12, 'hits': 0},
         'canonicalAuthority': False,
+        'trainingDataset': reviewed_gate,
         'files': files,
     }
     total = sum(f['bytes'] for f in files)

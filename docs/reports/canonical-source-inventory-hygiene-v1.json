@@ -1,6 +1,6 @@
 {
   "schema": "atlas.canonical-source-inventory-hygiene.v1",
-  "generatedAt": "2026-12-07T23:59:09.449Z",
+  "generatedAt": "2026-12-08T19:01:29.738Z",
   "mode": "READ_ONLY",
   "status": "SOURCE_INVENTORY_HYGIENE_PASS",
   "proofLevel": "BOUNDED_LIVE_PROVEN",
@@ -8,13 +8,13 @@
   "canonicalAuthority": false,
   "writesPerformed": false,
   "datastoreWritesPerformed": false,
-  "snapshotPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\1c42b2e8e6a21882885a1de3e1852d5192ba387c8ff61b47b36d29e1663d42fe.json",
-  "snapshotRevision": "sha256:1c42b2e8e6a21882885a1de3e1852d5192ba387c8ff61b47b36d29e1663d42fe",
+  "snapshotPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\workspace-source-snapshots\\b4c7f9d5fe3540ab2db32cb38d81069a3aeaf40e2f1487f26fbfb8a698d06bda.json",
+  "snapshotRevision": "sha256:b4c7f9d5fe3540ab2db32cb38d81069a3aeaf40e2f1487f26fbfb8a698d06bda",
   "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
   "workspaceRevision": null,
   "snapshotMembershipChecksum": "sha256:c621b85630ff4e0c530c187b53bc6138f6a933feab40815a8b894b2705fed259",
   "inventoryRevision": "atlas.canonical-source-inventory-hygiene-policy.2026-12-05.v4",
-  "sourceInventoryChecksum": "sha256:9d2733e955aaccf6a1faf196ed399fe2a203fc6a2997fe6a817ef9972e8ec6dc",
+  "sourceInventoryChecksum": "sha256:9b326791b1096257d9e4cfd3c5b177f10d971556a8c10e929c7efba5943e5921",
   "sourceSelectionChecksum": "sha256:7099aea24dab5b8cff3ebc70df5ed5a2dfa9b1146620be4af860937950ae9599",
   "writerPath": "scripts/atlas/upsert-whole-codebase-atlas-packets.mjs",
   "writerRevisionChecksum": "sha256:961de84e84d2576810b0c974a665af82be9b7f92ffd76b69f00d40ab6281006a",
@@ -44151,9 +44151,9 @@
     },
     {
       "sourceIdentityKey": "repo:root:scripts/atlas/apply-file-level-source-refs-content-reconciled-v1.mjs",
-      "sourceRevision": "sha256:77c7f57679d7740a7c85e5fccb572c277d8ece101227c112cf385043612a26aa",
-      "contentDigest": "77c7f57679d7740a7c85e5fccb572c277d8ece101227c112cf385043612a26aa",
-      "byteLength": 6504
+      "sourceRevision": "sha256:9d3b43c9384d16fac78a969f06e51f186001f8d78f37eb3eddf09545f2e17076",
+      "contentDigest": "9d3b43c9384d16fac78a969f06e51f186001f8d78f37eb3eddf09545f2e17076",
+      "byteLength": 8129
     },
     {
       "sourceIdentityKey": "repo:root:scripts/atlas/apply-graphify-execution-authority-import-v1.mts",

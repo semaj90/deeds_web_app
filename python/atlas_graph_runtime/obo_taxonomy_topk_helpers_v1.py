@@ -73,7 +73,11 @@ LANGUAGE_NUANCES_V1: dict[str, dict[str, Any]] = {
 
 def parse_obo_terms_v1(obo_path: str | Path) -> dict[str, OboTermV1]:
     """Parse [Term] stanzas from an OBO 1.2 file into a keyed lookup map."""
-    text = Path(obo_path).read_text(encoding="utf-8")
+    return parse_obo_text_v1(Path(obo_path).read_text(encoding="utf-8"))
+
+
+def parse_obo_text_v1(text: str) -> dict[str, OboTermV1]:
+    """Parse the exact ontology text whose bytes were independently hashed."""
     terms: dict[str, OboTermV1] = {}
     in_term = False
     cur_id = ""

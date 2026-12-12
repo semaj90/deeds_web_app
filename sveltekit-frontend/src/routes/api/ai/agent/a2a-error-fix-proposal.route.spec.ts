@@ -8,13 +8,15 @@ const expire = vi.hoisted(() => vi.fn());
 const readTaskReceipt = vi.hoisted(() => vi.fn());
 const searchDocCorpus = vi.hoisted(() => vi.fn());
 const readVerifiedCanonicalDocChunks = vi.hoisted(() => vi.fn());
+const recommendDocs = vi.hoisted(() => vi.fn());
 
 vi.mock('$lib/server/ai/gemma4-agent.js', () => ({ runGemma4Agent }));
 vi.mock('$lib/server/redis.js', () => ({ getRedis: () => ({ incr, expire }) }));
 vi.mock('$lib/server/features/observability/index.js', () => ({ recordSearchQuery }));
 vi.mock('$lib/server/db/client.js', () => ({ pool: {} }));
-vi.mock('$lib/server/atlas/docs/doc-intelligence-read-model.js', () => ({ searchDocCorpus }));
+vi.mock('$lib/server/atlas/docs/doc-intelligence-read-model.js', () => ({ searchDocCorpus, findRepoRoot: () => '/repo' }));
 vi.mock('$lib/server/atlas/docs/external-doc-citation-readback-v1.js', () => ({ readVerifiedCanonicalDocChunksV1: readVerifiedCanonicalDocChunks }));
+vi.mock('$lib/server/atlas/docs/external-doc-dspy-v1.js', () => ({ recommendFromOfficialDocReadbackV1: recommendDocs }));
 vi.mock('$lib/server/atlas/openspec-board/task-receipt-view-v1.js', () => ({
   readOpenSpecTaskReceiptView: readTaskReceipt
 }));
@@ -258,7 +260,7 @@ describe('A2A agentic error-fix proposal skill', () => {
       message: { role: 'user', parts: [{ text: 'query admitted docs' }] },
       metadata: {
         skill: 'external-doc-admitted-context',
-        docQuery: { query: '$state runes', product: 'svelte', productVersion: '5.0', limit: 5,
+        docQuery: { query: '$state runes', product: 'svelte', productVersion: '5.0', limit: 5, recommend: true,
           taskRef: { logicalTaskKey: docTaskKey, taskRevision: docTaskRevision } }
       }
     }));
@@ -272,6 +274,25 @@ describe('A2A agentic error-fix proposal skill', () => {
       writesPerformed: false,
       mode: 'POSTGRES_FTS',
       citationReadbackStatus: 'VERIFIED',
+      candidateOrdinalMap: {
+        schema: 'atlas.external-doc-lexical-ordinal-map.v1',
+        universeKind: 'EXTERNAL_DOC_CHUNK',
+        rankingOwner: 'POSTGRES_FTS_ORDER_ONLY',
+        candidates: [{ candidateOrdinal: 0, chunkId: 'chunk-svelte-state-0' }],
+      },
+      candidateFeatureSnapshotStatus: 'MATERIALIZED',
+      candidateFeatureSnapshot: {
+        universeKind: 'EXTERNAL_DOC_CHUNK',
+        snapshot: {
+          featureRevision: 'external-doc-fts-rank-only-v1',
+          rows: [{
+            candidateOrdinal: 0,
+            retrievalRank: 1,
+            identity: { universeKind: 'EXTERNAL_DOC_CHUNK', chunkId: 'chunk-svelte-state-0' },
+            featureAvailability: { lexicalRank: true, lexicalScore: false, semanticScore: false },
+          }],
+        },
+      },
       contextManifest: {
         schema: 'atlas.context-manifest.v2',
         v1: {
@@ -289,6 +310,9 @@ describe('A2A agentic error-fix proposal skill', () => {
       sourceFileSha256: `sha256:${'e'.repeat(64)}`,
       workboardSnapshotSha256: `sha256:${'f'.repeat(64)}`,
     });
+    expect(recommendDocs).toHaveBeenCalledWith(expect.objectContaining({
+      candidateOrdinalMap: result.result.artifacts[0].parts[0].data.candidateOrdinalMap,
+    }));
     expect(result.result.artifacts[0].parts[0].data.citations[0]).toMatchObject({
       chunkId: 'chunk-svelte-state-0',
       url: 'https://svelte.dev/docs/svelte/$state',
@@ -420,7 +444,7 @@ describe('A2A agentic error-fix proposal skill', () => {
       id: 'a2a-blocked-doc',
       message: { role: 'user', parts: [{ text: 'test' }] },
       metadata: { skill: 'external-doc-admitted-context', docQuery: {
-        query: 'test', taskRef: { logicalTaskKey: docTaskKey, taskRevision: docTaskRevision },
+        query: 'test', recommend: true, taskRef: { logicalTaskKey: docTaskKey, taskRevision: docTaskRevision },
         candidateRefs: [{
           rank: 1, chunkId: 'stale', pageId: 'page-stale', title: 'Stale', sourceId: 'source-stale',
           url: 'https://example.com/stale', provider: 'example', product: 'example', productVersion: '1',
@@ -435,6 +459,8 @@ describe('A2A agentic error-fix proposal skill', () => {
       citationReadbackStatus: 'BLOCKED', contextManifest: null, citations: [],
     });
     expect(body.result.artifacts[0].parts[0].data.candidateSelection.status).toBe('DENSE_PROPOSAL_ONLY');
+    expect(body.result.artifacts[0].parts[0].data.recommendation).toMatchObject({ status: 'BLOCKED', reason: 'DOC14_CONTEXT_NOT_READY' });
+    expect(recommendDocs).not.toHaveBeenCalled();
     expect(searchDocCorpus).not.toHaveBeenCalled();
     expect(runGemma4Agent).not.toHaveBeenCalled();
   });

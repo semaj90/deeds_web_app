@@ -273,21 +273,33 @@ export function promoteCandidateFeatureRowV1(input: PromoteCandidateFeatureRowV1
     throw new Error('PAGERANK_SCORE_MISSING_FAIL_CLOSED');
   }
 
+  const requiredFeatureValues: Array<[string, number | null]> = [
+    ['semanticRelevance', candidate.semanticRelevance],
+    ['lexicalRelevance', candidate.lexicalRelevance],
+    ['astAffinity', candidate.astAffinity],
+    ['domainAffinity', candidate.domainAffinity],
+    ['executionUtility', candidate.executionUtility],
+  ];
+  const missingFeature = requiredFeatureValues.find(([, value]) => value === null || !Number.isFinite(value));
+  if (missingFeature) {
+    throw new Error(`CANDIDATE_FEATURE_REQUIRED_VALUE_MISSING:${missingFeature[0]}`);
+  }
+
   return buildFeatureRowV1({
     locator,
     featureRevision: candidate.featureRevision,
     graphRevision: candidate.graphRevision,
     semanticRevision: candidate.semanticRevision,
-    dense: candidate.semanticRelevance ?? 0,
-    sparse: candidate.lexicalRelevance ?? 0,
+    dense: candidate.semanticRelevance!,
+    sparse: candidate.lexicalRelevance!,
     rrf: input.rrf,
-    ast: candidate.astAffinity ?? 0,
+    ast: candidate.astAffinity!,
     pagerank,
     pprAffinity: candidate.personalizedPageRank,
-    domainAffinity: candidate.domainAffinity ?? 0,
+    domainAffinity: candidate.domainAffinity!,
     freshness: input.freshness,
     crossEncoder: candidate.crossEncoderAvailable ? candidate.crossEncoderCalibratedScore : null,
-    executionUtility: candidate.executionUtility ?? 0,
+    executionUtility: candidate.executionUtility!,
     evidenceRefs: [...new Set([
       ...candidate.evidenceRefs,
       ...astEvidenceRefs,

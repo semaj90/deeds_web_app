@@ -132,6 +132,7 @@ if ($Action -eq 'admit-gpu') {
     if (-not $admissionState.admissible) {
       throw "REFUSED_GPU_ADMISSION: state=$($admissionState.state) reason=$($admissionState.reason)"
     }
+    Assert-Eg2GpuLeaseAdmissionStateV1 -Owner $Owner -AdmissionState $admissionState.state
     $eg2Listener = Get-NetTCPConnection -LocalPort 18094 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($eg2Listener) { throw "REFUSED_GPU_CONFLICT: EG2 worker already listens on :18094 (pid $($eg2Listener.OwningProcess)); reconcile it before issuing a lease." }
     $gpuIdentity = (& nvidia-smi --query-gpu=uuid --format=csv,noheader 2>$null | Select-Object -First 1)
@@ -203,7 +204,7 @@ if ($Action -eq 'release') {
     throw 'REFUSED_GPU_LIFECYCLE_BUSY: Another release/restore lifecycle operation holds the lease.'
   }
   try {
-    if ($activeLease -and $activeLease.status -ne 'RESTORED') {
+    if ($activeLease -and $activeLease.status -notin @('RESTORED', 'LEASE_RELEASED')) {
       throw "REFUSED_GPU_LEASE_HELD: Lease state exists at $LeasePath (status=$($activeLease.status)); inspect and restore through the reviewed workflow."
     }
     if (-not $listenPid) {

@@ -37,6 +37,13 @@ LABEL_ENCODER_PATH = MODEL_DIR / 'label-encoder-lanes.pkl'
 METRICS_PATH = MODEL_DIR / 'xgboost-metrics.json'
 ONNX_PATH = MODEL_DIR / 'xgboost-lane-classifier.onnx'
 
+FEATURE_COLUMNS = (
+    'pagerank', 'som_row', 'som_col', 'community_id', 'days_old',
+    'has_content_vec', 'has_summary_vec', 'has_keyword_vec',
+    'graph_degree', 'bm25_score',
+)
+LABEL_COLUMN = 'best_retrieval_lane'
+
 def ensure_dirs():
     """Create output directories"""
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -47,22 +54,44 @@ def load_data():
     df = pd.read_csv(CSV_PATH)
     print(f"   Loaded {len(df)} rows, {len(df.columns)} columns\n")
 
-    # Features: numeric signals (fill NaN with 0)
-    feature_cols = [
-        'pagerank', 'som_row', 'som_col', 'community_id', 'days_old',
-        'has_content_vec', 'has_summary_vec', 'has_keyword_vec',
-        'graph_degree', 'bm25_score'
-    ]
-
-    X = df[feature_cols].fillna(0).astype('float32')
-
-    # Target: best_retrieval_lane
-    y = df['best_retrieval_lane']
+    X, y = prepare_training_frame(df)
 
     print(f"  Feature matrix: {X.shape}")
     print(f"  Target distribution:\n{y.value_counts()}\n")
 
     return X, y, df
+
+
+def prepare_training_frame(df):
+    """Return complete finite features and reviewed lane labels; never impute missing cells."""
+    required = [*FEATURE_COLUMNS, LABEL_COLUMN]
+    missing_columns = [name for name in required if name not in df.columns]
+    if missing_columns:
+        raise ValueError(f"XGB_CLASSIFIER_COLUMNS_MISSING:{','.join(missing_columns)}")
+    if df.empty:
+        raise ValueError("XGB_CLASSIFIER_NO_ROWS")
+
+    raw_features = df.loc[:, FEATURE_COLUMNS]
+    numeric_features = raw_features.apply(pd.to_numeric, errors='coerce')
+    missing_features = numeric_features.isna()
+    if missing_features.any().any():
+        cells = [
+            f"row={row_index},feature={feature}"
+            for (row_index, feature), is_missing in missing_features.stack().items()
+            if bool(is_missing)
+        ][:8]
+        raise ValueError(f"XGB_CLASSIFIER_FEATURE_MISSING:{'|'.join(cells)}")
+    feature_values = numeric_features.to_numpy(dtype=np.float64)
+    if not np.isfinite(feature_values).all():
+        raise ValueError("XGB_CLASSIFIER_FEATURE_NONFINITE")
+
+    labels = df[LABEL_COLUMN]
+    missing_labels = labels.isna() | labels.astype('string').str.strip().eq('')
+    if missing_labels.any():
+        rows = ','.join(str(index) for index in labels.index[missing_labels][:8])
+        raise ValueError(f"XGB_CLASSIFIER_LABEL_MISSING:rows={rows}")
+
+    return numeric_features.astype('float32'), labels.astype(str)
 
 def encode_labels(y, encoder=None):
     """Encode lane names to integers"""

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { buildExternalDocContextManifestV1 } from './external-doc-context-manifest-v1.js';
+import type { ExternalDocCandidateOrdinalMapV1, ExternalDocLexicalOrdinalMapV1 } from './external-doc-context-manifest-v1.js';
 import type { ExternalDocCitationReadbackV1 } from './external-doc-citation-readback-v1.js';
 import type { ContextManifestTaskBindingV1Schema } from '../graph/context-manifest-v2.js';
 
@@ -30,6 +31,7 @@ export async function recommendFromOfficialDocReadbackV1(input: {
   requestId: string;
   query: string;
   readback: ExternalDocCitationReadbackV1;
+  candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
   taskBinding?: DocumentationTaskBindingV1;
   python: string | undefined;
   llamaUrl: string | undefined;

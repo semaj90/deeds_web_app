@@ -276,7 +276,11 @@ def test_colab_reviewed_examples_gate_blocks_violations_and_exports_when_pass(tm
     # Synthetic structure test with explicit reduced floors (min_rows=6, min_per_class=3) to test gate mechanics.
     valid_rows = [
         {"id": f"ex-{i}", "instruction": "Grade candidate.", "input": f"query-{i}", "output": "grade_0_irrelevant" if i % 2 == 0 else "grade_3_exact_evidence",
-         "split": "train" if i < 4 else ("val" if i == 4 else "test"), "group": f"grp-{i}", "reviewer": "reviewer:human-1"}
+         "split": "train" if i < 4 else ("val" if i == 4 else "test"), "group": f"grp-{i}", "reviewer": "reviewer:human-1",
+         "schema": "atlas.colab-reviewed-example.v1", "candidate_packet_key": f"packet-{i:08d}",
+         "source_ref": f"src/review-{i}.ts", "source_revision": f"sha256:{i + 1:064x}",
+         "workspace_revision": f"sha256:{i + 1:064x}", "grade": 0 if i % 2 == 0 else 3,
+         "reviewer_kind": "HUMAN"}
         for i in range(6)
     ]
     # Ensure default 200-row floor fails closed and writes nothing.
@@ -310,3 +314,17 @@ def test_colab_reviewed_examples_gate_blocks_violations_and_exports_when_pass(tm
     assert out_ok.is_file()
     lines = out_ok.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 6
+
+    missing_lineage = [dict(r) for r in valid_rows]
+    missing_lineage[0].pop("source_revision")
+    missing_lineage[1]["reviewer_kind"] = "MODEL"
+    blocked_lineage = validate_colab_reviewed_examples_v1(missing_lineage, min_rows=6, min_per_class=3)
+    assert blocked_lineage["status"] == "BLOCKED"
+    assert "source_revision".upper() + "_MUST_BE_SHA256" in blocked_lineage["reasons"]
+    assert blocked_lineage["reasons"].get("HUMAN_REVIEWER_REQUIRED") == 1
+
+    revision_leak = [dict(r) for r in valid_rows]
+    revision_leak[4]["source_revision"] = revision_leak[0]["source_revision"]
+    revision_gate = validate_colab_reviewed_examples_v1(revision_leak, min_rows=6, min_per_class=3)
+    assert revision_gate["status"] == "BLOCKED"
+    assert revision_gate["reasons"].get("SOURCE_REVISION_ACROSS_SPLITS") == 1

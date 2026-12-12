@@ -62,9 +62,10 @@ try {
       for (const [idx, [question, hint]] of questions.entries()) {
         const candidates = new Map<string, { ranks: Record<string, number>; citation: unknown; relevanceGrade: null; citationSupported: null }>();
         const lanes: Record<string, unknown> = {};
-        for (const [lane, q] of [['questionFts', question], ['reviewHintFts', hint]]) {
+        for (const [lane, q] of [['questionFts', question], ['reviewHintFts', hint], ['questionAnyTermFtsReviewOnly', question]]) {
           const result = await searchDocCorpus({
             pool: client, root, q, limit: 5, product, canonicalOfficialOnly: true,
+            ...(lane === 'questionAnyTermFtsReviewOnly' ? { ftsQueryMode: 'ANY_TERM_REVIEW_ONLY' as const } : {}),
           });
           if (result.postgresNote) throw new Error('DOC14_POSTGRES_SEARCH_UNAVAILABLE');
           if (!result.hits.length) {
@@ -98,6 +99,7 @@ try {
       schema: 'atlas.doc14-official-doc-review-pool.v1',
       reviewStatus: 'PENDING_HUMAN_REVIEW',
       retrievalPolicyRevision: 'postgres-official-fts-v1',
+      challengerPolicyRevision: 'postgres-english-any-term-fts-review-only-v1',
       splitUnit: 'product',
       reviewHintUse: 'CANDIDATE_DISCOVERY_ONLY',
       unrunLanes: ['dense', 'graph'],

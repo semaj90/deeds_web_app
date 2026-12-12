@@ -42,6 +42,12 @@ describe('parent atlas runtime profile', () => {
 		expect(manifest.features.graphify_startup.state).toBe('required');
 	});
 
+	it('fails closed when an explicit runtime profile is unknown', () => {
+		expect(() => resolveParentAtlasRuntimeProfile({
+			PARENT_ATLAS_RUNTIME_PROFILE: 'workstation-ish',
+		})).toThrow('UNKNOWN_PARENT_ATLAS_RUNTIME_PROFILE');
+	});
+
 	it('routes fixture runs into the ci_fixture profile', () => {
 		const manifest = getParentAtlasRuntimeProfileManifest({
 			NODE_ENV: 'test',

@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
-import { candidateFeatureSnapshotV1Schema } from '../features/candidate-feature-snapshot-v1.js';
+import {
+  candidateFeatureSnapshotIntegrityErrorV1,
+  candidateFeatureSnapshotOrdinalMapBindingErrorV1,
+  candidateFeatureSnapshotV1Schema,
+} from '../features/candidate-feature-snapshot-v1.js';
 import { CANDIDATE_SCALAR_FEATURES } from '../features/candidate-feature-columnar-v1.js';
 
 export const XGBOOST_FEATURE_PROJECTION_V2_SCHEMA =
@@ -84,6 +88,7 @@ function checksumPayload(manifest: XgboostFeatureProjectionV2): unknown {
 export function materializeXgboostFeatureProjectionV2(input: {
   manifest: unknown;
   snapshot: unknown;
+  ordinalMap: unknown;
 }): XgboostFeatureProjectionV2Result {
   const parsedManifest = xgboostFeatureProjectionV2Schema.safeParse(input.manifest);
   if (!parsedManifest.success) return { status: 'REJECTED', reason: 'PROJECTION_MANIFEST_INVALID' };
@@ -108,6 +113,13 @@ export function materializeXgboostFeatureProjectionV2(input: {
   const parsedSnapshot = candidateFeatureSnapshotV1Schema.safeParse(input.snapshot);
   if (!parsedSnapshot.success) return { status: 'REJECTED', reason: 'CANDIDATE_SNAPSHOT_INVALID' };
   const snapshot = parsedSnapshot.data;
+  const integrityError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
+  if (integrityError) return { status: 'REJECTED', reason: integrityError };
+  const ordinalMapError = candidateFeatureSnapshotOrdinalMapBindingErrorV1({
+    snapshot,
+    ordinalMap: input.ordinalMap,
+  });
+  if (ordinalMapError) return { status: 'REJECTED', reason: `ORDINAL_MAP_BINDING_FAILED:${ordinalMapError}` };
   if (snapshot.featureRevision !== manifest.sourceFeatureRevision) {
     return { status: 'REJECTED', reason: 'SOURCE_FEATURE_REVISION_MISMATCH' };
   }

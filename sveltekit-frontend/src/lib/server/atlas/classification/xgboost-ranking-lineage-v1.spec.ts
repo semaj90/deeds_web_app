@@ -187,6 +187,7 @@ describe('XGBoost ranking lineage preparation', () => {
   it('rejects a snapshot row without an explicit source reference', () => {
     const unbound = snapshot() as any;
     unbound.rows[0].sourceRef = null;
+    unbound.snapshotChecksum = candidateFeatureSnapshotChecksum({ candidateSnapshotRevision: unbound.candidateSnapshotRevision, ordinalMapChecksum: unbound.ordinalMapChecksum, workspaceRevision: unbound.workspaceRevision, featureRevision: unbound.featureRevision, rows: unbound.rows });
     expect(() => buildXgboostRankingCandidatesFromFeatureSnapshotV1({
       snapshot: unbound,
       queryId: 'query:1',
@@ -204,11 +205,30 @@ describe('XGBoost ranking lineage preparation', () => {
     })).toThrow('XGBOOST_RANKING_SOURCE_REF_REQUIRED');
   });
 
+  it('rejects changed snapshot values before preparing labeled rows', () => {
+    const altered = snapshot();
+    altered.rows[0]!.semanticRelevance = 0.2;
+    expect(() => buildXgboostRankingCandidatesFromFeatureSnapshotV1({
+      snapshot: altered, queryId: 'query:1', representationRevision: 'semantic:1',
+      modelRevision: 'model:1', labelsByCanonicalId: {},
+    })).toThrow('SNAPSHOT_CHECKSUM_MISMATCH');
+  });
+
   it('sorts queries and candidate ordinals independently of input order', () => {
     const groups = groupXgboostRankingCandidatesV1([row('q2', 1), row('q1', 2), row('q1', 1)]);
     expect(groups.map((group) => [group.qid, group.queryId, group.candidates.map((candidate) => candidate.candidateOrdinal)])).toEqual([
       [0, 'q1', [1, 2]], [1, 'q2', [1]],
     ]);
+  });
+
+  it('groups different source revisions and judgment checksums while rejecting conflicts', () => {
+    const first = row('q1', 0);
+    const second = { ...row('q1', 1), sourceRef: 'src/other.ts', sourceRevision: 'source:other', labelEvidenceChecksum: 'c'.repeat(64) };
+    expect(groupXgboostRankingCandidatesV1([second, first])[0]?.candidates).toHaveLength(2);
+    expect(() => groupXgboostRankingCandidatesV1([first, { ...second, sourceRef: first.sourceRef }]))
+      .toThrow('XGBOOST_RANKING_SOURCE_REVISION_CONFLICT');
+    expect(() => groupXgboostRankingCandidatesV1([first, { ...second, canonicalId: first.canonicalId }]))
+      .toThrow('XGBOOST_RANKING_DUPLICATE_CANDIDATE');
   });
 
   it('rejects mixed feature lineage inside one query group', () => {

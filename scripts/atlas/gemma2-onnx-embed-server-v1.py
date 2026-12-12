@@ -1,13 +1,15 @@
 """EmbeddingGemma2 ONNX embedding server (EXPERIMENT challenger, port 8094).
 
-Ownership: EXPERIMENT. Not the canonical semantic_768 owner (that is
-embeddinggemma:latest via Ollama). Returns vectors only; never writes to
-PostgreSQL, Qdrant, Redis or Neo4j. Callers apply their own recipe/prefix.
+Ownership: EG2 ONNX inference worker. PostgreSQL remains the canonical vector
+and identity owner. This worker returns vectors only; it never writes to
+PostgreSQL, Qdrant, Redis or Neo4j. The batch writer supplies its registered
+document recipe; /api/embed requires an explicit registered query task.
 
 Endpoints:
   GET  /health  -> model, providers, dims, limits
   POST /tokenize -> token counts before truncation
   POST /embed   -> {"texts": [...], "dims": [768]} -> vectors per requested dim
+  POST /api/embed -> bounded Ollama-shaped request, pinned to google/embeddinggemma-2
 
 Optional multimodal RTX mode (`GEMMA2_MULTIMODAL_TRT_RTX_ENABLED=1`) loads the
 existing Q8 text, vision, and audio graphs through NVIDIA's Python-wheel EP and
@@ -18,6 +20,13 @@ multimodal flag.
 
 Set ORT_PROFILE_PREFIX to capture optional ONNX Runtime profiles. Profiles
 are finalized on graceful shutdown. Use one worker for request attribution.
+
+RTX concurrency: the governed launcher fixes ORT_WORKERS=1. FastAPI can accept
+overlapping synchronous requests, but ONNX runs acquire that single session
+from a bounded pool and queue up to SESSION_ACQUIRE_TIMEOUT_SEC. Prefer bounded
+microbatches (the launcher defaults to batch size 4) over multiple RTX sessions.
+The CPU :8094 service is an independent Q8 challenger, never an implicit
+fallback or a second canonical writer.
 """
 from __future__ import annotations
 
@@ -248,6 +257,7 @@ def _hash_artifacts() -> dict:
         model_root=MODEL_DIR,
         model_file=MODEL_FILE,
         tokenizer_file=TOKENIZER_FILE,
+        worker_source_file=Path(__file__),
         engine_files=MODEL_FILE.parent.glob("*.engine"),
     )
 
@@ -521,6 +531,7 @@ class EmbedRequest(BaseModel):
     dims: List[int] = Field(default_factory=lambda: [NATIVE_DIM])
     reject_over_context: bool | None = None
     expected_artifact_manifest_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    expected_worker_source_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     expected_instance_id: str | None = Field(default=None, min_length=1, max_length=128)
 
     @field_validator("texts")
@@ -542,6 +553,41 @@ class EmbedRequest(BaseModel):
             raise ValueError(f"dims must be a non-empty subset of {ALLOWED_DIMS}")
         return v
 
+
+class OllamaEmbedOptions(BaseModel):
+    """Small, explicit compatibility surface; these are EG2 recipes, not Ollama aliases."""
+    model_config = ConfigDict(extra="forbid")
+    task: Literal["retrieval_query", "code_retrieval_query"]
+
+
+class OllamaEmbedCompatRequest(BaseModel):
+    """Ollama /api/embed-shaped request pinned to the canonical EG2 model family."""
+    model_config = ConfigDict(extra="forbid")
+    model: Literal["google/embeddinggemma-2"]
+    input: str | List[str]
+    dimensions: int = NATIVE_DIM
+    truncate: bool = True
+    options: OllamaEmbedOptions
+
+    @field_validator("input")
+    @classmethod
+    def _validate_input(cls, value: str | List[str]) -> str | List[str]:
+        texts = [value] if isinstance(value, str) else value
+        if not texts or len(texts) > MAX_BATCH:
+            raise ValueError(f"input batch must contain 1..{MAX_BATCH} texts")
+        for text in texts:
+            if not text.strip():
+                raise ValueError("empty text not allowed")
+            if len(text) > MAX_CHARS:
+                raise ValueError(f"text exceeds {MAX_CHARS} chars")
+        return value
+
+    @field_validator("dimensions")
+    @classmethod
+    def _validate_dimensions(cls, value: int) -> int:
+        if value not in ALLOWED_DIMS:
+            raise ValueError(f"dimensions must be one of {ALLOWED_DIMS}")
+        return value
 
 class TokenizeRequest(BaseModel):
     texts: List[str] = Field(min_length=1)
@@ -694,6 +740,7 @@ def health() -> dict:
         "gpu_worker_instance_id": lease_binding.get("workerInstanceId") if lease_binding else None,
         "artifacts": _artifacts,
         "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
+        "worker_source_sha256": _artifacts.get("worker_source_sha256") if _artifacts else None,
         "trt_rtx_target": TRT_RTX_TARGET_VERSION,
         "trt_rtx_installed_version": ep_pkg_version,
         "ep_package_version": ep_pkg_version,
@@ -873,6 +920,7 @@ def tokenize(req: TokenizeRequest) -> dict:
         "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
         "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
         "artifact_manifest_sha256": _artifacts.get("manifest_sha256") if _artifacts else None,
+        "worker_source_sha256": _artifacts.get("worker_source_sha256") if _artifacts else None,
         "tokenizer_sha256": _artifacts.get("tokenizer_sha256") if _artifacts else None,
         "count": len(req.texts),
         "max_tokens": MAX_TOKENS,
@@ -882,8 +930,7 @@ def tokenize(req: TokenizeRequest) -> dict:
     }
 
 
-@app.post("/embed", response_model=None)
-def embed(req: EmbedRequest, request: Request) -> dict | Response:
+def _embed_impl(req: EmbedRequest, request: Request, *, force_json: bool = False) -> dict | Response:
     try:
         lease_binding = validate_gpu_lease_binding_v1()
     except ValueError as exc:
@@ -891,8 +938,11 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
     if _tokenizer is None or _load_error is not None:
         raise HTTPException(status_code=503, detail=_load_error or "model not loaded")
     artifact_digest = _artifacts.get("manifest_sha256") if _artifacts else None
+    worker_source_digest = _artifacts.get("worker_source_sha256") if _artifacts else None
     if req.expected_artifact_manifest_sha256 is not None and req.expected_artifact_manifest_sha256 != artifact_digest:
         raise HTTPException(status_code=409, detail="EG2_WORKER_ARTIFACT_MANIFEST_MISMATCH")
+    if req.expected_worker_source_sha256 is not None and req.expected_worker_source_sha256 != worker_source_digest:
+        raise HTTPException(status_code=409, detail="EG2_WORKER_SOURCE_MISMATCH")
     if req.expected_instance_id is not None and req.expected_instance_id != INSTANCE_ID:
         raise HTTPException(status_code=409, detail="EG2_WORKER_INSTANCE_MISMATCH")
     if req.reject_over_context is True and _count_tokenizer is None:
@@ -954,6 +1004,7 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
         "gpu_lease_generation": lease_binding.get("generation") if lease_binding else None,
         "gpu_identity": lease_binding.get("gpuIdentity") if lease_binding else None,
         "artifact_manifest_sha256": artifact_digest,
+        "worker_source_sha256": worker_source_digest,
         "tokenizer_sha256": _artifacts.get("tokenizer_sha256") if _artifacts else None,
         "input_sha256": [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in req.texts],
         "count": len(req.texts),
@@ -970,7 +1021,7 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
         item.split(";", 1)[0].strip().lower() == "application/vnd.atlas.arpc"
         for item in request.headers.get("accept", "").split(",")
     )
-    if accepts_arpc:
+    if accepts_arpc and not force_json:
         binary_embeddings: dict[str, dict[str, object]] = {}
         for dimension, values in sliced.items():
             tensor = np.ascontiguousarray(values, dtype=np.dtype("<f4"))
@@ -1002,6 +1053,57 @@ def embed(req: EmbedRequest, request: Request) -> dict | Response:
     return {
         **response_metadata,
         "embeddings": {k: v.tolist() for k, v in sliced.items()},
+    }
+
+
+@app.post("/embed", response_model=None)
+def embed(req: EmbedRequest, request: Request) -> dict | Response:
+    return _embed_impl(req, request)
+
+
+@app.post("/api/embed", response_model=None)
+def ollama_compatible_embed(req: OllamaEmbedCompatRequest, request: Request) -> dict:
+    """Ollama /api/embed-shaped adapter. EG2 task recipe and model are mandatory and explicit."""
+    original_texts = [req.input] if isinstance(req.input, str) else req.input
+    task_prefix = {
+        "retrieval_query": "task: search result | query: ",
+        "code_retrieval_query": "task: code retrieval | query: ",
+    }[req.options.task]
+    formatted_texts = [f"{task_prefix}{text.strip()}" for text in original_texts]
+    started = time.perf_counter()
+    result = _embed_impl(
+        EmbedRequest(
+            texts=formatted_texts,
+            dims=[req.dimensions],
+            reject_over_context=not req.truncate,
+        ),
+        request,
+        force_json=True,
+    )
+    if isinstance(result, Response):
+        raise HTTPException(status_code=500, detail="EG2_COMPAT_JSON_RESPONSE_REQUIRED")
+    duration_ns = int((time.perf_counter() - started) * 1_000_000_000)
+    return {
+        "model": req.model,
+        "embeddings": result["embeddings"][str(req.dimensions)],
+        "total_duration": duration_ns,
+        "prompt_eval_count": sum(result.get("token_counts") or []),
+        "atlas": {
+            "schema": "atlas.eg2-ollama-embed-compat.v1",
+            "task": req.options.task,
+            "prompt_revision": "embeddinggemma.task-prompts.google-v1",
+            "worker_model_id": result["model_id"],
+            "worker_instance_id": result["instance_id"],
+            "artifact_manifest_sha256": result["artifact_manifest_sha256"],
+            "tokenizer_sha256": result["tokenizer_sha256"],
+            "input_sha256": [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in original_texts],
+            "formatted_input_sha256": result["input_sha256"],
+            "dimension": req.dimensions,
+            "execution_providers": result["execution_providers"],
+            "gpu_lease_id": result["gpu_lease_id"],
+            "gpu_lease_generation": result["gpu_lease_generation"],
+            "gpu_identity": result["gpu_identity"],
+        },
     }
 
 

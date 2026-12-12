@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
 /**
- * Autoencoder Dataset Readiness + QLoRA Adapter Training Export
+ * Review-only EG2 Candidate Inventory for Autoencoder / QLoRA Readiness
  *
- * Prepares canonical packets for AE training pipeline (768→256→128→64)
- * and exports QLoRA adapter dataset with:
- *   - Input embeddings (768-dim from EmbeddingGemma)
+ * Inspects candidate packet/chunk records for later review. Exports are explicitly
+ * training-ineligible until source admission, labels, and leakage-safe splits are proven.
+ * Candidate fields include:
+ *   - Input embeddings (768-dim from the pinned EG2 representation)
  *   - Domain/ontology labels (from domain_class + feature_id)
  *   - Topology coordinates (from SOM + KMeans + PageRank)
  *   - Canonical feature vectors (from ast_symbols + lexical_features + entities)
@@ -38,6 +39,7 @@ config({ path: resolve('.', '.env') });
 const env = loadRepoEnv(process.env);
 const POSTGRES_URL = resolveDatabaseUrl(env);
 const pgPool = new pg.Pool({ connectionString: POSTGRES_URL });
+const EG2_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
 const ANALYZE = process.argv.includes('--analyze');
 const PREPARE = process.argv.includes('--prepare');
@@ -119,17 +121,25 @@ async function analyzeDataset() {
   }
   stats.featuresEligible = { total: eligibleTotal, has_ast: eligibleHasAst };
 
-  // Check embedding coverage. `content_embedding` (halfvec(768), 55,169/55,853 populated) is the
-  // canonical embeddinggemma column per CLAUDE.md's Embedding Dimensions Policy -- this used to
-  // query the legacy, near-empty `content_embedding_768` column (1,386 rows), producing a false
-  // "2.5% coverage" reading. Fixed 2026-09-13.
+  // Count the target EG2 recipe only. Historical packet/chunk embedding columns belong to
+  // separate lanes and must not be labeled as EG2 training inputs.
   const embeddingRes = await pgPool.query(`
     SELECT
-      COUNT(*) as total,
-      COUNT(CASE WHEN content_embedding IS NOT NULL THEN 1 END) as has_embedding,
-      COUNT(CASE WHEN LENGTH(summary) > 10 THEN 1 END) as has_summary
-    FROM codebase_chunk_index
-  `);
+      COUNT(c.id)::bigint AS total,
+      COUNT(DISTINCT e.source_id)::bigint AS has_embedding,
+      COUNT(DISTINCT e.source_id) FILTER (
+        WHERE c.source_ref IS NOT NULL AND c.source_ref <> ''
+          AND c.source_revision ~ '^sha256:[a-f0-9]{64}$'
+          AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+          AND e.model_revision IS NOT NULL AND btrim(e.model_revision) <> ''
+          AND e.input_sha256 ~ '^[a-f0-9]{64}$'
+          AND e.input_truncated IS FALSE
+      )::bigint AS lineage_shaped_rows,
+      COUNT(DISTINCT e.model_revision)::bigint AS model_revision_count
+    FROM codebase_chunk_index c
+    LEFT JOIN codebase_chunk_eg2_embeddings e
+      ON e.source_id = c.id AND e.representation_id = $1
+  `, [EG2_REPRESENTATION_ID]);
   stats.embeddings = embeddingRes.rows[0];
 
   console.log('Identity Coverage:');
@@ -168,7 +178,7 @@ async function analyzeDataset() {
   });
   console.log();
 
-  console.log('Recommendation for training dataset:\n');
+  console.log('Review-only data coverage (not training readiness):\n');
   const featureCoverage = stats.features.has_ast || 0;
   const topologyCoverage = stats.topology.has_som || 0;
   const embeddingCoverage = stats.embeddings.has_embedding || 0;
@@ -176,11 +186,12 @@ async function analyzeDataset() {
     ? ((stats.featuresEligible.has_ast / stats.featuresEligible.total) * 100).toFixed(1)
     : '0.0';
 
-  console.log(`✅ Ready for AE training if:
+  console.log(`Training remains blocked until source authority and reviewed labels are admitted.
   - Feature coverage ≥ 80% (raw, all packets: ${((featureCoverage / stats.features.total) * 100).toFixed(1)}%)
   - Feature coverage ≥ 80% (eligible packets only -- ${stats.featuresEligible.total}/${stats.features.total} carry a defined symbol concept: ${eligibleCoveragePct}%)
   - Topology coverage ≥ 50% (current: ${((topologyCoverage / stats.topology.total) * 100).toFixed(1)}%)
-  - Embedding coverage ≥ 70% (current: ${((embeddingCoverage / stats.embeddings.total) * 100).toFixed(1)}%)
+  - EG2 embedding coverage ≥ 70% (current: ${((embeddingCoverage / stats.embeddings.total) * 100).toFixed(1)}%)
+  - Revision/digest-shaped EG2 rows: ${stats.embeddings.lineage_shaped_rows}
 `);
 
   return stats;
@@ -188,8 +199,6 @@ async function analyzeDataset() {
 
 async function prepareDataset() {
   console.log('💾 Step 1: Fetch training vectors\n');
-
-  mkdirSync(DESTINATION, { recursive: true });
 
   const query = `
     SELECT
@@ -202,21 +211,52 @@ async function prepareDataset() {
       ap.som_col,
       ap.page_rank_score,
       ap.community_id,
-      cci.content_embedding,
+      c.id::text AS source_id,
+      c.chunk_id AS canonical_chunk_id,
+      c.source_ref,
+      c.source_revision,
+      c.workspace_revision,
+      e.representation_id,
+      e.model_revision,
+      e.input_sha256,
+      e.input_truncated,
+      e.embedding AS eg2_embedding,
       apf.ast_symbols,
       apf.lexical_features,
       apf.entities,
       apf.used_concepts
     FROM atlas_packets ap
-    LEFT JOIN codebase_chunk_index cci ON ap.source_ref = cci.source_ref
+    JOIN atlas_packet_chunk_lineage l
+      ON l.packet_key = ap.packet_key
+      AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
+      AND l.revision_status = 'PROVEN'
+    JOIN codebase_chunk_index c
+      ON c.id = l.chunk_row_id
+      AND c.chunk_id = l.canonical_chunk_id
+      AND c.source_ref = l.source_ref
+      AND c.source_revision = l.source_revision
+    JOIN codebase_chunk_eg2_embeddings e
+      ON e.source_id = c.id
+      AND e.representation_id = $2
     LEFT JOIN atlas_packet_features apf ON ap.packet_key = apf.packet_key
-    WHERE cci.content_embedding IS NOT NULL
-    ORDER BY ap.packet_key
+    WHERE c.source_revision ~ '^sha256:[a-f0-9]{64}$'
+      AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+      AND e.model_revision IS NOT NULL AND btrim(e.model_revision) <> ''
+      AND e.input_sha256 ~ '^[a-f0-9]{64}$'
+      AND e.input_truncated IS FALSE
+    ORDER BY ap.packet_key, c.id
     LIMIT $1
   `;
 
-  const result = await pgPool.query(query, [LIMIT]);
+  const result = await pgPool.query(query, [LIMIT, EG2_REPRESENTATION_ID]);
   const rows = result.rows;
+
+  const sourceIds = rows.map(row => row.source_id);
+  if (new Set(sourceIds).size !== sourceIds.length) {
+    throw new Error('DUPLICATE_EG2_CHUNK_ACROSS_PACKET_LINEAGE_REVIEW_REQUIRED');
+  }
+
+  mkdirSync(DESTINATION, { recursive: true });
 
   console.log(`Fetched ${rows.length} training samples\n`);
 
@@ -227,10 +267,10 @@ async function prepareDataset() {
 
   for (const row of rows) {
     // PostgreSQL vector values may arrive as an array or bracketed text.
-    const embedding = Array.isArray(row.content_embedding)
-      ? row.content_embedding.map(Number)
-      : typeof row.content_embedding === 'string'
-        ? row.content_embedding.replace(/^\[/, '').replace(/\]$/, '').split(',').map(Number)
+    const embedding = Array.isArray(row.eg2_embedding)
+      ? row.eg2_embedding.map(Number)
+      : typeof row.eg2_embedding === 'string'
+        ? row.eg2_embedding.replace(/^\[/, '').replace(/\]$/, '').split(',').map(Number)
         : null;
 
     if (!embedding || embedding.length !== 768 || embedding.some(value => !Number.isFinite(value))) {
@@ -242,13 +282,22 @@ async function prepareDataset() {
       // Identity (not training features, but for tracking)
       packet_key: row.packet_key,
       feature_id: row.feature_id,
+      source_id: row.source_id,
+      canonical_chunk_id: row.canonical_chunk_id,
+      source_ref: row.source_ref,
+      source_revision: row.source_revision,
+      workspace_revision: row.workspace_revision,
+      representation_id: row.representation_id,
+      model_revision: row.model_revision,
+      input_sha256: row.input_sha256,
+      input_truncated: row.input_truncated,
 
-      // Labels (target outputs for supervised AE)
+      // Packet annotations are unreviewed proposals, not accepted supervised labels.
       domain_class: row.domain_class,
       canonical_concepts: row.concept_ids || [],
       used_concepts: row.used_concepts || [],
 
-      // Input: canonical 768-dim EmbeddingGemma representation
+      // Input: exact-lineage EG2 768D representation
       embedding_768: embedding,
       embedding_dim: 768,
 
@@ -271,6 +320,8 @@ async function prepareDataset() {
       has_topology: (row.som_row !== null && row.som_col !== null),
       has_features: !!(row.ast_symbols || row.lexical_features || row.entities),
       valid: true,
+      review_status: 'REVIEW_REQUIRED',
+      training_eligible: false,
     };
 
     const line = JSON.stringify(trainingRecord);
@@ -288,6 +339,10 @@ async function prepareDataset() {
     format: FORMAT,
     total_records: serialized,
     embedding_dim: 768,
+    representation_id: EG2_REPRESENTATION_ID,
+    training_eligible: false,
+    review_status: 'REVIEW_REQUIRED',
+    source_authority: 'NOT_VERIFIED',
     schema: {
       packet_key: 'string (identity, not feature)',
       feature_id: 'string (grouping, not feature)',
@@ -308,16 +363,18 @@ async function prepareDataset() {
       },
       has_topology: 'boolean',
       has_features: 'boolean',
-      valid: 'boolean (always true)',
+      valid: 'boolean (embedding shape check only)',
+      training_eligible: 'false (review-only candidate inventory)',
+      review_status: 'REVIEW_REQUIRED',
     },
     usage: {
-      autoencoder_training: 'Input: embedding_768 → Target: compressed latent vectors',
+      autoencoder_training: 'Candidate input only; requires separate source admission and training eligibility',
       supervised_labels: 'domain_class, canonical_concepts, used_concepts',
       auxiliary_loss: 'topology coordinates (optional for regularization)',
       filtering: 'Select has_topology=true for cleaner training',
     },
     NOT_for_training: [
-      'packet_key (use feature_id for grouping)',
+      'packet_key and feature_id are identity/context only; do not use as a source-family split substitute',
       'qdrant_point_id (retrieval bridge only)',
       'mmap offsets (runtime cache)',
     ],
@@ -326,7 +383,7 @@ async function prepareDataset() {
   writeFileSync(metadataFile, JSON.stringify(metadata, null, 2));
   console.log(`✅ Metadata: ${metadataFile}\n`);
 
-  console.log('✅ QLoRA dataset ready for AE training pipeline!');
+  console.log('⚠️ Review-only EG2 candidate inventory written; training_eligible=false.');
 }
 
 async function main() {

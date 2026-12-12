@@ -42,7 +42,7 @@ interface CrossEncoderInputCandidate {
   retrievalScore: number;
 }
 
-const CANONICAL_RERANK_SCHEMA_VERSION = 1;
+const CANONICAL_RERANK_SCHEMA_VERSION = 2;
 const DEFAULT_RENDERER_VERSION = 'canonical-envelope-v1';
 const DEFAULT_MAX_LENGTH = 4096;
 const DEFAULT_CACHE_TTL_SECONDS = 300;
@@ -142,9 +142,15 @@ interface LearnedRerankerResult {
  * actually served (active) or only recorded for offline evaluation (shadow).
  */
 async function computeLearnedRerankerOrder(
-  query: string,
   candidates: RerankCandidate[],
+  scoreRows: ReadonlyArray<Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>>,
 ): Promise<LearnedRerankerResult | null> {
+  if (scoreRows.length !== candidates.length || scoreRows.some((row) =>
+    XGBOOST_SIDECAR_FEATURES.some((feature) =>
+      typeof row[feature] !== 'number' || !Number.isFinite(row[feature]),
+    ),
+  )) return null;
+
   try {
     const healthRes = await fetch(`${XGBOOST_SIDECAR_URL}/health`, {
       signal: AbortSignal.timeout(1_000),
@@ -158,34 +164,13 @@ async function computeLearnedRerankerOrder(
     if (!health.features || health.features.length !== XGBOOST_SIDECAR_FEATURES.length
       || health.features.some((feature, index) => feature !== XGBOOST_SIDECAR_FEATURES[index])) return null;
 
-    const rows = candidates.map((candidate, index) => {
-      const ageDays = 180;
-      return {
-        cosine_score: candidate.denseScore ?? 0.5,
-        bm25_rank_norm: candidate.bm25Score ?? 0.5,
-        ann_turbovec_score: candidate.denseScore ?? 0.5,
-        concept_overlap: candidate.astScore ?? 0.5,
-        same_feature: candidate.packetKey ? 1 : 0,
-        community_conf: candidate.graphScore ?? 0.5,
-        reward_prior: candidate.domainScore ?? 0.5,
-        domain_class_match: candidate.domainScore ?? 0.5,
-        freshness_score: 0.5,
-        pagerank_score: candidate.pagerankScore ?? 0.5,
-        som_cache_hit: 0,
-        provenance_git_age: Math.min(1.0, ageDays / 365),
-        packet_hit_count: 0,
-        n_retrieved: candidates.length,
-        n_concepts: (candidate.content || candidate.sourceRef || candidate.packetKey || '').split(/\s+/).filter(Boolean).length,
-        trace_score: candidate.denseScore ?? 0.5,
-        query,
-        rank_hint: index + 1,
-      };
-    });
-
     const res = await fetch(`${XGBOOST_SIDECAR_URL}/score`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rows }),
+      body: JSON.stringify({
+        expectedFeatureSchemaRevision,
+        rows: scoreRows,
+      }),
       signal: AbortSignal.timeout(5_000),
     });
     if (!res.ok) return null;
@@ -379,12 +364,16 @@ async function resolveLearnedRerankerFallback(
     baseline: { modelVersion: string; ranked: RerankedCandidate[] };
     eligibilityReason: RerankEligibilityReason;
     shadowReceiptPolicy: 'enabled' | 'disabled';
+    scoreRows: ReadonlyArray<Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>> | null;
   },
 ): Promise<{ modelVersion: string; ranked: RerankedCandidate[] } | null> {
   const mode = resolveXgboostRerankMode();
   if (mode === 'off') return null;
+  // SearchRuntime currently supplies only candidate envelopes. Until it passes
+  // an admitted snapshot plus a verified model-ABI projection, do not score.
+  if (!context.scoreRows) return null;
 
-  const result = await computeLearnedRerankerOrder(query, candidates);
+  const result = await computeLearnedRerankerOrder(candidates, context.scoreRows);
   if (!result) return null;
 
   if (mode === 'shadow') {
@@ -427,6 +416,7 @@ export interface CanonicalRerankCacheResult {
 export const CachedRerankResultSchema = z.object({
   packetKey: z.string().min(1),
   score: z.number().finite(),
+  crossEncoderScore: z.number().finite(),
   outputRank: z.number().int().positive(),
 }).strict();
 
@@ -541,7 +531,13 @@ function buildCandidateFingerprints(
     const packetKey = pickPacketKey(envelope, index);
     return {
       packetKey,
-      contentHash: stableHash(pickEnvelopeContent(envelope, maxLength)),
+      contentHash: stableHash({
+        candidate: canonicalEnvelopeToRerankCandidate(envelope, index, maxLength),
+        sourceRevision: envelope.source_revision ?? null,
+        workspaceRevision: envelope.workspace_revision ?? null,
+        graphRevision: envelope.graph_revision ?? null,
+        representationRevision: envelope.representation_revision ?? null,
+      }),
     };
   });
 }
@@ -554,6 +550,7 @@ export function buildCanonicalRerankCacheKey(input: {
   authScope: string;
   maxLength: number;
   topK: number;
+  scoringConfig?: unknown;
 }): string {
   return [
     'bitfrost',
@@ -565,6 +562,7 @@ export function buildCanonicalRerankCacheKey(input: {
     stableHash(input.query.trim()),
     stableHash(input.candidates),
     stableHash(input.authScope),
+    stableHash(input.scoringConfig ?? null),
     String(input.maxLength),
     String(input.topK),
   ].join(':');
@@ -606,7 +604,7 @@ function hydrateCachedScores(
       ...envelope,
       packet_key: envelope.packet_key ?? packetKey,
       source_ref: envelope.source_ref ?? pickSourceRef(envelope),
-      cross_encoder_score: cachedRow.score,
+      cross_encoder_score: cachedRow.crossEncoderScore,
       blended_score: cachedRow.score,
       rank_after: cachedRow.outputRank,
       model_version: cached.modelVersion,
@@ -714,11 +712,17 @@ export class MixedbreadCanonicalReranker implements RuntimeReranker {
     }
 
     const { rerankWithCrossEncoder } = await import('./cross-encoder-reranker.js');
-    const crossEncoderCandidates: CrossEncoderInputCandidate[] = candidates.map((candidate) => ({
-      documentId: candidate.packetKey,
-      content: candidate.content,
-      retrievalScore: candidate.denseScore ?? candidate.bm25Score ?? 0.5,
-    }));
+    const crossEncoderCandidates: CrossEncoderInputCandidate[] = candidates.map((candidate) => {
+      const retrievalScore = candidate.denseScore ?? candidate.bm25Score;
+      if (typeof retrievalScore !== 'number' || !Number.isFinite(retrievalScore)) {
+        throw new Error(`CROSS_ENCODER_RETRIEVAL_SCORE_MISSING:${candidate.packetKey}`);
+      }
+      return {
+        documentId: candidate.packetKey,
+        content: candidate.content,
+        retrievalScore,
+      };
+    });
 
     const crossEncoder = await rerankWithCrossEncoder(
       query,
@@ -732,13 +736,28 @@ export class MixedbreadCanonicalReranker implements RuntimeReranker {
       }
     );
 
+    const expectedPacketKeys = new Set(candidates.map((candidate) => candidate.packetKey));
+    const returnedPacketKeys = crossEncoder.results.map((entry) => entry.doc.documentId);
+    const uniqueReturnedPacketKeys = new Set(returnedPacketKeys);
+    if (
+      returnedPacketKeys.length !== candidates.length ||
+      uniqueReturnedPacketKeys.size !== candidates.length ||
+      returnedPacketKeys.some((packetKey) => !expectedPacketKeys.has(packetKey)) ||
+      crossEncoder.results.some((entry) => !Number.isFinite(entry.rerankScore))
+    ) {
+      throw new Error('CROSS_ENCODER_INVALID_RESULT_SET');
+    }
+
     const crossScoreByPacket = new Map(
       crossEncoder.results.map((entry) => [entry.doc.documentId, entry.rerankScore]),
     );
 
     const ranked = candidates
       .map((candidate) => {
-        const crossEncoderScore = crossScoreByPacket.get(candidate.packetKey) ?? 0.5;
+        const crossEncoderScore = crossScoreByPacket.get(candidate.packetKey);
+        if (crossEncoderScore === undefined) {
+          throw new Error(`CROSS_ENCODER_SCORE_MISSING:${candidate.packetKey}`);
+        }
         const blendedScore = blendScores(
           {
             ...candidate,
@@ -802,14 +821,15 @@ export function envelopeToMixedbreadCandidate(
   return canonicalEnvelopeToRerankCandidate(envelope, fallbackIndex, maxLength);
 }
 
+const LOCAL_FALLBACK_MODEL_VERSION = 'deterministic-local-fallback-v1';
+
 function localFallbackRerank(candidates: RerankCandidate[]): { modelVersion: string; ranked: RerankedCandidate[] } {
-  const modelVersion = 'xgboost-fallback';
+  const modelVersion = LOCAL_FALLBACK_MODEL_VERSION;
   const ranked = candidates
     .map((candidate) => {
       const blendedScore = blendScores(
         {
           ...candidate,
-          crossEncoderScore: candidate.crossEncoderScore ?? 0.5,
           crossEncoderScoreNormalized:
             candidate.crossEncoderScore !== undefined &&
             candidate.crossEncoderScore >= 0 &&
@@ -825,7 +845,6 @@ function localFallbackRerank(candidates: RerankCandidate[]): { modelVersion: str
 
       return {
         ...candidate,
-        crossEncoderScore: candidate.crossEncoderScore ?? 0.5,
         blendedScore,
         rankAfter: 0,
         modelVersion,
@@ -862,7 +881,7 @@ function localFallbackRerank(candidates: RerankCandidate[]): { modelVersion: str
  * outage can never erase retrieval evidence.
  * Invariant: candidates.length > 0 → ranked.length === candidates.length.
  */
-function retrievalOrderFallback(
+export function retrievalOrderFallback(
   candidates: RerankCandidate[],
   reason: string,
 ): { modelVersion: string; ranked: RerankedCandidate[]; fallbackReason: string } {
@@ -872,7 +891,6 @@ function retrievalOrderFallback(
     fallbackReason: reason,
     ranked: candidates.map((candidate, index) => ({
       ...candidate,
-      crossEncoderScore: candidate.crossEncoderScore ?? 0,
       blendedScore:
         candidate.crossEncoderScore ??
         candidate.denseScore ??
@@ -935,6 +953,7 @@ async function runFallbackRerank(
     baseline,
     eligibilityReason: classifyEligibilityReason(context.crossEncoderErrorMessage),
     shadowReceiptPolicy: context.shadowReceiptPolicy,
+    scoreRows: null,
   });
   if (learned) {
     // Retain the sidecar's real model identity so reports can distinguish true learned-reranker
@@ -949,7 +968,7 @@ async function runFallbackRerank(
   return {
     modelVersion: baseline.modelVersion,
     ranked: baseline.ranked,
-    fallbackReason: 'xgboost_sidecar_unavailable',
+    fallbackReason: 'xgboost_feature_snapshot_unavailable',
   };
 }
 
@@ -1002,7 +1021,7 @@ export async function rerankCanonicalFeatureEnvelopes(
   const cacheTtlSeconds = options.cacheTtlSeconds ?? DEFAULT_CACHE_TTL_SECONDS;
   const rerankTier = options.rerankTier ?? (options.policyDecision?.action === 'FAST_RERANK' ? 'fast' : 'deep');
   const mixedbreadEnabled = resolveMixedbreadRerankMode() === 'active';
-  const fallbackModelVersion = 'xgboost-fallback';
+  const fallbackModelVersion = LOCAL_FALLBACK_MODEL_VERSION;
   // Do not construct the transitional Mixedbread class when it is disabled.
   // Besides avoiding unnecessary compatibility-lane setup, this keeps cache
   // identity and provenance honest: disabled mode belongs to the deterministic
@@ -1015,6 +1034,7 @@ export async function rerankCanonicalFeatureEnvelopes(
     canonicalEnvelopeToRerankCandidate(envelope, index, maxLength),
   );
   const fingerprints = buildCandidateFingerprints(envelopes, maxLength);
+  const scoringConfig = { rerankTier, weights: options.weights ?? DEFAULT_CANONICAL_RERANK_WEIGHTS };
   const primaryCacheKey = buildCanonicalRerankCacheKey({
     query,
     candidates: fingerprints,
@@ -1023,6 +1043,7 @@ export async function rerankCanonicalFeatureEnvelopes(
     authScope,
     maxLength,
     topK,
+    scoringConfig,
   });
 
   if (!envelopes.length) {
@@ -1048,7 +1069,7 @@ export async function rerankCanonicalFeatureEnvelopes(
     };
   }
 
-  if (cachePolicy !== 'disabled') {
+  if (cachePolicy !== 'disabled' && mixedbreadEnabled) {
     const cached = await readRerankCache(primaryCacheKey);
     if (cached) {
       if (cached.modelVersion === modelVersion &&
@@ -1131,42 +1152,9 @@ export async function rerankCanonicalFeatureEnvelopes(
       authScope,
       maxLength,
       topK,
+      scoringConfig,
     });
     cacheKey = fallbackCacheKey;
-
-    if (cachePolicy !== 'disabled') {
-      const cachedFallback = await readRerankCache(fallbackCacheKey);
-      if (cachedFallback) {
-        if (cachedFallback.modelVersion === fallbackModelVersion &&
-            cachedFallback.rendererVersion === rendererVersion &&
-            cachedFallback.authScope === authScope &&
-            cachedFallback.maxLength === maxLength &&
-            cachedFallback.topK === topK &&
-            validateCachedPacketKeys(cachedFallback.results, envelopes)) {
-          return {
-            results: hydrateCachedScores(envelopes, cachedFallback),
-            provenance: {
-              cacheStatus: 'hit',
-              cacheKey: fallbackCacheKey,
-              modelVersion: cachedFallback.modelVersion,
-              rendererVersion: cachedFallback.rendererVersion,
-              authScope: cachedFallback.authScope,
-              topK: cachedFallback.topK,
-              maxLength: cachedFallback.maxLength,
-              crossEncoderAttempted: mixedbreadEnabled,
-              crossEncoderUsed: false,
-              fallbackUsed: true,
-              fallbackReason: 'crossencoder_unavailable',
-              latencyMs: Date.now() - startedAt,
-              policyAction: options.policyDecision?.action,
-              policyBudget: options.policyDecision?.budget,
-              policyStateHint: options.policyDecision?.stateHint,
-            },
-          };
-        }
-        await deleteRerankCache(fallbackCacheKey);
-      }
-    }
 
     const fallback = await runFallbackRerank(query, candidates, {
       requestId: primaryCacheKey,
@@ -1211,7 +1199,7 @@ export async function rerankCanonicalFeatureEnvelopes(
     fallbackUsed = true;
     fallbackReason = fallbackReason ?? 'candidate_mismatch';
     cacheStatus = 'error';
-  } else if (cachePolicy !== 'disabled') {
+  } else if (cachePolicy !== 'disabled' && !fallbackUsed) {
     const cachePayload: CachedRerankEntry = {
       schemaVersion: CANONICAL_RERANK_SCHEMA_VERSION,
       modelVersion: resultModelVersion,
@@ -1225,6 +1213,7 @@ export async function rerankCanonicalFeatureEnvelopes(
       results: ranked.map((candidate) => ({
         packetKey: candidate.packetKey,
         score: candidate.blendedScore,
+        crossEncoderScore: candidate.crossEncoderScore!,
         outputRank: candidate.rankAfter,
       })),
     };
@@ -1236,6 +1225,7 @@ export async function rerankCanonicalFeatureEnvelopes(
       authScope,
       maxLength,
       topK,
+      scoringConfig,
     });
     await writeRerankCache(cacheKey, cachePayload, cacheTtlSeconds);
   }

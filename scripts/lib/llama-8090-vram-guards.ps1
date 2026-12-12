@@ -119,3 +119,15 @@ function Get-LlamaGpuAdmissionStateV1 {
 
   return [pscustomobject]@{ state = 'RUNNING_UNHEALTHY'; admissible = $false; reason = 'LLAMA_PROCESS_SLOTS_UNHEALTHY'; freeMiB = $freeMiB; minFreeMiB = $MinFreeVramMiB }
 }
+
+function Assert-Eg2GpuLeaseAdmissionStateV1 {
+  [CmdletBinding()]
+  param(
+    [Parameter(Mandatory)][string] $Owner,
+    [Parameter(Mandatory)][string] $AdmissionState
+  )
+
+  if ($Owner.Trim() -eq 'eg2-trt-rtx-18094' -and $AdmissionState.Trim() -ne 'VERIFIED_STOPPED') {
+    throw "REFUSED_GPU_EG2_REQUIRES_STOPPED: expected VERIFIED_STOPPED, received $($AdmissionState.Trim())"
+  }
+}

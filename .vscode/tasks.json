@@ -596,6 +596,44 @@
       "detail": "Run manually from the Command Palette. Reads PG18 in a repeatable-read, read-only transaction and writes one local scratch receipt under .tmp/review. It does not embed, authorize a cohort, or write PostgreSQL/Qdrant vectors."
     },
     {
+      "label": "🧪 EG2 Ollama-shaped API Smoke (one query, read-only stores)",
+      "type": "shell",
+      "command": "node scripts/atlas/smoke-eg2-ollama-api-v1.mjs",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "test",
+      "problemMatcher": [],
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true
+      },
+      "detail": "Manual only: sends one bounded code_retrieval_query to the pinned EG2 RTX worker at :18094 using an Ollama /api/embed-shaped request. Checks worker/lease identity and a 768D response. No PostgreSQL, Qdrant, or cache writes; health does not prove GPU operator execution."
+    },
+    {
+      "label": "🧪 EG2 CPU ONNX Challenger Smoke (one synthetic query)",
+      "type": "shell",
+      "command": "node scripts/atlas/smoke-eg2-cpu-onnx-v1.mjs",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "test",
+      "problemMatcher": [],
+      "presentation": {
+        "echo": true,
+        "reveal": "always",
+        "focus": false,
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true
+      },
+      "detail": "Manual only: calls the isolated EG2 CPU ONNX challenger at 127.0.0.1:8094 once. Requires model, tokenizer, artifact-manifest, and CPU-provider lineage; rejects fallback and stale worker images. No PostgreSQL, Qdrant, Valkey, or GPU writes. This does not qualify CPU vectors for canonical RTX retrieval."
+    },
+    {
       "label": "Dev Server (gRPC Retrieval)",
       "type": "shell",
       "command": "npm run dev:grpc",
@@ -931,7 +969,7 @@
       "detail": "Start the TurboVec Node.js MCP sidecar on :8792. Port :8791 is reserved for the Python ANN sidecar used by TurboVec gRPC. This task no longer kills the process on :8791."
     },
     {
-      "label": "ACE: Stub + Rank + Rerank + Recommend (full pipeline)",
+      "label": "Parent Atlas: Startup data-gate audit (7 checks)",
       "type": "shell",
       "command": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/ace-startup-with-cooldown.ps1",
       "options": {
@@ -950,7 +988,7 @@
         "showReuseMessage": false,
         "clear": false
       },
-      "detail": "On folder open: stub missing embeddings → rank-cards → rerank-cards (TurboVec) → compress-cards → build-recommendations → feature-labeling → domain-topology → intent-cache → cache-ace-packet → materialize-tasks. 1h cooldown stamp. Logs to logs/task-output/ace-startup-latest.log."
+      "detail": "On folder open: runs npm run atlas:startup without --apply and reports seven PostgreSQL/Qdrant/Neo4j/Redis and training-readiness gates. This task does not embed, backfill, rank cards, or run the EG2 worker. The report-only audit can be incomplete while data gates remain open. 1h cooldown. Logs to logs/task-output/ace-startup-latest.log."
     },
     {
       "label": "ACE Cache Index Refresh",
@@ -1047,7 +1085,7 @@
       "detail": "Bring up the orchestration plane (MCP), inference plane (TurboQuant llama-server), and retrieval topology plane. Use before Gemma4 agentic tool-calling tests."
     },
     {
-      "label": "RTX Pipeline: TurboVec Python ANN Sidecar :8791 (detached)",
+      "label": "Manual challenger: TurboVec 128D MRL sidecar :8791",
       "type": "shell",
       "command": "pwsh -NoProfile -Command \"$p = Get-NetTCPConnection -LocalPort 8791 -State Listen -ErrorAction SilentlyContinue; if ($p) { $proc = Get-CimInstance Win32_Process -Filter \\\"ProcessId=$($p.OwningProcess)\\\" -ErrorAction SilentlyContinue; if ($proc.Name -like '*python*') { Write-Host 'TurboVec Python ANN sidecar already listening on :8791'; exit 0 } else { Write-Host \\\"Port :8791 is held by $($proc.Name); not killing from startup task\\\"; exit 1 } }; New-Item -ItemType Directory -Force -Path logs/sidecars | Out-Null; Start-Process python3.13 -ArgumentList @('sveltekit-frontend/scripts/turbovec-sidecar.py','--port','8791','--source','postgres','--projection','mrl','--collection','codebase_chunks_768_v2','--dim','128','--bits','4','--vector-name','content') -WorkingDirectory '${workspaceFolder}' -WindowStyle Hidden -RedirectStandardOutput 'logs/sidecars/turbovec-python-8791.out.log' -RedirectStandardError 'logs/sidecars/turbovec-python-8791.err.log'; Start-Sleep 3; $h = Invoke-RestMethod http://127.0.0.1:8791/health -ErrorAction SilentlyContinue; if ($h.ok) { Write-Host \\\"TurboVec Python ANN :8791 started; indexed=$($h.indexed); indexing may continue in background\\\" } else { Write-Host 'TurboVec Python ANN did not respond — see logs/sidecars/turbovec-python-8791.err.log' }\"",
       "options": {
@@ -1063,10 +1101,7 @@
         "showReuseMessage": false,
         "clear": false
       },
-      "detail": "Start the TurboVec Python ANN challenger on :8791. It loads the PostgreSQL-backed codebase_chunks_768_v2 projection, indexes the normalized 128d EmbeddingGemma MRL prefix with 4-bit TurboVec, and exposes /health and /search to the optional gRPC bridge on :50062. Prefilter/challenger only; not canonical storage or an additional retrieval vote. Logs -> logs/sidecars/turbovec-python-8791.{out,err}.log.",
-      "runOptions": {
-        "runOn": "folderOpen"
-      }
+      "detail": "Manual-only challenger over codebase_chunks_768_v2. Its 128D MRL lineage is not qualified against the EG2 cohort; it is not an EG2 startup lane. Logs -> logs/sidecars/turbovec-python-8791.{out,err}.log."
     },
     {
       "label": "RTX Pipeline: Semantic Cluster (4D Manifold to Redis)",
@@ -1126,9 +1161,9 @@
       "detail": "Run HyperRAG dense multi-query with a custom query string. Prompts for query text. Result feeds the Bifrost inference stream via logs/hyperrag-stream/latest.json."
     },
     {
-      "label": "RTX Pipeline: Full Startup (TurboVec + Cluster + Smoke)",
+      "label": "Manual legacy challenger: TurboVec + Cluster + Smoke",
       "dependsOn": [
-        "RTX Pipeline: TurboVec Python ANN Sidecar :8791 (detached)",
+        "Manual challenger: TurboVec 128D MRL sidecar :8791",
         "RTX Pipeline: Semantic Cluster (4D Manifold to Redis)"
       ],
       "dependsOrder": "sequence",
@@ -1142,7 +1177,7 @@
         "showReuseMessage": false,
         "clear": false
       },
-      "detail": "Full RTX pipeline startup: spawn TurboVec sidecar (detached), then rebuild 4D manifold cluster topology in Redis. After this, hyperrag:multiquery will use ANN prefilter + cluster routing automatically."
+      "detail": "Manual legacy/challenger sequence. TurboVec reads the unqualified 128D MRL projection and must not be treated as EG2 retrieval; do not use for Parent Atlas production serving."
     },
     {
       "label": "Topology Search: Ensure",
@@ -1886,6 +1921,7 @@
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend"
       },
+
       "runOptions": {
         "runOn": "folderOpen"
       },
@@ -1908,6 +1944,7 @@
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend"
       },
+
       "runOptions": {
         "runOn": "folderOpen"
       },
@@ -1954,7 +1991,7 @@
       "detail": "Create (or verify) the Valkey FT HNSW index prompt:sem:idx (768-dim, cosine). Safe to re-run — skips when index already exists."
     },
     {
-      "label": "🔑 Startup: Valkey Seed OpenCode Rules",
+      "label": "LEGACY EG1: Valkey Seed OpenCode Rules (manual only)",
       "type": "shell",
       "command": "npm run _valkey:seed:rules:embed",
       "options": {
@@ -1965,9 +2002,7 @@
           "REDIS_PASSWORD": "redis"
         }
       },
-      "runOptions": {
-        "runOn": "folderOpen"
-      },
+
       "isBackground": false,
       "dependsOn": "🔑 Startup: Valkey Semantic Index (create-index)",
       "group": "build",
@@ -1980,7 +2015,7 @@
         "showReuseMessage": false,
         "clear": false
       },
-      "detail": "Seed 13 rule cards + 8 fix cards into Valkey with 768-dim embedding vectors (opencode:rule:v1:* / opencode:fix:v1:* / prompt:sem:v1:rule:* / prompt:sem:v1:fix:*)."
+      "detail": "LEGACY EG1/Ollama seeder for the existing 768D prompt index. Folder-open execution is disabled; it is not compatible with EG2 and must not mix representations."
     },
     {
       "label": "🧪 Startup: Semantic Valkey Smoke",
@@ -3575,9 +3610,9 @@
       "problemMatcher": []
     },
     {
-      "label": "🤖 Ollama: Pull All Models (GPU)",
+      "label": "LEGACY Ollama: Pull Gemma4 chat model only",
       "type": "shell",
-      "command": "ollama pull gemma4-rotorquant:latest && ollama pull embeddinggemma:latest && ollama list",
+      "command": "ollama pull gemma4-rotorquant:latest && ollama list",
       "group": "build",
       "presentation": {
         "reveal": "always",
@@ -3587,7 +3622,7 @@
       "problemMatcher": []
     },
     {
-      "label": "🤖 Ollama: Test Embedding (embeddinggemma)",
+      "label": "LEGACY EG1: Ollama Test Embedding (not Parent Atlas EG2)",
       "type": "shell",
       "command": "curl -s -X POST http://127.0.0.1:11434/api/embed -H \"Content-Type: application/json\" -d \"{\\\"model\\\":\\\"embeddinggemma:latest\\\",\\\"input\\\":\\\"test GPU embedding vector generation\\\"}\" | jq '{model: .model, dim: (.embeddings[0] | length), eval_ms: .total_duration}'",
       "group": "test",
@@ -3664,7 +3699,7 @@
       "detail": "VLM mode: gemma4-legal-iq4xs-direct.gguf + mmproj-F16.gguf on :8090. 64K ctx, q8_0/q8_0, -fa on, --jinja. Pre-evicts Ollama. GRPO legal LoRA is merged into the GGUF — no --lora needed."
     },
     {
-      "label": "⚡ Embed Server: Start (:8081)",
+      "label": "LEGACY EG1: Embed Server :8081 (manual only)",
       "type": "shell",
       "command": "node scripts/ensure-llama-server.mjs --spawn-embed",
       "options": {
@@ -3678,7 +3713,7 @@
         "showReuseMessage": false
       },
       "problemMatcher": [],
-      "detail": "Spawn embeddinggemma GGUF on :8081 (--embedding --pooling mean --embd-normalize 2 -b 512 -ub 128). Activate tier 2.5 by setting OLLAMA_EMBED_BASE_URL=http://127.0.0.1:8081 in .env. Idempotent — no-op if already healthy."
+      "detail": "Legacy EG1 embedding GGUF on :8081. Not the Parent Atlas EG2 worker; do not use for current corpus or retrieval."
     },
     {
       "label": "⚡ TurboQuant: Health Check",
@@ -4029,7 +4064,7 @@
       "detail": "Crawl a web URL and ingest into library corpus (chunk + embed + Qdrant upsert)"
     },
     {
-      "label": "📊 Qdrant: Index Codebase (Full)",
+      "label": "LEGACY EG1: Qdrant Index Codebase (Full)",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts",
       "options": {
@@ -4044,7 +4079,7 @@
       "problemMatcher": []
     },
     {
-      "label": "📊 Qdrant: Index Codebase (Dry Run)",
+      "label": "LEGACY EG1: Qdrant Index Codebase (Dry Run)",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --dry-run",
       "options": {
@@ -4059,7 +4094,7 @@
       "problemMatcher": []
     },
     {
-      "label": "📊 Qdrant: Index Directory",
+      "label": "LEGACY EG1: Qdrant Index Directory",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --dir ${input:indexDir}",
       "options": {
@@ -4074,7 +4109,7 @@
       "problemMatcher": []
     },
     {
-      "label": "📊 Qdrant: Index + Gemma4 Tags",
+      "label": "LEGACY EG1: Qdrant Index + Gemma4 Tags",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --tags --concurrency 2",
       "options": {
@@ -4089,7 +4124,7 @@
       "problemMatcher": []
     },
     {
-      "label": "🔎 Qdrant: Semantic Code Search",
+      "label": "LEGACY EG1: Qdrant Semantic Code Search",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --query \"${input:codeSearchQuery}\"",
       "options": {
@@ -4497,7 +4532,7 @@
       "problemMatcher": []
     },
     {
-      "label": "📚 KB: Semantic Search",
+      "label": "LEGACY EG1: KB Semantic Search",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --query \"${input:kbSearchQuery}\"",
       "options": {
@@ -4637,11 +4672,10 @@
       "problemMatcher": []
     },
     {
-      "label": "🚀 STARTUP: Full AI Stack (parallel)",
+      "label": "Parent Atlas: Start chat and TRACE services (EG2 worker remains manual)",
       "dependsOrder": "parallel",
       "dependsOn": [
         "⚡ TurboQuant: Start (vision + text, :8090)",
-        "⚡ Embed Server: Start (:8081)",
         "🤖 Startup: TRACE MCP Server (:8788)",
         "🌉 Startup: Bifrost Semantic Cache (:3040)",
         "🗺️ Startup: Auto-Map Codebase (graphify:daily)"
@@ -5060,7 +5094,7 @@
       "detail": "Compile Go RAG+KAG+DAG retrieval service binary"
     },
     {
-      "label": "🚀 Local: Start Go Retrieval gRPC",
+      "label": "LEGACY EG1 PROFILE: Start Go Retrieval gRPC",
       "type": "shell",
       "command": ".\\go-retrieval-service.exe",
       "options": {
@@ -5090,7 +5124,7 @@
         "clear": false
       },
       "problemMatcher": [],
-      "detail": "Start Go RAG+KAG+DAG retrieval service (gRPC :50053, HTTP :8100) — GPU embed, JSONB filters, gob cache"
+      "detail": "Legacy EG1-configured Go service launcher. Do not use as the Parent Atlas EG2 runtime profile."
     },
     {
       "label": "🧠 CodeIntel: Build",
@@ -5112,7 +5146,7 @@
       "detail": "Compile CodeIntel gRPC service binary (port 50058 — cluster summaries, chunk lookup, job status)"
     },
     {
-      "label": "🧠 CodeIntel: Start (port 50058)",
+      "label": "LEGACY EG1 PROFILE: CodeIntel Start (port 50058)",
       "type": "shell",
       "command": ".\\codeintel-service.exe",
       "options": {
@@ -5138,7 +5172,7 @@
         "clear": false
       },
       "problemMatcher": [],
-      "detail": "Start CodeIntel gRPC service (port 50058) — cluster summaries, chunk lookup, job status, enrichment job polling"
+      "detail": "Legacy CodeIntel launcher sets EG1/Ollama embedding variables; do not use for Parent Atlas EG2 retrieval."
     },
     {
       "label": "🧠 CodeIntel: Health Check",
@@ -7880,9 +7914,9 @@
     {
       "label": "🏥 Inference: Health Check All",
       "type": "shell",
-      "command": "pwsh -NoProfile -Command \"$svc = @{ 'Ollama :11434' = 'http://localhost:11434/api/tags'; 'TurboQuant :8090' = 'http://localhost:8090/health'; 'LangGraph :8091' = 'http://localhost:8091/health'; 'Bifrost :3040' = 'http://localhost:3040/health'; 'Go Search :8096' = 'http://localhost:8096/health'; 'Go Embed :8097' = 'http://localhost:8097/health'; 'Qdrant :6333' = 'http://localhost:6333/'; 'Redis :6379' = $null }; foreach ($k in $svc.Keys) { if ($k -eq 'Redis :6379') { $r = docker exec deeds-redis-prod redis-cli ping 2>$null; if ($r -eq 'PONG') { Write-Host ('OK  ' + $k) -ForegroundColor Green } else { Write-Host ('DOWN ' + $k) -ForegroundColor Red }; continue }; try { Invoke-RestMethod $svc[$k] -TimeoutSec 3 | Out-Null; Write-Host ('OK  ' + $k) -ForegroundColor Green } catch { Write-Host ('DOWN ' + $k) -ForegroundColor Red } }\"",
+      "command": "pwsh -NoProfile -Command \"$svc = @{ 'Legacy Ollama runtime :11434' = 'http://localhost:11434/api/tags'; 'TurboQuant :8090' = 'http://localhost:8090/health'; 'LangGraph :8091' = 'http://localhost:8091/health'; 'Bifrost :3040' = 'http://localhost:3040/health'; 'Go Search :8096' = 'http://localhost:8096/health'; 'EG2 TRT-RTX :18094' = 'http://127.0.0.1:18094/health'; 'Qdrant :6333' = 'http://localhost:6333/'; 'Redis :6379' = $null }; foreach ($k in $svc.Keys) { if ($k -eq 'Redis :6379') { $r = docker exec deeds-redis-prod redis-cli ping 2>$null; if ($r -eq 'PONG') { Write-Host ('OK  ' + $k) -ForegroundColor Green } else { Write-Host ('DOWN ' + $k) -ForegroundColor Red }; continue }; try { Invoke-RestMethod $svc[$k] -TimeoutSec 3 | Out-Null; Write-Host ('OK  ' + $k) -ForegroundColor Green } catch { Write-Host ('DOWN ' + $k) -ForegroundColor Red } }\"",
       "group": "test",
-      "detail": "Check health of all 8 inference services: Ollama, TurboQuant, LangGraph, Bifrost, Go Search, Go Embed, Qdrant, Redis",
+      "detail": "Read-only health check for 8 services. EG2 TRT-RTX :18094 replaces legacy Go Embed :8097; legacy Ollama is shown only as a separate runtime and is not the EG2 embedder. Health is not proof of GPU inference or write admission.",
       "presentation": {
         "echo": true,
         "reveal": "always",
@@ -8320,7 +8354,7 @@
       "detail": "Live health check: Ollama embed+chat, Qdrant codebase_chunks_768, semantic search round-trip, Postgres research_summaries, Redis RL policy, LangGraph"
     },
     {
-      "label": "🔍 ACE: Semantic Search Test (single query)",
+      "label": "LEGACY EG1: ACE Semantic Search Test (single query)",
       "type": "shell",
       "command": "node -e \"fetch('http://localhost:11434/api/embed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'embeddinggemma:latest',input:'${input:aceSearchQuery}'})}).then(r=>r.json()).then(async d=>{const v=d.embeddings[0];const s=await fetch('http://localhost:6333/collections/codebase_chunks_768/points/search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({vector:v,limit:5,with_payload:true})}).then(r=>r.json());s.result.forEach(h=>console.log('['+Math.round(h.score*100)+'%]',h.payload.relative_path,'—',String(h.payload.summary||'').slice(0,100)));})\"",
       "group": "test",
@@ -8330,7 +8364,7 @@
         "clear": true
       },
       "problemMatcher": [],
-      "detail": "Embed a query with embeddinggemma and search codebase_chunks_768. Confirms the semantic search path works."
+      "detail": "LEGACY EG1/Ollama query embedding against codebase_chunks_768; does not verify EG2 retrieval."
     },
     {
       "label": "🔧 ACE: Svelte-Check → Error KAG (capture + summarize errors)",
@@ -8419,7 +8453,7 @@
       "label": "🚀 ACE: Full Pipeline (Health → Index → Check → KAG → Graph)",
       "dependsOn": [
         "🩺 ACE: Health Check (Semantic Search + All Services)",
-        "📊 Qdrant: Index Codebase (Full)",
+        "LEGACY EG1: Qdrant Index Codebase (Full)",
         "🔧 ACE: Svelte-Check → Error KAG (capture + summarize errors)",
         "📊 ACE: Research Graph Rebuild (KAG clusters)",
         "📊 ACE: RL Policy Update"
@@ -8432,7 +8466,7 @@
         "clear": true
       },
       "problemMatcher": [],
-      "detail": "Full ACE pipeline: verify services → index codebase → run type checks + push errors to KAG → rebuild research graph → update RL policy"
+      "detail": "LEGACY EG1 pipeline: its index stage uses the Ollama-backed codebase indexer; do not use as the current Parent Atlas EG2 pipeline."
     },
     {
       "label": "🩺 ACE: Health",
@@ -8454,14 +8488,14 @@
       "problemMatcher": []
     },
     {
-      "label": "🔍 ACE: Semantic Search Smoke",
+      "label": "LEGACY EG1: ACE Semantic Search Health Smoke",
       "type": "shell",
       "command": "node -e \"fetch('http://localhost:5173/api/codeintel/semantic-health',{headers:{'x-dev-bypass-auth':'true'}}).then(r=>r.json()).then(d=>{console.log('\\n=== Semantic Search Health ===');console.log('OK:',d.ok,'Degraded:',d.degraded);console.log('Qdrant:',d.search?.qdrantReachable?'✔':'✗','Collection:',d.search?.collectionExists?'✔':'✗');console.log('Chunks:',d.search?.chunkCount,'Clusters:',d.search?.clusterSummaryCount);console.log('Coverage:',d.search?.embeddingCoverage!==null?Math.round(d.search.embeddingCoverage*100)+'%':'?');console.log('Sample query:',d.search?.sampleQueryOk?'✔':'✗');console.log('Redis:',d.cache?.redisReachable?'✔':'✗');console.log('Ollama:',d.model?.ollamaReachable?'✔':'✗','Chat:',d.model?.chatModelReady?'✔':'✗','Embed:',d.model?.embedModelReady?'✔':'✗');console.log('Latency:',d.latencyMs,'ms\\n')}).catch(e=>console.error('Semantic health failed:',e.message))\"",
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend"
       },
       "group": "test",
-      "detail": "Deep semantic search health: Qdrant collection + chunk/cluster counts + embedding coverage + live sample query + Redis + Ollama model readiness",
+      "detail": "LEGACY EG1 profile health: Qdrant/Redis plus Ollama model readiness. This does not prove EG2 worker or EG2 SearchRuntime readiness; use the manual EG2 worker API smoke for its bounded query inference check.",
       "presentation": {
         "echo": true,
         "reveal": "always",
@@ -8769,7 +8803,7 @@
       "detail": "Run svelte-check at error threshold — the gating step before any CI or deploy"
     },
     {
-      "label": "🧠 CodeIntel: Graph Index (Qdrant + tags)",
+      "label": "LEGACY EG1: CodeIntel Graph Index (Qdrant + tags)",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --tags --concurrency 2",
       "options": {
@@ -8782,7 +8816,7 @@
         "clear": true
       },
       "problemMatcher": [],
-      "detail": "(Optional) Re-index codebase into Qdrant codebase_chunks_768 with Gemma4 tags. Run after large refactors."
+      "detail": "LEGACY EG1/Ollama codebase indexer; not compatible with EG2 and not for Parent Atlas current-corpus backfill."
     },
     {
       "label": "🧠 CodeIntel: Graph Status",
@@ -10330,7 +10364,7 @@
       "detail": "Run the full VS Code-style Gemma repair loop prompt against current diagnostics and save the report under next_steps/active/<date>/."
     },
     {
-      "label": "🧠 ACE: Standalone Embed → Qdrant (no dev server, no GPU pipeline)",
+      "label": "LEGACY EG1: ACE Standalone Embed → Qdrant",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --dir src --concurrency 4",
       "options": {
@@ -10342,7 +10376,7 @@
         }
       },
       "group": "build",
-      "detail": "Embed entire src/ into codebase_chunks_768 via Ollama + Qdrant directly. No dev server or GPU pipeline required. Uses embeddinggemma:latest (768-dim).",
+      "detail": "LEGACY EG1/Ollama indexer; not EG2-compatible and not a Parent Atlas current-corpus backfill.",
       "presentation": {
         "reveal": "always",
         "panel": "dedicated",
@@ -10352,7 +10386,7 @@
       "problemMatcher": []
     },
     {
-      "label": "🧠 ACE: Standalone Embed → lib/server only (fast, ~2 min)",
+      "label": "LEGACY EG1: ACE Standalone Embed → lib/server only",
       "type": "shell",
       "command": "npx tsx scripts/codebase-semantic-indexer.ts --dir src/lib/server --concurrency 6",
       "options": {
@@ -10364,7 +10398,7 @@
         }
       },
       "group": "build",
-      "detail": "Embed only src/lib/server/ into codebase_chunks_768. Fastest targeted reindex after server-side changes. No dev server needed.",
+      "detail": "LEGACY EG1/Ollama indexer; not EG2-compatible and not a Parent Atlas current-corpus backfill.",
       "presentation": {
         "reveal": "always",
         "panel": "dedicated",
@@ -10449,12 +10483,12 @@
     {
       "label": "🚀 ACE: Index → Audit Pipeline (standalone embed then deep audit, no dev server)",
       "dependsOn": [
-        "🧠 ACE: Standalone Embed → lib/server only (fast, ~2 min)",
+        "LEGACY EG1: ACE Standalone Embed → lib/server only",
         "🔍 ACE: Deep Directory Audit → Write Plan (lib/server, Qdrant + direct LLM)"
       ],
       "dependsOrder": "sequence",
       "group": "build",
-      "detail": "Sequential: embed lib/server into Qdrant codebase_chunks_768, then deep audit with Qdrant context + TurboQuant LLM. Writes plan. No dev server required.",
+      "detail": "LEGACY EG1 pipeline: its first stage embeds lib/server into codebase_chunks_768 through the Ollama-backed indexer; not an EG2 path.",
       "presentation": {
         "reveal": "always",
         "panel": "shared"
@@ -10495,12 +10529,12 @@
     {
       "label": "🚀 ACE: Full Codebase Intelligence (no dev server) — Embed + Audit + Readiness",
       "dependsOn": [
-        "🧠 ACE: Standalone Embed → Qdrant (no dev server, no GPU pipeline)",
+        "LEGACY EG1: ACE Standalone Embed → Qdrant",
         "🔍 ACE: Production Readiness → Write Plans (direct LLM)"
       ],
       "dependsOrder": "sequence",
       "group": "build",
-      "detail": "Full ACE refresh: embed all of src/ into Qdrant, then production readiness scan with direct LLM. Writes all plans. Requires only Ollama :11434 + Qdrant :6333 (or TurboQuant :8090).",
+      "detail": "LEGACY EG1 pipeline: its first stage embeds src/ into codebase_chunks_768 through the Ollama-backed indexer; not an EG2 path.",
       "presentation": {
         "reveal": "always",
         "panel": "shared"
@@ -11097,14 +11131,14 @@
       "problemMatcher": []
     },
     {
-      "label": "🔎 Graphify: Semantic Index (Qdrant codebase_chunks_768)",
+      "label": "LEGACY EG1: Graphify Semantic Index (Qdrant codebase_chunks_768)",
       "type": "shell",
       "command": "npm run graphify:semantic",
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend"
       },
       "group": "build",
-      "detail": "EmbeddingGemma → Qdrant codebase_chunks_768 → smoke:ace verification. Slower (embedding pass), enables semantic search and ACE retrieval.",
+      "detail": "LEGACY EG1/Ollama embed-and-search task. Not the Parent Atlas EG2 path; use the EG2 source/workspace admission and batch owners instead.",
       "presentation": {
         "reveal": "always",
         "panel": "dedicated",
@@ -11520,14 +11554,14 @@
       "problemMatcher": []
     },
     {
-      "label": "🔎 Graphify: Semantic Index (Qdrant + ACE smoke)",
+      "label": "LEGACY EG1: Graphify Semantic Index (Qdrant + ACE smoke)",
       "type": "shell",
       "command": "npm run graphify:semantic",
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend"
       },
       "group": "build",
-      "detail": "Layer 2 — codebase-semantic-indexer (EmbeddingGemma 768-dim → Qdrant codebase_chunks_768) + ACE smoke. Run after big code changes. Requires Qdrant on :6333 and EmbeddingGemma reachable.",
+      "detail": "LEGACY EG1/Ollama codebase-semantic-indexer and ACE smoke. Not the Parent Atlas EG2 path; use the EG2 source/workspace admission and batch owners instead.",
       "presentation": {
         "reveal": "always",
         "panel": "dedicated",

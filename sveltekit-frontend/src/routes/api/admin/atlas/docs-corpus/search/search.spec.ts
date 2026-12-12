@@ -54,6 +54,7 @@ describe('GET /api/admin/atlas/docs-corpus/search', () => {
 		expect(mocks.searchDocCorpus).toHaveBeenCalledWith(expect.objectContaining({ limit: 10, product: null, productVersion: null }));
 		mocks.searchDocCorpus.mockClear();
 		expect((await call('q=io_method&limit=999')).status).toBe(400);
+		expect((await call('q=io_method&limit=11')).status).toBe(400);
 		expect(mocks.searchDocCorpus).not.toHaveBeenCalled();
 	});
 

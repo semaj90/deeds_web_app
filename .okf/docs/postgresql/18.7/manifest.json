@@ -1,0 +1,15 @@
+{
+  "schema": "atlas.okf-doc-source-manifest.v1",
+  "corpusId": "postgresql-18.7-manual-a4",
+  "title": "PostgreSQL 18.7 Documentation",
+  "file": "postgresql-18-A4.pdf",
+  "sha256": "58311c9709cf28503cd9f58b85f3918d643b81d1503aeecbe96d0ebb1c175ca8",
+  "byteLength": 15944094,
+  "pages": 3178,
+  "originalPath": "C:\\Users\\james\\Downloads\\postgresql-18-A4 (2).pdf",
+  "copiedAt": "2026-12-12",
+  "admissionState": "LOCAL_UNADMITTED",
+  "canonicalAuthority": false,
+  "datastoreWritesPerformed": false,
+  "note": "PDF is gitignored; this manifest is the tracked record. Text layer verified on page 41 only."
+}

@@ -22,6 +22,12 @@ const DRY_RUN    = process.argv.includes('--dry-run');
 const WITH_EMBED = process.argv.includes('--embed');
 const TTL        = 86_400; // 24h
 
+// The current prompt query caller still emits legacy EG1 vectors into this
+// shared index. Do not allow an environment toggle to mix EG2 documents into it.
+if (WITH_EMBED && !DRY_RUN) {
+  throw new Error('EG2_PROMPT_CACHE_QUERY_PATH_NOT_MIGRATED');
+}
+
 // ── Rule cards ────────────────────────────────────────────────────────────────
 // Keep summaries ≤200 chars — they are injected directly into prompts.
 
@@ -148,32 +154,52 @@ const FIXES = [
 
 // ── Embed helper (optional) ───────────────────────────────────────────────────
 
-async function embedText(text) {
+// EG2 document embedding via the pinned TRT-RTX worker. Fails closed: returns null
+// (no vector written) on any error, wrong dimension, or missing vector.
+const EG2_WORKER_URL = process.env.EG2_EMBED_URL ?? 'http://127.0.0.1:18094';
+const EG2_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
+const EG2_WORKER_MODEL_ID = 'onnx-community/embeddinggemma2-fp32:epcontext/model_trt_ctx.onnx';
+const SHA256_RE = /^[a-f0-9]{64}$/i;
+
+async function embedText(topic, text) {
+  const prompt = `title: ${topic} | text: ${text.trim()}`;
   try {
-    const res = await fetch('http://127.0.0.1:5173/api/embed', {
+    const res = await fetch(new URL('/embed', EG2_WORKER_URL), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, model: 'embeddinggemma:latest' }),
-      signal: AbortSignal.timeout(6_000),
-    });
-    if (res.ok) {
-      const d = await res.json();
-      if (Array.isArray(d.embedding)) return new Float32Array(d.embedding);
-    }
-  } catch { /* fall through */ }
-  try {
-    const res = await fetch('http://127.0.0.1:11434/api/embeddings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'embeddinggemma:latest', prompt: text }),
+      body: JSON.stringify({ texts: [prompt], dims: [768] }),
       signal: AbortSignal.timeout(8_000),
     });
-    if (res.ok) {
-      const d = await res.json();
-      if (Array.isArray(d.embedding)) return new Float32Array(d.embedding);
-    }
-  } catch { /* embedding unavailable */ }
-  return null;
+    if (!res.ok) return null;
+    const d = await res.json();
+    const vector = d?.embeddings?.['768']?.[0];
+    if (d?.model_id !== EG2_WORKER_MODEL_ID
+      || !Array.isArray(vector) || vector.length !== 768
+      || vector.some((value) => !Number.isFinite(value))
+      || !SHA256_RE.test(String(d?.artifact_manifest_sha256 ?? ''))
+      || !SHA256_RE.test(String(d?.tokenizer_sha256 ?? ''))
+      || !Array.isArray(d?.execution_providers)
+      || !d.execution_providers.includes('NvTensorRTRTXExecutionProvider')
+      || d?.gpu_lease_id == null
+      || !Number.isInteger(Number(d?.gpu_lease_generation))
+      || Number(d.gpu_lease_generation) <= 0) return null;
+    const expectedInputSha256 = createHash('sha256').update(prompt, 'utf8').digest('hex');
+    if (d?.input_sha256?.[0] !== expectedInputSha256) return null;
+    return {
+      vector: new Float32Array(vector),
+      provenance: {
+        representation_id: EG2_REPRESENTATION_ID,
+        model_id: d.model_id,
+        artifact_manifest_sha256: d.artifact_manifest_sha256,
+        tokenizer_sha256: d.tokenizer_sha256,
+        input_sha256: expectedInputSha256,
+        worker_instance_id: String(d.instance_id ?? ''),
+        gpu_lease_generation: String(d.gpu_lease_generation),
+      },
+    };
+  } catch {
+    return null;
+  }
 }
 
 // ── Seed ──────────────────────────────────────────────────────────────────────
@@ -220,7 +246,7 @@ for (const rule of RULES) {
 
   // Optionally write semantic packet for vector search
   if (WITH_EMBED && !DRY_RUN) {
-    const emb = await embedText(rule.summary);
+    const emb = await embedText(rule.topic, rule.summary);
     if (emb) {
       const id = `rule:${rule.topic}`;
       const semKey = `prompt:sem:v1:${id}`;
@@ -233,11 +259,18 @@ for (const rule of RULES) {
         summary: rule.summary.slice(0, 200),
         tags: rule.tags.join(','),
         sourceRefs: JSON.stringify([]),
-        model: 'opencode',
+        model: emb.provenance.model_id || 'eg2',
+        representation_id: emb.provenance.representation_id,
+        artifact_manifest_sha256: emb.provenance.artifact_manifest_sha256,
+        tokenizer_sha256: emb.provenance.tokenizer_sha256,
+        input_sha256: emb.provenance.input_sha256,
+        worker_instance_id: emb.provenance.worker_instance_id,
+        gpu_lease_generation: emb.provenance.gpu_lease_generation,
+        embedding_prompt_revision: 'embeddinggemma.task-prompts.google-v1',
         answer: '',
         createdAt: new Date().toISOString(),
         ttlSeconds: String(TTL),
-        vec: Buffer.from(emb.buffer),
+        vec: Buffer.from(emb.vector.buffer),
       });
       await redis.expire(semKey, TTL);
       console.log(`  ↳ vec written for rule:${rule.topic}`);
@@ -260,7 +293,7 @@ for (const fix of FIXES) {
   await writeCard(key, fields);
 
   if (WITH_EMBED && !DRY_RUN) {
-    const emb = await embedText(fix.summary);
+    const emb = await embedText(fix.errorHash, fix.summary);
     if (emb) {
       const id = `fix:${fix.errorHash}`;
       const semKey = `prompt:sem:v1:${id}`;
@@ -273,11 +306,18 @@ for (const fix of FIXES) {
         summary: fix.summary.slice(0, 200),
         tags: fix.tags.join(','),
         sourceRefs: JSON.stringify(fix.sourceRefs),
-        model: 'opencode',
+        model: emb.provenance.model_id || 'eg2',
+        representation_id: emb.provenance.representation_id,
+        artifact_manifest_sha256: emb.provenance.artifact_manifest_sha256,
+        tokenizer_sha256: emb.provenance.tokenizer_sha256,
+        input_sha256: emb.provenance.input_sha256,
+        worker_instance_id: emb.provenance.worker_instance_id,
+        gpu_lease_generation: emb.provenance.gpu_lease_generation,
+        embedding_prompt_revision: 'embeddinggemma.task-prompts.google-v1',
         answer: '',
         createdAt: new Date().toISOString(),
         ttlSeconds: String(TTL),
-        vec: Buffer.from(emb.buffer),
+        vec: Buffer.from(emb.vector.buffer),
       });
       await redis.expire(semKey, TTL);
       console.log(`  ↳ vec written for fix:${fix.errorHash}`);

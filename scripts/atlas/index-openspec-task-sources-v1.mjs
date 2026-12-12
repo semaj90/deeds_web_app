@@ -125,6 +125,8 @@ function buildReport(censusPath, census, plan) {
     workspaceSnapshot: plan.snapshotId,
     workspaceRevision: plan.workspaceRevision,
     sourceCensusChecksum: census.checksum,
+    censusStatus: census.parserAudit?.censusStatus ?? census.summary?.censusStatus ?? 'UNKNOWN',
+    censusPromotionEligible: census.parserAudit?.promotionEligible === true,
     sourceRowCount: plan.rows.length,
     maxSourceRowsPerSnapshot: MAX_SOURCE_ROWS_PER_SNAPSHOT,
     invalidRowCount: plan.invalid.length,
@@ -134,6 +136,7 @@ function buildReport(censusPath, census, plan) {
     semantics: {
       sourceAuthority: 'repository tasks.md source lines',
       projectionRole: 'immutable source locator/search index only',
+      readinessScope: 'structural locator projection readiness only; not task admission, promotion, execution, or write authorization',
       canonicalTaskIdentity: 'not admitted; canonicalTaskKeyCandidate is advisory only',
       executableKanban: 'not written',
       sourceRevision: 'deferred and not populated',
@@ -288,7 +291,7 @@ async function main() {
   if (report.status === 'BLOCKED_SOURCE_ROWS_INVALID' || report.status === 'BLOCKED_SOURCE_ROW_CAP') process.exitCode = 2;
 }
 
-export { assertSnapshotSize, buildSourceRows, canonicalJson, validateCensusChecksum };
+export { assertSnapshotSize, buildReport, buildSourceRows, canonicalJson, validateCensusChecksum };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   main().catch((error) => {

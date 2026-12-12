@@ -255,33 +255,14 @@ async def request_timer(request: Request, call_next):
 
 
 def _configured_oaklib_resource() -> tuple[Path, str]:
-    root_value = os.environ.get("ATLAS_OAKLIB_ONTOLOGY_ROOT", "").strip()
-    file_value = os.environ.get("ATLAS_OAKLIB_ONTOLOGY_FILE", "").strip()
-    if not root_value or not file_value:
-        raise HTTPException(status_code=503, detail="OAKLIB_SOURCE_NOT_CONFIGURED")
-
+    from parent_atlas_ontology.oaklib_resource_v1 import read_configured_oaklib_resource_v1
     try:
-        root = Path(root_value).resolve(strict=True)
-        relative = Path(file_value)
-        if relative.is_absolute():
-            raise ValueError("ontology file must be relative to its configured root")
-        resource = (root / relative).resolve(strict=True)
-        if not root.is_dir() or not resource.is_relative_to(root) or not resource.is_file():
-            raise ValueError("ontology file is outside the configured root")
-        if resource.suffix.lower() not in {".obo", ".owl", ".rdf", ".ttl", ".ofn"}:
-            raise ValueError("unsupported ontology file type")
-        if resource.stat().st_size > 64 * 1024 * 1024:
-            raise ValueError("ontology file exceeds the 64 MiB limit")
-        source_bytes = resource.read_bytes()
-        source_text = source_bytes.decode("utf-8", errors="strict")
-        if re.search(r"(?im)^\s*import\s*:|owl:imports|<[^>]*imports?\b", source_text):
-            raise ValueError("ontology imports are not allowed")
-        digest = hashlib.sha256(source_bytes).hexdigest()
-    except (OSError, ValueError) as exc:
+        resource, revision, _ = read_configured_oaklib_resource_v1()
+    except ValueError as exc:
         logging.getLogger(__name__).warning("Configured OAKLIB source refused: %s", type(exc).__name__)
-        raise HTTPException(status_code=503, detail="OAKLIB_SOURCE_INVALID") from None
+        raise HTTPException(status_code=503, detail=str(exc)) from None
 
-    return resource, f"sha256:{digest}"
+    return resource, revision
 
 
 def _load_oaklib_candidates(

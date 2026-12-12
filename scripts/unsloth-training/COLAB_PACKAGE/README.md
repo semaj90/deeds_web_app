@@ -1,6 +1,8 @@
 # Gemma 3 12B Legal AI - Colab Training Package
 
-**Complete training package** for Google Colab A100 → RTX 3060 Ti deployment
+Historical Gemma 3 Legal-AI training materials. The package's example counts and upload instructions describe an older workflow; they do not establish current dataset eligibility or authorize transfer to a third-party training service.
+
+**Parent Atlas Workstation boundary:** Do not use this package or its mixed code/legal examples as Parent Atlas SFT/QLoRA input. The current frozen inventory reports 0 qualified training rows among 6,296 candidates, with no source/workspace revisions, source-family assignments, validation receipts, or explicit training eligibility. Metadata categories are descriptive, not reviewed labels. Keep Workstation code examples separate from Legal-AI material and use the reviewed, revision-pinned export owner only after its gates pass.
 
 ---
 

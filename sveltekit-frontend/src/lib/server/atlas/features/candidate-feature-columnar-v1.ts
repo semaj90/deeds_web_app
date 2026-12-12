@@ -2,9 +2,15 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 import {
+  candidateFeatureSnapshotIntegrityErrorV1,
   candidateFeatureSnapshotV1Schema,
+  materializeCandidateFeatureSnapshot,
   type CandidateFeatureSnapshotV1,
 } from './candidate-feature-snapshot-v1.js';
+import {
+  candidateOrdinalMapV1Schema,
+  type CandidateOrdinalMapV1,
+} from './canonical-candidate-v1.js';
 
 export const CANDIDATE_FEATURE_COLUMNAR_SCHEMA = 'atlas.candidate-feature-columnar.v1' as const;
 
@@ -36,6 +42,43 @@ export const CANDIDATE_LANE_BITS = Object.freeze({
 } as const);
 
 export type CandidateScalarFeatureName = typeof CANDIDATE_SCALAR_FEATURES[number];
+
+export const CANDIDATE_FEATURE_NULL_DISPOSITION_SCHEMA = 'atlas.candidate-feature-null-disposition.v1' as const;
+const nullCauseSchema = z.enum([
+  'PRODUCER_ABSENT', 'SOURCE_NULL', 'EXACT_JOIN_FAILED', 'REVISION_STALE', 'NOT_APPLICABLE', 'CAUSE_UNATTRIBUTED',
+]);
+const featureDispositionSchema = z.object({
+  candidateOrdinal: z.number().int().nonnegative(),
+  canonicalId: z.string().min(1),
+  featureName: z.enum(CANDIDATE_SCALAR_FEATURES),
+  disposition: z.enum(['OBSERVED_ZERO', 'OBSERVED_VALUE', 'NULL']),
+  value: z.number().finite().nullable(),
+  nullCause: nullCauseSchema.nullable(),
+}).strict();
+export const candidateFeatureNullDispositionV1Schema = z.object({
+  schema: z.literal(CANDIDATE_FEATURE_NULL_DISPOSITION_SCHEMA),
+  candidateSnapshotRevision: z.string().min(1),
+  ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  featureSnapshotChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  workspaceRevision: z.string().min(1),
+  featureRevision: z.string().min(1),
+  candidateDenominator: z.number().int().nonnegative(),
+  featureDenominator: z.number().int().nonnegative(),
+  rows: z.array(featureDispositionSchema),
+  features: z.array(z.object({
+    featureName: z.enum(CANDIDATE_SCALAR_FEATURES),
+    candidateDenominator: z.number().int().nonnegative(),
+    observedValueCount: z.number().int().nonnegative(),
+    observedZeroCount: z.number().int().nonnegative(),
+    nullCount: z.number().int().nonnegative(),
+    nullCauseCounts: z.record(nullCauseSchema, z.number().int().nonnegative()),
+  }).strict()).length(CANDIDATE_SCALAR_FEATURES.length),
+  dispositionChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  identityAuthority: z.literal(false),
+  writesPerformed: z.literal(false),
+  producerRevision: z.string().min(1),
+}).strict();
+export type CandidateFeatureNullDispositionV1 = z.infer<typeof candidateFeatureNullDispositionV1Schema>;
 
 const checksum = z.string().regex(/^[a-f0-9]{64}$/);
 const revision = z.string().min(1);
@@ -118,6 +161,112 @@ export type CandidateFeatureColumnarV1 = z.infer<typeof candidateFeatureColumnar
 
 function sha256(bytes: Uint8Array | string): string {
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * Derives observed-zero/value/null counts on a snapshot that has been rebound to
+ * the supplied ordinal map. Null causes are caller evidence; absent causes stay
+ * explicitly unattributed instead of being guessed from lane masks or values.
+ */
+export function deriveCandidateFeatureNullDispositionV1(input: {
+  ordinalMap: z.input<typeof candidateOrdinalMapV1Schema>;
+  snapshot: z.input<typeof candidateFeatureSnapshotV1Schema>;
+  nullCausesByOrdinalFeature?: Readonly<Record<string,
+    'PRODUCER_ABSENT' | 'SOURCE_NULL' | 'EXACT_JOIN_FAILED' | 'REVISION_STALE' | 'NOT_APPLICABLE' | 'CAUSE_UNATTRIBUTED'>>;
+  producerRevision: string;
+}): CandidateFeatureNullDispositionV1 {
+  const ordinalMap = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
+  const snapshot = candidateFeatureSnapshotV1Schema.parse(input.snapshot);
+  const integrityError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
+  if (integrityError) throw new Error(`FEATURE_NULL_REPORT_SNAPSHOT_INVALID:${integrityError}`);
+  if (snapshot.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision
+    || snapshot.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum
+    || snapshot.workspaceRevision !== ordinalMap.workspaceRevision
+    || snapshot.rowCount !== ordinalMap.rowCount) {
+    throw new Error('FEATURE_NULL_REPORT_ORDINAL_MAP_BINDING_MISMATCH');
+  }
+
+  // Re-materialization independently checks every row identity/revision against the map.
+  const rebound = materializeCandidateFeatureSnapshot({
+    ordinalMap,
+    rows: snapshot.rows,
+    featureRevision: snapshot.featureRevision,
+    producerRevision: snapshot.producerRevision,
+  });
+  if (rebound.snapshotChecksum !== snapshot.snapshotChecksum) {
+    throw new Error('FEATURE_NULL_REPORT_REBOUND_CHECKSUM_MISMATCH');
+  }
+
+  const suppliedCauses = input.nullCausesByOrdinalFeature ?? {};
+  const usedCauseKeys = new Set<string>();
+  const rows: CandidateFeatureNullDispositionV1['rows'] = [];
+  const features = CANDIDATE_SCALAR_FEATURES.map((featureName) => {
+    const nullCauseCounts: Record<
+      'PRODUCER_ABSENT' | 'SOURCE_NULL' | 'EXACT_JOIN_FAILED' | 'REVISION_STALE' | 'NOT_APPLICABLE' | 'CAUSE_UNATTRIBUTED', number
+    > = {
+      PRODUCER_ABSENT: 0,
+      SOURCE_NULL: 0,
+      EXACT_JOIN_FAILED: 0,
+      REVISION_STALE: 0,
+      NOT_APPLICABLE: 0,
+      CAUSE_UNATTRIBUTED: 0,
+    };
+    let observedValueCount = 0;
+    let observedZeroCount = 0;
+    let nullCount = 0;
+
+    for (const row of snapshot.rows) {
+      const value = row[featureName];
+      const key = `${row.candidateOrdinal}:${featureName}`;
+      if (value === null) {
+        nullCount += 1;
+        const nullCause = suppliedCauses[key] ?? 'CAUSE_UNATTRIBUTED';
+        usedCauseKeys.add(key);
+        nullCauseCounts[nullCause] += 1;
+        rows.push({ candidateOrdinal: row.candidateOrdinal, canonicalId: row.canonicalId, featureName,
+          disposition: 'NULL', value: null, nullCause });
+      } else if (value === 0) {
+        observedZeroCount += 1;
+        rows.push({ candidateOrdinal: row.candidateOrdinal, canonicalId: row.canonicalId, featureName,
+          disposition: 'OBSERVED_ZERO', value, nullCause: null });
+      } else {
+        observedValueCount += 1;
+        rows.push({ candidateOrdinal: row.candidateOrdinal, canonicalId: row.canonicalId, featureName,
+          disposition: 'OBSERVED_VALUE', value, nullCause: null });
+      }
+    }
+
+    return { featureName, candidateDenominator: snapshot.rowCount, observedValueCount,
+      observedZeroCount, nullCount, nullCauseCounts };
+  });
+  const unusedCause = Object.keys(suppliedCauses).find((key) => !usedCauseKeys.has(key));
+  if (unusedCause) throw new Error(`FEATURE_NULL_REPORT_CAUSE_NOT_FOR_NULL_CELL:${unusedCause}`);
+
+  const checksumPayload = {
+    candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+    ordinalMapChecksum: snapshot.ordinalMapChecksum,
+    featureSnapshotChecksum: snapshot.snapshotChecksum,
+    workspaceRevision: snapshot.workspaceRevision,
+    featureRevision: snapshot.featureRevision,
+    rows,
+    features,
+  };
+  return candidateFeatureNullDispositionV1Schema.parse({
+    schema: CANDIDATE_FEATURE_NULL_DISPOSITION_SCHEMA,
+    candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+    ordinalMapChecksum: snapshot.ordinalMapChecksum,
+    featureSnapshotChecksum: snapshot.snapshotChecksum,
+    workspaceRevision: snapshot.workspaceRevision,
+    featureRevision: snapshot.featureRevision,
+    candidateDenominator: snapshot.rowCount,
+    featureDenominator: CANDIDATE_SCALAR_FEATURES.length,
+    rows,
+    features,
+    dispositionChecksum: sha256(JSON.stringify(checksumPayload)),
+    identityAuthority: false,
+    writesPerformed: false,
+    producerRevision: input.producerRevision,
+  });
 }
 
 function encodeU32LE(values: readonly number[]): Uint8Array {

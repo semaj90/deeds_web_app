@@ -22,6 +22,8 @@ const { Pool } = require('pg');
 const QDRANT_URL = (process.env.QDRANT_URL || 'http://127.0.0.1:6333').replace(/\/+$/, '');
 const DB_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
 const APPLY = process.argv.includes('--apply');
+const MRL512_TRANSFORM_REVISION = 'eg2-mrl-prefix-l2-f32-v1';
+const MRL512_PARENT_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
 const TARGETS = [
   {
@@ -57,6 +59,15 @@ async function inspectQdrantTarget(target) {
 
   let pointsCount = 0;
   let nullRevisionCount = 0;
+  let missingProjectionRevisionCount = 0;
+  let invalidProjectionRevisionCount = 0;
+  let missingMrlTransformRevisionCount = 0;
+  let invalidMrlTransformRevisionCount = 0;
+  let missingMrlParentRepresentationCount = 0;
+  let invalidMrlParentRepresentationCount = 0;
+  const mrlTransformRevisions = new Set();
+  const projectionRevisions = new Set();
+  const representationRevisions = new Set();
   let sample = null;
   let offset = null;
   while (true) {
@@ -79,6 +90,39 @@ async function inspectQdrantTarget(target) {
       if (!pt?.payload?.workspace_revision || !pt?.payload?.source_revision) {
         nullRevisionCount++;
       }
+      if (target.collectionName === 'codebase_chunks_eg2_mrl512_turbo8') {
+        const transformRevision = pt?.payload?.mrl_transform_revision;
+        if (typeof transformRevision !== 'string' || transformRevision.length === 0) {
+          missingMrlTransformRevisionCount++;
+        } else if (transformRevision !== MRL512_TRANSFORM_REVISION) {
+          invalidMrlTransformRevisionCount++;
+        } else {
+          mrlTransformRevisions.add(transformRevision);
+        }
+        const parentRepresentationId = pt?.payload?.mrl_parent_representation_id;
+        if (typeof parentRepresentationId !== 'string' || parentRepresentationId.length === 0) {
+          missingMrlParentRepresentationCount++;
+        } else if (parentRepresentationId !== MRL512_PARENT_REPRESENTATION_ID) {
+          invalidMrlParentRepresentationCount++;
+        }
+      }
+      const projectionRevision = pt?.payload?.projection_revision;
+      if (typeof projectionRevision !== 'string' || projectionRevision.length === 0) {
+        missingProjectionRevisionCount++;
+      } else if (!/^sha256:[a-f0-9]{64}$/.test(projectionRevision)) {
+        invalidProjectionRevisionCount++;
+      } else {
+        projectionRevisions.add(projectionRevision);
+      }
+      const representationRevision = pt?.payload?.representation_revision;
+      const parsedRepresentationRevision = typeof representationRevision === 'number'
+        ? representationRevision
+        : typeof representationRevision === 'string' && /^\d+$/.test(representationRevision)
+          ? Number(representationRevision)
+          : NaN;
+      if (Number.isSafeInteger(parsedRepresentationRevision) && parsedRepresentationRevision > 0) {
+        representationRevisions.add(parsedRepresentationRevision);
+      }
     }
     offset = scrollData?.result?.next_page_offset ?? null;
     if (offset === null || points.length === 0) break;
@@ -92,6 +136,15 @@ async function inspectQdrantTarget(target) {
     pointsCount,
     qualifiedRevisionPoints: pointsCount - nullRevisionCount,
     nullRevisionPoints: nullRevisionCount,
+    missingProjectionRevisionPoints: missingProjectionRevisionCount,
+    invalidProjectionRevisionPoints: invalidProjectionRevisionCount,
+    missingMrlTransformRevisionCount,
+    invalidMrlTransformRevisionCount,
+    missingMrlParentRepresentationCount,
+    invalidMrlParentRepresentationCount,
+    mrlTransformRevisions: [...mrlTransformRevisions].sort(),
+    projectionRevisions: [...projectionRevisions].sort(),
+    representationRevisions: [...representationRevisions].sort((a, b) => a - b),
     vectorName: target.vectorName,
     dimensions: vecCfg.size,
     datatype: vecCfg.datatype,
@@ -112,7 +165,9 @@ async function main() {
 
     const repIds = TARGETS.map((t) => t.representationId);
     const repRes = await pool.query(
-      'SELECT representation_id, native_dimensions, output_dimensions, lifecycle_status, verification_status FROM public.atlas_representations WHERE representation_id = ANY($1::text[])',
+      `SELECT representation_id, upstream_model_id, upstream_revision, prompt_template_revision,
+              native_dimensions, output_dimensions, lifecycle_status, verification_status
+       FROM public.atlas_representations WHERE representation_id = ANY($1::text[])`,
       [repIds],
     );
     const mapRes = await pool.query(
@@ -136,6 +191,31 @@ async function main() {
       if (c.nullRevisionPoints !== pgNullRevisionCount) {
         blockers.push(`QDRANT_PG_NULL_REVISION_MISMATCH:${c.collectionName}:${c.nullRevisionPoints}!=${pgNullRevisionCount}`);
       }
+      if (c.missingProjectionRevisionPoints > 0 || c.invalidProjectionRevisionPoints > 0 || c.projectionRevisions.length !== 1) {
+        blockers.push(`QDRANT_PROJECTION_REVISION_UNQUALIFIED:${c.collectionName}:missing=${c.missingProjectionRevisionPoints}:invalid=${c.invalidProjectionRevisionPoints}:distinct=${c.projectionRevisions.length}`);
+      }
+      if (c.representationRevisions.length !== 1) {
+        blockers.push(`QDRANT_REPRESENTATION_REVISION_UNQUALIFIED:${c.collectionName}:distinct=${c.representationRevisions.length}`);
+      }
+      if (c.collectionName === 'codebase_chunks_eg2_mrl512_turbo8' &&
+          (c.missingMrlTransformRevisionCount > 0 || c.invalidMrlTransformRevisionCount > 0 ||
+            c.mrlTransformRevisions.length !== 1 || c.mrlTransformRevisions[0] !== MRL512_TRANSFORM_REVISION ||
+            c.missingMrlParentRepresentationCount > 0 || c.invalidMrlParentRepresentationCount > 0)) {
+        blockers.push(`QDRANT_MRL512_TRANSFORM_UNQUALIFIED:${c.collectionName}:transformMissing=${c.missingMrlTransformRevisionCount}:transformInvalid=${c.invalidMrlTransformRevisionCount}:parentMissing=${c.missingMrlParentRepresentationCount}:parentInvalid=${c.invalidMrlParentRepresentationCount}`);
+      }
+    }
+    if (qdrantChecks.length === 2) {
+      const [mrl512, full768] = qdrantChecks;
+      if (mrl512.projectionRevisions[0] !== full768.projectionRevisions[0]) {
+        blockers.push('QDRANT_TURBO8_TRANSFORM_REVISION_PAIR_MISMATCH');
+      }
+      if (mrl512.representationRevisions[0] !== full768.representationRevisions[0]) {
+        blockers.push('QDRANT_TURBO8_REPRESENTATION_REVISION_PAIR_MISMATCH');
+      }
+    }
+    const baseRepresentation = repRes.rows.find((r) => r.representation_id === 'semantic_768_eg2_trt_rtx_v1');
+    if (!baseRepresentation?.upstream_model_id || !baseRepresentation?.prompt_template_revision || !baseRepresentation?.upstream_revision) {
+      blockers.push('EG2_BASE_REPRESENTATION_LINEAGE_INCOMPLETE');
     }
 
     if (APPLY) {
@@ -196,7 +276,13 @@ async function main() {
               eg2_turbo8_binding_v1: {
                 schema: 'atlas.eg2-turbo8-projection-binding.v1',
                 datatype: 'turbo8',
+                projectionRevision: q.projectionRevisions[0],
+                representationRevision: q.representationRevisions[0],
+                embeddingModelId: repRes.rows.find((r) => r.representation_id === 'semantic_768_eg2_trt_rtx_v1')?.upstream_model_id,
+                embeddingModelRevision: repRes.rows.find((r) => r.representation_id === 'semantic_768_eg2_trt_rtx_v1')?.prompt_template_revision,
                 modelRevision: q.sampleModelRevision,
+                mrlTransformRevision: MRL512_TRANSFORM_REVISION,
+                mrlParentRepresentationId: MRL512_PARENT_REPRESENTATION_ID,
                 pointsCountObserved: q.pointsCount,
                 qualifiedRevisionPoints: q.qualifiedRevisionPoints,
                 nullRevisionPoints: q.nullRevisionPoints,

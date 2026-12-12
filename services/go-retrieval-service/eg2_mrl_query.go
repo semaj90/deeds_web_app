@@ -28,6 +28,7 @@ type EG2Turbo8QueryParams struct {
 	MRL512CollectionName  string
 	Semantic768Collection string
 	Query768              []float32
+	ProjectionRevision    string
 	WorkspaceID           string
 	WorkspaceRevision     string
 	ExtraFilters          []*qdrantclient.Condition
@@ -38,6 +39,9 @@ type EG2Turbo8QueryParams struct {
 // BuildEG2Turbo8PrefilterQuery requests the qualified 512D MRL representation.
 // The 512D rows only nominate point IDs; they do not contribute a second score.
 func BuildEG2Turbo8PrefilterQuery(params EG2Turbo8QueryParams) (*qdrantclient.QueryPoints, error) {
+	if params.ProjectionRevision != "" && !isSHA256Revision(params.ProjectionRevision) {
+		return nil, fmt.Errorf("EG2_TURBO8_PROJECTION_REVISION_INVALID")
+	}
 	query512, err := MRLPrefix(params.Query768, 512)
 	if err != nil {
 		return nil, fmt.Errorf("eg2 MRL512 prefix: %w", err)
@@ -62,6 +66,9 @@ func BuildEG2Turbo8PrefilterQuery(params EG2Turbo8QueryParams) (*qdrantclient.Qu
 	if strings.TrimSpace(params.WorkspaceRevision) != "" {
 		filter.Must = append(filter.Must, qdrantclient.NewMatch("workspace_revision", params.WorkspaceRevision))
 	}
+	if params.ProjectionRevision != "" {
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("projection_revision", params.ProjectionRevision))
+	}
 	for _, condition := range params.ExtraFilters {
 		if condition != nil {
 			filter.Must = append(filter.Must, condition)
@@ -83,6 +90,9 @@ func BuildEG2Turbo8PrefilterQuery(params EG2Turbo8QueryParams) (*qdrantclient.Qu
 // Turbo8 collection. The Qdrant point ID is only a projection join key; the
 // caller must cross-check payload identity and hydrate canonical lineage.
 func BuildEG2Turbo8RescoreQuery(params EG2Turbo8QueryParams, prefiltered []*qdrantclient.ScoredPoint) (*qdrantclient.QueryPoints, error) {
+	if params.ProjectionRevision != "" && !isSHA256Revision(params.ProjectionRevision) {
+		return nil, fmt.Errorf("EG2_TURBO8_PROJECTION_REVISION_INVALID")
+	}
 	query768, err := MRLPrefix(params.Query768, 768)
 	if err != nil {
 		return nil, fmt.Errorf("eg2 semantic_768 query: %w", err)
@@ -125,6 +135,9 @@ func BuildEG2Turbo8RescoreQuery(params EG2Turbo8QueryParams, prefiltered []*qdra
 	if strings.TrimSpace(params.WorkspaceRevision) != "" {
 		filter.Must = append(filter.Must, qdrantclient.NewMatch("workspace_revision", params.WorkspaceRevision))
 	}
+	if params.ProjectionRevision != "" {
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("projection_revision", params.ProjectionRevision))
+	}
 	for _, condition := range params.ExtraFilters {
 		if condition != nil {
 			filter.Must = append(filter.Must, condition)
@@ -145,6 +158,13 @@ func BuildEG2Turbo8RescoreQuery(params EG2Turbo8QueryParams, prefiltered []*qdra
 // same point IDs and source/content identity. Canonical identity still comes
 // from PostgreSQL hydration after this projection-level guard.
 func ValidateEG2Turbo8Crosswalk(prefiltered, rescored []*qdrantclient.ScoredPoint, workspaceID, workspaceRevision string) error {
+	return ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored, workspaceID, workspaceRevision, "")
+}
+
+func ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored []*qdrantclient.ScoredPoint, workspaceID, workspaceRevision, projectionRevision string) error {
+	if projectionRevision != "" && !isSHA256Revision(projectionRevision) {
+		return fmt.Errorf("EG2_TURBO8_PROJECTION_REVISION_INVALID")
+	}
 	if len(prefiltered) == 0 || len(prefiltered) > 200 || len(rescored) > len(prefiltered) {
 		return fmt.Errorf("EG2_TURBO8_CROSSWALK_CARDINALITY_INVALID")
 	}
@@ -186,6 +206,10 @@ func ValidateEG2Turbo8Crosswalk(prefiltered, rescored []*qdrantclient.ScoredPoin
 		}
 		if workspaceID != "" && qdrantPayloadString(full, "workspace_id") != workspaceID {
 			return fmt.Errorf("EG2_TURBO8_CROSSWALK_WORKSPACE_ID_MISMATCH")
+		}
+		if projectionRevision != "" && (qdrantPayloadString(prior, "projection_revision") != projectionRevision ||
+			qdrantPayloadString(full, "projection_revision") != projectionRevision) {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_PROJECTION_REVISION_MISMATCH")
 		}
 		if qdrantPayloadString(prior, "representation_id") != eg2MRL512RepresentationID ||
 			qdrantPayloadString(full, "representation_id") != eg2Semantic768RepresentationID {
@@ -791,6 +815,7 @@ func BuildEG2MRLPointStruct(in EG2MRLPointInput) (*qdrantclient.PointStruct, err
 			"byte_start":                in.ByteStart,
 			"byte_end":                  in.ByteEnd,
 			"embedding_model":           model,
+			"model_revision":            in.EmbeddingRevision,
 			"embedding_revision":        in.EmbeddingRevision,
 			"embedding_schema":          schema,
 			"input_sha256":              in.InputSHA256,
@@ -884,7 +909,8 @@ JOIN public.codebase_chunk_eg2_embeddings e
  AND e.content_hash = p.content_hash AND e.relative_path = p.relative_path
  AND to_jsonb(e)->>'input_sha256' = p.input_sha256
  AND to_jsonb(e)->>'input_truncated' = p.input_truncated::text
- AND vector_dims(e.embedding) = 768
+	  AND e.embedding_fp32 IS NOT NULL
+	  AND vector_dims(e.embedding_fp32) = 768
 JOIN public.atlas_packet_chunk_lineage l
   ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
  AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')

@@ -16,6 +16,40 @@ import { countTokens } from '$lib/server/llm/token-budget.js';
 const EG2_SEARCH_REPRESENTATION_ID = 'embeddinggemma2-trt-rtx-code-retrieval-doc-v1';
 const EG2_STORED_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
+type TaskAceVerifiedExcerptV1 = {
+	canonicalChunkId: string;
+	sourceRef: string;
+	sourceRevision: string;
+	contentHash: string;
+	byteSpan: [number, number];
+	text: string;
+};
+
+/** Select only verified excerpts that fit the admitted manifest's actual prompt budget. */
+export function selectTaskAceExcerptsWithinTokenBudgetV1(input: {
+	systemPrompt: string;
+	basePrompt: string;
+	evidence: readonly TaskAceVerifiedExcerptV1[];
+	tokenBudget: number;
+	countTokens: (text: string) => number;
+}): { chosen: TaskAceVerifiedExcerptV1[]; userPrompt: string; estimatedPromptTokens: number } {
+	if (!Number.isSafeInteger(input.tokenBudget) || input.tokenBudget < 1) {
+		throw new Error('TASK_ACE_TOKEN_BUDGET_INVALID');
+	}
+	const chosen: TaskAceVerifiedExcerptV1[] = [];
+	for (const excerpt of input.evidence) {
+		const candidate = [...chosen, excerpt];
+		const candidatePrompt = `${input.basePrompt}\n\nAdmitted ACE evidence:\n${candidate.map((item) => JSON.stringify(item)).join('\n')}`;
+		if (input.countTokens(`${input.systemPrompt}\n${candidatePrompt}`) <= input.tokenBudget) chosen.push(excerpt);
+	}
+	const userPrompt = `${input.basePrompt}\n\nAdmitted ACE evidence:\n${chosen.map((item) => JSON.stringify(item)).join('\n')}`;
+	return {
+		chosen,
+		userPrompt,
+		estimatedPromptTokens: input.countTokens(`${input.systemPrompt}\n${userPrompt}`),
+	};
+}
+
 const BatchErrorFixRequestSchema = z.object({
 	taskKey: z.string().trim().min(1),
 	targetSourceRef: z.string().trim().min(1).optional(),
@@ -124,7 +158,7 @@ export const POST: RequestHandler = async (event) => {
 				sourceRef,
 			});
 		},
-		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, graphRevision }) => {
+		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, modelArtifactSha256, graphRevision }) => {
 			const grant = await grantProvider.getTaskScopedEvidenceReadGrant(
 				String(admin.id), workspaceId, repositoryId, workspaceRevision, taskId
 			);
@@ -166,6 +200,7 @@ export const POST: RequestHandler = async (event) => {
 				ordinalMap,
 				sourceFetchPort,
 				representationRevision,
+				candidateModelRevision: modelArtifactSha256,
 				candidateRepresentationId: EG2_STORED_REPRESENTATION_ID,
 				searchRuntimeRepresentationRevision: eg2Binding.representationRevision,
 				searchRuntimeRepresentationId: eg2Binding.representationId,
@@ -181,17 +216,28 @@ export const POST: RequestHandler = async (event) => {
 				representationId: 'eg2_768',
 				admittedSourceBindings: [...sourceRevisionByRef].map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision })),
 			});
-			const denseHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits
-				?.filter((hit) => hit.lanes?.includes('eg2')) ?? [];
-			if (!denseHits.length) throw new Error('QUALIFIED_EG2_SEARCHRUNTIME_HITS_EMPTY');
+			const qualifiedHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits ?? [];
+			if (!qualifiedHits.some((hit) => hit.lanes?.includes('eg2'))) throw new Error('QUALIFIED_EG2_SEARCHRUNTIME_HITS_EMPTY');
+			const featureLanesByCanonicalId: Record<string, Array<'semantic' | 'lexical' | 'ast'>> = {};
+			for (const hit of qualifiedHits) {
+				const lanes = new Set<'semantic' | 'lexical' | 'ast'>();
+				for (const lane of hit.lanes ?? []) {
+					if (lane === 'eg2') lanes.add('semantic');
+					else if (lane === 'bm25' || lane === 'postgres_fts' || lane === 'bm42') lanes.add('lexical');
+					else if (lane === 'ast_vec') lanes.add('ast');
+				}
+				if (lanes.size === 0) throw new Error('SEARCHRUNTIME_FEATURE_LANE_MAPPING_EMPTY');
+				featureLanesByCanonicalId[hit.id] = [...lanes];
+			}
 			return {
-				selectedCanonicalChunkIds: denseHits.map((hit) => hit.id),
+				selectedCanonicalChunkIds: qualifiedHits.map((hit) => hit.id),
+				featureLanesByCanonicalId,
 				receipt: {
 					representationId: eg2Binding.representationId,
 					representationRevision: eg2Binding.representationRevision,
 					projectionRevision: eg2Binding.projectionRevision,
-					hitCount: denseHits.length,
-					hits: denseHits,
+					hitCount: qualifiedHits.length,
+					hits: qualifiedHits,
 					canonicalAuthority: false,
 					writesPerformed: false,
 				},
@@ -273,7 +319,7 @@ export const POST: RequestHandler = async (event) => {
 		for (const hit of (retrieval as { hits?: Array<{ id: string; rank?: number }> }).hits ?? []) {
 			rankedIds.set(hit.id, hit.rank ?? Number.MAX_SAFE_INTEGER);
 		}
-		const excerpts: Array<{ canonicalChunkId: string; sourceRef: string; sourceRevision: string; contentHash: string; byteSpan: [number, number]; text: string }> = [];
+		const excerpts: TaskAceVerifiedExcerptV1[] = [];
 		for (const chunk of [...selectedChunks].sort((a, b) =>
 			(rankedIds.get(a.canonicalChunkId) ?? Number.MAX_SAFE_INTEGER)
 				- (rankedIds.get(b.canonicalChunkId) ?? Number.MAX_SAFE_INTEGER))) {
@@ -319,18 +365,17 @@ export const POST: RequestHandler = async (event) => {
 				'If evidence is insufficient, say so. Cite each claim with its sourceRef and byte span.',
 				'Return a concise proposal only. Do not claim to have edited files or executed actions.',
 			].join('\n');
-			const chosen: typeof excerpts = [];
 			const basePrompt = `Task: ${taskStableKey}\nQuery: ${parsed.data.query}`;
-			for (const excerpt of excerpts) {
-				const candidate = [...chosen, excerpt];
-				const candidatePrompt = `${basePrompt}\n\nAdmitted ACE evidence:\n${candidate.map((item) => JSON.stringify(item)).join('\n')}`;
-				if (countTokens(`${systemPrompt}\n${candidatePrompt}`) <= 4500) chosen.push(excerpt);
-			}
+			const { chosen, userPrompt, estimatedPromptTokens } = selectTaskAceExcerptsWithinTokenBudgetV1({
+				systemPrompt,
+				basePrompt,
+				evidence: excerpts,
+				tokenBudget: verticalSlice.contextManifest.v1.tokenBudget,
+				countTokens,
+			});
 			if (chosen.length === 0) {
 				modelSynthesis = { status: 'BLOCKED_ACE_PROMPT_BUDGET' };
 			} else {
-				const userPrompt = `${basePrompt}\n\nAdmitted ACE evidence:\n${chosen.map((item) => JSON.stringify(item)).join('\n')}`;
-				const estimatedPromptTokens = countTokens(`${systemPrompt}\n${userPrompt}`);
 				const response = await getGemma4Invoker().invoke(systemPrompt, userPrompt);
 				modelSynthesis = {
 					status: response.finish_reason === 'error' ? 'FAILED' : 'GENERATED_PROPOSAL_ONLY',

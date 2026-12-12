@@ -2,6 +2,27 @@
   "_comment": "Manual sidecar SQL migrations applied outside drizzle-kit _journal.json. Listed here so audit-contract-map.mjs treats them as documented_sidecar (WARN) rather than unknown_unjournaled_sql (FAIL).",
   "sidecars": [
     {
+      "file": "manual/20261212_eg2_fp32_canonical_vector_DRAFT.sql",
+      "status": "active_candidate",
+      "reason": "Proposed additive FP32 canonical EG2 column and partial HNSW index. Not applied; existing halfvec rows are not cast or backfilled. Requires reviewed schema approval and coordinated writer deployment.",
+      "appliedBy": "not-applied",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261211_batch_queue_receipts_alignment_v1.sql",
+      "status": "applied",
+      "reason": "Additive alignment columns were applied transactionally to the existing public.atlas_batch_queue_receipts table in legal_ai_db after read-only preimage verification and scratch rollback rehearsal. Independent readback confirmed all 15 columns, 0 receipt rows, 3 indexes, and 26 validated constraints. No receipt row was inserted.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-11",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261211_batch_queue_receipts_DRAFT.sql",
+      "status": "applied",
+      "reason": "Historical base-table DDL retained under its original filename. Base relation was applied separately; the current table has 28 columns after the additive alignment migration. Do not rerun this CREATE TABLE file. No receipt rows are present.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-11",
+      "requiresJournalEntry": false
+    },
+    {
       "file": "manual/20261206_search_analytics_eg2_isolation_v1.sql",
       "status": "active_candidate",
       "reason": "Adds nullable representation_id/model_revision columns and matching representation indexes to search analytics tables. Historical representation remains unqualified; not applied to live PG18.",

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { candidateFeatureSnapshotV1Schema } from '../features/candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotIntegrityErrorV1, candidateFeatureSnapshotV1Schema } from '../features/candidate-feature-snapshot-v1.js';
 import { CANDIDATE_SCALAR_FEATURES } from '../features/candidate-feature-columnar-v1.js';
 
 export const XGBOOST_RANKING_LINEAGE_REVISION_V1 = 'atlas.xgboost-ranking-lineage.v1' as const;
@@ -169,6 +169,8 @@ export function buildXgboostRankingCandidatesFromFeatureSnapshotV1(input: {
   labelsByCanonicalId: Readonly<Record<string, unknown>>;
 }): XgboostRankingCandidateV1[] {
   const snapshot = candidateFeatureSnapshotV1Schema.parse(input.snapshot);
+  const integrityError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
+  if (integrityError) throw new Error(integrityError);
   if (!input.queryId.trim()) throw new Error('XGBOOST_RANKING_QUERY_ID_REQUIRED');
   if (!input.representationRevision.trim()) throw new Error('XGBOOST_RANKING_REPRESENTATION_REVISION_REQUIRED');
   if (!input.modelRevision.trim()) throw new Error('XGBOOST_RANKING_MODEL_REVISION_REQUIRED');
@@ -241,8 +243,18 @@ export function groupXgboostRankingCandidatesV1(input: readonly unknown[]): Xgbo
       const ordered = [...candidates].sort((left, right) => left.candidateOrdinal - right.candidateOrdinal);
       const ordinals = ordered.map((row) => row.candidateOrdinal);
       if (new Set(ordinals).size !== ordinals.length) throw new Error(`XGBOOST_RANKING_DUPLICATE_ORDINAL query=${queryId}`);
+      if (new Set(ordered.map((row) => row.canonicalId)).size !== ordered.length) {
+        throw new Error(`XGBOOST_RANKING_DUPLICATE_CANDIDATE query=${queryId}`);
+      }
+      const sourceRevisions = new Map<string, string>();
+      for (const row of ordered) {
+        const previous = sourceRevisions.get(row.sourceRef);
+        if (previous !== undefined && previous !== row.sourceRevision) {
+          throw new Error(`XGBOOST_RANKING_SOURCE_REVISION_CONFLICT query=${queryId}`);
+        }
+        sourceRevisions.set(row.sourceRef, row.sourceRevision);
+      }
       const lineage = new Set(ordered.map((row) => [
-        row.sourceRevision,
         row.workspaceRevision,
         row.representationRevision,
         row.graphRevision,
@@ -253,7 +265,6 @@ export function groupXgboostRankingCandidatesV1(input: readonly unknown[]): Xgbo
         row.ordinalMapChecksum,
         row.labelRevision,
         row.labelSource,
-        row.labelEvidenceChecksum,
       ].join('\u001f')));
       if (lineage.size !== 1) throw new Error(`XGBOOST_RANKING_LINEAGE_MISMATCH query=${queryId}`);
       return { queryId, candidates: ordered, qid };

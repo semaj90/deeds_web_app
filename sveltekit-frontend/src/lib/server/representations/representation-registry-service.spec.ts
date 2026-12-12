@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolveEg2MrlProjectionBinding } from './representation-registry-service.js';
+import {
+	resolveEg2MrlProjectionBinding,
+	resolveEg2Turbo8ProjectionBindingV1,
+} from './representation-registry-service.js';
 
 const { execute } = vi.hoisted(() => ({ execute: vi.fn() }));
 vi.mock('$lib/server/db/client', () => ({ db: { execute } }));
@@ -39,4 +42,72 @@ describe('EG2 MRL projection mapping', () => {
     execute.mockResolvedValueOnce({ rows });
     await expect(resolveEg2MrlProjectionBinding(scope)).resolves.toBeNull();
   });
+});
+
+describe('EG2 Turbo8 MRL512 projection mapping', () => {
+	const scope = {
+		workspaceRevision: `sha256:${'a'.repeat(64)}`,
+		representationId: 'semantic_768_eg2_trt_rtx_v1',
+		representationRevision: 3,
+		embeddingModelId: 'google/embeddinggemma-2',
+		embeddingModelRevision: 'embeddinggemma2.corpus-document.path-title-512.v1',
+	};
+	const projectionRevision = `sha256:${'b'.repeat(64)}`;
+	const binding = {
+		schema: 'atlas.eg2-turbo8-projection-binding.v1',
+		projectionRevision,
+		representationRevision: 3,
+		embeddingModelId: scope.embeddingModelId,
+		embeddingModelRevision: scope.embeddingModelRevision,
+		modelRevision: 'eg2-trt-epcontext@sha256:fixture',
+		mrlTransformRevision: 'eg2-mrl-prefix-l2-f32-v1',
+		mrlParentRepresentationId: 'semantic_768_eg2_trt_rtx_v1',
+	};
+	const rows = (overrides: { projectionRevision?: string } = {}) => [
+		{
+			collection_name: 'codebase_chunks_eg2_768_turbo8', dimensions: 768,
+			representation_id: scope.representationId,
+			binding: { ...binding, ...overrides },
+		},
+		{
+			collection_name: 'codebase_chunks_eg2_mrl512_turbo8', dimensions: 512,
+			representation_id: `${scope.representationId}_mrl512`,
+			binding: { ...binding, ...overrides },
+		},
+	];
+
+	it('resolves only a matching 512/768 Turbo8 pair with one explicit revision', async () => {
+		execute.mockResolvedValueOnce({ rows: rows() });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision });
+	});
+
+	it('rejects the existing mapping shape when its MRL transform revision is absent', async () => {
+		const missingRevision = rows().map((row) => ({
+			...row,
+			binding: { ...row.binding, mrlTransformRevision: undefined },
+		}));
+		execute.mockResolvedValueOnce({ rows: missingRevision });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
+	});
+
+	it('rejects mismatched revisions or dimensions', async () => {
+		const mismatch = rows();
+		mismatch[1]!.binding.projectionRevision = `sha256:${'c'.repeat(64)}`;
+		execute.mockResolvedValueOnce({ rows: mismatch });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
+	});
+
+	it('rejects mismatched MRL transform revisions across the 512/768 pair', async () => {
+		const mismatch = rows();
+		mismatch[1]!.binding.mrlTransformRevision = 'eg2-mrl-prefix-l2-f32-v0';
+		execute.mockResolvedValueOnce({ rows: mismatch });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
+	});
+
+	it('rejects an MRL512 point bound to a different parent representation', async () => {
+		const mismatch = rows();
+		mismatch[1]!.binding.mrlParentRepresentationId = 'semantic_768_eg2_cpu_q8_v1';
+		execute.mockResolvedValueOnce({ rows: mismatch });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
+	});
 });

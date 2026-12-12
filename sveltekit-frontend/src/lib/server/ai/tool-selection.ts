@@ -6,10 +6,10 @@
  * Gemma tool loop all prune tool context the same way.
  */
 
-import { ENV } from '$lib/server/env.server.js';
 import { createHash } from 'node:crypto';
 import {
   normalizeRecentToolUsage,
+  rankToolsByQuery,
   selectToolDescriptors,
   type ToolDescriptor as PolicyToolDescriptor,
   type ToolUsage as PolicyToolUsage,
@@ -443,15 +443,6 @@ const BOOTSTRAP_ALWAYS_INCLUDE = [
   'clusters.get_summary_lenses',
 ];
 
-const FALLBACK_TOOLS = [
-  'search.dev_context',
-  'codebase.rg_search',
-  'trace.kag_search',
-  'graph.expand_neighborhood',
-  'graph.pagerank_top',
-  'kb.search_cards',
-];
-
 const DOMAIN_SIGNALS: Record<string, string[]> = {
   search: ['retrieval', 'semantic_search', 'rag'],
   graph: ['graph', 'neo4j', 'topology'],
@@ -568,86 +559,6 @@ export function mergeToolNames(groups: string[][], limit = MAX_TOOL_RESULTS): st
   return merged;
 }
 
-function tryParseJson(text: string): unknown | null {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
-
-async function embedQuery(text: string): Promise<number[] | null> {
-  const rawHost = (process.env.OLLAMA_HOST ?? '127.0.0.1:11434').replace(/^0\.0\.0\.0/, '127.0.0.1');
-  const ollamaBase = rawHost.startsWith('http')
-    ? rawHost
-    : `http://${rawHost.includes(':') ? rawHost : `${rawHost}:11434`}`;
-
-  for (const model of ['embeddinggemma:latest']) {
-    try {
-      const res = await fetch(`${ollamaBase}/api/embeddings`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, prompt: text.slice(0, 1024) }),
-        signal: AbortSignal.timeout(20_000),
-      });
-      if (!res.ok) continue;
-      const d = await res.json() as { embedding?: number[] };
-      if (Array.isArray(d.embedding) && d.embedding.length === 768) return d.embedding;
-    } catch {
-      // try the next embedding backend
-    }
-  }
-  return null;
-}
-
-async function searchToolManifest(
-  vector: number[],
-  signals: string[],
-  topK: number
-): Promise<Array<{ tool_name: string; llama_name: string | null; score: number; ontology: string[] }>> {
-  const qdrantUrl = ENV.QDRANT_URL || 'http://localhost:6333';
-
-  const body = {
-    vector: { name: 'content', vector },
-    limit: topK * 2,
-    with_payload: true,
-    filter: {
-      must: [
-        { key: 'packet_kind', match: { value: 'tool_manifest' } },
-      ],
-    },
-  };
-
-  try {
-    const res = await fetch(`${qdrantUrl}/collections/codebase_chunks_768/points/query`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return [];
-    const d = await res.json() as { result?: { points?: Array<{ score: number; payload?: Record<string, unknown> }> } };
-
-    const signalSet = new Set(signals);
-    return (d.result?.points ?? [])
-      .map((hit) => {
-        const ontology = (hit.payload?.ontology as string[] | undefined) ?? [];
-        const boost = ontology.filter((tag) => signalSet.has(tag)).length * 0.05;
-        return {
-          tool_name: String(hit.payload?.tool_name ?? ''),
-          llama_name: (hit.payload?.llama_name as string | null) ?? null,
-          score: hit.score + boost,
-          ontology,
-        };
-      })
-      .filter((hit) => hit.tool_name.length > 0)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, topK);
-  } catch {
-    return [];
-  }
-}
-
 function normalizeToolDefs(names: string[]): ToolDefinitionEntry[] {
   return names
     .map((name) => TOOL_DEF_REGISTRY[name])
@@ -675,22 +586,16 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
     callCount: 1,
   })) : getRecentToolUsageSnapshot());
   const signals = rankSignals(input.query, input.domain);
-  const vector = await embedQuery(input.query);
-
-  let rankedNames: string[] = [];
-  let source: ToolSelectionResult['source'] = 'fallback';
-
-  if (vector) {
-    const hits = await searchToolManifest(vector, signals, topK);
-    rankedNames = hits.map((hit) => hit.tool_name);
-    if (rankedNames.length > 0) {
-      source = 'qdrant';
-    }
-  }
-
-  if (rankedNames.length === 0) {
-    rankedNames = [...FALLBACK_TOOLS];
-  }
+  // The prior semantic selector mixed an Ollama EG1 query vector with the
+  // legacy codebase_chunks_768 collection. The tool-manifest writer now has a
+  // separate EG2 representation/collection contract, but its matching query
+  // recipe and collection have not been admitted. Stay on the bounded local
+  // selection until those pins are available; never cross the vector spaces.
+  // Use the existing deterministic tool-catalog lexical ranker while the
+  // admitted EG2 manifest/query lane is unavailable. This is a local lexical
+  // fallback, not BM25 or a semantic retrieval claim.
+  const rankedNames = rankToolsByQuery(input.query, TOOL_POLICY_CATALOG, topK * 2).map((tool) => tool.name);
+  const source: ToolSelectionResult['source'] = 'fallback';
 
   const selection = selectToolDescriptors({
     query: input.query,
@@ -716,7 +621,7 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
     llama_names: llamaNames,
     tool_defs: normalizeToolDefs(mcpNames),
     signals,
-    embed_ok: vector !== null,
+    embed_ok: false,
     source,
     top_k: topK,
     bootstrap,
@@ -730,7 +635,7 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
       selectedTools: mcpNames,
       candidateCount: rankedNames.length,
       source,
-      embedOk: vector !== null,
+      embedOk: false,
     }),
   };
 }

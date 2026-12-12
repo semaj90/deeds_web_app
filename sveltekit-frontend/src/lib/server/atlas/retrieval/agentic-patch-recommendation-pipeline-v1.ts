@@ -65,9 +65,9 @@ export const AgenticSearchRuntimeFusedResultV1Schema = z.object({
 		endByte: z.number().int().positive(),
 		score: z.number().finite(),
 		rank: z.number().int().positive(),
-		lanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])).min(1),
+		lanes: z.array(z.enum(['bm25', 'postgres_fts', 'bm42', 'eg2', 'ast_vec'])).min(1),
 	}).strict().refine((hit) => hit.endByte > hit.startByte, 'SEARCH_RUNTIME_SPAN_INVALID')).max(100),
-	qualifiedLanes: z.array(z.enum(['bm25', 'bm42', 'eg2', 'ast_vec'])),
+	qualifiedLanes: z.array(z.enum(['bm25', 'postgres_fts', 'bm42', 'eg2', 'ast_vec'])),
 	degradedLanes: z.array(z.string().min(1)),
 }).strict().superRefine((result, ctx) => {
 	const ranks = new Set<number>();
@@ -182,7 +182,7 @@ export interface RankedPatchCandidateV1 {
 	rrfScore: number;
 	keywordOverlapScore: number;
 	combinedAdvisoryScore: number;
-	lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'>;
+	lanes: Array<SearchRuntimeLaneNameV1 | 'postgres_fts' | 'ast_lexical' | 'symbol'>;
 	matchedSymbols: string[];
 	/** Advisory registry IDs; these do not establish canonical feature or task identity. */
 	matchedSymbolIds: string[];
@@ -218,7 +218,7 @@ export interface AgenticPatchRecommendationResultV1 {
 	traversalStrategy: GraphTraversalStrategyV1;
 	rankedCandidates: RankedPatchCandidateV1[];
 	rrfProvenance: {
-		qualifiedLanes: SearchRuntimeLaneNameV1[];
+		qualifiedLanes: Array<SearchRuntimeLaneNameV1 | 'postgres_fts'>;
 		advisoryOnlySignals: Array<'ast_lexical' | 'symbol'>;
 		degradedLanes: string[];
 	};
@@ -402,7 +402,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			ordinalMapChecksum: string;
 			sourceRef: string;
 			searchRuntimeRank: number;
-			lanes: Set<SearchRuntimeLaneNameV1>;
+			lanes: Set<SearchRuntimeLaneNameV1 | 'postgres_fts'>;
 			advisoryLanes: Set<'ast_lexical' | 'symbol'>;
 			evidenceSpan: { startByte: number; endByte: number };
 			symbols: Set<string>;
@@ -530,7 +530,7 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	for (const [candidateOrdinal, state] of laneRanks.entries()) {
 		const searchHit = searchRuntimeHitsByOrdinal.get(candidateOrdinal);
 		if (!searchHit) continue;
-		const lanes: Array<SearchRuntimeLaneNameV1 | 'ast_lexical' | 'symbol'> = [
+		const lanes: Array<SearchRuntimeLaneNameV1 | 'postgres_fts' | 'ast_lexical' | 'symbol'> = [
 			...state.lanes,
 			...state.advisoryLanes,
 		];
@@ -596,7 +596,9 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 	// Stage 5: Verified UTF-8 span readback + grounded error-patch recommendation verification
 	const topForSpans = rankedCandidates.slice(0, req.maxVerifiedSpans);
 	const verifiedSpans: AgenticPatchRecommendationResultV1['verifiedSpans'] = [];
+	const verifiedSpanOrdinalRevisions = new Map<number, string>();
 	const spanTexts: string[] = [];
+	let evidenceExceededBudget = false;
 	for (const cand of topForSpans) {
 		const binding = sourceBindingByRef.get(cand.sourceRef);
 		const state = laneRanks.get(cand.candidateOrdinal);
@@ -625,6 +627,15 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 		) {
 			throw new Error('AGENTIC_SOURCE_SPAN_READBACK_MISMATCH');
 		}
+		const spanText = `${span.sourceRef}#bytes=${span.startByte}-${span.endByte} source=${span.sourceRevision} span=${span.spanSha256}: ${span.text}`;
+		const evidenceTokens = input.countTokens(JSON.stringify([...spanTexts, spanText]));
+		if (!Number.isSafeInteger(evidenceTokens) || evidenceTokens < 0) {
+			throw new Error('AGENTIC_EVIDENCE_TOKEN_COUNT_INVALID');
+		}
+		if (evidenceTokens > req.tokenBudget) {
+			evidenceExceededBudget = true;
+			continue;
+		}
 		verifiedSpans.push({
 			sourceRef: span.sourceRef,
 			workspaceRevision: span.workspaceRevision,
@@ -634,31 +645,24 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 			spanSha256: span.spanSha256,
 			byteLength: spanByteLength,
 		});
-		spanTexts.push(`${span.sourceRef}#bytes=${span.startByte}-${span.endByte} source=${span.sourceRevision} span=${span.spanSha256}: ${span.text}`);
+		verifiedSpanOrdinalRevisions.set(cand.candidateOrdinal, span.sourceRevision);
+		spanTexts.push(spanText);
 	}
 
-	const synthesized =
-		spanTexts.length > 0
-			? await toolset.recommend_functions(input.budget, enrichedQuery, spanTexts)
-			: { recommendation: 'NO_AUTHORIZED_CANDIDATES_FOR_PATCH', citedRefs: [] };
-
-	const verification = verifyAgenticRecommendationRefsV1(
-		synthesized.citedRefs,
-		verifiedSpans.map((span) => span.sourceRef),
-	);
-	const citedRefSet = new Set(synthesized.citedRefs);
-	const citedSpans = verifiedSpans.filter((span) => citedRefSet.has(span.sourceRef));
-
+	const graphSourceRevision = input.deps.hypergraphRelations?.sourceRevision;
+	const graphSeedCandidates = rankedCandidates.filter((candidate) =>
+		Boolean(graphSourceRevision) && verifiedSpanOrdinalRevisions.get(candidate.candidateOrdinal) === graphSourceRevision
+	).slice(0, 8);
 	const hypergraphAdvisory =
-		input.deps.hypergraphRelations && rankedCandidates.length > 0
+		input.deps.hypergraphRelations?.graphRevision?.trim() && graphSeedCandidates.length > 0
 			? retrieveHypergraphContextV1({
 				workspaceRevision: req.workspaceRevision,
 				sourceRevision: input.deps.hypergraphRelations.sourceRevision,
 				graphRevision: input.deps.hypergraphRelations.graphRevision,
 				queryRevision: canonicalSha256({ query: req.query, workspaceRevision: req.workspaceRevision }),
 				mode: 'hybrid',
-				seeds: rankedCandidates.slice(0, 8).map((cand) => ({
-					canonicalId: cand.sourceRef,
+				seeds: graphSeedCandidates.map((cand) => ({
+					canonicalId: cand.canonicalId,
 					score: cand.rrfScore,
 					source: 'semantic_768' as const,
 					evidenceRef: cand.sourceRef,
@@ -673,6 +677,21 @@ export async function runAgenticPatchRecommendationPipelineV1(input: {
 				},
 			})
 			: null;
+
+	const synthesized =
+		spanTexts.length > 0
+			? await toolset.recommend_functions(input.budget, enrichedQuery, spanTexts, {
+				status: 'ADVISORY_ONLY',
+				hypergraph: hypergraphAdvisory,
+			})
+			: { recommendation: evidenceExceededBudget ? 'NO_EVIDENCE_WITHIN_TOKEN_BUDGET' : 'NO_AUTHORIZED_CANDIDATES_FOR_PATCH', citedRefs: [] };
+
+	const verification = verifyAgenticRecommendationRefsV1(
+		synthesized.citedRefs,
+		verifiedSpans.map((span) => span.sourceRef),
+	);
+	const citedRefSet = new Set(synthesized.citedRefs);
+	const citedSpans = verifiedSpans.filter((span) => citedRefSet.has(span.sourceRef));
 
 	const canonicalEg2Evidence: CanonicalEg2EvidenceSummaryV1[] = [];
 	if (input.deps.readCanonicalEg2Evidence && input.deps.readCanonicalEg2Evidence.chunks.length > 0) {

@@ -25,7 +25,8 @@ import { z }              from 'zod';
 import { pool }           from '$lib/server/db/client.js';
 import { findRepoRoot, searchDocCorpus, type DocSearchHit } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
-import { buildExternalDocContextManifestV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
+import { buildExternalDocContextManifestV1, buildExternalDocLexicalOrdinalMapV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
+import { buildExternalDocLexicalFeatureSnapshotV1 } from '$lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 import { recommendFromOfficialDocReadbackV1 } from '$lib/server/atlas/docs/external-doc-dspy-v1.js';
 import { readOpenSpecTaskReceiptView } from '$lib/server/atlas/openspec-board/task-receipt-view-v1.js';
 import { runGemma4Agent } from '$lib/server/ai/gemma4-agent.js';
@@ -343,19 +344,32 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
           canonicalOfficialOnly: parsed.data.canonicalOfficialOnly
         });
     const citationReadback = await readVerifiedCanonicalDocChunksV1({ pool, hits: docResult.hits });
-    const contextManifest = buildExternalDocContextManifestV1({
+    const lexicalOrdinalMap = docResult.mode === 'POSTGRES_FTS'
+      ? buildExternalDocLexicalOrdinalMapV1({ readback: citationReadback, query: docResult.query })
+      : null;
+    const candidateFeatureSnapshot = lexicalOrdinalMap
+      ? buildExternalDocLexicalFeatureSnapshotV1({
+          ordinalMap: lexicalOrdinalMap,
+          producerRevision: 'api-ai-agent-external-doc-fts-feature-snapshot-v1',
+        })
+      : null;
+    const contextManifest = docResult.mode === 'POSTGRES_FTS' && !lexicalOrdinalMap ? null : buildExternalDocContextManifestV1({
       requestId: task.id,
-      query: parsed.data.query,
+      query: docResult.mode === 'POSTGRES_FTS' ? docResult.query : parsed.data.query,
       tokenBudget: 2048,
       readback: citationReadback,
+      ...(lexicalOrdinalMap ? { candidateOrdinalMap: lexicalOrdinalMap } : {}),
       taskBinding,
     });
     const citations = contextManifest ? citationReadback.citations : [];
-    const recommendation = parsed.data.recommend
+    const recommendation = parsed.data.recommend && !contextManifest
+      ? { status: 'BLOCKED', reason: 'DOC14_CONTEXT_NOT_READY', recommendation: null }
+      : parsed.data.recommend
       ? await recommendFromOfficialDocReadbackV1({
           requestId: task.id,
           query: parsed.data.query,
           readback: citationReadback,
+          ...(lexicalOrdinalMap ? { candidateOrdinalMap: lexicalOrdinalMap } : {}),
           taskBinding,
           python: ENV.PYTHON_PATH,
           llamaUrl: ENV.LLAMA_SERVER_URL,
@@ -388,6 +402,9 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
                     sourceTextIncluded: false,
                   } : null,
                   citationReadbackStatus: citationReadback.status,
+                  candidateOrdinalMap: lexicalOrdinalMap,
+                  candidateFeatureSnapshot,
+                  candidateFeatureSnapshotStatus: candidateFeatureSnapshot ? 'MATERIALIZED' : 'UNAVAILABLE',
                   citationBlockers: citationReadback.blockers,
                   contextManifest,
                   recommendation,

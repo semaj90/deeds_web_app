@@ -72,3 +72,24 @@ def test_sidecar_classify_model_challenger_is_shadow_only():
     assert result["trainedClassifier"]["promotionAuthorized"] is False
     assert result["trainedClassifier"]["canonicalAuthority"] is False
     assert result["trainedClassifier"]["writesPerformed"] is False
+
+
+def test_atlasdom_candidate_is_additive_and_does_not_change_v1_checksum():
+    import hashlib, json
+    from atlas_nlp_classification_helper_v1 import ClassificationRequestV1, classify_request
+    text = "pgvector HNSW cosine similarity index for embedding retrieval over postgres"
+    req = ClassificationRequestV1(text=text, sourceRef="a.md", sourceRevision="sha256:" + "a" * 64)
+    out = classify_request(req)
+    assert out["domain"] == "retrieval"
+    assert out["atlasdomCandidate"] == "ATLASDOM:retrieval"
+    assert out["atlasdomCrosswalk"]["status"] == "MAPPED_EXACT"
+    assert out["atlasdomCrosswalk"]["canonicalAuthority"] is False
+    legacy = {k: v for k, v in out.items() if k not in ("proposalChecksum", "atlasdomCandidate", "atlasdomCrosswalk")}
+    canon = json.dumps(legacy, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    assert out["proposalChecksum"] == "sha256:" + hashlib.sha256(canon.encode()).hexdigest()
+
+
+def test_atlasdom_candidate_absent_when_rule_did_not_match():
+    from atlas_nlp_classification_helper_v1 import ClassificationRequestV1, classify_request
+    out = classify_request(ClassificationRequestV1(text="zzz qqq", sourceRef="b.md", sourceRevision="sha256:" + "b" * 64))
+    assert out["atlasdomCandidate"] is None

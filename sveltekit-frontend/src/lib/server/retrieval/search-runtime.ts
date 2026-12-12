@@ -795,7 +795,10 @@ export class SearchRuntime {
       if (explicitEg2 && (!validatedGrant || !this.userId)) {
         throw new Error('ACTOR_GRANT_REQUIRED');
       }
-      const embeddingHealthy = explicitEg2 ? false : await isEmbeddingHealthy(executionContext.signal);
+      // Explicit EG2 requests deliberately skip the legacy Ollama health probe
+      // and legacy vector lanes, but they still use the normal fusion/rerank
+      // pipeline. Keep legacy embedder availability separate from path selection.
+      const legacyEmbeddingHealthy = explicitEg2 ? false : await isEmbeddingHealthy(executionContext.signal);
       const actorGrantReceipt = validatedGrant
         ? {
             validated: true as const,
@@ -853,19 +856,19 @@ export class SearchRuntime {
       let goProjectionUnavailableReason: string | undefined;
       if (explicitEg2 && goRetrievalContext) {
         try {
-          const { resolveEg2MrlProjectionBinding } = await import('../representations/representation-registry-service.js');
-          goProjectionBinding = await resolveEg2MrlProjectionBinding(goRetrievalContext);
-          if (!goProjectionBinding) goProjectionUnavailableReason = 'EG2_MRL_PROJECTION_BINDING_MISSING';
+          const { resolveEg2Turbo8ProjectionBindingV1 } = await import('../representations/representation-registry-service.js');
+          goProjectionBinding = await resolveEg2Turbo8ProjectionBindingV1(goRetrievalContext);
+          if (!goProjectionBinding) goProjectionUnavailableReason = 'EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING';
         } catch {
           goProjectionUnavailableReason = 'EG2_MRL_PROJECTION_REGISTRY_UNAVAILABLE';
         }
         executionContext.signal?.throwIfAborted();
       }
       const { candidates, laneReceipts: rawLaneReceipts } = await this.retrieveCandidatesWithReceipts(query, {
-        includeVectorLanes: embeddingHealthy,
+        includeVectorLanes: legacyEmbeddingHealthy,
         ...(explicitEg2
           ? { includeGoDenseLane: true, vectorLaneSkipReason: 'eg2_go_dense_selected' }
-          : embeddingHealthy ? {} : { vectorLaneUnavailableReason: 'EMBEDDING_SERVICE_UNAVAILABLE' }),
+          : legacyEmbeddingHealthy ? {} : { vectorLaneUnavailableReason: 'EMBEDDING_SERVICE_UNAVAILABLE' }),
         signal: executionContext.signal,
         ...(goProjectionUnavailableReason ? { goProjectionUnavailableReason } : {}),
         ...(goRetrievalContext && (!explicitEg2 || goProjectionBinding)
@@ -959,7 +962,7 @@ export class SearchRuntime {
     const fused = await this.fuseCandidates(candidates);
       stageTiming.fuse = Date.now() - fuseStart;
 
-      if (!embeddingHealthy) {
+      if (!legacyEmbeddingHealthy && !explicitEg2) {
         const fallbackCandidates = (function* () {
           for (const candidate of fused) {
             yield {
@@ -1671,10 +1674,12 @@ export class SearchRuntime {
           workspaceRevision: query.workspaceRevision,
           graphRevision,
           limit: Math.min(query.topK * 4, 64),
-          maxDepth: 3,
+          // Start with one admitted hop. Deeper paths remain an evaluated
+          // challenger and must not silently widen the production candidate set.
+          maxDepth: 1,
         });
         for (const binding of graphV2Candidates) {
-          if (existingPacketKeys.has(binding.packetKey)) continue;
+          if (binding.traversalDepth !== 1 || existingPacketKeys.has(binding.packetKey)) continue;
           existingPacketKeys.add(binding.packetKey);
           expanded.push({
             id: binding.packetKey,

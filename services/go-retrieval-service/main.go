@@ -27,7 +27,9 @@
 //
 // ENV:
 //
-//	DATABASE_URL        — PostgreSQL (required; Docker compose uses postgres:5432, host-native tools should set 127.0.0.1:5434)
+//	DATABASE_URL        — PostgreSQL compatibility DSN when ATLAS_DATA_ENVIRONMENT is unset.
+//	ATLAS_DATA_ENVIRONMENT — optional explicit data profile: workstation or legal-ai.
+//	ATLAS_WORKSTATION_DATABASE_URL / LEGAL_AI_DATABASE_URL — required by their respective explicit profiles; no cross-profile fallback.
 //	QDRANT_URL          — Qdrant REST endpoint (default http://localhost:6333)
 //	QDRANT_GRPC_HOST    — Qdrant gRPC host (default localhost)
 //	QDRANT_GRPC_PORT    — Qdrant gRPC port (default 6334)
@@ -70,6 +72,7 @@ import (
 	"golang.org/x/sync/errgroup"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	qdrantclient "github.com/qdrant/go-client/qdrant"
 	"github.com/redis/go-redis/v9"
@@ -90,6 +93,8 @@ func init() {
 // ── Configuration ─────────────────────────────────────────────────────────
 
 type config struct {
+	DataEnvironment                   string
+	BuildRevision                     string
 	DatabaseURL                       string
 	QdrantURL                         string
 	QdrantHost                        string
@@ -142,13 +147,56 @@ func resolveQdrantGrpcHost(host string) string {
 	return resolveQdrantGrpcHostWithLookup(host, net.LookupIP)
 }
 
+// resolveDatabaseURLV1 keeps legacy single-DSN deployments working only when
+// no data profile is selected. Explicit profiles must provide their own DSN;
+// they never fall back to the other environment or generic DATABASE_URL.
+func resolveDatabaseURLV1(environment, workstationURL, legalAIURL, legacyURL string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(environment)) {
+	case "":
+		if strings.TrimSpace(legacyURL) == "" {
+			return "", fmt.Errorf("DATABASE_URL_REQUIRED")
+		}
+		return legacyURL, nil
+	case "workstation":
+		if strings.TrimSpace(workstationURL) == "" {
+			return "", fmt.Errorf("ATLAS_DATABASE_PROFILE_NOT_CONFIGURED:workstation")
+		}
+		return workstationURL, nil
+	case "legal-ai":
+		if strings.TrimSpace(legalAIURL) == "" {
+			return "", fmt.Errorf("ATLAS_DATABASE_PROFILE_NOT_CONFIGURED:legal-ai")
+		}
+		return legalAIURL, nil
+	default:
+		return "", fmt.Errorf("ATLAS_DATA_ENVIRONMENT_INVALID")
+	}
+}
+
+func mustResolvedDatabaseURLV1() string {
+	url, err := resolveDatabaseURLV1(
+		os.Getenv("ATLAS_DATA_ENVIRONMENT"),
+		os.Getenv("ATLAS_WORKSTATION_DATABASE_URL"),
+		os.Getenv("LEGAL_AI_DATABASE_URL"),
+		os.Getenv("DATABASE_URL"),
+	)
+	if err != nil {
+		panic(err)
+	}
+	return url
+}
+
 func loadConfig() config {
 	qdPort, _ := strconv.Atoi(envOr("QDRANT_GRPC_PORT", "6334"))
 	embedDim, _ := strconv.Atoi(envOr("EMBEDDING_DIMENSION", "768"))
 	cacheTTL, _ := strconv.Atoi(envOr("RETRIEVAL_CACHE_TTL", "300"))
+	dataEnvironment := strings.ToLower(strings.TrimSpace(os.Getenv("ATLAS_DATA_ENVIRONMENT")))
+	defaultRepresentation := mustDefaultRepresentationV1(dataEnvironment, os.Getenv("EMBEDDING_REPRESENTATION"))
 	embeddingBaseURL := envOrAny("EMBED_SERVICE_URL", "EMBEDDING_BASE_URL", "http://localhost:8097")
+	eg2EmbedURL := envOr("EG2_EMBED_SERVICE_URL", defaultEG2EmbedServiceURLV1(dataEnvironment, defaultRepresentation))
 	return config{
-		DatabaseURL: mustEnv("DATABASE_URL"),
+		DataEnvironment: dataEnvironment,
+		BuildRevision:   firstNonEmptyEnv("BUILD_REVISION", "GIT_COMMIT_SHA"),
+		DatabaseURL:     mustResolvedDatabaseURLV1(),
 		// Accept the deployed HTTP name while retaining QDRANT_URL for local
 		// compatibility. Query execution uses this REST endpoint for Qdrant.
 		QdrantURL:        envOr("QDRANT_URL", envOr("QDRANT_HTTP_URL", "http://localhost:6333")),
@@ -161,14 +209,14 @@ func loadConfig() config {
 		QdrantBM25BranchActive:            strings.EqualFold(envOr("QDRANT_BM25_BRANCH_ACTIVE", "false"), "true"),
 		RedisURL:                          envOrAny("REDIS_URL", "VALKEY_URL", "redis://localhost:6379"),
 		EmbeddingBaseURL:                  embeddingBaseURL,
-		EmbeddingRepresentation:           envOr("EMBEDDING_REPRESENTATION", "semantic_768"),
+		EmbeddingRepresentation:           envOr("EMBEDDING_REPRESENTATION", defaultRepresentation),
 		EmbeddingRepresentationRevision:   envOr("EMBEDDING_REPRESENTATION_REVISION", ""),
 		EmbeddingContentSelectionRevision: envOr("EMBEDDING_CONTENT_SELECTION_REVISION", ""),
 		EmbeddingInputPolicyRevision:      envOr("EMBEDDING_INPUT_POLICY_REVISION", ""),
 		EmbeddingDimension:                embedDim,
 		EmbedServiceURL:                   embeddingBaseURL,
 		EmbedModel:                        envOr("EMBED_MODEL", "embeddinggemma:latest"),
-		EG2EmbedServiceURL:                envOr("EG2_EMBED_SERVICE_URL", "http://127.0.0.1:8094"),
+		EG2EmbedServiceURL:                eg2EmbedURL,
 		EG2EmbedModelID:                   envOr("EG2_EMBED_MODEL_ID", ""),
 		EG2EmbedModelRevision:             envOr("EG2_EMBED_MODEL_REVISION", ""),
 		EG2EmbedArtifactManifestSHA256:    envOr("EG2_EMBED_ARTIFACT_MANIFEST_SHA256", ""),
@@ -187,6 +235,15 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func firstNonEmptyEnv(keys ...string) string {
+	for _, key := range keys {
+		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 // buildCodebaseTagFilters is the single compatibility owner for codebase tag
@@ -286,6 +343,42 @@ const defaultRepresentationID = "semantic_768"
 const eg2TRTRepresentationID = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
 const eg2StoredRTXRepresentationID = "semantic_768_eg2_trt_rtx_v1"
 
+func defaultRepresentationForEnvironmentV1(dataEnvironment, configured string) (string, error) {
+	configured = strings.TrimSpace(configured)
+	if strings.EqualFold(strings.TrimSpace(dataEnvironment), "workstation") {
+		if configured == "" {
+			return eg2TRTRepresentationID, nil
+		}
+		if !isEmbeddingGemma2RepresentationID(configured) {
+			return "", fmt.Errorf("WORKSTATION_REQUIRES_EG2_REPRESENTATION")
+		}
+		entry, ok := representationRegistry[configured]
+		if !ok || !entry.queryEncoder {
+			return "", fmt.Errorf("WORKSTATION_REQUIRES_QUERY_EXECUTABLE_EG2_REPRESENTATION")
+		}
+		return configured, nil
+	}
+	if configured == "" {
+		return defaultRepresentationID, nil
+	}
+	return configured, nil
+}
+
+func mustDefaultRepresentationV1(dataEnvironment, configured string) string {
+	representation, err := defaultRepresentationForEnvironmentV1(dataEnvironment, configured)
+	if err != nil {
+		panic(err)
+	}
+	return representation
+}
+
+func defaultEG2EmbedServiceURLV1(dataEnvironment, representation string) string {
+	if strings.EqualFold(strings.TrimSpace(dataEnvironment), "workstation") && representation == eg2TRTRepresentationID {
+		return "http://127.0.0.1:18094"
+	}
+	return "http://127.0.0.1:8094"
+}
+
 func isEmbeddingGemma2RepresentationID(id string) bool {
 	return strings.HasPrefix(id, "embeddinggemma2") || id == eg2StoredRTXRepresentationID
 }
@@ -318,6 +411,30 @@ func resolveRepresentation(requested string) (id string, entry representationEnt
 			fmt.Sprintf("REPRESENTATION_NOT_QUERY_EXECUTABLE:%s", requested)
 	}
 	return requested, found, ""
+}
+
+// resolveRepresentationForEnvironment prevents a Workstation request from
+// silently entering the legacy semantic_768/EG1 path. An explicit request for
+// another representation is refused rather than rewritten.
+func resolveRepresentationForEnvironment(requested, dataEnvironment, configuredDefault string) (id string, entry representationEntry, refusalReason string) {
+	if strings.EqualFold(strings.TrimSpace(dataEnvironment), "workstation") {
+		if strings.TrimSpace(requested) == "" {
+			defaultID := strings.TrimSpace(configuredDefault)
+			if defaultID == "" {
+				defaultID = eg2TRTRepresentationID
+			}
+			if !isEmbeddingGemma2RepresentationID(defaultID) {
+				return defaultRepresentationID, representationRegistry[defaultRepresentationID], "WORKSTATION_REQUIRES_EG2_REPRESENTATION"
+			}
+			resolvedID, resolvedEntry, reason := resolveRepresentation(defaultID)
+			return resolvedID, resolvedEntry, reason
+		}
+		if !isEmbeddingGemma2RepresentationID(strings.TrimSpace(requested)) {
+			id, entry, _ = resolveRepresentation(requested)
+			return id, entry, "WORKSTATION_REQUIRES_EG2_REPRESENTATION"
+		}
+	}
+	return resolveRepresentation(requested)
 }
 
 // ── Query Embedding ─────────────────────────────────────────────────────────
@@ -375,6 +492,7 @@ func (s *retrievalServer) embedEG2(ctx context.Context, text string, requireRTX 
 		"dims":                              []int{768},
 		"reject_over_context":               true,
 		"expected_artifact_manifest_sha256": manifestSHA256,
+		"expected_worker_source_sha256":     worker.WorkerSourceSHA256,
 		"expected_instance_id":              worker.InstanceID,
 	})
 	if err != nil {
@@ -398,6 +516,7 @@ func (s *retrievalServer) embedEG2(ctx context.Context, text string, requireRTX 
 		ModelID                string                 `json:"model_id"`
 		InstanceID             string                 `json:"instance_id"`
 		ArtifactManifestSHA256 string                 `json:"artifact_manifest_sha256"`
+		WorkerSourceSHA256     string                 `json:"worker_source_sha256"`
 		InputSHA256            []string               `json:"input_sha256"`
 		Count                  int                    `json:"count"`
 		MaxTokens              int                    `json:"max_tokens"`
@@ -409,7 +528,8 @@ func (s *retrievalServer) embedEG2(ctx context.Context, text string, requireRTX 
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("decode eg2 embed response: %w", err)
 	}
-	if parsed.ModelID != modelID || parsed.InstanceID != worker.InstanceID || parsed.ArtifactManifestSHA256 != manifestSHA256 {
+	if parsed.ModelID != modelID || parsed.InstanceID != worker.InstanceID || parsed.ArtifactManifestSHA256 != manifestSHA256 ||
+		parsed.WorkerSourceSHA256 != worker.WorkerSourceSHA256 {
 		return nil, fmt.Errorf("EG2_QUERY_WORKER_IDENTITY_CHANGED")
 	}
 	inputSHA256 := fmt.Sprintf("%x", sha256.Sum256([]byte(queryInput)))
@@ -442,6 +562,7 @@ type eg2QueryWorkerHealth struct {
 	ModelID                string   `json:"model_id"`
 	InstanceID             string   `json:"instance_id"`
 	ArtifactManifestSHA256 string   `json:"artifact_manifest_sha256"`
+	WorkerSourceSHA256     string   `json:"worker_source_sha256"`
 	MaxTokens              int      `json:"max_tokens"`
 	RequestedProviders     []string `json:"requested_providers"`
 	Providers              []string `json:"providers"`
@@ -467,7 +588,8 @@ func (s *retrievalServer) readEG2QueryWorker(ctx context.Context, baseURL, model
 		return health, fmt.Errorf("decode EG2 worker health: %w", err)
 	}
 	if health.Status != "ok" || health.ModelID != modelID || health.ArtifactManifestSHA256 != manifestSHA256 ||
-		strings.TrimSpace(health.InstanceID) == "" || health.MaxTokens < 1 || health.MaxTokens > 8192 {
+		!validEG2InputDigest(health.WorkerSourceSHA256) || strings.TrimSpace(health.InstanceID) == "" ||
+		health.MaxTokens < 1 || health.MaxTokens > 8192 {
 		return health, fmt.Errorf("EG2_QUERY_WORKER_ARTIFACT_MISMATCH")
 	}
 	if requireRTX {
@@ -838,6 +960,9 @@ type qdrantChunk struct {
 	SourceRevision         string
 	RepresentationID       string
 	RepresentationRevision string
+	ModelRevision          string
+	EmbeddingRevision      string
+	InputSHA256            string
 	CandidateID            string
 	CandidateOrdinal       *int64
 	CanonicalLineageStatus string
@@ -952,10 +1077,14 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	extraFilters []*qdrantclient.Condition,
 	workspaceID string,
 	workspaceRevision string,
+	projectionRevision string,
 	limit int,
 ) ([]qdrantChunk, error) {
 	if limit <= 0 || limit > maxLimit {
 		return nil, fmt.Errorf("EG2_TURBO8_FINAL_LIMIT_INVALID")
+	}
+	if projectionRevision != "" && !isSHA256Revision(projectionRevision) {
+		return nil, fmt.Errorf("EG2_TURBO8_PROJECTION_REVISION_INVALID")
 	}
 	filters := append([]*qdrantclient.Condition(nil), extraFilters...)
 	if len(kinds) > 0 {
@@ -978,6 +1107,7 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 		MRL512CollectionName:  s.cfg.EG2MRL512QdrantCollection,
 		Semantic768Collection: s.cfg.EG2QdrantCollection,
 		Query768:              vec,
+		ProjectionRevision:    projectionRevision,
 		WorkspaceID:           workspaceID,
 		WorkspaceRevision:     workspaceRevision,
 		ExtraFilters:          filters,
@@ -1003,7 +1133,7 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	if err != nil {
 		return nil, fmt.Errorf("EG2_TURBO8_SEMANTIC768_RESCORE_FAILED: %w", err)
 	}
-	if err := ValidateEG2Turbo8Crosswalk(prefiltered, rescored, workspaceID, workspaceRevision); err != nil {
+	if err := ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored, workspaceID, workspaceRevision, projectionRevision); err != nil {
 		return nil, err
 	}
 	chunks := qdrantPointsToChunks(rescored, true)
@@ -1013,12 +1143,14 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	}
 	for i := range chunks {
 		if chunks[i].CanonicalLineageStatus != "QUALIFIED" {
-			continue
+			return nil, fmt.Errorf("EG2_TURBO8_CANONICAL_LINEAGE_UNQUALIFIED:%s", chunks[i].CanonicalLineageReason)
 		}
 		if err := validateEG2Turbo8HydratedProjection(projectionChunks[i], chunks[i]); err != nil {
-			chunks[i].CanonicalLineageStatus = "REVIEW_REQUIRED"
-			chunks[i].CanonicalLineageReason = "PROJECTION_CANONICAL_BINDING_MISMATCH"
+			return nil, fmt.Errorf("EG2_TURBO8_PROJECTION_CANONICAL_BINDING_MISMATCH:%w", err)
 		}
+	}
+	if err := s.rescoreEG2CandidatesFromCanonicalFP32(ctx, chunks, vec, workspaceRevision); err != nil {
+		return nil, err
 	}
 	if len(pathPrefixes) > 0 {
 		filtered := chunks[:0]
@@ -1047,6 +1179,104 @@ func validateEG2Turbo8HydratedProjection(projected, canonical qdrantChunk) error
 		return fmt.Errorf("EG2_TURBO8_CANONICAL_WORKSPACE_REVISION_MISMATCH")
 	}
 	return nil
+}
+
+type canonicalFP32Score struct {
+	ModelRevision string
+	InputSHA256   string
+	Score         float32
+}
+
+// applyCanonicalFP32Scores replaces projection scores only when every returned
+// candidate has an exact canonical EG2 FP32 row with matching model/input lineage.
+func applyCanonicalFP32Scores(chunks []qdrantChunk, scores map[string]canonicalFP32Score) error {
+	if len(chunks) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(chunks))
+	for i := range chunks {
+		chunk := &chunks[i]
+		if chunk.ID == "" || chunk.ModelRevision == "" || !validEG2InputDigest(chunk.InputSHA256) {
+			return fmt.Errorf("EG2_CANONICAL_FP32_PROJECTION_LINEAGE_MISSING")
+		}
+		if _, exists := seen[chunk.ID]; exists {
+			return fmt.Errorf("EG2_CANONICAL_FP32_DUPLICATE_CANDIDATE")
+		}
+		seen[chunk.ID] = struct{}{}
+		canonical, ok := scores[chunk.ID]
+		if !ok {
+			return fmt.Errorf("EG2_CANONICAL_FP32_ROW_MISSING")
+		}
+		if canonical.ModelRevision != chunk.ModelRevision ||
+			normalizeEG2InputDigest(canonical.InputSHA256) != normalizeEG2InputDigest(chunk.InputSHA256) {
+			return fmt.Errorf("EG2_CANONICAL_FP32_LINEAGE_MISMATCH")
+		}
+		if math.IsNaN(float64(canonical.Score)) || math.IsInf(float64(canonical.Score), 0) || canonical.Score < -1.00001 || canonical.Score > 1.00001 {
+			return fmt.Errorf("EG2_CANONICAL_FP32_SCORE_INVALID")
+		}
+		chunk.Score = canonical.Score
+	}
+	sort.SliceStable(chunks, func(i, j int) bool {
+		if chunks[i].Score == chunks[j].Score {
+			return chunks[i].ID < chunks[j].ID
+		}
+		return chunks[i].Score > chunks[j].Score
+	})
+	return nil
+}
+
+func normalizeEG2InputDigest(value string) string {
+	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(value)), "sha256:")
+}
+
+func (s *retrievalServer) rescoreEG2CandidatesFromCanonicalFP32(ctx context.Context, chunks []qdrantChunk, query768 []float32, workspaceRevision string) error {
+	if len(query768) != 768 || len(chunks) > 200 {
+		return fmt.Errorf("EG2_CANONICAL_FP32_QUERY_OR_CANDIDATE_SHAPE_INVALID")
+	}
+	ids := make([]string, 0, len(chunks))
+	for _, chunk := range chunks {
+		if chunk.ID == "" {
+			return fmt.Errorf("EG2_CANONICAL_FP32_CANDIDATE_ID_MISSING")
+		}
+		ids = append(ids, chunk.ID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	query := `
+		SELECT c.qdrant_id::text,
+		       e.model_revision,
+		       e.input_sha256,
+		       (1.0 - (e.embedding_fp32 <=> $2::vector))::float4 AS cosine_similarity
+		  FROM public.codebase_chunk_index c
+		  JOIN public.codebase_chunk_eg2_embeddings e ON e.source_id = c.id
+		 WHERE c.qdrant_id::text = ANY($1::text[])
+		   AND c.workspace_revision = $3
+		   AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
+		   AND e.embedding_fp32 IS NOT NULL
+		   AND vector_dims(e.embedding_fp32) = 768
+	`
+	rows, err := s.pool.Query(ctx, query, ids, pgvecToLiteral(query768), workspaceRevision)
+	if err != nil {
+		return fmt.Errorf("EG2_CANONICAL_FP32_RESCORING_UNAVAILABLE: %w", err)
+	}
+	defer rows.Close()
+	scores := make(map[string]canonicalFP32Score, len(ids))
+	for rows.Next() {
+		var id, modelRevision, inputSHA256 string
+		var score float32
+		if err := rows.Scan(&id, &modelRevision, &inputSHA256, &score); err != nil {
+			return fmt.Errorf("EG2_CANONICAL_FP32_RESCORING_READ_FAILED: %w", err)
+		}
+		if _, exists := scores[id]; exists {
+			return fmt.Errorf("EG2_CANONICAL_FP32_DUPLICATE_ROW")
+		}
+		scores[id] = canonicalFP32Score{ModelRevision: modelRevision, InputSHA256: inputSHA256, Score: score}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("EG2_CANONICAL_FP32_RESCORING_READ_FAILED: %w", err)
+	}
+	return applyCanonicalFP32Scores(chunks, scores)
 }
 
 func (s *retrievalServer) qdrantSearchCodebaseWithCollection(ctx context.Context, collectionName string, vec []float32, queryText string, kinds []string, pathPrefixes []string, extraFilters []*qdrantclient.Condition, limit int) ([]qdrantChunk, error) {
@@ -1632,6 +1862,9 @@ func qdrantPointsToChunks(points []*qdrantclient.ScoredPoint, isCodebase bool) [
 			c.SourceRevision = qdrantFirstStr(payload, "source_revision", "sourceRevision")
 			c.RepresentationID = qdrantFirstStr(payload, "representation_id", "representationId")
 			c.RepresentationRevision = qdrantFirstStr(payload, "representation_revision", "representationRevision")
+			c.ModelRevision = qdrantFirstStr(payload, "model_revision", "modelRevision")
+			c.EmbeddingRevision = qdrantFirstStr(payload, "embedding_revision", "embeddingRevision")
+			c.InputSHA256 = qdrantFirstStr(payload, "input_sha256", "inputSha256")
 			c.CandidateID = qdrantFirstStr(payload, "candidate_id", "candidateId")
 			c.CandidateOrdinal = qdrantFirstInt64Ptr(payload, "candidate_ordinal", "candidateOrdinal")
 			c.FilePath = qdrantStr(payload, "file_path")
@@ -2547,13 +2780,13 @@ func codebaseSourceRevisionFilter(ctx *sharedpb.AtlasRequestContextV2) *qdrantcl
 }
 
 func (s *retrievalServer) SearchCodebase(ctx context.Context, req *pb.CodebaseSearchRequest) (*pb.CodebaseSearchResponse, error) {
-	resp, _ := s.searchCodebase(ctx, req, nil)
+	resp, _ := s.searchCodebase(ctx, req, nil, "")
 	return resp, nil
 }
 
 // The internal status is independent of the optional identity-bound tool receipt.
 // Legacy HTTP callers do not pass Atlas context, including on backend failures.
-func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSearchRequest, extraFilters []*qdrantclient.Condition) (*pb.CodebaseSearchResponse, string) {
+func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSearchRequest, extraFilters []*qdrantclient.Condition, projectionRevision string) (*pb.CodebaseSearchResponse, string) {
 	atomic.AddInt64(&s.totalRequests, 1)
 	atomic.AddInt64(&s.codebaseSearches, 1)
 
@@ -2569,7 +2802,15 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		limit = maxLimit
 	}
 
-	representationUsed, _, representationFallbackReason := resolveRepresentation(req.RepresentationId)
+	representationUsed, _, representationFallbackReason := resolveRepresentationForEnvironment(req.RepresentationId, s.cfg.DataEnvironment, s.cfg.EmbeddingRepresentation)
+	if strings.EqualFold(strings.TrimSpace(s.cfg.DataEnvironment), "workstation") && representationFallbackReason != "" {
+		const failure = "WORKSTATION_EG2_REPRESENTATION_REQUIRED"
+		return &pb.CodebaseSearchResponse{
+			RepresentationUsed:           representationUsed,
+			RepresentationFallbackReason: representationFallbackReason,
+			Receipt:                      codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, ""),
+		}, failure
+	}
 	if isEmbeddingGemma2RepresentationID(req.GetRepresentationId()) && representationFallbackReason != "" {
 		const failure = "EG2_QUERY_REPRESENTATION_UNAVAILABLE"
 		return &pb.CodebaseSearchResponse{
@@ -2582,6 +2823,13 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	}
 
 	isEG2 := isEmbeddingGemma2RepresentationID(representationUsed)
+	if isEG2 && strings.EqualFold(strings.TrimSpace(s.cfg.DataEnvironment), "workstation") && projectionRevision == "" {
+		const failure = "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING"
+		return &pb.CodebaseSearchResponse{
+			RepresentationUsed: representationUsed,
+			Receipt:            codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, ""),
+		}, failure
+	}
 	var vec []float32
 	var err error
 	if isEG2 {
@@ -2612,7 +2860,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			workspaceID = req.GetAtlasContext().GetWorkspaceId()
 			workspaceRevision = req.GetAtlasContext().GetWorkspaceRevision()
 		}
-		chunks, err = s.qdrantSearchEG2Turbo8Codebase(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, limit)
+		chunks, err = s.qdrantSearchEG2Turbo8Codebase(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, projectionRevision, limit)
 	} else {
 		chunks, err = s.qdrantSearchCodebaseWithCollection(ctx, s.cfg.QdrantCollection, vec, req.GetQuery(), req.Kinds, req.PathPrefixes, extraFilters, limit)
 	}
@@ -2657,6 +2905,8 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			RepresentationId:       c.RepresentationID,
 			RepresentationRevision: c.RepresentationRevision,
 			CandidateId:            c.CandidateID,
+			CanonicalLineageStatus: c.CanonicalLineageStatus,
+			CanonicalLineageReason: c.CanonicalLineageReason,
 		}
 		if c.CandidateOrdinal != nil {
 			protoChunks[i].CandidateOrdinal = *c.CandidateOrdinal
@@ -2702,6 +2952,8 @@ func (s *retrievalServer) StreamCodebase(req *pb.CodebaseSearchRequest, stream p
 // ── Health ─────────────────────────────────────────────────────────────────
 
 func (s *retrievalServer) Health(ctx context.Context, _ *pb.HealthRequest) (*pb.HealthResponse, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	resp := &pb.HealthResponse{Timestamp: time.Now().UnixMilli()}
 	var wg sync.WaitGroup
 	wg.Add(4)
@@ -3039,7 +3291,8 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 
 // ── HTTP handlers ──────────────────────────────────────────────────────────
 
-func probeEG2Health(ctx context.Context, cfg config) (bool, string) {
+func (s *retrievalServer) probeEG2Health(ctx context.Context) (bool, string) {
+	cfg := s.cfg
 	base := strings.TrimRight(strings.TrimSpace(cfg.EG2EmbedServiceURL), "/")
 	if base == "" {
 		return false, "EG2_EMBED_SERVICE_URL_NOT_CONFIGURED"
@@ -3047,37 +3300,34 @@ func probeEG2Health(ctx context.Context, cfg config) (bool, string) {
 	if strings.TrimSpace(cfg.EG2EmbedModelID) == "" {
 		return false, "EG2_EMBED_MODEL_ID_NOT_CONFIGURED"
 	}
+	if strings.TrimSpace(cfg.EG2EmbedModelRevision) == "" || !validEG2InputDigest(cfg.EG2EmbedArtifactManifestSHA256) {
+		return false, "EG2_QUERY_WORKER_ARTIFACT_PIN_MISSING"
+	}
 	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, base+"/health", nil)
-	if err != nil {
-		return false, "EG2_HEALTH_REQUEST_INVALID"
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return false, "EG2_SERVICE_UNREACHABLE"
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Sprintf("EG2_HEALTH_HTTP_%d", resp.StatusCode)
-	}
-	var payload struct {
-		Status string `json:"status"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil || payload.Status != "ok" {
-		return false, "EG2_HEALTH_NOT_OK"
+	if _, err := s.readEG2QueryWorker(probeCtx, base, strings.TrimSpace(cfg.EG2EmbedModelID), cfg.EG2EmbedArtifactManifestSHA256, true); err != nil {
+		return false, "EG2_QUERY_WORKER_NOT_QUALIFIED"
 	}
 	return true, "READY"
 }
 
 func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	h, _ := s.Health(r.Context(), &pb.HealthRequest{})
+	var databaseIdentity *databaseIdentityV1
+	if h.GetPgvectorConnected() && s.pool != nil {
+		identityCtx, cancel := context.WithTimeout(r.Context(), 1200*time.Millisecond)
+		identity, err := readDatabaseIdentityV1(identityCtx, s.pool)
+		cancel()
+		if err == nil {
+			databaseIdentity = identity
+		}
+	}
 	codebaseSearchReady := embeddingReceiptPolicyConfigured(s.cfg)
 	codebaseSearchReason := "READY"
 	if !codebaseSearchReady {
 		codebaseSearchReason = "EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED"
 	}
-	eg2Ready, eg2Reason := probeEG2Health(r.Context(), s.cfg)
+	eg2Ready, eg2Reason := s.probeEG2Health(r.Context())
 	readinessState := "READY_DEGRADED"
 	switch {
 	case !h.GetPgvectorConnected():
@@ -3101,8 +3351,9 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(map[string]any{
-		"status":          h.GetStatus(),
-		"readiness_state": readinessState,
+		"runtime_identity": runtimeIdentityDescriptorV1(s.cfg, h.GetPgvectorConnected(), databaseIdentity),
+		"status":           h.GetStatus(),
+		"readiness_state":  readinessState,
 		"codebase_search": map[string]any{
 			"ready":          codebaseSearchReady,
 			"reason":         codebaseSearchReason,
@@ -3123,13 +3374,14 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 				"reason": codebaseSearchReason,
 			},
 			eg2TRTRepresentationID: map[string]any{
-				"lane":                 "EG2",
-				"transport_connected":  eg2Ready,
-				"receipt_policy_ready": nil,
-				"gpu_execution_proven": nil,
-				"pg_reconciled_count":  nil,
-				"projection_ready":     nil,
-				"production_ready":     false,
+				"lane":                   "EG2",
+				"transport_connected":    nil,
+				"query_worker_qualified": eg2Ready,
+				"receipt_policy_ready":   nil,
+				"gpu_execution_proven":   nil,
+				"pg_reconciled_count":    nil,
+				"projection_ready":       nil,
+				"production_ready":       false,
 			},
 		},
 		"direct_ollama_embedding_fallback": false,
@@ -3157,6 +3409,55 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 		"embeddingServiceUp": h.GetEmbeddingServiceUp(),
 		"timestamp":          h.GetTimestamp(),
 	})
+}
+
+type databaseIdentityV1 struct {
+	DatabaseName  string `json:"database_name"`
+	Schema        string `json:"schema"`
+	ServerVersion string `json:"server_version"`
+	ServerPort    *int32 `json:"server_port"`
+}
+
+type databaseIdentityQuerierV1 interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func readDatabaseIdentityV1(ctx context.Context, queryer databaseIdentityQuerierV1) (*databaseIdentityV1, error) {
+	var identity databaseIdentityV1
+	err := queryer.QueryRow(ctx, `
+		SELECT current_database(), current_schema(), current_setting('server_version'), inet_server_port()
+	`).Scan(&identity.DatabaseName, &identity.Schema, &identity.ServerVersion, &identity.ServerPort)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(identity.DatabaseName) == "" || strings.TrimSpace(identity.ServerVersion) == "" {
+		return nil, fmt.Errorf("DATABASE_RUNTIME_IDENTITY_INCOMPLETE")
+	}
+	return &identity, nil
+}
+
+// runtimeIdentityDescriptorV1 reports verified non-secret runtime identity.
+// It deliberately excludes DSNs, credentials, and database role names.
+func runtimeIdentityDescriptorV1(cfg config, databaseConnected bool, databaseIdentity *databaseIdentityV1) map[string]any {
+	environment := strings.ToLower(strings.TrimSpace(cfg.DataEnvironment))
+	if environment == "" {
+		environment = "legacy-unscoped"
+	}
+	var buildRevision any
+	if revision := strings.TrimSpace(cfg.BuildRevision); revision != "" {
+		buildRevision = revision
+	}
+	return map[string]any{
+		"schema":                       "atlas.go-retrieval-runtime-identity.v1",
+		"data_environment":             environment,
+		"database_profile_selected":    environment == "workstation" || environment == "legal-ai",
+		"database_connection_verified": databaseConnected,
+		"database_identity_verified":   databaseIdentity != nil,
+		"database_identity":            databaseIdentity,
+		"default_representation":       cfg.EmbeddingRepresentation,
+		"eg2_worker_configured":        strings.TrimSpace(cfg.EG2EmbedServiceURL) != "" && strings.TrimSpace(cfg.EG2EmbedModelID) != "" && strings.TrimSpace(cfg.EG2EmbedModelRevision) != "" && validEG2InputDigest(cfg.EG2EmbedArtifactManifestSHA256),
+		"build_revision":               buildRevision,
+	}
 }
 
 func (s *retrievalServer) httpSearchEvidence(w http.ResponseWriter, r *http.Request) {
@@ -3249,15 +3550,15 @@ type queryStageTrace struct {
 	QdrantCandidateCount   int      `json:"qdrant_candidate_count"`
 	QdrantBM25BranchActive bool     `json:"qdrant_bm25_branch_active"`
 	RRFUsed                bool     `json:"rrf_used"`
-	PGReconciledCount      int      `json:"pg_reconciled_count"`
+	PGReconciledCount      *int     `json:"pg_reconciled_count"`
 	GraphExpansionCount    int      `json:"graph_expansion_count"`
 }
 
 func buildCodebaseStageTrace(collection string, primaryVector string, chunkCount int, bm25Active bool) queryStageTrace {
-	return buildCodebaseStageTraceWithCounts(collection, primaryVector, chunkCount, bm25Active, 0)
+	return buildCodebaseStageTraceWithCounts(collection, primaryVector, chunkCount, bm25Active, nil)
 }
 
-func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount int) queryStageTrace {
+func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount *int) queryStageTrace {
 	vecName := primaryVector
 	if vecName == "" {
 		vecName = "content"
@@ -3268,28 +3569,29 @@ func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, 
 		QdrantCandidateCount:   chunkCount,
 		QdrantBM25BranchActive: bm25Active,
 		// Go Retrieval emits candidates; SearchRuntime owns cross-lane fusion.
-		// PGReconciledCount reflects chunks hydrated with identity_status == "PASS".
+		// A count requires per-candidate reconciliation evidence, not just populated fields.
 		RRFUsed:             false,
 		PGReconciledCount:   pgReconciledCount,
 		GraphExpansionCount: 0,
 	}
 }
 
-func countPGReconciledChunks(chunks []*pb.CodebaseChunk) int {
-	reconciled := 0
+// Unknown statuses are not evidence of either a successful or failed PG join.
+func countPGReconciledChunks(chunks []*pb.CodebaseChunk) *int {
+	count := 0
 	for _, chunk := range chunks {
 		if chunk == nil {
-			continue
+			return nil
 		}
-		if chunk.GetCandidateId() != "" &&
-			chunk.GetPacketKey() != "" &&
-			chunk.GetSourceRevision() != "" &&
-			chunk.GetWorkspaceRevision() != "" &&
-			chunk.GetRepresentationRevision() != "" {
-			reconciled++
+		switch chunk.GetCanonicalLineageStatus() {
+		case "QUALIFIED":
+			count++
+		case "REVIEW_REQUIRED":
+		default:
+			return nil
 		}
 	}
-	return reconciled
+	return &count
 }
 
 func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Request) {
@@ -3324,20 +3626,37 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "too many tags", http.StatusBadRequest)
 		return
 	}
-	if body.ProjectionRevision != "" {
+	if body.ProjectionRevision != "" && !isSHA256Revision(body.ProjectionRevision) {
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "EG2_MRL_EXECUTION_UNAVAILABLE"})
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "EG2_MRL_PROJECTION_REVISION_INVALID"})
 		return
 	}
 	embeddingModelID, embeddingModelRevision := s.cfg.EmbedModel, s.cfg.EmbeddingRepresentationRevision
-	representationUsed, _, fallbackReason := resolveRepresentation(body.RepresentationID)
+	representationUsed, _, fallbackReason := resolveRepresentationForEnvironment(body.RepresentationID, s.cfg.DataEnvironment, s.cfg.EmbeddingRepresentation)
+	if strings.EqualFold(strings.TrimSpace(s.cfg.DataEnvironment), "workstation") && fallbackReason != "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"chunks": []any{}, "error_code": "WORKSTATION_EG2_REPRESENTATION_REQUIRED",
+			"representation_used": representationUsed, "representation_fallback_reason": fallbackReason,
+		})
+		return
+	}
 	if isEmbeddingGemma2RepresentationID(body.RepresentationID) && fallbackReason != "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"chunks": []any{}, "error_code": "EG2_QUERY_REPRESENTATION_UNAVAILABLE",
 			"representation_used": representationUsed, "representation_fallback_reason": fallbackReason,
+		})
+		return
+	}
+	if isEmbeddingGemma2RepresentationID(representationUsed) && body.ProjectionRevision == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"chunks": []any{}, "error_code": "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING",
 		})
 		return
 	}
@@ -3412,7 +3731,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		PacketKeys:       body.PacketKeys,
 		RepresentationId: body.RepresentationID,
 		AtlasContext:     body.AtlasContext,
-	}, tagFilters)
+	}, tagFilters, body.ProjectionRevision)
 	w.Header().Set("Content-Type", "application/json")
 	if failureCode == "" && len(sourceScope) > 0 {
 		for _, chunk := range resp.GetChunks() {
@@ -3442,6 +3761,10 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 	if chunks == nil {
 		chunks = []*pb.CodebaseChunk{}
 	}
+	var reconciledCount *int
+	if failureCode == "" {
+		reconciledCount = countPGReconciledChunks(chunks)
+	}
 	traceCollection := s.cfg.QdrantCollection
 	traceVector := s.cfg.QdrantVectorName
 	traceBM25 := s.cfg.QdrantBM25BranchActive
@@ -3457,12 +3780,13 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"representation_used":            resp.GetRepresentationUsed(),
 		"representation_fallback_reason": resp.GetRepresentationFallbackReason(),
 		"representation_revision":        body.RepresentationRevision,
+		"projection_revision":            body.ProjectionRevision,
 		"embedding_model_id":             embeddingModelID,
 		"embedding_model_revision":       embeddingModelRevision,
 		"request_id":                     body.RequestID,
 		"task_id":                        body.TaskID,
 		"total_ms":                       resp.GetTotalMs(),
-		"query_stage_trace":              buildCodebaseStageTraceWithCounts(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, countPGReconciledChunks(chunks)),
+		"query_stage_trace":              buildCodebaseStageTraceWithCounts(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, reconciledCount),
 		"error_code":                     errorCode,
 	})
 }
@@ -3664,6 +3988,7 @@ func main() {
 		log.Fatalf("[retrieval] redis URL: %v", err)
 	}
 	rOpts.MaintNotificationsConfig = &maintnotifications.Config{Mode: maintnotifications.ModeDisabled}
+	rOpts.ContextTimeoutEnabled = true
 	rdb := redis.NewClient(rOpts)
 	defer rdb.Close()
 	redisConnected := false

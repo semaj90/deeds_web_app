@@ -702,7 +702,7 @@ export async function searchDocCorpusDense(opts: { pool: Pool | null; queryVecto
 	}
 }
 
-export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; root: string; q: string; limit?: number; runtime?: RuntimeVersions; product?: string | null; productVersion?: string | null; canonicalOfficialOnly?: boolean }): Promise<DocSearchResult> {
+export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; root: string; q: string; limit?: number; runtime?: RuntimeVersions; product?: string | null; productVersion?: string | null; canonicalOfficialOnly?: boolean; ftsQueryMode?: 'ALL_TERMS' | 'ANY_TERM_REVIEW_ONLY' }): Promise<DocSearchResult> {
 	const limit = Math.min(Math.max(opts.limit ?? 10, 1), 25);
 	const q = opts.q.trim().slice(0, 300);
 	let postgresNote: string | null = null;
@@ -718,7 +718,8 @@ export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; 
 					        p.product_version, p.url, p.source_authority, p.evidence_revision AS page_evidence_revision,
 					        ts_headline('english', c.text, query, 'MaxFragments=1,MaxWords=35,MinWords=12,StartSel=«,StopSel=»') AS excerpt
 					   FROM atlas_external_doc_chunks c
-					   JOIN atlas_external_doc_pages p ON p.id = c.page_id, plainto_tsquery('english', $1) query
+					   JOIN atlas_external_doc_pages p ON p.id = c.page_id
+					   CROSS JOIN LATERAL (SELECT ${opts.ftsQueryMode === 'ANY_TERM_REVIEW_ONLY' ? "array_to_string(tsvector_to_array(to_tsvector('english', $1)), ' | ')::tsquery" : "plainto_tsquery('english', $1)"} AS query) q
 					  WHERE c.search_vector @@ query
 					    AND ($3::text IS NULL OR p.product = $3)
 					    AND ($4::text IS NULL OR p.product_version = $4)

@@ -4835,8 +4835,10 @@ export const codebaseChunkIndex = pgTable('codebase_chunk_index', {
 	workspaceSourceLineageIdx: index('idx_codebase_chunk_index_workspace_source_lineage').on(table.workspaceRevision, table.sourceRef).where(sql`workspace_revision IS NOT NULL AND source_ref IS NOT NULL`),
 }));
 
-/** EmbeddingGemma 2 challenger embeddings keyed by (source_id, representation_id, model_revision).
- * Matches drizzle/manual/20261128_codebase_chunk_eg2_recipe_pk.sql (apply via reviewed migrate, not push). */
+/** EG2 embeddings keyed by (source_id, representation_id, model_revision).
+ * embeddingFp32 is the canonical model output; embedding is a legacy halfvec shadow retained for
+ * existing readers/writers. The measured halfvec index challenger is an expression over embeddingFp32.
+ * Existing halfvec rows are not cast into the canonical column. */
 export const codebaseChunkEg2Embeddings = pgTable('codebase_chunk_eg2_embeddings', {
 	sourceId: uuid('source_id').notNull(),
 	relativePath: text('relative_path').notNull(),
@@ -4845,6 +4847,7 @@ export const codebaseChunkEg2Embeddings = pgTable('codebase_chunk_eg2_embeddings
 	contentHash: text('content_hash'),
 	representationId: text('representation_id').notNull().default('embeddinggemma2-q8-challenger'),
 	modelRevision: text('model_revision').notNull(),
+	embeddingFp32: vector('embedding_fp32', { dimensions: 768 }),
 	embedding: halfvec('embedding', { dimensions: 768 }).notNull(),
 	inputSha256: text('input_sha256'),
 	inputTruncated: boolean('input_truncated').notNull().default(false),

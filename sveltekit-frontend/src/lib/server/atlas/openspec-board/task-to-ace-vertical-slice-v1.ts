@@ -9,6 +9,7 @@ import { buildAcpErrorFixProposalWithReceiptV1 } from './error-fix-task-receipt-
 import { classifyDomainTaxonomy } from '../domain-taxonomy.js';
 import { buildOkfDomainClassificationBatchV1 } from '../domain-classification-adapter-v1.js';
 import { materializeCandidateOrdinalMap, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
+import type { CandidateFeatureLaneV1 } from '../features/retrieval-router-to-candidate-feature-snapshot-v1.js';
 import { admitCurrentCandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { admitCurrentAceContextManifestV1 } from '../context/ace-context-manifest-admission-v1.js';
 import {
@@ -51,8 +52,14 @@ export interface TaskToAceVerticalSliceInputV1 {
     ordinalMap: CandidateOrdinalMapV1;
     workspaceRevision: string;
     representationRevision: string;
+    modelArtifactSha256: string;
     graphRevision: string | null;
-  }) => Promise<{ selectedCanonicalChunkIds: readonly string[]; receipt: unknown }>;
+  }) => Promise<{
+    selectedCanonicalChunkIds: readonly string[];
+    /** Lane availability must come from the selected SearchRuntime evidence, not defaults. */
+    featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
+    receipt: unknown;
+  }>;
   pool: Pick<pg.Pool, 'query'>;
 }
 
@@ -539,7 +546,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       degradedIdentity: false,
       evidenceRefs: [chunk.sourceRef, taskView.task.sourceRef],
       representationBindings: [{
-        representationId: 'semantic_768',
+        representationId: 'semantic_768_eg2_trt_rtx_v1',
         family: 'EMBEDDINGGEMMA_MRL',
         dimensions: 768,
         modelRevision: canonicalEg2Readbacks.get(chunk.chunkRowId)!.modelArtifactSha256,
@@ -570,6 +577,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   });
 
   let preAceRetrieval: unknown = null;
+  let featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>> = {};
   if (input.retrieveBeforeAce) {
     try {
       const retrieval = await input.retrieveBeforeAce({
@@ -578,6 +586,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         ordinalMap,
         workspaceRevision,
         representationRevision,
+        modelArtifactSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.modelArtifactSha256,
         graphRevision,
       });
       const selectedIds = new Set(retrieval.selectedCanonicalChunkIds);
@@ -585,6 +594,13 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         || [...selectedIds].some((id) => !ordinalMap.candidates.some((candidate) => candidate.canonicalId === id))) {
         throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_SELECTION_INVALID');
       }
+      const selectedLanes = retrieval.featureLanesByCanonicalId;
+      if (Object.keys(selectedLanes).length !== selectedIds.size
+        || Object.keys(selectedLanes).some((id) => !selectedIds.has(id))
+        || [...selectedIds].some((id) => !Array.isArray(selectedLanes[id]) || selectedLanes[id]!.length === 0)) {
+        throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_LANE_IDENTITY_INVALID');
+      }
+      featureLanesByCanonicalId = selectedLanes;
       provenChunks = provenChunks.filter((chunk) => selectedIds.has(chunk.canonicalChunkId));
       if (provenChunks.length !== selectedIds.size) throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_CHUNK_SET_MISMATCH');
       const selectedCandidateIds = new Set(selectedIds);
@@ -622,6 +638,15 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     }
   }
 
+  // Ordinals are assigned by the canonical map's byte ordering, not by the
+  // database's collation or the incoming retrieval order.
+  const chunksByCanonicalId = new Map(provenChunks.map((chunk) => [chunk.canonicalChunkId, chunk]));
+  provenChunks = ordinalMap.candidates.map((candidate) => {
+    const chunk = chunksByCanonicalId.get(candidate.canonicalId);
+    if (!chunk) throw new Error('TASK_TO_ACE_ORDINAL_CHUNK_MISMATCH');
+    return chunk;
+  });
+
   const featureRevision = sha256OfBuffer(JSON.stringify({
     schema: 'atlas.task-to-ace-feature-snapshot.v1',
     taskRevision: taskView.task.revision,
@@ -656,7 +681,9 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       graphRevision,
       semanticRevision: representationRevision,
       featureRevision,
-      laneMask: ['semantic', 'lexical'],
+      representationBindings: ordinalMap.candidates[idx]!.representationBindings,
+      degradedIdentity: ordinalMap.candidates[idx]!.degradedIdentity,
+      laneMask: [...(featureLanesByCanonicalId[chunk.canonicalChunkId] ?? [])],
       evidenceRefs: [chunk.sourceRef, taskView.task.sourceRef],
     })),
     featureRevision,

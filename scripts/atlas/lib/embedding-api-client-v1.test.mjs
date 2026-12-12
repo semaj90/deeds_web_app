@@ -24,12 +24,14 @@ test('requires the embedding API before mutating Qdrant-backed apply runs', () =
   assert.doesNotThrow(() => assertEmbeddingApiConfiguredForApplyV1({ apply: true, noQdrant: true, baseUrl: null }));
 });
 
-test('manifest builder uses the canonical API before database mutation', () => {
+test('manifest builder uses EG2 and requires a dedicated EG2 collection before database mutation', () => {
   const source = readFileSync(resolve(import.meta.dirname, '../build-mcp-tool-manifest-packets.mjs'), 'utf8');
-  assert.doesNotMatch(source, /\/api\/embeddings/);
-  assert.match(source, /mode: 'unprompted_legacy'/);
-  assert.match(source, /embedding_input_recipe: embedded\.inputRecipe/);
-  assert.ok(source.indexOf('assertEmbeddingApiConfiguredForApplyV1({') < source.indexOf('new pg.Pool('));
+  assert.match(source, /requestEg2EmbeddingV1\(/);
+  assert.doesNotMatch(source, /requestEmbeddingV1\(/);
+  assert.match(source, /embedding_input_recipe: embedded\.provenance/);
+  assert.match(source, /ATLAS_MCP_TOOL_MANIFEST_EG2_COLLECTION/);
+  assert.match(source, /EG2_QDRANT_COLLECTION_REQUIRED/);
+  assert.ok(source.indexOf('if (APPLY && !NO_QDRANT) await assertEg2ManifestCollectionReady();') < source.indexOf('new pg.Pool('));
 });
 
 const vector = Array.from({ length: 768 }, () => 0.25);

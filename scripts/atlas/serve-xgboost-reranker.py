@@ -64,6 +64,29 @@ def validate_model_feature_schema(model_feature_names, model_type: str) -> None:
         raise ValueError(f'MODEL_FEATURE_SCHEMA_MISMATCH:{model_type}')
 
 
+def validate_score_rows(rows) -> None:
+    """Reject incomplete or malformed model inputs instead of silently zero-filling."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('SCORE_ROWS_REQUIRED')
+    expected = set(FEATURE_COLS)
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            raise ValueError(f'SCORE_ROW_NOT_OBJECT:{index}')
+        actual = set(row)
+        missing = expected - actual
+        extra = actual - expected
+        if missing:
+            raise ValueError(f'SCORE_FEATURES_MISSING:{index}:{",".join(sorted(missing))}')
+        if extra:
+            raise ValueError(f'SCORE_FEATURES_UNEXPECTED:{index}:{",".join(sorted(extra))}')
+        for name in FEATURE_COLS:
+            value = row[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f'SCORE_FEATURE_NOT_NUMERIC:{index}:{name}')
+            if value != value or value in (float('inf'), float('-inf')):
+                raise ValueError(f'SCORE_FEATURE_NOT_FINITE:{index}:{name}')
+
+
 def compute_model_revision(path: Path) -> str:
     """Content-addressed model identity — lets a caller detect a swapped model file even if the
     filename/CLI args didn't change (XGBOOST-SCORE-CONTRACT-01)."""
@@ -104,7 +127,7 @@ def load_xgboost(path: Path):
         def predict(self, rows):
             import xgboost as xgb
             import numpy as np
-            X = np.array([[float(r.get(c, 0) or 0) for c in FEATURE_COLS] for r in rows], dtype=np.float32)
+            X = np.array([[float(r[c]) for c in FEATURE_COLS] for r in rows], dtype=np.float32)
             dm = xgb.DMatrix(X, feature_names=FEATURE_COLS)
             return booster.predict(dm).tolist()
 
@@ -130,7 +153,7 @@ def load_lightgbm(path: Path):
     class LGBWrapper:
         def predict(self, rows):
             import numpy as np
-            X = np.array([[float(r.get(c, 0) or 0) for c in FEATURE_COLS] for r in rows], dtype=np.float32)
+            X = np.array([[float(r[c]) for c in FEATURE_COLS] for r in rows], dtype=np.float32)
             return model.predict(X).tolist()
 
     return LGBWrapper(), 'lightgbm', objective
@@ -194,16 +217,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {'error': 'rows array required'})
                 return
 
-            # Fail closed on a caller-asserted feature-schema mismatch rather than silently
-            # scoring against columns the caller didn't expect.
+            # Require a caller-pinned feature schema and reject incomplete rows. The model
+            # wrappers do not synthesize defaults for missing columns.
             expected_schema = body.get('expectedFeatureSchemaRevision')
-            if expected_schema and expected_schema != FEATURE_SCHEMA_REVISION:
+            if expected_schema != FEATURE_SCHEMA_REVISION:
                 self.send_json(409, {
                     'error': 'feature_schema_mismatch',
                     'expected': expected_schema,
                     'actual': FEATURE_SCHEMA_REVISION,
                 })
                 return
+
+            validate_score_rows(rows)
 
             scores = MODEL.predict(rows)
 

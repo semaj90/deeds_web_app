@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { parseManifestV1 } from './lib/eg2-reembed-batch-v1.mjs';
 import { verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
+import { bindingCountsByChunkFromLeftJoinV1 } from './lib/eg2-binding-audit-counts-v1.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'sveltekit-frontend', 'package.json'));
 require('tsx/cjs/api').register();
@@ -80,6 +81,7 @@ const summary = {
   sampleRefused: [],
   reportPath: path.relative(REPO_ROOT, outputPath).replaceAll('\\', '/'),
 };
+const MAX_REFUSED_SAMPLES = 20;
 
 function currentFile(relativePath, id, cache) {
   if (typeof relativePath !== 'string' || !relativePath) throw new Error(`SOURCE_PATH_MISSING:${id}`);
@@ -127,8 +129,7 @@ try {
          AND b.canonical_source_ref = c.relative_path
        WHERE c.id = ANY($1::uuid[])
     `, [ids, workspaceRevision]);
-    const rowCounts = new Map();
-    for (const row of result.rows) rowCounts.set(String(row.id), (rowCounts.get(String(row.id)) ?? 0) + 1);
+    const rowCounts = bindingCountsByChunkFromLeftJoinV1(result.rows);
     const uniqueRows = new Map(result.rows.map((row) => [String(row.id), row]));
     for (const [id, entry] of byId) {
       const row = uniqueRows.get(id);
@@ -136,10 +137,10 @@ try {
       if (!row) {
         summary.refusedRows += 1;
         summary.refusalReasons.CHUNK_ROW_MISSING = (summary.refusalReasons.CHUNK_ROW_MISSING ?? 0) + 1;
-        summary.sampleRefused.push({ id, reason: 'CHUNK_ROW_MISSING' });
+        if (summary.sampleRefused.length < MAX_REFUSED_SAMPLES) summary.sampleRefused.push({ id, reason: 'CHUNK_ROW_MISSING' });
         continue;
       }
-      const bindingCount = Number(rowCounts.get(id) ?? 0);
+      const bindingCount = rowCounts.get(id) ?? 0;
       if (bindingCount > 1) summary.duplicateBindingRows += 1;
       let sourceBytes;
       try {
@@ -148,7 +149,7 @@ try {
         summary.refusedRows += 1;
         const reason = error instanceof Error ? error.message.split(':')[0] : 'SOURCE_READ_FAILED';
         summary.refusalReasons[reason] = (summary.refusalReasons[reason] ?? 0) + 1;
-        summary.sampleRefused.push({ id, reason });
+        if (summary.sampleRefused.length < MAX_REFUSED_SAMPLES) summary.sampleRefused.push({ id, reason });
         continue;
       }
       const formatted = encodeRetrievalDocument(String(row.content ?? ''), String(row.relative_path ?? ''));
@@ -197,7 +198,7 @@ try {
         for (const reason of new Set(proofReasons)) {
           summary.refusalReasons[reason] = (summary.refusalReasons[reason] ?? 0) + 1;
         }
-        summary.sampleRefused.push({ id, reasons: proofReasons });
+        if (summary.sampleRefused.length < MAX_REFUSED_SAMPLES) summary.sampleRefused.push({ id, reasons: proofReasons });
       }
     }
   }

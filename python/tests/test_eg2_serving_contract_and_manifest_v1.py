@@ -94,12 +94,15 @@ def test_runtime_manifest_binds_weights_tokenizer_processor_and_engine(tmp_path:
         "model_root": model_root,
         "model_file": graph,
         "tokenizer_file": tokenizer,
+        "worker_source_file": model_root / "worker.py",
         "engine_files": [engine],
     }
+    kwargs["worker_source_file"].write_bytes(b"worker-v1")
     first = build_runtime_artifact_manifest_v1(**kwargs)
     second = build_runtime_artifact_manifest_v1(**kwargs)
     assert first["manifest_sha256"] == second["manifest_sha256"]
     assert first["external_data_sha256"]
+    assert first["worker_source_sha256"]
     assert first["processor_config_sha256"]
     assert first["engines"][0]["name"] == "model.engine"
     assert first["engines"][0]["sha256"] == next(
@@ -111,6 +114,11 @@ def test_runtime_manifest_binds_weights_tokenizer_processor_and_engine(tmp_path:
     weights.write_bytes(b"weights-v2")
     changed = build_runtime_artifact_manifest_v1(**kwargs)
     assert changed["manifest_sha256"] != first["manifest_sha256"]
+    worker_sha_before = changed["worker_source_sha256"]
+    kwargs["worker_source_file"].write_bytes(b"worker-v2")
+    worker_changed = build_runtime_artifact_manifest_v1(**kwargs)
+    assert worker_changed["worker_source_sha256"] != worker_sha_before
+    assert worker_changed["manifest_sha256"] != changed["manifest_sha256"]
 
 
 def test_runtime_manifest_rejects_missing_required_artifact(tmp_path: Path) -> None:
@@ -119,4 +127,5 @@ def test_runtime_manifest_rejects_missing_required_artifact(tmp_path: Path) -> N
             model_root=tmp_path,
             model_file=tmp_path / "missing.onnx",
             tokenizer_file=tmp_path / "tokenizer.json",
+            worker_source_file=tmp_path / "worker.py",
         )

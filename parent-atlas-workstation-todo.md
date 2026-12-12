@@ -1455,7 +1455,7 @@ The `source_ref → source_revision → …` chain cannot be marked proven: `sou
 
 **Semantic Labeling / Recommendation Lane**
 - **Purpose**: Turn validated packets into semantic labels, recommendation logs, and bounded candidate sets.
-- **Stack**: PageRank + Neo4j projection updates + Qdrant RRF + PyTorch/TorchInductor rerank.
+- **Stack**: PageRank 8098 + Neo4j projection updates + Qdrant RRF + PyTorch/TorchInductor rerank.
 - **Output**: recommendation log rows, candidate summaries, and potential recommendation tasks.
 - **Keywords**: `pagerank` → `neo4j` → `rrf` → `recommendation_log` → `potential_recommendations`
 
@@ -2119,7 +2119,7 @@ Operating split:
 - [ ] Separate identical retries from distinct execution history before any deduplication or uniqueness rule.
 - [ ] Keep nullable `source_revision` / `pass_revision` explicit until provenance can be reconstructed.
 
-                                                    
+
 ### Step 7: Introduce RFF as an experimental projection
 
 - [ ] Define a deterministic representation contract for RFF.

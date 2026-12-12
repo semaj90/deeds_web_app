@@ -19,9 +19,9 @@ test('checksummed fixture corpus is deterministic and explicitly non-canonical',
   assert.equal(first.productionAdmission, false);
   assert.equal(first.trainingEligible, false);
   assert.equal(first.writesPerformed, false);
-  assert.equal(first.counts.files, 3);
-  assert.equal(first.counts.symbols, 4);
-  assert.equal(first.counts.retrievalCases, 4);
+  assert.equal(first.counts.files, 5);
+  assert.equal(first.counts.symbols, 8);
+  assert.equal(first.counts.retrievalCases, 6);
 });
 
 test('fixture AST observations crosswalk one-to-one to fixture-namespaced symbol versions', async () => {
@@ -69,7 +69,8 @@ test('fixture crosswalk rejects ambiguous, inactive, wrong-source, and span-mism
 
   const wrongSource = matchPacketAstObservationsToCanonicalSymbolsV1({
     ...input,
-    symbols: [{ ...input.symbols[0], sourceRef: 'fixture://another-repository/retry_policy.py' }],
+    // Same relative path, different repository identity must not bind.
+    symbols: [{ ...input.symbols[0], sourceRef: 'fixture://another-repository/python/retry_policy.py' }],
   });
   assert.equal(wrongSource.matches.length, 0);
   assert.equal(wrongSource.invalidSymbols.length, 1);
@@ -90,7 +91,7 @@ test('fixture crosswalk rejects ambiguous, inactive, wrong-source, and span-mism
 
 test('domain expectations, entity spans, unresolved concepts, and n-ary proposals remain distinct', async () => {
   const corpus = await buildSymbolDomainFixtureCorpusV1();
-  assert.deepEqual(new Set(corpus.files.map((file) => file.expectedDomain)), new Set(['backend', 'frontend']));
+  assert.deepEqual(new Set(corpus.files.map((file) => file.expectedDomain)), new Set(['backend', 'frontend', 'database', 'ranking']));
   assert.ok(corpus.files.every((file) => file.domainStatus === 'FIXTURE_EXPECTATION'));
   for (const entity of corpus.entities) {
     const file = corpus.files.find((candidate) => candidate.sourceRef === entity.sourceRef);
@@ -98,17 +99,24 @@ test('domain expectations, entity spans, unresolved concepts, and n-ary proposal
     assert.equal(bytes.subarray(entity.evidenceSpan.byteStart, entity.evidenceSpan.byteEnd).toString('utf8'), entity.needle);
     assert.equal(entity.fixtureOnly, true);
   }
-  assert.equal(corpus.conceptLinks.length, 3);
+  assert.equal(corpus.entities.length, 8);
+  assert.equal(corpus.conceptLinks.length, 5);
   assert.equal(corpus.counts.conceptsFixtureMapped, 1);
-  assert.equal(corpus.conceptLinks.filter((link) => link.conceptId === null && link.resolutionState === 'UNRESOLVED').length, 2);
+  assert.equal(corpus.conceptLinks.filter((link) => link.conceptId === null && link.resolutionState === 'UNRESOLVED').length, 4);
   const pythonConcept = corpus.conceptMappingEvidence.find((link) => link.conceptId === 'ATLASLANG:python');
   assert.equal(pythonConcept.exactTermPresentInPinnedOntology, true);
   assert.equal(pythonConcept.mappingAuthority, 'FIXTURE_ONLY');
   assert.equal(pythonConcept.canonicalAuthority, false);
-  assert.equal(corpus.relations.length, 1);
+  assert.equal(corpus.relations.length, 2);
   assert.equal(corpus.relations[0].lifecycle, 'PROPOSED');
   assert.equal(corpus.relations[0].participants.length, 3);
   assert.equal(corpus.counts.relationsArity3Plus, 1);
+  const repairRelation = corpus.relations.find((relation) => relation.predicate === 'FIXES');
+  assert.equal(repairRelation.lifecycle, 'PROPOSED');
+  assert.deepEqual(repairRelation.participants.map((participant) => participant.role), [
+    'BUGGY_IMPLEMENTATION',
+    'CORRECTED_IMPLEMENTATION',
+  ]);
 });
 
 test('unavailable production retrieval signals remain null with zero masks', async () => {
@@ -124,7 +132,7 @@ test('unavailable production retrieval signals remain null with zero masks', asy
 
 test('frozen retrieval cases bind positives and hard negatives to the fixture workspace only', async () => {
   const corpus = await buildSymbolDomainFixtureCorpusV1();
-  assert.equal(corpus.retrievalCases.length, 4);
+  assert.equal(corpus.retrievalCases.length, 6);
   for (const retrievalCase of corpus.retrievalCases) {
     assert.equal(retrievalCase.fixtureOnly, true);
     assert.equal(retrievalCase.canonicalAuthority, false);
@@ -151,6 +159,13 @@ test('frozen retrieval cases bind positives and hard negatives to the fixture wo
     'typescript/jobs.ts',
   ]);
   assert.equal(callerCase.hardNegativeCandidates[0].path, 'python/retry_policy.py');
+  const schemaCase = corpus.retrievalCases.find((item) => item.caseId === 'fixture:retrieval:postgres-feature-domain-schema');
+  assert.equal(schemaCase.positiveCandidates[0].path, 'sql/feature_label_registry.sql');
+  assert.equal(schemaCase.positiveCandidates[0].expectedDomain, 'database');
+  const repairCase = corpus.retrievalCases.find((item) => item.caseId === 'fixture:retrieval:numeric-ranking-error-fix');
+  assert.equal(repairCase.positiveCandidates[0].path, 'typescript/error_fix.ts');
+  assert.equal(repairCase.positiveCandidates[0].expectedDomain, 'ranking');
+  assert.equal(repairCase.positiveCandidates[0].symbolVersionIds.length, 2);
 });
 
 test('8095 structural spans can enrich fixture symbols without claiming identity or authority', async () => {
@@ -185,6 +200,69 @@ test('8095 structural spans can enrich fixture symbols without claiming identity
   assert.equal(crosswalk.canonicalAuthority, false);
   assert.equal(crosswalk.productionAdmission, false);
   assert.equal(crosswalk.trainingEligible, false);
+});
+
+test('concrete SQL statement nodes outrank equal-span generic wrappers', async () => {
+  const corpus = await buildSymbolDomainFixtureCorpusV1();
+  const file = corpus.files.find((candidate) => candidate.path === 'sql/feature_label_registry.sql');
+  const sourceBytes = await readFile(path.join(SYMBOL_DOMAIN_FIXTURE_ROOT_V1, file.path));
+  const sourceText = sourceBytes.toString('utf8');
+  const statementRanges = [
+    { start: sourceText.indexOf('CREATE TABLE'), endToken: ');', nodeType: 'create_table_statement' },
+    { start: sourceText.indexOf('CREATE INDEX'), endToken: ';', nodeType: 'create_index_statement' },
+  ].map((statement) => {
+    const tokenEnd = sourceText.indexOf(statement.endToken, statement.start);
+    assert.ok(statement.start >= 0 && tokenEnd >= 0);
+    const end = tokenEnd + statement.endToken.length;
+    return { ...statement, end, byteStart: Buffer.byteLength(sourceText.slice(0, statement.start), 'utf8'), byteEnd: Buffer.byteLength(sourceText.slice(0, end), 'utf8') };
+  });
+  const astResponse = {
+    schema: 'atlas.ast.evidence.v1',
+    engine: 'treesitter-chunker',
+    engine_version: '4.0.0',
+    language: 'sql',
+    file_path: file.path,
+    source_ref: file.sourceRef,
+    source_revision: file.sourceRevision,
+    workspace_revision: corpus.workspaceRevision,
+    scan_completeness: 'COMPLETE',
+    diagnostics: [],
+    chunks: statementRanges.flatMap((statement) => [
+      { node_type: 'statement', kind: 'fragment', start_byte: statement.byteStart, end_byte: statement.byteEnd },
+      { node_type: statement.nodeType, kind: 'fragment', start_byte: statement.byteStart, end_byte: statement.byteEnd },
+    ]),
+  };
+  const crosswalk = crosswalkSymbolSpansToAstChunksV1({
+    file,
+    sourceBytes,
+    workspaceRevision: corpus.workspaceRevision,
+    astResponse,
+  });
+  assert.equal(crosswalk.counts.symbols, 2);
+  assert.equal(crosswalk.counts.uniqueMostSpecific, 2);
+  assert.deepEqual(crosswalk.matches.map((match) => match.selectedStructuralNode.nodeType), [
+    'create_table_statement',
+    'create_index_statement',
+  ]);
+  const tableRange = statementRanges[0];
+  const concreteTie = crosswalkSymbolSpansToAstChunksV1({
+    file,
+    sourceBytes,
+    workspaceRevision: corpus.workspaceRevision,
+    astResponse: {
+      ...astResponse,
+      chunks: [...astResponse.chunks, {
+        node_type: 'create_table_like_statement',
+        kind: 'fragment',
+        start_byte: tableRange.byteStart,
+        end_byte: tableRange.byteEnd,
+      }],
+    },
+  });
+  assert.equal(concreteTie.matches[0].containment, 'TIED_MOST_SPECIFIC_STRUCTURAL_NODES');
+  assert.equal(concreteTie.matches[0].selectedStructuralNode, null);
+  assert.equal(crosswalk.canonicalAuthority, false);
+  assert.equal(crosswalk.productionAdmission, false);
 });
 
 test('structural crosswalk refuses stale workspace/source and incomplete parser receipts', async () => {
