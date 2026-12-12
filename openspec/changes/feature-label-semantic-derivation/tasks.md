@@ -240,3 +240,52 @@ The report verifies all 5,231 declaration recommendation references against curr
 This is candidate generation evidence only. FLC-05 human review, the FLC-06 vocabulary decision, canonical symbol/feature identity readback, and current workspace/feature-snapshot admission remain open.
 
 **Calibration-set integrity finding (`docs/reports/domain-calibration-gold-v2.jsonl`, 13-group domain set):** do NOT treat as human gold without the operator confirming how it was made. 455/455 `reviewedGroup` equal `proposedOntologyGroup`; all rows share one `reviewedAt` and one note; the 46 second reviews carry a name and time (the same time) but no second label; exactly 35 rows per class; sampled rows include a Cargo fingerprint labelled `gpu` and a Qdrant snapshot labelled `retrieval`. No tracked script that writes the file was found in the paths searched (readers exist). The file was not modified. The 2026-11-08 eval over it (accuracy 0.101) is not a valid measurement either way.
+
+## Handoff 2026-12-12: feature_label tournament (read-only; nothing marked done)
+
+Measured on live `legal_ai_db` (read-only SELECTs). Re-query before citing; counts drift.
+
+| Fact | Value |
+|---|---|
+| `feature_label` columns | 19 columns in 17 tables, types mixed (`text` / `varchar`) |
+| Candidate carrier | `atlas_packets` (61,718 rows): `domain_class`, `concept_ids`, `extracted_entities`, `pagerank*`, `kmeans_cluster*` |
+| Duplicate signal columns | PageRank x3 (`pagerank`, `pagerank_raw`, `pagerank_score`); KMeans x2 (`kmeans_cluster`, `kmeans_cluster_id`) |
+| Labels that are file basenames | 19,409 of first 20,000 labelled rows (97%) |
+| `domain_probabilities` non-empty | 0 of 123,376 |
+| `extracted_entities` populated | 0 |
+| `concept_ids` populated | 58,360, mostly path tokens (e.g. `sveltekit|frontend|qdrant`) |
+| `feature_lexical_facts.symbols` entries | 332,701 total: 61,658 `title:…:hash` (18.5%), 61 `proto:` (0.02%), 259,143 plain identifiers (77.9%) |
+| First-3-position symbols in a 300-packet sample | 281 of 338 are `title:` hashes (83%) |
+
+Dry-run result (300 packets, position-proxy scores): 288 winners are not feature names; ties break alphabetically. Result is not evidence.
+
+Artifacts (untracked; not committed):
+- `scripts/atlas/lib/feature-label-candidate-v1.mjs`: Zod candidate schema, filename-like check, deterministic winner (no weights).
+- `scripts/atlas/feature-label-tournament-dryrun-v1.mjs`: read-only dry run; input TSV, writes only the receipt path.
+- Samples are in the session scratchpad and may be cleared. Regenerate with the SELECTs in this section.
+
+Open tasks (unchecked):
+- [ ] FL-T1: add title-hash and `proto:` filter, pick the most frequent plain identifier per packet, rerun on the 3,000-packet sample.
+- [ ] FL-T2: measure plausible-name rate against a human-reviewed set (needs reviewer; not done).
+- [ ] FL-T3: operator decides the canonical PageRank and KMeans columns.
+- [ ] FL-T4: operator confirms label placement (payload field keyed by `packet_key` + `source_ref`; not a second identity).
+- [ ] FL-T5: PostgreSQL 18 candidate table as manual SQL in `drizzle/manual/`, with rehearsal ending in `ROLLBACK`, then explicit approval before apply.
+- [ ] FL-T6: RTX ML only after reviewed gold labels exist (floor: 200 rows, 30 per class). Until then, learned weights stay a challenger.
+- [ ] FL-T7: check Graphify admission before any step that depends on a current run (stop note: last completed run ~68,761 min old).
+- [ ] FL-T8: `resolveSources` provider for `createSearchRuntimeAceResolverV1` (blocks end-to-end stages 3–9; owner decision).
+
+2026-12-12 evidence-table update (read-only checks, then one approved apply):
+- [ ] FL-T5a (APPLIED, agent readback only; needs independent review before closing): `feature_label_candidate_evidence_v1` applied to `legal_ai_db` (PostgreSQL 18.4) from `drizzle/manual/20261212_feature_label_candidate_evidence_v1.sql` after a rolled-back rehearsal on `legal_ai_live_integration_scratch`. Readback: 0 rows; pkey, `identity_key`, `packet_idx`, `rev_idx`; `signal_mask` is virtual; `canonical = false` CHECK present. Zod owner `scripts/atlas/lib/feature-label-evidence-row-v1.mjs` (6/6 tests). Not yet declared in Drizzle schema (needs `drizzle-kit pull` check). Not a 13D scorer feature: separate Tournament A store.
+- [ ] FL-T9: profile reconciliation result: one app database exists, `legal_ai_db` (container port 5432, host 5434): 61,718 `atlas_packets`, 284,905 chunks, 190,521 with `source_revision`. No separate Workstation database was found. The earlier "profile" concern is the optional host `:5432` listener noted in CLAUDE.md, not a second corpus. Corpus filtering (dependency/temp/generated paths) still has to happen inside this database.
+- [ ] FL-T10: 13D availability report from a real 300-packet snapshot (which of the 13 retrieval features are populated). `scoreRows: null` at `canonical-rerank-executor.ts:956` stays until this and FL-T8 exist.
+- Next steps for the next session, in order (none started):
+  1. FL-T8 `resolveSources`: read `sveltekit-frontend/src/lib/server/atlas/retrieval/search-runtime-ace-resolver-v1.ts` (input `{query, requestId, workspaceRevision}`; output must carry an `ordinalMap` that passes `candidateOrdinalMapV1Schema` and matches `workspaceRevision`). Build the provider from `atlas_packets` + `codebase_chunk_index` joined on `packet_key` + `source_ref` + `source_revision`; never feature_id alone; fail closed on a missing revision. Put it in `scripts/atlas/` or the existing `atlas/retrieval/` owner folder; do not add a second resolver.
+  2. FL-T10: run `compileSearchRuntimeLiveFeatureJoinV1` + `materializeXgboostSidecarFeatureProjectionV1` on a 300-packet sample; write a receipt listing, per feature, how many candidates have a measured value vs null. Decide with the operator which ABI feeds `scoreRows` (16D sidecar vs 13D vs 12D FM Rank-4; recommended: one owner, extended with mask bits). Do not pass zero-filled rows.
+  3. FL-T1 (title-hash/`proto:` filter) is superseded by multi-candidate evidence: the tournament must not score a label because it exists or a symbol came first. Rebuild candidates from BM25 phrase, EG2 centroid, AST, imports, OBO, entities, graph neighbours, writing to `feature_label_candidate_evidence_v1` through `FeatureLabelEvidenceRowV1Schema`.
+  4. Drizzle: declare the new table in `schema-postgres.ts` and compare with `drizzle-kit pull` using a scratch config (never `push`).
+  5. FLC-06 taxonomy split (role / topic / domain / technology) before any classifier or training; FLC-05 needs a human reviewer. Floor for a 12-class single-label set is about 360 reviewed rows (30 per class), not 200.
+  6. After the operator frees `:8090`: FL-T11 K sweep with `python/atlas_compute/cluster_softmax.py` (`run_cuvs_soft_kmeans`, WSL `atlas-rapids-cu13`, absolute python path). Restore `:8090` afterward and verify `vision=True`.
+  7. Check `legal-ai-go-embedding` and `legal-ai-go-retrieval` health (both reported unhealthy right after the 2026-12-12 Docker restart; not rechecked).
+- [ ] FL-T11: KMeans K sweep (32/64/128/256) on EG2 vectors; needs `:8090` freed by the operator (about 1 GiB VRAM free). Do not reuse the existing 58,365 assignments without their representation/revision.
+
+Chain facts for the next owner: the core scoring chain (live feature join, feature snapshot producer, ACE resolver, scorer, reranker, token packer, DSPy recommenders) contains zero `feature_label` references.
