@@ -152,6 +152,15 @@ def classify_request(request: ClassificationRequestV1) -> dict[str, Any]:
         "writesPerformed": False,
     }
     payload["proposalChecksum"] = _checksum(payload)
+    # ATLASDOM is canonical vocabulary (operator 2026-12-12); added AFTER the V1 checksum so existing
+    # proposalChecksum values are unchanged. Not covered by that checksum: it carries its own crosswalk
+    # revision. Only a rule-matched, exactly-mapped label yields an id; a fallback default never does.
+    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import map_classifier_label
+    crosswalk = map_classifier_label(domain)
+    payload["atlasdomCandidate"] = (
+        crosswalk["atlasdomId"] if rule_matched and crosswalk["status"] == "MAPPED_EXACT" else None
+    )
+    payload["atlasdomCrosswalk"] = crosswalk
     return payload
 
 
