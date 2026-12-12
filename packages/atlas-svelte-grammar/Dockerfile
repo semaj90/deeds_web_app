@@ -5,7 +5,7 @@ RUN apt-get update && apt-get install -y \
     git gcc libc6-dev binutils ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-ARG GRAMMAR_COMMIT=29886944d756e6eeebe38c09db87b17efdc93e93
+ARG GRAMMAR_COMMIT=e36b60c145a4fd52a29e8b40a75174638d61f170
 WORKDIR /build
 
 RUN git clone \

@@ -1,7 +1,7 @@
 {
   "schema": "atlas.svelte-grammar-lock.v1",
   "repository": "https://github.com/sveltejs/tree-sitter-svelte",
-  "sourceCommit": "29886944d756e6eeebe38c09db87b17efdc93e93",
+  "sourceCommit": "e36b60c145a4fd52a29e8b40a75174638d61f170",
   "buildMode": "generated-c-sources",
   "languageSymbol": "tree_sitter_svelte",
   "sourceFingerprints": {
@@ -22,5 +22,9 @@
       "sha256": null,
       "status": "BLOCKED_WINDOWS_SDK_HEADERS"
     }
-  }
+  },
+  "previousSourceCommit": "29886944d756e6eeebe38c09db87b17efdc93e93",
+  "previousSourceCommitNote": "Not found in sveltejs/tree-sitter-svelte or tree-sitter-grammars/tree-sitter-svelte via the GitHub API on 2026-12-12; old dist/linux-x64/tree-sitter-svelte.so (sha256 5137f7e9...2780b133) kept, provenance unverified.",
+  "linuxX64Sha256": "72282f98a2e71e87b1faad0e568e773c407e319ea83c0aac7fa4a86625cf13c3",
+  "linuxX64Library": "dist/linux-x64/tree-sitter-svelte-e36b60c.so"
 }
