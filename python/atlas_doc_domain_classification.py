@@ -57,11 +57,18 @@ class DomainClassificationV1(BaseModel):
     evidence_refs: tuple[str, ...] = Field(..., min_length=1, alias="evidenceRefs")
     producer_revision: str = Field(..., min_length=1, alias="producerRevision")
     canonical_authority: bool = Field(default=False, alias="canonicalAuthority")
+    atlasdom_candidate: str | None = Field(default=None, alias="atlasdomCandidate")
 
     model_config = {"frozen": True, "extra": "forbid", "populate_by_name": True}
 
     def to_json_dict(self) -> Json:
         return self.model_dump(by_alias=True)
+
+
+def _atlasdom(label: str) -> str | None:
+    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import map_classifier_label
+    out = map_classifier_label(label)
+    return str(out["atlasdomId"]) if out["status"] == "MAPPED_EXACT" else None
 
 
 def classify_external_doc_domain(
@@ -110,4 +117,5 @@ def classify_external_doc_domain(
         evidenceRefs=(chunk.chunk_id,),
         producerRevision=producer_revision,
         canonicalAuthority=False,
+        atlasdomCandidate=_atlasdom(chunk.domain_class),
     )

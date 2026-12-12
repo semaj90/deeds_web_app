@@ -11,6 +11,12 @@ from atlas_external_docs import chunk_document
 from parent_atlas_ontology.domain_mapping import admit_domain_classification
 
 
+def _doc_hash(text):
+    # the chunker requires the coordinate hash to equal the hash of the normalized text
+    from atlas_external_docs import _normalize_ws, _sha
+    return _sha(_normalize_ws(text))
+
+
 def _gpu_chunk():
     # "CUDA" literal is required to actually trigger classify_domain()'s gpu
     # DOMAIN_RULES pattern (\b(cuda|cuvs|cugraph|cusparse|gpu|tensor core|
@@ -31,7 +37,7 @@ def _gpu_chunk():
         architecture="sm_86",
         language="python",
         url="https://docs.nvidia.com/cuda/tile-ir/13.2/",
-        content_hash="a" * 64,
+        content_hash=_doc_hash(text),
     )
     chunks = chunk_document(
         source_id="nvidia-tile-ir",
@@ -151,3 +157,11 @@ def test_empty_evidence_refs_rejected():
             evidenceRefs=(),
             producerRevision="r1",
         )
+
+
+def test_atlasdom_candidate_only_for_exact_mapped_labels():
+    from atlas_doc_domain_classification import _atlasdom
+    assert _atlasdom("gpu") == "ATLASDOM:gpu"
+    assert _atlasdom("testing") == "ATLASDOM:test"
+    assert _atlasdom("training") is None  # PROPOSAL_ONLY
+    assert _atlasdom("cuda") is None  # alias, not resolved here

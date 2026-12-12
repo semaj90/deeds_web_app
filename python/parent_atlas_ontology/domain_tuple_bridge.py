@@ -16,6 +16,7 @@ from parent_atlas_ontology.domain_mapping import (
     DomainOntologyAdmissionV1,
     admit_domain_classification,
 )
+from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import map_classifier_label
 from parent_atlas_ontology.models import OntologyLinkedTupleV1
 
 
@@ -127,12 +128,18 @@ def admit_domain_classification_to_tuple(
         return DomainTupleAdmissionV1(admission, None)
     if not tuple_value.provenance.sourceRevision:
         raise ValueError("SOURCE_REVISION_UNPROVEN")
-    if admission.classId in tuple_value.ontologyIds:
+    # ATLASDOM is canonical; the legacy atlas:*Domain class stays as a classifier observation.
+    # Only an exact (non-alias) label maps; PROPOSAL_ONLY/UNMAPPED add no canonical id.
+    ids = {admission.classId}
+    crosswalk = map_classifier_label(domain_label)
+    if crosswalk["status"] == "MAPPED_EXACT":
+        ids.add(str(crosswalk["atlasdomId"]))
+    if ids <= set(tuple_value.ontologyIds):
         admitted_tuple = tuple_value
     else:
         admitted_tuple = replace(
             tuple_value,
-            ontologyIds=tuple(sorted((*tuple_value.ontologyIds, admission.classId))),
+            ontologyIds=tuple(sorted({*tuple_value.ontologyIds, *ids})),
         )
     return DomainTupleAdmissionV1(admission, admitted_tuple)
 
