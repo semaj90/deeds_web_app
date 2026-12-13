@@ -17,7 +17,7 @@ export const CandidateV1Schema = z.object({
   label: z.string().trim().min(1).max(512),
   // null = method unavailable for this packet. Never zero-fill a missing score.
   score: z.number().min(0).max(1).nullable(),
-  witnesses: z.array(z.object({ field: z.enum(['SYMBOL', 'IDENTIFIER', 'KEYWORD']), value: z.string(), alias: z.string() })).optional(),
+  witnesses: z.array(z.object({ field: z.enum(['SYMBOL', 'IMPORT', 'IDENTIFIER', 'KEYWORD']), value: z.string(), alias: z.string() })).optional(),
 }).strict();
 
 export const PacketRecordV1Schema = z.object({
@@ -43,10 +43,10 @@ export function isFilenameLikeV1(label, sourceRef) {
 // the same token is repeated in multiple columns or several aliases match it.
 export function proposeFunctionalLabelsV1(fields, entries, sourceRef) {
   const observed = new Map();
-  for (const field of ['SYMBOL', 'IDENTIFIER', 'KEYWORD']) {
+  for (const field of ['SYMBOL', 'IMPORT', 'IDENTIFIER', 'KEYWORD']) {
     for (const token of (fields[field] ?? '').split('|')) {
       const value = token.trim();
-      if (!value || value.length > 256 || /^(?:title|proto):|^[0-9a-f]{16,}$|[\\/]/i.test(value)
+      if (!value || value.length > 256 || /^(?:title|proto):|^title[-_][0-9a-f]{8,}$|^[0-9a-f]{16,}$|^[0-9]+$|[\\/]/i.test(value)
         || isFilenameLikeV1(value, sourceRef)) continue;
       const key = value.toLowerCase();
       const previous = observed.get(key);

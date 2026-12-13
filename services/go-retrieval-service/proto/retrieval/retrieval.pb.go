@@ -974,8 +974,16 @@ type CodebaseSearchRequest struct {
 	// CodebaseSearchResponse rather than silently substituting semantic_768.
 	RepresentationId string                        `protobuf:"bytes,10,opt,name=representation_id,json=representationId,proto3" json:"representation_id,omitempty"`
 	AtlasContext     *shared.AtlasRequestContextV2 `protobuf:"bytes,11,opt,name=atlas_context,json=atlasContext,proto3" json:"atlas_context,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Optional admitted projection revision (sha256). Same meaning as the HTTP
+	// /search/codebase projection_revision field. Empty keeps prior behaviour.
+	ProjectionRevision string `protobuf:"bytes,12,opt,name=projection_revision,json=projectionRevision,proto3" json:"projection_revision,omitempty"`
+	// Optional explicit source scope, same meaning and validation as the HTTP
+	// /search/codebase source_refs and source_revision_by_ref fields. Requires
+	// atlas_context.workspace_id and workspace_revision.
+	SourceRefs          []string          `protobuf:"bytes,13,rep,name=source_refs,json=sourceRefs,proto3" json:"source_refs,omitempty"`
+	SourceRevisionByRef map[string]string `protobuf:"bytes,14,rep,name=source_revision_by_ref,json=sourceRevisionByRef,proto3" json:"source_revision_by_ref,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CodebaseSearchRequest) Reset() {
@@ -1081,6 +1089,27 @@ func (x *CodebaseSearchRequest) GetRepresentationId() string {
 func (x *CodebaseSearchRequest) GetAtlasContext() *shared.AtlasRequestContextV2 {
 	if x != nil {
 		return x.AtlasContext
+	}
+	return nil
+}
+
+func (x *CodebaseSearchRequest) GetProjectionRevision() string {
+	if x != nil {
+		return x.ProjectionRevision
+	}
+	return ""
+}
+
+func (x *CodebaseSearchRequest) GetSourceRefs() []string {
+	if x != nil {
+		return x.SourceRefs
+	}
+	return nil
+}
+
+func (x *CodebaseSearchRequest) GetSourceRevisionByRef() map[string]string {
+	if x != nil {
+		return x.SourceRevisionByRef
 	}
 	return nil
 }
@@ -4204,7 +4233,7 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x06hop_ms\x18\x04 \x01(\x02R\x05hopMs\x12\x15\n" +
 	"\x06kag_ms\x18\x05 \x01(\x02R\x05kagMs\x12\x15\n" +
 	"\x06dag_ms\x18\x06 \x01(\x02R\x05dagMs\x12\x19\n" +
-	"\btotal_ms\x18\a \x01(\x02R\atotalMs\"\xae\x03\n" +
+	"\btotal_ms\x18\a \x01(\x02R\atotalMs\"\xbe\x05\n" +
 	"\x15CodebaseSearchRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12%\n" +
@@ -4219,7 +4248,14 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"packetKeys\x12+\n" +
 	"\x11representation_id\x18\n" +
 	" \x01(\tR\x10representationId\x12H\n" +
-	"\ratlas_context\x18\v \x01(\v2#.yorha.shared.AtlasRequestContextV2R\fatlasContext\"\xbd\x02\n" +
+	"\ratlas_context\x18\v \x01(\v2#.yorha.shared.AtlasRequestContextV2R\fatlasContext\x12/\n" +
+	"\x13projection_revision\x18\f \x01(\tR\x12projectionRevision\x12\x1f\n" +
+	"\vsource_refs\x18\r \x03(\tR\n" +
+	"sourceRefs\x12t\n" +
+	"\x16source_revision_by_ref\x18\x0e \x03(\v2?.yorha.retrieval.CodebaseSearchRequest.SourceRevisionByRefEntryR\x13sourceRevisionByRef\x1aF\n" +
+	"\x18SourceRevisionByRefEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xbd\x02\n" +
 	"\x16CodebaseSearchResponse\x126\n" +
 	"\x06chunks\x18\x01 \x03(\v2\x1e.yorha.retrieval.CodebaseChunkR\x06chunks\x12\x19\n" +
 	"\btotal_ms\x18\x02 \x01(\x02R\atotalMs\x12\x1d\n" +
@@ -4552,7 +4588,7 @@ func file_active_retrieval_proto_rawDescGZIP() []byte {
 	return file_active_retrieval_proto_rawDescData
 }
 
-var file_active_retrieval_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
+var file_active_retrieval_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
 var file_active_retrieval_proto_goTypes = []any{
 	(*EvidenceSearchRequest)(nil),        // 0: yorha.retrieval.EvidenceSearchRequest
 	(*EvidenceSearchResponse)(nil),       // 1: yorha.retrieval.EvidenceSearchResponse
@@ -4600,22 +4636,23 @@ var file_active_retrieval_proto_goTypes = []any{
 	(*ResearchContextResponse)(nil),      // 43: yorha.retrieval.ResearchContextResponse
 	(*HealthRequest)(nil),                // 44: yorha.retrieval.HealthRequest
 	(*HealthResponse)(nil),               // 45: yorha.retrieval.HealthResponse
-	nil,                                  // 46: yorha.retrieval.RetrievalSourceMetadata.MetadataEntry
-	nil,                                  // 47: yorha.retrieval.ClusterSummaryResponse.MetadataEntry
-	(*shared.RunIds)(nil),                // 48: yorha.shared.RunIds
-	(*shared.AtlasRequestContextV2)(nil), // 49: yorha.shared.AtlasRequestContextV2
-	(*shared.AtlasToolReceiptV2)(nil),    // 50: yorha.shared.AtlasToolReceiptV2
+	nil,                                  // 46: yorha.retrieval.CodebaseSearchRequest.SourceRevisionByRefEntry
+	nil,                                  // 47: yorha.retrieval.RetrievalSourceMetadata.MetadataEntry
+	nil,                                  // 48: yorha.retrieval.ClusterSummaryResponse.MetadataEntry
+	(*shared.RunIds)(nil),                // 49: yorha.shared.RunIds
+	(*shared.AtlasRequestContextV2)(nil), // 50: yorha.shared.AtlasRequestContextV2
+	(*shared.AtlasToolReceiptV2)(nil),    // 51: yorha.shared.AtlasToolReceiptV2
 }
 var file_active_retrieval_proto_depIdxs = []int32{
-	48, // 0: yorha.retrieval.EvidenceSearchRequest.ids:type_name -> yorha.shared.RunIds
+	49, // 0: yorha.retrieval.EvidenceSearchRequest.ids:type_name -> yorha.shared.RunIds
 	14, // 1: yorha.retrieval.EvidenceSearchRequest.hop:type_name -> yorha.retrieval.GraphHopPolicy
 	15, // 2: yorha.retrieval.EvidenceSearchRequest.prefilter:type_name -> yorha.retrieval.PrefilterPolicy
 	16, // 3: yorha.retrieval.EvidenceSearchRequest.rank:type_name -> yorha.retrieval.RankPolicy
-	49, // 4: yorha.retrieval.EvidenceSearchRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
+	50, // 4: yorha.retrieval.EvidenceSearchRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
 	3,  // 5: yorha.retrieval.EvidenceSearchResponse.results:type_name -> yorha.retrieval.SearchResult
 	6,  // 6: yorha.retrieval.EvidenceSearchResponse.bundles:type_name -> yorha.retrieval.ContextBundle
 	9,  // 7: yorha.retrieval.EvidenceSearchResponse.timing:type_name -> yorha.retrieval.SearchTiming
-	50, // 8: yorha.retrieval.EvidenceSearchResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
+	51, // 8: yorha.retrieval.EvidenceSearchResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
 	6,  // 9: yorha.retrieval.EvidenceBundleEvent.bundle:type_name -> yorha.retrieval.ContextBundle
 	17, // 10: yorha.retrieval.EvidenceBundleEvent.progress:type_name -> yorha.retrieval.RetrievalProgress
 	18, // 11: yorha.retrieval.EvidenceBundleEvent.error:type_name -> yorha.retrieval.RetrievalError
@@ -4625,64 +4662,65 @@ var file_active_retrieval_proto_depIdxs = []int32{
 	3,  // 15: yorha.retrieval.ContextBundle.siblings:type_name -> yorha.retrieval.SearchResult
 	7,  // 16: yorha.retrieval.ContextBundle.graph_neighbors:type_name -> yorha.retrieval.GraphNeighbor
 	8,  // 17: yorha.retrieval.ContextBundle.document_context:type_name -> yorha.retrieval.DocumentContext
-	49, // 18: yorha.retrieval.CodebaseSearchRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
-	13, // 19: yorha.retrieval.CodebaseSearchResponse.chunks:type_name -> yorha.retrieval.CodebaseChunk
-	50, // 20: yorha.retrieval.CodebaseSearchResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
-	13, // 21: yorha.retrieval.CodebaseChunkEvent.chunk:type_name -> yorha.retrieval.CodebaseChunk
-	17, // 22: yorha.retrieval.CodebaseChunkEvent.progress:type_name -> yorha.retrieval.RetrievalProgress
-	18, // 23: yorha.retrieval.CodebaseChunkEvent.error:type_name -> yorha.retrieval.RetrievalError
-	46, // 24: yorha.retrieval.RetrievalSourceMetadata.metadata:type_name -> yorha.retrieval.RetrievalSourceMetadata.MetadataEntry
-	19, // 25: yorha.retrieval.SearchChunkResult.source_metadata:type_name -> yorha.retrieval.RetrievalSourceMetadata
-	20, // 26: yorha.retrieval.SearchChunkResult.score_metadata:type_name -> yorha.retrieval.RetrievalScoreMetadata
-	21, // 27: yorha.retrieval.SearchChunkResult.cluster_metadata:type_name -> yorha.retrieval.RetrievalClusterMetadata
-	22, // 28: yorha.retrieval.SearchChunkResult.timestamps:type_name -> yorha.retrieval.TransportTimestamps
-	24, // 29: yorha.retrieval.SearchChunksResponse.results:type_name -> yorha.retrieval.SearchChunkResult
-	47, // 30: yorha.retrieval.ClusterSummaryResponse.metadata:type_name -> yorha.retrieval.ClusterSummaryResponse.MetadataEntry
-	30, // 31: yorha.retrieval.AstExpansionResponse.neighbors:type_name -> yorha.retrieval.AstNode
-	31, // 32: yorha.retrieval.AstExpansionResponse.edges:type_name -> yorha.retrieval.AstEdge
-	49, // 33: yorha.retrieval.SemanticAstPacketRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
-	34, // 34: yorha.retrieval.SemanticAstPacketResponse.packets:type_name -> yorha.retrieval.SemanticAstPacket
-	50, // 35: yorha.retrieval.SemanticAstPacketResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
-	49, // 36: yorha.retrieval.PacketRegistryRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
-	37, // 37: yorha.retrieval.PacketRegistryResponse.entries:type_name -> yorha.retrieval.PacketRegistryEntry
-	50, // 38: yorha.retrieval.PacketRegistryResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
-	38, // 39: yorha.retrieval.PacketRegistryEntry.lanes:type_name -> yorha.retrieval.PacketRegistryLane
-	24, // 40: yorha.retrieval.TopologyResponse.neighbors:type_name -> yorha.retrieval.SearchChunkResult
-	21, // 41: yorha.retrieval.TopologyResponse.cluster_metadata:type_name -> yorha.retrieval.RetrievalClusterMetadata
-	19, // 42: yorha.retrieval.ResearchContextChunk.source_metadata:type_name -> yorha.retrieval.RetrievalSourceMetadata
-	20, // 43: yorha.retrieval.ResearchContextChunk.score_metadata:type_name -> yorha.retrieval.RetrievalScoreMetadata
-	21, // 44: yorha.retrieval.ResearchContextChunk.cluster_metadata:type_name -> yorha.retrieval.RetrievalClusterMetadata
-	22, // 45: yorha.retrieval.ResearchContextChunk.timestamps:type_name -> yorha.retrieval.TransportTimestamps
-	42, // 46: yorha.retrieval.ResearchContextResponse.research:type_name -> yorha.retrieval.ResearchContextChunk
-	0,  // 47: yorha.retrieval.RetrievalService.SearchEvidence:input_type -> yorha.retrieval.EvidenceSearchRequest
-	0,  // 48: yorha.retrieval.RetrievalService.StreamEvidence:input_type -> yorha.retrieval.EvidenceSearchRequest
-	10, // 49: yorha.retrieval.RetrievalService.SearchCodebase:input_type -> yorha.retrieval.CodebaseSearchRequest
-	10, // 50: yorha.retrieval.RetrievalService.StreamCodebase:input_type -> yorha.retrieval.CodebaseSearchRequest
-	23, // 51: yorha.retrieval.RetrievalService.SearchChunks:input_type -> yorha.retrieval.SearchChunksRequest
-	26, // 52: yorha.retrieval.RetrievalService.GetClusterSummary:input_type -> yorha.retrieval.ClusterSummaryRequest
-	28, // 53: yorha.retrieval.RetrievalService.ExpandAstNeighbors:input_type -> yorha.retrieval.AstExpansionRequest
-	32, // 54: yorha.retrieval.RetrievalService.GetSemanticAstPackets:input_type -> yorha.retrieval.SemanticAstPacketRequest
-	35, // 55: yorha.retrieval.RetrievalService.GetPacketRegistry:input_type -> yorha.retrieval.PacketRegistryRequest
-	39, // 56: yorha.retrieval.RetrievalService.GetTopologyContext:input_type -> yorha.retrieval.TopologyRequest
-	41, // 57: yorha.retrieval.RetrievalService.GetResearchContext:input_type -> yorha.retrieval.ResearchContextRequest
-	44, // 58: yorha.retrieval.RetrievalService.Health:input_type -> yorha.retrieval.HealthRequest
-	1,  // 59: yorha.retrieval.RetrievalService.SearchEvidence:output_type -> yorha.retrieval.EvidenceSearchResponse
-	2,  // 60: yorha.retrieval.RetrievalService.StreamEvidence:output_type -> yorha.retrieval.EvidenceBundleEvent
-	11, // 61: yorha.retrieval.RetrievalService.SearchCodebase:output_type -> yorha.retrieval.CodebaseSearchResponse
-	12, // 62: yorha.retrieval.RetrievalService.StreamCodebase:output_type -> yorha.retrieval.CodebaseChunkEvent
-	25, // 63: yorha.retrieval.RetrievalService.SearchChunks:output_type -> yorha.retrieval.SearchChunksResponse
-	27, // 64: yorha.retrieval.RetrievalService.GetClusterSummary:output_type -> yorha.retrieval.ClusterSummaryResponse
-	29, // 65: yorha.retrieval.RetrievalService.ExpandAstNeighbors:output_type -> yorha.retrieval.AstExpansionResponse
-	33, // 66: yorha.retrieval.RetrievalService.GetSemanticAstPackets:output_type -> yorha.retrieval.SemanticAstPacketResponse
-	36, // 67: yorha.retrieval.RetrievalService.GetPacketRegistry:output_type -> yorha.retrieval.PacketRegistryResponse
-	40, // 68: yorha.retrieval.RetrievalService.GetTopologyContext:output_type -> yorha.retrieval.TopologyResponse
-	43, // 69: yorha.retrieval.RetrievalService.GetResearchContext:output_type -> yorha.retrieval.ResearchContextResponse
-	45, // 70: yorha.retrieval.RetrievalService.Health:output_type -> yorha.retrieval.HealthResponse
-	59, // [59:71] is the sub-list for method output_type
-	47, // [47:59] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	50, // 18: yorha.retrieval.CodebaseSearchRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
+	46, // 19: yorha.retrieval.CodebaseSearchRequest.source_revision_by_ref:type_name -> yorha.retrieval.CodebaseSearchRequest.SourceRevisionByRefEntry
+	13, // 20: yorha.retrieval.CodebaseSearchResponse.chunks:type_name -> yorha.retrieval.CodebaseChunk
+	51, // 21: yorha.retrieval.CodebaseSearchResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
+	13, // 22: yorha.retrieval.CodebaseChunkEvent.chunk:type_name -> yorha.retrieval.CodebaseChunk
+	17, // 23: yorha.retrieval.CodebaseChunkEvent.progress:type_name -> yorha.retrieval.RetrievalProgress
+	18, // 24: yorha.retrieval.CodebaseChunkEvent.error:type_name -> yorha.retrieval.RetrievalError
+	47, // 25: yorha.retrieval.RetrievalSourceMetadata.metadata:type_name -> yorha.retrieval.RetrievalSourceMetadata.MetadataEntry
+	19, // 26: yorha.retrieval.SearchChunkResult.source_metadata:type_name -> yorha.retrieval.RetrievalSourceMetadata
+	20, // 27: yorha.retrieval.SearchChunkResult.score_metadata:type_name -> yorha.retrieval.RetrievalScoreMetadata
+	21, // 28: yorha.retrieval.SearchChunkResult.cluster_metadata:type_name -> yorha.retrieval.RetrievalClusterMetadata
+	22, // 29: yorha.retrieval.SearchChunkResult.timestamps:type_name -> yorha.retrieval.TransportTimestamps
+	24, // 30: yorha.retrieval.SearchChunksResponse.results:type_name -> yorha.retrieval.SearchChunkResult
+	48, // 31: yorha.retrieval.ClusterSummaryResponse.metadata:type_name -> yorha.retrieval.ClusterSummaryResponse.MetadataEntry
+	30, // 32: yorha.retrieval.AstExpansionResponse.neighbors:type_name -> yorha.retrieval.AstNode
+	31, // 33: yorha.retrieval.AstExpansionResponse.edges:type_name -> yorha.retrieval.AstEdge
+	50, // 34: yorha.retrieval.SemanticAstPacketRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
+	34, // 35: yorha.retrieval.SemanticAstPacketResponse.packets:type_name -> yorha.retrieval.SemanticAstPacket
+	51, // 36: yorha.retrieval.SemanticAstPacketResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
+	50, // 37: yorha.retrieval.PacketRegistryRequest.atlas_context:type_name -> yorha.shared.AtlasRequestContextV2
+	37, // 38: yorha.retrieval.PacketRegistryResponse.entries:type_name -> yorha.retrieval.PacketRegistryEntry
+	51, // 39: yorha.retrieval.PacketRegistryResponse.receipt:type_name -> yorha.shared.AtlasToolReceiptV2
+	38, // 40: yorha.retrieval.PacketRegistryEntry.lanes:type_name -> yorha.retrieval.PacketRegistryLane
+	24, // 41: yorha.retrieval.TopologyResponse.neighbors:type_name -> yorha.retrieval.SearchChunkResult
+	21, // 42: yorha.retrieval.TopologyResponse.cluster_metadata:type_name -> yorha.retrieval.RetrievalClusterMetadata
+	19, // 43: yorha.retrieval.ResearchContextChunk.source_metadata:type_name -> yorha.retrieval.RetrievalSourceMetadata
+	20, // 44: yorha.retrieval.ResearchContextChunk.score_metadata:type_name -> yorha.retrieval.RetrievalScoreMetadata
+	21, // 45: yorha.retrieval.ResearchContextChunk.cluster_metadata:type_name -> yorha.retrieval.RetrievalClusterMetadata
+	22, // 46: yorha.retrieval.ResearchContextChunk.timestamps:type_name -> yorha.retrieval.TransportTimestamps
+	42, // 47: yorha.retrieval.ResearchContextResponse.research:type_name -> yorha.retrieval.ResearchContextChunk
+	0,  // 48: yorha.retrieval.RetrievalService.SearchEvidence:input_type -> yorha.retrieval.EvidenceSearchRequest
+	0,  // 49: yorha.retrieval.RetrievalService.StreamEvidence:input_type -> yorha.retrieval.EvidenceSearchRequest
+	10, // 50: yorha.retrieval.RetrievalService.SearchCodebase:input_type -> yorha.retrieval.CodebaseSearchRequest
+	10, // 51: yorha.retrieval.RetrievalService.StreamCodebase:input_type -> yorha.retrieval.CodebaseSearchRequest
+	23, // 52: yorha.retrieval.RetrievalService.SearchChunks:input_type -> yorha.retrieval.SearchChunksRequest
+	26, // 53: yorha.retrieval.RetrievalService.GetClusterSummary:input_type -> yorha.retrieval.ClusterSummaryRequest
+	28, // 54: yorha.retrieval.RetrievalService.ExpandAstNeighbors:input_type -> yorha.retrieval.AstExpansionRequest
+	32, // 55: yorha.retrieval.RetrievalService.GetSemanticAstPackets:input_type -> yorha.retrieval.SemanticAstPacketRequest
+	35, // 56: yorha.retrieval.RetrievalService.GetPacketRegistry:input_type -> yorha.retrieval.PacketRegistryRequest
+	39, // 57: yorha.retrieval.RetrievalService.GetTopologyContext:input_type -> yorha.retrieval.TopologyRequest
+	41, // 58: yorha.retrieval.RetrievalService.GetResearchContext:input_type -> yorha.retrieval.ResearchContextRequest
+	44, // 59: yorha.retrieval.RetrievalService.Health:input_type -> yorha.retrieval.HealthRequest
+	1,  // 60: yorha.retrieval.RetrievalService.SearchEvidence:output_type -> yorha.retrieval.EvidenceSearchResponse
+	2,  // 61: yorha.retrieval.RetrievalService.StreamEvidence:output_type -> yorha.retrieval.EvidenceBundleEvent
+	11, // 62: yorha.retrieval.RetrievalService.SearchCodebase:output_type -> yorha.retrieval.CodebaseSearchResponse
+	12, // 63: yorha.retrieval.RetrievalService.StreamCodebase:output_type -> yorha.retrieval.CodebaseChunkEvent
+	25, // 64: yorha.retrieval.RetrievalService.SearchChunks:output_type -> yorha.retrieval.SearchChunksResponse
+	27, // 65: yorha.retrieval.RetrievalService.GetClusterSummary:output_type -> yorha.retrieval.ClusterSummaryResponse
+	29, // 66: yorha.retrieval.RetrievalService.ExpandAstNeighbors:output_type -> yorha.retrieval.AstExpansionResponse
+	33, // 67: yorha.retrieval.RetrievalService.GetSemanticAstPackets:output_type -> yorha.retrieval.SemanticAstPacketResponse
+	36, // 68: yorha.retrieval.RetrievalService.GetPacketRegistry:output_type -> yorha.retrieval.PacketRegistryResponse
+	40, // 69: yorha.retrieval.RetrievalService.GetTopologyContext:output_type -> yorha.retrieval.TopologyResponse
+	43, // 70: yorha.retrieval.RetrievalService.GetResearchContext:output_type -> yorha.retrieval.ResearchContextResponse
+	45, // 71: yorha.retrieval.RetrievalService.Health:output_type -> yorha.retrieval.HealthResponse
+	60, // [60:72] is the sub-list for method output_type
+	48, // [48:60] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_active_retrieval_proto_init() }
@@ -4706,7 +4744,7 @@ func file_active_retrieval_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_active_retrieval_proto_rawDesc), len(file_active_retrieval_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   48,
+			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

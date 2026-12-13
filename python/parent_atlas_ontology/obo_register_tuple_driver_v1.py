@@ -141,6 +141,57 @@ def _norm(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
+def _duplicate_resolution_audit(
+    duplicate_ids: list[dict],
+    register: dict[str, dict],
+    source_files: dict[str, str],
+    ontology_revision: str,
+) -> dict:
+    """Make taxonomy label precedence explicit and checksummed in the proposal receipt."""
+    entries = []
+    for duplicate in sorted(duplicate_ids, key=lambda row: row["id"]):
+        term_id = duplicate["id"]
+        if not term_id.startswith("ATLASDOM:"):
+            continue
+        entry = register.get(term_id)
+        if entry is None:
+            raise ValueError(f"DUPLICATE_AUDIT_REGISTER_ENTRY_MISSING:{term_id}")
+        taxonomy_label = duplicate["keptName"] if duplicate["kept"] == TAXONOMY_FILE else None
+        if taxonomy_label is None:
+            raise ValueError(f"DUPLICATE_AUDIT_TAXONOMY_NOT_CANONICAL:{term_id}")
+        alternate_label = duplicate["ignoredName"]
+        alternate_synonym = {"text": alternate_label, "scope": "RELATED"}
+        if entry["sourceFile"] != TAXONOMY_FILE or entry["label"] != taxonomy_label:
+            raise ValueError(f"DUPLICATE_AUDIT_CANONICAL_LABEL_MISMATCH:{term_id}")
+        if alternate_label and alternate_label != taxonomy_label and alternate_synonym not in entry["synonyms"]:
+            raise ValueError(f"DUPLICATE_AUDIT_RELATED_SYNONYM_MISSING:{term_id}")
+        record = {
+            "id": term_id,
+            "canonicalLabel": taxonomy_label,
+            "canonicalSource": TAXONOMY_FILE,
+            "alternateLabel": alternate_label,
+            "alternateSource": duplicate["ignored"],
+            "alternateSynonymScope": "RELATED" if alternate_label and alternate_label != taxonomy_label else None,
+            "canonicalSourceSha256": source_files[TAXONOMY_FILE],
+            "alternateSourceSha256": source_files[duplicate["ignored"]],
+            "ontologyRevision": ontology_revision,
+        }
+        canonical = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        entries.append({**record, "resolutionSha256": _sha(canonical)})
+    projection_payload = {
+        "schema": "atlas.obo-duplicate-resolution-audit.v1",
+        "ontologyRevision": ontology_revision,
+        "entries": entries,
+    }
+    projection_bytes = json.dumps(projection_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return {
+        **projection_payload,
+        "status": "VERIFIED" if entries else "NO_ATLASDOM_DUPLICATES",
+        "verifiedCount": len(entries),
+        "projectionSha256": _sha(projection_bytes),
+    }
+
+
 def run(generated_at: str) -> dict:
     terms: dict[str, Term] = {}
     typedefs: dict[str, str] = {}
@@ -152,6 +203,8 @@ def run(generated_at: str) -> dict:
         for tid, term in t.items():
             if tid in terms:
                 kept = terms[tid]
+                if TAXONOMY_FILE not in (kept.file, term.file) and kept.name != term.name:
+                    raise ValueError(f"OBO_LABEL_CONFLICT_WITHOUT_TAXONOMY:{tid}")
                 # Operator decision 2026-12-12: the taxonomy file is upstream and wins on a
                 # shared id; the losing label is kept as a RELATED synonym, nothing is dropped.
                 winner, loser = (term, kept) if rel == TAXONOMY_FILE else (kept, term)
@@ -162,7 +215,7 @@ def run(generated_at: str) -> dict:
                     "relationsConflict": sorted((p, o) for p, o, _a, _b in kept.edges)
                     != sorted((p, o) for p, o, _a, _b in term.edges),
                 })
-                if loser.name and loser.name != winner.name:
+                if loser.name and loser.name != winner.name and (loser.name, "RELATED") not in winner.synonyms:
                     winner.synonyms.append((loser.name, "RELATED"))
                 for syn in loser.synonyms:
                     if syn not in winner.synonyms:
@@ -212,6 +265,7 @@ def run(generated_at: str) -> dict:
         for key in [c.label, *[s["text"] for s in syns]]:
             alias_index.setdefault(_norm(key), set()).add(cid)
     alias_collisions = {k: sorted(v) for k, v in alias_index.items() if len(v) > 1}
+    duplicate_audit = _duplicate_resolution_audit(duplicate_ids, register, file_shas, ontology_revision)
 
     tuples, tuple_errors = [], []
     for r in sorted(relations.values(), key=lambda x: x.candidateId):
@@ -274,12 +328,14 @@ def run(generated_at: str) -> dict:
             "tuples": len(tuples), "tupleErrors": len(tuple_errors),
             "aliasKeys": len(alias_index), "aliasCollisions": len(alias_collisions),
             "duplicateTermIds": len(duplicate_ids),
+            "taxonomyDuplicateAudits": duplicate_audit["verifiedCount"],
             "duplicateNameConflicts": sum(1 for d in duplicate_ids if d["nameConflict"]),
             "duplicateRelationConflicts": sum(1 for d in duplicate_ids if d["relationsConflict"]),
         },
         "undefinedReferencedTerms": undefined,
         "aliasCollisions": alias_collisions,
         "duplicateTermIds": duplicate_ids,
+        "duplicateResolutionAudit": duplicate_audit,
         "tupleErrors": tuple_errors,
         "register": register,
         "tuples": tuples,

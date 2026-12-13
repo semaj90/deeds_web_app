@@ -1,11 +1,11 @@
 {
   "schema": "atlas.task-semantic-packets-live-schema-audit.v1",
-  "generatedAt": "2026-10-17T17:12:04.446Z",
+  "generatedAt": "2026-12-13T09:28:39.567Z",
   "readOnlyTransaction": "ROLLED_BACK",
   "canonicalAuthority": false,
   "writesPerformed": false,
   "table": "public.task_semantic_packets",
-  "columnCount": 39,
+  "columnCount": 55,
   "reconciliation": {
     "aliasIdPresent": true,
     "aliasIdColumn": {
@@ -52,20 +52,60 @@
       "indexdef": "CREATE INDEX idx_task_semantic_packets_alias_id ON public.task_semantic_packets USING btree (alias_id)"
     },
     {
+      "indexname": "idx_task_semantic_packets_community_confidence_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_community_confidence_idx ON public.task_semantic_packets USING btree (community_confidence)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_community_id_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_community_id_idx ON public.task_semantic_packets USING btree (community_id)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_community_source_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_community_source_idx ON public.task_semantic_packets USING btree (community_source)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_domain_class_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_domain_class_idx ON public.task_semantic_packets USING btree (domain_class)"
+    },
+    {
       "indexname": "idx_task_semantic_packets_feature_id",
       "indexdef": "CREATE INDEX idx_task_semantic_packets_feature_id ON public.task_semantic_packets USING btree (feature_id)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_feature_label_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_feature_label_idx ON public.task_semantic_packets USING btree (feature_label)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_kmeans_cluster_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_kmeans_cluster_idx ON public.task_semantic_packets USING btree (kmeans_cluster)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_ledger_type_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_ledger_type_idx ON public.task_semantic_packets USING btree (ledger_type)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_lineage_version_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_lineage_version_idx ON public.task_semantic_packets USING btree (lineage_version)"
     },
     {
       "indexname": "idx_task_semantic_packets_metadata",
       "indexdef": "CREATE INDEX idx_task_semantic_packets_metadata ON public.task_semantic_packets USING gin (metadata)"
     },
     {
-      "indexname": "idx_task_semantic_packets_metadata_gin",
-      "indexdef": "CREATE INDEX idx_task_semantic_packets_metadata_gin ON public.task_semantic_packets USING gin (metadata)"
-    },
-    {
       "indexname": "idx_task_semantic_packets_packet_key",
       "indexdef": "CREATE INDEX idx_task_semantic_packets_packet_key ON public.task_semantic_packets USING btree (packet_key)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_som_col_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_som_col_idx ON public.task_semantic_packets USING btree (som_col)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_som_index_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_som_index_idx ON public.task_semantic_packets USING btree (som_index)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_som_row_idx",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_som_row_idx ON public.task_semantic_packets USING btree (som_row)"
     },
     {
       "indexname": "idx_task_semantic_packets_source_ref",
@@ -74,6 +114,10 @@
     {
       "indexname": "idx_task_semantic_packets_status_feature",
       "indexdef": "CREATE INDEX idx_task_semantic_packets_status_feature ON public.task_semantic_packets USING btree (status, feature_id)"
+    },
+    {
+      "indexname": "idx_task_semantic_packets_tags_gin",
+      "indexdef": "CREATE INDEX idx_task_semantic_packets_tags_gin ON public.task_semantic_packets USING gin (tags)"
     },
     {
       "indexname": "idx_task_semantic_packets_validation_status",
@@ -90,6 +134,10 @@
     {
       "indexname": "task_semantic_packets_pkey",
       "indexdef": "CREATE UNIQUE INDEX task_semantic_packets_pkey ON public.task_semantic_packets USING btree (id)"
+    },
+    {
+      "indexname": "tsp_source_ref_hash_idx",
+      "indexdef": "CREATE INDEX tsp_source_ref_hash_idx ON public.task_semantic_packets USING btree (source_ref_hash)"
     }
   ],
   "columns": [
@@ -365,6 +413,118 @@
       "udt_name": "bool",
       "is_nullable": "NO",
       "column_default": "false"
+    },
+    {
+      "column_name": "canonical",
+      "data_type": "boolean",
+      "udt_name": "bool",
+      "is_nullable": "NO",
+      "column_default": "false"
+    },
+    {
+      "column_name": "canonical_source_ref",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "community_confidence",
+      "data_type": "numeric",
+      "udt_name": "numeric",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "community_id",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "community_source",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "domain_class",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "kmeans_cluster",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "ledger_type",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "lineage_version",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "payload_backfilled_at",
+      "data_type": "timestamp with time zone",
+      "udt_name": "timestamptz",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "som_col",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "som_index",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "som_row",
+      "data_type": "integer",
+      "udt_name": "int4",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "source_ref_hash",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "summary",
+      "data_type": "text",
+      "udt_name": "text",
+      "is_nullable": "YES",
+      "column_default": null
+    },
+    {
+      "column_name": "tags",
+      "data_type": "jsonb",
+      "udt_name": "jsonb",
+      "is_nullable": "NO",
+      "column_default": "'[]'::jsonb"
     }
   ]
 }

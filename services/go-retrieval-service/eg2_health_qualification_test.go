@@ -6,8 +6,80 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	pb "github.com/deeds-web-app/services/go-retrieval-service/proto/retrieval"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 )
+
+func TestWorkstationHealthUsesSelectedWorkerOnly(t *testing.T) {
+	manifest := strings.Repeat("c", 64)
+	var calls atomic.Int32
+	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path != "/health" || r.Method != "GET" {
+			t.Errorf("unexpected probe %s", r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status": "ok", "model_id": "cpu", "instance_id": "cpu:1", "max_tokens": 512,
+			"artifact_manifest_sha256": manifest, "worker_source_sha256": strings.Repeat("a", 64),
+			"requested_providers": []string{"CPUExecutionProvider"}, "providers": []string{"CPUExecutionProvider"},
+			"fallback_used": false,
+		})
+	}))
+	defer worker.Close()
+	pool, err := pgxpool.New(context.Background(), "postgres://fixture@127.0.0.1:1/fixture?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	rdb := redis.NewClient(&redis.Options{Addr: "127.0.0.1:1", MaxRetries: -1})
+	defer rdb.Close()
+	s := &retrievalServer{pool: pool, rdb: rdb, httpClient: worker.Client(), cfg: config{
+		DataEnvironment: "workstation", EmbeddingRepresentation: "embeddinggemma2_768",
+		EmbeddingBaseURL: worker.URL + "/legacy", EG2EmbedServiceURL: worker.URL,
+		EG2EmbedModelID: "cpu", EG2EmbedModelRevision: "cpu-r1", EG2EmbedArtifactManifestSHA256: manifest,
+	}}
+	res := httptest.NewRecorder()
+	s.httpHealth(res, httptest.NewRequest("GET", "/health", nil))
+	var report struct {
+		Worker struct {
+			Representation string
+			Ready          bool
+		} `json:"eg2_search"`
+		Code struct {
+			Ready  bool
+			Reason string
+		} `json:"codebase_search"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 || !report.Worker.Ready || report.Worker.Representation != "embeddinggemma2_768" ||
+		report.Code.Ready || report.Code.Reason != "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED" || res.Code != 503 {
+		t.Fatalf("wrong readiness: %+v, calls=%d", report, calls.Load())
+	}
+	_, reason := s.searchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "test"}, nil, "sha256:"+manifest)
+	if reason != "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED" || calls.Load() != 1 {
+		t.Fatalf("CPU challenger used RTX collections: %q", reason)
+	}
+	s.cfg.EmbeddingRepresentation = eg2TRTRepresentationID
+	s.cfg.EG2EmbedModelRevision = eg2StoredRTXRepresentationID
+	if ready, _ := s.probeEG2Health(context.Background()); ready || calls.Load() != 1 {
+		t.Fatal("representation ID was accepted as a model revision")
+	}
+	s.cfg.EG2EmbedModelRevision = "eg2-trt-epcontext@sha256:" + manifest
+	h, err := s.Health(context.Background(), &pb.HealthRequest{})
+	if err != nil || h.GetEmbeddingServiceUp() || calls.Load() != 2 {
+		t.Fatal("RTX gRPC health accepted a CPU worker or probed legacy")
+	}
+	_, reason = s.searchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "test"}, nil, "sha256:"+manifest)
+	if reason != "EG2_WORKSPACE_BINDING_REQUIRED" || calls.Load() != 2 {
+		t.Fatal("missing workspace should be rejected before any worker call")
+	}
+}
 
 func TestEG2HealthRequiresPinnedRTXWorker(t *testing.T) {
 	manifest := strings.Repeat("a", 64)
@@ -30,6 +102,8 @@ func TestEG2HealthRequiresPinnedRTXWorker(t *testing.T) {
 				calls++
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"status": "ok", "model_id": tc.model, "instance_id": "instance:1",
+					"gpu_lease_valid": true, "gpu_worker_instance_id": "instance:1",
+					"gpu_lease_id": "lease-a", "gpu_lease_generation": 1, "gpu_identity": "GPU-fixture",
 					"artifact_manifest_sha256": manifest, "worker_source_sha256": workerSource, "max_tokens": 512,
 					"requested_providers": []string{"NvTensorRTRTXExecutionProvider"},
 					"providers":           []string{"NvTensorRTRTXExecutionProvider"},

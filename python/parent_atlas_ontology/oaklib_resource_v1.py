@@ -7,11 +7,14 @@ import re
 from pathlib import Path
 
 
-def read_configured_oaklib_resource_v1() -> tuple[Path, str, str]:
-    root_value = os.environ.get('ATLAS_OAKLIB_ONTOLOGY_ROOT', '').strip()
-    file_value = os.environ.get('ATLAS_OAKLIB_ONTOLOGY_FILE', '').strip()
-    if not root_value or not file_value:
-        raise ValueError('OAKLIB_SOURCE_NOT_CONFIGURED')
+_PROPOSAL_RESOURCE_PROFILES_V1 = {
+    # This companion OBO is explicitly marked canonical_authority=false. It is
+    # discoverable only as a named, proposal-only source; never as a default.
+    "codebase_semantic_proposal": "atlas-codebase-semantic-terms-v1.obo",
+}
+
+
+def _read_oaklib_resource_under_root_v1(root_value: str, file_value: str) -> tuple[Path, str, str]:
     try:
         root = Path(root_value).resolve(strict=True)
         relative = Path(file_value)
@@ -33,3 +36,22 @@ def read_configured_oaklib_resource_v1() -> tuple[Path, str, str]:
         return resource, 'sha256:' + hashlib.sha256(source_bytes).hexdigest(), source_text
     except (OSError, ValueError) as exc:
         raise ValueError('OAKLIB_SOURCE_INVALID') from exc
+
+
+def read_configured_oaklib_resource_v1() -> tuple[Path, str, str]:
+    root_value = os.environ.get('ATLAS_OAKLIB_ONTOLOGY_ROOT', '').strip()
+    file_value = os.environ.get('ATLAS_OAKLIB_ONTOLOGY_FILE', '').strip()
+    if not root_value or not file_value:
+        raise ValueError('OAKLIB_SOURCE_NOT_CONFIGURED')
+    return _read_oaklib_resource_under_root_v1(root_value, file_value)
+
+
+def read_oaklib_proposal_profile_v1(profile: str) -> tuple[Path, str, str]:
+    """Read a fixed local proposal source without granting it ontology authority."""
+    file_value = _PROPOSAL_RESOURCE_PROFILES_V1.get(profile)
+    if file_value is None:
+        raise ValueError('OAKLIB_PROFILE_NOT_ALLOWLISTED')
+    root_value = os.environ.get('ATLAS_OAKLIB_ONTOLOGY_ROOT', '').strip()
+    if not root_value:
+        raise ValueError('OAKLIB_SOURCE_NOT_CONFIGURED')
+    return _read_oaklib_resource_under_root_v1(root_value, file_value)

@@ -243,14 +243,15 @@ try {
     const sourceRealPath = realpathSync(sourcePath);
     const realRelative = path.relative(root, sourceRealPath);
     if (!realRelative || realRelative.startsWith('..') || path.isAbsolute(realRelative)) continue;
-    let parsed = attemptedSources.get(candidate.source_ref);
+    const cacheKey = JSON.stringify([candidate.source_ref, candidate.source_revision]);
+    let parsed = attemptedSources.get(cacheKey);
     if (!parsed) {
       const bytes = fs.readFileSync(sourceRealPath);
       if (sha256(bytes) !== candidate.source_revision) continue;
       const sourceText = bytes.toString('utf8');
       const features = await extractAstFeatures(sourceText, candidate.source_ref);
       parsed = { bytes, sourceText, features };
-      attemptedSources.set(candidate.source_ref, parsed);
+      attemptedSources.set(cacheKey, parsed);
     }
     if (candidate.symbol_source_revision !== candidate.source_revision
       || candidate.symbol_workspace_revision !== candidate.workspace_revision) continue;

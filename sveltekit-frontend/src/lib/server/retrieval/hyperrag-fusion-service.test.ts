@@ -22,6 +22,14 @@ vi.mock('$lib/server/env.server.js', () => ({
   },
 }));
 
+vi.mock('$lib/server/db/client.js', () => ({
+  db: { select: vi.fn() },
+}));
+
+vi.mock('$lib/server/db/schema.js', () => ({
+  uploadedFiles: { objectKey: 'uploaded_files.object_key' },
+}));
+
 vi.mock('$lib/server/grpc/embedding-client.js', () => ({
   generateSingleEmbedding: (...args: unknown[]) => mocks.generateSingleEmbedding(...args),
 }));
@@ -66,6 +74,28 @@ vi.mock('$lib/server/redis.js', () => ({
 describe('HyperRagFusionService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('computes complete RRF lane ranks independent of candidate iteration order', async () => {
+    const { computeHyperRagRrfScoresV1, mergeHyperRagSignalsV1 } = await import('./hyperrag-fusion-service.js');
+    const hits = [
+      { id: 'dense-best', signals: { dense: 0.9 } },
+      { id: 'dense-second', signals: { dense: 0.2 } },
+    ];
+    const forward = computeHyperRagRrfScoresV1(hits);
+    const reverse = computeHyperRagRrfScoresV1([...hits].reverse());
+
+    expect(forward.get('dense-best')?.score).toBe(1 / 61);
+    expect(forward.get('dense-second')?.score).toBe(1 / 62);
+    expect(reverse.get('dense-best')?.score).toBe(forward.get('dense-best')?.score);
+    expect(reverse.get('dense-second')?.score).toBe(forward.get('dense-second')?.score);
+    expect(forward.get('dense-best')?.rrfBreakdown).toEqual([
+      { lane: 'dense_vector', contribution: 1 / 61 },
+    ]);
+    expect(mergeHyperRagSignalsV1(
+      { dense: 0.2, lexicalBoost: 0.1 },
+      { dense: 0.8, graphAuthority: 0.4 },
+    )).toEqual(expect.objectContaining({ dense: 0.8, lexicalBoost: 0.1, graphAuthority: 0.4 }));
   });
 
   it('returns the canonical shape with reasons, signals, provenance, and graph paths', async () => {
@@ -130,6 +160,9 @@ describe('HyperRagFusionService', () => {
     expect(result.hits.length).toBeGreaterThan(0);
     expect(Array.isArray(result.graphPaths)).toBe(true);
     expect(result.hits[0].reasons.length).toBeGreaterThan(0);
+    expect(result.hits[0].rrfBreakdown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ lane: 'dense_vector', contribution: expect.any(Number) }),
+    ]));
     expect(result.hits[0].signals).toEqual(expect.objectContaining({ dense: expect.any(Number), turbovec: expect.any(Number) }));
     expect('vector' in result.hits[0]).toBe(false);
     expect(result.provenance).toEqual(expect.objectContaining({ qdrant: true, turbovec: true, redis: true, neo4j: true, ace: true }));

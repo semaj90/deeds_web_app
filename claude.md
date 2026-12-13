@@ -2142,3 +2142,16 @@ Open:
 - **Wrapper + VS Code task (2026-11-08):** `scripts\dev\clang-vs.bat <src.cpp> <out.exe> [flags]` loads `vcvars64.bat` and runs `clang++ -std=c++17 -O1 -Wall -I simd-bridge\cpp`; tested from PowerShell (exit 0, harness output identical to the earlier build). Task `🔧 C++: clang++ current file (VS 2022 env)` in `.vscode/tasks.json` calls it (non-default; the Vite task keeps `isDefault`). The task itself has NOT been run inside VS Code. Do not inline `vcvars64.bat && clang++` in `cmd /c` args: PowerShell re-escapes the quotes and it fails (`'""C:\Program' is not recognized`).
 - **Scratch harnesses go in the session scratchpad, not the repo.** Build with both `cl /EHsc /std:c++17` and `clang++` and compare output hashes.
 - **Packer parity (2026-11-08):** `simd-bridge/cpp/quantized_feature_block.h` (LSB-first, `shift = bit_offset & 7`, spill into the next byte) produced 12/12 SHA-256 digests identical to the Node/Python receipt (dims 64/128/256/512 at 2/3/4 bits) and threw on an out-of-range code; MSVC and clang outputs byte-identical. `scripts/atlas/verify-quantized-feature-block-cross-language.mjs` still covers Node and Python only; the C++ check was an ad hoc harness (FIXTURE_PROVEN, not yet a repo test). That script overwrites its tracked receipt, so archive it first (copy under `docs/reports/archive/`).
+
+## Sidecar start and TurboVec variants (2026-12-13)
+
+Operator asked for the XGBoost and TurboVec sidecars to be started. Both run under Windows `py -3.13`, logs in `.tmp/atlas/`. Nothing else was started, installed or written.
+
+| Sidecar | Command | Verified `/health` | Notes |
+|---|---|---|---|
+| XGBoost reranker `:8765` | `py -3.13 scripts/atlas/serve-xgboost-reranker.py --port=8765` | ok; `reg:squarederror`, 16-feature schema, `calibrated:false`, model sha `607792af…` (`models/xgboost-reranker.ubj`, dated 2026-06-24) | Not the 13D FourHead ABI. No `lgbm-reranker.txt` exists. Scores are uncalibrated regression scores. |
+| TurboVec `:8791` | `py -3.13 scripts/ingest/turbovec-sidecar.py --port=8791` | ok; dim 768, 2-bit, `indexed: 0`, backend python | Empty until `/build`; the index lives in sidecar memory only. `CHALLENGER_ONLY`. |
+
+- **Two TurboVec variants exist.** This sidecar (768-d, 2-bit) is not the 128-d 4-bit MRL index described in the 2026-10-18 section. Operator view (2026-12-13): the 128-d setup was a quantization test. `scripts/atlas/turbovec-ae-quantized-benchmark-v1.py` builds its own in-process TurboVec 128-d and 64-d 4-bit indexes (read-only, CPU-only, `diagnosticOnly`) and uses `:8791` only for a roundtrip-latency check. No launcher for a persistent 128-d sidecar was found.
+- **Svelte tree-sitter:** `packages/atlas-svelte-grammar/dist/linux-x64/tree-sitter-svelte-e36b60c.so` (Linux only; no Windows DLL). Root `sgconfig.yml` still parses `*.svelte` with the HTML grammar. ABI load check not run; WSL `Ubuntu` was stopped, and `:8095`/`:8098` are Docker containers, not WSL processes.
+- Stop these by port, not by process name. The PID files in `.tmp/atlas/` came from Git Bash and may not be Windows PIDs.

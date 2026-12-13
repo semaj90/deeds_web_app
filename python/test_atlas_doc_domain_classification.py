@@ -86,6 +86,15 @@ def test_classify_external_doc_domain_envelope_shape():
     assert "cutile.tile_load(ptr, shape)" in data["metadata"]["capabilities"]
     assert tuple(data["evidenceRefs"]) == (api_chunk.chunk_id,)
     assert data["producerRevision"] == "test-r1"
+    assert data["proposalChecksum"].startswith("sha256:")
+    assert data["atlasdomProjectionStatus"] == "SEALED_PROPOSAL_ONLY"
+    assert data["atlasdomProjection"]["proposalChecksum"] == data["proposalChecksum"]
+    assert data["atlasdomProjection"]["sourceRef"] == api_chunk.source_id
+    assert data["atlasdomProjection"]["sourceRevision"] == api_chunk.source_revision
+    assert data["atlasdomProjection"]["workspaceRevision"] is None
+    assert data["atlasdomProjection"]["canonicalAuthority"] is False
+    assert data["atlasdomProjection"]["writesPerformed"] is False
+    assert data["atlasdomCandidate"] == data["atlasdomCrosswalk"]["atlasdomId"]
 
 
 def test_confidence_reflects_real_admission_status_not_a_bare_fallback_check():
@@ -165,3 +174,24 @@ def test_atlasdom_candidate_only_for_exact_mapped_labels():
     assert _atlasdom("testing") == "ATLASDOM:test"
     assert _atlasdom("training") is None  # PROPOSAL_ONLY
     assert _atlasdom("cuda") is None  # alias, not resolved here
+
+
+def test_standalone_testing_term_reaches_existing_canonical_candidate(tmp_path, monkeypatch):
+    from atlas_external_docs import classify_domain
+    from atlas_nlp_classification_helper_v1 import ClassificationRequestV1, classify_request
+
+    ontology = tmp_path / "atlasdom-testing-test.obo"
+    ontology.write_text("[Term]\nid: ATLASDOM:test\nname: test\n", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_ROOT", str(tmp_path))
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_FILE", ontology.name)
+    assert classify_domain("", "testing") == "testing"
+    result = classify_request(ClassificationRequestV1(
+        text="testing",
+        sourceRef="fixture/classification/testing.txt",
+        sourceRevision="sha256:" + "c" * 64,
+    ))
+    assert result["domain"] == "testing"
+    assert result["atlasdomCandidate"] == "ATLASDOM:test"
+    assert result["atlasdomCrosswalk"]["status"] == "MAPPED_EXACT"
+    assert result["atlasdomProjection"]["canonicalAuthority"] is False
+    assert result["atlasdomProjection"]["writesPerformed"] is False

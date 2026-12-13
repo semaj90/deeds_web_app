@@ -11,7 +11,22 @@ const outputPath = path.resolve(root, process.argv[3] ?? `.tmp/atlas/orf-live-as
 if (!inputPath.startsWith(scratchRoot)) throw new Error('INPUT_MUST_BE_UNDER_TMP_ATLAS');
 if (!outputPath.startsWith(scratchRoot)) throw new Error('OUTPUT_MUST_BE_UNDER_TMP_ATLAS');
 
-const result = compileLiveAstObservationProposalV1(JSON.parse(fs.readFileSync(inputPath, 'utf8')));
+const proof = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
+const registry = JSON.parse(fs.readFileSync(path.join(root, 'docs/.okf/registries/orf-ast-feature-registry-proposal-v1.json'), 'utf8'));
+const source = fs.realpathSync(path.resolve(root, proof.exactBinding?.sourceRef ?? ''));
+const relative = path.relative(fs.realpathSync(root), source);
+if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('SOURCE_OUTSIDE_REPOSITORY');
+// Optional positional inputs are all required together. Never derive expected pins from the map itself.
+const args = process.argv.slice(4);
+if (args.length && args.length !== 4) throw new Error('EXPECTED_MAP_PATH_SNAPSHOT_CHECKSUM_WORKSPACE');
+const [mapPath, expectedCandidateSnapshotRevision, expectedOrdinalMapChecksum, expectedWorkspaceRevision] = args;
+const result = compileLiveAstObservationProposalV1(proof, undefined, registry, {
+  sourceBytes: fs.readFileSync(source),
+  mapPins: args.length ? {
+    ordinalMap: JSON.parse(fs.readFileSync(mapPath, 'utf8')),
+    expectedCandidateSnapshotRevision, expectedOrdinalMapChecksum, expectedWorkspaceRevision,
+  } : undefined,
+});
 const checksum = createHash('sha256').update(JSON.stringify(result), 'utf8').digest('hex');
 const artifact = { ...result, checksum };
 fs.mkdirSync(path.dirname(outputPath), { recursive: true });

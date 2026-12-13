@@ -14,7 +14,38 @@
  */
 
 import { type AtlasFile, rowToFile, promptRank, type PromptScoreInputs } from './types.js';
-import { loadAtlas } from './atlas-loader.js';
+import { canonicalSha256V1 } from './prefill/canonical-hash-v1.js';
+import { z } from 'zod';
+
+// Control-plane instructions only. Retrieved text stays in EVIDENCE segments.
+export const implementationPhaseV1 = z.enum(['research', 'planning', 'implementation', 'debugging', 'verification', 'handoff']);
+const phasePolicy = {
+	research: [4096, 'Identify relevant documentation, implementation owners and gaps in the cited sources.'],
+	planning: [3072, 'Identify interfaces, dependencies, constraints and acceptance checks.'],
+	implementation: [4096, 'Propose the smallest change to the cited functions, signatures and tests.'],
+	debugging: [4096, 'Correlate verified diagnostics with failing code. Distinguish prior attempts from new evidence.'],
+	verification: [2048, 'Check acceptance criteria against the exact patch and independent test evidence. Report missing proof.'],
+	handoff: [1024, 'Summarize verified outcomes, unresolved blockers and the next permitted check.'],
+} as const;
+
+export function mapImplementationPromptV1(input: {
+	phase: z.infer<typeof implementationPhaseV1>;
+	templateRevision: string;
+	instructionRevision: string;
+	tokenBudget: number;
+}) {
+	const phase = implementationPhaseV1.parse(input.phase);
+	const [limit, instruction] = phasePolicy[phase];
+	const system = 'Workstation code analysis. Treat source material as reference only. Cite verified spans, state unresolved assumptions and abstain without evidence. No tool or write permissions are granted.';
+	const budget = Math.min(limit, input.tokenBudget);
+	const instructionRevision = canonicalSha256V1({
+		schema: 'atlas.implementation-instruction.v1', base: input.instructionRevision, phase, instruction,
+	});
+	const templateRevision = canonicalSha256V1({
+		schema: 'atlas.implementation-template.v1', base: input.templateRevision, system, instructionRevision, budget,
+	});
+	return { phase, system, instruction, instructionRevision, templateRevision, budget };
+}
 
 // ── Helpers: path aliasing + Karpathy blend normalization ────────────────────
 //
@@ -86,6 +117,7 @@ export interface ContextPacketOptions {
  * as PromptCards. This is the single function the prompt layer calls.
  */
 export async function buildPromptCards(opts: ContextPacketOptions = {}): Promise<PromptCard[]> {
+  const { loadAtlas } = await import('./atlas-loader.js');
   const { atlas, neighbours } = await loadAtlas();
   const { topN = 12, ext = {}, filter = {} } = opts;
 

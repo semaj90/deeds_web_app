@@ -61,28 +61,16 @@ test('ACE evidence is NOT_PROVIDED when no context is supplied', () => {
   assert.deepEqual(r.packet.aceEvidence, { status: 'NOT_PROVIDED' });
 });
 
-test('ADMITTED ACE context yields evidence blocks, capped at five cards', () => {
-  const cards = Array.from({ length: 7 }, (_, i) => ({ title: `card${i}`, sourceRef: `src/${i}.ts` }));
-  const r = buildTaskPacketPreview(good, { status: 'ADMITTED', promptPacket: 'PKT', cards });
-  assert.equal(r.packet.aceEvidence.status, 'ADMITTED');
-  assert.equal(r.packet.aceEvidence.admittedCards.length, 5);
-  assert.match(r.packet.aceEvidence.acePacket, /PKT/);
+test('unverified status, cards and prompt material never enter another task preview', () => {
+  for (const status of ['ADMITTED', 'BLOCKED']) {
+    const result = buildTaskPacketPreview(good, { status, promptPacket: 'private', cards: [{ title: 'private' }] });
+    assert.deepEqual(result, { ok: false, error: 'ACE_READBACK_REQUIRED' });
+  }
 });
 
-test('non-admitted ACE context contributes no evidence text', () => {
-  const r = buildTaskPacketPreview(good, { status: 'BLOCKED', promptPacket: 'X', cards: [{ title: 'c' }] });
-  assert.equal(r.packet.aceEvidence.acePacket, '');
-  assert.equal(r.packet.aceEvidence.admittedCards.length, 0);
-});
-
-test('packet checksum covers admitted ACE evidence', () => {
-  const a = buildTaskPacketPreview(good, {
-    status: 'ADMITTED', promptPacket: 'context A', cards: [{ title: 'A', sourceRef: 'src/a.ts' }],
-  });
-  const b = buildTaskPacketPreview(good, {
-    status: 'ADMITTED', promptPacket: 'context B', cards: [{ title: 'B', sourceRef: 'src/b.ts' }],
-  });
-  assert.notEqual(a.packet.checksum, b.packet.checksum);
+test('refuses truncated hashes and invalid source locations', () => {
+  assert.equal(buildTaskPacketPreview({ ...good, blockHash: 'sha256:ab' }).error, 'BLOCK_HASH_MISSING');
+  assert.equal(buildTaskPacketPreview({ ...good, line: -1 }).error, 'SOURCE_LOCATOR_MISSING');
 });
 
 import { buildReceiptInsert } from './batch-queue-receipt-insert-v1.mjs';

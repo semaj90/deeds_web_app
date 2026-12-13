@@ -6,6 +6,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateCanonicalGraphifySnapshotBindingV1 } from './lib/canonical-graphify-snapshot-binding-v1.mjs';
+import { buildWorkspaceAdmissionModeFieldsV1 } from './lib/current-workspace-frame-selector-v1.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const argValue = (name: string) => process.argv.slice(2).find((value) => value.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -61,9 +62,20 @@ const manifestSha256 = manifestBytes ? `sha256:${createHash('sha256').update(man
 const validationReceiptSha256 = `sha256:${createHash('sha256').update(await readFile(PREFLIGHT)).digest('hex')}`;
 const manifestBindingValid = manifestSha256 !== null && typeof preflight.manifestSha256 === 'string' && preflight.manifestSha256 === manifestSha256;
 // Operator-supplied expectations: the approval must name the exact manifest and validation receipt it authorizes.
-const expectedManifestSha256 = process.argv.slice(2).find((v) => v.startsWith('--expected-manifest-sha256='))?.split('=').slice(1).join('=') ?? null;
-const expectedValidationSha256 = process.argv.slice(2).find((v) => v.startsWith('--expected-validation-sha256='))?.split('=').slice(1).join('=') ?? null;
-const operatorBindingValid = manifestSha256 !== null && expectedManifestSha256 === manifestSha256 && expectedValidationSha256 === validationReceiptSha256;
+const expectedManifestSha256 = argValue('--expected-manifest-sha256') ?? argValue('--expect-manifest-sha256') ?? null;
+const expectedValidationSha256 = argValue('--expected-validation-sha256');
+const suppliedValidationReceiptSha256 = argValue('--validation-receipt-sha256');
+const operatorBindingValid = manifestSha256 !== null && expectedManifestSha256 === manifestSha256
+  && expectedValidationSha256 === validationReceiptSha256
+  && (suppliedValidationReceiptSha256 == null || suppliedValidationReceiptSha256 === validationReceiptSha256);
+const admissionMode = argValue('--admission-mode') ?? null;
+const supersededByWorkspaceRevision = argValue('--superseded-by') ?? null;
+const admissionModeContract = buildWorkspaceAdmissionModeFieldsV1({
+  admissionMode,
+  supersededByWorkspaceRevision,
+  manifestSha256,
+  validationReceiptSha256,
+});
 const ready = preflight.status === 'CANDIDATE_READY_FOR_EXPLICIT_TOURNAMENT_ADMISSION'
   && preflight.authority === false
   && preflight.workspaceRevision === null
@@ -76,7 +88,8 @@ const ready = preflight.status === 'CANDIDATE_READY_FOR_EXPLICIT_TOURNAMENT_ADMI
   && sourceInventoryBindingValid
   && preflight.approvalRequired === true
   && manifestBindingValid
-  && operatorBindingValid;
+  && operatorBindingValid
+  && admissionModeContract.valid;
 
 async function atomicWriteJson(path: string, value: unknown): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
@@ -88,6 +101,7 @@ async function atomicWriteJson(path: string, value: unknown): Promise<void> {
 if (!ready) {
   const blocker = snapshotBindingError
     ?? (!snapshotAuthorityBinding.valid ? snapshotAuthorityBinding.reason : null)
+    ?? admissionModeContract.blocker
     ?? (!manifestBindingValid ? 'MANIFEST_SHA256_NOT_BOUND_OR_MISMATCH' : null)
     ?? (!operatorBindingValid ? 'OPERATOR_BINDING_NOT_PROVIDED_OR_MISMATCH' : null)
     ?? (!sourceInventoryBindingValid
@@ -110,6 +124,7 @@ if (!ready) {
     sourceInventoryChecksum: preflight.sourceInventoryChecksum ?? null,
     sourceSelectionChecksum: preflight.sourceSelectionChecksum ?? null,
     manifestPath,
+    ...(admissionModeContract.fields ?? {}),
     nextGate: 'WORKSPACE-REVISION-ORIGIN-RECONCILIATION-01',
   };
   await atomicWriteJson(REPORT, correction);
@@ -136,6 +151,7 @@ if (!ready) {
     manifestPath,
     manifestSha256,
     validationReceiptSha256,
+    ...admissionModeContract.fields,
     approval: { confirmation: REQUIRED, scope: approvalScope },
     graphifyExecutionAuthorized: false,
     projectionWritesAuthorized: false,

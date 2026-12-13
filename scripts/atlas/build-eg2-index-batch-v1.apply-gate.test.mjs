@@ -25,6 +25,12 @@ const FIXTURE_MANIFEST_BYTES = Buffer.from(Array.from({ length: 100 }, (_, i) =>
 writeFileSync(FIXTURE_MANIFEST, FIXTURE_MANIFEST_BYTES);
 const FIXTURE_MANIFEST_SHA256 = createHash('sha256').update(FIXTURE_MANIFEST_BYTES).digest('hex');
 
+test('FP32 recovery update requires an identical halfvec readback', () => {
+  const source = readFileSync(path.join(root, BUILDER), 'utf8');
+  const update = source.slice(source.indexOf('ON CONFLICT (source_id, representation_id, model_revision) DO UPDATE'));
+  assert.match(update, /halfvec_send\(codebase_chunk_eg2_embeddings\.embedding\)\s*=\s*halfvec_send\(EXCLUDED\.embedding\)/);
+});
+
 after(() => {
   unlinkSync(FIXTURE_MANIFEST);
   rmdirSync(FIXTURE_DIR);
@@ -142,8 +148,10 @@ test('EG2 writer preserves FP32 canonical output and retains halfvec only as a s
   assert.match(builder, /embedding_fp32 IS NULL[\s\S]+input_sha256 = EXCLUDED\.input_sha256/);
   assert.match(schema, /embeddingFp32: vector\('embedding_fp32', \{ dimensions: 768 \}\)/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS embedding_fp32 vector\(768\)/);
+  assert.match(migration, /EG2_FP32_EXISTING_COLUMN_TYPE_MISMATCH/);
   assert.match(migration, /Do not cast\/backfill existing halfvec rows/);
   assert.match(migration, /\(embedding_fp32::halfvec\(768\)\) halfvec_cosine_ops/);
+  assert.match(migration, /EG2_FP32_HALFVEC_INDEX_READBACK_MISMATCH/);
   assert.match(migration, /exact-rescore returned candidates from embedding_fp32/);
   assert.match(canaryProjector, /e\.embedding_fp32::text AS embedding_text/);
   assert.match(batchProjector, /e\.embedding_fp32::text AS embedding_text/);

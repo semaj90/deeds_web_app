@@ -1,6 +1,6 @@
 {
   "schema": "atlas.turbovec-runtime-receipt.v1",
-  "generatedAt": "2026-12-06T22:43:05.995Z",
+  "generatedAt": "2026-12-13T08:23:11.927Z",
   "status": "RUNTIME_OBSERVED_UNPROMOTED",
   "endpoint": "http://127.0.0.1:8791",
   "importProbe": {
@@ -18,41 +18,18 @@
     }
   ],
   "health": {
-    "status": 200,
-    "ok": true,
-    "body": {
-      "ok": true,
-      "indexed": 274428,
-      "dim": 128,
-      "bits": 4,
-      "turbovec": true,
-      "collection": "codebase_chunks_768_v2",
-      "source": "postgres",
-      "projection": "mrl",
-      "representationId": "embeddinggemma_mrl128_l2_4bit_v1",
-      "domainSlotPopulated": true,
-      "domainResolved": 125309,
-      "domainOrdinals": {
-        "cache": 0,
-        "compiler": 1,
-        "database": 2,
-        "frontend": 3,
-        "gpu": 4,
-        "graph": 5,
-        "retrieval": 6
-      },
-      "role": "CHALLENGER_ONLY",
-      "defaultK": 100
-    }
+    "status": null,
+    "ok": false,
+    "error": "fetch failed"
   },
   "representationIdentity": {
-    "representationId": "embeddinggemma_mrl128_l2_4bit_v1",
-    "modelFamily": "EG1_LEGACY",
-    "dim": 128,
-    "bits": 4,
-    "indexed": 274428,
-    "collection": "codebase_chunks_768_v2",
-    "role": "CHALLENGER_ONLY",
+    "representationId": null,
+    "modelFamily": "UNKNOWN",
+    "dim": null,
+    "bits": null,
+    "indexed": null,
+    "collection": null,
+    "role": null,
     "eg2Compatible": false
   },
   "executor": "turbovec",

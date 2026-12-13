@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { createVerifiedContextRuntimeV1 } from './verified-context-runtime-v1.js';
+import { hydrateVerifiedContextPacketForGemmaV1 } from './verified-context-packet-hydrator-v1.js';
 import { describe, expect, it } from 'vitest';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 import { admitCurrentCandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
@@ -22,7 +24,7 @@ function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): V
       canonicalId: 'canonical:example', packetKey: 'packet:example', sourceRef, treeNodeId: 'tree:example',
       symbolVersionId: 'symbol:example', workspaceRevision, sourceRevision, graphRevision: 'graph:fixture-v1',
       semanticRevision: 'semantic:fixture-v1', degradedIdentity: false, evidenceRefs: ['evidence:example'],
-      representationBindings: [{ representationId: 'semantic_768', family: 'EMBEDDINGGEMMA_MRL', dimensions: 768,
+      representationBindings: [{ representationId: 'semantic_768_eg2_trt_rtx_v1', family: 'EMBEDDINGGEMMA_MRL', dimensions: 768,
         modelRevision, projectionKind: 'NONE', sourceRepresentationId: null, projectionRevision: null,
         normalized: true, available: true, availabilityReason: null }],
     }],
@@ -38,7 +40,7 @@ function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): V
       sourceRevision: candidate.sourceRevision, graphRevision: candidate.graphRevision,
       semanticRevision: candidate.semanticRevision, featureRevision: 'feature:fixture-v1', ...scalar,
       crossEncoderAvailable: false, laneMask: ['semantic' as const], degradedIdentity: candidate.degradedIdentity,
-      evidenceRefs: candidate.evidenceRefs,
+      evidenceRefs: candidate.evidenceRefs, representationBindings: candidate.representationBindings,
     };
   });
   const admission = admitCurrentCandidateFeatureSnapshotV1({
@@ -60,9 +62,10 @@ function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): V
     graphifyLifecycle: 'UNKNOWN' as const,
   };
   const base: VerifiedContextServicePortsV1 = {
+    environment: 'workstation', synthesisModelRevision: 'gemma4:fixture',
     resolveWorkspaceAuthority: async () => ({ status: 'TRUSTED', workspaceRevision, source: 'OPERATOR_PIN', receiptCrossCheck: 'MATCHES_ADMISSION_RECEIPT', resolverRevision: 'atlas.trusted-workspace-resolver.v1' }),
     authorizeWorkspaceScope: async ({ actorId, authority }) => ({ status: 'AUTHORIZED', actorId, workspaceId, workspaceRevision: authority.workspaceRevision, repositoryIds: [`repo:user:${actorId}`], allowedSourceRefs: [sourceRef], authorityRef: 'membership:fixture-v1' }),
-    resolveQueryRepresentation: async () => ({ representationId: 'semantic_768', modelRevision, recipeRevision: 'embedding-recipe:fixture-v1', queryDigest, vectorDigest: 'e'.repeat(64), dimensions: 768 }),
+    resolveQueryRepresentation: async () => ({ representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision, recipeRevision: 'embedding-recipe:fixture-v1', queryDigest, vectorDigest: 'e'.repeat(64), dimensions: 768 }),
     retrieveTopKInput: async () => topkInput,
     resolveFeatureSnapshot: async () => ({ status: 'ADMITTED', admission }),
     tokenizer: { revision: 'tokenizer:fixture-v1', countTokens: (text) => Math.ceil(text.length / 4) },
@@ -72,6 +75,59 @@ function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): V
 }
 
 const request = { requestId: 'request:fixture-v1', query, topK: 1 };
+
+describe('phase-aware Workstation context', () => {
+  const taskRef = { logicalTaskKey: 'fixture:task', taskRevision: 'sha256:' + 'a'.repeat(64) };
+  const readTask = async () => ({
+    status: 'FOUND', task: { text: 'Check the example function', key: taskRef.logicalTaskKey, revision: taskRef.taskRevision, checkboxState: 'Open', sourceRef: 'openspec/tasks.md#L2' },
+    identity: { logicalTaskKey: taskRef.logicalTaskKey, sourceFileSha256: taskRef.taskRevision, workboardSnapshotSha256: workspaceRevision },
+  } as never);
+  it('routes authorized providers through Top-K and binds the user query, task, model, template and phase', async () => {
+    const { authorizeWorkspaceScope, resolveWorkspaceAuthority, ...providers } = fixturePorts({ readTask });
+    const runtime = createVerifiedContextRuntimeV1(resolveWorkspaceAuthority, { authorizeWorkspaceScope, providers });
+    const run = (phase: string) => runtime.execute('7', { ...request, workspaceId, implementation: { phase, taskRef } });
+    const a = await run('implementation');
+    const b = await run('verification');
+    expect(a.status).toBe('ADMITTED');
+    expect(b.status).toBe('ADMITTED');
+    if (a.status !== 'ADMITTED' || b.status !== 'ADMITTED') throw new Error('FIXTURE_REFUSED');
+    expect(a.contextManifestChecksum).not.toBe(b.contextManifestChecksum);
+    expect(a.promptPlanChecksum).not.toBe(b.promptPlanChecksum);
+    expect(a.receipt).toMatchObject({ phase: 'implementation', taskBinding: taskRef, modelRevision: 'gemma4:fixture', tokenBudget: 1024 });
+    expect(a.promptPlan).toMatchObject({ segments: expect.arrayContaining([expect.objectContaining({ kind: 'USER_QUERY', contentChecksum: queryDigest })]) });
+    expect(verifyVerifiedContextMastraReadbackV1(a).status).toBe('ADMITTED');
+    expect(JSON.stringify(a)).not.toContain('export function findExample');
+    expect(hydrateVerifiedContextPacketForGemmaV1(a, 'other question')).toMatchObject({ status: 'REFUSED' });
+    expect(hydrateVerifiedContextPacketForGemmaV1(structuredClone(a), query)).toMatchObject({ status: 'REFUSED' });
+    const hydrated = hydrateVerifiedContextPacketForGemmaV1(a, query);
+    if ('result' in hydrated) throw new Error(hydrated.result.refusalCode);
+    expect(hydrated.systemPrompt).not.toContain('export function findExample');
+    expect(hydrated.userQuery).toContain('export function findExample');
+    expect(hydrated.userQuery).toContain('Check the example function');
+    expect(hydrated.userQuery.endsWith(query)).toBe(true);
+    expect(hydrateVerifiedContextPacketForGemmaV1(a, query)).toMatchObject({ status: 'REFUSED' });
+    const { readAcePreview, buildTaskPacketPreview } = await import('../../../../../../scripts/atlas/batch-queue-receipt-v1.mjs');
+    const preview = await readAcePreview(JSON.parse(JSON.stringify(a)));
+    const task = { ...taskRef, source: 'openspec/tasks.md', line: 2, taskKey: 'demo:2', blockHash: taskRef.taskRevision };
+    const pins = { workboardSha256: workspaceRevision, sourceSha256: taskRef.taskRevision };
+    expect(buildTaskPacketPreview(task, preview, pins).ok).toBe(true);
+    expect(buildTaskPacketPreview({ ...task, logicalTaskKey: 'other' }, preview, pins).ok).toBe(false);
+    expect(buildTaskPacketPreview(task, preview, { ...pins, sourceSha256: workspaceRevision }).ok).toBe(false);
+    await expect(readAcePreview({ ...a, promptPlanChecksum: '0'.repeat(64) })).rejects.toThrow();
+    expect(await run('grant-admin')).toMatchObject({ status: 'REFUSED', refusalCode: 'VERIFIED_CONTEXT_REQUEST_INVALID' });
+  });
+  it('refuses stale task identity before retrieving', async () => {
+    const service = createVerifiedContextServiceV1(fixturePorts({ readTask, retrieveTopKInput: async () => null }));
+    const result = await service.execute('7', { ...request, implementation: { phase: 'planning', taskRef: { ...taskRef, taskRevision: workspaceRevision } } });
+    expect(result).toMatchObject({ status: 'REFUSED', firstFailingBoundary: 'OPENSPEC_TASK' });
+  });
+  it('rejects a foreign profile, unavailable tokenizer and contributions above the admitted budget', async () => {
+    for (const override of [{ environment: 'legal_ai' as never }, ...[0, 350].map(n => ({ tokenizer: { revision: 'test', countTokens: () => n } }))]) {
+      const result = await createVerifiedContextServiceV1(fixturePorts(override)).execute('7', request);
+      expect(result.status).toBe('REFUSED');
+    }
+  });
+});
 
 describe('VerifiedContextServiceV1', () => {
   it('returns explicit refusal when authority is unavailable', async () => {
@@ -127,7 +183,7 @@ describe('VerifiedContextServiceV1', () => {
   });
 
   it('rejects query-representation recipe mismatch', async () => {
-    const result = await createVerifiedContextServiceV1(fixturePorts({ resolveQueryRepresentation: async () => ({ representationId: 'semantic_768', modelRevision: 'wrong-model', recipeRevision: 'wrong-recipe', queryDigest, vectorDigest: 'e'.repeat(64), dimensions: 768 }) })).execute('7', request);
+    const result = await createVerifiedContextServiceV1(fixturePorts({ resolveQueryRepresentation: async () => ({ representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision: 'wrong-model', recipeRevision: 'wrong-recipe', queryDigest, vectorDigest: 'e'.repeat(64), dimensions: 768 }) })).execute('7', request);
     expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'REPRESENTATION_LINEAGE_MISMATCH', firstFailingBoundary: 'QUERY_REPRESENTATION' });
   });
 
@@ -152,7 +208,7 @@ describe('VerifiedContextServiceV1', () => {
     if (!captured) throw new Error('FIXTURE_INPUT_NOT_CAPTURED');
     return compileRecommendationEvidenceBundleV1({
       schema: 'atlas.recommendation-evidence-bundle.v1', requestId: request.requestId, subjectRef: sourceRef,
-      workspaceRevision, sourceRevision, graphRevision: 'graph:fixture-v1', representationId: 'semantic_768',
+      workspaceRevision, sourceRevision, graphRevision: 'graph:fixture-v1', representationId: 'semantic_768_eg2_trt_rtx_v1',
       representationRevision: 'semantic:fixture-v1', semanticChecksum: 'a'.repeat(64),
       ordinalMapChecksum: captured.ordinalMap.ordinalMapChecksum, candidateOrdinals: [0], sample: null, graph: [], knn: null,
       domain: [], okfSchemaRevision: 'okf-r1', okfFeatureIds: ['domain.fit'],
@@ -160,6 +216,12 @@ describe('VerifiedContextServiceV1', () => {
       canonicalWritesAllowed: false, retrievalVoteAdded: false, identityAuthority: false, ...overrides,
     } as never);
   }
+
+  it('refuses a same-width legacy recommendation on an EG2 map', async () => {
+    const bundle = await bundleForFixture({ representationId: 'semantic_768' });
+    const result = await createVerifiedContextServiceV1(fixturePorts()).execute('7', { ...request, recommendationEvidence: bundle });
+    expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'RECOMMENDATION_EVIDENCE_REJECTED' });
+  });
 
   it('admits a request that carries a matching recommendation evidence bundle', async () => {
     const bundle = await bundleForFixture();
@@ -190,7 +252,7 @@ describe('VerifiedContextServiceV1', () => {
     const result = await createVerifiedContextServiceV1(fixturePorts()).execute('7', { ...request, recommendationEvidence: bundle });
     if (result.status !== 'ADMITTED') throw new Error('FIXTURE_NOT_ADMITTED');
     const { canonicalSha256V1 } = await import('../prefill/canonical-hash-v1.js');
-    const tamperedReceipt = {
+    const tamperedReceipt: Record<string, unknown> = {
       ...(result.receipt as Record<string, unknown>),
       recommendationBinding: {
         ...((result.receipt as Record<string, unknown>).recommendationBinding as Record<string, unknown>),

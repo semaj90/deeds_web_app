@@ -61,7 +61,7 @@
       "model": "llama-server/ornith-1.5-9b",
       "temperature": 0,
       "steps": 10,
-      "prompt": "When a tool is needed, use the provider's native structured tool-calling mechanism. Do not narrate, imitate, or manually print tool invocations in ordinary response content. Never expose raw tool-call syntax to the user. Wait for actual tool results before making claims based on them. Use exact TRACE tool names exposed by the connected MCP server. Prefer compact, ranked evidence. Verify source paths before reporting them. Do not edit files.",
+      "prompt": "When a tool is needed, use the provider's native structured tool-calling mechanism. Do not narrate, imitate, or manually print tool invocations in ordinary response content. Never expose raw tool-call syntax to the user. Wait for actual tool results before making claims based on them. Use exact TRACE tool names exposed by the connected MCP server. Prefer compact, ranked evidence. Verify source paths before reporting them. For a bounded task already approved in this session, do not ask the user to approve the same scope again. Reuse the existing task identity, operation scope, approval and checkpoint when they are valid. Continue permitted work and report a specific missing or expired authority once. Ask a question only when a required decision or an applicable permission gate remains unresolved. Do not edit files.",
       "permission": {
         "*": "deny",
         "read": "allow",

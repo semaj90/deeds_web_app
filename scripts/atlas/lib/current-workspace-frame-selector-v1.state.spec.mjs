@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
   classifyWorkspaceFrameStateV1,
   requireWorkspaceFrameForPurposeV1,
   resolveCurrentWorkspaceFrameV1,
+  resolveHistoricalWorkspaceFrameV1,
   computeWorkspaceFrameAuthorityV1,
 } from './current-workspace-frame-selector-v1.mjs';
 
@@ -36,8 +41,9 @@ test('legacy admission (no new fields): admitted, but validity and currentness a
 });
 
 test('prior immutable snapshot: valid + admitted + superseded is usable historically but never as current', () => {
+  const priorFrame = admittedFrame({ selectedAdmissionMode: 'PRIOR_IMMUTABLE_SNAPSHOT' });
   const state = classifyWorkspaceFrameStateV1({
-    frame: admittedFrame(),
+    frame: priorFrame,
     validationReceipt: goodValidation,
     validationReceiptSha256: 'sha256:' + 'd'.repeat(64),
     currentWorkspaceRevision: LIVE,
@@ -52,6 +58,59 @@ test('prior immutable snapshot: valid + admitted + superseded is usable historic
   const current = requireWorkspaceFrameForPurposeV1(state, 'CURRENT_WORKSPACE');
   assert.equal(current.ok, false);
   assert.deepEqual(current.blockers, ['FRAME_SUPERSEDED_BY_CURRENT_WORKSPACE']);
+  assert.equal(computeWorkspaceFrameAuthorityV1(priorFrame, { currentAtEvaluation: true }).frameAuthoritative, false);
+  assert.equal(computeWorkspaceFrameAuthorityV1(priorFrame, { currentAtEvaluation: true }).canonicalAuthority, false);
+});
+
+test('historical resolver requires exact prior admission and both bound digests; never grants current authority', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'workspace-historical-frame-'));
+  try {
+    const reportDir = path.join(root, 'docs', 'reports');
+    mkdirSync(reportDir, { recursive: true });
+    const digest = (value) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+    const manifestBytes = JSON.stringify({ snapshotRevision: SNAP, sources: [] });
+    const manifestSha256 = digest(manifestBytes);
+    const receiptBytes = JSON.stringify(goodValidation);
+    const validationReceiptSha256 = digest(receiptBytes);
+    const admission = {
+      status: 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED',
+      authority: true,
+      admissionMode: 'PRIOR_IMMUTABLE_SNAPSHOT',
+      currentAtAdmission: false,
+      workspaceRevision: WS,
+      snapshotRevision: SNAP,
+      supersededByWorkspaceRevision: LIVE,
+      manifestSha256,
+      validationReceiptSha256,
+    };
+    writeFileSync(path.join(reportDir, 'workspace-revision-tournament-admission-v1.json'), JSON.stringify(admission));
+
+    const resolved = resolveHistoricalWorkspaceFrameV1({
+      root,
+      argv: [],
+      env: {},
+      validationReceiptBytes: receiptBytes,
+      manifestBytes,
+    });
+    assert.equal(resolved.status, 'HISTORICAL_EXACT_SNAPSHOT_SELECTED');
+    assert.equal(resolved.state.admitted, true);
+    assert.equal(resolved.state.snapshotValid, true);
+    assert.equal(resolved.canonicalAuthority, false);
+    assert.equal(resolved.promotionEligible, false);
+    assert.equal(resolved.writesPerformed, false);
+
+    const mismatch = resolveHistoricalWorkspaceFrameV1({
+      root,
+      argv: [],
+      env: {},
+      validationReceiptBytes: 'different-receipt',
+      manifestBytes,
+    });
+    assert.equal(mismatch.status, 'HISTORICAL_EXACT_SNAPSHOT_BLOCKED');
+    assert.ok(mismatch.blockers.includes('HISTORICAL_READBACK_DIGEST_MISMATCH'));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('current admitted frame satisfies CURRENT_WORKSPACE only when the live revision equals it', () => {

@@ -58,11 +58,25 @@ class DomainClassificationV1(BaseModel):
     producer_revision: str = Field(..., min_length=1, alias="producerRevision")
     canonical_authority: bool = Field(default=False, alias="canonicalAuthority")
     atlasdom_candidate: str | None = Field(default=None, alias="atlasdomCandidate")
+    proposal_checksum: str | None = Field(default=None, alias="proposalChecksum")
+    atlasdom_crosswalk: dict[str, Any] | None = Field(default=None, alias="atlasdomCrosswalk")
+    atlasdom_projection: dict[str, Any] | None = Field(default=None, alias="atlasdomProjection")
+    atlasdom_projection_status: str | None = Field(default=None, alias="atlasdomProjectionStatus")
 
     model_config = {"frozen": True, "extra": "forbid", "populate_by_name": True}
 
     def to_json_dict(self) -> Json:
-        return self.model_dump(by_alias=True)
+        payload = self.model_dump(by_alias=True, exclude={
+            "proposal_checksum", "atlasdom_crosswalk", "atlasdom_projection", "atlasdom_projection_status",
+        })
+        if self.proposal_checksum is not None:
+            payload.update({
+                "proposalChecksum": self.proposal_checksum,
+                "atlasdomCrosswalk": self.atlasdom_crosswalk,
+                "atlasdomProjection": self.atlasdom_projection,
+                "atlasdomProjectionStatus": self.atlasdom_projection_status,
+            })
+        return payload
 
 
 def _atlasdom(label: str) -> str | None:
@@ -109,7 +123,7 @@ def classify_external_doc_domain(
     # extension added or missed.
     confidence = 1.0 if admission.status == "ADMITTED" else 0.5
 
-    return DomainClassificationV1(
+    envelope = DomainClassificationV1(
         metadata=metadata,
         primary=chunk.domain_class,
         subdomain=chunk.ontology_classes[0] if chunk.ontology_classes else "",
@@ -119,3 +133,30 @@ def classify_external_doc_domain(
         canonicalAuthority=False,
         atlasdomCandidate=_atlasdom(chunk.domain_class),
     )
+    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import build_classifier_crosswalk_projection_v1
+
+    source_ref = chunk.source_id if isinstance(chunk.source_id, str) else None
+    source_revision = chunk.source_revision if isinstance(chunk.source_revision, str) else None
+    atlasdom = build_classifier_crosswalk_projection_v1(
+        chunk.domain_class,
+        proposal_payload=envelope.to_json_dict(),
+        source_ref=source_ref,
+        source_revision=source_revision,
+        workspace_revision=None,
+    )
+    envelope = envelope.model_copy(update={
+        "atlasdom_candidate": atlasdom["atlasdomCrosswalk"]["atlasdomId"],
+    })
+    atlasdom = build_classifier_crosswalk_projection_v1(
+        chunk.domain_class,
+        proposal_payload=envelope.to_json_dict(),
+        source_ref=source_ref,
+        source_revision=source_revision,
+        workspace_revision=None,
+    )
+    return envelope.model_copy(update={
+        "proposal_checksum": atlasdom["proposalChecksum"],
+        "atlasdom_crosswalk": atlasdom["atlasdomCrosswalk"],
+        "atlasdom_projection": atlasdom["atlasdomProjection"],
+        "atlasdom_projection_status": atlasdom["atlasdomProjectionStatus"],
+    })

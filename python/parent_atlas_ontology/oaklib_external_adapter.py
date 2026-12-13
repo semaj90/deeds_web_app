@@ -427,6 +427,10 @@ def search_oaklib_label_candidates_v1(
             external_id = str(result).strip()
             if external_id and len(external_id) <= 256 and not any(ord(char) < 32 for char in external_id):
                 found.add(external_id)
+        # Extension lookups are exact identifiers. A partial '.cu' hit for
+        # '.cuh' must not become a competing language classification.
+        if term.startswith(".") and not any(ch.isspace() for ch in term):
+            found = {cid for cid in found if _safe_label(adapter, cid).casefold() == term.casefold()}
         selected = sorted(found)[:max_candidates_per_term]
         candidate_ids.update(selected)
         matches.append({"searchText": term, "externalIds": selected})

@@ -83,6 +83,10 @@ class AstChunkDomainRoutingProposalV1(BaseModel):
     ontologyLabelCandidates: tuple[str, ...]
     mappedOntologyClassCandidate: str | None = None
     atlasdomCandidate: str | None = None  # canonical ATLASDOM id; exact crosswalk match only, proposal
+    proposalChecksum: str | None = None
+    atlasdomCrosswalk: dict[str, Any] | None = None
+    atlasdomProjection: dict[str, Any] | None = None
+    atlasdomProjectionStatus: str | None = None
     mappingStatus: str
     mappingRevision: str
     routeKeyCandidate: str | None = None
@@ -269,6 +273,27 @@ def build_ast_chunk_helper_analysis_v1(
         evidenceRefs=tuple(evidence_refs),
         sourceIdentityStatus="CALLER_ASSERTED" if source_reference else "MISSING_SOURCE_REF",
     )
+    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import build_classifier_crosswalk_projection_v1
+
+    atlasdom = build_classifier_crosswalk_projection_v1(
+        domain_label,
+        proposal_payload=proposal.model_dump(by_alias=True),
+        source_ref=source_reference,
+        source_revision=source_revision if revision_status == "MATCHES_INPUT_CONTENT" else None,
+        workspace_revision=workspace_revision,
+    )
+    proposal = proposal.model_copy(update={
+        "atlasdomCandidate": atlasdom["atlasdomCrosswalk"]["atlasdomId"]
+        if source_reference and revision_status == "MATCHES_INPUT_CONTENT" else None,
+    })
+    atlasdom = build_classifier_crosswalk_projection_v1(
+        domain_label,
+        proposal_payload=proposal.model_dump(by_alias=True),
+        source_ref=source_reference,
+        source_revision=source_revision if revision_status == "MATCHES_INPUT_CONTENT" else None,
+        workspace_revision=workspace_revision,
+    )
+    proposal = proposal.model_copy(update=atlasdom)
     route_hints = (
         AstChunkKeyValueV1(key="candidateDomainLabel", value=domain_label),
         AstChunkKeyValueV1(key="language", value=language.lower()),

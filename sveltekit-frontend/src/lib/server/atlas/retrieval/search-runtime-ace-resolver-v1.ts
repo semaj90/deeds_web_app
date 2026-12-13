@@ -59,6 +59,7 @@ export function createSearchRuntimeAceResolverV1(
   return {
     async resolve(input) {
       const sources = await resolveSources(input);
+      if (sources.requestId !== input.requestId) throw new Error('ACE_RESOLVER_REQUEST_MISMATCH');
       const ordinalMap = candidateOrdinalMapV1Schema.parse(sources.ordinalMap);
       if (ordinalMap.workspaceRevision !== input.workspaceRevision) {
         throw new Error('ACE_RESOLVER_WORKSPACE_REVISION_MISMATCH');
@@ -90,6 +91,7 @@ export function createSearchRuntimeAceResolverV1(
         const runtimeCandidate = candidateById.get(row.canonicalId);
         if (!candidate || !runtimeCandidate || candidate.canonicalId !== row.canonicalId
           || candidate.packetKey !== row.packetKey || candidate.sourceRef !== row.sourceRef
+          || candidate.sourceRevision !== row.sourceRevision || candidate.degradedIdentity
           || String(row.workspaceRevision) !== candidate.workspaceRevision
           || runtimeCandidate.canonicalId !== candidate.canonicalId
           || runtimeCandidate.packetKey !== candidate.packetKey
@@ -98,9 +100,6 @@ export function createSearchRuntimeAceResolverV1(
           || runtimeCandidate.workspaceRevision !== candidate.workspaceRevision) {
           throw new Error(`ACE_RESOLVER_CANDIDATE_FEATURE_MISMATCH:${row.candidateOrdinal}`);
         }
-        // RetrievalRouterFeatureRowV1 carries a source-version receipt, not a
-        // sourceRevision field. The ordinal map remains the source-revision
-        // owner; do not synthesize or compare a missing row property here.
         rejectSyntheticRevision(candidate.sourceRevision, 'sourceRevision');
       }
       if (seenOrdinals.size !== ordinalMap.rowCount) {

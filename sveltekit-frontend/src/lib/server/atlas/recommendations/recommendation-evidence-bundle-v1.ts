@@ -60,7 +60,7 @@ export const RecommendationEvidenceBundleV1Schema = z.object({
   workspaceRevision: revision,
   sourceRevision: revision,
   graphRevision: revision.nullable(),
-  representationId: z.enum(['semantic_768', 'semantic_512']),
+  representationId: z.enum(['semantic_768', 'semantic_512', 'semantic_768_eg2_trt_rtx_v1']),
   representationRevision: revision,
   semanticChecksum: checksum,
   ordinalMapChecksum: checksum,

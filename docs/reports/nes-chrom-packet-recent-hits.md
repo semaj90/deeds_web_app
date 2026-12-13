@@ -1,6 +1,6 @@
 # NES/CHROM Packet Recent Hits & `task_semantic_packets` Live Schema Report
 
-- **Generated At**: `2026-10-17T17:12:04.445Z`
+- **Generated At**: `2026-12-13T09:28:39.566Z`
 - **Read-Only Transaction**: `ROLLED_BACK`
 - **Writes Performed**: `false`
 - **Live API Endpoint**: `GET /api/atlas/nes-chrom?sourceRef=...&featureId=...&queryHash=...`
@@ -49,7 +49,7 @@
 
 ## 2. Live `task_semantic_packets` Schema Reconciliation
 
-- **Total Live Columns**: `39`
+- **Total Live Columns**: `55`
 - **`alias_id` Column**: `character varying (nullable=NO)`
 - **`feature_id` Column**: `character varying (nullable=NO)`
 - **`source_ref` Column**: `character varying (nullable=NO)`

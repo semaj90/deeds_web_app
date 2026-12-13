@@ -6,10 +6,9 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildAceEvidenceBlocks } from './agentic-recommendation-workflow.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const WORKBOARD = resolve(ROOT, 'docs/reports/openspec-workboard-v1.json');
+const WORKBOARD = resolve(ROOT, process.env.ATLAS_OPENSPEC_WORKBOARD_PATH || 'docs/reports/openspec-workboard-v1.json');
 const POOL_MAX = 3;
 const RECEIPT_SCHEMA = 'atlas.batch-queue-receipt.v1';
 const PACKET_SCHEMA = 'atlas.ace-task-packet-preview.v1';
@@ -24,14 +23,14 @@ const POOL = Math.max(1, Math.min(arg('pool', 2), POOL_MAX));
 const sha256 = (text) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 
 // Exact identity only: a task must carry a taskKey and a blockHash; otherwise it is blocked.
-export function buildTaskPacketPreview(task, aceContext = null) {
+export function buildTaskPacketPreview(task, aceContext = null, snapshot = null) {
   if (!task || typeof task.taskKey !== 'string' || task.taskKey.length === 0) {
     return { ok: false, error: 'TASK_ID_MISSING' };
   }
-  if (typeof task.blockHash !== 'string' || !task.blockHash.startsWith('sha256:')) {
+  if (!/^sha256:[a-f0-9]{64}$/.test(task.blockHash ?? '')) {
     return { ok: false, error: 'BLOCK_HASH_MISSING' };
   }
-  if (typeof task.source !== 'string' || typeof task.line !== 'number') {
+  if (!task.source?.trim() || !Number.isSafeInteger(task.line) || task.line < 1) {
     return { ok: false, error: 'SOURCE_LOCATOR_MISSING' };
   }
   const kv = {
@@ -44,9 +43,22 @@ export function buildTaskPacketPreview(task, aceContext = null) {
     declared_source_ref: task.declaredSourceRef ?? null,
     declared_source_revision: task.declaredSourceRevision ?? null,
   };
-  const aceEvidence = aceContext
-    ? { status: aceContext.status ?? 'UNKNOWN', ...buildAceEvidenceBlocks(aceContext) }
-    : { status: 'NOT_PROVIDED' };
+  // A local JSON file is never proof of authorization. Retain only references
+  // after readback, and never copy one task's prompt or cards into the batch.
+  let aceEvidence = { status: 'NOT_PROVIDED' };
+  if (aceContext) {
+    const binding = aceContext.receipt?.taskBinding;
+    if (!verifiedPreviews.has(aceContext)) return { ok: false, error: 'ACE_READBACK_REQUIRED' };
+    if (!binding || !task.logicalTaskKey || binding.logicalTaskKey !== task.logicalTaskKey ||
+        binding.taskRevision !== task.blockHash || binding.sourceRef !== task.source + '#L' + task.line ||
+        binding.workboardSnapshotSha256 !== snapshot?.workboardSha256 ||
+        binding.sourceFileSha256 !== snapshot?.sourceSha256) return { ok: false, error: 'ACE_TASK_BINDING_MISMATCH' };
+    aceEvidence = {
+      status: 'CHECKSUM_VERIFIED_PREVIEW', taskBinding: binding,
+      contextPacketDigest: aceContext.contextPacketDigest, promptPlanChecksum: aceContext.promptPlanChecksum,
+      contextManifestChecksum: aceContext.contextManifestChecksum,
+    };
+  }
   const integrityPayload = {
     schema: PACKET_SCHEMA,
     mode: 'PREVIEW_ONLY',
@@ -73,9 +85,26 @@ export async function runBoundedPool(items, size, worker) {
   return results;
 }
 
+const verifiedPreviews = new WeakSet();
+
+export async function readAcePreview(value) {
+  const { VerifiedContextResponseV1Schema, verifyVerifiedContextMastraReadbackV1 } =
+    await import('../../sveltekit-frontend/src/lib/server/atlas/execution/verified-context-service-v1.ts');
+  const { ContextManifestTaskBindingV1Schema } = await import('../../sveltekit-frontend/src/lib/server/atlas/graph/context-manifest-v2.ts');
+  const result = verifyVerifiedContextMastraReadbackV1(VerifiedContextResponseV1Schema.parse(value));
+  if (result.status !== 'ADMITTED') throw new Error('ACE_READBACK_REQUIRED');
+  const taskBinding = Object.freeze(ContextManifestTaskBindingV1Schema.parse(result.receipt.taskBinding));
+  const preview = Object.freeze({
+    receipt: Object.freeze({ taskBinding }), contextPacketDigest: result.contextPacketDigest,
+    contextManifestChecksum: result.contextManifestChecksum, promptPlanChecksum: result.promptPlanChecksum,
+  });
+  verifiedPreviews.add(preview);
+  return preview;
+}
+
 function selectQueue(inventory, limit) {
   return inventory
-    .filter((t) => t.executionState === 'ACTIONABLE' && t.state !== 'DONE')
+    .filter((t) => t.executionState === 'ACTIONABLE' && t.state === 'OPEN')
     .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || String(a.taskKey).localeCompare(String(b.taskKey)))
     .slice(0, limit);
 }
@@ -84,12 +113,27 @@ async function main() {
   if (!existsSync(WORKBOARD)) throw new Error('WORKBOARD_PROJECTION_MISSING');
   const raw = readFileSync(WORKBOARD, 'utf8');
   const board = JSON.parse(raw);
-  const queue = selectQueue(board.taskInventory ?? [], LIMIT);
+  let queue = selectQueue(board.taskInventory ?? [], LIMIT);
   const aceArg = process.argv.find((a) => a.startsWith('--ace-context='));
-  const aceContext = aceArg ? JSON.parse(readFileSync(aceArg.split('=').slice(1).join('='), 'utf8')) : null;
+  let aceContext = null;
+  let snapshot = null;
+  if (aceArg) {
+    // Run with node --import tsx when consuming a server-side verified context.
+    aceContext = await readAcePreview(JSON.parse(readFileSync(aceArg.slice('--ace-context='.length), 'utf8')));
+    const { logicalTaskKey, taskRevision } = aceContext.receipt.taskBinding;
+    const matches = board.taskInventory.filter(t => t.logicalTaskKey === logicalTaskKey);
+    if (matches.length !== 1 || selectQueue(matches, 1).length !== 1) throw new Error('ACE_TASK_NOT_UNIQUELY_ACTIONABLE');
+    const { resolveCurrentOpenSpecTaskBindingV1 } =
+      await import('../../sveltekit-frontend/src/lib/server/atlas/openspec-board/task-receipt-view-v1.ts');
+    const resolved = await resolveCurrentOpenSpecTaskBindingV1({ logicalTaskKey, taskRevision });
+    if (resolved.status !== 'CURRENT') throw new Error(resolved.status);
+    snapshot = { workboardSha256: sha256(raw), sourceSha256: resolved.taskBinding.sourceFileSha256 };
+    if (resolved.taskBinding.workboardSnapshotSha256 !== snapshot.workboardSha256) throw new Error('WORKBOARD_CHANGED');
+    queue = matches;
+  }
 
   const outcomes = await runBoundedPool(queue, POOL, async (task, index) => {
-    const built = buildTaskPacketPreview(task, aceContext);
+    const built = buildTaskPacketPreview(task, aceContext, snapshot);
     return {
       order: index,
       taskKey: task.taskKey ?? null,

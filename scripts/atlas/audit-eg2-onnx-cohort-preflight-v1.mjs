@@ -18,7 +18,7 @@ const args = new Map(process.argv.slice(2).map((arg) => {
 }));
 for (const key of args.keys()) {
   if (key === 'apply' || key === 'embed') throw new Error('READ_ONLY_PREFLIGHT_DOES_NOT_ACCEPT_APPLY_OR_EMBED');
-  if (key !== 'output' && key !== 'catalog-only' && key !== 'manifest' && key !== 'manifest-sha256') {
+  if (key !== 'output' && key !== 'catalog-only' && key !== 'manifest' && key !== 'manifest-sha256' && key !== 'frame-receipt') {
     throw new Error(`UNSUPPORTED_ARGUMENT:${key}`);
   }
 }
@@ -39,7 +39,12 @@ const manifest = manifestBytes ? parseManifestV1(manifestBytes, {
 
 const OUT = String(args.get('output') ?? '.tmp/review/eg2-onnx-cohort-preflight-v1.json');
 const HISTORICAL_REVISION = 'sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc';
-const FRAME_RECEIPT = path.join(REPO_ROOT, '.tmp/review/current-workspace-frame-admission-v1.json');
+const frameReceiptArg = args.get('frame-receipt');
+const FRAME_RECEIPT = path.resolve(REPO_ROOT, String(frameReceiptArg ?? '.tmp/review/current-workspace-frame-admission-v1.json'));
+const frameReceiptRelative = path.relative(path.join(REPO_ROOT, '.tmp', 'review'), FRAME_RECEIPT);
+if (frameReceiptRelative === '..' || frameReceiptRelative.startsWith(`..${path.sep}`) || path.isAbsolute(frameReceiptRelative) || !FRAME_RECEIPT.toLowerCase().endsWith('.json')) {
+  throw new Error('FRAME_RECEIPT_MUST_BE_JSON_UNDER_TMP_REVIEW');
+}
 const client = new Client({
   connectionString: resolveDatabaseUrl(loadRepoEnv()),
   connectionTimeoutMillis: 5000,

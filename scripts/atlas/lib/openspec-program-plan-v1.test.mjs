@@ -1,4 +1,23 @@
 import test from 'node:test';
+import { qualifyWorkboardChangesV1 } from './openspec-program-plan-v1.mjs';
+
+test('same slug and line in two roots cannot share task, gate or package ownership', () => {
+  const main = { change: 'graph', source: 'openspec/changes/graph/tasks.md' };
+  const nested = { change: 'graph', source: 'openspec/specs/openspec/changes/graph/tasks.md' };
+  const unique = { change: 'cases', source: 'legal/openspec/changes/cases/tasks.md' };
+  const owners = qualifyWorkboardChangesV1([main, nested, unique]);
+  assert.equal(owners[0], 'graph');
+  assert.equal(owners[2], 'cases');
+  assert.match(owners[1], /^graph@src-[a-f0-9]{16}$/);
+  assert.deepEqual(qualifyWorkboardChangesV1([unique, nested, main]), [...owners].reverse());
+  assert.throws(() => qualifyWorkboardChangesV1([nested, nested]), /DUPLICATE_TASK_SOURCE/);
+  const rows = owners.slice(0, 2).map(change => task(change, 'graph', {
+    line: 83, taskKey: change + ':83', program: { wave: 2, architecture: { programId: 'GRAPH_RETRIEVAL' } },
+  }));
+  const packages = buildProgramWorkPackages(rows);
+  assert.equal(new Set(packages.map(p => p.id)).size, 2);
+  assert.equal(new Set(packages.flatMap(p => p.taskKeys)).size, 2);
+});
 import assert from 'node:assert/strict';
 import { analyzeWorkPackageFeasibility, buildArchitectureOverlay, buildProgramHierarchy, buildProgramMappingReview, buildSelectedChainOverlay, computeCompletionTracking, buildProgramGates, buildProgramWorkPackages, classifyArchitectureProgram, classifyGateState, classifyProgramTask, isValidSchedulerSelection, mutationClass, PROGRAM_WAVES, schedulerPermission, validateArchitectureOverlay, validateOwnershipBoundaries } from './openspec-program-plan-v1.mjs';
 
@@ -113,6 +132,45 @@ test('work packages never mix mutation class or readiness gate and retain wave m
   assert.equal(waveThreePackage.dependsOn.length, 0);
 });
 
+test('package feasibility shares the builder wave boundary and collision IDs remain unique', () => {
+  const rows = [
+    ...Array.from({ length: 11 }, (_, i) => ({
+      taskKey: `shared:${i + 1}`, change: 'shared', line: i + 1, mutationClass: 'CODE_ONLY', gateState: 'READY',
+      program: { wave: 1, architecture: { programId: 'P', milestoneId: 'M1' } },
+    })),
+    ...Array.from({ length: 11 }, (_, i) => ({
+      taskKey: `shared:${i + 12}`, change: 'shared', line: i + 12, mutationClass: 'CODE_ONLY', gateState: 'READY',
+      program: { wave: 2, architecture: { programId: 'P', milestoneId: 'M2' } },
+    })),
+    { taskKey: 'review:1', change: 'review', program: { architecture: { programId: null } } },
+  ];
+  const feasibility = analyzeWorkPackageFeasibility(rows, { currentChunkSize: 10, targetMinimumPackages: 1, targetMaximumPackages: 10 });
+  const packages = buildProgramWorkPackages(rows, 10);
+  const packagedKeys = packages.flatMap((item) => item.taskKeys);
+  const ids = packages.map((item) => item.id);
+
+  assert.equal(feasibility.currentPackageCount, packages.length);
+  assert.equal(feasibility.groupCount, 2);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.deepEqual([...packagedKeys].sort(), rows.filter((row) => row.taskKey !== 'review:1').map((row) => row.taskKey).sort());
+  assert.equal(new Set(packagedKeys).size, packagedKeys.length);
+  assert.deepEqual(packages.map((item) => item.wave), [1, 1, 2, 2]);
+  assert.ok(packages.every((item) => item.id.includes(':W')));
+  assert.ok(rows.filter((row) => row.taskKey !== 'review:1').every((row) =>
+    packages.find((item) => item.taskKeys.includes(row.taskKey))?.id === row.program.workPackageKey));
+  assert.equal(rows.find((row) => row.taskKey === 'review:1').program.workPackageKey, undefined);
+});
+
+test('unique package IDs retain their historical shape', () => {
+  const rows = [{
+    taskKey: 'single:1', change: 'single', line: 1, mutationClass: 'CODE_ONLY', gateState: 'READY',
+    program: { wave: 1, architecture: { programId: 'P' } },
+  }];
+  const [item] = buildProgramWorkPackages(rows);
+  assert.equal(item.id, 'P:single:CODE_ONLY:READY:WP01');
+  assert.equal(rows[0].program.workPackageKey, item.id);
+});
+
 test('package feasibility reports lower bound without relaxing boundaries or selecting tasks', () => {
   const rows = [
     ...Array.from({ length: 25 }, (_, i) => ({ taskKey: `a:${i}`, change: 'a', mutationClass: 'CODE_ONLY', gateState: 'READY', program: { architecture: { programId: 'P' } } })),
@@ -132,7 +190,7 @@ test('package feasibility reports lower bound without relaxing boundaries or sel
   assert.equal(result.maximumPackageCountAtMinimumSize, 8);
   assert.equal(result.boundaryGroupsBelowMinimum, 1);
   assert.equal(result.targetAchievableWithoutBoundaryChanges, false);
-  assert.deepEqual(result.boundary, ['CHANGE_OWNER', 'PRIMARY_PROGRAM', 'MUTATION_CLASS', 'GATE_STATE']);
+  assert.deepEqual(result.boundary, ['EXECUTION_WAVE', 'CHANGE_OWNER', 'PRIMARY_PROGRAM', 'MUTATION_CLASS', 'GATE_STATE']);
   assert.equal(result.dependenciesInvented, 0);
   assert.equal(result.tasksSelected, 0);
 });

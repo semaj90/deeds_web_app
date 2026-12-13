@@ -103,8 +103,17 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   });
   let generated;
   try {
-    generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(hydrated.systemPrompt, hydrated.userQuery);
-  } catch {
+    generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(hydrated.systemPrompt, hydrated.userQuery, {
+      modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
+    });
+  } catch (error) {
+    if (error instanceof Error && /^GEMMA_(?:MODEL_ID_MISMATCH|INPUT_BUDGET_INVALID|BUDGET_READBACK_UNAVAILABLE|TEMPLATE_INVALID|TOKEN_COUNT_INVALID|INPUT_BUDGET_EXCEEDED)$/.test(error.message)) {
+      recordVerifiedContextOutcomeV1({
+        requestId: context.requestId, serviceHealth: 'ERROR', evidenceValidity: 'VERIFIED_NONCANONICAL',
+        agentExecutionStatus: 'FAILED', firstFailingBoundary: 'MODEL_PREFLIGHT', refusalCode: error.message,
+      });
+      return json({ success: false, error: error.message, requestId, receipt: hydrated.readback.receipt, writesPerformed: false }, { status: 409 });
+    }
     recordVerifiedContextOutcomeV1({
       requestId: context.requestId, serviceHealth: 'ERROR', evidenceValidity: 'VERIFIED_NONCANONICAL',
       agentExecutionStatus: 'FAILED', firstFailingBoundary: 'GEMMA_INFERENCE', refusalCode: 'VERIFIED_CONTEXT_GEMMA_UNAVAILABLE',
@@ -146,6 +155,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     requestId: context.requestId,
     answer: generated.content,
     model: generated.model,
+    verifiedInputTokens: generated.verifiedInputTokens,
     finishReason: generated.finish_reason,
     contextPacketRef: context.contextPacketRef,
     contextPacketDigest: hydrated.contextPacketDigest,

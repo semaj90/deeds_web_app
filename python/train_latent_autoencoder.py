@@ -37,6 +37,30 @@ from atlas_compute.checkpoint_io_v1 import save_state_dict_safetensors
 # entrypoint fail-closed too; the npm wrapper is not the only way to invoke it.
 TRAINING_AUTHORITY_PROVEN = False
 TARGET_EG2_REPRESENTATION_ID = "semantic_768_eg2_trt_rtx_v1"
+CANONICAL_EG2_VECTOR_COLUMN = "embedding_fp32"
+EXPECTED_AE_DATABASE = "legal_ai_db"
+
+
+def classify_ae_database_profile(database: str, expected: str = EXPECTED_AE_DATABASE) -> tuple[str, str | None]:
+    if database != expected:
+        return "BLOCKED_WRONG_DATABASE_PROFILE", f"database={database} expected={expected}"
+    return "READY_DATABASE_PROFILE", None
+
+
+def classify_ae_fp32_column(column: dict | None) -> tuple[str, str | None]:
+    """Validate PostgreSQL's declared EG2 reference column without treating casts as FP32."""
+    if column is None:
+        return "BLOCKED_CANONICAL_FP32_COLUMN_MISSING", "embedding_fp32 not found"
+    declared_type = str(column.get("format_type") or "").strip()
+    match = re.fullmatch(r"vector\((\d+)\)", declared_type)
+    if not match:
+        return "BLOCKED_FP32_COLUMN_WRONG_TYPE", f"type={declared_type}"
+    if int(match.group(1)) != 768:
+        return "BLOCKED_FP32_COLUMN_WRONG_DIMENSIONS", f"dimensions={match.group(1)} expected=768"
+    derivation = f"{column.get('generation_expression') or ''} {column.get('column_default') or ''}".lower()
+    if re.search(r"halfvec|\bembedding\b", derivation):
+        return "BLOCKED_FP32_DERIVED_FROM_HALFVEC", "column expression/default derives from an existing embedding"
+    return "READY_FP32_COLUMN_SHAPE", None
 
 
 
@@ -56,7 +80,7 @@ def blocked_training_report(
             "representation": "semantic_768",
             "expectedModelFamily": "EmbeddingGemma",
             "dimensions": 768,
-            "canonicalColumn": "codebase_chunk_eg2_embeddings.embedding",
+            "canonicalColumn": f"codebase_chunk_eg2_embeddings.{CANONICAL_EG2_VECTOR_COLUMN}",
             "representationId": TARGET_EG2_REPRESENTATION_ID,
             "writerAndPerRowProvenance": "NOT_PROVEN",
         },
@@ -125,6 +149,19 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
         conn = psycopg2.connect(database_url)
         conn.set_session(readonly=True, autocommit=True)
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT current_database() AS database_name")
+            database_name = cur.fetchone()["database_name"]
+            profile_verdict, profile_reason = classify_ae_database_profile(database_name)
+            if profile_verdict != "READY_DATABASE_PROFILE":
+                return True, {
+                    "schema": "atlas.ae-db-inspect.v1",
+                    "status": "OK",
+                    "database": database_name,
+                    "readinessVerdict": profile_verdict,
+                    "readinessReason": profile_reason,
+                    "canonicalAuthority": False,
+                    "writesPerformed": False,
+                }
             cur.execute("SHOW server_version")
             pg_version = cur.fetchone()["server_version"]
             cur.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
@@ -133,24 +170,65 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
 
             cur.execute(
                 """
+                SELECT a.attname AS column_name,
+                       format_type(a.atttypid, a.atttypmod) AS format_type,
+                       pg_get_expr(d.adbin, d.adrelid) AS generation_expression,
+                       pg_get_expr(d.adbin, d.adrelid) AS column_default
+                  FROM pg_attribute a
+                  JOIN pg_class c ON c.oid = a.attrelid
+                  JOIN pg_namespace n ON n.oid = c.relnamespace
+                  LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+                 WHERE n.nspname = 'public'
+                   AND c.relname = 'codebase_chunk_eg2_embeddings'
+                   AND a.attname = %s AND a.attnum > 0 AND NOT a.attisdropped
+                """,
+                (CANONICAL_EG2_VECTOR_COLUMN,),
+            )
+            fp32_column = cur.fetchone()
+            column_verdict, column_reason = classify_ae_fp32_column(dict(fp32_column) if fp32_column else None)
+            if column_verdict != "READY_FP32_COLUMN_SHAPE":
+                return True, {
+                    "schema": "atlas.ae-db-inspect.v1",
+                    "status": "OK",
+                    "postgresVersion": pg_version,
+                    "pgvectorVersion": pgvector_version,
+                    "langchainSqlDatabaseAvailable": langchain_sql_db_available,
+                    "targetRepresentationId": TARGET_EG2_REPRESENTATION_ID,
+                    "canonicalVectorColumn": CANONICAL_EG2_VECTOR_COLUMN,
+                    "readinessVerdict": column_verdict,
+                    "readinessReason": column_reason,
+                    "canonicalAuthority": False,
+                    "writesPerformed": False,
+                }
+
+            cur.execute(
+                """
                 SELECT COUNT(*)::bigint AS total_rows,
-                  COUNT(*) FILTER (WHERE e.embedding IS NOT NULL)::bigint AS eg2_768_rows,
+                  COUNT(*) FILTER (WHERE e.embedding_fp32 IS NOT NULL)::bigint AS eg2_768_rows,
+                  COUNT(*) FILTER (WHERE e.embedding_fp32 IS NULL)::bigint AS null_fp32_rows,
                   COUNT(*) FILTER (WHERE c.source_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_source_rev_rows,
                   COUNT(*) FILTER (WHERE c.workspace_revision ~ '^sha256:[a-f0-9]{64}$')::bigint AS qualified_workspace_rev_rows,
                   COUNT(*) FILTER (
-                    WHERE e.embedding IS NOT NULL AND c.source_ref IS NOT NULL AND c.source_ref <> ''
+                    WHERE e.embedding_fp32 IS NOT NULL AND c.source_ref IS NOT NULL AND c.source_ref <> ''
                       AND c.source_revision ~ '^sha256:[a-f0-9]{64}$'
                       AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
                       AND e.input_sha256 ~ '^[a-f0-9]{64}$'
                       AND e.input_truncated IS FALSE
                       AND e.model_revision IS NOT NULL AND btrim(e.model_revision) <> ''
                   )::bigint AS lineage_shaped_rows,
+                  COUNT(*) FILTER (WHERE c.source_ref IS NULL OR c.source_ref = ''
+                    OR c.source_revision IS NULL OR c.source_revision !~ '^sha256:[a-f0-9]{64}$'
+                    OR c.workspace_revision IS NULL OR c.workspace_revision !~ '^sha256:[a-f0-9]{64}$'
+                    OR e.input_sha256 IS NULL OR e.input_sha256 !~ '^[a-f0-9]{64}$'
+                    OR e.input_truncated IS DISTINCT FROM FALSE
+                    OR e.content_hash IS DISTINCT FROM c.content_hash)::bigint AS stale_binding_rows,
+                  COALESCE(array_agg(DISTINCT e.model_revision) FILTER (WHERE e.model_revision IS NOT NULL), '{}') AS model_revisions,
                   COUNT(DISTINCT c.workspace_revision) FILTER (
                     WHERE c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
                   )::bigint AS distinct_qualified_workspace_revisions,
                   COUNT(DISTINCT e.model_revision)::bigint AS distinct_model_revisions
                 FROM public.codebase_chunk_eg2_embeddings e
-                JOIN public.codebase_chunk_index c ON c.id = e.source_id
+                LEFT JOIN public.codebase_chunk_index c ON c.id = e.source_id
                 WHERE e.representation_id = %s
                 """,
                 (TARGET_EG2_REPRESENTATION_ID,),
@@ -158,12 +236,18 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
             chunk_stats = dict(cur.fetchone())
 
             cur.execute(
+                "SELECT upstream_revision FROM public.atlas_representations WHERE representation_id = %s",
+                (TARGET_EG2_REPRESENTATION_ID,),
+            )
+            registry_row = cur.fetchone()
+
+            cur.execute(
                 """
                 SELECT c.workspace_revision, e.model_revision, COUNT(*)::bigint AS rows
                 FROM public.codebase_chunk_eg2_embeddings e
                 JOIN public.codebase_chunk_index c ON c.id = e.source_id
                 WHERE e.representation_id = %s
-                  AND e.embedding IS NOT NULL
+                  AND e.embedding_fp32 IS NOT NULL
                   AND c.source_ref IS NOT NULL AND c.source_ref <> ''
                   AND c.source_revision ~ '^sha256:[a-f0-9]{64}$'
                   AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
@@ -207,11 +291,22 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
         distinct_ws = int(chunk_stats["distinct_qualified_workspace_revisions"])
         distinct_models = int(chunk_stats["distinct_model_revisions"])
         verdict = "BLOCKED_TRAINING_AUTHORITY_NOT_PROVEN"
-        if eligible == 0 or distinct_ws != 1 or distinct_models != 1:
+        if int(chunk_stats["null_fp32_rows"]) > 0:
+            verdict = "BLOCKED_FP32_NULL_VALUES"
+        elif int(chunk_stats["stale_binding_rows"]) > 0:
+            verdict = "BLOCKED_STALE_SOURCE_BINDING"
+        elif (
+            distinct_models != 1
+            or not registry_row
+            or chunk_stats["model_revisions"] != [registry_row["upstream_revision"]]
+        ):
+            verdict = "BLOCKED_MODEL_REVISION_INCOMPATIBLE"
+        elif eligible == 0 or distinct_ws != 1 or distinct_models != 1:
             verdict = "BLOCKED_EG2_LINEAGE_OR_SINGLE_RECIPE_REQUIREMENTS"
         return True, {
             "schema": "atlas.ae-db-inspect.v1",
             "status": "OK",
+            "database": database_name,
             "postgresVersion": pg_version,
             "pgvectorVersion": pgvector_version,
             "langchainSqlDatabaseAvailable": langchain_sql_db_available,
@@ -223,6 +318,8 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
             },
             "vectorAndBm25Indexes": indexes,
             "readinessVerdict": verdict,
+            "fp32Column": dict(fp32_column),
+            "representationRegistryRevision": registry_row["upstream_revision"] if registry_row else None,
             "canonicalAuthority": False,
             "writesPerformed": False,
         }
@@ -251,11 +348,11 @@ def fetch_semantic_768(database_url: str, limit: int):
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             sql = """SELECT e.source_id::text AS id, c.source_ref, c.source_revision, c.workspace_revision,
                             e.representation_id, e.model_revision, e.input_sha256, e.input_truncated,
-                            e.embedding::text AS embedding
+                            e.content_hash AS embedding_content_hash, c.content_hash AS source_content_hash,
+                            e.embedding_fp32::text AS embedding
                        FROM public.codebase_chunk_eg2_embeddings e
-                       JOIN public.codebase_chunk_index c ON c.id = e.source_id
+                       LEFT JOIN public.codebase_chunk_index c ON c.id = e.source_id
                       WHERE e.representation_id = %s
-                        AND e.input_truncated IS FALSE
                       ORDER BY e.source_id, e.model_revision"""
             params: tuple = (TARGET_EG2_REPRESENTATION_ID,)
             if limit > 0:
@@ -274,8 +371,18 @@ def fetch_semantic_768(database_url: str, limit: int):
     representation_ids = [row["representation_id"] for row in rows]
     model_revisions = [row["model_revision"] for row in rows]
     input_sha256s = [row["input_sha256"] for row in rows]
+    if any(row["embedding"] is None for row in rows):
+        raise ValueError("EG2_FP32_NULL_VALUE")
     if any(row["input_truncated"] is not False for row in rows):
         raise ValueError("EG2_INPUT_TRUNCATION_UNQUALIFIED")
+    if any(
+        row["source_ref"] is None
+        or not row["source_ref"].strip()
+        or row["embedding_content_hash"] is None
+        or row["embedding_content_hash"] != row["source_content_hash"]
+        for row in rows
+    ):
+        raise ValueError("EG2_SOURCE_BINDING_STALE_OR_MISSING")
     # pgvector returns a string like "[0.1,0.2,...]" via psycopg2 without a registered adapter.
     vectors = np.array(
         [np.fromstring(row["embedding"].strip("[]"), sep=",", dtype=np.float32) for row in rows],
@@ -353,6 +460,33 @@ def semantic_input_snapshot_revision(workspace_revision: str, row_ledger_checksu
         "semanticMatrixChecksum": matrix_checksum,
     }, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return f"sha256:{sha256(identity).hexdigest()}"
+
+
+def build_eg2_checkpoint_metadata(architecture_revision: str, model_revision: str,
+                                  workspace_revision: str, snapshot_revision: str,
+                                  row_ledger_checksum: str, matrix_checksum: str) -> dict[str, str]:
+    """Bind the checkpoint to the actual training input without claiming FP32 storage."""
+    if not architecture_revision.strip() or not model_revision.strip():
+        raise ValueError("CHECKPOINT_MODEL_IDENTITY_REQUIRED")
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", workspace_revision) or not re.fullmatch(r"sha256:[a-f0-9]{64}", snapshot_revision):
+        raise ValueError("CHECKPOINT_SOURCE_REVISION_INVALID")
+    if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in (row_ledger_checksum, matrix_checksum)):
+        raise ValueError("CHECKPOINT_INPUT_DIGEST_INVALID")
+    return {
+        "architecture_revision": architecture_revision,
+        "input_representation": "semantic_768",
+        "representation_id": TARGET_EG2_REPRESENTATION_ID,
+        "model_revision": model_revision,
+        "workspace_revision": workspace_revision,
+        "input_snapshot_revision": snapshot_revision,
+        "row_ledger_sha256": row_ledger_checksum,
+        "input_matrix_sha256": matrix_checksum,
+        "input_storage_column": "codebase_chunk_eg2_embeddings.embedding",
+        "training_tensor_dtype": "float32",
+        "input_dimension": "768",
+        "latent_dimensions": "512,256,128",
+        "artifact_kind": "inference_state_dict",
+    }
 
 
 def write_input_row_digest_ledger(path: str, payload: bytes) -> None:
@@ -593,13 +727,10 @@ def main() -> None:
     save_state_dict_safetensors(
         model.state_dict(),
         args.out,
-        metadata={
-            "architecture_revision": config.architecture_revision,
-            "input_representation": "semantic_768",
-            "representation_id": representation_ids[0],
-            "model_revision": model_revisions[0],
-            "artifact_kind": "inference_state_dict",
-        },
+        metadata=build_eg2_checkpoint_metadata(
+            config.architecture_revision, model_revisions[0], input_workspace_revision,
+            input_snapshot_revision, input_ledger_checksum, input_matrix_checksum,
+        ),
     )
     print(json.dumps({"event": "checkpoint_saved", "path": args.out}))
 
@@ -633,7 +764,7 @@ def main() -> None:
     receipt["training_snapshot"] = {
         "schema": "atlas.latent-training-input-snapshot.v3",
         "sourceTable": "codebase_chunk_eg2_embeddings",
-        "sourceColumn": "embedding",
+        "sourceColumn": CANONICAL_EG2_VECTOR_COLUMN,
         "identityJoin": "codebase_chunk_eg2_embeddings.source_id = codebase_chunk_index.id",
         "representationId": representation_ids[0],
         "representationClaim": "semantic_768",

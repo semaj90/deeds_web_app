@@ -696,6 +696,16 @@ Status: not started. The decision to build is pending. Stock `:8090` (the runnin
 - [ ] Gate 7, scope: the drafter and the fork stay server-only. The browser model policy forbids the MTP GGUF in the browser (`browser-model-policy.spec.ts`).
 - [ ] Not in scope: EmbeddingGemma 2, the Qdrant rebuild, and any change to the canonical embedding path.
 
+### Status update 2026-12-12 (read-only evidence, no gate passed)
+
+- `:8090` was down at this check (connection refused; no llama-server process). Restart was not performed. Start path: `⚡ TurboQuant: Start (text-only, :8090)` → `npm run turbo:start:text:detached`, profile `gemma4-legal-iq4xs` set explicitly (the default `gemma4-direct` points at the Ornith weights).
+- `.env` sets `ENABLE_MTP_DRAFTER=true` and `MTP_DRAFT_MODEL=.tmp/atomic-mtp/gemma-4-E4B-it-assistant.Q4_K_M.gguf`. That file is missing. `TURBO_PROFILE=turboquant-safe` also disables speculative decoding, so the configured MTP setting is inert. Recommended: `ENABLE_MTP_DRAFTER=false` until Gates 1–3 pass (not yet changed).
+- Stock binary `C:\Users\james\Desktop\llama-server-cuda\llama-server.exe` (dated 2026-04-10) lists `--spec-type` ngram types and legacy `--model-draft`; no `draft-mtp` flag. Gap confirmed again.
+- July 2026 AtomicBot logs (`.tmp/atomicbot-legal-mtp-8092.err.log`, `.tmp/atomicbot-e4b-mtp-8091.err.log`) show draft-mtp loads. Measured draft acceptance was about 17% (45 of 258 generated draft tokens on 8092). Historical evidence only; binary and drafter differ from today's stack.
+- Drafter candidate in Downloads: `C:\Users\james\Downloads\mtp-gemma-4-E4B-it-Q8_0.gguf` (98.7 MB, dated 2026-12-11). Header read: architecture `gemma4-assistant`, 4 blocks, embedding 256, output embedding 2560, 49 tensors. Not hashed; not compared with `models/atlas-gemma4-e4b-assistant/mtp-f16/…` or `models/gemma4_assistant_huggingface_7_3_26`.
+- Legal GGUF `models/gemma4-legal-iq4xs-direct.gguf` header: `general.name = "Gemma4 Legal Vlm Merged"`, architecture `gemma4`, 720 tensors (text-only), 42 KV entries. The base-model fields (`general.base_model.*`) were not reached, so the Majentik IQ4_XS lineage is unconfirmed (Gate 7 scope unchanged).
+- Open decisions, unchanged: source verification and build approval (Gates above), `.env` MTP setting, `TURBO_NGL` for the stock path.
+
 
 ## Handoff 2026-11-17: 2.5D relief, placeholder geometry, mesh storage (planning only, nothing built)
 

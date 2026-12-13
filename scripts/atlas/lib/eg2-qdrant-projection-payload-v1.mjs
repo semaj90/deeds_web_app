@@ -6,6 +6,34 @@ const nullableText = (value) => {
   return normalized.length > 0 ? normalized : null;
 };
 
+const REQUIRED_SERVING_FIELDS = [
+  'workspace_id', 'workspace_revision', 'representation_id', 'representation_revision',
+  'embedding_revision', 'embedding_schema', 'embedding_model', 'chunk_id', 'candidate_id',
+  'packet_key', 'source_ref', 'source_revision', 'source_path', 'file_path',
+  'content_hash', 'chunk_hash', 'input_sha256',
+];
+
+const SHA256_REVISION = /^sha256:[0-9a-f]{64}$/i;
+const SHA256 = /^[0-9a-f]{64}$/i;
+const EG2_RTX_MODEL_REVISION = /^eg2-trt-epcontext@sha256:[0-9a-f]{64}$/i;
+
+export function isEg2ProjectionServingQualifiedV1(payload) {
+  if (!payload || payload.is_current !== true || payload.is_superseded !== false || payload.input_truncated !== false) return false;
+  if (!REQUIRED_SERVING_FIELDS.every((field) => typeof payload[field] === 'string' && payload[field].trim() !== '')) return false;
+  return payload.representation_id === 'semantic_768_eg2_trt_rtx_v1'
+    && payload.embedding_model === 'google/embeddinggemma-2'
+    && payload.embedding_schema === 'eg2-mrl-v1'
+    && payload.embedding_dimension === 768
+    && SHA256_REVISION.test(payload.workspace_revision)
+    && SHA256_REVISION.test(payload.source_revision)
+    && SHA256_REVISION.test(payload.representation_revision)
+    && EG2_RTX_MODEL_REVISION.test(payload.embedding_revision)
+    && SHA256.test(payload.content_hash)
+    && payload.chunk_hash === payload.content_hash
+    && SHA256.test(payload.input_sha256)
+    && payload.source_path === payload.file_path;
+}
+
 export function buildEg2QdrantProjectionPayloadV1(row, contract) {
   if (!row || typeof row !== 'object') throw new Error('EG2_PROJECTION_ROW_REQUIRED');
   for (const [field, value] of Object.entries({
@@ -66,7 +94,7 @@ export function buildEg2QdrantProjectionPayloadV1(row, contract) {
     embedding_dimension: 768,
     sparse_tokenizer_revision: contract.sparseTokenizerRevision,
     input_sha256: nullableText(row.input_sha256),
-    input_truncated: Boolean(row.input_truncated),
+    input_truncated: typeof row.input_truncated === 'boolean' ? row.input_truncated : null,
   };
 }
 

@@ -3,6 +3,29 @@ import { createHash } from 'node:crypto';
 const normalizeDigest = (value) => String(value ?? '').trim().toLowerCase().replace(/^sha256:/, '');
 const hashJson = (value) => `sha256:${createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex')}`;
 
+export function graphifyMembershipRowsForContentReconciliationV1({ execution, rows, expectedWorkspaceId = null }) {
+	if (!execution || !Array.isArray(rows)) throw new Error('GRAPHIFY_EXECUTION_MEMBERSHIP_INPUT_INVALID');
+	if (execution.canonical_authority !== true || !['COMPLETED', 'COMPLETED_REUSED'].includes(execution.status)) {
+		throw new Error('GRAPHIFY_EXECUTION_MEMBERSHIP_OWNER_NOT_CANONICAL_OR_TERMINAL');
+	}
+	if (expectedWorkspaceId && execution.workspace_id !== expectedWorkspaceId) {
+		throw new Error('GRAPHIFY_EXECUTION_MEMBERSHIP_WORKSPACE_ID_MISMATCH');
+	}
+	if (!/^sha256:[0-9a-f]{64}$/i.test(String(execution.workspace_revision ?? ''))) {
+		throw new Error('GRAPHIFY_EXECUTION_MEMBERSHIP_WORKSPACE_REVISION_INVALID');
+	}
+	return rows.map((row) => {
+		if (row.repository_id !== 'repo:root' || row.workspace_revision !== execution.workspace_revision
+			|| typeof row.source_ref !== 'string' || !row.source_ref.trim()
+			|| !/^sha256:[0-9a-f]{64}$/i.test(String(row.code_source_revision ?? ''))
+			|| !/^(?:sha256:)?[0-9a-f]{64}$/i.test(String(row.content_hash ?? ''))
+			|| !Number.isInteger(Number(row.byte_length)) || Number(row.byte_length) < 0) {
+			throw new Error('GRAPHIFY_EXECUTION_MEMBERSHIP_ROW_INVALID');
+		}
+		return { source_ref: row.source_ref, content_hash: row.content_hash, byte_length: Number(row.byte_length) };
+	});
+}
+
 export function validateWorkspaceSourceRefScopeV1(scope, {
 	workspaceRevision,
 	snapshotRevision,

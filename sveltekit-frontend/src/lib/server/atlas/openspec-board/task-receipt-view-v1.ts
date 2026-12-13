@@ -56,3 +56,35 @@ export async function readOpenSpecTaskReceiptView(taskKey: string, reportDirecto
     return { status: 'UNAVAILABLE' } as const;
   }
 }
+
+/** Shared OpenSpec binding for task-scoped document and code manifests. */
+export async function resolveCurrentOpenSpecTaskBindingV1(
+  taskRef: { logicalTaskKey: string; taskRevision: string },
+  readTask = readOpenSpecTaskReceiptView,
+) {
+  const taskLookup = await readTask(taskRef.logicalTaskKey);
+  if (taskLookup.status !== 'FOUND' || taskLookup.task.checkboxState !== 'Open'
+    || taskLookup.task.key !== taskRef.logicalTaskKey
+    || taskLookup.task.revision !== taskRef.taskRevision
+    || taskLookup.identity.logicalTaskKey !== taskRef.logicalTaskKey) {
+    return { status: 'TASK_REFERENCE_NOT_CURRENT_OR_OPEN' as const, taskBinding: null, writesPerformed: false as const };
+  }
+
+  const sourceRef = taskLookup.task.sourceRef;
+  const sourceFileSha256 = taskLookup.identity.sourceFileSha256;
+  const workboardSnapshotSha256 = taskLookup.identity.workboardSnapshotSha256;
+  if (!sourceRef || !/^sha256:[a-f0-9]{64}$/.test(sourceFileSha256 ?? '')
+    || !/^sha256:[a-f0-9]{64}$/.test(workboardSnapshotSha256 ?? '')) {
+    return { status: 'TASK_BINDING_PROVENANCE_INCOMPLETE' as const, taskBinding: null, writesPerformed: false as const };
+  }
+
+  const taskBinding = {
+    schema: 'atlas.documentation-task-binding.v1' as const,
+    logicalTaskKey: taskLookup.identity.logicalTaskKey,
+    taskRevision: taskLookup.task.revision,
+    sourceRef,
+    sourceFileSha256,
+    workboardSnapshotSha256,
+  };
+  return { status: 'CURRENT' as const, taskBinding, taskText: taskLookup.task.text, writesPerformed: false as const };
+}

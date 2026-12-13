@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import {
+	graphifyMembershipRowsForContentReconciliationV1,
   planWorkspaceSourceBindingsV1,
   validateWorkspaceSourceRefScopeV1,
   verifyWorkspaceSourceBindingReadbackV1,
@@ -38,7 +39,9 @@ if (!relativeAdmissionPath || relativeAdmissionPath.startsWith('..') || isAbsolu
 }
 const REPO_ID = 'deeds-web-app';
 const ownerArg = process.argv.find((v) => v.startsWith('--owner-run-revision='))?.slice('--owner-run-revision='.length);
-const OWNER_RUN_WORKSPACE_REVISION = ownerArg ?? 'sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb';
+const ownerExecutionArg = process.argv.find((v) => v.startsWith('--owner-execution-id='))?.slice('--owner-execution-id='.length) ?? null;
+if (ownerArg && ownerExecutionArg) throw new Error('SELECT_ONE_GRAPHIFY_OWNER_MODE');
+let ownerRunWorkspaceRevision = ownerArg ?? 'sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb';
 const APPLY = process.argv.includes('--apply');
 const sourceRefScopeArg = process.argv.find((v) => v.startsWith('--source-ref-scope='))?.slice('--source-ref-scope='.length) ?? null;
 const expectedCandidateSetSha256 = process.argv.find((v) => v.startsWith('--expected-candidate-set-sha256='))?.slice('--expected-candidate-set-sha256='.length) ?? null;
@@ -108,10 +111,42 @@ if (sourceRefScopeArg) {
 const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1, statement_timeout: 120000 });
 let report;
 try {
-  const graphRowsResult = await pool.query(
-    `SELECT source_ref, content_hash, byte_length FROM public.graphify_files WHERE workspace_revision = $1`,
-    [OWNER_RUN_WORKSPACE_REVISION],
-  );
+  let graphRows;
+  let ownerExecutionId = null;
+  let ownerMembershipSource = 'public.graphify_files';
+  if (ownerExecutionArg) {
+    const executionResult = await pool.query(
+      `SELECT execution_id::text AS execution_id, workspace_id::text AS workspace_id,
+              workspace_revision::text AS workspace_revision, canonical_authority, status
+         FROM public.graphify_executions WHERE execution_id = $1::uuid`,
+      [ownerExecutionArg],
+    );
+    const execution = executionResult.rows[0];
+    if (!execution) throw new Error('GRAPHIFY_EXECUTION_MEMBERSHIP_OWNER_NOT_FOUND');
+    const memberResult = await pool.query(
+      `SELECT repository_id::text AS repository_id, workspace_revision::text AS workspace_revision,
+              source_ref::text AS source_ref, code_source_revision::text AS code_source_revision,
+              content_hash::text AS content_hash, byte_length::int AS byte_length
+         FROM public.graphify_execution_file_membership_v2
+        WHERE execution_id = $1::uuid AND repository_id = 'repo:root'
+        ORDER BY repository_id, repository_relative_path`,
+      [ownerExecutionArg],
+    );
+    graphRows = graphifyMembershipRowsForContentReconciliationV1({
+      execution,
+      rows: memberResult.rows,
+      expectedWorkspaceId: snapshot.workspaceId,
+    });
+    ownerExecutionId = execution.execution_id;
+    ownerRunWorkspaceRevision = execution.workspace_revision;
+    ownerMembershipSource = 'public.graphify_execution_file_membership_v2';
+  } else {
+    const graphRowsResult = await pool.query(
+      `SELECT source_ref, content_hash, byte_length FROM public.graphify_files WHERE workspace_revision = $1`,
+      [ownerRunWorkspaceRevision],
+    );
+    graphRows = graphRowsResult.rows;
+  }
   const registryResult = await pool.query(
     `SELECT source_ref_key, source_type::text, content_hash FROM public.atlas_source_refs
       WHERE repo_id = $1 AND source_ref_key = ANY($2::text[])`,
@@ -124,10 +159,10 @@ try {
       WHERE repo_id = $1 AND workspace_revision = $2 AND canonical_source_ref = ANY($3::text[])`,
     [REPO_ID, admittedWorkspaceRevision, rootSources.map((source) => source.sourceRef)],
   );
-  const producerRevision = `workspace-revision-content-reconciliation.v1:${OWNER_RUN_WORKSPACE_REVISION.slice(7, 15)}-vs-${admittedWorkspaceRevision.slice(7, 15)}`;
+  const producerRevision = `workspace-revision-content-reconciliation.v1:${ownerRunWorkspaceRevision.slice(7, 15)}-vs-${admittedWorkspaceRevision.slice(7, 15)}`;
   const plan = planWorkspaceSourceBindingsV1({
     snapshotSources: snapshot.sources,
-    graphRows: graphRowsResult.rows,
+    graphRows,
     registryRows: registryResult.rows,
     existingBindings: existingResult.rows,
     repoId: REPO_ID,
@@ -160,7 +195,9 @@ try {
     generatedAt: new Date().toISOString(),
     apply: APPLY,
     admittedWorkspaceRevision,
-    ownerRunWorkspaceRevision: OWNER_RUN_WORKSPACE_REVISION,
+    ownerRunWorkspaceRevision,
+    ownerExecutionId,
+    ownerMembershipSource,
     admittedRootSources: rootSources.length,
     counts: {
       ...plan.counts,

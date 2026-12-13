@@ -189,6 +189,14 @@ message CodebaseSearchRequest {
   // CodebaseSearchResponse rather than silently substituting semantic_768.
   string representation_id = 10;
   yorha.shared.AtlasRequestContextV2 atlas_context = 11;
+  // Optional admitted projection revision (sha256). Same meaning as the HTTP
+  // /search/codebase projection_revision field. Empty keeps prior behaviour.
+  string projection_revision = 12;
+  // Optional explicit source scope, same meaning and validation as the HTTP
+  // /search/codebase source_refs and source_revision_by_ref fields. Requires
+  // atlas_context.workspace_id and workspace_revision.
+  repeated string source_refs = 13;
+  map<string, string> source_revision_by_ref = 14;
 }
 
 message CodebaseSearchResponse {

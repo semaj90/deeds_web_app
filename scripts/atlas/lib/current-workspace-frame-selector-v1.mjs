@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const CURRENT_WORKSPACE_FRAME_SELECTOR_REVISION = 'atlas.current-workspace-frame-selector.v1';
 
@@ -73,7 +74,7 @@ function derivedCandidate(derivation, selectionPlan, explicitSnapshotRevision) {
   };
 }
 
-export function resolveCurrentWorkspaceFrameV1({
+function resolveSelectedWorkspaceFrameV1({
   root,
   argv = process.argv.slice(2),
   env = process.env,
@@ -144,6 +145,85 @@ export function resolveCurrentWorkspaceFrameV1({
   };
 }
 
+/** Current-workspace consumers must refuse an explicitly prior immutable snapshot. */
+export function resolveCurrentWorkspaceFrameV1(options = {}) {
+  const frame = resolveSelectedWorkspaceFrameV1(options);
+  if (frame.selectedAdmissionMode !== 'PRIOR_IMMUTABLE_SNAPSHOT') return frame;
+  return {
+    ...frame,
+    status: 'CURRENT_WORKSPACE_FRAME_BLOCKED',
+    blockers: [...frame.blockers, 'PRIOR_IMMUTABLE_SNAPSHOT_NOT_CURRENT_WORKSPACE'],
+  };
+}
+
+/**
+ * Resolve an explicitly admitted prior snapshot for read-only historical work.
+ * The caller supplies independently read receipt bytes and their computed hashes;
+ * this helper never grants current-workspace, promotion, or write authority.
+ */
+export function resolveHistoricalWorkspaceFrameV1({
+  root,
+  argv = process.argv.slice(2),
+  env = process.env,
+  validationReceiptBytes = null,
+  manifestBytes = null,
+} = {}) {
+  if (!root) throw new Error('CURRENT_WORKSPACE_FRAME_ROOT_REQUIRED');
+  const frame = resolveSelectedWorkspaceFrameV1({ root, argv, env });
+  const admission = readJson(path.resolve(root, 'docs/reports/workspace-revision-tournament-admission-v1.json'));
+  const bytesOf = (value) => (Buffer.isBuffer(value) ? value : typeof value === 'string' ? Buffer.from(value, 'utf8') : null);
+  const receiptBytes = bytesOf(validationReceiptBytes);
+  const exactManifestBytes = bytesOf(manifestBytes);
+  const validationReceiptSha256 = receiptBytes
+    ? `sha256:${createHash('sha256').update(receiptBytes).digest('hex')}` : null;
+  const manifestSha256 = exactManifestBytes
+    ? `sha256:${createHash('sha256').update(exactManifestBytes).digest('hex')}` : null;
+  let validationReceipt = null;
+  let manifest = null;
+  try { if (receiptBytes) validationReceipt = JSON.parse(receiptBytes.toString('utf8')); } catch {}
+  try { if (exactManifestBytes) manifest = JSON.parse(exactManifestBytes.toString('utf8')); } catch {}
+  const state = classifyWorkspaceFrameStateV1({
+    frame,
+    validationReceipt,
+    validationReceiptSha256,
+    admission,
+  });
+  const blockers = [];
+  if (frame.status !== 'CURRENT_WORKSPACE_FRAME_SELECTED') blockers.push(...frame.blockers);
+  if (frame.selectedAdmissionMode !== 'PRIOR_IMMUTABLE_SNAPSHOT'
+      || admission?.admissionMode !== 'PRIOR_IMMUTABLE_SNAPSHOT'
+      || admission?.currentAtAdmission !== false) {
+    blockers.push('PRIOR_IMMUTABLE_ADMISSION_REQUIRED');
+  }
+  if (admission?.authority !== true
+      || admission?.workspaceRevision !== frame.selectedWorkspaceRevision
+      || admission?.snapshotRevision !== frame.selectedSnapshotRevision) {
+    blockers.push('HISTORICAL_ADMISSION_IDENTITY_MISMATCH');
+  }
+  if (!/^sha256:[0-9a-f]{64}$/i.test(String(manifestSha256 ?? ''))
+      || manifestSha256 !== admission?.manifestSha256) {
+    blockers.push('HISTORICAL_MANIFEST_DIGEST_MISMATCH');
+  }
+  if (manifest?.snapshotRevision !== frame.selectedSnapshotRevision) blockers.push('HISTORICAL_MANIFEST_IDENTITY_MISMATCH');
+  if (!/^sha256:[0-9a-f]{64}$/i.test(String(validationReceiptSha256 ?? ''))
+      || validationReceiptSha256 !== admission?.validationReceiptSha256) {
+    blockers.push('HISTORICAL_READBACK_DIGEST_MISMATCH');
+  }
+  const purpose = requireWorkspaceFrameForPurposeV1(state, 'HISTORICAL_EXACT_SNAPSHOT');
+  blockers.push(...purpose.blockers);
+  return {
+    schema: 'atlas.historical-workspace-frame.v1',
+    status: blockers.length === 0 ? 'HISTORICAL_EXACT_SNAPSHOT_SELECTED' : 'HISTORICAL_EXACT_SNAPSHOT_BLOCKED',
+    frame,
+    state,
+    blockers: [...new Set(blockers)],
+    purpose: 'HISTORICAL_EXACT_SNAPSHOT',
+    canonicalAuthority: false,
+    promotionEligible: false,
+    writesPerformed: false,
+  };
+}
+
 /**
  * CURRENT-WORKSPACE-FRAME-AUTHORITY-SEMANTICS-01.
  *
@@ -200,6 +280,39 @@ export function computeWorkspaceFrameAuthorityV1(frame, { currentAtEvaluation = 
  */
 export const WORKSPACE_FRAME_STATE_REVISION = 'atlas.workspace-frame-state.v1';
 export const WORKSPACE_FRAME_PURPOSES = Object.freeze(['CURRENT_WORKSPACE', 'HISTORICAL_EXACT_SNAPSHOT', 'READ_ONLY_COMPARISON']);
+
+/** Build additive admission fields; unknown/legacy mode stays explicit null and prior mode is bounded. */
+export function buildWorkspaceAdmissionModeFieldsV1({
+  admissionMode = null,
+  supersededByWorkspaceRevision = null,
+  manifestSha256 = null,
+  validationReceiptSha256 = null,
+} = {}) {
+  const validDigest = (value) => /^sha256:[0-9a-f]{64}$/i.test(String(value ?? ''));
+  if (admissionMode !== null && !['CURRENT_WORKSPACE', 'PRIOR_IMMUTABLE_SNAPSHOT'].includes(admissionMode)) {
+    return { valid: false, blocker: 'ADMISSION_MODE_UNKNOWN', fields: null };
+  }
+  if (admissionMode === 'PRIOR_IMMUTABLE_SNAPSHOT'
+      && (!validDigest(supersededByWorkspaceRevision)
+        || !validDigest(manifestSha256)
+        || !validDigest(validationReceiptSha256))) {
+    return { valid: false, blocker: 'PRIOR_IMMUTABLE_ADMISSION_REQUIRES_SUPERSEDING_REVISION_AND_BOUND_DIGESTS', fields: null };
+  }
+  if (admissionMode === 'CURRENT_WORKSPACE' && supersededByWorkspaceRevision !== null) {
+    return { valid: false, blocker: 'CURRENT_WORKSPACE_ADMISSION_CANNOT_NAME_SUPERSEDING_REVISION', fields: null };
+  }
+  return {
+    valid: true,
+    blocker: null,
+    fields: {
+      admissionMode,
+      currentAtAdmission: admissionMode === 'CURRENT_WORKSPACE' ? true : admissionMode === 'PRIOR_IMMUTABLE_SNAPSHOT' ? false : null,
+      supersededByWorkspaceRevision: admissionMode === 'PRIOR_IMMUTABLE_SNAPSHOT' ? supersededByWorkspaceRevision : null,
+      manifestSha256,
+      validationReceiptSha256,
+    },
+  };
+}
 
 export function classifyWorkspaceFrameStateV1({
   frame,

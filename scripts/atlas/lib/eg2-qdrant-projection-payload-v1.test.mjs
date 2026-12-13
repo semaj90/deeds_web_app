@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildEg2QdrantProjectionPayloadV1,
   matchesEg2QdrantProjectionPayloadReadbackV1,
+  isEg2ProjectionServingQualifiedV1,
 } from './eg2-qdrant-projection-payload-v1.mjs';
 
 const digest = (char) => char.repeat(64);
@@ -53,6 +54,50 @@ test('preserves missing revision and hash-scope metadata as unavailable', () => 
   assert.equal(payload.content_hash_scope, null);
   assert.equal(payload.content_hash_algorithm, null);
   assert.equal(payload.source_currentness, 'UNRESOLVED');
+});
+
+test('preserves unknown truncation instead of manufacturing an untruncated input', () => {
+  for (const input_truncated of [null, undefined, 'false', 0]) {
+    const payload = buildEg2QdrantProjectionPayloadV1(row({ input_truncated }), contract);
+    assert.equal(payload.input_truncated, null);
+  }
+  assert.equal(buildEg2QdrantProjectionPayloadV1(row({ input_truncated: true }), contract).input_truncated, true);
+  assert.equal(buildEg2QdrantProjectionPayloadV1(row({ input_truncated: false }), contract).input_truncated, false);
+});
+
+test('serving qualification refuses unknown and truncated inputs', () => {
+  const fields = ['workspace_id', 'workspace_revision', 'representation_id', 'representation_revision',
+    'embedding_revision', 'embedding_schema', 'embedding_model', 'chunk_id', 'candidate_id', 'packet_key',
+    'source_ref', 'source_revision', 'source_path', 'file_path', 'content_hash', 'chunk_hash', 'input_sha256'];
+  const payload = { ...Object.fromEntries(fields.map((field) => [field, 'fixture'])),
+    workspace_id: '3ca2dcc1-9ff5-4a7f-8a1c-9b329d90e5ab',
+    workspace_revision: `sha256:${'b'.repeat(64)}`,
+    representation_id: 'semantic_768_eg2_trt_rtx_v1',
+    representation_revision: `sha256:${'e'.repeat(64)}`,
+    embedding_revision: `eg2-trt-epcontext@sha256:${'f'.repeat(64)}`,
+    embedding_schema: 'eg2-mrl-v1',
+    embedding_model: 'google/embeddinggemma-2',
+    source_revision: `sha256:${'a'.repeat(64)}`,
+    source_path: 'src/example.ts',
+    file_path: 'src/example.ts',
+    content_hash: 'c'.repeat(64),
+    chunk_hash: 'c'.repeat(64),
+    input_sha256: 'd'.repeat(64),
+    embedding_dimension: 768,
+    is_current: true, is_superseded: false, input_truncated: false };
+  assert.equal(isEg2ProjectionServingQualifiedV1(payload), true);
+  for (const input_truncated of [null, undefined, true, 'false']) {
+    assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, input_truncated }), false);
+  }
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, source_revision: '' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, representation_id: 'embeddinggemma_300m_768_native_v1' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, embedding_model: 'embeddinggemma:latest' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, embedding_dimension: 512 }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, source_revision: 'old-revision' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, embedding_revision: 'eg2-model-revision-v1' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, input_sha256: 'not-a-digest' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, chunk_hash: 'f'.repeat(64) }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, file_path: 'src/other.ts' }), false);
 });
 
 test('carries packet and candidate identity only for an exact unique bound lineage', () => {

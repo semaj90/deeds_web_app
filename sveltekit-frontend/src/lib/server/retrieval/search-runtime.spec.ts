@@ -1665,4 +1665,58 @@ describe('Function Registry final Top-K proof identity', () => {
       allowedSourceRefCount: 1,
     });
   });
+
+  it('forwards row-aligned xgboost scoreRows when projection manifest and source values are admitted, and stays null otherwise', async () => {
+    const { XGBOOST_SIDECAR_FEATURES } = await import('../atlas/classification/xgboost-sidecar-feature-admission-v1.js');
+    const { buildXgboostSidecarFeatureProjectionV1 } = await import('../atlas/classification/xgboost-sidecar-feature-projection-v1.js');
+
+    const manifest = buildXgboostSidecarFeatureProjectionV1({
+      projectionRevision: 'proj.syn01.v1',
+      sourceFeatureRevision: 'feat.syn01.v1',
+      mappings: XGBOOST_SIDECAR_FEATURES.map((name) => ({
+        targetName: name,
+        sourceName: `src_${name}`,
+        derivationRevision: 'deriv.syn01.v1',
+        evidenceRefs: ['test:syn01'],
+      })),
+    });
+
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({
+      candidates: [{ id: 'c1', packetKey: 'p1', sourceRef: 'src/a.ts', sourceType: 'code', score: 0.9, scoreSource: 'postgres_trigram', payload: {} }],
+      laneReceipts: [],
+    });
+    mockHydrateCandidatesWithProof.mockResolvedValue({
+      envelopes: [{ chunk_id: 'c1', packet_key: 'p1', source_ref: 'src/a.ts', created_at: new Date() }],
+      proof: {
+        canonicalJoinedCount: 1, canonicalJoinMissingCount: 0, workspaceRejectedCount: 0,
+        workspaceRevisionRejectedCount: 0, sourceRevisionRejectedCount: 0,
+        representationRejectedCount: 0, representationRevisionRejectedCount: 0,
+        graphScoreAttachedCount: 0, graphScoreMissingCount: 1,
+        summaryResolvedCount: 1, summaryStaleRejectedCount: 0,
+        validationReasons: {}, candidateResolutions: [],
+      },
+    });
+    mockRerankCanonicalFeatureEnvelopes.mockImplementation(async (_q: unknown, envs: any[]) => ({
+      results: envs,
+      provenance: { modelVersion: 'test-reranker', cacheStatus: 'miss' },
+    }));
+
+    const runtime = createSearchRuntime({ userId: 'user-1', readOnly: true });
+    const sourceValues = Object.fromEntries(XGBOOST_SIDECAR_FEATURES.map((name, i) => [`src_${name}`, (i + 1) * 0.05]));
+
+    await runtime.search({
+      text: 'syn01 scoreRows wired',
+      topK: 1,
+      xgboostProjectionManifest: manifest,
+      xgboostCandidateSourceValues: { p1: sourceValues },
+    });
+
+    const callWithManifest = mockRerankCanonicalFeatureEnvelopes.mock.calls.at(-1)?.[2];
+    expect(Array.isArray(callWithManifest?.scoreRows)).toBe(true);
+    expect(callWithManifest?.scoreRows).toHaveLength(1);
+
+    await runtime.search({ text: 'syn01 scoreRows omitted', topK: 1 });
+    const callWithoutManifest = mockRerankCanonicalFeatureEnvelopes.mock.calls.at(-1)?.[2];
+    expect(callWithoutManifest?.scoreRows).toBeNull();
+  });
 });

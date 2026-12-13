@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { observationFeatureChecksum } from '../../../packages/parent-atlas/src/core/observation-feature-compiler.ts';
 import { compileLiveAstObservationProposalV1 } from './compile-live-ast-proposal-v1.mts';
+import { materializeCandidateOrdinalMap } from '../../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const registryProposal = JSON.parse(readFileSync(path.join(ROOT, 'docs/.okf/registries/orf-ast-feature-registry-proposal-v1.json'), 'utf8'));
@@ -48,6 +49,35 @@ function fixture() {
   };
   return { ...payload, checksum: createHash('sha256').update(JSON.stringify(payload), 'utf8').digest('hex') };
 }
+
+test('joins the exact symbol to nonzero frozen ordinal and rejects stale inputs', () => {
+  const { checksum: _, ...payload } = fixture();
+  const b = payload.exactBinding;
+  const sourceBytes = Buffer.from('function x()');
+  b.spanChecksum = b.astObservation.matched_text_hash = createHash('sha256').update(sourceBytes).digest('hex');
+  b.sourceRevision = b.sourceBytesChecksum = b.astObservation.source_revision = 'sha256:' + b.spanChecksum;
+  const proof = { ...payload, checksum: createHash('sha256').update(JSON.stringify(payload)).digest('hex') };
+  const pins = (symbolVersionId: string) => {
+    const candidate = { canonicalId: 'b', packetKey: b.packetKey, sourceRef: b.sourceRef,
+      sourceRevision: b.sourceRevision, workspaceRevision: b.workspaceRevision, symbolVersionId,
+      treeNodeId: null, graphRevision: null, semanticRevision: null, degradedIdentity: false };
+    const ordinalMap = materializeCandidateOrdinalMap({
+      candidates: [candidate, { ...candidate, canonicalId: 'a', packetKey: 'packet:other', symbolVersionId: null }],
+      workspaceRevision: b.workspaceRevision, candidateSnapshotRevision: 'snapshot:1', producerRevision: 'producer:1',
+    });
+    return { ordinalMap, expectedOrdinalMapChecksum: ordinalMap.ordinalMapChecksum,
+      expectedWorkspaceRevision: b.workspaceRevision, expectedCandidateSnapshotRevision: 'snapshot:1' };
+  };
+  const mapPins = pins(b.symbolVersionId);
+  const compile = (options = { sourceBytes, mapPins }) =>
+    compileLiveAstObservationProposalV1(proof, undefined, registryProposal, options);
+  assert.equal(compile().mapIdentity?.candidateOrdinal, 1);
+  assert.equal(compile().compiledFeatureRowProposal.row_ordinal, 1);
+  assert.equal(compile().runtimeEligible, false);
+  assert.throws(() => compile({ sourceBytes, mapPins: pins('wrong') }), /AST_CANDIDATE_BINDING/);
+  assert.throws(() => compile({ sourceBytes: Buffer.from('different'), mapPins }), /SOURCE_READBACK/);
+  assert.throws(() => compile({ sourceBytes, mapPins: { ...mapPins, expectedOrdinalMapChecksum: 'wrong' } }), /CHECKSUM_PIN/);
+});
 
 test('compiles a receipt-shaped AST observation without granting runtime eligibility', () => {
   const result = compileLiveAstObservationProposalV1(fixture(), undefined, registryProposal);

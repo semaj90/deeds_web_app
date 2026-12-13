@@ -1073,7 +1073,8 @@ try {
 							   AND codebase_chunk_eg2_embeddings.relative_path = EXCLUDED.relative_path
 							   AND codebase_chunk_eg2_embeddings.content_hash = EXCLUDED.content_hash
 							   AND codebase_chunk_eg2_embeddings.input_sha256 = EXCLUDED.input_sha256
-							   AND codebase_chunk_eg2_embeddings.input_truncated = EXCLUDED.input_truncated`,
+							   AND codebase_chunk_eg2_embeddings.input_truncated = EXCLUDED.input_truncated
+							   AND halfvec_send(codebase_chunk_eg2_embeddings.embedding) = halfvec_send(EXCLUDED.embedding)`,
 							[item.entry.id, current.relative_path, current.domain, current.content_hash,
 							 representationId, modelRevision, literal, item.inputSha256, item.expectedTruncated],
 						);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+	graphifyMembershipRowsForContentReconciliationV1,
 	planWorkspaceSourceBindingsV1,
 	validateWorkspaceSourceRefScopeV1,
 	verifyWorkspaceSourceBindingReadbackV1,
@@ -28,6 +29,32 @@ const base = (overrides = {}) => ({
 	workspaceRevision,
 	producerRevision: 'workspace-source-binding-test.v1',
 	...overrides,
+});
+
+test('content reconciliation accepts only exact root membership from a canonical terminal execution', () => {
+	const execution = {
+		execution_id: '11111111-1111-4111-8111-111111111111',
+		workspace_id: 'workspace-1',
+		workspace_revision: workspaceRevision,
+		canonical_authority: true,
+		status: 'COMPLETED',
+	};
+	const rows = [{
+		repository_id: 'repo:root',
+		workspace_revision: workspaceRevision,
+		source_ref: 'src/a.ts',
+		code_source_revision: sourceRevision,
+		content_hash: sourceRevision.slice(7),
+		byte_length: 12,
+	}];
+	assert.deepEqual(graphifyMembershipRowsForContentReconciliationV1({ execution, rows, expectedWorkspaceId: 'workspace-1' }), [
+		{ source_ref: 'src/a.ts', content_hash: sourceRevision.slice(7), byte_length: 12 },
+	]);
+	assert.throws(() => graphifyMembershipRowsForContentReconciliationV1({ execution: { ...execution, canonical_authority: false }, rows }), /NOT_CANONICAL_OR_TERMINAL/);
+	assert.throws(() => graphifyMembershipRowsForContentReconciliationV1({ execution: { ...execution, status: 'RUNNING' }, rows }), /NOT_CANONICAL_OR_TERMINAL/);
+	assert.throws(() => graphifyMembershipRowsForContentReconciliationV1({ execution, rows, expectedWorkspaceId: 'workspace-2' }), /WORKSPACE_ID_MISMATCH/);
+	assert.throws(() => graphifyMembershipRowsForContentReconciliationV1({ execution, rows: [{ ...rows[0], workspace_revision: `sha256:${'f'.repeat(64)}` }] }), /ROW_INVALID/);
+	assert.throws(() => graphifyMembershipRowsForContentReconciliationV1({ execution, rows: [{ ...rows[0], repository_id: 'repo:submodule' }] }), /ROW_INVALID/);
 });
 
 test('plans only exact matches and preserves the source manifest ordinal', () => {

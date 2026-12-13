@@ -10,10 +10,9 @@
  * openspec/changes/parent-atlas-retrieval-lineage-dag-convergence/tasks.md (Gate 1).
  *
  * Writes only its JSON report artifact; it does not write canonical stores. Does not rerun the cohort lineage audit itself (that script talks to
- * Postgres); this script reads its most recent persisted receipt
- * (docs/reports/current-source-cohort-lineage-v1.json) and the workspace-frame selector inputs,
- * and classifies. Re-run `node scripts/atlas/audit-current-source-cohort-lineage-v1.mjs` first
- * if a fresher cohort lineage reading is needed.
+ * Postgres); this script reads the persisted source-cohort lineage receipt and workspace-frame
+ * selector inputs, then classifies. The optional --cohort-lineage=<path> supports a scratch
+ * receipt under .tmp/review without replacing the tracked report.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +36,16 @@ const readJson = (filePath) => {
 };
 
 const frame = resolveCurrentWorkspaceFrameV1({ root });
-const cohortLineage = readJson(reportPath('current-source-cohort-lineage-v1.json'));
+const cohortArg = process.argv.slice(2).find((arg) => arg.startsWith('--cohort-lineage='))?.slice('--cohort-lineage='.length);
+const cohortLineagePath = path.resolve(root, cohortArg ?? 'docs/reports/current-source-cohort-lineage-v1.json');
+if (cohortArg) {
+  const reviewRoot = path.resolve(root, '.tmp', 'review');
+  const relative = path.relative(reviewRoot, cohortLineagePath);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative) || !cohortLineagePath.toLowerCase().endsWith('.json')) {
+    throw new Error('COHORT_LINEAGE_MUST_BE_JSON_UNDER_TMP_REVIEW');
+  }
+}
+const cohortLineage = readJson(cohortLineagePath);
 const sourceOwner = readJson(reportPath('current-source-owner-reconciliation-v1.json'));
 
 function classify(frame, cohortLineage) {

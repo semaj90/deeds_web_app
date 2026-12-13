@@ -14,6 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildEg2QdrantProjectionPayloadV1,
+  isEg2ProjectionServingQualifiedV1,
   matchesEg2QdrantProjectionPayloadReadbackV1,
 } from './lib/eg2-qdrant-projection-payload-v1.mjs';
 
@@ -215,30 +216,7 @@ let pgBindingUpdated = false;
 
 const skipSnapshot = process.argv.includes('--skip-snapshot');
 if (apply && points.length > 0) {
-  const requiredServingFields = [
-    'workspace_id',
-    'workspace_revision',
-    'representation_id',
-    'representation_revision',
-    'embedding_revision',
-    'embedding_schema',
-    'embedding_model',
-    'chunk_id',
-    'candidate_id',
-    'packet_key',
-    'source_ref',
-    'source_revision',
-    'source_path',
-    'file_path',
-    'content_hash',
-    'chunk_hash',
-    'input_sha256',
-  ];
-  const nonServingQualified = points.filter(({ payload }) =>
-    payload.is_current !== true || payload.is_superseded !== false ||
-    typeof payload.input_truncated !== 'boolean' ||
-    requiredServingFields.some((field) => typeof payload[field] !== 'string' || payload[field].trim() === '')
-  );
+  const nonServingQualified = points.filter(({ payload }) => !isEg2ProjectionServingQualifiedV1(payload));
   if (nonServingQualified.length > 0) {
     throw new Error(
       `EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${nonServingQualified.length}/${points.length}:` +

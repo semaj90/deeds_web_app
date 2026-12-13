@@ -10,9 +10,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	qdrantclient "github.com/qdrant/go-client/qdrant"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestCanonicalFP32QueryErrorDistinguishesMissingColumn(t *testing.T) {
+	missing := &pgconn.PgError{Code: "42703", Message: "column e.embedding_fp32 does not exist"}
+	if got := canonicalFP32QueryError(missing).Error(); !strings.Contains(got, "EG2_CANONICAL_FP32_COLUMN_UNAVAILABLE") {
+		t.Fatal(got)
+	}
+	other := &pgconn.PgError{Code: "42703", Message: "column other does not exist"}
+	if got := canonicalFP32QueryError(other).Error(); !strings.Contains(got, "EG2_CANONICAL_FP32_RESCORING_UNAVAILABLE") {
+		t.Fatal(got)
+	}
+}
 
 func makeSample768() []float32 {
 	v := make([]float32, 768)
@@ -60,6 +72,11 @@ func TestMRLPrefixValidationAndNorm(t *testing.T) {
 	bad[10] = float32(math.NaN())
 	if _, err := MRLPrefix(bad, 256); err == nil {
 		t.Fatalf("expected error for NaN input")
+	}
+	bad = makeSample768()
+	bad[700] = float32(math.Inf(1))
+	if _, err := MRLPrefix(bad, 128); err == nil {
+		t.Fatal("expected error for non-finite parent value outside projected prefix")
 	}
 }
 
@@ -156,6 +173,14 @@ func TestBuildEG2MRLPointStructAndPayloadIndexes(t *testing.T) {
 	if vecs["eg2_256"] == nil || vecs["eg2_768"] == nil || vecs["bm25_code"] == nil {
 		t.Fatalf("expected eg2_256, eg2_768, and bm25_code vectors")
 	}
+	if got := pt.GetPayload()["embedding_model"].GetStringValue(); got != "google/embeddinggemma-2" {
+		t.Fatalf("projection model id = %q, want canonical EG2 id", got)
+	}
+	legacyAlias := input
+	legacyAlias.EmbeddingModel = "embeddinggemma-2"
+	if _, err := BuildEG2MRLPointStruct(legacyAlias); err == nil {
+		t.Fatal("the noncanonical EG2 model alias must be rejected")
+	}
 	chunk := qdrantPointsToChunks([]*qdrantclient.ScoredPoint{{Id: pt.Id, Payload: pt.Payload}}, true)[0]
 	if chunk.CandidateID != "canon-123" || chunk.SourceRef != "source-123" ||
 		chunk.ContentHash != "sha256:chunk" || chunk.Kind != "function" ||
@@ -187,6 +212,11 @@ func TestBuildEG2MRLPointStructAndPayloadIndexes(t *testing.T) {
 	delete(bad.Payload, "input_truncated")
 	if _, err := readEG2MRLProjectedIdentity(bad, scope); err == nil {
 		t.Fatal("a missing truncation receipt must fail")
+	}
+	bad = proto.CloneOf(point)
+	bad.Payload["embedding_model"] = qdrantclient.NewValueString("embeddinggemma-2")
+	if _, err := readEG2MRLProjectedIdentity(bad, scope); err == nil {
+		t.Fatal("a noncanonical model alias must fail")
 	}
 	scope.EmbeddingRevision = "otro"
 	if _, err := readEG2MRLProjectedIdentity(point, scope); err == nil {
@@ -227,6 +257,7 @@ func TestApplyCanonicalFP32ScoresRequiresMatchingLineageAndSorts(t *testing.T) {
 
 	for name, mutate := range map[string]func([]qdrantChunk, map[string]canonicalFP32Score){
 		"missing canonical row": func(_ []qdrantChunk, rows map[string]canonicalFP32Score) { delete(rows, "point-a") },
+		"missing final row": func(_ []qdrantChunk, rows map[string]canonicalFP32Score) { delete(rows, "point-b") },
 		"model mismatch": func(_ []qdrantChunk, rows map[string]canonicalFP32Score) {
 			row := rows["point-a"]
 			row.ModelRevision = "other"
@@ -253,6 +284,11 @@ func TestApplyCanonicalFP32ScoresRequiresMatchingLineageAndSorts(t *testing.T) {
 				"point-b": {ModelRevision: "eg2-r1", InputSHA256: digestB, Score: .9},
 			}
 			mutate(candidates, rows)
+			defer func() {
+				if candidates[0].Score != 0 || candidates[1].Score != 0 {
+					t.Fatal("failed batch must not publish partial scores")
+				}
+			}()
 			if err := applyCanonicalFP32Scores(candidates, rows); err == nil {
 				t.Fatal("unqualified canonical rescore must fail closed")
 			}
@@ -345,6 +381,9 @@ func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
 		Score: 0.7,
 		Payload: qdrantclient.NewValueMap(map[string]any{
 			"representation_id":   eg2MRL512RepresentationID,
+			"model_revision":      "eg2-r1",
+			"input_sha256":        strings.Repeat("d", 64),
+			"source_revision":     "sha256:" + strings.Repeat("b", 64),
 			"source_ref":          "src/example.ts",
 			"content_hash":        strings.Repeat("b", 64),
 			"workspace_id":        params.WorkspaceID,
@@ -371,6 +410,9 @@ func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
 		Score: 0.91,
 		Payload: qdrantclient.NewValueMap(map[string]any{
 			"representation_id":   eg2Semantic768RepresentationID,
+			"model_revision":      "eg2-r1",
+			"input_sha256":        strings.Repeat("d", 64),
+			"source_revision":     "sha256:" + strings.Repeat("b", 64),
 			"source_ref":          "src/example.ts",
 			"content_hash":        strings.Repeat("b", 64),
 			"workspace_id":        params.WorkspaceID,
@@ -380,6 +422,20 @@ func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
 	}
 	if err := ValidateEG2Turbo8CrosswalkWithProjectionRevision([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision, params.ProjectionRevision); err != nil {
 		t.Fatalf("matching cross-collection identity should pass: %v", err)
+	}
+	for _, key := range []string{"source_revision", "model_revision", "input_sha256"} {
+		original := fullPoint.Payload[key]
+		for _, both := range []bool{false, true} {
+			delete(fullPoint.Payload, key)
+			if both {
+				delete(prefilterPoint.Payload, key)
+			}
+			err := ValidateEG2Turbo8CrosswalkWithProjectionRevision([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision, params.ProjectionRevision)
+			if err == nil {
+				t.Fatalf("missing %s (both=%t) accepted", key, both)
+			}
+		}
+		fullPoint.Payload[key], prefilterPoint.Payload[key] = original, original
 	}
 	fullPoint.Payload["content_hash"] = qdrantclient.NewValueString(strings.Repeat("c", 64))
 	if err := ValidateEG2Turbo8Crosswalk([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision); err == nil || !strings.Contains(err.Error(), "PAYLOAD_MISMATCH") {

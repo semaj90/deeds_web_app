@@ -12,10 +12,24 @@ sys.path.insert(0, str(ROOT))
 from train_latent_autoencoder import (  # noqa: E402
     TARGET_EG2_REPRESENTATION_ID,
     build_input_row_digest_ledger,
+    build_eg2_checkpoint_metadata,
+    classify_ae_fp32_column,
+    classify_ae_database_profile,
 )
 
 
 class TestLatentTrainingInputLineageV1(unittest.TestCase):
+    def test_checkpoint_binds_input_without_claiming_storage_precision(self) -> None:
+        digest = "a" * 64
+        metadata = build_eg2_checkpoint_metadata("architecture-v1", "model-v1", "sha256:" + digest,
+                                                  "sha256:" + digest, digest, digest)
+        self.assertEqual(metadata["representation_id"], TARGET_EG2_REPRESENTATION_ID)
+        self.assertEqual(metadata["training_tensor_dtype"], "float32")
+        self.assertNotIn("input_storage_dtype", metadata)
+        with self.assertRaisesRegex(ValueError, "CHECKPOINT_INPUT_DIGEST_INVALID"):
+            build_eg2_checkpoint_metadata("architecture-v1", "model-v1", "sha256:" + digest,
+                                           "sha256:" + digest, "bad", digest)
+
     def setUp(self) -> None:
         self.ids = ["chunk-a"]
         self.source_refs = ["repo-a/src/a.ts"]
@@ -70,6 +84,30 @@ class TestLatentTrainingInputLineageV1(unittest.TestCase):
     def test_rejects_unqualified_worker_input_digest(self) -> None:
         with self.assertRaisesRegex(ValueError, "INPUT_SHA256_UNQUALIFIED"):
             self.build(input_sha256s=[None])
+
+    def test_fp32_column_readiness_rejects_missing_wrong_type_and_dimensions(self) -> None:
+        self.assertEqual(classify_ae_fp32_column(None)[0], "BLOCKED_CANONICAL_FP32_COLUMN_MISSING")
+        self.assertEqual(classify_ae_fp32_column({"format_type": "halfvec(768)"})[0], "BLOCKED_FP32_COLUMN_WRONG_TYPE")
+        self.assertEqual(classify_ae_fp32_column({"format_type": "vector(512)"})[0], "BLOCKED_FP32_COLUMN_WRONG_DIMENSIONS")
+        self.assertEqual(
+            classify_ae_fp32_column({"format_type": "vector(768)", "generation_expression": "embedding::vector(768)"})[0],
+            "BLOCKED_FP32_DERIVED_FROM_HALFVEC",
+        )
+        self.assertEqual(classify_ae_fp32_column({"format_type": "vector(768)"})[0], "READY_FP32_COLUMN_SHAPE")
+
+    def test_database_profile_is_explicit_and_isolated(self) -> None:
+        self.assertEqual(classify_ae_database_profile("legal_ai_db")[0], "READY_DATABASE_PROFILE")
+        self.assertEqual(classify_ae_database_profile("workstation")[0], "BLOCKED_WRONG_DATABASE_PROFILE")
+
+    def test_ledger_rejects_wrong_dimensions_and_stale_source_revisions(self) -> None:
+        with self.assertRaisesRegex(ValueError, "INPUT_ROW_LEDGER_MATRIX_INVALID"):
+            self.build(embeddings=np.ones((1, 512), dtype=np.float32))
+        with self.assertRaisesRegex(ValueError, "SOURCE_REVISION_UNQUALIFIED"):
+            self.build(source_revisions=["stale"])
+
+    def test_ledger_rejects_null_and_nonfinite_embedding_values(self) -> None:
+        with self.assertRaisesRegex(ValueError, "INPUT_ROW_LEDGER_MATRIX_INVALID"):
+            self.build(embeddings=np.full((1, 768), np.nan, dtype=np.float32))
 
 
 if __name__ == "__main__":

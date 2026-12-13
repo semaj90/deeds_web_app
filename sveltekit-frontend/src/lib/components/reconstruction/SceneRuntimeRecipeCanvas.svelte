@@ -834,7 +834,7 @@
 				const rendererHandle = await browserScene.createRendererV1(canvas, { antialias: false, preferWebGPU: true });
 				renderer = rendererHandle.renderer;
 				rendererBackend = rendererHandle.backend;
-				readRenderMetrics = () => renderer && renderer.info.render.frame > 0 ? {
+				readRenderMetrics = () => renderer && renderer.info.render.frameCalls > 0 ? {
 					calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
 					geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures,
 					geometryBytes: countSceneGeometryBufferBytesV1(runtime!.root), residency: runtime!.getResidencyMetrics()

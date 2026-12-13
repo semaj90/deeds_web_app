@@ -471,6 +471,7 @@ export interface CanonicalRerankOptions {
   policyDecision?: PolicyDecision;
   policyState?: PolicyStateVector;
   executionBudget?: ExecutionBudget;
+  scoreRows?: ReadonlyArray<Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>> | null;
 }
 
 export const DEFAULT_CANONICAL_RERANK_WEIGHTS = {
@@ -920,6 +921,7 @@ async function runFallbackRerank(
     requestId: string;
     crossEncoderErrorMessage?: string;
     shadowReceiptPolicy: 'enabled' | 'disabled';
+    scoreRows?: ReadonlyArray<Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>> | null;
   },
 ): Promise<{ modelVersion: string; ranked: RerankedCandidate[]; fallbackReason: string }> {
   // Compute the baseline (what will actually be served if the learned reranker doesn't take
@@ -953,7 +955,7 @@ async function runFallbackRerank(
     baseline,
     eligibilityReason: classifyEligibilityReason(context.crossEncoderErrorMessage),
     shadowReceiptPolicy: context.shadowReceiptPolicy,
-    scoreRows: null,
+    scoreRows: context.scoreRows ?? null,
   });
   if (learned) {
     // Retain the sidecar's real model identity so reports can distinguish true learned-reranker
@@ -1160,6 +1162,7 @@ export async function rerankCanonicalFeatureEnvelopes(
       requestId: primaryCacheKey,
       crossEncoderErrorMessage: (err as Error)?.message,
       shadowReceiptPolicy: options.shadowReceiptPolicy ?? 'enabled',
+      scoreRows: options.scoreRows ?? null,
     });
     if (fallback.ranked.length > 0) {
       ranked = fallback.ranked;

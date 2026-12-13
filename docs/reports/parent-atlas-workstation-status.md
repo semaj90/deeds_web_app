@@ -1,6 +1,6 @@
 # Parent Atlas Workstation Status
 
-Generated: 2026-08-31T03:35:24.770Z
+Generated: 2026-12-13T08:58:13.177Z
 
 ## Boundary
 
@@ -25,16 +25,17 @@ Legal-app runtime stores are mirrors/caches, not truth.
 | qdrant | semantic lookup mirror |
 | postgres | canonical identity and provenance store |
 | embedding_family | embeddinggemma |
-| canonical_embedding_lane | 512 |
+| canonical_embedding_lane | semantic_768 |
 | main_chunk_lane | 768 |
-| projection_lane | 384 |
+| mrl_projection_lanes | semantic_mrl_512,semantic_mrl_256,semantic_mrl_128 |
+| learned_latent_lanes | latent_256,latent_128,latent_64 |
 | routing_lane | 64 |
 
 ## Status
 
 | Lane | Status |
 |---|---|
-| canonical_spine | NEEDS_REBUILD |
+| canonical_spine | READY |
 | summaries | STARTED |
 | summary_layers | STARTED |
 | mirrors | READY_FOR_MIRROR_REFRESH |
@@ -43,25 +44,25 @@ Legal-app runtime stores are mirrors/caches, not truth.
 
 | Table | Rows |
 |---|---:|
-| atlas_packets | 61660 |
-| atlas_packet_registry | 58324 |
+| atlas_packets | 61718 |
+| atlas_packet_registry | 61718 |
 | atlas_summary_layers | 18437 |
 | atlas_artifacts | 58312 |
-| codebase_chunk_index | 55853 |
-| parent_atlas_documents | 61660 |
+| codebase_chunk_index | 284905 |
+| parent_atlas_documents | 61718 |
 | atlas_feature_envelopes | 58365 |
-| atlas_retrieval_eval_times | 26 |
+| atlas_retrieval_eval_times | 67 |
 | atlas_provenance_tree | missing |
 
 ## Metrics
 
 | Metric | Value |
 |---|---:|
-| packet_summaries | 6886 |
+| packet_summaries | 15807 |
 | summary_layers_populated | 7654 |
 | json_shaped_packet_summaries | 17 |
 | json_shaped_summary_layers | 17 |
-| missing_packet_registry_rows | 3336 |
+| missing_packet_registry_rows | 0 |
 
 ## Next Commands
 

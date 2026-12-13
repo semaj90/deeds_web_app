@@ -26,8 +26,8 @@ import { logAceRun } from '$lib/server/retrieval/ace-retrieval-logger.js';
 import { ColdStorageRetrievalService } from '$lib/server/retrieval/cold-storage-retrieval-service.js';
 import { execFileSync } from 'node:child_process';
 import { engramAdapter } from '$lib/server/memory/local-engram-memory-adapter.js';
-import { computeRRFScore, RRF_LANE_WEIGHTS, RRF_CONSTANT_K, type RRFScoreResult } from '$lib/server/retrieval/compute-rrf-score.js';
-import { partitionHitsByLane } from '$lib/server/retrieval/signal-grouping.js';
+import { computeRRFScoresForAllHits } from '$lib/server/retrieval/compute-rrf-score.js';
+import type { HyperRagSignals } from '$lib/server/retrieval/signal-grouping.js';
 import { computeVectorScore } from '$lib/server/retrieval/vector-scorer.js';
 import { computeGraphScore, blendGraphSignals } from '$lib/server/retrieval/graph-scorer.js';
 import { blendTelemetrySignals } from '$lib/server/retrieval/telemetry-scorer.js';
@@ -73,6 +73,7 @@ export type HyperRagHit = {
     pagerank?: number;
     aceBoost?: number;
     turbovec?: number;
+    topologyRouted?: number;
     topoClass?: string;
     lexicalBoost?: number;
     taskBoost?: number;
@@ -80,6 +81,8 @@ export type HyperRagHit = {
     cluster_alias?: string;
     recencyOrHitRate?: number;
     engramBoost?: number;
+    trustTier?: string;
+    isExternal?: boolean;
   };
   rrfBreakdown?: Array<{
     lane: string;
@@ -103,6 +106,46 @@ export type HyperRagHit = {
   payload?: Record<string, unknown>;
   vector?: number[];
 };
+
+/** Merge observed signal strengths when the same candidate appears in multiple lanes. */
+export function mergeHyperRagSignalsV1(
+  earlier: HyperRagHit['signals'],
+  later: HyperRagHit['signals'],
+): HyperRagHit['signals'] {
+  return {
+    ...earlier,
+    ...later,
+    dense: Math.max(earlier.dense ?? 0, later.dense ?? 0),
+    graphAuthority: Math.max(earlier.graphAuthority ?? 0, later.graphAuthority ?? 0),
+    lexicalBoost: Math.max(earlier.lexicalBoost ?? 0, later.lexicalBoost ?? 0),
+    taskBoost: Math.max(earlier.taskBoost ?? 0, later.taskBoost ?? 0),
+    aceBoost: Math.max(earlier.aceBoost ?? 0, later.aceBoost ?? 0),
+    turbovec: Math.max(earlier.turbovec ?? 0, later.turbovec ?? 0),
+    topologyRouted: Math.max(earlier.topologyRouted ?? 0, later.topologyRouted ?? 0),
+    recencyOrHitRate: Math.max(earlier.recencyOrHitRate ?? 0, later.recencyOrHitRate ?? 0),
+    engramBoost: Math.max(earlier.engramBoost ?? 0, later.engramBoost ?? 0),
+  };
+}
+
+/** Rank the complete, identity-deduplicated HyperRAG candidate set in one pass. */
+export function computeHyperRagRrfScoresV1(
+  hits: ReadonlyArray<Pick<HyperRagHit, 'id' | 'signals'>>,
+) {
+  return computeRRFScoresForAllHits(hits.map(({ id, signals }) => ({
+    id,
+    signals: {
+      dense: signals.dense ?? 0,
+      graphAuthority: signals.graphAuthority ?? 0,
+      lexicalBoost: signals.lexicalBoost ?? 0,
+      taskBoost: signals.taskBoost ?? 0,
+      aceBoost: signals.aceBoost ?? 0,
+      turbovec: signals.turbovec ?? 0,
+      topologyRouted: signals.topologyRouted ?? 0,
+      recencyOrHitRate: signals.recencyOrHitRate ?? 0,
+      engramBoost: signals.engramBoost ?? 0,
+    } satisfies HyperRagSignals,
+  })));
+}
 
 export type HyperRagResult = {
   query: string;
@@ -399,9 +442,6 @@ export class HyperRagFusionService {
     const turbovecSet = new Set(turbovecIds.map(String));
     const authorityMap = new Map(graphAuthority.map((n) => [n.stableKey, n]));
 
-    // Build map of all hits grouped by lane (for RRF signal partitioning)
-    const allHitsInLanes = new Map<string, Array<{ id: string; score: number }>>();
-
     const scoreMap = new Map<string, HyperRagHit>();
 
     for (const pt of allResults) {
@@ -467,7 +507,7 @@ export class HyperRagFusionService {
         { recency: 0.4, confidence: 0.4, hitRate: 0.2 }
       );
 
-      const signals = {
+      let signals: HyperRagHit['signals'] = {
         dense: vectorScore,
         graphAuthority: graphScore,
         clusterMatch: hasClusterMatch ? 0.1 : 0,
@@ -508,16 +548,11 @@ export class HyperRagFusionService {
         }
       }
 
-      // Populate lane map for RRF signal partitioning
-      const lane = pt.lane ?? 'semantic';
-      if (!allHitsInLanes.has(lane)) {
-        allHitsInLanes.set(lane, []);
-      }
-      allHitsInLanes.get(lane)!.push({ id, score: signals.dense ?? 0 });
+      if (existing) signals = mergeHyperRagSignalsV1(existing.signals, signals);
 
-      // RRF Scoring: compute consensus-amplified score via reciprocal rank fusion
-      const rrfResult = computeRRFScore(id, signals, allHitsInLanes);
-      let finalScore = rrfResult.score;
+      // RRF is applied after every candidate's signals are known so lane ranks
+      // are complete and independent of retrieval iteration order.
+      let finalScore = 0;
 
       // A/B comparison mode (optional)
       if (compareScoring) {
@@ -597,7 +632,7 @@ export class HyperRagFusionService {
           signals.aceBoost * 0.1 +
           (pt.lane === 'kag' ? 0.05 : 0)
         ) : undefined,
-        rrfBreakdown: rrfResult.rrfBreakdown,
+        rrfBreakdown: [],
         signals,
         manifold4,
         manifold4Meta,
@@ -605,6 +640,14 @@ export class HyperRagFusionService {
         payload,
         vector: pt.vector,
       });
+    }
+
+    const rrfScores = computeHyperRagRrfScoresV1([...scoreMap.values()]);
+    for (const hit of scoreMap.values()) {
+      const rrf = rrfScores.get(hit.id);
+      if (!rrf) continue;
+      hit.score += rrf.score;
+      hit.rrfBreakdown = rrf.rrfBreakdown;
     }
 
     // 4. Sort and Trim

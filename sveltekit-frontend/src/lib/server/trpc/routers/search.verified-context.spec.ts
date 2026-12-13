@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { searchRouter } from './search.js';
+import { buildAceContextPacketV1 } from '../../atlas/agentic/hermes-adaptive-pipeline-v1.js';
 
 describe('search.verifiedContext', () => {
   it('uses the authenticated tRPC actor and server request ID, not caller identity', async () => {
@@ -33,6 +34,10 @@ describe('search.verifiedContext', () => {
       contextManifestChecksum: 'b'.repeat(64),
       promptPlanChecksum: 'c'.repeat(64),
       promptPlan: {},
+      aceContextPacket: buildAceContextPacketV1({
+        runId: 'server-request-rec', sourceRef: 'src/fixture.ts', conceptId: 'fixture',
+        confidenceScore: 0, rawEvidence: 'Fixture citation',
+      }),
       receipt: { requestId: (request as { requestId: string }).requestId },
       canonicalAuthority: false as const,
       writesPerformed: false as const,

@@ -13,6 +13,12 @@ import type { CurrentCandidateFeatureAdmissionV1 } from '../features/candidate-f
 import type { RetrievalCacheIdentityV1 } from '$lib/server/ace/cache-keys.js';
 
 export interface AceContextManifestAdmissionInputV1 {
+  promptBinding?: {
+    taskBinding: z.infer<typeof ContextManifestV2Schema>['identityInput']['taskBinding'];
+    query: string;
+    modelRevision: string;
+    promptTemplateRevision: string;
+  };
   snapshot: CandidateFeatureSnapshotV1;
   requestId: string;
   /** Optional ordinal-bound source identities supplied by the verified ACE V3 bridge. */
@@ -214,7 +220,7 @@ export function buildAceContextManifestAdmissionV1(
     requestId: input.requestId,
     snapshotId: snapshot.candidateSnapshotRevision,
     graphRevision: input.graphRevision,
-    query: `candidate-snapshot:${snapshot.candidateSnapshotRevision}`,
+    query: input.promptBinding?.query ?? `candidate-snapshot:${snapshot.candidateSnapshotRevision}`,
     candidateBucket: chooseCandidateBucket(rows.length),
     candidateCount: rows.length,
     tokenBudget: input.tokenBudget,
@@ -224,13 +230,14 @@ export function buildAceContextManifestAdmissionV1(
   };
   const manifest = buildContextManifestV2(v1, {
     selectedOrdinalSetChecksum,
+    ...(input.promptBinding?.taskBinding ? { taskBinding: input.promptBinding.taskBinding } : {}),
     evidenceRevisions: {
       sourceRevision: sourceRevisionSetChecksum,
       representationRevision: input.representationRevision,
       featureRevision: snapshot.featureRevision,
       ontologyRevision: input.ontologyRevision ?? null,
-      modelRevision: input.modelRevision ?? null,
-      promptTemplateRevision: input.promptTemplateRevision ?? null,
+      modelRevision: input.promptBinding?.modelRevision ?? input.modelRevision ?? null,
+      promptTemplateRevision: input.promptBinding?.promptTemplateRevision ?? input.promptTemplateRevision ?? null,
     },
     ...(sourceRevisionBindings ? {
       sourceRevisionBindings,

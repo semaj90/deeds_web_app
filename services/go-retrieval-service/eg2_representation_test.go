@@ -9,7 +9,81 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	pb "github.com/deeds-web-app/services/go-retrieval-service/proto/retrieval"
+	sharedpb "github.com/deeds-web-app/services/go-retrieval-service/proto/shared"
 )
+
+func TestGRPCSearchCodebaseSourceScopeFailsClosed(t *testing.T) {
+	s := &retrievalServer{cfg: config{}}
+	rev := "sha256:" + strings.Repeat("a", 64)
+	wsRev := "sha256:" + strings.Repeat("c", 64)
+	// Source refs without workspace identity are refused before any search.
+	_, err := s.SearchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "needle", SourceRefs: []string{"src/a.ts"}})
+	if err == nil || !strings.Contains(err.Error(), "GO_RETRIEVAL_SOURCE_SCOPE_INVALID") {
+		t.Fatalf("source scope without workspace must be refused, got %v", err)
+	}
+	// An incomplete per-source revision map is refused.
+	_, err = s.SearchCodebase(context.Background(), &pb.CodebaseSearchRequest{
+		Query:              "needle",
+		SourceRefs:         []string{"src/a.ts", "src/b.ts"},
+		SourceRevisionByRef: map[string]string{"src/a.ts": rev},
+		AtlasContext:       &sharedpb.AtlasRequestContextV2{WorkspaceId: "workspace", WorkspaceRevision: wsRev},
+	})
+	if err == nil || !strings.Contains(err.Error(), "GO_RETRIEVAL_SOURCE_SCOPE_INVALID") {
+		t.Fatalf("incomplete revision map must be refused, got %v", err)
+	}
+}
+
+func TestCodebaseSourceScopeFiltersAcceptExactScope(t *testing.T) {
+	rev := "sha256:" + strings.Repeat("a", 64)
+	wsRev := "sha256:" + strings.Repeat("c", 64)
+	filters, ok := codebaseSourceScopeFilters([]string{"src/a.ts"}, map[string]string{"src/a.ts": rev}, "workspace", wsRev, "")
+	if !ok || len(filters) != 3 {
+		t.Fatalf("exact one-source scope must yield three narrowing filters, got ok=%v n=%d", ok, len(filters))
+	}
+	if _, ok := codebaseSourceScopeFilters([]string{"src/a.ts"}, nil, "", wsRev, rev); ok {
+		t.Fatalf("empty workspace id must be refused")
+	}
+}
+
+func TestGRPCSearchCodebaseProjectionBindingParity(t *testing.T) {
+	const eg2 = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
+	const missing = "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING"
+	s := &retrievalServer{cfg: config{DataEnvironment: "workstation", EmbeddingRepresentation: eg2}}
+	req := &pb.CodebaseSearchRequest{Query: "needle", RepresentationId: eg2}
+
+	// Unbound projection is refused with the typed failure (same as HTTP).
+	if _, failure := s.searchCodebase(context.Background(), req, nil, ""); failure != missing {
+		t.Fatalf("unbound gRPC projection must yield %s, got %q", missing, failure)
+	}
+
+	// A projection revision set on the request must clear the binding gate.
+	// Downstream execution needs live clients, so a panic here is tolerated: the
+	// gate itself is what this test asserts.
+	bound := &pb.CodebaseSearchRequest{Query: "needle", RepresentationId: eg2, ProjectionRevision: "sha256:" + strings.Repeat("d", 64)}
+	failure := ""
+	func() {
+		defer func() { _ = recover() }()
+		_, failure = s.searchCodebase(context.Background(), bound, nil, bound.GetProjectionRevision())
+	}()
+	if failure == missing {
+		t.Fatalf("gRPC projection revision was not passed through; still %s", missing)
+	}
+}
+
+func TestGRPCSearchCodebaseUnaryReturnsResponseWithoutDroppingReceipt(t *testing.T) {
+	const eg2 = "embeddinggemma2-trt-rtx-code-retrieval-doc-v1"
+	s := &retrievalServer{cfg: config{DataEnvironment: "workstation", EmbeddingRepresentation: eg2}}
+	req := &pb.CodebaseSearchRequest{Query: "needle", RepresentationId: eg2}
+	_, err := s.SearchCodebase(context.Background(), req)
+	if err == nil {
+		t.Fatalf("typed failure must surface as a gRPC status, got OK")
+	}
+	if !strings.Contains(err.Error(), "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING") {
+		t.Fatalf("gRPC status must carry the typed failure code, got %v", err)
+	}
+}
 
 func TestResolveRepresentationEG2(t *testing.T) {
 	id, entry, reason := resolveRepresentation("embeddinggemma2_768")
@@ -103,6 +177,9 @@ func TestEmbedEG2(t *testing.T) {
 		{"different artifact", "EG2_QUERY_WORKER_ARTIFACT_MISMATCH"},
 		{"missing worker source", "EG2_QUERY_WORKER_ARTIFACT_MISMATCH"},
 		{"cpu fallback", "EG2_QUERY_WORKER_RTX_POLICY_MISMATCH"},
+		{"expired lease", "EG2_QUERY_WORKER_LEASE_INVALID"},
+		{"foreign lease", "EG2_QUERY_WORKER_LEASE_INVALID"},
+		{"lease rollover", "EG2_QUERY_WORKER_LEASE_CHANGED"},
 		{"restarted worker", "EG2_QUERY_WORKER_IDENTITY_CHANGED"},
 		{"changed worker source", "EG2_QUERY_WORKER_IDENTITY_CHANGED"},
 		{"wrong input", "EG2_QUERY_INPUT_RECEIPT_MISMATCH"},
@@ -127,8 +204,14 @@ func TestEmbedEG2(t *testing.T) {
 					if tc.name == "missing worker source" {
 						workerSourceValue = nil
 					}
+					leaseWorker := "runtime-a"
+					if tc.name == "foreign lease" {
+						leaseWorker = "runtime-b"
+					}
 					_ = json.NewEncoder(w).Encode(map[string]any{
 						"status": "ok", "model_id": "eg2-fixture", "instance_id": "runtime-a",
+						"gpu_lease_valid": tc.name != "expired lease", "gpu_worker_instance_id": leaseWorker,
+						"gpu_lease_id": "lease-a", "gpu_lease_generation": 3, "gpu_identity": "GPU-fixture",
 						"artifact_manifest_sha256": hash, "worker_source_sha256": workerSourceValue, "max_tokens": 512,
 						"requested_providers": []string{rtxProvider}, "providers": []string{rtxProvider, "CPUExecutionProvider"},
 						"fallback_to_cpu": tc.name == "cpu fallback", "fallback_used": false,
@@ -157,12 +240,15 @@ func TestEmbedEG2(t *testing.T) {
 				vector[0] = 1
 				response := map[string]any{
 					"model_id": "eg2-fixture", "instance_id": "runtime-a", "artifact_manifest_sha256": manifest,
+					"gpu_lease_id": "lease-a", "gpu_lease_generation": 3, "gpu_identity": "GPU-fixture",
 					"worker_source_sha256": workerSource,
 					"count": 1, "input_sha256": []string{fmt.Sprintf("%x", sha256.Sum256([]byte(formatted)))},
 					"max_tokens": 512, "token_counts": []int{8}, "truncated_count": 0,
 					"embeddings": map[string]any{"768": [][]float32{vector}},
 				}
 				switch tc.name {
+				case "lease rollover":
+					response["gpu_lease_generation"] = 4
 				case "restarted worker":
 					response["instance_id"] = "runtime-b"
 				case "changed worker source":

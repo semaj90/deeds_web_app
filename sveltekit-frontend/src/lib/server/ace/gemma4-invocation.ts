@@ -23,6 +23,7 @@ export interface GemmaRequest {
 }
 
 export interface GemmaResponse {
+  verifiedInputTokens?: number;
   model: string;
   content: string;
   finish_reason: string;
@@ -50,9 +51,9 @@ export class Gemma4Invoker {
    * Cached after first successful call; re-resolves if the server was restarted
    * with a different model (detected by a failed generation using the cached id).
    */
-  private async resolveModel(): Promise<string> {
-    if (this.model) return this.model;
-    const response = await fetch(`${this.gemmaUrl}/v1/models`);
+  private async resolveModel(refresh = false): Promise<string> {
+    if (!refresh && this.model) return this.model;
+    const response = await fetch(`${this.gemmaUrl}/v1/models`, { signal: AbortSignal.timeout(5000) });
     if (!response.ok) {
       throw new Error(`Failed to resolve loaded model: /v1/models returned ${response.status}`);
     }
@@ -75,8 +76,8 @@ export class Gemma4Invoker {
    * finish_reason:"length". Streaming accumulates content deltas as they
    * arrive and correctly stops on [DONE] regardless of thinking length.
    */
-  async invoke(systemPrompt: string, userQuery: string): Promise<GemmaResponse> {
-    const model = await this.resolveModel();
+  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number }): Promise<GemmaResponse> {
+    const model = await this.resolveModel(!!bound);
 
     const request: GemmaRequest & { stream: true } = {
       model,
@@ -89,6 +90,30 @@ export class Gemma4Invoker {
       timeout_ms: this.timeoutMs,
       stream: true,
     };
+
+    let verifiedInputTokens: number | undefined;
+    if (bound) {
+      if (bound.modelRevision !== model) throw new Error('GEMMA_MODEL_ID_MISMATCH');
+      if (!Number.isSafeInteger(bound.maxInputTokens) || bound.maxInputTokens < 1 || bound.maxInputTokens > 4096) {
+        throw new Error('GEMMA_INPUT_BUDGET_INVALID');
+      }
+      const post = async (route: string, body: unknown) => {
+        const response = await fetch(this.gemmaUrl + route, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+          signal: AbortSignal.timeout(5000), redirect: 'error',
+        });
+        if (!response.ok) throw new Error('GEMMA_BUDGET_READBACK_UNAVAILABLE');
+        return await response.json() as Record<string, unknown>;
+      };
+      const { prompt } = await post('/apply-template', { messages: request.messages, add_generation_prompt: true });
+      if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('GEMMA_TEMPLATE_INVALID');
+      const { tokens } = await post('/tokenize', { content: prompt, add_special: false, parse_special: true });
+      if (!Array.isArray(tokens) || !tokens.length || !tokens.every(t => Number.isSafeInteger(t) && t >= 0)) {
+        throw new Error('GEMMA_TOKEN_COUNT_INVALID');
+      }
+      verifiedInputTokens = tokens.length;
+      if (verifiedInputTokens > bound.maxInputTokens) throw new Error('GEMMA_INPUT_BUDGET_EXCEEDED');
+    }
 
     try {
       const response = (await Promise.race([
@@ -132,6 +157,7 @@ export class Gemma4Invoker {
       return {
         model,
         content: assembled.trim(),
+        verifiedInputTokens,
         finish_reason: finishReason,
         usage,
         generated_at: new Date().toISOString(),

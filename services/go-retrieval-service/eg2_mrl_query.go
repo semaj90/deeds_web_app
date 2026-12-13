@@ -20,6 +20,7 @@ const DefaultEG2MRLCollection = "atlas_codebase_eg2_mrl_v1"
 const DefaultEG2MRL512Turbo8Collection = "codebase_chunks_eg2_mrl512_turbo8"
 const DefaultEG2Semantic768Turbo8Collection = "codebase_chunks_eg2_768_turbo8"
 const eg2MRLProjectionSchema = "eg2-mrl-v1"
+const eg2MRLModelID = "google/embeddinggemma-2"
 const eg2SparseTokenizerRevision = "unicode-word-lower-fnv1a32-tf-v1"
 const eg2MRL512RepresentationID = "semantic_768_eg2_trt_rtx_v1_mrl512"
 const eg2Semantic768RepresentationID = "semantic_768_eg2_trt_rtx_v1"
@@ -193,13 +194,18 @@ func ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored []*q
 			return fmt.Errorf("EG2_TURBO8_RESCORE_DUPLICATE_POINT_ID")
 		}
 		seen[id] = struct{}{}
-		for _, key := range []string{"source_ref", "source_revision", "content_hash", "workspace_id", "workspace_revision"} {
+		for _, key := range []string{"source_ref", "source_revision", "content_hash", "workspace_id", "workspace_revision", "model_revision", "input_sha256"} {
 			if qdrantPayloadString(prior, key) != qdrantPayloadString(full, key) {
 				return fmt.Errorf("EG2_TURBO8_CROSSWALK_PAYLOAD_MISMATCH:%s", key)
 			}
 		}
 		if qdrantPayloadString(prior, "source_ref") == "" || !validEG2InputDigest(qdrantPayloadString(prior, "content_hash")) {
 			return fmt.Errorf("EG2_TURBO8_CROSSWALK_IDENTITY_MISSING")
+		}
+		if projectionRevision != "" && (!isSHA256Revision(qdrantPayloadString(full, "source_revision")) ||
+			strings.TrimSpace(qdrantPayloadString(full, "model_revision")) == "" ||
+			!validEG2InputDigest(qdrantPayloadString(full, "input_sha256"))) {
+			return fmt.Errorf("EG2_TURBO8_CROSSWALK_LINEAGE_MISSING")
 		}
 		if workspaceRevision != "" && qdrantPayloadString(full, "workspace_revision") != workspaceRevision {
 			return fmt.Errorf("EG2_TURBO8_CROSSWALK_WORKSPACE_REVISION_MISMATCH")
@@ -237,13 +243,16 @@ func MRLPrefix(v []float32, dim int) ([]float32, error) {
 	default:
 		return nil, fmt.Errorf("unsupported MRL dimension: %d", dim)
 	}
+	for i, value := range v {
+		x := float64(value)
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return nil, fmt.Errorf("invalid non-finite embedding value at index %d", i)
+		}
+	}
 	out := make([]float32, dim)
 	var sum float64
 	for i := 0; i < dim; i++ {
 		x := float64(v[i])
-		if math.IsNaN(x) || math.IsInf(x, 0) {
-			return nil, fmt.Errorf("invalid non-finite embedding value at index %d", i)
-		}
 		out[i] = v[i]
 		sum += x * x
 	}
@@ -770,9 +779,9 @@ func BuildEG2MRLPointStruct(in EG2MRLPointInput) (*qdrantclient.PointStruct, err
 	}
 	model := in.EmbeddingModel
 	if model == "" {
-		model = "embeddinggemma-2"
+		model = eg2MRLModelID
 	}
-	if schema != eg2MRLProjectionSchema || model != "embeddinggemma-2" {
+	if schema != eg2MRLProjectionSchema || model != eg2MRLModelID {
 		return nil, fmt.Errorf("unsupported model or schema for EG2 MRL projection")
 	}
 	v256, err := MRLPrefix(in.Vector768, 256)
@@ -871,7 +880,7 @@ func readEG2MRLProjectedIdentity(point *qdrantclient.ScoredPoint, scope EG2MRLQu
 		field("workspace_id") != scope.WorkspaceID || field("workspace_revision") != scope.WorkspaceRevision ||
 		field("representation_id") != scope.RepresentationID || field("representation_revision") != scope.RepresentationRevision ||
 		field("embedding_revision") != scope.EmbeddingRevision || field("embedding_schema") != eg2MRLProjectionSchema ||
-		field("embedding_model") != "embeddinggemma-2" {
+		field("embedding_model") != eg2MRLModelID {
 		return id, fmt.Errorf("EG2_MRL_POINT_SCOPE_MISMATCH")
 	}
 	if score := float64(point.GetScore()); math.IsNaN(score) || math.IsInf(score, 0) {

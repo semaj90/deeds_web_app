@@ -152,15 +152,22 @@ def classify_request(request: ClassificationRequestV1) -> dict[str, Any]:
         "writesPerformed": False,
     }
     payload["proposalChecksum"] = _checksum(payload)
-    # ATLASDOM is canonical vocabulary (operator 2026-12-12); added AFTER the V1 checksum so existing
-    # proposalChecksum values are unchanged. Not covered by that checksum: it carries its own crosswalk
-    # revision. Only a rule-matched, exactly-mapped label yields an id; a fallback default never does.
-    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import map_classifier_label
-    crosswalk = map_classifier_label(domain)
-    payload["atlasdomCandidate"] = (
-        crosswalk["atlasdomId"] if rule_matched and crosswalk["status"] == "MAPPED_EXACT" else None
+    # ATLASDOM is canonical vocabulary (operator 2026-12-12); these additive fields stay outside the
+    # V1 proposal checksum. The separate projection checksum binds the proposal, source/workspace,
+    # crosswalk mapping revision and exact configured OBO bytes. Missing ontology identity fails closed.
+    from parent_atlas_ontology.domain_atlasdom_crosswalk_v1 import build_classifier_crosswalk_projection_v1
+
+    atlasdom = build_classifier_crosswalk_projection_v1(
+        domain,
+        proposal_payload=payload,
+        source_ref=source_ref,
+        source_revision=source_revision,
+        workspace_revision=request.workspace_revision,
     )
-    payload["atlasdomCrosswalk"] = crosswalk
+    payload["atlasdomCandidate"] = atlasdom["atlasdomCrosswalk"]["atlasdomId"] if (
+        rule_matched and atlasdom["atlasdomCrosswalk"]["status"] == "MAPPED_EXACT"
+    ) else None
+    payload.update(atlasdom)
     return payload
 
 

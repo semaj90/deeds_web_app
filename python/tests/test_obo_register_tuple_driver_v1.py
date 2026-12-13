@@ -87,6 +87,52 @@ def test_duplicate_resolution_taxonomy_wins_and_keeps_losing_label(repo) -> None
     assert receipt["counts"]["duplicateTermIds"] == 1
 
 
+def test_no_implicit_label_precedence_without_taxonomy(repo, monkeypatch) -> None:
+    monkeypatch.setattr(drv, "TAXONOMY_FILE", "absent.obo")
+    with pytest.raises(ValueError, match="OBO_LABEL_CONFLICT_WITHOUT_TAXONOMY:T:a"):
+        drv.run("fixture")
+
+
+def test_all_shared_domain_labels_and_related_aliases() -> None:
+    taxonomy, _, _ = drv.parse_obo(drv.TAXONOMY_FILE)
+    receipt = drv.run("readback")
+    duplicates = [d for d in receipt["duplicateTermIds"] if d["id"].startswith("ATLASDOM:")]
+    assert len(duplicates) == len({d["id"] for d in duplicates}) == 17
+    audit = receipt["duplicateResolutionAudit"]
+    assert audit["schema"] == "atlas.obo-duplicate-resolution-audit.v1"
+    assert audit["status"] == "VERIFIED"
+    assert audit["verifiedCount"] == receipt["counts"]["taxonomyDuplicateAudits"] == 17
+    assert audit["ontologyRevision"] == receipt["ontologyRevision"]
+    assert audit["projectionSha256"].startswith("sha256:") and len(audit["projectionSha256"]) == 71
+    assert {entry["id"] for entry in audit["entries"]} == {d["id"] for d in duplicates}
+    for duplicate in duplicates:
+        tid = duplicate["id"]
+        other, _, _ = drv.parse_obo(duplicate["ignored"])
+        entry = receipt["register"][tid]
+        assert entry["sourceFile"] == drv.TAXONOMY_FILE
+        assert entry["label"] == taxonomy[tid].name
+        assert {"text": other[tid].name, "scope": "RELATED"} in entry["synonyms"]
+        audited = next(row for row in audit["entries"] if row["id"] == tid)
+        assert audited["canonicalLabel"] == taxonomy[tid].name
+        assert audited["alternateLabel"] == other[tid].name
+        assert audited["alternateSynonymScope"] == "RELATED"
+        assert audited["resolutionSha256"].startswith("sha256:") and len(audited["resolutionSha256"]) == 71
+
+
+def test_duplicate_resolution_audit_fails_closed_if_related_synonym_is_removed() -> None:
+    receipt = drv.run("readback")
+    duplicate = next(d for d in receipt["duplicateTermIds"] if d["id"].startswith("ATLASDOM:"))
+    entry = receipt["register"][duplicate["id"]]
+    entry["synonyms"] = [s for s in entry["synonyms"] if s["text"] != duplicate["ignoredName"]]
+    with pytest.raises(ValueError, match="DUPLICATE_AUDIT_RELATED_SYNONYM_MISSING"):
+        drv._duplicate_resolution_audit(
+            receipt["duplicateTermIds"],
+            receipt["register"],
+            receipt["sourceFiles"],
+            receipt["ontologyRevision"],
+        )
+
+
 def test_alias_index_has_no_collisions_and_file_is_not_proposal(repo) -> None:
     receipt = drv.run("2026-12-12T00:00:00Z")
     assert receipt["counts"]["aliasCollisions"] == 0

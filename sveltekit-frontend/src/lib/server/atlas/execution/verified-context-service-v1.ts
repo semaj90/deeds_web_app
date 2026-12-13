@@ -9,6 +9,9 @@ import { renderAceProposalContextAndPlanV1 } from '../context/ace-context-propos
 import { buildPromptPlanV1, PromptPlanV1Schema } from '../prefill/prompt-plan-v1.js';
 import type { DspyRepairOutputV1 } from '../evals/dspy-repair-output-v1.js';
 import { AceContextPacketV1Schema } from '../agentic/hermes-adaptive-pipeline-v1.js';
+import { implementationPhaseV1, mapImplementationPromptV1 } from '../prompt-mapper.js';
+import { resolveCurrentOpenSpecTaskBindingV1 } from '../openspec-board/task-receipt-view-v1.js';
+import { ContextManifestTaskBindingV1Schema } from '../graph/context-manifest-v2.js';
 
 export const VerifiedContextRequestV1Schema = z.object({
   requestId: z.string().trim().min(1).max(128),
@@ -16,6 +19,10 @@ export const VerifiedContextRequestV1Schema = z.object({
   /** Untrusted workspace selector; authorization must resolve an explicit matching grant before retrieval. */
   workspaceId: z.string().uuid().optional(),
   topK: z.number().int().min(1).max(10).default(5),
+  implementation: z.object({
+    phase: implementationPhaseV1,
+    taskRef: ContextManifestTaskBindingV1Schema.pick({ logicalTaskKey: true, taskRevision: true }).strict(),
+  }).strict().optional(),
   /** Optional received recommendation evidence bundle. External input: verified and bound inside executeSearchRuntimeTopKV1, fail closed. */
   recommendationEvidence: z.unknown().optional(),
 }).strict();
@@ -54,6 +61,18 @@ export const VerifiedContextResponseV1Schema = z.discriminatedUnion('status', [
 
 export type VerifiedContextRequestV1 = z.infer<typeof VerifiedContextRequestV1Schema>;
 export type VerifiedContextResponseV1 = z.infer<typeof VerifiedContextResponseV1Schema>;
+// Only an immediate, in-process handoff can consume source excerpts. A cloned
+// response, cached receipt or JSON reply cannot be hydrated as a model request.
+const immediateContext = new WeakMap<VerifiedContextResponseV1, {
+  digest: string; system: string; instruction: string; taskText: string | null;
+  references: { ref: string; content: string }[];
+}>();
+
+export function consumeVerifiedContextTextV1(result: VerifiedContextResponseV1) {
+  const bound = immediateContext.get(result);
+  immediateContext.delete(result);
+  return result.status === 'ADMITTED' && bound?.digest === result.contextPacketDigest ? bound : null;
+}
 export type VerifiedContextRefusalV1 = z.infer<typeof VerifiedContextRefusalV1Schema>;
 
 const nonBlankUnpaddedStringV1 = z.string().min(1).refine((value) => value.trim() === value && value.length > 0);
@@ -86,7 +105,7 @@ export interface VerifiedContextFeatureSnapshotResultV1 {
 }
 
 export interface VerifiedQueryRepresentationV1 {
-  representationId: 'semantic_768';
+  representationId: 'semantic_768_eg2_trt_rtx_v1';
   modelRevision: string;
   recipeRevision: string;
   queryDigest: string;
@@ -95,6 +114,9 @@ export interface VerifiedQueryRepresentationV1 {
 }
 
 export interface VerifiedContextServicePortsV1 {
+  environment: 'workstation';
+  synthesisModelRevision: string;
+  readTask?: Parameters<typeof resolveCurrentOpenSpecTaskBindingV1>[1];
   resolveWorkspaceAuthority?: () => Promise<TrustedWorkspaceAuthorityV1>;
   authorizeWorkspaceScope: (input: { actorId: string; request: VerifiedContextRequestV1; authority: Extract<TrustedWorkspaceAuthorityV1, { status: 'TRUSTED' }> }) => Promise<VerifiedContextWorkspaceScopeV1 | { status: 'BLOCKED'; reason: string }>;
   resolveQueryRepresentation: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1 }) => Promise<VerifiedQueryRepresentationV1 | null>;
@@ -141,19 +163,40 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       try { scope = VerifiedContextWorkspaceScopeV1Schema.parse(scopeResult); }
       catch { return blocked(request.requestId, 'AUTHORIZED_SOURCE_SCOPE_INVALID', 'AUTHORIZED_SOURCE_SCOPE'); }
       if (scope.actorId !== actorId) return blocked(request.requestId, 'WORKSPACE_SCOPE_ACTOR_MISMATCH', 'AUTHORIZED_SOURCE_SCOPE');
+      if (request.workspaceId && scope.workspaceId !== request.workspaceId) return blocked(request.requestId, 'WORKSPACE_SCOPE_BINDING_MISMATCH', 'AUTHORIZED_SOURCE_SCOPE');
       if (scope.workspaceRevision !== authority.workspaceRevision) return blocked(request.requestId, 'WORKSPACE_SCOPE_REVISION_MISMATCH', 'AUTHORIZED_SOURCE_SCOPE');
+      if (ports.environment !== 'workstation' || !ports.synthesisModelRevision?.trim() || !ports.promptTemplateRevision?.trim()
+        || !ports.instructionRevision?.trim() || !ports.tokenizer?.revision?.trim()) {
+        return blocked(request.requestId, 'WORKSTATION_PROMPT_PROVIDERS_REQUIRED', 'SERVICE_CONFIGURATION');
+      }
+      let taskBinding: z.infer<typeof ContextManifestTaskBindingV1Schema> | undefined;
+      let taskText: string | null = null;
+      if (request.implementation) {
+        try {
+          const binding = await resolveCurrentOpenSpecTaskBindingV1(request.implementation.taskRef, ports.readTask);
+          if (binding.status !== 'CURRENT') return blocked(request.requestId, binding.status, 'OPENSPEC_TASK');
+          taskBinding = ContextManifestTaskBindingV1Schema.parse(binding.taskBinding);
+          if (!binding.taskText?.trim()) return blocked(request.requestId, 'TASK_TEXT_UNAVAILABLE', 'OPENSPEC_TASK');
+          taskText = binding.taskText;
+        } catch { return blocked(request.requestId, 'TASK_BINDING_UNAVAILABLE', 'OPENSPEC_TASK'); }
+      }
 
       let input: SearchRuntimeTopKCallerInputV1 | null;
       try { input = await ports.retrieveTopKInput({ request, scope }); }
       catch { return blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME'); }
       if (!input) return blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME');
+      if (input.requestId !== request.requestId) return blocked(request.requestId, 'REQUEST_ID_MISMATCH', 'SEARCH_RUNTIME');
+      const prompt = mapImplementationPromptV1({
+        phase: request.implementation?.phase ?? 'research', tokenBudget: input.tokenBudget,
+        templateRevision: ports.promptTemplateRevision, instructionRevision: ports.instructionRevision,
+      });
       if (input.queryDigest !== createHash('sha256').update(request.query, 'utf8').digest('hex')) {
         return blocked(request.requestId, 'QUERY_DIGEST_MISMATCH', 'QUERY_REPRESENTATION');
       }
       let queryRepresentation: VerifiedQueryRepresentationV1 | null;
       try { queryRepresentation = await ports.resolveQueryRepresentation({ request, scope }); }
       catch { return blocked(request.requestId, 'QUERY_REPRESENTATION_UNAVAILABLE', 'QUERY_REPRESENTATION'); }
-      if (!queryRepresentation || queryRepresentation.representationId !== 'semantic_768' || queryRepresentation.dimensions !== 768
+      if (!queryRepresentation || queryRepresentation.representationId !== 'semantic_768_eg2_trt_rtx_v1' || queryRepresentation.dimensions !== 768
         || !queryRepresentation.modelRevision.trim() || !queryRepresentation.recipeRevision.trim()
         || !/^[a-f0-9]{64}$/.test(queryRepresentation.queryDigest) || !/^[a-f0-9]{64}$/.test(queryRepresentation.vectorDigest)
         || queryRepresentation.queryDigest !== input.queryDigest) {
@@ -188,11 +231,17 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         || featureAdmission.snapshot.snapshotChecksum !== input.snapshot.snapshotChecksum) {
         return blocked(request.requestId, 'FEATURE_SNAPSHOT_LINEAGE_MISMATCH', 'FEATURE_SNAPSHOT');
       }
+      if (request.recommendationEvidence != null && typeof request.recommendationEvidence === 'object'
+        && 'representationId' in request.recommendationEvidence && request.recommendationEvidence.representationId !== queryRepresentation.representationId) {
+        return blocked(request.requestId, 'RECOMMENDATION_EVIDENCE_REJECTED', 'RECOMMENDATION_BINDING', { reason: 'RECOMMENDATION_BINDING_REPRESENTATION_MISMATCH' });
+      }
 
       let result: SearchRuntimeTopKExecutionResultV1;
       try {
         result = (ports.executeTopK ?? executeSearchRuntimeTopKV1)({
           ...input, snapshot: featureAdmission.snapshot, k: request.topK,
+          tokenBudget: prompt.budget,
+          promptBinding: { taskBinding, query: request.query, modelRevision: ports.synthesisModelRevision, promptTemplateRevision: prompt.templateRevision },
           ...(request.recommendationEvidence != null ? { recommendationEvidence: request.recommendationEvidence } : {}),
         });
       } catch (error) {
@@ -217,14 +266,25 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       }
 
       const manifest = result.contextManifestAdmission.admission.manifest;
-      const evidenceBindings: Record<string, { sourceRef: string; packetKey: string; sourceRevision: string; content: string; contentChecksum: string }> = {};
+      const identity = manifest.identityInput;
+      if (manifest.v1.query !== request.query || manifest.v1.requestId !== request.requestId || manifest.v1.tokenBudget !== prompt.budget
+        || identity.evidenceRevisions.promptTemplateRevision !== prompt.templateRevision
+        || identity.evidenceRevisions.modelRevision !== ports.synthesisModelRevision
+        || identity.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum
+        || sha(identity.taskBinding ?? null) !== sha(taskBinding ?? null)) {
+        return blocked(request.requestId, 'PROMPT_CONTEXT_BINDING_MISMATCH', 'CONTEXT_MANIFEST');
+      }
+      const evidenceBindings: Record<string, { sourceRef: string; packetKey: string; sourceRevision: string; content: string; contentChecksum: string }> = Object.create(null);
       for (const evidence of result.evidence.qualified) {
         const candidate = ordinalMap.candidates[evidence.ordinal]!;
         if (!candidate.packetKey) return blocked(request.requestId, 'PACKET_IDENTITY_MISSING', 'SOURCE_EVIDENCE');
-        for (const ref of evidence.evidenceRefs) evidenceBindings[ref] = {
-          sourceRef: evidence.sourceRef, packetKey: candidate.packetKey, sourceRevision: evidence.sourceRevision,
-          content: evidence.text, contentChecksum: createHash('sha256').update(evidence.text, 'utf8').digest('hex'),
-        };
+        for (const ref of evidence.evidenceRefs) {
+          if (Object.hasOwn(evidenceBindings, ref)) return blocked(request.requestId, 'AMBIGUOUS_EVIDENCE_REF', 'SOURCE_EVIDENCE');
+          evidenceBindings[ref] = {
+            sourceRef: evidence.sourceRef, packetKey: candidate.packetKey, sourceRevision: evidence.sourceRevision,
+            content: evidence.text, contentChecksum: createHash('sha256').update(evidence.text, 'utf8').digest('hex'),
+          };
+        }
       }
       const evidenceRefs = Object.keys(evidenceBindings).sort();
       if (evidenceRefs.length === 0) return blocked(request.requestId, 'CONTEXT_EVIDENCE_EMPTY', 'CONTEXT_MANIFEST');
@@ -233,15 +293,15 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       }
       const proposal: DspyRepairOutputV1 = {
         schema: 'atlas.dspy-repair-output.v1', contextManifestChecksum: `sha256:${manifest.identityChecksum}`,
-        diagnosis: `Evidence selected for query: ${request.query}`, targetCandidates: result.evidence.qualified.map((item) => item.canonicalId),
-        patchPlan: 'Use only the admitted evidence references; do not modify files or persistent state.',
+        diagnosis: `Verified evidence for ${prompt.phase}`, targetCandidates: result.evidence.qualified.map((item) => item.canonicalId),
+        patchPlan: prompt.instruction,
         validationPlan: 'Verify each claim against the cited source spans.', evidenceRefs,
       };
       let rendered;
       try {
         rendered = renderAceProposalContextAndPlanV1({
           runId: request.requestId, manifest, proposal, evidenceBindings, tokenizer: ports.tokenizer,
-          promptTemplateRevision: ports.promptTemplateRevision, instructionRevision: ports.instructionRevision,
+          systemPolicyText: prompt.system, promptTemplateRevision: prompt.templateRevision, instructionRevision: prompt.instructionRevision,
         });
       } catch (error) {
         return blocked(request.requestId, 'PROMPT_PLAN_RENDER_FAILED', 'PROMPT_PLAN', { reason: error instanceof Error ? error.message : 'UNKNOWN' });
@@ -257,7 +317,10 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       } : null;
       const receiptBody = {
         schema: 'atlas.verified-context-receipt.v1', requestId: request.requestId,
-        workspaceRevision: authority.workspaceRevision, authorityRef: scope.authorityRef,
+        phase: prompt.phase, environment: ports.environment, taskBinding: taskBinding ?? null,
+        modelRevision: ports.synthesisModelRevision, promptTemplateRevision: prompt.templateRevision,
+        tokenBudget: prompt.budget, inputTokens: rendered.promptPlan.totalTokens,
+        workspaceId: scope.workspaceId, workspaceRevision: authority.workspaceRevision, authorityRef: scope.authorityRef,
         repositoryIds: [...scope.repositoryIds].sort(), retrievalExecutionId: result.execution.executionId,
         topKReceiptDigest: sha(result.receiptRow), ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
         queryRepresentation: { representationId: queryRepresentation.representationId, modelRevision: queryRepresentation.modelRevision, recipeRevision: queryRepresentation.recipeRevision, queryDigest: queryRepresentation.queryDigest, vectorDigest: queryRepresentation.vectorDigest, dimensions: queryRepresentation.dimensions },
@@ -270,13 +333,18 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         canonicalAuthority: false, writesPerformed: false,
       };
       const receipt = { ...receiptBody, receiptChecksum: sha(receiptBody) };
-      return VerifiedContextResponseV1Schema.parse({
+      const response = VerifiedContextResponseV1Schema.parse({
         schema: 'atlas.verified-context-result.v1', status: 'ADMITTED', requestId: request.requestId,
         contextPacketRef: `verified-context:sha256:${contextPacketDigest}`, contextPacketDigest,
         contextManifestChecksum: manifest.identityChecksum, promptPlanChecksum: rendered.promptPlan.checksumSha256,
         promptPlan: rendered.promptPlan, aceContextPacket: rendered.aceContextPacket,
         receipt, canonicalAuthority: false, writesPerformed: false,
       });
+      immediateContext.set(response, {
+        digest: contextPacketDigest, system: prompt.system, instruction: prompt.instruction, taskText,
+        references: evidenceRefs.map(ref => ({ ref, content: evidenceBindings[ref].content })),
+      });
+      return response;
     },
   };
 }

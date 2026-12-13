@@ -1,4 +1,6 @@
 import {
+  createVerifiedContextServiceV1,
+  type VerifiedContextServicePortsV1,
   VerifiedContextRequestV1Schema,
   VerifiedContextWorkspaceScopeV1Schema,
   refuseVerifiedContextV1,
@@ -19,6 +21,8 @@ export type VerifiedContextAuthorizeScopeFnV1 = (input: {
 
 export interface VerifiedContextRuntimeDepsV1 {
   authorizeWorkspaceScope?: VerifiedContextAuthorizeScopeFnV1;
+  /** Server wiring only. No request may supply providers or grant itself scope. */
+  providers?: Omit<VerifiedContextServicePortsV1, 'resolveWorkspaceAuthority' | 'authorizeWorkspaceScope'>;
 }
 
 export const VERIFIED_CONTEXT_MISSING_PROVIDERS_V1 = [
@@ -29,6 +33,8 @@ export const VERIFIED_CONTEXT_MISSING_PROVIDERS_V1 = [
   'tokenizer',
   'promptTemplateRevision',
   'instructionRevision',
+  'synthesisModelRevision',
+  'environment',
 ] as const;
 
 export const VERIFIED_CONTEXT_TOPK_INPUT_REQUIREMENTS_V1 = [
@@ -132,6 +138,13 @@ export function createVerifiedContextRuntimeV1(
             'WORKSPACE_AUTHORIZATION',
             runtimeStatusDetails(parsed.data.requestId),
           );
+        }
+        if (deps.providers) {
+          return createVerifiedContextServiceV1({
+            ...deps.providers,
+            resolveWorkspaceAuthority: async () => authority,
+            authorizeWorkspaceScope: async () => scope,
+          }).execute(actorId, parsed.data);
         }
       }
 

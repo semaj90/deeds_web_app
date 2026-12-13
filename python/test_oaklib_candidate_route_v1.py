@@ -188,6 +188,58 @@ def test_label_search_route_is_bounded_and_proposal_only(tmp_path, monkeypatch):
     assert body["matches"][0]["externalIds"] == ["EX:1"]
     assert observed["resource_selector"] == str(ontology_file.resolve())
     assert observed["terms"] == ["continuant"]
+    assert body["sourceProfile"] == "configured"
+
+
+def test_label_search_named_codebase_profile_is_pinned_proposal_source(tmp_path, monkeypatch):
+    from parent_atlas_ontology.oaklib_resource_v1 import read_oaklib_proposal_profile_v1
+
+    ontology_root = tmp_path / "ontology"
+    ontology_root.mkdir()
+    ontology_file = ontology_root / "atlas-codebase-semantic-terms-v1.obo"
+    ontology_file.write_text(
+        "format-version: 1.2\n\n[Term]\nid: ATLASTECH:pgvector\nname: pgvector\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_ROOT", str(ontology_root))
+
+    observed = {}
+
+    def search_labels(**kwargs):
+        observed.update(kwargs)
+        return {
+            "schema": "atlas.oaklib-candidate-bundle.v1",
+            "sourceSelector": kwargs["source_selector"],
+            "concepts": [],
+            "relations": [],
+            "canonicalAuthority": False,
+            "matches": [{"searchText": "pgvector", "externalIds": ["ATLASTECH:pgvector"]}],
+        }
+
+    monkeypatch.setattr(sidecar, "_search_oaklib_labels", search_labels)
+    response = sidecar.oaklib_label_search(
+        sidecar.OaklibLabelSearchRequestV1(
+            terms=["pgvector"], sourceProfile="codebase_semantic_proposal"
+        )
+    ).model_dump(by_alias=True)
+
+    _, expected_revision, _ = read_oaklib_proposal_profile_v1("codebase_semantic_proposal")
+    assert response["status"] == "PROPOSAL_ONLY"
+    assert response["sourceProfile"] == "codebase_semantic_proposal"
+    assert response["ontologyRevision"] == expected_revision
+    assert response["matches"] == [{"searchText": "pgvector", "externalIds": ["ATLASTECH:pgvector"]}]
+    assert response["candidateBundle"]["sourceSelector"] == "atlas-codebase-semantic-proposal"
+    assert response["canonicalAuthority"] is False
+    assert response["writesPerformed"] is False
+    assert observed["resource_selector"] == str(ontology_file.resolve())
+    assert observed["source_selector"] == "atlas-codebase-semantic-proposal"
+
+    try:
+        sidecar.OaklibLabelSearchRequestV1(terms=["pgvector"], sourceProfile="../../outside.obo")
+    except ValidationError:
+        pass
+    else:
+        raise AssertionError("client-selected ontology paths must be refused")
 
 
 def test_label_search_route_rejects_control_characters_and_client_source():
@@ -212,7 +264,13 @@ def test_label_search_route_is_registered_in_openapi_and_capabilities():
     assert operation["requestBody"]["content"]["application/json"]["schema"]["$ref"].endswith(
         "/OaklibLabelSearchRequestV1"
     )
-    assert sidecar.capabilities()["ontologyLabelSearch"]["proposalOnly"] is True
+    capability = sidecar.capabilities()["ontologyLabelSearch"]
+    assert capability["proposalOnly"] is True
+    proposal_profile = capability["sourceProfiles"]["codebase_semantic_proposal"]
+    assert proposal_profile["resource"] == "atlas-codebase-semantic-terms-v1.obo"
+    assert proposal_profile["sourceAuthority"] == "UNREVIEWED_PROPOSAL"
+    assert proposal_profile["canonicalAuthority"] is False
+    assert proposal_profile["writesPerformed"] is False
 
 
 class FakeOakAdapter:

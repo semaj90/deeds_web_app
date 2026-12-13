@@ -9,6 +9,7 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { qualifyWorkboardChangesV1 } from './lib/openspec-program-plan-v1.mjs';
 import { blockHash, parseWfu, requiresSupersessionReview, resolveDeclarations, sectionSlug, sha256, stripWfuComment, summarizeDeclared, taskBlock } from './lib/wfu-metadata.mjs';
 import { buildArchitectureOverlay, buildProgramGates, buildProgramHierarchy, buildProgramWorkPackages, buildSelectedChainOverlay, classifyArchitectureProgram, classifyGateState, classifyProgramTask, computeCompletionTracking, isValidSchedulerSelection, mutationClass, PROGRAM_MILESTONES, PROGRAM_WAVES, schedulerPermission } from './lib/openspec-program-plan-v1.mjs';
 
@@ -125,7 +126,9 @@ if (includeCohortSourceRoots) {
 }
 
 const tasks = [];
-for (const { file, change } of taskFiles) {
+const owners = qualifyWorkboardChangesV1(taskFiles.map(({ file, change }) => ({ source: pathOf(file), change })));
+for (const [fileIndex, { file, change: sourceChange }] of taskFiles.entries()) {
+  const change = owners[fileIndex];
   const fileText = readFileSync(file, 'utf8');
   sourceFileHashes[pathOf(file)] = sha256(fileText);
   const lines = fileText.split(/\r?\n/);
@@ -141,6 +144,7 @@ for (const { file, change } of taskFiles) {
     const text = stripWfuComment(match[2].trim());
     const task = {
       taskKey: `${change}:${index + 1}`,
+      ...(sourceChange === change ? {} : { sourceChange, legacyTaskKey: `${sourceChange}:${index + 1}` }),
       change,
       source: pathOf(file),
       line: index + 1,

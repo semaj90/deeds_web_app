@@ -1,16 +1,13 @@
 import * as THREE from 'three';
 import type { Camera, Object3D, Scene } from 'three';
+import type { WebGPURenderer as ThreeWebGPURenderer } from 'three/webgpu';
 
 export type SceneRendererBackendV1 = 'webgpu' | 'webgl2';
 
-type BrowserRendererV1 = {
-	domElement: HTMLCanvasElement;
-	info: { render: { frame: number; calls: number; triangles: number }; memory: { geometries: number; textures: number } };
-	setPixelRatio(value: number): void;
-	setSize(width: number, height: number, updateStyle?: boolean): void;
-	render(scene: Scene, camera: Camera): void;
-	dispose(): void;
-};
+type BrowserRendererV1 = Pick<
+	ThreeWebGPURenderer,
+	'domElement' | 'info' | 'setPixelRatio' | 'setSize' | 'render' | 'dispose'
+>;
 
 export interface SceneRendererHandleV1 {
 	renderer: BrowserRendererV1;
@@ -29,7 +26,8 @@ export async function createRendererV1(
 		const webgpu = new WebGPURenderer({ canvas, antialias });
 		try {
 			await webgpu.init();
-			return { renderer: webgpu, backend: webgpu.backend?.isWebGPUBackend ? 'webgpu' : 'webgl2' };
+			const backendObj = webgpu.backend as { isWebGPUBackend?: boolean } | null | undefined;
+			return { renderer: webgpu, backend: backendObj?.isWebGPUBackend ? 'webgpu' : 'webgl2' };
 		} catch (error) {
 			webgpu.dispose();
 			// WebGPURenderer also owns Three.js' WebGL2 backend. This fallback keeps the same

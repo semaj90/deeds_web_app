@@ -1,4 +1,5 @@
 /** Pure, conservative mapping from OpenSpec task records to the ordered Atlas program. */
+import { createHash } from 'node:crypto';
 // Legacy workstream buckets remain for compatibility/report display only. They are not dependency edges.
 export const PROGRAM_WAVES = [
   { id: 0, title: 'Authority and lineage', milestone: 'M0', exitGate: 'SOURCE_AUTHORITY_AND_LINEAGE', dependsOnWaveIds: [] },
@@ -132,6 +133,30 @@ export const PROGRAM_GATE_REQUIREMENTS = {
   ONTOLOGY_OKF: ['CANONICAL_CODE_RETRIEVAL'], AGENT_REPAIR: ['CONTEXT_MANIFEST'],
   AGENT_EXECUTION: ['CONTEXT_MANIFEST'], CONTROL_PLANE: [], TRANSPORT_EVENTS: [],
 };
+
+// A change slug can occur in more than one source tree. Keep the primary
+// ledger's public key and isolate other occurrences before WFU resolution,
+// controller lookup, gating and packaging. Source identity is never a task ID.
+export function qualifyWorkboardChangesV1(files) {
+  const sources = new Map();
+  for (const { change, source } of files) {
+    if (!sources.has(change)) sources.set(change, new Set());
+    const paths = sources.get(change);
+    if (paths.has(source)) throw new Error('DUPLICATE_TASK_SOURCE:' + source);
+    paths.add(source);
+  }
+  const owners = new Set();
+  return files.map(({ change, source }) => {
+    const duplicate = sources.get(change).size > 1;
+    const root = source === `openspec/changes/${change}/tasks.md`;
+    const owner = duplicate && !root
+      ? `${change}@src-${createHash('sha256').update(source).digest('hex').slice(0, 16)}`
+      : change;
+    if (owners.has(owner)) throw new Error('DUPLICATE_TASK_OWNER:' + owner);
+    owners.add(owner);
+    return owner;
+  });
+}
 
 export function classifyArchitectureProgram(change) {
   const match = PROGRAM_DOMAINS.find(([, , , , , pattern]) => pattern.test(change ?? ''));
@@ -304,6 +329,21 @@ export function buildProgramGates(waves = PROGRAM_WAVES, workPackages = []) {
   });
 }
 
+function workPackageGroupIdentity(task) {
+  const architecture = task.program?.architecture;
+  return [
+    task.program?.wave ?? 'UNASSIGNED_WAVE',
+    task.change ?? 'UNOWNED_CHANGE',
+    architecture?.programId ?? 'UNMAPPED_PROGRAM',
+    task.mutationClass ?? 'MUTATION_UNCLASSIFIED',
+    task.gateState ?? 'READINESS_UNCLASSIFIED',
+  ];
+}
+
+function workPackageBaseId({ domainId, change, mutation, gateState, partNumber }) {
+  return `${domainId}:${change}:${mutation}:${gateState}:WP${partNumber}`;
+}
+
 /** Group every leaf once into bounded provisional work packages without inventing owners or dependencies. */
 export function buildProgramWorkPackages(tasks, chunkSize = 10) {
   if (!Number.isInteger(chunkSize) || chunkSize < 1) throw new Error('WORK_PACKAGE_CHUNK_SIZE_INVALID');
@@ -313,8 +353,7 @@ export function buildProgramWorkPackages(tasks, chunkSize = 10) {
     || (a.line ?? 0) - (b.line ?? 0))) {
     const architecture = task.program?.architecture;
     if (!architecture?.programId) continue; // Unmapped leaves are review-required, never guessed into a package.
-    const key = [task.program?.wave ?? 'UNASSIGNED_WAVE', task.change ?? 'UNOWNED_CHANGE', architecture.programId,
-      task.mutationClass ?? 'MUTATION_UNCLASSIFIED', task.gateState ?? 'READINESS_UNCLASSIFIED'].join(':');
+    const key = JSON.stringify(workPackageGroupIdentity(task));
     const group = buckets.get(key) ?? [];
     group.push(task);
     buckets.set(key, group);
@@ -322,17 +361,19 @@ export function buildProgramWorkPackages(tasks, chunkSize = 10) {
 
   const packages = [];
   for (const [key, members] of buckets) {
-    const [waveKey, change, domainId, mutation, gateState] = key.split(':');
+    const [waveKey, change, domainId, mutation, gateState] = JSON.parse(key);
     const waveId = waveKey === 'UNASSIGNED_WAVE' ? null : Number(waveKey);
     const waveIds = [...new Set(members.map((task) => task.program?.wave).filter(Number.isInteger))].sort((a, b) => a - b);
     const wave = waveId == null ? null : PROGRAM_WAVES.find((item) => item.id === waveId);
     for (let offset = 0; offset < members.length; offset += chunkSize) {
       const part = members.slice(offset, offset + chunkSize);
       const partNumber = String(Math.floor(offset / chunkSize) + 1).padStart(2, '0');
-      const id = `${domainId}:${change}:${mutation}:${gateState}:WP${partNumber}`;
+      const baseId = workPackageBaseId({ domainId, change, mutation, gateState, partNumber });
       const architecture = part[0].program?.architecture;
       const item = {
-        id,
+        id: baseId,
+        baseId,
+        groupKey: key,
         wave: waveId,
         waveIds,
         milestone: architecture?.milestoneId ?? null,
@@ -358,8 +399,24 @@ export function buildProgramWorkPackages(tasks, chunkSize = 10) {
         schedulerPermission: 'NOT_SELECTED',
         state: 'PLANNED_NOT_SELECTED',
       };
-      for (const task of part) task.program.workPackageKey = id;
       packages.push(item);
+    }
+  }
+
+  // Preserve historical IDs when unique. If wave-qualified groups collide on the legacy
+  // ID shape, suffix only those IDs with the wave so existing non-colliding references stay stable.
+  const baseIdCounts = new Map();
+  for (const item of packages) baseIdCounts.set(item.baseId, (baseIdCounts.get(item.baseId) ?? 0) + 1);
+  const tasksByKey = new Map(tasks.map((task) => [task.taskKey, task]));
+  for (const item of packages) {
+    item.id = baseIdCounts.get(item.baseId) > 1
+      ? `${item.baseId}:W${item.wave == null ? 'UNASSIGNED' : String(item.wave).padStart(2, '0')}:${createHash('sha256').update(item.groupKey).digest('hex').slice(0, 8)}`
+      : item.baseId;
+    delete item.baseId;
+    delete item.groupKey;
+    for (const taskKey of item.taskKeys) {
+      const task = tasksByKey.get(taskKey);
+      if (task?.program) task.program.workPackageKey = item.id;
     }
   }
   return packages;
@@ -390,8 +447,7 @@ export function analyzeWorkPackageFeasibility(tasks, {
       reviewRequiredTaskCount += 1;
       continue;
     }
-    const key = [task.change ?? 'UNOWNED_CHANGE', architecture.programId,
-      task.mutationClass ?? 'MUTATION_UNCLASSIFIED', task.gateState ?? 'READINESS_UNCLASSIFIED'].join(':');
+    const key = JSON.stringify(workPackageGroupIdentity(task));
     groups.set(key, (groups.get(key) ?? 0) + 1);
     const ownerMutationKey = [task.change ?? 'UNOWNED_CHANGE', task.mutationClass ?? 'MUTATION_UNCLASSIFIED'].join(':');
     ownerMutationGroups.set(ownerMutationKey, (ownerMutationGroups.get(ownerMutationKey) ?? 0) + 1);
@@ -415,7 +471,7 @@ export function analyzeWorkPackageFeasibility(tasks, {
 
   return {
     scope: 'CLASSIFIED_OPEN_TASKS_ONLY',
-    boundary: ['CHANGE_OWNER', 'PRIMARY_PROGRAM', 'MUTATION_CLASS', 'GATE_STATE'],
+    boundary: ['EXECUTION_WAVE', 'CHANGE_OWNER', 'PRIMARY_PROGRAM', 'MUTATION_CLASS', 'GATE_STATE'],
     groupCount: groups.size,
     classifiedTaskCount: sizes.reduce((sum, size) => sum + size, 0),
     reviewRequiredTaskCount,

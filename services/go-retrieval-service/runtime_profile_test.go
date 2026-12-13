@@ -127,6 +127,11 @@ func TestWorkstationEmbeddingDefaultIsEG2AndLegacyOverrideIsRejected(t *testing.
 }
 
 func TestWorkstationRepresentationResolutionRefusesImplicitLegacyLane(t *testing.T) {
+	for _, pair := range [][2]string{{eg2TRTRepresentationID, "embeddinggemma2_768"}, {"embeddinggemma2_768", eg2TRTRepresentationID}} {
+		if _, _, reason := resolveRepresentationForEnvironment(pair[0], "workstation", pair[1]); reason != "WORKSTATION_EG2_PROFILE_MISMATCH" {
+			t.Fatalf("request %s switched profile %s: %s", pair[0], pair[1], reason)
+		}
+	}
 	id, _, reason := resolveRepresentationForEnvironment("", "workstation", eg2TRTRepresentationID)
 	if id != eg2TRTRepresentationID || reason != "" {
 		t.Fatalf("Workstation default resolution = (%q, %q), want EG2 RTX with no fallback", id, reason)
@@ -159,7 +164,7 @@ func TestRuntimeIdentityDescriptorIsSanitizedAndProfileAware(t *testing.T) {
 		EmbeddingRepresentation:        eg2TRTRepresentationID,
 		EG2EmbedServiceURL:             "http://127.0.0.1:18094",
 		EG2EmbedModelID:                "google/embeddinggemma-2",
-		EG2EmbedModelRevision:          strings.Repeat("a", 64),
+		EG2EmbedModelRevision:          "eg2-trt-epcontext@sha256:" + strings.Repeat("a", 64),
 		EG2EmbedArtifactManifestSHA256: strings.Repeat("b", 64),
 	}, true, &databaseIdentityV1{DatabaseName: "atlas_workstation", Schema: "public", ServerVersion: "18.4"})
 	if descriptor["schema"] != "atlas.go-retrieval-runtime-identity.v1" ||

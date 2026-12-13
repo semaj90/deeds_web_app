@@ -22,6 +22,10 @@ if (architectureOverlay?.schema !== 'atlas.openspec-program-overlay.v1' || 'task
 }
 const workPackages = hierarchy.workPackages;
 const reviewQueue = hierarchy.reviewQueue;
+const packageIds = workPackages.map((item) => item.id);
+if (new Set(packageIds).size !== packageIds.length) {
+  throw new Error(`OPEN_TASK_PACKAGE_ID_COLLISION:${packageIds.length - new Set(packageIds).size}`);
+}
 const taskByKey = new Map(tasks.map((task) => [task.taskKey, task]));
 if (taskByKey.size !== tasks.length) throw new Error('OPEN_TASK_KEY_COLLISION');
 
@@ -104,7 +108,7 @@ const plan = {
     accountedOpenTasks: accountedKeys.length, duplicateTaskAssignments: duplicateKeys.length,
     missingTaskAssignments: missingKeys.length, foreignTaskAssignments: foreignKeys.length,
     workPackagesUnderThreeTasks: workPackages.filter((item) => item.taskCount < 3).length,
-    packageBoundary: 'ONE_CHANGE_OWNER + ONE_PROGRAM + ONE_MUTATION_CLASS + ONE_GATE_STATE; small packages remain separate rather than merging unlike work',
+    packageBoundary: 'ONE_EXECUTION_WAVE + ONE_CHANGE_OWNER + ONE_PROGRAM + ONE_MUTATION_CLASS + ONE_GATE_STATE; small packages remain separate rather than merging unlike work',
     packageFeasibility,
     declaredDependencyTasks: tasks.filter((task) => (task.declaredDependencies ?? []).length > 0).length,
     leavesWithoutDeclaredDependencies: tasks.filter((task) => !(task.declaredDependencies ?? []).length).length,

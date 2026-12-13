@@ -222,7 +222,7 @@ describe('ACE-CONTEXT-01: Proposal Renderer to AceContextPacketV1 and PromptPlan
         promptTemplateRevision: 'template:v1',
         instructionRevision: 'instruction:v1',
       })
-    ).toThrow(/PromptPlanV1 totalTokens \d+ exceeds maxInputTokens 57344/);
+    ).toThrow(/PromptPlanV1 totalTokens \d+ exceeds maxInputTokens 4096/);
   });
 
   it('rejects missing evidence bindings instead of synthesizing placeholder cards', () => {

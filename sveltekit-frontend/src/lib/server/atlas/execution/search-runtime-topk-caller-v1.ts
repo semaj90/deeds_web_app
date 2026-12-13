@@ -34,6 +34,7 @@ import {
 } from '../recommendations/recommendation-evidence-bundle-v1.js';
 
 export interface SearchRuntimeTopKCallerInputV1 {
+  promptBinding?: Parameters<typeof admitTopKEvidenceToContextManifestV1>[0]['promptBinding'];
   requestId: string;
   queryDigest: string;
   graphRevision: string;
@@ -102,6 +103,12 @@ export function bindRecommendationEvidenceToTopKV1(params: {
     if (!covered.has(ordinal)) throw new Error(`RECOMMENDATION_BINDING_ORDINAL_NOT_COVERED:${ordinal}`);
     const candidate = mapByOrdinal.get(ordinal);
     if (candidate) {
+      const bindings = candidate.representationBindings ?? [];
+      if ((bundle.representationId === 'semantic_768_eg2_trt_rtx_v1' ||
+        bindings.some((binding) => binding.representationId === 'semantic_768_eg2_trt_rtx_v1'))
+        && !bindings.some((binding) => binding.available && binding.representationId === bundle.representationId)) {
+        throw new Error(`RECOMMENDATION_BINDING_REPRESENTATION_MISMATCH:${ordinal}`);
+      }
       if (candidate.workspaceRevision !== bundle.workspaceRevision) {
         throw new Error(`RECOMMENDATION_BINDING_WORKSPACE_MISMATCH:${ordinal}`);
       }
@@ -306,6 +313,7 @@ export function executeSearchRuntimeTopKV1(
 
   // 7. Connect to ContextManifest admission
   const contextManifestAdmission: TopKContextAdmissionV1 = admitTopKEvidenceToContextManifestV1({
+    promptBinding: params.promptBinding,
     execution,
     verification,
     snapshot: params.snapshot,

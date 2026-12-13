@@ -117,6 +117,12 @@ export function renderAceProposalContextAndPlanV1(
     throw new Error('CONTEXT_MANIFEST_IDENTITY_CHECKSUM_INVALID');
   }
   const proposal = parseDspyRepairOutputV1(input.proposal, manifest);
+  const expectedTemplate = manifest.identityInput.evidenceRevisions.promptTemplateRevision;
+  if (expectedTemplate !== null && expectedTemplate !== input.promptTemplateRevision) {
+    throw new Error('PROMPT_TEMPLATE_REVISION_MISMATCH');
+  }
+  const sources = manifest.identityInput.sourceRevisionBindings;
+  const revisionsByRef = new Map(sources?.map(({ sourceRef, sourceRevision }) => [sourceRef, sourceRevision]));
 
   // 2. Evidence allowlist enforcement against ContextManifestV2
   const allowedEvidence = new Set(manifest.v1.evidenceRefs.map((ref) => ref.trim()));
@@ -146,6 +152,9 @@ export function renderAceProposalContextAndPlanV1(
       throw new Error(`EVIDENCE_BINDING_MISSING:${ref}`);
     }
     const binding = parsedBinding.data;
+    if (sources && revisionsByRef.get(binding.sourceRef) !== binding.sourceRevision) {
+      throw new Error(`EVIDENCE_SOURCE_REVISION_MISMATCH:${ref}`);
+    }
     if (!binding.sourceRef.trim() || !binding.packetKey.trim()) {
       throw new Error(`EVIDENCE_IDENTITY_MISSING:${ref}`);
     }
@@ -208,7 +217,7 @@ export function renderAceProposalContextAndPlanV1(
       throw new Error(`PROMPT_PLAN_SEGMENT_EMPTY:${kind}`);
     }
     const tokenCount = input.tokenizer.countTokens(text);
-    if (!Number.isInteger(tokenCount) || tokenCount < 0) {
+    if (!Number.isSafeInteger(tokenCount) || tokenCount <= 0) {
       throw new Error('PROMPT_PLAN_TOKEN_COUNT_INVALID');
     }
     rawSegments.push({
@@ -257,7 +266,7 @@ export function renderAceProposalContextAndPlanV1(
     segments,
     contextLimitTokens: input.contextLimitTokens ?? LLAMA_SERVER_CONTEXT_LIMIT_TOKENS,
     reservedOutputTokens: input.reservedOutputTokens ?? DEFAULT_RESERVED_OUTPUT_TOKENS,
-    maxInputTokens: input.maxInputTokens ?? DEFAULT_MAX_INPUT_TOKENS,
+    maxInputTokens: Math.min(manifest.v1.tokenBudget, input.maxInputTokens ?? DEFAULT_MAX_INPUT_TOKENS),
   });
 
   return {

@@ -182,6 +182,7 @@ export type TopKContextAdmissionV1 =
  * path in: the only accepted evidence type is `QualifiedEvidenceV1`.
  */
 export function admitTopKEvidenceToContextManifestV1(params: {
+  promptBinding?: Parameters<typeof buildAceContextManifestAdmissionV1>[0]['promptBinding'];
   execution: TopKExecutionV1;
   verification: TopKVerificationV1;
   qualified: readonly QualifiedEvidenceV1[];
@@ -225,6 +226,7 @@ export function admitTopKEvidenceToContextManifestV1(params: {
 
   const admittedOrdinals = genuine.map((e) => e.ordinal).sort((a, b) => a - b);
   const admission = buildAceContextManifestAdmissionV1({
+    promptBinding: params.promptBinding,
     snapshot: params.snapshot,
     requestId: params.requestId,
     selectedOrdinals: admittedOrdinals,

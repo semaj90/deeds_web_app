@@ -202,6 +202,9 @@ class OaklibCandidateResponseV1(BaseModel):
 class OaklibLabelSearchRequestV1(BaseModel):
     terms: list[str] = Field(..., min_length=1, max_length=16)
     max_candidates_per_term: int = Field(default=8, alias="maxCandidatesPerTerm", ge=1, le=16)
+    source_profile: Literal["configured", "codebase_semantic_proposal"] = Field(
+        default="configured", alias="sourceProfile"
+    )
 
     model_config = {"extra": "forbid", "populate_by_name": True}
 
@@ -211,6 +214,7 @@ class OaklibLabelSearchResponseV1(BaseModel):
     status: Literal["PROPOSAL_ONLY"] = "PROPOSAL_ONLY"
     ontology_revision: str = Field(alias="ontologyRevision")
     producer_revision: str = Field(alias="producerRevision")
+    source_profile: Literal["configured", "codebase_semantic_proposal"] = Field(alias="sourceProfile")
     matches: list[dict[str, Any]]
     candidate_bundle: dict[str, Any] = Field(alias="candidateBundle")
     canonical_authority: Literal[False] = Field(default=False, alias="canonicalAuthority")
@@ -281,13 +285,14 @@ def _load_oaklib_candidates(
 
 def _search_oaklib_labels(
     *, resource_selector: str, terms: list[str], ontology_revision: str,
-    producer_revision: str, max_candidates_per_term: int
+    producer_revision: str, max_candidates_per_term: int,
+    source_selector: str = "atlas-local-ontology",
 ) -> dict[str, Any]:
     from parent_atlas_ontology.oaklib_external_adapter import load_oaklib_label_candidates_v1
 
     return load_oaklib_label_candidates_v1(
         resource_selector=resource_selector,
-        source_selector="atlas-local-ontology",
+        source_selector=source_selector,
         terms=terms,
         ontology_revision=ontology_revision,
         producer_revision=producer_revision,
@@ -1747,7 +1752,18 @@ def oaklib_label_search(req: OaklibLabelSearchRequestV1) -> OaklibLabelSearchRes
     if any(not value or len(value) > 256 or any(ord(char) < 32 for char in value) for value in terms):
         raise HTTPException(status_code=422, detail="OAKLIB_SEARCH_TERM_INVALID")
 
-    resource, ontology_revision = _configured_oaklib_resource()
+    if req.source_profile == "configured":
+        resource, ontology_revision = _configured_oaklib_resource()
+        source_selector = "atlas-local-ontology"
+    else:
+        from parent_atlas_ontology.oaklib_resource_v1 import read_oaklib_proposal_profile_v1
+
+        try:
+            resource, ontology_revision, _ = read_oaklib_proposal_profile_v1(req.source_profile)
+        except ValueError as exc:
+            logging.getLogger(__name__).warning("OAKLIB proposal profile refused: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail=str(exc)) from None
+        source_selector = "atlas-codebase-semantic-proposal"
     producer_revision = f"miniforge-nlp-sidecar-v2:sha256:{_RUNTIME_MODULE_SHA256}"
     try:
         result = _search_oaklib_labels(
@@ -1756,6 +1772,7 @@ def oaklib_label_search(req: OaklibLabelSearchRequestV1) -> OaklibLabelSearchRes
             ontology_revision=ontology_revision,
             producer_revision=producer_revision,
             max_candidates_per_term=req.max_candidates_per_term,
+            source_selector=source_selector,
         )
     except ImportError:
         raise HTTPException(status_code=503, detail="OAKLIB_DEPENDENCY_UNAVAILABLE") from None
@@ -1769,6 +1786,7 @@ def oaklib_label_search(req: OaklibLabelSearchRequestV1) -> OaklibLabelSearchRes
         status="PROPOSAL_ONLY",
         ontology_revision=ontology_revision,
         producer_revision=producer_revision,
+        source_profile=req.source_profile,
         matches=matches,
         candidate_bundle=result,
         canonical_authority=False,
@@ -1846,6 +1864,19 @@ def capabilities() -> dict[str, Any]:
         "proposalOnly": True,
         "canonicalAuthority": False,
         "writesPerformed": False,
+        "sourceProfiles": {
+            "configured": {
+                "selector": "atlas-local-ontology",
+                "authority": "PROPOSAL_ONLY",
+            },
+            "codebase_semantic_proposal": {
+                "selector": "atlas-codebase-semantic-proposal",
+                "resource": "atlas-codebase-semantic-terms-v1.obo",
+                "sourceAuthority": "UNREVIEWED_PROPOSAL",
+                "canonicalAuthority": False,
+                "writesPerformed": False,
+            },
+        },
     }
     return result
 

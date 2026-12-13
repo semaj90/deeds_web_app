@@ -150,7 +150,7 @@ DOMAIN_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("database", re.compile(r"\b(postgres|database|sql|schema|transaction|qdrant)\b", re.I)),
     ("cache", re.compile(r"\b(redis|valkey|cache|residency|evict)\b", re.I)),
     ("protocol", re.compile(r"\b(mcp|acp|a2a|grpc|protobuf|ipc|arrow)\b", re.I)),
-    ("testing", re.compile(r"\b(test|validator|assert|benchmark|parity|receipt)\b", re.I)),
+    ("testing", re.compile(r"\b(test(?:ing)?|validator|assert|benchmark|parity|receipt)\b", re.I)),
     ("error_fixing", re.compile(r"\b(error|failure|debug|repair|rollback|diagnostic)\b", re.I)),
     ("api", re.compile(r"\b(api|endpoint|request|response|sdk)\b", re.I)),
 )

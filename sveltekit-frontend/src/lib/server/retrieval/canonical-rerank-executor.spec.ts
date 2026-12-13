@@ -889,4 +889,52 @@ describe('rerank fail-open contract (Session 188)', () => {
     expect(output.provenance.policyBudget).toBe('SMALL');
     expect(output.provenance.policyStateHint).toBe('UNDERSTAND');
   });
+
+  it('forwards explicit qualified options.scoreRows to learned reranker fallback in active mode', async () => {
+    const previousMode = process.env.XGBOOST_RERANK_MODE;
+    process.env.XGBOOST_RERANK_MODE = 'active';
+    try {
+      const input = makeEnvelopes(4);
+      mockGetRedis.mockReturnValue({ get: vi.fn().mockResolvedValue(null), setex: vi.fn(), del: vi.fn() });
+      mockRerankWithCrossEncoder.mockRejectedValue(new Error('crossencoder unavailable'));
+      const scoreRows = input.map((_, idx) => {
+        const row = {} as Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>;
+        for (const f of XGBOOST_SIDECAR_FEATURES) row[f] = idx === input.length - 1 ? 0.99 : 0.1;
+        return row;
+      });
+      const requestedUrls: string[] = [];
+      const fetchMock = vi.fn(async (inputUrl: RequestInfo | URL) => {
+        const url = String(inputUrl);
+        requestedUrls.push(url);
+        if (url.endsWith('/health')) {
+          return new Response(JSON.stringify({
+            status: 'ok',
+            model_loaded: true,
+            modelType: 'xgboost',
+            modelRevision: 'xgboost-sidecar',
+            featureSchemaRevision: FEATURE_SCHEMA_REVISION,
+            features: [...XGBOOST_SIDECAR_FEATURES],
+          }), { status: 200 });
+        }
+        return new Response(JSON.stringify({
+          modelVersion: 'xgboost-sidecar',
+          modelRevision: 'xgboost-sidecar',
+          featureSchemaRevision: FEATURE_SCHEMA_REVISION,
+          scores: input.map((_, idx) => (idx === input.length - 1 ? 0.99 : 0.1)),
+        }), { status: 200 });
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const output = await rerankCanonicalFeatureEnvelopes('qualified scoreRows', input, {
+        cachePolicy: 'disabled',
+        scoreRows,
+      });
+
+      expect(requestedUrls.some((u) => u.endsWith('/score'))).toBe(true);
+      expect(output.provenance.modelVersion).toBe('xgboost-sidecar');
+      expect(output.results[0]?.packet_key).toBe(input[input.length - 1]?.packet_key);
+    } finally {
+      if (previousMode === undefined) delete process.env.XGBOOST_RERANK_MODE; else process.env.XGBOOST_RERANK_MODE = previousMode;
+    }
+  });
 });
