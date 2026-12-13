@@ -1,0 +1,110 @@
+"""Task 12.2 dry run: symbol version -> packet closure by exact byte-span containment.
+
+Read-only. Fetches rows with `docker exec legal-ai-postgres psql ... COPY ... TO STDOUT`.
+For each (source_ref, source_revision) it reads the worktree file, requires
+sha256(bytes) == source_revision (otherwise SOURCE_UNVERIFIED, never guessed), maps
+symbol byte offsets to 1-based lines, and tests containment in the lineage chunk's
+line span. Chunks carry only line spans, so containment is line-level (documented).
+
+Classes: ONE_PACKET, MULTI_PACKET, NONE_CONTAINED, SOURCE_UNVERIFIED, SOURCE_MISSING.
+Usage (repo root):  py -3.13 scripts/atlas/symbol-packet-span-closure-dryrun-v1.py [--out PATH]
+"""
+from __future__ import annotations
+
+import argparse
+import bisect
+import collections
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SQL = """COPY (
+SELECT s.symbol_version_id, s.source_ref, s.source_revision, s.byte_start, s.byte_end,
+       l.packet_key, l.chunk_row_id, c.line_start, c.line_end
+FROM atlas_symbol_versions s
+JOIN atlas_packet_chunk_lineage l ON l.source_ref = s.source_ref AND l.source_revision = s.source_revision
+JOIN codebase_chunk_index c ON c.id = l.chunk_row_id
+) TO STDOUT"""
+
+
+def fetch() -> list[list[str]]:
+    out = subprocess.run(
+        ["docker", "exec", "legal-ai-postgres", "psql", "-U", "legal_admin", "-d", "legal_ai_db", "-At", "-c", SQL],
+        capture_output=True, text=True, check=True, encoding="utf-8",
+    ).stdout
+    return [line.split("\t") for line in out.splitlines() if line]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(ROOT / ".tmp" / "atlas" / "symbol-packet-span-closure-dryrun-v1.json"))
+    args = ap.parse_args()
+
+    rows = fetch()
+    by_file: dict[tuple[str, str], list[list[str]]] = collections.defaultdict(list)
+    for r in rows:
+        by_file[(r[1], r[2])].append(r)
+
+    per_symbol: dict[str, dict] = {}
+    file_state: dict[str, int] = collections.Counter()
+    for (ref, rev), items in by_file.items():
+        path = ROOT / ref
+        state = None
+        newlines: list[int] = []
+        if not path.is_file():
+            state = "SOURCE_MISSING"
+        else:
+            data = path.read_bytes()
+            if "sha256:" + hashlib.sha256(data).hexdigest() != rev:
+                state = "SOURCE_UNVERIFIED"
+            else:
+                newlines = [i for i, b in enumerate(data) if b == 10]
+        file_state[state or "VERIFIED"] += 1
+        for sid, _ref, _rev, bs, be, pk, _chunk, ls, le in items:
+            entry = per_symbol.setdefault(sid, {"state": state, "packets": set()})
+            if state:
+                continue
+            bs_i, be_i = int(bs), int(be)
+            if be_i <= bs_i:
+                entry["state"] = "SOURCE_UNVERIFIED"
+                continue
+            sl = bisect.bisect_left(newlines, bs_i) + 1
+            el = bisect.bisect_left(newlines, be_i - 1) + 1
+            if ls == "\\N" or le == "\\N":
+                entry["unspanned_chunks"] = entry.get("unspanned_chunks", 0) + 1
+                continue  # chunk has no line span: cannot test containment, never assumed
+            if int(ls) <= sl and el <= int(le):
+                entry["packets"].add(pk)
+
+    counts: collections.Counter = collections.Counter()
+    for entry in per_symbol.values():
+        if entry["state"]:
+            counts[entry["state"]] += 1
+        elif not entry["packets"]:
+            counts["NONE_CONTAINED"] += 1
+        elif len(entry["packets"]) == 1:
+            counts["ONE_PACKET"] += 1
+        else:
+            counts["MULTI_PACKET"] += 1
+
+    receipt = {
+        "schema": "atlas.symbol-packet-span-closure-dryrun.v1",
+        "writesPerformed": False,
+        "granularity": "LINE_LEVEL_CONTAINMENT",
+        "candidateJoinRows": len(rows),
+        "symbolVersionsInPool": len(per_symbol),
+        "filesByState": dict(file_state),
+        "symbolClasses": dict(counts),
+    }
+    receipt["receiptChecksum"] = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
