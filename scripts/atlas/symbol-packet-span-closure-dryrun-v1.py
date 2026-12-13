@@ -103,11 +103,20 @@ def main() -> int:
 
     coverage: collections.Counter = collections.Counter()
     composite_packets: collections.Counter = collections.Counter()
+    ambiguous_kinds: collections.Counter = collections.Counter()
     composite_arity: collections.Counter = collections.Counter()
     for entry in per_symbol.values():
         if not entry["state"] and entry.get("chunks") and "sym" in entry:
             res = classify_symbol_coverage(entry["sym"], entry["rev"], list(entry["chunks"].values()))
             coverage[res["status"]] += 1
+            if res["status"] == "AMBIGUOUS_MULTIPLE_CONTAINERS":
+                iv = sorted({(entry["chunks"][c].start, entry["chunks"][c].end) for c in res["chunkIds"]})
+                cp = entry["chunk_packets"]
+                nested = all(a[0] <= b[0] and b[1] <= a[1] or b[0] <= a[0] and a[1] <= b[1] for a in iv for b in iv)
+                kind = "IDENTICAL_SPAN" if len(iv) == 1 else ("NESTED_CHAIN" if nested else "OVERLAPPING_NOT_NESTED")
+                ambiguous_kinds[kind] += 1
+                ambiguous_kinds["SHARED_PACKET" if set.intersection(*(cp[c] for c in res["chunkIds"])) else "NO_SHARED_PACKET"] += 1
+                ambiguous_kinds["containers=%d" % min(len(res["chunkIds"]), 5)] += 1
             if res["status"] == "COMPOSITE_COMPLETE":
                 cp = entry["chunk_packets"]
                 common = set.intersection(*(cp[c] for c in res["chunkIds"]))
@@ -119,6 +128,7 @@ def main() -> int:
 
     receipt = {
         "intervalUnionCoverage": dict(coverage),
+        "ambiguousContainerKinds": dict(ambiguous_kinds),
         "compositePacketMembership": dict(composite_packets),
         "compositeChunkCountHistogram": {str(k): v for k, v in sorted(composite_arity.items())},
         "schema": "atlas.symbol-packet-span-closure-dryrun.v1",
