@@ -70,7 +70,7 @@ generated:
 | Frozen functions | `lookup`, `search`, `ancestors`, `descendants` |
 | Routes | `/oak/{lookup,search,traverse,kernel,health,profile}`, `/oak/assertion/check`, `/oak/profile-check`, `/ontology/oaklib/{search,candidates}`, `/domain/candidate/bind` |
 | Profile checker | `UNAVAILABLE` (no OWL profile check or reasoning) |
-| Classify route | `/classify` exists in `python/miniforge_nlp_sidecar.py`; `/domain/candidate/bind` is a separate proposal/calibration path | Source-code presence only; verify runtime identity and model revision before use |
+| Classify route | `/classify` is defined in BOTH `python/miniforge_nlp_sidecar.py` (v1) and `python/miniforge_nlp_sidecar_v2.py` (v2). Which one live `:8095` runs is unverified and v1-vs-v2 ownership is an open operator decision (2026-12-13); do not add a third; `/domain/candidate/bind` is a separate proposal/calibration path | Source-code presence only; verify runtime identity and model revision before use |
 
 ## OAK vs OaK vs DSPy (three different things)
 
