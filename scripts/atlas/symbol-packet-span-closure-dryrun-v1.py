@@ -6,6 +6,7 @@ sha256(bytes) == source_revision (otherwise SOURCE_UNVERIFIED, never guessed), m
 symbol byte offsets to 1-based lines, and tests containment in the lineage chunk's
 line span. Chunks carry only line spans, so containment is line-level (documented).
 
+Also reports intervalUnionCoverage (S subset of union of chunk spans, lineage chunks only).
 Classes: ONE_PACKET, MULTI_PACKET, NONE_CONTAINED, SOURCE_UNVERIFIED, SOURCE_MISSING.
 Usage (repo root):  py -3.13 scripts/atlas/symbol-packet-span-closure-dryrun-v1.py [--out PATH]
 """
@@ -21,6 +22,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "python"))
+from atlas_compute.symbol_span_coverage_v1 import ChunkSpan, classify_symbol_coverage, line_span_to_interval  # noqa: E402
 SQL = """COPY (
 SELECT s.symbol_version_id, s.source_ref, s.source_revision, s.byte_start, s.byte_end,
        l.packet_key, l.chunk_row_id, c.line_start, c.line_end
@@ -63,7 +66,7 @@ def main() -> int:
             else:
                 newlines = [i for i, b in enumerate(data) if b == 10]
         file_state[state or "VERIFIED"] += 1
-        for sid, _ref, _rev, bs, be, pk, _chunk, ls, le in items:
+        for sid, _ref, _rev, bs, be, pk, chunk, ls, le in items:
             entry = per_symbol.setdefault(sid, {"state": state, "packets": set()})
             if state:
                 continue
@@ -73,9 +76,13 @@ def main() -> int:
                 continue
             sl = bisect.bisect_left(newlines, bs_i) + 1
             el = bisect.bisect_left(newlines, be_i - 1) + 1
+            entry["sym"] = line_span_to_interval(sl, el)
+            entry["rev"] = rev
             if ls == "\\N" or le == "\\N":
+                entry.setdefault("chunks", {})[chunk] = ChunkSpan(chunk, rev, None, None)
                 entry["unspanned_chunks"] = entry.get("unspanned_chunks", 0) + 1
                 continue  # chunk has no line span: cannot test containment, never assumed
+            entry.setdefault("chunks", {})[chunk] = ChunkSpan(chunk, rev, *line_span_to_interval(int(ls), int(le)))
             if int(ls) <= sl and el <= int(le):
                 entry["packets"].add(pk)
             elif int(ls) <= sl <= int(le) or int(ls) <= el <= int(le):
@@ -93,7 +100,13 @@ def main() -> int:
         else:
             counts["MULTI_PACKET"] += 1
 
+    coverage: collections.Counter = collections.Counter()
+    for entry in per_symbol.values():
+        if not entry["state"] and entry.get("chunks") and "sym" in entry:
+            coverage[classify_symbol_coverage(entry["sym"], entry["rev"], list(entry["chunks"].values()))["status"]] += 1
+
     receipt = {
+        "intervalUnionCoverage": dict(coverage),
         "schema": "atlas.symbol-packet-span-closure-dryrun.v1",
         "writesPerformed": False,
         "granularity": "LINE_LEVEL_CONTAINMENT",
