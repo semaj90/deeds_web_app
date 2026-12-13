@@ -78,13 +78,16 @@ def main() -> int:
                 continue  # chunk has no line span: cannot test containment, never assumed
             if int(ls) <= sl and el <= int(le):
                 entry["packets"].add(pk)
+            elif int(ls) <= sl <= int(le) or int(ls) <= el <= int(le):
+                entry["partial"] = True  # one end inside a chunk, other end outside
 
     counts: collections.Counter = collections.Counter()
     for entry in per_symbol.values():
         if entry["state"]:
             counts[entry["state"]] += 1
         elif not entry["packets"]:
-            counts["NONE_CONTAINED"] += 1
+            counts["STRADDLES_CHUNK_BOUNDARY" if entry.get("partial") else
+                   ("CHUNK_SPAN_MISSING" if entry.get("unspanned_chunks") else "NO_CHUNK_COVERS_SPAN")] += 1
         elif len(entry["packets"]) == 1:
             counts["ONE_PACKET"] += 1
         else:
