@@ -1,4 +1,4 @@
--- feature_label_candidate_evidence_v1 (PROPOSAL, NOT APPLIED)
+-- feature_label_candidate_evidence_v1 (APPLIED to legal_ai_db; later tightened by 20261212b)
 -- Pre-image: table does not exist (verify with \dt before use). Additive; no existing table touched.
 -- Requires PostgreSQL 18 (virtual generated column). Apply only with explicit operator approval.
 -- Rehearsal (cannot autocommit; ends in ROLLBACK), run from a file, not interactively:

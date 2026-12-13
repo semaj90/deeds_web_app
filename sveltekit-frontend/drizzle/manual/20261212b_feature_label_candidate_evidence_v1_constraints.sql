@@ -1,4 +1,6 @@
--- feature_label_candidate_evidence_v1 constraint tightening (PROPOSAL, NOT APPLIED)
+-- feature_label_candidate_evidence_v1 constraint tightening (APPLIED to legal_ai_db; readback 2026-12-12)
+-- Readback: pg_constraint shows null_reason_match, null_reason_keys; identity_key includes source_revision.
+-- Zod parity: node --test scripts/atlas/lib/feature-label-evidence-row-v1.test.mjs -> 6/6 pass.
 -- Pre-image: table exists with 0 rows (verify: SELECT count(*) FROM feature_label_candidate_evidence_v1;
 --   and \d to confirm constraint feature_label_candidate_evidence_v1_identity_key has 5 columns, no source_revision).
 -- Purpose: make SQL enforce what the Zod owner enforces (scripts/atlas/lib/feature-label-evidence-row-v1.mjs):
