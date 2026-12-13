@@ -65,6 +65,7 @@
     <div class="hero-actions">
       <a href="/atlas/studio">Studio</a>
       <a href="/atlas/runs">Agent runs</a>
+      <a href="/atlas/studio/openspec/kanban">Daily Kanban</a>
       <span class:live={streamState === 'live'} class="stream">● {streamState}</span>
     </div>
   </header>
