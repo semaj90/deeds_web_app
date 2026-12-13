@@ -9,7 +9,6 @@ Strictly offline & non-canonical (`canonicalAuthority: False`, `writesPerformed:
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -25,9 +24,10 @@ from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import (
 )
 
 
-def _sha256_json(obj: Any) -> str:
-    raw = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
-    return "sha256:" + hashlib.sha256(raw).hexdigest()
+from atlas_graph_runtime.frozen_learning_views_v1 import (
+    _sha256_json,
+    validate_frozen_gepa_corpus_v1,
+)
 
 
 def _group_by_candidate_source_overlap_v1(
@@ -206,47 +206,9 @@ def check_gepa_corpus_and_promotion_ready_v1(
     approval_verifier: Callable[[Mapping[str, Any], Mapping[str, Any]], bool] | None = None,
 ) -> dict[str, Any]:
     """Check both frozen-split integrity and offline GEPA promotion gate."""
-    if frozen_corpus.get("schema") != "atlas.gepa-frozen-corpus.v1":
-        raise ValueError("GEPA_CORPUS_SCHEMA_INVALID")
-    if frozen_corpus.get("canonicalAuthority") is not False or frozen_corpus.get("writesPerformed") is not False:
-        raise ValueError("GEPA_CORPUS_AUTHORITY_INVALID")
-    if frozen_corpus.get("hiddenStatePersisted") is not False:
-        raise ValueError("GEPA_HIDDEN_STATE_POLICY_INVALID")
-    splits = frozen_corpus.get("splits")
-    if not isinstance(splits, dict) or set(splits) != {"train", "val", "held_out"}:
-        raise ValueError("GEPA_CORPUS_SPLITS_INVALID")
-    if not isinstance(expected_corpus_checksum, str) or not expected_corpus_checksum.startswith("sha256:"):
-        raise ValueError("GEPA_EXPECTED_CORPUS_CHECKSUM_REQUIRED")
-    actual_checksum = _sha256_json(splits)
-    if (actual_checksum != expected_corpus_checksum
-            or frozen_corpus.get("corpusChecksum") != expected_corpus_checksum):
-        raise ValueError("GEPA_CORPUS_CHECKSUM_MISMATCH")
-
-    split_for_source: dict[str, str] = {}
-    seen_query_ids: set[str] = set()
-    for split_name, records in splits.items():
-        if not isinstance(records, list):
-            raise ValueError("GEPA_CORPUS_SPLIT_ROWS_INVALID")
-        for record in records:
-            query_id = str(record.get("queryId", "")).strip()
-            if not query_id or query_id in seen_query_ids:
-                raise ValueError("GEPA_CORPUS_QUERY_ID_INVALID_OR_DUPLICATE")
-            seen_query_ids.add(query_id)
-            refs = {
-                str(candidate.get("sourceRef", "")).strip()
-                for candidate in record.get("candidateContext", [])
-                if str(candidate.get("sourceRef", "")).strip()
-            }
-            if not refs:
-                raise ValueError("GEPA_CANDIDATE_SOURCE_MISSING")
-            for source_ref in refs:
-                previous_split = split_for_source.setdefault(source_ref, split_name)
-                if previous_split != split_name:
-                    raise ValueError("GEPA_SOURCE_LEAKAGE_DETECTED")
-
-    counts = {name: len(rows) for name, rows in splits.items()}
-    if frozen_corpus.get("counts") != counts:
-        raise ValueError("GEPA_CORPUS_COUNTS_MISMATCH")
+    counts = validate_frozen_gepa_corpus_v1(
+        frozen_corpus, expected_corpus_checksum=expected_corpus_checksum,
+    )
     approval_claim = {
         "datasetChecksum": expected_corpus_checksum,
         "programVersion": program_version,
