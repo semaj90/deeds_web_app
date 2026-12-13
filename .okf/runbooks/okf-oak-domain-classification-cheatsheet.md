@@ -16,7 +16,7 @@ generated:
 
 # OKF, OAK (:8095), rg and Domain Classification Cheat Sheet
 
-**Status**: stale draft | **Date**: 2026-12-05 review | **Authority**: none (`canonical_authority: false`)
+**Status**: refreshed 2026-12-13 | **Date**: 2026-12-13 review | **Authority**: none (`canonical_authority: false`)
 
 > Currentness correction: this runbook is guidance, not an admission policy. Its historical directory counts and live-service claims are not current evidence. A raw disk census reports 1,482,895 files across the workspace, while a current `.okf` path count is 759; neither count establishes source eligibility, source binding, or training permission. The current source-selection artifact is bound to an older workspace revision and must not be reused as the current cohort.
 
@@ -70,7 +70,7 @@ generated:
 | Frozen functions | `lookup`, `search`, `ancestors`, `descendants` |
 | Routes | `/oak/{lookup,search,traverse,kernel,health,profile}`, `/oak/assertion/check`, `/oak/profile-check`, `/ontology/oaklib/{search,candidates}`, `/domain/candidate/bind` |
 | Profile checker | `UNAVAILABLE` (no OWL profile check or reasoning) |
-| Classify route | `/classify` is defined in BOTH `python/miniforge_nlp_sidecar.py` (v1) and `python/miniforge_nlp_sidecar_v2.py` (v2). Which one live `:8095` runs is unverified and v1-vs-v2 ownership is an open operator decision (2026-12-13); do not add a third; `/domain/candidate/bind` is a separate proposal/calibration path | Source-code presence only; verify runtime identity and model revision before use |
+| Classify route | **Canonical `:8095` `/classify` owner: `python/miniforge_nlp_sidecar_v2.py`** (served by container entrypoint `python/miniforge_nlp_sidecar_oak.py` via `from miniforge_nlp_sidecar_v2 import app`). `python/miniforge_nlp_sidecar.py` is retained only as an imported helper module (`_source_readback`, `svelteGrammarMounted: true` via `tree-sitter-svelte-e36b60c.so`) and legacy v1 definition — do not add a third `/classify` route. `/domain/candidate/bind` is a separate proposal/calibration path | Declared 2026-12-13; verify runtime identity and model revision before use |
 
 ## OAK vs OaK vs DSPy (three different things)
 
