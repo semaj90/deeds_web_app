@@ -33,6 +33,7 @@ import { resolve } from 'path';
 import { writeFileSync, mkdirSync, appendFileSync } from 'fs';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import { classifyFeatureEligibility } from './lib/feature-eligibility-v1.mjs';
+import { classifyEg2Fp32Reference, EG2_FP32_COLUMN } from './lib/eg2-fp32-reference-contract-v1.mjs';
 
 config({ path: resolve('.', '.env') });
 
@@ -56,7 +57,55 @@ console.log(`║  Mode: ${DRY_RUN ? 'ANALYZE'.padEnd(54) : (PREPARE ? 'PREPARE' 
 console.log(`║  Limit: ${LIMIT.toString().padEnd(58)}║`);
 console.log('╚════════════════════════════════════════════════════════════════╝\n');
 
+// Read-only. Same contract as python/train_latent_autoencoder.py: a qualified FP32 reference
+// column is required; the halfvec `embedding` column is never accepted as FP32 provenance.
+async function probeFp32Reference() {
+  const db = (await pgPool.query('SELECT current_database() AS db')).rows[0].db;
+  const columns = (await pgPool.query(
+    `SELECT a.attname AS column_name,
+            format_type(a.atttypid, a.atttypmod) AS format_type,
+            pg_get_expr(d.adbin, d.adrelid) AS column_default,
+            CASE WHEN a.attgenerated <> '' THEN pg_get_expr(d.adbin, d.adrelid) END AS generation_expression
+       FROM pg_attribute a
+       LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+      WHERE a.attrelid = 'public.codebase_chunk_eg2_embeddings'::regclass
+        AND a.attnum > 0 AND NOT a.attisdropped`,
+  )).rows;
+  const registryRow = (await pgPool.query(
+    'SELECT upstream_revision FROM atlas_representations WHERE representation_id = $1',
+    [EG2_REPRESENTATION_ID],
+  )).rows[0] ?? null;
+
+  let rowStats = null;
+  if (columns.some((c) => c.column_name === EG2_FP32_COLUMN)) {
+    const r = (await pgPool.query(
+      `SELECT COUNT(*)::int AS representation_rows,
+              COUNT(e.${EG2_FP32_COLUMN})::int AS fp32_non_null,
+              COALESCE(array_agg(DISTINCT e.model_revision), '{}') AS revisions,
+              COUNT(*) FILTER (WHERE NOT (c.source_ref <> ''
+                AND c.source_revision ~ '^sha256:[a-f0-9]{64}$'
+                AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
+                AND e.content_hash IS NOT DISTINCT FROM c.content_hash))::int AS stale
+         FROM codebase_chunk_eg2_embeddings e
+         LEFT JOIN codebase_chunk_index c ON c.id = e.source_id
+        WHERE e.representation_id = $1`,
+      [EG2_REPRESENTATION_ID],
+    )).rows[0];
+    rowStats = {
+      representationRows: r.representation_rows,
+      fp32NonNull: r.fp32_non_null,
+      distinctModelRevisions: r.revisions,
+      staleBindingRows: r.stale,
+    };
+  }
+  return { database: db, ...classifyEg2Fp32Reference({ database: db, columns, rowStats, registryRow }) };
+}
+
 async function analyzeDataset() {
+  const fp32 = await probeFp32Reference();
+  console.log(`FP32 reference: ${fp32.verdict}${fp32.reasons.length ? ` (${fp32.reasons.join('; ')})` : ''}`);
+  console.log('  The halfvec `embedding` column below is review-only input, not FP32 provenance.\n');
+
   console.log('📊 Step 1: Coverage Analysis\n');
 
   const stats = {};
@@ -340,6 +389,8 @@ async function prepareDataset() {
     total_records: serialized,
     embedding_dim: 768,
     representation_id: EG2_REPRESENTATION_ID,
+    embedding_storage_dtype: 'halfvec(768)',
+    fp32_reference: await probeFp32Reference(),
     training_eligible: false,
     review_status: 'REVIEW_REQUIRED',
     source_authority: 'NOT_VERIFIED',
