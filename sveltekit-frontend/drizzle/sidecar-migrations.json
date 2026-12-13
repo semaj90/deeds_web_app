@@ -1129,6 +1129,24 @@
       "validationCommand": "SELECT current_setting('server_version_num'), to_regclass('public.atlas_packet_class_lut_validation_receipts');"
     },
     {
+      "file": "manual/20261212_feature_label_candidate_evidence_v1.sql",
+      "status": "applied_additive",
+      "reason": "feature_label_candidate_evidence_v1 evidence table (canonical=false, 16 nullable real features, virtual signal_mask). Declared in src/lib/server/db/schema-feature-label-evidence.ts. Agent readback only; independent review pending (FL-T5a).",
+      "appliedBy": "operator-authorized-run",
+      "appliedAt": "2026-12-12",
+      "requiresJournalEntry": false,
+      "validationCommand": "SELECT to_regclass('public.feature_label_candidate_evidence_v1');"
+    },
+    {
+      "file": "manual/20261212b_feature_label_candidate_evidence_v1_constraints.sql",
+      "status": "applied_additive",
+      "reason": "Adds null_reason_match and null_reason_keys CHECKs and rebuilds identity key to include source_revision. Applied after ROLLBACK rehearsal; 0 rows at apply. Agent readback only; independent review pending (FL-T5b).",
+      "appliedBy": "operator-authorized-run",
+      "appliedAt": "2026-12-12",
+      "requiresJournalEntry": false,
+      "validationCommand": "SELECT conname FROM pg_constraint WHERE conrelid = 'public.feature_label_candidate_evidence_v1'::regclass;"
+    },
+    {
       "file": "manual/20261016_atlas_source_locations_DRAFT.sql",
       "status": "planned_sidecar",
       "reason": "DRAFT, NOT APPLIED. Creates public.atlas_source_locations (UNIQUE (source_namespace, source_ref), case-preserving, repo-namespace path-safety CHECK, sha256 revision shape CHECK, uuidv7 surrogate) and the append-only public.atlas_source_location_conflicts ledger, for SRCREF-UNIQUE-01 in parent-atlas-graphify-recovery-proof-ladder. Rehearsed in a rolled-back transaction on PostgreSQL 18.4: 2 tables and 10 columns in-transaction, 12/12 invalid rows rejected (duplicate, traversal, absolute, backslash, URL, drive, ./, //, blank, padded, upper-case namespace, bad revision), case-only twin and proto: id in its own namespace accepted, 0 tables afterward. Does NOT alter atlas_packets and does NOT decide namespaces or case folding (owner decisions).",

@@ -514,3 +514,40 @@ The source search found no semantic `<=>` query over `evidence_multimodal_vector
 Next implementation slice: add the multimodal semantic query to the existing evidence retrieval owner, filtered by authorized case, current evidence hash/source revision, exact `representation_id`, and model artifact; return the canonical vector/evidence identity plus locator. Adapt that result through the existing authorized evidence/frame/transcript read path and Evidence Board seek action. Keep the audio-content lane separate unless same-artifact cross-modal parity and relevance evidence justify joining it. Validate with a rollback-only PG fixture and a browser test; do not create another vector table or Qdrant collection.
 
 Audit boundary: source inspection and historical ledger/tests only. No live PostgreSQL/Qdrant/cache query, model inference, service action, or datastore write was performed for this audit. `canonicalAuthority=false`; live cross-modal retrieval remains NOT_PROVEN.
+
+## Video analysis on our stack (VideoRAG replacement mapping, 2026-12-13)
+
+Docs-only mapping. No task status changed, and no service, database or model was run for this section. Owner remains this change; VideoRAG (HKU, github.com/HKUDS/VideoRAG) is a reference only and is not adopted.
+
+| Capability | Our owner | Status (see tasks above) |
+|---|---|---|
+| ffmpeg frame, audio and skim extraction | bundled `tools/ffmpeg`; skim preview stage | Done (2026-11-14); see `parent-atlas-spz-detective-renderer` |
+| Transcription | loopback faster-whisper via durable video worker | Done (live readback 2026-11-16) |
+| Frame and transcript vectors | EG2 768-D via local ONNX Q8 encoders; `representation_id` recorded | Live run 2026-11-15 (60 frame, 32 transcript vectors) |
+| Audio-content embedding | EG2 audio encoder | Open; feature gate off |
+| Audio windows and resumability | 5.6 | Open |
+| Voice-activity detection | 5.7 (separately versioned stage) | Open |
+| Diarization, anonymous speaker IDs only | 5.8 (licence and checksum admission first) | Open |
+| Word alignment and speaker reconciliation | 5.9 (PostgreSQL transcript owner) | Open |
+| Transcript API security and review writes | 5.10 | Open; gate before enabling speaker review |
+| Knowledge graph | Neo4j mirror only; entities start as proposals | Not yet tasked here |
+| Synthesis | `:8090` via model resolver, after ACE ContextManifest | Not yet tasked here |
+
+Rules: EG2 vectors stay in their own representation ID and collection; no ImageBind or nomic-embed vectors in this lane; no second video RAG engine or UI; graph and speaker labels are proposals until reviewed.
+
+### In-house video analysis policy (replaces copying VideoRAG's policy)
+
+Derived from existing repo rules; no external policy is adopted. Each rule is a gate for the open tasks above.
+
+1. **Identity:** every video, frame, audio window, transcript segment and speaker turn carries the source-byte SHA-256, source/evidence revision, and PTS or sample offsets. Model output never mints identity.
+2. **Stages:** extract, skim, transcribe, VAD, diarize, align, embed and graph are separate stages. Each records its revision and an explicit `unavailable` or `skipped` state. Silence is not speaker identity.
+3. **Embeddings:** EG2 only. Frame, transcript and audio-window vectors each get their own representation ID. Write only the challenger table until the EG2 cutover gates pass. No Ollama and no placeholder vectors.
+4. **Speakers:** anonymous cluster IDs only. Keep overlapping turns, and send ambiguous attribution to review.
+5. **Alignment:** word times map to source time. Store the ASR, aligner and diarizer revisions with each reconciled row.
+6. **Graph:** entities and relations are proposals with source spans. Admission needs human review. Neo4j is a mirror only.
+7. **Retrieval:** the video lane is one SearchRuntime lane with one vote. Missing modalities are `null`, never zero-filled.
+8. **Synthesis:** only admitted ACE ContextManifest evidence reaches the model, with citations to spans. Raw frames do not.
+9. **Writes:** fail closed on authorization, case scope and revision mismatch. Write PostgreSQL first, then read it back independently.
+10. **Feature gates:** keep speaker review and audio embedding off until 5.1 to 5.5 pass live cross-case denial and readback.
+
+Docs-only. No status changed, and nothing was run.
