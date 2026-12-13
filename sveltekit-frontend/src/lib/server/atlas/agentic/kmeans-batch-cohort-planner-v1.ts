@@ -45,6 +45,11 @@ export interface KmeansBatchCohortPlanV1 {
 	clusteredTasks: number;
 	unclusteredTasks: number;
 	cohorts: KmeansBatchCohortV1[];
+	/** Gap 2: global conflict-free partition across all clusters (prevents cross-cluster concurrent file mutations). */
+	globalConflictPartition: ConflictFreePrefillPartitionV1<KmeansPrefillRoutingRowV1>;
+	crossClusterConflictFiles: string[];
+	/** Gap 3: advisory A(t, c) task-to-cluster affinity preserving all candidate ordinals. */
+	taskClusterAffinities: Record<string, Record<string, number>>;
 	canonicalAuthority: false;
 	writesPerformed: false;
 	clusterIsIdentityOrAuthority: false;
@@ -86,11 +91,13 @@ export function planKmeansConflictFreeCohortsV1(input: {
 		}
 	}
 
-	const clusterBySourceRef = new Map<string, number>();
+	const candidatesBySourceRef = new Map<string, Array<{ clusterId: number; candidateOrdinal: number }>>();
 	for (const candidate of ordinalMap.candidates) {
 		const clusterId = clusterByOrdinal.get(candidate.candidateOrdinal);
-		if (clusterId !== undefined && !clusterBySourceRef.has(candidate.sourceRef)) {
-			clusterBySourceRef.set(candidate.sourceRef, clusterId);
+		if (clusterId !== undefined) {
+			const list = candidatesBySourceRef.get(candidate.sourceRef) ?? [];
+			list.push({ clusterId, candidateOrdinal: candidate.candidateOrdinal });
+			candidatesBySourceRef.set(candidate.sourceRef, list);
 		}
 	}
 
@@ -105,24 +112,47 @@ export function planKmeansConflictFreeCohortsV1(input: {
 
 	let clusteredTasks = 0;
 	let unclusteredTasks = 0;
+	const taskClusterAffinities: Record<string, Record<string, number>> = {};
+	const fileClusterOwners = new Map<string, Set<number>>();
 
 	for (const row of rows) {
 		const owned = ownedFilesByKey[row.canonicalTaskKey] ?? [];
-		const matchedClusters: number[] = [];
+		const clusterWeightSum = new Map<number, number>();
+		let totalWeight = 0;
 		const matchedRefs: string[] = [];
 		for (const fileRef of owned) {
-			const cid = clusterBySourceRef.get(fileRef);
-			if (cid !== undefined) {
-				matchedClusters.push(cid);
+			const hits = candidatesBySourceRef.get(fileRef);
+			if (hits && hits.length > 0) {
 				matchedRefs.push(fileRef);
+				for (const hit of hits) {
+					clusterWeightSum.set(hit.clusterId, (clusterWeightSum.get(hit.clusterId) ?? 0) + 1);
+					totalWeight += 1;
+				}
 			}
 		}
 
-		// Deterministic tie-break: smallest matched clusterId if a task touches multiple clusters
-		const assignedCluster =
-			matchedClusters.length > 0 ? Math.min(...matchedClusters) : null;
-		if (assignedCluster !== null) clusteredTasks += 1;
-		else unclusteredTasks += 1;
+		const affinityMap: Record<string, number> = {};
+		let assignedCluster: number | null = null;
+		let bestAffinity = -1;
+		for (const [cid, w] of [...clusterWeightSum.entries()].sort((a, b) => a[0] - b[0])) {
+			const aff = totalWeight > 0 ? Math.round((w / totalWeight) * 1_000_000) / 1_000_000 : 0;
+			affinityMap[String(cid)] = aff;
+			if (aff > bestAffinity || (aff === bestAffinity && (assignedCluster === null || cid < assignedCluster))) {
+				bestAffinity = aff;
+				assignedCluster = cid;
+			}
+		}
+		taskClusterAffinities[row.canonicalTaskKey] = affinityMap;
+		if (assignedCluster !== null) {
+			clusteredTasks += 1;
+			for (const fileRef of owned) {
+				const set = fileClusterOwners.get(fileRef) ?? new Set<number>();
+				set.add(assignedCluster);
+				fileClusterOwners.set(fileRef, set);
+			}
+		} else {
+			unclusteredTasks += 1;
+		}
 
 		const clusterKey =
 			assignedCluster !== null ? `cluster-${assignedCluster}` : 'unclustered';
@@ -165,6 +195,16 @@ export function planKmeansConflictFreeCohortsV1(input: {
 		};
 	});
 
+	const globalConflictPartition = partitionConflictFreePrefillBatchV1(
+		rows,
+		ownedFilesByKey,
+		maxPerWorker,
+	);
+	const crossClusterConflictFiles = [...fileClusterOwners.entries()]
+		.filter(([, clusters]) => clusters.size > 1)
+		.map(([fileRef]) => fileRef)
+		.sort();
+
 	const payload = {
 		schema: KMEANS_BATCH_COHORT_PLAN_SCHEMA_V1,
 		workspaceRevision: assignmentJoin.workspaceRevision,
@@ -175,6 +215,9 @@ export function planKmeansConflictFreeCohortsV1(input: {
 		clusteredTasks,
 		unclusteredTasks,
 		cohorts,
+		globalConflictPartition,
+		crossClusterConflictFiles,
+		taskClusterAffinities,
 		canonicalAuthority: false as const,
 		writesPerformed: false as const,
 		clusterIsIdentityOrAuthority: false as const,

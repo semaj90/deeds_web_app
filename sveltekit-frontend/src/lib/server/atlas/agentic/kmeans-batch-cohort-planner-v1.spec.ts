@@ -132,4 +132,22 @@ describe('kmeans-batch-cohort-planner-v1', () => {
 			}),
 		).toThrow('KMEANS_WORKSPACE_REVISION_MISMATCH');
 	});
+
+	it('detects cross-cluster file conflicts globally and computes task-to-cluster affinities', () => {
+		const plan = planKmeansConflictFreeCohortsV1({
+			assignmentJoin,
+			ordinalMap,
+			rows: [makeRow('tA'), makeRow('tB')],
+			ownedFilesByKey: {
+				'chg-1:tA': ['src/a.ts', 'src/shared.ts'],
+				'chg-1:tB': ['src/c.ts', 'src/shared.ts'],
+			},
+		});
+		expect(plan.crossClusterConflictFiles).toEqual(['src/shared.ts']);
+		expect(plan.globalConflictPartition.workerA.length + plan.globalConflictPartition.workerB.length).toBe(1);
+		expect(plan.globalConflictPartition.disjointVerified).toBe(true);
+		expect(plan.globalConflictPartition.skippedConflicts).toEqual(['chg-1:tB']);
+		expect(plan.taskClusterAffinities['chg-1:tA']).toEqual({ '2': 1 });
+		expect(plan.taskClusterAffinities['chg-1:tB']).toEqual({ '5': 1 });
+	});
 });
