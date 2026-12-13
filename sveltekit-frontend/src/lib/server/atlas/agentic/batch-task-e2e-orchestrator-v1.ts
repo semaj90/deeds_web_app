@@ -26,12 +26,21 @@ import {
 import type { IsolatedRepresentationFamilyV1 } from '../tensors/codebase-semantic-mlp-context-v1.js';
 import {
 	deriveBatchCompletionLifecycleStateV1,
+	dispatchConflictFreeWorkboardBatchV1,
 	type BatchCompletionLifecycleStateV1,
+	type ConflictFreeWorkboardDispatchResultV1,
+	type KanbanAcePacketInputV1,
 } from './agentic-workboard-runner-v1.js';
+import {
+	projectTaskProofLineV1,
+	type TaskProofLineInputV1,
+	type TaskProofLineV1,
+} from '../board/task-proof-line-v1.js';
 import {
 	planKmeansConflictFreeCohortsV1,
 	type KmeansPrefillRoutingRowV1,
 	type KmeansBatchCohortPlanV1,
+	type TaskUtilityFeatureEnvelopeV1,
 } from './kmeans-batch-cohort-planner-v1.js';
 
 export const BATCH_TASK_E2E_PLAN_SCHEMA_V1 = 'atlas.batch-task-e2e-plan.v1' as const;
@@ -96,6 +105,10 @@ export interface WorkboardTaskInputV1 {
 	lane: string;
 	priority: number;
 	declaredSourceRef: string | null;
+	stableKey?: string | null;
+	logicalTaskKey?: string | null;
+	packageId?: string | null;
+	taskRevision?: string | null;
 	/** Optional workboard crosswalk data. Shape checks do not establish source authority. */
 	sourceBinding?: {
 		path: string;
@@ -140,6 +153,8 @@ export interface BatchTaskExecutionItemV1 {
 	lifecycleState: BatchCompletionLifecycleStateV1;
 	completionAllowed: boolean;
 	qloraReviewHandoff: QloraReviewHandoffV1 | null;
+	taskUtilityEnvelope: TaskUtilityFeatureEnvelopeV1;
+	proofLine: TaskProofLineV1 | null;
 }
 
 export interface BatchCompletionAccountingV1 {
@@ -150,6 +165,8 @@ export interface BatchCompletionAccountingV1 {
 	independentlyVerifiedTasks: number;
 	acceptedTasks: number;
 	blockedTasks: number;
+	failedTasks: number;
+	staleSourceRevisionTasks: number;
 	completionRatio: number;
 	authority: {
 		schedulerSelected: false;
@@ -162,6 +179,7 @@ export interface BatchTaskE2EPlanResultV1 {
 	workspaceRevision: string;
 	representationId: IsolatedRepresentationFamilyV1;
 	cohortPlan: KmeansBatchCohortPlanV1;
+	conflictFreeDispatch: ConflictFreeWorkboardDispatchResultV1 | null;
 	tasks: BatchTaskExecutionItemV1[];
 	summary: {
 		totalTasks: number;
@@ -182,6 +200,9 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 	assignmentJoin: NumericalOrdinalAssignmentJoinV1;
 	somAssignmentJoin?: NumericalOrdinalAssignmentJoinV1;
 	pageRankBySourceRef?: Readonly<Record<string, number>>;
+	tangScoresByTaskKey?: Readonly<Record<string, number>>;
+	proofLineInputsByTaskKey?: Readonly<Record<string, TaskProofLineInputV1>>;
+	acePacket?: KanbanAcePacketInputV1;
 	ordinalMap: CandidateOrdinalMapV1;
 	workboardTasks: readonly WorkboardTaskInputV1[];
 	/** Server-resolved source bindings from the authenticated task/workspace evidence scope. */
@@ -245,9 +266,24 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 		}
 	}
 
+	const conflictFreeDispatch = input.acePacket
+		? dispatchConflictFreeWorkboardBatchV1({
+				requestId: `batch-dispatch:${input.workspaceRevision.slice(0, 16)}`,
+				executionId: input.assignmentJoin.assignmentRevision.slice(0, 16),
+				acePacket: input.acePacket,
+				rows: prefillRows.map((r) => ({ ...r, taskId: r.canonicalTaskKey }) as unknown as import('../kanban/kanban-dag-prefill-v1.js').PrefillRowV1),
+				ownedFilesByKey,
+				workspaceRevision: input.workspaceRevision,
+			})
+		: null;
+
 	const tasks: BatchTaskExecutionItemV1[] = [];
 	let verifiedRecommendations = 0;
 	let completionAllowedCount = 0;
+	let attemptedTasks = 0;
+	let independentlyVerifiedTasks = 0;
+	let failedTasks = 0;
+	let staleSourceRevisionTasks = 0;
 
 	for (const cohort of cohortPlan.cohorts) {
 		const scheduled = [...cohort.partition.workerA, ...cohort.partition.workerB];
@@ -332,24 +368,63 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 				},
 			});
 
+			const proofInput = input.proofLineInputsByTaskKey?.[task.taskKey];
+			const proofLine = proofInput ? projectTaskProofLineV1(proofInput) : null;
+			if (proofLine) {
+				if (proofLine.targetedTestsPassed || proofLine.status === 'UNVERIFIED' || proofLine.status === 'STALE_SOURCE_REVISION') {
+					attemptedTasks += 1;
+				}
+				if (proofLine.independentReadback) independentlyVerifiedTasks += 1;
+				if (proofLine.status === 'STALE_SOURCE_REVISION') staleSourceRevisionTasks += 1;
+				if (proofLine.status === 'UNVERIFIED' || proofLine.status === 'AMBIGUOUS_BINDING' || proofLine.status === 'UNAUTHORIZED_RECEIPT_REFERENCE') {
+					failedTasks += 1;
+				}
+			}
+
+			// Only an explicit grant + independent test & verifier readback at current source revision authorizes completion.
+			const completionAllowed = Boolean(proofLine?.completionAuthorized && recommendation.recommendation.verified);
+
 			const lifecycleState = deriveBatchCompletionLifecycleStateV1({
 				status: recommendation.recommendation.verified
 					? 'PROPOSAL_READY'
 					: 'BLOCKED_EVIDENCE_BRIEF',
 				authenticated: input.budgetBase.authorized,
 				recommendations: recommendation.recommendation.unsupportedRefs,
-				executionVerified: false,
-				dispatchReady: false,
+				executionVerified: Boolean(proofLine?.independentReadback),
+				dispatchReady: Boolean(conflictFreeDispatch),
 			});
-
-			// Only the independent execution/acceptance owners can advance a task beyond this plan.
-			const completionAllowed = false;
 
 			const topRef = recommendation.rankedCandidates[0]?.sourceRef ?? task.declaredSourceRef;
 			const somCoordinate = topRef ? (somBySourceRef.get(topRef) ?? null) : null;
 			const rawPr = topRef ? input.pageRankBySourceRef?.[topRef] : undefined;
 			const pageRankPrior =
 				typeof rawPr === 'number' && Number.isFinite(rawPr) ? rawPr : null;
+			const taskAffinities = cohortPlan.taskClusterAffinities[task.taskKey] ?? {};
+			const maxAffValues = Object.values(taskAffinities);
+			const maxAffinity = maxAffValues.length > 0 ? Math.max(...maxAffValues) : null;
+			const tangScore = input.tangScoresByTaskKey?.[task.taskKey];
+			const taskUtilityEnvelope: TaskUtilityFeatureEnvelopeV1 = {
+				schema: 'atlas.task-utility-feature-envelope.v1',
+				taskKey: task.taskKey,
+				stableKey: task.stableKey ?? null,
+				logicalTaskKey: task.logicalTaskKey ?? null,
+				packageId: task.packageId ?? null,
+				taskRevision: task.taskRevision ?? task.sourceBinding?.taskRevision ?? null,
+				workspaceRevision: input.workspaceRevision,
+				evidenceChecksum: taskTextSha256,
+				canonicalAuthority: false,
+				features: {
+					kmeansAffinityMax: maxAffinity !== null ? { present: true, value: maxAffinity, basis: 'DERIVED' } : { present: false, value: 0, basis: 'ABSENT' },
+					somCellId: somCoordinate ? { present: true, value: somCoordinate.bmuId, basis: 'OBSERVED' } : { present: false, value: 0, basis: 'ABSENT' },
+					somQuality4d: { present: false, value: 0, basis: 'ABSENT' },
+					pageRankPrior: pageRankPrior !== null ? { present: true, value: pageRankPrior, basis: 'OBSERVED' } : { present: false, value: 0, basis: 'ABSENT' },
+					tangRecommendationScore: typeof tangScore === 'number' && Number.isFinite(tangScore)
+						? { present: true, value: tangScore, basis: 'DERIVED' }
+						: { present: false, value: 0, basis: 'ABSENT' },
+					crossClusterConflictCount: { present: true, value: cohortPlan.crossClusterConflictFiles.length, basis: 'DERIVED' },
+					verifiedSpanCount: { present: true, value: recommendation.verifiedSpans.length, basis: 'OBSERVED' },
+				},
+			};
 
 			const qloraReviewHandoff: QloraReviewHandoffV1 | null = completionAllowed
 				? {
@@ -383,6 +458,8 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 				lifecycleState,
 				completionAllowed,
 				qloraReviewHandoff,
+				taskUtilityEnvelope,
+				proofLine,
 			});
 		}
 	}
@@ -391,10 +468,12 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 		totalTasks: input.workboardTasks.length,
 		eligibleTasks: selectedTasks.length,
 		selectedTasks: tasks.length,
-		attemptedTasks: 0,
-		independentlyVerifiedTasks: 0,
+		attemptedTasks,
+		independentlyVerifiedTasks,
 		acceptedTasks: completionAllowedCount,
 		blockedTasks: tasks.length - completionAllowedCount,
+		failedTasks,
+		staleSourceRevisionTasks,
 		completionRatio: selectedTasks.length > 0 ? completionAllowedCount / selectedTasks.length : 0,
 		authority: {
 			schedulerSelected: false,
@@ -407,6 +486,7 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 		workspaceRevision: input.workspaceRevision,
 		representationId: input.representationId,
 		cohortPlan,
+		conflictFreeDispatch,
 		tasks,
 		summary: {
 			totalTasks: tasks.length,

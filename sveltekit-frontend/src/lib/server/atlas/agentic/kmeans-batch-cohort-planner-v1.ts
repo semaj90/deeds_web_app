@@ -229,3 +229,82 @@ export function planKmeansConflictFreeCohortsV1(input: {
 
 	return { ...payload, planChecksum };
 }
+
+export interface RadixSortedTopologyPairV1 {
+	compositeKeyHex: string;
+	compositeKeyBigInt: bigint;
+	kmeansClusterId: number;
+	somBmuId: number;
+	candidateOrdinal: number;
+}
+
+/**
+ * 18C: Lossless uint64/BigInt composite key sort matching packages/atlas-native-core/include/radix_sort.hpp
+ * ([kmeans_cluster_id:16][som_bmu_id:16][candidate_ordinal:32]).
+ */
+export function radixSortTopologyPairsV1(input: {
+	kmeansClusterIds: readonly number[];
+	somBmuIds: readonly number[];
+	candidateOrdinals: readonly number[];
+}): RadixSortedTopologyPairV1[] {
+	const { kmeansClusterIds, somBmuIds, candidateOrdinals } = input;
+	const n = candidateOrdinals.length;
+	if (kmeansClusterIds.length !== n || somBmuIds.length !== n) {
+		throw new Error('SOM_RADIX_ARRAY_LENGTH_MISMATCH');
+	}
+	if (n > 65_536) {
+		throw new Error('SOM_RADIX_CANDIDATE_LIMIT_EXCEEDED');
+	}
+	const seenOrdinals = new Set<number>();
+	const pairs: RadixSortedTopologyPairV1[] = [];
+	for (let i = 0; i < n; i += 1) {
+		const km = kmeansClusterIds[i]!;
+		const som = somBmuIds[i]!;
+		const ord = candidateOrdinals[i]!;
+		if (!Number.isInteger(km) || km < 0 || km > 0xffff) throw new Error('SOM_RADIX_CLUSTER_OUT_OF_RANGE');
+		if (!Number.isInteger(som) || som < 0 || som >= 400) throw new Error('SOM_BMU_ID_OUT_OF_RANGE');
+		if (!Number.isInteger(ord) || ord < 0 || ord > 0xffff_ffff) throw new Error('SOM_RADIX_ORDINAL_OUT_OF_RANGE');
+		if (seenOrdinals.has(ord)) throw new Error('SOM_RADIX_CANDIDATE_ORDINALS_MUST_BE_UNIQUE');
+		seenOrdinals.add(ord);
+		const compositeKeyBigInt = (BigInt(km) << 48n) | (BigInt(som) << 32n) | BigInt(ord);
+		pairs.push({
+			compositeKeyHex: `0x${compositeKeyBigInt.toString(16).padStart(16, '0')}`,
+			compositeKeyBigInt,
+			kmeansClusterId: km,
+			somBmuId: som,
+			candidateOrdinal: ord,
+		});
+	}
+	pairs.sort((a, b) => (a.compositeKeyBigInt < b.compositeKeyBigInt ? -1 : a.compositeKeyBigInt > b.compositeKeyBigInt ? 1 : 0));
+	return pairs;
+}
+
+export type TaskUtilityFeatureBasisV1 = 'OBSERVED' | 'DERIVED' | 'ABSENT';
+
+export interface TaskUtilityFeatureValueV1 {
+	present: boolean;
+	value: number;
+	basis: TaskUtilityFeatureBasisV1;
+}
+
+/** 18B: Separately versioned task-utility envelope (keeps retrieval 13D ABI unchanged). */
+export interface TaskUtilityFeatureEnvelopeV1 {
+	schema: 'atlas.task-utility-feature-envelope.v1';
+	taskKey: string;
+	stableKey: string | null;
+	logicalTaskKey: string | null;
+	packageId: string | null;
+	taskRevision: string | null;
+	workspaceRevision: string;
+	evidenceChecksum: string;
+	canonicalAuthority: false;
+	features: {
+		kmeansAffinityMax: TaskUtilityFeatureValueV1;
+		somCellId: TaskUtilityFeatureValueV1;
+		somQuality4d: TaskUtilityFeatureValueV1;
+		pageRankPrior: TaskUtilityFeatureValueV1;
+		tangRecommendationScore: TaskUtilityFeatureValueV1;
+		crossClusterConflictCount: TaskUtilityFeatureValueV1;
+		verifiedSpanCount: TaskUtilityFeatureValueV1;
+	};
+}

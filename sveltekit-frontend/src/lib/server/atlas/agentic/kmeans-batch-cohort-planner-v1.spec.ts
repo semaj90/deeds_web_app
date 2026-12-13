@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NumericalOrdinalAssignmentJoinV1 } from '../analysis/numerical-ordinal-assignment-adapter-v1.js';
 import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import type { PrefillRowV1 } from '../kanban/kanban-dag-prefill-v1.js';
-import { planKmeansConflictFreeCohortsV1 } from './kmeans-batch-cohort-planner-v1.js';
+import { planKmeansConflictFreeCohortsV1, radixSortTopologyPairsV1 } from './kmeans-batch-cohort-planner-v1.js';
 
 const WORKSPACE_REV = `sha256:${'a'.repeat(64)}`;
 const REP_REV = `sha256:${'b'.repeat(64)}`;
@@ -149,5 +149,21 @@ describe('kmeans-batch-cohort-planner-v1', () => {
 		expect(plan.globalConflictPartition.skippedConflicts).toEqual(['chg-1:tB']);
 		expect(plan.taskClusterAffinities['chg-1:tA']).toEqual({ '2': 1 });
 		expect(plan.taskClusterAffinities['chg-1:tB']).toEqual({ '5': 1 });
+	});
+
+	it('sorts 64-bit BigInt radix topology keys losslessly and rejects duplicates/overflow', () => {
+		const sorted = radixSortTopologyPairsV1({
+			kmeansClusterIds: [1, 0, 1],
+			somBmuIds: [2, 9, 2],
+			candidateOrdinals: [7, 8, 1],
+		});
+		expect(sorted.map((s) => s.candidateOrdinal)).toEqual([8, 1, 7]);
+		expect(sorted[0].compositeKeyHex).toBe('0x0000000900000008');
+		expect(() =>
+			radixSortTopologyPairsV1({ kmeansClusterIds: [0, 0], somBmuIds: [1, 1], candidateOrdinals: [5, 5] }),
+		).toThrow('SOM_RADIX_CANDIDATE_ORDINALS_MUST_BE_UNIQUE');
+		expect(() =>
+			radixSortTopologyPairsV1({ kmeansClusterIds: [0], somBmuIds: [400], candidateOrdinals: [1] }),
+		).toThrow('SOM_BMU_ID_OUT_OF_RANGE');
 	});
 });
