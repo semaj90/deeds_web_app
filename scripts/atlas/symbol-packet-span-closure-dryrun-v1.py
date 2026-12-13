@@ -76,6 +76,7 @@ def main() -> int:
                 continue
             sl = bisect.bisect_left(newlines, bs_i) + 1
             el = bisect.bisect_left(newlines, be_i - 1) + 1
+            entry.setdefault("chunk_packets", collections.defaultdict(set))[chunk].add(pk)
             entry["sym"] = line_span_to_interval(sl, el)
             entry["rev"] = rev
             if ls == "\\N" or le == "\\N":
@@ -101,12 +102,25 @@ def main() -> int:
             counts["MULTI_PACKET"] += 1
 
     coverage: collections.Counter = collections.Counter()
+    composite_packets: collections.Counter = collections.Counter()
+    composite_arity: collections.Counter = collections.Counter()
     for entry in per_symbol.values():
         if not entry["state"] and entry.get("chunks") and "sym" in entry:
-            coverage[classify_symbol_coverage(entry["sym"], entry["rev"], list(entry["chunks"].values()))["status"]] += 1
+            res = classify_symbol_coverage(entry["sym"], entry["rev"], list(entry["chunks"].values()))
+            coverage[res["status"]] += 1
+            if res["status"] == "COMPOSITE_COMPLETE":
+                cp = entry["chunk_packets"]
+                common = set.intersection(*(cp[c] for c in res["chunkIds"]))
+                union = set().union(*(cp[c] for c in res["chunkIds"]))
+                composite_packets["ONE_SHARED_PACKET" if common else "CROSSES_PACKETS"] += 1
+                composite_arity[len(res["chunkIds"])] += 1
+                if not common and len(union) > 1:
+                    composite_packets["DISTINCT_PACKET_COUNT_GT1"] += 1
 
     receipt = {
         "intervalUnionCoverage": dict(coverage),
+        "compositePacketMembership": dict(composite_packets),
+        "compositeChunkCountHistogram": {str(k): v for k, v in sorted(composite_arity.items())},
         "schema": "atlas.symbol-packet-span-closure-dryrun.v1",
         "writesPerformed": False,
         "granularity": "LINE_LEVEL_CONTAINMENT",

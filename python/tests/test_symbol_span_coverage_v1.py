@@ -26,3 +26,16 @@ def test_adjacent_lines_complete():
 def test_utf8_byte_offsets():
     text = "é" * 3 + "xyz"; b = text.encode(); sym = (b.index(b"x"), len(b))
     assert sym == (6, 9) and k(sym, [c("a", 0, 7), c("b", 7, 9)])["status"] == COMPOSITE_COMPLETE
+
+
+def test_descriptor_composite_ordered_reference_only():
+    d = build_composite_packet_descriptor("sv1", "pk1", (10, 40), R, [c("b", 25, 50), c("a", 0, 25)], {"a": "h1", "b": "h2"})
+    assert d["admitted"] and d["kind"] == "COMPOSITE" and [m["chunkId"] for m in d["members"]] == ["a", "b"]
+    assert d["packetMinted"] is False and "text" not in str(d)
+
+def test_descriptor_refuses_gap_and_missing_hash():
+    assert build_composite_packet_descriptor("s", "p", (10, 40), R, [c("a", 0, 20), c("b", 25, 50)], {})["reason"] == GAP_INCOMPLETE
+    assert build_composite_packet_descriptor("s", "p", (10, 40), R, [c("a", 0, 25), c("b", 25, 50)], {"a": "h"})["reason"] == "CHUNK_HASH_MISSING"
+
+def test_descriptor_single():
+    assert build_composite_packet_descriptor("s", "p", (10, 20), R, [c("a", 0, 30)], {"a": "h"})["kind"] == "SINGLE"

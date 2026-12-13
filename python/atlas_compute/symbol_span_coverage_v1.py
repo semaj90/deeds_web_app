@@ -63,3 +63,27 @@ def classify_symbol_coverage(symbol: tuple[int, int], symbol_revision: str,
     # uncovered portion inside the symbol: one overlapping chunk = partial, several = gap
     return {"status": PARTIAL_OVERLAP if len(overlapping) == 1 else GAP_INCOMPLETE,
             "chunkIds": [c.chunk_id for c in overlapping]}
+
+
+def build_composite_packet_descriptor(symbol_version_id: str, packet_key: str, symbol: tuple[int, int],
+                                      symbol_revision: str, chunks: list[ChunkSpan],
+                                      chunk_hashes: dict[str, str]) -> dict:
+    """Reference-only descriptor: ordered chunk refs + hashes, no source text, no packet minted.
+
+    Refuses anything but EXACT_SINGLE_CHUNK / COMPOSITE_COMPLETE, or a chunk lacking a hash.
+    """
+    res = classify_symbol_coverage(symbol, symbol_revision, chunks)
+    if res["status"] not in (EXACT_SINGLE_CHUNK, COMPOSITE_COMPLETE):
+        return {"admitted": False, "reason": res["status"]}
+    by_id = {c.chunk_id: c for c in chunks}
+    missing = [i for i in res["chunkIds"] if i not in chunk_hashes]
+    if missing:
+        return {"admitted": False, "reason": "CHUNK_HASH_MISSING", "chunkIds": missing}
+    return {
+        "admitted": True, "kind": "SINGLE" if res["status"] == EXACT_SINGLE_CHUNK else "COMPOSITE",
+        "symbolVersionId": symbol_version_id, "packetKey": packet_key, "sourceRevision": symbol_revision,
+        "symbolInterval": list(symbol), "granularity": "caller-defined",
+        "members": [{"chunkId": i, "interval": [by_id[i].start, by_id[i].end], "contentHash": chunk_hashes[i]}
+                    for i in res["chunkIds"]],
+        "canonicalAuthority": False, "packetMinted": False,
+    }
