@@ -23,6 +23,7 @@ import { buildPolicyStateFromRerankSignals } from '../analysis/hmm-policy-bridge
 import { buildPolicyStateVector } from '../atlas/policy/policy-state.js';
 import { budgetFor } from '../atlas/policy/execution-budget.js';
 import { routePolicy } from '../atlas/policy/policy-router.js';
+import { buildXgboostScoreRowsV1 } from '../atlas/classification/xgboost-score-rows-v1.js';
 import { appendSearchRuntimeTrainingRow, hasNonPlaceholderPolicyTrainingRevisions } from '../atlas/policy/policy-training.js';
 import { CANONICAL_EMBEDDING_DIMENSION } from '../vector/embedding-dimension-guard.js';
 import { normalizeRetrievalLane } from './retrieval-lane-aliases.js';
@@ -208,6 +209,8 @@ export const SearchQuerySchema = z.object({
     traceId: z.string().optional(),
     parentSpanId: z.string().optional(),
   }).optional(),
+  xgboostProjectionManifest: z.unknown().optional(),
+  xgboostCandidateSourceValues: z.record(z.string(), z.record(z.string(), z.number().nullable().optional())).optional(),
 });
 
 export type SearchQuery = z.infer<typeof SearchQuerySchema>;
@@ -1965,6 +1968,14 @@ export class SearchRuntime {
       policyStateHint: policyDecision.stateHint,
     });
 
+    const scoreRowsResult = buildXgboostScoreRowsV1({
+      manifest: query.xgboostProjectionManifest ?? null,
+      candidates: envelopes.map((envelope) => ({
+        packetKey: envelope.packet_key,
+        sourceValues: query.xgboostCandidateSourceValues?.[envelope.packet_key] ?? {},
+      })),
+    });
+
     const result = await rerankCanonicalFeatureEnvelopes(query.text, envelopes as any, {
       authScope: query.userId ?? this.userId ?? 'public',
       rendererVersion: 'search-runtime-v1',
@@ -1982,6 +1993,7 @@ export class SearchRuntime {
       policyDecision,
       policyState,
       executionBudget,
+      scoreRows: scoreRowsResult.scoreRows,
     });
 
     // DIAGNOSTIC: Log output state

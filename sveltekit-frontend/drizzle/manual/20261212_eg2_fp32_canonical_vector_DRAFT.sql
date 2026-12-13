@@ -9,6 +9,30 @@
 -- authorized source-qualified re-embedding/reconciliation path fills this column.
 -- Apply only after reviewed migration approval and writer rollout coordination.
 
+-- `ADD COLUMN IF NOT EXISTS` alone can silently accept a pre-existing column
+-- with the wrong type. Refuse that state before attempting any DDL.
+DO $eg2_fp32_preflight$
+DECLARE
+  existing_type text;
+BEGIN
+  IF to_regclass('public.codebase_chunk_eg2_embeddings') IS NULL THEN
+    RAISE EXCEPTION 'EG2_FP32_TABLE_MISSING';
+  END IF;
+
+  SELECT format_type(a.atttypid, a.atttypmod)
+    INTO existing_type
+  FROM pg_attribute a
+  WHERE a.attrelid = 'public.codebase_chunk_eg2_embeddings'::regclass
+    AND a.attname = 'embedding_fp32'
+    AND a.attnum > 0
+    AND NOT a.attisdropped;
+
+  IF existing_type IS NOT NULL AND existing_type <> 'vector(768)' THEN
+    RAISE EXCEPTION 'EG2_FP32_EXISTING_COLUMN_TYPE_MISMATCH: %', existing_type;
+  END IF;
+END
+$eg2_fp32_preflight$;
+
 ALTER TABLE public.codebase_chunk_eg2_embeddings
   ADD COLUMN IF NOT EXISTS embedding_fp32 vector(768);
 
@@ -24,6 +48,33 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS codebase_chunk_eg2_trt_rtx_v1_fp32_halfv
 
 COMMENT ON INDEX public.codebase_chunk_eg2_trt_rtx_v1_fp32_halfvec_hnsw_challenger IS
   'Measured memory-saving ANN challenger over canonical FP32 EG2 vectors; exact-rescore returned candidates from embedding_fp32. Do not promote without frozen-query recall, latency, and index-size comparison.';
+
+-- `CREATE INDEX IF NOT EXISTS` also trusts an existing same-name index. Verify
+-- that it is valid, ready, on this table, and has the intended vector operator
+-- class and FP32 expression before accepting the migration as complete.
+DO $eg2_fp32_index_readback$
+DECLARE
+  index_valid boolean;
+  index_definition text;
+BEGIN
+  SELECT i.indisvalid AND i.indisready, pg_get_indexdef(c.oid)
+    INTO index_valid, index_definition
+  FROM pg_index i
+  JOIN pg_class c ON c.oid = i.indexrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relname = 'codebase_chunk_eg2_trt_rtx_v1_fp32_halfvec_hnsw_challenger'
+    AND i.indrelid = 'public.codebase_chunk_eg2_embeddings'::regclass;
+
+  IF NOT FOUND
+     OR index_valid IS NOT TRUE
+     OR index_definition NOT ILIKE '%embedding_fp32%'
+     OR index_definition NOT ILIKE '%halfvec_cosine_ops%'
+     OR index_definition NOT ILIKE '%semantic_768_eg2_trt_rtx_v1%' THEN
+    RAISE EXCEPTION 'EG2_FP32_HALFVEC_INDEX_READBACK_MISMATCH';
+  END IF;
+END
+$eg2_fp32_index_readback$;
 
 -- Read-only post-checks; existing rows are expected to remain NULL in embedding_fp32.
 SELECT count(*) AS eg2_rows,

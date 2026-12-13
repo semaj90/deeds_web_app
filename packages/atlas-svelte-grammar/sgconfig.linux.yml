@@ -2,6 +2,6 @@ ruleDirs:
   - ./rules
 customLanguages:
   svelte:
-    libraryPath: ./dist/linux-x64/tree-sitter-svelte.so
+    libraryPath: ./dist/linux-x64/tree-sitter-svelte-e36b60c.so
     extensions:
       - svelte

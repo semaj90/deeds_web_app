@@ -109,13 +109,11 @@ try {
 
     if (rows.rows.length === 0) break;
 
-    // Convert to Qdrant format
+    // Convert to Qdrant format (do not duplicate content_embedding into error/signature)
     const points = rows.rows.map((row) => ({
       id: row.id,
       vector: {
         content: parsePgVector(row.content_embedding),
-        error: parsePgVector(row.content_embedding),
-        signature: parsePgVector(row.content_embedding)
       },
       payload: {
         relative_path: row.relative_path,
@@ -128,7 +126,7 @@ try {
     }));
 
     if (!dryRun) {
-      const upsertRes = await fetch(`${QDRANT_URL}/collections/${COLLECTION_NAME}/points?wait=false`, {
+      const upsertRes = await fetch(`${QDRANT_URL}/collections/${COLLECTION_NAME}/points?wait=true`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ points })
@@ -145,14 +143,15 @@ try {
     console.log(`   Batch ${i + 1}/${numBatches}: ${dryRun ? 'Would upsert' : 'Upserted'} ${points.length} points`);
   }
 
-  console.log(`   ✓ Complete: ${dryRun ? 'Would upsert' : 'Upserted'} ${qdrantUpserted || postgresRows} points\n`);
+  console.log(`   ✓ Complete: ${dryRun ? `Planned ${postgresRows}` : `Upserted ${qdrantUpserted}`} points\n`);
 
   report.steps.push({
     name: 'restore_qdrant',
-    status: dryRun ? 'DRY_RUN_PROVEN' : 'APPLY_PROVEN',
-    points_upserted: qdrantUpserted || postgresRows
+    status: dryRun ? 'DRY_RUN_PLANNED' : 'APPLY_PROVEN',
+    points_upserted: dryRun ? 0 : qdrantUpserted,
+    planned_upserts: dryRun ? postgresRows : 0,
   });
-  report.stats.qdrant_upserted = qdrantUpserted || postgresRows;
+  report.stats.qdrant_upserted = dryRun ? 0 : qdrantUpserted;
 } catch (err) {
   console.error(`   ❌ Qdrant restore failed: ${err.message}`);
   report.stats.errors++;

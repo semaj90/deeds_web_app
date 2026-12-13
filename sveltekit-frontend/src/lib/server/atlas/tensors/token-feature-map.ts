@@ -3,14 +3,19 @@ export interface TokenFeatureMap {
   nativeTokenId: number;
   byteStart: number;
   byteEnd: number;
+  sourceRef?: string;
+  sourceRevision?: string;
+  tokenPosition?: number;
+  mappingRevision?: string;
+  featureSchemaRevision?: string;
   engramKey?: number;
   astKind?: number;
   ontologyId?: number;
   domainId?: number;
   featureId?: string;
   packetKey?: string;
-  entropy: number;
-  surprisal: number;
+  entropy: number | null;
+  surprisal: number | null;
 }
 
 export function assertTokenFeatureMap(row: TokenFeatureMap): void {
@@ -19,11 +24,25 @@ export function assertTokenFeatureMap(row: TokenFeatureMap): void {
   if (!Number.isInteger(row.byteStart) || !Number.isInteger(row.byteEnd) || row.byteStart < 0 || row.byteEnd < row.byteStart) {
     throw new Error('invalid byte span');
   }
-  if (!Number.isFinite(row.entropy) || row.entropy < 0) throw new Error('entropy must be finite/non-negative');
-  if (!Number.isFinite(row.surprisal) || row.surprisal < 0) throw new Error('surprisal must be finite/non-negative');
+  if (row.tokenPosition !== undefined && (!Number.isInteger(row.tokenPosition) || row.tokenPosition < 0)) {
+    throw new Error('tokenPosition must be non-negative integer');
+  }
+  if (row.entropy !== null && (!Number.isFinite(row.entropy) || row.entropy < 0)) throw new Error('entropy must be finite/non-negative or null');
+  if (row.surprisal !== null && (!Number.isFinite(row.surprisal) || row.surprisal < 0)) throw new Error('surprisal must be finite/non-negative or null');
 }
 
 /** Atlas remapping is parallel metadata. It never rewrites model-facing token ids. */
 export function remapKey(row: TokenFeatureMap): string {
-  return [row.tokenizerRevision, row.nativeTokenId, row.byteStart, row.byteEnd, row.engramKey ?? '-'].join(':');
+  return [
+    row.tokenizerRevision,
+    row.sourceRef ?? '-',
+    row.sourceRevision ?? '-',
+    row.mappingRevision ?? '-',
+    row.featureSchemaRevision ?? '-',
+    row.tokenPosition ?? '-',
+    row.nativeTokenId,
+    row.byteStart,
+    row.byteEnd,
+    row.engramKey ?? '-',
+  ].join(':');
 }

@@ -4114,11 +4114,13 @@ export async function assembleACEContext(opts: {
                   directoryKagCount: (directoryKagContext ?? []).length,
                 },
                 lane: 'ace_context',
-                model: (packet as any).model ?? 'ornith-1.5-9b',
+                model: (packet as any).model ?? 'gemma4-legal-iq4xs-direct.gguf',
                 tokenBudget: packet.tokenBudget?.estimatedInputTokens ?? null,
               },
               packetHits
-            ).catch(() => {});
+            ).catch((err) => {
+              console.warn('[ace] persistNesChromPacketWithHits failed:', err);
+            });
           } catch {
             // non-fatal
           }

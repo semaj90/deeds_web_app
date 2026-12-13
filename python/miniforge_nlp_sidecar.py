@@ -111,6 +111,70 @@ except Exception:
     TREE_SITTER_AVAILABLE = False
 
 try:
+    import ctypes
+    import tree_sitter as _ts_mod  # type: ignore
+except Exception:
+    ctypes = None  # type: ignore
+    _ts_mod = None  # type: ignore
+
+_PINNED_SVELTE_SO_SHA256 = "72282f98a2e71e87b1faad0e568e773c407e319ea83c0aac7fa4a86625cf13c3"
+_PINNED_SVELTE_DLL_SHA256 = "25a74a5befbd76d29d06e93517975c4d153249962b54cd6f0175096309de8fe1"
+_SVELTE_GRAMMAR_LANGUAGE: Any = None
+_SVELTE_GRAMMAR_SHA256: Optional[str] = None
+_SVELTE_GRAMMAR_PATH: Optional[str] = None
+
+
+def _init_pinned_svelte_grammar() -> None:
+    global _SVELTE_GRAMMAR_LANGUAGE, _SVELTE_GRAMMAR_SHA256, _SVELTE_GRAMMAR_PATH
+    if ctypes is None or _ts_mod is None:
+        return
+    repo_root = Path(__file__).resolve().parent.parent
+    env_path = os.getenv("ATLAS_SVELTE_GRAMMAR_SO", "").strip()
+    if os.name == "nt":
+        candidates = [
+            Path(env_path) if env_path else None,
+            repo_root / "packages" / "atlas-svelte-grammar" / "dist" / "win32-x64" / "tree-sitter-svelte.dll",
+        ]
+        expected_sha = _PINNED_SVELTE_DLL_SHA256
+    else:
+        candidates = [
+            Path(env_path) if env_path else None,
+            Path("/workspace/packages/atlas-svelte-grammar/dist/linux-x64/tree-sitter-svelte-e36b60c.so"),
+            repo_root / "packages" / "atlas-svelte-grammar" / "dist" / "linux-x64" / "tree-sitter-svelte-e36b60c.so",
+        ]
+        expected_sha = _PINNED_SVELTE_SO_SHA256
+    for cand in candidates:
+        if cand is None or not cand.is_file():
+            continue
+        try:
+            digest = hashlib.sha256(cand.read_bytes()).hexdigest()
+            if digest != expected_sha:
+                continue
+            lib = ctypes.cdll.LoadLibrary(str(cand))
+            fn = getattr(lib, "tree_sitter_svelte")
+            fn.restype = ctypes.c_void_p
+            ptr = fn()
+            if not ptr:
+                continue
+            _SVELTE_GRAMMAR_LANGUAGE = _ts_mod.Language(ptr)
+            _SVELTE_GRAMMAR_SHA256 = digest
+            _SVELTE_GRAMMAR_PATH = str(cand)
+            return
+        except Exception:
+            continue
+
+
+_init_pinned_svelte_grammar()
+
+
+def _get_parser_for_language(language: str) -> Any:
+    if (language or "").strip().lower() == "svelte" and _SVELTE_GRAMMAR_LANGUAGE is not None and _ts_mod is not None:
+        return _ts_mod.Parser(_SVELTE_GRAMMAR_LANGUAGE)
+    if get_parser is not None:
+        return get_parser(language)
+    raise RuntimeError(f"No tree-sitter parser available for {language}")
+
+try:
     from ast_grep_py import SgRoot  # type: ignore
     AST_GREP_AVAILABLE = True
 except Exception:
@@ -1841,10 +1905,10 @@ def _code_chunks_tree_sitter(text: str, language: str) -> list[Chunk]:
                     )
                 return chunks
 
-    if not TREE_SITTER_AVAILABLE:
+    if not TREE_SITTER_AVAILABLE and _SVELTE_GRAMMAR_LANGUAGE is None:
         return []
     try:
-        parser = get_parser(language)
+        parser = _get_parser_for_language(language)
         tree = parser.parse(text.encode("utf-8"))
         root = tree.root_node
     except Exception:
@@ -1893,10 +1957,10 @@ def _code_chunks_tree_sitter(text: str, language: str) -> list[Chunk]:
 
 def _syntax_diagnostics(text: str, language: str) -> list[str]:
     """Report parser recovery evidence without becoming an extraction owner."""
-    if not TREE_SITTER_AVAILABLE:
+    if not TREE_SITTER_AVAILABLE and _SVELTE_GRAMMAR_LANGUAGE is None:
         return []
     try:
-        parser = get_parser(language)
+        parser = _get_parser_for_language(language)
         tree = parser.parse(text.encode("utf-8"))
         root = tree.root_node
     except Exception:
@@ -4026,7 +4090,9 @@ def _source_readback() -> dict[str, Any]:
             "svelteScriptSpans": callable(globals().get("_svelte_script_spans")),
             "astNativeByteSpans": "byteStart" in Feature.model_fields,
             "cstExtraction": True,
-            "svelteGrammarMounted": False,
+            "svelteGrammarMounted": _SVELTE_GRAMMAR_LANGUAGE is not None,
+            "svelteGrammarSha256": _SVELTE_GRAMMAR_SHA256,
+            "svelteGrammarPath": _SVELTE_GRAMMAR_PATH,
         },
     }
 

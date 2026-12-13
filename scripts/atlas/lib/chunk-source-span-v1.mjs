@@ -172,3 +172,111 @@ export function qualifyChunkLineageRowsV1({ sourceBytes, sourceRef, sourceRevisi
     evidenceAdmitted: false,
   };
 }
+
+/**
+ * Explicit opt-in qualifier for legacy chunks whose only transformation from raw
+ * source bytes is CRLF (\r\n) -> LF (\n) normalization. Maps LF byte offsets back
+ * to exact raw-source byte offsets and records both rawSpanSha256 and
+ * chunkContentSha256 alongside chunkRecipeRevision: 'crlf_to_lf_v1'.
+ */
+export function qualifyNormalizedLineEndingSpanV1({ sourceBytes, chunkContent, sourceRef }) {
+  const exact = qualifyChunkSourceSpanV1({ sourceBytes, chunkContent, sourceRef });
+  if (exact.status === 'BYTE_MATCH_NOT_ADMITTED') {
+    return {
+      ...exact,
+      rawSpanSha256: exact.sourceSpanDigest,
+      chunkContentSha256: exact.sourceSpanDigest,
+      chunkRecipeRevision: 'exact_raw_bytes_v1',
+    };
+  }
+  if (exact.reason !== 'CHUNK_CONTENT_NOT_FOUND_IN_SOURCE' || chunkContent.includes('\r')) {
+    return exact;
+  }
+
+  const source = Buffer.from(sourceBytes);
+  const lfChars = [];
+  const rawIndexForLf = [];
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === 0x0d && i + 1 < source.length && source[i + 1] === 0x0a) {
+      continue;
+    }
+    lfChars.push(source[i]);
+    rawIndexForLf.push(i);
+  }
+  const lfSource = Buffer.from(lfChars);
+  const content = Buffer.from(chunkContent, 'utf8');
+  const first = lfSource.indexOf(content);
+  if (first < 0) return { status: 'BLOCKED', reason: 'CHUNK_CONTENT_NOT_FOUND_IN_SOURCE' };
+  if (lfSource.indexOf(content, first + 1) >= 0) {
+    return { status: 'BLOCKED', reason: 'CHUNK_CONTENT_AMBIGUOUS_IN_SOURCE' };
+  }
+
+  const rawStart = rawIndexForLf[first];
+  const lastLfIdx = first + content.length - 1;
+  const rawEnd = rawIndexForLf[lastLfIdx] + 1;
+  if (!validUtf8(source.subarray(0, rawStart)) || !validUtf8(source.subarray(rawStart, rawEnd))) {
+    return { status: 'BLOCKED', reason: 'SOURCE_SPAN_NOT_UTF8_ALIGNED' };
+  }
+
+  const rawSpan = source.subarray(rawStart, rawEnd);
+  return {
+    status: 'BYTE_MATCH_NOT_ADMITTED',
+    sourceRef,
+    sourceRevision: sha256(source),
+    sourceByteLength: source.length,
+    startByte: rawStart,
+    endByte: rawEnd,
+    sourceSpanDigest: sha256(rawSpan),
+    rawSpanSha256: sha256(rawSpan),
+    chunkContentSha256: sha256(content),
+    chunkRecipeRevision: 'crlf_to_lf_v1',
+    method: 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH',
+    sourceAuthority: 'NOT_VERIFIED',
+    evidenceAdmitted: false,
+  };
+}
+
+export function verifyNormalizedLineEndingSpanReadbackV1({ descriptor, sourceBytes, chunkBytes, expectedSourceRef, expectedSourceRevision }) {
+  if (!descriptor || descriptor.status !== 'BYTE_MATCH_NOT_ADMITTED'
+    || descriptor.sourceAuthority !== 'NOT_VERIFIED' || descriptor.evidenceAdmitted !== false
+    || !['EXACT_PRODUCER_BYTE_RANGE', 'UNIQUE_EXACT_CONTENT_MATCH', 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH'].includes(descriptor.method)
+    || descriptor.sourceRef !== expectedSourceRef
+    || descriptor.sourceRevision !== expectedSourceRevision
+    || !(Buffer.isBuffer(sourceBytes) || sourceBytes instanceof Uint8Array)
+    || !(Buffer.isBuffer(chunkBytes) || chunkBytes instanceof Uint8Array)) {
+    return { verified: false, reason: 'SPAN_DESCRIPTOR_SCOPE_INVALID' };
+  }
+  if (descriptor.method !== 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH') {
+    return verifyChunkSourceSpanReadbackV1({ descriptor, sourceBytes, chunkBytes, expectedSourceRef, expectedSourceRevision });
+  }
+  const source = Buffer.from(sourceBytes);
+  const content = Buffer.from(chunkBytes);
+  if (!validUtf8(source) || !validUtf8(content)) return { verified: false, reason: 'SPAN_READBACK_UTF8_INVALID' };
+  if (descriptor.sourceByteLength !== source.length || descriptor.sourceRevision !== sha256(source)) {
+    return { verified: false, reason: 'SPAN_READBACK_SOURCE_DIGEST_MISMATCH' };
+  }
+  if (!Number.isSafeInteger(descriptor.startByte) || !Number.isSafeInteger(descriptor.endByte)
+    || descriptor.startByte < 0 || descriptor.endByte <= descriptor.startByte || descriptor.endByte > source.length) {
+    return { verified: false, reason: 'SPAN_READBACK_OFFSETS_INVALID' };
+  }
+  const rawSpan = source.subarray(descriptor.startByte, descriptor.endByte);
+  const normalizedRawSpan = Buffer.from(rawSpan.toString('utf8').replaceAll('\r\n', '\n'), 'utf8');
+  if (!normalizedRawSpan.equals(content)) return { verified: false, reason: 'SPAN_READBACK_NORMALIZED_CONTENT_MISMATCH' };
+  if (descriptor.sourceSpanDigest !== sha256(rawSpan) || descriptor.chunkContentSha256 !== sha256(content)) {
+    return { verified: false, reason: 'SPAN_READBACK_DIGEST_MISMATCH' };
+  }
+  return {
+    verified: true,
+    status: 'BYTE_READBACK_MATCH_NOT_ADMITTED',
+    sourceRef: expectedSourceRef,
+    sourceRevision: expectedSourceRevision,
+    startByte: descriptor.startByte,
+    endByte: descriptor.endByte,
+    sourceSpanDigest: descriptor.sourceSpanDigest,
+    chunkContentSha256: descriptor.chunkContentSha256,
+    chunkRecipeRevision: descriptor.chunkRecipeRevision,
+    method: descriptor.method,
+    sourceAuthority: 'NOT_VERIFIED',
+    evidenceAdmitted: false,
+  };
+}

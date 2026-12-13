@@ -240,22 +240,13 @@ async function writeExtractionToPostgres(pool, extractions, dryRun = true) {
 
   try {
     await client.query('BEGIN');
-
-    // TODO: Wire actual extraction storage (extract_results table)
-    // For now, just validate transaction support
-    for (const extraction of extractions) {
-      // Placeholder: confirm transaction succeeds
-      _ = extraction;
-      writtenCount++;
-    }
-
-    await client.query('COMMIT');
-    log(`   ✓ Committed ${writtenCount} extraction records\n`);
-    return writtenCount;
+    // Fail closed: do not claim canonical Postgres persistence or increment writtenCount
+    // until a real canonical extraction table/owner is wired and read back.
+    throw new Error('CANONICAL_EXTRACTION_WRITER_NOT_WIRED: refuse silent no-op commit');
   } catch (err) {
     await client.query('ROLLBACK');
-    log(`   ❌ Transaction failed: ${err.message}\n`);
-    return 0;
+    log(`   ❌ Transaction aborted (fail-closed): ${err.message}\n`);
+    throw err;
   } finally {
     client.release();
   }

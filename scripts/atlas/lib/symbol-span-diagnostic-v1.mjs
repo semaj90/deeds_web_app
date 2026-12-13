@@ -1,4 +1,4 @@
-function utf16OffsetToUtf8Byte(sourceText, offset) {
+export function utf16OffsetToUtf8Byte(sourceText, offset) {
   if (!Number.isInteger(offset) || offset < 0 || offset > sourceText.length) return null;
   if (offset > 0 && offset < sourceText.length) {
     const before = sourceText.charCodeAt(offset - 1);

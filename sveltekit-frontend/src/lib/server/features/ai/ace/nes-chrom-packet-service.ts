@@ -1,11 +1,17 @@
+import { createHash } from 'node:crypto';
 import { db } from '$lib/server/db/client.js';
 import { nesChromPackets, nesChromKagDagHits } from '$lib/server/db/schema/nes-chrom-packets.js';
+
+export const DEFAULT_NES_CHROM_MODEL = 'gemma4-legal-iq4xs-direct.gguf';
 
 export interface NesChromPacketInput {
   queryHash: string;
   chunkId: string;
   sourceRef: string;
   sourceRefs?: string[];
+  sourceRevision?: string | null;
+  representationId?: string | null;
+  packetGeneration?: number | null;
   featureId: string;
   summary?: string | null;
   payload?: Record<string, unknown>;
@@ -29,12 +35,37 @@ export interface NesChromKagDagHitInput {
   metadata?: Record<string, unknown>;
 }
 
-export function buildNesChromPacketKey(input: Pick<NesChromPacketInput, 'queryHash' | 'featureId' | 'chunkId'>): string {
-  return ['nes', input.featureId, input.queryHash.slice(0, 16), input.chunkId.replace(/[^a-z0-9:_-]/gi, '_').slice(0, 64)].join(':');
+type DbExecutor = Pick<typeof db, 'insert'>;
+
+export function buildNesChromPacketKey(
+  input: Pick<
+    NesChromPacketInput,
+    'queryHash' | 'featureId' | 'chunkId' | 'sourceRevision' | 'representationId' | 'model' | 'packetGeneration'
+  >,
+): string {
+  const digest = createHash('sha256')
+    .update(
+      JSON.stringify([
+        input.featureId,
+        input.queryHash,
+        input.chunkId,
+        input.sourceRevision ?? null,
+        input.representationId ?? null,
+        input.model ?? DEFAULT_NES_CHROM_MODEL,
+        input.packetGeneration ?? 1,
+      ]),
+    )
+    .digest('hex')
+    .slice(0, 24);
+  return `nes:${input.featureId}:${digest}`;
 }
 
-export async function persistNesChromPacket(input: NesChromPacketInput): Promise<{ packetId: string; packetKey: string }> {
-  const packetKey = buildNesChromPacketKey(input);
+export async function persistNesChromPacket(
+  input: NesChromPacketInput,
+  executor: DbExecutor = db,
+): Promise<{ packetId: string; packetKey: string }> {
+  const model = input.model ?? DEFAULT_NES_CHROM_MODEL;
+  const packetKey = buildNesChromPacketKey({ ...input, model });
   const sourceRefs = Array.from(new Set([input.sourceRef, ...(input.sourceRefs ?? [])].map((value) => String(value).trim()).filter(Boolean)));
   const packet = {
     packetKey,
@@ -45,11 +76,14 @@ export async function persistNesChromPacket(input: NesChromPacketInput): Promise
     featureId: input.featureId,
     packetType: 'nes_chrom',
     lane: input.lane ?? 'semantic_packet',
-    model: input.model ?? 'ornith-1.5-9b',
+    model,
     summary: input.summary ?? null,
     payload: {
       ...(input.payload ?? {}),
       sourceRefs,
+      sourceRevision: input.sourceRevision ?? null,
+      representationId: input.representationId ?? null,
+      packetGeneration: input.packetGeneration ?? 1,
       queryHash: input.queryHash,
       featureId: input.featureId,
       chunkId: input.chunkId,
@@ -62,7 +96,7 @@ export async function persistNesChromPacket(input: NesChromPacketInput): Promise
     tokenBudget: input.tokenBudget ?? null,
   };
 
-  const [row] = await db
+  const [row] = await executor
     .insert(nesChromPackets)
     .values(packet as any)
     .onConflictDoUpdate({
@@ -71,6 +105,9 @@ export async function persistNesChromPacket(input: NesChromPacketInput): Promise
         summary: packet.summary,
         payload: packet.payload,
         sourceRefs: packet.sourceRefs,
+        embedding: packet.embedding,
+        model: packet.model,
+        lane: packet.lane,
         qdrantPointId: packet.qdrantPointId,
         kagDagRunId: packet.kagDagRunId,
         kagNodeKey: packet.kagNodeKey,
@@ -86,8 +123,11 @@ export async function persistNesChromPacket(input: NesChromPacketInput): Promise
   };
 }
 
-export async function persistNesChromKagDagHit(input: NesChromKagDagHitInput & { packetId: string }): Promise<void> {
-  await db
+export async function persistNesChromKagDagHit(
+  input: NesChromKagDagHitInput & { packetId: string },
+  executor: DbExecutor = db,
+): Promise<void> {
+  await executor
     .insert(nesChromKagDagHits)
     .values({
       packetId: input.packetId as any,
@@ -99,22 +139,25 @@ export async function persistNesChromKagDagHit(input: NesChromKagDagHitInput & {
       nodeKey: input.nodeKey ?? null,
       evidence: input.evidence ?? {},
       metadata: input.metadata ?? {},
-    })
-    .catch(() => null);
+    });
 }
 
 export async function persistNesChromPacketWithHits(
   input: NesChromPacketInput,
-  hits: NesChromKagDagHitInput[] = []
-): Promise<{ packetId: string; packetKey: string }> {
-  const packet = await persistNesChromPacket(input);
-  await Promise.allSettled(
-    hits.map((hit) =>
-      persistNesChromKagDagHit({
-        ...hit,
-        packetId: packet.packetId,
-      })
-    )
-  );
-  return packet;
+  hits: NesChromKagDagHitInput[] = [],
+  executor: typeof db = db,
+): Promise<{ packetId: string; packetKey: string; persistedHitCount: number }> {
+  return executor.transaction(async (tx) => {
+    const packet = await persistNesChromPacket(input, tx);
+    for (const hit of hits) {
+      await persistNesChromKagDagHit(
+        {
+          ...hit,
+          packetId: packet.packetId,
+        },
+        tx,
+      );
+    }
+    return { ...packet, persistedHitCount: hits.length };
+  });
 }

@@ -187,7 +187,7 @@ export async function extractAstFeatures(
 	const seen = new Set<string>();
 
 	for (const node of root.root().findAll({ rule: { kind: 'function_declaration' } })) {
-		const nameNode = node.child(1);
+		const nameNode = node.field('name');
 		const name = nameNode?.text() ?? '<anon>';
 		const range = nodeRange(node, code);
 		const key = `fn:${name}:${range.byteStart}:${range.byteEnd}`;
@@ -232,7 +232,7 @@ export async function extractAstFeatures(
 	}
 
 	for (const node of root.root().findAll({ rule: { kind: 'class_declaration' } })) {
-		const nameNode = node.find({ rule: { kind: 'type_identifier' } });
+		const nameNode = node.field('name');
 		const name = nameNode?.text() ?? '<anon>';
 		const range = nodeRange(node, code);
 		const key = `cls:${name}:${range.byteStart}:${range.byteEnd}`;
@@ -252,7 +252,7 @@ export async function extractAstFeatures(
 		}, context));
 
 		for (const method of node.findAll({ rule: { kind: 'method_definition' } })) {
-			const mName = method.child(0)?.text() ?? '<anon>';
+			const mName = method.field('name')?.text() ?? '<anon>';
 			if (['constructor', 'get', 'set'].includes(mName)) continue;
 			const methodRange = nodeRange(method, code);
 			const mKey = `method:${name}.${mName}:${methodRange.byteStart}:${methodRange.byteEnd}`;
@@ -328,7 +328,7 @@ export async function extractComplexityFeatures(
 		const fnText = node.text();
 		const lineCount = fnText.split('\n').length;
 		if (lineCount <= 50) continue;
-		const name = node.child(1)?.text() ?? '<anon>';
+		const name = node.field('name')?.text() ?? '<anon>';
 		const range = nodeRange(node, code);
 		features.push(qualifyFeature({
 			type: 'ast_function',
@@ -342,4 +342,96 @@ export async function extractComplexityFeatures(
 		}, context));
 	}
 	return features;
+}
+
+export type StaticBehaviorKindV1 =
+	| 'network_io'
+	| 'db_read_write'
+	| 'fs_io'
+	| 'gpu_declaration'
+	| 'async_event';
+
+export interface StaticBehaviorObservationV1 {
+	observationKind: 'STATIC_OBSERVATION';
+	executed: false;
+	behaviorKind: StaticBehaviorKindV1;
+	symbolOrCallee: string;
+	ruleId: string;
+	lineNumber: number;
+	byteStart: number;
+	byteEnd: number;
+	rawTextSha256: string;
+	sourceRef?: string;
+	workspaceRevision?: string;
+	sourceRevision?: string;
+	providerRevision?: string;
+}
+
+const STATIC_BEHAVIOR_RULES: Array<{
+	kind: StaticBehaviorKindV1;
+	ruleId: string;
+	pattern: RegExp;
+}> = [
+	{ kind: 'network_io', ruleId: 'ast-grep:static-network-io', pattern: /\b(?:fetch|WebSocket|http\.request|https\.request)\b/ },
+	{ kind: 'db_read_write', ruleId: 'ast-grep:static-db-io', pattern: /\b(?:db\.(?:select|insert|update|delete|execute)|pool\.query|client\.query)\b/ },
+	{ kind: 'fs_io', ruleId: 'ast-grep:static-fs-io', pattern: /\b(?:readFile|writeFile|readFileSync|writeFileSync|fs\.(?:read|write|mkdir|stat))\b/ },
+	{ kind: 'gpu_declaration', ruleId: 'ast-grep:static-gpu-decl', pattern: /\b(?:NvTensorRTRTXExecutionProvider|CUDAExecutionProvider|DmlExecutionProvider|torch\.cuda)\b/ },
+	{ kind: 'async_event', ruleId: 'ast-grep:static-async-event', pattern: /\b(?:addEventListener|Promise\.(?:all|allSettled|race)|async\s+function)\b/ },
+];
+
+/**
+ * Extract typed static behavior observations from AST call/string/function nodes.
+ * Explicitly marks `observationKind: 'STATIC_OBSERVATION'` and `executed: false`
+ * so static syntax or imports are never mistaken for observed runtime execution.
+ */
+export async function extractStaticBehaviorObservationsV1(
+	code: string,
+	language?: string,
+	context?: AstObservationInputV1,
+): Promise<StaticBehaviorObservationV1[]> {
+	const lang = detectLang(language);
+	if (!lang) return [];
+	const { parse } = await import('@ast-grep/napi');
+	let root: ReturnType<typeof parse>;
+	try {
+		root = parse(lang, code);
+	} catch {
+		return [];
+	}
+
+	const observations: StaticBehaviorObservationV1[] = [];
+	const seen = new Set<string>();
+	const nodes = [
+		...root.root().findAll({ rule: { kind: 'call_expression' } }),
+		...root.root().findAll({ rule: { kind: 'function_declaration' } }),
+		...root.root().findAll({ rule: { kind: 'string_fragment' } }),
+	];
+
+	for (const node of nodes) {
+		const text = node.text();
+		for (const rule of STATIC_BEHAVIOR_RULES) {
+			const match = text.match(rule.pattern);
+			if (!match) continue;
+			const range = nodeRange(node, code);
+			const dedupKey = `${rule.kind}:${range.byteStart}:${range.byteEnd}`;
+			if (seen.has(dedupKey)) continue;
+			seen.add(dedupKey);
+			observations.push({
+				observationKind: 'STATIC_OBSERVATION',
+				executed: false,
+				behaviorKind: rule.kind,
+				symbolOrCallee: match[0],
+				ruleId: rule.ruleId,
+				...range,
+				rawTextSha256: `sha256:${createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex')}`,
+				...(context ? {
+					sourceRef: context.sourceRef,
+					sourceRevision: context.sourceRevision,
+					providerRevision: context.providerRevision,
+					...('workspaceRevision' in context ? { workspaceRevision: context.workspaceRevision } : {}),
+				} : {}),
+			});
+		}
+	}
+	return observations;
 }

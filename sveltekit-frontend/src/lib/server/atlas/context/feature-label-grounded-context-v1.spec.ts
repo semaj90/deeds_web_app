@@ -92,4 +92,75 @@ describe('feature-label grounded context proposal v1', () => {
 			tokenFeatureMap: [{ ...f.base.tokenFeatureMap[0], featureId: 2201 }],
 		})).toThrow('TOKEN_FEATURE_ID_NOT_FROM_REGISTRY');
 	});
+
+	it('scopes TokenFeatureMap remapKey by source identity/revision and allows null unmeasured entropy/surprisal', async () => {
+		const { assertTokenFeatureMap, remapKey } = await import('../tensors/token-feature-map.js');
+		const rowA = {
+			tokenizerRevision: 'gemma4-tok-v1',
+			sourceRef: 'src/a.svelte',
+			sourceRevision: digest('a'),
+			mappingRevision: digest('map-1'),
+			featureSchemaRevision: digest('schema-1'),
+			tokenPosition: 0,
+			nativeTokenId: 42,
+			byteStart: 10,
+			byteEnd: 18,
+			engramKey: 7,
+			entropy: null,
+			surprisal: null,
+		};
+		assertTokenFeatureMap(rowA);
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, sourceRef: 'src/b.svelte' }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, sourceRevision: digest('b') }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, tokenPosition: 1 }));
+	});
+
+	it('PASS 9 end-to-end fixture: source bytes -> static behavior AST -> TokenFeatureMap -> grounded ACE ContextManifest -> NES/CHROM packet key', async () => {
+		const { extractStaticBehaviorObservationsV1 } = await import('../../analysis/ast-grep-extractor.js');
+		const { buildNesChromPacketKey } = await import('../../features/ai/ace/nes-chrom-packet-service.js');
+		const { assertTokenFeatureMap, remapKey } = await import('../tensors/token-feature-map.js');
+
+		const sourceCode = 'export async function fetchDocs() { return fetch("https://svelte.dev/docs/kit/llms.txt"); }\n';
+		const sourceRevision = digest(sourceCode);
+		const behaviorObs = await extractStaticBehaviorObservationsV1(sourceCode, 'src/fetch-docs.ts', {
+			sourceRef: 'src/fetch-docs.ts',
+			sourceRevision,
+			providerRevision: 'ast-grep:napi-v1',
+		});
+		expect(behaviorObs.some((o) => o.behaviorKind === 'network_io' && o.observationKind === 'STATIC_OBSERVATION' && o.executed === false)).toBe(true);
+
+		const tokRow = {
+			tokenizerRevision: 'gemma4-tok-v1',
+			sourceRef: 'src/fetch-docs.ts',
+			sourceRevision,
+			mappingRevision: digest('map-pass9'),
+			featureSchemaRevision: digest('schema-pass9'),
+			tokenPosition: 0,
+			nativeTokenId: 101,
+			byteStart: behaviorObs[0].byteStart,
+			byteEnd: behaviorObs[0].byteEnd,
+			engramKey: 25,
+			entropy: null,
+			surprisal: null,
+		};
+		assertTokenFeatureMap(tokRow);
+		const rKey = remapKey(tokRow);
+		expect(rKey).toContain('src/fetch-docs.ts');
+
+		const f = fixture();
+		const ace = buildFeatureLabelGroundedContextV1(f.base);
+		expect(ace.candidates[0]).toMatchObject({ candidateOrdinal: 0, packetKey: 'packet:parser' });
+		expect(ace.grounding.supportedClaims).toBe(1);
+		expect(ace).toMatchObject({ canonicalAuthority: false, writesPerformed: false });
+
+		const nesKey = buildNesChromPacketKey({
+			featureId: 'ace.context.pack',
+			queryHash: digest('fetchDocs').slice(7),
+			chunkId: f.source.packetKey,
+			sourceRevision,
+			representationId: 'lexical_bm25_v1',
+			packetGeneration: 1,
+		});
+		expect(nesKey).toMatch(/^nes:ace\.context\.pack:[0-9a-f]{24}$/);
+	});
 });

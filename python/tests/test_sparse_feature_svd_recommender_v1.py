@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from atlas_compute.sparse_feature_svd_recommender_v1 import (
+    recommend_sparse_features_tang_ls_v1,
     recommend_sparse_features_v1,
     validate_sparse_feature_snapshot,
 )
@@ -111,6 +112,22 @@ class TestSparseFeatureSvdRecommenderV1(unittest.TestCase):
         self.assertNotIn("feature-b", known_for_context)
         self.assertEqual(receipt.observed_pair_count, len(snapshot["observations"]))
         self.assertEqual(receipt.status, "PROPOSED")
+
+    def test_tang_length_square_subsampling_proposes_unobserved_feature_deterministically(self):
+        snapshot = make_snapshot()
+        r1 = recommend_sparse_features_tang_ls_v1(
+            snapshot, "context-c", rank=2, row_samples=32, col_samples=32, seed=42, top_k=3
+        )
+        r2 = recommend_sparse_features_tang_ls_v1(
+            snapshot, "context-c", rank=2, row_samples=32, col_samples=32, seed=42, top_k=3
+        )
+        self.assertEqual(r1.method, "tang_length_square_subsampling_cpu_v1")
+        self.assertEqual(r1.status, "PROPOSED")
+        self.assertEqual(r1.admission, "PROPOSAL_ONLY")
+        self.assertFalse(r1.canonical_authority)
+        self.assertFalse(r1.writes_performed)
+        self.assertEqual(r1.output_sha256, r2.output_sha256)
+        self.assertEqual([item.candidate_feature_key for item in r1.recommendations], ["feature-b"])
 
 
 if __name__ == "__main__":

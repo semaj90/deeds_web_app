@@ -92,8 +92,8 @@ const RULES_BY_LANGUAGE = new Map([
 ]);
 const CPP_EXTENSIONS = new Set(['.cc', '.cpp', '.hpp']);
 const SVELTE_GRAMMAR_CONFIG_PATH = path.join(repoRoot, 'packages', 'atlas-svelte-grammar', 'sgconfig.linux.yml');
-const SVELTE_GRAMMAR_CONFIG_SHA256 = '3e3c7817ff30510e6e60b3cf49966f5cef60a359601ac289da63314017cdab72';
-const SVELTE_GRAMMAR_REVISION = 'tree-sitter-svelte@29886944d756e6eeebe38c09db87b17efdc93e93';
+const SVELTE_GRAMMAR_CONFIG_SHA256 = 'b2998e9b95c2a266c66c7f0bd984a3a1e30bc304f0cde15ce9ddd36c35ffc346';
+const SVELTE_GRAMMAR_REVISION = 'tree-sitter-svelte@e36b60c145a4fd52a29e8b40a75174638d61f170';
 const AST_GREP_VERSION = '0.45.3'; // pinned in sveltekit-frontend/package.json
 
 // Language authority: the sidecar's live /capabilities languageBindings (FILE_EXTENSION -> SIDECAR_LANGUAGE).
@@ -111,10 +111,10 @@ function resolvePinnedSvelteGrammarV1() {
   const lock = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
   const pin = lock?.platforms?.['linux-x64'];
   if (lock?.schema !== 'atlas.svelte-grammar-lock.v1'
-      || lock?.sourceCommit !== '29886944d756e6eeebe38c09db87b17efdc93e93'
+      || lock?.sourceCommit !== 'e36b60c145a4fd52a29e8b40a75174638d61f170'
       || lock?.languageSymbol !== 'tree_sitter_svelte'
-      || pin?.artifact !== 'dist/linux-x64/tree-sitter-svelte.so'
-      || pin?.sha256 !== '5137f7e98bcdb8de2cedf62f26befe94b44a609600a74b7cfb08030a2780b133') {
+      || pin?.artifact !== 'dist/linux-x64/tree-sitter-svelte-e36b60c.so'
+      || pin?.sha256 !== '72282f98a2e71e87b1faad0e568e773c407e319ea83c0aac7fa4a86625cf13c3') {
     throw new Error('SVELTE_GRAMMAR_LOCK_MISMATCH');
   }
   const packageRoot = fs.realpathSync(path.resolve(path.dirname(SVELTE_GRAMMAR_CONFIG_PATH)));

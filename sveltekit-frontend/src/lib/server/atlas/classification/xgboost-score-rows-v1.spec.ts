@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { XGBOOST_SIDECAR_FEATURES } from './xgboost-sidecar-feature-admission-v1.js';
 import { buildXgboostSidecarFeatureProjectionV1 } from './xgboost-sidecar-feature-projection-v1.js';
-import { buildXgboostScoreRowsV1 } from './xgboost-score-rows-v1.js';
+import { buildXgboostScoreRowsFromSnapshotV1, buildXgboostScoreRowsV1 } from './xgboost-score-rows-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 
 const manifest = buildXgboostSidecarFeatureProjectionV1({
   projectionRevision: 'proj.test.v1',
@@ -65,5 +66,90 @@ describe('buildXgboostScoreRowsV1', () => {
     const tampered = { ...manifest, projectionRevision: 'proj.other' };
     const r = buildXgboostScoreRowsV1({ manifest: tampered, candidates: [{ packetKey: 'a', sourceValues: full() }] });
     expect(r).toMatchObject({ status: 'BLOCKED', reason: 'CANDIDATE_REJECTED' });
+  });
+
+  it('bridges CandidateFeatureSnapshotV1 to scoreRows by ordinal and blocks on null snapshot features', () => {
+    const snapshotManifest = buildXgboostSidecarFeatureProjectionV1({
+      projectionRevision: 'proj.snap.v1',
+      sourceFeatureRevision: 'feat.snap.v1',
+      mappings: XGBOOST_SIDECAR_FEATURES.map((name) => ({
+        targetName: name,
+        sourceName: name === 'cosine_score' ? 'semanticRelevance' : name === 'bm25_rank_norm' ? 'lexicalRelevance' : `src_${name}`,
+        derivationRevision: 'deriv.v1',
+        evidenceRefs: ['snapshot'],
+      })),
+    });
+
+    const baseRow = {
+      schema: 'atlas.candidate-feature-row.v1' as const,
+      candidateOrdinal: 0,
+      canonicalId: 'canon-1',
+      packetKey: 'pkt-1',
+      sourceRef: 'src/a.ts',
+      treeNodeId: null,
+      symbolVersionId: null,
+      workspaceRevision: 'ws:1',
+      sourceRevision: 'src:1',
+      graphRevision: null,
+      semanticRevision: 'repr:1',
+      featureRevision: 'feat:1',
+      representationBindings: [],
+      semanticRelevance: 0.88,
+      lexicalRelevance: 0.72,
+      astAffinity: null,
+      graphAuthority: null,
+      personalizedPageRank: null,
+      communityAffinity: null,
+      manifold4OrientationSimilarity: null,
+      crossEncoderRawScore: null,
+      crossEncoderCalibratedScore: null,
+      crossEncoderAvailable: false,
+      domainAffinity: null,
+      executionUtility: null,
+      memoryUtility: null,
+      laneMask: ['semantic', 'lexical'] as const,
+      degradedIdentity: false,
+      evidenceRefs: ['ev:1'],
+    };
+
+    const makeSnapshot = (semanticRelevance: number | null) => {
+      const rows = [{ ...baseRow, semanticRelevance }];
+      const body = {
+        schema: 'atlas.candidate-feature-snapshot.v1' as const,
+        candidateSnapshotRevision: 'snap:1',
+        ordinalMapChecksum: 'a'.repeat(64),
+        workspaceRevision: 'ws:1',
+        featureRevision: 'feat:1',
+        rowCount: 1,
+        rows,
+        identityAuthority: false as const,
+        canonicalOwnerChanged: false as const,
+        producerRevision: 'prod:1',
+      };
+      return { ...body, snapshotChecksum: canonicalSha256V1(body) };
+    };
+
+    const ok = buildXgboostScoreRowsFromSnapshotV1({
+      manifest: snapshotManifest,
+      snapshot: makeSnapshot(0.88),
+      supplementsByPacketKey: { 'pkt-1': full(1) },
+    });
+    expect(ok).toMatchObject({ status: 'ADMITTED', projectionRevision: 'proj.snap.v1' });
+    if (ok.status === 'ADMITTED') {
+      expect(ok.scoreRows[0].cosine_score).toBe(0.88);
+      expect(ok.scoreRows[0].bm25_rank_norm).toBe(0.72);
+    }
+
+    const blocked = buildXgboostScoreRowsFromSnapshotV1({
+      manifest: snapshotManifest,
+      snapshot: makeSnapshot(null),
+      supplementsByPacketKey: { 'pkt-1': full(1) },
+    });
+    expect(blocked).toMatchObject({
+      status: 'BLOCKED',
+      scoreRows: null,
+      reason: 'CANDIDATE_REJECTED',
+      rejections: [{ packetKey: 'pkt-1', reason: 'SOURCE_FEATURE_MISSING:semanticRelevance' }],
+    });
   });
 });

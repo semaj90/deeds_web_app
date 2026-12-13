@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { qualifyChunkLineageRowsV1, qualifyChunkSourceSpanV1, verifyChunkSourceSpanReadbackV1 } from './chunk-source-span-v1.mjs';
+import {
+  qualifyChunkLineageRowsV1,
+  qualifyChunkSourceSpanV1,
+  qualifyNormalizedLineEndingSpanV1,
+  verifyChunkSourceSpanReadbackV1,
+  verifyNormalizedLineEndingSpanReadbackV1,
+} from './chunk-source-span-v1.mjs';
 
 const digest = (value) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
@@ -115,4 +121,35 @@ test('blocks stale source, stale chunk bytes, duplicate identities, and ambiguou
     sourceRevision: digest(Buffer.from('other')),
     chunks: [],
   }).reason, 'CHUNK_LINEAGE_SOURCE_REVISION_MISMATCH');
+});
+
+test('qualifies and verifies CRLF-to-LF normalized legacy chunks with raw byte offsets and dual digests', () => {
+  const source = Buffer.from('header\r\nexport function run() {\r\n  return 42;\r\n}\r\n', 'utf8');
+  const chunkContent = 'export function run() {\n  return 42;\n}';
+  assert.equal(qualifyChunkSourceSpanV1({ sourceBytes: source, chunkContent, sourceRef: 'src/crlf.ts' }).reason, 'CHUNK_CONTENT_NOT_FOUND_IN_SOURCE');
+
+  const desc = qualifyNormalizedLineEndingSpanV1({ sourceBytes: source, chunkContent, sourceRef: 'src/crlf.ts' });
+  assert.equal(desc.status, 'BYTE_MATCH_NOT_ADMITTED');
+  assert.equal(desc.method, 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH');
+  assert.equal(desc.chunkRecipeRevision, 'crlf_to_lf_v1');
+  assert.equal(source.subarray(desc.startByte, desc.endByte).toString('utf8'), 'export function run() {\r\n  return 42;\r\n}');
+
+  const rb = verifyNormalizedLineEndingSpanReadbackV1({
+    descriptor: desc,
+    sourceBytes: source,
+    chunkBytes: Buffer.from(chunkContent, 'utf8'),
+    expectedSourceRef: 'src/crlf.ts',
+    expectedSourceRevision: digest(source),
+  });
+  assert.equal(rb.verified, true);
+  assert.equal(rb.chunkRecipeRevision, 'crlf_to_lf_v1');
+
+  const tampered = verifyNormalizedLineEndingSpanReadbackV1({
+    descriptor: { ...desc, endByte: desc.endByte - 1 },
+    sourceBytes: source,
+    chunkBytes: Buffer.from(chunkContent, 'utf8'),
+    expectedSourceRef: 'src/crlf.ts',
+    expectedSourceRevision: digest(source),
+  });
+  assert.equal(tampered.verified, false);
 });

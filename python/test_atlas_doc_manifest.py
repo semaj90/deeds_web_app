@@ -267,3 +267,44 @@ def test_real_fixture_manifest_validates_end_to_end():
     assert {source.source_id for source in manifest.sources} == {"qdrant", "firecrawl"}
     assert manifest.sources[0].default_fetcher == "FIRECRAWL_V2"
     assert manifest.features.som.rows == 20
+
+
+def test_pass5_html_code_extraction_and_pg18_pdf_manifest_fixture():
+    """PASS 5 bounded fixture: HTML + SQL/TS code extraction + PG18.7 PDF manifest provenance."""
+    import json
+    from pathlib import Path
+    from atlas_external_docs import (
+        classify_domain,
+        classify_ontology,
+        extract_code_blocks_and_signatures,
+        extract_structured_text,
+    )
+
+    html = (
+        "<html><head><title>PostgreSQL 18 EXPLAIN</title></head><body><main>"
+        "<h1>14.1. Using EXPLAIN</h1>"
+        "<p>Use EXPLAIN ANALYZE with HNSW indexes.</p>"
+        "<pre><code class=\"language-sql\">EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)\n"
+        "SELECT packet_key FROM public.atlas_packets WHERE domain_class = 'retrieval';</code></pre>"
+        "</main></body></html>"
+    )
+    title, normalized_md, headings = extract_structured_text(
+        html, base_url="https://www.postgresql.org/docs/18/using-explain.html"
+    )
+    blocks, signatures = extract_code_blocks_and_signatures(normalized_md)
+    assert title == "PostgreSQL 18 EXPLAIN"
+    assert "Using EXPLAIN" in normalized_md
+    assert isinstance(headings, tuple)
+    assert len(blocks) == 1
+    assert blocks[0]["language"] == "sql"
+    assert "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)" in blocks[0]["code"]
+    assert classify_domain(title, normalized_md) in {"database", "retrieval", "documentation"}
+    assert isinstance(classify_ontology(normalized_md), tuple)
+    assert isinstance(signatures, tuple)
+
+    manifest_path = Path(__file__).resolve().parents[1] / ".okf" / "docs" / "postgresql" / "18.7" / "manifest.json"
+    pg_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert pg_manifest["corpusId"] == "postgresql-18.7-manual-a4"
+    assert pg_manifest["pages"] == 3178
+    assert pg_manifest["admissionState"] == "LOCAL_UNADMITTED"
+    assert pg_manifest["canonicalAuthority"] is False

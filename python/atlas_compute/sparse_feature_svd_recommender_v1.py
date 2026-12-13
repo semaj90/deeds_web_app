@@ -312,6 +312,7 @@ def recommend_sparse_features_v1(
     elapsed_ms = round((time.perf_counter() - started) * 1_000, 3)
     return _receipt(
         status="PROPOSED",
+        method="masked_soft_impute_truncated_svd_cpu_v1",
         snapshot_digest=snapshot_digest,
         configuration_digest=configuration_digest,
         contexts=contexts,
@@ -326,9 +327,165 @@ def recommend_sparse_features_v1(
     )
 
 
+def recommend_sparse_features_tang_ls_v1(
+    snapshot: Mapping[str, Any],
+    target_context_ref: str,
+    *,
+    rank: int = 8,
+    row_samples: int = 64,
+    col_samples: int = 64,
+    seed: int = 42,
+    top_k: int = 10,
+) -> SparseFeatureSvdReceipt:
+    """Ewin Tang-inspired length-square (LS) subsampling low-rank recommender (CPU, proposal-only)."""
+    if not isinstance(rank, int) or isinstance(rank, bool) or not 1 <= rank <= 32:
+        raise ValueError("RANK_OUT_OF_BOUNDS")
+    if not isinstance(row_samples, int) or isinstance(row_samples, bool) or not 2 <= row_samples <= 512:
+        raise ValueError("ROW_SAMPLES_OUT_OF_BOUNDS")
+    if not isinstance(col_samples, int) or isinstance(col_samples, bool) or not 2 <= col_samples <= 512:
+        raise ValueError("COL_SAMPLES_OUT_OF_BOUNDS")
+    if not isinstance(top_k, int) or isinstance(top_k, bool) or not 1 <= top_k <= 50:
+        raise ValueError("TOP_K_OUT_OF_BOUNDS")
+    target_context_ref = _require_string(target_context_ref, "target_context_ref", 1_024)
+    observations, snapshot_digest = validate_sparse_feature_snapshot(snapshot)
+    contexts = sorted({row["contextRef"] for row in observations}, key=_utf16_sort_key)
+    candidates = sorted({row["candidateFeatureKey"] for row in observations}, key=_utf16_sort_key)
+    if len(contexts) > MAX_CONTEXTS or len(candidates) > MAX_CANDIDATES:
+        raise ValueError("SPARSE_FEATURE_MATRIX_LIMIT")
+    if target_context_ref not in contexts:
+        raise ValueError("TARGET_CONTEXT_NOT_IN_SNAPSHOT")
+
+    method = "tang_length_square_subsampling_cpu_v1"
+    configuration = {
+        "algorithm": method,
+        "rank": rank,
+        "rowSamples": row_samples,
+        "colSamples": col_samples,
+        "seed": seed,
+        "topK": top_k,
+        "missingPairSemantics": "UNKNOWN_NOT_NEGATIVE",
+        "device": "cpu",
+    }
+    configuration_digest = _digest(_compact_json(configuration))
+    started = time.perf_counter()
+    context_index = {value: index for index, value in enumerate(contexts)}
+    candidate_index = {value: index for index, value in enumerate(candidates)}
+    values = np.zeros((len(contexts), len(candidates)), dtype=np.float64)
+    observed = np.zeros(values.shape, dtype=np.bool_)
+    by_pair: dict[tuple[str, str], dict[str, Any]] = {}
+    candidate_identity: dict[str, tuple[str, str]] = {}
+    for row in observations:
+        i = context_index[row["contextRef"]]
+        j = candidate_index[row["candidateFeatureKey"]]
+        observed[i, j] = True
+        values[i, j] = 1.0 if row["polarity"] == "OBSERVED_ASSOCIATION" else -1.0
+        by_pair[(row["contextRef"], row["candidateFeatureKey"])] = row
+        candidate_identity[row["candidateFeatureKey"]] = (
+            row["candidateSourceRef"], row["candidateSourceRevision"],
+        )
+
+    context_count, candidate_count = values.shape
+    fro_sq = float(np.sum(values * values))
+    if context_count < 2 or candidate_count < 2 or int(observed.sum()) < 3 or fro_sq <= 0.0:
+        elapsed_ms = round((time.perf_counter() - started) * 1_000, 3)
+        return _receipt(
+            status="INSUFFICIENT_DATA",
+            method=method,
+            snapshot_digest=snapshot_digest,
+            configuration_digest=configuration_digest,
+            contexts=contexts,
+            candidates=candidates,
+            observed=observed,
+            target_context_ref=target_context_ref,
+            rank=rank,
+            iterations=0,
+            elapsed_ms=elapsed_ms,
+            estimated_workspace_bytes=int(values.nbytes * 4),
+            recommendations=(),
+        )
+
+    rng = np.random.default_rng(seed)
+    row_norms_sq = np.sum(values * values, axis=1)
+    p_rows = row_norms_sq / fro_sq
+    sampled_rows = rng.choice(context_count, size=row_samples, replace=True, p=p_rows)
+    r_sketch = values[sampled_rows, :] / np.sqrt(row_samples * p_rows[sampled_rows])[:, None]
+
+    # Length-square column sampling from the row sketch
+    col_norms_sq = np.sum(r_sketch * r_sketch, axis=0)
+    col_total = float(np.sum(col_norms_sq))
+    if col_total <= 0.0:
+        v_k = np.eye(candidate_count, min(rank, candidate_count), dtype=np.float64)
+    else:
+        p_cols = col_norms_sq / col_total
+        sampled_cols = rng.choice(candidate_count, size=col_samples, replace=True, p=p_cols)
+        c_sketch = r_sketch[:, sampled_cols] / np.sqrt(col_samples * p_cols[sampled_cols])[None, :]
+        u_c, s_c, _ = np.linalg.svd(c_sketch, full_matrices=False)
+        eff_rank = min(rank, len(s_c))
+        nonzero = s_c[:eff_rank] > 1e-10
+        if not np.any(nonzero):
+            v_k = np.zeros((candidate_count, 0), dtype=np.float64)
+        else:
+            # Project right singular vectors back into candidate space via r_sketch^T u / s
+            v_k = (r_sketch.T @ u_c[:, :eff_rank][:, nonzero]) / s_c[:eff_rank][nonzero][None, :]
+            v_k, _ = np.linalg.qr(v_k, mode="reduced")
+
+    target_index = context_index[target_context_ref]
+    target_row = values[target_index, :]
+    projected_scores = (target_row @ v_k) @ v_k.T if v_k.shape[1] > 0 else np.zeros(candidate_count, dtype=np.float64)
+
+    known_any = {key for (context_ref, key) in by_pair if context_ref == target_context_ref}
+    candidate_scores = [
+        (float(projected_scores[candidate_index[key]]), key)
+        for key in candidates if key not in known_any
+    ]
+    candidate_scores.sort(key=lambda item: (-item[0], _utf16_sort_key(item[1])))
+    recommendations: list[SparseFeatureRecommendation] = []
+    target_support = [
+        row for row in observations
+        if row["contextRef"] == target_context_ref and row["polarity"] == "OBSERVED_ASSOCIATION"
+    ]
+    for score, key in candidate_scores[:top_k]:
+        cross_context_support = [
+            row for row in observations
+            if row["candidateFeatureKey"] == key and row["polarity"] == "OBSERVED_ASSOCIATION"
+        ]
+        support_ids = sorted({
+            claim_id
+            for row in [*target_support, *cross_context_support]
+            for claim_id in row["evidenceClaimIds"]
+        }, key=_utf16_sort_key)
+        source_ref, source_revision = candidate_identity[key]
+        recommendations.append(SparseFeatureRecommendation(
+            rank=len(recommendations) + 1,
+            candidate_feature_key=key,
+            candidate_source_ref=source_ref,
+            candidate_source_revision=source_revision,
+            score=round(score, 12),
+            supporting_claim_ids=tuple(support_ids[:16]),
+        ))
+
+    elapsed_ms = round((time.perf_counter() - started) * 1_000, 3)
+    return _receipt(
+        status="PROPOSED",
+        method=method,
+        snapshot_digest=snapshot_digest,
+        configuration_digest=configuration_digest,
+        contexts=contexts,
+        candidates=candidates,
+        observed=observed,
+        target_context_ref=target_context_ref,
+        rank=min(rank, context_count, candidate_count),
+        iterations=1,
+        elapsed_ms=elapsed_ms,
+        estimated_workspace_bytes=int(r_sketch.nbytes + values.nbytes),
+        recommendations=tuple(recommendations),
+    )
+
+
 def _receipt(
     *,
     status: str,
+    method: str = "masked_soft_impute_truncated_svd_cpu_v1",
     snapshot_digest: str,
     configuration_digest: str,
     contexts: Sequence[str],
@@ -356,7 +513,7 @@ def _receipt(
     return SparseFeatureSvdReceipt(
         schema=OUTPUT_SCHEMA,
         status=status,
-        method="masked_soft_impute_truncated_svd_cpu_v1",
+        method=method,
         device="cpu",
         snapshot_sha256=snapshot_digest,
         configuration_sha256=configuration_digest,

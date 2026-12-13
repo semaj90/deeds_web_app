@@ -11,16 +11,19 @@
   },
   "platforms": {
     "linux-x64": {
-      "artifact": "dist/linux-x64/tree-sitter-svelte.so",
-      "sha256": "5137f7e98bcdb8de2cedf62f26befe94b44a609600a74b7cfb08030a2780b133",
+      "artifact": "dist/linux-x64/tree-sitter-svelte-e36b60c.so",
+      "sha256": "72282f98a2e71e87b1faad0e568e773c407e319ea83c0aac7fa4a86625cf13c3",
       "compiler": "gcc-13 (Ubuntu 13.3.0)",
       "exportSymbol": "tree_sitter_svelte",
       "testedRuntime": "WSL2 Ubuntu 24.04 / ast-grep 0.45.3"
     },
     "win32-x64": {
       "artifact": "dist/win32-x64/tree-sitter-svelte.dll",
-      "sha256": null,
-      "status": "BLOCKED_WINDOWS_SDK_HEADERS"
+      "sha256": "25a74a5befbd76d29d06e93517975c4d153249962b54cd6f0175096309de8fe1",
+      "compiler": "clang (LLVM) + VS2022 vcvars64",
+      "exportSymbol": "tree_sitter_svelte",
+      "testedRuntime": "Windows x64 / ast-grep 0.45.3",
+      "status": "VERIFIED"
     }
   },
   "previousSourceCommit": "29886944d756e6eeebe38c09db87b17efdc93e93",
