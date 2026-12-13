@@ -73,14 +73,18 @@ def build_composite_packet_descriptor(symbol_version_id: str, packet_key: str, s
     Refuses anything but EXACT_SINGLE_CHUNK / COMPOSITE_COMPLETE, or a chunk lacking a hash.
     """
     res = classify_symbol_coverage(symbol, symbol_revision, chunks)
-    if res["status"] not in (EXACT_SINGLE_CHUNK, COMPOSITE_COMPLETE):
+    if res["status"] not in (EXACT_SINGLE_CHUNK, COMPOSITE_COMPLETE, AMBIGUOUS_MULTIPLE_CONTAINERS):
         return {"admitted": False, "reason": res["status"]}
     by_id = {c.chunk_id: c for c in chunks}
     missing = [i for i in res["chunkIds"] if i not in chunk_hashes]
     if missing:
         return {"admitted": False, "reason": "CHUNK_HASH_MISSING", "chunkIds": missing}
+    ambiguous = res["status"] == AMBIGUOUS_MULTIPLE_CONTAINERS
+    # deterministic, non-authoritative primary: smallest container, then start, then chunk id
+    primary = min(res["chunkIds"], key=lambda i: (by_id[i].end - by_id[i].start, by_id[i].start, i)) if ambiguous else None
     return {
-        "admitted": True, "kind": "SINGLE" if res["status"] == EXACT_SINGLE_CHUNK else "COMPOSITE",
+        "admitted": True, "primaryChunkId": primary, "primaryIsAuthoritative": False,
+        "kind": "SINGLE" if res["status"] == EXACT_SINGLE_CHUNK else ("AMBIGUOUS_CONTAINERS" if ambiguous else "COMPOSITE"),
         "symbolVersionId": symbol_version_id, "packetKey": packet_key, "sourceRevision": symbol_revision,
         "symbolInterval": list(symbol), "granularity": "caller-defined",
         "members": [{"chunkId": i, "interval": [by_id[i].start, by_id[i].end], "contentHash": chunk_hashes[i]}

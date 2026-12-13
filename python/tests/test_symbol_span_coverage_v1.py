@@ -39,3 +39,16 @@ def test_descriptor_refuses_gap_and_missing_hash():
 
 def test_descriptor_single():
     assert build_composite_packet_descriptor("s", "p", (10, 20), R, [c("a", 0, 30)], {"a": "h"})["kind"] == "SINGLE"
+
+
+def test_ambiguous_keeps_all_containers_with_deterministic_primary():
+    ch = [c("big", 0, 100), c("small", 5, 30), c("mid", 8, 60)]
+    d = build_composite_packet_descriptor("s", "p", (10, 20), R, ch, {"big": "h1", "small": "h2", "mid": "h3"})
+    assert d["admitted"] and d["kind"] == "AMBIGUOUS_CONTAINERS" and len(d["members"]) == 3
+    assert d["primaryChunkId"] == "small" and d["primaryIsAuthoritative"] is False
+    d2 = build_composite_packet_descriptor("s", "p", (10, 20), R, list(reversed(ch)), {"big": "h1", "small": "h2", "mid": "h3"})
+    assert d2["primaryChunkId"] == "small"
+
+def test_ambiguous_tie_breaks_on_start_then_id():
+    d = build_composite_packet_descriptor("s", "p", (10, 20), R, [c("b", 0, 30), c("a", 0, 30)], {"a": "h", "b": "h"})
+    assert d["primaryChunkId"] == "a"
