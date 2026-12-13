@@ -73,7 +73,18 @@ async function runLiveReadonly() {
     ORDER BY sv.symbol_version_id ASC
     LIMIT 4
   `);
+  const verifierRes = await client.query(`
+    SELECT
+      (SELECT COUNT(*)::int FROM atlas_receipt_verifier_results_v1) AS verifier_results_count,
+      (SELECT COUNT(*)::int FROM atlas_test_execution_receipts) AS test_execution_receipts_count,
+      (SELECT COUNT(*)::int FROM atlas_receipt_verification_v1) AS receipt_verification_count
+  `);
   await client.end();
+  const verifierCounts = verifierRes.rows[0] ?? {
+    verifier_results_count: 0,
+    test_execution_receipts_count: 0,
+    receipt_verification_count: 0,
+  };
 
   const chunks = chunkRes.rows.filter((r: any) => existsSync(path.join(ROOT, r.source_ref)));
   if (chunks.length === 0) throw new Error('LIVE_READONLY_NO_ON_DISK_CHUNKS');
@@ -249,6 +260,11 @@ async function runLiveReadonly() {
         sampledTasks: plan.summary.totalTasks,
         verifiedRecommendations: plan.summary.verifiedRecommendations,
         completionAccounting: plan.completionAccounting,
+        pg18VerifierReadback: {
+          atlas_receipt_verifier_results_v1: verifierCounts.verifier_results_count,
+          atlas_test_execution_receipts: verifierCounts.test_execution_receipts_count,
+          atlas_receipt_verification_v1: verifierCounts.receipt_verification_count,
+        },
         crossClusterConflictFiles: plan.cohortPlan.crossClusterConflictFiles,
         taskClusterAffinities: plan.cohortPlan.taskClusterAffinities,
         cohorts: plan.cohortPlan.cohorts.map((c) => ({ clusterKey: c.clusterKey, taskKeys: c.taskKeys })),
