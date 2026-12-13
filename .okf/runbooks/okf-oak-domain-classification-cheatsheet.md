@@ -117,3 +117,4 @@ The values below are historical observations from the 2026-10-27 audit, not curr
 - Profile checker down; ontology concept/relation tables empty.
 - 41 stored `domain_class` values to 17 taxonomy groups: mapping unreviewed.
 - No gold labels; domain-conditioned summaries wait for the classification gate.
+t docs/reports/openspec-achievable-implementation-program-v1.json
