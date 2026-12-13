@@ -142,6 +142,21 @@ export interface BatchTaskExecutionItemV1 {
 	qloraReviewHandoff: QloraReviewHandoffV1 | null;
 }
 
+export interface BatchCompletionAccountingV1 {
+	totalTasks: number;
+	eligibleTasks: number;
+	selectedTasks: number;
+	attemptedTasks: number;
+	independentlyVerifiedTasks: number;
+	acceptedTasks: number;
+	blockedTasks: number;
+	completionRatio: number;
+	authority: {
+		schedulerSelected: false;
+		canonicalAuthority: false;
+	};
+}
+
 export interface BatchTaskE2EPlanResultV1 {
 	schema: typeof BATCH_TASK_E2E_PLAN_SCHEMA_V1;
 	workspaceRevision: string;
@@ -154,6 +169,7 @@ export interface BatchTaskE2EPlanResultV1 {
 		completionAllowedCount: number;
 		blockedCount: number;
 	};
+	completionAccounting: BatchCompletionAccountingV1;
 	canonicalAuthority: false;
 	writesPerformed: false;
 	hiddenStatePersisted: false;
@@ -371,6 +387,21 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 		}
 	}
 
+	const completionAccounting: BatchCompletionAccountingV1 = {
+		totalTasks: input.workboardTasks.length,
+		eligibleTasks: selectedTasks.length,
+		selectedTasks: tasks.length,
+		attemptedTasks: 0,
+		independentlyVerifiedTasks: 0,
+		acceptedTasks: completionAllowedCount,
+		blockedTasks: tasks.length - completionAllowedCount,
+		completionRatio: selectedTasks.length > 0 ? completionAllowedCount / selectedTasks.length : 0,
+		authority: {
+			schedulerSelected: false,
+			canonicalAuthority: false,
+		},
+	};
+
 	const payload = {
 		schema: BATCH_TASK_E2E_PLAN_SCHEMA_V1,
 		workspaceRevision: input.workspaceRevision,
@@ -383,6 +414,7 @@ export async function runBatchTaskCompletionPlanE2EV1(input: {
 			completionAllowedCount,
 			blockedCount: tasks.length - completionAllowedCount,
 		},
+		completionAccounting,
 		canonicalAuthority: false as const,
 		writesPerformed: false as const,
 		hiddenStatePersisted: false as const,
