@@ -4,6 +4,7 @@ import {
   buildPackageManifestBackendReceipt,
   NativeBackendPackageManifestV1Schema,
   resolveAbsoluteBackendLibraryPath,
+  verifyBackendPackageCompatibility,
 } from './atlas-native-backend-manifest.js';
 
 describe('Section 11: Native Backend Package Manifest & Receipt (11.1, 11.4)', () => {
@@ -35,5 +36,37 @@ describe('Section 11: Native Backend Package Manifest & Receipt (11.1, 11.4)', (
     expect(receipt.backendKind).toBe('LIBTORCH');
     expect(receipt.canonicalAuthority).toBe(false);
     expect(receipt.backendRevision).toContain('libtorch-2.8-cu128@abi-1.0');
+
+    expect(() =>
+      verifyBackendPackageCompatibility({
+        manifest,
+        actualBinarySha256: 'c'.repeat(64),
+        hostPlatform: 'win32-x64',
+        hostCudaRevision: '12.8',
+      }),
+    ).toThrow(/BINARY_CHECKSUM_MISMATCH/);
+
+    expect(() =>
+      verifyBackendPackageCompatibility({
+        manifest,
+        actualBinarySha256: 'a'.repeat(64),
+        hostPlatform: 'win32-x64',
+        hostCudaRevision: '11.8',
+      }),
+    ).toThrow(/INCOMPATIBLE_CUDA_RUNTIME/);
+
+    expect(() =>
+      verifyBackendPackageCompatibility({
+        manifest: {
+          ...manifest,
+          backendKind: 'CUVS',
+          platform: 'linux-x64',
+          libraryRelPath: 'native/backends/libtorch-2.8-cu128/atlas_backend.so',
+        },
+        actualBinarySha256: 'a'.repeat(64),
+        hostPlatform: 'win32-x64',
+        hostCudaRevision: '12.8',
+      }),
+    ).toThrow(/UNSUPPORTED_PLATFORM:CUVS_REQUIRES_LINUX_WSL2/);
   });
 });

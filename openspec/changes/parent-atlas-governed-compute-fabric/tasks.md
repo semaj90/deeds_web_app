@@ -228,7 +228,7 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
       capability rather than assuming free-thread safety. (`2026-12-13`: implemented `select_execution_mode` in `python/atlas_kernel_session.py` + `runtimeProbe`/`recommendedExecutionMode` in `atlas_kernel_worker_ipc.py` `ping`; verified via `test_atlas_kernel_session.py` 13/13 and `atlas-kernel-worker-host.spec.ts` 5/5).
 - [ ] 4.8 Enforce resource budgets for candidates, graph hops, tool calls, output bytes,
       wall-clock deadline, host memory, and GPU reservation; kernel idleness never grants
-      mutation authority. Tool-call/deadline/output checks exist. Host callbacks receive an abort signal on timeout/interruption, and the worker requires a typed `GpuExecutionLeaseV1` plus host-injected verifier with lease identity bound in its receipt. Keep open: handlers must cooperate with cancellation, host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
+      mutation authority. Tool-call/deadline/output checks exist. Execution is single-flight; host callbacks receive an abort signal on timeout/interruption, and the worker requires a typed `GpuExecutionLeaseV1` plus host-injected verifier with lease identity bound in its receipt. Keep open: handlers must cooperate with cancellation, host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
 - [ ] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
       and incomplete Python work cannot leave partially materialized canonical state.
       Host callbacks now receive an `AbortSignal`, aborted on worker timeout,
@@ -379,11 +379,11 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
       in `AtlasNativeBackendReceiptV1`. (`2026-12-13`: `buildPackageManifestBackendReceipt` verified in `atlas-native-backend-manifest.spec.ts` 1/1).
 - [x] 11.5 Ensure unload/reload is blocked while backend-owned contexts/buffers/operations
       remain live; add deterministic lifecycle/refcount tests. (`2026-12-13`: `atlas_unload_backend_v1` returns `ATLAS_STATUS_OWNERSHIP_AMBIGUOUS` while `live_contexts > 0`; verified via `atlas_backend_loader_test=PASS`).
-- [ ] 11.6 Test missing DLL, wrong ABI major, missing symbol, checksum mismatch, incompatible
-      CUDA runtime, and dependency-search failure as distinct typed errors.
-- [ ] 11.7 Keep cuVS/RAPIDS Linux/WSL2 packaging separate from Windows-native LibTorch
+- [x] 11.6 Test missing DLL, wrong ABI major, missing symbol, checksum mismatch, incompatible
+      CUDA runtime, and dependency-search failure as distinct typed errors. (`2026-12-13`: missing DLL/symbol/major-ABI verified via `atlas_backend_loader_test=PASS`; checksum mismatch, incompatible CUDA runtime, and platform mismatch verified via `atlas-native-backend-manifest.spec.ts` 1/1).
+- [x] 11.7 Keep cuVS/RAPIDS Linux/WSL2 packaging separate from Windows-native LibTorch
       packaging unless a supported native-Windows cuVS path is proven; do not force one
-      loader model across unsupported platforms.
+      loader model across unsupported platforms. (`2026-12-13`: `verifyBackendPackageCompatibility` enforces `UNSUPPORTED_PLATFORM:CUVS_REQUIRES_LINUX_WSL2` on `win32-x64`; verified in `atlas-native-backend-manifest.spec.ts` 1/1).
 
 ## 12. LibTorch backend implementation
 

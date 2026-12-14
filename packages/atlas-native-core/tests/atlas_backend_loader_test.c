@@ -4,14 +4,23 @@
 #include "atlas_native_backend_loader_v1.h"
 
 int main(int argc, char** argv) {
-  assert(argc == 4);
+  assert(argc == 5);
   const char* dll_v1_0 = argv[1];
   const char* dll_v1_2 = argv[2];
   const char* dll_v2_bad = argv[3];
+  const char* dll_nosym = argv[4];
 
   /* Reject relative paths to prevent cwd/PATH hijacking */
   AtlasLoadedBackendV1 rel_be;
   assert(atlas_load_backend_by_path_v1("relative_backend.dll", &rel_be) == ATLAS_STATUS_INVALID_ARGUMENT);
+
+  /* Reject missing DLL cleanly */
+  AtlasLoadedBackendV1 miss_be;
+  assert(atlas_load_backend_by_path_v1("C:\\nonexistent\\missing_atlas_backend.dll", &miss_be) == ATLAS_STATUS_INTERNAL_ERROR);
+
+  /* Reject DLL missing mandatory atlas_discover_backend_v1 symbol */
+  AtlasLoadedBackendV1 nosym_be;
+  assert(atlas_load_backend_by_path_v1(dll_nosym, &nosym_be) == ATLAS_STATUS_NOT_SUPPORTED);
 
   /* Reject incompatible major ABI v2.0 before creating context */
   AtlasLoadedBackendV1 bad_be;

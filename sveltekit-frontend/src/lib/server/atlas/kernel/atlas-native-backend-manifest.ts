@@ -47,3 +47,24 @@ export function buildPackageManifestBackendReceipt(input: {
     fallbackReason: input.fallbackReason ?? null,
   });
 }
+
+export function verifyBackendPackageCompatibility(input: {
+  manifest: NativeBackendPackageManifestV1;
+  actualBinarySha256: string;
+  hostPlatform: 'win32-x64' | 'linux-x64';
+  hostCudaRevision: string | null;
+}): void {
+  const m = NativeBackendPackageManifestV1Schema.parse(input.manifest);
+  if (m.backendKind === 'CUVS' && input.hostPlatform === 'win32-x64') {
+    throw new Error('UNSUPPORTED_PLATFORM:CUVS_REQUIRES_LINUX_WSL2');
+  }
+  if (m.platform !== input.hostPlatform) {
+    throw new Error(`DEPENDENCY_PLATFORM_MISMATCH:${m.platform}!=${input.hostPlatform}`);
+  }
+  if (m.binarySha256 !== input.actualBinarySha256) {
+    throw new Error(`BINARY_CHECKSUM_MISMATCH:${m.backendId}`);
+  }
+  if (m.cudaRevision !== null && m.cudaRevision !== input.hostCudaRevision) {
+    throw new Error(`INCOMPATIBLE_CUDA_RUNTIME:${m.cudaRevision}!=${input.hostCudaRevision ?? 'none'}`);
+  }
+}
