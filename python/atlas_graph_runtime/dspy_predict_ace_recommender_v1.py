@@ -165,7 +165,7 @@ def run_dspy_predict_ace_recommender_v1(
 
     if not model_revision:
         return reject("MODEL_REVISION_REQUIRED_FOR_INJECTED_LM" if lm is not None else "MODEL_REVISION_REQUIRED")
-    def resolve_model():
+    def _build_native_lm():
         return build_native_dspy_lm_v1(base_url=base_url, requested_model_id=model_revision)
 
     try:
@@ -177,7 +177,7 @@ def run_dspy_predict_ace_recommender_v1(
             program_revision=program_revision,
             token_counter=token_counter,
             lm=lm,
-            lm_resolver=resolve_model if lm is None else None,
+            lm_resolver=_build_native_lm if lm is None else None,
             max_context_tokens=None,
             max_evidence_bytes=32_000,
             max_output_chars=3_000,

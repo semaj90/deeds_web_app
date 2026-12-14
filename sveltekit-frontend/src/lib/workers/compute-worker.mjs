@@ -23,9 +23,7 @@ function getNativeBridge() {
 	const candidates = [
 		process.env.TENSORRT_BRIDGE_NODE_PATH,
 		resolve(__dirname, '../../../../simd-bridge/cpp/build-x64-cuda/Release/tensorrt_bridge.node'),
-		resolve(__dirname, '../../../../simd-bridge/cpp/build/Release/tensorrt_bridge.node'),
-		'C:/Users/james/Videos/deeds-web-app/simd-bridge/cpp/build-x64-cuda/Release/tensorrt_bridge.node',
-		'C:/Users/james/Videos/deeds-web-app/simd-bridge/cpp/build/Release/tensorrt_bridge.node'
+		resolve(__dirname, '../../../../simd-bridge/cpp/build/Release/tensorrt_bridge.node')
 	].filter(Boolean);
 
 	for (const p of candidates) {

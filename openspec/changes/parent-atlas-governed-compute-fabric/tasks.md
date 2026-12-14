@@ -27,6 +27,18 @@ not declare @mastra/core. Existing Mastra-oriented files do not prove durability
   result merging cannot override root mutation/fusion owners. Individual compatible
   test ideas may be reconciled into root tasks, not executed as a parallel queue.
 
+### Backend reconciliation evidence — COMPUTE-BACKEND-RECONCILE-01 (2026-12-13)
+
+| Coordinate / backend | Existing implementation and observed behavior | Durability / authorization status |
+|---|---|---|
+| `framework=local`, `orchestrationRuntime=in_process`, `checkpointProvider=none` | `sveltekit-frontend/src/lib/server/ai/langgraph-dag.ts` compiles a local graph without a checkpointer; the persistence-disabled negative-control test passed 1/1 and observed zero outcome persistence. | Ephemeral execution only; not resumable. |
+| `framework=langgraph_stategraph`, `orchestrationRuntime=langgraph_pregel`, `checkpointProvider=langgraph_postgres` | `sveltekit-frontend/src/lib/server/agent/supervisor.ts` asks `getLangGraphCheckpointer()` for an optional PostgresSaver and passes it to `compile()` only when setup succeeds. The helper returns `null` when disabled and catches initialization errors, so the supervisor can compile without persistence. `docker/langgraph-synthesis/app.py` has an optional `AsyncPostgresSaver`; live `GET :8091/health/summary` reports `enabled:false`, `status:disabled`, `setup_performed:false`, and `internal_auth=development_optional`. The `/synthesize` request falls back to an `ephemeral:<trace>` thread ID when checkpointing is off. | Live synthesis service exists, but durable checkpointing and production-auth proof are absent. The service exposes synthesize/stream/health endpoints; no pause/resume endpoint or recovery replay was found. Do not claim durable LangGraph execution. |
+| `framework=mastra`, `orchestrationRuntime=mastra_engine`, `checkpointProvider=mastra_storage` | `atlas-mastra-adapter.ts` implements a local `createTool` shim. Root and frontend manifests do not declare `@mastra/core`; no Mastra engine/storage runtime was found. | `mastra_engine` and `mastra_storage` remain enum/design coordinates, not admitted implementations. |
+| `orchestrationRuntime=temporal`, `checkpointProvider=temporal_history` | `sveltekit-frontend/src/lib/server/atlas/temporal/` contains tool execution idempotency/outcome boundaries. No `@temporalio` runtime dependency or Temporal workflow worker was found in the package manifests. | These files do not prove a Temporal workflow runtime or history checkpoint. |
+| `transport=grpc`, `actionExecutor=grpc_worker/gpu_worker` | gRPC Go Retrieval (`:8100/:50053`) and GPU executor `:8098` are separate service/executor owners; they are not workflow identity or checkpoint owners. | Transport/service health is separate from workflow pause/resume and does not bind an authorization decision to a resumed checkpoint. |
+
+Existing identity protection is source/fixture-proven: `workflow-checkpoint-binding-v1` binds workflow ID/revision, action ID, DAG node, attempt, checkpoint ID/revision, provider, and coordinate checksum to `WorkflowActionEventV1`. The coordinate/checkpoint tests passed 6/6, including stable identity across retries and rejection of mismatched/tampered bindings. This does not prove the actual backend resumes the same checkpoint or rechecks caller authorization before continuing. Thus COMPUTE-BACKEND-RECONCILE-01 remains open pending a configured checkpoint backend and an end-to-end pause → restart → resume/retry test with authorization revalidation.
+
 Parent Atlas Studio/Hermes-style Kanban and Paperclip-style agent coordination
 remain UI/backend design references only. No copied controller, status authority,
 framework install or new task ledger is implied by this reconciliation.
@@ -45,31 +57,41 @@ type-checked, fixture-tested, and live-proven at the appropriate gate.
 
 ## 0. Pre-flight ownership and OpenSpec reconciliation
 
-- [ ] 0.1 Read this change together with `parent-atlas-ace-rlm-bitfrost-integration`,
-      `parent-atlas-agentic-repair-bundle-integration`,
-      `parent-atlas-gpu-graph-vector-substrate`,
-      `parent-atlas-tensor-residency-integration`,
-      `parent-atlas-semantic-768-canonical-contract`,
-      `parent-atlas-graph-analysis-contract`, and
-      `parent-atlas-graph-retrieval-proof`; write an ownership table before adding
-      any new production owner.
-- [ ] 0.2 Inventory the draft PR #8 kernel/skill/runtime scaffolds and classify each as
-      `EXISTS_UNPROVEN`, `WIRED_SHADOW`, `LIVE_PROVEN`, `SUPERSEDED`, or `ORPHAN`.
-- [ ] 0.3 Audit `sveltekit-frontend/python/parent_atlas_policy` and
-      `sveltekit-frontend/python/parent_atlas_tensor`; identify functions that should
-      become shared skill dependencies rather than duplicated inside skills.
-- [ ] 0.4 Audit `simd-bridge/cpp/binding.cc`, `cuvs_bridge.cc`, LibTorch/CUDA translation
-      units, and current Node-API exports; record which external libraries are linked
-      directly into the `.node` binary and which functions already use a C-shaped seam.
-- [ ] 0.5 Audit current Windows DLL discovery/loading code and document every location
-      that mutates `PATH`, relies on ambient DLL search order, or assumes one fixed
-      LibTorch/CUDA/cuDNN installation.
-- [ ] 0.6 Audit the WSL2 RAPIDS sidecar and existing cuVS/cuGraph clients before any
-      native cuVS integration; preserve WSL2 as the proven GPU path until a replacement
-      passes parity and lifecycle gates.
-- [ ] 0.7 Create `proposal.md`, `design.md`, and behavioral delta specs for this change
-      before invoking OpenSpec apply; resolve any design question that changes authority,
-      process isolation, ABI ownership, or mutation semantics before implementation.
+- [x] 0.1 Compared this change with the ACE/RLM/BitFrost, agentic repair, GPU graph/vector, tensor residency, semantic-768, graph analysis, and graph retrieval owners; ownership matrix follows. No new production owner introduced (2026-12-13).
+- [x] 0.2 Inventoried the PR #8 kernel/skill/runtime scaffolds and classified their current proof state below (2026-12-13). PR #8 is merged (`979a235a8bc67ff8521c1cb58c88fdd52f6d49df`, 100 files), not a draft. No scaffold qualifies as `LIVE_PROVEN`; no `WIRED_SHADOW`, `SUPERSEDED`, or `ORPHAN` classification is asserted without a current invocation/retirement receipt.
+- [x] 0.3 Audited `sveltekit-frontend/python/parent_atlas_policy` (6 modules: `build_policy_sft_dataset.py`, `dspy_policy_program.py`, `ppo_policy_env.py`, `geometry_diagnostics.py`, `som_torch.py`, `train_policy_router.py`) and `sveltekit-frontend/python/parent_atlas_tensor` (23 modules + 6 test suites). Shared-skill dependencies to reuse rather than duplicate: `arrow_ipc.py` (`fixed_f32`, `feature_batch`, `semantic_batch`, `sha256_file`), `exact_space_partition.py` (`quaternion_angular_distances`), `gpu_memory_probe.py` / `unified_residency_provider.py`, `geometry_diagnostics.py` (`directional_stretch`, `cosine`), and `nary_incidence.py` (`2026-12-13`).
+- [x] 0.4 Audited `simd-bridge/cpp/binding.cc` (67 `registerFn` N-API exports in `NAPI_MODULE`), `cuvs_bridge.cc` (`extern "C" RegisterCuvsCompress` -> `cuvsCompressEmbedding`), and `CMakeLists.txt` (`cuda_kernels`, `atlas_core`, `${NODE_LIB}`, `${TORCH_LIBRARIES}`, `CUDA::cublas`, `CUDA::cublasLt`, `CUDA::cudnn`, `${TENSORRT_NVINFER_LIBRARY}`, `${CUVS_LIB}`, `${RAFT_LIB}`, `CUDA::cudart`) (`2026-12-13`). The current uncommitted `cuvs_bridge.cc` now fails closed with `ERR_CUVS_NOT_IMPLEMENTED` instead of reporting success; build and addon parity remain unverified.
+- [x] 0.5 Audited Windows DLL discovery: `CMakePresets.json` (5 presets) hardcodes `LIBTORCH_ROOT: C:/libtorch-win-shared-with-deps-2.9.0+cu130/libtorch`; `simd-bridge/README.md` relies on ambient `PATH`; `rust-simdjson/build.rs` reads `CUDA_PATH`; 0 `AddDllDirectory`/`SetDllDirectory`/`os.add_dll_directory` calls in audited JS/TS/Py/C++ sources; `compute-worker.mjs:27-28` has a hardcoded `C:/Users/james/...` `.node` fallback (`2026-12-13`).
+- [x] 0.6 Audited the WSL2 RAPIDS and `:8098` execution boundary (2026-12-13). `wsl --list --verbose` reports Ubuntu stopped; Docker `atlas-gpu-8098` is healthy with one NVIDIA device request and a read-only repo bind mount. Live `/health` reports CUDA available on RTX 3060 Ti, `torchAvailable:false`, and no Postgres/Qdrant/Valkey writes. `cudf`, `cuvs`, `cugraph`, `cupy`, `pylibcudf`, and `nx-cugraph` are importable at 26.8.0 (CuPy 14.1.1). `/v1/graph/capabilities` reports `cugraph.pagerank` 26.08.00; `/v1/graph/resident` is null. The live source-attestation reports `gpuExecutionProof:false`, `canonicalAuthority:false`, and `writesPerformed:false`; all six attested module hashes match local files (`app.py`, graph runtime, semantic512 runtime, KNN contract, shared residency, sparse ranker). Existing execution owners: `services/atlas-gpu-8098/app.py` provides `/v1/graph/*` and guarded `/v1/tile-artifact/cuvs-exact-scan`; `scripts/atlas/export-neo4j-to-8098-pagerank-cheirank-v1.py` uses the versioned graph API; `python/atlas_compute/ann_compare.py` compares cuVS exact with CAGRA against the same frozen FP32 snapshot. No live cuVS/CAGRA scan, cuGraph traversal parity, lease-gated request, or WSL conda environment readback was run. Caller mismatch found: legacy `scripts/atlas/atlas_async_rag_pipeline_v1.py` posts to `/pagerank` with an older `{edges,num_nodes}` shape, while current sidecar exposes `/v1/graph/pagerank`; keep this caller unqualified until its request contract is reconciled. Preserve WSL2/Linux RAPIDS as the GPU path; no native Windows cuVS integration or runtime mutation is justified by health/import evidence alone.
+- [x] 0.7 Verified the existing `proposal.md`, `design.md`, and `specs/governed-compute-fabric/spec.md` with `openspec status --change parent-atlas-governed-compute-fabric --json`; all planning artifacts report `done`, and the current spec preserves host mutation authority and backend boundaries. No unresolved authority/process-isolation/ABI/mutation decision was introduced in this inventory (2026-12-13).
+
+### Existing ownership matrix (0.1; source/design comparison, 2026-12-13)
+
+| Capability | Existing owner | Boundary / unresolved implementation gap |
+|---|---|---|
+| Canonical source, packet, chunk, and embedding identity | PostgreSQL 18 canonical tables and current source-admission owners; `codebase_chunk_index.content_embedding_768` owns `semantic_768` | Qdrant point IDs, file paths, historical vectors, and GPU ordinals cannot replace admitted identity or revisions. |
+| Retrieval execution and fusion | Go Retrieval is a read-only executor; `sveltekit-frontend/src/lib/server/retrieval/search-runtime.ts` owns lane normalization, deduplication, and fusion | One logical lane gets one vote; stale `atlas_async_rag_pipeline_v1.py` still calls the old `:8098/pagerank` shape and is unqualified. |
+| Candidate feature snapshot and scoring | Existing `CandidateOrdinalMapV1` / feature compiler and `canonical-rerank-executor.ts`; FourHead retains its 13D ABI | Columnar candidate snapshots are not automatically the 13D ABI. Topology and learned challengers remain auxiliary until qualified evaluation. |
+| Graph evidence and traversal | Neo4j is a read-only projection; NetworkX is the CPU oracle; `services/atlas-gpu-8098/app.py` plus `python/atlas_rapids_graph_runtime.py` is the execution-only RAPIDS lane | Graph ranks/coordinates are derived evidence, not identity, ontology admission, extra retrieval votes, or canonical writes. |
+| Semantic ANN | PostgreSQL `semantic_768` is canonical; Qdrant `content` and cuVS/CAGRA are rebuildable/search challengers | cuVS/CAGRA live scan and parity were not run in this audit; no native Windows cuVS replacement is justified. |
+| ACE, RLM, and cache | Existing SearchRuntime-to-ACE composition, ContextManifest/admission, bounded RLM SearchRuntime adapter, and revision-addressed BitFrost/Valkey cache | ACE does not query stores directly; fixture contracts do not prove current admitted source retrieval, cache write/readback, or production replay. |
+| Tensor/residency artifacts | `parent-atlas-tensor-residency-integration` and Python tensor/residency helpers own derived numeric artifacts and bounded residency descriptors | No source identity, retrieval fusion, hidden state, or durable canonical task state; GPU lease/execution receipts remain separate gates. |
+| Agentic repair and task completion | Existing batch task E2E orchestrator, task proof-line, host mutation/admission queue, and independent verifier | Recommendations and LangGraph nodes cannot directly write canonical stores or mark tasks complete; host authorization and independent readback remain required. |
+
+This comparison establishes code/design ownership only. The live `:8098` health/import/source-attestation evidence recorded under 0.6 does not establish a semantic retrieval replay, a lease-authorized graph computation, or production ACE/task completion.
+
+### PR #8 scaffold inventory (0.2; 2026-12-13)
+
+| Scaffold | Classification | Evidence and remaining proof |
+|---|---|---|
+| `.parent-atlas/skills/{semantic-search,graph-evidence,claim-verifier,file-repair}` (four package wrappers, `SKILL.md`, `pyproject.toml`) | `EXISTS_UNPROVEN` | The wrappers declare typed host-bridge calls and proposal-only behavior. No clean revisioned environment install, source-tree admission receipt, or fresh-kernel import/call replay has run. |
+| `atlas-kernel-session.ts`, `atlas-skill-admission.ts`, `governed-compute-progress.ts` and their specs | `EXISTS_UNPROVEN` | **15/15 Vitest tests passed** across the three focused suites. This proves host-side schemas and validation only; it does not prove a persistent worker or authenticated bridge. |
+| Current-checkout supplement (not part of PR #8): `python/atlas_kernel_session.py` and `python/test_atlas_kernel_session.py` | `EXISTS_UNPROVEN` | **7/7 pytest tests passed** for the Python seam. The module is usable as an in-process test object; no persistent IPython/Jupyter worker, authenticated IPC, or restart/timeout proof was found. |
+| `python/atlas_cuvs_resident_registry.py`, `python/atlas_cuvs_resident_sidecar.py`, `python/test_atlas_cuvs_resident_registry.py` | `EXISTS_UNPROVEN` | CPU fixture registry tests passed **11/11**. The sidecar source says its client previously had zero call sites; current live `:8098` is `services/atlas-gpu-8098/app.py`, so these fixtures do not prove the resident sidecar is deployed or wired. |
+| `python/parent_atlas_runtime_probe.py` | `EXISTS_UNPROVEN` | Its documented role is observational; it does not create or own a kernel runtime. No live worker lifecycle proof is associated with it. |
+| `python/parent_atlas_spectral_multihop.py`, `python/parent_atlas_context_fanout.py`, `python/parent_atlas_code_graph_gpu.py` | `EXISTS_UNPROVEN` | Existing graph-runtime consolidation notes classify these as derived experiments/dead uncalled helpers. They are not governed skill invocations or a replacement for the `:8098` owner. |
+
+No scaffold was upgraded to a live or shadow-integrated status based solely on unit tests. The PR #8 inventory does not establish code deployment, clean skill installation, Python worker isolation, end-to-end DAG dispatch, or production retrieval-to-ACE execution.
 
 ## 1. Freeze architectural invariants
 
@@ -111,9 +133,11 @@ type-checked, fixture-tested, and live-proven at the appropriate gate.
 - [ ] 2.5 Finalize typed kernel responses: `CandidateSetV1`, `ClaimNominationV1`,
       `PrefillCompilationNominationV1`, `AgenticFileMutationPlanV1`, and
       `SubtaskNominationV1`.
-- [ ] 2.6 Add schema tests proving kernel responses cannot acquire canonical write
+- [x] 2.6 Add schema tests proving kernel responses cannot acquire canonical write
       authority through malformed/extra fields, nested payloads, or response-type
-      confusion.
+      confusion. Added strict-union adversarial cases for top-level write authority,
+      nested candidate fields, and discriminant confusion; focused Vitest passed 6/6
+      (2026-12-13).
 - [ ] 2.7 Add workflow-binding tests proving a request cannot escape its admitted
       session, workspace revision, workflow revision, DAG node, or resource budget.
 
@@ -650,3 +674,38 @@ inputs, current model identity, trained/adaptive policy, or live retrieval and
 execution. Keep P19 partial and do not promote policy authority from this
 receipt.
 P12/P17 source-symbol authority checkpoint (2026-10-23): see `.tmp/atlas/source-symbol-authority-readiness/20261023T-current01/receipt.json` (SHA-256 `e2ed39cd5cb512603724414efd63b97adf6667b8069560bed4394557ea1650f1`). A repeatable-read, read-only join proves one exact source binding for the historical symbol row but finds no AST row at its path and an unqualified packet (`source_revision=NULL`, legacy `workspace_revision=0`). The v2 AST table is absent; its DDL remains draft-only. Preserve P12/P17 and projection gates as open; no write or Graphify execution is authorized.
+
+### Kernel host-bridge scaffold handoff (2026-12-13)
+
+Task 2.6 is now complete: the frontend nomination union rejects top-level
+canonical-write claims, unexpected nested candidate fields, and response
+discriminant confusion. `npm exec -- vitest run
+src/lib/server/atlas/kernel/atlas-kernel-session.spec.ts` passed 6/6. OpenSpec
+progress is now 10/180; kernel transport/lifecycle tasks remain open.
+
+Added a bounded Python-side seam in `python/atlas_kernel_session.py`:
+`install_authenticated_host_request_bridge()` accepts one host-owned callback,
+and `request_host()` checks session/workspace/source revisions, known artifact
+IDs, serialized request byte budget, response schema/identity, and the
+`canonical_authority=false` boundary before returning a response. The seam
+does not hold credentials or claim to authenticate its callback; the future
+TypeScript process adapter must establish the authenticated session-scoped
+channel before injecting it. This is not a persistent IPython/Jupyter worker,
+IPC transport, or security sandbox.
+
+Focused validation: `py -3.13 -m pytest python/test_atlas_kernel_session.py -q`
+passed 11/11. The added cases cover missing/duplicate bridge installation,
+stale-session rejection before forwarding, host response identity/authority
+drift, and request-byte-budget rejection. Existing 4.1 and 4.2 task boxes stay
+unchecked: the Python protocol uses snake_case fields while the frontend
+contract in `sveltekit-frontend/src/lib/server/atlas/kernel/atlas-kernel-session.ts`
+uses a distinct host request shape, and no live authenticated transport or
+persistent worker lifecycle is implemented.
+
+Next workflow: reconcile the frontend and Python envelope schemas in one
+versioned adapter; implement the host-owned IPC/session binding and persistent
+kernel supervisor; then test fresh startup, one bridge request, unauthorized
+and stale-session refusal, timeout/interrupt, crash/restart invalidation, and
+host-side canonical-state preservation. Do not enable Python-backed skills or
+mark 4.1/4.2 complete until those integration receipts exist. No service,
+database, GPU, cache, or task-board writes were performed.

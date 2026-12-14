@@ -122,12 +122,12 @@ Respond with ONLY the summary, no additional text.`;
       return { summary: cached, fromCache: true, latency: 0 };
     }
 
-    // Call Gemma4 at :8090
+    // Call :8090 llama-server (default Ornith 1.5 9B)
     const response = await fetch('http://127.0.0.1:8090/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: process.env.GEMMA4_MODEL || (process.env.LLAMA_SERVER_MODEL || 'gemma4-legal-iq4xs-direct.gguf'),
+        model: process.env.GEMMA4_MODEL || (process.env.LLAMA_SERVER_MODEL || 'ornith-1.5-9b'),
         messages: [{ role: 'user', content: prompt }],
         max_tokens: 160,
         temperature: 0.3,

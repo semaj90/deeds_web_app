@@ -16,13 +16,13 @@ static napi_value CompressEmbedding(napi_env env, napi_callback_info info) {
     return nullptr;
   }
 
-  // TODO: Actual cuVS IVF-PQ Quantization logic would hook in here.
-  // We would take the 768-dim vector, push to GPU, run cuvs::cagra::build / search
-  // and return a compressed 128-dim or PQ-coded vector.
-
-  napi_value result;
-  napi_get_boolean(env, true, &result);
-  return result;
+  // Fail closed: do not silently return true when cuVS IVF-PQ compression is unimplemented.
+  napi_throw_error(
+    env,
+    "ERR_CUVS_NOT_IMPLEMENTED",
+    "cuvsCompressEmbedding: cuVS IVF-PQ compression is not implemented in this stub"
+  );
+  return nullptr;
 }
 
 extern "C" {

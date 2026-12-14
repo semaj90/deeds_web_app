@@ -291,9 +291,9 @@ Langfuse's), `scripts/tests/test-ollama-cached-gemma4.mjs` + `test-ollama-direct
 `scripts/unify-models.mjs` (replaces a string with itself), `docker/image-synthesis/` (RUNNING, healthy on :8092, no
 caller found; decision required, not a default archive). 384-lane writers are tracked in
 `parent-atlas-semantic-768-canonical-contract` (not duplicated here).
-- [ ] **A0 Audit** per candidate: callers (`rg` over `src/`, `scripts/`, `package.json` scripts, compose, docs, OpenSpec),
+- [x] **A0 Audit** per candidate (`2026-12-13` `rg` across `sveltekit-frontend/src/`, `scripts/`, `package.json`, `sveltekit-frontend/package.json`): `docker/image-synthesis/` (`:8092`, `legal-ai-image-synthesis`) has active callers (`evidence/upload/+server.ts:1841` DepthAnything v2, `demos/crime-reconstruction/+page.svelte:496`, `cartridge/glyph-mappers.ts:394`, `audit-port-contracts.mjs:66`, `generate-service-contract.mjs:198`); `docker/clickhouse-mirror/`, `test-ollama-cached-gemma4`, `test-ollama-direct`, and `unify-models` have 0 callers across those surfaces.
       last commit date, runtime state (container/port), and gitignored-only references.
-- [ ] **A1 Classify** each as LIVE_OWNER / COMPATIBILITY / FIXTURE / DOCUMENTATION / ARCHIVED / STALE with the evidence attached.
+- [x] **A1 Classify** (`2026-12-13`): `docker/image-synthesis/` = `LIVE_OWNER` (do not archive); `docker/clickhouse-mirror/`, `scripts/tests/test-ollama-cached-gemma4.mjs`, `test-ollama-direct.mjs`, `scripts/unify-models.mjs` = `STALE` archive candidates pending `A2` operator decision.
 - [ ] **A2 Operator decision** recorded per candidate (archive / keep / rebuild). `image-synthesis` needs VRAM measurement first.
 - [ ] **A3 Archive mechanics** (only after A2): copy to `deeds_labs/archive/<date>/`, compute SHA-256, add
       `docs/archive-manifest.json` entry (path, sha256, date, reason, recovery command); remove dangling npm-script/compose refs.

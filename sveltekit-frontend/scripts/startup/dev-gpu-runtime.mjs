@@ -78,6 +78,20 @@ const envFromFiles = loadRepoEnv(process.env);
 const EMBEDDING_BACKENDS = ['ollama', 'llama_cpp_gguf', 'onnx_directml', 'onnx_cpu'];
 const EMBEDDINGGEMMA2_ONNX_DEFAULT_DIR = path.resolve(REPO_ROOT, 'models', 'embeddinggemma2', 'onnx-q8');
 
+function hasLocalEg2OnnxBundle(envSource) {
+  const dir = envSource.ATLAS_EMBEDDINGGEMMA2_ONNX_MODEL_DIR ?? EMBEDDINGGEMMA2_ONNX_DEFAULT_DIR;
+  // ONNX external tensor data is required too; graph files alone can exist in
+  // a partial download and must not select the EG2 evidence lane.
+  return [
+    'onnx/model_quantized.onnx',
+    'onnx/model_quantized.onnx_data',
+    'onnx/vision_encoder_quantized.onnx',
+    'onnx/vision_encoder_quantized.onnx_data',
+    'onnx/audio_encoder_quantized.onnx',
+    'onnx/audio_encoder_quantized.onnx_data',
+  ].every((relativePath) => existsSync(path.join(dir, relativePath)));
+}
+
 /** Env overrides for the onnx_cpu backend (evidence lane only; /api/embed keeps its provider). */
 function onnxCpuEvidenceEnv(envSource) {
   return {
@@ -163,9 +177,8 @@ function resolveEmbeddingBackend(extra = {}) {
  */
 // Chat/synthesis profile -> served alias. Single source for the launcher profile
 // and the :8090 model verification gate, so they cannot drift apart.
-// Default is the Gemma4 legal IQ4_XS direct profile (smaller weights than Ornith
-// 1.5 Q5, ~5.1 GB vs ~5.9 GB, to free VRAM on the 8 GiB card). Restore Ornith with
-// TURBO_STARTUP_PROFILE=ornith-1.5.
+// Default is Ornith 1.5 ('ornith-1.5' / 'ornith-1.5-vlm', alias 'ornith-1.5-9b').
+// Override with TURBO_STARTUP_PROFILE=gemma4-legal-iq4xs if needed on tight VRAM.
 const CHAT_PROFILE_ALIAS = {
   'gemma4-legal-iq4xs': 'gemma4-legal-iq4xs-direct.gguf',
   'gemma4-direct': 'ornith-1.5-9b',
@@ -176,12 +189,15 @@ const CHAT_PROFILE_ALIAS = {
   'ornith': 'ornith-9b',
 };
 
-function devGpuChatProfile() {
-  return envFromFiles.TURBO_STARTUP_PROFILE || process.env.TURBO_STARTUP_PROFILE || (isDevGpuVisionEnabled() ? 'gemma4-legal-iq4xs-vlm' : 'gemma4-legal-iq4xs');
+function devGpuChatProfile(extra = {}, envOverride = envFromFiles) {
+  return extra.TURBO_STARTUP_PROFILE
+    || envOverride.TURBO_STARTUP_PROFILE
+    || process.env.TURBO_STARTUP_PROFILE
+    || (isDevGpuVisionEnabled(extra) ? 'ornith-1.5-vlm' : 'ornith-1.5');
 }
 
-function devGpuChatAlias() {
-  return CHAT_PROFILE_ALIAS[devGpuChatProfile()] ?? 'ornith-1.5-9b';
+function devGpuChatAlias(extra = {}, envOverride = envFromFiles) {
+  return CHAT_PROFILE_ALIAS[devGpuChatProfile(extra, envOverride)] ?? 'ornith-1.5-9b';
 }
 
 function isDevGpuVisionEnabled(extra = {}) {
@@ -221,7 +237,9 @@ function mergedEnv(extra = {}) {
     // `EMBEDDING_BACKEND=onnx_directml` actually reaches the DirectML branch
     // instead of being shadowed by a stale .env EMBEDDING_PROVIDER=ollama.
     EMBEDDING_PROVIDER: embeddingBackend === 'onnx_cpu' ? 'ollama' : embeddingBackend,
-    ...(embeddingBackend === 'onnx_cpu' ? onnxCpuEvidenceEnv({ ...process.env, ...envFromFiles }) : {}),
+    ...((embeddingBackend === 'onnx_cpu' || hasLocalEg2OnnxBundle({ ...process.env, ...envFromFiles }))
+      ? onnxCpuEvidenceEnv({ ...process.env, ...envFromFiles })
+      : {}),
     // Explicit undefined (not omission) so a leftover value from process.env
     // or envFromFiles is actually cleared for the child process, not inherited.
     EMBEDDING_BASE_URL: wantOnnxEmbedServer
@@ -795,10 +813,22 @@ async function main() {
     console.log('[dev:gpu]    Set EMBEDDING_BACKEND=llama_cpp_gguf to eagerly start a dedicated GGUF/CUDA embed server on :8081');
   }
 
+  if (embeddingBackend !== 'onnx_cpu' && hasLocalEg2OnnxBundle({ ...process.env, ...envFromFiles })) {
+    const requestedEg2Provider = (envFromFiles.ATLAS_EG2_MULTIMODAL_ONNX_PROVIDER
+      ?? process.env.ATLAS_EG2_MULTIMODAL_ONNX_PROVIDER
+      ?? 'cpu').trim();
+    console.log('[dev:gpu] Evidence lane: pinned EmbeddingGemma 2 Q8 text/vision/audio ONNX bundle selected for local evidence analysis.');
+    console.log(requestedEg2Provider === 'trt_rtx'
+      ? '[dev:gpu]    EG2 execution: TensorRT-RTX worker requested; adapter validates worker and artifact receipts on first inference.'
+      : '[dev:gpu]    EG2 execution: CPU reference; this is local inference, not GPU execution proof.');
+  }
+
   const runtimeEmbeddingEnv = (extra = {}) => mergedEnv({
     EMBEDDING_BACKEND: runtimeEmbeddingBackend,
     EMBEDDING_PROVIDER: runtimeEmbeddingBackend === 'onnx_cpu' ? 'ollama' : runtimeEmbeddingBackend,
-    ...(runtimeEmbeddingBackend === 'onnx_cpu' ? onnxCpuEvidenceEnv({ ...process.env, ...envFromFiles }) : {}),
+    ...((runtimeEmbeddingBackend === 'onnx_cpu' || hasLocalEg2OnnxBundle({ ...process.env, ...envFromFiles }))
+      ? onnxCpuEvidenceEnv({ ...process.env, ...envFromFiles })
+      : {}),
     ...extra,
   });
 
@@ -965,7 +995,17 @@ async function main() {
   });
 }
 
-main().catch((error) => {
-  console.error(`[dev:gpu] ${error.stack || error.message}`);
-  process.exit(1);
-});
+export {
+  devGpuChatProfile,
+  devGpuChatAlias,
+  hasLocalEg2OnnxBundle,
+  onnxCpuEvidenceEnv,
+  resolveEmbeddingBackend,
+};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`[dev:gpu] ${error.stack || error.message}`);
+    process.exit(1);
+  });
+}

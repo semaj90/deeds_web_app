@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Launch llama-server.exe with TurboQuant-style flags for the YorHA legal stack.
 
@@ -1548,6 +1548,16 @@ if ($ubatchSize) {
 if (Test-LlamaFlag $llama '--threads-batch') {
     $baseArgs = $baseArgs + @('--threads-batch', $batchThreads)
     Write-Host "Batch threads: --threads-batch $batchThreads enabled" -ForegroundColor Cyan
+}
+
+# -- Continuous batching & optional RAM lock --------------------------------
+if (Test-LlamaFlag $llama '--cont-batching') {
+    $baseArgs = $baseArgs + @('--cont-batching')
+    Write-Host "Continuous batching: --cont-batching enabled" -ForegroundColor Cyan
+}
+if ($env:TURBO_MLOCK -match '^(1|true|yes)$' -and (Test-LlamaFlag $llama '--mlock')) {
+    $baseArgs = $baseArgs + @('--mlock')
+    Write-Host "Memory lock: --mlock enabled (TURBO_MLOCK=true)" -ForegroundColor Cyan
 }
 
 # -- Foreground branch ----------------------------------------------------
