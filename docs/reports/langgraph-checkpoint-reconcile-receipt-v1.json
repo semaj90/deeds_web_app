@@ -1,0 +1,30 @@
+{
+  "schema": "atlas.langgraph-checkpoint-reconcile-receipt.v1",
+  "generatedAt": "2026-12-13T19:42:30-08:00",
+  "service": "legal-ai-langgraph",
+  "endpoint": "http://localhost:8091",
+  "postgresContainer": "legal-ai-postgres",
+  "checkpointSchema": "langgraph_py",
+  "checkpointTables": [
+    "checkpoint_blobs",
+    "checkpoint_migrations",
+    "checkpoint_writes",
+    "checkpoints"
+  ],
+  "liveChecks": {
+    "healthCheckpointStatus": "ready",
+    "missingThreadIdHttpStatus": 400,
+    "expiredGrantRejection": "403:RESUME_GRANT_EXPIRED",
+    "workspaceRevisionDriftRejection": "403:RESUME_WORKSPACE_REVISION_DRIFT",
+    "postRestartReadback": {
+      "threadId": "atlas-reconcile-live-1",
+      "checkpointId": "ckpt-live-1",
+      "step": "paused_after_admit",
+      "resumeAllowed": true,
+      "reason": "RESUME_AUTHORIZED",
+      "skipCompletedNodes": ["admit"]
+    }
+  },
+  "canonicalAuthority": false,
+  "status": "PASS"
+}

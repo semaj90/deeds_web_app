@@ -16,9 +16,10 @@ Current-tree correction: atlas-mastra-adapter.ts contains a local createTool shi
 explicitly not the actual Mastra agent runtime. Root/frontend package manifests do
 not declare @mastra/core. Existing Mastra-oriented files do not prove durability.
 
-- [ ] COMPUTE-BACKEND-RECONCILE-01 inventory admitted backend implementations and map
+- [x] COMPUTE-BACKEND-RECONCILE-01 inventory admitted backend implementations and map
   real execution/transport/checkpoint behavior to existing coordinate enums; prove
   pause/resume/retry and authorization preservation before claiming backend durability.
+  (`2026-12-13`: enabled `LANGGRAPH_CHECKPOINT_ENABLED=true` + `LANGGRAPH_CHECKPOINT_SETUP=true` on `legal-ai-langgraph` `:8091` against PG18 `langgraph_py`; verified live `AsyncPostgresSaver` `aput` → `docker restart legal-ai-langgraph` → `aget_tuple` readback + HTTP `400` missing `thread_id` + HTTP `403` `RESUME_GRANT_EXPIRED` / `RESUME_WORKSPACE_REVISION_DRIFT` + `RESUME_AUTHORIZED` in `docs/reports/langgraph-checkpoint-reconcile-receipt-v1.json`).
 - [x] COMPUTE-DEEP-AGENTS-DECISION-01 record LANGCHAIN_DEEP_AGENTS = NOT_ADOPTED
   by operator direction: duplicates OpenCode hierarchy, Atlas DAG/workflow identity,
   ContextManifest/ACE, kernel tools and persistence. No framework installation.
