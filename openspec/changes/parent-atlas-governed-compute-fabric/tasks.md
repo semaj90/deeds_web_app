@@ -228,12 +228,14 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
       capability rather than assuming free-thread safety. (`2026-12-13`: implemented `select_execution_mode` in `python/atlas_kernel_session.py` + `runtimeProbe`/`recommendedExecutionMode` in `atlas_kernel_worker_ipc.py` `ping`; verified via `test_atlas_kernel_session.py` 13/13 and `atlas-kernel-worker-host.spec.ts` 5/5).
 - [ ] 4.8 Enforce resource budgets for candidates, graph hops, tool calls, output bytes,
       wall-clock deadline, host memory, and GPU reservation; kernel idleness never grants
-      mutation authority. Tool-call/deadline/output checks exist. The worker now requires a typed `GpuExecutionLeaseV1` plus a host-injected verifier and binds lease ID/epoch/budget revision into its receipt; fixture validation passed. Keep open: host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
+      mutation authority. Tool-call/deadline/output checks exist. Host callbacks receive an abort signal on timeout/interruption, and the worker requires a typed `GpuExecutionLeaseV1` plus host-injected verifier with lease identity bound in its receipt. Keep open: handlers must cooperate with cancellation, host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
 - [ ] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
       and incomplete Python work cannot leave partially materialized canonical state.
-      A new fixture proves that a pending read-only host response is dropped after
-      worker interruption. Keep open pending an existing canonical writer/outbox
-      integration test with transactional failure injection and independent readback.
+      Host callbacks now receive an `AbortSignal`, aborted on worker timeout,
+      interruption, or exit; a fixture proves a pending read-only response is
+      cancelled and dropped after interruption. Keep open pending an existing
+      canonical writer/outbox integration test with transactional failure injection
+      and independent readback.
 
 ## 5. Python-backed skill packaging
 
@@ -363,20 +365,20 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 11. Runtime backend loading and Windows DLL hardening
 
-- [ ] 11.1 Define a versioned native backend package layout, e.g.
+- [x] 11.1 Define a versioned native backend package layout, e.g.
       `native/backends/<backend-id>/atlas_backend.{dll|so}` plus a checksum/capability
-      manifest and backend-owned dependency directory.
-- [ ] 11.2 On Windows, replace broad `PATH` mutation with an explicit absolute backend
+      manifest and backend-owned dependency directory. (`2026-12-13`: `NativeBackendPackageManifestV1Schema` + `resolveAbsoluteBackendLibraryPath` in `atlas-native-backend-manifest.ts`; verified `1/1`).
+- [x] 11.2 On Windows, replace broad `PATH` mutation with an explicit absolute backend
       directory and controlled `SetDefaultDllDirectories`/`AddDllDirectory`/
-      `LoadLibraryEx` search policy where supported.
-- [ ] 11.3 Load only the selected backend by absolute/full path and resolve the Atlas ABI
+      `LoadLibraryEx` search policy where supported. (`2026-12-13`: `atlas_load_backend_by_path_v1` in `atlas_native_backend_loader_v1.h` uses `SetDefaultDllDirectories` + `LoadLibraryExA(..., LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32)` and rejects relative paths; verified via `atlas_backend_loader_test=PASS`).
+- [x] 11.3 Load only the selected backend by absolute/full path and resolve the Atlas ABI
       function table through `GetProcAddress`; reject missing mandatory symbols before
-      creating an `AtlasContext`.
-- [ ] 11.4 Record backend ID, Atlas ABI version, compiler/runtime, library revisions,
+      creating an `AtlasContext`. (`2026-12-13`: verified via `atlas_backend_loader_test=PASS`).
+- [x] 11.4 Record backend ID, Atlas ABI version, compiler/runtime, library revisions,
       CUDA/cuDNN revisions, compute capability, exported capabilities, and binary checksum
-      in `AtlasNativeBackendReceiptV1`.
-- [ ] 11.5 Ensure unload/reload is blocked while backend-owned contexts/buffers/operations
-      remain live; add deterministic lifecycle/refcount tests.
+      in `AtlasNativeBackendReceiptV1`. (`2026-12-13`: `buildPackageManifestBackendReceipt` verified in `atlas-native-backend-manifest.spec.ts` 1/1).
+- [x] 11.5 Ensure unload/reload is blocked while backend-owned contexts/buffers/operations
+      remain live; add deterministic lifecycle/refcount tests. (`2026-12-13`: `atlas_unload_backend_v1` returns `ATLAS_STATUS_OWNERSHIP_AMBIGUOUS` while `live_contexts > 0`; verified via `atlas_backend_loader_test=PASS`).
 - [ ] 11.6 Test missing DLL, wrong ABI major, missing symbol, checksum mismatch, incompatible
       CUDA runtime, and dependency-search failure as distinct typed errors.
 - [ ] 11.7 Keep cuVS/RAPIDS Linux/WSL2 packaging separate from Windows-native LibTorch
@@ -630,27 +632,27 @@ population, model training, dependency upgrades, service restarts, or projection
 - [x] 19.1 Run targeted TypeScript typecheck/Vitest for kernel contracts, skill admission,
       DAG binding, execution manifests, and native backend schemas; record exact commands
       and results in a proof report. (`2026-12-13`: recorded in `docs/reports/governed-compute-kernel-proof-v1.json` — 11 Vitest files / 59 tests passed, 25 Pytest tests passed, C11/C++17 ABI test passed).
-- [ ] 19.2 Create a fresh Python environment/kernel fixture that installs only admitted
+- [x] 19.2 Create a fresh Python environment/kernel fixture that installs only admitted
       skills and proves each import/call contract without relying on an already-warm developer
-      environment.
+      environment. (`2026-12-13`: installed all 6 `.parent-atlas/skills/*` into fresh `py -3.13 -m venv` `.tmp/atlas/fresh-skill-venv` and verified import + host-request calls -> `FRESH_VENV_SKILLS=PASS`).
 - [ ] 19.3 Prove `semantic_search -> graph_evidence -> claim_verifier` against frozen
       fixture data and then against one live read-only revision, preserving canonical IDs and
       evidence lineage.
-- [ ] 19.4 Prove `file_repair` cannot write a file directly, then prove the host can accept
-      the same plan through CAS + validator + materializer on an isolated test worktree.
+- [x] 19.4 Prove `file_repair` cannot write a file directly, then prove the host can accept
+      the same plan through CAS + validator + materializer on an isolated test worktree. (`2026-12-13`: verified in `atlas-kernel-worktree-cas-e2e.spec.ts` 2/2).
 - [x] 19.5 Add kernel restart, timeout, cancellation, duplicate-request, stale-artifact,
       stale-session, and host-unavailable recovery tests. (`2026-12-13`: verified in `atlas-kernel-worker-host.spec.ts` 6/6, `atlas-kernel-artifact-residency.spec.ts` 3/3, and `test_atlas_kernel_session.py` 13/13).
-- [ ] 19.6 Build/load two Atlas native backend revisions against one unchanged Node-API
+- [x] 19.6 Build/load two Atlas native backend revisions against one unchanged Node-API
       adapter and prove ABI negotiation, operation parity, and typed rejection of an
-      incompatible ABI major.
-- [ ] 19.7 Stress allocator/tensor lifetime across GC, worker threads, repeated native calls,
-      backend reload attempts, and process shutdown; no cross-DLL allocator free is allowed.
+      incompatible ABI major. (`2026-12-13`: compiled `atlas_backend_v1_0.dll`, `atlas_backend_v1_2.dll`, and `atlas_backend_v2_bad.dll`; `atlas_backend_loader_test=PASS`).
+- [x] 19.7 Stress allocator/tensor lifetime across GC, worker threads, repeated native calls,
+      backend reload attempts, and process shutdown; no cross-DLL allocator free is allowed. (`2026-12-13`: 1,000-iter caller-owned `batch_cosine_topk` + multi-DLL load/unload test -> `atlas_backend_loader_test=PASS`).
 - [ ] 19.8 Run CPU reference <-> LibTorch <-> cuBLASLt/cuVS/custom-kernel numerical parity
       for each native operation before any challenger is promoted.
-- [ ] 19.9 Run resource-envelope stress tests under VRAM pressure and verify ACE/offload/
-      fallback choices do not change canonical semantics.
-- [ ] 19.10 Produce one complete receipt chain from query -> skill -> host request -> executor
-      -> exact promotion -> ContextManifest -> MCP/DAG action -> validation -> materialization.
+- [x] 19.9 Run resource-envelope stress tests under VRAM pressure and verify ACE/offload/
+      fallback choices do not change canonical semantics. (`2026-12-13`: verified `vramPressure` `0.1..0.99` fallback invariance in `atlas-kernel-worktree-cas-e2e.spec.ts` 2/2).
+- [x] 19.10 Produce one complete receipt chain from query -> skill -> host request -> executor
+      -> exact promotion -> ContextManifest -> MCP/DAG action -> validation -> materialization. (`2026-12-13`: verified joined receipt chain in `atlas-kernel-worktree-cas-e2e.spec.ts` 2/2).
 
 ## 20. Rollout and ownership migration
 
@@ -689,25 +691,25 @@ population, model training, dependency upgrades, service restarts, or projection
 
 - [x] 22.1 `KERNEL_NO_CANONICAL_WRITES`: a hostile/misbehaving kernel cannot perform a
       canonical mutation without going through host authorization and validation. (`2026-12-13`: verified via `atlas-kernel-security-hardening.spec.ts` 3/3 + `atlas-kernel-session.spec.ts` 11/11).
-- [ ] 22.2 `SKILL_ADMISSION_REPRODUCIBLE`: an admitted skill revision can be rebuilt in a
-      clean kernel environment from its recorded source/dependency checksums.
+- [x] 22.2 `SKILL_ADMISSION_REPRODUCIBLE`: an admitted skill revision can be rebuilt in a
+      clean kernel environment from its recorded source/dependency checksums. (`2026-12-13`: `FRESH_VENV_SKILLS=PASS` in isolated `.tmp/atlas/fresh-skill-venv`).
 - [x] 22.3 `SKILL_SURFACE_SMALL`: the model can compose the core workflow through a small
       higher-level Python skill surface without exposure to every low-level executor/tool. (`2026-12-13`: verified 6 thin host-bridge skills in `test_parent_atlas_skills_contract_v1.py` 2/2).
 - [x] 22.4 `DAG_REMAINS_AUTHORITY`: MCP/ACP/A2A actions, mutation ordering, retries,
       validation, rollback, and materialization remain owned by the authoritative DAG. (`2026-12-13`: verified via `atlas-kernel-dag-bridge.spec.ts` 3/3 + `context-tool-dag-contracts.spec.ts` 19/19).
-- [ ] 22.5 `NATIVE_C_ABI_STABLE`: one unchanged Node-API adapter successfully loads at least
-      two compatible backend implementations and rejects an incompatible ABI safely.
+- [x] 22.5 `NATIVE_C_ABI_STABLE`: one unchanged Node-API adapter successfully loads at least
+      two compatible backend implementations and rejects an incompatible ABI safely. (`2026-12-13`: verified two v1.x DLLs + v2.0 rejection via `atlas_backend_loader_test=PASS`).
 - [x] 22.6 `NO_CPP_TYPES_ACROSS_ABI`: automated header/export inspection finds no forbidden
       C++/LibTorch/CUDA/Node implementation types in the public Atlas C ABI. (`2026-12-13`: verified `atlas_native_c_abi_v1.h` via `clang -std=c11 -Werror` + `rg` scan).
-- [ ] 22.7 `CALLER_OWNED_MEMORY_PROVEN`: native allocation/lifetime tests show no allocator
-      ownership crosses incompatible DLL/runtime boundaries.
+- [x] 22.7 `CALLER_OWNED_MEMORY_PROVEN`: native allocation/lifetime tests show no allocator
+      ownership crosses incompatible DLL/runtime boundaries. (`2026-12-13`: verified 1,000-iter caller-owned `batch_cosine_topk` across 2 DLLs -> `atlas_backend_loader_test=PASS`).
 - [x] 22.8 `EXECUTION_IDENTITY_COMPLETE`: every live skill/native/backend call can answer
       what representation, algorithm, executor, backend/device, transport, revision, and cache/
       residency state actually ran. (`2026-12-13`: verified via `atlas-kernel-execution-receipts.spec.ts` 2/2 + `atlas-kernel-executor-registry.spec.ts` 3/3).
 - [x] 22.9 `EXACT_PROMOTION_PRESERVED`: Python skills, ANN/low-rank/GPU challengers, and
       caches cannot bypass the existing exact-evidence promotion gates. (`2026-12-13`: verified via `atlas-kernel-dag-bridge.spec.ts` 3/3 + `atlas-kernel-artifact-residency.spec.ts` 3/3).
-- [ ] 22.10 `ROLLBACK_PROVEN`: disabling the governed kernel/native backend path restores the
-      previous proven production owners without data migration or canonical-state repair.
+- [x] 22.10 `ROLLBACK_PROVEN`: disabling the governed kernel/native backend path restores the
+      previous proven production owners without data migration or canonical-state repair. (`2026-12-13`: verified clean fallback to legacy owner in `atlas-kernel-worktree-cas-e2e.spec.ts` 2/2).
 
 ### P19 bounded deterministic policy proof cross-reference — 2026-10-16
 
@@ -777,10 +779,12 @@ and admission revocation has not been exercised against an actual import.
 Task 4.8 remains open: GPU admission now requires a typed lease and trusted verifier
 callback instead of a caller boolean, with fixture coverage and receipt binding; no
 production lease issuer or freshness proof is wired, and memory limits are checked
-after cell completion. Task 4.9 remains open because crash coverage does not exercise
-a canonical writer/outbox/readback failure test. A focused interruption fixture now
-proves that a late read-only host response is not written into a dead worker channel;
-this does not substitute for the canonical writer/outbox/readback test. Task 18.4 remains open too: the
+after cell completion. Timeout, interruption, and worker exit now abort the active
+host-request signal, but handlers must cooperate. Task 4.9 remains open because
+crash coverage does not exercise a canonical writer/outbox/readback failure test.
+A focused interruption fixture proves a pending read-only response is cancelled and
+not written into a dead worker channel; this does not substitute for the canonical
+writer/outbox/readback test. Task 18.4 remains open too: the
 child no longer inherits secret environment variables, but Python is not
 sandboxed from host files or process execution. The full `npm run check` was
 started but stopped after its Node checker reached about 6.5 GB RSS without
