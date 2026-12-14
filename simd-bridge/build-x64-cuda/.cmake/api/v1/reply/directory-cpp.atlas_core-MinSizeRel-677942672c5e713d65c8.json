@@ -1,0 +1,14 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : [],
+		"nodes" : []
+	},
+	"installers" : [],
+	"paths" : 
+	{
+		"build" : "cpp/atlas_core",
+		"source" : "C:/Users/james/Videos/deeds-web-app/native/atlas_core"
+	}
+}

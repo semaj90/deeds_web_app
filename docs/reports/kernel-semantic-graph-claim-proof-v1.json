@@ -1,0 +1,51 @@
+{
+  "schema": "atlas.kernel-semantic-graph-claim-proof.v1",
+  "generatedAt": "2026-12-14T16:15:38.163Z",
+  "status": "PROVEN",
+  "canonicalAuthority": false,
+  "writesPerformed": false,
+  "writeRefusedSqlstate": "25006",
+  "databaseIdentity": {
+    "host": "127.0.0.1",
+    "port": 5434,
+    "database": "legal_ai_db"
+  },
+  "fixtureProof": {
+    "rankedCount": 2,
+    "graphEvidence": {
+      "sourcePacketKey": "pkt:fixture:001",
+      "sourceRef": "packages/atlas-native-core/include/atlas_native_c_abi_v1.h",
+      "chunkId": "chunk:fixture:001",
+      "symbolVersionId": "sym:fixture:001",
+      "edgeKind": "DEFINES_OR_CONTAINS",
+      "canonicalIdsPreserved": true
+    },
+    "claimResult": {
+      "claimStatus": "VERIFIED_LINEAGE",
+      "preservedPacketKey": "pkt:fixture:001",
+      "preservedSourceRef": "packages/atlas-native-core/include/atlas_native_c_abi_v1.h",
+      "preservedChunkId": "chunk:fixture:001",
+      "preservedSymbolVersionId": "sym:fixture:001",
+      "lineageHash": "sha256:87a1a1515d28d15473360d41af63d5f803813811f217440068f60973c3082d44"
+    }
+  },
+  "liveReadOnlyProof": {
+    "rankedCount": 5,
+    "graphEvidence": {
+      "sourcePacketKey": "0ba2345cd9c542fa",
+      "sourceRef": "proto:RetrievalService.Health",
+      "chunkId": "0ba2345cd9c542fa",
+      "symbolVersionId": null,
+      "edgeKind": "DEFINES_OR_CONTAINS",
+      "canonicalIdsPreserved": true
+    },
+    "claimResult": {
+      "claimStatus": "VERIFIED_LINEAGE",
+      "preservedPacketKey": "0ba2345cd9c542fa",
+      "preservedSourceRef": "proto:RetrievalService.Health",
+      "preservedChunkId": "0ba2345cd9c542fa",
+      "preservedSymbolVersionId": null,
+      "lineageHash": "sha256:eb2bd2bc4c86497d6ce7a52e9040dfeca644affe6f0fe908fb1c5a2266e37d20"
+    }
+  }
+}

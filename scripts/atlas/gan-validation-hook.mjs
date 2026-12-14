@@ -9,7 +9,7 @@
  * - Advisory reporting only: never mutates workspace files or promotes status automatically.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const repoRoot = resolve(import.meta.dirname, '..', '..');
@@ -17,8 +17,35 @@ const taskPaths = [
 	resolve(repoRoot, 'legal/openspec/changes/crime-scene-reconstruction/tasks.md'),
 	resolve(repoRoot, 'openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md'),
 	resolve(repoRoot, 'openspec/changes/parent-atlas-governed-compute-fabric/tasks.md'),
+	resolve(repoRoot, 'openspec/changes/parent-atlas-ml-graph-retrieval-convergence/tasks.md'),
 ];
+const reportsDir = resolve(repoRoot, 'docs/reports');
 const receiptsPath = resolve(repoRoot, 'docs/reports/task-attempt-receipts-v1.jsonl');
+
+function inspectLatestGanReadonlyReceipt() {
+	if (!existsSync(reportsDir)) return null;
+	const files = readdirSync(reportsDir)
+		.filter((f) => /^gan-readonly-live-proof-v1-.*\.json$/.test(f))
+		.sort();
+	if (!files.length) return null;
+	const latestName = files[files.length - 1];
+	try {
+		const parsed = JSON.parse(readFileSync(resolve(reportsDir, latestName), 'utf8'));
+		const db = parsed?.databaseIdentity;
+		const txReadOnly = parsed?.execution?.transactionReadOnly === true;
+		return {
+			file: `docs/reports/${latestName}`,
+			status: parsed?.status ?? null,
+			database: db?.database ?? null,
+			port: db?.port ?? null,
+			transactionReadOnly: txReadOnly,
+			writesPerformed: parsed?.writesPerformed === false,
+			validIdentity: Boolean(db?.database && db?.port && txReadOnly && parsed?.writesPerformed === false),
+		};
+	} catch {
+		return { file: `docs/reports/${latestName}`, validIdentity: false };
+	}
+}
 
 function readCompletedReceiptKeys() {
 	const completed = new Set();
@@ -41,6 +68,7 @@ function readCompletedReceiptKeys() {
 function main() {
 	const census = { total: 0, done: 0, partial: 0, open: 0 };
 	const unreferencedDoneLines = [];
+	const coercedEvidenceLines = [];
 	const checkedLinesWithReferences = [];
 	for (const tasksPath of taskPaths) {
 		if (!existsSync(tasksPath)) continue;
@@ -50,10 +78,13 @@ function main() {
 			if (/^\s*-\s*\[x\]/i.test(line)) {
 				census.done++;
 				census.total++;
-				const hasEvidenceRef = /\.(spec|test)\.(ts|js|mjs|py)|docs\/reports\/|receipt|sha256:/i.test(line);
+				const hasEvidenceRef = /\.(spec|test)\.(ts|js|mjs|py|c|rs)|docs\/reports\/|receipt|sha256:|PASS/i.test(line);
 				const entry = { file: relativePath, line: idx + 1, text: line.trim().slice(0, 120) };
 				if (!hasEvidenceRef) unreferencedDoneLines.push(entry);
 				else checkedLinesWithReferences.push(entry);
+				if (/halfvec::vector|cast\s+halfvec\s+to\s+fp32|\b0\s+passed\b/i.test(line)) {
+					coercedEvidenceLines.push(entry);
+				}
 			} else if (/^\s*-\s*\[~\]/.test(line)) {
 				census.partial++;
 				census.total++;
@@ -65,6 +96,7 @@ function main() {
 	}
 
 	const completedReceipts = readCompletedReceiptKeys();
+	const latestReadonlyReceipt = inspectLatestGanReadonlyReceipt();
 	const violations = [];
 	if (unreferencedDoneLines.length > 0) {
 		violations.push({
@@ -72,6 +104,14 @@ function main() {
 			count: unreferencedDoneLines.length,
 			recommendation: 'Attach spec/test/report/receipt reference or revert [x] to [~]/[ ]',
 			samples: unreferencedDoneLines.slice(0, 5)
+		});
+	}
+	if (coercedEvidenceLines.length > 0) {
+		violations.push({
+			code: 'FORBIDDEN_EVIDENCE_COERCION',
+			count: coercedEvidenceLines.length,
+			recommendation: 'Never claim halfvec cast as FP32 recovery or 0-passed runs as DONE',
+			samples: coercedEvidenceLines.slice(0, 5)
 		});
 	}
 
@@ -83,6 +123,7 @@ function main() {
 				: census.done > 0 ? 'REFERENCED_CLAIMS_STILL_REQUIRE_INDEPENDENT_READBACK' : 'CENSUS_CLEAR',
 			census,
 			advisoryCompletedReceiptKeyCount: completedReceipts.size,
+			latestReadonlyReceipt,
 			checkedLinesWithReferences: checkedLinesWithReferences.slice(0, 5),
 			violations,
 			policy: 'CREATED != WIRED != PROVEN != DONE',

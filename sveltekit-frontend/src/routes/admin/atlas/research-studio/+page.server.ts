@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { PageServerLoad } from './$types';
 import { KERNEL_EXECUTOR_REGISTRY_V1 } from '$lib/server/atlas/kernel/atlas-kernel-executor-registry.js';
 import { VIRTUAL_KNOWLEDGE_MOUNTS_V1 } from '$lib/server/atlas/kernel/virtual-knowledge-fs-v1.js';
@@ -60,8 +63,36 @@ export const load: PageServerLoad = async () => {
     })),
   ]);
 
+  const cpus = os.cpus();
+  const repoRoot = path.resolve(process.cwd(), '..');
+  const parityPath = path.join(repoRoot, 'docs', 'reports', 'native-cabi-parity-receipt-v1.json');
+  let nativeParityReceipt: {
+    status: string;
+    receiptChecksum?: string;
+    parityMatrix?: Array<{ case: string; results: Array<{ backend: string; warmMs: number; maxScoreDiffVsCpu: number }> }>;
+  } | null = null;
+  if (fs.existsSync(parityPath)) {
+    try {
+      nativeParityReceipt = JSON.parse(fs.readFileSync(parityPath, 'utf-8'));
+    } catch {
+      nativeParityReceipt = null;
+    }
+  }
+  const parquetPath = path.join(repoRoot, '.tmp', 'review', 'openspec_tasks.parquet');
+  const parquetStats = fs.existsSync(parquetPath)
+    ? { exists: true, bytes: fs.statSync(parquetPath).size }
+    : { exists: false, bytes: 0 };
+
   return {
     services,
+    hardware: {
+      cpuModel: cpus[0]?.model ?? 'unknown',
+      cpuThreads: cpus.length,
+      platform: process.platform,
+      arch: process.arch,
+      nativeParityReceipt,
+      parquetStats,
+    },
     capabilityFamilies: [
       { family: 'semantic', executors: [...KERNEL_EXECUTOR_REGISTRY_V1.semantic.executors], note: 'Single fusion vote; Qdrant/cuVS/CAGRA' },
       { family: 'graph', executors: [...KERNEL_EXECUTOR_REGISTRY_V1.graph.executors], note: 'NetworkX CPU oracle; cuGraph/Neo4j derived' },

@@ -57,6 +57,27 @@ sources:
     url: https://www.crummy.com/software/BeautifulSoup/bs4/doc/
     version_policy: resolve_and_record_page_revision_at_capture
     topics: [html-parsing, document-normalization]
+  - source_id: firecrawl-v2-scrape-docs
+    publisher: Firecrawl
+    authority: OFFICIAL
+    url: https://docs.firecrawl.dev/features/scrape
+    version_policy: resolve_and_record_page_revision_and_raw_checksum_at_capture
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [bounded-capture, structured-extraction, raw-html, markdown]
+  - source_id: pydantic-v2-model-validation-docs
+    publisher: Pydantic
+    authority: OFFICIAL
+    url: https://pydantic.dev/docs/validation/latest/concepts/models/
+    version_policy: resolve_and_record_page_revision_and_raw_checksum_at_capture
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [strict-validation, json-schema, typed-extraction]
+  - source_id: langchain-deep-agents-overview
+    publisher: LangChain
+    authority: OFFICIAL
+    url: https://docs.langchain.com/oss/javascript/deepagents/overview
+    version_policy: resolve_and_record_page_revision_and_raw_checksum_at_capture
+    admission_state: SOURCE_REGISTERED_NOT_CAPTURED
+    topics: [agent-harness, langgraph, subagents, tool-permissions]
   - source_id: threejs-buffergeometry-0-186-1
     publisher: Three.js
     authority: OFFICIAL
@@ -112,6 +133,9 @@ capture:
     - github.com
     - docs.opencv.org
     - colmap.github.io
+    - docs.firecrawl.dev
+    - pydantic.dev
+    - docs.langchain.com
   external_links: false
   preserve_raw_bytes: true
   snapshot_storage: LOCAL_IMMUTABLE_SNAPSHOT
@@ -241,7 +265,7 @@ language_implementation_alignment:
     unavailable_feature_values: null_with_availability_mask
   retrieval_fanout:
     canonical_identity_and_document_chunks: PostgreSQL_18
-    lexical: PostgreSQL_FTS_and_exact_symbol_search
+    lexical: exact_api_symbol_and_postgresql_fts_before_optional_semantic_768
     dense: semantic_768_EmbeddingGemma_2_when_representation_qualified
     projections: [Qdrant, Go_Retrieval, admitted_graph_snapshot]
     fusion_owner: SearchRuntime
@@ -290,6 +314,29 @@ task_recommendations:
   accepted_label_default: null
   completion_allowed: false
   training_export_allowed: false
+  cpu_batch_topology_advisory_2026_12_14:
+    owner: python/atlas_compute/unsupervised_topology_tang_pipeline_v1.py::summarize_batch_task_completion_v1
+    inputs:
+      workboard_sha256: be100b1057ed15f8600c6fa9f1a0ff0c82061ec89c1f829d2218fb0557cc3bcc
+      implementation_program_sha256: 87880965eb30a55c609f774c59d66e3cbaecbe2e84db8d34ca3d772ffd1a509c
+    output:
+      path: .tmp/review/openspec-batch-task-enhancer-v1-20261214-ordinal-radix.json
+      sha256: eec418a06c96044ca81d484e3b31d7c2f8b2d4b5faee291a8528864408f03f17
+      packages: 1707
+      ready_packages: 172
+      kmeans_emeans_k: 8
+      feature_dimensions: 6
+      occupied_som_cells: 155
+      som_grid: [20, 20]
+      radix_sort_backend: cpp_pybind11_native
+      sorted_pairs: 1707
+      unique_candidate_ordinals: 1707
+      candidate_ordinal_map_checksum: sha256:161f4d3b35bd54d86266e80537adc36332d6d8fcb13a66ac6326c1f4f4924ab5
+      quality_coordinate: null
+      tang_status: BLOCKED_NO_QUALIFIED_FEATURE_SNAPSHOT
+    canonical_authority: false
+    scheduler_selections: 0
+    writes_performed: false
 
 agent_handoff:
   acp: carry_task_identity_revision_and_context_manifest_reference
@@ -357,3 +404,351 @@ promotion_gates:
   - held_out_dspy_evaluation_and_review
   - ACE_ContextManifest_checksum_and_allowlist_readback
   - GAN_hook_call_path_and_adversarial-rejection_proof
+
+code_retrieval_alignment:
+  canonical_source_of_vectors:
+    owner: PostgreSQL_public_codebase_chunk_eg2_embeddings_embedding_fp32
+    projection_guard: scripts/atlas/lib/eg2-qdrant-projection-payload-v1.mjs::validateEg2Fp32ProjectionInputV1
+    required_dimension: 768
+    quantizer_input: original_qualified_fp32_only
+    validate_before_slice_or_quantize:
+      - exact_768_finite_values
+      - l2_norm_within_0_002
+      - source_revision_and_workspace_revision_sha256
+      - eg2_model_revision_and_representation_id
+      - input_sha256_and_input_truncated_false
+    halfvec_to_fp32_cast_recovers_original_precision: false
+    turbo8_collection_name_proves_quantization: false
+  ast_cst_and_feature_tags:
+    symbol_owner: atlas_symbol_registry_and_atlas_symbol_versions
+    semantic_tags_are_ast_node_ids: false
+    tree_node_ids_from_hydration: explicit_postgresql_tree_node_id_only
+    registry_symbol_ids_from_hydration: require_joined_postgresql_symbol_and_tree_node_readback
+    registry_backed_hydration_requires_exact_source_and_workspace_revisions: true
+    exact_join_keys:
+      - upstream_chunk_id
+      - source_ref
+      - source_revision
+      - workspace_revision
+      - symbol_version_id
+    include_only:
+      - active_registry_symbol_with_revision_qualified_version
+      - exact_captured_source_span_readback
+    feature_label_owner: existing_feature_registry_and_reviewed_feature_label_binding
+    feature_label_is_ontology_id_or_identity: false
+    unresolved_symbol_or_feature_label: explicit_null_or_empty_with_status
+    parser_or_llm_output_can_create_identity: false
+  retrieval_fanout:
+    lexical:
+      owner: SearchRuntime_retrievePostgresBm25_over_PostgreSQL_ParadeDB_pg_search
+      candidate_source_tag: postgres_bm25
+      receipt_executor: postgres-pg_search-bm25
+      single_logical_lexical_vote: true
+      PostgreSQL_tsvector_FTS_is_distinct_provenance_not_BM25: true
+      Go_retrieval_BM25_route_proven_true_BM25: false
+      preserve_exact_symbol_and_ast_cst_channels: true
+    candidate_lane_provenance:
+      owner: hydrateCandidatesWithProof_to_FeatureEnvelope_to_search-runtime-agentic-adapter-v1
+      field: retrieval_sources
+      sources_from_fused_candidate_contributions: true
+      postgres_bm25_maps_to_agentic_lane_bm25: true
+      postgres_fts_requires_fts_provenance_or_legacy_unqualified_envelope: true
+      hydration_fixture_proven: true
+      live_agentic_search_proven: false
+    frozen_bm25_reference:
+      owner: scripts/atlas/sparse/lib/bm25-corpus-reference-v1.mjs
+      scope: frozen_symbol_domain_fixture_only
+      tokenizer_and_vocabulary_are_revisioned: true
+      source_workspace_span_and_content_identity_required: true
+      captured_source_bytes_required: true
+      source_revision_must_match_captured_source_sha256: true
+      byte_interval_must_equal_exact_chunk_utf8_slice: true
+      length_only_span_validation_accepted: false
+      rejects_duplicate_source_spans_and_mixed_workspace_revisions: true
+      receipt_checksum_verified_before_scoring: true
+      serves_production_queries: false
+      changes_existing_qdrant_sparse_vocabulary: false
+      deterministic_csr_and_csc_postings: true
+      uint32le_indices_and_float32le_values: true
+      matrix_checksums_validated_before_scoring: true
+      map_shard_tf_df_dl_and_identity_receipts: true
+      deterministic_in_process_shard_reduction: true
+      candidate_ordinal_required_for_every_map_row: true
+      reducer_rejects_duplicate_or_noncontiguous_ordinals: true
+      query_scores_return_candidate_ordinal_and_map_checksum: true
+      frozen_candidate_map_checksum_matches_bm25_map: true
+      distributed_or_production_map_reduce_generation: false
+      latest_csr_csc_fixture_receipt:
+        path: .tmp/review/frozen-symbol-lexical-structural-eval-v1-20261214-ordinal-bound.json
+        sha256: 3172098e7217196c9823eb0a1e49289736ed82b665cd67f12581e231d3af1422
+        candidate_count: 7
+        csr_shape: [7, 113]
+        csr_nonzeros: 145
+        tree_sitter_ast_chunking_answer_mrr_at_5: 1.0
+        no_answer_top_hit_count: 1
+        qrels_status: manual_fixture_expectations_not_reviewed_human_relevance
+        canonical_authority: false
+        production_admission: false
+        training_eligible: false
+    external_document_evaluation:
+      separate_candidate_universe_and_ordinal_map: true
+      require_source_page_chunk_span_and_representation_readback: true
+      missing_dense_or_graph_feature: null_with_availability_mask_zero
+      may_coerce_chunk_id_to_code_packet_key: false
+    dense:
+      owner: EG2_semantic_768
+      exact_rerank_reference: qualified_original_fp32
+      qdrant_turbo8_and_turbovec_are_same_logical_lane: true
+      count_each_projection_as_independent_vote: false
+    graph:
+      owner: Neo4j_GraphRAG_existing_graph_projection
+      read_only_bounded_fanout: true
+      require_same_admitted_candidate_snapshot: true
+      require_relation_revision_and_path_witness: true
+      adds_independent_retrieval_vote: false
+      initial_expansion_cap: 512
+    fusion_owner: SearchRuntime
+    require_candidate_ordinal_map_and_feature_availability_mask: true
+    raw_hits_to_model: false
+    final_context_owner: ACE_ContextManifest_V2
+  documentation_acquisition:
+    discovery_and_capture: Firecrawl_bounded_allowlisted_sources
+    structured_output_validation: local_Pydantic_schema_validation
+    retain_raw_bytes_url_timestamp_and_sha256: true
+    verify_extracted_spans_against_captured_bytes: true
+    crawler_output_creates_symbols_or_ontology_facts: false
+    external_document_embeddings_mix_with_eg2_code_embeddings: false
+    code_symbol_identity_source: captured_current_workspace_bytes_only
+    code_symbol_extraction_order: [Tree_sitter_CST, AST_grep, compiler_or_LSP_ts_morph]
+    external_document_api_names_are_code_symbols: false
+    external_document_chunks_join_code_symbol_registry: false
+    raw_crawl_html_and_normalized_markdown_checksums_are_distinct: true
+    extracted_claims_require_exact_document_byte_span_and_source_revision: true
+    Firecrawl_structured_json_is_untrusted_until_local_Pydantic_validation: true
+    crawler_or_deep_agent_can_admit_identity_or_write_datastores: false
+  agent_harness:
+    optional_worker: Deep_Agents_over_existing_LangGraph_runtime
+    task_authority_and_dag: Parent_Atlas_existing_owners
+    direct_datastore_writes: false
+    requires_bounded_tools_context_and_independent_verification: true
+  current_status:
+    frozen_symbol_domain_cpu_bm25_reference_fixture_proven: true
+    frozen_ast_and_surface_window_bm25_ablation_fixture_proven: true
+    frozen_fixture_relevance_is_human_reviewed: false
+    pg18_fts_vs_paradedb_bounded_diagnostic_run: true
+    pg18_fts_vs_pgsearch_bm25_readonly_2026_12_14:
+      receipt: .tmp/review/pg18-fts-pgsearch-comparison-v1-20261214-current.json
+      receipt_sha256: 7fcd792a8a2180b81852c8b82be96ebf89efe22bf201e61417f01d4484f45620
+      database: legal_ai_db
+      server_version: 18.4
+      isolation: repeatable_read_read_only
+      frozen_query_count: 8
+      pgsearch_bm25_index_selected_queries: 8
+      top10_overlap_sum: 29
+      human_relevance_labels_present: false
+      promotion_eligible: false
+      database_writes: false
+    go_lexical_endpoint_authenticated_replay_proven: false
+    external_document_cross_universe_searchruntime_fusion_proven: false
+    fp32_to_turbo8_quantization_proven: false
+    current_turbo8_collection_metadata_proves_fp32_origin: false
+    current_revision_qualified_ast_feature_tags_proven: false
+    neo4j_fanout_parity_to_postgresql_candidate_snapshot_proven: false
+    qdrant_sparse_lane_full_bm25_length_normalization_proven: false
+    live_bm25_eg2_searchruntime_to_ace_replay_proven: false
+    technology_ontology_readback_2026_12_14:
+      receipt: .tmp/review/technology-ontology-oaklib-readback-v1-20261214.json
+      receipt_sha256: 43d034fed30a9927639c649917aecc7c9e7cb7f1b670d680ecefe14ea18bdc92
+      lookup_status: PROPOSAL_ONLY
+      configured_profile_ontology_revision: sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c
+      configured_profile_resolved_ids: [ATLASLANG:cuda_cpp, ATLASPLAT:cuda, ATLASHW:rtx_gpu]
+      proposal_profile_ontology_revision: sha256:e0b476ffa28828b1d84d764fe85ea39cc1d9fd29400818f084809cac51a6c47c
+      proposal_profile_resolved_ids: [ATLASTECH:postgresql_truth_store, ATLASTECH:pgvector, ATLASTECH:valkey, ATLASTECH:qdrant, ATLASALG:hnsw, ATLASALG:bm25, ATLASMODEL:embeddinggemma]
+      unresolved_terms: [PyTorch, cuBLAS, CUTLASS]
+      proposal_ids_are_canonical: false
+      tuple_or_ontology_writes_performed: false
+      manifest_resource_audit:
+        owner: scripts/atlas/audit_okf_manifest_coverage_v1.py
+        status: OKF_MANIFEST_REFERENCES_PROVEN
+        declared_and_resolved_reference_count: 59
+        writes_performed: false
+  nlp_and_identity_readiness_readback_2026_12_14:
+    nlp_sidecar_8095: ready_tree_sitter_ast_grep_langextract_available
+    nlp_sidecar_live_health:
+      tree_sitter: true
+      ast_grep: true
+      langextract: true
+      torch: false
+      cuvs: false
+      cugraph: false
+      svelte_grammar_mounted: true
+      loaded_main_module_matches_workspace_file: true
+      loaded_main_module_sha256: f5209bccd4448268bcb2c66b79ddc6702c0fb14ee721214fff0a1c8db2cd8ae6
+      loaded_v2_module_sha256: a5706e3d1b1013fe3ca82ed679e3099da8f33408326a04abc22e66b24d797453
+      svelte_grammar_sha256: 72282f98a2e71e87b1faad0e568e773c407e319ea83c0aac7fa4a86625cf13c3
+    live_classify_smoke:
+      scope: synthetic_fixture_only
+      retrieval_phrase_domain: retrieval
+      testing_phrase_domain: testing
+      both_rule_matched: true
+      canonical_authority: false
+      writes_performed: false
+    gpu_executor_8098: cuda_available_torch_unavailable_no_gpu_execution_proof
+    eg2_cpu_8094: q8_onnx_cpu_experiment_not_fp32_reference
+    eg2_cpu_8094_live_health:
+      model_id: onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx
+      execution_provider: CPUExecutionProvider
+      native_dimensions: [768, 512, 256, 128]
+      ownership: EXPERIMENT
+    eg2_rtx_18094: unavailable
+    go_retrieval_8100: ready_degraded_eg2_worker_unqualified
+    ornith_synthesis_8090: ornith_1_5_9b_loaded_embedding_role_separate
+    live_searchruntime_ace_replay: not_proven
+  qdrant_collection_readback_2026_12_14:
+    eg2_768:
+      collection: codebase_chunks_eg2_768_turbo8
+      points: 135287
+      indexed_vectors: 125696
+      vector_datatype: turbo8
+      collection_quantization_config: null
+      fp32_source_receipt_proven: false
+    eg2_mrl512:
+      collection: codebase_chunks_eg2_mrl512_turbo8
+      points: 135287
+      indexed_vectors: 126976
+      vector_datatype: turbo8
+      fp32_source_receipt_proven: false
+    eg2_mrl128:
+      collection: codebase_chunks_eg2_mrl128_turbo8
+      points: 15404
+      indexed_vectors: 0
+      vector_datatype: turbo8
+      fp32_source_receipt_proven: false
+    external_docs_eg1:
+      collection: external_programming_docs_768
+      points: 852
+      vector_datatype: default_unspecified
+      collection_quantization_config: scalar_int8
+      mix_with_eg2: false
+  pg18_identity_join_readback_2026_12_14:
+    database: legal_ai_db
+    server_version: 18.4
+    transaction: repeatable_read_read_only_rolled_back
+    exact_unique_proven_lineage_and_workspace_binding_rows: 125791
+    distinct_workspace_revisions: 2
+    exact_source_and_workspace_symbol_bound_rows: 137
+    matching_symbol_versions: 144
+    exact_feature_label_candidate_evidence_rows: 0
+    current_workspace_admission_proven: false
+  qdrant_fp32_identity_readback_2026_12_14:
+    pg_original_fp32_rows: 4
+    matching_points_in_768_turbo8: 4
+    matching_points_in_mrl512_turbo8: 4
+    checked_identity_fields:
+      - pg_id
+      - representation_id
+      - model_revision
+      - input_sha256
+      - source_ref
+      - source_revision
+      - workspace_revision
+      - content_hash
+    all_checked_identity_fields_match: true
+    precision_input_field_present: false
+    fp32_to_turbo8_quantization_ancestry_proven: false
+    stored_content_hash_equals_embedding_hash_for_checked_rows: true
+    raw_chunk_bytes_sha256_equals_indexer_hash: false
+    known_fullrepo_path_ordinal_content_hash_matches: true
+    source_revision_matches_current_file_bytes: true
+    unique_exact_chunk_text_span_and_line_range_match: true
+    exact_content_hash_scope_for_every_checked_row: false
+    snapshot_creation_date: 2026-12-07
+  projection_writer_contract_after_2026_12_14:
+    source_column: public.codebase_chunk_eg2_embeddings.embedding_fp32
+    source_sql_cast: vector_768_to_text_for_transport_only
+    validate_768_finite_normalized_original_fp32_before_mrl_or_quantization: true
+    qdrant_payload_fields: [projection_input_owner, projection_input_precision]
+    serving_qualification_requires_exact_fp32_owner_and_precision: true
+    readback_compares_both_precision_fields: true
+    retroactively_proves_existing_turbo8_quantization_ancestry: false
+    ast_cst_symbol_tags_attached: false
+    reviewed_feature_label_tags_attached: false
+  symbol_label_census_readback_2026_12_14:
+    source_bound_hash_shaped_chunk_rows: 125791
+    workspace_revisions_in_population: 2
+    source_and_workspace_key_symbol_matches: 137
+    matching_symbol_version_rows: 144
+    exact_symbol_span_to_chunk_containment_verified: false
+    feature_label_candidate_evidence_matches: 0
+    current_workspace_admission_proven: false
+  fanout_and_tags:
+    symbol_and_feature_label_tags_from_current_admitted_join_proven: false
+    neo4j_graph_candidate_parity_to_same_postgresql_snapshot_proven: false
+    searchruntime_bm25_eg2_graph_to_ace_replay_proven: false
+    current_blockers:
+      - current_workspace_source_admission
+      - active_symbol_version_and_exact_span_containment
+      - reviewed_feature_label_evidence_join
+      - qualified_original_fp32_cohort_and_projection_ancestry
+      - bounded_neo4j_to_postgresql_candidate_parity
+      - go_retrieval_eg2_worker_and_authenticated_bm25_lane
+      - searchruntime_contextmanifest_and_source_span_readback
+  runtime_qdrant_neo4j_probe_2026_12_14:
+    go_retrieval:
+      http_health_reachable: true
+      readiness_state: READY_DEGRADED
+      database_profile_selected: false
+      eg2_query_worker_qualified: false
+      eg2_blocker: EG2_QUERY_WORKER_NOT_QUALIFIED
+      semantic_768_blocker: EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED
+    eg2_worker_18094:
+      health_reachable: false
+    gpu_executor_8098:
+      health_reachable: true
+      cuda_available: true
+      device: NVIDIA_GeForce_RTX_3060_Ti
+      torch_available: false
+      execution_only: true
+      datastore_writes: false
+    llama_gpu_status:
+      model_id: ornith-1.5-9b
+      slots_busy: 0
+      gpu_lease_generation: 92
+      gpu_lease_status: LEASE_RELEASED
+      gpu_lease_owner: eg2-trt-rtx-18094
+      free_vram_mib: 196
+      minimum_free_vram_mib: 2000
+      admission_state: RUNNING_IDLE
+      gpu_admissible: false
+      release_capability_supported: false
+    qdrant:
+      codebase_chunks_eg2_768_turbo8:
+        points: 135287
+        indexed_vectors: 125696
+        quantization_config: null
+        snapshots: [2026-12-07]
+        precision_ancestry_for_existing_points: unproven
+      codebase_chunks_eg2_mrl512_turbo8:
+        points: 135287
+        quantization_config: null
+        snapshots: [2026-12-07]
+        precision_ancestry_for_existing_points: unproven
+      codebase_chunks_eg2_mrl128_turbo8:
+        points: 15404
+        quantization_config: null
+        snapshots: [2026-12-07]
+        precision_ancestry_for_existing_points: unproven
+      atlas_codebase_eg2_mrl_v1:
+        points: 135287
+        explicit_quantization_config: null
+        snapshots: 15
+        snapshot_date_range: [2026-12-03, 2026-12-08]
+      atlas_codebase_eg2_mrl_turbo8_challenger:
+        points: 0
+        scalar_int8_quantizer_configured: true
+        snapshots: []
+    neo4j:
+      bolt_tcp_reachable: true
+      http_status: 200
+      graph_candidate_parity_to_same_postgresql_snapshot: false
+    transport_or_health_reachability_is_retrieval_proof: false

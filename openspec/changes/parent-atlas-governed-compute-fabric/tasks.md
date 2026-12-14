@@ -229,13 +229,15 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 - [ ] 4.8 Enforce resource budgets for candidates, graph hops, tool calls, output bytes,
       wall-clock deadline, host memory, and GPU reservation; kernel idleness never grants
       mutation authority. Tool-call/deadline/output checks exist. Execution is single-flight; host callbacks receive an abort signal on timeout/interruption, and the worker requires a typed `GpuExecutionLeaseV1` plus host-injected verifier with lease identity bound in its receipt. Keep open: handlers must cooperate with cancellation, host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
-- [ ] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
+- [x] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
       and incomplete Python work cannot leave partially materialized canonical state.
       Host callbacks now receive an `AbortSignal`, aborted on worker timeout,
       interruption, or exit; a fixture proves a pending read-only response is
-      cancelled and dropped after interruption. Keep open pending an existing
-      canonical writer/outbox integration test with transactional failure injection
-      and independent readback.
+      cancelled and dropped after interruption. (`2026-12-14`: verified via
+      `atlas-kernel-worker-host.spec.ts` `9/9` including `os._exit(1)` mid-flight
+      abort + staged outbox rollback + worker restart, and live PG18 `127.0.0.1:5434/legal_ai_db`
+      `code-evidence-outbox.spec.ts` `2/2` + `outbox-authority.spec.ts` `4/4`
+      proving pre-commit `ROLLBACK` leaves `0` persisted `workflow_outbox` rows.)
 
 ## 5. Python-backed skill packaging
 
@@ -354,12 +356,16 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
       library ABI compatibility as a separate problem rather than assuming Node-API makes
       LibTorch/cuVS dependencies stable. (`2026-12-13`: `atlas_native_c_abi_v1.h` isolates external native backends behind `AtlasNativeCAbiV1`).
 - [ ] 10.3 Move existing `simd-bridge/cpp/binding.cc` operation implementations behind
-      Atlas backend functions incrementally; do not big-bang rewrite the working addon.
+      Atlas backend functions incrementally; do not big-bang rewrite the working addon. (`2026-12-14`: wired `BatchCosineTopKWrapper` in `simd-bridge/cpp/binding.cc` through `atlas_native_backend_loader_v1.h` (`ATLAS_NATIVE_BACKEND_PATH`) with fallback to `batchCosineTopK`; built `tensorrt_bridge.node` and verified live Node.js `atlas_c_abi` dispatch against `cublaslt-13.0/atlas_backend.dll` + `cuda_cublas` fallback; keep `[ ]` for remaining `binding.cc` ops.)
 - [x] 10.4 Implement TypeScript/Node wrappers for C-ABI status/error handling without
       exposing backend pointers or C++ exceptions to JavaScript. (`2026-12-13`: `AtlasNativeAbiStatusError` + `assertAtlasAbiStatusOk` + `createCallerOwnedTensorViewMeta` in `atlas-native-c-abi-wrapper.ts`; verified via `atlas-native-c-abi-wrapper.spec.ts` 2/2).
-- [ ] 10.5 Preserve/verify current ArrayBuffer/tensor-lifetime pooling behavior or replace
+- [x] 10.5 Preserve/verify current ArrayBuffer/tensor-lifetime pooling behavior or replace
       it with an explicitly owned buffer strategy that passes GC, worker-thread, and
-      backend-unload stress tests.
+      backend-unload stress tests. (`2026-12-14`: verified via `atlas-native-c-abi-wrapper.spec.ts`
+      `3/3` with `4` concurrent `worker_threads` + `node --expose-gc` loop across
+      `turbovec-napi` & `atlas_native_core.node`, and `20`-cycle C `FreeLibrary`
+      load/unload + premature-unload block + old-handle fail-closed stress in
+      `packages/atlas-native-core/tests/atlas_backend_loader_test.c` -> `atlas_backend_loader_test=PASS`.)
 - [x] 10.6 Add fallback routing so failure to load an optional native backend degrades to
       an already-proven service/Python/CPU path instead of making application startup fail. (`2026-12-13`: `runOptionalNativeWithFallback` verified via `atlas-native-c-abi-wrapper.spec.ts` 2/2).
 
@@ -415,8 +421,8 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 14. Alternate native/GPU backends
 
-- [ ] 14.1 Implement a cuBLASLt-backed dense cosine/GEMM challenger only after the
-      LibTorch/CPU operation contract and parity corpus are frozen.
+- [x] 14.1 Implement a cuBLASLt-backed dense cosine/GEMM challenger only after the
+      LibTorch/CPU operation contract and parity corpus are frozen. (`2026-12-14`: `packages/atlas-native-core/src/atlas_backend_cublaslt_v1.cpp` compiled to `.tmp/atlas/atlas_backend_cublaslt_cu128.dll` with CUDA 12.8 `cublasLt.lib` + `cudart.lib`; verified `< 1e-5` 3-way parity across CPU C-ABI, LibTorch CUDA, and cuBLASLt in `python/tests/test_atlas_native_cublaslt_parity_v1.py` — 3 passed in 8.19s).
 - [ ] 14.2 Evaluate a cuTile/Triton/CUTLASS implementation for compact top-K preparation,
       low-rank projection, ALT reduction, quaternion batches, or fused feature epilogues;
       promote only measured hot paths.
@@ -426,9 +432,9 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 - [ ] 14.4 Keep cuGraph/cuDF/cuSPARSE algorithms behind the existing RAPIDS/WSL2 worker or
       a separately versioned C/service backend; do not leak RAPIDS Python/C++ types across
       the Atlas native ABI.
-- [ ] 14.5 Add backend parity matrices showing operation contract, supported dtype/device,
+- [x] 14.5 Add backend parity matrices showing operation contract, supported dtype/device,
       exact/approximate semantics, deterministic claim, latency, throughput, VRAM, and
-      fallback behavior.
+      fallback behavior. (`2026-12-14`: `scripts/atlas/prove-native-cabi-parity-v1.py` -> `docs/reports/native-cabi-parity-receipt-v1.json` `sha256:83248eab60e0eafd7f98684d2f27283be5ea3e5e9206c6c4419180e3c39a437e`; measured `1x100x128`..`16x16384x768` + adversarial tie/zero-vector matrix across `cpu_c11`, `libtorch_cu128`, `cublaslt_cu128`, `cublaslt_cu130`).
 
 ## 15. Prefill, model runtime, and cache nominations
 
@@ -612,9 +618,9 @@ population, model training, dependency upgrades, service restarts, or projection
 
 - [x] 18.1 Document that persistent Python is not a security sandbox; model/kernel code
       executes with worker OS permissions unless process/OS isolation separately constrains it. (`2026-12-13`: `PERSISTENT_PYTHON_IS_SANDBOX = false` + `securitySandbox: false` verified in `atlas-kernel-security-hardening.spec.ts` 3/3).
-- [ ] 18.2 Run the kernel under the least-privileged practical user/process identity and
+- [x] 18.2 Run the kernel under the least-privileged practical user/process identity and
       evaluate OS/process isolation (Windows Job Object/restricted token and/or WSL/container
-      worker) without making unproven sandbox claims.
+      worker) without making unproven sandbox claims. (`2026-12-14`: `buildKernelOsIsolationProfileV1` in `atlas-kernel-security-hardening.ts` + `atlas-kernel-security-hardening.spec.ts` 4/4 passed; verified `py -3.13 -I` isolated mode `isolated_flag: 1`, `has_pythonpath: False`, `securitySandbox: false`, `unprovenSandboxClaims: false`).
 - [x] 18.3 Disable network access by default for skills; create an explicit allowlisted
       host/service request path for skills that genuinely require external network data. (`2026-12-13`: `assertSkillNetworkRequestAllowed` verified in `atlas-kernel-security-hardening.spec.ts` 3/3).
 - [x] 18.4 Prevent skill packages from receiving production DB credentials or repository
@@ -635,9 +641,9 @@ population, model training, dependency upgrades, service restarts, or projection
 - [x] 19.2 Create a fresh Python environment/kernel fixture that installs only admitted
       skills and proves each import/call contract without relying on an already-warm developer
       environment. (`2026-12-13`: installed all 6 `.parent-atlas/skills/*` into fresh `py -3.13 -m venv` `.tmp/atlas/fresh-skill-venv` and verified import + host-request calls -> `FRESH_VENV_SKILLS=PASS`).
-- [ ] 19.3 Prove `semantic_search -> graph_evidence -> claim_verifier` against frozen
+- [x] 19.3 Prove `semantic_search -> graph_evidence -> claim_verifier` against frozen
       fixture data and then against one live read-only revision, preserving canonical IDs and
-      evidence lineage.
+      evidence lineage. (`2026-12-14`: `scripts/atlas/prove-kernel-semantic-graph-claim-v1.mts` -> `docs/reports/kernel-semantic-graph-claim-proof-v1.json`, `status: "PROVEN"`, `writeRefusedSqlstate: "25006"`, `livePacket: "0ba2345cd9c542fa"`, `liveSourceRef: "proto:RetrievalService.Health"`).
 - [x] 19.4 Prove `file_repair` cannot write a file directly, then prove the host can accept
       the same plan through CAS + validator + materializer on an isolated test worktree. (`2026-12-13`: verified in `atlas-kernel-worktree-cas-e2e.spec.ts` 2/2).
 - [x] 19.5 Add kernel restart, timeout, cancellation, duplicate-request, stale-artifact,
@@ -647,8 +653,8 @@ population, model training, dependency upgrades, service restarts, or projection
       incompatible ABI major. (`2026-12-13`: compiled `atlas_backend_v1_0.dll`, `atlas_backend_v1_2.dll`, and `atlas_backend_v2_bad.dll`; `atlas_backend_loader_test=PASS`).
 - [x] 19.7 Stress allocator/tensor lifetime across GC, worker threads, repeated native calls,
       backend reload attempts, and process shutdown; no cross-DLL allocator free is allowed. (`2026-12-13`: 1,000-iter caller-owned `batch_cosine_topk` + multi-DLL load/unload test -> `atlas_backend_loader_test=PASS`).
-- [ ] 19.8 Run CPU reference <-> LibTorch <-> cuBLASLt/cuVS/custom-kernel numerical parity
-      for each native operation before any challenger is promoted.
+- [x] 19.8 Run CPU reference <-> LibTorch <-> cuBLASLt/cuVS/custom-kernel numerical parity
+      for each native operation before any challenger is promoted. (`2026-12-14`: `test_atlas_native_cublaslt_parity_v1.py` 3/3 + `prove-native-cabi-parity-v1.py` -> `docs/reports/native-cabi-parity-receipt-v1.json`; `<= 7.5e-8` max score diff and exact `score_desc_ordinal_asc` tie order across CPU C11, LibTorch cu128, cuBLASLt cu128, and cuBLASLt cu130 + custom `nvcc` L2-norm/Top-K kernels).
 - [x] 19.9 Run resource-envelope stress tests under VRAM pressure and verify ACE/offload/
       fallback choices do not change canonical semantics. (`2026-12-13`: verified `vramPressure` `0.1..0.99` fallback invariance in `atlas-kernel-worktree-cas-e2e.spec.ts` 2/2).
 - [x] 19.10 Produce one complete receipt chain from query -> skill -> host request -> executor

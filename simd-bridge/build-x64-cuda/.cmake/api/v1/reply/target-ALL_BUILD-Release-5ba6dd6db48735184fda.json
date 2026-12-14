@@ -1,0 +1,57 @@
+{
+	"backtrace" : 0,
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : 
+		[
+			"cpp/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			}
+		]
+	},
+	"dependencies" : 
+	[
+		{
+			"id" : "tensorrt_bridge::@0bdf0601ed3c7fec7676"
+		},
+		{
+			"id" : "atlas_byte_synth::@0bdf0601ed3c7fec7676"
+		},
+		{
+			"id" : "cuda_kernels::@0bdf0601ed3c7fec7676"
+		},
+		{
+			"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df"
+		},
+		{
+			"id" : "atlas_similarity_graph_backend::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_knn_backend::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_core_c_abi_test::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_core::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_knn_c_abi_test::@35f635c5802794ca2f1c"
+		}
+	],
+	"id" : "ALL_BUILD::@0bdf0601ed3c7fec7676",
+	"isGeneratorProvided" : true,
+	"name" : "ALL_BUILD",
+	"paths" : 
+	{
+		"build" : "cpp",
+		"source" : "cpp"
+	},
+	"sources" : [],
+	"type" : "UTILITY"
+}

@@ -198,6 +198,39 @@ def audit_okf_manifest(root: Path) -> dict[str, Any]:
                 schema_base = catalog_path.parent if catalog_path is not None else okf_root
                 check_file(registry_name, "candidateCatalogSchema", catalog["schema"], schema_base)
 
+    extractors = manifest.get("extractors", {})
+    if not isinstance(extractors, dict):
+        unsafe.append({"registry": "extractors", "kind": "mapping", "reference": str(extractors), "reason": "EXTRACTORS_NOT_A_MAPPING"})
+        extractors = {}
+    semantic_ontology = extractors.get("semantic_ontology")
+    if semantic_ontology is not None:
+        if not isinstance(semantic_ontology, dict):
+            unsafe.append({"registry": "semantic_ontology", "kind": "resources", "reference": str(semantic_ontology), "reason": "SEMANTIC_ONTOLOGY_NOT_A_MAPPING"})
+        else:
+            resources = semantic_ontology.get("resources", [])
+            if not isinstance(resources, list):
+                unsafe.append({"registry": "semantic_ontology", "kind": "resources", "reference": str(resources), "reason": "ONTOLOGY_RESOURCES_NOT_A_LIST"})
+                resources = []
+            seen_resources: set[str] = set()
+            for resource in resources:
+                if not isinstance(resource, dict):
+                    unsafe.append({"registry": "semantic_ontology", "kind": "ontology_resource", "reference": str(resource), "reason": "INVALID_ONTOLOGY_RESOURCE"})
+                    continue
+                reference = resource.get("path")
+                if not isinstance(reference, str) or not reference.strip():
+                    unsafe.append({"registry": "semantic_ontology", "kind": "ontology_resource", "reference": str(reference), "reason": "INVALID_PATH_VALUE"})
+                    continue
+                if reference in seen_resources:
+                    unsafe.append({"registry": "semantic_ontology", "kind": "ontology_resource", "reference": reference, "reason": "DUPLICATE_ONTOLOGY_RESOURCE"})
+                seen_resources.add(reference)
+                check_file("semantic_ontology", "ontology_resource", reference, okf_root)
+                if not isinstance(resource.get("oaklib_profile"), str) or not resource["oaklib_profile"].strip():
+                    unsafe.append({"registry": "semantic_ontology", "kind": "ontology_resource", "reference": reference, "reason": "OAKLIB_PROFILE_REQUIRED"})
+                if not isinstance(resource.get("role"), str) or not resource["role"].strip():
+                    unsafe.append({"registry": "semantic_ontology", "kind": "ontology_resource", "reference": reference, "reason": "ONTOLOGY_RESOURCE_ROLE_REQUIRED"})
+                if resource.get("authority") != "PROPOSAL_ONLY" or resource.get("canonical_authority") is not False:
+                    unsafe.append({"registry": "semantic_ontology", "kind": "ontology_resource", "reference": reference, "reason": "ONTOLOGY_RESOURCE_AUTHORITY_MUST_REMAIN_PROPOSAL_ONLY"})
+
     additional: set[str] = set()
     registry_roots = [directory.resolve() for directory in registry_directories.values()]
     for registry_path in registry_directories.values():

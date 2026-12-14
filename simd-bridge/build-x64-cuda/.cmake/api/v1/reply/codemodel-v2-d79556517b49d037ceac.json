@@ -1,0 +1,1004 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Debug-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"build" : "cpp",
+					"childIndexes" : 
+					[
+						2
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-cpp-Debug-bf9b38631a59cc6886b1.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "cpp",
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"build" : "cpp/atlas_core",
+					"jsonFile" : "directory-cpp.atlas_core-Debug-677942672c5e713d65c8.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 2,
+					"source" : "C:/Users/james/Videos/deeds-web-app/native/atlas_core",
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1
+					],
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "simd_bridge_all",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						2
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "tensorrt_bridge",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						2
+					],
+					"name" : "atlas_core",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-Debug-c023c5c5bcc6b7334389.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-ALL_BUILD-Debug-5ba6dd6db48735184fda.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-ALL_BUILD-Debug-82135ecf70ab7cce1e9e.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Continuous::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Continuous-Debug-d76b5595e95f179c4c38.json",
+					"name" : "Continuous",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Experimental::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Experimental-Debug-a93e27525e6b2aa57584.json",
+					"name" : "Experimental",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Nightly::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Nightly-Debug-cb8e5e4b3483de25b0bf.json",
+					"name" : "Nightly",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "NightlyMemoryCheck::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-NightlyMemoryCheck-Debug-fb31f860a7d3910c4edb.json",
+					"name" : "NightlyMemoryCheck",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-Debug-a5b4d8bffd4bec40aa95.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "atlas_byte_synth::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-atlas_byte_synth-Debug-10e38626e6a0e203856b.json",
+					"name" : "atlas_byte_synth",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core-Debug-da6f8524913580a18384.json",
+					"name" : "atlas_core",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core_c_abi_test-Debug-557658d6ae949f735a4d.json",
+					"name" : "atlas_core_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_backend-Debug-f26dcf08671eda5fab79.json",
+					"name" : "atlas_knn_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_c_abi_test-Debug-f3fe897c8c61fbb51088.json",
+					"name" : "atlas_knn_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_similarity_graph_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_similarity_graph_backend-Debug-057cebf7bf2c28dff89f.json",
+					"name" : "atlas_similarity_graph_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "cuda_kernels::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-cuda_kernels-Debug-a73ab543dd1b84404772.json",
+					"name" : "cuda_kernels",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "tensorrt_bridge::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-tensorrt_bridge-Debug-59c1ae449d525769b481.json",
+					"name" : "tensorrt_bridge",
+					"projectIndex" : 1
+				}
+			]
+		},
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Release-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"build" : "cpp",
+					"childIndexes" : 
+					[
+						2
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-cpp-Release-4a6d6b4a425418d527b4.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "cpp",
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"build" : "cpp/atlas_core",
+					"jsonFile" : "directory-cpp.atlas_core-Release-677942672c5e713d65c8.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 2,
+					"source" : "C:/Users/james/Videos/deeds-web-app/native/atlas_core",
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"name" : "Release",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1
+					],
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "simd_bridge_all",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						2
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "tensorrt_bridge",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						2
+					],
+					"name" : "atlas_core",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-Release-c023c5c5bcc6b7334389.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-ALL_BUILD-Release-5ba6dd6db48735184fda.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-ALL_BUILD-Release-82135ecf70ab7cce1e9e.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Continuous::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Continuous-Release-d76b5595e95f179c4c38.json",
+					"name" : "Continuous",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Experimental::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Experimental-Release-a93e27525e6b2aa57584.json",
+					"name" : "Experimental",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Nightly::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Nightly-Release-cb8e5e4b3483de25b0bf.json",
+					"name" : "Nightly",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "NightlyMemoryCheck::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-NightlyMemoryCheck-Release-fb31f860a7d3910c4edb.json",
+					"name" : "NightlyMemoryCheck",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-Release-a5b4d8bffd4bec40aa95.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "atlas_byte_synth::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-atlas_byte_synth-Release-ddb33d3d76e839cb1ada.json",
+					"name" : "atlas_byte_synth",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core-Release-ee834c7e4b490e80e806.json",
+					"name" : "atlas_core",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core_c_abi_test-Release-f033af7ceb69feb80fa7.json",
+					"name" : "atlas_core_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_backend-Release-8be9963172a40c12e32b.json",
+					"name" : "atlas_knn_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_c_abi_test-Release-91343f95110717ed5c1c.json",
+					"name" : "atlas_knn_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_similarity_graph_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_similarity_graph_backend-Release-1303231044a4d77b3854.json",
+					"name" : "atlas_similarity_graph_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "cuda_kernels::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-cuda_kernels-Release-ea81452ce5b613951dd5.json",
+					"name" : "cuda_kernels",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "tensorrt_bridge::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-tensorrt_bridge-Release-a10b2a23281a57616a60.json",
+					"name" : "tensorrt_bridge",
+					"projectIndex" : 1
+				}
+			]
+		},
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-MinSizeRel-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"build" : "cpp",
+					"childIndexes" : 
+					[
+						2
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-cpp-MinSizeRel-d32ee8ad9e1d2a4d80c0.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "cpp",
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"build" : "cpp/atlas_core",
+					"jsonFile" : "directory-cpp.atlas_core-MinSizeRel-677942672c5e713d65c8.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 2,
+					"source" : "C:/Users/james/Videos/deeds-web-app/native/atlas_core",
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"name" : "MinSizeRel",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1
+					],
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "simd_bridge_all",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						2
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "tensorrt_bridge",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						2
+					],
+					"name" : "atlas_core",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-MinSizeRel-c023c5c5bcc6b7334389.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-ALL_BUILD-MinSizeRel-5ba6dd6db48735184fda.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-ALL_BUILD-MinSizeRel-82135ecf70ab7cce1e9e.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Continuous::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Continuous-MinSizeRel-d76b5595e95f179c4c38.json",
+					"name" : "Continuous",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Experimental::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Experimental-MinSizeRel-a93e27525e6b2aa57584.json",
+					"name" : "Experimental",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Nightly::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Nightly-MinSizeRel-cb8e5e4b3483de25b0bf.json",
+					"name" : "Nightly",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "NightlyMemoryCheck::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-NightlyMemoryCheck-MinSizeRel-fb31f860a7d3910c4edb.json",
+					"name" : "NightlyMemoryCheck",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-MinSizeRel-a5b4d8bffd4bec40aa95.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "atlas_byte_synth::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-atlas_byte_synth-MinSizeRel-55b68570f204aeb96da6.json",
+					"name" : "atlas_byte_synth",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core-MinSizeRel-1b578a190302891e9a7f.json",
+					"name" : "atlas_core",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core_c_abi_test-MinSizeRel-a78bdd9095074688b171.json",
+					"name" : "atlas_core_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_backend-MinSizeRel-0fc7ba47b7730440bbf8.json",
+					"name" : "atlas_knn_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_c_abi_test-MinSizeRel-e681288762b58bd34d7e.json",
+					"name" : "atlas_knn_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_similarity_graph_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_similarity_graph_backend-MinSizeRel-0cef0fba215e1d19500a.json",
+					"name" : "atlas_similarity_graph_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "cuda_kernels::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-cuda_kernels-MinSizeRel-6da986bfa2945141da1c.json",
+					"name" : "cuda_kernels",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "tensorrt_bridge::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-tensorrt_bridge-MinSizeRel-7591c1803fdc4e23da93.json",
+					"name" : "tensorrt_bridge",
+					"projectIndex" : 1
+				}
+			]
+		},
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-RelWithDebInfo-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"build" : "cpp",
+					"childIndexes" : 
+					[
+						2
+					],
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-cpp-RelWithDebInfo-2d14148420d8b4f13651.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "cpp",
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"build" : "cpp/atlas_core",
+					"jsonFile" : "directory-cpp.atlas_core-RelWithDebInfo-677942672c5e713d65c8.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.18"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 2,
+					"source" : "C:/Users/james/Videos/deeds-web-app/native/atlas_core",
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"name" : "RelWithDebInfo",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1
+					],
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "simd_bridge_all",
+					"targetIndexes" : 
+					[
+						0,
+						7
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						2
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "tensorrt_bridge",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						1,
+						8,
+						14,
+						15
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						2
+					],
+					"name" : "atlas_core",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						2,
+						3,
+						4,
+						5,
+						6,
+						9,
+						10,
+						11,
+						12,
+						13
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "ALL_BUILD::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ALL_BUILD-RelWithDebInfo-c023c5c5bcc6b7334389.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "ALL_BUILD::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-ALL_BUILD-RelWithDebInfo-5ba6dd6db48735184fda.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "ALL_BUILD::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-ALL_BUILD-RelWithDebInfo-82135ecf70ab7cce1e9e.json",
+					"name" : "ALL_BUILD",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Continuous::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Continuous-RelWithDebInfo-d76b5595e95f179c4c38.json",
+					"name" : "Continuous",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Experimental::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Experimental-RelWithDebInfo-a93e27525e6b2aa57584.json",
+					"name" : "Experimental",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "Nightly::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-Nightly-RelWithDebInfo-cb8e5e4b3483de25b0bf.json",
+					"name" : "Nightly",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "NightlyMemoryCheck::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-NightlyMemoryCheck-RelWithDebInfo-fb31f860a7d3910c4edb.json",
+					"name" : "NightlyMemoryCheck",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-ZERO_CHECK-RelWithDebInfo-a5b4d8bffd4bec40aa95.json",
+					"name" : "ZERO_CHECK",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "atlas_byte_synth::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-atlas_byte_synth-RelWithDebInfo-eaf5a7208557e39d6869.json",
+					"name" : "atlas_byte_synth",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core-RelWithDebInfo-2c0ce1fc3e44f928516a.json",
+					"name" : "atlas_core",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_core_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_core_c_abi_test-RelWithDebInfo-1554cb100025c07f02f4.json",
+					"name" : "atlas_core_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_backend-RelWithDebInfo-b13c3de098ddfacdaddf.json",
+					"name" : "atlas_knn_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_knn_c_abi_test::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_knn_c_abi_test-RelWithDebInfo-89bfb918b7f2a9c3b42c.json",
+					"name" : "atlas_knn_c_abi_test",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "atlas_similarity_graph_backend::@35f635c5802794ca2f1c",
+					"jsonFile" : "target-atlas_similarity_graph_backend-RelWithDebInfo-4589484ea66358dcf7ac.json",
+					"name" : "atlas_similarity_graph_backend",
+					"projectIndex" : 2
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "cuda_kernels::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-cuda_kernels-RelWithDebInfo-737623425c083b224d36.json",
+					"name" : "cuda_kernels",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 1,
+					"id" : "tensorrt_bridge::@0bdf0601ed3c7fec7676",
+					"jsonFile" : "target-tensorrt_bridge-RelWithDebInfo-eca3f6eadf9748c97cb5.json",
+					"name" : "tensorrt_bridge",
+					"projectIndex" : 1
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "C:/Users/james/Videos/deeds-web-app/simd-bridge/build-x64-cuda",
+		"source" : "C:/Users/james/Videos/deeds-web-app/simd-bridge"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 8
+	}
+}

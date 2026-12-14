@@ -128,3 +128,31 @@ export declare function batchHammingSearchTopK(
   wordsPerVec: number,
   topK: number
 ): HammingMatch[]
+
+export interface BitsetOpResult {
+  wordsLe: Uint8Array
+  popcount: number
+  activeOrdinals: number[]
+}
+
+export declare function bitsetOpLe(
+  op: 'AND' | 'OR' | 'XOR',
+  corpusRevision: string,
+  ordinalDictRevision: string,
+  universeSize: number,
+  wordsA: BigUint64Array | Uint8Array,
+  wordsB: BigUint64Array | Uint8Array
+): BitsetOpResult
+
+export interface Packed13DBatchResult {
+  corpusRevision: string
+  ordinals: number[]
+  featuresF32Le: Uint8Array
+  validityMasksU16Le: Uint8Array
+}
+
+export declare function pack13dFeatureBatch(
+  corpusRevision: string,
+  ordinals: number[],
+  featuresFlat: Array<number | null | undefined>
+): Packed13DBatchResult

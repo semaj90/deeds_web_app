@@ -5,8 +5,8 @@
   "canonicalAuthority": false,
   "productionAdmission": false,
   "trainingEligible": false,
-  "producerRevision": "scripts/atlas/lib/symbol-domain-fixture-corpus-v1.mjs@1",
-  "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+  "producerRevision": "scripts/atlas/lib/symbol-domain-fixture-corpus-v1.mjs@2",
+  "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
   "classifierRevision": "fixture-domain-classifier-v1",
   "ontologyRevision": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
   "ontologySource": {
@@ -24,22 +24,32 @@
   "files": [
     {
       "path": "python/retry_policy.py",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "python/retry_policy.py",
       "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
       "language": "python",
       "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
       "contentBytes": 93,
       "contentSha256": "c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
-      "packetKey": "fixture:packet:python/retry_policy.py",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:python/retry_policy.py",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:retry-policy",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
       "expectedDomain": "backend",
       "classifierRevision": "fixture-domain-classifier-v1",
       "domainStatus": "FIXTURE_EXPECTATION",
       "symbols": [
         {
-          "packetKey": "fixture:packet:python/retry_policy.py",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:python/retry_policy.py",
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "4",
           "byteEnd": "20",
@@ -63,7 +73,7 @@
           "symbolVersionRef": "fixture:symbol-version:python-retry-failed-job",
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 4,
             "byteEnd": 20
@@ -73,23 +83,123 @@
       ]
     },
     {
+      "path": "repo-a/src/retry.ts",
+      "repositoryId": "fixture-repository:repo-a",
+      "relativePath": "src/retry.ts",
+      "sourceRef": "fixture://repo-a/src/retry.ts",
+      "language": "typescript",
+      "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+      "contentBytes": 78,
+      "contentSha256": "f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:repo-a:src/retry.ts",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:retry.normalized-id",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
+      "expectedDomain": "backend",
+      "classifierRevision": "fixture-domain-classifier-v1",
+      "domainStatus": "FIXTURE_EXPECTATION",
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:fixture-repository:repo-a:src/retry.ts",
+          "sourceRef": "fixture://repo-a/src/retry.ts",
+          "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "registryStatus": "active",
+          "byteStart": "16",
+          "byteEnd": "27",
+          "qualifiedName": "repo-a::resolveTask",
+          "symbolVersionId": "fixture:symbol-version:repo-a-resolve-task",
+          "stableSymbolId": "fixture:stable-symbol:repo-a-resolve-task",
+          "syntaxKind": "function_declaration",
+          "fixtureOnly": true,
+          "name": "resolveTask",
+          "evidenceSpan": {
+            "byteStart": 16,
+            "byteEnd": 27
+          }
+        }
+      ],
+      "entities": []
+    },
+    {
+      "path": "repo-b/src/retry.ts",
+      "repositoryId": "fixture-repository:repo-b",
+      "relativePath": "src/retry.ts",
+      "sourceRef": "fixture://repo-b/src/retry.ts",
+      "language": "typescript",
+      "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+      "contentBytes": 85,
+      "contentSha256": "3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:repo-b:src/retry.ts",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:retry.display-label",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
+      "expectedDomain": "frontend",
+      "classifierRevision": "fixture-domain-classifier-v1",
+      "domainStatus": "FIXTURE_EXPECTATION",
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:fixture-repository:repo-b:src/retry.ts",
+          "sourceRef": "fixture://repo-b/src/retry.ts",
+          "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "registryStatus": "active",
+          "byteStart": "16",
+          "byteEnd": "27",
+          "qualifiedName": "repo-b::resolveTask",
+          "symbolVersionId": "fixture:symbol-version:repo-b-resolve-task",
+          "stableSymbolId": "fixture:stable-symbol:repo-b-resolve-task",
+          "syntaxKind": "function_declaration",
+          "fixtureOnly": true,
+          "name": "resolveTask",
+          "evidenceSpan": {
+            "byteStart": 16,
+            "byteEnd": 27
+          }
+        }
+      ],
+      "entities": []
+    },
+    {
       "path": "sql/feature_label_registry.sql",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "sql/feature_label_registry.sql",
       "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
       "language": "sql",
       "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
       "contentBytes": 352,
       "contentSha256": "3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
-      "packetKey": "fixture:packet:sql/feature_label_registry.sql",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:sql/feature_label_registry.sql",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:domain-label-schema",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
       "expectedDomain": "database",
       "classifierRevision": "fixture-domain-classifier-v1",
       "domainStatus": "FIXTURE_EXPECTATION",
       "symbols": [
         {
-          "packetKey": "fixture:packet:sql/feature_label_registry.sql",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:sql/feature_label_registry.sql",
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "95",
           "byteEnd": "122",
@@ -105,10 +215,10 @@
           }
         },
         {
-          "packetKey": "fixture:packet:sql/feature_label_registry.sql",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:sql/feature_label_registry.sql",
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "255",
           "byteEnd": "287",
@@ -132,7 +242,7 @@
           "symbolVersionRef": null,
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 101,
             "byteEnd": 114
@@ -146,7 +256,7 @@
           "symbolVersionRef": null,
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 189,
             "byteEnd": 201
@@ -157,22 +267,38 @@
     },
     {
       "path": "svelte/RetryPanel.svelte",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "svelte/RetryPanel.svelte",
       "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
       "language": "svelte",
       "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
       "contentBytes": 357,
       "contentSha256": "58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
-      "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:svelte/RetryPanel.svelte",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:svelte-retry-ui",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        },
+        {
+          "label": "fixture:feature:svelte-state-rune",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
       "expectedDomain": "frontend",
       "classifierRevision": "fixture-domain-classifier-v1",
       "domainStatus": "FIXTURE_EXPECTATION",
       "symbols": [
         {
-          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:svelte/RetryPanel.svelte",
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "158",
           "byteEnd": "166",
@@ -188,10 +314,10 @@
           }
         },
         {
-          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:svelte/RetryPanel.svelte",
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "240",
           "byteEnd": "251",
@@ -216,7 +342,7 @@
           "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 189,
             "byteEnd": 203
@@ -230,7 +356,7 @@
           "symbolVersionRef": null,
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 92,
             "byteEnd": 98
@@ -241,22 +367,32 @@
     },
     {
       "path": "typescript/error_fix.ts",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "typescript/error_fix.ts",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
       "language": "typescript",
       "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
       "contentBytes": 361,
       "contentSha256": "e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
-      "packetKey": "fixture:packet:typescript/error_fix.ts",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/error_fix.ts",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:ranking-sort-repair",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
       "expectedDomain": "ranking",
       "classifierRevision": "fixture-domain-classifier-v1",
       "domainStatus": "FIXTURE_EXPECTATION",
       "symbols": [
         {
-          "packetKey": "fixture:packet:typescript/error_fix.ts",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/error_fix.ts",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "16",
           "byteEnd": "33",
@@ -272,10 +408,10 @@
           }
         },
         {
-          "packetKey": "fixture:packet:typescript/error_fix.ts",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/error_fix.ts",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "184",
           "byteEnd": "201",
@@ -299,7 +435,7 @@
           "symbolVersionRef": "fixture:symbol-version:buggy-numeric-order",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 16,
             "byteEnd": 33
@@ -313,7 +449,7 @@
           "symbolVersionRef": "fixture:symbol-version:fixed-numeric-order",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 184,
             "byteEnd": 201
@@ -324,22 +460,32 @@
     },
     {
       "path": "typescript/jobs.ts",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "typescript/jobs.ts",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
       "language": "typescript",
       "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
       "contentBytes": 85,
       "contentSha256": "5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
-      "packetKey": "fixture:packet:typescript/jobs.ts",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/jobs.ts",
+      "featureLabels": [
+        {
+          "label": "fixture:feature:retry-handler",
+          "status": "FIXTURE_ONLY",
+          "canonicalAuthority": false,
+          "trainingEligible": false
+        }
+      ],
       "expectedDomain": "backend",
       "classifierRevision": "fixture-domain-classifier-v1",
       "domainStatus": "FIXTURE_EXPECTATION",
       "symbols": [
         {
-          "packetKey": "fixture:packet:typescript/jobs.ts",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/jobs.ts",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "16",
           "byteEnd": "30",
@@ -363,7 +509,7 @@
           "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "evidenceSpan": {
             "byteStart": 16,
             "byteEnd": 30
@@ -381,7 +527,7 @@
       "symbolVersionRef": "fixture:symbol-version:python-retry-failed-job",
       "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
       "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 4,
         "byteEnd": 20
@@ -395,7 +541,7 @@
       "symbolVersionRef": null,
       "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
       "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 101,
         "byteEnd": 114
@@ -409,7 +555,7 @@
       "symbolVersionRef": null,
       "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
       "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 189,
         "byteEnd": 201
@@ -424,7 +570,7 @@
       "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
       "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
       "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 189,
         "byteEnd": 203
@@ -438,7 +584,7 @@
       "symbolVersionRef": null,
       "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
       "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 92,
         "byteEnd": 98
@@ -452,7 +598,7 @@
       "symbolVersionRef": "fixture:symbol-version:buggy-numeric-order",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
       "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 16,
         "byteEnd": 33
@@ -466,7 +612,7 @@
       "symbolVersionRef": "fixture:symbol-version:fixed-numeric-order",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
       "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 184,
         "byteEnd": 201
@@ -480,7 +626,7 @@
       "symbolVersionRef": "fixture:symbol-version:typescript-retry-failed-job",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
       "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "evidenceSpan": {
         "byteStart": 16,
         "byteEnd": 30
@@ -606,10 +752,12 @@
   },
   "symbolCrosswalkInputs": [
     {
-      "packetKey": "fixture:packet:python/retry_policy.py",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:python/retry_policy.py",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "python/retry_policy.py",
       "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
       "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "observations": [
         {
           "observation": {
@@ -629,10 +777,10 @@
       ],
       "symbols": [
         {
-          "packetKey": "fixture:packet:python/retry_policy.py",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:python/retry_policy.py",
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "4",
           "byteEnd": "20",
@@ -644,10 +792,92 @@
       ]
     },
     {
-      "packetKey": "fixture:packet:sql/feature_label_registry.sql",
+      "packetKey": "fixture:packet:fixture-repository:repo-a:src/retry.ts",
+      "repositoryId": "fixture-repository:repo-a",
+      "relativePath": "src/retry.ts",
+      "sourceRef": "fixture://repo-a/src/retry.ts",
+      "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "observations": [
+        {
+          "observation": {
+            "observation_id": "fixture:ast-observation:repo-a/src/retry.ts:0",
+            "source_ref": "fixture://repo-a/src/retry.ts",
+            "source_revision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+            "canonical_authority": false,
+            "byte_start": 16,
+            "byte_end": 27,
+            "captures": {
+              "name": "resolveTask",
+              "syntax_kind": "function_declaration"
+            },
+            "fixture_only": true
+          }
+        }
+      ],
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:fixture-repository:repo-a:src/retry.ts",
+          "sourceRef": "fixture://repo-a/src/retry.ts",
+          "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "registryStatus": "active",
+          "byteStart": "16",
+          "byteEnd": "27",
+          "qualifiedName": "repo-a::resolveTask",
+          "symbolVersionId": "fixture:symbol-version:repo-a-resolve-task",
+          "stableSymbolId": "fixture:stable-symbol:repo-a-resolve-task",
+          "fixtureOnly": true
+        }
+      ]
+    },
+    {
+      "packetKey": "fixture:packet:fixture-repository:repo-b:src/retry.ts",
+      "repositoryId": "fixture-repository:repo-b",
+      "relativePath": "src/retry.ts",
+      "sourceRef": "fixture://repo-b/src/retry.ts",
+      "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+      "observations": [
+        {
+          "observation": {
+            "observation_id": "fixture:ast-observation:repo-b/src/retry.ts:0",
+            "source_ref": "fixture://repo-b/src/retry.ts",
+            "source_revision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+            "canonical_authority": false,
+            "byte_start": 16,
+            "byte_end": 27,
+            "captures": {
+              "name": "resolveTask",
+              "syntax_kind": "function_declaration"
+            },
+            "fixture_only": true
+          }
+        }
+      ],
+      "symbols": [
+        {
+          "packetKey": "fixture:packet:fixture-repository:repo-b:src/retry.ts",
+          "sourceRef": "fixture://repo-b/src/retry.ts",
+          "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "registryStatus": "active",
+          "byteStart": "16",
+          "byteEnd": "27",
+          "qualifiedName": "repo-b::resolveTask",
+          "symbolVersionId": "fixture:symbol-version:repo-b-resolve-task",
+          "stableSymbolId": "fixture:stable-symbol:repo-b-resolve-task",
+          "fixtureOnly": true
+        }
+      ]
+    },
+    {
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:sql/feature_label_registry.sql",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "sql/feature_label_registry.sql",
       "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
       "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "observations": [
         {
           "observation": {
@@ -682,10 +912,10 @@
       ],
       "symbols": [
         {
-          "packetKey": "fixture:packet:sql/feature_label_registry.sql",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:sql/feature_label_registry.sql",
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "95",
           "byteEnd": "122",
@@ -695,10 +925,10 @@
           "fixtureOnly": true
         },
         {
-          "packetKey": "fixture:packet:sql/feature_label_registry.sql",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:sql/feature_label_registry.sql",
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "255",
           "byteEnd": "287",
@@ -710,10 +940,12 @@
       ]
     },
     {
-      "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:svelte/RetryPanel.svelte",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "svelte/RetryPanel.svelte",
       "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
       "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "observations": [
         {
           "observation": {
@@ -748,10 +980,10 @@
       ],
       "symbols": [
         {
-          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:svelte/RetryPanel.svelte",
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "158",
           "byteEnd": "166",
@@ -761,10 +993,10 @@
           "fixtureOnly": true
         },
         {
-          "packetKey": "fixture:packet:svelte/RetryPanel.svelte",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:svelte/RetryPanel.svelte",
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "240",
           "byteEnd": "251",
@@ -776,10 +1008,12 @@
       ]
     },
     {
-      "packetKey": "fixture:packet:typescript/error_fix.ts",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/error_fix.ts",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "typescript/error_fix.ts",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
       "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "observations": [
         {
           "observation": {
@@ -814,10 +1048,10 @@
       ],
       "symbols": [
         {
-          "packetKey": "fixture:packet:typescript/error_fix.ts",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/error_fix.ts",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "16",
           "byteEnd": "33",
@@ -827,10 +1061,10 @@
           "fixtureOnly": true
         },
         {
-          "packetKey": "fixture:packet:typescript/error_fix.ts",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/error_fix.ts",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "184",
           "byteEnd": "201",
@@ -842,10 +1076,12 @@
       ]
     },
     {
-      "packetKey": "fixture:packet:typescript/jobs.ts",
+      "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/jobs.ts",
+      "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+      "relativePath": "typescript/jobs.ts",
       "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
       "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-      "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+      "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
       "observations": [
         {
           "observation": {
@@ -865,10 +1101,10 @@
       ],
       "symbols": [
         {
-          "packetKey": "fixture:packet:typescript/jobs.ts",
+          "packetKey": "fixture:packet:fixture-repository:atlas-symbol-domain-v1:typescript/jobs.ts",
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "registryStatus": "active",
           "byteStart": "16",
           "byteEnd": "30",
@@ -931,12 +1167,15 @@
     {
       "caseId": "fixture:retrieval:exact-python-symbol",
       "query": "retry_failed_job",
+      "expectedOutcome": "ANSWER_FOUND",
       "positiveCandidates": [
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
           "expectedDomain": "backend",
           "symbolVersionIds": [
             "fixture:symbol-version:python-retry-failed-job"
@@ -947,15 +1186,19 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
           "expectedDomain": "frontend"
         },
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
           "expectedDomain": "backend"
         }
       ],
@@ -976,12 +1219,15 @@
     {
       "caseId": "fixture:retrieval:svelte-rune-and-handler",
       "query": "Svelte 5 $state retryNow handler",
+      "expectedOutcome": "ANSWER_FOUND",
       "positiveCandidates": [
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
           "expectedDomain": "frontend",
           "symbolVersionIds": [
             "fixture:symbol-version:svelte-retry-now"
@@ -992,15 +1238,19 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
           "expectedDomain": "backend"
         },
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
           "expectedDomain": "backend"
         }
       ],
@@ -1021,12 +1271,15 @@
     {
       "caseId": "fixture:retrieval:backend-domain-retry-policy",
       "query": "backend retry policy maximum attempts",
+      "expectedOutcome": "ANSWER_FOUND",
       "positiveCandidates": [
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
           "expectedDomain": "backend",
           "symbolVersionIds": [
             "fixture:symbol-version:python-retry-failed-job"
@@ -1035,8 +1288,10 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
           "expectedDomain": "backend",
           "symbolVersionIds": [
             "fixture:symbol-version:typescript-retry-failed-job"
@@ -1047,8 +1302,10 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
           "expectedDomain": "frontend"
         }
       ],
@@ -1069,12 +1326,15 @@
     {
       "caseId": "fixture:retrieval:caller-to-declaration",
       "query": "where does RetryPanel retryFailedJob call resolve",
+      "expectedOutcome": "ANSWER_FOUND",
       "positiveCandidates": [
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
           "expectedDomain": "frontend",
           "symbolVersionIds": [
             "fixture:symbol-version:svelte-retry-now"
@@ -1083,8 +1343,10 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
           "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
           "expectedDomain": "backend",
           "symbolVersionIds": [
             "fixture:symbol-version:typescript-retry-failed-job"
@@ -1095,8 +1357,10 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
           "expectedDomain": "backend"
         }
       ],
@@ -1117,12 +1381,15 @@
     {
       "caseId": "fixture:retrieval:postgres-feature-domain-schema",
       "query": "PostgreSQL feature label domain classification registry schema",
+      "expectedOutcome": "ANSWER_FOUND",
       "positiveCandidates": [
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "sql/feature_label_registry.sql",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "sql/feature_label_registry.sql",
           "expectedDomain": "database",
           "symbolVersionIds": [
             "fixture:symbol-version:sql-feature-label-table",
@@ -1134,15 +1401,19 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
           "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
           "expectedDomain": "backend"
         },
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
           "expectedDomain": "frontend"
         }
       ],
@@ -1163,12 +1434,15 @@
     {
       "caseId": "fixture:retrieval:numeric-ranking-error-fix",
       "query": "fix numeric candidate ranking where default sort puts 10 before 2",
+      "expectedOutcome": "ANSWER_FOUND",
       "positiveCandidates": [
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
           "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "typescript/error_fix.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/error_fix.ts",
           "expectedDomain": "ranking",
           "symbolVersionIds": [
             "fixture:symbol-version:buggy-numeric-order",
@@ -1180,15 +1454,19 @@
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
           "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "sql/feature_label_registry.sql",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "sql/feature_label_registry.sql",
           "expectedDomain": "database"
         },
         {
           "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
           "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
-          "workspaceRevision": "sha256:c3928cde2ba031fe7dc96614e165ac25acd7a946f48bec13713a4bfbcec40435",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
           "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
           "expectedDomain": "frontend"
         }
       ],
@@ -1205,15 +1483,144 @@
       "lexicalAvailable": false,
       "graphScore": null,
       "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:same-relative-path-repository-disambiguation",
+      "query": "repo-a src/retry.ts resolveTask",
+      "expectedOutcome": "ANSWER_FOUND",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://repo-a/src/retry.ts",
+          "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "repo-a/src/retry.ts",
+          "repositoryId": "fixture-repository:repo-a",
+          "relativePath": "src/retry.ts",
+          "expectedDomain": "backend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:repo-a-resolve-task"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://repo-b/src/retry.ts",
+          "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "repo-b/src/retry.ts",
+          "repositoryId": "fixture-repository:repo-b",
+          "relativePath": "src/retry.ts",
+          "expectedDomain": "frontend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "Two repositories share src/retry.ts and resolveTask; repository identity must disambiguate the target.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:no-answer-unknown-compiler",
+      "query": "locate the fictional nebula compiler implementation",
+      "expectedOutcome": "NO_ANSWER",
+      "positiveCandidates": [],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
+          "expectedDomain": "backend"
+        },
+        {
+          "sourceRef": "fixture://repo-a/src/retry.ts",
+          "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "repo-a/src/retry.ts",
+          "repositoryId": "fixture-repository:repo-a",
+          "relativePath": "src/retry.ts",
+          "expectedDomain": "backend"
+        },
+        {
+          "sourceRef": "fixture://repo-b/src/retry.ts",
+          "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "repo-b/src/retry.ts",
+          "repositoryId": "fixture-repository:repo-b",
+          "relativePath": "src/retry.ts",
+          "expectedDomain": "frontend"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
+          "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "sql/feature_label_registry.sql",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "sql/feature_label_registry.sql",
+          "expectedDomain": "database"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
+          "expectedDomain": "frontend"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/error_fix.ts",
+          "sourceRevision": "sha256:e5a3a7a0c70915e3d8d7845134a4fe41c87fcf576c01290cb6d36f18313eeb93",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "typescript/error_fix.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/error_fix.ts",
+          "expectedDomain": "ranking"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "No fixture contains the requested fictional compiler; abstention is the expected outcome.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
     }
   ],
   "counts": {
-    "files": 5,
-    "symbols": 8,
+    "files": 7,
+    "symbols": 10,
     "entities": 8,
     "conceptsFixtureMapped": 1,
     "conceptsUnresolved": 4,
     "relationsArity3Plus": 1,
-    "retrievalCases": 6
+    "retrievalCases": 8,
+    "sameRelativePathGroups": 1,
+    "noAnswerCases": 1
   }
 }

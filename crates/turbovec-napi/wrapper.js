@@ -32,6 +32,17 @@ function batchHammingSearchTopK(queryWords, corpusFlatWords, wordsPerVec, topK) 
   )
 }
 
+function bitsetOpLe(op, corpusRevision, ordinalDictRevision, universeSize, wordsA, wordsB) {
+  return native.bitsetOpLe(
+    op,
+    corpusRevision,
+    ordinalDictRevision,
+    universeSize,
+    toLeUint8View(wordsA),
+    toLeUint8View(wordsB)
+  )
+}
+
 module.exports = {
   hashSourceRefs,
   dedupeEdgesJson: native.dedupeEdgesJson,
@@ -43,4 +54,6 @@ module.exports = {
   hintTurbovecTopk: native.hintTurbovecTopk,
   computeDhash64: native.computeDhash64,
   batchHammingSearchTopK,
+  bitsetOpLe,
+  pack13dFeatureBatch: native.pack13DFeatureBatch,
 }

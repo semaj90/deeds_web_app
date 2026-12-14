@@ -404,13 +404,28 @@ def build_input_row_digest_ledger(
     model_revisions: list[str],
     input_sha256s: list[str],
     embeddings,
+    *,
+    input_storage_column: str = "codebase_chunk_eg2_embeddings.embedding_fp32",
+    input_storage_type: str = "vector(768)",
+    input_storage_dtype: str = "float32",
+    training_tensor_dtype: str = "float32",
 ) -> tuple[bytes, str, str]:
     import numpy as np
 
     row_count = len(ids)
     if not row_count or any(len(values) != row_count for values in (source_refs, source_revisions, workspace_revisions, representation_ids, model_revisions, input_sha256s)):
         raise ValueError("INPUT_ROW_LEDGER_CARDINALITY_MISMATCH")
-    matrix = np.ascontiguousarray(embeddings, dtype=np.float32)
+    raw_matrix = np.asarray(embeddings)
+    if raw_matrix.dtype != np.dtype("float32"):
+        raise ValueError("INPUT_ROW_LEDGER_STORAGE_PRECISION_MISMATCH")
+    if (
+        input_storage_column != "codebase_chunk_eg2_embeddings.embedding_fp32"
+        or input_storage_type != "vector(768)"
+        or input_storage_dtype != "float32"
+        or training_tensor_dtype != "float32"
+    ):
+        raise ValueError("INPUT_ROW_LEDGER_PRECISION_CONTRACT_MISMATCH")
+    matrix = np.ascontiguousarray(raw_matrix)
     if matrix.shape != (row_count, 768) or not np.isfinite(matrix).all():
         raise ValueError("INPUT_ROW_LEDGER_MATRIX_INVALID")
     if len(set(ids)) != row_count:
@@ -436,7 +451,7 @@ def build_input_row_digest_ledger(
         zip(ids, source_refs, source_revisions, workspace_revisions, representation_ids, model_revisions, input_sha256s, matrix, strict=True)
     ):
         row = {
-            "schema": "atlas.latent-training-input-row.v1",
+            "schema": "atlas.latent-training-input-row.v2",
             "ordinal": ordinal,
             "codebaseChunkId": chunk_id,
             "sourceRef": source_ref,
@@ -445,6 +460,12 @@ def build_input_row_digest_ledger(
             "representationId": representation_id,
             "modelRevision": model_revision,
             "inputSha256": input_sha256,
+            "inputStorageColumn": input_storage_column,
+            "inputStorageType": input_storage_type,
+            "inputStorageDtype": input_storage_dtype,
+            "sourceModelExecutionDtype": None,
+            "sourcePrecisionStatus": "NOT_RECORDED",
+            "trainingTensorDtype": training_tensor_dtype,
             "embeddingSha256": sha256(np.ascontiguousarray(vector, dtype=np.float32).tobytes()).hexdigest(),
         }
         lines.append(json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
@@ -481,7 +502,11 @@ def build_eg2_checkpoint_metadata(architecture_revision: str, model_revision: st
         "input_snapshot_revision": snapshot_revision,
         "row_ledger_sha256": row_ledger_checksum,
         "input_matrix_sha256": matrix_checksum,
-        "input_storage_column": "codebase_chunk_eg2_embeddings.embedding",
+        "input_storage_column": "codebase_chunk_eg2_embeddings.embedding_fp32",
+        "input_storage_type": "vector(768)",
+        "input_storage_dtype": "float32",
+        "source_model_execution_dtype": "NOT_RECORDED",
+        "source_precision_status": "NOT_PROVEN_ORIGINAL_MODEL_OUTPUT_PRECISION",
         "training_tensor_dtype": "float32",
         "input_dimension": "768",
         "latent_dimensions": "512,256,128",
@@ -746,6 +771,9 @@ def main() -> None:
     receipt["precision_policy"] = {
         "parameter_dtype": "float32",
         "input_dtype": "float32",
+        "input_storage_dtype": "float32",
+        "source_model_execution_dtype": "NOT_RECORDED",
+        "source_precision_status": "NOT_PROVEN_ORIGINAL_MODEL_OUTPUT_PRECISION",
         "autocast": "disabled",
         "quantization": "none",
     }

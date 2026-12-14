@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildEg2QdrantProjectionPayloadV1,
+  EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+  EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
   matchesEg2QdrantProjectionPayloadReadbackV1,
   isEg2ProjectionServingQualifiedV1,
+  validateEg2Fp32ProjectionInputV1,
 } from './eg2-qdrant-projection-payload-v1.mjs';
 
 const digest = (char) => char.repeat(64);
@@ -27,6 +30,8 @@ const contract = {
   representationId: 'semantic_768_eg2_trt_rtx_v1',
   embeddingSchema: 'eg2-mrl-v1',
   sparseTokenizerRevision: 'unicode-word-lower-fnv1a32-tf-v1',
+  projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+  projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
   projectionRevision: `sha256:${digest('e')}`,
 };
 
@@ -38,6 +43,8 @@ test('carries canonical source lineage and never asserts currentness', () => {
   assert.equal(payload.workspace_revision, row().workspace_revision);
   assert.equal(payload.content_hash_scope, 'CHUNK_UTF8');
   assert.equal(payload.content_hash_algorithm, 'SHA256');
+  assert.equal(payload.projection_input_owner, EG2_FP32_PROJECTION_INPUT_OWNER_V1);
+  assert.equal(payload.projection_input_precision, EG2_FP32_PROJECTION_INPUT_PRECISION_V1);
   assert.equal(payload.source_currentness, 'UNRESOLVED');
   assert.equal('is_current' in payload, false);
 });
@@ -84,6 +91,8 @@ test('serving qualification refuses unknown and truncated inputs', () => {
     chunk_hash: 'c'.repeat(64),
     input_sha256: 'd'.repeat(64),
     embedding_dimension: 768,
+    projection_input_owner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+    projection_input_precision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
     is_current: true, is_superseded: false, input_truncated: false };
   assert.equal(isEg2ProjectionServingQualifiedV1(payload), true);
   for (const input_truncated of [null, undefined, true, 'false']) {
@@ -98,6 +107,8 @@ test('serving qualification refuses unknown and truncated inputs', () => {
   assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, input_sha256: 'not-a-digest' }), false);
   assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, chunk_hash: 'f'.repeat(64) }), false);
   assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, file_path: 'src/other.ts' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, projection_input_precision: 'FP16' }), false);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, projection_input_owner: 'unknown' }), false);
 });
 
 test('carries packet and candidate identity only for an exact unique bound lineage', () => {
@@ -148,4 +159,36 @@ test('readback compares exact lineage and representation payload fields', () => 
   assert.equal(matchesEg2QdrantProjectionPayloadReadbackV1(expected, { ...expected, source_revision: digest('f') }), false);
   assert.equal(matchesEg2QdrantProjectionPayloadReadbackV1(expected, { ...expected, source_currentness: 'CURRENT' }), false);
   assert.equal(matchesEg2QdrantProjectionPayloadReadbackV1(expected, { ...expected, lineage_binding_status: 'EXACT_UNIQUE_BOUND' }), false);
+  assert.equal(matchesEg2QdrantProjectionPayloadReadbackV1(expected, { ...expected, projection_input_precision: 'FP16' }), false);
+});
+
+test('rejects a projection contract that does not identify FP32 as its input', () => {
+  assert.throws(() => buildEg2QdrantProjectionPayloadV1(row(), {
+    ...contract,
+    projectionInputPrecision: 'HALFVEC',
+  }), /EG2_PROJECTION_FP32_INPUT_CONTRACT_REQUIRED/);
+});
+
+test('FP32 projection input is validated before any MRL slice is formed', () => {
+  const vector = Array(768).fill(1 / Math.sqrt(768));
+  const valid = {
+    representation_id: 'semantic_768_eg2_trt_rtx_v1',
+    model_revision: `eg2-trt-epcontext@sha256:${digest('f')}`,
+    source_revision: `sha256:${digest('a')}`,
+    workspace_revision: `sha256:${digest('b')}`,
+    input_sha256: digest('d'),
+    input_truncated: false,
+    embedding_text: JSON.stringify(vector),
+  };
+  assert.equal(validateEg2Fp32ProjectionInputV1(valid).length, 768);
+  for (const patch of [
+    { representation_id: 'semantic_768_eg2_halfvec_v1' },
+    { source_revision: null },
+    { input_truncated: true },
+    { embedding_text: JSON.stringify(vector.slice(1)) },
+    { embedding_text: JSON.stringify([NaN, ...vector.slice(1)]) },
+    { embedding_text: JSON.stringify(Array(768).fill(0)) },
+  ]) {
+    assert.throws(() => validateEg2Fp32ProjectionInputV1({ ...valid, ...patch }));
+  }
 });

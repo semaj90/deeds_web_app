@@ -3,7 +3,7 @@
 
 version: 2
 created_at: 2026-07-11T17:37:00Z
-updated_at: 2026-08-18T19:36:00Z
+updated_at: 2026-12-14T20:00:00Z
 
 # Scope: This manifest defines the canonical schema for:
 # - Supported languages and their symbol extraction rules
@@ -163,6 +163,27 @@ extractors:
       - keyword_corpus
       - domain_classification
       - semantic_ontology
+    resources:
+      - path: ontologies/atlas-domain-and-language-terms-v1.obo
+        oaklib_profile: configured
+        role: configured_local_domain_and_language_lookup
+        authority: PROPOSAL_ONLY
+        canonical_authority: false
+      - path: ontologies/atlas-domain-taxonomy-v1.obo
+        oaklib_profile: not_loaded_by_default
+        role: local_taxonomy_lookup_source
+        authority: PROPOSAL_ONLY
+        canonical_authority: false
+      - path: ontologies/atlas-codebase-semantic-terms-v1.obo
+        oaklib_profile: codebase_semantic_proposal
+        role: allowlisted_companion_technology_term_lookup
+        authority: PROPOSAL_ONLY
+        canonical_authority: false
+      - path: ontologies/proposals/atlas-codebase-semantic-terms-v1.proposal.obo
+        oaklib_profile: not_loaded
+        role: unreviewed_term_proposal_input
+        authority: PROPOSAL_ONLY
+        canonical_authority: false
 
 # Classification pipeline order (strict sequence)
 pipeline:

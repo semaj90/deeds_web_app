@@ -19,7 +19,7 @@ type Role = 'VOTING_EXECUTOR' | 'EVIDENCE' | 'FEATURE';
 const HELPER_VOTE_MAP: Record<string, { role: Role; lane: CanonicalFusionLane | null; executorNames?: string[] }> = {
   'rg-exact': { role: 'VOTING_EXECUTOR', lane: 'rg' },
   'postgres-fts': { role: 'VOTING_EXECUTOR', lane: 'lexical', executorNames: ['lexical'] },
-  'postgres-trigram': { role: 'VOTING_EXECUTOR', lane: 'lexical', executorNames: ['postgres_trigram'] },
+  'postgres-bm25': { role: 'VOTING_EXECUTOR', lane: 'lexical', executorNames: ['bm25'] },
   'semantic-768': { role: 'VOTING_EXECUTOR', lane: 'dense', executorNames: ['dense_768', 'qdrant', 'turbovec', 'cuvs', 'cagra'] },
   'ast-grep-structural': { role: 'VOTING_EXECUTOR', lane: 'ast' },
   'tree-sitter-chunk': { role: 'EVIDENCE', lane: null },
@@ -57,7 +57,7 @@ describe('helper registry vs fusion votes', () => {
     for (const [id, row] of Object.entries(HELPER_VOTE_MAP)) {
       if (row.role === 'VOTING_EXECUTOR' && row.lane) byLane.set(row.lane, [...(byLane.get(row.lane) ?? []), id]);
     }
-    expect(byLane.get('lexical')?.sort()).toEqual(['postgres-fts', 'postgres-trigram']);
+    expect(byLane.get('lexical')?.sort()).toEqual(['postgres-bm25', 'postgres-fts']);
     expect(byLane.get('dense')).toEqual(['semantic-768']);
   });
 
@@ -75,7 +75,7 @@ describe('helper registry vs fusion votes', () => {
 
   it('a candidate seen by two different logical lanes does get two votes (the intended fusion)', () => {
     const solo = combineViaRRF([[hit('a', 'qdrant_vector')]], ['qdrant_vector']);
-    const both = combineViaRRF([[hit('a', 'qdrant_vector')], [hit('a', 'postgres_trigram')]], ['qdrant_vector', 'postgres_trigram']);
+    const both = combineViaRRF([[hit('a', 'qdrant_vector')], [hit('a', 'bm25')]], ['qdrant_vector', 'bm25']);
     expect(both[0].combinedScore).toBeGreaterThan(solo[0].combinedScore);
   });
 

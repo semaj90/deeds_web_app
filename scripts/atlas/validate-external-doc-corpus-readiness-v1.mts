@@ -105,8 +105,27 @@ function auditInputs() {
 
 async function main() {
 	const databaseUrl = process.env.DATABASE_URL;
-	const pool = databaseUrl ? new pg.Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 5000, max: 2 }) : null;
+	const pool = databaseUrl ? new pg.Pool({
+		connectionString: databaseUrl,
+		connectionTimeoutMillis: 5000,
+		max: 2,
+		options: '-c default_transaction_read_only=on',
+	}) : null;
 	try {
+		const databaseIdentity = pool
+			? (await pool.query(`SELECT current_database() AS database_name, current_setting('port') AS port, current_setting('transaction_read_only') AS transaction_read_only`)).rows[0]
+			: null;
+		if (pool && databaseIdentity?.transaction_read_only !== 'on') {
+			throw new Error('EXTERNAL_DOC_READINESS_REQUIRES_READ_ONLY_POSTGRES_SESSION');
+		}
+		const externalDocCounts = pool
+			? (await pool.query(`SELECT count(*)::int AS total_chunks,
+				count(content_embedding)::int AS embedded_chunks,
+				count(qdrant_point_id)::int AS qdrant_point_ids,
+				count(*) FILTER (WHERE chunk_checksum IS NOT NULL)::int AS checksummed_chunks,
+				count(*) FILTER (WHERE evidence_revision ~ '^sha256:[a-f0-9]{64}$')::int AS qualified_evidence_revisions
+				FROM public.atlas_external_doc_chunks`)).rows[0]
+			: null;
 		const snapshot = await buildDocIntelligenceStudioSnapshotV1({ pool: pool as never, root });
 		const termCoverage = REQUIRED_TERM_GROUPS.flatMap(({ group, terms }) => scanRequiredTerms(root, terms).map((t) => ({ group, ...t })));
 		const doc06aHandoff = readEnvelopeHandoff();
@@ -165,6 +184,18 @@ async function main() {
 			langExtractJoin: snapshot.langExtractStatus,
 			ornithAnalysisContract: snapshot.analysisStatus,
 			postgresCapabilities: { fts: snapshot.ftsCapability, vector: snapshot.vectorCapability, aio: snapshot.aioCapability, bitmap: snapshot.bitmapCapability, indexes, catalogParity: parity, ftsSmoke },
+			databaseIdentity: databaseIdentity ? {
+				database: databaseIdentity.database_name,
+				port: databaseIdentity.port,
+				readOnly: databaseIdentity.transaction_read_only === 'on',
+			} : null,
+			externalDocCounts: externalDocCounts ? {
+				totalChunks: externalDocCounts.total_chunks,
+				embeddedChunks: externalDocCounts.embedded_chunks,
+				qdrantPointIds: externalDocCounts.qdrant_point_ids,
+				checksummedChunks: externalDocCounts.checksummed_chunks,
+				qualifiedEvidenceRevisions: externalDocCounts.qualified_evidence_revisions,
+			} : null,
 			localSearchSmoke: { query: 'io_method', mode: localSearch.mode, postgresNote: localSearch.postgresNote, hits: localSearch.hits.length, badges: [...new Set(localSearch.hits.map((h) => h.badge))] },
 			studio: { route: '/admin/atlas', ssr: 'PROVEN_BY_VITEST_SPEC:DocCorpusPanel.ssr.spec.ts', searchEndpoint: '/api/admin/atlas/docs-corpus/search', snapshotEndpoint: '/api/admin/atlas/docs-corpus' },
 			authority: { canonical: 'POSTGRES', localCorpusCanonical: false, qdrantCanonical: false, derivedAnalysis: 'ExternalDocAnalysisV1 contract only, no rows' },

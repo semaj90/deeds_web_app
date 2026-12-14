@@ -5,7 +5,14 @@ import {
   candidateOrdinalMapChecksum,
   candidateOrdinalMapV1Schema,
   compareUtf8,
+  externalDocCandidateOrdinalMapV1Schema,
+  openSpecTaskOrdinalMapV1Schema,
+  ordinalUniverseMapV1Schema,
   type CandidateOrdinalMapV1,
+  type ExternalDocCandidateOrdinalMapV1,
+  type ExternalDocLexicalOrdinalMapV1,
+  type OpenSpecTaskOrdinalMapV1,
+  type OrdinalUniverseMapV1,
 } from '../features/canonical-candidate-v1.js';
 import {
   candidateFeatureSnapshotChecksum,
@@ -301,4 +308,561 @@ export function verifySearchRuntimeSelectedFeatureRowsV1(input: {
     || receipt.selectedRowsChecksum !== expected.selectedRowsChecksum) {
     throw new Error('SELECTED_FEATURE_ROWS_RECEIPT_BINDING_MISMATCH');
   }
+}
+
+const externalDocSelectedCandidateInputV1Schema = z.object({
+  candidateOrdinal: z.number().int().nonnegative(),
+  universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+  chunkId: z.string().min(1),
+  pageId: z.string().min(1),
+  sourceRevision: revisionSha256,
+  chunkEvidenceRevision: revisionSha256,
+  chunkChecksum: sha256,
+  score: z.number().finite(),
+  evidenceRefs: z.array(z.string().min(1)),
+}).strict();
+
+export const searchRuntimeExternalDocSelectedCandidateSetV1Schema = z.object({
+  schema: z.literal('atlas.search-runtime-external-doc-selected-candidate-set.v1'),
+  universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+  requestId: z.string().min(1),
+  queryDigest: sha256,
+  candidateSnapshotRevision: revisionSha256,
+  parentOrdinalMapChecksum: sha256,
+  parentOrdinalMapRowCount: z.number().int().positive(),
+  retrievalPolicyRevision: z.string().min(1),
+  selectedCandidates: z.array(externalDocSelectedCandidateInputV1Schema),
+  selectedCount: z.number().int().positive(),
+  selectionChecksum: sha256,
+  identityAuthority: z.literal(false),
+  canonicalAuthority: z.literal(false),
+  writesPerformed: z.literal(false),
+}).strict();
+export type SearchRuntimeExternalDocSelectedCandidateSetV1 = z.infer<
+  typeof searchRuntimeExternalDocSelectedCandidateSetV1Schema
+>;
+
+export const searchRuntimeUniverseSelectedCandidateSetV1Schema = z.discriminatedUnion('universeKind', [
+  z.object({
+    universeKind: z.literal('PACKET_CANDIDATE'),
+    selection: searchRuntimeSelectedCandidateSetV1Schema,
+  }).strict(),
+  z.object({
+    universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+    selection: searchRuntimeExternalDocSelectedCandidateSetV1Schema,
+  }).strict(),
+  z.object({
+    universeKind: z.literal('OPENSPEC_TASKCARD'),
+    selection: z.lazy(() => searchRuntimeOpenSpecTaskSelectedCandidateSetV1Schema),
+  }).strict(),
+]);
+export type SearchRuntimeUniverseSelectedCandidateSetV1 = z.infer<
+  typeof searchRuntimeUniverseSelectedCandidateSetV1Schema
+>;
+
+const openSpecTaskSelectedCandidateInputV1Schema = z.object({
+  candidateOrdinal: z.number().int().nonnegative(),
+  universeKind: z.literal('OPENSPEC_TASKCARD'),
+  taskStableKey: z.string().min(1),
+  taskRevision: z.string().min(1),
+  sourcePath: z.string().min(1),
+  sourceFileRevision: revisionSha256,
+  workspaceRevision: z.string().min(1),
+  taskCardChecksum: sha256,
+  score: z.number().finite(),
+  evidenceRefs: z.array(z.string().min(1)),
+}).strict();
+
+export const searchRuntimeOpenSpecTaskSelectedCandidateSetV1Schema = z.object({
+  schema: z.literal('atlas.search-runtime-openspec-task-selected-candidate-set.v1'),
+  universeKind: z.literal('OPENSPEC_TASKCARD'),
+  requestId: z.string().min(1),
+  queryDigest: sha256,
+  workspaceRevision: z.string().min(1),
+  taskUniverseRevision: revisionSha256,
+  candidateSnapshotRevision: revisionSha256,
+  parentOrdinalMapChecksum: sha256,
+  parentOrdinalMapRowCount: z.number().int().positive(),
+  parentOrdinalMapProducerRevision: z.string().min(1),
+  retrievalPolicyRevision: z.string().min(1),
+  selectedCandidates: z.array(openSpecTaskSelectedCandidateInputV1Schema),
+  selectedCount: z.number().int().positive(),
+  selectionChecksum: sha256,
+  identityAuthority: z.literal(false),
+  canonicalAuthority: z.literal(false),
+  writesPerformed: z.literal(false),
+}).strict();
+export type SearchRuntimeOpenSpecTaskSelectedCandidateSetV1 = z.infer<
+  typeof searchRuntimeOpenSpecTaskSelectedCandidateSetV1Schema
+>;
+
+type OpenSpecTaskSelectedCandidateSetBodyV1 = Omit<
+  SearchRuntimeOpenSpecTaskSelectedCandidateSetV1,
+  'selectionChecksum'
+>;
+
+function buildOpenSpecTaskSelectedCandidateSetV1(input: {
+  ordinalMap: OpenSpecTaskOrdinalMapV1;
+  requestId: string;
+  queryDigest: string;
+  retrievalPolicyRevision: string;
+  selectedCandidates: readonly z.input<typeof openSpecTaskSelectedCandidateInputV1Schema>[];
+}): SearchRuntimeOpenSpecTaskSelectedCandidateSetV1 {
+  const ordinalMap = openSpecTaskOrdinalMapV1Schema.parse(input.ordinalMap);
+  if (input.selectedCandidates.length === 0) throw new Error('SELECTED_CANDIDATE_SET_EMPTY');
+
+  const seenOrdinals = new Set<number>();
+  const seenTaskKeys = new Set<string>();
+  const selectedCandidates = input.selectedCandidates.map((raw) => {
+    const selected = openSpecTaskSelectedCandidateInputV1Schema.parse(raw);
+    if (seenOrdinals.has(selected.candidateOrdinal) || seenTaskKeys.has(selected.taskStableKey)) {
+      throw new Error('SELECTED_CANDIDATE_SET_DUPLICATE_IDENTITY');
+    }
+    seenOrdinals.add(selected.candidateOrdinal);
+    seenTaskKeys.add(selected.taskStableKey);
+
+    const parent = ordinalMap.candidates[selected.candidateOrdinal];
+    if (!parent || parent.candidateOrdinal !== selected.candidateOrdinal) {
+      throw new Error(`SELECTED_CANDIDATE_PARENT_ORDINAL_UNKNOWN:${selected.candidateOrdinal}`);
+    }
+    if (
+      parent.taskStableKey !== selected.taskStableKey ||
+      parent.taskRevision !== selected.taskRevision ||
+      parent.sourcePath !== selected.sourcePath ||
+      parent.sourceFileRevision !== selected.sourceFileRevision ||
+      parent.workspaceRevision !== selected.workspaceRevision ||
+      parent.taskCardChecksum !== selected.taskCardChecksum ||
+      selected.workspaceRevision !== ordinalMap.workspaceRevision
+    ) {
+      throw new Error(`SELECTED_CANDIDATE_PARENT_IDENTITY_MISMATCH:${selected.candidateOrdinal}`);
+    }
+    return {
+      ...selected,
+      evidenceRefs: [...new Set(selected.evidenceRefs)].sort(compareUtf8),
+    };
+  }).sort((a, b) => a.candidateOrdinal - b.candidateOrdinal);
+
+  const body: OpenSpecTaskSelectedCandidateSetBodyV1 = {
+    schema: 'atlas.search-runtime-openspec-task-selected-candidate-set.v1',
+    universeKind: 'OPENSPEC_TASKCARD',
+    requestId: input.requestId,
+    queryDigest: input.queryDigest,
+    workspaceRevision: ordinalMap.workspaceRevision,
+    taskUniverseRevision: ordinalMap.taskUniverseRevision,
+    candidateSnapshotRevision: ordinalMap.candidateSnapshotRevision,
+    parentOrdinalMapChecksum: ordinalMap.ordinalMapChecksum,
+    parentOrdinalMapRowCount: ordinalMap.rowCount,
+    parentOrdinalMapProducerRevision: ordinalMap.producerRevision,
+    retrievalPolicyRevision: input.retrievalPolicyRevision,
+    selectedCandidates,
+    selectedCount: selectedCandidates.length,
+    identityAuthority: false,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+  const receipt = searchRuntimeOpenSpecTaskSelectedCandidateSetV1Schema.parse({
+    ...body,
+    selectionChecksum: candidateOrdinalMapChecksum(body),
+  });
+  verifyOpenSpecTaskSelectedCandidateSetV1(receipt, ordinalMap);
+  return receipt;
+}
+
+function verifyOpenSpecTaskSelectedCandidateSetV1(
+  input: z.input<typeof searchRuntimeOpenSpecTaskSelectedCandidateSetV1Schema>,
+  ordinalMapInput: z.input<typeof openSpecTaskOrdinalMapV1Schema>,
+): void {
+  const receipt = searchRuntimeOpenSpecTaskSelectedCandidateSetV1Schema.parse(input);
+  const ordinalMap = openSpecTaskOrdinalMapV1Schema.parse(ordinalMapInput);
+  if (
+    receipt.parentOrdinalMapChecksum !== ordinalMap.ordinalMapChecksum ||
+    receipt.workspaceRevision !== ordinalMap.workspaceRevision ||
+    receipt.taskUniverseRevision !== ordinalMap.taskUniverseRevision ||
+    receipt.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision ||
+    receipt.parentOrdinalMapRowCount !== ordinalMap.rowCount ||
+    receipt.parentOrdinalMapProducerRevision !== ordinalMap.producerRevision
+  ) {
+    throw new Error('SELECTED_CANDIDATE_PARENT_MAP_BINDING_MISMATCH');
+  }
+  if (receipt.selectedCount !== receipt.selectedCandidates.length) {
+    throw new Error('SELECTED_CANDIDATE_COUNT_MISMATCH');
+  }
+  const body: OpenSpecTaskSelectedCandidateSetBodyV1 = {
+    schema: receipt.schema,
+    universeKind: receipt.universeKind,
+    requestId: receipt.requestId,
+    queryDigest: receipt.queryDigest,
+    workspaceRevision: receipt.workspaceRevision,
+    taskUniverseRevision: receipt.taskUniverseRevision,
+    candidateSnapshotRevision: receipt.candidateSnapshotRevision,
+    parentOrdinalMapChecksum: receipt.parentOrdinalMapChecksum,
+    parentOrdinalMapRowCount: receipt.parentOrdinalMapRowCount,
+    parentOrdinalMapProducerRevision: receipt.parentOrdinalMapProducerRevision,
+    retrievalPolicyRevision: receipt.retrievalPolicyRevision,
+    selectedCandidates: receipt.selectedCandidates,
+    selectedCount: receipt.selectedCount,
+    identityAuthority: receipt.identityAuthority,
+    canonicalAuthority: receipt.canonicalAuthority,
+    writesPerformed: receipt.writesPerformed,
+  };
+  if (candidateOrdinalMapChecksum(body) !== receipt.selectionChecksum) {
+    throw new Error('SELECTED_CANDIDATE_SELECTION_CHECKSUM_MISMATCH');
+  }
+  const seenOrdinals = new Set<number>();
+  const seenTaskKeys = new Set<string>();
+  let previousOrdinal = -1;
+  for (const selected of receipt.selectedCandidates) {
+    if (seenOrdinals.has(selected.candidateOrdinal) || seenTaskKeys.has(selected.taskStableKey)) {
+      throw new Error('SELECTED_CANDIDATE_SET_DUPLICATE_IDENTITY');
+    }
+    if (selected.candidateOrdinal <= previousOrdinal) {
+      throw new Error('SELECTED_CANDIDATE_SET_ORDER_INVALID');
+    }
+    seenOrdinals.add(selected.candidateOrdinal);
+    seenTaskKeys.add(selected.taskStableKey);
+    previousOrdinal = selected.candidateOrdinal;
+    const parent = ordinalMap.candidates[selected.candidateOrdinal];
+    if (
+      !parent ||
+      parent.taskStableKey !== selected.taskStableKey ||
+      parent.taskRevision !== selected.taskRevision ||
+      parent.sourcePath !== selected.sourcePath ||
+      parent.sourceFileRevision !== selected.sourceFileRevision ||
+      parent.workspaceRevision !== selected.workspaceRevision ||
+      parent.taskCardChecksum !== selected.taskCardChecksum
+    ) {
+      throw new Error(`SELECTED_CANDIDATE_PARENT_IDENTITY_MISMATCH:${selected.candidateOrdinal}`);
+    }
+  }
+}
+
+type ExternalDocSelectedCandidateSetBodyV1 = Omit<
+  SearchRuntimeExternalDocSelectedCandidateSetV1,
+  'selectionChecksum'
+>;
+
+function buildExternalDocSelectedCandidateSetV1(input: {
+  ordinalMap: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
+  requestId: string;
+  queryDigest: string;
+  retrievalPolicyRevision: string;
+  selectedCandidates: readonly z.input<typeof externalDocSelectedCandidateInputV1Schema>[];
+}): SearchRuntimeExternalDocSelectedCandidateSetV1 {
+  const ordinalMap = externalDocCandidateOrdinalMapV1Schema.parse(input.ordinalMap);
+  if (input.selectedCandidates.length === 0) throw new Error('SELECTED_CANDIDATE_SET_EMPTY');
+
+  const seenOrdinals = new Set<number>();
+  const seenChunkIds = new Set<string>();
+  const selectedCandidates = input.selectedCandidates.map((raw) => {
+    const selected = externalDocSelectedCandidateInputV1Schema.parse(raw);
+    if (seenOrdinals.has(selected.candidateOrdinal) || seenChunkIds.has(selected.chunkId)) {
+      throw new Error('SELECTED_CANDIDATE_SET_DUPLICATE_IDENTITY');
+    }
+    seenOrdinals.add(selected.candidateOrdinal);
+    seenChunkIds.add(selected.chunkId);
+
+    const parent = ordinalMap.candidates[selected.candidateOrdinal];
+    if (!parent || parent.candidateOrdinal !== selected.candidateOrdinal) {
+      throw new Error(`SELECTED_CANDIDATE_PARENT_ORDINAL_UNKNOWN:${selected.candidateOrdinal}`);
+    }
+    if (
+      parent.chunkId !== selected.chunkId ||
+      parent.pageId !== selected.pageId ||
+      parent.sourceRevision !== selected.sourceRevision ||
+      parent.chunkEvidenceRevision !== selected.chunkEvidenceRevision ||
+      parent.chunkChecksum !== selected.chunkChecksum
+    ) {
+      throw new Error(`SELECTED_CANDIDATE_PARENT_IDENTITY_MISMATCH:${selected.candidateOrdinal}`);
+    }
+
+    return {
+      ...selected,
+      evidenceRefs: [...new Set(selected.evidenceRefs)].sort(compareUtf8),
+    };
+  }).sort((a, b) => a.candidateOrdinal - b.candidateOrdinal);
+
+  const body: ExternalDocSelectedCandidateSetBodyV1 = {
+    schema: 'atlas.search-runtime-external-doc-selected-candidate-set.v1',
+    universeKind: 'EXTERNAL_DOC_CHUNK',
+    requestId: input.requestId,
+    queryDigest: input.queryDigest,
+    candidateSnapshotRevision: ordinalMap.candidateSnapshotRevision,
+    parentOrdinalMapChecksum: ordinalMap.ordinalMapChecksum,
+    parentOrdinalMapRowCount: ordinalMap.rowCount,
+    retrievalPolicyRevision: input.retrievalPolicyRevision,
+    selectedCandidates,
+    selectedCount: selectedCandidates.length,
+    identityAuthority: false,
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
+  const receipt = searchRuntimeExternalDocSelectedCandidateSetV1Schema.parse({
+    ...body,
+    selectionChecksum: candidateOrdinalMapChecksum(body),
+  });
+  verifyExternalDocSelectedCandidateSetV1(receipt, ordinalMap);
+  return receipt;
+}
+
+function verifyExternalDocSelectedCandidateSetV1(
+  input: z.input<typeof searchRuntimeExternalDocSelectedCandidateSetV1Schema>,
+  ordinalMapInput: z.input<typeof externalDocCandidateOrdinalMapV1Schema>,
+): void {
+  const receipt = searchRuntimeExternalDocSelectedCandidateSetV1Schema.parse(input);
+  const ordinalMap = externalDocCandidateOrdinalMapV1Schema.parse(ordinalMapInput);
+  if (
+    receipt.parentOrdinalMapChecksum !== ordinalMap.ordinalMapChecksum ||
+    receipt.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision ||
+    receipt.parentOrdinalMapRowCount !== ordinalMap.rowCount
+  ) {
+    throw new Error('SELECTED_CANDIDATE_PARENT_MAP_BINDING_MISMATCH');
+  }
+  if (receipt.selectedCount !== receipt.selectedCandidates.length) {
+    throw new Error('SELECTED_CANDIDATE_COUNT_MISMATCH');
+  }
+  const body: ExternalDocSelectedCandidateSetBodyV1 = {
+    schema: receipt.schema,
+    universeKind: receipt.universeKind,
+    requestId: receipt.requestId,
+    queryDigest: receipt.queryDigest,
+    candidateSnapshotRevision: receipt.candidateSnapshotRevision,
+    parentOrdinalMapChecksum: receipt.parentOrdinalMapChecksum,
+    parentOrdinalMapRowCount: receipt.parentOrdinalMapRowCount,
+    retrievalPolicyRevision: receipt.retrievalPolicyRevision,
+    selectedCandidates: receipt.selectedCandidates,
+    selectedCount: receipt.selectedCount,
+    identityAuthority: receipt.identityAuthority,
+    canonicalAuthority: receipt.canonicalAuthority,
+    writesPerformed: receipt.writesPerformed,
+  };
+  if (candidateOrdinalMapChecksum(body) !== receipt.selectionChecksum) {
+    throw new Error('SELECTED_CANDIDATE_SELECTION_CHECKSUM_MISMATCH');
+  }
+  const seenOrdinals = new Set<number>();
+  const seenChunkIds = new Set<string>();
+  let previousOrdinal = -1;
+  for (const selected of receipt.selectedCandidates) {
+    if (seenOrdinals.has(selected.candidateOrdinal) || seenChunkIds.has(selected.chunkId)) {
+      throw new Error('SELECTED_CANDIDATE_SET_DUPLICATE_IDENTITY');
+    }
+    if (selected.candidateOrdinal <= previousOrdinal) {
+      throw new Error('SELECTED_CANDIDATE_SET_ORDER_INVALID');
+    }
+    seenOrdinals.add(selected.candidateOrdinal);
+    seenChunkIds.add(selected.chunkId);
+    previousOrdinal = selected.candidateOrdinal;
+    const parent = ordinalMap.candidates[selected.candidateOrdinal];
+    if (
+      !parent ||
+      parent.chunkId !== selected.chunkId ||
+      parent.pageId !== selected.pageId ||
+      parent.sourceRevision !== selected.sourceRevision ||
+      parent.chunkEvidenceRevision !== selected.chunkEvidenceRevision ||
+      parent.chunkChecksum !== selected.chunkChecksum
+    ) {
+      throw new Error(`SELECTED_CANDIDATE_PARENT_IDENTITY_MISMATCH:${selected.candidateOrdinal}`);
+    }
+  }
+}
+
+/**
+ * Corpus-aware SearchRuntime selection over `OrdinalUniverseMapV1`: keeps
+ * `PACKET_CANDIDATE` (CODEBASE) and `EXTERNAL_DOC_CHUNK` strictly separated so
+ * document chunks never get coerced into `packetKey` / `workspaceRevision`.
+ */
+export function buildSearchRuntimeUniverseSelectedCandidateSetV1(
+  input:
+    | {
+        universeMap: Extract<OrdinalUniverseMapV1, { universeKind: 'PACKET_CANDIDATE' }>;
+        requestId: string;
+        queryDigest: string;
+        retrievalPolicyRevision: string;
+        selectedCandidates: readonly z.input<typeof selectedCandidateInputV1Schema>[];
+      }
+    | {
+        universeMap: Extract<OrdinalUniverseMapV1, { universeKind: 'EXTERNAL_DOC_CHUNK' }>;
+        requestId: string;
+        queryDigest: string;
+        retrievalPolicyRevision: string;
+        selectedCandidates: readonly z.input<typeof externalDocSelectedCandidateInputV1Schema>[];
+      }
+    | {
+        universeMap: Extract<OrdinalUniverseMapV1, { universeKind: 'OPENSPEC_TASKCARD' }>;
+        requestId: string;
+        queryDigest: string;
+        retrievalPolicyRevision: string;
+        selectedCandidates: readonly z.input<typeof openSpecTaskSelectedCandidateInputV1Schema>[];
+      },
+): SearchRuntimeUniverseSelectedCandidateSetV1 {
+  const universeMap = ordinalUniverseMapV1Schema.parse(input.universeMap);
+  if (universeMap.universeKind === 'PACKET_CANDIDATE') {
+    const selection = buildSearchRuntimeSelectedCandidateSetV1({
+      ordinalMap: universeMap.ordinalMap,
+      requestId: input.requestId,
+      queryDigest: input.queryDigest,
+      retrievalPolicyRevision: input.retrievalPolicyRevision,
+      selectedCandidates: input.selectedCandidates as readonly z.input<typeof selectedCandidateInputV1Schema>[],
+    });
+    return { universeKind: 'PACKET_CANDIDATE', selection };
+  }
+  if (universeMap.universeKind === 'EXTERNAL_DOC_CHUNK') {
+    const selection = buildExternalDocSelectedCandidateSetV1({
+      ordinalMap: universeMap.ordinalMap,
+      requestId: input.requestId,
+      queryDigest: input.queryDigest,
+      retrievalPolicyRevision: input.retrievalPolicyRevision,
+      selectedCandidates: input.selectedCandidates as readonly z.input<typeof externalDocSelectedCandidateInputV1Schema>[],
+    });
+    return { universeKind: 'EXTERNAL_DOC_CHUNK', selection };
+  }
+  const selection = buildOpenSpecTaskSelectedCandidateSetV1({
+    ordinalMap: universeMap.ordinalMap,
+    requestId: input.requestId,
+    queryDigest: input.queryDigest,
+    retrievalPolicyRevision: input.retrievalPolicyRevision,
+    selectedCandidates: input.selectedCandidates as readonly z.input<typeof openSpecTaskSelectedCandidateInputV1Schema>[],
+  });
+  return { universeKind: 'OPENSPEC_TASKCARD', selection };
+}
+
+export function verifySearchRuntimeUniverseSelectedCandidateSetV1(
+  universeSelection: z.input<typeof searchRuntimeUniverseSelectedCandidateSetV1Schema>,
+  universeMapInput: z.input<typeof ordinalUniverseMapV1Schema>,
+): void {
+  const parsedSelection = searchRuntimeUniverseSelectedCandidateSetV1Schema.parse(universeSelection);
+  const parsedMap = ordinalUniverseMapV1Schema.parse(universeMapInput);
+  if (parsedSelection.universeKind !== parsedMap.universeKind) {
+    throw new Error('SELECTED_CANDIDATE_UNIVERSE_MISMATCH');
+  }
+  if (parsedSelection.universeKind === 'PACKET_CANDIDATE' && parsedMap.universeKind === 'PACKET_CANDIDATE') {
+    verifySearchRuntimeSelectedCandidateSetV1(parsedSelection.selection, parsedMap.ordinalMap);
+    return;
+  }
+  if (parsedSelection.universeKind === 'EXTERNAL_DOC_CHUNK' && parsedMap.universeKind === 'EXTERNAL_DOC_CHUNK') {
+    verifyExternalDocSelectedCandidateSetV1(parsedSelection.selection, parsedMap.ordinalMap);
+    return;
+  }
+  if (parsedSelection.universeKind === 'OPENSPEC_TASKCARD' && parsedMap.universeKind === 'OPENSPEC_TASKCARD') {
+    verifyOpenSpecTaskSelectedCandidateSetV1(parsedSelection.selection, parsedMap.ordinalMap);
+    return;
+  }
+}
+
+export const crossCorpusFusedCandidateV1Schema = z.object({
+  universeKind: z.enum(['PACKET_CANDIDATE', 'EXTERNAL_DOC_CHUNK', 'OPENSPEC_TASKCARD']),
+  universeKey: z.string().min(1),
+  canonicalId: z.string().min(1),
+  candidateOrdinal: z.number().int().nonnegative(),
+  rrfScore: z.number().finite().positive(),
+  rawScore: z.number().finite(),
+  laneCount: z.number().int().positive(),
+  evidenceRefs: z.array(z.string().min(1)),
+}).strict();
+export type CrossCorpusFusedCandidateV1 = z.infer<typeof crossCorpusFusedCandidateV1Schema>;
+
+export const crossCorpusFusionResultV1Schema = z.object({
+  schema: z.literal('atlas.cross-corpus-rrf-fusion.v1'),
+  requestId: z.string().min(1),
+  rrfK: z.number().int().positive(),
+  fused: z.array(crossCorpusFusedCandidateV1Schema),
+  fusionChecksum: sha256,
+  identityAuthority: z.literal(false),
+  canonicalAuthority: z.literal(false),
+  writesPerformed: z.literal(false),
+}).strict();
+export type CrossCorpusFusionResultV1 = z.infer<typeof crossCorpusFusionResultV1Schema>;
+
+/**
+ * Single cross-corpus RRF fusion over verified `OrdinalUniverseMapV1` selections
+ * (`PACKET_CANDIDATE`, `EXTERNAL_DOC_CHUNK`, `OPENSPEC_TASKCARD`), keying each
+ * candidate by `${universeKind}:${identity}` so external-doc chunks and OpenSpec
+ * tasks are never coerced into `packetKey`.
+ */
+export function fuseCrossCorpusUniverseSelectionsV1(input: {
+  requestId: string;
+  lanes: readonly SearchRuntimeUniverseSelectedCandidateSetV1[];
+  rrfK?: number;
+}): CrossCorpusFusionResultV1 {
+  const rrfK = input.rrfK ?? 60;
+  if (!Number.isInteger(rrfK) || rrfK <= 0) throw new Error('CROSS_CORPUS_RRF_K_INVALID');
+  if (!input.lanes.length) throw new Error('CROSS_CORPUS_LANES_EMPTY');
+
+  const acc = new Map<
+    string,
+    {
+      universeKind: 'PACKET_CANDIDATE' | 'EXTERNAL_DOC_CHUNK' | 'OPENSPEC_TASKCARD';
+      universeKey: string;
+      canonicalId: string;
+      candidateOrdinal: number;
+      rrfScore: number;
+      rawScore: number;
+      laneCount: number;
+      evidenceRefs: Set<string>;
+    }
+  >();
+
+  for (const lane of input.lanes) {
+    const parsed = searchRuntimeUniverseSelectedCandidateSetV1Schema.parse(lane);
+    const ranked = [...parsed.selection.selectedCandidates].sort((a, b) =>
+      b.score !== a.score ? b.score - a.score : a.candidateOrdinal - b.candidateOrdinal,
+    );
+    ranked.forEach((cand, idx) => {
+      const rank = idx + 1;
+      const canonicalId =
+        parsed.universeKind === 'PACKET_CANDIDATE'
+          ? (cand as z.infer<typeof selectedCandidateInputV1Schema>).packetKey
+          : parsed.universeKind === 'EXTERNAL_DOC_CHUNK'
+            ? (cand as z.infer<typeof externalDocSelectedCandidateInputV1Schema>).chunkId
+            : (cand as z.infer<typeof openSpecTaskSelectedCandidateInputV1Schema>).taskStableKey;
+      const universeKey = `${parsed.universeKind}:${canonicalId}`;
+      const existing = acc.get(universeKey);
+      const contrib = 1 / (rrfK + rank);
+      if (existing) {
+        existing.rrfScore += contrib;
+        existing.rawScore = Math.max(existing.rawScore, cand.score);
+        existing.laneCount += 1;
+        for (const ref of cand.evidenceRefs) existing.evidenceRefs.add(ref);
+      } else {
+        acc.set(universeKey, {
+          universeKind: parsed.universeKind,
+          universeKey,
+          canonicalId,
+          candidateOrdinal: cand.candidateOrdinal,
+          rrfScore: contrib,
+          rawScore: cand.score,
+          laneCount: 1,
+          evidenceRefs: new Set(cand.evidenceRefs),
+        });
+      }
+    });
+  }
+
+  const fused = [...acc.values()]
+    .map((row) => ({
+      universeKind: row.universeKind,
+      universeKey: row.universeKey,
+      canonicalId: row.canonicalId,
+      candidateOrdinal: row.candidateOrdinal,
+      rrfScore: row.rrfScore,
+      rawScore: row.rawScore,
+      laneCount: row.laneCount,
+      evidenceRefs: [...row.evidenceRefs].sort(compareUtf8),
+    }))
+    .sort((a, b) =>
+      b.rrfScore !== a.rrfScore ? b.rrfScore - a.rrfScore : compareUtf8(a.universeKey, b.universeKey),
+    );
+
+  const body = {
+    schema: 'atlas.cross-corpus-rrf-fusion.v1' as const,
+    requestId: input.requestId,
+    rrfK,
+    fused,
+    identityAuthority: false as const,
+    canonicalAuthority: false as const,
+    writesPerformed: false as const,
+  };
+  return crossCorpusFusionResultV1Schema.parse({
+    ...body,
+    fusionChecksum: candidateOrdinalMapChecksum(body),
+  });
 }

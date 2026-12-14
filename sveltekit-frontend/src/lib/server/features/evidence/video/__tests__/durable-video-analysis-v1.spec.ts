@@ -515,6 +515,53 @@ describe('durable video analysis worker stage', () => {
 		expect(result).toMatchObject({ chunkCount: 3, persistedCount: 3, readback: { vectorCount: 3 }, analysis: { embeddingStatus: 'COMPLETED', embeddedVectorCount: 3 } });
 	});
 
+	it('binds a synthetic screenshot and transcript to one source revision with independently checkable bytes', async () => {
+		const sourceBytes = Buffer.from('parent-atlas-synthetic-video-fixture-v1');
+		const screenshotSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="white"/><text x="12" y="28" font-size="16">SYNTHETIC FRAME 1.250s</text><text x="12" y="55" font-size="12">NO REAL EVIDENCE</text></svg>');
+		const screenshotBytes = await sharp(screenshotSvg).jpeg({ quality: 90 }).toBuffer();
+		const expectedFrameSha256 = createHash('sha256').update(screenshotBytes).digest('hex');
+		const transcriptText = 'Synthetic test transcript: the blue marker is visible.';
+
+		mocks.probe.mockResolvedValueOnce({
+			hasVideoStream: true, hasAudioStream: true, videoCodec: 'h264', width: 320, height: 180,
+			durationSeconds: 2, durationFilmcraftTicks: 508032000000n,
+			streams: [{ codecType: 'audio', timeBase: '1/48000' }], audioStartTimeSeconds: 0,
+		});
+		mocks.extractFrames.mockResolvedValueOnce([{ timestampMs: 1250, buffer: screenshotBytes }]);
+		mocks.transcribe.mockResolvedValueOnce({
+			text: transcriptText,
+			language: 'en',
+			chunks: [{ startMs: 1000, endMs: 1500, text: transcriptText, language: 'en', confidence: 1, model: 'synthetic-transcript-v1' }],
+		});
+
+		const result = await processCanonicalVideoAnalysisV1({
+			evidenceId: EVIDENCE_ID, caseId: CASE_ID, analysisJobId: JOB_ID, uploadedBy: 7,
+			sourceRevision: sourceRevision(sourceBytes), fileName: 'synthetic-fixture.mp4', bytes: sourceBytes,
+		}, dependencies({ modelDir: null, audioEmbeddingsEnabled: false }));
+
+		const persisted = mocks.persist.mock.calls[0]?.[0] as {
+			sourceRevision: string;
+			frames: Array<{ timestampMs: number; sourceRevision: string; artifact: { sha256: string; byteLength: number; contentType: string }; ocr?: { status: string; text: string } }>;
+			transcript: { text: string; chunks: Array<{ startMs: number; endMs: number; text: string; model: string }> } | null;
+		};
+		expect(persisted.sourceRevision).toBe(sourceRevision(sourceBytes));
+		expect(persisted.frames).toHaveLength(1);
+		expect(persisted.frames[0]).toMatchObject({
+			timestampMs: 1250,
+			sourceRevision: sourceRevision(sourceBytes),
+			artifact: { sha256: `sha256:${expectedFrameSha256}`, byteLength: screenshotBytes.byteLength, contentType: 'image/jpeg' },
+		});
+		expect(await sharp(screenshotBytes).metadata()).toMatchObject({ width: 320, height: 180, format: 'jpeg' });
+		expect(persisted.transcript).toMatchObject({
+			text: transcriptText,
+			chunks: [{ startMs: 1000, endMs: 1500, text: transcriptText, model: 'synthetic-transcript-v1' }],
+		});
+		expect(result).toMatchObject({
+			readback: { frameFindingCount: 1, transcriptRowCount: 1, transcriptSegmentCount: 1 },
+			analysis: { transcriptionStatus: 'COMPLETED', transcriptSegmentCount: 1 },
+		});
+	});
+
 	it('keeps audio-embedding runtime failure visible without discarding other video results', async () => {
 		const bytes = Buffer.from('fixture-video-audio-embedding-unavailable');
 		mocks.probe.mockResolvedValueOnce({

@@ -2,7 +2,7 @@
 // each keyed in a Map. Never writes to Postgres, Valkey, Qdrant or Neo4j. Receipts go to .tmp/atlas/ (gitignored).
 // Fail-closed: any stage that throws is recorded as FAILED in that file's receipt and the process exits 1.
 // Usage:
-//   node scripts/atlas/ast-chunk-keyed-map-v1.mjs <file> [<file> ...] [--chunk-spans=<json>] [--sidecar=http://127.0.0.1:8095] [--source-root=<repo-or-snapshot>] [--source-revision=<sha256>]
+//   node scripts/atlas/ast-chunk-keyed-map-v1.mjs <file> [<file> ...] [--chunk-spans=<json>] [--sidecar=http://127.0.0.1:8095] [--source-root=<repo-or-snapshot>] [--source-revision=<sha256>] [--workspace-revision=<sha256>] [--source-ref=<ref>]
 // --chunk-spans applies only when exactly one file is given (spans belong to one source).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,6 +45,14 @@ if (!RE.loopbackUrl.test(sidecar)) fail(`sidecar must be loopback http://127.0.0
 const chunkSpansPath = opt('chunk-spans', null);
 const sourceRootInput = opt('source-root', repoRoot);
 const expectedSourceRevision = opt('source-revision', null);
+const explicitWorkspaceRevision = opt('workspace-revision', null);
+if (explicitWorkspaceRevision !== null && !RE.revision.test(explicitWorkspaceRevision)) {
+  fail(`invalid --workspace-revision: ${explicitWorkspaceRevision}`);
+}
+const explicitSourceRef = opt('source-ref', null);
+if (explicitSourceRef !== null && (explicitSourceRef.trim().length === 0 || /[\r\n]/.test(explicitSourceRef))) {
+  fail(`invalid --source-ref: ${explicitSourceRef}`);
+}
 let sourceRoot;
 try { sourceRoot = fs.realpathSync(path.resolve(sourceRootInput)); }
 catch { fail('source root is unavailable'); }
@@ -419,8 +427,16 @@ async function analyzeFile(rel, chunkSpansFile) {
     canonicalAuthority: false,
     writesPerformed: false,
     source: {
-      path: rel, sourceRef: null, sourceRevision, workspaceRevision: null, disk_sha256: sourceRevision,
-      disk_bytes: source.length, language, identityStatus: 'SOURCE_BYTES_HASHED_WORKSPACE_BINDING_UNRESOLVED',
+      path: rel,
+      sourceRef: explicitSourceRef,
+      sourceRevision,
+      workspaceRevision: explicitWorkspaceRevision,
+      disk_sha256: sourceRevision,
+      disk_bytes: source.length,
+      language,
+      identityStatus: (explicitWorkspaceRevision && explicitSourceRef)
+        ? 'SOURCE_AND_WORKSPACE_BOUND_DIAGNOSTIC'
+        : 'SOURCE_BYTES_HASHED_WORKSPACE_BINDING_UNRESOLVED',
     },
     sidecar: ast ? { url: sidecar, engine: ast.engine, engine_version: ast.engine_version, syntax_status: ast.syntax_status ?? null, error_tag: ast.error_tag ?? null, transportAttempts: astTransportAttempts } : null,
     stages,

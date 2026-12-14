@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
+import { createSearchRuntime } from '../../retrieval/search-runtime.js';
+import {
+  candidateOrdinalMapChecksum,
+  materializeCandidateOrdinalMap,
+  materializeOpenSpecTaskOrdinalMapV1,
+  ordinalUniverseMapV1Schema,
+} from '../features/canonical-candidate-v1.js';
 import { candidateFeatureSnapshotChecksum, materializeCandidateFeatureSnapshot } from '../features/candidate-feature-snapshot-v1.js';
+import { buildAceContextManifestAdmissionV1 } from '../context/ace-context-manifest-admission-v1.js';
+import {
+  buildExternalDocContextManifestV1,
+  buildExternalDocLexicalOrdinalMapV1,
+} from '../docs/external-doc-context-manifest-v1.js';
 import {
   buildSearchRuntimeSelectedCandidateSetV1,
   buildSearchRuntimeSelectedFeatureRowsV1,
+  buildSearchRuntimeUniverseSelectedCandidateSetV1,
+  fuseCrossCorpusUniverseSelectionsV1,
   verifySearchRuntimeSelectedCandidateSetV1,
   verifySearchRuntimeSelectedFeatureRowsV1,
+  verifySearchRuntimeUniverseSelectedCandidateSetV1,
 } from './search-runtime-selected-candidate-set-v1.js';
 
 const WORKSPACE = `sha256:${'e'.repeat(64)}`;
@@ -211,5 +225,292 @@ describe('SearchRuntimeSelectedCandidateSetV1', () => {
     expect(() => buildSearchRuntimeSelectedFeatureRowsV1({
       selection, ordinalMap: changedMap, featureSnapshot,
     })).toThrow('SELECTED_CANDIDATE_PARENT_MAP_BINDING_MISMATCH');
+  });
+
+  it('supports corpus-aware OrdinalUniverseMapV1 selection for PACKET_CANDIDATE and EXTERNAL_DOC_CHUNK without packetKey coercion', () => {
+    const packetUniverse = ordinalUniverseMapV1Schema.parse({
+      universeKind: 'PACKET_CANDIDATE',
+      ordinalMap,
+    });
+    if (packetUniverse.universeKind !== 'PACKET_CANDIDATE') throw new Error('expected PACKET_CANDIDATE');
+    const packetSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: packetUniverse,
+      requestId: 'request:universe-packet',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'search-policy:r1',
+      selectedCandidates: [selectedB],
+    });
+    expect(packetSelection.universeKind).toBe('PACKET_CANDIDATE');
+    expect(() => verifySearchRuntimeUniverseSelectedCandidateSetV1(packetSelection, packetUniverse)).not.toThrow();
+
+    const docRowIdentity = {
+      schema: 'atlas.external-doc-verified-citation.v1' as const,
+      chunkId: 'doc-chunk:1',
+      pageId: 'doc-page:1',
+      documentChunkOrdinal: 0,
+      url: 'https://svelte.dev/docs/kit/routing',
+      provider: 'svelte',
+      product: 'sveltekit',
+      productVersion: '2',
+      sourceRevision: SOURCE_A,
+      chunkEvidenceRevision: SOURCE_B,
+      startByte: 0,
+      endByte: 128,
+      chunkChecksum: 'c'.repeat(64),
+      sourceAuthority: 'OFFICIAL' as const,
+      canonicalAuthority: false as const,
+    };
+    const docOrdinalMapChecksum = candidateOrdinalMapChecksum([docRowIdentity]);
+    const docUniverse = ordinalUniverseMapV1Schema.parse({
+      universeKind: 'EXTERNAL_DOC_CHUNK',
+      ordinalMap: {
+        schema: 'atlas.external-doc-lexical-ordinal-map.v1',
+        universeKind: 'EXTERNAL_DOC_CHUNK',
+        candidateSnapshotRevision: `sha256:${'f'.repeat(64)}`,
+        queryChecksum: `sha256:${'1'.repeat(64)}`,
+        rankingOwner: 'POSTGRES_FTS_ORDER_ONLY',
+        candidates: [{ ...docRowIdentity, candidateOrdinal: 0, retrievalRank: 1 }],
+        rowCount: 1,
+        ordinalMapChecksum: docOrdinalMapChecksum,
+        identityAuthority: false,
+        canonicalAuthority: false,
+      },
+    });
+    if (docUniverse.universeKind !== 'EXTERNAL_DOC_CHUNK') throw new Error('expected EXTERNAL_DOC_CHUNK');
+
+    const docSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: docUniverse,
+      requestId: 'request:universe-doc',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'search-policy:r1',
+      selectedCandidates: [{
+        candidateOrdinal: 0,
+        universeKind: 'EXTERNAL_DOC_CHUNK',
+        chunkId: 'doc-chunk:1',
+        pageId: 'doc-page:1',
+        sourceRevision: SOURCE_A,
+        chunkEvidenceRevision: SOURCE_B,
+        chunkChecksum: 'c'.repeat(64),
+        score: 0.87,
+        evidenceRefs: ['fts:doc-chunk:1'],
+      }],
+    });
+    expect(docSelection.universeKind).toBe('EXTERNAL_DOC_CHUNK');
+    expect(docSelection.selection.selectedCandidates[0].chunkId).toBe('doc-chunk:1');
+    expect(() => verifySearchRuntimeUniverseSelectedCandidateSetV1(docSelection, docUniverse)).not.toThrow();
+
+    expect(() => buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: docUniverse,
+      requestId: 'request:universe-doc-coerced',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'search-policy:r1',
+      selectedCandidates: [{
+        candidateOrdinal: 0,
+        universeKind: 'EXTERNAL_DOC_CHUNK',
+        chunkId: 'doc-chunk:1',
+        pageId: 'doc-page:1',
+        sourceRevision: SOURCE_A,
+        chunkEvidenceRevision: SOURCE_B,
+        chunkChecksum: 'c'.repeat(64),
+        score: 0.87,
+        evidenceRefs: ['fts:doc-chunk:1'],
+        packetKey: 'packet:coerced',
+      } as never],
+    })).toThrow();
+
+    expect(() => verifySearchRuntimeUniverseSelectedCandidateSetV1(docSelection, packetUniverse))
+      .toThrow('SELECTED_CANDIDATE_UNIVERSE_MISMATCH');
+  });
+
+  it('replays a mixed-corpus lexical-only SearchRuntime + ACE manifest pair without EG2 GPU inference', () => {
+    const queryText = 'sveltekit load function error handling';
+    const packetUniverse = ordinalUniverseMapV1Schema.parse({
+      universeKind: 'PACKET_CANDIDATE',
+      ordinalMap,
+    });
+    if (packetUniverse.universeKind !== 'PACKET_CANDIDATE') throw new Error('expected PACKET_CANDIDATE');
+    const codeSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: packetUniverse,
+      requestId: 'request:mixed-lexical-code',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'lexical-only-policy:v1',
+      selectedCandidates: [selectedB],
+    });
+    const codeAce = buildAceContextManifestAdmissionV1({
+      snapshot: featureSnapshot,
+      requestId: 'request:mixed-lexical-code',
+      selectedOrdinals: codeSelection.selection.selectedCandidates.map((c) => c.candidateOrdinal),
+      tokenBudget: 2048,
+      retrievalPolicyRevision: 'lexical-only-policy:v1',
+      acePlaybookRevision: 'ace-playbook:v1',
+      representationRevision: null,
+      graphRevision: null,
+    });
+    expect(codeAce.manifest.v1.selectedNodeKeys).toEqual(['packet:b']);
+    expect(codeAce.manifest.identityInput.evidenceRevisions.representationRevision).toBeNull();
+
+    const readback = {
+      schema: 'atlas.external-doc-citation-readback.v1' as const,
+      status: 'VERIFIED' as const,
+      blockers: [] as [],
+      citations: [
+        {
+          schema: 'atlas.external-doc-verified-citation.v1' as const,
+          chunkId: 'doc-chunk:svelte-load-1',
+          pageId: 'doc-page:svelte-load',
+          documentChunkOrdinal: 0,
+          url: 'https://svelte.dev/docs/kit/load',
+          provider: 'svelte',
+          product: 'sveltekit',
+          productVersion: '2',
+          sourceRevision: SOURCE_A,
+          chunkEvidenceRevision: SOURCE_B,
+          startByte: 0,
+          endByte: 64,
+          chunkChecksum: 'c'.repeat(64),
+          sourceAuthority: 'OFFICIAL' as const,
+          canonicalAuthority: false as const,
+          verifiedText: 'export async function load() { return {}; }',
+        },
+      ],
+    };
+    const docLexicalMap = buildExternalDocLexicalOrdinalMapV1({ readback, query: queryText });
+    if (!docLexicalMap) throw new Error('expected external-doc lexical ordinal map');
+    const docUniverse = ordinalUniverseMapV1Schema.parse({
+      universeKind: 'EXTERNAL_DOC_CHUNK',
+      ordinalMap: docLexicalMap,
+    });
+    if (docUniverse.universeKind !== 'EXTERNAL_DOC_CHUNK') throw new Error('expected EXTERNAL_DOC_CHUNK');
+    const docSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: docUniverse,
+      requestId: 'request:mixed-lexical-doc',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'lexical-only-policy:v1',
+      selectedCandidates: [
+        {
+          candidateOrdinal: 0,
+          universeKind: 'EXTERNAL_DOC_CHUNK',
+          chunkId: 'doc-chunk:svelte-load-1',
+          pageId: 'doc-page:svelte-load',
+          sourceRevision: SOURCE_A,
+          chunkEvidenceRevision: SOURCE_B,
+          chunkChecksum: 'c'.repeat(64),
+          score: 0.78,
+          evidenceRefs: ['pg_fts:doc-chunk:svelte-load-1'],
+        },
+      ],
+    });
+    const docAce = buildExternalDocContextManifestV1({
+      requestId: 'request:mixed-lexical-doc',
+      query: queryText,
+      tokenBudget: 2048,
+      readback,
+      candidateOrdinalMap: docLexicalMap,
+    });
+    if (!docAce) throw new Error('expected external-doc ContextManifestV2');
+    expect(docAce.v1.selectedNodeKeys).toEqual(['doc-chunk:svelte-load-1']);
+    expect(docAce.identityInput.evidenceRevisions.representationRevision).toBeNull();
+    expect(docSelection.selection.selectedCandidates[0]).not.toHaveProperty('packetKey');
+  });
+
+  it('supports OPENSPEC_TASKCARD in OrdinalUniverseMapV1 selection without packetKey or chunkId coercion', async () => {
+    const taskPath = 'openspec/changes/parent-atlas-governed-compute-fabric/tasks.md';
+    const taskOrdinalMap = materializeOpenSpecTaskOrdinalMapV1({
+      taskCards: [
+        {
+          stableKey: 'governed-compute:4.9',
+          taskRevision: SOURCE_A,
+          sourcePath: taskPath,
+          sourceLine: 232,
+          retrievalState: 'CURRENT',
+        },
+      ],
+      taskFileHashes: { [taskPath]: SOURCE_B },
+      workspaceRevision: WORKSPACE,
+      sourcePopulationChecksum: `sha256:${'e'.repeat(64)}`,
+      producerRevision: 'openspec-ordinal-owner:v1',
+    });
+    const taskUniverse = ordinalUniverseMapV1Schema.parse({
+      universeKind: 'OPENSPEC_TASKCARD',
+      ordinalMap: taskOrdinalMap,
+    });
+    if (taskUniverse.universeKind !== 'OPENSPEC_TASKCARD') throw new Error('expected OPENSPEC_TASKCARD');
+    const row0 = taskOrdinalMap.candidates[0];
+
+    const taskSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: taskUniverse,
+      requestId: 'request:universe-openspec',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'search-policy:r1',
+      selectedCandidates: [
+        {
+          candidateOrdinal: 0,
+          universeKind: 'OPENSPEC_TASKCARD',
+          taskStableKey: row0.taskStableKey,
+          taskRevision: row0.taskRevision,
+          sourcePath: row0.sourcePath,
+          sourceFileRevision: row0.sourceFileRevision,
+          workspaceRevision: row0.workspaceRevision,
+          taskCardChecksum: row0.taskCardChecksum,
+          score: 0.94,
+          evidenceRefs: ['openspec:governed-compute:4.9'],
+        },
+      ],
+    });
+    expect(taskSelection.universeKind).toBe('OPENSPEC_TASKCARD');
+    expect(taskSelection.selection.selectedCandidates[0].taskStableKey).toBe('governed-compute:4.9');
+    expect(() => verifySearchRuntimeUniverseSelectedCandidateSetV1(taskSelection, taskUniverse)).not.toThrow();
+
+    expect(() =>
+      buildSearchRuntimeUniverseSelectedCandidateSetV1({
+        universeMap: taskUniverse,
+        requestId: 'request:universe-openspec-coerced',
+        queryDigest: QUERY,
+        retrievalPolicyRevision: 'search-policy:r1',
+        selectedCandidates: [
+          {
+            candidateOrdinal: 0,
+            universeKind: 'OPENSPEC_TASKCARD',
+            taskStableKey: row0.taskStableKey,
+            taskRevision: row0.taskRevision,
+            sourcePath: row0.sourcePath,
+            sourceFileRevision: row0.sourceFileRevision,
+            workspaceRevision: row0.workspaceRevision,
+            taskCardChecksum: row0.taskCardChecksum,
+            score: 0.94,
+            evidenceRefs: ['openspec:governed-compute:4.9'],
+            packetKey: 'packet:coerced',
+          } as never,
+        ],
+      }),
+    ).toThrow();
+
+    // Cross-corpus RRF fusion across PACKET_CANDIDATE + OPENSPEC_TASKCARD without key coercion
+    const packetUniverse = ordinalUniverseMapV1Schema.parse({ universeKind: 'PACKET_CANDIDATE', ordinalMap });
+    if (packetUniverse.universeKind !== 'PACKET_CANDIDATE') throw new Error('expected PACKET_CANDIDATE');
+    const packetSel = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: packetUniverse,
+      requestId: 'request:fuse-packet',
+      queryDigest: QUERY,
+      retrievalPolicyRevision: 'search-policy:r1',
+      selectedCandidates: [selectedB],
+    });
+    const fused = fuseCrossCorpusUniverseSelectionsV1({
+      requestId: 'request:cross-corpus-rrf',
+      lanes: [packetSel, taskSelection],
+    });
+    expect(fused.fused).toHaveLength(2);
+    expect(fused.fused.map((r) => r.universeKey).sort()).toEqual([
+      'OPENSPEC_TASKCARD:governed-compute:4.9',
+      'PACKET_CANDIDATE:packet:b',
+    ]);
+    expect(fused.canonicalAuthority).toBe(false);
+    expect(fused.writesPerformed).toBe(false);
+
+    const runtimeFused = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
+      requestId: 'request:search-runtime-method-rrf',
+      lanes: [packetSel, taskSelection],
+    });
+    expect(runtimeFused.fused.map((r) => r.universeKey)).toEqual(fused.fused.map((r) => r.universeKey));
   });
 });

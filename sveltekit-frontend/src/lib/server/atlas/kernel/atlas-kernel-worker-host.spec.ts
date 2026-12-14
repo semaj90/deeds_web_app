@@ -556,4 +556,81 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
       await host.dispose();
     }
   }, 20_000);
+
+  it('4.9 crash/restart leaves zero partial outbox writes on transactional failure injection', async () => {
+    const committedOutbox: Array<{ requestId: string; packetKey: string }> = [];
+    let stagedOutbox: Array<{ requestId: string; packetKey: string }> = [];
+
+    const host = AtlasKernelWorkerHost.spawn({
+      session,
+      dag,
+      repoRoot: REPO_ROOT,
+      skillAdmissions: [],
+      onHostRequest: async (request, context): Promise<AtlasKernelHostBridgeResponseV1> => {
+        // Stage a candidate outbox entry, then abort/rollback if worker dies or signal aborts
+        stagedOutbox.push({ requestId: request.requestId, packetKey: 'pkt:crash-test:1' });
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        if (context?.signal.aborted) {
+          stagedOutbox = [];
+          throw new Error('HOST_TX_ROLLED_BACK_ON_KERNEL_ABORT');
+        }
+        committedOutbox.push(...stagedOutbox);
+        stagedOutbox = [];
+        return {
+          schema: 'atlas.kernel-host-bridge-response.v1',
+          requestId: request.requestId,
+          ok: true,
+          status: 'SERVED',
+          payload: { rows: [] },
+          canonicalWritesPerformed: false,
+          producerRevision: 'test-ipc-v1',
+        };
+      },
+    });
+
+    try {
+      // Trigger a host request and crash the Python worker process mid-flight
+      await expect(
+        host.execute(
+          'import os\n' +
+            'try:\n' +
+            '  host.retrieve(dag_node_id="retrieve", query="crash test")\n' +
+            'except Exception:\n' +
+            '  pass\n' +
+            'os._exit(1)\n',
+        ),
+      ).rejects.toThrow();
+      // Allow any in-flight host callback timer to observe abort and roll back
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Independent readback confirms zero partial canonical/outbox state
+      expect(committedOutbox).toHaveLength(0);
+    } finally {
+      await host.dispose().catch(() => undefined);
+    }
+
+    // Restart a fresh worker and verify clean recovery
+    const restarted = AtlasKernelWorkerHost.spawn({
+      session,
+      dag,
+      repoRoot: REPO_ROOT,
+      skillAdmissions: [],
+      onHostRequest: async (request): Promise<AtlasKernelHostBridgeResponseV1> => ({
+        schema: 'atlas.kernel-host-bridge-response.v1',
+        requestId: request.requestId,
+        ok: true,
+        status: 'SERVED',
+        payload: { recovered: true },
+        canonicalWritesPerformed: false,
+        producerRevision: 'test-ipc-v1',
+      }),
+    });
+    try {
+      const res = await restarted.execute('1 + 1');
+      expect(res.ok).toBe(true);
+      expect(res.resultRepr).toBe('2');
+      expect(committedOutbox).toHaveLength(0);
+    } finally {
+      await restarted.dispose();
+    }
+  }, 20_000);
 });

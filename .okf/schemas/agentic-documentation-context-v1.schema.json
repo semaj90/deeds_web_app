@@ -14,6 +14,7 @@
     "chunking",
     "indexing",
     "analysis_lanes",
+    "code_retrieval_alignment",
     "language_implementation_alignment",
     "dspy",
     "ace",
@@ -179,6 +180,63 @@
       },
       "additionalProperties": false
     },
+    "code_retrieval_alignment": {
+      "type": "object",
+      "required": [
+        "canonical_source_of_vectors",
+        "ast_cst_and_feature_tags",
+        "retrieval_fanout",
+        "documentation_acquisition",
+        "agent_harness",
+        "current_status"
+      ],
+      "properties": {
+        "canonical_source_of_vectors": { "type": "object", "minProperties": 1 },
+        "ast_cst_and_feature_tags": { "type": "object", "minProperties": 1 },
+        "retrieval_fanout": { "type": "object", "minProperties": 1 },
+        "documentation_acquisition": {
+          "type": "object",
+          "required": [
+            "discovery_and_capture",
+            "structured_output_validation",
+            "retain_raw_bytes_url_timestamp_and_sha256",
+            "verify_extracted_spans_against_captured_bytes",
+            "crawler_output_creates_symbols_or_ontology_facts",
+            "external_document_embeddings_mix_with_eg2_code_embeddings",
+            "code_symbol_identity_source",
+            "code_symbol_extraction_order",
+            "external_document_api_names_are_code_symbols",
+            "external_document_chunks_join_code_symbol_registry",
+            "raw_crawl_html_and_normalized_markdown_checksums_are_distinct",
+            "extracted_claims_require_exact_document_byte_span_and_source_revision",
+            "Firecrawl_structured_json_is_untrusted_until_local_Pydantic_validation",
+            "crawler_or_deep_agent_can_admit_identity_or_write_datastores"
+          ],
+          "properties": {
+            "discovery_and_capture": { "type": "string", "minLength": 1 },
+            "structured_output_validation": { "type": "string", "minLength": 1 },
+            "retain_raw_bytes_url_timestamp_and_sha256": { "const": true },
+            "verify_extracted_spans_against_captured_bytes": { "const": true },
+            "crawler_output_creates_symbols_or_ontology_facts": { "const": false },
+            "external_document_embeddings_mix_with_eg2_code_embeddings": { "const": false },
+            "code_symbol_identity_source": { "const": "captured_current_workspace_bytes_only" },
+            "code_symbol_extraction_order": {
+              "type": "array",
+              "const": ["Tree_sitter_CST", "AST_grep", "compiler_or_LSP_ts_morph"]
+            },
+            "external_document_api_names_are_code_symbols": { "const": false },
+            "external_document_chunks_join_code_symbol_registry": { "const": false },
+            "raw_crawl_html_and_normalized_markdown_checksums_are_distinct": { "const": true },
+            "extracted_claims_require_exact_document_byte_span_and_source_revision": { "const": true },
+            "Firecrawl_structured_json_is_untrusted_until_local_Pydantic_validation": { "const": true },
+            "crawler_or_deep_agent_can_admit_identity_or_write_datastores": { "const": false }
+          },
+          "additionalProperties": false
+        },
+        "agent_harness": { "type": "object", "minProperties": 1 },
+        "current_status": { "type": "object", "minProperties": 1 }
+      }
+    },
     "language_implementation_alignment": {
       "type": "object",
       "required": ["language", "documentation_source_ids", "documentation_card", "syntax_observations", "extraction", "ontology_binding", "token_feature_binding", "retrieval_fanout"],
@@ -304,6 +362,7 @@
         "preserve_searchruntime_order_for_relevance": { "const": true },
         "clustering_role": { "const": "conflict_grouping_hint_only" },
         "accepted_label_default": { "type": "null" },
+        "cpu_batch_topology_advisory_2026_12_14": { "type": "object", "minProperties": 1 },
         "completion_allowed": { "const": false },
         "training_export_allowed": { "const": false }
       },

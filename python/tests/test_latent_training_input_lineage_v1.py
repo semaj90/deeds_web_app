@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -25,7 +26,10 @@ class TestLatentTrainingInputLineageV1(unittest.TestCase):
                                                   "sha256:" + digest, digest, digest)
         self.assertEqual(metadata["representation_id"], TARGET_EG2_REPRESENTATION_ID)
         self.assertEqual(metadata["training_tensor_dtype"], "float32")
-        self.assertNotIn("input_storage_dtype", metadata)
+        self.assertEqual(metadata["input_storage_column"], "codebase_chunk_eg2_embeddings.embedding_fp32")
+        self.assertEqual(metadata["input_storage_type"], "vector(768)")
+        self.assertEqual(metadata["input_storage_dtype"], "float32")
+        self.assertEqual(metadata["source_precision_status"], "NOT_PROVEN_ORIGINAL_MODEL_OUTPUT_PRECISION")
         with self.assertRaisesRegex(ValueError, "CHECKPOINT_INPUT_DIGEST_INVALID"):
             build_eg2_checkpoint_metadata("architecture-v1", "model-v1", "sha256:" + digest,
                                            "sha256:" + digest, "bad", digest)
@@ -61,6 +65,22 @@ class TestLatentTrainingInputLineageV1(unittest.TestCase):
         self.assertIn(TARGET_EG2_REPRESENTATION_ID, payload.decode())
         self.assertIn(self.model_revisions[0], payload.decode())
         self.assertIn(self.input_sha256s[0], payload.decode())
+        row = json.loads(payload.decode().splitlines()[0])
+        self.assertEqual(row["schema"], "atlas.latent-training-input-row.v2")
+        self.assertEqual(row["inputStorageColumn"], "codebase_chunk_eg2_embeddings.embedding_fp32")
+        self.assertEqual(row["inputStorageType"], "vector(768)")
+        self.assertEqual(row["inputStorageDtype"], "float32")
+        self.assertIsNone(row["sourceModelExecutionDtype"])
+        self.assertEqual(row["sourcePrecisionStatus"], "NOT_RECORDED")
+        self.assertEqual(row["trainingTensorDtype"], "float32")
+
+    def test_ledger_rejects_half_precision_values_before_float32_cast(self) -> None:
+        with self.assertRaisesRegex(ValueError, "STORAGE_PRECISION_MISMATCH"):
+            self.build(embeddings=self.embeddings.astype(np.float16))
+
+    def test_ledger_rejects_halfvec_storage_claim_even_with_float32_tensor(self) -> None:
+        with self.assertRaisesRegex(ValueError, "PRECISION_CONTRACT_MISMATCH"):
+            self.build(input_storage_type="halfvec(768)")
 
     def test_rejects_legacy_or_other_representation(self) -> None:
         with self.assertRaisesRegex(ValueError, "EG2_REPRESENTATION_MISMATCH"):

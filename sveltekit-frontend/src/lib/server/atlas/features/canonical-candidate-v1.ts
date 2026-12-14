@@ -201,6 +201,69 @@ export type CandidateOrdinalMapV1 = z.infer<typeof candidateOrdinalMapV1Schema>;
 
 const sha256Revision = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 
+/** External documentation has a distinct identity grain: chunk/page/source/evidence, never packetKey. */
+const externalDocCandidateOrdinalRowV1Schema = z.object({
+  schema: z.literal('atlas.external-doc-verified-citation.v1'),
+  chunkId: z.string().min(1),
+  pageId: z.string().min(1),
+  documentChunkOrdinal: z.number().int().nonnegative(),
+  url: z.string().url(),
+  provider: z.string().nullable(),
+  product: z.string().nullable(),
+  productVersion: z.string().nullable(),
+  sourceRevision: sha256Revision,
+  chunkEvidenceRevision: sha256Revision,
+  startByte: z.number().int().nonnegative(),
+  endByte: z.number().int().positive(),
+  chunkChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceAuthority: z.literal('OFFICIAL'),
+  canonicalAuthority: z.literal(false),
+  candidateOrdinal: z.number().int().nonnegative().max(CANDIDATE_ORDINAL_MAX_UINT32),
+  retrievalRank: z.number().int().positive(),
+}).strict().superRefine((row, ctx) => {
+  if (row.endByte <= row.startByte) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endByte'], message: 'EXTERNAL_DOC_BYTE_SPAN_INVALID' });
+  }
+});
+
+const externalDocCandidateOrdinalCommonV1 = {
+  universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+  candidateSnapshotRevision: sha256Revision,
+  candidates: z.array(externalDocCandidateOrdinalRowV1Schema),
+  rowCount: z.number().int().nonnegative(),
+  ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  identityAuthority: z.literal(false),
+  canonicalAuthority: z.literal(false),
+};
+
+export const externalDocCandidateOrdinalMapV1Schema = z.discriminatedUnion('schema', [
+  z.object({
+    schema: z.literal('atlas.external-doc-candidate-ordinal-map.v1'),
+    ...externalDocCandidateOrdinalCommonV1,
+    queryVectorChecksum: sha256Revision,
+    queryRecipeRevision: z.string().nullable(),
+    representationAdmission: z.literal('PARITY_UNPROVEN'),
+    rankingOwner: z.literal('POSTGRES_DENSE_ORDER_ONLY'),
+  }).strict(),
+  z.object({
+    schema: z.literal('atlas.external-doc-lexical-ordinal-map.v1'),
+    ...externalDocCandidateOrdinalCommonV1,
+    queryChecksum: sha256Revision,
+    rankingOwner: z.literal('POSTGRES_FTS_ORDER_ONLY'),
+  }).strict(),
+]).superRefine((map, ctx) => {
+  if (map.rowCount !== map.candidates.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rowCount'], message: 'EXTERNAL_DOC_ORDINAL_ROW_COUNT_MISMATCH' });
+  }
+  map.candidates.forEach((row, index) => {
+    if (row.candidateOrdinal !== index || row.retrievalRank !== index + 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['candidates', index], message: 'EXTERNAL_DOC_ORDINAL_SEQUENCE_INVALID' });
+    }
+  });
+});
+export type ExternalDocCandidateOrdinalMapV1 = Extract<z.infer<typeof externalDocCandidateOrdinalMapV1Schema>, { schema: 'atlas.external-doc-candidate-ordinal-map.v1' }>;
+export type ExternalDocLexicalOrdinalMapV1 = Extract<z.infer<typeof externalDocCandidateOrdinalMapV1Schema>, { schema: 'atlas.external-doc-lexical-ordinal-map.v1' }>;
+
 export const openSpecTaskOrdinalRowV1Schema = z.object({
   candidateOrdinal: z.number().int().nonnegative().max(CANDIDATE_ORDINAL_MAX_UINT32),
   taskStableKey: z.string().min(1),
@@ -233,6 +296,7 @@ export type OpenSpecTaskOrdinalMapV1 = z.infer<typeof openSpecTaskOrdinalMapV1Sc
 export const ordinalUniverseMapV1Schema = z.discriminatedUnion('universeKind', [
   z.object({ universeKind: z.literal('PACKET_CANDIDATE'), ordinalMap: candidateOrdinalMapV1Schema }).strict(),
   z.object({ universeKind: z.literal('OPENSPEC_TASKCARD'), ordinalMap: openSpecTaskOrdinalMapV1Schema }).strict(),
+  z.object({ universeKind: z.literal('EXTERNAL_DOC_CHUNK'), ordinalMap: externalDocCandidateOrdinalMapV1Schema }).strict(),
 ]);
 export type OrdinalUniverseMapV1 = z.infer<typeof ordinalUniverseMapV1Schema>;
 

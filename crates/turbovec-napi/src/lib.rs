@@ -11,6 +11,8 @@ use twox_hash::XxHash64;
 // Pulls existing pure Rust TurboVec crate into the N-API bridge.
 use turbovec::TurboQuantIndex;
 
+pub mod binary_bitset;
+
 // ── Shared types ──────────────────────────────────────────────────────────────
 
 /// Atlas node as read from JSONL — used by packQdrantPayloads.
@@ -488,6 +490,112 @@ pub fn batch_hamming_search_top_k(
         .into_iter()
         .map(|(index, distance)| HammingMatch { index, distance })
         .collect())
+}
+
+#[napi(object)]
+pub struct BitsetOpResult {
+    pub words_le: Uint8Array,
+    pub popcount: u32,
+    pub active_ordinals: Vec<u32>,
+}
+
+/// Revision-bound dense u64 bitset operation (`AND`, `OR`, `XOR`) over LE bytes.
+#[napi]
+pub fn bitset_op_le(
+    op: String,
+    corpus_revision: String,
+    ordinal_dict_revision: String,
+    universe_size: u32,
+    words_a_le: Uint8Array,
+    words_b_le: Uint8Array,
+) -> Result<BitsetOpResult> {
+    let a = binary_bitset::RevisionBoundBitset::from_le_bytes(
+        corpus_revision.clone(),
+        ordinal_dict_revision.clone(),
+        universe_size as usize,
+        &words_a_le,
+    )
+    .map_err(Error::from_reason)?;
+    let b = binary_bitset::RevisionBoundBitset::from_le_bytes(
+        corpus_revision,
+        ordinal_dict_revision,
+        universe_size as usize,
+        &words_b_le,
+    )
+    .map_err(Error::from_reason)?;
+    let res = match op.as_str() {
+        "AND" => a.bit_and(&b),
+        "OR" => a.bit_or(&b),
+        "XOR" => a.bit_xor(&b),
+        _ => return Err(Error::from_reason("BITSET_UNSUPPORTED_OP")),
+    }
+    .map_err(Error::from_reason)?;
+    let popcount = u32::try_from(res.popcount()).map_err(|_| Error::from_reason("BITSET_POPCOUNT_OVERFLOW"))?;
+    let active_ordinals = res.active_ordinals();
+    let words_le = Uint8Array::from(res.to_le_bytes());
+    Ok(BitsetOpResult {
+        words_le,
+        popcount,
+        active_ordinals,
+    })
+}
+
+#[napi(object)]
+pub struct Packed13DBatchResult {
+    pub corpus_revision: String,
+    pub ordinals: Vec<u32>,
+    pub features_f32_le: Uint8Array,
+    pub validity_masks_u16_le: Uint8Array,
+}
+
+/// Pack N candidate 13D feature vectors (`Vec<Option<f64>>` of length N * 13) into contiguous
+/// LE FP32 bytes and LE u16 validity bitmasks, preserving missing (0 bit) vs numeric zero (1 bit).
+#[napi]
+pub fn pack_13d_feature_batch(
+    corpus_revision: String,
+    ordinals: Vec<u32>,
+    features_flat: Vec<Option<f64>>,
+) -> Result<Packed13DBatchResult> {
+    let expected_len = ordinals
+        .len()
+        .checked_mul(binary_bitset::RERANKER_FEATURE_DIM)
+        .ok_or_else(|| Error::from_reason("PACK_13D_LENGTH_OVERFLOW"))?;
+    if features_flat.len() != expected_len {
+        return Err(Error::from_reason("PACK_13D_FEATURE_LENGTH_MISMATCH"));
+    }
+    let mut rows = Vec::with_capacity(ordinals.len());
+    for (i, &ord) in ordinals.iter().enumerate() {
+        let slice = &features_flat[i * binary_bitset::RERANKER_FEATURE_DIM..(i + 1) * binary_bitset::RERANKER_FEATURE_DIM];
+        let mut arr = [None; binary_bitset::RERANKER_FEATURE_DIM];
+        for (j, v_opt) in slice.iter().enumerate() {
+            if let Some(v) = v_opt {
+                if !v.is_finite() {
+                    return Err(Error::from_reason("NONFINITE_FEATURE_VALUE"));
+                }
+                let f = *v as f32;
+                if !f.is_finite() {
+                    return Err(Error::from_reason("NONFINITE_FEATURE_VALUE"));
+                }
+                arr[j] = Some(f);
+            }
+        }
+        rows.push((ord, arr));
+    }
+    let packed = binary_bitset::Packed13DFeatureBatch::pack(corpus_revision, &rows).map_err(Error::from_reason)?;
+    let mut features_f32_le = Vec::with_capacity(packed.features_f32.len() * 4);
+    for f in packed.features_f32 {
+        features_f32_le.extend_from_slice(&f.to_le_bytes());
+    }
+    let mut validity_masks_u16_le = Vec::with_capacity(packed.validity_masks_u16.len() * 2);
+    for m in packed.validity_masks_u16 {
+        validity_masks_u16_le.extend_from_slice(&m.to_le_bytes());
+    }
+    Ok(Packed13DBatchResult {
+        corpus_revision: packed.corpus_revision,
+        ordinals: packed.ordinals_u32,
+        features_f32_le: Uint8Array::from(features_f32_le),
+        validity_masks_u16_le: Uint8Array::from(validity_masks_u16_le),
+    })
 }
 
 #[cfg(test)]

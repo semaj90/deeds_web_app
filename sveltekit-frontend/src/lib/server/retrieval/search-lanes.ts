@@ -637,7 +637,7 @@ export class LexicalLane extends SearchLaneBase {
   }
 }
 
-// ── BM25 lane (trigram fallback) ─────────────────────────────────────────────
+// ── PostgreSQL pg_search BM25 lane ───────────────────────────────────────────
 
 export class Bm25Lane extends SearchLaneBase {
   name = 'bm25';
@@ -666,15 +666,11 @@ export class Bm25Lane extends SearchLaneBase {
           c.id,
           c.summary,
           c.source_ref,
-          similarity(
-            COALESCE(c.summary, '') || ' ' || COALESCE(c.source_ref, ''),
-            ${queryStr}
-          ) AS sim_score
+          paradedb.score(c.id)::double precision AS bm25_score
         FROM codebase_chunk_index c
-        WHERE (COALESCE(c.summary, '') || ' ' || COALESCE(c.source_ref, ''))
-              % ${queryStr}
+        WHERE c.content @@@ ${queryStr}
           ${condition ? sql`AND ${condition}` : sql``}
-        ORDER BY sim_score DESC
+        ORDER BY bm25_score DESC, c.id ASC
         LIMIT ${limit}
       `);
 
@@ -684,11 +680,15 @@ export class Bm25Lane extends SearchLaneBase {
         id: number;
         summary: string | null;
         source_ref: string | null;
-        sim_score: number;
+        bm25_score: number;
       }>).map((row, idx) => ({
         id: String(row.id),
         rank: idx,
-        score: Math.min(1.0, row.sim_score || 0.5),
+        // SearchResult.score is bounded to [0, 1]; this preserves BM25 ordering
+        // while retaining the original score separately for diagnostics.
+        score: Number.isFinite(row.bm25_score) && row.bm25_score > 0
+          ? row.bm25_score / (1 + row.bm25_score)
+          : 0,
         confidence: 0.75,
         source: 'bm25' as const,
         packet_key: null,
@@ -696,7 +696,7 @@ export class Bm25Lane extends SearchLaneBase {
         feature_id: null,
         file_path: row.source_ref,
         summary: row.summary,
-        metadata: { bm25_similarity: row.sim_score },
+        metadata: { bm25_score: row.bm25_score, score_semantics: 'MONOTONE_BOUNDED_BM25' },
       }));
     } catch (err) {
       console.error('[Bm25Lane] Search error:', err instanceof Error ? err.message : '');

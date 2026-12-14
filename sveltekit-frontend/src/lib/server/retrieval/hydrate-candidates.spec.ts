@@ -79,6 +79,119 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
     expect(proof.validationReasons).toEqual({});
   });
 
+  it('keeps descriptive semantic tags separate from explicitly stored tree-node identities', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({
+      semantic_tags: ['retrieval', 'candidate'],
+      metadata: { tree_node_id: 'tree-node:qualified' },
+    })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+
+    const { envelopes } = await hydrateCandidatesWithProof([baseCandidate()]);
+
+    expect(envelopes).toHaveLength(1);
+    expect(envelopes[0]?.keywords).toEqual(['retrieval', 'candidate']);
+    expect(envelopes[0]?.tree_node_ids).toEqual(['tree-node:qualified']);
+  });
+
+  it('does not let registry candidate metadata stand in for a PostgreSQL symbol identity readback', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({ metadata: {
+      source_revision: 'sha256:source-confirmed',
+      workspace_revision: 'sha256:workspace-confirmed',
+    } })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+
+    const { envelopes } = await hydrateCandidatesWithProof([
+      baseCandidate({
+        symbolVersionId: 'symbol-version:candidate-only',
+        treeNodeId: 'tree-node:candidate-only',
+        sourceRevision: 'sha256:source-confirmed',
+        workspaceRevision: 'sha256:workspace-confirmed',
+        functionRegistryEvidence: {
+          snapshotChecksum: 'a'.repeat(64),
+          canonicalId: 'function:candidate-only',
+          symbolVersionId: 'symbol-version:candidate-only',
+          treeNodeId: 'tree-node:candidate-only',
+          sourceContentHash: 'b'.repeat(64),
+          startByte: 0,
+          endByte: 1,
+          evidenceChecksum: 'c'.repeat(64),
+        },
+      }),
+    ]);
+
+    expect(envelopes).toHaveLength(1);
+    expect(envelopes[0]?.symbol_version_id).toBeUndefined();
+    expect(envelopes[0]?.tree_node_id).toBeUndefined();
+    expect(envelopes[0]?.tree_node_ids).toEqual([]);
+  });
+
+  it('retains registry symbol identity when the joined PostgreSQL row independently confirms it', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({
+      metadata: {
+        source_revision: 'sha256:source-confirmed',
+        workspace_revision: 'sha256:workspace-confirmed',
+        symbol_version_id: 'symbol-version:row-confirmed',
+        tree_node_id: 'tree-node:row-confirmed',
+      },
+    })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+
+    const { envelopes } = await hydrateCandidatesWithProof([
+      baseCandidate({
+        symbolVersionId: 'symbol-version:row-confirmed',
+        treeNodeId: 'tree-node:row-confirmed',
+        sourceRevision: 'sha256:source-confirmed',
+        workspaceRevision: 'sha256:workspace-confirmed',
+        functionRegistryEvidence: {
+          snapshotChecksum: 'a'.repeat(64),
+          canonicalId: 'function:row-confirmed',
+          symbolVersionId: 'symbol-version:row-confirmed',
+          treeNodeId: 'tree-node:row-confirmed',
+          sourceContentHash: 'b'.repeat(64),
+          startByte: 0,
+          endByte: 1,
+          evidenceChecksum: 'c'.repeat(64),
+        },
+      }),
+    ]);
+
+    expect(envelopes).toHaveLength(1);
+    expect(envelopes[0]?.symbol_version_id).toBe('symbol-version:row-confirmed');
+    expect(envelopes[0]?.tree_node_id).toBe('tree-node:row-confirmed');
+    expect(envelopes[0]?.tree_node_ids).toEqual(['tree-node:row-confirmed']);
+  });
+
+  it('rejects registry hydration when the authority row does not confirm current source/workspace revisions', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({ metadata: { packet_key: 'packet-a' } })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+
+    const { envelopes, proof } = await hydrateCandidatesWithProof([
+      baseCandidate({
+        sourceRevision: 'sha256:claimed-source',
+        workspaceRevision: 'sha256:claimed-workspace',
+        symbolVersionId: 'symbol-version:claimed',
+        treeNodeId: 'tree-node:claimed',
+        functionRegistryEvidence: {
+          snapshotChecksum: 'a'.repeat(64),
+          canonicalId: 'function:claimed',
+          symbolVersionId: 'symbol-version:claimed',
+          treeNodeId: 'tree-node:claimed',
+          sourceContentHash: 'b'.repeat(64),
+          startByte: 0,
+          endByte: 1,
+          evidenceChecksum: 'c'.repeat(64),
+        },
+      }),
+    ]);
+
+    expect(envelopes).toHaveLength(0);
+    expect(proof.workspaceRevisionRejectedCount).toBe(1);
+    expect(proof.candidateResolutions[0]).toMatchObject({
+      status: 'REVISION_REJECTED',
+      reason: 'REGISTRY_WORKSPACE_REVISION_UNCONFIRMED',
+    });
+  });
+
   it('does not invent a symbol-version identity from a packet key', async () => {
     mockExecute.mockResolvedValueOnce({ rows: [mockRow({
       metadata: { packet_key: 'packet-a', symbol_version_id: null },
@@ -145,6 +258,20 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
       confidence: 0.82,
       matched_terms: [],
     });
+  });
+
+  it('preserves candidate-level BM25 provenance without relabeling the signal as FTS', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow()] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+
+    const { envelopes } = await hydrateCandidatesWithProof([
+      baseCandidate({ score: 0.82, scoreSource: 'postgres_bm25', contributingLanes: ['postgres_bm25'] }),
+    ]);
+
+    expect(envelopes).toHaveLength(1);
+    expect(envelopes[0]?.retrieval_source).toBe('postgres_bm25');
+    expect(envelopes[0]?.retrieval_sources).toEqual(['postgres_bm25']);
+    expect(envelopes[0]?.lexical).toBeUndefined();
   });
 
   it('does not populate envelope.lexical for a non-lexical candidate (e.g. qdrant dense)', async () => {

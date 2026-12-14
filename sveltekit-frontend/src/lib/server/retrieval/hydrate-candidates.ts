@@ -490,6 +490,34 @@ export async function hydrateCandidatesWithProof(
 
       const rowIdentity = extractRowIdentity(row);
 
+      // A function-registry candidate carries source and workspace identity, but that
+      // candidate-side claim is not a substitute for the joined PostgreSQL row. Keep
+      // registry-backed structural evidence out unless the authority row confirms both.
+      if (candidate.functionRegistryEvidence
+        && (!candidate.workspaceRevision || !rowIdentity.workspaceRevision
+          || rowIdentity.workspaceRevision !== candidate.workspaceRevision)) {
+        proof.workspaceRevisionRejectedCount += 1;
+        bumpReason('registry_workspace_revision_unconfirmed');
+        proof.candidateResolutions.push({
+          ...resolution,
+          status: 'REVISION_REJECTED',
+          reason: 'REGISTRY_WORKSPACE_REVISION_UNCONFIRMED',
+        });
+        continue;
+      }
+      if (candidate.functionRegistryEvidence
+        && (!candidate.sourceRevision || !rowIdentity.sourceRevision
+          || rowIdentity.sourceRevision !== candidate.sourceRevision)) {
+        proof.sourceRevisionRejectedCount += 1;
+        bumpReason('registry_source_revision_unconfirmed');
+        proof.candidateResolutions.push({
+          ...resolution,
+          status: 'REVISION_REJECTED',
+          reason: 'REGISTRY_SOURCE_REVISION_UNCONFIRMED',
+        });
+        continue;
+      }
+
       if (expected?.workspaceId && rowIdentity.workspaceId && rowIdentity.workspaceId !== expected.workspaceId) {
         proof.workspaceRejectedCount += 1;
         bumpReason('workspace_mismatch');
@@ -609,7 +637,8 @@ function buildFeatureEnvelope(input: {
     // Canonical identity (source_ref is the primary key from retrieval)
     chunk_id: row.id,
     packet_key: (row.metadata?.packet_key as string) || candidate.packetKey || row.id,
-    symbol_version_id: rowIdentity.symbolVersionId || candidate.symbolVersionId || undefined,
+    symbol_version_id: rowIdentity.symbolVersionId
+      || (!candidate.functionRegistryEvidence ? candidate.symbolVersionId : undefined),
     source_ref: row.source_ref || row.relative_path,
     content_hash: row.content_hash || '',
     workspace_revision: rowIdentity.workspaceRevision || candidate.workspaceRevision || null,
@@ -617,7 +646,8 @@ function buildFeatureEnvelope(input: {
     representation_id: rowIdentity.representationId || candidate.representationId || null,
     representation_revision: rowIdentity.representationRevision ?? candidate.representationRevision ?? null,
     stable_symbol_id: rowIdentity.stableSymbolId || candidate.stableSymbolId || null,
-    tree_node_id: rowIdentity.treeNodeId || candidate.treeNodeId || undefined,
+    tree_node_id: rowIdentity.treeNodeId
+      || (!candidate.functionRegistryEvidence ? candidate.treeNodeId : undefined),
     title_id: generateTitleIdentity((row.metadata?.packet_key as string) || candidate.packetKey || row.id, {
       featureLabel: String((row.metadata?.feature_label ?? row.metadata?.feature_id ?? row.symbol ?? row.kind ?? 'packet')),
       symbolName: row.symbol || undefined,
@@ -631,8 +661,9 @@ function buildFeatureEnvelope(input: {
     summary: row.summary || '',
     keywords: row.semantic_tags || [],
 
-    // AST/structural (semantic_tags are the structural identifiers in this schema)
-    tree_node_ids: row.semantic_tags || [],
+    // Semantic tags are descriptive labels, not AST node identities. Only attach a
+    // tree-node id when the PostgreSQL authority row actually carries one.
+    tree_node_ids: rowIdentity.treeNodeId ? [rowIdentity.treeNodeId] : [],
 
     // Vector identity (qdrant_id is the embedding reference)
     qdrant_point_id: row.qdrant_id || null,
@@ -650,6 +681,7 @@ function buildFeatureEnvelope(input: {
     // Retrieval metadata
     retrieval_score: retrievalScore,
     retrieval_source: candidate.scoreSource,
+    retrieval_sources: candidate.contributingLanes ?? [candidate.scoreSource],
     fusion_score: fusionScore,
     fusion_rank: fusionRank,
 

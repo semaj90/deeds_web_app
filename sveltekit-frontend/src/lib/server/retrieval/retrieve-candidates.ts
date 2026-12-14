@@ -194,6 +194,8 @@ export type RetrievalExecutorStatus =
 export interface RetrievalLaneReceipt {
   lane: RetrievalLaneName;
   logicalLane: RetrievalLogicalLaneName;
+  /** Concrete executor identity for legacy lane names such as `bm25`. */
+  executor?: 'postgres-pg_search-bm25' | 'postgres-tsvector-fts';
   status: RetrievalLaneStatus;
   executionStatus?: RetrievalExecutorStatus;
   hitCount: number;
@@ -453,7 +455,6 @@ export async function retrieveAllCandidatesWithReceipts(
     requestController.abort(new Error(`REQUEST_DEADLINE_EXCEEDED:${globalTimeoutMs}ms`));
   }, globalTimeoutMs);
   const lexicalQuery = buildLexicalExpansionQuery(query, options?.lexicalExpansion);
-  let lexicalFallbackDecision: RetrievalLaneReceipt['lexicalFallback'];
   let goRetrievalExecutionStatus: RetrievalExecutorStatus | undefined;
 
   const runLane = (
@@ -471,10 +472,7 @@ export async function retrieveAllCandidatesWithReceipts(
   const requestStartedAt = Date.now();
   try {
     const laneOutcomes = await Promise.all([
-      // `bm25` is the legacy logical receipt key; candidate provenance is postgres_fts.
-      runLane('bm25', 'lexical', (signal) => retrievePostgresFts(lexicalQuery, signal, (decision) => {
-        lexicalFallbackDecision = decision;
-      })),
+      runLane('bm25', 'lexical', (signal) => retrievePostgresBm25(lexicalQuery, signal)),
       runLane(
         'qdrant',
         'dense',
@@ -534,8 +532,8 @@ export async function retrieveAllCandidatesWithReceipts(
 
   const combined = laneOutcomes.flatMap((o) => o.candidates);
     const laneReceipts = laneOutcomes.map((o) => {
-      const receipt = o.receipt.lane === 'bm25' && lexicalFallbackDecision
-        ? { ...o.receipt, lexicalFallback: lexicalFallbackDecision }
+      const receipt = o.receipt.lane === 'bm25'
+        ? { ...o.receipt, executor: 'postgres-pg_search-bm25' as const }
         : o.receipt;
       if (receipt.lane === 'go-retrieval') {
         const executionStatus = goRetrievalExecutionStatus ??
@@ -566,6 +564,60 @@ export async function retrieveAllCandidatesWithReceipts(
     clearTimeout(globalTimer);
     options?.signal?.removeEventListener('abort', abortRequest);
   }
+}
+
+/**
+ * Production SearchRuntime lexical executor: real ParadeDB BM25 over the indexed chunk content.
+ * It shares the single `lexical` fusion lane with FTS compatibility callers; the score-source
+ * tag and receipt preserve which algorithm actually ran.
+ */
+export async function retrievePostgresBm25(query: string, signal?: AbortSignal): Promise<Candidate[]> {
+  const text = query.trim();
+  if (!text) return [];
+  signal?.throwIfAborted();
+  const db = await getDb();
+  const result = await executeReadOnlyQuery(db, sql`
+    WITH ranked AS MATERIALIZED (
+      SELECT id, paradedb.score(id)::double precision AS score
+      FROM codebase_chunk_index
+      WHERE content @@@ ${text}
+      ORDER BY score DESC, id ASC
+      LIMIT ${BM25_LIMIT}
+    )
+    SELECT chunk.id, chunk.source_ref, chunk.metadata, chunk.summary, chunk.content, ranked.score
+    FROM ranked
+    JOIN codebase_chunk_index AS chunk ON chunk.id = ranked.id
+    ORDER BY ranked.score DESC, ranked.id ASC
+  `, signal);
+
+  type PostgresBm25Row = {
+    id: string;
+    source_ref: string;
+    metadata: Record<string, unknown> | null;
+    summary: string | null;
+    content: string | null;
+    score: number;
+  };
+  return (result.rows as PostgresBm25Row[]).map((row) => ({
+    id: row.id,
+    sourceRef: row.source_ref || '',
+    summary: row.summary || '',
+    content: row.content || '',
+    score: Number(row.score),
+    scoreSource: 'postgres_bm25' as const,
+    retrievalExecutor: 'postgres-pg_search-bm25',
+    workspaceRevision: pickString(row.metadata?.workspace_revision, row.metadata?.workspaceRevision) ?? undefined,
+    sourceRevision: pickNullableString(row.metadata?.source_revision, row.metadata?.sourceRevision),
+    representationId: pickNullableString(row.metadata?.representation_id, row.metadata?.representationId),
+    representationRevision: pickNumber(row.metadata?.representation_revision, row.metadata?.representationRevision),
+    ...deriveIdentity({
+      symbolVersionId: row.metadata?.symbol_version_id,
+      packetKey: row.metadata?.packet_key,
+      contentHash: row.metadata?.content_hash ?? row.metadata?.contentHash,
+      sourceRef: row.source_ref,
+      fallbackId: row.id,
+    }),
+  }));
 }
 
 /**

@@ -5,6 +5,7 @@ import test from 'node:test';
 import { matchPacketAstObservationsToCanonicalSymbolsV1 } from './packet-ast-canonical-symbol-crosswalk-v1.mjs';
 import { crosswalkSymbolSpansToAstChunksV1 } from './symbol-domain-ast-structure-crosswalk-v1.mjs';
 import {
+  bindAstCrosswalkToSymbolDomainFixtureV1,
   buildSymbolDomainFixtureCorpusV1,
   SYMBOL_DOMAIN_FIXTURE_ROOT_V1,
   verifySymbolDomainFixtureCorpusV1,
@@ -19,9 +20,15 @@ test('checksummed fixture corpus is deterministic and explicitly non-canonical',
   assert.equal(first.productionAdmission, false);
   assert.equal(first.trainingEligible, false);
   assert.equal(first.writesPerformed, false);
-  assert.equal(first.counts.files, 5);
-  assert.equal(first.counts.symbols, 8);
-  assert.equal(first.counts.retrievalCases, 6);
+  assert.equal(first.counts.files, 7);
+  assert.equal(first.counts.symbols, 10);
+  assert.equal(first.counts.retrievalCases, 8);
+  assert.equal(first.counts.sameRelativePathGroups, 1);
+  assert.equal(first.counts.noAnswerCases, 1);
+  const corpus = await buildSymbolDomainFixtureCorpusV1();
+  assert.ok(corpus.files.every((file) => file.featureLabels.length > 0
+    && file.featureLabels.every((item) => item.status === 'FIXTURE_ONLY'
+      && item.canonicalAuthority === false && item.trainingEligible === false)));
 });
 
 test('fixture AST observations crosswalk one-to-one to fixture-namespaced symbol versions', async () => {
@@ -132,18 +139,18 @@ test('unavailable production retrieval signals remain null with zero masks', asy
 
 test('frozen retrieval cases bind positives and hard negatives to the fixture workspace only', async () => {
   const corpus = await buildSymbolDomainFixtureCorpusV1();
-  assert.equal(corpus.retrievalCases.length, 6);
+  assert.equal(corpus.retrievalCases.length, 8);
   for (const retrievalCase of corpus.retrievalCases) {
     assert.equal(retrievalCase.fixtureOnly, true);
     assert.equal(retrievalCase.canonicalAuthority, false);
     assert.equal(retrievalCase.productionAdmission, false);
     assert.equal(retrievalCase.trainingEligible, false);
     assert.equal(retrievalCase.relevanceLabelStatus, 'NOT_A_REVIEWED_GOLDEN_LABEL');
-    assert.ok(retrievalCase.positiveCandidates.length > 0);
     assert.ok(retrievalCase.hardNegativeCandidates.length > 0);
+    assert.equal(retrievalCase.expectedOutcome === 'NO_ANSWER', retrievalCase.positiveCandidates.length === 0);
     assert.ok([...retrievalCase.positiveCandidates, ...retrievalCase.hardNegativeCandidates]
       .every((candidate) => candidate.workspaceRevision === corpus.workspaceRevision
-        && candidate.sourceRef.startsWith('fixture://atlas-symbol-domain-v1/')));
+        && candidate.sourceRef.startsWith('fixture://')));
     const positivePaths = new Set(retrievalCase.positiveCandidates.map((candidate) => candidate.path));
     assert.ok(retrievalCase.hardNegativeCandidates.every((candidate) => !positivePaths.has(candidate.path)));
     assert.equal(retrievalCase.semanticScore, null);
@@ -166,6 +173,22 @@ test('frozen retrieval cases bind positives and hard negatives to the fixture wo
   assert.equal(repairCase.positiveCandidates[0].path, 'typescript/error_fix.ts');
   assert.equal(repairCase.positiveCandidates[0].expectedDomain, 'ranking');
   assert.equal(repairCase.positiveCandidates[0].symbolVersionIds.length, 2);
+  const samePath = corpus.files.filter((file) => file.relativePath === 'src/retry.ts');
+  assert.equal(samePath.length, 2);
+  assert.equal(new Set(samePath.map((file) => file.repositoryId)).size, 2);
+  assert.equal(new Set(samePath.map((file) => file.sourceRef)).size, 2);
+  assert.notEqual(samePath[0].packetKey, samePath[1].packetKey);
+  assert.ok(samePath.every((file) => file.featureLabels.length === 1
+    && file.featureLabels[0].status === 'FIXTURE_ONLY'
+    && file.featureLabels[0].trainingEligible === false));
+  const repositoryCase = corpus.retrievalCases.find((item) => item.caseId === 'fixture:retrieval:same-relative-path-repository-disambiguation');
+  assert.equal(repositoryCase.positiveCandidates[0].repositoryId, 'fixture-repository:repo-a');
+  assert.equal(repositoryCase.positiveCandidates[0].relativePath, 'src/retry.ts');
+  assert.equal(repositoryCase.hardNegativeCandidates[0].repositoryId, 'fixture-repository:repo-b');
+  const noAnswer = corpus.retrievalCases.find((item) => item.caseId === 'fixture:retrieval:no-answer-unknown-compiler');
+  assert.equal(noAnswer.expectedOutcome, 'NO_ANSWER');
+  assert.equal(noAnswer.positiveCandidates.length, 0);
+  assert.equal(noAnswer.hardNegativeCandidates.length, corpus.files.length);
 });
 
 test('8095 structural spans can enrich fixture symbols without claiming identity or authority', async () => {
@@ -306,4 +329,64 @@ test('structural crosswalk refuses stale workspace/source and incomplete parser 
     workspaceRevision: corpus.workspaceRevision,
     astResponse: { ...astResponse, source_ref: 'fixture://wrong/source.py' },
   }), /FIXTURE_AST_RESPONSE_IDENTITY_MISMATCH/);
+});
+
+test('frozen AST receipt binding enforces scope and exact symbol spans', async () => {
+  const corpus = await buildSymbolDomainFixtureCorpusV1();
+  const report = {
+    schema: 'atlas.symbol-domain-fixture-ast-crosswalk-report.v1',
+    corpus: { workspaceRevision: corpus.workspaceRevision },
+    fixtureOnly: true,
+    canonicalAuthority: false,
+    productionAdmission: false,
+    trainingEligible: false,
+    writesPerformed: false,
+    totals: {
+      files: corpus.files.length,
+      symbols: corpus.counts.symbols,
+      structurallyCrosswalkedFiles: corpus.files.length,
+      blockedFiles: 0,
+    },
+    files: corpus.files.map((file) => ({
+      status: 'SOURCE_REVISION_WORKSPACE_AND_SOURCE_REF_CROSSWALKED',
+      path: file.path,
+      sourceRef: file.sourceRef,
+      sourceRevision: file.sourceRevision,
+      workspaceRevision: corpus.workspaceRevision,
+      scanCompleteness: 'COMPLETE',
+      syntaxStatus: 'CLEAN',
+      crosswalkError: null,
+      parser: { engine: 'fixture-parser', engineVersion: '1' },
+      counts: {
+        symbols: file.symbols.length,
+        uniqueMostSpecific: file.symbols.length,
+        noStructuralContainer: 0,
+      },
+      matches: file.symbols.map((symbol) => ({
+        symbolVersionId: symbol.symbolVersionId,
+        qualifiedName: symbol.qualifiedName,
+        sourceRef: file.sourceRef,
+        sourceRevision: file.sourceRevision,
+        workspaceRevision: corpus.workspaceRevision,
+        evidenceSpan: { start: symbol.evidenceSpan.byteStart, end: symbol.evidenceSpan.byteEnd },
+        containment: 'UNIQUE_MOST_SPECIFIC_STRUCTURAL_NODE',
+        containingNodes: [{ nodeType: symbol.syntaxKind }],
+      })),
+    })),
+  };
+  const bound = bindAstCrosswalkToSymbolDomainFixtureV1(corpus, report, 'a'.repeat(64), 'fixture-report.json');
+  assert.equal(bound.fileCount, corpus.files.length);
+  assert.equal(bound.symbolCount, corpus.counts.symbols);
+  assert.equal(bound.evidenceBySourceRef.size, corpus.files.length);
+  assert.throws(() => bindAstCrosswalkToSymbolDomainFixtureV1(
+    corpus,
+    { ...report, corpus: { workspaceRevision: `sha256:${'f'.repeat(64)}` } },
+    'a'.repeat(64),
+    'stale.json',
+  ), /FROZEN_AST_CROSSWALK_REPORT_SCOPE_INVALID/);
+  const tamperedReport = structuredClone(report);
+  tamperedReport.files[0].matches[0].evidenceSpan.start += 1;
+  assert.throws(() => bindAstCrosswalkToSymbolDomainFixtureV1(
+    corpus, tamperedReport, 'a'.repeat(64), 'tampered.json',
+  ), /FROZEN_AST_CROSSWALK_SYMBOL_BINDING_INVALID/);
 });

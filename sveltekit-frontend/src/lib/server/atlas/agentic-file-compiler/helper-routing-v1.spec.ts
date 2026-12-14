@@ -16,14 +16,14 @@ const vocabulary: KeywordVocabularyV1 = {
 		{ term: 'indexing', domainRefs: ['retrieval'], helperRefs: ['docs-corpus-search', 'postgres-fts', 'semantic-768'] },
 		{ term: 'parameters', domainRefs: ['retrieval'], helperRefs: ['docs-corpus-search', 'postgres-fts'] },
 		{ term: 'qdrant', domainRefs: ['retrieval'], helperRefs: ['postgres-fts', 'semantic-768'] },
-		{ term: 'cache', domainRefs: ['cache'], helperRefs: ['rg-exact', 'postgres-fts', 'postgres-trigram'] },
-		{ term: 'stale', domainRefs: ['cache'], helperRefs: ['rg-exact', 'postgres-fts', 'postgres-trigram'] },
+		{ term: 'cache', domainRefs: ['cache'], helperRefs: ['rg-exact', 'postgres-fts', 'postgres-bm25'] },
+		{ term: 'stale', domainRefs: ['cache'], helperRefs: ['rg-exact', 'postgres-fts', 'postgres-bm25'] },
 		{ term: 'graphify', domainRefs: ['graph'], helperRefs: ['rg-exact', 'postgres-fts', 'semantic-768', 'graph-ppr'] },
 		{ term: 'ros2', domainRefs: ['robotics'], helperRefs: ['rg-exact', 'ast-grep-structural', 'lsp-references', 'docs-corpus-search'] },
 		{ term: 'callback', domainRefs: ['source-code'], helperRefs: ['rg-exact', 'ast-grep-structural', 'lsp-definition', 'lsp-references'] },
 		{ term: 'docs', domainRefs: ['documentation'], helperRefs: ['docs-corpus-search', 'postgres-fts'] },
 		{ term: 'semanticrevision', domainRefs: ['retrieval'], helperRefs: ['rg-exact', 'postgres-fts', 'semantic-768'] },
-		{ term: 'postgres', domainRefs: ['database'], helperRefs: ['rg-exact', 'postgres-fts', 'postgres-trigram', 'docs-corpus-search'] },
+		{ term: 'postgres', domainRefs: ['database'], helperRefs: ['rg-exact', 'postgres-fts', 'postgres-bm25', 'docs-corpus-search'] },
 		{ term: 'hnsw', domainRefs: ['retrieval'], helperRefs: ['postgres-fts', 'docs-corpus-search', 'semantic-768'] },
 		{ term: 'definition', domainRefs: ['source-code'], helperRefs: ['rg-exact', 'ast-grep-structural', 'lsp-definition', 'docs-corpus-search'] },
 	],
@@ -54,7 +54,7 @@ describe('bounded helper routing contracts', () => {
 	it('registers only the twelve audited helper owners as read-only capabilities', () => {
 		expect(HELPER_REGISTRY_V1.entries.map((entry) => entry.helperId)).toEqual([
 			'ast-grep-structural', 'docs-corpus-search', 'graph-ppr', 'langextract-grounding', 'lsp-definition', 'lsp-references',
-			'postgres-fts', 'postgres-trigram', 'rg-exact', 'semantic-768', 'tree-sitter-chunk', 'ts-morph-symbol',
+			'postgres-bm25', 'postgres-fts', 'rg-exact', 'semantic-768', 'tree-sitter-chunk', 'ts-morph-symbol',
 		]);
 		expect(HELPER_REGISTRY_V1.entries.every((entry) => entry.mutationClass === 'READ_ONLY' && entry.ownerRef.length > 0)).toBe(true);
 	});
@@ -62,7 +62,7 @@ describe('bounded helper routing contracts', () => {
 	it.each([
 		['where is FooRepository.update called?', ['rg-exact', 'ast-grep-structural', 'lsp-references']],
 		['explain CAGRA indexing parameters', ['docs-corpus-search', 'postgres-fts', 'semantic-768']],
-		['why is qdrant cache stale after graphify?', ['postgres-fts', 'postgres-trigram', 'semantic-768', 'graph-ppr']],
+		['why is qdrant cache stale after graphify?', ['postgres-fts', 'postgres-bm25', 'semantic-768', 'graph-ppr']],
 		['what does this ROS2 callback reference?', ['rg-exact', 'ast-grep-structural', 'lsp-references']],
 		['show docs for semanticRevision', ['docs-corpus-search', 'postgres-fts', 'semantic-768']],
 		['find the Postgres HNSW definition', ['docs-corpus-search', 'postgres-fts', 'semantic-768']],

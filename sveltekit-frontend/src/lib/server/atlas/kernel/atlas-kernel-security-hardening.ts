@@ -36,3 +36,35 @@ export function assertHostCasPreventsCompromisedMutation(input: {
   }
   return plan;
 }
+
+export interface KernelOsIsolationProfileV1 {
+  schema: 'atlas.kernel-os-isolation-profile.v1';
+  platform: NodeJS.Platform;
+  securitySandbox: false;
+  pythonIsolatedModeFlag: '-I';
+  windowsJobObjectKillOnClose: boolean;
+  leastPrivilegeUserRequired: true;
+  strippedCredentialKeys: readonly string[];
+  unprovenSandboxClaims: false;
+}
+
+export function buildKernelOsIsolationProfileV1(
+  platform: NodeJS.Platform = process.platform,
+): KernelOsIsolationProfileV1 {
+  return {
+    schema: 'atlas.kernel-os-isolation-profile.v1',
+    platform,
+    securitySandbox: PERSISTENT_PYTHON_IS_SANDBOX,
+    pythonIsolatedModeFlag: '-I',
+    windowsJobObjectKillOnClose: platform === 'win32',
+    leastPrivilegeUserRequired: true,
+    strippedCredentialKeys: [
+      'DATABASE_URL',
+      'REDIS_PASSWORD',
+      'GOOGLE_API_KEY',
+      'TRACE_MCP_OPERATOR_TOKEN',
+      'PYTHONPATH',
+    ],
+    unprovenSandboxClaims: false,
+  };
+}

@@ -7,13 +7,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const FRONTEND = resolve(ROOT, 'sveltekit-frontend');
 const REPORT_PATH = resolve(ROOT, 'docs/reports/tooling-docs-e2e-automation-dryrun-v1.json');
 
-function runCmd(cmd, args, cwd) {
-  const stdout = execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+function runCmd(cmd, args, cwd, env = process.env) {
+  const stdout = execFileSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   return stdout.trim();
 }
 
@@ -59,13 +60,15 @@ const composePath = resolve(ROOT, 'docker/miniforge-nlp-sidecar/docker-compose.y
 const composeText = existsSync(composePath) ? readFileSync(composePath, 'utf8') : '';
 const hasDefaultOakPassword = /POSTGRES_PASSWORD:-123456/.test(composeText);
 
+const databaseUrl = resolveDatabaseUrl(loadRepoEnv());
 const pgCountsRaw = runCmd(
   'C:\\Python313\\python.exe',
   [
     '-c',
-    "import json, os, psycopg; from dotenv import load_dotenv; load_dotenv('sveltekit-frontend/.env'); conn=psycopg.connect(os.environ.get('DATABASE_URL','postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db')); cur=conn.cursor(); print(json.dumps({t: cur.execute('SELECT count(*) FROM public.'+t).fetchone()[0] for t in ('atlas_external_doc_pages','atlas_external_doc_chunks','atlas_ontology_concepts','atlas_ontology_relations')}))",
+    "import json, os, psycopg; dsn=os.environ.get('DATABASE_URL');\nif not dsn: raise SystemExit('DATABASE_URL_NOT_CONFIGURED')\nconn=psycopg.connect(dsn); conn.execute('SET TRANSACTION READ ONLY'); cur=conn.cursor(); print(json.dumps({t: cur.execute('SELECT count(*) FROM public.'+t).fetchone()[0] for t in ('atlas_external_doc_pages','atlas_external_doc_chunks','atlas_ontology_concepts','atlas_ontology_relations')})); conn.rollback(); conn.close()",
   ],
   ROOT,
+  { ...process.env, DATABASE_URL: databaseUrl },
 );
 const pgCounts = tryJson(pgCountsRaw);
 

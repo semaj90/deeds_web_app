@@ -104,9 +104,8 @@ export function buildHelperRegistryV1(input: { helperRegistryRevision: string; h
  *                          search-lanes.ts `LexicalLane` (search_vector GIN,
  *                          confirmed live this session under
  *                          SEARCH-LANE-SEMANTICS-03).
- *  - postgres-trigram:    same file, `similarity(...)` pg_trgm usage
- *                          (confirmed live; this is what search-lanes.ts's
- *                          own `Bm25Lane` actually runs, despite its name).
+ *  - postgres-bm25:       same file, ParadeDB `content @@@ query` plus
+ *                          `paradedb.score(id)` on the installed pg_search index.
  *  - tree-sitter-chunk:   `tree-sitter`/`tree-sitter-typescript`/
  *                          `treesitter-chunker` (package.json, confirmed
  *                          installed this session under OPS-06/ASTG-01).
@@ -161,9 +160,9 @@ export function buildDefaultHelperRegistryV1(helperRegistryRevision: string): He
       costClass: 'CHEAP', mutationClass: 'READ_ONLY',
     },
     {
-      helperId: 'postgres-trigram', helperRevision: 'postgres-trigram:v1', lane: 'LEXICAL', languages: [],
-      intents: ['fuzzy-search', 'did-you-mean'],
-      requires: { sourceIdentity: false, sourceRevision: false, workspaceRevision: false, language: false, symbolIdentity: false, externalCapability: 'postgresql-pg_trgm' },
+      helperId: 'postgres-bm25', helperRevision: 'postgres-bm25:v1', lane: 'LEXICAL', languages: [],
+      intents: ['search', 'find'],
+      requires: { sourceIdentity: false, sourceRevision: false, workspaceRevision: false, language: false, symbolIdentity: false, externalCapability: 'postgresql-pg_search' },
       produces: ['LEXICAL_CANDIDATES'],
       executor: { kind: 'NODE_IN_PROCESS', ownerRef: 'src/lib/server/retrieval/search-lanes.ts:Bm25Lane' },
       costClass: 'CHEAP', mutationClass: 'READ_ONLY',

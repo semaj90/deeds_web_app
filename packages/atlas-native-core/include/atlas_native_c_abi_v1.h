@@ -185,6 +185,56 @@ static inline int32_t atlas_validate_tensor_view_v1(const AtlasTensorViewV1* vie
   return ATLAS_STATUS_OK;
 }
 
+static inline int32_t atlas_validate_batch_cosine_inputs_v1(
+    const AtlasTensorViewV1* queries,
+    const AtlasTensorViewV1* corpus,
+    const AtlasTopKOutputV1* out_topk) {
+  int32_t q_rc = atlas_validate_tensor_view_v1(queries, ATLAS_DEVICE_CPU_HOST);
+  if (q_rc != ATLAS_STATUS_OK) return q_rc;
+  int32_t c_rc = atlas_validate_tensor_view_v1(corpus, ATLAS_DEVICE_CPU_HOST);
+  if (c_rc != ATLAS_STATUS_OK) return c_rc;
+  if (queries->dtype != ATLAS_DTYPE_F32 || corpus->dtype != ATLAS_DTYPE_F32) {
+    return ATLAS_STATUS_INVALID_ARGUMENT;
+  }
+  if (queries->ndim != 2u || corpus->ndim != 2u ||
+      queries->shape[0] <= 0 || corpus->shape[0] <= 0 ||
+      queries->shape[1] <= 0 || queries->shape[1] != corpus->shape[1]) {
+    return ATLAS_STATUS_INVALID_ARGUMENT;
+  }
+  if (!out_topk || out_topk->struct_size < sizeof(AtlasTopKOutputV1) ||
+      !out_topk->out_indices || !out_topk->out_scores ||
+      out_topk->query_count != (uint32_t)queries->shape[0] || out_topk->k == 0u) {
+    return ATLAS_STATUS_INVALID_ARGUMENT;
+  }
+  return ATLAS_STATUS_OK;
+}
+
+static inline void atlas_select_row_topk_canonical_v1(
+    const float* row_scores,
+    uint32_t n_count,
+    uint32_t k,
+    uint32_t* dst_idx,
+    float* dst_scr) {
+  for (uint32_t j = 0u; j < k; ++j) {
+    dst_idx[j] = UINT32_MAX;
+    dst_scr[j] = -3.402823466e+38F;
+  }
+  for (uint32_t n = 0u; n < n_count; ++n) {
+    float sim = row_scores[n];
+    for (uint32_t j = 0u; j < k; ++j) {
+      if (sim > dst_scr[j] || (sim == dst_scr[j] && n < dst_idx[j])) {
+        for (uint32_t s = k - 1u; s > j; --s) {
+          dst_scr[s] = dst_scr[s - 1u];
+          dst_idx[s] = dst_idx[s - 1u];
+        }
+        dst_scr[j] = sim;
+        dst_idx[j] = n;
+        break;
+      }
+    }
+  }
+}
+
 ATLAS_ABI_EXPORT int32_t atlas_discover_backend_v1(AtlasNativeBackendVTableV1* out_vtable);
 
 #ifdef __cplusplus

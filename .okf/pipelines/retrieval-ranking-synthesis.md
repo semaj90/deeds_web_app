@@ -2,7 +2,9 @@
 type: pipeline
 title: Retrieval → Ranking → Synthesis Pipeline
 id: pipeline/retrieval-ranking-synthesis
-status: active
+status: superseded
+superseded_by:
+  - .okf/pipelines/agentic-documentation-context-v1.yaml
 owners:
   - legal-ai-team
 source_refs:
@@ -19,6 +21,14 @@ generated:
 ---
 
 # Retrieval → Ranking → Synthesis Pipeline
+
+> Historical design only; it is not the current Parent Atlas retrieval contract
+> or proof of a live implementation. In particular, the `embeddinggemma:latest`
+> model name, point counts, service ownership, direct web-search lane, ML score
+> blending, persistence examples, and independent Qdrant/BM25/ML RRF votes below
+> are not current qualification evidence. Use the superseding `.okf` pipeline
+> for EG2 identity, FP32-before-quantization lineage, AST/CST tags, graph fanout,
+> single-owner SearchRuntime fusion, and ACE ContextManifest gates.
 
 ## Overview
 

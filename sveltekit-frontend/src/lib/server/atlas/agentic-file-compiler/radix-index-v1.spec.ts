@@ -10,7 +10,7 @@ const vocabularyInput = {
 	entries: [
 		{ term: 'qdrant', domainRefs: ['retrieval'], helperRefs: ['semantic-768', 'postgres-fts'] },
 		{ term: 'cagra', domainRefs: ['retrieval', 'ml'], helperRefs: ['semantic-768', 'docs-corpus-search'] },
-		{ term: 'postgres', domainRefs: ['database'], helperRefs: ['postgres-fts', 'postgres-trigram'] },
+		{ term: 'postgres', domainRefs: ['database'], helperRefs: ['postgres-fts', 'postgres-bm25'] },
 		{ term: 'hnsw', domainRefs: ['retrieval', 'database'], helperRefs: ['postgres-fts', 'docs-corpus-search'] },
 		{ term: 'Cafe\u0301', domainRefs: ['documentation'], helperRefs: ['docs-corpus-search'] },
 	],

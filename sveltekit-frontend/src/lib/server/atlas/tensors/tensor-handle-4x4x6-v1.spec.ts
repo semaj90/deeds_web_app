@@ -2,6 +2,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   assertGpuTileReadableV1,
@@ -64,6 +67,7 @@ describe('TensorHandleV1 4x4x6 binary codec, cross-language C++/TS/Python parity
 
     expect(encoded.byteLength).toBe(TENSOR_HANDLE_V1_TOTAL_BYTES);
     expect(encoded.readUInt32LE(0)).toBe(TENSOR_HANDLE_V1_MAGIC_LE);
+    expect(Array.from(encoded.subarray(0, 4))).toEqual([0x31, 0x56, 0x48, 0x54]); // LE wire bytes for 0x54485631
 
     const decoded = decodeTensorHandle4x4x6V1(encoded, wsRev);
     expect(decoded.candidateOrdinal).toBe(42);
@@ -82,6 +86,85 @@ describe('TensorHandleV1 4x4x6 binary codec, cross-language C++/TS/Python parity
     expect(() => decodeTensorHandle4x4x6V1(encoded, 0xdeadbeefn)).toThrow(
       'TENSOR_HANDLE_V1_STALE_WORKSPACE_REVISION',
     );
+  });
+
+  it('matches Rust turbovec-napi golden LSB0 bitset and 13D FP32/u16 packing wire bytes', () => {
+    const require = createRequire(import.meta.url);
+    const turbovecPath = path.resolve(process.cwd(), '../crates/turbovec-napi/wrapper.js');
+    const turbovec = require(turbovecPath);
+
+    const a = new BigUint64Array(3);
+    a[0] = (1n << 0n) | (1n << 63n);
+    a[1] = (1n << 0n) | (1n << 63n);
+    const b = new BigUint64Array(3);
+    b[0] = 1n << 63n;
+    b[1] = 1n << 0n;
+    b[2] = 1n << 1n;
+
+    const res = turbovec.bitsetOpLe('AND', 'sha256:c1', 'sha256:d1', 130, a, b);
+    expect(res.popcount).toBe(2);
+    expect(Array.from(res.activeOrdinals)).toEqual([63, 64]);
+
+    const packed = turbovec.pack13dFeatureBatch(
+      'sha256:c1',
+      [42],
+      [0.0, 0.85, null, null, null, null, null, null, null, null, null, null, 0.42],
+    );
+    const maskView = new DataView(
+      packed.validityMasksU16Le.buffer,
+      packed.validityMasksU16Le.byteOffset,
+      packed.validityMasksU16Le.byteLength,
+    );
+    expect(maskView.getUint16(0, true)).toBe((1 << 0) | (1 << 1) | (1 << 12));
+  });
+
+  it('matches C++ atlas_native_core.node THV1 encoding byte-for-byte on golden fixture', () => {
+    const addonPath = path.resolve(
+      process.cwd(),
+      '../packages/atlas-native-core/build/Release/atlas_native_core.node',
+    );
+    expect(fs.existsSync(addonPath)).toBe(true);
+    const require = createRequire(import.meta.url);
+    const addon = require(addonPath);
+
+    const values96 = Float32Array.from({ length: 96 }, (_, i) => Math.sin(i * 0.37) * 1.25 + (i % 6) * 0.4);
+    const affine: [number, number, number, number, number, number] = [1.5, -0.25, 10.0, 0.25, 1.5, -4.0];
+    const wsRev = 0x1122334455667788n;
+    const srcRev = 0x99aabbccddeeff00n;
+
+    const cppBuf: Buffer = addon.encodeTensorHandle4x4x6V1(
+      values96,
+      42,
+      3,
+      127,
+      wsRev,
+      srcRev,
+      Float32Array.from(affine),
+      SafeTileResidencyStateV1.GPU_READY,
+      2,
+    );
+    const tsBuf = encodeTensorHandle4x4x6V1({
+      values96,
+      candidateOrdinal: 42,
+      kmeansClusterId: 3,
+      somBmuId: 127,
+      workspaceRevisionPrefix64: wsRev,
+      sourceRevisionPrefix64: srcRev,
+      affine2x3: affine,
+      residencyState: SafeTileResidencyStateV1.GPU_READY,
+      activeConsumers: 2,
+    });
+
+    expect(cppBuf.byteLength).toBe(TENSOR_HANDLE_V1_TOTAL_BYTES);
+    expect(Array.from(cppBuf.subarray(0, 4))).toEqual([0x31, 0x56, 0x48, 0x54]);
+    expect(Buffer.compare(cppBuf, tsBuf)).toBe(0);
+
+    const decodedByTs = decodeTensorHandle4x4x6V1(cppBuf, wsRev);
+    const decodedByCpp: Float32Array = addon.decodeTensorHandle4x4x6V1(tsBuf, wsRev);
+    expect(decodedByCpp.length).toBe(96);
+    for (let i = 0; i < 96; i++) {
+      expect(decodedByTs.values96[i]).toBeCloseTo(decodedByCpp[i], 5);
+    }
   });
 
   it('proves 100% byte-for-byte 160B parity and lossy INT4 error bounds across TypeScript, C++ N-API (.node), and C++ pybind11 (.pyd) on varied non-grid inputs', () => {

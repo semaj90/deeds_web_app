@@ -68,6 +68,24 @@ int main(int argc, char** argv) {
 
     atlas_backend_destroy_context_v1(&be, ctx);
     assert(atlas_unload_backend_v1(&be) == ATLAS_STATUS_OK);
+    /* Old-generation unloaded handle must fail closed on reuse */
+    assert(be.module_handle == NULL);
+    assert(atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK);
+  }
+
+  /* 10.5: Repeated 20-cycle load -> execute -> destroy -> unload (FreeLibrary) stress */
+  for (int cycle = 0; cycle < 20; ++cycle) {
+    AtlasLoadedBackendV1 cycle_be;
+    assert(atlas_load_backend_by_path_v1(dll_v1_0, &cycle_be) == ATLAS_STATUS_OK);
+    AtlasConfigV1 cfg = { (uint32_t)sizeof(AtlasConfigV1), atlas_get_abi_version(), ATLAS_DEVICE_CPU_HOST, 0u, 1u, 1u, 1024ull };
+    AtlasContextHandle ctx = NULL;
+    AtlasStatusRecordV1 st;
+    memset(&st, 0, sizeof(st));
+    assert(atlas_backend_create_context_v1(&cycle_be, &cfg, &ctx, &st) == ATLAS_STATUS_OK);
+    assert(atlas_unload_backend_v1(&cycle_be) == ATLAS_STATUS_OWNERSHIP_AMBIGUOUS);
+    atlas_backend_destroy_context_v1(&cycle_be, ctx);
+    assert(atlas_unload_backend_v1(&cycle_be) == ATLAS_STATUS_OK);
+    assert(cycle_be.module_handle == NULL);
   }
 
   printf("atlas_backend_loader_test=PASS\n");

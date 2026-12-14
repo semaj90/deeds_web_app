@@ -20,7 +20,15 @@
  */
 
 #include <cassert>
+#include <vector>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include "native_execution_counters.h"
+#include "atlas_native_backend_loader_v1.h"
 #if __has_include(<node_api.h>)
 #include <node_api.h>
 #else
@@ -904,6 +912,71 @@ static napi_value BatchCosineSimilarityWrapper(napi_env env, napi_callback_info 
   return result;
 }
 
+static bool tryBatchCosineTopKViaAtlasCAbi(
+    const float* query_data,
+    const float* corpus_data,
+    int32_t n,
+    int32_t dim,
+    int32_t k,
+    int32_t* out_indices,
+    float* out_scores,
+    const char** out_backend_name) {
+  const char* backend_path = std::getenv("ATLAS_NATIVE_BACKEND_PATH");
+  if (!backend_path || !backend_path[0]) return false;
+
+  AtlasLoadedBackendV1 be;
+  if (atlas_load_backend_by_path_v1(backend_path, &be) != ATLAS_STATUS_OK) return false;
+
+  const uint32_t abi_ver = atlas_get_abi_version();
+  AtlasConfigV1 cfg = {
+    static_cast<uint32_t>(sizeof(AtlasConfigV1)), abi_ver,
+    ATLAS_DEVICE_CUDA, 0u, 1u, static_cast<uint32_t>(n), 1024ull
+  };
+  AtlasContextHandle ctx = nullptr;
+  AtlasStatusRecordV1 st{};
+  if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+
+  AtlasTensorViewV1 q_view = {
+    static_cast<uint32_t>(sizeof(AtlasTensorViewV1)), abi_ver,
+    ATLAS_DTYPE_F32, ATLAS_DEVICE_CPU_HOST, ATLAS_LAYOUT_CONTIGUOUS,
+    ATLAS_TENSOR_FLAG_CALLER_OWNED | ATLAS_TENSOR_FLAG_READ_ONLY,
+    2u, static_cast<uint32_t>(dim),
+    static_cast<uint64_t>(dim) * sizeof(float),
+    query_data,
+    { 1u, static_cast<uint32_t>(dim), 0u, 0u },
+    { static_cast<uint64_t>(dim), 1ull, 0ull, 0ull }
+  };
+  AtlasTensorViewV1 c_view = {
+    static_cast<uint32_t>(sizeof(AtlasTensorViewV1)), abi_ver,
+    ATLAS_DTYPE_F32, ATLAS_DEVICE_CPU_HOST, ATLAS_LAYOUT_CONTIGUOUS,
+    ATLAS_TENSOR_FLAG_CALLER_OWNED | ATLAS_TENSOR_FLAG_READ_ONLY,
+    2u, static_cast<uint32_t>(dim),
+    static_cast<uint64_t>(n) * static_cast<uint64_t>(dim) * sizeof(float),
+    corpus_data,
+    { static_cast<uint32_t>(n), static_cast<uint32_t>(dim), 0u, 0u },
+    { static_cast<uint64_t>(dim), 1ull, 0ull, 0ull }
+  };
+
+  std::vector<uint32_t> tmp_idx(static_cast<size_t>(k), 0u);
+  AtlasTopKOutputV1 out_topk = {
+    static_cast<uint32_t>(sizeof(AtlasTopKOutputV1)), abi_ver,
+    1u, static_cast<uint32_t>(k), tmp_idx.data(), out_scores
+  };
+  const int32_t rc = be.vtable.batch_cosine_topk(ctx, &q_view, &c_view, &out_topk, &st);
+  atlas_backend_destroy_context_v1(&be, ctx);
+  atlas_unload_backend_v1(&be);
+  if (rc != ATLAS_STATUS_OK) return false;
+
+  for (int32_t i = 0; i < k; ++i) {
+    out_indices[i] = static_cast<int32_t>(tmp_idx[static_cast<size_t>(i)]);
+  }
+  *out_backend_name = "atlas_c_abi";
+  return true;
+}
+
 static napi_value BatchCosineTopKWrapper(napi_env env, napi_callback_info info) {
   size_t argc = 5;
   napi_value argv[5];
@@ -932,16 +1005,25 @@ static napi_value BatchCosineTopKWrapper(napi_env env, napi_callback_info info) 
   if (create_pooled_ab(env, static_cast<size_t>(k) * sizeof(int32_t), &indices_data, &indices_ab) != napi_ok ||
       create_pooled_ab(env, static_cast<size_t>(k) * sizeof(float), &scores_data, &scores_ab) != napi_ok)
     return throw_error(env, "batchCosineTopK output allocation failed");
-  int backend = 0;
-  const int rc = batchCosineTopK(static_cast<const float*>(query_data), static_cast<const float*>(corpus_data),
-      n, dim, k, static_cast<int32_t*>(indices_data), static_cast<float*>(scores_data), k, &backend);
-  if (rc != 0) return throw_error(env, "batchCosineTopK native execution failed");
+  const char* backend_name = "cpu";
+  if (!tryBatchCosineTopKViaAtlasCAbi(
+          static_cast<const float*>(query_data),
+          static_cast<const float*>(corpus_data),
+          n, dim, k,
+          static_cast<int32_t*>(indices_data),
+          static_cast<float*>(scores_data),
+          &backend_name)) {
+    int backend = 0;
+    const int rc = batchCosineTopK(static_cast<const float*>(query_data), static_cast<const float*>(corpus_data),
+        n, dim, k, static_cast<int32_t*>(indices_data), static_cast<float*>(scores_data), k, &backend);
+    if (rc != 0) return throw_error(env, "batchCosineTopK native execution failed");
+    backend_name = backend == 1 ? "cuda_cublas" : "cpu";
+  }
 
   napi_value result, indices, scores, backend_value;
   napi_create_object(env, &result);
   napi_create_typedarray(env, napi_int32_array, k, indices_ab, 0, &indices);
   napi_create_typedarray(env, napi_float32_array, k, scores_ab, 0, &scores);
-  const char* backend_name = backend == 1 ? "cuda_cublas" : "cpu";
   napi_create_string_utf8(env, backend_name, NAPI_AUTO_LENGTH, &backend_value);
   napi_set_named_property(env, result, "indices", indices);
   napi_set_named_property(env, result, "scores", scores);

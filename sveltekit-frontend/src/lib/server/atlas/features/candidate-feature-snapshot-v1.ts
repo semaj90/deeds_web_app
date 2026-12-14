@@ -5,6 +5,9 @@ import {
   candidateOrdinalMapV1Schema,
   assertCandidateOrdinalMapIntegrityV1,
   candidateOrdinalMapChecksum,
+  externalDocCandidateOrdinalMapV1Schema,
+  ordinalUniverseMapV1Schema,
+  type OrdinalUniverseMapV1,
   type CandidateOrdinalMapV1,
 } from './canonical-candidate-v1.js';
 import {
@@ -101,12 +104,26 @@ export type CandidateFeatureSnapshotEnvelopeV1 = z.infer<typeof candidateFeature
 
 /** Materialize only the FTS rank and verified citation identity; no dense score is inferred. */
 export function buildExternalDocLexicalFeatureSnapshotV1(input: {
-  ordinalMap: ExternalDocLexicalOrdinalMapV1 | null | undefined;
+  ordinalMap: ExternalDocLexicalOrdinalMapV1 | OrdinalUniverseMapV1 | null | undefined;
   producerRevision: string;
 }): CandidateFeatureSnapshotEnvelopeV1 | null {
-  const map = input.ordinalMap;
-  if (!map || map.schema !== 'atlas.external-doc-lexical-ordinal-map.v1'
-    || map.universeKind !== 'EXTERNAL_DOC_CHUNK'
+  const suppliedMap = input.ordinalMap;
+  let map: ExternalDocLexicalOrdinalMapV1 | null = null;
+  if (suppliedMap) {
+    const envelope = ordinalUniverseMapV1Schema.safeParse(suppliedMap);
+    if (envelope.success) {
+      if (envelope.data.universeKind === 'EXTERNAL_DOC_CHUNK'
+        && envelope.data.ordinalMap.schema === 'atlas.external-doc-lexical-ordinal-map.v1') {
+        map = envelope.data.ordinalMap;
+      }
+    } else {
+      const rawMap = externalDocCandidateOrdinalMapV1Schema.safeParse(suppliedMap);
+      if (rawMap.success && rawMap.data.schema === 'atlas.external-doc-lexical-ordinal-map.v1') {
+        map = rawMap.data;
+      }
+    }
+  }
+  if (!map
     || map.rankingOwner !== 'POSTGRES_FTS_ORDER_ONLY'
     || !/^sha256:[a-f0-9]{64}$/.test(map.candidateSnapshotRevision)
     || !/^sha256:[a-f0-9]{64}$/.test(map.queryChecksum)

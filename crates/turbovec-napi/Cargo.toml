@@ -35,8 +35,5 @@ rmp = "0.8"
 [build-dependencies]
 napi-build = "2"
 
-[profile.release]
-opt-level = 3
-lto = true
-codegen-units = 1
-strip = "symbols"
+[features]
+test-noop = ["napi/noop", "napi-derive/noop"]

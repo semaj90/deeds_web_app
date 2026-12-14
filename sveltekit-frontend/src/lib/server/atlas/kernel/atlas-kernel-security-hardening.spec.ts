@@ -19,6 +19,7 @@ import {
 import {
   assertHostCasPreventsCompromisedMutation,
   assertSkillNetworkRequestAllowed,
+  buildKernelOsIsolationProfileV1,
   PERSISTENT_PYTHON_IS_SANDBOX,
 } from './atlas-kernel-security-hardening.js';
 import { ContextToolDagV1Schema } from '../workflow/context-tool-dag-contracts.js';
@@ -303,5 +304,18 @@ describe('Section 18: Security & Trust Hardening (18.1, 18.3–18.7)', () => {
         validatorPassed: false,
       }),
     ).toThrow(/HOST_VALIDATOR_GATE_FAILED/);
+  });
+
+  it('builds least-privilege OS/process isolation profile without unproven sandbox claims (18.2)', () => {
+    const winProfile = buildKernelOsIsolationProfileV1('win32');
+    expect(winProfile.schema).toBe('atlas.kernel-os-isolation-profile.v1');
+    expect(winProfile.securitySandbox).toBe(false);
+    expect(winProfile.pythonIsolatedModeFlag).toBe('-I');
+    expect(winProfile.windowsJobObjectKillOnClose).toBe(true);
+    expect(winProfile.unprovenSandboxClaims).toBe(false);
+    expect(winProfile.strippedCredentialKeys).toContain('DATABASE_URL');
+
+    const linuxProfile = buildKernelOsIsolationProfileV1('linux');
+    expect(linuxProfile.windowsJobObjectKillOnClose).toBe(false);
   });
 });

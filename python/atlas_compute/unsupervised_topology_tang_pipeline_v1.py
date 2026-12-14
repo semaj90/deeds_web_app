@@ -370,7 +370,7 @@ def summarize_batch_task_completion_v1(
     # verified outcome quality. Keep the fourth manifold coordinate unknown.
     qualities: list[float | None] = []
     batch_items: list[dict[str, Any]] = []
-    for wp in packages:
+    for candidate_ordinal, wp in enumerate(packages):
         prog_id = str(wp.get("programId", "UNKNOWN"))
         p_stats = by_program.get(prog_id) or {}
         p_total = max(1, int(p_stats.get("total", 0)))
@@ -391,10 +391,12 @@ def summarize_batch_task_completion_v1(
         batch_items.append(
             {
                 "id": str(wp.get("id", "")),
+                "candidateOrdinal": candidate_ordinal,
                 "programId": prog_id,
                 "owner": str(wp.get("owner", "unknown")),
                 "gateState": gate_state,
                 "mutationClass": mut_class,
+                "wave": wave_val,
                 "taskCount": task_count,
                 "programCompletionRatio": comp_ratio,
             }
@@ -409,6 +411,21 @@ def summarize_batch_task_completion_v1(
         qualities=qualities,
     )
     ranked = index_and_rank_openspec_program_v1(program_path, top_k=top_k)
+    candidate_ordinal_rows = [
+        {
+            "candidateOrdinal": item["candidateOrdinal"],
+            "workPackageId": item["id"],
+            "programId": item["programId"],
+            "owner": item["owner"],
+            "gateState": item["gateState"],
+            "mutationClass": item["mutationClass"],
+            "wave": item["wave"],
+        }
+        for item in batch_items
+    ]
+    candidate_ordinal_map_checksum = "sha256:" + hashlib.sha256(
+        json.dumps(candidate_ordinal_rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
 
     # Top batch enhancers = READY packages in highest-completion programs
     ready_batches = [
@@ -446,7 +463,11 @@ def summarize_batch_task_completion_v1(
             "clustering": topo["clustering"],
             "occupiedSomCells": topo["occupiedSomCells"],
             "sortedKeyValuePairCount": len(topo["sortedKeyValuePairs"]),
+            "radixSortBackend": topo["radixSortBackend"],
+            "candidateOrdinalCount": len(candidate_ordinal_rows),
+            "candidateOrdinalMapChecksum": candidate_ordinal_map_checksum,
         },
+        "sortedKeyValuePairs": topo["sortedKeyValuePairs"],
         "topReadyBatchEnhancers": ready_batches[:10],
         "tangRecommendations": ranked["tangRecommendations"],
         "canonical_authority": False,

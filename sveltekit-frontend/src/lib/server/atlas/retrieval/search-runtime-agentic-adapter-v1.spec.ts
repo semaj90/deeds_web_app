@@ -12,7 +12,7 @@ const graphRevision = `sha256:${'e'.repeat(64)}`;
 const sourceBytes = new TextEncoder().encode('export function originalEvidence() { return 7; }\n');
 const sourceRevision = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
 
-function fixture(options: { graphRevision?: string | null; dense?: boolean; resultRepresentationId?: string; candidateRepresentationId?: string; candidateModelRevision?: string } = {}) {
+function fixture(options: { graphRevision?: string | null; dense?: boolean; retrievalSource?: string; retrievalSources?: string[]; resultRepresentationId?: string; candidateRepresentationId?: string; candidateModelRevision?: string } = {}) {
 	const pinnedGraphRevision = options.graphRevision === undefined ? graphRevision : options.graphRevision;
 	const ordinalMap = materializeCandidateOrdinalMap({
 		candidateSnapshotRevision,
@@ -52,6 +52,8 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean; resu
 			source_ref: 'src/original.ts',
 			source_revision: sourceRevision,
 			workspace_revision: workspaceRevision,
+			...(options.retrievalSource ? { retrieval_source: options.retrievalSource } : {}),
+			...(options.retrievalSources ? { retrieval_sources: options.retrievalSources } : options.retrievalSource ? { retrieval_sources: [options.retrievalSource] } : {}),
 			representation_id: options.resultRepresentationId ?? 'semantic_768',
 			representation_revision: options.dense ? 7 : 1,
 			...(options.dense ? { dense: { embedding_native_dimension: 768, embedding_lane: 'dense_768', score: 0.99 } } : {}),
@@ -96,6 +98,39 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean; resu
 }
 
 describe('SearchRuntime agentic adapter v1', () => {
+	it('preserves PostgreSQL BM25 as the BM25 lane instead of relabeling its lexical signal as FTS', async () => {
+		const f = fixture({ retrievalSource: 'postgres_bm25' });
+		const adapter = createSearchRuntimeAgenticAdapterV1({
+			taskScope: f.taskScope, grantProvider: f.grantProvider, ordinalMap: f.ordinalMap,
+			sourceFetchPort: f.sourceFetchPort, representationRevision,
+			searchRuntime: { search: f.search }, graphRevision,
+		});
+		const result = await adapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601', query: 'originalEvidence', limit: 5,
+			workspaceRevision, representationId: 'semantic_768',
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		});
+		expect(result.hits[0]?.lanes).toContain('bm25');
+		expect(result.hits[0]?.lanes).not.toContain('postgres_fts');
+		expect(result.qualifiedLanes).toEqual(['bm25']);
+	});
+
+	it('keeps FTS and BM25 as distinct contributors when both reach one candidate', async () => {
+		const f = fixture({ retrievalSource: 'postgres_bm25', retrievalSources: ['postgres_bm25', 'postgres_fts'] });
+		const adapter = createSearchRuntimeAgenticAdapterV1({
+			taskScope: f.taskScope, grantProvider: f.grantProvider, ordinalMap: f.ordinalMap,
+			sourceFetchPort: f.sourceFetchPort, representationRevision,
+			searchRuntime: { search: f.search }, graphRevision,
+		});
+		const result = await adapter.searchRuntimeFusedCandidates({
+			taskId: 'parent-atlas-retrieval-fusion-reachability:1601', query: 'originalEvidence', limit: 5,
+			workspaceRevision, representationId: 'semantic_768',
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+		});
+		expect(result.hits[0]?.lanes).toEqual(['bm25', 'postgres_fts']);
+		expect(result.qualifiedLanes).toEqual(['bm25', 'postgres_fts']);
+	});
+
 	it('runs in explicitly degraded lexical mode without inventing graph or numeric representation revisions', async () => {
 		const f = fixture({ graphRevision: null });
 		const adapter = createSearchRuntimeAgenticAdapterV1({

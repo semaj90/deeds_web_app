@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -68,5 +70,31 @@ describe('Section 11: Native Backend Package Manifest & Receipt (11.1, 11.4)', (
         hostCudaRevision: '12.8',
       }),
     ).toThrow(/UNSUPPORTED_PLATFORM:CUVS_REQUIRES_LINUX_WSL2/);
+  });
+
+  it('verifies packaged libtorch-2.8-cu128 and cublaslt-13.0 DLL sha256 manifests on disk', () => {
+    const tmpAtlasRoot = path.resolve(process.cwd(), '../.tmp/atlas');
+    const checks: Array<{ id: string; cuda: string }> = [
+      { id: 'libtorch-2.8-cu128', cuda: '12.8' },
+      { id: 'cublaslt-13.0', cuda: '13.0' },
+    ];
+    for (const { id, cuda } of checks) {
+      const manifestPath = path.join(tmpAtlasRoot, 'native', 'backends', id, 'manifest.json');
+      expect(fs.existsSync(manifestPath)).toBe(true);
+      const manifest = NativeBackendPackageManifestV1Schema.parse(
+        JSON.parse(fs.readFileSync(manifestPath, 'utf8')),
+      );
+      const dllPath = resolveAbsoluteBackendLibraryPath(tmpAtlasRoot, manifest);
+      expect(fs.existsSync(dllPath)).toBe(true);
+      const actualSha256 = createHash('sha256').update(fs.readFileSync(dllPath)).digest('hex');
+      expect(() =>
+        verifyBackendPackageCompatibility({
+          manifest,
+          actualBinarySha256: actualSha256,
+          hostPlatform: 'win32-x64',
+          hostCudaRevision: cuda,
+        }),
+      ).not.toThrow();
+    }
   });
 });

@@ -170,6 +170,7 @@ if(NOT EXISTS "${NODE_INCLUDE}/node_api.h")
   execute_process(COMMAND npx node-gyp install)
 endif()
 include_directories(${NODE_INCLUDE})
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/../../packages/atlas-native-core/include")
 message(STATUS "Node headers: ${NODE_INCLUDE}")
 
 set(NAPI_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../sveltekit-frontend/node_modules/node-addon-api")

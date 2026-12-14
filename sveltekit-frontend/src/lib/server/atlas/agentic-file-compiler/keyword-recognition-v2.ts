@@ -107,7 +107,7 @@ export const DEFAULT_KEYWORD_VOCABULARY_V1: readonly KeywordVocabularyEntryV1[] 
   { term: 'cache', domainRefs: ['cache'], helperRefs: ['rg-exact'] },
   { term: 'cagra', domainRefs: ['retrieval', 'gpu'], helperRefs: ['docs-corpus-search', 'semantic-768'] },
   { term: 'hnsw', domainRefs: ['retrieval', 'database'], helperRefs: ['docs-corpus-search', 'postgres-fts', 'semantic-768'] },
-  { term: 'postgres', domainRefs: ['database'], helperRefs: ['postgres-fts', 'postgres-trigram'] },
+  { term: 'postgres', domainRefs: ['database'], helperRefs: ['postgres-fts', 'postgres-bm25'] },
   { term: 'graphify', domainRefs: ['graph'], helperRefs: ['graph-ppr', 'docs-corpus-search'] },
   { term: 'docs', domainRefs: ['docs'], helperRefs: ['docs-corpus-search'] },
   { term: 'semanticrevision', domainRefs: ['retrieval'], helperRefs: ['semantic-768', 'docs-corpus-search'] },

@@ -23,4 +23,55 @@ assert.deepEqual(matches.map(({ index, distance }) => [index, distance]), [
 ]);
 assert.throws(() => turbovec.batchHammingSearchTopK(new Uint8Array(7), new Uint8Array(8), 1, 1));
 
-console.log('turbovec_native_smoke=PASS dhash=64-bit hamming=stable byteOffset=PASS invalid-length=PASS');
+// Revision-bound LSB0 bitset operations via Node-API addon
+assert.equal(typeof turbovec.bitsetOpLe, 'function', 'bitsetOpLe N-API export must be present');
+assert.equal(typeof turbovec.pack13dFeatureBatch, 'function', 'pack13dFeatureBatch N-API export must be present');
+
+const wordsA = new BigUint64Array(3); // 192 bits >= universe_size 130
+wordsA[0] = (1n << 0n) | (1n << 63n);
+wordsA[1] = (1n << 0n) | (1n << 63n); // bit 64 and bit 127
+const wordsB = new BigUint64Array(3);
+wordsB[0] = 1n << 63n;
+wordsB[1] = 1n << 0n; // bit 64
+wordsB[2] = 1n << 1n; // bit 129 (valid for universe_size=130)
+
+const andRes = turbovec.bitsetOpLe('AND', 'sha256:c1', 'sha256:d1', 130, wordsA, wordsB);
+assert.equal(andRes.popcount, 2);
+assert.deepEqual(Array.from(andRes.activeOrdinals), [63, 64]);
+
+const orRes = turbovec.bitsetOpLe('OR', 'sha256:c1', 'sha256:d1', 130, wordsA, wordsB);
+assert.equal(orRes.popcount, 5);
+assert.deepEqual(Array.from(orRes.activeOrdinals), [0, 63, 64, 127, 129]);
+
+const badTail = new BigUint64Array(3);
+badTail[2] = 1n << 2n; // bit 130 (unused tail bit for universe_size=130)
+assert.throws(
+  () => turbovec.bitsetOpLe('AND', 'sha256:c1', 'sha256:d1', 130, badTail, wordsB),
+  /BITSET_NONZERO_UNUSED_TAIL_BITS/
+);
+
+// 13D feature packing: missing (bit=0) vs numeric zero (bit=1) and NaN/Inf rejection
+const packed = turbovec.pack13dFeatureBatch(
+  'sha256:c1',
+  [42],
+  [0.0, 0.85, null, null, null, null, null, null, null, null, null, null, 0.42]
+);
+const maskView = new DataView(
+  packed.validityMasksU16Le.buffer,
+  packed.validityMasksU16Le.byteOffset,
+  packed.validityMasksU16Le.byteLength
+);
+assert.equal(maskView.getUint16(0, true), (1 << 0) | (1 << 1) | (1 << 12));
+const f32View = new DataView(
+  packed.featuresF32Le.buffer,
+  packed.featuresF32Le.byteOffset,
+  packed.featuresF32Le.byteLength
+);
+assert.equal(f32View.getFloat32(0, true), 0.0);
+assert.ok(Math.abs(f32View.getFloat32(4, true) - 0.85) < 1e-6);
+assert.throws(
+  () => turbovec.pack13dFeatureBatch('sha256:c1', [1], [Number.NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+  /NONFINITE_FEATURE_VALUE/
+);
+
+console.log('turbovec_native_smoke=PASS dhash=64-bit hamming=stable byteOffset=PASS invalid-length=PASS bitset=PASS pack13d=PASS');

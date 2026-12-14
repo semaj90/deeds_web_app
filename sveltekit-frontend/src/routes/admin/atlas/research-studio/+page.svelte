@@ -1,8 +1,19 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
-  let activeTab = $state<'overview' | 'compute' | 'knowledge' | 'circuit'>('overview');
+  let activeTab = $state<'overview' | 'compute' | 'knowledge' | 'circuit' | 'hardware'>('overview');
+  let browserCaps = $state({ webgpu: false, wasm: false, sharedArrayBuffer: false, crossOriginIsolated: false });
+
+  onMount(() => {
+    browserCaps = {
+      webgpu: typeof navigator !== 'undefined' && 'gpu' in navigator,
+      wasm: typeof WebAssembly !== 'undefined',
+      sharedArrayBuffer: typeof SharedArrayBuffer !== 'undefined',
+      crossOriginIsolated: typeof globalThis !== 'undefined' && Boolean((globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated),
+    };
+  });
 </script>
 
 <svelte:head>
@@ -16,7 +27,7 @@
       <h1 class="text-2xl font-semibold">Research Studio · Admin</h1>
     </div>
     <nav class="flex gap-2">
-      {#each (['overview', 'compute', 'knowledge', 'circuit'] as const) as tab}
+      {#each (['overview', 'compute', 'knowledge', 'circuit', 'hardware'] as const) as tab}
         <button
           type="button"
           onclick={() => (activeTab = tab)}
@@ -92,7 +103,7 @@
         </tbody>
       </table>
     </section>
-  {:else}
+  {:else if activeTab === 'circuit'}
     <section class="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
       <h2 class="mb-3 text-sm font-semibold text-amber-300">Deep Circuit Research DAG</h2>
       <ol class="grid gap-2 sm:grid-cols-3">
@@ -103,6 +114,48 @@
           </li>
         {/each}
       </ol>
+    </section>
+  {:else}
+    <section class="space-y-4">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
+          <h2 class="text-sm font-semibold text-amber-300">Server Host & Parquet Projection</h2>
+          <p class="mt-2 font-mono text-xs text-slate-200">{data.hardware.cpuModel} ({data.hardware.cpuThreads} threads)</p>
+          <p class="mt-1 font-mono text-xs text-slate-400">{data.hardware.platform} / {data.hardware.arch}</p>
+          <p class="mt-2 font-mono text-xs text-slate-300">
+            openspec_tasks.parquet: {data.hardware.parquetStats.exists ? `${data.hardware.parquetStats.bytes} bytes` : 'not projected'}
+          </p>
+        </div>
+        <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
+          <h2 class="text-sm font-semibold text-amber-300">Browser CSR Capabilities</h2>
+          <ul class="mt-2 space-y-1 font-mono text-xs text-slate-300">
+            <li>WebGPU: {String(browserCaps.webgpu)}</li>
+            <li>WebAssembly: {String(browserCaps.wasm)}</li>
+            <li>SharedArrayBuffer: {String(browserCaps.sharedArrayBuffer)}</li>
+            <li>crossOriginIsolated: {String(browserCaps.crossOriginIsolated)}</li>
+          </ul>
+        </div>
+      </div>
+      {#if data.hardware.nativeParityReceipt?.parityMatrix}
+        <div class="overflow-hidden rounded-lg border border-slate-800 bg-slate-950/70 p-4">
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-amber-300">Native C-ABI Parity Matrix (CPU C11 vs LibTorch vs cuBLASLt)</h2>
+            <span class="font-mono text-xs text-slate-400">{data.hardware.nativeParityReceipt.receiptChecksum ?? ''}</span>
+          </div>
+          <div class="space-y-2 font-mono text-xs">
+            {#each data.hardware.nativeParityReceipt.parityMatrix as row}
+              <div class="rounded border border-slate-800 bg-slate-900/50 p-2">
+                <div class="text-amber-200">{row.case}</div>
+                <div class="mt-1 flex flex-wrap gap-3 text-slate-300">
+                  {#each row.results as r}
+                    <span>{r.backend}: {r.warmMs}ms (diff={r.maxScoreDiffVsCpu.toExponential(1)})</span>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </section>
   {/if}
 </div>

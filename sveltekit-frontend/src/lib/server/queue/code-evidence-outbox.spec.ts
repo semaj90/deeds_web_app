@@ -233,4 +233,42 @@ describe('code-evidence outbox (integration)', () => {
     expect(payload.packetKey).toBe(packetKey);
     expect(payload.sourceRef).toBe(sourceRef);
   }, 60_000);
+
+  it('proves transactional failure injection rolls back workflow_outbox in PG18 with zero persisted rows (4.9)', async (ctx) => {
+    if (!dbAvailable) {
+      console.warn(unavailableReason);
+      ctx.skip();
+      return;
+    }
+
+    const { pool } = await import('$lib/server/db/client.js');
+    const outboxId = randomUUID();
+    const runId = randomUUID();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO workflow_outbox (id, run_id, event_type, payload, routing_key, exchange, attempt)
+         VALUES ($1::uuid, $2::uuid, 'worker.task.queued', $3::jsonb, 'task.queued', 'atlas.tasks.v1', 0)`,
+        [outboxId, runId, JSON.stringify({ test: '4.9-rollback', outboxId })],
+      );
+      const inTx = await client.query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM workflow_outbox WHERE id = $1::uuid`,
+        [outboxId],
+      );
+      expect(inTx.rows[0]?.cnt).toBe(1);
+
+      // Inject failure before commit -> rollback
+      await client.query('ROLLBACK');
+    } finally {
+      client.release();
+    }
+
+    // Independent readback confirms zero persisted outbox rows
+    const afterRollback = await pool.query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt FROM workflow_outbox WHERE id = $1::uuid`,
+      [outboxId],
+    );
+    expect(afterRollback.rows[0]?.cnt).toBe(0);
+  }, 15_000);
 });

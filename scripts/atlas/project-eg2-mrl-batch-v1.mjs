@@ -14,8 +14,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildEg2QdrantProjectionPayloadV1,
+  EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+  EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
   isEg2ProjectionServingQualifiedV1,
   matchesEg2QdrantProjectionPayloadReadbackV1,
+  validateEg2Fp32ProjectionInputV1,
 } from './lib/eg2-qdrant-projection-payload-v1.mjs';
 
 const COLLECTION = 'atlas_codebase_eg2_mrl_v1';
@@ -162,7 +165,7 @@ if (manifestArg) {
 const points = [];
 const manifestEntries = [];
 for (const row of rows) {
-  const vec = JSON.parse(row.embedding_text);
+  const vec = validateEg2Fp32ProjectionInputV1(row);
   const v256 = l2Slice(vec, 256);
   const v768 = l2Slice(vec, 768);
   if (!v256 || !v768) continue;
@@ -177,6 +180,8 @@ for (const row of rows) {
     packetKey: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.packet_key : null,
     candidateId: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.candidate_id : null,
     lineageBindingStatus: row.lineage_binding_status ?? 'NO_PROVEN_LINEAGE',
+    projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+    projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
     provenLineageCount: Number(row.proven_lineage_count ?? 0),
     boundLineageCount: Number(row.bound_lineage_count ?? 0),
     contentHash: row.content_hash,
@@ -194,6 +199,8 @@ for (const row of rows) {
       representationId: row.representation_id,
       embeddingSchema: EMBEDDING_SCHEMA,
       sparseTokenizerRevision: SPARSE_TOKENIZER_REV,
+      projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+      projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
       projectionRevision: 'pending',
     }),
   });

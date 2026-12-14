@@ -1,9 +1,13 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { z } from 'zod';
-import { buildExternalDocContextManifestV1 } from './external-doc-context-manifest-v1.js';
+import {
+  buildExternalDocContextManifestFromFeatureSnapshotV1,
+  buildExternalDocContextManifestV1,
+} from './external-doc-context-manifest-v1.js';
 import type { ExternalDocCandidateOrdinalMapV1, ExternalDocLexicalOrdinalMapV1 } from './external-doc-context-manifest-v1.js';
 import type { ExternalDocCitationReadbackV1 } from './external-doc-citation-readback-v1.js';
+import type { CandidateFeatureSnapshotEnvelopeV1 } from '../features/candidate-feature-snapshot-v1.js';
 import type { ContextManifestTaskBindingV1Schema } from '../graph/context-manifest-v2.js';
 
 type DocumentationTaskBindingV1 = z.infer<typeof ContextManifestTaskBindingV1Schema>;
@@ -32,6 +36,7 @@ export async function recommendFromOfficialDocReadbackV1(input: {
   query: string;
   readback: ExternalDocCitationReadbackV1;
   candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
+  candidateFeatureSnapshot?: CandidateFeatureSnapshotEnvelopeV1 | null;
   taskBinding?: DocumentationTaskBindingV1;
   python: string | undefined;
   llamaUrl: string | undefined;
@@ -40,9 +45,25 @@ export async function recommendFromOfficialDocReadbackV1(input: {
 }) {
   const blocked = (reason: string) => ({ status: 'BLOCKED', reason, recommendation: null });
   if (!input.python || !input.llamaUrl) return blocked('DOC14_DSPY_NOT_CONFIGURED');
-  const manifest = buildExternalDocContextManifestV1({
-    ...input, tokenBudget: 2048,
-  });
+  const isLexical = input.candidateOrdinalMap?.schema === 'atlas.external-doc-lexical-ordinal-map.v1';
+  if (isLexical && !input.candidateFeatureSnapshot) return blocked('DOC14_FEATURE_SNAPSHOT_NOT_READY');
+  const manifest = isLexical
+    ? buildExternalDocContextManifestFromFeatureSnapshotV1({
+        requestId: input.requestId,
+        query: input.query,
+        tokenBudget: 2048,
+        readback: input.readback,
+        featureSnapshot: input.candidateFeatureSnapshot,
+        ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+      })
+    : buildExternalDocContextManifestV1({
+        requestId: input.requestId,
+        query: input.query,
+        tokenBudget: 2048,
+        readback: input.readback,
+        ...(input.candidateOrdinalMap ? { candidateOrdinalMap: input.candidateOrdinalMap } : {}),
+        ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+      });
   if (!manifest || manifest.v1.candidateCount > 4) return blocked('DOC14_CONTEXT_NOT_READY');
   const rows = input.readback.citations.map((citation) => ({
     manifestNodeKey: citation.chunkId,

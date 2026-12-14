@@ -233,6 +233,7 @@ export interface Candidate {
   content: string;
   score: number;
   scoreSource:
+    | 'postgres_bm25'
     | 'postgres_fts'
     | 'postgres_trigram'
     | 'qdrant'
@@ -559,7 +560,7 @@ export interface SearchResult {
     };
   };
   provenance: {
-    retrievalSources: Array<'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'>;
+    retrievalSources: Array<'postgres_bm25' | 'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'>;
     fusionMethod: 'rrf';
     rerankModel: string;
     rerankerUsed: boolean;
@@ -1004,6 +1005,7 @@ export class SearchRuntime {
             treeNodeId: candidate.treeNodeId,
             pageRankScore: candidate.pageRankScore,
             stableSymbolId: candidate.stableSymbolId,
+            contributingLanes: candidate.contributingLanes,
             };
           }) as any,
           proofContext,
@@ -2127,8 +2129,8 @@ export class SearchRuntime {
   /**
    * Helper: Extract which sources contributed to the final candidate set
    */
-  private getRetrievalSources(candidates: Candidate[]): Array<'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'> {
-    const sources = new Set<'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'>();
+  private getRetrievalSources(candidates: Candidate[]): Array<'postgres_bm25' | 'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'> {
+    const sources = new Set<'postgres_bm25' | 'postgres_fts' | 'postgres_trigram' | 'qdrant' | 'qdrant_768' | 'exact_symbol' | 'ast_tree' | 'rg_keyword'>();
     for (const c of candidates) {
       if (c.scoreSource !== 'schema') {
         sources.add(c.scoreSource);
@@ -2156,7 +2158,7 @@ export class SearchRuntime {
     const { query, rawCandidates, fusedCandidates, hydrationProof, finalPackets } = input;
     const rawQdrantCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'qdrant' || candidate.scoreSource === 'qdrant_768').length;
     const semanticLaneCount = rawQdrantCount;
-    const lexicalLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'postgres_fts' || candidate.scoreSource === 'postgres_trigram').length;
+    const lexicalLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'postgres_bm25' || candidate.scoreSource === 'postgres_fts' || candidate.scoreSource === 'postgres_trigram').length;
     const graphLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'ast_tree').length;
     const pagerankLaneCount = finalPackets.filter((packet) => typeof packet.page_rank_score === 'number' && Number.isFinite(packet.page_rank_score)).length;
     const summaryLaneCount = rawCandidates.filter((candidate) => candidate.scoreSource === 'rg_keyword').length;
@@ -2217,6 +2219,22 @@ export class SearchRuntime {
         finalPackets,
       }),
     };
+  }
+
+  /**
+   * Cross-corpus RRF fusion over verified `OrdinalUniverseMapV1` selections
+   * (`PACKET_CANDIDATE`, `EXTERNAL_DOC_CHUNK`, `OPENSPEC_TASKCARD`) through the
+   * single SearchRuntime fusion owner without coercing chunk/task keys into `packetKey`.
+   */
+  async fuseUniverseSelections(input: {
+    requestId: string;
+    lanes: readonly import('../atlas/retrieval/search-runtime-selected-candidate-set-v1.js').SearchRuntimeUniverseSelectedCandidateSetV1[];
+    rrfK?: number;
+  }) {
+    const { fuseCrossCorpusUniverseSelectionsV1 } = await import(
+      '../atlas/retrieval/search-runtime-selected-candidate-set-v1.js'
+    );
+    return fuseCrossCorpusUniverseSelectionsV1(input);
   }
 }
 
@@ -2305,7 +2323,13 @@ function scoreSourceForInjectedLane(candidate: LaneCandidate): Candidate['scoreS
     case 'dense': return 'qdrant_768';
     case 'exact': return 'exact_symbol';
     case 'ast': return 'ast_tree';
-    case 'bm25': return 'postgres_fts';
+    case 'bm25': {
+      const declared = candidate.metadata?.['score_source'];
+      const lexicalSources: readonly Candidate['scoreSource'][] = ['postgres_bm25', 'postgres_fts', 'postgres_trigram'];
+      return typeof declared === 'string' && lexicalSources.includes(declared as Candidate['scoreSource'])
+        ? declared as Candidate['scoreSource']
+        : 'postgres_fts';
+    }
     case 'rg': return 'rg_keyword';
     case 'sparse':
     case 'bm42':
@@ -2313,7 +2337,7 @@ function scoreSourceForInjectedLane(candidate: LaneCandidate): Candidate['scoreS
     case 'go-retrieval': {
       const declared = candidate.metadata?.['score_source'];
       const allowed: readonly Candidate['scoreSource'][] = [
-        'postgres_fts', 'postgres_trigram', 'qdrant', 'qdrant_768', 'exact_symbol', 'ast_tree', 'schema', 'rg_keyword',
+        'postgres_bm25', 'postgres_fts', 'postgres_trigram', 'qdrant', 'qdrant_768', 'exact_symbol', 'ast_tree', 'schema', 'rg_keyword',
       ];
       if (typeof declared === 'string' && allowed.includes(declared as Candidate['scoreSource'])) {
         return declared as Candidate['scoreSource'];

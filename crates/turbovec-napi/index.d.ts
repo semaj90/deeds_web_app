@@ -58,5 +58,23 @@ export interface HammingMatch {
   index: number
   distance: number
 }
-/** Hardware POPCNT(A ^ B) + 2-pass LSD radix sort over packed little-endian u64 bitsets (8 bytes per u64 word). */
+/** Hardware POPCNT(A ^ B) + 2-pass LSD radix sort over packed little-endian u64 bitsets (e.g. twelve u64 words = 96 bytes for 768-bit vectors). */
 export declare function batchHammingSearchTopK(queryWordsLe: Uint8Array, corpusFlatWordsLe: Uint8Array, wordsPerVec: number, topK: number): Array<HammingMatch>
+export interface BitsetOpResult {
+  wordsLe: Uint8Array
+  popcount: number
+  activeOrdinals: Array<number>
+}
+/** Revision-bound dense u64 bitset operation (`AND`, `OR`, `XOR`) over LE bytes. */
+export declare function bitsetOpLe(op: string, corpusRevision: string, ordinalDictRevision: string, universeSize: number, wordsALe: Uint8Array, wordsBLe: Uint8Array): BitsetOpResult
+export interface Packed13DBatchResult {
+  corpusRevision: string
+  ordinals: Array<number>
+  featuresF32Le: Uint8Array
+  validityMasksU16Le: Uint8Array
+}
+/**
+ * Pack N candidate 13D feature vectors (`Vec<Option<f64>>` of length N * 13) into contiguous
+ * LE FP32 bytes and LE u16 validity bitmasks, preserving missing (0 bit) vs numeric zero (1 bit).
+ */
+export declare function pack13DFeatureBatch(corpusRevision: string, ordinals: Array<number>, featuresFlat: Array<number | undefined | null>): Packed13DBatchResult

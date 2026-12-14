@@ -63,7 +63,7 @@ describe('A2A agentic error-fix proposal skill', () => {
       readOnly: true, writesPerformed: false,
       citations: [{
         schema: 'atlas.external-doc-verified-citation.v1', chunkId: 'chunk-svelte-state-0',
-        pageId: 'page-1', url: 'https://svelte.dev/docs/svelte/$state', provider: 'svelte',
+        pageId: 'page-1', documentChunkOrdinal: 4, url: 'https://svelte.dev/docs/svelte/$state', provider: 'svelte',
         product: 'svelte', productVersion: '5.0', sourceRevision: `sha256:${'a'.repeat(64)}`,
         chunkEvidenceRevision: `sha256:${'b'.repeat(64)}`, startByte: 0, endByte: 44,
         chunkChecksum: 'c'.repeat(64), verifiedText: 'Use $state runes in Svelte 5 components.',
@@ -280,6 +280,13 @@ describe('A2A agentic error-fix proposal skill', () => {
         rankingOwner: 'POSTGRES_FTS_ORDER_ONLY',
         candidates: [{ candidateOrdinal: 0, chunkId: 'chunk-svelte-state-0' }],
       },
+      candidateOrdinalEnvelope: {
+        universeKind: 'EXTERNAL_DOC_CHUNK',
+        ordinalMap: {
+          schema: 'atlas.external-doc-lexical-ordinal-map.v1',
+          ordinalMapChecksum: expect.stringMatching(/^[a-f0-9]{64}$/),
+        },
+      },
       candidateFeatureSnapshotStatus: 'MATERIALIZED',
       candidateFeatureSnapshot: {
         universeKind: 'EXTERNAL_DOC_CHUNK',
@@ -312,6 +319,7 @@ describe('A2A agentic error-fix proposal skill', () => {
     });
     expect(recommendDocs).toHaveBeenCalledWith(expect.objectContaining({
       candidateOrdinalMap: result.result.artifacts[0].parts[0].data.candidateOrdinalMap,
+      candidateFeatureSnapshot: result.result.artifacts[0].parts[0].data.candidateFeatureSnapshot,
     }));
     expect(result.result.artifacts[0].parts[0].data.citations[0]).toMatchObject({
       chunkId: 'chunk-svelte-state-0',

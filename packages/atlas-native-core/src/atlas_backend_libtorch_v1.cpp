@@ -139,31 +139,10 @@ static int32_t libtorch_batch_cosine_topk(
     return ATLAS_STATUS_INVALID_ARGUMENT;
   }
 
-  const int32_t q_rc = atlas_validate_tensor_view_v1(queries, ATLAS_DEVICE_CPU_HOST);
-  const int32_t c_rc = atlas_validate_tensor_view_v1(corpus, ATLAS_DEVICE_CPU_HOST);
-  if (q_rc != ATLAS_STATUS_OK) {
-    write_status(out_status, q_rc, "Invalid queries tensor view");
-    return q_rc;
-  }
-  if (c_rc != ATLAS_STATUS_OK) {
-    write_status(out_status, c_rc, "Invalid corpus tensor view");
-    return c_rc;
-  }
-  if (queries->dtype != ATLAS_DTYPE_F32 || corpus->dtype != ATLAS_DTYPE_F32) {
-    write_status(out_status, ATLAS_STATUS_INVALID_ARGUMENT, "Only ATLAS_DTYPE_F32 is supported");
-    return ATLAS_STATUS_INVALID_ARGUMENT;
-  }
-  if (queries->ndim != 2u || corpus->ndim != 2u ||
-      queries->shape[0] <= 0 || corpus->shape[0] <= 0 ||
-      queries->shape[1] <= 0 || queries->shape[1] != corpus->shape[1]) {
-    write_status(out_status, ATLAS_STATUS_INVALID_ARGUMENT, "Shape mismatch in queries/corpus");
-    return ATLAS_STATUS_INVALID_ARGUMENT;
-  }
-  if (!out_topk || out_topk->struct_size < sizeof(AtlasTopKOutputV1) ||
-      !out_topk->out_indices || !out_topk->out_scores ||
-      out_topk->query_count != static_cast<uint32_t>(queries->shape[0]) || out_topk->k == 0u) {
-    write_status(out_status, ATLAS_STATUS_INVALID_ARGUMENT, "Invalid AtlasTopKOutputV1");
-    return ATLAS_STATUS_INVALID_ARGUMENT;
+  const int32_t in_rc = atlas_validate_batch_cosine_inputs_v1(queries, corpus, out_topk);
+  if (in_rc != ATLAS_STATUS_OK) {
+    write_status(out_status, in_rc, "Invalid batch_cosine_topk inputs");
+    return in_rc;
   }
 
   try {
@@ -199,26 +178,8 @@ static int32_t libtorch_batch_cosine_topk(
     for (int64_t q = 0; q < q_count; ++q) {
       uint32_t* dst_idx = out_topk->out_indices + static_cast<size_t>(q) * out_topk->k;
       float* dst_scr = out_topk->out_scores + static_cast<size_t>(q) * out_topk->k;
-      for (uint32_t j = 0; j < k; ++j) {
-        dst_idx[j] = std::numeric_limits<uint32_t>::max();
-        dst_scr[j] = -std::numeric_limits<float>::infinity();
-      }
       const float* row = sim_ptr + static_cast<size_t>(q) * static_cast<size_t>(n_count);
-      for (int64_t n = 0; n < n_count; ++n) {
-        const float sim = row[n];
-        const uint32_t ord = static_cast<uint32_t>(n);
-        for (uint32_t j = 0; j < k; ++j) {
-          if (sim > dst_scr[j] || (sim == dst_scr[j] && ord < dst_idx[j])) {
-            for (uint32_t s = k - 1u; s > j; --s) {
-              dst_scr[s] = dst_scr[s - 1u];
-              dst_idx[s] = dst_idx[s - 1u];
-            }
-            dst_scr[j] = sim;
-            dst_idx[j] = ord;
-            break;
-          }
-        }
-      }
+      atlas_select_row_topk_canonical_v1(row, static_cast<uint32_t>(n_count), k, dst_idx, dst_scr);
     }
 
     write_status(out_status, ATLAS_STATUS_OK, ctx->use_cuda ? "executed=cuda" : "executed=cpu");

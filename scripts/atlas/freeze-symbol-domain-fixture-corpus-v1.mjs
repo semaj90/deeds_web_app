@@ -10,6 +10,7 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  bindAstCrosswalkToSymbolDomainFixtureV1,
   buildSymbolDomainFixtureCorpusV1,
   symbolDomainFixtureManifestSha256V1,
   SYMBOL_DOMAIN_FIXTURE_ROOT_V1,
@@ -20,6 +21,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const apply = process.argv.includes('--apply');
 const verify = process.argv.includes('--verify');
 if (apply && verify) throw new Error('FREEZE_APPLY_AND_VERIFY_ARE_MUTUALLY_EXCLUSIVE');
+const astCrosswalkArg = process.argv.find((arg) => arg.startsWith('--ast-crosswalk='));
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const canonicalJson = (value) => {
@@ -35,6 +37,19 @@ const digestTag = (value) => `sha256:${value}`;
 const fixtureReceipt = await verifySymbolDomainFixtureCorpusV1(SYMBOL_DOMAIN_FIXTURE_ROOT_V1);
 const corpus = await buildSymbolDomainFixtureCorpusV1(SYMBOL_DOMAIN_FIXTURE_ROOT_V1);
 const sourceManifestSha256 = fixtureReceipt.manifestSha256;
+let astCrosswalk = null;
+if (astCrosswalkArg) {
+  const astCrosswalkPath = path.resolve(REPO_ROOT, astCrosswalkArg.slice('--ast-crosswalk='.length));
+  const astCrosswalkBytes = await readFile(astCrosswalkPath);
+  const report = JSON.parse(astCrosswalkBytes.toString('utf8'));
+  const reportSha256 = sha256(astCrosswalkBytes);
+  astCrosswalk = bindAstCrosswalkToSymbolDomainFixtureV1(
+    corpus,
+    report,
+    reportSha256,
+    path.relative(REPO_ROOT, astCrosswalkPath).replaceAll(path.sep, '/'),
+  );
+}
 const candidateIds = new Map(corpus.files.map((file, candidateOrdinal) => [
   file.path,
   `fixture:candidate:${String(candidateOrdinal).padStart(6, '0')}`,
@@ -57,11 +72,15 @@ for (const [candidateOrdinal, file] of corpus.files.entries()) {
     contentBytes: file.contentBytes,
     contentUtf8: sourceBytes.toString('utf8'),
     path: file.path,
+    repositoryId: file.repositoryId,
+    relativePath: file.relativePath,
     language: file.language,
+    featureLabels: file.featureLabels,
     expectedDomain: file.expectedDomain,
     domainStatus: file.domainStatus,
     classifierRevision: file.classifierRevision,
     symbols: file.symbols,
+    ...(astCrosswalk ? { structuralCrosswalk: astCrosswalk.evidenceBySourceRef.get(file.sourceRef) } : {}),
     entities: file.entities,
     features: {
       semanticScore: null,
@@ -85,6 +104,7 @@ const queries = corpus.retrievalCases.map((item) => ({
   schema: 'atlas.frozen-symbol-domain-query.v1',
   caseId: item.caseId,
   query: item.query,
+  expectedOutcome: item.expectedOutcome,
   positiveCandidateIds: item.positiveCandidates.map((candidate) => candidateIds.get(candidate.path)),
   hardNegativeCandidateIds: item.hardNegativeCandidates.map((candidate) => candidateIds.get(candidate.path)),
   positiveCandidates: item.positiveCandidates,
@@ -134,7 +154,8 @@ const artifacts = {
   'relations.jsonl': jsonl(relations),
 };
 const corpusRevision = corpus.workspaceRevision.replace(/^sha256:/, '');
-const releaseRelativePath = `frozen_corpus/atlas-symbol-domain-fixture-v1/workspace-${corpusRevision}`;
+const crosswalkPathSuffix = astCrosswalk ? `-ast-${astCrosswalk.reportSha256}` : '';
+const releaseRelativePath = `frozen_corpus/atlas-symbol-domain-fixture-v1/workspace-${corpusRevision}/definition-${sourceManifestSha256}${crosswalkPathSuffix}`;
 const releaseRoot = path.resolve(REPO_ROOT, releaseRelativePath);
 const files = Object.fromEntries(Object.entries(artifacts).map(([name, bytes]) => [name, {
   sha256: sha256(bytes),
@@ -142,13 +163,23 @@ const files = Object.fromEntries(Object.entries(artifacts).map(([name, bytes]) =
 }]).sort(([left], [right]) => left.localeCompare(right)));
 const releaseManifest = {
   schema: 'atlas.frozen-evaluation-corpus-release.v1',
-  releaseId: `atlas-symbol-domain-fixture-v1:${corpus.workspaceRevision}`,
+  releaseId: `atlas-symbol-domain-fixture-v1:${corpus.workspaceRevision}:${sourceManifestSha256}`,
   sourceFixtureManifest: 'fixtures/atlas-symbol-domain-v1/manifest.json',
   sourceFixtureManifestSha256: sourceManifestSha256,
   workspaceRevision: corpus.workspaceRevision,
   ontologyRevision: corpus.ontologyRevision,
   classifierRevision: corpus.classifierRevision,
   parserRevisions: corpus.parserRevisions,
+  ...(astCrosswalk ? { structuralCrosswalk: {
+    schema: astCrosswalk.schema,
+    reportPath: astCrosswalk.reportPath,
+    reportSha256: astCrosswalk.reportSha256,
+    workspaceRevision: astCrosswalk.workspaceRevision,
+    fileCount: astCrosswalk.fileCount,
+    symbolCount: astCrosswalk.symbolCount,
+    structurallyCrosswalkedFiles: astCrosswalk.structurallyCrosswalkedFiles,
+    blockedFiles: astCrosswalk.blockedFiles,
+  } } : {}),
   corpusSplit: 'FIXTURE_ONLY_NO_TRAIN_DEV_TEST_SPLIT',
   counts: {
     candidates: candidates.length,

@@ -1,0 +1,48 @@
+{
+	"backtrace" : 0,
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : 
+		[
+			"C:/Users/james/Videos/deeds-web-app/native/atlas_core/CMakeLists.txt"
+		],
+		"nodes" : 
+		[
+			{
+				"file" : 0
+			}
+		]
+	},
+	"dependencies" : 
+	[
+		{
+			"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df"
+		},
+		{
+			"id" : "atlas_similarity_graph_backend::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_knn_backend::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_core_c_abi_test::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_core::@35f635c5802794ca2f1c"
+		},
+		{
+			"id" : "atlas_knn_c_abi_test::@35f635c5802794ca2f1c"
+		}
+	],
+	"id" : "ALL_BUILD::@35f635c5802794ca2f1c",
+	"isGeneratorProvided" : true,
+	"name" : "ALL_BUILD",
+	"paths" : 
+	{
+		"build" : "cpp/atlas_core",
+		"source" : "C:/Users/james/Videos/deeds-web-app/native/atlas_core"
+	},
+	"sources" : [],
+	"type" : "UTILITY"
+}

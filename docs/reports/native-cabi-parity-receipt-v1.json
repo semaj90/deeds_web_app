@@ -1,0 +1,253 @@
+{
+  "schema": "atlas.native-cabi-parity-receipt.v1",
+  "generatedAt": "2026-12-14T17:06:57.936570+00:00",
+  "status": "PROVEN",
+  "canonicalAuthority": false,
+  "operationContract": "atlas_batch_cosine_topk",
+  "supportedDtype": "ATLAS_DTYPE_F32",
+  "exactSemantics": true,
+  "deterministicClaim": "score_desc_ordinal_asc",
+  "parityTolerance": 1e-05,
+  "backends": [
+    {
+      "backend": "cpu_c11",
+      "device": "CPU_HOST",
+      "fallbackBehavior": "Fallback reference"
+    },
+    {
+      "backend": "libtorch_cu128",
+      "device": "CUDA_12_8",
+      "fallbackBehavior": "Fallback to CPU C11 on CUDA error"
+    },
+    {
+      "backend": "cublaslt_cu128",
+      "device": "CUDA_12_8",
+      "fallbackBehavior": "Fallback to CPU C11 on CUDA error"
+    },
+    {
+      "backend": "cublaslt_cu130",
+      "device": "CUDA_13_0",
+      "fallbackBehavior": "Fallback to CPU C11 on CUDA error"
+    }
+  ],
+  "parityMatrix": [
+    {
+      "case": "small_1x100x128",
+      "queries": 1,
+      "corpus": 100,
+      "dim": 128,
+      "k": 10,
+      "corpusMatrixMiB": 0.049,
+      "results": [
+        {
+          "backend": "cpu_c11",
+          "device": "CPU_HOST",
+          "coldMs": 0.066,
+          "warmMs": 0.061,
+          "qpsWarm": 16393.4,
+          "maxScoreDiffVsCpu": 0.0,
+          "exactTopKIndices": true,
+          "statusMessage": ""
+        },
+        {
+          "backend": "libtorch_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 130.788,
+          "warmMs": 0.305,
+          "qpsWarm": 3278.7,
+          "maxScoreDiffVsCpu": 2.9802322387695312e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cuda"
+        },
+        {
+          "backend": "cublaslt_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 0.753,
+          "warmMs": 0.096,
+          "qpsWarm": 10416.7,
+          "maxScoreDiffVsCpu": 1.4901161193847656e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        },
+        {
+          "backend": "cublaslt_cu130",
+          "device": "CUDA_13_0",
+          "coldMs": 46.235,
+          "warmMs": 0.1,
+          "qpsWarm": 10000.0,
+          "maxScoreDiffVsCpu": 1.4901161193847656e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        }
+      ]
+    },
+    {
+      "case": "medium_4x1000x256",
+      "queries": 4,
+      "corpus": 1000,
+      "dim": 256,
+      "k": 10,
+      "corpusMatrixMiB": 0.977,
+      "results": [
+        {
+          "backend": "cpu_c11",
+          "device": "CPU_HOST",
+          "coldMs": 3.701,
+          "warmMs": 2.862,
+          "qpsWarm": 1397.6,
+          "maxScoreDiffVsCpu": 0.0,
+          "exactTopKIndices": true,
+          "statusMessage": ""
+        },
+        {
+          "backend": "libtorch_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 3.219,
+          "warmMs": 0.411,
+          "qpsWarm": 9732.4,
+          "maxScoreDiffVsCpu": 7.450580596923828e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cuda"
+        },
+        {
+          "backend": "cublaslt_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 0.538,
+          "warmMs": 0.107,
+          "qpsWarm": 37383.2,
+          "maxScoreDiffVsCpu": 4.470348358154297e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        },
+        {
+          "backend": "cublaslt_cu130",
+          "device": "CUDA_13_0",
+          "coldMs": 4.968,
+          "warmMs": 0.103,
+          "qpsWarm": 38835.0,
+          "maxScoreDiffVsCpu": 4.470348358154297e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        }
+      ]
+    },
+    {
+      "case": "eg2_8x4096x768",
+      "queries": 8,
+      "corpus": 4096,
+      "dim": 768,
+      "k": 10,
+      "corpusMatrixMiB": 12.0,
+      "results": [
+        {
+          "backend": "cpu_c11",
+          "device": "CPU_HOST",
+          "coldMs": 62.356,
+          "warmMs": 62.761,
+          "qpsWarm": 127.5,
+          "maxScoreDiffVsCpu": 0.0,
+          "exactTopKIndices": true,
+          "statusMessage": ""
+        },
+        {
+          "backend": "libtorch_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 3.76,
+          "warmMs": 2.31,
+          "qpsWarm": 3463.2,
+          "maxScoreDiffVsCpu": 2.2351741790771484e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cuda"
+        },
+        {
+          "backend": "cublaslt_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 2.919,
+          "warmMs": 0.164,
+          "qpsWarm": 48780.5,
+          "maxScoreDiffVsCpu": 1.4901161193847656e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        },
+        {
+          "backend": "cublaslt_cu130",
+          "device": "CUDA_13_0",
+          "coldMs": 2.965,
+          "warmMs": 0.238,
+          "qpsWarm": 33613.4,
+          "maxScoreDiffVsCpu": 1.4901161193847656e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        }
+      ]
+    },
+    {
+      "case": "scale_16x16384x768",
+      "queries": 16,
+      "corpus": 16384,
+      "dim": 768,
+      "k": 10,
+      "corpusMatrixMiB": 48.0,
+      "results": [
+        {
+          "backend": "cpu_c11",
+          "device": "CPU_HOST",
+          "coldMs": 476.947,
+          "warmMs": 458.061,
+          "qpsWarm": 34.9,
+          "maxScoreDiffVsCpu": 0.0,
+          "exactTopKIndices": true,
+          "statusMessage": ""
+        },
+        {
+          "backend": "libtorch_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 13.51,
+          "warmMs": 8.129,
+          "qpsWarm": 1968.3,
+          "maxScoreDiffVsCpu": 5.21540641784668e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cuda"
+        },
+        {
+          "backend": "cublaslt_cu128",
+          "device": "CUDA_12_8",
+          "coldMs": 10.229,
+          "warmMs": 0.292,
+          "qpsWarm": 54794.5,
+          "maxScoreDiffVsCpu": 5.21540641784668e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        },
+        {
+          "backend": "cublaslt_cu130",
+          "device": "CUDA_13_0",
+          "coldMs": 11.825,
+          "warmMs": 0.285,
+          "qpsWarm": 56140.4,
+          "maxScoreDiffVsCpu": 5.21540641784668e-08,
+          "exactTopKIndices": true,
+          "statusMessage": "executed=cublaslt gpu_topk=1 corpus_cache=HIT"
+        }
+      ]
+    }
+  ],
+  "adversarialChecks": {
+    "libtorch_cu128": {
+      "maxScoreDiff": 2.9802322387695312e-08,
+      "exactCanonicalTieOrder": true,
+      "zeroVectorSafe": true
+    },
+    "cublaslt_cu128": {
+      "maxScoreDiff": 5.960464477539063e-08,
+      "exactCanonicalTieOrder": true,
+      "zeroVectorSafe": true
+    },
+    "cublaslt_cu130": {
+      "maxScoreDiff": 5.960464477539063e-08,
+      "exactCanonicalTieOrder": true,
+      "zeroVectorSafe": true
+    }
+  },
+  "receiptChecksum": "sha256:83248eab60e0eafd7f98684d2f27283be5ea3e5e9206c6c4419180e3c39a437e"
+}

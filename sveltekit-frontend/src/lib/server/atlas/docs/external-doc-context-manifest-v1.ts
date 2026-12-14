@@ -5,43 +5,23 @@ import {
 } from '../graph/context-manifest-v2.js';
 import { chooseCandidateBucket } from '../graph/graph-runtime-contracts.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import {
+  externalDocCandidateOrdinalMapV1Schema,
+  type ExternalDocCandidateOrdinalMapV1,
+  type ExternalDocLexicalOrdinalMapV1,
+} from '../features/canonical-candidate-v1.js';
+import {
+  candidateFeatureSnapshotChecksum,
+  candidateFeatureSnapshotEnvelopeV1Schema,
+  type ExternalDocCandidateFeatureSnapshotV1,
+} from '../features/candidate-feature-snapshot-v1.js';
 import type { ContextManifestTaskBindingV1Schema } from '../graph/context-manifest-v2.js';
 import type { ExternalDocCitationReadbackV1 } from './external-doc-citation-readback-v1.js';
 import type { VerifiedExternalDocCitationV1 } from './external-doc-citation-readback-v1.js';
 import type { z } from 'zod';
 
 type DocumentationTaskBindingV1 = z.infer<typeof ContextManifestTaskBindingV1Schema>;
-
-export interface ExternalDocCandidateOrdinalMapV1 {
-  schema: 'atlas.external-doc-candidate-ordinal-map.v1';
-  universeKind: 'EXTERNAL_DOC_CHUNK';
-  candidateSnapshotRevision: string;
-  queryVectorChecksum: string;
-  queryRecipeRevision: string | null;
-  representationAdmission: 'PARITY_UNPROVEN';
-  rankingOwner: 'POSTGRES_DENSE_ORDER_ONLY';
-  candidates: Array<Omit<VerifiedExternalDocCitationV1, 'verifiedText'> & {
-    candidateOrdinal: number;
-    retrievalRank: number;
-  }>;
-  rowCount: number;
-  ordinalMapChecksum: string;
-  identityAuthority: false;
-  canonicalAuthority: false;
-}
-
-export interface ExternalDocLexicalOrdinalMapV1 {
-  schema: 'atlas.external-doc-lexical-ordinal-map.v1';
-  universeKind: 'EXTERNAL_DOC_CHUNK';
-  candidateSnapshotRevision: string;
-  queryChecksum: string;
-  rankingOwner: 'POSTGRES_FTS_ORDER_ONLY';
-  candidates: ExternalDocCandidateOrdinalMapV1['candidates'];
-  rowCount: number;
-  ordinalMapChecksum: string;
-  identityAuthority: false;
-  canonicalAuthority: false;
-}
+export type { ExternalDocCandidateOrdinalMapV1, ExternalDocLexicalOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 
 /** Bind FTS ordering to verified citations without assigning an embedding representation. */
 export function buildExternalDocLexicalOrdinalMapV1(input: {
@@ -54,14 +34,15 @@ export function buildExternalDocLexicalOrdinalMapV1(input: {
   const validated = buildVerifiedCitationOrdinals(input.readback);
   if (!validated) return null;
   const { candidates, ordinalMapChecksum } = validated;
-  return {
+  const parsed = externalDocCandidateOrdinalMapV1Schema.safeParse({
     schema: 'atlas.external-doc-lexical-ordinal-map.v1', universeKind: 'EXTERNAL_DOC_CHUNK',
     candidateSnapshotRevision: `sha256:${canonicalSha256V1({
       schema: 'atlas.external-doc-lexical-snapshot.v1', queryChecksum, ordinalMapChecksum,
     })}`,
     queryChecksum, rankingOwner: 'POSTGRES_FTS_ORDER_ONLY', candidates, rowCount: candidates.length, ordinalMapChecksum,
     identityAuthority: false, canonicalAuthority: false,
-  };
+  });
+  return parsed.success && parsed.data.schema === 'atlas.external-doc-lexical-ordinal-map.v1' ? parsed.data : null;
 }
 
 /**
@@ -103,7 +84,7 @@ export function buildExternalDocCandidateOrdinalMapV1(input: {
     queryRecipeRevision: input.queryRecipeRevision,
     ordinalMapChecksum,
   })}`;
-  return {
+  const parsed = externalDocCandidateOrdinalMapV1Schema.safeParse({
     schema: 'atlas.external-doc-candidate-ordinal-map.v1',
     universeKind: 'EXTERNAL_DOC_CHUNK',
     candidateSnapshotRevision,
@@ -116,7 +97,8 @@ export function buildExternalDocCandidateOrdinalMapV1(input: {
     ordinalMapChecksum,
     identityAuthority: false,
     canonicalAuthority: false,
-  };
+  });
+  return parsed.success && parsed.data.schema === 'atlas.external-doc-candidate-ordinal-map.v1' ? parsed.data : null;
 }
 
 /** Bind the evidence verified within this authenticated request to the existing ACE manifest. */
@@ -126,6 +108,7 @@ export function buildExternalDocContextManifestV1(input: {
   tokenBudget: number;
   readback: ExternalDocCitationReadbackV1;
   candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
+  featureRevision?: string | null;
   taskBinding?: DocumentationTaskBindingV1;
 }) {
   if (input.readback.status !== 'VERIFIED' || input.readback.blockers.length) return null;
@@ -185,13 +168,83 @@ export function buildExternalDocContextManifestV1(input: {
         revisions: [...new Set(citations.map(({ sourceRevision }) => sourceRevision))].sort(),
       }),
       representationRevision: null,
-      featureRevision: null,
+      featureRevision: input.featureRevision ?? null,
       ontologyRevision: null,
       modelRevision: null,
       promptTemplateRevision: null,
     },
     retrievalPolicyRevision: 'atlas.external-doc-citation-readback.v1',
     acePlaybookRevision: 'atlas.external-doc-context-manifest.v1',
+    ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+  });
+}
+
+/**
+ * Join the external-document feature snapshot to the existing ContextManifest
+ * only after rebuilding its lexical ordinal map from the verified PG readback.
+ * This keeps document chunk identity in its own universe and never aliases it
+ * to a code packet key.
+ */
+export function buildExternalDocContextManifestFromFeatureSnapshotV1(input: {
+  requestId: string;
+  query: string;
+  tokenBudget: number;
+  readback: ExternalDocCitationReadbackV1;
+  featureSnapshot: unknown;
+  taskBinding?: DocumentationTaskBindingV1;
+}) {
+  const parsed = candidateFeatureSnapshotEnvelopeV1Schema.safeParse(input.featureSnapshot);
+  if (!parsed.success || parsed.data.universeKind !== 'EXTERNAL_DOC_CHUNK') return null;
+  const snapshot = parsed.data.snapshot as ExternalDocCandidateFeatureSnapshotV1;
+  const ordinalMap = buildExternalDocLexicalOrdinalMapV1({ readback: input.readback, query: input.query });
+  if (!ordinalMap || snapshot.universeKind !== 'EXTERNAL_DOC_CHUNK'
+    || snapshot.candidateSnapshotRevision !== ordinalMap.candidateSnapshotRevision
+    || snapshot.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum
+    || snapshot.queryChecksum !== ordinalMap.queryChecksum
+    || snapshot.rowCount !== ordinalMap.rowCount
+    || snapshot.featureRevision !== 'external-doc-fts-rank-only-v1'
+    || snapshot.identityAuthority !== false || snapshot.writesPerformed !== false
+    || snapshot.rows.length !== ordinalMap.candidates.length) return null;
+
+  const expectedSourceRevisionSetChecksum = canonicalSha256V1(
+    [...new Set(ordinalMap.candidates.map((candidate) => candidate.sourceRevision))].sort(),
+  );
+  if (snapshot.sourceRevisionSetChecksum !== expectedSourceRevisionSetChecksum) return null;
+
+  for (let ordinal = 0; ordinal < ordinalMap.candidates.length; ordinal += 1) {
+    const candidate = ordinalMap.candidates[ordinal]!;
+    const row = snapshot.rows[ordinal]!;
+    if (row.candidateOrdinal !== ordinal || row.retrievalRank !== candidate.retrievalRank
+      || row.identity.universeKind !== 'EXTERNAL_DOC_CHUNK'
+      || row.identity.corpusId !== 'atlas_external_doc_chunks'
+      || row.identity.chunkId !== candidate.chunkId || row.identity.pageId !== candidate.pageId
+      || row.identity.url !== candidate.url || row.identity.sourceRevision !== candidate.sourceRevision
+      || row.identity.evidenceRevision !== candidate.chunkEvidenceRevision
+      || row.identity.startByte !== candidate.startByte || row.identity.endByte !== candidate.endByte
+      || row.identity.chunkChecksum !== candidate.chunkChecksum
+      || row.identity.sourceAuthority !== 'OFFICIAL' || row.identity.canonicalAuthority !== false
+      || row.featureAvailability.lexicalRank !== true || row.featureAvailability.lexicalScore !== false
+      || row.featureAvailability.semanticScore !== false || row.featureAvailability.astEvidence !== false
+      || row.featureAvailability.graphEvidence !== false) return null;
+  }
+
+  const snapshotPayload = {
+    candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+    ordinalMapChecksum: snapshot.ordinalMapChecksum,
+    queryChecksum: snapshot.queryChecksum,
+    sourceRevisionSetChecksum: snapshot.sourceRevisionSetChecksum,
+    featureRevision: snapshot.featureRevision,
+    rows: snapshot.rows,
+  };
+  if (candidateFeatureSnapshotChecksum(snapshotPayload) !== snapshot.snapshotChecksum) return null;
+
+  return buildExternalDocContextManifestV1({
+    requestId: input.requestId,
+    query: input.query,
+    tokenBudget: input.tokenBudget,
+    readback: input.readback,
+    candidateOrdinalMap: ordinalMap,
+    featureRevision: snapshot.featureRevision,
     ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
   });
 }

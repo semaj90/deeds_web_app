@@ -310,7 +310,7 @@ if (!nativeBinding) {
   throw new Error(`Failed to load native binding`)
 }
 
-const { hashSourceRefs, dedupeEdgesJson, scoreSom20X20, loadJsonlPackets, packQdrantPayloads, turbovecSmoke, hintExactCosineTopk, hintTurbovecTopk, computeDhash64, batchHammingSearchTopK } = nativeBinding
+const { hashSourceRefs, dedupeEdgesJson, scoreSom20X20, loadJsonlPackets, packQdrantPayloads, turbovecSmoke, hintExactCosineTopk, hintTurbovecTopk, computeDhash64, batchHammingSearchTopK, bitsetOpLe, pack13DFeatureBatch } = nativeBinding
 
 module.exports.hashSourceRefs = hashSourceRefs
 module.exports.dedupeEdgesJson = dedupeEdgesJson
@@ -322,3 +322,5 @@ module.exports.hintExactCosineTopk = hintExactCosineTopk
 module.exports.hintTurbovecTopk = hintTurbovecTopk
 module.exports.computeDhash64 = computeDhash64
 module.exports.batchHammingSearchTopK = batchHammingSearchTopK
+module.exports.bitsetOpLe = bitsetOpLe
+module.exports.pack13DFeatureBatch = pack13DFeatureBatch

@@ -20,13 +20,20 @@
  * Docs: scripts/docs/typescript-7-release-notes.md (A2A section)
  */
 
+import { createHash } from 'node:crypto';
 import { json }           from '@sveltejs/kit';
 import { z }              from 'zod';
 import { pool }           from '$lib/server/db/client.js';
 import { findRepoRoot, searchDocCorpus, type DocSearchHit } from '$lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
-import { buildExternalDocContextManifestV1, buildExternalDocLexicalOrdinalMapV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
+import {
+  buildExternalDocContextManifestFromFeatureSnapshotV1,
+  buildExternalDocContextManifestV1,
+  buildExternalDocLexicalOrdinalMapV1,
+} from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '$lib/server/atlas/features/candidate-feature-snapshot-v1.js';
+import { ordinalUniverseMapV1Schema } from '$lib/server/atlas/features/canonical-candidate-v1.js';
+import { buildSearchRuntimeUniverseSelectedCandidateSetV1 } from '$lib/server/atlas/retrieval/search-runtime-selected-candidate-set-v1.js';
 import { recommendFromOfficialDocReadbackV1 } from '$lib/server/atlas/docs/external-doc-dspy-v1.js';
 import { readOpenSpecTaskReceiptView } from '$lib/server/atlas/openspec-board/task-receipt-view-v1.js';
 import { runGemma4Agent } from '$lib/server/ai/gemma4-agent.js';
@@ -347,20 +354,55 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
     const lexicalOrdinalMap = docResult.mode === 'POSTGRES_FTS'
       ? buildExternalDocLexicalOrdinalMapV1({ readback: citationReadback, query: docResult.query })
       : null;
-    const candidateFeatureSnapshot = lexicalOrdinalMap
+    const candidateOrdinalEnvelope = lexicalOrdinalMap
+      ? ordinalUniverseMapV1Schema.safeParse({ universeKind: 'EXTERNAL_DOC_CHUNK', ordinalMap: lexicalOrdinalMap })
+      : null;
+    const candidateFeatureSnapshot = candidateOrdinalEnvelope?.success
       ? buildExternalDocLexicalFeatureSnapshotV1({
-          ordinalMap: lexicalOrdinalMap,
+          ordinalMap: candidateOrdinalEnvelope.data,
           producerRevision: 'api-ai-agent-external-doc-fts-feature-snapshot-v1',
         })
       : null;
-    const contextManifest = docResult.mode === 'POSTGRES_FTS' && !lexicalOrdinalMap ? null : buildExternalDocContextManifestV1({
-      requestId: task.id,
-      query: docResult.mode === 'POSTGRES_FTS' ? docResult.query : parsed.data.query,
-      tokenBudget: 2048,
-      readback: citationReadback,
-      ...(lexicalOrdinalMap ? { candidateOrdinalMap: lexicalOrdinalMap } : {}),
-      taskBinding,
-    });
+    const universeSelectedCandidateSet =
+      candidateOrdinalEnvelope?.success &&
+      candidateOrdinalEnvelope.data.universeKind === 'EXTERNAL_DOC_CHUNK' &&
+      candidateOrdinalEnvelope.data.ordinalMap.candidates.length > 0
+        ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
+            universeMap: candidateOrdinalEnvelope.data,
+            requestId: task.id,
+            queryDigest: createHash('sha256').update(docResult.query).digest('hex'),
+            retrievalPolicyRevision: 'api-ai-agent-external-doc-fts-v1',
+            selectedCandidates: candidateOrdinalEnvelope.data.ordinalMap.candidates.map((row) => ({
+              candidateOrdinal: row.candidateOrdinal,
+              universeKind: 'EXTERNAL_DOC_CHUNK' as const,
+              chunkId: row.chunkId,
+              pageId: row.pageId,
+              sourceRevision: row.sourceRevision,
+              chunkEvidenceRevision: row.chunkEvidenceRevision,
+              chunkChecksum: row.chunkChecksum,
+              score: 1 / row.retrievalRank,
+              evidenceRefs: [row.chunkEvidenceRevision],
+            })),
+          })
+        : null;
+    const contextManifest = docResult.mode === 'POSTGRES_FTS'
+      ? lexicalOrdinalMap && candidateFeatureSnapshot
+        ? buildExternalDocContextManifestFromFeatureSnapshotV1({
+            requestId: task.id,
+            query: docResult.query,
+            tokenBudget: 2048,
+            readback: citationReadback,
+            featureSnapshot: candidateFeatureSnapshot,
+            taskBinding,
+          })
+        : null
+      : buildExternalDocContextManifestV1({
+          requestId: task.id,
+          query: parsed.data.query,
+          tokenBudget: 2048,
+          readback: citationReadback,
+          taskBinding,
+        });
     const citations = contextManifest ? citationReadback.citations : [];
     const recommendation = parsed.data.recommend && !contextManifest
       ? { status: 'BLOCKED', reason: 'DOC14_CONTEXT_NOT_READY', recommendation: null }
@@ -370,6 +412,7 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
           query: parsed.data.query,
           readback: citationReadback,
           ...(lexicalOrdinalMap ? { candidateOrdinalMap: lexicalOrdinalMap } : {}),
+          ...(candidateFeatureSnapshot ? { candidateFeatureSnapshot } : {}),
           taskBinding,
           python: ENV.PYTHON_PATH,
           llamaUrl: ENV.LLAMA_SERVER_URL,
@@ -403,6 +446,8 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
                   } : null,
                   citationReadbackStatus: citationReadback.status,
                   candidateOrdinalMap: lexicalOrdinalMap,
+                  candidateOrdinalEnvelope: candidateOrdinalEnvelope?.success ? candidateOrdinalEnvelope.data : null,
+                  universeSelectedCandidateSet,
                   candidateFeatureSnapshot,
                   candidateFeatureSnapshotStatus: candidateFeatureSnapshot ? 'MATERIALIZED' : 'UNAVAILABLE',
                   citationBlockers: citationReadback.blockers,

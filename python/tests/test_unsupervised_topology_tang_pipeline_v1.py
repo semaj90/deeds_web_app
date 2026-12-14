@@ -1,4 +1,5 @@
 import json
+import hashlib
 from pathlib import Path
 import numpy as np
 import pytest
@@ -100,5 +101,25 @@ def test_summarize_batch_task_completion_enhancer_fixture(tmp_path: Path):
     assert out["readyBatchCount"] == 2
     assert out["topReadyBatchEnhancers"][0]["id"] == "wp-1"
     assert out["topReadyBatchEnhancers"][0]["programCompletionRatio"] == 0.9
+    assert out["topReadyBatchEnhancers"][0]["candidateOrdinal"] == 0
+    assert out["topReadyBatchEnhancers"][0]["wave"] == 0
+    assert out["topReadyBatchEnhancers"][1]["candidateOrdinal"] == 1
+    expected_map = [
+        {"candidateOrdinal": i, "workPackageId": row["id"], "programId": row["programId"],
+         "owner": row["owner"], "gateState": row["gateState"], "mutationClass": row["mutationClass"], "wave": row["wave"]}
+        for i, row in enumerate(prog["workPackages"])
+    ]
+    expected_map_sha = "sha256:" + hashlib.sha256(
+        json.dumps(expected_map, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    assert out["topologySummary"]["candidateOrdinalCount"] == 3
+    assert out["topologySummary"]["candidateOrdinalMapChecksum"] == expected_map_sha
+    assert out["topologySummary"]["radixSortBackend"] in {"cpp_pybind11_native", "numpy_lsd_fallback"}
+    pairs = out["sortedKeyValuePairs"]
+    assert len(pairs) == out["topologySummary"]["sortedKeyValuePairCount"] == 3
+    assert [int(pair["compositeKeyHex"], 16) for pair in pairs] == sorted(
+        int(pair["compositeKeyHex"], 16) for pair in pairs
+    )
+    assert sorted(pair["candidateOrdinal"] for pair in pairs) == [0, 1, 2]
     assert all(item["coord4d"][3] is None for item in out["topReadyBatchEnhancers"])
     assert out["tangRecommendations"]["status"] == "BLOCKED_NO_QUALIFIED_FEATURE_SNAPSHOT"

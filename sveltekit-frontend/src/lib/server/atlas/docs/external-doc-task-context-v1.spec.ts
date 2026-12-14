@@ -3,8 +3,13 @@ import {
 	buildExternalDocTaskContextV1,
 	type ExternalDocTaskContextDependenciesV1,
 } from './external-doc-task-context-v1.js';
-import { buildExternalDocContextManifestV1, buildExternalDocLexicalOrdinalMapV1 } from './external-doc-context-manifest-v1.js';
+import {
+	buildExternalDocContextManifestFromFeatureSnapshotV1,
+	buildExternalDocContextManifestV1,
+	buildExternalDocLexicalOrdinalMapV1,
+} from './external-doc-context-manifest-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { ordinalUniverseMapV1Schema } from '../features/canonical-candidate-v1.js';
 
 const taskKey = 'parent-atlas-versioned-doc-intelligence:DOC-15';
 const taskRevision = `sha256:${'a'.repeat(64)}`;
@@ -128,8 +133,9 @@ describe('buildExternalDocTaskContextV1', () => {
 	it('materializes a shared corpus-discriminated feature snapshot from verified lexical ordinals only', () => {
 		const ordinalMap = buildExternalDocLexicalOrdinalMapV1({ readback: verifiedReadback, query: '$state runes' });
 		if (!ordinalMap) throw new Error('expected lexical map');
+		const ordinalEnvelope = ordinalUniverseMapV1Schema.parse({ universeKind: 'EXTERNAL_DOC_CHUNK', ordinalMap });
 		const envelope = buildExternalDocLexicalFeatureSnapshotV1({
-			ordinalMap,
+			ordinalMap: ordinalEnvelope,
 			producerRevision: 'external-doc-feature-fixture-v1',
 		});
 		expect(envelope).toMatchObject({
@@ -157,12 +163,58 @@ describe('buildExternalDocTaskContextV1', () => {
 				}],
 			},
 		});
+		expect(ordinalEnvelope).toMatchObject({
+			universeKind: 'EXTERNAL_DOC_CHUNK',
+			ordinalMap: { schema: 'atlas.external-doc-lexical-ordinal-map.v1', ordinalMapChecksum: ordinalMap.ordinalMapChecksum },
+		});
 		if (!envelope || envelope.universeKind !== 'EXTERNAL_DOC_CHUNK') throw new Error('expected document snapshot envelope');
 		expect(envelope.snapshot.snapshotChecksum).toMatch(/^[a-f0-9]{64}$/);
 
 		const tampered = structuredClone(ordinalMap);
 		tampered.candidates[0]!.chunkId = 'changed-chunk';
 		expect(buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: tampered, producerRevision: 'external-doc-feature-fixture-v1' })).toBeNull();
+	});
+
+	it('binds the external-document feature snapshot to the existing ContextManifest V2 using fresh PG readback', () => {
+		const ordinalMap = buildExternalDocLexicalOrdinalMapV1({ readback: verifiedReadback, query: '$state runes' });
+		if (!ordinalMap) throw new Error('expected lexical map');
+		const featureSnapshot = buildExternalDocLexicalFeatureSnapshotV1({
+			ordinalMap,
+			producerRevision: 'external-doc-feature-fixture-v1',
+		});
+		if (!featureSnapshot) throw new Error('expected feature snapshot');
+		const manifest = buildExternalDocContextManifestFromFeatureSnapshotV1({
+			requestId: 'request-doc-feature',
+			query: '$state runes',
+			tokenBudget: 512,
+			readback: verifiedReadback,
+			featureSnapshot,
+		});
+		expect(manifest).toMatchObject({
+			schema: 'atlas.context-manifest.v2',
+			identityInput: {
+				ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
+				evidenceRevisions: { featureRevision: 'external-doc-fts-rank-only-v1' },
+			},
+		});
+
+		const tampered = structuredClone(featureSnapshot);
+		if (tampered.universeKind !== 'EXTERNAL_DOC_CHUNK') throw new Error('expected external-doc snapshot');
+		tampered.snapshot.rows[0]!.identity.chunkId = 'unbound-chunk';
+		expect(buildExternalDocContextManifestFromFeatureSnapshotV1({
+			requestId: 'request-doc-feature',
+			query: '$state runes',
+			tokenBudget: 512,
+			readback: verifiedReadback,
+			featureSnapshot: tampered,
+		})).toBeNull();
+		expect(buildExternalDocContextManifestFromFeatureSnapshotV1({
+			requestId: 'request-doc-feature',
+			query: 'different query',
+			tokenBudget: 512,
+			readback: verifiedReadback,
+			featureSnapshot,
+		})).toBeNull();
 	});
 
 	it('withholds the ContextManifest and citation previews when PG18 readback blocks', async () => {

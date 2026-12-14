@@ -27,10 +27,13 @@ function normalizeLaneSignals(
 	packet: FeatureEnvelope,
 	expectedRepresentationRevision: number | null,
 	expectedRepresentationId: string,
-): Array<'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'> {
-	const lanes = new Set<'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'>();
-	// The hydration owner emits packet.lexical only for PostgreSQL FTS.
-	if (packet.lexical) lanes.add('postgres_fts');
+): Array<'bm25' | 'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'> {
+	const lanes = new Set<'bm25' | 'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'>();
+	const sources = packet.retrieval_sources ?? (packet.retrieval_source ? [packet.retrieval_source] : []);
+	// Preserve candidate-level executor provenance through hydration. Legacy envelopes without
+	// lane metadata remain conservatively classified as FTS when their lexical signal is present.
+	if (sources.includes('postgres_bm25')) lanes.add('bm25');
+	if (sources.includes('postgres_fts') || (sources.length === 0 && packet.lexical)) lanes.add('postgres_fts');
 	if (expectedRepresentationRevision !== null && packet.dense && packet.representation_id === expectedRepresentationId
 		&& packet.representation_revision === expectedRepresentationRevision
 		&& packet.dense.embedding_native_dimension === 768
@@ -205,7 +208,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 
 			const bindingByRef = new Map(bindings.map((binding) => [binding.sourceRef, binding]));
 			const selected: Array<{ rank: number; ordinal: number; canonicalId: string; score: number }> = [];
-			const provisional: Array<{ packet: FeatureEnvelope; candidate: CandidateOrdinalMapV1['candidates'][number]; rank: number; score: number; lanes: Array<'postgres_fts' | 'bm42' | 'eg2' | 'ast_vec'> }> = [];
+			const provisional: Array<{ packet: FeatureEnvelope; candidate: CandidateOrdinalMapV1['candidates'][number]; rank: number; score: number; lanes: Array<'postgres_fts' | 'bm25' | 'bm42' | 'eg2' | 'ast_vec'> }> = [];
 			const seen = new Set<string>();
 			for (const packet of result.packets) {
 				const sourceRef = packet.source_ref?.trim();

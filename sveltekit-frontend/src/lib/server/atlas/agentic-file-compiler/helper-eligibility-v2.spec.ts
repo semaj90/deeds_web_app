@@ -67,14 +67,14 @@ describe('AFC-HELPER-01..03 fixture proof', () => {
     }
   });
 
-  it('"find the Postgres HNSW definition": postgres-fts/postgres-trigram/docs-corpus-search/semantic-768/lsp-definition(BLOCKED)/ast-grep-structural ELIGIBLE-or-BLOCKED as expected', () => {
+  it('"find the Postgres HNSW definition": postgres-fts/postgres-bm25/docs-corpus-search/semantic-768/lsp-definition(BLOCKED)/ast-grep-structural ELIGIBLE-or-BLOCKED as expected', () => {
     const registry = buildDefaultHelperRegistryV1(REGISTRY_REVISION);
     const snapshot = fixtureSnapshot();
     const kw = recognizeKeywordsV1({ query: 'find the Postgres HNSW definition', vocabulary: DEFAULT_KEYWORD_VOCABULARY_V1, vocabularyRevision: DEFAULT_VOCABULARY_REVISION_V1 });
     const eligibility = computeHelperEligibilityV1({ registry, keywordRecognition: kw, capabilitySnapshot: snapshot });
     const byId = new Map(eligibility.helpers.map((h) => [h.helperId, h]));
     expect(byId.get('postgres-fts')?.state).toBe('ELIGIBLE');
-    expect(byId.get('postgres-trigram')?.state).toBe('ELIGIBLE');
+    expect(byId.get('postgres-bm25')?.state).toBe('ELIGIBLE');
     expect(byId.get('lsp-definition')?.state).toBe('BLOCKED');
     expect(byId.get('ast-grep-structural')?.state).toBe('ELIGIBLE');
   });
