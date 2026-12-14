@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import { adaptGanLineageReadinessV1 } from './lib/gan-lineage-readiness-adapter-v1.mjs';
-import { hashReceiptSample, validateGanReadonlyProofInputs } from './lib/gan-readonly-proof-inputs-v1.mjs';
+import { assertReadOnlyWriteRefusal, extractSafeDatabaseIdentity, hashReceiptSample, validateGanReadonlyProofInputs } from './lib/gan-readonly-proof-inputs-v1.mjs';
 import { validatePacketForAtlasV2 } from '../../packages/atlas-core/src/validation/packet-adversarial-validator-v2.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -78,7 +78,9 @@ const structuralLane = lineageMeasured ? {
   reason: structuralStatus === 'PARTIAL' ? 'CANONICAL_CHUNK_ID_MISMATCH_REQUIRES_LINEAGE_RECONCILIATION' : null,
 } : { status: 'NOT_REMEASURED', measuredHere: false, reason: 'EXPLICIT_MAPREDUCE_CHUNK_READINESS_RECEIPT_NOT_SUPPLIED' };
 
-const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1, statement_timeout: 120000 });
+const dbConnString = resolveDatabaseUrl(loadRepoEnv(process.env));
+receipt.databaseIdentity = extractSafeDatabaseIdentity(dbConnString);
+const pool = new pg.Pool({ connectionString: dbConnString, max: 1, statement_timeout: 120000 });
 
 try {
   const client = await pool.connect();
@@ -89,7 +91,7 @@ try {
     let refusalCode: string | null = null;
     try { await client.query('UPDATE public.atlas_packets SET updated_at = updated_at WHERE false'); } catch (e) { writeRefused = true; refusalCode = (e as { code?: string }).code ?? null; }
     await client.query('ROLLBACK');
-    if (!writeRefused) finish('BLOCKED_READ_ONLY_NOT_ENFORCED', { blocker: 'READ_ONLY_NOT_ENFORCED' }, 2);
+    if (!assertReadOnlyWriteRefusal({ writeRefused, refusalCode })) finish('BLOCKED_READ_ONLY_NOT_ENFORCED', { blocker: 'READ_ONLY_NOT_ENFORCED', refusalCode }, 2);
 
     // 2) census, one snapshot
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');

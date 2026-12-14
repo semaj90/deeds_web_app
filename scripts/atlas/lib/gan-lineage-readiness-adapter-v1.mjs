@@ -7,12 +7,17 @@ export function adaptGanLineageReadinessV1(body) {
   if (body.schema === 'atlas.mapreduce-chunk-readiness-receipt.v2'
       && body.measured?.inputConserved === true
       && body.writes?.postgres === 0
-      && body.canonicalAuthority === false) {
+      && body.canonicalAuthority === false
+      && Number.isInteger(body.candidateCount) && body.candidateCount >= 1
+      && Number.isInteger(body.chunkCount) && body.chunkCount >= 1) {
+    const chunkStates = body.measured.chunkStates ?? {};
+    const totalChunkStateRows = Object.values(chunkStates).reduce((sum, n) => sum + Number(n || 0), 0);
+    if (totalChunkStateRows < 1) return null;
     return {
       receiptVersion: 'v2',
       candidateCount: body.candidateCount,
       chunkCount: body.chunkCount,
-      chunkStates: body.measured.chunkStates ?? {},
+      chunkStates,
       packetStates: body.measured.packetStates ?? {},
       semantic768: body.measured.semantic768States ?? null,
       semantic768Quality: null,

@@ -67,3 +67,20 @@ export function hashReceiptSample(value, sha256) {
   if (value === null || value === undefined) return null;
   return sha256(String(value));
 }
+
+export function assertReadOnlyWriteRefusal({ writeRefused, refusalCode }) {
+  return writeRefused === true && refusalCode === '25006';
+}
+
+export function extractSafeDatabaseIdentity(connectionString) {
+  try {
+    const parsed = new URL(String(connectionString));
+    return {
+      host: parsed.hostname || null,
+      port: parsed.port ? Number(parsed.port) : 5432,
+      database: parsed.pathname.replace(/^\//, '') || null,
+    };
+  } catch {
+    return { host: null, port: null, database: null };
+  }
+}

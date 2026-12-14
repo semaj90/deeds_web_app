@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGanReadonlyProofInputs, hashReceiptSample } from './gan-readonly-proof-inputs-v1.mjs';
+import { assertReadOnlyWriteRefusal, extractSafeDatabaseIdentity, validateGanReadonlyProofInputs, hashReceiptSample } from './gan-readonly-proof-inputs-v1.mjs';
 
 const zeroWrites = { postgres: 0, redis: 0, nats: 0, qdrant: 0, valkey: 0, rabbitmq: 0, graphify: 0 };
 
@@ -22,6 +22,7 @@ function validInputs() {
     },
     lineageReadiness: {
       schema: 'atlas.mapreduce-chunk-readiness-receipt.v2', canonicalAuthority: false,
+      candidateCount: 1, chunkCount: 1,
       writes: { postgres: 0 }, measured: { inputConserved: true, chunkStates: { CHUNK_REVISION_QUALIFIED: 1 }, packetStates: {} },
     },
   };
@@ -56,4 +57,18 @@ test('rejects lineage receipts that do not meet the readiness adapter contract',
 test('hashes report samples and preserves null as null', () => {
   assert.equal(hashReceiptSample('private/source/path.ts', (value) => `hash:${value}`), 'hash:private/source/path.ts');
   assert.equal(hashReceiptSample(null, () => 'unexpected'), null);
+});
+
+test('requires SQLSTATE 25006 for read-only proof and rejects unrelated SQL errors', () => {
+  assert.equal(assertReadOnlyWriteRefusal({ writeRefused: true, refusalCode: '25006' }), true);
+  assert.equal(assertReadOnlyWriteRefusal({ writeRefused: true, refusalCode: '42703' }), false);
+  assert.equal(assertReadOnlyWriteRefusal({ writeRefused: true, refusalCode: '42P01' }), false);
+  assert.equal(assertReadOnlyWriteRefusal({ writeRefused: false, refusalCode: null }), false);
+});
+
+test('extracts safe database identity without credentials', () => {
+  assert.deepEqual(
+    extractSafeDatabaseIdentity('postgresql://legal_admin:secret@127.0.0.1:5434/legal_ai_db'),
+    { host: '127.0.0.1', port: 5434, database: 'legal_ai_db' },
+  );
 });

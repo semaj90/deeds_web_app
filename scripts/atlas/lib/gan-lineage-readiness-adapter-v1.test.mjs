@@ -67,6 +67,17 @@ test('rejects a V3 receipt whose internal checksum was not recomputed after tamp
   assert.equal(adaptGanLineageReadinessV1(receipt), null);
 });
 
+test('rejects empty v2 lineage receipts with zero chunks or empty chunkStates', () => {
+  assert.equal(adaptGanLineageReadinessV1({
+    schema: 'atlas.mapreduce-chunk-readiness-receipt.v2',
+    canonicalAuthority: false,
+    candidateCount: 0,
+    chunkCount: 0,
+    writes: { postgres: 0 },
+    measured: { inputConserved: true, chunkStates: {} },
+  }), null);
+});
+
 test('retains compatibility with the existing v2 read-only receipt contract', () => {
   const receipt = {
     schema: 'atlas.mapreduce-chunk-readiness-receipt.v2',

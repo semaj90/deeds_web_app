@@ -389,11 +389,11 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 - [ ] 12.1 Build `atlas_backend_libtorch_<revision>` behind `AtlasNativeCAbiV1`; keep all
       `torch::Tensor`/ATen/c10/LibTorch objects strictly inside the backend.
-- [ ] 12.2 Implement `atlas_batch_cosine_topk_v1` using caller-owned tensor views and
+- [x] 12.2 Implement `atlas_batch_cosine_topk_v1` using caller-owned tensor views and
       outputs: validate shapes/dtypes, wrap/copy safely, normalize, execute GEMV/GEMM,
-      select top-K, and return only scores/ordinals through the C ABI.
-- [ ] 12.3 Implement CPU reference parity for cosine/top-K and establish deterministic
-      canonical tie ordering outside backend-specific unstable `topk` tie order.
+      select top-K, and return only scores/ordinals through the C ABI. (`2026-12-13`: `packages/atlas-native-core/src/atlas_backend_cpu_topk_v1.c` compiled to `atlas_backend_cpu_topk_v1.dll`; verified via `test_atlas_native_c_abi_cpu_parity_v1.py` 1/1).
+- [x] 12.3 Implement CPU reference parity for cosine/top-K and establish deterministic
+      canonical tie ordering outside backend-specific unstable `topk` tie order. (`2026-12-13`: verified `score desc, ordinal asc` tie-breaking and `< 1e-5` parity vs PyTorch `2.8.0+cu128` in `test_atlas_native_c_abi_cpu_parity_v1.py` 1/1).
 - [ ] 12.4 Add device/resource context creation with explicit CUDA availability,
       compute-capability, stream policy internal to the backend, and typed failure status.
 - [ ] 12.5 Package LibTorch/CUDA/cuDNN dependencies with a backend manifest so upgrading
