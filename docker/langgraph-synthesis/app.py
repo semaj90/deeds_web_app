@@ -44,6 +44,10 @@ from pydantic import BaseModel, Field
 from qdrant_client import AsyncQdrantClient
 
 from research_contracts import WebSearchResultV1
+from checkpoint_resume_auth import (
+    WorkflowCheckpointResumeBindingV1,
+    validate_resume_authorization,
+)
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
@@ -1082,6 +1086,8 @@ class SynthesizeRequest(BaseModel):
     temperature: float = 0.3
     max_tokens: int = 1024
     skip_cache: bool = False
+    resume_binding: WorkflowCheckpointResumeBindingV1 | None = None
+    persisted_checkpoint_binding: WorkflowCheckpointResumeBindingV1 | None = None
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Endpoints
@@ -1100,6 +1106,13 @@ async def synthesize(
         raise HTTPException(status_code=503, detail="LangGraph checkpointing is enabled but not ready")
     if LANGGRAPH_CHECKPOINT_ENABLED and not req.thread_id:
         raise HTTPException(status_code=400, detail="thread_id is required when LangGraph checkpointing is enabled")
+    if req.resume_binding is not None and req.persisted_checkpoint_binding is not None:
+        resume_decision = validate_resume_authorization(
+            persisted_checkpoint=req.persisted_checkpoint_binding,
+            resume_request=req.resume_binding,
+        )
+        if not resume_decision.allowed:
+            raise HTTPException(status_code=403, detail=resume_decision.reason)
     thread_id = req.thread_id or f"ephemeral:{trace_id}"
 
     messages = [{"role": "user", "content": req.query}]

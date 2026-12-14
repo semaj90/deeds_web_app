@@ -30,6 +30,14 @@
 	let isSummarizing = $state(false);
 	let summaryResult = $state<{ summary: string; confidence: number } | null>(null);
 	let selectedText = $state('');
+	let wordCount = $state(0);
+	let charCount = $state(0);
+
+	function refreshCounts(ed: Editor) {
+		const text = ed.getText().trim();
+		charCount = text.length;
+		wordCount = text ? text.split(/\s+/).length : 0;
+	}
 
 	$effect(() => {
 		if (!editorElement) return;
@@ -47,6 +55,7 @@
 			content: initialContent,
 			editable,
 			onUpdate: ({ editor }) => {
+				refreshCounts(editor);
 				const html = editor.getHTML();
 				const json = editor.getJSON();
 				onUpdate?.(html, json);
@@ -76,6 +85,7 @@
 		});
 
 		editor = editorInstance;
+		refreshCounts(editorInstance);
 
 		return () => {
 			editorInstance.destroy();
@@ -207,10 +217,24 @@
 		<button type="button" class="toolbar-btn" onclick={insertHorizontalRule} title="Horizontal Rule">
 			&#x2014;
 		</button>
+
+		<div class="toolbar-divider"></div>
+
+		<button type="button" class="toolbar-btn" onclick={() => editor?.chain().focus().undo().run()} disabled={!(editor?.can().undo() ?? false)} title="Undo (Ctrl+Z)">
+			&#x21BA;
+		</button>
+		<button type="button" class="toolbar-btn" onclick={() => editor?.chain().focus().redo().run()} disabled={!(editor?.can().redo() ?? false)} title="Redo (Ctrl+Y)">
+			&#x21BB;
+		</button>
 	</div>
 {/if}
 
 <div bind:this={editorElement} class="tiptap-editor" class:legal={theme === 'legal'}></div>
+
+<div class="tiptap-statusbar" class:legal={theme === 'legal'}>
+	<span>{editable ? (theme === 'legal' ? 'Legal Brief' : 'Rich Text') : 'Read-only'}</span>
+	<span>{wordCount} {wordCount === 1 ? 'word' : 'words'} · {charCount} chars</span>
+</div>
 
 {#if showSelTooltip}
 	<div
@@ -244,57 +268,94 @@
 <style>
 	/* === Dark theme (default) === */
 	.tiptap-toolbar {
+		position: sticky;
+		top: 0;
+		z-index: 10;
 		display: flex;
-		gap: 0.25rem;
-		padding: 0.5rem;
-		border-bottom: 1px solid rgb(30 41 59);
-		background: rgb(15 23 42);
+		align-items: center;
+		gap: 0.3rem;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid rgb(30 41 59);
+		border-bottom: 1px solid rgb(51 65 85 / 0.7);
+		background: rgb(15 23 42 / 0.95);
+		backdrop-filter: blur(8px);
 		border-radius: 0.75rem 0.75rem 0 0;
 		flex-wrap: wrap;
 	}
 
 	.toolbar-btn {
-		padding: 0.375rem 0.75rem;
-		border: 1px solid rgb(51 65 85);
-		border-radius: 0.375rem;
-		background: rgb(30 41 59);
-		color: rgb(148 163 184);
-		font-size: 0.875rem;
+		padding: 0.3rem 0.625rem;
+		border: 1px solid rgb(51 65 85 / 0.75);
+		border-radius: 0.425rem;
+		background: rgb(30 41 59 / 0.85);
+		color: rgb(203 213 225);
+		font-size: 0.8125rem;
+		font-weight: 500;
 		cursor: pointer;
-		transition: all 0.2s;
+		transition: background 0.15s, border-color 0.15s, color 0.15s;
 	}
 
-	.toolbar-btn:hover {
+	.toolbar-btn:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+
+	.toolbar-btn:hover:not(:disabled) {
 		background: rgb(51 65 85);
 		border-color: rgb(100 116 139);
-		color: rgb(226 232 240);
+		color: rgb(248 250 252);
 	}
 
 	.toolbar-btn.active {
-		background: rgb(59 130 246);
+		background: rgb(37 99 235);
 		border-color: rgb(96 165 250);
 		color: white;
 	}
 
 	.toolbar-divider {
 		width: 1px;
-		background: rgb(51 65 85);
+		height: 1.25rem;
+		background: rgb(51 65 85 / 0.8);
 		margin: 0 0.25rem;
 	}
 
 	:global(.tiptap-editor) {
 		min-height: 400px;
-		padding: 1rem;
+		padding: 1.25rem 1.5rem;
 		background: rgb(15 23 42);
 		border: 1px solid rgb(30 41 59);
 		border-top: none;
-		border-radius: 0 0 0.75rem 0.75rem;
+		border-bottom: none;
 		color: rgb(226 232 240);
+		transition: border-color 0.15s;
+	}
+
+	:global(.tiptap-editor:focus-within) {
+		border-color: rgb(59 130 246 / 0.65);
 	}
 
 	:global(.tiptap-editor .ProseMirror) {
 		outline: none;
-		min-height: 380px;
+		min-height: 360px;
+	}
+
+	.tiptap-statusbar {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 0.4rem 0.875rem;
+		font-size: 0.75rem;
+		color: rgb(148 163 184);
+		background: rgb(15 23 42 / 0.9);
+		border: 1px solid rgb(30 41 59);
+		border-top: 1px solid rgb(51 65 85 / 0.5);
+		border-radius: 0 0 0.75rem 0.75rem;
+	}
+
+	.tiptap-statusbar.legal {
+		background: rgb(248 250 252);
+		color: rgb(100 116 139);
+		border-color: rgb(203 213 225);
 	}
 
 	:global(.tiptap-editor .ProseMirror p.is-editor-empty:first-child::before) {

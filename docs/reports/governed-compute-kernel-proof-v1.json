@@ -1,0 +1,26 @@
+{
+  "schema": "atlas.governed-compute-kernel-proof.v1",
+  "generatedAt": "2026-12-13T19:33:00-08:00",
+  "writesPerformed": false,
+  "canonicalAuthority": false,
+  "checks": [
+    {
+      "name": "vitest_kernel_suite",
+      "command": "cd sveltekit-frontend && npx vitest run src/lib/server/atlas/kernel/atlas-kernel-session.spec.ts src/lib/server/atlas/kernel/atlas-kernel-worker-host.spec.ts src/lib/server/atlas/kernel/atlas-kernel-dag-bridge.spec.ts src/lib/server/atlas/kernel/atlas-kernel-artifact-residency.spec.ts src/lib/server/atlas/kernel/atlas-kernel-executor-registry.spec.ts src/lib/server/atlas/kernel/atlas-kernel-prefill-integration.spec.ts src/lib/server/atlas/kernel/atlas-kernel-execution-receipts.spec.ts src/lib/server/atlas/kernel/atlas-kernel-security-hardening.spec.ts src/lib/server/atlas/kernel/atlas-skill-admission.spec.ts src/lib/server/atlas/kernel/governed-compute-progress.spec.ts src/lib/server/atlas/kernel/kernel-graph-key-v1.spec.ts",
+      "filesPassed": 11,
+      "testsPassed": 59,
+      "testsFailed": 0
+    },
+    {
+      "name": "pytest_kernel_skills_and_langgraph_auth",
+      "command": "py -3.13 -m pytest python/test_atlas_kernel_session.py python/tests/test_parent_atlas_skills_contract_v1.py docker/langgraph-synthesis/test_checkpoint_resume_auth.py docker/langgraph-synthesis/test_research_contracts.py -q",
+      "testsPassed": 25,
+      "testsFailed": 0
+    },
+    {
+      "name": "c_abi_v1_c11_and_cpp17",
+      "command": "clang -std=c11 -Wall -Wextra -Werror -Ipackages/atlas-native-core/include packages/atlas-native-core/tests/atlas_native_c_abi_v1_test.c && clang++ -std=c++17 -x c++ -Wall -Wextra -Werror",
+      "result": "atlas_native_c_abi_v1_test=PASS sizeof_vtable=64"
+    }
+  ]
+}

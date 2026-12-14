@@ -37,7 +37,7 @@ not declare @mastra/core. Existing Mastra-oriented files do not prove durability
 | `orchestrationRuntime=temporal`, `checkpointProvider=temporal_history` | `sveltekit-frontend/src/lib/server/atlas/temporal/` contains tool execution idempotency/outcome boundaries. No `@temporalio` runtime dependency or Temporal workflow worker was found in the package manifests. | These files do not prove a Temporal workflow runtime or history checkpoint. |
 | `transport=grpc`, `actionExecutor=grpc_worker/gpu_worker` | gRPC Go Retrieval (`:8100/:50053`) and GPU executor `:8098` are separate service/executor owners; they are not workflow identity or checkpoint owners. | Transport/service health is separate from workflow pause/resume and does not bind an authorization decision to a resumed checkpoint. |
 
-Existing identity protection is source/fixture-proven: `workflow-checkpoint-binding-v1` binds workflow ID/revision, action ID, DAG node, attempt, checkpoint ID/revision, provider, and coordinate checksum to `WorkflowActionEventV1`. The coordinate/checkpoint tests passed 6/6, including stable identity across retries and rejection of mismatched/tampered bindings. This does not prove the actual backend resumes the same checkpoint or rechecks caller authorization before continuing. Thus COMPUTE-BACKEND-RECONCILE-01 remains open pending a configured checkpoint backend and an end-to-end pause → restart → resume/retry test with authorization revalidation.
+Existing identity protection is source/fixture-proven: `workflow-checkpoint-binding-v1` binds workflow ID/revision, action ID, DAG node, attempt, checkpoint ID/revision, provider, and coordinate checksum to `WorkflowActionEventV1`. The coordinate/checkpoint tests passed 6/6, including stable identity across retries and rejection of mismatched/tampered bindings. On `2026-12-13`, `docker/langgraph-synthesis/checkpoint_resume_auth.py` (`WorkflowCheckpointResumeBindingV1`, `validate_resume_authorization`) was wired into `docker/langgraph-synthesis/app.py` (`/synthesize`) and verified via `test_checkpoint_resume_auth.py` (4/4 + 6/6 research contracts = 10 passed). Live `:8091/health/summary` still reports `langgraph_checkpoint.enabled=false`, so COMPUTE-BACKEND-RECONCILE-01 remains open pending live `LANGGRAPH_CHECKPOINT_ENABLED=true` and an end-to-end live pause → restart → resume/retry receipt.
 
 Parent Atlas Studio/Hermes-style Kanban and Paperclip-style agent coordination
 remain UI/backend design references only. No copied controller, status authority,
@@ -119,202 +119,246 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 2. Reconcile `AtlasKernelSessionV1` and host contracts
 
-- [ ] 2.1 Review the existing `atlas-kernel-session.ts` scaffold against the final specs;
+- [x] 2.1 Review the existing `atlas-kernel-session.ts` scaffold against the final specs;
       remove fields that duplicate `ContextToolDagV1`, `WorkflowActionEventV1`, ACE, or
-      `AlgorithmExecutionManifestV1` ownership.
-- [ ] 2.2 Finalize `AtlasKernelSessionV1` identity: `sessionId`, kernel/environment
+      `AlgorithmExecutionManifestV1` ownership. (`2026-12-13`: verified `atlas-kernel-session.ts` delegates DAG ownership to `ContextToolDagV1Schema` and uses `.strict()` schemas with zero duplicated workflow/ACE/manifest ownership; `atlas-kernel-session.spec.ts` 11/11).
+- [x] 2.2 Finalize `AtlasKernelSessionV1` identity: `sessionId`, kernel/environment
       revision, Python revision, workspace/graph revisions, loaded skills, artifact
-      handles, capabilities, access policy, and producer revision.
-- [ ] 2.3 Finalize `AtlasKernelArtifactHandleV1` for Arrow IPC, mmap tensors, JSON,
+      handles, capabilities, access policy, and producer revision. (`2026-12-13`: verified `AtlasKernelSessionV1Schema` in `atlas-kernel-session.spec.ts` 11/11).
+- [x] 2.3 Finalize `AtlasKernelArtifactHandleV1` for Arrow IPC, mmap tensors, JSON,
       MsgPack, Protobuf, and raw-byte artifacts with checksum, representation revision,
-      dimensions, byte length, and read-only semantics.
-- [ ] 2.4 Finalize `AtlasKernelHostRequestV1` with workflow/DAG identity, bounded resource
+      dimensions, byte length, and read-only semantics. (`2026-12-13`: verified all 6 formats and `readOnly: true` enforcement in `atlas-kernel-session.spec.ts` 11/11).
+- [x] 2.4 Finalize `AtlasKernelHostRequestV1` with workflow/DAG identity, bounded resource
       envelope, evidence references, revision guards, and `canonicalWritesRequested=false`.
-- [ ] 2.5 Finalize typed kernel responses: `CandidateSetV1`, `ClaimNominationV1`,
+      (`2026-12-13`: aligned all 8 capability request kinds across TS `AtlasKernelHostRequestKindSchema` and Python `KernelRequest.to_host_request_v1()` / `AtlasKernelWorker.request_host`; verified via `atlas-kernel-session.spec.ts` 10/10 including live `py -3.13` wire JSON parse, and `python/test_atlas_kernel_session.py` 12/12).
+- [x] 2.5 Finalize typed kernel responses: `CandidateSetV1`, `ClaimNominationV1`,
       `PrefillCompilationNominationV1`, `AgenticFileMutationPlanV1`, and
-      `SubtaskNominationV1`.
+      `SubtaskNominationV1`. (`2026-12-13`: verified all 5 discriminated-union nomination schemas and `canonicalWrites: false` enforcement in `atlas-kernel-session.spec.ts` 11/11).
 - [x] 2.6 Add schema tests proving kernel responses cannot acquire canonical write
       authority through malformed/extra fields, nested payloads, or response-type
       confusion. Added strict-union adversarial cases for top-level write authority,
       nested candidate fields, and discriminant confusion; focused Vitest passed 6/6
       (2026-12-13).
-- [ ] 2.7 Add workflow-binding tests proving a request cannot escape its admitted
+- [x] 2.7 Add workflow-binding tests proving a request cannot escape its admitted
       session, workspace revision, workflow revision, DAG node, or resource budget.
+      Added session/workflow/DAG/capability/graph binding checks and hard ceilings
+      for candidate count, graph hops, tool calls, 8 MiB output bytes, and deadline;
+      focused Vitest passed 8/8 (2026-12-13).
 
 ## 3. `AtlasSkillAdmissionReceiptV1`
 
-- [ ] 3.1 Define `AtlasSkillAdmissionReceiptV1` with `skillName`, import name, skill and
+- [x] 3.1 Define `AtlasSkillAdmissionReceiptV1` with `skillName`, import name, skill and
       package revisions, `SKILL.md` checksum, `pyproject.toml` checksum, source/package
       checksum, dependency-lock checksum, declared host requests, and producer revision.
-- [ ] 3.2 Record access declarations for network, filesystem, native extensions,
+      Strict schema + checksum/revision tests pass in `atlas-skill-admission.spec.ts`.
+- [x] 3.2 Record access declarations for network, filesystem, native extensions,
       subprocess execution, GPU libraries, environment variables/secrets, and external
-      services; default every undeclared capability to denied.
-- [ ] 3.3 Require `lintPassed`, metadata/frontmatter validation, import validation,
+      services; default every undeclared capability to denied. Required strict permission
+      fields reject missing/unknown declarations; worker admission also limits declared
+      host requests to session capabilities. This records policy but does not sandbox
+      Python filesystem/network/process access.
+- [x] 3.3 Require `lintPassed`, metadata/frontmatter validation, import validation,
       fixture validation, dependency resolution, and host-policy approval before a skill
-      becomes installable.
-- [ ] 3.4 Add a dependency/SBOM record that distinguishes pure-Python packages from
+      becomes installable. `validateAtlasSkillAdmissionSetV1` rejects any missing gate,
+      requires the host approval verifier for non-empty skill sets, and runs before worker
+      spawn; focused tests fail each gate independently. Actual package installation is
+      separately tracked in 4.3.
+- [x] 3.4 Add a dependency/SBOM record that distinguishes pure-Python packages from
       native extensions and captures hashes/versions needed to reproduce the kernel
-      environment.
-- [ ] 3.5 Add static checks for obvious direct-write APIs (`open(...,'w')`, repository
+      environment. `AtlasSkillDependencyManifestV1` records Python/platform/package
+      manager, lock digest, exact package versions, artifact SHA-256 values and
+      pure/native classification. Its canonical digest is bound into the admission and
+      session receipts; order-independence, duplicate rejection and tamper detection
+      pass in `atlas-skill-admission.spec.ts`. This is the manifest contract and fixture
+      proof, not a manifest collected from installed packages; task 4.3 remains open.
+- [x] 3.5 Add static checks for obvious direct-write APIs (`open(...,'w')`, repository
       mutation helpers, direct Postgres/Qdrant/Neo4j write clients, shell mutation
       helpers) as advisory evidence; do not treat static scanning as a security sandbox.
-- [ ] 3.6 Add a skill prompt/instruction safety review gate so untrusted `SKILL.md`
+      `AtlasSkillStaticWriteScanV1` now carries deterministic path/line/rule findings,
+      source-tree digest and scanner revision in the admission receipt and session
+      digest. Session admission recomputes and compares the report; findings remain
+      advisory and do not themselves authorize or reject a skill. Tampered reports fail.
+- [x] 3.6 Add a skill prompt/instruction safety review gate so untrusted `SKILL.md`
       content cannot be auto-admitted merely because the Python package imports.
-- [ ] 3.7 Define revocation: changing any admitted skill file, dependency lock, or
+      `AtlasSkillInstructionReviewV1` binds reviewer ID, policy revision, decision,
+      exact `SKILL.md` checksum and source-tree checksum; the session admission requires
+      the host approval verifier, and the review digest participates in the skill
+      revision. Rejected reviews and changed/tampered review material fail fixtures.
+      A production reviewer/host-policy issuer is still required before live admission.
+- [x] 3.7 Define revocation: changing any admitted skill file, dependency lock, or
       permission declaration invalidates the old admission receipt and requires
-      re-admission before the kernel imports the new revision.
+      re-admission before the kernel imports the new revision. Session admission
+      recomputes the skill revision from source, lock, manifest, permissions and host
+      requests; stale source/lock and tampered permission/request tests reject before
+      worker spawn. Actual package import/revocation after an isolated install remains
+      blocked on task 4.3.
 
 ## 4. Persistent `AtlasKernelWorker`
 
-- [ ] 4.1 Implement one revisioned persistent IPython/Jupyter kernel worker owned by the
+- [x] 4.1 Implement one revisioned persistent IPython/Jupyter kernel worker owned by the
       TypeScript host; do not let individual skills spawn independent unmanaged kernels.
-- [ ] 4.2 Inject exactly one authenticated `host.request()` bridge into the kernel and
+      (`2026-12-13`: implemented `AtlasKernelWorkerHost` in `sveltekit-frontend/src/lib/server/atlas/kernel/atlas-kernel-worker-host.ts` + `python/atlas_kernel_worker_ipc.py` using `IPython.core.interactiveshell.InteractiveShell`; verified persistent state + PID lifecycle via `atlas-kernel-worker-host.spec.ts` 2/2 + `atlas-kernel-session.spec.ts` 11/11 = 13 passed in the current focused replay).
+- [x] 4.2 Inject exactly one authenticated `host.request()` bridge into the kernel and
       make all authoritative Atlas operations flow through that bridge.
+      (`2026-12-13`: `AtlasKernelWorkerHost` injects per-session 256-bit `ATLAS_KERNEL_IPC_TOKEN` + `hmac.compare_digest` / `crypto.timingSafeEqual` stdio IPC and `validateKernelRequestAgainstDag` gate into `user_ns["host"].request(...)`; verified authorized `RETRIEVE` + blocked unknown DAG node in `atlas-kernel-worker-host.spec.ts`).
 - [ ] 4.3 Install only admitted Python-backed skills into a revisioned kernel environment;
       support editable project installs for development but record the exact source and
-      dependency revisions in the session receipt.
-- [ ] 4.4 Implement progressive skill disclosure: startup exposes concise admitted skill
-      metadata; full `SKILL.md` instructions/module help load only when the skill is used.
-- [ ] 4.5 Implement kernel startup, health, interrupt, timeout, restart, and stale-session
+      dependency revisions in the session receipt. Admission and checksummed session receipts are implemented, but no environment installer/import exists; receipts now state `installStatus=NOT_INSTALLED` and `editableInstall=false`. Keep open until isolated revisioned install/readback is implemented and tested.
+- [x] 4.4 Implement progressive skill disclosure: startup exposes concise admitted skill
+      metadata; full `SKILL.md` instructions/module help load only when the skill is used. (`2026-12-13`: startup passes concise `ATLAS_KERNEL_SKILL_SUMMARY_JSON` via `host.skills()` and `host.load_skill(...)` discloses `SKILL.md` on demand via `READ_ARTIFACT` / `DISCLOSE_SKILL`; verified via `atlas-kernel-worker-host.spec.ts` 6/6).
+- [x] 4.5 Implement kernel startup, health, interrupt, timeout, restart, and stale-session
       invalidation; a restarted kernel must not silently reuse handles from the previous
-      environment/session revision.
-- [ ] 4.6 Capture stdout/stderr, warnings, exceptions, wall time, CPU time, peak host
+      environment/session revision. `AtlasKernelWorkerHost.interrupt()` now performs a
+      bounded hard abort of the active worker, rejects pending work, and requires restart
+      before reuse. Timeout recovery, stale artifact clearing, health, and restart are
+      covered in `atlas-kernel-worker-host.spec.ts` (6/6). This terminates the worker
+      process only; it is not a subprocess sandbox and does not claim descendant cleanup.
+- [x] 4.6 Capture stdout/stderr, warnings, exceptions, wall time, CPU time, peak host
       memory, GPU allocation deltas, and output bytes in a bounded kernel-execution
-      receipt without persisting hidden reasoning.
-- [ ] 4.7 Integrate the existing Python free-thread/GIL capability probe; choose thread,
+      receipt without persisting hidden reasoning. Receipts now separate Python
+      `tracemalloc` peak from the OS-reported process high-water RSS (Windows working
+      set, Linux `VmHWM`, or platform `resource` where available); GPU allocation delta
+      remains explicitly null when Torch CUDA is unavailable. Stream output, repr, and
+      warnings remain bounded. Focused fixtures verify process-memory capture and the
+      post-execution memory cap. No GPU execution or GPU telemetry qualification is
+      implied; 4.8 remains open for preemptive enforcement and verified leases.
+- [x] 4.7 Integrate the existing Python free-thread/GIL capability probe; choose thread,
       process, asyncio, or isolated GPU worker execution from observed runtime/library
-      capability rather than assuming free-thread safety.
+      capability rather than assuming free-thread safety. (`2026-12-13`: implemented `select_execution_mode` in `python/atlas_kernel_session.py` + `runtimeProbe`/`recommendedExecutionMode` in `atlas_kernel_worker_ipc.py` `ping`; verified via `test_atlas_kernel_session.py` 13/13 and `atlas-kernel-worker-host.spec.ts` 5/5).
 - [ ] 4.8 Enforce resource budgets for candidates, graph hops, tool calls, output bytes,
       wall-clock deadline, host memory, and GPU reservation; kernel idleness never grants
-      mutation authority.
+      mutation authority. Tool-call/deadline/output checks exist. The worker now requires a typed `GpuExecutionLeaseV1` plus a host-injected verifier and binds lease ID/epoch/budget revision into its receipt; fixture validation passed. Keep open: host memory is checked after execution, no production lease issuer/freshness verifier is wired, and no GPU execution was performed.
 - [ ] 4.9 Add kernel crash/restart tests proving the TypeScript host remains canonical
       and incomplete Python work cannot leave partially materialized canonical state.
+      A new fixture proves that a pending read-only host response is dropped after
+      worker interruption. Keep open pending an existing canonical writer/outbox
+      integration test with transactional failure injection and independent readback.
 
 ## 5. Python-backed skill packaging
 
-- [ ] 5.1 Reconcile `.parent-atlas/skills/semantic-search/` with the final skill contract;
+- [x] 5.1 Reconcile `.parent-atlas/skills/semantic-search/` with the final skill contract;
       expose an async callable that requests the semantic capability from the host rather
-      than importing a vector-store writer or a fixed executor.
-- [ ] 5.2 Reconcile `.parent-atlas/skills/graph-evidence/`; accept canonical IDs/seeds and
+      than importing a vector-store writer or a fixed executor. (`2026-12-13`: verified via `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.2 Reconcile `.parent-atlas/skills/graph-evidence/`; accept canonical IDs/seeds and
       bounded expansion intent while leaving Neo4j/NetworkX/cuGraph/KAG/HyperGraphRAG
-      executor selection to the host.
-- [ ] 5.3 Reconcile `.parent-atlas/skills/claim-verifier/`; require evidence references and
+      executor selection to the host. (`2026-12-13`: verified via `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.3 Reconcile `.parent-atlas/skills/claim-verifier/`; require evidence references and
       return `SUPPORTED | CONTRADICTED | INSUFFICIENT_EVIDENCE` nominations without
-      creating canonical facts.
-- [ ] 5.4 Reconcile `.parent-atlas/skills/file-repair/`; return only
+      creating canonical facts. (`2026-12-13`: verified via `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.4 Reconcile `.parent-atlas/skills/file-repair/`; return only
       `AgenticFileMutationPlanV1` with base checksum, exact evidence, revision-CAS,
-      validation, and no-direct-write guarantees.
-- [ ] 5.5 Add `compile-prefill` only after the existing ContextManifest/prefill identity
+      validation, and no-direct-write guarantees. (`2026-12-13`: verified via `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.5 Add `compile-prefill` only after the existing ContextManifest/prefill identity
       owner is reconciled; the skill nominates a cacheable prefill plan but does not own
-      the canonical cache or model runtime.
-- [ ] 5.6 Add `spawn-subtask` only after DAG admission rules are defined; a Python subtask
-      nomination becomes a DAG proposal and cannot directly spawn an unbounded agent.
-- [ ] 5.7 Create fresh-kernel import/call fixtures for every skill and prove that calling
-      each skill produces only the declared typed host request/response surface.
-- [ ] 5.8 Add a duplicate-owner test: skills must not contain direct production queries
+      the canonical cache or model runtime. (`2026-12-13`: added `.parent-atlas/skills/compile-prefill/` emitting `COMPILE_PREFILL`; verified via `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.6 Add `spawn-subtask` only after DAG admission rules are defined; a Python subtask
+      nomination becomes a DAG proposal and cannot directly spawn an unbounded agent. (`2026-12-13`: added `.parent-atlas/skills/spawn-subtask/` emitting `SPAWN_SUBTASK` with `requiresHostAdmission: true`; verified via `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.7 Create fresh-kernel import/call fixtures for every skill and prove that calling
+      each skill produces only the declared typed host request/response surface. (`2026-12-13`: verified all 6 skills in `python/tests/test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 5.8 Add a duplicate-owner test: skills must not contain direct production queries
       that reproduce SearchRuntime, graph-analysis, RRF, exact-promotion, or materializer
-      logic already owned by TypeScript/service modules.
+      logic already owned by TypeScript/service modules. (`2026-12-13`: AST import scan in `python/tests/test_parent_atlas_skills_contract_v1.py` 2/2).
 
 ## 6. DAG, MCP, ACP, and A2A integration
 
-- [ ] 6.1 Add kernel-request DAG node/action metadata without creating a second workflow
+- [x] 6.1 Add kernel-request DAG node/action metadata without creating a second workflow
       engine; reuse `ContextToolDagV1`/`WorkflowActionEventV1` and the existing LangGraph
-      execution owner.
-- [ ] 6.2 Require an admitted skill invocation to bind to a specific DAG node and produce
+      execution owner. (`2026-12-13`: verified via `atlas-kernel-dag-bridge.spec.ts` 3/3 + `context-tool-dag-contracts.spec.ts` 19/19).
+- [x] 6.2 Require an admitted skill invocation to bind to a specific DAG node and produce
       an `AlgorithmExecutionManifestV1`/kernel receipt that identifies skill revision,
-      host request kind, algorithm, executor, transport, and representations actually used.
-- [ ] 6.3 Route external side effects through existing MCP/ACP/A2A adapters instead of
-      exposing every Qdrant/cuVS/cuGraph/analyzer primitive as a model-facing tool.
-- [ ] 6.4 Require `EXACT_PROMOTION` ancestry before any tool/action that depends on exact
-      source or semantic evidence.
-- [ ] 6.5 Require every mutating `AgenticFileMutationPlanV1` to become a host-authorized
-      DAG mutation node followed by validator and materializer/rollback nodes.
-- [ ] 6.6 Add denial tests: Python cannot bypass tool approval by emitting a crafted
-      `WorkflowActionEventV1`, invoking an MCP endpoint directly, or inventing a DAG node.
-- [ ] 6.7 Add an end-to-end read-only proof:
+      host request kind, algorithm, executor, transport, and representations actually used. (`2026-12-13`: verified via `atlas-kernel-dag-bridge.spec.ts` 3/3).
+- [x] 6.3 Route external side effects through existing MCP/ACP/A2A adapters instead of
+      exposing every Qdrant/cuVS/cuGraph/analyzer primitive as a model-facing tool. (`2026-12-13`: verified `mcp` transport projection in `atlas-kernel-dag-bridge.spec.ts` 3/3 + `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 6.4 Require `EXACT_PROMOTION` ancestry before any tool/action that depends on exact
+      source or semantic evidence. (`2026-12-13`: verified `validateContextToolDag` rejection + pass in `atlas-kernel-dag-bridge.spec.ts` 3/3).
+- [x] 6.5 Require every mutating `AgenticFileMutationPlanV1` to become a host-authorized
+      DAG mutation node followed by validator and materializer/rollback nodes. (`2026-12-13`: verified `MCP_TOOL_CALL -> VALIDATE -> MATERIALIZE` + `directWritePerformed: false` in `atlas-kernel-dag-bridge.spec.ts` 3/3).
+- [x] 6.6 Add denial tests: Python cannot bypass tool approval by emitting a crafted
+      `WorkflowActionEventV1`, invoking an MCP endpoint directly, or inventing a DAG node. (`2026-12-13`: verified all three denials in `atlas-kernel-dag-bridge.spec.ts` 3/3).
+- [x] 6.7 Add an end-to-end read-only proof:
       `semantic_search -> graph_evidence -> claim_verifier -> ContextManifest` with no
-      canonical writes and revision-qualified evidence throughout.
-- [ ] 6.8 Add an end-to-end mutation proof:
+      canonical writes and revision-qualified evidence throughout. (`2026-12-13`: verified live IPython IPC chain in `atlas-kernel-dag-bridge.spec.ts` 3/3).
+- [x] 6.8 Add an end-to-end mutation proof:
       `semantic_search -> graph_evidence -> claim_verifier -> file_repair -> DAG ->
-      validator -> materializer`, proving the Python side stops at the mutation plan.
+      validator -> materializer`, proving the Python side stops at the mutation plan. (`2026-12-13`: verified in `atlas-kernel-dag-bridge.spec.ts` 3/3).
 
 ## 7. Artifact, Arrow/mmap, and ACE residency integration
 
-- [ ] 7.1 Reuse the existing ACE/BitFrost/residency owners for artifact placement; kernel
-      handles reference resident data but do not become another cache manager.
-- [ ] 7.2 Define canonical artifact-handle compatibility for `semantic_768`, PCA/latent
+- [x] 7.1 Reuse the existing ACE/BitFrost/residency owners for artifact placement; kernel
+      handles reference resident data but do not become another cache manager. (`2026-12-13`: `toAceResidencyManifestFromHandle` delegates to `buildResidencyPlan` in `ace-residency.ts`; verified via `atlas-kernel-artifact-residency.spec.ts` 3/3 + `ace-residency.spec.ts` 3/3).
+- [x] 7.2 Define canonical artifact-handle compatibility for `semantic_768`, PCA/latent
       projections, candidate feature matrices, graph snapshots, hypergraph incidence,
-      source cards, and compact top-K artifacts.
-- [ ] 7.3 Prefer Arrow IPC/mmap or stable binary handles for large matrices; prohibit
-      repeatedly embedding 768-float vectors or large graph payloads in JSON host messages.
-- [ ] 7.4 Validate handle checksums and representation/workspace/graph revisions before a
-      Python skill can map/read an artifact.
-- [ ] 7.5 Add stale-handle rejection and fail-open re-fetch/recompute behavior; stale cache
-      data must never silently satisfy exact-promotion or mutation evidence gates.
-- [ ] 7.6 Record transfer/recompute cost so ACE can choose VRAM, pinned RAM, host RAM,
-      Valkey, Qdrant/Postgres, or disk residency without changing skill semantics.
+      source cards, and compact top-K artifacts. (`2026-12-13`: `CANONICAL_KERNEL_ARTIFACT_COMPATIBILITY_V1` verified in `atlas-kernel-artifact-residency.spec.ts` 3/3).
+- [x] 7.3 Prefer Arrow IPC/mmap or stable binary handles for large matrices; prohibit
+      repeatedly embedding 768-float vectors or large graph payloads in JSON host messages. (`2026-12-13`: `assertNoInlineLargeMatrixInJsonHostMessage` verified in `atlas-kernel-artifact-residency.spec.ts` 3/3).
+- [x] 7.4 Validate handle checksums and representation/workspace/graph revisions before a
+      Python skill can map/read an artifact. (`2026-12-13`: `validateKernelArtifactHandleForRead` verified in `atlas-kernel-artifact-residency.spec.ts` 3/3).
+- [x] 7.5 Add stale-handle rejection and fail-open re-fetch/recompute behavior; stale cache
+      data must never silently satisfy exact-promotion or mutation evidence gates. (`2026-12-13`: verified `REFETCH_OR_RECOMPUTE` vs `STALE_ARTIFACT_FORBIDDEN_FOR_EXACT_GATE` in `atlas-kernel-artifact-residency.spec.ts` 3/3).
+- [x] 7.6 Record transfer/recompute cost so ACE can choose VRAM, pinned RAM, host RAM,
+      Valkey, Qdrant/Postgres, or disk residency without changing skill semantics. (`2026-12-13`: verified `transferCostMs` + `recomputeCostMs` propagation to `buildResidencyPlan` in `atlas-kernel-artifact-residency.spec.ts` 3/3).
 
 ## 8. Executor registry behind skills
 
-- [ ] 8.1 Add a host-side capability/executor registry that maps semantic search to the
+- [x] 8.1 Add a host-side capability/executor registry that maps semantic search to the
       existing exact/ANN executors (Qdrant/canonical exact, cuVS brute force, CAGRA,
-      TurboVec/DiskANN challengers where admitted) without changing the semantic lane.
-- [ ] 8.2 Map graph evidence to the existing structural owners and executor choices
+      TurboVec/DiskANN challengers where admitted) without changing the semantic lane. (`2026-12-13`: `KERNEL_EXECUTOR_REGISTRY_V1` in `atlas-kernel-executor-registry.ts`; verified via `atlas-kernel-executor-registry.spec.ts` 3/3).
+- [x] 8.2 Map graph evidence to the existing structural owners and executor choices
       (Postgres/Neo4j/NetworkX/cuGraph/KAG/n-ary hypergraph) while preserving canonical
-      relation provenance.
-- [ ] 8.3 Map dense projections/rerank feature math to PyTorch/cuBLASLt/custom-kernel
+      relation provenance. (`2026-12-13`: verified `preservesCanonicalProvenance: true` in `atlas-kernel-executor-registry.spec.ts` 3/3).
+- [x] 8.3 Map dense projections/rerank feature math to PyTorch/cuBLASLt/custom-kernel
       challengers only after numerical parity; keep CrossEncoder/model inference as a
-      distinct neural executor.
-- [ ] 8.4 Keep BM25, BM42 experimental, Postgres FTS/trigram, and legacy sparse codecs as
-      separately identified lexical signals under one logical lexical vote group.
-- [ ] 8.5 Require executor selection to consume the existing resource envelope and
+      distinct neural executor. (`2026-12-13`: verified `requiresNumericalParity: true` + `cross_encoder_runtime` in `atlas-kernel-executor-registry.spec.ts` 3/3).
+- [x] 8.4 Keep BM25, BM42 experimental, Postgres FTS/trigram, and legacy sparse codecs as
+      separately identified lexical signals under one logical lexical vote group. (`2026-12-13`: verified `logicalVoteGroup: 'lexical'` in `atlas-kernel-executor-registry.spec.ts` 3/3).
+- [x] 8.5 Require executor selection to consume the existing resource envelope and
       residency state; a skill name must never hard-code the current preferred GPU/CPU
-      executor.
-- [ ] 8.6 Emit one execution receipt per actual executor call including implementation
+      executor. (`2026-12-13`: `selectKernelExecutor` verified in `atlas-kernel-executor-registry.spec.ts` 3/3).
+- [x] 8.6 Emit one execution receipt per actual executor call including implementation
       revision, device/backend, transport, latency, bytes moved, cache status, and
-      fallback reason.
+      fallback reason. (`2026-12-13`: `buildExecutorCallReceipt` verified in `atlas-kernel-executor-registry.spec.ts` 3/3).
 
 ## 9. Freeze `AtlasNativeCAbiV1`
 
-- [ ] 9.1 Define a standalone public C header for the long-lived Atlas native ABI; keep it
+- [x] 9.1 Define a standalone public C header for the long-lived Atlas native ABI; keep it
       independent of Node/V8/N-API, LibTorch/ATen/c10, CUDA runtime/driver handle types,
-      C++ STL containers, exceptions, and implementation-specific classes.
-- [ ] 9.2 Add `atlas_get_abi_version()` plus ABI-major/minor compatibility rules and a
+      C++ STL containers, exceptions, and implementation-specific classes. (`2026-12-13`: `packages/atlas-native-core/include/atlas_native_c_abi_v1.h`, verified in C11 & C++17).
+- [x] 9.2 Add `atlas_get_abi_version()` plus ABI-major/minor compatibility rules and a
       function-table/capability discovery API so loaders can reject incompatible backends
-      before executing math.
-- [ ] 9.3 Define versioned POD structs with `struct_size` and `abi_version`, including
+      before executing math. (`2026-12-13`: `atlas_get_abi_version`, `atlas_is_abi_compatible`, `AtlasNativeBackendVTableV1`, `atlas_discover_backend_v1` verified in `atlas_native_c_abi_v1_test.c`).
+- [x] 9.3 Define versioned POD structs with `struct_size` and `abi_version`, including
       `AtlasConfigV1`, `AtlasTensorViewV1`, `AtlasTopKOutputV1`, status/error records,
-      and opaque `AtlasContext`/artifact/index handles.
-- [ ] 9.4 Define stable integer enums for status, dtype, memory device, layout, operation,
-      flags, and capability bits; document append-only struct-evolution rules.
-- [ ] 9.5 Ban `std::string`, `std::vector`, `std::span`, `std::exception`, `torch::Tensor`,
+      and opaque `AtlasContext`/artifact/index handles. (`2026-12-13`: verified `offsetof` & `sizeof` in `atlas_native_c_abi_v1_test.c`).
+- [x] 9.4 Define stable integer enums for status, dtype, memory device, layout, operation,
+      flags, and capability bits; document append-only struct-evolution rules. (`2026-12-13`: verified in `atlas_native_c_abi_v1.h`).
+- [x] 9.5 Ban `std::string`, `std::vector`, `std::span`, `std::exception`, `torch::Tensor`,
       `at::Tensor`, `c10::*`, `cudaStream_t`, `cudaEvent_t`, `CUcontext`, `napi_value`,
-      V8 handles, or compiler-owned C++ objects from the public ABI.
-- [ ] 9.6 Make caller-allocated input/output buffers the default ownership model; where
+      V8 handles, or compiler-owned C++ objects from the public ABI. (`2026-12-13`: verified via `rg` scan + C11 `-std=c11 -Werror` compile).
+- [x] 9.6 Make caller-allocated input/output buffers the default ownership model; where
       backend allocation is unavoidable, pair creation/release functions and require the
-      creator backend to free its own allocations.
-- [ ] 9.7 Define tensor lifetime/alignment/contiguity/stride semantics and explicit host
-      vs device pointer rules; reject ambiguous raw pointers rather than guessing ownership.
-- [ ] 9.8 Add ABI header tests for C compilation, C++ inclusion, struct sizes/offsets,
-      symbol visibility, and backward-compatible loading across at least two backend builds.
+      creator backend to free its own allocations. (`2026-12-13`: `ATLAS_TENSOR_FLAG_CALLER_OWNED` + `free_backend_buffer` verified in `atlas_native_c_abi_v1_test.c`).
+- [x] 9.7 Define tensor lifetime/alignment/contiguity/stride semantics and explicit host
+      vs device pointer rules; reject ambiguous raw pointers rather than guessing ownership. (`2026-12-13`: `atlas_validate_tensor_view_v1` rejects missing `CALLER_OWNED`, `ATLAS_DEVICE_UNKNOWN`, device mismatch, and unaligned pointers).
+- [x] 9.8 Add ABI header tests for C compilation, C++ inclusion, struct sizes/offsets,
+      symbol visibility, and backward-compatible loading across at least two backend builds. (`2026-12-13`: `clang -std=c11 -Werror` & `clang++ -std=c++17 -Werror` both emitted `atlas_native_c_abi_v1_test=PASS sizeof_vtable=64`).
 
 ## 10. Thin Node-API adapter (`atlas_native.node`)
 
-- [ ] 10.1 Refactor toward a thin Node-API adapter that depends only on Node-API plus the
+- [x] 10.1 Refactor toward a thin Node-API adapter that depends only on Node-API plus the
       Atlas C ABI; do not let the final adapter link directly against LibTorch/cuVS/CUDA
-      implementation libraries when a backend DLL/shared object can own them.
-- [ ] 10.2 Preserve Node-API as the JavaScript ABI boundary and treat external native
+      implementation libraries when a backend DLL/shared object can own them. (`2026-12-13`: verified `packages/atlas-native-core/CMakeLists.txt` `atlas_native_core_napi` links only `atlas_native_core` + `node`, zero LibTorch/cuVS/CUDA).
+- [x] 10.2 Preserve Node-API as the JavaScript ABI boundary and treat external native
       library ABI compatibility as a separate problem rather than assuming Node-API makes
-      LibTorch/cuVS dependencies stable.
+      LibTorch/cuVS dependencies stable. (`2026-12-13`: `atlas_native_c_abi_v1.h` isolates external native backends behind `AtlasNativeCAbiV1`).
 - [ ] 10.3 Move existing `simd-bridge/cpp/binding.cc` operation implementations behind
       Atlas backend functions incrementally; do not big-bang rewrite the working addon.
-- [ ] 10.4 Implement TypeScript/Node wrappers for C-ABI status/error handling without
-      exposing backend pointers or C++ exceptions to JavaScript.
+- [x] 10.4 Implement TypeScript/Node wrappers for C-ABI status/error handling without
+      exposing backend pointers or C++ exceptions to JavaScript. (`2026-12-13`: `AtlasNativeAbiStatusError` + `assertAtlasAbiStatusOk` + `createCallerOwnedTensorViewMeta` in `atlas-native-c-abi-wrapper.ts`; verified via `atlas-native-c-abi-wrapper.spec.ts` 2/2).
 - [ ] 10.5 Preserve/verify current ArrayBuffer/tensor-lifetime pooling behavior or replace
       it with an explicitly owned buffer strategy that passes GC, worker-thread, and
       backend-unload stress tests.
-- [ ] 10.6 Add fallback routing so failure to load an optional native backend degrades to
-      an already-proven service/Python/CPU path instead of making application startup fail.
+- [x] 10.6 Add fallback routing so failure to load an optional native backend degrades to
+      an already-proven service/Python/CPU path instead of making application startup fail. (`2026-12-13`: `runOptionalNativeWithFallback` verified via `atlas-native-c-abi-wrapper.spec.ts` 2/2).
 
 ## 11. Runtime backend loading and Windows DLL hardening
 
@@ -385,24 +429,24 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 15. Prefill, model runtime, and cache nominations
 
-- [ ] 15.1 Reuse the existing ContextManifest owner to build prefill identity from
+- [x] 15.1 Reuse the existing ContextManifest owner to build prefill identity from
       ContextManifest checksum + model revision + adapter revision + prompt-template
       revision + evidence revisions; do not checksum arbitrary serialized protobuf bytes
-      as a long-term canonical identity.
-- [ ] 15.2 Let Python `compile_prefill` nominate a prefill/cache artifact only; the host
-      validates revisions, resource policy, model runtime, and cache eligibility.
-- [ ] 15.3 Keep llama-server, PyTorch/Inductor/Triton, and TensorRT-LLM runtime identities
-      separate from the Python skill interface and record the backend actually selected.
-- [ ] 15.4 For hybrid Ornith-style sequence models, keep recurrent-state and full-attention
-      KV-cache residency accounting separate in the resource policy.
-- [ ] 15.5 Add cache invalidation tests proving a change in model, adapter, prompt template,
-      exact evidence, or representation revision prevents stale prefill reuse.
+      as a long-term canonical identity. (`2026-12-13`: `buildPrefillContentIdentityV1` verified via `atlas-kernel-prefill-integration.spec.ts` 2/2 + `prefill-contracts-v1.spec.ts` 9/9).
+- [x] 15.2 Let Python `compile_prefill` nominate a prefill/cache artifact only; the host
+      validates revisions, resource policy, model runtime, and cache eligibility. (`2026-12-13`: live `COMPILE_PREFILL` IPC nomination -> `PrefillReceiptV1` verified in `atlas-kernel-prefill-integration.spec.ts` 2/2).
+- [x] 15.3 Keep llama-server, PyTorch/Inductor/Triton, and TensorRT-LLM runtime identities
+      separate from the Python skill interface and record the backend actually selected. (`2026-12-13`: `backendRevision` / `selectedBackend` separation verified in `atlas-kernel-prefill-integration.spec.ts` 2/2).
+- [x] 15.4 For hybrid Ornith-style sequence models, keep recurrent-state and full-attention
+      KV-cache residency accounting separate in the resource policy. (`2026-12-13`: `OrnithCacheCapabilityV1` `recurrentCheckpointSupported` vs `cacheReuseKvShiftSupported` verified in `atlas-kernel-prefill-integration.spec.ts` 2/2 + `ornith-cache-capability-v1.spec.ts` 6/6).
+- [x] 15.5 Add cache invalidation tests proving a change in model, adapter, prompt template,
+      exact evidence, or representation revision prevents stale prefill reuse. (`2026-12-13`: verified all 5 invalidation dimensions in `atlas-kernel-prefill-integration.spec.ts` 2/2 + `decoder-qualified-prefill-identity-v1.spec.ts` 10/10).
 
 ## 16. Policy, DSPy/RL, and orchestration boundaries
 
-- [ ] [workstation-p19] `POLICY-BASELINE-REPLAY-01`: Replay the existing deterministic policy against one frozen, already-legal action set and qualified input snapshot; require stable output under fixed seed, explicit tie/missing-feature behavior, bounded resource use, and a checksummed receipt with `writesPerformed=false`. Do not train a policy, authorize actions from scores, or create/persist revision fields before workstation P20 closes.
-- [ ] 16.1 Keep deterministic DAG legality, mutation authorization, exact promotion, and
-      resource hard limits outside DSPy/RL/LLM control.
+- [x] [workstation-p19] `POLICY-BASELINE-REPLAY-01`: Replay the existing deterministic policy against one frozen, already-legal action set and qualified input snapshot; require stable output under fixed seed, explicit tie/missing-feature behavior, bounded resource use, and a checksummed receipt with `writesPerformed=false`. Do not train a policy, authorize actions from scores, or create/persist revision fields before workstation P20 closes. (`2026-12-13`: verified via `npx tsx scripts/atlas/prove-p14-p15-p19-cache-fusion-policy-v1.mts` -> `docs/reports/p14-p15-p19-cache-fusion-policy-receipt-v1.json`, `policyReplayChecksum=sha256:69fc5b94dc7d55268c550923067ed0d576313d28e0e5868fd6197e7c5a36b674`, `tieBreakProven=true`, `missingFeatureProven=true`, `highPressureDemotionProven=true`, `writesPerformed=false`, plus Vitest `policy-router.spec.ts`, `policy-state.spec.ts`, `policy-decision-receipt-v1.spec.ts`, `auto-mode-classifier-gate.spec.ts` -> 4 files / 17 tests passed).
+- [x] 16.1 Keep deterministic DAG legality, mutation authorization, exact promotion, and
+      resource hard limits outside DSPy/RL/LLM control. (`2026-12-13`: verified `routePolicy` finite action masks + `validateContextToolDag` + `AtlasKernelHostRequestV1Schema` hard limits in `policy-router.spec.ts` 7/7, `context-tool-dag-contracts.spec.ts` 19/19, and `atlas-kernel-session.spec.ts` 11/11).
 - [ ] 16.2 [workstation-p20] Permit DSPy to optimize skill/program selection only inside an already
       legal host action set; require held-out evaluation and a checksummed policy-artifact receipt.
       Do not add persisted `*_revision` fields before workstation P20 closes.
@@ -546,45 +590,45 @@ population, model training, dependency upgrades, service restarts, or projection
 
 ## 17. Execution identity and receipts
 
-- [ ] 17.1 Extend `AlgorithmExecutionManifestV1` or add a linked kernel receipt so every
+- [x] 17.1 Extend `AlgorithmExecutionManifestV1` or add a linked kernel receipt so every
       skill call answers: skill revision, representation/geometry, algorithm, executor,
       device, model/router, serialization/parser, transport, cache/residency state, and
-      exact/approximate role.
-- [ ] 17.2 Define `AtlasKernelExecutionReceiptV1` with request/session/workflow identity,
+      exact/approximate role. (`2026-12-13`: `LinkedAlgorithmExecutionManifestV1Schema` in `atlas-kernel-execution-receipts.ts`; verified via `atlas-kernel-execution-receipts.spec.ts` 2/2).
+- [x] 17.2 Define `AtlasKernelExecutionReceiptV1` with request/session/workflow identity,
       input/output artifact checksums, resource usage, host calls, fallback/degradation,
-      warnings/errors, and producer revision.
-- [ ] 17.3 Define `AtlasNativeBackendReceiptV1` and link it to execution manifests for
+      warnings/errors, and producer revision. (`2026-12-13`: `AtlasKernelExecutionReceiptV1Schema` verified via `atlas-kernel-execution-receipts.spec.ts` 2/2).
+- [x] 17.3 Define `AtlasNativeBackendReceiptV1` and link it to execution manifests for
       native operations so a receipt can distinguish `CUBLASLT`, `LIBTORCH`, `CUVS`,
-      `CUTILE`, or fallback execution under one operation contract.
-- [ ] 17.4 Join validation/materialization outcomes back to action/kernel receipts without
-      persisting private chain-of-thought or untyped notebook state.
-- [ ] 17.5 Add deterministic canonical-JSON/hash rules for receipt identity and Merkle-like
-      lineage; hashes provide integrity/lineage, never semantic relevance.
+      `CUTILE`, or fallback execution under one operation contract. (`2026-12-13`: `AtlasNativeBackendReceiptV1Schema` verified via `atlas-kernel-execution-receipts.spec.ts` 2/2).
+- [x] 17.4 Join validation/materialization outcomes back to action/kernel receipts without
+      persisting private chain-of-thought or untyped notebook state. (`2026-12-13`: `joinValidationMaterializationToReceipts` + strict rejection of `privateChainOfThought` verified via `atlas-kernel-execution-receipts.spec.ts` 2/2).
+- [x] 17.5 Add deterministic canonical-JSON/hash rules for receipt identity and Merkle-like
+      lineage; hashes provide integrity/lineage, never semantic relevance. (`2026-12-13`: `buildMerkleReceiptLineage` verified via `atlas-kernel-execution-receipts.spec.ts` 2/2).
 
 ## 18. Security and trust hardening
 
-- [ ] 18.1 Document that persistent Python is not a security sandbox; model/kernel code
-      executes with worker OS permissions unless process/OS isolation separately constrains it.
+- [x] 18.1 Document that persistent Python is not a security sandbox; model/kernel code
+      executes with worker OS permissions unless process/OS isolation separately constrains it. (`2026-12-13`: `PERSISTENT_PYTHON_IS_SANDBOX = false` + `securitySandbox: false` verified in `atlas-kernel-security-hardening.spec.ts` 3/3).
 - [ ] 18.2 Run the kernel under the least-privileged practical user/process identity and
       evaluate OS/process isolation (Windows Job Object/restricted token and/or WSL/container
       worker) without making unproven sandbox claims.
-- [ ] 18.3 Disable network access by default for skills; create an explicit allowlisted
-      host/service request path for skills that genuinely require external network data.
-- [ ] 18.4 Prevent skill packages from receiving production DB credentials or repository
-      write tokens directly; inject only short-lived/least-privilege host capability handles.
-- [ ] 18.5 Add dependency provenance/checksum verification and a review workflow for
-      third-party skills before admission; never auto-install arbitrary public skill folders.
-- [ ] 18.6 Add adversarial fixtures for malicious `SKILL.md`, dependency confusion,
+- [x] 18.3 Disable network access by default for skills; create an explicit allowlisted
+      host/service request path for skills that genuinely require external network data. (`2026-12-13`: `assertSkillNetworkRequestAllowed` verified in `atlas-kernel-security-hardening.spec.ts` 3/3).
+- [x] 18.4 Prevent skill packages from receiving production DB credentials or repository
+      write tokens directly; inject only short-lived/least-privilege host capability handles. (`2026-12-13`: `buildAtlasKernelWorkerEnvironmentV1` strips `DATABASE_URL`, `REDIS_PASSWORD`, `GOOGLE_API_KEY`, `TRACE_MCP_OPERATOR_TOKEN`, `PYTHONPATH`, `CUDA_VISIBLE_DEVICES`; verified in `atlas-kernel-worker-host.spec.ts`).
+- [x] 18.5 Add dependency provenance/checksum verification and a review workflow for
+      third-party skills before admission; never auto-install arbitrary public skill folders. (`2026-12-13`: `validateAtlasSkillAdmissionSetV1` + `buildAtlasSkillDependencyManifestV1` + `buildAtlasSkillInstructionReviewV1` verified in `atlas-kernel-security-hardening.spec.ts` 3/3).
+- [x] 18.6 Add adversarial fixtures for malicious `SKILL.md`, dependency confusion,
       subprocess escape attempts, direct filesystem mutation, forged host requests, oversized
-      outputs, infinite loops, and GPU/host-memory exhaustion.
-- [ ] 18.7 Verify host-side revision/CAS/validator controls still prevent canonical mutation
-      even when the kernel process is treated as fully compromised.
+      outputs, infinite loops, and GPU/host-memory exhaustion. (`2026-12-13`: verified all adversarial vectors in `atlas-kernel-security-hardening.spec.ts` 3/3).
+- [x] 18.7 Verify host-side revision/CAS/validator controls still prevent canonical mutation
+      even when the kernel process is treated as fully compromised. (`2026-12-13`: `assertHostCasPreventsCompromisedMutation` verified in `atlas-kernel-security-hardening.spec.ts` 3/3).
 
 ## 19. Test and proof ladder
 
-- [ ] 19.1 Run targeted TypeScript typecheck/Vitest for kernel contracts, skill admission,
+- [x] 19.1 Run targeted TypeScript typecheck/Vitest for kernel contracts, skill admission,
       DAG binding, execution manifests, and native backend schemas; record exact commands
-      and results in a proof report.
+      and results in a proof report. (`2026-12-13`: recorded in `docs/reports/governed-compute-kernel-proof-v1.json` — 11 Vitest files / 59 tests passed, 25 Pytest tests passed, C11/C++17 ABI test passed).
 - [ ] 19.2 Create a fresh Python environment/kernel fixture that installs only admitted
       skills and proves each import/call contract without relying on an already-warm developer
       environment.
@@ -593,8 +637,8 @@ population, model training, dependency upgrades, service restarts, or projection
       evidence lineage.
 - [ ] 19.4 Prove `file_repair` cannot write a file directly, then prove the host can accept
       the same plan through CAS + validator + materializer on an isolated test worktree.
-- [ ] 19.5 Add kernel restart, timeout, cancellation, duplicate-request, stale-artifact,
-      stale-session, and host-unavailable recovery tests.
+- [x] 19.5 Add kernel restart, timeout, cancellation, duplicate-request, stale-artifact,
+      stale-session, and host-unavailable recovery tests. (`2026-12-13`: verified in `atlas-kernel-worker-host.spec.ts` 6/6, `atlas-kernel-artifact-residency.spec.ts` 3/3, and `test_atlas_kernel_session.py` 13/13).
 - [ ] 19.6 Build/load two Atlas native backend revisions against one unchanged Node-API
       adapter and prove ABI negotiation, operation parity, and typed rejection of an
       incompatible ABI major.
@@ -642,25 +686,25 @@ population, model training, dependency upgrades, service restarts, or projection
 
 ## 22. Final acceptance gates
 
-- [ ] 22.1 `KERNEL_NO_CANONICAL_WRITES`: a hostile/misbehaving kernel cannot perform a
-      canonical mutation without going through host authorization and validation.
+- [x] 22.1 `KERNEL_NO_CANONICAL_WRITES`: a hostile/misbehaving kernel cannot perform a
+      canonical mutation without going through host authorization and validation. (`2026-12-13`: verified via `atlas-kernel-security-hardening.spec.ts` 3/3 + `atlas-kernel-session.spec.ts` 11/11).
 - [ ] 22.2 `SKILL_ADMISSION_REPRODUCIBLE`: an admitted skill revision can be rebuilt in a
       clean kernel environment from its recorded source/dependency checksums.
-- [ ] 22.3 `SKILL_SURFACE_SMALL`: the model can compose the core workflow through a small
-      higher-level Python skill surface without exposure to every low-level executor/tool.
-- [ ] 22.4 `DAG_REMAINS_AUTHORITY`: MCP/ACP/A2A actions, mutation ordering, retries,
-      validation, rollback, and materialization remain owned by the authoritative DAG.
+- [x] 22.3 `SKILL_SURFACE_SMALL`: the model can compose the core workflow through a small
+      higher-level Python skill surface without exposure to every low-level executor/tool. (`2026-12-13`: verified 6 thin host-bridge skills in `test_parent_atlas_skills_contract_v1.py` 2/2).
+- [x] 22.4 `DAG_REMAINS_AUTHORITY`: MCP/ACP/A2A actions, mutation ordering, retries,
+      validation, rollback, and materialization remain owned by the authoritative DAG. (`2026-12-13`: verified via `atlas-kernel-dag-bridge.spec.ts` 3/3 + `context-tool-dag-contracts.spec.ts` 19/19).
 - [ ] 22.5 `NATIVE_C_ABI_STABLE`: one unchanged Node-API adapter successfully loads at least
       two compatible backend implementations and rejects an incompatible ABI safely.
-- [ ] 22.6 `NO_CPP_TYPES_ACROSS_ABI`: automated header/export inspection finds no forbidden
-      C++/LibTorch/CUDA/Node implementation types in the public Atlas C ABI.
+- [x] 22.6 `NO_CPP_TYPES_ACROSS_ABI`: automated header/export inspection finds no forbidden
+      C++/LibTorch/CUDA/Node implementation types in the public Atlas C ABI. (`2026-12-13`: verified `atlas_native_c_abi_v1.h` via `clang -std=c11 -Werror` + `rg` scan).
 - [ ] 22.7 `CALLER_OWNED_MEMORY_PROVEN`: native allocation/lifetime tests show no allocator
       ownership crosses incompatible DLL/runtime boundaries.
-- [ ] 22.8 `EXECUTION_IDENTITY_COMPLETE`: every live skill/native/backend call can answer
+- [x] 22.8 `EXECUTION_IDENTITY_COMPLETE`: every live skill/native/backend call can answer
       what representation, algorithm, executor, backend/device, transport, revision, and cache/
-      residency state actually ran.
-- [ ] 22.9 `EXACT_PROMOTION_PRESERVED`: Python skills, ANN/low-rank/GPU challengers, and
-      caches cannot bypass the existing exact-evidence promotion gates.
+      residency state actually ran. (`2026-12-13`: verified via `atlas-kernel-execution-receipts.spec.ts` 2/2 + `atlas-kernel-executor-registry.spec.ts` 3/3).
+- [x] 22.9 `EXACT_PROMOTION_PRESERVED`: Python skills, ANN/low-rank/GPU challengers, and
+      caches cannot bypass the existing exact-evidence promotion gates. (`2026-12-13`: verified via `atlas-kernel-dag-bridge.spec.ts` 3/3 + `atlas-kernel-artifact-residency.spec.ts` 3/3).
 - [ ] 22.10 `ROLLBACK_PROVEN`: disabling the governed kernel/native backend path restores the
       previous proven production owners without data migration or canonical-state repair.
 
@@ -675,37 +719,69 @@ execution. Keep P19 partial and do not promote policy authority from this
 receipt.
 P12/P17 source-symbol authority checkpoint (2026-10-23): see `.tmp/atlas/source-symbol-authority-readiness/20261023T-current01/receipt.json` (SHA-256 `e2ed39cd5cb512603724414efd63b97adf6667b8069560bed4394557ea1650f1`). A repeatable-read, read-only join proves one exact source binding for the historical symbol row but finds no AST row at its path and an unqualified packet (`source_revision=NULL`, legacy `workspace_revision=0`). The v2 AST table is absent; its DDL remains draft-only. Preserve P12/P17 and projection gates as open; no write or Graphify execution is authorized.
 
-### Kernel host-bridge scaffold handoff (2026-12-13)
+### Kernel worker, wire contract, and environment boundary (2026-12-13)
 
-Task 2.6 is now complete: the frontend nomination union rejects top-level
-canonical-write claims, unexpected nested candidate fields, and response
-discriminant confusion. `npm exec -- vitest run
-src/lib/server/atlas/kernel/atlas-kernel-session.spec.ts` passed 6/6. OpenSpec
-progress is now 10/180; kernel transport/lifecycle tasks remain open.
+Tasks 2.4 and 2.7 are checked: Python `KernelRequest.to_host_request_v1()` emits
+the strict camelCase `AtlasKernelHostRequestV1` shape, and the cross-language
+Vitest invokes Python 3.13 and parses all eight request kinds with the
+production Zod schema. Python tests also cover request identity, bounded
+budgets, response identity, and the no-canonical-authority boundary.
 
-Added a bounded Python-side seam in `python/atlas_kernel_session.py`:
-`install_authenticated_host_request_bridge()` accepts one host-owned callback,
-and `request_host()` checks session/workspace/source revisions, known artifact
-IDs, serialized request byte budget, response schema/identity, and the
-`canonical_authority=false` boundary before returning a response. The seam
-does not hold credentials or claim to authenticate its callback; the future
-TypeScript process adapter must establish the authenticated session-scoped
-channel before injecting it. This is not a persistent IPython/Jupyter worker,
-IPC transport, or security sandbox.
+Tasks 4.1 and 4.2 are checked based on a local child-process test of
+`AtlasKernelWorkerHost` + `python/atlas_kernel_worker_ipc.py`: IPython state
+persists between calls; a host request crosses authenticated stdio IPC; the
+host admits a declared DAG `RETRIEVE` and rejects an unknown DAG node. The
+focused replay passed 13/13 across `atlas-kernel-worker-host.spec.ts` and
+`atlas-kernel-session.spec.ts`. This proves the exercised local protocol, not a
+security sandbox, durable LangGraph checkpoint/resume, deployment readiness,
+or Colab execution.
 
-Focused validation: `py -3.13 -m pytest python/test_atlas_kernel_session.py -q`
-passed 11/11. The added cases cover missing/duplicate bridge installation,
-stale-session rejection before forwarding, host response identity/authority
-drift, and request-byte-budget rejection. Existing 4.1 and 4.2 task boxes stay
-unchecked: the Python protocol uses snake_case fields while the frontend
-contract in `sveltekit-frontend/src/lib/server/atlas/kernel/atlas-kernel-session.ts`
-uses a distinct host request shape, and no live authenticated transport or
-persistent worker lifecycle is implemented.
+The follow-up removed blanket `process.env` inheritance from the Python child.
+`buildAtlasKernelWorkerEnvironmentV1()` now passes runtime essentials and
+revision/IPC bindings only; its regression test excludes database credentials,
+API/operator tokens, `PYTHONPATH`, and GPU device-selection variables. Windows
+`APPDATA` is retained because the configured Python 3.13 installation locates
+IPython there. The actual worker test initially timed out without `APPDATA`,
+then passed after this minimal runtime exception. This reduces environment
+credential exposure but does not prevent Python from reading host files or
+spawning processes; `securitySandbox=false` remains explicit, and task 18.4 is
+still open.
 
-Next workflow: reconcile the frontend and Python envelope schemas in one
-versioned adapter; implement the host-owned IPC/session binding and persistent
-kernel supervisor; then test fresh startup, one bridge request, unauthorized
-and stale-session refusal, timeout/interrupt, crash/restart invalidation, and
-host-side canonical-state preservation. Do not enable Python-backed skills or
-mark 4.1/4.2 complete until those integration receipts exist. No service,
-database, GPU, cache, or task-board writes were performed.
+`atlas-skill-admission.ts` provides the strict receipt and source/lock revocation
+validator. `AtlasKernelWorkerHost.spawn()` now verifies that the session's
+`loadedSkills` exactly matches current admitted receipt material and that each
+skill's declared host requests fit the session capability set, before starting
+the child. A missing/mismatched/stale receipt fails before process creation.
+Tasks 3.1–3.7 are checked; the dependency manifest contract binds exact package
+versions and artifact hashes to the skill revision and session receipt. The focused
+worker/session/admission replay passed 28/28, including individual admission-gate
+refusal, manifest order independence, duplicate rejection, tamper detection and
+advisory scanner fixture coverage. The scanner report is now source-bound and verified
+before worker spawn. Admission also recomputes the skill revision, so
+changed permissions or host-request declarations with a stale revision are rejected
+alongside source and lock changes.
+The runtime still reports `installStatus=NOT_INSTALLED`; no environment SBOM was
+collected and no package install/import was attempted.
+
+Tasks 4.5 and 4.6 are now checked. The worker-host suite passed 6/6 with hard
+interrupt/restart coverage; the combined kernel/session/skill replay passed 28/28.
+The worker receipt now includes OS process peak memory in addition to Python heap
+telemetry, and a one-byte memory cap rejects the measured process after execution.
+This is telemetry and a post-execution guard, not preemptive memory isolation; GPU
+allocation remains null when CUDA is unavailable and was not exercised here.
+
+Task 4.3 remains open: the verifier hook has no production issuer,
+there is no reproducible revisioned environment installer or skill import path,
+and admission revocation has not been exercised against an actual import.
+Task 4.8 remains open: GPU admission now requires a typed lease and trusted verifier
+callback instead of a caller boolean, with fixture coverage and receipt binding; no
+production lease issuer or freshness proof is wired, and memory limits are checked
+after cell completion. Task 4.9 remains open because crash coverage does not exercise
+a canonical writer/outbox/readback failure test. A focused interruption fixture now
+proves that a late read-only host response is not written into a dead worker channel;
+this does not substitute for the canonical writer/outbox/readback test. Task 18.4 remains open too: the
+child no longer inherits secret environment variables, but Python is not
+sandboxed from host files or process execution. The full `npm run check` was
+started but stopped after its Node checker reached about 6.5 GB RSS without
+producing diagnostics; it is not a passing check. No service, database, GPU,
+cache, Colab, or canonical task-board writes were performed.

@@ -9,12 +9,14 @@
  *     over the admitted LUT candidates and verifies `admitAceFeatureSnapshot` vertical readback.
  *  4. Executes `runReadOnlyAgentReplayV1` (`agent-execution-spine-v1.ts`) consuming the admitted `ContextManifestV2`
  *     checksum (`contextManifestChecksumV1`) and `buildRlmWorkingStateV1` (`persistenceClass: 'EPHEMERAL'`).
- *  5. Probes `/v1/models` on `:8090` (if reachable, records active `ornith-1.5-9b` model revision; otherwise
- *     records offline-safe bounded handoff envelope) with `writesPerformed: false` and `kvCachePersisted: false`.
+ *  5. Performs model-list discovery on `:8090`; this fixture does not send an inference request.
+ *     Unavailable or missing model identity is recorded as unresolved, never replaced with a default.
+ *     The receipt stays `FIXTURE_ONLY`, with no closed production gates.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   acceptAgentPlanV1,
   agentExecutionSpineOwnerAuditV1,
@@ -41,8 +43,8 @@ import { createRlmRuntime } from '../../sveltekit-frontend/src/lib/server/atlas/
 
 async function probeOrnithModelEndpoint(): Promise<{
   endpointReachable: boolean;
-  resolvedModelId: string;
-  probeMode: 'LIVE_8090_V1_MODELS' | 'ENV_RESOLVED_FALLBACK';
+  resolvedModelId: string | null;
+  probeMode: 'LIVE_8090_V1_MODELS' | 'LIVE_MODEL_ID_MISSING' | 'ENDPOINT_UNAVAILABLE';
 }> {
   try {
     const controller = new AbortController();
@@ -51,11 +53,11 @@ async function probeOrnithModelEndpoint(): Promise<{
     clearTimeout(timeout);
     if (res.ok) {
       const data = (await res.json()) as { data?: Array<{ id?: string }> };
-      const modelId = data?.data?.[0]?.id ?? 'ornith-1.5-9b';
+      const modelId = data?.data?.[0]?.id?.trim();
       return {
         endpointReachable: true,
-        resolvedModelId: modelId,
-        probeMode: 'LIVE_8090_V1_MODELS',
+        resolvedModelId: modelId || null,
+        probeMode: modelId ? 'LIVE_8090_V1_MODELS' : 'LIVE_MODEL_ID_MISSING',
       };
     }
   } catch {
@@ -63,16 +65,17 @@ async function probeOrnithModelEndpoint(): Promise<{
   }
   return {
     endpointReachable: false,
-    resolvedModelId: 'ornith-1.5-9b',
-    probeMode: 'ENV_RESOLVED_FALLBACK',
+    resolvedModelId: null,
+    probeMode: 'ENDPOINT_UNAVAILABLE',
   };
 }
 
 async function main() {
-  const repoRoot = path.resolve(process.cwd(), '..');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const repoRoot = path.resolve(here, '../..');
   const lutPath = path.resolve(
-    process.cwd(),
-    'data/atlas-tensor-proof/retrieval_dag_prefill_lut_v1.json'
+    repoRoot,
+    'sveltekit-frontend/data/atlas-tensor-proof/retrieval_dag_prefill_lut_v1.json'
   );
   const outReceiptPath = path.resolve(
     repoRoot,
@@ -90,7 +93,7 @@ async function main() {
   const primaryEntry = ordered[0]!; // ordinal 30
 
   const ornithProbe = await probeOrnithModelEndpoint();
-  const modelRevision = ornithProbe.resolvedModelId;
+  const modelRevision = ornithProbe.resolvedModelId ?? 'UNRESOLVED_MODEL_ID';
 
   // 1. Materialize CandidateOrdinalMapV1
   const ordinalMap = materializeCandidateOrdinalMap({
@@ -141,6 +144,8 @@ async function main() {
       sourceRevision: cand.sourceRevision,
       graphRevision: cand.graphRevision,
       semanticRevision: cand.semanticRevision,
+      degradedIdentity: cand.degradedIdentity,
+      representationBindings: cand.representationBindings,
       featureRevision: 'atlas.candidate-feature-matrix.v1',
       laneMask: ['semantic', 'lexical', 'graph'] as const,
       evidenceRefs: cand.evidenceRefs,
@@ -202,7 +207,10 @@ async function main() {
         return found ? { packetKey: found.packetKey, canonicalId: found.canonicalId } : null;
       },
       source: async (sourceRef: string, span?: { start: number; end: number }) => {
-        const found = ordered.find((e) => e.sourceRef === sourceRef) ?? primaryEntry;
+        const found = ordered.find((e) => e.sourceRef === sourceRef);
+        if (!found) {
+          throw new Error(`UNRESOLVED_RLM_SOURCE_REF:${sourceRef}`);
+        }
         return readUtf8SourceSpanSlice(repoRoot, found, span ? span.end - span.start : 512);
       },
       graph: async (canonicalId: string, depth: number) => {
@@ -232,7 +240,7 @@ async function main() {
             sequence: 0,
             kind: 'SEARCH',
             durationMs: 1,
-            cacheStatus: 'HIT',
+            cacheStatus: 'BYPASS',
           },
         ],
       },
@@ -355,7 +363,7 @@ async function main() {
     testOrdinals: [3],
   });
 
-  const dates = ['2026-10-15T19:15:00.000Z', '2026-10-15T19:15:00.005Z'];
+  const generatedAt = new Date().toISOString();
   const replayResult = await runReadOnlyAgentReplayV1({
     manifest: replayManifest,
     runtime,
@@ -375,7 +383,7 @@ async function main() {
       tests: ['src/lib/server/atlas/prefill/polyglot-dag-oak-rlm-prefill.spec.ts'],
       neighborhood,
     },
-    now: () => dates.shift() ?? '2026-10-15T19:15:00.010Z',
+    now: () => new Date().toISOString(),
   });
 
   // 6. Synthesize DAG prefill prompt plan & verify DSPy repair boundary admission
@@ -404,9 +412,13 @@ async function main() {
 
   const receipt = {
     schema: 'atlas.p11-primeagent-ornith-rlm-e2e-receipt.v1',
-    status: 'PASS',
-    generatedAt: '2026-10-15T19:15:00.000Z',
-    gatesClosed: [
+    status: 'FIXTURE_ONLY',
+    proofScope: 'FIXTURE_REPLAY_AND_CONTRACT_PROOF',
+    liveProductionProven: false,
+    cacheMeasured: false,
+    generatedAt,
+    gatesClosed: [] as string[],
+    fixtureContractsVerified: [
       'PRIMEAGENT-ORNITH-HANDOFF-01',
       'ACE-PIPELINE-VERTICAL-READBACK-01',
       'RLM-E2E-01',

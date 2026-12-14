@@ -1,6 +1,6 @@
 {
   "schema": "atlas.p14-p15-p19-cache-fusion-policy-receipt.v1",
-  "generatedAt": "2026-10-16T01:12:20.420Z",
+  "generatedAt": "2026-12-14T01:45:44.177Z",
   "testCommand": "cd sveltekit-frontend && ./node_modules/.bin/tsx ../scripts/atlas/prove-p14-p15-p19-cache-fusion-policy-v1.mts",
   "writesPerformed": false,
   "p14CacheAndResidency": {
@@ -91,6 +91,8 @@
       }
     ],
     "highPressureDemotionProven": true,
+    "tieBreakProven": true,
+    "missingFeatureProven": true,
     "classifierGateAdmittedOnValidSha256": "HYPERGRAPH_NARY",
     "classifierGateFallbackOnLegacyGitRev": "SEMANTIC_DENSE_768",
     "status": "PASS"

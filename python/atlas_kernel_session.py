@@ -20,6 +20,7 @@ import hashlib
 import importlib
 import importlib.metadata
 import json
+import math
 import os
 import platform
 import shutil
@@ -35,6 +36,7 @@ from typing import Any, Callable, Literal, Mapping, MutableMapping, Optional
 RequestKind = Literal[
     "READ_ARTIFACT",
     "RETRIEVE",
+    "GRAPH_EVIDENCE",
     "RUN_ANALYZER",
     "VERIFY_CLAIM",
     "COMPILE_PREFILL",
@@ -90,7 +92,6 @@ class KernelRequest:
     session_revision: str
     workspace_revision: str
     source_snapshot_revision: str
-    ace_graph_id: str
     ace_graph_revision: str
     analyzer_id: Optional[str] = None
     input_artifact_ids: list[str] = field(default_factory=list)
@@ -103,6 +104,50 @@ class KernelRequest:
     deterministic_required: bool = True
     mutation_intent: Literal["NONE", "PROPOSE_ONLY"] = "NONE"
     payload: dict[str, Any] = field(default_factory=dict)
+    workflow_id: Optional[str] = None
+    workflow_revision: Optional[int] = None
+    dag_node_id: Optional[str] = None
+    producer_revision: Optional[str] = None
+    maximum_graph_hops: int = 0
+    maximum_tool_calls: int = 0
+
+    def to_host_request_v1(self) -> dict[str, Any]:
+        """Serialize to the canonical TypeScript AtlasKernelHostRequestV1 wire shape."""
+        if not self.workflow_id or self.workflow_revision is None or self.workflow_revision < 0 or not self.dag_node_id or not self.producer_revision:
+            raise ValueError("KERNEL_HOST_REQUEST_BINDING_MISSING")
+        max_candidates = self.maximum_candidates if self.maximum_candidates is not None else 1000
+        max_output_bytes = self.maximum_bytes if self.maximum_bytes is not None else 1_048_576
+        max_seconds = self.maximum_seconds if self.maximum_seconds is not None else 30.0
+        if (not 1 <= max_candidates <= 1_000_000
+                or not 0 <= self.maximum_graph_hops <= 64
+                or not 0 <= self.maximum_tool_calls <= 256
+                or not 1 <= max_output_bytes <= 8 * 1024 * 1024
+                or not math.isfinite(max_seconds) or not 0 < max_seconds <= 120.0):
+            raise ValueError("KERNEL_HOST_REQUEST_BUDGET_INVALID")
+        deadline_ms = int((self.maximum_seconds if self.maximum_seconds is not None else 30.0) * 1000)
+        return {
+            "schema": "atlas.kernel-host-request.v1",
+            "requestId": self.request_id,
+            "sessionId": self.session_id,
+            "workflowId": self.workflow_id,
+            "workflowRevision": self.workflow_revision,
+            "dagNodeId": self.dag_node_id,
+            "kind": self.kind,
+            "workspaceRevision": self.workspace_revision,
+            "graphRevision": self.ace_graph_revision or None,
+            "canonicalIds": list(self.canonical_ids),
+            "evidenceRefs": list(self.evidence_refs),
+            "payload": dict(self.payload),
+            "resourceBudget": {
+                "maxCandidates": max_candidates,
+                "maxGraphHops": self.maximum_graph_hops,
+                "maxToolCalls": self.maximum_tool_calls,
+                "maxOutputBytes": max_output_bytes,
+                "deadlineMs": deadline_ms,
+            },
+            "canonicalWritesRequested": False,
+            "producerRevision": self.producer_revision,
+        }
 
 
 @dataclass
@@ -121,15 +166,15 @@ class KernelResponse:
     def as_dict(self) -> dict[str, Any]:
         return {
             "schema": "atlas.kernel-host-response.v1",
-            "request_id": self.request_id,
-            "session_id": self.session_id,
+            "requestId": self.request_id,
+            "sessionId": self.session_id,
             "status": self.status,
-            "output_artifact_ids": self.output_artifact_ids,
-            "evidence_refs": self.evidence_refs,
-            "receipt_refs": self.receipt_refs,
-            "child_handle_id": self.child_handle_id,
-            "error_code": self.error_code,
-            "canonical_authority": False,
+            "outputArtifactIds": self.output_artifact_ids,
+            "evidenceRefs": self.evidence_refs,
+            "receiptRefs": self.receipt_refs,
+            "childHandleId": self.child_handle_id,
+            "errorCode": self.error_code,
+            "canonicalAuthority": False,
             "payload": self.payload,
         }
 
@@ -236,6 +281,30 @@ def probe_kernel_runtime() -> dict[str, Any]:
     }
 
 
+ExecutionMode = Literal["ISOLATED_GPU_WORKER", "PROCESS", "THREAD", "ASYNCIO"]
+
+
+def select_execution_mode(
+    runtime_probe: Mapping[str, Any],
+    *,
+    requires_gpu: bool = False,
+    io_bound: bool = False,
+    thread_safe_libraries: bool = False,
+) -> ExecutionMode:
+    """Choose execution lane from observed GIL/free-thread and GPU capability."""
+    if requires_gpu:
+        return "ISOLATED_GPU_WORKER"
+    if io_bound:
+        return "ASYNCIO"
+    if (
+        bool(runtime_probe.get("free_threaded_build"))
+        and runtime_probe.get("gil_enabled") is False
+        and thread_safe_libraries
+    ):
+        return "THREAD"
+    return "PROCESS"
+
+
 def probe_analyzers() -> list[CapabilityProbe]:
     probes = [_probe_import(analyzer_id, names) for analyzer_id, names in ANALYZER_IMPORTS.items()]
     probes.extend(_probe_binary(analyzer_id, names) for analyzer_id, names in ANALYZER_BINARIES.items())
@@ -283,7 +352,138 @@ class AtlasKernelWorker:
         self.namespace: MutableMapping[str, Any] = {}
         self.artifacts: dict[str, KernelArtifactHandle] = {}
         self._handlers: dict[RequestKind, Callable[[KernelRequest], KernelResponse]] = {}
+        self._host_request_bridge: Optional[Callable[[Mapping[str, Any]], Mapping[str, Any]]] = None
         self._lock = threading.RLock()
+
+    def install_authenticated_host_request_bridge(
+        self,
+        bridge: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    ) -> None:
+        """Install the single TypeScript-owned host bridge for this worker.
+
+        Authentication is supplied by the host-owned callback/transport. This
+        Python seam deliberately accepts no bearer token and is not a sandbox;
+        the production adapter must bind the callback to an authenticated,
+        session-scoped channel before installing it.
+        """
+        if not callable(bridge):
+            raise TypeError("KERNEL_HOST_BRIDGE_NOT_CALLABLE")
+        with self._lock:
+            if self._host_request_bridge is not None:
+                raise RuntimeError("KERNEL_HOST_BRIDGE_ALREADY_INSTALLED")
+            self._host_request_bridge = bridge
+
+    def request_host(self, request: KernelRequest) -> KernelResponse:
+        """Forward one bounded, revision-checked request to the host bridge."""
+        with self._lock:
+            error = self._validate_request(request)
+            if error:
+                return KernelResponse(
+                    request_id=request.request_id,
+                    session_id=self.session_id,
+                    status="REJECTED",
+                    error_code=error,
+                )
+            bridge = self._host_request_bridge
+            if bridge is None:
+                return KernelResponse(
+                    request_id=request.request_id,
+                    session_id=self.session_id,
+                    status="REJECTED",
+                    error_code="KERNEL_HOST_BRIDGE_NOT_INSTALLED",
+                )
+        bridge_kinds = {
+            "READ_ARTIFACT",
+            "RETRIEVE",
+            "GRAPH_EVIDENCE",
+            "RUN_ANALYZER",
+            "VERIFY_CLAIM",
+            "COMPILE_PREFILL",
+            "PROPOSE_PATCH",
+            "SPAWN_SUBTASK",
+        }
+        if request.kind not in bridge_kinds:
+            return KernelResponse(request_id=request.request_id, session_id=self.session_id, status="REJECTED",
+                                  error_code="KERNEL_HOST_REQUEST_KIND_UNSUPPORTED")
+        if not request.workflow_id or request.workflow_revision is None or not request.dag_node_id or not request.producer_revision:
+            return KernelResponse(request_id=request.request_id, session_id=self.session_id, status="REJECTED",
+                                  error_code="KERNEL_HOST_REQUEST_BINDING_MISSING")
+        maximum_candidates = request.maximum_candidates if request.maximum_candidates is not None else 1000
+        maximum_bytes = request.maximum_bytes if request.maximum_bytes is not None else 1_048_576
+        maximum_seconds = request.maximum_seconds if request.maximum_seconds is not None else 30.0
+        deadline_ms = int(maximum_seconds * 1000)
+        if (not 1 <= maximum_candidates <= 1_000_000
+                or not 0 <= request.maximum_graph_hops <= 64
+                or not 0 <= request.maximum_tool_calls <= 256
+                or not 1 <= maximum_bytes <= 8 * 1024 * 1024
+                or not 1 <= deadline_ms <= 120_000):
+            return KernelResponse(request_id=request.request_id, session_id=self.session_id, status="REJECTED",
+                                  error_code="KERNEL_HOST_REQUEST_BUDGET_INVALID")
+        envelope = request.to_host_request_v1()
+        encoded = json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        byte_limit = min(maximum_bytes, 1_048_576)
+        if len(encoded) > byte_limit:
+            return KernelResponse(
+                request_id=request.request_id,
+                session_id=self.session_id,
+                status="REJECTED",
+                error_code="KERNEL_HOST_REQUEST_BYTE_BUDGET_EXCEEDED",
+            )
+        try:
+            # Never hold the worker state lock over host IPC; callbacks can block.
+            raw = bridge(envelope)
+            if not isinstance(raw, Mapping):
+                raise ValueError("KERNEL_HOST_RESPONSE_NOT_OBJECT")
+            if raw.get("schema") != "atlas.kernel-host-response.v1":
+                raise ValueError("KERNEL_HOST_RESPONSE_SCHEMA_MISMATCH")
+            required_fields = {"schema", "requestId", "sessionId", "status", "outputArtifactIds", "evidenceRefs",
+                               "receiptRefs", "childHandleId", "errorCode", "canonicalAuthority", "payload"}
+            if set(raw) != required_fields:
+                raise ValueError("KERNEL_HOST_RESPONSE_FIELD_SET_INVALID")
+            req_id = raw.get("requestId")
+            sess_id = raw.get("sessionId")
+            if req_id != request.request_id or sess_id != self.session_id:
+                raise ValueError("KERNEL_HOST_RESPONSE_IDENTITY_MISMATCH")
+            canon_auth = raw.get("canonicalAuthority")
+            if canon_auth is not False:
+                raise ValueError("KERNEL_HOST_RESPONSE_AUTHORITY_INVALID")
+            status = raw.get("status")
+            if not isinstance(status, str) or status not in {"ACCEPTED", "COMPLETED", "REJECTED", "FAILED"}:
+                raise ValueError("KERNEL_HOST_RESPONSE_STATUS_INVALID")
+            out_ids = raw.get("outputArtifactIds")
+            ev_refs = raw.get("evidenceRefs")
+            rcpt_refs = raw.get("receiptRefs")
+            if any(not isinstance(seq, list) or len(seq) > 4096 or not all(isinstance(item, str) for item in seq) for seq in (out_ids, ev_refs, rcpt_refs)):
+                raise ValueError("KERNEL_HOST_RESPONSE_LIST_FIELD_INVALID")
+            payload = raw.get("payload", {})
+            if not isinstance(payload, Mapping):
+                raise ValueError("KERNEL_HOST_RESPONSE_PAYLOAD_INVALID")
+            response_bytes = len(json.dumps(raw, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+            if response_bytes > maximum_bytes:
+                raise ValueError("KERNEL_HOST_RESPONSE_BYTE_BUDGET_EXCEEDED")
+            if raw.get("childHandleId") is not None and not isinstance(raw.get("childHandleId"), str):
+                raise ValueError("KERNEL_HOST_RESPONSE_CHILD_HANDLE_INVALID")
+            if raw.get("errorCode") is not None and not isinstance(raw.get("errorCode"), str):
+                raise ValueError("KERNEL_HOST_RESPONSE_ERROR_CODE_INVALID")
+            return KernelResponse(
+                request_id=request.request_id,
+                session_id=self.session_id,
+                status=status,
+                output_artifact_ids=list(out_ids),
+                evidence_refs=list(ev_refs),
+                receipt_refs=list(rcpt_refs),
+                child_handle_id=raw.get("childHandleId"),
+                error_code=raw.get("errorCode"),
+                canonical_authority=False,
+                payload=dict(payload),
+            )
+        except Exception as exc:
+            return KernelResponse(
+                request_id=request.request_id,
+                session_id=self.session_id,
+                status="REJECTED",
+                error_code=f"KERNEL_HOST_BRIDGE_RESPONSE_INVALID:{type(exc).__name__}",
+            )
 
     def register_artifact(self, artifact: KernelArtifactHandle) -> None:
         with self._lock:

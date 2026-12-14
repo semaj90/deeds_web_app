@@ -72,14 +72,20 @@ export const AtlasKernelSessionV1Schema = z.object({
 export type AtlasKernelSessionV1 = z.infer<typeof AtlasKernelSessionV1Schema>;
 
 export const AtlasKernelHostRequestKindSchema = z.enum([
+  'READ_ARTIFACT',
   'RETRIEVE',
   'GRAPH_EVIDENCE',
+  'RUN_ANALYZER',
   'VERIFY_CLAIM',
   'COMPILE_PREFILL',
   'PROPOSE_PATCH',
   'SPAWN_SUBTASK',
 ]);
 export type AtlasKernelHostRequestKind = z.infer<typeof AtlasKernelHostRequestKindSchema>;
+
+// Keep a single materialized response below the repository's 10 MB file gate.
+export const ATLAS_KERNEL_REQUEST_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+export const ATLAS_KERNEL_REQUEST_MAX_DEADLINE_MS = 120_000;
 
 export const AtlasKernelHostRequestV1Schema = z.object({
   schema: z.literal('atlas.kernel-host-request.v1'),
@@ -98,13 +104,30 @@ export const AtlasKernelHostRequestV1Schema = z.object({
     maxCandidates: z.number().int().positive().max(1_000_000),
     maxGraphHops: z.number().int().nonnegative().max(64),
     maxToolCalls: z.number().int().nonnegative().max(256),
-    maxOutputBytes: z.number().int().positive(),
-    deadlineMs: z.number().int().positive(),
+    maxOutputBytes: z.number().int().positive().max(ATLAS_KERNEL_REQUEST_MAX_OUTPUT_BYTES),
+    deadlineMs: z.number().int().positive().max(ATLAS_KERNEL_REQUEST_MAX_DEADLINE_MS),
   }).strict(),
   canonicalWritesRequested: z.literal(false),
   producerRevision: z.string().min(1),
 }).strict();
 export type AtlasKernelHostRequestV1 = z.infer<typeof AtlasKernelHostRequestV1Schema>;
+
+/** Transport envelope used by the persistent Python worker bridge. The host
+ * unwraps a typed nomination from payload before applying the existing DAG gates. */
+export const AtlasKernelHostBridgeResponseV1Schema = z.object({
+  schema: z.literal('atlas.kernel-host-response.v1'),
+  requestId: z.string().min(1),
+  sessionId: z.string().min(1),
+  status: z.enum(['ACCEPTED', 'COMPLETED', 'REJECTED', 'FAILED']),
+  outputArtifactIds: z.array(z.string()).max(4096),
+  evidenceRefs: z.array(z.string()).max(4096),
+  receiptRefs: z.array(z.string()).max(4096),
+  childHandleId: z.string().nullable(),
+  errorCode: z.string().nullable(),
+  canonicalAuthority: z.literal(false),
+  payload: z.record(z.string(), z.unknown()),
+}).strict();
+export type AtlasKernelHostBridgeResponseV1 = z.infer<typeof AtlasKernelHostBridgeResponseV1Schema>;
 
 export const CandidateSetV1Schema = z.object({
   schema: z.literal('atlas.candidate-set.v1'),
@@ -226,6 +249,9 @@ export function validateKernelRequestAgainstDag(input: {
   if (request.sessionId !== session.sessionId) throw new Error('kernel request/session mismatch');
   if (request.workspaceRevision !== session.workspaceRevision || request.workspaceRevision !== dag.workspaceRevision) {
     throw new Error('kernel request workspace revision mismatch');
+  }
+  if (request.graphRevision !== session.graphRevision || request.graphRevision !== dag.graphRevision) {
+    throw new Error('kernel request graph revision mismatch');
   }
   if (request.workflowId !== dag.workflowId || request.workflowRevision !== dag.workflowRevision) {
     throw new Error('kernel request workflow identity mismatch');

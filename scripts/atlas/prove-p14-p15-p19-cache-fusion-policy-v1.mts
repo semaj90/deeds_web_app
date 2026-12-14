@@ -301,6 +301,31 @@ async function main() {
   const highPressureDemotionProven =
     highPressureDec.budget === 'SMALL' && highPressureDec.action !== 'GRAPH_EXPAND';
 
+  // Explicit tie-breaking check: in TRACE at pressure=0.2, FAST_RERANK and GRAPH_EXPAND both score 0
+  // and must break ties deterministically via localeCompare ('FAST_RERANK' < 'GRAPH_EXPAND').
+  const traceVec = buildPolicyStateVector(makeBasePolicyInput('TRACE', 0.2));
+  const tieBreakDec = routePolicy(traceVec, undefined, undefined, ['GRAPH_EXPAND', 'FAST_RERANK']);
+  const tieBreakProven =
+    tieBreakDec.status !== 'BLOCKED' &&
+    tieBreakDec.rankedActions.length === 2 &&
+    tieBreakDec.rankedActions[0].score === tieBreakDec.rankedActions[1].score &&
+    tieBreakDec.action === 'FAST_RERANK';
+
+  // Explicit missing/mismatched-feature check: NaN feature inputs normalize to 0 and mismatched weight vectors are ignored (dot=0).
+  const missingInput = makeBasePolicyInput('LOCATE', 0.2);
+  missingInput.retrieval.bestCosine = Number.NaN;
+  missingInput.resource.cacheHitRatio = Number.NaN;
+  const missingVec = buildPolicyStateVector(missingInput);
+  const missingAllFinite = [...missingVec.values].every(Number.isFinite);
+  const mismatchedWeightsDec = routePolicy(missingVec, {
+    revision: 'test-mismatched-weights',
+    featureCount: missingVec.featureCount,
+    actionWeights: { LEXICAL_SEARCH: [999] },
+  });
+  const missingFeatureProven =
+    missingAllFinite &&
+    mismatchedWeightsDec.action === 'SEMANTIC_SEARCH';
+
   // Auto-Mode Classifier Gate fail-closed check
   const sampleFile = 'sveltekit-frontend/src/lib/components/ActionPopup.svelte';
   const gatePass = selectVerifiedRetrievalMode({
@@ -342,6 +367,8 @@ async function main() {
   const allP19Passed =
     stateDecisions.every((d) => d.allRankedLegal && d.deterministicReplay) &&
     highPressureDemotionProven &&
+    tieBreakProven &&
+    missingFeatureProven &&
     gatePass.mode === 'HYPERGRAPH_NARY' &&
     gateFailClosed.mode === 'SEMANTIC_DENSE_768' &&
     gateFailClosed.rejectionReason === 'STALE_OR_MISSING_SOURCE_REVISION';
@@ -389,6 +416,8 @@ async function main() {
       policyReplayChecksum,
       stateDecisions,
       highPressureDemotionProven,
+      tieBreakProven,
+      missingFeatureProven,
       classifierGateAdmittedOnValidSha256: gatePass.mode,
       classifierGateFallbackOnLegacyGitRev: gateFailClosed.mode,
       status: allP19Passed ? 'PASS' : 'FAIL',

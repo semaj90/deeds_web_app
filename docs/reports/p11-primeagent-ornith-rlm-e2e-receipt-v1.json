@@ -1,8 +1,12 @@
 {
   "schema": "atlas.p11-primeagent-ornith-rlm-e2e-receipt.v1",
-  "status": "PASS",
-  "generatedAt": "2026-10-15T19:15:00.000Z",
-  "gatesClosed": [
+  "status": "FIXTURE_ONLY",
+  "proofScope": "FIXTURE_REPLAY_AND_CONTRACT_PROOF",
+  "liveProductionProven": false,
+  "cacheMeasured": false,
+  "generatedAt": "2026-12-14T01:40:52.550Z",
+  "gatesClosed": [],
+  "fixtureContractsVerified": [
     "PRIMEAGENT-ORNITH-HANDOFF-01",
     "ACE-PIPELINE-VERTICAL-READBACK-01",
     "RLM-E2E-01"
@@ -11,15 +15,15 @@
   "kvCachePersisted": false,
   "canonicalAuthority": false,
   "ornithModelResolution": {
-    "endpointReachable": true,
+    "endpointReachable": false,
     "resolvedModelId": "ornith-1.5-9b",
-    "probeMode": "LIVE_8090_V1_MODELS"
+    "probeMode": "ENV_RESOLVED_FALLBACK"
   },
   "aceVerticalReadback": {
     "ordinalMapChecksum": "2f4ae0e7842bd72317fee3002e2b67108e061b4d143e9ecf7c6ff382d6249127",
     "featureSnapshotStatus": "ADMITTED",
     "contextManifestAdmissionStatus": "ADMITTED",
-    "contextManifestChecksum": "sha256:18c6958ac637133a49ec5045aea2558bf4b0b0b7418cb81dd76f78fbf7e73d73",
+    "contextManifestChecksum": "sha256:995bf022366cf5b4bfde2c8d99c862d74b3751ec8493122633b25172c2280f3e",
     "selectedNodeKeys": [
       "dag:prefill:api_routes:10",
       "dag:prefill:db_schema_vector:30",
@@ -34,8 +38,8 @@
     "inspectedSourceBytes": 1024
   },
   "primeAgentSpineReplay": {
-    "planAcceptanceChecksum": "sha256:570380c23e0dacd151d9162888b9ca90c87f533b0c74d2843fe3c18f295b09e2",
-    "replayManifestChecksum": "sha256:aa21a683dc51a967e3a12fcb739e9f23ba956dc7e6b578b45eccfe7f4c4ef983",
+    "planAcceptanceChecksum": "sha256:bd212bbb94e0759e00854a124861b494ed31f3b0d4f2ca9219ed7364a75463d6",
+    "replayManifestChecksum": "sha256:e6712d6dcbebbc245b98f65be9e3225dc23143ad3022429759b74bf18da0223c",
     "finalState": "COMPLETE",
     "completedSteps": 1,
     "finalObservationChecksum": "sha256:876fc4b4475fd2edae1997a83d33ba55ba40ee9b17736c32dac38158aefed97e",
@@ -59,7 +63,7 @@
       10,
       0
     ],
-    "promptPlanChecksum": "2996a654b71a9f7e8d101a91789082053389472efffca6c1d8c088e94417ea93",
+    "promptPlanChecksum": "2221a2066665b869145d2b75e29142767d0f1cd729cced0aee1678bdd1da5866",
     "dspyAdmittedTargets": [
       "dag:prefill:db_schema_vector:30",
       "dag:prefill:retrieval_search:20",
