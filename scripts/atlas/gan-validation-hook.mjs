@@ -16,6 +16,7 @@ const repoRoot = resolve(import.meta.dirname, '..', '..');
 const taskPaths = [
 	resolve(repoRoot, 'legal/openspec/changes/crime-scene-reconstruction/tasks.md'),
 	resolve(repoRoot, 'openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md'),
+	resolve(repoRoot, 'openspec/changes/parent-atlas-governed-compute-fabric/tasks.md'),
 ];
 const receiptsPath = resolve(repoRoot, 'docs/reports/task-attempt-receipts-v1.jsonl');
 
