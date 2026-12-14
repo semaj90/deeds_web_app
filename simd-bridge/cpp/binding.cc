@@ -202,7 +202,13 @@ static ExportBackendClassification classifyExportBackend(
     return {"cpu_fallback", "host_counter_control_only"};
   }
 
-  if (exportNameIn(name, {"graphBFS", "graphBFSExtended", "graphAStar", "graphGreedySearch", "traverseAstLinkedList", "forestPredict", "slerpEmbeddings", "manifoldInterpolate4D", "matchNesLutMask", "nesLutSupportsAvx2", "batchCosineTopKMasked", "mrlPrefixRenormF32", "nesLutFilterMask", "nesLutFilterMaskScalar", "nesLutFilterMaskAvx2", "rotate4dQuaternions", "hilbert4dEncode", "hammingRangeFilter"})) {
+  if (name == "mrlPrefixRenormF32") {
+    return mrl_cpu_supports_avx2()
+      ? ExportBackendClassification{"cpu_avx2_fma", "cpuid_fma_and_os_ymm_state_verified"}
+      : ExportBackendClassification{"unavailable", "requires_avx2_fma_and_os_ymm_state"};
+  }
+
+  if (exportNameIn(name, {"graphBFS", "graphBFSExtended", "graphAStar", "graphGreedySearch", "traverseAstLinkedList", "forestPredict", "slerpEmbeddings", "manifoldInterpolate4D", "matchNesLutMask", "nesLutSupportsAvx2", "batchCosineTopKMasked", "nesLutFilterMask", "nesLutFilterMaskScalar", "nesLutFilterMaskAvx2", "rotate4dQuaternions", "hilbert4dEncode", "hammingRangeFilter"})) {
     return {"cpu_reference", "bounded_graph_search_and_manifold_interpolation"};
   }
 
@@ -881,6 +887,16 @@ static napi_value GetCudaMemoryWrapper(napi_env env, napi_callback_info info) {
 
 // ── BatchCosineSimilarity(Float32Array query, dim, Float32Array corpus, n, Float32Array scores, scoresLen) → number ─
 
+static bool tryBatchCosineTopKViaAtlasCAbi(
+    const float* query_data,
+    const float* corpus_data,
+    int32_t n,
+    int32_t dim,
+    int32_t k,
+    int32_t* out_indices,
+    float* out_scores,
+    const char** out_backend_name);
+
 static napi_value BatchCosineSimilarityWrapper(napi_env env, napi_callback_info info) {
   size_t argc = 6;
   napi_value argv[6];
@@ -888,28 +904,71 @@ static napi_value BatchCosineSimilarityWrapper(napi_env env, napi_callback_info 
 
   if (argc < 6) return throw_type_error(env, "batchCosineSimilarity(query, dim, corpus, n, scores, scoresLen)");
 
-  void* q_data;
-  napi_get_typedarray_info(env, argv[0], nullptr, nullptr, &q_data, nullptr, nullptr);
+  napi_typedarray_type q_type, c_type, s_type;
+  size_t q_len = 0, c_len = 0, s_len = 0;
+  void *q_data = nullptr, *c_data = nullptr, *s_data = nullptr;
+  if (napi_get_typedarray_info(env, argv[0], &q_type, &q_len, &q_data, nullptr, nullptr) != napi_ok ||
+      napi_get_typedarray_info(env, argv[2], &c_type, &c_len, &c_data, nullptr, nullptr) != napi_ok ||
+      napi_get_typedarray_info(env, argv[4], &s_type, &s_len, &s_data, nullptr, nullptr) != napi_ok ||
+      q_type != napi_float32_array || c_type != napi_float32_array || s_type != napi_float32_array) {
+    return throw_type_error(env, "query, corpus, and scores must be Float32Array");
+  }
 
-  int32_t dim;
-  napi_get_value_int32(env, argv[1], &dim);
+  int32_t dim = 0, n = 0, scores_len = 0;
+  if (napi_get_value_int32(env, argv[1], &dim) != napi_ok ||
+      napi_get_value_int32(env, argv[3], &n) != napi_ok ||
+      napi_get_value_int32(env, argv[5], &scores_len) != napi_ok ||
+      dim <= 0 || n <= 0 || scores_len < n ||
+      q_len < static_cast<size_t>(dim) ||
+      static_cast<size_t>(n) > SIZE_MAX / static_cast<size_t>(dim) ||
+      c_len < static_cast<size_t>(n) * static_cast<size_t>(dim) ||
+      s_len < static_cast<size_t>(n)) {
+    return throw_type_error(env, "invalid batchCosineSimilarity dimensions or typed-array lengths");
+  }
 
-  void* c_data;
-  napi_get_typedarray_info(env, argv[2], nullptr, nullptr, &c_data, nullptr, nullptr);
-
-  int32_t n;
-  napi_get_value_int32(env, argv[3], &n);
-
-  void* s_data;
-  napi_get_typedarray_info(env, argv[4], nullptr, nullptr, &s_data, nullptr, nullptr);
-
-  int32_t scores_len;
-  napi_get_value_int32(env, argv[5], &scores_len);
-
-  int rc = batchCosineSimilarity((const float*)q_data, dim, (const float*)c_data, n, (float*)s_data, scores_len);
+  int rc = -1;
+  {
+    std::vector<int32_t> tmp_idx(static_cast<size_t>(n), 0);
+    std::vector<float> tmp_scores(static_cast<size_t>(n), 0.0f);
+    const char* backend_name = nullptr;
+    if (tryBatchCosineTopKViaAtlasCAbi(
+            static_cast<const float*>(q_data),
+            static_cast<const float*>(c_data),
+            n, dim, n,
+            tmp_idx.data(), tmp_scores.data(), &backend_name)) {
+      float* out_scores = static_cast<float*>(s_data);
+      bool ok = true;
+      for (int32_t i = 0; i < n; ++i) {
+        const int32_t idx = tmp_idx[static_cast<size_t>(i)];
+        if (idx < 0 || idx >= n) {
+          ok = false;
+          break;
+        }
+        out_scores[idx] = tmp_scores[static_cast<size_t>(i)];
+      }
+      if (ok) rc = 0;
+    }
+  }
+  if (rc != 0) {
+    rc = batchCosineSimilarity(static_cast<const float*>(q_data), dim, static_cast<const float*>(c_data), n, static_cast<float*>(s_data), scores_len);
+  }
   napi_value result;
   napi_create_int32(env, rc, &result);
   return result;
+}
+
+static std::string getAtlasNativeBackendPath() {
+#ifdef _WIN32
+  char buf[4096];
+  const DWORD len = GetEnvironmentVariableA("ATLAS_NATIVE_BACKEND_PATH", buf, static_cast<DWORD>(sizeof(buf)));
+  if (len > 0 && len < sizeof(buf)) {
+    return std::string(buf, static_cast<size_t>(len));
+  }
+  return {};
+#else
+  const char* p = std::getenv("ATLAS_NATIVE_BACKEND_PATH");
+  return (p && p[0]) ? std::string(p) : std::string();
+#endif
 }
 
 static bool tryBatchCosineTopKViaAtlasCAbi(
@@ -921,11 +980,11 @@ static bool tryBatchCosineTopKViaAtlasCAbi(
     int32_t* out_indices,
     float* out_scores,
     const char** out_backend_name) {
-  const char* backend_path = std::getenv("ATLAS_NATIVE_BACKEND_PATH");
-  if (!backend_path || !backend_path[0]) return false;
+  const std::string backend_path = getAtlasNativeBackendPath();
+  if (backend_path.empty()) return false;
 
   AtlasLoadedBackendV1 be;
-  if (atlas_load_backend_by_path_v1(backend_path, &be) != ATLAS_STATUS_OK) return false;
+  if (atlas_load_backend_by_path_v1(backend_path.c_str(), &be) != ATLAS_STATUS_OK) return false;
 
   const uint32_t abi_ver = atlas_get_abi_version();
   AtlasConfigV1 cfg = {
@@ -935,8 +994,11 @@ static bool tryBatchCosineTopKViaAtlasCAbi(
   AtlasContextHandle ctx = nullptr;
   AtlasStatusRecordV1 st{};
   if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
-    atlas_unload_backend_v1(&be);
-    return false;
+    cfg.preferred_device = ATLAS_DEVICE_CPU_HOST;
+    if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
+      atlas_unload_backend_v1(&be);
+      return false;
+    }
   }
 
   AtlasTensorViewV1 q_view = {
@@ -1113,43 +1175,94 @@ static napi_value BatchCosineTopKMaskedWrapper(napi_env env, napi_callback_info 
   int32_t force_scalar_flag = 0;
   const bool force_scalar = (argc >= 9 && napi_get_value_int32(env, argv[8], &force_scalar_flag) == napi_ok && force_scalar_flag != 0);
   const bool use_avx2 = !force_scalar && nes_lut_runtime_supports_avx2() && dim >= 8;
+  const char* backend_name = (use_avx2) ? "cpu_masked_bitset_avx2" : "cpu_masked_bitset";
 
-  for (int32_t i = 0; i < n; ++i) {
-    if (((mask[i >> 5] >> (i & 31)) & 1u) == 0u) continue;
-    ++evaluated;
-    const float* row = corpus + static_cast<size_t>(i) * static_cast<size_t>(dim);
-    double dot = 0.0, r_norm_sq = 0.0;
-    if (use_avx2) {
-      if (!batch_cosine_dot_norm_avx2_tu(q, row, dim, &dot, &r_norm_sq)) {
-        return throw_type_error(env, "query and active corpus values must be finite");
-      }
-    } else {
+  bool used_atlas_c_abi = false;
+  const std::string atlas_backend_env = !force_scalar ? getAtlasNativeBackendPath() : std::string();
+  if (!atlas_backend_env.empty()) {
+    std::vector<int32_t> active_orig_idx;
+    std::vector<float> active_corpus;
+    active_orig_idx.reserve(static_cast<size_t>(n));
+    for (int32_t i = 0; i < n; ++i) {
+      if (((mask[i >> 5] >> (i & 31)) & 1u) == 0u) continue;
+      const float* row = corpus + static_cast<size_t>(i) * static_cast<size_t>(dim);
+      double r_norm_sq = 0.0;
       for (int32_t d = 0; d < dim; ++d) {
         const double rv = row[d];
         if (!std::isfinite(rv)) return throw_type_error(env, "query and active corpus values must be finite");
-        dot += static_cast<double>(q[d]) * rv;
         r_norm_sq += rv * rv;
       }
+      if (!std::isfinite(r_norm_sq) || r_norm_sq <= 0.0) {
+        return throw_type_error(env, "active corpus vector must have a finite non-zero norm");
+      }
+      active_orig_idx.push_back(i);
+      active_corpus.insert(active_corpus.end(), row, row + dim);
     }
-    if (!std::isfinite(r_norm_sq) || r_norm_sq <= 0.0) {
-      return throw_type_error(env, "active corpus vector must have a finite non-zero norm");
-    }
-    const double denom = q_norm * std::sqrt(r_norm_sq);
-    const float score = denom > 0.0 ? static_cast<float>(dot / denom) : 0.0f;
-    const ScoredIdx candidate{i, score};
-    if (topk_count < topk_capacity) {
-      topk[topk_count++] = candidate;
-      std::push_heap(topk, topk + topk_count, worse_first);
-    } else if (topk_capacity > 0 &&
-        (candidate.score > topk[0].score ||
-         (candidate.score == topk[0].score && candidate.idx < topk[0].idx))) {
-      std::pop_heap(topk, topk + topk_count, worse_first);
-      topk[topk_count - 1] = candidate;
-      std::push_heap(topk, topk + topk_count, worse_first);
+    evaluated = static_cast<int32_t>(active_orig_idx.size());
+    if (evaluated > 0) {
+      const int32_t eff_k = std::min(k, evaluated);
+      std::vector<int32_t> c_abi_idx(static_cast<size_t>(eff_k), 0);
+      std::vector<float> c_abi_scores(static_cast<size_t>(eff_k), 0.0f);
+      const char* c_abi_name = nullptr;
+      if (tryBatchCosineTopKViaAtlasCAbi(
+              q, active_corpus.data(), evaluated, dim, eff_k,
+              c_abi_idx.data(), c_abi_scores.data(), &c_abi_name)) {
+        for (int32_t j = 0; j < eff_k; ++j) {
+          const int32_t mapped = c_abi_idx[static_cast<size_t>(j)];
+          if (mapped >= 0 && mapped < evaluated) {
+            topk[topk_count++] = ScoredIdx{active_orig_idx[static_cast<size_t>(mapped)], c_abi_scores[static_cast<size_t>(j)]};
+          }
+        }
+        backend_name = "atlas_c_abi_masked";
+        used_atlas_c_abi = true;
+      } else {
+        evaluated = 0;
+      }
+    } else {
+      used_atlas_c_abi = true;
+      backend_name = "atlas_c_abi_masked";
     }
   }
+
+  if (!used_atlas_c_abi) {
+    for (int32_t i = 0; i < n; ++i) {
+      if (((mask[i >> 5] >> (i & 31)) & 1u) == 0u) continue;
+      ++evaluated;
+      const float* row = corpus + static_cast<size_t>(i) * static_cast<size_t>(dim);
+      double dot = 0.0, r_norm_sq = 0.0;
+      if (use_avx2) {
+        if (!batch_cosine_dot_norm_avx2_tu(q, row, dim, &dot, &r_norm_sq)) {
+          return throw_type_error(env, "query and active corpus values must be finite");
+        }
+      } else {
+        for (int32_t d = 0; d < dim; ++d) {
+          const double rv = row[d];
+          if (!std::isfinite(rv)) return throw_type_error(env, "query and active corpus values must be finite");
+          dot += static_cast<double>(q[d]) * rv;
+          r_norm_sq += rv * rv;
+        }
+      }
+      if (!std::isfinite(r_norm_sq) || r_norm_sq <= 0.0) {
+        return throw_type_error(env, "active corpus vector must have a finite non-zero norm");
+      }
+      const double denom = q_norm * std::sqrt(r_norm_sq);
+      const float score = denom > 0.0 ? static_cast<float>(dot / denom) : 0.0f;
+      const ScoredIdx candidate{i, score};
+      if (topk_count < topk_capacity) {
+        topk[topk_count++] = candidate;
+        std::push_heap(topk, topk + topk_count, worse_first);
+      } else if (topk_capacity > 0 &&
+          (candidate.score > topk[0].score ||
+           (candidate.score == topk[0].score && candidate.idx < topk[0].idx))) {
+        std::pop_heap(topk, topk + topk_count, worse_first);
+        topk[topk_count - 1] = candidate;
+        std::push_heap(topk, topk + topk_count, worse_first);
+      }
+    }
+    if (topk_count > 1) std::sort_heap(topk, topk + topk_count, worse_first);
+    backend_name = (use_avx2 && evaluated > 0) ? "cpu_masked_bitset_avx2" : "cpu_masked_bitset";
+  }
   const size_t out_count = topk_count;
-  if (out_count > 1) std::sort_heap(topk, topk + out_count, worse_first);
 
   napi_value indices_val = nullptr, scores_val = nullptr;
   int32_t* indices_ptr = nullptr;
@@ -1193,7 +1306,7 @@ static napi_value BatchCosineTopKMaskedWrapper(napi_env env, napi_callback_info 
   napi_create_object(env, &result);
   napi_create_int32(env, static_cast<int32_t>(out_count), &count_val);
   napi_create_int32(env, evaluated, &eval_val);
-  napi_create_string_utf8(env, (use_avx2 && evaluated > 0) ? "cpu_masked_bitset_avx2" : "cpu_masked_bitset", NAPI_AUTO_LENGTH, &backend_val);
+  napi_create_string_utf8(env, backend_name, NAPI_AUTO_LENGTH, &backend_val);
   napi_set_named_property(env, result, "indices", indices_val);
   napi_set_named_property(env, result, "scores", scores_val);
   napi_set_named_property(env, result, "count", count_val);
@@ -2788,9 +2901,12 @@ static napi_value MrlPrefixRenormF32Wrapper(napi_env env, napi_callback_info inf
 
   const int status = mrl_prefix_renorm_f32(static_cast<const float*>(input_data), rows, input_dim, output_dim, output_data);
   if (status != MRL_OK) {
-    return throw_error(env, status == MRL_ERR_UNSUPPORTED_HARDWARE
-      ? "MRL_AVX2_FMA_OS_STATE_UNAVAILABLE"
-      : (status == MRL_ERR_ZERO_NORM ? "MRL_PREFIX_ZERO_OR_NONFINITE_NORM" : "MRL_PREFIX_RENORM_FAILED"));
+    if (status == MRL_ERR_UNSUPPORTED_HARDWARE) return throw_error(env, "MRL_AVX2_FMA_OS_STATE_UNAVAILABLE");
+    if (status == MRL_ERR_ZERO_NORM) return throw_error(env, "MRL_PREFIX_ZERO_OR_NONFINITE_NORM");
+    if (status == MRL_ERR_SIZE_OVERFLOW) return throw_error(env, "MRL_PREFIX_SIZE_OVERFLOW");
+    if (status == MRL_ERR_ALLOCATION) return throw_error(env, "MRL_PREFIX_SCRATCH_ALLOCATION_FAILED");
+    if (status == MRL_ERR_OVERLAP) return throw_error(env, "MRL_PREFIX_PARTIAL_BUFFER_OVERLAP");
+    return throw_error(env, "MRL_PREFIX_RENORM_FAILED");
   }
   return output_array;
 }

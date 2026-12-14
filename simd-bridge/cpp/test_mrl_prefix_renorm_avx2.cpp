@@ -9,10 +9,12 @@
 
 #include "mrl_prefix_renorm_avx2.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 using std::vector;
@@ -111,8 +113,41 @@ int main() {
         nan_row[5] = NAN;
         check(mrl_prefix_renorm_f32(nan_row.data(), 1, 768, 128, out.data()) == MRL_ERR_ZERO_NORM,
               "non-finite prefix rejected");
+        check(mrl_prefix_renorm_f32(in.data(), std::numeric_limits<size_t>::max(), 768, 128, out.data()) == MRL_ERR_SIZE_OVERFLOW,
+              "row byte-size overflow rejected");
         check(mrl_prefix_renorm_f32(in.data(), 0, 768, 128, out.data()) == MRL_OK,
               "zero rows is a no-op");
+    }
+
+    // Whole-batch validation is atomic: a bad later row leaves all output untouched.
+    {
+        std::vector<float> two_rows(2 * in_dim);
+        std::copy(in.begin(), in.begin() + in_dim, two_rows.begin());
+        std::fill(two_rows.begin() + in_dim, two_rows.end(), 0.0f);
+        constexpr float sentinel = 123.25f;
+        std::vector<float> out(2 * 128, sentinel);
+        const int rc = mrl_prefix_renorm_f32(two_rows.data(), 2, in_dim, 128, out.data());
+        bool unchanged = std::all_of(out.begin(), out.end(), [](float x) { return x == sentinel; });
+        check(rc == MRL_ERR_ZERO_NORM && unchanged, "invalid later row leaves output unchanged");
+    }
+
+    // Exact aliasing supports output compaction; partial overlap is rejected before writes.
+    {
+        std::vector<float> alias(in.begin(), in.begin() + in_dim);
+        std::vector<float> want(128);
+        const int oracle_rc = oracle_prefix_renorm(alias.data(), 1, in_dim, 128, want.data());
+        const int alias_rc = mrl_prefix_renorm_f32(alias.data(), 1, in_dim, 128, alias.data());
+        std::vector<float> alias_prefix(alias.begin(), alias.begin() + 128);
+        check(oracle_rc == MRL_OK && alias_rc == MRL_OK && max_abs_diff(alias_prefix, want) <= 1e-6f,
+              "exact input/output alias supports compaction");
+
+        constexpr float sentinel = 91.0f;
+        std::vector<float> overlap(in_dim + 129, sentinel);
+        std::copy(in.begin(), in.begin() + in_dim, overlap.begin());
+        const auto before = overlap;
+        const int overlap_rc = mrl_prefix_renorm_f32(overlap.data(), 1, in_dim, 128, overlap.data() + 1);
+        check(overlap_rc == MRL_ERR_OVERLAP && overlap == before,
+              "partial input/output overlap rejected without writes");
     }
 
     // Throughput (informational, not a gate). Time SIMD only.

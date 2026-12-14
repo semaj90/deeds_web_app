@@ -121,6 +121,49 @@ def test_mrl_slice_l2_matches_oracle_norm() -> None:
         np.testing.assert_allclose(sliced, expected, atol=1e-6)
 
 
+def test_tensorrt_bridge_mrl_prefix_renorm_matches_oracle() -> None:
+    """Verify the live N-API AVX2 MRL operation against the FP32 scalar oracle."""
+    if not BRIDGE_NODE.is_file():
+        pytest.skip("tensorrt_bridge.node not built")
+
+    rng = np.random.default_rng(11)
+    rows, input_dim = 10, 768
+    vectors = rng.normal(size=(rows, input_dim)).astype(np.float32)
+    dims = (768, 512, 256, 128)
+    js = f"""
+    const addon = require({json.dumps(str(BRIDGE_NODE))});
+    const input = new Float32Array({json.dumps(vectors.reshape(-1).tolist())});
+    const dims = {json.dumps(list(dims))};
+    const outputs = Object.fromEntries(dims.map((dim) => [
+      dim,
+      Array.from(addon.mrlPrefixRenormF32(input, {rows}, {input_dim}, dim)),
+    ]));
+    const aliasInput = new Float32Array(input);
+    outputs.alias128 = Array.from(addon.mrlPrefixRenormF32(aliasInput, {rows}, {input_dim}, 128, aliasInput).subarray(0, {rows} * 128));
+    const overlapBuffer = new ArrayBuffer(({rows} * {input_dim} + 1) * Float32Array.BYTES_PER_ELEMENT);
+    const overlapInput = new Float32Array(overlapBuffer, 0, {rows} * {input_dim});
+    overlapInput.set(input);
+    const overlapOutput = new Float32Array(overlapBuffer, Float32Array.BYTES_PER_ELEMENT, {rows} * 128);
+    let overlapError = '';
+    try {{ addon.mrlPrefixRenormF32(overlapInput, {rows}, {input_dim}, 128, overlapOutput); }}
+    catch (error) {{ overlapError = error.message; }}
+    const backend = addon.getBackendInfo().per_export_backend.mrlPrefixRenormF32;
+    console.log(JSON.stringify({{ outputs, backend, overlapError }}));
+    """
+    raw = subprocess.check_output(["node", "-"], input=js, text=True, timeout=20)
+    got = json.loads(raw.strip().splitlines()[-1])
+
+    assert got["backend"]["backend"] == "cpu_avx2_fma"
+    assert got["backend"]["execution_observed"] is False  # metadata is availability, not a receipt
+    for dim in dims:
+        expected = oracle.normalize_rows(vectors[:, :dim])
+        actual = np.asarray(got["outputs"][str(dim)], dtype=np.float32).reshape(rows, dim)
+        np.testing.assert_allclose(actual, expected, atol=1e-6)
+    alias_actual = np.asarray(got["outputs"]["alias128"], dtype=np.float32).reshape(rows, 128)
+    np.testing.assert_allclose(alias_actual, oracle.normalize_rows(vectors[:, :128]), atol=1e-6)
+    assert got["overlapError"] == "MRL_PREFIX_PARTIAL_BUFFER_OVERLAP"
+
+
 def test_tensorrt_bridge_graph_bfs_matches_oracle() -> None:
     """Verify live N-API tensorrt_bridge.node graphBFSExtended matches oracle bounded_bfs + csr_from_edges."""
     if not BRIDGE_NODE.is_file():

@@ -331,6 +331,8 @@ export const EG2_MRL_COLLECTION_V1 = 'atlas_codebase_eg2_mrl_v1';
 
 const EG2_TURBO8_PROJECTION_BINDING_SCHEMA_V1 = 'atlas.eg2-turbo8-projection-binding.v1';
 export const EG2_MRL512_TRANSFORM_REVISION_V1 = 'eg2-mrl-prefix-l2-f32-v1';
+const EG2_TURBO8_FP32_INPUT_OWNER_V1 = 'public.codebase_chunk_eg2_embeddings.embedding_fp32';
+const EG2_TURBO8_FP32_INPUT_PRECISION_V1 = 'FP32';
 const EG2_MRL512_PARENT_REPRESENTATION_ID_V1 = 'semantic_768_eg2_trt_rtx_v1';
 const EG2_TURBO8_768_COLLECTION_V1 = 'codebase_chunks_eg2_768_turbo8';
 const EG2_TURBO8_MRL512_COLLECTION_V1 = 'codebase_chunks_eg2_mrl512_turbo8';
@@ -343,6 +345,8 @@ const eg2Turbo8ProjectionBindingSchemaV1 = z.object({
 	modelRevision: z.string().trim().min(1).max(512),
 	mrlTransformRevision: z.literal(EG2_MRL512_TRANSFORM_REVISION_V1),
 	mrlParentRepresentationId: z.literal(EG2_MRL512_PARENT_REPRESENTATION_ID_V1),
+	projectionInputOwner: z.literal(EG2_TURBO8_FP32_INPUT_OWNER_V1),
+	projectionInputPrecision: z.literal(EG2_TURBO8_FP32_INPUT_PRECISION_V1),
 }).strict();
 const eg2Turbo8ProjectionRowsSchemaV1 = z.array(z.object({
 	collection_name: z.enum([EG2_TURBO8_768_COLLECTION_V1, EG2_TURBO8_MRL512_COLLECTION_V1]),
@@ -403,7 +407,9 @@ export async function resolveEg2Turbo8ProjectionBindingV1(input: {
 			row.binding.embeddingModelRevision !== input.embeddingModelRevision ||
 			row.binding.modelRevision !== binding.modelRevision ||
 			row.binding.mrlTransformRevision !== EG2_MRL512_TRANSFORM_REVISION_V1 ||
-			row.binding.mrlParentRepresentationId !== EG2_MRL512_PARENT_REPRESENTATION_ID_V1) return null;
+			row.binding.mrlParentRepresentationId !== EG2_MRL512_PARENT_REPRESENTATION_ID_V1 ||
+			row.binding.projectionInputOwner !== EG2_TURBO8_FP32_INPUT_OWNER_V1 ||
+			row.binding.projectionInputPrecision !== EG2_TURBO8_FP32_INPUT_PRECISION_V1) return null;
 	}
 	return { projectionRevision: binding.projectionRevision };
 }

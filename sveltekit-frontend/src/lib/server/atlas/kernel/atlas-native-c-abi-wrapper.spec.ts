@@ -138,4 +138,89 @@ describe('Section 10: Thin Node-API / C-ABI TypeScript Wrapper (10.4, 10.6)', ()
     );
     expect(gcOut).toBe('GC_STRESS_OK');
   }, 20_000);
+
+  it('proves CPU C-ABI batchCosineTopKMasked parity without requiring a GPU backend', () => {
+    const repoRoot = path.resolve(process.cwd(), '..');
+    const addonPath = path.join(repoRoot, 'simd-bridge', 'cpp', 'build-x64-cuda', 'Release', 'tensorrt_bridge.node');
+    const cpuDllPath = path.join(repoRoot, '.tmp', 'atlas', 'atlas_backend_cpu_topk_v1.dll');
+    expect(fs.existsSync(addonPath), `native addon missing: ${addonPath}`).toBe(true);
+    expect(fs.existsSync(cpuDllPath), `CPU C-ABI backend missing: ${cpuDllPath}`).toBe(true);
+
+    const out = execFileSync(
+      process.execPath,
+      [
+        '-e',
+        `const assert = require('node:assert/strict');
+         const addon = require(${JSON.stringify(addonPath)});
+         const dim = 16, n = 6, k = 3;
+         const q = new Float32Array(dim);
+         q[0] = 1; q[1] = 0.5; q[2] = 0.25;
+         const corpus = new Float32Array(n * dim);
+         corpus[0 * dim + 0] = 1; corpus[0 * dim + 1] = 0.5; corpus[0 * dim + 2] = 0.25;
+         corpus[1 * dim + 0] = 0.2; corpus[1 * dim + 3] = 1.0;
+         corpus[2 * dim + 0] = 1.0;
+         corpus[3 * dim + 0] = 1; corpus[3 * dim + 1] = 0.5; corpus[3 * dim + 2] = 0.25;
+         corpus[4 * dim + 0] = 1.0; corpus[4 * dim + 4] = 0.5;
+         corpus[5 * dim + 0] = 1; corpus[5 * dim + 1] = 0.5; corpus[5 * dim + 2] = 0.25;
+         const mask = new Uint32Array([0b111010]);
+         function run(envPath, forceScalar) {
+           if (envPath) process.env.ATLAS_NATIVE_BACKEND_PATH = envPath;
+           else delete process.env.ATLAS_NATIVE_BACKEND_PATH;
+           return addon.batchCosineTopKMasked(q, corpus, n, dim, k, mask, undefined, undefined, forceScalar);
+         }
+         const rScalar = run(null, 1);
+         const rAvx2   = run(null, 0);
+         const rCpuAbi = run(${JSON.stringify(cpuDllPath)}, 0);
+         assert.equal(rScalar.backend, 'cpu_masked_bitset');
+         assert.equal(rAvx2.backend, 'cpu_masked_bitset_avx2');
+         assert.equal(rCpuAbi.backend, 'atlas_c_abi_masked');
+         for (const r of [rScalar, rAvx2, rCpuAbi]) {
+           assert.equal(r.count, 3);
+           assert.equal(r.evaluatedCount, 4);
+           assert.deepEqual(Array.from(r.indices), [3, 5, 4]);
+           for (let i = 0; i < 3; i++) {
+             assert.ok(Math.abs(r.scores[i] - rScalar.scores[i]) < 1e-5);
+           }
+         }
+         process.stdout.write('CPU_C_ABI_MASKED_PARITY_OK');`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(out).toBe('CPU_C_ABI_MASKED_PARITY_OK');
+
+    const simOut = execFileSync(
+      process.execPath,
+      [
+        '-e',
+        `const assert = require('node:assert/strict');
+         const addon = require(${JSON.stringify(addonPath)});
+         const dim = 8, n = 4;
+         const q = Float32Array.from([1, 0.5, 0.25, 0, 0, 0, 0, 0]);
+         const corpus = new Float32Array(n * dim);
+         corpus.set([1, 0.5, 0.25, 0, 0, 0, 0, 0], 0 * dim);
+         corpus.set([0, 1, 0, 0, 0, 0, 0, 0], 1 * dim);
+         corpus.set([-1, -0.5, -0.25, 0, 0, 0, 0, 0], 2 * dim);
+         corpus.set([0.5, 0.5, 0.5, 0.5, 0, 0, 0, 0], 3 * dim);
+         function runSim(envPath) {
+           if (envPath) process.env.ATLAS_NATIVE_BACKEND_PATH = envPath;
+           else delete process.env.ATLAS_NATIVE_BACKEND_PATH;
+           const scores = new Float32Array(n);
+           const rc = addon.batchCosineSimilarity(q, dim, corpus, n, scores, n);
+           assert.equal(rc, 0);
+           return Array.from(scores);
+         }
+         const sLegacy = runSim(null);
+         const sCpuAbi = runSim(${JSON.stringify(cpuDllPath)});
+         for (let i = 0; i < n; i++) {
+           assert.ok(Math.abs(sCpuAbi[i] - sLegacy[i]) < 1e-5, 'cpu mismatch at ' + i);
+         }
+         assert.throws(() => addon.batchCosineSimilarity(q, dim, corpus, n, new Float32Array(2), 2), TypeError);
+         process.stdout.write('CPU_C_ABI_COSINE_SIM_PARITY_OK');`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(simOut).toBe('CPU_C_ABI_COSINE_SIM_PARITY_OK');
+  }, 20_000);
+
+  it.skip('proves cuBLASLt C-ABI parity only after the existing GPU lease gate is integrated', () => {});
 });

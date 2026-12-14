@@ -14,3 +14,34 @@ Alternative evaluated by operator architecture comparison: LANGCHAIN_DEEP_AGENTS
 NOT_ADOPTED; no benchmark or installation claim. It duplicates existing agent hierarchy,
 DAG/context, kernel and persistence ownership. Nested legacy E2E tasks are reference
 material; root owners govern compatible tests and side effects.
+
+## Architectural Invariants Freeze (Section 1.1–1.7) — 2026-12-14
+
+1. **Composition vs. Transport vs. Authority (`1.1`)**:
+   - `Python skills = internal composition API`
+   - `MCP/ACP/A2A = governed external/action transports`
+   - `ContextToolDagV1 / AceSynthesisGraphV1 = authority, ordering, mutation, and validation boundary`
+2. **Independent Execution Identities (`1.2`)**:
+   - `skill != logical lane != algorithm != executor != transport != representation`
+   - `AlgorithmExecutionManifestV1` MUST preserve each of these six identities independently without conflation.
+3. **Stable Contract vs. Swappable Native Implementation (`1.3`)**:
+   - `operation contract != native implementation`
+   - One stable Atlas operation (`AtlasNativeCAbiV1`) may be implemented by LibTorch, cuBLASLt, cuVS, cuTile, Triton, CPU C11/SIMD, or another admitted backend without changing the host contract.
+4. **Nomination-Only Kernel Boundary (`1.4`)**:
+   - Python kernel code may nominate candidates, claims, prefill plans, subtasks, and file-mutation plans, but MUST NEVER directly write canonical DB state, canonical graph state, repository files, or materialized artifacts.
+5. **Canonical Mutation Gates (`1.5`)**:
+   - Canonical mutation requires exact source evidence, revision CAS, host policy authorization, mutation lease/worktree isolation where applicable, validator success, and a materialization/rollback receipt.
+6. **Logical Lane Voting Invariant (`1.6`)**:
+   - `LANE != EXECUTOR` for all skill implementations: multiple semantic executors (e.g., pgvector, Qdrant, cuVS, cuBLASLt) do not create multiple semantic RRF votes; multiple graph algorithms (PageRank, PPR, Louvain, HyperGraph) are graph features/evidence, not automatic independent votes.
+7. **Derived/Advisory Representations (`1.7`)**:
+   - Low-rank, Hilbert, quaternion, spectral, learned, SOM/KMeans, and ANN outputs remain derived/routing/rerank/cache hints unless explicitly promoted by an exact/proven owner.
+
+## LibTorch Stable ABI Inventory (`13.1`) — 2026-12-14
+
+Inspected installed `torch 2.8.0+cu128` (`include/torch/csrc/stable/`):
+- **Present stable headers**: `library.h` (`StableIValue` / custom-op registration) and `tensor.h` (`torch::stable::Tensor` metadata wrapper over `AtenTensorHandle` via `aoti_torch/c/shim.h`). No `ops.h` or `TORCH_TARGET_VERSION` ops surface exists in `2.8.0+cu128`.
+- **Fits `torch::stable::*` in `2.8.0+cu128`**: Tensor metadata/handle bridging and custom-op registration only.
+- **Requires version-specific ATen/LibTorch (or non-PyTorch C-ABI backend such as `cublaslt-13.0` / `cpu_topk_v1`)**:
+  - `packages/atlas-native-core/src/atlas_backend_libtorch_v1.cpp`: `torch::from_blob`, `torch::nn::functional::normalize`, `torch::matmul`, `at::cuda::getDeviceProperties`, `c10::cuda::getCurrentCUDAStream`, `c10::InferenceMode`.
+  - `simd-bridge/cpp/pytorch_graph.cc` & `pytorch_graph_fp16.cc`: `pageRankGPU`, `attentionScoreGPU*`, `rewardScoreGPU*`, `softmaxGPU`, `topKIndicesGPU`, `kmeansWithCentroids`, `trainSOM`, `autoencoderEncodeGPU`, `autoencoderDecodeGPU`, `graphCandidateGatherGPU`.
+- **Policy**: Keep `AtlasNativeCAbiV1` (`atlas_native_c_abi_v1.h`) unchanged as the host ABI boundary and package LibTorch releases as versioned backend DLLs (`libtorch-2.8-cu128`); defer `13.2`/`13.3` until two compatible PyTorch releases exposing `torch::stable::*` ops are installed.

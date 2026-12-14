@@ -96,27 +96,27 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 1. Freeze architectural invariants
 
-- [ ] 1.1 Specify `Python skills = internal composition API`, `MCP/ACP/A2A = governed
+- [x] 1.1 Specify `Python skills = internal composition API`, `MCP/ACP/A2A = governed
       external/action transports`, and `ContextToolDagV1/AceSynthesisGraphV1 = authority,
-      ordering, mutation, and validation boundary` as non-negotiable invariants.
-- [ ] 1.2 Specify `skill != logical lane != algorithm != executor != transport !=
+      ordering, mutation, and validation boundary` as non-negotiable invariants. (`2026-12-14`: frozen in `design.md` §1.1 and `specs/governed-compute-fabric/spec.md`.)
+- [x] 1.2 Specify `skill != logical lane != algorithm != executor != transport !=
       representation` and require `AlgorithmExecutionManifestV1` to preserve those
-      identities independently.
-- [ ] 1.3 Specify `operation contract != native implementation`: one stable Atlas
+      identities independently. (`2026-12-14`: frozen in `design.md` §1.2 and `specs/governed-compute-fabric/spec.md`.)
+- [x] 1.3 Specify `operation contract != native implementation`: one stable Atlas
       operation may be implemented by LibTorch, cuBLASLt, cuVS, cuTile, Triton, CPU,
-      or another admitted backend without changing the host contract.
-- [ ] 1.4 Specify that Python kernel code may nominate candidates, claims, prefill plans,
+      or another admitted backend without changing the host contract. (`2026-12-14`: frozen in `design.md` §1.3 and `specs/governed-compute-fabric/spec.md`.)
+- [x] 1.4 Specify that Python kernel code may nominate candidates, claims, prefill plans,
       subtasks, and file-mutation plans but may never directly write canonical DB state,
-      canonical graph state, repository files, or materialized artifacts.
-- [ ] 1.5 Specify that canonical mutation requires exact source evidence, revision CAS,
+      canonical graph state, repository files, or materialized artifacts. (`2026-12-14`: frozen in `design.md` §1.4 and `specs/governed-compute-fabric/spec.md`.)
+- [x] 1.5 Specify that canonical mutation requires exact source evidence, revision CAS,
       host policy authorization, mutation lease/worktree isolation where applicable,
-      validator success, and a materialization/rollback receipt.
-- [ ] 1.6 Specify `LANE != EXECUTOR` for all skill implementations: multiple semantic
+      validator success, and a materialization/rollback receipt. (`2026-12-14`: frozen in `design.md` §1.5 and `specs/governed-compute-fabric/spec.md`.)
+- [x] 1.6 Specify `LANE != EXECUTOR` for all skill implementations: multiple semantic
       executors do not create multiple semantic RRF votes; multiple graph algorithms are
-      graph features/evidence, not automatic independent votes.
-- [ ] 1.7 Specify that low-rank, Hilbert, quaternion, spectral, learned, SOM/KMeans, and
+      graph features/evidence, not automatic independent votes. (`2026-12-14`: frozen in `design.md` §1.6 and `specs/governed-compute-fabric/spec.md`.)
+- [x] 1.7 Specify that low-rank, Hilbert, quaternion, spectral, learned, SOM/KMeans, and
       ANN outputs remain derived/routing/rerank/cache hints unless explicitly promoted by
-      an exact/proven owner.
+      an exact/proven owner. (`2026-12-14`: frozen in `design.md` §1.7 and `specs/governed-compute-fabric/spec.md`.)
 
 ## 2. Reconcile `AtlasKernelSessionV1` and host contracts
 
@@ -356,7 +356,7 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
       library ABI compatibility as a separate problem rather than assuming Node-API makes
       LibTorch/cuVS dependencies stable. (`2026-12-13`: `atlas_native_c_abi_v1.h` isolates external native backends behind `AtlasNativeCAbiV1`).
 - [ ] 10.3 Move existing `simd-bridge/cpp/binding.cc` operation implementations behind
-      Atlas backend functions incrementally; do not big-bang rewrite the working addon. (`2026-12-14`: wired `BatchCosineTopKWrapper` in `simd-bridge/cpp/binding.cc` through `atlas_native_backend_loader_v1.h` (`ATLAS_NATIVE_BACKEND_PATH`) with fallback to `batchCosineTopK`; built `tensorrt_bridge.node` and verified live Node.js `atlas_c_abi` dispatch against `cublaslt-13.0/atlas_backend.dll` + `cuda_cublas` fallback; keep `[ ]` for remaining `binding.cc` ops.)
+      Atlas backend functions incrementally; do not big-bang rewrite the working addon. (`2026-12-14`: wired `BatchCosineTopKWrapper`, `BatchCosineTopKMaskedWrapper`, and `BatchCosineSimilarityWrapper` in `simd-bridge/cpp/binding.cc` through `atlas_native_backend_loader_v1.h` (`GetEnvironmentVariableA` / `ATLAS_NATIVE_BACKEND_PATH`) with `ATLAS_DEVICE_CUDA` → `ATLAS_DEVICE_CPU_HOST` context fallback and AVX2/scalar fallback; rebuilt `tensorrt_bridge.node` and verified live Node.js parity across legacy/AVX2/scalar, `atlas_backend_cpu_topk_v1.dll`, and `cublaslt-13.0/atlas_backend.dll` in `atlas-native-c-abi-wrapper.spec.ts`; keep `[ ]` for remaining `binding.cc` ops.)
 - [x] 10.4 Implement TypeScript/Node wrappers for C-ABI status/error handling without
       exposing backend pointers or C++ exceptions to JavaScript. (`2026-12-13`: `AtlasNativeAbiStatusError` + `assertAtlasAbiStatusOk` + `createCallerOwnedTensorViewMeta` in `atlas-native-c-abi-wrapper.ts`; verified via `atlas-native-c-abi-wrapper.spec.ts` 2/2).
 - [x] 10.5 Preserve/verify current ArrayBuffer/tensor-lifetime pooling behavior or replace
@@ -409,9 +409,9 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 13. LibTorch Stable ABI as an optional backend optimization
 
-- [ ] 13.1 After `AtlasNativeCAbiV1` is frozen and proven, inventory which backend
+- [x] 13.1 After `AtlasNativeCAbiV1` is frozen and proven, inventory which backend
       operations fit PyTorch's stable LibTorch subset and which still require ordinary
-      version-specific ATen/LibTorch APIs.
+      version-specific ATen/LibTorch APIs. (`2026-12-14`: audited `torch 2.8.0+cu128` `include/torch/csrc/stable/` — only `library.h` and `tensor.h` exist, no `ops.h`; recorded full `atlas_backend_libtorch_v1.cpp` + `simd-bridge/cpp/pytorch_graph*.cc` symbol inventory in `design.md` §13.1; `13.2`–`13.4` remain open pending a PyTorch release with `torch::stable::*` ops.)
 - [ ] 13.2 Build one experimental stable-ABI backend using `torch::stable::*` and the
       supported `TORCH_TARGET_VERSION` mechanism; keep it behind the same Atlas C ABI.
 - [ ] 13.3 Verify the stable backend across at least two compatible PyTorch releases;
@@ -465,11 +465,11 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 - [ ] 16.3 Permit PyTorch policy/RL experiments to learn expected utility/cost from
       `WorkflowActionEventV1` + `ExecutionReceiptV1` history only after packet/action-level
       outcome attribution is populated and validated.
-- [ ] 16.4 Keep HMM/Viterbi experiments as optional sequence-policy helpers inside the
+- [x] 16.4 Keep HMM/Viterbi experiments as optional sequence-policy helpers inside the
       DAG; they may rank/navigate legal next actions but cannot replace the DAG or authorize
-      MCP mutations.
-- [ ] 16.5 Record policy revision and all chosen executor/skill actions so later learning
-      can distinguish policy effects from retrieval/model/backend effects.
+      MCP mutations. (`2026-12-14`: verified `AlignedPolicySignalV1Schema` `POLICY_STATE_ONLY` boundary in `aligned-policy-lanes.ts`, external transition legality in `policy-pattern-extractor.ts`, `hmmPolicyRevision` in `dag-plan-tournament.ts`, and legal action masks in `policy-router.ts`; Vitest `aligned-policy-lanes.spec.ts` 7/7, `dag-plan-tournament.spec.ts` 4/4, `policy-pattern-extractor.spec.ts` 5/5 -> 16/16 passed.)
+- [x] 16.5 Record policy revision and all chosen executor/skill actions so later learning
+      can distinguish policy effects from retrieval/model/backend effects. (`2026-12-14`: added `policyChosenExecutorSkillActionV1Schema` + deterministic `chosenExecutorSkillActions` sealed into `decisionChecksum` and `checksum` in `sveltekit-frontend/src/lib/server/atlas/policy/policy-decision-receipt-v1.ts`; verified via `policy-decision-receipt-v1.spec.ts` 4/4 + `policy-router.spec.ts` + `policy-state.spec.ts`.)
 
 ### P22 — later learned-policy experiment gates (not P18 reranking or P25 policy-model training)
 

@@ -25,8 +25,8 @@
  * This script does not rewrite any tasks.md file, does not touch OpenSpec
  * change state, and makes no network/DB/Qdrant/git calls.
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 function findRepoRoot(startDir) {
@@ -55,7 +55,29 @@ function findRepoRoot(startDir) {
 
 const REPO_ROOT = findRepoRoot(dirname(fileURLToPath(import.meta.url)));
 const CHANGES_DIR = join(REPO_ROOT, 'openspec', 'changes');
-const REPORT_PATH = join(REPO_ROOT, 'docs', 'reports', 'openspec-portfolio-v1.json');
+function parseOutputArg(argv) {
+  const eqArg = argv.find((a) => a.startsWith('--output='));
+  if (eqArg !== undefined) {
+    const value = eqArg.slice('--output='.length).trim();
+    if (!value) throw new Error('--output= requires a non-empty file path');
+    return value;
+  }
+  const idx = argv.indexOf('--output');
+  if (idx !== -1) {
+    const value = argv[idx + 1];
+    if (!value || value.startsWith('--')) {
+      throw new Error('--output requires a following file path');
+    }
+    return value;
+  }
+  return null;
+}
+
+const OUTPUT_ARG = parseOutputArg(process.argv.slice(2));
+// --output <path> or --output=<path> writes elsewhere (use a scratch path); the tracked receipt is the default only.
+const REPORT_PATH = OUTPUT_ARG
+  ? resolve(OUTPUT_ARG)
+  : join(REPO_ROOT, 'docs', 'reports', 'openspec-portfolio-v1.json');
 const SECONDARY_CHANGES_DIR = join(REPO_ROOT, 'sveltekit-frontend', 'openspec', 'changes');
 
 /**
@@ -496,6 +518,7 @@ function main() {
     changes,
   };
 
+  mkdirSync(dirname(REPORT_PATH), { recursive: true });
   writeFileSync(REPORT_PATH, JSON.stringify(report, null, 2) + '\n', 'utf8');
 
   console.log(`Wrote ${REPORT_PATH}`);

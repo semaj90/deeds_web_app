@@ -67,4 +67,61 @@ describe('policy decision receipt v1', () => {
 		const valid = buildPolicyDecisionReceiptV1({ state: policyState, decision, policyRevision: 'weights:v1', inputRevisions: [] });
 		expect(policyDecisionReceiptV1Schema.safeParse({ ...valid, decision: { ...valid.decision, action: 'TERMINATE' } }).success).toBe(false);
 	});
+
+	it('records chosen executor/skill actions deterministically to separate policy effects from backend/model/representation effects (16.5)', () => {
+		const policyState = buildPolicyStateVector(state());
+		const decision = routePolicy(policyState);
+		const actionA = {
+			skillId: 'semantic_search',
+			executorId: 'atlas-native-cabi',
+			backendId: 'cublaslt-13.0',
+			logicalLane: 'semantic',
+			representationRevision: 'semantic_768_eg2_trt_rtx_v1',
+			modelRevision: 'eg2-trt-epcontext@sha256:ca64164a',
+		};
+		const actionB = {
+			skillId: 'bm25_lexical',
+			executorId: 'go-retrieval-bm25',
+			backendId: 'go-sparse-csr-v1',
+			logicalLane: 'lexical',
+			representationRevision: 'lexical_bm25_v1',
+			modelRevision: null,
+		};
+		const r1 = buildPolicyDecisionReceiptV1({
+			state: policyState,
+			decision,
+			policyRevision: 'weights:v1',
+			inputRevisions: [],
+			chosenExecutorSkillActions: [actionA, actionB],
+		});
+		const r2 = buildPolicyDecisionReceiptV1({
+			state: policyState,
+			decision,
+			policyRevision: 'weights:v1',
+			inputRevisions: [],
+			chosenExecutorSkillActions: [actionB, actionA],
+		});
+		expect(r1.chosenExecutorSkillActions?.map((a) => a.skillId)).toEqual(['bm25_lexical', 'semantic_search']);
+		expect(r1.decisionChecksum).toBe(r2.decisionChecksum);
+		expect(r1.checksum).toBe(r2.checksum);
+
+		// Changing backendId while keeping policyRevision fixed changes the sealed checksum
+		const rDifferentBackend = buildPolicyDecisionReceiptV1({
+			state: policyState,
+			decision,
+			policyRevision: 'weights:v1',
+			inputRevisions: [],
+			chosenExecutorSkillActions: [{ ...actionA, backendId: 'libtorch-2.8-cu128' }, actionB],
+		});
+		expect(rDifferentBackend.decisionChecksum).not.toBe(r1.decisionChecksum);
+		expect(rDifferentBackend.checksum).not.toBe(r1.checksum);
+
+		// Tampering with chosenExecutorSkillActions fails schema verification
+		expect(
+			policyDecisionReceiptV1Schema.safeParse({
+				...r1,
+				chosenExecutorSkillActions: [{ ...actionA, backendId: 'tampered' }, actionB],
+			}).success,
+		).toBe(false);
+	});
 });

@@ -62,6 +62,8 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 		modelRevision: 'eg2-trt-epcontext@sha256:fixture',
 		mrlTransformRevision: 'eg2-mrl-prefix-l2-f32-v1',
 		mrlParentRepresentationId: 'semantic_768_eg2_trt_rtx_v1',
+		projectionInputOwner: 'public.codebase_chunk_eg2_embeddings.embedding_fp32',
+		projectionInputPrecision: 'FP32',
 	};
 	const rows = (overrides: { projectionRevision?: string } = {}) => [
 		{
@@ -108,6 +110,18 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 		const mismatch = rows();
 		mismatch[1]!.binding.mrlParentRepresentationId = 'semantic_768_eg2_cpu_q8_v1';
 		execute.mockResolvedValueOnce({ rows: mismatch });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
+	});
+
+	it.each([
+		['missing FP32 input owner', { projectionInputOwner: undefined, projectionInputPrecision: 'FP32' }],
+		['wrong input precision', { projectionInputOwner: 'public.codebase_chunk_eg2_embeddings.embedding_fp32', projectionInputPrecision: 'FP16' }],
+	])('rejects a Turbo8 mapping without qualified FP32 projection input: %s', async (_label, input) => {
+		const unqualified = rows().map((row) => ({
+			...row,
+			binding: { ...row.binding, ...input },
+		}));
+		execute.mockResolvedValueOnce({ rows: unqualified });
 		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
 	});
 });

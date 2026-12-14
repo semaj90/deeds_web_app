@@ -10,6 +10,9 @@
 
 #include <immintrin.h>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
 #if defined(_WIN32)
   #include <intrin.h>
 #endif
@@ -54,7 +57,7 @@ static inline float hsum256(__m256 v) {
 }
 
 MRL_TARGET_AVX2
-static int mrl_row_avx2(const float* x, size_t out_dim, float* y) {
+static int mrl_row_inv_norm_avx2(const float* x, size_t out_dim, float* out_inv_norm) {
     __m256 a0 = _mm256_setzero_ps();
     __m256 a1 = _mm256_setzero_ps();
     __m256 a2 = _mm256_setzero_ps();
@@ -81,16 +84,20 @@ static int mrl_row_avx2(const float* x, size_t out_dim, float* y) {
     if (!(sumsq > 0.0f) || !std::isfinite(sumsq)) {
         return MRL_ERR_ZERO_NORM;
     }
-    float inv = 1.0f / std::sqrt(sumsq);
+    *out_inv_norm = 1.0f / std::sqrt(sumsq);
+    return (std::isfinite(*out_inv_norm) && *out_inv_norm > 0.0f) ? MRL_OK : MRL_ERR_ZERO_NORM;
+}
+
+MRL_TARGET_AVX2
+static void mrl_row_scale_avx2(const float* x, size_t out_dim, float inv, float* y) {
     __m256 vinv = _mm256_set1_ps(inv);
-    i = 0;
+    size_t i = 0;
     for (; i + 8 <= out_dim; i += 8) {
         _mm256_storeu_ps(y + i, _mm256_mul_ps(_mm256_loadu_ps(x + i), vinv));
     }
     for (; i < out_dim; ++i) {
         y[i] = x[i] * inv;
     }
-    return MRL_OK;
 }
 
 MRL_API int mrl_prefix_renorm_f32(const float* in,
@@ -107,14 +114,47 @@ MRL_API int mrl_prefix_renorm_f32(const float* in,
     if (out_dim == 0 || out_dim > in_dim) {
         return MRL_ERR_INVALID_DIM;
     }
+    const size_t max_floats = std::numeric_limits<size_t>::max() / sizeof(float);
+    if (rows > max_floats / in_dim || rows > max_floats / out_dim) {
+        return MRL_ERR_SIZE_OVERFLOW;
+    }
+    const std::size_t input_bytes = rows * in_dim * sizeof(float);
+    const std::size_t output_bytes = rows * out_dim * sizeof(float);
+    const std::uintptr_t max_address = std::numeric_limits<std::uintptr_t>::max();
+    const std::uintptr_t input_start = reinterpret_cast<std::uintptr_t>(in);
+    const std::uintptr_t output_start = reinterpret_cast<std::uintptr_t>(out);
+    if (input_bytes > max_address - input_start || output_bytes > max_address - output_start) {
+        return MRL_ERR_SIZE_OVERFLOW;
+    }
+    if (in != out) {
+        const std::uintptr_t input_end = input_start + input_bytes;
+        const std::uintptr_t output_end = output_start + output_bytes;
+        if (input_start < output_end && output_start < input_end) {
+            return MRL_ERR_OVERLAP;
+        }
+    }
     if (!mrl_cpu_supports_avx2()) {
         return MRL_ERR_UNSUPPORTED_HARDWARE;
     }
+
+    float* inverse_norms = static_cast<float*>(std::malloc(rows * sizeof(float)));
+    if (inverse_norms == nullptr) {
+        return MRL_ERR_ALLOCATION;
+    }
+
+    // Validate every row before touching output so a later invalid row cannot
+    // leave a partially materialized batch behind.
     for (size_t r = 0; r < rows; ++r) {
-        int rc = mrl_row_avx2(in + r * in_dim, out_dim, out + r * out_dim);
+        int rc = mrl_row_inv_norm_avx2(in + r * in_dim, out_dim, &inverse_norms[r]);
         if (rc != MRL_OK) {
+            std::free(inverse_norms);
             return rc;
         }
     }
+
+    for (size_t r = 0; r < rows; ++r) {
+        mrl_row_scale_avx2(in + r * in_dim, out_dim, inverse_norms[r], out + r * out_dim);
+    }
+    std::free(inverse_norms);
     return MRL_OK;
 }

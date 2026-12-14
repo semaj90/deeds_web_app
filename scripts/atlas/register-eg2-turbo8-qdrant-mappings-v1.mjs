@@ -10,6 +10,12 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  classifyEg2Turbo8ProjectionInputV1,
+  EG2_TURBO8_FP32_INPUT_OWNER_V1,
+  EG2_TURBO8_FP32_INPUT_PRECISION_V1,
+  requireExplicitDatabaseUrl,
+} from './lib/eg2-turbo8-projection-input-contract-v1.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(ROOT, 'sveltekit-frontend/package.json'));
@@ -20,7 +26,6 @@ for (const envFile of ['.env', '.env.local', 'sveltekit-frontend/.env', 'sveltek
 const { Pool } = require('pg');
 
 const QDRANT_URL = (process.env.QDRANT_URL || 'http://127.0.0.1:6333').replace(/\/+$/, '');
-const DB_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
 const APPLY = process.argv.includes('--apply');
 const MRL512_TRANSFORM_REVISION = 'eg2-mrl-prefix-l2-f32-v1';
 const MRL512_PARENT_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
@@ -65,6 +70,9 @@ async function inspectQdrantTarget(target) {
   let invalidMrlTransformRevisionCount = 0;
   let missingMrlParentRepresentationCount = 0;
   let invalidMrlParentRepresentationCount = 0;
+  let missingFp32ProjectionInputCount = 0;
+  let mismatchedFp32ProjectionInputCount = 0;
+  let qualifiedFp32ProjectionInputCount = 0;
   const mrlTransformRevisions = new Set();
   const projectionRevisions = new Set();
   const representationRevisions = new Set();
@@ -84,6 +92,10 @@ async function inspectQdrantTarget(target) {
     const points = scrollData?.result?.points ?? [];
     for (const pt of points) {
       pointsCount++;
+      const fp32InputStatus = classifyEg2Turbo8ProjectionInputV1(pt?.payload);
+      if (fp32InputStatus === 'QUALIFIED_FP32') qualifiedFp32ProjectionInputCount++;
+      else if (fp32InputStatus === 'MISSING') missingFp32ProjectionInputCount++;
+      else mismatchedFp32ProjectionInputCount++;
       if (!sample && pt?.payload?.workspace_revision && pt?.payload?.source_revision) {
         sample = pt.payload;
       }
@@ -142,6 +154,9 @@ async function inspectQdrantTarget(target) {
     invalidMrlTransformRevisionCount,
     missingMrlParentRepresentationCount,
     invalidMrlParentRepresentationCount,
+    missingFp32ProjectionInputCount,
+    mismatchedFp32ProjectionInputCount,
+    qualifiedFp32ProjectionInputCount,
     mrlTransformRevisions: [...mrlTransformRevisions].sort(),
     projectionRevisions: [...projectionRevisions].sort(),
     representationRevisions: [...representationRevisions].sort((a, b) => a - b),
@@ -156,7 +171,7 @@ async function inspectQdrantTarget(target) {
 }
 
 async function main() {
-  const pool = new Pool({ connectionString: DB_URL, connectionTimeoutMillis: 5000 });
+  const pool = new Pool({ connectionString: requireExplicitDatabaseUrl(), connectionTimeoutMillis: 5000 });
   try {
     const qdrantChecks = [];
     for (const target of TARGETS) {
@@ -188,6 +203,10 @@ async function main() {
 
     const blockers = [];
     for (const c of qdrantChecks) {
+      if (c.missingFp32ProjectionInputCount > 0 || c.mismatchedFp32ProjectionInputCount > 0 ||
+          c.qualifiedFp32ProjectionInputCount !== c.pointsCount) {
+        blockers.push(`QDRANT_FP32_PROJECTION_INPUT_UNQUALIFIED:${c.collectionName}:missing=${c.missingFp32ProjectionInputCount}:mismatched=${c.mismatchedFp32ProjectionInputCount}:qualified=${c.qualifiedFp32ProjectionInputCount}/${c.pointsCount}`);
+      }
       if (c.nullRevisionPoints !== pgNullRevisionCount) {
         blockers.push(`QDRANT_PG_NULL_REVISION_MISMATCH:${c.collectionName}:${c.nullRevisionPoints}!=${pgNullRevisionCount}`);
       }
@@ -283,6 +302,8 @@ async function main() {
                 modelRevision: q.sampleModelRevision,
                 mrlTransformRevision: MRL512_TRANSFORM_REVISION,
                 mrlParentRepresentationId: MRL512_PARENT_REPRESENTATION_ID,
+                projectionInputOwner: EG2_TURBO8_FP32_INPUT_OWNER_V1,
+                projectionInputPrecision: EG2_TURBO8_FP32_INPUT_PRECISION_V1,
                 pointsCountObserved: q.pointsCount,
                 qualifiedRevisionPoints: q.qualifiedRevisionPoints,
                 nullRevisionPoints: q.nullRevisionPoints,
@@ -318,7 +339,10 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err?.message || err);
-  process.exit(1);
-});
+if (process.env.NODE_TEST_CONTEXT === undefined && process.argv[1] &&
+    path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(err?.message || err);
+    process.exit(1);
+  });
+}

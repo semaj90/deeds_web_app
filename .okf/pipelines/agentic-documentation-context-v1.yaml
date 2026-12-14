@@ -670,6 +670,9 @@ code_retrieval_alignment:
     qdrant_payload_fields: [projection_input_owner, projection_input_precision]
     serving_qualification_requires_exact_fp32_owner_and_precision: true
     readback_compares_both_precision_fields: true
+    turbo8_registration_scans_every_point_before_mapping_admission: true
+    representation_resolver_requires_exact_fp32_owner_and_precision: true
+    existing_turbo8_mapping_without_fp32_fields_is_resolvable: false
     retroactively_proves_existing_turbo8_quantization_ancestry: false
     ast_cst_symbol_tags_attached: false
     reviewed_feature_label_tags_attached: false
