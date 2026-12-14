@@ -449,15 +449,26 @@ if (useWorker && !expectedServerModelId) throw new Error('EG2_SERVER_MODEL_ID_RE
 const databaseUrl = loadDatabaseUrl(repoRoot);
 const client = new Client({ connectionString: databaseUrl });
 await client.connect();
-const fp32StorageColumnCheck = await client.query(
-	`SELECT EXISTS (
-		SELECT 1 FROM information_schema.columns
-		WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings' AND column_name='embedding_fp32'
-	) AS available`,
-);
-const fp32StorageColumnAvailable = fp32StorageColumnCheck.rows[0]?.available === true;
+const storageColumnCheck = await client.query(
+	`SELECT
+		EXISTS (
+			SELECT 1 FROM information_schema.columns
+			WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings' AND column_name='embedding_fp32'
+		) AS fp32_available,
+		(
+			SELECT count(*) = 2 FROM information_schema.columns
+			WHERE table_schema='public' AND table_name='codebase_chunk_eg2_embeddings'
+			  AND column_name IN ('input_sha256', 'input_truncated')
+		) AS recipe_columns_available`,
+	);
+const fp32StorageColumnAvailable = storageColumnCheck.rows[0]?.fp32_available === true;
+const recipeColumnsAvailable = storageColumnCheck.rows[0]?.recipe_columns_available === true;
 
-const counts = { requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0, truncated: 0, inferenceRequests: 0, maxPaddedTokensObserved: 0 };
+const counts = {
+	requested: limit, selected: entries.length, sourceMatched: 0, alreadyPresent: 0, inserted: 0,
+	truncated: 0, inferenceRequests: 0, maxPaddedTokensObserved: 0,
+	recoveryDispositions: { INSERTED: 0, FP32_RECOVERED: 0, ALREADY_PRESENT_VERIFIED: 0 },
+};
 let workEntries = entries;
 const startedAt = Date.now();
 const timingMs = { pgRead: 0, sourceValidation: 0, gpuGuards: 0, gpuTokenize: 0, gpuEmbed: 0, embedResponseDecode: 0, cpuEmbed: 0, sampledParity: 0 };
@@ -781,14 +792,16 @@ async function fetchRows(batch: any[], lock = false): Promise<Map<string, any>> 
 		        b.binding_checksum AS binding_checksum,
 		        e.source_id IS NOT NULL AS row_present,
 		        ${fp32StorageColumnAvailable ? 'e.embedding_fp32 IS NOT NULL' : 'FALSE'} AS target_present,
-		        to_jsonb(e)->>'input_sha256' AS input_sha256,
-		        to_jsonb(e)->>'input_truncated' AS input_truncated,
+		        ${recipeColumnsAvailable ? 'e.input_sha256' : "to_jsonb(e)->>'input_sha256'"} AS input_sha256,
+		        ${recipeColumnsAvailable ? 'e.input_truncated' : "to_jsonb(e)->>'input_truncated'"} AS input_truncated,
 		        e.relative_path AS eg2_relative_path,
 		        e.content_hash AS eg2_content_hash,
 		        ${fp32StorageColumnAvailable ? 'vector_dims(e.embedding_fp32)' : 'NULL::integer'} AS vector_dim,
 		        vector_dims(e.embedding) AS halfvec_dim,
 		        ${fp32StorageColumnAvailable ? 'e.embedding_fp32::text' : 'NULL::text'} AS embedding_fp32_text,
-		        encode(halfvec_send(e.embedding), 'hex') AS embedding_halfvec_wire_hex
+		        encode(halfvec_send(e.embedding), 'hex') AS embedding_halfvec_wire_hex,
+		        ${fp32StorageColumnAvailable ? '(e.embedding::vector(768) <=> e.embedding_fp32)::float8' : 'NULL::float8'} AS fp32_halfvec_cosine_distance,
+		        ${fp32StorageColumnAvailable ? '(e.embedding::vector(768) <-> e.embedding_fp32)::float8' : 'NULL::float8'} AS fp32_halfvec_l2_distance
 		   FROM codebase_chunk_index c
 		   LEFT JOIN public.atlas_workspace_source_bindings b
 		     ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $4 AND b.canonical_source_ref = c.relative_path
@@ -1074,7 +1087,7 @@ try {
 							   AND codebase_chunk_eg2_embeddings.content_hash = EXCLUDED.content_hash
 							   AND codebase_chunk_eg2_embeddings.input_sha256 = EXCLUDED.input_sha256
 							   AND codebase_chunk_eg2_embeddings.input_truncated = EXCLUDED.input_truncated
-							   AND halfvec_send(codebase_chunk_eg2_embeddings.embedding) = halfvec_send(EXCLUDED.embedding)`,
+							   AND (codebase_chunk_eg2_embeddings.embedding <=> EXCLUDED.embedding) <= 1e-4`,
 							[item.entry.id, current.relative_path, current.domain, current.content_hash,
 							 representationId, modelRevision, literal, item.inputSha256, item.expectedTruncated],
 						);
@@ -1095,8 +1108,7 @@ try {
 							inputSha256: item.inputSha256,
 						}]));
 					},
-					onVerified: async (item: any, readbackRow: any, verifiedContext: any) => {
-						if (!newlyInsertedIds.has(item.entry.id)) return;
+					onVerified: async (item: any, readbackRow: any, verifiedContext: any, disposition: string) => {
 						const proof = verifiedContext?.bindingDerivedProof;
 						if (!proof?.verified) throw new Error(`EG2_ROW_PROVENANCE_SOURCE_SPAN_MISSING id=${item.entry.id}`);
 						const halfvecHex = String(readbackRow.embedding_halfvec_wire_hex ?? '');
@@ -1113,6 +1125,15 @@ try {
 						if (persistedVector.some((value, index) => Math.fround(value) !== Math.fround(expectedVector[index]))) {
 							throw new Error(`EG2_FP32_READBACK_MISMATCH id=${item.entry.id}`);
 						}
+						const cosineDistance = Number(readbackRow.fp32_halfvec_cosine_distance);
+						const l2Distance = Number(readbackRow.fp32_halfvec_l2_distance);
+						if (!Number.isFinite(cosineDistance) || cosineDistance < -1 || cosineDistance > 2
+							|| !Number.isFinite(l2Distance) || l2Distance < 0) {
+							throw new Error(`EG2_FP32_HALFVEC_COMPARISON_READBACK_INVALID id=${item.entry.id}`);
+						}
+						// Conflicts and existing FP32 rows are fully readback-checked, but only
+						// rows inserted by this transaction belong in its persistence receipt.
+						if (disposition !== 'INSERTED' || !newlyInsertedIds.has(item.entry.id)) return;
 						rowProvenance.push({
 							batchRequestId: batchRequestIdById.get(item.entry.id),
 							sourceId: item.entry.id,
@@ -1132,6 +1153,12 @@ try {
 							inputTruncated: Boolean(item.expectedTruncated),
 							fp32Vector: vectorById.get(item.entry.id),
 							halfvecSendBytes: Buffer.from(halfvecHex, 'hex'),
+							precisionComparison: {
+								policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1',
+								status: 'DIAGNOSTIC_ONLY',
+								cosineDistance,
+								l2Distance,
+							},
 						});
 					},
 				});
@@ -1170,6 +1197,11 @@ try {
 				}
 				counts.inserted += persisted.inserted;
 				counts.alreadyPresent += persisted.alreadyPresent;
+				for (const outcome of persisted.dispositions) {
+					if (outcome.disposition in counts.recoveryDispositions) {
+						counts.recoveryDispositions[outcome.disposition as keyof typeof counts.recoveryDispositions] += 1;
+					}
+				}
 				await client.query('COMMIT');
 				gpuRun.insertedRows = counts.inserted;
 				saveGpuRun();

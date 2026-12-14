@@ -23,7 +23,12 @@ function validInputs() {
     lineageReadiness: {
       schema: 'atlas.mapreduce-chunk-readiness-receipt.v2', canonicalAuthority: false,
       candidateCount: 1, chunkCount: 1,
-      writes: { postgres: 0 }, measured: { inputConserved: true, chunkStates: { CHUNK_REVISION_QUALIFIED: 1 }, packetStates: {} },
+      writes: { postgres: 0, qdrant: 0, valkey: 0, rabbitmq: 0, neo4j: 0, graphify: 0 },
+      measured: {
+        inputConserved: true,
+        chunkStates: { CHUNK_REVISION_QUALIFIED: 1 },
+        packetStates: { PACKET_REVISION_QUALIFIED: 1 },
+      },
     },
   };
 }

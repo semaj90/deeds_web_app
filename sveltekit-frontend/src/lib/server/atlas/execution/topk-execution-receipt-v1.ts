@@ -131,6 +131,12 @@ export interface Eg2BatchRowProvenanceInputV1 {
   inputTruncated: boolean;
   fp32Vector: readonly number[];
   halfvecSendBytes: Uint8Array;
+  precisionComparison: {
+    policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1';
+    status: 'DIAGNOSTIC_ONLY';
+    cosineDistance: number;
+    l2Distance: number;
+  };
 }
 
 export interface Eg2BatchExecutionReceiptRowV1 extends Omit<AlgorithmExecutionReceiptRowV1, 'manifest'> {
@@ -172,6 +178,13 @@ export interface Eg2BatchExecutionReceiptRowV1 extends Omit<AlgorithmExecutionRe
       inputTruncated: boolean;
       fp32OutputSha256: string;
       persistedHalfvecWireSha256: string;
+      /** Diagnostic comparison only; halfvec remains a lossy projection. */
+      precisionComparison?: {
+        policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1';
+        status: 'DIAGNOSTIC_ONLY';
+        cosineDistance: number;
+        l2Distance: number;
+      };
     }>;
   };
 }
@@ -199,6 +212,20 @@ const UUID_V1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 
 function sha256BytesV1(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+function eg2OutputChecksumRowsV1(rows: readonly {
+  sourceId: string;
+  fp32OutputSha256: string;
+  persistedHalfvecWireSha256: string;
+  precisionComparison?: Eg2BatchExecutionReceiptRowV1['manifest']['rows'][number]['precisionComparison'];
+}[]) {
+  return rows.map(({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256, precisionComparison }) => ({
+    sourceId,
+    fp32OutputSha256,
+    persistedHalfvecWireSha256,
+    ...(precisionComparison === undefined ? {} : { precisionComparison }),
+  }));
 }
 
 function requireDigestV1(value: unknown, field: string): string {
@@ -289,6 +316,15 @@ export function buildEg2BatchExecutionReceiptV1(input: {
     if (!(row.halfvecSendBytes instanceof Uint8Array) || row.halfvecSendBytes.byteLength !== 1540) {
       throw new Error('EG2_PROVENANCE_HALFVEC_READBACK_INVALID');
     }
+    const comparison = row.precisionComparison;
+    if (comparison?.policyRevision !== 'atlas.eg2-fp32-halfvec-comparison-v1'
+      || comparison.status !== 'DIAGNOSTIC_ONLY'
+      || !Number.isFinite(comparison.cosineDistance)
+      || comparison.cosineDistance < -1 || comparison.cosineDistance > 2
+      || !Number.isFinite(comparison.l2Distance)
+      || comparison.l2Distance < 0) {
+      throw new Error('EG2_PROVENANCE_PRECISION_COMPARISON_INVALID');
+    }
     return {
       sourceId: row.sourceId.toLowerCase(),
       sourceRef: row.sourceRef,
@@ -307,6 +343,7 @@ export function buildEg2BatchExecutionReceiptV1(input: {
       inputTruncated: row.inputTruncated,
       fp32OutputSha256: sha256BytesV1(fp32Bytes),
       persistedHalfvecWireSha256: sha256BytesV1(row.halfvecSendBytes),
+      precisionComparison: comparison,
     };
   });
   const manifest = {
@@ -330,7 +367,7 @@ export function buildEg2BatchExecutionReceiptV1(input: {
     rows,
   };
   const inputChecksum = canonicalSha256V1({ schema: 'atlas.eg2-batch-inputs.v1', rows: rows.map(({ sourceId, inputSha256, inputTruncated }) => ({ sourceId, inputSha256, inputTruncated })) });
-  const outputChecksum = canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: rows.map(({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 }) => ({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 })) });
+  const outputChecksum = canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: eg2OutputChecksumRowsV1(rows) });
   return {
     execution_id: `eg2-batch:${manifest.runId}:${manifest.batchRequestId}`,
     workflow_id: input.taskId,
@@ -375,6 +412,13 @@ export function validateEg2BatchExecutionReceiptV1(row: Eg2BatchExecutionReceipt
       [entry.sourceFileSha256, entry.chunkSha256, entry.storedChunkHash, entry.bindingChecksum, entry.sourceSpanSha256,
         entry.inputSha256, entry.fp32OutputSha256, entry.persistedHalfvecWireSha256].every((digest) => SHA256_HEX_V1.test(digest));
   });
+  const precisionComparisonsValid = manifestRows.every((entry) => entry.precisionComparison === undefined || (
+    entry.precisionComparison.policyRevision === 'atlas.eg2-fp32-halfvec-comparison-v1'
+    && entry.precisionComparison.status === 'DIAGNOSTIC_ONLY'
+    && Number.isFinite(entry.precisionComparison.cosineDistance)
+    && entry.precisionComparison.cosineDistance >= -1 && entry.precisionComparison.cosineDistance <= 2
+    && Number.isFinite(entry.precisionComparison.l2Distance) && entry.precisionComparison.l2Distance >= 0
+  ));
   const inputRecipeValid = manifest.inputRecipe === undefined
     ? manifest.inputRecipeSha256 === undefined && manifest.representationRevision === undefined
     : manifest.inputRecipe.schema === 'atlas.eg2-embedding-input-recipe.v1'
@@ -390,7 +434,7 @@ export function validateEg2BatchExecutionReceiptV1(row: Eg2BatchExecutionReceipt
   if (manifest.schema !== 'atlas.eg2-batch-row-provenance.v1' ||
       !UUID_V1.test(manifest.runId) || !UUID_V1.test(manifest.batchRequestId) ||
       manifestRows.length < 1 || manifestRows.length > 32 ||
-      uniqueSourceIds.size !== manifestRows.length || !rowDigestsValid || !inputRecipeValid || !writeTargetValid ||
+      uniqueSourceIds.size !== manifestRows.length || !rowDigestsValid || !precisionComparisonsValid || !inputRecipeValid || !writeTargetValid ||
       row.execution_id !== `eg2-batch:${manifest.runId}:${manifest.batchRequestId}` ||
       row.workflow_id !== manifest.taskId || row.action_id !== manifest.batchRequestId ||
       row.source_snapshot_revision !== manifest.admittedWorkspaceRevision ||
@@ -398,7 +442,7 @@ export function validateEg2BatchExecutionReceiptV1(row: Eg2BatchExecutionReceipt
       row.compute_backend !== 'NvTensorRTRTXExecutionProvider' ||
       row.manifest_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-receipt-checksum.v1', manifest: row.manifest }) ||
       row.input_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-inputs.v1', rows: row.manifest.rows.map(({ sourceId, inputSha256, inputTruncated }) => ({ sourceId, inputSha256, inputTruncated })) }) ||
-      row.output_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: row.manifest.rows.map(({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 }) => ({ sourceId, fp32OutputSha256, persistedHalfvecWireSha256 })) })) {
+      row.output_checksum !== canonicalSha256V1({ schema: 'atlas.eg2-batch-outputs.v1', rows: eg2OutputChecksumRowsV1(row.manifest.rows) })) {
     throw new Error('EG2_PROVENANCE_RECEIPT_CHECKSUM_MISMATCH');
   }
 }

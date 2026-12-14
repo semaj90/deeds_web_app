@@ -95,3 +95,50 @@ def test_resume_rejects_thread_mismatch() -> None:
     )
     assert decision.allowed is False
     assert decision.reason == "RESUME_THREAD_MISMATCH"
+
+
+def test_server_checkpointer_binding_overrides_client_persisted_binding() -> None:
+    import asyncio
+    from types import SimpleNamespace
+    from checkpoint_resume_auth import resolve_persisted_checkpoint_binding
+
+    future = datetime.now(timezone.utc) + timedelta(minutes=20)
+    server_binding = _binding(
+        thread_id="thread-server-1",
+        workspace_revision="sha256:server-authoritative",
+        grant_expires_at=future,
+    )
+    spoofed_client_persisted = _binding(
+        thread_id="thread-server-1",
+        workspace_revision="sha256:spoofed-by-client",
+        grant_expires_at=future,
+    )
+    client_resume = _binding(
+        thread_id="thread-server-1",
+        workspace_revision="sha256:spoofed-by-client",
+        grant_expires_at=future,
+    )
+
+    class FakeCheckpointer:
+        async def aget_tuple(self, config):
+            return SimpleNamespace(
+                metadata={
+                    "atlas_resume_binding": server_binding.model_dump(mode="json", by_alias=True)
+                }
+            )
+
+    resolved = asyncio.run(
+        resolve_persisted_checkpoint_binding(
+            checkpointer=FakeCheckpointer(),
+            thread_id="thread-server-1",
+            fallback_binding=spoofed_client_persisted,
+        )
+    )
+    assert resolved is not None
+    assert resolved.workspace_revision == "sha256:server-authoritative"
+    decision = validate_resume_authorization(
+        persisted_checkpoint=resolved,
+        resume_request=client_resume,
+    )
+    assert decision.allowed is False
+    assert decision.reason == "RESUME_WORKSPACE_REVISION_DRIFT"

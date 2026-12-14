@@ -56,8 +56,8 @@ function validateRevision(value: string, field: string): void {
   if (!SHA.test(value)) throw new Error(`INVALID_${field}`);
 }
 function tokens(text: string): string[] {
-  return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [])
-    .filter(t => t.length >= 2 && t.length <= 80).slice(0, 256);
+  const matches: string[] = text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+  return matches.filter((t) => t.length >= 2 && t.length <= 80).slice(0, 256);
 }
 function sentences(text: string): Array<{ text: string; start: number }> {
   const output: Array<{ text: string; start: number }> = [];

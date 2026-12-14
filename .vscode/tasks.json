@@ -1962,19 +1962,16 @@
       }
     },
     {
-      "label": "🔑 Startup: Valkey Semantic Index (create-index)",
+      "label": "LEGACY EG1: Valkey Hot-Vector Index (manual preflight)",
       "type": "shell",
-      "command": "npm run valkey:index:create",
+      "command": "npm run valkey:hot-index:preflight",
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend",
         "env": {
           "REDIS_HOST": "127.0.0.1",
           "REDIS_PORT": "6379",
-          "REDIS_PASSWORD": "redis"
+          "REDIS_PASSWORD": "${env:REDIS_PASSWORD}"
         }
-      },
-      "runOptions": {
-        "runOn": "folderOpen"
       },
       "isBackground": false,
       "dependsOn": "🩺 Startup: Service Health Check",
@@ -1988,7 +1985,7 @@
         "showReuseMessage": false,
         "clear": false
       },
-      "detail": "Create (or verify) the Valkey FT HNSW index prompt:sem:idx (768-dim, cosine). Safe to re-run — skips when index already exists."
+      "detail": "Manual read-only preflight for the legacy EG1 atlas_hot_vectors_v1 schema (embeddinggemma_300m_768_native_v1). No current code consumer is registered. Do not use for EG2 or create indexes on folder open."
     },
     {
       "label": "LEGACY EG1: Valkey Seed OpenCode Rules (manual only)",
@@ -1999,12 +1996,12 @@
         "env": {
           "REDIS_HOST": "127.0.0.1",
           "REDIS_PORT": "6379",
-          "REDIS_PASSWORD": "redis"
+          "REDIS_PASSWORD": "${env:REDIS_PASSWORD}"
         }
       },
 
       "isBackground": false,
-      "dependsOn": "🔑 Startup: Valkey Semantic Index (create-index)",
+      "dependsOn": "LEGACY EG1: Valkey Hot-Vector Index (manual preflight)",
       "group": "build",
       "problemMatcher": [],
       "presentation": {
@@ -2026,14 +2023,14 @@
         "env": {
           "REDIS_HOST": "127.0.0.1",
           "REDIS_PORT": "6379",
-          "REDIS_PASSWORD": "redis"
+          "REDIS_PASSWORD": "${env:REDIS_PASSWORD}"
         }
       },
       "runOptions": {
         "runOn": "userRequest"
       },
       "isBackground": false,
-      "dependsOn": "🔑 Startup: Valkey Semantic Index (create-index)",
+      "dependsOn": "LEGACY EG1: Valkey Hot-Vector Index (manual preflight)",
       "group": "build",
       "problemMatcher": [],
       "presentation": {
@@ -2055,7 +2052,7 @@
         "env": {
           "REDIS_HOST": "127.0.0.1",
           "REDIS_PORT": "6379",
-          "REDIS_PASSWORD": "redis"
+          "REDIS_PASSWORD": "${env:REDIS_PASSWORD}"
         }
       },
       "group": "build",
@@ -3612,7 +3609,7 @@
     {
       "label": "LEGACY Ollama: Pull Gemma4 chat model only",
       "type": "shell",
-      "command": "ollama pull gemma4-rotorquant:latest && ollama list",
+      "command": "echo 'Disabled: chat models load via llama-server (-m GGUF); Ollama is embeddings-only. Showing installed Ollama models only.' && ollama list",
       "group": "build",
       "presentation": {
         "reveal": "always",
@@ -3894,7 +3891,7 @@
     {
       "label": "⚡ TurboQuant: Test Inference (hearsay query)",
       "type": "shell",
-      "command": "curl -s -X POST http://localhost:8090/v1/chat/completions -H \"Content-Type: application/json\" -d \"{\\\"model\\\":\\\"gemma4-rotorquant:latest\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"What is hearsay evidence? Answer in 2 sentences.\\\"}],\\\"max_tokens\\\":120,\\\"temperature\\\":0.3}\" | python -m json.tool",
+      "command": "curl -s -X POST http://localhost:8090/v1/chat/completions -H \"Content-Type: application/json\" -d \"{\\\"model\\\":\\\"ornith-1.5-9b\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"What is hearsay evidence? Answer in 2 sentences.\\\"}],\\\"max_tokens\\\":120,\\\"temperature\\\":0.3}\" | python -m json.tool",
       "group": "test",
       "presentation": {
         "reveal": "always",
@@ -4638,7 +4635,7 @@
     {
       "label": "🔎 Go Search: Start Docker Service",
       "type": "shell",
-      "command": "docker start go-search-service 2>/dev/null || docker run -d --name go-search-service -p 8096:8096 -p 50055:50055 -e DATABASE_URL=\"postgresql://legal_admin:123456@host.docker.internal:5432/legal_ai_db\" -e QDRANT_URL=\"http://host.docker.internal:6333\" -e QDRANT_GRPC_HOST=\"host.docker.internal\" -e QDRANT_GRPC_PORT=\"6334\" -e REDIS_URL=\"redis://host.docker.internal:6379\" -e OLLAMA_URL=\"http://host.docker.internal:11434\" go-search-service:latest",
+      "command": "docker start go-search-service 2>/dev/null || docker run -d --name go-search-service -p 8096:8096 -p 50055:50055 -e DATABASE_URL=\"postgresql://legal_admin:${env:PGPASSWORD}@host.docker.internal:5434/legal_ai_db\" -e QDRANT_URL=\"http://host.docker.internal:6333\" -e QDRANT_GRPC_HOST=\"host.docker.internal\" -e QDRANT_GRPC_PORT=\"6334\" -e REDIS_URL=\"redis://host.docker.internal:6379\" -e OLLAMA_URL=\"http://host.docker.internal:11434\" go-search-service:latest",
       "group": "build",
       "presentation": {
         "reveal": "always",
@@ -5153,7 +5150,7 @@
         "cwd": "${workspaceFolder}/services/go-codeintel-service",
         "env": {
           "CODEINTEL_GRPC_PORT": "50058",
-          "DATABASE_URL": "postgresql://legal_admin:123456@127.0.0.1:5432/legal_ai_db",
+          "DATABASE_URL": "postgresql://legal_admin:${env:PGPASSWORD}@127.0.0.1:5432/legal_ai_db",
           "REDIS_URL": "redis://localhost:6379",
           "OLLAMA_URL": "http://localhost:11434",
           "CODEINTEL_DEFAULT_MODEL": "gemma4-rotorquant:latest-fast:latest",
@@ -5307,7 +5304,7 @@
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
-          "DATABASE_URL": "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db",
+          "DATABASE_URL": "postgresql://legal_admin:${env:PGPASSWORD}@127.0.0.1:5434/legal_ai_db",
           "QDRANT_URL": "http://127.0.0.1:6333"
         }
       },
@@ -5767,7 +5764,7 @@
     {
       "label": "⚡ TurboQuant: Test Inference",
       "type": "shell",
-      "command": "pwsh -NoProfile -Command \"$body = @{model='gemma4-rotorquant:latest';messages=@(@{role='user';content='What is hearsay evidence? (2 sentences)'});max_tokens=150;temperature=0.3} | ConvertTo-Json -Depth 5; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $r = Invoke-RestMethod 'http://localhost:8090/v1/chat/completions' -Method Post -Headers @{'Content-Type'='application/json'} -Body $body -TimeoutSec 60; $sw.Stop(); Write-Host \\\"TurboQuant: $($sw.ElapsedMilliseconds)ms\\\" -ForegroundColor Cyan; $r.choices[0].message.content | Write-Host\"",
+      "command": "pwsh -NoProfile -Command \"$body = @{model='ornith-1.5-9b';messages=@(@{role='user';content='What is hearsay evidence? (2 sentences)'});max_tokens=150;temperature=0.3} | ConvertTo-Json -Depth 5; $sw = [System.Diagnostics.Stopwatch]::StartNew(); $r = Invoke-RestMethod 'http://localhost:8090/v1/chat/completions' -Method Post -Headers @{'Content-Type'='application/json'} -Body $body -TimeoutSec 60; $sw.Stop(); Write-Host \\\"TurboQuant: $($sw.ElapsedMilliseconds)ms\\\" -ForegroundColor Cyan; $r.choices[0].message.content | Write-Host\"",
       "group": "test",
       "presentation": {
         "reveal": "always",
@@ -8147,7 +8144,7 @@
       "options": {
         "cwd": "${workspaceFolder}",
         "env": {
-          "PGPASSWORD": "123456"
+          "PGPASSWORD": "${env:PGPASSWORD}"
         }
       },
       "group": "test",
@@ -8936,7 +8933,7 @@
     {
       "label": "🧠 CodeIntel: Deep Legal Backfill",
       "type": "shell",
-      "command": "$env:DATABASE_URL=\"postgresql://legal_admin:123456@127.0.0.1:5432/legal_ai_db\"; node scripts/backfill-qdrant-legal.mjs",
+      "command": "$env:DATABASE_URL=\"postgresql://legal_admin:${env:PGPASSWORD}@127.0.0.1:5432/legal_ai_db\"; node scripts/backfill-qdrant-legal.mjs",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -9849,7 +9846,7 @@
     {
       "label": "⚡ TurboQuant: Gemma4 VLM Vision + Text (compressed KV)",
       "type": "shell",
-      "command": "node -e \"fetch('http://localhost:8090/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'gemma4-rotorquant:latest',messages:[{role:'user',content:[{type:'text',text:'${input:vlmTextPrompt}'},{type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}}]}],max_tokens:256,temperature:0.3})}).then(r=>r.json()).then(d=>console.log('VLM Response:',d.choices?.[0]?.message?.content??JSON.stringify(d,null,2))).catch(e=>console.error('TurboQuant VLM not running on :8090 (launch VLM variant first) —',e.message))\"",
+      "command": "node -e \"fetch('http://localhost:8090/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'ornith-1.5-9b',messages:[{role:'user',content:[{type:'text',text:'${input:vlmTextPrompt}'},{type:'image_url',image_url:{url:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='}}]}],max_tokens:256,temperature:0.3})}).then(r=>r.json()).then(d=>console.log('VLM Response:',d.choices?.[0]?.message?.content??JSON.stringify(d,null,2))).catch(e=>console.error('TurboQuant VLM not running on :8090 (launch VLM variant first) —',e.message))\"",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -10781,7 +10778,7 @@
     {
       "label": "🦙 llama-server: Prompt Gemma4 — Directory Analysis",
       "type": "shell",
-      "command": "pwsh -NoProfile -Command \"$query = '${input:dirAnalysisQuery}'; $body = @{ model = 'gemma4-rotorquant:latest'; messages = @(@{ role = 'system'; content = 'You are a legal AI codebase analyst. Analyze the directory structure and return: (1) dominant purpose, (2) missing auth/validation gaps, (3) suggested refactor. Be concise.' }, @{ role = 'user'; content = $query }); max_tokens = 512; temperature = 0.2; cache_prompt = $true } | ConvertTo-Json -Depth 5; $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:8090/v1/chat/completions' -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 120; $resp.choices[0].message.content\"",
+      "command": "pwsh -NoProfile -Command \"$query = '${input:dirAnalysisQuery}'; $body = @{ model = 'ornith-1.5-9b'; messages = @(@{ role = 'system'; content = 'You are a legal AI codebase analyst. Analyze the directory structure and return: (1) dominant purpose, (2) missing auth/validation gaps, (3) suggested refactor. Be concise.' }, @{ role = 'user'; content = $query }); max_tokens = 512; temperature = 0.2; cache_prompt = $true } | ConvertTo-Json -Depth 5; $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:8090/v1/chat/completions' -Method Post -Body $body -ContentType 'application/json' -TimeoutSec 120; $resp.choices[0].message.content\"",
       "options": {
         "cwd": "${workspaceFolder}/sveltekit-frontend"
       },

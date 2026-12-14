@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-25T02:27:43.313Z",
-  "elapsedMs": 17464,
+  "generatedAt": "2026-12-14T00:27:34.694Z",
+  "elapsedMs": 26410,
   "totalFindings": 64,
   "bySeverity": {
     "high": 0,
-    "medium": 35,
+    "medium": 30,
     "low": 0,
-    "info": 29
+    "info": 34
   },
   "findings": [
     {
@@ -194,7 +194,30 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-009-d328ecc9",
+      "findingId": "contract:drizzle-meta-documented_sidecar-009-ecb61c2d",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0048_query_cache_metrics.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0048_query_cache_metrics.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-010-d328ecc9",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -217,7 +240,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-010-edb3459e",
+      "findingId": "contract:drizzle-meta-documented_sidecar-011-edb3459e",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -240,7 +263,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-011-f00af80a",
+      "findingId": "contract:drizzle-meta-documented_sidecar-012-f00af80a",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -263,7 +286,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-012-c6be2170",
+      "findingId": "contract:drizzle-meta-documented_sidecar-013-c6be2170",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -286,7 +309,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-013-70f6f462",
+      "findingId": "contract:drizzle-meta-documented_sidecar-014-70f6f462",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -309,7 +332,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-014-829576e4",
+      "findingId": "contract:drizzle-meta-documented_sidecar-015-829576e4",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -332,7 +355,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-015-4e5035ec",
+      "findingId": "contract:drizzle-meta-documented_sidecar-016-4e5035ec",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -355,7 +378,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-016-57b36a33",
+      "findingId": "contract:drizzle-meta-documented_sidecar-017-57b36a33",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -378,7 +401,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-017-a4c26a2c",
+      "findingId": "contract:drizzle-meta-documented_sidecar-018-a4c26a2c",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -401,7 +424,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-018-0d28dc7e",
+      "findingId": "contract:drizzle-meta-documented_sidecar-019-0d28dc7e",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -424,7 +447,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-019-a7bc4005",
+      "findingId": "contract:drizzle-meta-documented_sidecar-020-a7bc4005",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -447,7 +470,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-020-49ac0ced",
+      "findingId": "contract:drizzle-meta-documented_sidecar-021-49ac0ced",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -470,7 +493,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-021-42de1f0f",
+      "findingId": "contract:drizzle-meta-documented_sidecar-022-42de1f0f",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -493,7 +516,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-022-29dd4cfe",
+      "findingId": "contract:drizzle-meta-documented_sidecar-023-29dd4cfe",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -516,7 +539,30 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-023-55c708c4",
+      "findingId": "contract:drizzle-meta-documented_sidecar-024-939fd17d",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0110_dispatcher_audit_log.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0110_dispatcher_audit_log.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-025-55c708c4",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -539,7 +585,30 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-024-75067054",
+      "findingId": "contract:drizzle-meta-documented_sidecar-026-6f746f0b",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0113_packet_jepa_metrics.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0113_packet_jepa_metrics.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-027-75067054",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -562,7 +631,53 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-025-02452c49",
+      "findingId": "contract:drizzle-meta-documented_sidecar-028-de332ea7",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0150_unified_cross_ranker.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0150_unified_cross_ranker.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-029-974fba18",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0151_feature_label_mutation_audit.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0151_feature_label_mutation_audit.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-030-02452c49",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -585,7 +700,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-026-7f57b070",
+      "findingId": "contract:drizzle-meta-documented_sidecar-031-7f57b070",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -608,7 +723,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-027-ea5ba189",
+      "findingId": "contract:drizzle-meta-documented_sidecar-032-ea5ba189",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -631,7 +746,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-028-94ac9fd5",
+      "findingId": "contract:drizzle-meta-documented_sidecar-033-94ac9fd5",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -654,7 +769,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-documented_sidecar-029-d08c1dbd",
+      "findingId": "contract:drizzle-meta-documented_sidecar-034-d08c1dbd",
       "severity": "info",
       "layer": "drizzle-meta",
       "hmmState": "documented_sidecar",
@@ -677,7 +792,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-030-6f4602d2",
+      "findingId": "contract:drizzle-meta-stale_migration-035-6f4602d2",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -702,7 +817,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-031-68651803",
+      "findingId": "contract:drizzle-meta-stale_migration-036-68651803",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -727,7 +842,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-032-a99f92ab",
+      "findingId": "contract:drizzle-meta-stale_migration-037-a99f92ab",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -752,7 +867,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-033-ee4af613",
+      "findingId": "contract:drizzle-meta-stale_migration-038-ee4af613",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -777,7 +892,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-034-4ee9f3c7",
+      "findingId": "contract:drizzle-meta-stale_migration-039-4ee9f3c7",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -802,32 +917,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-035-a3dd36d9",
-      "severity": "medium",
-      "layer": "drizzle-meta",
-      "hmmState": "stale_migration",
-      "localSourceRefs": [
-        "sveltekit-frontend\\drizzle\\0048_query_cache_metrics.sql"
-      ],
-      "externalSourceRefs": [
-        "drizzle-kit:journal",
-        "drizzle-sidecar-migrations.json"
-      ],
-      "problem": "\"0048_query_cache_metrics.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
-      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
-      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0048_query_cache_metrics.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
-      "validationCommands": [
-        "npm run audit:drizzle-meta",
-        "npm run db:check"
-      ],
-      "agentCommandKeys": [
-        "drizzle.meta.check",
-        "db.check"
-      ],
-      "trustTier": "canonical_local_code_plus_official_docs"
-    },
-    {
-      "findingId": "contract:drizzle-meta-stale_migration-036-3c91523d",
+      "findingId": "contract:drizzle-meta-stale_migration-040-3c91523d",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -852,7 +942,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-037-76cbbc9f",
+      "findingId": "contract:drizzle-meta-stale_migration-041-76cbbc9f",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -877,7 +967,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-038-c47e2d28",
+      "findingId": "contract:drizzle-meta-stale_migration-042-c47e2d28",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -902,7 +992,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-039-5e8aea15",
+      "findingId": "contract:drizzle-meta-stale_migration-043-5e8aea15",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -927,7 +1017,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-040-c59f32b4",
+      "findingId": "contract:drizzle-meta-stale_migration-044-c59f32b4",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -952,7 +1042,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-041-4efb57ff",
+      "findingId": "contract:drizzle-meta-stale_migration-045-4efb57ff",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -977,7 +1067,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-042-72e7a41b",
+      "findingId": "contract:drizzle-meta-stale_migration-046-72e7a41b",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1002,7 +1092,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-043-af1f87b6",
+      "findingId": "contract:drizzle-meta-stale_migration-047-af1f87b6",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1027,7 +1117,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-044-32b1cdcb",
+      "findingId": "contract:drizzle-meta-stale_migration-048-32b1cdcb",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1052,7 +1142,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-045-74a5420c",
+      "findingId": "contract:drizzle-meta-stale_migration-049-74a5420c",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1077,7 +1167,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-046-0245a68c",
+      "findingId": "contract:drizzle-meta-stale_migration-050-0245a68c",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1102,7 +1192,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-047-28e56da9",
+      "findingId": "contract:drizzle-meta-stale_migration-051-28e56da9",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1127,7 +1217,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-048-d39fcc7f",
+      "findingId": "contract:drizzle-meta-stale_migration-052-d39fcc7f",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1152,7 +1242,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-049-940cc3c1",
+      "findingId": "contract:drizzle-meta-stale_migration-053-940cc3c1",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1177,7 +1267,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-050-b0385748",
+      "findingId": "contract:drizzle-meta-stale_migration-054-b0385748",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1202,32 +1292,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-051-46f3de7d",
-      "severity": "medium",
-      "layer": "drizzle-meta",
-      "hmmState": "stale_migration",
-      "localSourceRefs": [
-        "sveltekit-frontend\\drizzle\\0110_dispatcher_audit_log.sql"
-      ],
-      "externalSourceRefs": [
-        "drizzle-kit:journal",
-        "drizzle-sidecar-migrations.json"
-      ],
-      "problem": "\"0110_dispatcher_audit_log.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
-      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
-      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0110_dispatcher_audit_log.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
-      "validationCommands": [
-        "npm run audit:drizzle-meta",
-        "npm run db:check"
-      ],
-      "agentCommandKeys": [
-        "drizzle.meta.check",
-        "db.check"
-      ],
-      "trustTier": "canonical_local_code_plus_official_docs"
-    },
-    {
-      "findingId": "contract:drizzle-meta-stale_migration-052-6098bbe6",
+      "findingId": "contract:drizzle-meta-stale_migration-055-6098bbe6",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1252,7 +1317,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-053-2f5f929b",
+      "findingId": "contract:drizzle-meta-stale_migration-056-2f5f929b",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1277,7 +1342,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-054-abef4507",
+      "findingId": "contract:drizzle-meta-stale_migration-057-abef4507",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1302,7 +1367,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-055-417bb94e",
+      "findingId": "contract:drizzle-meta-stale_migration-058-417bb94e",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1327,7 +1392,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-056-9c3cf80b",
+      "findingId": "contract:drizzle-meta-stale_migration-059-9c3cf80b",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1352,32 +1417,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-057-a8285aab",
-      "severity": "medium",
-      "layer": "drizzle-meta",
-      "hmmState": "stale_migration",
-      "localSourceRefs": [
-        "sveltekit-frontend\\drizzle\\0113_packet_jepa_metrics.sql"
-      ],
-      "externalSourceRefs": [
-        "drizzle-kit:journal",
-        "drizzle-sidecar-migrations.json"
-      ],
-      "problem": "\"0113_packet_jepa_metrics.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
-      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
-      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0113_packet_jepa_metrics.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
-      "validationCommands": [
-        "npm run audit:drizzle-meta",
-        "npm run db:check"
-      ],
-      "agentCommandKeys": [
-        "drizzle.meta.check",
-        "db.check"
-      ],
-      "trustTier": "canonical_local_code_plus_official_docs"
-    },
-    {
-      "findingId": "contract:drizzle-meta-stale_migration-058-4e4547ba",
+      "findingId": "contract:drizzle-meta-stale_migration-060-4e4547ba",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1402,7 +1442,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-059-8a1c16a6",
+      "findingId": "contract:drizzle-meta-stale_migration-061-8a1c16a6",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1427,7 +1467,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-060-d45c7e28",
+      "findingId": "contract:drizzle-meta-stale_migration-062-d45c7e28",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1452,7 +1492,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-061-b73075a3",
+      "findingId": "contract:drizzle-meta-stale_migration-063-b73075a3",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1477,7 +1517,7 @@
       "trustTier": "canonical_local_code_plus_official_docs"
     },
     {
-      "findingId": "contract:drizzle-meta-stale_migration-062-d189a482",
+      "findingId": "contract:drizzle-meta-stale_migration-064-d189a482",
       "severity": "medium",
       "layer": "drizzle-meta",
       "hmmState": "stale_migration",
@@ -1491,56 +1531,6 @@
       "problem": "\"0118_semantic_lifecycle_events_recommendation_status.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
       "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
       "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0118_semantic_lifecycle_events_recommendation_status.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
-      "validationCommands": [
-        "npm run audit:drizzle-meta",
-        "npm run db:check"
-      ],
-      "agentCommandKeys": [
-        "drizzle.meta.check",
-        "db.check"
-      ],
-      "trustTier": "canonical_local_code_plus_official_docs"
-    },
-    {
-      "findingId": "contract:drizzle-meta-stale_migration-063-114571fd",
-      "severity": "medium",
-      "layer": "drizzle-meta",
-      "hmmState": "stale_migration",
-      "localSourceRefs": [
-        "sveltekit-frontend\\drizzle\\0150_unified_cross_ranker.sql"
-      ],
-      "externalSourceRefs": [
-        "drizzle-kit:journal",
-        "drizzle-sidecar-migrations.json"
-      ],
-      "problem": "\"0150_unified_cross_ranker.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
-      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
-      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0150_unified_cross_ranker.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
-      "validationCommands": [
-        "npm run audit:drizzle-meta",
-        "npm run db:check"
-      ],
-      "agentCommandKeys": [
-        "drizzle.meta.check",
-        "db.check"
-      ],
-      "trustTier": "canonical_local_code_plus_official_docs"
-    },
-    {
-      "findingId": "contract:drizzle-meta-stale_migration-064-51cc2f78",
-      "severity": "medium",
-      "layer": "drizzle-meta",
-      "hmmState": "stale_migration",
-      "localSourceRefs": [
-        "sveltekit-frontend\\drizzle\\0151_feature_label_mutation_audit.sql"
-      ],
-      "externalSourceRefs": [
-        "drizzle-kit:journal",
-        "drizzle-sidecar-migrations.json"
-      ],
-      "problem": "\"0151_feature_label_mutation_audit.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
-      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
-      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0151_feature_label_mutation_audit.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
       "validationCommands": [
         "npm run audit:drizzle-meta",
         "npm run db:check"

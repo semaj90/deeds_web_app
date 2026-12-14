@@ -1,12 +1,12 @@
 {
   "schema": "atlas.ast-grep-outline-symbol-population.v1",
-  "generatedAt": "2026-09-09T00:00:30.209Z",
+  "generatedAt": "2026-12-13T23:31:33.742Z",
   "mode": "READ_ONLY",
   "canonicalAuthority": false,
   "writesPerformed": false,
   "provider": {
     "executable": "ast-grep.cmd",
-    "executionMode": "NPX_PINNED_0.45.3",
+    "executionMode": "PATH_RESOLUTION",
     "version": "ast-grep 0.45.3",
     "outlineSupported": true,
     "upstreamContract": "ast-grep outline --items structure --view digest"
@@ -24,37 +24,227 @@
     "canonicalPromotion": "revision-qualified resolver plus independent readback"
   },
   "population": {
-    "rawOutputChecksum": "570271727a6591b54c2625c2abeba390adcbf5fa371258cf292bb922e1e8db68",
-    "rawOutputBytes": 2817067,
-    "fileCount": 526,
+    "rawOutputChecksum": "95b7341c225db06967ba4e0fa7285fad6a329cc9a97ccf115e4ba278d48e2c37",
+    "rawOutputBytes": 3496749,
+    "fileCount": 647,
     "fileLanguages": {
-      "Go": 9,
-      "Markdown": 4,
+      "Go": 28,
+      "JavaScript": 2,
+      "Markdown": 6,
       "Python": 1,
-      "TypeScript": 512
+      "TypeScript": 610
     },
-    "itemCount": 5705,
-    "memberCount": 3974,
-    "exportedItemCount": 4029,
+    "itemCount": 7009,
+    "memberCount": 5010,
+    "exportedItemCount": 4993,
     "itemTypes": {
-      "class": 40,
-      "constant": 1605,
+      "class": 51,
+      "constant": 1957,
       "enum": 2,
-      "function": 1945,
-      "interface": 501,
-      "method": 523,
-      "module": 287,
-      "struct": 780,
+      "function": 2396,
+      "interface": 591,
+      "method": 677,
+      "module": 340,
+      "struct": 955,
       "typeParameter": 1,
-      "variable": 21
+      "variable": 39
     },
     "memberTypes": {
-      "constructor": 19,
+      "constructor": 23,
       "enumMember": 9,
-      "field": 3704,
-      "method": 242
+      "field": 4726,
+      "method": 252
     },
     "sample": [
+      {
+        "name": "_RUNTIME_MODULE_SHA256",
+        "symbolType": "constant",
+        "signature": "_RUNTIME_MODULE_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 1850,
+            "end": 1930
+          },
+          "start": {
+            "line": 51,
+            "column": 0
+          },
+          "end": {
+            "line": 51,
+            "column": 80
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_LEGACY_MODULE_SHA256",
+        "symbolType": "constant",
+        "signature": "_LEGACY_MODULE_SHA256 = hashlib.sha256(Path(legacy.__file__).read_bytes()).hexdigest()",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 1932,
+            "end": 2018
+          },
+          "start": {
+            "line": 52,
+            "column": 0
+          },
+          "end": {
+            "line": 52,
+            "column": 86
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_PROCESS_STARTED_MONOTONIC_NS",
+        "symbolType": "constant",
+        "signature": "_PROCESS_STARTED_MONOTONIC_NS = str(time.monotonic_ns())",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 2020,
+            "end": 2076
+          },
+          "start": {
+            "line": 53,
+            "column": 0
+          },
+          "end": {
+            "line": 53,
+            "column": 56
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "CUSTOM_ATTRIBUTES_SCHEMA",
+        "symbolType": "constant",
+        "signature": "CUSTOM_ATTRIBUTES_SCHEMA = \"atlas.langextract-custom-attributes.v1\"",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 2078,
+            "end": 2145
+          },
+          "start": {
+            "line": 54,
+            "column": 0
+          },
+          "end": {
+            "line": 54,
+            "column": 67
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "MAX_CUSTOM_ATTRIBUTES",
+        "symbolType": "constant",
+        "signature": "MAX_CUSTOM_ATTRIBUTES = 32",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 2147,
+            "end": 2173
+          },
+          "start": {
+            "line": 55,
+            "column": 0
+          },
+          "end": {
+            "line": 55,
+            "column": 26
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "MAX_CUSTOM_ATTRIBUTE_KEY_CHARS",
+        "symbolType": "constant",
+        "signature": "MAX_CUSTOM_ATTRIBUTE_KEY_CHARS = 80",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 2175,
+            "end": 2210
+          },
+          "start": {
+            "line": 56,
+            "column": 0
+          },
+          "end": {
+            "line": 56,
+            "column": 35
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "MAX_CUSTOM_ATTRIBUTE_VALUE_CHARS",
+        "symbolType": "constant",
+        "signature": "MAX_CUSTOM_ATTRIBUTE_VALUE_CHARS = 2048",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 2212,
+            "end": 2251
+          },
+          "start": {
+            "line": 57,
+            "column": 0
+          },
+          "end": {
+            "line": 57,
+            "column": 39
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "MAX_CUSTOM_ATTRIBUTES_BYTES",
+        "symbolType": "constant",
+        "signature": "MAX_CUSTOM_ATTRIBUTES_BYTES = 8192",
+        "astKind": "assignment",
+        "range": {
+          "byteOffset": {
+            "start": 2253,
+            "end": 2287
+          },
+          "start": {
+            "line": 58,
+            "column": 0
+          },
+          "end": {
+            "line": 58,
+            "column": 34
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_validate_custom_attributes",
+        "symbolType": "function",
+        "signature": "def _validate_custom_attributes(value: Any) -> dict[str, str | int | float | bool | None]:",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 2293,
+            "end": 3401
+          },
+          "start": {
+            "line": 61,
+            "column": 0
+          },
+          "end": {
+            "line": 77,
+            "column": 16
+          }
+        },
+        "isExported": true
+      },
       {
         "name": "AstEvidenceChunkV2",
         "symbolType": "class",
@@ -62,16 +252,37 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 1412,
-            "end": 2079
+            "start": 3407,
+            "end": 4189
           },
           "start": {
-            "line": 43,
+            "line": 80,
             "column": 0
           },
           "end": {
-            "line": 61,
+            "line": 100,
             "column": 52
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "AstParserObservationV1",
+        "symbolType": "class",
+        "signature": "class AstParserObservationV1(BaseModel):",
+        "astKind": "class_definition",
+        "range": {
+          "byteOffset": {
+            "start": 4195,
+            "end": 4526
+          },
+          "start": {
+            "line": 103,
+            "column": 0
+          },
+          "end": {
+            "line": 109,
+            "column": 41
           }
         },
         "isExported": true
@@ -83,16 +294,37 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 2085,
-            "end": 2602
+            "start": 4532,
+            "end": 5902
           },
           "start": {
-            "line": 64,
+            "line": 112,
             "column": 0
           },
           "end": {
-            "line": 75,
-            "column": 70
+            "line": 134,
+            "column": 63
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "validate_ast_evidence_byte_spans",
+        "symbolType": "function",
+        "signature": "def validate_ast_evidence_byte_spans(chunks: list[AstEvidenceChunkV2], source_bytes: bytes) -> list[dict[str, Any]]:",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 5908,
+            "end": 6889
+          },
+          "start": {
+            "line": 137,
+            "column": 0
+          },
+          "end": {
+            "line": 157,
+            "column": 17
           }
         },
         "isExported": true
@@ -104,15 +336,15 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 2608,
-            "end": 3060
+            "start": 6895,
+            "end": 7347
           },
           "start": {
-            "line": 78,
+            "line": 160,
             "column": 0
           },
           "end": {
-            "line": 85,
+            "line": 167,
             "column": 56
           }
         },
@@ -125,16 +357,121 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 3066,
-            "end": 3418
+            "start": 7353,
+            "end": 7751
           },
           "start": {
-            "line": 88,
+            "line": 170,
             "column": 0
           },
           "end": {
-            "line": 98,
+            "line": 181,
             "column": 44
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "OaklibCandidateRequestV1",
+        "symbolType": "class",
+        "signature": "class OaklibCandidateRequestV1(BaseModel):",
+        "astKind": "class_definition",
+        "range": {
+          "byteOffset": {
+            "start": 7757,
+            "end": 7912
+          },
+          "start": {
+            "line": 184,
+            "column": 0
+          },
+          "end": {
+            "line": 187,
+            "column": 38
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "OaklibCandidateResponseV1",
+        "symbolType": "class",
+        "signature": "class OaklibCandidateResponseV1(BaseModel):",
+        "astKind": "class_definition",
+        "range": {
+          "byteOffset": {
+            "start": 7918,
+            "end": 8484
+          },
+          "start": {
+            "line": 190,
+            "column": 0
+          },
+          "end": {
+            "line": 199,
+            "column": 45
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "OaklibLabelSearchRequestV1",
+        "symbolType": "class",
+        "signature": "class OaklibLabelSearchRequestV1(BaseModel):",
+        "astKind": "class_definition",
+        "range": {
+          "byteOffset": {
+            "start": 8490,
+            "end": 8952
+          },
+          "start": {
+            "line": 202,
+            "column": 0
+          },
+          "end": {
+            "line": 211,
+            "column": 64
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "OaklibLabelSearchResponseV1",
+        "symbolType": "class",
+        "signature": "class OaklibLabelSearchResponseV1(BaseModel):",
+        "astKind": "class_definition",
+        "range": {
+          "byteOffset": {
+            "start": 8958,
+            "end": 9755
+          },
+          "start": {
+            "line": 214,
+            "column": 0
+          },
+          "end": {
+            "line": 227,
+            "column": 45
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "lifespan",
+        "symbolType": "function",
+        "signature": "async def lifespan(_app):",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 9783,
+            "end": 10063
+          },
+          "start": {
+            "line": 231,
+            "column": 0
+          },
+          "end": {
+            "line": 237,
+            "column": 9
           }
         },
         "isExported": true
@@ -146,15 +483,15 @@
         "astKind": "assignment",
         "range": {
           "byteOffset": {
-            "start": 3424,
-            "end": 3604
+            "start": 10069,
+            "end": 10273
           },
           "start": {
-            "line": 101,
+            "line": 240,
             "column": 0
           },
           "end": {
-            "line": 105,
+            "line": 245,
             "column": 1
           }
         },
@@ -167,16 +504,100 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 3758,
-            "end": 4192
+            "start": 10427,
+            "end": 10861
           },
           "start": {
-            "line": 115,
+            "line": 255,
             "column": 0
           },
           "end": {
-            "line": 122,
+            "line": 262,
             "column": 19
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_configured_oaklib_resource",
+        "symbolType": "function",
+        "signature": "def _configured_oaklib_resource() -> tuple[Path, str]:",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 10867,
+            "end": 11336
+          },
+          "start": {
+            "line": 265,
+            "column": 0
+          },
+          "end": {
+            "line": 273,
+            "column": 29
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_load_oaklib_candidates",
+        "symbolType": "function",
+        "signature": "def _load_oaklib_candidates(",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 11342,
+            "end": 11866
+          },
+          "start": {
+            "line": 276,
+            "column": 0
+          },
+          "end": {
+            "line": 287,
+            "column": 15
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_search_oaklib_labels",
+        "symbolType": "function",
+        "signature": "def _search_oaklib_labels(",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 11872,
+            "end": 12514
+          },
+          "start": {
+            "line": 290,
+            "column": 0
+          },
+          "end": {
+            "line": 304,
+            "column": 5
+          }
+        },
+        "isExported": true
+      },
+      {
+        "name": "_search_reconciled_atlasdom_proposal",
+        "symbolType": "function",
+        "signature": "def _search_reconciled_atlasdom_proposal(",
+        "astKind": "function_definition",
+        "range": {
+          "byteOffset": {
+            "start": 12520,
+            "end": 16268
+          },
+          "start": {
+            "line": 307,
+            "column": 0
+          },
+          "end": {
+            "line": 395,
+            "column": 65
           }
         },
         "isExported": true
@@ -184,19 +605,19 @@
       {
         "name": "_native_grounded_extractions",
         "symbolType": "function",
-        "signature": "def _native_grounded_extractions(text: str, model_id: Optional[str] = None) -> list[dict[str, Any]]:",
+        "signature": "def _native_grounded_extractions(",
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 4198,
-            "end": 10757
+            "start": 16274,
+            "end": 28580
           },
           "start": {
-            "line": 125,
+            "line": 398,
             "column": 0
           },
           "end": {
-            "line": 246,
+            "line": 628,
             "column": 20
           }
         },
@@ -209,15 +630,15 @@
         "astKind": "assignment",
         "range": {
           "byteOffset": {
-            "start": 11827,
-            "end": 12915
+            "start": 29650,
+            "end": 30738
           },
           "start": {
-            "line": 263,
+            "line": 645,
             "column": 0
           },
           "end": {
-            "line": 275,
+            "line": 657,
             "column": 1
           }
         },
@@ -230,15 +651,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 12921,
-            "end": 13540
+            "start": 30744,
+            "end": 31541
           },
           "start": {
-            "line": 278,
+            "line": 660,
             "column": 0
           },
           "end": {
-            "line": 290,
+            "line": 676,
             "column": 126
           }
         },
@@ -251,15 +672,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 13545,
-            "end": 14724
+            "start": 31546,
+            "end": 33081
           },
           "start": {
-            "line": 293,
+            "line": 679,
             "column": 0
           },
           "end": {
-            "line": 320,
+            "line": 714,
             "column": 125
           }
         },
@@ -272,15 +693,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 14729,
-            "end": 23734
+            "start": 33086,
+            "end": 42311
           },
           "start": {
-            "line": 323,
+            "line": 717,
             "column": 0
           },
           "end": {
-            "line": 485,
+            "line": 884,
             "column": 20
           }
         },
@@ -293,15 +714,15 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 23740,
-            "end": 24331
+            "start": 42317,
+            "end": 42908
           },
           "start": {
-            "line": 488,
+            "line": 887,
             "column": 0
           },
           "end": {
-            "line": 498,
+            "line": 897,
             "column": 45
           }
         },
@@ -314,15 +735,15 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 24337,
-            "end": 25456
+            "start": 42914,
+            "end": 44570
           },
           "start": {
-            "line": 501,
+            "line": 900,
             "column": 0
           },
           "end": {
-            "line": 524,
+            "line": 934,
             "column": 45
           }
         },
@@ -335,15 +756,15 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 25462,
-            "end": 26198
+            "start": 44576,
+            "end": 45808
           },
           "start": {
-            "line": 527,
+            "line": 937,
             "column": 0
           },
           "end": {
-            "line": 541,
+            "line": 959,
             "column": 45
           }
         },
@@ -356,15 +777,15 @@
         "astKind": "class_definition",
         "range": {
           "byteOffset": {
-            "start": 26204,
-            "end": 27030
+            "start": 45814,
+            "end": 46640
           },
           "start": {
-            "line": 544,
+            "line": 962,
             "column": 0
           },
           "end": {
-            "line": 557,
+            "line": 975,
             "column": 45
           }
         },
@@ -377,15 +798,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 27036,
-            "end": 27598
+            "start": 46646,
+            "end": 47208
           },
           "start": {
-            "line": 560,
+            "line": 978,
             "column": 0
           },
           "end": {
-            "line": 570,
+            "line": 988,
             "column": 31
           }
         },
@@ -398,15 +819,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 27604,
-            "end": 28115
+            "start": 47214,
+            "end": 47725
           },
           "start": {
-            "line": 573,
+            "line": 991,
             "column": 0
           },
           "end": {
-            "line": 582,
+            "line": 1000,
             "column": 40
           }
         },
@@ -419,15 +840,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 28121,
-            "end": 28511
+            "start": 47731,
+            "end": 48121
           },
           "start": {
-            "line": 585,
+            "line": 1003,
             "column": 0
           },
           "end": {
-            "line": 592,
+            "line": 1010,
             "column": 5
           }
         },
@@ -440,15 +861,15 @@
         "astKind": "function_definition",
         "range": {
           "byteOffset": {
-            "start": 28517,
-            "end": 28959
+            "start": 48127,
+            "end": 48569
           },
           "start": {
-            "line": 595,
+            "line": 1013,
             "column": 0
           },
           "end": {
-            "line": 607,
+            "line": 1025,
             "column": 15
           }
         },
@@ -461,436 +882,16 @@
         "astKind": "assignment",
         "range": {
           "byteOffset": {
-            "start": 29546,
-            "end": 29694
+            "start": 49156,
+            "end": 49304
           },
           "start": {
-            "line": 618,
+            "line": 1036,
             "column": 0
           },
           "end": {
-            "line": 620,
+            "line": 1038,
             "column": 1
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_DECLARATOR_NODE_TYPES",
-        "symbolType": "constant",
-        "signature": "_DECLARATOR_NODE_TYPES = frozenset({\"variable_declarator\", \"lexical_declaration\", \"variable_declaration\"})",
-        "astKind": "assignment",
-        "range": {
-          "byteOffset": {
-            "start": 29696,
-            "end": 29802
-          },
-          "start": {
-            "line": 621,
-            "column": 0
-          },
-          "end": {
-            "line": 621,
-            "column": 106
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_declarator_kind_override",
-        "symbolType": "function",
-        "signature": "def _declarator_kind_override(node_type: str, span_text: str) -> str | None:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 29808,
-            "end": 30415
-          },
-          "start": {
-            "line": 624,
-            "column": 0
-          },
-          "end": {
-            "line": 635,
-            "column": 15
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_raw_chunk_file",
-        "symbolType": "function",
-        "signature": "def _raw_chunk_file(source: str, language: str, file_path: str) -> tuple[list[Any], bool]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 30421,
-            "end": 32747
-          },
-          "start": {
-            "line": 638,
-            "column": 0
-          },
-          "end": {
-            "line": 694,
-            "column": 51
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_raw_chunk_content_bytes",
-        "symbolType": "function",
-        "signature": "def _raw_chunk_content_bytes(raw: Any) -> bytes | None:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 32753,
-            "end": 33387
-          },
-          "start": {
-            "line": 697,
-            "column": 0
-          },
-          "end": {
-            "line": 709,
-            "column": 15
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_span_line_range",
-        "symbolType": "function",
-        "signature": "def _span_line_range(source_bytes: bytes, start: int, end: int) -> tuple[int, int]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 33393,
-            "end": 33639
-          },
-          "start": {
-            "line": 712,
-            "column": 0
-          },
-          "end": {
-            "line": 715,
-            "column": 53
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_span_matches_original",
-        "symbolType": "function",
-        "signature": "def _span_matches_original(",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 33645,
-            "end": 34653
-          },
-          "start": {
-            "line": 718,
-            "column": 0
-          },
-          "end": {
-            "line": 742,
-            "column": 15
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_lf_boundary_to_original_map",
-        "symbolType": "function",
-        "signature": "def _lf_boundary_to_original_map(source_bytes: bytes) -> list[int]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 34659,
-            "end": 35111
-          },
-          "start": {
-            "line": 745,
-            "column": 0
-          },
-          "end": {
-            "line": 756,
-            "column": 18
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_resolve_original_chunk_span",
-        "symbolType": "function",
-        "signature": "def _resolve_original_chunk_span(",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 35117,
-            "end": 37297
-          },
-          "start": {
-            "line": 759,
-            "column": 0
-          },
-          "end": {
-            "line": 816,
-            "column": 70
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_diagnostics_have_errors",
-        "symbolType": "function",
-        "signature": "def _diagnostics_have_errors(diagnostics: list[str]) -> bool:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 37303,
-            "end": 37457
-          },
-          "start": {
-            "line": 819,
-            "column": 0
-          },
-          "end": {
-            "line": 820,
-            "column": 91
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "_native_ast_evidence",
-        "symbolType": "function",
-        "signature": "def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 37463,
-            "end": 48991
-          },
-          "start": {
-            "line": 823,
-            "column": 0
-          },
-          "end": {
-            "line": 1048,
-            "column": 5
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "health",
-        "symbolType": "function",
-        "signature": "def health() -> dict[str, Any]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 49018,
-            "end": 49146
-          },
-          "start": {
-            "line": 1052,
-            "column": 0
-          },
-          "end": {
-            "line": 1055,
-            "column": 17
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "capabilities",
-        "symbolType": "function",
-        "signature": "def capabilities() -> dict[str, Any]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 49179,
-            "end": 49547
-          },
-          "start": {
-            "line": 1059,
-            "column": 0
-          },
-          "end": {
-            "line": 1068,
-            "column": 17
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "ast_chunk",
-        "symbolType": "function",
-        "signature": "def ast_chunk(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 49616,
-            "end": 49722
-          },
-          "start": {
-            "line": 1072,
-            "column": 0
-          },
-          "end": {
-            "line": 1073,
-            "column": 36
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "analyze",
-        "symbolType": "function",
-        "signature": "def analyze(req: legacy.AnalyzeRequest) -> legacy.AnalyzeResponse:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 49790,
-            "end": 49889
-          },
-          "start": {
-            "line": 1077,
-            "column": 0
-          },
-          "end": {
-            "line": 1078,
-            "column": 31
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "extract",
-        "symbolType": "function",
-        "signature": "def extract(req: legacy.AnalyzeRequest) -> legacy.ExtractResponse:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 49957,
-            "end": 50056
-          },
-          "start": {
-            "line": 1082,
-            "column": 0
-          },
-          "end": {
-            "line": 1083,
-            "column": 31
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "extract_documentation_facts",
-        "symbolType": "function",
-        "signature": "def extract_documentation_facts(req: DocumentationFactRequestV1) -> DocumentationFactResponseV1:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 50149,
-            "end": 53884
-          },
-          "start": {
-            "line": 1087,
-            "column": 0
-          },
-          "end": {
-            "line": 1158,
-            "column": 5
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "extract_file",
-        "symbolType": "function",
-        "signature": "def extract_file() -> dict[str, Any]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 53918,
-            "end": 53989
-          },
-          "start": {
-            "line": 1162,
-            "column": 0
-          },
-          "end": {
-            "line": 1163,
-            "column": 32
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "extract_web",
-        "symbolType": "function",
-        "signature": "def extract_web(req: dict[str, Any]) -> dict[str, Any]:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 54022,
-            "end": 54113
-          },
-          "start": {
-            "line": 1167,
-            "column": 0
-          },
-          "end": {
-            "line": 1168,
-            "column": 34
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "web_evidence",
-        "symbolType": "function",
-        "signature": "def web_evidence(req: WebEvidenceRequestV1) -> WebEvidenceResponseV1:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 54185,
-            "end": 56269
-          },
-          "start": {
-            "line": 1172,
-            "column": 0
-          },
-          "end": {
-            "line": 1219,
-            "column": 92
-          }
-        },
-        "isExported": true
-      },
-      {
-        "name": "main",
-        "symbolType": "function",
-        "signature": "def main() -> None:",
-        "astKind": "function_definition",
-        "range": {
-          "byteOffset": {
-            "start": 56275,
-            "end": 56532
-          },
-          "start": {
-            "line": 1222,
-            "column": 0
-          },
-          "end": {
-            "line": 1227,
-            "column": 92
           }
         },
         "isExported": true

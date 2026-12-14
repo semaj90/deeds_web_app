@@ -17707,3 +17707,35 @@ Evidence: user decision in the current task; PostgreSQL `READ ONLY` mapping/sour
 **2026-11-01 ACE/server import-cycle census (read-only, no code changed).** Using `buildImportGraph` with `aliases` (`$lib/`) and `jsToTs` (`scripts/atlas/lib/import-graph.mjs`, commit `21ff3271021`; HEAD `4e4677f8f9b`): 11,837 files, 20,220 edges, 19 cyclic groups (sizes 47, 9, 7, 6, 5, 4, 3, 3, then 2s). The largest group has 47 files and 75 internal edges across `retrieval` (12), `analytics` (5), `ace`, `features/rag`, `features/cases`, `indexer`, `queue` (3 each). Heuristic split: 10 edges are type-only, 65 are value imports; the value-import subgraph still has one cyclic group of 32 files, so the cycle is largely a runtime one. Hubs inside it: `queue/rabbitmq-manager-fixed.ts` (6 in-edges), `retrieval/search-runtime.ts` and `retrieval/cross-encoder-reranker.ts` (4 each), `graph-ml-client.ts`, `web-research-crawler.ts` (3 each); SearchRuntime (the declared fusion owner) sits inside the cycle. DFS back-edges are candidates only, not a minimum feedback set (examples: `features/ai/ace/context-assembler.ts` -> `queue/rabbitmq-manager-fixed.ts`, `ace/merge-cluster-candidates.ts` -> `ace/context-assembler.ts`, `queue/queue-worker.ts` -> `queue/dispatch-inline.ts`). The two `context-assembler.ts` files are layered, not competing: `ace/context-assembler.ts` (15.9 KB, 26 importers) re-exports from `features/ai/ace/context-assembler.ts` (329.5 KB, 7 importers, holds `buildTopologicalKagCacheScopeV1`, `getAdaptiveTopK`, `runCHR97Search`); the 330 KB single file is itself a maintainability risk. No cycle-breaking refactor is approved; any change to live ACE/retrieval imports needs its own reviewed change with the runtime cycle (32 files) as the scope, not the lexical count.
 
 **2026-11-01 MCP tool-selection layering (AFC-TOOL-ROUTING-01; read-only finding plus committed ranking change).** (1) Ranking backend: `scripts/atlas/runtime-mcp-tool-selector.mjs` `selectToolsForQuery` (one caller, `api/acp/tools`, reads only `mcp_names`) now ranks through pgvector `atlas_tool_manifest_vectors_v1` first (384 real `embeddinggemma` rows; 219 flagged `payload.live_surface` = discovered on atlas-tools/TRACE, 165 static-only kept, never deleted), then Qdrant `tool_manifest`, then the registry list; registry hits are not merged into pgvector results (query-independent `pickup_score` outranked cosine). Drift check: `scripts/atlas/audit-tool-manifest-live-drift-v1.mjs` (read-only; 0 drift vs the regenerated `mcp-tool-surface-live-v1.json`). Regression: `scripts/atlas/runtime-mcp-tool-selector.test.mjs`. (2) Policy layer: `sveltekit-frontend/src/lib/server/ai/tool-selection.ts` `selectToolsForQuery` (callers: `gemma4-tool-controller.ts`, `mcp-tool-dispatch.ts`, `trace-mcp-server.ts`, `api/mcp/select-tools`) embeds the query, ranks only via Qdrant `codebase_chunks_768` filtered to `packet_kind = tool_manifest`, then applies `selectToolDescriptors` (recent-tool LRU, always-include set, budget, role). These are layers, not competing owners. If that Qdrant set is empty, `rankedNames` falls to the fixed `FALLBACK_TOOLS`, so ranking adds no query signal (CLAUDE.md says the set is empty; a filtered exact count timed out on 2026-11-01, so not independently confirmed). Proposed separate reviewed change: point `searchToolManifest` at the pgvector table (live_surface filter) behind the existing policy layer; it alters live Gemma tool-loop and TRACE selection, so it needs a before/after comparison and operator approval. Not done. A note previously appended to `parent-atlas-agentic-file-compiler/tasks.md` was overwritten by another session's rewrite of that file; this entry replaces it.
+
+### P11 proof-boundary correction on current workstation HEAD (2026-12-13)
+
+The supplied handoff described hardcoded `cacheStatus: HIT`, a fixed October
+receipt timestamp, production gates closed by fixture execution, and fallback
+from an unresolved source ref to the primary candidate. Those claims do not
+match the current `prove-p11-primeagent-ornith-rlm-e2e-v1.mts`: source lookup
+throws `UNRESOLVED_RLM_SOURCE_REF`, cache status is `BYPASS`, timestamp is
+runtime-generated, the receipt is `FIXTURE_ONLY` / `liveProductionProven:false`,
+`cacheMeasured:false`, and `gatesClosed:[]`. The runner still uses a fixture LUT
+and mock RLM search/graph tools and does not issue model inference, so P11 live
+execution remains open.
+
+Source-only correction: removed the stale hardcoded `ornith-1.5-9b` model
+fallback. `/v1/models` discovery now records a missing or unreachable model as
+`null` plus an explicit probe mode, and the fixture labels its downstream
+model revision `UNRESOLVED_MODEL_ID`. This avoids inventing live model identity;
+it does not change the active server model or make an inference request.
+Added `scripts/atlas/prove-p11-primeagent-ornith-rlm-e2e-v1.test.mjs` to pin the
+fixture-only proof boundary and exact-source rejection.
+
+Verification: the new P11 source contract suite passed **2/2**. The requested
+Titans/MIRAS, DSPy recommender, and async RAG suites passed **11/11** with one
+Starlette deprecation warning. The read-only phase crosswalk reported 16
+canonical phase rows, 20 explicit task links, and a stale workboard snapshot
+from 2026-10-15 with 1,075 tasks; it is navigation evidence only. The logged
+frontend check completed with two errors in the unrelated
+`recommendations/unsupervised-evidence-brief-v1.ts` file and seven CSS warnings;
+no changed receipt file was reported. P11, P19, P20, production replay, and the
+P12 revision-write deferral remain open. No model inference, live MCP/RLM call,
+database/cache write, revision-field write, GPU work, or service lifecycle
+action was performed.

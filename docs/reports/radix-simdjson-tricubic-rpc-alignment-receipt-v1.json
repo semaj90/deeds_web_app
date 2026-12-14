@@ -1,6 +1,6 @@
 {
   "schema": "atlas.radix-simdjson-tricubic-rpc-alignment-receipt.v1",
-  "generatedAt": "2026-11-22T17:14:36.537298+00:00",
+  "generatedAt": "2026-12-14T05:54:42.329598+00:00",
   "canonicalAuthority": false,
   "writesPerformed": false,
   "radixSort64BitProof": {
@@ -11,12 +11,12 @@
     "matchesReferenceSortExact": true,
     "cppNativeBackendUsed": "cpp_pybind11_native",
     "cppNativeAvailable": true,
-    "cppNativeElapsedMs": 0.0235,
-    "numpyLsdElapsedMs": 0.8955,
-    "torchCudaElapsedMs": 33.9535,
+    "cppNativeElapsedMs": 0.0148,
+    "numpyLsdElapsedMs": 0.7607,
+    "torchCudaElapsedMs": 0.1592,
     "cppVsNumpyExactMatch": true,
     "cudaVsCppExactMatch": true,
-    "speedupCppOverNumpy": 38.11,
+    "speedupCppOverNumpy": 51.4,
     "top3AscendingRadixKeysHex": [
       "0x0100037200000023",
       "0x010005090000008c",
@@ -120,5 +120,5 @@
     },
     "v2ReceiptChecksum": "sha256:6bc87dbbd900297d5d66f1fe592df70a1e36f8e618ddf5c443ae4128811550da"
   },
-  "receiptChecksum": "sha256:b60950eb8c2f479ca2685914d0779ce80dbd35007627c3708ae69ba39fa5aade"
+  "receiptChecksum": "sha256:64ecc379ee807c7bbb2b7cdae517474969c50449c3f59c758f52be2ffac70a92"
 }

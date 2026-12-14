@@ -195,6 +195,22 @@ export function buildFeatureLabelGroundedContextV1(input: FeatureLabelGroundedCo
 		const source = sourceByRef.get(label.evidence.ref);
 		if (!source || !allowedRefs.has(label.evidence.ref)) throw new Error(`FEATURE_LABEL_EVIDENCE_NOT_ADMITTED:${label.evidence.ref}`);
 		if (label.evidence.sourceContentSha256.toLowerCase() !== source.sourceRevision.toLowerCase().replace(/^sha256:/, '')) throw new Error(`FEATURE_LABEL_SOURCE_REVISION_MISMATCH:${label.evidence.ref}`);
+		const [candidate] = ordinalMap.candidates.filter((item) => item.packetKey === source.packetKey
+			&& item.sourceRef === source.sourceRef && item.sourceRevision === source.sourceRevision
+			&& item.workspaceRevision === source.workspaceRevision);
+		if (!candidate) throw new Error(`FEATURE_LABEL_CANDIDATE_BINDING_MISSING:${label.evidence.ref}`);
+		if (label.featureName === 'AST_FUNCTION_DEFINED' && candidate.symbolVersionId !== label.canonicalId) {
+			throw new Error(`FUNCTION_FEATURE_REQUIRES_MATCHING_SYMBOL_VERSION:${label.canonicalId}`);
+		}
+		const candidateIdentityRefs = new Set([
+			candidate.canonicalId,
+			candidate.packetKey,
+			candidate.treeNodeId,
+			candidate.symbolVersionId,
+		].filter((value): value is string => value !== null));
+		if (!candidateIdentityRefs.has(label.canonicalId)) {
+			throw new Error(`FEATURE_LABEL_CANONICAL_ID_NOT_BOUND_TO_CANDIDATE:${label.canonicalId}`);
+		}
 		const list = labelsByEvidence.get(label.evidence.ref) ?? [];
 		list.push({ featureId: label.featureId, featureName: label.featureName, value: label.value, evidenceRef: label.evidence.ref });
 		labelsByEvidence.set(label.evidence.ref, list);

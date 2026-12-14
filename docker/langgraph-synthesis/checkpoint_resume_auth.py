@@ -111,3 +111,18 @@ def validate_resume_authorization(
         checkpoint_id=persisted_checkpoint.checkpoint_id,
         skip_completed_nodes=list(persisted_checkpoint.completed_node_ids),
     )
+
+
+async def resolve_persisted_checkpoint_binding(
+    *,
+    checkpointer: object | None,
+    thread_id: str | None,
+    fallback_binding: WorkflowCheckpointResumeBindingV1 | None,
+) -> WorkflowCheckpointResumeBindingV1 | None:
+    """Prefer server-persisted checkpoint metadata over client-supplied bindings."""
+    if checkpointer is not None and thread_id:
+        ckpt_tuple = await checkpointer.aget_tuple({"configurable": {"thread_id": thread_id}})
+        metadata = getattr(ckpt_tuple, "metadata", None) if ckpt_tuple is not None else None
+        if isinstance(metadata, dict) and metadata.get("atlas_resume_binding") is not None:
+            return WorkflowCheckpointResumeBindingV1.model_validate(metadata["atlas_resume_binding"])
+    return fallback_binding

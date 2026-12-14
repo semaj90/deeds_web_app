@@ -95,6 +95,45 @@ class SvelteMixedGrammarDispatchTests(unittest.TestCase):
         self.assertEqual(sidecar._code_features_ast_grep("<p>{#if a}x{/if}</p>", "svelte"), [])
         self.assertEqual(sidecar._code_features_ast_grep("<script>\nfunction q() {}\n", "svelte"), [])
 
+    def test_svelte_rune_calls_have_exact_component_byte_spans(self):
+        src = ('<h1>caf\u00e9 \U0001f680</h1>\n<script lang="ts">\n'
+               'let label = $derived(data.label);\n'
+               'let state = $state({ count: 0 });\n'
+               'const example = "$effect(() => {})"; // $props()\n'
+               '$effect(() => console.log(label));\n</script>')
+        features = [f for f in sidecar._code_features_ast_grep(src, "svelte")
+                    if f.kind == "ast_svelte_rune_call"]
+        raw = src.encode("utf-8")
+        self.assertEqual([f.name for f in features], ["$derived", "$state", "$effect"])
+        for feature in features:
+            self.assertEqual(raw[feature.byteStart:feature.byteEnd].decode("utf-8"), feature.rawText)
+            self.assertIn(feature.name, feature.rawText)
+        derived = features[0]
+        self.assertEqual(derived.byteStart, raw.index(b"$derived"))
+        self.assertEqual(derived.lineNumber, 3)
+
+    def test_rune_observations_are_syntax_only_and_allowlisted(self):
+        src = ('<script>\nlet value = $state(1);\n'
+               'let arbitrary = $unknown(2);\n</script>')
+        features = [f for f in sidecar._code_features_ast_grep(src, "svelte")
+                    if f.kind == "ast_svelte_rune_call"]
+        self.assertEqual([f.name for f in features], ["$state"])
+        self.assertTrue(all("syntax observation only" in f.description for f in features))
+
+    def test_generic_rune_calls_keep_the_type_arguments_and_exact_span(self):
+        src = ('<script lang="ts">\n'
+               'let selected = $state<string | null>(null);\n'
+               'let rows = $state<Array<{ id: string }>>([]);\n'
+               '</script>')
+        features = [f for f in sidecar._code_features_ast_grep(src, "svelte")
+                    if f.kind == "ast_svelte_rune_call"]
+        raw = src.encode("utf-8")
+        self.assertEqual([f.name for f in features], ["$state", "$state"])
+        self.assertEqual(features[0].rawText, "$state<string | null>(null)")
+        self.assertEqual(features[1].rawText, "$state<Array<{ id: string }>>([])")
+        for feature in features:
+            self.assertEqual(raw[feature.byteStart:feature.byteEnd].decode("utf-8"), feature.rawText)
+
 
 class SvelteScriptSpanTests(unittest.TestCase):
     def _readback(self, src):

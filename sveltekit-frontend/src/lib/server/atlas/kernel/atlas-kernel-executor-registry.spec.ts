@@ -80,4 +80,67 @@ describe('Section 8: Host Executor Registry Behind Skills (8.1–8.6)', () => {
     expect(receipt.canonicalAuthority).toBe(false);
     expect(receipt.fallbackReason).toBe('GPU_PRESSURE_OR_COLD_RESIDENCY');
   });
+
+  it('registers embedding, clustering, supervised_ml, and dataframe families without silent representation substitution', () => {
+    expect(KERNEL_EXECUTOR_REGISTRY_V1.embedding.allowSilentSubstitution).toBe(false);
+    expect(KERNEL_EXECUTOR_REGISTRY_V1.clustering.requiresSparseGraphAboveVectors).toBe(50_000);
+    expect(KERNEL_EXECUTOR_REGISTRY_V1.supervisedMl.requiresLabeledTargets).toBe(true);
+    expect(KERNEL_EXECUTOR_REGISTRY_V1.dataframe.recordActualEngine).toBe(true);
+
+    expect(() =>
+      selectKernelExecutor({
+        family: 'embedding',
+        vramPressure: 0.9,
+        residencyTier: 'HOT',
+        gpuAvailable: true,
+        admittedExecutors: ['eg2_trt_rtx', 'eg2_cpu_onnx'],
+        parityVerifiedChallengers: ['eg2_trt_rtx'],
+        requestedRepresentationId: 'semantic_768_eg2_trt_rtx_v1',
+      }),
+    ).toThrow(/REPRESENTATION_MISMATCH_NO_SILENT_SUBSTITUTION/);
+
+    expect(
+      selectKernelExecutor({
+        family: 'rerank_math',
+        vramPressure: 0.2,
+        residencyTier: 'HOT',
+        gpuAvailable: true,
+        admittedExecutors: ['libtorch_cuda', 'pytorch_cpu'],
+        parityVerifiedChallengers: ['libtorch_cuda'],
+      }).executor,
+    ).toBe('libtorch_cuda');
+
+    expect(
+      selectKernelExecutor({
+        family: 'clustering',
+        vramPressure: 0.2,
+        residencyTier: 'HOT',
+        gpuAvailable: true,
+        admittedExecutors: ['cuml_spectral', 'sklearn_spectral'],
+        parityVerifiedChallengers: ['cuml_spectral'],
+      }).executor,
+    ).toBe('cuml_spectral');
+
+    expect(
+      selectKernelExecutor({
+        family: 'supervised_ml',
+        vramPressure: 0.2,
+        residencyTier: 'HOT',
+        gpuAvailable: true,
+        admittedExecutors: ['cuml_random_forest', 'sklearn_random_forest'],
+        parityVerifiedChallengers: [],
+      }).executor,
+    ).toBe('sklearn_random_forest');
+
+    expect(
+      selectKernelExecutor({
+        family: 'dataframe',
+        vramPressure: 0.2,
+        residencyTier: 'HOT',
+        gpuAvailable: true,
+        admittedExecutors: ['polars_gpu_cudf', 'polars_cpu'],
+        parityVerifiedChallengers: ['polars_gpu_cudf'],
+      }).executor,
+    ).toBe('polars_gpu_cudf');
+  });
 });

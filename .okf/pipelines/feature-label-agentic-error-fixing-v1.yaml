@@ -147,6 +147,55 @@ feature_label_and_task_proposals:
     scores_are_calibrated_probabilities: false
     promotion_requires_reviewed_repair_outcomes: true
 
+symbol_and_lexical_alignment:
+  symbol_identity_owner:
+    registry_tables:
+      - atlas_symbol_registry
+      - atlas_symbol_versions
+    policy: consume_existing_revision_qualified_symbol_versions_only
+    this_pipeline_may_create_or_promote_symbols: false
+    require:
+      - symbol_version_id
+      - source_ref
+      - source_revision
+      - workspace_revision
+      - source_content_sha256
+      - exact_utf8_byte_span
+      - producer_and_parser_revision
+  structural_evidence:
+    producers:
+      - tree_sitter_cst
+      - ast_grep_ast
+      - compiler_or_lsp
+    rule: >-
+      Keep parser observations distinct. Join a symbol to an n-gram only when its
+      exact byte span, source revision, and content digest match the candidate chunk.
+      Caller-supplied IDs require registry readback before they can be called canonical.
+  lexical_evidence:
+    owner: python/atlas_graph_runtime/eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py
+    token_units: utf8_word_ngrams_with_exact_byte_spans
+    feature_label_binding: require_existing_feature_id_label_and_revision
+    native_token_ids: never_infer_from_word_or_byte_ngrams
+    morphology: >-
+      Do not classify nouns from an -ly suffix. If noun/POS evidence is used, preserve
+      the NLP model and producer revision and keep its score auxiliary until evaluated.
+  reranker_features:
+    output: masked_auxiliary_symbol_feature_block
+    inputs:
+      - byte_ngram_score
+      - ast_symbol_query_overlap
+      - cst_symbol_availability
+      - lsp_exact_symbol_hit
+    missing_signal: explicit_null_and_zero_availability_bit
+    scorer_abi: preserve_existing_13d
+    ranking_authority: advisory_until_reviewed_relevance_evaluation
+  okf_and_agent_boundary:
+    okf_yaml_role: validated_pipeline_policy_not_identity_or_execution_authority
+    langchain_or_deep_agents_role: bounded_retrieval_and_proposal_orchestration_only
+    agent_tools: existing_authorized_read_only_mcp_and_verification_tools
+    raw_hits_to_model: false
+    direct_writes_to_postgres_qdrant_ontology_or_task_board: false
+
 worktree_repair_boundary:
   worktree_per_candidate: true
   must_record_preimage_sha256: true

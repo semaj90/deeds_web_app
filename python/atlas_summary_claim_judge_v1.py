@@ -18,7 +18,12 @@ from atlas_summary_claim_validation_v1 import SemanticSlot, claim_checksum_v1
 
 PROMPT_REVISION = "summary-claim-judge-prompt:val-07-v1"
 VERDICTS = ("SUPPORTED", "SUPPORTED_PARAPHRASE", "SUPPORTED_WITH_OMISSION", "PARTIALLY_SUPPORTED", "UNSUPPORTED_CLAIM", "CONTRADICTED", "INSUFFICIENT_EVIDENCE", "UNKNOWN")
-_ORNITH = re.compile(r"^ornith-1[._-]?5", re.I)
+APPROVED_JUDGE_MODEL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("ornith-1.5", re.compile(r"^ornith-1[._-]?5", re.I)),
+    ("gemma-4", re.compile(r"^gemma-?4", re.I)),
+    ("qwen-4", re.compile(r"^qwen-?4", re.I)),
+)
+_ORNITH = APPROVED_JUDGE_MODEL_PATTERNS[0][1]
 SYSTEM_PROMPT = (
     "You check ONE claim against ONE documentation chunk. Use only the chunk text given; do not use outside knowledge. Choose exactly one verdict: "
     + ", ".join(VERDICTS) + ". SUPPORTED = the chunk states it; SUPPORTED_PARAPHRASE = same meaning in different words; SUPPORTED_WITH_OMISSION = supported but leaves out "
@@ -117,7 +122,11 @@ def parse_output(raw: str) -> Optional[dict[str, Any]]:
     return {"verdict": obj["verdict"], "unsupportedFragment": fragment if isinstance(fragment, str) and fragment.strip() and fragment.strip().lower() != "null" else None}
 
 
-def resolve_model(llama_url: str, fetch: Callable[[str], Any] | None = None) -> dict[str, str]:
+def resolve_model(
+    llama_url: str,
+    fetch: Callable[[str], Any] | None = None,
+    approved_families: tuple[str, ...] = ("ornith-1.5",),
+) -> dict[str, str]:
     """Gate: the resolved model must be Ornith 1.5 and listed by the server; returns id + explicit revision (never latest/unknown)."""
     get = fetch or (lambda path: json.load(urllib.request.urlopen(f"{llama_url}{path}", timeout=10)))
     props, models = get("/props"), get("/v1/models")
@@ -127,9 +136,16 @@ def resolve_model(llama_url: str, fetch: Callable[[str], Any] | None = None) -> 
     model_path = props.get("model_path")
     data = models.get("data")
     model_ids = {item.get("id") for item in data if isinstance(item, dict)} if isinstance(data, list) else set()
+    family = next(
+        (
+            name
+            for name, pat in APPROVED_JUDGE_MODEL_PATTERNS
+            if name in approved_families and isinstance(alias, str) and pat.match(alias)
+        ),
+        None,
+    )
     if (
-        not isinstance(alias, str)
-        or not _ORNITH.match(alias)
+        family is None
         or alias not in model_ids
         or not isinstance(model_path, str)
         or not model_path.strip()
@@ -139,12 +155,7 @@ def resolve_model(llama_url: str, fetch: Callable[[str], Any] | None = None) -> 
     filename = ntpath.basename(model_path.strip().replace("/", "\\"))
     if not filename or not filename.lower().endswith(".gguf"):
         raise RuntimeError(f"JUDGE_MODEL_NOT_APPROVED:{alias}")
-    return {"id": alias, "revision": f"{alias}:{filename}"}
-    # unreachable:
-    if False:
-        raise RuntimeError(f"JUDGE_MODEL_NOT_APPROVED:{alias}")
-    path = str(props.get("model_path", "")).replace("\\", "/").rsplit("/", 1)[-1] or "unresolved-path"
-    return {"id": alias, "revision": f"{alias}:{path}"}
+    return {"id": alias, "revision": f"{alias}:{filename}", "family": family}
 
 
 def http_transport(llama_url: str, model: str, timeout: int = 120, on_response: Callable[[dict[str, Any]], None] | None = None) -> Transport:

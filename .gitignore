@@ -474,6 +474,7 @@ src/proto/**
 !/services/go-embedding-service/
 !/services/embedding-onnx-webgpu/
 !/services/atlas-gpu-8098/
+!/services/topology-gpu/
 !/services/go-health-aggregator/
 /services/go-health-aggregator/*
 !/services/go-health-aggregator/go.mod
@@ -716,6 +717,7 @@ docs/.okf/pinned/admission-envelopes-v1.json
 !python/requirements-atlas-unified-projection.txt
 !python/requirements-atlas-grounded-nlp.txt
 !python/requirements-oak-agent.txt
+!services/topology-gpu/requirements.txt
 !docker/docling-vlm/requirements.txt
 !docker/image-synthesis/requirements.txt
 !sveltekit-frontend/src/routes/.well-known/llms.txt/+server.ts

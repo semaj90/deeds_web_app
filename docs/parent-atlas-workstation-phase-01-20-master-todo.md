@@ -16,18 +16,23 @@ Authority: canonical phase owners and OpenSpec `tasks.md`; this file is a naviga
 
 | Phase | Status | Required next step |
 |---|---|---|
-| P1 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P2 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P3 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P4 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P5 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P6 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P7 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P8 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P9 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
-| P10 | NOT_VERIFIED | Find the phase-specific owner, acceptance contract, and current proof receipt. |
+Definitions below come from the "Parent Atlas phase/lane execution index — 2026-09-08" table in the root `parent-atlas-workstation-todo.md` (about line 4473, with a P0 row). The Lane and Index status columns are quoted from it. Index status is that table's own wording and is `NOT_VERIFIED` here until the phase's acceptance evidence is re-checked.
 
-Do not copy the historical 1–24 summary statuses into these rows. The missing ordinal crosswalk is itself an open governance gate.
+| Phase | Lane (execution index) | Index status | Promotion gate (from index) |
+|---|---|---|---|
+| P0 | Source and identity | Partial | Current workspace/source revision and exact source-byte readback; 235 Graphify content mismatches and 7 unavailable files unresolved |
+| P1 | Structural observation (8095, Tree-sitter, AST-grep, LSP) | Partial | Cross-runtime span/edge parity receipt, revision-qualified observations |
+| P2 | Lexical retrieval (Postgres FTS, Go `:8100`) | Source wired; apply gated | `LexicalInputProofV1`; live `score_type=PG_TS_RANK_CD` |
+| P3 | Dense retrieval (`semantic_768`, Qdrant, cuVS/TurboVec) | Fixture parity proven; live joins partial | Same candidate population, revision, dimension, metric, identity |
+| P4 | Domain/NLP concepts | Read-only/proposal | Current source lineage, concept admission, linked-tuple cohort |
+| P5 | Graph and n-ary KAG | Reader/proposal fixtures proven | Current Graphify binding, admitted n-ary facts, bounded traversal receipt |
+| P6 | Feature matrix | Contract/fixture | `CandidateFeatureMatrixV1`, no fabricated zeros, full lineage |
+| P7 | Fusion and policy | Wired in parts | One vote per logical lane, revision-qualified cache, replay/readback |
+| P8 | Learned challenger (XGBoost, PyTorch, AtlasGemmaRank; Titans/MIRAS research lane `TITANS-LAB-01`) | Evaluation, not promotion | Query-qualified labels, held-out ranking metrics, beat equally budgeted static retrieval |
+| P9 | Deployment backends | Separate executor experiments | BF16 reference parity before INT8/Q4/WebGPU |
+| P10 | Durable execution (RabbitMQ, receipts) | Queue ownership defined | Consumer ack, durable receipt, independent readback, retry policy |
+
+Namespace warning: the older CLAUDE.md "P0–P7 roadmap" and the historical 1–24 summary use different phase meanings. Do not copy those statuses into these rows; no mapping between the three numberings is proven.
 
 ## Canonical workstation phases P11–P20
 
@@ -78,7 +83,7 @@ Run from the repository root:
 node scripts/atlas/build-parent-atlas-phase-task-crosswalk-v1.mjs --summary
 ```
 
-The current read-only crosswalk has 16 canonical index rows. Its generated summary currently reports 20 explicit task links across P11–P21, including the P11 route-owner gate and one P18 reranker-training gate; verify the generator output before scheduling. P23 and grouped P27–P30 lack explicit owner slugs; legacy P1–P10 remain a separate, unmapped namespace. No phase is closed by the existence of a link.
+The 2026-10-15 crosswalk snapshot had 20 explicit task links. A fresh read-only run on 2026-12-13 reports 16 canonical index rows and 21 explicit task links across P11–P21, including six P11 links and one P18 link. The generator still reads a 1,075-task workboard snapshot generated 2026-10-15; do not confuse it with the newer 14,319-task implementation program generated 2026-12-12. P23 and grouped P27–P30 lack explicit owner slugs; legacy P1–P10 remain a separate, unmapped namespace. No phase is closed by the existence of a link.
 
 ## Remaining Execution Sequence to Finish Master To-Do
 
@@ -112,9 +117,16 @@ The current read-only crosswalk has 16 canonical index rows. Its generated summa
    - [x] **P11 (`PRIMEAGENT-ORNITH-HANDOFF-01`, `ACE-PIPELINE-VERTICAL-READBACK-01` & `RLM-E2E-01`)**: Wire `agent-execution-spine-v1.ts` and `rlm-runtime.ts` to consume an admitted `ContextManifestV2` checksum (`sha256:18c6958ac637133a49ec5045aea2558bf4b0b0b7418cb81dd76f78fbf7e73d73`) and execute a bounded read-only tool/synthesis replay (`docs/reports/p11-primeagent-ornith-rlm-e2e-receipt-v1.json`).
 4. **Track 4 — Post-P20 Deferred P12 Source/Revision Backfill & Reviewed DDL Apply**:
    - [ ] After P20 and the GPU sidecar tournament close, execute the operator-reviewed P12 gates (`parent-atlas-chunk-index-whole-file-hash:313` and `:315`) and review/apply `drizzle/manual/proposed_20261015_atlas_hypergraph_edges_spec.sql`.
+
 5. **Track 5 — SvelteKit 2 Application & Visual Rendering Verification (`VER-01`, `VER-04`, Build Gates)**:
    - [x] Generate receipts for `VER-01-02` (courtroom `.glb` bone-weight invariant) and `VER-04-03`/`04` (`uno.config.ts` token/shortcut audit across live `.svelte` files) (`docs/reports/ver-01-ver02-webgpu-rendering-audit-receipt-v1.json`, `docs/reports/ver-04-unocss-design-token-receipt-v1.json`).
    - [ ] Execute `npm run check:logged` and `npm run build` in `sveltekit-frontend`, plus `npm run audit:contracts` and `npm run audit:drizzle`.
 
 This master list is not a claim that all repository files, phases, tests, integrations, or production gates have been reviewed or passed. Update the owning OpenSpec ledger only when its own acceptance evidence is present.
+
+### Status and receipt reconciliation (2026-12-13; read-only)
+
+- The P11–P20 table above records phase-level status. The checked items in the historical diagnostic sequence above record narrower test/receipt scopes; they do not close a phase. The referenced receipt files were present, but the inspected P11/P13–P21 diagnostics were generated 2026-10-15 through 2026-10-27. They remain historical evidence, not current-workspace completion proof; several explicitly report `writesPerformed: false` and/or `canonicalAuthority: false`.
+- The reported `49` is the 2026-09-20 count of revision-qualified classification rows toward a 200-row classifier review floor, with a 30-per-class requirement. It is not 49 human golden-QRELS judgments. The golden-review owner ledger still reports zero human-graded judgments for its distinct 60-query / 2,433-candidate pool and no compatible corpus manifest; keep P18 open until that owner produces current review/evaluation evidence.
+- The existing unchecked `P11-TITANS-MIRAS-01` item is in `parent-atlas-kv-cache-adaptation-research/tasks.md`. It is now explicitly separated from Agentic RLM: Titans/MIRAS is an ephemeral scoring/prioritization challenger; RLM retrieves admitted PostgreSQL chunks and cites verified spans. No phase number, reranker ABI, or authority boundary changes.
 

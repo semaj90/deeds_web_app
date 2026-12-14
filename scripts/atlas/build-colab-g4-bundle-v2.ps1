@@ -66,7 +66,8 @@ $pythonFiles = @(
   'atlas_doc_manifest.py',
   'atlas_doc14_span_integrity_v1.py',
   'atlas_external_docs.py',
-  'atlas_external_doc_hypergraph.py'
+  'atlas_external_doc_hypergraph.py',
+  'train_latent_autoencoder.py'
 )
 $weightExtensions = @('.safetensors', '.gguf', '.onnx', '.pt', '.pth', '.bin', '.engine', '.plan', '.ckpt', '.pb', '.tflite')
 $excludedDirectories = @('.git', '.tmp', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', 'node_modules', '.venv', 'venv', 'target', 'build', 'dist')

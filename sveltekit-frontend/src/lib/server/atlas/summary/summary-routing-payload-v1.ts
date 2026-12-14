@@ -153,7 +153,7 @@ export function compileSummaryRoutingPayloadV1(input: SummaryRoutingCompileInput
       blockReasons: reasons,
       hintClass,
       quality: { clean: input.legacyQuality?.clean ?? null, quarantined: input.legacyQuality?.quarantined ?? null, detectorRevision: input.legacyQuality?.detectorRevision ?? null },
-      sourceAlignment: hintClass === 'LEGACY_HINT_LINEAGE_BOUND'
+      sourceAlignment: (state === 'CURRENT' || hintClass === 'LEGACY_HINT_LINEAGE_BOUND')
         ? { status: 'CURRENT_LINEAGE_EXACT' as const, sourceRevision: id.sourceRevision, workspaceRevision: id.workspaceRevision }
         : { status: 'UNKNOWN' as const, sourceRevision: null, workspaceRevision: null },
       generationAlignment: { status: 'UNKNOWN' as const, inputDigest: null, sourceRevision: null },

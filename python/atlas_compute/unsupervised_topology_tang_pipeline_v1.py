@@ -14,11 +14,12 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from .radix_sort_cpp_helper_v1 import radix_sort_som_candidates_cpp_or_fallback
 from .som import train_deterministic_som
 from .sparse_feature_svd_recommender_v1 import (
-    SNAPSHOT_SCHEMA,
     SparseFeatureSvdReceipt,
     recommend_sparse_features_tang_ls_v1,
+    validate_sparse_feature_snapshot,
 )
 
 MUTATION_PRIORITY = {
@@ -154,6 +155,19 @@ def radix_sort_key_value_pairs_v1(
     candidate_ordinals: Sequence[int],
 ) -> list[dict[str, int]]:
     """Sort candidate ordinals by 64-bit composite key [kmeans:16][som_bmu:16][ordinal:32]."""
+    pairs, _backend = _radix_sort_key_value_pairs_with_backend_v1(
+        kmeans_cluster_ids,
+        som_bmu_ids,
+        candidate_ordinals,
+    )
+    return pairs
+
+
+def _radix_sort_key_value_pairs_with_backend_v1(
+    kmeans_cluster_ids: Sequence[int],
+    som_bmu_ids: Sequence[int],
+    candidate_ordinals: Sequence[int],
+) -> tuple[list[dict[str, int]], str]:
     n = len(candidate_ordinals)
     if len(kmeans_cluster_ids) != n or len(som_bmu_ids) != n:
         raise ValueError("SOM_RADIX_ARRAY_LENGTH_MISMATCH")
@@ -171,16 +185,20 @@ def radix_sort_key_value_pairs_v1(
         key = (int(km) << 48) | (int(som_id) << 32) | int(ord_id)
         pairs.append((key, int(km), int(som_id), int(ord_id)))
 
-    pairs.sort(key=lambda t: t[0])
+    sorted_indices, backend = radix_sort_som_candidates_cpp_or_fallback(
+        [entry[1] for entry in pairs],
+        [entry[2] for entry in pairs],
+        [entry[3] for entry in pairs],
+    )
     return [
         {
-            "compositeKeyHex": f"0x{key:016x}",
-            "kmeansClusterId": km,
-            "somBmuId": som_id,
-            "candidateOrdinal": ord_id,
+            "compositeKeyHex": f"0x{pairs[index][0]:016x}",
+            "kmeansClusterId": pairs[index][1],
+            "somBmuId": pairs[index][2],
+            "candidateOrdinal": pairs[index][3],
         }
-        for key, km, som_id, ord_id in pairs
-    ]
+        for index in sorted_indices
+    ], backend
 
 
 def run_som_4d_topology_pass_v1(
@@ -230,8 +248,8 @@ def run_som_4d_topology_pass_v1(
             }
         )
 
-    sorted_pairs = radix_sort_key_value_pairs_v1(
-        [int(x) for x in em_labels],
+    sorted_pairs, radix_sort_backend = _radix_sort_key_value_pairs_with_backend_v1(
+        [int(x) for x in clust["kmeans_labels"]],
         som_bmu_ids,
         list(range(n)),
     )
@@ -245,6 +263,7 @@ def run_som_4d_topology_pass_v1(
         "occupiedSomCells": len(set(som_bmu_ids)),
         "topology4d": topology_4d,
         "sortedKeyValuePairs": sorted_pairs,
+        "radixSortBackend": radix_sort_backend,
     }
 
 
@@ -252,9 +271,10 @@ def index_and_rank_openspec_program_v1(
     program_path: str | Path,
     *,
     target_context_ref: str | None = None,
+    feature_snapshot: Mapping[str, Any] | None = None,
     top_k: int = 10,
 ) -> dict[str, Any]:
-    """Index, rank, and sort OpenSpec work packages and run Ewin Tang LS SVD recommendations."""
+    """Rank work packages; run Tang SVD only on a supplied qualified feature snapshot."""
     raw = Path(program_path).read_bytes()
     program_sha = f"sha256:{hashlib.sha256(raw).hexdigest()}"
     doc = json.loads(raw.decode("utf-8"))
@@ -283,69 +303,39 @@ def index_and_rank_openspec_program_v1(
         )
     ranked_packages.sort(key=lambda item: item["sortKey"])
 
-    # Build bounded snapshot (<= 512 contexts/candidates, <= 20,000 observations) for Tang LS SVD
-    # Context = (programId:gateState), Candidate = owner (change), Polarity = 1.0 for READY else 0.35
-    observations: list[dict[str, Any]] = []
-    seen_pairs: set[tuple[str, str]] = set()
-    contexts_seen: list[str] = []
-    for wp in ranked_packages:
-        ctx = f"{wp['programId']}:{wp['gateState']}"
-        feat = wp["owner"][:120]
-        if (ctx, feat) in seen_pairs:
-            continue
-        if len(contexts_seen) >= 500 and ctx not in contexts_seen:
-            continue
-        if ctx not in contexts_seen:
-            contexts_seen.append(ctx)
-        seen_pairs.add((ctx, feat))
-        polarity = "OBSERVED_ASSOCIATION" if wp["gateState"] == "READY" else "EXPLICIT_NEGATIVE"
-        observations.append(
-            {
-                "contextRef": ctx,
-                "contextRevision": program_sha,
-                "candidateFeatureKey": feat,
-                "candidateSourceRef": f"openspec/changes/{feat}/tasks.md",
-                "candidateSourceRevision": program_sha,
-                "polarity": polarity,
-                "evidenceClaimIds": sorted([wp["id"][:120]]),
-                "evidenceSourceRef": str(program_path).replace("\\", "/"),
-                "evidenceSourceRevision": program_sha,
-                "evidenceSha256": program_sha.split(":", 1)[1],
-            }
+    tang_recommendations: dict[str, Any]
+    if feature_snapshot is None:
+        tang_recommendations = {
+            "status": "BLOCKED_NO_QUALIFIED_FEATURE_SNAPSHOT",
+            "reason": "OpenSpec readiness and mutation metadata are not verified feature labels.",
+            "admission": "PROPOSAL_ONLY",
+            "canonical_authority": False,
+            "writes_performed": False,
+            "recommendations": [],
+        }
+    else:
+        if not target_context_ref:
+            raise ValueError("TANG_TARGET_CONTEXT_REQUIRED")
+        observations, snapshot_digest = validate_sparse_feature_snapshot(feature_snapshot)
+        contexts = {row["contextRef"] for row in observations}
+        candidates = {row["candidateFeatureKey"] for row in observations}
+        tang_receipt: SparseFeatureSvdReceipt = recommend_sparse_features_tang_ls_v1(
+            feature_snapshot,
+            target_context_ref,
+            rank=min(8, max(1, len(contexts) - 1)),
+            row_samples=min(64, max(2, len(contexts))),
+            col_samples=min(64, max(2, len(candidates))),
+            top_k=top_k,
         )
-        if len(observations) >= 512:
-            break
-
-    observations.sort(key=lambda row: (row["contextRef"], row["candidateFeatureKey"]))
-    snapshot_body = {
-        "schema": SNAPSHOT_SCHEMA,
-        "sourceSnapshotRef": str(program_path).replace("\\", "/"),
-        "sourceSnapshotRevision": program_sha,
-        "candidateCatalogSnapshotSha256": program_sha.split(":", 1)[1],
-        "observations": observations,
-        "missingPairSemantics": "UNKNOWN_NOT_NEGATIVE",
-        "admission": "PROPOSAL_ONLY",
-        "canonicalAuthority": False,
-    }
-    serialized = json.dumps(snapshot_body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    snapshot_body["snapshotSha256"] = hashlib.sha256(serialized).hexdigest()
-
-    chosen_ctx = target_context_ref or (observations[0]["contextRef"] if observations else "")
-    tang_receipt: SparseFeatureSvdReceipt = recommend_sparse_features_tang_ls_v1(
-        snapshot_body,
-        chosen_ctx,
-        rank=min(8, max(1, len({o["contextRef"] for o in observations}) - 1)),
-        row_samples=min(64, max(2, len({o["contextRef"] for o in observations}))),
-        col_samples=min(64, max(2, len({o["candidateFeatureKey"] for o in observations}))),
-        top_k=top_k,
-    )
+        tang_recommendations = tang_receipt.to_dict()
     return {
         "schema": "atlas.openspec-program-ranked-tang-summary.v1",
         "programSha256": program_sha,
         "totalPackages": len(ranked_packages),
         "readyPackages": sum(1 for p in ranked_packages if p["gateState"] == "READY"),
         "topRankedPackages": [{k: v for k, v in p.items() if k != "sortKey"} for p in ranked_packages[:15]],
-        "tangRecommendations": tang_receipt.to_dict(),
+        "featureSnapshotSha256": snapshot_digest if feature_snapshot is not None else None,
+        "tangRecommendations": tang_recommendations,
         "canonical_authority": False,
         "writes_performed": False,
     }
@@ -376,7 +366,9 @@ def summarize_batch_task_completion_v1(
 
     # Build deterministic 6D numeric feature matrix per workPackage from observed completion & gate state
     rows_vec: list[list[float]] = []
-    qualities: list[float] = []
+    # Workboard completion ratios are operational metadata, not independently
+    # verified outcome quality. Keep the fourth manifold coordinate unknown.
+    qualities: list[float | None] = []
     batch_items: list[dict[str, Any]] = []
     for wp in packages:
         prog_id = str(wp.get("programId", "UNKNOWN"))
@@ -395,7 +387,7 @@ def summarize_batch_task_completion_v1(
         log_tasks = float(np.log1p(max(0, task_count)) / 4.0)
 
         rows_vec.append([comp_ratio, ready_flag, 1.0 - mut_norm, 1.0 - wave_norm, log_tasks, 1.0 - blocked_flag])
-        qualities.append(comp_ratio)
+        qualities.append(None)
         batch_items.append(
             {
                 "id": str(wp.get("id", "")),

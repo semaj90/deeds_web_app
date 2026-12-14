@@ -14,6 +14,7 @@
     "chunking",
     "indexing",
     "analysis_lanes",
+    "language_implementation_alignment",
     "dspy",
     "ace",
     "task_recommendations",
@@ -56,12 +57,40 @@
           "version": { "type": "string" },
           "version_policy": { "type": "string" },
           "admission_state": { "type": "string" },
+          "capture_method": { "type": "string", "enum": ["DIRECT_MARKDOWN_UTF8", "BEAUTIFULSOUP_HTTP_HTML_TO_MARKDOWN"] },
           "topics": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
         },
         "additionalProperties": false
       }
     },
-    "capture": { "type": "object", "required": ["discovery", "acquisition", "allowed_domains", "required_provenance", "parsing"] },
+    "capture": {
+      "type": "object",
+      "required": ["discovery", "acquisition", "allowed_domains", "external_links", "preserve_raw_bytes", "snapshot_storage", "required_provenance", "parsing"],
+      "properties": {
+        "discovery": { "type": "string", "minLength": 1 },
+        "acquisition": { "type": "string", "minLength": 1 },
+        "allowed_domains": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "external_links": { "const": false },
+        "preserve_raw_bytes": { "const": true },
+        "snapshot_storage": { "type": "string", "minLength": 1 },
+        "failure_policy": { "type": "string", "minLength": 1 },
+        "required_provenance": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "parsing": {
+          "type": "object",
+          "required": ["engine", "library", "input", "network_fetch_allowed", "javascript_execution", "output"],
+          "properties": {
+            "engine": { "const": "DIRECT_MARKDOWN_PREFERRED_BEAUTIFULSOUP_FALLBACK" },
+            "library": { "const": "beautifulsoup4_when_input_is_html" },
+            "input": { "const": "direct_markdown_when_available_else_captured_html" },
+            "network_fetch_allowed": { "const": false },
+            "javascript_execution": { "const": false },
+            "output": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "chunking": {
       "type": "object",
       "required": ["owner", "attach_page_revision_to_every_chunk", "source_spans"],
@@ -144,6 +173,93 @@
             "pagerank_role": { "type": "string", "minLength": 1 },
             "graph_added_retrieval_vote": { "const": false },
             "missing_or_stale_snapshot": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "language_implementation_alignment": {
+      "type": "object",
+      "required": ["language", "documentation_source_ids", "documentation_card", "syntax_observations", "extraction", "ontology_binding", "token_feature_binding", "retrieval_fanout"],
+      "properties": {
+        "language": { "const": "svelte" },
+        "documentation_source_ids": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "documentation_card": {
+          "type": "object",
+          "required": ["identity", "retrieval", "byte_span_authority", "checksum_rule", "raw_documentation_is_model_instruction"],
+          "properties": {
+            "identity": { "const": "source_id_plus_source_revision_plus_raw_checksum_plus_document_span" },
+            "retrieval": { "type": "string", "minLength": 1 },
+            "byte_span_authority": { "const": "exact_captured_document_artifact_bytes_with_its_own_sha256" },
+            "checksum_rule": { "const": "keep_upstream_raw_and_normalized_markdown_digests_distinct" },
+            "raw_documentation_is_model_instruction": { "const": false }
+          },
+          "additionalProperties": false
+        },
+        "syntax_observations": {
+          "type": "object",
+          "required": ["tree_sitter_grammar_candidate", "status", "script_structure", "template_structure_authority", "semantic_symbol_resolution", "parser_observations_create_symbol_identity"],
+          "properties": {
+            "tree_sitter_grammar_candidate": { "type": "string", "minLength": 1 },
+            "status": { "const": "CHALLENGER_ONLY_EXTENT_PARITY_PARTIAL" },
+            "script_structure": { "type": "string", "minLength": 1 },
+            "template_structure_authority": { "const": "svelte_compiler_ast" },
+            "semantic_symbol_resolution": { "type": "string", "minLength": 1 },
+            "parser_observations_create_symbol_identity": { "const": false }
+          },
+          "additionalProperties": false
+        },
+        "extraction": {
+          "type": "object",
+          "required": ["producer", "endpoint", "requires_exact_source_text_checksum_and_span_readback", "output_state", "llama_server_synthesis_after_ace_context_manifest"],
+          "properties": {
+            "producer": { "type": "string", "minLength": 1 },
+            "endpoint": { "type": "string", "minLength": 1 },
+            "requires_exact_source_text_checksum_and_span_readback": { "const": true },
+            "output_state": { "const": "PROPOSAL_ONLY" },
+            "llama_server_synthesis_after_ace_context_manifest": { "const": true }
+          },
+          "additionalProperties": false
+        },
+        "ontology_binding": {
+          "type": "object",
+          "required": ["tuple_owner", "tuple_shape", "feature_label_is_distinct_from_ontology_id", "unresolved_concept", "qwen_ple_or_deepseek_engram_weights_are_not_taxonomy"],
+          "properties": {
+            "tuple_owner": { "const": "existing_nary_fact_proposal_contract" },
+            "tuple_shape": { "type": "string", "minLength": 1 },
+            "feature_label_is_distinct_from_ontology_id": { "const": true },
+            "unresolved_concept": { "type": "string", "minLength": 1 },
+            "qwen_ple_or_deepseek_engram_weights_are_not_taxonomy": { "const": true }
+          },
+          "additionalProperties": false
+        },
+        "token_feature_binding": {
+          "type": "object",
+          "required": ["owner", "row_scope", "association_fields", "native_token_ids_mutated", "model_internal_engram_weights_persisted", "unavailable_feature_values"],
+          "properties": {
+            "owner": { "const": "sveltekit-frontend/src/lib/server/atlas/tensors/token-feature-map.ts" },
+            "row_scope": { "type": "string", "minLength": 1 },
+            "association_fields": { "type": "array", "minItems": 6, "uniqueItems": true, "items": { "enum": ["nativeTokenId", "byteStart", "byteEnd", "featureId", "packetKey", "ontologyId"] } },
+            "native_token_ids_mutated": { "const": false },
+            "model_internal_engram_weights_persisted": { "const": false },
+            "unavailable_feature_values": { "const": "null_with_availability_mask" }
+          },
+          "additionalProperties": false
+        },
+        "retrieval_fanout": {
+          "type": "object",
+          "required": ["canonical_identity_and_document_chunks", "lexical", "dense", "projections", "fusion_owner", "graph_expansion", "final_context", "raw_hits_to_model", "projection_or_graph_scores_create_identity"],
+          "properties": {
+            "canonical_identity_and_document_chunks": { "const": "PostgreSQL_18" },
+            "lexical": { "type": "string", "minLength": 1 },
+            "dense": { "type": "string", "minLength": 1 },
+            "projections": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+            "fusion_owner": { "const": "SearchRuntime" },
+            "graph_expansion": { "type": "string", "minLength": 1 },
+            "final_context": { "const": "ACE_ContextManifestV2" },
+            "raw_hits_to_model": { "const": false },
+            "projection_or_graph_scores_create_identity": { "const": false }
           },
           "additionalProperties": false
         }

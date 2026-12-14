@@ -168,6 +168,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
     } finally {
       await host.dispose();
     }
+
   }, 20_000);
 
   it('drops a late read-only host response after worker interruption', async () => {
@@ -176,13 +177,15 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
     let resolveLateResponse: ((response: AtlasKernelHostBridgeResponseV1) => void) | null = null;
     let requestId = '';
     let lateResponseCompleted = false;
+    let requestSignal: AbortSignal | null = null;
     const host = AtlasKernelWorkerHost.spawn({
       session,
       dag,
       repoRoot: REPO_ROOT,
       skillAdmissions: [],
-      onHostRequest: (request) => {
+      onHostRequest: (request, context) => {
         requestId = request.requestId;
+        requestSignal = context.signal;
         markRequestStarted();
         return new Promise<AtlasKernelHostBridgeResponseV1>((resolve) => {
           resolveLateResponse = resolve;
@@ -199,6 +202,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
       await requestStarted;
       await expect(host.interrupt()).resolves.toMatchObject({ interrupted: true, processExited: true });
       await executionRejected;
+      expect(requestSignal?.aborted).toBe(true);
 
       resolveLateResponse?.({
         schema: 'atlas.kernel-host-response.v1',
@@ -216,6 +220,37 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(lateResponseCompleted).toBe(true);
       expect((await host.health()).ok).toBe(false);
+    } finally {
+      await host.dispose();
+    }
+  }, 20_000);
+
+  it('aborts a pending host callback when the execution deadline expires', async () => {
+    let markTimedRequestStarted!: () => void;
+    const timedRequestStarted = new Promise<void>((resolve) => { markTimedRequestStarted = resolve; });
+    let timedRequestSignal: AbortSignal | null = null;
+    const host = AtlasKernelWorkerHost.spawn({
+      session,
+      dag,
+      repoRoot: REPO_ROOT,
+      skillAdmissions: [],
+      onHostRequest: (_request, context) => {
+        timedRequestSignal = context.signal;
+        markTimedRequestStarted();
+        return new Promise<AtlasKernelHostBridgeResponseV1>(() => {});
+      },
+    });
+    try {
+      await host.ping();
+      const execution = host.execute(
+        'host.request(kind="RETRIEVE", dag_node_id="retrieve")',
+        { timeoutMs: 1_000 },
+      );
+      const executionRejected = expect(execution).rejects.toThrow('ATLAS_KERNEL_EXECUTION_TIMEOUT:1000');
+      await timedRequestStarted;
+      await expect(host.execute('print("overlap")')).rejects.toThrow('KERNEL_EXECUTION_ALREADY_ACTIVE');
+      await executionRejected;
+      expect(timedRequestSignal?.aborted).toBe(true);
     } finally {
       await host.dispose();
     }

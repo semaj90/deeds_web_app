@@ -1,6 +1,6 @@
 # AGENTS.md — Deeds Web App
 
-> **Active chat/synthesis model (operator-confirmed 2026-11-16):** llama-server `:8090` serves `gemma4-legal-iq4xs-direct.gguf` (Gemma 4 legal merge). Ornith 1.5 9B was the prior model; references to Ornith below are historical unless stated. Verify live via `GET :8090/props`.
+> **Active chat/synthesis model (operator-confirmed 2026-12-13):** use Ornith 1.5 9B on llama-server `:8090`; the operator reports it was working previously. Current process identity still requires a live `GET :8090/props` readback. The 2026-11-16 Gemma 4 entry is historical. This is the synthesis model, not the EmbeddingGemma 2 embedding owner.
 
 
 > Legal-AI platform: SvelteKit 2 + Svelte 5 (runes) + Bits UI v2 + Drizzle + pgvector + Qdrant + Redis + Ollama + LibTorch GPU.
@@ -149,8 +149,8 @@ ACE cards → ContextManifest → bounded agent/DAG execution
 
 ### Ornith, adapters, and agentic memory boundary
 
-- **Gemma 4 legal (`gemma4-legal-iq4xs-direct.gguf`)** is the active synthesis and tool-use model served by the live llama-server endpoint (operator-confirmed 2026-11-16). Ornith 1.5 was the prior model. Resolve its model ID from `/v1/models` or the environment-backed model resolver; do not hard-code it. The current workstation runtime reports `gemma4-legal-iq4xs-direct.gguf`.
-- **Gemma4 lineage** describes the base/model family relationship, not a second active embedding or synthesis owner. The canonical dense embedding contract remains `EmbeddingGemma` → `semantic_768`; Ornith is not the embedding writer.
+- **Ornith 1.5 9B** is the operator-selected chat/synthesis default on llama-server `:8090` (2026-12-13; previously reported working). Resolve the loaded model via `/props`, `/v1/models`, or the environment-backed model resolver; configuration alone is not live-process proof. The current `:8090/props` probe was unavailable in this review, so loaded process identity is unverified.
+- **EmbeddingGemma 2** remains the separate canonical embedding family: `semantic_768` is not produced by the Ornith synthesis model. Keep model roles and their receipts distinct.
 - **Legal adapters and QLoRA merges** are future, revisioned artifacts. A legal/domain adapter may be proposed, evaluated, and merged only under a new model/adapter/parameter revision with immutable checksums, held-out evaluation, replay evidence, rollback metadata, and an explicit promotion receipt. Do not imply that an adapter is merged merely because it is available on disk.
 - **BitFrost/Valkey** caches revision- and checksum-addressed manifests, candidate lists, ACE cards, residency descriptors, and context plans. It must not become canonical storage for source truth, hidden thoughts, KV cache, tensors, or unvalidated adapter state.
 - **HyperGraphRAG and ontology links** consume evidence-qualified, revision-bound tuples and graph projections. Domain classification can route a request and choose bounded context/memory budgets, but it cannot promote identity, invent graph revisions, or add a retrieval vote.

@@ -1,0 +1,15 @@
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+pydantic==2.13.5
+numpy==2.5.3
+networkx==3.6.1
+scikit-learn==1.9.1
+psycopg[binary]==3.3.5
+redis==8.1.0
+qdrant-client==1.19.0
+
+# Optional GPU extras (install in CUDA-enabled environment):
+# cupy-cuda12x
+# cudf-cu12
+# cugraph-cu12
+# cuml-cu12

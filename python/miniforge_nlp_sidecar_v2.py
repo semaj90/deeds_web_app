@@ -27,6 +27,7 @@ import tempfile
 import time
 from bisect import bisect_left, bisect_right
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal, Optional
@@ -202,7 +203,9 @@ class OaklibCandidateResponseV1(BaseModel):
 class OaklibLabelSearchRequestV1(BaseModel):
     terms: list[str] = Field(..., min_length=1, max_length=16)
     max_candidates_per_term: int = Field(default=8, alias="maxCandidatesPerTerm", ge=1, le=16)
-    source_profile: Literal["configured", "codebase_semantic_proposal"] = Field(
+    source_profile: Literal[
+        "configured", "codebase_semantic_proposal", "atlasdom_reconciled_proposal"
+    ] = Field(
         default="configured", alias="sourceProfile"
     )
 
@@ -214,7 +217,9 @@ class OaklibLabelSearchResponseV1(BaseModel):
     status: Literal["PROPOSAL_ONLY"] = "PROPOSAL_ONLY"
     ontology_revision: str = Field(alias="ontologyRevision")
     producer_revision: str = Field(alias="producerRevision")
-    source_profile: Literal["configured", "codebase_semantic_proposal"] = Field(alias="sourceProfile")
+    source_profile: Literal[
+        "configured", "codebase_semantic_proposal", "atlasdom_reconciled_proposal"
+    ] = Field(alias="sourceProfile")
     matches: list[dict[str, Any]]
     candidate_bundle: dict[str, Any] = Field(alias="candidateBundle")
     canonical_authority: Literal[False] = Field(default=False, alias="canonicalAuthority")
@@ -298,6 +303,97 @@ def _search_oaklib_labels(
         producer_revision=producer_revision,
         max_candidates_per_term=max_candidates_per_term,
     )
+
+
+def _search_reconciled_atlasdom_proposal(
+    *, terms: list[str], max_candidates_per_term: int
+) -> tuple[dict[str, Any], str, str]:
+    """Search the existing duplicate-resolved OBO register as a proposal.
+
+    The configured ontology profile remains byte-for-byte independent. This
+    named profile composes the existing register owner and OAK candidate
+    adapter; it does not create canonical concepts or persist tuple proposals.
+    """
+    from parent_atlas_ontology.obo_register_tuple_driver_v1 import run as build_register
+    from parent_atlas_ontology import oaklib_external_adapter
+
+    configured_resource, _ = _configured_oaklib_resource()
+    if (
+        configured_resource.parent.name != "ontologies"
+        or configured_resource.parent.parent.name != ".okf"
+        or len(configured_resource.parents) < 3
+    ):
+        raise ValueError("OAKLIB_RECONCILED_PROFILE_ROOT_INVALID")
+    repository_root = configured_resource.parents[2]
+    receipt = build_register(
+        datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        repo_root=repository_root,
+    )
+    register = receipt["register"]
+    adapter_source_sha256 = hashlib.sha256(
+        Path(oaklib_external_adapter.__file__).read_bytes()
+    ).hexdigest()
+    producer_material = "\n".join([
+        receipt["producerRevision"],
+        f"sidecar:sha256:{_RUNTIME_MODULE_SHA256}",
+        f"oaklib-adapter:sha256:{adapter_source_sha256}",
+    ])
+    producer_revision = "atlasdom-reconciled-oak-search-v1:sha256:" + hashlib.sha256(
+        producer_material.encode("utf-8")
+    ).hexdigest()
+
+    class RegisterSearchAdapter:
+        def label(self, entity_id: str) -> str | None:
+            entry = register.get(entity_id)
+            return entry.get("label") if entry else None
+
+        def definition(self, entity_id: str) -> str | None:
+            entry = register.get(entity_id)
+            return entry.get("definition") if entry else None
+
+        def relationships(self, subjects):
+            return iter(())
+
+        def basic_search(self, search_term: str, config=None):
+            needle = search_term.casefold()
+            return (
+                term_id
+                for term_id, entry in sorted(register.items())
+                if needle in str(entry.get("label") or "").casefold()
+                or any(
+                    needle in str(alias.get("text") or "").casefold()
+                    for alias in entry.get("synonyms", [])
+                )
+            )
+
+    source_selector = "atlas-obo-register-reconciled-proposal"
+    result = oaklib_external_adapter.search_oaklib_label_candidates_v1(
+        RegisterSearchAdapter(),
+        terms=terms,
+        source_selector=source_selector,
+        ontology_revision=receipt["ontologyRevision"],
+        producer_revision=producer_revision,
+        max_candidates_per_term=max_candidates_per_term,
+    )
+    predicate_by_scope = {
+        "EXACT": "oio:hasExactSynonym",
+        "NARROW": "oio:hasNarrowSynonym",
+        "BROAD": "oio:hasBroadSynonym",
+        "RELATED": "oio:hasRelatedSynonym",
+    }
+    for candidate in result.get("concepts", []):
+        term_id = candidate.get("externalId")
+        entry = register.get(term_id, {})
+        candidate["aliasRelationships"] = [
+            {
+                "predicate": predicate_by_scope.get(alias.get("scope"), "oio:hasRelatedSynonym"),
+                "text": alias.get("text"),
+                "scope": alias.get("scope"),
+            }
+            for alias in entry.get("synonyms", [])
+        ]
+        candidate["labelSource"] = entry.get("sourceFile")
+    return result, receipt["ontologyRevision"], producer_revision
 
 
 def _native_grounded_extractions(
@@ -1755,6 +1851,19 @@ def oaklib_label_search(req: OaklibLabelSearchRequestV1) -> OaklibLabelSearchRes
     if req.source_profile == "configured":
         resource, ontology_revision = _configured_oaklib_resource()
         source_selector = "atlas-local-ontology"
+    elif req.source_profile == "atlasdom_reconciled_proposal":
+        try:
+            result, ontology_revision, producer_revision = _search_reconciled_atlasdom_proposal(
+                terms=terms,
+                max_candidates_per_term=req.max_candidates_per_term,
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).warning(
+                "Reconciled ATLASDOM proposal search refused: %s", type(exc).__name__
+            )
+            raise HTTPException(status_code=503, detail="OAKLIB_RECONCILED_PROPOSAL_UNAVAILABLE") from None
+        source_selector = "atlas-obo-register-reconciled-proposal"
+        producer_revision = result.get("producerRevision", producer_revision)
     else:
         from parent_atlas_ontology.oaklib_resource_v1 import read_oaklib_proposal_profile_v1
 
@@ -1764,21 +1873,22 @@ def oaklib_label_search(req: OaklibLabelSearchRequestV1) -> OaklibLabelSearchRes
             logging.getLogger(__name__).warning("OAKLIB proposal profile refused: %s", type(exc).__name__)
             raise HTTPException(status_code=503, detail=str(exc)) from None
         source_selector = "atlas-codebase-semantic-proposal"
-    producer_revision = f"miniforge-nlp-sidecar-v2:sha256:{_RUNTIME_MODULE_SHA256}"
-    try:
-        result = _search_oaklib_labels(
-            resource_selector=str(resource),
-            terms=terms,
-            ontology_revision=ontology_revision,
-            producer_revision=producer_revision,
-            max_candidates_per_term=req.max_candidates_per_term,
-            source_selector=source_selector,
-        )
-    except ImportError:
-        raise HTTPException(status_code=503, detail="OAKLIB_DEPENDENCY_UNAVAILABLE") from None
-    except Exception as exc:
-        logging.getLogger(__name__).warning("OAKLIB label search refused: %s", type(exc).__name__)
-        raise HTTPException(status_code=503, detail="OAKLIB_LABEL_SEARCH_UNAVAILABLE") from None
+    if req.source_profile != "atlasdom_reconciled_proposal":
+        producer_revision = f"miniforge-nlp-sidecar-v2:sha256:{_RUNTIME_MODULE_SHA256}"
+        try:
+            result = _search_oaklib_labels(
+                resource_selector=str(resource),
+                terms=terms,
+                ontology_revision=ontology_revision,
+                producer_revision=producer_revision,
+                max_candidates_per_term=req.max_candidates_per_term,
+                source_selector=source_selector,
+            )
+        except ImportError:
+            raise HTTPException(status_code=503, detail="OAKLIB_DEPENDENCY_UNAVAILABLE") from None
+        except Exception as exc:
+            logging.getLogger(__name__).warning("OAKLIB label search refused: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="OAKLIB_LABEL_SEARCH_UNAVAILABLE") from None
 
     matches = result.pop("matches", [])
     return OaklibLabelSearchResponseV1(
@@ -1875,6 +1985,14 @@ def capabilities() -> dict[str, Any]:
                 "sourceAuthority": "UNREVIEWED_PROPOSAL",
                 "canonicalAuthority": False,
                 "writesPerformed": False,
+            },
+            "atlasdom_reconciled_proposal": {
+                "selector": "atlas-obo-register-reconciled-proposal",
+                "resource": "existing three-source OBO register owner",
+                "sourceAuthority": "PROPOSAL_ONLY",
+                "canonicalAuthority": False,
+                "writesPerformed": False,
+                "synonymPolicy": "taxonomy label wins; alternate duplicate label is RELATED",
             },
         },
     }

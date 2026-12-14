@@ -1,0 +1,103 @@
+{
+  "schema": "atlas.upstream-ace-prompt-playbook-vendoring.v1",
+  "upstreamProject": "ACE (Agent-Curator-Environment prompt playbook)",
+  "sourceDirectory": "Downloads/colab_analysis_inputs/ace-main",
+  "upstreamCommit": "UNKNOWN_NO_GIT_METADATA",
+  "licenseFile": "LICENSE.txt",
+  "copiedFiles": [
+    {
+      "path": "ace/__init__.py",
+      "bytes": 1377,
+      "sha256": "5cffd7669d4b499d6e2de648cdc186297d7d0b663206fe4760d8a0ce64f39766"
+    },
+    {
+      "path": "ace/ace.py",
+      "bytes": 45848,
+      "sha256": "70f7af3ff9088498afa8d6939c5e142cd8b0046179516ee336c57586b92ec914"
+    },
+    {
+      "path": "ace/ace_batch.py",
+      "bytes": 62237,
+      "sha256": "6038bd54cc68597ed764e2dc5b011b4cb2523e31dbf942bcc7e1888597b29ff6"
+    },
+    {
+      "path": "ace/core/__init__.py",
+      "bytes": 367,
+      "sha256": "6dd2fc846149071e71a0b0f401c6ad703e6b9fde566b9c751bfc25dabc8c221f"
+    },
+    {
+      "path": "ace/core/bulletpoint_analyzer.py",
+      "bytes": 13359,
+      "sha256": "c8348995c2e443a65343efb460939837655521d6962022d29aec1710947be4d2"
+    },
+    {
+      "path": "ace/core/curator.py",
+      "bytes": 9141,
+      "sha256": "863aa928b28538ded4b86ed330ce40c6012f6ca215f94618bef0615fb4de281b"
+    },
+    {
+      "path": "ace/core/generator.py",
+      "bytes": 3757,
+      "sha256": "4b750a59752bd5bdb24b2f27b80938844d8a7b5d89e86d7d6bb726f3685c25f5"
+    },
+    {
+      "path": "ace/core/reflector.py",
+      "bytes": 5258,
+      "sha256": "fe5ae8fb006fd16fdef7b8e7ad38dc746195a4bf0a366a82e69c473c9982b811"
+    },
+    {
+      "path": "ace/prompts/__init__.py",
+      "bytes": 402,
+      "sha256": "803a8d38db890045fd344e36026a781947787e9b7d9d03e2d046faad33411a5b"
+    },
+    {
+      "path": "ace/prompts/curator.py",
+      "bytes": 5411,
+      "sha256": "cca641bf025896b97f0daabf6208b110c081082930802e1f6d7ccf54fc90c9d7"
+    },
+    {
+      "path": "ace/prompts/generator.py",
+      "bytes": 1532,
+      "sha256": "b8b12d4a6281ea4c422a2ee0bd919b50580d388027917e8740f82f97eb24eebb"
+    },
+    {
+      "path": "ace/prompts/reflector.py",
+      "bytes": 4823,
+      "sha256": "72b343ce2781531dac2fd765543410b6abfc4817c39078dd4f83187c4d217e9c"
+    },
+    {
+      "path": "LICENSE.txt",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "llm.py",
+      "bytes": 12822,
+      "sha256": "cc615c5b26773fddc99c702bf2521a1c929e6363a905824b1be3e300337d1026"
+    },
+    {
+      "path": "logger.py",
+      "bytes": 12235,
+      "sha256": "c54eda5fe3cdb8bc2cbef01be25f3f0a4eb6725123425c4a3674eed84d9cac23"
+    },
+    {
+      "path": "playbook_utils.py",
+      "bytes": 13707,
+      "sha256": "c67943f06cb0ee747be04d0599216e40d6c00e0cdf96ddc6af38fc26143e3a07"
+    },
+    {
+      "path": "utils.py",
+      "bytes": 10942,
+      "sha256": "3b2a4ac1d4e35354af31055b19e6006fa69e5622901f8820706c86bf50b71983"
+    }
+  ],
+  "excluded": [
+    "eval datasets",
+    "training data",
+    "weights",
+    "secrets"
+  ],
+  "llamaProvider": "llama_server supported by copied utils.py; default base URL http://127.0.0.1:8090/v1",
+  "canonicalAuthority": false,
+  "writesPerformed": false
+}\n

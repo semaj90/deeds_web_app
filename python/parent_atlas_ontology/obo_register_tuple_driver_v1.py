@@ -62,8 +62,8 @@ def _sha(data: bytes) -> str:
     return "sha256:" + sha256(data).hexdigest()
 
 
-def parse_obo(rel_path: str) -> tuple[dict[str, Term], dict[str, str], str]:
-    raw = (REPO_ROOT / rel_path).read_bytes()
+def parse_obo(rel_path: str, *, repo_root: Path | None = None) -> tuple[dict[str, Term], dict[str, str], str]:
+    raw = ((repo_root or REPO_ROOT) / rel_path).read_bytes()
     terms: dict[str, Term] = {}
     typedefs: dict[str, str] = {}
     stanza = None
@@ -192,13 +192,14 @@ def _duplicate_resolution_audit(
     }
 
 
-def run(generated_at: str) -> dict:
+def run(generated_at: str, *, repo_root: Path | None = None) -> dict:
+    source_root = repo_root or REPO_ROOT
     terms: dict[str, Term] = {}
     typedefs: dict[str, str] = {}
     file_shas: dict[str, str] = {}
     duplicate_ids: list[dict] = []
     for rel in OBO_FILES:
-        t, td, sha = parse_obo(rel)
+        t, td, sha = parse_obo(rel, repo_root=source_root)
         file_shas[rel] = sha
         for tid, term in t.items():
             if tid in terms:
@@ -311,7 +312,7 @@ def run(generated_at: str) -> dict:
         except Exception as exc:  # recorded, never coerced
             tuple_errors.append({"candidateId": r.candidateId, "error": f"{type(exc).__name__}:{exc}"})
 
-    proposal_sha = _sha((REPO_ROOT / PROPOSAL_FILE).read_bytes())
+    proposal_sha = _sha((source_root / PROPOSAL_FILE).read_bytes())
     return {
         "schema": SCHEMA,
         "status": "PROPOSAL_ONLY",

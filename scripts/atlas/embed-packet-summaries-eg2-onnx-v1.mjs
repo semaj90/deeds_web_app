@@ -5,17 +5,23 @@
  * Projects existing atlas_packets.summary text onto matching codebase_chunk_index
  * rows (summary_text + summary_embedding) using :8094 EmbeddingGemma 2 ONNX.
  *
+ * Legacy discovery only; --apply is disabled because this path has no EG2-specific
+ * source/representation write contract. Use the admitted summary-routing/job owners.
  * Usage:
- *   node scripts/atlas/embed-packet-summaries-eg2-onnx-v1.mjs [--dry-run] [--limit=500] [--batch-size=50]
- *   node scripts/atlas/embed-packet-summaries-eg2-onnx-v1.mjs --apply --limit=500 --batch-size=50
+ *   node scripts/atlas/embed-packet-summaries-eg2-onnx-v1.mjs [--dry-run] [--limit=500] [--batch-size=8]
  */
 
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
+import { assertSummaryIdentityWriteAdmitted } from './lib/summary-identity-write-gate-v1.mjs';
 
 const args = process.argv.slice(2);
 const APPLY = args.includes('--apply');
+// This legacy writer joins packet summaries by path and persists into the generic
+// semantic_768 lane. It has no EG2-specific revision/representation write contract.
+// Keep dry-run compatibility, but never allow it to mutate canonical rows.
+if (APPLY) assertSummaryIdentityWriteAdmitted('embed-packet-summaries-eg2-onnx-v1');
 const LOOP = args.includes('--loop');
 const LIMIT = Math.max(1, parseInt(args.find((a) => a.startsWith('--limit='))?.split('=')[1] ?? (LOOP ? '5000' : '500'), 10) || 500);
 const BATCH_SIZE = Math.max(1, Math.min(32, parseInt(args.find((a) => a.startsWith('--batch-size='))?.split('=')[1] ?? '8', 10) || 8));

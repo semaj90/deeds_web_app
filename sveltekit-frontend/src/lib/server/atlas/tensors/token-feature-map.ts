@@ -33,16 +33,21 @@ export function assertTokenFeatureMap(row: TokenFeatureMap): void {
 
 /** Atlas remapping is parallel metadata. It never rewrites model-facing token ids. */
 export function remapKey(row: TokenFeatureMap): string {
-  return [
+  return JSON.stringify([
     row.tokenizerRevision,
-    row.sourceRef ?? '-',
-    row.sourceRevision ?? '-',
-    row.mappingRevision ?? '-',
-    row.featureSchemaRevision ?? '-',
-    row.tokenPosition ?? '-',
+    row.sourceRef ?? null,
+    row.sourceRevision ?? null,
+    row.mappingRevision ?? null,
+    row.featureSchemaRevision ?? null,
+    row.tokenPosition ?? null,
     row.nativeTokenId,
     row.byteStart,
     row.byteEnd,
-    row.engramKey ?? '-',
-  ].join(':');
+    row.engramKey ?? null,
+    row.astKind ?? null,
+    row.ontologyId ?? null,
+    row.domainId ?? null,
+    row.featureId ?? null,
+    row.packetKey ?? null,
+  ]);
 }

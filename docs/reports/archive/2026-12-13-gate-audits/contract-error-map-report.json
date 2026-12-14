@@ -1,0 +1,1555 @@
+{
+  "generatedAt": "2026-11-25T02:27:43.313Z",
+  "elapsedMs": 17464,
+  "totalFindings": 64,
+  "bySeverity": {
+    "high": 0,
+    "medium": 35,
+    "low": 0,
+    "info": 29
+  },
+  "findings": [
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-001-26dda09a",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0019_bm25_search_vector.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0019_bm25_search_vector.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-002-6c8a6ec1",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0023_vector_index_registry.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0023_vector_index_registry.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-003-c908a1c7",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0035_create_atlas_feature_packets.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0035_create_atlas_feature_packets.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-004-5bd90b15",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0042_unified_registry_enrichment_projections.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0042_unified_registry_enrichment_projections.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-005-2a5fba98",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0043_atlas_packet_features_schema.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0043_atlas_packet_features_schema.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-006-88d9df2d",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0043_feature_extraction_tables.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0043_feature_extraction_tables.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-007-5dfeeab7",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0044_phase_107_feature_layer_schema.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0044_phase_107_feature_layer_schema.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-008-8d068f3d",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0046_phase_109_unknown_packets.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0046_phase_109_unknown_packets.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-009-d328ecc9",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0052_evaluation_corpus.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0052_evaluation_corpus.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-010-edb3459e",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0054_evaluation_corpora.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0054_evaluation_corpora.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-011-f00af80a",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0055_evaluation_results.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0055_evaluation_results.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-012-c6be2170",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0056_evaluation_evidence.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0056_evaluation_evidence.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-013-70f6f462",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0058_evaluation_relevance_corrected.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0058_evaluation_relevance_corrected.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-014-829576e4",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0059_qdrant_point_id_backfill_tables.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0059_qdrant_point_id_backfill_tables.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-015-4e5035ec",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0060_feature_envelope_column.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0060_feature_envelope_column.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-016-57b36a33",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0099_atlas_svg_glyphs.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0099_atlas_svg_glyphs.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-017-a4c26a2c",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0100_atlas_feature_vectors.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0100_atlas_feature_vectors.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-018-0d28dc7e",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0102_packet_source_features.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0102_packet_source_features.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-019-a7bc4005",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0103_add_topology_and_noun_summaries.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0103_add_topology_and_noun_summaries.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-020-49ac0ced",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0103_unified_packet_source_features.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0103_unified_packet_source_features.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-021-42de1f0f",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0109_phase109a_semantic_signals.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0109_phase109a_semantic_signals.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-022-29dd4cfe",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0109_phase109a_semantic_signals_repair.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0109_phase109a_semantic_signals_repair.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-023-55c708c4",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0112_parent_atlas_graph_v2.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0112_parent_atlas_graph_v2.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-024-75067054",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0114_semantic_topk_rerank_ledger.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0114_semantic_topk_rerank_ledger.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-025-02452c49",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0152_atlas_representations_registry.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0152_atlas_representations_registry.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-026-7f57b070",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0152_atlas_representations_registry_revised.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0152_atlas_representations_registry_revised.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-027-ea5ba189",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0153_atlas_context_manifests.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0153_atlas_context_manifests.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-028-94ac9fd5",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0154_atlas_packet_features_ast_provenance_columns.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0154_atlas_packet_features_ast_provenance_columns.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-documented_sidecar-029-d08c1dbd",
+      "severity": "info",
+      "layer": "drizzle-meta",
+      "hmmState": "documented_sidecar",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0999_cluster_cards.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "Documented sidecar \"0999_cluster_cards.sql\" not in _journal.json (intentional — see drizzle/sidecar-migrations.json).",
+      "expected": "Sidecar migrations are applied manually and excluded from the journal by design.",
+      "suggestedFix": "No action required — verify it was applied, or promote it into drizzle/meta/_journal.json if it should become a first-class migration.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-030-6f4602d2",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0019_atlas_packet_indexes_gin.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0019_atlas_packet_indexes_gin.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0019_atlas_packet_indexes_gin.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-031-68651803",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0020_fix_packet_feature_metrics_schema.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0020_fix_packet_feature_metrics_schema.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0020_fix_packet_feature_metrics_schema.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-032-a99f92ab",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0020_phase10_packet_ontology.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0020_phase10_packet_ontology.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0020_phase10_packet_ontology.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-033-ee4af613",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0020_promotion_outbox.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0020_promotion_outbox.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0020_promotion_outbox.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-034-4ee9f3c7",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0045_phase_108e_schema_alignment.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0045_phase_108e_schema_alignment.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0045_phase_108e_schema_alignment.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-035-a3dd36d9",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0048_query_cache_metrics.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0048_query_cache_metrics.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0048_query_cache_metrics.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-036-3c91523d",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0053_evaluation_corpus_queries.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0053_evaluation_corpus_queries.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0053_evaluation_corpus_queries.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-037-76cbbc9f",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0057_evaluation_relevance.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0057_evaluation_relevance.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0057_evaluation_relevance.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-038-c47e2d28",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0099_agentic_identity_recovery.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0099_agentic_identity_recovery.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0099_agentic_identity_recovery.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-039-5e8aea15",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0099_unified_id_hierarchy.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0099_unified_id_hierarchy.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0099_unified_id_hierarchy.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-040-c59f32b4",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0100_identity_lane_recovery.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0100_identity_lane_recovery.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0100_identity_lane_recovery.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-041-4efb57ff",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0100_retrieval_events_schema.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0100_retrieval_events_schema.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0100_retrieval_events_schema.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-042-72e7a41b",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0101_encoder_provenance_gate2.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0101_encoder_provenance_gate2.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0101_encoder_provenance_gate2.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-043-af1f87b6",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0101_packet_ast_keyword_features.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0101_packet_ast_keyword_features.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0101_packet_ast_keyword_features.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-044-32b1cdcb",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0101_packet_ontology_tuples.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0101_packet_ontology_tuples.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0101_packet_ontology_tuples.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-045-74a5420c",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0101_spec_control_plane_phase1.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0101_spec_control_plane_phase1.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0101_spec_control_plane_phase1.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-046-0245a68c",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0102_feature_statistics_and_potentials.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0102_feature_statistics_and_potentials.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0102_feature_statistics_and_potentials.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-047-28e56da9",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0102_restore_weight_column.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0102_restore_weight_column.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0102_restore_weight_column.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-048-d39fcc7f",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0104_packet_lineage_ulid_title.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0104_packet_lineage_ulid_title.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0104_packet_lineage_ulid_title.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-049-940cc3c1",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0105_latent64_vectors.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0105_latent64_vectors.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0105_latent64_vectors.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-050-b0385748",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0107_f_pagerank_topology_schema.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0107_f_pagerank_topology_schema.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0107_f_pagerank_topology_schema.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-051-46f3de7d",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0110_dispatcher_audit_log.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0110_dispatcher_audit_log.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0110_dispatcher_audit_log.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-052-6098bbe6",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0110_phase109a_audit_trail.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0110_phase109a_audit_trail.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0110_phase109a_audit_trail.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-053-2f5f929b",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0111_phase109a_soft_delete_safeguards.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0111_phase109a_soft_delete_safeguards.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0111_phase109a_soft_delete_safeguards.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-054-abef4507",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0111_phase111_evidence_ledgers.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0111_phase111_evidence_ledgers.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0111_phase111_evidence_ledgers.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-055-417bb94e",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0111_tool_call_runtime_contract.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0111_tool_call_runtime_contract.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0111_tool_call_runtime_contract.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-056-9c3cf80b",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0112_proposed_tool_calls.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0112_proposed_tool_calls.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0112_proposed_tool_calls.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-057-a8285aab",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0113_packet_jepa_metrics.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0113_packet_jepa_metrics.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0113_packet_jepa_metrics.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-058-4e4547ba",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0114_execution_reviews.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0114_execution_reviews.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0114_execution_reviews.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-059-8a1c16a6",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0115_phase109a_workspace_revision_and_purge_audit.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0115_phase109a_workspace_revision_and_purge_audit.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0115_phase109a_workspace_revision_and_purge_audit.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-060-d45c7e28",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0116_phase109a_recommendation_supersession.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0116_phase109a_recommendation_supersession.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0116_phase109a_recommendation_supersession.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-061-b73075a3",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0117_recommendation_log_updated_by_trigger_fix.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0117_recommendation_log_updated_by_trigger_fix.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0117_recommendation_log_updated_by_trigger_fix.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-062-d189a482",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0118_semantic_lifecycle_events_recommendation_status.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0118_semantic_lifecycle_events_recommendation_status.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0118_semantic_lifecycle_events_recommendation_status.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-063-114571fd",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0150_unified_cross_ranker.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0150_unified_cross_ranker.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0150_unified_cross_ranker.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    },
+    {
+      "findingId": "contract:drizzle-meta-stale_migration-064-51cc2f78",
+      "severity": "medium",
+      "layer": "drizzle-meta",
+      "hmmState": "stale_migration",
+      "localSourceRefs": [
+        "sveltekit-frontend\\drizzle\\0151_feature_label_mutation_audit.sql"
+      ],
+      "externalSourceRefs": [
+        "drizzle-kit:journal",
+        "drizzle-sidecar-migrations.json"
+      ],
+      "problem": "\"0151_feature_label_mutation_audit.sql\" is not in drizzle/meta/_journal.json and is not listed in drizzle/sidecar-migrations.json — drizzle-kit migrate will skip it.",
+      "expected": "Every numbered .sql in drizzle/ must be journaled OR listed as a documented sidecar.",
+      "suggestedFix": "Either apply manually (docker exec -i legal-ai-postgres psql ... < sveltekit-frontend/drizzle/0151_feature_label_mutation_audit.sql) and add to sidecar-migrations.json, or regenerate with drizzle-kit generate.",
+      "validationCommands": [
+        "npm run audit:drizzle-meta",
+        "npm run db:check"
+      ],
+      "agentCommandKeys": [
+        "drizzle.meta.check",
+        "db.check"
+      ],
+      "trustTier": "canonical_local_code_plus_official_docs"
+    }
+  ]
+}

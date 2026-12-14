@@ -28,7 +28,14 @@ MODEL = ROOT / "models/embeddinggemma2/onnx-q8"
 REP = "semantic_768_eg2_trt_rtx_v1"
 QUERY_PREFIX = "task: code retrieval | query: "
 TARGETS = 40
-SUBSET = f"codebase_chunk_eg2_embeddings e JOIN codebase_chunk_index c ON c.id = e.source_id WHERE e.representation_id = '{REP}'"
+SUBSET = (
+    "codebase_chunk_eg2_embeddings e JOIN codebase_chunk_index c ON c.id = e.source_id "
+    f"WHERE e.representation_id = '{REP}' "
+    "AND c.source_revision ~ '^sha256:[0-9a-f]{64}$' "
+    "AND c.workspace_revision ~ '^sha256:[0-9a-f]{64}$' "
+    "AND e.input_sha256 ~ '^[0-9a-f]{64}$' AND e.input_truncated IS FALSE "
+    "AND e.model_revision IS NOT NULL"
+)
 DEFINITION = re.compile(r"\b(?:function|class|def|func)\s+([a-z][A-Za-z0-9]{9,})\s*[(<:{]")
 SECRET = re.compile(
     r"(?i)((?:password|passwd|secret|api[_-]?key|token)[\"' ]*[:=]\s*[\"'])[^\"'\n]{6,}"
@@ -48,6 +55,32 @@ def psql_json(sql: str) -> list:
     return json.loads(done.stdout.decode("utf-8"))
 
 
+def psql_json_rows(sql: str):
+    """Stream row JSON from a read-only transaction, avoiding PostgreSQL's 1 GiB json_agg limit."""
+    script = (
+        "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
+        "SET LOCAL statement_timeout='150s';\n"
+        f"SELECT row_to_json(t)::text FROM ({sql}) t;\n"
+        "ROLLBACK;\n"
+    )
+    proc = subprocess.Popen(
+        ["docker", "exec", "-i", "legal-ai-postgres", "psql", "-U", "legal_admin", "-d", "legal_ai_db",
+         "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    assert proc.stdin is not None and proc.stdout is not None and proc.stderr is not None
+    proc.stdin.write(script.encode("utf-8"))
+    proc.stdin.close()
+    for raw_line in proc.stdout:
+        line = raw_line.decode("utf-8").strip()
+        if line:
+            yield json.loads(line)
+    stderr = proc.stderr.read().decode("utf-8", "replace")
+    return_code = proc.wait()
+    if return_code:
+        raise RuntimeError(stderr[:600])
+
+
 def literal(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"
 
@@ -57,16 +90,42 @@ def words(name: str) -> str:
 
 
 def main() -> None:
-    corpus = psql_json(f"SELECT e.source_id::text AS id, c.relative_path AS path, c.content, e.embedding::text AS v FROM {SUBSET} ORDER BY e.source_id")
-    ids = [r["id"] for r in corpus]
-    index = {i: k for k, i in enumerate(ids)}
-    docs = np.stack([np.array(json.loads(r.pop("v")), np.float32) for r in corpus])
+    corpus_chunks = psql_json(f"SELECT count(*)::int AS n FROM {SUBSET}")[0]["n"]
+    if corpus_chunks <= 0:
+        raise RuntimeError("EG2_SEARCH_COHORT_EMPTY")
+    ids: list[str] = []
+    paths: list[str] = []
+    defined: dict[str, set[str]] = {}
+    source_revisions: set[str] = set()
+    workspace_revisions: set[str] = set()
+    model_revisions: set[str] = set()
+    docs = np.empty((corpus_chunks, 768), dtype=np.float32)
+    row_count = 0
+    rows_sql = (
+        f"SELECT e.source_id::text AS id, c.relative_path AS path, c.content, e.embedding::text AS v, "
+        f"c.source_revision, c.workspace_revision, e.model_revision, e.input_sha256 "
+        f"FROM {SUBSET} ORDER BY e.source_id"
+    )
+    for row in psql_json_rows(rows_sql):
+        if row_count >= corpus_chunks:
+            raise RuntimeError("EG2_COHORT_CHANGED_DURING_READBACK")
+        vector = np.asarray(json.loads(row["v"]), dtype=np.float32)
+        if vector.shape != (768,) or not np.isfinite(vector).all():
+            raise RuntimeError("EG2_DOCUMENT_VECTOR_INVALID")
+        docs[row_count] = vector
+        ids.append(row["id"])
+        paths.append(row["path"])
+        source_revisions.add(row["source_revision"])
+        workspace_revisions.add(row["workspace_revision"])
+        model_revisions.add(row["model_revision"])
+        for name in DEFINITION.findall(row.get("content") or ""):
+            defined.setdefault(name, set()).add(row["id"])
+        row_count += 1
+    if row_count != corpus_chunks:
+        raise RuntimeError("EG2_COHORT_COUNT_CHANGED_DURING_READBACK")
+    index = {source_id: ordinal for ordinal, source_id in enumerate(ids)}
     docs /= np.linalg.norm(docs, axis=1, keepdims=True)
 
-    defined: dict[str, set[str]] = {}
-    for row in corpus:
-        for name in DEFINITION.findall(row["content"] or ""):
-            defined.setdefault(name, set()).add(row["id"])
     eligible = [n for n, owners in defined.items() if len(owners) == 1 and len(words(n).split()) >= 3]
     names = sorted(eligible, key=lambda n: hashlib.md5(n.encode()).hexdigest())[:TARGETS]
 
@@ -102,7 +161,7 @@ def main() -> None:
         for form, query in (("exact_name", name), ("split_words", words(name))):
             lanes = {"fts_all_terms": lexical(query, False), "fts_any_term": lexical(query, True), "eg2_dense": dense(query)}
             results.append({"queryId": f"KI-{number:02d}-{form}", "form": form, "query": query, "targetId": target,
-                            "targetPath": corpus[index[target]]["path"], "lanes": lanes})
+                            "targetPath": paths[index[target]], "lanes": lanes})
 
     summary = {}
     for form in ("exact_name", "split_words"):
@@ -118,9 +177,29 @@ def main() -> None:
                 "noResults": sum(not r["lanes"][lane] for r in subset),
             }
 
+    candidate_ids = sorted({chunk_id for result in results for lane in result["lanes"].values()
+                            for chunk_id in lane[:10]} | {result["targetId"] for result in results})
+    if any(not re.fullmatch(r"[0-9a-fA-F-]{36}", chunk_id) for chunk_id in candidate_ids):
+        raise RuntimeError("EG2_CANDIDATE_ID_INVALID")
+    candidate_array = "ARRAY[" + ",".join(literal(chunk_id) for chunk_id in candidate_ids) + "]::uuid[]"
+    candidate_rows = psql_json(
+        f"SELECT e.source_id::text AS id, c.relative_path AS path, c.source_revision, c.workspace_revision, "
+        f"c.content_hash, e.input_sha256, e.model_revision, e.representation_id "
+        f"FROM {SUBSET} AND e.source_id = ANY({candidate_array})"
+    ) if candidate_ids else []
+    candidate_refs = {row["id"]: row for row in candidate_rows}
+    if set(candidate_ids) != set(candidate_refs):
+        raise RuntimeError("EG2_CANDIDATE_IDENTITY_READBACK_MISMATCH")
+    for result in results:
+        result["candidateEvidence"] = [candidate_refs[chunk_id] for lane in result["lanes"].values()
+                                       for chunk_id in lane[:10]]
+
     stamp = time.strftime("%Y%m%dT%H%M%S")
     receipt = {
         "schema": "atlas.eg2-code-search-known-item.v1", "representationId": REP, "corpusChunks": len(ids),
+        "cohortQualification": "SOURCE_WORKSPACE_AND_INPUT_SHA256_VALID; INPUTS_UNTRUNCATED",
+        "sourceRevisionCount": len(source_revisions), "workspaceRevisionCount": len(workspace_revisions),
+        "modelRevisions": sorted(model_revisions),
         "eligibleIdentifiers": len(eligible), "targets": len(names),
         "queryEncoder": "onnx-community/embeddinggemma-2-ONNX q8 CPU, CodeRetrieval prefix",
         "limits": ["Known-item only: another chunk may also be a good answer.",
@@ -131,13 +210,26 @@ def main() -> None:
     receipt_path = ROOT / f".tmp/review/eg2-code-search-known-item-{stamp}.json"
     receipt_path.write_text(json.dumps(receipt, indent=1), encoding="utf-8")
 
+    review_ids = sorted({chunk_id for result in results if result["form"] == "split_words"
+                         for lane in result["lanes"].values() for chunk_id in lane[:5]})
+    if any(not re.fullmatch(r"[0-9a-fA-F-]{36}", chunk_id) for chunk_id in review_ids):
+        raise RuntimeError("EG2_REVIEW_CANDIDATE_ID_INVALID")
+    review_array = "ARRAY[" + ",".join(literal(chunk_id) for chunk_id in review_ids) + "]::uuid[]"
+    review_rows = psql_json(
+        f"SELECT e.source_id::text AS id, c.relative_path AS path, c.content "
+        f"FROM {SUBSET} AND e.source_id = ANY({review_array})"
+    ) if review_ids else []
+    review_by_id = {row["id"]: row for row in review_rows}
+    if set(review_ids) != set(review_by_id):
+        raise RuntimeError("EG2_REVIEW_CANDIDATE_READBACK_MISMATCH")
+
     cards = []
     for r in (r for r in results if r["form"] == "split_words"):
         pool = {i for lane in r["lanes"].values() for i in lane[:5]}
         ordered = sorted(pool, key=lambda i: hashlib.md5((r["queryId"] + i).encode()).hexdigest())
         items = []
         for chunk_id in ordered:
-            row = corpus[index[chunk_id]]
+            row = review_by_id[chunk_id]
             snippet = SECRET.sub(lambda m: (m.group(1) or "") + "[REDACTED]", row["content"] or "")[:900]
             grades = "".join(f'<label><input type="radio" name="{r["queryId"]}|{chunk_id}" value="{g}"> {t}</label> '
                              for g, t in ((2, "answers it"), (1, "related"), (0, "not relevant")))

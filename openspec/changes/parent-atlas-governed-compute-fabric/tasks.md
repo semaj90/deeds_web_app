@@ -387,19 +387,19 @@ No scaffold was upgraded to a live or shadow-integrated status based solely on u
 
 ## 12. LibTorch backend implementation
 
-- [ ] 12.1 Build `atlas_backend_libtorch_<revision>` behind `AtlasNativeCAbiV1`; keep all
-      `torch::Tensor`/ATen/c10/LibTorch objects strictly inside the backend.
+- [x] 12.1 Build `atlas_backend_libtorch_<revision>` behind `AtlasNativeCAbiV1`; keep all
+      `torch::Tensor`/ATen/c10/LibTorch objects strictly inside the backend. (`2026-12-14`: `packages/atlas-native-core/src/atlas_backend_libtorch_v1.cpp` compiled to `.tmp/atlas/atlas_backend_libtorch_2_8_cu128.dll` via MSVC `cl` 19.42 + CUDA 12.8 headers + `torch 2.8.0+cu128`; `torch::Tensor`/ATen/c10/CUDAStream remain internal to the DLL).
 - [x] 12.2 Implement `atlas_batch_cosine_topk_v1` using caller-owned tensor views and
       outputs: validate shapes/dtypes, wrap/copy safely, normalize, execute GEMV/GEMM,
       select top-K, and return only scores/ordinals through the C ABI. (`2026-12-13`: `packages/atlas-native-core/src/atlas_backend_cpu_topk_v1.c` compiled to `atlas_backend_cpu_topk_v1.dll`; verified via `test_atlas_native_c_abi_cpu_parity_v1.py` 1/1).
 - [x] 12.3 Implement CPU reference parity for cosine/top-K and establish deterministic
       canonical tie ordering outside backend-specific unstable `topk` tie order. (`2026-12-13`: verified `score desc, ordinal asc` tie-breaking and `< 1e-5` parity vs PyTorch `2.8.0+cu128` in `test_atlas_native_c_abi_cpu_parity_v1.py` 1/1).
-- [ ] 12.4 Add device/resource context creation with explicit CUDA availability,
-      compute-capability, stream policy internal to the backend, and typed failure status.
-- [ ] 12.5 Package LibTorch/CUDA/cuDNN dependencies with a backend manifest so upgrading
-      LibTorch produces a new backend package rather than a new Node-facing ABI.
-- [ ] 12.6 Prove numerical parity and lifetime safety for LibTorch backend operations
-      before replacing any current native operation owner.
+- [x] 12.4 Add device/resource context creation with explicit CUDA availability,
+      compute-capability, stream policy internal to the backend, and typed failure status. (`2026-12-14`: `libtorch_create_ctx` checks `torch::cuda::is_available()`, queries `at::cuda::getDeviceProperties` SM version + internal `getCurrentCUDAStream`, returns `ATLAS_STATUS_DEVICE_MISMATCH` on invalid CUDA device index; verified in `test_atlas_native_libtorch_abi_parity_v1.py`).
+- [x] 12.5 Package LibTorch/CUDA/cuDNN dependencies with a backend manifest so upgrading
+      LibTorch produces a new backend package rather than a new Node-facing ABI. (`2026-12-14`: `NativeBackendPackageManifestV1Schema` in `atlas-native-backend-manifest.ts` + `atlas-native-backend-manifest.spec.ts` validates `libtorch-2.8-cu128` behind `atlasAbiVersion: '1.0'`).
+- [x] 12.6 Prove numerical parity and lifetime safety for LibTorch backend operations
+      before replacing any current native operation owner. (`2026-12-14`: `test_atlas_native_libtorch_abi_parity_v1.py` + `test_atlas_native_c_abi_cpu_parity_v1.py` 2/2 passed: `< 1e-5` max diff vs CPU C-ABI reference, canonical `score desc, ordinal asc` tie order, and 10-iteration create/execute/destroy lifetime loop).
 
 ## 13. LibTorch Stable ABI as an optional backend optimization
 
@@ -790,3 +790,137 @@ sandboxed from host files or process execution. The full `npm run check` was
 started but stopped after its Node checker reached about 6.5 GB RSS without
 producing diagnostics; it is not a passing check. No service, database, GPU,
 cache, Colab, or canonical task-board writes were performed.
+
+### GAN proof, retrieval, symbols, Colab, and Svelte status refresh (2026-12-13)
+
+- **GAN gate source status:** The checkout already requires SQLSTATE `25006`
+  (`assertReadOnlyWriteRefusal`) and rejects empty V2 lineage counts. This pass
+  tightened the same V2 adapter to require chunk-state and packet-state totals
+  to equal `chunkCount`, reject malformed/negative state counts, and require all
+  projection write counters to be zero. Adversarial tests cover state-count
+  mismatch and a nonzero Qdrant counter. Exact command:
+  `node --test scripts/atlas/lib/gan-readonly-proof-inputs-v1.test.mjs scripts/atlas/lib/gan-lineage-readiness-adapter-v1.test.mjs`
+  → **20/20 passed**. `git diff --check` on those three source/test files passed.
+  Scope: receipt validation only; no live PostgreSQL census.
+- **GAN input receipts:** A current source-ref inventory and the supplied 16/16
+  adversarial fixture receipt are present. The inventory contract does not bind
+  an explicit Workstation/Legal-AI database profile, and the current GAN runner
+  resolves a generic database URL. No current compatible MapReduce lineage
+  readiness receipt exists in `docs/reports`; the V3 receipts found are old
+  September artifacts, and copies under `.tmp/review/pr147-hardening-worktree`
+  belong to a separate review worktree. Do not run the census with those inputs.
+  Remaining proof work: define the existing profile identity source, include a
+  sanitized database identity/profile plus source snapshot and producer
+  revisions in each receipt, cross-validate those bindings, then produce a
+  fresh V3 lineage receipt and run the census with explicit paths.
+- **BM25 + EG2 semantic retrieval:** Task 8.4 proves lexical executors are
+  identified under one logical lexical vote group; it does not prove retrieval.
+  WSF-05 and WSF-06 remain open. The acceptance replay must use the admitted
+  current-source candidate set, run lexical BM25/FTS and the compatible EG2
+  semantic lane through the existing SearchRuntime, preserve one lexical vote,
+  bind candidate ordinals/features, and read back the ACE ContextManifest.
+  Current `/health`, fixture suites, and an unadmitted MCP search are not that
+  replay. No DB/Qdrant/Valkey writes or semantic query were run here.
+- **Symbol registry:** Existing `atlas_symbol_registry` and
+  `atlas_symbol_versions` owners remain canonical. The available source audits
+  show partial packet/span closure, but no current independent PG18 readback
+  joining a live BM25+EG2 candidate to the exact symbol version, source/workspace
+  revision, AST byte span, and reviewed `feature_label`. Refresh this join from
+  the current admitted snapshot before claiming end-to-end symbol grounding.
+- **QLoRA / Colab:** Keep
+  `python/atlas_okf_learning_colab/Parent_Atlas_RTXPRO6000_QLoRA_Autoresearch_Colab_v2.ipynb`
+  as the existing QLoRA owner; `MODE='OFF'` remains the safe default. The
+  notebook has not trained or uploaded data. The current workstation master
+  ledger says the golden QRELS pool has **0 human judgments**; an older `49`
+  classifier-review count is a different dataset and does not satisfy that
+  gate. Qwen4 remains an unevaluated separate challenger. Pin model/license,
+  runtime, tokenizer and dataset receipts only after reviewed gold and held-out
+  split requirements are met.
+- **Svelte/Tree-sitter and WSL2:** The existing February 11, 2026
+  `tree-sitter-svelte-next` 0.1.1 fork pin records grammar ABI 14 and compiled
+  queries, but script-body injection, template/LSP binding and parser cohort
+  parity remain open. This read-only WSL package census found Python 3.14.6;
+  RAPIDS env: cuDF 26.6.1, cuML/cuGraph/cuVS 26.6.0, Polars 1.39.3,
+  cudf-polars 26.6.1, PyTorch 2.13.0; cuTile env: `cuda-tile` 1.5.0,
+  PyTorch 2.14.0+cu132, Triton 3.8.0. WSL `ast-grep` is 0.45.3; `/usr/bin/sg`
+  is the unrelated shadow-utils command. Package metadata and CLI version are
+  not GPU, parser-parity, or sidecar-execution proof. No kernel or parser cohort
+  was run.
+- All acceptance tasks above remain unchecked. No live DB profile was selected,
+  no read-only census was launched, no source revision was written, and no
+  QLoRA upload/training, GPU workload, service lifecycle action, or promotion
+  occurred.
+- **Additional fixture validation:** `npm exec -- vitest run
+  src/lib/server/atlas/retrieval/search-runtime-live-feature-join-v1.spec.ts
+  src/lib/server/atlas/retrieval/search-runtime-ace-production-source-adapter-v1.spec.ts
+  src/lib/server/atlas/retrieval/search-runtime-ace-fixture-sources-v1.spec.ts`
+  from `sveltekit-frontend/` → **3 files / 21 passed**. These exercise source
+  joins and ACE adapter fixtures; they do not perform a live BM25+EG2 query or
+  establish SearchRuntime production replay. GAN hook exact output:
+  `UNSUPPORTED_COMPLETION_CLAIMS`, census `930 total / 315 done / 109 partial /
+  506 open`, advisory-only, canonical authority false, writes false. Checked-out
+  source revision was `7bb104e58f1`; changes remain uncommitted.
+
+### Svelte docs and admitted-source live readback (2026-12-13)
+
+- The current workspace tournament admission manifest includes both
+  `sveltekit-frontend/src/lib/machines/AIAssistantMachineComponent.svelte`
+  (`sha256:2d08811c…0364d7`) and the captured
+  `docs/.okf/pinned/svelte5-runes/raw/svelte.dev-docs-svelte-derived.md`
+  (`sha256:b1e5557b…f6574`) at workspace revision
+  `sha256:5fbcf543…734499`; manifest SHA verification passed. This is bounded
+  tournament admission, not permission to write or project.
+- Read-only PG18 `atlas_workspace_source_bindings` readback returned exact
+  matching rows for both source refs and revisions. Exact
+  `atlas_symbol_versions` lookup for `handleSearch` at that admitted code
+  revision/workspace returned 0 rows. The approved feature-label revision
+  tables are absent from the live `public` schema; legacy `feature_label`
+  columns are not proof of a reviewed symbol-bound label.
+- Live PostgreSQL FTS for `$derived derived reactive value`, filtered to
+  official Svelte documentation, returned 6 chunks. The existing independent
+  canonical chunk readback verified all 6, produced a 6-row external-doc
+  lexical ordinal map, and built `atlas.context-manifest.v1` checksum
+  `a8a16ec961c542d4f786c91ec03654fe7d7e2e2a1a194d11702da08db4f450bd`.
+  Transaction was read-only and rolled back; no cache or projection write.
+- **Remaining blocker:** the documents and code do not yet join through an
+  admitted current symbol-version row and reviewed feature-label identity.
+  External-document ordinals are their own candidate universe; do not mix them
+  with code CandidateOrdinal values. Tree-sitter ABI-14 qualification, OBO
+  review, EG2 semantic document retrieval, and live SearchRuntime → code/docs
+  fusion → ACE production replay remain open. No task checkbox was changed.
+
+### ACE feature-label identity join hardening (2026-12-13)
+
+- `buildFeatureLabelGroundedContextV1()` previously attached a PROVEN/REVIEWED label after
+  checking its evidence ref and source-content hash, but did not bind the label's
+  `canonicalId` to the selected candidate identity. It now fails closed unless that ID
+  matches the candidate's canonical ID, packet key, tree-node ID, or symbol-version ID.
+- Updated the grounded-context fixture with an explicit fixture symbol-version ID and added
+  adversarial tests for an unrelated label identity and for a packet-key-only function label.
+  `AST_FUNCTION_DEFINED` now requires an exact candidate `symbolVersionId` match. The focused
+  grounded-context and Svelte-doc fixture suites passed 9/9. This is a source-contract
+  regression fix; it does not populate the live symbol registry or feature-label tables.
+- The production gap remains: current PostgreSQL has no `handleSearch` symbol-version row
+  at the admitted revision, and the reviewed feature-label revision tables are absent.
+  No migration or canonical write was performed.
+
+### Bounded Svelte symbol-extractor dry run (2026-12-13)
+
+- Ran the existing `graphify-symbol-extractor-v1.mts` in default dry-run mode for only
+  `sveltekit-frontend/src/lib/machines/AIAssistantMachineComponent.svelte` and the admitted
+  workspace revision. The byte revision matched admission; result was `PARSE_FAILED`,
+  `SIDECAR_AST_PARSE_NOT_CLEAN`, with `datastoreWriteAttempted:false` and zero extracted or
+  inserted symbols. Receipt:
+  `docs/reports/graphify-symbol-extractor-v1-1797225502104.json`, SHA-256
+  `a2e3727ea07e85bf2c3990285fc0ff95155b6b1c51cf1ce06bbf71ad4fd1b904` (2,345 bytes).
+- Direct read-only `:8095/ast/chunk` readback returned 10 chunks and complete scan coverage,
+  but `syntax_status=RECOVERED_WITH_ERRORS`, `error_tag=ChunkingError`. Tree-sitter reports
+  `ERROR` at lines 229, 267, and 274, each on template text beginning with `>`; the existing
+  Svelte compiler fixture parses the component and verifies `$derived` and `handleSearch`
+  spans. This is a parser disagreement, not a stale grammar artifact.
+- `:8095/health` reports the pinned Svelte grammar mounted with SHA-256
+  `72282f98a2e71e87b1faad0e568e773c407e319ea83c0aac7fa4a86625cf13c3`, matching
+  `packages/atlas-svelte-grammar/grammar.lock.json`; loaded sidecar source SHA matches the
+  local `python/miniforge_nlp_sidecar.py`. Do not alter the grammar lock or promote recovered
+  spans. Resolve the valid-text `>` disagreement in the existing parser/adapter owner, then
+  repeat a bounded dry run and separately qualify canonical symbol reconciliation.

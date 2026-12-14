@@ -851,28 +851,51 @@ export async function persistBatchWithConflictHandlingV1({
 	const freshRows = await fetchFreshRows(items);
 	let alreadyPresent = 0;
 	let inserted = 0;
+	const dispositions = new Map();
+	const conflictsToReadback = new Set();
 	for (const item of items) {
 		const current = freshRows.get(item.entry.id);
 		if (current?.target_present) {
-			alreadyPresent += 1;
+			dispositions.set(item.entry.id, 'ALREADY_PRESENT_PENDING_READBACK');
 			continue;
 		}
 		const rowCount = await insertRow(item, current);
-		if (rowCount > 0) inserted += rowCount;
-		else alreadyPresent += 1;
+		if (rowCount === 1) {
+			inserted += 1;
+			dispositions.set(item.entry.id, current?.row_present ? 'FP32_RECOVERED' : 'INSERTED');
+		} else if (rowCount === 0) {
+			dispositions.set(item.entry.id, 'CONFLICT_REQUIRES_READBACK');
+			conflictsToReadback.add(item.entry.id);
+		} else {
+			throw new Error(`EG2_INSERT_ROWCOUNT_INVALID id=${item.entry.id} rowCount=${rowCount}`);
+		}
 	}
 	const readback = await readbackBatch(items);
+	const verifiedDispositions = [];
 	for (const item of items) {
 		const readbackValue = readback.get(item.entry.id);
 		const verifiedContext = readbackValue?.__eg2VerifiedContextV1 === true ? readbackValue : undefined;
 		const row = verifiedContext ? verifiedContext.row : readbackValue;
+		if (!row?.target_present && conflictsToReadback.has(item.entry.id)) {
+			if (row?.row_present) throw new Error(`EG2_PARITY_REJECTED id=${item.entry.id}`);
+			throw new Error(`EG2_CONFLICT_REQUIRES_READBACK id=${item.entry.id}`);
+		}
 		verifyPersistedRecipeRowV1(item.entry, row, item.expectedTruncated);
+		let disposition = dispositions.get(item.entry.id);
+		if (disposition === 'ALREADY_PRESENT_PENDING_READBACK' || disposition === 'CONFLICT_REQUIRES_READBACK') {
+			alreadyPresent += 1;
+			disposition = 'ALREADY_PRESENT_VERIFIED';
+		}
+		if (!['INSERTED', 'FP32_RECOVERED', 'ALREADY_PRESENT_VERIFIED'].includes(disposition)) {
+			throw new Error(`EG2_PERSISTENCE_DISPOSITION_MISSING id=${item.entry.id}`);
+		}
+		verifiedDispositions.push({ id: item.entry.id, disposition });
 		if (onVerified) {
 			const { row: _row, ...context } = verifiedContext ?? {};
-			await onVerified(item, row, verifiedContext ? context : undefined);
+			await onVerified(item, row, verifiedContext ? context : undefined, disposition);
 		}
 	}
-	return { inserted, alreadyPresent };
+	return { inserted, alreadyPresent, dispositions: verifiedDispositions };
 }
 
 /** Verify exact parent-cohort conservation: N = Nq + Nn + Nu + Nf + Np. */

@@ -46,6 +46,7 @@ from qdrant_client import AsyncQdrantClient
 from research_contracts import WebSearchResultV1
 from checkpoint_resume_auth import (
     WorkflowCheckpointResumeBindingV1,
+    resolve_persisted_checkpoint_binding,
     validate_resume_authorization,
 )
 
@@ -67,6 +68,8 @@ def _cosine_score(left: list[float], right: list[float]) -> float:
     return float(np.dot(a, b) / denominator) if denominator else 0.0
 
 OLLAMA_URL         = os.environ.get("OLLAMA_URL",       "http://host.docker.internal:11434")
+EG2_EMBED_URL      = os.environ.get("EG2_EMBED_SERVICE_URL", "http://host.docker.internal:8094").rstrip("/")
+EG2_EMBED_MODEL_ID = os.environ.get("EG2_EMBED_MODEL_ID", "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx")
 LLAMA_SERVER_URL   = os.environ.get("LLAMA_SERVER_URL", "http://host.docker.internal:8090")
 QDRANT_URL         = os.environ.get("QDRANT_URL",       "http://qdrant:6333")
 BIFROST_URL        = os.environ.get("BIFROST_URL",      "http://host.docker.internal:3040")
@@ -241,13 +244,29 @@ async def l2_check(messages: list[dict], model: str, temperature: float) -> str 
 # ═══════════════════════════════════════════════════════════════════════════════
 
 async def embed_query(text: str) -> list[float]:
-    async with httpx.AsyncClient(timeout=30) as client:
+    cleaned = text.strip()
+    if not cleaned:
+        raise ValueError("embed_query requires non-empty text")
+    if len(cleaned) > 2048:
+        log.warning("[eg2_embed] input length=%d exceeds 2048-char bound for 512-token EG2 worker; truncating cleanly", len(cleaned))
+        cleaned = cleaned[:2048]
+    async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
-            f"{OLLAMA_URL}/api/embed",
-            json={"model": EMBED_MODEL, "input": text[:2048]},
+            f"{EG2_EMBED_URL}/embed",
+            json={"texts": [cleaned], "dim": 768},
         )
         r.raise_for_status()
-        return r.json()["embeddings"][0]
+        payload = r.json()
+        worker_model = payload.get("model_id")
+        if worker_model != EG2_EMBED_MODEL_ID:
+            raise ValueError(f"EG2 model_id mismatch: expected={EG2_EMBED_MODEL_ID!r}, got={worker_model!r}")
+        embeddings = payload.get("embeddings")
+        if not isinstance(embeddings, dict) or "768" not in embeddings:
+            raise ValueError(f"EG2 response missing '768' embedding key: {list(embeddings.keys()) if isinstance(embeddings, dict) else type(embeddings).__name__}")
+        vec = embeddings["768"][0]
+        if not isinstance(vec, list) or len(vec) != 768:
+            raise ValueError(f"EG2 embedding dimension mismatch: expected 768, got {len(vec) if isinstance(vec, list) else type(vec).__name__}")
+        return vec
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # Web search  (SearXNG → DuckDuckGo fallback)
@@ -863,6 +882,7 @@ def _build_graph(lg_cache: Any | None = None, checkpointer: Any | None = None) -
 
 _graph: Any | None = None
 _checkpoint_pool: Any | None = None
+_checkpointer: Any | None = None
 _checkpoint_status: dict[str, Any] = {
     "enabled": LANGGRAPH_CHECKPOINT_ENABLED,
     "status": "disabled" if not LANGGRAPH_CHECKPOINT_ENABLED else "not_initialized",
@@ -1033,7 +1053,7 @@ async def _startup_graph() -> None:
     Falls back to an uncached graph if LangGraph's Redis cache module is absent.
     Also seeds HMM emission probabilities from Qdrant tags + evidence summaries.
     """
-    global _graph
+    global _graph, _checkpointer
     # Run HMM adaptation in parallel with graph compilation (independent)
     lg_cache: Any | None = None
     try:
@@ -1045,6 +1065,7 @@ async def _startup_graph() -> None:
     except Exception as exc:
         log.warning(f"[startup] LangGraph RedisCache unavailable — compiling without KV cache: {exc}")
     checkpointer = await _build_optional_checkpointer()
+    _checkpointer = checkpointer
     _graph, _ = await asyncio.gather(
         asyncio.to_thread(_build_graph, lg_cache, checkpointer),
         _hmm_adapt_startup(),
@@ -1053,7 +1074,8 @@ async def _startup_graph() -> None:
 
 @app.on_event("shutdown")
 async def _shutdown_graph() -> None:
-    global _checkpoint_pool
+    global _checkpoint_pool, _checkpointer
+    _checkpointer = None
     if _checkpoint_pool is not None:
         await _checkpoint_pool.close()
         _checkpoint_pool = None
@@ -1067,8 +1089,9 @@ async def health_summary() -> dict:
         "chat_owner": "llama-server",
         "chat_url": LLAMA_SERVER_URL,
         "chat_model": LLM_MODEL,
-        "embedding_owner": "ollama",
-        "embedding_url": OLLAMA_URL,
+        "embedding_owner": "eg2",
+        "embedding_url": EG2_EMBED_URL,
+        "embedding_model": EG2_EMBED_MODEL_ID,
         "langgraph_strict_msgpack": LANGGRAPH_STRICT_MSGPACK,
         "internal_auth": "configured" if LANGGRAPH_INTERNAL_API_KEY else ("required_missing" if LANGGRAPH_ENV == "production" else "development_optional"),
         "gpu": _gpu_status(),
@@ -1106,13 +1129,23 @@ async def synthesize(
         raise HTTPException(status_code=503, detail="LangGraph checkpointing is enabled but not ready")
     if LANGGRAPH_CHECKPOINT_ENABLED and not req.thread_id:
         raise HTTPException(status_code=400, detail="thread_id is required when LangGraph checkpointing is enabled")
-    if req.resume_binding is not None and req.persisted_checkpoint_binding is not None:
-        resume_decision = validate_resume_authorization(
-            persisted_checkpoint=req.persisted_checkpoint_binding,
-            resume_request=req.resume_binding,
-        )
-        if not resume_decision.allowed:
-            raise HTTPException(status_code=403, detail=resume_decision.reason)
+    if req.resume_binding is not None:
+        try:
+            persisted_binding = await resolve_persisted_checkpoint_binding(
+                checkpointer=_checkpointer,
+                thread_id=req.thread_id,
+                fallback_binding=req.persisted_checkpoint_binding,
+            )
+        except Exception as exc:
+            log.warning(f"[synthesize] failed to read server checkpoint binding for {req.thread_id}: {exc}")
+            persisted_binding = req.persisted_checkpoint_binding
+        if persisted_binding is not None:
+            resume_decision = validate_resume_authorization(
+                persisted_checkpoint=persisted_binding,
+                resume_request=req.resume_binding,
+            )
+            if not resume_decision.allowed:
+                raise HTTPException(status_code=403, detail=resume_decision.reason)
     thread_id = req.thread_id or f"ephemeral:{trace_id}"
 
     messages = [{"role": "user", "content": req.query}]
@@ -1153,8 +1186,13 @@ async def synthesize(
         "llm_response": "", "confidence": 0.0, "retried": False, "trace_id": trace_id,
     }
 
+    invoke_config: dict[str, Any] = {"configurable": {"thread_id": thread_id}}
+    if req.resume_binding is not None:
+        invoke_config["metadata"] = {
+            "atlas_resume_binding": req.resume_binding.model_dump(mode="json", by_alias=True)
+        }
     try:
-        result = await graph.ainvoke(initial, config={"configurable": {"thread_id": thread_id}})
+        result = await graph.ainvoke(initial, config=invoke_config)
     except Exception as exc:
         log.exception("[synthesize] graph execution failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
@@ -1378,11 +1416,26 @@ async def health() -> dict:
 
     try:
         async with httpx.AsyncClient(timeout=4) as c:
-            r = await c.get(f"{OLLAMA_URL}/api/tags")
-            checks["ollama"] = "ok"
-            checks["ollama_models"] = [m["name"] for m in r.json().get("models", [])]
+            r = await c.get(f"{EG2_EMBED_URL}/health")
+            r.raise_for_status()
+            eg2_health = r.json()
+            worker_model = eg2_health.get("model_id")
+            checks["eg2_model_id"] = worker_model
+            checks["eg2_representation"] = "semantic_768_eg2_cpu_q8"
+            checks["eg2_embed"] = "ok" if worker_model == EG2_EMBED_MODEL_ID else f"model_mismatch:{worker_model}"
     except Exception as exc:
-        checks["ollama"] = f"error: {exc}"
+        checks["eg2_embed"] = f"error: {exc}"
+
+    try:
+        async with httpx.AsyncClient(timeout=4) as c:
+            r = await c.get(f"{LLAMA_SERVER_URL}/models")
+            r.raise_for_status()
+            models_data = r.json()
+            loaded_ids = [m.get("id") for m in models_data.get("data", []) if isinstance(m, dict)]
+            checks["llama_server_models"] = loaded_ids
+            checks["llama_server"] = "ok" if LLM_MODEL in loaded_ids else f"model_missing:{LLM_MODEL}"
+    except Exception as exc:
+        checks["llama_server"] = f"error: {exc}"
 
     try:
         async with httpx.AsyncClient(timeout=3) as c:
@@ -1399,7 +1452,7 @@ async def health() -> dict:
     # executor boundary and must not turn an otherwise healthy dependency
     # service into a degraded readiness result.
     checks["status"] = "ok" if all(
-        checks.get(k) in ("ok", True) for k in ("qdrant", "redis", "ollama")
+        checks.get(k) in ("ok", True) for k in ("qdrant", "redis", "eg2_embed", "llama_server")
     ) else "degraded"
     return checks
 

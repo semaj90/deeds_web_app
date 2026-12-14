@@ -90,9 +90,17 @@ def test_every_failure_mode_is_judge_error_never_a_pass() -> None:
         assert slot["status"] == "JUDGE_ERROR" and slot["verdict"] is None and slot["judgeModelId"] is None
 
 
-def test_model_gate_requires_ornith_listed_by_the_server_and_never_ollama_or_other_models() -> None:
+def test_model_gate_requires_approved_registry_listed_by_the_server_and_never_ollama_or_other_models() -> None:
     ok = {"/props": {"model_alias": "ornith-1.5-9b", "model_path": "C:\\models\\hforf.gguf"}, "/v1/models": {"data": [{"id": "ornith-1.5-9b"}]}}
-    assert resolve_model("http://x", lambda p: ok[p])["revision"] == "ornith-1.5-9b:hforf.gguf"
+    res = resolve_model("http://x", lambda p: ok[p])
+    assert res["revision"] == "ornith-1.5-9b:hforf.gguf" and res["family"] == "ornith-1.5"
+    for alias, gguf, expected_family in (
+        ("gemma4-legal-iq4xs", "C:\\models\\gemma4-legal-iq4xs-direct.gguf", "gemma-4"),
+        ("qwen4-35b-a3b-q4", "C:\\models\\Qwen4-35B-A3B-UD-Q4_K_XL.gguf", "qwen-4"),
+    ):
+        srv = {"/props": {"model_alias": alias, "model_path": gguf}, "/v1/models": {"data": [{"id": alias}]}}
+        got = resolve_model("http://x", lambda p, s=srv: s[p], approved_families=("ornith-1.5", "gemma-4", "qwen-4"))
+        assert got["id"] == alias and got["family"] == expected_family and got["revision"].endswith(".gguf")
     for alias in ("ornith-1.5-9b", "llama3", "hforf"):
         bad = {"/props": {"model_alias": alias}, "/v1/models": {"data": [{"id": alias}]}}
         with pytest.raises(RuntimeError, match="JUDGE_MODEL_NOT_APPROVED"):

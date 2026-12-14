@@ -242,6 +242,122 @@ def test_label_search_named_codebase_profile_is_pinned_proposal_source(tmp_path,
         raise AssertionError("client-selected ontology paths must be refused")
 
 
+def test_reconciled_atlasdom_profile_exposes_taxonomy_labels_and_related_aliases(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+    from pathlib import Path
+    import shutil
+
+    from parent_atlas_ontology.obo_register_tuple_driver_v1 import run as build_register
+
+    repo_root = tmp_path / "workspace"
+    relative_inputs = [
+        ".okf/ontologies/atlas-domain-and-language-terms-v1.obo",
+        ".okf/ontologies/atlas-domain-taxonomy-v1.obo",
+        ".okf/ontologies/atlas-codebase-semantic-terms-v1.obo",
+        ".okf/ontologies/proposals/atlas-codebase-semantic-terms-v1.proposal.obo",
+    ]
+    source_root = Path(sidecar.__file__).resolve().parents[1]
+    for relative_path in relative_inputs:
+        destination = repo_root / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source_root / relative_path, destination)
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_ROOT", str(repo_root / ".okf/ontologies"))
+    monkeypatch.setenv("ATLAS_OAKLIB_ONTOLOGY_FILE", "atlas-domain-and-language-terms-v1.obo")
+
+    merged = build_register(
+        datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), repo_root=repo_root
+    )
+    entries = merged["duplicateResolutionAudit"]["entries"]
+    queries = []
+    expected = {}
+    for entry in entries:
+        expected[entry["id"]] = entry
+        queries.extend([entry["canonicalLabel"], entry["alternateLabel"]])
+
+    matches_by_query = {}
+    concepts_by_id = {}
+    for offset in range(0, len(queries), 16):
+        result, ontology_revision, producer_revision = sidecar._search_reconciled_atlasdom_proposal(
+            terms=queries[offset:offset + 16], max_candidates_per_term=4
+        )
+        assert ontology_revision == merged["ontologyRevision"]
+        assert producer_revision.startswith("atlasdom-reconciled-oak-search-v1:sha256:")
+        matches_by_query.update({row["searchText"]: row["externalIds"] for row in result["matches"]})
+        concepts_by_id.update({row["externalId"]: row for row in result["concepts"]})
+
+    assert len(expected) == 17
+    assert set(expected).issubset(concepts_by_id)
+    for term_id, entry in expected.items():
+        assert term_id in matches_by_query[entry["canonicalLabel"]]
+        assert term_id in matches_by_query[entry["alternateLabel"]]
+        candidate = concepts_by_id[term_id]
+        assert candidate["label"] == entry["canonicalLabel"]
+        assert {
+            "predicate": "oio:hasRelatedSynonym",
+            "text": entry["alternateLabel"],
+            "scope": "RELATED",
+        } in candidate["aliasRelationships"]
+
+    api_entry = expected["ATLASDOM:api"]
+    live_shape = sidecar.oaklib_label_search(
+        sidecar.OaklibLabelSearchRequestV1(
+            terms=[api_entry["canonicalLabel"], api_entry["alternateLabel"]],
+            sourceProfile="atlasdom_reconciled_proposal",
+        )
+    ).model_dump(by_alias=True)
+    assert live_shape["sourceProfile"] == "atlasdom_reconciled_proposal"
+    assert live_shape["status"] == "PROPOSAL_ONLY"
+    assert live_shape["canonicalAuthority"] is False
+    assert live_shape["writesPerformed"] is False
+    assert all("ATLASDOM:api" in row["externalIds"] for row in live_shape["matches"])
+    api_candidate = next(
+        row for row in live_shape["candidateBundle"]["concepts"]
+        if row["externalId"] == "ATLASDOM:api"
+    )
+    assert api_candidate["label"] == api_entry["canonicalLabel"]
+    assert {
+        "predicate": "oio:hasRelatedSynonym",
+        "text": api_entry["alternateLabel"],
+        "scope": "RELATED",
+    } in api_candidate["aliasRelationships"]
+
+
+def test_reconciled_atlasdom_profile_is_proposal_only_and_allowlisted(monkeypatch):
+    observed = {}
+
+    def search_reconciled(**kwargs):
+        observed.update(kwargs)
+        return (
+            {
+                "schema": "atlas.oaklib-candidate-bundle.v1",
+                "sourceSelector": "atlas-obo-register-reconciled-proposal",
+                "producerRevision": "register-sha256:test",
+                "concepts": [],
+                "relations": [],
+                "canonicalAuthority": False,
+                "matches": [{"searchText": "API Design", "externalIds": ["ATLASDOM:api"]}],
+            },
+            "sha256:merged-ontology",
+            "register-sha256:test",
+        )
+
+    monkeypatch.setattr(sidecar, "_search_reconciled_atlasdom_proposal", search_reconciled)
+    response = sidecar.oaklib_label_search(
+        sidecar.OaklibLabelSearchRequestV1(
+            terms=["API Design"], sourceProfile="atlasdom_reconciled_proposal"
+        )
+    ).model_dump(by_alias=True)
+    assert response["sourceProfile"] == "atlasdom_reconciled_proposal"
+    assert response["ontologyRevision"] == "sha256:merged-ontology"
+    assert response["status"] == "PROPOSAL_ONLY"
+    assert response["canonicalAuthority"] is False
+    assert response["writesPerformed"] is False
+    assert response["candidateBundle"]["sourceSelector"] == "atlas-obo-register-reconciled-proposal"
+    assert observed["terms"] == ["API Design"]
+    with pytest.raises(ValidationError):
+        sidecar.OaklibLabelSearchRequestV1(terms=["term"], sourceProfile="arbitrary.obo")
+
+
 def test_label_search_route_rejects_control_characters_and_client_source():
     try:
         sidecar.oaklib_label_search(sidecar.OaklibLabelSearchRequestV1(terms=["bad\nterm"]))
@@ -271,6 +387,10 @@ def test_label_search_route_is_registered_in_openapi_and_capabilities():
     assert proposal_profile["sourceAuthority"] == "UNREVIEWED_PROPOSAL"
     assert proposal_profile["canonicalAuthority"] is False
     assert proposal_profile["writesPerformed"] is False
+    reconciled_profile = capability["sourceProfiles"]["atlasdom_reconciled_proposal"]
+    assert reconciled_profile["selector"] == "atlas-obo-register-reconciled-proposal"
+    assert reconciled_profile["canonicalAuthority"] is False
+    assert reconciled_profile["writesPerformed"] is False
 
 
 class FakeOakAdapter:

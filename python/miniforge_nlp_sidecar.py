@@ -2149,6 +2149,63 @@ def _node_byte_span(text: str, node: object) -> dict[str, int]:
         return {}
 
 
+_SVELTE_RUNE_CALLS = frozenset({
+    "$state", "$state.raw", "$state.snapshot", "$derived", "$derived.by",
+    "$effect", "$effect.pre", "$effect.root", "$props", "$bindable", "$inspect", "$host",
+})
+
+
+def _svelte_rune_features(text: str) -> list[Feature]:
+    """Return syntax-only Svelte rune call observations with component-relative UTF-8 spans."""
+    if not AST_GREP_AVAILABLE:
+        return []
+    raw = text.encode("utf-8")
+    features: list[Feature] = []
+    seen: set[tuple[str, int, int]] = set()
+    for script in _svelte_script_spans(text):
+        start, end = int(script["byte_start"]), int(script["byte_end"])
+        body = raw[start:end].decode("utf-8")
+        try:
+            root = SgRoot(body, str(script["grammar"])).root()  # type: ignore[call-arg]
+            calls = [
+                *root.find_all(pattern="$RUNE($$$ARGS)"),
+                *root.find_all(pattern="$RUNE<$TYPE>($$$ARGS)"),
+            ]
+        except Exception:
+            continue
+        for node in calls:
+            try:
+                rune_node = node.get_match("RUNE")
+                rune = rune_node.text().strip() if rune_node else ""
+            except Exception:
+                continue
+            if rune not in _SVELTE_RUNE_CALLS:
+                continue
+            span = _node_byte_span(body, node)
+            if not span:
+                continue
+            byte_start, byte_end = start + span["byteStart"], start + span["byteEnd"]
+            key = (rune, byte_start, byte_end)
+            if key in seen:
+                continue
+            seen.add(key)
+            line = raw[:byte_start].count(b"\n") + 1
+            features.append(Feature(
+                kind="ast_svelte_rune_call",
+                name=rune,
+                description="Svelte rune call found by AST-grep; syntax observation only",
+                source="ast-grep",
+                lineNumber=line,
+                confidence=0.92,
+                rawText=node.text()[:2000],
+                byteStart=byte_start,
+                byteEnd=byte_end,
+            ))
+    features.sort(key=lambda feature: (feature.byteStart if feature.byteStart is not None else -1,
+                                       feature.byteEnd if feature.byteEnd is not None else -1))
+    return features
+
+
 def _code_features_ast_grep(text: str, language: str) -> list[Feature]:
     if not AST_GREP_AVAILABLE:
         return []
@@ -2172,6 +2229,7 @@ def _code_features_ast_grep(text: str, language: str) -> list[Feature]:
                 if key not in seen_svelte:
                     seen_svelte.add(key)
                     merged.append(feat)
+        merged.extend(_svelte_rune_features(text))
         return merged
     if grammar is None:
         return []

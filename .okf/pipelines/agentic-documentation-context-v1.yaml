@@ -35,6 +35,22 @@ sources:
     version: 3.4.0
     admission_state: LOCAL_UNADMITTED
     topics: [signatures, modules, optimizers, evaluation, tool-use]
+  - source_id: svelte5-runes-pinned-capture
+    publisher: Svelte
+    authority: OFFICIAL
+    corpus_ref: docs/.okf/pinned/svelte5-runes/raw/
+    capture_method: BEAUTIFULSOUP_HTTP_HTML_TO_MARKDOWN
+    version_policy: use_per_page_source_revision_and_raw_checksum
+    admission_state: LOCAL_UNADMITTED
+    topics: [runes, reactivity, props, effects, derived-values]
+  - source_id: sveltekit-llms-txt-direct-capture
+    publisher: SvelteKit
+    authority: OFFICIAL
+    corpus_ref: docs/.okf/engineering-acquisition/utf8-v2-direct/sveltekit-llms-txt/raw/svelte.dev-docs-kit-llms.txt.json
+    capture_method: DIRECT_MARKDOWN_UTF8
+    version_policy: use_capture_source_revision_and_raw_checksum
+    admission_state: LOCAL_UNADMITTED
+    topics: [routing, load-functions, server-only-modules, form-actions, hooks]
   - source_id: beautiful-soup-4
     publisher: Beautiful Soup
     authority: OFFICIAL
@@ -89,6 +105,7 @@ capture:
   acquisition: firecrawl_scrape_or_bounded_crawl
   allowed_domains:
     - ai.google.dev
+    - svelte.dev
     - dspy.ai
     - www.crummy.com
     - threejs.org
@@ -112,9 +129,9 @@ capture:
     - snapshot_manifest_sha256
     - source_revision
   parsing:
-    engine: BeautifulSoup
-    library: beautifulsoup4
-    input: captured_html_only
+    engine: DIRECT_MARKDOWN_PREFERRED_BEAUTIFULSOUP_FALLBACK
+    library: beautifulsoup4_when_input_is_html
+    input: direct_markdown_when_available_else_captured_html
     network_fetch_allowed: false
     javascript_execution: false
     output: normalized_text_with_heading_paths_and_source_spans
@@ -186,6 +203,52 @@ analysis_lanes:
     pagerank_role: bounded_context_hint
     graph_added_retrieval_vote: false
     missing_or_stale_snapshot: zero_graph_weight_and_mark_degraded
+
+language_implementation_alignment:
+  language: svelte
+  documentation_source_ids: [svelte5-runes-pinned-capture, sveltekit-llms-txt-direct-capture]
+  documentation_card:
+    identity: source_id_plus_source_revision_plus_raw_checksum_plus_document_span
+    retrieval: exact_api_symbol_and_postgresql_fts_before_optional_semantic_768
+    byte_span_authority: exact_captured_document_artifact_bytes_with_its_own_sha256
+    checksum_rule: keep_upstream_raw_and_normalized_markdown_digests_distinct
+    raw_documentation_is_model_instruction: false
+  syntax_observations:
+    tree_sitter_grammar_candidate: tree-sitter-svelte-next-0.1.1-abi-14
+    status: CHALLENGER_ONLY_EXTENT_PARITY_PARTIAL
+    script_structure: tree_sitter_or_ast_grep_with_exact_utf8_byte_spans
+    template_structure_authority: svelte_compiler_ast
+    semantic_symbol_resolution: ts_morph_or_lsp_then_revision_qualified_atlas_symbol_versions
+    parser_observations_create_symbol_identity: false
+  extraction:
+    producer: existing_langextract_documentation_facts_contract
+    endpoint: configured_langextract_sidecar
+    requires_exact_source_text_checksum_and_span_readback: true
+    output_state: PROPOSAL_ONLY
+    llama_server_synthesis_after_ace_context_manifest: true
+  ontology_binding:
+    tuple_owner: existing_nary_fact_proposal_contract
+    tuple_shape: source_revision_plus_predicate_plus_role_bound_participants_plus_evidence_refs
+    feature_label_is_distinct_from_ontology_id: true
+    unresolved_concept: explicit_null_or_review_queue
+    qwen_ple_or_deepseek_engram_weights_are_not_taxonomy: true
+  token_feature_binding:
+    owner: sveltekit-frontend/src/lib/server/atlas/tensors/token-feature-map.ts
+    row_scope: source_ref_plus_source_revision_plus_workspace_revision_plus_tokenizer_revision
+    association_fields: [nativeTokenId, byteStart, byteEnd, featureId, packetKey, ontologyId]
+    native_token_ids_mutated: false
+    model_internal_engram_weights_persisted: false
+    unavailable_feature_values: null_with_availability_mask
+  retrieval_fanout:
+    canonical_identity_and_document_chunks: PostgreSQL_18
+    lexical: PostgreSQL_FTS_and_exact_symbol_search
+    dense: semantic_768_EmbeddingGemma_2_when_representation_qualified
+    projections: [Qdrant, Go_Retrieval, admitted_graph_snapshot]
+    fusion_owner: SearchRuntime
+    graph_expansion: bounded_revision_qualified_hypergraph_candidates
+    final_context: ACE_ContextManifestV2
+    raw_hits_to_model: false
+    projection_or_graph_scores_create_identity: false
 
 dspy:
   role: offline_program_and_prompt_optimizer

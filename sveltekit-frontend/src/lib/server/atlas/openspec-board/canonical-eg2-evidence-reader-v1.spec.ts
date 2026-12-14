@@ -65,6 +65,12 @@ function makeFixture() {
 			inputTruncated: false,
 			fp32Vector,
 			halfvecSendBytes: new Uint8Array(1540),
+			precisionComparison: {
+				policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1',
+				status: 'DIAGNOSTIC_ONLY',
+				cosineDistance: 0,
+				l2Distance: 0,
+			},
 		}],
 	});
 	const chunks = [{

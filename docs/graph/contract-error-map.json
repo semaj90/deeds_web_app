@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-11-25T02:27:43.713Z",
-  "totalFindings": 35,
+  "generatedAt": "2026-12-14T00:27:35.450Z",
+  "totalFindings": 30,
   "nodes": [
     {
       "id": "contract:schema_mismatch",
       "label": "Schema Mismatch",
       "state": "schema_mismatch",
       "severity": "medium",
-      "findingCount": 35,
+      "findingCount": 30,
       "rootCauseScore": 0.2,
       "fixOrder": 5
     }

@@ -25,10 +25,32 @@ const FIXTURE_MANIFEST_BYTES = Buffer.from(Array.from({ length: 100 }, (_, i) =>
 writeFileSync(FIXTURE_MANIFEST, FIXTURE_MANIFEST_BYTES);
 const FIXTURE_MANIFEST_SHA256 = createHash('sha256').update(FIXTURE_MANIFEST_BYTES).digest('hex');
 
-test('FP32 recovery update requires an identical halfvec readback', () => {
+test('FP32 recovery update requires cosine parity (<= 1e-4) against stored halfvec', () => {
   const source = readFileSync(path.join(root, BUILDER), 'utf8');
   const update = source.slice(source.indexOf('ON CONFLICT (source_id, representation_id, model_revision) DO UPDATE'));
-  assert.match(update, /halfvec_send\(codebase_chunk_eg2_embeddings\.embedding\)\s*=\s*halfvec_send\(EXCLUDED\.embedding\)/);
+  assert.match(update, /\(codebase_chunk_eg2_embeddings\.embedding\s*<=>\s*EXCLUDED\.embedding\)\s*<=\s*1e-4/);
+});
+
+test('EG2 source reads use typed recipe columns when present and retain the old-schema fallback', () => {
+  const source = readFileSync(path.join(root, BUILDER), 'utf8');
+  assert.match(source, /recipeColumnsAvailable \? 'e\.input_sha256' : "to_jsonb\(e\)->>'input_sha256'"/);
+  assert.match(source, /recipeColumnsAvailable \? 'e\.input_truncated' : "to_jsonb\(e\)->>'input_truncated'"/);
+});
+
+test('FP32 readback parity is checked before inserted-only receipt materialization', () => {
+  const source = readFileSync(path.join(root, BUILDER), 'utf8');
+  const callbackStart = source.indexOf('onVerified: async (item: any, readbackRow: any, verifiedContext: any, disposition: string)');
+  const callback = source.slice(callbackStart, source.indexOf('\n\t\t\t\t\t},', callbackStart));
+  const parityCheck = callback.indexOf('EG2_FP32_READBACK_MISMATCH');
+  const receiptGate = callback.indexOf("disposition !== 'INSERTED'");
+  assert.ok(callbackStart >= 0 && parityCheck >= 0 && receiptGate > parityCheck,
+    'existing/conflicting FP32 rows must match inference output before they are counted verified');
+});
+
+test('batch summary exposes verified recovery dispositions separately from broad counts', () => {
+  const source = readFileSync(path.join(root, BUILDER), 'utf8');
+  assert.match(source, /recoveryDispositions:\s*\{\s*INSERTED:\s*0,\s*FP32_RECOVERED:\s*0,\s*ALREADY_PRESENT_VERIFIED:\s*0/);
+  assert.match(source, /for \(const outcome of persisted\.dispositions\)/);
 });
 
 after(() => {
@@ -145,6 +167,10 @@ test('EG2 writer preserves FP32 canonical output and retains halfvec only as a s
 
   assert.match(builder, /embedding_fp32, embedding[\s\S]+\$7::vector\(768\), \$7::halfvec\(768\)/);
   assert.match(builder, /EG2_FP32_READBACK_MISMATCH/);
+  assert.match(builder, /e\.embedding::vector\(768\) <=> e\.embedding_fp32/);
+  assert.match(builder, /e\.embedding::vector\(768\) <-> e\.embedding_fp32/);
+  assert.match(builder, /atlas\.eg2-fp32-halfvec-comparison-v1/);
+  assert.match(builder, /EG2_FP32_HALFVEC_COMPARISON_READBACK_INVALID/);
   assert.match(builder, /embedding_fp32 IS NULL[\s\S]+input_sha256 = EXCLUDED\.input_sha256/);
   assert.match(schema, /embeddingFp32: vector\('embedding_fp32', \{ dimensions: 768 \}\)/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS embedding_fp32 vector\(768\)/);

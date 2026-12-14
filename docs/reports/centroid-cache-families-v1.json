@@ -1,6 +1,6 @@
 {
   "schema": "atlas.centroid-cache-families.v1",
-  "generatedAt": "2026-10-24T00:26:27.282Z",
+  "generatedAt": "2026-12-14T00:10:31.602Z",
   "readOnly": true,
   "writesPerformed": false,
   "canonicalAuthority": false,
@@ -15,8 +15,14 @@
       "sample": []
     },
     "centroid:*": {
-      "keyCount": 0,
-      "sample": []
+      "keyCount": 66,
+      "sample": [
+        "centroid:kmeans:11",
+        "centroid:kmeans:index",
+        "centroid:kmeans:24",
+        "centroid:kmeans:27",
+        "centroid:kmeans:50"
+      ]
     },
     "ace:cluster:*": {
       "keyCount": 0,

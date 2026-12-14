@@ -20,29 +20,49 @@ const log = (msg, data = '') => {
 };
 
 async function auditQloraPoExport() {
+  // This is a read-only inventory, not a training or promotion gate. Require
+  // explicit profiles rather than silently connecting to guessed local stores.
+  const missingProfiles = ['DATABASE_URL', 'REDIS_URL'].filter((key) => !process.env[key]);
+  if (missingProfiles.length) {
+    console.error(JSON.stringify({
+      schema: 'atlas.qlora-p7-audit.v2',
+      status: 'BLOCKED_EXPLICIT_READ_ONLY_PROFILES_REQUIRED',
+      missingProfiles,
+      trainingEligible: false,
+      promotionEligible: false,
+      writesPerformed: false,
+    }));
+    process.exitCode = 2;
+    return;
+  }
+
   const pgClient = new pg.Client({
     connectionString: process.env.DATABASE_URL,
   });
 
-  const redisClient = new Redis(process.env.REDIS_URL || {
-    host: '127.0.0.1',
-    port: 6379,
-    password: 'redis'
-  });
+  const redisClient = new Redis(process.env.REDIS_URL, { lazyConnect: true });
 
   const auditResults = {
+    schema: 'atlas.qlora-p7-audit.v2',
     timestamp: new Date().toISOString(),
+    status: 'READ_ONLY_DIAGNOSTIC_ONLY',
+    trainingEligible: false,
+    promotionEligible: false,
+    canonicalAuthority: false,
+    writesPerformed: false,
+    diagnosticCompleted: false,
+    gateInterpretation: 'Historical counters only; this audit is not training admission or promotion authority.',
     phases: {},
     gates: {},
-    pass: true
   };
 
   try {
     log('Connecting to PostgreSQL...');
     await pgClient.connect();
+    await pgClient.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');
 
     log('Connecting to Redis...');
-    // Redis initialized above
+    await redisClient.connect();
 
     // ═══════════════════════════════════════════════════════════════════════
     // PHASE 7.1: Fine-tuning Data Preparation (QLoRA)
@@ -274,7 +294,7 @@ async function auditQloraPoExport() {
       phase75.checks.p0_to_p6_complete = Object.values(phases).filter(s => s === 'true').length >= 6;
     } catch (e) {
       log(`  ℹ️ Could not check phase status: ${e.message}`);
-      phase75.checks.p0_to_p6_complete = true; // Assume OK if table queries passed
+      phase75.checks.p0_to_p6_complete = false;
     }
 
     // Verify end-to-end pipeline tables exist
@@ -310,12 +330,13 @@ async function auditQloraPoExport() {
     auditResults.gates = {
       gate_1_instruction_data_available: phase71.checks.instruction_pairs > 1000,
       gate_2_pipeline_infrastructure_ready: phase75.checks.tables_ready,
-      gate_3_model_export_format_support: true, // GGUF + SafeTensors built-in
-      gate_4_export_target_configured: phase74.checks.hf_token_available || phase74.checks.s3_configured || true, // Can be added later
+      gate_3_model_export_format_support: false, // This inventory does not verify an export round trip.
+      gate_4_export_target_configured: phase74.checks.hf_token_available || phase74.checks.s3_configured || phase74.checks.gcs_configured,
       gate_5_p0_to_p6_complete: phase75.checks.p0_to_p6_complete
     };
 
-    // Only instruction data + pipeline are critical
+    // These historical counters are diagnostic only. They cannot admit a
+    // training corpus, authorize a run, or prove end-to-end pipeline readiness.
     const criticalGates = ['gate_1_instruction_data_available', 'gate_2_pipeline_infrastructure_ready'];
     const allCriticalPass = criticalGates.every(g => auditResults.gates[g]);
 
@@ -330,36 +351,24 @@ async function auditQloraPoExport() {
     // ═══════════════════════════════════════════════════════════════════════
 
     if (allCriticalPass) {
-      log('✅ P7 QLoRA/PPO EXPORT AUDIT PASS');
-      log('✅✅✅ P0–P7 COMPLETE: Full Parent Atlas Pipeline Ready');
-      log('');
-      log('Summary:');
-      log('  ✅ P0: Identity Frozen');
-      log('  ✅ P1: Agentic Error Fixing');
-      log('  ✅ P2: Rust Parser N-API');
-      log('  ✅ P3: Qdrant v2 Normalization');
-      log('  ✅ P4: Higher-Hop Enrichment (PageRank + Attention + Karpathy)');
-      log('  ✅ P5: GPU Acceleration Health');
-      log('  ✅ P6: AE/SOM Optimization');
-      log('  ✅ P7: QLoRA/PPO Export');
-      log('');
-      log('Next steps:');
-      log('  1. Configure export targets (HF_TOKEN, S3_BUCKET)');
-      log('  2. Run fine-tuning pipeline');
-      log('  3. Deploy models to production');
-      log('  4. Monitor inference metrics');
-      process.exit(0);
+      auditResults.status = 'READ_ONLY_DIAGNOSTIC_COMPLETE';
+      auditResults.diagnosticCompleted = true;
+      log('READ_ONLY_DIAGNOSTIC_COMPLETE; no training, export, or promotion eligibility was established.');
+      console.log(JSON.stringify(auditResults, null, 2));
+      process.exitCode = 0;
     } else {
-      log('❌ P7 QLoRA/PPO EXPORT AUDIT FAILED — critical gates did not pass');
-      process.exit(1);
+      auditResults.status = 'READ_ONLY_DIAGNOSTIC_INCOMPLETE';
+      log('READ_ONLY_DIAGNOSTIC_INCOMPLETE; training and promotion remain ineligible.');
+      console.log(JSON.stringify(auditResults, null, 2));
+      process.exitCode = 1;
     }
 
   } catch (err) {
     console.error('[ERROR]', err.message);
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     await pgClient.end();
-    if (redisClient) await redisClient.quit();
+    if (redisClient.status !== 'end') await redisClient.quit();
   }
 }
 

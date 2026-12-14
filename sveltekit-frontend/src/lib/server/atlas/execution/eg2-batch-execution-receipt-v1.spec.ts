@@ -56,6 +56,12 @@ function receipt(vectorValue = 0.25): Eg2BatchExecutionReceiptRowV1 {
       inputTruncated: false,
       fp32Vector,
       halfvecSendBytes: new Uint8Array(1540).fill(8),
+      precisionComparison: {
+        policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1',
+        status: 'DIAGNOSTIC_ONLY',
+        cosineDistance: 0.00001,
+        l2Distance: 0.002,
+      },
     }],
   });
 }
@@ -94,6 +100,12 @@ describe('EG2 batch execution row provenance receipt', () => {
       inputSha256: sha('7'),
       persistedHalfvecWireSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
       fp32OutputSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      precisionComparison: {
+        policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1',
+        status: 'DIAGNOSTIC_ONLY',
+        cosineDistance: 0.00001,
+        l2Distance: 0.002,
+      },
     });
   });
 
@@ -112,12 +124,13 @@ describe('EG2 batch execution row provenance receipt', () => {
       },
       manifestSha256: sha('4'), representationId: 'semantic_768_eg2_trt_rtx_v1',
       modelRevision: 'embeddinggemma2-fp32-trt-rtx-v1', actorId: 'operator-james', taskId: 'task-eg2-fixture',
-      rows: [{ sourceId, sourceRef: 'src/example.ts', chunkId: 'fullrepo:src/example.ts:7', sourceRevision: `sha256:${sha('5')}`, sourceFileSha256: sha('5'), chunkSha256: sha('6'), storedChunkHash: sha('6'), bindingChecksum: sha('8'), hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' as const, sourceByteLength: 100, startByte: 10, endByte: 24, sourceSpanSha256: sha('6'), inputSha256: sha('7'), inputTruncated: false, fp32Vector: Array(768).fill(0), halfvecSendBytes: new Uint8Array(1540) }],
+      rows: [{ sourceId, sourceRef: 'src/example.ts', chunkId: 'fullrepo:src/example.ts:7', sourceRevision: `sha256:${sha('5')}`, sourceFileSha256: sha('5'), chunkSha256: sha('6'), storedChunkHash: sha('6'), bindingChecksum: sha('8'), hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' as const, sourceByteLength: 100, startByte: 10, endByte: 24, sourceSpanSha256: sha('6'), inputSha256: sha('7'), inputTruncated: false, fp32Vector: Array(768).fill(0), halfvecSendBytes: new Uint8Array(1540), precisionComparison: { policyRevision: 'atlas.eg2-fp32-halfvec-comparison-v1' as const, status: 'DIAGNOSTIC_ONLY' as const, cosineDistance: 0, l2Distance: 0 } }],
     };
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [...base.rows, ...base.rows] })).toThrow('SOURCE_ID_DUPLICATE_OR_INVALID');
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], sourceFileSha256: sha('8') }] })).toThrow('SOURCE_REVISION_DIGEST_MISMATCH');
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], fp32Vector: Array(767).fill(0) }] })).toThrow('FP32_VECTOR_INVALID');
     expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], halfvecSendBytes: new Uint8Array(1536) }] })).toThrow('HALFVEC_READBACK_INVALID');
+    expect(() => buildEg2BatchExecutionReceiptV1({ ...base, rows: [{ ...base.rows[0], precisionComparison: { ...base.rows[0].precisionComparison, l2Distance: Number.NaN } }] })).toThrow('PRECISION_COMPARISON_INVALID');
   });
 
   it('keeps historical v1 receipts readable while validating recipe-bound receipts', () => {
@@ -135,6 +148,17 @@ describe('EG2 batch execution row provenance receipt', () => {
     const tampered = structuredClone(receipt());
     tampered.manifest.inputRecipe!.maxTokens = 1024;
     expect(() => validateEg2BatchExecutionReceiptV1(tampered)).toThrow('EG2_PROVENANCE_RECEIPT_CHECKSUM_MISMATCH');
+
+    const historicalRecipeReceipt = structuredClone(receipt());
+    delete historicalRecipeReceipt.manifest.rows[0].precisionComparison;
+    historicalRecipeReceipt.output_checksum = canonicalSha256V1({
+      schema: 'atlas.eg2-batch-outputs.v1',
+      rows: historicalRecipeReceipt.manifest.rows.map(({ sourceId: rowSourceId, fp32OutputSha256, persistedHalfvecWireSha256 }) => ({
+        sourceId: rowSourceId, fp32OutputSha256, persistedHalfvecWireSha256,
+      })),
+    });
+    historicalRecipeReceipt.manifest_checksum = canonicalSha256V1({ schema: 'atlas.eg2-batch-receipt-checksum.v1', manifest: historicalRecipeReceipt.manifest });
+    expect(() => validateEg2BatchExecutionReceiptV1(historicalRecipeReceipt)).not.toThrow();
   });
 
   it('persists idempotently through the shared execution-receipt table contract and rejects content conflicts', async () => {

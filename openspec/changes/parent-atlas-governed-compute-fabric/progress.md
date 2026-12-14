@@ -19,7 +19,7 @@ environment.
 
 ## Current weighted completion
 
-**22.0%** overall weighted completion.
+**26.0%** overall weighted completion after the 2026-12-13 focused test replay below.
 
 This number is intentionally conservative. It reflects the new governed-kernel/native-ABI
 integration change itself, not all historical Parent Atlas work that these lanes reuse.
@@ -27,8 +27,8 @@ integration change itself, not all historical Parent Atlas work that these lanes
 | Lane | Weight | Current | Current gate | Next gate | Evidence / blocker |
 |---|---:|---:|---|---|---|
 | Ownership & authority | 8 | 20% | CONTRACT_DEFINED | IMPLEMENTATION_PRESENT | Long-horizon coordination OpenSpec exists; cross-OpenSpec owner reconciliation is still open. |
-| Kernel contracts | 10 | 40% | IMPLEMENTATION_PRESENT | TESTS_PROVEN | `AtlasKernelSessionV1`, typed host request/response scaffolds, and proof-weighted progress schemas exist; targeted tests still need an executed PASS receipt. |
-| Skill admission | 10 | 40% | IMPLEMENTATION_PRESENT | TESTS_PROVEN | `AtlasSkillAdmissionReceiptV1`, deterministic source hashing, permission declarations, revocation checks, and tests now exist; tests have not yet been run on the workstation. |
+| Kernel contracts | 10 | 60% | TESTS_PROVEN | SHADOW_INTEGRATION | `AtlasKernelSessionV1`, skill admission, and progress schemas passed 15/15 focused Vitest cases; Python kernel seam passed 7/7 pytest cases. No persistent worker or authenticated bridge is running. |
+| Skill admission | 10 | 60% | TESTS_PROVEN | CLEAN_ENVIRONMENT_PROOF | Admission schema/source-hash/permission/revocation suite passed 6/6 focused Vitest cases. Real skill-directory collection, clean environment install, and admission receipt replay remain open. |
 | Persistent kernel worker | 12 | 0% | DISCOVERED | CONTRACT_DEFINED | No live persistent IPython/Jupyter worker or authenticated host bridge proof yet. |
 | Python-backed skills | 8 | 40% | IMPLEMENTATION_PRESENT | TESTS_PROVEN | Four skill packages exist (`semantic-search`, `graph-evidence`, `claim-verifier`, `file-repair`); fresh-kernel install/import/call proof remains open. |
 | DAG / MCP / ACP / A2A | 10 | 40% | IMPLEMENTATION_PRESENT | TESTS_PROVEN | DAG/tool contracts and kernel-to-DAG binding scaffolds exist; no end-to-end governed skill invocation proof yet. |
@@ -43,15 +43,14 @@ integration change itself, not all historical Parent Atlas work that these lanes
 
 - Contract-defined or better: **9 / 12 lanes**
 - Implementation-present or better: **4 / 12 lanes**
-- Tests-proven or better: **0 / 12 lanes**
+- Tests-proven or better: **2 / 12 lanes**
 - Shadow-proven or better: **0 / 12 lanes**
 - Production-hardened: **0 / 12 lanes**
 
 ## Next production-hardening sequence
 
-1. **Kernel contracts → 60%**: execute targeted TypeScript/Vitest tests for
-   `AtlasKernelSessionV1`, governed-compute progress, and skill-admission schemas; fix any type/schema failures.
-2. **Skill admission → 60%**: run its tests, then add real skill-directory hashing/metadata collection and a clean-environment admission fixture rather than relying only on in-memory test strings.
+1. **Kernel contracts → shadow integration**: connect the existing contracts to one persistent, authenticated Python worker; prove request/response identity, timeout, restart, and stale-session behavior.
+2. **Skill admission → clean-environment proof**: add real skill-directory hashing/metadata collection and install/call fixtures in a revisioned environment rather than relying only on in-memory test strings.
 3. **Python skills → 60%**: create a clean temporary Python environment, install each admitted
    skill, bind a fake/fixture host bridge, and prove each skill emits only the declared request.
 4. **Kernel worker → 40% then 60%**: implement persistent worker lifecycle and one authenticated

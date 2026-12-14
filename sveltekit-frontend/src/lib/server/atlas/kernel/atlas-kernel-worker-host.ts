@@ -21,6 +21,7 @@ import {
 
 export type HostRequestHandler = (
   request: AtlasKernelHostRequestV1,
+  context: { signal: AbortSignal },
 ) => Promise<AtlasKernelHostBridgeResponseV1> | AtlasKernelHostBridgeResponseV1;
 
 export interface KernelPingResult {
@@ -179,6 +180,8 @@ export class AtlasKernelWorkerHost {
   private disposed = false;
   private activeToolCallBudget: number | null = null;
   private activeToolCallCount = 0;
+  private activeExecutionAbortController: AbortController | null = null;
+  private executionActive = false;
 
   private constructor(
     session: AtlasKernelSessionV1,
@@ -210,6 +213,7 @@ export class AtlasKernelWorkerHost {
     });
     this.proc.once('exit', (code) => {
       this.disposed = true;
+      this.activeExecutionAbortController?.abort(new Error(`ATLAS_KERNEL_WORKER_EXITED:${code ?? 'null'}`));
       this.rl.close();
       for (const [, waiter] of this.pending) {
         waiter.reject(new Error(`ATLAS_KERNEL_WORKER_EXITED:${code ?? 'null'}`));
@@ -361,7 +365,9 @@ export class AtlasKernelWorkerHost {
               },
             });
           } else {
-            const rawResp = await this.onHostRequest(validated);
+            const controller = this.activeExecutionAbortController;
+            if (!controller) throw new Error('KERNEL_HOST_REQUEST_WITHOUT_ACTIVE_EXECUTION');
+            const rawResp = await this.onHostRequest(validated, { signal: controller.signal });
             response = AtlasKernelHostBridgeResponseV1Schema.parse(rawResp);
           }
         } catch (err) {
@@ -411,6 +417,7 @@ export class AtlasKernelWorkerHost {
         if (!this.pending.has(id)) return;
         this.pending.delete(id);
         this.disposed = true;
+        this.activeExecutionAbortController?.abort(new Error(`ATLAS_KERNEL_EXECUTION_TIMEOUT:${timeoutMs}`));
         this.rl.close();
         if (!this.proc.killed) {
           this.proc.kill();
@@ -499,6 +506,9 @@ export class AtlasKernelWorkerHost {
     } else if (options?.gpuLease) {
       throw new Error('KERNEL_GPU_LEASE_NOT_REQUESTED');
     }
+    if (this.executionActive) throw new Error('KERNEL_EXECUTION_ALREADY_ACTIVE');
+    this.executionActive = true;
+    this.activeExecutionAbortController = new AbortController();
     this.activeToolCallBudget = options?.maxToolCalls ?? null;
     this.activeToolCallCount = 0;
     try {
@@ -539,6 +549,9 @@ export class AtlasKernelWorkerHost {
     } finally {
       this.activeToolCallBudget = null;
       this.activeToolCallCount = 0;
+      this.activeExecutionAbortController?.abort();
+      this.activeExecutionAbortController = null;
+      this.executionActive = false;
     }
   }
 
@@ -554,6 +567,7 @@ export class AtlasKernelWorkerHost {
       ? Promise.resolve()
       : new Promise<void>((resolve) => proc.once('exit', () => resolve()));
     this.disposed = true;
+    this.activeExecutionAbortController?.abort(new Error('ATLAS_KERNEL_INTERRUPTED'));
     this.rl.close();
     for (const [, waiter] of this.pending) waiter.reject(new Error('ATLAS_KERNEL_INTERRUPTED'));
     this.pending.clear();

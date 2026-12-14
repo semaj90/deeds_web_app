@@ -55,8 +55,12 @@ function loadEnv() {
 }
 
 const env = loadEnv();
-const DATABASE_URL = env.DATABASE_URL
-  ?? `postgresql://${env.DB_USER ?? 'legal_admin'}:${env.DB_PASSWORD ?? '123456'}@${env.DB_HOST ?? '127.0.0.1'}:${env.DB_PORT ?? '5434'}/${env.DB_NAME ?? 'legal_ai_db'}`;
+// Defense in depth for the unreachable legacy code below: never construct a
+// database URL from guessed credentials or silently select a database profile.
+const DATABASE_URL = env.DATABASE_URL;
+if (!DATABASE_URL) {
+  throw new Error('EXPLICIT_DATABASE_URL_REQUIRED');
+}
 
 // ── Argument Parsing ─────────────────────────────────────────────────────────
 const argv = new Set(process.argv.slice(2));

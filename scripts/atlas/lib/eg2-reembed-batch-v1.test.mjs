@@ -671,7 +671,32 @@ test('existing row digest mismatch, partial failure, and independent DB conflict
 			[entry2.id, { target_present: true, input_sha256: 'b'.repeat(64), input_truncated: 'false', vector_dim: 768 }],
 		]),
 	});
-	assert.deepEqual(conflictRes, { inserted: 0, alreadyPresent: 2 });
+	assert.deepEqual(conflictRes, {
+		inserted: 0,
+		alreadyPresent: 2,
+		dispositions: [
+			{ id: 'c1', disposition: 'ALREADY_PRESENT_VERIFIED' },
+			{ id: 'c2', disposition: 'ALREADY_PRESENT_VERIFIED' },
+		],
+	});
+	await assert.rejects(
+		persistBatchWithConflictHandlingV1({
+			items: [{ entry: entry1 }],
+			fetchFreshRows: async () => new Map([[entry1.id, { target_present: false }]]),
+			insertRow: async () => 0,
+			readbackBatch: async () => new Map([[entry1.id, { row_present: true, target_present: false }]]),
+		}),
+		/EG2_PARITY_REJECTED/,
+	);
+	await assert.rejects(
+		persistBatchWithConflictHandlingV1({
+			items: [{ entry: entry1 }],
+			fetchFreshRows: async () => new Map([[entry1.id, { target_present: false }]]),
+			insertRow: async () => 0,
+			readbackBatch: async () => new Map(),
+		}),
+		/EG2_CONFLICT_REQUIRES_READBACK/,
+	);
 
 	// Partial failure during readback throws and fails closed
 	await assert.rejects(
@@ -735,18 +760,34 @@ test('authorized fixture insertion and idempotent replay; mid-batch revocation w
 
 	// 1) First authorized run inserts 1 row
 	const first = await runAuthorizedBatch();
-	assert.deepEqual(first, { inserted: 1, alreadyPresent: 0 });
+	assert.deepEqual(first, { inserted: 1, alreadyPresent: 0, dispositions: [{ id: 'id-1', disposition: 'INSERTED' }] });
 	assert.equal(insertCalls, 1);
 
 	// 2) Idempotent replay inserts 0 additional rows
 	const replay = await runAuthorizedBatch();
-	assert.deepEqual(replay, { inserted: 0, alreadyPresent: 1 });
+	assert.deepEqual(replay, { inserted: 0, alreadyPresent: 1, dispositions: [{ id: 'id-1', disposition: 'ALREADY_PRESENT_VERIFIED' }] });
 	assert.equal(insertCalls, 1);
 
 	// 3) Revoked grant mid-run refuses before insertRow is called
 	grant = { ...grant, status: 'DENIED' };
 	await assert.rejects(runAuthorizedBatch, /EG2_WRITE_AUTHORITY_REFUSED:GRANT_NOT_ACTIVE:DENIED/);
 	assert.equal(insertCalls, 1);
+});
+
+test('an updated halfvec recipe row is classified as FP32_RECOVERED after readback', async () => {
+	const item = { entry: { id: 'legacy-halfvec-row', inputSha256: 'd'.repeat(64) }, expectedTruncated: false };
+	const result = await persistBatchWithConflictHandlingV1({
+		items: [item],
+		fetchFreshRows: async () => new Map([[item.entry.id, { row_present: true, target_present: false }]]),
+		insertRow: async () => 1,
+		readbackBatch: async () => new Map([[item.entry.id, {
+			row_present: true, target_present: true, input_sha256: item.entry.inputSha256,
+			input_truncated: 'false', vector_dim: 768,
+		}]]),
+	});
+	assert.deepEqual(result.dispositions, [{ id: item.entry.id, disposition: 'FP32_RECOVERED' }]);
+	assert.equal(result.inserted, 1);
+	assert.equal(result.alreadyPresent, 0);
 });
 
 test('run guards detect unexpected llama-server startup and pwsh timeout', async () => {
@@ -778,7 +819,7 @@ test('verified persistence callback runs only after row recipe readback passes',
 		readbackBatch: async () => new Map([[item.entry.id, { ...provenance, row: { target_present: true, input_sha256: item.entry.inputSha256, input_truncated: 'false', vector_dim: 768, embedding_halfvec_wire_hex: 'abcd' } }]]),
 		onVerified: async (verifiedItem, row, verifiedContext) => verified.push({ id: verifiedItem.entry.id, row, verifiedContext }),
 	});
-	assert.deepEqual(result, { inserted: 1, alreadyPresent: 0 });
+	assert.deepEqual(result, { inserted: 1, alreadyPresent: 0, dispositions: [{ id: 'id-verified', disposition: 'INSERTED' }] });
 	assert.deepEqual(verified, [{ id: item.entry.id, row: { target_present: true, input_sha256: item.entry.inputSha256, input_truncated: 'false', vector_dim: 768, embedding_halfvec_wire_hex: 'abcd' }, verifiedContext: provenance }]);
 	await assert.rejects(() => persistBatchWithConflictHandlingV1({
 		items: [item], fetchFreshRows: async () => new Map([[item.entry.id, { target_present: false }]]), insertRow: async () => 1,

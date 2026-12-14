@@ -20,7 +20,7 @@ function fixture() {
 	const graphRevision = digest('graph');
 	const ordinalMap = materializeCandidateOrdinalMap({
 		candidateSnapshotRevision: digest('candidate snapshot'), workspaceRevision, producerRevision: 'fixture-ordinal-map-v1',
-		candidates: [{ canonicalId: packetKey, packetKey, sourceRef, sourceRevision, workspaceRevision, treeNodeId: null, symbolVersionId: null, graphRevision, semanticRevision: digest('semantic'), degradedIdentity: false, evidenceRefs: [evidenceRef] }],
+		candidates: [{ canonicalId: packetKey, packetKey, sourceRef, sourceRevision, workspaceRevision, treeNodeId: null, symbolVersionId: 'symbol:parser', graphRevision, semanticRevision: digest('semantic'), degradedIdentity: false, evidenceRefs: [evidenceRef] }],
 	});
 	const manifest = buildContextManifestV2({
 		schema: 'atlas.context-manifest.v1', requestId: 'fixture-request', snapshotId: 'fixture-snapshot',
@@ -93,6 +93,27 @@ describe('feature-label grounded context proposal v1', () => {
 		})).toThrow('TOKEN_FEATURE_ID_NOT_FROM_REGISTRY');
 	});
 
+	it('rejects a reviewed feature label whose canonical identity is not the selected candidate', () => {
+		const f = fixture();
+		const mismatchedLabel = createFeatureLabelV1({
+			...f.featureLabel,
+			featureName: 'TYPECHECK_PASS',
+			canonicalId: 'symbol:unrelated',
+		});
+		expect(() => buildFeatureLabelGroundedContextV1({ ...f.base, featureLabels: [mismatchedLabel] }))
+			.toThrow('FEATURE_LABEL_CANONICAL_ID_NOT_BOUND_TO_CANDIDATE:symbol:unrelated');
+	});
+
+	it('requires AST function labels to bind the candidate symbol-version identity', () => {
+		const f = fixture();
+		const packetOnlyLabel = createFeatureLabelV1({
+			...f.featureLabel,
+			canonicalId: 'packet:parser',
+		});
+		expect(() => buildFeatureLabelGroundedContextV1({ ...f.base, featureLabels: [packetOnlyLabel] }))
+			.toThrow('FUNCTION_FEATURE_REQUIRES_MATCHING_SYMBOL_VERSION:packet:parser');
+	});
+
 	it('scopes TokenFeatureMap remapKey by source identity/revision and allows null unmeasured entropy/surprisal', async () => {
 		const { assertTokenFeatureMap, remapKey } = await import('../tensors/token-feature-map.js');
 		const rowA = {
@@ -106,6 +127,11 @@ describe('feature-label grounded context proposal v1', () => {
 			byteStart: 10,
 			byteEnd: 18,
 			engramKey: 7,
+			astKind: 31,
+			ontologyId: 2101,
+			domainId: 4,
+			featureId: 'feature:parser',
+			packetKey: 'packet:parser',
 			entropy: null,
 			surprisal: null,
 		};
@@ -113,6 +139,11 @@ describe('feature-label grounded context proposal v1', () => {
 		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, sourceRef: 'src/b.svelte' }));
 		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, sourceRevision: digest('b') }));
 		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, tokenPosition: 1 }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, featureId: 'feature:other' }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, packetKey: 'packet:other' }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, ontologyId: 2102 }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, domainId: 5 }));
+		expect(remapKey(rowA)).not.toBe(remapKey({ ...rowA, astKind: 32 }));
 	});
 
 	it('PASS 9 end-to-end fixture: source bytes -> static behavior AST -> TokenFeatureMap -> grounded ACE ContextManifest -> NES/CHROM packet key', async () => {
@@ -140,6 +171,8 @@ describe('feature-label grounded context proposal v1', () => {
 			byteStart: behaviorObs[0].byteStart,
 			byteEnd: behaviorObs[0].byteEnd,
 			engramKey: 25,
+			featureId: 'feature:network_io',
+			packetKey: 'packet:fetch-docs',
 			entropy: null,
 			surprisal: null,
 		};
@@ -148,8 +181,33 @@ describe('feature-label grounded context proposal v1', () => {
 		expect(rKey).toContain('src/fetch-docs.ts');
 
 		const f = fixture();
-		const ace = buildFeatureLabelGroundedContextV1(f.base);
+		const { buildAgenticHyperEdgeV1 } = await import('../agentic/contracts/agentic-hyperedge-v1.js');
+		const { expandAgenticHyperEdgeV1 } = await import('../agentic/contracts/agentic-hypergraph-expansion-v1.js');
+		const hyperedge = buildAgenticHyperEdgeV1({
+			edgeId: 'edge:parser-feature-packet', actionId: 'FEATURE_SUPPORT',
+			workspaceRevision: f.workspaceRevision, sourceRevision: f.source.sourceRevision,
+			members: [
+				{ memberId: 'feature', memberRole: 'FEATURE', ordinal: 0, canonicalId: 'feature:parser', resolutionState: 'RESOLVED', sourceRef: f.source.sourceRef, sourceRevision: f.source.sourceRevision, evidenceRefs: [f.source.evidenceRef] },
+				{ memberId: 'packet', memberRole: 'PACKET', ordinal: 1, canonicalId: f.source.packetKey, resolutionState: 'RESOLVED', sourceRef: f.source.sourceRef, sourceRevision: f.source.sourceRevision, evidenceRefs: [f.source.evidenceRef] },
+			],
+			producerRevision: 'fixture-hypergraph-v1',
+		});
+		const expanded = expandAgenticHyperEdgeV1(hyperedge);
+		expect(expanded.status).toBe('EXPANDED');
+		expect(expanded.expansions[0].evidenceRefs).toContain(f.source.evidenceRef);
+		expect(expanded.writesPerformed).toBe(false);
+		const aceInput = {
+			...f.base,
+			graphSignals: [
+				{ kind: 'TRACE_DAG' as const, status: 'RESOLVED' as const, graphRevision: f.manifest.v1.graphRevision!, candidateOrdinal: 0, packetKey: f.source.packetKey, evidenceRefs: [f.source.evidenceRef], advisoryOnly: true as const },
+				{ kind: 'TRACE_KAG' as const, status: 'RESOLVED' as const, graphRevision: f.manifest.v1.graphRevision!, candidateOrdinal: 0, packetKey: f.source.packetKey, evidenceRefs: [f.source.evidenceRef], advisoryOnly: true as const },
+				{ kind: 'HYPERGRAPH' as const, status: 'RESOLVED' as const, graphRevision: f.manifest.v1.graphRevision!, candidateOrdinal: 0, packetKey: f.source.packetKey, evidenceRefs: expanded.expansions[0].evidenceRefs, advisoryOnly: true as const },
+			],
+		};
+		const ace = buildFeatureLabelGroundedContextV1(aceInput);
 		expect(ace.candidates[0]).toMatchObject({ candidateOrdinal: 0, packetKey: 'packet:parser' });
+		expect(ace.candidates[0].advisorySignals.map((signal) => signal.kind)).toEqual(['TRACE_DAG', 'TRACE_KAG', 'HYPERGRAPH']);
+		expect(ace.projectionPlan).toMatchObject({ valkey: 'BITFROST_DESCRIPTOR_PROPOSAL_ONLY', writesPerformed: false });
 		expect(ace.grounding.supportedClaims).toBe(1);
 		expect(ace).toMatchObject({ canonicalAuthority: false, writesPerformed: false });
 

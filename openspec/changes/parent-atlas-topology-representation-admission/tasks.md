@@ -529,6 +529,13 @@ unchanged and reports topology as unavailable or challenger-only.
 - `/manifold-synthesis` is non-persisting but accepts caller-supplied identities without canonical candidate admission. `/materialize-pathway` can persist to PostgreSQL/Redis/Qdrant and contains runtime DDL; it was not called.
 - Status: source surfaces identified; canonical lineage, finite-input validation, deterministic transform identity, and independent readback remain open. No task is completed by this audit; no service or store was changed.
 
+## Pathway writer alignment (2026-12-13; source-only)
+
+- Disabled direct persistence in `services/topology-gpu/app.py`: `/materialize-pathway` now returns `PROPOSAL_ONLY`, `materialized: false`, and false persistence flags. `/health` states execution-only, `gpuExecutionProven: false`, and no writes performed.
+- Disabled the TRACE `graph.materialize_pathway` direct writer until the already-specified `PathwayCardValidatorV1` and `PathwayCardWriterV1` exist. It returns `PATHWAY_ADMISSION_WRITER_NOT_CONFIGURED`; no embedding request or datastore operation is attempted.
+- Reviewed the Native Windows Services ignore allowlist: added the topology service source directory and its `requirements.txt` as explicit Git-visible inputs, matching the existing source-service exceptions. The Docker build context still excludes this service because it has no Dockerfile/Compose owner; no packaging or deployment was inferred.
+- Validation: `py -3.13 -m pytest services/topology-gpu/tests/test_materialize_pathway_proposal_only.py -q` → 2 passed; `npm exec -- vitest run src/mcp/trace-mcp-pathway-materialization-gate.spec.ts` from `sveltekit-frontend/` → 1 passed; scoped `git diff --check` → passed. This is source-level safety alignment only; service deployment, endpoint behavior in a running process, canonical pathway admission, and any persistence/readback remain unproven. No database, Redis, or Qdrant calls were made.
+
 ## Qdrant inventory and recovery-path audit (2026-10-13T02:45Z; read-only)
 
 - `scripts/atlas/audit-qdrant-pruning.mjs` queried `http://127.0.0.1:6333` with GET-only requests and wrote `.tmp/atlas/qdrant-pruning-audit-v1.json`. The endpoint returned 18 collections versus the requested expectation of 46; the count gate failed. The prior 48-collection receipt is not reconciled with this run.

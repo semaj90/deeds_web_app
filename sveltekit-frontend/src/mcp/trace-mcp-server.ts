@@ -2542,7 +2542,7 @@ server.registerTool(
 server.registerTool(
   'graph.materialize_pathway',
   {
-    description: 'Materializes a synthesized pathway into the persistent hypergraph context.',
+    description: 'Requests pathway materialization. Until the governed admission validator and writer exist, this tool returns a proposal-only blocker and performs no writes.',
     inputSchema: z.object({
       startKey: z.string().describe('Starting node stableKey'),
       endKey: z.string().describe('Target node stableKey'),
@@ -2552,53 +2552,10 @@ server.registerTool(
       pagerankScore: z.number().optional(),
     }),
   },
-  async ({ startKey, endKey, summary, pathSteps, citationSpans, pagerankScore }) => {
-    try {
-      const { embedding } = await getOrComputeEmbedding(summary, 'unprompted_legacy');
-      if (embedding.length === 0)
-        return { content: [{ type: 'text', text: 'Embedding failed' }], isError: true };
-
-      const pathKey = createHash('sha256')
-        .update(`${startKey}:${endKey}:${summary.slice(0, 100)}`)
-        .digest('hex')
-        .slice(0, 16);
-
-      // Attempt primary table
-      try {
-        const res = await pool.query(
-          `INSERT INTO graph_pathway_cards (
-            path_key, start_node, end_node, summary, path_sequence, citation_spans, pagerank_score, embedding
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, ($8::real[]::vector))
-          ON CONFLICT (path_key) DO UPDATE SET
-            summary = EXCLUDED.summary,
-            path_sequence = EXCLUDED.path_sequence,
-            updated_at = NOW()
-          RETURNING id`,
-          [
-            pathKey,
-            startKey,
-            endKey,
-            summary,
-            JSON.stringify(pathSteps),
-            JSON.stringify(citationSpans || []),
-            pagerankScore || 0.0,
-            embedding,
-          ]
-        );
-        return {
-          content: [{ type: 'text', text: `Pathway materialized with ID: ${res.rows[0].id}` }],
-        };
-      } catch (e) {
-        // No silent fallback: the previous fallback wrote into embedded_summaries and stored the 768-d embedding in the
-        // manifold4 column. Pathway Cards are derived evidence products; a failed card write is a typed failure
-        // (see docs/architecture/pathway-cards-spec.md, "Write path (gated)").
-        const code = /relation .* does not exist/i.test(String(e)) ? 'PATHWAY_CARD_TABLE_UNAVAILABLE' : 'PATHWAY_CARD_WRITE_FAILED';
-        return { content: [{ type: 'text', text: `${code}: ${String(e instanceof Error ? e.message : e).slice(0, 200)}` }], isError: true };
-      }
-    } catch (err) {
-      return { content: [{ type: 'text', text: String(err) }], isError: true };
-    }
-  }
+  async () => ({
+    content: [{ type: 'text', text: 'PATHWAY_ADMISSION_WRITER_NOT_CONFIGURED: candidate remains OBSERVATION_ONLY; no embedding, PostgreSQL, Redis, Qdrant, or other writes were attempted.' }],
+    isError: true,
+  })
 );
 
 // == kb.search_pathways =======================================================

@@ -19,10 +19,23 @@ def test_kmeans_emeans_som_4d_and_radix_sort_roundtrip():
     assert out["canonical_authority"] is False
     assert out["writes_performed"] is False
     assert out["clustering"]["k"] == 4
+    assert out["radixSortBackend"] in {"cpp_pybind11_native", "numpy_lsd_fallback"}
     assert len(out["topology4d"]) == 40
     assert len(out["sortedKeyValuePairs"]) == 40
     keys = [int(p["compositeKeyHex"], 16) for p in out["sortedKeyValuePairs"]]
     assert keys == sorted(keys)
+    topology_by_ordinal = {row["ordinal"]: row for row in out["topology4d"]}
+    assert any(row["kmeansCluster"] != row["emeansCluster"] for row in out["topology4d"])
+    for pair in out["sortedKeyValuePairs"]:
+        source = topology_by_ordinal[pair["candidateOrdinal"]]
+        expected_key = (
+            (source["kmeansCluster"] << 48)
+            | (source["somBmuId"] << 32)
+            | pair["candidateOrdinal"]
+        )
+        assert pair["kmeansClusterId"] == source["kmeansCluster"]
+        assert pair["somBmuId"] == source["somBmuId"]
+        assert int(pair["compositeKeyHex"], 16) == expected_key
     assert all(item["coord4d"][3] is None for item in out["topology4d"])
 
 
@@ -47,6 +60,10 @@ def test_index_and_rank_openspec_program_fixture(tmp_path: Path):
     assert res["totalPackages"] == 3
     assert res["readyPackages"] == 2
     assert res["topRankedPackages"][0]["id"] == "wp-ro"
+    assert res["featureSnapshotSha256"] is None
+    assert res["tangRecommendations"]["status"] == "BLOCKED_NO_QUALIFIED_FEATURE_SNAPSHOT"
+    assert res["tangRecommendations"]["recommendations"] == []
+    assert "not verified feature labels" in res["tangRecommendations"]["reason"]
     assert res["tangRecommendations"]["writes_performed"] is False
     assert res["tangRecommendations"]["canonical_authority"] is False
 
@@ -83,3 +100,5 @@ def test_summarize_batch_task_completion_enhancer_fixture(tmp_path: Path):
     assert out["readyBatchCount"] == 2
     assert out["topReadyBatchEnhancers"][0]["id"] == "wp-1"
     assert out["topReadyBatchEnhancers"][0]["programCompletionRatio"] == 0.9
+    assert all(item["coord4d"][3] is None for item in out["topReadyBatchEnhancers"])
+    assert out["tangRecommendations"]["status"] == "BLOCKED_NO_QUALIFIED_FEATURE_SNAPSHOT"

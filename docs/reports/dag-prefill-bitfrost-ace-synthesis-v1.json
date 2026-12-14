@@ -1,6 +1,6 @@
 {
   "schema": "atlas.dag-prefill-bitfrost-ace-synthesis-proof.v1",
-  "generatedAt": "2026-12-02T02:22:26.887Z",
+  "generatedAt": "2026-12-13T23:43:51.490Z",
   "canonicalAuthority": false,
   "writesPerformed": false,
   "dagPrefillParameters": {
@@ -27,7 +27,7 @@
     ]
   },
   "acePacket": {
-    "acePacketId": "ace:packet:synthesis_dag_1796178146854",
+    "acePacketId": "ace:packet:synthesis_dag_1797205431375",
     "sourceRef": "openspec/changes/parent-atlas-tensor-residency-integration/tasks.md#P5-GAP",
     "ConceptID": "concept:openspec:GAP-P5",
     "ConfidenceScore": 0.874,
@@ -37,7 +37,7 @@
   "valkeyIntegration": {
     "host": "127.0.0.1",
     "port": 6379,
-    "packetKey": "ace:packet:synthesis_dag_1796178146854",
+    "packetKey": "ace:packet:synthesis_dag_1797205431375",
     "ttlSeconds": 3600,
     "readbackVerified": true,
     "forbiddenTensorsPersisted": false,

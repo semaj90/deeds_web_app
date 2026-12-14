@@ -69,7 +69,7 @@ States: `ACTIVE`, `STALE`, `SUPERSEDED`, `INVALIDATED`, `REBUILD_REQUIRED`. A ca
 
 ## Lifecycle of tools
 1. **Synthesis**: `graph.semantic_path_synthesis` traverses Neo4j and hydrates nodes from Postgres (read-only; yields candidates).
-2. **Materialization**: `graph.materialize_pathway` is currently the only writer (fail-closed since PATHWAY-SAFETY-01: no fallback table, typed failures). It must become a governed facade, not a free model-facing write.
+2. **Materialization**: `graph.materialize_pathway` and the topology FastAPI `/materialize-pathway` endpoint are proposal-only until `PathwayCardValidatorV1` and `PathwayCardWriterV1` exist. Both must fail closed without embedding or datastore writes.
 3. **Retrieval**: `kb.search_pathways` returns `ACTIVE` cards first and marks `STALE` cards explicitly.
 
 ## Integration in retrieval: a logical lane, not a fixed stage
@@ -80,7 +80,7 @@ query -> lexical | semantic_768 | pathway-card | ontology | graph  (parallel lan
 pathway-card hit strong enough? yes -> use cached path evidence (ACTIVE cards only, revisions checked against current graph/workspace)
                                  no  -> live graph expansion -> possibly create a new card
 ```
-Synthesis runs on Ornith 1.5 via llama-server `:8090`; resolve the served model, never hard-code.
+Synthesis uses the active model resolved by the existing model resolver and live model inventory; never hard-code a historical model ID.
 
 ## Related artifact: CommunityCardV1 (future, separate)
 GraphRAG's notable object is the community report (hierarchical communities summarized before query time). Keep two derived types and do not overload one:
@@ -93,11 +93,11 @@ GraphRAG's notable object is the community report (hierarchical communities summ
 - **Postgres holds the card**, as a derived artifact. JSONB for flexible payload fields, plain columns for lineage/status so staleness is queryable.
 - **Do not claim** token savings or reuse until real, admitted, query-specific evidence backs them.
 
-## Known defects in the current implementation (not yet fixed)
+## Known defects in the current implementation
 | Where | Defect |
 |-------|--------|
-| `trace-mcp-server.ts` `graph.materialize_pathway` | truncated 64-bit key keyed on summary head; `ON CONFLICT` silently overwrites summary/path; `source_hashes` never set so no staleness check; embeds with `unprompted_legacy` |
-| same, catch block | any error falls back to `embedded_summaries` (`source_type 'pathway'`) and writes the 768-d embedding into the `manifold4` column |
+| `trace-mcp-server.ts` `graph.materialize_pathway` | Historical direct writer has been disabled. Its prior key, overwrite, lineage, and `unprompted_legacy` embedding defects must be addressed inside the governed writer before re-enabling. |
+| `services/topology-gpu/app.py` `/materialize-pathway` | Historical direct PostgreSQL DDL, Redis SET, and Qdrant upsert have been removed; endpoint now returns an explicit proposal-only card. |
 | `schema/graph-pathway-cards.ts` | `embedding` declared `real[]` while the insert casts to `vector`; no lineage or status columns |
 | live DB | `graph_pathway_cards` does not exist; `embedded_summaries` has 0 pathway rows |
 

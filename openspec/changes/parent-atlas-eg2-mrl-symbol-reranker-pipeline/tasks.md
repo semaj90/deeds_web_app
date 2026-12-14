@@ -442,6 +442,21 @@ Remaining: current workspace authority/grant and independently admitted cohort; 
 
 - [ ] **PASS 7B–7E Read-Only Audits & Fixture Sweep (2026-12-13, `writesPerformed: false`)**:
   - **PASS 7B / 12.2**: `node scripts/atlas/audit-symbol-packet-chunk-qualified-join-v1.mjs --limit=250` (PG18 `REPEATABLE READ READ ONLY`, `.tmp/review/symbol-packet-chunk-join-2026-12-13T08-49-25-805Z.json`) -> `32,897` registry-bound versions, `285` with `packet_key`, `144` `PROVEN` packet-chunk lineage, **`0` `chunkSourceSpanDescriptorsPresent`**; `npx tsx scripts/atlas/prove-live-packet-symbol-ast-observation-v1.mts` -> `READ_ONLY_SOURCE_AND_AST_OBSERVATION_MATCH` (`receiptReadback: MATCH`, `spanMismatchCount: 15`, `8/8` unit tests passed). Re-running `qualifyChunkSourceSpanV1` + `verifyChunkSourceSpanReadbackV1` across all `78` single-chunk containment candidates in the 250-row sample: **`49/78` verified exact byte-span containment** (e.g., `addCandidate` in `scripts/agent/ace-assembler-recommendations.mjs`, symbol `[847, 986)` ⊆ verified chunk `[744, 1546)`), while **`29/78` fail with `CHUNK_CONTENT_NOT_FOUND_IN_SOURCE`** because the legacy chunker normalized `\r\n` → `\n` on CRLF source files (e.g., `packages/atlas-core/src/packet-reader.ts`).
+  - **Review note, retrieval-pass staging and figure reconciliation (2026-12-13, read-only, no checkbox changed, `writesPerformed:false`)**:
+    - **Figures reconciled.** `7,845` STRADDLES + `9,672` CHUNKED_BUT_NO_LINEAGE = `17,517` (53.25% of `32,897` `atlas_symbol_versions`) come from the disposition run in the line-33 entry (21,855-symbol pool). They were not re-run here. The saved join receipt (`.tmp/review/symbol-packet-chunk-join-2026-12-13T08-49-25-805Z.json`, generated `2026-12-13T08:49:29Z`) confirms only: `32,897` registry versions, `32,626` exact binding and digest, `285` with `packet_key`, `144` exact packet identity with `PROVEN` lineage. Its 250-row sample has `0` chunk `source_span` descriptors and `0` verified readbacks, so no symbol span is yet qualified by a verified chunk span. Current workspace admission and tuple qualification are `false` in that receipt.
+    - **Span audit blocked.** `scripts/atlas/audit-stored-symbol-span-treesitter-v1.mts` needs `.tmp/atlas/graphify-file-index-v1/ast-symbol-nominations.jsonl`, which does not exist (`ENOENT`). `live-packet-symbol-ast-observation-v1-continuation.json` (90 KB, 2026-10-08) is too small to be the census. Regenerating the input needs the admission-gated Graphify file-index stage (`NOT_SAFE_TO_PROJECT`); not run.
+    - **EG2 FP32.** Retrieval works from the halfvec `embedding` (`135,287` rows, parity cosine >= `0.9995`). `ae:train` needs `embedding_fp32`: `4` of `135,287` (`semantic_768_eg2_trt_rtx_v1`) and `0` of `1,000` (`embeddinggemma2-q8-challenger`); verdict stays `BLOCKED_FP32_NULL_VALUES`. Backfill needs the EG2 write-authority guard, a `:18094` GPU lease and a quiet workspace (none held). The CPU worker on `:8094` is up but its health lacks the lineage fields the smoke requires (stale image); rebuild is human-only.
+    - **Proposed retrieval-pass order (proposals under existing owners, no new owner).** (1) symbol and span closure, one identity scheme (`symbol_identity` is `UNKNOWN` in the registry); (2) batch file pass over Tree-sitter nodes, keywords and tags, scratch artifact with checksum and `canonicalAuthority:false`; (3) FP32 EG2 reference backfill; (4) graph pass: NetworkX DAG from admitted tuples, Neo4j GDS PageRank and communities, cuGraph parity; (5) Qdrant EG2 collection with domain, concept and keyword tags rebuilt from Postgres, BM25 measured separately; (6) TurboVec 768-d vs 128-d sidecars and Vamana (cuVS) as challengers on the frozen 1,000-query set with tie-aware recall@10, 1M-vector scale being a target, not today's size (~`285k` chunks), build needs `:8090` freed; (7) multi-vector reranker challenger with null masks, trained only on reviewed gold (`49` of `200` pairs). Owners: `lexical_exact`, `semantic_retrieval`, `rrf_fusion` (single fusion vote), `graph_analysis`, `domain_classification`, `ast_structural_extraction`, `rerank`, `candidate_feature_matrix`, `random_fourier_features` (challenger). Unowned: `graph_materialization`, `n_ary_relationship_synthesis`, `kmeans_som_clustering`.
+    - **Tree-sitter Svelte.** `packages/atlas-svelte-grammar/dist/linux-x64/` holds `tree-sitter-svelte.so` (2026-10-26) and `tree-sitter-svelte-e36b60c.so` (re-pinned 2026-12-12, wired in commit `58d37e3ef64`), both Linux-only, `67,200` bytes. `sgconfig.yml` still parses `*.svelte` with the HTML grammar. ABI load in `:8095` and the lexical noun/verb/adverb AST/CST awareness are not verified.
+  - **Handoff, symbol export, VS Code startup sweep and `:8090` restore (2026-12-13, no checkbox changed)**:
+    - **Symbol registry is not new.** `atlas_symbol_registry` (`42,922`, all `active`) and `atlas_symbol_versions` (`32,897`, all with `byte_start/byte_end`, `32,812` with `signature_normalized`, `0` with `calls`) already exist. `32,612` registry rows have `language='unknown'`; a read-only extension map covers `32,607` (`.ts` `17,919`, `.mjs` `12,365`, `.mts` `1,784`, `.js` `472`, `.cjs` `67`); `5` `.md` rows are a review item. Stored labels mix `ts`, `js` and `typescript`; derive one vocabulary at export, do not rewrite the registry.
+    - **New tool:** `scripts/atlas/export-symbol-registry-colab-v1.mjs` (read-only `REPEATABLE READ READ ONLY` transaction, `DATABASE_URL` from the environment, new files only under `.tmp/review/`, `canonicalAuthority:false`, no upload). Run from `sveltekit-frontend/`: `node --env-file=.env ../scripts/atlas/export-symbol-registry-colab-v1.mjs --limit=300 --include-source`. Result: `300` rows, `285` packet-keyed, `189` source spans verified against `source_revision`, `111` excluded as `SOURCE_REVISION_MISMATCH` (file changed since the symbol was recorded), `0` missing files, `0` unresolved languages. Dataset is `PACKET_KEYED_UNREVIEWED` / `REGISTRY_BOUND_UNREVIEWED`; QLoRA training stays blocked by `qlora-training-gate` (reviewed gold `49` of `200`). Uploading to Colab is an outward-facing step and needs explicit approval.
+    - **VS Code startup sweep:** `.vscode/tasks.json` `14` lines edited (original saved only in a session scratchpad, not in the repo): hardcoded `123456` and `redis` passwords replaced with `${env:PGPASSWORD}` and `${env:REDIS_PASSWORD}` (the startup Valkey index task now needs `REDIS_PASSWORD` in the environment VS Code launches with); Go Search Postgres host port `5432` -> `5434`; four `:8090` chat calls now send `ornith-1.5-9b`; `ollama pull gemma4-rotorquant` replaced by a notice. **Still stale:** `phase66-*` and `deeds-redis-prod` container tasks (lines `2604`, `4778`, `7851`), and Ollama chat tasks at lines `2695`, `5159`, `8442`. `.env` embedding keys disagree (`EMBED_MODEL` EG1, `EMBEDDING_PROVIDER=llama_cpp_gguf` on `:8081` with nothing listening, `EMBEDDING_BACKEND=onnx_cpu`); no default was flipped because EG2 cutover gates are unmet.
+    - **Worker state (read-only):** `atlas-neural-decoder :8121` up and `degraded` until its first encode (lazy load, not a fault); `miniforge-nlp-sidecar :8095` healthy with `langextract`, `tree_sitter`, `treesitter_chunker`, `ast_grep`, `spacy` all `true`; `atlas-dspy-repair-worker` exited `255` five days ago (restart is human-only); TurboVec `:8791` and RTX EG2 `:18094` down; CPU EG2 `:8094` up but stale image (smoke rejects it); `:8090` down.
+    - **`:8090` restore not done.** Free VRAM was `4,016` MiB of `8` GiB; Ornith 1.5 9B needs about `6.2-6.7` GiB plus KV cache. Ollama held `embeddinggemma:latest` (`686` MB); unload was requested with `ollama stop embeddinggemma:latest` (service not stopped) and its result had not been read when this note was written, so re-check `nvidia-smi` first. `scripts/gpu/free-gpu-vram.ps1 -Restore` is stale (restores Gemma 4 text); the documented start is `scripts/launch-turboquant.ps1 -StartupProfile ornith-1.5` after a live `/props` readback.
+    - **Next, in order:** (1) human frees VRAM and restores `:8090`; (2) Graphify file-index plan mode (admission gate `NOT_SAFE_TO_PROJECT`, needs approval) to recreate `ast-symbol-nominations.jsonl` for the span audit; (3) EG2 FP32 backfill dry run (`4` of `135,287` rows have `embedding_fp32`); (4) BeautifulSoup/Pydantic crawl, key-value summaries and `langextract` via `:8095` against `.okf` crawled files, only once `:8090` is up; (5) DSPy repair worker restart (human).
+  - **Update, `:8090` restored (2026-12-13)**: after `ollama stop embeddinggemma:latest`, free VRAM was 6,507 MiB. `scripts/launch-turboquant.ps1 -StartupProfile ornith-1.5` then started llama-server. `/props` read back `model_alias: ornith-1.5-9b`, `vision: false`, `n_ctx: 65536`. VRAM is now 7,924 MiB used and 101 MiB free, so no other GPU job fits. This supersedes the "restore not done" line in the handoff note above. The BeautifulSoup/Pydantic/langextract `.okf` pass is now unblocked.
+
   - **PASS 7A SearchRuntime wiring (2026-12-13, source-only)**: `SearchQuerySchema` + `search-runtime.ts` now pass `buildXgboostScoreRowsV1(...)` into `rerankCanonicalFeatureEnvelopes` (staying fail-closed `null` when `xgboostProjectionManifest` is omitted or any candidate fails projection); `search-runtime.spec.ts` passed `31/31`; `npm run check:native` passed (`2196` files, `0` errors).
   - **PASS 7B-1 CRLF-to-LF `source_span` recovery (2026-12-13, source-only + read-only PG18)**: Added `qualifyNormalizedLineEndingSpanV1` + `verifyNormalizedLineEndingSpanReadbackV1` (`chunkRecipeRevision: 'crlf_to_lf_v1'`, preserving strict `qualifyChunkSourceSpanV1` untouched) in `scripts/atlas/lib/chunk-source-span-v1.mjs` (`15/15` unit tests passed with `source-span-aware-chunk-metadata-v1.test.mjs`). Re-verifying the `78` single-chunk containment candidates jumped verified readbacks from `49/78` to **`73/78`** (`49` exact + `24` `crlf_to_lf_v1`; **`69/78` proven symbol-in-chunk byte containment**, e.g. `Packet` `[541, 814)` ⊆ `[0, 827)` in `packages/atlas-core/src/packet-reader.ts`; `5` remain blocked).
   - **PASS 7C checkpoint compatibility (2026-12-13, read-only)**: `py -3.13 python/atlas_gemma_rank_checkpoint_inventory_v1.py --checkpoint-dir models/gemma4_assistant_huggingface_7_3_26 --output .tmp/review/atlas-gemma-rank-checkpoint-inventory-20261213.json` -> `tensorCount: 50`, `missingStandaloneAttentionTensors: 12`, `missingStandaloneKvTensors: 8`, `status: BLOCKED_TARGET_COUPLED_ASSISTANT`, `weightsMutated: false`.
@@ -532,3 +547,141 @@ Remaining: current workspace authority/grant and independently admitted cohort; 
 - [x] **PASS 18/19 Validation**: `npx vitest run src/lib/server/atlas/agentic/kmeans-batch-cohort-planner-v1.spec.ts src/lib/server/atlas/agentic/batch-task-e2e-orchestrator-v1.spec.ts src/lib/server/atlas/agentic/agentic-workboard-runner-v1.execution-verification.spec.ts src/lib/server/atlas/board/task-proof-line-v1.spec.ts` → **4 files / 29 passed**; `py -3.13 -m pytest python/tests/test_unsupervised_topology_tang_pipeline_v1.py python/tests/test_sparse_feature_svd_recommender_v1.py -q` → **10 passed**; `py -3.13 -m pytest python/tests/ -k "xgboost_grouped or fourhead" -q` → **8 passed**.
 
 - [ ] 2026-12-13 HANDOFF: cheat-sheet reconciliation. `.okf/runbooks/okf-oak-domain-classification-cheatsheet.md` (stale draft, `canonical_authority:false`) listed `/classify` only under `python/miniforge_nlp_sidecar.py`; source shows it in BOTH `miniforge_nlp_sidecar.py` (line 4177) and `miniforge_nlp_sidecar_v2.py` (line 2032), so the sheet's Classify-route row was corrected. Still true and unchanged: `atlas_ontology_concepts`/`relations`/`linked_tuples` 0 rows, `feature_ontology_tuples` 539,124 all UNRESOLVED, no reviewed gold labels (floor 200 rows / 30 per class). OPEN decisions for the operator: (1) which sidecar generation is the `/classify` and `/ast/chunk` owner (proposal: v2; older files recorded as duplicates, not deleted); (2) which one the live `:8095` container actually runs (unverified; check image/mounted path before relying on either); (3) split, trim or gitignore `docs/reports/openspec-achievable-implementation-program-v1.json` (27.8 MB, regenerated, excluded from the 2026-12-13 push by the 10 MB rule). Other open items unchanged: chunk `source_span` descriptors, real OBO concept binding (blocked on OAK resolution), Svelte parser cohort replay (needs a Linux ast-grep), LDR/DSPy container starts (need per-container approval), radix owner is `packages/atlas-native-core` (see correction entry). Pushed state: `origin/main` = `38b54187ede` includes this branch up to the merge; later commits are local.
+
+### PASS 20 — EG2 Summary, OpenSpec, and Agentic Handoff Sweep (2026-12-13)
+
+- **Summary writer inventory (source review; no summary or embedding writes):** `scripts/phase-2-summary-upsert.mjs` can copy the longest existing chunk/summary-layer text into `atlas_packets.summary`, but no apply receipt was found. `sveltekit-frontend/src/lib/server/generation/packet-summary-pipeline.ts` generates with the chat model and updates `atlas_packets.summary`; it is a separate summary-text path, not EG2 embedding. `sveltekit-frontend/docs/reports/embeddinggemma-batch-worker.json` is the only located batch-worker receipt: 2026-07-11 `dry-run`, model `embeddinggemma:latest`, `selectedRows=0`, `embeddedRows=0`, `updatedRows=0`. The current `embeddinggemma-batch-worker.mts` still has that ambiguous fallback model; its apply gate `assertSummaryIdentityWriteAdmitted()` currently fails closed. Do not infer that any of these paths performed summary upserts.
+- **EG2 summary projection gap:** `scripts/atlas/embed-packet-summaries-eg2-onnx-v1.mjs` is an existing `:8094` EmbeddingGemma 2 projection candidate, but its `--apply` path writes `atlas_packets.summary` into `codebase_chunk_index.summary_text` and `summary_embedding` without a current source/workspace binding or model/representation receipt. It was not run. Reconcile it with the existing EG2 admission/writer owner before enabling it; do not treat 768 dimensions as model identity.
+- **Read-only service probes:** `:8090/v1/models` returned `gemma4-legal-iq4xs-direct.gguf`; `:8094/health` returned the Q8 EG2 CPU model with `ownership=EXPERIMENT`; `:18094` was unavailable; `:8100/health` returned HTTP 200 but retrieval was `READY_DEGRADED` (`EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED`, EG2 query worker unqualified); `:8095/health` returned HTTP 200. No inference, GPU dispatch, database write, or service restart was performed. The Atlas live context lookup was `UNADMITTED_RETRIEVAL_CANDIDATES` with missing source/workspace revisions and is not proof.
+- **OpenSpec freshness:** The existing root-only program JSON is untracked and generated from the 2026-12-12 workboard. Fresh scratch rebuild on 2026-12-13 produced root-only `112 changes / 14,381 tasks / 6,270 open / 1,739 packages`; compared with the cited Dec-12 report, this is `+62 total / +55 open / +7 checked rows`, not evidence that the added open tasks were completed. Including secondary and cohort source roots produced `152 changes / 16,948 tasks / 7,968 open / 1,801 packages`; this is a different scope. Both projections account for every open task exactly once with zero duplicate, missing, or foreign assignments and zero scheduler selections. Scratch receipts: `.tmp/review/eg2-openspec-sweep-20261213/root-only-workboard.json` (SHA-256 `986a0b48607093e9a8ae524f0c257a1054b9d6a0054a2ae8223c89b1eb5eadb5`), `root-only-implementation-program.json` (`adaaeef77eb448991d33dcad7562be3d81a2a88aabb19d8740aa31bb44b75de5`), `workboard.json` (`a7fa019580cda2e524478d3088cf3e71dbfbf616c2da62024a8274163175c3ea`), and `implementation-program.json` (`b0500e3f0faa776274fbc0b7d22b0c6dbce4dad1febf190d354b228df6c1a42`). The generated `docs/reports/openspec-achievable-implementation-program-v1.json` was not overwritten.
+- **Daily Graphify/Kanban/LLM handoff:** `buildDailyGraphifyBoardRecommendations()` returns advisory candidates and `kanbanCardId`; it does not call `createKanbanTask()`. The AI dashboard is its current caller. Durable task creation is a separate Kanban writer/route and needs explicit idempotent task input. The recommendation builder requires an admitted workspace/source binding to produce source-qualified candidates. `:8090` is currently the Gemma 4 synthesis endpoint, not a durable OpenSpec/Kanban task writer. Keep the next work attached to the existing EG2, summary-lineage, and board owners; do not mint duplicate tasks or treat model-generated TODOs as task completion.
+- **Current status:** Source inventory and scratch workboard generation are verified for this scope. Summary apply, qualified summary embedding upsert, automated agent handoff, and SearchRuntime → scorer → ACE production replay remain unproven. No OpenSpec task checkbox was changed.
+
+### PASS 21 — EG2 Summary Contract Boundary (2026-12-13)
+
+- Added `sveltekit-frontend/src/lib/server/atlas/summary/eg2-summary-embedding-job-v2.ts`: an EG2-specific identity job contract pinned to `google/embeddinggemma-2`, `semantic_768_eg2_trt_rtx_v1`, exact model/representation revisions, source/workspace revisions, binding checksum, admitted summary digest, and routing payload checksum. It carries `canonicalAuthority:false` and `writesAuthorized:false`; it is not a queue writer or admission gate.
+- Corrected the existing summary routing compiler to mark source alignment exact only for a `CURRENT` summary (whose admission/provenance digest and source/workspace revisions passed the compiler checks) or an existing lineage-bound legacy hint. This field remains descriptive input to a downstream host verifier, not independent authority.
+- Hardened `scripts/atlas/embed-packet-summaries-eg2-onnx-v1.mjs`: any `--apply` now stops through the existing `SUMMARY_IDENTITY_UNRESOLVED` gate before database connection or embedding inference. Dry-run compatibility remains; do not use its path-only join for admission.
+- Validation this turn: scoped `git diff --check` passed. No tests or embedding inference were run. No database, queue, Qdrant, task-board, or service mutation occurred. Existing `semantic_768` summary consumer/storage cannot silently accept the new EG2 representation; wiring requires a versioned persistence/outbox contract and separate approval.
+
+### Source-bound n-gram, ACE proposal, and topology bridge (2026-12-13)
+
+- Extended the existing `python/atlas_graph_runtime/eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py` proposal builder to require caller-supplied packet/source/workspace/content identities, feature-label and taxonomy revisions, resolved OBO IDs, a finite 768D EG2 vector, the named EG2 representation, model revision, and input/receipt digests. Content bytes are rehashed before lexical evidence is emitted. This validates envelope consistency only; it does not independently admit the source or verify an external embedding receipt.
+- Added Unicode-safe word n-gram (2–4) evidence with exact UTF-8 byte spans, packet/source/workspace and feature-label binding. It explicitly leaves `nativeTokenId` null; this proposal is not a substitute for the native tokenizer `TokenFeatureMap` remapper. No default label/domain/OBO or calibration values are synthesized. Learned MLP training and threshold calibration remain disabled pending reviewed data and admission receipts.
+- Reused the existing CPU KMeans/E-means + 20×20 SOM + 4D topology owner. The GPJSON projection now preserves candidate ordinal, source and embedding digest fields, model/representation and feature/taxonomy revisions, and auxiliary 4D coordinates. Those coordinates are a non-voting topology projection, not canonical identity or a newly qualified manifold.
+- Added an explicit execution-lane receipt: PyTorch sparse lexical scoring and existing CPU topology ran in this fixture; cuDF n-grams, cuVS CAGRA, Polars GPU, and RTX lease execution were not run. Existing RAPIDS/CAGRA owners remain separate challengers, not invoked by this helper.
+- Focused regression: `py -3.13 -m pytest python/tests/test_eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py -q` → **4 passed** (one upstream PyTorch sparse-CSR beta warning). Fixture data are synthetic; no `.okf` crawled corpus was loaded, no canonical ACE packet was persisted, and no database/ontology/Qdrant write, crawl, GPU job, training, or live SearchRuntime replay occurred. Production source admission and SearchRuntime → scorer → ACE remain unproven.
+
+- **Read-only `.okf` / ACE source attempt (2026-12-13):** The existing `.tmp/atlas/ace-candidate-feature-snapshot-v1.json` contains 15 rows but is explicitly `identityAuthority: false`, `canonicalOwnerChanged: false`; all 15 have `sourceRef: null`, the rows expose only `semantic_768` bindings, and semantic revisions are per-row `embeddinggemma:latest` identities. SHA-256: `73ba5710fffc95f308a10d5b22aa44d51a7caf26cd96e8e55b8b0e4e3b3958e3`. It is not eligible input for the strict EG2 source-bound proposal builder.
+- The existing `.okf` EmbeddingGemma crawl receipt contains three HTTP-200 captures (`hf-model-api.json`, `hf-README.md`, `ollama-library-embeddinggemma.html`), SHA-256 `f3da2944f234fa02a41b2cadba5f62a89fc30f10a2d0e7bbc88200e0f4000202`; these are model documentation, not source-bound ACE candidate packets or current code feature-label rows. No document/code crosswalk was inferred.
+- Read-only Atlas MCP `build_agentic_rag_context` returned `LIVE_RETRIEVAL_UNAVAILABLE` (timeout, no fallback); `find_source_refs` returned `NO_PACKET` for the proposal builder, topology owner, and `docs/.okf`. These discovery results do not grant identity or admission. The next usable input must come from an existing admitted current-source candidate owner with packet/source/workspace identity and a verified EG2 representation/receipt, plus an explicit document-to-symbol crosswalk if crawled docs are to be attached.
+
+### EG2 + AST/CST/LSP lexical feature alignment (2026-12-13)
+
+- Extended `python/atlas_graph_runtime/eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py` to accept optional existing `symbolVersionId` evidence from Tree-sitter CST, ast-grep AST, or LSP. Each reference must carry source revision, exact chunk content digest, UTF-8 byte bounds, symbol kind/name, provider, and producer revision. Invalid/stale revisions, digests, providers, spans, and UTF-8 boundaries fail closed. The bridge reports `symbolRegistryReadback: NOT_PERFORMED`; it neither creates symbol IDs nor claims registry admission.
+- Lexical 2–4 word n-gram spans now link to matching source-backed symbol references and existing feature-label revisions. The emitted auxiliary feature block includes byte n-gram score, AST symbol/query overlap, CST evidence availability, and LSP exact-symbol hit with an explicit availability mask. This block remains outside the 13D scorer ABI; the existing recommendation order is unchanged and canonical scorer consumption remains false. Native model token IDs are not inferred from words/bytes. The design explicitly rejects noun classification from an `-ly` suffix; any POS signal needs its own pinned producer/model revision and evaluation.
+- Updated `.okf/pipelines/feature-label-agentic-error-fixing-v1.yaml` (still `DESIGN_ONLY`) to point at the existing PostgreSQL `atlas_symbol_registry` / `atlas_symbol_versions` authority and AST/CST/LSP producers, define the revision/span joins, keep the 13D ABI, and constrain LangChain/Deep Agents to bounded proposal orchestration with existing authorized tools. This does not create a new symbol registry, runtime, or agent deployment.
+- Validation: `py -3.13 -m pytest python/tests/test_eg2_obo_byte_ngram_8k_upsert_pipeline_v1.py python/tests/test_symbol_span_coverage_v1.py -q` → **24 passed** (one PyTorch sparse-CSR beta warning). Python compilation and YAML parse/contract checks passed; no task checkboxes changed. Tests use synthetic fixture evidence; no live registry readback, `.okf` corpus join, canonical scorer/ACE replay, database write, GPU execution, or agent deployment was performed.
+
+### Symbol evidence boundary hardening (2026-12-13)
+
+- Tightened the proposal validator to require the symbol reference's packet key, source ref, workspace revision, source revision, and exact content digest to match the candidate; its declared name must occur within the UTF-8 byte span. It rejects invalid provider/revision/span envelopes and conflicting spans or names for one symbol-version ID. Model and taxonomy revisions must be SHA-256-shaped. Lexical offset construction is now linear in text length and capped at 1 MiB per candidate; symbol evidence is capped at 512 rows per candidate.
+- The auxiliary scorer validates finite `[0,1]` lexical inputs and computes LSP exact-symbol hits by identifier equality rather than substring. Missing signals retain `null` values with mask `0`.
+- Validation: Python pipeline + symbol span suites → **24 passed** (one upstream PyTorch sparse-CSR beta warning); existing `ast-grep-extractor` and lineage Vitest suites → **12 passed**. Still fixture-only: parser evidence is supplied by the caller, registry readback is not performed, the auxiliary block is not consumed by the canonical 13D scorer, and production replay remains unproven.
+### FP32 recovery source repair follow-up (2026-12-13)
+
+Re-read the current checkout after the uploaded execution log. The builder no
+longer contains the reported byte-for-byte halfvec comparison: its conflict
+update already uses cosine distance `<= 1e-4`, with a source test asserting
+that predicate. This threshold remains unqualified; do not treat that test as
+numerical tolerance approval or run `--apply` from this receipt.
+
+Source-only fixes in this pass:
+
+- `build-eg2-index-batch-v1.mts` now uses typed `input_sha256` and
+  `input_truncated` reads when both columns exist; the `to_jsonb(e)` branch is
+  retained only for older schemas. It still writes only the additive
+  `embedding_fp32` target and retains the existing recipe/source guards.
+- `eg2-reembed-batch-v1.mjs` now classifies rows only after readback as
+  `INSERTED`, `FP32_RECOVERED`, or `ALREADY_PRESENT_VERIFIED`. The run receipt
+  reports these dispositions separately. A zero-row upsert that leaves an
+  existing source row without the FP32 target fails as `EG2_PARITY_REJECTED`;
+  an absent readback fails as `EG2_CONFLICT_REQUIRES_READBACK` rather than
+  being counted as already present.
+- The batch builder compares the stored FP32 readback to the exact expected
+  FP32 output for every row in the write batch, including concurrent conflicts.
+  Only rows changed by this transaction produce row-level execution receipt
+  records; verified disposition counts include matching prior/conflict rows.
+
+Verification: `node --test scripts/atlas/lib/eg2-reembed-batch-v1.test.mjs
+scripts/atlas/build-eg2-index-batch-v1.apply-gate.test.mjs` passed **48/48**.
+The apply-gate suite exercised refusal paths only; no database connection,
+write, embedding inference, GPU lease, or service action was performed. The
+reported workstation counts remain pasted historical evidence, not a fresh
+PG18 readback. Keep the FP32 tolerance qualification and canary authorization
+gates open.
+
+Receipt follow-up: the existing EG2 receipt now records, per newly persisted
+row, the PostgreSQL readback cosine distance and L2 distance between the stored
+halfvec (cast to vector for measurement) and the separately persisted FP32
+vector. Both values are explicitly `DIAGNOSTIC_ONLY` under
+`atlas.eg2-fp32-halfvec-comparison-v1`; they do not qualify FP32 provenance,
+change the upsert tolerance, or admit projection use. The existing receipt
+checksum includes these measurements. Historical rows without the optional
+comparison remain readable. A missing/non-finite readback fails before receipt
+creation. Focused Node tests remain 48/48; receipt and canonical evidence
+reader Vitest suites pass 7/7. No live SQL, database write, inference, GPU
+lease, or service action was run, so actual comparison values remain unmeasured.
+`npm run check` completed with two errors in the unrelated
+`recommendations/unsupervised-evidence-brief-v1.ts` file and seven existing CSS
+warnings; it reported no diagnostics in the changed receipt files.
+
+### EG1-to-EG2 repository sweep and startup task safety (2026-12-13)
+
+- **Classification:** EG1 paths that are already explicitly marked `LEGACY` or
+  `manual only` remain segregated; do not mass-rewrite their models or collection
+  names. They include the old Ollama `/api/embed` tasks, `codebase_chunks_768`
+  index/search tasks, legacy Go Retrieval/CodeIntel launch profiles, and the
+  separate external-document `external_programming_docs_768` cohort. The latter
+  has its own frozen EG1 representation and exact PG/Qdrant vector readback; it
+  is not interchangeable with the EG2 code corpus.
+- **Unsafe active-looking startup path corrected:** `.vscode/tasks.json` now
+  labels the Valkey hot-vector preflight as legacy/manual, invokes the existing
+  read-only `valkey:hot-index:preflight` command, and no longer runs index
+  provisioning on folder open. The semantic smoke task's dependency points to
+  that manual preflight. The provisioner itself declares
+  `embeddinggemma_300m_768_native_v1` and its source documents no registered
+  consumer; it must not be relabeled or repointed to EG2 by changing the model
+  string or 768D dimension.
+- **EG2-safe migration backlog (unchecked):**
+  - [ ] Inventory unmarked active callers of `embeddinggemma:latest`, `:8081`,
+    and `codebase_chunks_768`; group by API purpose (query embedding, code
+    indexing, summaries, external documents, clustering) and name the current
+    owner and consumer for each.
+  - [ ] Choose the existing EG2 producer per purpose and add an explicit
+    model/representation/source-revision receipt to each caller; keep `/api/embed`
+    on EG1 until an EG2 adapter and caller-specific parity/readback are proven.
+  - [ ] Keep EG1 Qdrant collections and the external-doc EG1 cohort isolated;
+    build any EG2 projection only from source-admitted rows under the existing
+    EG2 writer and collection owners. No in-place vector overwrite.
+  - [ ] Resolve the Valkey hot-index owner/consumer. Either retire the unused
+    EG1 index through its existing lifecycle policy, or define a separate
+    versioned EG2 cache contract with identity, consumer, invalidation and
+    readback before any schema/index creation. No production writes in this
+    audit.
+  - [ ] Reconcile summary-text generation with EG2 summary-vector projection;
+    keep generated text provenance and embedding representation distinct, and
+    preserve the existing fail-closed identity/admission gate.
+  - [ ] Re-run the EG2 startup/query/ACE replay after caller wiring, using an
+    admitted current source snapshot and authenticated SearchRuntime caller;
+    record live inference, retrieval, candidate ordinals, ACE manifest and
+    independent readback. Tests or `/health` alone do not close this item.
+- **GAN status for the attached evidence:** the pasted report says the hook
+  Vitest passed 4/4 and the adversarial fixture passed 16/16. Treat these as
+  fixture proof for their stated scope only. The live read-only GAN census is
+  still not proven because its required inventory and lineage-readiness receipts
+  were not supplied in the report. No EG1 migration or EG2 production replay is
+  implied.
+- **This sweep's scope:** source/config review plus the VS Code startup-task
+  correction above. No embedding inference, database/Qdrant/Valkey write,
+  index creation, worker restart, or OpenSpec completion checkbox change.
