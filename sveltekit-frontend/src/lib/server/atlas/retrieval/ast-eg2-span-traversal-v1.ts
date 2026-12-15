@@ -29,6 +29,7 @@ export interface AstNodeSpanV1 {
   readonly treeNodeId: string;
   readonly sourceRef: string;
   readonly sourceRevision: string;
+  readonly sourceContentSha256: string;
   readonly nodeKind: string;
   readonly qualifiedSymbol: string;
   readonly startByte: number;
@@ -41,12 +42,52 @@ export interface Eg2ChunkSpanV1 {
   readonly chunkId: string;
   readonly sourceRef: string;
   readonly sourceRevision: string;
+  readonly sourceContentSha256: string;
   readonly startByte: number;
   readonly endByte: number;
   readonly language: string;
   readonly domain: string;
   readonly eg2CosineScore: number | null;
   readonly bm25Score?: number | null;
+}
+
+/** Captured bytes supplied by the source reader for this revision. */
+export interface AstEg2SourceReadbackV1 {
+  readonly sourceRef: string;
+  readonly sourceRevision: string;
+  readonly bytes: Uint8Array;
+}
+
+function verifyAstEg2SourceReadbacksV1(
+  readbacks: readonly AstEg2SourceReadbackV1[],
+  spans: readonly (AstNodeSpanV1 | Eg2ChunkSpanV1)[],
+): void {
+  const sources = new Map<string, { bytes: Uint8Array; sha256: string }>();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  for (const source of readbacks) {
+    const key = `${source.sourceRef}\0${source.sourceRevision}`;
+    if (!source.sourceRef || !SHA256_REV_RE.test(source.sourceRevision) || sources.has(key)) {
+      throw new Error('AST_EG2_SOURCE_READBACK_INVALID');
+    }
+    try { decoder.decode(source.bytes); } catch { throw new Error('AST_EG2_SOURCE_UTF8_INVALID'); }
+    sources.set(key, {
+      bytes: source.bytes,
+      sha256: createHash('sha256').update(source.bytes).digest('hex'),
+    });
+  }
+  for (const span of spans) {
+    const source = sources.get(`${span.sourceRef}\0${span.sourceRevision}`);
+    if (!source || !/^[a-f0-9]{64}$/.test(span.sourceContentSha256)
+      || source.sha256 !== span.sourceContentSha256) {
+      throw new Error('AST_EG2_SOURCE_HASH_MISMATCH');
+    }
+    if (!Number.isSafeInteger(span.startByte) || !Number.isSafeInteger(span.endByte)
+      || span.startByte < 0 || span.endByte <= span.startByte || span.endByte > source.bytes.length) {
+      throw new Error('AST_EG2_SOURCE_SPAN_INVALID');
+    }
+    try { decoder.decode(source.bytes.subarray(span.startByte, span.endByte)); }
+    catch { throw new Error('AST_EG2_SOURCE_SPAN_UTF8_INVALID'); }
+  }
 }
 
 export interface AstChunkOverlapV1 {
@@ -174,10 +215,14 @@ export function traverseAstAwareEg2ChunksV1(input: {
   seedChunks: readonly Eg2ChunkSpanV1[];
   corpusChunks: readonly Eg2ChunkSpanV1[];
   astNodes: readonly AstNodeSpanV1[];
+  sourceReadbacks: readonly AstEg2SourceReadbackV1[];
   edges?: readonly { fromChunkId: string; toChunkId: string; relation: string }[];
   maxHops?: 1 | 2;
   limit?: number;
 }): AstAwareTraversalResultV1 {
+  verifyAstEg2SourceReadbacksV1(input.sourceReadbacks, [
+    ...input.corpusChunks, ...input.seedChunks, ...input.astNodes,
+  ]);
   const maxHops: 1 | 2 = input.maxHops ?? 2;
   const limit = Math.max(1, input.limit ?? 32);
 

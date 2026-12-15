@@ -89,6 +89,28 @@ def _checksum(value: np.ndarray) -> str:
     return hashlib.sha256(np.ascontiguousarray(value).tobytes()).hexdigest()
 
 
+def _binary_incidence_checksum(rows: int, cols: int, pairs: Sequence[tuple[int, int]]) -> str:
+    """Hash the historical row-major uint8 mask without allocating a dense matrix."""
+    digest = hashlib.sha256()
+    zeros = bytes(65536)
+
+    def update_zeros(count: int) -> None:
+        while count >= len(zeros):
+            digest.update(zeros)
+            count -= len(zeros)
+        if count:
+            digest.update(zeros[:count])
+
+    cursor = 0
+    for row, col in pairs:
+        position = row * cols + col
+        update_zeros(position - cursor)
+        digest.update(b"\x01")
+        cursor = position + 1
+    update_zeros(rows * cols - cursor)
+    return digest.hexdigest()
+
+
 def build_binary_incidence(
     row_ids: Sequence[str],
     column_ids: Sequence[str],
@@ -119,7 +141,6 @@ def build_binary_incidence(
         indices = torch.empty((2, 0), dtype=torch.int64, device=resolved_device)
         values = torch.empty((0,), dtype=torch.float32, device=resolved_device)
     tensor = torch.sparse_coo_tensor(indices, values, size=(len(rows), len(cols)), device=resolved_device).coalesce()
-    dense_mask = tensor.to_dense().detach().cpu().numpy().astype(np.uint8, copy=False)
     nnz = int(tensor._nnz())
     cells = max(len(rows) * len(cols), 1)
     receipt = SparseRelationReceipt(
@@ -128,7 +149,7 @@ def build_binary_incidence(
         column_count=len(cols),
         nnz=nnz,
         density=float(nnz / cells),
-        binary_mask_checksum=_checksum(dense_mask),
+        binary_mask_checksum=_binary_incidence_checksum(len(rows), len(cols), pairs),
         sparse_layout="coo",
         canonical_authority=False,
     )
@@ -148,23 +169,20 @@ def sparse_relation_softmax(
     logits = sparse_logits.coalesce()
     if logits.layout != torch.sparse_coo:
         raise ValueError("sparse_relation_softmax currently requires COO")
+    if not bool(torch.isfinite(logits.values()).all()):
+        raise ValueError("sparse_relation_softmax requires finite logits")
     scaled = torch.sparse_coo_tensor(
         logits.indices(), logits.values().float() / float(temperature), logits.shape, device=logits.device,
     ).coalesce()
+    if dim not in (0, 1) or scaled.ndim != 2:
+        raise ValueError("sparse_relation_softmax requires a matrix and dim 0 or 1")
     probabilities = torch.sparse.softmax(scaled, dim=dim, dtype=torch.float32).coalesce()
-    dense = probabilities.to_dense()
-    row_sums = dense.sum(dim=dim)
-    active = (scaled.to_dense() != 0).any(dim=dim) if scaled._nnz() else torch.zeros_like(row_sums, dtype=torch.bool)
-    # Binary incidence often uses logit value 1. For general sparse logits a
-    # specified zero is valid but sparse COO may retain it. Determine active
-    # slices from indices instead of numerical value.
-    if dim == 1 and scaled._nnz():
-        active = torch.zeros(scaled.shape[0], dtype=torch.bool, device=scaled.device)
-        active[scaled.indices()[0].unique()] = True
-    elif dim == 0 and scaled._nnz():
-        active = torch.zeros(scaled.shape[1], dtype=torch.bool, device=scaled.device)
-        active[scaled.indices()[1].unique()] = True
-    error = (row_sums[active] - 1.0).abs().max() if bool(active.any()) else torch.tensor(0.0, device=dense.device)
+    # COO retains explicitly stored zero logits, which still participate.
+    active_indices = probabilities.indices()[1 - dim]
+    sums = torch.zeros(scaled.shape[1 - dim], dtype=torch.float32, device=scaled.device)
+    sums.index_add_(0, active_indices, probabilities.values())
+    active = active_indices.unique()
+    error = (sums[active] - 1.0).abs().max() if active.numel() else torch.tensor(0.0, device=scaled.device)
     values_host = probabilities.values().detach().cpu().numpy().astype(np.float32, copy=False)
     receipt = SparseSoftmaxReceipt(
         schema="atlas.sparse-softmax-receipt.v1",

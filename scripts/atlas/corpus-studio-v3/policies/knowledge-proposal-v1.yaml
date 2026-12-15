@@ -1,0 +1,37 @@
+schema: atlas.studio.knowledge-policy.v1
+status: PROPOSED_NOT_DEPLOYED
+canonical_authority: false
+training_eligible: false
+source_identity:
+  owner: existing_external_document_chunk_v2
+  required: [source_ref, source_revision, raw_sha256, normalized_sha256, byte_span, parser_revision]
+  production_identity_parity: UNTESTED
+symbol_identity:
+  owners: [atlas_symbol_registry, atlas_symbol_versions]
+  required: [symbol_version_id, source_revision, workspace_revision, exact_utf8_byte_span]
+  parser_observation_creates_identity: false
+ontology:
+  owner: existing_nary_fact_proposal_contract
+  registry: existing_reviewed_ATLASDOM_and_ATLASPLAT
+  fixture_namespace: ATLASDRAFT
+  mapping_method: literal_mention_only
+  unresolved: REVIEW_REQUIRED
+  direct_assertion_allowed: false
+  required: [ontology_revision, evidence_ref, mapping_method, review_receipt]
+topology:
+  owner: existing_unsupervised_topology_tang_pipeline_v1
+  baseline: exact_EG2_768
+  experiment: [PCA4, SOM_grid_sweep, quaternion_block_rotation, int4_scalar_challenger]
+  fixed_scorer_abi: 13D
+  attach_features: false
+  reference_and_query_split: source_group_disjoint
+  gate: reviewed_relevance_and_retrieval_evaluation
+retrieval:
+  fusion: SearchRuntime
+  context: ACE_ContextManifestV2
+  readiness_required: true
+  direct_writes: false
+memory:
+  titans_miras: shadow_only
+  may_create_ontology_identity: false
+  may_admit_training_rows: false

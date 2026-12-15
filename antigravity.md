@@ -4,6 +4,25 @@
 
 ---
 
+## 0. 2026-12-15 Session Verification & End-to-End Next Steps
+
+- **Verified Receipts:**
+  - `GAP-LIVE8090`: `.tmp/review/gap-live8090-receipt-v1.json` (`ornith-1.5-9b`, `totalSlots: 1`, `200 OK`)
+  - `EG2 :8094 vs. TRT-RTX`: `.tmp/review/eg2-cpu-8094-real-64-recall-v1.json` (`64/64` digests, `Recall@5: 1.0`, `Recall@10: 0.99375`)
+  - `Go Retrieval :8100 /search/bm25`: `SQLSTATE 42804` fixed (`services/go-retrieval-service/main.go`), `go test ./...` (`3.222s`), rebuilt container returning `200 OK` (`3` hits, `error: null`)
+  - `Qdrant 1.20 code_text BM25`: `.tmp/review/qdrant-120-code-text-bm25-canary-v1.json` (`atlas_code_text_bm25_canary_v1`, `64` pts, `5` hits)
+  - `PG18 N-ary arity=4`: `.tmp/review/nary-arity4-admission-receipt-v1.json` (`25` hyperedges, `100` members, `admitted_nary_edges: 25`)
+  - `Taxonomy Producer Live Proof`: `scripts/atlas/kag-taxonomy-candidate-producer-live-proof-v1.mts` (`PROVEN`, `cleanup: VERIFIED_REMOVED`)
+  - `5D ABI + SIMD + ATen + Radix/KMeans/OU + ACE`: `feature-extraction-v1.ts` (`24/24` Vitest, `npm run check` `0` errors), `tensorrt_bridge.node` (`maxAbsErr: 9.28e-8`), `.tmp/review/nary-13d-to-5d-aten-parity-v1.json` (`0.0` err), `.tmp/review/batch-radix-kmeans-emeans-som4-v1.json` (`ouResidualL2: 1.80e-15`), `.tmp/review/gap-p5-end-to-end-ace-replay-v1.json`, `.tmp/review/gap-p5-sft-qlora-proposal-v1.json`
+  - `Repo Gates`: `services:health` `13/13` UP, `audit:drizzle` `10/11`, `audit:contracts` `high: 0`, `audit:canonical-projection-fabric` `NOT_SAFE_TO_PROJECT` (`nomination_resolution.clean: true` at `29,140/29,140`)
+- **Next Steps:**
+  1. Re-stage `graphify_files.workspace_revision` to `sha256:5fbcf543...` -> run `graphify-symbol-extractor-v1.mts --limit 250 --apply` (`MINIFORGE_SIDECAR_URL=http://127.0.0.1:8095`) -> `symbol-reconciliation-writer-v1.mts --allow-create --apply`.
+  2. Configure `:8100` policy/artifact pins in `docker-compose.yml` (`READY_DEGRADED` -> `READY`) and wire `GetSemanticAstPackets`.
+  3. Backfill `embedding_fp32` + workspace/source admission (`135,287` rows, `4` `fp32`) before `project-eg2-mrl-batch-v1.mjs --apply`.
+  4. Keep `SearchRuntime` single-fusion RRF -> `ContextManifest` -> `FourHead`/`XGBoost` -> `DSPy` -> `ACE` -> `PENDING_REVIEW` SFT/QLoRA.
+
+---
+
 ## 1. Verified Diagnostic & Validation Receipts
 
 | Validation Gate | Receipt Path | Status | Verification Summary |

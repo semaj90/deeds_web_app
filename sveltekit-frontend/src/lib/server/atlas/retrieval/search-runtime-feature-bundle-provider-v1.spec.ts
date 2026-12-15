@@ -15,6 +15,9 @@ import {
   verifySearchRuntimeFeatureBundleV1,
 } from './search-runtime-feature-bundle-provider-v1.js';
 import { admitRlmResultToAceFeatureSnapshotV1 } from '../rlm/rlm-ace-feature-admission-v1.js';
+import { buildXgboostScoreRowsForBundleV1 } from '../classification/xgboost-score-rows-v1.js';
+import { buildXgboostFeatureProjectionV2 } from '../classification/xgboost-feature-projection-v2.js';
+import { XGBOOST_SIDECAR_FEATURES, xgboostSidecarFeatureSchemaRevision } from '../classification/xgboost-sidecar-feature-admission-v1.js';
 
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -84,6 +87,7 @@ function fixture(requestId = 'req-a') {
       featureRevision: 'feature-r1',
       representationBindings: [],
       laneMask: ['semantic'],
+      semanticRelevance: 0.75,
       evidenceRefs: ['evidence:value'],
     }],
   });
@@ -122,6 +126,43 @@ const rlmResult = {
 };
 
 describe('SearchRuntime feature bundle v1', () => {
+  it('projects sealed feature rows only for the matching request and candidate identity', () => {
+    const bundle = buildSearchRuntimeFeatureBundleV1(fixture());
+    const row = bundle.snapshot.rows[0]!;
+    const manifest = buildXgboostFeatureProjectionV2({
+      projectionRevision: 'projection-test-v1',
+      sourceFeatureRevision: bundle.featureRevision,
+      modelAbiRevision: xgboostSidecarFeatureSchemaRevision(),
+      mappings: XGBOOST_SIDECAR_FEATURES.map((targetName) => ({
+        targetName, sourceName: 'semanticRelevance',
+        derivationRevision: 'fixture-v1', evidenceRefs: ['fixture:semantic'], nullPolicy: 'REJECT',
+      })),
+    });
+    const input = {
+      bundle, manifest, requestId: bundle.requestId, workspaceRevision: bundle.workspaceRevision,
+      candidates: [{
+        packetKey: row.packetKey, sourceRef: row.sourceRef,
+        sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+      }],
+    };
+    expect(buildXgboostScoreRowsForBundleV1(input).status).toBe('ADMITTED');
+    expect(buildXgboostScoreRowsForBundleV1({ ...input, requestId: 'other' }).scoreRows).toBeNull();
+    const wrongAbi = buildXgboostFeatureProjectionV2({
+      projectionRevision: 'projection-test-v1', sourceFeatureRevision: bundle.featureRevision,
+      modelAbiRevision: 'wrong-abi',
+      mappings: XGBOOST_SIDECAR_FEATURES.map((targetName) => ({
+        targetName, sourceName: 'semanticRelevance', derivationRevision: 'fixture-v1',
+        evidenceRefs: ['fixture:semantic'], nullPolicy: 'REJECT',
+      })),
+    });
+    expect(buildXgboostScoreRowsForBundleV1({ ...input, manifest: wrongAbi }).scoreRows).toBeNull();
+    expect(buildXgboostScoreRowsForBundleV1({
+      ...input, candidates: [{ ...input.candidates[0]!, sourceRevision: 'stale' }],
+    }).scoreRows).toBeNull();
+    expect(buildXgboostScoreRowsForBundleV1({
+      ...input, bundle: { ...bundle, featureRevision: 'tampered' },
+    }).scoreRows).toBeNull();
+  });
   it('keeps logical identity stable across request envelopes', () => {
     const a = buildSearchRuntimeFeatureBundleV1(fixture('req-a'));
     const b = buildSearchRuntimeFeatureBundleV1(fixture('req-b'));

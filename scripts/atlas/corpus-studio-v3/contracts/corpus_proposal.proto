@@ -1,0 +1,44 @@
+syntax = "proto3";
+package atlas.corpus.proposal.v1;
+// Proposed wire contract. No server implementation or canonical authority.
+message EvidenceRef {
+  string raw_revision = 1;
+  string normalized_revision = 2;
+  string chunk_id = 3; // MUST come from existing Atlas V2 owner
+  uint64 start_byte = 4;
+  uint64 end_byte = 5;
+  string exact_text = 6;
+  optional uint32 page_number = 7;
+  repeated double bbox_xyxy = 8; // coordinate convention in conversion receipt
+}
+message OntologyTupleProposal {
+  string subject_id = 1;
+  string predicate_id = 2;
+  string object_id = 3;
+  string ontology_revision = 4;
+  EvidenceRef evidence = 5;
+  string status = 6; // PROPOSED / UNRESOLVED / REVIEW_REQUIRED
+}
+message FunctionCandidate {
+  string symbol = 1;
+  string package = 2;
+  string package_version = 3;
+  string signature = 4;
+  repeated EvidenceRef evidence = 5;
+  repeated OntologyTupleProposal tuples = 6;
+  string verification_state = 7;
+}
+message ProposalPacket {
+  string packet_id = 1;
+  string schema_revision = 2;
+  string source_revision = 3;
+  string snapshot_id = 4;
+  string producer_revision = 5;
+  string model_revision = 6;
+  string prompt_revision = 7;
+  repeated FunctionCandidate candidates = 8;
+  bool canonical_authority = 9; // false only on proposal interface
+}
+message SearchRequest { string query = 1; uint32 top_k = 2; string snapshot_id = 3; }
+message SearchResponse { repeated ProposalPacket packets = 1; }
+service CorpusProposalReadService { rpc Search(SearchRequest) returns (SearchResponse); }

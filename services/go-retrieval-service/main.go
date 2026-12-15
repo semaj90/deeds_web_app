@@ -653,17 +653,35 @@ func validateEmbeddingVector(vec []float32, expected int) error {
 	return nil
 }
 
+func embeddingReceiptPolicyBlocker(cfg config) string {
+	switch {
+	case strings.TrimSpace(cfg.EmbeddingBaseURL) == "":
+		return "EMBEDDING_SERVICE_URL_NOT_CONFIGURED"
+	case strings.TrimSpace(cfg.EmbedModel) == "":
+		return "EMBEDDING_MODEL_ID_NOT_CONFIGURED"
+	case cfg.EmbeddingRepresentation != "semantic_768":
+		return "EMBEDDING_REPRESENTATION_NOT_SEMANTIC_768"
+	case cfg.EmbeddingDimension != 768:
+		return "EMBEDDING_DIMENSION_NOT_768"
+	case strings.TrimSpace(cfg.EmbeddingContentSelectionRevision) == "":
+		return "EMBEDDING_CONTENT_SELECTION_REVISION_NOT_CONFIGURED"
+	case strings.TrimSpace(cfg.EmbeddingInputPolicyRevision) == "":
+		return "EMBEDDING_INPUT_POLICY_REVISION_NOT_CONFIGURED"
+	case !isSHA256Revision(cfg.EmbeddingRepresentationRevision):
+		return "EMBEDDING_REPRESENTATION_REVISION_INVALID"
+	default:
+		return ""
+	}
+}
+
 func embeddingReceiptPolicyConfigured(cfg config) bool {
-	return strings.TrimSpace(cfg.EmbeddingContentSelectionRevision) != "" &&
-		strings.TrimSpace(cfg.EmbeddingInputPolicyRevision) != "" &&
-		isSHA256Revision(cfg.EmbeddingRepresentationRevision) &&
-		cfg.EmbeddingRepresentation == "semantic_768"
+	return embeddingReceiptPolicyBlocker(cfg) == ""
 }
 
 // embedViaService calls the receipt-bearing strict embedding boundary.
 func (s *retrievalServer) embedViaService(ctx context.Context, text string) ([]float32, error) {
 	if !embeddingReceiptPolicyConfigured(s.cfg) {
-		return nil, fmt.Errorf("embedding receipt policy or expected representation revision is not configured")
+		return nil, fmt.Errorf("embedding receipt policy is not configured: %s", embeddingReceiptPolicyBlocker(s.cfg))
 	}
 	inputChecksum := sha256Revision([]byte(text))
 	inputArtifactChecksum := sha256Revision(append([]byte("atlas.query-embedding-input.v1\x00"), []byte(text)...))
@@ -3501,7 +3519,7 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	legacyReady := embeddingReceiptPolicyConfigured(s.cfg)
 	legacyReason := "READY"
 	if !legacyReady {
-		legacyReason = "EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED"
+		legacyReason = embeddingReceiptPolicyBlocker(s.cfg)
 	} else if !h.GetEmbeddingServiceUp() {
 		legacyReady, legacyReason = false, "EMBEDDING_SERVICE_UNREACHABLE"
 	}
@@ -4012,7 +4030,17 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		    (array_agg(l.source_revision ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND b.canonical_source_ref IS NOT NULL))[1] AS source_revision,
 		    (array_agg(b.workspace_revision ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND b.canonical_source_ref IS NOT NULL))[1] AS workspace_revision,
 		    (array_agg(l.lineage_producer_revision ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND b.canonical_source_ref IS NOT NULL))[1] AS lineage_producer_revision,
-		    (array_agg(l.evidence_refs ORDER BY l.packet_key) FILTER (WHERE l.revision_status = 'PROVEN' AND b.canonical_source_ref IS NOT NULL))[1] AS evidence_refs
+		    (SELECT l2.evidence_refs FROM public.atlas_packet_chunk_lineage l2
+		       LEFT JOIN public.atlas_workspace_source_bindings b2
+		         ON b2.repo_id = 'deeds-web-app'
+		        AND b2.canonical_source_ref = l2.source_ref
+		        AND b2.source_revision = l2.source_revision
+		        AND b2.workspace_revision = c.workspace_revision
+		      WHERE l2.chunk_row_id = c.id
+		        AND l2.revision_status = 'PROVEN'
+		        AND b2.canonical_source_ref IS NOT NULL
+		      ORDER BY l2.packet_key
+		      LIMIT 1) AS evidence_refs
 		  FROM public.atlas_packet_chunk_lineage l
 		  LEFT JOIN public.atlas_workspace_source_bindings b
 		    ON b.repo_id = 'deeds-web-app'

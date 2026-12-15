@@ -478,7 +478,9 @@ def _load() -> None:
             if ORT_DISABLE_GRAPH_OPTIMIZATION
             else ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         )
-        if not ORT_FALLBACK_TO_CPU:
+        # ORT >= 1.27 rejects disable_cpu_ep_fallback when the CPU EP is itself the requested provider
+        # (INVALID_ARGUMENT "Conflicting session configuration"); explicit cpu mode has no fallback to disable.
+        if not ORT_FALLBACK_TO_CPU and ORT_PROVIDER_MODE != "cpu":
             so.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
         if ORT_PROFILE_PREFIX:
             Path(ORT_PROFILE_PREFIX).parent.mkdir(parents=True, exist_ok=True)
@@ -504,12 +506,13 @@ def _load() -> None:
         else:
             requested_providers = _resolve_providers(ORT_PROVIDER_MODE, ort.get_available_providers())
             _requested_providers = [p[0] if isinstance(p, tuple) else str(p) for p in requested_providers]
+            cpu_explicitly_requested = "CPUExecutionProvider" in _requested_providers
             for _ in range(ORT_WORKERS):
                 sess = ort.InferenceSession(
                     str(MODEL_FILE), so, providers=requested_providers,
-                    enable_fallback=ORT_FALLBACK_TO_CPU,
+                    enable_fallback=True if cpu_explicitly_requested else ORT_FALLBACK_TO_CPU,
                 )
-                if not ORT_FALLBACK_TO_CPU:
+                if not ORT_FALLBACK_TO_CPU and not cpu_explicitly_requested:
                     sess.disable_fallback()
                 if "NvTensorRTRTXExecutionProvider" in sess.get_providers():
                     _warmup_trt_rtx_session_v1(sess)

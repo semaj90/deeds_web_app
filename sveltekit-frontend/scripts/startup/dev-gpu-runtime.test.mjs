@@ -9,6 +9,7 @@ import {
   devGpuChatAlias,
   hasLocalEg2OnnxBundle,
   onnxCpuEvidenceEnv,
+  parseDevGpuCliOptions,
 } from './dev-gpu-runtime.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -53,4 +54,35 @@ test('opencode.json and .opencode/opencode.jsonc both default to llama-server/or
   const jsonc = fs.readFileSync(path.join(REPO_ROOT, '.opencode', 'opencode.jsonc'), 'utf8');
   assert.match(jsonc, /"model":\s*"llama-server\/ornith-1\.5-9b"/);
   assert.match(jsonc, /"small_model":\s*"llama-server\/ornith-1\.5-9b"/);
+});
+
+test('parseDevGpuCliOptions preserves default mode and enforces headless/profile isolation', () => {
+  const def = parseDevGpuCliOptions([]);
+  assert.equal(def.profile, 'default');
+  assert.equal(def.headless, false);
+  assert.equal(def.startSvelteKit, true);
+
+  const cpu = parseDevGpuCliOptions(['--headless', '--profile=cpu']);
+  assert.equal(cpu.profile, 'cpu');
+  assert.equal(cpu.headless, true);
+  assert.equal(cpu.startSvelteKit, false);
+  assert.equal(cpu.startBrowser, false);
+  assert.equal(cpu.browserWorkers, false);
+  assert.equal(cpu.canonicalWrites, false);
+  assert.equal(cpu.autoEvictLlm, false);
+  assert.equal(cpu.action, 'CPU_WORKER_SMOKE');
+  assert.equal(cpu.authority, 'EXPERIMENT');
+
+  const status = parseDevGpuCliOptions(['--status']);
+  assert.equal(status.statusOnly, true);
+  assert.equal(status.headless, true);
+  assert.equal(status.startSvelteKit, false);
+  assert.equal(status.action, 'STATUS_ONLY');
+
+  const retrieval = parseDevGpuCliOptions(['--profile=retrieval']);
+  assert.equal(retrieval.headless, true);
+  assert.equal(retrieval.action, 'STATUS_ONLY');
+  assert.equal(retrieval.canonicalWrites, false);
+
+  assert.throws(() => parseDevGpuCliOptions(['--profile=invalid']), /DEV_GPU_UNSUPPORTED_PROFILE:invalid/);
 });

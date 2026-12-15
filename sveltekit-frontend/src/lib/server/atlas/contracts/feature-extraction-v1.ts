@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { validateFeatureVector5, type FeatureVector5 } from '../tensors/feature-matrix-contract.js';
+import { FEATURE_MATRIX_5_NAMES, validateFeatureVector5, type FeatureVector5 } from '../tensors/feature-matrix-contract.js';
 import { DomainClassificationV1Schema } from './semantic-signal-v1.js';
 import {
   ATLAS_CANONICAL_SEMANTIC_REPRESENTATION as SEMANTIC_REPRESENTATION_ID,
@@ -244,12 +244,13 @@ export const FeatureMatrixSetupV1Schema = z
             enabled: z.literal(true),
             tensor_name: z.literal('feature_matrix_5'),
             representation_id: z.literal('feature_matrix_5'),
+            layout_revision: z.literal('atlas.feature-matrix-5.entropy-first.v2'),
             width: z.literal(5),
             column_names: z.tuple([
-              z.literal('authority_norm'),
-              z.literal('domain_fit_base'),
-              z.literal('ast_signal'),
               z.literal('entropy_norm'),
+              z.literal('ast_signal'),
+              z.literal('domain_fit'),
+              z.literal('authority_norm'),
               z.literal('execution_utility'),
             ]),
             storage_format: z.literal('feature_matrix_5.arrow'),
@@ -397,6 +398,95 @@ export function buildFeatureVector5StaticRow(input: {
     },
     created_at: input.createdAt ?? new Date().toISOString(),
   });
+}
+
+/**
+ * Permutation from STATIC_PACKET_FEATURE_NAMES
+ * ([authority_norm, domain_fit_base, ast_signal, entropy_norm, execution_utility])
+ * to FEATURE_MATRIX_5_NAMES / materializeFeatureVector5()
+ * ([entropy_norm, ast_signal, domain_fit, authority_norm, execution_utility]).
+ */
+export const STATIC_TO_MATRIX_5_PERMUTATION = [3, 2, 1, 0, 4] as const;
+
+export interface ReconciledFeatureMatrix5Row {
+  packet_key: string;
+  feature_names: typeof FEATURE_MATRIX_5_NAMES;
+  features: FeatureVector5;
+  presence_mask: readonly [number, number, number, number, number];
+  lsb0_mask: number;
+  permutation: typeof STATIC_TO_MATRIX_5_PERMUTATION;
+}
+
+// The legacy static row remains authority for its original positional layout.
+// New emitted rows identify the incompatible entropy-first layout explicitly.
+export const FEATURE_MATRIX_5_LAYOUT_REVISION = 'atlas.feature-matrix-5.entropy-first.v2' as const;
+export const ReconciledStaticFeature5Schema = FeatureVector5StaticSchema.extend({
+  layout_revision: z.literal(FEATURE_MATRIX_5_LAYOUT_REVISION),
+  feature_names: z.tuple([
+    z.literal(FEATURE_MATRIX_5_NAMES[0]), z.literal(FEATURE_MATRIX_5_NAMES[1]),
+    z.literal(FEATURE_MATRIX_5_NAMES[2]), z.literal(FEATURE_MATRIX_5_NAMES[3]),
+    z.literal(FEATURE_MATRIX_5_NAMES[4]),
+  ]),
+  lsb0_mask: z.number().int().min(0).max(31),
+  permutation: z.tuple([z.literal(3), z.literal(2), z.literal(1), z.literal(0), z.literal(4)]),
+}).strict().superRefine((row, ctx) => {
+  const source = row.source_values;
+  const expected = [source.entropy_norm, source.ast_signal, source.domain_fit_base, source.authority_norm, source.execution_utility];
+  let mask = 0;
+  expected.forEach((value, index) => {
+    const present = value == null ? 0 : 1;
+    if (present) mask |= 1 << index;
+    if (row.presence_mask[index] !== present || row.features[index] !== (value ?? 0)) {
+      ctx.addIssue({ code: 'custom', path: ['features', index], message: 'FEATURE_VALUE_MASK_SOURCE_MISMATCH' });
+    }
+  });
+  if (row.lsb0_mask !== mask) ctx.addIssue({ code: 'custom', path: ['lsb0_mask'], message: 'FEATURE_MASK_MISMATCH' });
+});
+
+export function buildReconciledStaticFeature5V2(input: Parameters<typeof buildFeatureVector5StaticRow>[0]) {
+  const legacy = buildFeatureVector5StaticRow(input);
+  return ReconciledStaticFeature5Schema.parse({
+    ...legacy, ...reconcileStatic5ToFeatureMatrix5(legacy), layout_revision: FEATURE_MATRIX_5_LAYOUT_REVISION,
+  });
+}
+
+export function reconcileStatic5ToFeatureMatrix5(
+  staticRow: FeatureVector5Static
+): ReconciledFeatureMatrix5Row {
+  if ('layout_revision' in staticRow) throw new Error('STATIC_5_LEGACY_LAYOUT_REQUIRED');
+  const [i0, i1, i2, i3, i4] = STATIC_TO_MATRIX_5_PERMUTATION;
+  const features: FeatureVector5 = [
+    staticRow.features[i0],
+    staticRow.features[i1],
+    staticRow.features[i2],
+    staticRow.features[i3],
+    staticRow.features[i4],
+  ];
+  validateFeatureVector5(features);
+
+  const presence_mask: [number, number, number, number, number] = [
+    staticRow.presence_mask[i0],
+    staticRow.presence_mask[i1],
+    staticRow.presence_mask[i2],
+    staticRow.presence_mask[i3],
+    staticRow.presence_mask[i4],
+  ];
+
+  let lsb0_mask = 0;
+  for (let bit = 0; bit < 5; bit++) {
+    if (presence_mask[bit] === 1) {
+      lsb0_mask |= 1 << bit;
+    }
+  }
+
+  return {
+    packet_key: staticRow.packet_key,
+    feature_names: FEATURE_MATRIX_5_NAMES,
+    features,
+    presence_mask,
+    lsb0_mask,
+    permutation: STATIC_TO_MATRIX_5_PERMUTATION,
+  };
 }
 
 export function buildCandidateFeatureMatrixRow(input: {

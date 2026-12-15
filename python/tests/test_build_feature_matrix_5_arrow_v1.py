@@ -51,6 +51,8 @@ def test_build_feature_matrix_5_arrow_writes_and_verifies_readback(tmp_path: Pat
     assert receipt["dbWritesPerformed"] is False
 
     with pa_ipc.open_file(arrow_out) as reader:
+        from atlas_graph_runtime.feature_matrix_5_layout_v1 import validate_feature_matrix_5_artifact_v1
+        assert validate_feature_matrix_5_artifact_v1(reader.schema, arrow_out) == "NAMED_LAYOUT"
         tbl = reader.read_all()
         masks = tbl["presence_mask"].to_pylist()
         assert masks == [[1, 1, 1, 1, 0], [1, 1, 1, 1, 0]]

@@ -42,9 +42,15 @@ static inline int32_t atlas_load_backend_by_path_v1(
   memset(out_backend, 0, sizeof(*out_backend));
 
 #if defined(_WIN32)
-  /* Require absolute path on Windows (drive letter or UNC) to avoid cwd/PATH hijacking. */
-  if (!((absolute_lib_path[0] != '\0' && absolute_lib_path[1] == ':') ||
-        (absolute_lib_path[0] == '\\' && absolute_lib_path[1] == '\\'))) {
+  /* Require true absolute path on Windows (drive + separator or UNC); reject drive-relative C:foo.dll. */
+  const int has_drive_letter =
+      ((absolute_lib_path[0] >= 'A' && absolute_lib_path[0] <= 'Z') ||
+       (absolute_lib_path[0] >= 'a' && absolute_lib_path[0] <= 'z')) &&
+      absolute_lib_path[1] == ':' &&
+      (absolute_lib_path[2] == '\\' || absolute_lib_path[2] == '/');
+  const int has_unc_prefix =
+      absolute_lib_path[0] == '\\' && absolute_lib_path[1] == '\\' && absolute_lib_path[2] != '\0';
+  if (!has_drive_letter && !has_unc_prefix) {
     return ATLAS_STATUS_INVALID_ARGUMENT;
   }
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);

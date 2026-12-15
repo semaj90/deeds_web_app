@@ -23,7 +23,8 @@ import { buildPolicyStateFromRerankSignals } from '../analysis/hmm-policy-bridge
 import { buildPolicyStateVector } from '../atlas/policy/policy-state.js';
 import { budgetFor } from '../atlas/policy/execution-budget.js';
 import { routePolicy } from '../atlas/policy/policy-router.js';
-import { buildXgboostScoreRowsV1 } from '../atlas/classification/xgboost-score-rows-v1.js';
+import { buildXgboostScoreRowsForBundleV1 } from '../atlas/classification/xgboost-score-rows-v1.js';
+import type { ServerFeatureBundleV1 } from '../atlas/features/server-feature-bundle-v1.js';
 import { appendSearchRuntimeTrainingRow, hasNonPlaceholderPolicyTrainingRevisions } from '../atlas/policy/policy-training.js';
 import { CANONICAL_EMBEDDING_DIMENSION } from '../vector/embedding-dimension-guard.js';
 import { normalizeRetrievalLane } from './retrieval-lane-aliases.js';
@@ -615,6 +616,17 @@ export interface SearchResult {
  * Qdrant/Postgres/Redis.
  */
 export interface SearchRuntimeConfig {
+  /** Server-owned resolver and projection. Query payloads cannot authorize scoring. */
+  xgboostFeatureSource?: {
+    manifest: unknown;
+    resolve: (input: {
+      requestId: string;
+      actorId: string;
+      workspaceId: string;
+      workspaceRevision: string;
+      candidates: readonly FeatureEnvelope[];
+    }) => Promise<ServerFeatureBundleV1 | null>;
+  };
   userId?: string;
   caseId?: string;
   /** Injected retrieval adapters. When absent, production singletons are used. */
@@ -658,6 +670,8 @@ export interface SearchRuntimeConfig {
    * unaffected unless it explicitly opts in.
    */
   readOnly?: boolean;
+  /** Restrict a read-only replay to the lexical executor. */
+  lexicalOnly?: boolean;
 }
 
 function applySearchMetadataFilter(
@@ -694,6 +708,7 @@ interface StageTiming {
  * Single entry point for all retrieval operations
  */
 export class SearchRuntime {
+  private xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
   private userId?: string;
   private caseId?: string;
   private injectedRetrievers?: Retriever[];
@@ -704,8 +719,10 @@ export class SearchRuntime {
   private updatedAtMap: ReadonlyMap<string, Date>;
   private dislikedPacketKeys: ReadonlySet<string>;
   private readOnly: boolean;
+  private lexicalOnly: boolean;
 
   constructor(config: SearchRuntimeConfig) {
+    this.xgboostFeatureSource = config.xgboostFeatureSource;
     this.userId = config.userId;
     this.caseId = config.caseId;
     this.injectedRetrievers = config.retrievers;
@@ -718,6 +735,11 @@ export class SearchRuntime {
       ? new Set(config.dislikedPacketKeys)
       : new Set();
     this.readOnly = config.readOnly ?? false;
+    this.lexicalOnly = config.lexicalOnly ?? false;
+    if (this.lexicalOnly && !this.readOnly) throw new Error('LEXICAL_ONLY_REQUIRES_READ_ONLY');
+    if (this.lexicalOnly && (config.retrievers?.length || this.functionRegistry)) {
+      throw new Error('LEXICAL_ONLY_REQUIRES_DEFAULT_LEXICAL_OWNER');
+    }
   }
 
   /**
@@ -802,7 +824,8 @@ export class SearchRuntime {
       // Explicit EG2 requests deliberately skip the legacy Ollama health probe
       // and legacy vector lanes, but they still use the normal fusion/rerank
       // pipeline. Keep legacy embedder availability separate from path selection.
-      const legacyEmbeddingHealthy = explicitEg2 ? false : await isEmbeddingHealthy(executionContext.signal);
+      if (this.lexicalOnly && explicitEg2) throw new Error('LEXICAL_ONLY_REPRESENTATION_CONFLICT');
+      const legacyEmbeddingHealthy = explicitEg2 || this.lexicalOnly ? false : await isEmbeddingHealthy(executionContext.signal);
       const actorGrantReceipt = validatedGrant
         ? {
             validated: true as const,
@@ -870,7 +893,9 @@ export class SearchRuntime {
       }
       const { candidates, laneReceipts: rawLaneReceipts } = await this.retrieveCandidatesWithReceipts(query, {
         includeVectorLanes: legacyEmbeddingHealthy,
-        ...(explicitEg2
+        ...(this.lexicalOnly
+          ? { lexicalOnly: true, includeGoDenseLane: false, vectorLaneSkipReason: 'lexical_only' }
+          : explicitEg2
           ? { includeGoDenseLane: true, vectorLaneSkipReason: 'eg2_go_dense_selected' }
           : legacyEmbeddingHealthy ? {} : { vectorLaneUnavailableReason: 'EMBEDDING_SERVICE_UNAVAILABLE' }),
         signal: executionContext.signal,
@@ -897,7 +922,7 @@ export class SearchRuntime {
         },
       }));
       const allowedRefs = validatedGrant ? new Set(validatedGrant.allowedSourceRefs) : null;
-      const graphExpandedCandidates = await this.expandGraphCandidates(
+      const graphExpandedCandidates = this.lexicalOnly ? [] : await this.expandGraphCandidates(
         allowedRefs ? candidates.filter((candidate) => allowedRefs.has(candidate.sourceRef)) : candidates,
         query,
       );
@@ -966,7 +991,7 @@ export class SearchRuntime {
     const fused = await this.fuseCandidates(candidates);
       stageTiming.fuse = Date.now() - fuseStart;
 
-      if (!legacyEmbeddingHealthy && !explicitEg2) {
+      if (!legacyEmbeddingHealthy && !explicitEg2 && !this.lexicalOnly) {
         const fallbackCandidates = (function* () {
           for (const candidate of fused) {
             yield {
@@ -1011,7 +1036,7 @@ export class SearchRuntime {
           proofContext,
         );
         const topPackets = hydrated.envelopes;
-        const hypergraphNeighborsDegraded = await this.lookupHypergraphNeighbors(topPackets, query.workspaceRevision);
+        const hypergraphNeighborsDegraded = this.lexicalOnly ? undefined : await this.lookupHypergraphNeighbors(topPackets, query.workspaceRevision);
         const graphCandidateEvidence = buildGraphCandidateEvidenceV1(candidates, topPackets);
 
         return {
@@ -1215,7 +1240,9 @@ export class SearchRuntime {
 
       // Stage 4: Rerank with the canonical executor
       const rerankStart = Date.now();
-      const reranked = await this.rerankCandidates(envelopesForRerank, query);
+      const reranked: Array<FeatureEnvelope & { model_version?: string; blended_score?: number }> = this.lexicalOnly
+        ? envelopesForRerank.map((envelope) => ({ ...envelope, model_version: 'lexical-only-no-model' }))
+        : await this.rerankCandidates(envelopesForRerank, query, runId, validatedGrant);
       stageTiming.rerank = Date.now() - rerankStart;
 
       // Stage 4b: Post-process — business-rule adjustments (freshness, dislike, diversity)
@@ -1272,7 +1299,7 @@ export class SearchRuntime {
 
       // Apply post-process ordering back to envelopes
       const envByKey = new Map(
-        reranked.map(env => [env.packet_key ?? env.chunk_id ?? '', env])
+        reranked.map(env => [env.packet_key ?? env.chunk_id ?? '', env] as const)
       );
       const finalPackets = postProcessed
         .slice(0, query.topK)
@@ -1313,7 +1340,7 @@ export class SearchRuntime {
         );
       }
 
-      const hypergraphNeighbors = await this.lookupHypergraphNeighbors(finalPackets, query.workspaceRevision);
+      const hypergraphNeighbors = this.lexicalOnly ? undefined : await this.lookupHypergraphNeighbors(finalPackets, query.workspaceRevision);
       const graphCandidateEvidence = buildGraphCandidateEvidenceV1(candidates, finalPackets);
 
       return {
@@ -1324,7 +1351,7 @@ export class SearchRuntime {
           candidatesRetrieved: candidates.length,
           candidatesFused: fused.length,
           candidatesScored: scored.length,
-          candidatesReranked: reranked.length,
+          candidatesReranked: this.lexicalOnly ? 0 : reranked.length,
           candidatesPostProcessed: postProcessed.length,
           durationMs: Date.now() - startTime,
           stages: stageTiming,
@@ -1340,7 +1367,7 @@ export class SearchRuntime {
           postProcessDecisions: ppAudit.decisions,
           finalPackets,
           postProcessedCount: postProcessed.length,
-          rerankedCount: reranked.length,
+          rerankedCount: this.lexicalOnly ? 0 : reranked.length,
           laneReceipts,
           nlutStageReceipt,
           actorGrantReceipt,
@@ -1349,7 +1376,7 @@ export class SearchRuntime {
           retrievalSources: this.getRetrievalSources(candidates),
           fusionMethod: 'rrf',
           rerankModel: reranked[0]?.model_version ?? 'mixedbread-ai/mxbai-rerank-base-v2',
-          rerankerUsed: reranked.length > 0 && !reranked.some((packet) => [
+          rerankerUsed: !this.lexicalOnly && reranked.length > 0 && !reranked.some((packet) => [
             'injected-reranker-invalid-input',
             'injected-reranker-invalid-output',
             'injected-reranker-error-fallback',
@@ -1493,7 +1520,7 @@ export class SearchRuntime {
   private async retrieveCandidatesWithReceipts(
     query: SearchQuery,
     options?: Pick<NonNullable<Parameters<typeof import('./retrieve-candidates.js').retrieveAllCandidatesWithReceipts>[3]>,
-      'includeVectorLanes' | 'includeGoDenseLane' | 'vectorLaneUnavailableReason' | 'vectorLaneSkipReason' |
+      'includeVectorLanes' | 'includeGoDenseLane' | 'lexicalOnly' | 'vectorLaneUnavailableReason' | 'vectorLaneSkipReason' |
       'signal' | 'goRetrievalContext' | 'goProjectionUnavailableReason'>
   ): Promise<{ candidates: Candidate[]; laneReceipts: import('./retrieve-candidates.js').RetrievalLaneReceipt[] }> {
     if (!this.injectedRetrievers || this.injectedRetrievers.length === 0) {
@@ -1855,6 +1882,8 @@ export class SearchRuntime {
   private async rerankCandidates(
     envelopes: FeatureEnvelope[],
     query: SearchQuery,
+    runId: string,
+    grant?: import('../atlas/execution/verified-context-service-v1.js').VerifiedContextWorkspaceScopeV1,
   ): Promise<Array<FeatureEnvelope & { model_version?: string; blended_score?: number }>> {
     if (this.injectedReranker) {
       const identity = (candidate: LaneCandidate) => ({
@@ -1970,13 +1999,29 @@ export class SearchRuntime {
       policyStateHint: policyDecision.stateHint,
     });
 
-    const scoreRowsResult = buildXgboostScoreRowsV1({
-      manifest: query.xgboostProjectionManifest ?? null,
-      candidates: envelopes.map((envelope) => ({
-        packetKey: envelope.packet_key,
-        sourceValues: query.xgboostCandidateSourceValues?.[envelope.packet_key] ?? {},
-      })),
-    });
+    let scoreRows: ReturnType<typeof buildXgboostScoreRowsForBundleV1>['scoreRows'] = null;
+    if (this.xgboostFeatureSource && grant && query.workspaceRevision && query.workspaceId &&
+        grant.workspaceId === query.workspaceId && grant.workspaceRevision === query.workspaceRevision &&
+        envelopes.every((envelope) => !!envelope.source_ref && grant.allowedSourceRefs.includes(envelope.source_ref))) {
+      try {
+        const bundle = await this.xgboostFeatureSource.resolve({
+          requestId: runId, actorId: grant.actorId, workspaceId: grant.workspaceId,
+          workspaceRevision: query.workspaceRevision, candidates: envelopes,
+        });
+        if (bundle) {
+          scoreRows = buildXgboostScoreRowsForBundleV1({
+            bundle, manifest: this.xgboostFeatureSource.manifest,
+            requestId: runId, workspaceRevision: query.workspaceRevision,
+            candidates: envelopes.map((envelope) => ({
+              packetKey: envelope.packet_key, sourceRef: envelope.source_ref,
+              sourceRevision: envelope.source_revision, workspaceRevision: envelope.workspace_revision,
+            })),
+          }).scoreRows;
+        }
+      } catch {
+        console.warn('[stage:rerank] qualified feature source unavailable');
+      }
+    }
 
     const result = await rerankCanonicalFeatureEnvelopes(query.text, envelopes as any, {
       authScope: query.userId ?? this.userId ?? 'public',
@@ -1990,12 +2035,13 @@ export class SearchRuntime {
           : (executionBudget.maxDeepRerankCandidates || executionBudget.maxFastRerankCandidates),
       ),
       rerankTier: query.rerankTier ?? (policyDecision.action === 'FAST_RERANK' ? 'fast' : 'deep'),
-      cachePolicy: this.readOnly ? 'disabled' : 'enabled',
+      // Feature snapshots can change while candidate text stays identical.
+      cachePolicy: this.readOnly || this.xgboostFeatureSource ? 'disabled' : 'enabled',
       shadowReceiptPolicy: this.readOnly ? 'disabled' : 'enabled',
       policyDecision,
       policyState,
       executionBudget,
-      scoreRows: scoreRowsResult.scoreRows,
+      scoreRows,
     });
 
     // DIAGNOSTIC: Log output state
@@ -2573,8 +2619,10 @@ export function createSearchRuntime(config?: {
   userId?: string;
   caseId?: string;
   readOnly?: boolean;
+  lexicalOnly?: boolean;
   reranker?: SearchRuntimeConfig['reranker'];
   functionRegistry?: SearchRuntimeConfig['functionRegistry'];
+  xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
 }): SearchRuntime {
   return new SearchRuntime(config ?? {});
 }
@@ -2587,8 +2635,10 @@ export function createProductionSearchRuntime(config?: {
   userId?: string;
   caseId?: string;
   readOnly?: boolean;
+  lexicalOnly?: boolean;
   reranker?: SearchRuntimeConfig['reranker'];
   functionRegistry?: SearchRuntimeConfig['functionRegistry'];
+  xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
 }): SearchRuntime {
   return new SearchRuntime({ ...(config ?? {}) });
 }

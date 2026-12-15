@@ -2,12 +2,80 @@ import {
   materializeXgboostSidecarFeatureProjectionV1,
 } from './xgboost-sidecar-feature-projection-v1.js';
 import { XGBOOST_SIDECAR_FEATURES } from './xgboost-sidecar-feature-admission-v1.js';
+import { verifyServerFeatureBundleV1, type ServerFeatureBundleV1 } from '../features/server-feature-bundle-v1.js';
+import { candidateFeatureSnapshotOrdinalMapBindingErrorV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { materializeXgboostFeatureProjectionV2, xgboostFeatureProjectionV2Schema } from './xgboost-feature-projection-v2.js';
+import { xgboostSidecarFeatureSchemaRevision } from './xgboost-sidecar-feature-admission-v1.js';
 import {
   candidateFeatureSnapshotV1Schema,
   type CandidateFeatureSnapshotV1,
 } from '../features/candidate-feature-snapshot-v1.js';
 
 export type XgboostScoreRowV1 = Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>;
+
+/** Project only a sealed, request-bound snapshot matching the hydrated candidates. */
+export function buildXgboostScoreRowsForBundleV1(input: {
+  bundle: ServerFeatureBundleV1;
+  manifest: unknown;
+  requestId: string;
+  workspaceRevision: string;
+  candidates: ReadonlyArray<{
+    packetKey: string | null | undefined;
+    sourceRef: string | null | undefined;
+    sourceRevision: string | null | undefined;
+    workspaceRevision: string | null | undefined;
+  }>;
+}): XgboostScoreRowsResultV1 {
+  const blocked = (reason: string): XgboostScoreRowsResultV1 => ({
+    status: 'BLOCKED', scoreRows: null, reason: 'CANDIDATE_REJECTED',
+    rejections: [{ packetKey: '', reason }],
+  });
+  try {
+    verifyServerFeatureBundleV1(input.bundle);
+    const bindingError = candidateFeatureSnapshotOrdinalMapBindingErrorV1({
+      snapshot: input.bundle.snapshot, ordinalMap: input.bundle.ordinalMap,
+    });
+    if (bindingError) return blocked(bindingError);
+    if (!input.requestId || input.bundle.requestId !== input.requestId ||
+        !input.workspaceRevision || input.bundle.workspaceRevision !== input.workspaceRevision) {
+      return blocked('BUNDLE_REQUEST_OR_WORKSPACE_MISMATCH');
+    }
+    const manifest = xgboostFeatureProjectionV2Schema.safeParse(input.manifest);
+    if (!manifest.success || manifest.data.sourceFeatureRevision !== input.bundle.featureRevision ||
+        manifest.data.modelAbiRevision !== xgboostSidecarFeatureSchemaRevision() ||
+        JSON.stringify(manifest.data.targetFeatureNames) !== JSON.stringify(XGBOOST_SIDECAR_FEATURES)) {
+      return blocked('BUNDLE_FEATURE_REVISION_MISMATCH');
+    }
+    const rows = [...input.bundle.snapshot.rows].sort((a, b) => a.candidateOrdinal - b.candidateOrdinal);
+    if (!rows.length || rows.length !== input.candidates.length) return blocked('BUNDLE_CANDIDATE_COUNT_MISMATCH');
+    const byKey = new Map(rows.map((row, index) => [row.packetKey, { row, index }]));
+    if (byKey.has(null) || byKey.size !== rows.length) return blocked('BUNDLE_PACKET_IDENTITY_INVALID');
+    const seen = new Set<string>();
+    const indices: number[] = [];
+    for (const candidate of input.candidates) {
+      const match = candidate.packetKey ? byKey.get(candidate.packetKey) : undefined;
+      if (!match || !candidate.packetKey || seen.has(candidate.packetKey) ||
+          !candidate.sourceRef || !candidate.sourceRevision || !candidate.workspaceRevision ||
+          match.row.sourceRef !== candidate.sourceRef || match.row.sourceRevision !== candidate.sourceRevision ||
+          match.row.workspaceRevision !== candidate.workspaceRevision ||
+          candidate.workspaceRevision !== input.workspaceRevision) return blocked('BUNDLE_CANDIDATE_IDENTITY_MISMATCH');
+      seen.add(candidate.packetKey);
+      indices.push(match.index);
+    }
+    const projected = materializeXgboostFeatureProjectionV2({
+      manifest: manifest.data, snapshot: input.bundle.snapshot, ordinalMap: input.bundle.ordinalMap,
+    });
+    if (projected.status !== 'ADMITTED') return blocked(projected.reason);
+    return {
+      status: 'ADMITTED', projectionRevision: projected.projectionRevision,
+      scoreRows: indices.map((index) => Object.fromEntries(
+        projected.featureNames.map((name, column) => [name, projected.rows[index]!.values[column]!]),
+      ) as XgboostScoreRowV1),
+    };
+  } catch {
+    return blocked('BUNDLE_INTEGRITY_INVALID');
+  }
+}
 
 export type XgboostScoreRowsResultV1 =
   | { status: 'ADMITTED'; scoreRows: XgboostScoreRowV1[]; projectionRevision: string }

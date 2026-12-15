@@ -1,0 +1,55 @@
+{
+  "observations": 2,
+  "mapping_proposals": 2,
+  "topology": {
+    "schema": "atlas.topology.diagnostic.v1",
+    "authority": "DIAGNOSTIC_ONLY",
+    "scorer_abi_changed": false,
+    "seed": 41,
+    "fit_rows": 256,
+    "heldout_rows": 128,
+    "source_dims": 32,
+    "k": 10,
+    "pca4": {
+      "explained_variance": 0.5337988607096436,
+      "recall_at_k": 0.440625,
+      "trustworthiness": 0.9709635416666667
+    },
+    "rotation": {
+      "max_norm_drift": 2.220446049250313e-16,
+      "unquantized_recall_at_k": 1.0,
+      "plain_int4_recall_at_k": 0.8835937500000002,
+      "rotated_int4_recall_at_k": 0.8765625000000001
+    },
+    "som_4d": [
+      {
+        "side": 4,
+        "cells": 16,
+        "occupied": 13,
+        "dead_cell_fraction": 0.1875,
+        "quantization_error": 0.20090850644205924,
+        "topographic_error_4_neighbor": 0.0625,
+        "effective_cells": 9.91597289707798
+      },
+      {
+        "side": 8,
+        "cells": 64,
+        "occupied": 47,
+        "dead_cell_fraction": 0.265625,
+        "quantization_error": 0.14123828901229712,
+        "topographic_error_4_neighbor": 0.1171875,
+        "effective_cells": 39.139904007984356
+      },
+      {
+        "side": 12,
+        "cells": 144,
+        "occupied": 78,
+        "dead_cell_fraction": 0.4583333333333333,
+        "quantization_error": 0.12248430966679845,
+        "topographic_error_4_neighbor": 0.171875,
+        "effective_cells": 66.97013744750231
+      }
+    ],
+    "receipt_id": "sha256:49d86922a63ce867ce0528669cb840cd77507fea7c33f900973b75d9445a8267"
+  }
+}

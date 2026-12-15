@@ -58,7 +58,7 @@ async function loadConfiguredEndpoints() {
   } catch {
     return {
       httpEndpoints: [
-        { name: 'turbovec-sidecar', url: 'http://127.0.0.1:8791/mcp' },
+        { name: 'turbovec-sidecar', url: 'http://127.0.0.1:8792/mcp' },
         { name: 'langextract', url: 'http://127.0.0.1:8793/mcp' },
       ],
       stdioEndpoints: [

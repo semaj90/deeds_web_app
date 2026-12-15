@@ -1,6 +1,6 @@
 {
   "schema": "atlas.dspy-gepa-subprompt-audit.v1",
-  "generatedAt": "2026-08-31T21:22:52.388Z",
+  "generatedAt": "2026-12-15T00:47:04.704Z",
   "timestampMethod": "AUDIT_EXECUTION_TIME",
   "scope": "repository-read-only",
   "summary": {
@@ -21,7 +21,7 @@
       "evidence",
       "source"
     ],
-    "promptGeneratorSha256": "ced63ab3b80f9e0261b04ecb6d019312ac028a34f991f9536b8815865a9de149"
+    "promptGeneratorSha256": "2b9453e1be1ac817e920ef0c27f8fd80f50b8ea733ce93e10b41a9ec03e863e0"
   },
   "lanes": [
     {

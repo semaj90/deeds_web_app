@@ -28,6 +28,9 @@ export const Manifold4NodeSchema = z.object({
   id: z.string().min(1),
   ordinal: z.number().int().nonnegative(),
   sourceRef: z.string().min(1),
+  filePath: z.string().min(1).optional(),
+  sourceRevision: z.string().min(1).optional(),
+  workspaceRevision: z.string().min(1).optional(),
   coords: Manifold4CoordinateSchema,
   gradeScore: z.number().min(0).max(1),
   featureLabel: z.string().min(1).optional(),
@@ -43,6 +46,8 @@ export interface Manifold4TraversalOptions {
   maxHops?: number;
   maxCandidates?: number;
   minGradeScore?: number;
+  expectedWorkspaceRevision?: string;
+  expectedSourceRevision?: string;
   coordWeights?: {
     x?: number;
     y?: number;
@@ -60,12 +65,88 @@ export interface Manifold4ExpandedCandidate {
   id: string;
   ordinal: number;
   sourceRef: string;
+  filePath?: string;
+  sourceRevision?: string;
+  workspaceRevision?: string;
   coords: Manifold4Coordinate;
   hopDistance: number;
   manifoldDistance: number;
   combinedRankScore: number;
   gradeScore: number;
   featureLabel?: string;
+}
+
+export interface WorkstationSourceRefParts {
+  filePath: string;
+  sourceRef: string;
+  fragment: string | null;
+}
+
+/** Normalize workstation file_path and source_ref into canonical POSIX relative paths. */
+export function normalizeWorkstationSourceRefV1(input: {
+  filePath?: string | null;
+  sourceRef?: string | null;
+}): WorkstationSourceRefParts {
+  const clean = (raw: string | null | undefined): string =>
+    (raw ?? '')
+      .trim()
+      .replace(/^file:\/\/\/?/i, '')
+      .replace(/\\/g, '/')
+      .replace(/^[a-zA-Z]:\/.*?\/deeds-web-app\//i, '')
+      .replace(/^\.\//, '')
+      .replace(/^\/+/, '');
+
+  const rawRef = clean(input.sourceRef);
+  const hashIdx = rawRef.indexOf('#');
+  const refPath = hashIdx >= 0 ? rawRef.slice(0, hashIdx) : rawRef;
+  const fragment = hashIdx >= 0 && rawRef.slice(hashIdx + 1) ? rawRef.slice(hashIdx + 1) : null;
+  const filePath = clean(input.filePath) || refPath;
+  const sourceRef = rawRef || filePath;
+  return { filePath, sourceRef, fragment };
+}
+
+export interface WorkstationSourceRefGroup {
+  key: string;
+  filePath: string;
+  sourceRef: string;
+  sourceRevision: string | null;
+  workspaceRevision: string | null;
+  bestRankScore: number;
+  candidateIds: string[];
+}
+
+/** Group multi-hop manifold candidates by normalized (file_path, source_ref, source_revision). */
+export function indexWorkstationTraversalBySourceRefV1(
+  candidates: readonly Manifold4ExpandedCandidate[]
+): WorkstationSourceRefGroup[] {
+  const groups = new Map<string, WorkstationSourceRefGroup>();
+  for (const cand of candidates) {
+    const norm = normalizeWorkstationSourceRefV1({
+      filePath: cand.filePath,
+      sourceRef: cand.sourceRef,
+    });
+    const srcRev = cand.sourceRevision ?? null;
+    const wsRev = cand.workspaceRevision ?? null;
+    const key = `${norm.filePath}|${norm.sourceRef}|${srcRev ?? ''}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.candidateIds.push(cand.id);
+      if (cand.combinedRankScore > existing.bestRankScore) {
+        existing.bestRankScore = cand.combinedRankScore;
+      }
+    } else {
+      groups.set(key, {
+        key,
+        filePath: norm.filePath,
+        sourceRef: norm.sourceRef,
+        sourceRevision: srcRev,
+        workspaceRevision: wsRev,
+        bestRankScore: cand.combinedRankScore,
+        candidateIds: [cand.id],
+      });
+    }
+  }
+  return Array.from(groups.values()).sort((a, b) => b.bestRankScore - a.bestRankScore);
 }
 
 export interface Manifold4MultiHopResult {
@@ -114,8 +195,20 @@ export function traverseManifold4MultiHop(
   const weights = options.coordWeights ?? {};
 
   const nodeMap = nodes instanceof Map ? nodes : new Map(Object.entries(nodes));
+  const matchesRevisionScope = (node: Manifold4Node): boolean => {
+    if (options.expectedWorkspaceRevision && node.workspaceRevision !== options.expectedWorkspaceRevision) {
+      return false;
+    }
+    if (options.expectedSourceRevision && node.sourceRevision !== options.expectedSourceRevision) {
+      return false;
+    }
+    return true;
+  };
 
-  const validSeeds = seeds.filter((s) => nodeMap.has(s));
+  const validSeeds = seeds.filter((s) => {
+    const node = nodeMap.get(s);
+    return node !== undefined && matchesRevisionScope(node);
+  });
   if (validSeeds.length === 0) {
     return {
       schema: 'atlas.manifold4-multihop-traversal.v1',
@@ -164,6 +257,7 @@ export function traverseManifold4MultiHop(
         const nbrNode = nodeMap.get(nbrId);
         if (!nbrNode) continue;
         if (nbrNode.gradeScore < minGradeScore) continue;
+        if (!matchesRevisionScope(nbrNode)) continue;
 
         visited.add(nbrId);
         nextFrontier.add(nbrId);
@@ -198,10 +292,17 @@ export function traverseManifold4MultiHop(
     const hopFactor = 1 / (1 + meta.hop);
     const combinedScore = node.gradeScore * 0.5 + distFactor * 0.3 + hopFactor * 0.2;
 
+    const normalized = normalizeWorkstationSourceRefV1({
+      filePath: node.filePath,
+      sourceRef: node.sourceRef,
+    });
     candidates.push({
       id: node.id,
       ordinal: node.ordinal,
-      sourceRef: node.sourceRef,
+      sourceRef: normalized.sourceRef,
+      ...(normalized.filePath ? { filePath: normalized.filePath } : {}),
+      ...(node.sourceRevision ? { sourceRevision: node.sourceRevision } : {}),
+      ...(node.workspaceRevision ? { workspaceRevision: node.workspaceRevision } : {}),
       coords: node.coords,
       hopDistance: meta.hop,
       manifoldDistance: roundTo(meta.manifoldDist, 4),

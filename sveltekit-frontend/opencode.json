@@ -182,7 +182,7 @@
     },
     "turbovec": {
       "type": "remote",
-      "url": "http://127.0.0.1:8791/mcp",
+      "url": "http://127.0.0.1:8792/mcp",
       "enabled": true,
       "timeout": 30000
     },

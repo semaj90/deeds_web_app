@@ -149,6 +149,84 @@ def fit_kmeans_and_emeans_v1(
     }
 
 
+def fit_emeans_bounded_v1(
+    matrix: Sequence[Sequence[float]] | np.ndarray,
+    *,
+    k: int = 16,
+    max_iter: int = 25,
+    distance_floor: float = 0.1,
+    repulsion: float = 0.05,
+) -> dict[str, Any]:
+    """Bounded-weight E-means challenger with a per-iteration trace (proposal-only).
+
+    `fit_kmeans_and_emeans_v1` weights members by 1/sqrt(d + 1e-6). A member that coincides
+    with its own centroid (every seed point) gets weight ~1000 and holds ~99% of the weight
+    share, so the centroid cannot move. Here d is floored at `distance_floor`, bounding the
+    weight at 1/sqrt(distance_floor). The unbounded implementation is left unchanged and its
+    quality comparison is preserved; this function is a separate challenger.
+    """
+    if distance_floor <= 0.0:
+        raise ValueError("EMEANS_DISTANCE_FLOOR_MUST_BE_POSITIVE")
+    arr = np.asarray(matrix, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[0] < 2 or arr.shape[1] < 1:
+        raise ValueError("matrix must be rank-2 with at least 2 rows")
+    if not np.isfinite(arr).all():
+        raise ValueError("matrix must contain only finite values")
+    k_eff = max(1, min(int(k), arr.shape[0]))
+    unit = _normalize_rows(arr)
+    centers = _deterministic_farthest_centers(unit, k_eff)
+    labels = np.full(unit.shape[0], -1, dtype=np.int64)
+    trace: list[dict[str, Any]] = []
+    converged = False
+    for it in range(max_iter):
+        sims = unit @ centers.T
+        gram = centers @ centers.T
+        rep = (gram.sum(axis=1) - np.diag(gram)) / max(1, k_eff - 1)
+        new_labels = np.argmax(sims - repulsion * rep[None, :], axis=1)
+        changed = int(np.sum(new_labels != labels))
+        if changed == 0:
+            converged = True
+            break
+        labels = new_labels
+        previous = centers.copy()
+        max_share = 0.0
+        for c in range(k_eff):
+            mask = labels == c
+            if not np.any(mask):
+                continue
+            pts = unit[mask]
+            d = np.linalg.norm(pts - centers[c], axis=1) + distance_floor
+            w = (1.0 / np.sqrt(d))[:, None]
+            max_share = max(max_share, float(w.max() / w.sum()))
+            mean_vec = (pts * w).sum(axis=0) / w.sum()
+            norm = float(np.linalg.norm(mean_vec))
+            if norm > 0.0:
+                centers[c] = mean_vec / norm
+        cos = np.sum(unit * centers[labels], axis=1)
+        trace.append(
+            {
+                "iteration": it,
+                "assignmentsChanged": changed,
+                "maxCentroidMovement": round(float(np.linalg.norm(centers - previous, axis=1).max()), 6),
+                "meanCosine": round(float(np.mean(cos)), 6),
+                "occupancy": np.bincount(labels, minlength=k_eff).tolist(),
+                "maxMemberWeightShare": round(max_share, 6),
+            }
+        )
+    final_cos = np.sum(unit * centers[np.clip(labels, 0, None)], axis=1)
+    return {
+        "schema": "atlas.emeans-bounded-challenger.v1",
+        "canonical_authority": False,
+        "writes_performed": False,
+        "k": k_eff,
+        "converged": converged,
+        "mean_cosine": round(float(np.mean(final_cos)), 6),
+        "labels": labels,
+        "centers": centers,
+        "trace": trace,
+    }
+
+
 def radix_sort_key_value_pairs_v1(
     kmeans_cluster_ids: Sequence[int],
     som_bmu_ids: Sequence[int],

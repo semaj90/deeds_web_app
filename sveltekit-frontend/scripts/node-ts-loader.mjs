@@ -35,6 +35,16 @@ export async function resolve(specifier, context, nextResolve) {
     }
   }
 
+  // Some app sources import `.mjs` paths that exist on disk only as `.mts` (e.g. scripts/atlas/lib/*.mts).
+  if ((specifier.startsWith('./') || specifier.startsWith('../')) && specifier.endsWith('.mjs') && context.parentURL?.startsWith('file:')) {
+    const parentPath = fileURLToPath(context.parentURL);
+    const asIs = path.resolve(path.dirname(parentPath), specifier);
+    const candidate = asIs.replace(/\.mjs$/, '.mts');
+    if (!existsSync(asIs) && existsSync(candidate)) {
+      return { url: pathToFileURL(candidate).href, shortCircuit: true };
+    }
+  }
+
   if ((specifier.startsWith('./') || specifier.startsWith('../')) && !path.extname(specifier) && context.parentURL?.startsWith('file:')) {
     const parentPath = fileURLToPath(context.parentURL);
     const candidate = path.resolve(path.dirname(parentPath), `${specifier}.ts`);
@@ -47,7 +57,7 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 export async function load(url, context, nextLoad) {
-  if (!url.startsWith('file:') || !url.endsWith('.ts')) {
+  if (!url.startsWith('file:') || !(url.endsWith('.ts') || url.endsWith('.mts'))) {
     return nextLoad(url, context);
   }
 

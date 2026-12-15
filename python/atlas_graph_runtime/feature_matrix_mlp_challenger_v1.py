@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 import pyarrow as pa
 import pyarrow.ipc as ipc
+from .feature_matrix_5_layout_v1 import validate_feature_matrix_5_artifact_v1
 
 LOGGER = logging.getLogger("atlas.feature_matrix_mlp_challenger_v1")
 
@@ -104,6 +105,7 @@ def load_arrow_feature_tensors_v1(
 
     with pa.memory_map(str(path), "r") as mmap_source:
         reader = ipc.open_file(mmap_source)
+        validate_feature_matrix_5_artifact_v1(reader.schema, path)
         batch = None
         for batch_index in range(reader.num_record_batches):
             batch = reader.get_batch(batch_index)
@@ -127,6 +129,8 @@ def load_arrow_feature_tensors_v1(
                 raise ValueError(f"Mask shape {mask_b.shape} != features shape {features_b.shape}")
             if not np.isfinite(features_b).all():
                 raise ValueError("Non-finite values detected in Arrow features tensor")
+            if not np.isin(mask_b, [0, 1]).all() or np.any((mask_b == 0) & (features_b != 0)):
+                raise ValueError("FEATURE_MATRIX_5_MASK_MISMATCH")
             feature_batches.append(features_b)
             mask_batches.append(mask_b)
             chunk_ids.extend(batch.column("chunk_id").to_pylist())
@@ -215,6 +219,7 @@ def score_feature_matrix_arrow_v1(
 
     with pa.memory_map(str(path), "r") as mmap_source:
         reader = ipc.open_file(mmap_source)
+        validate_feature_matrix_5_artifact_v1(reader.schema, path)
         batch = None
         for batch_idx in range(reader.num_record_batches):
             batch = reader.get_batch(batch_idx)
@@ -231,6 +236,8 @@ def score_feature_matrix_arrow_v1(
                 raise ValueError(f"Mask shape {mask_b.shape} != features shape {feat_b.shape}")
             if not np.isfinite(feat_b).all():
                 raise ValueError("Non-finite values detected in Arrow features tensor")
+            if not np.isin(mask_b, [0, 1]).all() or np.any((mask_b == 0) & (feat_b != 0)):
+                raise ValueError("FEATURE_MATRIX_5_MASK_MISMATCH")
 
             scores_b = _deterministic_mlp_forward_v1(feat_b * mask_b)
             col_mask_sums += np.sum(mask_b, axis=0, dtype=np.float64)

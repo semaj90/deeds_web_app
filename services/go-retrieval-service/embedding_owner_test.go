@@ -246,8 +246,16 @@ func TestEmbedRejectsUnprovenOrMismatchedStrictReceipt(t *testing.T) {
 }
 
 func TestEmbedRequiresRevisionConfiguration(t *testing.T) {
-	srv := &retrievalServer{cfg: config{EmbeddingDimension: 768}}
-	if _, err := srv.embedViaService(context.Background(), "query"); err == nil || !strings.Contains(err.Error(), "expected representation revision is not configured") {
+	// Start from a fully qualified policy so the revision is the first unmet field.
+	cfg := qualifiedEmbeddingConfig("http://127.0.0.1:1")
+	cfg.EmbeddingRepresentationRevision = ""
+	srv := &retrievalServer{cfg: cfg}
+	if _, err := srv.embedViaService(context.Background(), "query"); err == nil || !strings.Contains(err.Error(), "EMBEDDING_REPRESENTATION_REVISION_INVALID") {
 		t.Fatalf("expected missing revision error, got %v", err)
+	}
+	// An entirely unconfigured policy must name the first blocker, not guess.
+	empty := &retrievalServer{cfg: config{EmbeddingDimension: 768}}
+	if _, err := empty.embedViaService(context.Background(), "query"); err == nil || !strings.Contains(err.Error(), "EMBEDDING_SERVICE_URL_NOT_CONFIGURED") {
+		t.Fatalf("expected first-blocker error, got %v", err)
 	}
 }

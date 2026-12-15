@@ -88,6 +88,7 @@ function verifyDeclarationSource(proposal, recommendation) {
   return {
     ok: true,
     fileSha256: file.sha256,
+    symbolSpanSha256: sha256(span),
     symbolName,
     declarationName,
     nodeKind: recommendation.node_kind ?? symbol?.node_kind ?? null,
@@ -289,6 +290,7 @@ for (const batch of [...manifest.batches].sort((a, b) => a.index - b.index)) {
         nodeKind: declarationReadback.nodeKind,
         isExported: declarationReadback.isExported,
         symbolByteSpan: { startByte: declarationReadback.byteStart, endByte: declarationReadback.byteEnd },
+        symbolSpanSha256: `sha256:${declarationReadback.symbolSpanSha256}`,
         helperId: null,
         candidateFeatureIds: [],
         candidateFeatureLabels: rankFeatureLabelCandidatesV1({

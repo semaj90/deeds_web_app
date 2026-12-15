@@ -57,7 +57,7 @@ describe('/api/atlas/concept-tagging', () => {
     expect(body.packet.featureMatrixSetup.semantic_dimension).toBe(768);
     expect(body.packet.featureMatrixSetup.feature_tiers.static_packet.width).toBe(5);
     expect(body.packet.featureMatrixSetup.feature_tiers.candidate_query.som_grid).toEqual([20, 20]);
-    expect(body.packet.featureVector5Static.presence_mask).toEqual([1, 1, 1, 0, 0]);
+    expect(body.packet.featureVector5Static.presence_mask).toEqual([0, 1, 1, 1, 0]);
     expect(body.packet.domainClassification.labels.length).toBeLessThanOrEqual(8);
   });
 

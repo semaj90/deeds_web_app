@@ -91,6 +91,16 @@ test('posts one synthetic request and returns lineage metadata without the vecto
   assert.equal('vector' in receipt, false);
 });
 
+test('accepts the worker tokenizer digest in the nested artifacts health shape', async () => {
+  const nestedHealth = health();
+  delete nestedHealth.tokenizer_sha256;
+  nestedHealth.artifacts = { tokenizer_sha256: digest('b') };
+  const { fetchImpl, calls } = fakeFetch(nestedHealth);
+  const receipt = await runEg2CpuWorkerSmokeV1({ fetchImpl, expectedWorkerSourceSha256: workerSourceSha256 });
+  assert.equal(calls.length, 2);
+  assert.equal(receipt.tokenizerSha256, digest('b'));
+});
+
 test('refuses stale health without artifact lineage before embedding', async () => {
   const { fetchImpl, calls } = fakeFetch(health({ artifact_manifest_sha256: null }));
   await assert.rejects(runEg2CpuWorkerSmokeV1({ fetchImpl, expectedWorkerSourceSha256: workerSourceSha256 }), {

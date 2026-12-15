@@ -1,0 +1,54 @@
+{
+  "schema": "atlas.search-analytics-eg2-isolation-live-apply.v1",
+  "status": "APPLIED_AND_READBACK_VERIFIED",
+  "observedAt": "2026-12-15T02:21:33.816Z",
+  "gitHead": "d4f7e3fd0444749a7e2fe2067511cb2f4c8fff3a",
+  "scope": {
+    "database": "legal_ai_db",
+    "serverVersion": "18.4 (Debian 18.4-1)",
+    "selectedProfile": "127.0.0.1:5434/legal_ai_db",
+    "transaction": "SERIALIZABLE",
+    "lockTimeout": "5s",
+    "statementTimeout": "120s"
+  },
+  "migration": {
+    "file": "sveltekit-frontend/drizzle/manual/20261206_search_analytics_eg2_isolation_v1.sql",
+    "sha256": "0999d6859321fd73e2f44cb1531d9c4bdfcb57113d439f580d95b41e050758d6",
+    "application": "single guarded transaction; committed after in-transaction post-check"
+  },
+  "preImage": {
+    "tablesPresent": ["chunk_hit_log", "rag_query_log", "qlora_examples"],
+    "representationModelColumnsPresent": 0,
+    "expectedIndexesPresent": 0
+  },
+  "postImage": {
+    "columns": [
+      { "table": "chunk_hit_log", "column": "representation_id", "type": "text", "nullable": true },
+      { "table": "chunk_hit_log", "column": "model_revision", "type": "text", "nullable": true },
+      { "table": "rag_query_log", "column": "representation_id", "type": "text", "nullable": true },
+      { "table": "rag_query_log", "column": "model_revision", "type": "text", "nullable": true },
+      { "table": "qlora_examples", "column": "representation_id", "type": "text", "nullable": true },
+      { "table": "qlora_examples", "column": "model_revision", "type": "text", "nullable": true }
+    ],
+    "indexes": [
+      { "name": "chunk_hit_representation_idx", "table": "chunk_hit_log", "keys": ["representation_id", "model_revision", "hit_at"] },
+      { "name": "rag_query_log_rep_created_idx", "table": "rag_query_log", "keys": ["representation_id", "model_revision", "created_at"] },
+      { "name": "qlora_examples_rep_created_idx", "table": "qlora_examples", "keys": ["representation_id", "model_revision", "created_at"] }
+    ],
+    "independentReadback": "REPEATABLE READ READ ONLY; transaction_read_only=on"
+  },
+  "dataEffect": {
+    "rowsUpdated": 0,
+    "historicalRepresentationBackfill": false
+  },
+  "remainingGates": [
+    "broader qlora_examples live schema drift versus Drizzle",
+    "qualified EG2 executor identity handoff into ACE and analytics",
+    "persisted dataset validation receipt and content-addressed SeaweedFS manifest",
+    "source-byte readback for AST span qualification",
+    "held-out training and retrieval evaluation"
+  ],
+  "taskCompletionClaimed": false,
+  "productionTrainingOrExportPerformed": false,
+  "qdrantOrSeaweedWritesPerformed": false
+}

@@ -59,8 +59,9 @@ export async function runEg2CpuWorkerSmokeV1({
     || !Number.isInteger(health.max_tokens) || health.max_tokens < 1) {
     throw new Error('EG2_CPU_SMOKE_LIMITS_INVALID');
   }
+  const healthTokenizerSha256 = health.tokenizer_sha256 ?? health.artifacts?.tokenizer_sha256;
   if (!DIGEST_RE.test(String(health.artifact_manifest_sha256 ?? ''))
-    || !DIGEST_RE.test(String(health.tokenizer_sha256 ?? ''))
+    || !DIGEST_RE.test(String(healthTokenizerSha256 ?? ''))
     || !DIGEST_RE.test(String(health.worker_source_sha256 ?? ''))
     || !String(health.instance_id ?? '').trim()) {
     throw new Error('EG2_CPU_SMOKE_HEALTH_LINEAGE_MISSING');
@@ -86,7 +87,7 @@ export async function runEg2CpuWorkerSmokeV1({
   if (result.model_id !== EXPECTED_MODEL_ID || result.instance_id !== health.instance_id
     || result.artifact_manifest_sha256 !== health.artifact_manifest_sha256
     || result.worker_source_sha256 !== health.worker_source_sha256
-    || result.tokenizer_sha256 !== health.tokenizer_sha256
+    || result.tokenizer_sha256 !== healthTokenizerSha256
     || !Array.isArray(result.input_sha256) || result.input_sha256.length !== 1
     || !DIGEST_RE.test(String(result.input_sha256[0]))
     || JSON.stringify(result.dims) !== JSON.stringify(SMOKE_DIMS)

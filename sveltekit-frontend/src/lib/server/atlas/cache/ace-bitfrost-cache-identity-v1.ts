@@ -140,32 +140,49 @@ export const CacheDescriptorV1Schema = z
     namespace: z.enum(CENTROID_HASH_NAMESPACES_V1),
     lookupHash: sha256Text,
     centroidId: z.string().min(1),
+    workspaceRevision: revision,
+    candidateSnapshotRevision: revision,
+    ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
     representationRevision: revision,
-    artifactChecksum: revision,
+    artifactChecksum: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .strict();
 export type CacheDescriptorV1 = z.infer<typeof CacheDescriptorV1Schema>;
 
 /**
  * Key for a hash -> centroid locator. The answer (`centroidId`) is deliberately NOT part of the key;
- * the representation revision and centroid-artifact checksum ARE, so a re-clustered or re-embedded
- * corpus can never be served an older locator.
+ * workspace/candidate/ordinal revisions, representation revision, and centroid-artifact checksum
+ * are part of the key so another cohort can never be served this locator.
  */
 export function buildCentroidLookupKeyV1(
-  input: Pick<CacheDescriptorV1, 'namespace' | 'lookupHash' | 'representationRevision' | 'artifactChecksum'>,
+  input: Pick<CacheDescriptorV1, 'namespace' | 'lookupHash' | 'workspaceRevision' | 'candidateSnapshotRevision' | 'ordinalMapChecksum' | 'representationRevision' | 'artifactChecksum'>,
 ): string {
   const parsed = CacheDescriptorV1Schema.pick({
     namespace: true,
     lookupHash: true,
+    workspaceRevision: true,
+    candidateSnapshotRevision: true,
+    ordinalMapChecksum: true,
     representationRevision: true,
     artifactChecksum: true,
-  }).parse(input);
+  }).parse({
+    namespace: input.namespace,
+    lookupHash: input.lookupHash,
+    workspaceRevision: input.workspaceRevision,
+    candidateSnapshotRevision: input.candidateSnapshotRevision,
+    ordinalMapChecksum: input.ordinalMapChecksum,
+    representationRevision: input.representationRevision,
+    artifactChecksum: input.artifactChecksum,
+  });
   return [
     'atlas',
     'bitfrost',
     'v1',
     'centroid_lookup',
     parsed.namespace.toLowerCase(),
+    parsed.workspaceRevision,
+    parsed.candidateSnapshotRevision,
+    parsed.ordinalMapChecksum,
     parsed.representationRevision,
     parsed.artifactChecksum,
     parsed.lookupHash,

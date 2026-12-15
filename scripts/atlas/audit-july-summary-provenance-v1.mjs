@@ -12,11 +12,33 @@ import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 
 const EXEC = '74d50c86-8194-45ea-8c3d-61aab737ef83';
+function repoOutputPath(envName, defaultRelativePath) {
+  const relativePath = String(process.env[envName] ?? defaultRelativePath).trim();
+  if (!relativePath || path.isAbsolute(relativePath)) throw new Error(`${envName}_MUST_BE_REPO_RELATIVE`);
+  const absolutePath = path.resolve(REPO_ROOT, relativePath);
+  const relativeToRoot = path.relative(REPO_ROOT, absolutePath);
+  if (!relativeToRoot || relativeToRoot === '..' || relativeToRoot.startsWith(`..${path.sep}`)) {
+    throw new Error(`${envName}_OUTSIDE_REPOSITORY`);
+  }
+  return absolutePath;
+}
+const manifestDir = repoOutputPath('ATLAS_JULY_AUDIT_MANIFEST_DIR', '.tmp/atlas/july-summary-provenance-v1');
+const reportPath = repoOutputPath('ATLAS_JULY_AUDIT_REPORT_PATH', 'docs/reports/july-summary-provenance-reconciliation-v1.json');
 const pool = new pg.Pool({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)), max: 1, statement_timeout: 300000 });
 const client = await pool.connect();
-let rows; let embeddedTotal;
+let rows; let embeddedTotal; let databaseIdentity;
 try {
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  databaseIdentity = (await client.query(`
+    SELECT current_database() AS database,
+           current_setting('server_version') AS server_version,
+           current_setting('server_version_num')::int AS server_version_num,
+           inet_server_port() AS server_port,
+           current_setting('transaction_read_only') AS transaction_read_only
+  `)).rows[0];
+  if (databaseIdentity.database !== 'legal_ai_db' || databaseIdentity.server_version_num < 180000 || databaseIdentity.server_version_num >= 190000 || databaseIdentity.transaction_read_only !== 'on') {
+    throw new Error('JULY_AUDIT_DATABASE_PROFILE_OR_READ_ONLY_GUARD_FAILED');
+  }
   rows = (await client.query(`
     WITH emb AS (SELECT packet_key, md5(embedding::text) AS h FROM public.atlas_packets WHERE embedding IS NOT NULL),
     grp AS (SELECT h, count(*)::int AS n FROM emb GROUP BY h),
@@ -55,10 +77,11 @@ const manifest = rows.map((r) => {
     embeddingStatus: r.embedding_status, embeddingEligible: r.embedding_eligible, embeddingVersionPresent: !!r.embedding_version, embeddingDate: r.emb_date ? String(r.emb_date).slice(0, 10) : null, embeddingDigestPresent: !!r.embedding_digest,
   };
 });
-const outDir = path.join(REPO_ROOT, '.tmp/atlas/july-summary-provenance-v1'); fs.mkdirSync(outDir, { recursive: true });
+fs.mkdirSync(manifestDir, { recursive: true });
 const body = manifest.map((m) => JSON.stringify(m)).join('\n') + '\n';
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-fs.writeFileSync(path.join(outDir, `manifest-${stamp}.ndjson`), body, { flag: 'wx' });
+const manifestPath = path.join(manifestDir, `manifest-${stamp}.ndjson`);
+fs.writeFileSync(manifestPath, body, { flag: 'wx' });
 const sha = crypto.createHash('sha256').update(body).digest('hex');
 
 const M = manifest;
@@ -78,8 +101,9 @@ const inter = {
 };
 const receipt = {
   schema: 'atlas.july-summary-provenance-reconciliation.v1', gate: 'JULY_SUMMARY_PROVENANCE_RECONCILIATION_01', mode: 'READ_ONLY', writesPerformed: false, regenerated: false,
+  databaseIdentity,
   scope: { universe: 'all atlas_packets with a packet summary, a 2026-07-04 gemma4_offline layer row, same-ref July-era chunk summary, or a non-placeholder embedding', currentCohortExecutionId: EXEC },
-  globalEmbedded: embeddedTotal, manifestRows: M.length, manifestPath: `.tmp/atlas/july-summary-provenance-v1/manifest-${stamp}.ndjson`, manifestSha256: sha,
+  globalEmbedded: embeddedTotal, manifestRows: M.length, manifestPath: path.relative(REPO_ROOT, manifestPath), manifestSha256: sha,
   placeholderRule: 'embedding vector shared by >1% of all embedded packets',
   intersections: inter,
   revisionClasses: tally((m) => m.revisionClass, M), embeddingClasses: tally((m) => m.embeddingClass, M),
@@ -90,5 +114,6 @@ const receipt = {
   notProven: ['exact writer of atlas_packets.summary for these rows', 'that embeddings were generated from these summaries (no embedding-input record found in row data)', 'go-retrieval indexing input (see go-retrieval trace)'],
   generatedAt: new Date().toISOString(),
 };
-fs.writeFileSync(path.join(REPO_ROOT, 'docs/reports/july-summary-provenance-reconciliation-v1.json'), JSON.stringify(receipt, null, 2) + '\n');
-console.log(JSON.stringify(receipt, null, 2));
+fs.mkdirSync(path.dirname(reportPath), { recursive: true });
+fs.writeFileSync(reportPath, JSON.stringify(receipt, null, 2) + '\n');
+console.log(JSON.stringify({ ...receipt, reportPath: path.relative(REPO_ROOT, reportPath) }, null, 2));

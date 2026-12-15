@@ -1,0 +1,78 @@
+{
+  "input": {
+    "sourceRef": "src/lib/a.ts",
+    "sourceRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workspaceRevision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "packetKey": "packet:golden1",
+    "graphRevision": "graph-rev-golden-1",
+    "producerRevision": "producer-golden-1",
+    "ontologyRevision": null,
+    "predicate": "IMPLEMENTS_TASK_EVIDENCE",
+    "admission": "ADMITTED",
+    "participants": [
+      {
+        "canonicalId": "packet:golden1",
+        "role": "subject",
+        "ordinal": 0,
+        "entityType": "packet"
+      },
+      {
+        "canonicalId": "task:é-1",
+        "role": "task",
+        "ordinal": 1,
+        "entityType": "task"
+      },
+      {
+        "canonicalId": "ev:1",
+        "role": "evidence",
+        "ordinal": 2,
+        "entityType": "evidence",
+        "sourceRef": "src/lib/a.ts"
+      }
+    ],
+    "evidenceRefs": [
+      "ev:2",
+      "ev:1",
+      "ev:1"
+    ]
+  },
+  "proposal": {
+    "schema": "atlas.nary-fact-proposal.v1",
+    "sourceRef": "src/lib/a.ts",
+    "sourceRevision": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "workspaceRevision": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "packetKey": "packet:golden1",
+    "graphRevision": "graph-rev-golden-1",
+    "producerRevision": "producer-golden-1",
+    "ontologyRevision": null,
+    "predicate": "IMPLEMENTS_TASK_EVIDENCE",
+    "participants": [
+      {
+        "canonicalId": "packet:golden1",
+        "role": "subject",
+        "ordinal": 0,
+        "entityType": "packet"
+      },
+      {
+        "canonicalId": "task:é-1",
+        "role": "task",
+        "ordinal": 1,
+        "entityType": "task"
+      },
+      {
+        "canonicalId": "ev:1",
+        "role": "evidence",
+        "ordinal": 2,
+        "entityType": "evidence",
+        "sourceRef": "src/lib/a.ts"
+      }
+    ],
+    "evidenceRefs": [
+      "ev:1",
+      "ev:2"
+    ],
+    "proposalChecksum": "10fbeba2bee773a84b7a8f090479695f5425994e92c80f523f5a5d7c49d2efca",
+    "canonicalAuthority": false,
+    "admission": "ADMITTED"
+  }
+}

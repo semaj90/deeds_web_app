@@ -1,0 +1,894 @@
+{
+  "schema": "atlas.graphify-symbol-extractor-receipt.v1",
+  "routeReceipt": {
+    "total": 25,
+    "covered": 24,
+    "partial": 0,
+    "rejected": 1,
+    "outcomeCounts": {
+      "COMPLETE": 24,
+      "PARSE_FAILED": 1
+    },
+    "completeByLanguage": {
+      "local:markdown": 16,
+      "local:ts_js": 7,
+      "local:json": 1
+    },
+    "accounting": null
+  },
+  "frozenManifestChecksum": null,
+  "shard": null,
+  "frozenMemberChecks": null,
+  "shardCompletionProven": false,
+  "status": "SHARD_INCOMPLETE",
+  "fatalError": null,
+  "availableBytes": null,
+  "maxFilesPerRun": 250,
+  "shardSize": null,
+  "readbacks": [],
+  "generatedAt": "2026-12-15T05:09:06.031Z",
+  "apply": false,
+  "useLsp": false,
+  "limit": 25,
+  "workspaceIdFilter": null,
+  "workspaceRevisionFilter": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+  "admissionMode": "CANONICAL_WORKSPACE_SOURCE_BINDING",
+  "sourceReadMode": "WORKING_TREE",
+  "sourceReadSnapshotRevision": null,
+  "workspaceRevisionCount": 1,
+  "graphifyWorkspaceRevisionMismatchCount": 25,
+  "sourceRevisionMismatchCount": 0,
+  "candidatePoolRows": 29648,
+  "supportedCandidatePoolRows": 25957,
+  "precheckRowsExamined": 25,
+  "precheckRevisionMismatchRows": 0,
+  "precheckMissingSourceRows": 0,
+  "precheckReadErrorRows": 0,
+  "sourceRevisionRejectSample": [],
+  "candidatesConsidered": 25,
+  "skippedUnsupported": 3691,
+  "unsupportedRouteCounts": {
+    "ROUTED:ROUTED": 2574,
+    "EXCLUDED_BY_SCOPE_POLICY:EXCLUDED_BY_SCOPE_POLICY": 1107,
+    "NO_PARSER_RULE:UNSUPPORTED_EXTENSION": 10
+  },
+  "unsupportedRouteSample": [
+    {
+      "sourceRef": "apply-parent-atlas-policy-bundle.ps1",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "apply-parent-atlas-policy-bundle.ps1",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "audit-4-layers.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "audit-4-layers.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "CONSOLIDATION-COMMANDS.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "CONSOLIDATION-COMMANDS.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "crates/atlas_packet_parser/Cargo.toml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "crates/atlas_packet_parser/Cargo.toml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "crates/omni-bridge/Cargo.toml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "crates/omni-bridge/Cargo.toml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "crates/turbovec-napi/Cargo.toml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "crates/turbovec-napi/Cargo.toml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "deeds_labs/archive/scaffolds/2026-08-12-parent-atlas-event-merkle-identity-pack/sql/001_integration_event_outbox.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "deeds_labs/archive/scaffolds/2026-08-12-parent-atlas-event-merkle-identity-pack/sql/001_integration_event_outbox.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "deeds_labs/archive/scaffolds/2026-08-12-parent-atlas-event-merkle-identity-pack/sql/002_analytics_merkle_checkpoints.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "deeds_labs/archive/scaffolds/2026-08-12-parent-atlas-event-merkle-identity-pack/sql/002_analytics_merkle_checkpoints.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "deeds_labs/archive/scaffolds/2026-08-12-parent-atlas-event-merkle-identity-pack/sql/003_graph_identity_constraints.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "deeds_labs/archive/scaffolds/2026-08-12-parent-atlas-event-merkle-identity-pack/sql/003_graph_identity_constraints.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/atlas-cuda134-simt/run-fixtures.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/clickhouse/init/01-create-tables.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/clickhouse/init/01-create-tables.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.dev.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.production.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.redis8-eval.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.redis8-eval.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.storage-guards.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.test.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.vector.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker-compose.vector.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/cuvs-grpc/protos/cuvs_service.proto",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/cuvs-grpc/protos/cuvs_service.proto",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/init/01-init.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/init/01-init.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/init/02-pgai.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/init/02-pgai.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/init/03-pgai-vectorizer.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/init/03-pgai-vectorizer.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/langextract-optimized/docker-compose.override.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/langextract-optimized/docker-compose.override.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/ldr-llama-server.override.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/omni-worker/docker-compose.omni.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/omni-worker/docker-compose.omni.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/otel-trace/docker-compose.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/otel-trace/otel-collector-config.yaml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/searxng/settings.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/searxng/settings.yml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/start-gpu-wsl.ps1",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/start-gpu-wsl.ps1",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/start-gpu-wsl.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docker/start-gpu-wsl.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/deep-research-task-schema.okf.yaml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/deep-research-task-schema.okf.yaml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/metadata-contract-schema.yaml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/metadata-contract-schema.yaml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/.okf/schema.yaml",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/phase-110-agentic-indexing/scripts/atlas/phase-110-discover.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/phase-110-agentic-indexing/scripts/atlas/phase-110-discover.sh",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/PHASE-1-POSTGRES-INDEXES-EXECUTION.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "docs/PHASE-1-POSTGRES-INDEXES-EXECUTION.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0000_add_evidence_observations_ledger.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0000_add_evidence_observations_ledger.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0000_rainy_domino.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0000_rainy_domino.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0001_lame_luke_cage.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0001_lame_luke_cage.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0001_vector_search.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0001_vector_search.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0002_flaky_midnight.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0002_flaky_midnight.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0003_enhanced_legal_ai_system.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0003_enhanced_legal_ai_system.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0003_solid_scorpion.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0003_solid_scorpion.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0004_moaning_kang.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0004_moaning_kang.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0005_ordinary_captain_stacy.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0005_ordinary_captain_stacy.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/001_atlas_files.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/001_atlas_files.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/001_graphify_lineage.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/001_graphify_lineage.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/002_add_documents_rag.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/002_add_documents_rag.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/002_add_report_builder_tables.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/002_add_report_builder_tables.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/002_atlas_chunks.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/002_atlas_chunks.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0030_vector_storage_contract.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0030_vector_storage_contract.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/003_atlas_lessons.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/003_atlas_lessons.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/004_atlas_decisions.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/004_atlas_decisions.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0099_agent_os_registry_tables.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/0099_agent_os_registry_tables.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/00XX_add_agent_memory_observations_table.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/00XX_add_agent_memory_observations_table.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/00XX_add_case_chunks_table.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/00XX_add_case_chunks_table.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    },
+    {
+      "sourceRef": "drizzle/00xx_error_brain_diffs.sql",
+      "status": "ROUTED",
+      "reason": "ROUTED"
+    }
+  ],
+  "byFileKind": {
+    "markdown": 16,
+    "ts_js": 7,
+    "json": 1,
+    "sidecar_code": 1
+  },
+  "filesProcessed": 0,
+  "filesAttempted": 0,
+  "filesFailed": 0,
+  "totalSymbolsExtracted": 482,
+  "totalSymbolsInserted": null,
+  "datastoreWriteAttempted": false,
+  "plan": [
+    {
+      "fileId": "21049d18-1dc8-467c-ba77-63df251fbcaa",
+      "sourceRef": "2-CONTEXT.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:cb1332629b3c4a4fdfe657ef0deb73ff0ba98ebda13c5035601728aa806a22c0",
+      "sourceDigest": "sha256:cb1332629b3c4a4fdfe657ef0deb73ff0ba98ebda13c5035601728aa806a22c0",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 9,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "85485a86-767f-4ade-bfba-b387746f18d5",
+      "sourceRef": "724_agents.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:12f1094952ee8e746851ad0cab8ba554b72efbe780180d0c213f8f4f2d391db3",
+      "sourceDigest": "sha256:12f1094952ee8e746851ad0cab8ba554b72efbe780180d0c213f8f4f2d391db3",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 4,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "32af5311-6158-46b2-a34b-a9655549e476",
+      "sourceRef": "ACE-BITFROST-WORKER-INTEGRATION.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:e7f11e4963bb6375162861013792c58cbb8362a6e4977d253c3d4a7dbd64fe46",
+      "sourceDigest": "sha256:e7f11e4963bb6375162861013792c58cbb8362a6e4977d253c3d4a7dbd64fe46",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 31,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "ff41d827-882c-4a53-b5c9-b5b8031d18f1",
+      "sourceRef": "ACE-MATERIALIZATION-BLOCKER-1-FIXED.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:e8f31bbf58ca87518482f0ed0d21fd8aafe8de94cf30c026a55a23810e136c8c",
+      "sourceDigest": "sha256:e8f31bbf58ca87518482f0ed0d21fd8aafe8de94cf30c026a55a23810e136c8c",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 36,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "03786a73-bca2-4be0-8c5f-2875b2ce8c2f",
+      "sourceRef": "ace-pipeline-audit.mjs",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:5cc3b8a9898183caf6737e76db62e752825c61b4a9cf6787da790753f8b29aae",
+      "sourceDigest": "sha256:5cc3b8a9898183caf6737e76db62e752825c61b4a9cf6787da790753f8b29aae",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 0,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "c9b7bc70-c285-4c80-b9f5-9c71b6c7cdc0",
+      "sourceRef": "ACE-QUICK-REFERENCE.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:e94bb0ee99ae96dd476ffffc0cee9d696a6de58dba4b00f804225faf5b597d09",
+      "sourceDigest": "sha256:e94bb0ee99ae96dd476ffffc0cee9d696a6de58dba4b00f804225faf5b597d09",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 21,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "882e42ca-d235-4a56-ba47-3a18c18ad36a",
+      "sourceRef": "ACE-SUMMARY-LATENCY-IMPACT.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:0d0844c5f5a88d5497eebcfd43dbd4e8b5863d3fe6172108fe18e37c12c70e12",
+      "sourceDigest": "sha256:0d0844c5f5a88d5497eebcfd43dbd4e8b5863d3fe6172108fe18e37c12c70e12",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 20,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "33d35699-4354-490a-82ad-21f284623cd3",
+      "sourceRef": "ACE-TO-RETRIEVAL-COMPLETION-AUDIT.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:01d1c105d7ba2fbafb64c2a0d5fd61d620e63cb6224115c632172bda3828af28",
+      "sourceDigest": "sha256:01d1c105d7ba2fbafb64c2a0d5fd61d620e63cb6224115c632172bda3828af28",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 43,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "3eb5b28f-c4f6-4213-9f75-05f8ecf15596",
+      "sourceRef": "ace-vector-selection-slice/INTEGRATION-NOTES.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:c576c133480c8176ef653133f6d31b754a08cb6a1394638e8b39880c1e8fda45",
+      "sourceDigest": "sha256:c576c133480c8176ef653133f6d31b754a08cb6a1394638e8b39880c1e8fda45",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 6,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "8ded6267-9268-4917-9a4b-5f0d2a92f2d2",
+      "sourceRef": "ace-vector-selection-slice/src/lib/server/ace/ranking/packet-feature-matrix.test.ts",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:c0fc88df8ae64ca10552f7ed9c7fe092b628d54094e9bb94b030c7099d4fe206",
+      "sourceDigest": "sha256:c0fc88df8ae64ca10552f7ed9c7fe092b628d54094e9bb94b030c7099d4fe206",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 2,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "355a96a4-a6f8-4371-bd9e-687ff55d60ae",
+      "sourceRef": "ace-vector-selection-slice/src/lib/server/ace/ranking/packet-feature-matrix.ts",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:baf50b8d924093f5c49093bd0e80510fad09c4375c62d64940050c7b557d9a8b",
+      "sourceDigest": "sha256:baf50b8d924093f5c49093bd0e80510fad09c4375c62d64940050c7b557d9a8b",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 8,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "1c01e119-d24d-41c4-a87b-27609f225c94",
+      "sourceRef": "ace-vector-selection-slice/src/lib/server/ace/vector/ace-packet-vector.test.ts",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:6a53014b0921708bef346d5ddf8e95e8a63625d65aa14fdcf7f2ddb0eecfb0b2",
+      "sourceDigest": "sha256:6a53014b0921708bef346d5ddf8e95e8a63625d65aa14fdcf7f2ddb0eecfb0b2",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 3,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "7b190c28-dd2f-4441-ba81-7e34f823ad58",
+      "sourceRef": "ace-vector-selection-slice/src/lib/server/ace/vector/ace-packet-vector.ts",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:740cb7b9c3a76f3476121788b7c5e131c473eda0904352ca90de50be37d4e45a",
+      "sourceDigest": "sha256:740cb7b9c3a76f3476121788b7c5e131c473eda0904352ca90de50be37d4e45a",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 7,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "5770f743-e4b4-4f99-971b-120313a90f4a",
+      "sourceRef": "ace-vector-selection-slice/src/lib/server/ace/vector/turbovec-interpolation.test.ts",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:ecbd66496dd1beb37da66089bcebdc7eeb8b0f3e309b1e85a1f3b005baa1aab4",
+      "sourceDigest": "sha256:ecbd66496dd1beb37da66089bcebdc7eeb8b0f3e309b1e85a1f3b005baa1aab4",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 3,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "4ed2a6fc-cba4-4111-8883-bf3064137851",
+      "sourceRef": "ace-vector-selection-slice/src/lib/server/ace/vector/turbovec-interpolation.ts",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:d7d78f61fc3996466f11830354b0037ae3a2b5c88edefe1a62efc76a3dcf95a7",
+      "sourceDigest": "sha256:d7d78f61fc3996466f11830354b0037ae3a2b5c88edefe1a62efc76a3dcf95a7",
+      "fileKind": "ts_js",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 7,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "6be7f9aa-f177-4d22-b3d9-edea9e7fc28d",
+      "sourceRef": "AGENTIC-WORKFLOW-PLAN-SUMMARY.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:bf305a991489525ac3e1c2c18fef782e3a238d98429a1eeb23ac0aa8a61c284f",
+      "sourceDigest": "sha256:bf305a991489525ac3e1c2c18fef782e3a238d98429a1eeb23ac0aa8a61c284f",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 26,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "cb93b7f1-6783-45bd-9553-6a4752063ab5",
+      "sourceRef": "ARCHITECTURAL-CORRECTION-PHASE-102.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:122b926002d15fff0193ee07ec3e4da7f8f3c4cd986cdcab1c90e59db822c783",
+      "sourceDigest": "sha256:122b926002d15fff0193ee07ec3e4da7f8f3c4cd986cdcab1c90e59db822c783",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 38,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "f7e6d9ac-73b1-4031-ad9e-734d443b9a7c",
+      "sourceRef": "ARCHITECTURE-AUDIT-REFACTOR-COMPLETE.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:79c1cc2db1695c389689c5253468be2c313be2810e5f532e1af4aaf527db4297",
+      "sourceDigest": "sha256:79c1cc2db1695c389689c5253468be2c313be2810e5f532e1af4aaf527db4297",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 49,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "7372cced-a1be-4397-a960-9a5806eb2a23",
+      "sourceRef": "ARCHITECTURE_CHECKPOINT_2026_06_11.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:99e525f3023ab220c8eb9dfbe276b62835bc9e378abe041cc178b821e7915284",
+      "sourceDigest": "sha256:99e525f3023ab220c8eb9dfbe276b62835bc9e378abe041cc178b821e7915284",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 23,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "880bebe3-1485-44fd-b2ae-b4e7d296cc0a",
+      "sourceRef": "ARCHITECTURE-EVOLUTION-PHASES-8-10.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:33f858e5b8295749ec09a66a7e88e52bda6f89268f60a1f76e997888ae8dd1a3",
+      "sourceDigest": "sha256:33f858e5b8295749ec09a66a7e88e52bda6f89268f60a1f76e997888ae8dd1a3",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 24,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "8a1faa40-6176-4520-8515-6e767be3dae5",
+      "sourceRef": "ARCHITECTURE_SPEC.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:9b42b94919fdcb421efeea86606f24e842ce195e8b64c84dae72f7247069867c",
+      "sourceDigest": "sha256:9b42b94919fdcb421efeea86606f24e842ce195e8b64c84dae72f7247069867c",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 50,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "f99f4326-bcba-4c96-bccf-89c2f4f0c41a",
+      "sourceRef": "atlas.config.json",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:96c915646938b4d75f76f08565c0a2b8e6ed6d9f6ab1e14501bf3e8775ec10ff",
+      "sourceDigest": "sha256:96c915646938b4d75f76f08565c0a2b8e6ed6d9f6ab1e14501bf3e8775ec10ff",
+      "fileKind": "json",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 41,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "8e578e6e-21bc-41f6-a791-5f888de669ee",
+      "sourceRef": "atlas_docs_graph_audit.py",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:8bff5dce57733ec7534b84fc35b08943679051b939c8c636befe37778953dd38",
+      "fileKind": "sidecar_code",
+      "outcome": "PARSE_FAILED",
+      "error": "fetch failed"
+    },
+    {
+      "fileId": "701b9980-9ca5-4acd-9ab0-f29621f32ddc",
+      "sourceRef": "ATLAS-FREEZE-DECISION.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:b068f7ae5e24ad2d6d8c8b3ac77ae9198fdd584178d29314a225a533c19d787d",
+      "sourceDigest": "sha256:b068f7ae5e24ad2d6d8c8b3ac77ae9198fdd584178d29314a225a533c19d787d",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 16,
+      "routeLanguage": null
+    },
+    {
+      "fileId": "396cacdc-a8ca-410b-b7b1-c76e2de85685",
+      "sourceRef": "ATLAS-INFRASTRUCTURE-STATE-2026-07-08.md",
+      "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+      "graphifyWorkspaceRevision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "workspaceRevisionMatches": true,
+      "sourceRevision": "sha256:612c5ef9532e399a39680a233502853fbe0231ca1799f4d80be3424663631b6d",
+      "sourceDigest": "sha256:612c5ef9532e399a39680a233502853fbe0231ca1799f4d80be3424663631b6d",
+      "fileKind": "markdown",
+      "outcome": "WOULD_EXTRACT",
+      "symbolCount": 15,
+      "routeLanguage": null
+    }
+  ]
+}

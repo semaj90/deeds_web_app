@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { compareExternalDocReadbackV1, cosineReadbackV1 } from './external-doc-projection-readback-v1.mjs';
+
+const hash = text => createHash('sha256').update(text).digest('hex');
+function fixture() {
+  const vector = [1, ...Array(767).fill(0)];
+  const row = {
+    chunk_id: 'chunk', page_id: 'page', evidence_revision: 'sha256:chunk-rev',
+    page_evidence: 'sha256:page-rev', chunk_checksum: hash('source'),
+    page_checksum: 'page-hash', vector_literal: JSON.stringify(vector), qdrant_point_id: null,
+  };
+  const point = { id: 7, vector, payload: {
+    chunk_id: 'chunk', source_id: 'page', chunk_evidence_revision: 'sha256:chunk-rev',
+    source_revision: 'sha256:page-rev', chunk_checksum: row.chunk_checksum,
+    document_checksum: 'page-hash', text: 'source', qdrant_point_id: 7,
+  }};
+  return { row, point };
+}
+test('accepts matching identity and normalized direction without claiming stored point ID', () => {
+  const { row, point } = fixture();
+  point.vector[0] = 2;
+  assert.deepEqual(compareExternalDocReadbackV1(row, point), { issues: [], cosine: 1 });
+});
+test('rejects stale evidence, changed bytes and conflicting point IDs', () => {
+  const { row, point } = fixture();
+  point.payload.source_revision = 'stale';
+  point.payload.text = 'changed';
+  row.qdrant_point_id = '8';
+  assert.deepEqual(compareExternalDocReadbackV1(row, point).issues,
+    ['SOURCE_REVISION_MISMATCH', 'CHUNK_BYTES_MISMATCH', 'STORED_POINT_ID_MISMATCH']);
+});
+test('rejects invalid vectors and unknown chunks', () => {
+  assert.equal(cosineReadbackV1('[1]', [1]), null);
+  const { row, point } = fixture();
+  point.vector[0] = NaN;
+  assert.ok(compareExternalDocReadbackV1(row, point).issues.includes('VECTOR_INVALID'));
+  assert.deepEqual(compareExternalDocReadbackV1(null, point).issues, ['CHUNK_NOT_FOUND']);
+});

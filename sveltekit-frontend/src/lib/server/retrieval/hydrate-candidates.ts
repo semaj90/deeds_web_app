@@ -647,7 +647,7 @@ function buildFeatureEnvelope(input: {
     representation_revision: rowIdentity.representationRevision ?? candidate.representationRevision ?? null,
     stable_symbol_id: rowIdentity.stableSymbolId || candidate.stableSymbolId || null,
     tree_node_id: rowIdentity.treeNodeId
-      || (!candidate.functionRegistryEvidence ? candidate.treeNodeId : undefined),
+      || (!candidate.functionRegistryEvidence ? candidate.treeNodeId : undefined) || undefined,
     title_id: generateTitleIdentity((row.metadata?.packet_key as string) || candidate.packetKey || row.id, {
       featureLabel: String((row.metadata?.feature_label ?? row.metadata?.feature_id ?? row.symbol ?? row.kind ?? 'packet')),
       symbolName: row.symbol || undefined,

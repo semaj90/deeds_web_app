@@ -52,6 +52,15 @@ function mockRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
+  it('hydrates a canonical lexical row without inventing a missing tree node', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({ metadata: { tree_node_id: null } })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+    const { envelopes, proof } = await hydrateCandidatesWithProof([baseCandidate()]);
+    expect(envelopes).toHaveLength(1);
+    expect(envelopes[0]?.tree_node_id).toBeUndefined();
+    expect(envelopes[0]?.tree_node_ids).toEqual([]);
+    expect(proof.validationReasons.envelope_build_failed).toBeUndefined();
+  });
   it('preserves qualified candidate identities over null metadata fields', async () => {
     mockExecute.mockResolvedValueOnce({ rows: [mockRow({
       metadata: { packet_key: null, symbol_version_id: null, tree_node_id: null },

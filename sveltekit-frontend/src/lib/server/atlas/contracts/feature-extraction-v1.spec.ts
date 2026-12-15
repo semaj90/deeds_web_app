@@ -1,12 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
+	buildFeatureVector5StaticRow,
+	buildReconciledStaticFeature5V2,
+	ReconciledStaticFeature5Schema,
 	DomainClassificationV1Schema,
 	FeatureMatrixSetupV1Schema,
 	JsonlParsedEvidenceV1Schema,
 	PosTaggerOutputV1Schema,
+	reconcileStatic5ToFeatureMatrix5,
+	STATIC_TO_MATRIX_5_PERMUTATION,
 } from './feature-extraction-v1.js';
 
 describe('feature-extraction-v1 contracts', () => {
+	it('preserves values and availability for all 32 legacy-to-canonical masks', () => {
+		const values = [0.11, 0.22, 0.33, 0.44, 0.55];
+		for (let mask = 0; mask < 32; mask++) {
+			const at = (i: number) => mask & (1 << i) ? values[i] : null;
+			const row = buildReconciledStaticFeature5V2({
+				packetKey: 'p', sourceRef: 's', workspaceRevision: 'w', representationRevision: 'r', featureRevision: 'f',
+				entropyNorm: at(0), astSignal: at(1), domainFitBase: at(2), authorityNorm: at(3), executionUtility: at(4),
+			});
+			expect(row.features).toEqual(values.map((v, i) => mask & (1 << i) ? v : 0));
+			expect(row.lsb0_mask).toBe(mask);
+			expect(row.presence_mask).toEqual(values.map((_, i) => (mask >> i) & 1));
+			expect(ReconciledStaticFeature5Schema.safeParse({ ...row, lsb0_mask: mask ^ 1 }).success).toBe(false);
+			expect(() => reconcileStatic5ToFeatureMatrix5(row)).toThrow('STATIC_5_LEGACY_LAYOUT_REQUIRED');
+		}
+	});
 	it('keeps semantic_768 as the canonical matrix core', () => {
 		const setup = FeatureMatrixSetupV1Schema.parse({
 			schema_version: 'atlas.feature-extraction.v1',
@@ -34,12 +54,13 @@ describe('feature-extraction-v1 contracts', () => {
 					enabled: true,
 					tensor_name: 'feature_matrix_5',
 					representation_id: 'feature_matrix_5',
+					layout_revision: 'atlas.feature-matrix-5.entropy-first.v2',
 					width: 5,
 					column_names: [
-						'authority_norm',
-						'domain_fit_base',
-						'ast_signal',
 						'entropy_norm',
+						'ast_signal',
+						'domain_fit',
+						'authority_norm',
 						'execution_utility',
 					],
 					storage_format: 'feature_matrix_5.arrow',
@@ -211,4 +232,36 @@ describe('feature-extraction-v1 contracts', () => {
 
 		expect(parsed.primary_label).toBe('frontend');
 	});
+
+	it('reconciles STATIC_PACKET_FEATURE_NAMES to FEATURE_MATRIX_5_NAMES via [3, 2, 1, 0, 4]', () => {
+		const staticRow = buildFeatureVector5StaticRow({
+			packetKey: 'packet:1',
+			sourceRef: 'src/routes/+page.svelte',
+			sourceRevision: 'rev:1',
+			workspaceRevision: 'workspace:main',
+			representationRevision: 'rep:1',
+			featureRevision: 'feat:1',
+			authorityNorm: 0.91,
+			domainFitBase: 0.82,
+			astSignal: 0.73,
+			entropyNorm: null,
+			executionUtility: null,
+			createdAt: '2026-12-15T00:00:00.000Z',
+		});
+
+		expect(staticRow.presence_mask).toEqual([1, 1, 1, 0, 0]);
+		const reconciled = reconcileStatic5ToFeatureMatrix5(staticRow);
+		expect(reconciled.permutation).toEqual(STATIC_TO_MATRIX_5_PERMUTATION);
+		expect(reconciled.feature_names).toEqual([
+			'entropy_norm',
+			'ast_signal',
+			'domain_fit',
+			'authority_norm',
+			'execution_utility',
+		]);
+		expect(reconciled.features).toEqual([0, 0.73, 0.82, 0.91, 0]);
+		expect(reconciled.presence_mask).toEqual([0, 1, 1, 1, 0]);
+		expect(reconciled.lsb0_mask).toBe(0x0e);
+	});
+
 });

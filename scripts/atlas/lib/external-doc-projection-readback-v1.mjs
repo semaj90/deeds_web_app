@@ -1,0 +1,44 @@
+import { createHash } from 'node:crypto';
+
+const hash = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+const digest = (value) => typeof value === 'string' ? value.replace(/^sha256:/, '') : null;
+
+// Qdrant cosine collections may normalize vectors on ingestion. Compare direction.
+export function cosineReadbackV1(pgLiteral, vector) {
+  if (typeof pgLiteral !== 'string' || !pgLiteral.startsWith('[') || !pgLiteral.endsWith(']') ||
+      !Array.isArray(vector)) return null;
+  const source = pgLiteral.slice(1, -1).split(',').map(Number);
+  if (source.length !== 768 || vector.length !== 768 ||
+      !source.every(Number.isFinite) || !vector.every(Number.isFinite)) return null;
+  let dot = 0, a = 0, b = 0;
+  for (let i = 0; i < source.length; i++) {
+    dot += source[i] * vector[i];
+    a += source[i] ** 2;
+    b += vector[i] ** 2;
+  }
+  return a && b ? dot / Math.sqrt(a * b) : null;
+}
+
+export function compareExternalDocReadbackV1(row, point) {
+  const p = point?.payload ?? {};
+  const issues = [];
+  if (!row) return { issues: ['CHUNK_NOT_FOUND'], cosine: null };
+  if (p.chunk_id !== row.chunk_id) issues.push('CHUNK_ID_MISMATCH');
+  if (p.source_id !== row.page_id) issues.push('PAGE_ID_MISMATCH');
+  if (!row.evidence_revision || p.chunk_evidence_revision !== row.evidence_revision)
+    issues.push('CHUNK_EVIDENCE_MISMATCH');
+  if (!row.page_evidence || p.source_revision !== row.page_evidence)
+    issues.push('SOURCE_REVISION_MISMATCH');
+  if (!row.chunk_checksum || digest(p.chunk_checksum) !== digest(row.chunk_checksum) ||
+      typeof p.text !== 'string' || hash(p.text) !== digest(row.chunk_checksum))
+    issues.push('CHUNK_BYTES_MISMATCH');
+  if (!row.page_checksum || digest(p.document_checksum) !== digest(row.page_checksum))
+    issues.push('DOCUMENT_CHECKSUM_MISMATCH');
+  const cosine = cosineReadbackV1(row.vector_literal, point.vector);
+  if (cosine === null) issues.push('VECTOR_INVALID');
+  if (row.qdrant_point_id && String(row.qdrant_point_id) !== String(point.id))
+    issues.push('STORED_POINT_ID_MISMATCH');
+  if (p.qdrant_point_id != null && String(p.qdrant_point_id) !== String(point.id))
+    issues.push('PAYLOAD_POINT_ID_MISMATCH');
+  return { issues, cosine };
+}

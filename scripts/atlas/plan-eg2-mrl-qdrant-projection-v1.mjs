@@ -53,8 +53,16 @@ export function buildEg2MrlNoWritePlanV1({
   if (!targetRow || Number(targetRow.row_count) <= 0) {
     blockers.push('MISSING_PG18_EG2_ROWS');
   }
-  if (targetRow && Number(targetRow.qualified_source_count ?? 0) === 0) {
-    blockers.push('NO_SOURCE_REVISION_QUALIFIED_EG2_ROWS');
+  if (targetRow && Number(targetRow.source_id_present_count ?? 0) === 0) {
+    blockers.push('NO_SOURCE_ID_EG2_ROWS');
+  }
+  // A source_id alone does not establish FP32 precision, exact source binding,
+  // or the producer receipt required by the projection writer.
+  if (targetRow && Number(targetRow.fp32_present_count ?? 0) === 0) {
+    blockers.push('NO_FP32_EG2_ROWS');
+  }
+  if (targetRow) {
+    blockers.push('EXACT_PROJECTION_ELIGIBILITY_NOT_VERIFIED');
   }
   if (!qdrantCollectionExists) {
     blockers.push('QDRANT_COLLECTION_NOT_CREATED');
@@ -109,7 +117,8 @@ async function main() {
       "SET LOCAL statement_timeout='60s';",
       "SELECT coalesce(json_agg(t ORDER BY t.representation_id), '[]') FROM (",
       '  SELECT e.representation_id, count(*)::int AS row_count,',
-      '    count(*) FILTER (WHERE e.source_id IS NOT NULL)::int AS qualified_source_count',
+      '    count(*) FILTER (WHERE e.source_id IS NOT NULL)::int AS source_id_present_count,',
+      '    count(*) FILTER (WHERE e.embedding_fp32 IS NOT NULL)::int AS fp32_present_count',
       '  FROM codebase_chunk_eg2_embeddings e',
       '  GROUP BY e.representation_id',
       ') t;',

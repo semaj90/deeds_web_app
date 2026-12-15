@@ -1,0 +1,461 @@
+{
+  "schema": "atlas.symbol-reconciliation-writer-receipt.v1",
+  "generatedAt": "2026-12-15T05:03:15.777Z",
+  "targetWorkspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+  "sourceRefsFilter": null,
+  "allowCreate": false,
+  "apply": false,
+  "gate": {
+    "status": "GROUNDED",
+    "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+    "boundSourceRefCount": 27119,
+    "symbolRowCount": 59063
+  },
+  "symbolKindAdmission": {
+    "allowedKinds": [
+      "class",
+      "constant",
+      "enum",
+      "enum_variant",
+      "field",
+      "function",
+      "implementation",
+      "interface",
+      "macro",
+      "method",
+      "module",
+      "namespace",
+      "property",
+      "type",
+      "variable"
+    ],
+    "admittedCount": 29140,
+    "excludedUnsupportedKindCount": 28008,
+    "excludedByKind": {
+      "export": 1050,
+      "import": 23790,
+      "type_alias": 3168
+    },
+    "excludedSample": [
+      {
+        "symbolId": "0a7554cc-0596-4f39-bafd-192724eba9da",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "6b33b112-a15b-4823-9e35-9d1db4f261c2",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "b8b32cf4-138d-41cf-81ff-5e1d5843399d",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "0d3779e9-4b06-4a24-b936-d5564318258e",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "7bf923c9-2e5e-4ea2-b89f-61078b3335f9",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "ce549bd5-b67b-4b3b-acd1-e18a871bdadb",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "fb026737-1704-4fa4-a133-91034957b723",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "719e3c76-e9c5-49b0-8928-2c031a0d0a6a",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "d5842d42-32a9-475a-8dcf-eec856dd5391",
+        "symbolKind": "type_alias"
+      },
+      {
+        "symbolId": "f41f4e61-3862-4cb9-bb8e-a53c873e0b5d",
+        "symbolKind": "type_alias"
+      },
+      {
+        "symbolId": "9cbaa791-1461-459c-9a82-379bea3c722a",
+        "symbolKind": "type_alias"
+      },
+      {
+        "symbolId": "01563e62-4714-44eb-a0e9-3f822a9c5cf6",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "82b10cce-57d2-45a1-99d0-6d766a86b9a5",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "e67c31d9-9b0b-4681-ae69-de43efbb1d03",
+        "symbolKind": "type_alias"
+      },
+      {
+        "symbolId": "8d890755-cb05-408a-9d44-75624a5b0b42",
+        "symbolKind": "type_alias"
+      },
+      {
+        "symbolId": "f9253958-b6dc-435d-aa5a-de7b2b03e812",
+        "symbolKind": "type_alias"
+      },
+      {
+        "symbolId": "571b0a2b-02b2-4513-8535-6bdcb968a9e7",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "6732e075-1123-451e-bc0e-51d55e9bd41c",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "1d57e125-7818-454d-a8ff-ec2e7f26e97e",
+        "symbolKind": "import"
+      },
+      {
+        "symbolId": "a29c3144-0794-4af7-8341-10463c8f93b0",
+        "symbolKind": "type_alias"
+      }
+    ],
+    "authority": "PARENT_ATLAS_STRUCTURAL_SYMBOL_KIND_VALUES"
+  },
+  "sourceRevisionBindingSummary": {
+    "symbolRowCount": 59063,
+    "distinctSourceRefCount": 9231,
+    "distinctSourceRevisionCount": 9101,
+    "distinctWorkspaceRevisionCount": 1,
+    "sourceRevisionSamples": [
+      {
+        "sourceRef": ".claude/hooks/posttooluse-audit.mjs",
+        "sourceRevision": "sha256:4397bb89877c25b89203b3fa8e5999894202b331b9babc5c5dba0cfca44e839e",
+        "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499"
+      },
+      {
+        "sourceRef": ".claude/hooks/posttooluse-audit.mjs",
+        "sourceRevision": "sha256:4397bb89877c25b89203b3fa8e5999894202b331b9babc5c5dba0cfca44e839e",
+        "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499"
+      },
+      {
+        "sourceRef": ".claude/hooks/posttooluse-audit.mjs",
+        "sourceRevision": "sha256:4397bb89877c25b89203b3fa8e5999894202b331b9babc5c5dba0cfca44e839e",
+        "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499"
+      },
+      {
+        "sourceRef": ".claude/hooks/pretooluse-deny.mjs",
+        "sourceRevision": "sha256:09f8a67945e52bfa12c82a0b4a90016cfee4680863c9ffcd5ff0358b0bcd399c",
+        "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499"
+      },
+      {
+        "sourceRef": ".claude/hooks/pretooluse-deny.mjs",
+        "sourceRevision": "sha256:09f8a67945e52bfa12c82a0b4a90016cfee4680863c9ffcd5ff0358b0bcd399c",
+        "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499"
+      }
+    ],
+    "authority": "EXACT_WORKSPACE_SOURCE_BINDING_JOIN"
+  },
+  "exactIdentityCandidateAudit": {
+    "comparedCount": 29140,
+    "uniqueCandidateCount": 29054,
+    "ambiguousCandidateCount": 0,
+    "noCandidateCount": 86,
+    "sample": [
+      {
+        "nominationId": "nom:d9334b79-60a4-4f3a-b946-eb98ca9d612e",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:6ad39ba1-d2e5-468b-8d30-2e43ca67351e",
+        "status": "EXACT_UNIQUE_CANDIDATE",
+        "stableSymbolIds": [
+          "symbol:21dfe4e8b5830919b0593101e25bcc47c14c0ac5"
+        ],
+        "symbolVersionIds": [
+          "symbol-version:5f1633cd58372db3292d314e72a00fece6535392"
+        ]
+      },
+      {
+        "nominationId": "nom:9811652d-cf9b-4e12-a970-a8df0200dad1",
+        "status": "EXACT_UNIQUE_CANDIDATE",
+        "stableSymbolIds": [
+          "symbol:e611dd0d1e742fe3d1f0997f7603cc2c562704bb"
+        ],
+        "symbolVersionIds": [
+          "symbol-version:08c85a3afbf60b6013c7d581d9ea84e93a6c8c4d"
+        ]
+      },
+      {
+        "nominationId": "nom:5a5d7ca9-07d6-4fa2-9e74-8e7848d60229",
+        "status": "EXACT_UNIQUE_CANDIDATE",
+        "stableSymbolIds": [
+          "symbol:555ca757be26863e08543c166d7741e50033c7d4"
+        ],
+        "symbolVersionIds": [
+          "symbol-version:1fb0d1d1cb3d95d38b52e7cf03c3c760c1f1cda9"
+        ]
+      },
+      {
+        "nominationId": "nom:afefa229-f638-4c41-826a-eed6eaf49085",
+        "status": "EXACT_UNIQUE_CANDIDATE",
+        "stableSymbolIds": [
+          "symbol:b54085a4c9fc6d6f389ce6d2c0175cf6fb67e349"
+        ],
+        "symbolVersionIds": [
+          "symbol-version:062e4927c6aead3462cdacc16fa926a81d276093"
+        ]
+      },
+      {
+        "nominationId": "nom:830bb2e4-5b2c-4371-ba9b-bcf7d40bedfa",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:40114440-19ed-4807-8fa6-fef730a0aca7",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:50cefb14-af0c-400d-81ea-634627547f76",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:d2d9ff76-baca-44f1-ac3d-a969f5d42b0e",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:95566fc0-c52a-4666-9377-21fefc10e3e5",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:9576ec78-7cb0-455b-9bd8-1469f70a0a06",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:15754fd5-17c8-4ba6-9298-6d3ed19733e9",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:8f275129-1e92-41ae-8cf5-9eb450c9dd83",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:53698061-1e50-4341-947a-60e139986939",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:c4adb281-ed80-4dff-b2e0-935f9f0aeaf3",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:ad51dbe4-1e51-4504-960d-dbf1b199712a",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:a9d85dd1-561c-4d8d-969c-d723d877cfde",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:6521d1d7-f153-4984-9867-64084bd5885f",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:aca5b3a1-ff56-41e2-84bb-656ce48bd2da",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      },
+      {
+        "nominationId": "nom:8e9bda2b-35ce-4922-bbc1-85b219f300cf",
+        "status": "NO_EXACT_CANDIDATE",
+        "stableSymbolIds": [],
+        "symbolVersionIds": []
+      }
+    ],
+    "authority": "DIAGNOSTIC_EXACT_SOURCE_REVISION_NAME_KIND_SPAN_HASH_ONLY",
+    "identityResolutionApplied": false
+  },
+  "nonCodeExcludedCount": 1915,
+  "revisionRejectedCount": 0,
+  "revisionRejectionSample": [],
+  "action": "DRY_RUN_RESOLUTION_ONLY",
+  "symbolResolutionSummary": {
+    "canonical": 29140,
+    "unresolved": 0,
+    "ambiguous": 0,
+    "sample": [
+      {
+        "nominationId": "nom:d9334b79-60a4-4f3a-b946-eb98ca9d612e",
+        "symbolKey": "upstream-symbol:d9334b79-60a4-4f3a-b946-eb98ca9d612e",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:7a543c5042b8066eeb39bd2c36b59aab4b5846cf"
+        ]
+      },
+      {
+        "nominationId": "nom:6ad39ba1-d2e5-468b-8d30-2e43ca67351e",
+        "symbolKey": "upstream-symbol:6ad39ba1-d2e5-468b-8d30-2e43ca67351e",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:21dfe4e8b5830919b0593101e25bcc47c14c0ac5"
+        ]
+      },
+      {
+        "nominationId": "nom:9811652d-cf9b-4e12-a970-a8df0200dad1",
+        "symbolKey": "upstream-symbol:9811652d-cf9b-4e12-a970-a8df0200dad1",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:e611dd0d1e742fe3d1f0997f7603cc2c562704bb"
+        ]
+      },
+      {
+        "nominationId": "nom:5a5d7ca9-07d6-4fa2-9e74-8e7848d60229",
+        "symbolKey": "upstream-symbol:5a5d7ca9-07d6-4fa2-9e74-8e7848d60229",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:555ca757be26863e08543c166d7741e50033c7d4"
+        ]
+      },
+      {
+        "nominationId": "nom:afefa229-f638-4c41-826a-eed6eaf49085",
+        "symbolKey": "upstream-symbol:afefa229-f638-4c41-826a-eed6eaf49085",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:b54085a4c9fc6d6f389ce6d2c0175cf6fb67e349"
+        ]
+      },
+      {
+        "nominationId": "nom:830bb2e4-5b2c-4371-ba9b-bcf7d40bedfa",
+        "symbolKey": "upstream-symbol:830bb2e4-5b2c-4371-ba9b-bcf7d40bedfa",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:bda6bc5739fae5d7df21a71d305bc4df92826df1"
+        ]
+      },
+      {
+        "nominationId": "nom:40114440-19ed-4807-8fa6-fef730a0aca7",
+        "symbolKey": "upstream-symbol:40114440-19ed-4807-8fa6-fef730a0aca7",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:8bb2850e6a4c3eaca018d92e6937387c51cad59f"
+        ]
+      },
+      {
+        "nominationId": "nom:50cefb14-af0c-400d-81ea-634627547f76",
+        "symbolKey": "upstream-symbol:50cefb14-af0c-400d-81ea-634627547f76",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:6420ae7a17432339c303342907f56a6c411c5600"
+        ]
+      },
+      {
+        "nominationId": "nom:d2d9ff76-baca-44f1-ac3d-a969f5d42b0e",
+        "symbolKey": "upstream-symbol:d2d9ff76-baca-44f1-ac3d-a969f5d42b0e",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:e91377086153bd9215cce07b89a26bef71b55917"
+        ]
+      },
+      {
+        "nominationId": "nom:95566fc0-c52a-4666-9377-21fefc10e3e5",
+        "symbolKey": "upstream-symbol:95566fc0-c52a-4666-9377-21fefc10e3e5",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:131c30105f0c8552a07669f21e64080d1312cb7c"
+        ]
+      },
+      {
+        "nominationId": "nom:9576ec78-7cb0-455b-9bd8-1469f70a0a06",
+        "symbolKey": "upstream-symbol:9576ec78-7cb0-455b-9bd8-1469f70a0a06",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:81cb12c0c6cfdde920cc958a8ab2ad8d8279633d"
+        ]
+      },
+      {
+        "nominationId": "nom:15754fd5-17c8-4ba6-9298-6d3ed19733e9",
+        "symbolKey": "upstream-symbol:15754fd5-17c8-4ba6-9298-6d3ed19733e9",
+        "status": "canonical",
+        "resolutionBasis": "exact_symbol_key",
+        "candidateSymbolIds": [
+          "symbol:8a2d9f6459776b5f5093a2e977919b79589be41e"
+        ]
+      }
+    ]
+  },
+  "structuralReferenceSummary": {
+    "edgeTableInventory": {
+      "total_edge_count": 0,
+      "calls_edge_count": 0,
+      "other_structural_edge_count": 0
+    },
+    "exactBoundSourceEdgeCount": 0,
+    "edgeRowsRead": 0,
+    "queryLimit": 5000,
+    "candidateFactCount": 0,
+    "rejectedCount": 0,
+    "rejectionSample": [],
+    "resolutionCounts": {
+      "revisionBoundIdentityPairCandidates": 0,
+      "degraded": 0,
+      "ambiguous": 0,
+      "unresolved": 0
+    },
+    "persistenceEnabled": false,
+    "canonicalAuthority": false
+  },
+  "receipt": {
+    "schema": "atlas.gis-canonicalization-receipt.v1",
+    "source_ref": "multi",
+    "source_revision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+    "workspace_revision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+    "nomination_count": 29140,
+    "canonical_symbol_count": 29140,
+    "unresolved_symbol_count": 0,
+    "ambiguous_symbol_count": 0,
+    "symbol_version_count": 0,
+    "reference_fact_count": 0,
+    "canonical_reference_count": 0,
+    "degraded_reference_count": 0,
+    "unresolved_reference_count": 0,
+    "evidence_entity_fact_count": 29140,
+    "canonical_identity_created": false,
+    "producer_revision": "symbol-reconciliation-writer-v1"
+  }
+}

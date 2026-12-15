@@ -92,6 +92,31 @@ describe('NaryFactProposalV1', () => {
 
     expect(first.proposalChecksum).not.toBe(second.proposalChecksum);
   });
+
+  it('rejects tampered participant role, source/workspace revision mismatch, and forged canonicalAuthority', () => {
+    const proposal = createNaryFactProposalV1(basePolicyFixture());
+    expect(verifyNaryFactProposalChecksumV1(proposal)).toBe(true);
+
+    // Modified participant role must fail checksum verification
+    const tamperedRole = {
+      ...proposal,
+      participants: [
+        { ...proposal.participants[0], role: 'forged_role' },
+        ...proposal.participants.slice(1),
+      ],
+    };
+    expect(verifyNaryFactProposalChecksumV1(tamperedRole)).toBe(false);
+
+    // Source or workspace revision mismatch must fail checksum verification
+    expect(verifyNaryFactProposalChecksumV1({ ...proposal, sourceRevision: 'source:stale' })).toBe(false);
+    expect(verifyNaryFactProposalChecksumV1({ ...proposal, workspaceRevision: 'workspace:stale' })).toBe(false);
+    expect(verifyNaryFactProposalChecksumV1({ ...proposal, graphRevision: 'graph:superseded' })).toBe(false);
+
+    // Forged/missing checksum or canonicalAuthority=true must fail
+    expect(verifyNaryFactProposalChecksumV1({ ...proposal, proposalChecksum: '0'.repeat(64) })).toBe(false);
+    expect(NaryFactProposalV1Schema.safeParse({ ...proposal, canonicalAuthority: true }).success).toBe(false);
+    expect(NaryFactProposalV1Schema.safeParse({ ...proposal, proposalChecksum: undefined }).success).toBe(false);
+  });
 });
 
 function basePolicyFixture() {

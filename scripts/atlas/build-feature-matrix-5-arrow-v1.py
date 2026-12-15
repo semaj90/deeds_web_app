@@ -20,6 +20,7 @@ from typing import Any, Sequence
 
 import pyarrow as pa
 import pyarrow.ipc as pa_ipc
+from atlas_graph_runtime.feature_matrix_5_layout_v1 import FEATURE_MATRIX_5_COLUMNS, feature_matrix_5_metadata_v1
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = REPO_ROOT / "docs" / "reports" / "doc14-admitted-chunks.jsonl"
@@ -86,7 +87,7 @@ def build_feature_matrix_5_arrow_v1(
         pa.field("chunk_sha256", pa.string()),
         pa.field("features", pa.list_(pa.float32(), 5)),
         pa.field("presence_mask", pa.list_(pa.uint8(), 5)),
-    ])
+    ], metadata=feature_matrix_5_metadata_v1())
     table = pa.table(
         {
             "chunk_id": pa.array(chunk_ids, type=pa.string()),
@@ -117,7 +118,7 @@ def build_feature_matrix_5_arrow_v1(
         "arrowBytes": len(arrow_bytes),
         "rowCount": int(readback.num_rows),
         "columns": list(readback.column_names),
-        "featureColumns": ["entropy_norm", "ast_signal", "domain_fit", "authority_norm", "execution_utility"],
+        "featureColumns": list(FEATURE_MATRIX_5_COLUMNS),
         "executionUtilityMaskedCount": sum(1 for m in presence_col if m[4] == 0),
         "readbackVerified": readback.num_rows == len(records) and readback.schema.equals(schema),
         "canonicalAuthority": False,

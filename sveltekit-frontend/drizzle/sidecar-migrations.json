@@ -24,9 +24,9 @@
     },
     {
       "file": "manual/20261206_search_analytics_eg2_isolation_v1.sql",
-      "status": "active_candidate",
-      "reason": "Adds nullable representation_id/model_revision columns and matching representation indexes to search analytics tables. Historical representation remains unqualified; not applied to live PG18.",
-      "appliedBy": "not-applied",
+      "status": "applied",
+      "reason": "Adds nullable representation_id/model_revision columns and matching representation indexes to search analytics tables. Applied to profile-guarded PG18.4 legal_ai_db in a single transaction on 2026-12-14; independent read-only post-commit readback verified all six nullable columns and three ordered indexes. Historical rows remain unqualified; no data rows updated.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-14",
       "requiresJournalEntry": false
     },
     {
@@ -521,7 +521,7 @@
     {
       "file": "0013_codeintel_indexes.sql",
       "status": "manual_sidecar",
-      "reason": "Code-intelligence GIN/trgm and B-tree indexes. Drizzle ORM cannot express GIN trgm ops (USING gin(col gin_trgm_ops)) natively \u2014 must live outside the journal.",
+      "reason": "Code-intelligence GIN/trgm and B-tree indexes. Drizzle ORM cannot express GIN trgm ops (USING gin(col gin_trgm_ops)) natively — must live outside the journal.",
       "appliedBy": "operator",
       "appliedAt": "2026-05-10",
       "requiresJournalEntry": false,

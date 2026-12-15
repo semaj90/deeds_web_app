@@ -1,7 +1,7 @@
 {
   "schema": "atlas.manifold4-producer-alignment-audit.v1",
   "status": "MAN4_PRODUCER_ALIGNMENT_BLOCKED",
-  "observedAt": "2026-10-19T07:37:49.290Z",
+  "observedAt": "2026-12-15T01:27:54.881Z",
   "owner": "parent-atlas-candidate-feature-execution-fabric",
   "contract": "sveltekit-frontend/src/lib/server/atlas/features/manifold4-orientation-v1.ts",
   "sourceArtifact": {
@@ -42,7 +42,7 @@
       "path": "scripts/atlas/compute-som-centroids.mjs",
       "present": true,
       "writesPostgres": false,
-      "writesValkey": true,
+      "writesValkey": false,
       "syntheticProjection": false,
       "mentionsRevision": false
     },

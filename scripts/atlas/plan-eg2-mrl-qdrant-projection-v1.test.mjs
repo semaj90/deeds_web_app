@@ -29,7 +29,7 @@ test('RP-02 rejects eg2_512 and enforces eg2_256, eg2_768, bm25_code', () => {
 test('E10 planner stays read-only and blocks when source qualification or collection is missing', () => {
   const plan = buildEg2MrlNoWritePlanV1({
     pgRepresentations: [
-      { representation_id: 'semantic_768_eg2_trt_rtx_v1', row_count: 15304, qualified_source_count: 0 },
+      { representation_id: 'semantic_768_eg2_trt_rtx_v1', row_count: 15304, source_id_present_count: 0 },
     ],
     qdrantCollectionExists: false,
     qdrantPointCount: 0,
@@ -38,7 +38,19 @@ test('E10 planner stays read-only and blocks when source qualification or collec
   assert.equal(plan.writesPerformed, false);
   assert.equal(plan.canonicalAuthority, false);
   assert.equal(plan.readyForAuthorizedApply, false);
-  assert.ok(plan.blockers.includes('NO_SOURCE_REVISION_QUALIFIED_EG2_ROWS'));
+  assert.ok(plan.blockers.includes('NO_SOURCE_ID_EG2_ROWS'));
   assert.ok(plan.blockers.includes('QDRANT_COLLECTION_NOT_CREATED'));
   assert.match(plan.planSha256, /^sha256:[a-f0-9]{64}$/);
+});
+
+test('source IDs and a populated FP32 column do not prove exact projection eligibility', () => {
+  const plan = buildEg2MrlNoWritePlanV1({
+    pgRepresentations: [{ representation_id: 'semantic_768_eg2_trt_rtx_v1', row_count: 135287,
+      source_id_present_count: 135287, qualified_source_count: 135287, fp32_present_count: 4 }],
+    qdrantCollectionExists: true,
+    qdrantPointCount: 135287,
+  });
+  assert.equal(plan.readyForAuthorizedApply, false);
+  assert.equal(plan.writesPerformed, false);
+  assert.ok(plan.blockers.includes('EXACT_PROJECTION_ELIGIBILITY_NOT_VERIFIED'));
 });

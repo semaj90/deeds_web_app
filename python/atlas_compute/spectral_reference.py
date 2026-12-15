@@ -15,6 +15,71 @@ import numpy as np
 from .spectral import symmetric_eigenspace
 
 
+def hypergraph_operators_reference(
+    incidence: np.ndarray, weights: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Bounded FP64 oracle for H[node, edge], preserving n-ary membership.
+
+    Isolated vertices retain their own mass in P and have zero Laplacian.
+    This dense reference is intended for parity tests, not corpus execution.
+    """
+    h = np.asarray(incidence, dtype=np.float64)
+    w = np.asarray(weights, dtype=np.float64)
+    if h.ndim != 2 or w.ndim != 1 or h.shape[1] != len(w):
+        raise ValueError("HYPERGRAPH_SHAPE_INVALID")
+    if h.shape[0] > 2048 or h.size > 4_194_304:
+        raise ValueError("HYPERGRAPH_REFERENCE_BUDGET_EXCEEDED")
+    if not np.isfinite(h).all() or not np.isin(h, [0, 1]).all():
+        raise ValueError("HYPERGRAPH_INCIDENCE_NOT_BINARY")
+    if not np.isfinite(w).all() or np.any(w <= 0):
+        raise ValueError("HYPERGRAPH_WEIGHT_INVALID")
+    edge_degree = h.sum(axis=0)
+    if np.any(edge_degree == 0):
+        raise ValueError("HYPERGRAPH_EMPTY_EDGE")
+    degree = h @ w
+    active = degree > 0
+    inv = np.zeros_like(degree)
+    inv[active] = 1.0 / degree[active]
+    inv_sqrt = np.sqrt(inv)
+    affinity = (h * (w / edge_degree)[None, :]) @ h.T
+    transition = inv[:, None] * affinity
+    transition[~active, ~active] = 1.0
+    laplacian = np.diag(active.astype(np.float64)) - (
+        inv_sqrt[:, None] * affinity * inv_sqrt[None, :]
+    )
+    return transition, laplacian, active
+
+
+def hypergraph_propagate_sparse(
+    incidence: object, weights: np.ndarray, features: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply Dv^-1 H W De^-1 H^T without constructing a node-pair matrix."""
+    from scipy import sparse
+
+    if not sparse.issparse(incidence):
+        raise ValueError("HYPERGRAPH_SPARSE_REQUIRED")
+    h = incidence.astype(np.float64).tocsr(copy=True)
+    h.sum_duplicates()
+    h.eliminate_zeros()
+    w = np.asarray(weights, dtype=np.float64)
+    x = np.asarray(features, dtype=np.float64)
+    if w.ndim != 1 or h.shape[1] != len(w) or x.ndim != 2 or x.shape[0] != h.shape[0]:
+        raise ValueError("HYPERGRAPH_SHAPE_INVALID")
+    if not np.isfinite(h.data).all() or np.any(h.data != 1):
+        raise ValueError("HYPERGRAPH_INCIDENCE_NOT_BINARY")
+    if not np.isfinite(w).all() or np.any(w <= 0) or not np.isfinite(x).all():
+        raise ValueError("HYPERGRAPH_WEIGHT_OR_FEATURE_INVALID")
+    edge_degree = np.asarray(h.sum(axis=0)).ravel()
+    if np.any(edge_degree == 0):
+        raise ValueError("HYPERGRAPH_EMPTY_EDGE")
+    degree = np.asarray(h @ w).ravel()
+    active = degree > 0
+    result = np.asarray(h @ ((w / edge_degree)[:, None] * (h.T @ x)))
+    result[active] /= degree[active, None]
+    result[~active] = x[~active]
+    return result, active
+
+
 def normalized_laplacian(
     vertex_count: int,
     edges: Sequence[tuple[int, int, float]],

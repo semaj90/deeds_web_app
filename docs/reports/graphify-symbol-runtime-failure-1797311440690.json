@@ -1,0 +1,13 @@
+{
+  "schema": "atlas.graphify-symbol-runtime-failure.v1",
+  "generatedAt": "2026-12-15T05:10:40.690Z",
+  "status": "EXECUTION_BLOCKED",
+  "apply": true,
+  "workspaceRevision": "sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499",
+  "manifestPath": null,
+  "shardIndex": null,
+  "datastoreWriteAttempted": false,
+  "datastoreWritesMayHaveOccurred": false,
+  "errorCode": null,
+  "error": "SYMBOL_APPLY_GRAPHIFY_WORKSPACE_REVISION_MISMATCH"
+}

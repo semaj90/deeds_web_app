@@ -9,8 +9,11 @@ const hash = (c: string) => `sha256:${c.repeat(64)}`;
 const base = {
   namespace: 'PACKET_DIGEST' as const,
   lookupHash: hash('a'),
+  workspaceRevision: 'workspace:r1',
+  candidateSnapshotRevision: 'snapshot:r1',
+  ordinalMapChecksum: 'b'.repeat(64),
   representationRevision: 'semantic_768:eg:title-path-trim:v1',
-  artifactChecksum: 'sha256:' + 'c'.repeat(64),
+  artifactChecksum: 'c'.repeat(64),
 };
 
 describe('HASHCENT-01 centroid lookup key', () => {
@@ -27,7 +30,14 @@ describe('HASHCENT-01 centroid lookup key', () => {
   it('changes with the representation revision and the centroid artifact checksum', () => {
     const k = buildCentroidLookupKeyV1(base);
     expect(buildCentroidLookupKeyV1({ ...base, representationRevision: 'semantic_768:raw:v1' })).not.toBe(k);
-    expect(buildCentroidLookupKeyV1({ ...base, artifactChecksum: 'sha256:' + 'd'.repeat(64) })).not.toBe(k);
+    expect(buildCentroidLookupKeyV1({ ...base, artifactChecksum: 'd'.repeat(64) })).not.toBe(k);
+  });
+
+  it('isolates identical lookup hashes across workspace, candidate, and ordinal revisions', () => {
+    const key = buildCentroidLookupKeyV1(base);
+    expect(buildCentroidLookupKeyV1({ ...base, workspaceRevision: 'workspace:r2' })).not.toBe(key);
+    expect(buildCentroidLookupKeyV1({ ...base, candidateSnapshotRevision: 'snapshot:r2' })).not.toBe(key);
+    expect(buildCentroidLookupKeyV1({ ...base, ordinalMapChecksum: 'e'.repeat(64) })).not.toBe(key);
   });
 
   it('rejects identity-shaped values as lookup hashes (packet_key, stableKey, UUID, bare hex)', () => {

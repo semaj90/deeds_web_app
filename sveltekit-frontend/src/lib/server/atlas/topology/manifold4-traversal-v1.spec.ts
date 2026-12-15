@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeManifold4Distance,
+  indexWorkstationTraversalBySourceRefV1,
+  normalizeWorkstationSourceRefV1,
   traverseManifold4MultiHop,
   type Manifold4Node,
   type Manifold4Adjacency,
@@ -124,5 +126,63 @@ describe('Manifold4 Multi-Hop Traversal (v1)', () => {
     });
 
     expect(cappedResult.candidates.length).toBeLessThanOrEqual(2);
+  });
+
+  it('normalizes workstation file_path/source_ref and enforces revision-sealed multi-hop traversal', () => {
+    const norm = normalizeWorkstationSourceRefV1({
+      filePath: 'C:\\Users\\james\\Videos\\deeds-web-app\\src\\lib\\a.ts',
+      sourceRef: './src/lib/a.ts#chunk-7',
+    });
+    expect(norm).toEqual({
+      filePath: 'src/lib/a.ts',
+      sourceRef: 'src/lib/a.ts#chunk-7',
+      fragment: 'chunk-7',
+    });
+
+    const nodes: Record<string, Manifold4Node> = {
+      seed: {
+        id: 'seed',
+        ordinal: 0,
+        sourceRef: 'src/lib/a.ts#chunk-0',
+        filePath: 'src\\lib\\a.ts',
+        sourceRevision: 'sha256:rev1',
+        workspaceRevision: 'sha256:ws1',
+        coords: [1, 1, 0.1, 0.9],
+        gradeScore: 0.9,
+      },
+      same_rev_chunk: {
+        id: 'same_rev_chunk',
+        ordinal: 1,
+        sourceRef: 'src/lib/a.ts#chunk-0',
+        filePath: 'src/lib/a.ts',
+        sourceRevision: 'sha256:rev1',
+        workspaceRevision: 'sha256:ws1',
+        coords: [1.1, 1.1, 0.15, 0.85],
+        gradeScore: 0.85,
+      },
+      stale_ws_node: {
+        id: 'stale_ws_node',
+        ordinal: 2,
+        sourceRef: 'src/lib/b.ts#chunk-0',
+        sourceRevision: 'sha256:rev0',
+        workspaceRevision: 'sha256:ws0',
+        coords: [1.0, 1.0, 0.05, 0.95],
+        gradeScore: 0.95,
+      },
+    };
+    const adj: Manifold4Adjacency = { seed: ['same_rev_chunk', 'stale_ws_node'] };
+
+    const res = traverseManifold4MultiHop(['seed'], nodes, adj, {
+      maxHops: 2,
+      expectedWorkspaceRevision: 'sha256:ws1',
+    });
+    expect(res.candidates.map((c) => c.id)).toEqual(['seed', 'same_rev_chunk']);
+    expect(res.candidates[0].filePath).toBe('src/lib/a.ts');
+
+    const grouped = indexWorkstationTraversalBySourceRefV1(res.candidates);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0].filePath).toBe('src/lib/a.ts');
+    expect(grouped[0].sourceRevision).toBe('sha256:rev1');
+    expect(grouped[0].candidateIds).toEqual(['seed', 'same_rev_chunk']);
   });
 });

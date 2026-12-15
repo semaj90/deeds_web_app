@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { FEATURE_MATRIX_5_NAMES } from './tensors/feature-matrix-contract.js';
 import {
   FEATURE_EXTRACTION_SCHEMA_VERSION,
+  FEATURE_MATRIX_5_LAYOUT_REVISION,
   CANONICAL_SEMANTIC_REPRESENTATION_ID,
   CANONICAL_SEMANTIC_DIMENSION,
-  buildFeatureVector5StaticRow,
+  buildReconciledStaticFeature5V2,
   FeatureMatrixSetupV1Schema,
+  ReconciledStaticFeature5Schema,
   JsonlParsedEvidenceV1Schema,
   PosCandidateLabelSchema,
   PosTaggerOutputV1Schema,
@@ -63,6 +66,7 @@ const PosConceptRankingSignalsSchema = z
     bm25: z.number().min(0).max(1).optional().nullable(),
     bm42: z.number().min(0).max(1).optional().nullable(),
     pageRank: z.number().min(0).max(1).optional().nullable(),
+    authorityNorm: z.number().min(0).max(1).optional().nullable(),
     manifold: z
       .object({
         x: z.number().optional().nullable(),
@@ -197,14 +201,14 @@ export const PosConceptTaggingPacketSchema = z
     posTaggerOutput: PosTaggerOutputV1Schema,
     domainClassification: DomainClassificationV1Schema.nullable(),
     featureMatrixSetup: FeatureMatrixSetupV1Schema,
-    featureVector5Static: z.object({ schema_version: z.literal(FEATURE_EXTRACTION_SCHEMA_VERSION), kind: z.literal('feature_matrix_5') }).passthrough(),
+    featureVector5Static: ReconciledStaticFeature5Schema,
     featureBundle: z
       .object({
         jsonlParsedEvidence: JsonlParsedEvidenceV1Schema,
         posTaggerOutput: PosTaggerOutputV1Schema,
         domainClassification: DomainClassificationV1Schema.nullable(),
         featureMatrixSetup: FeatureMatrixSetupV1Schema,
-        featureVector5Static: z.object({ schema_version: z.literal(FEATURE_EXTRACTION_SCHEMA_VERSION), kind: z.literal('feature_matrix_5') }).passthrough(),
+        featureVector5Static: ReconciledStaticFeature5Schema,
       })
       .strict(),
   })
@@ -257,13 +261,14 @@ function canonicalizeStrings(values: Array<string | null | undefined>): string[]
 }
 
 function buildJsonlParsedEvidence(input: PosConceptTaggingRequest, createdAt: string): JsonlParsedEvidenceV1 {
+  if (!input.workspaceRevision) throw new Error('WORKSPACE_REVISION_REQUIRED');
   return JsonlParsedEvidenceV1Schema.parse({
     schema_version: FEATURE_EXTRACTION_SCHEMA_VERSION,
     kind: 'jsonl_parsed_evidence',
     packet_key: input.packetKey,
     source_ref: input.sourceRef,
     source_revision: input.sourceRevision,
-    workspace_revision: input.producerRevision,
+    workspace_revision: input.workspaceRevision,
     parser_revision: input.jsonlParserRevision ?? input.producerRevision,
     record_index: input.jsonlRecordIndex ?? 0,
     line_number: input.jsonlLineNumber ?? 0,
@@ -318,13 +323,14 @@ function buildFeatureMatrixSetup(
   parserRevision: string,
   createdAt: string
 ): FeatureMatrixSetupV1 {
+  if (!input.workspaceRevision) throw new Error('WORKSPACE_REVISION_REQUIRED');
   return FeatureMatrixSetupV1Schema.parse({
     schema_version: FEATURE_EXTRACTION_SCHEMA_VERSION,
     kind: 'feature_matrix_setup',
     packet_key: input.packetKey,
     source_ref: input.sourceRef,
     source_revision: input.sourceRevision,
-    workspace_revision: input.workspaceRevision ?? input.graphRevision ?? input.sourceRevision,
+    workspace_revision: input.workspaceRevision,
     tree_node_id: input.treeNodeId ?? null,
     title_id: input.titleId ?? null,
     representation_id: input.representationId,
@@ -344,18 +350,13 @@ function buildFeatureMatrixSetup(
         enabled: true,
         tensor_name: 'feature_matrix_5',
         representation_id: 'feature_matrix_5',
+        layout_revision: FEATURE_MATRIX_5_LAYOUT_REVISION,
         width: 5,
-        column_names: [
-          'authority_norm',
-          'domain_fit_base',
-          'ast_signal',
-          'entropy_norm',
-          'execution_utility',
-        ],
+        column_names: [...FEATURE_MATRIX_5_NAMES],
         storage_format: 'feature_matrix_5.arrow',
         presence_mask_required: true,
         source_provenance: {
-          workspace_revision: input.workspaceRevision ?? input.graphRevision ?? input.sourceRevision,
+          workspace_revision: input.workspaceRevision,
           source_revision: input.sourceRevision,
           feature_revision: input.featureRevision,
         },
@@ -468,7 +469,8 @@ function buildDomainClassification(input: PosConceptTaggingRequest, evidenceRefs
   const limitedLabels = labels.slice(0, 8);
   const primary_label = limitedLabels[0]?.label ?? null;
   const secondary_labels = limitedLabels.slice(1).map((entry) => entry.label);
-  const workspaceRevision = input.workspaceRevision ?? input.graphRevision ?? input.sourceRevision;
+  if (!input.workspaceRevision) throw new Error('WORKSPACE_REVISION_REQUIRED');
+  const workspaceRevision = input.workspaceRevision;
   const evidencePayload = canonicalizeStrings([...evidenceRefs, input.sourceRef, input.packetKey])
     .slice(0, 16)
     .map((source_ref, index) => ({
@@ -484,7 +486,7 @@ function buildDomainClassification(input: PosConceptTaggingRequest, evidenceRefs
     schema_version: 'atlas.semantic_signal.v1',
     signal_type: 'domain_classification',
     subject_id: input.packetKey,
-    workspace_revision: workspaceRevision ?? input.sourceRevision,
+    workspace_revision: workspaceRevision,
     producer: input.producerId,
     producer_revision: input.producerRevision,
     evidence_refs: evidencePayload,
@@ -727,14 +729,14 @@ export function buildPosConceptTaggingPacket(input: PosConceptTaggingRequest): P
   );
   const domainClassification = buildDomainClassification(request, evidenceRefs, generatedAt);
   const featureMatrixSetup = buildFeatureMatrixSetup(request, jsonlParsedEvidence.parser_revision, generatedAt);
-  const featureVector5Static = buildFeatureVector5StaticRow({
+  const featureVector5Static = buildReconciledStaticFeature5V2({
     packetKey: request.packetKey,
     sourceRef: request.sourceRef,
     sourceRevision: request.sourceRevision,
-    workspaceRevision: request.workspaceRevision ?? request.graphRevision ?? request.sourceRevision,
+    workspaceRevision: request.workspaceRevision!,
     representationRevision: request.representationRevision,
     featureRevision: request.featureRevision,
-    authorityNorm: request.rankingSignals.pageRank ?? null,
+    authorityNorm: request.rankingSignals.authorityNorm ?? null,
     domainFitBase: domainClassification?.confidence ?? null,
     astSignal: canonicalizeStrings(request.astSymbols).length > 0 ? Math.min(1, canonicalizeStrings(request.astSymbols).length / 12) : null,
     entropyNorm: null,

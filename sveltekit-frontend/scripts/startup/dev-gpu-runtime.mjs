@@ -24,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync } from 'node:fs';
 import { loadRepoEnv } from '../../../scripts/atlas/connection-config.mjs';
+import { runEg2CpuWorkerSmokeV1 } from '../../../scripts/atlas/lib/eg2-cpu-worker-smoke-v1.mjs';
 import { isMiniforgeNlpRunning } from './miniforge-nlp-health.mjs';
 import { isGraphifyStartupEnabled } from './graphify-startup-gate.mjs';
 import { publishActiveServerWhenReady } from '../qa/active-server-manifest.mjs';
@@ -77,6 +78,99 @@ const envFromFiles = loadRepoEnv(process.env);
 // session, and leaves /api/embed on its Ollama provider, so the GPU budget is unchanged.
 const EMBEDDING_BACKENDS = ['ollama', 'llama_cpp_gguf', 'onnx_directml', 'onnx_cpu'];
 const EMBEDDINGGEMMA2_ONNX_DEFAULT_DIR = path.resolve(REPO_ROOT, 'models', 'embeddinggemma2', 'onnx-q8');
+const DEV_GPU_HEADLESS_PROFILES = ['default', 'cpu', 'embedding', 'topology', 'retrieval', 'directml', 'benchmark'];
+
+function parseDevGpuCliOptions(argv = process.argv.slice(2)) {
+  const args = Array.isArray(argv) ? argv : [];
+  const headless = args.includes('--headless');
+  const statusOnly = args.includes('--status');
+  const profileArg = args.find((a) => a.startsWith('--profile='));
+  const profile = profileArg ? profileArg.slice('--profile='.length).trim().toLowerCase() : (headless ? 'cpu' : 'default');
+  if (!DEV_GPU_HEADLESS_PROFILES.includes(profile)) {
+    throw new Error(`DEV_GPU_UNSUPPORTED_PROFILE:${profile}`);
+  }
+  const isHeadlessRun = headless || statusOnly || profile !== 'default';
+  return {
+    profile,
+    headless: isHeadlessRun,
+    statusOnly,
+    action: !statusOnly && profile === 'cpu' ? 'CPU_WORKER_SMOKE' : 'STATUS_ONLY',
+    startSvelteKit: !isHeadlessRun,
+    startBrowser: !isHeadlessRun,
+    browserWorkers: !isHeadlessRun,
+    canonicalWrites: false,
+    autoEvictLlm: false,
+    allowSilentCpuFallback: false,
+    authority: profile === 'cpu' || profile === 'directml' ? 'EXPERIMENT' : 'READ_ONLY',
+  };
+}
+
+async function probeHttpJson(url, timeoutMs = 2000) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const body = await res.json().catch(() => null);
+    return { reachable: true, status: res.status, body };
+  } catch {
+    return { reachable: false, status: null, body: null };
+  }
+}
+
+async function runHeadlessDevGpu(opts) {
+  const [pgOpen, valkeyOpen, qdrantGrpcOpen, viteOpen, h8090, h8094, h8095, h8100, h18094] = await Promise.all([
+    isTcpPortOpen(5434),
+    isTcpPortOpen(6379),
+    isTcpPortOpen(6334),
+    isTcpPortOpen(parseInt(process.env.VITE_PORT ?? '5173', 10)),
+    probeHttpJson('http://127.0.0.1:8090/health'),
+    probeHttpJson('http://127.0.0.1:8094/health'),
+    probeHttpJson('http://127.0.0.1:8095/health'),
+    probeHttpJson('http://127.0.0.1:8100/health'),
+    probeHttpJson('http://127.0.0.1:18094/health'),
+  ]);
+  let cpuWorkerSmoke = null;
+  let actionError = null;
+  if (opts.action === 'CPU_WORKER_SMOKE') {
+    try {
+      cpuWorkerSmoke = await runEg2CpuWorkerSmokeV1();
+    } catch (error) {
+      actionError = error instanceof Error ? error.message : String(error);
+      process.exitCode = 1;
+    }
+  }
+  const summary = {
+    schema: 'atlas.dev-gpu-headless-status.v1',
+    observedAt: new Date().toISOString(),
+    execution: {
+      profile: opts.profile,
+      headless: opts.headless,
+      statusOnly: opts.statusOnly,
+      action: opts.action,
+      actionStatus: actionError ? 'FAILED' : (cpuWorkerSmoke ? 'CPU_SMOKE_PASSED' : 'STATUS_ONLY_NO_COMPUTE'),
+      startSvelteKit: opts.startSvelteKit,
+      startBrowser: opts.startBrowser,
+      browserWorkers: opts.browserWorkers,
+      canonicalWrites: opts.canonicalWrites,
+      autoEvictLlm: opts.autoEvictLlm,
+      allowSilentCpuFallback: opts.allowSilentCpuFallback,
+      authority: opts.authority,
+    },
+    services: {
+      postgres_5434: { tcpOpen: pgOpen },
+      valkey_6379: { tcpOpen: valkeyOpen },
+      qdrant_grpc_6334: { tcpOpen: qdrantGrpcOpen },
+      sveltekit_5173: { tcpOpen: viteOpen, requiredForHeadless: false },
+      llama_8090: { up: h8090.reachable, status: h8090.status },
+      onnx_cpu_8094: { up: h8094.reachable, status: h8094.status, ownership: h8094.body?.ownership ?? null, providers: h8094.body?.providers ?? null },
+      nlp_oak_8095: { up: h8095.reachable, status: h8095.status },
+      go_retrieval_8100: { up: h8100.reachable, status: h8100.status, readinessState: h8100.body?.readiness_state ?? null, eg2Reason: h8100.body?.eg2_search?.reason ?? null },
+      eg2_trt_rtx_18094: { up: h18094.reachable, status: h18094.status },
+    },
+    cpuWorkerSmoke,
+    actionError,
+    eg2OnnxBundlePresent: hasLocalEg2OnnxBundle(envFromFiles),
+  };
+  console.log(JSON.stringify(summary, null, 2));
+}
 
 function hasLocalEg2OnnxBundle(envSource) {
   const dir = envSource.ATLAS_EMBEDDINGGEMMA2_ONNX_MODEL_DIR ?? EMBEDDINGGEMMA2_ONNX_DEFAULT_DIR;
@@ -589,6 +683,12 @@ async function ensureAsrWorker() {
 }
 
 async function main() {
+  const cliOpts = parseDevGpuCliOptions(process.argv.slice(2));
+  if (cliOpts.headless) {
+    await runHeadlessDevGpu(cliOpts);
+    return;
+  }
+
   // Fixed dev port: fail fast before any model/sidecar starts. Silent fallback to
   // another port (previously 5174) broke bookmarks, PUBLIC_API_URL and OAuth callbacks.
   const fixedVitePort = parseInt(process.env.VITE_PORT ?? '5173', 10);
@@ -996,10 +1096,12 @@ async function main() {
 }
 
 export {
+  DEV_GPU_HEADLESS_PROFILES,
   devGpuChatProfile,
   devGpuChatAlias,
   hasLocalEg2OnnxBundle,
   onnxCpuEvidenceEnv,
+  parseDevGpuCliOptions,
   resolveEmbeddingBackend,
 };
 

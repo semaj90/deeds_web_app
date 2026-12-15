@@ -1,0 +1,34 @@
+schema: atlas.upstream.source_registry.proposal.v1
+admission: LOCAL_UNADMITTED
+capture_state: DISCOVERY_ONLY
+requirements:
+  - pin upstream release or git commit before capture
+  - record license and permitted use independently for retrieval and training
+  - preserve raw bytes and normalized artifact digests
+  - capture model cards, README, examples, tests and API references as distinct source kinds
+  - separate package release from workspace revision
+  - no execution of downloaded examples outside an authorized sandbox
+sources:
+  - package: embeddinggemma-2
+    model_card: https://gemma.ai/models/embeddinggemma/model-card-v2/
+    readme: https://huggingface.co/google/embeddinggemma-2
+    api_examples: https://huggingface.co/google/embeddinggemma-2/blob/c3f2237ce16fe33d1bb9dab8692c29c79865bdeb/embedding_gemma2_documentation.md
+  - package: oaklib
+    repository: https://github.com/INCATools/ontology-access-kit
+    docs: https://incatools.github.io/ontology-access-kit/
+    api: https://incatools.github.io/ontology-access-kit/packages/index.html
+    mappings: https://incatools.github.io/ontology-access-kit/guide/mappings.html
+    examples: https://incatools.github.io/ontology-access-kit/intro/index.html
+  - package: docling
+    repository: https://github.com/docling-project/docling
+    docs: https://docling-project.github.io/docling/
+    video_example: https://docling-project.github.io/docling/_generated/examples/video_pipeline/
+    media: https://docling-project.github.io/docling/usage/processing_audio_media/
+  - package: engram
+    repository: https://github.com/deepseek-ai/Engram
+  - package: isoquant
+    repository: https://github.com/ParaMind2025/isoquant
+    paper: https://arxiv.org/abs/2603.28430
+  - package: titans-miras
+    research: https://research.google/blog/titans-miras-helping-ai-have-long-term-memory/
+    paper: https://research.google/pubs/titans-learning-to-memorize-at-test-time/

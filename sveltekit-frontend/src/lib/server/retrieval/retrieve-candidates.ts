@@ -430,6 +430,7 @@ export async function retrieveAllCandidatesWithReceipts(
   _limit: number = 128,
   options?: {
     includeVectorLanes?: boolean;
+    lexicalOnly?: boolean;
     includeGoDenseLane?: boolean;
     vectorLaneUnavailableReason?: string;
     vectorLaneSkipReason?: string;
@@ -483,9 +484,12 @@ export async function retrieveAllCandidatesWithReceipts(
             : { skip: true, skipReason: options?.vectorLaneSkipReason ?? 'vector_lanes_disabled' }
           : undefined,
       ),
-      runLane('exact', 'exact', (signal) => retrieveExactMatches(query, signal)),
-      runLane('ast', 'ast', (signal) => retrieveASTMatches(query, signal)),
-      runLane('rg', 'rg', (signal) => retrieveRipgrep(query, signal)),
+      runLane('exact', 'exact', (signal) => retrieveExactMatches(query, signal),
+        options?.lexicalOnly ? { skip: true, skipReason: 'lexical_only' } : undefined),
+      runLane('ast', 'ast', (signal) => retrieveASTMatches(query, signal),
+        options?.lexicalOnly ? { skip: true, skipReason: 'lexical_only' } : undefined),
+      runLane('rg', 'rg', (signal) => retrieveRipgrep(query, signal),
+        options?.lexicalOnly ? { skip: true, skipReason: 'lexical_only' } : undefined),
       runLane(
         'go-retrieval',
         'dense',

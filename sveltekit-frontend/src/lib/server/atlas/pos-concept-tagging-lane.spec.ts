@@ -74,7 +74,7 @@ describe('pos-concept-tagging-lane', () => {
     expect(packetA.featureMatrixSetup.feature_tiers.candidate_query.som_grid).toEqual([20, 20]);
     expect(packetA.featureMatrixSetup.feature_tiers.candidate_query.top_cluster_soft_cap).toBe(8);
     expect(packetA.featureVector5Static.features).toHaveLength(5);
-    expect(packetA.featureVector5Static.presence_mask).toEqual([1, 1, 1, 0, 0]);
+		expect(packetA.featureVector5Static.presence_mask).toEqual([0, 1, 1, 0, 0]);
     expect(packetA.posTaggerOutput.top_k_labels).toHaveLength(2);
     expect(packetA.jsonlParsedEvidence.source_ref).toBe(baseRequest.sourceRef);
     expect(packetA.domainClassification?.labels.length).toBeLessThanOrEqual(8);

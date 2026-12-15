@@ -987,9 +987,12 @@ static bool tryBatchCosineTopKViaAtlasCAbi(
   if (atlas_load_backend_by_path_v1(backend_path.c_str(), &be) != ATLAS_STATUS_OK) return false;
 
   const uint32_t abi_ver = atlas_get_abi_version();
+  const uint64_t q_bytes = static_cast<uint64_t>(dim) * sizeof(float);
+  const uint64_t c_bytes = static_cast<uint64_t>(n) * static_cast<uint64_t>(dim) * sizeof(float);
+  const uint64_t job_budget_bytes = q_bytes + c_bytes + (64ull * 1024ull * 1024ull);
   AtlasConfigV1 cfg = {
     static_cast<uint32_t>(sizeof(AtlasConfigV1)), abi_ver,
-    ATLAS_DEVICE_CUDA, 0u, 1u, static_cast<uint32_t>(n), 1024ull
+    ATLAS_DEVICE_CUDA, 0u, 1u, /*deterministic_required=*/1u, job_budget_bytes
   };
   AtlasContextHandle ctx = nullptr;
   AtlasStatusRecordV1 st{};
@@ -1005,8 +1008,8 @@ static bool tryBatchCosineTopKViaAtlasCAbi(
     static_cast<uint32_t>(sizeof(AtlasTensorViewV1)), abi_ver,
     ATLAS_DTYPE_F32, ATLAS_DEVICE_CPU_HOST, ATLAS_LAYOUT_CONTIGUOUS,
     ATLAS_TENSOR_FLAG_CALLER_OWNED | ATLAS_TENSOR_FLAG_READ_ONLY,
-    2u, static_cast<uint32_t>(dim),
-    static_cast<uint64_t>(dim) * sizeof(float),
+    2u, static_cast<uint32_t>(alignof(float)),
+    q_bytes,
     query_data,
     { 1u, static_cast<uint32_t>(dim), 0u, 0u },
     { static_cast<uint64_t>(dim), 1ull, 0ull, 0ull }
@@ -1015,8 +1018,8 @@ static bool tryBatchCosineTopKViaAtlasCAbi(
     static_cast<uint32_t>(sizeof(AtlasTensorViewV1)), abi_ver,
     ATLAS_DTYPE_F32, ATLAS_DEVICE_CPU_HOST, ATLAS_LAYOUT_CONTIGUOUS,
     ATLAS_TENSOR_FLAG_CALLER_OWNED | ATLAS_TENSOR_FLAG_READ_ONLY,
-    2u, static_cast<uint32_t>(dim),
-    static_cast<uint64_t>(n) * static_cast<uint64_t>(dim) * sizeof(float),
+    2u, static_cast<uint32_t>(alignof(float)),
+    c_bytes,
     corpus_data,
     { static_cast<uint32_t>(n), static_cast<uint32_t>(dim), 0u, 0u },
     { static_cast<uint64_t>(dim), 1ull, 0ull, 0ull }
@@ -2850,6 +2853,57 @@ static bool read_size_value(napi_env env, napi_value value, size_t* out, bool al
 // not need 32-byte base alignment. N-API returns the view's adjusted data
 // pointer, preserving TypedArray byte offsets. This call is synchronous: the
 // backing stores remain rooted by the JS arguments for the duration of the call.
+static bool tryMrlPrefixRenormViaAtlasCAbi(
+    const float* input_data,
+    size_t rows,
+    size_t input_dim,
+    size_t output_dim,
+    float* output_data,
+    int32_t* out_rc) {
+  const std::string backend_path = getAtlasNativeBackendPath();
+  if (backend_path.empty() || rows == 0 || input_dim == 0 || output_dim == 0) return false;
+  if (output_dim > UINT32_MAX) return false;
+
+  AtlasLoadedBackendV1 be;
+  if (atlas_load_backend_by_path_v1(backend_path.c_str(), &be) != ATLAS_STATUS_OK) return false;
+  if (!atlas_vtable_has_mrl_prefix_renorm_v1(&be.vtable)) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+
+  const uint32_t abi_ver = be.vtable.abi_version;
+  const uint64_t in_bytes = static_cast<uint64_t>(rows) * static_cast<uint64_t>(input_dim) * sizeof(float);
+  const uint64_t out_bytes = static_cast<uint64_t>(rows) * static_cast<uint64_t>(output_dim) * sizeof(float);
+  AtlasConfigV1 cfg = {
+    static_cast<uint32_t>(sizeof(AtlasConfigV1)), abi_ver,
+    ATLAS_DEVICE_CPU_HOST, 0u, 1u, /*deterministic_required=*/1u,
+    in_bytes + out_bytes + (64ull * 1024ull * 1024ull)
+  };
+  AtlasContextHandle ctx = nullptr;
+  AtlasStatusRecordV1 st{};
+  if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+
+  AtlasTensorViewV1 in_view = {
+    static_cast<uint32_t>(sizeof(AtlasTensorViewV1)), abi_ver,
+    ATLAS_DTYPE_F32, ATLAS_DEVICE_CPU_HOST, ATLAS_LAYOUT_CONTIGUOUS,
+    ATLAS_TENSOR_FLAG_CALLER_OWNED | ATLAS_TENSOR_FLAG_READ_ONLY,
+    2u, static_cast<uint32_t>(alignof(float)),
+    in_bytes,
+    input_data,
+    { static_cast<int64_t>(rows), static_cast<int64_t>(input_dim), 0, 0 },
+    { static_cast<int64_t>(input_dim), 1, 0, 0 }
+  };
+
+  *out_rc = be.vtable.mrl_prefix_renorm_f32(
+      ctx, &in_view, static_cast<uint32_t>(output_dim), output_data, out_bytes, &st);
+  atlas_backend_destroy_context_v1(&be, ctx);
+  atlas_unload_backend_v1(&be);
+  return true;
+}
+
 static napi_value MrlPrefixRenormF32Wrapper(napi_env env, napi_callback_info info) {
   size_t argc = 5;
   napi_value argv[5];
@@ -2899,6 +2953,15 @@ static napi_value MrlPrefixRenormF32Wrapper(napi_env env, napi_callback_info inf
     output_data = static_cast<float*>(raw_output);
   }
 
+  int32_t cabi_rc = ATLAS_STATUS_OK;
+  if (tryMrlPrefixRenormViaAtlasCAbi(
+          static_cast<const float*>(input_data), rows, input_dim, output_dim, output_data, &cabi_rc)) {
+    if (cabi_rc != ATLAS_STATUS_OK) {
+      return throw_error(env, "MRL_PREFIX_C_ABI_FAILED");
+    }
+    return output_array;
+  }
+
   const int status = mrl_prefix_renorm_f32(static_cast<const float*>(input_data), rows, input_dim, output_dim, output_data);
   if (status != MRL_OK) {
     if (status == MRL_ERR_UNSUPPORTED_HARDWARE) return throw_error(env, "MRL_AVX2_FMA_OS_STATE_UNAVAILABLE");
@@ -2909,6 +2972,43 @@ static napi_value MrlPrefixRenormF32Wrapper(napi_env env, napi_callback_info inf
     return throw_error(env, "MRL_PREFIX_RENORM_FAILED");
   }
   return output_array;
+}
+
+static bool tryNesLutFilterMaskViaAtlasCAbi(
+    const uint8_t* lut,
+    size_t lut_len,
+    uint16_t domain_mask,
+    uint32_t* output,
+    size_t* out_matched) {
+  const std::string backend_path = getAtlasNativeBackendPath();
+  if (backend_path.empty()) return false;
+  AtlasLoadedBackendV1 be;
+  if (atlas_load_backend_by_path_v1(backend_path.c_str(), &be) != ATLAS_STATUS_OK) return false;
+  if (!atlas_vtable_has_nes_lut_filter_mask_v1(&be.vtable)) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+  const uint32_t abi_ver = be.vtable.abi_version;
+  AtlasConfigV1 cfg = {
+    static_cast<uint32_t>(sizeof(AtlasConfigV1)), abi_ver,
+    ATLAS_DEVICE_CPU_HOST, 0u, 1u, 1u,
+    static_cast<uint64_t>(lut_len) * (sizeof(uint8_t) + sizeof(uint32_t)) + (64ull * 1024ull * 1024ull)
+  };
+  AtlasContextHandle ctx = nullptr;
+  AtlasStatusRecordV1 st{};
+  if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+  uint64_t matched64 = 0u;
+  const int32_t rc = be.vtable.nes_lut_filter_mask(
+      ctx, lut, static_cast<uint64_t>(lut_len), domain_mask,
+      output, static_cast<uint64_t>(lut_len), &matched64, &st);
+  atlas_backend_destroy_context_v1(&be, ctx);
+  atlas_unload_backend_v1(&be);
+  if (rc != ATLAS_STATUS_OK) return false;
+  *out_matched = static_cast<size_t>(matched64);
+  return true;
 }
 
 // Returns original candidate positions into the caller's frozen ordinal map;
@@ -2950,11 +3050,19 @@ static napi_value NesLutFilterMaskNative(napi_env env, napi_callback_info info, 
   const auto* lut = static_cast<const uint8_t*>(lut_data);
   auto* output = static_cast<uint32_t*>(raw_output);
   const uint16_t domain_mask = static_cast<uint16_t>(raw_mask);
-  const bool use_avx2 = dispatch_mode == 1 || (dispatch_mode == 2 && nes_lut_cpu_supports_avx2());
-  if (use_avx2) {
-    status = nes_lut_filter_mask_avx2(lut, lut_len, domain_mask, output, lut_len, &matched);
+  const char* backend_label = "scalar";
+  if (dispatch_mode == 2 && tryNesLutFilterMaskViaAtlasCAbi(lut, lut_len, domain_mask, output, &matched)) {
+    status = NES_LUT_FILTER_OK;
+    backend_label = "atlas_c_abi";
   } else {
-    status = nes_lut_filter_mask_scalar(lut, lut_len, domain_mask, output, lut_len, &matched);
+    const bool use_avx2 = dispatch_mode == 1 || (dispatch_mode == 2 && nes_lut_cpu_supports_avx2());
+    if (use_avx2) {
+      status = nes_lut_filter_mask_avx2(lut, lut_len, domain_mask, output, lut_len, &matched);
+      backend_label = "avx2";
+    } else {
+      status = nes_lut_filter_mask_scalar(lut, lut_len, domain_mask, output, lut_len, &matched);
+      backend_label = "scalar";
+    }
   }
   if (status != NES_LUT_FILTER_OK) {
     return throw_error(env, status == NES_LUT_FILTER_ERR_UNSUPPORTED_HARDWARE
@@ -2965,7 +3073,7 @@ static napi_value NesLutFilterMaskNative(napi_env env, napi_callback_info info, 
   if (napi_create_typedarray(env, napi_uint32_array, matched, output_buffer, 0, &indices) != napi_ok ||
       napi_create_object(env, &result) != napi_ok ||
       napi_create_double(env, static_cast<double>(matched), &count_value) != napi_ok ||
-      napi_create_string_utf8(env, use_avx2 ? "avx2" : "scalar", NAPI_AUTO_LENGTH, &backend_value) != napi_ok) {
+      napi_create_string_utf8(env, backend_label, NAPI_AUTO_LENGTH, &backend_value) != napi_ok) {
     return throw_error(env, "nesLutFilterMask result allocation failed");
   }
   napi_set_named_property(env, result, "indices", indices);
@@ -2987,6 +3095,88 @@ static napi_value NesLutFilterMaskDispatchWrapper(napi_env env, napi_callback_in
 }
 
 // ── rotate4dQuaternions(vectors4d, qL4, qR4, n, inverse?, forceScalar?, backendOverride?) ──
+static bool tryRotate4dViaAtlasCAbi(
+    const float* input,
+    const float* ql,
+    const float* qr,
+    int32_t n,
+    float* output) {
+  const std::string backend_path = getAtlasNativeBackendPath();
+  if (backend_path.empty() || n <= 0) return false;
+  AtlasLoadedBackendV1 be;
+  if (atlas_load_backend_by_path_v1(backend_path.c_str(), &be) != ATLAS_STATUS_OK) return false;
+  if (!atlas_vtable_has_rotate4d_quaternions_v1(&be.vtable)) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+  const uint32_t abi_ver = be.vtable.abi_version;
+  AtlasConfigV1 cfg = {
+    static_cast<uint32_t>(sizeof(AtlasConfigV1)), abi_ver,
+    ATLAS_DEVICE_CPU_HOST, 0u, 1u, 1u,
+    static_cast<uint64_t>(n) * 4ull * sizeof(float) * 2ull + (64ull * 1024ull * 1024ull)
+  };
+  AtlasContextHandle ctx = nullptr;
+  AtlasStatusRecordV1 st{};
+  if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+  const int32_t rc = be.vtable.rotate4d_quaternions(
+      ctx, input, ql, qr, static_cast<uint32_t>(n), output, &st);
+  atlas_backend_destroy_context_v1(&be, ctx);
+  atlas_unload_backend_v1(&be);
+  return rc == ATLAS_STATUS_OK;
+}
+
+static bool tryHammingRangeFilterViaAtlasCAbi(
+    const std::uint32_t* qw,
+    const std::uint32_t* cw,
+    int32_t n,
+    int32_t wpr,
+    int32_t max_dist,
+    std::vector<int32_t>* hit_idx,
+    std::vector<int32_t>* hit_dist) {
+  const std::string backend_path = getAtlasNativeBackendPath();
+  if (backend_path.empty()) return false;
+  AtlasLoadedBackendV1 be;
+  if (atlas_load_backend_by_path_v1(backend_path.c_str(), &be) != ATLAS_STATUS_OK) return false;
+  if (!atlas_vtable_has_hamming_range_filter_v1(&be.vtable)) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+  const uint32_t abi_ver = be.vtable.abi_version;
+  AtlasConfigV1 cfg = {
+    static_cast<uint32_t>(sizeof(AtlasConfigV1)), abi_ver,
+    ATLAS_DEVICE_CPU_HOST, 0u, 1u, 1u,
+    static_cast<uint64_t>(n) * static_cast<uint64_t>(wpr) * sizeof(uint32_t) + (64ull * 1024ull * 1024ull)
+  };
+  AtlasContextHandle ctx = nullptr;
+  AtlasStatusRecordV1 st{};
+  if (atlas_backend_create_context_v1(&be, &cfg, &ctx, &st) != ATLAS_STATUS_OK) {
+    atlas_unload_backend_v1(&be);
+    return false;
+  }
+  hit_idx->resize(static_cast<size_t>(n));
+  hit_dist->resize(static_cast<size_t>(n));
+  uint32_t matched = 0u;
+  const int32_t rc = be.vtable.hamming_range_filter(
+      ctx, qw, cw, static_cast<uint32_t>(n), static_cast<uint32_t>(wpr),
+      static_cast<uint32_t>(max_dist),
+      n > 0 ? hit_idx->data() : nullptr,
+      n > 0 ? hit_dist->data() : nullptr,
+      static_cast<uint32_t>(n), &matched, &st);
+  atlas_backend_destroy_context_v1(&be, ctx);
+  atlas_unload_backend_v1(&be);
+  if (rc != ATLAS_STATUS_OK) {
+    hit_idx->clear();
+    hit_dist->clear();
+    return false;
+  }
+  hit_idx->resize(static_cast<size_t>(matched));
+  hit_dist->resize(static_cast<size_t>(matched));
+  return true;
+}
+
 static napi_value Rotate4dQuaternionsWrapper(napi_env env, napi_callback_info info) {
   size_t argc = 7;
   napi_value argv[7];
@@ -3039,6 +3229,8 @@ static napi_value Rotate4dQuaternionsWrapper(napi_env env, napi_callback_info in
     } else if(backend_override==3) {
       if(!nes_lut_runtime_supports_avx512f()) return throw_error(env,"rotate4dQuaternions: AVX512F backend unavailable");
       rotate4d_quaternions_avx512_tu(input,ql,qr,n,output);
+    } else if(tryRotate4dViaAtlasCAbi(input,ql,qr,n,output)) {
+      /* executed via AtlasNativeCAbiV1 v1.2 */
     } else if(nes_lut_runtime_supports_avx512f()) rotate4d_quaternions_avx512_tu(input,ql,qr,n,output);
     else if(nes_lut_runtime_supports_avx2()) rotate4d_quaternions_avx2_tu(input,ql,qr,n,output);
     else rotate4d_quaternions_scalar_reference(input,ql,qr,n,output);
@@ -3152,20 +3344,22 @@ static napi_value HammingRangeFilterWrapper(napi_env env, napi_callback_info inf
   const auto* cw = static_cast<const std::uint32_t*>(cd);
   std::vector<int32_t> hit_idx;
   std::vector<int32_t> hit_dist;
-  for (int32_t i = 0; i < n; ++i) {
-    const std::uint32_t* row = cw + static_cast<size_t>(i) * static_cast<size_t>(wpr);
-    int32_t dist = 0;
-    for (int32_t w = 0; w < wpr; ++w) {
-      std::uint32_t x = qw[w] ^ row[w];
+  if (!tryHammingRangeFilterViaAtlasCAbi(qw, cw, n, wpr, max_dist, &hit_idx, &hit_dist)) {
+    for (int32_t i = 0; i < n; ++i) {
+      const std::uint32_t* row = cw + static_cast<size_t>(i) * static_cast<size_t>(wpr);
+      int32_t dist = 0;
+      for (int32_t w = 0; w < wpr; ++w) {
+        std::uint32_t x = qw[w] ^ row[w];
 #if defined(_MSC_VER)
-      dist += static_cast<int32_t>(__popcnt(x));
+        dist += static_cast<int32_t>(__popcnt(x));
 #else
-      dist += __builtin_popcount(x);
+        dist += __builtin_popcount(x);
 #endif
-    }
-    if (dist <= max_dist) {
-      hit_idx.push_back(i);
-      hit_dist.push_back(dist);
+      }
+      if (dist <= max_dist) {
+        hit_idx.push_back(i);
+        hit_dist.push_back(dist);
+      }
     }
   }
 

@@ -1079,6 +1079,12 @@ policy-learning path.
 - Added a SearchRuntime-level stale-centroid regression: a stale manifest is rejected as diagnostic output and the exact response packet ordering remains identical to the ordinary search path. Focused cosine-index, crosswalk, and SearchRuntime suites pass 14/14. The cosine-ranked rows and `centroidId` dictionary remain an in-memory derived index; no persistent centroid table or Valkey write is required or introduced.
 - Production integration remains blocked: `/api/retrieval/search-unified` calls the existing semantic workflow, but no authoritative request-scoped feature-source provider or live centroid manifest reader is configured there. Do not call the fixture composition `LIVE_PROVEN`; the next owner must supply revision-qualified candidates/features and independently read back the centroid manifest before route wiring, ACE admission, or ContextManifest claims.
 
+### Revision-qualified centroid descriptor cache increment — 2026-12-14
+
+- Extended the existing centroid descriptor/key contract to bind workspace revision, candidate snapshot revision, ordinal-map checksum, representation revision, centroid artifact checksum, namespace, and lookup hash. The value remains a tiny locator descriptor; vectors, embeddings, source text, and packet identity are rejected.
+- Added `centroid-descriptor-valkey-v1.ts`: bounded MGET lookup (maximum 128 requests, duplicate-key deduplication), fail-open `MISS`/`STALE`/`UNAVAILABLE` results, manifest-bound descriptor construction, and an injected TTL-limited SET writer. No wildcard key enumeration, PG fallback, delete, or automatic production caller is added. The production Valkey read seam is available but not called from a retrieval route.
+- Focused Vitest passed 33/33 across cache identity, centroid lookup, artifact, cosine-index, and the new cache adapter. `npm run check:native` passed with 2,198 files, 0 errors, and 0 warnings. These are contract/static checks only. No live Valkey read/write, Postgres read reduction, caller wiring, ACE readback, or task closure was performed; 11D centroid gates remain open.
+
 ### ACE cursor recovery lineage guard — 2026-10-13
 
 - `getCachedCursorPacket()` previously parsed Redis JSON with a TypeScript cast, accepted a cursor containing only `packet_key` plus self-reported PASS gates, and synthesized an empty `source_ref` with score `1.0`. It had no in-repository callers at audit time, so live exposure is not established.

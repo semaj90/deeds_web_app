@@ -38,7 +38,19 @@ export function segmentMarkdownSectionsV1({ sourceBytes, sourceRef, sourceRevisi
   if (!sourceRef || !sourceRevision || !workspaceRevision) throw new Error('source and workspace revisions are required');
 
   const lines = lineTable(sourceBytes);
-  const headings = lines.map((line, index) => ({ ...headingMatch(line.text), index })).filter((entry) => entry.level);
+  // Headings inside fenced examples are code, even when they begin at column zero.
+  const headings = [];
+  let headingFence = null;
+  for (const [index, line] of lines.entries()) {
+    const fence = fenceMatch(line.text);
+    if (headingFence) {
+      if (fence && fence.marker === headingFence.marker && fence.width >= headingFence.width && !fence.info) headingFence = null;
+      continue;
+    }
+    if (fence) { headingFence = fence; continue; }
+    const heading = headingMatch(line.text);
+    if (heading) headings.push({ ...heading, index });
+  }
   const sections = [];
   const stack = [];
   const starts = headings.length ? [...new Set([0, ...headings.map((heading) => heading.index)])] : [0];
@@ -77,7 +89,7 @@ export function segmentMarkdownSectionsV1({ sourceBytes, sourceRef, sourceRevisi
     if (!fence && !open) continue;
     if (fence && !open) {
       open = { line, fence };
-    } else if (fence && open && fence.marker === open.fence.marker && fence.width >= open.fence.width) {
+    } else if (fence && open && fence.marker === open.fence.marker && fence.width >= open.fence.width && !fence.info) {
       const startByte = open.line.start;
       const endByte = line.end;
       fences.push({

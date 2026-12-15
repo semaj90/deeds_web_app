@@ -103,6 +103,24 @@ import { compileTaxonomyScopeV1 } from '../atlas/agentic-file-compiler/taxonomy-
 import { buildQueryExpansionBundleV1 } from '../atlas/agentic-file-compiler/query-expansion-v1.js';
 
 describe('search runtime bridge', () => {
+  it('requires read-only mode for lexical-only execution', () => {
+    expect(() => new SearchRuntime({ lexicalOnly: true })).toThrow('LEXICAL_ONLY_REQUIRES_READ_ONLY');
+  });
+
+  it('runs lexical-only retrieval without probing the legacy embedder or graph', async () => {
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({ candidates: [], laneReceipts: [] });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const result = await new SearchRuntime({ readOnly: true, lexicalOnly: true })
+      .search({ text: 'lexical-only-test', topK: 5 });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(mockReadKagHypergraphNeighborsV1).not.toHaveBeenCalled();
+    expect(mockRetrieveAllCandidatesWithReceipts).toHaveBeenCalledWith(
+      'lexical-only-test', expect.anything(), undefined,
+      expect.objectContaining({ lexicalOnly: true, includeGoDenseLane: false }),
+    );
+    expect(result.provenance.readOnly).toBe(true);
+  });
   it('carries graph edge evidence to final packets only when packet and revisions match', () => {
     const candidate = {
       id: 'packet-a', packetKey: 'packet-a', sourceRef: 'src/a.ts', summary: '', content: '', score: 0.8,
@@ -1666,7 +1684,7 @@ describe('Function Registry final Top-K proof identity', () => {
     });
   });
 
-  it('forwards row-aligned xgboost scoreRows when projection manifest and source values are admitted, and stays null otherwise', async () => {
+  it('rejects caller-provided xgboost values without a server-owned feature source', async () => {
     const { XGBOOST_SIDECAR_FEATURES } = await import('../atlas/classification/xgboost-sidecar-feature-admission-v1.js');
     const { buildXgboostSidecarFeatureProjectionV1 } = await import('../atlas/classification/xgboost-sidecar-feature-projection-v1.js');
 
@@ -1712,8 +1730,7 @@ describe('Function Registry final Top-K proof identity', () => {
     });
 
     const callWithManifest = mockRerankCanonicalFeatureEnvelopes.mock.calls.at(-1)?.[2];
-    expect(Array.isArray(callWithManifest?.scoreRows)).toBe(true);
-    expect(callWithManifest?.scoreRows).toHaveLength(1);
+    expect(callWithManifest?.scoreRows).toBeNull();
 
     await runtime.search({ text: 'syn01 scoreRows omitted', topK: 1 });
     const callWithoutManifest = mockRerankCanonicalFeatureEnvelopes.mock.calls.at(-1)?.[2];

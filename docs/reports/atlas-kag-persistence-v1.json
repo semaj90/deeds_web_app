@@ -19,11 +19,11 @@
     },
     {
       "table": "atlas_hyperedges",
-      "rows": 62802
+      "rows": 62827
     },
     {
       "table": "atlas_hyperedge_members",
-      "rows": 125604
+      "rows": 125704
     }
   ],
   "contractRegistry": [

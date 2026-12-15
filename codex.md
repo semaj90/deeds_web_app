@@ -10,6 +10,21 @@ Canonical lanes:
 - ACE / NES: context cards and prompt injection
 - TurboVec / Karpathy / SOM: quantization, clustering, and routing hints
 
+## End-to-End Recommendations & Agentic Error Fixing Closure (2026-12-15)
+
+- **Verified Live & Tested Gates:**
+  - `npm run services:health`: `13/13` UP; `:8090` `/v1/models` & `/props` `200 OK` (`ornith-1.5-9b`, `.tmp/review/gap-live8090-receipt-v1.json`).
+  - `:8094` EG2 CPU ONNX vs. canonical TRT-RTX (`GAP-P5` 64-row cohort): `64/64` digests, `Recall@5: 1.0`, `Recall@10: 0.99375` (`.tmp/review/eg2-cpu-8094-real-64-recall-v1.json`).
+  - `:8100` Go Retrieval: `SQLSTATE 42804` fixed in `services/go-retrieval-service/main.go`, `go test ./...` (`3.222s`), rebuilt container returning `200 OK` on `/search/bm25` (`3` hits, `error: null`).
+  - Qdrant 1.20 `code_text` BM25: isolated `atlas_code_text_bm25_canary_v1` (`64` pts, `scoring: { type: "bm25" }`, `5` hits, `.tmp/review/qdrant-120-code-text-bm25-canary-v1.json`).
+  - PG18 N-ary HyperGraphRAG (`arity = 4`): `25` hyperedges + `100` members admitted (`atlas_hyperedges: 62,827`, `atlas_hyperedge_members: 125,704`, `.tmp/review/nary-arity4-admission-receipt-v1.json`); `kag-taxonomy-candidate-producer-live-proof-v1.mts` `PROVEN` (`cleanup: VERIFIED_REMOVED`).
+  - 5D ABI + SIMD + ATen + Radix/KMeans/OU + ACE: `reconcileStatic5ToFeatureMatrix5()` (`[3, 2, 1, 0, 4]`, `24/24` Vitest, `npm run check` `0` errors), `tensorrt_bridge.node` (`maxAbsErr: 9.28e-8`), ATen `13D->5D` (`0.0` err), `ouResidualL2: 1.80e-15`, `GAP-P5` ACE manifest (`sha256:c7134c3e...`), `PENDING_REVIEW` SFT/QLoRA (`sha256:39513389...`), `audit:drizzle` `10/11`, `audit:contracts` `high: 0`, `audit:canonical-projection-fabric` `NOT_SAFE_TO_PROJECT` (`nomination_resolution.clean: true` at `29,140/29,140`).
+- **Next Steps:**
+  1. Align `graphify_files.workspace_revision` to `sha256:5fbcf543...` -> run `graphify-symbol-extractor-v1.mts --limit 250 --apply` (`MINIFORGE_SIDECAR_URL=http://127.0.0.1:8095`) -> `symbol-reconciliation-writer-v1.mts --allow-create --apply`.
+  2. Populate `:8100` policy/artifact pins in `docker-compose.yml` (`READY_DEGRADED` -> `READY`) and wire `GetSemanticAstPackets`.
+  3. Backfill `embedding_fp32` + workspace/source admission (`135,287` rows, `4` `fp32`) before `project-eg2-mrl-batch-v1.mjs --apply`.
+  4. Keep `SearchRuntime` single-fusion RRF -> `ContextManifest` -> `FourHead`/`XGBoost` -> `DSPy` -> `ACE` -> `PENDING_REVIEW` SFT/QLoRA export.
+
 ## Parent Atlas Workstation PostgreSQL endpoint (operator-confirmed 2026-12-11)
 
 - Use the configured Parent Atlas Workstation PostgreSQL endpoint on host `127.0.0.1:5434` (`legal_ai_db`) for current Workstation reads. Do not require or invent a separate `:5432` Workstation database/DSN. A listener on `:5432` is not proof of a usable PostgreSQL database identity; its current process/service/catalog were not verified.

@@ -439,7 +439,7 @@ describe('SearchRuntimeSelectedCandidateSetV1', () => {
 
     const taskSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
       universeMap: taskUniverse,
-      requestId: 'request:universe-openspec',
+      requestId: 'request:cross-corpus-rrf',
       queryDigest: QUERY,
       retrievalPolicyRevision: 'search-policy:r1',
       selectedCandidates: [
@@ -490,7 +490,7 @@ describe('SearchRuntimeSelectedCandidateSetV1', () => {
     if (packetUniverse.universeKind !== 'PACKET_CANDIDATE') throw new Error('expected PACKET_CANDIDATE');
     const packetSel = buildSearchRuntimeUniverseSelectedCandidateSetV1({
       universeMap: packetUniverse,
-      requestId: 'request:fuse-packet',
+      requestId: 'request:cross-corpus-rrf',
       queryDigest: QUERY,
       retrievalPolicyRevision: 'search-policy:r1',
       selectedCandidates: [selectedB],
@@ -508,9 +508,27 @@ describe('SearchRuntimeSelectedCandidateSetV1', () => {
     expect(fused.writesPerformed).toBe(false);
 
     const runtimeFused = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
-      requestId: 'request:search-runtime-method-rrf',
+      requestId: 'request:cross-corpus-rrf',
       lanes: [packetSel, taskSelection],
     });
     expect(runtimeFused.fused.map((r) => r.universeKey)).toEqual(fused.fused.map((r) => r.universeKey));
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({
+      requestId: 'request:other', lanes: [packetSel, taskSelection],
+    })).toThrow('CROSS_CORPUS_REQUEST_MISMATCH');
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({
+      requestId: 'request:cross-corpus-rrf', lanes: [packetSel, packetSel],
+    })).toThrow('CROSS_CORPUS_DUPLICATE_SELECTION');
+    const otherQuery = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: packetUniverse, requestId: 'request:cross-corpus-rrf',
+      queryDigest: 'f'.repeat(64), retrievalPolicyRevision: 'search-policy:r1', selectedCandidates: [selectedB],
+    });
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({
+      requestId: 'request:cross-corpus-rrf', lanes: [packetSel, otherQuery],
+    })).toThrow('CROSS_CORPUS_QUERY_MISMATCH');
+    const tampered = structuredClone(packetSel);
+    tampered.selection.selectedCandidates[0].score = 0.123;
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({
+      requestId: 'request:cross-corpus-rrf', lanes: [tampered],
+    })).toThrow('CROSS_CORPUS_SELECTION_INTEGRITY_MISMATCH');
   });
 });

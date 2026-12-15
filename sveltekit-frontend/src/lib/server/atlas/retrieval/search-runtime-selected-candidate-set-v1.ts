@@ -801,8 +801,25 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
     }
   >();
 
+  let queryDigest: string | undefined;
+  const seenSelections = new Set<string>();
+  const parentByIdentity = new Map<string, string>();
   for (const lane of input.lanes) {
     const parsed = searchRuntimeUniverseSelectedCandidateSetV1Schema.parse(lane);
+    if (parsed.selection.requestId !== input.requestId) {
+      throw new Error('CROSS_CORPUS_REQUEST_MISMATCH');
+    }
+    if (queryDigest !== undefined && queryDigest !== parsed.selection.queryDigest) {
+      throw new Error('CROSS_CORPUS_QUERY_MISMATCH');
+    }
+    queryDigest = parsed.selection.queryDigest;
+    const { selectionChecksum, ...selectionBody } = parsed.selection;
+    if (candidateOrdinalMapChecksum(selectionBody) !== selectionChecksum
+      || parsed.selection.selectedCount !== parsed.selection.selectedCandidates.length) {
+      throw new Error('CROSS_CORPUS_SELECTION_INTEGRITY_MISMATCH');
+    }
+    if (seenSelections.has(selectionChecksum)) throw new Error('CROSS_CORPUS_DUPLICATE_SELECTION');
+    seenSelections.add(selectionChecksum);
     const ranked = [...parsed.selection.selectedCandidates].sort((a, b) =>
       b.score !== a.score ? b.score - a.score : a.candidateOrdinal - b.candidateOrdinal,
     );
@@ -815,6 +832,12 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
             ? (cand as z.infer<typeof externalDocSelectedCandidateInputV1Schema>).chunkId
             : (cand as z.infer<typeof openSpecTaskSelectedCandidateInputV1Schema>).taskStableKey;
       const universeKey = `${parsed.universeKind}:${canonicalId}`;
+      const parentBinding = `${parsed.selection.parentOrdinalMapChecksum}:${cand.candidateOrdinal}`;
+      const previousBinding = parentByIdentity.get(universeKey);
+      if (previousBinding !== undefined && previousBinding !== parentBinding) {
+        throw new Error('CROSS_CORPUS_PARENT_BINDING_MISMATCH');
+      }
+      parentByIdentity.set(universeKey, parentBinding);
       const existing = acc.get(universeKey);
       const contrib = 1 / (rrfK + rank);
       if (existing) {

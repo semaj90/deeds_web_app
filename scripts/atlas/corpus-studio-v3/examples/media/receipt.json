@@ -1,0 +1,18 @@
+{
+  "schema": "atlas.media.fixture.v1",
+  "origin": "SYNTHETIC",
+  "canonical_authority": false,
+  "training_eligible": false,
+  "video_sha256": "sha256:a80a6372c200be0476f96ab73598dc89c9ebccaa515f22ca3e47519c1d2e07ae",
+  "frame_sha256": "sha256:cb479271939baad15dbdf00d5621d76ab82dea353544329a30eaf42a3191ec00",
+  "frame_time_ms": 0,
+  "duration_seconds": 8.087982,
+  "ocr_engine": "tesseract 5.5.0",
+  "ocr_text": "Function: retrieve_candidates\nInput: query, top_k\n\nOutput: ranked evidence\nAuthority: proposal only\n",
+  "expected_screen_text": "Function: retrieve_candidates\nInput: query, top_k\nOutput: ranked evidence\nAuthority: proposal only",
+  "reference_speech_script": "Retrieve candidates accepts a query and a top K value. It returns ranked evidence proposals.",
+  "asr_status": "NOT_RUN",
+  "asr_transcript": null,
+  "license": "original synthetic fixture; no third-party corpus content",
+  "receipt_id": "sha256:d40211f3d6063823f4498390d901213e294d291ca87183b5fdd7878bf1420632"
+}

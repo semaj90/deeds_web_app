@@ -1,0 +1,21 @@
+format-version: 1.2
+ontology: atlas-studio-draft
+remark: Synthetic vocabulary only; not ATLASDOM or ATLASPLAT authority.
+
+[Term]
+id: ATLASDRAFT:0001
+name: semantic retrieval
+synonym: "dense retrieval" EXACT []
+
+[Term]
+id: ATLASDRAFT:0002
+name: lexical retrieval
+synonym: "BM25" EXACT []
+
+[Term]
+id: ATLASDRAFT:0003
+name: prompt optimization
+
+[Term]
+id: ATLASDRAFT:0004
+name: ontology mapping

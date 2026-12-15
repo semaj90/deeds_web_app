@@ -8,8 +8,8 @@
  * Manifold4OrientationV1 without inventing identity or revision fields.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
 
 const root = process.cwd();
 const assignmentPath = resolve(root, 'models/som/som_assignments.json');
@@ -89,6 +89,15 @@ const report = {
   productionClaim: false,
 };
 
-const outputPath = resolve(root, 'docs/reports/manifold4-producer-alignment-audit-v1.json');
+const outputRelativePath = String(process.env.ATLAS_MANIFOLD4_AUDIT_OUT ?? 'docs/reports/manifold4-producer-alignment-audit-v1.json').trim();
+if (!outputRelativePath || outputRelativePath.startsWith('/') || /^[A-Za-z]:[\\/]/.test(outputRelativePath)) {
+  throw new Error('ATLAS_MANIFOLD4_AUDIT_OUT_MUST_BE_REPO_RELATIVE');
+}
+const outputPath = resolve(root, outputRelativePath);
+const outputFromRoot = relative(root, outputPath);
+if (!outputFromRoot || outputFromRoot === '..' || outputFromRoot.startsWith(`..${sep}`)) {
+  throw new Error('ATLAS_MANIFOLD4_AUDIT_OUT_OUTSIDE_REPOSITORY');
+}
+mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-console.log(JSON.stringify({ ...report, reportPath: 'docs/reports/manifold4-producer-alignment-audit-v1.json' }, null, 2));
+console.log(JSON.stringify({ ...report, reportPath: outputFromRoot }, null, 2));

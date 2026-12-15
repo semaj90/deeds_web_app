@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import {
   buildEg2AstContextInputV1,
   computeAstChunkByteOverlapV1,
@@ -52,10 +53,13 @@ describe('ast-eg2-span-traversal-v1', () => {
   });
 
   it('traverses EG2 seed chunks with exact AST span joins and explicit availability masks', () => {
+    const bytes = Buffer.from('x'.repeat(200));
+    const sourceContentSha256 = createHash('sha256').update(bytes).digest('hex');
     const seed = {
       chunkId: 'ck-seed',
       sourceRef: 'src/runtime.ts',
       sourceRevision: REV_A,
+      sourceContentSha256,
       startByte: 0,
       endByte: 200,
       language: 'typescript',
@@ -67,6 +71,7 @@ describe('ast-eg2-span-traversal-v1', () => {
       chunkId: 'ck-hop1',
       sourceRef: 'src/helper.ts',
       sourceRevision: REV_A,
+      sourceContentSha256,
       startByte: 0,
       endByte: 100,
       language: 'typescript',
@@ -77,11 +82,16 @@ describe('ast-eg2-span-traversal-v1', () => {
     const res = traverseAstAwareEg2ChunksV1({
       seedChunks: [seed],
       corpusChunks: [seed, neighbor],
+      sourceReadbacks: [
+        { sourceRef: seed.sourceRef, sourceRevision: REV_A, bytes },
+        { sourceRef: neighbor.sourceRef, sourceRevision: REV_A, bytes },
+      ],
       astNodes: [
         {
           treeNodeId: 'tn-seed',
           sourceRef: 'src/runtime.ts',
           sourceRevision: REV_A,
+          sourceContentSha256,
           nodeKind: 'function',
           qualifiedSymbol: 'createSearchRuntime',
           startByte: 20,
@@ -104,5 +114,30 @@ describe('ast-eg2-span-traversal-v1', () => {
     expect(res.nodes[1].viaRelation).toBe('IMPORTS_MODULE');
     expect(res.nodes[1].scores.eg2Cosine).toBeNull();
     expect(res.nodes[1].availabilityMask).toEqual({ hasEg2: false, hasBm25: false, hasAst: false });
+  });
+
+  it('rejects stale bytes, missing readbacks and split UTF-8 spans before traversal', () => {
+    const bytes = Buffer.from('éx', 'utf8');
+    const sourceContentSha256 = createHash('sha256').update(bytes).digest('hex');
+    const chunk = {
+      chunkId: 'c', sourceRef: 'a.ts', sourceRevision: REV_A, sourceContentSha256,
+      startByte: 0, endByte: 2, language: 'typescript', domain: 'test', eg2CosineScore: null,
+    };
+    const input = {
+      seedChunks: [chunk], corpusChunks: [], astNodes: [],
+      sourceReadbacks: [{ sourceRef: 'a.ts', sourceRevision: REV_A, bytes }],
+    };
+    expect(traverseAstAwareEg2ChunksV1(input).nodes).toHaveLength(1);
+    expect(() => traverseAstAwareEg2ChunksV1({ ...input, sourceReadbacks: [] }))
+      .toThrow('AST_EG2_SOURCE_HASH_MISMATCH');
+    expect(() => traverseAstAwareEg2ChunksV1({
+      ...input, sourceReadbacks: [{ ...input.sourceReadbacks[0], bytes: Buffer.from('abc') }],
+    })).toThrow('AST_EG2_SOURCE_HASH_MISMATCH');
+    expect(() => traverseAstAwareEg2ChunksV1({
+      ...input, seedChunks: [{ ...chunk, startByte: 1 }],
+    })).toThrow('AST_EG2_SOURCE_SPAN_UTF8_INVALID');
+    expect(() => traverseAstAwareEg2ChunksV1({
+      ...input, seedChunks: [{ ...chunk, endByte: 4 }],
+    })).toThrow('AST_EG2_SOURCE_SPAN_INVALID');
   });
 });

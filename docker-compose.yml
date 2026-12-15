@@ -1032,7 +1032,8 @@ services:
     networks:
       - legal-ai-network
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8100/health"]
+      # GET, not --spider: auth middleware answers HEAD /health with 401 (GET is open), which left the container "unhealthy".
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8100/health"]
       interval: 30s
       timeout: 5s
       retries: 3

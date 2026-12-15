@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CANDIDATE_FEATURE_NAMES } from '../contracts/feature-extraction-v1.js';
-import { buildCandidateFeatureTileV1 } from './candidate-feature-tile-v1.js';
+import { createNaryFactProposalV1 } from '../graph/nary-fact-proposal-v1.js';
+import {
+  bindEvidenceToCandidateFeatureTileV1,
+  buildCandidateFeatureTileV1,
+} from './candidate-feature-tile-v1.js';
 import { adaptProfilesToCandidateFeatureMatrixV1 } from '../../retrieval/candidate-feature-matrix-adapter-v1.js';
 import type { ChunkRetrievalProfileV1 } from '../../retrieval/chunk-retrieval-profile-v1.js';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
@@ -95,5 +99,102 @@ describe('CandidateFeatureTileV1', () => {
     expect(reordered.featureCrosswalkChecksum).not.toBe(buildCandidateFeatureTileV1(input).featureCrosswalkChecksum);
     expect(() => buildCandidateFeatureTileV1({ ...input, featureNames: [...featureNames.slice(0, 15), 'not_a_feature'] })).toThrow('UNKNOWN_FEATURE');
     expect(() => buildCandidateFeatureTileV1({ ...input, featureNames: [...featureNames.slice(0, 15), featureNames[0]!] })).toThrow('DUPLICATE_FEATURE');
+  });
+
+  it('binds checksum-verified n-ary proposals and taxonomy domains onto feature tiles and fails closed on stale/tampered evidence', () => {
+    const source = adapter();
+    const tile = buildCandidateFeatureTileV1({ adapter: source, candidateOrdinals: [0, 2], featureNames });
+
+    const validProposal = createNaryFactProposalV1({
+      sourceRef: 'src/a.ts',
+      sourceRevision: 'sha256:source-a',
+      workspaceRevision: 'sha256:workspace-a',
+      packetKey: 'a',
+      graphRevision: 'graph:v1',
+      producerRevision: 'tile-test:v1',
+      predicate: 'IMPLEMENTS',
+      participants: [
+        { canonicalId: 'sym:a', role: 'subject', entityType: 'symbol' },
+        { canonicalId: 'iface:b', role: 'object', entityType: 'symbol' },
+        { canonicalId: 'pkt:a', role: 'evidence', entityType: 'packet' },
+      ],
+      evidenceRefs: ['ev:1'],
+      admission: 'PROPOSED',
+    });
+
+    const bound = bindEvidenceToCandidateFeatureTileV1({
+      tile,
+      naryProposals: [validProposal],
+      taxonomyDomainByPacketKey: { a: 'retrieval', c: 'graph' },
+    });
+
+    expect(bound.schema).toBe('atlas.evidence-qualified-feature-tile.v1');
+    expect(bound.canonicalAuthority).toBe(false);
+    expect(bound.writesPerformed).toBe(false);
+    expect(bound.rowBindings).toEqual([
+      {
+        packetKey: 'a',
+        candidateOrdinal: 0,
+        taxonomyDomainId: 'retrieval',
+        naryProposalChecksums: [validProposal.proposalChecksum],
+      },
+      {
+        packetKey: 'c',
+        candidateOrdinal: 2,
+        taxonomyDomainId: 'graph',
+        naryProposalChecksums: [],
+      },
+    ]);
+    expect(bound.evidenceBindingChecksum).toMatch(/^sha256:[a-f0-9]{64}$/);
+
+    // Tampered checksum -> fail closed
+    expect(() =>
+      bindEvidenceToCandidateFeatureTileV1({
+        tile,
+        naryProposals: [{ ...validProposal, proposalChecksum: '0'.repeat(64) }],
+      })
+    ).toThrow('TILE_EVIDENCE_CHECKSUM_INVALID');
+
+    // Workspace revision mismatch -> fail closed
+    const wrongWs = createNaryFactProposalV1({
+      sourceRef: 'src/a.ts',
+      sourceRevision: 'sha256:source-a',
+      workspaceRevision: 'sha256:workspace-stale',
+      packetKey: 'a',
+      graphRevision: 'graph:v1',
+      producerRevision: 'tile-test:v1',
+      predicate: 'IMPLEMENTS',
+      participants: [
+        { canonicalId: 'sym:a', role: 'subject', entityType: 'symbol' },
+        { canonicalId: 'iface:b', role: 'object', entityType: 'symbol' },
+        { canonicalId: 'pkt:a', role: 'evidence', entityType: 'packet' },
+      ],
+      evidenceRefs: ['ev:1'],
+      admission: 'PROPOSED',
+    });
+    expect(() =>
+      bindEvidenceToCandidateFeatureTileV1({ tile, naryProposals: [wrongWs] })
+    ).toThrow('TILE_EVIDENCE_WORKSPACE_REVISION_MISMATCH');
+
+    // Source revision mismatch -> fail closed
+    const wrongSrc = createNaryFactProposalV1({
+      sourceRef: 'src/a.ts',
+      sourceRevision: 'sha256:source-stale',
+      workspaceRevision: 'sha256:workspace-a',
+      packetKey: 'a',
+      graphRevision: 'graph:v1',
+      producerRevision: 'tile-test:v1',
+      predicate: 'IMPLEMENTS',
+      participants: [
+        { canonicalId: 'sym:a', role: 'subject', entityType: 'symbol' },
+        { canonicalId: 'iface:b', role: 'object', entityType: 'symbol' },
+        { canonicalId: 'pkt:a', role: 'evidence', entityType: 'packet' },
+      ],
+      evidenceRefs: ['ev:1'],
+      admission: 'PROPOSED',
+    });
+    expect(() =>
+      bindEvidenceToCandidateFeatureTileV1({ tile, naryProposals: [wrongSrc] })
+    ).toThrow('TILE_EVIDENCE_SOURCE_REVISION_MISMATCH');
   });
 });

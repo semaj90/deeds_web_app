@@ -24,6 +24,7 @@ import struct
 import zlib
 from pathlib import Path
 from typing import Any
+from .feature_matrix_5_layout_v1 import validate_feature_matrix_5_artifact_v1
 
 try:
     import pyarrow.ipc as ipc
@@ -185,7 +186,9 @@ def query_duckdb_arrow_bytea_alignment_v1(
     """Align Arrow FeatureMatrix rows with encoded BYTEA/BLOB RPC packets in DuckDB."""
     if ipc is None:
         raise RuntimeError("RPC_ARROW_CODEC_UNAVAILABLE")
-    table = ipc.open_file(str(arrow_path)).read_all()
+    with ipc.open_file(str(arrow_path)) as reader:
+        validate_feature_matrix_5_artifact_v1(reader.schema, arrow_path)
+        table = reader.read_all()
     chunk_ids = table["chunk_id"].to_pylist()[:limit]
     source_refs = table["source_ref"].to_pylist()[:limit]
     revisions = table["source_revision"].to_pylist()[:limit]

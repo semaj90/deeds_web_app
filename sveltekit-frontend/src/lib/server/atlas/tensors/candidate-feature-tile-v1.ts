@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
 import { CANDIDATE_FEATURE_NAMES } from '../contracts/feature-extraction-v1.js';
+import {
+  verifyNaryFactProposalChecksumV1,
+  type NaryFactProposalV1,
+} from '../graph/nary-fact-proposal-v1.js';
 import type {
   CandidateFeatureIdentityV1,
   CandidateFeatureMatrixAdapterV1,
@@ -149,6 +153,79 @@ export function buildCandidateFeatureTileV1(input: {
     sourceMatrixChecksum,
     featureCrosswalkChecksum,
     tileChecksum,
+    canonicalAuthority: false,
+    writesPerformed: false,
+    rankingPromotion: false,
+  };
+}
+
+export interface TileRowEvidenceBindingV1 {
+  packetKey: string;
+  candidateOrdinal: number;
+  taxonomyDomainId: string | null;
+  naryProposalChecksums: readonly string[];
+}
+
+export interface EvidenceQualifiedFeatureTileV1 {
+  schema: 'atlas.evidence-qualified-feature-tile.v1';
+  tile: CandidateFeatureTileV1;
+  rowBindings: readonly TileRowEvidenceBindingV1[];
+  evidenceBindingChecksum: string;
+  canonicalAuthority: false;
+  writesPerformed: false;
+  rankingPromotion: false;
+}
+
+/**
+ * Bind verified n-ary fact proposals and domain taxonomy labels onto a CandidateFeatureTileV1.
+ * Fails closed on invalid proposal checksums or mismatched workspace/source revisions.
+ */
+export function bindEvidenceToCandidateFeatureTileV1(input: {
+  tile: CandidateFeatureTileV1;
+  naryProposals: readonly NaryFactProposalV1[];
+  taxonomyDomainByPacketKey?: Readonly<Record<string, string>>;
+}): EvidenceQualifiedFeatureTileV1 {
+  const { tile, naryProposals } = input;
+  const taxonomyMap = input.taxonomyDomainByPacketKey ?? {};
+
+  const identityByPacket = new Map(tile.identities.map((id) => [id.packetKey, id]));
+  const proposalsByPacket = new Map<string, string[]>();
+
+  for (const proposal of naryProposals) {
+    if (!verifyNaryFactProposalChecksumV1(proposal)) {
+      throw new Error('TILE_EVIDENCE_CHECKSUM_INVALID');
+    }
+    if (proposal.workspaceRevision !== tile.workspaceRevision) {
+      throw new Error('TILE_EVIDENCE_WORKSPACE_REVISION_MISMATCH');
+    }
+    const targetIdentity = identityByPacket.get(proposal.packetKey);
+    if (targetIdentity) {
+      if (proposal.sourceRevision !== targetIdentity.sourceRevision || proposal.sourceRef !== targetIdentity.sourceRef) {
+        throw new Error('TILE_EVIDENCE_SOURCE_REVISION_MISMATCH');
+      }
+      const list = proposalsByPacket.get(proposal.packetKey) ?? [];
+      list.push(proposal.proposalChecksum);
+      proposalsByPacket.set(proposal.packetKey, list);
+    }
+  }
+
+  const rowBindings: TileRowEvidenceBindingV1[] = tile.identities.map((identity) => ({
+    packetKey: identity.packetKey,
+    candidateOrdinal: identity.candidateOrdinal,
+    taxonomyDomainId: taxonomyMap[identity.packetKey] ?? null,
+    naryProposalChecksums: (proposalsByPacket.get(identity.packetKey) ?? []).slice().sort(),
+  }));
+
+  const evidenceBindingChecksum = sha256({
+    tileChecksum: tile.tileChecksum,
+    rowBindings,
+  });
+
+  return {
+    schema: 'atlas.evidence-qualified-feature-tile.v1',
+    tile,
+    rowBindings,
+    evidenceBindingChecksum,
     canonicalAuthority: false,
     writesPerformed: false,
     rankingPromotion: false,

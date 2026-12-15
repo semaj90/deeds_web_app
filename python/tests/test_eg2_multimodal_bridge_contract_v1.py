@@ -162,7 +162,7 @@ def test_embed_keeps_json_default_and_negotiates_checksumsummed_binary_float32(m
             return [Encoding() for _ in texts]
 
     class Session:
-        def run(self, output_names, feeds):
+        def run(self, output_names, feeds, run_options=None):
             result = np.zeros((len(feeds["input_ids"]), 768), dtype=np.float32)
             for row in range(len(result)):
                 result[row, row] = 1.0
