@@ -16,6 +16,7 @@ import {
   buildEg2QdrantProjectionPayloadV1,
   EG2_FP32_PROJECTION_INPUT_OWNER_V1,
   EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
+  evaluateEg2ProjectionServingEligibilityV1,
   isEg2ProjectionServingQualifiedV1,
   matchesEg2QdrantProjectionPayloadReadbackV1,
   validateEg2Fp32ProjectionInputV1,
@@ -79,6 +80,7 @@ function runPsql(sql) {
 }
 
 const apply = process.argv.includes('--apply');
+const qualifiedFp32Only = process.argv.includes('--qualified-fp32-only');
 const limitArg = process.argv.find((a) => a.startsWith('--limit='));
 const manifestArg = process.argv.find((a) => a.startsWith('--manifest='))?.slice('--manifest='.length);
 const receiptArg = process.argv.find((a) => a.startsWith('--receipt='))?.slice('--receipt='.length);
@@ -86,6 +88,29 @@ const maxRows = limitArg ? Math.max(1, Number(limitArg.slice(8))) : 1_000_000;
 const pgPageSize = 1000;
 const qdrantBatchSize = 250;
 const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, '');
+const isSubsetCanary = Boolean(limitArg || manifestArg);
+const projectionScope = isSubsetCanary ? 'SUBSET_CANARY' : 'COMPLETE_COLLECTION_GENERATION';
+let sourceAdmissionOwner = {
+  path: 'docs/reports/current-source-authority-v1.json',
+  admission: 'MISSING_OWNER_REPORT',
+  workspaceId: null,
+  workspaceRevision: null,
+  selectedSourceCount: 0,
+  admittedSourceRefs: new Set(),
+};
+try {
+  const rawAdmission = JSON.parse(readFileSync(path.join(REPO_ROOT, 'docs', 'reports', 'current-source-authority-v1.json'), 'utf8'));
+  sourceAdmissionOwner = {
+    path: 'docs/reports/current-source-authority-v1.json',
+    admission: rawAdmission?.admission ?? 'UNRESOLVED',
+    workspaceId: rawAdmission?.supportingEvidence?.currentWorkspace?.workspaceId ?? null,
+    workspaceRevision: rawAdmission?.workspaceRevision ?? null,
+    selectedSourceCount: Number(rawAdmission?.selectedSourceCount ?? 0),
+    admittedSourceRefs: new Set(Array.isArray(rawAdmission?.admittedSourceRefs) ? rawAdmission.admittedSourceRefs : []),
+  };
+} catch {
+  // Fail closed with MISSING_OWNER_REPORT; never hardcode currentness to true.
+}
 
 function buildProjectionPageSql({ ids, limit, offset }) {
   const filters = ids
@@ -128,6 +153,9 @@ function buildProjectionPageSql({ ids, limit, offset }) {
     '    WHERE l.chunk_row_id = c.id',
     '  ) lineage ON TRUE',
     `  WHERE e.representation_id = '${REPRESENTATION_ID}' AND e.embedding_fp32 IS NOT NULL`,
+    qualifiedFp32Only
+      ? "    AND NOT e.input_truncated AND c.source_revision ~* '^sha256:[0-9a-f]{64}$' AND c.workspace_revision ~* '^sha256:[0-9a-f]{64}$' AND e.input_sha256 ~* '^[0-9a-f]{64}$'"
+      : '',
     filters,
     '  ORDER BY e.created_at ASC, e.source_id ASC',
     paging,
@@ -136,84 +164,111 @@ function buildProjectionPageSql({ ids, limit, offset }) {
   ].filter(Boolean).join('\n');
 }
 
-const rows = [];
-if (manifestArg) {
-  const manifestIds = [...new Set(
-    readFileSync(path.resolve(manifestArg), 'utf8')
-      .split(/\r?\n/)
-      .filter((l) => l.trim())
-      .map((l) => JSON.parse(l).id)
-      .filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)),
-  )];
-  for (let i = 0; i < manifestIds.length; i += pgPageSize) {
-    const slice = manifestIds.slice(i, i + pgPageSize);
-    const sql = buildProjectionPageSql({ ids: slice, limit: 0, offset: 0 });
-    const page = JSON.parse(runPsql(sql) || '[]');
-    if (Array.isArray(page) && page.length > 0) rows.push(...page);
+const manifestIds = manifestArg
+  ? [...new Set(
+      readFileSync(path.resolve(manifestArg), 'utf8')
+        .split(/\r?\n/)
+        .filter((l) => l.trim())
+        .map((l) => JSON.parse(l).id)
+        .filter((id) => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)),
+    )]
+  : null;
+
+async function forEachProjectionPage(onPage) {
+  if (manifestIds) {
+    for (let i = 0; i < manifestIds.length; i += pgPageSize) {
+      const slice = manifestIds.slice(i, i + pgPageSize);
+      const sql = buildProjectionPageSql({ ids: slice, limit: 0, offset: 0 });
+      const page = JSON.parse(runPsql(sql) || '[]');
+      if (Array.isArray(page) && page.length > 0) await onPage(page);
+    }
+    return;
   }
-} else {
   for (let offset = 0; offset < maxRows; offset += pgPageSize) {
     const pageLimit = Math.min(pgPageSize, maxRows - offset);
     const sql = buildProjectionPageSql({ limit: pageLimit, offset });
     const page = JSON.parse(runPsql(sql) || '[]');
     if (!Array.isArray(page) || page.length === 0) break;
-    rows.push(...page);
+    await onPage(page);
     if (page.length < pageLimit) break;
   }
 }
 
-const points = [];
-const manifestEntries = [];
-for (const row of rows) {
-  const vec = validateEg2Fp32ProjectionInputV1(row);
-  const v256 = l2Slice(vec, 256);
-  const v768 = l2Slice(vec, 768);
-  if (!v256 || !v768) continue;
-  const sparse = encodeBm25CodeSparse(`${row.relative_path}\n${row.content}`);
-  const id = deterministicPointUuid(row.chunk_id, row.representation_id, row.model_revision, EMBEDDING_SCHEMA);
-  manifestEntries.push({
-    pointId: id,
-    chunkId: row.chunk_id,
-    sourceRef: row.source_ref || null,
-    sourceRevision: row.source_revision || null,
-    workspaceRevision: row.workspace_revision || null,
-    packetKey: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.packet_key : null,
-    candidateId: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.candidate_id : null,
-    lineageBindingStatus: row.lineage_binding_status ?? 'NO_PROVEN_LINEAGE',
+function buildPayloadForRow(row, projectionRevision) {
+  return buildEg2QdrantProjectionPayloadV1(row, {
+    representationId: row.representation_id,
+    embeddingSchema: EMBEDDING_SCHEMA,
+    sparseTokenizerRevision: SPARSE_TOKENIZER_REV,
     projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
     projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
-    provenLineageCount: Number(row.proven_lineage_count ?? 0),
-    boundLineageCount: Number(row.bound_lineage_count ?? 0),
-    contentHash: row.content_hash,
-    contentHashScope: row.content_hash_scope || null,
-    contentHashAlgorithm: row.content_hash_algorithm || null,
-    inputSha256: row.input_sha256 || null,
-    embeddingRevision: row.model_revision,
-  });
-  const vector = { eg2_256: v256, eg2_768: v768 };
-  if (sparse) vector.bm25_code = sparse;
-  points.push({
-    id,
-    vector,
-    payload: buildEg2QdrantProjectionPayloadV1(row, {
-      representationId: row.representation_id,
-      embeddingSchema: EMBEDDING_SCHEMA,
-      sparseTokenizerRevision: SPARSE_TOKENIZER_REV,
-      projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
-      projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
-      projectionRevision: 'pending',
-    }),
+    projectionRevision,
+    sourceAdmission: sourceAdmissionOwner,
   });
 }
+
+// Pass 1 (bounded streaming): validate FP32 vectors, tally eligibility, and seal projectionRevision
+// without retaining full PG row contents or dense/sparse point vectors across pages.
+const PLACEHOLDER_SHA256_REV = 'sha256:' + '0'.repeat(64);
+const manifestEntries = [];
+let pg18RowsRead = 0;
+let pointsPrepared = 0;
+let servingQualifiedRows = 0;
+let refusedRows = 0;
+const refusalReasonCounts = {};
+const lineageBindingCounts = {};
+let exactUniqueBoundLineageRows = 0;
+
+await forEachProjectionPage(async (page) => {
+  for (const row of page) {
+    pg18RowsRead++;
+    const bindingKey = row.lineage_binding_status ?? 'NO_PROVEN_LINEAGE';
+    lineageBindingCounts[bindingKey] = (lineageBindingCounts[bindingKey] ?? 0) + 1;
+    if (bindingKey === 'EXACT_UNIQUE_BOUND') exactUniqueBoundLineageRows++;
+
+    const vec = validateEg2Fp32ProjectionInputV1(row);
+    const v256 = l2Slice(vec, 256);
+    const v768 = l2Slice(vec, 768);
+    if (!v256 || !v768) continue;
+
+    const id = deterministicPointUuid(row.chunk_id, row.representation_id, row.model_revision, EMBEDDING_SCHEMA);
+    manifestEntries.push({
+      pointId: id,
+      chunkId: row.chunk_id,
+      sourceRef: row.source_ref || null,
+      sourceRevision: row.source_revision || null,
+      workspaceRevision: row.workspace_revision || null,
+      packetKey: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.packet_key : null,
+      candidateId: row.lineage_binding_status === 'EXACT_UNIQUE_BOUND' ? row.candidate_id : null,
+      lineageBindingStatus: bindingKey,
+      projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
+      projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
+      provenLineageCount: Number(row.proven_lineage_count ?? 0),
+      boundLineageCount: Number(row.bound_lineage_count ?? 0),
+      contentHash: row.content_hash,
+      contentHashScope: row.content_hash_scope || null,
+      contentHashAlgorithm: row.content_hash_algorithm || null,
+      inputSha256: row.input_sha256 || null,
+      embeddingRevision: row.model_revision,
+    });
+    pointsPrepared++;
+
+    const payload = buildPayloadForRow(row, PLACEHOLDER_SHA256_REV);
+    const verdict = evaluateEg2ProjectionServingEligibilityV1(payload);
+    if (verdict.servingQualified) {
+      servingQualifiedRows++;
+    } else {
+      refusedRows++;
+      for (const reason of verdict.refusalReasons) {
+        refusalReasonCounts[reason] = (refusalReasonCounts[reason] ?? 0) + 1;
+      }
+    }
+  }
+});
 
 manifestEntries.sort((a, b) => a.pointId.localeCompare(b.pointId));
 const sealedProjectionRevision = `sha256:${createHash('sha256')
   .update(JSON.stringify({ collection: COLLECTION, representationId: REPRESENTATION_ID, entries: manifestEntries }))
   .digest('hex')}`;
-
-for (const pt of points) {
-  pt.payload.representation_revision = sealedProjectionRevision;
-}
 
 let snapshotName = null;
 let upserted = 0;
@@ -222,11 +277,10 @@ let readbackVerifiedCount = 0;
 let pgBindingUpdated = false;
 
 const skipSnapshot = process.argv.includes('--skip-snapshot');
-if (apply && points.length > 0) {
-  const nonServingQualified = points.filter(({ payload }) => !isEg2ProjectionServingQualifiedV1(payload));
-  if (nonServingQualified.length > 0) {
+if (apply && pointsPrepared > 0) {
+  if (refusedRows > 0) {
     throw new Error(
-      `EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${nonServingQualified.length}/${points.length}:` +
+      `EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${refusedRows}/${pointsPrepared}:` +
       'requires current source admission, exact packet/chunk lineage, and registered representation scope',
     );
   }
@@ -243,32 +297,43 @@ if (apply && points.length > 0) {
     snapshotName = snapJson?.result?.name ?? null;
   }
 
-  for (let i = 0; i < points.length; i += qdrantBatchSize) {
-    const batch = points.slice(i, i + qdrantBatchSize);
-    const res = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points?wait=true`, {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ points: batch }),
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (!res.ok) {
-      throw new Error(`QDRANT_UPSERT_FAILED:offset=${i}:${res.status}:${await res.text()}`);
+  // Pass 2 (bounded streaming apply + per-page readback): at most 1 PG page (1,000 points) in RAM.
+  await forEachProjectionPage(async (page) => {
+    const pagePoints = [];
+    for (const row of page) {
+      const vec = validateEg2Fp32ProjectionInputV1(row);
+      const v256 = l2Slice(vec, 256);
+      const v768 = l2Slice(vec, 768);
+      if (!v256 || !v768) continue;
+      const sparse = encodeBm25CodeSparse(`${row.relative_path}\n${row.content}`);
+      const id = deterministicPointUuid(row.chunk_id, row.representation_id, row.model_revision, EMBEDDING_SCHEMA);
+      const vector = { eg2_256: v256, eg2_768: v768 };
+      if (sparse) vector.bm25_code = sparse;
+      const payload = buildPayloadForRow(row, sealedProjectionRevision);
+      if (!isEg2ProjectionServingQualifiedV1(payload)) {
+        throw new Error(`EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${id}`);
+      }
+      pagePoints.push({ id, vector, payload });
     }
-    upserted += batch.length;
-  }
 
-  const infoRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}`, { signal: AbortSignal.timeout(10_000) });
-  if (infoRes.ok) {
-    const info = await infoRes.json();
-    readbackPointsCount = Number(info?.result?.points_count ?? 0);
-  }
+    for (let i = 0; i < pagePoints.length; i += qdrantBatchSize) {
+      const batch = pagePoints.slice(i, i + qdrantBatchSize);
+      const res = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points?wait=true`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ points: batch }),
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!res.ok) {
+        throw new Error(`QDRANT_UPSERT_FAILED:upserted=${upserted}:${res.status}:${await res.text()}`);
+      }
+      upserted += batch.length;
+    }
 
-  const expectedById = new Map(points.map((p) => [p.id, p.payload]));
-  const expectedIds = new Set(expectedById.keys());
-  if (manifestArg) {
-    const idArr = [...expectedIds];
-    for (let i = 0; i < idArr.length; i += 500) {
-      const slice = idArr.slice(i, i + 500);
+    const expectedById = new Map(pagePoints.map((p) => [p.id, p.payload]));
+    const pageIds = [...expectedById.keys()];
+    for (let i = 0; i < pageIds.length; i += 500) {
+      const slice = pageIds.slice(i, i + 500);
       const getRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -281,47 +346,22 @@ if (apply && points.length > 0) {
       const getData = await getRes.json();
       for (const pt of getData?.result ?? []) {
         if (
-          expectedIds.has(pt.id) &&
+          expectedById.has(pt.id) &&
           matchesEg2QdrantProjectionPayloadReadbackV1(expectedById.get(pt.id), pt.payload)
         ) {
           readbackVerifiedCount++;
         }
       }
     }
-  } else {
-    let nextOffset = null;
-    while (true) {
-      const body = {
-        limit: 500,
-        with_payload: true,
-        with_vector: false,
-        ...(nextOffset !== null ? { offset: nextOffset } : {}),
-      };
-      const scrollRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points/scroll`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!scrollRes.ok) {
-        throw new Error(`QDRANT_SCROLL_FAILED:${scrollRes.status}`);
-      }
-      const scrollData = await scrollRes.json();
-      const pts = scrollData?.result?.points ?? [];
-      for (const pt of pts) {
-        if (
-          expectedIds.has(pt.id) &&
-          matchesEg2QdrantProjectionPayloadReadbackV1(expectedById.get(pt.id), pt.payload)
-        ) {
-          readbackVerifiedCount++;
-        }
-      }
-      nextOffset = scrollData?.result?.next_page_offset ?? null;
-      if (nextOffset === null || pts.length === 0) break;
-    }
+  });
+
+  const infoRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}`, { signal: AbortSignal.timeout(10_000) });
+  if (infoRes.ok) {
+    const info = await infoRes.json();
+    readbackPointsCount = Number(info?.result?.points_count ?? 0);
   }
 
-  if (readbackVerifiedCount === points.length) {
+  if (!isSubsetCanary && readbackVerifiedCount === pointsPrepared) {
     const updateSql = [
       'BEGIN;',
       "SET LOCAL statement_timeout='15s';",
@@ -348,21 +388,32 @@ mkdirSync(path.dirname(outPath), { recursive: true });
 const receipt = {
   schema: 'atlas.eg2-mrl-batch-projection.v1',
   mode: apply ? 'APPLY_BATCH_PROJECTION' : 'DRY_RUN',
+  projectionScope,
+  qualifiedFp32Only,
   collection: COLLECTION,
   representationId: REPRESENTATION_ID,
+  sourceAdmissionOwner: {
+    path: sourceAdmissionOwner.path,
+    admission: sourceAdmissionOwner.admission,
+    workspaceId: sourceAdmissionOwner.workspaceId,
+    workspaceRevision: sourceAdmissionOwner.workspaceRevision,
+    selectedSourceCount: sourceAdmissionOwner.selectedSourceCount,
+  },
   workspaceRevisionSource: 'per-point codebase_chunk_index.workspace_revision',
   sourceRevisionSource: 'per-point codebase_chunk_index.source_revision',
-  currentnessPolicy: 'UNRESOLVED_UNTIL_SOURCE_BINDING_AND_WORKSPACE_ADMISSION',
+  currentnessPolicy: sourceAdmissionOwner.admission === 'CURRENT_SOURCE_AUTHORITY_PROVEN'
+    ? 'ADMITTED_FROM_CURRENT_SOURCE_AUTHORITY_V1'
+    : 'UNRESOLVED_UNTIL_SOURCE_BINDING_AND_WORKSPACE_ADMISSION',
   projectionRevision: sealedProjectionRevision,
+  boundedStreaming: true,
   snapshotPreImage: snapshotName,
-  pg18RowsRead: rows.length,
-  pointsPrepared: points.length,
-  lineageBindingCounts: rows.reduce((counts, row) => {
-    const key = row.lineage_binding_status ?? 'NO_PROVEN_LINEAGE';
-    counts[key] = (counts[key] ?? 0) + 1;
-    return counts;
-  }, {}),
-  exactUniqueBoundLineageRows: rows.filter((row) => row.lineage_binding_status === 'EXACT_UNIQUE_BOUND').length,
+  pg18RowsRead,
+  pointsPrepared,
+  servingQualifiedRows,
+  refusedRows,
+  refusalReasonCounts,
+  lineageBindingCounts,
+  exactUniqueBoundLineageRows,
   pointsUpserted: upserted,
   qdrantReadbackPointsCount: readbackPointsCount,
   qdrantReadbackVerifiedCount: readbackVerifiedCount,

@@ -19,23 +19,46 @@ const EG2_RTX_MODEL_REVISION = /^eg2-trt-epcontext@sha256:[0-9a-f]{64}$/i;
 export const EG2_FP32_PROJECTION_INPUT_OWNER_V1 = 'public.codebase_chunk_eg2_embeddings.embedding_fp32';
 export const EG2_FP32_PROJECTION_INPUT_PRECISION_V1 = 'FP32';
 
-export function isEg2ProjectionServingQualifiedV1(payload) {
-  if (!payload || payload.is_current !== true || payload.is_superseded !== false || payload.input_truncated !== false) return false;
-  if (!REQUIRED_SERVING_FIELDS.every((field) => typeof payload[field] === 'string' && payload[field].trim() !== '')) return false;
+export function evaluateEg2ProjectionServingEligibilityV1(payload) {
+  const refusalReasons = [];
+  if (!payload || typeof payload !== 'object') {
+    return { servingQualified: false, refusalReasons: ['PAYLOAD_REQUIRED'] };
+  }
+  if (payload.is_current !== true) refusalReasons.push('SOURCE_CURRENTNESS_NOT_PROVEN');
+  if (payload.is_superseded !== false) refusalReasons.push('SUPERSEDED_STATUS_NOT_FALSE');
+  if (payload.input_truncated !== false) refusalReasons.push('INPUT_TRUNCATED_OR_UNKNOWN');
+  for (const field of REQUIRED_SERVING_FIELDS) {
+    if (typeof payload[field] !== 'string' || payload[field].trim() === '') {
+      refusalReasons.push(`MISSING_SERVING_FIELD:${field}`);
+    }
+  }
   if (payload.projection_input_owner !== EG2_FP32_PROJECTION_INPUT_OWNER_V1
-    || payload.projection_input_precision !== EG2_FP32_PROJECTION_INPUT_PRECISION_V1) return false;
-  return payload.representation_id === 'semantic_768_eg2_trt_rtx_v1'
-    && payload.embedding_model === 'google/embeddinggemma-2'
-    && payload.embedding_schema === 'eg2-mrl-v1'
-    && payload.embedding_dimension === 768
-    && SHA256_REVISION.test(payload.workspace_revision)
-    && SHA256_REVISION.test(payload.source_revision)
-    && SHA256_REVISION.test(payload.representation_revision)
-    && EG2_RTX_MODEL_REVISION.test(payload.embedding_revision)
-    && SHA256.test(payload.content_hash)
-    && payload.chunk_hash === payload.content_hash
-    && SHA256.test(payload.input_sha256)
-    && payload.source_path === payload.file_path;
+    || payload.projection_input_precision !== EG2_FP32_PROJECTION_INPUT_PRECISION_V1) {
+    refusalReasons.push('PROJECTION_INPUT_NOT_FP32');
+  }
+  if (payload.representation_id !== 'semantic_768_eg2_trt_rtx_v1'
+    || payload.embedding_model !== 'google/embeddinggemma-2'
+    || payload.embedding_schema !== 'eg2-mrl-v1'
+    || payload.embedding_dimension !== 768) {
+    refusalReasons.push('REPRESENTATION_OR_MODEL_MISMATCH');
+  }
+  if (!SHA256_REVISION.test(payload.workspace_revision ?? '')
+    || !SHA256_REVISION.test(payload.source_revision ?? '')
+    || !SHA256_REVISION.test(payload.representation_revision ?? '')
+    || !EG2_RTX_MODEL_REVISION.test(payload.embedding_revision ?? '')
+    || !SHA256.test(payload.content_hash ?? '')
+    || payload.chunk_hash !== payload.content_hash
+    || !SHA256.test(payload.input_sha256 ?? '')) {
+    refusalReasons.push('REVISION_OR_HASH_INVALID');
+  }
+  if (payload.source_path !== payload.file_path) {
+    refusalReasons.push('SOURCE_PATH_FILE_PATH_MISMATCH');
+  }
+  return { servingQualified: refusalReasons.length === 0, refusalReasons };
+}
+
+export function isEg2ProjectionServingQualifiedV1(payload) {
+  return evaluateEg2ProjectionServingEligibilityV1(payload).servingQualified;
 }
 
 /** Parse and gate the original PG18 FP32 vector before any MRL/quantized projection. */
@@ -106,18 +129,34 @@ export function buildEg2QdrantProjectionPayloadV1(row, contract) {
     throw new Error('EG2_PROJECTION_LINEAGE_IDENTITY_INCOMPLETE');
   }
 
+  const sourceAdmission = contract?.sourceAdmission ?? null;
+  const sourceRefNorm = nullableText(row.source_ref);
+  const workspaceRevNorm = nullableText(row.workspace_revision);
+  const admissionProven = Boolean(
+    sourceAdmission
+    && sourceAdmission.admission === 'CURRENT_SOURCE_AUTHORITY_PROVEN'
+    && typeof sourceAdmission.workspaceRevision === 'string'
+    && workspaceRevNorm === sourceAdmission.workspaceRevision
+    && sourceRefNorm
+    && sourceAdmission.admittedSourceRefs instanceof Set
+    && sourceAdmission.admittedSourceRefs.has(sourceRefNorm),
+  );
+  const sourcePathNorm = nullableText(row.relative_path);
+
   return {
     pg_id: row.chunk_id,
     chunk_id: row.chunk_id,
-    source_ref: nullableText(row.source_ref),
-    source_path: nullableText(row.relative_path),
+    workspace_id: nullableText(sourceAdmission?.workspaceId ?? row.workspace_id),
+    source_ref: sourceRefNorm,
+    source_path: sourcePathNorm,
+    file_path: sourcePathNorm,
     domain_id: nullableText(row.domain),
     chunk_hash: contentHash,
     content_hash: contentHash,
     content_hash_scope: nullableText(row.content_hash_scope),
     content_hash_algorithm: nullableText(row.content_hash_algorithm),
     source_revision: nullableText(row.source_revision),
-    workspace_revision: nullableText(row.workspace_revision),
+    workspace_revision: workspaceRevNorm,
     packet_key: packetKey,
     candidate_id: candidateId,
     lineage_binding_status: lineageBindingStatus,
@@ -127,7 +166,8 @@ export function buildEg2QdrantProjectionPayloadV1(row, contract) {
     bound_lineage_count: Number.isInteger(Number(row.bound_lineage_count))
       ? Number(row.bound_lineage_count)
       : 0,
-    source_currentness: 'UNRESOLVED',
+    source_currentness: admissionProven ? 'CURRENT' : 'UNRESOLVED',
+    ...(admissionProven ? { is_current: true, is_superseded: false } : {}),
     representation_id: contract.representationId,
     representation_revision: contract.projectionRevision,
     embedding_model: 'google/embeddinggemma-2',

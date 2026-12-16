@@ -53,6 +53,21 @@ except Exception:
     CLASSIFICATION_HELPER_AVAILABLE = False
 
 try:
+    _CLASSIFICATION_HELPER_SOURCE_PATH = (
+        Path(classify_request.__code__.co_filename)
+        if callable(classify_request)
+        else None
+    )
+    _CLASSIFICATION_HELPER_SOURCE_SHA256_AT_IMPORT = (
+        hashlib.sha256(_CLASSIFICATION_HELPER_SOURCE_PATH.read_bytes()).hexdigest()
+        if _CLASSIFICATION_HELPER_SOURCE_PATH is not None and _CLASSIFICATION_HELPER_SOURCE_PATH.is_file()
+        else None
+    )
+except Exception:  # unreadable or unavailable helper: report absence, never a guessed digest
+    _CLASSIFICATION_HELPER_SOURCE_PATH = None
+    _CLASSIFICATION_HELPER_SOURCE_SHA256_AT_IMPORT = None
+
+try:
     import uvicorn
 except ImportError as exc:  # pragma: no cover - launcher/runtime only
     raise RuntimeError("uvicorn is required to run the NLP sidecar") from exc
@@ -4144,6 +4159,11 @@ def _source_readback() -> dict[str, Any]:
     return {
         "file": "miniforge_nlp_sidecar.py",
         "loadedSha256": _LOADED_SOURCE_SHA256,
+        "classificationHelper": {
+            "available": CLASSIFICATION_HELPER_AVAILABLE,
+            "file": _CLASSIFICATION_HELPER_SOURCE_PATH.name if _CLASSIFICATION_HELPER_SOURCE_PATH else None,
+            "sourceSha256AtImport": _CLASSIFICATION_HELPER_SOURCE_SHA256_AT_IMPORT,
+        },
         "features": {
             "svelteScriptSpans": callable(globals().get("_svelte_script_spans")),
             "astNativeByteSpans": "byteStart" in Feature.model_fields,

@@ -67,6 +67,24 @@ function adapter() {
 const featureNames = CANDIDATE_FEATURE_NAMES.slice(0, 16);
 
 describe('CandidateFeatureTileV1', () => {
+  it('binds canonical packet evidence through explicit chunk lineage and rejects stale bindings', () => {
+    const tile = buildCandidateFeatureTileV1({ adapter: adapter(), candidateOrdinals: [0], featureNames });
+    const proposal = createNaryFactProposalV1({ sourceRef: 'src/a.ts', sourceRevision: 'sha256:source-a',
+      workspaceRevision: 'sha256:workspace-a', packetKey: 'canonical:packet', graphRevision: 'graph:v1',
+      producerRevision: 'test:v1', predicate: 'IMPLEMENTS', admission: 'ADMITTED',
+      participants: [{ canonicalId: 'a', role: 'subject', entityType: 'symbol' },
+        { canonicalId: 'b', role: 'object', entityType: 'symbol' },
+        { canonicalId: 'c', role: 'evidence', entityType: 'packet' }], evidenceRefs: ['ev:1'] });
+    const binding = { packetKey: 'a', canonicalPacketKey: 'canonical:packet', chunkRowId: 'chunk:1',
+      sourceRef: 'src/a.ts', sourceRevision: 'sha256:source-a', workspaceRevision: 'sha256:workspace-a',
+      evidenceRefs: ['lineage:1'] };
+    const bound = bindEvidenceToCandidateFeatureTileV1({ tile, naryProposals: [proposal], packetBindings: [binding] });
+    expect(bound.rowBindings[0]?.naryProposalChecksums).toEqual([proposal.proposalChecksum]);
+    expect(() => bindEvidenceToCandidateFeatureTileV1({ tile, naryProposals: [proposal],
+      packetBindings: [{ ...binding, sourceRevision: 'stale' }] })).toThrow('TILE_EVIDENCE_PACKET_BINDING_INVALID');
+    expect(bindEvidenceToCandidateFeatureTileV1({ tile, naryProposals: [proposal], packetBindings: [] })
+      .rowBindings[0]?.naryProposalChecksums).toEqual([]);
+  });
   it('projects explicitly ordered rows and columns from the canonical matrix', () => {
     const source = adapter();
     const tile = buildCandidateFeatureTileV1({ adapter: source, candidateOrdinals: [0, 2], featureNames });

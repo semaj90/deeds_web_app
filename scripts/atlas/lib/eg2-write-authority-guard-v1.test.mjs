@@ -25,11 +25,18 @@ const derivedProof = {
 };
 row.bindingDerivedProof = derivedProof;
 
-test('refuses a row whose source revision differs from the admitted binding', () => {
+test('a stale chunk source_revision label alone does not refuse the write', () => {
+  const r = evaluateEg2WriteAuthorityV1({ ...base, row: { ...row, sourceRevision: 'sha256:' + 'b'.repeat(64) } });
+  assert.deepEqual(r.reasons, []);
+  assert.equal(r.allowed, true);
+});
+
+test('refuses when the admitted binding revision differs from disk or is missing', () => {
   for (const bindingSourceRevision of ['sha256:' + 'b'.repeat(64), null, undefined]) {
     const r = evaluateEg2WriteAuthorityV1({ ...base, row: { ...row, bindingSourceRevision } });
     assert.equal(r.allowed, false);
-    assert.ok(r.reasons.includes('SOURCE_REVISION_BINDING_MISMATCH'));
+    assert.ok(r.reasons.includes('DISK_SOURCE_REVISION_MISMATCH'));
+    assert.ok(r.reasons.includes('BINDING_DERIVED_CHUNK_PROOF_MISSING_OR_MISMATCHED'));
   }
 });
 const base = { workspaceAuthority: trusted, grant, row, requiredScope: EG2_WRITE_OPERATION_SCOPE_V1, now: NOW, actorId: 'actor-1', taskId: 'task-1' };
@@ -176,6 +183,12 @@ test('binding-derived byte proof checks exact source, unique chunk bytes, stored
   assert.equal(good.startByte, 0);
   assert.equal(good.endByte, Buffer.byteLength(content));
   assert.equal(good.canonicalAuthority, false);
+
+  const staleLabel = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, sourceRevision: `sha256:${'9'.repeat(64)}` } });
+  assert.equal(staleLabel.verified, true, JSON.stringify(staleLabel));
+  assert.equal(staleLabel.sourceRevision, sourceDigest);
+  const changedBytes = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, sourceBytes: Buffer.from('export const x = 2;\n', 'utf8') });
+  assert.ok(changedBytes.reasons.includes('SOURCE_FILE_DIGEST_MISMATCH'));
 
   assert.ok(verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, sourceRef: 'src/other.ts' } }).reasons.includes('SOURCE_REF_BINDING_MISMATCH'));
   assert.ok(verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, contentHash: 'f'.repeat(64) } }).reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'));

@@ -17739,3 +17739,48 @@ no changed receipt file was reported. P11, P19, P20, production replay, and the
 P12 revision-write deferral remain open. No model inference, live MCP/RLM call,
 database/cache write, revision-field write, GPU work, or service lifecycle
 action was performed.
+
+## HANDOFF-2026-12-15-DAILY-GRAPHIFY (BitFrost warming, EG2, daily Graphify apply)
+
+Status: warming APPLY_PROVEN; full daily Graphify apply NOT RUN (blocked on workspace snapshot). Nothing committed.
+
+### Done, with evidence
+
+| Item | Evidence |
+|---|---|
+| Startup warmer filters reasoning/empty summaries, newest clean row per packet, fixed ioredis quit | `node --test scripts/atlas/lib/bitfrost-summary-admission-v1.test.mjs` 4/4 |
+| BitFrost warmed | 0 -> 10 `bifrost:packet:*` keys, 10/10 read back clean. 11,076 source rows: 10,886 reasoning leak, 170 empty |
+| Semantic warmer filters summary + metadata text | syntax check + chain dry step only; its `--apply` is hard-blocked (`REVISION_BOUND_ACE_PACKET_IDENTITY_REQUIRED`) |
+| EG2 guard: chunk `source_revision` label checks removed | guard tests 26/26, writer suites 48/48. Disk-bytes, proof, workspace pin, grant, incident checks unchanged |
+| EG2 CPU `:8094` | `smoke-eg2-cpu-onnx-v1.mjs` ok, 768-d normalized, no writes |
+| Daily embedding check default `ollama` -> `eg2_cpu` | syntax check only; not yet exercised inside a daily run |
+| Date-bound admission override + same-run audit reuse | `node --test scripts/atlas/lib/canonical-projection-admission-override-v1.test.mjs` 5/5; not yet exercised live |
+| ACE step records `SAFE_TO_PROJECT` only on `GRAPHIFY_PROMOTION_ADMISSION_PROVEN` | syntax check only |
+| TurboVec `:8791` started | `/health` ok, `indexed: 0`, in-memory, gone after reboot |
+| Backups | `C:\Users\james\atlas-backups\20261215-graphify-daily\` : `legal_ai_db.dump` (3.6 GB, `pg_restore -l` readable), Qdrant payloads without vectors (`codebase_chunks_768`, 338,908 pts), Valkey RDB (taken before warming), `SHA256SUMS` |
+
+### Blocker
+
+`graphify:daily` failed in 7 s at 21:04Z, before the admission gate, lifecycle row or any write:
+`SNAPSHOT_SOURCE_CHANGED_BEFORE_MATERIALIZATION`. Admitted snapshot `78964de0...` differs from disk in 199/33,415 files.
+A fresh capture (`fa5c9179...`, 33,586 sources, unadmitted) failed materialization too: another session was editing the repo (13:09-13:20 PST). Needs ~15 min with no edits.
+
+### Remaining, in order (operator chose: new snapshot, admit, then normal daily run)
+
+- [ ] Get a quiet repo (pause other editing sessions).
+- [ ] Capture: `npx tsx scripts/atlas/capture-workspace-source-snapshot-v1.mts --workspace-id=625743d2-092b-4fa8-abe0-9dc094920c80`
+- [ ] Materialize (`--snapshot=<manifest>`), then into `.tmp/atlas/reports/20261215/`: hygiene (run from `sveltekit-frontend/`), plan, derive, preflight. All take `--report=`; preflight takes `--plan= --hygiene= --derivation=`.
+- [ ] Require preflight `CANDIDATE_READY_FOR_EXPLICIT_TOURNAMENT_ADMISSION`; only then admit with `admit-workspace-revision-tournament-v1.mts` (`--preflight=`, `--confirm=AUTHORIZE_WORKSPACE_REVISION_TOURNAMENT_ADMISSION_V1`, `--approval-scope=CANONICAL_SOURCE_BINDING_WRITE`, `--workspace-revision=`, `--expected-manifest-sha256=`, `--expected-validation-sha256=`, `--admission-mode=CURRENT_WORKSPACE`). Previous receipt archived in `docs/reports/archive/20261215-workspace-admission/`.
+- [ ] Run: `ATLAS_GRAPHIFY_ADMISSION_OVERRIDE=OPERATOR_OVERRIDE_NOT_SAFE_TO_PROJECT:2026-12-15 GRAPHIFY_DAILY_EMBEDDING=1 npm --prefix sveltekit-frontend run graphify:daily` (log under `.tmp/atlas/`). On a failed step: no blind retry; report step, writes so far, restore path.
+- [ ] Read back `graphify_runs`, Qdrant point counts, `bifrost:packet:*`; record result here.
+
+The override is valid only on UTC 2026-12-15 (until 16:00 PST). After that it needs a new operator approval and a new `APPROVED_OVERRIDE_DATE_UTC`.
+
+### Notes for the next session
+
+- C: had ~7.8 GB free after backups. Docker VHDX is on C:.
+- The chain's `atlas:phase16:latent:apply` backfills `latent_256` from the legacy v3 checkpoint (not the canonical AE). Operator was told; no skip was requested.
+- Dry run: all phase 8 steps and feature-map-sync passed (run in two parts; the first hit a 9-minute timeout at step 7).
+- Ollama is still the live embedding provider (`:8097` reports `provider: ollama`). Live search stays on EG1 until the corpus is re-embedded with EG2.
+- Flagged, not done: two BitFrost warmers (only the startup one writes); Qdrant tag mirror re-patches ~23k points every run; SOM retrains on unchanged input. Index size review: 8 GB of the 17 GB DB is indexes; `idx_scan` counters are all 0, so they are not evidence for dropping anything.
+- Files touched: `scripts/atlas/{bitfrost-warm-startup,warm-bitfrost-semantic-cache,require-canonical-projection-admission-v1,graphify-daily-ace-packet-step-v1}.mjs`, `scripts/atlas/lib/{bitfrost-summary-admission-v1,canonical-projection-admission-override-v1}{,.test}.mjs`, `scripts/atlas/lib/eg2-write-authority-guard-v1{,.test}.mjs`, `scripts/startup/run-graphify-daily-startup.mjs`. Other modified files in the worktree belong to other sessions.

@@ -45,3 +45,11 @@ Inspected installed `torch 2.8.0+cu128` (`include/torch/csrc/stable/`):
   - `packages/atlas-native-core/src/atlas_backend_libtorch_v1.cpp`: `torch::from_blob`, `torch::nn::functional::normalize`, `torch::matmul`, `at::cuda::getDeviceProperties`, `c10::cuda::getCurrentCUDAStream`, `c10::InferenceMode`.
   - `simd-bridge/cpp/pytorch_graph.cc` & `pytorch_graph_fp16.cc`: `pageRankGPU`, `attentionScoreGPU*`, `rewardScoreGPU*`, `softmaxGPU`, `topKIndicesGPU`, `kmeansWithCentroids`, `trainSOM`, `autoencoderEncodeGPU`, `autoencoderDecodeGPU`, `graphCandidateGatherGPU`.
 - **Policy**: Keep `AtlasNativeCAbiV1` (`atlas_native_c_abi_v1.h`) unchanged as the host ABI boundary and package LibTorch releases as versioned backend DLLs (`libtorch-2.8-cu128`); defer `13.2`/`13.3` until two compatible PyTorch releases exposing `torch::stable::*` ops are installed.
+
+## Monolithic `simd-bridge/cpp/binding.cc` Export Classification (`20.5`) — 2026-12-15
+
+Generated from `simd-bridge/cpp/binding.cc` (`sha256:0b5b7d8fcfc96917a22b4d69989ff74e37b4020be617af6c5f868027968c9102`, `63` `registerFn` exports; full manifest at `.tmp/atlas/simd-bridge-63-export-classification-v1.json`):
+- **Retained Compatibility — C-ABI Routed (`7`)**: `batchCosineTopK`, `batchCosineTopKMasked`, `batchCosineSimilarity`, `mrlPrefixRenormF32`, `rotate4dQuaternions`, `hammingRangeFilter`, `nesLutFilterMask` (dispatch through `AtlasNativeCAbiV1` `v1.4` when `ATLAS_NATIVE_BACKEND_PATH` is set, with direct fallback).
+- **Retained Compatibility — Direct (`51`)**: CUDA/LibTorch graph/clustering/SOM/PCA/autoencoder ops, `simdJson*`, explicit scalar/AVX2 NES LUT wrappers, `hilbert4dEncode`, `slerpEmbeddings`, `manifoldInterpolate4D`, `forestPredict`, `atlasPageRank`, and diagnostic/counter exports — retained pending per-op C-ABI migration and usage-trace verification (`20.4`).
+- **Deprecated Compatibility (`3`)**: `attentionScoreGPU_fp16`, `rewardScoreGPU_fp16`, `batchCosineSimilarity_fp16` (FP16 convenience aliases; canonical EG2 policy forbids FP16 inference and they silently alias FP32 without LibTorch).
+- **Removable Stubs (`2`)**: `bridgeSIMD`, `cuvsCompressEmbedding` (already classified `unavailable / implementation_missing_or_known_stub` in `binding.cc`; archive proof scripts rather than deleting evidence).

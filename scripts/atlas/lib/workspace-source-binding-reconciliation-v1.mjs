@@ -110,6 +110,7 @@ export function planWorkspaceSourceBindingsV1({
 		candidateBindings: 0,
 	};
 	const qualified = [];
+	const sourceRefDispositions = [];
 	const rootSources = snapshotSources
 		.map((source, manifestOrdinal) => ({ source, manifestOrdinal }))
 		.filter(({ source }) => source.repositoryId === 'repo:root')
@@ -120,41 +121,50 @@ export function planWorkspaceSourceBindingsV1({
 		const graphMatches = graphByRef.get(sourceRef) ?? [];
 		if (graphMatches.length === 0) {
 			counts.notInGraph += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'NOT_IN_GRAPH' });
 			continue;
 		}
 		if (graphMatches.length !== 1) {
 			counts.duplicateGraphRows += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'DUPLICATE_GRAPH_ROWS' });
 			continue;
 		}
 		const graph = graphMatches[0];
 		if (normalizeDigest(graph.content_hash) !== normalizeDigest(source.contentDigest)) {
 			counts.contentMismatch += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'CONTENT_MISMATCH' });
 			continue;
 		}
 		if (Number(graph.byte_length) !== Number(source.byteLength)) {
 			counts.byteLengthMismatch += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'BYTE_LENGTH_MISMATCH' });
 			continue;
 		}
 		const registryMatches = registryByRef.get(sourceRef) ?? [];
 		if (registryMatches.length === 0) {
 			counts.notInRegistry += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'NOT_IN_REGISTRY' });
 			continue;
 		}
 		if (registryMatches.length !== 1) {
 			counts.duplicateRegistryRows += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'DUPLICATE_REGISTRY_ROWS' });
 			continue;
 		}
 		const registry = registryMatches[0];
 		if (registry.source_type !== 'code') {
 			counts.sourceTypeMismatch += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'SOURCE_TYPE_MISMATCH' });
 			continue;
 		}
 		if (normalizeDigest(registry.content_hash) !== normalizeDigest(source.contentDigest)) {
 			counts.registryContentMismatch += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'REGISTRY_CONTENT_MISMATCH' });
 			continue;
 		}
 		if (normalizeDigest(source.sourceRevision) !== normalizeDigest(source.contentDigest)) {
 			counts.sourceRevisionMismatch += 1;
+			sourceRefDispositions.push({ sourceRef, disposition: 'SOURCE_REVISION_MISMATCH' });
 			continue;
 		}
 		qualified.push({ source, sourceRef, manifestOrdinal, graph });
@@ -179,18 +189,26 @@ export function planWorkspaceSourceBindingsV1({
 		const actualRows = bindingsByRef.get(expected.sourceRef) ?? [];
 		if (actualRows.length > 1) {
 			counts.duplicateExistingBindings += 1;
+			sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: 'DUPLICATE_EXISTING_BINDINGS' });
 			continue;
 		}
 		if (actualRows.length === 1) {
-			if (bindingEquals(actualRows[0], expected)) counts.alreadyBound += 1;
-			else counts.bindingConflict += 1;
+			if (bindingEquals(actualRows[0], expected)) {
+				counts.alreadyBound += 1;
+				sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: 'ALREADY_BOUND' });
+			} else {
+				counts.bindingConflict += 1;
+				sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: 'BINDING_CONFLICT' });
+			}
 			continue;
 		}
 		candidates.push(expected);
+		sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: 'CANDIDATE_BINDING' });
 	}
 	counts.candidateBindings = candidates.length;
 	return {
 		rows: candidates,
+		sourceRefDispositions: sourceRefDispositions.sort((a, b) => a.sourceRef.localeCompare(b.sourceRef)),
 		counts,
 		candidateBindingSetSha256: hashJson(candidates),
 		canonicalAuthority: false,

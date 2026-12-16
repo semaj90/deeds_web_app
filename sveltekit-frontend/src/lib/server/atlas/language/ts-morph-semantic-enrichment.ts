@@ -110,17 +110,7 @@ function findCandidateIdentifier(sourceFile: SourceFile, candidate: AstGrepStruc
     .filter((identifier) => identifier.getStart() >= range.start && identifier.getEnd() <= range.end)
     .sort((a, b) => a.getStart() - b.getStart())[0];
   if (exact) return exact;
-
-  const nearby = sourceFile
-    .getDescendantsOfKind(SyntaxKind.Identifier)
-    .filter((identifier) => identifier.getText() === candidate.name)
-    .sort((a, b) => {
-      const da = Math.abs(a.getStart() - range.start);
-      const db = Math.abs(b.getStart() - range.start);
-      return da - db || a.getStart() - b.getStart();
-    })[0];
-  if (!nearby) throw new Error(`TS_MORPH_IDENTIFIER_NOT_FOUND:${candidate.name}`);
-  return nearby;
+  throw new Error(`TS_MORPH_IDENTIFIER_NOT_FOUND_IN_CANDIDATE_RANGE:${candidate.name}:${candidate.startByte}-${candidate.endByte}`);
 }
 
 function nameForNode(node: Node): string | null {

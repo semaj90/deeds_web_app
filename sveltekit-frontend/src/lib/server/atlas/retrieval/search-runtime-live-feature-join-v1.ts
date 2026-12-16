@@ -106,6 +106,8 @@ export interface SearchRuntimeLiveFeatureJoinV1 {
   revisionAvailability: SearchRuntimeLiveFeatureRevisionAvailabilityV1[];
   snapshot: CandidateFeatureSnapshotV1 | null;
   columnar: CandidateFeatureColumnarV1 | null;
+  /** Revision-qualified projections retained for bounded, read-only feature tiles. */
+  projections?: readonly CandidateProjectionInput[];
   writesPerformed: false;
   canonicalAuthority: false;
   rankingPromotion: false;
@@ -556,6 +558,7 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
     revisionAvailability,
     snapshot,
     columnar,
+    projections,
     writesPerformed: false,
     canonicalAuthority: false,
     rankingPromotion: false,

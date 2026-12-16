@@ -52,6 +52,29 @@ function mockRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
+  it('resolves physical UUIDs before attempting metadata lookup', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({ id, source_revision: 'source:r1', workspace_revision: 'workspace:r1' })] });
+    const result = await hydrateCandidatesWithProof([baseCandidate({ packetKey: id })]);
+    expect(result.envelopes).toHaveLength(1);
+    expect(mockExecute).toHaveBeenCalledTimes(1);
+  });
+  it('reads physical chunk revisions when legacy metadata is empty', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({ source_revision: 'source:r1', workspace_revision: 'workspace:r1' })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+    const { envelopes } = await hydrateCandidatesWithProof([baseCandidate()]);
+    expect(envelopes[0]).toMatchObject({ source_revision: 'source:r1', workspace_revision: 'workspace:r1' });
+  });
+
+  it('rejects conflicting physical and mirrored revisions', async () => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({
+      source_revision: 'source:r1', workspace_revision: 'workspace:r1', metadata: { source_revision: 'source:r2' },
+    })] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+    const { envelopes, proof } = await hydrateCandidatesWithProof([baseCandidate()]);
+    expect(envelopes).toHaveLength(0);
+    expect(proof.validationReasons.physical_revision_mirror_mismatch).toBe(1);
+  });
   it('hydrates a canonical lexical row without inventing a missing tree node', async () => {
     mockExecute.mockResolvedValueOnce({ rows: [mockRow({ metadata: { tree_node_id: null } })] });
     mockExecute.mockResolvedValueOnce({ rows: [] });
@@ -269,7 +292,7 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
     });
   });
 
-  it('preserves candidate-level BM25 provenance without relabeling the signal as FTS', async () => {
+  it('bounds BM25 for the lexical feature while preserving its executor provenance', async () => {
     mockExecute.mockResolvedValueOnce({ rows: [mockRow()] });
     mockExecute.mockResolvedValueOnce({ rows: [] });
 
@@ -280,6 +303,13 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
     expect(envelopes).toHaveLength(1);
     expect(envelopes[0]?.retrieval_source).toBe('postgres_bm25');
     expect(envelopes[0]?.retrieval_sources).toEqual(['postgres_bm25']);
+    expect(envelopes[0]?.lexical?.score).toBeCloseTo(0.82 / 1.82);
+  });
+
+  it.each([NaN, Infinity, -1])('rejects invalid BM25 score %s', async (score) => {
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow()] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+    const { envelopes } = await hydrateCandidatesWithProof([baseCandidate({ score, scoreSource: 'postgres_bm25' })]);
     expect(envelopes[0]?.lexical).toBeUndefined();
   });
 
