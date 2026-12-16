@@ -69,7 +69,19 @@ export function analyzeSvelteTemplateReferences(source) {
     else if (SVELTE_GLOBALS.has(name)) outcome = 'SVELTE_GLOBAL';
     else if (BUILTINS.has(name)) outcome = 'GLOBAL_OR_BUILTIN_CANDIDATE';
     else outcome = 'FREE_IDENTIFIER';
-    references.push({ name, startByte, endByte, context, outcome, spanVerified, bindingStartByte: binding?.startByte ?? null, bindingKind: binding?.kind ?? null, bindingBlock: binding?.block ?? null });
+    references.push({
+      name,
+      startByte,
+      endByte,
+      context,
+      referenceRole: context,
+      outcome,
+      spanVerified,
+      bindingStartByte: binding?.startByte ?? null,
+      bindingKind: binding?.kind ?? null,
+      bindingBlock: binding?.block ?? null,
+      bindingRole: binding?.kind ?? null,
+    });
   };
 
   const expr = (node, context) => {

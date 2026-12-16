@@ -36,6 +36,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { acquireStartupLock, releaseStartupLock } from './lib/graphify-startup-lock.mjs';
 import { resolveCompletedGraphifyRunV1 } from '../atlas/lib/graphify-run-source-readback-v1.mjs';
+import { applySnapshotRetentionV1, planSnapshotRetentionV1 } from '../atlas/lib/workspace-snapshot-retention-v1.mjs';
 import { assertGraphifyWorkflowRevisionMatchesAdmissionV1 } from './lib/graphify-workflow-revision-guard-v1.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -323,6 +324,22 @@ try {
     timeout: 10 * 60 * 1000,
   });
   process.env.ATLAS_GRAPHIFY_SOURCE_SNAPSHOT_ROOT = path.resolve(ROOT, '.tmp', 'workspace-source-snapshots', admittedSnapshotBinding.snapshot.snapshotRevision.replace(/^sha256:/, ''));
+  // Each admitted revision materializes a full ~0.5 GiB source copy. Report superseded roots and
+  // stale `.partial-<pid>` stages every run; delete them only when GRAPHIFY_SNAPSHOT_PRUNE=1.
+  try {
+    const snapshotsRoot = path.resolve(ROOT, '.tmp', 'workspace-source-snapshots');
+    const retention = planSnapshotRetentionV1({
+      snapshotsRoot,
+      keepRevision: admittedSnapshotBinding.snapshot.snapshotRevision,
+      keepLatest: Number.parseInt(process.env.GRAPHIFY_SNAPSHOT_KEEP_LATEST ?? '2', 10) || 2,
+    });
+    const pruned = applySnapshotRetentionV1(retention, { apply: process.env.GRAPHIFY_SNAPSHOT_PRUNE === '1', snapshotsRoot });
+    if (retention.prune.length > 0) {
+      console.log(`[graphify:daily] snapshot retention: ${retention.prune.length} reclaimable entries (${(retention.reclaimBytes / 1048576).toFixed(0)} MiB); ${pruned.applied ? 'pruned' : 'report-only (set GRAPHIFY_SNAPSHOT_PRUNE=1 to delete)'}`);
+    }
+  } catch (error) {
+    console.log(`[graphify:daily] snapshot retention skipped: ${error instanceof Error ? error.message : String(error)}`);
+  }
   const admittedSelection = readAdmittedSelectionBinding({
     admission: admittedSnapshotBinding.admission,
     snapshot: admittedSnapshotBinding.snapshot,

@@ -39,6 +39,22 @@ def test_pfb1_roundtrip_and_sliding_windows():
     assert read_nibble_window_v1(decoded.nibble_bytes, start=1, length=4, logical_count=5) == nibbles[1:5]
 
 
+def test_pfb1_header_integers_are_little_endian_on_the_wire():
+    # Literal bytes, not a round-trip: a symmetric big-endian encoder/decoder would pass a round-trip.
+    blob = encode_packed_feature_block_v1(
+        feature_map_rev=0x11223344,
+        candidate_count=2,
+        feature_count=9,
+        bits=[1] * 17,
+        nibbles=[3] * 5,
+    )
+    assert blob[8:12] == bytes([0x44, 0x33, 0x22, 0x11])
+    assert blob[12:16] == bytes([2, 0, 0, 0])
+    assert blob[16:20] == bytes([9, 0, 0, 0])
+    assert blob[24:32] == bytes([17, 0, 0, 0, 0, 0, 0, 0])
+    assert blob[32:40] == bytes([5, 0, 0, 0, 0, 0, 0, 0])
+
+
 def test_window_range_admission_checks_backing_and_budgets():
     bit_range = plan_packed_window_v1(
         bits_per_value=1, start=7, length=2, logical_count=16, buffer_bytes=2,

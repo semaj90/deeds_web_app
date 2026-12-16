@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import gzip
 import json
 import sys
+import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +19,8 @@ from train_latent_autoencoder import (  # noqa: E402
     build_eg2_checkpoint_metadata,
     classify_ae_fp32_column,
     classify_ae_database_profile,
+    load_cohort_manifest,
+    mrl_prefix_baselines,
 )
 
 
@@ -128,6 +133,52 @@ class TestLatentTrainingInputLineageV1(unittest.TestCase):
     def test_ledger_rejects_null_and_nonfinite_embedding_values(self) -> None:
         with self.assertRaisesRegex(ValueError, "INPUT_ROW_LEDGER_MATRIX_INVALID"):
             self.build(embeddings=np.full((1, 768), np.nan, dtype=np.float32))
+
+    def write_manifest(self, directory: str, **overrides) -> str:
+        body = (json.dumps(["id-a", "a.ts", "sha256:" + "a" * 64, "b" * 64, "c" * 64]) + "\n").encode()
+        rows = Path(directory) / "cohort.rows.ndjson.gz"
+        rows.write_bytes(gzip.compress(body))
+        manifest = {
+            "schema": "atlas.eg2-cohort-manifest.v1",
+            "representationId": TARGET_EG2_REPRESENTATION_ID,
+            "rowsFile": rows.name,
+            "rowsSha256": "sha256:" + sha256(body).hexdigest(),
+            "cohortRows": 1,
+            **overrides,
+        }
+        path = Path(directory) / "cohort.json"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        return str(path)
+
+    def test_cohort_manifest_maps_id_to_input_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(load_cohort_manifest(self.write_manifest(directory)), {"id-a": "b" * 64})
+
+    def test_cohort_manifest_fails_closed(self) -> None:
+        cases = [
+            ({"rowsSha256": "sha256:" + "0" * 64}, "EG2_COHORT_MANIFEST_DIGEST_MISMATCH"),
+            ({"cohortRows": 2}, "EG2_COHORT_MANIFEST_ROW_COUNT_MISMATCH"),
+            ({"representationId": "other"}, "EG2_COHORT_MANIFEST_REPRESENTATION_MISMATCH"),
+            ({"schema": "other"}, "EG2_COHORT_MANIFEST_SCHEMA_MISMATCH"),
+        ]
+        for overrides, reason in cases:
+            with self.subTest(reason=reason), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, reason):
+                    load_cohort_manifest(self.write_manifest(directory, **overrides))
+
+    def test_mrl_baselines_are_exact_when_all_signal_is_in_the_prefix(self) -> None:
+        matrix = np.zeros((40, 768), dtype=np.float32)
+        matrix[:, :64] = np.random.default_rng(7).normal(size=(40, 64))
+        self.assertEqual(
+            mrl_prefix_baselines(matrix, k=5),
+            {"mrl_knn_recall_256": 1.0, "mrl_knn_recall_128": 1.0, "mrl_knn_recall_64": 1.0},
+        )
+
+    def test_mrl_baselines_reject_a_zero_norm_prefix(self) -> None:
+        matrix = np.zeros((12, 768), dtype=np.float32)
+        matrix[:, 700] = 1.0
+        with self.assertRaisesRegex(ValueError, "PREFIX_HAS_ZERO_NORM"):
+            mrl_prefix_baselines(matrix, k=5)
 
 
 if __name__ == "__main__":

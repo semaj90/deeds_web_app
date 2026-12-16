@@ -91,7 +91,7 @@ const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\
 const isSubsetCanary = Boolean(limitArg || manifestArg);
 const projectionScope = isSubsetCanary ? 'SUBSET_CANARY' : 'COMPLETE_COLLECTION_GENERATION';
 let sourceAdmissionOwner = {
-  path: 'docs/reports/current-source-authority-v1.json',
+  path: 'docs/reports/workspace-revision-tournament-admission-v1.json',
   admission: 'MISSING_OWNER_REPORT',
   workspaceId: null,
   workspaceRevision: null,
@@ -99,15 +99,43 @@ let sourceAdmissionOwner = {
   admittedSourceRefs: new Set(),
 };
 try {
-  const rawAdmission = JSON.parse(readFileSync(path.join(REPO_ROOT, 'docs', 'reports', 'current-source-authority-v1.json'), 'utf8'));
-  sourceAdmissionOwner = {
-    path: 'docs/reports/current-source-authority-v1.json',
-    admission: rawAdmission?.admission ?? 'UNRESOLVED',
-    workspaceId: rawAdmission?.supportingEvidence?.currentWorkspace?.workspaceId ?? null,
-    workspaceRevision: rawAdmission?.workspaceRevision ?? null,
-    selectedSourceCount: Number(rawAdmission?.selectedSourceCount ?? 0),
-    admittedSourceRefs: new Set(Array.isArray(rawAdmission?.admittedSourceRefs) ? rawAdmission.admittedSourceRefs : []),
-  };
+  const tournamentAdmission = JSON.parse(
+    readFileSync(
+      path.join(REPO_ROOT, 'docs', 'reports', 'workspace-revision-tournament-admission-v1.json'),
+      'utf8'
+    )
+  );
+  const sourcePlan = JSON.parse(
+    readFileSync(
+      path.join(REPO_ROOT, 'docs', 'reports', 'graphify-source-selection-plan-v1.json'),
+      'utf8'
+    )
+  );
+  const admitted =
+    tournamentAdmission?.status === 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED' &&
+    tournamentAdmission?.authority === true &&
+    tournamentAdmission?.graphifyExecutionAuthorized === false &&
+    tournamentAdmission?.snapshotRevision === sourcePlan?.snapshotRevision &&
+    tournamentAdmission?.workspaceRevision === sourcePlan?.workspaceRevisionCandidate &&
+    tournamentAdmission?.sourceSelectionChecksum === sourcePlan?.sourceSelectionChecksum &&
+    sourcePlan?.status === 'SOURCE_SELECTION_PLAN_READY_NOT_ADMITTED' &&
+    Array.isArray(sourcePlan?.bindings);
+  if (admitted) {
+    sourceAdmissionOwner = {
+      path: 'docs/reports/workspace-revision-tournament-admission-v1.json',
+      admission: 'CURRENT_SOURCE_AUTHORITY_PROVEN',
+      workspaceId: tournamentAdmission.workspaceId ?? '625743d2-092b-4fa8-abe0-9dc094920c80',
+      workspaceRevision: tournamentAdmission.workspaceRevision,
+      selectedSourceCount: Number(tournamentAdmission.sourceCount ?? sourcePlan.bindings.length),
+      admittedSourceRefs: new Set(
+        sourcePlan.bindings
+          .map((binding) => binding.sourceRef)
+          .filter((ref) => typeof ref === 'string' && ref.trim())
+      ),
+    };
+  } else {
+    sourceAdmissionOwner.admission = 'TOURNAMENT_ADMISSION_BINDING_UNRESOLVED';
+  }
 } catch {
   // Fail closed with MISSING_OWNER_REPORT; never hardcode currentness to true.
 }

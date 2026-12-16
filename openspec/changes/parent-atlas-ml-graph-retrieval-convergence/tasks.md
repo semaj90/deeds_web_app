@@ -1929,3 +1929,21 @@ This is an ordered implementation checklist, not a completion claim. Keep source
 - **P1 (Qdrant snapshot & generation integrity):** `snapshot-restore.spec.ts` passed **19/19**. Live read-only inventory (`.tmp/atlas/p1-qdrant-collection-snapshot-inventory-v1.json`): `60` collections, `0` aliases; all historical Dec 7 snapshots preserved untouched (`atlas_codebase_eg2_mrl_v1` `135,287` pts / `15` snapshots; `codebase_chunks_eg2_768_turbo8` `135,287` pts / `118.74 MB` snap; `mrl512_turbo8` `135,287` pts / `111.54 MB` snap; `mrl128_turbo8` `15,404` pts / `66.12 MB` snap).
 - **P2 / TV01 (Frozen `7,177`-route numerical tournament & native Rust `turbovec-napi/wrapper.js`):** Frozen `candidateOrdinalMapSha256: sha256:8d8182a9d0c52765dc2086e1118cb5d20a4fe41461de4c0b8f163a70f529269a` (`32` queries, `576` admin allowlist routes; E10 contract `eg2_256`/`eg2_768`/`bm25_code` unchanged). Receipts: `.tmp/atlas/p2-7177-route-tournament-receipt-v1.json` and `.tmp/atlas/tv01-native-turbovec-benchmark-receipt-v1.json`. `cabiVsRustExactTop10Overlap: 1.0`, `32/32` self-excluded, LE bit order + empty allowlist + unused tail bit rejection (`BITSET_NONZERO_UNUSED_TAIL_BITS`) verified. `pg18_halfvec_768_fp16` `1.0000` R@10 ($\rho=0.999999$); `turbo8_int8_768` `0.9656` R@10 (`0.9906` filtered admin, $\rho=0.999813$); `svd_lowrank_128d` `0.8594` R@10 (`0.44 ms`, `3.50 MB`); Rust `batchHammingSearchTopK` 1-bit `768D` (`0.657 MB`, `0.495 ms/q`) `0.9781` R@10 after exact FP32 rescore; stateless Rust `hintTurbovecTopk` 2-bit `0.9969` / 4-bit `1.0000` after exact FP32 rescore (compression alone does not beat exact latency due to per-call index build).
 - **GO01 / P4 / P5 / RAG01:** Confirmed `services/go-retrieval-service/main.go` queries Qdrant via HTTP REST (`QDRANT_URL` `/points/query`, `/points/scroll`), not gRPC; `TestEmbedEG2` (14 subtests), `TestEmbed*`, `TestWorkstationHealthUsesSelectedWorkerOnly`, and `TestEG2HealthRequiresPinnedRTXWorker` (4 subtests) all passed. `text-unit-candidate-v1.spec.ts` **8/8**, `test_graphrag_oak_matrix_compiler_v1.py` **6/6**, `crates/turbovec-napi/test.mjs` **PASS**, `pack13dFeatureBatch` + Hamming→C-ABI FP32 rescore replay verified (`.tmp/atlas/rag01-native-feature-packet-replay-receipt-v1.json`, `520 B` LE FP32 + `10 × 0x0011` validity masks, `singleSemanticVotePreserved: true`). `python/train_latent_autoencoder.py` remains `TRAINING_BLOCKED`. No Qdrant upserts, production config changes, service restarts, training, GPU allocations, or task closures occurred.
+
+## Handoff 2026-12-15 (late): git / main alignment
+
+State:
+- `main` = `5402c48` (merge of PR #164), local checkout on `main`, in sync at time of writing.
+- Tonight's work landed as `338c071` (60 files) + `3d2a940` (27MB `openspec-achievable-implementation-program-v1.json`, added on operator request).
+- `session/2026-11-08-verified-context-live-shadow` is merged (`d4b2002`, then PR #164).
+- `graphify-source-selection-plan-v1.json` (14MB) and `canonical-source-inventory-hygiene-v1.json` (11MB): newer versions kept out of main's tree on purpose; they show as modified locally. The newer versions ARE in history via `5b95358`.
+- Submodules `claude-mem`, `turbovec` have uncommitted local changes; not touched.
+- Only deletion this session: npm download cache.
+
+Open:
+- [ ] GIT-HO-01 Free space on C: (hit 0 MB repeatedly; ~530MB free after npm cache clear). Inventory first, no deletes without approval, never prune Docker volumes.
+- [ ] GIT-HO-02 Review the 18 `runOn: folderOpen` tasks in `.vscode/tasks.json` (suspected cause of high committed memory / pagefile growth; not measured). Includes dev:gpu + llama-server and a CUDA/LibTorch build.
+- [ ] GIT-HO-03 Identify what created commit `5b95358` at 22:37 PST (all files incl. >10MB, pushed) and what kept taking `.git/index.lock`. Neither was identified.
+- [ ] GIT-HO-04 Decide on the two >10MB reports: gitignore/untrack, restore to main's versions, or commit.
+- [ ] GIT-HO-05 (optional) History rewrite only if the large blobs must leave the repo entirely; needs explicit operator approval (force push).
+- [ ] GIT-HO-06 Full-diff credential scan of `338c071` was not run (only spot checks).

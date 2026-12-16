@@ -280,3 +280,108 @@ export function verifyNormalizedLineEndingSpanReadbackV1({ descriptor, sourceByt
     evidenceAdmitted: false,
   };
 }
+
+const COORDINATE_SPACES_V1 = new Set(['raw', 'crlf_to_lf_v1']);
+
+function bytesInCoordinateSpaceV1(source, space) {
+  if (space === 'raw') return source;
+  const out = Buffer.allocUnsafe(source.length);
+  let n = 0;
+  for (let i = 0; i < source.length; i++) {
+    if (source[i] === 0x0d && source[i + 1] === 0x0a) continue;
+    out[n++] = source[i];
+  }
+  return out.subarray(0, n);
+}
+
+/**
+ * Classifies how a symbol byte span is covered by stored chunks. Every offset is
+ * interpreted in one declared coordinate space; a span from another space refuses
+ * instead of being compared. Chunks without offsets are located by unique content
+ * match. Only chunks whose bytes are verified in the source can contribute.
+ */
+export function classifySymbolChunkCoverageV1({ sourceBytes, symbolSpan, chunks }) {
+  const base = { sourceAuthority: 'NOT_VERIFIED', evidenceAdmitted: false };
+  if (!(Buffer.isBuffer(sourceBytes) || sourceBytes instanceof Uint8Array)
+    || !Array.isArray(chunks) || !symbolSpan) {
+    return { ...base, status: 'BLOCKED', reason: 'COVERAGE_SCOPE_INVALID' };
+  }
+  const space = symbolSpan.space;
+  if (!COORDINATE_SPACES_V1.has(space)) {
+    return { ...base, status: 'COORDINATE_SPACE_MISMATCH', reason: 'SYMBOL_SPACE_UNDECLARED' };
+  }
+  for (const chunk of chunks) {
+    const hasOffsets = chunk?.startByte !== undefined || chunk?.endByte !== undefined;
+    if ((hasOffsets || chunk?.space !== undefined) && chunk.space !== space) {
+      return { ...base, status: 'COORDINATE_SPACE_MISMATCH', reason: 'CHUNK_SPACE_DIFFERS_FROM_SYMBOL', chunkId: chunk.id ?? null };
+    }
+  }
+
+  const source = Buffer.from(sourceBytes);
+  if (!validUtf8(source)) return { ...base, status: 'BLOCKED', reason: 'SOURCE_BYTES_NOT_VALID_UTF8' };
+  const bytes = bytesInCoordinateSpaceV1(source, space);
+  const { startByte, endByte } = symbolSpan;
+  if (!Number.isSafeInteger(startByte) || !Number.isSafeInteger(endByte)
+    || startByte < 0 || endByte <= startByte || endByte > bytes.length) {
+    return { ...base, status: 'BLOCKED', reason: 'SYMBOL_SPAN_INVALID' };
+  }
+
+  const located = [];
+  const unverified = [];
+  for (const chunk of chunks) {
+    const id = chunk?.id ?? null;
+    const content = typeof chunk?.content === 'string' ? Buffer.from(chunk.content, 'utf8') : null;
+    if (!content?.length) {
+      unverified.push({ id, reason: 'CHUNK_CONTENT_MISSING' });
+    } else if (chunk.startByte !== undefined || chunk.endByte !== undefined) {
+      const ok = Number.isSafeInteger(chunk.startByte) && Number.isSafeInteger(chunk.endByte)
+        && chunk.startByte >= 0 && chunk.endByte <= bytes.length
+        && bytes.subarray(chunk.startByte, chunk.endByte).equals(content);
+      if (ok) located.push({ id, startByte: chunk.startByte, endByte: chunk.endByte });
+      else unverified.push({ id, reason: 'CLAIMED_SOURCE_SPAN_CONTENT_MISMATCH' });
+    } else {
+      const first = bytes.indexOf(content);
+      if (first < 0) unverified.push({ id, reason: 'CHUNK_CONTENT_NOT_FOUND_IN_SOURCE' });
+      else if (bytes.indexOf(content, first + 1) >= 0) unverified.push({ id, reason: 'CHUNK_CONTENT_AMBIGUOUS_IN_SOURCE' });
+      else located.push({ id, startByte: first, endByte: first + content.length });
+    }
+  }
+
+  located.sort((a, b) => a.startByte - b.startByte || b.endByte - a.endByte);
+  const result = {
+    ...base,
+    space,
+    sourceRevision: sha256(source),
+    symbolSpan: { startByte, endByte },
+    symbolSpanDigest: sha256(bytes.subarray(startByte, endByte)),
+    unverifiedChunks: unverified,
+  };
+  const single = located.find((c) => c.startByte <= startByte && endByte <= c.endByte);
+  if (single) return { ...result, status: 'SINGLE_CHUNK', members: [single], coveredBytes: endByte - startByte };
+
+  const overlapping = located.filter((c) => c.startByte < endByte && startByte < c.endByte);
+  const members = [];
+  let cursor = startByte;
+  while (cursor < endByte) {
+    let best = null;
+    for (const c of overlapping) {
+      if (c.startByte <= cursor && c.endByte > cursor && (!best || c.endByte > best.endByte)) best = c;
+    }
+    if (!best) break;
+    members.push(best);
+    cursor = best.endByte;
+  }
+  if (cursor >= endByte) return { ...result, status: 'VERIFIED_MULTI_CHUNK', members, coveredBytes: endByte - startByte };
+
+  if (overlapping.length === 0 && unverified.some((c) => c.reason === 'CHUNK_CONTENT_NOT_FOUND_IN_SOURCE')) {
+    return { ...result, status: 'CHUNK_BYTES_NOT_IN_SOURCE', members: [], coveredBytes: 0 };
+  }
+  let covered = 0;
+  let reach = startByte;
+  for (const c of overlapping) {
+    const from = Math.max(c.startByte, reach);
+    const to = Math.min(c.endByte, endByte);
+    if (to > from) { covered += to - from; reach = to; }
+  }
+  return { ...result, status: 'PARTIAL', members: overlapping, coveredBytes: covered };
+}

@@ -1,17 +1,29 @@
 {
   "schema": "atlas.graphify-run-file-binding.v1",
-  "generatedAt": "2026-09-19T04:56:06.727Z",
+  "generatedAt": "2026-12-16T17:28:56.264Z",
   "mode": "READ_ONLY",
   "writesPerformed": false,
   "canonicalAuthority": false,
   "databaseError": null,
-  "runCount": 20,
+  "runCount": 21,
   "counts": {
+    "COMPLETED_BOUND": 5,
     "COMPLETED_UNBOUND": 9,
-    "OTHER": 7,
-    "COMPLETED_BOUND": 4
+    "OTHER": 7
   },
   "rows": [
+    {
+      "run_id": "239312e5-2fe3-4b84-b12d-dd68c379e4d8",
+      "status": "COMPLETED",
+      "workspace_id": "625743d2-092b-4fa8-abe0-9dc094920c80",
+      "workspace_revision": "sha256:f5f859b01542e13a3cd8ba9056d0dbbcddc99ecf6b7da954f60b76d182906408",
+      "started_at": "2026-12-08T18:52:35.938Z",
+      "completed_at": "2026-12-08T18:54:06.447Z",
+      "file_row_count": 38628,
+      "source_revision_count": 38628,
+      "content_hash_count": 38628,
+      "classification": "COMPLETED_BOUND"
+    },
     {
       "run_id": "01a8d8fc-2507-4f39-868e-039039237b98",
       "status": "COMPLETED",

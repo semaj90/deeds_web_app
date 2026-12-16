@@ -113,7 +113,8 @@ async function createFileNodes(auditData) {
   for (let i = 0; i < files.length; i += batchSize) {
     const batch = files.slice(i, i + batchSize);
 
-    await session.run(`
+    await session.run(
+      `
       UNWIND $files AS file
       MERGE (f:File {path: file.path})
       SET f.type = file.type,
@@ -121,12 +122,17 @@ async function createFileNodes(auditData) {
           f.importCount = file.importCount,
           f.exportCount = file.exportCount,
           f.createdAt = datetime()
-    `, { files: batch });
+    `,
+      { files: batch }
+    );
 
     created += batch.length;
 
     if (created % 1000 === 0) {
-      log(`  Created ${created.toLocaleString()} / ${files.length.toLocaleString()} nodes...`, cyan);
+      log(
+        `  Created ${created.toLocaleString()} / ${files.length.toLocaleString()} nodes...`,
+        cyan
+      );
     }
   }
 
@@ -153,18 +159,24 @@ async function createImportEdges(auditData) {
   for (let i = 0; i < edges.length; i += batchSize) {
     const batch = edges.slice(i, i + batchSize);
 
-    await session.run(`
+    await session.run(
+      `
       UNWIND $edges AS edge
       MATCH (source:File {path: edge.source})
       MERGE (target:File {path: edge.target})
       MERGE (source)-[r:IMPORTS]->(target)
       SET r.createdAt = datetime()
-    `, { edges: batch });
+    `,
+      { edges: batch }
+    );
 
     created += batch.length;
 
     if (created % 1000 === 0) {
-      log(`  Created ${created.toLocaleString()} / ${edges.length.toLocaleString()} edges...`, cyan);
+      log(
+        `  Created ${created.toLocaleString()} / ${edges.length.toLocaleString()} edges...`,
+        cyan
+      );
     }
   }
 
@@ -177,27 +189,33 @@ async function createClusterMetadata(auditData) {
 
   for (const cluster of auditData.clusters || []) {
     // Create cluster node
-    await session.run(`
+    await session.run(
+      `
       CREATE (c:Cluster {
         id: $clusterId,
         size: $size,
         createdAt: datetime()
       })
-    `, {
-      clusterId: cluster.id,
-      size: cluster.size,
-    });
+    `,
+      {
+        clusterId: cluster.id,
+        size: cluster.size,
+      }
+    );
 
     // Link files to cluster
-    await session.run(`
+    await session.run(
+      `
       MATCH (c:Cluster {id: $clusterId})
       UNWIND $files AS filePath
       MATCH (f:File {path: filePath})
       MERGE (f)-[:BELONGS_TO]->(c)
-    `, {
-      clusterId: cluster.id,
-      files: cluster.files,
-    });
+    `,
+      {
+        clusterId: cluster.id,
+        files: cluster.files,
+      }
+    );
   }
 
   log(`✅ Created ${auditData.clusters?.length || 0} cluster nodes`, green);
@@ -219,13 +237,13 @@ async function addSemanticSimilarityEdges() {
 function getLanguage(filePath) {
   const ext = filePath.split('.').pop()?.toLowerCase();
   const langMap = {
-    'ts': 'TypeScript',
-    'js': 'JavaScript',
-    'mjs': 'JavaScript',
-    'svelte': 'Svelte',
-    'go': 'Go',
-    'proto': 'Protobuf',
-    'sql': 'SQL',
+    ts: 'TypeScript',
+    js: 'JavaScript',
+    mjs: 'JavaScript',
+    svelte: 'Svelte',
+    go: 'Go',
+    proto: 'Protobuf',
+    sql: 'SQL',
   };
   return langMap[ext] || 'Other';
 }
@@ -323,7 +341,6 @@ async function main() {
     log('  2. Run query: MATCH (n:File) RETURN n LIMIT 100', cyan);
     log('  3. Run: node scripts/add-semantic-edges.mjs (adds vector similarity)', cyan);
     log('  4. Build D3 visualization in /demos/codebase-graph\n', cyan);
-
   } catch (error) {
     log(`\n❌ Error: ${error.message}`, red);
     console.error(error);
