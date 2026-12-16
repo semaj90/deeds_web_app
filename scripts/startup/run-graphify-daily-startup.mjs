@@ -61,7 +61,7 @@ const neuralPrefillBaselines = process.env.GRAPHIFY_NEURAL_PREFILL_BASELINES ===
 const neuralPrefillOnly = process.env.GRAPHIFY_NEURAL_PREFILL_ONLY === '1';
 const derivedContext = process.env.GRAPHIFY_DERIVED_CONTEXT === '1';
 const dailyEmbeddingOptIn = process.env.GRAPHIFY_DAILY_EMBEDDING === '1';
-const dailyEmbeddingBackend = String(process.env.GRAPHIFY_DAILY_EMBEDDING_BACKEND ?? 'ollama').trim().toLowerCase();
+const dailyEmbeddingBackend = String(process.env.GRAPHIFY_DAILY_EMBEDDING_BACKEND ?? 'eg2_cpu').trim().toLowerCase();
 const dailyEmbeddingLimit = Math.max(1, Number.parseInt(process.env.GRAPHIFY_DAILY_EMBEDDING_LIMIT ?? '10', 10) || 10);
 const nesPacketMaterialization = process.env.GRAPHIFY_NES_PACKET_MATERIALIZATION === '1';
 const nesPacketApply = process.env.GRAPHIFY_NES_PACKET_APPLY === '1';
@@ -264,7 +264,9 @@ function writeDailyEmbeddingReceipt(state) {
     wrapper: 'scripts/startup/run-graphify-daily-startup.mjs',
     optIn: dailyEmbeddingOptIn,
     backend: dailyEmbeddingBackend,
-    endpoint: process.env.EMBED_SERVER_URL ?? process.env.OLLAMA_EMBED_BASE_URL ?? null,
+    endpoint: dailyEmbeddingBackend === 'eg2_cpu'
+      ? 'http://127.0.0.1:8094/embed'
+      : process.env.EMBED_SERVER_URL ?? process.env.OLLAMA_EMBED_BASE_URL ?? null,
     limit: dailyEmbeddingLimit,
     readOnly: true,
     canonicalWrites: false,
@@ -495,7 +497,7 @@ try {
   // separate from the mutating daily chain so a faster server cannot bypass
   // the current source-lineage halt.
   if (dailyEmbeddingOptIn) {
-    const allowedBackends = new Set(['ollama', 'llama_cpp_gguf']);
+    const allowedBackends = new Set(['eg2_cpu', 'ollama', 'llama_cpp_gguf']);
     if (!allowedBackends.has(dailyEmbeddingBackend)) {
       dailyEmbeddingStatus = 'INVALID_BACKEND';
       writeDailyEmbeddingReceipt({ status: dailyEmbeddingStatus, error: `Unsupported backend: ${dailyEmbeddingBackend}` });
@@ -512,12 +514,15 @@ try {
         });
       }
 
-      const dryRunCommand = [
-        'node scripts/atlas/index-full-repo-for-search.mjs',
-        '--dry-run',
-        `--limit=${dailyEmbeddingLimit}`,
-      ].join(' ');
-      if (!quiet) console.log(`[graphify:daily] Running bounded embedding index dry-run (${dailyEmbeddingBackend}, ${dailyEmbeddingLimit} files)...`);
+      // EG2 uses the read-only CPU worker smoke; the full-repo indexer dry run is EG1-only.
+      const dryRunCommand = dailyEmbeddingBackend === 'eg2_cpu'
+        ? 'node scripts/atlas/smoke-eg2-cpu-onnx-v1.mjs'
+        : [
+          'node scripts/atlas/index-full-repo-for-search.mjs',
+          '--dry-run',
+          `--limit=${dailyEmbeddingLimit}`,
+        ].join(' ');
+      if (!quiet) console.log(`[graphify:daily] Running read-only embedding check (${dailyEmbeddingBackend})...`);
       execSync(dryRunCommand, {
         cwd: ROOT,
         env: { ...process.env, EMBEDDING_BACKEND: dailyEmbeddingBackend },
@@ -552,6 +557,7 @@ try {
   // before graph and ordinal manifests can exist. It does not promote any
   // projection and does not authorize later repair or broad reindex work.
   const snapshotTerminalRunAuthorized = process.env.ATLAS_GRAPHIFY_TERMINAL_AUTHORIZATION === TERMINAL_RUN_AUTHORIZATION;
+  const admissionStartedAtMs = Date.now();
   if (snapshotTerminalRunAuthorized) {
     if (!quiet) console.log('[graphify:daily] Snapshot terminal authorization accepted; deferring projection admission until post-run readback.');
   } else {
@@ -595,6 +601,8 @@ try {
   }
   execSync(dailyChainScript, {
     cwd: FRONTEND,
+    // The chain's first step is the same admission gate; let it evaluate the audit this run just produced.
+    env: { ...process.env, ATLAS_GRAPHIFY_ADMISSION_REUSE_AFTER_MS: String(admissionStartedAtMs) },
     stdio: 'inherit',
     timeout: 3 * 60 * 60 * 1000 // 3 hour timeout
   });

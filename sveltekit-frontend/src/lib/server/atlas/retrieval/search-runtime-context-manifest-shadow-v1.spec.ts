@@ -3,9 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { createChunkRetrievalProfileV2 } from './chunk-retrieval-profile-v2.js';
 import { runSearchRuntimeContextManifestShadowV1 } from './search-runtime-context-manifest-shadow-v1.js';
 import type { SearchRuntimeLiveFeatureSupplementV1 } from './search-runtime-live-feature-join-v1.js';
+import { CANDIDATE_FEATURE_NAMES } from '../contracts/feature-extraction-v1.js';
+import { createNaryFactProposalV1 } from '../graph/nary-fact-proposal-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { DOMAIN_TAXONOMY_VERSION } from '../domain-taxonomy.js';
 
 const WORKSPACE = `sha256:${'a'.repeat(64)}`;
 const SOURCE = `sha256:${'b'.repeat(64)}`;
+
+function domainClassification() {
+  const body = { schemaVersion: 'atlas.okf.domain-classification.v1' as const, subjectRef: 'src/one.ts',
+    subjectKind: 'file' as const, domainId: 'retrieval', taxonomyRevision: DOMAIN_TAXONOMY_VERSION,
+    confidence: 0.9, evidenceRefs: ['ev:1'], sourceRevision: SOURCE, producerId: 'rules',
+    producerRevision: 'rules:r1', lifecycle: 'DERIVED' as const };
+  return { packetKey: 'packet:one', classification: { ...body,
+    classificationId: `okf-domain-classification:${canonicalSha256V1(body)}` } };
+}
 
 function response() {
   return {
@@ -95,6 +108,41 @@ function config() {
 }
 
 describe('SearchRuntime ContextManifest shadow caller v1', () => {
+  it('binds a bounded tile to the same admitted snapshot before manifest assembly', async () => {
+    let checksum = '';
+    const result = await runSearchRuntimeContextManifestShadowV1({ response: response(), config: {
+      ...config(), featureTile: { featureNames: CANDIDATE_FEATURE_NAMES.slice(0, 16),
+        resolveEvidence: async (input) => {
+          checksum = input.snapshotChecksum;
+          return { naryProposals: [], domainClassifications: [domainClassification()] };
+        } },
+    } });
+    if (result.status !== 'ADMITTED') throw new Error(result.reason);
+    expect(checksum).toBe(result.join.snapshot?.snapshotChecksum);
+    expect(result.featureTile?.rowBindings).toEqual([{ packetKey: 'packet:one', candidateOrdinal: 0,
+      taxonomyDomainId: 'retrieval', naryProposalChecksums: [] }]);
+    expect(result.manifest.manifest.v1.candidateCount).toBe(1);
+    expect(result.tileManifestBinding?.manifestIdentityChecksum).toBe(result.manifest.manifest.identityChecksum);
+    expect(result.tileManifestBinding?.checksum).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('blocks stale graph evidence and unavailable tile readers before manifest assembly', async () => {
+    const stale = createNaryFactProposalV1({ sourceRef: 'src/one.ts', sourceRevision: SOURCE,
+      workspaceRevision: WORKSPACE, packetKey: 'packet:one', graphRevision: 'graph:stale',
+      producerRevision: 'fixture:r1', predicate: 'IMPLEMENTS', admission: 'PROPOSED',
+      participants: [{ canonicalId: 'a', role: 'subject', entityType: 'symbol' },
+        { canonicalId: 'b', role: 'object', entityType: 'symbol' },
+        { canonicalId: 'c', role: 'evidence', entityType: 'packet' }], evidenceRefs: ['ev:1'] });
+    for (const evidence of [null, { naryProposals: [stale], domainClassifications: [] },
+      { naryProposals: [], domainClassifications: [{ ...domainClassification(),
+        classification: { ...domainClassification().classification, sourceRevision: WORKSPACE } }] }]) {
+      const result = await runSearchRuntimeContextManifestShadowV1({ response: response(), config: {
+        ...config(), featureTile: { featureNames: CANDIDATE_FEATURE_NAMES.slice(0, 16),
+          resolveEvidence: async () => evidence },
+      } });
+      expect(result).toMatchObject({ status: 'BLOCKED', reason: 'FEATURE_TILE_EVIDENCE_UNAVAILABLE_OR_INVALID', manifest: null });
+    }
+  });
   it('reports unavailable rather than inventing revisions or feature sources', async () => {
     const result = await runSearchRuntimeContextManifestShadowV1({ response: response() });
     expect(result).toMatchObject({

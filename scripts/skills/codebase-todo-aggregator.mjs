@@ -381,13 +381,32 @@ const recommendations = recommendationSeed.map((rec) => {
 });
 
 // ============================================================================
-// GEMMA4 RERANKING (Stage 4 — optional, deterministic T=0.3)
+// LLAMA-SERVER (:8090) RERANKING (Stage 4 — optional, deterministic T=0.3)
+// Dynamically uses whatever model is loaded on llama-server :8090 (e.g. ornith-1.5-9b)
 // ============================================================================
 
-async function reankWithGemma4(topRecs, contextRules) {
+async function resolveLoadedLlamaModel(llamaUrl) {
+  const envModel = process.env.LLAMA_MODEL || process.env.LLAMA_SERVER_MODEL;
+  if (envModel) return envModel;
+  try {
+    const propsRes = await fetch(`${llamaUrl}/props`, { signal: AbortSignal.timeout(3_000) });
+    if (propsRes.ok) {
+      const props = await propsRes.json();
+      const loaded = props.default_generation_settings?.model || props.model_alias || props.model_path;
+      if (typeof loaded === 'string' && loaded.trim().length > 0) {
+        return loaded.split(/[\\/]/).pop();
+      }
+    }
+  } catch {
+    // Fall back to default Ornith 1.5 9B alias when /props is unavailable
+  }
+  return 'ornith-1.5-9b';
+}
+
+async function rerankWithLlamaServer(topRecs, contextRules) {
   try {
     const LLAMA_URL = process.env.LLAMA_SERVER_URL || 'http://127.0.0.1:8090';
-    const MODEL = process.env.LLAMA_MODEL || (process.env.LLAMA_SERVER_MODEL || 'ornith-1.5-9b');
+    const MODEL = await resolveLoadedLlamaModel(LLAMA_URL);
 
     // Build reranking prompt with AGENTS.md context
     const agentContext = contextRules
@@ -423,8 +442,8 @@ ${topRecs.slice(0, 15).map((rec, i) =>
     });
 
     if (!response.ok) {
-      console.warn(`[codebase-todo] Gemma4 call failed: HTTP ${response.status}`);
-      return topRecs; // Return unsorted if Gemma4 fails
+      console.warn(`[codebase-todo] llama-server (${MODEL}) call failed: HTTP ${response.status}`);
+      return { recs: topRecs, model: MODEL, applied: false };
     }
 
     const data = await response.json();
@@ -433,13 +452,13 @@ ${topRecs.slice(0, 15).map((rec, i) =>
     // Parse JSON array from response
     const match = content.match(/\[\s*[\d,\s]+\]/);
     if (!match) {
-      console.warn('[codebase-todo] Gemma4 response did not contain valid JSON array');
-      return topRecs;
+      console.warn(`[codebase-todo] llama-server (${MODEL}) response did not contain valid JSON array`);
+      return { recs: topRecs, model: MODEL, applied: false };
     }
 
     const order = JSON.parse(match[0]);
 
-    // Reorder recommendations based on Gemma4 ranking
+    // Reorder recommendations based on llama-server ranking
     const reranked = [];
     for (const idx of order) {
       if (idx > 0 && idx <= topRecs.length) {
@@ -455,24 +474,30 @@ ${topRecs.slice(0, 15).map((rec, i) =>
       }
     }
 
-    return reranked;
+    return { recs: reranked, model: MODEL, applied: true };
   } catch (err) {
-    console.warn(`[codebase-todo] Gemma4 reranking failed: ${err.message}`);
-    return topRecs; // Return original ranking if reranking fails
+    console.warn(`[codebase-todo] llama-server reranking failed: ${err.message}`);
+    return { recs: topRecs, model: 'ornith-1.5-9b', applied: false };
   }
 }
 
 // Sort by blend score descending
 recommendations.sort((a, b) => b.blend - a.blend);
 
-// Optional Gemma4 reranking (if LLAMA_SERVER available)
+// Optional llama-server (:8090) reranking (whatever model is loaded)
+const skipLlamaRerank = process.env.SKIP_LLAMA_RERANK === 'true' || process.env.SKIP_GEMMA4_RERANK === 'true';
 let finalRecommendations = recommendations;
-if (!isDry && process.env.SKIP_GEMMA4_RERANK !== 'true') {
-  console.log('[codebase-todo] Attempting Gemma4 reranking...');
+let activeRerankModel = process.env.LLAMA_MODEL || process.env.LLAMA_SERVER_MODEL || 'ornith-1.5-9b';
+let rerankApplied = false;
+if (!isDry && !skipLlamaRerank) {
+  console.log('[codebase-todo] Attempting llama-server (:8090) reranking...');
   const strictestDir = 'sveltekit-frontend/src/lib/server/rlm/';
   const contextRules = `Changes in ${strictestDir} require strict adherence to recursive language model patterns. Priority on unblocking RLM feedback loop.`;
-  finalRecommendations = await reankWithGemma4(recommendations, contextRules);
-  console.log('[codebase-todo] Reranking complete');
+  const rerankResult = await rerankWithLlamaServer(recommendations, contextRules);
+  finalRecommendations = rerankResult.recs;
+  activeRerankModel = rerankResult.model;
+  rerankApplied = rerankResult.applied;
+  console.log(`[codebase-todo] Reranking complete (model=${activeRerankModel}, applied=${rerankApplied})`);
 }
 
 // Generate markdown output
@@ -481,9 +506,9 @@ const markdown = `# Codebase TODO Recommendations
 **Generated**: ${new Date().toISOString()}
 **Method**: Redis authority (0.40) + Karpathy GPU (0.35) + attention (0.15) + dirty (0.10) + Postgres rules density
 **Data Source**: ${featureEnvelopeRecommendations.length > 0 ? '✅ Canonical feature-envelope rows' : '⏳ Mock data (feature envelopes unavailable)'}${redisSignals.source === 'redis' ? ' | ✅ Redis/Valkey mirrors reachable' : ' | ⏳ Redis/Valkey mirrors unavailable'}
-**Gemma4 rerank**: temperature=0.3, deterministic ${process.env.SKIP_GEMMA4_RERANK === 'true' ? '(disabled)' : ''}
+**llama-server (:8090) rerank**: model=${activeRerankModel}, temperature=0.3, deterministic ${skipLlamaRerank ? '(disabled)' : rerankApplied ? '(applied)' : '(fallback: blend-sorted)'}
 
-## Top Priorities (${process.env.SKIP_GEMMA4_RERANK === 'true' ? 'Blend-Sorted' : 'Gemma4-Ranked'})
+## Top Priorities (${rerankApplied ? `llama-server ${activeRerankModel}` : 'Blend-Sorted'})
 
 ${finalRecommendations
   .slice(0, 7)

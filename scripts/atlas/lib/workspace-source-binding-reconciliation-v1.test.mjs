@@ -104,9 +104,11 @@ test('existing exact bindings are idempotent; conflicting rows are not overwritt
 	};
 	const exact = planWorkspaceSourceBindingsV1(base({ existingBindings: [row] }));
 	assert.equal(exact.counts.alreadyBound, 1);
+	assert.deepEqual(exact.sourceRefDispositions, [{ sourceRef: 'src/a.ts', disposition: 'ALREADY_BOUND' }]);
 	assert.equal(exact.rows.length, 0);
 	const conflicting = planWorkspaceSourceBindingsV1(base({ existingBindings: [{ ...row, content_digest: 'c'.repeat(64) }] }));
 	assert.equal(conflicting.counts.bindingConflict, 1);
+	assert.deepEqual(conflicting.sourceRefDispositions, [{ sourceRef: 'src/a.ts', disposition: 'BINDING_CONFLICT' }]);
 	assert.equal(conflicting.rows.length, 0);
 });
 

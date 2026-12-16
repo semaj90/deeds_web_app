@@ -23,6 +23,8 @@ function asFiniteNumber(value: unknown, fallback = 0): number {
 interface RowLike {
   id: string;
   page_rank_score: number | null;
+  source_revision?: string | null;
+  workspace_revision?: string | null;
   metadata: Record<string, unknown> | null;
   output_meta: Record<string, unknown> | null;
 }
@@ -60,13 +62,13 @@ function extractRowIdentity(row: RowLike): {
   const outputMeta = row.output_meta ?? {};
   return {
     workspaceId: pickString(metadata.workspace_id, metadata.workspaceId, outputMeta.workspace_id, outputMeta.workspaceId),
-    workspaceRevision: pickString(
+    workspaceRevision: pickString(row.workspace_revision,
       metadata.workspace_revision,
       metadata.workspaceRevision,
       outputMeta.workspace_revision,
       outputMeta.workspaceRevision,
     ),
-    sourceRevision: pickString(
+    sourceRevision: pickString(row.source_revision,
       metadata.source_revision,
       metadata.sourceRevision,
       metadata.source_revision_id,
@@ -154,8 +156,14 @@ export interface HydratedCandidatesWithProof {
 }
 
 function buildLexicalSignal(candidate: FusedCandidate) {
-  // Only PostgreSQL FTS contributes this hydrated lexical signal. A true
-  // postgres_trigram result is a separate spelling fallback and is not hydrated here.
+  // BM25 scores are unbounded. Use the existing monotone bounded transform
+  // while retaining the executor in retrieval_source/retrieval_sources.
+  if (candidate.scoreSource === 'postgres_bm25') {
+    if (!Number.isFinite(candidate.score) || candidate.score < 0) return undefined;
+    const score = candidate.score / (1 + candidate.score);
+    return { name: 'lexical' as const, score, matched_terms: [], query_coverage: score, confidence: score };
+  }
+  // Trigram is a spelling fallback and is not a lexical relevance signal.
   // Re-clamp defensively to the schema's [0,1].
   if (candidate.scoreSource !== 'postgres_fts') {
     return undefined;
@@ -246,6 +254,8 @@ export async function hydrateCandidatesWithProof(
         chunk.qdrant_id,
         chunk.relative_path,
         chunk.source_ref,
+        chunk.source_revision,
+        chunk.workspace_revision,
         chunk.symbol,
         chunk.summary,
         chunk.content,
@@ -272,18 +282,27 @@ export async function hydrateCandidatesWithProof(
     // Query 1 — exact identity match (id or metadata packet_key). Bounded by
     // the count of distinct requested identities; each id is a primary key,
     // so this cannot be starved by duplicate rows the way a source_ref match can.
-    const exactResult = candidateIds.length > 0
+    // Physical chunk UUIDs can use the primary key directly. Only search
+    // metadata for identities that did not resolve through that index.
+    const uuidIds = candidateIds.filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id));
+    const primaryResult = uuidIds.length > 0 ? await db.execute(sql`
+          SELECT ${CHUNK_COLUMNS} FROM codebase_chunk_index chunk
+          WHERE chunk.id = ANY(${sql`ARRAY[${valueList(uuidIds)}]::uuid[]`})
+        `) : { rows: [] as unknown[] };
+    const resolvedPrimary = new Set((primaryResult.rows as Array<{ id: string }>).map((row) => row.id));
+    const remainingIds = candidateIds.filter((id) => !resolvedPrimary.has(id));
+    const exactResult = remainingIds.length > 0
       ? await db.execute(sql`
           SELECT ${CHUNK_COLUMNS}
           FROM codebase_chunk_index chunk
-          WHERE chunk.id::text IN (${valueList(candidateIds)})
-             OR (chunk.metadata->>'packet_key') IN (${valueList(candidateIds)})
-             OR (chunk.output_meta->>'packet_key') IN (${valueList(candidateIds)})
-             OR (chunk.metadata->>'symbol_version_id') IN (${valueList(candidateIds)})
-             OR (chunk.output_meta->>'symbol_version_id') IN (${valueList(candidateIds)})
-             OR (chunk.metadata->>'tree_node_id') IN (${valueList(candidateIds)})
-             OR (chunk.output_meta->>'tree_node_id') IN (${valueList(candidateIds)})
-          LIMIT ${candidateIds.length + 10}
+          WHERE chunk.id::text IN (${valueList(remainingIds)})
+             OR (chunk.metadata->>'packet_key') IN (${valueList(remainingIds)})
+             OR (chunk.output_meta->>'packet_key') IN (${valueList(remainingIds)})
+             OR (chunk.metadata->>'symbol_version_id') IN (${valueList(remainingIds)})
+             OR (chunk.output_meta->>'symbol_version_id') IN (${valueList(remainingIds)})
+             OR (chunk.metadata->>'tree_node_id') IN (${valueList(remainingIds)})
+             OR (chunk.output_meta->>'tree_node_id') IN (${valueList(remainingIds)})
+          LIMIT ${remainingIds.length + 10}
         `)
       : { rows: [] as unknown[] };
 
@@ -298,20 +317,24 @@ export async function hydrateCandidatesWithProof(
     // only auto-resolve source_refs with exactly one match; source_refs
     // with more than one match are surfaced as AMBIGUOUS_SOURCE_REF rather
     // than silently guessed.
-    const fallbackResult = sourceRefs.length > 0
+    const primaryResolvedSources = new Set(sourceRefs.filter((ref) =>
+      candidates.filter((candidate) => candidate.sourceRef === ref)
+        .every((candidate) => resolvedPrimary.has(candidate.packetKey))));
+    const fallbackRefs = sourceRefs.filter((ref) => !primaryResolvedSources.has(ref));
+    const fallbackResult = fallbackRefs.length > 0
       ? await db.execute(sql`
           WITH ranked AS (
             SELECT
-              id, qdrant_id, relative_path, source_ref, symbol, summary, content,
+              id, qdrant_id, relative_path, source_ref, source_revision, workspace_revision, symbol, summary, content,
               semantic_tags, metadata, domain, som_cluster, page_rank_score,
               community_id, content_hash, updated_at, language, kind, output_meta,
               COUNT(*) OVER (PARTITION BY source_ref) AS match_count,
               ROW_NUMBER() OVER (PARTITION BY source_ref ORDER BY updated_at DESC) AS rn
             FROM codebase_chunk_index
-            WHERE source_ref IN (${valueList(sourceRefs)})
+            WHERE source_ref IN (${valueList(fallbackRefs)})
           )
           SELECT
-            id, qdrant_id, relative_path, source_ref, symbol, summary, content,
+            id, qdrant_id, relative_path, source_ref, source_revision, workspace_revision, symbol, summary, content,
             semantic_tags, metadata, domain, som_cluster, page_rank_score,
             community_id, content_hash, updated_at, language, kind, output_meta,
             match_count
@@ -332,6 +355,8 @@ export async function hydrateCandidatesWithProof(
     }
 
     type ChunkRow = {
+      source_revision?: string | null;
+      workspace_revision?: string | null;
       id: string;
       qdrant_id: string | null;
       relative_path: string;
@@ -373,7 +398,7 @@ export async function hydrateCandidatesWithProof(
       ].filter((value): value is string => Boolean(value));
       for (const key of keys) addIdentity(key, row);
     };
-    const exactRows = exactResult.rows as ChunkRow[];
+    const exactRows = [...primaryResult.rows, ...exactResult.rows] as ChunkRow[];
     const fallbackRows = unambiguousFallbackRows as ChunkRow[];
     for (const row of exactRows) addRowIdentities(row);
     for (const row of fallbackRows) {
@@ -489,6 +514,14 @@ export async function hydrateCandidatesWithProof(
       };
 
       const rowIdentity = extractRowIdentity(row);
+      // Physical lineage columns and legacy mirrors must agree when both exist.
+      const mirrorIdentity = extractRowIdentity({ ...row, source_revision: null, workspace_revision: null });
+      if ((row.source_revision && mirrorIdentity.sourceRevision && row.source_revision !== mirrorIdentity.sourceRevision) ||
+          (row.workspace_revision && mirrorIdentity.workspaceRevision && row.workspace_revision !== mirrorIdentity.workspaceRevision)) {
+        bumpReason('physical_revision_mirror_mismatch');
+        proof.candidateResolutions.push({ ...resolution, status: 'REVISION_REJECTED', reason: 'PHYSICAL_REVISION_MIRROR_MISMATCH' });
+        continue;
+      }
 
       // A function-registry candidate carries source and workspace identity, but that
       // candidate-side claim is not a substitute for the joined PostgreSQL row. Keep
@@ -594,6 +627,8 @@ export async function hydrateCandidatesWithProof(
 function buildFeatureEnvelope(input: {
   candidate: FusedCandidate;
   row: {
+    source_revision?: string | null;
+    workspace_revision?: string | null;
     id: string;
     qdrant_id: string | null;
     relative_path: string;

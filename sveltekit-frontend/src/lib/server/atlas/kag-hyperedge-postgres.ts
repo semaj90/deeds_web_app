@@ -1,6 +1,9 @@
 import { pool } from '$lib/server/db/client.js';
 import { HyperedgeV1Schema, type HyperedgeV1 } from '../graph/hyperedge-contract.js';
 import { toAtlasHyperedgePersistenceRowsV1 } from './integration/kag-persistence-row-v1.js';
+import { admitNaryFactProposalV1, type NaryFactAdmissionInputV1 } from './graph/nary-fact-admission-v1.js';
+import { materializeAdmittedNaryFactProposalV1 } from './graph/nary-proposal-hyperedge-materializer-v1.js';
+import type { NaryFactProposalV1 } from './graph/nary-fact-proposal-v1.js';
 
 /**
  * KAG-05 (openspec/changes/parent-atlas-ace-rlm-bitfrost-integration).
@@ -25,6 +28,25 @@ import { toAtlasHyperedgePersistenceRowsV1 } from './integration/kag-persistence
 export async function persistHyperedges(
   edges: readonly HyperedgeV1[]
 ): Promise<{ attempted: number; written: number; errors: Array<{ hyperedgeId: string; message: string }> }> {
+  return persistHyperedgesWithAdmissionV1(edges, new Map());
+}
+
+/** Re-run the existing admission gate before binding its proposal to a write.
+ * Calling this writer still requires the caller's independent write authorization. */
+export async function persistAdmittedNaryFactsV1(inputs: readonly NaryFactAdmissionInputV1[]) {
+  const proposals = inputs.map((input) => admitNaryFactProposalV1(input));
+  const edges = proposals.map(materializeAdmittedNaryFactProposalV1);
+  const admissions = new Map<string, NaryFactProposalV1>();
+  for (const [index, edge] of edges.entries()) {
+    if (admissions.has(edge.hyperedgeId)) throw new Error('KAG_DUPLICATE_ADMITTED_HYPEREDGE');
+    admissions.set(edge.hyperedgeId, proposals[index]!);
+  }
+  return persistHyperedgesWithAdmissionV1(edges, admissions);
+}
+
+async function persistHyperedgesWithAdmissionV1(
+  edges: readonly HyperedgeV1[], admissions: ReadonlyMap<string, NaryFactProposalV1>,
+): Promise<{ attempted: number; written: number; errors: Array<{ hyperedgeId: string; message: string }> }> {
   const result = { attempted: 0, written: 0, errors: [] as Array<{ hyperedgeId: string; message: string }> };
   if (edges.length === 0) return result;
 
@@ -34,6 +56,10 @@ export async function persistHyperedges(
       result.attempted += 1;
       try {
         const { hyperedge: row, members } = toAtlasHyperedgePersistenceRowsV1(edge);
+        const proposal = admissions.get(edge.hyperedgeId);
+        const provenance = proposal
+          ? { ...row.provenance, canonicalAuthority: false, state: 'ADMITTED', sourceRef: proposal.sourceRef, naryFactProposal: proposal }
+          : row.provenance;
 
         await client.query('BEGIN');
 
@@ -51,6 +77,7 @@ export async function persistHyperedges(
              provenance = EXCLUDED.provenance,
              confidence = EXCLUDED.confidence
            WHERE atlas_hyperedges.relation_type IS NOT DISTINCT FROM EXCLUDED.relation_type
+             AND atlas_hyperedges.source_ref_key IS NOT DISTINCT FROM EXCLUDED.source_ref_key
              AND atlas_hyperedges.packet_key IS NOT DISTINCT FROM EXCLUDED.packet_key
              AND atlas_hyperedges.workspace_revision IS NOT DISTINCT FROM EXCLUDED.workspace_revision
              AND atlas_hyperedges.source_revision IS NOT DISTINCT FROM EXCLUDED.source_revision
@@ -59,12 +86,14 @@ export async function persistHyperedges(
              AND atlas_hyperedges.evidence_hash IS NOT DISTINCT FROM EXCLUDED.evidence_hash
              AND atlas_hyperedges.evidence_refs IS NOT DISTINCT FROM EXCLUDED.evidence_refs
              AND atlas_hyperedges.checksum IS NOT DISTINCT FROM EXCLUDED.checksum
+             AND (atlas_hyperedges.provenance->>'state' IS DISTINCT FROM 'ADMITTED'
+                  OR EXCLUDED.provenance->>'state' = 'ADMITTED')
            RETURNING hyperedge_id`,
           [row.contractHyperedgeId, row.relationType, row.schemaId, row.schemaVersion,
-            row.sourceRefKey, row.packetKey, row.workspaceRevision, row.sourceRevision,
+            row.sourceRefKey, proposal?.packetKey ?? row.packetKey, row.workspaceRevision, row.sourceRevision,
             row.graphRevision, row.producerRevision, row.evidenceHash, row.evidenceRefs,
             row.checksum, JSON.stringify(row.properties), row.lifecycle,
-            JSON.stringify(row.provenance), row.extractorVersion, row.confidence],
+            JSON.stringify(provenance), row.extractorVersion, row.confidence],
         );
 
         const hyperedgeId = insertResult.rows[0]?.hyperedge_id;

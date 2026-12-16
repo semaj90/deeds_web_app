@@ -1,7 +1,9 @@
-# Gemma4 Policy Orchestrator — Agent-to-Agent Thinking Architecture
+# llama-server (:8090) Policy Orchestrator — Agent-to-Agent Thinking Architecture
+
+> **Runtime Update (2026-12-15)**: Uses whatever model is dynamically loaded on `llama-server :8090` (currently `ornith-1.5-9b` via `/props` discovery, not hardcoded Gemma4) and custom EG2 ONNX/RTX workers (`:8094` / `:18094`), with **no Ollama (`:11434`) fallback**. File path retained for backward compatibility with existing references.
 
 **Status**: WIRED (TypeScript) + DESIGN (Python sidecar TBD)  
-**Date**: June 29, 2026 | **Author**: Claude Code (Anthropic)  
+**Date**: June 29, 2026 (Updated Dec 15, 2026) | **Author**: Claude Code (Anthropic)  
 **Context**: Phase 85 P9 (LangExtract) + Lane 5 (Policy Reranker) integration
 
 ---

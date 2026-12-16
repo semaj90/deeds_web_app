@@ -24,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { packetFieldValue, safeJsonObject } from './lib/adaptive-schema.mjs';
 import { normalizeSourceRef } from './lib/lineage-field-aliases.mjs';
 import { resolveAtlasRedisContext } from './lib/redis-valkey.mjs';
+import { summaryCacheRejectReasonsV1 } from './lib/bitfrost-summary-admission-v1.mjs';
 import { buildTopologyEnvelope, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -381,12 +382,14 @@ async function main() {
     const lineageVersion = String(packetFieldValue(row, 'lineage_version') ?? row.lineage_version ?? '').trim();
     const ledgerType = String(packetFieldValue(row, 'ledger_type') ?? row.ledger_type ?? '').trim();
     const tags = packetFieldValue(row, 'tags');
-    const summary = String(
+    const rawSummary = String(
       packetFieldValue(row, 'summary') ??
       metadata.summary ??
       metadata.text ??
       '',
     ).trim();
+    const summaryAdmissible = summaryCacheRejectReasonsV1(rawSummary).length === 0;
+    const summary = summaryAdmissible ? rawSummary : '';
     const topology = buildTopologyEnvelope({
       ...row,
       som_cell: somCell,
@@ -433,7 +436,7 @@ async function main() {
       lineage_version: lineageVersion || null,
       ledger_type: ledgerType || null,
       summary: summary || null,
-      metadata,
+      metadata: summaryAdmissible ? metadata : { ...metadata, summary: undefined, text: undefined },
       tags: Array.isArray(tags) ? tags : [],
       topology,
       centroid_keys: validCentroidKeys,

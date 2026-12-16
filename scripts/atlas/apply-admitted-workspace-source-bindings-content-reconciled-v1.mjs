@@ -170,11 +170,12 @@ try {
     producerRevision,
   });
   const sourceRefScopeSet = sourceRefScope ? new Set(sourceRefScope) : null;
+  const dispositionBySourceRef = new Map((plan.sourceRefDispositions ?? []).map((row) => [row.sourceRef, row.disposition]));
   const bindingRows = sourceRefScopeSet
     ? plan.rows.filter((row) => sourceRefScopeSet.has(row.sourceRef))
     : plan.rows;
   const unresolvedScopedRefs = sourceRefScope
-    ? sourceRefScope.filter((sourceRef) => !bindingRows.some((row) => row.sourceRef === sourceRef))
+    ? sourceRefScope.filter((sourceRef) => !['ALREADY_BOUND', 'CANDIDATE_BINDING'].includes(dispositionBySourceRef.get(sourceRef)))
     : [];
   const candidateBindingSetSha256 = `sha256:${createHash('sha256').update(JSON.stringify(bindingRows), 'utf8').digest('hex')}`;
 
@@ -203,9 +204,14 @@ try {
       ...plan.counts,
       wholePlanCandidateBindings: plan.rows.length,
       requestedScopedSourceRefs: sourceRefScope?.length ?? null,
+      alreadyBoundScopedSourceRefs: sourceRefScope?.filter((sourceRef) => dispositionBySourceRef.get(sourceRef) === 'ALREADY_BOUND').length ?? null,
+      bindingConflictScopedSourceRefs: sourceRefScope?.filter((sourceRef) => dispositionBySourceRef.get(sourceRef) === 'BINDING_CONFLICT').length ?? null,
       unresolvedScopedSourceRefs: unresolvedScopedRefs.length,
       candidateBindings: bindingRows.length,
     },
+    scopedSourceRefDispositions: sourceRefScope
+      ? sourceRefScope.map((sourceRef) => ({ sourceRef, disposition: dispositionBySourceRef.get(sourceRef) ?? 'DISPOSITION_MISSING' }))
+      : null,
     candidateBindingSetSha256,
     sourceRefScopeSha256,
     sourceRefScopeManifestSha256,

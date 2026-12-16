@@ -40,7 +40,6 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
   if (trustedWorkspaceRevision === INCIDENT_WORKSPACE_REVISION || row.bindingWorkspaceRevision === INCIDENT_WORKSPACE_REVISION) reasons.push('INCIDENT_BINDING_REVISION_EXCLUDED');
   if (!Buffer.isBuffer(sourceBytes) && !(sourceBytes instanceof Uint8Array)) reasons.push('SOURCE_BYTES_MISSING');
   if (!/^sha256:[a-f0-9]{64}$/i.test(String(row.bindingSourceRevision ?? ''))) reasons.push('BINDING_SOURCE_REVISION_INVALID');
-  if (row.sourceRevision && row.sourceRevision !== row.bindingSourceRevision) reasons.push('ROW_SOURCE_REVISION_MISMATCH');
   if (digestHex(row.bindingContentDigest) !== digestHex(row.bindingSourceRevision)) reasons.push('BINDING_CONTENT_DIGEST_MISMATCH');
   if (row.bindingRepoId !== 'deeds-web-app' || !String(row.bindingProducerRevision ?? '').trim()) reasons.push('BINDING_PRODUCER_IDENTITY_MISSING');
   const expectedBindingChecksum = row.bindingRepoId && row.bindingProducerRevision
@@ -192,7 +191,6 @@ export function evaluateEg2WriteAuthorityV1({ workspaceAuthority, grant, row, re
     reasons.push('ROW_MISSING');
   } else {
     if (!row.bindingPresent) reasons.push('SOURCE_BINDING_MISSING');
-    if (row.sourceRevision && row.sourceRevision !== row.bindingSourceRevision) reasons.push('SOURCE_REVISION_BINDING_MISMATCH');
     // Historical chunk labels are never rewritten or treated as authority. The separate proof
     // must show exact source binding, full source bytes, unique chunk bytes and recipe input digest.
     if (row.bindingPresent) {

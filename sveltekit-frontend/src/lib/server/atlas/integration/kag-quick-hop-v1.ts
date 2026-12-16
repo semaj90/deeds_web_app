@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto';
 import { HyperedgeV1Schema, type HyperedgeV1 } from '../../graph/hyperedge-contract.js';
+import {
+  indexWorkstationTraversalBySourceRefV1,
+  traverseManifold4MultiHop,
+  type Manifold4Adjacency,
+  type Manifold4MultiHopResult,
+  type Manifold4Node,
+  type Manifold4TraversalOptions,
+  type WorkstationSourceRefGroup,
+} from '../topology/manifold4-traversal-v1.js';
 
 export const KAG_QUICK_HOP_LIMITS_V1 = {
   maxDepth: 3,
@@ -193,4 +202,66 @@ export async function executeKagQuickHopV1(input: Omit<KagQuickHopInputV1, 'hype
     frontier = uniqueSorted(next).slice(0, maxFrontier);
   }
   return runKagQuickHopV1({ ...input, hyperedges: [...collected.values()] });
+}
+
+export interface KagQuickHopManifold4AlignedResultV1 {
+  schema: 'atlas.kag-quick-hop-manifold4-aligned.v1';
+  quickHopChecksum: string;
+  workspaceRevision: string;
+  graphRevision: string;
+  manifoldTraversal: Manifold4MultiHopResult;
+  sourceRefGroups: WorkstationSourceRefGroup[];
+  evidenceByTarget: Record<string, string[]>;
+  canonicalAuthority: false;
+  writesPerformed: false;
+}
+
+/**
+ * Align a bounded KAG quick-hop receipt with 4D topology manifold coordinates
+ * (`x, y` 20x20 SOM, `z` centroid cosine depth, `w` GRPO reward) and group
+ * discovered candidates by normalized workstation `(file_path, source_ref, source_revision)`.
+ */
+export function alignKagQuickHopWithManifold4V1(
+  receipt: KagQuickHopReceiptV1,
+  manifoldNodesByCanonicalId: ReadonlyMap<string, Manifold4Node> | Record<string, Manifold4Node>,
+  options: Manifold4TraversalOptions = {},
+): KagQuickHopManifold4AlignedResultV1 {
+  const adjacencySets = new Map<string, Set<string>>();
+  for (const path of receipt.paths) {
+    let targets = adjacencySets.get(path.fromCanonicalId);
+    if (!targets) {
+      targets = new Set<string>();
+      adjacencySets.set(path.fromCanonicalId, targets);
+    }
+    targets.add(path.toCanonicalId);
+  }
+  const adjacency: Manifold4Adjacency = {};
+  for (const [from, targets] of adjacencySets.entries()) {
+    adjacency[from] = [...targets].sort(compare);
+  }
+
+  const manifoldTraversal = traverseManifold4MultiHop(
+    receipt.seedCanonicalIds,
+    manifoldNodesByCanonicalId,
+    adjacency,
+    {
+      maxHops: Math.max(1, receipt.depthReached),
+      expectedWorkspaceRevision: receipt.workspaceRevision,
+      ...options,
+    },
+  );
+  const sourceRefGroups = indexWorkstationTraversalBySourceRefV1(manifoldTraversal.candidates);
+  const evidenceMap = quickHopEvidenceByTargetV1(receipt.paths);
+
+  return {
+    schema: 'atlas.kag-quick-hop-manifold4-aligned.v1',
+    quickHopChecksum: receipt.checksum,
+    workspaceRevision: receipt.workspaceRevision,
+    graphRevision: receipt.graphRevision,
+    manifoldTraversal,
+    sourceRefGroups,
+    evidenceByTarget: Object.fromEntries(evidenceMap.entries()),
+    canonicalAuthority: false,
+    writesPerformed: false,
+  };
 }

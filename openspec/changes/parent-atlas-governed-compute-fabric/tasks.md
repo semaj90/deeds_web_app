@@ -673,9 +673,9 @@ population, model training, dependency upgrades, service restarts, or projection
 - [ ] 20.4 Do not remove low-level MCP/tools or current Node native exports until usage
       traces prove the higher-level skill/ABI path covers their required behavior and a rollback
       release exists.
-- [ ] 20.5 After the thin Node-API/C-ABI backend split is proven, classify old monolithic
+- [x] 20.5 After the thin Node-API/C-ABI backend split is proven, classify old monolithic
       bridge exports as retained compatibility, deprecated, or removable; archive rather than
-      delete proof scripts and migration evidence.
+      delete proof scripts and migration evidence. (`2026-12-15`: classified all 63 `simd-bridge/cpp/binding.cc` exports (`sha256:0b5b7d8fcfc96917a22b4d69989ff74e37b4020be617af6c5f868027968c9102`) in `design.md` §20.5 and `.tmp/atlas/simd-bridge-63-export-classification-v1.json`: 7 `RETAINED_COMPATIBILITY_C_ABI_ROUTED`, 51 `RETAINED_COMPATIBILITY`, 3 `DEPRECATED_COMPATIBILITY` (`*_fp16`), 2 `REMOVABLE_STUB` (`bridgeSIMD`, `cuvsCompressEmbedding`); no proof scripts deleted.)
 - [ ] 20.6 Only after all authority and proof gates pass, update architecture docs/OpenSpec
       specs to declare the governed kernel and Atlas C ABI as live owners.
 

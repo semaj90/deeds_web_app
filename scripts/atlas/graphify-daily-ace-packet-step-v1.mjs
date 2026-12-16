@@ -39,8 +39,9 @@ if (disabled) { receipt.status = 'DISABLED_BY_OPERATOR'; receipt.reasons.push('E
 try {
   // 1) same admission gate the daily chain uses; a NOT_SAFE verdict blocks this step too
   try {
-    execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/atlas/require-canonical-projection-admission-v1.mjs')], { cwd: REPO_ROOT, stdio: 'pipe', timeout: 10 * 60 * 1000 });
-    receipt.admission = 'SAFE_TO_PROJECT';
+    const gateOutput = execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/atlas/require-canonical-projection-admission-v1.mjs')], { cwd: REPO_ROOT, stdio: 'pipe', timeout: 10 * 60 * 1000 });
+    receipt.admission = /GRAPHIFY_PROMOTION_ADMISSION_PROVEN/.test(String(gateOutput)) ? 'SAFE_TO_PROJECT' : 'NOT_SAFE_TO_PROJECT';
+    if (receipt.admission !== 'SAFE_TO_PROJECT') receipt.reasons.push('PROJECTION_NOT_ADMITTED:OPERATOR_OVERRIDE_OR_UNPROVEN');
   } catch (e) {
     const msg = String(e.stderr ?? e.message);
     receipt.admission = /NOT_SAFE_TO_PROJECT/.test(msg) ? 'NOT_SAFE_TO_PROJECT' : 'ADMISSION_CHECK_FAILED';

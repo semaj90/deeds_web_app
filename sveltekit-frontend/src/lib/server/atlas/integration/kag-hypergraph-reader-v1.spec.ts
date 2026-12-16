@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildPacketIncidenceLineageV1 } from '../lineage/packet-incidence-lineage-v1.js';
 import { createHyperedgeV1 } from '../../graph/hyperedge-contract.js';
+import { createNaryFactProposalV1 } from '../graph/nary-fact-proposal-v1.js';
+import { admitNaryFactProposalV1 } from '../graph/nary-fact-admission-v1.js';
+import { materializeAdmittedNaryFactProposalV1 } from '../graph/nary-proposal-hyperedge-materializer-v1.js';
 
 const queryMock = vi.fn();
 vi.mock('$lib/server/db/client.js', () => ({ pool: { query: (...args: unknown[]) => queryMock(...args) } }));
@@ -246,10 +249,55 @@ describe('KAG next-steps item 1: readKagHypergraphNeighborsV1', () => {
       evidence_refs: nary.evidenceRefs, checksum: nary.checksum,
       member_id: participant.canonicalId, member_role: participant.role, ordinal: participant.ordinal,
     })) });
-    expect(await readKagCodeHyperedgesStrictV1(['packet:a'], { workspaceRevision: 'ws-1', graphRevision: 'graph-1' })).toEqual([nary]);
+    // A valid edge checksum alone does not establish graph admission.
+    const snapshot = { workspaceRevision: 'ws-1', graphRevision: 'graph-1' };
+    expect(await readKagCodeHyperedgesStrictV1(['packet:a'], snapshot)).toEqual([]);
+    const { readKagHyperedgesStrictV1 } = await import('./kag-hypergraph-reader-v1.js');
     queryMock.mockResolvedValue({ rows: edgeRows.map((row) => ({ ...row, checksum: 'a'.repeat(64) })) });
-    await expect(readKagCodeHyperedgesStrictV1(['packet:a'], { workspaceRevision: 'ws-1', graphRevision: 'graph-1' }))
-      .rejects.toThrow('KAG_HYPEREDGE_CHECKSUM_MISMATCH');
+    expect(await readKagCodeHyperedgesStrictV1(['packet:a'], snapshot)).toEqual([]);
+    await expect(readKagHyperedgesStrictV1(['packet:a'], snapshot)).rejects.toThrow('KAG_HYPEREDGE_CHECKSUM_MISMATCH');
+  });
+
+  it('requires an admitted proposal matching the stored n-ary edge', async () => {
+    const packet = 'packet:00000000-0000-5000-8000-000000000001';
+    const owners = [
+      { canonicalId: packet, entityType: 'PACKET', entityRevision: 'source:v1' },
+      { canonicalId: 'symbol:b', entityType: 'SYMBOL', entityRevision: 'source:v1' },
+      { canonicalId: 'schema:c', entityType: 'SCHEMA', entityRevision: 'source:v1' },
+    ];
+    const proposal = createNaryFactProposalV1({
+      sourceRef: 'src/a.ts', sourceRevision: `sha256:${'1'.repeat(64)}`,
+      workspaceRevision: 'ws-1', packetKey: packet, graphRevision: 'graph-1',
+      producerRevision: 'producer-1', predicate: 'CALLS',
+      participants: owners.map((owner, ordinal) => ({ ...owner, role: ['caller', 'callee', 'context'][ordinal]!, ordinal })),
+      evidenceRefs: ['evidence:span'], admission: 'PROPOSED',
+    });
+    const admitted = admitNaryFactProposalV1({
+      proposal, owners, expectedWorkspaceRevision: 'ws-1', expectedGraphRevision: 'graph-1',
+      currentness: { status: 'GRAPHIFY_RUN_OWNER_COMPLETE', workspaceRevision: 'ws-1', graphRevision: 'graph-1', authoritativeGraphRun: true },
+    });
+    const edge = materializeAdmittedNaryFactProposalV1(admitted);
+    const rows = edge.participants.map((p) => ({
+      ...hyperedgeMemberRows()[0], contract_hyperedge_id: edge.hyperedgeId, relation_type: edge.predicate,
+      workspace_revision: edge.workspaceRevision, source_revision: edge.sourceRevision,
+      graph_revision: edge.graphRevision, producer_revision: edge.producerRevision,
+      evidence_refs: edge.evidenceRefs, checksum: edge.checksum, lifecycle: 'OBSERVED',
+      packet_key: admitted.packetKey,
+      provenance: { state: 'ADMITTED', sourceRef: admitted.sourceRef, naryFactProposal: admitted },
+      member_id: p.canonicalId, member_role: p.role, ordinal: p.ordinal,
+    }));
+    const { readKagCodeHyperedgesStrictV1 } = await import('./kag-hypergraph-reader-v1.js');
+    const snapshot = { workspaceRevision: 'ws-1', graphRevision: 'graph-1' };
+    queryMock.mockResolvedValue({ rows });
+    expect(await readKagCodeHyperedgesStrictV1([packet], snapshot)).toEqual([edge]);
+    queryMock.mockResolvedValue({ rows: rows.map((row) => ({ ...row, provenance: { state: 'OBSERVED', naryFactProposal: admitted } })) });
+    expect(await readKagCodeHyperedgesStrictV1([packet], snapshot)).toEqual([]);
+    queryMock.mockResolvedValue({ rows: rows.map((row) => ({ ...row, provenance: { state: 'ADMITTED', naryFactProposal: { ...admitted, proposalChecksum: '0'.repeat(64) } } })) });
+    expect(await readKagCodeHyperedgesStrictV1([packet], snapshot)).toEqual([]);
+    queryMock.mockResolvedValue({ rows: rows.map((row) => ({ ...row, packet_key: 'packet:foreign' })) });
+    expect(await readKagCodeHyperedgesStrictV1([packet], snapshot)).toEqual([]);
+    queryMock.mockResolvedValue({ rows: rows.map((row) => ({ ...row, ordinal: 99 })) });
+    await expect(readKagCodeHyperedgesStrictV1([packet], snapshot)).rejects.toThrow('KAG_HYPEREDGE_MEMBER_BINDING_MISMATCH');
   });
 
   it('strict traversal expands only a checksum-verified directed packet incidence row', async () => {

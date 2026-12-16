@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import { classifyFeatureEligibility } from './lib/feature-eligibility-v1.mjs';
+import { bindSvelteScriptSpanV1 } from './lib/svelte-source-coordinate-v1.mjs';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,12 +100,13 @@ function treeNodeId(filePath, name, range) {
   return crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
 }
 
-function extractAstGrepSymbols(text, filePath, languageOverride) {
+function extractAstGrepSymbols(text, filePath, languageOverride, sourceBinding) {
   const language = languageOverride ?? languageForPath(filePath);
   if (!language) return { symbols: [], method: 'ast-grep-unsupported-language', language: null, treeNodeIds: {} };
 
   const symbols = [];
   const treeNodeIds = {};
+  const occurrences = [];
   const root = parse(language, String(text ?? '')).root();
   const declarationKinds = new Map([
     ['function_declaration', ['fn', new Set(['identifier'])]],
@@ -125,7 +127,11 @@ function extractAstGrepSymbols(text, filePath, languageOverride) {
       const nameNode = firstNamedChild(node, nameKinds);
       if (nameNode) {
         symbols.push(`${prefix}:${nameNode.text()}`);
-        treeNodeIds[nameNode.text()] = treeNodeId(filePath, nameNode.text(), node.range());
+        const range = node.range();
+        const absoluteRange = sourceBinding
+          ? bindSvelteScriptSpanV1(sourceBinding.source, sourceBinding.start, sourceBinding.end, range, node.text())
+          : range;
+        occurrences.push({ name: nameNode.text(), kind, range: absoluteRange });
       }
     } else if (kind === 'import_statement') {
       const source = node.children().find((child) => child.kind() === 'string');
@@ -137,7 +143,7 @@ function extractAstGrepSymbols(text, filePath, languageOverride) {
         const nameNode = firstNamedChild(declarationNode, declaration[1]);
         if (nameNode) {
           symbols.push(`export:${nameNode.text()}`);
-          treeNodeIds[nameNode.text()] = treeNodeId(filePath, nameNode.text(), declarationNode.range());
+        // The declaration is visited separately. Exports do not create a second occurrence.
         }
       }
     }
@@ -145,7 +151,14 @@ function extractAstGrepSymbols(text, filePath, languageOverride) {
   }
 
   visit(root);
-  return { symbols: unique(symbols).slice(0, 128), method: 'ast-grep-napi', language, treeNodeIds };
+  const counts = new Map();
+  for (const occurrence of occurrences) counts.set(occurrence.name, (counts.get(occurrence.name) ?? 0) + 1);
+  for (const occurrence of occurrences) {
+    if (counts.get(occurrence.name) === 1) treeNodeIds[occurrence.name] = treeNodeId(filePath, occurrence.name, occurrence.range);
+  }
+  const allSymbols = unique(symbols);
+  return { symbols: allSymbols.slice(0, 128), method: 'ast-grep-napi', language, treeNodeIds,
+    occurrences, symbolsTruncated: allSymbols.length > 128 };
 }
 
 // Svelte: real AST access via svelte/compiler's parse(), not regex. Slices out
@@ -164,14 +177,26 @@ function extractSvelteSymbols(text, filePath) {
   const blocks = [parsed.instance, parsed.module].filter(Boolean);
   if (blocks.length === 0) return { symbols: [], method: 'svelte-no-script-block', language: null, treeNodeIds: {} };
   const symbols = [];
-  const treeNodeIds = {};
+  const occurrences = [];
+  let truncated = false;
   for (const block of blocks) {
     const scriptText = source.slice(block.content.start, block.content.end);
-    const inner = extractAstGrepSymbols(scriptText, filePath, Lang.TypeScript);
+    const inner = extractAstGrepSymbols(scriptText, filePath, Lang.TypeScript, {
+      source, start: block.content.start, end: block.content.end,
+    });
     symbols.push(...inner.symbols);
-    Object.assign(treeNodeIds, inner.treeNodeIds);
+    occurrences.push(...(inner.occurrences ?? []));
+    truncated ||= inner.symbolsTruncated ?? false;
   }
-  return { symbols: unique(symbols).slice(0, 128), method: 'svelte-script-block', language: 'svelte', treeNodeIds };
+  const counts = new Map();
+  for (const occurrence of occurrences) counts.set(occurrence.name, (counts.get(occurrence.name) ?? 0) + 1);
+  const treeNodeIds = {};
+  for (const occurrence of occurrences) {
+    if (counts.get(occurrence.name) === 1) treeNodeIds[occurrence.name] = treeNodeId(filePath, occurrence.name, occurrence.range);
+  }
+  const allSymbols = unique(symbols);
+  return { symbols: allSymbols.slice(0, 128), method: 'svelte-script-block', language: 'svelte', treeNodeIds,
+    occurrences, symbolsTruncated: truncated || allSymbols.length > 128 };
 }
 
 // JSON: no "declaration" concept, but top-level (and one level of nesting,
@@ -443,7 +468,9 @@ async function main() {
     const CONCURRENCY = Number(process.argv.find((arg) => arg.startsWith('--concurrency='))?.split('=')[1] ?? '24');
     async function resolveOne(row) {
       const resolved = await resolveSourceText(row);
-      const sourceText = resolved?.text || row.summary || '';
+      // Summaries are generated evidence and cannot witness original source spans.
+      if (!resolved) return null;
+      const sourceText = resolved.text;
       const extracted = extractAstSymbolsFromText(sourceText, resolved?.path ?? row.source_ref);
       const astSymbols = extracted.symbols;
       if (astSymbols.length === 0) return null;
@@ -456,6 +483,7 @@ async function main() {
         extraction_method: extracted.method,
         extraction_language: extracted.language,
         tree_node_ids: extracted.treeNodeIds ?? {},
+        symbols_truncated: extracted.symbolsTruncated ?? false,
       };
     }
 

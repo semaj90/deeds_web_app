@@ -1,6 +1,8 @@
 import { pool } from '$lib/server/db/client.js';
 import { buildKagMutualIndexV1 } from './kag-mutual-index-v1.js';
 import { createHyperedgeV1, HyperedgeV1Schema, type HyperedgeV1, type HyperedgeParticipantV1 } from '../../graph/hyperedge-contract.js';
+import { NaryFactProposalV1Schema, verifyNaryFactProposalChecksumV1 } from '../graph/nary-fact-proposal-v1.js';
+import { materializeAdmittedNaryFactProposalV1 } from '../graph/nary-proposal-hyperedge-materializer-v1.js';
 import { OntologyLinkedTupleV1Schema, type OntologyLinkedTupleV1 } from '../contracts/ontology-linked-tuple-v1.js';
 import { PACKET_KEY_V2_PATTERN } from '../identity/packet-key-v2.js';
 import {
@@ -100,6 +102,8 @@ interface OntologyLinkedTupleRow {
 }
 
 interface HyperedgeMemberRow {
+  lifecycle?: string;
+  provenance?: unknown;
   hyperedge_id: string;
   contract_hyperedge_id: string | null;
   relation_type: string;
@@ -469,10 +473,11 @@ export async function readKagHypergraphNeighborsStrictV1(
 /** Strict role-preserving read for the bounded traversal coordinator. This is
  * deliberately separate from the compact OAK neighbor receipt so traversal
  * never has to reconstruct an n-ary fact from IDs alone. */
-export async function readKagHyperedgesStrictV1(
+async function readKagHyperedgeRecordsStrictV1(
   canonicalIds: readonly string[],
   snapshot: KagTraversalSnapshotV1,
-): Promise<HyperedgeV1[]> {
+  options: { requireAdmittedNary?: boolean } = {},
+): Promise<Array<{ edge: HyperedgeV1; proposal?: ReturnType<typeof NaryFactProposalV1Schema.parse> }>> {
   const uniqueIds = [...new Set(canonicalIds.filter(Boolean))].slice(0, MAX_CANONICAL_IDS);
   if (uniqueIds.length === 0) return [];
   if (!snapshot.workspaceRevision.trim() || !snapshot.graphRevision.trim()) {
@@ -482,7 +487,7 @@ export async function readKagHyperedgesStrictV1(
     `
       SELECT h.hyperedge_id, h.contract_hyperedge_id, h.relation_type, h.workspace_revision,
              h.source_revision, h.graph_revision, h.producer_revision, h.evidence_refs,
-             h.checksum, m.member_id, m.member_role, m.ordinal
+             h.checksum, h.lifecycle, h.provenance, h.packet_key, m.member_id, m.member_role, m.ordinal
       FROM atlas_hyperedges h
       JOIN atlas_hyperedge_members m ON m.hyperedge_id = h.hyperedge_id
       WHERE h.contract_hyperedge_id IS NOT NULL
@@ -490,6 +495,7 @@ export async function readKagHyperedgesStrictV1(
         AND h.graph_revision = $3
         AND h.source_revision ~ '^sha256:[0-9a-f]{64}$'
         AND cardinality(h.evidence_refs) > 0
+        ${options.requireAdmittedNary ? "AND h.lifecycle IN ('OBSERVED', 'DERIVED') AND h.provenance->>'state' = 'ADMITTED'" : ''}
         AND h.hyperedge_id IN (
           SELECT DISTINCT hyperedge_id FROM atlas_hyperedge_members WHERE member_id = ANY($1::text[])
         )
@@ -503,12 +509,50 @@ export async function readKagHyperedgesStrictV1(
   }
   const grouped = new Map<string, HyperedgeMemberRow[]>();
   for (const row of result.rows) grouped.set(row.contract_hyperedge_id, [...(grouped.get(row.contract_hyperedge_id) ?? []), row]);
-  const edges: HyperedgeV1[] = [];
+  const edges: Array<{ edge: HyperedgeV1; proposal?: ReturnType<typeof NaryFactProposalV1Schema.parse> }> = [];
   for (const [id, rows] of grouped) {
-    const edge = rowsToHyperedgeV1(id, rows);
-    if (edge) edges.push(edge);
+    let contractRows = rows;
+    let admittedProposal: ReturnType<typeof NaryFactProposalV1Schema.parse> | undefined;
+    if (options.requireAdmittedNary) {
+      const first = rows[0]!;
+      const provenance = first.provenance as { state?: unknown; sourceRef?: unknown; naryFactProposal?: unknown } | null | undefined;
+      const proposal = NaryFactProposalV1Schema.safeParse(provenance?.naryFactProposal);
+      if (!['OBSERVED', 'DERIVED'].includes(first.lifecycle ?? '') || provenance?.state !== 'ADMITTED' ||
+          !proposal.success || proposal.data.admission !== 'ADMITTED' ||
+          !verifyNaryFactProposalChecksumV1(proposal.data) ||
+          provenance.sourceRef !== proposal.data.sourceRef || first.packet_key !== proposal.data.packetKey) continue;
+      admittedProposal = proposal.data;
+      // The relational ordinal is mandatory. Restore an absent contract ordinal
+      // only when the admitted proposal and the writer's deterministic order agree.
+      const expected = materializeAdmittedNaryFactProposalV1(admittedProposal);
+      const ordinals = new Map(expected.participants.map((p, index) => [
+        JSON.stringify([p.canonicalId, p.role]), { stored: p.ordinal ?? index, original: p.ordinal },
+      ]));
+      if (rows.length !== ordinals.size ||
+          new Set(rows.map((row) => JSON.stringify([row.member_id, row.member_role]))).size !== rows.length) {
+        throw new Error(`KAG_HYPEREDGE_MEMBER_BINDING_MISMATCH:${id}`);
+      }
+      contractRows = rows.map((row) => {
+        const ordinal = ordinals.get(JSON.stringify([row.member_id, row.member_role]));
+        if (!ordinal || row.ordinal !== ordinal.stored) throw new Error(`KAG_HYPEREDGE_MEMBER_BINDING_MISMATCH:${id}`);
+        return { ...row, ordinal: ordinal.original ?? null };
+      });
+    }
+    const edge = rowsToHyperedgeV1(id, contractRows);
+    if (edge && options.requireAdmittedNary) {
+      const admitted = materializeAdmittedNaryFactProposalV1(admittedProposal!);
+      if (admitted.hyperedgeId !== edge.hyperedgeId || admitted.checksum !== edge.checksum) continue;
+    }
+    if (edge) edges.push({ edge, ...(admittedProposal ? { proposal: admittedProposal } : {}) });
   }
   return edges;
+}
+
+export async function readKagHyperedgesStrictV1(
+  canonicalIds: readonly string[], snapshot: KagTraversalSnapshotV1,
+  options: { requireAdmittedNary?: boolean } = {},
+): Promise<HyperedgeV1[]> {
+  return (await readKagHyperedgeRecordsStrictV1(canonicalIds, snapshot, options)).map(({ edge }) => edge);
 }
 
 const KAG_CODE_RELATIONS_V1 = [
@@ -522,10 +566,22 @@ export async function readKagCodeHyperedgesStrictV1(
   canonicalIds: readonly string[],
   snapshot: KagTraversalSnapshotV1,
 ): Promise<HyperedgeV1[]> {
-  const edges = await readKagHyperedgesStrictV1(canonicalIds, snapshot);
+  const edges = await readKagHyperedgesStrictV1(canonicalIds, snapshot, { requireAdmittedNary: true });
   return edges.filter((edge) => KAG_CODE_RELATIONS_V1.includes(edge.predicate as typeof KAG_CODE_RELATIONS_V1[number])
     && edge.participants.length >= 3
     && edge.participants.some((participant) => PACKET_KEY_V2_PATTERN.test(participant.canonicalId)));
+}
+
+/** Return the stored, verified proposal alongside the independently checked
+ * relational membership. No proposal is reconstructed from an edge. */
+export async function readKagCodeNaryProposalsStrictV1(
+  canonicalIds: readonly string[], snapshot: KagTraversalSnapshotV1,
+): Promise<Array<ReturnType<typeof NaryFactProposalV1Schema.parse>>> {
+  const records = await readKagHyperedgeRecordsStrictV1(canonicalIds, snapshot, { requireAdmittedNary: true });
+  return records.flatMap(({ edge, proposal }) => proposal && edge.participants.length >= 3 &&
+    KAG_CODE_RELATIONS_V1.includes(edge.predicate as typeof KAG_CODE_RELATIONS_V1[number]) &&
+    edge.participants.some((participant) => PACKET_KEY_V2_PATTERN.test(participant.canonicalId))
+    ? [proposal] : []);
 }
 
 export interface KagPacketCandidateBindingV1 {

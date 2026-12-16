@@ -122,6 +122,24 @@ describe('ts-morph semantic enrichment bridge', { timeout: 90_000 }, () => {
     })).toThrow(/TS_MORPH_SOURCE_CONTENT_HASH_MISMATCH/);
   });
 
+  it('rejects a same-name identifier outside the candidate byte range', async () => {
+    const code = `export function alpha() { return 1; }\nalpha();`;
+    const candidate = await candidateFor(code, 'alpha');
+    const bodyTokenStart = Buffer.byteLength(code.slice(0, code.indexOf('return')), 'utf8');
+    const bodyTokenEnd = bodyTokenStart + Buffer.byteLength('return', 'utf8');
+    const misplacedCandidate = { ...candidate, startByte: bodyTokenStart, endByte: bodyTokenEnd };
+
+    expect(() => enrichAstCandidateWithTsMorph({
+      schema: 'atlas.ts-morph-semantic-enrichment-input.v1',
+      candidate: misplacedCandidate,
+      code,
+      filePath: '/workspace/example.ts',
+      tsConfigFilePath: null,
+      semanticEngineRevision: 'ts-morph-27-test',
+      producerRevision: 'semantic-test',
+    })).toThrow(/TS_MORPH_IDENTIFIER_NOT_FOUND_IN_CANDIDATE_RANGE/);
+  });
+
   it('refuses legacy candidates without a source content digest', async () => {
     const code = `export function alpha() { return 1; }`;
     const candidate = await candidateFor(code, 'alpha');

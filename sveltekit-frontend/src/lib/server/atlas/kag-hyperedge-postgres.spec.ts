@@ -23,6 +23,36 @@ function edge(overrides: Partial<Parameters<typeof createHyperedgeV1>[0]> = {}) 
 }
 
 describe('KAG-05: persistHyperedges', () => {
+  it('persists the admission proof only after rerunning the n-ary gate', async () => {
+    const { createNaryFactProposalV1 } = await import('./graph/nary-fact-proposal-v1.js');
+    const { persistAdmittedNaryFactsV1 } = await import('./kag-hyperedge-postgres.js');
+    const owners = [
+      { canonicalId: 'packet:a', entityType: 'PACKET', entityRevision: 'src:1' },
+      { canonicalId: 'symbol:b', entityType: 'SYMBOL', entityRevision: 'src:1' },
+      { canonicalId: 'schema:c', entityType: 'SCHEMA', entityRevision: 'src:1' },
+    ];
+    const proposal = createNaryFactProposalV1({
+      sourceRef: 'src/a.ts', sourceRevision: 'src:1', workspaceRevision: 'ws:1',
+      packetKey: 'packet:a', graphRevision: 'graph:1', producerRevision: 'producer:1',
+      predicate: 'CALLS', participants: owners.map((owner) => ({ ...owner, role: owner.entityType })),
+      evidenceRefs: ['evidence:1'], admission: 'PROPOSED',
+    });
+    const input = {
+      proposal, owners, expectedWorkspaceRevision: 'ws:1', expectedGraphRevision: 'graph:1',
+      currentness: { status: 'GRAPHIFY_RUN_OWNER_COMPLETE' as const, workspaceRevision: 'ws:1', graphRevision: 'graph:1', authoritativeGraphRun: true as const },
+    };
+    queryMock.mockClear();
+    queryMock.mockImplementation((sql: string) => Promise.resolve({ rows: sql.includes('INSERT INTO atlas_hyperedges') ? [{ hyperedge_id: 'uuid-1' }] : [] }));
+    await expect(persistAdmittedNaryFactsV1([{ ...input, expectedGraphRevision: 'stale' }])).rejects.toThrow();
+    expect(queryMock).not.toHaveBeenCalled();
+    const result = await persistAdmittedNaryFactsV1([input]);
+    expect(result.written).toBe(1);
+    const insert = queryMock.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO atlas_hyperedges'))!;
+    const provenance = JSON.parse(insert[1][15]);
+    expect(provenance.state).toBe('ADMITTED');
+    expect(provenance.naryFactProposal.admission).toBe('ADMITTED');
+    expect(insert[1][14]).toBe('OBSERVED');
+  });
   it('is a no-op for an empty edge array (never connects)', async () => {
     connectMock.mockClear();
     const { persistHyperedges } = await import('./kag-hyperedge-postgres.js');

@@ -20,6 +20,7 @@
 
 import pkg from 'pg';
 import Redis from 'ioredis';
+import { selectNewestCacheableRowsV1 } from './lib/bitfrost-summary-admission-v1.mjs';
 
 const { Pool } = pkg;
 
@@ -86,20 +87,16 @@ async function warmBitFrostCache() {
       console.log('[BitFrost Warm-Up] ✅ Redis connected');
     }
 
-    // 4. Write to BitFrost cache
+    // 4. Write to BitFrost cache: newest summary per packet_key that is not empty or leaked reasoning
+    const { selected, rejected, superseded } = selectNewestCacheableRowsV1(passes);
     let cachedCount = 0;
-    let skippedCount = 0;
+    const skippedCount = Object.values(rejected).reduce((sum, n) => sum + n, 0);
     const pipeline = !isDryRun ? redis.pipeline() : null;
+    const featureKeysSeen = new Set();
 
-    for (const pass of passes) {
-      if (!pass.packet_key || !pass.output) {
-        skippedCount++;
-        continue;
-      }
-
-      // Parse JSONB fields
-      const outputObj = typeof pass.output === 'string' ? JSON.parse(pass.output) : (pass.output || {});
-      const provenanceObj = typeof pass.provenance === 'string' ? JSON.parse(pass.provenance) : (pass.provenance || {});
+    for (const pass of selected) {
+      const outputObj = pass.output;
+      const provenanceObj = pass.provenance;
 
       // Construct cache entry
       const cacheEntry = {
@@ -108,7 +105,6 @@ async function warmBitFrostCache() {
         feature_id: pass.feature_id,
         summary: outputObj.summary || '',
         tags: outputObj.tags || [],
-        confidence: 0.95, // Real summaries get high confidence
         created_at: pass.created_at,
         provenance: provenanceObj
       };
@@ -124,14 +120,14 @@ async function warmBitFrostCache() {
         }
 
         // Also cache by feature_id for faster feature lookups
-        if (pass.feature_id && pipeline) {
+        if (pass.feature_id && pipeline && !featureKeysSeen.has(pass.feature_id)) {
+          featureKeysSeen.add(pass.feature_id);
           const featureKey = `bifrost:feature:${pass.feature_id}`;
           pipeline.set(
             featureKey,
             JSON.stringify({
               feature_id: pass.feature_id,
               tags: cacheEntry.tags,
-              confidence: cacheEntry.confidence,
               examples: [pass.packet_key]
             }),
             'EX',
@@ -158,8 +154,8 @@ async function warmBitFrostCache() {
 
     console.log(`[BitFrost Warm-Up] 📊 Stats:`);
     console.log(`     Cached: ${cachedCount}`);
-    console.log(`     Skipped: ${skippedCount}`);
-    console.log(`     Coverage: ${((cachedCount / (cachedCount + skippedCount)) * 100).toFixed(1)}%`);
+    console.log(`     Rejected rows: ${skippedCount} ${JSON.stringify(rejected)}`);
+    console.log(`     Older clean rows superseded: ${superseded}`);
     console.log(`[BitFrost Warm-Up] ✅ Complete`);
 
   } catch (err) {
@@ -168,7 +164,7 @@ async function warmBitFrostCache() {
     process.exit(1);
   } finally {
     if (client) client.release();
-    if (redis && redis.isOpen) await redis.quit();
+    if (redis.status === 'ready') await redis.quit();
     await pool.end();
   }
 }

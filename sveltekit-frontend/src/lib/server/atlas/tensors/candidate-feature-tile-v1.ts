@@ -35,7 +35,7 @@ function sha256(value: unknown): string {
   return `sha256:${createHash('sha256').update(JSON.stringify(value), 'utf8').digest('hex')}`;
 }
 
-function matrixChecksum(adapter: CandidateFeatureMatrixAdapterV1): string {
+function matrixChecksum(adapter: Pick<CandidateFeatureMatrixAdapterV1, 'matrix' | 'identityChecksum' | 'featureRevision'>): string {
   return sha256({
     candidatePacketKeys: Array.from(adapter.matrix.candidate_packet_keys),
     candidateFeatures: Array.from(adapter.matrix.candidate_features),
@@ -47,7 +47,7 @@ function matrixChecksum(adapter: CandidateFeatureMatrixAdapterV1): string {
 }
 
 export function buildCandidateFeatureTileV1(input: {
-  adapter: CandidateFeatureMatrixAdapterV1;
+  adapter: Pick<CandidateFeatureMatrixAdapterV1, 'matrix' | 'identities' | 'featureRevision' | 'matrixChecksum' | 'identityChecksum'>;
   candidateOrdinals: readonly number[];
   featureNames: readonly string[];
 }): CandidateFeatureTileV1 {
@@ -171,6 +171,8 @@ export interface EvidenceQualifiedFeatureTileV1 {
   tile: CandidateFeatureTileV1;
   rowBindings: readonly TileRowEvidenceBindingV1[];
   evidenceBindingChecksum: string;
+  packetBindings?: readonly { packetKey: string; canonicalPacketKey: string; chunkRowId: string;
+    sourceRef: string; sourceRevision: string; workspaceRevision: string; evidenceRefs: readonly string[] }[];
   canonicalAuthority: false;
   writesPerformed: false;
   rankingPromotion: false;
@@ -184,11 +186,24 @@ export function bindEvidenceToCandidateFeatureTileV1(input: {
   tile: CandidateFeatureTileV1;
   naryProposals: readonly NaryFactProposalV1[];
   taxonomyDomainByPacketKey?: Readonly<Record<string, string>>;
+  packetBindings?: readonly { packetKey: string; canonicalPacketKey: string; chunkRowId: string;
+    sourceRef: string; sourceRevision: string; workspaceRevision: string; evidenceRefs: readonly string[] }[];
 }): EvidenceQualifiedFeatureTileV1 {
   const { tile, naryProposals } = input;
   const taxonomyMap = input.taxonomyDomainByPacketKey ?? {};
 
   const identityByPacket = new Map(tile.identities.map((id) => [id.packetKey, id]));
+  const bindings = input.packetBindings ?? [];
+  const boundKeys = new Set<string>();
+  for (const binding of bindings) {
+    const identity = identityByPacket.get(binding.packetKey);
+    if (!identity || boundKeys.has(binding.packetKey) || !binding.canonicalPacketKey || !binding.chunkRowId ||
+        !binding.evidenceRefs.length || binding.workspaceRevision !== tile.workspaceRevision ||
+        binding.sourceRef !== identity.sourceRef || binding.sourceRevision !== identity.sourceRevision) {
+      throw new Error('TILE_EVIDENCE_PACKET_BINDING_INVALID');
+    }
+    boundKeys.add(binding.packetKey);
+  }
   const proposalsByPacket = new Map<string, string[]>();
 
   for (const proposal of naryProposals) {
@@ -198,14 +213,17 @@ export function bindEvidenceToCandidateFeatureTileV1(input: {
     if (proposal.workspaceRevision !== tile.workspaceRevision) {
       throw new Error('TILE_EVIDENCE_WORKSPACE_REVISION_MISMATCH');
     }
-    const targetIdentity = identityByPacket.get(proposal.packetKey);
-    if (targetIdentity) {
+    const targets = bindings.filter((binding) => binding.canonicalPacketKey === proposal.packetKey)
+      .map((binding) => identityByPacket.get(binding.packetKey)!);
+    const direct = input.packetBindings === undefined ? identityByPacket.get(proposal.packetKey) : undefined;
+    if (direct && !targets.includes(direct)) targets.push(direct);
+    for (const targetIdentity of targets) {
       if (proposal.sourceRevision !== targetIdentity.sourceRevision || proposal.sourceRef !== targetIdentity.sourceRef) {
         throw new Error('TILE_EVIDENCE_SOURCE_REVISION_MISMATCH');
       }
-      const list = proposalsByPacket.get(proposal.packetKey) ?? [];
+      const list = proposalsByPacket.get(targetIdentity.packetKey) ?? [];
       list.push(proposal.proposalChecksum);
-      proposalsByPacket.set(proposal.packetKey, list);
+      proposalsByPacket.set(targetIdentity.packetKey, list);
     }
   }
 
@@ -219,6 +237,7 @@ export function bindEvidenceToCandidateFeatureTileV1(input: {
   const evidenceBindingChecksum = sha256({
     tileChecksum: tile.tileChecksum,
     rowBindings,
+    ...(bindings.length ? { packetBindings: [...bindings].sort((a, b) => a.packetKey.localeCompare(b.packetKey)) } : {}),
   });
 
   return {
@@ -226,6 +245,7 @@ export function bindEvidenceToCandidateFeatureTileV1(input: {
     tile,
     rowBindings,
     evidenceBindingChecksum,
+    ...(bindings.length ? { packetBindings: [...bindings].sort((a, b) => a.packetKey.localeCompare(b.packetKey)) } : {}),
     canonicalAuthority: false,
     writesPerformed: false,
     rankingPromotion: false,
