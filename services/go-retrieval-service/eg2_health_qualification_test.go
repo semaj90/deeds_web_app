@@ -127,3 +127,40 @@ func TestEG2HealthRequiresPinnedRTXWorker(t *testing.T) {
 		})
 	}
 }
+
+func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *testing.T) {
+	manifest := strings.Repeat("c", 64)
+	good := config{
+		DataEnvironment: "workstation", EmbeddingRepresentation: "embeddinggemma2_768",
+		EG2EmbedArtifactManifestSHA256:   manifest,
+		EG2CPUQueryCompatReceiptSHA256:   eg2CPUQueryCompatReceiptSHA256Pinned,
+		EG2CPUQueryDocumentModelRevision: "eg2-trt-epcontext@sha256:" + strings.Repeat("d", 64),
+	}
+	if !cpuQueryLaneQualified(good) {
+		t.Fatal("fully pinned CPU query lane was refused")
+	}
+	cases := map[string]func(c *config){
+		"no receipt":            func(c *config) { c.EG2CPUQueryCompatReceiptSHA256 = "" },
+		"wrong receipt":         func(c *config) { c.EG2CPUQueryCompatReceiptSHA256 = strings.Repeat("0", 64) },
+		"no worker pin":         func(c *config) { c.EG2EmbedArtifactManifestSHA256 = "" },
+		"no document revision":  func(c *config) { c.EG2CPUQueryDocumentModelRevision = "" },
+		"stored id as revision": func(c *config) { c.EG2CPUQueryDocumentModelRevision = eg2StoredRTXRepresentationID },
+		"RTX lane is not CPU":   func(c *config) { c.EmbeddingRepresentation = eg2TRTRepresentationID },
+		"not workstation":       func(c *config) { c.DataEnvironment = "production" },
+	}
+	for name, mutate := range cases {
+		c := good
+		mutate(&c)
+		if cpuQueryLaneQualified(c) {
+			t.Errorf("%s: lane was admitted", name)
+		}
+	}
+}
+
+func TestCPUQueryLaneStillRefusedWithoutReceipt(t *testing.T) {
+	s := &retrievalServer{cfg: config{DataEnvironment: "workstation", EmbeddingRepresentation: "embeddinggemma2_768"}}
+	_, err := s.qdrantSearchEG2Turbo8Codebase(context.Background(), nil, nil, nil, nil, "", "", "", 5)
+	if err == nil || !strings.Contains(err.Error(), "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED") {
+		t.Fatalf("unpinned CPU lane reached Qdrant: %v", err)
+	}
+}
