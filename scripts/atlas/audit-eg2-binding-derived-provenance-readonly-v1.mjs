@@ -13,8 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
-import { parseManifestV1 } from './lib/eg2-reembed-batch-v1.mjs';
-import { readContainedSourceBytesV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
+import { eg2EntrySourceRefV1, parseManifestV1 } from './lib/eg2-reembed-batch-v1.mjs';
+import { eg2BindingSourceRefSqlV1, readContainedSourceBytesV1, resolveEg2BoundSourceRefV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import { bindingCountsByChunkFromLeftJoinV1 } from './lib/eg2-binding-audit-counts-v1.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'sveltekit-frontend', 'package.json'));
@@ -127,7 +127,7 @@ try {
         LEFT JOIN public.atlas_workspace_source_bindings b
           ON b.repo_id = 'deeds-web-app'
          AND b.workspace_revision = $2
-         AND b.canonical_source_ref = c.relative_path
+         AND b.canonical_source_ref = ${eg2BindingSourceRefSqlV1('$2')}
        WHERE c.id = ANY($1::uuid[])
     `, [ids, workspaceRevision]);
     const rowCounts = bindingCountsByChunkFromLeftJoinV1(result.rows);
@@ -143,9 +143,10 @@ try {
       }
       const bindingCount = rowCounts.get(id) ?? 0;
       if (bindingCount > 1) summary.duplicateBindingRows += 1;
+      const boundSourceRef = eg2EntrySourceRefV1(entry);
       let sourceBytes;
       try {
-        sourceBytes = currentFile(String(row.relative_path ?? ''), id, sourceCache);
+        sourceBytes = currentFile(boundSourceRef, id, sourceCache);
       } catch (error) {
         summary.refusedRows += 1;
         const reason = error instanceof Error ? error.message.split(':')[0] : 'SOURCE_READ_FAILED';
@@ -153,12 +154,12 @@ try {
         if (summary.sampleRefused.length < MAX_REFUSED_SAMPLES) summary.sampleRefused.push({ id, reason });
         continue;
       }
-      const formatted = encodeRetrievalDocument(String(row.content ?? ''), String(row.relative_path ?? ''));
+      const formatted = encodeRetrievalDocument(String(row.content ?? ''), boundSourceRef);
       const actualInputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
       const proof = bindingCount === 1 ? verifyEg2BindingDerivedChunkProvenanceV1({
         row: {
-          relativePath: String(row.relative_path ?? ''),
-          sourceRef: row.source_ref == null ? null : String(row.source_ref),
+          relativePath: boundSourceRef,
+          sourceRef: row.source_ref == null ? null : row.source_ref === row.relative_path ? boundSourceRef : String(row.source_ref),
           bindingSourceRef: row.binding_source_ref == null ? null : String(row.binding_source_ref),
           content: String(row.content ?? ''),
           storedSourceSpan: row.stored_source_span ?? null,
@@ -190,6 +191,9 @@ try {
       }) : { verified: false, reasons: [bindingCount === 0 ? 'SOURCE_BINDING_MISSING' : 'SOURCE_BINDING_AMBIGUOUS'] };
       const proofReasons = [...(proof.verified ? [] : proof.reasons)];
       if (row.relative_path !== entry.relativePath) proofReasons.push('MANIFEST_SOURCE_PATH_MISMATCH');
+      if (bindingCount === 1 && resolveEg2BoundSourceRefV1({
+        chunkId: row.chunk_id, relativePath: String(row.relative_path ?? ''), bindingSourceRef: row.binding_source_ref,
+      }) !== boundSourceRef) proofReasons.push('MANIFEST_BOUND_SOURCE_REF_MISMATCH');
       if (row.content_hash !== entry.chunkContentHash) proofReasons.push('MANIFEST_CHUNK_HASH_MISMATCH');
       const verified = proof.verified && proofReasons.length === 0;
       if (verified) {

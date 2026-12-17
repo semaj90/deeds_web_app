@@ -965,3 +965,25 @@ test('assertEg2ParentConservationV1 verifies N = Nq + Nn + Nu + Nf + Np for pare
 	}), /EG2_PARENT_CONSERVATION_MISMATCH/);
 });
 
+
+test('parent grant coverage for a mapped entry requires the bound source ref, not the stored path', () => {
+	const entry = { id: 'chunk-1', relativePath: 'src/c.ts', boundSourceRef: 'sveltekit-frontend/src/c.ts', chunkContentHash: 'h', inputSha256: 'a'.repeat(64) };
+	assert.throws(() => assertEg2ParentGrantSourceCoverageV1({
+		grant: { status: 'GRANTED', permittedSourceRefs: ['src/c.ts'] }, entries: [entry],
+	}), /EG2_PARENT_GRANT_DOES_NOT_COVER_PARENT_COHORT/);
+	assert.doesNotThrow(() => assertEg2ParentGrantSourceCoverageV1({
+		grant: { status: 'GRANTED', permittedSourceRefs: ['sveltekit-frontend/src/c.ts'] }, entries: [entry],
+	}));
+});
+
+test('a manifest entry may declare only the fixed src/ mapping as its bound source ref', () => {
+	const parse = (patch) => {
+		const bytes = Buffer.from(JSON.stringify({ id: 'chunk-1', relativePath: 'src/c.ts', chunkContentHash: 'h', inputSha256: 'a'.repeat(64), ...patch }) + '\n');
+		return parseManifestV1(bytes, { expectedSha256: createHash('sha256').update(bytes).digest('hex'), limit: 10 });
+	};
+	assert.equal(parse({ boundSourceRef: 'sveltekit-frontend/src/c.ts' }).entries[0].boundSourceRef, 'sveltekit-frontend/src/c.ts');
+	for (const patch of [{ boundSourceRef: 'sveltekit-frontend/src/other.ts' }, { boundSourceRef: 'src/c.ts' }, { boundSourceRef: null },
+		{ relativePath: 'lib/c.ts', boundSourceRef: 'sveltekit-frontend/lib/c.ts' }]) {
+		assert.throws(() => parse(patch), /EG2_MANIFEST_BOUND_SOURCE_REF_INVALID/);
+	}
+});
