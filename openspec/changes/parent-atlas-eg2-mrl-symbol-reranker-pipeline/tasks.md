@@ -793,3 +793,10 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 - P2.2 not started. `scripts/atlas/run-cugraph-pagerank-ppr-parity-v1.py` (untracked) uses 9 hand-written edges and is not evidence for the real graph. First step: find or admit revision-qualified CALLS/IMPORTS edges.
 - P1.5, P2.3, P3.1 not started. `:8090` is down on purpose until P3.1 (`pwsh -NoProfile -File scripts/gpu/free-gpu-vram.ps1 -Restore`).
 - Still unverified: the P1.1 ledger's RETIRE 39,067 (possible path-resolution bug). Do not use it yet.
+
+### Update 19:11 PT
+
+- P1.4 deferred by operator choice (skip for now). The currentness change was not made.
+- P2.2 MEASURED on real edges. No CALLS/IMPORTS edges are persisted (`atlas_graph_edges_v2` is CONTAINS/DERIVED_FROM/MATERIALIZES from superseded snapshots; no hyperedge is on b3d9), so IMPORTS were derived read-only from the 17,379 b3d9-bound TS/JS/Svelte files (all hash-match) with `typescript@5.9.3 preProcessFile`: 20,354 edges, 12,741 nodes, 3,523 unresolved specifiers. NetworkX 3.6.1 vs cuGraph 26.06, PageRank + 5 PPR seeds: max L1 2.2e-15, tie-aware top-20 20/20 on all runs; GPU not faster at this size. Calls not covered; no edges admitted.
+- Scripts and receipts: `.tmp/atlas/eg2-p22/` (`p22-edges.cjs`, `p22_parity.py`, `parity-20261216T191105.json`).
+- Next: P1.5, P2.3, P3.1.
