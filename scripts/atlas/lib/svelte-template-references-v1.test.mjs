@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { analyzeSvelteTemplateReferences } from './svelte-template-references-v1.mjs';
 
 const source = [
@@ -95,4 +97,20 @@ test('loop declarations and local declarations inside handlers are bound; declar
   assert.equal(r.spanMismatches, 0);
   // `issues` appears once as a use (issues.push), never as the declaration identifier
   assert.equal(r.references.filter((x) => x.name === 'issues').length, 1);
+});
+test('aliases keep exact binding and reference roles, and temp.svelte is a typed parse negative', () => {
+  const r = analyzeSvelteTemplateReferences(
+    '<script lang="ts">import { helper as h } from "./h";</script><button onclick={() => h()}>{h}</button>'
+  );
+  const h = r.references.filter((x) => x.name === 'h');
+  assert.ok(h.length >= 2);
+  assert.ok(h.every((x) => x.outcome === 'SCRIPT_IMPORT_BINDING'));
+  assert.ok(h.every((x) => x.bindingRole === 'import'));
+  assert.ok(h.every((x) => x.referenceRole));
+
+  const tempPath = path.resolve(process.cwd(), 'sveltekit-frontend/temp.svelte');
+  const temp = analyzeSvelteTemplateReferences(fs.readFileSync(tempPath, 'utf8'));
+  assert.equal(temp.outcome, 'PARSE_ERROR');
+  assert.equal(temp.canonicalAuthority, false);
+  assert.equal(temp.references.length, 0);
 });

@@ -91,7 +91,7 @@ const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\
 const isSubsetCanary = Boolean(limitArg || manifestArg);
 const projectionScope = isSubsetCanary ? 'SUBSET_CANARY' : 'COMPLETE_COLLECTION_GENERATION';
 let sourceAdmissionOwner = {
-  path: 'docs/reports/current-source-authority-v1.json',
+  path: 'docs/reports/workspace-revision-tournament-admission-v1.json',
   admission: 'MISSING_OWNER_REPORT',
   workspaceId: null,
   workspaceRevision: null,
@@ -99,20 +99,54 @@ let sourceAdmissionOwner = {
   admittedSourceRefs: new Set(),
 };
 try {
-  const rawAdmission = JSON.parse(readFileSync(path.join(REPO_ROOT, 'docs', 'reports', 'current-source-authority-v1.json'), 'utf8'));
-  sourceAdmissionOwner = {
-    path: 'docs/reports/current-source-authority-v1.json',
-    admission: rawAdmission?.admission ?? 'UNRESOLVED',
-    workspaceId: rawAdmission?.supportingEvidence?.currentWorkspace?.workspaceId ?? null,
-    workspaceRevision: rawAdmission?.workspaceRevision ?? null,
-    selectedSourceCount: Number(rawAdmission?.selectedSourceCount ?? 0),
-    admittedSourceRefs: new Set(Array.isArray(rawAdmission?.admittedSourceRefs) ? rawAdmission.admittedSourceRefs : []),
-  };
+  const tournamentAdmission = JSON.parse(
+    readFileSync(
+      path.join(REPO_ROOT, 'docs', 'reports', 'workspace-revision-tournament-admission-v1.json'),
+      'utf8'
+    )
+  );
+  const sourcePlan = JSON.parse(
+    readFileSync(
+      path.join(REPO_ROOT, 'docs', 'reports', 'graphify-source-selection-plan-v1.json'),
+      'utf8'
+    )
+  );
+  const admitted =
+    tournamentAdmission?.status === 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED' &&
+    tournamentAdmission?.authority === true &&
+    tournamentAdmission?.graphifyExecutionAuthorized === false &&
+    tournamentAdmission?.snapshotRevision === sourcePlan?.snapshotRevision &&
+    tournamentAdmission?.workspaceRevision === sourcePlan?.workspaceRevisionCandidate &&
+    tournamentAdmission?.sourceSelectionChecksum === sourcePlan?.sourceSelectionChecksum &&
+    sourcePlan?.status === 'SOURCE_SELECTION_PLAN_READY_NOT_ADMITTED' &&
+    Array.isArray(sourcePlan?.bindings);
+  if (admitted) {
+    sourceAdmissionOwner = {
+      path: 'docs/reports/workspace-revision-tournament-admission-v1.json',
+      admission: 'CURRENT_SOURCE_AUTHORITY_PROVEN',
+      workspaceId: tournamentAdmission.workspaceId ?? '625743d2-092b-4fa8-abe0-9dc094920c80',
+      workspaceRevision: tournamentAdmission.workspaceRevision,
+      selectedSourceCount: Number(tournamentAdmission.sourceCount ?? sourcePlan.bindings.length),
+      admittedSourceRefs: new Set(
+        sourcePlan.bindings
+          .map((binding) => binding.sourceRef)
+          .filter((ref) => typeof ref === 'string' && ref.trim())
+      ),
+    };
+  } else {
+    sourceAdmissionOwner.admission = 'TOURNAMENT_ADMISSION_BINDING_UNRESOLVED';
+  }
 } catch {
   // Fail closed with MISSING_OWNER_REPORT; never hardcode currentness to true.
 }
 
 function buildProjectionPageSql({ ids, limit, offset }) {
+  // Qualify by source binding at the admitted revision. codebase_chunk_index.workspace_revision
+  // only records when the chunk was indexed. No proven admission means nothing binds.
+  const admitted = sourceAdmissionOwner.admission === 'CURRENT_SOURCE_AUTHORITY_PROVEN'
+    && /^sha256:[0-9a-f]{64}$/.test(sourceAdmissionOwner.workspaceRevision ?? '')
+    ? `'${sourceAdmissionOwner.workspaceRevision}'`
+    : 'NULL::text';
   const filters = ids
     ? `    AND e.source_id IN (${ids.map((id) => `'${id}'::uuid`).join(',')})`
     : '';
@@ -123,7 +157,7 @@ function buildProjectionPageSql({ ids, limit, offset }) {
     "SELECT coalesce(json_agg(t), '[]') FROM (",
     '  SELECT e.source_id::text AS chunk_id, e.relative_path, coalesce(e.domain, \'\') AS domain,',
     "    CASE WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN lineage.qualified_source_ref ELSE coalesce(c.source_ref, '') END AS source_ref,",
-    '    c.source_revision, c.workspace_revision,',
+    `    c.source_revision, CASE WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN ${admitted} END AS workspace_revision,`,
     '    coalesce(c.content_hash, \'\') AS content_hash, coalesce(e.content_hash, \'\') AS embedding_content_hash,',
     '    c.content_hash_scope, c.content_hash_algorithm, e.representation_id, e.model_revision,',
     '    e.embedding_fp32::text AS embedding_text, coalesce(e.input_sha256, \'\') AS input_sha256,',
@@ -149,12 +183,12 @@ function buildProjectionPageSql({ ids, limit, offset }) {
     "      ON b.repo_id = 'deeds-web-app'",
     '     AND b.canonical_source_ref = l.source_ref',
     '     AND b.source_revision = l.source_revision',
-    '     AND b.workspace_revision = c.workspace_revision',
+    `     AND b.workspace_revision = ${admitted}`,
     '    WHERE l.chunk_row_id = c.id',
     '  ) lineage ON TRUE',
     `  WHERE e.representation_id = '${REPRESENTATION_ID}' AND e.embedding_fp32 IS NOT NULL`,
     qualifiedFp32Only
-      ? "    AND NOT e.input_truncated AND c.source_revision ~* '^sha256:[0-9a-f]{64}$' AND c.workspace_revision ~* '^sha256:[0-9a-f]{64}$' AND e.input_sha256 ~* '^[0-9a-f]{64}$'"
+      ? (admitted === 'NULL::text' ? '    AND false\n' : '') + "    AND NOT e.input_truncated AND c.source_revision ~* '^sha256:[0-9a-f]{64}$' AND lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 AND e.input_sha256 ~* '^[0-9a-f]{64}$'"
       : '',
     filters,
     '  ORDER BY e.created_at ASC, e.source_id ASC',
@@ -399,7 +433,7 @@ const receipt = {
     workspaceRevision: sourceAdmissionOwner.workspaceRevision,
     selectedSourceCount: sourceAdmissionOwner.selectedSourceCount,
   },
-  workspaceRevisionSource: 'per-point codebase_chunk_index.workspace_revision',
+  workspaceRevisionSource: 'admitted atlas_workspace_source_bindings.workspace_revision for the exact source_ref + source_revision',
   sourceRevisionSource: 'per-point codebase_chunk_index.source_revision',
   currentnessPolicy: sourceAdmissionOwner.admission === 'CURRENT_SOURCE_AUTHORITY_PROVEN'
     ? 'ADMITTED_FROM_CURRENT_SOURCE_AUTHORITY_V1'

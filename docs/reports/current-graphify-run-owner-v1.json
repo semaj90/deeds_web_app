@@ -1,6 +1,6 @@
 {
   "schema": "atlas.current-graphify-run-owner.v1",
-  "generatedAt": "2026-10-25T08:37:06.977Z",
+  "generatedAt": "2026-12-16T19:40:33.413Z",
   "mode": "READ_ONLY_RUN_OWNER_AUDIT",
   "readOnly": true,
   "writes": {
@@ -9,20 +9,46 @@
     "neo4j": false,
     "valkey": false
   },
-  "expectedWorkspaceRevision": "sha256:ed23a8a77541a0c137903814319c36984fd7b5f0728f6106999b7f5d263896e0",
-  "expectedWorkspaceRevisionSource": "WORKSPACE_REVISION_TOURNAMENT_ADMISSION_RECEIPT",
-  "currentWorkspaceRevisionCandidate": "sha256:ed23a8a77541a0c137903814319c36984fd7b5f0728f6106999b7f5d263896e0",
+  "expectedWorkspaceRevision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+  "expectedWorkspaceRevisionSource": "ATLAS_EXPECTED_GRAPHIFY_WORKSPACE_REVISION",
+  "currentWorkspaceRevisionCandidate": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
   "databaseError": null,
   "currentRun": null,
   "runCount": 0,
   "completedOwnerCount": 0,
   "workspaceRowCount": 0,
-  "coordinatorExecutionCount": 0,
-  "coordinatorExecutions": [],
+  "coordinatorExecutionCount": 1,
+  "coordinatorExecutions": [
+    {
+      "execution_id": "01a2805d-b53c-7746-9f7c-42ab7c90354c",
+      "workspace_id": "625743d2-092b-4fa8-abe0-9dc094920c80",
+      "workspace_revision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+      "status": "RUNNING",
+      "started_at": "2026-12-16T19:39:14.615Z",
+      "completed_at": null,
+      "canonical_authority": false,
+      "completed_stage_count": 3
+    }
+  ],
   "authorityShadow": {
     "runtimeOwner": "LEGACY_CANONICAL_AUTHORITY",
     "error": null,
-    "observations": []
+    "observations": [
+      {
+        "schema": "atlas.graphify-authority-shadow-observation.v1",
+        "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+        "workspaceRevision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+        "legacyExecutionId": null,
+        "authorityExecutionId": null,
+        "authorityState": null,
+        "parityStatus": "NO_SELECTION",
+        "readParityProven": false,
+        "runtimeSelection": null,
+        "runtimeOwner": "LEGACY_CANONICAL_AUTHORITY",
+        "shadowAuthorityObserved": true,
+        "mutationAuthorized": false
+      }
+    ]
   },
   "ownerAssessment": {
     "runExists": false,

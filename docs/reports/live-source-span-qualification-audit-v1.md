@@ -1,6 +1,6 @@
 # Live Source-Span Qualification Audit (v1)
 
-**Date**: 2026-10-19T08:22:54.977Z  
+**Date**: 2026-12-16T20:38:43.026Z  
 **Phase Boundary**: `PHASE_20_WRITE_PROHIBITION_ENFORCED` (Zero DB mutations, zero line-derived byte spans)  
 **Status**: `FIXTURE_ONLY_CONFIRMED`
 
@@ -10,10 +10,10 @@
 
 | Table Name | Total Rows | Rows with `source_revision` | Rows with Byte Spans | Live Qualification Rate |
 | :--- | :--- | :--- | :--- | :--- |
-| **`codebase_chunk_index`** | 274,465 | **0 (0.0%)** | **0 (no columns)** | **0/20 (0%)** |
-| **`atlas_symbol_versions`** | 479 | 479 (100%) | 479 (100%) | **1/5** |
-| **`atlas_ast_nodes`** | 523,271 | 512,096 (97.9%) | 512,208 (97.9%) | **5/5** |
-| **`atlas_workspace_source_bindings`** | 47,936 | 47,936 (100%) | N/A (file-level) | N/A |
+| **`codebase_chunk_index`** | 0 | **0 (0.0%)** | **0 (no columns)** | **0/20 (0%)** |
+| **`atlas_symbol_versions`** | 32,897 | 32,897 (100%) | 32,897 (100%) | **5/5** |
+| **`atlas_ast_nodes`** | 0 | 0 (97.9%) | 0 (97.9%) | **4/5** |
+| **`atlas_workspace_source_bindings`** | 763,828 | 763,828 (100%) | N/A (file-level) | N/A |
 
 ---
 
@@ -21,9 +21,9 @@
 
 ### A. Canonical Dense Retrieval Candidates (`codebase_chunk_index`)
 - Sampled **20 live chunks**.
-- **Qualification**: 100% rejected (`MISSING_SOURCE_REVISION`).
-- **Missing Join**: `codebase_chunk_index.source_revision IS NULL`.
-- **Earliest Capable Owner**: `Phase 20 codebase_chunk_index backfill`.
+- **Qualification**: 100% rejected (`MISSING_BYTE_SPAN`).
+- **Missing Join**: `codebase_chunk_index lacks byte_start/byte_end columns`.
+- **Earliest Capable Owner**: `atlas_ast_nodes or atlas_symbol_versions join`.
 
 ### B. Structural Symbol Candidates (`atlas_symbol_versions`)
 - Sampled **5 symbols**.

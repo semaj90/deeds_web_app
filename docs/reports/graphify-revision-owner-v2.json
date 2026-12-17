@@ -5,11 +5,11 @@
     "schema": "atlas.graphify-revision-authority.v2",
     "authorityRevision": "atlas.graphify-revision-authority.workspace-manifest-plus-source-sha256.v2",
     "workspaceRoot": "C:\\Users\\james\\Videos\\deeds-web-app",
-    "workspaceRevision": "sha256:5713fb9008174a82b7f100abf710e2a126a16a180f1ed1af76d6c3be68f3daea",
+    "workspaceRevision": "sha256:11698ff5fc2495e4ea8d6ecb5ab08be426f6ebf8958ef9d904f2b970b1fb9797",
     "workspaceRevisionKind": "SHA256_SOURCE_MANIFEST",
-    "workspaceSourceManifestDigest": "5713fb9008174a82b7f100abf710e2a126a16a180f1ed1af76d6c3be68f3daea",
-    "baseGitCommitOid": "ebf1319caf0192b254f6efe3fedcb7a0a28b7599",
-    "baseGitTreeOid": "c7cc65a9bff655603f96558953e0687f3645d061",
+    "workspaceSourceManifestDigest": "11698ff5fc2495e4ea8d6ecb5ab08be426f6ebf8958ef9d904f2b970b1fb9797",
+    "baseGitCommitOid": "5402c48b1501b5e101ea8fd566cd87715e2aebd8",
+    "baseGitTreeOid": "1ab243566b484e91dc1df944c4de38718c23ec9e",
     "sourceRef": "sveltekit-frontend/src/lib/server/atlas/indexing/code-revision-authority-v1.ts",
     "sourceRevision": "sha256:fdb36e1beac7541964613a50240d6c8a626a31cdc67f44726c252c8bc99ea701",
     "sourceRevisionKind": "SHA256_EXACT_UTF8_SOURCE_BYTES",
@@ -22,7 +22,7 @@
     "gitCommitIsProvenanceOnly": true,
     "canonicalWritesAllowed": false,
     "producerRevision": "atlas.graphify-revision-owner-v2.proof.v1",
-    "authorityChecksum": "cc46f083a732d65924065e91efe8b1d0d785053b10e457cdb4fc8971873211db"
+    "authorityChecksum": "3ff104757e4f5c0dbd1019a0b3e4f6b45777483bfefe575b4ca202925f3384c4"
   },
   "storage": {
     "graphifyRunsPresent": true,
@@ -50,7 +50,7 @@
   "canonicalWriteAttempted": false,
   "readOnly": true,
   "producerRevision": "atlas.graphify-revision-owner-v2.proof.v1",
-  "ownerChecksum": "6f1969e9066f0929a3383e32a8867e83d755e819cb0a7351264c1dc27aa418b5",
+  "ownerChecksum": "14904493e8324bfe33f6e3a1c99ce6535648821a4544d2e076a0f4f863418b00",
   "schemaObservation": {
     "schema": "atlas.graphify-source-inventory-schema.v2",
     "graphifyRunsPresent": true,
@@ -102,23 +102,28 @@
   "workspaceOrigin": {
     "record": {
       "schema": "atlas.workspace-revision.v1",
-      "workspaceRevision": "sha256:5713fb9008174a82b7f100abf710e2a126a16a180f1ed1af76d6c3be68f3daea",
+      "workspaceRevision": "sha256:11698ff5fc2495e4ea8d6ecb5ab08be426f6ebf8958ef9d904f2b970b1fb9797",
+      "workspaceRevisionBasis": "SOURCE_MANIFEST_DIGEST",
       "repositoryId": "semaj90/deeds_web_app",
       "gitObjectFormat": "sha1",
-      "baseCommitOid": "ebf1319caf0192b254f6efe3fedcb7a0a28b7599",
-      "baseTreeOid": "c7cc65a9bff655603f96558953e0687f3645d061",
+      "baseCommitOid": "5402c48b1501b5e101ea8fd566cd87715e2aebd8",
+      "baseTreeOid": "1ab243566b484e91dc1df944c4de38718c23ec9e",
       "gitHeadRef": "refs/heads/main",
       "dirty": true,
-      "sourceCount": 23701,
-      "sourceManifestDigest": "5713fb9008174a82b7f100abf710e2a126a16a180f1ed1af76d6c3be68f3daea",
+      "sourceCount": 32513,
+      "sourceManifestDigest": "11698ff5fc2495e4ea8d6ecb5ab08be426f6ebf8958ef9d904f2b970b1fb9797",
       "sourceRevisionAlgorithm": "atlas.code.source-revision.v1",
-      "generatedAt": "2026-09-05T16:52:04.643Z",
+      "generatedAt": "2026-12-16T19:15:07.820Z",
       "readOnlyObservation": true,
       "canonicalAuthority": false,
       "producerRevision": "atlas.graphify-revision-owner-v2.proof.v1",
-      "checksum": "467333c84b5df0f2fad439543d86a4dc4fcb804cb6559cfdb6f5361821d10862"
+      "checksum": "c21929de4084bb2eb9e37ee0f0fa2b36fee16b31de02baf26c3bd51fff386a39"
     },
     "skipped": [
+      {
+        "sourceRef": ".archive/production-hardening-2026-10-12/docs/reports/document-governance-registry-v1.json",
+        "reason": "SOURCE_TOO_LARGE"
+      },
       {
         "sourceRef": ".scripts/find-and-kill-udp8443.ps1",
         "reason": "Code source content must be non-empty"
@@ -164,6 +169,10 @@
         "reason": "SOURCE_TOO_LARGE"
       },
       {
+        "sourceRef": "docs/graph/codebase-graph.json",
+        "reason": "SOURCE_TOO_LARGE"
+      },
+      {
         "sourceRef": "docs/graph/repo-sveltekit-route-atlas.json",
         "reason": "SOURCE_TOO_LARGE"
       },
@@ -192,11 +201,15 @@
         "reason": "SOURCE_TOO_LARGE"
       },
       {
-        "sourceRef": "models/embeddinggemma_300m_onnx/tokenizer.json",
+        "sourceRef": "models/atlas-gemma-rank-v1-donor-b/standalone-init-bf16/tokenizer.json",
         "reason": "SOURCE_TOO_LARGE"
       },
       {
-        "sourceRef": "models/gemma3-client-onnx/tokenizer.json",
+        "sourceRef": "models/atlas-gemma-rank-v1/standalone-init-bf16/tokenizer.json",
+        "reason": "SOURCE_TOO_LARGE"
+      },
+      {
+        "sourceRef": "models/embeddinggemma_300m_onnx/tokenizer.json",
         "reason": "SOURCE_TOO_LARGE"
       },
       {
@@ -308,6 +321,10 @@
         "reason": "Code source content must be non-empty"
       },
       {
+        "sourceRef": "sveltekit-frontend/docs/atlas-index/codebase-atlas.json",
+        "reason": "SOURCE_TOO_LARGE"
+      },
+      {
         "sourceRef": "sveltekit-frontend/docs/audit/2026-05-14_sveltekit-route-gap-atlas.md",
         "reason": "SOURCE_TOO_LARGE"
       },
@@ -408,19 +425,15 @@
         "reason": "Code source content must be non-empty"
       },
       {
-        "sourceRef": "sveltekit-frontend/src/routes/api/codebase-index/centroids/+server.ts",
-        "reason": "NOT_VALID_UTF8_SOURCE"
-      },
-      {
-        "sourceRef": "sveltekit-frontend/src/routes/api/wiki/watch/+server.ts",
-        "reason": "NOT_VALID_UTF8_SOURCE"
-      },
-      {
         "sourceRef": "sveltekit-frontend/src/shims/camelcase-compat.mjs",
         "reason": "Code source content must be non-empty"
       },
       {
         "sourceRef": "sveltekit-frontend/static/gemma4_e2b_onnx/tokenizer.json",
+        "reason": "SOURCE_TOO_LARGE"
+      },
+      {
+        "sourceRef": "sveltekit-frontend/static/models/embeddinggemma_300m_onnx/tokenizer.json",
         "reason": "SOURCE_TOO_LARGE"
       },
       {

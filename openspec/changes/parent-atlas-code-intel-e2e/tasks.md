@@ -210,6 +210,8 @@ dependency chain (source → symbol → AST/LSP → graph → retrieval → Cont
       the above prove exact
       ownership, per this file's own dependency order.
 
+**Live checkpoint 2026-12-16:** `SOURCE-SYMBOL-AUTHORITY-01` remains unchecked. Read-only symbol audit reports `SYMBOL_IDENTITY_BLOCKED`: 22 tree nodes are shared across stable symbols and 32,897 versions lack stable-file membership. The sealed workspace authority is `5fbcf543…`; the current candidate is `ff0108cf…` with 215 snapshot byte mismatches. The bounded AST runner therefore blocks on `ADMITTED_SNAPSHOT_SELECTION_CONTRACT_MISMATCH`. The live replay receipt is `.tmp/review/colab-v3-real-graph-artifacts-20261216/searchruntime_live_replay_v3.json`: `BLOCKED`, `authorizedRequestExecuted=false`, no candidate/context readback, no writes.
+
 - [ ] **AST-LIVE-JOIN-01** — Produce one real, current ast-grep/Tree-sitter observation that
       resolves against the admitted same-revision AST snapshot. Depends on
       SOURCE-SYMBOL-AUTHORITY-01. Before implementing: check whether a live AST observation path

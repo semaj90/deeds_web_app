@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export function classifyIndexedChunkReuseV1(expectedChunks, storedRows) {
   const expectedById = new Map();
   const ambiguousExpectedIds = new Set();
@@ -73,8 +75,59 @@ export function findEg2ContentConflictIdsV1(expectedChunks, storedRows) {
     .map((row) => row.qdrant_id);
 }
 
+/**
+ * Plan a text-only refresh of one file that inserts missing chunk rows and never touches an
+ * existing row. Chunk ids are path+ordinal derived, so a file whose stored chunks no longer
+ * match disk is refused whole: inserting its tail would mix two revisions of the file.
+ * storedRows: [{ qdrant_id, content, file_content_hash }] for the ids of `chunks`.
+ */
+export function planLexicalInsertOnlyV1(chunks, storedRows) {
+  const byId = new Map(chunks.map((chunk) => [chunk.qdrant_id, chunk]));
+  if (byId.size !== chunks.length) return { status: 'AMBIGUOUS_IDENTITY', insert: [] };
+  const storedIds = new Set();
+  for (const row of storedRows) {
+    const chunk = byId.get(row.qdrant_id);
+    if (!chunk) continue;
+    if (row.content !== chunk.content
+      || (row.file_content_hash != null && row.file_content_hash !== chunk.file_hash)) {
+      return { status: 'CHANGED_ON_DISK', insert: [] };
+    }
+    storedIds.add(row.qdrant_id);
+  }
+  const insert = chunks.filter((chunk) => !storedIds.has(chunk.qdrant_id));
+  if (insert.length === 0) return { status: 'NOTHING_MISSING', insert: [] };
+  return { status: storedIds.size === 0 ? 'NEW_FILE' : 'MISSING_CHUNKS', insert };
+}
+
 export function resolveReusableIndexedChunkIdsV1(expectedChunks, storedRows) {
   return new Set(classifyIndexedChunkReuseV1(expectedChunks, storedRows)
     .filter((entry) => entry.reusable)
     .map((entry) => entry.qdrant_id));
+}
+
+/**
+ * Re-key the chunks of a file that changed on disk so they can be inserted next to the rows
+ * of its earlier revision. Ids are derived from path + source_revision + ordinal, so the same
+ * bytes always give the same ids and the earlier rows are never addressed.
+ */
+export function qualifyChunksBySourceRevisionV1(chunks) {
+  return chunks.map((chunk, idx) => {
+    const revision = chunk.source_revision;
+    if (typeof revision !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(revision)) {
+      throw new Error(`SOURCE_REVISION_REQUIRED:${chunk.relative_path}`);
+    }
+    const hex = createHash('sha256')
+      .update(`fullrepo-rev:v1:${chunk.relative_path}:${revision}:${idx}`)
+      .digest('hex').slice(0, 32).split('');
+    hex[12] = '4';
+    hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+    const h = hex.join('');
+    const id = [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+    return {
+      ...chunk,
+      qdrant_id: id,
+      chunk_id: `fullrepo:${chunk.relative_path}@${revision}:${idx}`,
+      metadata: { ...chunk.metadata, qdrant_id: id },
+    };
+  });
 }

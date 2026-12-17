@@ -37,6 +37,12 @@
  *   node scripts/atlas/index-full-repo-for-search.mjs --dry-run --include-doc-reports
  *   node scripts/atlas/index-full-repo-for-search.mjs --dry-run --include-okf-recommendations
  *   node scripts/atlas/index-full-repo-for-search.mjs --apply --verbose
+ *
+ * Text-only refresh (no embeddings, no Qdrant, no Redis; inserts missing chunk rows and never
+ * updates an existing row; files whose stored chunks differ from disk are skipped):
+ *   node scripts/atlas/index-full-repo-for-search.mjs --lexical-insert-only --max-chunks-per-file=400
+ *   node scripts/atlas/index-full-repo-for-search.mjs --lexical-insert-only --changed-files --max-chunks-per-file=400
+ *   ATLAS_AUTHORIZE_LEXICAL_CHUNK_INSERT=1 node ... --lexical-insert-only --max-chunks-per-file=400 --apply
  */
 
 import fs from 'node:fs';
@@ -48,7 +54,7 @@ import { DEFAULT_SCAN_ROOTS, parseRoots, shouldSkipIndexPath } from './lib/repo-
 import { filterGitIgnoredFiles } from './lib/git-ignore-file-filter-v1.mjs';
 import { buildTopologyEnvelope, deriveDomainClass, deriveFeatureId, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 import { qualifyChunkSourceSpanV1 } from './lib/chunk-source-span-v1.mjs';
-import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1 } from './lib/indexed-chunk-reuse-v1.mjs';
+import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1, planLexicalInsertOnlyV1, qualifyChunksBySourceRevisionV1 } from './lib/indexed-chunk-reuse-v1.mjs';
 import { resolveExactIndexFileTargetV1 } from './lib/exact-index-file-target-v1.mjs';
 import {
   exceedsIndexFileSizeLimit,
@@ -123,7 +129,17 @@ const EMBED_BATCH  = Math.max(1, Number.parseInt(process.env.EMBED_MAX_BATCH ?? 
 const EMBED_MAX_TOKENS = Math.max(1, Number.parseInt(process.env.EMBED_MAX_TOKENS ?? '512', 10) || 512);
 const EMBED_MAX_BYTES = Math.max(1, Number.parseInt(process.env.EMBED_MAX_BYTES ?? '200000', 10) || 200000);
 const LARGE_FILE_BYTES = 200_000;  // 200KB — switch to smart-chunking for large files
-const MAX_CHUNKS_PER_FILE = 50;    // cap chunks per file even for large ones
+const LEXICAL_INSERT_ONLY = argv.includes('--lexical-insert-only');
+const MAX_CHUNKS_ARG = getArgValue('--max-chunks-per-file');
+if (MAX_CHUNKS_ARG !== null && (!LEXICAL_INSERT_ONLY || !/^[1-9]\d*$/.test(MAX_CHUNKS_ARG))) {
+  throw new Error('MAX_CHUNKS_PER_FILE_REQUIRES_LEXICAL_INSERT_ONLY_AND_A_POSITIVE_INTEGER');
+}
+const CHANGED_FILES = argv.includes('--changed-files');
+if (CHANGED_FILES && !LEXICAL_INSERT_ONLY) {
+  throw new Error('CHANGED_FILES_REQUIRES_LEXICAL_INSERT_ONLY');
+}
+// cap chunks per file even for large ones
+const MAX_CHUNKS_PER_FILE = MAX_CHUNKS_ARG === null ? 50 : Number.parseInt(MAX_CHUNKS_ARG, 10);
 const GENERATED_PATTERNS = [
   /\.pb\.go$/i,
   /\.generated\./i,
@@ -502,9 +518,8 @@ async function upsertQdrant(pointId, vector, payload) {
 }
 
 // ── Postgres upsert ───────────────────────────────────────────────────────────
-async function upsertPostgresMetadata(pool, chunk) {
-  const result = await pool.query(
-    `INSERT INTO codebase_chunk_index
+async function upsertPostgresMetadata(pool, chunk, { insertOnly = false } = {}) {
+  const sql = `INSERT INTO codebase_chunk_index
        (qdrant_id, chunk_id, relative_path, source_ref,
         content,
         domain, tags, metadata,
@@ -542,7 +557,11 @@ async function upsertPostgresMetadata(pool, chunk) {
      WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
         OR NOT EXISTS (
           SELECT 1 FROM codebase_chunk_eg2_embeddings e
-           WHERE e.source_id = codebase_chunk_index.id)`,
+           WHERE e.source_id = codebase_chunk_index.id)`;
+  const result = await pool.query(
+    insertOnly
+      ? `${sql.slice(0, sql.indexOf('ON CONFLICT (qdrant_id)'))}ON CONFLICT (qdrant_id) DO NOTHING`
+      : sql,
     [
       chunk.qdrant_id,
       chunk.chunk_id,
@@ -553,8 +572,8 @@ async function upsertPostgresMetadata(pool, chunk) {
       JSON.stringify(chunk.metadata ?? {}),
       chunk.language,
       chunk.extension,
-      EMBED_MODEL,
-      768,
+      insertOnly ? null : EMBED_MODEL,
+      insertOnly ? null : 768,
       chunk.content_hash,
       // file_content_hash: whole-file sha256(text), already computed once per file as
       // chunk.file_hash (see processFile) -- same formula the backfill/parity-proof scripts
@@ -604,6 +623,59 @@ async function alreadyIndexed(pool, chunks) {
   return new Map(
     classifyIndexedChunkReuseV1(chunks, res.rows).map((entry) => [entry.qdrant_id, entry])
   );
+}
+
+async function planLexicalFile(pool, chunks) {
+  if (chunks.length === 0) return planLexicalInsertOnlyV1(chunks, []);
+  const stored = await pool.query(
+    `SELECT qdrant_id, content, file_content_hash
+       FROM codebase_chunk_index
+      WHERE qdrant_id = ANY($1)`,
+    [chunks.map((chunk) => chunk.qdrant_id)]
+  );
+  return planLexicalInsertOnlyV1(chunks, stored.rows);
+}
+
+const CHANGED_PLAN_STATUS = {
+  NEW_FILE: 'CHANGED_NEW_REVISION',
+  MISSING_CHUNKS: 'CHANGED_REVISION_PARTIAL',
+  NOTHING_MISSING: 'CHANGED_REVISION_ALREADY_STORED',
+};
+
+async function refreshFileLexicalInsertOnly(pool, chunks, stats, relPath) {
+  let { status, insert } = await planLexicalFile(pool, chunks);
+  if (status === 'CHANGED_ON_DISK' && CHANGED_FILES) {
+    const plan = await planLexicalFile(pool, qualifyChunksBySourceRevisionV1(chunks));
+    status = CHANGED_PLAN_STATUS[plan.status] ?? plan.status;
+    insert = plan.insert;
+  }
+  const bucket = (stats.lexical[status] ??= { files: 0, chunks: 0 });
+  bucket.files++;
+  bucket.chunks += insert.length;
+  if (VERBOSE && insert.length > 0) console.log(`  [${status}] ${relPath} +${insert.length}`);
+  if (insert.length === 0) {
+    stats.skipped++;
+    return;
+  }
+  if (DRY_RUN) {
+    stats.files++;
+    stats.chunks += insert.length;
+    return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const chunk of insert) await upsertPostgresMetadata(client, chunk, { insertOnly: true });
+    await client.query('COMMIT');
+    stats.files++;
+    stats.chunks += insert.length;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    stats.errors += insert.length;
+    console.error(`  ✗ ${relPath}: ${err.message}`);
+  } finally {
+    client.release();
+  }
 }
 
 // ── Process one file ──────────────────────────────────────────────────────────
@@ -805,6 +877,11 @@ async function processFile(
     };
   });
 
+  if (LEXICAL_INSERT_ONLY) {
+    await refreshFileLexicalInsertOnly(pool, chunks, stats, relPath);
+    return;
+  }
+
   // Reuse only rows whose current content, file digest, and available span match.
   const indexedReuse = await alreadyIndexed(pool, chunks);
   const toIndex = chunks.filter((c) => !indexedReuse.get(c.qdrant_id)?.reusable);
@@ -977,7 +1054,10 @@ async function main() {
   ) {
     throw new Error('INDEX_FILE_TARGET_REQUIRED');
   }
-  if (APPLY && process.env.ATLAS_AUTHORIZE_SEMANTIC_768_BACKFILL !== '1') {
+  if (APPLY && LEXICAL_INSERT_ONLY && process.env.ATLAS_AUTHORIZE_LEXICAL_CHUNK_INSERT !== '1') {
+    throw new Error('EXPLICIT_LEXICAL_CHUNK_INSERT_AUTHORIZATION_REQUIRED');
+  }
+  if (APPLY && !LEXICAL_INSERT_ONLY && process.env.ATLAS_AUTHORIZE_SEMANTIC_768_BACKFILL !== '1') {
     throw new Error('EXPLICIT_SEMANTIC_768_BACKFILL_AUTHORIZATION_REQUIRED');
   }
   if (APPLY && INCLUDE_OKF_RECOMMENDATIONS) {
@@ -1135,6 +1215,7 @@ async function main() {
     skippedLargeFileBytes: 0,
     errors: 0,
     reuseReasons: {},
+    lexical: {},
     // centroid accumulation: domain → float32 vectors[], feature_id → float32 vectors[]
     centroidAcc: {},
     featureCentroidAcc: {},
@@ -1193,6 +1274,7 @@ async function main() {
     );
   }
   console.log(`Elapsed          : ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+  if (LEXICAL_INSERT_ONLY) console.log(`Lexical plan     : ${JSON.stringify(stats.lexical)}`);
 
   if (domainEntries.length > 0) {
     console.log('\n── Domain Ontology Distribution ──');
@@ -1205,7 +1287,7 @@ async function main() {
   }
 
   // ── Redis centroid warming ───────────────────────────────────────────────────
-  if (!DRY_RUN && WARM_CENTROIDS && stats.chunks > 0) {
+  if (!DRY_RUN && !LEXICAL_INSERT_ONLY && WARM_CENTROIDS && stats.chunks > 0) {
     console.log('\n── Warming Redis centroids ──');
     let redis;
     try {

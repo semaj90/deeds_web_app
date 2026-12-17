@@ -37,15 +37,12 @@ const ROOT  = join(__dir, '../..');
 const APPLY     = process.argv.includes('--apply');
 const DRY_RUN   = !APPLY;
 const VERBOSE   = process.argv.includes('--verbose');
-const NO_QDRANT = process.argv.includes('--no-qdrant');
+const NO_QDRANT = true; // Qdrant step disabled: EG1 collection, see embed() below
 const NO_REDIS  = process.argv.includes('--no-redis');
 
 // ── Service config ────────────────────────────────────────────────────────────
 const DATABASE_URL = process.env.DATABASE_URL || 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
 const QDRANT_URL   = process.env.QDRANT_URL   || 'http://127.0.0.1:6333';
-const EMBED_URL    = process.env.EMBED_URL    || 'http://127.0.0.1:5173/api/embed';
-const _ollamaRaw   = (process.env.OLLAMA_HOST ?? 'http://127.0.0.1:11434').replace(/^0\.0\.0\.0/, '127.0.0.1');
-const OLLAMA_URL   = _ollamaRaw.startsWith('http') ? _ollamaRaw : `http://${_ollamaRaw}:11434`;
 const COLLECTION   = 'codebase_chunks_768';
 
 const FEATURE_ID    = 'grpc_service';
@@ -262,48 +259,11 @@ function buildRpcPacket(serviceName, rpc, protoPackage, protoFilePath) {
 
 // ── Embedding ─────────────────────────────────────────────────────────────────
 
-async function embedViaDevServer(text) {
-  try {
-    const res = await fetch(EMBED_URL, {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ text }),
-      signal:  AbortSignal.timeout(8_000),
-    });
-    if (!res.ok) return null;
-    const d = await res.json();
-    const v = Array.isArray(d.embedding) ? d.embedding
-            : Array.isArray(d.vector)    ? d.vector
-            : Array.isArray(d.data)      ? d.data
-            : null;
-    return Array.isArray(v) && v.length === 768 ? v : null;
-  } catch {
-    return null;
-  }
+// EG2 is the embedding model. This script's Qdrant target (codebase_chunks_768) is an EG1 collection,
+// so it has no valid embedder: no EG1/nomic fallback, and EG2 vectors must not be mixed into it.
+async function embed() {
+  throw new Error('PROTO_EMBED_DISABLED: no EG2 target collection is wired for proto packets');
 }
-
-async function embedViaOllama(text) {
-  for (const model of ['embeddinggemma:latest', 'nomic-embed-text:latest']) {
-    try {
-      const res = await fetch(`${OLLAMA_URL}/api/embeddings`, {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ model, prompt: text.slice(0, 1024) }),
-        signal:  AbortSignal.timeout(15_000),
-      });
-      if (!res.ok) continue;
-      const d = await res.json();
-      if (Array.isArray(d.embedding) && d.embedding.length === 768) return d.embedding;
-    } catch { /* try next model */ }
-  }
-  return null;
-}
-
-async function embed(text) {
-  return (await embedViaDevServer(text)) ?? (await embedViaOllama(text));
-}
-
-// ── Qdrant helper ─────────────────────────────────────────────────────────────
 
 async function qdrantUpsert(points) {
   const res = await fetch(`${QDRANT_URL}/collections/${COLLECTION}/points`, {

@@ -12,8 +12,8 @@
 - **Precheck Integrity:** `sourceRevisionMismatchCount: 0`, `precheckMissingSourceRows: 0`, `precheckReadErrorRows: 0`
 
 ## 2. Ordered Handoff Checklist
-- [ ] **P0 — Re-stage `graphify_files.workspace_revision`:** Align `graphify_files.workspace_revision` from `sha256:f5f859b0...` to `sha256:5fbcf543d38997375135bc2b0495e9848fce0e1c1cf57a79391bac704f734499` so `graphifyWorkspaceRevisionMismatchCount` drops from `25` to `0`.
-- [ ] **P0 — Run extractor with `:8095` NLP/AST sidecar:** Ensure `MINIFORGE_SIDECAR_URL=http://127.0.0.1:8095` is set so `sidecar_code` files (`.py`, e.g. `atlas_docs_graph_audit.py`) do not fail with `fetch failed`.
+- [ ] **P0 — Obtain a Graphify run at the admitted revision (do NOT hand-`UPDATE` `graphify_files`):** `graphifyWorkspaceRevisionMismatchCount` is still `25` (re-verified 2026-12-16 via receipt `graphify-symbol-extractor-v1-1797438523290.json`). `--apply` is hard-blocked by `requireWorkspaceAlignedGraphifyFileApplyV1` (`SYMBOL_APPLY_GRAPHIFY_WORKSPACE_REVISION_MISMATCH`). The graphify revision belongs to a Graphify run, so the supported path is a `graphify:daily` run that passes canonical projection admission (currently `NOT_SAFE_TO_PROJECT`), or the content-reconciled binding flow in `scripts/atlas/apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs` (default dry-run, `--apply` needs admission). Read-only check: `scripts/atlas/audit-graphify-run-file-binding-v1.mjs`.
+- [x] **Sidecar URL fix verified:** with `MINIFORGE_SIDECAR_URL=http://127.0.0.1:8095` the 25-file dry run is `COMPLETE 25/25` (python file included), `491` symbols would be extracted, `datastoreWriteAttempted: false`.
 - [ ] **P1 — Authorized sharded apply (`maxFilesPerRun: 250`):** Run `graphify-symbol-extractor-v1.mts --limit 250 --apply` with frozen manifest checksums to prove shard completion.
 - [ ] **P1 — Reconcile symbols (`SYMBOLS_RESOLVED`):** Run `symbol-reconciliation-writer-v1.mts --allow-create --apply`, then extract qualified `CALLS` and `IMPORTS` edges for `atlas_hyperedges`.
 - [x] **Completed in this session (pre-handoff):**

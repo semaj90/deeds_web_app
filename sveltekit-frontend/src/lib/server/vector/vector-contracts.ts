@@ -70,6 +70,12 @@ export interface DenseSearchParams {
   skipCache?: boolean;
   suppressObservability?: boolean;
   efSearch?: number;
+  /**
+   * Revision of the actor's effective permissions, resolved by the caller before the search.
+   * Results under a case/user/tenant filter are not put in the shared cache without it.
+   */
+  permissionRevision?: string;
+  representationId?: string;
   /** Qdrant server-side query timeout. This bounds work but is not client cancellation. */
   timeoutSeconds?: number;
 }

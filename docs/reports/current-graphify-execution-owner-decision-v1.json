@@ -1,46 +1,41 @@
 {
   "schema": "atlas.current-graphify-execution-owner-decision.v1",
-  "generatedAt": "2026-10-30T22:17:25.083Z",
+  "generatedAt": "2026-12-16T19:51:32.130Z",
   "gate": "GRAPHIFY-EXECUTION-SNAPSHOT-OWNER-02",
   "mode": "APPLY",
   "authorityTableOwner": "graphify_execution_authority",
-  "chosenExecutionId": "01a1763a-4355-71d7-9b81-2c7a1814a41f",
+  "chosenExecutionId": "01a2805d-b53c-7746-9f7c-42ab7c90354c",
   "otherCandidateExecutionIds": [],
   "authorizedEnvVarPresent": true,
   "applyFlagPresent": true,
   "writesPerformed": true,
   "before": [
     {
-      "execution_id": "01a1763a-4355-71d7-9b81-2c7a1814a41f",
-      "canonical_authority": true,
-      "workspace_revision": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c"
+      "execution_id": "01a2805d-b53c-7746-9f7c-42ab7c90354c",
+      "canonical_authority": false,
+      "workspace_revision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316"
     }
   ],
   "after": [
     {
-      "execution_id": "01a1763a-4355-71d7-9b81-2c7a1814a41f",
+      "execution_id": "01a2805d-b53c-7746-9f7c-42ab7c90354c",
       "canonical_authority": true,
-      "workspace_revision": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c"
+      "workspace_revision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316"
     }
   ],
   "readbackVerified": true,
   "applied": {
     "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
-    "workspaceRevision": "sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c",
-    "previousAuthority": [
-      {
-        "execution_id": "01a1763a-4355-71d7-9b81-2c7a1814a41f",
-        "authority_state": "SELECTED"
-      }
-    ],
+    "workspaceRevision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+    "previousAuthority": [],
     "legacy": [
       {
-        "execution_id": "01a1763a-4355-71d7-9b81-2c7a1814a41f"
+        "execution_id": "01a2805d-b53c-7746-9f7c-42ab7c90354c"
       }
     ],
     "authority": [
       {
-        "execution_id": "01a1763a-4355-71d7-9b81-2c7a1814a41f",
+        "execution_id": "01a2805d-b53c-7746-9f7c-42ab7c90354c",
         "authority_state": "SELECTED",
         "selected_by": "operator",
         "selection_receipt": "docs/reports/workspace-revision-tournament-admission-v1.json",
@@ -49,5 +44,5 @@
       }
     ]
   },
-  "reportChecksum": "0a28d2be01a8cfbea217f3a149cef205e571469925115fcae489a25bcc674bfa"
+  "reportChecksum": "2eed1fb1206c3eefcdcdbb660aea6b80bced9adfda719366706f75f90cc20416"
 }

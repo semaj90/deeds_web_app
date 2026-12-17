@@ -22,12 +22,14 @@ import os
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 import argparse
+import gzip
 import json
 import random
 import re
 import sys
 import time
 from hashlib import sha256
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(__file__))
 from atlas_compute.checkpoint_io_v1 import save_state_dict_safetensors
@@ -126,7 +128,49 @@ def blocked_training_report(
     return report
 
 
-def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]:
+def load_cohort_manifest(manifest_path: str) -> dict[str, str]:
+    """Return {source_id: input_sha256} from a frozen cohort manifest, after verifying its rows digest."""
+    manifest_file = Path(manifest_path)
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if manifest.get("schema") != "atlas.eg2-cohort-manifest.v1":
+        raise ValueError("EG2_COHORT_MANIFEST_SCHEMA_MISMATCH")
+    if manifest.get("representationId") != TARGET_EG2_REPRESENTATION_ID:
+        raise ValueError("EG2_COHORT_MANIFEST_REPRESENTATION_MISMATCH")
+    rows_file = manifest_file.parent / Path(manifest["rowsFile"]).name
+    body = gzip.decompress(rows_file.read_bytes())
+    if "sha256:" + sha256(body).hexdigest() != manifest.get("rowsSha256"):
+        raise ValueError("EG2_COHORT_MANIFEST_DIGEST_MISMATCH")
+    cohort: dict[str, str] = {}
+    for line in body.decode("utf-8").splitlines():
+        source_id, _ref, _revision, input_digest, _vector_digest = json.loads(line)
+        if source_id in cohort:
+            raise ValueError("EG2_COHORT_MANIFEST_DUPLICATE_ID")
+        cohort[source_id] = input_digest
+    if not cohort or len(cohort) != manifest.get("cohortRows"):
+        raise ValueError("EG2_COHORT_MANIFEST_ROW_COUNT_MISMATCH")
+    return cohort
+
+
+def mrl_prefix_baselines(semantic_768, k: int = 10) -> dict[str, float]:
+    """kNN recall of L2-renormalized MRL prefixes, on the same rows the AE latents are scored on."""
+    import numpy as np
+    from atlas_compute.latent_autoencoder import knn_recall
+
+    source = np.asarray(semantic_768, dtype=np.float32)
+    source = source / np.linalg.norm(source, axis=1, keepdims=True)
+    out: dict[str, float] = {}
+    for width in (256, 128, 64):
+        prefix = source[:, :width]
+        norms = np.linalg.norm(prefix, axis=1, keepdims=True)
+        if not (norms > 0).all():
+            raise ValueError(f"MRL_{width}_PREFIX_HAS_ZERO_NORM")
+        out[f"mrl_knn_recall_{width}"] = knn_recall(source, prefix / norms, k)
+    return out
+
+
+def inspect_ae_database_readiness(
+    database_url: str | None, cohort_ids: list[str] | None = None
+) -> tuple[bool, dict]:
     """Read-only PG18 + pgvector + LangChain SQLDatabase readiness probe for ae:train."""
     import importlib.util
 
@@ -230,10 +274,12 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
                 FROM public.codebase_chunk_eg2_embeddings e
                 LEFT JOIN public.codebase_chunk_index c ON c.id = e.source_id
                 WHERE e.representation_id = %s
+                  AND (%s::uuid[] IS NULL OR e.source_id = ANY(%s::uuid[]))
                 """,
-                (TARGET_EG2_REPRESENTATION_ID,),
+                (TARGET_EG2_REPRESENTATION_ID, cohort_ids, cohort_ids),
             )
             chunk_stats = dict(cur.fetchone())
+            chunk_stats["cohort_manifest_rows"] = None if cohort_ids is None else len(cohort_ids)
 
             cur.execute(
                 "SELECT upstream_revision FROM public.atlas_representations WHERE representation_id = %s",
@@ -253,10 +299,11 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
                   AND c.workspace_revision ~ '^sha256:[a-f0-9]{64}$'
                   AND e.input_sha256 ~ '^[a-f0-9]{64}$'
                   AND e.input_truncated IS FALSE
+                  AND (%s::uuid[] IS NULL OR e.source_id = ANY(%s::uuid[]))
                 GROUP BY c.workspace_revision, e.model_revision
                 ORDER BY rows DESC
                 """,
-                (TARGET_EG2_REPRESENTATION_ID,),
+                (TARGET_EG2_REPRESENTATION_ID, cohort_ids, cohort_ids),
             )
             chunk_stats["workspace_revision_breakdown"] = [dict(r) for r in cur.fetchall()]
 
@@ -337,7 +384,7 @@ def inspect_ae_database_readiness(database_url: str | None) -> tuple[bool, dict]
             conn.close()
 
 
-def fetch_semantic_768(database_url: str, limit: int):
+def fetch_semantic_768(database_url: str, limit: int, cohort: dict[str, str] | None = None):
     """Read-only EG2 source, exact representation/model scoped and joined to chunk revisions."""
     import numpy as np
     import psycopg2
@@ -353,8 +400,10 @@ def fetch_semantic_768(database_url: str, limit: int):
                        FROM public.codebase_chunk_eg2_embeddings e
                        LEFT JOIN public.codebase_chunk_index c ON c.id = e.source_id
                       WHERE e.representation_id = %s
+                        AND (%s::uuid[] IS NULL OR e.source_id = ANY(%s::uuid[]))
                       ORDER BY e.source_id, e.model_revision"""
-            params: tuple = (TARGET_EG2_REPRESENTATION_ID,)
+            cohort_ids = None if cohort is None else list(cohort)
+            params: tuple = (TARGET_EG2_REPRESENTATION_ID, cohort_ids, cohort_ids)
             if limit > 0:
                 sql += " LIMIT %s"
                 params += (int(limit),)
@@ -362,6 +411,12 @@ def fetch_semantic_768(database_url: str, limit: int):
             rows = cur.fetchall()
     finally:
         conn.close()
+    if cohort is not None:
+        expected = len(cohort) if limit <= 0 else min(limit, len(cohort))
+        if len(rows) != expected:
+            raise ValueError("EG2_COHORT_ROWS_MISSING_OR_DUPLICATED")
+        if any(row["input_sha256"] != cohort[row["id"]] for row in rows):
+            raise ValueError("EG2_COHORT_INPUT_DIGEST_DRIFT")
     if not rows:
         return [], [], [], [], [], [], [], np.empty((0, 768), dtype=np.float32)
     ids = [row["id"] for row in rows]
@@ -594,7 +649,13 @@ def main() -> None:
             "mode": "PLAN_ONLY",
         }
         if db_inspect:
-            db_read, db_report = inspect_ae_database_readiness(os.environ.get("DATABASE_URL"))
+            cohort_path = next(
+                (a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--cohort-manifest=")), None
+            )
+            db_read, db_report = inspect_ae_database_readiness(
+                os.environ.get("DATABASE_URL"),
+                list(load_cohort_manifest(cohort_path)) if cohort_path else None,
+            )
             report["databaseRead"] = db_read
             report["dbInspect"] = db_report
         print(json.dumps(report, sort_keys=True))
@@ -636,6 +697,7 @@ def main() -> None:
         help="Protected PostgreSQL connection string; required only after the training authority gate opens.",
     )
     parser.add_argument("--limit", type=int, default=2000, help="0 = full corpus")
+    parser.add_argument("--cohort-manifest", default=None, help="Frozen atlas.eg2-cohort-manifest.v1 JSON; restricts training rows to it")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -680,7 +742,10 @@ def main() -> None:
 
     print(json.dumps({"event": "fetching_data", "limit": args.limit}))
     (ids, source_refs, source_revisions, workspace_revisions, representation_ids,
-     model_revisions, input_sha256s, embeddings) = fetch_semantic_768(args.database_url, args.limit)
+     model_revisions, input_sha256s, embeddings) = fetch_semantic_768(
+         args.database_url, args.limit,
+         load_cohort_manifest(args.cohort_manifest) if args.cohort_manifest else None,
+     )
     if len(ids) == 0:
         print(json.dumps({"status": "FAILED", "reason": "no rows fetched"}))
         sys.exit(1)
@@ -777,6 +842,7 @@ def main() -> None:
         "autocast": "disabled",
         "quantization": "none",
     }
+    receipt["mrl_prefix_baselines"] = mrl_prefix_baselines(val_tensor.cpu().numpy(), k=10)
     receipt["train_rows"] = len(train_idx)
     receipt["val_rows"] = len(val_idx)
     receipt["checkpoint_path"] = args.out

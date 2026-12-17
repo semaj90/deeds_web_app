@@ -47,6 +47,15 @@ def test_cpp_radix_sort_u64_matches_numpy_and_cuda_parity() -> None:
         assert receipt.cuda_vs_cpp_exact_match is True
 
 
+def test_cpp_radix_sort_u64_preserves_identity_and_order_of_equal_keys() -> None:
+    keys = [(i * 7) % 5 << 40 for i in range(512)]
+    sorted_keys, sorted_idx, backend = radix_sort_u64_cpp_or_fallback(keys)
+    assert backend == "cpp_pybind11_native"
+    assert sorted(sorted_idx) == list(range(512))
+    assert sorted_idx == sorted(range(512), key=lambda i: (keys[i], i))
+    assert sorted_keys == [keys[i] for i in sorted_idx]
+
+
 def test_cpp_radix_sort_som_candidates_and_negative_guards() -> None:
     clusters = [2, 0, 1, 0]
     bmus = [120, 45, 10, 12]

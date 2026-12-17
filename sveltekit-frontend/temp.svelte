@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { derived, writable } from 'svelte/store';
-	import type { PageData } from './$types';
+	import type { PageData } from '$lib/types';
 	import {
 		COMMAND_CENTER_MANIFEST,
 		getRoutesByTab,

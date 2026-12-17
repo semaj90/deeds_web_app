@@ -22,7 +22,7 @@
   "schemaReconciliationRequired": false,
   "sampleLimit": 10,
   "sampleCount": 0,
-  "currentGitHead": "dcc4898338c7991f695a7c34d0932f93590b7800",
+  "currentGitHead": "5402c48b1501b5e101ea8fd566cd87715e2aebd8",
   "samples": [],
   "nextGate": "CANONICAL_GRAPHIFY_SOURCE_INVENTORY_WRITER_AND_SINGLE_ROW_READBACK"
 }
