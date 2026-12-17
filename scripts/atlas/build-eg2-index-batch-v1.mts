@@ -1159,6 +1159,10 @@ try {
 							startByte: proof.startByte,
 							endByte: proof.endByte,
 							sourceSpanSha256: String(proof.sourceSpanSha256).replace(/^sha256:/i, ''),
+							...(proof.spanNormalization ? {
+								spanNormalization: proof.spanNormalization,
+								normalizedSpanSha256: proof.normalizedSpanSha256,
+							} : {}),
 							inputSha256: verifiedContext.inputSha256,
 							inputTruncated: Boolean(item.expectedTruncated),
 							fp32Vector: vectorById.get(item.entry.id),

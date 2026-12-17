@@ -195,6 +195,12 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
     startByte: span.startByte,
     endByte: span.endByte,
     sourceSpanSha256: span.sourceSpanDigest,
+    ...(span.method === 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH' ? {
+      spanNormalization: 'CRLF_TO_LF_V1',
+      // Recomputed from the raw file bytes, not copied from the descriptor.
+      normalizedSpanSha256: sha256(Buffer.from(
+        Buffer.from(sourceBytes).subarray(span.startByte, span.endByte).toString('utf8').replaceAll('\r\n', '\n'), 'utf8')),
+    } : {}),
     chunkSha256: rawChunkDigest,
     storedChunkHash: row.contentHash,
     hashMatchedBy,
