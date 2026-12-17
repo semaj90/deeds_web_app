@@ -800,3 +800,20 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 - P2.2 MEASURED on real edges. No CALLS/IMPORTS edges are persisted (`atlas_graph_edges_v2` is CONTAINS/DERIVED_FROM/MATERIALIZES from superseded snapshots; no hyperedge is on b3d9), so IMPORTS were derived read-only from the 17,379 b3d9-bound TS/JS/Svelte files (all hash-match) with `typescript@5.9.3 preProcessFile`: 20,354 edges, 12,741 nodes, 3,523 unresolved specifiers. NetworkX 3.6.1 vs cuGraph 26.06, PageRank + 5 PPR seeds: max L1 2.2e-15, tie-aware top-20 20/20 on all runs; GPU not faster at this size. Calls not covered; no edges admitted.
 - Scripts and receipts: `.tmp/atlas/eg2-p22/` (`p22-edges.cjs`, `p22_parity.py`, `parity-20261216T191105.json`).
 - Next: P1.5, P2.3, P3.1.
+
+### Update 19:24 PT
+
+- P1.5 MEASURED, no promotion. `fuseSearchRuntimeCandidates(candidates, { method })` accepts `rrf` (default, unchanged) or `dbsf`; no production caller passes `dbsf`. Tests: `search-runtime-dbsf.test.ts` 4/4, plus fusion-core-v1 and rf7-contract-parity-01 18/18.
+- Replay: 98,177 b3d9-bound EG2 FP32 code chunks (11,011 files), 200 queries from 1,910 eligible commit subjects (query set sha256 `3f9b3713...a211`), labels = files changed by the commit (SILVER, not human-reviewed), queries embedded on CPU `:8094`, exact dense top 100 + Postgres FTS (OR terms) top 100, file-level top 10.
+
+| | Recall@10 | MRR@10 | nDCG@10 |
+|---|---|---|---|
+| dense only | 0.631 | 0.494 | 0.517 |
+| FTS only | 0.095 | 0.044 | 0.055 |
+| RRF | 0.606 | 0.374 | 0.418 |
+| DBSF | 0.609 | 0.378 | 0.425 |
+
+- Paired bootstrap nDCG@10: DBSF - RRF +0.006 [-0.008, +0.021]; RRF - dense -0.099 [-0.130, -0.067]; DBSF - dense -0.093 [-0.122, -0.064]. Fusion p50 0.43 ms both.
+- Limits: natural-language queries favor dense; the FTS lane is not the production `search_code_lexical` owner; identifier/exact-symbol queries not tested.
+- Script and receipt: `.tmp/atlas/eg2-p15/replay.mts`, `replay-n200-1797477788735.json`.
+- Next: P2.3, P3.1.
