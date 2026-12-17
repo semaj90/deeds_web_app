@@ -481,14 +481,13 @@ describe('search runtime bridge', () => {
     );
     expect(mockHydrateCandidatesWithProof).toHaveBeenCalledTimes(1);
     expect(mockRecordPromotionIntent).toHaveBeenCalledTimes(1);
-    expect(result.packets).toHaveLength(1);
-    expect(result.packets[0]?.packet_key).toBe('packet-1');
+    expect(result.packets.map((packet) => packet.packet_key)).toEqual(['packet-1', 'packet-2']);
     expect(result.proof).toEqual(expect.objectContaining({
       requestedTopK: 2,
       rawQdrantCount: 1,
       canonicalJoinedCount: 2,
       duplicateSymbolVersionCount: 0,
-      finalContextCount: 1,
+      finalContextCount: 2,
     }));
     expect(result.provenance.rerankModel).toBe('mixedbread-ai/mxbai-rerank-base-v2');
     expect(result.provenance.rerankerUsed).toBe(true);
