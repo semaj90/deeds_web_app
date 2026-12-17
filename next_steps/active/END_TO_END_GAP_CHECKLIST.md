@@ -1,6 +1,6 @@
 # End-To-End Gap Checklist — EG2 Workboard
 
-**Status**: ACTIVE | **Updated**: 2026-12-17 | **Replaces**: July 10 board (archived: `docs/reports/archive/2026-12-17-end-to-end-gap-checklist/`)
+**Status**: ACTIVE | **Updated**: 2026-12-17 | **Replaces**: July 10 board (recoverable from git: `git show 36a989a61dd:next_steps/active/END_TO_END_GAP_CHECKLIST.md`)
 
 This is a workboard, not a specification authority. Contracts live in the OpenSpec owners named per row. A row is DONE only with a receipt, never from this file.
 
@@ -20,6 +20,8 @@ Retrieval is part-way: BM25 and dense EG2 run in `/api/ace/ask`; `:8100` is down
 | `llm_synthesis_events` | table exists |
 | RTX worker | PID 20156, lease gen 111, expires 15:56 local |
 | Go change | committed locally `cefd270dcea`, not deployed |
+
+OTel has two files: `src/instrumentation.server.ts` (bootstrap) and `src/lib/server/observability/opentelemetry.ts` (+ spec); both exist, runtime enablement unverified.
 
 Stale in the July board: "OTel not installed", "no bootstrap", 384d JEPA gate, Gemma/Ollama architecture diagram.
 
@@ -55,9 +57,63 @@ Verified OpenSpec recommendations and mutation DAG feedback follow #7–#12; the
 - JEPA stays experimental until it clears the baseline gate (MRR, NDCG@10).
 - DSPy stays above retrieval, not in the identity layer.
 - Plugin boundary (Headroom): a thin adapter that isolates plugin inputs, outputs and failures; plugin calls are side-effect free with respect to canonical truth and are not a control-plane authority. Still open; do it after retrieval and cache wiring are stable.
-- Runtime-cache needs a single route-level contract for exact-hit, near-hit and rejected, and a real integration test (`sveltekit-frontend/tests/integration/runtime-cache-promotion.test.ts`), not only the contract-level smoke test.
+- Runtime-cache needs a single route-level contract for exact-hit, near-hit and rejected, and a real integration test (the July path `sveltekit-frontend/tests/integration/runtime-cache-promotion.test.ts` does NOT exist at this checkout; find existing coverage or add it through the test owner), not only the contract-level smoke test.
 - Promotion decisions need durable records for replay and audit.
 - GPU topology: SOM 20x20 and KMeans need one derived-metrics writeback path; Neo4j consumes derived topology, not raw runtime packets.
+
+## Checklist Detail (merged 2026-12-17 from the operator-supplied root board)
+
+Source: untracked `END_TO_END_GAP_CHECKLIST.md` in the repo root (written 14:16, based on GitHub revision `e956fa0`, not this checkout). Its numbers are operator-reported, not re-verified here. `[x]` = evidenced today, `[~]` = partial, `[ ]` = open.
+
+**A. CPU EG2 / RTX qualification and Go `:8100`**
+- [x] 1,000-chunk CPU diagnostic with prepared-input digests: 1,000/1,000 match, recall@10 0.986, cosine mean 0.9999.
+- [~] Frozen real queries: 132 (not 1,000), no reviewed labels, numeric agreement only; 1-point margin missed by about 0.3-0.7, `ACCEPTED_WITH_DEVIATION`.
+- [x] CPU queries and RTX queries encoded and compared (lease gen 111).
+- [~] CPU-query / RTX-document profile in Go: code committed (`cefd270dcea`), not deployed. Keep `EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED`, `EMBEDDING_RECEIPT_POLICY_NOT_CONFIGURED` and projection-binding safeguards.
+- [ ] PG18 dense baseline, exact/BM25/hybrid paths, failure/cancel, GPU-offline serving; restore `:5173`/`:5178` and test the real ACE route.
+
+**B. Source admission, AST/symbol membership, Graphify**
+- [ ] Reconcile the two 2,735-file manifests (changed-file indexing vs missing Graphify source refs) and the 2,919/53,380 vs 2,735/49,091 proposals; no bulk insert until storage and grants allow.
+- [~] 411-row canary (main.go 241, search-runtime.ts 170) exists; run `classifySymbolChunkCoverageV1` with exact UTF-8 spans; preserve CRLF/UTF-16 conversions.
+- [ ] Svelte/`:8095` provenance and actual chunker grammar selection; do not block TS extraction on Svelte parity.
+- [ ] Many-to-many source -> occurrence -> symbol version -> chunk -> EG2 dry run; `planReplacementChunksV1` for replacement fragments; currentness from bindings, never restamping.
+- [ ] Current Graphify snapshot; prove `find_dependencies`; scale 2 -> 10 -> 100 -> 1,000 files.
+
+**C. Runtime cache and ACE**: all open. Single exact/near/rejected contract; cache identity bound to environment, actor/case/ACL, revisions, representation, model, policy; ACE passes 1-3 with ContextManifest and checkpoints; serialized evidence <=4,096 tokens (separate from 64K context); health probes must not mutate state; negative tests (stale source, wrong model, permission change, replay, eviction, reconnect, cross-scope).
+
+**D. Persistence and synthesis**: all open. `retrieval_promotion_decisions` INSERT/readback via `recordPromotionDecision` (inspect swallowed errors); `llm_synthesis_events` bound to ContextManifest and outcome (ANSWERED/PARTIAL/ABSTAINED/BLOCKED/FAILED); task/attempt/outbox owners; XP only for admitted proof.
+
+**E. OTel/Langfuse**: all open. Verify SDK init and exporter, no duplicate bootstrap; correlate spans across SSE/ACE, Go, encoder, fusion, refine, AST/graph, cache, ACP, synthesis; redact; real trace plus cancel/error tests.
+
+**F. Tournament**: all open. MRL/Turbo8/TurboVec/PCA/SVD at matched widths, TopK 50-1,000, scalar/AVX2/AVX-512 with thread cap, KMeans K=16/32/64/128, SOM 5/8/16 epochs, 13D/5D ABI with explicit masks; Four-head 13D ONNX vs 16D XGBoost incompatibility stays blocked.
+
+**G. AE and Packet-JEPA**: all open. `TRAINING_AUTHORITY_PROVEN=False` stays; P4.15 exits 78, P4.17 found no compatible checkpoint among five files; train only from PG18 EG2 FP32; MRL and PCA/SVD before learned AE/JEPA; no legacy exporter or scoring writes without provenance review.
+
+**H. Plugins, recommendations, NVMe**: all open. Headroom/plugin audit; Top10/100/1000 from one frozen population; one repair hyperedge retrievable by a later ACE query; NVMe restore benchmark only after caches are proven.
+
+**I. Storage and credentials**
+- [x] SeaweedFS filer metadata on a named volume (`f0aa3601bfa`); old volume untouched.
+- [ ] Refresh C: and Docker headroom; authenticated object readback and object-data backup before the 4.46 upgrade (compose pins 4.46, 4.36 runs).
+- [ ] Tracked `docker/seaweedfs/s3.json`: audit without printing keys, replacement credentials and client migration, then revoke; no Git history rewrite without review.
+
+## EG2 Representation Contract (from the operator board)
+
+| Representation | Width | Role |
+|---|---:|---|
+| `semantic_768_eg2_trt_rtx_v1` | 768 FP32 | numerical reference (`embedding_fp32`) |
+| EG2 halfvec | 768 FP16 | derived; never cast to fake FP32 provenance |
+| MRL | 512/256/128 (64 experimental) | prefix of admitted 768, then L2 renormalize |
+| Turbo8 | 768/512 | quantized candidates; exact FP32 refinement |
+| TurboVec | 128/64 | INT4/2-bit CPU shortlist challenger; no duplicate fusion vote |
+| PCA/SVD | 512/256/128/64 | fit on training partition only |
+| Nested AE | 768-512-256-128, 64 prefix | gates closed |
+| 13D / static 5D / PCA4D + SOM 20x20 | 13 / 5 / 4 + 400 cells | ranking ABI / task layout / topology |
+
+Equal widths are not compatible representations. Document recipe `title: <source_ref> | text: <content.trim()>` (the title is the mapped source ref; 97 of 1,000 sampled rows use `sveltekit-frontend/<relative_path>`); query recipe `task: code retrieval | query: <query>`.
+
+P4.14/P4.16 (Dec 16, operator-reported, 131,697 FP32 rows, 1,000 stored-vector queries, tie-aware recall@10 vs exact FP32): halfvec exact .9997; Turbo8 768 .9786 (top200 + FP32 refine .9964); MRL512 Turbo8 .8901 (.9950); MRL512 exact .8945 (1.0000); MRL256 exact .7778 (.9991); MRL128 exact .5941 (.9685). Numerical agreement only, not reviewed relevance.
+
+Proposed benchmark caps: at most 4 workers and 6 numerical threads; query batches 1/8/16/32, document tiles 2,048/4,096/8,192; never a full N x N matrix; start at 512/2,048/8,192/16,384 rows; 512 MiB-1 GiB working memory; at 159,516 rows raw FP32 768 is about 467 MiB, TurboVec128 INT4 about 9.7 MiB, 128-byte LOD blocks about 19.5 MiB.
 
 ## Dependency DAG
 
