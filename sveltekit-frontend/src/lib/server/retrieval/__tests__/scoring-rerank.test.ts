@@ -228,7 +228,7 @@ describe('postProcessCandidates', () => {
     const result = postProcessCandidates(candidates, {
       dedupPrefixDepth: 0,  // disable dedup to isolate anti-cluster
       maxPerCluster: 3,
-    });
+    }, new Map(), new Map([["c1", "shared"], ["c2", "shared"], ["c3", "shared"], ["c4", "shared"]]));
     const clusterCandidates = result.filter(r => r.packetKey.startsWith('c'));
     const antiClustered = clusterCandidates.filter(r => r.adjustments.antiClusterApplied);
     expect(antiClustered.length).toBeGreaterThanOrEqual(1);

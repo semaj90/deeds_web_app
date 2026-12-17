@@ -20,6 +20,7 @@
  * All signals it needs must arrive on the candidate object or in the config.
  */
 
+import { capByKey, directoryKey, fileKey } from './helpers/chunk-grouping.js';
 import type { ScoredCandidate } from './candidate-scorer.js';
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -47,6 +48,10 @@ export interface PostProcessConfig {
    * 0 = disabled. Default: 2 (same dir).
    */
   dedupPrefixDepth: number;
+  /** Most chunks one file may contribute. 0 disables. */
+  maxPerFile: number;
+  /** Most chunks one directory (the file's full parent path) may contribute. 0 disables. */
+  maxPerDirectory: number;
 
   /**
    * Anti-cluster: at most this many candidates from the same `clusterKey`
@@ -74,7 +79,10 @@ export const DEFAULT_POST_PROCESS_CONFIG: PostProcessConfig = {
   freshnessWindowMs: 7 * 24 * 60 * 60 * 1000,
   dislikePenalty: 0.90,
   dislikedPacketKeys: new Set(),
-  dedupPrefixDepth: 2,
+  // Off: the first two path segments are not a useful identity (all of sveltekit-frontend/src is one).
+  dedupPrefixDepth: 0,
+  maxPerFile: 3,
+  maxPerDirectory: 0,
   maxPerCluster: 3,
   latent256SimilarityThreshold: 0,
 };
@@ -151,12 +159,6 @@ function sourcePrefix(sourceRef: string, depth: number): string {
   return parts.slice(0, depth).join('/');
 }
 
-/** Cluster key: fall back to sourceRef directory segment if no explicit cluster. */
-function clusterKey(c: ScoredCandidate & { cluster?: string }): string {
-  if (c.cluster) return c.cluster;
-  const parts = (c.sourceRef ?? '').replace(/\\/g, '/').split('/');
-  return parts.slice(0, 2).join('/');
-}
 
 /** Cosine similarity between two equal-length vectors. Assumes non-zero norms
  * (latent_256 rows are always L2-normalized by the encoder -- see
@@ -275,6 +277,17 @@ export function postProcessCandidates(
     dedupFiltered.push(c);
   }
 
+  const capDetails = new Map<WithAdj, string>();
+  let capped = dedupFiltered;
+  for (const [name, keyOf] of [['maxPerFile', fileKey], ['maxPerDirectory', directoryKey]] as const) {
+    const result = capByKey(capped, (c) => keyOf(c.sourceRef), cfg[name]);
+    for (const { item, key } of result.dropped) {
+      item.adjustments.dedupRemoved = true;
+      capDetails.set(item, `${name}=${cfg[name]} key=${key}`);
+    }
+    capped = result.kept;
+  }
+
   // Step 3b: semantic dedup — remove lower-scoring candidates whose latent_256
   // vector is near-identical to an already-kept, higher-scoring candidate.
   // Catches near-duplicate content that lives at different paths, which
@@ -283,7 +296,7 @@ export function postProcessCandidates(
   const semanticFiltered: WithAdj[] = [];
   if (cfg.latent256SimilarityThreshold > 0 && latent256Map.size > 0) {
     const keptVectors: readonly number[][] = [];
-    for (const c of dedupFiltered) {
+    for (const c of capped) {
       const vec = latent256Map.get(c.packetKey);
       if (!vec) {
         // Fail-open: no latent_256 for this candidate, can't compare, keep it.
@@ -301,7 +314,7 @@ export function postProcessCandidates(
       semanticFiltered.push(c);
     }
   } else {
-    semanticFiltered.push(...dedupFiltered);
+    semanticFiltered.push(...capped);
   }
 
   // Step 4: anti-cluster — cap per-cluster count in the output
@@ -309,8 +322,9 @@ export function postProcessCandidates(
   const final: WithAdj[] = [];
 
   for (const c of semanticFiltered) {
-    if (cfg.maxPerCluster > 0) {
-      const key = clusterKey(c);
+    // Only a real cluster assignment counts; a path is not a cluster.
+    const key = c.cluster;
+    if (cfg.maxPerCluster > 0 && key) {
       const count = clusterCounts.get(key) ?? 0;
       if (count >= cfg.maxPerCluster) {
         c.adjustments.antiClusterApplied = true;
@@ -339,7 +353,7 @@ export function postProcessCandidates(
           inputRank,
           decision: 'DROP',
           reason: 'SOURCE_DIVERSITY',
-          detail: `dedupPrefixDepth=${cfg.dedupPrefixDepth} prefix=${sourcePrefix(c.sourceRef ?? '', cfg.dedupPrefixDepth)}`,
+          detail: capDetails.get(c) ?? `dedupPrefixDepth=${cfg.dedupPrefixDepth} prefix=${sourcePrefix(c.sourceRef ?? '', cfg.dedupPrefixDepth)}`,
         });
       } else if (c.adjustments.semanticDedupRemoved) {
         audit.decisions.push({

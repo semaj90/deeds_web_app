@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 
 const { mockExecute } = vi.hoisted(() => ({
   mockExecute: vi.fn(),
@@ -58,6 +59,22 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
     const result = await hydrateCandidatesWithProof([baseCandidate({ packetKey: id })]);
     expect(result.envelopes).toHaveLength(1);
     expect(mockExecute).toHaveBeenCalledTimes(1);
+  });
+  it('looks up non-UUID identities with index-backed branches only', async () => {
+    mockExecute.mockClear();
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow()] });
+    mockExecute.mockResolvedValueOnce({ rows: [] });
+    await hydrateCandidatesWithProof([baseCandidate()]);
+    const text = new PgDialect().sqlToQuery(mockExecute.mock.calls[0]![0]).sql.replace(/\s+/g, ' ');
+    // One unindexed OR branch turns this into a ~17 s scan of the whole chunk table.
+    expect(text).not.toMatch(/ OR /);
+    expect(text).not.toContain('id::text');
+    expect(text).not.toContain("output_meta->>'packet_key'");
+    expect(text).not.toContain("output_meta->>'symbol_version_id'");
+    expect(text).toContain("metadata->>'packet_key'");
+    expect(text).toContain("metadata->>'tree_node_id'");
+    expect(text).toContain("output_meta->>'tree_node_id'");
+    expect(text).toContain("jsonb_build_object('symbol_version_id'");
   });
   it('reads physical chunk revisions when legacy metadata is empty', async () => {
     mockExecute.mockResolvedValueOnce({ rows: [mockRow({ source_revision: 'source:r1', workspace_revision: 'workspace:r1' })] });

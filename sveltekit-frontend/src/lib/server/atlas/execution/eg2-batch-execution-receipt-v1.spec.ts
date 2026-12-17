@@ -109,6 +109,60 @@ describe('EG2 batch execution row provenance receipt', () => {
     });
   });
 
+  it('accepts a 16-character stored hash only under the card recipe and only as the chunk digest prefix', () => {
+    const { manifest, ...rest } = receipt();
+    const withRow = (patch: Record<string, unknown>) => ({
+      ...rest, manifest: { ...manifest, rows: [{ ...manifest.rows[0], ...patch }] },
+    }) as Parameters<typeof validateEg2BatchExecutionReceiptV1>[0];
+    const card = 'CARD_UTF8_CHUNK_BYTES_SHA256_PREFIX16_V1';
+    const build = (hashMatchedBy: string, storedChunkHash: string) => buildEg2BatchExecutionReceiptV1({
+      runId, batchRequestId, workerInstanceId: 'fixture-worker-1', profilePrefix: '.tmp/review/ort/fixture',
+      modelArtifactSha256: sha('1'), tokenizerSha256: sha('2'), admittedWorkspaceRevision: `sha256:${sha('3')}`,
+      inputRecipe: manifest.inputRecipe!, manifestSha256: sha('4'), representationId: 'semantic_768_eg2_trt_rtx_v1',
+      modelRevision: 'embeddinggemma2-fp32-trt-rtx-v1', actorId: 'operator-james', taskId: 'task-eg2-fixture',
+      rows: [{ ...manifest.rows[0], hashMatchedBy, storedChunkHash,
+        fp32Vector: Array(768).fill(0), halfvecSendBytes: new Uint8Array(1540) } as never],
+    });
+    const prefix = sha('6').slice(0, 16);
+    const built = build(card, prefix);
+    expect(built.manifest.rows[0].storedChunkHash).toBe(prefix);
+    expect(() => validateEg2BatchExecutionReceiptV1(built)).not.toThrow();
+    for (const [recipe, stored] of [[card, '7'.repeat(16)], [card, sha('6')], [card, prefix.slice(0, 15)],
+      ['UTF8_CHUNK_BYTES_SHA256_V1', prefix], ['FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1', prefix], ['UNKNOWN_RECIPE', sha('6')]]) {
+      expect(() => build(recipe, stored)).toThrow('STORED_CHUNK_HASH_INVALID');
+      expect(() => validateEg2BatchExecutionReceiptV1(withRow({ hashMatchedBy: recipe, storedChunkHash: stored }))).toThrow();
+    }
+  });
+
+  it('accepts a differing raw span digest only as a declared CRLF span that normalizes to the chunk digest', () => {
+    const { manifest, ...rest } = receipt();
+    const build = (patch: Record<string, unknown>) => buildEg2BatchExecutionReceiptV1({
+      runId, batchRequestId, workerInstanceId: 'fixture-worker-1', profilePrefix: '.tmp/review/ort/fixture',
+      modelArtifactSha256: sha('1'), tokenizerSha256: sha('2'), admittedWorkspaceRevision: `sha256:${sha('3')}`,
+      inputRecipe: manifest.inputRecipe!, manifestSha256: sha('4'), representationId: 'semantic_768_eg2_trt_rtx_v1',
+      modelRevision: 'embeddinggemma2-fp32-trt-rtx-v1', actorId: 'operator-james', taskId: 'task-eg2-fixture',
+      rows: [{ ...manifest.rows[0], ...patch, fp32Vector: Array(768).fill(0), halfvecSendBytes: new Uint8Array(1540) } as never],
+    });
+    const crlf = { sourceSpanSha256: sha('9'), spanNormalization: 'CRLF_TO_LF_V1', normalizedSpanSha256: sha('6') };
+    const built = build(crlf);
+    expect(built.manifest.rows[0]).toMatchObject(crlf);
+    expect(() => validateEg2BatchExecutionReceiptV1(built)).not.toThrow();
+    expect(receipt().manifest.rows[0]).not.toHaveProperty('spanNormalization');
+    for (const patch of [
+      { sourceSpanSha256: sha('9') },
+      { ...crlf, normalizedSpanSha256: sha('9') },
+      { ...crlf, normalizedSpanSha256: undefined },
+      { ...crlf, spanNormalization: 'ANY_OTHER' },
+      { ...crlf, sourceSpanSha256: sha('6') },
+      { normalizedSpanSha256: sha('6') },
+    ]) {
+      expect(() => build(patch)).toThrow('SOURCE_SPAN_INVALID');
+      expect(() => validateEg2BatchExecutionReceiptV1({
+        ...rest, manifest: { ...manifest, rows: [{ ...manifest.rows[0], ...patch }] },
+      } as Parameters<typeof validateEg2BatchExecutionReceiptV1>[0])).toThrow();
+    }
+  });
+
   it('refuses duplicate row IDs, stale file digests, invalid dimensions, or missing halfvec readback', () => {
     const base = {
       runId, batchRequestId, workerInstanceId: 'fixture-worker-1', profilePrefix: '.tmp/review/ort/fixture',

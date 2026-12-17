@@ -68,14 +68,11 @@ export class WikiMcpService {
    * Hybrid search combining SQL lexical, Redis scores, and Qdrant semantics.
    */
   async search(query: string, limit: number = 10) {
-    // 1. Semantic Search (Qdrant)
-    // In a real scenario, we'd embed the query here.
-    // Using simple hybrid placeholder for now.
-    const semanticResults = await (this.qdrant as any).multiQuerySearch({
-      collection: 'codebase_chunks',
-      queries: [{ vector: new Array(768).fill(0), vectorName: 'default', limit, weight: 1.0 }],
-      limit,
-    });
+    // 1. No query embedding is wired here, so this is lexical-only. It previously sent an
+    // all-zero placeholder vector to Qdrant, which cannot produce a meaningful ranking.
+    const semanticResults: {
+      results: { id: string | number; score: number; payload?: Record<string, unknown> | null }[];
+    } = { results: [] };
 
     // 2. Lexical Search (Postgres)
     const lexicalResults = await db

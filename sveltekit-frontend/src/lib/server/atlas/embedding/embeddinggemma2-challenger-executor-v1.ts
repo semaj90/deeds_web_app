@@ -40,7 +40,10 @@ type FetchLike = typeof fetch;
 export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
   endpoint?: string;
   fetchImpl?: FetchLike;
+  /** Exact runtime build the caller has verified against its own stored vectors. */
+  artifactManifestSha256?: string;
 } = {}): EmbeddingGemmaNativeExecutorV1 {
+  const manifestSha256 = input.artifactManifestSha256 ?? EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256;
   const endpoint = (
     input.endpoint ??
     process.env.GEMMA2_ONNX_URL ??
@@ -76,8 +79,8 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
           artifacts.external_data_sha256 === EMBEDDINGGEMMA2_ONNX_8094_EXTERNAL_DATA_SHA256 &&
           artifacts.tokenizer_sha256 === EMBEDDINGGEMMA2_ONNX_8094_TOKENIZER_SHA256 &&
           artifacts.processor_config_sha256 === EMBEDDINGGEMMA2_ONNX_8094_PROCESSOR_CONFIG_SHA256 &&
-          artifacts.manifest_sha256 === EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256 &&
-          health.artifact_manifest_sha256 === EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256;
+          artifacts.manifest_sha256 === manifestSha256 &&
+          health.artifact_manifest_sha256 === manifestSha256;
         if (!identityMatches || !health.instance_id) {
           throw new Error('EMBEDDINGGEMMA2_ONNX_8094_IDENTITY_MISMATCH artifact_manifest_or_instance');
         }
@@ -100,7 +103,7 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
       if (
         payload.model_id !== EMBEDDINGGEMMA2_ONNX_8094_MODEL ||
         payload.instance_id !== verifiedInstanceId ||
-        payload.artifact_manifest_sha256 !== EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256
+        payload.artifact_manifest_sha256 !== manifestSha256
       ) {
         throw new Error('EMBEDDINGGEMMA2_ONNX_8094_IDENTITY_MISMATCH embed_response');
       }
@@ -129,7 +132,7 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
         vector,
         executor: EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID,
         executorRevision: 'onnx-8094-http-embed-v1',
-        modelRevision: EMBEDDINGGEMMA2_ONNX_8094_MODEL_REVISION,
+        modelRevision: `${EMBEDDINGGEMMA2_ONNX_8094_MODEL}@runtime-manifest-sha256:${manifestSha256}`,
         execMs: performance.now() - started,
       };
     },

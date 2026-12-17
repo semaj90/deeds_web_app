@@ -1,0 +1,40 @@
+{
+  "workState": {
+    "list": [
+      {
+        "id": "wsr-stdio-proof-20261217",
+        "title": "Parent Atlas workstation repair stdio proof",
+        "status": "done",
+        "notes": "Sent one bounded JSON envelope to scripts/agentic/workstation-repair-stdio-v1.mjs. Result: REPAIR_CANDIDATE (evidenceRef present). writesPerformed=false, canonicalAuthority=false. replayChecksum=c6b86c04fbb1dd8605c37793216f2bccb76e2a047e9297e0d2bc245008b700c0. No --auto, no file edits, no --apply. Dry-run only."
+      }
+    ],
+    "currentTask": null,
+    "openItems": [
+      "Interpretation note: REPAIR_CANDIDATE = dry-run candidate formed from real evidenceRef. No further action required for this proof run."
+    ]
+  },
+  "result": {
+    "schema": "parent-atlas.workstation-repair-stdio.v1",
+    "status": "REPAIR_CANDIDATE",
+    "eventType": "agent.repair.candidate",
+    "repairCaseKey": "repair:54e9175fd35c9b8ddc99ebffb69e567fadbdf25620ee63b5a56473a70566f286",
+    "replayChecksum": "c6b86c04fbb1dd8605c37793216f2bccb76e2a047e9297e0d2bc245008b700c0",
+    "writesPerformed": false,
+    "canonicalAuthority": false
+  },
+  "envelope": {
+    "errorId": "wsr-20261217-stdio",
+    "errorMessage": "Parent Atlas workstation repair stdio proof: send one bounded JSON envelope to workstation-repair-stdio-v1.mjs, dry-run only, no --auto, no file edits, no --apply.",
+    "sourceRef": "scripts/agentic/workstation-repair-stdio-v1.mjs",
+    "workspaceRevision": "dcf066c9c1194df38d18da23bc487a92c03260e9",
+    "sourceRevision": "dcf066c9c1194df38d18da23bc487a92c03260e9",
+    "executionId": "wsr-stdio-proof-20261217",
+    "evidenceRefs": ["scripts/agentic/workstation-repair-stdio-v1.mjs"]
+  },
+  "constraints": {
+    "noAuto": true,
+    "noFileEdits": true,
+    "noApply": true,
+    "dryRunOnly": true
+  }
+}

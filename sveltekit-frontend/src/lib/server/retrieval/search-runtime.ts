@@ -1375,7 +1375,7 @@ export class SearchRuntime {
         provenance: {
           retrievalSources: this.getRetrievalSources(candidates),
           fusionMethod: 'rrf',
-          rerankModel: reranked[0]?.model_version ?? 'mixedbread-ai/mxbai-rerank-base-v2',
+          rerankModel: reranked[0]?.model_version ?? 'none',
           rerankerUsed: !this.lexicalOnly && reranked.length > 0 && !reranked.some((packet) => [
             'injected-reranker-invalid-input',
             'injected-reranker-invalid-output',
@@ -2661,6 +2661,7 @@ export function createProductionSearchRuntime(config?: {
   reranker?: SearchRuntimeConfig['reranker'];
   functionRegistry?: SearchRuntimeConfig['functionRegistry'];
   xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
+  postProcessConfig?: SearchRuntimeConfig['postProcessConfig'];
 }): SearchRuntime {
   return new SearchRuntime({ ...(config ?? {}) });
 }

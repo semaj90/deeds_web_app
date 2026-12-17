@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
-import { runAceScriptV1 } from '$lib/server/ace/ace-script-runner-v1.js';
+import { askGroundedV1, AceAskInterruptedV1 } from '$lib/server/ace/ace-ask-grounded-v1.js';
 import { requireUser } from '$lib/server/auth-utils.js';
 
 const AceAskSchema = z.object({
@@ -32,12 +32,17 @@ export const POST = async (event) => {
 
   const { query } = parsed.data;
   try {
-    const { stdout } = await runAceScriptV1('ask-gemma4.mjs', query);
-    return json({ result: stdout });
+    return json(await askGroundedV1({ query, userId: event.locals.user?.id, signal: request.signal }));
   } catch (err) {
-    console.error('[api/ace/ask] Script execution error:', err instanceof Error ? err.message : String(err));
+    if (err instanceof AceAskInterruptedV1) {
+      return json(
+        { error: err.status, ace: { status: err.status, grounded: false } },
+        { status: err.status === 'CANCELLED' ? 499 : 504 },
+      );
+    }
+    console.error('[api/ace/ask] Grounded ask error:', err instanceof Error ? err.message : String(err));
     return json(
-      { error: 'Ask failed', details: 'Script execution failed or timed out' },
+      { error: 'Ask failed', details: 'Retrieval or synthesis failed or timed out' },
       { status: 500 }
     );
   }

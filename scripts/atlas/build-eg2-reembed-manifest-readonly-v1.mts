@@ -1,7 +1,8 @@
 /**
  * EG2-RE-01: list the chunks eligible for the EG2 re-embed. Read-only; no embedding, no datastore writes.
  * Eligible = the exact indexed path still contains the chunk text (line endings normalised).
- * No path fallback. This is a disk-text match, not source-revision or workspace-currentness proof.
+ * The only path mapping is the write guard's: a `card:` chunk whose stored src/ path is absent may match
+ * under sveltekit-frontend/, and is emitted with an explicit boundSourceRef. This is a disk-text match, not source-revision or workspace-currentness proof.
  * Run from the repo root: npx tsx scripts/atlas/build-eg2-reembed-manifest-readonly-v1.mts
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -10,6 +11,7 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { eg2MappedSourceRefCandidateV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import * as representation from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 
 const shared: typeof representation = (representation as any).default ?? representation;
@@ -28,9 +30,9 @@ const shardSize = shardSizeArg ? Math.max(1, Math.min(5000, Number(shardSizeArg.
 const stamp = new Date().toISOString().replace(/[-:.]/g, '');
 const OUT = path.join(ROOT, '.tmp/review', `eg2-reembed-manifest-${stamp}`);
 
-type Row = { id: string; path: string; hash: string | null; content: string };
+type Row = { id: string; chunkId: string | null; path: string; hash: string | null; content: string };
 type Entry = {
-  id: string; relativePath: string; chunkContentHash: string | null; inputSha256: string;
+  id: string; relativePath: string; boundSourceRef?: string; chunkContentHash: string | null; inputSha256: string;
   inputChars: number; exceedsServerCharLimit: boolean; tokens: number | null; truncatedAt512: boolean | null;
 };
 
@@ -164,7 +166,7 @@ async function main() {
       )`
     : `c.content IS NOT NULL AND btrim(c.content) <> ''`;
   const sql = `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
-    SELECT json_build_object('id', c.id, 'path', c.relative_path, 'hash', c.content_hash, 'content', c.content)
+    SELECT json_build_object('id', c.id, 'chunkId', c.chunk_id, 'path', c.relative_path, 'hash', c.content_hash, 'content', c.content)
       FROM codebase_chunk_index c WHERE ${whereClause} ORDER BY c.id;
     COMMIT;`;
   const child = spawn('docker', ['exec', 'legal-ai-postgres', 'psql', '-U', 'legal_admin', '-d', 'legal_ai_db', '-qAt', '-v', 'ON_ERROR_STOP=1', '--set=FETCH_COUNT=2000', '-c', sql], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -184,19 +186,25 @@ async function main() {
     indexed.add(`${row.path}\0${row.hash}`);
     const needle = lf(row.content).trim();
     if (!needle) { counts.blankContent += 1; continue; } // SQL btrim keeps newline/tab-only rows
-    const file = readExact(row.path);
+    let file = readExact(row.path);
+    let boundSourceRef: string | null = null;
     if (file === null) {
       counts.fileAbsent += 1;
-      if (readExact(`sveltekit-frontend/${row.path}`)?.includes(needle)) {
-        counts.absentButMatchesUnderFrontend += 1;
+      const frontend = readExact(`sveltekit-frontend/${row.path}`);
+      if (!frontend?.includes(needle)) continue;
+      counts.absentButMatchesUnderFrontend += 1;
+      boundSourceRef = eg2MappedSourceRefCandidateV1(row.chunkId, row.path);
+      if (boundSourceRef === null) {
         elsewhere.push({ id: row.id, relativePath: row.path, chunkContentHash: row.hash });
+        continue;
       }
-      continue;
+      file = frontend;
     }
     if (!file.includes(needle)) { counts.textNotFound += 1; continue; }
-    const formatted = shared.encodeRetrievalDocument(row.content, row.path);
+    const sourceRef = boundSourceRef ?? row.path;
+    const formatted = shared.encodeRetrievalDocument(row.content, sourceRef);
     if (typeof formatted.formattedText !== 'string') throw new Error('EG2_FORMATTED_INPUT_NOT_STRING');
-    if (formatted.formattedText !== `title: ${row.path} | text: ${row.content.trim()}`) counts.recipeMismatch += 1;
+    if (formatted.formattedText !== `title: ${sourceRef} | text: ${row.content.trim()}`) counts.recipeMismatch += 1;
     const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
     if (hasUnpairedSurrogate(formatted.formattedText)) {
       counts.invalidUnicodeInput += 1;
@@ -205,7 +213,7 @@ async function main() {
     }
     counts.eligible += 1;
     eligible.push({
-      id: row.id, relativePath: row.path, chunkContentHash: row.hash,
+      id: row.id, relativePath: row.path, ...(boundSourceRef ? { boundSourceRef } : {}), chunkContentHash: row.hash,
       inputSha256,
       inputChars: formatted.formattedText.length,
       exceedsServerCharLimit: formatted.formattedText.length > MAX_CHARS,
@@ -268,7 +276,7 @@ async function main() {
     scriptSha256: createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'scripts/atlas/build-eg2-reembed-manifest-readonly-v1.mts'))).digest('hex'),
     canonicalAuthority: false,
     writesPerformed: false,
-    eligibilityRule: 'exact indexed path contains trimmed chunk text, CRLF normalised; no path fallback',
+    eligibilityRule: 'exact indexed path contains trimmed chunk text, CRLF normalised; card: rows with an absent src/ path match under sveltekit-frontend/ and carry boundSourceRef',
     notProven: ['source revision', 'workspace currentness', 'chunk boundaries still match the current parser', 'coverage of files not in the index'],
     promptRevision: shared.EMBEDDINGGEMMA_PROMPT_REVISION_V1,
     counts: {

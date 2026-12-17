@@ -21,6 +21,7 @@ import {
 	selectEg2ResumeEntriesV1,
 	assertEg2ParentBatchApplyV1,
 	assertEg2ParentGrantSourceCoverageV1,
+	eg2EntrySourceRefV1,
 	assertEg2ParentConservationV1,
 	parseManifestV1,
 	validateEg2ParentBatchPlanV1,
@@ -48,7 +49,7 @@ import {
 	persistEg2BatchExecutionReceiptV1,
 } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-execution-receipt-v1.ts';
 import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
-import { createEg2BlockedApplyReceiptV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, readContainedSourceBytesV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
+import { createEg2BlockedApplyReceiptV1, eg2BindingSourceRefSqlV1, resolveEg2BoundSourceRefV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, readContainedSourceBytesV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
 import { encodeRetrievalDocument, EMBEDDINGGEMMA2_BASE_MODEL_ID, EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } from '../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.ts';
@@ -805,7 +806,7 @@ async function fetchRows(batch: any[], lock = false): Promise<Map<string, any>> 
 		        ${fp32StorageColumnAvailable ? '(e.embedding::vector(768) <-> e.embedding_fp32)::float8' : 'NULL::float8'} AS fp32_halfvec_l2_distance
 		   FROM codebase_chunk_index c
 		   LEFT JOIN public.atlas_workspace_source_bindings b
-		     ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $4 AND b.canonical_source_ref = c.relative_path
+		     ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $4 AND b.canonical_source_ref = ${eg2BindingSourceRefSqlV1('$4')}
 		   LEFT JOIN codebase_chunk_eg2_embeddings e
 		     ON e.source_id = c.id AND e.representation_id = $2 AND e.model_revision = $3
 		  WHERE c.id = ANY($1::uuid[])
@@ -825,15 +826,22 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 	for (const entry of batch) {
 		const row = rows.get(entry.id);
 		if (!row) throw new Error(`EG2_SOURCE_ROW_MISSING id=${entry.id}`);
-		const sourceFile = readBoundSourceFile(String(row.relative_path), entry.id, sourceCache);
+		const sourceRef = eg2EntrySourceRefV1(entry);
+		if (applyWrites) {
+			const resolvedSourceRef = resolveEg2BoundSourceRefV1({
+				chunkId: row.chunk_id, relativePath: String(row.relative_path), bindingSourceRef: row.binding_source_ref,
+			});
+			if (resolvedSourceRef !== sourceRef) throw new Error(`EG2_BOUND_SOURCE_REF_MISMATCH id=${entry.id}`);
+		}
+		const sourceFile = readBoundSourceFile(sourceRef, entry.id, sourceCache);
 		let bindingDerivedProof: any = null;
 		if (applyWrites) {
-			const formatted = encodeRetrievalDocument(String(row.content), String(row.relative_path));
+			const formatted = encodeRetrievalDocument(String(row.content), sourceRef);
 			const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
 			bindingDerivedProof = verifyEg2BindingDerivedChunkProvenanceV1({
 				row: {
-					relativePath: String(row.relative_path),
-					sourceRef: row.source_ref == null ? null : String(row.source_ref),
+					relativePath: sourceRef,
+					sourceRef: row.source_ref == null ? null : row.source_ref === row.relative_path ? sourceRef : String(row.source_ref),
 					bindingSourceRef: row.binding_source_ref == null ? null : String(row.binding_source_ref),
 					content: String(row.content),
 					storedSourceSpan: row.stored_source_span ?? null,
@@ -873,7 +881,7 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 					bindingSourceRevision: row.binding_source_revision ?? null,
 					bindingWorkspaceRevision: row.binding_workspace_revision ?? null,
 					diskSourceRevision: sourceFile.sourceRevision,
-					relativePath: String(row.relative_path),
+					relativePath: sourceRef,
 					contentHash: String(row.content_hash ?? ''),
 					inputSha256,
 					bindingDerivedProof,
@@ -890,7 +898,7 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 				throw new Error(`EG2_WRITE_AUTHORITY_REFUSED id=${entry.id} reasons=${decision.reasons.join(',')}`);
 			}
 		}
-		const formatted = encodeRetrievalDocument(String(row.content), String(row.relative_path));
+		const formatted = encodeRetrievalDocument(String(row.content), sourceRef);
 		const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
 		validateManifestSourceRowV1(entry, row, inputSha256);
 		if (row.row_present && row.input_sha256 !== entry.inputSha256) {
@@ -1151,6 +1159,10 @@ try {
 							startByte: proof.startByte,
 							endByte: proof.endByte,
 							sourceSpanSha256: String(proof.sourceSpanSha256).replace(/^sha256:/i, ''),
+							...(proof.spanNormalization ? {
+								spanNormalization: proof.spanNormalization,
+								normalizedSpanSha256: proof.normalizedSpanSha256,
+							} : {}),
 							inputSha256: verifiedContext.inputSha256,
 							inputTruncated: Boolean(item.expectedTruncated),
 							fp32Vector: vectorById.get(item.entry.id),

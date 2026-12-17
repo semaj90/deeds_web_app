@@ -5,12 +5,21 @@ vi.mock('$lib/server/auth-utils.js', () => ({
   requireUser: vi.fn(),
 }));
 
-vi.mock('$lib/server/ace/ace-script-runner-v1.js', () => ({
-  runAceScriptV1: vi.fn(async (script: string, query: string) => {
-    if (query === 'trigger-failure') throw new Error('Simulated runner failure');
-    return { stdout: `Answer for ${query}` };
-  }),
-}));
+vi.mock('$lib/server/ace/ace-ask-grounded-v1.js', () => {
+  class AceAskInterruptedV1 extends Error {
+    constructor(readonly status: string) {
+      super(status);
+    }
+  }
+  return {
+    AceAskInterruptedV1,
+    askGroundedV1: vi.fn(async ({ query }: { query: string }) => {
+      if (query === 'trigger-failure') throw new Error('Simulated retrieval failure');
+      if (/^[A-Z_]+$/.test(query)) throw new AceAskInterruptedV1(query);
+      return { result: `Answer for ${query}` };
+    }),
+  };
+});
 
 function makeEvent(body: unknown) {
   const req = new Request('http://localhost/api/ace/ask', {
@@ -58,11 +67,21 @@ describe('POST /api/ace/ask route hardening', () => {
     expect(data.error).toBe('Invalid JSON body');
   });
 
-  it('returns 500 without leaking internal details when script fails', async () => {
+  it.each([
+    ['RETRIEVAL_TIMEOUT', 504],
+    ['GENERATION_TIMEOUT', 504],
+    ['CANCELLED', 499],
+  ])('reports %s as %i and never as grounded', async (status, httpStatus) => {
+    const res = await POST(makeEvent({ query: status }));
+    expect(res.status).toBe(httpStatus);
+    expect(await res.json()).toEqual({ error: status, ace: { status, grounded: false } });
+  });
+
+  it('returns 500 without leaking internal details when the grounded ask fails', async () => {
     const res = await POST(makeEvent({ query: 'trigger-failure' }));
     expect(res.status).toBe(500);
     const data = await res.json();
     expect(data.error).toBe('Ask failed');
-    expect(data.details).toBe('Script execution failed or timed out');
+    expect(data.details).toBe('Retrieval or synthesis failed or timed out');
   });
 });

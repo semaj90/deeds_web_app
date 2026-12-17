@@ -291,17 +291,22 @@ export async function hydrateCandidatesWithProof(
         `) : { rows: [] as unknown[] };
     const resolvedPrimary = new Set((primaryResult.rows as Array<{ id: string }>).map((row) => row.id));
     const remainingIds = candidateIds.filter((id) => !resolvedPrimary.has(id));
+    // Every branch must stay index-backed: one unindexed OR branch scans the whole table
+    // (measured 17 s on 285k rows). UUID ids are resolved by the primary-key query above.
+    // output_meta packet_key/symbol_version_id are not searched: no index, no writer, 0 rows.
     const exactResult = remainingIds.length > 0
       ? await db.execute(sql`
+          WITH hits AS MATERIALIZED (
+            SELECT id FROM codebase_chunk_index WHERE (metadata->>'packet_key') IN (${valueList(remainingIds)})
+            UNION SELECT id FROM codebase_chunk_index WHERE (metadata->>'tree_node_id') IN (${valueList(remainingIds)})
+            UNION SELECT id FROM codebase_chunk_index WHERE (output_meta->>'tree_node_id') IN (${valueList(remainingIds)})
+            UNION SELECT id FROM codebase_chunk_index WHERE metadata @> ANY(ARRAY[${sql.join(
+              remainingIds.map((value) => sql`jsonb_build_object('symbol_version_id', ${value}::text)`),
+              sql`, `,
+            )}])
+          )
           SELECT ${CHUNK_COLUMNS}
-          FROM codebase_chunk_index chunk
-          WHERE chunk.id::text IN (${valueList(remainingIds)})
-             OR (chunk.metadata->>'packet_key') IN (${valueList(remainingIds)})
-             OR (chunk.output_meta->>'packet_key') IN (${valueList(remainingIds)})
-             OR (chunk.metadata->>'symbol_version_id') IN (${valueList(remainingIds)})
-             OR (chunk.output_meta->>'symbol_version_id') IN (${valueList(remainingIds)})
-             OR (chunk.metadata->>'tree_node_id') IN (${valueList(remainingIds)})
-             OR (chunk.output_meta->>'tree_node_id') IN (${valueList(remainingIds)})
+          FROM hits JOIN codebase_chunk_index chunk ON chunk.id = hits.id
           LIMIT ${remainingIds.length + 10}
         `)
       : { rows: [] as unknown[] };

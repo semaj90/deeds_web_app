@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { qualifyChunkSourceSpanV1 } from './chunk-source-span-v1.mjs';
+import { eg2BindingSourceRefSqlV1, resolveEg2BoundSourceRefV1 } from './eg2-write-authority-guard-v1.mjs';
 import { EG2_CRLF_SPAN_PROVENANCE_POLICY_V1, EG2_STORED_SPAN_PROVENANCE_POLICY_V1, readContainedSourceBytesV1 } from './eg2-write-authority-guard-v1.mjs';
 
 const WS = 'sha256:09e1d40886a982f66a17ec1e068774559d12f012dde412228d909dca49247590';
@@ -278,6 +279,104 @@ test('accepts legacy metadata-free chunks only when a recognized exact SHA-256 r
   });
   assert.ok(unknownHash.reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'));
   assert.ok(unknownHash.reasons.includes('CHUNK_HASH_CONTRACT_UNPINNED'));
+});
+
+function cardFixture() {
+  const content = 'export const card = 1;';
+  const sourceBytes = Buffer.from(`${content}\n`, 'utf8');
+  const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const ref = 'sveltekit-frontend/src/c.ts';
+  const producerRevision = 'atlas-source-binding-v1';
+  const digest = createHash('sha256').update(content, 'utf8').digest('hex');
+  const proofRow = {
+    relativePath: ref, sourceRef: ref, bindingSourceRef: ref, bindingPresent: true,
+    bindingRepoId: 'deeds-web-app', bindingProducerRevision: producerRevision,
+    bindingChecksum: createHash('sha256').update(`deeds-web-app:${WS}:${ref}:${sourceDigest}:${sourceDigest.slice(7)}:${sourceBytes.length}:${producerRevision}`, 'utf8').digest('hex'),
+    bindingWorkspaceRevision: WS, bindingSourceRevision: sourceDigest, bindingContentDigest: sourceDigest,
+    bindingByteLength: sourceBytes.length, sourceRevision: null, workspaceRevision: null,
+    fileContentHash: sourceDigest, content, contentHash: digest.slice(0, 16),
+    contentHashScope: null, contentHashAlgorithm: null, contentHashLength: null, contentHashVersion: null,
+    chunkId: 'card:src/c.ts:0', lineStart: 1, lineEnd: 1,
+  };
+  const args = { row: proofRow, sourceBytes, trustedWorkspaceRevision: WS, manifestSha256: `sha256:${'b'.repeat(64)}`, expectedInputSha256: 'a'.repeat(64), actualInputSha256: 'a'.repeat(64) };
+  return { args, proofRow, digest, verify: (patch) => verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, ...patch } }) };
+}
+
+test('a card: chunk is accepted on the 16-character prefix of its content sha256', () => {
+  const { verify } = cardFixture();
+  const proof = verify({});
+  assert.equal(proof.verified, true, JSON.stringify(proof));
+  assert.equal(proof.hashMatchedBy, 'CARD_UTF8_CHUNK_BYTES_SHA256_PREFIX16_V1');
+});
+
+test('a wrong prefix, another prefix length or a non-lowercase prefix is refused', () => {
+  const { verify, digest } = cardFixture();
+  const wrong = (digest[0] === '0' ? '1' : '0') + digest.slice(1, 16);
+  for (const contentHash of [wrong, digest.slice(0, 15), digest.slice(0, 17), digest.slice(0, 16).toUpperCase() + 'X', '', null]) {
+    assert.deepEqual(verify({ contentHash }).reasons, ['CHUNK_HASH_CONTRACT_UNPINNED', 'CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'], String(contentHash));
+  }
+});
+
+test('the prefix recipe is refused for a non-card: row and for any row with hash metadata', () => {
+  const { verify } = cardFixture();
+  for (const chunkId of ['fullrepo:sveltekit-frontend/src/c.ts:0', 'other:src/c.ts:0', 'xcard:src/c.ts', null]) {
+    assert.ok(verify({ chunkId }).reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'), String(chunkId));
+  }
+  for (const patch of [{ contentHashScope: 'chunk' }, { contentHashLength: 16 },
+    { contentHashScope: 'chunk', contentHashAlgorithm: 'sha256', contentHashLength: 64, contentHashVersion: 1 }]) {
+    assert.ok(verify(patch).reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'), JSON.stringify(patch));
+  }
+});
+
+test('a missing stored hash never matches a recipe, whatever the chunk id', () => {
+  const { verify } = cardFixture();
+  for (const chunkId of ['card:src/c.ts:0', 'other:src/c.ts:0', null]) {
+    for (const contentHash of [null, undefined]) {
+      assert.ok(verify({ chunkId, contentHash }).reasons?.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'), `${chunkId} ${contentHash}`);
+    }
+  }
+});
+
+test('the prefix recipe does not relax the file digest check', () => {
+  const { args } = cardFixture();
+  const r = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, sourceBytes: Buffer.from('export const card = 1;!', 'utf8') });
+  assert.ok(r.reasons.includes('SOURCE_FILE_DIGEST_MISMATCH'));
+});
+
+test('a card: src/ row resolves to sveltekit-frontend/ only when that is the binding the join returned', () => {
+  const card = { chunkId: 'card:src/c.ts:0', relativePath: 'src/c.ts' };
+  const mapped = 'sveltekit-frontend/src/c.ts';
+  assert.equal(resolveEg2BoundSourceRefV1({ ...card, bindingSourceRef: mapped }), mapped);
+  for (const bindingSourceRef of [null, undefined, 'src/c.ts', 'sveltekit-frontend/src/other.ts', 'other/src/c.ts']) {
+    assert.equal(resolveEg2BoundSourceRefV1({ ...card, bindingSourceRef }), 'src/c.ts');
+  }
+  assert.equal(resolveEg2BoundSourceRefV1({ chunkId: 'fullrepo:src/c.ts:0', relativePath: 'src/c.ts', bindingSourceRef: mapped }), 'src/c.ts');
+  assert.equal(resolveEg2BoundSourceRefV1({ chunkId: 'card:lib/c.ts:0', relativePath: 'lib/c.ts', bindingSourceRef: 'sveltekit-frontend/lib/c.ts' }), 'lib/c.ts');
+});
+
+test('a root src/ file with its own binding is not remapped by the join', () => {
+  const sql = eg2BindingSourceRefSqlV1('$4');
+  assert.match(sql, /NOT EXISTS \(SELECT 1 FROM public\.atlas_workspace_source_bindings exact_b/);
+  assert.match(sql, /exact_b\.workspace_revision = \$4/);
+  assert.match(sql, /exact_b\.canonical_source_ref = c\.relative_path/);
+  assert.match(sql, /c\.chunk_id LIKE 'card:%'/);
+  assert.throws(() => eg2BindingSourceRefSqlV1("'x'"), /EG2_BINDING_SQL_PARAMETER_INVALID/);
+});
+
+test('a grant for the unmapped path does not authorize the mapped file', () => {
+  const { args, proofRow } = cardFixture();
+  const proof = verifyEg2BindingDerivedChunkProvenanceV1(args);
+  const mappedRow = {
+    relativePath: proofRow.relativePath, workspaceRevision: null, bindingPresent: true, bindingWorkspaceRevision: WS,
+    bindingSourceRevision: proof.sourceRevision, diskSourceRevision: proof.sourceRevision,
+    contentHash: proofRow.contentHash, inputSha256: proof.inputSha256, bindingDerivedProof: proof,
+  };
+  const unmapped = evaluateEg2WriteAuthorityV1({ ...base, grant: { ...grant, permittedSourceRefs: ['src/c.ts'] }, row: mappedRow });
+  assert.deepEqual(unmapped.reasons, ['GRANT_SOURCE_REF_NOT_PERMITTED']);
+  const mapped = evaluateEg2WriteAuthorityV1({ ...base, grant: { ...grant, permittedSourceRefs: ['sveltekit-frontend/src/c.ts'] }, row: mappedRow });
+  assert.deepEqual(mapped.reasons, []);
+  const proofForStoredPath = evaluateEg2WriteAuthorityV1({ ...base, grant: { ...grant, permittedSourceRefs: ['src/c.ts'] }, row: { ...mappedRow, relativePath: 'src/c.ts' } });
+  assert.deepEqual(proofForStoredPath.reasons, ['BINDING_DERIVED_CHUNK_PROOF_MISSING_OR_MISMATCHED']);
 });
 
 test('refuses a binding from a workspace revision other than the trusted one', () => {

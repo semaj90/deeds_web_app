@@ -9,6 +9,8 @@
 //   - createEg2BlockedApplyReceiptV1: pure refusal receipt.
 //   - loadActiveActorWorkspaceGrantV1: the ONLY function here that touches the database (read-only SELECT).
 //   - readContainedSourceBytesV1: the ONLY function here that touches the filesystem (read-only).
+//   - resolveEg2BoundSourceRefV1 / eg2BindingSourceRefSqlV1: the one src/ -> sveltekit-frontend/src/ mapping,
+//     for `card:` rows with no binding at their stored path. Pure; the SQL form is the binding join key.
 // Any missing, ambiguous or mismatched input refuses the write. Nothing here grants authority.
 // Read-only inventory counts live in eg2-inventory-alignment-v1.mjs; they never approve writes.
 
@@ -41,6 +43,35 @@ export function readContainedSourceBytesV1(root, relativePath) {
   const realFile = realpathSync(path.resolve(root, relativePath));
   if (!under(realRoot, realFile)) throw new Error('EG2_SOURCE_REALPATH_OUTSIDE_WORKSPACE');
   return readFileSync(realFile);
+}
+
+/**
+ * `card:` chunks were indexed with paths relative to sveltekit-frontend/. Returns the only other
+ * source ref such a row may bind to, or null when the row is not eligible for mapping.
+ */
+export function eg2MappedSourceRefCandidateV1(chunkId, relativePath) {
+  if (typeof relativePath !== 'string' || !relativePath.startsWith('src/')) return null;
+  if (!String(chunkId ?? '').startsWith('card:')) return null;
+  return `sveltekit-frontend/${relativePath}`;
+}
+
+/**
+ * The source ref a chunk row is read, titled, proven and granted under, given the binding the
+ * join below returned. Anything but the exact mapped binding resolves to the stored path.
+ */
+export function resolveEg2BoundSourceRefV1({ chunkId, relativePath, bindingSourceRef }) {
+  const mapped = eg2MappedSourceRefCandidateV1(chunkId, relativePath);
+  return mapped !== null && bindingSourceRef === mapped ? mapped : String(relativePath ?? '');
+}
+
+/** Binding join key for chunk alias `c`. An exact binding on the stored path always wins. */
+export function eg2BindingSourceRefSqlV1(revisionParam) {
+  if (!/^\$[1-9]\d*$/.test(String(revisionParam))) throw new Error('EG2_BINDING_SQL_PARAMETER_INVALID');
+  return `CASE WHEN c.chunk_id LIKE 'card:%' AND c.relative_path LIKE 'src/%'
+    AND NOT EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings exact_b
+      WHERE exact_b.repo_id = 'deeds-web-app' AND exact_b.workspace_revision = ${revisionParam}
+        AND exact_b.canonical_source_ref = c.relative_path)
+    THEN 'sveltekit-frontend/' || c.relative_path ELSE c.relative_path END`;
 }
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -124,14 +155,20 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
   const escapedPath = sourceRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const ordinalMatch = chunkId.match(new RegExp(`^fullrepo:${escapedPath}:(\\d+)$`));
   const knownIndexedDigest = ordinalMatch ? sha256(`${sourceRef}:${ordinalMatch[1]}:${content}`) : null;
-  const hashMatchedBy = row.contentHash === rawChunkDigest ? 'UTF8_CHUNK_BYTES_SHA256_V1'
-    : row.contentHash === knownIndexedDigest ? 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1' : null;
   const chunkHashContractPinned = row.contentHashScope === 'chunk' && row.contentHashAlgorithm === 'sha256'
     && Number(row.contentHashLength) === 64 && Number(row.contentHashVersion) === 1;
   const chunkHashMetadataAbsent = [row.contentHashScope, row.contentHashAlgorithm, row.contentHashLength, row.contentHashVersion]
     .every((value) => value === null || value === undefined || value === '');
+  // `card:` rows store the first 16 hex characters of the same digest. The short form is accepted
+  // only for those rows and only with no hash metadata; file digest and span checks still apply.
+  const cardPrefixMatches = chunkHashMetadataAbsent && chunkId.startsWith('card:') && rawChunkDigest !== null
+    && row.contentHash === rawChunkDigest.slice(0, 16);
+  // Both digests can be null (empty content, non-fullrepo id); a null stored hash must never match.
+  const hashMatchedBy = rawChunkDigest !== null && row.contentHash === rawChunkDigest ? 'UTF8_CHUNK_BYTES_SHA256_V1'
+    : knownIndexedDigest !== null && row.contentHash === knownIndexedDigest ? 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1'
+    : cardPrefixMatches ? 'CARD_UTF8_CHUNK_BYTES_SHA256_PREFIX16_V1' : null;
   // Some historical chunk rows predate the metadata columns. Accept those only when the stored
-  // digest independently matches one of the two exact, known SHA-256 recipes above. Partial or
+  // digest independently matches one of the known SHA-256 recipes above. Partial or
   // contradictory metadata and every unknown recipe remain refused.
   if (!chunkHashContractPinned && !(chunkHashMetadataAbsent && hashMatchedBy)) {
     reasons.push('CHUNK_HASH_CONTRACT_UNPINNED');
@@ -158,6 +195,12 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
     startByte: span.startByte,
     endByte: span.endByte,
     sourceSpanSha256: span.sourceSpanDigest,
+    ...(span.method === 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH' ? {
+      spanNormalization: 'CRLF_TO_LF_V1',
+      // Recomputed from the raw file bytes, not copied from the descriptor.
+      normalizedSpanSha256: sha256(Buffer.from(
+        Buffer.from(sourceBytes).subarray(span.startByte, span.endByte).toString('utf8').replaceAll('\r\n', '\n'), 'utf8')),
+    } : {}),
     chunkSha256: rawChunkDigest,
     storedChunkHash: row.contentHash,
     hashMatchedBy,

@@ -911,7 +911,7 @@ WITH incoming AS (
 SELECT p.point_id
 FROM incoming p
 JOIN public.codebase_chunk_index c
-  ON c.id = p.source_id AND c.workspace_revision = $2 AND c.source_revision = p.source_revision
+  ON c.id = p.source_id AND c.source_revision = p.source_revision
  AND c.content_hash = p.content_hash AND c.relative_path = p.relative_path
 JOIN public.codebase_chunk_eg2_embeddings e
   ON e.source_id = c.id AND e.representation_id = $3 AND e.model_revision = $4
@@ -926,7 +926,7 @@ JOIN public.atlas_packet_chunk_lineage l
  AND l.packet_key = p.packet_key AND l.canonical_chunk_id = p.candidate_id
  AND l.source_ref = p.source_ref AND l.source_revision = p.source_revision
 JOIN public.atlas_workspace_source_bindings b
-  ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = c.workspace_revision
+  ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $2
  AND b.canonical_source_ref = l.source_ref AND b.source_revision = l.source_revision
 GROUP BY p.point_id
 HAVING count(*) = 1

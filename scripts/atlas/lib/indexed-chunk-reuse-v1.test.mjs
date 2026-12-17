@@ -129,3 +129,58 @@ test('EG2-owned rows conflict only when the stored text differs', async () => {
   ];
   strict.deepEqual(findEg2ContentConflictIdsV1(incoming, stored), ['a', 'd']);
 });
+
+test('lexical insert-only plans only missing rows of a file whose stored chunks still match', async () => {
+  const { planLexicalInsertOnlyV1 } = await import('./indexed-chunk-reuse-v1.mjs');
+  const chunk = (id, content) => ({ qdrant_id: id, content, file_hash: 'file-a' });
+  const row = (id, content, file = 'file-a') => ({ qdrant_id: id, content, file_content_hash: file });
+  const chunks = [chunk('a', 'head'), chunk('b', 'middle'), chunk('c', 'tail')];
+  const plan = (rows, input = chunks) => {
+    const { status, insert } = planLexicalInsertOnlyV1(input, rows);
+    return [status, insert.map((c) => c.qdrant_id)];
+  };
+
+  assert.deepEqual(plan([]), ['NEW_FILE', ['a', 'b', 'c']]);
+  assert.deepEqual(plan([row('a', 'head'), row('b', 'middle')]), ['MISSING_CHUNKS', ['c']]);
+  assert.deepEqual(plan([row('a', 'head', null), row('b', 'middle', null)]), ['MISSING_CHUNKS', ['c']]);
+  assert.deepEqual(plan([row('a', 'head'), row('b', 'middle'), row('c', 'tail')]), ['NOTHING_MISSING', []]);
+  // stored text differs: never mix two revisions of one file
+  assert.deepEqual(plan([row('a', 'head'), row('b', 'older text')]), ['CHANGED_ON_DISK', []]);
+  // head text identical but the file changed further down
+  assert.deepEqual(plan([row('a', 'head', 'file-old'), row('b', 'middle', 'file-old')]), ['CHANGED_ON_DISK', []]);
+  assert.deepEqual(plan([], [chunk('a', 'head'), chunk('a', 'again')]), ['AMBIGUOUS_IDENTITY', []]);
+  assert.deepEqual(plan([], []), ['NOTHING_MISSING', []]);
+});
+
+test('a changed file gets chunk ids qualified by its source revision', async () => {
+  const { qualifyChunksBySourceRevisionV1, planLexicalInsertOnlyV1 } = await import('./indexed-chunk-reuse-v1.mjs');
+  const revA = `sha256:${'a'.repeat(64)}`;
+  const revB = `sha256:${'b'.repeat(64)}`;
+  const chunk = (idx, rev, path = 'src/x.ts') => ({
+    qdrant_id: `base-${idx}`,
+    chunk_id: `fullrepo:${path}:${idx}`,
+    relative_path: path,
+    content: `text ${idx}`,
+    file_hash: rev.slice(7),
+    source_revision: rev,
+    metadata: { qdrant_id: `base-${idx}`, source_ref: path },
+  });
+  const ids = (rev, path) => qualifyChunksBySourceRevisionV1([chunk(0, rev, path), chunk(1, rev, path)]).map((c) => c.qdrant_id);
+
+  const input = [chunk(0, revA), chunk(1, revA)];
+  const out = qualifyChunksBySourceRevisionV1(input);
+  assert.equal(out[1].chunk_id, `fullrepo:src/x.ts@${revA}:1`);
+  assert.match(out[1].qdrant_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(out[1].metadata.qdrant_id, out[1].qdrant_id);
+  assert.equal(input[1].qdrant_id, 'base-1', 'input is not mutated');
+  assert.equal(input[1].metadata.qdrant_id, 'base-1');
+
+  assert.deepEqual(ids(revA), ids(revA), 'same bytes, same ids');
+  assert.equal(new Set([...ids(revA), ...ids(revB), ...ids(revA, 'src/y.ts')]).size, 6);
+
+  assert.equal(planLexicalInsertOnlyV1(out, []).status, 'NEW_FILE');
+  const rows = out.map((c) => ({ qdrant_id: c.qdrant_id, content: c.content, file_content_hash: c.file_hash }));
+  assert.equal(planLexicalInsertOnlyV1(out, rows).status, 'NOTHING_MISSING', 'a rerun inserts nothing');
+
+  assert.throws(() => qualifyChunksBySourceRevisionV1([{ ...chunk(0, revA), source_revision: null }]), /SOURCE_REVISION_REQUIRED/);
+});

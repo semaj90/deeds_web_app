@@ -31,8 +31,56 @@ import {
   type DenseRepresentationCapabilityV1,
 } from './dense-representation-capability-v1.js';
 
-function toQdrantQueryRequest(request: Record<string, any>): Record<string, any> {
+export function assertDenseQueryVectorV1(values: unknown): asserts values is number[] {
+  if (!Array.isArray(values) || values.length === 0 || !values.every(Number.isFinite)) {
+    throw new Error('QDRANT_DENSE_QUERY_VECTOR_MISSING');
+  }
+  if (values.every((value) => value === 0)) throw new Error('QDRANT_DENSE_QUERY_VECTOR_ZERO');
+}
+
+export function assertSparseQueryVectorV1(vector: { indices?: unknown; values?: unknown }): void {
+  const { indices, values } = vector;
+  if (
+    !Array.isArray(indices) || !Array.isArray(values) ||
+    indices.length === 0 || indices.length !== values.length ||
+    !indices.every((index) => Number.isInteger(index) && index >= 0) ||
+    !values.every(Number.isFinite)
+  ) {
+    throw new Error('QDRANT_SPARSE_QUERY_VECTOR_INVALID');
+  }
+}
+
+const PRIVATE_SCOPE_KEYS = new Set([
+  'case_id', 'caseId', 'user_id', 'userId', 'owner_id', 'ownerId', 'tenant_id', 'tenantId',
+]);
+
+function filterNamesPrivateScope(node: unknown): boolean {
+  if (Array.isArray(node)) return node.some(filterNamesPrivateScope);
+  if (typeof node !== 'object' || node === null) return false;
+  return Object.entries(node).some(([key, value]) =>
+    PRIVATE_SCOPE_KEYS.has(key) ||
+    (key === 'key' && typeof value === 'string' && PRIVATE_SCOPE_KEYS.has(value)) ||
+    filterNamesPrivateScope(value));
+}
+
+/** Full digest of everything that can change the returned points, vector contents included. */
+function queryIdentityDigest(identity: Record<string, unknown>): string {
+  return createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+}
+
+export function toQdrantQueryRequest(request: Record<string, any>): Record<string, any> {
+  // Qdrant treats a missing `query` as "list any points" and scores them 1.0,
+  // so a failed embedding would come back looking like perfect matches.
+  if (!Object.hasOwn(request, 'vector')) {
+    if (request.query === undefined || request.query === null) {
+      throw new Error('QDRANT_DENSE_QUERY_VECTOR_MISSING');
+    }
+    return { ...request };
+  }
+  if (Object.hasOwn(request, 'query')) throw new Error('AMBIGUOUS_QDRANT_QUERY_REQUEST');
   const { vector, ...rest } = request;
+  const values = vector && !Array.isArray(vector) ? vector.vector : vector;
+  assertDenseQueryVectorV1(values);
   if (vector && !Array.isArray(vector)) {
     return { ...rest, query: vector.vector, using: vector.name };
   }
@@ -135,7 +183,11 @@ export class QdrantManager {
   /** In-flight concurrent search dedupe map. Keys are short hashes of search params. */
   private inflightSearches: Map<string, Promise<QdrantSearchResult>> = new Map();
 
+  private readonly endpoint: string;
+  private aliasSnapshot: { expiresAt: number; map: Map<string, string> } | null = null;
+
   constructor(url = ENV.QDRANT_URL) {
+    this.endpoint = url || ENV.QDRANT_URL || '';
     // Use singleton client if URL matches default; otherwise allow custom client
     // This preserves backward compatibility while enabling connection pooling for default usage
     if (!url || url === ENV.QDRANT_URL) {
@@ -298,7 +350,8 @@ export class QdrantManager {
 
   /** Read-only legacy search facade backed by Qdrant's current query API. */
   public async search(collectionName: string, options: QdrantSearchOptionsV1) {
-    const named = !Array.isArray(options.vector) ? options.vector : undefined;
+    const named = options.vector && !Array.isArray(options.vector) ? options.vector : undefined;
+    assertDenseQueryVectorV1(named ? named.vector : options.vector);
     const response = await this.client.query(collectionName, {
       query: named?.vector ?? options.vector,
       ...(named ? { using: named.name } : {}),
@@ -624,6 +677,8 @@ export class QdrantManager {
     queries: Array<{
       query?: string;
       vector?: number[] | SparseVector;
+      /** Native Qdrant BM25 branch: query text against a text index with bm25 scoring. */
+      text?: { text: string; field: string };
       vectorName?: string;
       filter?: any;
       limit?: number;
@@ -636,6 +691,28 @@ export class QdrantManager {
     skipCache?: boolean;
     suppressObservability?: boolean;
   }): Promise<QdrantSearchResult> {
+    // Validate before the dedupe/fallback blocks: a prefetch without a query lists arbitrary points.
+    if (params.queries.length === 0) throw new Error('QDRANT_PREFETCH_EMPTY');
+    const prefetches = params.queries.map((q) => {
+      const prefetch: any = { limit: q.limit ?? params.limit ?? 20 };
+      if (q.text) {
+        if (q.vector || !q.text.text?.trim() || !q.text.field) throw new Error('QDRANT_PREFETCH_TEXT_INVALID');
+        prefetch.query = { text: q.text.text };
+        prefetch.using = q.text.field;
+      } else if (q.vector === undefined || q.vector === null) {
+        throw new Error('QDRANT_PREFETCH_QUERY_MISSING');
+      } else if (Array.isArray(q.vector)) {
+        assertDenseQueryVectorV1(q.vector);
+        prefetch.query = q.vector;
+        if (q.vectorName) prefetch.using = q.vectorName;
+      } else {
+        assertSparseQueryVectorV1(q.vector);
+        prefetch.query = { indices: q.vector.indices, values: q.vector.values };
+        prefetch.using = q.vectorName ?? QDRANT_SPARSE_VECTOR_NAME;
+      }
+      if (q.filter) prefetch.filter = this.buildQdrantFilter(q.filter);
+      return prefetch;
+    });
     return traceVectorSearch(
       params.collection,
       this.buildTelemetryMetadata({ searchType: 'multi-query-fusion', queryCount: params.queries.length, limit: params.limit }),
@@ -643,25 +720,14 @@ export class QdrantManager {
         const startTime = Date.now();
         // Try to dedupe concurrent identical multi-query searches using a short hash key
         try {
-          const rawKeyObj = {
-            c: params.collection,
-            q: params.queries.map((q) => ({
-              vectorName: q.vectorName ?? null,
-              filter: q.filter ?? null,
-              limit: q.limit ?? null,
-              vecLen: Array.isArray(q.vector)
-                ? (q.vector as any).length
-                : q.vector && typeof q.vector === 'object'
-                  ? ((q.vector as any).indices?.length ?? null)
-                  : null,
-            })),
-            fusion: params.fusion ?? null,
-            limit: params.limit ?? null,
-          };
-          const key = createHash('sha256')
-            .update(JSON.stringify(rawKeyObj))
-            .digest('hex')
-            .slice(0, 16);
+          const key = queryIdentityDigest({
+            kind: 'multi',
+            collection: params.collection,
+            prefetches,
+            fusion: params.fusion ?? QDRANT_FUSION_STRATEGY,
+            limit: params.limit ?? 10,
+            scoreThreshold: params.scoreThreshold ?? 0.01,
+          });
           if (!params.skipCache && this.inflightSearches.has(key)) {
             return await this.inflightSearches.get(key)!;
           }
@@ -670,21 +736,6 @@ export class QdrantManager {
             const collectionName =
               this.collections[params.collection as keyof typeof this.collections] ??
               params.collection;
-            const prefetches = params.queries.map((q) => {
-              const prefetch: any = { limit: q.limit ?? params.limit ?? 20 };
-              if (q.vector) {
-                if (Array.isArray(q.vector)) {
-                  prefetch.query = q.vector;
-                  if (q.vectorName) prefetch.using = q.vectorName;
-                } else {
-                  prefetch.query = { indices: q.vector.indices, values: q.vector.values };
-                  prefetch.using = q.vectorName ?? QDRANT_SPARSE_VECTOR_NAME;
-                }
-              }
-              if (q.filter) prefetch.filter = this.buildQdrantFilter(q.filter);
-              return prefetch;
-            });
-
             const searchRequest: any = {
               prefetch: prefetches,
             query: { fusion: params.fusion ?? QDRANT_FUSION_STRATEGY },
@@ -731,21 +782,6 @@ export class QdrantManager {
         try {
           const collectionName =
             this.collections[params.collection as keyof typeof this.collections] ?? params.collection;
-          const prefetches = params.queries.map((q) => {
-            const prefetch: any = { limit: q.limit ?? params.limit ?? 20 };
-            if (q.vector) {
-              if (Array.isArray(q.vector)) {
-                prefetch.query = q.vector;
-                if (q.vectorName) prefetch.using = q.vectorName;
-              } else {
-                prefetch.query = { indices: q.vector.indices, values: q.vector.values };
-                prefetch.using = q.vectorName ?? QDRANT_SPARSE_VECTOR_NAME;
-              }
-            }
-            if (q.filter) prefetch.filter = this.buildQdrantFilter(q.filter);
-            return prefetch;
-          });
-
           const searchRequest: any = {
             prefetch: prefetches,
             query: { fusion: params.fusion ?? QDRANT_FUSION_STRATEGY },
@@ -820,6 +856,22 @@ export class QdrantManager {
     // Named-vector collections cannot use the global `content` default. Resolve
     // from the canonical collection registry so summary/synthesis lanes keep
     // their vector space while ordinary collections retain the legacy default.
+    if (!params.queryEmbedding?.length) {
+      const sparseOnly = await generateSparseVector(params.query);
+      const usable =
+        sparseOnly.indices.length > 0 &&
+        (await this.getSparseSupport(resolvedCollection, QDRANT_SPARSE_VECTOR_NAME, params.skipCache === true));
+      if (!usable) throw new Error('QDRANT_DENSE_QUERY_VECTOR_MISSING');
+      const lexical = await this.querySparse({
+        collection: resolvedCollection,
+        sparseVector: sparseOnly,
+        filter: params.filters,
+        limit: params.limit,
+      });
+      lexical.metadata.degraded = true;
+      lexical.metadata.degradedReason = 'DENSE_QUERY_VECTOR_MISSING';
+      return lexical;
+    }
     const denseVectorName = (
       params.vectorName ?? getNamedVectorName(resolvedCollection) ?? QDRANT_DENSE_VECTOR_NAME
     ) as CodebaseVectorName;
@@ -834,8 +886,9 @@ export class QdrantManager {
     }
     const sparseAvailable = await this.getSparseSupport(resolvedCollection, QDRANT_SPARSE_VECTOR_NAME, params.skipCache === true);
 
-    if (!sparseAvailable) {
-      // Fall back to dense-only search when BM25 not available
+    const sparseVector = sparseAvailable ? await generateSparseVector(params.query) : null;
+    if (!sparseVector || sparseVector.indices.length === 0) {
+      // Fall back to dense-only search when there is no sparse index or no usable query terms
       // Map queryEmbedding to queryVector for DenseSearchParams
       return this._denseSearch({
         query: params.query,
@@ -849,8 +902,6 @@ export class QdrantManager {
         suppressObservability: params.suppressObservability,
       });
     }
-
-    const sparseVector = await generateSparseVector(params.query);
 
     return this.multiQuerySearch({
       collection: resolvedCollection,
@@ -906,6 +957,7 @@ export class QdrantManager {
     limit?: number;
     scoreThreshold?: number;
   }): Promise<QdrantSearchResult> {
+    assertSparseQueryVectorV1(params.sparseVector);
     const sparseVectorName = params.sparseVectorName ?? QDRANT_SPARSE_VECTOR_NAME;
     const sparseAvailable = await this.getSparseSupport(params.collection, sparseVectorName).catch(() => false);
     if (!sparseAvailable) {
@@ -940,12 +992,19 @@ export class QdrantManager {
         if (params.filter) searchRequest.filter = this.buildQdrantFilter(params.filter);
         if (params.scoreThreshold != null) searchRequest.score_threshold = params.scoreThreshold;
 
-        const results = (await this.client.query(collectionName, searchRequest)) as any;
-        return Array.isArray(results)
-          ? results
-          : Array.isArray(results?.points)
-            ? results.points
-            : [];
+        const startTime = Date.now();
+        const points = (await this.client.query(collectionName, searchRequest)).points ?? [];
+        return {
+          results: points.map((p) => ({ id: p.id, score: p.score, payload: p.payload })),
+          metadata: {
+            query: '',
+            collection: params.collection,
+            responseTime: Date.now() - startTime,
+            total_results: points.length,
+            cached: false,
+            searchType: 'sparse',
+          },
+        };
       }
     );
   }
@@ -988,16 +1047,8 @@ export class QdrantManager {
         const cacheKey = params.skipCache ? null : await this.buildSearchCacheKey(params);
 
         // Dedupe concurrent identical dense searches (per-process)
-        try {
-          const raw = JSON.stringify({
-            q: params.query,
-            c: params.collection,
-            v: vectorName,
-            f: params.filter ?? null,
-            l: params.limit ?? null,
-            s: params.scoreThreshold ?? null,
-          });
-          const key = createHash('sha256').update(raw).digest('hex').slice(0, 16);
+        {
+          const key = queryIdentityDigest({ kind: 'dense', ...this.denseQueryIdentity(params) });
           if (!params.skipCache && this.inflightSearches.has(key)) {
             return await this.inflightSearches.get(key)!;
           }
@@ -1048,10 +1099,19 @@ export class QdrantManager {
                 searchRequest.filter = this.buildQdrantFilter(params.filter);
               }
 
-              const results = (await this.client.query(
-                collectionName,
-                toQdrantQueryRequest(searchRequest),
-              )).points ?? [];
+              const request = toQdrantQueryRequest(searchRequest);
+              let queried;
+              try {
+                queried = await this.client.query(collectionName, request);
+              } catch (error: any) {
+                // Unnamed collections reject `using`. Retry that case only, with the same
+                // filter and threshold; any other failure must not become a different search.
+                const detail = `${error?.message ?? ''} ${error?.data?.status?.error ?? ''}`;
+                if (!request.using || !/not existing vector name/i.test(detail)) throw error;
+                const { using: _using, ...unnamed } = request;
+                queried = await this.client.query(collectionName, unnamed);
+              }
+              const results = queried.points ?? [];
 
               const responseTime = Date.now() - startTime;
 
@@ -1100,73 +1160,6 @@ export class QdrantManager {
           } finally {
             if (!params.skipCache) this.inflightSearches.delete(key);
           }
-        } catch (e) {
-          if (!params.suppressObservability) console.debug(
-            '[qdrant] denseSearch dedupe failed, continuing without dedupe:',
-            (e as any)?.message ?? String(e)
-          );
-        }
-
-        try {
-          // Resolve collection name and build correct vector payload from VECTOR_CONFIG
-          const collectionName =
-            this.collections[params.collection as keyof typeof this.collections] ??
-            params.collection;
-          const vectorField = buildVectorPayload(collectionName, params.queryVector);
-
-          const searchRequest: any = {
-            vector: vectorField,
-            limit: params.limit ?? 10,
-            score_threshold: params.scoreThreshold ?? 0.7,
-            with_payload: true,
-            with_vector: false,
-          };
-          if (params.timeoutSeconds) searchRequest.timeout = params.timeoutSeconds;
-
-          if (params.filter) {
-            searchRequest.filter = this.buildQdrantFilter(params.filter);
-          }
-
-          const results = (await this.client.query(
-            collectionName,
-            toQdrantQueryRequest(searchRequest),
-          )).points ?? [];
-
-          const responseTime = Date.now() - startTime;
-
-          const response = {
-            results: results.map((result) => ({
-              id: result.id,
-              score: result.score,
-              payload: result.payload,
-            })),
-            metadata: {
-              query: params.query,
-              collection: params.collection,
-              responseTime,
-              total_results: results.length,
-              cached: false,
-              searchType: 'dense-cosine',
-            },
-          };
-
-          // Cache for 5 minutes
-          if (cacheKey) {
-            try {
-              const { getRedis } = await import('../redis.js');
-              const redis = getRedis();
-              if (redis) {
-                await redis.set(cacheKey, JSON.stringify(response), 'EX', 300);
-              }
-            } catch {
-              /* cache write failure — non-fatal */
-            }
-          }
-
-          return response;
-        } catch (error: any) {
-          if (!params.suppressObservability) console.error('Qdrant dense search error:', error);
-          throw new Error(`Qdrant search failed: ${error.message}`);
         }
       },
       { persist: params.suppressObservability !== true },
@@ -1185,6 +1178,7 @@ export class QdrantManager {
     limit?: number;
     scoreThreshold?: number;
   }): Promise<QdrantSearchResult> {
+    assertDenseQueryVectorV1(params.queryEmbedding);
     return traceVectorSearch(
       'evidence',
       this.buildTelemetryMetadata({ searchType: 'section-filtered', query: params.query, sectionTypes: params.sectionTypes }),
@@ -1242,26 +1236,52 @@ export class QdrantManager {
     ); // end traceVectorSearch
   }
 
-  private async buildSearchCacheKey(params: {
-    query: string;
-    collection?: string;
-    filters?: any;
-    limit?: number;
-    scoreThreshold?: number;
-  }): Promise<string | null> {
+  private denseQueryIdentity(params: DenseSearchParams) {
+    return {
+      query: params.query,
+      queryVector: params.queryVector,
+      vectorName: params.vectorName,
+      collection: params.collection ?? null,
+      filter: params.filter ?? null,
+      limit: params.limit ?? null,
+      scoreThreshold: params.scoreThreshold ?? null,
+      efSearch: params.efSearch ?? null,
+      permissionRevision: params.permissionRevision ?? null,
+      representationId: params.representationId ?? null,
+    };
+  }
+
+  /** The collection that will actually serve `name`, or null when that cannot be established. */
+  private async resolvePhysicalCollection(name: string): Promise<string | null> {
     try {
-      const { createHash } = await import('crypto');
-      const raw = JSON.stringify({
-        q: params.query,
-        c: params.collection ?? null,
-        f: params.filters,
-        l: params.limit,
-        s: params.scoreThreshold,
-      });
-      return `qdrant:search:${createHash('sha256').update(raw).digest('hex').slice(0, 16)}`;
+      if (!this.aliasSnapshot || this.aliasSnapshot.expiresAt <= Date.now()) {
+        const { aliases } = await this.client.getAliases();
+        this.aliasSnapshot = {
+          expiresAt: Date.now() + 5_000,
+          map: new Map(aliases.map((a) => [a.alias_name, a.collection_name])),
+        };
+      }
+      return this.aliasSnapshot.map.get(name) ?? name;
     } catch {
       return null;
     }
+  }
+
+  /** Null means this request must not read or write the shared cache. */
+  private async buildSearchCacheKey(params: DenseSearchParams): Promise<string | null> {
+    if (!params.permissionRevision && filterNamesPrivateScope(params.filter)) return null;
+    const requested =
+      this.collections[params.collection as keyof typeof this.collections] ??
+      params.collection ??
+      'codebase_chunks_768';
+    const physicalCollection = await this.resolvePhysicalCollection(requested);
+    if (!physicalCollection) return null;
+    // v3: v1 omitted the vector and filter; v2 omitted endpoint, physical collection and permissions.
+    return `qdrant:search:v3:${queryIdentityDigest({
+      ...this.denseQueryIdentity(params),
+      endpoint: this.endpoint,
+      physicalCollection,
+    })}`;
   }
 
   async searchChatContext(params: {
@@ -1883,6 +1903,8 @@ export class QdrantManager {
     const collections = params.collections || ['codebase_chunks', 'evidence', 'legal_canon_chunks'];
     const limit = params.limit ?? 20;
     const startTime = Date.now();
+    assertDenseQueryVectorV1(params.queryEmbedding);
+    const failedCollections: string[] = [];
 
     // Parallel search across all requested collections
     const searchPromises = collections.map((col) =>
@@ -1893,11 +1915,15 @@ export class QdrantManager {
         limit: limit * 2, // Over-sample for better fusion
       }).catch((err) => {
         console.error(`HyperSearch failed for ${col}:`, err);
+        failedCollections.push(col);
         return { results: [], metadata: {} } as any;
       })
     );
 
     const allResults = await Promise.all(searchPromises);
+    if (collections.length > 0 && failedCollections.length === collections.length) {
+      throw new Error(`QDRANT_HYPER_SEARCH_ALL_COLLECTIONS_FAILED:${failedCollections.join(',')}`);
+    }
 
     // RRF Fusion Logic: score = sum(1 / (60 + rank))
     const fusedResultsMap = new Map<
@@ -1938,6 +1964,7 @@ export class QdrantManager {
         total_results: fusedResults.length,
         cached: false,
         searchType: 'hyper-rrf-fusion',
+        ...(failedCollections.length ? { degraded: true, failedCollections } : {}),
       },
     };
   }

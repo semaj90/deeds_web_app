@@ -1209,7 +1209,7 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 		return nil, fmt.Errorf("EG2_TURBO8_PARENT_DECODE_INCOMPLETE")
 	}
 	projectionChunks := append([]qdrantChunk(nil), chunks...)
-	if _, err := s.hydrateCanonicalChunkLineage(ctx, chunks); err != nil {
+	if _, err := s.hydrateCanonicalChunkLineageAt(ctx, chunks, workspaceRevision); err != nil {
 		return nil, fmt.Errorf("EG2_TURBO8_CANONICAL_LINEAGE_HYDRATION_FAILED: %w", err)
 	}
 	for i := range chunks {
@@ -1339,7 +1339,16 @@ func (s *retrievalServer) rescoreEG2CandidatesFromCanonicalFP32(ctx context.Cont
 		  FROM public.codebase_chunk_index c
 		  JOIN public.codebase_chunk_eg2_embeddings e ON e.source_id = c.id
 		 WHERE c.qdrant_id::text = ANY($1::text[])
-		   AND c.workspace_revision = $3
+		   AND EXISTS (
+		       SELECT 1
+		         FROM public.atlas_packet_chunk_lineage l
+		         JOIN public.atlas_workspace_source_bindings b
+		           ON b.repo_id = 'deeds-web-app' AND b.workspace_revision = $3
+		          AND b.canonical_source_ref = l.source_ref AND b.source_revision = l.source_revision
+		        WHERE l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
+		          AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
+		          AND l.source_revision = c.source_revision
+		   )
 		   AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
 		   AND e.input_truncated IS FALSE
 		   AND e.content_hash = c.content_hash AND e.relative_path = c.relative_path
@@ -1528,6 +1537,43 @@ func applyCanonicalChunkLineage(chunk *qdrantChunk, lineage canonicalChunkLineag
 }
 
 func (s *retrievalServer) hydrateCanonicalChunkLineage(ctx context.Context, chunks []qdrantChunk) (int, error) {
+	return s.hydrateCanonicalChunkLineageAt(ctx, chunks, "")
+}
+
+// canonicalChunkLineageSQL qualifies a chunk by a source binding. With no requested
+// revision it keeps the legacy rule (the revision stamped on the chunk); otherwise the
+// chunk's exact source_ref + source_revision must be bound at the requested revision.
+func canonicalChunkLineageSQL(placeholders []string, requestedRevisionParam string) string {
+	revision := "c.workspace_revision"
+	if requestedRevisionParam != "" {
+		revision = requestedRevisionParam + "::text"
+	}
+	return fmt.Sprintf(`
+		SELECT c.qdrant_id::text, c.id::text, COALESCE(c.chunk_id, ''),
+		       COALESCE(l.packet_key, ''), COALESCE(l.canonical_chunk_id, ''),
+		       COALESCE(l.source_ref, ''), COALESCE(l.source_revision, ''),
+		       COALESCE(%[2]s, ''), COALESCE(c.representation_revision, ''),
+		       COALESCE(c.content_hash, ''), COALESCE(c.lineage_binding_checksum, ''),
+		       COALESCE(c.lineage_producer_revision, ''), COALESCE(l.membership_status, ''),
+		       COALESCE(l.revision_status, ''), COUNT(b.canonical_source_ref)::int
+		  FROM public.codebase_chunk_index c
+		  LEFT JOIN public.atlas_packet_chunk_lineage l
+		    ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
+		  LEFT JOIN public.atlas_workspace_source_bindings b
+		    ON b.repo_id = 'deeds-web-app'
+		   AND b.canonical_source_ref = l.source_ref
+		   AND b.workspace_revision = %[2]s
+		   AND b.source_revision = l.source_revision
+		 WHERE c.qdrant_id IN (%[1]s)
+		 GROUP BY c.qdrant_id, c.id, c.chunk_id, l.packet_key, l.canonical_chunk_id,
+		          l.source_ref, l.source_revision, c.workspace_revision,
+		          c.representation_revision, c.content_hash, c.lineage_binding_checksum,
+		          c.lineage_producer_revision, l.membership_status, l.revision_status
+		 ORDER BY c.qdrant_id, l.packet_key, l.canonical_chunk_id
+	`, strings.Join(placeholders, ", "), revision)
+}
+
+func (s *retrievalServer) hydrateCanonicalChunkLineageAt(ctx context.Context, chunks []qdrantChunk, requestedRevision string) (int, error) {
 	qdrantIDs := make([]string, 0, len(chunks))
 	seen := make(map[string]struct{}, len(chunks))
 	for _, chunk := range chunks {
@@ -1550,29 +1596,12 @@ func (s *retrievalServer) hydrateCanonicalChunkLineage(ctx context.Context, chun
 		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args[i] = id
 	}
-	query := fmt.Sprintf(`
-		SELECT c.qdrant_id::text, c.id::text, COALESCE(c.chunk_id, ''),
-		       COALESCE(l.packet_key, ''), COALESCE(l.canonical_chunk_id, ''),
-		       COALESCE(l.source_ref, ''), COALESCE(l.source_revision, ''),
-		       COALESCE(c.workspace_revision, ''), COALESCE(c.representation_revision, ''),
-		       COALESCE(c.content_hash, ''), COALESCE(c.lineage_binding_checksum, ''),
-		       COALESCE(c.lineage_producer_revision, ''), COALESCE(l.membership_status, ''),
-		       COALESCE(l.revision_status, ''), COUNT(b.canonical_source_ref)::int
-		  FROM public.codebase_chunk_index c
-		  LEFT JOIN public.atlas_packet_chunk_lineage l
-		    ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
-		  LEFT JOIN public.atlas_workspace_source_bindings b
-		    ON b.repo_id = 'deeds-web-app'
-		   AND b.canonical_source_ref = l.source_ref
-		   AND b.workspace_revision = c.workspace_revision
-		   AND b.source_revision = l.source_revision
-		 WHERE c.qdrant_id IN (%s)
-		 GROUP BY c.qdrant_id, c.id, c.chunk_id, l.packet_key, l.canonical_chunk_id,
-		          l.source_ref, l.source_revision, c.workspace_revision,
-		          c.representation_revision, c.content_hash, c.lineage_binding_checksum,
-		          c.lineage_producer_revision, l.membership_status, l.revision_status
-		 ORDER BY c.qdrant_id, l.packet_key, l.canonical_chunk_id
-	`, strings.Join(placeholders, ", "))
+	revisionParam := ""
+	if requestedRevision != "" {
+		args = append(args, requestedRevision)
+		revisionParam = fmt.Sprintf("$%d", len(args))
+	}
+	query := canonicalChunkLineageSQL(placeholders, revisionParam)
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return 0, err

@@ -84,6 +84,10 @@ export function parseManifestV1(bytes, { expectedSha256, limit }) {
 		) {
 			throw new Error(`EG2_MANIFEST_ENTRY_INVALID line=${index + 1}`);
 		}
+		if (Object.hasOwn(item, 'boundSourceRef') &&
+			(!item.relativePath.startsWith('src/') || item.boundSourceRef !== `sveltekit-frontend/${item.relativePath}`)) {
+			throw new Error(`EG2_MANIFEST_BOUND_SOURCE_REF_INVALID line=${index + 1}`);
+		}
 		if (ids.has(item.id)) throw new Error(`EG2_MANIFEST_DUPLICATE_ID id=${item.id}`);
 		if (previousId && item.id <= previousId) throw new Error(`EG2_MANIFEST_NOT_STRICTLY_SORTED line=${index + 1}`);
 		ids.add(item.id);
@@ -280,13 +284,18 @@ export function assertEg2ParentBatchApplyV1({ parent, expectedParentSha256, task
 	return { parentSha256: String(expectedParentSha256).replace(/^sha256:/i, '').toLowerCase(), child, childIndex };
 }
 
+/** The source ref an entry's file is read, titled and granted under. `relativePath` stays the stored chunk path. */
+export function eg2EntrySourceRefV1(entry) {
+	return entry.boundSourceRef ?? entry.relativePath;
+}
+
 /** Existing task grants authorize exact source refs. Require full parent coverage before any child write. */
 export function assertEg2ParentGrantSourceCoverageV1({ grant, entries }) {
 	if (!grant || grant.status !== 'GRANTED' || !Array.isArray(grant.permittedSourceRefs) || !Array.isArray(entries) || entries.length < 1) {
 		throw new Error('EG2_PARENT_GRANT_SOURCE_SCOPE_INVALID');
 	}
 	const permitted = new Set(grant.permittedSourceRefs);
-	const required = new Set(entries.map((entry) => entry.relativePath));
+	const required = new Set(entries.map(eg2EntrySourceRefV1));
 	if ([...required].some((sourceRef) => !permitted.has(sourceRef))) throw new Error('EG2_PARENT_GRANT_DOES_NOT_COVER_PARENT_COHORT');
 	return { requiredSourceCount: required.size, permittedSourceCount: permitted.size };
 }
