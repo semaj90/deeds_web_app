@@ -3526,18 +3526,29 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 // 0.3-0.7 points and the operator accepted it. Challenger quality only.
 const eg2CPUQueryCompatReceiptSHA256Pinned = "51aa4e28b73d8cf316bf8e6d9c034ad7fbf146f13d077c5810a3bedfd269d8fb"
 
+// Identities the pinned receipt evaluated. A digest that is merely well formed
+// is not enough: the configured CPU worker artifact and RTX document revision
+// must equal these exact values, so a different but valid SHA256 is refused.
+const (
+	eg2CPUQueryEvaluatedWorkerManifestSHA256 = "a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5"
+	eg2CPUQueryEvaluatedDocumentRevision     = "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd"
+)
+
 // cpuQueryLaneQualified admits the CPU query worker against RTX documents only
-// when the configured receipt digest equals the pinned one, the worker artifact
-// pin is set, and the document model revision is a valid RTX revision.
+// when the configured receipt digest equals the pinned one and the configured
+// worker artifact and RTX document revision equal the identities that
+// receipt evaluated.
 func cpuQueryLaneQualified(cfg config) bool {
 	if !strings.EqualFold(cfg.DataEnvironment, "workstation") || cfg.EmbeddingRepresentation != "embeddinggemma2_768" {
 		return false
 	}
-	if cfg.EG2CPUQueryCompatReceiptSHA256 != eg2CPUQueryCompatReceiptSHA256Pinned || !validEG2InputDigest(cfg.EG2EmbedArtifactManifestSHA256) {
+	if cfg.EG2CPUQueryCompatReceiptSHA256 != eg2CPUQueryCompatReceiptSHA256Pinned {
 		return false
 	}
-	digest, ok := strings.CutPrefix(cfg.EG2CPUQueryDocumentModelRevision, "eg2-trt-epcontext@sha256:")
-	return ok && validEG2InputDigest(digest)
+	if cfg.EG2EmbedArtifactManifestSHA256 != eg2CPUQueryEvaluatedWorkerManifestSHA256 {
+		return false
+	}
+	return cfg.EG2CPUQueryDocumentModelRevision == eg2CPUQueryEvaluatedDocumentRevision
 }
 
 func validEG2ModelRevision(cfg config) bool {

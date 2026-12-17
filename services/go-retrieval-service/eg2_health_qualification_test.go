@@ -129,12 +129,12 @@ func TestEG2HealthRequiresPinnedRTXWorker(t *testing.T) {
 }
 
 func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *testing.T) {
-	manifest := strings.Repeat("c", 64)
+	manifest := eg2CPUQueryEvaluatedWorkerManifestSHA256
 	good := config{
 		DataEnvironment: "workstation", EmbeddingRepresentation: "embeddinggemma2_768",
 		EG2EmbedArtifactManifestSHA256:   manifest,
 		EG2CPUQueryCompatReceiptSHA256:   eg2CPUQueryCompatReceiptSHA256Pinned,
-		EG2CPUQueryDocumentModelRevision: "eg2-trt-epcontext@sha256:" + strings.Repeat("d", 64),
+		EG2CPUQueryDocumentModelRevision: eg2CPUQueryEvaluatedDocumentRevision,
 	}
 	if !cpuQueryLaneQualified(good) {
 		t.Fatal("fully pinned CPU query lane was refused")
@@ -147,6 +147,11 @@ func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *tes
 		"stored id as revision": func(c *config) { c.EG2CPUQueryDocumentModelRevision = eg2StoredRTXRepresentationID },
 		"RTX lane is not CPU":   func(c *config) { c.EmbeddingRepresentation = eg2TRTRepresentationID },
 		"not workstation":       func(c *config) { c.DataEnvironment = "production" },
+		"other valid CPU sha":   func(c *config) { c.EG2EmbedArtifactManifestSHA256 = strings.Repeat("c", 64) },
+		"other valid RTX sha":   func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + strings.Repeat("d", 64) },
+		"CPU sha as RTX":        func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + eg2CPUQueryEvaluatedWorkerManifestSHA256 },
+		"wrong revision prefix": func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-cpu@sha256:" + strings.Repeat("d", 64) },
+		"legal ai environment":  func(c *config) { c.DataEnvironment = "legal_ai" },
 	}
 	for name, mutate := range cases {
 		c := good
