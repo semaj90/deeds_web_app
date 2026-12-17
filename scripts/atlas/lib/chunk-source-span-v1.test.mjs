@@ -7,6 +7,7 @@ import {
   qualifyNormalizedLineEndingSpanV1,
   verifyChunkSourceSpanReadbackV1,
   verifyNormalizedLineEndingSpanReadbackV1,
+  classifySymbolChunkCoverageV1,
 } from './chunk-source-span-v1.mjs';
 
 const digest = (value) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
@@ -152,4 +153,65 @@ test('qualifies and verifies CRLF-to-LF normalized legacy chunks with raw byte o
     expectedSourceRevision: digest(source),
   });
   assert.equal(tampered.verified, false);
+});
+
+// Regression shape of packages/atlas-core/src/packet-reader.ts: a CRLF file, LF-stored
+// chunks [0,802) and [702,1502), and a symbol at LF [541,814).
+function packetReaderShape() {
+  let lf = '';
+  for (let i = 0; lf.length < 1600; i++) lf += `const line_${i} = ${i};\n`;
+  const raw = Buffer.from(lf.replaceAll('\n', '\r\n'), 'utf8');
+  return { lf, raw, chunks: [{ id: 'c0', content: lf.slice(0, 802) }, { id: 'c1', content: lf.slice(702, 1502) }] };
+}
+const symbolLf = { startByte: 541, endByte: 814, space: 'crlf_to_lf_v1' };
+
+test('coverage: symbol crossing a chunk boundary is verified multi-chunk, not single', () => {
+  const { raw, chunks } = packetReaderShape();
+  const result = classifySymbolChunkCoverageV1({ sourceBytes: raw, symbolSpan: symbolLf, chunks });
+  assert.equal(result.status, 'VERIFIED_MULTI_CHUNK');
+  assert.deepEqual(result.members.map((m) => [m.id, m.startByte, m.endByte]), [['c0', 0, 802], ['c1', 702, 1502]]);
+  assert.equal(result.evidenceAdmitted, false);
+});
+
+test('coverage: raw chunk span compared with an LF symbol span refuses', () => {
+  const { raw, chunks } = packetReaderShape();
+  const rawEnd = Buffer.from(chunks[0].content.replaceAll('\n', '\r\n')).length;
+  const result = classifySymbolChunkCoverageV1({
+    sourceBytes: raw, symbolSpan: symbolLf,
+    chunks: [{ ...chunks[0], startByte: 0, endByte: rawEnd, space: 'raw' }],
+  });
+  assert.equal(result.status, 'COORDINATE_SPACE_MISMATCH');
+});
+
+test('coverage: undeclared symbol space refuses', () => {
+  const { raw, chunks } = packetReaderShape();
+  const result = classifySymbolChunkCoverageV1({ sourceBytes: raw, symbolSpan: { startByte: 1, endByte: 2 }, chunks });
+  assert.equal(result.status, 'COORDINATE_SPACE_MISMATCH');
+});
+
+test('coverage: single-chunk containment', () => {
+  const { raw, chunks } = packetReaderShape();
+  const result = classifySymbolChunkCoverageV1({
+    sourceBytes: raw, symbolSpan: { startByte: 100, endByte: 300, space: 'crlf_to_lf_v1' }, chunks,
+  });
+  assert.equal(result.status, 'SINGLE_CHUNK');
+});
+
+test('coverage: a gap between verified chunks is partial', () => {
+  const { lf, raw } = packetReaderShape();
+  const result = classifySymbolChunkCoverageV1({
+    sourceBytes: raw, symbolSpan: symbolLf,
+    chunks: [{ id: 'a', content: lf.slice(0, 600) }, { id: 'b', content: lf.slice(700, 1502) }],
+  });
+  assert.equal(result.status, 'PARTIAL');
+  assert.equal(result.coveredBytes, 59 + 114);
+});
+
+test('coverage: chunk bytes absent from the source cannot contribute', () => {
+  const { raw } = packetReaderShape();
+  const result = classifySymbolChunkCoverageV1({
+    sourceBytes: raw, symbolSpan: symbolLf, chunks: [{ id: 'x', content: 'bytes from some other file' }],
+  });
+  assert.equal(result.status, 'CHUNK_BYTES_NOT_IN_SOURCE');
+  assert.equal(result.unverifiedChunks[0].reason, 'CHUNK_CONTENT_NOT_FOUND_IN_SOURCE');
 });

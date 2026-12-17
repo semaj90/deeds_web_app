@@ -347,6 +347,11 @@ const eg2Turbo8ProjectionBindingSchemaV1 = z.object({
 	mrlParentRepresentationId: z.literal(EG2_MRL512_PARENT_REPRESENTATION_ID_V1),
 	projectionInputOwner: z.literal(EG2_TURBO8_FP32_INPUT_OWNER_V1),
 	projectionInputPrecision: z.literal(EG2_TURBO8_FP32_INPUT_PRECISION_V1),
+	// Written by register-eg2-turbo8-qdrant-mappings-v1.mjs. Diagnostic only: not part of the identity checks.
+	datatype: z.literal('turbo8').optional(),
+	pointsCountObserved: z.number().int().nonnegative().optional(),
+	qualifiedRevisionPoints: z.number().int().nonnegative().optional(),
+	nullRevisionPoints: z.number().int().nonnegative().optional(),
 }).strict();
 const eg2Turbo8ProjectionRowsSchemaV1 = z.array(z.object({
 	collection_name: z.enum([EG2_TURBO8_768_COLLECTION_V1, EG2_TURBO8_MRL512_COLLECTION_V1]),

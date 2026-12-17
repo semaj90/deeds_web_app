@@ -699,3 +699,85 @@ warnings; it reported no diagnostics in the changed receipt files.
 - The read-only 64-item parity receipt reports 64/64 prepared-input digest matches, cosine min `0.999880`, mean `0.999937`, `wallMs=98593.8`, and `0.649` chunks/s. This is same-input Q8-vs-TRT-RTX vector parity for that cohort only; it does not qualify retrieval relevance, historical vector ancestry, or CPU-Q8 compatibility with the TRT-RTX collection. No instruction-dispatch receipt proves ORT used AVX-512/VNNI.
 - Fresh `:8100/health` remains `READY_DEGRADED`; EG2 is blocked by `EG2_QUERY_WORKER_ARTIFACT_PIN_MISSING` and still declares `embeddinggemma2-trt-rtx-code-retrieval-doc-v1`. Do not clear this by copying the CPU manifest pin into configuration. A separately versioned workstation CPU-Q8 query/document compatibility policy and held-out retrieval evaluation are required, or restore the matching qualified TRT-RTX lane through its authorized lifecycle.
 - This checkpoint changes no completion checkbox. No database, Qdrant, or Valkey writes; no GPU lease or model training.
+
+## HANDOFF 2026-12-16: governed end-to-end pipeline (P0-P5)
+
+Plan: `C:\Users\james\.claude\plans\can-you-review-eg2-resilient-hearth-of-a1c77ad6-0a7c-40b9-807b-d1abd45204de.md` (operator-approved). Resume at P0.2.
+
+Boundaries: read-only on PG and Qdrant. Separate authorization required for Qdrant payload backfill, starting `:18094`, restarting `:8100`/`:8090`, projection activation, any PG write or index change, opening the training gate.
+
+### Tasks
+- [x] P0.1 `classifySymbolChunkCoverageV1` + 6 tests in `scripts/atlas/lib/chunk-source-span-v1.{mjs,test.mjs}` (30/30 with the span-metadata and Arrow-admission suites, uncommitted). Regression test is synthetic with the `packet-reader.ts` shape; not yet run on the real file + stored chunks.
+- [ ] MEASURED, independent verification pending: P0.2 Re-ran the classifier over the 78 candidates; split in "P0 results" below. Receipt `.tmp/atlas/e2e-p0-2-2026-12-16T22-21-52-978Z.json` (sha256 `ff7be4fb...9c7c`).
+- [ ] MEASURED, independent verification pending: P0.3 Bounded sample of revision-stamped chunks not found in source. Receipt `.tmp/atlas/e2e-p0-3-2026-12-16T22-22-14-962Z.json` (sha256 `cf3eb28b...6f7c`).
+- [ ] MEASURED, independent verification pending: P0.4 Per-index size + scan-count storage receipt. `.tmp/atlas/e2e-p0-4-2026-12-16T22-22-14-962Z.json` (sha256 `655982a6...7d5`).
+- [ ] MEASURED, independent verification pending: P1.5-7 existing suites pass (vitest: 3 bitset specs 28/28, `multi-plane-execution.spec.ts` 14/14; `node --test arrow-artifact-admission-v1.test.mjs` 9/9; 6 pytest files 24/24, run from the repo root). Added 2 tests for the uncovered cases: PFB1 little-endian literal header bytes, radix u64 stability on duplicate keys (both pass). Gaps: `arrow_tile_stream.py` has no test; mmap reader is `feature_matrix_mlp_challenger_v1.py::load_arrow_feature_tensors_v1`, paired writer not identified.
+- [ ] P2.8-10 Label packet/RPC functions by role, one Arrow + MessagePack round trip, Nanoarrow evaluation (no install).
+- [ ] P3.11-13 24D precision challengers, Arrow mmap vs IPC vs Parquet, radix/KMeans/E-means on one frozen ordinal map.
+- [ ] MEASURED, independent verification pending: P4.14 cohort frozen at `.tmp/atlas/e2e-p4-14-2026-12-16T22-23-40-233Z.json` (+ `.rows.ndjson.gz`, rows sha256 `b7ad604b...0150`; gitignored, not durable). 131,697 rows, 18,126 source refs, one model revision; input digest recomputed from chunk content for 131,697/131,697. Exclusions: 3,302 workspace NULL, 188 truncated (FP32 NULL), 100 on `09f3bf51`.
+- [ ] MEASURED, independent verification pending: P4.15 `python/train_latent_autoencoder.py` has the `Path` import, `--cohort-manifest` in fetch and `--db-inspect`, and MRL 256/128/64 baselines in the receipt. `py -3.13 -m pytest tests/test_latent_training_input_lineage_v1.py -q` (cwd `python/`): 15 passed. `npm run ae:train` exit 78. `ae:train:db-inspect` on the frozen cohort: 131,697 lineage-shaped, 0 FP32 NULL, 0 stale, verdict `BLOCKED_TRAINING_AUTHORITY_NOT_PROVEN`. The training path past the gate has not been executed.
+- [ ] MEASURED, independent verification pending: **P4.16** tie-aware recall@10 vs exact FP32 on the frozen cohort (131,697 rows, all FP32 digests re-verified on load). 1,000 queries, one per source_ref, seed 20261216, every chunk of the query's own file excluded; Qdrant arms exclude the 3,590 non-cohort points by id. Read-only; Qdrant point counts identical before/after. Receipt `.tmp/atlas/e2e-p4-16-full-2026-12-16T22-38-44Z.json` (sha256 `e3a3ad03…ae9d`, script copy beside it; gitignored).
+  | arm | recall@10 | 95% CI | p50 / p95 ms |
+  |---|---|---|---|
+  | halfvec 768, exact | 0.9997 | .9993-1 | - |
+  | Turbo8 768, Qdrant default | 0.9786 | .974-.983 | 10.0 / 26.2 |
+  | Turbo8 768, Qdrant `exact` | 0.9925 | .9908-.9941 | 16.9 / 35.6 |
+  | Turbo8 768 top-200 (ef 256) -> FP32 rescore | 0.9964 | .9944-.9981 | 12.0 / 29.0 (candidates only) |
+  | MRL512 Turbo8, direct | 0.8901 | .8839-.8958 | 12.3 / 31.0 |
+  | MRL512 Turbo8 top-200 -> Turbo8 768 | 0.9877 | .9851-.9901 | + 5.2 / 26.8 second stage |
+  | MRL512 Turbo8 top-200 -> FP32 rescore | 0.9950 | .9929-.9969 | 12.3 / 31.0 (candidates only) |
+  | MRL512 exact, direct -> top-200 FP32 rescore | 0.8945 -> 1.0000 | - | - |
+  | MRL256 exact, direct -> top-200 FP32 rescore | 0.7778 -> 0.9991 | - | - |
+  | MRL128 exact, direct -> top-200 FP32 rescore | 0.5941 -> 0.9685 | - | - |
+
+  Limits: queries are stored document vectors (no text query or query prompt), no relevance labels, latency is serial loopback with a large id filter and excludes PG rescore time, Qdrant vectors reconciled to PG by id only. No projection activated or promoted.
+- [ ] MEASURED, independent verification pending: **P4.17** `NO_COMPATIBLE_CHECKPOINT`. All 5 `nested_semantic_autoencoder*.pt` files fail a strict load into the current 768->512->256->128 class (v1/v2 are 768->256->128, v3 is 768->384->256; the two v3 `full01` files are byte-identical). Nothing trained. Receipt `.tmp/atlas/e2e-p4-17-2026-12-16T22-40-30Z.json` (sha256 `3af1a0b0…8a20`).
+#### HANDOFF 2026-12-16 ~15:00 PT (before compaction): EG2 code backfill
+
+Operator: EG2 only (no EG1, no nomic); wants the missing EG2 chunks embedded and into Turbo8.
+
+- State in Turbo8 today: all 135,287 `semantic_768_eg2_trt_rtx_v1` PG ids == both turbo8 collections' point ids (0 missing, 0 extra). 149,618 chunks have no EG2 row (58,559 with `source_revision`).
+- [ ] MEASURED, independent verification pending: CPU preflight of the 44,621 un-embedded, revision-stamped code chunks: **9,340 READY** (file sha256 == source_revision, chunk text present; 8,551 of them have NULL `workspace_revision`), 34,852 `FILE_CHANGED_SINCE_REVISION` (re-chunk first), 356 `CHUNK_BYTES_NOT_IN_SOURCE`, 73 `FILE_MISSING`. Receipt + ready ids: `.tmp/atlas/eg2-code-backfill-preflight-2026-12-16T22-46-19Z.{json,ready.ndjson.gz}`.
+- [ ] IN PROGRESS: GPU dry run of the 9,340 (no writes, vectors discarded), background task `b6s2iatb9`. Parity gate already passed: 32 stored rows re-embedded at min cosine 1.0000000. Result lands as `.tmp/atlas/eg2-code-backfill-preflight-2026-12-16T22-46-19Z.dryrun-*.json`. Script copies: `.tmp/atlas/eg2-code-backfill-{preflight,dryrun}.script.py`.
+- Runtime left as: `:8090` DOWN (operator stopped it; restore with `pwsh -NoProfile -File scripts/gpu/free-gpu-vram.ps1 -Restore`), `:18094` UP (background task `bcpdoc50x`, batch 4 / 512 tokens), GPU lease generation 102 expires 16:49 PT (max lease 120 min; `admit-gpu` refuses while `:18094` listens; worker stops via `POST :18094/shutdown`). `:8100` not re-checked.
+- NOT authorized yet, ask first: PG insert into `codebase_chunk_eg2_embeddings` (owner `scripts/atlas/build-eg2-index-batch-v1.mts --apply`, has its own grant/admission gates; NULL workspace rows may be refused), Turbo8 upsert to both collections, re-chunking the 34,852, `:8100` restart.
+- Also open: `parent-atlas-symbol-source-span-proposal-20261216.json` says `symbolContainedByChunk: true` but is false (814 > 802); hardcoded DB password fallback in `scripts/atlas/{packetize-proto-rpc-tools,audit-proto-registry}.mjs` (operator told, untouched). Nothing committed.
+
+- [ ] **NEXT: P2.8-10.** P2.8 partial: the two proto packet scripts do assembly + PG + Qdrant + Redis in one `main()`, gated only by `--apply`; their Qdrant step is now disabled (EG1 collection `codebase_chunks_768`, EG1/nomic embedders removed 2026-12-16, operator: EG2 only, no nomic). Still to check in `msgpack-envelope-materialize.mjs`: join on `source_ref` may emit one envelope per chunk, and `|| null` turns SOM row/col 0 into null.
+- [ ] P5.18-19 ParadeDB BM25 vs native FTS vs Qdrant `bm25_code` on known-item queries; offline SearchRuntime RRF.
+- [ ] P5.20 Go Retrieval restoration checklist, dry-run payload crosswalk, first missing ContextManifest/ACE hop.
+- [ ] Acceptance report per subsystem; re-check before-counts below.
+
+### Correction to the PASS 7B-1 entry (line 467)
+- `Packet [541,814) in [0,827)` compared an LF-space symbol span with a raw-CRLF chunk span. In LF space chunk `:0` is `[0,802)` and chunk `:1` is `[702,1502)`: the symbol is multi-chunk covered, not single-chunk contained.
+- `69/78` is unverified until P0.2 re-runs it. The original entry is left unedited.
+
+### P0 results 2026-12-16 (read-only; supersedes `69/78`)
+- 78 candidates = sample rows with `localReadback.fullContainingChunkCount === 1` in `.tmp/review/symbol-packet-chunk-join-2026-12-13T08-49-25-805Z.json`.
+- Symbol coordinate space is mixed within `atlas_symbol_versions` (one producer, `atlas-ast-symbol-version-materializer-v1`). Proven per row by exact AST-node match: 54 raw-only, 3 LF-only, 7 identical spaces, **14 match no node in either space**. Consumers must not assume one space.
+- Coverage against all stored chunks at the row's `source_revision`, compared in `crlf_to_lf_v1`: **56 `SINGLE_CHUNK`, 5 `VERIFIED_MULTI_CHUNK`, 2 `PARTIAL`, 1 `CHUNK_BYTES_NOT_IN_SOURCE`, 14 `SYMBOL_SPACE_UNPROVEN`**. Covered: 61/78.
+- Stored chunk content is mixed too (CRLF and LF); it must be normalized before an LF-space match. The first run skipped this and is superseded (`e2e-p0-2-2026-12-16T22-21-25-694Z.json`, do not cite).
+- P0.3: 400 random `(source_ref, source_revision)` pairs, 346 still digest-match the worktree (54 changed). Of 2,674 chunks on those: 2,423 unique in raw, 25 unique after LF normalization, 56 present but ambiguous, **170 (6.4%) not found, concentrated in 7 files**. Cause not investigated.
+- P0.4: 148 indexes on the four large tables; 131 non-unique indexes show 0 scans (3,135 MB). `stats_reset` is null and the postmaster started 2026-12-16T16:15Z, so the counter window is unknown; the canonical 768 HNSW is among the zero-scan ones. **Not evidence for dropping any index.**
+
+### Measured 2026-12-16 (read-only)
+- EG2 TRT rows 135,287; FP32 135,099; chunks without TRT EG2 149,618 of 284,905. The 188 FP32 NULLs are the 188 `input_truncated` rows.
+- Cohort candidate 131,697: FP32, not truncated, workspace `sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc`, 0 content-hash drift. 3,325 rows have no source/workspace revision; 100 are on `09f3bf51...`.
+- Chunks `fullrepo:packages/atlas-core/src/packet-reader.ts:3` and `:4` carry the file's current `source_revision` (`sha256:d4083d3c5b3f...`) but were not found in its LF-normalized bytes.
+- `atlas_codebase_eg2_mrl_v1` (only full EG2 collection with `bm25_code`, which is TF-IDF without k1/b) has 0 points on the `e24bb` workspace stamp. Both `*_turbo8` 768/512 collections have 131,862.
+- Turbo8 payloads have no `workspace_id` or `projection_revision`, which the Go EG2 path filters on. `:18094` was not ready.
+- DB 18 GB; heap/index/TOAST MB: `codebase_chunk_index` 713/1831/1656, `codebase_chunk_eg2_embeddings` 310/871/534, `atlas_packets` 354/663/505.
+
+### Before-counts for the no-mutation check
+- `codebase_chunk_index` 284,905; `codebase_chunk_eg2_embeddings` 136,287 (all representations); non-null `embedding_fp32` 135,099.
+- Qdrant points: `codebase_chunks_eg2_768_turbo8` 135,287; `codebase_chunks_eg2_mrl512_turbo8` 135,287; `atlas_codebase_eg2_mrl_v1` 135,287.
+
+## EG2 convergence pass (2026-12-16 ~18:00 PT) — code fixes before reseal
+
+This entry is written before the reseal because tasks.md is inside the admitted snapshot. Run results after the seal are in `.tmp/atlas/eg2-apply-r2/HANDOFF.md` until the PG writes finish.
+
+- [x] P1.2 (part) indexer overwrite guard: `index-full-repo-for-search.mjs` refuses a file (`EG2_VECTOR_CONTENT_CONFLICT`, before any Qdrant/PG write) when a path+ordinal row owns an EG2 vector and its text would change; the upsert has the same predicate as a `WHERE`. Evidence: node tests 66/66; rolled-back PG rehearsal on a real EG2-owned row updated 0 rows.
+- [ ] P1.2 replacement identity for changed chunks (needed before the ~36k-chunk rechunk can write) and bounded rechunk canary.
+- [x] P1.3 Turbo8 producer/consumer schema: binding built by exported `buildEg2Turbo8BindingV1`; consumer spec feeds that output through `resolveEg2Turbo8ProjectionBindingV1` (19/19, incl. missing representation revision, non-FP32 input, mismatched projection generation).
+- [ ] P1.4 Turbo8 activation: still blocked by collection contents (135,287 points per collection lack FP32 input provenance / projection / representation revision); needs a new generation re-projected from PG `embedding_fp32`.
+- [ ] P0.9 100-row canary: needs a new admission pin and an operator-issued `EG2_CANONICAL_EMBEDDING_WRITE` grant (0 active grants at 17:55 PT).

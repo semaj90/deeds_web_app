@@ -48,7 +48,7 @@ import {
 	persistEg2BatchExecutionReceiptV1,
 } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-execution-receipt-v1.ts';
 import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
-import { createEg2BlockedApplyReceiptV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
+import { createEg2BlockedApplyReceiptV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, readContainedSourceBytesV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
 import { encodeRetrievalDocument, EMBEDDINGGEMMA2_BASE_MODEL_ID, EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } from '../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.ts';
@@ -763,7 +763,7 @@ function readBoundSourceFile(relativePath: string, sourceId: string, cache: Map<
 	}
 	let file = cache.get(absolutePath);
 	if (file === undefined) {
-		const raw = readFileSync(absolutePath);
+		const raw: Buffer = readContainedSourceBytesV1(repoRoot, relativePath);
 		file = {
 			bytes: raw,
 			sourceRevision: `sha256:${createHash('sha256').update(raw).digest('hex')}`,
@@ -781,6 +781,7 @@ async function fetchRows(batch: any[], lock = false): Promise<Map<string, any>> 
 		        c.file_content_hash, c.content_hash_scope, c.content_hash_algorithm,
 		        c.content_hash_length, c.content_hash_version, c.line_start, c.line_end,
 		        c.workspace_revision, c.source_revision,
+		        c.metadata->'source_span' AS stored_source_span,
 		        (b.canonical_source_ref IS NOT NULL) AS binding_present,
 		        b.canonical_source_ref AS binding_source_ref,
 		        b.repo_id AS binding_repo_id,
@@ -835,6 +836,7 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 					sourceRef: row.source_ref == null ? null : String(row.source_ref),
 					bindingSourceRef: row.binding_source_ref == null ? null : String(row.binding_source_ref),
 					content: String(row.content),
+					storedSourceSpan: row.stored_source_span ?? null,
 					chunkId: row.chunk_id == null ? null : String(row.chunk_id),
 					contentHash: row.content_hash == null ? null : String(row.content_hash),
 					contentHashScope: row.content_hash_scope,

@@ -48,7 +48,7 @@ import { DEFAULT_SCAN_ROOTS, parseRoots, shouldSkipIndexPath } from './lib/repo-
 import { filterGitIgnoredFiles } from './lib/git-ignore-file-filter-v1.mjs';
 import { buildTopologyEnvelope, deriveDomainClass, deriveFeatureId, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 import { qualifyChunkSourceSpanV1 } from './lib/chunk-source-span-v1.mjs';
-import { classifyIndexedChunkReuseV1 } from './lib/indexed-chunk-reuse-v1.mjs';
+import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1 } from './lib/indexed-chunk-reuse-v1.mjs';
 import { resolveExactIndexFileTargetV1 } from './lib/exact-index-file-target-v1.mjs';
 import {
   exceedsIndexFileSizeLimit,
@@ -503,7 +503,7 @@ async function upsertQdrant(pointId, vector, payload) {
 
 // ── Postgres upsert ───────────────────────────────────────────────────────────
 async function upsertPostgresMetadata(pool, chunk) {
-  await pool.query(
+  const result = await pool.query(
     `INSERT INTO codebase_chunk_index
        (qdrant_id, chunk_id, relative_path, source_ref,
         content,
@@ -511,12 +511,12 @@ async function upsertPostgresMetadata(pool, chunk) {
         language, extension, embedding_model, embedding_dimension, content_hash,
         file_content_hash, content_hash_scope, content_hash_algorithm,
         content_hash_length, content_hash_version,
-        line_start, line_end, source_revision, indexed_at, updated_at)
+        line_start, line_end, source_revision, workspace_revision, indexed_at, updated_at)
      VALUES ($1, $2, $3, $3, $4,
              $5, $6::jsonb, $7::jsonb,
              $8, $9, $10, $11, $12,
              $13, $14, $15, $16, $17,
-             $18, $19, $20, NOW(), NOW())
+             $18, $19, $20, $21, NOW(), NOW())
      ON CONFLICT (qdrant_id) DO UPDATE SET
        content           = EXCLUDED.content,
        source_ref       = EXCLUDED.source_ref,
@@ -526,7 +526,10 @@ async function upsertPostgresMetadata(pool, chunk) {
        content_hash_algorithm = EXCLUDED.content_hash_algorithm,
        content_hash_length = EXCLUDED.content_hash_length,
        content_hash_version = EXCLUDED.content_hash_version,
+       line_start        = EXCLUDED.line_start,
+       line_end          = EXCLUDED.line_end,
        source_revision   = EXCLUDED.source_revision,
+       workspace_revision = EXCLUDED.workspace_revision,
        domain            = EXCLUDED.domain,
        tags              = EXCLUDED.tags,
        metadata          = EXCLUDED.metadata || CASE
@@ -535,7 +538,11 @@ async function upsertPostgresMetadata(pool, chunk) {
          THEN jsonb_build_object('packet_key', codebase_chunk_index.metadata->'packet_key')
          ELSE '{}'::jsonb
        END,
-       updated_at        = NOW()`,
+       updated_at        = NOW()
+     WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
+        OR NOT EXISTS (
+          SELECT 1 FROM codebase_chunk_eg2_embeddings e
+           WHERE e.source_id = codebase_chunk_index.id)`,
     [
       chunk.qdrant_id,
       chunk.chunk_id,
@@ -564,8 +571,25 @@ async function upsertPostgresMetadata(pool, chunk) {
       chunk.line_start ?? null,
       chunk.line_end ?? null,
       chunk.source_revision ?? null,
+      chunk.workspace_revision ?? null,
     ]
   );
+  if (result.rowCount !== 1) {
+    throw new Error(`EG2_VECTOR_CONTENT_CONFLICT:${chunk.chunk_id}`);
+  }
+}
+
+// Stored rows that own an EG2 vector but whose text no longer matches this file's chunks.
+async function eg2ContentConflicts(pool, chunks) {
+  if (chunks.length === 0) return [];
+  const res = await pool.query(
+    `SELECT c.qdrant_id, c.content,
+            EXISTS (SELECT 1 FROM codebase_chunk_eg2_embeddings e WHERE e.source_id = c.id) AS has_eg2_vector
+       FROM codebase_chunk_index c
+      WHERE c.qdrant_id = ANY($1)`,
+    [chunks.map((chunk) => chunk.qdrant_id)]
+  );
+  return findEg2ContentConflictIdsV1(chunks, res.rows);
 }
 
 // ── Skip check — exact content and file identity readback ──────────────────────
@@ -575,26 +599,39 @@ async function alreadyIndexed(pool, chunks) {
     `SELECT qdrant_id, content_hash, file_content_hash, source_revision, workspace_revision, metadata
        FROM codebase_chunk_index
       WHERE qdrant_id = ANY($1)`,
-    [chunks.map(chunk => chunk.qdrant_id)]
+    [chunks.map((chunk) => chunk.qdrant_id)]
   );
-  return new Map(classifyIndexedChunkReuseV1(chunks, res.rows).map((entry) => [entry.qdrant_id, entry]));
+  return new Map(
+    classifyIndexedChunkReuseV1(chunks, res.rows).map((entry) => [entry.qdrant_id, entry])
+  );
 }
 
 // ── Process one file ──────────────────────────────────────────────────────────
-async function processFile(absPath, pool, stats, sourceRefOverride = null) {
-  const relPath = normalizeRepoPath(sourceRefOverride ?? path.relative(REPO_ROOT, absPath));
-  const ext     = path.extname(absPath).toLowerCase();
-  const lang    = detectLanguage(ext);
+async function processFile(
+  absPath,
+  pool,
+  stats,
+  sourceRefOverride = null,
+  sourceBindingOverride = null
+) {
+  const relPath = normalizeRepoPath(
+    sourceBindingOverride?.sourceRef ?? sourceRefOverride ?? path.relative(REPO_ROOT, absPath)
+  );
+  const ext = path.extname(absPath).toLowerCase();
+  const lang = detectLanguage(ext);
 
   let fileSize = 0;
   try {
     fileSize = fs.statSync(absPath).size;
-  } catch { return; }
+  } catch {
+    return;
+  }
 
   if (exceedsIndexFileSizeLimit(fileSize, MAX_INDEX_FILE_BYTES)) {
     stats.skippedLargeFiles++;
     stats.skippedLargeFileBytes += fileSize;
-    if (VERBOSE) console.log(`  [skip-large-file] ${relPath} (${fileSize} bytes > ${MAX_INDEX_FILE_BYTES})`);
+    if (VERBOSE)
+      console.log(`  [skip-large-file] ${relPath} (${fileSize} bytes > ${MAX_INDEX_FILE_BYTES})`);
     return;
   }
 
@@ -610,10 +647,23 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
   // Skip tiny files (less than 40 chars)
   if (text.trim().length < 40) return;
 
-  const fileHash = sha256(text);
+  const fileHash = crypto.createHash('sha256').update(sourceBytes).digest('hex');
   // ATLAS-SOURCE-REVISION-01: canonical source_revision = sha256 of the exact bytes read here (not the decoded text).
   const sourceRevision = `sha256:${crypto.createHash('sha256').update(sourceBytes).digest('hex')}`;
-  const isLarge  = fileSize > LARGE_FILE_BYTES;
+  if (sourceBindingOverride) {
+    const admittedSourceRevision = sourceBindingOverride.sourceRevision;
+    const admittedWorkspaceRevision = sourceBindingOverride.workspaceRevision;
+    if (!admittedSourceRevision || !admittedWorkspaceRevision) {
+      throw new Error(`SOURCE_PLAN_REVISION_MISSING:${relPath}`);
+    }
+    if (admittedSourceRevision !== sourceRevision) {
+      throw new Error(
+        `SOURCE_PLAN_SOURCE_REVISION_MISMATCH:${relPath}:planned=${admittedSourceRevision}:actual=${sourceRevision}`
+      );
+    }
+  }
+  const admittedWorkspaceRevision = sourceBindingOverride?.workspaceRevision ?? null;
+  const isLarge = fileSize > LARGE_FILE_BYTES;
   const maxChunks = isGeneratedFile(relPath) ? 10 : MAX_CHUNKS_PER_FILE;
 
   // Prefer exact AST declaration spans when a reviewed artifact supplied them.
@@ -623,10 +673,16 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
   if (rawChunks.length === 0 && isLarge) {
     if (ext === '.json') {
       rawChunks = chunkLargeJson(text, relPath, maxChunks);
-      if (VERBOSE) console.log(`  [large-json] ${relPath} (${(fileSize/1024).toFixed(0)}KB) → ${rawChunks.length} semantic chunks`);
+      if (VERBOSE)
+        console.log(
+          `  [large-json] ${relPath} (${(fileSize / 1024).toFixed(0)}KB) → ${rawChunks.length} semantic chunks`
+        );
     } else {
       rawChunks = chunkLargeText(text, ext, maxChunks);
-      if (VERBOSE) console.log(`  [large-text] ${relPath} (${(fileSize/1024).toFixed(0)}KB) → ${rawChunks.length} para chunks`);
+      if (VERBOSE)
+        console.log(
+          `  [large-text] ${relPath} (${(fileSize / 1024).toFixed(0)}KB) → ${rawChunks.length} para chunks`
+        );
     }
   } else if (rawChunks.length === 0) {
     rawChunks = chunkText(text, CHUNK_SIZE, CHUNK_OVERLAP).slice(0, maxChunks);
@@ -643,15 +699,16 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
         : {}),
     });
     const contentHash = sha256(`${relPath}:${idx}:${c.text}`);
-    const qdrantId    = hashToUuid(sha256(`fullrepo:${relPath}:${idx}`));
+    const qdrantId = hashToUuid(sha256(`fullrepo:${relPath}:${idx}`));
     const titleId = path.basename(relPath).replace(/\.[^.]+$/, '') || 'file';
-    const featureId = deriveFeatureId({
-      source_ref: relPath,
-      file_path: relPath,
-      relative_path: relPath,
-      feature_label: titleId,
-      title_id: titleId,
-    }) || `fullrepo.${lang}`;
+    const featureId =
+      deriveFeatureId({
+        source_ref: relPath,
+        file_path: relPath,
+        relative_path: relPath,
+        feature_label: titleId,
+        title_id: titleId,
+      }) || `fullrepo.${lang}`;
     const domainClass = deriveDomainClass({
       source_ref: relPath,
       file_path: relPath,
@@ -668,31 +725,33 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
       community_id: null,
     });
     // Approximate line numbers from char offsets
-      const lineStart = Number.isSafeInteger(c.start) ? text.slice(0, c.start).split('\n').length : null;
-      const lineEnd   = Number.isSafeInteger(c.end) ? text.slice(0, c.end).split('\n').length : null;
+    const lineStart = Number.isSafeInteger(c.start)
+      ? text.slice(0, c.start).split('\n').length
+      : null;
+    const lineEnd = Number.isSafeInteger(c.end) ? text.slice(0, c.end).split('\n').length : null;
     return {
-      qdrant_id:     qdrantId,
-      chunk_id:      `fullrepo:${relPath}:${idx}`,
+      qdrant_id: qdrantId,
+      chunk_id: `fullrepo:${relPath}:${idx}`,
       relative_path: relPath,
-      content:       c.text,
-      content_hash:  contentHash,
-      feature_id:    featureId,
-      domain_class:  domainClass,
-      language:      lang,
-      extension:     ext,
-      line_start:    lineStart,
-      line_end:      lineEnd,
-      file_hash:     fileHash,
-      key_path:      c.key_path ?? null,
-      chunk_kind:    c.chunk_kind ?? (isLarge ? 'large-text' : 'text'),
-      chunk_source:   c.chunk_source ?? 'TEXT_FALLBACK',
-      ast_status:     c.ast_status ?? (astChunks.length > 0 ? 'PARSED' : 'UNAVAILABLE'),
-      node_kind:      c.node_kind ?? null,
-      symbol_name:    c.symbol_name ?? null,
-      tree_node_id:   c.tree_node_id ?? null,
+      content: c.text,
+      content_hash: contentHash,
+      feature_id: featureId,
+      domain_class: domainClass,
+      language: lang,
+      extension: ext,
+      line_start: lineStart,
+      line_end: lineEnd,
+      file_hash: fileHash,
+      key_path: c.key_path ?? null,
+      chunk_kind: c.chunk_kind ?? (isLarge ? 'large-text' : 'text'),
+      chunk_source: c.chunk_source ?? 'TEXT_FALLBACK',
+      ast_status: c.ast_status ?? (astChunks.length > 0 ? 'PARSED' : 'UNAVAILABLE'),
+      node_kind: c.node_kind ?? null,
+      symbol_name: c.symbol_name ?? null,
+      tree_node_id: c.tree_node_id ?? null,
       symbol_version_id: c.symbol_version_id ?? null,
       source_revision: assertClaimedRevision(c.source_revision, sourceRevision, relPath),
-      workspace_revision: c.workspace_revision ?? null,
+      workspace_revision: admittedWorkspaceRevision ?? c.workspace_revision ?? null,
       signature: c.signature ?? null,
       direct_members: c.direct_members ?? null,
       ast_content_hash: c.ast_content_hash ?? null,
@@ -723,7 +782,7 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
         tree_node_id: c.tree_node_id ?? null,
         symbol_version_id: c.symbol_version_id ?? null,
         source_revision: assertClaimedRevision(c.source_revision, sourceRevision, relPath),
-        workspace_revision: c.workspace_revision ?? null,
+        workspace_revision: admittedWorkspaceRevision ?? c.workspace_revision ?? null,
         signature: c.signature ?? null,
         direct_members: c.direct_members ?? null,
         ast_content_hash: c.ast_content_hash ?? null,
@@ -748,18 +807,33 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
 
   // Reuse only rows whose current content, file digest, and available span match.
   const indexedReuse = await alreadyIndexed(pool, chunks);
-  const toIndex = chunks.filter(c => !indexedReuse.get(c.qdrant_id)?.reusable);
+  const toIndex = chunks.filter((c) => !indexedReuse.get(c.qdrant_id)?.reusable);
   for (const chunk of toIndex) {
     const status = indexedReuse.get(chunk.qdrant_id)?.status ?? 'STORED_ROW_MISSING';
     stats.reuseReasons[status] = (stats.reuseReasons[status] ?? 0) + 1;
   }
 
   if (VERBOSE && astChunks.length > 0) {
-    console.log(`  [ast] ${relPath} -> ${astChunks.length} declaration chunks (alias-resolved manifest)`);
+    console.log(
+      `  [ast] ${relPath} -> ${astChunks.length} declaration chunks (alias-resolved manifest)`
+    );
   }
 
   if (toIndex.length === 0) {
     stats.skipped++;
+    return;
+  }
+
+  // Checked before any Qdrant or PostgreSQL write, and for the whole file, so a file is
+  // never left half re-chunked.
+  const eg2Conflicts = await eg2ContentConflicts(pool, toIndex);
+  if (eg2Conflicts.length > 0) {
+    stats.reuseReasons.EG2_VECTOR_CONTENT_CONFLICT =
+      (stats.reuseReasons.EG2_VECTOR_CONTENT_CONFLICT ?? 0) + eg2Conflicts.length;
+    stats.skipped++;
+    console.warn(
+      `  [refused] ${relPath}: EG2_VECTOR_CONTENT_CONFLICT on ${eg2Conflicts.length} chunk(s); no rows written`
+    );
     return;
   }
 
@@ -774,7 +848,8 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
     for (const chunk of toIndex) {
       stats.domainCounts[chunk.domain_class] = (stats.domainCounts[chunk.domain_class] ?? 0) + 1;
       stats.centroidAcc[chunk.domain_class] = stats.centroidAcc[chunk.domain_class] ?? [];
-      if (!stats.featureCentroidAcc[chunk.feature_id]) stats.featureCentroidAcc[chunk.feature_id] = [];
+      if (!stats.featureCentroidAcc[chunk.feature_id])
+        stats.featureCentroidAcc[chunk.feature_id] = [];
       stats.featureCentroidAcc[chunk.feature_id].push(1); // placeholder — dry-run has no vectors
     }
     return;
@@ -782,13 +857,15 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
 
   // Embed in micro-batches
   let succeededChunks = 0;
-  for (let i = 0; i < toIndex.length;) {
+  for (let i = 0; i < toIndex.length; ) {
     const admission = nextEmbeddingBatch(toIndex, i);
     const batch = admission.batch;
     if (batch.length === 0) break;
     i += batch.length;
     if (VERBOSE) {
-      console.log(`  [embed-batch] docs=${batch.length} estimated_tokens=${admission.tokenCount} bytes=${admission.byteCount}`);
+      console.log(
+        `  [embed-batch] docs=${batch.length} estimated_tokens=${admission.tokenCount} bytes=${admission.byteCount}`
+      );
     }
     let embeddings;
     try {
@@ -799,75 +876,80 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
       continue;
     }
 
-    await Promise.all(batch.map(async (chunk, batchIndex) => {
-      try {
-        const embedding = embeddings[batchIndex];
-        if (!embedding || embedding.length !== 768) {
+    await Promise.all(
+      batch.map(async (chunk, batchIndex) => {
+        try {
+          const embedding = embeddings[batchIndex];
+          if (!embedding || embedding.length !== 768) {
+            stats.errors++;
+            return;
+          }
+          const centroidKeys = deriveCentroidKeys({
+            domain_class: chunk.domain_class,
+            feature_id: chunk.feature_id,
+            source_ref: chunk.relative_path,
+          });
+          const payload = {
+            path: chunk.relative_path,
+            file_path: chunk.relative_path,
+            source_ref: chunk.relative_path,
+            packet_key: null,
+            qdrant_id: chunk.qdrant_id,
+            feature_id: chunk.feature_id,
+            domain_class: chunk.domain_class,
+            topology: chunk.topology,
+            language: chunk.language,
+            kind: chunk.chunk_kind,
+            chunk_id: chunk.chunk_id,
+            key_path: chunk.key_path,
+            content: chunk.content.slice(0, 500),
+            qdrant_tags: chunk.qdrant_tags,
+            representation_id: 'semantic_768',
+            representation_name: 'semantic_768',
+            representation_revision: 'semantic_768@v1',
+            embedding_dimension: 768,
+            model_revision: EMBED_MODEL,
+            content_hash: chunk.content_hash,
+            chunk_source: chunk.chunk_source,
+            ast_status: chunk.ast_status,
+            node_kind: chunk.node_kind,
+            symbol_name: chunk.symbol_name,
+            tree_node_id: chunk.tree_node_id,
+            symbol_version_id: chunk.symbol_version_id,
+            signature: chunk.signature,
+            direct_members: chunk.direct_members,
+            ast_content_hash: chunk.ast_content_hash,
+            ...(chunk.source_revision ? { source_revision: chunk.source_revision } : {}),
+            ...(chunk.workspace_revision ? { workspace_revision: chunk.workspace_revision } : {}),
+            repo: 'deeds-web-app',
+            // centroid routing hints — used by HyperRAG/RRF to find related clusters
+            routing_hints: {
+              domain_centroid_key: centroidKeys.domain_centroid_key,
+              feature_centroid_key: centroidKeys.feature_centroid_key,
+            },
+          };
+          await upsertQdrant(chunk.qdrant_id, embedding, payload);
+          // This broad filesystem indexer cannot establish admitted workspace/source
+          // lineage. Keep its vector in Qdrant as a projection; do not promote it into
+          // PostgreSQL's canonical semantic_768 column.
+          await upsertPostgresMetadata(pool, chunk);
+          stats.chunks++;
+          succeededChunks++;
+          // Accumulate for Redis centroid warming (post-run)
+          stats.centroidAcc[chunk.domain_class] = stats.centroidAcc[chunk.domain_class] ?? [];
+          stats.centroidAcc[chunk.domain_class].push(embedding);
+          stats.featureCentroidAcc[chunk.feature_id] =
+            stats.featureCentroidAcc[chunk.feature_id] ?? [];
+          stats.featureCentroidAcc[chunk.feature_id].push(embedding);
+          stats.domainCounts[chunk.domain_class] =
+            (stats.domainCounts[chunk.domain_class] ?? 0) + 1;
+        } catch (err) {
+          if (VERBOSE)
+            console.error(`  ERROR ${chunk.relative_path}:${chunk.chunk_id}: ${err.message}`);
           stats.errors++;
-          return;
         }
-        const centroidKeys = deriveCentroidKeys({
-          domain_class: chunk.domain_class,
-          feature_id:   chunk.feature_id,
-          source_ref:   chunk.relative_path,
-        });
-        const payload = {
-          path:         chunk.relative_path,
-          file_path:    chunk.relative_path,
-          source_ref:   chunk.relative_path,
-          packet_key:   null,
-          qdrant_id:    chunk.qdrant_id,
-          feature_id:   chunk.feature_id,
-          domain_class: chunk.domain_class,
-          topology:     chunk.topology,
-          language:     chunk.language,
-          kind:         chunk.chunk_kind,
-          chunk_id:     chunk.chunk_id,
-          key_path:     chunk.key_path,
-          content:      chunk.content.slice(0, 500),
-          qdrant_tags:  chunk.qdrant_tags,
-          representation_id: 'semantic_768',
-          representation_name: 'semantic_768',
-          representation_revision: 'semantic_768@v1',
-          embedding_dimension: 768,
-          model_revision: EMBED_MODEL,
-          content_hash: chunk.content_hash,
-          chunk_source: chunk.chunk_source,
-          ast_status: chunk.ast_status,
-          node_kind: chunk.node_kind,
-          symbol_name: chunk.symbol_name,
-          tree_node_id: chunk.tree_node_id,
-          symbol_version_id: chunk.symbol_version_id,
-          signature: chunk.signature,
-          direct_members: chunk.direct_members,
-          ast_content_hash: chunk.ast_content_hash,
-          ...(chunk.source_revision ? { source_revision: chunk.source_revision } : {}),
-          ...(chunk.workspace_revision ? { workspace_revision: chunk.workspace_revision } : {}),
-          repo:         'deeds-web-app',
-          // centroid routing hints — used by HyperRAG/RRF to find related clusters
-          routing_hints: {
-            domain_centroid_key:  centroidKeys.domain_centroid_key,
-            feature_centroid_key: centroidKeys.feature_centroid_key,
-          },
-        };
-        await upsertQdrant(chunk.qdrant_id, embedding, payload);
-        // This broad filesystem indexer cannot establish admitted workspace/source
-        // lineage. Keep its vector in Qdrant as a projection; do not promote it into
-        // PostgreSQL's canonical semantic_768 column.
-        await upsertPostgresMetadata(pool, chunk);
-        stats.chunks++;
-        succeededChunks++;
-        // Accumulate for Redis centroid warming (post-run)
-        stats.centroidAcc[chunk.domain_class] = stats.centroidAcc[chunk.domain_class] ?? [];
-        stats.centroidAcc[chunk.domain_class].push(embedding);
-        stats.featureCentroidAcc[chunk.feature_id] = stats.featureCentroidAcc[chunk.feature_id] ?? [];
-        stats.featureCentroidAcc[chunk.feature_id].push(embedding);
-        stats.domainCounts[chunk.domain_class] = (stats.domainCounts[chunk.domain_class] ?? 0) + 1;
-      } catch (err) {
-        if (VERBOSE) console.error(`  ERROR ${chunk.relative_path}:${chunk.chunk_id}: ${err.message}`);
-        stats.errors++;
-      }
-    }));
+      })
+    );
   }
   stats.files++;
   // Report actual successes, not attempted count -- confirmed live 2026-08-26
@@ -878,7 +960,9 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
   if (succeededChunks === toIndex.length) {
     if (VERBOSE) console.log(`  ✓ ${relPath} (${succeededChunks} new chunks)`);
   } else if (succeededChunks > 0) {
-    console.log(`  ⚠ ${relPath} (${succeededChunks}/${toIndex.length} chunks -- ${toIndex.length - succeededChunks} failed, see ERROR lines above)`);
+    console.log(
+      `  ⚠ ${relPath} (${succeededChunks}/${toIndex.length} chunks -- ${toIndex.length - succeededChunks} failed, see ERROR lines above)`
+    );
   } else {
     stats.filesFullyFailed = (stats.filesFullyFailed ?? 0) + 1;
     console.log(`  ✗ ${relPath} (0/${toIndex.length} chunks succeeded)`);
@@ -887,7 +971,10 @@ async function processFile(absPath, pool, stats, sourceRefOverride = null) {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 async function main() {
-  if (argv.some((argument) => argument === '--file' || argument.startsWith('--file=')) && !FILE_ARG) {
+  if (
+    argv.some((argument) => argument === '--file' || argument.startsWith('--file=')) &&
+    !FILE_ARG
+  ) {
     throw new Error('INDEX_FILE_TARGET_REQUIRED');
   }
   if (APPLY && process.env.ATLAS_AUTHORIZE_SEMANTIC_768_BACKFILL !== '1') {
@@ -905,7 +992,9 @@ async function main() {
   if (AST_MANIFEST_PATH) {
     try {
       AST_MANIFEST = loadAstManifest(AST_MANIFEST_PATH);
-      console.log(`AST manifest: ${AST_MANIFEST_PATH} (${AST_MANIFEST.size} source files with valid spans)`);
+      console.log(
+        `AST manifest: ${AST_MANIFEST_PATH} (${AST_MANIFEST.size} source files with valid spans)`
+      );
     } catch (err) {
       console.error(`[FAIL] Unable to load AST manifest: ${err.message}`);
       process.exitCode = 1;
@@ -917,9 +1006,13 @@ async function main() {
 
   console.log('╔══════════════════════════════════════════════════════════════╗');
   console.log('║  Full-Repo Indexer (chunks → Postgres + Qdrant)             ║');
-  console.log(`║  Mode: ${APPLY ? 'APPLY   ' : 'DRY-RUN '}  Target: ${(FILE_ARG ?? TARGET ?? 'all').padEnd(42)}║`);
+  console.log(
+    `║  Mode: ${APPLY ? 'APPLY   ' : 'DRY-RUN '}  Target: ${(FILE_ARG ?? TARGET ?? 'all').padEnd(42)}║`
+  );
   console.log('╚══════════════════════════════════════════════════════════════╝\n');
-  console.log(`Maximum source file size: ${MAX_INDEX_FILE_BYTES} bytes (override with --max-file-bytes)`);
+  console.log(
+    `Maximum source file size: ${MAX_INDEX_FILE_BYTES} bytes (override with --max-file-bytes)`
+  );
 
   // Collect all files
   console.log('Scanning repo directories...');
@@ -949,34 +1042,59 @@ async function main() {
   let filesToProcess = allFiles;
   const sourcePlanRefsByPath = new Map();
   if (SOURCE_PLAN_PATH) {
-    const sourcePlan = JSON.parse(fs.readFileSync(path.resolve(REPO_ROOT, SOURCE_PLAN_PATH), 'utf8'));
-    const sourceRefs = (Array.isArray(sourcePlan.records) ? sourcePlan.records : [])
-      .filter((row) => row.classification === 'CURRENT_GRAPHIFY_EXACT' && row.sourceRef)
+    const sourcePlan = JSON.parse(
+      fs.readFileSync(path.resolve(REPO_ROOT, SOURCE_PLAN_PATH), 'utf8')
+    );
+    const sourceRefs = (Array.isArray(sourcePlan.bindings) ? sourcePlan.bindings : [])
+      .filter((row) => row.sourceRef)
       .map((row) => normalizeRepoPath(row.sourceRef));
-    const absByRelativePath = new Map(allFiles.map((absPath) => [normalizeRepoPath(path.relative(REPO_ROOT, absPath)), absPath]));
-    for (const sourceRef of sourceRefs) {
+    const absByRelativePath = new Map(
+      allFiles.map((absPath) => [normalizeRepoPath(path.relative(REPO_ROOT, absPath)), absPath])
+    );
+    for (const binding of Array.isArray(sourcePlan.bindings) ? sourcePlan.bindings : []) {
+      if (!binding.sourceRef) continue;
+      const sourceRef = normalizeRepoPath(binding.sourceRef);
       const candidates = [sourceRef, `sveltekit-frontend/${sourceRef}`];
-      const absPath = candidates.map((candidate) => absByRelativePath.get(candidate)).find(Boolean)
-        ?? candidates.map((candidate) => path.resolve(REPO_ROOT, candidate))
-          .find((candidate) => !skipIndexPath(path.relative(REPO_ROOT, candidate))
-            && fs.existsSync(candidate) && fs.statSync(candidate).isFile() && INDEXABLE_EXTS.has(path.extname(candidate).toLowerCase()));
-      if (absPath) sourcePlanRefsByPath.set(absPath, sourceRef);
+      const absPath =
+        candidates.map((candidate) => absByRelativePath.get(candidate)).find(Boolean) ??
+        candidates
+          .map((candidate) => path.resolve(REPO_ROOT, candidate))
+          .find(
+            (candidate) =>
+              !skipIndexPath(path.relative(REPO_ROOT, candidate)) &&
+              fs.existsSync(candidate) &&
+              fs.statSync(candidate).isFile() &&
+              INDEXABLE_EXTS.has(path.extname(candidate).toLowerCase())
+          );
+      if (absPath)
+        sourcePlanRefsByPath.set(absPath, {
+          sourceRef,
+          sourceRevision: binding.codeSourceRevision ?? binding.contentHash ?? null,
+          workspaceRevision:
+            sourcePlan.workspaceRevisionCandidate ?? sourcePlan.workspaceRevision ?? null,
+        });
     }
     filesToProcess = allFiles.filter((absPath) => sourcePlanRefsByPath.has(absPath));
     for (const [absPath] of sourcePlanRefsByPath) {
       if (!filesToProcess.includes(absPath)) filesToProcess.push(absPath);
     }
-    console.log(`[SOURCE-PLAN] Selected ${filesToProcess.length}/${sourceRefs.length} existing files from ${SOURCE_PLAN_PATH}`);
+    console.log(
+      `[SOURCE-PLAN] Selected ${filesToProcess.length}/${sourceRefs.length} existing files from ${SOURCE_PLAN_PATH}`
+    );
   }
 
   if (!FILE_ARG) {
-    const relativePaths = filesToProcess.map((absPath) => normalizeRepoPath(path.relative(REPO_ROOT, absPath)));
+    const relativePaths = filesToProcess.map((absPath) =>
+      normalizeRepoPath(path.relative(REPO_ROOT, absPath))
+    );
     const gitIgnore = filterGitIgnoredFiles(relativePaths, { cwd: REPO_ROOT });
     const includedPaths = new Set(gitIgnore.included);
     filesToProcess = filesToProcess.filter((absPath) =>
-      includedPaths.has(normalizeRepoPath(path.relative(REPO_ROOT, absPath))),
+      includedPaths.has(normalizeRepoPath(path.relative(REPO_ROOT, absPath)))
     );
-    console.log(`[GIT-IGNORE] Excluded ${gitIgnore.ignored.length} ignored files; ${filesToProcess.length} remain`);
+    console.log(
+      `[GIT-IGNORE] Excluded ${gitIgnore.ignored.length} ignored files; ${filesToProcess.length} remain`
+    );
   }
 
   filesToProcess = LIMIT > 0 ? filesToProcess.slice(0, LIMIT) : filesToProcess;
@@ -999,16 +1117,24 @@ async function main() {
   });
   pool.on('error', (err) => {
     databaseFailure ??= err;
-    console.error(JSON.stringify({
-      event: 'ATLAS_PG_POOL_CONNECTION_LOST',
-      code: err?.code ?? null,
-      message: err?.message ?? String(err),
-      timestamp: new Date().toISOString(),
-    }));
+    console.error(
+      JSON.stringify({
+        event: 'ATLAS_PG_POOL_CONNECTION_LOST',
+        code: err?.code ?? null,
+        message: err?.message ?? String(err),
+        timestamp: new Date().toISOString(),
+      })
+    );
   });
 
   const stats = {
-    files: 0, chunks: 0, skipped: 0, skippedLargeFiles: 0, skippedLargeFileBytes: 0, errors: 0, reuseReasons: {},
+    files: 0,
+    chunks: 0,
+    skipped: 0,
+    skippedLargeFiles: 0,
+    skippedLargeFileBytes: 0,
+    errors: 0,
+    reuseReasons: {},
     // centroid accumulation: domain → float32 vectors[], feature_id → float32 vectors[]
     centroidAcc: {},
     featureCentroidAcc: {},
@@ -1020,10 +1146,13 @@ async function main() {
   try {
     for (const absPath of filesToProcess) {
       if (databaseFailure) {
-        console.error(`[PG-POOL] Stopping batch loop after databaseFailure: ${databaseFailure?.message ?? databaseFailure}`);
+        console.error(
+          `[PG-POOL] Stopping batch loop after databaseFailure: ${databaseFailure?.message ?? databaseFailure}`
+        );
         break;
       }
-      await processFile(absPath, pool, stats, sourcePlanRefsByPath.get(absPath) ?? null);
+      const sourceBinding = sourcePlanRefsByPath.get(absPath) ?? null;
+      await processFile(absPath, pool, stats, sourceBinding?.sourceRef ?? null, sourceBinding);
       processed++;
 
       if (processed % 100 === 0 || processed === filesToProcess.length) {
@@ -1032,7 +1161,7 @@ async function main() {
         if (process.stdout.isTTY) {
           process.stdout.write(
             `\r  Progress: ${processed}/${filesToProcess.length} (${pct}%) | ` +
-            `files=${stats.files} chunks=${stats.chunks} skip=${stats.skipped} err=${stats.errors} | ${elapsed}s`
+              `files=${stats.files} chunks=${stats.chunks} skip=${stats.skipped} err=${stats.errors} | ${elapsed}s`
           );
         }
       }
@@ -1048,23 +1177,27 @@ async function main() {
 
   // ── Ontology report ─────────────────────────────────────────────────────────
   const domainEntries = Object.entries(stats.domainCounts).sort((a, b) => b[1] - a[1]);
-  const featureCount  = Object.keys(stats.featureCentroidAcc).length;
+  const featureCount = Object.keys(stats.featureCentroidAcc).length;
 
   console.log('═══════════════════════════════════════════════════════════════');
   console.log(`Files processed  : ${stats.files}`);
   console.log(`Chunks indexed   : ${stats.chunks}`);
   console.log(`Files skipped    : ${stats.skipped} (already indexed)`);
-  console.log(`Oversized skipped: ${stats.skippedLargeFiles} (${stats.skippedLargeFileBytes} bytes; not read or embedded)`);
+  console.log(
+    `Oversized skipped: ${stats.skippedLargeFiles} (${stats.skippedLargeFileBytes} bytes; not read or embedded)`
+  );
   console.log(`Errors           : ${stats.errors}`);
   if (stats.filesFullyFailed) {
-    console.log(`Files 0% indexed : ${stats.filesFullyFailed} (all chunks failed -- see ✗ lines above)`);
+    console.log(
+      `Files 0% indexed : ${stats.filesFullyFailed} (all chunks failed -- see ✗ lines above)`
+    );
   }
   console.log(`Elapsed          : ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
 
   if (domainEntries.length > 0) {
     console.log('\n── Domain Ontology Distribution ──');
     for (const [domain, count] of domainEntries) {
-      const bar = '█'.repeat(Math.min(Math.ceil(count / Math.max(stats.chunks, 1) * 40), 40));
+      const bar = '█'.repeat(Math.min(Math.ceil((count / Math.max(stats.chunks, 1)) * 40), 40));
       console.log(`  ${domain.padEnd(16)} ${String(count).padStart(5)}  ${bar}`);
     }
     console.log(`\n  Unique feature_ids : ${featureCount}`);
@@ -1078,9 +1211,13 @@ async function main() {
     try {
       const { default: Redis } = await import('ioredis');
       redis = new Redis({
-        host: REDIS_HOST, port: REDIS_PORT, password: REDIS_PASS,
-        lazyConnect: true, connectTimeout: 3000,
-        maxRetriesPerRequest: 1, enableOfflineQueue: false,
+        host: REDIS_HOST,
+        port: REDIS_PORT,
+        password: REDIS_PASS,
+        lazyConnect: true,
+        connectTimeout: 3000,
+        maxRetriesPerRequest: 1,
+        enableOfflineQueue: false,
         retryStrategy: () => null,
       });
       redis.on('error', () => {});
@@ -1091,12 +1228,21 @@ async function main() {
       let domainWritten = 0;
       for (const [domain, vecs] of Object.entries(stats.centroidAcc)) {
         if (!vecs.length) continue;
-        const dim   = vecs[0].length;
-        const mean  = new Array(dim).fill(0);
+        const dim = vecs[0].length;
+        const mean = new Array(dim).fill(0);
         for (const v of vecs) for (let d = 0; d < dim; d++) mean[d] += v[d];
         for (let d = 0; d < dim; d++) mean[d] /= vecs.length;
         const key = `atlas:centroid:domain:${domain}`;
-        await redis.setex(key, CENTROID_TTL, JSON.stringify({ domain_class: domain, vec: mean, n: vecs.length, updatedAt: new Date().toISOString() }));
+        await redis.setex(
+          key,
+          CENTROID_TTL,
+          JSON.stringify({
+            domain_class: domain,
+            vec: mean,
+            n: vecs.length,
+            updatedAt: new Date().toISOString(),
+          })
+        );
         domainWritten++;
       }
 
@@ -1104,12 +1250,21 @@ async function main() {
       let featureWritten = 0;
       for (const [featureId, vecs] of Object.entries(stats.featureCentroidAcc)) {
         if (vecs.length < 3) continue; // skip sparse features
-        const dim  = vecs[0].length;
+        const dim = vecs[0].length;
         const mean = new Array(dim).fill(0);
         for (const v of vecs) for (let d = 0; d < dim; d++) mean[d] += v[d];
         for (let d = 0; d < dim; d++) mean[d] /= vecs.length;
         const key = `atlas:centroid:feature:${featureId}`;
-        await redis.setex(key, CENTROID_TTL, JSON.stringify({ feature_id: featureId, vec: mean, n: vecs.length, updatedAt: new Date().toISOString() }));
+        await redis.setex(
+          key,
+          CENTROID_TTL,
+          JSON.stringify({
+            feature_id: featureId,
+            vec: mean,
+            n: vecs.length,
+            updatedAt: new Date().toISOString(),
+          })
+        );
         featureWritten++;
       }
 
@@ -1118,19 +1273,33 @@ async function main() {
       console.log(`  ✅ Feature centroids : ${featureWritten} written  (atlas:centroid:feature:*)`);
     } catch (redisErr) {
       console.warn(`  ⚠️  Redis centroid warming skipped: ${redisErr.message}`);
-      console.warn('     (pass --no-redis to suppress, or check REDIS_HOST/REDIS_PORT/REDIS_PASSWORD)');
-      if (redis) { try { await redis.quit(); } catch { /* ignore */ } }
+      console.warn(
+        '     (pass --no-redis to suppress, or check REDIS_HOST/REDIS_PORT/REDIS_PASSWORD)'
+      );
+      if (redis) {
+        try {
+          await redis.quit();
+        } catch {
+          /* ignore */
+        }
+      }
     }
   } else if (DRY_RUN && WARM_CENTROIDS && stats.chunks > 0) {
     const domainCentroidsWould = Object.keys(stats.centroidAcc).length;
-    const featureCentroidsWould = Object.keys(stats.featureCentroidAcc).filter(k => (stats.featureCentroidAcc[k]?.length ?? 0) >= 3).length;
-    console.log(`\n[DRY-RUN] Would warm ${domainCentroidsWould} domain centroids and ${featureCentroidsWould} feature centroids in Redis`);
+    const featureCentroidsWould = Object.keys(stats.featureCentroidAcc).filter(
+      (k) => (stats.featureCentroidAcc[k]?.length ?? 0) >= 3
+    ).length;
+    console.log(
+      `\n[DRY-RUN] Would warm ${domainCentroidsWould} domain centroids and ${featureCentroidsWould} feature centroids in Redis`
+    );
   }
 
   if (DRY_RUN) {
     console.log('\n[DRY-RUN] No data was written. Run with --apply to execute.');
   } else if (stats.errors > 0) {
-    console.error(`\n❌ Full-repo indexing failed: ${stats.errors} chunk errors; partial writes may require readback/reconciliation.`);
+    console.error(
+      `\n❌ Full-repo indexing failed: ${stats.errors} chunk errors; partial writes may require readback/reconciliation.`
+    );
     process.exitCode = 1;
   } else {
     console.log('\n✅ Full-repo indexing complete.');
