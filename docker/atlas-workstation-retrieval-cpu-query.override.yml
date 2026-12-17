@@ -11,3 +11,6 @@ services:
       EG2_EMBED_ARTIFACT_MANIFEST_SHA256: a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5
       EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256: ${EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256:?receipt pin required}
       EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION: ${EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION:?RTX document revision required}
+      EG2_CPU_QUERY_COMPAT_RECEIPT_PATH: /receipts/eg2-cpu-query-compat-receipt-v2.json
+    volumes:
+      - ./docs/reports/eg2-cpu-query-compat-receipt-v2.json:/receipts/eg2-cpu-query-compat-receipt-v2.json:ro

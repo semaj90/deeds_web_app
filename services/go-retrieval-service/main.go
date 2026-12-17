@@ -123,6 +123,7 @@ type config struct {
 	// digest must equal the pinned constant, or the lane stays refused.
 	EG2CPUQueryCompatReceiptSHA256   string
 	EG2CPUQueryDocumentModelRevision string
+	EG2CPUQueryReceiptVerified       bool
 	EG2QdrantCollection              string
 	EG2MRL512QdrantCollection        string
 	ServiceAuthToken                 string
@@ -230,6 +231,7 @@ func loadConfig() config {
 		EG2EmbedArtifactManifestSHA256:    envOr("EG2_EMBED_ARTIFACT_MANIFEST_SHA256", ""),
 		EG2CPUQueryCompatReceiptSHA256:    envOr("EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256", ""),
 		EG2CPUQueryDocumentModelRevision:  envOr("EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION", ""),
+		EG2CPUQueryReceiptVerified:        cpuQueryReceiptVerifiedAtStartup(),
 		EG2QdrantCollection:               envOr("EG2_QDRANT_COLLECTION", DefaultEG2Semantic768Turbo8Collection),
 		EG2MRL512QdrantCollection:         envOr("EG2_MRL512_QDRANT_COLLECTION", DefaultEG2MRL512Turbo8Collection),
 		ServiceAuthToken:                  strings.TrimSpace(os.Getenv("SERVICE_AUTH_TOKEN")),
@@ -3542,13 +3544,66 @@ func cpuQueryLaneQualified(cfg config) bool {
 	if !strings.EqualFold(cfg.DataEnvironment, "workstation") || cfg.EmbeddingRepresentation != "embeddinggemma2_768" {
 		return false
 	}
-	if cfg.EG2CPUQueryCompatReceiptSHA256 != eg2CPUQueryCompatReceiptSHA256Pinned {
+	if cfg.EG2CPUQueryCompatReceiptSHA256 != eg2CPUQueryCompatReceiptSHA256Pinned || !cfg.EG2CPUQueryReceiptVerified {
 		return false
 	}
 	if cfg.EG2EmbedArtifactManifestSHA256 != eg2CPUQueryEvaluatedWorkerManifestSHA256 {
 		return false
 	}
 	return cfg.EG2CPUQueryDocumentModelRevision == eg2CPUQueryEvaluatedDocumentRevision
+}
+
+// verifyCPUQueryReceiptArtifact hashes the actual receipt file and checks that
+// it names the same identities the lane is configured with. A missing or
+// modified file, an unapproved exception or a different scope fails closed.
+func verifyCPUQueryReceiptArtifact(path, expectedSHA string, cfg config) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("EG2_CPU_RECEIPT_UNREADABLE")
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != expectedSHA {
+		return fmt.Errorf("EG2_CPU_RECEIPT_CHECKSUM_MISMATCH")
+	}
+	var r struct {
+		Status    string `json:"status"`
+		CPUWorker struct {
+			ArtifactManifestSHA256 string `json:"artifactManifestSha256"`
+		} `json:"cpuWorker"`
+		DocumentModelRevision string `json:"documentModelRevision"`
+		DeviationApproval     struct {
+			Status string `json:"status"`
+			Scope  string `json:"scope"`
+		} `json:"deviationApproval"`
+	}
+	if json.Unmarshal(b, &r) != nil {
+		return fmt.Errorf("EG2_CPU_RECEIPT_INVALID_JSON")
+	}
+	switch {
+	case r.Status != "MEASURED_THRESHOLD_NOT_MET_DEV_EXCEPTION_APPROVED",
+		r.DeviationApproval.Status != "APPROVED",
+		!strings.Contains(r.DeviationApproval.Scope, "workstation"),
+		r.CPUWorker.ArtifactManifestSHA256 != cfg.EG2EmbedArtifactManifestSHA256,
+		r.DocumentModelRevision != cfg.EG2CPUQueryDocumentModelRevision:
+		return fmt.Errorf("EG2_CPU_RECEIPT_IDENTITY_OR_SCOPE_MISMATCH")
+	}
+	return nil
+}
+
+func cpuQueryReceiptVerifiedAtStartup() bool {
+	path := strings.TrimSpace(os.Getenv("EG2_CPU_QUERY_COMPAT_RECEIPT_PATH"))
+	if path == "" {
+		return false
+	}
+	cfg := config{
+		EG2EmbedArtifactManifestSHA256:   os.Getenv("EG2_EMBED_ARTIFACT_MANIFEST_SHA256"),
+		EG2CPUQueryDocumentModelRevision: os.Getenv("EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION"),
+	}
+	if err := verifyCPUQueryReceiptArtifact(path, eg2CPUQueryCompatReceiptSHA256Pinned, cfg); err != nil {
+		log.Printf("cpu query receipt refused: %v", err)
+		return false
+	}
+	return true
 }
 
 func validEG2ModelRevision(cfg config) bool {

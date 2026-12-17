@@ -1,6 +1,10 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -135,6 +139,7 @@ func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *tes
 		EG2EmbedArtifactManifestSHA256:   manifest,
 		EG2CPUQueryCompatReceiptSHA256:   eg2CPUQueryCompatReceiptSHA256Pinned,
 		EG2CPUQueryDocumentModelRevision: eg2CPUQueryEvaluatedDocumentRevision,
+		EG2CPUQueryReceiptVerified:       true,
 	}
 	if !cpuQueryLaneQualified(good) {
 		t.Fatal("fully pinned CPU query lane was refused")
@@ -152,6 +157,7 @@ func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *tes
 		"CPU sha as RTX":        func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + eg2CPUQueryEvaluatedWorkerManifestSHA256 },
 		"wrong revision prefix": func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-cpu@sha256:" + strings.Repeat("d", 64) },
 		"legal ai environment":  func(c *config) { c.DataEnvironment = "legal_ai" },
+		"receipt not verified":  func(c *config) { c.EG2CPUQueryReceiptVerified = false },
 	}
 	for name, mutate := range cases {
 		c := good
@@ -167,5 +173,45 @@ func TestCPUQueryLaneStillRefusedWithoutReceipt(t *testing.T) {
 	_, err := s.qdrantSearchEG2Turbo8Codebase(context.Background(), nil, nil, nil, nil, "", "", "", 5)
 	if err == nil || !strings.Contains(err.Error(), "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED") {
 		t.Fatalf("unpinned CPU lane reached Qdrant: %v", err)
+	}
+}
+
+func TestCPUQueryReceiptArtifactVerification(t *testing.T) {
+	real := filepath.Join("..", "..", "docs", "reports", "eg2-cpu-query-compat-receipt-v2.json")
+	cfg := config{
+		EG2EmbedArtifactManifestSHA256:   eg2CPUQueryEvaluatedWorkerManifestSHA256,
+		EG2CPUQueryDocumentModelRevision: eg2CPUQueryEvaluatedDocumentRevision,
+	}
+	// Byte stability: the committed file must hash to the pinned digest.
+	if err := verifyCPUQueryReceiptArtifact(real, eg2CPUQueryCompatReceiptSHA256Pinned, cfg); err != nil {
+		t.Fatalf("committed receipt does not verify: %v", err)
+	}
+	if err := verifyCPUQueryReceiptArtifact(filepath.Join(t.TempDir(), "absent.json"), eg2CPUQueryCompatReceiptSHA256Pinned, cfg); err == nil {
+		t.Error("missing receipt verified")
+	}
+	b, _ := os.ReadFile(real)
+	tamper := func(old, repl string) string {
+		p := filepath.Join(t.TempDir(), "r.json")
+		_ = os.WriteFile(p, []byte(strings.Replace(string(b), old, repl, 1)), 0o600)
+		return p
+	}
+	if err := verifyCPUQueryReceiptArtifact(tamper("APPROVED", "PENDING"), eg2CPUQueryCompatReceiptSHA256Pinned, cfg); err == nil {
+		t.Error("modified receipt verified against the pinned digest")
+	}
+	// A self-consistent file with a different digest must still be refused.
+	p := tamper("APPROVED", "PENDING")
+	sum := sha256.Sum256([]byte(strings.Replace(string(b), "APPROVED", "PENDING", 1)))
+	if err := verifyCPUQueryReceiptArtifact(p, hex.EncodeToString(sum[:]), cfg); err == nil {
+		t.Error("unapproved exception verified")
+	}
+	other := cfg
+	other.EG2EmbedArtifactManifestSHA256 = strings.Repeat("c", 64)
+	if err := verifyCPUQueryReceiptArtifact(real, eg2CPUQueryCompatReceiptSHA256Pinned, other); err == nil {
+		t.Error("receipt verified for a different CPU worker")
+	}
+	other = cfg
+	other.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + strings.Repeat("d", 64)
+	if err := verifyCPUQueryReceiptArtifact(real, eg2CPUQueryCompatReceiptSHA256Pinned, other); err == nil {
+		t.Error("receipt verified for a different RTX document revision")
 	}
 }
