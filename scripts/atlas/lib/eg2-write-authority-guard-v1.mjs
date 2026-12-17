@@ -8,25 +8,51 @@
 //   - verifyEg2BindingDerivedChunkProvenanceV1: pure byte-level provenance proof (evidence only).
 //   - createEg2BlockedApplyReceiptV1: pure refusal receipt.
 //   - loadActiveActorWorkspaceGrantV1: the ONLY function here that touches the database (read-only SELECT).
+//   - readContainedSourceBytesV1: the ONLY function here that touches the filesystem (read-only).
 // Any missing, ambiguous or mismatched input refuses the write. Nothing here grants authority.
 // Read-only inventory counts live in eg2-inventory-alignment-v1.mjs; they never approve writes.
 
 import { createHash } from 'node:crypto';
-import { qualifyChunkSourceSpanV1 } from './chunk-source-span-v1.mjs';
+import { readFileSync, realpathSync } from 'node:fs';
+import path from 'node:path';
+import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './chunk-source-span-v1.mjs';
 
 export const EG2_WRITE_AUTHORITY_GUARD_REVISION = 'atlas.eg2-write-authority-guard.v1';
 export const EG2_WRITE_OPERATION_SCOPE_V1 = 'EG2_CANONICAL_EMBEDDING_WRITE';
 export const INCIDENT_WORKSPACE_REVISION = 'sha256:c63620c45fca8a3f2b3f17a45876925b7c978d4330bff273821de0d51d29a55c';
 export const EG2_BINDING_DERIVED_PROVENANCE_V1 = 'atlas.eg2-binding-derived-chunk-provenance.v1';
+export const EG2_STORED_SPAN_PROVENANCE_POLICY_V1 = 'EXACT_ADMITTED_BINDING_SOURCE_AND_VERIFIED_STORED_CHUNK_SPAN_V1';
+export const EG2_CRLF_SPAN_PROVENANCE_POLICY_V1 = 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CRLF_TO_LF_CHUNK_BYTES_V1';
 export const EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1 = 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_WITH_HISTORICAL_LABEL_V1';
+
+/**
+ * Reads a repository-relative source file, refusing lexical escapes and any symlink or junction
+ * whose real path leaves the repository root.
+ */
+export function readContainedSourceBytesV1(root, relativePath) {
+  const under = (base, file) => {
+    const rel = path.relative(base, file);
+    return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+  };
+  if (typeof relativePath !== 'string' || !relativePath || !under(path.resolve(root), path.resolve(root, relativePath))) {
+    throw new Error('EG2_SOURCE_PATH_OUTSIDE_WORKSPACE');
+  }
+  const realRoot = realpathSync(root);
+  const realFile = realpathSync(path.resolve(root, relativePath));
+  if (!under(realRoot, realFile)) throw new Error('EG2_SOURCE_REALPATH_OUTSIDE_WORKSPACE');
+  return readFileSync(realFile);
+}
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const digestHex = (value) => String(value ?? '').replace(/^sha256:/i, '').toLowerCase();
 
 /**
  * Build byte-level lineage from an immutable admitted source binding. This is evidence only;
- * it neither changes historical revision labels nor grants write permission. Ambiguous chunk
- * text is refused because codebase_chunk_index does not persist byte offsets.
+ * it neither changes historical revision labels nor grants write permission. A stored
+ * metadata.source_span descriptor (row.storedSourceSpan) is verified against the source bytes and
+ * refuses the row if it does not hold; there is no fallback to text search. Only rows without a
+ * descriptor are located by content: exact bytes first, then the unique CRLF->LF mapping.
+ * Text that is ambiguous in either coordinate space is refused.
  */
 export function verifyEg2BindingDerivedChunkProvenanceV1({
   row, sourceBytes, trustedWorkspaceRevision, manifestSha256, expectedInputSha256, actualInputSha256,
@@ -56,15 +82,43 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
   if (fileDigest !== row.bindingSourceRevision || digestHex(fileDigest) !== digestHex(row.fileContentHash)) reasons.push('SOURCE_FILE_DIGEST_MISMATCH');
 
   const content = typeof row.content === 'string' ? row.content : '';
-  const span = sourceBytes && content
-    ? qualifyChunkSourceSpanV1({ sourceBytes, chunkContent: content, sourceRef })
-    : { status: 'BLOCKED', reason: 'CHUNK_CONTENT_MISSING' };
+  const storedSpan = row.storedSourceSpan ?? null;
+  let span = { status: 'BLOCKED', reason: 'CHUNK_CONTENT_MISSING' };
+  if (sourceBytes && content && storedSpan !== null) {
+    const readback = verifyNormalizedLineEndingSpanReadbackV1({
+      descriptor: storedSpan,
+      sourceBytes,
+      chunkBytes: Buffer.from(content, 'utf8'),
+      expectedSourceRef: sourceRef,
+      expectedSourceRevision: row.bindingSourceRevision,
+    });
+    let invalid = readback.verified ? null : readback.reason;
+    if (!invalid) {
+      // Matching bytes do not say which occurrence. A UNIQUE_* claim is re-derived; a producer
+      // range over repeated text needs the stored line range (checked below) to corroborate it.
+      const located = qualifyNormalizedLineEndingSpanV1({ sourceBytes, chunkContent: content, sourceRef });
+      const sameSpan = located.status === 'BYTE_MATCH_NOT_ADMITTED'
+        && located.startByte === readback.startByte && located.endByte === readback.endByte;
+      if (readback.method !== 'EXACT_PRODUCER_BYTE_RANGE') {
+        if (!sameSpan || located.method !== readback.method) invalid = 'SPAN_UNIQUENESS_CLAIM_UNPROVEN';
+      } else if (!sameSpan && !(Number.isSafeInteger(row.lineStart) && Number.isSafeInteger(row.lineEnd))) {
+        invalid = 'SPAN_OCCURRENCE_UNCORROBORATED';
+      }
+    }
+    span = invalid
+      ? { status: 'BLOCKED', reason: `STORED_SOURCE_SPAN_INVALID:${invalid}` }
+      : { ...readback, status: 'BYTE_MATCH_NOT_ADMITTED' };
+  } else if (sourceBytes && content) {
+    span = qualifyNormalizedLineEndingSpanV1({ sourceBytes, chunkContent: content, sourceRef });
+  }
   if (span.status !== 'BYTE_MATCH_NOT_ADMITTED') reasons.push(span.reason ?? 'CHUNK_BYTE_SPAN_UNPROVEN');
 
   const rawChunkDigest = content ? sha256(Buffer.from(content, 'utf8')) : null;
   const historicalWorkspaceLabel = row.workspaceRevision ?? null;
   const bindingDerivedPolicy = historicalWorkspaceLabel === INCIDENT_WORKSPACE_REVISION
     ? EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1
+    : storedSpan !== null ? EG2_STORED_SPAN_PROVENANCE_POLICY_V1
+    : span.method === 'UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH' ? EG2_CRLF_SPAN_PROVENANCE_POLICY_V1
     : 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1';
   const chunkId = String(row.chunkId ?? '');
   const escapedPath = sourceRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -203,16 +257,16 @@ export function evaluateEg2WriteAuthorityV1({ workspaceAuthority, grant, row, re
     }
     const proof = row.bindingDerivedProof;
     const incidentLabelQualification = row.workspaceRevision === INCIDENT_WORKSPACE_REVISION;
-    const expectedProofPolicy = incidentLabelQualification
-      ? EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1
-      : 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1';
+    const acceptedProofPolicies = incidentLabelQualification
+      ? [EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1]
+      : ['EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1', EG2_STORED_SPAN_PROVENANCE_POLICY_V1, EG2_CRLF_SPAN_PROVENANCE_POLICY_V1];
     // Byte lineage explains where historical bytes came from; it is not an
     // exception to the incident-revision policy. Keep incident-labelled rows
     // blocked until a separate, explicit qualification policy is approved and
     // wired into this guard.
     if (incidentLabelQualification) reasons.push('INCIDENT_REVISION_EXCLUDED');
     if (!proof || proof.verified !== true || proof.schema !== EG2_BINDING_DERIVED_PROVENANCE_V1
-      || proof.policy !== expectedProofPolicy
+      || !acceptedProofPolicies.includes(proof.policy)
       || proof.sourceRef !== row.relativePath
       || proof.sourceRevision !== row.bindingSourceRevision
       || proof.workspaceRevision !== workspaceAuthority?.workspaceRevision

@@ -11,9 +11,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  buildEg2Turbo8BindingV1,
   classifyEg2Turbo8ProjectionInputV1,
-  EG2_TURBO8_FP32_INPUT_OWNER_V1,
-  EG2_TURBO8_FP32_INPUT_PRECISION_V1,
+  MRL512_PARENT_REPRESENTATION_ID,
+  MRL512_TRANSFORM_REVISION,
   requireExplicitDatabaseUrl,
 } from './lib/eg2-turbo8-projection-input-contract-v1.mjs';
 
@@ -27,8 +28,6 @@ const { Pool } = require('pg');
 
 const QDRANT_URL = (process.env.QDRANT_URL || 'http://127.0.0.1:6333').replace(/\/+$/, '');
 const APPLY = process.argv.includes('--apply');
-const MRL512_TRANSFORM_REVISION = 'eg2-mrl-prefix-l2-f32-v1';
-const MRL512_PARENT_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
 const TARGETS = [
   {
@@ -291,24 +290,7 @@ async function main() {
             t.distanceMetric,
             t.payloadSchemaVersion,
             q.sampleWorkspaceRevision,
-            JSON.stringify({
-              eg2_turbo8_binding_v1: {
-                schema: 'atlas.eg2-turbo8-projection-binding.v1',
-                datatype: 'turbo8',
-                projectionRevision: q.projectionRevisions[0],
-                representationRevision: q.representationRevisions[0],
-                embeddingModelId: repRes.rows.find((r) => r.representation_id === 'semantic_768_eg2_trt_rtx_v1')?.upstream_model_id,
-                embeddingModelRevision: repRes.rows.find((r) => r.representation_id === 'semantic_768_eg2_trt_rtx_v1')?.prompt_template_revision,
-                modelRevision: q.sampleModelRevision,
-                mrlTransformRevision: MRL512_TRANSFORM_REVISION,
-                mrlParentRepresentationId: MRL512_PARENT_REPRESENTATION_ID,
-                projectionInputOwner: EG2_TURBO8_FP32_INPUT_OWNER_V1,
-                projectionInputPrecision: EG2_TURBO8_FP32_INPUT_PRECISION_V1,
-                pointsCountObserved: q.pointsCount,
-                qualifiedRevisionPoints: q.qualifiedRevisionPoints,
-                nullRevisionPoints: q.nullRevisionPoints,
-              },
-            }),
+            JSON.stringify({ eg2_turbo8_binding_v1: buildEg2Turbo8BindingV1(q, baseRepresentation) }),
           ],
         );
       }

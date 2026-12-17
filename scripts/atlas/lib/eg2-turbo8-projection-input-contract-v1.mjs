@@ -18,3 +18,27 @@ export function classifyEg2Turbo8ProjectionInputV1(payload) {
     ? 'QUALIFIED_FP32'
     : 'MISMATCH';
 }
+
+export const MRL512_TRANSFORM_REVISION = 'eg2-mrl-prefix-l2-f32-v1';
+export const MRL512_PARENT_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
+
+/** The eg2_turbo8_binding_v1 object stored in details_jsonb. Exported so the consumer spec tests real output. */
+export function buildEg2Turbo8BindingV1(check, baseRepresentation) {
+  return {
+    schema: 'atlas.eg2-turbo8-projection-binding.v1',
+    datatype: 'turbo8',
+    projectionRevision: check.projectionRevisions[0],
+    representationRevision: check.representationRevisions[0],
+    embeddingModelId: baseRepresentation?.upstream_model_id,
+    embeddingModelRevision: baseRepresentation?.prompt_template_revision,
+    modelRevision: check.sampleModelRevision,
+    mrlTransformRevision: MRL512_TRANSFORM_REVISION,
+    mrlParentRepresentationId: MRL512_PARENT_REPRESENTATION_ID,
+    projectionInputOwner: EG2_TURBO8_FP32_INPUT_OWNER_V1,
+    projectionInputPrecision: EG2_TURBO8_FP32_INPUT_PRECISION_V1,
+    pointsCountObserved: check.pointsCount,
+    qualifiedRevisionPoints: check.qualifiedRevisionPoints,
+    nullRevisionPoints: check.nullRevisionPoints,
+  };
+}
+

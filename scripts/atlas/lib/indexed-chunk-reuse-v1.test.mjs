@@ -110,3 +110,22 @@ test('the existing index writer reads row revisions and keeps unresolved packet 
   assert.match(source, /metadata\s*= EXCLUDED\.metadata \|\| CASE/);
   assert.match(source, /jsonb_build_object\('packet_key', codebase_chunk_index\.metadata->'packet_key'\)/);
 });
+
+test('EG2-owned rows conflict only when the stored text differs', async () => {
+  const { findEg2ContentConflictIdsV1 } = await import('./indexed-chunk-reuse-v1.mjs');
+  const { strict } = await import('node:assert');
+  const incoming = [
+    { qdrant_id: 'a', content: 'new text' },
+    { qdrant_id: 'b', content: 'same text' },
+    { qdrant_id: 'c', content: 'new text' },
+    { qdrant_id: 'd', content: 'line\n' },
+  ];
+  const stored = [
+    { qdrant_id: 'a', content: 'old text', has_eg2_vector: true },
+    { qdrant_id: 'b', content: 'same text', has_eg2_vector: true },
+    { qdrant_id: 'c', content: 'old text', has_eg2_vector: false },
+    { qdrant_id: 'd', content: 'line\r\n', has_eg2_vector: true },
+    { qdrant_id: 'unrelated', content: 'old text', has_eg2_vector: true },
+  ];
+  strict.deepEqual(findEg2ContentConflictIdsV1(incoming, stored), ['a', 'd']);
+});

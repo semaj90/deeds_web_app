@@ -83,6 +83,61 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision });
 	});
 
+	// Same keys as eg2_turbo8_binding_v1 in scripts/atlas/register-eg2-turbo8-qdrant-mappings-v1.mjs
+	it('resolves the binding shape the registration script writes', async () => {
+		const written = rows().map((row) => ({
+			...row,
+			binding: { ...row.binding, datatype: 'turbo8', pointsCountObserved: 10, qualifiedRevisionPoints: 8, nullRevisionPoints: 2 },
+		}));
+		execute.mockResolvedValueOnce({ rows: written });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision });
+	});
+
+	describe('actual registration-script output', () => {
+		const produced = async (check: Record<string, unknown> = {}, override: Record<string, unknown> = {}) => {
+			// @ts-expect-error untyped .mjs producer
+			const mod = await import('../../../../../scripts/atlas/lib/eg2-turbo8-projection-input-contract-v1.mjs');
+			const sample = rows()[0]!.binding as Record<string, unknown>;
+			const binding = mod.buildEg2Turbo8BindingV1(
+				{
+					projectionRevisions: [sample.projectionRevision],
+					representationRevisions: [sample.representationRevision],
+					sampleModelRevision: sample.modelRevision,
+					pointsCount: 10, qualifiedRevisionPoints: 8, nullRevisionPoints: 2,
+					...check,
+				},
+				{ upstream_model_id: sample.embeddingModelId, prompt_template_revision: sample.embeddingModelRevision },
+			);
+			// JSON round trip, as jsonb storage does
+			return JSON.parse(JSON.stringify({ ...binding, ...override }));
+		};
+		const resolveWith = async (first: unknown, second: unknown = first) => {
+			const [a, b] = rows();
+			execute.mockResolvedValueOnce({ rows: [{ ...a!, binding: first }, { ...b!, binding: second }] });
+			return resolveEg2Turbo8ProjectionBindingV1(scope);
+		};
+
+		it('resolves', async () => {
+			await expect(resolveWith(await produced())).resolves.toEqual({ projectionRevision });
+		});
+		it('refuses a missing representation revision', async () => {
+			await expect(resolveWith(await produced({ representationRevisions: [] }))).resolves.toBeNull();
+		});
+		it('refuses non-FP32 input provenance', async () => {
+			await expect(resolveWith(await produced({}, { projectionInputPrecision: 'halfvec' }))).resolves.toBeNull();
+		});
+		it('refuses mismatched projection generations across the pair', async () => {
+			const other = await produced({ projectionRevisions: [`sha256:${'d'.repeat(64)}`] });
+			await expect(resolveWith(await produced(), other)).resolves.toBeNull();
+		});
+	});
+
+	it('still rejects an undeclared binding key', async () => {
+		const unknown = rows().map((row) => ({ ...row, binding: { ...row.binding, unexpected: true } }));
+		execute.mockResolvedValueOnce({ rows: unknown });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toBeNull();
+	});
+
 	it('rejects the existing mapping shape when its MRL transform revision is absent', async () => {
 		const missingRevision = rows().map((row) => ({
 			...row,

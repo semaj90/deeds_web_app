@@ -48,7 +48,7 @@ import { DEFAULT_SCAN_ROOTS, parseRoots, shouldSkipIndexPath } from './lib/repo-
 import { filterGitIgnoredFiles } from './lib/git-ignore-file-filter-v1.mjs';
 import { buildTopologyEnvelope, deriveDomainClass, deriveFeatureId, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 import { qualifyChunkSourceSpanV1 } from './lib/chunk-source-span-v1.mjs';
-import { classifyIndexedChunkReuseV1 } from './lib/indexed-chunk-reuse-v1.mjs';
+import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1 } from './lib/indexed-chunk-reuse-v1.mjs';
 import { resolveExactIndexFileTargetV1 } from './lib/exact-index-file-target-v1.mjs';
 import {
   exceedsIndexFileSizeLimit,
@@ -503,7 +503,7 @@ async function upsertQdrant(pointId, vector, payload) {
 
 // ── Postgres upsert ───────────────────────────────────────────────────────────
 async function upsertPostgresMetadata(pool, chunk) {
-  await pool.query(
+  const result = await pool.query(
     `INSERT INTO codebase_chunk_index
        (qdrant_id, chunk_id, relative_path, source_ref,
         content,
@@ -526,6 +526,8 @@ async function upsertPostgresMetadata(pool, chunk) {
        content_hash_algorithm = EXCLUDED.content_hash_algorithm,
        content_hash_length = EXCLUDED.content_hash_length,
        content_hash_version = EXCLUDED.content_hash_version,
+       line_start        = EXCLUDED.line_start,
+       line_end          = EXCLUDED.line_end,
        source_revision   = EXCLUDED.source_revision,
        workspace_revision = EXCLUDED.workspace_revision,
        domain            = EXCLUDED.domain,
@@ -536,7 +538,11 @@ async function upsertPostgresMetadata(pool, chunk) {
          THEN jsonb_build_object('packet_key', codebase_chunk_index.metadata->'packet_key')
          ELSE '{}'::jsonb
        END,
-       updated_at        = NOW()`,
+       updated_at        = NOW()
+     WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
+        OR NOT EXISTS (
+          SELECT 1 FROM codebase_chunk_eg2_embeddings e
+           WHERE e.source_id = codebase_chunk_index.id)`,
     [
       chunk.qdrant_id,
       chunk.chunk_id,
@@ -568,6 +574,22 @@ async function upsertPostgresMetadata(pool, chunk) {
       chunk.workspace_revision ?? null,
     ]
   );
+  if (result.rowCount !== 1) {
+    throw new Error(`EG2_VECTOR_CONTENT_CONFLICT:${chunk.chunk_id}`);
+  }
+}
+
+// Stored rows that own an EG2 vector but whose text no longer matches this file's chunks.
+async function eg2ContentConflicts(pool, chunks) {
+  if (chunks.length === 0) return [];
+  const res = await pool.query(
+    `SELECT c.qdrant_id, c.content,
+            EXISTS (SELECT 1 FROM codebase_chunk_eg2_embeddings e WHERE e.source_id = c.id) AS has_eg2_vector
+       FROM codebase_chunk_index c
+      WHERE c.qdrant_id = ANY($1)`,
+    [chunks.map((chunk) => chunk.qdrant_id)]
+  );
+  return findEg2ContentConflictIdsV1(chunks, res.rows);
 }
 
 // ── Skip check — exact content and file identity readback ──────────────────────
@@ -799,6 +821,19 @@ async function processFile(
 
   if (toIndex.length === 0) {
     stats.skipped++;
+    return;
+  }
+
+  // Checked before any Qdrant or PostgreSQL write, and for the whole file, so a file is
+  // never left half re-chunked.
+  const eg2Conflicts = await eg2ContentConflicts(pool, toIndex);
+  if (eg2Conflicts.length > 0) {
+    stats.reuseReasons.EG2_VECTOR_CONTENT_CONFLICT =
+      (stats.reuseReasons.EG2_VECTOR_CONTENT_CONFLICT ?? 0) + eg2Conflicts.length;
+    stats.skipped++;
+    console.warn(
+      `  [refused] ${relPath}: EG2_VECTOR_CONTENT_CONFLICT on ${eg2Conflicts.length} chunk(s); no rows written`
+    );
     return;
   }
 

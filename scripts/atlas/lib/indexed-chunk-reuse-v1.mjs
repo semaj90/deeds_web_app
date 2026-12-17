@@ -57,6 +57,22 @@ export function classifyIndexedChunkReuseV1(expectedChunks, storedRows) {
   });
 }
 
+/**
+ * Chunk ids whose stored row owns an EG2 vector and whose stored text differs from the
+ * incoming text. Chunk ids are path+ordinal derived, so overwriting such a row would leave
+ * the vector attached to text it was not computed from.
+ * storedRows: [{ qdrant_id, content, has_eg2_vector }]
+ */
+export function findEg2ContentConflictIdsV1(expectedChunks, storedRows) {
+  const incoming = new Map();
+  for (const chunk of expectedChunks) incoming.set(chunk.qdrant_id, chunk.content);
+  return storedRows
+    .filter((row) => row.has_eg2_vector === true
+      && incoming.has(row.qdrant_id)
+      && row.content !== incoming.get(row.qdrant_id))
+    .map((row) => row.qdrant_id);
+}
+
 export function resolveReusableIndexedChunkIdsV1(expectedChunks, storedRows) {
   return new Set(classifyIndexedChunkReuseV1(expectedChunks, storedRows)
     .filter((entry) => entry.reusable)

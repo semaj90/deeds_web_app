@@ -771,3 +771,94 @@ Operator: EG2 only (no EG1, no nomic); wants the missing EG2 chunks embedded and
 ### Before-counts for the no-mutation check
 - `codebase_chunk_index` 284,905; `codebase_chunk_eg2_embeddings` 136,287 (all representations); non-null `embedding_fp32` 135,099.
 - Qdrant points: `codebase_chunks_eg2_768_turbo8` 135,287; `codebase_chunks_eg2_mrl512_turbo8` 135,287; `atlas_codebase_eg2_mrl_v1` 135,287.
+
+## EG2 convergence pass (2026-12-16 ~18:00 PT) — code fixes before reseal
+
+This entry is written before the reseal because tasks.md is inside the admitted snapshot. Run results after the seal are in `.tmp/atlas/eg2-apply-r2/HANDOFF.md` until the PG writes finish.
+
+- [x] P1.2 (part) indexer overwrite guard: `index-full-repo-for-search.mjs` refuses a file (`EG2_VECTOR_CONTENT_CONFLICT`, before any Qdrant/PG write) when a path+ordinal row owns an EG2 vector and its text would change; the upsert has the same predicate as a `WHERE`. Evidence: node tests 66/66; rolled-back PG rehearsal on a real EG2-owned row updated 0 rows.
+- [ ] P1.2 replacement identity for changed chunks (needed before the ~36k-chunk rechunk can write) and bounded rechunk canary.
+  - DRY_RUN_PROVEN 2026-12-16: `scripts/atlas/lib/eg2-rechunk-plan-v1.mjs` (8/8 tests). Canary on the 7 P0.3 files with the pinned EG2 tokenizer: 3,119 chunks, max 410 tokens, 0 id collisions, 3,119/3,119 insert + exact readback inside a rolled-back transaction, 0 persisted. Receipt `.tmp/atlas/eg2-rechunk-canary/canary-2026-12-17T03-05-48-443Z.json`.
+  - Cause of the P0.3 misses: 164/170 chunks are synthetic text from `chunkLargeJson` (`[path] items[..]:` + re-serialized JSON); rerunning that chunker reproduces them.
+  - Open: operator decision on persisting (3,085 of the 3,119 come from 4 generated JSON dumps); persisted rows then need bindings + a new admission and grant before EG2 writes.
+- [x] P1.3 Turbo8 producer/consumer schema: binding built by exported `buildEg2Turbo8BindingV1`; consumer spec feeds that output through `resolveEg2Turbo8ProjectionBindingV1` (19/19, incl. missing representation revision, non-FP32 input, mismatched projection generation).
+- [ ] P1.4 Turbo8 activation: still blocked by collection contents (135,287 points per collection lack FP32 input provenance / projection / representation revision); needs a new generation re-projected from PG `embedding_fp32`.
+- [ ] P0.9 100-row canary: needs a new admission pin and an operator-issued `EG2_CANONICAL_EMBEDDING_WRITE` grant (0 active grants at 17:55 PT).
+
+## HANDOFF 2026-12-16 19:09 PT (branch `session/2026-12-16-eg2-convergence`, not pushed)
+
+- P1.3 committed in `67697f53e92`; P1.2 planner committed in `6623e22eb59` (dry-run proven, nothing persisted).
+- P1.4 BLOCKED on an operator decision. `buildEg2QdrantProjectionPayloadV1` marks a point current only if `codebase_chunk_index.workspace_revision` equals the admitted revision; 0 of 143,249 FP32 rows match b3d9. Proving currentness from `atlas_workspace_source_bindings` (b3d9 + source_ref + source_revision, same unique-lineage and hash gates) would qualify 94,400 rows. Read-only counts. Existing Turbo8 collections untouched.
+- P2.1 MEASURED: 512 b3d9-bound rows, PG FP32 -> Arrow IPC + PFB1 -> ARPC -> rejoin, 512/512 identities and 512/512 vector byte digests equal to a fresh PG read; swapped identity and wrong workspace revision refused. Receipt `.tmp/atlas/eg2-p21/roundtrip-20261216T190835.json`. The PFB1 bits/nibbles were a synthetic pattern.
+- P2.2 not started. `scripts/atlas/run-cugraph-pagerank-ppr-parity-v1.py` (untracked) uses 9 hand-written edges and is not evidence for the real graph. First step: find or admit revision-qualified CALLS/IMPORTS edges.
+- P1.5, P2.3, P3.1 not started. `:8090` is down on purpose until P3.1 (`pwsh -NoProfile -File scripts/gpu/free-gpu-vram.ps1 -Restore`).
+- Still unverified: the P1.1 ledger's RETIRE 39,067 (possible path-resolution bug). Do not use it yet.
+
+### Update 19:11 PT
+
+- P1.4 deferred by operator choice (skip for now). The currentness change was not made.
+- P2.2 MEASURED on real edges. No CALLS/IMPORTS edges are persisted (`atlas_graph_edges_v2` is CONTAINS/DERIVED_FROM/MATERIALIZES from superseded snapshots; no hyperedge is on b3d9), so IMPORTS were derived read-only from the 17,379 b3d9-bound TS/JS/Svelte files (all hash-match) with `typescript@5.9.3 preProcessFile`: 20,354 edges, 12,741 nodes, 3,523 unresolved specifiers. NetworkX 3.6.1 vs cuGraph 26.06, PageRank + 5 PPR seeds: max L1 2.2e-15, tie-aware top-20 20/20 on all runs; GPU not faster at this size. Calls not covered; no edges admitted.
+- Scripts and receipts: `.tmp/atlas/eg2-p22/` (`p22-edges.cjs`, `p22_parity.py`, `parity-20261216T191105.json`).
+- Next: P1.5, P2.3, P3.1.
+
+### Update 19:24 PT
+
+- P1.5 MEASURED, no promotion. `fuseSearchRuntimeCandidates(candidates, { method })` accepts `rrf` (default, unchanged) or `dbsf`; no production caller passes `dbsf`. Tests: `search-runtime-dbsf.test.ts` 4/4, plus fusion-core-v1 and rf7-contract-parity-01 18/18.
+- Replay: 98,177 b3d9-bound EG2 FP32 code chunks (11,011 files), 200 queries from 1,910 eligible commit subjects (query set sha256 `3f9b3713...a211`), labels = files changed by the commit (SILVER, not human-reviewed), queries embedded on CPU `:8094`, exact dense top 100 + Postgres FTS (OR terms) top 100, file-level top 10.
+
+| | Recall@10 | MRR@10 | nDCG@10 |
+|---|---|---|---|
+| dense only | 0.631 | 0.494 | 0.517 |
+| FTS only | 0.095 | 0.044 | 0.055 |
+| RRF | 0.606 | 0.374 | 0.418 |
+| DBSF | 0.609 | 0.378 | 0.425 |
+
+- Paired bootstrap nDCG@10: DBSF - RRF +0.006 [-0.008, +0.021]; RRF - dense -0.099 [-0.130, -0.067]; DBSF - dense -0.093 [-0.122, -0.064]. Fusion p50 0.43 ms both.
+- Limits: natural-language queries favor dense; the FTS lane is not the production `search_code_lexical` owner; identifier/exact-symbol queries not tested.
+- Script and receipt: `.tmp/atlas/eg2-p15/replay.mts`, `replay-n200-1797477788735.json`.
+- Next: P2.3, P3.1.
+
+### Update 19:28 PT
+
+- 4-bit on real vectors MEASURED: 10,000 EG2 FP32 rows -> per-vector min/step + packed nibbles (392 B vs 3,072 B) -> PG18 temp `bytea` -> readback, 10,000/10,000 byte-identical, rolled back. Cosine to FP32 mean 0.962, min 0.947. Tie-aware Recall@10 (500 queries over the 10k sample): 0.814 4-bit only, 0.997 with 4-bit top 50 + FP32 rerank. Receipt `.tmp/atlas/eg2-p21/nibble4-real-20261216T192757.json`. Not full-corpus; no column added.
+- PG18 multi-column btrees already present on bindings (5), EG2 embeddings (4), chunk index (5). Admitted-file lookup used `idx_atlas_wsb_workspace_ref_digest`, index-only scan, 0.28 ms. No new index needed.
+
+### Update 19:31 PT
+
+- P2.3 MEASURED, no promotion. 11,011 b3d9-bound files (file vector = L2 mean of chunk FP32), same silver commit labels, chronological split 1,337/191/382, test = newest 382 queries, CPU only, seed 42.
+
+| | Recall@10 | nDCG@10 |
+|---|---|---|
+| exact 768 | 0.639 | 0.524 |
+| MRL 512 | 0.629 | 0.525 |
+| MRL 256 | 0.598 | 0.498 |
+| MRL 128 | 0.465 | 0.358 |
+| MRL 128 top 500 + 768 rerank | 0.634 | 0.520 |
+| SOM 16x16 top 500 + 768 rerank | 0.165 | 0.155 |
+| PCA 4D top 500 + 768 rerank | 0.097 | 0.090 |
+| trained adapter, no graph | 0.615 | 0.503 |
+| GraphSAGE (1 mean layer + imports) | 0.609 | 0.498 |
+
+- GraphSAGE - same adapter without neighbours: nDCG -0.005, 95% CI [-0.017, +0.007]. No measurable graph gain.
+- Limits: 5,534 import edges had both ends in the corpus, imports only, one residual linear layer (not a tuned GNN); SOM and 4D were trained here, not the stored `atlas_topology_index` coordinates.
+- Script and receipt: `.tmp/atlas/eg2-p23/p23.py`, `eval-20261216T193005.json`.
+- Next: P3.1.
+
+### Update 19:34 PT (acceptance for P1.2-P3.1)
+
+- P3.1 grounded query PASS: CPU EG2 query -> top 6 b3d9-bound FP32 chunks in PG18 -> 6/6 source files hash to their admitted `source_revision` -> Ornith 1.5 9B on `:8090` -> answer cites E3, E5, E6, 0 unresolved citations. 12 s retrieve, 6 s synthesize, no writes. Scope: script-level, not the app ACE assembler, no reranker. Receipt `.tmp/atlas/eg2-p31/grounded-20261216T193254.json`.
+- P3.1 Four-head vs XGBoost BLOCKED: `four_head_v1_13d.onnx` takes 13 floats with no availability-mask input (missing features would need zero-fill); `models/xgboost-reranker.ubj` takes a different 16-feature schema. Needs both retrained on one masked feature ABI, and reviewed labels for an accuracy claim.
+- `:8090` restored (ornith-1.5-9b, text only).
+
+| Item | State |
+|---|---|
+| P0.9 / P0.10 canary + backfill | done, 8,150 written and read back |
+| P1.1 ledger | run; RETIRE 39,067 unverified, do not act on it |
+| P1.2 rechunking | dry run proven, nothing persisted |
+| P1.3 Turbo8 schema | done |
+| P1.4 Turbo8 projection | deferred by operator |
+| P1.5 hybrid | measured, RRF stays default |
+| P2.1 Arrow/PFB1 + real 4-bit | pass |
+| P2.2 PageRank/PPR parity | pass (imports only) |
+| P2.3 topology | measured, no promotion |
+| P3.1 grounded query | pass; reranker head-to-head blocked |

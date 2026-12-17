@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { parseManifestV1 } from './lib/eg2-reembed-batch-v1.mjs';
-import { verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
+import { readContainedSourceBytesV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
 import { bindingCountsByChunkFromLeftJoinV1 } from './lib/eg2-binding-audit-counts-v1.mjs';
 
 const require = createRequire(path.join(REPO_ROOT, 'sveltekit-frontend', 'package.json'));
@@ -91,7 +91,7 @@ function currentFile(relativePath, id, cache) {
     throw new Error(`SOURCE_PATH_OUTSIDE_WORKSPACE:${id}`);
   }
   if (!cache.has(absolute)) {
-    cache.set(absolute, readFileSync(absolute));
+    cache.set(absolute, readContainedSourceBytesV1(REPO_ROOT, relativePath));
     if (cache.size > 64) cache.delete(cache.keys().next().value);
   }
   return cache.get(absolute);
@@ -116,6 +116,7 @@ try {
              c.content_hash_scope, c.content_hash_algorithm, c.content_hash_length,
              c.content_hash_version, c.line_start, c.line_end,
              c.workspace_revision, c.source_revision,
+             c.metadata->'source_span' AS stored_source_span,
              b.canonical_source_ref AS binding_source_ref,
              b.repo_id AS binding_repo_id, b.producer_revision AS binding_producer_revision,
              b.source_revision AS binding_source_revision, b.workspace_revision AS binding_workspace_revision,
@@ -160,6 +161,7 @@ try {
           sourceRef: row.source_ref == null ? null : String(row.source_ref),
           bindingSourceRef: row.binding_source_ref == null ? null : String(row.binding_source_ref),
           content: String(row.content ?? ''),
+          storedSourceSpan: row.stored_source_span ?? null,
           chunkId: row.chunk_id == null ? null : String(row.chunk_id),
           contentHash: row.content_hash == null ? null : String(row.content_hash),
           contentHashScope: row.content_hash_scope,

@@ -2468,7 +2468,12 @@ function compareFusedCandidates(a: FusedCandidate, b: FusedCandidate): number {
  * `identitySource` (from `retrieve-candidates.ts`'s `deriveIdentity` tagging) now propagate onto
  * the fused output instead of being dropped.
  */
-export function fuseSearchRuntimeCandidates(candidates: Candidate[]): FusedCandidate[] {
+export function fuseSearchRuntimeCandidates(
+  candidates: Candidate[],
+  options: { method?: 'rrf' | 'dbsf' } = {},
+): FusedCandidate[] {
+  // RRF is the production default. DBSF (mean +/- 3 sigma per lane, summed) is an evaluation challenger.
+  const method = options.method ?? 'rrf';
   // Drop malformed candidates before grouping
   const valid = candidates.filter(
     c => c.packetKey && c.packetKey.trim() !== '' && c.sourceRef && c.sourceRef.trim() !== ''
@@ -2552,9 +2557,26 @@ export function fuseSearchRuntimeCandidates(candidates: Candidate[]): FusedCandi
     laneGroups.push(...groups.values());
   }
 
+  const dbsfStats = new Map<LogicalRetrievalLane, { mean: number; sigma: number }>();
+  if (method === 'dbsf') {
+    for (const lane of new Set(laneGroups.map((group) => group.lane))) {
+      const scores = laneGroups.filter((group) => group.lane === lane).map((group) => group.bestScore);
+      if (!scores.every(Number.isFinite)) throw new Error(`DBSF_NON_FINITE_LANE_SCORE:${lane}`);
+      const mean = scores.reduce((sum, x) => sum + x, 0) / scores.length;
+      const sigma = Math.sqrt(scores.reduce((sum, x) => sum + (x - mean) ** 2, 0) / scores.length);
+      dbsfStats.set(lane, { mean, sigma });
+    }
+  }
+  const laneContribution = (group: LaneGroup): number => {
+    const stats = dbsfStats.get(group.lane);
+    if (!stats) return 1 / (60 + group.bestRank);
+    if (stats.sigma <= 1e-12) return 0.5;
+    return Math.min(1, Math.max(0, (group.bestScore - (stats.mean - 3 * stats.sigma)) / (6 * stats.sigma)));
+  };
+
   const aggregates = new Map<string, AggregatedCandidate>();
   for (const group of laneGroups) {
-    const contribution = 1 / (60 + group.bestRank);
+    const contribution = laneContribution(group);
     const laneEvidence: LaneEvidence = {
       lane: group.lane,
       bestRank: group.bestRank,

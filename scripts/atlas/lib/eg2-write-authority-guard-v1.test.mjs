@@ -2,6 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createEg2BlockedApplyReceiptV1, EG2_BINDING_DERIVED_PROVENANCE_V1, EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, verifyEg2BindingDerivedChunkProvenanceV1, INCIDENT_WORKSPACE_REVISION } from './eg2-write-authority-guard-v1.mjs';
 import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { qualifyChunkSourceSpanV1 } from './chunk-source-span-v1.mjs';
+import { EG2_CRLF_SPAN_PROVENANCE_POLICY_V1, EG2_STORED_SPAN_PROVENANCE_POLICY_V1, readContainedSourceBytesV1 } from './eg2-write-authority-guard-v1.mjs';
 
 const WS = 'sha256:09e1d40886a982f66a17ec1e068774559d12f012dde412228d909dca49247590';
 const NOW = '2026-11-29T12:00:00Z';
@@ -362,4 +367,179 @@ test('loadActiveActorWorkspaceGrantV1 maps PG18 grant row and returns null when 
     { actorId: 'actor-1', workspaceRevision: WS },
   );
   assert.equal(unscoped, null);
+});
+
+function storedSpanFixture() {
+  const content = 'const twice = 1;';
+  const sourceBytes = Buffer.from(`${content}\n${content}\n`, 'utf8');
+  const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const contentDigest = createHash('sha256').update(content, 'utf8').digest('hex');
+  const producerRevision = 'atlas-source-binding-v1';
+  const bindingChecksum = createHash('sha256').update(`deeds-web-app:${WS}:src/t.ts:${sourceDigest}:${sourceDigest.slice(7)}:${sourceBytes.length}:${producerRevision}`, 'utf8').digest('hex');
+  const startByte = Buffer.byteLength(content) + 1;
+  const descriptor = qualifyChunkSourceSpanV1({
+    sourceBytes, chunkContent: content, sourceRef: 'src/t.ts', startByte, endByte: startByte + Buffer.byteLength(content),
+  });
+  const proofRow = {
+    relativePath: 'src/t.ts', sourceRef: 'src/t.ts', bindingSourceRef: 'src/t.ts', bindingPresent: true,
+    bindingRepoId: 'deeds-web-app', bindingProducerRevision: producerRevision, bindingChecksum,
+    bindingWorkspaceRevision: WS, bindingSourceRevision: sourceDigest, bindingContentDigest: sourceDigest,
+    bindingByteLength: sourceBytes.length, sourceRevision: null, workspaceRevision: null,
+    fileContentHash: sourceDigest, content, contentHash: contentDigest, contentHashScope: 'chunk',
+    contentHashAlgorithm: 'sha256', contentHashLength: 64, contentHashVersion: 1, lineStart: 2, lineEnd: 2,
+    storedSourceSpan: descriptor,
+  };
+  const args = { row: proofRow, sourceBytes, trustedWorkspaceRevision: WS, manifestSha256: `sha256:${'b'.repeat(64)}`, expectedInputSha256: 'a'.repeat(64), actualInputSha256: 'a'.repeat(64) };
+  return { descriptor, proofRow, args, startByte };
+}
+
+test('a verified stored producer span qualifies a chunk whose text repeats in the file', () => {
+  const { args, proofRow, startByte } = storedSpanFixture();
+  const proof = verifyEg2BindingDerivedChunkProvenanceV1(args);
+  assert.equal(proof.verified, true, JSON.stringify(proof));
+  assert.equal(proof.startByte, startByte);
+  assert.equal(proof.policy, EG2_STORED_SPAN_PROVENANCE_POLICY_V1);
+  for (const storedSourceSpan of [null, undefined]) {
+    const missing = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, storedSourceSpan } });
+    assert.deepEqual(missing.reasons, ['CHUNK_CONTENT_AMBIGUOUS_IN_SOURCE']);
+  }
+  const decision = evaluateEg2WriteAuthorityV1({
+    ...base,
+    grant: { ...grant, permittedSourceRefs: ['src/t.ts'] },
+    row: {
+      relativePath: 'src/t.ts', workspaceRevision: null, bindingPresent: true, bindingWorkspaceRevision: WS,
+      bindingSourceRevision: proof.sourceRevision, diskSourceRevision: proof.sourceRevision,
+      contentHash: proofRow.contentHash, inputSha256: proof.inputSha256, bindingDerivedProof: proof,
+    },
+  });
+  assert.deepEqual(decision.reasons, []);
+});
+
+test('an invalid stored span refuses the chunk even when its text is unique in the file', () => {
+  const content = 'export const only = 1;';
+  const sourceBytes = Buffer.from(`${content}\n`, 'utf8');
+  const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const good = qualifyChunkSourceSpanV1({ sourceBytes, chunkContent: content, sourceRef: 'src/u.ts', startByte: 0, endByte: content.length });
+  const cases = [
+    { ...good, startByte: 1 },
+    { ...good, sourceSpanDigest: `sha256:${'0'.repeat(64)}` },
+    { ...good, sourceRevision: `sha256:${'0'.repeat(64)}` },
+    { ...good, sourceRef: 'src/other.ts' },
+    { ...good, method: 'MADE_UP' },
+    {},
+    'not-an-object',
+  ];
+  const row = { relativePath: 'src/u.ts', content, bindingSourceRevision: sourceDigest };
+  for (const storedSourceSpan of cases) {
+    const r = verifyEg2BindingDerivedChunkProvenanceV1({ row: { ...row, storedSourceSpan }, sourceBytes, trustedWorkspaceRevision: WS });
+    assert.equal(r.verified, false);
+    assert.ok(r.reasons.some((reason) => reason.startsWith('STORED_SOURCE_SPAN_INVALID:')), JSON.stringify({ storedSourceSpan, r }));
+  }
+});
+
+test('the stored-span policy does not lift the incident-revision exclusion', () => {
+  const { args, proofRow } = storedSpanFixture();
+  const proof = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, workspaceRevision: INCIDENT_WORKSPACE_REVISION } });
+  assert.equal(proof.policy, EG2_INCIDENT_LABEL_QUALIFICATION_POLICY_V1);
+});
+
+test('contained source reads refuse lexical escapes and junctions that leave the root', () => {
+  const base_ = mkdtempSync(path.join(tmpdir(), 'eg2-contained-'));
+  const root = path.join(base_, 'repo');
+  const outside = path.join(base_, 'outside');
+  mkdirSync(path.join(root, 'src'), { recursive: true });
+  mkdirSync(outside);
+  writeFileSync(path.join(root, 'src', 'ok.ts'), 'inside');
+  writeFileSync(path.join(outside, 'secret.ts'), 'outside');
+  symlinkSync(outside, path.join(root, 'link'), 'junction');
+  try {
+    assert.equal(readContainedSourceBytesV1(root, 'src/ok.ts').toString(), 'inside');
+    assert.throws(() => readContainedSourceBytesV1(root, '../outside/secret.ts'), /EG2_SOURCE_PATH_OUTSIDE_WORKSPACE/);
+    assert.throws(() => readContainedSourceBytesV1(root, path.join(outside, 'secret.ts')), /EG2_SOURCE_PATH_OUTSIDE_WORKSPACE/);
+    assert.throws(() => readContainedSourceBytesV1(root, 'link/secret.ts'), /EG2_SOURCE_REALPATH_OUTSIDE_WORKSPACE/);
+  } finally {
+    rmSync(path.join(root, 'link'), { force: true });
+    rmSync(base_, { recursive: true, force: true });
+  }
+});
+
+function crlfFixture(source, content, lineStart, lineEnd) {
+  const sourceBytes = Buffer.from(source, 'utf8');
+  const sourceDigest = `sha256:${createHash('sha256').update(sourceBytes).digest('hex')}`;
+  const producerRevision = 'atlas-source-binding-v1';
+  const proofRow = {
+    relativePath: 'src/w.ts', sourceRef: 'src/w.ts', bindingSourceRef: 'src/w.ts', bindingPresent: true,
+    bindingRepoId: 'deeds-web-app', bindingProducerRevision: producerRevision,
+    bindingChecksum: createHash('sha256').update(`deeds-web-app:${WS}:src/w.ts:${sourceDigest}:${sourceDigest.slice(7)}:${sourceBytes.length}:${producerRevision}`, 'utf8').digest('hex'),
+    bindingWorkspaceRevision: WS, bindingSourceRevision: sourceDigest, bindingContentDigest: sourceDigest,
+    bindingByteLength: sourceBytes.length, sourceRevision: null, workspaceRevision: null,
+    fileContentHash: sourceDigest, content, contentHash: createHash('sha256').update(content, 'utf8').digest('hex'),
+    contentHashScope: 'chunk', contentHashAlgorithm: 'sha256', contentHashLength: 64, contentHashVersion: 1,
+    lineStart, lineEnd,
+  };
+  return { row: proofRow, sourceBytes, trustedWorkspaceRevision: WS, manifestSha256: `sha256:${'b'.repeat(64)}`, expectedInputSha256: 'a'.repeat(64), actualInputSha256: 'a'.repeat(64) };
+}
+
+test('an LF chunk from a CRLF file is located at its raw byte offsets under a distinct policy', () => {
+  const args = crlfFixture('// head\r\nconst a = 1;\r\nconst b = 2;\r\n', 'const a = 1;\nconst b = 2;', 2, 3);
+  const proof = verifyEg2BindingDerivedChunkProvenanceV1(args);
+  assert.equal(proof.verified, true, JSON.stringify(proof));
+  assert.equal(proof.policy, EG2_CRLF_SPAN_PROVENANCE_POLICY_V1);
+  const rawSpan = args.sourceBytes.subarray(proof.startByte, proof.endByte);
+  assert.equal(rawSpan.toString(), 'const a = 1;\r\nconst b = 2;');
+  assert.equal(proof.sourceSpanSha256, `sha256:${createHash('sha256').update(rawSpan).digest('hex')}`);
+  const decision = evaluateEg2WriteAuthorityV1({
+    ...base,
+    grant: { ...grant, permittedSourceRefs: ['src/w.ts'] },
+    row: {
+      relativePath: 'src/w.ts', workspaceRevision: null, bindingPresent: true, bindingWorkspaceRevision: WS,
+      bindingSourceRevision: proof.sourceRevision, diskSourceRevision: proof.sourceRevision,
+      contentHash: args.row.contentHash, inputSha256: proof.inputSha256, bindingDerivedProof: proof,
+    },
+  });
+  assert.deepEqual(decision.reasons, []);
+});
+
+test('an LF chunk that repeats after normalization stays refused', () => {
+  const args = crlfFixture('const a = 1;\r\nreturn a;\r\n--\r\nconst a = 1;\r\nreturn a;\r\n', 'const a = 1;\nreturn a;', 1, 2);
+  assert.deepEqual(verifyEg2BindingDerivedChunkProvenanceV1(args).reasons, ['CHUNK_CONTENT_AMBIGUOUS_IN_SOURCE']);
+});
+
+test('LF-space offsets stored as an exact raw span are refused on a CRLF file', () => {
+  const content = 'const b = 2;';
+  const args = crlfFixture('// head\r\nconst b = 2;\r\n', content, 2, 2);
+  const startByte = Buffer.byteLength('// head\n');
+  const storedSourceSpan = {
+    status: 'BYTE_MATCH_NOT_ADMITTED', method: 'EXACT_PRODUCER_BYTE_RANGE', sourceAuthority: 'NOT_VERIFIED', evidenceAdmitted: false,
+    sourceRef: 'src/w.ts', sourceRevision: args.row.bindingSourceRevision, sourceByteLength: args.sourceBytes.length,
+    startByte, endByte: startByte + content.length, sourceSpanDigest: `sha256:${args.row.contentHash}`,
+  };
+  const result = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...args.row, storedSourceSpan } });
+  assert.deepEqual(result.reasons, ['STORED_SOURCE_SPAN_INVALID:SPAN_READBACK_CONTENT_MISMATCH']);
+});
+
+test('a UNIQUE_* descriptor over repeated text is refused', () => {
+  const { args, proofRow, descriptor } = storedSpanFixture();
+  const r = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, storedSourceSpan: { ...descriptor, method: 'UNIQUE_EXACT_CONTENT_MATCH' } } });
+  assert.deepEqual(r.reasons, ['STORED_SOURCE_SPAN_INVALID:SPAN_UNIQUENESS_CLAIM_UNPROVEN']);
+});
+
+test('producer offsets pointing at the other copy of repeated text are refused', () => {
+  const { args, proofRow, descriptor, startByte } = storedSpanFixture();
+  const otherCopy = { ...descriptor, startByte: 0, endByte: startByte - 1 };
+  const wrongLine = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, storedSourceSpan: otherCopy } });
+  assert.deepEqual(wrongLine.reasons, ['CHUNK_LINE_RANGE_MISMATCH']);
+  const noLines = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...proofRow, lineStart: null, lineEnd: null, storedSourceSpan: otherCopy } });
+  assert.deepEqual(noLines.reasons, ['STORED_SOURCE_SPAN_INVALID:SPAN_OCCURRENCE_UNCORROBORATED']);
+});
+
+test('multibyte text resolves to UTF-8 byte offsets, and an offset inside a character is refused', () => {
+  const content = 'const b = 2;';
+  const args = crlfFixture('// \u00fcn\u00efcode \u2713\nconst b = 2;\n', content, 2, 2);
+  const proof = verifyEg2BindingDerivedChunkProvenanceV1(args);
+  assert.equal(proof.verified, true, JSON.stringify(proof));
+  assert.equal(args.sourceBytes.subarray(proof.startByte, proof.endByte).toString(), content);
+  const good = qualifyChunkSourceSpanV1({ sourceBytes: args.sourceBytes, chunkContent: content, sourceRef: 'src/w.ts' });
+  const split = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...args.row, storedSourceSpan: { ...good, startByte: 4 } } });
+  assert.deepEqual(split.reasons, ['STORED_SOURCE_SPAN_INVALID:SPAN_READBACK_CONTENT_MISMATCH']);
 });
