@@ -843,3 +843,22 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 - Limits: 5,534 import edges had both ends in the corpus, imports only, one residual linear layer (not a tuned GNN); SOM and 4D were trained here, not the stored `atlas_topology_index` coordinates.
 - Script and receipt: `.tmp/atlas/eg2-p23/p23.py`, `eval-20261216T193005.json`.
 - Next: P3.1.
+
+### Update 19:34 PT (acceptance for P1.2-P3.1)
+
+- P3.1 grounded query PASS: CPU EG2 query -> top 6 b3d9-bound FP32 chunks in PG18 -> 6/6 source files hash to their admitted `source_revision` -> Ornith 1.5 9B on `:8090` -> answer cites E3, E5, E6, 0 unresolved citations. 12 s retrieve, 6 s synthesize, no writes. Scope: script-level, not the app ACE assembler, no reranker. Receipt `.tmp/atlas/eg2-p31/grounded-20261216T193254.json`.
+- P3.1 Four-head vs XGBoost BLOCKED: `four_head_v1_13d.onnx` takes 13 floats with no availability-mask input (missing features would need zero-fill); `models/xgboost-reranker.ubj` takes a different 16-feature schema. Needs both retrained on one masked feature ABI, and reviewed labels for an accuracy claim.
+- `:8090` restored (ornith-1.5-9b, text only).
+
+| Item | State |
+|---|---|
+| P0.9 / P0.10 canary + backfill | done, 8,150 written and read back |
+| P1.1 ledger | run; RETIRE 39,067 unverified, do not act on it |
+| P1.2 rechunking | dry run proven, nothing persisted |
+| P1.3 Turbo8 schema | done |
+| P1.4 Turbo8 projection | deferred by operator |
+| P1.5 hybrid | measured, RRF stays default |
+| P2.1 Arrow/PFB1 + real 4-bit | pass |
+| P2.2 PageRank/PPR parity | pass (imports only) |
+| P2.3 topology | measured, no promotion |
+| P3.1 grounded query | pass; reranker head-to-head blocked |
