@@ -122,7 +122,7 @@ export interface Eg2BatchRowProvenanceInputV1 {
   chunkSha256: string;
   storedChunkHash: string;
   bindingChecksum: string;
-  hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' | 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1';
+  hashMatchedBy: Eg2ChunkHashRecipeV1;
   sourceByteLength: number;
   startByte: number;
   endByte: number;
@@ -169,7 +169,7 @@ export interface Eg2BatchExecutionReceiptRowV1 extends Omit<AlgorithmExecutionRe
       chunkSha256: string;
       storedChunkHash: string;
       bindingChecksum: string;
-      hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1' | 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1';
+      hashMatchedBy: Eg2ChunkHashRecipeV1;
       sourceByteLength: number;
       startByte: number;
       endByte: number;
@@ -226,6 +226,25 @@ function eg2OutputChecksumRowsV1(rows: readonly {
     persistedHalfvecWireSha256,
     ...(precisionComparison === undefined ? {} : { precisionComparison }),
   }));
+}
+
+type Eg2ChunkHashRecipeV1 =
+  | 'UTF8_CHUNK_BYTES_SHA256_V1'
+  | 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1'
+  | 'CARD_UTF8_CHUNK_BYTES_SHA256_PREFIX16_V1';
+
+/** card: chunks store the first 16 hex characters of the chunk SHA-256; every other recipe stores a full digest. */
+function storedChunkHashValidV1(recipe: unknown, stored: unknown, chunkSha256: string): boolean {
+  if (typeof stored !== 'string') return false;
+  switch (recipe) {
+    case 'CARD_UTF8_CHUNK_BYTES_SHA256_PREFIX16_V1':
+      return /^[a-f0-9]{16}$/.test(stored) && chunkSha256.slice(0, 16) === stored;
+    case 'UTF8_CHUNK_BYTES_SHA256_V1':
+    case 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1':
+      return SHA256_HEX_V1.test(stored);
+    default:
+      return false;
+  }
 }
 
 function requireDigestV1(value: unknown, field: string): string {
@@ -295,14 +314,14 @@ export function buildEg2BatchExecutionReceiptV1(input: {
     const sourceFileSha256 = requireDigestV1(row.sourceFileSha256, 'SOURCE_FILE_SHA256');
     if (sourceRevisionMatch[1].toLowerCase() !== sourceFileSha256) throw new Error('EG2_PROVENANCE_SOURCE_REVISION_DIGEST_MISMATCH');
     const chunkSha256 = requireDigestV1(row.chunkSha256, 'CHUNK_SHA256');
-    const storedChunkHash = requireDigestV1(row.storedChunkHash, 'STORED_CHUNK_HASH');
+    if (!storedChunkHashValidV1(row.hashMatchedBy, row.storedChunkHash, chunkSha256)) throw new Error('EG2_PROVENANCE_STORED_CHUNK_HASH_INVALID');
+    const storedChunkHash = row.storedChunkHash.toLowerCase();
     const bindingChecksum = requireDigestV1(row.bindingChecksum, 'BINDING_CHECKSUM');
     const sourceSpanSha256 = requireDigestV1(row.sourceSpanSha256, 'SOURCE_SPAN_SHA256');
     if (typeof row.sourceRef !== 'string' || !row.sourceRef.trim() ||
         typeof row.chunkId !== 'string' || !row.chunkId.trim() ||
         !Number.isSafeInteger(row.sourceByteLength) || row.sourceByteLength < 1 ||
         !Number.isSafeInteger(row.startByte) || !Number.isSafeInteger(row.endByte) || row.startByte < 0 || row.endByte <= row.startByte || row.endByte > row.sourceByteLength ||
-        !['UTF8_CHUNK_BYTES_SHA256_V1', 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1'].includes(row.hashMatchedBy) ||
         sourceSpanSha256 !== chunkSha256) {
       throw new Error('EG2_PROVENANCE_SOURCE_SPAN_INVALID');
     }
@@ -407,9 +426,9 @@ export function validateEg2BatchExecutionReceiptV1(row: Eg2BatchExecutionReceipt
       typeof entry.chunkId === 'string' && entry.chunkId.trim().length > 0 &&
       Number.isSafeInteger(entry.sourceByteLength) && entry.sourceByteLength > 0 &&
       Number.isSafeInteger(entry.startByte) && Number.isSafeInteger(entry.endByte) && entry.startByte >= 0 && entry.endByte > entry.startByte && entry.endByte <= entry.sourceByteLength &&
-      ['UTF8_CHUNK_BYTES_SHA256_V1', 'FULLREPO_PATH_ORDINAL_CONTENT_SHA256_V1'].includes(entry.hashMatchedBy) &&
+      storedChunkHashValidV1(entry.hashMatchedBy, entry.storedChunkHash, entry.chunkSha256) &&
       entry.sourceSpanSha256 === entry.chunkSha256 &&
-      [entry.sourceFileSha256, entry.chunkSha256, entry.storedChunkHash, entry.bindingChecksum, entry.sourceSpanSha256,
+      [entry.sourceFileSha256, entry.chunkSha256, entry.bindingChecksum, entry.sourceSpanSha256,
         entry.inputSha256, entry.fp32OutputSha256, entry.persistedHalfvecWireSha256].every((digest) => SHA256_HEX_V1.test(digest));
   });
   const precisionComparisonsValid = manifestRows.every((entry) => entry.precisionComparison === undefined || (
