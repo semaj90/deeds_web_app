@@ -1,133 +1,104 @@
-# End-To-End Gap Checklist
+# End-To-End Gap Checklist — EG2 Workboard
 
-**Status**: ACTIVE  
-**Updated**: July 10, 2026  
-**Scope**: current pipeline health, missing orchestration links, and concrete next implementation steps
+**Status**: ACTIVE | **Updated**: 2026-12-17 | **Replaces**: July 10 board (archived: `docs/reports/archive/2026-12-17-end-to-end-gap-checklist/`)
 
----
+This is a workboard, not a specification authority. Contracts live in the OpenSpec owners named per row. A row is DONE only with a receipt, never from this file.
 
-## Current Health Snapshot
+## TL;DR
 
-- SSE streaming chat: `97%` | `14-step pipeline`
-- ACE context assembly: `95%` | `RAG + KAG + DAG + topology + web`
-- Qdrant vector search: `95%` | `INT8 quantized, BM42 hybrid`
-- Redis cache: `95%` | `Dual-tier memory+Redis`
-- GPU utilization: `60%` | `LibTorch CUDA active, no Triton`
-- Langfuse observability: `70%` | `42 files instrumented, not enabled`
+Retrieval is part-way: BM25 and dense EG2 run in `/api/ace/ask`; `:8100` is down because it refuses the CPU worker. CPU EG2 is qualified as a challenger (recall@10 0.983–0.987, accepted with deviation). Source/graph currentness, runtime-cache admission and the numerical tournament are open. The EG2 backfill is blocked on operator steps.
 
----
+## Refreshed Facts (2026-12-17, read-only)
 
-## Architecture Summary
+| Item | Value |
+|---|---|
+| Chunks / RTX EG2 vectors | 285,316 / 159,516 (56%); q8 challenger 1,000 |
+| Chunks without RTX vector | 125,800 |
+| Services up | `:8094` `:18094` `:8095` `:8098` `:8788` |
+| Services down | `:8100` (503, by design), `:8791`, `:5173`, `:8090` (freed by operator) |
+| OpenTelemetry | installed (`@opentelemetry/*` in `sveltekit-frontend/package.json`); bootstrap exists at `src/instrumentation.server.ts` |
+| `llm_synthesis_events` | table exists |
+| RTX worker | PID 20156, lease gen 111, expires 15:56 local |
+| Go change | committed locally `cefd270dcea`, not deployed |
 
-```text
-CLIENT (Browser)                    SERVER (SvelteKit + Docker)
-├─ Gemma4 E2B 2.3B (WebGPU)       ├─ Ollama gemma4-rotorquant:latest (5.3GB GPU)
-├─ Gemma3 270M ONNX (WASM)        ├─ Ollama embeddinggemma (300MB shared)
-├─ EmbeddingGemma 300M ONNX       ├─ LibTorch N-API (CUDA direct, 7 GPU functions)
-│                                   ├─ Worker Threads (compute-pool.ts)
-│                                   └─ RabbitMQ (10 async queues)
-├─ 7-Layer Cache: L0 LokiJS → L1 IndexedDB → L2 Server Map →
-│  L3 Redis exact → L4 Bifrost semantic → L5 Embedding Redis → L6 CouchDB DAG
-└─ Feedback Loop: Wiki → Timeline → RL Weights → QLoRA → Cache Warm → Hypergraph4D
-```
+Stale in the July board: "OTel not installed", "no bootstrap", 384d JEPA gate, Gemma/Ollama architecture diagram.
 
----
+## Top 10 Workboard
 
-## What Is Already Wired
+| # | Task | Owner / OpenSpec | State | Gate |
+|---|---|---|---|---|
+| 1 | Deploy CPU query lane to `:8100` | go-retrieval-service; EG2 pipeline §2 | code done, NOT deployed | compose override + recreate approval |
+| 2 | Current source/AST/symbol/chunk membership | `parent-atlas-eg2-mrl-symbol-reranker-pipeline` 12.2; `parent-atlas-retrieval-lineage-dag-convergence` | PARTIAL (21,855 of 32,897 candidates; 7,845 straddle chunks) | lineage producer run needs approval |
+| 3 | Fresh workspace snapshot, Graphify execution, admission | operator-owned; `.tmp/review/eg2-recovery-20261209/HANDOFF.md` | BLOCKED | `CANONICAL_SOURCE_BINDING_WRITE` + scoped grant |
+| 4 | EG2 backfill of 125,800 chunks | EG2 pipeline §2 | BLOCKED on #3 | dry-run child 0 first |
+| 5 | Neo4j + NetworkX `:8098` graph snapshot | `parent-atlas-retrieval-lineage-dag-convergence` | NOT_PROVEN (snapshots superseded) | revision-qualified snapshot |
+| 6 | Runtime-cache admission + ACE three-pass checkpoints | `parent-atlas-ace-rlm-bitfrost-integration` (ACE-PRODUCER-TRACE-01, ACE-BITFROST-CALLER-01, ACE-BITFROST-CANARY-01) | NOT_PROVEN | operator authorization for canary |
+| 7 | Promotion decisions + `llm_synthesis_events` writer | `retrieval-promotion-policy.ts` | table exists; writer not proven | persisted readback |
+| 8 | OTel/Langfuse runtime spans | existing `instrumentation.server.ts`, `observability/langfuse.ts` | bootstrap exists; spans not proven | one traced request receipt |
+| 9 | Numerical tournament: MRL512/256/128, TurboVec INT4, PCA, SVD | `turbovec-ae-quantized-benchmark-v1.py`, `simd_executors.hpp`, `turbovec_pack.hpp` | NOT_STARTED | frozen 16,384-row cohort |
+| 10 | KMeans/E-means/SOM 20x20, NES LOD, nested latent AE | `unsupervised_topology_tang_pipeline_v1.py`, `atlas_corpus_lib`, `train_latent_autoencoder.py` | NOT_STARTED; AE `BLOCKED_FP32_NULL_VALUES` | cohort first; training gated |
+| 11 | Packet-JEPA re-run and promotion gate | `scripts/atlas/export-packet-jepa-training-pairs.mjs`, `train-packet-jepa.py`, `score-packet-jepa-similarity.mjs` | EXPERIMENT; July gate was 384d coverage (384 is retired, so the cohort must be re-based on EG2 768D) | promote into XGBoost/MLP reranking only if it beats baseline MRR and NDCG@10 |
+| 12 | DSPy / GEPA above retrieval | `python/atlas_graph_runtime/dspy_predict_ace_recommender_v1.py`, `gepa_frozen_corpus_adapter_v1.py`, `doc14_bounded_rlm_recommender_v1.py`; `python/parent_atlas_dspy_repair.py`, `parent_atlas_dspy_community.py`; `scripts/atlas/run-live-dspy-ace-check-v1.py`, `ace_packet_proposal_v1.py`, `dspy_agentic_error_fixer.py`, `ace_bifrost_lm_v1.py`; tests `python/tests/test_gepa_frozen_corpus_adapter_v1.py`, `test_dspy_predict_ace_recommender_v1.py`; `atlas-dspy-repair-worker` container is exited | NOT_PROVEN (code present; live status not re-run) | reviewed examples + held-out set; bounded read-only tools; no self-promotion |
+| 13 | OaK: ontology kernel and learning lane | ontology kernel `python/atlas_oak_kernel.py` (`:8095`, live but `atlas_ontology_*` tables are empty) + `sveltekit-frontend/src/lib/server/agent/tools/oak-resolve.ts`; learning lane = sealed `LearningOutcomeV1` into OaK/DSPy-GEPA, shadow mode only (`parent-atlas-ace-rlm-bitfrost-integration`) | kernel LIVE_EMPTY; learning lane NOT_PROVEN | populate ontology from a reviewed source (operator decision); shadow mode only |
+| 14 | Headroom (LangGraph bridge V2) | legacy `sveltekit-frontend/src/mcp/langgraph-bridge.ts` (character budgets, truncation), plus `langgraph-orchestrator.ts`, `dispatcher-middleware.ts`; plugin adapter dir `src/lib/server/plugins/` | LEGACY; V2 not built (`HEADROOM-V2-01` in `tasks.md`) | UTF-8 byte budgets, pinned identity/DAG/evidence refs, fail closed; after retrieval and cache wiring |
 
-- runtime-cache contracts exist
-- SOM neighbor lookup exists
-- packet LOD manifest code exists
-- promotion policy code exists
-- JEPA experiment lane exists
-- Langfuse tracing exists
-- phase plans exist in `next_steps/active`
+Verified OpenSpec recommendations and mutation DAG feedback follow #7–#12; they need verified evidence before any DAG mutation. Rows 11 and 12 were wrongly dropped in the first rewrite and are restored here.
 
----
-
-## What Still Blocks End-To-End Completion
-
-### 1. Runtime-cache orchestration gap
-
-- runtime-cache helpers exist, but the route wiring is still thin
-- the smoke test is still mostly contract-level, not full route integration
-- promotion decisions are not yet persisted
-- exact-hit vs near-hit vs rejected semantics need a single route-level contract
-
-### 2. OTel runtime gap
-
-- `@opentelemetry/*` is not installed
-- no bootstrap module exists yet
-- retrieval / ACP / materializer spans are not emitted through a shared OTel pipeline
-
-### 3. JEPA promotion gap
-
-- `packet_jepa_similarity` exists as an experiment signal
-- canonical 384d embedding coverage is still the gating issue
-- JEPA is not yet allowed into XGBoost/MLP reranking
-
-### 4. Persistence gap
-
-- decision records are logged, but not written to the canonical promotion table
-- the cache promotion path still needs durable records for later replay and audit
-
-### 5. GPU topology gap
-
-- the PyTorch / LibTorch lane is not yet pinned to a concrete topology training contract
-- SOM 20x20 and KMeans still need a single derived-metrics writeback path
-- Neo4j classification support should consume derived topology, not raw runtime packets
-
-### 6. Plugin boundary gap
-
-- Headroom is currently only a plugin integration concept, not a control-plane authority
-- no thin adapter exists yet to isolate plugin inputs, outputs, and failures
-- plugin telemetry is not explicitly defined as execution evidence
-- plugin calls must stay side-effect free with respect to canonical truth
-
----
-
-## Concrete Execution Order
-
-1. Wire runtime-cache helpers into the route layer.
-2. Turn the runtime-cache smoke test into a real integration test.
-3. Persist promotion decisions to Postgres.
-4. Add OpenTelemetry bootstrap and spans.
-5. Raise canonical packet embedding coverage.
-6. Re-run JEPA on the real 384d cohort.
-7. Promote JEPA only if it beats baseline `MRR` and `NDCG@10`.
-8. Add the optional plugin adapter after retrieval and cache wiring are stable.
-
----
-
-## File Targets
-
-- `sveltekit-frontend/src/lib/runtime-cache/contracts.ts`
-- `sveltekit-frontend/src/lib/runtime-cache/som-neighbor-lookup.ts`
-- `sveltekit-frontend/src/lib/server/atlas/packet-lod-manifest.ts`
-- `sveltekit-frontend/src/lib/server/atlas/retrieval-promotion-policy.ts`
-- `sveltekit-frontend/tests/integration/runtime-cache-promotion.test.ts`
-- `sveltekit-frontend/src/lib/server/telemetry/`
-- `sveltekit-frontend/src/lib/server/observability/langfuse.ts`
-- `scripts/atlas/export-packet-jepa-training-pairs.mjs`
-- `scripts/atlas/train-packet-jepa.py`
-- `scripts/atlas/score-packet-jepa-similarity.mjs`
-- `sveltekit-frontend/src/lib/server/plugins/`
-
----
-
-## End-State Rules
+## Standing Rules (carried from the July board)
 
 - Postgres stays canonical truth.
 - Runtime cache stays deterministic and side-effect free on health checks.
 - OTel stays execution evidence only.
-- JEPA stays experimental until it clears the baseline gate.
+- JEPA stays experimental until it clears the baseline gate (MRR, NDCG@10).
 - DSPy stays above retrieval, not in the identity layer.
-- The architecture summary is now tracked as a file-by-file implementation board.
+- Plugin boundary (Headroom): a thin adapter that isolates plugin inputs, outputs and failures; plugin calls are side-effect free with respect to canonical truth and are not a control-plane authority. Still open; do it after retrieval and cache wiring are stable.
+- Runtime-cache needs a single route-level contract for exact-hit, near-hit and rejected, and a real integration test (`sveltekit-frontend/tests/integration/runtime-cache-promotion.test.ts`), not only the contract-level smoke test.
+- Promotion decisions need durable records for replay and audit.
+- GPU topology: SOM 20x20 and KMeans need one derived-metrics writeback path; Neo4j consumes derived topology, not raw runtime packets.
 
----
+## Dependency DAG
 
-## Recommendation
+```text
+1 deploy :8100 ──────────────┐
+3 snapshot/admission ─▶ 4 backfill ─▶ 10 AE/JEPA (needs FP32)
+2 membership ─▶ 5 graph ─▶ 6 ACE/cache ─▶ 7 events ─▶ OpenSpec recs ─▶ DAG feedback
+9 tournament ─▶ 10 KMeans/SOM/LOD
+4 backfill ─▶ 11 JEPA re-run ─▶ (only if it beats baseline) reranking
+6 ACE/cache + 7 events ─▶ 12 DSPy/GEPA (offline, reviewed examples) ─▶ 13 OaK learning lane (shadow)
+13 ontology populate (operator) ─▶ 13 OaK kernel usable
+6 ACE/cache stable ─▶ 14 Headroom V2 adapter
+8 OTel spans (parallel, observes 1–7)
+```
 
-Treat this as the working board for the next implementation slice.
+## File-By-File Targets
 
-The remaining work is not broad architecture redesign. It is finishing the route wiring, persistence, and promotion contracts that connect the already-existing modules into one end-to-end path.
+| Target | Change |
+|---|---|
+| `services/go-retrieval-service/main.go` | lane done; env + compose override remain |
+| `docker-compose.yml` (go-retrieval) | `EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256`, `EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION`, `EG2_EMBED_SERVICE_URL` to `:8094` |
+| `scripts/atlas/symbol-packet-span-closure-dryrun-v1.py` | disposition for straddling symbols |
+| `scripts/atlas/build-eg2-index-batch-v1.mts` | backfill apply, after #3 |
+| `sveltekit-frontend/src/lib/server/retrieval/search-runtime.ts` | single fusion owner; no new ranker |
+| `sveltekit-frontend/src/lib/runtime-cache/contracts.ts` | route-level exact/near/rejected contract |
+| `sveltekit-frontend/src/lib/server/atlas/retrieval-promotion-policy.ts` | persist decisions |
+| `sveltekit-frontend/src/instrumentation.server.ts` | extend spans only |
+| `python/atlas_compute/unsupervised_topology_tang_pipeline_v1.py` | reuse for KMeans/E-means/SOM |
+| `python/atlas_graph_runtime/feature_matrix_5_layout_v1.py` | 5D static layout, unchanged |
+
+## Boundaries (unchanged)
+
+- EG2 768D FP32 is canonical; 13D retrieval ABI, static 5D layout (`atlas.feature-matrix-5.entropy-first.v2`) and 4D topology stay separate.
+- No new parser, chunker, telemetry bootstrap, clustering, ranker or schema.
+- Numerical experiments: at most 4 CPU workers and 6 aggregate threads; Ornith and the 64K context preserved; ACE evidence capped at 4,096 tokens.
+
+## Acceptance (per row)
+
+- Exact test command, revision-qualified input, receipt path and independent readback.
+- CPU lane (#1): `/health` reports the named lane; `go test ./...` passes; one live `/search/codebase` with workspace binding.
+- Tournament (#9): tie-aware recall@10 vs FP32, RSS, threads, latency, candidate counts 50–1000.
+- ACE (#6): serialized packet counted with the real tokenizer at or below 4,096.
+- No claim of DONE from existing files, passing unit tests or healthy services.
+
+## Not Authorized Here
+
+Database writes, GPU interruption, model training, bulk indexing, projection activation, S3 credential rotation.
