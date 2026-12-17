@@ -784,3 +784,12 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 - [x] P1.3 Turbo8 producer/consumer schema: binding built by exported `buildEg2Turbo8BindingV1`; consumer spec feeds that output through `resolveEg2Turbo8ProjectionBindingV1` (19/19, incl. missing representation revision, non-FP32 input, mismatched projection generation).
 - [ ] P1.4 Turbo8 activation: still blocked by collection contents (135,287 points per collection lack FP32 input provenance / projection / representation revision); needs a new generation re-projected from PG `embedding_fp32`.
 - [ ] P0.9 100-row canary: needs a new admission pin and an operator-issued `EG2_CANONICAL_EMBEDDING_WRITE` grant (0 active grants at 17:55 PT).
+
+## HANDOFF 2026-12-16 19:09 PT (branch `session/2026-12-16-eg2-convergence`, not pushed)
+
+- P1.3 committed in `67697f53e92`; P1.2 planner committed in `6623e22eb59` (dry-run proven, nothing persisted).
+- P1.4 BLOCKED on an operator decision. `buildEg2QdrantProjectionPayloadV1` marks a point current only if `codebase_chunk_index.workspace_revision` equals the admitted revision; 0 of 143,249 FP32 rows match b3d9. Proving currentness from `atlas_workspace_source_bindings` (b3d9 + source_ref + source_revision, same unique-lineage and hash gates) would qualify 94,400 rows. Read-only counts. Existing Turbo8 collections untouched.
+- P2.1 MEASURED: 512 b3d9-bound rows, PG FP32 -> Arrow IPC + PFB1 -> ARPC -> rejoin, 512/512 identities and 512/512 vector byte digests equal to a fresh PG read; swapped identity and wrong workspace revision refused. Receipt `.tmp/atlas/eg2-p21/roundtrip-20261216T190835.json`. The PFB1 bits/nibbles were a synthetic pattern.
+- P2.2 not started. `scripts/atlas/run-cugraph-pagerank-ppr-parity-v1.py` (untracked) uses 9 hand-written edges and is not evidence for the real graph. First step: find or admit revision-qualified CALLS/IMPORTS edges.
+- P1.5, P2.3, P3.1 not started. `:8090` is down on purpose until P3.1 (`pwsh -NoProfile -File scripts/gpu/free-gpu-vram.ps1 -Restore`).
+- Still unverified: the P1.1 ledger's RETIRE 39,067 (possible path-resolution bug). Do not use it yet.
