@@ -778,6 +778,9 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 
 - [x] P1.2 (part) indexer overwrite guard: `index-full-repo-for-search.mjs` refuses a file (`EG2_VECTOR_CONTENT_CONFLICT`, before any Qdrant/PG write) when a path+ordinal row owns an EG2 vector and its text would change; the upsert has the same predicate as a `WHERE`. Evidence: node tests 66/66; rolled-back PG rehearsal on a real EG2-owned row updated 0 rows.
 - [ ] P1.2 replacement identity for changed chunks (needed before the ~36k-chunk rechunk can write) and bounded rechunk canary.
+  - DRY_RUN_PROVEN 2026-12-16: `scripts/atlas/lib/eg2-rechunk-plan-v1.mjs` (8/8 tests). Canary on the 7 P0.3 files with the pinned EG2 tokenizer: 3,119 chunks, max 410 tokens, 0 id collisions, 3,119/3,119 insert + exact readback inside a rolled-back transaction, 0 persisted. Receipt `.tmp/atlas/eg2-rechunk-canary/canary-2026-12-17T03-05-48-443Z.json`.
+  - Cause of the P0.3 misses: 164/170 chunks are synthetic text from `chunkLargeJson` (`[path] items[..]:` + re-serialized JSON); rerunning that chunker reproduces them.
+  - Open: operator decision on persisting (3,085 of the 3,119 come from 4 generated JSON dumps); persisted rows then need bindings + a new admission and grant before EG2 writes.
 - [x] P1.3 Turbo8 producer/consumer schema: binding built by exported `buildEg2Turbo8BindingV1`; consumer spec feeds that output through `resolveEg2Turbo8ProjectionBindingV1` (19/19, incl. missing representation revision, non-FP32 input, mismatched projection generation).
 - [ ] P1.4 Turbo8 activation: still blocked by collection contents (135,287 points per collection lack FP32 input provenance / projection / representation revision); needs a new generation re-projected from PG `embedding_fp32`.
 - [ ] P0.9 100-row canary: needs a new admission pin and an operator-issued `EG2_CANONICAL_EMBEDDING_WRITE` grant (0 active grants at 17:55 PT).

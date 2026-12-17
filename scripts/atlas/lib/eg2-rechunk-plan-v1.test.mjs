@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+
+import { planReplacementChunksV1, replacementQdrantIdV1 } from './eg2-rechunk-plan-v1.mjs';
+
+const byLength = async (inputs) => inputs.map((s) => s.length);
+const plan = (source, options = {}) =>
+  planReplacementChunksV1({
+    sourceBytes: Buffer.from(source, 'utf8'),
+    sourceRef: 'a.md',
+    countTokens: byLength,
+    maxTokens: 10_000,
+    ...options,
+  });
+
+test('every chunk is the exact byte slice it claims, including CRLF, BOM and astral characters', async () => {
+  const source = '\ufeff# Title\r\n' + 'line with 😀 and é\r\n'.repeat(120);
+  const bytes = Buffer.from(source, 'utf8');
+  const { chunks } = await plan(source);
+  assert.ok(chunks.length > 1);
+  for (const c of chunks) {
+    assert.equal(bytes.subarray(c.span.startByte, c.span.endByte).toString('utf8'), c.content);
+    assert.equal(c.span.method, 'EXACT_PRODUCER_BYTE_RANGE');
+  }
+  assert.equal(chunks[0].span.startByte, 0);
+  assert.equal(chunks.at(-1).span.endByte, bytes.length);
+});
+
+test('JSON is sliced from source text, never re-serialized', async () => {
+  const source = JSON.stringify(Array.from({ length: 80 }, (_, i) => ({ id: i })), null, 2);
+  const { chunks } = await plan(source);
+  for (const c of chunks) assert.ok(source.includes(c.content));
+  assert.ok(!chunks.some((c) => c.content.includes('items[')));
+});
+
+test('over-limit windows are split until they fit, without dropping source text', async () => {
+  const source = 'x'.repeat(700);
+  const { chunks } = await plan(source, { maxTokens: 120 });
+  assert.ok(chunks.every((c) => c.tokenCount <= 120));
+  assert.equal(chunks.map((c) => c.content).join(''), source);
+});
+
+test('a window that can never fit fails closed instead of truncating', async () => {
+  await assert.rejects(plan('abc', { maxTokens: 5 }), /RECHUNK_WINDOW_CANNOT_FIT/);
+});
+
+test('invalid UTF-8 is rejected', async () => {
+  await assert.rejects(
+    planReplacementChunksV1({ sourceBytes: Buffer.from([0xff, 0xfe, 0xfd]), sourceRef: 'a', countTokens: byLength }),
+    /RECHUNK_SOURCE_NOT_UTF8/
+  );
+});
+
+test('a short token-count response is rejected', async () => {
+  await assert.rejects(plan('hello world', { countTokens: async () => [] }), /RECHUNK_TOKEN_COUNT_RESPONSE_INVALID/);
+});
+
+test('identity is deterministic, and changes with revision and span', async () => {
+  const base = { sourceRef: 'a.md', sourceRevision: 'sha256:aa', startByte: 0, endByte: 10 };
+  const id = replacementQdrantIdV1(base);
+  assert.equal(replacementQdrantIdV1({ ...base }), id);
+  assert.notEqual(replacementQdrantIdV1({ ...base, sourceRevision: 'sha256:bb' }), id);
+  assert.notEqual(replacementQdrantIdV1({ ...base, endByte: 11 }), id);
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+});
+
+test('identity does not collide with the legacy path:index id', () => {
+  const legacy = createHash('sha256').update('fullrepo:a.md:0').digest('hex');
+  const id = replacementQdrantIdV1({ sourceRef: 'a.md', sourceRevision: 'sha256:aa', startByte: 0, endByte: 10 });
+  assert.notEqual(id.replace(/-/g, ''), legacy.slice(0, 32));
+});
