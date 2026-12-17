@@ -56,6 +56,22 @@ export async function isTraceMcpHealthy() {
   }
 }
 
+async function describeUnhealthyListener() {
+  const { base } = getTraceMcpBase();
+  try {
+    const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(TIMEOUT) });
+    if (!res.ok) return [`/health returned HTTP ${res.status}`];
+    const body = await res.json();
+    const lines = ['mcp', 'postgres', 'redis']
+      .filter((name) => body?.dependencies?.[name] !== true)
+      .map((name) => `${name} is down: ${body?.details?.[name]?.error ?? 'no detail reported'}`);
+    if (lines.length) return [...lines, 'if these are Docker services, check that Docker Desktop is running'];
+    return [`/health reports ok=${body?.ok} degraded=${body?.degraded}`];
+  } catch (err) {
+    return [`/health did not answer: ${err?.message ?? err}`];
+  }
+}
+
 async function getTraceMcpTools() {
   try {
     const { base } = getTraceMcpBase();
@@ -118,6 +134,7 @@ export async function ensureTraceMcp() {
     return false;
   } else if (hasTraceMcpListener()) {
     console.error('[ensure-mcp-server] TRACE MCP port is occupied by an unhealthy listener; refusing to terminate or replace the existing process.');
+    for (const line of await describeUnhealthyListener()) console.error(`  - ${line}`);
     return false;
   }
 
