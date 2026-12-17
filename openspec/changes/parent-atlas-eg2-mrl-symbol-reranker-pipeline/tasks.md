@@ -817,3 +817,8 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 - Limits: natural-language queries favor dense; the FTS lane is not the production `search_code_lexical` owner; identifier/exact-symbol queries not tested.
 - Script and receipt: `.tmp/atlas/eg2-p15/replay.mts`, `replay-n200-1797477788735.json`.
 - Next: P2.3, P3.1.
+
+### Update 19:28 PT
+
+- 4-bit on real vectors MEASURED: 10,000 EG2 FP32 rows -> per-vector min/step + packed nibbles (392 B vs 3,072 B) -> PG18 temp `bytea` -> readback, 10,000/10,000 byte-identical, rolled back. Cosine to FP32 mean 0.962, min 0.947. Tie-aware Recall@10 (500 queries over the 10k sample): 0.814 4-bit only, 0.997 with 4-bit top 50 + FP32 rerank. Receipt `.tmp/atlas/eg2-p21/nibble4-real-20261216T192757.json`. Not full-corpus; no column added.
+- PG18 multi-column btrees already present on bindings (5), EG2 embeddings (4), chunk index (5). Admitted-file lookup used `idx_atlas_wsb_workspace_ref_digest`, index-only scan, 0.28 ms. No new index needed.
