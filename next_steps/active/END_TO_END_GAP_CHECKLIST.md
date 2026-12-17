@@ -14,12 +14,12 @@ Retrieval is part-way: BM25 and dense EG2 run in `/api/ace/ask`; `:8100` is down
 |---|---|
 | Chunks / RTX EG2 vectors | 285,316 / 159,516 (56%); q8 challenger 1,000 |
 | Chunks without RTX vector | 125,800 |
-| Services up | `:8094` `:18094` `:8095` `:8098` `:8788` |
+| Services up | `:8094` `:8095` `:8098` `:8788` `:8100` (CPU lane, READY_EG2) |
 | Services down | `:8100` (503, by design), `:8791`, `:5173`, `:8090` (freed by operator) |
 | OpenTelemetry | installed (`@opentelemetry/*` in `sveltekit-frontend/package.json`); bootstrap exists at `src/instrumentation.server.ts` |
 | `llm_synthesis_events` | table exists |
-| RTX worker | PID 20156, lease gen 111, expires 15:56 local |
-| Go change | committed locally `cefd270dcea`, not deployed |
+| RTX worker | stopped ~15:45 (was PID 20156); lease gen 111 lapses 15:56 local, not released |
+| Go change | commits `cefd270dcea`, `fce98dbfb6c`, `71a5d7ecd5d`; DEV exception approved, v2 receipt `docs/reports/eg2-cpu-query-compat-receipt-v2.json` |
 
 OTel has two files: `src/instrumentation.server.ts` (bootstrap) and `src/lib/server/observability/opentelemetry.ts` (+ spec); both exist, runtime enablement unverified.
 
@@ -29,7 +29,7 @@ Stale in the July board: "OTel not installed", "no bootstrap", 384d JEPA gate, G
 
 | # | Task | Owner / OpenSpec | State | Gate |
 |---|---|---|---|---|
-| 1 | Deploy CPU query lane to `:8100` | go-retrieval-service; EG2 pipeline §2 | code done, NOT deployed | compose override + recreate approval |
+| 1 | Deploy CPU query lane to `:8100` | go-retrieval-service; EG2 pipeline §2 | DEPLOYED to `:8100` (READY_EG2, query worker qualified); receipt-file check committed `71a5d7ecd5d`, needs rebuild with all 3 compose files; no real search proven (needs service auth token) | rebuild approval; authenticated search replay |
 | 2 | Current source/AST/symbol/chunk membership | `parent-atlas-eg2-mrl-symbol-reranker-pipeline` 12.2; `parent-atlas-retrieval-lineage-dag-convergence` | PARTIAL (21,855 of 32,897 candidates; 7,845 straddle chunks) | lineage producer run needs approval |
 | 3 | Fresh workspace snapshot, Graphify execution, admission | operator-owned; `.tmp/review/eg2-recovery-20261209/HANDOFF.md` | BLOCKED | `CANONICAL_SOURCE_BINDING_WRITE` + scoped grant |
 | 4 | EG2 backfill of 125,800 chunks | EG2 pipeline §2 | BLOCKED on #3 | dry-run child 0 first |
