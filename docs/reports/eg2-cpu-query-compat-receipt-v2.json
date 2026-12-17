@@ -1,0 +1,76 @@
+{
+  "cpuWorker": {
+    "artifactManifestSha256": "a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5",
+    "modelId": "onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx",
+    "port": 8094
+  },
+  "deviationApproval": {
+    "approvedAt": "2026-12-17",
+    "approvedBy": "operator",
+    "channel": "chat, explicit reply after the threshold miss and unproven relevance were stated",
+    "conditions": [
+      "reviewed relevance remains unproven",
+      "no write path",
+      "canonicalAuthority=false",
+      "RTX document lane unchanged",
+      "not valid for Legal AI environment"
+    ],
+    "scope": "DEV, workstation environment only, query-side only",
+    "status": "APPROVED"
+  },
+  "documentModelRevision": "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd",
+  "documentRepresentation": "semantic_768_eg2_trt_rtx_v1",
+  "documentTitleRecipe": "title: {mapped source_ref} | text: {content.trim() with ECMAScript trim}; 97 of 1000 rows use the sveltekit-frontend/ prefixed title",
+  "evidence": {
+    "chunkAsQuery1000": {
+      "inputHashMatches": 1000,
+      "path": ".tmp/review/eg2-cpu-8094-vs-rtx-1000-chunk-as-query-v2-hashfixed.json",
+      "recallAt10TieAware": 0.9862,
+      "sha256": "277a315b602462402c0fe93c2ecd2a14266c7743c2186a1e8625e76bb689f50e"
+    },
+    "realTextQueries": {
+      "path": ".tmp/review/eg2-cpu-8094-vs-rtx-real-text-queries-v1.json",
+      "recallAt10TieAware": {
+        "code_retrieval_query": 0.9833,
+        "retrieval_query": 0.9871
+      },
+      "sha256": "744468569f8158d9618cbe7821b612a0c8cc5c877243b92f6d54177c9c25c579"
+    }
+  },
+  "frozenQueryDataset": {
+    "count": 132,
+    "path": ".tmp/review/eg2-real-text-queries-frozen-v1.jsonl",
+    "sha256": "d8cf70c863abda5f97b5dbad0a3da0d5e68670b25468dd2df6c62ada51a3f33d"
+  },
+  "observedGapPoints": [
+    1.67,
+    1.29,
+    1.38
+  ],
+  "originalThreshold": {
+    "description": "mean tie-aware neighbour agreement >= 0.99 (proposed)",
+    "measured": {
+      "chunkAsQuery1000": 0.9862,
+      "realCodeQueries": 0.9833,
+      "realProseQueries": 0.9871
+    },
+    "met": false
+  },
+  "predeclaredMarginPoints": 1.0,
+  "privacy": "Receipt holds hashes, counts and aggregate metrics only. Query text and evidence stay in gitignored .tmp/review/ and are not published.",
+  "queryRecipes": {
+    "code_retrieval_query": "task: code retrieval | query: {text}",
+    "retrieval_query": "task: search result | query: {text}"
+  },
+  "relevance": {
+    "reviewed": false
+  },
+  "schema": "atlas.eg2-cpu-query-vs-rtx-docs-compat.v2",
+  "scope": "query-side only; no write path; canonicalAuthority=false; RTX lane unchanged",
+  "status": "MEASURED_THRESHOLD_NOT_MET_DEV_EXCEPTION_APPROVED",
+  "supersedes": {
+    "schema": "atlas.eg2-cpu-query-vs-rtx-docs-compat.v1",
+    "sha256": "51aa4e28b73d8cf316bf8e6d9c034ad7fbf146f13d077c5810a3bedfd269d8fb"
+  },
+  "writesPerformed": false
+}

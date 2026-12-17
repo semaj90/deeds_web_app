@@ -3520,11 +3520,11 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 // ── HTTP handlers ──────────────────────────────────────────────────────────
 
 // eg2CPUQueryCompatReceiptSHA256Pinned is the sha256 of
-// .tmp/review/eg2-cpu-query-compat-receipt-v1.json: CPU Q8 queries against RTX
+// docs/reports/eg2-cpu-query-compat-receipt-v2.json: CPU Q8 queries against RTX
 // documents, tie-aware recall@10 0.983-0.987 on 132 real queries and 0.986 on
 // 1,000 chunks. ACCEPTED_WITH_DEVIATION: it missed the 1-point margin by about
 // 0.3-0.7 points and the operator accepted it. Challenger quality only.
-const eg2CPUQueryCompatReceiptSHA256Pinned = "51aa4e28b73d8cf316bf8e6d9c034ad7fbf146f13d077c5810a3bedfd269d8fb"
+const eg2CPUQueryCompatReceiptSHA256Pinned = "b231e00c52db345cdb712f88a86f756aa89aae1485f923a12640907633050b13"
 
 // Identities the pinned receipt evaluated. A digest that is merely well formed
 // is not enough: the configured CPU worker artifact and RTX document revision
