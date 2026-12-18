@@ -172,7 +172,7 @@ export function proposeMcpToolWithViterbiV2(input: {
   const policyEntry = server.policyEntries.find((e) => mcpToolRefKey(e.ref) === refKey);
   if (!policyEntry) throw new Error(`MCP_TOOL_REGISTRY_UNKNOWN_TOOL:${refKey}`);
   if (policyEntry.permissionClass === 'UNKNOWN') throw new Error(`MCP_TOOL_UNKNOWN_PERMISSION_CLASS:${refKey}`);
-  if ((policyEntry.permissionClass === 'WRITE' || policyEntry.permissionClass === 'ADMIN') && policyEntry.approvalRequired) {
+  if (policyEntry.permissionClass === 'WRITE' || policyEntry.permissionClass === 'ADMIN' || policyEntry.approvalRequired) {
     throw new Error(`MCP_TOOL_WRITE_CAPABLE_REQUIRES_APPROVAL:${refKey}`);
   }
 

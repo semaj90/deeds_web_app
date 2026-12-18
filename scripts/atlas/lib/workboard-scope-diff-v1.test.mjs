@@ -15,3 +15,17 @@ test('rejects duplicate task identity', () => {
   const board = { sourceFileHashes: { a: 'x' }, taskInventory: [task, task] };
   assert.throws(() => compareWorkboardScopeV1(board, board), /DUPLICATE/);
 });
+
+test('explicit relocations distinguish exact, changed and ambiguous task blocks', () => {
+  const rows = (source, blocks) => blocks.map(([blockHash, sourceCheckboxState], i) =>
+    ({ source, taskKey: source + i, blockHash, sourceCheckboxState }));
+  const before = { sourceFileHashes: { old: 'a' }, taskInventory: rows('old',
+    [['one', 'OPEN'], ['two', 'OPEN'], ['three', 'DONE'], ['three', 'DONE']]) };
+  const after = { sourceFileHashes: { next: 'b' }, taskInventory: rows('next',
+    [['one', 'OPEN'], ['two', 'DONE'], ['three', 'DONE']]) };
+  const result = compareWorkboardScopeV1(before, after, { relocationPaths: { old: 'next' } });
+  assert.deepEqual(result.relocationReadback, [{ from: 'old', to: 'next', sameFileBytes: false,
+    oldTasks: 4, newTasks: 3, exact: 1, ambiguous: 2, unresolved: 1 }]);
+  assert.equal(result.completionInferredFromCountDelta, false);
+  assert.throws(() => compareWorkboardScopeV1(before, after, { relocationPaths: { old: 'missing' } }), /SOURCE_MISSING/);
+});

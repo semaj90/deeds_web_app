@@ -75,6 +75,7 @@ async function inspectQdrantTarget(target) {
   const mrlTransformRevisions = new Set();
   const projectionRevisions = new Set();
   const representationRevisions = new Set();
+  let missingRepresentationRevisionCount = 0;
   let sample = null;
   let offset = null;
   while (true) {
@@ -126,13 +127,10 @@ async function inspectQdrantTarget(target) {
         projectionRevisions.add(projectionRevision);
       }
       const representationRevision = pt?.payload?.representation_revision;
-      const parsedRepresentationRevision = typeof representationRevision === 'number'
-        ? representationRevision
-        : typeof representationRevision === 'string' && /^\d+$/.test(representationRevision)
-          ? Number(representationRevision)
-          : NaN;
-      if (Number.isSafeInteger(parsedRepresentationRevision) && parsedRepresentationRevision > 0) {
-        representationRevisions.add(parsedRepresentationRevision);
+      if (typeof representationRevision === 'string' && /^sha256:[a-f0-9]{64}$/.test(representationRevision)) {
+        representationRevisions.add(representationRevision);
+      } else {
+        missingRepresentationRevisionCount++;
       }
     }
     offset = scrollData?.result?.next_page_offset ?? null;
@@ -158,7 +156,8 @@ async function inspectQdrantTarget(target) {
     qualifiedFp32ProjectionInputCount,
     mrlTransformRevisions: [...mrlTransformRevisions].sort(),
     projectionRevisions: [...projectionRevisions].sort(),
-    representationRevisions: [...representationRevisions].sort((a, b) => a - b),
+    missingRepresentationRevisionCount,
+    representationRevisions: [...representationRevisions].sort(),
     vectorName: target.vectorName,
     dimensions: vecCfg.size,
     datatype: vecCfg.datatype,
@@ -212,7 +211,7 @@ async function main() {
       if (c.missingProjectionRevisionPoints > 0 || c.invalidProjectionRevisionPoints > 0 || c.projectionRevisions.length !== 1) {
         blockers.push(`QDRANT_PROJECTION_REVISION_UNQUALIFIED:${c.collectionName}:missing=${c.missingProjectionRevisionPoints}:invalid=${c.invalidProjectionRevisionPoints}:distinct=${c.projectionRevisions.length}`);
       }
-      if (c.representationRevisions.length !== 1) {
+      if (c.missingRepresentationRevisionCount > 0 || c.representationRevisions.length !== 1) {
         blockers.push(`QDRANT_REPRESENTATION_REVISION_UNQUALIFIED:${c.collectionName}:distinct=${c.representationRevisions.length}`);
       }
       if (c.collectionName === 'codebase_chunks_eg2_mrl512_turbo8' &&
@@ -226,9 +225,6 @@ async function main() {
       const [mrl512, full768] = qdrantChecks;
       if (mrl512.projectionRevisions[0] !== full768.projectionRevisions[0]) {
         blockers.push('QDRANT_TURBO8_TRANSFORM_REVISION_PAIR_MISMATCH');
-      }
-      if (mrl512.representationRevisions[0] !== full768.representationRevisions[0]) {
-        blockers.push('QDRANT_TURBO8_REPRESENTATION_REVISION_PAIR_MISMATCH');
       }
     }
     const baseRepresentation = repRes.rows.find((r) => r.representation_id === 'semantic_768_eg2_trt_rtx_v1');

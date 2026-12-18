@@ -1908,6 +1908,27 @@ This is an ordered implementation checklist, not a completion claim. Keep source
 - `npx vitest run src/lib/server/atlas/language/ts-morph-semantic-enrichment.spec.ts` passed **7/7**. This proves the local candidate-range behavior; it does not provide semantic resolution receipts for the 64-file cohort or establish canonical symbol IDs.
 - No DB/graph writes or OpenSpec task closures occurred. Next, run the existing semantic bridge over bounded frozen-cohort declaration candidates with current tsconfig/project context and byte-read back its output ranges, then reconcile results to exact chunk and symbol-version rows. Keep the goal open.
 
+### 2026-12-15 — Svelte virtual compiler observations
+
+- Added a repeatable read-only cohort audit using the existing Svelte compiler transform, source-map library and ts-morph. The adapter checks original identifier bytes and maps local declaration targets back to source spans. Generated or unmapped identifiers are excluded. The compiler project is in memory without project libraries or import resolution, so external targets remain unresolved.
+- Of 64 frozen ordinals, 63 were analyzed and one (`sveltekit-frontend/temp.svelte`) was stale against the frozen digest. The run produced 10,321 mapped identifier observations, 7,192 compiler symbols, and 5,237 declaration-name observations. Of 5,084 non-declaration observations, 3,913 have one mapped local declaration and 1,171 have none. Independent readback verified all 6,704 declaration target spans and all ordinal identities.
+- Receipt `.tmp/review/svelte-virtual-symbol-cohort-64-v1.json` has SHA-256 `23c1d583c9828a7b4337a518c1833b43c1390f0fd36dacf2d7c6e3f5e946960c`. The source-map fixture passed 2/2 and the ts-morph candidate bridge suite passed 8/8, including rejection of a same-name reference within a declaration range.
+- These are compiler observations. Project-aware import resolution, current canonical symbol versions, chunk joins, reviewed domain mappings and live retrieval remain open. No canonical writes or task closures occurred.
+
+### 2026-12-15 — Project-aware Svelte symbol audit
+
+- Added a separate project-configured mode to the existing cohort audit. Each file uses the frontend TypeScript configuration in a short-lived worker to bound compiler memory. The isolated mode remains available. Project mode records mapped local declarations and source-digested external alias targets, excluding dependencies in node_modules.
+- The 64-file run analyzed 63 unchanged files, retained one stale source, and completed with zero worker or transform errors. It recorded 10,321 byte-mapped identifier observations, 9,688 compiler symbols, 3,913 references with one local declaration and 189 observations with external declarations. Independent readback verified 6,985 local target spans and 189 external target spans across 20 files, with zero mismatches.
+- Receipt `.tmp/review/svelte-project-symbol-cohort-64-v1.json` SHA-256 `fe2c4fd88b86c0385b5db431fe5084fbbad1576f764e80778eea0756a8e468a0`. Source-map and import fixtures passed 3/3. The run uses virtual TypeScript documents and supplies compiler observations. Canonical symbol-version identity, exact chunk membership, reviewed taxonomy, and graph admission remain unproven. No canonical writes occurred.
+
+### 2026-12-15 — External document ordinal and feature coverage
+
+- Added a read-only freeze using the existing PostgreSQL connection resolver and a repeatable-read transaction. The external-document universe contains 864 distinct chunks, 852 stored embeddings, 12 missing embeddings and 864 lexical indexes. All chunk text checksums and byte lengths matched. Page and chunk revisions remain separate. Page source-byte slices and model lineage remain unverified.
+- Manifest `.tmp/review/external-doc-ordinal-universe-v1.json` has checksum `58a93d54d2b3aa5d46f08dbe9da0d1f5874549a883b2d20b3ad6359fdbc6d3ee` and ordinal-map checksum `858b9c927e957fc262a0675fff1ed764f86fc88cf60efdeac2e3473caff98ea2`. The legacy vectors remain unqualified for EG2.
+- Added a named 25-column missing-value audit on the frozen external-document ordinals. It records null values, zero presence bits and reasons for uncomputed or unqualified inputs. Receipt `.tmp/review/external-doc-feature-nulls-v1.json` SHA-256 `d435a86139bf97feee6d77140d0740f04e9ed5e21d7d5fb9f76b91354fe5f080`. Query-time scoring and source/representation admission still require actual request receipts.
+- No datastore mutations or OpenSpec task closures occurred. The code and document universes remain distinct.
+- The existing read-only document replay for the pgvector HNSW query returned four verified citations through PostgreSQL FTS and built a context manifest. Added independent matching of each citation to the frozen page/chunk revisions, checksum and byte interval. All four matched frozen ordinals 253, 365, 292 and 184. Receipt `.tmp/review/goal-doc-lexical-ace-readonly-v1.json` records manifest checksum `e22bb2f774b3950001cdb95a2ba5e5f1d6e50b5e125e831bb7d26ece2231707b`. Production admission remains false.
+
 ### 2026-12-15 — Full-corpus EG2 FP32 recovery (`FP32-04` through `FP32-07`)
 
 - **Authorized live RTX TensorRT-RTX 1.7 (`:18094`) recovery of `public.codebase_chunk_eg2_embeddings.embedding_fp32` (`vector(768)`)** for `representation_id = 'semantic_768_eg2_trt_rtx_v1'` (`model_revision = 'eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd'`), preserving all existing `embedding halfvec(768)` rows untouched. Every row passed exact `input_sha256` verification (`title: <relative_path> | text: <trimmed_content>`), finite unit-norm check (`|norm - 1.0| <= 1e-3`), and parity check against the existing `halfvec(768)` vector (`cosine >= 0.999`, `max_abs_diff <= 0.01`). `:8094` CPU Q8 (`EXPERIMENT`) was never used to write canonical rows.
@@ -1947,3 +1968,210 @@ Open:
 - [ ] GIT-HO-04 Decide on the two >10MB reports: gitignore/untrack, restore to main's versions, or commit.
 - [ ] GIT-HO-05 (optional) History rewrite only if the large blobs must leave the repo entirely; needs explicit operator approval (force push).
 - [ ] GIT-HO-06 Full-diff credential scan of `338c071` was not run (only spot checks).
+
+### Read-only mixed lexical and registry readback
+
+- `replay-mixed-lexical-ace-readonly-v1.mts` ran against PG18 in a repeatable-read, read-only transaction. Four official document citations and one file/block-verified task card reached SearchRuntime RRF and a mixed ContextManifest V2. The task lane uses the existing BM25 reference on exact source blocks. The task-bound document manifest also passed the existing current-task resolver.
+- Receipt `.tmp/review/goal-mixed-lexical-readonly-v1.json` records fusion checksum `55480e0a0d68c2dc1e546682335a07aeb71b2ec664ca122cc8498d5e18ed9a9f` and mixed manifest checksum `078e71c2b6614ee6baa256d0948089c2f5b79bad4aa23f9a014dd673259c4c05`. The historical task corpus excluded 1,311 stale current-state cards and retained 87 with matching file/block bytes. Its workspace admission remains unproven. No production promotion or database writes.
+- Focused context/fusion tests passed 14/14, task readback test 1/1 and feature join tests 18/18. Native Svelte check exited 0 with 2,198 files, zero errors and warnings.
+- MCP snapshot audit `.tmp/review/goal-mcp-registry-snapshot-v1.json` verified surface and policy hashes. Static inventory lists 337 tools, while the saved discovery lists 13 atlas-tools and 206 trace tools. Both saved admissions reference stale surface/policy revisions. Policy coverage is partial and neither snapshot authorizes execution. No live discovery was performed.
+
+### Live MCP discovery follow-up
+
+- Ran the existing list-tools discovery against both reachable servers into scratch. It found 14 atlas-tools and 214 TRACE tools. Built scratch admissions using the existing classifier and verified both surface, policy and registry hashes. Receipt: `.tmp/review/goal-mcp-live-audit-v1.json`, checksum `c9a67d52a3db3c48b7b9d1b781d3f3c1bf36d4ce425c0af906377ad2064a9788`.
+- Atlas-tools policy covers 9 READ, 1 WRITE, 4 UNKNOWN. TRACE covers 1 READ and 213 UNKNOWN. Listing tools and matching revisions do not authorize execution. The tracked admission artifacts remain unchanged.
+- Mixed context regression now covers document/task key collisions and omitted lanes. Focused tests passed 15/15. The live mixed manifest has source revision bindings and a task-bound document manifest. Production source admission remains open.
+
+- Scoped MCP policy classification by server authority to prevent same-name tools on unrelated servers inheriting permissions. Viterbi proposals now reject WRITE and ADMIN classes even when an inconsistent entry claims approval is unnecessary. Unknown and approval-required entries remain blocked. Classifier and V2 bridge tests passed 26/26.
+### 2026-12-17 — read-only convergence verification
+
+- HEAD `71a5d7ecd5dca6514f67ddbfca6cc82c857ad51b`; working tree contains uncommitted changes. The admitted historical workspace manifest identifies `sha256:47073e90dd61fc7d1c3f1717dcec08fc9797e00f0f3ecb8d1592a42ad176801f`; current workspace admission remains unproven.
+- Native Svelte check passed 2,198 files with zero errors or warnings. Go retrieval `go test ./... -count=1`, `go vet ./...`, and `go build ./...` passed. Python classification tests passed 29/29 after fixing a sidecar import syntax error.
+- Workboard feasibility and builder both report 1,739 packages across 6,215 open leaves. The implementation-program build succeeded in scratch with 25/25 planner tests. The historical 903 estimate did not recur.
+- Read-only EG2 inventory `.tmp/review/goal-eg2-inventory-20261217-v1.json` screened 123,062 rows, including 47,306 exact metadata bindings and 10,851 nonempty chunks without a canonical semantic vector. Metadata screening does not prove source bytes or current admission.
+- Independent external-document readback matched 852/852 projected EG1 vectors with cosine 1.0; 12 of 864 canonical chunks lack projections. No database writes occurred.
+- Live Go health reports query-worker readiness only and `EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING` for codebase search. GPU lease generation 111 was reported valid by :18094; GPU execution still reports `PROFILE_REQUIRED`. No GPU inference or lease changes were made in this pass.
+- Mixed lexical replay and MCP discovery receipts remain scratch evidence. A complete qualified code/graph/ACE replay and production admission remain open.
+### 2026-12-17 — temporal event feature integration
+
+- TypeScript → Python 2 × 64 tensor parity passed with a synthetic event fixture. Fixed event checksum generation to include normalized schema defaults and verified immutable checksums before repository inserts. Historical rows remain unchanged.
+- FP64 independent NumPy GRU gate equations and a finite-difference gradient check passed. Full manual BPTT parity and reviewed four-head labels remain open. Temporal repository/ledger tests passed 15/15, Python tests 11/11, package TypeScript no-emit passed.
+
+- Added immutable action sequence verification, duplicate-delivery handling, scope/checksum checks, and a 32-feature compiler with presence channels and a prediction cutoff. The compiler grants no training eligibility.
+- Extended the existing Python policy challenger with causal 3/5 convolutions, two GRU layers and four caller-named heads, plus a strict 32+32 tensor decoder. Head target meanings and training admission remain unreviewed.
+- Temporal ledger Vitest 8/8 and package TypeScript no-emit passed. Python challenger tests 10/10 passed.
+- Read-only PG18 census `.tmp/review/goal-temporal-event-features-v1.json` found nine rows under one execution key. All nine were rejected because `event_json` lacks the canonical event identity/checksum fields. Historical diagnostic objects cannot serve as verified training events. No database writes or training occurred.
+### EG2 binding and feature identity follow-up
+
+- The read-only Turbo8 mapping dry run found historical bindings without projection revision, FP32 input provenance and representation revision. MRL512 also lacks its transform and parent lineage. The live collections have 135,287 points each; mapping metadata alone cannot establish their ancestry.
+- The existing registry now exposes a fail-closed binding assessment. Its focused suite passed 20/20. The full native Svelte check exited 0 with 2,198 files, 0 errors and 0 warnings.
+- The qualified eight-row projection dry run returned `TOURNAMENT_ADMISSION_BINDING_UNRESOLVED` with zero eligible rows. The current source-selection plan and tournament admission name different snapshots and workspace revisions. The projector targets the separate MRL256/768 collection, so this run cannot repair Turbo8 MRL512.
+- Feature-label preview now includes a V2 identity key binding all six database identity fields, including source revision. Historical V1 keys remain unchanged. `npx --no-install tsx --test scripts/atlas/lib/feature-label-evidence-row-v1.test.mjs scripts/atlas/lib/feature-label-candidate-v1.test.mjs` passed 12/12. The adversarial test demonstrates the V1 collision and V2 separation.
+- No canonical writes, graph promotion, GPU lifecycle changes or task closures occurred. Current source admission and independently verified projection ancestry remain open.
+### Workboard scope and ATLASDOM verification follow-up
+
+- Rebuilt the implementation program in scratch from `docs/reports/openspec-workboard-v1.json`. The count invariant passed with 1,739 packages, 656 review leaves and 6,215/6,215 open tasks accounted for. No tasks were selected.
+- Compared the December 1 board with the December 12 primary board and a fresh scratch all-roots board. All 14 removed primary paths exist under `legal/openspec`; 10 files are byte-identical. Across 1,198 relocated historical tasks, 1,138 exact unique block/state matches and 60 unresolved remain. Counts cannot establish completion. See `.tmp/review/goal-workboard-relocation-readback-v1.json`.
+- Extended the existing scope diff with explicit relocation readback and ambiguity handling. Scope/program tests passed 28/28.
+- A read-only live `:8095/classify` request used exact bytes from a source in the admitted snapshot. The returned crosswalk revision matched local, the projection verified and mapped to `ATLASDOM:database`. Receipt: `.tmp/review/goal-live-atlasdom-readback-v1.json`. This is proposal evidence.
+- Hardened the local crosswalk verifier against resealed target changes and non-boolean authority flags. Python classification/crosswalk tests passed 15/15. The running sidecar was not restarted with this verifier change.
+- No datastore writes, service restarts, GPU lease changes or task closures occurred. Production replay remains open.
+### AST-grep cross-runtime fixture parity
+
+- Added a real CLI/N-API/Python comparison in `scripts/atlas/lib/ast-grep-cross-runtime-parity-v1.test.mjs`. It checks pinned CLI 0.45.3, Unicode, astral characters, CRLF, multiple functions and exact UTF-8 source slices. The N-API UTF-16 offsets and Python code-point offsets are converted through their existing owners.
+- `node --test scripts/atlas/lib/ast-grep-cross-runtime-parity-v1.test.mjs` passed 1/1. This covers function-declaration fixtures, including source-slice verification. Full corpus, Svelte template semantics and deployed sidecar parity remain separate gates. OPS-06c stays open.
+### Full-root workboard program readback
+
+- Fresh scratch build with `--include-secondary-roots --include-cohort-source-roots` found 152 changes, 17,065 tasks and 7,936 open. The program build accounted for all 7,936 with 1,772 packages and 2,245 review leaves, zero duplicate/missing/foreign assignments and zero selected tasks. This is a different scope from the 6,215-open primary board.
+- The historical December 1 to current all-roots comparison found 14 relocated Legal-AI files, 10 byte-identical files, 1,138 unique exact task-block/state matches and 60 unresolved historical tasks. The generated receipts are `.tmp/review/goal-workboard-all-roots-scope-diff-v1.json` and `.tmp/review/goal-workboard-relocation-readback-v1.json`. No task completion is inferred from relocation.
+
+### Feature lineage admission verification
+
+- The V2 projection gate now checks the registry validator's receipt identity, checksum format, status and non-authority flags. Source-bound rows also require matching source and workspace identities from the binding resolver. These checks do not grant runtime or write authority.
+- `node --test scripts/atlas/lib/observation-feature-lineage-admission-v2.test.mjs scripts/atlas/lib/source-binding-resolver-v1.test.mjs scripts/atlas/lib/observation-feature-lineage-admission-v1.test.mjs` passed 32/32, including malformed approvals and mismatched bindings. Live feature production and bounded canary admission remain open.
+
+### Temporal event readback diagnostics
+
+- The read-only PG18 probe found 9 events in 1 execution. All 9 JSON payloads lack `event_id` and `event_checksum`; the JSON keys are diagnostic report fields. These rows cannot compile as action events. The probe now separates missing identities from mismatched values and records sampled group scope. See `.tmp/review/goal-temporal-event-diagnostics-v1.json`.
+- `node --import tsx scripts/atlas/test-temporal-event-tensor-parity-v1.mts` passed 2 × 64 TypeScript/Python feature parity. This fixture does not qualify the historical events for training. No event rows were changed.
+
+### Mixed lexical replay and source boundary
+
+- The read-only mixed replay returned four verified document chunks and one current task block. It excluded 1,311 stale tasks. The historical task workspace remains unproven, and production admission remains false. Receipt: `.tmp/review/goal-mixed-lexical-readonly-v1.json`.
+- Task-card byte readback now rejects paths resolving outside the workspace through a junction or symlink. Its focused tests passed 2/2. `npm --prefix sveltekit-frontend run check:native` passed 2,198 files with zero errors or warnings. The replay establishes lexical document/task context assembly only.
+
+### EG2 projection admission and external-document readback
+
+- Fresh headless status reports `READY_EG2` for the query worker only. Codebase search remains unready with `EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING`; :18094 is unavailable. The :8090 status reports 316 MiB free, an expired generation-111 lease and unsupported graceful release. No lifecycle action was taken.
+- The bounded `--qualified-fp32-only --limit=8` dry run prepared zero rows. The current tournament admission and source-selection plan disagree on snapshot, workspace and selection checksum. Resolve the matching authoritative pair before projection. The current PG18 count is 159,516 RTX-labelled rows, 159,328 physically FP32; this is not an admission count. Receipt: `.tmp/review/goal-eg2-projection-canary-dryrun-v1.json`.
+- Independent read-only external-document projection readback found 852 unique EG1 points, cosine minimum/mean 1, zero reported issues, 12 canonical rows without points and zero stored PG point IDs. The readback does not establish EG2 lineage or atomic cross-store consistency. Receipt: `.tmp/review/goal-external-doc-qdrant-readback-v1.json`.
+- The projector now accepts an explicit admission/plan/snapshot triple and verifies the frozen snapshot digest and existing source-selection reconciliation. The matching `readmit-r5` triple produced 8/8 exact unique bound, serving-qualified rows in a bounded dry run, with zero upserts. Receipt: `.tmp/review/goal-eg2-projection-reconciled-v2.json`. Projection writes and Go MRL512 serving binding remain open. The reconciliation and projection contract suites passed 17/17.
+- Consolidated partial readback: `.tmp/review/goal-convergence-partial-receipt-v1.json`. Production replay remains unproven. HEAD is `070431d70b24de317bc78b9787e5fd8822b80e0d`; the workspace contains uncommitted changes.
+- Scratch program: `.tmp/review/goal-openspec-program-all-roots-v1.json`. Tracked reports and task checkboxes remain unchanged.
+### EG2 Turbo8 bounded readback and Go registry gate
+
+- Read-only PostgreSQL/Qdrant comparison of eight uniquely source-bound FP32 candidates found 8/8 points in each collection. All 16 retain the historical workspace revision and lack projection lineage fields. Minimum cosine was 0.999957657 (768D) and 0.999973318 (512D). These are numerical comparisons, with metadata proposals only.
+- The existing mapping registry has zero rows matching the current workspace and qualified binding filters. Go now requires the registered pair before workstation EG2 execution. It checks the projection selector, model and document revisions, transform, FP32 input owner and matching representation version. A caller digest alone cannot qualify the lane.
+- `node --test scripts/atlas/lib/eg2-turbo8-projection-input-contract-v1.test.mjs` passed 3/3. Go test, vet and build passed. The bounded readback receipt is `.tmp/review/goal-eg2-turbo8-proposals-v2.json`. No datastore writes or deployment occurred. Registry admission, complete lineage, recall evaluation and live ACE replay remain open.
+
+### EG2 serving identity reconciliation
+
+- Eight bounded Turbo8 point IDs matched canonical chunk row IDs and differed from legacy `qdrant_id` values. The Go Turbo8 hydration and exact rescore paths now use the canonical row ID; legacy collection lookups retain their existing mapping. The projection ID alone does not qualify a candidate.
+- A read-only PostgreSQL check found 8/8 proven lineage rows with matching source references, source revisions and exact membership. The Go classifier now rejects unverified membership and the lineage join checks the source reference and revision.
+- Go requires a matching registered numeric representation version on both Turbo8 query stages and checks the returned payload. The projection digest remains a separate identity. The proposal helper does not assign an unregistered version.
+- Go test, vet and build passed. The projection contract tests passed 4/4. No datastore writes, service deployment or GPU actions occurred. Current registry admission and live retrieval-to-ACE proof remain open.
+
+### Existing technology ontology live readback
+
+- The read-only `:8095` OAK search resolved PostgreSQL (`ATLASDOM:database.postgresql`, `ATLASTECH:postgresql_truth_store`), pgvector (`ATLASTECH:pgvector`), Valkey (`ATLASTECH:valkey`) and CUDA (`ATLASPLAT:cuda`, `ATLASLANG:cuda_cpp`, `ATLASDOM:gpu`) through the reconciled proposal profile.
+- PyTorch, cuBLAS and CUTLASS returned no matches in either existing profile. These remain unresolved; no new CURIEs were minted. Both profiles returned `PROPOSAL_ONLY`, with canonical authority and writes false. Receipt `.tmp/review/goal-ontology-readback-v1.json`.
+
+### Bounded convergence handoff
+
+- Fresh headless status reports `READY_EG2` for the worker. The locally updated Go code has not been deployed and the current-workspace Turbo8 registry remains unqualified. Worker readiness does not establish codebase retrieval readiness.
+- The operator status command reports Ornith on `:8090`, 179 MiB free, idle slots, expired lease generation 111 and unsupported graceful release. No GPU execution or lease renewal was attempted.
+- Go test, vet and build passed after source-reference and membership checks. The projection contract suite passed 4/4. See `.tmp/review/goal-convergence-handoff-v2.json` for the bounded handoff. No task checkboxes were closed. Full source-qualified retrieval, graph admission, training evidence and ACE replay remain open.
+- A fresh read-only census found 285,316 chunk rows and 159,516 EG2 rows with distinct source IDs, including 159,328 physical FP32 vectors and 188 truncated rows without FP32. These counts do not establish current workspace admission. The full correlated workspace-binding census timed out at 60 seconds; the bounded 8-row check passed. External documents remain 864 total, 852 EG1 embeddings, 0 stored point mappings. The full Qdrant readback is from the earlier receipt.
+- A set-based read-only retry completed against the frozen workspace revision. Disjoint dispositions were 94,400 physical-and-workspace matches, 65,023 without exact workspace binding, and 93 truncated after the binding check. The 94,400 are preliminary predicate matches, pending model, input digest, vector and source-byte qualification. See the updated handoff receipt.
+- The reusable `scripts/atlas/audit-eg2-workspace-coverage-v1.mjs` additionally checked unique lineage, 768 dimensions, input digest format and nonzero vector norm. It reproduced 94,400 preliminary matches, 65,023 missing bindings and 93 truncated rows. The matched model revision was the pinned TRT EPContext revision. Receipt `.tmp/review/goal-eg2-workspace-coverage-v1.json` remains diagnostic; source-byte readback and projection admission are separate gates.
+
+### Source-byte and structural-window readback
+
+- The read-only source-byte audit checked all 94,400 preliminary matches against contained source bytes, chunk spans, content hashes and the formatted input digest. 94,273 passed and 127 failed. Reasons overlap: 92 ambiguous content matches, 29 line-range mismatches, 20 binding byte-length mismatches, 20 file-digest mismatches and 3 missing content matches. The exported JSONL and its count and SHA-256 were independently checked. Receipt `.tmp/review/goal-eg2-source-byte-full-v3.json` names the export on D:. The earlier C: export failed with ENOSPC and is incomplete.
+- This checks current byte binding against recorded metadata. It does not independently establish historical inference provenance, authorize projection or prove retrieval quality. No datastore writes or production admission occurred.
+- The bounded tokenizer experiment `scripts/atlas/evaluate-eg2-structural-windows-v1.py` compared 128/256/384/512 token windows with 0/32/64 overlap and fitting observed AST spans. Twelve files passed source revision checks and twelve were stale. The 12 files contain 276 observed AST spans, 12 above 512 formatted tokens. At 512 tokens, window counts were 56/60/63 for overlap 0/32/64. The diagnostic AST selection covered 26,266 of 78,958 source bytes. Full report `D:/goal-structural-windows-v4.json`, SHA-256 `5e99e6cbd58e2db31f93598389699d4e058fd09533d98ff4f59fec3e57a7f253`. Three unit tests passed. Existing canonical chunks and relevance judgments remain separate; these measurements do not establish retrieval quality.
+- A deterministic 32-row sample from the byte-qualified export independently found 32/32 points in each existing Turbo8 collection. Numerical cosine minima were 0.999954 (768D) and 0.999963 (512D). The sampled payload fields compared to PG showed no mismatches, while all 32 lacked the expected current workspace/projection binding fields. This diagnostic manifest omits the full admission envelope, so its proposal rejection does not authorize a metadata update. Receipts: `.tmp/review/goal-source-verified-qdrant-readback-v2.json` and `.tmp/review/goal-source-byte-canary-manifest-v1.json`. No Qdrant writes or recall proof.
+- Re-running the existing projector in dry-run mode with the matching readmit-r5 authority triple and the same 32 IDs produced 32 serving-qualified proposals. Independent Qdrant readback then returned 32 metadata proposals per collection, with zero writes. This is a proposal pre-image for review, not a registry admission or write authorization. Receipts `.tmp/review/goal-source-byte-canary-projection-v1.json` and `.tmp/review/goal-source-qualified-qdrant-proposals-v1.json`.
+- `scripts/atlas/evaluate-eg2-turbo8-canary-ranking-v1.mjs` compared 32 self queries against exact FP32 cosine restricted to those same 32 identities. Mean Recall@10 was 0.990625 for 768D and 0.99375 for 512D. Receipt `.tmp/review/goal-turbo8-canary-ranking-v1.json`. This is a filtered diagnostic using stored vectors, with no full-corpus ANN or judged-query quality claim. Qdrant and PostgreSQL reads were not atomic.
+- `scripts/atlas/evaluate-eg2-qualified-cohort-ranking-v1.mjs` independently checked the evidence-stream checksum and used all 94,273 byte-qualified IDs as the filtered comparison universe. Eight stored-vector queries excluded their own rows; exact FP32 oracle versus Qdrant mean Recall@10 was 1.0 for 768D and 0.9875 for 512D. Receipt `.tmp/review/goal-turbo8-qualified-cohort-ranking-v2.json`. This small self-query diagnostic does not establish judged relevance, current Qdrant payload admission, unfiltered recall or production serving.
+
+### 2026-12-17 — packet/AST read-only boundary
+
+- The live read-only census in .tmp/review/goal-packet-ast-join-coverage-v5.json found 144 packet-symbol pairs, zero packet admission stamps and zero matching AST source revisions or node IDs. This remains a production blocker.
+- Added an opt-in Go read-only AST reader scoped to an explicitly configured repository, workspace and source root. It checks the packet revision, persisted binding checksum, repository identity mapping, exact source bytes, chunk spans and symbol evidence. The reader stays unavailable without these bindings.
+- Go tests, vet and build passed. The SQL compiled in a read-only PostgreSQL transaction with a nonexistent identity and returned zero rows. Positive live admission and deployed RPC replay remain unproven. No database writes or service restarts occurred.
+
+### Turbo8 binding and temporal diagnostic correction
+
+- Go and registrar now distinguish per-collection SHA-256 representation revisions from the shared projection recipe. Query filters and payload checks use the corresponding collection revision.
+- Focused Node tests and Go test/vet/build passed. Both live registry mappings still lack the eight binding fields. The proposal leaves representation revisions unresolved and authorizes no writes.
+- Temporal readback now reports per-field types and redacted fingerprints. PostgreSQL read-only readback found 9 events in one execution, 0 compiled, 9 rejected. Original provenance remains under review.
+- Receipts: `.tmp/review/goal-eg2-turbo8-serving-registry-v2.json`, `.tmp/review/goal-eg2-turbo8-binding-fields-proposal-v2.json`, `.tmp/review/goal-temporal-event-diagnostics-v2.json`. No database, Qdrant, GPU lifecycle or deployment changes were made. Gates remain open.
+
+### External document FTS score qualification
+
+- Added a read-only query diagnostic binding PostgreSQL raw `ts_rank` scores to verified citations and frozen document ordinals. Eight queries returned 24 bound scores; the no-answer query returned none. Receipt `.tmp/review/goal-external-doc-fts-score-coverage-v2.json`. These are FTS scores, not BM25 or normalized 25D features.
+- Two focused binding tests passed. Missing, invalid or stale identities and scores remain unavailable. The diagnostic does not promote legacy document vectors to EG2 or establish judged relevance.
+- A subsequent mixed replay stalled at the PostgreSQL connection; a bounded connection retry timed out despite TCP reachability. The earlier successful readback remains evidence for its own snapshot only. No database writes or service lifecycle changes were performed.
+- [ ] Connect qualified request-bound FTS measurements to the existing feature snapshot owner with an explicit score definition and checksum; preserve rank-only compatibility.
+- [ ] Re-run mixed retrieval and ACE readback after PostgreSQL accepts connections; evaluate held-out symbol/domain and no-answer queries separately.
+
+### Workstation convergence audit — 2026-12-18
+
+#### Bounded follow-up
+
+- Authenticated Go HTTP probe `.tmp/review/workstation-go-eg2-binding-probe-20261218.json` (SHA-256 `72f548e79b65ffa6841744a30e52d63785688d3a99fa23c38acf17e48df938e7`) returned 503 for both requests. The scoped request reached `EG2_TURBO8_PROJECTION_BINDING_UNQUALIFIED`; no chunks were returned. The requested workspace has zero matching mappings in `.tmp/review/workstation-turbo8-registry-requested-20261218.json` (SHA-256 `17c16a8be192c35f346ab6129dc39a7a89e0011c6c2bbdae5a1b2fb3667f70a0`).
+- Nine historical events match the OpenCode diagnostic writer's checksum recipe, as verified by `.tmp/review/workstation-temporal-producer-20261218.json` (SHA-256 `89d6aa12c2a548bf9faa9fb535b55eaa753706cac318bb95eb6f14ad0de9f8ae`). They lack canonical action-event payload fields and remain 0/9 training eligible. JSONB key ordering is handled using the writer's original field order.
+- `node --import tsx scripts/atlas/plan-svelte-chunk-recovery-readonly-v1.mjs .tmp/review/svelte-source-test-cohort-v1.json .tmp/review/workstation-svelte-chunk-recovery-v7-20261218.json` inspected 667 rows for the frozen 64-file cohort using all matching source refs. Exactly 547 rows across 59 files match the selected source revisions; the other 120 rows across 5 files have stale source revisions. Of the 547, 518 BIND proposals pass byte, unique-span, chunk-hash, binding checksum, embedding-input and FP32 model/shape/norm checks; 29 require review. Model/vector and packet remapping remain unqualified. Receipt SHA-256 `fea723c751a1c0a926d8ff62a25958a0ae6b4f277ddca83c234a65510dc4372b`. No binding was applied.
+- Live external-document lexical replay passed with 4 verified citations and frozen-ordinal parity (`.tmp/review/goal-doc-lexical-ace-readonly-v1.json`). This is lexical-only and does not establish hybrid or graph replay. Focused temporal and recovery tests passed 4/4.
+- `.tmp/review/workstation-svelte-symbol-overlap-20261218.json` (SHA-256 `3349f32501a823833e750495e60753d4edd750acc5ab125b5049e15882272418`) verified source spans for 518 BIND proposals. 394 contain 8,679 virtual symbol observations. These are not canonical symbol-version joins. The GraphRAG workspace gate remains blocked by an unbound operator pin and zero active grants.
+- Go EG2/semantic AST/workspace focused tests and `go vet ./...` passed. CPU spectral/low-rank tests passed 21/21 and hypergraph/sparse/topology tests passed 16/16. These are numerical/contract tests, with two Pydantic warnings and one PyTorch sparse-invariant warning. No GPU work or canonical writes occurred.
+- The n-ary task-evidence readback initially timed out. Scoped the member aggregation to the relevant predicate and disabled transaction-local JIT in the two read-only audit owners. The rerun examined 25 edges, all rejected for lifecycle/provenance conflicts, failed reconciliation, unresolved symbols and missing task revisions. Markdown planning yielded 95 specification sections, all lexically classified IRRELEVANT and requiring review. Receipts are `.tmp/review/workstation-nary-task-evidence-20261218.json` and `.tmp/review/workstation-nary-markdown-20261218.json`. Focused n-ary/Markdown/packet tests passed 14/14.
+- SearchRuntime graph, ACE resolver, feature join and tile tests passed 26/26 across 5 files. These fixture tests leave the authenticated EG2 → graph → ACE live replay open.
+- Repeated the frozen eight-point read-only ranking comparison with `node scripts/atlas/evaluate-frozen-eg2-turbo8-eight-v1.mjs .tmp/review/goal-eg2-turbo8-proposals-v2.json .tmp/review/workstation-eg2-eight-ranking-20261218.json`. Both collections achieved Recall@5 = 1.0 on self-excluded, eight-point-only queries. Local p50/p95 were 4.27/61.43 ms (768D) and 3.18/7.35 ms (512D). Receipt SHA-256 `abb8fe57f11605789971208c158113b7d8f00b5a63b2d764642beafdba90cea2`. This does not measure full-corpus or judged retrieval.
+- Reproducible authenticated probe: `node scripts/atlas/probe-go-eg2-binding-readonly-v1.mjs .tmp/review/workstation-eg2-source-canary-20261218.json .tmp/review/workstation-go-eg2-binding-probe-v2-20261218.json`. Scoped request returned 503, zero chunks, `EG2_TURBO8_PROJECTION_BINDING_UNQUALIFIED`. Receipt SHA-256 `dc02be65f95af2693aa1b11871b5f046f552078e5bb4fc89970490ca9d2f9856`. The unscoped request returned `EG2_WORKSPACE_BINDING_REQUIRED`.
+
+- **P0 / EG2 projection, PARTIAL:** `node scripts/atlas/audit-eg2-turbo8-serving-registry-v1.mjs .tmp/review/workstation-audit-turbo8-registry-20261218.json` passed the read-only audit. Both collections lack the eight required projection fields; neither mapping is qualified. Receipt SHA-256 `741bb865fa50316f389e437ab4e9a6e976667df5f912538cad444547010327f0`.
+- `node --import tsx scripts/atlas/audit-eg2-source-byte-qualification-v1.mts --limit=8 --evidence=.tmp/review/workstation-eg2-source-canary-20261218.jsonl --output=.tmp/review/workstation-eg2-source-canary-20261218.json` verified 8/8 source-byte bindings against the pinned readmit-r5 authority. The source receipt records the workspace revision and manifest digest. This bounded check grants no projection or write authority.
+- `node scripts/atlas/audit-eg2-turbo8-source-bound-canary-v1.mjs .tmp/review/workstation-eg2-source-canary-20261218.json .tmp/review/workstation-eg2-source-bound-turbo8-20261218.json` returned 8/8 numerical parity in each collection. Minimum cosine 0.9999576573660052 (768D) and 0.9999733182350126 (512D). All 8 per collection still require workspace and projection metadata. Zero admitted. Cross-store reads are not atomic.
+- Health readback reported :8094 and :8095 ok, :8100 READY_EG2 for its worker, :18094 unavailable. Worker health does not prove semantic search or ACE. Source lookup through atlas-tools returned TRACE_TOOL_ERROR / NO_PACKET; local code and direct readback supplied evidence.
+- Next: review point-level projection lineage and scoped authorization before any metadata canary. Then verify registry admission, authenticated Go search and ACE independently. No database writes, GPU lifecycle changes or task closures.
+### Svelte EG2 ranking and spectral diagnostic — 2026-12-18
+
+- Read-only source and FP32 revalidation passed for 518 frozen BIND proposals. Restricted self-excluded 24-query Recall@10: 768 Turbo8 1.00, MRL512 Turbo8 0.95 against FP32 768D. MRL512 versus its exact prefix 1.00.
+- Bounded 128-row PCA4 and cosine-neighbor spectral4 diagnostics yielded Recall@10 0.4820 and 0.5039. Eigen residual 1.72e-15. These in-cohort fits do not establish held-out relevance or graph facts.
+- Receipts: `.tmp/review/workstation-svelte-eg2-ranking-v3-20261218.json`, `.tmp/review/workstation-svelte-spectral-20261218.json`. Tests: 3/3 JS, 2/2 Python. Serving admission and live hybrid replay remain open.
+- Native TurboVec 4-bit 128D/64D restricted Recall@10 was 0.6625/0.5667 versus FP32 768D on 24 queries. Receipt: `.tmp/review/workstation-svelte-eg2-ranking-v4-20261218.json`. No serving promotion.
+- Existing code-aware BM25 built CSR/CSC over 518 byte-verified rows. Eight filename self-lookups returned positive hits; originating chunk ranks ranged from 4 to 473. This is a diagnostic without reviewed relevance labels. Receipt: `.tmp/review/workstation-svelte-eg2-ranking-v5-20261218.json`.
+- Exact MRL512/256/128 prefix Recall@10 versus 768D was 0.95/0.8875/0.7875 on the same 24 queries. Receipt: `.tmp/review/workstation-svelte-eg2-ranking-v6-20261218.json`.
+
+### Retrieved lineage and late-interaction boundary — 2026-12-18
+
+- Read-only retrieved lineage audit `.tmp/review/workstation-svelte-retrieved-lineage-v8-20261218.json` examined 518 frozen proposals. Current packet readback rejected 517 and missed one; historical membership qualified for 517. The 517 historical packet checksums match historical source bindings, while current source bindings independently verify. Packet workspace revisions remain stale. 508 proposals belong to multi-member packets across 57 distinct packets, so whole-packet review is required before any rebind. One missing membership requires separate review. No writes or admissions occurred.
+- The existing MaxSim scorer now rejects mismatched model/representation revisions and vectors of unexpected width. Focused tests passed 10/10. This proves the local compatibility guard, with no trained token encoder or live late-interaction index admission implied.
+- UIBK’s published token/slot construction uses a separately trained token head, a dense head, fixed projections and weighted tags. It is a challenger design; existing EG2 vectors cannot supply its token head. Keep EG2 serving and source-qualified graph admission separate pending a reviewed retrieval evaluation.
+
+### Whole-packet readback and Turbo8 consumer alignment — 2026-12-18
+
+- PG18.4 repeatable-read, read-only census at base HEAD `a750963f83b378f1dcaa93771449f4a89c51d160` plus local changes. All 518 selected chunks matched raw UTF-8 bytes. The 57 historical packets comprise **48 multi-member packets** (508 links) and **9 single-member packets** (9 links). The telemetry page chunk `0d6bdad6-4a8c-4995-b20e-05192a008b37` has no packet for its source. Every chunk lacks a chunk producer revision and conflicts with the mirror writer's workspace guard. No rebind was proposed.
+- Only nine rows matched the frozen evidence files. The multi-member apply receipt records 116,847 inserts on September 28. The referenced September 29 file contains an empty proposal. A valid empty checksum cannot attest the 508 links. Freeze now uses exclusive file creation and accepts a new scratch path. The diagnostic digest was identical across two runs (`1093dd2a03422fc72ad0c139f138f8d7b06dd758b3880d4573d2282d2db85161`). See `.tmp/review/workstation-svelte-whole-packet-v2-20261218.json`.
+- Compared the original 64-file ordinal map on workspace `5fbcf543…` to the separate readmit-r5 manifest on `47073e90…`. The EG2 source and input check verified 517/517 joined chunks and excluded the missing telemetry membership. Both workspaces have zero repo:root Graphify execution membership rows for these 58 paths. Daily status is BLOCKED. See `.tmp/review/workstation-svelte-readmit-r5-v1-20261218.json`. No Graphify refresh or execution authority.
+- Live Qdrant numerical checks passed 32/32 per collection (minimum cosine 0.99994995 and 0.99996906). Each point requires workspace, representation revision, projection revision, input owner and precision. MRL512 also lacks transform revision and parent ID. Cross-store reads are non-atomic. See `.tmp/review/svelte-r5-32-turbo8-20261218.json`. No points admitted.
+- SearchRuntime's registry reader now validates a SHA-256 representation revision per collection and a shared projection revision. The positive integer packet revision remains independent. SQL compares the registered upstream model, model revision and template. The legacy MRL reader is unchanged. 87 Node, 58 Vitest and 7 Go tests passed.
+- Both registry mappings point to `e24bb971…`. Neither matches readmit-r5. Each lacks eight fields listed in `.tmp/review/svelte-r5-32-registry-20261218.json`. Go reports READY_EG2 but authenticated unscoped and scoped requests returned 503 with zero chunks. The scoped error was EG2_TURBO8_PROJECTION_BINDING_UNQUALIFIED. See `.tmp/review/svelte-r5-32-go-20261218.json`. No production ACE replay, datastore write, GPU change or task closure.
+- Commands, artifact hashes and affected files are in `.tmp/review/svelte-packet-to-turbo8-handoff-20261218.json`. Scoped tsgo passed with both registry files explicitly included after removing an unused suppression. The full native check exited 1 on Windows VirtualAlloc error 1455, so the full static gate remains open.
+
+### Frozen membership validation — 2026-12-18
+
+- The historical promotion script now rejects empty, malformed, duplicate and checksum-mismatched membership freezes before querying PostgreSQL. Four focused Node tests passed. The existing 6,987-row legacy and 845-row single-member files passed structural validation; neither result grants promotion authority.
+- The legacy frozen file had zero exact packet/chunk-row matches against the 518 selected proposals. It cannot replace the missing multi-member evidence. The 508 links remain unqualified pending independent reconstruction and review. No datastore writes or task closures.
+
+### External-document readback hardening — 2026-12-18
+
+- The readback comparator now flags finite vectors with cosine below 0.999. The audit refuses a database other than legal_ai_db, duplicate canonical chunk IDs, missing embedded points and empty results. Its direction threshold is diagnostic and does not establish model lineage.
+- Six focused Node tests passed. A fresh live attempt failed at PostgreSQL 127.0.0.1:5434 (ECONNREFUSED); Qdrant :6333 was also unreachable. The previous 852-point receipt remains historical. No service was started and no projection was written.
+
+### Mixed-corpus context integration — 2026-12-18
+
+- The existing cross-corpus ContextManifest builder now accepts verified PACKET_CANDIDATE selections alongside external documents and OpenSpec task cards. It binds code source references and revisions from the verified selection. The regression exercises all three universes and rejects a missing fusion input.
+- Focused Vitest passed 16/16 and `npm run typecheck:native` passed. This is source/fixture proof. Live authenticated code and document retrieval, graph admission and ACE readback remain open. No datastore writes or task closures.
+- Added a regression for two code candidates binding the same source path to conflicting revisions. The context builder rejects the conflict; focused context tests passed 5/5.
+- Cross-corpus fusion and context now key code candidates by canonicalId, preserving distinct chunks within one packet. Regression covers two chunks sharing a packet key. Focused suites passed 18/18. Consumers persisting fusion keys must account for canonicalId differing from packetKey; no live replay or production migration was verified.
+- Fusion now rejects selections with different retrieval-policy revisions. Focused suites passed 19/19 and the native TypeScript check passed. Existing fusion consumer search found the context builder and diagnostic replay; persisted external consumers were not verified.
+### Source and ontology evidence follow-up — 2026-12-18
+
+The existing ACE V3 composer now carries a revision-matched domain prediction as HINT without replacing CURRENT semantic evidence. A byte-binding helper checks the full source digest, span digest, bounds and UTF-8 boundaries before resealing the packet. The helper requires caller-supplied source bytes and an existing span digest; live canonical packet/symbol joins remain unproven.
+
+Parent-atlas build passed. Focused ACE/HyperRAG and ContextManifest suites passed 19/19; packet and structural suites passed 18/18. Live ATLASDOM canaries passed 5/5 semantic checks, with environment-dependent receipt differences. The live technology lookup found PostgreSQL, pgvector, Valkey and CUDA in the existing profiles; PyTorch, cuBLAS and CUTLASS returned no matches. See `.tmp/review/atlasdom-live-controls-20261218.json` and `.tmp/review/technology-ontology-live-20261218.json`.
+
+No graph admission, production replay, training or task closure is implied.

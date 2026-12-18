@@ -270,6 +270,17 @@ export function attachDomainClassificationHintToAcePacketV3(
   const { integrity: _integrity, ...body } = packet;
   return buildAcePacketV3({
     ...body,
+    // Classification remains a hint. Never replace a current semantic section
+    // with a rule-derived domain or promote the hint to source authority.
+    semantic: packet.semantic.status === 'CURRENT' || packet.semantic.status === 'STALE' || classification.predictedDomain === null
+      ? packet.semantic
+      : {
+          ...packet.semantic,
+          status: 'HINT',
+          revision: classification.classifierRevision,
+          evidence_refs: [...new Set([...packet.semantic.evidence_refs, ...classification.evidenceRefs])].sort(),
+          data: { ...packet.semantic.data, domain_class: classification.predictedDomain },
+        },
     classification: {
       status: 'HINT',
       revision: classification.classifierRevision,

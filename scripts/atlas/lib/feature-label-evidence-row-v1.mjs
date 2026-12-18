@@ -59,3 +59,15 @@ export function evidenceRowKeyV1(row) {
     .update([row.packet_key, row.source_ref, row.candidate_method, row.candidate_label, row.feature_revision].join('\u0000'))
     .digest('hex');
 }
+
+// Matches the six-column database identity. Keep V1 stable for historical receipts.
+export function evidenceRowKeyV2(row) {
+  const r = FeatureLabelEvidenceRowV1Schema.parse(row);
+  return createHash('sha256')
+    .update(JSON.stringify([
+      'atlas.feature-label-evidence-key.v2',
+      r.packet_key, r.source_ref, r.source_revision,
+      r.candidate_method, r.candidate_label, r.feature_revision,
+    ]))
+    .digest('hex');
+}

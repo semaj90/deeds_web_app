@@ -6,6 +6,7 @@ import {
   actionCurrentProjectionSchema,
   projectActionCurrent,
   temporalActionChecksum,
+  verifyActionEventSequenceV1,
   type AgentActionEventV1,
   type ActionCurrentProjectionV1,
 } from './temporal-action-ledger.js';
@@ -150,7 +151,8 @@ export function createTemporalActionPostgresRepository(db: Pool | PoolClient | Q
     },
 
     async append(eventInput: AgentActionEventV1, producerRevision: string): Promise<TemporalActionAppendReceiptV1> {
-      const event = agentActionEventSchema.parse(eventInput);
+      // Reject invalid immutable events before issuing an INSERT.
+      const event = verifyActionEventSequenceV1([eventInput])[0];
       const insert = await queryable.query<{ event_id: string }>(
         `INSERT INTO atlas_agent_action_events (
           event_id, ledger_sequence, workflow_id, workflow_revision, action_id,

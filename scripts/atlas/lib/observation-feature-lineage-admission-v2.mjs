@@ -49,6 +49,11 @@ export function admitObservationFeaturePlanRowV2(row, workspaceRevision, resolve
     if (approval.threw) blocks.push('BLOCKED_REGISTRY_APPROVAL_INVALID');
     else if (!approval.value) blocks.push('BLOCKED_REGISTRY_APPROVAL_MISSING');
     else if (approval.value.registry_revision !== row.registryRevision) blocks.push('BLOCKED_REGISTRY_APPROVAL_REVISION_MISMATCH');
+    else if (!['APPROVAL_BINDINGS_VALIDATED_NOT_AUTHENTICATED', 'REVIEW_SIGNATURE_VERIFIED_NOT_RUNTIME_ELIGIBLE'].includes(approval.value.status)
+      || !present(approval.value.approval_receipt_id) || !/^[a-f0-9]{64}$/.test(approval.value.registry_checksum ?? '')
+      || approval.value.runtime_eligible !== false || approval.value.canonical_authority !== false) {
+      blocks.push('BLOCKED_REGISTRY_APPROVAL_INVALID');
+    }
   }
 
   if (!present(row.sourceVersionReceiptId)) {
@@ -59,7 +64,8 @@ export function admitObservationFeaturePlanRowV2(row, workspaceRevision, resolve
       if (!cache.binding.has(key)) cache.binding.set(key, safeCall(resolveSourceBinding, { workspaceRevision, sourceRef: row.sourceRef }));
       const binding = cache.binding.get(key);
       if (binding.threw || !binding.value) blocks.push('BLOCKED_SOURCE_BINDING_UNRESOLVED');
-      else if (binding.value.sourceRevision !== row.sourceRevision || !present(binding.value.bindingChecksum)) blocks.push('BLOCKED_SOURCE_BINDING_MISMATCH');
+      else if (binding.value.sourceRef !== row.sourceRef || binding.value.workspaceRevision !== workspaceRevision
+        || binding.value.sourceRevision !== row.sourceRevision || !present(binding.value.bindingChecksum)) blocks.push('BLOCKED_SOURCE_BINDING_MISMATCH');
     }
   } else if (typeof resolveSourceVersionReceipt !== 'function') {
     blocks.push('SOURCE_VERSION_RECEIPT_RESOLVER_NOT_PROVIDED');

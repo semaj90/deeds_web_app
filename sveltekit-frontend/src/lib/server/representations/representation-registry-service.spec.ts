@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  assessEg2Turbo8ProjectionBindingV1,
 	resolveEg2MrlProjectionBinding,
 	resolveEg2Turbo8ProjectionBindingV1,
 } from './representation-registry-service.js';
@@ -56,10 +57,10 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 	const binding = {
 		schema: 'atlas.eg2-turbo8-projection-binding.v1',
 		projectionRevision,
-		representationRevision: 3,
+		representationRevision: `sha256:${'e'.repeat(64)}`,
 		embeddingModelId: scope.embeddingModelId,
 		embeddingModelRevision: scope.embeddingModelRevision,
-		modelRevision: 'eg2-trt-epcontext@sha256:fixture',
+		modelRevision: `eg2-trt-epcontext@sha256:${'1'.repeat(64)}`,
 		mrlTransformRevision: 'eg2-mrl-prefix-l2-f32-v1',
 		mrlParentRepresentationId: 'semantic_768_eg2_trt_rtx_v1',
 		projectionInputOwner: 'public.codebase_chunk_eg2_embeddings.embedding_fp32',
@@ -74,9 +75,20 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 		{
 			collection_name: 'codebase_chunks_eg2_mrl512_turbo8', dimensions: 512,
 			representation_id: `${scope.representationId}_mrl512`,
-			binding: { ...binding, ...overrides },
+			binding: { ...binding, representationRevision: `sha256:${'f'.repeat(64)}`, ...overrides },
 		},
 	];
+
+	it('reports missing historical lineage without admitting the mapping', () => {
+		const historical = rows().map(row => ({ ...row, binding: {
+			schema: binding.schema, datatype: 'turbo8', modelRevision: binding.modelRevision,
+			pointsCountObserved: 15404, qualifiedRevisionPoints: 12135, nullRevisionPoints: 3269,
+		} }));
+		const assessment = assessEg2Turbo8ProjectionBindingV1(scope, historical);
+		expect(assessment.projectionRevision).toBeNull();
+		expect(assessment.invalidFields).toContain('0.binding.projectionInputPrecision');
+		expect(assessment.invalidFields).toContain('0.binding.projectionRevision');
+	});
 
 	it('resolves only a matching 512/768 Turbo8 pair with one explicit revision', async () => {
 		execute.mockResolvedValueOnce({ rows: rows() });
@@ -95,7 +107,6 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 
 	describe('actual registration-script output', () => {
 		const produced = async (check: Record<string, unknown> = {}, override: Record<string, unknown> = {}) => {
-			// @ts-expect-error untyped .mjs producer
 			const mod = await import('../../../../../scripts/atlas/lib/eg2-turbo8-projection-input-contract-v1.mjs');
 			const sample = rows()[0]!.binding as Record<string, unknown>;
 			const binding = mod.buildEg2Turbo8BindingV1(
@@ -117,8 +128,20 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 			return resolveEg2Turbo8ProjectionBindingV1(scope);
 		};
 
-		it('resolves', async () => {
-			await expect(resolveWith(await produced())).resolves.toEqual({ projectionRevision });
+		it('resolves distinct collection digests sharing the registered projection recipe', async () => {
+			const prefix = await produced({ representationRevisions: [rows()[1]!.binding.representationRevision] });
+			await expect(resolveWith(await produced(), prefix)).resolves.toEqual({ projectionRevision });
+		});
+		it.each([3, '3', 'sha256:bad', null])('refuses a non-digest collection revision %s', async revision => {
+			await expect(resolveWith(await produced(), await produced({representationRevisions:[revision]}))).resolves.toBeNull();
+		});
+		it('refuses stale models, invalid packet revisions and missing scope', async () => {
+			await expect(resolveWith(await produced(),await produced({sampleModelRevision:
+				`eg2-trt-epcontext@sha256:${'2'.repeat(64)}`}))).resolves.toBeNull();
+			for (const invalid of [{representationRevision:0},{representationRevision:2**31},
+				{workspaceRevision:'unscoped'},{embeddingModelRevision:'another-recipe'}]) {
+				expect(assessEg2Turbo8ProjectionBindingV1({...scope,...invalid},rows()).projectionRevision).toBeNull();
+			}
 		});
 		it('refuses a missing representation revision', async () => {
 			await expect(resolveWith(await produced({ representationRevisions: [] }))).resolves.toBeNull();

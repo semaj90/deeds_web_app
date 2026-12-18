@@ -148,6 +148,17 @@ def test_atlasdom_projection_rejects_identity_tampering(tmp_path, monkeypatch):
     tampered_crosswalk = deepcopy(out["atlasdomCrosswalk"])
     tampered_crosswalk["crosswalkRevision"] = "sha256:" + "e" * 64
     assert not verify_classifier_crosswalk_projection_v1(p, tampered_crosswalk, **args)
+    import hashlib
+    import json
+    for field, value in [("proposedAtlasdomId", "ATLASDOM:graph"),
+                         ("canonicalAuthority", 0), ("writesPerformed", 0)]:
+        forged = deepcopy(p)
+        forged[field] = value
+        forged.pop("projectionChecksum")
+        forged["projectionChecksum"] = "sha256:" + hashlib.sha256(
+            json.dumps(forged, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        ).hexdigest()
+        assert not verify_classifier_crosswalk_projection_v1(forged, out["atlasdomCrosswalk"], **args)
 
 
 def test_atlasdom_projection_refuses_target_when_ontology_identity_is_missing(monkeypatch):

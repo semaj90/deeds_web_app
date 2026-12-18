@@ -4012,7 +4012,8 @@ def _ast_evidence(req: AstChunkRequest) -> AstEvidenceResponse:
         diagnostics.append("treesitter-chunker returned no structural chunks")
 
     edges: list[AstEvidenceEdge] = []
-    file_key = f"file:{req.file_path.replace('\\\\', '/')}"
+    normalized_file_path = req.file_path.replace(chr(92), '/')
+    file_key = f"file:{normalized_file_path}"
     seen_edges: set[tuple[str, str, str, int]] = set()
     for evidence_chunk, chunk in zip(evidence_chunks, chunks):
         metadata = chunk.metadata or {}

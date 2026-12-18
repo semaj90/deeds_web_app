@@ -1,6 +1,50 @@
 import json
 import re
+import hashlib
+from pathlib import Path
 from urllib.parse import urlparse
+
+
+def qualified_dspy_snapshot_version_v1(snapshot):
+    """Bind a local snapshot to its pinned version before minting chunk identities."""
+    root = Path(snapshot).resolve()
+    manifest_bytes = (root / "manifest.json").read_bytes()
+    manifest = parse_json_no_duplicates(manifest_bytes)
+    receipt = parse_json_no_duplicates((root / "receipt.json").read_bytes())
+    digest = lambda data: "sha256:" + hashlib.sha256(data).hexdigest()
+    version = manifest.get("versionChannel")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise ValueError("DSPY_SNAPSHOT_VERSION_NOT_PINNED")
+    scope = f"https://dspy.ai/{version}/"
+    if manifest.get("scope") != scope or manifest.get("sourceAuthority") != "OFFICIAL":
+        raise ValueError("DSPY_SNAPSHOT_SCOPE_MISMATCH")
+    if receipt.get("manifestSha256") != digest(manifest_bytes):
+        raise ValueError("DSPY_SNAPSHOT_MANIFEST_DIGEST_MISMATCH")
+    if receipt.get("filesystemSnapshotWritten") is not True or receipt.get("datastoreWritesPerformed") is not False:
+        raise ValueError("DSPY_SNAPSHOT_RECEIPT_SCOPE_INVALID")
+    if manifest.get("canonicalAuthority") is not False or manifest.get("admissionState") != "LOCAL_UNADMITTED":
+        raise ValueError("DSPY_SNAPSHOT_AUTHORITY_INVALID")
+    pages_bytes = (root / "pages.jsonl").read_bytes()
+    if manifest.get("pagesManifestSha256") != digest(pages_bytes):
+        raise ValueError("DSPY_SNAPSHOT_PAGES_DIGEST_MISMATCH")
+    expected_pages = b"".join(
+        (json.dumps(page, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+        for page in manifest.get("pages", [])
+    )
+    if pages_bytes != expected_pages:
+        raise ValueError("DSPY_SNAPSHOT_PAGE_RECORDS_MISMATCH")
+    for page in manifest.get("pages", []):
+        if page.get("status") != "FETCHED":
+            continue
+        if not page.get("canonicalUrl", "").startswith(scope):
+            raise ValueError("DSPY_SNAPSHOT_PAGE_SCOPE_MISMATCH")
+        ref = Path(page["artifactRefs"]["normalizedText"])
+        artifact = (root / ref).resolve()
+        if ref.is_absolute() or ".." in ref.parts or not artifact.is_relative_to(root):
+            raise ValueError("DSPY_SNAPSHOT_PAGE_PATH_INVALID")
+        if not artifact.is_file() or digest(artifact.read_bytes()) != page.get("normalizedTextSha256"):
+            raise ValueError("DSPY_SNAPSHOT_PAGE_DIGEST_MISMATCH")
+    return version
 
 
 def reject_duplicate_json_pairs(pairs):
@@ -26,7 +70,6 @@ def validate_dspy_corpus_source_v1(config):
         "authority",
         "scopePrefix",
         "discoveryIndex",
-        "sitemap",
         "firecrawlMapEndpoint",
         "versionChannel",
     )
@@ -44,8 +87,11 @@ def validate_dspy_corpus_source_v1(config):
         errors.append("CORPUS_ID_INVALID")
     if config.get("sourceAuthority") != "OFFICIAL":
         errors.append("SOURCE_AUTHORITY_INVALID")
-    if config.get("captureMethod") != "FIRECRAWL_MAP_PLUS_BEAUTIFULSOUP_HTTP":
+    method = config.get("captureMethod")
+    if method not in ("FIRECRAWL_MAP_PLUS_BEAUTIFULSOUP_HTTP", "LLMS_INDEX_PLUS_BEAUTIFULSOUP_HTTP"):
         errors.append("CAPTURE_METHOD_INVALID")
+    if method == "FIRECRAWL_MAP_PLUS_BEAUTIFULSOUP_HTTP" and not isinstance(config.get("sitemap"), str):
+        errors.append("SITEMAP_REQUIRED")
     if config.get("storage") != "LOCAL_IMMUTABLE_SNAPSHOT":
         errors.append("STORAGE_POLICY_INVALID")
     if config.get("admissionState") != "LOCAL_UNADMITTED":
@@ -62,6 +108,8 @@ def validate_dspy_corpus_source_v1(config):
     if authority_parts and authority_parts.netloc and isinstance(prefix, str):
         for field in ("discoveryIndex", "sitemap"):
             value = config.get(field)
+            if field == "sitemap" and value is None and method == "LLMS_INDEX_PLUS_BEAUTIFULSOUP_HTTP":
+                continue
             parts = urlparse(value) if isinstance(value, str) else None
             if not parts or parts.scheme != "https" or parts.netloc != authority_parts.netloc or not parts.path.startswith(prefix) or parts.query or parts.fragment:
                 errors.append(f"URL_OUTSIDE_DECLARED_SCOPE:{field}")

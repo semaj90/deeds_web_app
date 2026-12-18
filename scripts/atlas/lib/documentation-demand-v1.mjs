@@ -42,6 +42,33 @@ function extractImportedModules(text, ecosystem) {
 
 const packageKey = (value) => String(value).toLowerCase().replaceAll('_', '-').replaceAll('.', '-');
 
+/** Evaluate a versioned research observation without treating unknown dates as fresh. */
+export function assessPackageResearchFreshnessV1({ installedVersion = null, lockedVersion = null,
+  upstreamVersion = null, documentationVersion = null, publishedAt = null, retrievedAt = null,
+  sourceRevision = null, knowledgeCutoff = null, now, windowMonths = 3 }) {
+  if (!Number.isInteger(windowMonths) || windowMonths < 2 || windowMonths > 6)
+    throw new Error('RESEARCH_WINDOW_MUST_BE_2_TO_6_MONTHS');
+  const current = new Date(now);
+  if (!now || !Number.isFinite(current.getTime())) throw new Error('RESEARCH_CLOCK_REQUIRED');
+  const cutoff = new Date(current);
+  const day = cutoff.getUTCDate();
+  cutoff.setUTCDate(1);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - windowMonths);
+  const lastDay = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate();
+  cutoff.setUTCDate(Math.min(day, lastDay));
+  const retrieved = retrievedAt ? new Date(retrievedAt) : null;
+  const published = publishedAt ? new Date(publishedAt) : null;
+  const valid = d => d && Number.isFinite(d.getTime()) && d <= current;
+  const status = !valid(retrieved) || !sourceRevision || !documentationVersion ? 'UNQUALIFIED'
+    : retrieved < cutoff ? 'STALE_CAPTURE' : 'CAPTURE_WITHIN_WINDOW';
+  return { installedVersion, lockedVersion, upstreamVersion, documentationVersion, publishedAt,
+    retrievedAt, sourceRevision, knowledgeCutoff, windowMonths, status,
+    publicationWithinWindow: valid(published) ? published >= cutoff : null,
+    installedMatchesLock: installedVersion && lockedVersion ? installedVersion === lockedVersion : null,
+    documentationMatchesInstalled: installedVersion && documentationVersion ? installedVersion === documentationVersion : null,
+    canonicalAuthority: false };
+}
+
 export function normalizeDocumentationUrlV1(value) {
   try {
     const url = new URL(value);

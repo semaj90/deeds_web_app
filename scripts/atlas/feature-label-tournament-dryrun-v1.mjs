@@ -10,7 +10,7 @@ import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.
 import { sourceBytesMatchRevisionV1, decodeSourceUtf8V1, isSha256SourceRevisionV1 } from './lib/source-byte-revision-v1.mjs';
 import { buildIndex, tokenize } from './openspec-task-fts-index-v1.mjs';
 import { FeatureLabelEvidenceRowV1Schema, FL_EVIDENCE_FEATURES_V1, FL_EVIDENCE_ABI_V1,
-  signalMaskV1, evidenceRowKeyV1 } from './lib/feature-label-evidence-row-v1.mjs';
+  signalMaskV1, evidenceRowKeyV1, evidenceRowKeyV2 } from './lib/feature-label-evidence-row-v1.mjs';
 import { fileURLToPath } from 'node:url';
 import { pickFeatureLabelV1, isFilenameLikeV1, proposeFunctionalLabelsV1 } from './lib/feature-label-candidate-v1.mjs';
 import { readFeatureLabelRegistryV1, FEATURE_LABEL_REGISTRY_PATH } from './lib/pass2-feature-label-candidates-v1.mjs';
@@ -182,7 +182,7 @@ export function evaluateInventory({ packets, excluded }) {
           abi: FL_EVIDENCE_ABI_V1, packet_key, source_ref, source_revision, feature_revision: featureRevision,
           candidate_method: field === 'SYMBOL' ? 'AST_SYMBOL' : 'IMPORT', candidate_label: candidate.label, features, null_reasons,
         });
-        evidence.push({ row, key: evidenceRowKeyV1(row), mask: signalMaskV1(features), matches: candidate.witnesses });
+        evidence.push({ row, key: evidenceRowKeyV1(row), identityKeyV2: evidenceRowKeyV2(row), mask: signalMaskV1(features), matches: candidate.witnesses });
         stats.evidenceRows++;
       }
     }

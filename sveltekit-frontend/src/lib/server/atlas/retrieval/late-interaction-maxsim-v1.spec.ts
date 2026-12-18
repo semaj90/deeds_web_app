@@ -64,4 +64,25 @@ describe('late-interaction-maxsim-v1', () => {
     expect(score).toBe(4);
     expect(score).not.toBeLessThanOrEqual(1);
   });
+
+  it('rejects equal-width vectors from incompatible model or representation revisions', () => {
+    const query = matrix('query', [basis(1)]);
+    const candidate = matrix('candidate', [basis(1)]);
+    for (const changed of [
+      { ...candidate, modelRevision: 'other-model' },
+      { ...candidate, representationRevision: 'other-representation' },
+    ]) {
+      expect(() => scoreLateInteractionMaxSimV1(query, changed, 32))
+        .toThrow('LATE_INTERACTION_REPRESENTATION_MISMATCH');
+    }
+  });
+
+  it('rejects undeclared extra coordinates and nonfinite values', () => {
+    const query = matrix('query', [basis(1)]);
+    const candidate = matrix('candidate', [basis(1)]);
+    candidate.vectors = [[...basis(1), 2]];
+    expect(() => scoreLateInteractionMaxSimV1(query, candidate, 32)).toThrow('LATE_INTERACTION_VECTOR_INVALID');
+    candidate.vectors = [[...basis(1).slice(0, 31), NaN]];
+    expect(() => scoreLateInteractionMaxSimV1(query, candidate, 32)).toThrow('LATE_INTERACTION_VECTOR_INVALID');
+  });
 });

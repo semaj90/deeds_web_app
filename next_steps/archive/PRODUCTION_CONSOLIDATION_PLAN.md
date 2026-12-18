@@ -357,7 +357,6 @@ docs/
 - [ ] **Day 6-7**: Update experimental components
 
 ### Week 4: AI Chat Integration (Mar 1-7)
-- [ ] **Day 1-2**: Wire Ollama + getOllamaEndpoint()
 - [ ] **Day 3**: Integrate CUDA embeddings
 - [ ] **Day 4**: Setup FAISS + pgvector + Qdrant
 - [ ] **Day 5**: Implement chat UI

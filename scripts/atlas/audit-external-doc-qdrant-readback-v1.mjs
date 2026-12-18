@@ -15,6 +15,7 @@ try {
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const identity = (await client.query("SELECT current_database() AS database, current_user AS role, current_setting('transaction_read_only') AS read_only, current_setting('server_version') AS version")).rows[0];
   if (identity.read_only !== 'on') throw new Error('READ_ONLY_REQUIRED');
+  if (identity.database !== 'legal_ai_db') throw new Error('DATABASE_PROFILE_MISMATCH');
   const rows = (await client.query(`
     SELECT c.chunk_id, c.page_id::text AS page_id, c.evidence_revision,
       c.chunk_checksum, c.qdrant_point_id, c.content_embedding::text AS vector_literal,
@@ -23,6 +24,7 @@ try {
     JOIN public.atlas_external_doc_pages p ON p.id = c.page_id
   `)).rows;
   const byChunk = new Map(rows.map(row => [row.chunk_id, row]));
+  if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
   if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
   do {
     const response = await fetch(`http://127.0.0.1:6333/collections/${collection}/points/scroll`, {
@@ -55,18 +57,22 @@ try {
     }
     offset = page.next_page_offset;
   } while (offset != null);
+  const embeddedWithoutPoint = rows.filter(row => row.vector_literal != null && !seenChunks.has(row.chunk_id)).length;
   await client.query('ROLLBACK');
   console.log(JSON.stringify({
     schema: 'atlas.external-doc-qdrant-readback.v1', identity, collection,
     canonicalRows: rows.length, pointsRead: count, uniqueChunks: seenChunks.size,
     canonicalRowsWithoutPoint: rows.filter(row => !seenChunks.has(row.chunk_id)).length,
+    embeddedWithoutPoint,
     storedPointIds: rows.filter(row => row.qdrant_point_id).length,
     issueCounts: counts, payloadRepresentationCounts: representations,
     cosine: { count: cosineCount, min: cosineCount ? cosineMin : null, mean: cosineCount ? cosineSum / cosineCount : null },
     readbackSha256: checksum.digest('hex'), writesPerformed: false,
-    qualification: 'IDENTITY_AND_VECTOR_READBACK_ONLY',
+    qualification: Object.keys(counts).length || count === 0 || embeddedWithoutPoint
+      ? 'READBACK_FAILED' : 'IDENTITY_AND_VECTOR_READBACK_ONLY',
     limitations: ['No inference precision or model-revision admission established', 'Qdrant scroll and PostgreSQL snapshot are not atomic'],
   }, null, 2));
+  if (Object.keys(counts).length || count === 0 || embeddedWithoutPoint) process.exitCode = 1;
 } catch (error) {
   try { await client.query('ROLLBACK'); } catch {}
   throw error;

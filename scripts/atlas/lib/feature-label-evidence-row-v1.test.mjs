@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FeatureLabelEvidenceRowV1Schema as S, FL_EVIDENCE_FEATURES_V1 as F, FL_EVIDENCE_ABI_V1, signalMaskV1 } from './feature-label-evidence-row-v1.mjs';
+import { FeatureLabelEvidenceRowV1Schema as S, FL_EVIDENCE_FEATURES_V1 as F, FL_EVIDENCE_ABI_V1, signalMaskV1, evidenceRowKeyV1, evidenceRowKeyV2 } from './feature-label-evidence-row-v1.mjs';
 
 const base = () => ({
   abi: FL_EVIDENCE_ABI_V1, packet_key: 'packet:abc', source_ref: 'src/a.ts',
@@ -33,3 +33,21 @@ test('out of range, bad revision and extra key are rejected', () => {
   assert.equal(S.safeParse({ ...base(), extra: 1 }).success, false);
 });
 test('ABI has 16 features', () => assert.equal(F.length, 16));
+
+test('V2 identity distinguishes source revisions while preserving historical V1 keys', () => {
+  const first = base();
+  const second = { ...first, source_revision: 'sha256:' + 'b'.repeat(64) };
+  assert.equal(evidenceRowKeyV1(first), evidenceRowKeyV1(second));
+  assert.notEqual(evidenceRowKeyV2(first), evidenceRowKeyV2(second));
+  assert.equal(evidenceRowKeyV2(first), evidenceRowKeyV2({ ...first }));
+});
+
+test('V2 identity binds all six database identity fields and rejects invalid revisions', () => {
+  const first = base();
+  for (const change of [
+    { packet_key: 'packet:other' }, { source_ref: 'src/b.ts' },
+    { source_revision: 'sha256:' + 'b'.repeat(64) }, { candidate_method: 'AST_SYMBOL' },
+    { candidate_label: 'other' }, { feature_revision: 'fr2' },
+  ]) assert.notEqual(evidenceRowKeyV2(first), evidenceRowKeyV2({ ...first, ...change }));
+  assert.throws(() => evidenceRowKeyV2({ ...first, source_revision: 'unknown' }));
+});

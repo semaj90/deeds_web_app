@@ -802,6 +802,7 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
   >();
 
   let queryDigest: string | undefined;
+  let retrievalPolicyRevision: string | undefined;
   const seenSelections = new Set<string>();
   const parentByIdentity = new Map<string, string>();
   for (const lane of input.lanes) {
@@ -813,6 +814,10 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
       throw new Error('CROSS_CORPUS_QUERY_MISMATCH');
     }
     queryDigest = parsed.selection.queryDigest;
+    if (retrievalPolicyRevision !== undefined && retrievalPolicyRevision !== parsed.selection.retrievalPolicyRevision) {
+      throw new Error('CROSS_CORPUS_POLICY_MISMATCH');
+    }
+    retrievalPolicyRevision = parsed.selection.retrievalPolicyRevision;
     const { selectionChecksum, ...selectionBody } = parsed.selection;
     if (candidateOrdinalMapChecksum(selectionBody) !== selectionChecksum
       || parsed.selection.selectedCount !== parsed.selection.selectedCandidates.length) {
@@ -820,6 +825,18 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
     }
     if (seenSelections.has(selectionChecksum)) throw new Error('CROSS_CORPUS_DUPLICATE_SELECTION');
     seenSelections.add(selectionChecksum);
+    const ordinals = new Set<number>();
+    const identities = new Set<string>();
+    for (const candidate of parsed.selection.selectedCandidates) {
+      const identity = 'canonicalId' in candidate ? candidate.canonicalId
+        : 'chunkId' in candidate ? candidate.chunkId : candidate.taskStableKey;
+      if (candidate.candidateOrdinal >= parsed.selection.parentOrdinalMapRowCount ||
+        ordinals.has(candidate.candidateOrdinal) || identities.has(identity)) {
+        throw new Error('CROSS_CORPUS_SELECTION_IDENTITY_INVALID');
+      }
+      ordinals.add(candidate.candidateOrdinal);
+      identities.add(identity);
+    }
     const ranked = [...parsed.selection.selectedCandidates].sort((a, b) =>
       b.score !== a.score ? b.score - a.score : a.candidateOrdinal - b.candidateOrdinal,
     );
@@ -827,7 +844,7 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
       const rank = idx + 1;
       const canonicalId =
         parsed.universeKind === 'PACKET_CANDIDATE'
-          ? (cand as z.infer<typeof selectedCandidateInputV1Schema>).packetKey
+          ? (cand as z.infer<typeof selectedCandidateInputV1Schema>).canonicalId
           : parsed.universeKind === 'EXTERNAL_DOC_CHUNK'
             ? (cand as z.infer<typeof externalDocSelectedCandidateInputV1Schema>).chunkId
             : (cand as z.infer<typeof openSpecTaskSelectedCandidateInputV1Schema>).taskStableKey;

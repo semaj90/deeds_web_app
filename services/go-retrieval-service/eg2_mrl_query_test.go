@@ -26,6 +26,18 @@ func TestCanonicalFP32QueryErrorDistinguishesMissingColumn(t *testing.T) {
 	}
 }
 
+func TestTurbo8RepresentationVersionRequiresDigest(t *testing.T) {
+	revision := "sha256:" + strings.Repeat("a", 64)
+	point := &qdrantclient.ScoredPoint{Payload: qdrantclient.NewValueMap(map[string]any{"representation_revision": revision})}
+	if err := validateEG2Turbo8RepresentationVersion([]*qdrantclient.ScoredPoint{point}, revision); err != nil {
+		t.Fatal(err)
+	}
+	point.Payload["representation_revision"] = qdrantclient.NewValueInt(7)
+	if validateEG2Turbo8RepresentationVersion([]*qdrantclient.ScoredPoint{point}, revision) == nil || validateEG2Turbo8RepresentationVersion(nil, "") == nil {
+		t.Fatal("invalid revision accepted")
+	}
+}
+
 func makeSample768() []float32 {
 	v := make([]float32, 768)
 	for i := range v {
@@ -257,7 +269,7 @@ func TestApplyCanonicalFP32ScoresRequiresMatchingLineageAndSorts(t *testing.T) {
 
 	for name, mutate := range map[string]func([]qdrantChunk, map[string]canonicalFP32Score){
 		"missing canonical row": func(_ []qdrantChunk, rows map[string]canonicalFP32Score) { delete(rows, "point-a") },
-		"missing final row": func(_ []qdrantChunk, rows map[string]canonicalFP32Score) { delete(rows, "point-b") },
+		"missing final row":     func(_ []qdrantChunk, rows map[string]canonicalFP32Score) { delete(rows, "point-b") },
 		"model mismatch": func(_ []qdrantChunk, rows map[string]canonicalFP32Score) {
 			row := rows["point-a"]
 			row.ModelRevision = "other"
@@ -380,15 +392,20 @@ func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
 		Id:    qdrantclient.NewID(pointID),
 		Score: 0.7,
 		Payload: qdrantclient.NewValueMap(map[string]any{
-			"representation_id":   eg2MRL512RepresentationID,
-			"model_revision":      "eg2-r1",
-			"input_sha256":        strings.Repeat("d", 64),
-			"source_revision":     "sha256:" + strings.Repeat("b", 64),
-			"source_ref":          "src/example.ts",
-			"content_hash":        strings.Repeat("b", 64),
-			"workspace_id":        params.WorkspaceID,
-			"workspace_revision":  workspaceRevision,
-			"projection_revision": params.ProjectionRevision,
+			"pg_id":                        pointID,
+			"projection_input_owner":       "public.codebase_chunk_eg2_embeddings.embedding_fp32",
+			"projection_input_precision":   "FP32",
+			"mrl_transform_revision":       "eg2-mrl-prefix-l2-f32-v1",
+			"mrl_parent_representation_id": eg2Semantic768RepresentationID,
+			"representation_id":            eg2MRL512RepresentationID,
+			"model_revision":               "eg2-r1",
+			"input_sha256":                 strings.Repeat("d", 64),
+			"source_revision":              "sha256:" + strings.Repeat("b", 64),
+			"source_ref":                   "src/example.ts",
+			"content_hash":                 strings.Repeat("b", 64),
+			"workspace_id":                 params.WorkspaceID,
+			"workspace_revision":           workspaceRevision,
+			"projection_revision":          params.ProjectionRevision,
 		}),
 	}
 	rescore, err := BuildEG2Turbo8RescoreQuery(params, []*qdrantclient.ScoredPoint{prefilterPoint})
@@ -409,15 +426,18 @@ func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
 		Id:    qdrantclient.NewID(pointID),
 		Score: 0.91,
 		Payload: qdrantclient.NewValueMap(map[string]any{
-			"representation_id":   eg2Semantic768RepresentationID,
-			"model_revision":      "eg2-r1",
-			"input_sha256":        strings.Repeat("d", 64),
-			"source_revision":     "sha256:" + strings.Repeat("b", 64),
-			"source_ref":          "src/example.ts",
-			"content_hash":        strings.Repeat("b", 64),
-			"workspace_id":        params.WorkspaceID,
-			"workspace_revision":  workspaceRevision,
-			"projection_revision": params.ProjectionRevision,
+			"pg_id":                      pointID,
+			"projection_input_owner":     "public.codebase_chunk_eg2_embeddings.embedding_fp32",
+			"projection_input_precision": "FP32",
+			"representation_id":          eg2Semantic768RepresentationID,
+			"model_revision":             "eg2-r1",
+			"input_sha256":               strings.Repeat("d", 64),
+			"source_revision":            "sha256:" + strings.Repeat("b", 64),
+			"source_ref":                 "src/example.ts",
+			"content_hash":               strings.Repeat("b", 64),
+			"workspace_id":               params.WorkspaceID,
+			"workspace_revision":         workspaceRevision,
+			"projection_revision":        params.ProjectionRevision,
 		}),
 	}
 	if err := ValidateEG2Turbo8CrosswalkWithProjectionRevision([]*qdrantclient.ScoredPoint{prefilterPoint}, []*qdrantclient.ScoredPoint{fullPoint}, params.WorkspaceID, workspaceRevision, params.ProjectionRevision); err != nil {
@@ -453,12 +473,14 @@ func TestBuildEG2Turbo8TwoPassQueriesAndCrosswalk(t *testing.T) {
 
 func TestEG2Turbo8HydratedProjectionMustMatchCanonicalReadback(t *testing.T) {
 	projected := qdrantChunk{
+		SourceRef:         "repo/file.ts",
 		ID:                "point-1",
 		ContentHash:       strings.Repeat("a", 64),
 		SourceRevision:    "",
 		WorkspaceRevision: "",
 	}
 	canonical := qdrantChunk{
+		SourceRef:         "repo/file.ts",
 		ID:                "point-1",
 		ContentHash:       strings.Repeat("a", 64),
 		SourceRevision:    "sha256:" + strings.Repeat("b", 64),
@@ -466,6 +488,11 @@ func TestEG2Turbo8HydratedProjectionMustMatchCanonicalReadback(t *testing.T) {
 	}
 	if err := validateEG2Turbo8HydratedProjection(projected, canonical); err != nil {
 		t.Fatalf("matching canonical content hash should pass when the projection omitted revision fields: %v", err)
+	}
+	wrongSource := projected
+	wrongSource.SourceRef = "repo/other.ts"
+	if err := validateEG2Turbo8HydratedProjection(wrongSource, canonical); err == nil {
+		t.Fatal("projection source reference mismatch must fail closed")
 	}
 	projected.ContentHash = strings.Repeat("d", 64)
 	if err := validateEG2Turbo8HydratedProjection(projected, canonical); err == nil {

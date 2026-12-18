@@ -73,17 +73,17 @@ const ACP_KNOWN_TOOL_NAMES = new Set([
   ...ACP_DRY_RUN_TOOLS,
 ]);
 
-function classifyByName(toolName: string): { permissionClass: MCPPermissionClassV1; approvalRequired: boolean; policySource: MCPToolPolicyEntryV1['policySource'] } {
-  const atlasMatch = ATLAS_TOOL_REGISTRY_PERMISSIONS[toolName];
+function classifyByName(serverAuthorityId: string, toolName: string): { permissionClass: MCPPermissionClassV1; approvalRequired: boolean; policySource: MCPToolPolicyEntryV1['policySource'] } {
+  const atlasMatch = serverAuthorityId === 'parent-atlas:mcp:trace' ? ATLAS_TOOL_REGISTRY_PERMISSIONS[toolName] : undefined;
   if (atlasMatch) return { ...atlasMatch, policySource: 'atlas_tool_registry' };
 
-  const atlasToolsMatch = ATLAS_TOOLS_MCP_PERMISSIONS[toolName];
+  const atlasToolsMatch = serverAuthorityId === 'parent-atlas:mcp:atlas-tools' ? ATLAS_TOOLS_MCP_PERMISSIONS[toolName] : undefined;
   if (atlasToolsMatch) return { ...atlasToolsMatch, policySource: 'atlas_tool_registry' };
 
-  if (ACP_DRY_RUN_TOOLS.has(toolName)) {
+  if (serverAuthorityId === 'parent-atlas:mcp:trace' && ACP_DRY_RUN_TOOLS.has(toolName)) {
     return { permissionClass: 'WRITE', approvalRequired: true, policySource: 'acp_tool_registry' };
   }
-  if (ACP_KNOWN_TOOL_NAMES.has(toolName)) {
+  if (serverAuthorityId === 'parent-atlas:mcp:trace' && ACP_KNOWN_TOOL_NAMES.has(toolName)) {
     return { permissionClass: 'READ', approvalRequired: false, policySource: 'acp_tool_registry' };
   }
 
@@ -92,7 +92,7 @@ function classifyByName(toolName: string): { permissionClass: MCPPermissionClass
 
 export function classifyMcpToolPolicyV1(surface: MCPToolSurfaceRevisionV1): MCPToolPolicyRevisionV1 {
   const entries: MCPToolPolicyEntryV1[] = surface.tools.map((entry) => {
-    const classified = classifyByName(entry.ref.toolName);
+    const classified = classifyByName(entry.ref.serverAuthorityId, entry.ref.toolName);
     return {
       ref: entry.ref,
       permissionClass: classified.permissionClass,

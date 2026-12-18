@@ -1,0 +1,189 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { materializeCandidateOrdinalMap, materializeOpenSpecTaskOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
+import { buildSearchRuntimeUniverseSelectedCandidateSetV1, fuseCrossCorpusUniverseSelectionsV1 } from './search-runtime-selected-candidate-set-v1.js';
+import { buildCrossCorpusContextManifestV1 } from './cross-corpus-context-manifest-v1.js';
+import { verifyContextManifestV2Selection } from '../graph/context-manifest-v2.js';
+import { buildExternalDocLexicalOrdinalMapV1 } from '../docs/external-doc-context-manifest-v1.js';
+
+const sha = (s: string) => 'sha256:' + createHash('sha256').update(s).digest('hex');
+const query = 'index';
+function fixture() {
+  const map = materializeOpenSpecTaskOrdinalMapV1({
+    taskCards: [{ stableKey: 'task:a', taskRevision: sha('block'), sourcePath: 'openspec/a/tasks.md',
+      sourceLine: 4, retrievalState: 'CURRENT' }],
+    taskFileHashes: { 'openspec/a/tasks.md': sha('file') }, workspaceRevision: sha('workspace'),
+    sourcePopulationChecksum: sha('population'), producerRevision: 'test',
+  });
+  const universe = { universeKind: 'OPENSPEC_TASKCARD' as const, ordinalMap: map };
+  const row = map.candidates[0];
+  const selection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+    universeMap: universe, requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p',
+    selectedCandidates: [{ candidateOrdinal: row.candidateOrdinal, universeKind: 'OPENSPEC_TASKCARD',
+      taskStableKey: row.taskStableKey, taskRevision: row.taskRevision, sourcePath: row.sourcePath,
+      sourceFileRevision: row.sourceFileRevision, workspaceRevision: row.workspaceRevision,
+      taskCardChecksum: row.taskCardChecksum, score: 1, evidenceRefs: [row.sourceFileRevision] }],
+  });
+  const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: [selection] });
+  return { query, requestId: 'r', tokenBudget: 100, lanes: [{ selection, universe }], fusion,
+    retrievalPolicyRevision: 'p', acePlaybookRevision: 'a' };
+}
+
+describe('cross corpus context', () => {
+  it('rejects fusion across different retrieval policies', () => {
+    const input = fixture();
+    const { selection, universe } = input.lanes[0];
+    const other = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: universe, requestId: 'r', queryDigest: sha(query).slice(7),
+      retrievalPolicyRevision: 'different', selectedCandidates: selection.selection.selectedCandidates as never,
+    });
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: [selection, other] }))
+      .toThrow('CROSS_CORPUS_POLICY_MISMATCH');
+  });
+  it('preserves distinct canonical chunks within the same packet', () => {
+    const map = materializeCandidateOrdinalMap({
+      candidates: ['a', 'b'].map(id => ({
+        canonicalId: 'chunk:' + id, packetKey: 'packet:shared', sourceRef: 'src/shared.ts',
+        treeNodeId: null, symbolVersionId: null, graphRevision: null, semanticRevision: null,
+        workspaceRevision: sha('workspace'), sourceRevision: sha('source'),
+      })),
+      candidateSnapshotRevision: 'code:r1', workspaceRevision: sha('workspace'), producerRevision: 'test',
+    });
+    const universe = { universeKind: 'PACKET_CANDIDATE' as const, ordinalMap: map };
+    const selection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: universe, requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p',
+      selectedCandidates: map.candidates.map(row => ({
+        candidateOrdinal: row.candidateOrdinal, canonicalId: row.canonicalId, packetKey: row.packetKey!,
+        sourceRef: row.sourceRef!, sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+        score: 1, evidenceRefs: [row.sourceRevision],
+      })),
+    });
+    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: [selection] });
+    expect(fusion.fused.map(row => row.universeKey).sort())
+      .toEqual(['PACKET_CANDIDATE:chunk:a', 'PACKET_CANDIDATE:chunk:b']);
+    const manifest = buildCrossCorpusContextManifestV1({
+      query, requestId: 'r', tokenBudget: 100, lanes: [{ selection, universe }], fusion,
+      retrievalPolicyRevision: 'p', acePlaybookRevision: 'a',
+    });
+    expect(manifest.v1.selectedNodeKeys).toHaveLength(2);
+  });
+  it('rejects conflicting code revisions for the same source in a fused context', () => {
+    const input = fixture();
+    const map = materializeCandidateOrdinalMap({
+      candidates: ['a', 'b'].map(id => ({
+        canonicalId: 'packet:' + id, packetKey: 'packet:' + id, sourceRef: 'src/shared.ts',
+        treeNodeId: null, symbolVersionId: null, graphRevision: null, semanticRevision: null,
+        workspaceRevision: sha('workspace'), sourceRevision: sha(id),
+      })),
+      candidateSnapshotRevision: 'code:r1', workspaceRevision: sha('workspace'), producerRevision: 'test',
+    });
+    const universe = { universeKind: 'PACKET_CANDIDATE' as const, ordinalMap: map };
+    const selection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: universe, requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p',
+      selectedCandidates: map.candidates.map(row => ({
+        candidateOrdinal: row.candidateOrdinal, canonicalId: row.canonicalId, packetKey: row.packetKey!,
+        sourceRef: row.sourceRef!, sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+        score: 1, evidenceRefs: [row.sourceRevision],
+      })),
+    });
+    const lanes = [...input.lanes, { selection, universe }];
+    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: lanes.map(lane => lane.selection) });
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion }))
+      .toThrow('CROSS_CONTEXT_SOURCE_REVISION_CONFLICT');
+  });
+  it('binds code, documentation and task sources through the same fusion receipt', () => {
+    const input = fixture();
+    const map = materializeCandidateOrdinalMap({
+      candidates: [{ canonicalId: 'packet:code', packetKey: 'packet:code', sourceRef: 'src/code.ts',
+        treeNodeId: null, symbolVersionId: null, graphRevision: null, semanticRevision: null,
+        workspaceRevision: sha('workspace'), sourceRevision: sha('code') }],
+      candidateSnapshotRevision: 'code:r1', workspaceRevision: sha('workspace'), producerRevision: 'test',
+    });
+    const universe = { universeKind: 'PACKET_CANDIDATE' as const, ordinalMap: map };
+    const row = map.candidates[0];
+    const selection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: universe, requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p',
+      selectedCandidates: [{ candidateOrdinal: 0, canonicalId: row.canonicalId, packetKey: row.packetKey!,
+        sourceRef: row.sourceRef!, sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+        score: 1, evidenceRefs: [row.sourceRevision] }],
+    });
+    const docMap = buildExternalDocLexicalOrdinalMapV1({ query, readback: {
+      schema: 'atlas.external-doc-citation-readback.v1', status: 'VERIFIED', blockers: [],
+      citations: [{ schema: 'atlas.external-doc-verified-citation.v1', chunkId: 'doc:1',
+        pageId: 'page:1', documentChunkOrdinal: 0, url: 'https://example.org/docs',
+        provider: null, product: null, productVersion: null, sourceRevision: sha('page'),
+        chunkEvidenceRevision: sha('chunk'), startByte: 0, endByte: 4,
+        chunkChecksum: sha('text').slice(7), sourceAuthority: 'OFFICIAL',
+        canonicalAuthority: false, verifiedText: 'text' }],
+    } });
+    if (!docMap) throw new Error('DOC_MAP_REQUIRED');
+    const doc = docMap.candidates[0];
+    const docUniverse = { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: docMap };
+    const docSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: docUniverse, requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p',
+      selectedCandidates: [{ candidateOrdinal: doc.candidateOrdinal, universeKind: 'EXTERNAL_DOC_CHUNK',
+        chunkId: doc.chunkId, pageId: doc.pageId, sourceRevision: doc.sourceRevision,
+        chunkEvidenceRevision: doc.chunkEvidenceRevision, chunkChecksum: doc.chunkChecksum,
+        score: 1, evidenceRefs: [doc.chunkEvidenceRevision] }],
+    });
+    const lanes = [...input.lanes, { selection, universe }, { selection: docSelection, universe: docUniverse }];
+    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: lanes.map(lane => lane.selection) });
+    const manifest = buildCrossCorpusContextManifestV1({ ...input, lanes, fusion });
+    expect(manifest.v1.selectedNodeKeys).toContain('PACKET_CANDIDATE:packet:code');
+    expect(manifest.identityInput.sourceRevisionBindings).toContainEqual({
+      sourceRef: 'src/code.ts', sourceRevision: sha('code'),
+    });
+    expect(manifest.v1.selectedNodeKeys).toContain('EXTERNAL_DOC_CHUNK:doc:1');
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes: input.lanes, fusion }))
+      .toThrow('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
+  });
+  it('binds fused ordinals and source revisions without inventing a packet identity', () => {
+    const input = fixture();
+    const manifest = buildCrossCorpusContextManifestV1(input);
+    expect(manifest.v1.selectedNodeKeys).toEqual(['OPENSPEC_TASKCARD:task:a']);
+    expect(manifest.identityInput.sourceRevisionBindings).toEqual([{ sourceRef: 'openspec/a/tasks.md', sourceRevision: sha('file') }]);
+    expect(() => verifyContextManifestV2Selection(manifest, { snapshotId: input.fusion.fusionChecksum,
+      ordinalMapChecksum: input.fusion.fusionChecksum, selectedOrdinals: [0] })).not.toThrow();
+  });
+  it('rejects altered queries, fusion and task bindings', () => {
+    const input = fixture();
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, query: 'other' })).toThrow('CROSS_CONTEXT_REQUEST_BINDING_MISMATCH');
+    const fusion = structuredClone(input.fusion);
+    fusion.fused[0].rawScore = 9;
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, fusion })).toThrow('CROSS_CONTEXT_FUSION_INVALID');
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, taskBinding: {
+      schema: 'atlas.documentation-task-binding.v1', logicalTaskKey: 'other', taskRevision: sha('block'),
+      sourceRef: 'openspec/a/tasks.md#L4', sourceFileSha256: sha('file'), workboardSnapshotSha256: sha('board'),
+    } })).toThrow('CROSS_CONTEXT_TASK_BINDING_MISMATCH');
+  });
+  it('preserves document and task identities in a single ordered manifest', () => {
+    const input = fixture();
+    const readback = {
+      schema: 'atlas.external-doc-citation-readback.v1' as const, status: 'VERIFIED' as const,
+      blockers: [] as [], citations: [{
+        schema: 'atlas.external-doc-verified-citation.v1' as const, chunkId: 'task:a',
+        pageId: 'page:a', documentChunkOrdinal: 0, url: 'https://example.org/docs',
+        provider: null, product: null, productVersion: null, sourceRevision: sha('page'),
+        chunkEvidenceRevision: sha('chunk'), startByte: 0, endByte: 4, chunkChecksum: sha('text').slice(7),
+        sourceAuthority: 'OFFICIAL' as const, canonicalAuthority: false as const, verifiedText: 'text',
+      }],
+    };
+    const map = buildExternalDocLexicalOrdinalMapV1({ readback, query });
+    if (!map) throw new Error('DOC_MAP_REQUIRED');
+    const universe = { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: map };
+    const row = map.candidates[0];
+    const selection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: universe, requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p',
+      selectedCandidates: [{ candidateOrdinal: 0, universeKind: 'EXTERNAL_DOC_CHUNK', chunkId: row.chunkId,
+        pageId: row.pageId, sourceRevision: row.sourceRevision, chunkEvidenceRevision: row.chunkEvidenceRevision,
+        chunkChecksum: row.chunkChecksum, score: 1, evidenceRefs: [row.chunkEvidenceRevision] }],
+    });
+    const lanes = [...input.lanes, { selection, universe }];
+    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: lanes.map(lane => lane.selection) });
+    const manifest = buildCrossCorpusContextManifestV1({ ...input, lanes, fusion });
+    expect(manifest.v1.selectedNodeKeys).toEqual(['EXTERNAL_DOC_CHUNK:task:a', 'OPENSPEC_TASKCARD:task:a']);
+    expect(manifest.identityInput.sourceRevisionBindings).toHaveLength(2);
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes: [input.lanes[0]], fusion }))
+      .toThrow('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
+  });
+});

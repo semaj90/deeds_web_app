@@ -1,0 +1,854 @@
+{
+  "changeName": "parent-atlas-compute-rank-cache-eval-dspy-gepa",
+  "changeDir": "C:\\Users\\james\\Videos\\deeds-web-app\\openspec\\changes\\parent-atlas-compute-rank-cache-eval-dspy-gepa",
+  "schemaName": "spec-driven",
+  "contextFiles": {
+    "proposal": [
+      "C:\\Users\\james\\Videos\\deeds-web-app\\openspec\\changes\\parent-atlas-compute-rank-cache-eval-dspy-gepa\\proposal.md"
+    ],
+    "specs": [
+      "C:\\Users\\james\\Videos\\deeds-web-app\\openspec\\changes\\parent-atlas-compute-rank-cache-eval-dspy-gepa\\specs\\compute-rank-cache-eval-dspy-gepa\\spec.md"
+    ],
+    "tasks": [
+      "C:\\Users\\james\\Videos\\deeds-web-app\\openspec\\changes\\parent-atlas-compute-rank-cache-eval-dspy-gepa\\tasks.md"
+    ]
+  },
+  "progress": {
+    "total": 165,
+    "complete": 79,
+    "remaining": 86
+  },
+  "tasks": [
+    {
+      "id": "1",
+      "description": "**ACE-ASSEMBLER-BEHAVIOR-01:** Prove `ACEAssemblerRecommendations.rankCandidates()` sorts by descending score, enforces `maxCandidates`, and that `assembleContext()` contains only the selected top-K candidates, using the canonical task/source/workspace revisions and an independently read-back execution receipt.",
+      "done": true
+    },
+    {
+      "id": "2",
+      "description": "Add `atlas.computation-cache-descriptor.v1` key contract with stage, producer revision, dependency refs, parameters, revision set, and optional numerical-contract revision.",
+      "done": true
+    },
+    {
+      "id": "3",
+      "description": "Permit cache reuse only for exact-key `PROVEN` receipts.",
+      "done": true
+    },
+    {
+      "id": "4",
+      "description": "Add artifact persistence adapter: immutable local/Arrow artifact + Valkey/BitFrost hot pointer (`hot-pointer-adapter-v1.ts` with residency metadata, bounded TTL, and content-hash validation; verified in `hot-pointer-adapter-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "5",
+      "description": "Add dependency-DAG invalidation test proving a source-only change does not invalidate unrelated graph/model artifacts (verified in `computation-cache-key.test.ts` across AST, PageRank, and cross-encoder computation stages).",
+      "done": true
+    },
+    {
+      "id": "6",
+      "description": "Emit stage receipts from daily Graphify without making cache state canonical truth.",
+      "done": false
+    },
+    {
+      "id": "7",
+      "description": "Add `EvidenceLocatorV1`; keep `sourceRef`, `filePath`, `sourceUrl`, and domain classification orthogonal.",
+      "done": true
+    },
+    {
+      "id": "8",
+      "description": "Add staged `FeatureRowV1` with revision lineage and scalar-to-Float32 projection.",
+      "done": true
+    },
+    {
+      "id": "9",
+      "description": "Keep one `pagerankAuthority` feature and optional query-specific `pprAffinity`.",
+      "done": true
+    },
+    {
+      "id": "10",
+      "description": "Bridge the existing live candidate/retrieval row into this staged contract without deleting the existing `packet-feature-matrix.ts` owner (`bridgePacketFeatureRowToFeatureRowV1` in `packet-feature-matrix.ts`, preserves legacy matrix shapes while staging `FeatureRowV1`).",
+      "done": true
+    },
+    {
+      "id": "11",
+      "description": "Prove canonical identity round-trip: candidate -> packetKey/canonicalId -> FeatureRowV1 -> exact evidence (`proveCanonicalIdentityRoundTripV1` in `packet-feature-matrix.ts`, fail-closed assertions verified in `packet-feature-matrix.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "12",
+      "description": "Require candidate `packetKey` and `sourceRef` to exactly match the locator before promotion; do not let the candidate ordinal stand in for either identity field (`candidate-feature-to-feature-row-v1.ts`, regression coverage in `candidate-feature-to-feature-row-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "13",
+      "description": "Reuse existing `pickPageRankAuthorityScore()` instead of creating a new authority resolver.",
+      "done": true
+    },
+    {
+      "id": "14",
+      "description": "Require graph revision on FeatureRowV1.",
+      "done": true
+    },
+    {
+      "id": "15",
+      "description": "Join only promoted/revision-qualified PageRank data into the live candidate assembler (`promoteCandidateFeatureRowV1` in `candidate-feature-to-feature-row-v1.ts` requires `PromotedPageRankAuthorityV1`, rejects unpromoted data with `UNPROMOTED_PAGERANK_DATA_REJECTED`, unconverged runs with `PAGERANK_RUN_DID_NOT_CONVERGE`, and revision mismatches with `PAGERANK_GRAPH_REVISION_MISMATCH`; 7/7 tests passed in `candidate-feature-to-feature-row-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "16",
+      "description": "Re-run packet-facing/MCP PageRank distribution sanity: finite, variance > epsilon, distinct scores > 1, lineage present (`evaluatePageRankDistributionSanityV1` and `auditPacketFacingPageRankDistributionV1` in `pagerank-distribution-sanity-v1.ts`; audited live PG proving `atlas_packets.pagerank_score` has degenerate 2-value uniform fallback [0, 0.5] and fails sanity, while promoted run `05d5c943-7655-4aae-b67a-701734828a47` passes with 1,688 distinct scores, non-zero variance 6.12e-10, and valid L1 sum 1.0; 6/6 tests passed in `pagerank-distribution-sanity-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "17",
+      "description": "Add ablation proving PageRank is useful and not duplicate-weighted against another authority alias (`detectCollinearAuthorityAlias`, `computeKendallTauDistance`, and `runPageRankAuthorityAblationV1` in `pagerank-authority-ablation-v1.ts`; rejects collinear authority aliases |r| >= 0.99, proves Kendall tau reordering utility > 0, enforces bounded boost <= 0.15; 5/5 tests passed in `pagerank-authority-ablation-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "18",
+      "description": "Add deterministic pair-score cache key contract.",
+      "done": true
+    },
+    {
+      "id": "19",
+      "description": "Adapt existing `scripts/crossencoder-benchmark.py` to consume the final fused candidate set rather than only legacy XGBoost-v2 rows (ingests `search_runtime_selected_candidate_set` JSON/JSONL via `--candidate-input` or database `model IN ('search_runtime_fused', 'xgboost_v2')`, lazy-imports PyTorch/transformers to prevent import locks, and supports `--mock` mode).",
+      "done": true
+    },
+    {
+      "id": "20",
+      "description": "Normalize/calibrate raw cross-encoder logits before assigning `FeatureRowV1.crossEncoder` (do not treat arbitrary logits as probabilities; `sigmoidCalibrate` and `calibrateCrossEncoderLogitV1` in `cross-encoder-calibration-v1.ts`).",
+      "done": true
+    },
+    {
+      "id": "21",
+      "description": "Record model revision, tokenizer revision, max length, scoring/calibration revision, latency, and peak VRAM (`CalibratedCrossEncoderResultV1` in `cross-encoder-calibration-v1.ts`, tested in `cross-encoder-calibration-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "22",
+      "description": "Compare mxbai/bge candidates only under the same frozen eval corpus and candidate inputs (`scripts/crossencoder-benchmark.py` compares `mxbai` and `bge` under identical frozen candidate inputs, computing NDCG@5 lift, latency, peak VRAM, and Spearman rank correlation between models).",
+      "done": true
+    },
+    {
+      "id": "23",
+      "description": "Key by query hash + candidate content hash + model/tokenizer/scoring revisions + max length.",
+      "done": true
+    },
+    {
+      "id": "24",
+      "description": "Reuse only exact `proven` receipts.",
+      "done": true
+    },
+    {
+      "id": "25",
+      "description": "Add Valkey/BitFrost adapter with bounded TTL/residency metadata while retaining immutable receipt/artifact lineage (`buildCrossEncoderCacheEntryV1`, `serializeCrossEncoderCacheEntryV1`, `parseCrossEncoderCacheEntryV1` in `cross-encoder-cache-adapter-v1.ts`).",
+      "done": true
+    },
+    {
+      "id": "26",
+      "description": "Add hit/miss/invalidated telemetry to daily receipts (`resolveCrossEncoderCacheScoreV1` and `buildDailyTelemetryReceiptV1` in `cross-encoder-cache-adapter-v1.ts`, tested in `cross-encoder-cache-adapter-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "27",
+      "description": "Materialize graph-projection artifact key from canonical graph revision + projection contract revision (`buildGraphAlgorithmCacheKeyV1` in `graph-algorithm-cache-v1.ts`).",
+      "done": true
+    },
+    {
+      "id": "28",
+      "description": "Materialize PageRank/PPR/community outputs independently so changing a metric parameter invalidates only that metric (verified in `graph-algorithm-cache-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "29",
+      "description": "Persist ordinal map + algorithm revision + parameter revision + result hash (`GraphAlgorithmArtifactRecordV1` in `graph-algorithm-cache-v1.ts`).",
+      "done": true
+    },
+    {
+      "id": "30",
+      "description": "Prove NetworkX/Neo4j/cuGraph results may share one logical artifact only after parity gates pass; executor != lane vote (`GraphExecutorParityProofV1` and `resolveSharedGraphAlgorithmArtifactV1` in `graph-algorithm-cache-v1.ts` enforce `parityPassed` before sharing the canonical logical key, isolate unproven executors under `:isolated:<executor>`, and strictly enforce `laneVotes: 1` single-vote fusion; 6/6 tests passed in `graph-algorithm-cache-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "31",
+      "description": "Add warm-load path for Arrow/mmap/VRAM projection without serializing full tensors through JSON (`buildWarmLoadGraphProjectionDescriptorV1` in `graph-algorithm-cache-v1.ts`).",
+      "done": true
+    },
+    {
+      "id": "32",
+      "description": "Add `RepairEvalExampleV1` and receipt-derived `RepairEvalObservationV1`/score contract.",
+      "done": true
+    },
+    {
+      "id": "33",
+      "description": "Freeze train/validation/test IDs; never optimize GEPA on the held-out test split (`buildFrozenRepairDatasetV1` strictly enforces disjoint splits with `DATASET_SPLIT_LEAKAGE` fail-closed check).",
+      "done": true
+    },
+    {
+      "id": "34",
+      "description": "Populate initial examples from verified historical repair receipts only (`census-historical-repair-receipts-v1.mjs` performed read-only census; 0 candidates have admitted workspace revisions, so live GEPA/OaK training remains fail-closed gated; report: `docs/reports/historical-repair-receipt-census-v1.json`).",
+      "done": true
+    },
+    {
+      "id": "35",
+      "description": "Record failure fingerprint, gold packet/source refs, validation commands, and acceptance criteria (`RepairEvalExampleV1Schema` in `repair-eval-contract.ts`).",
+      "done": true
+    },
+    {
+      "id": "36",
+      "description": "Add retrieval Recall@5/10, MRR/NDCG, localization Recall@1/5, repair success, false-edit rate, latency, and cache-reuse measurements (`aggregateEvalMetricsV1` in `repair-eval-contract.ts`).",
+      "done": true
+    },
+    {
+      "id": "37",
+      "description": "Human-reviewed corrections may amend labels only as a new dataset revision; never silently edit an old frozen corpus (`FrozenRepairDatasetV1Schema` with content-addressed `checksumSha256`).",
+      "done": true
+    },
+    {
+      "id": "38",
+      "description": "Add import-safe Python bridge with DSPy `Signature`, `InputField`, `OutputField`, `Module`, and `Predict` construction.",
+      "done": true
+    },
+    {
+      "id": "39",
+      "description": "Split diagnosis from proposal; supply exact `ContextManifest` and constraints explicitly.",
+      "done": true
+    },
+    {
+      "id": "40",
+      "description": "Add sidecar/RPC wrapper so TypeScript owns evidence acquisition while DSPy receives serialized promoted evidence (`atlas-dspy-repair-worker:local` on `:8122`, wired in `dspy-llama-server-caller-v1.ts`).",
+      "done": true
+    },
+    {
+      "id": "41",
+      "description": "Prohibit DSPy program outputs from introducing evidence refs absent from the supplied manifest; validator must reject invented refs (double-sided boundary validation: `validate_dspy_repair_output_v1` in Python + `parseDspyRepairOutputV1` in TypeScript).",
+      "done": true
+    },
+    {
+      "id": "42",
+      "description": "`DSPY-OUTPUT-EVIDENCE-GUARD-01` ΓÇö added a pure Python boundary validator requiring the expected ContextManifest checksum and exact caller-supplied evidence/target allowlists; unknown refs/targets, duplicate IDs, checksum drift, and extra output fields fail closed. It preserves target ranking order and sorts evidence refs deterministically. Four standard-library boundary cases passed; `py_compile` passed. Pytest is not installed in the bundled, system, or WSL Python environments, so the existing pytest module could not be run here. This is only the validator contract: no DSPy runtime/caller or TypeScript admission boundary invokes it yet, so the parent ΓÇ£prohibit outputsΓÇ¥ task remains open.",
+      "done": true
+    },
+    {
+      "id": "43",
+      "description": "Add deterministic structured-output parser/contract at the Parent Atlas boundary: `dspy-repair-output-v1.ts` strictly parses the exact output shape, recomputes the supplied ContextManifestV2 identity checksum, checks target/evidence IDs against that manifest, preserves target order, sorts evidence refs, and rejects duplicate/unknown IDs. Validation: focused Vitest 4/4; targeted TypeScript check passed. This is parser/admission code only; it does not wire the Python DSPy runtime/RPC or authorize edits.",
+      "done": true
+    },
+    {
+      "id": "44",
+      "description": "Add normalized 0..1 receipt-derived metric + textual failure feedback.",
+      "done": true
+    },
+    {
+      "id": "45",
+      "description": "Bridge real test/typecheck/regression/evidence/localization receipts into the metric (`build_repair_metric_observation_from_receipt_v1` in `python/parent_atlas_dspy_repair.py`, dual camelCase/snake_case contract, tested in `test_parent_atlas_dspy_repair.py`).",
+      "done": true
+    },
+    {
+      "id": "46",
+      "description": "Decide hard-fail policy: fabricated evidence, permission violations, regression, or unsafe mutation must score 0 regardless of soft features. `atlas_repair_score_v1()` now returns zero for deterministic test/typecheck/regression failures and explicit validator receipt codes `FABRICATED_EVIDENCE`, `PERMISSION_VIOLATION`, and `UNSAFE_MUTATION`; unknown hard-failure codes are rejected. This is metric-policy code, not proof that receipt producers are wired to populate every code.",
+      "done": true
+    },
+    {
+      "id": "47",
+      "description": "Cache metric results by eval-example revision + program revision + model revision + receipt hash (`build_repair_metric_cache_key_v1` in Python + `buildRepairMetricCacheKeyV1` in TypeScript with 100% byte-for-byte SHA-256 digest parity; reuse predicate tested in `repair-metric-cache-key.test.ts` and `test_parent_atlas_dspy_repair.py`).",
+      "done": true
+    },
+    {
+      "id": "48",
+      "description": "Bridge DSPy GEPA optimizer loop and RepairProgramV1 contracts: added `evidence_refs: list[str]` output to `ProposeRepair`, `coerce_and_validate_dspy_prediction_v1` (Prediction -> `atlas.dspy-repair-output.v1`), `build_program_inputs_from_request_v1` (request -> deterministic input payload), `build_gepa_repair_metric_v1` (GEPA metric wrapper converting boundary violations to hard-gate zeros with reflection feedback), and expanded soft-metric feedback in `atlas_repair_score_v1` (`retrieval_recall_at_5 < 0.8`, `false_edit_rate > 0.1`, `patch_minimality < 0.7`); 70/70 tests passed in `test_parent_atlas_dspy_repair.py`.",
+      "done": true
+    },
+    {
+      "id": "49",
+      "description": "Add current DSPy GEPA constructor shape with `metric`, `reflection_lm`, `auto='light'`, `log_dir`, `track_stats`, `track_best_outputs`, and fixed `seed`.",
+      "done": true
+    },
+    {
+      "id": "50",
+      "description": "Add baseline/optimized mean comparison helper.",
+      "done": true
+    },
+    {
+      "id": "51",
+      "description": "Pin DSPy/GEPA versions in an isolated environment after a dedicated compatibility smoke test (pinned `dspy==3.4.1`, `gepa==0.1.4` in WSL `/home/james/.venvs/atlas-dspy-exp` and `atlas-dspy-repair-worker:local` container; main app environment unchanged).",
+      "done": true
+    },
+    {
+      "id": "52",
+      "description": "Run baseline program on frozen validation set and persist per-example receipts (`evaluate_baseline_repair_program_v1` in `python/parent_atlas_dspy_repair.py` evaluated across frozen validation examples, strictly validated output boundaries via `coerce_and_validate_dspy_prediction_v1`, computed receipt observations and metric scores via `atlas_repair_score_v1`, and persisted deterministic evaluation receipt `.tmp/atlas/baseline-repair-eval-receipt-v1.json` with hash `sha256:82f3924e1f536f574a8aaa0303fb398dbf58ee8046aefc4bfbdd5c0b0069a943` and `canonical_authority: False`; tested in `test_parent_atlas_dspy_repair.py`).",
+      "done": true
+    },
+    {
+      "id": "53",
+      "description": "Run GEPA with resumable `log_dir`; content-address the resulting program/instruction candidate.",
+      "done": false
+    },
+    {
+      "id": "54",
+      "description": "Promote only if validation improves and all hard gates remain non-regressed.",
+      "done": false
+    },
+    {
+      "id": "55",
+      "description": "Evaluate promoted candidate exactly once on held-out test set; that result cannot feed the same GEPA optimization run.",
+      "done": false
+    },
+    {
+      "id": "56",
+      "description": "Add `KanbanRecommendationProjectionV1` with evidence, acceptance criteria, validation commands, permission mode, Graphify/feature revisions, and human-decision state.",
+      "done": true
+    },
+    {
+      "id": "57",
+      "description": "Wire daily Graphify recommendations to proposed/review-required cards only; no auto-patching from unsupervised scores (`projectRecommendationToKanbanV1` sets status only to `'proposed'` or `'review_required'`).",
+      "done": true
+    },
+    {
+      "id": "58",
+      "description": "Reuse existing `TaskPromotionGate` and recommendation policy instead of inventing a second task gate (directly accepts `TaskPromotionGateSchema` from `recommendation.ts`).",
+      "done": true
+    },
+    {
+      "id": "59",
+      "description": "Record `approve`, `reject`, or `request_changes` as append-only review events and feed verified outcomes back into eval/training datasets (`recordReviewDecisionV1` in `human-review-projection-v1.ts` emitting `atlas.kanban-review-event.v1` and `atlas.repair-eval-example.v1`).",
+      "done": true
+    },
+    {
+      "id": "60",
+      "description": "Merge/supersede duplicate recommendations by canonical evidence identity and graph/workspace revision (`deduplicateKanbanRecommendationsV1` with priority elevation and target/criteria set merging).",
+      "done": true
+    },
+    {
+      "id": "61",
+      "description": "Mine hard negatives from high semantic/PageRank/PPR/community candidates that were not part of the verified repair (`mineHardNegativesV1` in `hard-negative-miner-v1.ts` selects non-target candidates by composite weighted semantic/PageRank/PPR/community hardness while strictly excluding gold targets and refs; 4/4 tests passed in `hard-negative-miner-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "62",
+      "description": "Fine-tune a cross-encoder only after frozen eval data and calibration are proven.",
+      "done": false
+    },
+    {
+      "id": "63",
+      "description": "Build `TrainingExampleV1` only from verified receipts + human-reviewed labels (`buildTrainingExampleV1` in `training-example-contract-v1.ts` requires approved human review and passing receipt gates, rejects label conflicts between positives and negatives, and content-addresses with `checksumSha256`; 4/4 tests passed in `training-example-contract-v1.test.ts`).",
+      "done": true
+    },
+    {
+      "id": "64",
+      "description": "Unsloth/QLoRA checkpointing, adapter evaluation, and promotion remain blocked until PA-EVAL-01, PA-DSPY-02, and PA-GEPA-01 pass.",
+      "done": false
+    },
+    {
+      "id": "65",
+      "description": "SUBPROMPT-CENSUS-01 ΓÇö classify existing prompt/sub-agent surfaces by orchestration, evidence acquisition, and model proposal.",
+      "done": false
+    },
+    {
+      "id": "66",
+      "description": "SUBPROMPT-CONTRACT-01 ΓÇö add a serialized request/response boundary carrying ContextManifest checksum and allowed evidence IDs.",
+      "done": false
+    },
+    {
+      "id": "67",
+      "description": "SUBPROMPT-REPLAY-01 ΓÇö add read-only prompt replay mode comparing stable prompt-selection projections and checksums; live ACE-backed replay remains required for runtime proof.",
+      "done": true
+    },
+    {
+      "id": "68",
+      "description": "[workstation-p20] DSPY-SIDECAR-01 ΓÇö connect the TypeScript evidence owner to an isolated DSPy worker; no store access from the worker.",
+      "done": false
+    },
+    {
+      "id": "69",
+      "description": "[workstation-p21] GEPA-VERSION-01 ΓÇö prove pinned DSPy/GEPA imports in an isolated WSL2/container environment.",
+      "done": false
+    },
+    {
+      "id": "70",
+      "description": "GEPA-768-INPUT-01 ΓÇö prove a revision-qualified `semantic_768` retrieval trace converts into",
+      "done": false
+    },
+    {
+      "id": "71",
+      "description": "[workstation-p21] GEPA-HELDOUT-01 ΓÇö freeze train/validation/test IDs and enforce held-out isolation.",
+      "done": false
+    },
+    {
+      "id": "72",
+      "description": "[workstation-p21] GEPA-SHADOW-01 ΓÇö run a bounded validation-only GEPA experiment with fixed seed, resumable log, and candidate checksum.",
+      "done": false
+    },
+    {
+      "id": "73",
+      "description": "OAK-JUDGE-01 ΓÇö map real bounded execution receipts to judge feedback and repair suggestions without auto-promotion.",
+      "done": false
+    },
+    {
+      "id": "74",
+      "description": "PROMOTION-01 ΓÇö require human review, held-out non-regression, and an immutable promotion receipt before any candidate is promoted.",
+      "done": false
+    },
+    {
+      "id": "75",
+      "description": "`REPAIR-EXAMPLE-EVIDENCE-01` ΓÇö add a fail-closed metadata-only `atlas.agentic-repair-example.v1` admission helper. It rejects empty `sourceRefs`, unresolved or mismatched identity/revisions, missing source bytes, content-checksum mismatch, out-of-range or fabricated UTF-8 byte spans, unqualified retrieval candidates, unknown validators, duplicate IDs, and any `mutationAllowed=true`. The helper requires source bytes, qualified candidate IDs, and known validator IDs from existing owners; it does not claim to resolve or produce them. Focused test module: 28 passed in an isolated Python 3.14 environment. No live retrieval, source acquisition, model call, or durable write.",
+      "done": true
+    },
+    {
+      "id": "76",
+      "description": "`REPAIR-EXAMPLE-CALLER-01` ΓÇö wire the helper only after the TypeScript/ACE evidence owner can serialize exact `EvidenceLocatorV1` values, independently qualified retrieval candidate IDs, and validator IDs into an isolated worker request. Keep DSPy/GEPA without store access; no evidence-free fallback.",
+      "done": false
+    },
+    {
+      "id": "77",
+      "description": "`OAK-REPAIR-FUNCTION-MAP-01` ΓÇö reconcile the proposed repair operations against the existing checksum-sealed symbol-repair catalog and operator library before adding functions. Existing composed coverage is partial: failed-typecheck evidence includes lexical/semantic retrieval and context building; impacted callers cover symbol neighborhood. Recent changes, test dependents, failure classification, deterministic repair-target ranking, validator receipt summarization, and bounded retry diagnosis have no proven composed OaK function/caller in the inspected catalog. Extend the existing catalog/operator owner only; do not create a second registry or imply the current functions are live.",
+      "done": false
+    },
+    {
+      "id": "78",
+      "description": "`OAK-REPAIR-RUNTIME-01` ΓÇö prove one read-only request-local OaK composition consumes the admitted example, calls only typed operations, preserves canonical packet/source/workspace revisions, and emits a checksummed context/receipt. Keep graph construction request-local and bounded; no full graph rebuild, promotion, or mutation.",
+      "done": false
+    },
+    {
+      "id": "79",
+      "description": "`AGENT-FSM-01` ΓÇö partial implementation in the existing `agent-execution-spine-v1.ts`: a pure `PLAN ΓåÆ PLAN_VALIDATED` acceptance receipt binds request/execution identity, plan revision/checksum, consumed/planning/allowed-next action IDs, and a receipt checksum; a guard rejects planning/consumed or unlisted actions. Focused unit proof is pending. This is not cross-turn enforcement: no persisted receipt lookup or live workflow/recommendation caller consumes the guard, so the repeated-call trace remains possible until an existing event/receipt owner integrates it. Do not add a parallel FSM or claim runtime loop prevention.",
+      "done": false
+    },
+    {
+      "id": "80",
+      "description": "`OAK-PROFILE-01` ΓÇö add a deterministic, checksum-sealed `CODE / REPAIR / TYPE_MISMATCH` task-profile builder under the existing Parent Atlas core owner. **Status correction (2026-10-07):** `packages/parent-atlas/src/core/oak-task-profile-v1.ts` and its fixture spec now exist in the worktree and are untracked. The builder is deterministic and checksum-sealed; current evidence is fixture-only, with no demonstrated production profile resolver or live admitted input. Keep this gate open until the source is retained/tracked and a real request-scoped caller binds the profile to qualified task/evidence revisions. `python/atlas_oak_kernel.py` remains a separate fail-closed OWL profile-check operation.",
+      "done": false
+    },
+    {
+      "id": "81",
+      "description": "`EMBED-RUNTIME-01` ΓÇö independently bind the running embedding service to its executable/source digest, GGUF, tokenizer, preprocessing/pooling/normalization recipe, and exact `semantic_768` representation revision; artifact checksum by itself is insufficient. **Read-only verifier result (2026-10-07): `NOT_PROVEN`; GGUF independently hashes to the recorded checksum and 621,867,360 bytes, but `modelId`, pooling, producer revision, per-call revision receipts, and active runtime-to-artifact binding are absent. Ollama `/api/ps` observed zero loaded matching models; strict llama-server `:8081/v1/models` fetch failed. A fresh GET found `:8097/health` returning only `status`, `model_loaded`, `device`, and `timestamp`, while the checked-in handler returns build/model/artifact/dimension/provider/runtime fields. Docker confirms `legal-ai-go-embedding` is configured with `OLLAMA_URL=http://host.docker.internal:11434` and `EMBED_MODEL=embeddinggemma:latest`; host Ollama `/api/ps` reports no resident model despite the legacy health response saying `model_loaded=true`. The container was created 2026-07-29 with image ID `sha256:431ddc0acb6fb8252b003fb5147272f2fee9dad6b81735a1cf485dc3d98617fd2`; its read-only executable hash is `c9bce0027de4a2a0b198902cd1ed8be6b02cfe361d530e7cbddbfb818bb4d519`. The local daemon cannot inspect that image ID, and the live endpoint does not expose the checked-in build revision; source-to-runtime binding is therefore unproven. Do not infer a successful embedding runtime from generic health. Go source tests pass (`go test ./...`), proving only the checked-in handler logic. No service restart, embedding request, cache/store write, or runtime change was made.**",
+      "done": false
+    },
+    {
+      "id": "82",
+      "description": "`CFM-PRODUCER-01` ΓÇö prove live, revision-qualified input through the existing canonical retrieval matrix owner; do not create a second canonical matrix. **Ownership correction (2026-10-07):** the current app-side canonical feature matrix is `RetrievalCandidateFeatureMatrixV1` with `[C,25]` rows in `sveltekit-frontend/src/lib/server/retrieval/retrieval-candidate-feature-matrix-v1.ts`. Its existing flow is `ChunkRetrievalProfileV1` ΓåÆ `toCandidateProjectionInputV1()` ΓåÆ `adaptProfilesToCandidateFeatureMatrixV1()` ΓåÆ `buildCandidateFeatureMatrix()`. The distinct 11-feature snapshot/artifact contract under `atlas-pipeline-stage-contracts-v1.ts` has a fixture producer and an opt-in `SearchRuntime.searchWithAceManifest()` method, but no demonstrated application caller; it is not established as a second canonical owner or proven as a subset/crosswalk of `[C,25]`. The repair matrix remains a non-authoritative tournament/evaluation overlay. Next proof: identify one already-admitted candidate, bind its exact ordinal and source/workspace revisions, pass it through the existing `[C,25]` path, then prove an independent artifact checksum/readback and a real diagnostic caller. Keep unavailable semantic/graph values masked with explicit reasons. No live matrix, database, or ranking proof is claimed.",
+      "done": false
+    },
+    {
+      "id": "83",
+      "description": "`OAK-FUNC-01A` ΓÇö prove a read-only `oak.find_failure_context` operation over admitted evidence, returning revision-qualified evidence and a receipt; otherwise return `UNAVAILABLE`. **Status correction (2026-10-07):** the source now contains `OakTaskProfileV1` and pure `findOakFailureContextV1()` contracts; `createOakFailureContextDagAdapterV1()` invokes that function through the existing read-only kernel-bound DAG registry. The focused fixture suite passes, and `npm run atlas:oak:failure-context:fixture` in the main repo returned an `AVAILABLE` function receipt and deterministic DAG receipt with `canonicalAuthority=false` and `writesPerformed=false`. This remains fixture-only integration over synthetic caller-supplied objectsΓÇönot a live app caller, source/evidence acquisition, or proof that any current EvidenceCard is admitted. The TaskCardΓåöEvidenceCard cardinality join remains diagnostic only; keep this gate open pending a real revision-qualified evidence producer and request-scoped caller.",
+      "done": false
+    },
+    {
+      "id": "84",
+      "description": "`NLP-GROUNDING-01` ΓÇö map the existing TaskCard/evidence-card join and prove its admission semantics before building a grounded-facts producer. Reuse the existing NLP observation lineage, grounded NLP fact, and ontology-linked-tuple projection contracts; require exact task/source/workspace revisions and byte-grounded evidence, and keep outputs non-authoritative until independently admitted. Then implement the profile/function slice on that evidence path. Do not add a parallel matrix, canonical graph, or registry; do not connect GEPA or mutate Graphify/embedding stores as part of this gate.",
+      "done": false
+    },
+    {
+      "id": "85",
+      "description": "`FSM-01` ΓÇö extend the existing execution-spine owner with explicit transition receipts only if an owner audit finds no equivalent; do not add a parallel FSM.",
+      "done": false
+    },
+    {
+      "id": "86",
+      "description": "`JEPA-MRL-SMOKE-01` (2026-09-27; code + local fixtures): updated `scripts/atlas/smoke-test-embedding-truncation.mjs` to remove the live 384/128/top-8 comparison path and model-price claims. The canonical reference is `semantic_768` (EmbeddingGemma); the only MRL views are named `semantic_mrl_512`, `semantic_mrl_256`, and `semantic_mrl_128`, prefix-truncated and L2-renormalized. Cosine diagnostics zero-pad a derived view to 768 dimensions before comparison, so omitted coordinates are not silently ignored; no score threshold is presented as retrieval quality. Storage output is explicitly raw `halfvec` payload bytes only, excluding row/index/metadata overhead. `--gates-only` runs deterministic local checks without contacting :8081. Regression suite: 5/5; offline gates: 4/4; `node --check` passed; canonical TypeScript embedding contract suite 11/11. Live service, training, datastore writes, and artifact generation were not run. The existing TypeScript embedding contract remains the representation owner; this smoke is diagnostic and does not establish encoder provenance or promotion.",
+      "done": true
+    },
+    {
+      "id": "87",
+      "description": "`REPRESENTATION-LABEL-CLEANUP-01` (2026-09-27; source-only): corrected the Phase 16 alignment report and shared vector registry to name `semantic_768` / EmbeddingGemma as the sole canonical dense reference, list native MRL 512/256/128 and learned latent 256/128/64 as distinct noncanonical representations, and classify 384-D as retired. Added registry tests proving the width/name/derivation split, including that equal-width MRL and latent representations do not collapse. Marked the old population-runner dense stage retired and fail-closed rather than redirecting it into a write-capable 768-D backfill; updated its latent-stage prerequisites. Relabeled PCA 768ΓåÆ384 as `pca_384_experimental` with `canonical_authority=false` and removed the false native-384 EmbeddingGemma comparison. Retired the synthetic 384-D Redis prewarm before any connection/write and downgraded the lineage script's old 384-D cache observations to non-admitted historical evidence. No model calls, training, database reads/writes, projection writes, or report regeneration performed.",
+      "done": true
+    },
+    {
+      "id": "88",
+      "description": "Add optional `python/parent_atlas_ontology/oak_agent_pydantic_boundary_v1.py` with strict frozen Pydantic v2 transport models, exact participant roles, UTF-8 evidence length/checksum checks, no authority escalation, a bridge to the existing `GroundedFactBridgeV1`, and deterministic proposal serialization. This is an isolated **bridge-input mirror**, NOT verified field-for-field parity with locally reported `grounded_nlp_fact_v1.py`.",
+      "done": true
+    },
+    {
+      "id": "89",
+      "description": "Add pinned optional `python/requirements-oak-agent-pydantic.txt` for reuse in the existing isolated environment (no default Python install).",
+      "done": true
+    },
+    {
+      "id": "90",
+      "description": "Add `python/test_oak_agent_pydantic_boundary_v1.py` with deterministic proposal, authority/unknown-field, checksum/span, Unicode and strict-type negative fixtures. Added tests are not a claim they have been executed.",
+      "done": true
+    },
+    {
+      "id": "91",
+      "description": "Run the fixture tests in the existing project `.venv`; the exact pinned OaK contract runner passed 9/9 and the grounded-fact, external-doc hypergraph, and proposal-boundary suites passed 12/12 with explicit `PYTHONPATH`. This proves local fixture/import behavior onlyΓÇönot deployment of an isolated OaK worker or a live MCP caller.",
+      "done": true
+    },
+    {
+      "id": "92",
+      "description": "Reconcile the reported local `grounded_nlp_fact_v1.py` with GitHub main; verify canonical TS/Python/Pydantic checksum parity and exact source span in an original immutable snapshot. Proposal-only string-byte checksum is insufficient as a source-span proof.",
+      "done": false
+    },
+    {
+      "id": "93",
+      "description": "Prove isolated OaK agent tool-call allowlist/timeout, read-only MCP request, ContextManifest source admission and full-cohort packet/chunk lineage. Do not deploy or admit from these fixture contracts.",
+      "done": false
+    },
+    {
+      "id": "94",
+      "description": "Re-run the bounded NetworkX fixture with process timeout to diagnose reported hang; do not treat the hung run as passed.",
+      "done": false
+    },
+    {
+      "id": "95",
+      "description": "Verify GPU slot idle and capability before any cuGraph/cuTile/GEMM benchmarking; no service changes or dependency installs.",
+      "done": false
+    },
+    {
+      "id": "96",
+      "description": "OAK-HGR-00 ΓÇö reconcile merged main/worktree with prior HGR task ledger: verify merge SHA, branch lineage, and existing paths; preserve newer local work; deduplicate only after owner/path census. Do **not** delete upstream adapter or any existing executor without proven no-callers and replacement parity.",
+      "done": false
+    },
+    {
+      "id": "97",
+      "description": "OAK-HGR-01 ΓÇö `CURRENT_PACKET_CHUNK_IDENTITY_RECONCILIATION` blocker: investigate missing canonical packet/chunk linkage across a full frozen cohort, preserving exact source_ref/source_revision/workspace_revision/content digest. The operator-reported 52/52 revision/content matches, 24/52 packet identity matches and 5/52 proven packet/chunk lineage are bounded observations, **not** full-cohort proof. Legacy packet content_hash is diagnostic, never substitute identity. Read-only until coverage/owner resolved.",
+      "done": false
+    },
+    {
+      "id": "98",
+      "description": "OAK-HGR-02 ΓÇö reconcile the strict frozen `grounded_nlp_fact_v1.py` dataclass between local workstation and tracked GitHub; compare TS checksum canonicalization and required fields to proposal bridge and `OntologyLinkedTupleV1`. Reject missing roles, unknown fields, malformed byte spans, mismatched revisions and `canonical_authority=true`.",
+      "done": false
+    },
+    {
+      "id": "99",
+      "description": "OAK-HGR-03 ΓÇö implemented the optional strict Pydantic v2 grounded-fact mirror under `python/oak_agent/`, pinned separately from default `:8095` Python, and proved TS/dataclass/Pydantic canonical JSON/checksum parity with strict negative cases. Fresh root receipt and checksums are recorded under `PY-NLP-PYDANTIC-ALIGN-01` above. A deployed isolated worker/runtime remains outside this contract task and is still open under `PY-NLP-PYDANTIC-01`.",
+      "done": true
+    },
+    {
+      "id": "100",
+      "description": "OAK-HGR-04 ΓÇö BeautifulSoup raw HTTP bytes -> normalized UTF-8/document snapshot -> source spans -> grounded fact bridge; carry normalization/parser revisions and prove exact evidence slice against snapshot. HTML raw-byte offsets and normalized UTF-8 byte offsets must be distinct coordinate systems. Test changed HTML, multibyte text, unsafe URLs/SSRF, encoding, duplicate fragments and rejected authority.",
+      "done": false
+    },
+    {
+      "id": "101",
+      "description": "OAK-HGR-05 ΓÇö adapter from validated grounded fact to `HypergraphFactProposalV1` to reviewed `OntologyLinkedTupleV1` / `HyperedgeV1` via **existing** promotion owner. Preserve n-ary role incidence and provenance; verify round-trip source/role identity and unresolved/ambiguous OaK resolution. No graph revision invented and no tuple persistence without schema/readback gate.",
+      "done": false
+    },
+    {
+      "id": "102",
+      "description": "OAK-HGR-06 ΓÇö frozen node/edge/ordinal graph snapshot + NetworkX reference PageRank, reversed-edge CheiRank, PPR, BFS/SSSP/SCC/topological sort where graph preconditions hold. Include isolates, sink nodes, weighted/directed edges, deterministic tie order, tolerances and numerical convergence. Separate ordinary graph walks from hypergraph incidence expansion.",
+      "done": false
+    },
+    {
+      "id": "103",
+      "description": "OAK-HGR-07 ΓÇö cuGraph PPR/PageRank/CheiRank adapter parity over same frozen ordinals; explicit kernel/version, input/output digests, missing-vertex and convergence checks. Compare CPU and GPU score delta, top-K overlap, edge reversal, latency, peak VRAM and transfer time. Fail-open to CPU **execution** but fail-closed on provenance/admission.",
+      "done": false
+    },
+    {
+      "id": "104",
+      "description": "OAK-HGR-08 ΓÇö verify cuVS exact/CAGRA challengers remain executor choices within single semantic_768 lane; no extra fusion vote, no auto-admission of graph features, no retrieval identity inferred from a GPU row ordinal.",
+      "done": false
+    },
+    {
+      "id": "105",
+      "description": "OAK-HGR-09 ΓÇö benchmark existing simdjson N-API bridge vs stdlib/V8 JSON and Python JSON/Pydantic on identical immutable metadata payloads (UTF-8, duplicate keys, invalid UTF-8, malicious size, cache-key collision attempts). Record checksums and readback. **Semantic smoke only:** package-native and typed-evidence suites passed 10/10 with the native addon loaded and parity against `JSON.parse`; this does not cover the full adversarial corpus or performance metrics. SIMD parsing is CPU; SIMT is GPU; neither is grounding.",
+      "done": false
+    },
+    {
+      "id": "106",
+      "description": "OAK-HGR-10 ΓÇö compare existing cuGraph sparse primitives/SpMV-SpMM and cuBLASLt GEMM baselines before PyTorch/cuTile custom SIMT kernels. Ampere RTX 3060 Ti support, precision, correctness, launch overhead, VRAM budget, CUDA/WSL environment and GPU unavailable fallback are mandatory benchmark fields. Do not push Neo4j I/O or HTML parsing through GEMM.",
+      "done": false
+    },
+    {
+      "id": "107",
+      "description": "OAK-HGR-11 ΓÇö isolated OaK MCP sidecar proof: versioned read-only request/response, exact admitted evidence IDs, ontology revision, ContextManifest checksum, explicit timeouts/resource caps and subprocess/venv pinning. `oaklib` proposals stay untrusted inputs; OaK tool calls cannot grant graph or packet authority.",
+      "done": false
+    },
+    {
+      "id": "108",
+      "description": "OAK-HGR-12 ΓÇö tokenization and ACE/BitFrost: classify n-gram/Engram IDs as hints, bind packet/representation/graph revisions to selected evidence and verify prompt tokenization with actual tokenizer revision. Token offsets != UTF-8 byte evidence spans.",
+      "done": false
+    },
+    {
+      "id": "109",
+      "description": "OAK-HGR-13 ΓÇö run focused offline fixture suites, strict OpenSpec validation, native backend capability checks and read-only MCP E2E; save deterministic positive/negative receipts with fail-closed cases. No live store writes, model promotion, deletion or status checkbox updates without explicit results.",
+      "done": false
+    },
+    {
+      "id": "110",
+      "description": "HGR-OWNER-01 ΓÇö census the existing BeautifulSoup/Firecrawl ingestion owner, `:8095` NLP producer, TypeScript grounded-fact grounder, strict frozen Python dataclass, ontology-linked-tuple projection, Graphify rank owner, packet materializer, ACE/BitFrost and MCP caller. Record owner paths and negative evidence; no second authority.",
+      "done": false
+    },
+    {
+      "id": "111",
+      "description": "HGR-HTML-01 ΓÇö add a bounded HTML->source-document adapter to the existing ingestion owner. Capture canonical URL, fetched raw bytes/hash, retrieval timestamp, content-type, parser revision, response status, robots/access policy, encoding, normalized-text checksum, and deterministic HTML-element/source-span mapping. Remove script/style/navigation only by an explicit normalization policy; HTML offsets must not be misrepresented as normalized-text byte offsets.",
+      "done": false
+    },
+    {
+      "id": "112",
+      "description": "HGR-DOC-02 ΓÇö publish document/section/span candidates with sourceRef, exact sourceRevision, startByte/endByte coordinate system, extractorRevision, parserRevision, contentHash, and optional DOM selector. Invalid/ambiguous span mapping fails closed; repeat fetch under unchanged bytes is deterministic. Keep URL as source locator, not identity authority.",
+      "done": false
+    },
+    {
+      "id": "113",
+      "description": "HGR-FACT-01 ΓÇö reuse `grounded_nlp_fact_v1.py` strict dataclass and TypeScript canonical checksum roundtrip for extracted n-ary role-bearing facts. Never silently replace with Pydantic, accept unknown fields, or conflate TaskCard tasks.md revision with cited-document sourceRevision. No authoritative admission from model-generated relations or BeautifulSoup alone.",
+      "done": false
+    },
+    {
+      "id": "114",
+      "description": "HGR-ONTOLOGY-01 ΓÇö resolve taxonomy/domain concepts via existing OAK/ontology resolution boundary and current ontology-linked-tuple contract. Produce RESOLVED/UNRESOLVED/AMBIGUOUS/RESOLUTION_UNAVAILABLE diagnostics and lossless mapping of roles, qualifiers, polarity, sources, revisions and byte spans. Run NLP-SCHEMA-01 PostgreSQL read-only catalog census before proposing any migration.",
+      "done": false
+    },
+    {
+      "id": "115",
+      "description": "HGR-HYPEREDGE-01 ΓÇö define a revision-bound n-ary fact incidence projection (fact node + typed participant-role edges, optionally a sparse incidence matrix) from admitted tuple rows. Compare with upstream HyperGraphRAG's representation and add reversible fact->incidence->fact proof. Neo4j and NetworkX are downstream projections; neither may mint canonical IDs.",
+      "done": false
+    },
+    {
+      "id": "116",
+      "description": "HGR-GRAPH-01 ΓÇö deterministic CPU NetworkX oracles cover directed neighborhood, weighted PageRank, reversed-edge CheiRank, DAG topological ordering/cycle rejection, SCC, BFS and SSSP. Frozen snapshot validation binds edge direction, ordinal mapping, graph revision and checksums; HyperGraph incidence expansion remains separately typed. This closes the bounded CPU implementation/fixture gate only, not live admitted-Atlas applicability or GPU parity.",
+      "done": true
+    },
+    {
+      "id": "117",
+      "description": "HGR-GPU-01 ΓÇö benchmark cuGraph PageRank/reversed-edge CheiRank and optional cuVS exact/CAGRA candidates against the same frozen ordinals and CPU reference. Keep one semantic_768 logical lane; GPU executors do not add independent RRF votes. GPU failures fall back without changing evidence identity. Capture GPU peak VRAM, transfer cost, convergence and numerical tolerance in receipts.",
+      "done": false
+    },
+    {
+      "id": "118",
+      "description": "HGR-KERNEL-01 ΓÇö measure graph sparse SpMV/SpMM and dense GEMM separately; default to cuGraph/cuBLASLt before custom PyTorch/cuTile/SIMT kernels. Gate experimental kernels on Ampere compatibility, CPU numeric oracle, determinism, actual speedup including transfer overhead, and bounded VRAM. No speculative claim that GEMM accelerates HTML parsing or Neo4j I/O.",
+      "done": false
+    },
+    {
+      "id": "119",
+      "description": "HGR-TRANSPORT-01 ΓÇö define one versioned JSONL/Arrow packet boundary for Python sidecar <-> Node/SvelteKit middleware; benchmark stdlib JSON vs simdjson/orjson on a bounded corpus before choosing either. N-API is an optional native executor only; transport, mmap and bit-addresses are not fact authority. Preserve content hashes and revision-qualified readback across serialization.",
+      "done": false
+    },
+    {
+      "id": "120",
+      "description": "HGR-CODE-01 ΓÇö separate Tree-sitter parser-language coverage, LSP server availability, and MCP tool capabilities. Verify claimed >140 language coverage using an actual language/version matrix; emit structural/source spans and only available symbol/reference evidence rather than inferring LSP semantic support from parser counts.",
+      "done": false
+    },
+    {
+      "id": "121",
+      "description": "HGR-ENGRAM-01 ΓÇö define n-gram/token-hash/Engram-like lookup as nonauthoritative hot routing features, with normalization/version, collision handling, vocabulary/tokenizer revision and tests. Do not confuse hashed n-gram residency with model KV cache or persistent grounded facts.",
+      "done": false
+    },
+    {
+      "id": "122",
+      "description": "HGR-ACE-01 ΓÇö compile only admitted evidence into immutable ACE packet candidates linked to packetKey/canonicalId, source/graph/representation revisions, incidence refs, rank features and checksum. BitFrost/Valkey may cache only qualified derived artifacts; LOD transitions must resolve to the same source and roles.",
+      "done": false
+    },
+    {
+      "id": "123",
+      "description": "HGR-PREFILL-01 ΓÇö query->MCP->lane selection->RRF->exact promotion->ContextManifest->PromptPlan->token budget proof. Capture tokenizer/model revision, cited evidence byte spans, prompt checksum and reject any synthesis that lacks verified evidence or invents a token-to-byte identity mapping.",
+      "done": false
+    },
+    {
+      "id": "124",
+      "description": "HGR-E2E-01 ΓÇö run offline fixtures for valid HTML, changed HTML revision, malformed encoding, duplicated/ambiguous DOM spans, conflicting fact roles, missing authority, hyperedge roundtrip, reversed CheiRank, GPU/CPU tolerance, cache invalidation and MCP read-only query. Emit immutable negative/positive receipts; no live DB/Neo4j/Qdrant/Valkey writes before owners and schema are proven.",
+      "done": false
+    },
+    {
+      "id": "125",
+      "description": "**PF-INTENT-01** Reconcile proposal surface/domain labels with the existing query classifier and canonical domain taxonomy; preserve unknown/ambiguous values and deterministic request checksums.",
+      "done": false
+    },
+    {
+      "id": "126",
+      "description": "**PF-SEARCH-01** Add a read-only application composition using the current SearchRuntime and candidate ordinal snapshot. A proposal must not generate candidate IDs or change retrieval ranking; source candidates require exact packet/source/workspace revision and AST/LSP span readback.",
+      "done": false
+    },
+    {
+      "id": "127",
+      "description": "**PF-SIDECAR-01** If an actual caller needs NLP enrichment, add the bounded FastAPI/Pydantic contract only in the isolated OaK/agent environment. Verify deployed module digest, schema, tracing, cancellation, and source-span grounding; default `:8095` remains dependency-light.",
+      "done": false
+    },
+    {
+      "id": "128",
+      "description": "**PF-DOCS-01** Resolve proposed feature areas through the existing `.okf`/OpenWiki indexes and attach document URL/version/checksum provenance. External documentation explains APIs but cannot prove repository implementation.",
+      "done": false
+    },
+    {
+      "id": "129",
+      "description": "**PF-PLAN-01** Compile accepted feature gaps into the existing PromptPlan and DAG/task owners with human review. Do not make classifier or model output executable authority.",
+      "done": false
+    },
+    {
+      "id": "130",
+      "description": "**PF-CONTEXT-01** Build ContextManifest only from exact revision-qualified source evidence and admitted typed relations, then independently read back its canonical checksum. Do not treat source-span verification or proposal output as admission.",
+      "done": false
+    },
+    {
+      "id": "131",
+      "description": "OWNER-TRACE-READ-01 ΓÇö GitHub source review located `packages/parent-atlas/src/core/exact-promotion-workspace-source-reader.ts`: path-safe repository byte/span reader, SHA-256 digest and `workspace-bytes:` diagnostic evidence reference. This reader alone does **not** validate canonical packet identity, source-version authority or workspace revision.",
+      "done": true
+    },
+    {
+      "id": "132",
+      "description": "OWNER-BIND-READ-01 ΓÇö GitHub source review located `sveltekit-frontend/src/lib/server/atlas/identity/grounded-extraction-source-binding-v1.ts`: PacketKeyV2 resolution, `atlas_packets` row comparison, admitted source revision resolution, workspace binding and submitted text checksum; its receipt sets `canonicalAuthority: false`. Do not treat that flag as admission.",
+      "done": true
+    },
+    {
+      "id": "133",
+      "description": "SOURCE-AUTH-COMPOSE-01 ΓÇö trace existing request-scoped production caller and compare these two owners' actual interfaces. Compose only via a reviewed adapter that binds the same authorized workspace/source bytes, exact packet, source revision, source receipt and candidate-map checksum. Never pass bare filesystem paths from a model/tool response. Verify independently; retain fail-closed unconfigured shadow path until proven.",
+      "done": false
+    },
+    {
+      "id": "134",
+      "description": "PROFILE-LINEAGE-01 ΓÇö recheck the local deployed feature-profile table and receipt joins before schema changes: reported 1,808 feature rows have a feature revision but no workspace/source-version receipt; columns `source_revision` and `registry_revision` were absent in the audited table. Do not synthesize revisions or backfill.",
+      "done": false
+    },
+    {
+      "id": "135",
+      "description": "ONTO-TUPLE-01 ΓÇö obtain a source-grounded, role-labeled admitted tuple and independent readback. No cosine-neighbor/cluster/name-based edge creation. Reported audited tuple cohort has zero persisted rows.",
+      "done": false
+    },
+    {
+      "id": "136",
+      "description": "MANIFEST-SHADOW-01 ΓÇö after authoritative providers exist, replay the existing SearchRuntime candidate map through a read-only ContextManifest shadow, validating exact selected ordinals, revisions, canonical hash and independent source/evidence receipt readback. Do not label diagnostic `featureRevision` with a worktree checksum.",
+      "done": false
+    },
+    {
+      "id": "137",
+      "description": "AGENT-TRACE-8788-01 ΓÇö local workstation check: TRACE MCP configured at `127.0.0.1:8788`; run actual health/initialize/capability discovery and a bounded read-only tool invocation using the established TRACE client. Record availability and schema/result validation; configuration is not runtime readiness. Keep unavailable as `NOT_RUN` or `BLOCKED`. **2026-10-11 evidence:** `scripts/atlas/discover-mcp-tools-live-v1.mts` completed MCP initialize/tools-list with both configured servers reachable (TRACE tool surface 188; report `docs/reports/mcp-tool-surface-live-v1.json`). `scripts/atlas/agentic-validation-runtime-smoke-v1.mjs` called `atlas.query` and `miniforge.health`, validated 3 retrieval hits and side-effect receipt `committedWrites=0`. Read-only tool routing verified; this does not establish reviewer authority or ontology/ContextManifest admission.",
+      "done": true
+    },
+    {
+      "id": "138",
+      "description": "AGENT-NLP-HEALTH-01 ΓÇö independently verify FastAPI NLP health, model/revision and a bounded grounded extraction; preserve `NO_EXACT_EXTRACTIONS` as abstention when no relation exists. Do not equate source mention with relation.",
+      "done": false
+    },
+    {
+      "id": "139",
+      "description": "AGENT-ACP-A2A-01 ΓÇö inventory existing ACP/A2A, OpenCode and Mastra owners/callers. Verify tool capability manifests, transport, authentication/authorization, versioned JSON Schemas, bounded timeouts, Viterbi advisory selection, registry allowlisting and independent receipt readback. Agent-generated review may suggest patches but cannot substitute for an authorized registry approval trust anchor.",
+      "done": false
+    },
+    {
+      "id": "140",
+      "description": "AGENT-VALIDATION-01 ΓÇö add the above capability/health results to the **existing** agentic validation test/receipt owner, separating `CONFIGURED`, `LIVE_VERIFIED`, `MOCK_ONLY`, `FAIL`, `BLOCKED`, and `NOT_RUN`. Avoid inventing a new MCP server or agentic framework. Print relevant endpoint/port and available tool IDs only from observed config/live discovery; redact credentials. **2026-10-11 evidence:** existing smoke emits `atlas.agentic-validation-runtime.v1` with distinct TRACE/NLP live status, capability status (including `BLOCKED/CAPABILITIES_NOT_RETURNED` when absent), read-only attempt/commit counts, and review `ADVISORY_ONLY / NOT_GRANTED`; classifier covers all six requested states. Existing pure tests pass 8/8 and live smoke returned TRACE `:8788`, NLP `:8095`, 3 hits, and 0 committed writes. Receipt is diagnostic only (`canonicalAuthority=false`).",
+      "done": true
+    },
+    {
+      "id": "141",
+      "description": "APPROVAL-ANCHOR-01 ΓÇö reviewer policy may support non-human approval **only if** an existing authorized machine principal, trust policy, signed artifact checksum and auditable approval action are explicitly established. ACP/A2A tool execution by itself is not authorization.",
+      "done": false
+    },
+    {
+      "id": "142",
+      "description": "SOURCE-AUTH-PREFLIGHT-SCAFFOLD-01 (GitHub commit, 2026-10-09) ΓÇö added `sveltekit-frontend/src/lib/server/atlas/retrieval/source-authority-shadow-preflight-v1.ts` and its 8-case Vitest spec. Bounded (max 100), read-only, callback-injected receipt-shape/identity/digest guard; outputs `VERIFIED_SHADOW` or `BLOCKED`, with `canonicalAuthority:false`. **Authorship only; tests not run in local workstation, and callback trust/receipt cryptographic verification NOT proven.** It is not connected to the production search workflow, not a replacement for the authorized source-binding resolver, and it cannot establish canonical admission. Next: reconcile local worktree, test, identify authorized provider, replace bare trusted callback assumption with receipt readback through existing owner, and wire only after qualification.",
+      "done": true
+    },
+    {
+      "id": "143",
+      "description": "SOURCE-AUTH-BINDING-ADAPTER-SCAFFOLD-01 (2026-10-09, GitHub-only) ΓÇö added `source-authority-binding-adapter-v1.ts` and six authored Vitest cases. Injected existing root-safe source text, file hash and canonical binding capabilities; checks full file digest, packet/source/workspace revision and source binding receipt fields before passing into `preflightSourceAuthorityShadowV1`. This is **code authored but NOT locally executed or production-wired**; the callbacks are not independently authenticated and no verified provider has been configured. It does not authorize a new feature profile, ontology tuple, ACE context, or canonical ContextManifest. Follow-up: implement or identify a root-safe UTF-8 source-text capability that returns the same bytes as the exact-promotion reader; independently verify binding receipt checksum with its existing canonical hashing owner (rather than only checking digest format); verify revision-qualified profile/supplement producers and candidate ordinal snapshot checksum; connect into SearchRuntime in read-only shadow after source authority validation. Do not create new SQL tables or persist ephemeral candidate maps.",
+      "done": true
+    },
+    {
+      "id": "144",
+      "description": "PA-LOWRANK-01 Compare existing PCA/SVD and native embedding truncation on a frozen, revision-qualified corpus; publish deterministic CPU metrics and retrieval-quality deltas before proposing a low-rank recommendation feature.",
+      "done": false
+    },
+    {
+      "id": "145",
+      "description": "PA-GRAPH-CPU-01 Build/replay bounded NetworkX traversal and PageRank only from an admitted frozen graph snapshot and canonical ordinal map; independently read back inputs, parameters, output checksum, and source revisions. Fixture graphs do not close live graph admission.",
+      "done": false
+    },
+    {
+      "id": "146",
+      "description": "PA-DSPY-RLM-01 Reuse existing DSPy/GEPA/RLM prompt-program owners for offline/validation-only optimization; freeze splits, prevent held-out leakage, checksum prompt/program/model revisions, and keep generated prompts proposal-only until reviewed.",
+      "done": false
+    },
+    {
+      "id": "147",
+      "description": "PA-REPO-SUMMARY-01 Rank repository/directory summaries through existing SearchRuntime and feature contracts; summaries are derived artifacts, never source evidence or a substitute for `feature_label`.",
+      "done": false
+    },
+    {
+      "id": "148",
+      "description": "PA-ML-CPU-01 Establish a deterministic PyTorch CPU oracle for any proposed PCA/SVD/MLP feature or ranking experiment on the same frozen candidate set; compare with existing NumPy/NetworkX references and retain an ablation before GPU work.",
+      "done": false
+    },
+    {
+      "id": "149",
+      "description": "PA-GPU-SMOKE-01 After CPU parity and explicit resource admission, run the existing PyTorch/CUDA, cuGraph, SIMT, or cuTile smoke for the same frozen input; record device, kernel/executor, numerical error, timing, and readback. Do not equate importability, planner output, or WebGPU shader smoke with model/GPU parity.",
+      "done": false
+    },
+    {
+      "id": "150",
+      "description": "PA-CACHE-ACE-01 Keep ACE JSON packets and BitFrost/Valkey cache entries revision/checksum-addressed projections; independently verify packet/ContextManifest identity before synthesis and never persist hidden reasoning or raw tensor/KV state.",
+      "done": false
+    },
+    {
+      "id": "151",
+      "description": "DSPY-RECOMMEND-01 (NOT_STARTED): DSPy recommendation over multi-hop graph traversal. Inventory exists in `docs/reports/graphrag-multihop-analysis-2026-10-13.json` (32 edge and graph tables, descriptive only). No traversal has been timed, and edge endpoint identity is unproven. Blocked on bounded traversal proof and a revision-qualified input (see GEPA-768-INPUT-01).",
+      "done": false
+    },
+    {
+      "id": "152",
+      "description": "SELF-PROMPT-OWNER-01: Decided operator boundary on 2026-10-24: `src/lib/server/ace/self-prompt.ts` is the canonical owner for production conversational self-evaluation and single retry; `src/lib/server/atlas/evals/dspy-llama-server-caller-v1.ts` is the isolated proposal-only repair boundary with zero store access.",
+      "done": true
+    },
+    {
+      "id": "153",
+      "description": "OPENCODE-DSPY-01 (NOT_STARTED): expose the DSPy worker to OpenCode only through the read-only policy tiers agreed on 2026-10-23. No edit, no shell write, no Docker or service control.",
+      "done": false
+    },
+    {
+      "id": "154",
+      "description": "ORNITH-TOOLCALL-01: Added `validateOrnithToolCallsV1` in `ornith-tool-call-guard-v1.ts` enforcing verified tool registry schemas (`read_evidence`, `query_symbol_facts`, `get_manifest_chunk`), ContextManifestV2 allowlists (rejecting unknown candidate keys or evidence refs), and RLM recursion depth / turn call budget bounds (ENG-ML-OPT-22); 5/5 tests passed in `ornith-tool-call-guard-v1.test.ts`.",
+      "done": true
+    },
+    {
+      "id": "155",
+      "description": "PG18-MIG-TEST-01 (NOT_STARTED): migration tests for any new table, run in a transaction ending in ROLLBACK, with a pre-image note and post-check, per the schema-change rules in CLAUDE.md. Nothing in this change requires a migration yet.",
+      "done": false
+    },
+    {
+      "id": "156",
+      "description": "FEATURE-LABEL-01 (owner: `openspec/changes/feature-label-semantic-derivation`, 6 done, 3 open): not advanced by this change. Consumes the same frozen identity as GEPA-768-INPUT-01.",
+      "done": false
+    },
+    {
+      "id": "157",
+      "description": "REPO-DEDUP-01 (PARTIAL): duplicate-cleanup owners exist: `docker-compose-duplication-remediation` (9 done, 0 open), `parent-atlas-graph-runtime-python-consolidation` (20 done, 10 open), `parent-atlas-rrf-fusion-consolidation` (5 done, 1 open). A full repo duplicate sweep has not been run. This session only removed one duplicate: the EmbeddingGemma ONNX copy under `models/`, archived with a manifest entry.",
+      "done": false
+    },
+    {
+      "id": "158",
+      "description": "PROD-HARDEN-01 (NO ACTIVE OWNER): the only production-hardening material is `.archive/production-hardening-2026-10-12/`. Deferred G4/G5 auth and Zod findings need a single hardening pass; they stay deferred while `DEV_BYPASS_AUTH` is active.",
+      "done": false
+    },
+    {
+      "id": "159",
+      "description": "LANGGRAPH-UI-01 (NO OWNER): `docker/langgraph-synthesis` is a container with no UI wiring. Its PyTorch was removed in commit `29f27d4a72`, and its compose comment is stale.",
+      "done": false
+    },
+    {
+      "id": "160",
+      "description": "AGUI-01 / STUDIO-AGUI-HEADLESS-01: Headless AG-UI protocol implemented cleanly without CopilotKit or React dependencies. Uses SvelteKit 2 + Svelte 5 runes + Drizzle ORM + PostgreSQL 18. Implemented typed SSE streaming contracts (`RUN_STARTED`, `TEXT_MESSAGE_*`, `TOOL_CALL_*`, `RUN_FINISHED`, `RUN_REFUSED`), live endpoint `/api/atlas/studio/stream`, and `http://localhost:5173/studio` UI. 9/9 unit tests pass.",
+      "done": true
+    },
+    {
+      "id": "161",
+      "description": "Define a bounded, versioned scalar-map `customAttributes` field for LangExtract outputs in the TypeScript transport contract and Python sidecar Pydantic models. Supported values are string, number, boolean, and null; nested objects/arrays are rejected. Preserve attributes through the response projection and TypeScript parser.",
+      "done": true
+    },
+    {
+      "id": "162",
+      "description": "Bind the payload/checksum to the extraction class, producer/package revision, exact input digest, source reference, source/workspace revisions, and grounded UTF-8 byte spans. Keep the result `PROPOSAL_ONLY`, `canonicalAuthority=false`, and non-persistent; custom attributes cannot create identity, authorization, ontology membership, or admission.",
+      "done": false
+    },
+    {
+      "id": "163",
+      "description": "Add Python and TypeScript regression coverage for scalar-map preservation, deterministic response checksum, malformed nested values, and size/count bounds. Unicode source-span behavior remains covered by existing grounded-binding tests; cross-runtime parity remains fixture-level.",
+      "done": true
+    },
+    {
+      "id": "164",
+      "description": "Add a separately gated live `:8095` deployment readback proving the deployed route and package/source revisions match the checked-in contract. Do not restart services or persist outputs as part of fixture tests.",
+      "done": false
+    },
+    {
+      "id": "165",
+      "description": "Only consider a production caller/index projection after independently authorized source scope, canonical packet/source resolution, current workspace admission, and reviewer-owned ontology admission are established. Preserve custom properties as descriptive evidence; never merge them into numeric tensor fields or overwrite canonical rows.",
+      "done": false
+    }
+  ],
+  "state": "ready",
+  "instruction": "Read context files, work through pending tasks, mark complete as you go.\nPause if you hit blockers or need clarification.",
+  "root": {
+    "path": "C:\\Users\\james\\Videos\\deeds-web-app",
+    "source": "nearest"
+  }
+}

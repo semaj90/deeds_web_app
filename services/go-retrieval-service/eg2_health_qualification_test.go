@@ -1,14 +1,14 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
-	"path/filepath"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -153,8 +153,12 @@ func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *tes
 		"RTX lane is not CPU":   func(c *config) { c.EmbeddingRepresentation = eg2TRTRepresentationID },
 		"not workstation":       func(c *config) { c.DataEnvironment = "production" },
 		"other valid CPU sha":   func(c *config) { c.EG2EmbedArtifactManifestSHA256 = strings.Repeat("c", 64) },
-		"other valid RTX sha":   func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + strings.Repeat("d", 64) },
-		"CPU sha as RTX":        func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + eg2CPUQueryEvaluatedWorkerManifestSHA256 },
+		"other valid RTX sha": func(c *config) {
+			c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + strings.Repeat("d", 64)
+		},
+		"CPU sha as RTX": func(c *config) {
+			c.EG2CPUQueryDocumentModelRevision = "eg2-trt-epcontext@sha256:" + eg2CPUQueryEvaluatedWorkerManifestSHA256
+		},
 		"wrong revision prefix": func(c *config) { c.EG2CPUQueryDocumentModelRevision = "eg2-cpu@sha256:" + strings.Repeat("d", 64) },
 		"legal ai environment":  func(c *config) { c.DataEnvironment = "legal_ai" },
 		"receipt not verified":  func(c *config) { c.EG2CPUQueryReceiptVerified = false },
@@ -170,7 +174,7 @@ func TestCPUQueryLaneQualifiedRequiresPinnedReceiptAndRTXDocumentRevision(t *tes
 
 func TestCPUQueryLaneStillRefusedWithoutReceipt(t *testing.T) {
 	s := &retrievalServer{cfg: config{DataEnvironment: "workstation", EmbeddingRepresentation: "embeddinggemma2_768"}}
-	_, err := s.qdrantSearchEG2Turbo8Codebase(context.Background(), nil, nil, nil, nil, "", "", "", 5)
+	_, err := s.qdrantSearchEG2Turbo8Codebase(context.Background(), nil, nil, nil, nil, "", "", "", eg2Turbo8RepresentationBindings{Full: "sha256:" + strings.Repeat("a", 64), MRL: "sha256:" + strings.Repeat("b", 64)}, 5)
 	if err == nil || !strings.Contains(err.Error(), "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED") {
 		t.Fatalf("unpinned CPU lane reached Qdrant: %v", err)
 	}

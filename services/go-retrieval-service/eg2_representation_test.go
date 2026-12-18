@@ -58,17 +58,12 @@ func TestGRPCSearchCodebaseProjectionBindingParity(t *testing.T) {
 		t.Fatalf("unbound gRPC projection must yield %s, got %q", missing, failure)
 	}
 
-	// A projection revision set on the request must clear the binding gate.
-	// Downstream execution needs live clients, so a panic here is tolerated: the
-	// gate itself is what this test asserts.
-	bound := &pb.CodebaseSearchRequest{Query: "needle", RepresentationId: eg2, ProjectionRevision: "sha256:" + strings.Repeat("d", 64)}
-	failure := ""
-	func() {
-		defer func() { _ = recover() }()
-		_, failure = s.searchCodebase(context.Background(), bound, nil, bound.GetProjectionRevision())
-	}()
-	if failure == missing {
-		t.Fatalf("gRPC projection revision was not passed through; still %s", missing)
+	// A syntactically valid caller digest cannot authorize a missing registry binding.
+	bound := &pb.CodebaseSearchRequest{Query: "needle", RepresentationId: eg2, ProjectionRevision: "sha256:" + strings.Repeat("d", 64),
+		AtlasContext: &sharedpb.AtlasRequestContextV2{WorkspaceId: "workspace", WorkspaceRevision: "sha256:" + strings.Repeat("b", 64)}}
+	_, failure := s.searchCodebase(context.Background(), bound, nil, bound.GetProjectionRevision())
+	if failure != "EG2_TURBO8_PROJECTION_BINDING_UNQUALIFIED" {
+		t.Fatalf("unregistered projection must fail closed, got %q", failure)
 	}
 }
 

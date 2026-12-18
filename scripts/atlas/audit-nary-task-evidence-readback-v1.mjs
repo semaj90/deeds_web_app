@@ -63,6 +63,7 @@ async function main() {
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     await client.query("SET LOCAL statement_timeout = '30s'");
+    await client.query('SET LOCAL jit = off');
     const profile = (await client.query("SELECT current_database() AS database, current_user AS role, current_schema() AS schema, current_setting('transaction_read_only') AS read_only")).rows[0];
     if (profile.database !== 'legal_ai_db' || profile.read_only !== 'on') throw new Error('DB_PROFILE_MISMATCH');
     const candidateCount = Number((await client.query(`
@@ -74,7 +75,10 @@ async function main() {
       ) candidates
     `)).rows[0].count);
     const { rows } = candidateCount === 0 ? { rows: [] } : await client.query(`
-      WITH n AS (SELECT hyperedge_id FROM public.atlas_hyperedge_members GROUP BY 1 HAVING count(*) >= 3),
+      WITH scoped AS MATERIALIZED (SELECT hyperedge_id FROM public.atlas_hyperedges
+        WHERE relation_type='IMPLEMENTS_TASK_EVIDENCE'),
+      n AS (SELECT m.hyperedge_id FROM public.atlas_hyperedge_members m JOIN scoped USING(hyperedge_id)
+        GROUP BY 1 HAVING count(*) >= 3),
       m AS (
         SELECT x.hyperedge_id, count(*)::int AS role_count, count(DISTINCT member_role)::int AS distinct_roles,
           max(member_id) FILTER (WHERE member_role='Task') AS task,
