@@ -18,7 +18,7 @@ Retrieval is part-way: BM25 and dense EG2 run in `/api/ace/ask`; `:8100` is down
 | Services down | `:8100` (503, by design), `:8791`, `:5173`, `:8090` (freed by operator) |
 | OpenTelemetry | installed (`@opentelemetry/*` in `sveltekit-frontend/package.json`); bootstrap exists at `src/instrumentation.server.ts` |
 | `llm_synthesis_events` | table exists |
-| RTX worker | stopped ~15:45 (was PID 20156); lease gen 111 lapses 15:56 local, not released |
+| RTX worker | stopped ~15:45 (was PID 20156); lease gen 111 lapses 15:56 local, not released. `:8090` Ornith restored text-only (profile `ornith-1.5`, 64K, `/props` verified); bare `restore` action picked wrong mmproj and failed |
 | Go change | commits `cefd270dcea`, `fce98dbfb6c`, `71a5d7ecd5d`; DEV exception approved, v2 receipt `docs/reports/eg2-cpu-query-compat-receipt-v2.json` |
 
 OTel has two files: `src/instrumentation.server.ts` (bootstrap) and `src/lib/server/observability/opentelemetry.ts` (+ spec); both exist, runtime enablement unverified.
@@ -29,7 +29,7 @@ Stale in the July board: "OTel not installed", "no bootstrap", 384d JEPA gate, G
 
 | # | Task | Owner / OpenSpec | State | Gate |
 |---|---|---|---|---|
-| 1 | Deploy CPU query lane to `:8100` | go-retrieval-service; EG2 pipeline §2 | DEPLOYED to `:8100` (READY_EG2, query worker qualified); receipt-file check committed `71a5d7ecd5d`, needs rebuild with all 3 compose files; no real search proven (needs service auth token) | rebuild approval; authenticated search replay |
+| 1 | Deploy CPU query lane to `:8100` | go-retrieval-service; EG2 pipeline §2 | DEPLOYED with receipt-file check (`71a5d7ecd5d`): READY_EG2, query worker qualified, production_ready false; receipt bytes verified in container (`b231e00c…`). `/search/bm25` returns real code (3 hits for `scoreSourceForInjectedLane`, `EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED`; `source_ref` empty on hits). `/search/codebase` refuses all queries: `EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING` | MRL512 projection binding (needs registration approval); HTTP/gRPC parity; cache isolation; 13D coverage; ACE replay |
 | 2 | Current source/AST/symbol/chunk membership | `parent-atlas-eg2-mrl-symbol-reranker-pipeline` 12.2; `parent-atlas-retrieval-lineage-dag-convergence` | PARTIAL (21,855 of 32,897 candidates; 7,845 straddle chunks) | lineage producer run needs approval |
 | 3 | Fresh workspace snapshot, Graphify execution, admission | operator-owned; `.tmp/review/eg2-recovery-20261209/HANDOFF.md` | BLOCKED | `CANONICAL_SOURCE_BINDING_WRITE` + scoped grant |
 | 4 | EG2 backfill of 125,800 chunks | EG2 pipeline §2 | BLOCKED on #3 | dry-run child 0 first |
