@@ -46,7 +46,7 @@ test('a fetcher that returns a non-array fails closed; the factory requires a fu
   assert.throws(() => createSourceBindingResolverV1(null), /FETCH_BINDING_ROWS_REQUIRED/);
 });
 test('wired into V2 admission: matching binding + injected approval admits a receipt-less row; stale source revision blocks', () => {
-  const approval = (rev) => ({ registry_revision: rev, runtime_eligible: false, canonical_authority: false });
+  const approval = (rev) => ({ status: 'APPROVAL_BINDINGS_VALIDATED_NOT_AUTHENTICATED', approval_receipt_id: 'review:1', registry_checksum: 'a'.repeat(64), registry_revision: rev, runtime_eligible: false, canonical_authority: false });
   const row = { packetKey: 'p:1', sourceRef: 'src/a.ts', sourceRevision: hash('b'), featureRevision: 'f:v1', registryRevision: 'reg-r7', inputDigest: 'a'.repeat(64), evidenceRefs: ['span:1'], sourceVersionReceiptId: null };
   const ok = admitObservationFeaturePlanRowV2(row, WS, { resolveRegistryApproval: approval, resolveSourceBinding: resolverFor([binding()]) });
   assert.equal(ok.state, 'ADMITTED_FOR_PROJECTION');

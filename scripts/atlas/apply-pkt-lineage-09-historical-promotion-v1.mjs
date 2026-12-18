@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
+import { validatePacketMembershipFreezeV1 } from './lib/validate-packet-membership-freeze-v1.mjs';
 
 const root = process.cwd();
 const isReplay = process.argv.includes('--replay');
@@ -43,6 +44,7 @@ if (!fs.existsSync(PROPOSAL_PATH)) {
   process.exit(1);
 }
 const proposal = JSON.parse(fs.readFileSync(PROPOSAL_PATH, 'utf8'));
+validatePacketMembershipFreezeV1(proposal);
 
 // ---- PREWRITE (read-only) ----
 const prewrite = {};

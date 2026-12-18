@@ -5,9 +5,9 @@ import { MCPToolSurfaceRevisionV1Schema, type MCPToolSurfaceRevisionV1 } from '.
 const SERVER = 'parent-atlas:mcp:atlas-tools';
 const HEX64 = 'a'.repeat(64);
 
-function surfaceWithTools(toolNames: string[]): MCPToolSurfaceRevisionV1 {
+function surfaceWithTools(toolNames: string[], server = SERVER): MCPToolSurfaceRevisionV1 {
   const tools = toolNames.map((toolName) => ({
-    ref: { serverAuthorityId: SERVER, toolName },
+    ref: { serverAuthorityId: server, toolName },
     title: null,
     description: null,
     inputSchemaDigest: HEX64,
@@ -16,7 +16,7 @@ function surfaceWithTools(toolNames: string[]): MCPToolSurfaceRevisionV1 {
   }));
   return MCPToolSurfaceRevisionV1Schema.parse({
     schemaVersion: 'mcp-tool-surface-revision.v1',
-    serverAuthorityId: SERVER,
+    serverAuthorityId: server,
     serverAuthorityFingerprint: HEX64,
     transportType: 'stdio',
     tools,
@@ -32,7 +32,7 @@ function surfaceWithTools(toolNames: string[]): MCPToolSurfaceRevisionV1 {
 
 describe('classifyMcpToolPolicyV1', () => {
   it('classifies a known atlas-tool-registry READ tool correctly', () => {
-    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search']));
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search'], 'parent-atlas:mcp:trace'));
     expect(policy.entries[0].permissionClass).toBe('READ');
     expect(policy.entries[0].approvalRequired).toBe(false);
     expect(policy.entries[0].policySource).toBe('atlas_tool_registry');
@@ -61,13 +61,13 @@ describe('classifyMcpToolPolicyV1', () => {
   });
 
   it('classifies a known atlas-tool-registry WRITE tool with approval required', () => {
-    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.patch.apply']));
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.patch.apply'], 'parent-atlas:mcp:trace'));
     expect(policy.entries[0].permissionClass).toBe('WRITE');
     expect(policy.entries[0].approvalRequired).toBe(true);
   });
 
   it('classifies a known ACP DRY_RUN_TOOLS entry as WRITE with approval required', () => {
-    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['fix:apply']));
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['fix:apply'], 'parent-atlas:mcp:trace'));
     expect(policy.entries[0].permissionClass).toBe('WRITE');
     expect(policy.entries[0].approvalRequired).toBe(true);
     expect(policy.entries[0].policySource).toBe('acp_tool_registry');
@@ -81,13 +81,20 @@ describe('classifyMcpToolPolicyV1', () => {
   });
 
   it('sets policySourceStatus to PROVEN only when every entry is classified', () => {
-    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search', 'atlas.graph.expand']));
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search', 'atlas.graph.expand'], 'parent-atlas:mcp:trace'));
     expect(policy.policySourceStatus).toBe('PROVEN');
   });
 
   it('sets policySourceStatus to PARTIAL when some entries are unclassified', () => {
-    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search', 'totally.unknown.tool']));
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search', 'totally.unknown.tool'], 'parent-atlas:mcp:trace'));
     expect(policy.policySourceStatus).toBe('PARTIAL');
+  });
+
+  it('does not transfer permissions between servers with the same tool name', () => {
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search', 'record_outcome'], 'parent-atlas:mcp:other'));
+    expect(policy.entries.every(entry => entry.permissionClass === 'UNKNOWN' && entry.approvalRequired)).toBe(true);
+    const trace = classifyMcpToolPolicyV1(surfaceWithTools(['record_outcome'], 'parent-atlas:mcp:trace'));
+    expect(trace.entries[0].permissionClass).toBe('UNKNOWN');
   });
 
   it('sets policySourceStatus to UNPROVEN when no entries are classified', () => {

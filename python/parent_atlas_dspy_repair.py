@@ -1020,6 +1020,56 @@ def build_gepa_optimizer_v1(metric: Any, *, reflection_lm: Any, log_dir: str, se
     )
 
 
+def run_gepa_candidate_v1(
+    program: Any, *, metric: Any, reflection_lm: Any, trainset: Sequence[Any],
+    valset: Sequence[Any], log_dir: str, artifact_dir: str, corpus_checksum: str,
+    program_revision: str, seed: int = 0,
+) -> Mapping[str, Any]:
+    """Offline caller-owned optimization. Persist a candidate only; promotion is separate."""
+    import hashlib
+    import re
+    from pathlib import Path
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", corpus_checksum) or not program_revision.strip():
+        raise ValueError("GEPA_RUN_IDENTITY_REQUIRED")
+    if not trainset or not valset or not log_dir.strip() or not artifact_dir.strip():
+        raise ValueError("GEPA_RUN_INPUTS_REQUIRED")
+    logs = Path(log_dir)
+    artifacts = Path(artifact_dir)
+    logs.mkdir(parents=True, exist_ok=True)
+    artifacts.mkdir(parents=True, exist_ok=True)
+    # Refuse to resume a log directory belonging to another corpus/program/seed.
+    binding = {"corpusChecksum": corpus_checksum, "programRevision": program_revision, "seed": seed}
+    binding_bytes = json.dumps(binding, sort_keys=True, separators=(",", ":")).encode()
+    binding_path = logs / "atlas-run-binding.json"
+    if (logs / "gepa_state.bin").exists() and not binding_path.is_file():
+        raise ValueError("GEPA_CHECKPOINT_BINDING_MISSING")
+    try:
+        with binding_path.open("xb") as stream:
+            stream.write(binding_bytes)
+    except FileExistsError:
+        if binding_path.read_bytes() != binding_bytes:
+            raise ValueError("GEPA_RESUME_IDENTITY_MISMATCH")
+    optimizer = build_gepa_optimizer_v1(metric, reflection_lm=reflection_lm, log_dir=str(logs), seed=seed)
+    candidate = optimizer.compile(program, trainset=list(trainset), valset=list(valset))
+    # DSPy saves JSON program state. Hash the actual serialized bytes.
+    import tempfile
+    with tempfile.TemporaryDirectory() as temporary:
+        path = Path(temporary) / "candidate.json"
+        candidate.save(str(path))
+        payload = path.read_bytes()
+    checksum = hashlib.sha256(payload).hexdigest()
+    target = artifacts / (checksum + ".json")
+    try:
+        with target.open("xb") as stream:
+            stream.write(payload)
+    except FileExistsError:
+        if target.read_bytes() != payload:
+            raise ValueError("GEPA_ARTIFACT_CONTENT_MISMATCH")
+    return {"schema": "atlas.gepa-program-candidate.v1", **binding,
+            "artifactRef": str(target), "artifactChecksum": "sha256:" + checksum,
+            "promotionAuthorized": False, "canonicalAuthority": False}
+
+
 def compare_baseline_and_optimized_v1(
     baseline_scores: Sequence[float],
     optimized_scores: Sequence[float],

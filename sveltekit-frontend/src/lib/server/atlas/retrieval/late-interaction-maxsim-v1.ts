@@ -34,7 +34,7 @@ function validateMatrix(matrix: LateInteractionTokenMatrixV1, dimension: LateInt
     }
     seen.add(ordinal);
     const vector = matrix.vectors[index]!;
-    if (vector.length < dimension || vector.some((value) => !Number.isFinite(value))) {
+    if (vector.length !== dimension || vector.some((value) => !Number.isFinite(value))) {
       throw new Error('LATE_INTERACTION_VECTOR_INVALID');
     }
   }
@@ -52,6 +52,10 @@ export function scoreLateInteractionMaxSimV1(
 ): number {
   validateMatrix(query, dimension);
   validateMatrix(candidate, dimension);
+  if (query.modelRevision !== candidate.modelRevision ||
+      query.representationRevision !== candidate.representationRevision) {
+    throw new Error('LATE_INTERACTION_REPRESENTATION_MISMATCH');
+  }
   let total = 0;
   for (const queryVector of query.vectors) {
     let best = Number.NEGATIVE_INFINITY;

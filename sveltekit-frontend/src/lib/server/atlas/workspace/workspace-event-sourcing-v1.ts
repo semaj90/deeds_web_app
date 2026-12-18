@@ -379,12 +379,18 @@ export function createWorkspaceHeadV1(input: {
   });
 }
 
+/** Validate the immutable event identity before replay or duplicate detection. */
+export function assertWorkspaceEventChecksumV1(input: WorkspaceEventV1): void {
+  const event = WorkspaceEventV1Schema.parse(input);
+  if (event.eventChecksum !== `sha256:${canonicalSha256V1(eventIdentity(event))}`) throw new Error('EVENT_CHECKSUM_MISMATCH');
+}
+
 export function appendWorkspaceEventV1(head: WorkspaceHeadV1, event: WorkspaceEventV1): WorkspaceHeadV1 {
   if (event.workspaceId !== head.workspaceId) throw new Error('WORKSPACE_ID_MISMATCH');
   if (event.baseSnapshotRevision !== head.baseSnapshotRevision) throw new Error('BASE_SNAPSHOT_MISMATCH');
   if (event.sequence !== head.lastEventSequence + 1n) throw new Error('WORKSPACE_EVENT_SEQUENCE_CONFLICT');
   if (event.previousHeadRevision !== head.workspaceHeadRevision) throw new Error('WORKSPACE_HEAD_CONFLICT');
-  if (event.eventChecksum !== `sha256:${canonicalSha256V1(eventIdentity(event))}`) throw new Error('EVENT_CHECKSUM_MISMATCH');
+  assertWorkspaceEventChecksumV1(event);
   const nextHeadRevision = deriveWorkspaceHeadRevisionV1(head.baseSnapshotRevision, event.sequence, event.deltaRootChecksum);
   if (event.workspaceHeadRevision !== nextHeadRevision) throw new Error('WORKSPACE_HEAD_REVISION_MISMATCH');
 

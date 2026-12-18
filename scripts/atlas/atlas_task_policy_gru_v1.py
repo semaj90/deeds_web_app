@@ -55,6 +55,76 @@ class AtlasTaskPolicyGRU(nn.Module):
         return self.success_head(last).squeeze(-1)
 
 
+class AtlasDeepEventGRUChallenger(nn.Module):
+    """CPU-reference challenger. Head meanings must be supplied by a reviewed target schema.
+
+    Input is [batch, time, 32 values + 32 presence bits]. Convolutions use
+    left padding so a step cannot observe future events. This module grants
+    no training or execution authority.
+    """
+    def __init__(self, head_names: tuple[str, ...], hidden_size: int = 64):
+        super().__init__()
+        if len(head_names) != 4 or len(set(head_names)) != 4 or any(not n or '.' in n for n in head_names):
+            raise ValueError('FOUR_DISTINCT_HEAD_NAMES_REQUIRED')
+        if hidden_size < 1:
+            raise ValueError('INVALID_HIDDEN_SIZE')
+        self.convs = nn.ModuleList(nn.Conv1d(64, hidden_size, k) for k in (3, 5))
+        self.gru = nn.GRU(hidden_size * 2, hidden_size, num_layers=2, batch_first=True)
+        self.heads = nn.ModuleDict({name: nn.Linear(hidden_size, 1) for name in head_names})
+
+    def forward(self, x: torch.Tensor, lengths: torch.Tensor) -> dict[str, torch.Tensor]:
+        if x.ndim != 3 or x.shape[2] != 64 or lengths.ndim != 1 or lengths.shape[0] != x.shape[0]:
+            raise ValueError('EVENT_TENSOR_SHAPE_INVALID')
+        if lengths.dtype != torch.int64 or x.shape[0] == 0 or torch.any(lengths < 1) or torch.any(lengths > x.shape[1]):
+            raise ValueError('EVENT_LENGTH_INVALID')
+        if not torch.isfinite(x).all():
+            raise ValueError('EVENT_TENSOR_NONFINITE')
+        channels = x.transpose(1, 2)
+        local = torch.cat([torch.relu(conv(nn.functional.pad(channels, (k - 1, 0))))
+                           for conv, k in zip(self.convs, (3, 5))], dim=1).transpose(1, 2)
+        states, _ = self.gru(local)
+        last = states[torch.arange(x.shape[0], device=x.device), lengths.to(x.device) - 1]
+        return {name: head(last).squeeze(-1) for name, head in self.heads.items()}
+
+
+def temporal_observations_to_tensor(compiled: dict, *, feature_names: tuple[str, ...],
+                                    feature_revision: str) -> torch.Tensor:
+    """Decode a host-verified temporal feature snapshot for inference only.
+
+    The TypeScript compiler owns checksum verification. The caller must verify
+    its receipt and supply the pinned schema identity before calling this.
+    """
+    if (compiled.get('schema') != 'atlas.temporal-event-features.v1'
+            or compiled.get('featureRevision') != feature_revision
+            or tuple(compiled.get('featureNames', ())) != feature_names
+            or len(feature_names) != 32 or len(set(feature_names)) != 32):
+        raise ValueError('TEMPORAL_FEATURE_SCHEMA_MISMATCH')
+    rows = compiled.get('observations')
+    if not isinstance(rows, list) or not rows:
+        raise ValueError('TEMPORAL_OBSERVATIONS_REQUIRED')
+    encoded, previous = [], 0
+    for row in rows:
+        sequence = row.get('ledgerSequence')
+        values, mask = row.get('features'), row.get('presence')
+        if (type(sequence) is not int or sequence <= previous or not isinstance(values, dict)
+                or set(values) != set(feature_names) or not isinstance(mask, list) or len(mask) != 32):
+            raise ValueError('TEMPORAL_OBSERVATION_INVALID')
+        previous = sequence
+        numeric = []
+        for name, present in zip(feature_names, mask):
+            value = values[name]
+            if type(present) is not int or present not in (0, 1) or present != int(value is not None):
+                raise ValueError('TEMPORAL_PRESENCE_MISMATCH')
+            if value is not None and (type(value) not in (int, float) or not math.isfinite(value)):
+                raise ValueError('TEMPORAL_FEATURE_NONFINITE')
+            numeric.append(0.0 if value is None else float(value))
+        encoded.append(numeric + [float(v) for v in mask])
+    tensor = torch.tensor(encoded, dtype=torch.float32)
+    if not torch.isfinite(tensor).all():
+        raise ValueError('TEMPORAL_FEATURE_OVERFLOW')
+    return tensor
+
+
 def parse_episodes(raw: bytes, feature_names: tuple[str, ...], max_steps: int):
     """Strict scaffold transport, not the canonical eligibility schema.
     The host gate must independently validate all source and outcome receipts,

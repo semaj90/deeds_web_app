@@ -3,6 +3,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildGraphifyDailyStageReceiptsV1 } from './lib/graphify-daily-stage-receipts-v1.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -39,6 +40,7 @@ const receipt = {
   readOnly: true,
   canonicalWriteAttempted: false,
   stages: phaseReport.stages ?? {},
+  stageReceipts: buildGraphifyDailyStageReceiptsV1(phaseReport),
   outputs: phaseReport.outputs ?? {},
   sourceBindingObservation: bindingReport
     ? {

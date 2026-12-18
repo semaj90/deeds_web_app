@@ -38,3 +38,8 @@ test('rejects invalid vectors and unknown chunks', () => {
   assert.ok(compareExternalDocReadbackV1(row, point).issues.includes('VECTOR_INVALID'));
   assert.deepEqual(compareExternalDocReadbackV1(null, point).issues, ['CHUNK_NOT_FOUND']);
 });
+test('rejects a finite but unrelated vector', () => {
+  const { row, point } = fixture();
+  point.vector = [0, 1, ...Array(766).fill(0)];
+  assert.deepEqual(compareExternalDocReadbackV1(row, point).issues, ['VECTOR_DIRECTION_MISMATCH']);
+});

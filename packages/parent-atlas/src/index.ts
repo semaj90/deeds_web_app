@@ -128,6 +128,7 @@ export * from './core/revision-qualified-symbol-resolution-v1.js';
 export * from './core/lsp-target-identity-enrichment-v1.js';
 export * from './core/compiler-semantic-graph-revision-v1.js';
 export * from './core/temporal-action-ledger.js';
+export * from './core/temporal-event-feature-compiler-v1.js';
 export * from './core/temporal-action-ledger-runtime.js';
 export * from './core/temporal-action-workflow-adapter.js';
 export * from './core/temporal-action-postgres-repository.js';

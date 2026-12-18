@@ -18,8 +18,8 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../..');
-const SURFACE_PATH = path.resolve(REPO_ROOT, 'docs/reports/mcp-tool-surface-live-v1.json');
-const OUTPUT_PATH = path.resolve(REPO_ROOT, 'docs/reports/mcp-registry-admission-v1.json');
+const SURFACE_PATH = path.resolve(REPO_ROOT, process.env.ATLAS_MCP_TOOL_SURFACE_INPUT ?? 'docs/reports/mcp-tool-surface-live-v1.json');
+const OUTPUT_PATH = path.resolve(REPO_ROOT, process.env.ATLAS_MCP_REGISTRY_ADMISSION_OUTPUT ?? 'docs/reports/mcp-registry-admission-v1.json');
 
 async function main() {
   const surfaceReport = JSON.parse(await readFile(SURFACE_PATH, 'utf8')) as {

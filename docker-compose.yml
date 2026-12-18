@@ -63,7 +63,7 @@ services:
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-123456}
       - POSTGRES_HOST_AUTH_METHOD=md5
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
       - ./sql/init:/docker-entrypoint-initdb.d
@@ -81,6 +81,8 @@ services:
   rabbitmq:
     image: rabbitmq:3-management-alpine@sha256:606d8c0d6b3c18d1da9afc53bc7cdb2a8d5486df91b5a9830e9e07626c9ae281
     container_name: legal-ai-rabbitmq
+    # Pinned: RabbitMQ stores data under rabbit@<hostname>; a new hostname starts with empty queues.
+    hostname: 12572bf43b27
     restart: unless-stopped
     deploy:
       resources:
@@ -100,9 +102,9 @@ services:
       - RABBITMQ_DEFAULT_PASS=secret123
       - RABBITMQ_DEFAULT_VHOST=/
     ports:
-      - "5673:5672"
-      - "15673:15672"
-      - "15693:15692"
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+      - "127.0.0.1:15693:15692"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     networks:
@@ -144,7 +146,7 @@ services:
       --io-threads 4
       --io-threads-do-reads yes
       --maxmemory 2gb
-      --maxmemory-policy noeviction
+      --maxmemory-policy volatile-lru
       --save 900 1
       --save 300 10
       --save 60 10000
@@ -184,8 +186,8 @@ services:
       - QDRANT__SERVICE__GRPC_PORT=6334
       - QDRANT__STORAGE__SNAPSHOTS_PATH=/qdrant/snapshots
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant_production_data:/qdrant/storage
       - qdrant_snapshots:/qdrant/snapshots
@@ -267,7 +269,7 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "9333:9333"
+      - "127.0.0.1:9333:9333"
     volumes:
       - seaweed_master_data:/data
     networks:
@@ -303,7 +305,7 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - seaweed_volume_data:/data
     networks:
@@ -321,6 +323,8 @@ services:
     restart: unless-stopped
     profiles: ["seaweedfs"]
     command: filer -master=seaweedfs-master:9333 -port=8888
+    volumes:
+      - seaweed_filer_data:/data
     depends_on:
       seaweedfs-master:
         condition: service_healthy
@@ -338,7 +342,7 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "8888:8888"
+      - "127.0.0.1:8888:8888"
     networks:
       - legal-ai-network
     healthcheck:
@@ -372,7 +376,7 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "8333:8333"
+      - "127.0.0.1:8333:8333"
     volumes:
       - ./docker/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
     networks:
@@ -452,7 +456,7 @@ services:
         max-size: "20m"
         max-file: "3"
     ports:
-      - "5984:5984"
+      - "127.0.0.1:5984:5984"
     environment:
       COUCHDB_USER: admin
       COUCHDB_PASSWORD: ${COUCHDB_PASSWORD:-legal_ai_pass}
@@ -465,7 +469,7 @@ services:
     volumes:
       - couchdb_data:/opt/couchdb/data
       - couchdb_config:/opt/couchdb/etc/local.d
-      - ./docker/couchdb/local.d/10-single-node.ini:/opt/couchdb/etc/local.d/10-single-node.ini:ro
+      - ./docker/couchdb/local.d/10-single-node.ini:/opt/couchdb/etc/local.d/10-single-node.ini
     networks:
       - legal-ai-network
     healthcheck:
@@ -496,6 +500,7 @@ services:
       - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in .env}
       - NEO4J_PLUGINS=["apoc", "graph-data-science"]
       - NEO4J_dbms_security_procedures_allowlist=apoc.*,gds.*
+      - NEO4J_dbms_security_procedures_unrestricted=apoc.*,gds.*
       - NEO4J_dbms_memory_heap_initial__size=1g
       - NEO4J_dbms_memory_heap_max__size=2g
       - NEO4J_dbms_memory_pagecache_size=1g
@@ -503,8 +508,8 @@ services:
       # Neo4j repeatedly expanding the bundled Browser archive into /tmp.
       - NEO4J_server_http__enabled__modules=TRANSACTIONAL_ENDPOINTS,UNMANAGED_EXTENSIONS,ENTERPRISE_MANAGEMENT_ENDPOINTS,QUERY_API_ENDPOINTS
     ports:
-      - "7474:7474"
-      - "7687:7687"
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
@@ -611,7 +616,7 @@ services:
         max-size: "20m"
         max-file: "3"
     ports:
-      - "3040:8080"
+      - "127.0.0.1:3040:8080"
     volumes:
       # Named volume: gives Bifrost a writable /app/data/ for its SQLite
       # semantic-cache DB, request logs, and stats. The bind-mount below
@@ -1011,6 +1016,9 @@ services:
       EG2_EMBED_MODEL_ID: ${EG2_EMBED_MODEL_ID:-onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx}
       EG2_EMBED_MODEL_REVISION: ${EG2_EMBED_MODEL_REVISION:-}
       EG2_EMBED_ARTIFACT_MANIFEST_SHA256: ${EG2_EMBED_ARTIFACT_MANIFEST_SHA256:-}
+      # CPU query lane (qualified receipt only; Go pins the exact evaluated identities)
+      EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256: ${EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256:-}
+      EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION: ${EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION:-}
       EG2_QDRANT_COLLECTION: ${EG2_QDRANT_COLLECTION:-codebase_chunks_eg2_768_turbo8}
       EG2_MRL512_QDRANT_COLLECTION: ${EG2_MRL512_QDRANT_COLLECTION:-codebase_chunks_eg2_mrl512_turbo8}
       SERVICE_AUTH_TOKEN: ${SERVICE_AUTH_TOKEN:-}
@@ -1275,6 +1283,7 @@ volumes:
   seaweed_master_data:
     driver: local
     name: ${SEAWEED_MASTER_VOLUME_NAME:-deeds-web-app_seaweed_master_data}
+  seaweed_filer_data:
   seaweed_volume_data:
     driver: local
     name: ${SEAWEED_VOLUME_NAME:-deeds-web-app_seaweed_volume_data}

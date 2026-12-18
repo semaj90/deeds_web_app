@@ -56,6 +56,18 @@ def in_scope(url: str, authority: str, prefix: str) -> bool:
 
 
 def discover(config: dict, api_key: str, limit: int) -> tuple[list[str], bytes]:
+    if config["captureMethod"] == "LLMS_INDEX_PLUS_BEAUTIFULSOUP_HTTP":
+        raw, resolved, _ = bounded_get(config["discoveryIndex"], MAX_INDEX_BYTES)
+        if not in_scope(resolved, config["authority"], config["scopePrefix"]):
+            raise ValueError("INDEX_REDIRECT_OUTSIDE_SCOPE:llms.txt")
+        import re
+        links = re.findall(r"\]\((https://[^\s)]+)\)", raw.decode("utf-8"))
+        urls = sorted({url.removesuffix("index.md") for url in links
+                       if url.endswith("/index.md") and
+                       in_scope(url, config["authority"], config["scopePrefix"])})
+        if not urls:
+            raise ValueError("LLMS_INDEX_RETURNED_NO_IN_SCOPE_URLS")
+        return urls[:limit], raw
     payload = stable_json({"url": config["authority"] + config["scopePrefix"], "limit": limit, "includeSubdomains": False, "sitemap": "only"})
     request = Request(config["firecrawlMapEndpoint"], data=payload, headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}, method="POST")
     with urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310 - fixed Firecrawl endpoint
@@ -217,8 +229,8 @@ def main() -> int:
         return 0 if not errors else 2
     if errors:
         raise ValueError("DSPY_CORPUS_CONFIG_INVALID:" + ",".join(errors))
-    api_key = os.environ.get("FIRECRAWL_API_KEY")
-    if not api_key:
+    api_key = os.environ.get("FIRECRAWL_API_KEY", "")
+    if not api_key and config["captureMethod"] != "LLMS_INDEX_PLUS_BEAUTIFULSOUP_HTTP":
         raise RuntimeError("FIRECRAWL_API_KEY_REQUIRED")
     urls, map_bytes = discover(config, api_key, args.limit)
     if len(urls) > args.limit:
@@ -232,10 +244,17 @@ def main() -> int:
     output_dir = OUTPUT_ROOT / run_id
     output_dir.mkdir(parents=True, exist_ok=False)
     (output_dir / "indexes").mkdir()
-    (output_dir / "indexes/firecrawl-map.json").write_bytes(map_bytes)
+    if config["captureMethod"] == "FIRECRAWL_MAP_PLUS_BEAUTIFULSOUP_HTTP":
+        (output_dir / "indexes/firecrawl-map.json").write_bytes(map_bytes)
     index_records = []
-    for key, url in (("llms.txt", config["discoveryIndex"]), ("sitemap.xml", config["sitemap"])):
-        body, resolved, content_type = bounded_get(url, MAX_INDEX_BYTES)
+    indexes = [("llms.txt", config["discoveryIndex"])]
+    if config.get("sitemap"):
+        indexes.append(("sitemap.xml", config["sitemap"]))
+    for key, url in indexes:
+        if key == "llms.txt" and config["captureMethod"] == "LLMS_INDEX_PLUS_BEAUTIFULSOUP_HTTP":
+            body, resolved, content_type = map_bytes, url, "text/plain"
+        else:
+            body, resolved, content_type = bounded_get(url, MAX_INDEX_BYTES)
         if not in_scope(resolved, config["authority"], config["scopePrefix"]):
             raise ValueError(f"INDEX_REDIRECT_OUTSIDE_SCOPE:{key}")
         (output_dir / "indexes" / key).write_bytes(body)

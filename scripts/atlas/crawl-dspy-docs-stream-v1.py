@@ -15,10 +15,11 @@ REPO = os.environ.get("ATLAS_REPO", r"C:\Users\james\Videos\deeds-web-app")
 sys.path.insert(0, os.path.join(REPO, "python"))
 from atlas_external_docs import chunk_document, _normalize_ws, _sha  # noqa: E402
 from atlas_doc_coordinate import build_doc_coordinate  # noqa: E402
+from atlas_dspy_corpus_config_v1 import qualified_dspy_snapshot_version_v1  # noqa: E402
 
 SIDECAR = os.environ.get("NLP_SIDECAR_URL", "http://127.0.0.1:8095")
 LLAMA = os.environ.get("LLAMA_SERVER_URL", "http://127.0.0.1:8090")
-PROVIDER, PRODUCT, VERSION = "stanfordnlp", "dspy", "3.4.0"
+PROVIDER, PRODUCT = "stanfordnlp", "dspy"
 PAGE_CHAR_CAP = 400_000  # per page; truncation is recorded, never silent
 PRODUCER_ID = "atlas.nlp-sidecar.documentation-facts"
 
@@ -111,6 +112,7 @@ def call(text, url, rev, attempts=3):
 
 def main():
     snap, out = sys.argv[1], sys.argv[2]
+    version = qualified_dspy_snapshot_version_v1(snap)
     arg = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
     limit = int(arg("--limit", 0)) or None
     cap = float(arg("--rss-mb", 1500))
@@ -148,9 +150,9 @@ def main():
                 text = text[:PAGE_CHAR_CAP]
             url = row["canonicalUrl"]
             normalized = _normalize_ws(text)
-            coord = build_doc_coordinate(provider=PROVIDER, product=PRODUCT, product_version=VERSION,
+            coord = build_doc_coordinate(provider=PROVIDER, product=PRODUCT, product_version=version,
                                          url=url, content_hash=_sha(normalized))
-            chunks = chunk_document(source_id=f"{PROVIDER}:{PRODUCT}:{VERSION}:{url}", source_revision=_sha(normalized),
+            chunks = chunk_document(source_id=f"{PROVIDER}:{PRODUCT}:{version}:{url}", source_revision=_sha(normalized),
                                     source_url=url, title=row.get("title") or url, text=text,
                                     doc_coordinate=coord, chunk_identity_version="V2")
             for ch in chunks:

@@ -9,7 +9,7 @@ const row = (o = {}) => ({
   registryRevision: 'registry-r7', inputDigest: 'a'.repeat(64), evidenceRefs: ['source-span:src/a.ts:0-12'],
   sourceVersionReceiptId: 'svr:1', ...o,
 });
-const goodApproval = (rev) => ({ status: 'APPROVAL_BINDINGS_VALIDATED_NOT_AUTHENTICATED', registry_revision: rev, runtime_eligible: false, canonical_authority: false });
+const goodApproval = (rev) => ({ status: 'APPROVAL_BINDINGS_VALIDATED_NOT_AUTHENTICATED', approval_receipt_id: 'review:1', registry_checksum: 'a'.repeat(64), registry_revision: rev, runtime_eligible: false, canonical_authority: false });
 const goodReceipt = () => ({ sourceRef: 'src/a.ts', sourceRevision: hash('b') });
 const full = { resolveRegistryApproval: goodApproval, resolveSourceVersionReceipt: goodReceipt };
 const admit = (r, resolvers = full) => admitObservationFeaturePlanRowV2(r, WS, resolvers);
@@ -29,6 +29,12 @@ test('registryRevision present but approval receipt absent => BLOCKED_REGISTRY_A
 test('approval resolver that throws (validator rejected the artifact) => BLOCKED_REGISTRY_APPROVAL_INVALID', () => {
   const r = admit(row(), { ...full, resolveRegistryApproval: () => { throw new Error('REVIEWER_NOT_AUTHORIZED'); } });
   assert.ok(r.blocks.includes('BLOCKED_REGISTRY_APPROVAL_INVALID'));
+});
+test('an approval-shaped claim without a validated receipt cannot admit a row', () => {
+  for (const change of [{ status: 'claimed' }, { approval_receipt_id: '' }, { registry_checksum: 'bad' }, { runtime_eligible: true }, { canonical_authority: undefined }]) {
+    const r = admit(row(), { ...full, resolveRegistryApproval: (rev) => ({ ...goodApproval(rev), ...change }) });
+    assert.ok(r.blocks.includes('BLOCKED_REGISTRY_APPROVAL_INVALID'));
+  }
 });
 test('approval for a different registry revision does not approve this row', () => {
   const r = admit(row(), { ...full, resolveRegistryApproval: () => goodApproval('registry-r8') });
@@ -70,7 +76,13 @@ test('batch: counts per state, resolvers cached per revision/receipt, allAdmitte
   assert.equal(admitObservationFeaturePlanRowsV2([], WS, resolvers).allAdmitted, false);
 });
 
-const goodBinding = () => ({ sourceRevision: hash('b'), bindingChecksum: 'binding-checksum-1' });
+const goodBinding = () => ({ sourceRef: 'src/a.ts', workspaceRevision: WS, sourceRevision: hash('b'), bindingChecksum: 'binding-checksum-1' });
+test('a binding for another source or workspace cannot admit a row', () => {
+  for (const change of [{ sourceRef: 'src/other.ts' }, { workspaceRevision: hash('d') }]) {
+    const r = admit(row({ sourceVersionReceiptId: null }), { ...full, resolveSourceBinding: () => ({ ...goodBinding(), ...change }) });
+    assert.ok(r.blocks.includes('BLOCKED_SOURCE_BINDING_MISMATCH'));
+  }
+});
 test('SOURCE_BOUND alternative: no receipt id but an exact source binding for the same source ref/revision admits', () => {
   const calls = [];
   const r = admit(row({ sourceVersionReceiptId: null }), { ...full, resolveSourceBinding: (q) => { calls.push(q); return goodBinding(); } });

@@ -1,5 +1,50 @@
 import { structuralExtractionReceiptSchema, type StructuralExtractionFabricResultV1 } from './structural-extraction-fabric.js';
+import { createHash } from 'node:crypto';
 import { buildAcePacketV3, verifyAcePacketV3, type AcePacketV3 } from './ace-packet-v3.js';
+
+/** Bind an existing packet to independently read UTF-8 source bytes. Offsets are
+ * byte offsets into the full file; this operation creates no source identity. */
+export function attachVerifiedSourceBytesToAcePacketV3(input: {
+  packet: unknown;
+  sourceBytes: Uint8Array;
+  startByte: number;
+  endByte: number;
+  spanSha256: string;
+}): AcePacketV3 {
+  const packet = verifyAcePacketV3(input.packet);
+  const bytes = Buffer.from(input.sourceBytes);
+  const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  if (digest !== packet.identity.source_revision || digest !== packet.source.data.source_digest) {
+    throw new Error('ACE3_SOURCE_BYTES_DIGEST_MISMATCH');
+  }
+  const { startByte, endByte } = input;
+  if (!Number.isSafeInteger(startByte) || !Number.isSafeInteger(endByte)
+    || startByte < 0 || endByte <= startByte || endByte > bytes.length) {
+    throw new Error('ACE3_SOURCE_BYTE_SPAN_INVALID');
+  }
+  if ((packet.source.data.start_byte !== null && packet.source.data.start_byte !== startByte)
+    || (packet.source.data.end_byte !== null && packet.source.data.end_byte !== endByte)) {
+    throw new Error('ACE3_SOURCE_BYTE_SPAN_MISMATCH');
+  }
+  const spanDigest = createHash('sha256').update(bytes.subarray(startByte, endByte)).digest('hex');
+  if (spanDigest !== input.spanSha256) throw new Error('ACE3_SOURCE_SPAN_DIGEST_MISMATCH');
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(startByte, endByte));
+  } catch {
+    throw new Error('ACE3_SOURCE_BYTE_SPAN_UTF8_INVALID');
+  }
+  const { integrity: _integrity, ...body } = packet;
+  return buildAcePacketV3({
+    ...body,
+    source: {
+      status: 'CURRENT',
+      revision: digest,
+      evidence_refs: [...new Set([...packet.source.evidence_refs, `${packet.identity.source_ref}#bytes=${startByte}-${endByte}`])].sort(),
+      data: { ...packet.source.data, start_byte: startByte, end_byte: endByte },
+    },
+  });
+}
 
 /**
  * Attach already-produced, byte-grounded structural observations to an ACE v3

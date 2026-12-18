@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { reconcileSelectedSourceManifestV1 } from './lib/source-selection-manifest-reconciliation-v1.mjs';
 import {
   buildEg2QdrantProjectionPayloadV1,
   EG2_FP32_PROJECTION_INPUT_OWNER_V1,
@@ -84,6 +85,11 @@ const qualifiedFp32Only = process.argv.includes('--qualified-fp32-only');
 const limitArg = process.argv.find((a) => a.startsWith('--limit='));
 const manifestArg = process.argv.find((a) => a.startsWith('--manifest='))?.slice('--manifest='.length);
 const receiptArg = process.argv.find((a) => a.startsWith('--receipt='))?.slice('--receipt='.length);
+const admissionArg = process.argv.find((a) => a.startsWith('--source-admission='))?.slice('--source-admission='.length);
+const sourcePlanArg = process.argv.find((a) => a.startsWith('--source-plan='))?.slice('--source-plan='.length);
+const sourceSnapshotArg = process.argv.find((a) => a.startsWith('--source-snapshot='))?.slice('--source-snapshot='.length);
+if (Boolean(admissionArg) !== Boolean(sourcePlanArg)) throw new Error('SOURCE_ADMISSION_AND_PLAN_PAIR_REQUIRED');
+if ((admissionArg || sourcePlanArg) && !sourceSnapshotArg) throw new Error('SOURCE_SNAPSHOT_REQUIRED');
 const maxRows = limitArg ? Math.max(1, Number(limitArg.slice(8))) : 1_000_000;
 const pgPageSize = 1000;
 const qdrantBatchSize = 250;
@@ -101,16 +107,30 @@ let sourceAdmissionOwner = {
 try {
   const tournamentAdmission = JSON.parse(
     readFileSync(
-      path.join(REPO_ROOT, 'docs', 'reports', 'workspace-revision-tournament-admission-v1.json'),
+      admissionArg ? path.resolve(REPO_ROOT, admissionArg) : path.join(REPO_ROOT, 'docs', 'reports', 'workspace-revision-tournament-admission-v1.json'),
       'utf8'
     )
   );
   const sourcePlan = JSON.parse(
     readFileSync(
-      path.join(REPO_ROOT, 'docs', 'reports', 'graphify-source-selection-plan-v1.json'),
+      sourcePlanArg ? path.resolve(REPO_ROOT, sourcePlanArg) : path.join(REPO_ROOT, 'docs', 'reports', 'graphify-source-selection-plan-v1.json'),
       'utf8'
     )
   );
+  const snapshotRevision = tournamentAdmission.snapshotRevision;
+  if (!/^sha256:[0-9a-f]{64}$/.test(snapshotRevision ?? '')) throw new Error('SOURCE_SNAPSHOT_REVISION_INVALID');
+  const snapshotPath = sourceSnapshotArg ? path.resolve(REPO_ROOT, sourceSnapshotArg)
+    : path.join(REPO_ROOT, 'docs', 'reports', 'workspace-source-snapshots', `${snapshotRevision.slice(7)}.json`);
+  const snapshot = JSON.parse(readFileSync(snapshotPath, 'utf8'));
+  const { schema: snapshotSchema, snapshotRevision: declaredRevision, workspaceRevision: _workspace,
+    status: snapshotStatus, canonicalAuthority, datastoreWritesPerformed, ...snapshotBody } = snapshot;
+  const computedRevision = `sha256:${createHash('sha256').update(JSON.stringify(snapshotBody), 'utf8').digest('hex')}`;
+  if (snapshotSchema !== 'atlas.workspace-source-snapshot-capture.v1'
+    || snapshotStatus !== 'CAPTURE_VERIFIED_REQUIRES_PROCESSING_READBACK'
+    || canonicalAuthority !== false || datastoreWritesPerformed !== false
+    || (snapshot.violations?.length ?? 0) > 0 || declaredRevision !== snapshotRevision
+    || computedRevision !== snapshotRevision) throw new Error('SOURCE_SNAPSHOT_MANIFEST_INVALID');
+  const reconciliation = reconcileSelectedSourceManifestV1({ admission: tournamentAdmission, selectionPlan: sourcePlan, snapshot });
   const admitted =
     tournamentAdmission?.status === 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED' &&
     tournamentAdmission?.authority === true &&
@@ -119,10 +139,10 @@ try {
     tournamentAdmission?.workspaceRevision === sourcePlan?.workspaceRevisionCandidate &&
     tournamentAdmission?.sourceSelectionChecksum === sourcePlan?.sourceSelectionChecksum &&
     sourcePlan?.status === 'SOURCE_SELECTION_PLAN_READY_NOT_ADMITTED' &&
-    Array.isArray(sourcePlan?.bindings);
+    Array.isArray(sourcePlan?.bindings) && reconciliation.valid;
   if (admitted) {
     sourceAdmissionOwner = {
-      path: 'docs/reports/workspace-revision-tournament-admission-v1.json',
+      path: admissionArg ?? 'docs/reports/workspace-revision-tournament-admission-v1.json',
       admission: 'CURRENT_SOURCE_AUTHORITY_PROVEN',
       workspaceId: tournamentAdmission.workspaceId ?? '625743d2-092b-4fa8-abe0-9dc094920c80',
       workspaceRevision: tournamentAdmission.workspaceRevision,
@@ -136,7 +156,8 @@ try {
   } else {
     sourceAdmissionOwner.admission = 'TOURNAMENT_ADMISSION_BINDING_UNRESOLVED';
   }
-} catch {
+} catch (error) {
+  if (admissionArg || sourcePlanArg || sourceSnapshotArg) throw error;
   // Fail closed with MISSING_OWNER_REPORT; never hardcode currentness to true.
 }
 
@@ -448,6 +469,7 @@ const receipt = {
   refusalReasonCounts,
   lineageBindingCounts,
   exactUniqueBoundLineageRows,
+  ...(isSubsetCanary && !apply ? { candidateManifestSample: manifestEntries.slice(0, 32) } : {}),
   pointsUpserted: upserted,
   qdrantReadbackPointsCount: readbackPointsCount,
   qdrantReadbackVerifiedCount: readbackVerifiedCount,

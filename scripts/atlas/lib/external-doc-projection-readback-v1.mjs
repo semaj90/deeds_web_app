@@ -16,7 +16,9 @@ export function cosineReadbackV1(pgLiteral, vector) {
     a += source[i] ** 2;
     b += vector[i] ** 2;
   }
-  return a && b ? dot / Math.sqrt(a * b) : null;
+  if (!a || !b || !Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(dot)) return null;
+  const cosine = dot / (Math.sqrt(a) * Math.sqrt(b));
+  return Number.isFinite(cosine) ? cosine : null;
 }
 
 export function compareExternalDocReadbackV1(row, point) {
@@ -36,6 +38,8 @@ export function compareExternalDocReadbackV1(row, point) {
     issues.push('DOCUMENT_CHECKSUM_MISMATCH');
   const cosine = cosineReadbackV1(row.vector_literal, point.vector);
   if (cosine === null) issues.push('VECTOR_INVALID');
+  // Diagnostic direction tolerance for this readback; model admission is separate.
+  else if (cosine < 0.999) issues.push('VECTOR_DIRECTION_MISMATCH');
   if (row.qdrant_point_id && String(row.qdrant_point_id) !== String(point.id))
     issues.push('STORED_POINT_ID_MISMATCH');
   if (p.qdrant_point_id != null && String(p.qdrant_point_id) !== String(point.id))

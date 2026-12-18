@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { compileTemporalEventFeaturesV1, TEMPORAL_EVENT_FEATURE_NAMES_V1 } from './temporal-event-feature-compiler-v1.js';
 import {
   buildActionExecutionKey,
   buildAgentActionEvent,
   decideExecutionReuse,
   projectActionCurrent,
   temporalActionChecksum,
+  verifyActionEventSequenceV1,
   type ActionExecutionDescriptorV1,
 } from './temporal-action-ledger.js';
 
@@ -59,6 +61,30 @@ function finalizedEvent(input: {
 }
 
 describe('temporal action ledger DRY policy', () => {
+  it('compiles ordered 32-channel observations with missingness and an explicit prediction cutoff', () => {
+    const first = finalizedEvent({ outcome: 'TOOL_ERROR', sequence: 1 });
+    const second = finalizedEvent({ outcome: 'SUCCESS_EXACT', resultRef: 'cas:result:1', sequence: 4 });
+    const compiled = compileTemporalEventFeaturesV1([second, first, first], 4);
+    expect(TEMPORAL_EVENT_FEATURE_NAMES_V1).toHaveLength(32);
+    expect(new Set(TEMPORAL_EVENT_FEATURE_NAMES_V1).size).toBe(32);
+    expect(compiled.observations).toHaveLength(2);
+    expect(compiled.observations[0].features.graph_revision_proven).toBeNull();
+    expect(compiled.observations[0].features.outcome_tool_error).toBe(1);
+    expect(compiled.trainingEligible).toBe(false);
+    expect(() => compileTemporalEventFeaturesV1([second], 1)).toThrow('CUTOFF');
+  });
+  it('orders immutable deliveries and rejects tampering, mixed scope and sequence collisions', () => {
+    const first = finalizedEvent({ outcome: 'TOOL_ERROR', sequence: 1 });
+    const second = finalizedEvent({ outcome: 'SUCCESS_EXACT', resultRef: 'cas:result:1', sequence: 4 });
+    expect(verifyActionEventSequenceV1([second, first, first]).map(e => e.event_id)).toEqual(['evt:1', 'evt:4']);
+    expect(() => verifyActionEventSequenceV1([{ ...first, error_code: 'TAMPERED' }])).toThrow('CHECKSUM');
+    const { schema: _schema, execution_key: _key, event_checksum: _checksum, ...seed } = first;
+    const collision = buildAgentActionEvent({ ...seed, event_id: 'evt:other' });
+    expect(() => verifyActionEventSequenceV1([first, collision])).toThrow('SEQUENCE_DUPLICATE');
+    const other = buildAgentActionEvent({ ...seed, event_id: 'evt:other',
+      workflow_action: { ...first.workflow_action, workflow_id: 'wf:other' } });
+    expect(() => verifyActionEventSequenceV1([first, other])).toThrow('SCOPE_MISMATCH');
+  });
   it('reuses an exact successful execution key when all relevant revisions are proven', () => {
     const d = descriptor();
     const event = finalizedEvent({ descriptor: d, outcome: 'SUCCESS_EXACT', resultRef: 'cas:result:1' });

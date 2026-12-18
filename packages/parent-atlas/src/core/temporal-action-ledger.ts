@@ -379,12 +379,47 @@ export function buildAgentActionEvent(
     descriptor,
     execution_key: executionKey,
   };
-  return agentActionEventSchema.parse({ ...raw, event_checksum: temporalActionChecksum(raw) });
+  // Seal the normalized schema, including defaults, so JSONB readback verifies
+  // identically when callers omit optional fields.
+  const normalized = agentActionEventSchema.parse({ ...raw, event_checksum: '0'.repeat(64) });
+  const { event_checksum: _placeholder, ...body } = normalized;
+  return agentActionEventSchema.parse({ ...body, event_checksum: temporalActionChecksum(body) });
 }
 
 const SUCCESS_OUTCOMES = new Set<ActionOutcomeV1>(['SUCCESS_EXACT', 'SUCCESS_PARTIAL', 'CACHE_HIT']);
 export function isSuccessfulOutcome(outcome: ActionOutcomeV1 | null): boolean {
   return outcome !== null && SUCCESS_OUTCOMES.has(outcome);
+}
+
+/** Verify an observed action history before deriving learning features.
+ * Ledger sequence numbers may have gaps. A repeated delivery is accepted only
+ * when its immutable identity and checksum agree. This does not authorize training.
+ */
+export function verifyActionEventSequenceV1(input: readonly unknown[]): AgentActionEventV1[] {
+  if (!input.length) throw new Error('ACTION_EVENTS_REQUIRED');
+  const byId = new Map<string, AgentActionEventV1>();
+  const sequences = new Set<number>();
+  let scope: string | null = null;
+  for (const value of input) {
+    const event = agentActionEventSchema.parse(value);
+    const { event_checksum, ...body } = event;
+    if (temporalActionChecksum(body) !== event_checksum || buildActionExecutionKey(event.descriptor) !== event.execution_key) {
+      throw new Error('ACTION_EVENT_CHECKSUM_OR_EXECUTION_MISMATCH');
+    }
+    const currentScope = JSON.stringify([event.execution_key, event.workflow_action.workflow_id,
+      event.workflow_action.workflow_revision, event.workflow_action.action_id]);
+    if (scope !== null && scope !== currentScope) throw new Error('ACTION_EVENT_SCOPE_MISMATCH');
+    scope = currentScope;
+    const prior = byId.get(event.event_id);
+    if (prior) {
+      if (prior.event_checksum !== event_checksum) throw new Error('ACTION_EVENT_ID_CONFLICT');
+      continue;
+    }
+    if (sequences.has(event.ledger_sequence)) throw new Error('ACTION_LEDGER_SEQUENCE_DUPLICATE');
+    sequences.add(event.ledger_sequence);
+    byId.set(event.event_id, event);
+  }
+  return [...byId.values()].sort((a, b) => a.ledger_sequence - b.ledger_sequence);
 }
 
 export function projectActionCurrent(eventsInput: readonly z.input<typeof agentActionEventSchema>[]): ActionCurrentProjectionV1 {

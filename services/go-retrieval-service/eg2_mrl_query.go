@@ -26,15 +26,17 @@ const eg2MRL512RepresentationID = "semantic_768_eg2_trt_rtx_v1_mrl512"
 const eg2Semantic768RepresentationID = "semantic_768_eg2_trt_rtx_v1"
 
 type EG2Turbo8QueryParams struct {
-	MRL512CollectionName  string
-	Semantic768Collection string
-	Query768              []float32
-	ProjectionRevision    string
-	WorkspaceID           string
-	WorkspaceRevision     string
-	ExtraFilters          []*qdrantclient.Condition
-	PrefilterLimit        uint64
-	FinalLimit            uint64
+	MRL512CollectionName     string
+	Semantic768Collection    string
+	Query768                 []float32
+	ProjectionRevision       string
+	RepresentationVersion    string
+	MRLRepresentationVersion string
+	WorkspaceID              string
+	WorkspaceRevision        string
+	ExtraFilters             []*qdrantclient.Condition
+	PrefilterLimit           uint64
+	FinalLimit               uint64
 }
 
 // BuildEG2Turbo8PrefilterQuery requests the qualified 512D MRL representation.
@@ -69,6 +71,12 @@ func BuildEG2Turbo8PrefilterQuery(params EG2Turbo8QueryParams) (*qdrantclient.Qu
 	}
 	if params.ProjectionRevision != "" {
 		filter.Must = append(filter.Must, qdrantclient.NewMatch("projection_revision", params.ProjectionRevision))
+	}
+	if params.MRLRepresentationVersion != "" {
+		if !isSHA256Revision(params.MRLRepresentationVersion) {
+			return nil, fmt.Errorf("EG2_TURBO8_REPRESENTATION_VERSION_INVALID")
+		}
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("representation_revision", params.MRLRepresentationVersion))
 	}
 	for _, condition := range params.ExtraFilters {
 		if condition != nil {
@@ -139,6 +147,12 @@ func BuildEG2Turbo8RescoreQuery(params EG2Turbo8QueryParams, prefiltered []*qdra
 	if params.ProjectionRevision != "" {
 		filter.Must = append(filter.Must, qdrantclient.NewMatch("projection_revision", params.ProjectionRevision))
 	}
+	if params.RepresentationVersion != "" {
+		if !isSHA256Revision(params.RepresentationVersion) {
+			return nil, fmt.Errorf("EG2_TURBO8_REPRESENTATION_VERSION_INVALID")
+		}
+		filter.Must = append(filter.Must, qdrantclient.NewMatch("representation_revision", params.RepresentationVersion))
+	}
 	for _, condition := range params.ExtraFilters {
 		if condition != nil {
 			filter.Must = append(filter.Must, condition)
@@ -194,6 +208,11 @@ func ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored []*q
 			return fmt.Errorf("EG2_TURBO8_RESCORE_DUPLICATE_POINT_ID")
 		}
 		seen[id] = struct{}{}
+		// Turbo8 projection point IDs are canonical chunk row IDs. Never
+		// substitute the independent legacy qdrant_id mapping.
+		if qdrantPayloadString(prior, "pg_id") != id || qdrantPayloadString(full, "pg_id") != id {
+			return fmt.Errorf("EG2_TURBO8_CANONICAL_ROW_ID_MISMATCH")
+		}
 		for _, key := range []string{"source_ref", "source_revision", "content_hash", "workspace_id", "workspace_revision", "model_revision", "input_sha256"} {
 			if qdrantPayloadString(prior, key) != qdrantPayloadString(full, key) {
 				return fmt.Errorf("EG2_TURBO8_CROSSWALK_PAYLOAD_MISMATCH:%s", key)
@@ -217,9 +236,37 @@ func ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored []*q
 			qdrantPayloadString(full, "projection_revision") != projectionRevision) {
 			return fmt.Errorf("EG2_TURBO8_CROSSWALK_PROJECTION_REVISION_MISMATCH")
 		}
+		if projectionRevision != "" {
+			for _, point := range []*qdrantclient.ScoredPoint{prior, full} {
+				if qdrantPayloadString(point, "projection_input_owner") != "public.codebase_chunk_eg2_embeddings.embedding_fp32" ||
+					qdrantPayloadString(point, "projection_input_precision") != "FP32" {
+					return fmt.Errorf("EG2_TURBO8_CROSSWALK_FP32_INPUT_UNQUALIFIED")
+				}
+			}
+			if qdrantPayloadString(prior, "mrl_transform_revision") != "eg2-mrl-prefix-l2-f32-v1" ||
+				qdrantPayloadString(prior, "mrl_parent_representation_id") != eg2Semantic768RepresentationID {
+				return fmt.Errorf("EG2_TURBO8_CROSSWALK_MRL_TRANSFORM_MISMATCH")
+			}
+		}
 		if qdrantPayloadString(prior, "representation_id") != eg2MRL512RepresentationID ||
 			qdrantPayloadString(full, "representation_id") != eg2Semantic768RepresentationID {
 			return fmt.Errorf("EG2_TURBO8_CROSSWALK_REPRESENTATION_MISMATCH")
+		}
+	}
+	return nil
+}
+
+func validateEG2Turbo8RepresentationVersion(points []*qdrantclient.ScoredPoint, version string) error {
+	if !isSHA256Revision(version) {
+		return fmt.Errorf("EG2_TURBO8_REPRESENTATION_VERSION_REQUIRED")
+	}
+	for _, point := range points {
+		if point == nil {
+			return fmt.Errorf("EG2_TURBO8_REPRESENTATION_VERSION_MISMATCH")
+		}
+		value := point.GetPayload()["representation_revision"]
+		if value == nil || value.GetStringValue() != version {
+			return fmt.Errorf("EG2_TURBO8_REPRESENTATION_VERSION_MISMATCH")
 		}
 	}
 	return nil

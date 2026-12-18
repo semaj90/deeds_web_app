@@ -184,6 +184,9 @@ class OkfDocsPipelineTests(unittest.TestCase):
             self.assertFalse(receipt["external_projection_writes"])
             self.assertTrue(receipt["local_artifacts_written"])
             self.assertTrue(receipt["writes_performed"])
+            self.assertEqual([s["stage"] for s in receipt["stage_observations"]],
+                             ["extraction", "chunking", "embedding", "projection", "verification"])
+            self.assertTrue(all(not s["canonical_authority"] for s in receipt["stage_observations"]))
             self.assertEqual(receipt["page_count"], 1)
             self.assertGreater(receipt["chunk_count"], 0)
             raw_root = Path(tmp) / source.output_namespace / "raw"

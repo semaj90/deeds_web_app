@@ -15,6 +15,7 @@ func TestApplyCanonicalChunkLineageRequiresProvenFields(t *testing.T) {
 		SourceRevision:         "sha256:source",
 		RepresentationRevision: "semantic-768-v1",
 		RevisionStatus:         "PROVEN",
+		MembershipStatus:       "EXACT_SINGLE_MEMBER",
 		BindingCount:           1,
 	})
 	applyCanonicalChunkLineage(&chunk, lineage)
@@ -33,5 +34,18 @@ func TestApplyCanonicalChunkLineageDoesNotInventFromProjectionID(t *testing.T) {
 	applyCanonicalChunkLineage(&chunk, lineage)
 	if chunk.CandidateID != "" || chunk.SourceRevision != "" || chunk.WorkspaceRevision != "" || chunk.CanonicalLineageReason != "NO_PROVEN_LINEAGE" {
 		t.Fatalf("projection id was promoted without an explicit bridge: %#v", chunk)
+	}
+}
+
+func TestCanonicalLineageRejectsUnverifiedMembership(t *testing.T) {
+	for _, status := range []string{"", "PROPOSED", "AMBIGUOUS"} {
+		lineage := classifyCanonicalChunkLineage(canonicalChunkLineage{
+			ChunkID: "chunk", CanonicalChunkID: "canonical", PacketKey: "packet",
+			SourceRevision: "source", WorkspaceRevision: "workspace", RepresentationRevision: "representation",
+			RevisionStatus: "PROVEN", BindingCount: 1, MembershipStatus: status,
+		})
+		if lineage.IdentityStatus != "REVIEW_REQUIRED" || lineage.ReviewReason != "UNQUALIFIED_CHUNK_MEMBERSHIP" {
+			t.Fatalf("membership %q was not rejected: %#v", status, lineage)
+		}
 	}
 }

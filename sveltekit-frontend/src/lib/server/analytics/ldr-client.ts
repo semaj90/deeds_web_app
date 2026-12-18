@@ -5,10 +5,11 @@
  * Flask + SocketIO service — multi-engine research using Gemma4 + SearXNG.
  *
  * Endpoints used:
- *   POST /api/research/start         → { research_id, status }
- *   GET  /api/research/status/{id}   → { status, progress, result? }
- *   GET  /api/history                → [{ id, query, status, ... }]
- *   POST /api/research/quick-summary → { summary, sources }
+ *   POST /research/api/start        → { research_id, status }
+ *   GET  /history/status/{id}       → { status, query, progress }
+ *   GET  /history/api               → { status, items }
+ *   POST /api/v1/quick_summary       → { summary, findings }
+ * These research routes require an authenticated LDR session.
  *
  * Redis cache schema:
  *   ldr:task:{queryHash}    STRING  { taskId, startedAt }   TTL 24h
@@ -67,17 +68,55 @@ export interface LdrTaskRef {
 
 // ── Low-level HTTP helpers ────────────────────────────────────────────────────
 
+let ldrSession: { cookie: string; csrf: string; expires: number } | null = null;
+let ldrLogin: Promise<NonNullable<typeof ldrSession>> | null = null;
+
+async function authenticatedLdrSession(): Promise<{ cookie: string; csrf: string; expires: number }> {
+  if (ldrSession && ldrSession.expires > Date.now()) return ldrSession;
+  if (ldrLogin) return ldrLogin;
+  if (!LDR_BASE_URL || !ENV.LDR_USERNAME || !ENV.LDR_PASSWORD) throw new Error('LDR_AUTH_NOT_CONFIGURED');
+  const base = LDR_BASE_URL;
+  ldrLogin = (async () => {
+    const signal = () => AbortSignal.timeout(15000);
+    const cookieFrom = (r: Response) => r.headers.getSetCookie().find(c => c.startsWith('session='))?.split(';')[0];
+    const initial = await fetch(`${base}/auth/csrf-token`, { signal: signal() });
+    let cookie = cookieFrom(initial);
+    const token = await initial.json() as { csrf_token?: string };
+    if (!initial.ok || !cookie || !token.csrf_token) throw new Error('LDR_CSRF_UNAVAILABLE');
+    const login = await fetch(`${base}/auth/login`, {
+      method: 'POST', redirect: 'manual', signal: signal(),
+      headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ username: ENV.LDR_USERNAME!, password: ENV.LDR_PASSWORD!, csrf_token: token.csrf_token }),
+    });
+    cookie = cookieFrom(login) ?? cookie;
+    const check = await fetch(`${base}/api/v1/`, { headers: { Cookie: cookie }, signal: signal(), redirect: 'manual' });
+    if (!check.ok || !check.headers.get('content-type')?.includes('application/json')) throw new Error('LDR_AUTH_FAILED');
+    const csrfResponse = await fetch(`${base}/auth/csrf-token`, { headers: { Cookie: cookie }, signal: signal() });
+    const csrf = await csrfResponse.json() as { csrf_token?: string };
+    if (!csrfResponse.ok || !csrf.csrf_token) throw new Error('LDR_CSRF_UNAVAILABLE');
+    return ldrSession = { cookie, csrf: csrf.csrf_token, expires: Date.now() + 10 * 60 * 1000 };
+  })();
+  try { return await ldrLogin; } finally { ldrLogin = null; }
+}
+
 async function ldrFetch(path: string, init?: RequestInit): Promise<Response> {
   if (!LDR_BASE_URL) throw new Error('LDR_BASE_URL not configured');
-  return fetch(`${LDR_BASE_URL}${path}`, {
+  const session = await authenticatedLdrSession();
+  const response = await fetch(`${LDR_BASE_URL}${path}`, {
     ...init,
+    redirect: 'manual',
     signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      Cookie: session.cookie,
+      'X-CSRFToken': session.csrf,
       ...(init?.headers ?? {}),
     },
   });
+  if (response.status === 401 || response.status === 302 || response.status === 403) ldrSession = null;
+  if (response.status >= 300 && response.status < 400) throw new Error('LDR_AUTH_REDIRECT');
+  return response;
 }
 
 // ── API calls ─────────────────────────────────────────────────────────────────
@@ -91,12 +130,12 @@ export async function startLdrResearch(
 ): Promise<LdrTaskRef | null> {
   if (!LDR_ENABLED) return null;
   try {
-    const res = await ldrFetch('/api/research/start', {
+    const res = await ldrFetch('/research/api/start', {
       method: 'POST',
       body:   JSON.stringify({
         query,
-        max_iterations: opts?.maxIterations ?? 3,
-        search_engines: opts?.searchEngines ?? ['searxng', 'wikipedia'],
+        iterations: opts?.maxIterations ?? 3,
+        search_engine: opts?.searchEngines?.[0] ?? 'searxng',
       }),
     });
     if (!res.ok) return null;
@@ -126,7 +165,7 @@ export async function startLdrResearch(
 export async function pollLdrTask(taskId: string): Promise<LdrResearchResult | null> {
   if (!LDR_ENABLED) return null;
   try {
-    const res = await ldrFetch(`/api/research/status/${taskId}`);
+    const res = await ldrFetch(`/history/status/${encodeURIComponent(taskId)}`);
     if (!res.ok) return null;
     const data = await res.json() as {
       status?:    string;
@@ -140,6 +179,19 @@ export async function pollLdrTask(taskId: string): Promise<LdrResearchResult | n
     };
 
     if (data.status !== 'completed') return null;
+    // The status endpoint only reports progress. Fetch the completed report separately.
+    const reportResponse = await ldrFetch(`/history/report/${encodeURIComponent(taskId)}`);
+    if (!reportResponse.ok) return null;
+    const report = await reportResponse.json() as { status?: string; content?: string; query?: string };
+    if (report.status !== 'success' || !report.content?.trim()) return null;
+    data.query = report.query ?? data.query;
+    data.report = report.content;
+    const resourcesResponse = await ldrFetch(`/research/api/resources/${encodeURIComponent(taskId)}`);
+    if (!resourcesResponse.ok) return null;
+    const resourceData = await resourcesResponse.json() as { resources?: Array<{ url?: string; title?: string }> };
+    data.sources = (Array.isArray(resourceData.resources) ? resourceData.resources : [])
+      .filter((r): r is { url: string; title?: string } => typeof r.url === 'string' && /^https?:\/\//i.test(r.url))
+      .map(r => ({ url: r.url, title: r.title ?? r.url, snippet: '' }));
 
     const result: LdrResearchResult = {
       taskId,
@@ -193,20 +245,20 @@ export async function searchLdrHistory(query: string): Promise<LdrResearchResult
 
   // 3. Hit LDR history API for matching past research
   try {
-    const res = await ldrFetch(`/api/history?limit=20`);
+    const res = await ldrFetch(`/history/api?limit=20`);
     if (!res.ok) return null;
-    const data = await res.json() as Array<{
+    const data = await res.json() as { items?: Array<{
       id?: string;
       research_id?: string;
       query?: string;
       status?: string;
       summary?: string;
       sources?: LdrSource[];
-    }>;
+    }> };
 
     // Find closest query match (simple lowercase includes)
     const ql = query.toLowerCase();
-    const match = data.find(r =>
+    const match = (Array.isArray(data.items) ? data.items : []).find(r =>
       r.status === 'completed' &&
       (r.query?.toLowerCase().includes(ql) || ql.includes(r.query?.toLowerCase() ?? ''))
     );
@@ -234,7 +286,7 @@ export async function searchLdrHistory(query: string): Promise<LdrResearchResult
 export async function ldrQuickSummary(query: string): Promise<string | null> {
   if (!LDR_ENABLED) return null;
   try {
-    const res = await ldrFetch('/api/research/quick-summary', {
+    const res = await ldrFetch('/api/v1/quick_summary', {
       method: 'POST',
       body:   JSON.stringify({ query, max_results: 5 }),
     });
@@ -252,7 +304,7 @@ export async function ldrQuickSummary(query: string): Promise<string | null> {
 export async function ldrHealthCheck(): Promise<boolean> {
   if (!LDR_ENABLED) return false;
   try {
-    const res = await fetch(`${LDR_BASE_URL}/api/health`, {
+    const res = await fetch(`${LDR_BASE_URL}/api/v1/health`, {
       signal: AbortSignal.timeout(3000),
     });
     return res.ok;

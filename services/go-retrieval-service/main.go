@@ -46,7 +46,6 @@
 package main
 
 import (
-	"errors"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -54,6 +53,7 @@ import (
 	"encoding/gob"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -84,9 +84,9 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	pb "github.com/deeds-web-app/services/go-retrieval-service/proto/retrieval"
+	sharedpb "github.com/deeds-web-app/services/go-retrieval-service/proto/shared"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	sharedpb "github.com/deeds-web-app/services/go-retrieval-service/proto/shared"
 )
 
 func init() {
@@ -119,13 +119,19 @@ type config struct {
 	EG2EmbedModelID                   string
 	EG2EmbedModelRevision             string
 	EG2EmbedArtifactManifestSHA256    string
-	EG2QdrantCollection               string
-	EG2MRL512QdrantCollection         string
-	ServiceAuthToken                  string
-	GRPCBindHost                      string
-	GRPCPort                          string
-	HTTPPort                          string
-	CacheTTL                          time.Duration
+	// Named CPU-query-vs-RTX-documents lane. Both must be set and the receipt
+	// digest must equal the pinned constant, or the lane stays refused.
+	EG2CPUQueryCompatReceiptSHA256           string
+	EG2CPUQueryDocumentModelRevision         string
+	EG2CPUQueryReceiptVerified               bool
+	EG2QdrantCollection                      string
+	EG2MRL512QdrantCollection                string
+	ServiceAuthToken                         string
+	ASTSourceRoot, ASTRepoID, ASTWorkspaceID string
+	GRPCBindHost                             string
+	GRPCPort                                 string
+	HTTPPort                                 string
+	CacheTTL                                 time.Duration
 }
 
 func resolveQdrantGrpcHostWithLookup(host string, lookup func(string) ([]net.IP, error)) string {
@@ -199,6 +205,9 @@ func loadConfig() config {
 	eg2EmbedURL := envOr("EG2_EMBED_SERVICE_URL", defaultEG2EmbedServiceURLV1(dataEnvironment, defaultRepresentation))
 	return config{
 		DataEnvironment: dataEnvironment,
+		ASTSourceRoot:   strings.TrimSpace(os.Getenv("ATLAS_AST_SOURCE_ROOT")),
+		ASTRepoID:       strings.TrimSpace(os.Getenv("ATLAS_AST_REPO_ID")),
+		ASTWorkspaceID:  strings.TrimSpace(os.Getenv("ATLAS_AST_WORKSPACE_ID")),
 		BuildRevision:   firstNonEmptyEnv("BUILD_REVISION", "GIT_COMMIT_SHA"),
 		DatabaseURL:     mustResolvedDatabaseURLV1(),
 		// Accept the deployed HTTP name while retaining QDRANT_URL for local
@@ -224,6 +233,9 @@ func loadConfig() config {
 		EG2EmbedModelID:                   envOr("EG2_EMBED_MODEL_ID", ""),
 		EG2EmbedModelRevision:             envOr("EG2_EMBED_MODEL_REVISION", ""),
 		EG2EmbedArtifactManifestSHA256:    envOr("EG2_EMBED_ARTIFACT_MANIFEST_SHA256", ""),
+		EG2CPUQueryCompatReceiptSHA256:    envOr("EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256", ""),
+		EG2CPUQueryDocumentModelRevision:  envOr("EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION", ""),
+		EG2CPUQueryReceiptVerified:        cpuQueryReceiptVerifiedAtStartup(),
 		EG2QdrantCollection:               envOr("EG2_QDRANT_COLLECTION", DefaultEG2Semantic768Turbo8Collection),
 		EG2MRL512QdrantCollection:         envOr("EG2_MRL512_QDRANT_COLLECTION", DefaultEG2MRL512Turbo8Collection),
 		ServiceAuthToken:                  strings.TrimSpace(os.Getenv("SERVICE_AUTH_TOKEN")),
@@ -1134,6 +1146,7 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	workspaceID string,
 	workspaceRevision string,
 	projectionRevision string,
+	versions eg2Turbo8RepresentationBindings,
 	limit int,
 ) ([]qdrantChunk, error) {
 	if limit <= 0 || limit > maxLimit {
@@ -1143,13 +1156,22 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 		return nil, fmt.Errorf("EG2_TURBO8_PROJECTION_REVISION_INVALID")
 	}
 	filters := append([]*qdrantclient.Condition(nil), extraFilters...)
+	if !isSHA256Revision(versions.Full) || !isSHA256Revision(versions.MRL) {
+		return nil, fmt.Errorf("EG2_TURBO8_REPRESENTATION_VERSION_REQUIRED")
+	}
 	if strings.EqualFold(s.cfg.DataEnvironment, "workstation") {
 		// These collections contain RTX documents. The Q8 worker can be
 		// evaluated independently, but has no admitted RTX compatibility.
 		if s.cfg.EmbeddingRepresentation != eg2TRTRepresentationID || !validEG2ModelRevision(s.cfg) {
-			return nil, fmt.Errorf("EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED")
+			// Named CPU-query lane: only with the pinned compat receipt. Documents
+			// stay the RTX representation; the filter uses the RTX model revision.
+			if !cpuQueryLaneQualified(s.cfg) {
+				return nil, fmt.Errorf("EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED")
+			}
+			filters = append(filters, qdrantclient.NewMatch("model_revision", s.cfg.EG2CPUQueryDocumentModelRevision))
+		} else {
+			filters = append(filters, qdrantclient.NewMatch("model_revision", s.cfg.EG2EmbedModelRevision))
 		}
-		filters = append(filters, qdrantclient.NewMatch("model_revision", s.cfg.EG2EmbedModelRevision))
 	}
 	if len(kinds) > 0 {
 		should := make([]*qdrantclient.Condition, 0, len(kinds))
@@ -1168,16 +1190,18 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 		prefilterLimit = 200
 	}
 	params := EG2Turbo8QueryParams{
-		MRL512CollectionName:  s.cfg.EG2MRL512QdrantCollection,
-		Semantic768Collection: s.cfg.EG2QdrantCollection,
-		Query768:              vec,
-		ProjectionRevision:    projectionRevision,
-		WorkspaceID:           workspaceID,
-		WorkspaceRevision:     workspaceRevision,
-		ExtraFilters:          filters,
-		PrefilterLimit:        prefilterLimit,
+		MRL512CollectionName:     s.cfg.EG2MRL512QdrantCollection,
+		Semantic768Collection:    s.cfg.EG2QdrantCollection,
+		Query768:                 vec,
+		ProjectionRevision:       projectionRevision,
+		RepresentationVersion:    versions.Full,
+		MRLRepresentationVersion: versions.MRL,
+		WorkspaceID:              workspaceID,
+		WorkspaceRevision:        workspaceRevision,
+		ExtraFilters:             filters,
+		PrefilterLimit:           prefilterLimit,
 		// Keep the entire bounded shortlist until canonical FP32 rescore.
-		FinalLimit:            prefilterLimit,
+		FinalLimit: prefilterLimit,
 	}
 	prefilterReq, err := BuildEG2Turbo8PrefilterQuery(params)
 	if err != nil {
@@ -1204,12 +1228,18 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	if err := ValidateEG2Turbo8CrosswalkWithProjectionRevision(prefiltered, rescored, workspaceID, workspaceRevision, projectionRevision); err != nil {
 		return nil, err
 	}
+	if err := validateEG2Turbo8RepresentationVersion(prefiltered, versions.MRL); err != nil {
+		return nil, err
+	}
+	if err := validateEG2Turbo8RepresentationVersion(rescored, versions.Full); err != nil {
+		return nil, err
+	}
 	chunks := qdrantPointsToChunks(rescored, true)
 	if len(chunks) != len(rescored) {
 		return nil, fmt.Errorf("EG2_TURBO8_PARENT_DECODE_INCOMPLETE")
 	}
 	projectionChunks := append([]qdrantChunk(nil), chunks...)
-	if _, err := s.hydrateCanonicalChunkLineageAt(ctx, chunks, workspaceRevision); err != nil {
+	if _, err := s.hydrateCanonicalChunkLineageAtByID(ctx, chunks, workspaceRevision, true, versions.Full); err != nil {
 		return nil, fmt.Errorf("EG2_TURBO8_CANONICAL_LINEAGE_HYDRATION_FAILED: %w", err)
 	}
 	for i := range chunks {
@@ -1245,6 +1275,9 @@ func validateEG2Turbo8HydratedProjection(projected, canonical qdrantChunk) error
 	if projected.ID == "" || projected.ID != canonical.ID || projected.ContentHash == "" ||
 		projected.ContentHash != canonical.ContentHash {
 		return fmt.Errorf("EG2_TURBO8_CANONICAL_CONTENT_BINDING_MISMATCH")
+	}
+	if projected.SourceRef == "" || projected.SourceRef != canonical.SourceRef {
+		return fmt.Errorf("EG2_TURBO8_CANONICAL_SOURCE_REF_MISMATCH")
 	}
 	if projected.SourceRevision != "" && projected.SourceRevision != canonical.SourceRevision {
 		return fmt.Errorf("EG2_TURBO8_CANONICAL_SOURCE_REVISION_MISMATCH")
@@ -1323,7 +1356,7 @@ func (s *retrievalServer) rescoreEG2CandidatesFromCanonicalFP32(ctx context.Cont
 		if chunk.ID == "" {
 			return fmt.Errorf("EG2_CANONICAL_FP32_CANDIDATE_ID_MISSING")
 		}
-		if strings.EqualFold(s.cfg.DataEnvironment, "workstation") && chunk.ModelRevision != s.cfg.EG2EmbedModelRevision {
+		if strings.EqualFold(s.cfg.DataEnvironment, "workstation") && chunk.ModelRevision != eg2DocumentModelRevision(s.cfg) {
 			return fmt.Errorf("EG2_QUERY_DOCUMENT_MODEL_REVISION_MISMATCH")
 		}
 		ids = append(ids, chunk.ID)
@@ -1332,13 +1365,13 @@ func (s *retrievalServer) rescoreEG2CandidatesFromCanonicalFP32(ctx context.Cont
 		return nil
 	}
 	query := `
-		SELECT c.qdrant_id::text,
+		SELECT c.id::text,
 		       e.model_revision,
 		       e.input_sha256,
 		       (1.0 - (e.embedding_fp32 <=> $2::vector))::float4 AS cosine_similarity
 		  FROM public.codebase_chunk_index c
 		  JOIN public.codebase_chunk_eg2_embeddings e ON e.source_id = c.id
-		 WHERE c.qdrant_id::text = ANY($1::text[])
+		 WHERE c.id = ANY($1::uuid[])
 		   AND EXISTS (
 		       SELECT 1
 		         FROM public.atlas_packet_chunk_lineage l
@@ -1347,15 +1380,16 @@ func (s *retrievalServer) rescoreEG2CandidatesFromCanonicalFP32(ctx context.Cont
 		          AND b.canonical_source_ref = l.source_ref AND b.source_revision = l.source_revision
 		        WHERE l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
 		          AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
-		          AND l.source_revision = c.source_revision
+		          AND l.source_revision = c.source_revision AND l.source_ref = c.source_ref
 		   )
 		   AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
+		   AND e.model_revision = $4
 		   AND e.input_truncated IS FALSE
 		   AND e.content_hash = c.content_hash AND e.relative_path = c.relative_path
 		   AND e.embedding_fp32 IS NOT NULL
 		   AND vector_dims(e.embedding_fp32) = 768
 	`
-	rows, err := s.pool.Query(ctx, query, ids, pgvecToLiteral(query768), workspaceRevision)
+	rows, err := s.pool.Query(ctx, query, ids, pgvecToLiteral(query768), workspaceRevision, eg2DocumentModelRevision(s.cfg))
 	if err != nil {
 		return canonicalFP32QueryError(err)
 	}
@@ -1506,6 +1540,8 @@ func classifyCanonicalChunkLineage(lineage canonicalChunkLineage) canonicalChunk
 		lineage.IdentityStatus, lineage.ReviewReason = "REVIEW_REQUIRED", "MISSING_CHUNK_ID"
 	} else if lineage.CanonicalChunkID == "" {
 		lineage.IdentityStatus, lineage.ReviewReason = "REVIEW_REQUIRED", "MISSING_CANONICAL_CHUNK_ID"
+	} else if lineage.MembershipStatus != "EXACT_SINGLE_MEMBER" && lineage.MembershipStatus != "EXACT_MULTI_MEMBER" {
+		lineage.IdentityStatus, lineage.ReviewReason = "REVIEW_REQUIRED", "UNQUALIFIED_CHUNK_MEMBERSHIP"
 	} else if lineage.PacketKey == "" {
 		lineage.IdentityStatus, lineage.ReviewReason = "REVIEW_REQUIRED", "MISSING_PACKET_KEY"
 	} else if lineage.SourceRevision == "" {
@@ -1544,12 +1580,28 @@ func (s *retrievalServer) hydrateCanonicalChunkLineage(ctx context.Context, chun
 // revision it keeps the legacy rule (the revision stamped on the chunk); otherwise the
 // chunk's exact source_ref + source_revision must be bound at the requested revision.
 func canonicalChunkLineageSQL(placeholders []string, requestedRevisionParam string) string {
+	return canonicalChunkLineageSQLByID(placeholders, requestedRevisionParam, false)
+}
+
+func canonicalChunkLineageSQLByID(placeholders []string, requestedRevisionParam string, canonicalRowID bool) string {
+	// The Turbo8 writer uses the canonical row ID as its point ID. Other
+	// collections retain their independently mapped legacy qdrant_id.
+	idColumn := "c.qdrant_id"
+	idPredicate := "c.qdrant_id IN (" + strings.Join(placeholders, ", ") + ")"
+	if canonicalRowID {
+		idColumn = "c.id"
+		castIDs := make([]string, len(placeholders))
+		for i, p := range placeholders {
+			castIDs[i] = p + "::uuid"
+		}
+		idPredicate = "c.id IN (" + strings.Join(castIDs, ", ") + ")"
+	}
 	revision := "c.workspace_revision"
 	if requestedRevisionParam != "" {
 		revision = requestedRevisionParam + "::text"
 	}
 	return fmt.Sprintf(`
-		SELECT c.qdrant_id::text, c.id::text, COALESCE(c.chunk_id, ''),
+		SELECT %[3]s::text, c.id::text, COALESCE(c.chunk_id, ''),
 		       COALESCE(l.packet_key, ''), COALESCE(l.canonical_chunk_id, ''),
 		       COALESCE(l.source_ref, ''), COALESCE(l.source_revision, ''),
 		       COALESCE(%[2]s, ''), COALESCE(c.representation_revision, ''),
@@ -1559,21 +1611,26 @@ func canonicalChunkLineageSQL(placeholders []string, requestedRevisionParam stri
 		  FROM public.codebase_chunk_index c
 		  LEFT JOIN public.atlas_packet_chunk_lineage l
 		    ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
+		   AND l.source_revision = c.source_revision AND l.source_ref = c.source_ref
 		  LEFT JOIN public.atlas_workspace_source_bindings b
 		    ON b.repo_id = 'deeds-web-app'
 		   AND b.canonical_source_ref = l.source_ref
 		   AND b.workspace_revision = %[2]s
 		   AND b.source_revision = l.source_revision
-		 WHERE c.qdrant_id IN (%[1]s)
-		 GROUP BY c.qdrant_id, c.id, c.chunk_id, l.packet_key, l.canonical_chunk_id,
+		 WHERE %[4]s
+		 GROUP BY %[3]s, c.id, c.chunk_id, l.packet_key, l.canonical_chunk_id,
 		          l.source_ref, l.source_revision, c.workspace_revision,
 		          c.representation_revision, c.content_hash, c.lineage_binding_checksum,
 		          c.lineage_producer_revision, l.membership_status, l.revision_status
-		 ORDER BY c.qdrant_id, l.packet_key, l.canonical_chunk_id
-	`, strings.Join(placeholders, ", "), revision)
+		 ORDER BY %[3]s, l.packet_key, l.canonical_chunk_id
+	`, strings.Join(placeholders, ", "), revision, idColumn, idPredicate)
 }
 
 func (s *retrievalServer) hydrateCanonicalChunkLineageAt(ctx context.Context, chunks []qdrantChunk, requestedRevision string) (int, error) {
+	return s.hydrateCanonicalChunkLineageAtByID(ctx, chunks, requestedRevision, false, "")
+}
+
+func (s *retrievalServer) hydrateCanonicalChunkLineageAtByID(ctx context.Context, chunks []qdrantChunk, requestedRevision string, canonicalRowID bool, representationVersion string) (int, error) {
 	qdrantIDs := make([]string, 0, len(chunks))
 	seen := make(map[string]struct{}, len(chunks))
 	for _, chunk := range chunks {
@@ -1601,7 +1658,7 @@ func (s *retrievalServer) hydrateCanonicalChunkLineageAt(ctx context.Context, ch
 		args = append(args, requestedRevision)
 		revisionParam = fmt.Sprintf("$%d", len(args))
 	}
-	query := canonicalChunkLineageSQL(placeholders, revisionParam)
+	query := canonicalChunkLineageSQLByID(placeholders, revisionParam, canonicalRowID)
 	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return 0, err
@@ -1620,6 +1677,11 @@ func (s *retrievalServer) hydrateCanonicalChunkLineageAt(ctx context.Context, ch
 			&lineage.MembershipStatus, &lineage.RevisionStatus, &lineage.BindingCount,
 		); err != nil {
 			return 0, err
+		}
+		// For the registered Turbo8 projection the version belongs to the
+		// projection registry, independent of the source chunk's legacy stamp.
+		if canonicalRowID && representationVersion != "" {
+			lineage.RepresentationRevision = representationVersion
 		}
 		byQdrantID[lineage.QdrantID] = append(byQdrantID[lineage.QdrantID], classifyCanonicalChunkLineage(lineage))
 	}
@@ -2781,13 +2843,17 @@ func (s *retrievalServer) StreamEvidence(req *pb.EvidenceSearchRequest, stream p
 // ── SearchCodebase ─────────────────────────────────────────────────────────
 
 func codebaseReceipt(ctx *sharedpb.AtlasRequestContextV2, succeeded bool, evidenceCount int, confidence float32, validationStatus string, errorCode string, outputChecksum string) *sharedpb.AtlasToolReceiptV2 {
+	return namedCodebaseReceipt(ctx, "atlas.retrieve", succeeded, evidenceCount, confidence, validationStatus, errorCode, outputChecksum)
+}
+
+func namedCodebaseReceipt(ctx *sharedpb.AtlasRequestContextV2, toolName string, succeeded bool, evidenceCount int, confidence float32, validationStatus string, errorCode string, outputChecksum string) *sharedpb.AtlasToolReceiptV2 {
 	if ctx == nil || strings.TrimSpace(ctx.GetToolCallId()) == "" || strings.TrimSpace(ctx.GetRunId()) == "" ||
 		strings.TrimSpace(ctx.GetWorkspaceId()) == "" || strings.TrimSpace(ctx.GetWorkspaceRevision()) == "" ||
 		strings.TrimSpace(ctx.GetPacketKey()) == "" || strings.TrimSpace(ctx.GetPacketRevision()) == "" {
 		return nil
 	}
 	receipt := &sharedpb.AtlasToolReceiptV2{
-		Schema: "atlas.tool-receipt.v2", ToolCallId: ctx.GetToolCallId(), ToolName: "atlas.retrieve",
+		Schema: "atlas.tool-receipt.v2", ToolCallId: ctx.GetToolCallId(), ToolName: toolName,
 		RunId: ctx.GetRunId(), WorkspaceId: ctx.GetWorkspaceId(), WorkspaceRevision: ctx.GetWorkspaceRevision(),
 		PacketKey: ctx.GetPacketKey(), PacketRevision: ctx.GetPacketRevision(), Succeeded: succeeded,
 		SourceRevision: ctx.GetSourceRevision(),
@@ -2853,9 +2919,7 @@ func completeAtlasRequestIdentity(ctx *sharedpb.AtlasRequestContextV2) bool {
 		strings.TrimSpace(ctx.GetPacketRevision()) != ""
 }
 
-// GetSemanticAstPackets is intentionally fail-closed until a canonical packet
-// and AST join producer is admitted. The current service has no packet_revision
-// owner, so returning rows here would fabricate canonical identity.
+// GetSemanticAstPackets reads revision-qualified evidence when a source scope is configured.
 func (s *retrievalServer) GetSemanticAstPackets(ctx context.Context, req *pb.SemanticAstPacketRequest) (*pb.SemanticAstPacketResponse, error) {
 	var requestContext *sharedpb.AtlasRequestContextV2
 	if req != nil {
@@ -2864,7 +2928,7 @@ func (s *retrievalServer) GetSemanticAstPackets(ctx context.Context, req *pb.Sem
 	if !completeAtlasRequestIdentity(requestContext) {
 		return &pb.SemanticAstPacketResponse{Receipt: unavailableAtlasReceipt(requestContext, "atlas.semantic-ast-packets", "ATLAS_RPC_IDENTITY_INCOMPLETE")}, nil
 	}
-	return &pb.SemanticAstPacketResponse{Receipt: unavailableAtlasReceipt(requestContext, "atlas.semantic-ast-packets", "ATLAS_SEMANTIC_AST_JOIN_UNAVAILABLE")}, nil
+	return s.readSemanticAstPacketsV1(ctx, req), nil
 }
 
 // GetPacketRegistry exposes the registry boundary without becoming a registry
@@ -3005,17 +3069,29 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			Receipt:            codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, ""),
 		}, failure
 	}
+	var versions eg2Turbo8RepresentationBindings
 	var vec []float32
 	var err error
 	if isEG2 {
 		if strings.EqualFold(s.cfg.DataEnvironment, "workstation") {
 			failure := ""
 			switch {
-			case representationUsed != eg2TRTRepresentationID:
+			case representationUsed != eg2TRTRepresentationID && !cpuQueryLaneQualified(s.cfg):
 				failure = "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED"
+			case representationUsed != eg2TRTRepresentationID &&
+				(strings.TrimSpace(req.GetAtlasContext().GetWorkspaceId()) == "" ||
+					!isSHA256Revision(req.GetAtlasContext().GetWorkspaceRevision())):
+				failure = "EG2_WORKSPACE_BINDING_REQUIRED"
 			case strings.TrimSpace(req.GetAtlasContext().GetWorkspaceId()) == "" ||
 				!isSHA256Revision(req.GetAtlasContext().GetWorkspaceRevision()):
 				failure = "EG2_WORKSPACE_BINDING_REQUIRED"
+			}
+			if failure == "" {
+				var qualified bool
+				versions, qualified = s.registeredEG2Turbo8Binding(ctx, req.GetAtlasContext().GetWorkspaceRevision(), projectionRevision)
+				if !qualified {
+					failure = "EG2_TURBO8_PROJECTION_BINDING_UNQUALIFIED"
+				}
 			}
 			if failure != "" {
 				return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed,
@@ -3049,7 +3125,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			workspaceID = req.GetAtlasContext().GetWorkspaceId()
 			workspaceRevision = req.GetAtlasContext().GetWorkspaceRevision()
 		}
-		chunks, err = s.qdrantSearchEG2Turbo8Codebase(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, projectionRevision, limit)
+		chunks, err = s.qdrantSearchEG2Turbo8Codebase(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, projectionRevision, versions, limit)
 	} else {
 		chunks, err = s.qdrantSearchCodebaseWithCollection(ctx, s.cfg.QdrantCollection, vec, req.GetQuery(), req.Kinds, req.PathPrefixes, extraFilters, limit)
 	}
@@ -3503,6 +3579,108 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 
 // ── HTTP handlers ──────────────────────────────────────────────────────────
 
+// eg2CPUQueryCompatReceiptSHA256Pinned is the sha256 of
+// docs/reports/eg2-cpu-query-compat-receipt-v2.json: CPU Q8 queries against RTX
+// documents, tie-aware recall@10 0.983-0.987 on 132 real queries and 0.986 on
+// 1,000 chunks. ACCEPTED_WITH_DEVIATION: it missed the 1-point margin by about
+// 0.3-0.7 points and the operator accepted it. Challenger quality only.
+const eg2CPUQueryCompatReceiptSHA256Pinned = "b231e00c52db345cdb712f88a86f756aa89aae1485f923a12640907633050b13"
+
+// Identities the pinned receipt evaluated. A digest that is merely well formed
+// is not enough: the configured CPU worker artifact and RTX document revision
+// must equal these exact values, so a different but valid SHA256 is refused.
+const (
+	eg2CPUQueryEvaluatedWorkerManifestSHA256 = "a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5"
+	eg2CPUQueryEvaluatedDocumentRevision     = "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd"
+)
+
+// cpuQueryLaneQualified admits the CPU query worker against RTX documents only
+// when the configured receipt digest equals the pinned one and the configured
+// worker artifact and RTX document revision equal the identities that
+// receipt evaluated.
+func cpuQueryLaneQualified(cfg config) bool {
+	if !strings.EqualFold(cfg.DataEnvironment, "workstation") || cfg.EmbeddingRepresentation != "embeddinggemma2_768" {
+		return false
+	}
+	if cfg.EG2CPUQueryCompatReceiptSHA256 != eg2CPUQueryCompatReceiptSHA256Pinned || !cfg.EG2CPUQueryReceiptVerified {
+		return false
+	}
+	if cfg.EG2EmbedArtifactManifestSHA256 != eg2CPUQueryEvaluatedWorkerManifestSHA256 {
+		return false
+	}
+	return cfg.EG2CPUQueryDocumentModelRevision == eg2CPUQueryEvaluatedDocumentRevision
+}
+
+// The query worker identity can differ from the stored document identity only
+// under the explicitly pinned workstation compatibility receipt.
+func eg2DocumentModelRevision(cfg config) string {
+	if cpuQueryLaneQualified(cfg) {
+		return cfg.EG2CPUQueryDocumentModelRevision
+	}
+	return cfg.EG2EmbedModelRevision
+}
+
+func eg2DocumentModelID(cfg config) string {
+	if cpuQueryLaneQualified(cfg) {
+		// The pinned CPU compatibility receipt names the EG2 RTX document lane.
+		return "google/embeddinggemma-2"
+	}
+	return cfg.EG2EmbedModelID
+}
+
+// verifyCPUQueryReceiptArtifact hashes the actual receipt file and checks that
+// it names the same identities the lane is configured with. A missing or
+// modified file, an unapproved exception or a different scope fails closed.
+func verifyCPUQueryReceiptArtifact(path, expectedSHA string, cfg config) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("EG2_CPU_RECEIPT_UNREADABLE")
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != expectedSHA {
+		return fmt.Errorf("EG2_CPU_RECEIPT_CHECKSUM_MISMATCH")
+	}
+	var r struct {
+		Status    string `json:"status"`
+		CPUWorker struct {
+			ArtifactManifestSHA256 string `json:"artifactManifestSha256"`
+		} `json:"cpuWorker"`
+		DocumentModelRevision string `json:"documentModelRevision"`
+		DeviationApproval     struct {
+			Status string `json:"status"`
+			Scope  string `json:"scope"`
+		} `json:"deviationApproval"`
+	}
+	if json.Unmarshal(b, &r) != nil {
+		return fmt.Errorf("EG2_CPU_RECEIPT_INVALID_JSON")
+	}
+	switch {
+	case r.Status != "MEASURED_THRESHOLD_NOT_MET_DEV_EXCEPTION_APPROVED",
+		r.DeviationApproval.Status != "APPROVED",
+		!strings.Contains(r.DeviationApproval.Scope, "workstation"),
+		r.CPUWorker.ArtifactManifestSHA256 != cfg.EG2EmbedArtifactManifestSHA256,
+		r.DocumentModelRevision != cfg.EG2CPUQueryDocumentModelRevision:
+		return fmt.Errorf("EG2_CPU_RECEIPT_IDENTITY_OR_SCOPE_MISMATCH")
+	}
+	return nil
+}
+
+func cpuQueryReceiptVerifiedAtStartup() bool {
+	path := strings.TrimSpace(os.Getenv("EG2_CPU_QUERY_COMPAT_RECEIPT_PATH"))
+	if path == "" {
+		return false
+	}
+	cfg := config{
+		EG2EmbedArtifactManifestSHA256:   os.Getenv("EG2_EMBED_ARTIFACT_MANIFEST_SHA256"),
+		EG2CPUQueryDocumentModelRevision: os.Getenv("EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION"),
+	}
+	if err := verifyCPUQueryReceiptArtifact(path, eg2CPUQueryCompatReceiptSHA256Pinned, cfg); err != nil {
+		log.Printf("cpu query receipt refused: %v", err)
+		return false
+	}
+	return true
+}
+
 func validEG2ModelRevision(cfg config) bool {
 	if strings.EqualFold(cfg.DataEnvironment, "workstation") && configuredEG2Lane(cfg.EmbeddingRepresentation) == eg2TRTRepresentationID {
 		// Match recipeFromCompileReceiptV1. The stored representation ID
@@ -3561,7 +3739,7 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 		codebaseSearchReady, codebaseSearchReason = false, eg2Reason
 		if eg2Ready {
 			codebaseSearchReason = "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING"
-			if eg2Lane != eg2TRTRepresentationID {
+			if eg2Lane != eg2TRTRepresentationID && !cpuQueryLaneQualified(s.cfg) {
 				codebaseSearchReason = "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED"
 			}
 		}
@@ -3598,13 +3776,13 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 			"representation": s.cfg.EmbeddingRepresentation,
 		},
 		"eg2_search": map[string]any{
-			"ready":          eg2Ready,
-			"reason":         eg2Reason,
-			"representation": eg2Lane,
-			"collection":     s.cfg.EG2QdrantCollection,
+			"ready":           eg2Ready,
+			"reason":          eg2Reason,
+			"representation":  eg2Lane,
+			"collection":      s.cfg.EG2QdrantCollection,
 			"readiness_scope": "QUERY_WORKER_ONLY",
-			"service_url":    s.cfg.EG2EmbedServiceURL,
-			"model_id":       s.cfg.EG2EmbedModelID,
+			"service_url":     s.cfg.EG2EmbedServiceURL,
+			"model_id":        s.cfg.EG2EmbedModelID,
 		},
 		"representations": map[string]any{
 			"semantic_768": map[string]any{
@@ -3918,24 +4096,24 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	tagFilters := buildCodebaseTagFilters(body.Tags)
-		sourceScope := make(map[string]struct{}, len(body.SourceRefs))
-		for _, ref := range body.SourceRefs {
-			sourceScope[ref] = struct{}{}
+	sourceScope := make(map[string]struct{}, len(body.SourceRefs))
+	for _, ref := range body.SourceRefs {
+		sourceScope[ref] = struct{}{}
+	}
+	if body.SourceRefs != nil {
+		// Shared with gRPC via codebaseSourceScopeFilters (single rule set).
+		scopeFilters, valid := codebaseSourceScopeFilters(body.SourceRefs, body.SourceRevisionByRef,
+			body.AtlasContext.GetWorkspaceId(), body.AtlasContext.GetWorkspaceRevision(), body.AtlasContext.GetSourceRevision())
+		if !valid {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "GO_RETRIEVAL_SOURCE_SCOPE_INVALID"})
+			return
 		}
-		if body.SourceRefs != nil {
-			// Shared with gRPC via codebaseSourceScopeFilters (single rule set).
-			scopeFilters, valid := codebaseSourceScopeFilters(body.SourceRefs, body.SourceRevisionByRef,
-				body.AtlasContext.GetWorkspaceId(), body.AtlasContext.GetWorkspaceRevision(), body.AtlasContext.GetSourceRevision())
-			if !valid {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusForbidden)
-				_ = json.NewEncoder(w).Encode(map[string]any{"chunks": []any{}, "error_code": "GO_RETRIEVAL_SOURCE_SCOPE_INVALID"})
-				return
-			}
-			// The service caller owns grant validation. These selectors narrow the
-			// query and are also checked again after canonical reconciliation.
-			tagFilters = append(tagFilters, scopeFilters...)
-		}
+		// The service caller owns grant validation. These selectors narrow the
+		// query and are also checked again after canonical reconciliation.
+		tagFilters = append(tagFilters, scopeFilters...)
+	}
 	resp, failureCode := s.searchCodebase(r.Context(), &pb.CodebaseSearchRequest{
 		Query:            body.Query,
 		Limit:            body.Limit,

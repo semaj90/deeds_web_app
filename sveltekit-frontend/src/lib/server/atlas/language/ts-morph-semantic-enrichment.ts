@@ -104,12 +104,26 @@ function candidateCharRange(candidate: AstGrepStructuralCandidateV1, code: strin
 
 function findCandidateIdentifier(sourceFile: SourceFile, candidate: AstGrepStructuralCandidateV1, code: string): Identifier {
   const range = candidateCharRange(candidate, code);
-  const exact = sourceFile
+  const matches = sourceFile
     .getDescendantsOfKind(SyntaxKind.Identifier)
     .filter((identifier) => identifier.getText() === candidate.name)
     .filter((identifier) => identifier.getStart() >= range.start && identifier.getEnd() <= range.end)
-    .sort((a, b) => a.getStart() - b.getStart())[0];
-  if (exact) return exact;
+    .filter((identifier) => {
+      const parent = identifier.getParent();
+      if (!parent || parent.getEnd() !== range.end) return false;
+      switch (candidate.declarationForm) {
+        case 'FUNCTION_DECLARATION': return Node.isFunctionDeclaration(parent) && parent.getNameNode() === identifier;
+        case 'METHOD_DEFINITION': return Node.isMethodDeclaration(parent) && parent.getNameNode() === identifier;
+        case 'ARROW_FUNCTION':
+        case 'VARIABLE_DECLARATOR': return Node.isVariableDeclaration(parent) && parent.getNameNode() === identifier;
+        case 'CLASS_DECLARATION': return Node.isClassDeclaration(parent) && parent.getNameNode() === identifier;
+        case 'INTERFACE_DECLARATION': return Node.isInterfaceDeclaration(parent) && parent.getNameNode() === identifier;
+        case 'TYPE_ALIAS_DECLARATION': return Node.isTypeAliasDeclaration(parent) && parent.getNameNode() === identifier;
+        case 'ENUM_DECLARATION': return Node.isEnumDeclaration(parent) && parent.getNameNode() === identifier;
+      }
+    });
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1) throw new Error(`TS_MORPH_IDENTIFIER_AMBIGUOUS:${candidate.name}`);
   throw new Error(`TS_MORPH_IDENTIFIER_NOT_FOUND_IN_CANDIDATE_RANGE:${candidate.name}:${candidate.startByte}-${candidate.endByte}`);
 }
 

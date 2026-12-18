@@ -339,10 +339,11 @@ const EG2_TURBO8_MRL512_COLLECTION_V1 = 'codebase_chunks_eg2_mrl512_turbo8';
 const eg2Turbo8ProjectionBindingSchemaV1 = z.object({
 	schema: z.literal(EG2_TURBO8_PROJECTION_BINDING_SCHEMA_V1),
 	projectionRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
-	representationRevision: z.number().int().positive().max(2_147_483_647),
+	// Each collection owns its own digest. The numeric packet revision belongs to SearchRuntime.
+	representationRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 	embeddingModelId: z.string().trim().min(1).max(256),
 	embeddingModelRevision: z.string().trim().min(1).max(512),
-	modelRevision: z.string().trim().min(1).max(512),
+	modelRevision: z.string().regex(/^eg2-trt-epcontext@sha256:[a-f0-9]{64}$/),
 	mrlTransformRevision: z.literal(EG2_MRL512_TRANSFORM_REVISION_V1),
 	mrlParentRepresentationId: z.literal(EG2_MRL512_PARENT_REPRESENTATION_ID_V1),
 	projectionInputOwner: z.literal(EG2_TURBO8_FP32_INPUT_OWNER_V1),
@@ -360,21 +361,53 @@ const eg2Turbo8ProjectionRowsSchemaV1 = z.array(z.object({
 	binding: eg2Turbo8ProjectionBindingSchemaV1,
 })).length(2);
 
+export function assessEg2Turbo8ProjectionBindingV1(input: {
+	workspaceRevision: string; representationId: string; representationRevision: number;
+	embeddingModelId: string; embeddingModelRevision: string;
+}, rawRows: unknown): { projectionRevision: string | null; reason: string; invalidFields?: string[] } {
+	const parsed = eg2Turbo8ProjectionRowsSchemaV1.safeParse(rawRows);
+	if (!parsed.success) return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_SCHEMA_INVALID',
+		invalidFields: parsed.error.issues.map(issue => issue.path.join('.')) };
+	if (!/^sha256:[a-f0-9]{64}$/.test(input.workspaceRevision) ||
+		!Number.isSafeInteger(input.representationRevision) || input.representationRevision < 1 ||
+		input.representationRevision > 2_147_483_647 || input.representationId !== EG2_MRL512_PARENT_REPRESENTATION_ID_V1) {
+		return { projectionRevision: null, reason: 'EG2_TURBO8_SCOPE_MISSING' };
+	}
+	const rows = parsed.data;
+	const full = rows.find(row => row.collection_name === EG2_TURBO8_768_COLLECTION_V1);
+	const prefix = rows.find(row => row.collection_name === EG2_TURBO8_MRL512_COLLECTION_V1);
+	if (!full || !prefix || full.dimensions !== 768 || prefix.dimensions !== 512
+		|| full.representation_id !== input.representationId
+		|| prefix.representation_id !== `${input.representationId}_mrl512`) {
+		return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_PAIR_MISMATCH' };
+	}
+	const binding = full.binding;
+	for (const row of rows) {
+		if (row.binding.projectionRevision !== binding.projectionRevision
+			|| row.binding.embeddingModelId !== input.embeddingModelId
+			|| row.binding.embeddingModelRevision !== input.embeddingModelRevision
+			|| row.binding.modelRevision !== binding.modelRevision) {
+			return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_IDENTITY_MISMATCH' };
+		}
+	}
+	return { projectionRevision: binding.projectionRevision, reason: 'EG2_TURBO8_BINDING_QUALIFIED' };
+}
+
 /**
  * Resolve the actual production MRL512 -> EG2-768 Turbo8 pair. The older
  * atlas_codebase_eg2_mrl_v1 registry describes a separate MRL256/768 layout;
  * it must never authorize the MRL512 Turbo8 collections. Existing rows without
  * an explicit transform revision remain unavailable.
  */
-export async function resolveEg2Turbo8ProjectionBindingV1(input: {
+export async function inspectEg2Turbo8ProjectionBindingV1(input: {
 	workspaceRevision: string;
 	representationId: string;
 	representationRevision: number;
 	embeddingModelId: string;
 	embeddingModelRevision: string;
-}): Promise<{ projectionRevision: string } | null> {
+}): Promise<{ projectionRevision: string | null; reason: string; invalidFields?: string[] }> {
 	const stored768Id = input.representationId.trim();
-	if (!stored768Id || !input.workspaceRevision.trim()) return null;
+	if (!stored768Id || !input.workspaceRevision.trim()) return { projectionRevision: null, reason: 'EG2_TURBO8_SCOPE_MISSING' };
 	const result = await db.execute(sql`
 		SELECT m.collection_name, m.dimensions, m.representation_id,
 			m.details_jsonb->'eg2_turbo8_binding_v1' AS binding
@@ -384,6 +417,9 @@ export async function resolveEg2Turbo8ProjectionBindingV1(input: {
 		WHERE m.collection_name IN (${EG2_TURBO8_768_COLLECTION_V1}, ${EG2_TURBO8_MRL512_COLLECTION_V1})
 			AND m.workspace_revision = ${input.workspaceRevision}
 			AND m.payload_schema_version = 'eg2-turbo8-v1'
+			AND r.upstream_model_id = ${input.embeddingModelId}
+			AND r.prompt_template_revision = ${input.embeddingModelRevision}
+			AND r.upstream_revision = m.details_jsonb->'eg2_turbo8_binding_v1'->>'modelRevision'
 			AND m.distance_metric = 'Cosine'
 			AND m.verification_status = 'PROVENANCE_CONFIRMED'
 			AND m.payload_sample_verified
@@ -398,25 +434,12 @@ export async function resolveEg2Turbo8ProjectionBindingV1(input: {
 			AND r.verification_status IN ('SAMPLE_VERIFIED', 'PRODUCTION_VERIFIED')
 		ORDER BY m.collection_name
 	`);
-	const rows = eg2Turbo8ProjectionRowsSchemaV1.safeParse(result.rows);
-	if (!rows.success) return null;
-	const row768 = rows.data.find((row) => row.collection_name === EG2_TURBO8_768_COLLECTION_V1);
-	const row512 = rows.data.find((row) => row.collection_name === EG2_TURBO8_MRL512_COLLECTION_V1);
-	if (!row768 || !row512 || row768.dimensions !== 768 || row512.dimensions !== 512 ||
-		row768.representation_id !== stored768Id || row512.representation_id !== `${stored768Id}_mrl512`) return null;
-	const binding = row768.binding;
-	for (const row of rows.data) {
-		if (row.binding.projectionRevision !== binding.projectionRevision ||
-			row.binding.representationRevision !== input.representationRevision ||
-			row.binding.embeddingModelId !== input.embeddingModelId ||
-			row.binding.embeddingModelRevision !== input.embeddingModelRevision ||
-			row.binding.modelRevision !== binding.modelRevision ||
-			row.binding.mrlTransformRevision !== EG2_MRL512_TRANSFORM_REVISION_V1 ||
-			row.binding.mrlParentRepresentationId !== EG2_MRL512_PARENT_REPRESENTATION_ID_V1 ||
-			row.binding.projectionInputOwner !== EG2_TURBO8_FP32_INPUT_OWNER_V1 ||
-			row.binding.projectionInputPrecision !== EG2_TURBO8_FP32_INPUT_PRECISION_V1) return null;
-	}
-	return { projectionRevision: binding.projectionRevision };
+	return assessEg2Turbo8ProjectionBindingV1({ ...input, representationId: stored768Id }, result.rows);
+}
+
+export async function resolveEg2Turbo8ProjectionBindingV1(input: Parameters<typeof inspectEg2Turbo8ProjectionBindingV1>[0]): Promise<{ projectionRevision: string } | null> {
+	const assessment = await inspectEg2Turbo8ProjectionBindingV1(input);
+	return assessment.projectionRevision ? { projectionRevision: assessment.projectionRevision } : null;
 }
 
 const eg2MrlProjectionBindingSchema = z.object({

@@ -57,3 +57,14 @@ func TestCanonicalChunkLineageSQLRevisionSource(t *testing.T) {
 		t.Fatal("scoped hydration must not fall back to the chunk stamp")
 	}
 }
+
+func TestTurbo8CanonicalRowIDIsNotLegacyQdrantMapping(t *testing.T) {
+	query := canonicalChunkLineageSQLByID([]string{"$1"}, "$2", true)
+	if !strings.Contains(query, "WHERE c.id IN ($1::uuid)") || strings.Contains(query, "c.qdrant_id") {
+		t.Fatal("Turbo8 must hydrate by the verified PostgreSQL row ID")
+	}
+	legacy := canonicalChunkLineageSQL([]string{"$1"}, "")
+	if !strings.Contains(legacy, "WHERE c.qdrant_id IN ($1)") {
+		t.Fatal("legacy hydration must retain its mapped point ID")
+	}
+}

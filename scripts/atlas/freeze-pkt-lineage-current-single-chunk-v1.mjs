@@ -24,9 +24,15 @@ import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.
 // (the existing 09 convention). A packet is skipped whole if ANY of its chunks fails digest parity.
 // Proposal goes to gitignored .tmp/atlas/ (large; the repo hook rejects >10MB files).
 const MULTI = process.argv.includes('--multi');
-const OUT = MULTI
+const outputArgs = process.argv.slice(2).filter(arg => arg.startsWith('--output='));
+if (outputArgs.length > 1 || (outputArgs.length && !/^\.tmp\/atlas\/[\w.-]+\.json$/.test(outputArgs[0].slice(9)))) {
+  throw new Error('EXPECTED_NEW_PROPOSAL_PATH_UNDER_TMP_ATLAS');
+}
+const OUT = outputArgs.length ? path.join(REPO_ROOT, outputArgs[0].slice(9)) : MULTI
   ? path.join(REPO_ROOT, '.tmp/atlas/pkt-lineage-current-multi-chunk-frozen-proposal-v1.json')
   : path.join(REPO_ROOT, 'docs/reports/pkt-lineage-current-single-chunk-frozen-proposal-v1.json');
+// Membership evidence_refs persist this exact path. Never replace a prior freeze, even with an empty rerun.
+if (fs.existsSync(OUT)) throw new Error('FROZEN_PROPOSAL_EXISTS_USE_NEW_--output=.tmp/atlas/<name>.json');
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 const admission = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/reports/workspace-revision-tournament-admission-v1.json'), 'utf8'));
 if (admission.status !== 'WORKSPACE_REVISION_TOURNAMENT_ADMITTED' || admission.authority !== true) throw new Error('NO_ADMITTED_WORKSPACE_REVISION');
@@ -93,5 +99,5 @@ const report = {
   workspaceRevision: WR, candidateRows: rows.length, candidatePackets: byPacket.size, skipped, proposedMembershipRowCount: proposedMembershipRows.length,
   proposedMembershipSetChecksum: `sha256:${checksum}`, proposedMembershipRows,
 };
-fs.writeFileSync(OUT, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+fs.writeFileSync(OUT, `${JSON.stringify(report, null, 2)}\n`, {encoding: 'utf8', flag: 'wx'});
 console.log(JSON.stringify({ out: path.relative(REPO_ROOT, OUT), candidateRows: rows.length, candidatePackets: byPacket.size, skipped, proposed: proposedMembershipRows.length, checksum: report.proposedMembershipSetChecksum }, null, 2));

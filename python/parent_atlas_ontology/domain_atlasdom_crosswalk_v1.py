@@ -180,7 +180,21 @@ def verify_classifier_crosswalk_projection_v1(
     workspace_revision: str | None,
 ) -> bool:
     """Verify both the sealed bytes and their externally supplied identity bindings."""
-    if not isinstance(projection, dict) or projection.get("schema") != "atlas.domain-atlasdom-crosswalk-projection.v1":
+    if not isinstance(crosswalk, dict) or not isinstance(projection, dict) or projection.get("schema") != "atlas.domain-atlasdom-crosswalk-projection.v1":
+        return False
+    label = crosswalk.get("classifierLabel")
+    if (crosswalk.get("schema") != SCHEMA or not isinstance(label, str)
+            or crosswalk.get("crosswalkRevision") != crosswalk_revision()
+            or crosswalk.get("canonicalAuthority") is not False
+            or crosswalk.get("writesPerformed") is not False
+            or projection.get("canonicalAuthority") is not False
+            or projection.get("writesPerformed") is not False):
+        return False
+    proposed = EXACT_MAP.get(label)
+    if projection.get("proposedAtlasdomId") != proposed:
+        return False
+    if crosswalk.get("atlasdomId") is not None and (
+            crosswalk.get("status") != "MAPPED_EXACT" or crosswalk.get("atlasdomId") != proposed):
         return False
     checksum = projection.get("projectionChecksum")
     if not isinstance(checksum, str):

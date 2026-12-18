@@ -116,6 +116,16 @@ describe('proposeMcpToolWithViterbiV2', () => {
       .toThrow(/MCP_TOOL_WRITE_CAPABLE_REQUIRES_APPROVAL/);
   });
 
+  it.each(['WRITE', 'ADMIN'] as const)('rejects %s even if approvalRequired is falsely unset', permissionClass => {
+    const ref = { serverAuthorityId: ATLAS, toolName: 'mutation' };
+    const server = baseServer({
+      policyEntries: [{ ref, permissionClass, approvalRequired: false }],
+      toolSchemaDigests: new Map([[mcpToolRefKey(ref), SCHEMA_SEARCH]]),
+    });
+    expect(() => proposeMcpToolWithViterbiV2({ frames: [frame(ref)], servers: [server] }))
+      .toThrow('MCP_TOOL_WRITE_CAPABLE_REQUIRES_APPROVAL');
+  });
+
   it('same live lists + same policy -> identical registryRevision', () => {
     const a = admission(ATLAS, SURFACE_A, POLICY_A);
     const b = admission(ATLAS, SURFACE_A, POLICY_A);

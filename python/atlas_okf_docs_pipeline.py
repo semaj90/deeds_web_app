@@ -24,7 +24,7 @@ import os
 from pathlib import Path
 import re
 import time
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -673,6 +673,48 @@ def _embed_manifest_texts_v1(
         "worker_instance_id": instance_id,
         "execution_providers": list(providers or ()),
     }
+
+
+def iter_eg2_document_proposals_v1(
+    manifest: PipelineManifest, chunks: Iterable[ChunkRecord], *,
+    expected_artifact_sha256: str, expected_tokenizer_sha256: str,
+    batch_size: int = 4, maximum_chars: int = 1600,
+) -> Iterator[tuple[list[Json], np.ndarray]]:
+    """Stream experimental, noncanonical document proposals with transient vectors."""
+    if manifest.embedding_backend != "EG2_ONNX" or not 1 <= batch_size <= 4:
+        raise ValueError("EG2_STREAM_PROFILE_INVALID")
+    if not all(isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v)
+               for v in (expected_artifact_sha256, expected_tokenizer_sha256)):
+        raise ValueError("EG2_STREAM_PINS_REQUIRED")
+    from itertools import islice
+
+    iterator = iter(chunks)
+    offset = 0
+    while batch := list(islice(iterator, batch_size)):
+        if any(not c.chunk_id or not c.source_id or not c.source_revision or
+               not c.document_checksum or not c.text or c.end_char <= c.start_char for c in batch):
+            raise ValueError("EG2_STREAM_CHUNK_LINEAGE_INVALID")
+        if len({c.chunk_id for c in batch}) != len(batch):
+            raise ValueError("EG2_STREAM_DUPLICATE_CHUNK")
+        vectors, recipe = _embed_manifest_texts_v1(
+            manifest, [c.text for c in batch], purpose="document", maximum_chars=maximum_chars)
+        if (recipe.get("artifact_manifest_sha256") != expected_artifact_sha256 or
+                recipe.get("tokenizer_sha256") != expected_tokenizer_sha256):
+            raise ValueError("EG2_STREAM_FINGERPRINT_MISMATCH")
+        if vectors.shape != (len(batch), 768) or not np.isfinite(vectors).all():
+            raise ValueError("EG2_STREAM_VECTOR_INVALID")
+        proposals = [{
+            "schema": "atlas.external-eg2-stream-proposal.v1",
+            "stream_ordinal": offset + i, "chunk_id": c.chunk_id, "source_id": c.source_id,
+            "source_revision": c.source_revision, "document_checksum": c.document_checksum,
+            "start_char": c.start_char, "end_char": c.end_char,
+            "input_text_sha256": _sha(c.text),
+            "vector_f32le_sha256": sha256(vectors[i].astype("<f4", copy=False).tobytes()).hexdigest(),
+            "embedding_recipe": recipe, "canonical_authority": False,
+            "projection_admitted": False, "datastore_writes": False,
+        } for i, c in enumerate(batch)]
+        yield proposals, vectors
+        offset += len(batch)
 
 
 def read_ldr_export_urls(path: str | Path, *, allowed_domains: Sequence[str]) -> tuple[str, ...]:
@@ -1615,6 +1657,29 @@ def write_source_artifacts(
     }
 
 
+def build_knowledge_stage_receipts_v1(
+    *, manifest_revision: str, workspace_revision: str, producer_revision: str,
+    stages: Mapping[str, Mapping[str, Any]],
+) -> list[Json]:
+    """Bind observed pipeline outputs to their existing manifest identities."""
+    if not all((manifest_revision, workspace_revision, producer_revision)):
+        raise ValueError("KNOWLEDGE_STAGE_IDENTITY_REQUIRED")
+    receipts = []
+    for stage, observation in stages.items():
+        status = observation.get("status")
+        if status not in {"PROVEN", "PARTIAL", "SKIPPED", "FAILED", "BLOCKED"}:
+            raise ValueError("KNOWLEDGE_STAGE_STATUS_INVALID")
+        body = {
+            "schema": "atlas.knowledge-stage-observation.v1",
+            "manifest_revision": manifest_revision, "workspace_revision": workspace_revision,
+            "producer_revision": producer_revision, "stage": stage, "status": status,
+            "observation_checksum": _sha(_stable(observation)),
+            "canonical_authority": False, "cache_reuse_authorized": False,
+        }
+        receipts.append({**body, "receipt_checksum": _sha(_stable(body))})
+    return receipts
+
+
 def run_pipeline(
     manifest: PipelineManifest,
     *,
@@ -1704,6 +1769,16 @@ def run_pipeline(
         }
         if recrawl_plan is not None:
             receipt["recrawl_delta"] = recrawl_plan
+        receipt["stage_observations"] = build_knowledge_stage_receipts_v1(
+            manifest_revision=manifest.manifest_revision, workspace_revision=manifest.workspace_revision,
+            producer_revision=manifest.producer_revision, stages={
+                "extraction": {"status": "PROVEN", "pages": len(all_pages),
+                               "source_receipts_checksum": _sha(_stable(source_receipts))},
+                "chunking": {"status": "PROVEN", "chunks": len(all_chunks),
+                             "chunk_set_checksum": _sha(_stable([c.chunk_id for c in all_chunks]))},
+                "embedding": {"status": "SKIPPED"}, "projection": {"status": "SKIPPED"},
+                "verification": {"status": "SKIPPED"},
+            })
         receipt["receipt_checksum"] = _sha(_stable(receipt))
         receipt_root = root / "docs/.okf"
         receipt_root.mkdir(parents=True, exist_ok=True)
@@ -1779,6 +1854,18 @@ def run_pipeline(
     }
     if smoke_query:
         receipt["smoke_embedding_recipe"] = query_embedding_recipe
+    receipt["stage_observations"] = build_knowledge_stage_receipts_v1(
+        manifest_revision=manifest.manifest_revision, workspace_revision=manifest.workspace_revision,
+        producer_revision=manifest.producer_revision, stages={
+            "extraction": {"status": "PROVEN", "pages": len(all_pages),
+                           "source_receipts_checksum": _sha(_stable(source_receipts))},
+            "chunking": {"status": "PROVEN", "chunks": len(all_chunks),
+                         "chunk_set_checksum": _sha(_stable([c.chunk_id for c in all_chunks]))},
+            "embedding": {"status": "PROVEN", "checksum": receipt["embedding_checksum"],
+                          "recipe": embedding_recipe},
+            "projection": {"status": "PARTIAL" if write_qdrant else "SKIPPED", "result": qdrant_receipts},
+            "verification": {"status": "PARTIAL" if smoke_receipt else "SKIPPED", "result": smoke_receipt},
+        })
     if recrawl_plan is not None:
         receipt["recrawl_delta"] = recrawl_plan
     receipt["receipt_checksum"] = _sha(_stable(receipt))
