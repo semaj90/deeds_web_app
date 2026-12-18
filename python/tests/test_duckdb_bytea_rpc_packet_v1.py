@@ -30,6 +30,27 @@ def test_rpc_packet_roundtrip_and_forbidden_state_guard() -> None:
         encode_rpc_packet_v1({"nested": {"hiddenThoughts": "secret"}})
 
 
+def test_rpc_compression_budget_and_frame_validation() -> None:
+    payload = {"chunkId": "c1", "description": "x" * 8192}
+    for compression in ("none", "zlib"):
+        blob = encode_rpc_packet_v1(payload, compression=compression)
+        assert decode_rpc_packet_v1(blob) == payload
+        with pytest.raises(ValueError, match="RPC_.*BUDGET"):
+            decode_rpc_packet_v1(blob, max_body_bytes=32)
+    compressed = encode_rpc_packet_v1(payload, compression="zlib")
+    with pytest.raises(ValueError, match="RPC_DECOMPRESSED_BUDGET_OR_FRAME_INVALID"):
+        decode_rpc_packet_v1(compressed, max_body_bytes=1024)
+
+
+def test_rpc_lz4_roundtrip_when_available() -> None:
+    pytest.importorskip("lz4.frame")
+    payload = {"chunkId": "c1", "description": "x" * 8192}
+    blob = encode_rpc_packet_v1(payload, compression="lz4")
+    assert decode_rpc_packet_v1(blob) == payload
+    with pytest.raises(ValueError, match="RPC_DECOMPRESSED_BUDGET_OR_FRAME_INVALID"):
+        decode_rpc_packet_v1(blob, max_body_bytes=1024)
+
+
 def test_duckdb_arrow_bytea_alignment_live() -> None:
     res = query_duckdb_arrow_bytea_alignment_v1(ARROW_PATH, limit=12)
     assert res["canonicalAuthority"] is False

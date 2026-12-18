@@ -137,13 +137,17 @@ def encode_rpc_packet_v1(
     return header + body + digest
 
 
-def decode_rpc_packet_v1(blob: bytes) -> dict[str, Any]:
+def decode_rpc_packet_v1(blob: bytes, *, max_body_bytes: int = 16 * 1024 * 1024) -> dict[str, Any]:
     """Decode and SHA-256-verify an `ARPC` BYTEA/BLOB packet."""
+    if type(max_body_bytes) is not int or max_body_bytes < 1:
+        raise ValueError("RPC_BODY_BUDGET_INVALID")
     if len(blob) < 10 + 32:
         raise ValueError("RPC_PACKET_TRUNCATED")
     magic, version, codec_id, body_len = struct.unpack("<4sBBI", blob[:10])
     if magic != RPC_MAGIC or version != RPC_VERSION:
         raise ValueError("RPC_PACKET_HEADER_INVALID")
+    if body_len > max_body_bytes:
+        raise ValueError("RPC_BODY_BUDGET_EXCEEDED")
     if len(blob) != 10 + body_len + 32:
         raise ValueError("RPC_PACKET_LENGTH_MISMATCH")
     body = blob[10 : 10 + body_len]
@@ -152,14 +156,20 @@ def decode_rpc_packet_v1(blob: bytes) -> dict[str, Any]:
         raise ValueError("RPC_PACKET_CHECKSUM_MISMATCH")
 
     if codec_id == 2:
-        decompressed = zlib.decompress(body)
+        decoder = zlib.decompressobj()
+        decompressed = decoder.decompress(body, max_body_bytes + 1)
+        if len(decompressed) > max_body_bytes or not decoder.eof or decoder.unused_data:
+            raise ValueError("RPC_DECOMPRESSED_BUDGET_OR_FRAME_INVALID")
         if not decompressed:
             raise ValueError("RPC_ZLIB_BODY_EMPTY")
         inner_codec, raw_body = decompressed[0], decompressed[1:]
     elif codec_id == 3:
         if _lz4_frame is None:
             raise RuntimeError("RPC_LZ4_CODEC_UNAVAILABLE")
-        decompressed = _lz4_frame.decompress(body)
+        decoder = _lz4_frame.LZ4FrameDecompressor()
+        decompressed = decoder.decompress(body, max_length=max_body_bytes + 1)
+        if len(decompressed) > max_body_bytes or not decoder.eof or decoder.unused_data:
+            raise ValueError("RPC_DECOMPRESSED_BUDGET_OR_FRAME_INVALID")
         if not decompressed:
             raise ValueError("RPC_LZ4_BODY_EMPTY")
         inner_codec, raw_body = decompressed[0], decompressed[1:]
