@@ -51,7 +51,8 @@ export async function resolveFeatureRegistryV1(
        WHERE table_schema = 'public' AND table_name = 'feature_registry'`,
     );
     const columnNames = new Set(columns.rows.map((row) => String(row.column_name)));
-    if (columnNames.size !== requiredRegistryColumns.size || [...requiredRegistryColumns].some((name) => !columnNames.has(name))) {
+    // Additional columns do not change this reader's explicit projection.
+    if ([...requiredRegistryColumns].some((name) => !columnNames.has(name))) {
       return unresolved('REGISTRY_UNAVAILABLE');
     }
 

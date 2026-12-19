@@ -1165,6 +1165,153 @@
   ],
   "retrievalCases": [
     {
+      "caseId": "fixture:retrieval:sql-domain-index",
+      "query": "idx_fixture_feature_domain_index",
+      "expectedOutcome": "ANSWER_FOUND",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/sql/feature_label_registry.sql",
+          "sourceRevision": "sha256:3e335c800d35e8198104d7afb990f5f9eb6de4ce5cde0c1382b0c9161a793326",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "sql/feature_label_registry.sql",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "sql/feature_label_registry.sql",
+          "expectedDomain": "database",
+          "symbolVersionIds": [
+            "fixture:symbol-version:sql-feature-domain-index"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
+          "expectedDomain": "backend"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "Exact SQL index identity with unrelated executable retry symbols.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:svelte-handler-versus-backend",
+      "query": "RetryPanel.svelte retryNow",
+      "expectedOutcome": "ANSWER_FOUND",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/svelte/RetryPanel.svelte",
+          "sourceRevision": "sha256:58bcd2898c432a97c53bfb3984ae6629809fd4ea8b4b4a56c5eeb04c6009656e",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "svelte/RetryPanel.svelte",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "svelte/RetryPanel.svelte",
+          "expectedDomain": "frontend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:svelte-retry-now"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/python/retry_policy.py",
+          "sourceRevision": "sha256:c060e4109364164f6bd1ffd82fee38b4457ccf7682de54ffff2a20bcbd26df47",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "python/retry_policy.py",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "python/retry_policy.py",
+          "expectedDomain": "backend"
+        },
+        {
+          "sourceRef": "fixture://atlas-symbol-domain-v1/typescript/jobs.ts",
+          "sourceRevision": "sha256:5d84926437b38a3b3ed31f66e2d6cf23c9dd7139a90cec0828072da7defcc42e",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "typescript/jobs.ts",
+          "repositoryId": "fixture-repository:atlas-symbol-domain-v1",
+          "relativePath": "typescript/jobs.ts",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "The UI handler is distinct from the backend retry implementation.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
+      "caseId": "fixture:retrieval:qualified-repo-b",
+      "query": "repo-b src/retry.ts resolveTask",
+      "expectedOutcome": "ANSWER_FOUND",
+      "positiveCandidates": [
+        {
+          "sourceRef": "fixture://repo-b/src/retry.ts",
+          "sourceRevision": "sha256:3d263b4a8fa6f3f46c538389e12f794fc0be29b8788ccbdda19e58384dfcf948",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "repo-b/src/retry.ts",
+          "repositoryId": "fixture-repository:repo-b",
+          "relativePath": "src/retry.ts",
+          "expectedDomain": "frontend",
+          "symbolVersionIds": [
+            "fixture:symbol-version:repo-b-resolve-task"
+          ]
+        }
+      ],
+      "hardNegativeCandidates": [
+        {
+          "sourceRef": "fixture://repo-a/src/retry.ts",
+          "sourceRevision": "sha256:f05b6e569c0445b392dc0c0b4ac347e2f0d9ff3e1fd98fa59ad90303db4cbd70",
+          "workspaceRevision": "sha256:ea9dfd3e41cfbf9e3530c011a940e6f1f5d9b4ddeca8b88add6fe07489702c76",
+          "path": "repo-a/src/retry.ts",
+          "repositoryId": "fixture-repository:repo-a",
+          "relativePath": "src/retry.ts",
+          "expectedDomain": "backend"
+        }
+      ],
+      "labelBasis": "MANUAL_FIXTURE_EXPECTATION",
+      "reason": "The same path and symbol in another repository is a hard negative.",
+      "fixtureOnly": true,
+      "canonicalAuthority": false,
+      "productionAdmission": false,
+      "trainingEligible": false,
+      "relevanceLabelStatus": "NOT_A_REVIEWED_GOLDEN_LABEL",
+      "semanticScore": null,
+      "semanticAvailable": false,
+      "lexicalScore": null,
+      "lexicalAvailable": false,
+      "graphScore": null,
+      "graphAvailable": false
+    },
+    {
       "caseId": "fixture:retrieval:exact-python-symbol",
       "query": "retry_failed_job",
       "expectedOutcome": "ANSWER_FOUND",
@@ -1619,7 +1766,7 @@
     "conceptsFixtureMapped": 1,
     "conceptsUnresolved": 4,
     "relationsArity3Plus": 1,
-    "retrievalCases": 8,
+    "retrievalCases": 11,
     "sameRelativePathGroups": 1,
     "noAnswerCases": 1
   }

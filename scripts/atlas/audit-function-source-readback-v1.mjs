@@ -151,7 +151,8 @@ try {
           if (!['typescript', 'tsx', 'javascript', 'jsx', 'python', 'cpp'].includes(symbol.language)) throw new Error('NATIVE_LANGUAGE_UNSUPPORTED');
           const response = await fetch(nativeAstUrl, {
             method: 'POST', headers: { 'content-type': 'application/json' }, redirect: 'error',
-            body: JSON.stringify({ source: sourceText, language: symbol.language, filePath: symbol.source_ref, sourceRevision: symbol.source_revision }),
+            body: JSON.stringify({ source: sourceText, language: symbol.language, filePath: symbol.source_ref,
+              sourceRef: symbol.source_ref, sourceRevision: symbol.source_revision, workspaceRevision: symbol.workspace_revision }),
             signal: AbortSignal.timeout(20000),
           });
           if (!response.ok) throw new Error(`NATIVE_HTTP_${response.status}`);

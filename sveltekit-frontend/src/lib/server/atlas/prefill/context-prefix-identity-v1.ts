@@ -67,6 +67,47 @@ export function verifyContextPrefixIdentityV1(value: unknown): ContextPrefixIden
   return parsed;
 }
 
+/**
+ * Compare actual tokenizer output before considering a runtime prefix reusable.
+ * The returned descriptor contains hashes only. Runtime KV residency remains
+ * the inference server's responsibility.
+ */
+export function compareTokenizedContextPrefixesV1(input: {
+  previous: { identity: ContextPrefixIdentityV1; tokenizerRevision: string; runtimeConfigRevision: string; tokenIds: readonly number[] };
+  current: { identity: ContextPrefixIdentityV1; tokenizerRevision: string; runtimeConfigRevision: string; tokenIds: readonly number[] };
+}): { eligible: boolean; reason: string; commonTokenCount: number; descriptorChecksum: string } {
+  const describe = (part: typeof input.current) => {
+    const identity = verifyContextPrefixIdentityV1(part.identity);
+    if (!part.tokenizerRevision.trim() || !part.runtimeConfigRevision.trim()
+      || part.tokenIds.some((id) => !Number.isSafeInteger(id) || id < 0)) {
+      throw new Error('INVALID_TOKENIZED_PREFIX');
+    }
+    return {
+      identityChecksum: identity.checksum,
+      tokenizerRevision: part.tokenizerRevision,
+      runtimeConfigRevision: part.runtimeConfigRevision,
+      tokenChecksum: canonicalSha256V1({ schema: 'atlas.prefix-token-ids.v1', ids: part.tokenIds }),
+    };
+  };
+  const previous = describe(input.previous);
+  const current = describe(input.current);
+  let commonTokenCount = 0;
+  while (commonTokenCount < Math.min(input.previous.tokenIds.length, input.current.tokenIds.length)
+    && input.previous.tokenIds[commonTokenCount] === input.current.tokenIds[commonTokenCount]) commonTokenCount++;
+  const sameConfiguration = previous.identityChecksum === current.identityChecksum
+    && previous.tokenizerRevision === current.tokenizerRevision
+    && previous.runtimeConfigRevision === current.runtimeConfigRevision;
+  const eligible = sameConfiguration && previous.tokenChecksum === current.tokenChecksum
+    && input.current.tokenIds.length > 0;
+  return {
+    eligible,
+    reason: !sameConfiguration ? 'CONFIGURATION_MISMATCH' : eligible ? 'EXACT_TOKEN_PREFIX'
+      : 'TOKEN_PREFIX_MISMATCH_OR_EMPTY',
+    commonTokenCount,
+    descriptorChecksum: canonicalSha256V1({ schema: 'atlas.token-prefix-comparison.v1', previous, current }),
+  };
+}
+
 export const CONTEXT_PREFIX_REUSE_OBSERVATION_V1_SCHEMA = 'parent-atlas.context-prefix-reuse-observation.v1' as const;
 
 export const ContextPrefixReuseObservationV1Schema = z.object({

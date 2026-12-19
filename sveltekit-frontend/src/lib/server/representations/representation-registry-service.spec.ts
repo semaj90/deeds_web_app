@@ -53,7 +53,7 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 		embeddingModelId: 'google/embeddinggemma-2',
 		embeddingModelRevision: 'embeddinggemma2.corpus-document.path-title-512.v1',
 	};
-	const projectionRevision = `sha256:${'b'.repeat(64)}`;
+	const projectionRevision = 'sha256:1207d5abc9aee7b9553cdbf050c87287203df71de08047cc45b5ff2bebe2ddce';
 	const binding = {
 		schema: 'atlas.eg2-turbo8-projection-binding.v1',
 		projectionRevision,
@@ -92,7 +92,17 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 
 	it('resolves only a matching 512/768 Turbo8 pair with one explicit revision', async () => {
 		execute.mockResolvedValueOnce({ rows: rows() });
-		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision, representationIdentityRevision: rows()[0]!.binding.representationRevision });
+	});
+	it('rejects unknown paired recipes and colliding representation identities', () => {
+		const wrongRecipe = rows({ projectionRevision: `sha256:${'b'.repeat(64)}` });
+		expect(assessEg2Turbo8ProjectionBindingV1(scope, wrongRecipe).projectionRevision).toBeNull();
+		const collision = rows();
+		collision[1]!.binding.representationRevision = collision[0]!.binding.representationRevision;
+		expect(assessEg2Turbo8ProjectionBindingV1(scope, collision).projectionRevision).toBeNull();
+		const recipeAsRepresentation = rows();
+		recipeAsRepresentation[1]!.binding.representationRevision = projectionRevision;
+		expect(assessEg2Turbo8ProjectionBindingV1(scope, recipeAsRepresentation).projectionRevision).toBeNull();
 	});
 
 	// Same keys as eg2_turbo8_binding_v1 in scripts/atlas/register-eg2-turbo8-qdrant-mappings-v1.mjs
@@ -102,7 +112,7 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 			binding: { ...row.binding, datatype: 'turbo8', pointsCountObserved: 10, qualifiedRevisionPoints: 8, nullRevisionPoints: 2 },
 		}));
 		execute.mockResolvedValueOnce({ rows: written });
-		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision });
+		await expect(resolveEg2Turbo8ProjectionBindingV1(scope)).resolves.toEqual({ projectionRevision, representationIdentityRevision: written.find(row => row.collection_name === 'codebase_chunks_eg2_768_turbo8')!.binding.representationRevision });
 	});
 
 	describe('actual registration-script output', () => {
@@ -130,7 +140,8 @@ describe('EG2 Turbo8 MRL512 projection mapping', () => {
 
 		it('resolves distinct collection digests sharing the registered projection recipe', async () => {
 			const prefix = await produced({ representationRevisions: [rows()[1]!.binding.representationRevision] });
-			await expect(resolveWith(await produced(), prefix)).resolves.toEqual({ projectionRevision });
+			await expect(resolveWith(await produced(), prefix)).resolves.toEqual({ projectionRevision,
+				representationIdentityRevision: rows()[0]!.binding.representationRevision });
 		});
 		it.each([3, '3', 'sha256:bad', null])('refuses a non-digest collection revision %s', async revision => {
 			await expect(resolveWith(await produced(), await produced({representationRevisions:[revision]}))).resolves.toBeNull();

@@ -6,11 +6,16 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { assessGoFtsIdentityProofV1 } from './lib/go-fts-identity-proof-v1.mjs';
+import { loadRepoEnv } from './connection-config.mjs';
 
 const root = process.cwd();
 const baseUrl = process.env.GO_RETRIEVAL_URL ?? 'http://127.0.0.1:8100';
-const reportPath = path.join(root, 'docs/reports/go-retrieval-fts-identity-v1.json');
+const scratch = process.argv.find(arg => arg.startsWith('--output='))?.slice(9);
+if (scratch && !/^\.tmp\/review\/[\w.-]+\.json$/.test(scratch)) throw new Error('SCRATCH_OUTPUT_REQUIRED');
+const reportPath = path.join(root, scratch ?? 'docs/reports/go-retrieval-fts-identity-v1.json');
 const query = 'PostgreSQL source revision';
+const token = loadRepoEnv(process.env).SERVICE_AUTH_TOKEN?.trim();
 
 const report = {
   schema: 'atlas.go-retrieval-fts-identity.v1',
@@ -31,7 +36,7 @@ try {
 
   const searchResponse = await fetch(`${baseUrl}/search/bm25`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ query, limit: 3 }),
   });
   report.searchStatus = searchResponse.status;
@@ -58,10 +63,12 @@ try {
   };
   report.fieldCoverage = fieldCoverage;
   report.resultCount = rows.length;
+  report.qualifiedIdentityProof = assessGoFtsIdentityProofV1(report.search, searchResponse.status);
   report.status = report.checks.health === 'PASS'
     && report.checks.boundedSearch === 'PASS'
     && report.checks.identityFieldsPresent === 'PASS'
     && report.checks.failClosedStatus === 'PASS'
+    && report.qualifiedIdentityProof.status === 'PROVEN'
     ? 'GO_RETRIEVAL_FTS_IDENTITY_PROVEN'
     : 'GO_RETRIEVAL_FTS_IDENTITY_REVIEW_REQUIRED';
 } catch (error) {
@@ -70,6 +77,13 @@ try {
 }
 
 fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
-console.log(JSON.stringify({ status: report.status, reportPath: 'docs/reports/go-retrieval-fts-identity-v1.json', writesPerformed: false }, null, 2));
+if (scratch && report.search) {
+  report.search = { identity_status: report.search.identity_status, identity_reason: report.search.identity_reason,
+    read_only: report.search.read_only, scorer_revision: report.search.scorer_revision,
+    results: (report.search.results ?? []).map(({ id, packet_key, canonical_chunk_id, identity_status, identity_reason,
+      proven_lineage_count, bound_lineage_count }) => ({ id, packet_key, canonical_chunk_id, identity_status,
+      identity_reason, proven_lineage_count, bound_lineage_count })) };
+}
+fs.writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, scratch ? { flag: 'wx' } : undefined);
+console.log(JSON.stringify({ status: report.status, reportPath: path.relative(root, reportPath), writesPerformed: false }, null, 2));
 process.exitCode = report.status === 'GO_RETRIEVAL_FTS_IDENTITY_PROVEN' ? 0 : 1;

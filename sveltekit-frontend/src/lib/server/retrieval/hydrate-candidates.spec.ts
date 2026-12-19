@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { createHash } from 'node:crypto';
 
 const { mockExecute } = vi.hoisted(() => ({
   mockExecute: vi.fn(),
@@ -53,8 +54,47 @@ function mockRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
+  it('independently reads back qualified lexical chunk identity and rejects substituted lineage', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const contentHash = createHash('sha256').update('src/foo.ts:1:content').digest('hex');
+    const candidate = baseCandidate({ physicalChunkRowId: id, canonicalChunkId: 'fullrepo:src/foo.ts:1',
+      lineageBindingChecksum: 'sha256:binding', lineageProducerRevision: 'producer-1',
+      content_hash: `sha256:${contentHash}`, contentHashRecipe: 'fullrepo-source-ordinal-content-sha256-v1',
+      sourceRevision: 'source:r1', workspaceRevision: 'workspace:r1' });
+    const row = mockRow({ id, chunk_id: 'fullrepo:src/foo.ts:1', content_hash: contentHash,
+      content_hash_scope: 'chunk', content_hash_algorithm: 'sha256', content_hash_version: 1, lineage_binding_checksum: 'sha256:binding',
+      source_revision: 'source:r1', workspace_revision: 'workspace:r1' });
+    const execute = async (record: Record<string, unknown>) => {
+      mockExecute.mockReset();
+      mockExecute.mockResolvedValueOnce({ rows: [record] });
+      mockExecute.mockResolvedValueOnce({ rows: [{ row_id: id, packet_key: 'packet-a', canonical_chunk_id: 'fullrepo:src/foo.ts:1',
+        source_ref: 'src/foo.ts', source_revision: 'source:r1', workspace_revision: 'workspace:r1',
+        lineage_binding_checksum: 'sha256:binding', lineage_producer_revision: 'producer-1' }] });
+      mockExecute.mockResolvedValue({ rows: [] });
+      return hydrateCandidatesWithProof([candidate]);
+    };
+    expect((await execute(row)).envelopes).toHaveLength(1);
+    for (const change of [{ chunk_id: 'other' }, { lineage_binding_checksum: 'other' },
+      { source_revision: 'source:r2' }, { workspace_revision: 'workspace:r2' }, { source_ref: 'src/other.ts' }, { content_hash: 'other' }]) {
+      const result = await execute({ ...row, ...change });
+      expect(result.envelopes).toHaveLength(0);
+      expect(result.proof.validationReasons.qualified_lineage_readback_mismatch).toBe(1);
+    }
+  });
+  it('rejects a qualified row when independent packet membership is absent', async () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    mockExecute.mockReset();
+    mockExecute.mockResolvedValueOnce({ rows: [mockRow({ id, chunk_id: 'c', lineage_binding_checksum: 'binding',
+      source_revision: 'source:r1', workspace_revision: 'workspace:r1' })] });
+    mockExecute.mockResolvedValue({ rows: [] });
+    const result = await hydrateCandidatesWithProof([baseCandidate({ physicalChunkRowId: id, canonicalChunkId: 'c',
+      lineageBindingChecksum: 'binding', lineageProducerRevision: 'producer', sourceRevision: 'source:r1', workspaceRevision: 'workspace:r1' })]);
+    expect(result.envelopes).toHaveLength(0);
+    expect(result.proof.validationReasons.qualified_lineage_readback_mismatch).toBe(1);
+  });
   it('resolves physical UUIDs before attempting metadata lookup', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
+    mockExecute.mockReset();
     mockExecute.mockResolvedValueOnce({ rows: [mockRow({ id, source_revision: 'source:r1', workspace_revision: 'workspace:r1' })] });
     const result = await hydrateCandidatesWithProof([baseCandidate({ packetKey: id })]);
     expect(result.envelopes).toHaveLength(1);

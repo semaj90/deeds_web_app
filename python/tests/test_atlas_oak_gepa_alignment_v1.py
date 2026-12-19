@@ -248,7 +248,7 @@ def test_gepa_receipt_success_is_only_external_attestation():
 
 def test_frozen_corpus_disallows_source_leakage_and_duplicate_examples():
     def row(e,s,split):
-        return {"exampleId":e,"sourceRef":s,"sourceRevision":B,"workspaceRevision":C,"split":split}
+        return {"exampleId":e,"sourceRef":s,"sourceRevision":"sha256:"+sha256(s.encode()).hexdigest(),"workspaceRevision":C,"split":split}
     rows = [row("1","a.ts","train"), row("2","b.ts","validation"), row("3","c.ts","heldout")]
     proof = bridge.check_frozen_gepa_splits_v1(rows)
     assert proof["status"] == "METADATA_VALID_ONLY"
@@ -257,13 +257,17 @@ def test_frozen_corpus_disallows_source_leakage_and_duplicate_examples():
         bridge.check_frozen_gepa_splits_v1(rows + [row("4","a.ts","heldout")])
     with pytest.raises(ValueError, match="DUPLICATE_EXAMPLE"):
         bridge.check_frozen_gepa_splits_v1(rows + [row("1","d.ts","train")])
+    with pytest.raises(ValueError, match="SOURCE_DIGEST_LEAKAGE"):
+        bridge.check_frozen_gepa_splits_v1(rows + [{**rows[0], "exampleId": "copy", "sourceRef": "alias.ts", "split": "heldout"}])
+    with pytest.raises(ValueError, match="SPLIT_INVALID"):
+        bridge.check_frozen_gepa_splits_v1([{**rows[0], "split": []}])
 
 
 def test_missing_corpus_partition_fails():
     with pytest.raises(ValueError, match="MISSING_PARTITION"):
         bridge.check_frozen_gepa_splits_v1([
             {"exampleId":"1","sourceRef":"a","sourceRevision":B,"workspaceRevision":C,"split":"train"},
-            {"exampleId":"2","sourceRef":"b","sourceRevision":B,"workspaceRevision":C,"split":"validation"}
+            {"exampleId":"2","sourceRef":"b","sourceRevision":A,"workspaceRevision":C,"split":"validation"}
         ])
 
 

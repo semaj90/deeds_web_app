@@ -2,7 +2,7 @@
 // versions:
 // 	protoc-gen-go v1.36.11
 // 	protoc        v4.25.1
-// source: active/retrieval.proto
+// source: proto/active/retrieval.proto
 
 package retrieval
 
@@ -43,7 +43,7 @@ type EvidenceSearchRequest struct {
 
 func (x *EvidenceSearchRequest) Reset() {
 	*x = EvidenceSearchRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[0]
+	mi := &file_proto_active_retrieval_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -55,7 +55,7 @@ func (x *EvidenceSearchRequest) String() string {
 func (*EvidenceSearchRequest) ProtoMessage() {}
 
 func (x *EvidenceSearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[0]
+	mi := &file_proto_active_retrieval_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -68,7 +68,7 @@ func (x *EvidenceSearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvidenceSearchRequest.ProtoReflect.Descriptor instead.
 func (*EvidenceSearchRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{0}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *EvidenceSearchRequest) GetIds() *shared.RunIds {
@@ -162,7 +162,7 @@ type EvidenceSearchResponse struct {
 
 func (x *EvidenceSearchResponse) Reset() {
 	*x = EvidenceSearchResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[1]
+	mi := &file_proto_active_retrieval_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -174,7 +174,7 @@ func (x *EvidenceSearchResponse) String() string {
 func (*EvidenceSearchResponse) ProtoMessage() {}
 
 func (x *EvidenceSearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[1]
+	mi := &file_proto_active_retrieval_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -187,7 +187,7 @@ func (x *EvidenceSearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvidenceSearchResponse.ProtoReflect.Descriptor instead.
 func (*EvidenceSearchResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{1}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *EvidenceSearchResponse) GetResults() []*SearchResult {
@@ -246,7 +246,7 @@ type EvidenceBundleEvent struct {
 
 func (x *EvidenceBundleEvent) Reset() {
 	*x = EvidenceBundleEvent{}
-	mi := &file_active_retrieval_proto_msgTypes[2]
+	mi := &file_proto_active_retrieval_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +258,7 @@ func (x *EvidenceBundleEvent) String() string {
 func (*EvidenceBundleEvent) ProtoMessage() {}
 
 func (x *EvidenceBundleEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[2]
+	mi := &file_proto_active_retrieval_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +271,7 @@ func (x *EvidenceBundleEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EvidenceBundleEvent.ProtoReflect.Descriptor instead.
 func (*EvidenceBundleEvent) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{2}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EvidenceBundleEvent) GetEvent() isEvidenceBundleEvent_Event {
@@ -344,7 +344,7 @@ type SearchResult struct {
 
 func (x *SearchResult) Reset() {
 	*x = SearchResult{}
-	mi := &file_active_retrieval_proto_msgTypes[3]
+	mi := &file_proto_active_retrieval_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -356,7 +356,7 @@ func (x *SearchResult) String() string {
 func (*SearchResult) ProtoMessage() {}
 
 func (x *SearchResult) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[3]
+	mi := &file_proto_active_retrieval_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -369,7 +369,7 @@ func (x *SearchResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchResult.ProtoReflect.Descriptor instead.
 func (*SearchResult) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{3}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *SearchResult) GetEvidenceId() string {
@@ -429,7 +429,7 @@ type ChunkMetadata struct {
 
 func (x *ChunkMetadata) Reset() {
 	*x = ChunkMetadata{}
-	mi := &file_active_retrieval_proto_msgTypes[4]
+	mi := &file_proto_active_retrieval_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -441,7 +441,7 @@ func (x *ChunkMetadata) String() string {
 func (*ChunkMetadata) ProtoMessage() {}
 
 func (x *ChunkMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[4]
+	mi := &file_proto_active_retrieval_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -454,7 +454,7 @@ func (x *ChunkMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChunkMetadata.ProtoReflect.Descriptor instead.
 func (*ChunkMetadata) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{4}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ChunkMetadata) GetSectionPath() []string {
@@ -519,7 +519,7 @@ type RerankExplain struct {
 
 func (x *RerankExplain) Reset() {
 	*x = RerankExplain{}
-	mi := &file_active_retrieval_proto_msgTypes[5]
+	mi := &file_proto_active_retrieval_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -531,7 +531,7 @@ func (x *RerankExplain) String() string {
 func (*RerankExplain) ProtoMessage() {}
 
 func (x *RerankExplain) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[5]
+	mi := &file_proto_active_retrieval_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -544,7 +544,7 @@ func (x *RerankExplain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RerankExplain.ProtoReflect.Descriptor instead.
 func (*RerankExplain) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{5}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RerankExplain) GetCosine() float32 {
@@ -599,7 +599,7 @@ type ContextBundle struct {
 
 func (x *ContextBundle) Reset() {
 	*x = ContextBundle{}
-	mi := &file_active_retrieval_proto_msgTypes[6]
+	mi := &file_proto_active_retrieval_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +611,7 @@ func (x *ContextBundle) String() string {
 func (*ContextBundle) ProtoMessage() {}
 
 func (x *ContextBundle) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[6]
+	mi := &file_proto_active_retrieval_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +624,7 @@ func (x *ContextBundle) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContextBundle.ProtoReflect.Descriptor instead.
 func (*ContextBundle) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{6}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ContextBundle) GetHit() *SearchResult {
@@ -691,7 +691,7 @@ type GraphNeighbor struct {
 
 func (x *GraphNeighbor) Reset() {
 	*x = GraphNeighbor{}
-	mi := &file_active_retrieval_proto_msgTypes[7]
+	mi := &file_proto_active_retrieval_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -703,7 +703,7 @@ func (x *GraphNeighbor) String() string {
 func (*GraphNeighbor) ProtoMessage() {}
 
 func (x *GraphNeighbor) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[7]
+	mi := &file_proto_active_retrieval_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -716,7 +716,7 @@ func (x *GraphNeighbor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphNeighbor.ProtoReflect.Descriptor instead.
 func (*GraphNeighbor) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{7}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GraphNeighbor) GetNodeId() string {
@@ -783,7 +783,7 @@ type DocumentContext struct {
 
 func (x *DocumentContext) Reset() {
 	*x = DocumentContext{}
-	mi := &file_active_retrieval_proto_msgTypes[8]
+	mi := &file_proto_active_retrieval_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -795,7 +795,7 @@ func (x *DocumentContext) String() string {
 func (*DocumentContext) ProtoMessage() {}
 
 func (x *DocumentContext) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[8]
+	mi := &file_proto_active_retrieval_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -808,7 +808,7 @@ func (x *DocumentContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentContext.ProtoReflect.Descriptor instead.
 func (*DocumentContext) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{8}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DocumentContext) GetEvidenceId() string {
@@ -875,7 +875,7 @@ type SearchTiming struct {
 
 func (x *SearchTiming) Reset() {
 	*x = SearchTiming{}
-	mi := &file_active_retrieval_proto_msgTypes[9]
+	mi := &file_proto_active_retrieval_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -887,7 +887,7 @@ func (x *SearchTiming) String() string {
 func (*SearchTiming) ProtoMessage() {}
 
 func (x *SearchTiming) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[9]
+	mi := &file_proto_active_retrieval_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -900,7 +900,7 @@ func (x *SearchTiming) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchTiming.ProtoReflect.Descriptor instead.
 func (*SearchTiming) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{9}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SearchTiming) GetEmbedMs() float32 {
@@ -982,13 +982,16 @@ type CodebaseSearchRequest struct {
 	// atlas_context.workspace_id and workspace_revision.
 	SourceRefs          []string          `protobuf:"bytes,13,rep,name=source_refs,json=sourceRefs,proto3" json:"source_refs,omitempty"`
 	SourceRevisionByRef map[string]string `protobuf:"bytes,14,rep,name=source_revision_by_ref,json=sourceRevisionByRef,proto3" json:"source_revision_by_ref,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Optional bounded ARPC metadata transport. Canonical admission remains
+	// governed by the existing source and ordinal checks.
+	CandidateArpcCompression string `protobuf:"bytes,15,opt,name=candidate_arpc_compression,json=candidateArpcCompression,proto3" json:"candidate_arpc_compression,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *CodebaseSearchRequest) Reset() {
 	*x = CodebaseSearchRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[10]
+	mi := &file_proto_active_retrieval_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1000,7 +1003,7 @@ func (x *CodebaseSearchRequest) String() string {
 func (*CodebaseSearchRequest) ProtoMessage() {}
 
 func (x *CodebaseSearchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[10]
+	mi := &file_proto_active_retrieval_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1013,7 +1016,7 @@ func (x *CodebaseSearchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodebaseSearchRequest.ProtoReflect.Descriptor instead.
 func (*CodebaseSearchRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{10}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CodebaseSearchRequest) GetQuery() string {
@@ -1114,6 +1117,13 @@ func (x *CodebaseSearchRequest) GetSourceRevisionByRef() map[string]string {
 	return nil
 }
 
+func (x *CodebaseSearchRequest) GetCandidateArpcCompression() string {
+	if x != nil {
+		return x.CandidateArpcCompression
+	}
+	return ""
+}
+
 type CodebaseSearchResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Chunks    []*CodebaseChunk       `protobuf:"bytes,1,rep,name=chunks,proto3" json:"chunks,omitempty"`
@@ -1133,7 +1143,7 @@ type CodebaseSearchResponse struct {
 
 func (x *CodebaseSearchResponse) Reset() {
 	*x = CodebaseSearchResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[11]
+	mi := &file_proto_active_retrieval_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1145,7 +1155,7 @@ func (x *CodebaseSearchResponse) String() string {
 func (*CodebaseSearchResponse) ProtoMessage() {}
 
 func (x *CodebaseSearchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[11]
+	mi := &file_proto_active_retrieval_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1158,7 +1168,7 @@ func (x *CodebaseSearchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodebaseSearchResponse.ProtoReflect.Descriptor instead.
 func (*CodebaseSearchResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{11}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CodebaseSearchResponse) GetChunks() []*CodebaseChunk {
@@ -1217,7 +1227,7 @@ type CodebaseChunkEvent struct {
 
 func (x *CodebaseChunkEvent) Reset() {
 	*x = CodebaseChunkEvent{}
-	mi := &file_active_retrieval_proto_msgTypes[12]
+	mi := &file_proto_active_retrieval_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1229,7 +1239,7 @@ func (x *CodebaseChunkEvent) String() string {
 func (*CodebaseChunkEvent) ProtoMessage() {}
 
 func (x *CodebaseChunkEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[12]
+	mi := &file_proto_active_retrieval_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1242,7 +1252,7 @@ func (x *CodebaseChunkEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodebaseChunkEvent.ProtoReflect.Descriptor instead.
 func (*CodebaseChunkEvent) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{12}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CodebaseChunkEvent) GetEvent() isCodebaseChunkEvent_Event {
@@ -1330,13 +1340,14 @@ type CodebaseChunk struct {
 	// Result of canonical PG lineage verification; empty means not verified.
 	CanonicalLineageStatus string `protobuf:"bytes,22,opt,name=canonical_lineage_status,json=canonicalLineageStatus,proto3" json:"canonical_lineage_status,omitempty"`
 	CanonicalLineageReason string `protobuf:"bytes,23,opt,name=canonical_lineage_reason,json=canonicalLineageReason,proto3" json:"canonical_lineage_reason,omitempty"`
+	CandidateArpc          []byte `protobuf:"bytes,24,opt,name=candidate_arpc,json=candidateArpc,proto3" json:"candidate_arpc,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
 func (x *CodebaseChunk) Reset() {
 	*x = CodebaseChunk{}
-	mi := &file_active_retrieval_proto_msgTypes[13]
+	mi := &file_proto_active_retrieval_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1348,7 +1359,7 @@ func (x *CodebaseChunk) String() string {
 func (*CodebaseChunk) ProtoMessage() {}
 
 func (x *CodebaseChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[13]
+	mi := &file_proto_active_retrieval_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1361,7 +1372,7 @@ func (x *CodebaseChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CodebaseChunk.ProtoReflect.Descriptor instead.
 func (*CodebaseChunk) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{13}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CodebaseChunk) GetChunkId() string {
@@ -1525,6 +1536,13 @@ func (x *CodebaseChunk) GetCanonicalLineageReason() string {
 	return ""
 }
 
+func (x *CodebaseChunk) GetCandidateArpc() []byte {
+	if x != nil {
+		return x.CandidateArpc
+	}
+	return nil
+}
+
 type GraphHopPolicy struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	Mode                   int32                  `protobuf:"varint,1,opt,name=mode,proto3" json:"mode,omitempty"`                                       // 0=off, 1=siblings, 2=siblings+parent/child
@@ -1536,7 +1554,7 @@ type GraphHopPolicy struct {
 
 func (x *GraphHopPolicy) Reset() {
 	*x = GraphHopPolicy{}
-	mi := &file_active_retrieval_proto_msgTypes[14]
+	mi := &file_proto_active_retrieval_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1548,7 +1566,7 @@ func (x *GraphHopPolicy) String() string {
 func (*GraphHopPolicy) ProtoMessage() {}
 
 func (x *GraphHopPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[14]
+	mi := &file_proto_active_retrieval_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1561,7 +1579,7 @@ func (x *GraphHopPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GraphHopPolicy.ProtoReflect.Descriptor instead.
 func (*GraphHopPolicy) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{14}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GraphHopPolicy) GetMode() int32 {
@@ -1597,7 +1615,7 @@ type PrefilterPolicy struct {
 
 func (x *PrefilterPolicy) Reset() {
 	*x = PrefilterPolicy{}
-	mi := &file_active_retrieval_proto_msgTypes[15]
+	mi := &file_proto_active_retrieval_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1609,7 +1627,7 @@ func (x *PrefilterPolicy) String() string {
 func (*PrefilterPolicy) ProtoMessage() {}
 
 func (x *PrefilterPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[15]
+	mi := &file_proto_active_retrieval_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1622,7 +1640,7 @@ func (x *PrefilterPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrefilterPolicy.ProtoReflect.Descriptor instead.
 func (*PrefilterPolicy) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{15}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *PrefilterPolicy) GetEnableQdrant() bool {
@@ -1664,7 +1682,7 @@ type RankPolicy struct {
 
 func (x *RankPolicy) Reset() {
 	*x = RankPolicy{}
-	mi := &file_active_retrieval_proto_msgTypes[16]
+	mi := &file_proto_active_retrieval_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1676,7 +1694,7 @@ func (x *RankPolicy) String() string {
 func (*RankPolicy) ProtoMessage() {}
 
 func (x *RankPolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[16]
+	mi := &file_proto_active_retrieval_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1689,7 +1707,7 @@ func (x *RankPolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RankPolicy.ProtoReflect.Descriptor instead.
 func (*RankPolicy) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{16}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RankPolicy) GetCosineWeight() float32 {
@@ -1725,7 +1743,7 @@ type RetrievalProgress struct {
 
 func (x *RetrievalProgress) Reset() {
 	*x = RetrievalProgress{}
-	mi := &file_active_retrieval_proto_msgTypes[17]
+	mi := &file_proto_active_retrieval_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1737,7 +1755,7 @@ func (x *RetrievalProgress) String() string {
 func (*RetrievalProgress) ProtoMessage() {}
 
 func (x *RetrievalProgress) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[17]
+	mi := &file_proto_active_retrieval_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1750,7 +1768,7 @@ func (x *RetrievalProgress) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrievalProgress.ProtoReflect.Descriptor instead.
 func (*RetrievalProgress) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{17}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RetrievalProgress) GetStage() string {
@@ -1792,7 +1810,7 @@ type RetrievalError struct {
 
 func (x *RetrievalError) Reset() {
 	*x = RetrievalError{}
-	mi := &file_active_retrieval_proto_msgTypes[18]
+	mi := &file_proto_active_retrieval_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1804,7 +1822,7 @@ func (x *RetrievalError) String() string {
 func (*RetrievalError) ProtoMessage() {}
 
 func (x *RetrievalError) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[18]
+	mi := &file_proto_active_retrieval_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1817,7 +1835,7 @@ func (x *RetrievalError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrievalError.ProtoReflect.Descriptor instead.
 func (*RetrievalError) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{18}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RetrievalError) GetCode() string {
@@ -1858,7 +1876,7 @@ type RetrievalSourceMetadata struct {
 
 func (x *RetrievalSourceMetadata) Reset() {
 	*x = RetrievalSourceMetadata{}
-	mi := &file_active_retrieval_proto_msgTypes[19]
+	mi := &file_proto_active_retrieval_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1870,7 +1888,7 @@ func (x *RetrievalSourceMetadata) String() string {
 func (*RetrievalSourceMetadata) ProtoMessage() {}
 
 func (x *RetrievalSourceMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[19]
+	mi := &file_proto_active_retrieval_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1883,7 +1901,7 @@ func (x *RetrievalSourceMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrievalSourceMetadata.ProtoReflect.Descriptor instead.
 func (*RetrievalSourceMetadata) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{19}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RetrievalSourceMetadata) GetSource() string {
@@ -1961,7 +1979,7 @@ type RetrievalScoreMetadata struct {
 
 func (x *RetrievalScoreMetadata) Reset() {
 	*x = RetrievalScoreMetadata{}
-	mi := &file_active_retrieval_proto_msgTypes[20]
+	mi := &file_proto_active_retrieval_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1973,7 +1991,7 @@ func (x *RetrievalScoreMetadata) String() string {
 func (*RetrievalScoreMetadata) ProtoMessage() {}
 
 func (x *RetrievalScoreMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[20]
+	mi := &file_proto_active_retrieval_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1986,7 +2004,7 @@ func (x *RetrievalScoreMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrievalScoreMetadata.ProtoReflect.Descriptor instead.
 func (*RetrievalScoreMetadata) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{20}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RetrievalScoreMetadata) GetScore() float32 {
@@ -2031,7 +2049,7 @@ type RetrievalClusterMetadata struct {
 
 func (x *RetrievalClusterMetadata) Reset() {
 	*x = RetrievalClusterMetadata{}
-	mi := &file_active_retrieval_proto_msgTypes[21]
+	mi := &file_proto_active_retrieval_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2043,7 +2061,7 @@ func (x *RetrievalClusterMetadata) String() string {
 func (*RetrievalClusterMetadata) ProtoMessage() {}
 
 func (x *RetrievalClusterMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[21]
+	mi := &file_proto_active_retrieval_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2056,7 +2074,7 @@ func (x *RetrievalClusterMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetrievalClusterMetadata.ProtoReflect.Descriptor instead.
 func (*RetrievalClusterMetadata) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{21}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RetrievalClusterMetadata) GetClusterId() string {
@@ -2112,7 +2130,7 @@ type TransportTimestamps struct {
 
 func (x *TransportTimestamps) Reset() {
 	*x = TransportTimestamps{}
-	mi := &file_active_retrieval_proto_msgTypes[22]
+	mi := &file_proto_active_retrieval_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2124,7 +2142,7 @@ func (x *TransportTimestamps) String() string {
 func (*TransportTimestamps) ProtoMessage() {}
 
 func (x *TransportTimestamps) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[22]
+	mi := &file_proto_active_retrieval_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2137,7 +2155,7 @@ func (x *TransportTimestamps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransportTimestamps.ProtoReflect.Descriptor instead.
 func (*TransportTimestamps) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{22}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TransportTimestamps) GetCreatedAt() string {
@@ -2180,7 +2198,7 @@ type SearchChunksRequest struct {
 
 func (x *SearchChunksRequest) Reset() {
 	*x = SearchChunksRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[23]
+	mi := &file_proto_active_retrieval_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2192,7 +2210,7 @@ func (x *SearchChunksRequest) String() string {
 func (*SearchChunksRequest) ProtoMessage() {}
 
 func (x *SearchChunksRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[23]
+	mi := &file_proto_active_retrieval_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2205,7 +2223,7 @@ func (x *SearchChunksRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchChunksRequest.ProtoReflect.Descriptor instead.
 func (*SearchChunksRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{23}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SearchChunksRequest) GetQuery() string {
@@ -2307,7 +2325,7 @@ type SearchChunkResult struct {
 
 func (x *SearchChunkResult) Reset() {
 	*x = SearchChunkResult{}
-	mi := &file_active_retrieval_proto_msgTypes[24]
+	mi := &file_proto_active_retrieval_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2319,7 +2337,7 @@ func (x *SearchChunkResult) String() string {
 func (*SearchChunkResult) ProtoMessage() {}
 
 func (x *SearchChunkResult) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[24]
+	mi := &file_proto_active_retrieval_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2332,7 +2350,7 @@ func (x *SearchChunkResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchChunkResult.ProtoReflect.Descriptor instead.
 func (*SearchChunkResult) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{24}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *SearchChunkResult) GetId() string {
@@ -2443,7 +2461,7 @@ type SearchChunksResponse struct {
 
 func (x *SearchChunksResponse) Reset() {
 	*x = SearchChunksResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[25]
+	mi := &file_proto_active_retrieval_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2455,7 +2473,7 @@ func (x *SearchChunksResponse) String() string {
 func (*SearchChunksResponse) ProtoMessage() {}
 
 func (x *SearchChunksResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[25]
+	mi := &file_proto_active_retrieval_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2468,7 +2486,7 @@ func (x *SearchChunksResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchChunksResponse.ProtoReflect.Descriptor instead.
 func (*SearchChunksResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{25}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *SearchChunksResponse) GetResults() []*SearchChunkResult {
@@ -2495,7 +2513,7 @@ type ClusterSummaryRequest struct {
 
 func (x *ClusterSummaryRequest) Reset() {
 	*x = ClusterSummaryRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[26]
+	mi := &file_proto_active_retrieval_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2507,7 +2525,7 @@ func (x *ClusterSummaryRequest) String() string {
 func (*ClusterSummaryRequest) ProtoMessage() {}
 
 func (x *ClusterSummaryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[26]
+	mi := &file_proto_active_retrieval_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2520,7 +2538,7 @@ func (x *ClusterSummaryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterSummaryRequest.ProtoReflect.Descriptor instead.
 func (*ClusterSummaryRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{26}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ClusterSummaryRequest) GetClusterId() int32 {
@@ -2550,7 +2568,7 @@ type ClusterSummaryResponse struct {
 
 func (x *ClusterSummaryResponse) Reset() {
 	*x = ClusterSummaryResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[27]
+	mi := &file_proto_active_retrieval_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2562,7 +2580,7 @@ func (x *ClusterSummaryResponse) String() string {
 func (*ClusterSummaryResponse) ProtoMessage() {}
 
 func (x *ClusterSummaryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[27]
+	mi := &file_proto_active_retrieval_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2575,7 +2593,7 @@ func (x *ClusterSummaryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterSummaryResponse.ProtoReflect.Descriptor instead.
 func (*ClusterSummaryResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{27}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ClusterSummaryResponse) GetClusterId() int32 {
@@ -2624,7 +2642,7 @@ type AstExpansionRequest struct {
 
 func (x *AstExpansionRequest) Reset() {
 	*x = AstExpansionRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[28]
+	mi := &file_proto_active_retrieval_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2636,7 +2654,7 @@ func (x *AstExpansionRequest) String() string {
 func (*AstExpansionRequest) ProtoMessage() {}
 
 func (x *AstExpansionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[28]
+	mi := &file_proto_active_retrieval_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2649,7 +2667,7 @@ func (x *AstExpansionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AstExpansionRequest.ProtoReflect.Descriptor instead.
 func (*AstExpansionRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{28}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AstExpansionRequest) GetSymbol() string {
@@ -2683,7 +2701,7 @@ type AstExpansionResponse struct {
 
 func (x *AstExpansionResponse) Reset() {
 	*x = AstExpansionResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[29]
+	mi := &file_proto_active_retrieval_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2695,7 +2713,7 @@ func (x *AstExpansionResponse) String() string {
 func (*AstExpansionResponse) ProtoMessage() {}
 
 func (x *AstExpansionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[29]
+	mi := &file_proto_active_retrieval_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2708,7 +2726,7 @@ func (x *AstExpansionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AstExpansionResponse.ProtoReflect.Descriptor instead.
 func (*AstExpansionResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{29}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *AstExpansionResponse) GetNeighbors() []*AstNode {
@@ -2737,7 +2755,7 @@ type AstNode struct {
 
 func (x *AstNode) Reset() {
 	*x = AstNode{}
-	mi := &file_active_retrieval_proto_msgTypes[30]
+	mi := &file_proto_active_retrieval_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2749,7 +2767,7 @@ func (x *AstNode) String() string {
 func (*AstNode) ProtoMessage() {}
 
 func (x *AstNode) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[30]
+	mi := &file_proto_active_retrieval_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2762,7 +2780,7 @@ func (x *AstNode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AstNode.ProtoReflect.Descriptor instead.
 func (*AstNode) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{30}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AstNode) GetId() string {
@@ -2804,7 +2822,7 @@ type AstEdge struct {
 
 func (x *AstEdge) Reset() {
 	*x = AstEdge{}
-	mi := &file_active_retrieval_proto_msgTypes[31]
+	mi := &file_proto_active_retrieval_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2816,7 +2834,7 @@ func (x *AstEdge) String() string {
 func (*AstEdge) ProtoMessage() {}
 
 func (x *AstEdge) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[31]
+	mi := &file_proto_active_retrieval_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2829,7 +2847,7 @@ func (x *AstEdge) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AstEdge.ProtoReflect.Descriptor instead.
 func (*AstEdge) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{31}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AstEdge) GetSourceId() string {
@@ -2865,7 +2883,7 @@ type SemanticAstPacketRequest struct {
 
 func (x *SemanticAstPacketRequest) Reset() {
 	*x = SemanticAstPacketRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[32]
+	mi := &file_proto_active_retrieval_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2877,7 +2895,7 @@ func (x *SemanticAstPacketRequest) String() string {
 func (*SemanticAstPacketRequest) ProtoMessage() {}
 
 func (x *SemanticAstPacketRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[32]
+	mi := &file_proto_active_retrieval_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2890,7 +2908,7 @@ func (x *SemanticAstPacketRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SemanticAstPacketRequest.ProtoReflect.Descriptor instead.
 func (*SemanticAstPacketRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{32}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SemanticAstPacketRequest) GetAtlasContext() *shared.AtlasRequestContextV2 {
@@ -2931,7 +2949,7 @@ type SemanticAstPacketResponse struct {
 
 func (x *SemanticAstPacketResponse) Reset() {
 	*x = SemanticAstPacketResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[33]
+	mi := &file_proto_active_retrieval_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2943,7 +2961,7 @@ func (x *SemanticAstPacketResponse) String() string {
 func (*SemanticAstPacketResponse) ProtoMessage() {}
 
 func (x *SemanticAstPacketResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[33]
+	mi := &file_proto_active_retrieval_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2956,7 +2974,7 @@ func (x *SemanticAstPacketResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SemanticAstPacketResponse.ProtoReflect.Descriptor instead.
 func (*SemanticAstPacketResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{33}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *SemanticAstPacketResponse) GetPackets() []*SemanticAstPacket {
@@ -2999,7 +3017,7 @@ type SemanticAstPacket struct {
 
 func (x *SemanticAstPacket) Reset() {
 	*x = SemanticAstPacket{}
-	mi := &file_active_retrieval_proto_msgTypes[34]
+	mi := &file_proto_active_retrieval_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3011,7 +3029,7 @@ func (x *SemanticAstPacket) String() string {
 func (*SemanticAstPacket) ProtoMessage() {}
 
 func (x *SemanticAstPacket) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[34]
+	mi := &file_proto_active_retrieval_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,7 +3042,7 @@ func (x *SemanticAstPacket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SemanticAstPacket.ProtoReflect.Descriptor instead.
 func (*SemanticAstPacket) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{34}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *SemanticAstPacket) GetWorkspaceId() string {
@@ -3165,7 +3183,7 @@ type PacketRegistryRequest struct {
 
 func (x *PacketRegistryRequest) Reset() {
 	*x = PacketRegistryRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[35]
+	mi := &file_proto_active_retrieval_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3177,7 +3195,7 @@ func (x *PacketRegistryRequest) String() string {
 func (*PacketRegistryRequest) ProtoMessage() {}
 
 func (x *PacketRegistryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[35]
+	mi := &file_proto_active_retrieval_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3190,7 +3208,7 @@ func (x *PacketRegistryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PacketRegistryRequest.ProtoReflect.Descriptor instead.
 func (*PacketRegistryRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{35}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *PacketRegistryRequest) GetAtlasContext() *shared.AtlasRequestContextV2 {
@@ -3231,7 +3249,7 @@ type PacketRegistryResponse struct {
 
 func (x *PacketRegistryResponse) Reset() {
 	*x = PacketRegistryResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[36]
+	mi := &file_proto_active_retrieval_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3243,7 +3261,7 @@ func (x *PacketRegistryResponse) String() string {
 func (*PacketRegistryResponse) ProtoMessage() {}
 
 func (x *PacketRegistryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[36]
+	mi := &file_proto_active_retrieval_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3256,7 +3274,7 @@ func (x *PacketRegistryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PacketRegistryResponse.ProtoReflect.Descriptor instead.
 func (*PacketRegistryResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{36}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *PacketRegistryResponse) GetEntries() []*PacketRegistryEntry {
@@ -3291,7 +3309,7 @@ type PacketRegistryEntry struct {
 
 func (x *PacketRegistryEntry) Reset() {
 	*x = PacketRegistryEntry{}
-	mi := &file_active_retrieval_proto_msgTypes[37]
+	mi := &file_proto_active_retrieval_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3303,7 +3321,7 @@ func (x *PacketRegistryEntry) String() string {
 func (*PacketRegistryEntry) ProtoMessage() {}
 
 func (x *PacketRegistryEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[37]
+	mi := &file_proto_active_retrieval_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3316,7 +3334,7 @@ func (x *PacketRegistryEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PacketRegistryEntry.ProtoReflect.Descriptor instead.
 func (*PacketRegistryEntry) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{37}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *PacketRegistryEntry) GetSchema() string {
@@ -3411,7 +3429,7 @@ type PacketRegistryLane struct {
 
 func (x *PacketRegistryLane) Reset() {
 	*x = PacketRegistryLane{}
-	mi := &file_active_retrieval_proto_msgTypes[38]
+	mi := &file_proto_active_retrieval_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3423,7 +3441,7 @@ func (x *PacketRegistryLane) String() string {
 func (*PacketRegistryLane) ProtoMessage() {}
 
 func (x *PacketRegistryLane) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[38]
+	mi := &file_proto_active_retrieval_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3436,7 +3454,7 @@ func (x *PacketRegistryLane) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PacketRegistryLane.ProtoReflect.Descriptor instead.
 func (*PacketRegistryLane) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{38}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *PacketRegistryLane) GetLaneId() string {
@@ -3553,7 +3571,7 @@ type TopologyRequest struct {
 
 func (x *TopologyRequest) Reset() {
 	*x = TopologyRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[39]
+	mi := &file_proto_active_retrieval_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3565,7 +3583,7 @@ func (x *TopologyRequest) String() string {
 func (*TopologyRequest) ProtoMessage() {}
 
 func (x *TopologyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[39]
+	mi := &file_proto_active_retrieval_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3578,7 +3596,7 @@ func (x *TopologyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TopologyRequest.ProtoReflect.Descriptor instead.
 func (*TopologyRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{39}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *TopologyRequest) GetQuery() string {
@@ -3648,7 +3666,7 @@ type TopologyResponse struct {
 
 func (x *TopologyResponse) Reset() {
 	*x = TopologyResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[40]
+	mi := &file_proto_active_retrieval_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3660,7 +3678,7 @@ func (x *TopologyResponse) String() string {
 func (*TopologyResponse) ProtoMessage() {}
 
 func (x *TopologyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[40]
+	mi := &file_proto_active_retrieval_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3673,7 +3691,7 @@ func (x *TopologyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TopologyResponse.ProtoReflect.Descriptor instead.
 func (*TopologyResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{40}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *TopologyResponse) GetNeighbors() []*SearchChunkResult {
@@ -3716,7 +3734,7 @@ type ResearchContextRequest struct {
 
 func (x *ResearchContextRequest) Reset() {
 	*x = ResearchContextRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[41]
+	mi := &file_proto_active_retrieval_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3728,7 +3746,7 @@ func (x *ResearchContextRequest) String() string {
 func (*ResearchContextRequest) ProtoMessage() {}
 
 func (x *ResearchContextRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[41]
+	mi := &file_proto_active_retrieval_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3741,7 +3759,7 @@ func (x *ResearchContextRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResearchContextRequest.ProtoReflect.Descriptor instead.
 func (*ResearchContextRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{41}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ResearchContextRequest) GetQuery() string {
@@ -3842,7 +3860,7 @@ type ResearchContextChunk struct {
 
 func (x *ResearchContextChunk) Reset() {
 	*x = ResearchContextChunk{}
-	mi := &file_active_retrieval_proto_msgTypes[42]
+	mi := &file_proto_active_retrieval_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3854,7 +3872,7 @@ func (x *ResearchContextChunk) String() string {
 func (*ResearchContextChunk) ProtoMessage() {}
 
 func (x *ResearchContextChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[42]
+	mi := &file_proto_active_retrieval_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3867,7 +3885,7 @@ func (x *ResearchContextChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResearchContextChunk.ProtoReflect.Descriptor instead.
 func (*ResearchContextChunk) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{42}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ResearchContextChunk) GetId() string {
@@ -3971,7 +3989,7 @@ type ResearchContextResponse struct {
 
 func (x *ResearchContextResponse) Reset() {
 	*x = ResearchContextResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[43]
+	mi := &file_proto_active_retrieval_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3983,7 +4001,7 @@ func (x *ResearchContextResponse) String() string {
 func (*ResearchContextResponse) ProtoMessage() {}
 
 func (x *ResearchContextResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[43]
+	mi := &file_proto_active_retrieval_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3996,7 +4014,7 @@ func (x *ResearchContextResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResearchContextResponse.ProtoReflect.Descriptor instead.
 func (*ResearchContextResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{43}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ResearchContextResponse) GetResearch() []*ResearchContextChunk {
@@ -4022,7 +4040,7 @@ type HealthRequest struct {
 
 func (x *HealthRequest) Reset() {
 	*x = HealthRequest{}
-	mi := &file_active_retrieval_proto_msgTypes[44]
+	mi := &file_proto_active_retrieval_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4034,7 +4052,7 @@ func (x *HealthRequest) String() string {
 func (*HealthRequest) ProtoMessage() {}
 
 func (x *HealthRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[44]
+	mi := &file_proto_active_retrieval_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4047,7 +4065,7 @@ func (x *HealthRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthRequest.ProtoReflect.Descriptor instead.
 func (*HealthRequest) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{44}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *HealthRequest) GetService() string {
@@ -4071,7 +4089,7 @@ type HealthResponse struct {
 
 func (x *HealthResponse) Reset() {
 	*x = HealthResponse{}
-	mi := &file_active_retrieval_proto_msgTypes[45]
+	mi := &file_proto_active_retrieval_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4083,7 +4101,7 @@ func (x *HealthResponse) String() string {
 func (*HealthResponse) ProtoMessage() {}
 
 func (x *HealthResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_active_retrieval_proto_msgTypes[45]
+	mi := &file_proto_active_retrieval_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4096,7 +4114,7 @@ func (x *HealthResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthResponse.ProtoReflect.Descriptor instead.
 func (*HealthResponse) Descriptor() ([]byte, []int) {
-	return file_active_retrieval_proto_rawDescGZIP(), []int{45}
+	return file_proto_active_retrieval_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *HealthResponse) GetStatus() string {
@@ -4141,11 +4159,11 @@ func (x *HealthResponse) GetTimestamp() int64 {
 	return 0
 }
 
-var File_active_retrieval_proto protoreflect.FileDescriptor
+var File_proto_active_retrieval_proto protoreflect.FileDescriptor
 
-const file_active_retrieval_proto_rawDesc = "" +
+const file_proto_active_retrieval_proto_rawDesc = "" +
 	"\n" +
-	"\x16active/retrieval.proto\x12\x0fyorha.retrieval\x1a\x10shared_ids.proto\"\xe8\x03\n" +
+	"\x1cproto/active/retrieval.proto\x12\x0fyorha.retrieval\x1a\x10shared_ids.proto\"\xe8\x03\n" +
 	"\x15EvidenceSearchRequest\x12&\n" +
 	"\x03ids\x18\n" +
 	" \x01(\v2\x14.yorha.shared.RunIdsR\x03ids\x12\x14\n" +
@@ -4233,7 +4251,7 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x06hop_ms\x18\x04 \x01(\x02R\x05hopMs\x12\x15\n" +
 	"\x06kag_ms\x18\x05 \x01(\x02R\x05kagMs\x12\x15\n" +
 	"\x06dag_ms\x18\x06 \x01(\x02R\x05dagMs\x12\x19\n" +
-	"\btotal_ms\x18\a \x01(\x02R\atotalMs\"\xbe\x05\n" +
+	"\btotal_ms\x18\a \x01(\x02R\atotalMs\"\xfc\x05\n" +
 	"\x15CodebaseSearchRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12%\n" +
@@ -4252,7 +4270,8 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x13projection_revision\x18\f \x01(\tR\x12projectionRevision\x12\x1f\n" +
 	"\vsource_refs\x18\r \x03(\tR\n" +
 	"sourceRefs\x12t\n" +
-	"\x16source_revision_by_ref\x18\x0e \x03(\v2?.yorha.retrieval.CodebaseSearchRequest.SourceRevisionByRefEntryR\x13sourceRevisionByRef\x1aF\n" +
+	"\x16source_revision_by_ref\x18\x0e \x03(\v2?.yorha.retrieval.CodebaseSearchRequest.SourceRevisionByRefEntryR\x13sourceRevisionByRef\x12<\n" +
+	"\x1acandidate_arpc_compression\x18\x0f \x01(\tR\x18candidateArpcCompression\x1aF\n" +
 	"\x18SourceRevisionByRefEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xbd\x02\n" +
@@ -4268,7 +4287,7 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x05chunk\x18\x01 \x01(\v2\x1e.yorha.retrieval.CodebaseChunkH\x00R\x05chunk\x12@\n" +
 	"\bprogress\x18\x02 \x01(\v2\".yorha.retrieval.RetrievalProgressH\x00R\bprogress\x127\n" +
 	"\x05error\x18\x03 \x01(\v2\x1f.yorha.retrieval.RetrievalErrorH\x00R\x05errorB\a\n" +
-	"\x05event\"\xe5\x06\n" +
+	"\x05event\"\x8c\a\n" +
 	"\rCodebaseChunk\x12\x19\n" +
 	"\bchunk_id\x18\x01 \x01(\tR\achunkId\x12\x1b\n" +
 	"\tfile_path\x18\x02 \x01(\tR\bfilePath\x12\x12\n" +
@@ -4297,7 +4316,8 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\fcandidate_id\x18\x14 \x01(\tR\vcandidateId\x12+\n" +
 	"\x11candidate_ordinal\x18\x15 \x01(\x03R\x10candidateOrdinal\x128\n" +
 	"\x18canonical_lineage_status\x18\x16 \x01(\tR\x16canonicalLineageStatus\x128\n" +
-	"\x18canonical_lineage_reason\x18\x17 \x01(\tR\x16canonicalLineageReason\"\x85\x01\n" +
+	"\x18canonical_lineage_reason\x18\x17 \x01(\tR\x16canonicalLineageReason\x12%\n" +
+	"\x0ecandidate_arpc\x18\x18 \x01(\fR\rcandidateArpc\"\x85\x01\n" +
 	"\x0eGraphHopPolicy\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\x05R\x04mode\x12$\n" +
 	"\x0emax_hop_chunks\x18\x02 \x01(\x05R\fmaxHopChunks\x129\n" +
@@ -4577,19 +4597,19 @@ const file_active_retrieval_proto_rawDesc = "" +
 	"\x06Health\x12\x1e.yorha.retrieval.HealthRequest\x1a\x1f.yorha.retrieval.HealthResponseB*Z(github.com/deeds-web-app/proto/retrievalb\x06proto3"
 
 var (
-	file_active_retrieval_proto_rawDescOnce sync.Once
-	file_active_retrieval_proto_rawDescData []byte
+	file_proto_active_retrieval_proto_rawDescOnce sync.Once
+	file_proto_active_retrieval_proto_rawDescData []byte
 )
 
-func file_active_retrieval_proto_rawDescGZIP() []byte {
-	file_active_retrieval_proto_rawDescOnce.Do(func() {
-		file_active_retrieval_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_active_retrieval_proto_rawDesc), len(file_active_retrieval_proto_rawDesc)))
+func file_proto_active_retrieval_proto_rawDescGZIP() []byte {
+	file_proto_active_retrieval_proto_rawDescOnce.Do(func() {
+		file_proto_active_retrieval_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_proto_active_retrieval_proto_rawDesc), len(file_proto_active_retrieval_proto_rawDesc)))
 	})
-	return file_active_retrieval_proto_rawDescData
+	return file_proto_active_retrieval_proto_rawDescData
 }
 
-var file_active_retrieval_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
-var file_active_retrieval_proto_goTypes = []any{
+var file_proto_active_retrieval_proto_msgTypes = make([]protoimpl.MessageInfo, 49)
+var file_proto_active_retrieval_proto_goTypes = []any{
 	(*EvidenceSearchRequest)(nil),        // 0: yorha.retrieval.EvidenceSearchRequest
 	(*EvidenceSearchResponse)(nil),       // 1: yorha.retrieval.EvidenceSearchResponse
 	(*EvidenceBundleEvent)(nil),          // 2: yorha.retrieval.EvidenceBundleEvent
@@ -4643,7 +4663,7 @@ var file_active_retrieval_proto_goTypes = []any{
 	(*shared.AtlasRequestContextV2)(nil), // 50: yorha.shared.AtlasRequestContextV2
 	(*shared.AtlasToolReceiptV2)(nil),    // 51: yorha.shared.AtlasToolReceiptV2
 }
-var file_active_retrieval_proto_depIdxs = []int32{
+var file_proto_active_retrieval_proto_depIdxs = []int32{
 	49, // 0: yorha.retrieval.EvidenceSearchRequest.ids:type_name -> yorha.shared.RunIds
 	14, // 1: yorha.retrieval.EvidenceSearchRequest.hop:type_name -> yorha.retrieval.GraphHopPolicy
 	15, // 2: yorha.retrieval.EvidenceSearchRequest.prefilter:type_name -> yorha.retrieval.PrefilterPolicy
@@ -4723,17 +4743,17 @@ var file_active_retrieval_proto_depIdxs = []int32{
 	0,  // [0:48] is the sub-list for field type_name
 }
 
-func init() { file_active_retrieval_proto_init() }
-func file_active_retrieval_proto_init() {
-	if File_active_retrieval_proto != nil {
+func init() { file_proto_active_retrieval_proto_init() }
+func file_proto_active_retrieval_proto_init() {
+	if File_proto_active_retrieval_proto != nil {
 		return
 	}
-	file_active_retrieval_proto_msgTypes[2].OneofWrappers = []any{
+	file_proto_active_retrieval_proto_msgTypes[2].OneofWrappers = []any{
 		(*EvidenceBundleEvent_Bundle)(nil),
 		(*EvidenceBundleEvent_Progress)(nil),
 		(*EvidenceBundleEvent_Error)(nil),
 	}
-	file_active_retrieval_proto_msgTypes[12].OneofWrappers = []any{
+	file_proto_active_retrieval_proto_msgTypes[12].OneofWrappers = []any{
 		(*CodebaseChunkEvent_Chunk)(nil),
 		(*CodebaseChunkEvent_Progress)(nil),
 		(*CodebaseChunkEvent_Error)(nil),
@@ -4742,17 +4762,17 @@ func file_active_retrieval_proto_init() {
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_active_retrieval_proto_rawDesc), len(file_active_retrieval_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_active_retrieval_proto_rawDesc), len(file_proto_active_retrieval_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   49,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_active_retrieval_proto_goTypes,
-		DependencyIndexes: file_active_retrieval_proto_depIdxs,
-		MessageInfos:      file_active_retrieval_proto_msgTypes,
+		GoTypes:           file_proto_active_retrieval_proto_goTypes,
+		DependencyIndexes: file_proto_active_retrieval_proto_depIdxs,
+		MessageInfos:      file_proto_active_retrieval_proto_msgTypes,
 	}.Build()
-	File_active_retrieval_proto = out.File
-	file_active_retrieval_proto_goTypes = nil
-	file_active_retrieval_proto_depIdxs = nil
+	File_proto_active_retrieval_proto = out.File
+	file_proto_active_retrieval_proto_goTypes = nil
+	file_proto_active_retrieval_proto_depIdxs = nil
 }

@@ -260,7 +260,11 @@ def personalized_pagerank_topk_v1(
     ]
 
 
-def infer_cognitive_hmm_routing_v1(observations: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def infer_cognitive_hmm_routing_v1(
+    observations: Sequence[Mapping[str, Any]], *,
+    start_probs: Sequence[float] | None = None,
+    transition_matrix: Sequence[Sequence[float]] | None = None,
+) -> dict[str, Any]:
     """8-state log-Viterbi HMM estimating retrieval state while keeping FSM as execution authority."""
     if not observations:
         raise ValueError("HMM_OBSERVATIONS_REQUIRED")
@@ -293,14 +297,30 @@ def infer_cognitive_hmm_routing_v1(observations: Sequence[Mapping[str, Any]]) ->
             sc[idx_of["RESOLVED"]] = 0.2
         return sc
 
-    # Gentle stay-vs-transition log priors
-    trans = np.full((n_states, n_states), -2.2, dtype=np.float64)
-    np.fill_diagonal(trans, -0.4)
-    dp = _emit_scores(observations[0])
+    if (start_probs is None) != (transition_matrix is None):
+        raise ValueError("HMM_MODEL_PROBABILITIES_REQUIRED")
+    if start_probs is None:
+        # Preserve the historical heuristic when no fitted model is supplied.
+        trans = np.full((n_states, n_states), -2.2, dtype=np.float64)
+        np.fill_diagonal(trans, -0.4)
+        emission = _emit_scores
+        dp = emission(observations[0])
+    else:
+        start = np.asarray(start_probs, dtype=np.float64)
+        probabilities = np.asarray(transition_matrix, dtype=np.float64)
+        if (start.shape != (n_states,) or probabilities.shape != (n_states, n_states)
+                or not np.isfinite(start).all() or not np.isfinite(probabilities).all()
+                or np.any(start < 0) or np.any(probabilities < 0)
+                or not np.isclose(start.sum(), 1) or not np.allclose(probabilities.sum(axis=1), 1)):
+            raise ValueError("INVALID_HMM_PROBABILITIES")
+        with np.errstate(divide="ignore"):
+            trans = np.log(probabilities)
+            dp = np.log(start) + np.log(_hmm_emission_probs_v1(observations[0]))
+        emission = lambda obs: np.log(_hmm_emission_probs_v1(obs))
     back: list[np.ndarray] = []
 
     for obs in observations[1:]:
-        emit = _emit_scores(obs)
+        emit = emission(obs)
         nxt = np.empty(n_states, dtype=np.float64)
         bp = np.zeros(n_states, dtype=np.int64)
         for j in range(n_states):
@@ -354,27 +374,37 @@ def _hmm_emission_probs_v1(obs: Mapping[str, Any]) -> np.ndarray:
     n_states = len(HMM_STATES_V1)
     idx_of = {s: i for i, s in enumerate(HMM_STATES_V1)}
     logits = np.full(n_states, -3.5, dtype=np.float64)
-    grant_ok = bool(obs.get("grant_authorized", True))
-    rev_ok = bool(obs.get("revision_valid", True))
+    # Explicit unknown observations carry no evidence of a failed check.
+    # The opt-in policy separates cognitive evidence from execution grants.
+    separate_policy = obs.get("separate_execution_policy") is True
+    grant_value = obs.get("grant_authorized", None if separate_policy else True)
+    revision_value = obs.get("revision_valid", None if separate_policy else True)
+    grant_ok = grant_value is True if separate_policy else bool(grant_value)
+    rev_ok = revision_value is True if separate_policy else bool(revision_value)
     sym_hit = bool(obs.get("exact_symbol_hit", False))
     dom_prob = float(obs.get("top_domain_prob", 0.5))
     cand_cnt = int(obs.get("candidate_count", 0))
     ev_ok = bool(obs.get("evidence_sufficient", False))
 
-    if not grant_ok:
+    if not grant_ok and not separate_policy:
         logits[idx_of["BLOCKED"]] = 0.2
-    if not rev_ok:
+    if separate_policy and grant_value is False:
+        logits[idx_of["BLOCKED"]] = 0.2
+    revision_failed = revision_value is False if separate_policy else not rev_ok
+    if revision_failed:
         logits[idx_of["STALE_SOURCE"]] = 0.2
     if cand_cnt == 0:
         logits[idx_of["MISSING_IMPLEMENTATION"]] = -0.3
         logits[idx_of["INSUFFICIENT_EVIDENCE"]] = -0.1
-    if sym_hit and rev_ok and grant_ok:
+    cognitive_current = revision_value is not False if separate_policy else rev_ok and grant_ok
+    if sym_hit and cognitive_current:
         logits[idx_of["KNOWN_SYMBOL"]] = -0.1
-    if dom_prob >= 0.70 and grant_ok and rev_ok:
+    if dom_prob >= 0.70 and cognitive_current:
         logits[idx_of["KNOWN_DOMAIN"]] = -0.2
     elif dom_prob < 0.45 and cand_cnt > 0:
         logits[idx_of["AMBIGUOUS_DOMAIN"]] = -0.1
-    if ev_ok and grant_ok and rev_ok and (sym_hit or dom_prob >= 0.65):
+    resolution_supported = (grant_ok and rev_ok) if not separate_policy else revision_value is True
+    if ev_ok and resolution_supported and (sym_hit or dom_prob >= 0.65):
         logits[idx_of["RESOLVED"]] = 0.3
 
     shifted = logits - np.max(logits)
@@ -420,6 +450,137 @@ def fit_cognitive_hmm_from_traces_v1(
     }
 
 
+def forward_backward_cognitive_hmm_v1(
+    observations: Sequence[Mapping[str, Any]],
+    *,
+    start_probs: Sequence[float],
+    transition_matrix: Sequence[Sequence[float]],
+) -> dict[str, Any]:
+    """Offline smoothed state probabilities using the existing emission policy.
+
+    Uses future observations and is unsuitable for online authorization.
+    """
+    n = len(HMM_STATES_V1)
+    start = np.asarray(start_probs, dtype=np.float64)
+    trans = np.asarray(transition_matrix, dtype=np.float64)
+    if not observations:
+        raise ValueError("HMM_OBSERVATIONS_REQUIRED")
+    if (start.shape != (n,) or trans.shape != (n, n)
+            or not np.isfinite(start).all() or not np.isfinite(trans).all()
+            or np.any(start < 0) or np.any(trans < 0)
+            or not np.isclose(start.sum(), 1) or not np.allclose(trans.sum(axis=1), 1)):
+        raise ValueError("INVALID_HMM_PROBABILITIES")
+    emissions = np.stack([_hmm_emission_probs_v1(o) for o in observations])
+    if not np.isfinite(emissions).all():
+        raise ValueError("INVALID_HMM_EMISSIONS")
+    alpha = np.empty_like(emissions)
+    scales = np.empty(len(observations), dtype=np.float64)
+    for t in range(len(observations)):
+        raw = (start if t == 0 else alpha[t - 1] @ trans) * emissions[t]
+        scales[t] = raw.sum()
+        if scales[t] <= 0:
+            raise ValueError("HMM_IMPOSSIBLE_OBSERVATIONS")
+        alpha[t] = raw / scales[t]
+    beta = np.ones_like(emissions)
+    for t in range(len(observations) - 2, -1, -1):
+        beta[t] = trans @ (emissions[t + 1] * beta[t + 1]) / scales[t + 1]
+    posterior = alpha * beta
+    posterior /= posterior.sum(axis=1, keepdims=True)
+    return {"schema": "atlas.cognitive-hmm-smoothing.v1", "states": list(HMM_STATES_V1),
+            "posterior": posterior.tolist(), "logLikelihood": float(np.log(scales).sum()),
+            "offlineOnly": True, "authorizationDecision": "DELEGATED_TO_FSM"}
+
+
+def fit_cognitive_hmm_baum_welch_v1(
+    sequences: Sequence[Sequence[Mapping[str, Any]]], *,
+    start_probs: Sequence[float], transition_matrix: Sequence[Sequence[float]],
+    max_iterations: int = 50, tolerance: float = 1e-6,
+) -> dict[str, Any]:
+    """Offline EM for start/transition probabilities with fixed emission policy."""
+    if not sequences or any(not seq for seq in sequences) or max_iterations < 1 or tolerance < 0:
+        raise ValueError("INVALID_HMM_EM_INPUT")
+    n = len(HMM_STATES_V1)
+    start = np.asarray(start_probs, dtype=np.float64)
+    trans = np.asarray(transition_matrix, dtype=np.float64)
+    # Share the probability validation with the smoothing owner.
+    forward_backward_cognitive_hmm_v1(sequences[0], start_probs=start, transition_matrix=trans)
+    emissions = [np.stack([_hmm_emission_probs_v1(o) for o in seq]) for seq in sequences]
+    history = []
+    for _ in range(max_iterations):
+        starts = np.zeros(n)
+        counts = np.zeros((n, n))
+        likelihood = 0.0
+        for e in emissions:
+            alpha = np.empty_like(e)
+            scale = np.empty(len(e))
+            for t in range(len(e)):
+                raw = (start if t == 0 else alpha[t - 1] @ trans) * e[t]
+                scale[t] = raw.sum()
+                if scale[t] <= 0 or not np.isfinite(scale[t]):
+                    raise ValueError("HMM_IMPOSSIBLE_OBSERVATIONS")
+                alpha[t] = raw / scale[t]
+            likelihood += float(np.log(scale).sum())
+            beta = np.ones(n)
+            for t in range(len(e) - 2, -1, -1):
+                joint = alpha[t, :, None] * trans * (e[t + 1] * beta)[None, :]
+                counts += joint / joint.sum()
+                beta = trans @ (e[t + 1] * beta) / scale[t + 1]
+            first = alpha[0] * beta
+            starts += first / first.sum()
+        history.append(likelihood)
+        if len(history) > 1 and abs(history[-1] - history[-2]) <= tolerance:
+            break
+        start = starts / starts.sum()
+        row_sums = counts.sum(axis=1, keepdims=True)
+        trans = np.divide(counts, row_sums, out=trans.copy(), where=row_sums > 0)
+    # Evaluate returned parameters, including the last M step at the iteration limit.
+    final_ll = sum(forward_backward_cognitive_hmm_v1(seq, start_probs=start,
+                   transition_matrix=trans)["logLikelihood"] for seq in sequences)
+    if final_ll != history[-1]:
+        history.append(final_ll)
+    return {"schema": "atlas.cognitive-hmm-em.v1", "startProbs": start.tolist(),
+            "transitionMatrix": trans.tolist(), "logLikelihoodHistory": history,
+            "emissionPolicy": "FIXED_EXISTING_POLICY", "offlineOnly": True,
+            "authorizationDecision": "DELEGATED_TO_FSM"}
+
+
+def evaluate_cognitive_hmm_calibration_v1(
+    sequences: Sequence[Sequence[Mapping[str, Any]]], *, start_probs: Sequence[float],
+    transition_matrix: Sequence[Sequence[float]], bins: int = 10,
+) -> dict[str, Any]:
+    """Offline online-filter evaluation against supplied reviewed state labels.
+
+    Each step contains an observation and a state label. Review authority is
+    established by the caller; this evaluator cannot authorize execution.
+    """
+    from atlas_domain_classifier_eval_v1 import expected_calibration_error
+
+    if not sequences or not 1 <= bins <= 100 or any(not seq for seq in sequences):
+        raise ValueError('HMM_EVALUATION_SCOPE_INVALID')
+    confidences, correct, brier = [], [], []
+    state_index = {state: i for i, state in enumerate(HMM_STATES_V1)}
+    for sequence in sequences:
+        prior = start_probs
+        for step in sequence:
+            if step.get('state') not in state_index or not isinstance(step.get('observation'), Mapping):
+                raise ValueError('HMM_EVALUATION_LABEL_INVALID')
+            result = update_cognitive_hmm_belief_posterior_v1(
+                prior, step['observation'], transition_matrix=transition_matrix)
+            posterior = result['posteriorByState']
+            probabilities = np.array([posterior[s] for s in HMM_STATES_V1])
+            target = np.zeros(len(HMM_STATES_V1))
+            target[state_index[step['state']]] = 1
+            brier.append(float(np.square(probabilities - target).sum()))
+            confidences.append(float(probabilities.max()))
+            correct.append(result['topState'] == step['state'])
+            prior = probabilities
+    return {'schema': 'atlas.cognitive-hmm-calibration.v1', 'sequenceCount': len(sequences),
+            'observationCount': len(correct), 'multiclassBrier': float(np.mean(brier)),
+            'topLabelEce': expected_calibration_error(confidences, correct, bins=bins),
+            'accuracy': sum(correct) / len(correct), 'bins': bins,
+            'offlineOnly': True, 'canonicalAuthority': False, 'authorizationDecision': 'DELEGATED_TO_FSM'}
+
+
 def update_cognitive_hmm_belief_posterior_v1(
     prior_probs: Sequence[float] | None,
     observation: Mapping[str, Any],
@@ -432,7 +593,8 @@ def update_cognitive_hmm_belief_posterior_v1(
         prior = np.full(n_states, 1.0 / n_states, dtype=np.float64)
     else:
         prior = np.asarray(prior_probs, dtype=np.float64)
-        if prior.shape != (n_states,) or np.any(prior < 0.0) or prior.sum() <= 0.0:
+        if (prior.shape != (n_states,) or not np.isfinite(prior).all()
+                or np.any(prior < 0.0) or not np.isfinite(prior.sum()) or prior.sum() <= 0.0):
             raise ValueError("INVALID_HMM_PRIOR_PROBS")
         prior = prior / prior.sum()
 
@@ -442,12 +604,16 @@ def update_cognitive_hmm_belief_posterior_v1(
         trans = trans / trans.sum(axis=1, keepdims=True)
     else:
         trans = np.asarray(transition_matrix, dtype=np.float64)
-        if trans.shape != (n_states, n_states) or np.any(trans < 0.0):
+        if (trans.shape != (n_states, n_states) or not np.isfinite(trans).all()
+                or np.any(trans < 0.0) or not np.isfinite(trans.sum(axis=1)).all()
+                or np.any(trans.sum(axis=1) <= 0.0)):
             raise ValueError("INVALID_HMM_TRANSITION_MATRIX")
         trans = trans / trans.sum(axis=1, keepdims=True)
 
     predicted = prior @ trans
     emit = _hmm_emission_probs_v1(observation)
+    if not np.isfinite(emit).all() or np.any(emit < 0.0):
+        raise ValueError("INVALID_HMM_EMISSIONS")
     unnorm = predicted * emit
     if unnorm.sum() <= 0.0:
         posterior = np.full(n_states, 1.0 / n_states, dtype=np.float64)

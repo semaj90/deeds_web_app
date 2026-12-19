@@ -27,9 +27,10 @@ vi.mock('@grpc/grpc-js', () => ({
 
 vi.mock('@grpc/proto-loader', () => ({ load: async () => ({}) }));
 vi.mock('$lib/server/env.server.js', () => ({ ENV: { RETRIEVAL_GRPC_URL: '127.0.0.1:50053' } }));
+vi.mock('$lib/server/db/client.js', () => ({ pool: {} }));
 
 import { createAtlasRuntimeContext } from './atlas-runtime-context.js';
-import { closeRetrievalGrpcClient, retrieveFromGo } from './go-retrieval-grpc-client.js';
+import { closeRetrievalGrpcClient, retrieveFromGo, goCodebaseCandidateSnapshotChecksumV1 } from './go-retrieval-grpc-client.js';
 
 describe('Go Retrieval gRPC identity contract', () => {
 	beforeEach(() => {
@@ -93,6 +94,29 @@ describe('Go Retrieval gRPC identity contract', () => {
 				score: 0.99,
 			}],
 		};
+		captured.response.receipt.schema = 'atlas.tool-receipt.v2';
+		captured.response.receipt.toolName = 'atlas.retrieve';
+		captured.response.receipt.toolCallId = 'tool-call-1';
+		captured.response.receipt.writesPerformed = false;
+		captured.response.receipt.canonicalAuthority = false;
+		captured.response.receipt.evidenceCount = captured.response.chunks.length;
+		for (const chunk of captured.response.chunks) {
+			Object.assign(chunk, { representationId: '', representationRevision: '', candidateOrdinal: 0, canonicalLineageStatus: 'QUALIFIED' });
+		}
+		captured.response.receipt.outputChecksum = goCodebaseCandidateSnapshotChecksumV1(
+			captured.response.chunks.map((c: Record<string, unknown>) => ({
+				...c, representationId: '', representationRevision: '',
+				candidateOrdinal: 0, canonicalLineageStatus: 'QUALIFIED',
+			})),
+		);
+		const { createHash } = await import('node:crypto');
+		const r = captured.response.receipt;
+		r.receiptChecksum = 'sha256:' + createHash('sha256').update([
+			r.schema, r.receiptId, r.toolCallId, r.toolName, r.runId, r.workspaceId,
+			r.workspaceRevision, r.packetKey, r.packetRevision, r.sourceRevision,
+			String(r.succeeded), String(r.evidenceCount), r.validationStatus,
+			r.outputChecksum, '',
+		].join(String.fromCharCode(0))).digest('hex');
 
 		const result = await retrieveFromGo(runtime, 'identity contract');
 

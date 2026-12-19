@@ -22,6 +22,8 @@ import { QDRANT_DENSE_VECTOR_NAME } from '$lib/server/vector/retrieval-semantics
 import { RETRIEVAL_LIMITS, identifierVariants, tokenizeKeywordSurface } from './search-contract.js';
 import { resolveCanonicalIdentity } from './identity-resolution.js';
 import { resolveProjectionsBatch } from '$lib/server/atlas/retrieval/projection-registry-v1.js';
+import { qualifiedFtsRequestV1, qualifyGoFtsResponseV1, type QualifiedFtsScopeV1 } from './go-qualified-fts-v1.js';
+import { ENV } from '$lib/server/env.server.js';
 
 const BM25_LIMIT = RETRIEVAL_LIMITS.postgresFtsTopK;
 const QDRANT_LIMIT = RETRIEVAL_LIMITS.denseTopK;
@@ -440,6 +442,8 @@ export async function retrieveAllCandidatesWithReceipts(
     signal?: AbortSignal;
     goRetrievalContext?: import('../atlas/retrieval/go-retrieval-retriever.js').GoRetrievalRequestContext;
     goProjectionUnavailableReason?: string;
+    qualifiedLexicalScope?: QualifiedFtsScopeV1;
+    requireQualifiedLexical?: boolean;
   },
 ): Promise<RetrieveAllCandidatesResult> {
   const includeVectorLanes = options?.includeVectorLanes ?? true;
@@ -473,7 +477,11 @@ export async function retrieveAllCandidatesWithReceipts(
   const requestStartedAt = Date.now();
   try {
     const laneOutcomes = await Promise.all([
-      runLane('bm25', 'lexical', (signal) => retrievePostgresBm25(lexicalQuery, signal)),
+      runLane('bm25', 'lexical', (signal) => options?.qualifiedLexicalScope
+        ? retrieveQualifiedGoFtsV1(lexicalQuery, _limit, options.qualifiedLexicalScope, signal)
+        : retrievePostgresBm25(lexicalQuery, signal),
+      options?.requireQualifiedLexical && !options.qualifiedLexicalScope
+        ? { unavailableReason: 'QUALIFIED_LEXICAL_SCOPE_REQUIRED' } : undefined),
       runLane(
         'qdrant',
         'dense',
@@ -537,7 +545,7 @@ export async function retrieveAllCandidatesWithReceipts(
   const combined = laneOutcomes.flatMap((o) => o.candidates);
     const laneReceipts = laneOutcomes.map((o) => {
       const receipt = o.receipt.lane === 'bm25'
-        ? { ...o.receipt, executor: 'postgres-pg_search-bm25' as const }
+        ? { ...o.receipt, executor: options?.qualifiedLexicalScope && options.qualifiedLexicalScope.scorer !== 'PARADEDB_BM25' ? 'postgres-tsvector-fts' as const : 'postgres-pg_search-bm25' as const }
         : o.receipt;
       if (receipt.lane === 'go-retrieval') {
         const executionStatus = goRetrievalExecutionStatus ??
@@ -575,6 +583,39 @@ export async function retrieveAllCandidatesWithReceipts(
  * It shares the single `lexical` fusion lane with FTS compatibility callers; the score-source
  * tag and receipt preserve which algorithm actually ran.
  */
+export async function retrieveQualifiedGoFtsV1(query: string, limit: number, scope: QualifiedFtsScopeV1, signal?: AbortSignal): Promise<Candidate[]> {
+  signal?.throwIfAborted();
+  const token = ENV.SERVICE_AUTH_TOKEN?.trim();
+  const url = ENV.GO_RETRIEVAL_HTTP_URL;
+  if (!token || !url) throw new Error('QUALIFIED_FTS_SERVICE_AUTH_UNAVAILABLE');
+  const response = await fetch(`${url.replace(/\/$/, '')}/search/bm25`, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(qualifiedFtsRequestV1(query, Math.min(limit, 100), scope)), signal,
+  });
+  if (!response.ok) throw new Error(`QUALIFIED_FTS_HTTP_${response.status}`);
+  return mapQualifiedGoFtsResponseV1(await response.json(), scope);
+}
+
+export function mapQualifiedGoFtsResponseV1(data: Record<string, unknown>, scope: QualifiedFtsScopeV1): Candidate[] {
+  const rows = qualifyGoFtsResponseV1(data, scope);
+  return rows.map(row => ({
+    id: String(row.id), packetKey: String(row.packet_key), sourceRef: String(row.source_ref),
+    content_hash: String(row.content_hash), summary: typeof row.summary === 'string' ? row.summary : '',
+    content: '', score: Number(row.score), scoreSource: scope.scorer === 'PARADEDB_BM25' ? 'postgres_bm25' as const : 'postgres_fts' as const,
+    workspaceRevision: scope.workspaceRevision, sourceRevision: String(row.source_revision),
+    canonicalChunkId: String(row.canonical_chunk_id),
+    physicalChunkRowId: String(row.id),
+    contentHashRecipe: String(row.content_hash_recipe),
+    lineageBindingChecksum: String(row.lineage_binding_checksum),
+    lineageProducerRevision: String(row.lineage_producer_revision),
+    retrievalExecutor: scope.scorer === 'PARADEDB_BM25' ? 'go-postgres-pg_search-bm25' : 'go-postgres-tsvector-fts',
+    ...deriveIdentity({ packetKey: row.packet_key, sourceRef: row.source_ref, contentHash: row.content_hash, fallbackId: String(row.id) }),
+    // A packet identity is not a resolved symbol version. Fusion must retain
+    // the chunk-qualified identity when a packet contains multiple chunks.
+    symbolVersionId: undefined,
+  }));
+}
+
 export async function retrievePostgresBm25(query: string, signal?: AbortSignal): Promise<Candidate[]> {
   const text = query.trim();
   if (!text) return [];

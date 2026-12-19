@@ -73,11 +73,12 @@ func TestCodebaseIdentityStatusFailsClosedForUnqualifiedProjection(t *testing.T)
 		RepresentationID:       "semantic_768",
 		RepresentationRevision: "",
 	}})
-	if status != "REVIEW_REQUIRED" || code != "ATLAS_RETRIEVAL_IDENTITY_INCOMPLETE" {
+	if status != "REVIEW_REQUIRED" || code != "ATLAS_RETRIEVAL_LINEAGE_UNVERIFIED" {
 		t.Fatalf("status=%q code=%q, want review-required identity failure", status, code)
 	}
 
 	status, code = codebaseIdentityStatus([]qdrantChunk{{
+		CanonicalLineageStatus: "QUALIFIED",
 		CandidateID:            "chunk-42",
 		SourceRevision:         "sha256:source",
 		WorkspaceRevision:      "sha256:workspace",

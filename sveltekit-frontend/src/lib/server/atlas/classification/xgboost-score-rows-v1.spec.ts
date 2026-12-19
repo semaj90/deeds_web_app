@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { XGBOOST_SIDECAR_FEATURES } from './xgboost-sidecar-feature-admission-v1.js';
 import { buildXgboostSidecarFeatureProjectionV1 } from './xgboost-sidecar-feature-projection-v1.js';
 import { buildXgboostScoreRowsFromSnapshotV1, buildXgboostScoreRowsV1 } from './xgboost-score-rows-v1.js';
-import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { candidateFeatureSnapshotV1Schema, candidateFeatureSnapshotChecksum } from '../features/candidate-feature-snapshot-v1.js';
 
 const manifest = buildXgboostSidecarFeatureProjectionV1({
   projectionRevision: 'proj.test.v1',
@@ -71,7 +71,7 @@ describe('buildXgboostScoreRowsV1', () => {
   it('bridges CandidateFeatureSnapshotV1 to scoreRows by ordinal and blocks on null snapshot features', () => {
     const snapshotManifest = buildXgboostSidecarFeatureProjectionV1({
       projectionRevision: 'proj.snap.v1',
-      sourceFeatureRevision: 'feat.snap.v1',
+      sourceFeatureRevision: 'feat:1',
       mappings: XGBOOST_SIDECAR_FEATURES.map((name) => ({
         targetName: name,
         sourceName: name === 'cosine_score' ? 'semanticRelevance' : name === 'bm25_rank_norm' ? 'lexicalRelevance' : `src_${name}`,
@@ -126,7 +126,11 @@ describe('buildXgboostScoreRowsV1', () => {
         canonicalOwnerChanged: false as const,
         producerRevision: 'prod:1',
       };
-      return { ...body, snapshotChecksum: canonicalSha256V1(body) };
+      const parsed = candidateFeatureSnapshotV1Schema.parse({ ...body, snapshotChecksum: 'a'.repeat(64) });
+      return { ...parsed, snapshotChecksum: candidateFeatureSnapshotChecksum({
+        candidateSnapshotRevision: parsed.candidateSnapshotRevision, ordinalMapChecksum: parsed.ordinalMapChecksum,
+        workspaceRevision: parsed.workspaceRevision, featureRevision: parsed.featureRevision, rows: parsed.rows,
+      }) };
     };
 
     const ok = buildXgboostScoreRowsFromSnapshotV1({

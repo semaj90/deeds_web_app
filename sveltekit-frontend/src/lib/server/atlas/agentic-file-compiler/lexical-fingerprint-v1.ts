@@ -83,3 +83,13 @@ export function buildLexicalFingerprintV1(input: {
   };
   return LexicalFingerprintV1Schema.parse({ ...body, checksum: sha256(stableJson(body)) });
 }
+
+/** Verify the frozen candidate observation before using its evidence reference. */
+export function verifyLexicalFingerprintV1(input: unknown): LexicalFingerprintV1 {
+  const fingerprint = LexicalFingerprintV1Schema.parse(input);
+  const { checksum, ...body } = fingerprint;
+  if ((!body.statisticsAvailable && body.topLexemes.length > 0) || sha256(stableJson(body)) !== checksum) {
+    throw new Error('LEXICAL_FINGERPRINT_CHECKSUM_INVALID');
+  }
+  return fingerprint;
+}

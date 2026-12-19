@@ -36,7 +36,7 @@ export interface TraceToolProfile {
   avgLatencyMs:       number;
   /** Average observed gain score — 0 means no history */
   avgGainScore:       number;
-  /** Receipt-backed execution success rate. Null/absent means unknown. */
+  /** Observed execution success rate. Null/absent means unknown. */
   priorSuccessRate?:  number | null;
   /** Invocation risk level */
   risk:               ToolRisk;
@@ -75,6 +75,7 @@ const RISK_PENALTY: Record<ToolRisk, number> = {
 
 /** Built-in tool profiles — extend at runtime via registerTool(). */
 const TOOL_REGISTRY = new Map<string, TraceToolProfile>();
+const OBSERVED_COUNTS = new Map<string, { success: number; failure: number }>();
 
 export function registerTool(profile: TraceToolProfile): void {
   TOOL_REGISTRY.set(profile.name, profile);
@@ -113,6 +114,7 @@ export function scoreToolForContext(
     ? Math.max(0, Math.min(1, tool.priorSuccessRate as number))
     : 0.5;
   if (tool.priorSuccessRate == null) why.push('prior_success_unknown');
+  else if (Number.isFinite(tool.priorSuccessRate)) why.push('observed_execution_success');
 
   // Cache warmth (caller-supplied — from Redis prefetch keys)
   const cacheWarmthNorm = Math.min(1, cacheWarmth);
@@ -300,6 +302,10 @@ export function updateToolStats(
   tool.avgGainScore  = tool.avgGainScore  > 0
     ? tool.avgGainScore  * (1 - α) + gainScore * α
     : gainScore;
+  const counts = OBSERVED_COUNTS.get(toolName) ?? { success: 0, failure: 0 };
+  if (succeeded) counts.success++; else counts.failure++;
+  OBSERVED_COUNTS.set(toolName, counts);
+  tool.priorSuccessRate = observedToolSuccessRateV1(counts.success, counts.failure);
   if (hmmSection) {
     persistToolStatsToDb(toolName, hmmSection, latencyMs, gainScore, succeeded).catch((error) =>
       logger.warn(`[tool-ranker] tool_call_stats persist failed for ${toolName}/${hmmSection}:`, error),
@@ -346,10 +352,14 @@ export async function loadToolStatsFromDb(): Promise<void> {
       tool_name: string;
       avg_latency_ms: number;
       avg_gain_score: number;
+      success_count: string | number;
+      failure_count: string | number;
     }>(
       `SELECT tool_name,
               avg(avg_latency_ms) AS avg_latency_ms,
-              avg(avg_gain_score) AS avg_gain_score
+              avg(avg_gain_score) AS avg_gain_score,
+              sum(success_count) AS success_count,
+              sum(failure_count) AS failure_count
        FROM tool_call_stats
        GROUP BY tool_name`,
     );
@@ -357,6 +367,11 @@ export async function loadToolStatsFromDb(): Promise<void> {
       const tool = TOOL_REGISTRY.get(row.tool_name);
       if (!tool) continue;
       const α = 0.3;
+      const rate = observedToolSuccessRateV1(row.success_count, row.failure_count);
+      tool.priorSuccessRate = rate;
+      if (rate !== null) OBSERVED_COUNTS.set(row.tool_name, {
+        success: Number(row.success_count), failure: Number(row.failure_count),
+      });
       if (row.avg_latency_ms > 0)
         tool.avgLatencyMs = tool.avgLatencyMs > 0
           ? tool.avgLatencyMs * (1 - α) + Number(row.avg_latency_ms) * α
@@ -367,4 +382,14 @@ export async function loadToolStatsFromDb(): Promise<void> {
           : Number(row.avg_gain_score);
     }
   } catch { /* non-fatal — in-memory defaults remain */ }
+}
+
+/** Counts describe observed execution outcomes, not independently reviewed utility. */
+export function observedToolSuccessRateV1(success: string | number, failure: string | number): number | null {
+  if ((typeof success === 'string' && !/^\d+$/.test(success)) ||
+      (typeof failure === 'string' && !/^\d+$/.test(failure))) return null;
+  const s = Number(success), f = Number(failure), total = s + f;
+  if (!Number.isSafeInteger(s) || !Number.isSafeInteger(f) || !Number.isSafeInteger(total) ||
+      s < 0 || f < 0 || total === 0) return null;
+  return s / total;
 }

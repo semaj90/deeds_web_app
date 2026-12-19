@@ -330,6 +330,8 @@ export async function getQdrantVectorMappings(collectionName: string) {
 export const EG2_MRL_COLLECTION_V1 = 'atlas_codebase_eg2_mrl_v1';
 
 const EG2_TURBO8_PROJECTION_BINDING_SCHEMA_V1 = 'atlas.eg2-turbo8-projection-binding.v1';
+// Paired recipe digest emitted by eg2Turbo8Mrl512RecipeRevisionV1.
+const EG2_TURBO8_PAIRED_RECIPE_REVISION_V1 = 'sha256:1207d5abc9aee7b9553cdbf050c87287203df71de08047cc45b5ff2bebe2ddce';
 export const EG2_MRL512_TRANSFORM_REVISION_V1 = 'eg2-mrl-prefix-l2-f32-v1';
 const EG2_TURBO8_FP32_INPUT_OWNER_V1 = 'public.codebase_chunk_eg2_embeddings.embedding_fp32';
 const EG2_TURBO8_FP32_INPUT_PRECISION_V1 = 'FP32';
@@ -364,7 +366,7 @@ const eg2Turbo8ProjectionRowsSchemaV1 = z.array(z.object({
 export function assessEg2Turbo8ProjectionBindingV1(input: {
 	workspaceRevision: string; representationId: string; representationRevision: number;
 	embeddingModelId: string; embeddingModelRevision: string;
-}, rawRows: unknown): { projectionRevision: string | null; reason: string; invalidFields?: string[] } {
+}, rawRows: unknown): { projectionRevision: string | null; representationIdentityRevision?: string; reason: string; invalidFields?: string[] } {
 	const parsed = eg2Turbo8ProjectionRowsSchemaV1.safeParse(rawRows);
 	if (!parsed.success) return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_SCHEMA_INVALID',
 		invalidFields: parsed.error.issues.map(issue => issue.path.join('.')) };
@@ -382,6 +384,11 @@ export function assessEg2Turbo8ProjectionBindingV1(input: {
 		return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_PAIR_MISMATCH' };
 	}
 	const binding = full.binding;
+	if (binding.projectionRevision !== EG2_TURBO8_PAIRED_RECIPE_REVISION_V1 ||
+		full.binding.representationRevision === prefix.binding.representationRevision ||
+		rows.some(row => row.binding.representationRevision === row.binding.projectionRevision)) {
+		return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_REVISION_MISMATCH' };
+	}
 	for (const row of rows) {
 		if (row.binding.projectionRevision !== binding.projectionRevision
 			|| row.binding.embeddingModelId !== input.embeddingModelId
@@ -390,7 +397,7 @@ export function assessEg2Turbo8ProjectionBindingV1(input: {
 			return { projectionRevision: null, reason: 'EG2_TURBO8_BINDING_IDENTITY_MISMATCH' };
 		}
 	}
-	return { projectionRevision: binding.projectionRevision, reason: 'EG2_TURBO8_BINDING_QUALIFIED' };
+	return { projectionRevision: binding.projectionRevision, representationIdentityRevision: binding.representationRevision, reason: 'EG2_TURBO8_BINDING_QUALIFIED' };
 }
 
 /**
@@ -405,7 +412,7 @@ export async function inspectEg2Turbo8ProjectionBindingV1(input: {
 	representationRevision: number;
 	embeddingModelId: string;
 	embeddingModelRevision: string;
-}): Promise<{ projectionRevision: string | null; reason: string; invalidFields?: string[] }> {
+}): Promise<{ projectionRevision: string | null; representationIdentityRevision?: string; reason: string; invalidFields?: string[] }> {
 	const stored768Id = input.representationId.trim();
 	if (!stored768Id || !input.workspaceRevision.trim()) return { projectionRevision: null, reason: 'EG2_TURBO8_SCOPE_MISSING' };
 	const result = await db.execute(sql`
@@ -437,9 +444,10 @@ export async function inspectEg2Turbo8ProjectionBindingV1(input: {
 	return assessEg2Turbo8ProjectionBindingV1({ ...input, representationId: stored768Id }, result.rows);
 }
 
-export async function resolveEg2Turbo8ProjectionBindingV1(input: Parameters<typeof inspectEg2Turbo8ProjectionBindingV1>[0]): Promise<{ projectionRevision: string } | null> {
+export async function resolveEg2Turbo8ProjectionBindingV1(input: Parameters<typeof inspectEg2Turbo8ProjectionBindingV1>[0]): Promise<{ projectionRevision: string; representationIdentityRevision: string } | null> {
 	const assessment = await inspectEg2Turbo8ProjectionBindingV1(input);
-	return assessment.projectionRevision ? { projectionRevision: assessment.projectionRevision } : null;
+	return assessment.projectionRevision && assessment.representationIdentityRevision
+		? { projectionRevision: assessment.projectionRevision, representationIdentityRevision: assessment.representationIdentityRevision } : null;
 }
 
 const eg2MrlProjectionBindingSchema = z.object({

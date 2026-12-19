@@ -1,0 +1,95 @@
+{
+  "schema": "atlas.organize-openspec-tasks.v1",
+  "canonical_authority": false,
+  "writes_performed": false,
+  "duration_ms": 6992,
+  "rows": 14482,
+  "clusters": 6,
+  "sidecar_used": false,
+  "outputs": {
+    "enriched_ndjson": "docs\\reports\\openspec-tasks-organized-enriched-v1.ndjson",
+    "taxonomy_manifest": ".okf\\pipelines\\openspec-task-taxonomy-v1.yaml",
+    "report": "docs\\reports\\organize-openspec-tasks-v1.json"
+  },
+  "summary": {
+    "clusters_by_size": [
+      {
+        "id": "em:00",
+        "label": 7959,
+        "size": 7959
+      },
+      {
+        "id": "em:03",
+        "label": 2423,
+        "size": 2423
+      },
+      {
+        "id": "em:06",
+        "label": 2419,
+        "size": 2419
+      },
+      {
+        "id": "em:09",
+        "label": 1003,
+        "size": 1003
+      },
+      {
+        "id": "em:07",
+        "label": 408,
+        "size": 408
+      },
+      {
+        "id": "em:05",
+        "label": 270,
+        "size": 270
+      }
+    ],
+    "domain_sizes": [
+      {
+        "id": "api",
+        "label": "api",
+        "size": 870
+      },
+      {
+        "id": "cache",
+        "label": "cache",
+        "size": 745
+      },
+      {
+        "id": "compiler",
+        "label": "compiler",
+        "size": 997
+      },
+      {
+        "id": "database.postgresql",
+        "label": "database.postgresql",
+        "size": 907
+      },
+      {
+        "id": "frontend.sveltekit",
+        "label": "frontend.sveltekit",
+        "size": 547
+      },
+      {
+        "id": "gpu",
+        "label": "gpu",
+        "size": 1097
+      },
+      {
+        "id": "graph",
+        "label": "graph",
+        "size": 2068
+      },
+      {
+        "id": "machine-learning",
+        "label": "machine-learning",
+        "size": 449
+      },
+      {
+        "id": "retrieval",
+        "label": "retrieval",
+        "size": 1830
+      }
+    ]
+  }
+}

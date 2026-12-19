@@ -24,6 +24,9 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { z } from 'zod';
 import { refuseVerifiedContextV1, type VerifiedContextServiceV1 } from '$lib/server/atlas/execution/verified-context-service-v1.js';
+import { hydrateVerifiedContextPacketForGemmaV1 } from '$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js';
+import { getGemma4Invoker } from '$lib/server/ace/gemma4-invocation.js';
+import { ENV } from '$lib/server/env.server.js';
 
 const requestSchema = z.object({
   query: z.string().min(1).max(4000),
@@ -61,27 +64,26 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       }, { status: 409 });
     }
 
-    const packetHydrationRefusal = refuseVerifiedContextV1(
-      requestId,
-      'VERIFIED_CONTEXT_PACKET_HYDRATOR_NOT_CONFIGURED',
-      'PACKET_HYDRATION',
-      {
-        contextPacketRef: context.contextPacketRef,
-        contextPacketDigest: context.contextPacketDigest,
-        contextManifestChecksum: context.contextManifestChecksum,
-        promptPlanChecksum: context.promptPlanChecksum,
-      },
-    );
-    return json({
-      status: 'refused',
-      query,
-      requestId: packetHydrationRefusal.requestId,
-      refusalCode: packetHydrationRefusal.refusalCode,
-      firstFailingBoundary: packetHydrationRefusal.firstFailingBoundary,
-      receipt: packetHydrationRefusal.receipt,
-      canonicalAuthority: false,
-      writesPerformed: false,
-    }, { status: 409 });
+    const hydrated = hydrateVerifiedContextPacketForGemmaV1(context, query);
+    if ('result' in hydrated) {
+      return json({ status: 'refused', requestId, refusalCode: hydrated.result.refusalCode,
+        firstFailingBoundary: hydrated.result.firstFailingBoundary, receipt: hydrated.result.receipt,
+        canonicalAuthority: false, writesPerformed: false }, { status: 409 });
+    }
+    try {
+      const generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(hydrated.systemPrompt, hydrated.userQuery, {
+        modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
+      });
+      if (generated.finish_reason === 'error' || !generated.content.trim()) throw new Error('MODEL_INFERENCE_FAILED');
+      return json({ status: 'completed', requestId, answer: generated.content, model: generated.model,
+        verifiedInputTokens: generated.verifiedInputTokens, contextManifestChecksum: hydrated.contextManifestChecksum,
+        contextPacketDigest: hydrated.contextPacketDigest, receipt: hydrated.readback.receipt,
+        canonicalAuthority: false, writesPerformed: false });
+    } catch {
+      return json({ status: 'refused', requestId, refusalCode: 'VERIFIED_CONTEXT_MODEL_UNAVAILABLE',
+        firstFailingBoundary: 'MODEL_INFERENCE', receipt: hydrated.readback.receipt,
+        canonicalAuthority: false, writesPerformed: false }, { status: 502 });
+    }
 
   } catch (err) {
     const message = err instanceof z.ZodError ? 'Invalid request' : err instanceof Error ? err.message : 'Internal error';

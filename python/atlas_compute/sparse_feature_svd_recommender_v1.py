@@ -113,7 +113,7 @@ def validate_sparse_feature_snapshot(snapshot: Mapping[str, Any]) -> tuple[list[
         raise ValueError("SPARSE_FEATURE_SNAPSHOT_AUTHORITY_INVALID")
     source_revision = _require_string(snapshot["sourceSnapshotRevision"], "sourceSnapshotRevision", 72)
     catalog_digest = _require_string(snapshot["candidateCatalogSnapshotSha256"], "candidateCatalogSnapshotSha256", 64)
-    if not source_revision.startswith("sha256:") or len(source_revision) != 71:
+    if not source_revision.startswith("sha256:") or len(source_revision) != 71 or any(char not in "0123456789abcdef" for char in source_revision[7:]):
         raise ValueError("SPARSE_FEATURE_SNAPSHOT_SOURCE_REVISION_INVALID")
     if len(catalog_digest) != 64 or any(char not in "0123456789abcdef" for char in catalog_digest):
         raise ValueError("SPARSE_FEATURE_SNAPSHOT_CATALOG_DIGEST_INVALID")
@@ -139,7 +139,7 @@ def validate_sparse_feature_snapshot(snapshot: Mapping[str, Any]) -> tuple[list[
             item[field] = _require_string(item[field], field, limit)
         for field in ("contextRevision", "candidateSourceRevision", "evidenceSourceRevision"):
             revision = _require_string(item[field], field, 71)
-            if not revision.startswith("sha256:") or len(revision) != 71:
+            if not revision.startswith("sha256:") or len(revision) != 71 or any(char not in "0123456789abcdef" for char in revision[7:]):
                 raise ValueError(f"INVALID_SNAPSHOT_FIELD:{field}")
         if item["polarity"] not in ("OBSERVED_ASSOCIATION", "EXPLICIT_NEGATIVE"):
             raise ValueError("SPARSE_FEATURE_OBSERVATION_POLARITY_INVALID")

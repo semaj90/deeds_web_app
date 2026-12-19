@@ -256,6 +256,54 @@ describe('buildContextToolDagFromPreAgentStages + executeContextToolDagV1 (CONTE
     expect(receipt.degraded).toBe(true);
   });
 
+  it('propagates timeout and caller cancellation to read-only handlers', async () => {
+    let timedOut = false;
+    const timeout = await executeContextToolDagV1(dag(), { QUERY_ANALYSIS: ({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => { timedOut = true; reject(signal.reason); }, { once: true });
+    }) }, { nodeTimeoutMs: 20, maxConcurrency: 1 });
+    expect(timedOut).toBe(true);
+    expect(timeout.nodes.find(n => n.nodeId === 'QUERY_ANALYSIS')?.status).toBe('FAILED');
+    const controller = new AbortController();
+    controller.abort();
+    let called = false;
+    await executeContextToolDagV1(dag(), { QUERY_ANALYSIS: async () => { called = true; } }, { signal: controller.signal });
+    expect(called).toBe(false);
+    await expect(executeContextToolDagV1(dag(), {}, { maxConcurrency: 0 })).rejects.toThrow('BUDGET_INVALID');
+  });
+
+  it('does not reuse a concurrency slot while a timed-out handler is still running', async () => {
+    const graph = dag();
+    graph.nodes = [
+      { ...graph.nodes[0], nodeId: 'a', dependsOn: [] },
+      { ...graph.nodes[0], nodeId: 'b', dependsOn: [] },
+    ];
+    let secondCalled = false;
+    const result = await executeContextToolDagV1(graph, {
+      a: () => new Promise(() => {}), b: async () => { secondCalled = true; },
+    }, { nodeTimeoutMs: 20, maxConcurrency: 1 });
+    expect(secondCalled).toBe(false);
+    expect(result.nodes.map(n => n.status)).toEqual(['FAILED', 'BLOCKED']);
+  });
+
+  it('retries only explicitly transient failures within the shared budget', async () => {
+    const graph = dag();
+    graph.nodes = [{ ...graph.nodes[0], nodeId: 'a', dependsOn: [], maxAttempts: 2 }];
+    let attempts = 0;
+    const keys: string[] = [];
+    const result = await executeContextToolDagV1(graph, { a: async ({ idempotencyKey, attempt }) => {
+      keys.push(idempotencyKey);
+      expect(attempt).toBe(attempts + 1);
+      if (++attempts === 1) throw Object.assign(new Error('temporary'), { retryable: true });
+      return 'ok';
+    } }, { retryBudget: 1 });
+    expect(attempts).toBe(2);
+    expect(keys[0]).toBe(keys[1]);
+    expect(result.nodes[0].status).toBe('OK');
+    attempts = 0;
+    await executeContextToolDagV1(graph, { a: async () => { attempts++; throw new Error('permanent'); } }, { retryBudget: 3 });
+    expect(attempts).toBe(1);
+  });
+
   it('times out slow nodes, reports missing handlers, and refuses non-read-only DAGs', async () => {
     const slowDag = await executeContextToolDagV1(dag(), { QUERY_ANALYSIS: () => new Promise(() => {}) }, { nodeTimeoutMs: 20 });
     expect(slowDag.nodes.find((n) => n.nodeId === 'QUERY_ANALYSIS')?.status).toBe('FAILED');

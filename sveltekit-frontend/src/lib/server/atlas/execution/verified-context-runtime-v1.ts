@@ -142,8 +142,9 @@ export function createVerifiedContextRuntimeV1(
         if (deps.providers) {
           return createVerifiedContextServiceV1({
             ...deps.providers,
-            resolveWorkspaceAuthority: async () => authority,
-            authorizeWorkspaceScope: async () => scope,
+            resolveWorkspaceAuthority: resolveAuthority,
+            // Re-read the grant at the final handoff as well as at entry.
+            authorizeWorkspaceScope: deps.authorizeWorkspaceScope,
           }).execute(actorId, parsed.data);
         }
       }

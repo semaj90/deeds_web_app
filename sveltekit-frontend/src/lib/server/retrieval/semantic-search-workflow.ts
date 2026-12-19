@@ -15,6 +15,7 @@ import { embedQueryForLane } from './embedding-service.js';
 import { SearchMetadataFilterSchema } from './search-contract.js';
 import { RustNapiSearchBackend } from '$lib/server/search/rust-napi-search-backend.js';
 import { persistKagDagRunFromSteps } from '$lib/server/features/ai/ace/kag-dag-runner.js';
+import { bridgeSemanticSearchAceV1, type SemanticSearchPromptBindingV1 } from '$lib/server/atlas/context/semantic-search-ace-bridge-v1.js';
 
 const SearchShadowSchema = z.object({
   enabled: z.boolean(),
@@ -89,6 +90,10 @@ export const SemanticSearchWorkflowRequestSchema = z
 
 export type SemanticSearchWorkflowRequest = z.infer<typeof SemanticSearchWorkflowRequestSchema>;
 
+export class SemanticSearchUnavailableError extends Error {
+  readonly status = 503;
+}
+
 export type SemanticSearchWorkflowRuntimeOptions = {
   userId?: string | null;
   caseId?: string | null;
@@ -109,6 +114,8 @@ export type SemanticSearchWorkflowRuntimeOptions = {
   signal?: AbortSignal;
   diagnosticReadOnly?: boolean;
   contextManifestShadow?: SearchRuntimeContextManifestShadowConfigV1;
+  /** Server-owned prompt and tokenizer binding. Never accepted from the request body. */
+  semanticAceBinding?: SemanticSearchPromptBindingV1;
 };
 
 export const SemanticSearchWorkflowResultSchema = z.object({
@@ -129,6 +136,7 @@ export const SemanticSearchWorkflowResultSchema = z.object({
   provenance: z.record(z.string(), z.unknown()),
   ace: z.record(z.string(), z.unknown()).nullable(),
   contextManifestShadow: z.record(z.string(), z.unknown()),
+  semanticAce: z.record(z.string(), z.unknown()).nullable().optional(),
   shadow: SearchShadowSchema.nullable(),
   error: z.string().nullable().optional(),
 });
@@ -287,6 +295,14 @@ export async function runSemanticSearchWorkflow(
     ? await adapter.search(atlasSearchRequest, executionContext)
     : await adapter.search(atlasSearchRequest);
   addStep('canonical_search', 'completed', searchStarted);
+  if (adapterResult.packets.length === 0) {
+    const metadata: Record<string, unknown> = adapterResult.metadata;
+    const receipts = z.array(z.object({ status: z.string(), error: z.string().optional() }))
+      .catch([]).parse(metadata.laneReceipts ?? []);
+    const unavailable = receipts.find((receipt) => receipt.status === 'unavailable' &&
+      (receipt.error?.includes('503') || receipt.error?.includes('BACKEND_UNAVAILABLE')));
+    if (unavailable) throw new SemanticSearchUnavailableError(unavailable.error ?? 'RETRIEVAL_SERVICE_UNAVAILABLE');
+  }
 
   const ace = validated.includeAcePacket
     ? searchResultToHyperRagResult(
@@ -306,6 +322,14 @@ export async function runSemanticSearchWorkflow(
     },
     config: runtimeOptions?.contextManifestShadow,
   });
+  const semanticAce = runtimeOptions?.semanticAceBinding
+    ? await bridgeSemanticSearchAceV1({
+        shadow: contextManifestShadow, packets: adapterResult.packets,
+        requestId: runtimeOptions.contextManifestShadow?.requestId ?? '',
+        workspaceRevision: scope?.workspaceRevision ?? '',
+        binding: runtimeOptions.semanticAceBinding,
+      })
+    : null;
 
   const topPacketKeys = adapterResult.topPacketKeys;
 
@@ -389,6 +413,7 @@ export async function runSemanticSearchWorkflow(
     provenance: adapterResult.provenance as Record<string, unknown>,
     ace,
     contextManifestShadow,
+    semanticAce,
     shadow,
   });
 

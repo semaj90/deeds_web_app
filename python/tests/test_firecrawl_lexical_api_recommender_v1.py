@@ -139,5 +139,20 @@ class FirecrawlLexicalApiRecommenderTests(unittest.TestCase):
         self.assertGreater(len(hits["TensorHandleV1"]), 0)
 
 
+def test_self_prompt_top_k_is_bounded_and_preserves_order():
+    import pytest
+
+    docs = [{"chunkId": f"chunk:{i}"} for i in range(12)]
+    kwargs = dict(task_id="task:1", task_title="DSPy", task_keywords=[],
+                  rg_hits_by_keyword={}, recommended_doc_chunks=docs)
+    assert len(build_rlm_dspy_self_prompt_packet_v1(**kwargs)["recommendedDocChunks"]) == 5
+    packet = build_rlm_dspy_self_prompt_packet_v1(**kwargs, top_k=10)
+    assert [d["chunkId"] for d in packet["recommendedDocChunks"]] == [f"chunk:{i}" for i in range(10)]
+    assert packet["canonicalAuthority"] is False
+    for invalid in (0, 11, True):
+        with pytest.raises(ValueError, match="TOP_K_MUST_BE_BETWEEN_1_AND_10"):
+            build_rlm_dspy_self_prompt_packet_v1(**kwargs, top_k=invalid)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,8 @@
 {
   "schema": "atlas.openspec-all-tasks-batch-receipt.v1",
-  "totalTasksExported": 14617,
-  "doneTasks": 8320,
-  "openTasks": 6297,
+  "totalTasksExported": 14482,
+  "doneTasks": 8260,
+  "openTasks": 6222,
   "analyzedOpenSampleCount": 250,
   "ndjsonPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\openspec-all-tasks-export-v1.ndjson",
   "promptsPath": "C:\\Users\\james\\Videos\\deeds-web-app\\docs\\reports\\openspec-rlm-context-prompts-v1.jsonl",
@@ -10,18 +10,18 @@
   "keywordCsr": {
     "shape": [
       250,
-      2039
+      1843
     ],
-    "nnz": 6568,
-    "csrChecksum": "sha256:4185b49fe3c2ba05aa7ce68ce6e78dd2235aab686c95566c32d88fa0d4e935e5"
+    "nnz": 5310,
+    "csrChecksum": "sha256:e9e2c0200df380b3f0cd7fd5f3d53e9b83d3478efc0aa2a72e41296154dd0523"
   },
   "domainCsr": {
     "shape": [
       250,
       17
     ],
-    "nnz": 180,
-    "csrChecksum": "sha256:4bc3f05045c241601cef755c73d99fc061c153d2f88cc652eca23a333dbf6280"
+    "nnz": 186,
+    "csrChecksum": "sha256:937bb7f5a19445b20469fb5193c43877f1578b7f881ce0d03ddf22cfd5d16a0e"
   },
   "topology": {
     "featureShape": [
@@ -32,8 +32,8 @@
       250,
       4
     ],
-    "featureChecksum": "sha256:d59f02b0ff1e1016fa38622baaa626c1f20d19e18714f011b31a96b5a1cd33ff",
-    "topologyChecksum": "sha256:60722e118801cd3ad80d97313746fb13667343755a19cc13ff30278b02a54b23",
+    "featureChecksum": "sha256:f78d08d936067da48c565f1bab48ed8b8fb93d121714ec464754260c7c6b5560",
+    "topologyChecksum": "sha256:0cacf8ea972426b52cb7c712b26f31bd2aaa4a22cd31d01d0c6df0afd44ec0e0",
     "topologyBackend": "cpu_svd_4d"
   },
   "wsl2RapidsReadyForGpuChallenger": true,

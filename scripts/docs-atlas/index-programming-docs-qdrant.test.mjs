@@ -1,7 +1,16 @@
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { buildFrozenDocPoint, computeExternalDocChunkEvidenceRevision, deterministicPointId, verifyFrozenDocRows } from './index-programming-docs-qdrant.mjs';
+
+test('refuses the legacy embedding write path before contacting services', () => {
+  const script = fileURLToPath(new URL('./index-programming-docs-qdrant.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--write'], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /LEGACY_OLLAMA_PROJECTION_WRITE_DISABLED/);
+});
 
 const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 

@@ -89,6 +89,15 @@ class TestPolars145DFusionReranker(unittest.TestCase):
         self.assertEqual(len(probe["clusterIds"]), 2)
         self.assertEqual(probe["clusterIds"][0], fitted["assignments"][0])
 
+    def test_spherical_kmeans_plus_plus_is_deterministic(self):
+        vectors = np.random.default_rng(42).normal(size=(32, 8)).astype(np.float32)
+        a = fit_spherical_kmeans_shards_v1(vectors, num_clusters=4, initialization="kmeans++")
+        b = fit_spherical_kmeans_shards_v1(vectors, num_clusters=4, initialization="kmeans++")
+        np.testing.assert_array_equal(a["assignments"], b["assignments"])
+        np.testing.assert_allclose(np.linalg.norm(a["centroids"], axis=1), 1, atol=1e-6)
+        with self.assertRaisesRegex(ValueError, "INITIALIZATION_UNSUPPORTED"):
+            fit_spherical_kmeans_shards_v1(vectors, initialization="unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

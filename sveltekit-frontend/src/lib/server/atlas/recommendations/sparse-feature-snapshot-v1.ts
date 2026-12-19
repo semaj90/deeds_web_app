@@ -25,6 +25,8 @@ export const SparseFeatureSnapshotInputV1Schema = z.object({
   observations: z.array(observationSchema).max(20_000),
 }).strict().superRefine((input, context) => {
   const pairs = new Set<string>();
+  const contexts = new Map<string, string>();
+  const candidates = new Map<string, string>();
   input.observations.forEach((observation, index) => {
     const pair = JSON.stringify([observation.contextRef, observation.candidateFeatureKey]);
     if (pairs.has(pair)) {
@@ -35,6 +37,17 @@ export const SparseFeatureSnapshotInputV1Schema = z.object({
       });
     }
     pairs.add(pair);
+    const contextRevision = contexts.get(observation.contextRef);
+    const candidateIdentity = JSON.stringify([observation.candidateSourceRef, observation.candidateSourceRevision]);
+    const candidateRevision = candidates.get(observation.candidateFeatureKey);
+    if (contextRevision !== undefined && contextRevision !== observation.contextRevision) {
+      context.addIssue({ code: 'custom', path: ['observations', index, 'contextRevision'], message: 'CONTEXT_REVISION_CONFLICT' });
+    }
+    if (candidateRevision !== undefined && candidateRevision !== candidateIdentity) {
+      context.addIssue({ code: 'custom', path: ['observations', index, 'candidateFeatureKey'], message: 'CANDIDATE_SOURCE_REVISION_CONFLICT' });
+    }
+    contexts.set(observation.contextRef, observation.contextRevision);
+    candidates.set(observation.candidateFeatureKey, candidateIdentity);
     if (observation.evidenceSourceRevision !== `sha256:${observation.evidenceSha256}`) {
       context.addIssue({
         code: 'custom',
@@ -78,6 +91,10 @@ export function buildSparseFeatureSnapshotV1(input: unknown): SparseFeatureSnaps
 
 export function parseSparseFeatureSnapshotV1(input: unknown): SparseFeatureSnapshotV1 {
   const parsed = SparseFeatureSnapshotV1Schema.parse(input);
+  // Apply the same pair and evidence checks used by the builder, even for a resealed payload.
+  SparseFeatureSnapshotInputV1Schema.parse({ schema: 'atlas.sparse-feature-snapshot-input.v1',
+    sourceSnapshotRef: parsed.sourceSnapshotRef, sourceSnapshotRevision: parsed.sourceSnapshotRevision,
+    candidateCatalogSnapshotSha256: parsed.candidateCatalogSnapshotSha256, observations: parsed.observations });
   const body = normalizeSnapshotBody(parsed);
   if (hashSnapshotBody(body) !== parsed.snapshotSha256) {
     throw new Error('SPARSE_FEATURE_SNAPSHOT_DIGEST_MISMATCH');

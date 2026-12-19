@@ -11,6 +11,17 @@ function toolCall(id: string, name: string, args: Record<string, unknown> = {}):
 }
 
 describe('executeToolCallsInParallel (parent-atlas-ace-bitfrost-cache-correctness T3, MCP tool-call parallelism)', () => {
+  it('propagates timeout cancellation to the ACP executor', async () => {
+    const calls = [{ id: 'slow', type: 'function' as const, function: { name: 'search_codebase', arguments: '{}' } }];
+    let aborted = false;
+    const result = await executeToolCallsInParallel(calls, async (_name, _args, signal) =>
+      new Promise<string>((resolve) => signal.addEventListener('abort', () => {
+        aborted = true;
+        resolve('{}');
+      }, { once: true })), 5);
+    expect(aborted).toBe(true);
+    expect(JSON.parse(result[0].content)).toEqual({ error: 'TOOL_TIMEOUT' });
+  });
   it('runs known read-only mock tools concurrently, not serially', async () => {
     const delays = [40, 40, 40];
     const names = ['get_time', 'search_codebase', 'list_files'];

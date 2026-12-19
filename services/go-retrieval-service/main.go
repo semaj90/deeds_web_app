@@ -1042,7 +1042,10 @@ type qdrantChunk struct {
 // canonical IDs/revisions from Qdrant fields.
 func codebaseIdentityStatus(chunks []qdrantChunk) (string, string) {
 	for _, chunk := range chunks {
-		if chunk.CanonicalLineageStatus != "" && chunk.CanonicalLineageStatus != "QUALIFIED" {
+		if chunk.CanonicalLineageStatus != "QUALIFIED" {
+			if chunk.CanonicalLineageReason == "" {
+				return "REVIEW_REQUIRED", "ATLAS_RETRIEVAL_LINEAGE_UNVERIFIED"
+			}
 			return "REVIEW_REQUIRED", chunk.CanonicalLineageReason
 		}
 		if chunk.CandidateID == "" {
@@ -2945,14 +2948,46 @@ func (s *retrievalServer) GetPacketRegistry(ctx context.Context, req *pb.PacketR
 	return &pb.PacketRegistryResponse{Receipt: unavailableAtlasReceipt(requestContext, "atlas.packet-registry", "ATLAS_PACKET_REGISTRY_UNAVAILABLE")}, nil
 }
 
-func codebaseOutputChecksum(chunks []qdrantChunk) string {
-	ids := make([]string, 0, len(chunks))
-	for _, chunk := range chunks {
-		ids = append(ids, chunk.ID)
+// codebaseCandidateSnapshotChecksumV1 binds the ordered response to canonical
+// identities and revisions. It does not certify source bytes or an ordinal epoch.
+func codebaseCandidateSnapshotChecksumV1(chunks []*pb.CodebaseChunk) string {
+	h := sha256.New()
+	write := func(value string) {
+		var size [4]byte
+		binary.BigEndian.PutUint32(size[:], uint32(len(value)))
+		_, _ = h.Write(size[:])
+		_, _ = h.Write([]byte(value))
 	}
-	sort.Strings(ids)
-	digest := sha256.Sum256([]byte(strings.Join(ids, "\n")))
-	return fmt.Sprintf("sha256:%x", digest)
+	write("atlas.go-codebase-candidate-snapshot.v1")
+	for _, c := range chunks {
+		for _, value := range []string{c.GetCandidateId(), c.GetPacketKey(), c.GetSourceRef(),
+			c.GetSourceRevision(), c.GetWorkspaceRevision(), c.GetContentHash(),
+			c.GetRepresentationId(), c.GetRepresentationRevision(),
+			strconv.FormatInt(c.GetCandidateOrdinal(), 10),
+			strconv.FormatUint(uint64(math.Float32bits(c.GetScore())), 16),
+			c.GetCanonicalLineageStatus()} {
+			write(value)
+		}
+	}
+	return fmt.Sprintf("sha256:%x", h.Sum(nil))
+}
+
+// Emit the same receipt fields on HTTP, including false flags omitted by
+// generated protobuf JSON tags.
+func codebaseHTTPReceipt(r *sharedpb.AtlasToolReceiptV2) any {
+	if r == nil {
+		return nil
+	}
+	return map[string]any{
+		"schema": r.GetSchema(), "receipt_id": r.GetReceiptId(), "receipt_checksum": r.GetReceiptChecksum(),
+		"tool_call_id": r.GetToolCallId(), "tool_name": r.GetToolName(), "run_id": r.GetRunId(),
+		"workspace_id": r.GetWorkspaceId(), "workspace_revision": r.GetWorkspaceRevision(),
+		"packet_key": r.GetPacketKey(), "packet_revision": r.GetPacketRevision(), "source_revision": r.GetSourceRevision(),
+		"succeeded": r.GetSucceeded(), "retrieval_confidence": r.RetrievalConfidence,
+		"evidence_count": r.GetEvidenceCount(), "validation_status": r.GetValidationStatus(),
+		"output_checksum": r.GetOutputChecksum(), "error_code": r.GetErrorCode(),
+		"writes_performed": r.GetWritesPerformed(), "canonical_authority": r.GetCanonicalAuthority(),
+	}
 }
 
 func codebaseSourceRevisionFilter(ctx *sharedpb.AtlasRequestContextV2) *qdrantclient.Condition {
@@ -2994,11 +3029,54 @@ func codebaseSourceScopeFilters(sourceRefs []string, revisionByRef map[string]st
 	if !valid {
 		return nil, false
 	}
-	return []*qdrantclient.Condition{
+	filters := []*qdrantclient.Condition{
 		qdrantclient.NewMatchKeywords("source_ref", sourceRefs...),
 		qdrantclient.NewMatch("workspace_id", workspaceID),
 		qdrantclient.NewMatch("workspace_revision", workspaceRevision),
-	}, true
+	}
+	if len(revisionByRef) > 0 {
+		// Preserve the ref/revision pairing in the projection prefilter.
+		// Independent sets would admit a revision belonging to another source.
+		pairs := make([]*qdrantclient.Condition, 0, len(sourceRefs))
+		for _, ref := range sourceRefs {
+			pairs = append(pairs, &qdrantclient.Condition{ConditionOneOf: &qdrantclient.Condition_Filter{
+				Filter: &qdrantclient.Filter{Must: []*qdrantclient.Condition{
+					qdrantclient.NewMatch("source_ref", ref), qdrantclient.NewMatch("source_revision", revisionByRef[ref]),
+				}},
+			}})
+		}
+		filters = append(filters, &qdrantclient.Condition{ConditionOneOf: &qdrantclient.Condition_Filter{
+			Filter: &qdrantclient.Filter{Should: pairs},
+		}})
+	} else {
+		filters = append(filters, qdrantclient.NewMatch("source_revision", sourceRevision))
+	}
+	return filters, true
+}
+
+// Recheck the canonical readback for both transports. Projection filters alone
+// cannot authorize a returned source or establish its current revision.
+func validateCodebaseSourceReadback(chunks []qdrantChunk, req *pb.CodebaseSearchRequest) bool {
+	if len(req.GetSourceRefs()) == 0 {
+		return len(req.GetSourceRevisionByRef()) == 0
+	}
+	atlas := req.GetAtlasContext()
+	allowed := make(map[string]string, len(req.GetSourceRefs()))
+	for _, ref := range req.GetSourceRefs() {
+		rev := req.GetSourceRevisionByRef()[ref]
+		if rev == "" {
+			rev = atlas.GetSourceRevision()
+		}
+		allowed[ref] = rev
+	}
+	for _, chunk := range chunks {
+		revision, ok := allowed[chunk.SourceRef]
+		if !ok || revision == "" || chunk.SourceRevision != revision ||
+			chunk.WorkspaceRevision != atlas.GetWorkspaceRevision() || chunk.CanonicalLineageStatus != "QUALIFIED" {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *retrievalServer) SearchCodebase(ctx context.Context, req *pb.CodebaseSearchRequest) (*pb.CodebaseSearchResponse, error) {
@@ -3026,6 +3104,17 @@ func (s *retrievalServer) SearchCodebase(ctx context.Context, req *pb.CodebaseSe
 // The internal status is independent of the optional identity-bound tool receipt.
 // Legacy HTTP callers do not pass Atlas context, including on backend failures.
 func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSearchRequest, extraFilters []*qdrantclient.Condition, projectionRevision string) (*pb.CodebaseSearchResponse, string) {
+	if compression := req.GetCandidateArpcCompression(); compression != "" &&
+		compression != "none" && compression != "zlib" && compression != "lz4" {
+		const failure = "RPC_COMPRESSION_UNSUPPORTED"
+		return &pb.CodebaseSearchResponse{Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, "")}, failure
+	}
+	if req.GetCandidateArpcCompression() != "" && (req.GetAtlasContext().GetWorkspaceId() == "" ||
+		req.GetAtlasContext().GetWorkspaceRevision() == "" || len(req.GetSourceRefs()) == 0 ||
+		len(req.GetSourceRevisionByRef()) == 0 || len(req.GetPacketKeys()) == 0) {
+		const failure = "RPC_CANDIDATE_SCOPE_REQUIRED"
+		return &pb.CodebaseSearchResponse{Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, "")}, failure
+	}
 	atomic.AddInt64(&s.totalRequests, 1)
 	atomic.AddInt64(&s.codebaseSearches, 1)
 
@@ -3133,6 +3222,11 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		slog.Warn("[retrieval] codebase search failed", "err", err)
 		return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed, RepresentationFallbackReason: representationFallbackReason, Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", "ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE", "")}, "ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE"
 	}
+	if !validateCodebaseSourceReadback(chunks, req) {
+		const failure = "GO_RETRIEVAL_RESULT_OUTSIDE_SOURCE_SCOPE"
+		return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed,
+			Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, "")}, failure
+	}
 
 	// HTTP method filter
 	if req.HttpMethod != "" {
@@ -3175,6 +3269,23 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		}
 		if c.CandidateOrdinal != nil {
 			protoChunks[i].CandidateOrdinal = *c.CandidateOrdinal
+		} else {
+			// Proto3's default zero is a valid ordinal. Use a sentinel for
+			// absent projection metadata so a fenced caller cannot admit it.
+			protoChunks[i].CandidateOrdinal = -1
+		}
+		if compression := req.GetCandidateArpcCompression(); compression != "" {
+			// The packet is a transport projection of the hydrated row. Never
+			// substitute a response position or Qdrant point for an ordinal/ID.
+			packet, err := EncodeHydratedCandidateARPCV1(c, compression)
+			if err != nil {
+				failure := "RPC_CANDIDATE_ENCODING_FAILED"
+				if err.Error() == "RPC_CANONICAL_CANDIDATE_UNQUALIFIED" {
+					failure = err.Error()
+				}
+				return &pb.CodebaseSearchResponse{Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, "")}, failure
+			}
+			protoChunks[i].CandidateArpc = packet
 		}
 	}
 
@@ -3193,7 +3304,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 		TotalMs:                      float32(time.Since(start).Milliseconds()),
 		RepresentationUsed:           representationUsed,
 		RepresentationFallbackReason: representationFallbackReason,
-		Receipt:                      codebaseReceipt(req.GetAtlasContext(), true, len(protoChunks), confidence, validationStatus, identityError, codebaseOutputChecksum(chunks)),
+		Receipt:                      codebaseReceipt(req.GetAtlasContext(), true, len(protoChunks), confidence, validationStatus, identityError, codebaseCandidateSnapshotChecksumV1(protoChunks)),
 	}, ""
 }
 
@@ -4017,23 +4128,24 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var body struct {
-		Query                  string                          `json:"query"`
-		Limit                  int32                           `json:"limit"`
-		Kinds                  []string                        `json:"kinds"`
-		PathPrefixes           []string                        `json:"path_prefixes"`
-		HTTPMethod             string                          `json:"http_method"`
-		PacketKeys             []string                        `json:"packet_keys"`
-		SourceRefs             []string                        `json:"source_refs"`
-		SourceRevisionByRef    map[string]string               `json:"source_revision_by_ref"`
-		ProjectionRevision     string                          `json:"projection_revision"`
-		Tags                   []string                        `json:"tags"`
-		RepresentationID       string                          `json:"representation_id"`
-		RepresentationRevision int32                           `json:"representation_revision"`
-		EmbeddingModelID       string                          `json:"embedding_model_id"`
-		EmbeddingModelRevision string                          `json:"embedding_model_revision"`
-		TaskID                 string                          `json:"task_id"`
-		RequestID              string                          `json:"request_id"`
-		AtlasContext           *sharedpb.AtlasRequestContextV2 `json:"atlas_context"`
+		Query                    string                          `json:"query"`
+		Limit                    int32                           `json:"limit"`
+		Kinds                    []string                        `json:"kinds"`
+		PathPrefixes             []string                        `json:"path_prefixes"`
+		HTTPMethod               string                          `json:"http_method"`
+		PacketKeys               []string                        `json:"packet_keys"`
+		SourceRefs               []string                        `json:"source_refs"`
+		SourceRevisionByRef      map[string]string               `json:"source_revision_by_ref"`
+		ProjectionRevision       string                          `json:"projection_revision"`
+		CandidateArpcCompression string                          `json:"candidate_arpc_compression"`
+		Tags                     []string                        `json:"tags"`
+		RepresentationID         string                          `json:"representation_id"`
+		RepresentationRevision   int32                           `json:"representation_revision"`
+		EmbeddingModelID         string                          `json:"embedding_model_id"`
+		EmbeddingModelRevision   string                          `json:"embedding_model_revision"`
+		TaskID                   string                          `json:"task_id"`
+		RequestID                string                          `json:"request_id"`
+		AtlasContext             *sharedpb.AtlasRequestContextV2 `json:"atlas_context"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -4115,14 +4227,17 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		tagFilters = append(tagFilters, scopeFilters...)
 	}
 	resp, failureCode := s.searchCodebase(r.Context(), &pb.CodebaseSearchRequest{
-		Query:            body.Query,
-		Limit:            body.Limit,
-		Kinds:            body.Kinds,
-		PathPrefixes:     body.PathPrefixes,
-		HttpMethod:       body.HTTPMethod,
-		PacketKeys:       body.PacketKeys,
-		RepresentationId: body.RepresentationID,
-		AtlasContext:     body.AtlasContext,
+		Query:                    body.Query,
+		Limit:                    body.Limit,
+		Kinds:                    body.Kinds,
+		PathPrefixes:             body.PathPrefixes,
+		HttpMethod:               body.HTTPMethod,
+		PacketKeys:               body.PacketKeys,
+		RepresentationId:         body.RepresentationID,
+		AtlasContext:             body.AtlasContext,
+		SourceRefs:               body.SourceRefs,
+		SourceRevisionByRef:      body.SourceRevisionByRef,
+		CandidateArpcCompression: body.CandidateArpcCompression,
 	}, tagFilters, body.ProjectionRevision)
 	w.Header().Set("Content-Type", "application/json")
 	if failureCode == "" && len(sourceScope) > 0 {
@@ -4168,7 +4283,8 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		traceBM25 = false
 	}
 	json.NewEncoder(w).Encode(map[string]any{
-		"chunks":                         chunks,
+		"chunks":                         codebaseHTTPChunksWithProjectionV1(chunks, body.ProjectionRevision, failureCode == ""),
+		"receipt":                        codebaseHTTPReceipt(resp.GetReceipt()),
 		"representation_used":            resp.GetRepresentationUsed(),
 		"representation_fallback_reason": resp.GetRepresentationFallbackReason(),
 		"representation_revision":        body.RepresentationRevision,
@@ -4183,11 +4299,72 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 	})
 }
 
+// Preserve the qualified projection selector on each HTTP result. The protobuf
+// chunk remains the receipt's canonical candidate payload.
+func codebaseHTTPChunksWithProjectionV1(chunks []*pb.CodebaseChunk, projection string, qualified bool) any {
+	if !qualified || projection == "" {
+		return chunks
+	}
+	type projectedChunk struct {
+		*pb.CodebaseChunk
+		ProjectionRevision string `json:"projection_revision"`
+	}
+	result := make([]projectedChunk, 0, len(chunks))
+	for _, chunk := range chunks {
+		result = append(result, projectedChunk{CodebaseChunk: chunk, ProjectionRevision: projection})
+	}
+	return result
+}
+
 // httpSearchBM25 retains the historical route name while exposing the
 // PostgreSQL native FTS lane separately from dense Qdrant retrieval. Fusion
 // remains in the TypeScript retrieval runtime. This is PostgreSQL cover-density
 // ranking, not BM25; true_bm25 stays false until a term-statistics/IDF
 // implementation is proven.
+func validFTSSourceScope(refs []string, revisions map[string]string) bool {
+	if len(refs) == 0 || len(refs) > 768 || len(revisions) != len(refs) {
+		return false
+	}
+	seen := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		if strings.TrimSpace(ref) == "" || strings.TrimSpace(ref) != ref || seen[ref] || !isSHA256Revision(revisions[ref]) {
+			return false
+		}
+		seen[ref] = true
+	}
+	return true
+}
+
+// Select only fixed, reviewed SQL fragments for the optional ParadeDB scorer.
+func qualifiedLexicalSQLV1(statement, scorer string) string {
+	if scorer != "PARADEDB_BM25" {
+		return statement
+	}
+	statement = strings.Replace(statement, "ts_rank_cd(c.search_vector, websearch_to_tsquery('english', $1), 32)::float4", "bm.score", 1)
+	statement = strings.Replace(statement, "FROM codebase_chunk_index c", "FROM bm JOIN codebase_chunk_index c ON c.id = bm.id", 1)
+	statement = strings.Replace(statement, "c.search_vector @@ websearch_to_tsquery('english', $1)", "TRUE", 1)
+	return `WITH bm AS MATERIALIZED (SELECT id, paradedb.score(id)::float4 AS score FROM codebase_chunk_index WHERE content @@@ $1 AND (NOT $3::boolean OR (workspace_revision = $4 AND source_ref = ANY($5::text[])))) ` + statement
+}
+
+// The full-repo writer hashes source_ref:ordinal:content. The digest is
+// namespaced and must never be treated as the SHA-256 of raw chunk bytes.
+func verifyFullRepoChunkHashV1(sourceRef, chunkID, content, stored, scope, algorithm string, version int) (string, bool) {
+	prefix := "fullrepo:" + sourceRef + ":"
+	if sourceRef == "" || !strings.HasPrefix(chunkID, prefix) || scope != "chunk" || algorithm != "sha256" || version != 1 {
+		return "", false
+	}
+	ordinal := strings.TrimPrefix(chunkID, prefix)
+	n, err := strconv.ParseUint(ordinal, 10, 32)
+	if err != nil || strconv.FormatUint(n, 10) != ordinal {
+		return "", false
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sourceRef+":"+ordinal+":"+content)))
+	if strings.TrimPrefix(stored, "sha256:") != digest {
+		return "", false
+	}
+	return "sha256:" + digest, true
+}
+
 func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method != http.MethodPost {
@@ -4195,8 +4372,13 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var body struct {
-		Query string `json:"query"`
-		Limit int    `json:"limit"`
+		Query               string            `json:"query"`
+		Limit               int               `json:"limit"`
+		QualifiedOnly       bool              `json:"qualified_only"`
+		WorkspaceRevision   string            `json:"workspace_revision"`
+		AllowedSourceRefs   []string          `json:"allowed_source_refs"`
+		SourceRevisionByRef map[string]string `json:"source_revision_by_ref"`
+		Scorer              string            `json:"scorer"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil || strings.TrimSpace(body.Query) == "" {
 		json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "query is required"})
@@ -4205,14 +4387,31 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 	if body.Limit <= 0 || body.Limit > 100 {
 		body.Limit = 20
 	}
+	if body.QualifiedOnly && !isSHA256Revision(body.WorkspaceRevision) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "QUALIFIED_WORKSPACE_REVISION_REQUIRED"})
+		return
+	}
+	if body.QualifiedOnly && !validFTSSourceScope(body.AllowedSourceRefs, body.SourceRevisionByRef) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "QUALIFIED_SOURCE_SCOPE_REQUIRED"})
+		return
+	}
+	if body.Scorer != "" && body.Scorer != "PG_TS_RANK_CD" && (body.Scorer != "PARADEDB_BM25" || !body.QualifiedOnly) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "LEXICAL_SCORER_UNSUPPORTED"})
+		return
+	}
 	started := time.Now()
+	sourceRevisions, _ := json.Marshal(body.SourceRevisionByRef)
 	queryChecksum := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(strings.TrimSpace(body.Query))))
-	rows, err := s.pool.Query(r.Context(), `
+	statement := `
 		SELECT c.id::text AS id,
 		       COALESCE(CASE WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN lineage.source_ref END, '') AS source_ref,
 		       c.relative_path AS file_path,
 		       COALESCE(c.summary, '') AS summary,
 		       COALESCE(c.content_hash, '') AS content_hash,
+		       COALESCE(c.content, '') AS chunk_content, COALESCE(c.content_hash_scope, '') AS content_hash_scope, COALESCE(c.content_hash_algorithm, '') AS content_hash_algorithm, COALESCE(c.content_hash_version, 0) AS content_hash_version,
 		       COALESCE(CASE WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN lineage.workspace_revision END, '') AS workspace_revision,
 		       COALESCE(CASE WHEN lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1 THEN lineage.source_revision END, '') AS source_revision,
 		       COALESCE(c.representation_revision, '') AS representation_revision,
@@ -4258,10 +4457,41 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		    AND l.revision_status = 'PROVEN'
 		) lineage ON TRUE
 		WHERE c.search_vector @@ websearch_to_tsquery('english', $1)
-		ORDER BY score DESC, c.indexed_at DESC NULLS LAST
-		LIMIT $2`, body.Query, body.Limit)
+		  AND (NOT $3::boolean OR (
+		    c.workspace_revision = $4
+		    AND c.source_ref = ANY($5::text[])
+		    AND c.source_revision = ($6::jsonb ->> c.source_ref)
+		    AND lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1
+		    AND lineage.packet_key <> '' AND lineage.canonical_chunk_id <> ''
+		    AND lineage.source_ref = c.source_ref AND lineage.source_revision = c.source_revision
+		    AND lineage.workspace_revision = c.workspace_revision
+		    AND lineage.canonical_chunk_id = c.chunk_id
+		    AND EXISTS (SELECT 1 FROM public.atlas_packets p
+		      WHERE p.packet_key = lineage.packet_key AND p.source_ref = lineage.source_ref
+		        AND p.source_revision = lineage.source_revision AND p.workspace_revision_key = lineage.workspace_revision
+		        AND p.lineage_binding_checksum = c.lineage_binding_checksum
+		        AND EXISTS (SELECT 1 FROM public.atlas_packet_chunk_lineage lq
+		          WHERE lq.chunk_row_id = c.id AND lq.packet_key = p.packet_key
+		            AND lq.canonical_chunk_id = c.chunk_id AND lq.source_ref = p.source_ref
+		            AND lq.source_revision = p.source_revision AND lq.revision_status = 'PROVEN'
+		            AND lq.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
+		            AND coalesce(lq.lineage_producer_revision, '') <> ''))
+		    AND c.content_hash ~ '^(sha256:)?[0-9a-f]{64}$'
+		    AND c.content_hash_scope = 'chunk' AND c.content_hash_algorithm = 'sha256' AND c.content_hash_version = 1
+		    AND lineage.source_revision ~ '^sha256:[0-9a-f]{64}$'
+		    AND lineage.workspace_revision ~ '^sha256:[0-9a-f]{64}$'
+		  ))
+		ORDER BY score DESC, c.indexed_at DESC NULLS LAST, c.id ASC
+		LIMIT $2`
+	statement = qualifiedLexicalSQLV1(statement, body.Scorer)
+	scoreType, scorerRevision, lane := "PG_TS_RANK_CD", "postgres-18-ts-rank-cd-v1", "postgres_fts"
+	if body.Scorer == "PARADEDB_BM25" {
+		scoreType, scorerRevision, lane = "PARADEDB_BM25", "pg-search-bm25-v1", "postgres_bm25"
+	}
+	rows, err := s.pool.Query(r.Context(), statement, body.Query, body.Limit, body.QualifiedOnly, body.WorkspaceRevision, body.AllowedSourceRefs, string(sourceRevisions))
 	if err != nil {
-		json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "postgres fts unavailable", "detail": err.Error()})
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "POSTGRES_LEXICAL_UNAVAILABLE"})
 		return
 	}
 	defer rows.Close()
@@ -4269,22 +4499,41 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 	for rows.Next() {
 		var id, sourceRef, filePath, summary, contentHash, workspaceRevision, sourceRevision, representationRevision, lineageBindingChecksum, lineageProducerRevision, packetKey, canonicalChunkID, snippet string
 		var provenLineageCount, boundLineageCount int
+		var chunkContent, hashScope, hashAlgorithm string
+		var hashVersion int
 		var evidenceRefs []string
 		var score float32
-		if err := rows.Scan(&id, &sourceRef, &filePath, &summary, &contentHash, &workspaceRevision, &sourceRevision, &representationRevision, &lineageBindingChecksum, &lineageProducerRevision, &packetKey, &canonicalChunkID, &provenLineageCount, &boundLineageCount, &evidenceRefs, &score, &snippet); err != nil {
-			continue
+		if err := rows.Scan(&id, &sourceRef, &filePath, &summary, &contentHash, &chunkContent, &hashScope, &hashAlgorithm, &hashVersion, &workspaceRevision, &sourceRevision, &representationRevision, &lineageBindingChecksum, &lineageProducerRevision, &packetKey, &canonicalChunkID, &provenLineageCount, &boundLineageCount, &evidenceRefs, &score, &snippet); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "LEXICAL_ROW_READ_FAILED"})
+			return
+		}
+		hashRecipe := ""
+		if body.QualifiedOnly {
+			verifiedHash, ok := verifyFullRepoChunkHashV1(sourceRef, canonicalChunkID, chunkContent, contentHash, hashScope, hashAlgorithm, hashVersion)
+			if !ok {
+				continue
+			}
+			contentHash = verifiedHash
+			hashRecipe = "fullrepo-source-ordinal-content-sha256-v1"
 		}
 		identityStatus, identityReason := ftsIdentityStatus(id, canonicalChunkID, packetKey, sourceRef, contentHash, workspaceRevision, sourceRevision, provenLineageCount, boundLineageCount)
 		results = append(results, map[string]any{
 			"id": id, "source_ref": sourceRef, "file_path": filePath, "summary": summary, "snippet": snippet,
 			"content_hash": contentHash, "workspace_revision": workspaceRevision, "source_revision": sourceRevision,
+			"content_hash_recipe":     hashRecipe,
 			"representation_revision": representationRevision, "lineage_binding_checksum": lineageBindingChecksum,
 			"lineage_producer_revision": lineageProducerRevision, "packet_key": packetKey, "canonical_chunk_id": canonicalChunkID,
 			"evidence_refs": evidenceRefs, "proven_lineage_count": provenLineageCount, "bound_lineage_count": boundLineageCount,
 			"identity_status": identityStatus,
-			"identity_reason": identityReason, "score": score, "score_type": "PG_TS_RANK_CD",
-			"scorer_revision": "postgres-18-ts-rank-cd-v1", "text_search_config": "english", "rank": len(results) + 1,
+			"identity_reason": identityReason, "score": score, "score_type": scoreType,
+			"scorer_revision": scorerRevision, "text_search_config": "english", "rank": len(results) + 1,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []any{}, "error": "LEXICAL_RESULT_READ_FAILED"})
+		return
 	}
 	for _, result := range results {
 		result["candidate_count"] = len(results)
@@ -4297,32 +4546,34 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 	}
 	identityStatus := "REVIEW_REQUIRED"
 	identityReason := "ATLAS_FTS_REVISION_INCOMPLETE"
-	if len(results) == 0 || identityPassCount == len(results) {
+	if len(results) > 0 && identityPassCount == len(results) {
 		identityStatus = "PASS"
 		identityReason = ""
 	}
 	json.NewEncoder(w).Encode(map[string]any{
-		"results":             results,
-		"lane":                "postgres_fts",
-		"legacy_lane":         "bm25",
-		"query_checksum":      queryChecksum,
-		"candidate_count":     len(results),
-		"score_type":          "PG_TS_RANK_CD",
-		"scorer_revision":     "postgres-18-ts-rank-cd-v1",
-		"text_search_config":  "english",
-		"identity_status":     identityStatus,
-		"identity_reason":     identityReason,
-		"identity_pass_count": identityPassCount,
-		"read_only":           true,
-		"total_ms":            time.Since(started).Milliseconds(),
+		"results":                      results,
+		"lane":                         lane,
+		"legacy_lane":                  "bm25",
+		"query_checksum":               queryChecksum,
+		"candidate_count":              len(results),
+		"score_type":                   scoreType,
+		"scorer_revision":              scorerRevision,
+		"text_search_config":           "english",
+		"identity_status":              identityStatus,
+		"identity_reason":              identityReason,
+		"identity_pass_count":          identityPassCount,
+		"read_only":                    true,
+		"qualified_only":               body.QualifiedOnly,
+		"qualified_workspace_revision": body.WorkspaceRevision,
+		"total_ms":                     time.Since(started).Milliseconds(),
 		"capability": map[string]any{
 			"schema":             "atlas.indexed-rpc-capability.v1",
 			"capabilityId":       "go-retrieval:postgres-fts:v1",
 			"operation":          "POSTGRES_FTS_SEARCH",
 			"executor":           "GO_RETRIEVAL",
 			"proofState":         "PROVEN",
-			"trueBm25":           false,
-			"scoreType":          "PG_TS_RANK_CD",
+			"trueBm25":           body.Scorer == "PARADEDB_BM25",
+			"scoreType":          scoreType,
 			"identityStatus":     identityStatus,
 			"canonicalAuthority": false,
 		},
@@ -4442,9 +4693,23 @@ func main() {
 	if err != nil {
 		log.Fatalf("[retrieval] gRPC listen: %v", err)
 	}
+	var unixListener net.Listener
+	var unixEndpoint grpcUnixEndpointConfig
+	if socketPath := os.Getenv("GRPC_UDS_PATH"); socketPath != "" {
+		epoch, parseErr := strconv.ParseUint(os.Getenv("GRPC_UDS_EPOCH"), 10, 64)
+		unixEndpoint = grpcUnixEndpointConfig{SocketPath: socketPath, LeasePath: os.Getenv("GRPC_UDS_LEASE_PATH"),
+			WorkerID: os.Getenv("GRPC_UDS_WORKER_ID"), Epoch: epoch}
+		if parseErr != nil || verifyGRPCUnixEndpointLease(unixEndpoint.LeasePath, socketPath, unixEndpoint.WorkerID, epoch, time.Now().UTC()) != nil {
+			log.Fatalf("[retrieval] gRPC UDS lease invalid")
+		}
+		unixListener, err = listenQualifiedUnixGRPC(socketPath)
+		if err != nil {
+			log.Fatalf("[retrieval] gRPC UDS listen: %v", err)
+		}
+	}
 	grpcSrv := grpc.NewServer(
-		grpc.UnaryInterceptor(serviceGRPCUnaryAuthInterceptor(cfg.ServiceAuthToken)),
-		grpc.StreamInterceptor(serviceGRPCStreamAuthInterceptor(cfg.ServiceAuthToken)),
+		grpc.ChainUnaryInterceptor(serviceGRPCUnaryAuthInterceptor(cfg.ServiceAuthToken), unixEndpoint.unary),
+		grpc.ChainStreamInterceptor(serviceGRPCStreamAuthInterceptor(cfg.ServiceAuthToken), unixEndpoint.stream),
 		grpc.KeepaliveParams(keepalive.ServerParameters{
 			MaxConnectionIdle:     5 * time.Minute,
 			MaxConnectionAge:      10 * time.Minute,
@@ -4520,6 +4785,13 @@ func main() {
 			slog.Error("[retrieval] gRPC", "err", err)
 		}
 	}()
+	if unixListener != nil {
+		go func() {
+			if err := grpcSrv.Serve(unixListener); err != nil {
+				slog.Error("[retrieval] gRPC UDS", "err", err)
+			}
+		}()
+	}
 	go func() {
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			slog.Error("[retrieval] HTTP", "err", err)

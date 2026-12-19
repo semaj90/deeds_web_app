@@ -15,7 +15,8 @@ const REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 const EMBEDDING_SCHEMA = 'eg2-mrl-v1';
 const SPARSE_TOKENIZER_REV = 'unicode-word-lower-fnv1a32-tf-v1';
 const WORKSPACE_REV = 'sha256:4c0a2ce6d7eb4b234618e0a05f1a8c80d5ce6071406e5c068b65ed5aa12ebce0';
-const REPR_REV = 'sha256:84429f2d0ce27433e0036e57488c547f27e7c56fb84f956d12715331c088de24';
+// The historical digest has no verified representation-registry binding.
+const REPR_REV = null;
 
 function deterministicPointUuid(chunkId, representationId, embeddingRevision, embeddingSchema) {
   const buf = createHash('sha256')
@@ -135,13 +136,14 @@ const sealedProjectionRevision = `sha256:${createHash('sha256')
   .update(JSON.stringify({ collection: COLLECTION, workspaceRevision: WORKSPACE_REV, representationId: REPRESENTATION_ID, entries: manifestEntries }))
   .digest('hex')}`;
 for (const pt of points) {
-  pt.payload.representation_revision = sealedProjectionRevision;
+  pt.payload.projection_revision = sealedProjectionRevision;
 }
 
 let upserted = 0;
 let readbackPointsCount = null;
 let readbackVerifiedCount = 0;
 if (apply && points.length > 0) {
+  if (!REPR_REV) throw new Error('EG2_REGISTERED_REPRESENTATION_REVISION_REQUIRED');
   const res = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points?wait=true`, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
@@ -171,7 +173,8 @@ if (apply && points.length > 0) {
         expectedIds.has(pt.id) &&
         pt.payload?.workspace_revision === WORKSPACE_REV &&
         pt.payload?.representation_id === REPRESENTATION_ID &&
-        pt.payload?.representation_revision === sealedProjectionRevision
+        pt.payload?.representation_revision === REPR_REV &&
+        pt.payload?.projection_revision === sealedProjectionRevision
       ) {
         readbackVerifiedCount++;
       }

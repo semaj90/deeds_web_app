@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
 // WORKFLOW-ACTION-SCHEMA-ADOPTION-02: workflowActionFromDagNode() below constructs via this
 // canonical schema first, then projects down to the local WorkflowActionEventV1Schema shape via
 // fromCanonicalWorkflowActionEvent(). It previously called WorkflowActionEventV1Schema.parse()
@@ -228,6 +229,9 @@ export type ContextDagNodeHandlerV1 = (input: {
   nodeId: string;
   inputs: Record<string, unknown>;
   context?: ContextDagExecutionContextV1;
+  signal: AbortSignal;
+  idempotencyKey: string;
+  attempt: number;
 }) => Promise<unknown>;
 
 export interface ContextDagNodeReceiptV1 {
@@ -261,13 +265,18 @@ const SOFT_DEPENDENCY_IDS: ReadonlySet<string> = new Set(['CACHE_LOOKUP']);
 export async function executeContextToolDagV1(
   rawDag: ContextToolDagV1,
   handlers: Readonly<Record<string, ContextDagNodeHandlerV1>>,
-  options: { nodeTimeoutMs?: number } = {},
+  options: { nodeTimeoutMs?: number; maxConcurrency?: number; signal?: AbortSignal; retryBudget?: number } = {},
 ): Promise<ContextDagExecutionReceiptV1> {
   const dag = validateContextToolDag(rawDag);
   if (dag.canonicalWritesAllowed || dag.nodes.some((n) => !n.readOnly)) {
     throw new Error('executeContextToolDagV1 only runs read-only DAGs with canonicalWritesAllowed=false');
   }
   const timeoutMs = options.nodeTimeoutMs ?? 30_000;
+  const concurrency = options.maxConcurrency ?? 8;
+  let retriesRemaining = options.retryBudget ?? 0;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || !Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 64 ||
+      !Number.isSafeInteger(retriesRemaining) || retriesRemaining < 0 || retriesRemaining > 64)
+    throw new Error('CONTEXT_DAG_EXECUTION_BUDGET_INVALID');
   const byId = new Map(dag.nodes.map((n) => [n.nodeId, n] as const));
   const levelOf = new Map<string, number>();
   const levelFor = (id: string): number => {
@@ -286,14 +295,35 @@ export async function executeContextToolDagV1(
 
   const outputs: Record<string, unknown> = {};
   const receipts = new Map<string, ContextDagNodeReceiptV1>();
-  const withTimeout = <T,>(p: Promise<T>): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error(`node timed out after ${timeoutMs}ms`)), timeoutMs);
-      p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
-    });
+  // A handler may ignore cancellation. Keep its slot until the underlying work settles.
+  let activeHandlers = 0;
+  const runBounded = async (run: (signal: AbortSignal) => Promise<unknown>) => {
+    const controller = new AbortController();
+    const cancel = () => controller.abort(new Error('CONTEXT_DAG_CANCELLED'));
+    if (options.signal?.aborted) cancel();
+    else options.signal?.addEventListener('abort', cancel, { once: true });
+    const timer = setTimeout(() => controller.abort(new Error(`node timed out after ${timeoutMs}ms`)), timeoutMs);
+    let onAbort: (() => void) | undefined;
+    try {
+      const aborted = new Promise<never>((_, reject) => {
+        onAbort = () => reject(controller.signal.reason);
+        if (controller.signal.aborted) onAbort();
+        else controller.signal.addEventListener('abort', onAbort, { once: true });
+      });
+      return await Promise.race([aborted, Promise.resolve().then(() => {
+        controller.signal.throwIfAborted();
+        activeHandlers++;
+        return Promise.resolve().then(() => run(controller.signal)).finally(() => { activeHandlers--; });
+      })]);
+    } finally {
+      clearTimeout(timer);
+      if (onAbort) controller.signal.removeEventListener('abort', onAbort);
+      options.signal?.removeEventListener('abort', cancel);
+    }
+  };
 
   for (let level = 0; level < levels.length; level += 1) {
-    await Promise.all(levels[level].map(async (nodeId) => {
+    const runNode = async (nodeId: string) => {
       const node = byId.get(nodeId)!;
       const failedDeps = node.dependsOn.filter((d) => receipts.get(d)?.status !== 'OK');
       const okDeps = node.dependsOn.filter((d) => receipts.get(d)?.status === 'OK');
@@ -320,23 +350,50 @@ export async function executeContextToolDagV1(
         const inputs: Record<string, unknown> = {};
         for (const d of okDeps) inputs[d] = outputs[d];
         // Promise.resolve: a handler that returns a plain value (not a Promise) is still a success.
-        outputs[nodeId] = await withTimeout(Promise.resolve(handler({
-          nodeId,
-          inputs,
-          context: {
+        const context = {
             workflowId: dag.workflowId,
             workflowRevision: dag.workflowRevision,
             requestId: dag.requestId,
             workspaceRevision: dag.workspaceRevision,
             graphRevision: dag.graphRevision,
             producerRevision: dag.producerRevision,
-          },
-        })));
+        };
+        const idempotencyKey = createHash('sha256').update(JSON.stringify([
+          dag.workflowId, dag.workflowRevision, dag.requestId, dag.workspaceRevision, dag.graphRevision,
+          dag.producerRevision, node.nodeId, node.kind, node.toolName, node.canonicalIds, node.dependsOn,
+        ])).digest('hex');
+        let attempt = 0;
+        for (;;) {
+          try {
+            attempt++;
+            outputs[nodeId] = await runBounded((signal) => handler({ nodeId, inputs, signal, context, idempotencyKey, attempt }));
+            break;
+          } catch (error) {
+            // Only explicitly transient failures may retry. Timed-out or cancelled work may still be running.
+            if (options.signal?.aborted || attempt >= node.maxAttempts || retriesRemaining === 0 ||
+                !(error instanceof Error && 'retryable' in error && error.retryable === true)) throw error;
+            retriesRemaining--;
+          }
+        }
         receipts.set(nodeId, { ...base, status: 'OK', durationMs: Date.now() - started, error: null });
       } catch (err) {
         receipts.set(nodeId, { ...base, status: 'FAILED', durationMs: Date.now() - started, error: err instanceof Error ? err.message : String(err) });
       }
-    }));
+    };
+    for (let offset = 0; offset < levels[level].length;) {
+      const available = concurrency - activeHandlers;
+      if (available < 1) {
+        for (const nodeId of levels[level].slice(offset)) {
+          const node = byId.get(nodeId)!;
+          receipts.set(nodeId, { nodeId, kind: node.kind, level, status: 'BLOCKED', durationMs: 0,
+            error: 'CONTEXT_DAG_WORK_STILL_RUNNING', degradedDependencies: [] });
+        }
+        break;
+      }
+      const batch = levels[level].slice(offset, offset + available);
+      await Promise.all(batch.map(runNode));
+      offset += batch.length;
+    }
   }
   const nodes = dag.nodes.map((n) => receipts.get(n.nodeId)!);
   return {

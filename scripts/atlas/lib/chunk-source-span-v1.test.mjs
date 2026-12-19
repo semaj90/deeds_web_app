@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  spanWithinRecordedLinesV1,
   qualifyChunkLineageRowsV1,
   qualifyChunkSourceSpanV1,
   qualifyNormalizedLineEndingSpanV1,
@@ -11,6 +12,16 @@ import {
 } from './chunk-source-span-v1.mjs';
 
 const digest = (value) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+
+test('checks raw byte descriptors against recorded inclusive line windows', () => {
+  const source = Buffer.from('é\r\n🙂 target\r\nend');
+  const descriptor = qualifyNormalizedLineEndingSpanV1({ sourceBytes: source, chunkContent: '🙂 target\nend', sourceRef: 'a.ts' });
+  assert.equal(descriptor.chunkRecipeRevision, 'crlf_to_lf_v1');
+  assert.equal(spanWithinRecordedLinesV1(source, descriptor, 2, 3), true);
+  assert.equal(spanWithinRecordedLinesV1(source, descriptor, 1, 2), false);
+  assert.equal(spanWithinRecordedLinesV1(source, descriptor, 0, 3), false);
+  assert.equal(spanWithinRecordedLinesV1(source, { ...descriptor, endByte: source.length + 1 }, 2, 3), false);
+});
 
 test('qualifies exact producer byte offsets after multibyte UTF-8 without admission', () => {
   const source = Buffer.from('π🙂 export function run() {}', 'utf8');

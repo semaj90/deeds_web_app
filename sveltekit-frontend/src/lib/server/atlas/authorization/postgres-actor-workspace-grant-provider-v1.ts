@@ -67,10 +67,13 @@ function mapVerifiedGrantRowBodyV1(row: GrantRowV1, nowMs: number): ActorWorkspa
 	const issuedAt = timestamp(row.issued_at, 'issued_at');
 	const expiresAt = row.expires_at == null ? undefined : timestamp(row.expires_at, 'expires_at');
 	const revoked = row.revoked_at != null;
+	const notYetIssued = new Date(issuedAt).getTime() > nowMs;
 	const expired = expiresAt !== undefined && new Date(expiresAt).getTime() <= nowMs;
 	const deniedStatus = row.status === 'DENIED';
 	const denialReason = revoked
 		? 'GRANT_REVOKED'
+		: notYetIssued
+			? 'GRANT_NOT_YET_ISSUED'
 		: expired
 			? 'GRANT_REVISION_EXPIRED'
 			: deniedStatus

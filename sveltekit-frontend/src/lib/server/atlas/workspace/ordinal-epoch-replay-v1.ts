@@ -1,6 +1,7 @@
 import { assertCandidateOrdinalMapIntegrityV1, candidateOrdinalMapV1Schema, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import { buildCandidateOrdinalBitsetSelectionV1, compileCandidateOrdinalBitsetGateV1 } from '../features/candidate-ordinal-bitset-selection-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { scoreCompactKnnTileWithOrdinalGateCpuV1 } from '../retrieval/compact-knn-topk.js';
 import { z } from 'zod';
 import { appendWorkspaceEventV1, assertWorkspaceEventChecksumV1, deriveWorkspaceHeadRevisionV1, WorkspaceEventV1Schema, WorkspaceHeadV1Schema, type WorkspaceEventV1, type WorkspaceHeadV1 } from './workspace-event-sourcing-v1.js';
 
@@ -163,4 +164,16 @@ export function compileOrdinalEpochGateV1(state: OrdinalEpochReplayV1, current: 
     || current.ordinalMapChecksum !== state.ordinalMap.ordinalMapChecksum) throw new Error('ORDINAL_EPOCH_STALE');
   return compileCandidateOrdinalBitsetGateV1({ ordinalMap: state.ordinalMap,
     selection: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: state.ordinalMap, selectedOrdinals: state.eligibleOrdinals }) });
+}
+
+/** Recheck the authority head at each scoring boundary. The caller supplies a
+ * fresh readback from its existing authority adapter, never a cached gate.
+ */
+export function scoreOrdinalEpochTileCpuV1(input: {
+  state: OrdinalEpochReplayV1;
+  readCurrent: () => Parameters<typeof compileOrdinalEpochGateV1>[1];
+  tile: Omit<Parameters<typeof scoreCompactKnnTileWithOrdinalGateCpuV1>[0], 'gate'>;
+}) {
+  const gate = compileOrdinalEpochGateV1(input.state, input.readCurrent());
+  return scoreCompactKnnTileWithOrdinalGateCpuV1({ ...input.tile, gate });
 }

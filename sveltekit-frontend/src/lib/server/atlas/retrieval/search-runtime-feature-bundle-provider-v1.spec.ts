@@ -8,7 +8,7 @@ import {
 } from '../identity/workspace-source-binding-v1.js';
 import { buildRevisionAuthorityEnvelopeV1 } from '../identity/revision-authority-envelope-v1.js';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
-import { materializeCandidateFeatureSnapshot } from '../features/candidate-feature-snapshot-v1.js';
+import { materializeCandidateFeatureSnapshot, candidateFeatureSnapshotChecksum } from '../features/candidate-feature-snapshot-v1.js';
 import {
   buildSearchRuntimeFeatureBundleV1,
   createSearchRuntimeFeatureBundleProviderV1,
@@ -126,6 +126,28 @@ const rlmResult = {
 };
 
 describe('SearchRuntime feature bundle v1', () => {
+  it.each(['source', 'graph', 'semantic'] as const)('rejects a substituted %s revision set', (kind) => {
+    const bundle = buildSearchRuntimeFeatureBundleV1(fixture());
+    const field = `${kind}RevisionSetChecksum` as const;
+    expect(() => verifySearchRuntimeFeatureBundleV1({ ...bundle, [field]: 'f'.repeat(64) }))
+      .toThrow(`SERVER_FEATURE_BUNDLE_REVISION_SET_MISMATCH:${kind}`);
+  });
+  it('rejects a rechecksummed feature row bound to another candidate', () => {
+    const bundle = buildSearchRuntimeFeatureBundleV1(fixture());
+    const snapshot = {
+      ...bundle.snapshot,
+      rows: bundle.snapshot.rows.map((row) => ({ ...row, canonicalId: 'candidate:substituted' })),
+    };
+    snapshot.snapshotChecksum = candidateFeatureSnapshotChecksum({
+      candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+      ordinalMapChecksum: snapshot.ordinalMapChecksum,
+      workspaceRevision: snapshot.workspaceRevision,
+      featureRevision: snapshot.featureRevision,
+      rows: snapshot.rows,
+    });
+    expect(() => verifySearchRuntimeFeatureBundleV1({ ...bundle, snapshot }))
+      .toThrow('SERVER_FEATURE_BUNDLE_ORDINAL_BINDING_INVALID:FEATURE_ROW_IDENTITY_REVISION_MISMATCH:0:canonicalId');
+  });
   it('projects sealed feature rows only for the matching request and candidate identity', () => {
     const bundle = buildSearchRuntimeFeatureBundleV1(fixture());
     const row = bundle.snapshot.rows[0]!;

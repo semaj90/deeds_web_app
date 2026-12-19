@@ -4,10 +4,22 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { evaluateFrozenSymbolLexicalStructuralV1 } from './frozen-symbol-lexical-structural-eval-v1.mjs';
+import { evaluateFrozenSymbolLexicalStructuralV1, rankedBinaryMetricsV1 } from './frozen-symbol-lexical-structural-eval-v1.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const jsonl = (rows) => Buffer.from(`${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+test('binary ranking metrics account for missing positives and no-answer cases', () => {
+  const rows = ['x', 'a', 'b'].map(candidateId => ({ candidateId }));
+  const m = rankedBinaryMetricsV1(rows, new Set(['a', 'b', 'c']), 2);
+  assert.equal(m.precision, 0.5);
+  assert.equal(m.recall, 1 / 3);
+  assert.equal(m.reciprocalRank, 0.5);
+  assert.equal(m.averagePrecision, 0.25);
+  assert.ok(m.ndcg > 0 && m.ndcg < 1);
+  assert.equal(rankedBinaryMetricsV1(rows, new Set(), 2), null);
+  assert.throws(() => rankedBinaryMetricsV1([rows[0], rows[0]], new Set(['x']), 2));
+});
 
 test('frozen lexical/structural evaluation binds sparse rows to a checksummed ordinal map', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'atlas-frozen-lexical-'));
@@ -50,6 +62,7 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
       caseId: 'fixture:query:resolve-task',
       query: 'resolveTask',
       positiveCandidateIds: [candidate.candidateId],
+      hardNegativeCandidateIds: [],
       expectedOutcome: 'ANSWER_FOUND',
       relevanceLabelStatus: 'NOT_A_REVIEWED_GOLDEN_LABEL',
       labelBasis: 'MANUAL_FIXTURE_EXPECTATION',
@@ -60,14 +73,18 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
       query: 'task resolve',
     };
     const candidateBytes = jsonl([candidate]);
-    const queryBytes = jsonl([query, reorderedQuery]);
+    const negativeQuery = {
+      ...query, caseId: 'fixture:query:abstain', expectedOutcome: 'NO_ANSWER',
+      positiveCandidateIds: [], hardNegativeCandidateIds: [candidate.candidateId],
+    };
+    const queryBytes = jsonl([query, reorderedQuery, negativeQuery]);
     const candidateDigest = sha(candidateBytes);
     const queryDigest = sha(queryBytes);
     const manifest = {
       schema: 'atlas.frozen-evaluation-corpus-release.v1',
       releaseId: 'fixture-release',
       workspaceRevision,
-      counts: { candidates: 1, queryCases: 2 },
+      counts: { candidates: 1, queryCases: 3 },
       authority: { canonicalAuthority: false, productionAdmission: false, qloraExportEligible: false },
       structuralCrosswalk: { reportSha256: 'c'.repeat(64) },
       artifacts: {
@@ -85,13 +102,18 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
     assert.equal(result.candidateOrdinalCount, 1);
     assert.deepEqual(result.csr.shape, [1, 8]);
     assert.equal(result.queries[0].lexical.firstPositiveRank, 1);
+    assert.equal(result.queries[0].lexical.scoredTop[0].candidateId, candidate.candidateId);
+    assert.ok(result.queries[0].lexical.scoredTop[0].score > 0);
     assert.equal(result.queries[0].structural.firstPositiveRank, 1);
+    assert.equal(result.queries[0].hardNegativeCount, 0);
     assert.equal(result.queries[0].structural.hits[0].sourceRef, candidate.sourceRef);
     assert.equal(result.queries[1].lexical.firstPositiveRank, 1);
     assert.equal(result.queries[1].structural.hits.length, 0, 'reordered identifier tokens must not count as an exact symbol hit');
+    assert.deepEqual(result.queries[2].hardNegativeScoredHitsAtK.lexical, [candidate.candidateId]);
+    assert.deepEqual(result.queries[2].hardNegativeScoredHitsAtK.structural, [candidate.candidateId]);
     assert.equal(result.authority.trainingEligible, false);
     assert.equal(result.authority.writesPerformed, false);
-    assert.equal(result.chunkingAblations.variants.length, 13);
+    assert.equal(result.chunkingAblations.variants.length, 14);
     const astVariant = result.chunkingAblations.variants[0];
     assert.equal(astVariant.chunkCount, 1);
     assert.equal(astVariant.metrics.qrelsStatus, 'MANUAL_FIXTURE_EXPECTATIONS_NOT_REVIEWED_HUMAN_RELEVANCE');
@@ -99,8 +121,30 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
     assert.deepEqual(astVariant.chunkIdentityMap[0].symbolVersionIds, ['fixture:symbol-version:resolve-task']);
     assert.equal(astVariant.chunkIdentityMap[0].byteStart, 7);
     assert.equal(astVariant.chunkIdentityMap[0].byteEnd, Buffer.byteLength(candidateText, 'utf8'));
-    assert.equal(result.chunkingAblations.variants[1].windowSize, 128);
-    assert.equal(result.chunkingAblations.variants[1].overlap, 0);
+    assert.equal(astVariant.sourceCoverage.length, 1);
+    assert.ok(astVariant.sourceCoverage[0].coveredNonWhitespaceBytes > 0);
+    assert.ok(astVariant.sourceCoverage[0].coveredNonWhitespaceBytes < astVariant.sourceCoverage[0].totalNonWhitespaceBytes);
+    assert.ok(astVariant.sourceCoverage[0].uncoveredRanges.length > 0);
+    const residual = result.chunkingAblations.variants[1];
+    assert.ok(residual.residualChunkCount > 0);
+    assert.equal(residual.sourceCoverage[0].coveredNonWhitespaceBytes, residual.sourceCoverage[0].totalNonWhitespaceBytes);
+    assert.equal(residual.residualAuthority, 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION');
+    assert.equal(residual.metrics.abstentionThresholdSelected, false);
+    assert.ok(residual.metrics.abstentionCurve.length > 0);
+    assert.ok(residual.metrics.abstentionCurve.every((point) => point.falseAnswer + point.abstainedNoAnswer === residual.metrics.noAnswerQueryCount));
+    const window = result.chunkingAblations.variants[2];
+    assert.equal(window.windowSize, 128);
+    assert.equal(window.overlap, 0);
+    assert.equal(window.truncationCount, null);
+    assert.equal(window.modelTokenBudgetStatus, 'UNMEASURED_REQUIRES_PINNED_TOKENIZER');
+    const invalidQueryBytes = jsonl([{ ...query, hardNegativeCandidateIds: [candidate.candidateId] }, reorderedQuery]);
+    const invalidManifest = { ...manifest, counts: { ...manifest.counts, queryCases: 2 }, artifacts: { ...manifest.artifacts,
+      'queries.jsonl': { sha256: sha(invalidQueryBytes), bytes: invalidQueryBytes.length } } };
+    const invalidManifestBytes = Buffer.from(`${JSON.stringify(invalidManifest)}\n`);
+    await writeFile(path.join(root, 'queries.jsonl'), invalidQueryBytes);
+    await writeFile(path.join(root, 'manifest.json'), invalidManifestBytes);
+    await writeFile(path.join(root, 'manifest.sha256'), `${sha(invalidManifestBytes)}  manifest.json\n`);
+    await assert.rejects(evaluateFrozenSymbolLexicalStructuralV1(root), /HARD_NEGATIVE_INVALID/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

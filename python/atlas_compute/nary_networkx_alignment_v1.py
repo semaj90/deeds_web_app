@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 import hashlib
 import json
+import numpy as np
 from pathlib import Path
 import yaml
 from yaml.constructor import ConstructorError
@@ -200,6 +201,54 @@ def build_role_incidence_csr_v1(snapshot: GraphSnapshot) -> dict[str, object]:
         json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     return {**body, "matrixChecksum": checksum}
+
+
+def rank_snapshot_hypergraph_ppr_v1(
+    snapshot: GraphSnapshot, *, seed_entities: Sequence[str],
+    fact_weights: Mapping[str, float], allowed_roles: Sequence[str],
+    alpha: float = 0.15, tolerance: float = 1e-6, max_iterations: int = 50,
+) -> dict[str, object]:
+    """Rank entities on the verified role incidence projection of a frozen snapshot.
+
+    Role selection is explicit and remains part of the receipt. Fact weights
+    must cover exactly the selected facts. This numerical result grants no admission.
+    """
+    from scipy import sparse
+    from .spectral_reference import hypergraph_personalized_pagerank_sparse
+
+    incidence = build_role_incidence_csr_v1(snapshot)
+    entities, facts, roles = incidence['entityOrdinals'], incidence['factOrdinals'], incidence['roles']
+    selected = sorted(set(allowed_roles))
+    if not selected or len(selected) != len(allowed_roles) or any(role not in roles for role in selected):
+        raise ValueError('HYPERGRAPH_PPR_ROLES_INVALID')
+    h = sparse.csr_matrix((len(entities), len(facts)), dtype=np.float64)
+    for role in selected:
+        data = roles[role]
+        h = h + sparse.csr_matrix((data['data'], data['indices'], data['indptr']), shape=data['shape'])
+    h.data[:] = 1  # Multiple roles on the same entity/fact pair count once in H.
+    used = np.asarray(h.sum(axis=0)).ravel() > 0
+    active_facts = [fact for fact, keep in zip(facts, used) if keep]
+    if set(fact_weights) != set(active_facts):
+        raise ValueError('HYPERGRAPH_PPR_FACT_WEIGHT_IDENTITY_MISMATCH')
+    entity_index = {entity: i for i, entity in enumerate(entities)}
+    if any(entity not in entity_index for entity in seed_entities):
+        raise ValueError('HYPERGRAPH_PPR_SEED_IDENTITY_MISMATCH')
+    weights = np.asarray([fact_weights[fact] for fact in active_facts], dtype=np.float64)
+    result = hypergraph_personalized_pagerank_sparse(
+        h[:, used], weights, [entity_index[e] for e in seed_entities], alpha=alpha,
+        tolerance=tolerance, max_iterations=max_iterations,
+    )
+    body = {'schema': 'atlas.hypergraph-ppr-diagnostic.v1', 'graphRevision': snapshot.graph_revision,
+            'incidenceChecksum': incidence['matrixChecksum'], 'roles': selected,
+            'factWeights': {fact: float(fact_weights[fact]) for fact in active_facts},
+            'seedEntities': list(seed_entities), 'alpha': alpha, 'tolerance': tolerance,
+            'maxIterations': max_iterations, 'iterations': result['iterations'],
+            'residualL1': result['residualL1'], 'converged': result['converged'],
+            'scores': [[entity, float(score)] for entity, score in zip(entities, result['scores'])],
+            'canonicalAuthority': False}
+    checksum = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True,
+        separators=(',', ':'), allow_nan=False).encode('utf-8')).hexdigest()
+    return {**body, 'checksum': checksum}
 
 
 def _verify_graph_snapshot(snapshot: GraphSnapshot) -> None:

@@ -1626,6 +1626,18 @@ export namespace yorha {
 
             /** CodebaseSearchRequest atlasContext */
             atlasContext?: (yorha.shared.IAtlasRequestContextV2|null);
+
+            /** CodebaseSearchRequest projectionRevision */
+            projectionRevision?: (string|null);
+
+            /** CodebaseSearchRequest sourceRefs */
+            sourceRefs?: (string[]|null);
+
+            /** CodebaseSearchRequest sourceRevisionByRef */
+            sourceRevisionByRef?: ({ [k: string]: string }|null);
+
+            /** CodebaseSearchRequest candidateArpcCompression */
+            candidateArpcCompression?: (string|null);
         }
 
         /** Represents a CodebaseSearchRequest. */
@@ -1669,6 +1681,18 @@ export namespace yorha {
 
             /** CodebaseSearchRequest atlasContext. */
             public atlasContext?: (yorha.shared.IAtlasRequestContextV2|null);
+
+            /** CodebaseSearchRequest projectionRevision. */
+            public projectionRevision: string;
+
+            /** CodebaseSearchRequest sourceRefs. */
+            public sourceRefs: string[];
+
+            /** CodebaseSearchRequest sourceRevisionByRef. */
+            public sourceRevisionByRef: { [k: string]: string };
+
+            /** CodebaseSearchRequest candidateArpcCompression. */
+            public candidateArpcCompression: string;
 
             /**
              * Creates a new CodebaseSearchRequest instance using the specified properties.
@@ -2052,6 +2076,15 @@ export namespace yorha {
 
             /** CodebaseChunk candidateOrdinal */
             candidateOrdinal?: (number|Long|null);
+
+            /** CodebaseChunk canonicalLineageStatus */
+            canonicalLineageStatus?: (string|null);
+
+            /** CodebaseChunk canonicalLineageReason */
+            canonicalLineageReason?: (string|null);
+
+            /** CodebaseChunk candidateArpc */
+            candidateArpc?: (Uint8Array|null);
         }
 
         /** Represents a CodebaseChunk. */
@@ -2125,6 +2158,15 @@ export namespace yorha {
 
             /** CodebaseChunk candidateOrdinal. */
             public candidateOrdinal: (number|Long);
+
+            /** CodebaseChunk canonicalLineageStatus. */
+            public canonicalLineageStatus: string;
+
+            /** CodebaseChunk canonicalLineageReason. */
+            public canonicalLineageReason: string;
+
+            /** CodebaseChunk candidateArpc. */
+            public candidateArpc: Uint8Array;
 
             /**
              * Creates a new CodebaseChunk instance using the specified properties.
@@ -6377,6 +6419,9 @@ export namespace yorha {
 
             /** AtlasRequestContextV2 packetRevision */
             packetRevision?: (string|null);
+
+            /** AtlasRequestContextV2 sourceRevision */
+            sourceRevision?: (string|null);
         }
 
         /** Represents an AtlasRequestContextV2. */
@@ -6405,6 +6450,9 @@ export namespace yorha {
 
             /** AtlasRequestContextV2 packetRevision. */
             public packetRevision: string;
+
+            /** AtlasRequestContextV2 sourceRevision. */
+            public sourceRevision: string;
 
             /**
              * Creates a new AtlasRequestContextV2 instance using the specified properties.
@@ -6540,6 +6588,9 @@ export namespace yorha {
 
             /** AtlasToolReceiptV2 receiptChecksum */
             receiptChecksum?: (string|null);
+
+            /** AtlasToolReceiptV2 sourceRevision */
+            sourceRevision?: (string|null);
         }
 
         /** Represents an AtlasToolReceiptV2. */
@@ -6604,6 +6655,9 @@ export namespace yorha {
 
             /** AtlasToolReceiptV2 receiptChecksum. */
             public receiptChecksum: string;
+
+            /** AtlasToolReceiptV2 sourceRevision. */
+            public sourceRevision: string;
 
             /** AtlasToolReceiptV2 _retrievalConfidence. */
             public _retrievalConfidence?: "retrievalConfidence";

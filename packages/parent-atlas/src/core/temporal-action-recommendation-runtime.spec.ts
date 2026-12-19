@@ -6,6 +6,8 @@ import {
 } from './temporal-action-ledger.js';
 import {
   aggregateHistoricalActions,
+  estimateProceduralActionOutcomeV1,
+  compileProceduralActionFeatureRowV1,
   compileActionFeatureRowFromHistory,
   compileOpenSpecActionLink,
   recommendNextActionsDeterministic,
@@ -56,6 +58,64 @@ function event(input: { opcode: string; outcome: 'SUCCESS_EXACT' | 'NO_RESULT' |
 }
 
 describe('temporal action recommendation runtime', () => {
+  it('estimates only exact, prior, deduplicated executions', () => {
+    const descriptorForQuery = descriptor({ opcode: 'RG_SEARCH' });
+    const first = event({ opcode: 'RG_SEARCH', outcome: 'SUCCESS_EXACT', sequence: 1 });
+    const failed = event({ opcode: 'RG_SEARCH', outcome: 'TOOL_ERROR', sequence: 2 });
+    const future = event({ opcode: 'RG_SEARCH', outcome: 'SUCCESS_EXACT', sequence: 3 });
+    const unrelated = event({ opcode: 'SYNTHESIZE', outcome: 'SUCCESS_EXACT', sequence: 4 });
+    const result = estimateProceduralActionOutcomeV1({
+      descriptor: descriptorForQuery,
+      observed_before: '2026-08-21T12:00:03.000Z',
+      events: [first, first, failed, future, unrelated],
+    });
+    expect(result.attempts).toBe(2);
+    expect(result.success_probability).toBe(0.5);
+    expect(result.mean_latency_ms).toBe(20);
+    expect(result.evidence_refs).toEqual([first.event_id, failed.event_id]);
+    expect(result.causal_claim).toBe(false);
+  });
+
+  it('leaves unknown outcomes null and rejects tampered history or unproven revisions', () => {
+    const d = descriptor({ opcode: 'RG_SEARCH' });
+    const base = { descriptor: d, observed_before: '2026-08-21T12:00:03.000Z' };
+    expect(estimateProceduralActionOutcomeV1({ ...base, events: [] }).success_probability).toBeNull();
+    const e = event({ opcode: 'RG_SEARCH', outcome: 'SUCCESS_EXACT', sequence: 1 });
+    expect(() => estimateProceduralActionOutcomeV1({ ...base, events: [{ ...e, event_checksum: H('bad') }] }))
+      .toThrow('ACTION_EVENT_CHECKSUM_MISMATCH');
+    expect(() => estimateProceduralActionOutcomeV1({
+      ...base, descriptor: { ...d, applicability: {
+        ...d.applicability, source_revision: { value: null, authority: 'UNPROVEN', evidence_refs: [] },
+      } }, events: [],
+    })).toThrow('PROCEDURAL_OUTCOME_UNPROVEN_APPLICABILITY');
+    expect(() => estimateProceduralActionOutcomeV1({
+      ...base, descriptor: { ...d, applicability: {
+        ...d.applicability, valid_time: { from: null, to: '2026-08-21T12:00:02.000Z' },
+      } }, events: [],
+    })).toThrow('PROCEDURAL_OUTCOME_DESCRIPTOR_EXPIRED');
+  });
+
+  it('feeds the existing action row without changing non-procedural evidence', () => {
+    const candidate = {
+      candidate_action_id: 'candidate:rg', opcode: 'RG_SEARCH', query_class: 'EXACT_SYMBOL',
+      target_class: 'symbol', semantic_affinity: 0.7, structural_affinity: 0.9,
+      query_class_affinity: 1, expected_information_gain: 0.8, execution_cost: 0.1,
+      estimated_latency: 0.2, mutation_risk: 0, token_savings: 0.2,
+      dependency_readiness: 1, downstream_utility: 0.4, feature_revision: 'features:v1',
+    };
+    const result = compileProceduralActionFeatureRowV1({
+      candidate, descriptor: descriptor({ opcode: 'RG_SEARCH' }),
+      observed_before: '2026-08-21T12:00:03.000Z',
+      events: [event({ opcode: 'RG_SEARCH', outcome: 'SUCCESS_EXACT', sequence: 1 })],
+    });
+    expect(result.row.historical_success_rate).toBeCloseTo(2 / 3);
+    expect(result.row.semantic_affinity).toBe(candidate.semantic_affinity);
+    expect(result.row.execution_cost).toBe(candidate.execution_cost);
+    expect(() => compileProceduralActionFeatureRowV1({
+      candidate, descriptor: descriptor({ opcode: 'SYNTHESIZE' }),
+      observed_before: '2026-08-21T12:00:03.000Z', events: [],
+    })).toThrow('PROCEDURAL_CANDIDATE_DESCRIPTOR_MISMATCH');
+  });
   it('aggregates finalized history deterministically', () => {
     const events = [
       event({ opcode: 'RG_SEARCH', outcome: 'SUCCESS_EXACT', sequence: 1 }),

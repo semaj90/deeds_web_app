@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import {
+  deriveWorkspaceHeadRevisionV1,
   WorkspaceEventV1Schema,
   WorkspaceHeadV1Schema,
   type WorkspaceEventV1,
@@ -184,6 +185,51 @@ async function readHead(client: PoolClient, workspaceId: string, lock: boolean):
     [workspaceId],
   );
   return result.rows[0] ? headFromRow(result.rows[0]) : null;
+}
+
+/** Read the durable head without acquiring a write lock. Graph watermarks and
+ * ordinal epochs have separate owners and cannot be inferred from this row. */
+export async function readPostgresWorkspaceHeadV1(pool: Pool, workspaceId: string): Promise<WorkspaceHeadV1 | null> {
+  if (!workspaceId.trim()) throw new Error('WORKSPACE_HEAD_ID_REQUIRED');
+  const client = await pool.connect();
+  try {
+    const head = await readHead(client, workspaceId, false);
+    if (!head) return null;
+    if (head.workspaceId !== workspaceId || head.workspaceHeadRevision !== deriveWorkspaceHeadRevisionV1(
+      head.baseSnapshotRevision, head.lastEventSequence, head.deltaRootChecksum,
+    )) throw new Error('WORKSPACE_HEAD_READBACK_INVALID');
+    return head;
+  } finally {
+    client.release();
+  }
+}
+
+/** Compose independent head and projection readbacks. The projection owner must
+ * attest the head it indexed; an absent or lagging projection cannot open a gate. */
+export function createPostgresOrdinalCurrentReaderV1(input: {
+  pool: Pool;
+  workspaceId: string;
+  readProjection: (workspaceId: string) => Promise<{
+    workspaceId: string; workspaceHeadRevision: string; graphWatermark: string;
+    dagEpoch: string; ordinalMapChecksum: string;
+  } | null>;
+}) {
+  return async () => {
+    const head = await readPostgresWorkspaceHeadV1(input.pool, input.workspaceId);
+    if (!head) throw new Error('ORDINAL_CURRENT_HEAD_UNAVAILABLE');
+    const projection = await input.readProjection(input.workspaceId);
+    if (!projection || projection.workspaceId !== head.workspaceId ||
+      projection.workspaceHeadRevision !== head.workspaceHeadRevision ||
+      !projection.graphWatermark?.trim() || !projection.dagEpoch?.trim() ||
+      !/^[a-f0-9]{64}$/.test(projection.ordinalMapChecksum)) {
+      throw new Error('ORDINAL_CURRENT_PROJECTION_UNQUALIFIED');
+    }
+    // Detect a head change during the independent projection read.
+    const after = await readPostgresWorkspaceHeadV1(input.pool, input.workspaceId);
+    if (!after || after.workspaceHeadRevision !== head.workspaceHeadRevision) throw new Error('ORDINAL_CURRENT_HEAD_CHANGED');
+    return { workspaceId: head.workspaceId, workspaceHeadRevision: head.workspaceHeadRevision,
+      graphWatermark: projection.graphWatermark, dagEpoch: projection.dagEpoch, ordinalMapChecksum: projection.ordinalMapChecksum };
+  };
 }
 
 function createTransaction(client: PoolClient): FencedWorkspaceEventTransactionV1 {

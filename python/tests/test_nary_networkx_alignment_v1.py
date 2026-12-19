@@ -5,6 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 from jsonschema import Draft202012Validator
 from atlas_compute.nary_networkx_alignment_v1 import (
+    rank_snapshot_hypergraph_ppr_v1,
     _canonical_json,
     build_snapshot,
     build_snapshot_from_admitted_proposals,
@@ -25,6 +26,27 @@ from parent_atlas_ontology.models import (
 def fact(fid="f",revision="g",checksum="hash",evidence_refs=None):
     return dict(fact_id=fid,graph_revision=revision,checksum=checksum,evidence_refs=["ev"] if evidence_refs is None else evidence_refs,
       participant_ids=["a","b"],participant_roles=["actor","target"])
+
+
+def test_role_qualified_hypergraph_ppr_receipt():
+    import pytest
+    source = fact()
+    source['participant_ids'].append('c')
+    source['participant_roles'].append('evidence')
+    snapshot = build_snapshot([source], graph_revision='g')
+    result = rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=['packet:a'],
+        fact_weights={'fact:f': 1.0}, allowed_roles=['actor', 'target', 'evidence'])
+    assert result['converged'] and not result['canonicalAuthority']
+    assert len(result['scores']) == 3
+    assert sum(score for _, score in result['scores']) == pytest.approx(1)
+    assert result['checksum'] == rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=['packet:a'],
+        fact_weights={'fact:f': 1.0}, allowed_roles=['evidence', 'target', 'actor'])['checksum']
+    with pytest.raises(ValueError, match='SEED_IDENTITY'):
+        rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=['packet:missing'],
+            fact_weights={'fact:f': 1.0}, allowed_roles=['actor'])
+    with pytest.raises(ValueError, match='WEIGHT_IDENTITY'):
+        rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=['packet:a'],
+            fact_weights={}, allowed_roles=['actor'])
 
 def admitted_proposal():
     repository_root = Path(__file__).resolve().parents[2]

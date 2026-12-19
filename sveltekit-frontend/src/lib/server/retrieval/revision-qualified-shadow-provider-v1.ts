@@ -28,8 +28,9 @@ import {
   type ChunkRetrievalProfileV2,
 } from '../atlas/retrieval/chunk-retrieval-profile-v2.js';
 import type { SearchRuntimeLiveFeatureSupplementV1 } from '../atlas/retrieval/search-runtime-live-feature-join-v1.js';
-import type { SearchRuntimeContextManifestShadowSourceRowsV1 } from '../atlas/retrieval/search-runtime-context-manifest-shadow-v1.js';
+import type { SearchRuntimeContextManifestShadowConfigV1, SearchRuntimeContextManifestShadowSourceRowsV1 } from '../atlas/retrieval/search-runtime-context-manifest-shadow-v1.js';
 import { createCandidateOrdinalSourceReaderV1 } from '../atlas/workflow/admitted-ast-grep-provider-v1.js';
+import { readRetrievedChunkLineageV1 } from '../atlas/identity/retrieved-chunk-lineage-reader-v1.js';
 
 type Candidate = {
   candidateOrdinal: number;
@@ -53,6 +54,8 @@ export type CanonicalShadowProvidersV1 = {
   // Test-only override. Production uses the ordinal-map-bound confined reader below.
   readSource?: (candidate: Candidate) => Promise<Uint8Array | null>;
   verifySourceBinding?: (candidate: Candidate, sourceText: string) => Promise<GroundedExtractionSourceBindingReceiptV1>;
+  // Override for isolated tests; the default reads the canonical membership owner.
+  readChunkLineage?: typeof readRetrievedChunkLineageV1;
   loadProfile: (candidate: Candidate) => Promise<ChunkRetrievalProfileV2 | null>;
   loadSupplement: (candidate: Candidate) => Promise<unknown>;
 };
@@ -69,7 +72,8 @@ function isLiveFeatureSupplement(value:unknown):value is SearchRuntimeLiveFeatur
   if(!isRecord(value)||!isRecord(value.producerRevisions)||!Array.isArray(value.evidenceRefs))return false;
   const producerRevisionKeys=Object.keys(value.producerRevisions).sort();
   const requiredProducerRevisionKeys=['executionUtility','processFit','retrievalFrequency'];
-  return nonempty(value.packetKey)&&isFiniteNumber(value.retrievalFrequency)&&isFiniteNumber(value.executionUtility)&&
+  return nonempty(value.packetKey)&&nonempty(value.chunkRowId)&&nonempty(value.sourceRevision)&&
+    nonempty(value.workspaceRevision)&&nonempty(value.requestId)&&isFiniteNumber(value.retrievalFrequency)&&isFiniteNumber(value.executionUtility)&&
     isFiniteNumber(value.processFit)&&nonempty(value.featureRevision)&&
     producerRevisionKeys.length===requiredProducerRevisionKeys.length&&
     producerRevisionKeys.every((key,index)=>key===requiredProducerRevisionKeys[index])&&
@@ -100,6 +104,7 @@ export async function resolveRevisionQualifiedShadowSourcesV1(
     if(selected.has(undefined))return unavailable('PACKET_IDENTITY_MISSING');
     const profiles:ChunkRetrievalProfileV2[]=[];
     const supplements:SearchRuntimeLiveFeatureSupplementV1[]=[];
+    if(selected.size>256)return unavailable('CANDIDATE_LIMIT_EXCEEDED');
     const seen=new Set<string>();
     for(const packetKey of selected){
       const ordinalMatches=ordinalMap.candidates.filter(c=>c.packetKey===packetKey);
@@ -161,7 +166,9 @@ export async function resolveRevisionQualifiedShadowSourcesV1(
         return unavailable('PROFILE_LINEAGE_MISMATCH');
       const producerRevisionKeys=Object.keys(supplement.producerRevisions??{}).sort();
       const requiredProducerRevisionKeys=['executionUtility','processFit','retrievalFrequency'];
-      if(supplement.packetKey!==candidate.packetKey||!nonempty(supplement.featureRevision)||
+      if(supplement.packetKey!==candidate.packetKey||supplement.chunkRowId!==parsed.data.chunkRowId||
+        supplement.sourceRevision!==candidate.sourceRevision||supplement.workspaceRevision!==candidate.workspaceRevision||
+        supplement.requestId!==input.requestId||!nonempty(supplement.featureRevision)||
         producerRevisionKeys.length!==requiredProducerRevisionKeys.length||
         producerRevisionKeys.some((key,index)=>key!==requiredProducerRevisionKeys[index])||
         Object.values(supplement.producerRevisions).some(v=>!nonempty(v))||
@@ -169,8 +176,49 @@ export async function resolveRevisionQualifiedShadowSourcesV1(
         supplement.featureRevision!==parsed.data.revisions.featureRevision)return unavailable('SUPPLEMENT_LINEAGE_MISSING');
       profiles.push(parsed.data);supplements.push(supplement);
     }
+    // Read each repository's exact chunk membership in one bounded snapshot.
+    const byRepository = new Map<string, ChunkRetrievalProfileV2[]>();
+    const chunkIds = new Set<string>();
+    for (const profile of profiles) {
+      if (chunkIds.has(profile.chunkRowId)) return unavailable('PROFILE_CHUNK_MEMBERSHIP_UNPROVEN');
+      chunkIds.add(profile.chunkRowId);
+      const group = byRepository.get(profile.repositoryId) ?? [];
+      group.push(profile);
+      byRepository.set(profile.repositoryId, group);
+    }
+    for (const [repositoryId, group] of byRepository) {
+      const lineage = await (owners.readChunkLineage ?? readRetrievedChunkLineageV1)(group.map(profile => ({
+        chunkRowId: profile.chunkRowId, sourceRef: profile.sourceRef,
+        sourceRevision: profile.sourceRevision, workspaceRevision: profile.workspaceRevision,
+      })), repositoryId);
+      if (lineage.length !== group.length) return unavailable('PROFILE_CHUNK_MEMBERSHIP_UNPROVEN');
+      for (const [index, profile] of group.entries()) {
+        const member = lineage[index];
+        if (member?.status !== 'CHUNK_REVISION_QUALIFIED' || member.chunkRowId !== profile.chunkRowId ||
+          member.sourceRef !== profile.sourceRef || member.sourceRevision !== profile.sourceRevision ||
+          member.workspaceRevision !== profile.workspaceRevision || member.packetKey !== profile.packetKey ||
+          member.canonicalChunkId !== profile.canonicalChunkId) return unavailable('PROFILE_CHUNK_MEMBERSHIP_UNPROVEN');
+      }
+    }
     return {status:'SOURCE_VERIFIED_NOT_ADMITTED',reason:null,rows:{profiles,supplements},admission:'NOT_PERFORMED'};
   } catch {
     return unavailable('CANONICAL_OWNER_READ_FAILED');
   }
+}
+
+/** Connect the verified source preflight to the existing ContextManifest shadow.
+ * Missing evidence stays unavailable; the shadow still performs its own admission.
+ */
+export function createRevisionQualifiedShadowFeatureResolverV1(
+  owners: CanonicalShadowProvidersV1
+): SearchRuntimeContextManifestShadowConfigV1['resolveFeatureSources'] {
+  return async (input) => {
+    if (!nonempty(input.representationRevision)) return null;
+    const result = await resolveRevisionQualifiedShadowSourcesV1(input, owners);
+    if (result.status !== 'SOURCE_VERIFIED_NOT_ADMITTED') return null;
+    if (result.rows.profiles.some(profile =>
+      profile.semantic?.representationRevision !== input.representationRevision
+    )) return null;
+    return result.rows;
+  };
 }

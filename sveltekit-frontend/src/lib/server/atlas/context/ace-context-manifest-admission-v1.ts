@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import {
   buildContextManifestV2,
+  computeSelectedOrdinalSetChecksumV1,
   ContextManifestV2Schema,
 } from '../graph/context-manifest-v2.js';
 import { chooseCandidateBucket, type ContextManifestV1 } from '../graph/graph-runtime-contracts.js';
@@ -175,11 +176,10 @@ export function buildAceContextManifestAdmissionV1(
     if (!row) throw new Error(`ACE_MANIFEST_ORDINAL_NOT_IN_SNAPSHOT:${ordinal}`);
     return row;
   });
-  const selectedOrdinalSetChecksum = canonicalSha256V1({
-    schema: 'atlas.ace-context-selected-ordinal-set.v1',
-    candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+  const selectedOrdinalSetChecksum = computeSelectedOrdinalSetChecksumV1({
+    snapshotId: snapshot.candidateSnapshotRevision,
     ordinalMapChecksum: snapshot.ordinalMapChecksum,
-    ordinals: selectedOrdinals,
+    selectedOrdinals,
   });
   const sourceRevisionSetChecksum = canonicalSha256V1({
     schema: 'atlas.ace-context-source-revision-set.v1',

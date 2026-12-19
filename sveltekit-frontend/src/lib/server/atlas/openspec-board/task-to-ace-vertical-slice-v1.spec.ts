@@ -445,7 +445,8 @@ describe('Task-to-ACE Vertical Slice (P0 Canonical Readback + P1 Error-Agent Rec
       pool,
     });
     console.info('Live missing-source probe:', res.status);
-    if (res.status === 'BLOCKED_TASK_SOURCE_INDEX_MISMATCH') {
+    if (res.status === 'BLOCKED_TASK_SOURCE_INDEX_MISMATCH' || res.status === 'BLOCKED_TASK_NOT_CURRENT') {
+      expect(res.provenChunks).toHaveLength(0);
       expect(res.contextManifest).toBeNull();
       expect(res.canonicalAuthority).toBe(false);
       expect(res.writesPerformed).toBe(false);

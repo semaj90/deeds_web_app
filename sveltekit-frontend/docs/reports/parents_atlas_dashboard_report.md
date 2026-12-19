@@ -16,7 +16,7 @@ graph TD
         UI[+page.svelte - Premium Glassmorphic Dark UI] --> |POST Action| API[api/admin/parents-atlas/actions/+server.ts]
         Server[+page.server.ts] --> |Load Telemetry| UI
     end
-    
+
     subgraph Intelligence & Search Engine
         API --> |Multi-Query Expansion| HR[HyperRAG Expansion Layer]
         API --> |4D Mapping| TO[4D Topology Coordinate Engine]
@@ -43,7 +43,7 @@ Allows the administrator to trigger or review outputs for the 10 core execution 
 - `npm run atlas:parents:soak`
 
 ### 2. HyperRAG Query Expansion Panel
-Generates parallel query variants to eliminate vague queries and retrieve highly specific, dense matching contexts across Qdrant (Semantic), Neo4j (Graph), and Redis (ACE Cache), fusing them under a latency cap of `< 50ms` to remain compliant with workstation SLAs.
+Generates parallel query variants to eliminate vague queries and retrieve highly specific, dense matching contexts across Qdrant (Semantic), Neo4j (Graph), and Redis-valkey (ACE Cache), fusing them under a latency cap of `< 50ms` to remain compliant with workstation SLAs.
 
 ### 3. 4D Coordinate projection & Reranker
 Calculates semantic, structural, temporal, and importance vectors ($x, y, z, w$) to group concept neighborhoods. Upgrades contextual files structurally linked to migrations, showing the shift compared to standard cosine similarity.

@@ -171,6 +171,17 @@ test('unique package IDs retain their historical shape', () => {
   assert.equal(rows[0].program.workPackageKey, item.id);
 });
 
+test('package partitions and identities are stable when source coordinates tie', () => {
+  const rows = ['c', 'a', 'b'].map((key) => ({
+    taskKey: key, change: 'shared', line: 1, mutationClass: 'CODE_ONLY', gateState: 'READY',
+    program: { wave: 1, architecture: { programId: 'P' } },
+  }));
+  const summarize = (tasks) => buildProgramWorkPackages(structuredClone(tasks), 2)
+    .map(({ id, taskKeys }) => ({ id, taskKeys }));
+  assert.deepEqual(summarize(rows), summarize([...rows].reverse()));
+  assert.deepEqual(summarize(rows).flatMap((item) => item.taskKeys), ['a', 'b', 'c']);
+});
+
 test('package feasibility reports lower bound without relaxing boundaries or selecting tasks', () => {
   const rows = [
     ...Array.from({ length: 25 }, (_, i) => ({ taskKey: `a:${i}`, change: 'a', mutationClass: 'CODE_ONLY', gateState: 'READY', program: { architecture: { programId: 'P' } } })),

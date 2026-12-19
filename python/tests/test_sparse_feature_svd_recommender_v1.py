@@ -94,6 +94,17 @@ class TestSparseFeatureSvdRecommenderV1(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SPARSE_FEATURE_SNAPSHOT_SHAPE_INVALID"):
             validate_sparse_feature_snapshot(snapshot)
 
+    def test_rejects_nonhex_revision_before_checksum_validation(self):
+        for field in ("sourceSnapshotRevision", "contextRevision", "candidateSourceRevision", "evidenceSourceRevision"):
+            snapshot = make_snapshot()
+            if field == "sourceSnapshotRevision":
+                snapshot[field] = "sha256:" + "z" * 64
+            else:
+                snapshot["observations"][0][field] = "sha256:" + "z" * 64
+            expected = "SPARSE_FEATURE_SNAPSHOT_SOURCE_REVISION_INVALID" if field == "sourceSnapshotRevision" else f"INVALID_SNAPSHOT_FIELD:{field}"
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, expected):
+                validate_sparse_feature_snapshot(snapshot)
+
     def test_bounds_and_missing_target_fail_closed(self):
         snapshot = make_snapshot()
         with self.assertRaisesRegex(ValueError, "RANK_OUT_OF_BOUNDS"):

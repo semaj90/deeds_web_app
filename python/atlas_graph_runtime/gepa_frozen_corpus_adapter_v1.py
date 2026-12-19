@@ -10,6 +10,7 @@ Strictly offline & non-canonical (`canonicalAuthority: False`, `writesPerformed:
 from __future__ import annotations
 
 import json
+import hashlib
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -49,14 +50,18 @@ def _group_by_candidate_source_overlap_v1(
 
     source_owner: dict[str, int] = {}
     for index, record in enumerate(records):
-        source_refs = {
-            str(candidate.get("sourceRef", "")).strip()
-            for candidate in record.get("candidateContext", [])
-            if str(candidate.get("sourceRef", "")).strip()
-        }
-        if not source_refs:
+        candidates = record.get("candidateContext", [])
+        source_refs = {str(candidate.get("sourceRef") or "").strip() for candidate in candidates}
+        if not source_refs or "" in source_refs:
             raise ValueError(f"GEPA_CANDIDATE_SOURCE_MISSING:{record.get('queryId', '')}")
-        for source_ref in source_refs:
+        # Identical bytes can appear under different source references.
+        # Keep those aliases together as well as repeated source references.
+        source_keys = {"ref:" + source for source in source_refs}
+        source_keys.update(
+            "content:" + str(candidate["sourceContentSha256"])
+            for candidate in candidates if candidate.get("sourceContentSha256")
+        )
+        for source_ref in source_keys:
             if source_ref in source_owner:
                 union(index, source_owner[source_ref])
             else:
@@ -125,6 +130,7 @@ def build_frozen_gepa_corpus_from_replays_v1(
                 "chunkId": c["chunkId"],
                 "sourceRef": c["sourceRef"],
                 "sourceRevision": c["sourceRevision"],
+                "sourceContentSha256": hashlib.sha256(source_bytes_by_ref[c["sourceRef"]]).hexdigest(),
                 "text": source_bytes_by_ref[c["sourceRef"]][slice(*expected_chunk_spans[c["chunkId"]])].decode("utf-8"),
             }
             for c in sorted(b["ordinalMap"], key=lambda item: int(item["candidateOrdinal"]))

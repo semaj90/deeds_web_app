@@ -33,10 +33,13 @@ const contract = {
   projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
   projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
   projectionRevision: `sha256:${digest('e')}`,
+  representationRevision: `sha256:${digest('f')}`,
 };
 
 test('carries canonical source lineage and never asserts currentness', () => {
   const payload = buildEg2QdrantProjectionPayloadV1(row(), contract);
+  assert.equal(payload.representation_revision, contract.representationRevision);
+  assert.equal(payload.projection_revision, contract.projectionRevision);
   assert.equal(payload.pg_id, row().chunk_id);
   assert.equal(payload.source_ref, 'src/example.ts#L1-8');
   assert.equal(payload.source_revision, row().source_revision);
@@ -47,6 +50,16 @@ test('carries canonical source lineage and never asserts currentness', () => {
   assert.equal(payload.projection_input_precision, EG2_FP32_PROJECTION_INPUT_PRECISION_V1);
   assert.equal(payload.source_currentness, 'UNRESOLVED');
   assert.equal('is_current' in payload, false);
+});
+
+test('never substitute projection identity for a missing representation revision', () => {
+  const payload = buildEg2QdrantProjectionPayloadV1(row(), { ...contract, representationRevision: null });
+  assert.equal(payload.representation_revision, null);
+  assert.equal(isEg2ProjectionServingQualifiedV1(payload), false);
+  assert.throws(() => buildEg2QdrantProjectionPayloadV1(row(), { ...contract, representationRevision: 'invalid' }),
+    /EG2_REPRESENTATION_REVISION_INVALID/);
+  assert.throws(() => buildEg2QdrantProjectionPayloadV1(row(), { ...contract, representationRevision: contract.projectionRevision }),
+    /EG2_REPRESENTATION_PROJECTION_IDENTITY_COLLISION/);
 });
 
 test('preserves missing revision and hash-scope metadata as unavailable', () => {
@@ -81,6 +94,7 @@ test('serving qualification refuses unknown and truncated inputs', () => {
     workspace_revision: `sha256:${'b'.repeat(64)}`,
     representation_id: 'semantic_768_eg2_trt_rtx_v1',
     representation_revision: `sha256:${'e'.repeat(64)}`,
+    projection_revision: `sha256:${'f'.repeat(64)}`,
     embedding_revision: `eg2-trt-epcontext@sha256:${'f'.repeat(64)}`,
     embedding_schema: 'eg2-mrl-v1',
     embedding_model: 'google/embeddinggemma-2',
@@ -95,6 +109,7 @@ test('serving qualification refuses unknown and truncated inputs', () => {
     projection_input_precision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
     is_current: true, is_superseded: false, input_truncated: false };
   assert.equal(isEg2ProjectionServingQualifiedV1(payload), true);
+  assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, projection_revision: payload.representation_revision }), false);
   for (const input_truncated of [null, undefined, true, 'false']) {
     assert.equal(isEg2ProjectionServingQualifiedV1({ ...payload, input_truncated }), false);
   }

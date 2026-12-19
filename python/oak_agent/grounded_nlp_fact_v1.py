@@ -45,6 +45,20 @@ class GroundedNlpFactV1(BaseModel):
     canonicalAuthority: Literal[False]
     ontologyPromotionAllowed: Literal[False]
 
+    def verify_source_bytes(
+        self, source_bytes: bytes, *, source_ref: str, source_revision: str,
+        workspace_revision: str, task_revision: str, evidence_card_checksum: str,
+    ) -> None:
+        """Apply the shared byte-grounding check after strict model validation."""
+        from atlas_grounded_nlp_fact_v1 import GroundedNlpFactV1 as GroundedFactDataclass
+
+        fact = GroundedFactDataclass.from_mapping(self.model_dump(by_alias=True))
+        fact.verify_source_bytes(
+            source_bytes, source_ref=source_ref, source_revision=source_revision,
+            workspace_revision=workspace_revision, task_revision=task_revision,
+            evidence_card_checksum=evidence_card_checksum,
+        )
+
 
 def main() -> None:
     if sys.argv[1:] == ["--schema"]:

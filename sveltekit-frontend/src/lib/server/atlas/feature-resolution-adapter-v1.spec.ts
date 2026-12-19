@@ -150,7 +150,7 @@ describe('FeatureResolutionAdapterV1', () => {
     const result = await resolveFeatureRegistryV1({ featureKey: candidate.featureId, sourceRef: candidate.sourceRef }, async () => {
       queryIndex += 1;
       if (queryIndex === 1) return { rows: [{ registry_table: 'feature_registry' }] };
-      if (queryIndex === 2) return { rows: registryColumns.map((column_name) => ({ column_name })) };
+      if (queryIndex === 2) return { rows: [...registryColumns, 'future_optional_column'].map((column_name) => ({ column_name })) };
       return { rows: [{ feature_key: candidate.featureId, title: candidate.featureLabel, source_refs: [candidate.sourceRef] }] };
     });
     expect(result).toMatchObject({ state: 'PROPOSED', proposedFeatureId: candidate.featureId, sourceRevision: null, canonicalAuthority: false });

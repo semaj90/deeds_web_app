@@ -21,6 +21,9 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { assessCandidateFeatureCoverageV1, materializeCandidateFeatureColumnar } from '../features/candidate-feature-columnar-v1.js';
+import { type CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { verifyQueryFingerprintV1, type QueryFingerprintV1 } from '../agentic-file-compiler/query-fingerprint-v1.js';
 
 export const RETRIEVAL_TOURNAMENT_RECEIPT_SCHEMA = 'atlas.retrieval-tournament-receipt.v1' as const;
 
@@ -74,9 +77,13 @@ export const RetrievalBenchmarkQuerySchema = z
     queryId: z.string().min(1),
     queryText: z.string().min(1),
     domain: z.string().min(1),
-    groundTruthCandidateIds: z.array(z.string().min(1)).min(1),
+    groundTruthCandidateIds: z.array(z.string().min(1)),
+    /** No-answer queries require an explicit independent answerability label. */
+    shouldAbstain: z.boolean().optional(),
+    relevanceGrades: z.record(z.string(), z.number().int().min(0).max(3)).optional(),
   })
-  .strict();
+  .strict().refine((q) => q.groundTruthCandidateIds.length > 0 || q.shouldAbstain === true,
+    'EMPTY_GROUND_TRUTH_REQUIRES_ABSTENTION_LABEL');
 export type RetrievalBenchmarkQuery = z.infer<typeof RetrievalBenchmarkQuerySchema>;
 
 export const CompetitorQueryResultSchema = z
@@ -136,6 +143,9 @@ export const RetrievalTournamentReceiptV1Schema = z
     winnerMetrics: CompetitorBenchmarkMetricsSchema,
     slaTargetMs: z.number().positive(),
     canPromote: z.boolean(),
+    featureCoverage: z.array(z.object({ fighterId: FighterIdSchema, eligible: z.boolean(),
+      minimum: z.number().min(0).max(1), rowCount: z.number().int().nonnegative(),
+      minimumObserved: z.number().min(0).max(1).nullable() }).strict()).optional(),
     reviewStatus: z.enum(['PENDING_APPROVAL', 'APPROVED', 'REJECTED']),
     reviewedBy: z.string().nullable(),
     writesPerformed: z.literal(false),
@@ -297,6 +307,217 @@ export function calculatePercentile(values: number[], percentile: number): numbe
   return sorted[Math.max(0, Math.min(index, sorted.length - 1))];
 }
 
+/** Report measured latency and memory separately from relevance or promotion. */
+export function summarizeTournamentResourcesV1(rows: readonly CompetitorQueryResult[]) {
+  if (!rows.length || new Set(rows.map(row => row.queryId)).size !== rows.length ||
+      rows.some(row => !row.queryId || !Number.isFinite(row.latencyMs) || row.latencyMs < 0 ||
+        !Number.isSafeInteger(row.memoryBytesEstimate) || row.memoryBytesEstimate < 0))
+    throw new Error('TOURNAMENT_RESOURCE_INPUT_INVALID');
+  const latency = rows.map(row => row.latencyMs);
+  return { queryCount: rows.length, p50Ms: calculatePercentile(latency, 50),
+    p95Ms: calculatePercentile(latency, 95), p99Ms: calculatePercentile(latency, 99),
+    meanMs: latency.reduce((a, b) => a + b, 0) / latency.length,
+    peakMemoryBytesEstimate: Math.max(...rows.map(row => row.memoryBytesEstimate)) };
+}
+
+/** Graded, query-local metrics. Unjudged hits are reported separately. */
+export function calculateGradedRetrievalMetricsV1(input: {
+  retrieved: readonly string[];
+  grades: Readonly<Record<string, number>>;
+  k?: number;
+  relevantGrade?: number;
+}) {
+  const k = input.k ?? 10;
+  const threshold = input.relevantGrade ?? 1;
+  const grades = Object.values(input.grades);
+  if (!Number.isSafeInteger(k) || k < 1 || !Number.isInteger(threshold) || threshold < 1 || threshold > 3 ||
+      !grades.length || grades.some((grade) => !Number.isInteger(grade) || grade < 0 || grade > 3) ||
+      new Set(input.retrieved).size !== input.retrieved.length)
+    throw new Error('TOURNAMENT_GRADED_INPUT_INVALID');
+  const top = input.retrieved.slice(0, k);
+  const relevantCount = grades.filter((grade) => grade >= threshold).length;
+  let dcg = 0, hits = 0, precisionSum = 0, firstRank = 0, unjudged = 0;
+  for (const [index, id] of top.entries()) {
+    if (!Object.hasOwn(input.grades, id)) { unjudged++; continue; }
+    const grade = input.grades[id];
+    dcg += (2 ** grade - 1) / Math.log2(index + 2);
+    if (grade >= threshold) {
+      hits++; precisionSum += hits / (index + 1);
+      if (!firstRank) firstRank = index + 1;
+    }
+  }
+  const ideal = [...grades].sort((a, b) => b - a).slice(0, k)
+    .reduce((sum, grade, index) => sum + (2 ** grade - 1) / Math.log2(index + 2), 0);
+  return { k, judgedCount: top.length - unjudged, unjudgedCount: unjudged, relevantCount,
+    ndcg: ideal ? dcg / ideal : null, recall: relevantCount ? hits / relevantCount : null,
+    reciprocalRank: relevantCount ? (firstRank ? 1 / firstRank : 0) : null,
+    averagePrecision: relevantCount ? precisionSum / Math.min(relevantCount, k) : null,
+    precision: hits / k };
+}
+
+/** Evaluate abstention only against independently supplied answerability labels. */
+export function evaluateAbstentionCalibrationV1(rows: readonly { queryId: string; abstainProbability: number; shouldAbstain: boolean }[], bins = 10) {
+  if (!rows.length || !Number.isSafeInteger(bins) || bins < 1 || bins > 100 ||
+      new Set(rows.map((r) => r.queryId)).size !== rows.length || rows.some((r) => !r.queryId ||
+        !Number.isFinite(r.abstainProbability) || r.abstainProbability < 0 || r.abstainProbability > 1 || typeof r.shouldAbstain !== 'boolean'))
+    throw new Error('TOURNAMENT_ABSTENTION_INPUT_INVALID');
+  const buckets = Array.from({ length: bins }, () => ({ count: 0, probabilitySum: 0, positives: 0 }));
+  let squaredError = 0;
+  for (const row of rows) {
+    const p = row.abstainProbability, y = Number(row.shouldAbstain);
+    squaredError += (p - y) ** 2;
+    const bucket = buckets[Math.min(bins - 1, Math.floor(p * bins))];
+    bucket.count++; bucket.probabilitySum += p; bucket.positives += y;
+  }
+  const reliability = buckets.map((b) => ({ count: b.count, meanProbability: b.count ? b.probabilitySum / b.count : null,
+    observedFrequency: b.count ? b.positives / b.count : null }));
+  const ece = reliability.reduce((sum, b) => sum + (b.count ? b.count / rows.length * Math.abs(b.meanProbability! - b.observedFrequency!) : 0), 0);
+  return { count: rows.length, brier: squaredError / rows.length, ece, reliability };
+}
+
+/** Compare scores only for shared identities within one query. */
+export function compareRankedCandidatesV1(a: CompetitorQueryResult, b: CompetitorQueryResult, k = 10) {
+  if (a.queryId !== b.queryId || !Number.isSafeInteger(k) || k < 1)
+    throw new Error('TOURNAMENT_COMPARISON_IDENTITY_INVALID');
+  const index = (row: CompetitorQueryResult) => {
+    if (row.retrievedCandidateIds.length !== row.scores.length || new Set(row.retrievedCandidateIds).size !== row.scores.length ||
+        row.scores.some((s) => !Number.isFinite(s))) throw new Error('TOURNAMENT_COMPARISON_SCORES_INVALID');
+    return new Map(row.retrievedCandidateIds.map((id, i) => [id, row.scores[i]]));
+  };
+  const left = index(a), right = index(b);
+  const topA = new Set(a.retrievedCandidateIds.slice(0, k)), topB = new Set(b.retrievedCandidateIds.slice(0, k));
+  const intersection = [...topA].filter((id) => topB.has(id)).length;
+  const shared = [...left.keys()].filter((id) => right.has(id));
+  const meanA = shared.reduce((sum, id) => sum + left.get(id)!, 0) / (shared.length || 1);
+  const meanB = shared.reduce((sum, id) => sum + right.get(id)!, 0) / (shared.length || 1);
+  let covariance = 0, varianceA = 0, varianceB = 0;
+  for (const id of shared) {
+    const x = left.get(id)! - meanA, y = right.get(id)! - meanB;
+    covariance += x * y; varianceA += x * x; varianceB += y * y;
+  }
+  const denominator = Math.sqrt(varianceA * varianceB);
+  return { queryId: a.queryId, k, intersection, union: topA.size + topB.size - intersection,
+    jaccard: topA.size + topB.size - intersection ? intersection / (topA.size + topB.size - intersection) : null,
+    sharedScoreCount: shared.length, pearson: shared.length >= 2 && denominator > 0 ? covariance / denominator : null };
+}
+
+/** Paired query-level bootstrap; each stratum retains its own sample size. */
+export function comparePairedTournamentRunsV1(input: {
+  queries: readonly RetrievalBenchmarkQuery[];
+  baseline: readonly CompetitorQueryResult[];
+  challenger: readonly CompetitorQueryResult[];
+  iterations?: number;
+  seed?: number;
+  k?: number;
+}) {
+  const iterations = input.iterations ?? 2000;
+  const k = input.k ?? 10;
+  if (!Number.isSafeInteger(k) || k < 1 || k > 1000) throw new Error('TOURNAMENT_BOOTSTRAP_K_INVALID');
+  if (!Number.isSafeInteger(iterations) || iterations < 100 || iterations > 100000)
+    throw new Error('TOURNAMENT_BOOTSTRAP_ITERATIONS_INVALID');
+  const ids = new Set(input.queries.map((q) => q.queryId));
+  if (!ids.size || ids.size !== input.queries.length) throw new Error('TOURNAMENT_BOOTSTRAP_QUERIES_INVALID');
+  const index = (results: readonly CompetitorQueryResult[]) => {
+    const map = new Map(results.map((r) => [r.queryId, r]));
+    if (map.size !== results.length || map.size !== ids.size || [...map.keys()].some((id) => !ids.has(id)))
+      throw new Error('TOURNAMENT_BOOTSTRAP_COHORT_MISMATCH');
+    for (const r of results) if (new Set(r.retrievedCandidateIds).size !== r.retrievedCandidateIds.length)
+      throw new Error('TOURNAMENT_BOOTSTRAP_DUPLICATE_CANDIDATE');
+    return map;
+  };
+  const baseline = index(input.baseline), challenger = index(input.challenger);
+  const groups = new Map<string, number[]>();
+  let abstentionQueryCount = 0;
+  for (const q of input.queries) {
+    if (!RetrievalBenchmarkQuerySchema.safeParse(q).success ||
+        (q.shouldAbstain === true && (q.groundTruthCandidateIds.length > 0 ||
+          Object.values(q.relevanceGrades ?? {}).some((grade) => grade > 0))))
+      throw new Error('TOURNAMENT_BOOTSTRAP_LABEL_INVALID');
+    if (q.shouldAbstain === true) { abstentionQueryCount++; continue; }
+    const metric = (result: CompetitorQueryResult) => q.relevanceGrades
+      ? calculateGradedRetrievalMetricsV1({ retrieved: result.retrievedCandidateIds, grades: q.relevanceGrades, k }).ndcg
+      : calculateNdcgAtK(result.retrievedCandidateIds, q.groundTruthCandidateIds, k);
+    const challengerScore = metric(challenger.get(q.queryId)!);
+    const baselineScore = metric(baseline.get(q.queryId)!);
+    if (challengerScore === null || baselineScore === null) throw new Error('TOURNAMENT_BOOTSTRAP_UNDEFINED_METRIC');
+    const delta = challengerScore - baselineScore;
+    const group = groups.get(q.domain) ?? [];
+    group.push(delta);
+    groups.set(q.domain, group);
+  }
+  if (!groups.size) throw new Error('TOURNAMENT_BOOTSTRAP_NO_ANSWERABLE_QUERIES');
+  let state = (input.seed ?? 42) >>> 0;
+  const random = () => { state = (Math.imul(1664525, state) + 1013904223) >>> 0; return state / 4294967296; };
+  const summarize = (values: number[]) => {
+    const samples: number[] = [];
+    for (let i = 0; i < iterations; i++) {
+      let total = 0;
+      for (let j = 0; j < values.length; j++) total += values[Math.floor(random() * values.length)];
+      samples.push(total / values.length);
+    }
+    return { queryCount: values.length, meanDelta: values.reduce((a, b) => a + b, 0) / values.length,
+      confidence95: [calculatePercentile(samples, 2.5), calculatePercentile(samples, 97.5)] };
+  };
+  // Resample within each domain for the aggregate interval.
+  const all = [...groups.values()].flat();
+  const samples: number[] = [];
+  for (let i = 0; i < iterations; i++) {
+    let total = 0;
+    for (const group of groups.values()) for (let j = 0; j < group.length; j++) total += group[Math.floor(random() * group.length)];
+    samples.push(total / all.length);
+  }
+  const byDomain = Object.fromEntries([...groups].map(([domain, values]) => [domain, summarize(values)]));
+  return { metric: `ndcg@${k}`, abstentionQueryCount, iterations, seed: (input.seed ?? 42) >>> 0,
+    aggregate: { queryCount: all.length, meanDelta: all.reduce((a, b) => a + b, 0) / all.length,
+      confidence95: [calculatePercentile(samples, 2.5), calculatePercentile(samples, 97.5)] },
+    byDomain, worstDomain: Object.entries(byDomain).sort((a, b) => a[1].meanDelta - b[1].meanDelta || a[0].localeCompare(b[0]))[0][0] };
+}
+
+/** Measure incremental judged evidence in a paired lane ablation. Unjudged hits remain unknown. */
+export function evaluateLaneAblationV1(input: {
+  lane: string;
+  queries: readonly RetrievalBenchmarkQuery[];
+  baseline: readonly CompetitorQueryResult[];
+  withLane: readonly CompetitorQueryResult[];
+  k?: number;
+  iterations?: number;
+  seed?: number;
+}) {
+  const k = input.k ?? 10;
+  if (!input.lane.trim() || !Number.isSafeInteger(k) || k < 1 || k > 1000 ||
+      input.queries.some((q) => !q.relevanceGrades)) throw new Error('TOURNAMENT_ABLATION_INPUT_INVALID');
+  const paired = comparePairedTournamentRunsV1({ queries: input.queries, baseline: input.baseline,
+    challenger: input.withLane, iterations: input.iterations, seed: input.seed, k });
+  const baseline = new Map(input.baseline.map((r) => [r.queryId, r]));
+  const withLane = new Map(input.withLane.map((r) => [r.queryId, r]));
+  const perQuery = input.queries.map((q) => {
+    const previous = new Set(baseline.get(q.queryId)!.retrievedCandidateIds.slice(0, k));
+    const next = new Set(withLane.get(q.queryId)!.retrievedCandidateIds.slice(0, k));
+    const added = [...next].filter((id) => !previous.has(id));
+    const removed = [...previous].filter((id) => !next.has(id));
+    const grades = q.relevanceGrades!;
+    if (Object.values(grades).some((g) => !Number.isInteger(g) || g < 0 || g > 3))
+      throw new Error('TOURNAMENT_ABLATION_GRADES_INVALID');
+    const judged = added.filter((id) => Object.hasOwn(grades, id));
+    return { queryId: q.queryId, domain: q.domain, addedCount: added.length,
+      addedRelevant: judged.filter((id) => grades[id] >= 1).length,
+      addedNonRelevant: judged.filter((id) => grades[id] === 0).length,
+      addedUnjudged: added.length - judged.length,
+      removedRelevant: removed.filter((id) => Object.hasOwn(grades, id) && grades[id] >= 1).length,
+      removedUnjudged: removed.filter((id) => !Object.hasOwn(grades, id)).length,
+      baselineUnjudged: [...previous].filter((id) => !Object.hasOwn(grades, id)).length,
+      withLaneUnjudged: [...next].filter((id) => !Object.hasOwn(grades, id)).length };
+  });
+  const totals = perQuery.reduce((a, r) => ({ addedCount: a.addedCount + r.addedCount,
+    addedRelevant: a.addedRelevant + r.addedRelevant, addedNonRelevant: a.addedNonRelevant + r.addedNonRelevant,
+    addedUnjudged: a.addedUnjudged + r.addedUnjudged,
+    removedRelevant: a.removedRelevant + r.removedRelevant, removedUnjudged: a.removedUnjudged + r.removedUnjudged,
+    baselineUnjudged: a.baselineUnjudged + r.baselineUnjudged, withLaneUnjudged: a.withLaneUnjudged + r.withLaneUnjudged }),
+  { addedCount: 0, addedRelevant: 0, addedNonRelevant: 0, addedUnjudged: 0,
+    removedRelevant: 0, removedUnjudged: 0, baselineUnjudged: 0, withLaneUnjudged: 0 });
+  return { lane: input.lane, k, pairedNdcgAtK: paired, ...(k === 10 ? { pairedNdcgAt10: paired } : {}), totals, perQuery };
+}
+
 /**
  * Evaluates a single competitor across all benchmark queries.
  */
@@ -316,13 +537,33 @@ export function evaluateCompetitorRun(
     const q = queryMap.get(result.queryId);
     if (!q) continue;
 
-    recalls.push(calculateRecallAtK(result.retrievedCandidateIds, q.groundTruthCandidateIds, 10));
-    ndcgs.push(calculateNdcgAtK(result.retrievedCandidateIds, q.groundTruthCandidateIds, 10));
+    // No-answer cases are evaluated with independently labeled abstention
+    // probabilities. They cannot contribute perfect retrieval scores.
+    if (q.shouldAbstain === true) {
+      if (q.groundTruthCandidateIds.length || Object.values(q.relevanceGrades ?? {}).some((grade) => grade > 0))
+        throw new Error(`TOURNAMENT_ABSTENTION_LABEL_CONFLICT:${q.queryId}`);
+      latencies.push(result.latencyMs);
+      peakMemory = Math.max(peakMemory, result.memoryBytesEstimate);
+      continue;
+    }
+    if (!q.groundTruthCandidateIds.length) throw new Error(`TOURNAMENT_UNDEFINED_RELEVANCE:${q.queryId}`);
+
+    if (q.relevanceGrades) {
+      const graded = calculateGradedRetrievalMetricsV1({ retrieved: result.retrievedCandidateIds, grades: q.relevanceGrades });
+      if (graded.recall === null || graded.ndcg === null) throw new Error(`TOURNAMENT_UNDEFINED_RELEVANCE:${q.queryId}`);
+      recalls.push(graded.recall);
+      ndcgs.push(graded.ndcg);
+    } else {
+      recalls.push(calculateRecallAtK(result.retrievedCandidateIds, q.groundTruthCandidateIds, 10));
+      ndcgs.push(calculateNdcgAtK(result.retrievedCandidateIds, q.groundTruthCandidateIds, 10));
+    }
     latencies.push(result.latencyMs);
     if (result.memoryBytesEstimate > peakMemory) {
       peakMemory = result.memoryBytesEstimate;
     }
   }
+
+  if (!recalls.length) throw new Error('TOURNAMENT_NO_ANSWERABLE_QUERIES');
 
   const avgRecall = recalls.length > 0 ? recalls.reduce((a, b) => a + b, 0) / recalls.length : 0;
   const avgNdcg = ndcgs.length > 0 ? ndcgs.reduce((a, b) => a + b, 0) / ndcgs.length : 0;
@@ -379,11 +620,47 @@ export interface RunRetrievalTournamentInputV1 {
   benchmarkQueries: readonly RetrievalBenchmarkQuery[];
   fighterQueryResults: Record<FighterId, readonly CompetitorQueryResult[]>;
   customFighters?: readonly CompetitorProfile[];
+  /** Each challenger needs its own query-bound feature snapshot. */
+  featureSnapshotsByFighterAndQuery?: Partial<Record<FighterId, Record<string, {
+    snapshot: CandidateFeatureSnapshotV1; queryFingerprint: QueryFingerprintV1;
+  }>>>;
   slaTargetMs?: number;
   approvalDecision?: {
     approved: boolean;
     approvedBy: string;
   };
+}
+
+/** Every competitor must be measured on the same frozen query cohort. */
+function assertTournamentCohortV1(input: RunRetrievalTournamentInputV1, competitors: readonly CompetitorProfile[]): void {
+  for (const query of input.benchmarkQueries) {
+    if (!RetrievalBenchmarkQuerySchema.safeParse(query).success ||
+        new Set(query.groundTruthCandidateIds).size !== query.groundTruthCandidateIds.length ||
+        (query.shouldAbstain === true && (query.groundTruthCandidateIds.length > 0 ||
+          Object.values(query.relevanceGrades ?? {}).some((grade) => grade > 0))))
+      throw new Error(`TOURNAMENT_QUERY_LABEL_INVALID:${query.queryId}`);
+  }
+  const queryIds = new Set(input.benchmarkQueries.map((query) => query.queryId));
+  if (queryIds.size !== input.benchmarkQueries.length) throw new Error('TOURNAMENT_DUPLICATE_QUERY');
+  if (new Set(competitors.map((fighter) => fighter.id)).size !== competitors.length)
+    throw new Error('TOURNAMENT_DUPLICATE_FIGHTER');
+  for (const fighter of competitors) {
+    const results = input.fighterQueryResults[fighter.id];
+    if (!results || results.length === 0) throw new Error(`TOURNAMENT_RESULTS_MISSING:${fighter.id}`);
+    const seen = new Set<string>();
+    for (const result of results) {
+      if (!queryIds.has(result.queryId) || seen.has(result.queryId))
+        throw new Error(`TOURNAMENT_QUERY_ID_INVALID:${fighter.id}:${result.queryId}`);
+      seen.add(result.queryId);
+      if (result.retrievedCandidateIds.length !== result.scores.length ||
+          new Set(result.retrievedCandidateIds).size !== result.retrievedCandidateIds.length ||
+          result.scores.some((score) => !Number.isFinite(score)) ||
+          !Number.isFinite(result.latencyMs) || result.latencyMs < 0 ||
+          !Number.isSafeInteger(result.memoryBytesEstimate) || result.memoryBytesEstimate < 0)
+        throw new Error(`TOURNAMENT_RESULT_INVALID:${fighter.id}:${result.queryId}`);
+    }
+    if (seen.size !== queryIds.size) throw new Error(`TOURNAMENT_QUERY_COVERAGE_MISMATCH:${fighter.id}`);
+  }
 }
 
 /**
@@ -401,13 +678,7 @@ export function runRetrievalTournamentV1(
     fsm.transitionTo('REJECTED');
     throw new Error('TOURNAMENT_BENCHMARK_EMPTY: At least 1 benchmark query is required');
   }
-  for (const c of competitors) {
-    const results = input.fighterQueryResults[c.id];
-    if (!results || results.length === 0) {
-      fsm.transitionTo('REJECTED');
-      throw new Error(`TOURNAMENT_RESULTS_MISSING: Missing query results for competitor '${c.id}'`);
-    }
-  }
+  assertTournamentCohortV1(input, competitors);
   fsm.transitionTo('VALIDATED');
 
   // 2. VALIDATED -> CPU_VS_CPU
@@ -434,7 +705,34 @@ export function runRetrievalTournamentV1(
     if (a.passedSla !== b.passedSla) return a.passedSla ? -1 : 1;
     return b.compositeScore - a.compositeScore;
   });
-  const winnerMetrics = sorted[0];
+  const featureCoverage = competitors.map((fighter) => {
+    const bindings = input.featureSnapshotsByFighterAndQuery?.[fighter.id];
+    const coverages = input.fighterQueryResults[fighter.id].map((result) => {
+      const binding = bindings?.[result.queryId];
+      if (!binding) return null;
+      const query = input.benchmarkQueries.find((q) => q.queryId === result.queryId)!;
+      const fingerprint = verifyQueryFingerprintV1(binding.queryFingerprint);
+      if (fingerprint.requestId !== query.queryId || fingerprint.originalQuery !== query.queryText)
+        throw new Error(`TOURNAMENT_FEATURE_QUERY_MISMATCH:${fighter.id}:${result.queryId}`);
+      if (binding.snapshot.workspaceRevision !== input.workspaceRevision)
+        throw new Error(`TOURNAMENT_FEATURE_WORKSPACE_MISMATCH:${fighter.id}`);
+      const columnar = materializeCandidateFeatureColumnar({ snapshot: binding.snapshot, producerRevision: 'tournament-coverage:v1' });
+      if (binding.snapshot.rows.some((row) => !row.evidenceRefs.includes(`query-fingerprint:${fingerprint.checksum}`)))
+        throw new Error(`TOURNAMENT_FEATURE_QUERY_EVIDENCE_MISSING:${fighter.id}:${result.queryId}`);
+      const candidates = new Set(columnar.canonicalIds);
+      if (result.retrievedCandidateIds.some((id) => !candidates.has(id)))
+        throw new Error(`TOURNAMENT_FEATURE_CANDIDATE_MISMATCH:${fighter.id}`);
+      return assessCandidateFeatureCoverageV1(columnar, 0.8);
+    });
+    const rows = coverages.flatMap((coverage) => coverage?.rows ?? []);
+    return { fighterId: fighter.id, eligible: coverages.length > 0 && coverages.every((coverage) => coverage?.eligible === true),
+      minimum: 0.8, rowCount: rows.length, minimumObserved: rows.length ? Math.min(...rows.map((row) => row.coverage)) : null };
+  });
+  // The lexical reference is the fixed baseline. Callers cannot exempt a
+  // challenger by omitting or changing a classification list.
+  const winnerMetrics = sorted.find((metric) => metric.fighterId === 'fighter_a_pg_lexical' ||
+    featureCoverage.some((coverage) => coverage.fighterId === metric.fighterId && coverage.eligible));
+  if (!winnerMetrics) throw new Error('TOURNAMENT_NO_ELIGIBLE_COMPETITOR');
 
   // 4. EVALUATED -> SHADOW_CHALLENGER
   fsm.transitionTo('SHADOW_CHALLENGER');
@@ -450,7 +748,10 @@ export function runRetrievalTournamentV1(
     if (input.approvalDecision.approved && input.approvalDecision.approvedBy.trim()) {
       reviewStatus = 'APPROVED';
       reviewedBy = input.approvalDecision.approvedBy.trim();
-      canPromote = winnerMetrics.passedSla;
+      // This evaluator accepts in-memory benchmark rows and an unverified review
+      // declaration. Neither establishes the real-trace and reviewed-label gates.
+      // Promotion must be authorized by the separate evidence/approval owner.
+      canPromote = false;
       if (canPromote) {
         fsm.transitionTo('PROMOTED');
       } else {
@@ -473,6 +774,7 @@ export function runRetrievalTournamentV1(
     matchups,
     winnerFighterId: winnerMetrics.fighterId,
     winnerMetrics,
+    featureCoverage,
     slaTargetMs,
     canPromote,
     reviewStatus,

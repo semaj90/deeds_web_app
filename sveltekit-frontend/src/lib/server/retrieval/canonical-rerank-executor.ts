@@ -13,6 +13,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { verifyBoundXgboostScoreRowsV1, type BoundXgboostScoreRowsV1 } from '../atlas/classification/xgboost-score-rows-v1.js';
 import { z } from 'zod';
 import { ENV } from '$lib/server/env.server.js';
 import {
@@ -459,6 +460,10 @@ export type CanonicalRerankResult = {
 };
 
 export interface CanonicalRerankOptions {
+  boundScoreRows?: BoundXgboostScoreRowsV1 | null;
+  scoreRowsRequestId?: string;
+  scoreRowsWorkspaceRevision?: string;
+  scoreRowsSnapshotRevision?: string;
   weights?: Record<string, number>;
   authScope?: string;
   rendererVersion?: string;
@@ -1002,6 +1007,18 @@ export async function rerankCanonicalFeatureEnvelopes(
   envelopes: CanonicalRerankEnvelope[],
   options: CanonicalRerankOptions = {},
 ): Promise<CanonicalRerankResult> {
+  // Validate against the actual input order before passing numerical rows to the sidecar.
+  const bound = options.boundScoreRows;
+  const verifiedRows = bound && bound.requestId === options.scoreRowsRequestId &&
+    verifyBoundXgboostScoreRowsV1({
+      bound,
+      workspaceRevision: options.scoreRowsWorkspaceRevision ?? '',
+      candidateSnapshotRevision: options.scoreRowsSnapshotRevision ?? '',
+      candidates: envelopes.map((e) => ({
+        packetKey: e.packet_key, sourceRef: e.source_ref,
+        sourceRevision: e.source_revision, workspaceRevision: e.workspace_revision,
+      })),
+    }) ? bound.rows : null;
   if (envelopes.some((envelope) => isRetiredDenseSignal(envelope.dense))) {
     throw new Error('RETIRED_EMBEDDING_LANE:dense_384');
   }
@@ -1019,7 +1036,7 @@ export async function rerankCanonicalFeatureEnvelopes(
     options.topK ?? Math.min(20, envelopes.length || 20),
     typeof budgetCap === 'number' && budgetCap > 0 ? budgetCap : Number.POSITIVE_INFINITY,
   );
-  const cachePolicy = options.cachePolicy ?? 'enabled';
+  const cachePolicy = bound ? 'disabled' : (options.cachePolicy ?? 'enabled');
   const cacheTtlSeconds = options.cacheTtlSeconds ?? DEFAULT_CACHE_TTL_SECONDS;
   const rerankTier = options.rerankTier ?? (options.policyDecision?.action === 'FAST_RERANK' ? 'fast' : 'deep');
   const mixedbreadEnabled = resolveMixedbreadRerankMode() === 'active';
@@ -1162,7 +1179,7 @@ export async function rerankCanonicalFeatureEnvelopes(
       requestId: primaryCacheKey,
       crossEncoderErrorMessage: (err as Error)?.message,
       shadowReceiptPolicy: options.shadowReceiptPolicy ?? 'enabled',
-      scoreRows: options.scoreRows ?? null,
+      scoreRows: bound ? verifiedRows : (options.scoreRows ?? null),
     });
     if (fallback.ranked.length > 0) {
       ranked = fallback.ranked;

@@ -14,6 +14,20 @@ const plan = (source, options = {}) =>
     ...options,
   });
 
+test('rejects invalid window and token budgets before invoking the tokenizer', async () => {
+  for (const options of [{ size: 0 }, { overlap: -1 }, { size: 10, overlap: 10 }, { maxTokens: NaN }]) {
+    await assert.rejects(plan('source', { ...options, countTokens: () => { throw Error('unexpected'); } }), /RECHUNK_BUDGET_INVALID/);
+  }
+});
+
+test('byte offsets remain exact across many multibyte window boundaries', async () => {
+  const source = 'é😀漢字\r\n'.repeat(300);
+  const bytes = Buffer.from(source);
+  const { chunks } = await plan(source, { size: 23, overlap: 7 });
+  assert.ok(chunks.length > 20);
+  for (const chunk of chunks) assert.equal(bytes.subarray(chunk.span.startByte, chunk.span.endByte).toString('utf8'), chunk.content);
+});
+
 test('every chunk is the exact byte slice it claims, including CRLF, BOM and astral characters', async () => {
   const source = '\ufeff# Title\r\n' + 'line with 😀 and é\r\n'.repeat(120);
   const bytes = Buffer.from(source, 'utf8');

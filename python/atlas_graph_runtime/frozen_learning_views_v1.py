@@ -42,7 +42,7 @@ def validate_frozen_gepa_corpus_v1(corpus: dict, *, expected_corpus_checksum: st
         raise ValueError("GEPA_EXPECTED_CORPUS_CHECKSUM_REQUIRED")
     if _sha256_json(splits) != expected_corpus_checksum or corpus.get("corpusChecksum") != expected_corpus_checksum:
         raise ValueError("GEPA_CORPUS_CHECKSUM_MISMATCH")
-    source_splits, query_ids = {}, set()
+    source_splits, content_splits, query_ids = {}, {}, set()
     for split, rows in splits.items():
         if not isinstance(rows, list):
             raise ValueError("GEPA_CORPUS_SPLIT_ROWS_INVALID")
@@ -60,6 +60,17 @@ def validate_frozen_gepa_corpus_v1(corpus: dict, *, expected_corpus_checksum: st
                     raise ValueError("GEPA_CANDIDATE_SOURCE_MISSING")
                 if source_splits.setdefault(ref.strip(), split) != split:
                     raise ValueError("GEPA_SOURCE_LEAKAGE_DETECTED")
+                text = candidate.get("text")
+                if not isinstance(text, str):
+                    raise ValueError("GEPA_CANDIDATE_TEXT_REQUIRED")
+                content_keys = ["chunk:" + hashlib.sha256(text.encode("utf-8")).hexdigest()]
+                source_digest = candidate.get("sourceContentSha256")
+                if source_digest is not None:
+                    if not isinstance(source_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", source_digest):
+                        raise ValueError("GEPA_SOURCE_CONTENT_DIGEST_INVALID")
+                    content_keys.append("source:" + source_digest)
+                if any(content_splits.setdefault(key, split) != split for key in content_keys):
+                    raise ValueError("GEPA_CONTENT_LEAKAGE_DETECTED")
     counts = {name: len(rows) for name, rows in splits.items()}
     if corpus.get("counts") != counts:
         raise ValueError("GEPA_CORPUS_COUNTS_MISMATCH")

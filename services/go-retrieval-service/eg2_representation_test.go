@@ -25,10 +25,10 @@ func TestGRPCSearchCodebaseSourceScopeFailsClosed(t *testing.T) {
 	}
 	// An incomplete per-source revision map is refused.
 	_, err = s.SearchCodebase(context.Background(), &pb.CodebaseSearchRequest{
-		Query:              "needle",
-		SourceRefs:         []string{"src/a.ts", "src/b.ts"},
+		Query:               "needle",
+		SourceRefs:          []string{"src/a.ts", "src/b.ts"},
 		SourceRevisionByRef: map[string]string{"src/a.ts": rev},
-		AtlasContext:       &sharedpb.AtlasRequestContextV2{WorkspaceId: "workspace", WorkspaceRevision: wsRev},
+		AtlasContext:        &sharedpb.AtlasRequestContextV2{WorkspaceId: "workspace", WorkspaceRevision: wsRev},
 	})
 	if err == nil || !strings.Contains(err.Error(), "GO_RETRIEVAL_SOURCE_SCOPE_INVALID") {
 		t.Fatalf("incomplete revision map must be refused, got %v", err)
@@ -39,8 +39,8 @@ func TestCodebaseSourceScopeFiltersAcceptExactScope(t *testing.T) {
 	rev := "sha256:" + strings.Repeat("a", 64)
 	wsRev := "sha256:" + strings.Repeat("c", 64)
 	filters, ok := codebaseSourceScopeFilters([]string{"src/a.ts"}, map[string]string{"src/a.ts": rev}, "workspace", wsRev, "")
-	if !ok || len(filters) != 3 {
-		t.Fatalf("exact one-source scope must yield three narrowing filters, got ok=%v n=%d", ok, len(filters))
+	if !ok || len(filters) != 4 {
+		t.Fatalf("exact one-source scope must include revision narrowing, got ok=%v n=%d", ok, len(filters))
 	}
 	if _, ok := codebaseSourceScopeFilters([]string{"src/a.ts"}, nil, "", wsRev, rev); ok {
 		t.Fatalf("empty workspace id must be refused")
@@ -237,7 +237,7 @@ func TestEmbedEG2(t *testing.T) {
 					"model_id": "eg2-fixture", "instance_id": "runtime-a", "artifact_manifest_sha256": manifest,
 					"gpu_lease_id": "lease-a", "gpu_lease_generation": 3, "gpu_identity": "GPU-fixture",
 					"worker_source_sha256": workerSource,
-					"count": 1, "input_sha256": []string{fmt.Sprintf("%x", sha256.Sum256([]byte(formatted)))},
+					"count":                1, "input_sha256": []string{fmt.Sprintf("%x", sha256.Sum256([]byte(formatted)))},
 					"max_tokens": 512, "token_counts": []int{8}, "truncated_count": 0,
 					"embeddings": map[string]any{"768": [][]float32{vector}},
 				}

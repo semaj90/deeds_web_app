@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 import { buildWorkspaceEventV1, createWorkspaceHeadV1, deriveWorkspaceHeadRevisionV1 } from './workspace-event-sourcing-v1.js';
-import { compileOrdinalEpochGateV1, replayOrdinalEpochEventV1, restoreOrdinalEpochReplayV1, serializeOrdinalEpochReplayV1, startOrdinalEpochReplayV1 } from './ordinal-epoch-replay-v1.js';
+import { compileOrdinalEpochGateV1, replayOrdinalEpochEventV1, restoreOrdinalEpochReplayV1, scoreOrdinalEpochTileCpuV1, serializeOrdinalEpochReplayV1, startOrdinalEpochReplayV1 } from './ordinal-epoch-replay-v1.js';
 
 const sha = (c: string) => 'sha256:' + c.repeat(64);
 const uuid = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -33,6 +33,21 @@ function gateContext(revision = head.workspaceHeadRevision) {
   return { ...context, workspaceId: head.workspaceId, workspaceHeadRevision: revision };
 }
 describe('ordinal epoch replay', () => {
+  it('excludes a retired ordinal even when it is the best cosine match', () => {
+    const next = replayOrdinalEpochEventV1(initial(), { ...context, event: event() }).state;
+    const gate = compileOrdinalEpochGateV1(next, gateContext(next.head.workspaceHeadRevision));
+    const tile = {
+      candidateOrdinals: [0, 1], tileCandidateCount: 2,
+      candidateSnapshotRevision: gate.candidateSnapshotRevision, workspaceRevision: gate.workspaceRevision,
+      ordinalMapChecksum: gate.ordinalMapChecksum,
+      queryVector: Float32Array.from([1, 0]), candidateVectors: Float32Array.from([1, 0, 0, 1]),
+      canonicalIdsByOrdinal: ['chunk:a', 'chunk:b'], queryOrdinal: 0, k: 2, metric: 'COSINE_SIMILARITY' as const,
+    };
+    const result = scoreOrdinalEpochTileCpuV1({ state: next, readCurrent: () => gateContext(next.head.workspaceHeadRevision), tile });
+    expect(result.localTopK.map(row => row.candidateOrdinal)).toEqual([1]);
+    expect(result.excludedTileCandidateCount).toBe(1);
+    expect(() => scoreOrdinalEpochTileCpuV1({ state: next, readCurrent: () => gateContext(), tile })).toThrow('ORDINAL_EPOCH_STALE');
+  });
   it('retires source ordinals and excludes them from the existing bitset gate', () => {
     const result = replayOrdinalEpochEventV1(initial(), { ...context, event: event() });
     expect(result.status).toBe('APPLIED');

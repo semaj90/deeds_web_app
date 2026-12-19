@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { goCodebaseCandidateSnapshotChecksumV1 } from './go-codebase-receipt-v1.js';
+import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
+import { createWorkspaceHeadV1 } from '../workspace/workspace-event-sourcing-v1.js';
+import { startOrdinalEpochReplayV1 } from '../workspace/ordinal-epoch-replay-v1.js';
 import { createGoRetrievalRetriever, type GoRetrievalRequestContext } from './go-retrieval-retriever.js';
 
 const context: GoRetrievalRequestContext = {
@@ -22,6 +27,104 @@ function response(body: Record<string, unknown>, status = 200): Response {
 const makeRetriever = (
   options: NonNullable<Parameters<typeof createGoRetrievalRetriever>[0]> = {},
 ) => createGoRetrievalRetriever({ serviceAuthToken: 'fixture-service-token', ...options });
+
+describe('HTTP ordinal read fence', () => {
+  const sha = (c: string) => 'sha256:' + c.repeat(64);
+  const head = createWorkspaceHeadV1({ workspaceId: 'repo:fixture', baseSnapshotRevision: sha('a'), deltaRootChecksum: sha('b') });
+  const map = materializeCandidateOrdinalMap({
+    workspaceRevision: head.workspaceHeadRevision, candidateSnapshotRevision: 'snapshot:fixture', producerRevision: 'fixture:v1',
+    candidates: [{ canonicalId: 'chunk:fixture', packetKey: 'packet:fixture', sourceRef: 'src/fixture.ts',
+      treeNodeId: null, symbolVersionId: null, workspaceRevision: head.workspaceHeadRevision,
+      sourceRevision: sha('c'), graphRevision: null, semanticRevision: '2', degradedIdentity: false, evidenceRefs: [],
+      representationBindings: [{ representationId: 'semantic_768', family: 'EMBEDDINGGEMMA_MRL', dimensions: 768,
+        modelRevision: 'model:fixture', projectionKind: 'NONE', sourceRepresentationId: null, projectionRevision: null,
+        normalized: true, available: true, availabilityReason: null }] }],
+  });
+  const epoch = { ordinalMapChecksum: map.ordinalMapChecksum, dagEpoch: 'dag:1', graphWatermark: 'graph:1' };
+  const state = startOrdinalEpochReplayV1({ ordinalMap: map, head, ...epoch, eligibleOrdinals: [0] });
+  const ctx = { ...context, workspaceId: head.workspaceId, workspaceRevision: head.workspaceHeadRevision,
+    sourceRevision: sha('c'), allowedSourceRefs: ['src/fixture.ts'], receiptPacketKey: 'packet:fixture', receiptPacketRevision: 'revision:fixture' };
+  const chunk = { chunk_id: 'chunk:fixture', candidate_id: 'chunk:fixture', candidate_ordinal: 0, packet_key: 'packet:fixture', source_ref: 'src/fixture.ts',
+    source_revision: sha('c'), workspace_revision: ctx.workspaceRevision, content_hash: 'hash',
+    representation_id: 'semantic_768', representation_revision: '2', score: 0.75, canonical_lineage_status: 'QUALIFIED' };
+  function payload() {
+    const output = goCodebaseCandidateSnapshotChecksumV1([{ candidateId: chunk.candidate_id, candidateOrdinal: 0,
+      packetKey: chunk.packet_key, sourceRef: chunk.source_ref, sourceRevision: chunk.source_revision,
+      workspaceRevision: chunk.workspace_revision, contentHash: chunk.content_hash, representationId: chunk.representation_id,
+      representationRevision: chunk.representation_revision, score: chunk.score, canonicalLineageStatus: 'QUALIFIED' }]);
+    const fields = ['atlas.tool-receipt.v2', 'receipt:fixture', ctx.requestId, 'atlas.retrieve', ctx.runId, ctx.workspaceId,
+      ctx.workspaceRevision, ctx.receiptPacketKey, ctx.receiptPacketRevision, ctx.sourceRevision, 'true', '1', 'PASS', output, ''];
+    return { chunks: [chunk], representation_used: ctx.representationId, representation_revision: ctx.representationRevision,
+      embedding_model_id: ctx.embeddingModelId, embedding_model_revision: ctx.embeddingModelRevision, request_id: ctx.requestId, task_id: ctx.taskId,
+      receipt: { schema: fields[0], receipt_id: fields[1], tool_call_id: ctx.requestId, tool_name: 'atlas.retrieve', run_id: ctx.runId,
+        workspace_id: ctx.workspaceId, workspace_revision: ctx.workspaceRevision, packet_key: ctx.receiptPacketKey,
+        packet_revision: ctx.receiptPacketRevision, source_revision: ctx.sourceRevision, succeeded: true, evidence_count: 1,
+        validation_status: 'PASS', output_checksum: output, writes_performed: false, canonical_authority: false,
+        receipt_checksum: 'sha256:' + createHash('sha256').update(fields.join(String.fromCharCode(0))).digest('hex') } };
+  }
+  const current = async () => ({ ...epoch, workspaceId: head.workspaceId, workspaceHeadRevision: head.workspaceHeadRevision });
+  it('narrows requests and accepts a verified current candidate', async () => {
+    const fetchImpl = vi.fn(async () => response(payload()));
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl,
+      ordinalFence: { state, readCurrent: current, readAuthorizedCandidateIds: async () => ['chunk:fixture'] } });
+    const result = await adapter.retrieve({ query: 'fixture', limit: 5, context: ctx });
+    expect(result.errorCode).toBeUndefined();
+    expect(result.status).toBe('SUCCESS');
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body))).toMatchObject({ packet_keys: ['packet:fixture'], source_refs: ['src/fixture.ts'] });
+  });
+  it('accepts the registered collection digest separately from the numeric runtime revision', async () => {
+    const identity = sha('e');
+    const { schema: _schema, candidateOrdinal: _ordinal, candidateSnapshotRevision: _snapshot, ...candidate } = map.candidates[0]!;
+    const digestMap = materializeCandidateOrdinalMap({
+      workspaceRevision: head.workspaceHeadRevision, candidateSnapshotRevision: 'snapshot:fixture', producerRevision: 'fixture:v1',
+      candidates: [{ ...candidate, semanticRevision: identity }],
+    });
+    const digestState = startOrdinalEpochReplayV1({ ordinalMap: digestMap, head,
+      dagEpoch: epoch.dagEpoch, graphWatermark: epoch.graphWatermark, eligibleOrdinals: [0] });
+    const original = { ...chunk };
+    try {
+      chunk.representation_revision = identity;
+      const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl: async () => response(payload()),
+        ordinalFence: { state: digestState, readCurrent: async () => ({ ...await current(), ordinalMapChecksum: digestMap.ordinalMapChecksum }),
+          readAuthorizedCandidateIds: async () => ['chunk:fixture'] } });
+      expect(await adapter.retrieve({ query: 'fixture', limit: 5, context: { ...ctx, representationIdentityRevision: identity } }))
+        .toMatchObject({ status: 'SUCCESS', hits: [{ representationRevision: ctx.representationRevision }] });
+      expect((await adapter.retrieve({ query: 'fixture', limit: 5, context: { ...ctx, representationIdentityRevision: sha('f') } })).status)
+        .toBe('REPRESENTATION_MISMATCH');
+    } finally { Object.assign(chunk, original); }
+  });
+  it('rejects authorization revocation and stale heads on readback', async () => {
+    let reads = 0;
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl: async () => response(payload()),
+      ordinalFence: { state, readCurrent: current, readAuthorizedCandidateIds: async () => ++reads === 1 ? ['chunk:fixture'] : [] } });
+    expect((await adapter.retrieve({ query: 'fixture', limit: 5, context: ctx })).status).toBe('AUTHORIZATION_BLOCKED');
+    let heads = 0;
+    const stale = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl: async () => response(payload()),
+      ordinalFence: { state, readCurrent: async () => ({ ...await current(), workspaceHeadRevision: ++heads === 1 ? head.workspaceHeadRevision : sha('d') }),
+        readAuthorizedCandidateIds: async () => ['chunk:fixture'] } });
+    expect((await stale.retrieve({ query: 'fixture', limit: 5, context: ctx })).errorCode).toBe('ORDINAL_EPOCH_STALE');
+  });
+  it('rejects a head change while the Go request is in flight', async () => {
+    let changed = false;
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test',
+      fetchImpl: async () => { changed = true; return response(payload()); },
+      ordinalFence: { state, readCurrent: async () => ({ ...await current(),
+        workspaceHeadRevision: changed ? sha('d') : head.workspaceHeadRevision }),
+        readAuthorizedCandidateIds: async () => ['chunk:fixture'] } });
+    expect((await adapter.retrieve({ query: 'fixture', limit: 5, context: ctx })).errorCode).toBe('ORDINAL_EPOCH_STALE');
+  });
+  it('rejects modified receipts and substituted candidates', async () => {
+    const bad = payload(); bad.receipt.receipt_checksum = sha('d');
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl: async () => response(bad),
+      ordinalFence: { state, readCurrent: current, readAuthorizedCandidateIds: async () => ['chunk:fixture'] } });
+    expect((await adapter.retrieve({ query: 'fixture', limit: 5, context: ctx })).errorCode).toBe('GO_RETRIEVAL_ORDINAL_RECEIPT_INVALID');
+    const substituted = payload();
+    substituted.chunks = [{ ...chunk, chunk_id: 'qdrant:projection-id' }];
+    const other = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test', fetchImpl: async () => response(substituted),
+      ordinalFence: { state, readCurrent: current, readAuthorizedCandidateIds: async () => ['chunk:fixture'] } });
+    expect((await other.retrieve({ query: 'fixture', limit: 5, context: ctx })).errorCode).toBe('GO_RETRIEVAL_ORDINAL_CANDIDATE_REJECTED');
+  });
+});
 
 describe('Go Retrieval retriever request and outcome contract', () => {
   it('reports disabled without calling the service', async () => {

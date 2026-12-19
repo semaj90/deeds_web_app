@@ -1,0 +1,11 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { proposeFeatureIdentityMigrationV1 } from './lib/feature-identity-migration-proposal-v1.mjs';
+const { stdout } = await promisify(execFile)(process.execPath, ['scripts/atlas/audit-feature-identity-schema-readonly-v1.mjs']);
+const hash = async (file) => createHash('sha256').update(await readFile(file)).digest('hex');
+const base = 'sveltekit-frontend/drizzle/manual/20261021_feature_identity_v2';
+const proposal = proposeFeatureIdentityMigrationV1(JSON.parse(stdout), await hash(base + '.sql'), await hash(base + '.rollback.sql'));
+console.log(JSON.stringify(proposal, null, 2));
+if (proposal.status === 'BLOCKED') process.exitCode = 1;

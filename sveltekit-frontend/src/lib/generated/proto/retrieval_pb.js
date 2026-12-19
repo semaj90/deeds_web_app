@@ -4302,6 +4302,10 @@ export const yorha = $root.yorha = (() => {
              * @property {Array.<string>|null} [packetKeys] CodebaseSearchRequest packetKeys
              * @property {string|null} [representationId] CodebaseSearchRequest representationId
              * @property {yorha.shared.IAtlasRequestContextV2|null} [atlasContext] CodebaseSearchRequest atlasContext
+             * @property {string|null} [projectionRevision] CodebaseSearchRequest projectionRevision
+             * @property {Array.<string>|null} [sourceRefs] CodebaseSearchRequest sourceRefs
+             * @property {Object.<string,string>|null} [sourceRevisionByRef] CodebaseSearchRequest sourceRevisionByRef
+             * @property {string|null} [candidateArpcCompression] CodebaseSearchRequest candidateArpcCompression
              */
 
             /**
@@ -4316,6 +4320,8 @@ export const yorha = $root.yorha = (() => {
                 this.kinds = [];
                 this.pathPrefixes = [];
                 this.packetKeys = [];
+                this.sourceRefs = [];
+                this.sourceRevisionByRef = {};
                 if (properties)
                     for (let keys = Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -4411,6 +4417,38 @@ export const yorha = $root.yorha = (() => {
             CodebaseSearchRequest.prototype.atlasContext = null;
 
             /**
+             * CodebaseSearchRequest projectionRevision.
+             * @member {string} projectionRevision
+             * @memberof yorha.retrieval.CodebaseSearchRequest
+             * @instance
+             */
+            CodebaseSearchRequest.prototype.projectionRevision = "";
+
+            /**
+             * CodebaseSearchRequest sourceRefs.
+             * @member {Array.<string>} sourceRefs
+             * @memberof yorha.retrieval.CodebaseSearchRequest
+             * @instance
+             */
+            CodebaseSearchRequest.prototype.sourceRefs = $util.emptyArray;
+
+            /**
+             * CodebaseSearchRequest sourceRevisionByRef.
+             * @member {Object.<string,string>} sourceRevisionByRef
+             * @memberof yorha.retrieval.CodebaseSearchRequest
+             * @instance
+             */
+            CodebaseSearchRequest.prototype.sourceRevisionByRef = $util.emptyObject;
+
+            /**
+             * CodebaseSearchRequest candidateArpcCompression.
+             * @member {string} candidateArpcCompression
+             * @memberof yorha.retrieval.CodebaseSearchRequest
+             * @instance
+             */
+            CodebaseSearchRequest.prototype.candidateArpcCompression = "";
+
+            /**
              * Creates a new CodebaseSearchRequest instance using the specified properties.
              * @function create
              * @memberof yorha.retrieval.CodebaseSearchRequest
@@ -4463,6 +4501,16 @@ export const yorha = $root.yorha = (() => {
                     writer.uint32(/* id 10, wireType 2 =*/82).string(message.representationId);
                 if (message.atlasContext != null && Object.hasOwnProperty.call(message, "atlasContext"))
                     $root.yorha.shared.AtlasRequestContextV2.encode(message.atlasContext, writer.uint32(/* id 11, wireType 2 =*/90).fork(), q + 1).ldelim();
+                if (message.projectionRevision != null && Object.hasOwnProperty.call(message, "projectionRevision"))
+                    writer.uint32(/* id 12, wireType 2 =*/98).string(message.projectionRevision);
+                if (message.sourceRefs != null && message.sourceRefs.length)
+                    for (let i = 0; i < message.sourceRefs.length; ++i)
+                        writer.uint32(/* id 13, wireType 2 =*/106).string(message.sourceRefs[i]);
+                if (message.sourceRevisionByRef != null && Object.hasOwnProperty.call(message, "sourceRevisionByRef"))
+                    for (let keys = Object.keys(message.sourceRevisionByRef), i = 0; i < keys.length; ++i)
+                        writer.uint32(/* id 14, wireType 2 =*/114).fork().uint32(/* id 1, wireType 2 =*/10).string(keys[i]).uint32(/* id 2, wireType 2 =*/18).string(message.sourceRevisionByRef[keys[i]]).ldelim();
+                if (message.candidateArpcCompression != null && Object.hasOwnProperty.call(message, "candidateArpcCompression"))
+                    writer.uint32(/* id 15, wireType 2 =*/122).string(message.candidateArpcCompression);
                 return writer;
             };
 
@@ -4497,7 +4545,7 @@ export const yorha = $root.yorha = (() => {
                     long = 0;
                 if (long > $Reader.recursionLimit)
                     throw Error("maximum nesting depth exceeded");
-                let end = length === undefined ? reader.len : reader.pos + length, message = new $root.yorha.retrieval.CodebaseSearchRequest();
+                let end = length === undefined ? reader.len : reader.pos + length, message = new $root.yorha.retrieval.CodebaseSearchRequest(), key, value;
                 while (reader.pos < end) {
                     let tag = reader.uint32();
                     if (tag === error)
@@ -4551,6 +4599,45 @@ export const yorha = $root.yorha = (() => {
                         }
                     case 11: {
                             message.atlasContext = $root.yorha.shared.AtlasRequestContextV2.decode(reader, reader.uint32(), undefined, long + 1);
+                            break;
+                        }
+                    case 12: {
+                            message.projectionRevision = reader.string();
+                            break;
+                        }
+                    case 13: {
+                            if (!(message.sourceRefs && message.sourceRefs.length))
+                                message.sourceRefs = [];
+                            message.sourceRefs.push(reader.string());
+                            break;
+                        }
+                    case 14: {
+                            if (message.sourceRevisionByRef === $util.emptyObject)
+                                message.sourceRevisionByRef = {};
+                            let end2 = reader.uint32() + reader.pos;
+                            key = "";
+                            value = "";
+                            while (reader.pos < end2) {
+                                let tag2 = reader.uint32();
+                                switch (tag2 >>> 3) {
+                                case 1:
+                                    key = reader.string();
+                                    break;
+                                case 2:
+                                    value = reader.string();
+                                    break;
+                                default:
+                                    reader.skipType(tag2 & 7, long);
+                                    break;
+                                }
+                            }
+                            if (key === "__proto__")
+                                $util.makeProp(message.sourceRevisionByRef, key);
+                            message.sourceRevisionByRef[key] = value;
+                            break;
+                        }
+                    case 15: {
+                            message.candidateArpcCompression = reader.string();
                             break;
                         }
                     default:
@@ -4639,6 +4726,27 @@ export const yorha = $root.yorha = (() => {
                     if (error)
                         return "atlasContext." + error;
                 }
+                if (message.projectionRevision != null && message.hasOwnProperty("projectionRevision"))
+                    if (!$util.isString(message.projectionRevision))
+                        return "projectionRevision: string expected";
+                if (message.sourceRefs != null && message.hasOwnProperty("sourceRefs")) {
+                    if (!Array.isArray(message.sourceRefs))
+                        return "sourceRefs: array expected";
+                    for (let i = 0; i < message.sourceRefs.length; ++i)
+                        if (!$util.isString(message.sourceRefs[i]))
+                            return "sourceRefs: string[] expected";
+                }
+                if (message.sourceRevisionByRef != null && message.hasOwnProperty("sourceRevisionByRef")) {
+                    if (!$util.isObject(message.sourceRevisionByRef))
+                        return "sourceRevisionByRef: object expected";
+                    let key = Object.keys(message.sourceRevisionByRef);
+                    for (let i = 0; i < key.length; ++i)
+                        if (!$util.isString(message.sourceRevisionByRef[key[i]]))
+                            return "sourceRevisionByRef: string{k:string} expected";
+                }
+                if (message.candidateArpcCompression != null && message.hasOwnProperty("candidateArpcCompression"))
+                    if (!$util.isString(message.candidateArpcCompression))
+                        return "candidateArpcCompression: string expected";
                 return null;
             };
 
@@ -4698,6 +4806,27 @@ export const yorha = $root.yorha = (() => {
                         throw TypeError(".yorha.retrieval.CodebaseSearchRequest.atlasContext: object expected");
                     message.atlasContext = $root.yorha.shared.AtlasRequestContextV2.fromObject(object.atlasContext, long + 1);
                 }
+                if (object.projectionRevision != null)
+                    message.projectionRevision = String(object.projectionRevision);
+                if (object.sourceRefs) {
+                    if (!Array.isArray(object.sourceRefs))
+                        throw TypeError(".yorha.retrieval.CodebaseSearchRequest.sourceRefs: array expected");
+                    message.sourceRefs = [];
+                    for (let i = 0; i < object.sourceRefs.length; ++i)
+                        message.sourceRefs[i] = String(object.sourceRefs[i]);
+                }
+                if (object.sourceRevisionByRef) {
+                    if (typeof object.sourceRevisionByRef !== "object")
+                        throw TypeError(".yorha.retrieval.CodebaseSearchRequest.sourceRevisionByRef: object expected");
+                    message.sourceRevisionByRef = {};
+                    for (let keys = Object.keys(object.sourceRevisionByRef), i = 0; i < keys.length; ++i) {
+                        if (keys[i] === "__proto__")
+                            $util.makeProp(message.sourceRevisionByRef, keys[i]);
+                        message.sourceRevisionByRef[keys[i]] = String(object.sourceRevisionByRef[keys[i]]);
+                    }
+                }
+                if (object.candidateArpcCompression != null)
+                    message.candidateArpcCompression = String(object.candidateArpcCompression);
                 return message;
             };
 
@@ -4722,7 +4851,10 @@ export const yorha = $root.yorha = (() => {
                     object.kinds = [];
                     object.pathPrefixes = [];
                     object.packetKeys = [];
+                    object.sourceRefs = [];
                 }
+                if (options.objects || options.defaults)
+                    object.sourceRevisionByRef = {};
                 if (options.defaults) {
                     object.query = "";
                     object.limit = 0;
@@ -4732,6 +4864,8 @@ export const yorha = $root.yorha = (() => {
                     object.includeDebug = false;
                     object.representationId = "";
                     object.atlasContext = null;
+                    object.projectionRevision = "";
+                    object.candidateArpcCompression = "";
                 }
                 if (message.query != null && message.hasOwnProperty("query"))
                     object.query = message.query;
@@ -4764,6 +4898,24 @@ export const yorha = $root.yorha = (() => {
                     object.representationId = message.representationId;
                 if (message.atlasContext != null && message.hasOwnProperty("atlasContext"))
                     object.atlasContext = $root.yorha.shared.AtlasRequestContextV2.toObject(message.atlasContext, options, q + 1);
+                if (message.projectionRevision != null && message.hasOwnProperty("projectionRevision"))
+                    object.projectionRevision = message.projectionRevision;
+                if (message.sourceRefs && message.sourceRefs.length) {
+                    object.sourceRefs = [];
+                    for (let j = 0; j < message.sourceRefs.length; ++j)
+                        object.sourceRefs[j] = message.sourceRefs[j];
+                }
+                let keys2;
+                if (message.sourceRevisionByRef && (keys2 = Object.keys(message.sourceRevisionByRef)).length) {
+                    object.sourceRevisionByRef = {};
+                    for (let j = 0; j < keys2.length; ++j) {
+                        if (keys2[j] === "__proto__")
+                            $util.makeProp(object.sourceRevisionByRef, keys2[j]);
+                        object.sourceRevisionByRef[keys2[j]] = message.sourceRevisionByRef[keys2[j]];
+                    }
+                }
+                if (message.candidateArpcCompression != null && message.hasOwnProperty("candidateArpcCompression"))
+                    object.candidateArpcCompression = message.candidateArpcCompression;
                 return object;
             };
 
@@ -5510,6 +5662,9 @@ export const yorha = $root.yorha = (() => {
              * @property {string|null} [representationRevision] CodebaseChunk representationRevision
              * @property {string|null} [candidateId] CodebaseChunk candidateId
              * @property {number|Long|null} [candidateOrdinal] CodebaseChunk candidateOrdinal
+             * @property {string|null} [canonicalLineageStatus] CodebaseChunk canonicalLineageStatus
+             * @property {string|null} [canonicalLineageReason] CodebaseChunk canonicalLineageReason
+             * @property {Uint8Array|null} [candidateArpc] CodebaseChunk candidateArpc
              */
 
             /**
@@ -5697,6 +5852,30 @@ export const yorha = $root.yorha = (() => {
             CodebaseChunk.prototype.candidateOrdinal = $util.Long ? $util.Long.fromBits(0,0,false) : 0;
 
             /**
+             * CodebaseChunk canonicalLineageStatus.
+             * @member {string} canonicalLineageStatus
+             * @memberof yorha.retrieval.CodebaseChunk
+             * @instance
+             */
+            CodebaseChunk.prototype.canonicalLineageStatus = "";
+
+            /**
+             * CodebaseChunk canonicalLineageReason.
+             * @member {string} canonicalLineageReason
+             * @memberof yorha.retrieval.CodebaseChunk
+             * @instance
+             */
+            CodebaseChunk.prototype.canonicalLineageReason = "";
+
+            /**
+             * CodebaseChunk candidateArpc.
+             * @member {Uint8Array} candidateArpc
+             * @memberof yorha.retrieval.CodebaseChunk
+             * @instance
+             */
+            CodebaseChunk.prototype.candidateArpc = $util.newBuffer([]);
+
+            /**
              * Creates a new CodebaseChunk instance using the specified properties.
              * @function create
              * @memberof yorha.retrieval.CodebaseChunk
@@ -5767,6 +5946,12 @@ export const yorha = $root.yorha = (() => {
                     writer.uint32(/* id 20, wireType 2 =*/162).string(message.candidateId);
                 if (message.candidateOrdinal != null && Object.hasOwnProperty.call(message, "candidateOrdinal"))
                     writer.uint32(/* id 21, wireType 0 =*/168).int64(message.candidateOrdinal);
+                if (message.canonicalLineageStatus != null && Object.hasOwnProperty.call(message, "canonicalLineageStatus"))
+                    writer.uint32(/* id 22, wireType 2 =*/178).string(message.canonicalLineageStatus);
+                if (message.canonicalLineageReason != null && Object.hasOwnProperty.call(message, "canonicalLineageReason"))
+                    writer.uint32(/* id 23, wireType 2 =*/186).string(message.canonicalLineageReason);
+                if (message.candidateArpc != null && Object.hasOwnProperty.call(message, "candidateArpc"))
+                    writer.uint32(/* id 24, wireType 2 =*/194).bytes(message.candidateArpc);
                 return writer;
             };
 
@@ -5893,6 +6078,18 @@ export const yorha = $root.yorha = (() => {
                             message.candidateOrdinal = reader.int64();
                             break;
                         }
+                    case 22: {
+                            message.canonicalLineageStatus = reader.string();
+                            break;
+                        }
+                    case 23: {
+                            message.canonicalLineageReason = reader.string();
+                            break;
+                        }
+                    case 24: {
+                            message.candidateArpc = reader.bytes();
+                            break;
+                        }
                     default:
                         reader.skipType(tag & 7, long);
                         break;
@@ -5999,6 +6196,15 @@ export const yorha = $root.yorha = (() => {
                 if (message.candidateOrdinal != null && message.hasOwnProperty("candidateOrdinal"))
                     if (!$util.isInteger(message.candidateOrdinal) && !(message.candidateOrdinal && $util.isInteger(message.candidateOrdinal.low) && $util.isInteger(message.candidateOrdinal.high)))
                         return "candidateOrdinal: integer|Long expected";
+                if (message.canonicalLineageStatus != null && message.hasOwnProperty("canonicalLineageStatus"))
+                    if (!$util.isString(message.canonicalLineageStatus))
+                        return "canonicalLineageStatus: string expected";
+                if (message.canonicalLineageReason != null && message.hasOwnProperty("canonicalLineageReason"))
+                    if (!$util.isString(message.canonicalLineageReason))
+                        return "canonicalLineageReason: string expected";
+                if (message.candidateArpc != null && message.hasOwnProperty("candidateArpc"))
+                    if (!(message.candidateArpc && typeof message.candidateArpc.length === "number" || $util.isString(message.candidateArpc)))
+                        return "candidateArpc: buffer expected";
                 return null;
             };
 
@@ -6072,6 +6278,15 @@ export const yorha = $root.yorha = (() => {
                         message.candidateOrdinal = object.candidateOrdinal;
                     else if (typeof object.candidateOrdinal === "object")
                         message.candidateOrdinal = new $util.LongBits(object.candidateOrdinal.low >>> 0, object.candidateOrdinal.high >>> 0).toNumber();
+                if (object.canonicalLineageStatus != null)
+                    message.canonicalLineageStatus = String(object.canonicalLineageStatus);
+                if (object.canonicalLineageReason != null)
+                    message.canonicalLineageReason = String(object.canonicalLineageReason);
+                if (object.candidateArpc != null)
+                    if (typeof object.candidateArpc === "string")
+                        $util.base64.decode(object.candidateArpc, message.candidateArpc = $util.newBuffer($util.base64.length(object.candidateArpc)), 0);
+                    else if (object.candidateArpc.length >= 0)
+                        message.candidateArpc = object.candidateArpc;
                 return message;
             };
 
@@ -6119,6 +6334,15 @@ export const yorha = $root.yorha = (() => {
                         object.candidateOrdinal = options.longs === String ? long.toString() : options.longs === Number ? long.toNumber() : typeof BigInt !== "undefined" && options.longs === BigInt ? long.toBigInt() : long;
                     } else
                         object.candidateOrdinal = options.longs === String ? "0" : typeof BigInt !== "undefined" && options.longs === BigInt ? BigInt("0") : 0;
+                    object.canonicalLineageStatus = "";
+                    object.canonicalLineageReason = "";
+                    if (options.bytes === String)
+                        object.candidateArpc = "";
+                    else {
+                        object.candidateArpc = [];
+                        if (options.bytes !== Array)
+                            object.candidateArpc = $util.newBuffer(object.candidateArpc);
+                    }
                 }
                 if (message.chunkId != null && message.hasOwnProperty("chunkId"))
                     object.chunkId = message.chunkId;
@@ -6170,6 +6394,12 @@ export const yorha = $root.yorha = (() => {
                         object.candidateOrdinal = options.longs === String ? String(message.candidateOrdinal) : message.candidateOrdinal;
                     else
                         object.candidateOrdinal = options.longs === String ? $util.Long.prototype.toString.call(message.candidateOrdinal) : options.longs === Number ? new $util.LongBits(message.candidateOrdinal.low >>> 0, message.candidateOrdinal.high >>> 0).toNumber() : message.candidateOrdinal;
+                if (message.canonicalLineageStatus != null && message.hasOwnProperty("canonicalLineageStatus"))
+                    object.canonicalLineageStatus = message.canonicalLineageStatus;
+                if (message.canonicalLineageReason != null && message.hasOwnProperty("canonicalLineageReason"))
+                    object.canonicalLineageReason = message.canonicalLineageReason;
+                if (message.candidateArpc != null && message.hasOwnProperty("candidateArpc"))
+                    object.candidateArpc = options.bytes === String ? $util.base64.encode(message.candidateArpc, 0, message.candidateArpc.length) : options.bytes === Array ? Array.prototype.slice.call(message.candidateArpc) : message.candidateArpc;
                 return object;
             };
 
@@ -18044,6 +18274,7 @@ export const yorha = $root.yorha = (() => {
              * @property {string|null} [workspaceRevision] AtlasRequestContextV2 workspaceRevision
              * @property {string|null} [packetKey] AtlasRequestContextV2 packetKey
              * @property {string|null} [packetRevision] AtlasRequestContextV2 packetRevision
+             * @property {string|null} [sourceRevision] AtlasRequestContextV2 sourceRevision
              */
 
             /**
@@ -18110,6 +18341,14 @@ export const yorha = $root.yorha = (() => {
             AtlasRequestContextV2.prototype.packetRevision = "";
 
             /**
+             * AtlasRequestContextV2 sourceRevision.
+             * @member {string} sourceRevision
+             * @memberof yorha.shared.AtlasRequestContextV2
+             * @instance
+             */
+            AtlasRequestContextV2.prototype.sourceRevision = "";
+
+            /**
              * Creates a new AtlasRequestContextV2 instance using the specified properties.
              * @function create
              * @memberof yorha.shared.AtlasRequestContextV2
@@ -18149,6 +18388,8 @@ export const yorha = $root.yorha = (() => {
                     writer.uint32(/* id 5, wireType 2 =*/42).string(message.packetKey);
                 if (message.packetRevision != null && Object.hasOwnProperty.call(message, "packetRevision"))
                     writer.uint32(/* id 6, wireType 2 =*/50).string(message.packetRevision);
+                if (message.sourceRevision != null && Object.hasOwnProperty.call(message, "sourceRevision"))
+                    writer.uint32(/* id 7, wireType 2 =*/58).string(message.sourceRevision);
                 return writer;
             };
 
@@ -18213,6 +18454,10 @@ export const yorha = $root.yorha = (() => {
                             message.packetRevision = reader.string();
                             break;
                         }
+                    case 7: {
+                            message.sourceRevision = reader.string();
+                            break;
+                        }
                     default:
                         reader.skipType(tag & 7, long);
                         break;
@@ -18270,6 +18515,9 @@ export const yorha = $root.yorha = (() => {
                 if (message.packetRevision != null && message.hasOwnProperty("packetRevision"))
                     if (!$util.isString(message.packetRevision))
                         return "packetRevision: string expected";
+                if (message.sourceRevision != null && message.hasOwnProperty("sourceRevision"))
+                    if (!$util.isString(message.sourceRevision))
+                        return "sourceRevision: string expected";
                 return null;
             };
 
@@ -18301,6 +18549,8 @@ export const yorha = $root.yorha = (() => {
                     message.packetKey = String(object.packetKey);
                 if (object.packetRevision != null)
                     message.packetRevision = String(object.packetRevision);
+                if (object.sourceRevision != null)
+                    message.sourceRevision = String(object.sourceRevision);
                 return message;
             };
 
@@ -18328,6 +18578,7 @@ export const yorha = $root.yorha = (() => {
                     object.workspaceRevision = "";
                     object.packetKey = "";
                     object.packetRevision = "";
+                    object.sourceRevision = "";
                 }
                 if (message.toolCallId != null && message.hasOwnProperty("toolCallId"))
                     object.toolCallId = message.toolCallId;
@@ -18341,6 +18592,8 @@ export const yorha = $root.yorha = (() => {
                     object.packetKey = message.packetKey;
                 if (message.packetRevision != null && message.hasOwnProperty("packetRevision"))
                     object.packetRevision = message.packetRevision;
+                if (message.sourceRevision != null && message.hasOwnProperty("sourceRevision"))
+                    object.sourceRevision = message.sourceRevision;
                 return object;
             };
 
@@ -18397,6 +18650,7 @@ export const yorha = $root.yorha = (() => {
              * @property {boolean|null} [writesPerformed] AtlasToolReceiptV2 writesPerformed
              * @property {string|null} [receiptId] AtlasToolReceiptV2 receiptId
              * @property {string|null} [receiptChecksum] AtlasToolReceiptV2 receiptChecksum
+             * @property {string|null} [sourceRevision] AtlasToolReceiptV2 sourceRevision
              */
 
             /**
@@ -18558,6 +18812,14 @@ export const yorha = $root.yorha = (() => {
              */
             AtlasToolReceiptV2.prototype.receiptChecksum = "";
 
+            /**
+             * AtlasToolReceiptV2 sourceRevision.
+             * @member {string} sourceRevision
+             * @memberof yorha.shared.AtlasToolReceiptV2
+             * @instance
+             */
+            AtlasToolReceiptV2.prototype.sourceRevision = "";
+
             // OneOf field names bound to virtual getters and setters
             let $oneOfFields;
 
@@ -18658,6 +18920,8 @@ export const yorha = $root.yorha = (() => {
                     writer.uint32(/* id 17, wireType 2 =*/138).string(message.receiptId);
                 if (message.receiptChecksum != null && Object.hasOwnProperty.call(message, "receiptChecksum"))
                     writer.uint32(/* id 18, wireType 2 =*/146).string(message.receiptChecksum);
+                if (message.sourceRevision != null && Object.hasOwnProperty.call(message, "sourceRevision"))
+                    writer.uint32(/* id 19, wireType 2 =*/154).string(message.sourceRevision);
                 return writer;
             };
 
@@ -18770,6 +19034,10 @@ export const yorha = $root.yorha = (() => {
                             message.receiptChecksum = reader.string();
                             break;
                         }
+                    case 19: {
+                            message.sourceRevision = reader.string();
+                            break;
+                        }
                     default:
                         reader.skipType(tag & 7, long);
                         break;
@@ -18870,6 +19138,9 @@ export const yorha = $root.yorha = (() => {
                 if (message.receiptChecksum != null && message.hasOwnProperty("receiptChecksum"))
                     if (!$util.isString(message.receiptChecksum))
                         return "receiptChecksum: string expected";
+                if (message.sourceRevision != null && message.hasOwnProperty("sourceRevision"))
+                    if (!$util.isString(message.sourceRevision))
+                        return "sourceRevision: string expected";
                 return null;
             };
 
@@ -18925,6 +19196,8 @@ export const yorha = $root.yorha = (() => {
                     message.receiptId = String(object.receiptId);
                 if (object.receiptChecksum != null)
                     message.receiptChecksum = String(object.receiptChecksum);
+                if (object.sourceRevision != null)
+                    message.sourceRevision = String(object.sourceRevision);
                 return message;
             };
 
@@ -18961,6 +19234,7 @@ export const yorha = $root.yorha = (() => {
                     object.writesPerformed = false;
                     object.receiptId = "";
                     object.receiptChecksum = "";
+                    object.sourceRevision = "";
                 }
                 if (message.schema != null && message.hasOwnProperty("schema"))
                     object.schema = message.schema;
@@ -19007,6 +19281,8 @@ export const yorha = $root.yorha = (() => {
                     object.receiptId = message.receiptId;
                 if (message.receiptChecksum != null && message.hasOwnProperty("receiptChecksum"))
                     object.receiptChecksum = message.receiptChecksum;
+                if (message.sourceRevision != null && message.hasOwnProperty("sourceRevision"))
+                    object.sourceRevision = message.sourceRevision;
                 return object;
             };
 

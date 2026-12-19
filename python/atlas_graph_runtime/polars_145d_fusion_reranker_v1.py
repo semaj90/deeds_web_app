@@ -11,11 +11,19 @@ Invariants:
 from __future__ import annotations
 
 import hashlib
+from functools import lru_cache
 from typing import Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
-import polars as pl
-import xgboost as xgb
+if TYPE_CHECKING:
+    import polars as pl
+
+
+@lru_cache(maxsize=1)
+def _polars_backend():
+    import polars
+    return polars
 
 GraphRecipeV1 = Literal["GraphSAGE64", "GATv2-64"]
 
@@ -103,6 +111,7 @@ def train_and_eval_xgboost_145d_challenger_v1(
     if train_matrix.shape[1] != FUSION_DIMS_V1["total"] or eval_matrix.shape[1] != FUSION_DIMS_V1["total"]:
         raise ValueError("EXPECTED_145D_FEATURE_MATRIX")
 
+    import xgboost as xgb
     clf = xgb.XGBClassifier(
         n_estimators=24,
         max_depth=3,
@@ -153,6 +162,7 @@ def benchmark_graphsage_vs_gatv2_145d_v1(
     eval_ids: list[str],
 ) -> dict:
     """Head-to-head offline 145D benchmark comparing GraphSAGE64 vs GATv2-64 on identical held-out splits."""
+    pl = _polars_backend()
     results = {}
     for recipe, g_df in (("GraphSAGE64", graphsage_df), ("GATv2-64", gatv2_df)):
         train_p = pfb1_df.filter(pl.col("candidate_id").is_in(train_ids))
@@ -185,6 +195,7 @@ def fit_spherical_kmeans_shards_v1(
     num_clusters: int = 8,
     max_iters: int = 20,
     seed: int = 42,
+    initialization: str = "random",
 ) -> dict:
     """
     1st-pass coarse shard clustering on L2-normalized vectors (CPU host RAM).
@@ -200,8 +211,14 @@ def fit_spherical_kmeans_shards_v1(
     unit = arr / np.maximum(norms, 1e-12)
 
     rng = np.random.default_rng(seed)
-    init_idx = rng.choice(unit.shape[0], size=k, replace=False)
-    centroids = unit[init_idx].copy()
+    if initialization == "kmeans++":
+        from sklearn.cluster import kmeans_plusplus
+        centroids, _ = kmeans_plusplus(unit, n_clusters=k, random_state=seed)
+    elif initialization == "random":
+        init_idx = rng.choice(unit.shape[0], size=k, replace=False)
+        centroids = unit[init_idx].copy()
+    else:
+        raise ValueError("KMEANS_INITIALIZATION_UNSUPPORTED")
 
     assignments = np.zeros(unit.shape[0], dtype=np.int32)
     for _ in range(max_iters):
@@ -222,6 +239,7 @@ def fit_spherical_kmeans_shards_v1(
         "canonicalAuthority": False,
         "retrievalVote": False,
         "numClusters": k,
+        "initialization": initialization,
         "centroids": centroids.astype(np.float32),
         "assignments": assignments,
     }

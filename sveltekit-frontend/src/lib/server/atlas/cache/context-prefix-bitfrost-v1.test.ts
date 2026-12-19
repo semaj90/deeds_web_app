@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { buildAceContextManifestAdmissionV1 } from '../context/ace-context-manifest-admission-v1.js';
 import { buildManifestBoundPromptPlanV1 } from '../context/context-manifest-prompt-plan-v1.js';
 import {
@@ -109,12 +109,43 @@ function makeFixture(overrides: {
 }
 
 describe('ContextPrefix BitFrost descriptor cache', () => {
+  it('isolates scope and filter revisions and blocks missing scope before cache access', async () => {
+    const redis = new FakeRedis();
+    const fixture = makeFixture();
+    const input = { admission: fixture.admission, compiled: fixture.compiled, workspaceRevision: 'workspace:r1', authorityScopeRevision: 'scope:r1', filterDigest: 'a'.repeat(64) };
+    const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, input);
+    expect(write.status).toBe('WRITTEN');
+    const scoped = await readContextPrefixDescriptorFromBitfrostV1(redis as unknown as Pick<Redis, 'get'>, { ...input, authorityScopeRevision: 'scope:r2' });
+    const filtered = await readContextPrefixDescriptorFromBitfrostV1(redis as unknown as Pick<Redis, 'get'>, { ...input, filterDigest: 'b'.repeat(64) });
+    expect(scoped.status).toBe('MISS');
+    expect(filtered.status).toBe('MISS');
+    expect(buildContextPrefixBitfrostAdmissionV1({ ...input, authorityScopeRevision: '' })).toMatchObject({ status: 'BLOCKED', reason: 'AUTHORITY_SCOPE_REQUIRED' });
+    expect(buildContextPrefixBitfrostAdmissionV1({ ...input, filterDigest: '' })).toMatchObject({ status: 'BLOCKED', reason: 'FILTER_DIGEST_REQUIRED' });
+  });
+
+  it('rejects substituted manifest, prompt and ordered evidence checksums before cache access', () => {
+    const fixture = makeFixture();
+    const input = { admission: fixture.admission, compiled: fixture.compiled, workspaceRevision: 'workspace:r1', authorityScopeRevision: 'scope:r1', filterDigest: 'a'.repeat(64) };
+    const manifest = fixture.admission.manifest;
+    expect(buildContextPrefixBitfrostAdmissionV1({
+      ...input, admission: { ...fixture.admission, manifest: { ...manifest, identityChecksum: '0'.repeat(64) } },
+    })).toMatchObject({ status: 'BLOCKED', reason: 'MANIFEST_IDENTITY_CHECKSUM_MISMATCH' });
+    expect(buildContextPrefixBitfrostAdmissionV1({
+      ...input, compiled: { ...fixture.compiled, promptPlan: { ...fixture.compiled.promptPlan, checksumSha256: '0'.repeat(64) } },
+    })).toMatchObject({ status: 'BLOCKED', reason: 'PROMPT_PLAN_CHECKSUM_MISMATCH' });
+    expect(buildContextPrefixBitfrostAdmissionV1({
+      ...input, compiled: { ...fixture.compiled, orderedEvidenceChecksum: '0'.repeat(64) },
+    })).toMatchObject({ status: 'BLOCKED', reason: 'ORDERED_EVIDENCE_CHECKSUM_MISMATCH' });
+  });
+
   it('admits only a revision-qualified descriptor and stores neither raw prompt nor portable KV', () => {
     const fixture = makeFixture();
     const result = buildContextPrefixBitfrostAdmissionV1({
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     });
 
     expect(result.status).toBe('ADMITTED');
@@ -132,6 +163,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     };
 
     const miss = await readContextPrefixDescriptorFromBitfrostV1(redis as unknown as Pick<Redis, 'get'>, input);
@@ -160,6 +193,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     };
     const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, current);
     expect(write.status).toBe('WRITTEN');
@@ -167,6 +202,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
     const stale = await readContextPrefixDescriptorFromBitfrostV1(redis as unknown as Pick<Redis, 'get'>, {
       ...current,
       workspaceRevision: 'workspace:r2',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     });
     expect(stale.status).toBe('MISS');
     if (write.status === 'WRITTEN' && stale.cacheKey) expect(stale.cacheKey).not.toBe(write.cacheKey);
@@ -179,6 +216,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     };
     const write = await writeContextPrefixDescriptorToBitfrostV1(redis as unknown as Pick<Redis, 'get' | 'set'>, input);
     if (write.status !== 'WRITTEN') throw new Error(write.reason);
@@ -199,6 +238,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: noGraph.admission,
       compiled: noGraph.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     })).toMatchObject({ status: 'BLOCKED', reason: 'GRAPH_REVISION_REQUIRED' });
 
     const current = makeFixture();
@@ -206,6 +247,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: current.admission,
       compiled: current.compiled,
       workspaceRevision: '   ',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     })).toMatchObject({ status: 'BLOCKED', reason: 'WORKSPACE_REVISION_REQUIRED' });
   });
 
@@ -216,6 +259,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
       ttlSeconds: 86_401,
     });
     expect(result).toMatchObject({
@@ -235,6 +280,8 @@ describe('ContextPrefix BitFrost descriptor cache', () => {
       admission: fixture.admission,
       compiled: fixture.compiled,
       workspaceRevision: 'workspace:r1',
+      authorityScopeRevision: 'scope:r1',
+      filterDigest: 'a'.repeat(64),
     });
     expect(result).toMatchObject({
       status: 'BLOCKED',

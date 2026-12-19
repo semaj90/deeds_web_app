@@ -94,9 +94,25 @@ vi.mock('./embedding-service.js', () => ({
 }));
 
 import { loadDailyGraphifyBoard } from '../atlas/board/daily-graphify-board.js';
-import { runSemanticSearchWorkflow } from './semantic-search-workflow.js';
+import { runSemanticSearchWorkflow, SemanticSearchWorkflowRequestSchema } from './semantic-search-workflow.js';
 
 describe('semantic search workflow', () => {
+  it('propagates an unavailable retrieval lane instead of producing empty ACE context', async () => {
+    searchMock.mockResolvedValueOnce({
+      packets: [], topPacketKeys: [],
+      metadata: { query: 'test', candidatesRetrieved: 0, candidatesFused: 0, candidatesScored: 0,
+        candidatesReranked: 0, candidatesPostProcessed: 0, durationMs: 1,
+        stages: { retrieve: 1, fuse: 0, score: 0, hydrate: 0, rerank: 0, postProcess: 0 },
+        laneReceipts: [{ status: 'unavailable', error: 'GO_RETRIEVAL_BACKEND_UNAVAILABLE:HTTP_503' }] },
+      provenance: { retrievalSources: [], fusionMethod: 'rrf', rerankModel: 'none', rerankerUsed: false, promotionAttempted: false },
+    } as never);
+    await expect(runSemanticSearchWorkflow(
+      SemanticSearchWorkflowRequestSchema.parse({ query: 'test' }),
+      { userId: 'actor', taskId: 'task', actorGrant: {} as never,
+        retrievalScope: { workspaceId: 'ws', workspaceRevision: 'ws:1', sourceRevision: 'src:1',
+          representationId: 'embeddinggemma2', representationRevision: 1, embeddingModelId: 'eg2', embeddingModelRevision: 'r1' } },
+    )).rejects.toMatchObject({ status: 503 });
+  });
   beforeEach(() => {
     memoryStore.clear();
     mkdirMock.mockClear();

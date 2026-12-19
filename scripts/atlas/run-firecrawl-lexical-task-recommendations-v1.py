@@ -47,6 +47,8 @@ def main() -> int:
     parser.add_argument("--task-key", required=True, help="Exact taskKey or stableKey from the current OpenSpec workboard")
     parser.add_argument("--workboard", type=Path, default=DEFAULT_WORKBOARD_PATH)
     parser.add_argument("--output", type=Path, default=DEFAULT_REPORT_PATH)
+    parser.add_argument("--top-k", type=int, choices=range(1, 11), default=5,
+                        help="Maximum distinct official document pages to recommend")
     args = parser.parse_args()
 
     workboard_path = args.workboard if args.workboard.is_absolute() else REPO_ROOT / args.workboard
@@ -125,7 +127,7 @@ def main() -> int:
         task_keywords=keywords,
         task_title=task_ref["title"],
         documents=document_records,
-        top_k=5,
+        top_k=args.top_k,
     )
     packet = build_rlm_dspy_self_prompt_packet_v1(
         task_id=task_ref["stableKey"],
@@ -134,6 +136,7 @@ def main() -> int:
         rg_hits_by_keyword=rg_hits,
         recommended_doc_chunks=recommendations,
         task_ref=task_ref,
+        top_k=args.top_k,
     )
     report = {
         "schema": "atlas.firecrawl-lexical-task-recommendations.v2",

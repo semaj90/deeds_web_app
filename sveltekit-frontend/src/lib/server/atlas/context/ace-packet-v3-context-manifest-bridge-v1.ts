@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
-import type { CurrentCandidateFeatureAdmissionV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotIntegrityErrorV1, currentCandidateFeatureAdmissionV1Schema, type CurrentCandidateFeatureAdmissionV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { verifyAcePacketV3, type AcePacketV3 } from '../../../../../../packages/parent-atlas/src/core/ace-packet-v3.js';
 import { buildAceContextManifestAdmissionV1, type AceContextManifestAdmissionV1 } from './ace-context-manifest-admission-v1.js';
 
@@ -33,6 +33,8 @@ export const acePacketV3ContextManifestBridgeReceiptV1Schema = z.object({
   featureRevision: z.string().min(1),
   selectedOrdinals: z.array(z.number().int().nonnegative()),
   selectedPacketSetChecksum: sha256,
+  evidenceBindings: z.array(z.object({ candidateOrdinal: z.number().int().nonnegative(), packetKey: z.string().min(1),
+    sourceRef: z.string().min(1), sourceRevision: z.string().min(1), evidenceRefs: z.array(z.string().min(1)) }).strict()),
   contextManifestIdentityChecksum: z.string().min(1),
   representationRevision: z.string().nullable(),
   graphRevision: z.string().nullable(),
@@ -47,6 +49,24 @@ export interface AcePacketV3ContextManifestBridgeResultV1 {
   admission: AceContextManifestAdmissionV1;
 }
 
+/** Count the exact serialized manifest at the dispatch boundary. The caller
+ * must dispatch these same bytes and supply the selected model's tokenizer. */
+export async function serializeAceManifestWithinBudgetV1(
+  admission: AceContextManifestAdmissionV1,
+  countTokens: (serialized: string) => Promise<number>,
+  tokenBudget = 4096
+): Promise<{ serialized: string; tokenCount: number }> {
+  if (!Number.isInteger(tokenBudget) || tokenBudget < 1 || tokenBudget > 4096) {
+    throw new Error('ACE_SERIALIZED_TOKEN_BUDGET_INVALID');
+  }
+  const serialized = JSON.stringify(admission.manifest);
+  const tokenCount = await countTokens(serialized);
+  if (!Number.isSafeInteger(tokenCount) || tokenCount < 0 || tokenCount > tokenBudget) {
+    throw new Error('ACE_SERIALIZED_TOKEN_BUDGET_EXCEEDED');
+  }
+  return { serialized, tokenCount };
+}
+
 /** null when every packet is null or its section is not CURRENT; the shared value when all agree; throws on mix. */
 function aggregateRevision(kind: string, values: (string | null)[]): string | null {
   const distinct = new Set(values);
@@ -55,9 +75,15 @@ function aggregateRevision(kind: string, values: (string | null)[]): string | nu
 }
 
 export function bridgeAcePacketsToContextManifestV1(input: AcePacketV3ContextManifestBridgeInputV1): AcePacketV3ContextManifestBridgeResultV1 {
-  const fa = input.featureAdmission;
+  const fa = currentCandidateFeatureAdmissionV1Schema.parse(input.featureAdmission);
   if (fa.status !== 'ADMITTED' || fa.snapshot === null) throw new Error(`ACE3_BRIDGE_FEATURE_SNAPSHOT_NOT_ADMITTED:${fa.status}`);
   const snapshot = fa.snapshot;
+  if (fa.candidateSnapshotRevision !== snapshot.candidateSnapshotRevision ||
+      fa.workspaceRevision !== snapshot.workspaceRevision || fa.featureRevision !== snapshot.featureRevision ||
+      fa.ordinalMapChecksum !== snapshot.ordinalMapChecksum || fa.rowCount !== snapshot.rowCount)
+    throw new Error('ACE3_BRIDGE_ADMISSION_SNAPSHOT_MISMATCH');
+  const integrityError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
+  if (integrityError) throw new Error(`ACE3_BRIDGE_SNAPSHOT_INTEGRITY:${integrityError}`);
   const ordinals = [...input.selectedOrdinals];
   if (new Set(ordinals).size !== ordinals.length) throw new Error('ACE3_BRIDGE_DUPLICATE_ORDINAL');
   if (input.packets.length !== ordinals.length) throw new Error(`ACE3_BRIDGE_PACKET_COUNT_MISMATCH:${input.packets.length}:${ordinals.length}`);
@@ -70,8 +96,14 @@ export function bridgeAcePacketsToContextManifestV1(input: AcePacketV3ContextMan
     const id = packet.identity;
     if (seenKeys.has(id.packet_key)) throw new Error(`ACE3_BRIDGE_DUPLICATE_PACKET:${id.packet_key}`);
     seenKeys.add(id.packet_key);
-    if (row.packetKey !== null && row.packetKey !== id.packet_key) throw new Error(`ACE3_BRIDGE_PACKET_KEY_MISMATCH:${ordinal}`);
-    if (row.sourceRef !== null && row.sourceRef !== id.source_ref) throw new Error(`ACE3_BRIDGE_SOURCE_REF_MISMATCH:${ordinal}`);
+    if (row.degradedIdentity || row.packetKey === null || row.sourceRef === null)
+      throw new Error(`ACE3_BRIDGE_UNQUALIFIED_IDENTITY:${ordinal}`);
+    if (row.packetKey !== id.packet_key) throw new Error(`ACE3_BRIDGE_PACKET_KEY_MISMATCH:${ordinal}`);
+    if (row.sourceRef !== id.source_ref) throw new Error(`ACE3_BRIDGE_SOURCE_REF_MISMATCH:${ordinal}`);
+    if (row.symbolVersionId !== null && row.symbolVersionId !== id.symbol_version_id)
+      throw new Error(`ACE3_BRIDGE_SYMBOL_VERSION_MISMATCH:${ordinal}`);
+    if (row.treeNodeId !== null && row.treeNodeId !== id.tree_node_id)
+      throw new Error(`ACE3_BRIDGE_TREE_NODE_MISMATCH:${ordinal}`);
     if (row.sourceRevision !== id.source_revision) throw new Error(`ACE3_BRIDGE_SOURCE_REVISION_MISMATCH:${ordinal}`);
     if (row.workspaceRevision !== id.workspace_revision || snapshot.workspaceRevision !== id.workspace_revision) throw new Error(`ACE3_BRIDGE_WORKSPACE_REVISION_MISMATCH:${ordinal}`);
     // Only a CURRENT section may contribute a revision; a HINT/STALE/PENDING section contributes null.
@@ -118,6 +150,11 @@ export function bridgeAcePacketsToContextManifestV1(input: AcePacketV3ContextMan
     featureRevision: snapshot.featureRevision,
     selectedOrdinals: projection.map((p) => p.candidateOrdinal),
     selectedPacketSetChecksum: canonicalSha256V1({ schema: 'atlas.ace-context-selected-packet-set.v1', packets: projection }),
+    evidenceBindings: projection.map(p => {
+      const row = snapshot.rows.find(r => r.candidateOrdinal === p.candidateOrdinal)!;
+      return { candidateOrdinal: p.candidateOrdinal, packetKey: p.packetKey, sourceRef: row.sourceRef!,
+        sourceRevision: p.sourceRevision, evidenceRefs: [...row.evidenceRefs].sort() };
+    }),
     contextManifestIdentityChecksum: admission.manifest.identityChecksum,
     representationRevision,
     graphRevision,

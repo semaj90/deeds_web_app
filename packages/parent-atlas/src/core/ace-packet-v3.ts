@@ -4,7 +4,7 @@ import { aceHypergraphPayloadSchema, type AceHypergraphPayloadV1 } from './ace-h
 import { lspResolvedStructuralReferenceSchema } from './lsp-semantic-observation.js';
 import { structuralReferenceFactSchema, structuralSymbolNominationSchema } from './structural-symbol.js';
 import { sha256HexV1 } from './knowledge/stable-json-v1.js';
-import { domainClassificationV1Schema } from './domain-classification-v1.js';
+import { domainClassificationV1Schema, domainAtlasdomProjectionV1Schema, verifyDomainAtlasdomProjectionV1 } from './domain-classification-v1.js';
 
 /**
  * atlas.ace-packet.v3 — an immutable, revision-qualified COMPOSITION artifact.
@@ -172,6 +172,7 @@ const acePacketV3Body = z.object({
   residency: section(residencyData),
   evidence: section(evidenceData),
   classification: section(domainClassificationV1Schema).optional(),
+  domain_crosswalk: section(domainAtlasdomProjectionV1Schema).optional(),
   structural: section(structuralData).optional(),
 }).strict();
 
@@ -182,6 +183,25 @@ function refine(value: z.infer<typeof acePacketV3Body>, ctx: z.RefinementCtx) {
   if (value.identity.source_ref !== env.source_ref) add('identity.source_ref must equal base.envelope.source_ref', ['identity', 'source_ref']);
   if (env.source_revision && value.identity.source_revision !== env.source_revision) add('identity.source_revision must equal base.envelope.source_revision', ['identity', 'source_revision']);
   if (value.identity.packet_revision !== value.base.packet_revision) add('identity.packet_revision must equal base.packet_revision', ['identity', 'packet_revision']);
+
+  if (value.domain_crosswalk) {
+    const crosswalk = value.domain_crosswalk;
+    const projection = crosswalk.data;
+    try {
+      if (crosswalk.status !== 'HINT' || !projection.ontologyRevision || !value.classification ||
+          value.classification.status !== 'HINT' ||
+          value.classification.data.predictedDomain !== projection.classifierLabel ||
+          value.classification.data.sourceRevision !== value.identity.source_revision ||
+          value.classification.data.canonicalId !== value.identity.packet_key ||
+          crosswalk.revision !== projection.crosswalkRevision) throw new Error('binding');
+      verifyDomainAtlasdomProjectionV1(projection, {
+        proposalChecksum: projection.proposalChecksum, crosswalkRevision: projection.crosswalkRevision,
+        ontologyRevision: projection.ontologyRevision, classifierLabel: value.classification.data.predictedDomain!,
+        sourceRef: value.identity.source_ref, sourceRevision: value.identity.source_revision,
+        workspaceRevision: value.identity.workspace_revision,
+      });
+    } catch { add('invalid domain crosswalk binding', ['domain_crosswalk']); }
+  }
 
   const emb = value.semantic.data.embedding;
   if (emb.status === 'CURRENT') {
@@ -288,6 +308,29 @@ export function attachDomainClassificationHintToAcePacketV3(
       data: classification,
     },
   });
+}
+
+/** Attach the separately sealed Python crosswalk as a hint. The caller supplies
+ * independently resolved ontology and crosswalk revisions. No ontology or
+ * semantic authority is created by this composition. */
+export function attachDomainAtlasdomHintToAcePacketV3(packetInput: unknown, projectionInput: unknown, expected: {
+  proposalChecksum: string; crosswalkRevision: string; ontologyRevision: string; classifierLabel: string;
+}): AcePacketV3 {
+  const packet = verifyAcePacketV3(packetInput);
+  const classification = packet.classification;
+  if (!classification || classification.status !== 'HINT' ||
+      classification.data.predictedDomain !== expected.classifierLabel) {
+    throw new Error('ACE3_ATLASDOM_CLASSIFICATION_MISMATCH');
+  }
+  const projection = verifyDomainAtlasdomProjectionV1(projectionInput, {
+    ...expected, sourceRef: packet.identity.source_ref, sourceRevision: packet.identity.source_revision,
+    workspaceRevision: packet.identity.workspace_revision,
+  });
+  const { integrity: _integrity, ...body } = packet;
+  return buildAcePacketV3({ ...body, domain_crosswalk: {
+    status: 'HINT', revision: projection.crosswalkRevision,
+    evidence_refs: classification.evidence_refs, data: projection,
+  } });
 }
 
 /** Re-parses a stored packet and recomputes its checksum. Any mismatch throws; callers treat that as a cache MISS. */

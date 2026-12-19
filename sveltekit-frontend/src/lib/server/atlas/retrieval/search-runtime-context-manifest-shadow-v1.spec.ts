@@ -2,14 +2,25 @@ import { describe, expect, it } from 'vitest';
 
 import { createChunkRetrievalProfileV2 } from './chunk-retrieval-profile-v2.js';
 import { runSearchRuntimeContextManifestShadowV1 } from './search-runtime-context-manifest-shadow-v1.js';
+import { bridgeSemanticSearchAceV1 } from '../context/semantic-search-ace-bridge-v1.js';
+import { countLlama8090TokensV1 } from '../context/task-evidence-brief-v1.js';
 import type { SearchRuntimeLiveFeatureSupplementV1 } from './search-runtime-live-feature-join-v1.js';
 import { CANDIDATE_FEATURE_NAMES } from '../contracts/feature-extraction-v1.js';
 import { createNaryFactProposalV1 } from '../graph/nary-fact-proposal-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { DOMAIN_TAXONOMY_VERSION } from '../domain-taxonomy.js';
+import { sourceRevisionOfBytes } from '../execution/topk-evidence-fetch-v1.js';
 
 const WORKSPACE = `sha256:${'a'.repeat(64)}`;
-const SOURCE = `sha256:${'b'.repeat(64)}`;
+const SOURCE_TEXT = 'export function one() {}';
+const SOURCE_BYTES = new TextEncoder().encode(SOURCE_TEXT);
+const SOURCE = sourceRevisionOfBytes(SOURCE_BYTES);
+const sourceFetchPort = {
+  readBytes: (ref: string) => ref === 'src/one.ts' ? SOURCE_BYTES : null,
+  lookupSpan: (candidate: { canonicalId: string }) => candidate.canonicalId ? {
+    sourceRef: 'src/one.ts', unit: 'bytes' as const, start: 0, end: SOURCE_BYTES.length,
+  } : null,
+};
 
 function domainClassification() {
   const body = { schemaVersion: 'atlas.okf.domain-classification.v1' as const, subjectRef: 'src/one.ts',
@@ -92,6 +103,7 @@ function config() {
       })],
       supplements: [{
       packetKey: 'packet:one',
+      chunkRowId: '11111111-1111-4111-8111-111111111111', sourceRevision: SOURCE, workspaceRevision: WORKSPACE, requestId: 'request:one',
       retrievalFrequency: 0.3,
       executionUtility: 0.2,
       processFit: 0.1,
@@ -108,6 +120,48 @@ function config() {
 }
 
 describe('SearchRuntime ContextManifest shadow caller v1', () => {
+  it.runIf(process.env.ATLAS_TEST_LIVE_TOKENIZER === '1')('counts the actual serialized manifest with the loaded tokenizer', async () => {
+    const result = response();
+    result.packets[0].content = 'export function one() {}';
+    const shadow = await runSearchRuntimeContextManifestShadowV1({ response: result, config: { ...config(), tokenBudget: 4096 } });
+    const plan = await bridgeSemanticSearchAceV1({ shadow, packets: result.packets, requestId: 'request:one',
+      workspaceRevision: WORKSPACE, binding: {
+        tokenizerRevision: 'ornith-1.5-9b:live', modelRevision: 'ornith-1.5-9b',
+        promptTemplateRevision: 'template:1', instructionRevision: 'instruction:1',
+        adapterRevision: null, toolSchemaRevision: 'tools:1', systemPolicyRevision: 'policy:1',
+        stablePrefix: 'Evidence', sourceFetchPort, countTokens: (text) => countLlama8090TokensV1({ text, modelId: 'ornith-1.5-9b' }),
+      } });
+    expect(plan.serializedManifestTokenCount).toBeGreaterThan(0);
+    expect(plan.serializedManifestTokenCount).toBeLessThanOrEqual(4096);
+  }, 15000);
+  it('binds admitted search evidence to the prompt plan and rejects stale source authority', async () => {
+    const result = response();
+    result.packets[0].content = 'export function one() {}';
+    const shadow = await runSearchRuntimeContextManifestShadowV1({ response: result, config: config() });
+    const binding = {
+      tokenizerRevision: 'fixture-tokenizer', promptTemplateRevision: 'template:1',
+      instructionRevision: 'instruction:1', modelRevision: 'model:1', adapterRevision: null,
+      toolSchemaRevision: 'tools:1', systemPolicyRevision: 'policy:1', stablePrefix: 'Evidence', sourceFetchPort,
+      countTokens: async (s: string) => s.split(/\s+/).length,
+    };
+    const input = { shadow, packets: result.packets, requestId: 'request:one', workspaceRevision: WORKSPACE, binding };
+    const plan = await bridgeSemanticSearchAceV1(input);
+    expect(plan.promptPlan.contextManifestChecksum).toBe(shadow.manifest?.manifest.identityChecksum);
+    expect(plan.sourceBindings[0]?.sourceRevision).toBe(SOURCE);
+    expect(plan.sourceBindings[0]).toMatchObject({ domainHint: 'retrieval', domainHintAuthority: false });
+    await expect(bridgeSemanticSearchAceV1({ ...input, binding: { ...binding, countTokens: async () => 5000 } })).rejects.toThrow('TOKEN_BUDGET_EXCEEDED');
+    if (shadow.status !== 'ADMITTED') throw new Error('EXPECTED_ADMITTED');
+    await expect(bridgeSemanticSearchAceV1({ ...input, shadow: { ...shadow, manifest: {
+      ...shadow.manifest, manifest: { ...shadow.manifest.manifest, identityChecksum: 'f'.repeat(64) },
+    } } })).rejects.toThrow('MANIFEST_CHECKSUM_MISMATCH');
+    await expect(bridgeSemanticSearchAceV1({ ...input, workspaceRevision: 'stale' })).rejects.toThrow('SNAPSHOT_MISMATCH');
+    await expect(bridgeSemanticSearchAceV1({ ...input, packets: [{ ...result.packets[0], source_ref: undefined }] })).rejects.toThrow('SOURCE_AUTHORITY_MISMATCH');
+    await expect(bridgeSemanticSearchAceV1({ ...input, packets: [{ ...result.packets[0], content: 'substituted content' }] })).rejects.toThrow('SOURCE_BYTES_MISMATCH');
+    await expect(bridgeSemanticSearchAceV1({ ...input, binding: { ...binding, sourceFetchPort: { ...sourceFetchPort,
+      readBytes: () => new TextEncoder().encode('stale source'),
+    } } })).rejects.toThrow('SOURCE_BYTES_UNQUALIFIED');
+    await expect(bridgeSemanticSearchAceV1({ ...input, shadow: { ...shadow, status: 'UNAVAILABLE', reason: 'FEATURE_SOURCE_PROVIDER_FAILED', join: null, manifest: null } })).rejects.toThrow('ADMISSION_REQUIRED');
+  });
   it('binds a bounded tile to the same admitted snapshot before manifest assembly', async () => {
     let checksum = '';
     const result = await runSearchRuntimeContextManifestShadowV1({ response: response(), config: {

@@ -7,6 +7,36 @@ import (
 	"time"
 )
 
+type blockingLaneSearcher struct{ release <-chan struct{} }
+
+func (s blockingLaneSearcher) Lane() Lane { return LaneBM25 }
+func (s blockingLaneSearcher) Search(context.Context, LaneRequest) ([]LaneCandidate, error) {
+	<-s.release
+	return nil, nil
+}
+
+func TestLaneServiceReturnsOnCancellationEvenIfAdapterStalls(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	service := &LaneService{Searchers: map[Lane]Searcher{LaneBM25: blockingLaneSearcher{release}}}
+	result, err := service.Search(ctx, LaneRequest{Query: "test", Lanes: []Lane{LaneBM25}})
+	if err != nil || result.Results[LaneBM25].Error != context.Canceled.Error() {
+		t.Fatalf("cancelled result = %+v, error = %v", result, err)
+	}
+}
+
+func TestLaneCacheKeyPreservesExactQuery(t *testing.T) {
+	req := LaneRequest{WorkspaceID: "w", CorpusVersion: "r", Query: "FooBar"}
+	a, _ := laneRetrievalCacheKey(req, LaneAST)
+	req.Query = "foobar"
+	b, _ := laneRetrievalCacheKey(req, LaneAST)
+	if a == b {
+		t.Fatal("case-sensitive symbol queries collided")
+	}
+}
+
 type testSearcher struct {
 	lane  Lane
 	start chan struct{}

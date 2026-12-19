@@ -328,6 +328,20 @@ def test_hypergraph_bridge_revalidates_participants_even_with_verified_status():
     }
     kwargs = {"candidate_row": row, "chunk": chunk, "source_readback": source, "workspace_revision": "fixture"}
     assert build_external_doc_relation_proposal_v1(**kwargs).admission_state == "PROPOSAL_ONLY"
+    assert build_external_doc_relation_proposal_v1(
+        candidate_row=row, chunk=chunk, normalized_page_bytes=source["content_bytes"],
+        workspace_revision="fixture",
+    ).admission_state == "PROPOSAL_ONLY"
+    with pytest.raises(ValueError, match="CAPTURE_READBACK_SHA256_REQUIRED"):
+        build_external_doc_relation_proposal_v1(
+            candidate_row=row, chunk={**chunk, "document_checksum": None},
+            normalized_page_bytes=source["content_bytes"], workspace_revision="fixture",
+        )
+    with pytest.raises(ValueError, match="NORMALIZED_CAPTURE_READBACK_CHECKSUM_MISMATCH"):
+        build_external_doc_relation_proposal_v1(
+            candidate_row=row, chunk=chunk, normalized_page_bytes=source["content_bytes"] + b"!",
+            workspace_revision="fixture",
+        )
     relation["participants"][0]["text"] = "Bar"
     with pytest.raises(ValueError, match="PARTICIPANT_TEXT_SPAN_MISMATCH"):
         build_external_doc_relation_proposal_v1(**kwargs)

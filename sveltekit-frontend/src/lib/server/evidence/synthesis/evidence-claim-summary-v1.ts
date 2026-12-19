@@ -31,6 +31,7 @@ export async function summarizeGroundedEvidenceClaimsV1(
   input: unknown,
   resolveTarget?: TargetResolver,
   fetcher: Fetcher = fetch,
+  signal?: AbortSignal,
 ): Promise<EvidenceClaimSummaryV1> {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return emptyResult('NOT_REQUESTED');
@@ -59,7 +60,7 @@ export async function summarizeGroundedEvidenceClaimsV1(
           },
         ],
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
     });
     if (!response.ok) return emptyResult('UNAVAILABLE');
 

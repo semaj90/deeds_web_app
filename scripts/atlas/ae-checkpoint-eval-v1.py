@@ -134,6 +134,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arch", choices=["current", "legacy-v3"], default="current")
     ap.add_argument("--checkpoint", type=Path, help="state_dict .safetensors (preferred) or historical weights-only .pt")
+    ap.add_argument("--training-receipt", type=Path, help="optional historical receipt; verify its model and matrix checksums")
     ap.add_argument("--untrained-smoke", action="store_true", help="random-init model; checks the code path only")
     ap.add_argument("--matrix", type=Path, default=DEFAULT_MATRIX)
     ap.add_argument("--matrix-sha256", default=DEFAULT_MATRIX_SHA, help="'' disables the check")
@@ -192,6 +193,21 @@ def main() -> int:
             return 3
     model.eval()
 
+    if args.training_receipt:
+        if args.untrained_smoke:
+            ap.error("--training-receipt cannot qualify an untrained smoke")
+        from atlas_compute.latent_autoencoder import state_dict_checksum, receipt_checksum
+        receipt = json.loads(args.training_receipt.read_text(encoding="utf8"))
+        stored_checksum = receipt.pop("receipt_checksum", None)
+        if not stored_checksum or stored_checksum != receipt_checksum(receipt):
+            raise SystemExit("AE_TRAINING_RECEIPT_CHECKSUM_MISMATCH")
+        if receipt.get("model_checksum") != state_dict_checksum(model):
+            raise SystemExit("AE_RECEIPT_MODEL_CHECKSUM_MISMATCH")
+        if receipt.get("training_snapshot", {}).get("semanticMatrixChecksum") != sha256_file(args.matrix):
+            raise SystemExit("AE_RECEIPT_MATRIX_CHECKSUM_MISMATCH")
+        report["trainingReceipt"] = {"sha256": sha256_file(args.training_receipt),
+            "modelChecksumVerified": True, "matrixChecksumVerified": True,
+            "sourceRevisionQualification": "HISTORICAL_MATRIX_ONLY"}
     x, matrix_info = load_matrix(args.matrix, args.matrix_sha256 or None)
     if len(x) < 11:
         raise SystemExit(f"MATRIX_TOO_SMALL: need at least 11 rows for self-excluded recall@10, got {len(x)}")

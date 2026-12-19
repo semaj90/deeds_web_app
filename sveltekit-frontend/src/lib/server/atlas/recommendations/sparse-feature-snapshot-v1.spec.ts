@@ -24,6 +24,15 @@ const input = {
 } as const;
 
 describe('buildSparseFeatureSnapshotV1', () => {
+  it('rejects inconsistent context and candidate identities across different pairs', () => {
+    const first = input.observations[0];
+    expect(() => buildSparseFeatureSnapshotV1({ ...input, observations: [first, {
+      ...first, candidateFeatureKey: 'other', contextRevision: `sha256:${'e'.repeat(64)}`,
+    }] })).toThrow(/CONTEXT_REVISION_CONFLICT/);
+    expect(() => buildSparseFeatureSnapshotV1({ ...input, observations: [first, {
+      ...first, contextRef: 'other', candidateSourceRevision: `sha256:${'e'.repeat(64)}`,
+    }] })).toThrow(/CANDIDATE_SOURCE_REVISION_CONFLICT/);
+  });
   it('freezes revision-bound observations and treats omitted pairs as unknown', () => {
     const snapshot = buildSparseFeatureSnapshotV1(input);
 

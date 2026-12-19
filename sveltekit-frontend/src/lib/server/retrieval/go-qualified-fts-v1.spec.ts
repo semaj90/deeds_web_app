@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { qualifiedFtsRequestV1, qualifyGoFtsResponseV1 } from './go-qualified-fts-v1.js';
+
+const hash = `sha256:${'a'.repeat(64)}`;
+const other = `sha256:${'b'.repeat(64)}`;
+const scope = { workspaceRevision: hash, sourceRevisionByRef: { 'src/a': other } };
+const row = { id: 'chunk', packet_key: 'packet', canonical_chunk_id: 'chunk-id', source_ref: 'src/a',
+  workspace_revision: hash, source_revision: other, content_hash: hash, lineage_binding_checksum: hash,
+  content_hash_recipe: 'fullrepo-source-ordinal-content-sha256-v1',
+  lineage_producer_revision: 'producer-v1', identity_status: 'PASS', score: 0.4 };
+const response = { qualified_only: true, qualified_workspace_revision: hash, lane: 'postgres_fts',
+  identity_status: 'PASS', results: [row] };
+
+describe('qualified Go FTS', () => {
+  it('sends exact source scope and accepts bound results', () => {
+    expect(qualifiedFtsRequestV1('test', 10, scope)).toMatchObject({ qualified_only: true,
+      allowed_source_refs: ['src/a'], source_revision_by_ref: scope.sourceRevisionByRef });
+    expect(qualifyGoFtsResponseV1(response, scope)).toEqual([row]);
+  });
+  it('rejects incomplete scope and old server responses', () => {
+    expect(() => qualifiedFtsRequestV1('test', 10, { ...scope, sourceRevisionByRef: {} })).toThrow();
+    expect(() => qualifyGoFtsResponseV1({ results: [] }, scope)).toThrow();
+    expect(() => qualifyGoFtsResponseV1({ ...response, qualified_workspace_revision: other }, scope)).toThrow();
+  });
+  it('rejects stale, unauthorized, duplicate and unproven rows', () => {
+    for (const bad of [{ source_ref: 'src/b' }, { source_revision: hash }, { workspace_revision: other },
+      { identity_status: 'REVIEW_REQUIRED' }, { lineage_binding_checksum: '' }, { score: NaN }]) {
+      expect(() => qualifyGoFtsResponseV1({ ...response, results: [{ ...row, ...bad }] }, scope)).toThrow();
+    }
+    expect(() => qualifyGoFtsResponseV1({ ...response, results: [row, row] }, scope)).toThrow();
+  });
+  it('requires the actual ParadeDB scorer and lane for BM25', () => {
+    const bm25 = { ...scope, scorer: 'PARADEDB_BM25' as const };
+    expect(qualifiedFtsRequestV1('test', 10, bm25).scorer).toBe('PARADEDB_BM25');
+    expect(() => qualifyGoFtsResponseV1(response, bm25)).toThrow();
+    expect(() => qualifyGoFtsResponseV1({ ...response, lane: 'postgres_bm25', score_type: 'PARADEDB_BM25' }, bm25)).toThrow();
+    const scored = { ...row, score_type: 'PARADEDB_BM25' };
+    expect(qualifyGoFtsResponseV1({ ...response, lane: 'postgres_bm25', score_type: 'PARADEDB_BM25', results: [scored] }, bm25)).toEqual([scored]);
+  });
+  it('accepts distinct chunks in one packet and the stored bare lineage digest', () => {
+    const first = { ...row, lineage_binding_checksum: 'c'.repeat(64) };
+    const second = { ...first, id: 'chunk-2', canonical_chunk_id: 'chunk-id-2' };
+    expect(qualifyGoFtsResponseV1({ ...response, results: [first, second] }, scope)).toEqual([first, second]);
+    expect(() => qualifyGoFtsResponseV1({ ...response, results: [first, first] }, scope)).toThrow();
+  });
+});

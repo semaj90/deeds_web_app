@@ -79,11 +79,28 @@ describe('query features to CandidateFeatureSnapshotV1', () => {
       lexicalFeatureRevision: 'lexical:1', featureRevision: 'feature:query:1', producerRevision: 'test:1',
     })).toThrow('QUERY_FEATURE_LEXICAL_MISSING:1');
 
-    const stale = { ...input.lexicalFingerprintsByOrdinal['1']!, sourceRevision: 'source:b:stale' };
+    const stale = buildLexicalFingerprintV1({
+      ...input.lexicalFingerprintsByOrdinal['1']!,
+      sourceRevision: 'source:b:stale',
+    });
     expect(() => materializeQueryFeaturesIntoCandidateSnapshotV1({
       ...input,
       lexicalFingerprintsByOrdinal: { ...input.lexicalFingerprintsByOrdinal, '1': stale },
       lexicalFeatureRevision: 'lexical:1', featureRevision: 'feature:query:1', producerRevision: 'test:1',
     })).toThrow('QUERY_FEATURE_SOURCE_REVISION_MISMATCH:1');
+  });
+
+  it('rejects altered query and lexical evidence even with well-formed digests', () => {
+    const input = fixture();
+    const options = { lexicalFeatureRevision: 'lexical:1', featureRevision: 'feature:query:1', producerRevision: 'test:1' };
+    expect(() => materializeQueryFeaturesIntoCandidateSnapshotV1({
+      ...input, ...options, queryFingerprint: { ...input.queryFingerprint, originalQuery: 'different query' },
+    })).toThrow('QUERY_FINGERPRINT_CHECKSUM_INVALID');
+    expect(() => materializeQueryFeaturesIntoCandidateSnapshotV1({
+      ...input, ...options, lexicalFingerprintsByOrdinal: {
+        ...input.lexicalFingerprintsByOrdinal,
+        '0': { ...input.lexicalFingerprintsByOrdinal['0']!, topLexemes: [] },
+      },
+    })).toThrow('LEXICAL_FINGERPRINT_CHECKSUM_INVALID');
   });
 });

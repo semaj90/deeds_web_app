@@ -21,10 +21,13 @@ export function buildCrossCorpusContextManifestV1(input: {
   query: string;
   requestId: string;
   tokenBudget: number;
-  lanes: readonly { selection: SearchRuntimeUniverseSelectedCandidateSetV1; universe: OrdinalUniverseMapV1 }[];
+  lanes: readonly { selection: SearchRuntimeUniverseSelectedCandidateSetV1; universe: OrdinalUniverseMapV1;
+    logicalLane?: 'LEXICAL' | 'SEMANTIC' }[];
   fusion: CrossCorpusFusionResultV1;
   retrievalPolicyRevision: string;
   acePlaybookRevision: string;
+  /** Optional tokenizer-selected subset, in the original fusion order. */
+  selectedUniverseKeys?: readonly string[];
   taskBinding?: NonNullable<ContextManifestV2IdentityInput['taskBinding']>;
 }) {
   const { fusion } = input;
@@ -36,8 +39,9 @@ export function buildCrossCorpusContextManifestV1(input: {
   });
   if (replayFusion.fusionChecksum !== fusionChecksum) throw new Error('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
   const queryDigest = createHash('sha256').update(input.query).digest('hex');
-  const identities = new Map<string, { ordinal: number; sourceRef: string; sourceRevision: string; evidence: readonly string[] }>();
-  for (const { selection, universe } of input.lanes) {
+  const identities = new Map<string, { ordinal: number; parentChecksum: string; sourceRef: string; sourceRevision: string;
+    evidence: readonly string[]; logicalLanes: Set<string> }>();
+  for (const { selection, universe, logicalLane } of input.lanes) {
     verifySearchRuntimeUniverseSelectedCandidateSetV1(selection, universe);
     if (selection.selection.requestId !== input.requestId || selection.selection.queryDigest !== queryDigest
       || selection.selection.retrievalPolicyRevision !== input.retrievalPolicyRevision) {
@@ -50,15 +54,26 @@ export function buildCrossCorpusContextManifestV1(input: {
       const doc = 'chunkId' in row;
       const packet = 'packetKey' in row;
       const key = selection.universeKind + ':' + (doc ? row.chunkId : packet ? row.canonicalId : row.taskStableKey);
-      if (identities.has(key)) throw new Error('CROSS_CONTEXT_DUPLICATE_IDENTITY');
       const parent = universe.ordinalMap.candidates[row.candidateOrdinal];
       if (!parent) throw new Error('CROSS_CONTEXT_PARENT_MISSING');
-      identities.set(key, {
+      const identity = {
         ordinal: row.candidateOrdinal,
+        parentChecksum: selection.selection.parentOrdinalMapChecksum,
+        logicalLanes: new Set(logicalLane ? [logicalLane] : []),
         sourceRef: doc && 'url' in parent ? parent.url : packet ? row.sourceRef : 'sourcePath' in row ? row.sourcePath : '',
         sourceRevision: doc || packet ? row.sourceRevision : 'sourceFileRevision' in row ? row.sourceFileRevision : '',
         evidence: row.evidenceRefs,
-      });
+      };
+      const previous = identities.get(key);
+      if (previous) {
+        if (!logicalLane || !previous.logicalLanes.size || previous.logicalLanes.has(logicalLane)
+          || previous.ordinal !== identity.ordinal || previous.parentChecksum !== identity.parentChecksum
+          || previous.sourceRef !== identity.sourceRef || previous.sourceRevision !== identity.sourceRevision) {
+          throw new Error('CROSS_CONTEXT_DUPLICATE_IDENTITY');
+        }
+        previous.logicalLanes.add(logicalLane);
+        identities.set(key, { ...previous, evidence: [...new Set([...previous.evidence, ...identity.evidence])] });
+      } else identities.set(key, identity);
     }
   }
   const keys: string[] = [];
@@ -79,6 +94,24 @@ export function buildCrossCorpusContextManifestV1(input: {
     refs.push(...row.evidenceRefs);
   }
   if (seen.size !== identities.size) throw new Error('CROSS_CONTEXT_SELECTION_INCOMPLETE');
+  const requested = input.selectedUniverseKeys;
+  if (requested && (!requested.length || new Set(requested).size !== requested.length
+    || requested.some(key => !seen.has(key)))) throw new Error('CROSS_CONTEXT_SUBSET_INVALID');
+  const selected = requested ? new Set(requested) : seen;
+  const selectedRows = fusion.fused.map((row, ordinal) => ({ row, ordinal })).filter(({ row }) => selected.has(row.universeKey));
+  if (requested && requested.some((key, i) => key !== selectedRows[i]?.row.universeKey))
+    throw new Error('CROSS_CONTEXT_SUBSET_ORDER_INVALID');
+  if (requested) {
+    keys.length = 0;
+    refs.length = 0;
+    bindings.clear();
+    for (const { row } of selectedRows) {
+      const identity = identities.get(row.universeKey)!;
+      keys.push(row.universeKey);
+      refs.push(...row.evidenceRefs);
+      bindings.set(identity.sourceRef, identity.sourceRevision);
+    }
+  }
   if (input.taskBinding && !input.lanes.some(({ selection }) =>
     selection.universeKind === 'OPENSPEC_TASKCARD' && selection.selection.selectedCandidates.some(row =>
       row.taskStableKey === input.taskBinding!.logicalTaskKey && row.taskRevision === input.taskBinding!.taskRevision
@@ -87,24 +120,26 @@ export function buildCrossCorpusContextManifestV1(input: {
       && input.taskBinding!.sourceRef === row.sourcePath + '#L' + universeTaskLine(selection, row.candidateOrdinal, input.lanes)))) {
     throw new Error('CROSS_CONTEXT_TASK_BINDING_MISMATCH');
   }
+  if (input.taskBinding && !selectedRows.some(({ row }) => row.universeKind === 'OPENSPEC_TASKCARD'
+    && row.canonicalId === input.taskBinding!.logicalTaskKey)) throw new Error('CROSS_CONTEXT_TASK_BINDING_NOT_SELECTED');
   const orderedBindings = [...bindings].sort(([a], [b]) => a.localeCompare(b))
     .map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision }));
   const sourceRevisionBindingsChecksum = canonicalSha256V1({
     schema: 'atlas.context-manifest-source-revision-bindings.v1', bindings: orderedBindings,
   });
-  const ordinals = keys.map((_, i) => i);
+  const ordinals = selectedRows.map(({ ordinal }) => ordinal);
   const snapshotId = fusionChecksum;
   return buildContextManifestV2({
     schema: 'atlas.context-manifest.v1', requestId: input.requestId, snapshotId, graphRevision: null,
     query: input.query, candidateBucket: chooseCandidateBucket(keys.length), candidateCount: keys.length,
-    tokenBudget: input.tokenBudget, selectedNodeKeys: keys, evidenceRefs: refs,
+    tokenBudget: input.tokenBudget, selectedNodeKeys: keys, evidenceRefs: [...new Set(refs)],
     producerRevision: 'atlas.cross-corpus-context-manifest.v1',
   }, {
     ordinalMapChecksum: fusionChecksum,
     selectedOrdinalSetChecksum: computeSelectedOrdinalSetChecksumV1({
       snapshotId, ordinalMapChecksum: fusionChecksum, selectedOrdinals: ordinals,
     }),
-    orderedSelectionChecksum: computeOrderedSelectionChecksumV1({ ordinals, selectedNodeKeys: keys, evidenceRefs: refs }),
+    orderedSelectionChecksum: computeOrderedSelectionChecksumV1({ ordinals, selectedNodeKeys: keys, evidenceRefs: [...new Set(refs)] }),
     evidenceRevisions: { sourceRevision: null, representationRevision: null, featureRevision: null,
       ontologyRevision: null, modelRevision: null, promptTemplateRevision: null },
     sourceRevisionBindings: orderedBindings, sourceRevisionBindingsChecksum,

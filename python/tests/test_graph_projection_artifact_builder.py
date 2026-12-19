@@ -7,6 +7,8 @@ import pandas as pd
 from atlas_graph_runtime.graph_projection_manifest import (
     graph_ordinal_map_checksum_v1,
 )
+from atlas_graph_runtime.dependency_lookup_cli_v1 import _json_sha256, _load_verified_snapshot
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -63,3 +65,39 @@ def test_builder_emits_distinct_candidate_and_graph_ordinal_checksums(tmp_path, 
     assert manifest["edgeCount"] == 1
     assert manifest["canonicalAuthority"] is False
     assert manifest["writesPerformed"] is False
+
+
+def test_reader_validates_v1_producer_manifest_without_replacing_its_identity(tmp_path, monkeypatch):
+    fixture_root = tmp_path / "repo"
+    plan_path = fixture_root / "docs" / "plan.json"
+    plan_path.parent.mkdir(parents=True)
+    artifact = tmp_path / "artifact"
+    workspace = "sha256:fixture-workspace"
+    plan = {
+        "mode": "READ_ONLY_PLAN", "canonicalAuthority": False, "writes": {"postgres": False},
+        "status": "CURRENT_STRUCTURAL_EDGE_PLAN_READY", "workspaceRevision": workspace,
+        "nodeCount": 2, "edgeCount": 1,
+        "nodes": [
+            {"graphNodeKey": "packet:a", "packetKey": "a", "sourceRef": "a.ts", "sourceRevision": "sha256:a", "workspaceRevision": workspace},
+            {"graphNodeKey": "packet:b", "packetKey": "b", "sourceRef": "b.ts", "sourceRevision": "sha256:b", "workspaceRevision": workspace},
+        ],
+        "edges": [{"sourceNodeKey": "packet:a", "targetNodeKey": "packet:b", "edgeType": "CALLS",
+                   "sourceRef": "a.ts", "sourceRevision": "sha256:a", "workspaceRevision": workspace,
+                   "evidenceRefs": ["a.ts:1"]}],
+    }
+    plan["reportChecksum"] = _json_sha256(plan)
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    builder = _load_builder()
+    monkeypatch.setattr(builder, "ROOT", fixture_root)
+    monkeypatch.setattr(builder, "PLAN", plan_path)
+    monkeypatch.setattr(builder, "OUT", artifact)
+    builder.main()
+    import atlas_graph_runtime.dependency_lookup_cli_v1 as reader
+    monkeypatch.setattr(reader, "ROOT", fixture_root)
+    manifest, nodes, edges, _ = _load_verified_snapshot(artifact)
+    assert len(nodes) == 2 and len(edges) == 1
+    manifest_path = artifact / "manifest.json"
+    manifest["canonicalAuthority"] = True
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match="GRAPH_PROJECTION_AUTHORITY_FLAGS_INVALID"):
+        _load_verified_snapshot(artifact)

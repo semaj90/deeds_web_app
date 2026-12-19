@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import math
 import re
 import sys
@@ -107,6 +108,32 @@ class GroundedNlpFactV1:
 
     def to_json(self) -> str:
         return json.dumps(self.to_mapping(), ensure_ascii=False, separators=(",", ":"), sort_keys=True, allow_nan=False)
+
+    def verify_source_bytes(
+        self, source_bytes: bytes, *, source_ref: str, source_revision: str,
+        workspace_revision: str, task_revision: str, evidence_card_checksum: str,
+    ) -> None:
+        """Verify a proposal against independently supplied source and scope bindings."""
+        fact = GroundedNlpFactV1.from_mapping(self.to_mapping())
+        for name, actual, expected in (
+            ("SOURCE_REF", fact.sourceRef, source_ref),
+            ("SOURCE_REVISION", fact.sourceRevision, source_revision),
+            ("WORKSPACE_REVISION", fact.workspaceRevision, workspace_revision),
+            ("TASK_REVISION", fact.taskRevision, task_revision),
+            ("EVIDENCE_CARD", fact.evidenceCardChecksum, evidence_card_checksum),
+        ):
+            if not expected or actual != expected:
+                raise ValueError(f"GROUNDED_NLP_{name}_MISMATCH")
+        if "sha256:" + hashlib.sha256(source_bytes).hexdigest() != source_revision:
+            raise ValueError("GROUNDED_NLP_SOURCE_BYTES_MISMATCH")
+        span = fact.evidenceSpan
+        if span.byteEnd > len(source_bytes):
+            raise ValueError("GROUNDED_NLP_SOURCE_SPAN_OUT_OF_BOUNDS")
+        selected = source_bytes[span.byteStart:span.byteEnd]
+        if selected != fact.surfaceText.encode("utf-8"):
+            raise ValueError("GROUNDED_NLP_SOURCE_SPAN_TEXT_MISMATCH")
+        if hashlib.sha256(selected).hexdigest() != span.textSha256:
+            raise ValueError("GROUNDED_NLP_SOURCE_SPAN_DIGEST_MISMATCH")
 
 
 def main() -> None:

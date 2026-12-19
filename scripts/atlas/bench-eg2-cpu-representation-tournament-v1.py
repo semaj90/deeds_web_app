@@ -111,7 +111,90 @@ def combined_latency(prefilter: list[float], rescore: list[float]) -> dict[str, 
     return {"p50": round(float(np.percentile(total, 50)), 4), "p95": round(float(np.percentile(total, 95)), 4)}
 
 
+def eligible_topk(scores: np.ndarray, mask: bytes, row_count: int, excluded: int, k: int) -> np.ndarray:
+    """Select only LSB0 eligible ordinals, including when fewer than k remain."""
+    from atlas_graph_runtime.packed_feature_block_v1 import assert_unused_tail_bits_zero_v1
+
+    if scores.shape != (row_count,) or not 0 <= excluded < row_count or k < 1:
+        raise ValueError("filtered_query_shape_or_bounds_invalid")
+    assert_unused_tail_bits_zero_v1(mask, row_count)
+    bits = np.unpackbits(np.frombuffer(mask, dtype=np.uint8), bitorder="little")[:row_count].astype(bool)
+    bits[excluded] = False
+    ids = np.flatnonzero(bits).astype(np.uint32)
+    if not np.isfinite(scores[ids]).all():
+        raise ValueError("filtered_query_nonfinite_score")
+    return stable_topk(scores[ids], ids, min(k, len(ids)))
+
+
+def filtered_tournament(x: np.ndarray, queries: np.ndarray, query_ordinals: np.ndarray) -> dict[str, object]:
+    """Diagnostic eligibility masks over the frozen ordinal order; no admission claims."""
+    from atlas_graph_runtime.packed_feature_block_v1 import pack_bits_lsb0_v1
+
+    n = len(x)
+    # Deterministic synthetic filter exercises sparse eligibility and retired rows.
+    # Real workspace/lifecycle masks require a separately admitted snapshot.
+    ordinals = np.arange(n)
+    eligible = (ordinals % 3 == 0) & (ordinals % 11 != 0)
+    mask = pack_bits_lsb0_v1(eligible.tolist())
+    packed = np.packbits(x >= 0, axis=1, bitorder="little")
+    recalls: dict[int, list[float]] = {5: [], 10: [], 50: []}
+    latency: list[float] = []
+    forbidden = 0
+    for q, ordinal in zip(queries, query_ordinals, strict=True):
+        exact = eligible_topk(x @ q, mask, n, int(ordinal), TOP_K)
+        start = time.perf_counter()
+        qbits = np.packbits(q >= 0, bitorder="little")
+        distances = np.unpackbits(packed ^ qbits, axis=1, bitorder="little").sum(axis=1)
+        shortlist = eligible_topk(-distances.astype(np.float32), mask, n, int(ordinal), SHORTLIST)
+        scores = x[shortlist] @ q
+        result = stable_topk(scores, shortlist, min(TOP_K, len(shortlist)))
+        latency.append((time.perf_counter() - start) * 1000)
+        forbidden += sum(not eligible[int(i)] or int(i) == int(ordinal) for i in result)
+        for k in recalls:
+            denominator = min(k, len(exact))
+            if denominator:
+                recalls[k].append(len(set(result[:k]) & set(exact[:k])) / denominator)
+    if forbidden:
+        raise RuntimeError("filtered_retrieval_returned_forbidden_ordinal")
+    return {
+        "policy": "synthetic ordinal % 3 == 0 and % 11 != 0; self excluded",
+        "maskSha256": sha_bytes(mask),
+        "eligibleRows": int(eligible.sum()),
+        "queries": len(queries),
+        "forbiddenResults": forbidden,
+        "recallVsFilteredFp32": {str(k): round(float(np.mean(v)), 6) if v else None for k, v in recalls.items()},
+        "hammingPrefilterAndFp32RescoreMs": {"p50": round(percentile(latency, 50), 4), "p95": round(percentile(latency, 95), 4)},
+        "authority": "PROPOSAL_ONLY",
+    }
+
+
+def mrl_tournament(x: np.ndarray, query_ordinals: np.ndarray, reference: np.ndarray) -> list[dict[str, object]]:
+    """Evaluate normalized EG2 prefixes against the same full-dimensional oracle."""
+    results = []
+    for dim in (512, 256, 128):
+        started = time.perf_counter()
+        prefix = np.array(x[:, :dim], dtype=np.float32, order="C", copy=True)
+        norms = np.linalg.norm(prefix, axis=1, keepdims=True)
+        if not np.isfinite(norms).all() or np.any(norms <= 1e-12):
+            raise ValueError(f"mrl_{dim}_invalid_prefix_norm")
+        prefix /= norms
+        projection_ms = (time.perf_counter() - started) * 1000
+        ids, latency = run_queries(prefix, prefix[query_ordinals], query_ordinals, TOP_K)
+        results.append({
+            "dimension": dim,
+            "transform": "float32 prefix then row L2 normalize",
+            "projectionSha256F32LE": sha_bytes(prefix.astype("<f4", copy=False).tobytes()),
+            "payloadBytes": int(prefix.nbytes),
+            "projectionMs": round(projection_ms, 4),
+            "latencyMs": {"p50": round(percentile(latency, 50), 4), "p95": round(percentile(latency, 95), 4)},
+            "authority": "PROPOSAL_ONLY",
+            **metrics(ids, reference),
+        })
+    return results
+
+
 def main() -> None:
+    sys.path.insert(0, str(ROOT / "python"))
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", help="New run-scoped output directory, relative to repo root or absolute")
     parser.add_argument("--threads", type=int, default=int(os.environ.get("OPENBLAS_NUM_THREADS", "1")))
@@ -308,6 +391,8 @@ def main() -> None:
         "inputRowsSha256": sha_bytes(("\n".join(row["observationId"] for row in rows) + "\n").encode()),
         "storedReferenceVerification": {"queries": N_QUERIES, "setAndScoresMatch": True, "tieOrderMayDiffer": True},
         "results": rows_out,
+        "filteredRetrieval": filtered_tournament(x, queries, query_ordinals),
+        "mrlRetrieval": mrl_tournament(x, query_ordinals, ref_ids),
         "outputArtifacts": {name: {"sha256": digest(out / name), "bytes": (out / name).stat().st_size} for name in output_names},
         "limitations": [
             "The crosswalk contains experimental observation and ordinal identities, not admitted canonical source/task authority.",

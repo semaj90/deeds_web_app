@@ -130,6 +130,35 @@ describe('phase-aware Workstation context', () => {
 });
 
 describe('VerifiedContextServiceV1', () => {
+  it('refuses evidence when workspace authority changes before handoff', async () => {
+    const base = fixturePorts();
+    let reads = 0;
+    const ports = fixturePorts({ resolveWorkspaceAuthority: async () => {
+      const authority = await base.resolveWorkspaceAuthority!();
+      return ++reads === 1 || authority.status !== 'TRUSTED' ? authority : { ...authority, workspaceRevision: `sha256:${'f'.repeat(64)}` };
+    } });
+    expect(await createVerifiedContextServiceV1(ports).execute('7', request))
+      .toMatchObject({ status: 'REFUSED', refusalCode: 'WORKSPACE_AUTHORITY_CHANGED', firstFailingBoundary: 'WORKSPACE_AUTHORITY' });
+  });
+
+  it('refuses context if a grant is revoked or narrowed during retrieval', async () => {
+    const base = fixturePorts();
+    for (const change of ['revoke', 'narrow', 'unavailable'] as const) {
+      let calls = 0;
+      const ports = fixturePorts({ authorizeWorkspaceScope: async (args) => {
+        if (++calls === 1) return base.authorizeWorkspaceScope(args);
+        if (change === 'revoke') return { status: 'BLOCKED', reason: 'REVOKED' };
+        if (change === 'unavailable') throw new Error('grant reader unavailable');
+        const scope = await base.authorizeWorkspaceScope(args);
+        return scope.status === 'AUTHORIZED' ? { ...scope, allowedSourceRefs: [...scope.allowedSourceRefs, 'other.ts'] } : scope;
+      } });
+      const result = await createVerifiedContextServiceV1(ports).execute('7', request);
+      expect(result).toMatchObject({ status: 'REFUSED', firstFailingBoundary: 'WORKSPACE_AUTHORIZATION',
+        refusalCode: change === 'unavailable' ? 'WORKSPACE_GRANT_READBACK_UNAVAILABLE' : 'WORKSPACE_GRANT_CHANGED' });
+      expect(calls).toBe(2);
+    }
+  });
+
   it('returns explicit refusal when authority is unavailable', async () => {
     const ports = fixturePorts({ resolveWorkspaceAuthority: async () => ({ status: 'UNAVAILABLE', workspaceRevision: null, reason: 'NO_OPERATOR_PIN', resolverRevision: 'atlas.trusted-workspace-resolver.v1' }) });
     const result = await createVerifiedContextServiceV1(ports).execute('7', request);

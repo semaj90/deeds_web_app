@@ -11,6 +11,7 @@
 import { db } from '$lib/server/db/client.js';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
 import { FeatureEnvelopeSchema, type FeatureEnvelope } from './feature-envelope.js';
 import type { FusedCandidate } from './fuse-candidates.js';
 import { generateTitleIdentity } from '../ace/title-id-generator.js';
@@ -241,12 +242,14 @@ export async function hydrateCandidatesWithProof(
 
   try {
     // Extract unique lookups from candidates
-    const sourceRefs = [...new Set(candidates.map(c => c.sourceRef).filter(Boolean))];
-    const packetKeys = [...new Set(candidates.map(c => c.packetKey).filter(Boolean))];
+    const sourceRefs = [...new Set(candidates.filter(c => !c.lineageBindingChecksum).map(c => c.sourceRef).filter(Boolean))];
+    const legacyCandidates = candidates.filter(candidate => !candidate.lineageBindingChecksum);
+    const packetKeys = [...new Set(legacyCandidates.map(c => c.packetKey).filter(Boolean))];
     const candidateIds = [...new Set([
+      ...candidates.map((candidate) => candidate.physicalChunkRowId).filter((value): value is string => Boolean(value)),
       ...packetKeys,
-      ...candidates.map((candidate) => candidate.packetId).filter((value): value is string => Boolean(value)),
-      ...candidates.map(c => c.symbolVersionId).filter((v): v is string => Boolean(v)),
+      ...legacyCandidates.map((candidate) => candidate.packetId).filter((value): value is string => Boolean(value)),
+      ...legacyCandidates.map(c => c.symbolVersionId).filter((v): v is string => Boolean(v)),
     ])];
 
     const CHUNK_COLUMNS = sql`
@@ -266,6 +269,9 @@ export async function hydrateCandidatesWithProof(
         chunk.page_rank_score,
         chunk.community_id,
         chunk.content_hash,
+        chunk.chunk_id,
+        chunk.lineage_binding_checksum,
+        chunk.content_hash_scope, chunk.content_hash_algorithm, chunk.content_hash_version,
         chunk.updated_at,
         chunk.language,
         chunk.kind,
@@ -360,6 +366,11 @@ export async function hydrateCandidatesWithProof(
     }
 
     type ChunkRow = {
+      chunk_id?: string | null;
+      lineage_binding_checksum?: string | null;
+      content_hash_scope?: string | null;
+      content_hash_algorithm?: string | null;
+      content_hash_version?: number | null;
       source_revision?: string | null;
       workspace_revision?: string | null;
       id: string;
@@ -413,6 +424,25 @@ export async function hydrateCandidatesWithProof(
     const rowsById = new Map([...exactRows, ...fallbackRows].map((row) => [row.id, row]));
     const rows = [...rowsById.values()];
 
+    // Recheck the packet membership and producer in PostgreSQL before admitting
+    // a qualified executor result. A row checksum alone does not prove membership.
+    const qualifiedIds = [...new Set(candidates.filter(c => c.lineageBindingChecksum)
+      .map(c => c.physicalChunkRowId).filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))))];
+    const membershipResult = qualifiedIds.length ? await db.execute(sql`
+      SELECT l.chunk_row_id::text AS row_id, l.packet_key, l.canonical_chunk_id,
+             l.source_ref, l.source_revision, p.workspace_revision_key AS workspace_revision,
+             p.lineage_binding_checksum, l.lineage_producer_revision
+      FROM public.atlas_packet_chunk_lineage l
+      JOIN public.atlas_packets p ON p.packet_key = l.packet_key
+        AND p.source_ref = l.source_ref AND p.source_revision = l.source_revision
+      JOIN public.atlas_workspace_source_bindings b ON b.repo_id = 'deeds-web-app'
+        AND b.canonical_source_ref = l.source_ref AND b.source_revision = l.source_revision
+        AND b.workspace_revision = p.workspace_revision_key
+      WHERE l.chunk_row_id = ANY(${sql`ARRAY[${valueList(qualifiedIds)}]::uuid[]`})
+        AND l.revision_status = 'PROVEN' AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
+    `) : { rows: [] as unknown[] };
+    const memberships = membershipResult.rows as Array<Record<string, unknown>>;
+
     const proof: HydrationProofSummary = {
       canonicalJoinedCount: 0,
       canonicalJoinMissingCount: 0,
@@ -436,7 +466,10 @@ export async function hydrateCandidatesWithProof(
     // Map candidates to envelopes, preserving order
     const envelopes: FeatureEnvelope[] = [];
     for (const candidate of candidates) {
-      const identityKeys = [...new Set([
+      const identityKeys = [...new Set(candidate.lineageBindingChecksum
+        ? [candidate.physicalChunkRowId].filter((value): value is string => Boolean(value))
+        : [
+        candidate.physicalChunkRowId,
         candidate.packetId,
         candidate.id,
         candidate.symbolVersionId,
@@ -460,7 +493,7 @@ export async function hydrateCandidatesWithProof(
         continue;
       }
       const exactRow = identityMatches.values().next().value as ChunkRow | undefined;
-      const sourceRow = !candidate.functionRegistryEvidence && candidate.sourceRef
+      const sourceRow = !candidate.functionRegistryEvidence && !candidate.lineageBindingChecksum && candidate.sourceRef
         ? rowsByUniqueSource.get(candidate.sourceRef)
         : undefined;
       const row = exactRow ?? sourceRow;
@@ -519,6 +552,37 @@ export async function hydrateCandidatesWithProof(
       };
 
       const rowIdentity = extractRowIdentity(row);
+      let verifiedContentHash: string | null = null;
+      if (candidate.contentHashRecipe === 'fullrepo-source-ordinal-content-sha256-v1') {
+        const prefix = `fullrepo:${candidate.sourceRef}:`;
+        const ordinal = candidate.canonicalChunkId?.startsWith(prefix) ? candidate.canonicalChunkId.slice(prefix.length) : '';
+        if (/^(0|[1-9][0-9]*)$/.test(ordinal) && Number(ordinal) <= 0xffffffff && row.content !== null &&
+            row.content_hash_scope === 'chunk' && row.content_hash_algorithm === 'sha256' && row.content_hash_version === 1) {
+          const hash = createHash('sha256').update(`${candidate.sourceRef}:${ordinal}:${row.content}`, 'utf8').digest('hex');
+          if (row.content_hash?.replace(/^sha256:/, '') === hash) verifiedContentHash = `sha256:${hash}`;
+        }
+      }
+      if (candidate.lineageBindingChecksum && (
+        !candidate.physicalChunkRowId || row.id !== candidate.physicalChunkRowId ||
+        !candidate.canonicalChunkId || row.chunk_id !== candidate.canonicalChunkId ||
+        candidate.contentHashRecipe !== 'fullrepo-source-ordinal-content-sha256-v1' ||
+        !verifiedContentHash || verifiedContentHash !== candidate.content_hash ||
+        row.lineage_binding_checksum !== candidate.lineageBindingChecksum ||
+        !candidate.sourceRevision || rowIdentity.sourceRevision !== candidate.sourceRevision ||
+        !candidate.workspaceRevision || rowIdentity.workspaceRevision !== candidate.workspaceRevision ||
+        row.source_ref !== candidate.sourceRef ||
+        memberships.filter(m => m.row_id === candidate.physicalChunkRowId).length !== 1 ||
+        !memberships.some(m => m.row_id === candidate.physicalChunkRowId && m.packet_key === candidate.packetKey &&
+          m.canonical_chunk_id === candidate.canonicalChunkId && m.source_ref === candidate.sourceRef &&
+          m.source_revision === candidate.sourceRevision && m.workspace_revision === candidate.workspaceRevision &&
+          m.lineage_binding_checksum === candidate.lineageBindingChecksum &&
+          m.lineage_producer_revision === candidate.lineageProducerRevision)
+      )) {
+        proof.canonicalJoinMissingCount += 1;
+        bumpReason('qualified_lineage_readback_mismatch');
+        proof.candidateResolutions.push({ ...resolution, status: 'REVISION_REJECTED', reason: 'QUALIFIED_LINEAGE_READBACK_MISMATCH' });
+        continue;
+      }
       // Physical lineage columns and legacy mirrors must agree when both exist.
       const mirrorIdentity = extractRowIdentity({ ...row, source_revision: null, workspace_revision: null });
       if ((row.source_revision && mirrorIdentity.sourceRevision && row.source_revision !== mirrorIdentity.sourceRevision) ||

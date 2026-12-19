@@ -2,12 +2,15 @@ import { z } from 'zod';
 
 import {
   nextActionRecommendationSchema,
+  actionExecutionDescriptorSchema,
+  buildActionExecutionKey,
   temporalActionChecksum,
   type NextActionRecommendationV1,
 } from './temporal-action-ledger.js';
 import {
   actionFeatureCandidateInputSchema,
   compileActionFeatureRowFromHistory,
+  compileProceduralActionFeatureRowV1,
   recommendNextActionsDeterministic,
 } from './temporal-action-recommendation-runtime.js';
 import {
@@ -59,6 +62,8 @@ export function recommendAlternativeActionFromHistory(input: {
   events: readonly unknown[];
   recommendation_observations?: readonly z.input<typeof recommendationHistoryObservationSchema>[];
   recommendation_policy_revision?: string;
+  /** Optional exact execution descriptors for the time-bound procedural estimate. */
+  procedural_descriptors?: Readonly<Record<string, z.input<typeof actionExecutionDescriptorSchema>>>;
   created_at: string;
   producer_revision: string;
 }): AlternativeActionSelectionV1 {
@@ -82,14 +87,32 @@ export function recommendAlternativeActionFromHistory(input: {
     .map((observation) => recommendationHistoryObservationSchema.parse(observation));
   const recommendationPolicyRevision = input.recommendation_policy_revision ?? input.producer_revision;
 
-  const rows = eligible.map(({ candidate }) => recommendationObservations.length === 0
-    ? compileActionFeatureRowFromHistory({ candidate, events: input.events })
-    : compileActionFeatureRowWithRecommendationHistory({
+  const rows = eligible.map(({ candidate, execution_key }) => {
+    const descriptor = input.procedural_descriptors?.[candidate.candidate_action_id];
+    if (descriptor !== undefined) {
+      if (buildActionExecutionKey(descriptor) !== execution_key) {
+        throw new Error(`ACTION_ALTERNATIVE_DESCRIPTOR_KEY_MISMATCH:${candidate.candidate_action_id}`);
+      }
+      const { row } = compileProceduralActionFeatureRowV1({
+        candidate, descriptor, observed_before: input.created_at, events: input.events,
+      });
+      if (recommendationObservations.length !== 0) {
+        throw new Error('ACTION_ALTERNATIVE_PROCEDURAL_HISTORY_COMBINATION_UNSUPPORTED');
+      }
+      return row;
+    }
+    if (input.procedural_descriptors !== undefined) {
+      throw new Error(`ACTION_ALTERNATIVE_DESCRIPTOR_MISSING:${candidate.candidate_action_id}`);
+    }
+    return recommendationObservations.length === 0
+      ? compileActionFeatureRowFromHistory({ candidate, events: input.events })
+      : compileActionFeatureRowWithRecommendationHistory({
         candidate,
         action_events: input.events,
         recommendation_observations: recommendationObservations,
         policy_revision: recommendationPolicyRevision,
-      }));
+      });
+  });
   const executionKeys = Object.fromEntries(
     eligible.map(({ candidate, execution_key }) => [candidate.candidate_action_id, execution_key]),
   );

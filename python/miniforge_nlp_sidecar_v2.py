@@ -30,7 +30,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated, Any, Literal, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -1657,7 +1657,7 @@ def _native_ast_evidence(req: legacy.AstChunkRequest) -> AstEvidenceResponseV2:
     seen_edges: set[tuple[str, str, str, int]] = set()
     file_key = next((chunk.upstream_file_id for chunk in evidence_chunks if chunk.upstream_file_id), None)
     if not file_key:
-        file_key = f"file:{req.file_path.replace('\\', '/')}"
+        file_key = "file:" + req.file_path.replace("\\", "/")
 
     def add_edge(
         source_key: str,
@@ -2002,9 +2002,9 @@ def capabilities() -> dict[str, Any]:
 @app.post("/ast/chunk", response_model=AstEvidenceResponseV2)
 def ast_chunk(
     req: legacy.AstChunkRequest,
-    include_helpers: Annotated[bool, Query(alias="includeHelpers")] = False,
-    include_tensor_features: Annotated[bool, Query(alias="includeTensorFeatures")] = False,
-    max_helper_chunks: Annotated[int, Query(alias="maxHelperChunks", ge=1, le=512)] = 256,
+    include_helpers: bool = Query(False, alias="includeHelpers"),
+    include_tensor_features: bool = Query(False, alias="includeTensorFeatures"),
+    max_helper_chunks: int = Query(256, alias="maxHelperChunks", ge=1, le=512),
 ) -> AstEvidenceResponseV2:
     if not _source_revision_is_consistent(req.source, req.source_revision):
         raise HTTPException(status_code=422, detail="SOURCE_REVISION_MISMATCH")

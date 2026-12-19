@@ -51,7 +51,9 @@ try {
   const report={schema:'atlas.external-doc-fts-score-coverage.v1',identity,frozenChecksum:checksum,
     scoreDefinition:"PostgreSQL ts_rank(search_vector, plainto_tsquery('english', query)); raw FTS score",
     results,trainingEligible:false,productionAdmission:false,writesPerformed:false};
-  const output='.tmp/review/goal-external-doc-fts-score-coverage-v2.json';
+  const output=process.argv.find(arg => arg.startsWith('--output='))?.slice(9)
+    ?? `.tmp/review/external-doc-fts-score-coverage-${Date.now()}.json`;
+  if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(output)) throw new Error('SCRATCH_REPORT_PATH_REQUIRED');
   writeFileSync(output,JSON.stringify(report,null,2),{flag:'wx'});
   console.log(JSON.stringify({output,queries:results.length,rows:results.reduce((n,r)=>n+r.rows.length,0),
     qualifiedScores:results.flatMap(r=>r.rows).filter(r=>r.lexicalScore!==null).length,writesPerformed:false}));

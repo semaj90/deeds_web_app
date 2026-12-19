@@ -4,7 +4,6 @@
 -->
 
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import AgenticWorkflowProposalBoard from '$lib/components/atlas/AgenticWorkflowProposalBoard.svelte';
@@ -15,7 +14,46 @@ import type { PageData } from './$types.js';
 	const { data } = $props<{ data: PageData }>();
 
 	// State Runes
-	let activeTab = $state<'pipeline' | 'hyperrag' | 'topology' | 'graphrag' | 'wiki' | 'proposals'>('pipeline');
+	let activeTab = $state<'pipeline' | 'hyperrag' | 'topology' | 'graphrag' | 'wiki' | 'proposals' | 'diagnostics'>('pipeline');
+	type DiagnosticData = {
+		status: 'DIAGNOSTIC_ONLY';
+		spectral: { sha256: string; report: { workspaceRevision: string; pca4: { recallAt10: number };
+			spectral4: { recallAt10: number; eigenvalues: number[]; residualFrobenius: number } } };
+		clusters: { sha256: string; report: { split: { trainRows: number; testRows: number };
+			results: Array<{ clusters: number; gmmConverged: boolean;
+				routingVsExactTrainCosine: Array<{ topClusters: number; meanRecallAt10: number; meanCandidateFraction: number }> }> } };
+		rff: { sha256: string; report: { sigma: number; results: Array<{ dimension: number; seed: number;
+			meanRbfAbsoluteError: number; meanRecallAt10VsCosine: number }> } };
+		topology: { sha256: string; report: { sampleRows: number; inputSha256: string;
+			results: Record<'pca4' | 'spectral4' | 'diffusion4', { recallAtK: number; trustworthiness: number;
+				continuity: number; normalizedStress: number }>; spectralResidual: number; boundaryGap: number } } | null;
+		som: { sha256: string; report: { count: number; occupiedSomCells: number; quantizationError: number;
+			candidateOrdinalMapSha256: string; cells: number[] } } | null;
+		mixed: { sha256: string; report: { docCount: number; taskCount: number;
+			code: { retrieved: number; lineageQualified: number; localByteVerified: number; workspaceCurrentness: string };
+			workspaceAuthority: { status: string; reason: string | null };
+			eg2Canary: { matchedCitations: number; unavailableCitations: number };
+			diagnosticWholePromptTokenReadback: { status: string; tokens: number | null; selected: number };
+			ablations: Array<{ name: string; candidateCount: number; sharedWithAll: number }>;
+		} } | null;
+	};
+	let diagnostics = $state<DiagnosticData | null>(null);
+	let diagnosticError = $state('');
+	let diagnosticLoading = $state(false);
+	async function loadDiagnostics() {
+		activeTab = 'diagnostics';
+		diagnosticLoading = true;
+		diagnosticError = '';
+		diagnostics = null;
+		try {
+			const response = await fetch('/api/admin/parents-atlas/retrieval-diagnostics', { cache: 'no-store' });
+			const body = await response.json();
+			if (!response.ok || !body.success || !body.data) throw new Error(body.error ?? 'DIAGNOSTICS_UNAVAILABLE');
+			diagnostics = body.data;
+		} catch (error) {
+			diagnosticError = error instanceof Error ? error.message : 'DIAGNOSTICS_UNAVAILABLE';
+		} finally { diagnosticLoading = false; }
+	}
 	let isExecuting = $state(false);
 	let consoleLogs = $state<string[]>([]);
 
@@ -165,13 +203,6 @@ import type { PageData } from './$types.js';
 		}
 	}
 
-	// Auto-run simulations on mount
-	onMount(() => {
-		runHyperRAGExpand();
-		runTopologyRerank();
-		runCompressPaths();
-		runCompileWiki();
-	});
 </script>
 
 <svelte:head>
@@ -218,6 +249,9 @@ import type { PageData } from './$types.js';
 		<aside class="admin-sidebar glassmorphic">
 			<div class="sidebar-title">NAVIGATION</div>
 			<nav class="sidebar-nav">
+				<button class:active={activeTab === 'diagnostics'} onclick={loadDiagnostics} disabled={diagnosticLoading}>
+					Retrieval diagnostics
+				</button>
 				<button class:active={activeTab === 'pipeline'} onclick={() => activeTab = 'pipeline'}>
 					<Icon name="play-circle" />
 					<span>Pipeline Orchestration</span>
@@ -269,7 +303,71 @@ import type { PageData } from './$types.js';
 		<!-- Right Active Tab Window -->
 		<section class="admin-content-window glassmorphic">
 			<!-- 1. Pipeline Orchestrator -->
-			{#if activeTab === 'pipeline'}
+			{#if activeTab === 'diagnostics'}
+				<section class="space-y-3 p-4">
+					<h2>Retrieval diagnostics</h2>
+					<p>Restricted CPU cohort · diagnostic only</p>
+					{#if diagnosticLoading}<p>Loading measured reports…</p>
+					{:else if diagnosticError}<p role="alert">{diagnosticError}</p>
+					{:else if diagnostics}
+						<p class="font-mono text-xs">Workspace {diagnostics.spectral.report.workspaceRevision}</p>
+						<p>PCA4 Recall@10 {(diagnostics.spectral.report.pca4.recallAt10 * 100).toFixed(2)}%</p>
+						<p>Spectral4 Recall@10 {(diagnostics.spectral.report.spectral4.recallAt10 * 100).toFixed(2)}%</p>
+						<svg viewBox="0 0 240 80" role="img" aria-label="Four spectral eigenvalues">
+							{#each diagnostics.spectral.report.spectral4.eigenvalues as value, i}
+								<rect x={i * 60 + 8} y={75 - Math.max(0, value) * 200} width="38" height={Math.max(0, value) * 200} fill="currentColor" />
+							{/each}
+						</svg>
+						<p>File-grouped holdout {diagnostics.clusters.report.split.trainRows} train / {diagnostics.clusters.report.split.testRows} test</p>
+						{#each diagnostics.clusters.report.results as result}
+							<h3>{result.clusters} clusters · GMM {result.gmmConverged ? 'converged' : 'not converged'}</h3>
+							{#each result.routingVsExactTrainCosine as route}
+								<p class="text-sm">Top {route.topClusters} · recall {(route.meanRecallAt10 * 100).toFixed(1)}% · candidates {(route.meanCandidateFraction * 100).toFixed(1)}%</p>
+							{/each}
+						{/each}
+						<h3>RFF · sigma {diagnostics.rff.report.sigma}</h3>
+						{#each diagnostics.rff.report.results as run}
+							<p class="text-sm">{run.dimension}D · seed {run.seed} · recall {(run.meanRecallAt10VsCosine * 100).toFixed(1)}% · RBF error {run.meanRbfAbsoluteError.toFixed(4)}</p>
+						{/each}
+						{#if diagnostics.topology}
+							<h3>EG2 topology · {diagnostics.topology.report.sampleRows} rows</h3>
+							<p>Transductive diagnostic · separate cohort</p>
+							{#each Object.entries(diagnostics.topology.report.results).filter(([name]) => ['pca4', 'spectral4', 'diffusion4'].includes(name)) as [name, metric]}
+								<p class="text-sm">{name} · recall {(metric.recallAtK * 100).toFixed(1)}% · trust {metric.trustworthiness.toFixed(3)} · continuity {metric.continuity.toFixed(3)} · stress {metric.normalizedStress.toFixed(3)}</p>
+							{/each}
+							<p class="font-mono text-xs break-all">Topology {diagnostics.topology.sha256}</p>
+						{:else}<p>EG2 topology report unavailable.</p>{/if}
+						{#if diagnostics.som}
+							<h3>EG2 SOM · 20×20</h3>
+							<p>Separate diagnostic cohort · {diagnostics.som.report.count} rows · {diagnostics.som.report.occupiedSomCells} occupied cells</p>
+							<p>Quantization error {diagnostics.som.report.quantizationError.toFixed(4)}</p>
+							<svg viewBox="0 0 200 200" role="img" aria-label="SOM cell occupancy, 20 rows by 20 columns" style="max-width: 320px; width: 100%">
+								{#each diagnostics.som.report.cells as count, i}
+									<rect x={(i % 20) * 10} y={Math.floor(i / 20) * 10} width="9" height="9" fill="currentColor" opacity={count ? Math.min(1, 0.35 + count * 0.15) : 0.08}>
+										<title>Cell {Math.floor(i / 20)}, {i % 20}: {count} rows</title>
+									</rect>
+								{/each}
+							</svg>
+							<p class="font-mono text-xs break-all">SOM {diagnostics.som.sha256}</p>
+						{:else}<p>SOM occupancy report unavailable.</p>{/if}
+						{#if diagnostics.mixed}
+							<h3>Mixed retrieval → ACE diagnostic</h3>
+							<p>Documents {diagnostics.mixed.report.docCount} · tasks {diagnostics.mixed.report.taskCount} · byte-verified code {diagnostics.mixed.report.code.localByteVerified}/{diagnostics.mixed.report.code.retrieved}</p>
+							<p>Workspace {diagnostics.mixed.report.code.workspaceCurrentness} · authority {diagnostics.mixed.report.workspaceAuthority.reason ?? diagnostics.mixed.report.workspaceAuthority.status}</p>
+							<p>EG2 citation matches {diagnostics.mixed.report.eg2Canary.matchedCitations} · unavailable {diagnostics.mixed.report.eg2Canary.unavailableCitations}</p>
+							<p>Whole prompt {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.tokens ?? 'unavailable'} tokens · {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.status} · {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.selected} selected</p>
+							{#each diagnostics.mixed.report.ablations as lane}
+								<p class="text-sm">{lane.name} · {lane.candidateCount} candidates · {lane.sharedWithAll} shared with all</p>
+							{/each}
+							<p class="font-mono text-xs break-all">Mixed {diagnostics.mixed.sha256}</p>
+							<p>Diagnostic only · production admission unproven</p>
+						{:else}<p>Mixed replay report unavailable.</p>{/if}
+						<p class="font-mono text-xs break-all">Spectral {diagnostics.spectral.sha256}</p>
+						<p class="font-mono text-xs break-all">Clusters {diagnostics.clusters.sha256}</p>
+						<p class="font-mono text-xs break-all">RFF {diagnostics.rff.sha256}</p>
+					{/if}
+				</section>
+			{:else if activeTab === 'pipeline'}
 				<div class="tab-pane animate-slide-up">
 					<div class="pane-header">
 						<h2>Parents Atlas Execution Pipeline</h2>
@@ -329,7 +427,7 @@ import type { PageData } from './$types.js';
 								</ul>
 								<div class="fused-latency">
 									<Icon name="clock" />
-									<span>Parallel retrieval completed in <strong>{expandResult.latencyMs}ms</strong> (Complies with &lt;50ms SLA)</span>
+						<span>Parallel retrieval latency <strong>{expandResult.latencyMs ?? 'unavailable'}{expandResult.latencyMs == null ? '' : 'ms'}</strong></span>
 								</div>
 							</div>
 
@@ -557,7 +655,7 @@ import type { PageData } from './$types.js';
 		<div class="console-title">
 			<Icon name="terminal" />
 			<span>Workstation Diagnostic Console</span>
-			<span class="console-sub text-cyan">RTX 3060 Ti active telemetry</span>
+			<span class="console-sub text-cyan">Session activity</span>
 		</div>
 		<div class="console-viewport">
 			{#each consoleLogs as log}

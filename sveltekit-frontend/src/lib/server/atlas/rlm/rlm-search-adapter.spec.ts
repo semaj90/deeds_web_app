@@ -21,6 +21,22 @@ const response = {
 };
 
 describe('RLM SearchRuntime adapter', () => {
+	it('never reads or writes raw responses through the legacy cache', async () => {
+		let cacheCalls = 0;
+		let searches = 0;
+		const adapter = createRlmSearchAdapter({
+			cache: {
+				get: async () => { cacheCalls++; return JSON.stringify({ response, trace: { workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision, steps: [] } }); },
+				set: async () => { cacheCalls++; },
+			},
+			search: async () => { searches++; return response; },
+		});
+		const result = await adapter.search(request);
+		await adapter.search(request);
+		expect(cacheCalls).toBe(0);
+		expect(searches).toBe(2);
+		expect(result.trace.steps[0]?.cacheStatus).toBe('BYPASS');
+	});
 	it('delegates search and records a bounded trace', async () => {
 		const adapter = createRlmSearchAdapter({ search: async () => response });
 		const result = await adapter.search(request);
@@ -41,7 +57,7 @@ describe('RLM SearchRuntime adapter', () => {
 		await expect(adapter.search(request)).resolves.toMatchObject({ response });
 	});
 
-	it('does not reuse a cached result across revisions', async () => {
+	it('bypasses the legacy raw-response cache across revisions', async () => {
 		const keys: string[] = [];
 		const adapter = createRlmSearchAdapter({
 			cache: {
@@ -52,10 +68,10 @@ describe('RLM SearchRuntime adapter', () => {
 		});
 		await adapter.search(request);
 		await adapter.search({ ...request, workspaceRevision: 'workspace-r2' });
-		expect(keys[0]).not.toBe(keys[1]);
+		expect(keys).toEqual([]);
 	});
 
-	it('does not reuse a cached result across candidate-map revisions', async () => {
+	it('bypasses the legacy raw-response cache across candidate-map revisions', async () => {
 		const keys: string[] = [];
 		const adapter = createRlmSearchAdapter({
 			cache: {
@@ -80,10 +96,10 @@ describe('RLM SearchRuntime adapter', () => {
 		};
 		await adapter.search({ ...request, environment });
 		await adapter.search({ ...request, environment: { ...environment, candidateSnapshotRevision: 'candidates-r2' } });
-		expect(keys[0]).not.toBe(keys[1]);
+		expect(keys).toEqual([]);
 	});
 
-	it('does not reuse a cached result across taxonomy revisions', async () => {
+	it('bypasses the legacy raw-response cache across taxonomy revisions', async () => {
 		const keys: string[] = [];
 		const adapter = createRlmSearchAdapter({
 			cache: {
@@ -94,6 +110,6 @@ describe('RLM SearchRuntime adapter', () => {
 		});
 		await adapter.search({ ...request, taxonomyRevision: 'taxonomy-r1', ontologyRevision: 'ontology-r1' });
 		await adapter.search({ ...request, taxonomyRevision: 'taxonomy-r2', ontologyRevision: 'ontology-r1' });
-		expect(keys[0]).not.toBe(keys[1]);
+		expect(keys).toEqual([]);
 	});
 });

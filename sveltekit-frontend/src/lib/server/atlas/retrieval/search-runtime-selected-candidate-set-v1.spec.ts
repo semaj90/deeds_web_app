@@ -71,6 +71,22 @@ const featureSnapshot = materializeCandidateFeatureSnapshot({
 });
 
 describe('SearchRuntimeSelectedCandidateSetV1', () => {
+  it('rejects a re-checksummed feature row with substituted embedding provenance', () => {
+    const selection = buildSearchRuntimeSelectedCandidateSetV1({
+      ordinalMap, requestId: 'request:r1', queryDigest: QUERY,
+      retrievalPolicyRevision: 'search-policy:r1', selectedCandidates: [selectedB],
+    });
+    const changed = structuredClone(featureSnapshot);
+    changed.rows[1].representationBindings = [{ representationId: 'semantic_768', family: 'EMBEDDINGGEMMA_MRL',
+      dimensions: 768, modelRevision: 'different-model', projectionKind: 'NONE', sourceRepresentationId: null,
+      projectionRevision: null, normalized: true, available: true, availabilityReason: null }];
+    changed.snapshotChecksum = candidateFeatureSnapshotChecksum({
+      candidateSnapshotRevision: changed.candidateSnapshotRevision, ordinalMapChecksum: changed.ordinalMapChecksum,
+      workspaceRevision: changed.workspaceRevision, featureRevision: changed.featureRevision, rows: changed.rows,
+    });
+    expect(() => buildSearchRuntimeSelectedFeatureRowsV1({ selection, ordinalMap, featureSnapshot: changed }))
+      .toThrow('SELECTED_FEATURE_ROW_IDENTITY_REVISION_MISMATCH:1');
+  });
   it.each(['graphRevision', 'semanticRevision', 'degradedIdentity'] as const)(
     'rejects a re-checksummed selected feature with mismatched %s', (field) => {
       const selection = buildSearchRuntimeSelectedCandidateSetV1({

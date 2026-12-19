@@ -204,6 +204,22 @@ describe('Task-Scoped Evidence Brief & Span Verifier (v1)', () => {
         generationReserve: 12,
         fetchImpl: fetchMock,
       }),
-    ).rejects.toThrow('TOKENIZER_WHOLE_PROMPT_OVERFLOW');
+    ).rejects.toThrow('CONTEXT_MANDATORY_EVIDENCE_EXCEEDS_BUDGET');
+  });
+
+  it('recounts the exact rendered prompt and removes optional evidence on boundary overflow', async () => {
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      const text = JSON.parse(String(init?.body)).content as string;
+      return new Response(JSON.stringify({ tokens: [...text].map(() => 1) }));
+    }) as typeof fetch;
+    const result = await selectAndValidatePromptWithTokenizerV1({
+      items: [ { id: 'required', text: 'abc', relevanceScore: 1, graphScore: 0, evidenceQuality: 1, mandatory: true },
+        { id: 'optional', text: 'def', relevanceScore: 1, graphScore: 0, evidenceQuality: 1 } ],
+      promptPrefix: 'p', modelId: 'fixture', contextWindow: 10, generationReserve: 2, fetchImpl,
+      serializePrompt: (prefix, items) => `${prefix}---${items.map(i => i.text).join('|')}`,
+    });
+    expect(result.selection.selected.map(s => s.item.id)).toEqual(['required']);
+    expect(result.selection.droppedIds).toEqual(['optional']);
+    expect(result.wholePromptTokens).toBe(7);
   });
 });

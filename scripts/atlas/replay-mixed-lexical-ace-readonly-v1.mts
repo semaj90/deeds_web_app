@@ -1,23 +1,34 @@
 import pg from 'pg';
+import { bindFusedPromptEvidenceV1 } from './lib/fused-prompt-evidence-binding-v1.mjs';
+import { assessReadonlyRankCoverageV1, bindQualifiedRankProjectionV1 } from './lib/qualified-rank-projection-binding-v1.mjs';
+import { bindMixedStructuralObservationV1 } from './lib/mixed-structural-observation-v1.mjs';
+import { extractQualifiedSymbolQueryTermsV1, resolveUniqueQualifiedSymbolHitV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { resolve, relative, isAbsolute } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import { loadTaskTriageCorpusV1 } from './lib/openspec-task-triage-shards-v1.mjs';
 import { readbackCurrentTaskCardsV1 } from './lib/readback-current-task-cards-v1.mjs';
+import { bindOpenSpecTaxonomyCardsV1 } from './lib/openspec-taxonomy-card-binding-v1.mjs';
 import { taskBlock } from './lib/wfu-metadata.mjs';
 import { buildBm25CorpusReferenceV1, scoreBm25QueryV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
 import { searchDocCorpus } from '../../sveltekit-frontend/src/lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-citation-readback-v1.js';
 import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocContextManifestFromFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
-import { materializeOpenSpecTaskOrdinalMapV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js';
+import { materializeOpenSpecTaskOrdinalMapV1, materializeCandidateOrdinalMap } from '../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js';
 import { buildSearchRuntimeUniverseSelectedCandidateSetV1, verifySearchRuntimeUniverseSelectedCandidateSetV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/search-runtime-selected-candidate-set-v1.js';
-import { createSearchRuntime } from '../../sveltekit-frontend/src/lib/server/retrieval/search-runtime.js';
 import { resolveCurrentOpenSpecTaskBindingV1 } from '../../sveltekit-frontend/src/lib/server/atlas/openspec-board/task-receipt-view-v1.js';
 import { buildCrossCorpusContextManifestV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/cross-corpus-context-manifest-v1.js';
 import { verifyContextManifestV2Selection } from '../../sveltekit-frontend/src/lib/server/atlas/graph/context-manifest-v2.js';
+import { countLlama8090TokensV1, selectAndValidatePromptWithTokenizerV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/task-evidence-brief-v1.js';
+import { bindExternalDocEg2CanaryV1 } from './lib/external-doc-eg2-canary-binding-v1.mjs';
+import { spanChecksumOf } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-evidence-fetch-v1.js';
+import type { PromptPlanSegmentV1 } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/prompt-plan-v1.js';
+import { buildManifestBoundPromptPlanV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/context-manifest-prompt-plan-v1.js';
+import { canonicalSha256V1 } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/canonical-hash-v1.js';
+import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1, spanWithinRecordedLinesV1 } from './lib/chunk-source-span-v1.mjs';
 
 const query = process.argv.find(arg => arg.startsWith('--query='))?.slice(8) ?? 'pgvector HNSW';
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
@@ -27,6 +38,12 @@ const files = corpus.taskCardCorpus.source.taskFileHashes as Record<string, stri
 const { accepted: cards, rejected } = readbackCurrentTaskCardsV1({
   root: process.cwd(), cards: corpus.taskCardCorpus.cards, taskFileHashes: files,
 });
+const taxonomyDir = '.tmp/review/openspec-taxonomy-v2';
+const taxonomyBindings = (() => {
+  const report = JSON.parse(readFileSync(`${taxonomyDir}/organize-openspec-tasks-v1.json`, 'utf8'));
+  return bindOpenSpecTaxonomyCardsV1({ bytes: readFileSync(`${taxonomyDir}/openspec-tasks-organized-enriched-v1.ndjson`),
+    expectedSha256: report.clustering.output_sha256, cards, taskFileHashes: files });
+})();
 const staleTasks = Object.values(rejected).reduce((sum: number, count: any) => sum + Number(count), 0);
 // Score the verified source blocks using the existing BM25 reference owner.
 // The historical workspace identity remains unadmitted.
@@ -57,6 +74,52 @@ const taskHits = taskScores.filter((row: any) => row.score > 0).slice(0, 5)
   .map((row: any) => ({ card: cards[row.ordinal], score: row.score }));
 const client = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)),
   options: '-c default_transaction_read_only=on -c statement_timeout=15000' });
+// The existing code lineage reader uses the application pool. Bind it to the same
+// database and enforce read-only sessions before importing its owners.
+const runtimeEnv = loadRepoEnv(process.env);
+process.env.DATABASE_URL = resolveDatabaseUrl(runtimeEnv);
+process.env.PGOPTIONS = '-c default_transaction_read_only=on -c statement_timeout=15000';
+const { createSearchRuntime } = await import('../../sveltekit-frontend/src/lib/server/retrieval/search-runtime.js');
+const { readRetrievedChunkLineageV1 } = await import('../../sveltekit-frontend/src/lib/server/atlas/identity/retrieved-chunk-lineage-reader-v1.js');
+const { estimateExecutionState } = await import('../../sveltekit-frontend/src/lib/server/atlas/atlas-fsm-policy.js');
+const { AtlasState } = await import('../../sveltekit-frontend/src/lib/server/atlas/atlas-runtime-context.js');
+const { buildPrefillDagExecutionReceiptV1, verifyPrefillDagExecutionReceiptV1 } = await import('../../sveltekit-frontend/src/lib/server/atlas/prefill/prefill-contracts-v1.js');
+const { closeConnections } = await import('../../sveltekit-frontend/src/lib/server/db/client.js');
+const { resolveTrustedWorkspaceAuthorityV1 } = await import('../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.js');
+const workspaceAuthority = await resolveTrustedWorkspaceAuthorityV1();
+const codeResult = await createSearchRuntime({ readOnly: true, lexicalOnly: true }).search({ text: query, topK: 25 });
+const codeRequests = codeResult.packets.flatMap(p => p.source_ref && p.source_revision && p.workspace_revision ? [{
+  chunkRowId: p.chunk_id, sourceRef: p.source_ref, sourceRevision: p.source_revision, workspaceRevision: p.workspace_revision,
+}] : []);
+const codeLineage = await readRetrievedChunkLineageV1(codeRequests, 'deeds-web-app');
+const codeRejected: string[] = [];
+const codeRows = codeLineage.flatMap(row => {
+  if (row.status !== 'CHUNK_REVISION_QUALIFIED') { codeRejected.push(row.status); return []; }
+  if (/(^|\/)(?:\.tmp|archive|archives|backups?|phase\d+-backups)(\/|$)/i.test(row.sourceRef)) {
+    codeRejected.push('ARCHIVED_SOURCE'); return [];
+  }
+  let file: string;
+  try { file = realpathSync(resolve(row.sourceRef)); }
+  catch { codeRejected.push('LOCAL_SOURCE_UNAVAILABLE'); return []; }
+  const rel = relative(realpathSync(process.cwd()), file);
+  if (rel.startsWith('..') || isAbsolute(rel) || 'sha256:' + hash(readFileSync(file)) !== row.sourceRevision) {
+    codeRejected.push('LOCAL_SOURCE_BYTES_MISMATCH'); return [];
+  }
+  const rank = codeResult.packets.findIndex(packet => packet.chunk_id === row.chunkRowId);
+  if (rank < 0) throw new Error('CODE_RETRIEVAL_IDENTITY_MISSING');
+  return [{ ...row, rank }];
+}).slice(0, 5);
+const codeWorkspaces = new Set(codeRows.map(row => row.workspaceRevision));
+if (codeWorkspaces.size > 1) throw new Error('CODE_WORKSPACE_MIXED');
+const codeMap = codeRows.length ? materializeCandidateOrdinalMap({
+  workspaceRevision: codeRows[0]!.workspaceRevision,
+  candidateSnapshotRevision: 'sha256:' + hash(JSON.stringify(codeRows.map(r => [r.canonicalChunkId, r.sourceRevision, r.packetKey]))),
+  producerRevision: 'readonly-code-lineage-replay-v1',
+  candidates: codeRows.map(row => ({ canonicalId: row.canonicalChunkId, packetKey: row.packetKey,
+    sourceRef: row.sourceRef, sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+    treeNodeId: null, symbolVersionId: null, graphRevision: null, semanticRevision: null,
+    evidenceRefs: row.evidenceRefs })),
+}) : null;
 await client.connect();
 try {
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -71,6 +134,31 @@ try {
   const queryDigest = hash(query);
   const common = { requestId, queryDigest, retrievalPolicyRevision: 'readonly-lexical-diagnostic-v1' };
   const docUniverse = { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: docMap };
+  const canaryPath = process.argv.find(arg => arg.startsWith('--eg2-canary='))?.slice('--eg2-canary='.length);
+  const canarySha = process.argv.find(arg => arg.startsWith('--eg2-sha256='))?.slice('--eg2-sha256='.length);
+  if (Boolean(canaryPath) !== Boolean(canarySha)) throw new Error('EG2_CANARY_PATH_AND_CHECKSUM_REQUIRED');
+  let canaryBindings: { chunkId: string; cosine: number | null }[] = [];
+  if (canaryPath && canarySha) {
+    const receiptBytes = readFileSync(canaryPath);
+    const receipt = JSON.parse(receiptBytes.toString('utf8'));
+    const health = await (await fetch('http://127.0.0.1:8094/health', { signal: AbortSignal.timeout(5000) })).json();
+    const promptBytes = readFileSync('models/embeddinggemma2/onnx-q8/config_sentence_transformers.json');
+    const promptArtifact = health.artifacts?.files?.find((file: any) => file.path === 'config_sentence_transformers.json');
+    if (health.status !== 'ok' || health.artifact_manifest_sha256 !== receipt.artifact
+      || health.artifacts?.tokenizer_sha256 !== receipt.tokenizer || health.model_id !== receipt.model
+      || !promptArtifact || hash(promptBytes) !== promptArtifact.sha256) throw new Error('EG2_PROMPT_ARTIFACT_MISMATCH');
+    const frozen = JSON.parse(readFileSync('.tmp/review/external-doc-ordinal-universe-v1.json', 'utf8'));
+    const { checksum, ...body } = frozen;
+    const ordinals = frozen.entries.map(({ ordinal, chunkId, pageId, chunkEvidenceRevision, pageEvidenceRevision, chunkDigest, startByte, endByte }: any) =>
+      ({ ordinal, chunkId, pageId, chunkEvidenceRevision, pageEvidenceRevision, chunkDigest, startByte, endByte }));
+    if (checksum !== 'sha256:' + hash(JSON.stringify(body))
+      || frozen.ordinalMapSha256 !== 'sha256:' + hash(JSON.stringify(ordinals))
+      || ordinals.some((row: any, index: number) => row.ordinal !== index)) throw new Error('FROZEN_ORDINAL_MAP_INVALID');
+    const frozenById = new Map<string, any>(frozen.entries.map((row: any) => [row.chunkId, row]));
+    if (frozenById.size !== frozen.entries.length) throw new Error('DUPLICATE_FROZEN_CHUNK');
+    canaryBindings = bindExternalDocEg2CanaryV1({ receiptBytes, receiptSha256: canarySha,
+      query, citations: readback.citations, frozenById, prompts: JSON.parse(promptBytes.toString('utf8')).prompts });
+  }
   const docSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
     ...common, universeMap: docUniverse,
     selectedCandidates: docMap.candidates.map(row => ({
@@ -80,6 +168,17 @@ try {
       score: 1 / row.retrievalRank, evidenceRefs: [row.chunkEvidenceRevision],
     })),
   });
+  const cosineById = new Map(canaryBindings.filter(row => row.cosine !== null).map(row => [row.chunkId, row.cosine!]));
+  const denseCandidates = docMap.candidates.filter(row => cosineById.has(row.chunkId)).map(row => ({
+    candidateOrdinal: row.candidateOrdinal, universeKind: 'EXTERNAL_DOC_CHUNK' as const,
+    chunkId: row.chunkId, pageId: row.pageId, sourceRevision: row.sourceRevision,
+    chunkEvidenceRevision: row.chunkEvidenceRevision, chunkChecksum: row.chunkChecksum,
+    score: cosineById.get(row.chunkId)!, evidenceRefs: [row.chunkEvidenceRevision, canarySha!],
+  }));
+  const denseDocSelection = denseCandidates.length ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
+    ...common, universeMap: docUniverse, selectedCandidates: denseCandidates,
+  }) : null;
+  if (denseDocSelection) verifySearchRuntimeUniverseSelectedCandidateSetV1(denseDocSelection, docUniverse);
   const taskCards = taskHits.map((row: any) => row.card);
   const taskMap = materializeOpenSpecTaskOrdinalMapV1({
     taskCards, taskFileHashes: files, workspaceRevision: corpus.taskCardCorpus.source.workspaceRevision,
@@ -100,9 +199,39 @@ try {
   });
   verifySearchRuntimeUniverseSelectedCandidateSetV1(docSelection, docUniverse);
   verifySearchRuntimeUniverseSelectedCandidateSetV1(taskSelection, taskUniverse);
+  const codeUniverse = codeMap ? { universeKind: 'PACKET_CANDIDATE' as const, ordinalMap: codeMap } : null;
+  const codeSelection = codeUniverse ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
+    ...common, universeMap: codeUniverse,
+    selectedCandidates: codeUniverse.ordinalMap.candidates.map(row => ({ candidateOrdinal: row.candidateOrdinal,
+      canonicalId: row.canonicalId, packetKey: row.packetKey!, sourceRef: row.sourceRef!,
+      sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+      score: 1 / (codeRows.find(r => r.canonicalChunkId === row.canonicalId)!.rank + 1),
+      evidenceRefs: row.evidenceRefs })),
+  }) : null;
+  if (codeSelection && codeUniverse) verifySearchRuntimeUniverseSelectedCandidateSetV1(codeSelection, codeUniverse);
   const fused = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
-    requestId, lanes: [docSelection, taskSelection],
+    requestId, lanes: [docSelection, ...(denseDocSelection ? [denseDocSelection] : []), taskSelection, ...(codeSelection ? [codeSelection] : [])],
   });
+  // Use the same sealed selections for each ablation. These distinct universes
+  // measure evidence coverage and ordering only, without relevance judgments.
+  const ablations = [];
+  for (const [name, lanes] of [
+    ['docs_only', [docSelection]],
+    ...(denseDocSelection ? [['docs_dense_only', [denseDocSelection]], ['docs_hybrid', [docSelection, denseDocSelection]]] : []),
+    ['tasks_only', [taskSelection]],
+    ...(codeSelection ? [['code_only', [codeSelection]]] : []),
+    ['without_code', [docSelection, ...(denseDocSelection ? [denseDocSelection] : []), taskSelection]],
+    ['all', [docSelection, ...(denseDocSelection ? [denseDocSelection] : []), taskSelection, ...(codeSelection ? [codeSelection] : [])]],
+  ] as const) {
+    const started = performance.now();
+    const result = name === 'all' ? fused : await createSearchRuntime({ readOnly: true })
+      .fuseUniverseSelections({ requestId, lanes: [...lanes] });
+    const keys = result.fused.map(row => row.universeKey);
+    const baseline = new Set(fused.fused.map(row => row.universeKey));
+    ablations.push({ name, candidateCount: keys.length, sharedWithAll: keys.filter(key => baseline.has(key)).length,
+      topKeys: keys.slice(0, 10), fusionChecksum: result.fusionChecksum,
+      elapsedMs: name === 'all' ? null : performance.now() - started });
+  }
   const task = taskMap.candidates[0];
   const taskBinding = await resolveCurrentOpenSpecTaskBindingV1({
     logicalTaskKey: task.taskStableKey, taskRevision: task.taskRevision,
@@ -118,7 +247,8 @@ try {
     ? taskBinding.taskBinding : undefined;
   const mixedManifest = buildCrossCorpusContextManifestV1({
     query, requestId, tokenBudget: 4096, fusion: fused,
-    lanes: [{ selection: docSelection, universe: docUniverse }, { selection: taskSelection, universe: taskUniverse }],
+    lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []), { selection: taskSelection, universe: taskUniverse },
+      ...(codeSelection && codeUniverse ? [{ selection: codeSelection, universe: codeUniverse }] : [])],
     retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
     ...(qualifiedBinding ? { taskBinding: qualifiedBinding } : {}),
   });
@@ -126,18 +256,281 @@ try {
     snapshotId: fused.fusionChecksum, ordinalMapChecksum: fused.fusionChecksum,
     selectedOrdinals: fused.fused.map((_, index) => index),
   });
+  const env = loadRepoEnv(process.env);
+  const serialized = JSON.stringify(mixedManifest);
+  let tokenReadback: { status: string; tokens: number | null; sha256: string } = {
+    status: 'UNAVAILABLE', tokens: null, sha256: hash(serialized),
+  };
+  if (env.LLAMA_SERVER_URL && env.LLAMA_SERVER_MODEL) {
+    try {
+      const tokens = await countLlama8090TokensV1({ text: serialized, modelId: env.LLAMA_SERVER_MODEL,
+        endpoint: env.LLAMA_SERVER_URL, timeoutMs: 5000 });
+      tokenReadback = { ...tokenReadback, tokens, status: tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET' };
+    } catch { /* Token budget remains unverified. */ }
+  }
+  const promptItems = [
+    ...readback.citations.map(row => ({ key: 'EXTERNAL_DOC_CHUNK:' + row.chunkId, text: row.verifiedText })),
+    ...documents.filter(row => taskMap.candidates.some(task => task.taskStableKey === row.candidateId))
+      .map(row => ({ key: 'OPENSPEC_TASKCARD:' + row.candidateId, text: row.text })),
+  ];
+  const codeBodies = await client.query<{ id: string; content: string; line_start: number; line_end: number }>(
+    'SELECT id::text, content, line_start, line_end FROM public.codebase_chunk_index WHERE id = ANY($1::uuid[])',
+    [codeRows.map(row => row.chunkRowId)]);
+  let rejectedPromptCode = 0;
+  const verifiedCodeSpans: { canonicalChunkId: string; sourceRef: string; sourceRevision: string; byteStart: number; byteEnd: number; spanChecksum: string; sourceSpanDigest: string; chunkRecipeRevision: string }[] = [];
+  const rankDocuments: { canonicalId: string; sourceRef: string; sourceRevision: string; workspaceRevision: string; text: string;
+    sourceSpanBytes: number; candidateId: string; ordinal: number; byteStart: number; byteEnd: number; sourceBytes: Buffer; contentSha256: string }[] = [];
+  for (const row of codeRows) {
+    const body = codeBodies.rows.find(body => body.id === row.chunkRowId);
+    const content = body?.content;
+    const sourceBytes = readFileSync(resolve(row.sourceRef));
+    const span = content?.trim() ? qualifyNormalizedLineEndingSpanV1({ sourceBytes, chunkContent: content, sourceRef: row.sourceRef }) : null;
+    const verified = span?.status === 'BYTE_MATCH_NOT_ADMITTED' && content
+      ? verifyNormalizedLineEndingSpanReadbackV1({ descriptor: span, sourceBytes, chunkBytes: Buffer.from(content),
+        expectedSourceRef: row.sourceRef, expectedSourceRevision: row.sourceRevision }) : null;
+    if ('sha256:' + hash(sourceBytes) !== row.sourceRevision || !content?.trim() || !body || !verified?.verified
+      || span?.status !== 'BYTE_MATCH_NOT_ADMITTED' || !spanWithinRecordedLinesV1(sourceBytes, span, body.line_start, body.line_end)) {
+      rejectedPromptCode++;
+      continue;
+    }
+    verifiedCodeSpans.push({ canonicalChunkId: row.canonicalChunkId, sourceRef: row.sourceRef,
+      sourceRevision: row.sourceRevision, byteStart: span.startByte, byteEnd: span.endByte,
+      sourceSpanDigest: span.sourceSpanDigest, chunkRecipeRevision: span.chunkRecipeRevision,
+      spanChecksum: spanChecksumOf({ sourceRevision: row.sourceRevision, byteStart: span.startByte, byteEnd: span.endByte, text: content }) });
+    const rawSpan = sourceBytes.subarray(span.startByte, span.endByte);
+    rankDocuments.push({ canonicalId: row.canonicalChunkId, candidateId: row.chunkRowId, sourceRef: row.sourceRef,
+      sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision, text: rawSpan.toString('utf8'),
+      ordinal: rankDocuments.length, byteStart: span.startByte, byteEnd: span.endByte, sourceBytes,
+      contentSha256: hash(rawSpan), sourceSpanBytes: span.endByte - span.startByte });
+    promptItems.push({ key: 'PACKET_CANDIDATE:' + row.canonicalChunkId, text: content });
+  }
+  let lexicalRankFeatures: { featureNames: string[]; rows: { canonicalId: string; sourceRevision: string; workspaceRevision: string; values: number[]; availability: boolean[] }[]; checksum: string } | null = null;
+  let routingDiagnostic: { status: string; topState: string; recommendedFsmAction: string; executionAuthorized: false;
+    policyState: string; allowMutation: boolean } | null = null;
+  let rankEligibility: ReturnType<typeof assessReadonlyRankCoverageV1> | null = null;
+  const structuralDiagnostics: { canonicalId: string; sourceRevision: string; workspaceRevision: string; status: string; observation?: ReturnType<typeof bindMixedStructuralObservationV1> }[] = [];
+  for (const doc of rankDocuments) {
+    const language = /\.[cm]?ts$/.test(doc.sourceRef) ? 'typescript' : /\.tsx$/.test(doc.sourceRef) ? 'tsx'
+      : /\.[cm]?jsx?$/.test(doc.sourceRef) ? 'javascript' : /\.sql$/i.test(doc.sourceRef) ? 'sql'
+      : /\.pyi?$/i.test(doc.sourceRef) ? 'python' : /\.svelte$/i.test(doc.sourceRef) ? 'svelte' : null;
+    const identity = { canonicalId: doc.canonicalId, sourceRevision: doc.sourceRevision, workspaceRevision: doc.workspaceRevision };
+    if (!language) { structuralDiagnostics.push({ ...identity, status: 'LANGUAGE_UNSUPPORTED' }); continue; }
+    try {
+      const sidecar = (runtimeEnv.NLP_SIDECAR_URL || runtimeEnv.MINIFORGE_SIDECAR_URL || runtimeEnv.LANGEXTRACT_URL || 'http://127.0.0.1:8095').replace(/\/+$/, '');
+      const response = await fetch(sidecar + '/ast/chunk', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ source: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(doc.sourceBytes),
+          language, filePath: doc.sourceRef, sourceRef: doc.sourceRef, sourceRevision: doc.sourceRevision,
+          workspaceRevision: doc.workspaceRevision }) });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null);
+        const fields = Array.isArray(detail?.detail) ? detail.detail.map((d: { loc?: unknown[] }) => d.loc?.join('.')).filter(Boolean) : [];
+        throw Error('AST_HTTP_' + response.status + (fields.length ? ':' + fields.join(',') : ''));
+      }
+      const observation = bindMixedStructuralObservationV1(doc, await response.json());
+      structuralDiagnostics.push({ ...identity, status: 'OBSERVED_NOT_ADMITTED', observation });
+    } catch (error) {
+      structuralDiagnostics.push({ ...identity, status: error instanceof Error ? error.message : 'AST_UNAVAILABLE' });
+    }
+  }
+  if (rankDocuments.length) {
+    const corpus = buildBm25CorpusReferenceV1(rankDocuments);
+    const scores = new Map(scoreBm25QueryV1(corpus, query).scores.map((r: { candidateId: string; score: number }) => [r.candidateId, r.score]));
+    // Only exact identifier queries can establish the symbol feature. Join through
+    // the same packet, source, workspace and chunk identities used by hydration.
+    const symbolTerms = extractQualifiedSymbolQueryTermsV1(query);
+    const symbols = symbolTerms.length ? (await client.query(`
+      SELECT c.id::text AS chunk_row_id, v.symbol_version_id, v.qualified_name,
+        v.byte_start::int, v.byte_end::int, v.source_ref, v.source_revision, v.workspace_revision
+      FROM public.atlas_packet_chunk_lineage l
+      JOIN public.codebase_chunk_index c ON c.id=l.chunk_row_id AND c.chunk_id=l.canonical_chunk_id
+        AND c.source_ref=l.source_ref AND c.source_revision=l.source_revision
+      JOIN public.atlas_symbol_versions v ON v.packet_key=l.packet_key AND v.source_ref=c.source_ref
+        AND v.source_revision=c.source_revision AND v.workspace_revision=c.workspace_revision
+      JOIN public.atlas_symbol_registry s ON s.stable_symbol_id=v.stable_symbol_id AND s.status='active'
+      JOIN public.atlas_packets p ON p.packet_key=l.packet_key AND p.source_ref=v.source_ref
+        AND p.source_revision=v.source_revision AND p.workspace_revision_key=v.workspace_revision
+      WHERE c.id=ANY($1::uuid[]) AND l.revision_status='PROVEN'
+        AND EXISTS (SELECT 1 FROM unnest($2::text[]) AS term(value) WHERE v.qualified_name=term.value
+          OR right(v.qualified_name, length(term.value)+1)='.'||term.value
+          OR right(v.qualified_name, length(term.value)+2)='::'||term.value
+          OR right(v.qualified_name, length(term.value)+1)='#'||term.value)
+        AND EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings b WHERE b.repo_id='deeds-web-app'
+          AND b.canonical_source_ref=v.source_ref AND b.source_revision=v.source_revision
+          AND b.workspace_revision=v.workspace_revision AND nullif(b.binding_checksum,'') IS NOT NULL
+          AND lower(regexp_replace(b.content_digest,'^sha256:','','i'))=lower(regexp_replace(v.source_revision,'^sha256:','','i')))
+      ORDER BY c.id,v.symbol_version_id LIMIT 257`, [rankDocuments.map(d => d.candidateId), symbolTerms])).rows : [];
+    if (symbols.length > 256) throw Error('MIXED_SYMBOL_COHORT_OVERFLOW');
+    const rows = rankDocuments.map(({ candidateId, sourceBytes: _bytes, ...doc }) => {
+      const document = { ...doc, candidateId, sourceBytes: _bytes };
+      const symbolId = resolveUniqueQualifiedSymbolHitV1(document, symbols, symbolTerms);
+      return { ...doc, bm25CsrScore: scores.get(candidateId),
+        ...(symbolId ? { explicitSymbolHit: 1 } : {}) };
+    });
+    const python = spawnSync(resolve('.venv/Scripts/python.exe'), ['-m', 'atlas_compute.qualified_rank_feature_projection_v1'], {
+      input: JSON.stringify({ query, rows }), encoding: 'utf8', timeout: 60000,
+      env: { ...process.env, PYTHONPATH: 'python', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', CUDA_VISIBLE_DEVICES: '',
+        OMP_NUM_THREADS: '2', OPENBLAS_NUM_THREADS: '2', MKL_NUM_THREADS: '2' },
+    });
+    if (python.error || python.status !== 0) throw new Error('MIXED_RANK_PROJECTION_FAILED');
+    const projection = JSON.parse(python.stdout);
+    const aligned = bindQualifiedRankProjectionV1(rows, projection, new Set(fused.fused.map(f => f.universeKey)));
+    rankEligibility = assessReadonlyRankCoverageV1(aligned);
+    const belief = projection.routingDiagnostic;
+    if (belief?.schema !== 'atlas.cognitive-hmm-belief.v1' || belief.fsmAuthorityPreserved !== true
+      || belief.canonicalAuthority !== false || !Number.isFinite(belief.posteriorSum) || Math.abs(belief.posteriorSum - 1) > 1e-6
+      || typeof belief.topState !== 'string' || typeof belief.recommendedFsmAction !== 'string')
+      throw Error('MIXED_HMM_DIAGNOSTIC_INVALID');
+    // The diagnostic has no current workspace grant or validation receipt.
+    const decision = estimateExecutionState(AtlasState.RETRIEVE, {
+      lastTool: 'read-only-mixed-replay', lastToolSucceeded: true, retrievalConfidence: 0,
+      evidenceCount: aligned.length, validationStatus: 'WARN', authFailure: false,
+      revisionMismatch: true, tokenPressure: 0, iterationNumber: 0,
+    });
+    if (decision.allowMutation || decision.state !== AtlasState.RECOVER) throw Error('MIXED_FSM_GUARD_INVALID');
+    routingDiagnostic = { status: 'ADVISORY_ONLY', topState: belief.topState,
+      recommendedFsmAction: belief.recommendedFsmAction, executionAuthorized: false,
+      policyState: decision.state, allowMutation: decision.allowMutation };
+    lexicalRankFeatures = { featureNames: projection.featureNames, rows: aligned, checksum: hash(JSON.stringify([projection.featureNames, aligned])) };
+  }
+  let wholePrompt: { status: string; tokens: number | null; selected: number; rejectedCode: number; failure?: string } = {
+    status: 'UNAVAILABLE', tokens: null, selected: 0, rejectedCode: rejectedPromptCode,
+  };
+  let promptSelection: { selectedIds: string[]; droppedIds: string[] } | null = null;
+  const boundPromptItems = bindFusedPromptEvidenceV1(promptItems, fused.fused);
+  if (env.LLAMA_SERVER_URL && env.LLAMA_SERVER_MODEL) {
+    try {
+    const checked = await selectAndValidatePromptWithTokenizerV1({
+      items: boundPromptItems,
+      promptPrefix: serialized, modelId: env.LLAMA_SERVER_MODEL, endpoint: env.LLAMA_SERVER_URL,
+      contextWindow: 4096, generationReserve: 0, timeoutMs: 5000,
+    });
+    wholePrompt = { status: checked.wholePromptTokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET',
+      tokens: checked.wholePromptTokens, selected: checked.selection.selected.length, rejectedCode: rejectedPromptCode };
+    promptSelection = { selectedIds: checked.selection.selected.map(row => row.item.id), droppedIds: checked.selection.droppedIds };
+    } catch (error) {
+      wholePrompt.failure = error instanceof Error ? error.message : 'TOKENIZER_UNAVAILABLE';
+    }
+  }
+  const selectedKeySet = new Set(promptSelection?.selectedIds ?? []);
+  const selectedUniverseKeys = fused.fused.filter(row => selectedKeySet.has(row.universeKey)).map(row => row.universeKey);
+  const selectedTaskBinding = qualifiedBinding && selectedUniverseKeys.includes('OPENSPEC_TASKCARD:' + qualifiedBinding.logicalTaskKey)
+    ? qualifiedBinding : undefined;
+  const selectedManifest = selectedUniverseKeys.length ? buildCrossCorpusContextManifestV1({
+    query, requestId, tokenBudget: 4096, fusion: fused,
+    lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
+      { selection: taskSelection, universe: taskUniverse }, ...(codeSelection && codeUniverse ? [{ selection: codeSelection, universe: codeUniverse }] : [])],
+    retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
+    selectedUniverseKeys, ...(selectedTaskBinding ? { taskBinding: selectedTaskBinding } : {}),
+  }) : null;
+  if (selectedManifest) verifyContextManifestV2Selection(selectedManifest, {
+    snapshotId: fused.fusionChecksum, ordinalMapChecksum: fused.fusionChecksum,
+    selectedOrdinals: fused.fused.flatMap((row, index) => selectedKeySet.has(row.universeKey) ? [index] : []),
+  });
+  let selectedPromptReadback: { status: string; tokens: number | null; sha256: string | null; failure?: string } = {
+    status: 'UNAVAILABLE', tokens: null, sha256: null,
+  };
+  let diagnosticPromptPlan: { checksum: string; manifestChecksum: string; segmentCount: number; tokenizerIdentity: string } | null = null;
+  if (selectedManifest && env.LLAMA_SERVER_URL && env.LLAMA_SERVER_MODEL) {
+    try {
+    const textByKey = new Map(boundPromptItems.map(item => [item.id, item.text]));
+    const rendered = [JSON.stringify(selectedManifest), ...selectedUniverseKeys.map(key => textByKey.get(key)!)].join('\n');
+    const tokens = await countLlama8090TokensV1({ text: rendered, modelId: env.LLAMA_SERVER_MODEL,
+      endpoint: env.LLAMA_SERVER_URL, timeoutMs: 5000 });
+    selectedPromptReadback = { status: tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET', tokens, sha256: hash(rendered) };
+    if (tokens <= 4096) {
+      const endpoint = env.LLAMA_SERVER_URL.replace(/\/+$/, '');
+      const response = await fetch(`${endpoint}/props`, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('SYNTHESIS_TOKENIZER_IDENTITY_UNAVAILABLE');
+      const props = await response.json() as { model_path?: string; build_info?: string; model_alias?: string };
+      if (!props.model_path || !props.build_info) throw new Error('SYNTHESIS_TOKENIZER_IDENTITY_UNAVAILABLE');
+      // Runtime identity is diagnostic; it does not attest tokenizer artifact bytes.
+      const tokenizerIdentity = 'runtime-props:' + hash(JSON.stringify([props.model_path, props.build_info, props.model_alias ?? null]));
+      const count = (text: string) => countLlama8090TokensV1({ text, modelId: env.LLAMA_SERVER_MODEL!, endpoint, timeoutMs: 5000 });
+      const segments: PromptPlanSegmentV1[] = [];
+      const assignedEvidenceRefs = new Set<string>();
+      const manifestText = JSON.stringify(selectedManifest);
+      segments.push({ ordinal: 0, kind: 'INSTRUCTION' as const, packetKey: null, evidenceRefs: [],
+        contentChecksum: hash(manifestText), tokenCount: await count(manifestText) });
+      for (const key of selectedUniverseKeys) {
+        const row = fused.fused.find(candidate => candidate.universeKey === key)!;
+        const body = textByKey.get(key)!;
+        const evidenceRefs = row.evidenceRefs.filter(ref => !assignedEvidenceRefs.has(ref));
+        evidenceRefs.forEach(ref => assignedEvidenceRefs.add(ref));
+        segments.push({ ordinal: segments.length, kind: 'EVIDENCE', packetKey: key,
+          evidenceRefs, contentChecksum: hash(body), tokenCount: await count(body) });
+      }
+      // This envelope binds the diagnostic manifest only; it grants no production admission.
+      const admission = { manifest: selectedManifest,
+        selectedOrdinalSetChecksum: selectedManifest.identityInput.selectedOrdinalSetChecksum,
+        sourceRevisionSetChecksum: canonicalSha256V1({ schema: 'atlas.ace-context-source-revision-set.v1',
+          revisions: [...new Set(selectedManifest.identityInput.sourceRevisionBindings!.map(b => b.sourceRevision))].sort() }),
+        canonicalAuthority: false as const };
+      const { promptPlan: plan } = buildManifestBoundPromptPlanV1({ admission,
+        tokenizerRevision: tokenizerIdentity, promptTemplateRevision: 'readonly-mixed-render-v1',
+        instructionRevision: 'readonly-manifest-prefix-v1', modelRevision: tokenizerIdentity, adapterRevision: null,
+        toolSchemaRevision: 'readonly-no-tools-v1', systemPolicyRevision: 'readonly-diagnostic-v1',
+        stablePrefix: manifestText, segments, contextLimitTokens: 4096, reservedOutputTokens: 0, maxInputTokens: 4096 });
+      diagnosticPromptPlan = { checksum: plan.checksumSha256, manifestChecksum: plan.contextManifestChecksum,
+        segmentCount: plan.segments.length, tokenizerIdentity };
+    }
+    } catch (error) {
+      selectedPromptReadback = { status: 'UNAVAILABLE', tokens: null, sha256: null,
+        failure: error instanceof Error ? error.message : 'TOKENIZER_UNAVAILABLE' };
+      diagnosticPromptPlan = null;
+    }
+  }
+  // Record the actual diagnostic stages. A blocked authority gate prevents a production execution receipt.
+  const stageNodes = [
+    { dagNodeId: 'fusion', inputChecksum: hash(query), outputChecksum: fused.fusionChecksum },
+    ...(lexicalRankFeatures ? [{ dagNodeId: 'lexical-features', inputChecksum: fused.fusionChecksum, outputChecksum: lexicalRankFeatures.checksum }] : []),
+    ...(routingDiagnostic ? [{ dagNodeId: 'state-policy', inputChecksum: lexicalRankFeatures!.checksum,
+      outputChecksum: hash(JSON.stringify(routingDiagnostic)) }] : []),
+    ...(selectedManifest && routingDiagnostic ? [{ dagNodeId: 'diagnostic-context', inputChecksum: fused.fusionChecksum,
+      outputChecksum: selectedManifest.identityChecksum }] : []),
+    ...(diagnosticPromptPlan && selectedManifest && routingDiagnostic ? [{ dagNodeId: 'prompt-plan',
+      inputChecksum: selectedManifest.identityChecksum, outputChecksum: diagnosticPromptPlan.checksum }] : []),
+  ];
+  const diagnosticDag = buildPrefillDagExecutionReceiptV1({ requestId,
+    pipelineChecksum: canonicalSha256V1({ schema: 'atlas.readonly-mixed-stage-list.v1', nodes: stageNodes.map(n => n.dagNodeId) }),
+    nodes: stageNodes.map(node => ({ ...node, nodeRevision: 'readonly-mixed-replay-v1' })),
+    status: 'BLOCKED_LINEAGE', canonicalAuthority: false, writesPerformed: false, producerRevision: 'readonly-mixed-replay-v1' });
+  verifyPrefillDagExecutionReceiptV1(JSON.parse(JSON.stringify(diagnosticDag)));
   const report = {
-    schema: 'atlas.mixed-lexical-readonly-replay.v1', status: manifest ? 'MIXED_FUSION_DOC_CONTEXT_PROVEN' : 'BLOCKED',
+    schema: 'atlas.mixed-lexical-readonly-replay.v1',
+    status: manifest && codeSelection ? 'MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC' : manifest ? 'MIXED_FUSION_DOC_CONTEXT_PROVEN' : 'BLOCKED',
     identity, head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     querySha256: queryDigest, docMode: search.mode, citationStatus: readback.status,
     docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks,
-    taskWorkspaceRevision: taskMap.workspaceRevision, taskWorkspaceCurrentness: 'UNPROVEN',
+    code: { retrieved: codeResult.packets.length, lineageQualified: codeLineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
+      localByteVerified: codeRows.length, rejected: codeRejected, missingRevision: codeResult.packets.length - codeRequests.length,
+      ordinalChecksum: codeMap?.ordinalMapChecksum ?? null,
+      workspaceCurrentness: workspaceAuthority.status === 'TRUSTED' && codeMap?.workspaceRevision === workspaceAuthority.workspaceRevision
+        ? 'TRUSTED_MATCH' : 'UNPROVEN',
+      refs: codeRows.map(r => ({ canonicalChunkId: r.canonicalChunkId, packetKey: r.packetKey, sourceRef: r.sourceRef,
+        sourceRevision: r.sourceRevision, workspaceRevision: r.workspaceRevision })) },
+    workspaceAuthority: { status: workspaceAuthority.status, reason: workspaceAuthority.status === 'UNAVAILABLE' ? workspaceAuthority.reason : null },
+    taskWorkspaceRevision: taskMap.workspaceRevision, taskWorkspaceCurrentness: workspaceAuthority.status === 'TRUSTED'
+      && taskMap.workspaceRevision === workspaceAuthority.workspaceRevision ? 'TRUSTED_MATCH' : 'UNPROVEN',
     taskScorer: 'BM25_REFERENCE_SOURCE_BLOCKS', docOrdinalChecksum: docMap.ordinalMapChecksum,
+    taxonomyDiagnostic: { status: 'PROPOSAL_ONLY', boundCards: taxonomyBindings.filter(b => b.status === 'PROPOSAL_ONLY').length,
+      unboundCards: taxonomyBindings.filter(b => b.status === 'UNBOUND').length,
+      nominated: taxonomyBindings.filter(b => taskHits.some((hit: any) => hit.card.stableKey === b.stableKey)),
+      rankingAuthority: false },
+    eg2Canary: { receiptSha256: canarySha ?? null, matchedCitations: cosineById.size,
+      unavailableCitations: canaryBindings.length - cosineById.size, productionAdmission: false },
     taskOrdinalChecksum: taskMap.ordinalMapChecksum, fusionChecksum: fused.fusionChecksum,
+    ablations, ablationScope: 'SAME_SEALED_SELECTION_COVERAGE_ONLY_NO_RELEVANCE_LABELS',
     fusedKeys: fused.fused.map(row => row.universeKey), docManifestChecksum: manifest?.identityChecksum ?? null,
     taskBindingStatus: taskBinding.status,
     taskBoundDocumentManifestProven: Boolean(manifest?.identityInput.taskBinding),
     mixedContextManifestProven: true, mixedManifestChecksum: mixedManifest.identityChecksum,
+    serializedManifestTokenReadback: tokenReadback,
+    diagnosticWholePromptTokenReadback: wholePrompt,
+    promptEvidenceBinding: { scoreOwner: 'SEARCH_RUNTIME_RRF', graphAndQuality: 'UNAVAILABLE',
+      count: boundPromptItems.length, checksum: hash(JSON.stringify(boundPromptItems.map(({ id, relevanceScore }) => [id, relevanceScore]))) },
+    promptSelection, verifiedCodeSpans, selectedManifestChecksum: selectedManifest?.identityChecksum ?? null,
+    selectedUniverseKeys, selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, structuralDiagnostics, routingDiagnostic, rankEligibility, diagnosticDag,
     productionAdmission: false, writesPerformed: false,
   };
   await client.query('ROLLBACK');
@@ -150,4 +543,4 @@ try {
 } catch (error) {
   try { await client.query('ROLLBACK'); } catch {}
   throw error;
-} finally { await client.end(); }
+} finally { await client.end(); await closeConnections(); }

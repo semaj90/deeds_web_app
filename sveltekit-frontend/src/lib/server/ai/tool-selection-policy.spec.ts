@@ -79,6 +79,15 @@ describe('tool-selection-policy', () => {
     expect(ranked).toContain('ops.search_tools');
   });
 
+  it('preserves exact dotted names and splits code identifiers for lexical ranking', () => {
+    const tools = [
+      { name: 'graph.expandNeighborhood', category: 'graph', description: 'Expand related nodes', inputSchema: {} },
+      { name: 'graph.inspect', category: 'graph', description: 'Inspect neighborhood metadata', inputSchema: {} },
+    ];
+    expect(rankToolsByQuery('graph.expandNeighborhood', tools, 1)[0].name).toBe('graph.expandNeighborhood');
+    expect(rankToolsByQuery('expand neighborhood', tools, 1)[0].name).toBe('graph.expandNeighborhood');
+  });
+
   it('normalizes recent usage and keeps the latest entry per tool', () => {
     const normalized = normalizeRecentToolUsage([
       { name: 'graph.expand', lastUsedAt: 2, callCount: 1 },

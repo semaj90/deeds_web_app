@@ -380,8 +380,12 @@ def build_rlm_dspy_self_prompt_packet_v1(
     rg_hits_by_keyword: dict[str, list[dict[str, Any]]],
     recommended_doc_chunks: Sequence[dict[str, Any]],
     task_ref: dict[str, Any] | None = None,
+    top_k: int = 5,
 ) -> dict[str, Any]:
     """Build a bounded RLM/DSPy self-prompting & adaptive policy packet (non-authoritative)."""
+    if type(top_k) is not int or not 1 <= top_k <= 10:
+        raise ValueError("TOP_K_MUST_BE_BETWEEN_1_AND_10")
+    recommended_doc_chunks = recommended_doc_chunks[:top_k]
     code_hits: list[dict[str, Any]] = []
     seen_refs: set[str] = set()
     for kw in task_keywords:
@@ -444,7 +448,7 @@ def build_rlm_dspy_self_prompt_packet_v1(
                 "apiMentions": (d.get("lexicalSignals") or {}).get("mentions", [])[:20],
                 "domainTagsPopulated": bool(d.get("domainTags")),
             }
-            for d in recommended_doc_chunks[:5]
+            for d in recommended_doc_chunks
         ],
         "canonicalAuthority": False,
         "writesPerformed": False,

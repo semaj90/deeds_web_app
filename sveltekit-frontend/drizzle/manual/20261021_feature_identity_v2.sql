@@ -84,6 +84,12 @@ CREATE TABLE IF NOT EXISTS atlas_feature_concept_crosswalk (
   CONSTRAINT atlas_feature_concept_crosswalk_evidence_is_array CHECK (jsonb_typeof(evidence_refs) = 'array'),
   CONSTRAINT atlas_feature_concept_crosswalk_source_qualified CHECK (
     crosswalk_status = 'PROPOSED' OR (source_ref IS NOT NULL AND source_revision IS NOT NULL)
+  ),
+  CONSTRAINT atlas_feature_concept_crosswalk_reviewed_evidence CHECK (
+    crosswalk_status <> 'REVIEWED' OR (
+      coalesce(btrim(source_ref), '') <> '' AND coalesce(btrim(source_revision), '') <> ''
+      AND coalesce(btrim(workspace_revision), '') <> '' AND jsonb_array_length(evidence_refs) > 0
+    )
   )
 );
 
@@ -126,7 +132,10 @@ CREATE TABLE IF NOT EXISTS atlas_feature_labels (
   CONSTRAINT atlas_feature_labels_reviewed_consistent CHECK (
     label_status NOT IN ('REVIEWED', 'WITHDRAWN') OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL)
   ),
-  CONSTRAINT atlas_feature_labels_evidence_is_array CHECK (jsonb_typeof(evidence_refs) = 'array')
+  CONSTRAINT atlas_feature_labels_evidence_is_array CHECK (jsonb_typeof(evidence_refs) = 'array'),
+  CONSTRAINT atlas_feature_labels_reviewed_evidence CHECK (
+    label_status <> 'REVIEWED' OR jsonb_array_length(evidence_refs) > 0
+  )
 );
 
 -- 6. Indexes for the current-decision lookups.
@@ -136,6 +145,12 @@ CREATE INDEX IF NOT EXISTS atlas_feature_concept_crosswalk_current_idx
 CREATE INDEX IF NOT EXISTS atlas_feature_concept_crosswalk_target_idx ON atlas_feature_concept_crosswalk (canonical_feature_id);
 CREATE INDEX IF NOT EXISTS atlas_feature_labels_current_idx
   ON atlas_feature_labels (canonical_feature_id, label_revision DESC)
+  WHERE label_status IN ('REVIEWED', 'WITHDRAWN');
+CREATE INDEX IF NOT EXISTS atlas_feature_crosswalk_source_revision_idx
+  ON atlas_feature_concept_crosswalk (workspace_revision, source_ref, source_revision)
+  WHERE crosswalk_status = 'REVIEWED';
+CREATE INDEX IF NOT EXISTS atlas_feature_labels_domain_capability_idx
+  ON atlas_feature_labels (domain_class, capability, canonical_feature_id, label_revision DESC)
   WHERE label_status IN ('REVIEWED', 'WITHDRAWN');
 
 -- 7. Latest-decision current views. A WITHDRAWN latest decision yields no row.
@@ -165,6 +180,16 @@ WHERE latest_decision.label_status = 'REVIEWED';
 -- 8. updated_at maintenance on every table with a mutable lifecycle.
 CREATE OR REPLACE FUNCTION atlas_feature_identity_v2_guard_immutable_keys() RETURNS trigger AS $$
 BEGIN
+  -- Reviewed decisions are historical evidence. Record a new revision to change them.
+  IF TG_TABLE_NAME = 'atlas_feature_concept_crosswalk' THEN
+    IF OLD.crosswalk_status IN ('REVIEWED', 'WITHDRAWN', 'SUPERSEDED') THEN
+      RAISE EXCEPTION 'ATLAS_FEATURE_CROSSWALK_DECISION_IMMUTABLE' USING ERRCODE = '23514';
+    END IF;
+  ELSIF TG_TABLE_NAME = 'atlas_feature_labels' THEN
+    IF OLD.label_status IN ('REVIEWED', 'WITHDRAWN', 'SUPERSEDED') THEN
+      RAISE EXCEPTION 'ATLAS_FEATURE_LABEL_DECISION_IMMUTABLE' USING ERRCODE = '23514';
+    END IF;
+  END IF;
   IF TG_TABLE_NAME = 'atlas_feature_concepts'
      AND NEW.canonical_feature_id IS DISTINCT FROM OLD.canonical_feature_id THEN
     RAISE EXCEPTION 'ATLAS_FEATURE_CONCEPT_ID_IMMUTABLE' USING ERRCODE = '23514';

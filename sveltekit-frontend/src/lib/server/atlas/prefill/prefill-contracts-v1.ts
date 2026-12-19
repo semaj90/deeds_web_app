@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { canonicalEncodeV1, sha256HexSchema } from './canonical-hash-v1.js';
 import {
   buildContextPrefixIdentityV1,
+  compareTokenizedContextPrefixesV1,
   effectiveModelRevisionV1,
   ContextPrefixIdentityV1Schema,
   ContextPrefixReuseObservationV1Schema,
@@ -153,6 +154,15 @@ export function buildPrefillDagExecutionReceiptV1(
   return PrefillDagExecutionReceiptV1Schema.parse({ ...payload, checksumSha256: hashPayload(payload) });
 }
 
+export function verifyPrefillDagExecutionReceiptV1(value: unknown): PrefillDagExecutionReceiptV1 {
+  const receipt = PrefillDagExecutionReceiptV1Schema.parse(value);
+  const { checksumSha256, ...payload } = receipt;
+  if (new Set(receipt.nodes.map(node => node.dagNodeId)).size !== receipt.nodes.length)
+    throw new Error('PREFILL_DAG_RECEIPT_DUPLICATE_NODE');
+  if (hashPayload(payload) !== checksumSha256) throw new Error('PREFILL_DAG_RECEIPT_CHECKSUM_MISMATCH');
+  return receipt;
+}
+
 /**
  * Compose the stable-prefix identity from the existing logical prefill
  * identity. Tool and system-policy revisions remain explicit inputs because
@@ -182,6 +192,39 @@ export function buildPrefillArtifactIdentityV1(input: Omit<PrefillArtifactIdenti
     tensorArtifactChecksums,
   };
   return PrefillArtifactIdentityV1Schema.parse({ ...payload, checksumSha256: hashPayload(payload) });
+}
+
+/**
+ * Compare logical prefix and physical runtime configuration without storing
+ * token IDs or claiming that llama-server has a resident KV entry.
+ */
+export function comparePrefillTokenPrefixesV1(input: {
+  previous: { content: PrefillContentIdentityV1; artifact: PrefillArtifactIdentityV1; prefix: ContextPrefixIdentityV1; tokenIds: readonly number[]; authorizationScopeRevision: string };
+  current: { content: PrefillContentIdentityV1; artifact: PrefillArtifactIdentityV1; prefix: ContextPrefixIdentityV1; tokenIds: readonly number[]; authorizationScopeRevision: string };
+}) {
+  const bind = (part: typeof input.current) => {
+    const { checksumSha256: contentChecksum, ...content } = PrefillContentIdentityV1Schema.parse(part.content);
+    const { checksumSha256: artifactChecksum, ...artifact } = PrefillArtifactIdentityV1Schema.parse(part.artifact);
+    if (!part.authorizationScopeRevision.trim() || hashPayload(content) !== contentChecksum || hashPayload(artifact) !== artifactChecksum
+      || artifact.contentIdentityChecksum !== contentChecksum
+      || part.prefix.modelRevision !== effectiveModelRevisionV1(content.modelRevision, content.adapterRevision)
+      || part.prefix.templateRevision !== content.promptTemplateRevision
+      || part.prefix.stableEvidenceRevision !== content.evidenceRevisionSetHash) {
+      throw new Error('PREFILL_TOKEN_PREFIX_BINDING_MISMATCH');
+    }
+    return {
+      identity: part.prefix,
+      tokenizerRevision: content.tokenizerRevision,
+      runtimeConfigRevision: hashPayload({
+        backendRevision: artifact.backendRevision, kvLayoutRevision: artifact.kvLayoutRevision,
+        kvDtype: artifact.kvDtype, quantizationRevision: artifact.quantizationRevision,
+        ropeConfigRevision: artifact.ropeConfigRevision,
+        authorizationScopeRevision: part.authorizationScopeRevision,
+      }),
+      tokenIds: part.tokenIds,
+    };
+  };
+  return compareTokenizedContextPrefixesV1({ previous: bind(input.previous), current: bind(input.current) });
 }
 
 export function buildPrefillReceiptV1(input: Omit<PrefillReceiptV1, 'schema' | 'checksumSha256'>): PrefillReceiptV1 {

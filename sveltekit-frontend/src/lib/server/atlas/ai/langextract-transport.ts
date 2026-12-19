@@ -145,7 +145,13 @@ export interface OaklibLabelSearchResponseV1 {
 export interface LangExtractSidecarRequestOptions {
   baseUrl?: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
   path?: '/extract' | '/analyze';
+}
+
+function requestSignal(options: LangExtractSidecarRequestOptions, defaultTimeoutMs: number): AbortSignal {
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? defaultTimeoutMs);
+  return options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
 }
 
 export function resolveLangExtractBaseUrl(baseUrl?: string): string {
@@ -279,7 +285,7 @@ export async function requestLangExtractHealth(
 ): Promise<LangExtractHealthResponse> {
   const baseUrl = resolveLangExtractBaseUrl(options.baseUrl);
   const response = await fetch(`${baseUrl}/health`, {
-    signal: AbortSignal.timeout(options.timeoutMs ?? 3_000),
+    signal: requestSignal(options, 3_000),
   });
   return readJson<LangExtractHealthResponse>(response, 'health', langExtractHealthResponseSchema);
 }
@@ -297,7 +303,7 @@ export async function requestLangExtractAnalyze(
         Object.entries(request).filter(([, value]) => value !== undefined)
       )
     ),
-    signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+    signal: requestSignal(options, 30_000),
   });
 
   return readJson<LangExtractAnalyzeResponse>(response, 'analyze', langExtractAnalyzeResponseSchema);
@@ -314,7 +320,7 @@ export async function requestLangExtractDocumentationFacts(
     body: JSON.stringify(Object.fromEntries(
       Object.entries(request).filter(([, value]) => value !== undefined)
     )),
-    signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+    signal: requestSignal(options, 30_000),
   });
   const result = await readJson<LangExtractDocumentationFactsResponse>(
     response,
@@ -367,7 +373,7 @@ export async function requestOaklibLabelSearch(
     body: JSON.stringify(Object.fromEntries(
       Object.entries(validatedRequest).filter(([, value]) => value !== undefined)
     )),
-    signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+    signal: requestSignal(options, 10_000),
   });
   const result = await readJson<OaklibLabelSearchResponseV1>(
     response,

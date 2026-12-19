@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildContextPrefixIdentityV1,
   buildContextPrefixReuseObservationV1,
+  compareTokenizedContextPrefixesV1,
   verifyContextPrefixIdentityV1,
 } from './context-prefix-identity-v1.js';
 
@@ -15,6 +16,25 @@ const base = {
 };
 
 describe('ContextPrefixIdentityV1', () => {
+  it('requires exact token and runtime identity for prefix eligibility', () => {
+    const part = {
+      identity: buildContextPrefixIdentityV1(base),
+      tokenizerRevision: 'tokenizer:1', runtimeConfigRevision: 'rope:1/kv:q8',
+      tokenIds: [10, 20, 30],
+    };
+    expect(compareTokenizedContextPrefixesV1({ previous: part, current: part }).eligible).toBe(true);
+    const drift = compareTokenizedContextPrefixesV1({
+      previous: part, current: { ...part, tokenIds: [10, 21, 30] },
+    });
+    expect(drift.eligible).toBe(false);
+    expect(drift.commonTokenCount).toBe(1);
+    expect(compareTokenizedContextPrefixesV1({
+      previous: part, current: { ...part, runtimeConfigRevision: 'rope:2/kv:q8' },
+    }).reason).toBe('CONFIGURATION_MISMATCH');
+    expect(() => compareTokenizedContextPrefixesV1({
+      previous: part, current: { ...part, tokenIds: [NaN] },
+    })).toThrow('INVALID_TOKENIZED_PREFIX');
+  });
 	it('is deterministic for the same stable prefix inputs', () => {
 		const first = buildContextPrefixIdentityV1(base);
 		const second = buildContextPrefixIdentityV1({ ...base });

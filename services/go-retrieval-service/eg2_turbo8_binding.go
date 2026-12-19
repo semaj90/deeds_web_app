@@ -3,10 +3,32 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"strings"
 )
+
+// Matches proposeEg2RegistryRepresentationRevisionV1. The digest identifies
+// registry metadata; point-level provenance is still checked separately.
+func eg2RegistryRepresentationRevisionV1(values []string) string {
+	if len(values) != 17 {
+		return ""
+	}
+	h := sha256.New()
+	for _, value := range append([]string{"atlas.eg2-registry-representation-revision.v1"}, values...) {
+		var size [4]byte
+		binary.BigEndian.PutUint32(size[:], uint32(len([]byte(value))))
+		_, _ = h.Write(size[:])
+		_, _ = h.Write([]byte(value))
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
+}
+
+// Shared paired 768/512 Turbo8 recipe, matching the Python and Node projectors.
+const eg2Turbo8PairedProjectionRevision = "sha256:1207d5abc9aee7b9553cdbf050c87287203df71de08047cc45b5ff2bebe2ddce"
 
 // Mirrors the existing atlas_qdrant_collection_mappings binding contract.
 type eg2Turbo8Binding struct {
@@ -31,6 +53,7 @@ type eg2Turbo8BindingRow struct {
 	Dimensions                 int
 	InputRecipe                string
 	Binding                    []byte
+	RegistryRevision           string
 }
 
 type eg2Turbo8RepresentationBindings struct {
@@ -39,10 +62,11 @@ type eg2Turbo8RepresentationBindings struct {
 }
 
 func assessEG2Turbo8RegisteredBinding(rows []eg2Turbo8BindingRow, projection, modelID, modelRevision, documentRevision string) bool {
-	if len(rows) != 2 || !isSHA256Revision(projection) || strings.TrimSpace(modelID) == "" || strings.TrimSpace(modelRevision) == "" || strings.TrimSpace(documentRevision) == "" {
+	if len(rows) != 2 || projection != eg2Turbo8PairedProjectionRevision || strings.TrimSpace(modelID) == "" || strings.TrimSpace(modelRevision) == "" || strings.TrimSpace(documentRevision) == "" {
 		return false
 	}
 	seen := map[string]bool{}
+	representations := map[string]bool{}
 	for _, row := range rows {
 		switch row.Collection {
 		case DefaultEG2Semantic768Turbo8Collection:
@@ -66,13 +90,20 @@ func assessEG2Turbo8RegisteredBinding(rows []eg2Turbo8BindingRow, projection, mo
 		if dec.Decode(&b) != nil || dec.Decode(&struct{}{}) != io.EOF {
 			return false
 		}
-		if b.Schema != "atlas.eg2-turbo8-projection-binding.v1" || b.ProjectionRevision != projection || !isSHA256Revision(b.RepresentationRevision) ||
+		if b.Schema != "atlas.eg2-turbo8-projection-binding.v1" || b.ProjectionRevision != projection || !isSHA256Revision(b.RepresentationRevision) || b.RepresentationRevision == b.ProjectionRevision ||
 			b.EmbeddingModelID != modelID || b.EmbeddingModelRevision != row.InputRecipe || strings.TrimSpace(row.InputRecipe) == "" || b.ModelRevision != documentRevision ||
 			b.MRLTransformRevision != "eg2-mrl-prefix-l2-f32-v1" || b.MRLParentRepresentationID != eg2Semantic768RepresentationID ||
 			b.ProjectionInputOwner != "public.codebase_chunk_eg2_embeddings.embedding_fp32" || b.ProjectionInputPrecision != "FP32" ||
 			(b.Datatype != nil && *b.Datatype != "turbo8") {
 			return false
 		}
+		if row.RegistryRevision == "" || b.RepresentationRevision != row.RegistryRevision {
+			return false
+		}
+		if representations[b.RepresentationRevision] {
+			return false
+		}
+		representations[b.RepresentationRevision] = true
 		for _, count := range []*int64{b.PointsCountObserved, b.QualifiedRevisionPoints, b.NullRevisionPoints} {
 			if count != nil && *count < 0 {
 				return false
@@ -94,9 +125,14 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
 		return empty, false
 	}
 	rows, err := s.pool.Query(ctx, `SELECT m.collection_name, m.representation_id, m.dimensions,
-   r.prompt_template_revision, m.details_jsonb->'eg2_turbo8_binding_v1'::text
+   r.prompt_template_revision, m.details_jsonb->'eg2_turbo8_binding_v1'::text,
+   ARRAY[rr.representation_id,rr.schema_version,rr.upstream_model_id,rr.upstream_revision,
+    rr.tokenizer_revision,rr.artifact_digest,rr.native_dimensions::text,rr.output_dimensions::text,
+    rr.dimension_method,rr.normalization,rr.pooling,rr.quantization,rr.input_role,
+    rr.prompt_template_id,rr.prompt_template_revision,rr.max_input_tokens::text,rr.truncation_policy]::text[]
    FROM public.atlas_qdrant_collection_mappings m
    JOIN public.atlas_representations r ON r.representation_id=$2
+   JOIN public.atlas_representations rr ON rr.representation_id=m.representation_id
    WHERE m.workspace_revision=$1 AND m.collection_name IN ($3,$4)
     AND m.payload_schema_version='eg2-turbo8-v1' AND m.distance_metric='Cosine'
     AND m.verification_status='PROVENANCE_CONFIRMED' AND m.payload_sample_verified
@@ -105,7 +141,13 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
       OR (m.collection_name=$4 AND m.dimensions=512 AND m.representation_id=$2 || '_mrl512'))
     AND r.native_dimensions=768 AND r.output_dimensions=768 AND r.normalization='L2'
     AND r.verification_status IN ('SAMPLE_VERIFIED','PRODUCTION_VERIFIED')
-    AND r.upstream_model_id=$5 AND r.upstream_revision=$6`, workspaceRevision, eg2Semantic768RepresentationID,
+   AND r.upstream_model_id=$5 AND r.upstream_revision=$6
+   AND rr.verification_status IN ('SAMPLE_VERIFIED','PRODUCTION_VERIFIED')
+   AND rr.upstream_model_id=r.upstream_model_id AND rr.upstream_revision=r.upstream_revision
+   AND rr.tokenizer_revision=r.tokenizer_revision AND rr.artifact_digest=r.artifact_digest
+   AND rr.prompt_template_revision=r.prompt_template_revision
+   AND rr.native_dimensions=768 AND rr.output_dimensions=m.dimensions AND rr.normalization='L2'
+   AND rr.artifact_digest ~ '^sha256:[a-f0-9]{64}$' AND rr.tokenizer_revision ~ '^sha256:[a-f0-9]{64}$'`, workspaceRevision, eg2Semantic768RepresentationID,
 		DefaultEG2Semantic768Turbo8Collection, DefaultEG2MRL512Turbo8Collection, eg2DocumentModelID(s.cfg), eg2DocumentModelRevision(s.cfg))
 	if err != nil {
 		return empty, false
@@ -115,9 +157,12 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
 	for rows.Next() {
 		var row eg2Turbo8BindingRow
 		var raw *string
-		if rows.Scan(&row.Collection, &row.Representation, &row.Dimensions, &row.InputRecipe, &raw) != nil || raw == nil {
+		var registryFields []string
+		if rows.Scan(&row.Collection, &row.Representation, &row.Dimensions, &row.InputRecipe, &raw, &registryFields) != nil || raw == nil {
 			return empty, false
 		}
+		// PostgreSQL text arrays contain 17 identity fields for this version.
+		row.RegistryRevision = eg2RegistryRepresentationRevisionV1(registryFields)
 		row.Binding = []byte(*raw)
 		bindings = append(bindings, row)
 		if len(bindings) > 2 {

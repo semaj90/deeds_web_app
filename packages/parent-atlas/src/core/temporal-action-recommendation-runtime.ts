@@ -2,6 +2,9 @@ import { z } from 'zod';
 import {
   actionFeatureRowSchema,
   agentActionEventSchema,
+  actionExecutionDescriptorSchema,
+  buildActionExecutionKey,
+  temporalApplicabilityIsReusable,
   isSuccessfulOutcome,
   nextActionRecommendationSchema,
   openSpecActionLinkSchema,
@@ -125,6 +128,109 @@ export function aggregateHistoricalActions(input: {
     ...raw,
     aggregate_checksum: temporalActionChecksum(raw),
   });
+}
+
+/**
+ * Estimate outcomes for the exact reusable execution identity using only
+ * observations available before the decision. This is an offline estimate.
+ */
+export function estimateProceduralActionOutcomeV1(input: {
+  descriptor: z.input<typeof actionExecutionDescriptorSchema>;
+  observed_before: string;
+  events: readonly unknown[];
+}): {
+  execution_key: string;
+  observed_before: string;
+  success_probability: number | null;
+  mean_latency_ms: number | null;
+  mean_tokens: number | null;
+  attempts: number;
+  evidence_refs: string[];
+  causal_claim: false;
+} {
+  const descriptor = actionExecutionDescriptorSchema.parse(input.descriptor);
+  if (!temporalApplicabilityIsReusable(descriptor.applicability)
+    || !descriptor.applicability.relevant_dimensions.includes('workspace')
+    || !descriptor.applicability.relevant_dimensions.includes('source')
+    || descriptor.applicability.evidence_frontier_hash === null) {
+    throw new Error('PROCEDURAL_OUTCOME_UNPROVEN_APPLICABILITY');
+  }
+  const cutoff = z.string().datetime().parse(input.observed_before);
+  if (Date.parse(descriptor.applicability.observed_at) > Date.parse(cutoff)) {
+    throw new Error('PROCEDURAL_OUTCOME_FUTURE_DESCRIPTOR');
+  }
+  const decisionTime = Date.parse(cutoff);
+  const validAtDecision = (applicability: typeof descriptor.applicability) => {
+    const { from, to } = applicability.valid_time;
+    return (from === null || Date.parse(from) <= decisionTime)
+      && (to === null || decisionTime < Date.parse(to));
+  };
+  if (!validAtDecision(descriptor.applicability)) throw new Error('PROCEDURAL_OUTCOME_DESCRIPTOR_EXPIRED');
+  const key = buildActionExecutionKey(descriptor);
+  const seen = new Map<string, string>();
+  const events: AgentActionEventV1[] = [];
+  for (const raw of input.events) {
+    const event = verifyEvent(raw);
+    if (buildActionExecutionKey(event.descriptor) !== event.execution_key) {
+      throw new Error(`ACTION_EVENT_EXECUTION_KEY_MISMATCH:${event.event_id}`);
+    }
+    const previous = seen.get(event.event_id);
+    if (previous !== undefined) {
+      if (previous !== event.event_checksum) throw new Error(`ACTION_EVENT_ID_CONFLICT:${event.event_id}`);
+      continue;
+    }
+    seen.set(event.event_id, event.event_checksum);
+    if (event.execution_key !== key || event.state !== 'FINALIZED' || !validAtDecision(event.descriptor.applicability)
+      || Date.parse(event.observed_at) >= Date.parse(cutoff)) continue;
+    events.push(event);
+  }
+  const aggregate = aggregateHistoricalActions({
+    events,
+    opcode: descriptor.opcode,
+    query_class: descriptor.query_class,
+    target_class: descriptor.target.target_class,
+  });
+  return {
+    execution_key: key,
+    observed_before: cutoff,
+    success_probability: aggregate.finalized_attempts === 0
+      ? null : (aggregate.success_count + 1) / (aggregate.finalized_attempts + 2),
+    mean_latency_ms: aggregate.mean_latency_ms,
+    mean_tokens: aggregate.mean_tokens,
+    attempts: aggregate.finalized_attempts,
+    evidence_refs: aggregate.evidence_refs,
+    causal_claim: false,
+  };
+}
+
+/** Compile the existing action row using the exact, pre-decision history. */
+export function compileProceduralActionFeatureRowV1(input: {
+  candidate: z.input<typeof actionFeatureCandidateInputSchema>;
+  descriptor: z.input<typeof actionExecutionDescriptorSchema>;
+  observed_before: string;
+  events: readonly unknown[];
+}): { row: ActionFeatureRowV1; estimate: ReturnType<typeof estimateProceduralActionOutcomeV1> } {
+  const candidate = actionFeatureCandidateInputSchema.parse(input.candidate);
+  const descriptor = actionExecutionDescriptorSchema.parse(input.descriptor);
+  if (candidate.opcode !== descriptor.opcode || candidate.query_class !== descriptor.query_class
+    || candidate.target_class !== descriptor.target.target_class) {
+    throw new Error('PROCEDURAL_CANDIDATE_DESCRIPTOR_MISMATCH');
+  }
+  const estimate = estimateProceduralActionOutcomeV1(input);
+  const accepted = new Set(estimate.evidence_refs);
+  const unique = new Map<string, AgentActionEventV1>();
+  for (const raw of input.events) {
+    const event = verifyEvent(raw);
+    if (accepted.has(event.event_id)) unique.set(event.event_id, event);
+  }
+  const row = compileActionFeatureRowFromHistory({ candidate, events: [...unique.values()] });
+  return {
+    row: actionFeatureRowSchema.parse({
+      ...row,
+      historical_success_rate: estimate.success_probability ?? row.historical_success_rate,
+    }),
+    estimate,
+  };
 }
 
 export function compileActionFeatureRowFromHistory(input: {

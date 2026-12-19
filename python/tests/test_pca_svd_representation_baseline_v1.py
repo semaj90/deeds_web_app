@@ -6,6 +6,21 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pca_svd_representation_baseline_v1 import fetch_rows, fit_pca_projection
+from pca_svd_representation_baseline_v1 import (
+    fit_centered_pca_basis_v1, fit_uncentered_svd_basis_v1, project_centered_pca_basis_v1,
+)
+
+
+@pytest.mark.parametrize("fit", [fit_centered_pca_basis_v1, fit_uncentered_svd_basis_v1])
+def test_reusable_basis_projects_unseen_rows(fit):
+    x = np.random.default_rng(7).normal(size=(40, 12)).astype(np.float32)
+    basis = fit(x[:30], 4, 42)
+    held = project_centered_pca_basis_v1(x[30:], basis)
+    assert held.shape == (10, 4)
+    np.testing.assert_allclose(held, (x[30:] - basis["mean"]) @ basis["components"].T, atol=1e-6)
+    np.testing.assert_allclose(basis["components"] @ basis["components"].T, np.eye(4), atol=1e-5)
+    with pytest.raises(ValueError, match="PCA_PROJECTION_BASIS_INVALID"):
+        project_centered_pca_basis_v1(x[:, :3], basis)
 
 
 class FakeCursor:

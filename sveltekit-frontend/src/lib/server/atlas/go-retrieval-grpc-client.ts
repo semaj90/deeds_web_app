@@ -11,8 +11,17 @@ import path from 'node:path';
 import { AtlasRuntimeContext, assertAtlasRuntimeRevisionQualified, RuntimeToolReceiptV1Schema, type RuntimeToolReceiptV1 } from './atlas-runtime-context';
 import { pool } from '$lib/server/db/client.js';
 import { ENV } from '$lib/server/env.server.js';
+import { verifyCandidateArpcV1, type CandidateArpcIdentityV1 } from './transport/qualified-candidate-arpc-v1.js';
+
+import { readGoOrdinalScopeV1, type GoOrdinalReadFenceV1 as OrdinalReadFence } from './retrieval/go-ordinal-read-fence-v1.js';
 
 interface RetrievalServiceClient {
+  getSemanticAstPackets(
+    request: Record<string, unknown>,
+    metadata: Metadata,
+    options: { deadline: Date },
+    callback: (error: Error | null, response?: Record<string, any>) => void
+  ): { cancel?: () => void };
   searchCodebase(
     request: Record<string, unknown>,
     metadata: Metadata,
@@ -33,6 +42,10 @@ interface EvidenceRef {
   sparseScore?: number;
   graphScore?: number;
   rerankScore?: number;
+  candidateId?: string;
+  candidateOrdinal?: number;
+  representationId?: string;
+  representationRevision?: string;
 }
 
 interface RetrieveResponse {
@@ -40,7 +53,22 @@ interface RetrieveResponse {
   workspaceRevision: string;
   evidence: EvidenceRef[];
   receipt?: RuntimeToolReceiptV1;
+  ordinalReadFence?: {
+    runId: string;
+    ordinalMapChecksum: string;
+    workspaceHeadRevision: string;
+    graphWatermark: string;
+    dagEpoch: string;
+    outboxSequence: string;
+    candidateSnapshotChecksum: string;
+  };
 }
+
+// Match Go's length-prefixed UTF-8 encoding. The order is the returned rank
+// order; projection point IDs never participate in this identity digest.
+export { goCodebaseCandidateSnapshotChecksumV1, verifyGoCodebasePassReceiptV1 } from './retrieval/go-codebase-receipt-v1.js';
+import { verifyGoCodebasePassReceiptV1 } from './retrieval/go-codebase-receipt-v1.js';
+import { verifyGoSemanticAstReceiptV1 } from './retrieval/go-semantic-ast-receipt-v1.js';
 
 interface ContextPacket {
   prompt: string;
@@ -104,6 +132,40 @@ export async function closeRetrievalGrpcClient(): Promise<void> {
   globalClientUrl = null;
 }
 
+/** Read-only, scoped AST evidence. Refusals propagate to the caller. */
+export async function getSemanticAstFromGoV1(runtime: AtlasRuntimeContext, sourceRef: string,
+  options: { authToken?: string; signal?: AbortSignal; limit?: number; deadlineMs?: number } = {}) {
+  assertAtlasRuntimeRevisionQualified(runtime);
+  if (!runtime.sourceRevision || !sourceRef || (options.limit !== undefined &&
+      (!Number.isSafeInteger(options.limit) || options.limit < 1 || options.limit > 64))) {
+    throw new Error('GO_AST_SCOPE_INVALID');
+  }
+  options.signal?.throwIfAborted();
+  const bearer = options.authToken ?? ENV.SERVICE_AUTH_TOKEN;
+  if (!bearer?.trim()) throw new Error('GO_AST_AUTH_REQUIRED');
+  const client = await getRetrievalGrpcClient();
+  const metadata = new Metadata();
+  metadata.add('authorization', `Bearer ${bearer.trim()}`);
+  const toolCallId = runtime.correlationId ?? randomUUID();
+  return await new Promise<ReturnType<typeof verifyGoSemanticAstReceiptV1>>((resolve, reject) => {
+    let call: { cancel?: () => void } | undefined;
+    const abort = () => { call?.cancel?.(); reject(new Error('ATLAS_GRPC_CALL_ABORTED')); };
+    const finish = () => options.signal?.removeEventListener('abort', abort);
+    options.signal?.addEventListener('abort', abort, { once: true });
+    if (options.signal?.aborted) { finish(); abort(); return; }
+    call = client.getSemanticAstPackets({ sourceRef, packetKey: runtime.packetKey, limit: options.limit ?? 16,
+      atlasContext: { toolCallId, runId: runtime.runId, workspaceId: runtime.workspaceId,
+        workspaceRevision: runtime.workspaceRevision, packetKey: runtime.packetKey,
+        packetRevision: runtime.packetRevision, sourceRevision: runtime.sourceRevision } }, metadata,
+      { deadline: new Date(Date.now() + (options.deadlineMs ?? 10000)) }, (error, result) => {
+        finish();
+        if (error) { reject(error); return; }
+        try { resolve(verifyGoSemanticAstReceiptV1(result, { ...runtime, toolCallId, sourceRef })); }
+        catch (failure) { reject(failure); }
+      });
+  });
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // API Wrapper — Forward runtime context to Go service
 // ─────────────────────────────────────────────────────────────────────────
@@ -118,12 +180,20 @@ export async function retrieveFromGo(
     signal?: AbortSignal;
     authToken?: string;
     disableHttpFallback?: boolean;
+    ordinalFence?: OrdinalReadFence;
+    projectionRevision?: string;
+    representationId?: string;
+    candidateArpcCompression?: 'none' | 'zlib';
   }
 ): Promise<RetrieveResponse> {
   assertAtlasRuntimeRevisionQualified(runtime);
   if (options?.signal?.aborted) {
     throw new Error('ATLAS_GRPC_CALL_ABORTED');
   }
+  if (options?.candidateArpcCompression && !options.ordinalFence) {
+    throw new Error('ATLAS_GO_CANDIDATE_ARPC_FENCE_REQUIRED');
+  }
+  const ordinalScope = options?.ordinalFence ? await readGoOrdinalScopeV1(options.ordinalFence, runtime.workspaceId, runtime.workspaceRevision) : null;
   try {
     const client = await getRetrievalGrpcClient();
     const metadata = new Metadata();
@@ -142,6 +212,12 @@ export async function retrieveFromGo(
         {
           query,
           limit: options?.topK ?? 12,
+          projectionRevision: options?.projectionRevision ?? '',
+          representationId: options?.representationId ?? '',
+          candidateArpcCompression: options?.candidateArpcCompression ?? '',
+          sourceRefs: ordinalScope ? Object.keys(ordinalScope.revisionByRef) : [],
+          sourceRevisionByRef: ordinalScope?.revisionByRef ?? {},
+          packetKeys: ordinalScope?.packetKeys ?? [],
           atlasContext: {
             toolCallId: runtime.correlationId ?? randomUUID(),
             runId: runtime.runId,
@@ -175,6 +251,9 @@ export async function retrieveFromGo(
       }
     });
     const receipt = response.receipt;
+    if (receipt?.validationStatus === 'PASS') {
+      verifyGoCodebasePassReceiptV1(receipt, response.chunks ?? [], runtime);
+    }
     const mappedReceipt = mapGoReceiptV2(receipt ? {
       schema: receipt.schema,
       receipt_id: receipt.receiptId,
@@ -197,6 +276,28 @@ export async function retrieveFromGo(
       canonical_authority: receipt.canonicalAuthority,
     } : undefined);
     const chunks = response.receipt?.validationStatus === 'PASS' ? response.chunks ?? [] : [];
+    if (options?.ordinalFence) {
+      const currentScope = await readGoOrdinalScopeV1(options.ordinalFence, runtime.workspaceId, runtime.workspaceRevision);
+      for (const chunk of chunks) {
+        const row = currentScope.byId.get(chunk.candidateId);
+        if (!row || row.candidateOrdinal !== chunk.candidateOrdinal || row.packetKey !== chunk.packetKey ||
+          row.sourceRef !== chunk.sourceRef || row.sourceRevision !== chunk.sourceRevision ||
+          row.workspaceRevision !== chunk.workspaceRevision || chunk.canonicalLineageStatus !== 'QUALIFIED' ||
+          !row.semanticRevision || row.semanticRevision !== chunk.representationRevision ||
+          !row.representationBindings.some(binding => binding.available &&
+            binding.representationId === chunk.representationId)) {
+          throw new Error('ATLAS_GO_ORDINAL_CANDIDATE_REJECTED');
+        }
+      }
+    }
+    if (options?.candidateArpcCompression) {
+      if (response.receipt?.validationStatus !== 'PASS') {
+        throw new Error('ATLAS_GO_CANDIDATE_ARPC_RECEIPT_REQUIRED');
+      }
+      for (const chunk of chunks) {
+        await verifyCandidateArpcV1(chunk.candidateArpc, chunk as CandidateArpcIdentityV1, options.candidateArpcCompression);
+      }
+    }
     const evidence = chunks.filter((chunk: Record<string, any>) => (
       typeof chunk.packetKey === 'string' && chunk.packetKey.trim().length > 0 &&
       typeof chunk.sourceRef === 'string' && chunk.sourceRef.trim().length > 0 &&
@@ -205,6 +306,7 @@ export async function retrieveFromGo(
       typeof chunk.sourceRevision === 'string' && chunk.sourceRevision.trim().length > 0 &&
       (runtime.sourceRevision === undefined || runtime.sourceRevision === '' || chunk.sourceRevision === runtime.sourceRevision) &&
       typeof chunk.candidateId === 'string' && chunk.candidateId.trim().length > 0
+      && chunk.canonicalLineageStatus === 'QUALIFIED'
     ));
     if (response.receipt?.validationStatus !== 'PASS') {
       console.warn('[go-retrieval] SearchCodebase returned a non-qualified receipt', {
@@ -222,11 +324,24 @@ export async function retrieveFromGo(
     return {
       retrievalId: `go-grpc:${runtime.runId}:${Date.now()}`,
       workspaceRevision: runtime.workspaceRevision,
+      ordinalReadFence: options?.ordinalFence && response.receipt?.validationStatus === 'PASS' ? {
+        runId: runtime.runId,
+        ordinalMapChecksum: options.ordinalFence.state.ordinalMap.ordinalMapChecksum,
+        workspaceHeadRevision: options.ordinalFence.state.head.workspaceHeadRevision,
+        graphWatermark: options.ordinalFence.state.graphWatermark,
+        dagEpoch: options.ordinalFence.state.dagEpoch,
+        outboxSequence: options.ordinalFence.state.head.lastEventSequence.toString(),
+        candidateSnapshotChecksum: response.receipt.outputChecksum ?? '',
+      } : undefined,
       evidence: evidence.map((chunk: Record<string, any>): EvidenceRef => ({
         packetKey: chunk.packetKey,
         sourceRef: chunk.sourceRef,
         sourceRevision: chunk.sourceRevision,
         contentHash: chunk.contentHash,
+        candidateId: chunk.candidateId,
+        candidateOrdinal: chunk.candidateOrdinal,
+        representationId: chunk.representationId,
+        representationRevision: chunk.representationRevision,
         denseScore: typeof chunk.score === 'number' ? chunk.score : undefined,
       })),
       receipt: mappedReceipt,
@@ -235,6 +350,9 @@ export async function retrieveFromGo(
     if (
       options?.disableHttpFallback ||
       options?.signal?.aborted ||
+      (err instanceof Error && err.message.startsWith('ATLAS_GO_CANDIDATE_SNAPSHOT_')) ||
+      options?.ordinalFence || options?.candidateArpcCompression ||
+      options?.projectionRevision || options?.representationId ||
       (err instanceof Error && err.message === 'ATLAS_GRPC_CALL_ABORTED')
     ) {
       throw err;
@@ -277,11 +395,17 @@ export async function validatePacketFromGo(
 interface GoCodebaseChunkHttp {
   chunk_id: string;
   file_path: string;
-  score: number;
+  score?: number;
   packet_key?: string;
   source_revision?: string;
   source_ref?: string;
   content_hash?: string;
+  candidate_id?: string;
+  candidate_ordinal?: number;
+  workspace_revision?: string;
+  representation_id?: string;
+  representation_revision?: string;
+  canonical_lineage_status?: string;
 }
 interface GoCodebaseSearchResponseHttp {
   chunks?: GoCodebaseChunkHttp[];
@@ -347,7 +471,7 @@ function mapGoReceiptV2(receipt: GoToolReceiptV2Http | undefined): RuntimeToolRe
 async function retrieveFromGoHttp(
   runtime: AtlasRuntimeContext,
   query: string,
-  options?: { topK?: number; lanes?: RetrievalLane[] }
+  options?: { topK?: number; lanes?: RetrievalLane[]; authToken?: string; signal?: AbortSignal }
 ): Promise<RetrieveResponse> {
   // NOTE: no real Go-service route exists for the original RetrieveRequest/RetrieveResponse
   // gRPC contract (runId/threadId/lanes/tokenBudget) -- the .proto's actual HTTP surface only
@@ -359,6 +483,7 @@ async function retrieveFromGoHttp(
   const base = ENV.GO_RETRIEVAL_HTTP_URL;
   if (!base) throw new Error('GO_RETRIEVAL_HTTP_UNAVAILABLE');
   const url = new URL('/search/codebase', base);
+  const bearer = options?.authToken ?? ENV.SERVICE_AUTH_TOKEN;
 
   const response = await fetch(url.toString(), {
     method: 'POST',
@@ -366,7 +491,9 @@ async function retrieveFromGoHttp(
       'Content-Type': 'application/json',
       'workspace-revision': runtime.workspaceRevision,
       'run-id': runtime.runId,
+      ...(bearer?.trim() ? { authorization: `Bearer ${bearer.trim()}` } : {}),
     },
+    signal: options?.signal,
     body: JSON.stringify({
       query,
       limit: options?.topK ?? 12,
@@ -392,17 +519,36 @@ async function retrieveFromGoHttp(
 
   const body: GoCodebaseSearchResponseHttp = await response.json();
   const chunks = body.chunks ?? [];
+  if (body.receipt?.validation_status === 'PASS') {
+    const r = body.receipt;
+    verifyGoCodebasePassReceiptV1({
+      schema: r.schema, receiptId: r.receipt_id, receiptChecksum: r.receipt_checksum,
+      toolCallId: r.tool_call_id, toolName: r.tool_name,
+      runId: r.run_id, workspaceId: r.workspace_id, workspaceRevision: r.workspace_revision,
+      packetKey: r.packet_key, packetRevision: r.packet_revision, sourceRevision: r.source_revision,
+      succeeded: r.succeeded, evidenceCount: r.evidence_count, validationStatus: r.validation_status,
+      outputChecksum: r.output_checksum, errorCode: r.error_code,
+      writesPerformed: r.writes_performed ?? false, canonicalAuthority: r.canonical_authority ?? false,
+    }, chunks.map(c => ({
+      candidateId: c.candidate_id ?? '', candidateOrdinal: c.candidate_ordinal ?? 0,
+      packetKey: c.packet_key ?? '', sourceRef: c.source_ref ?? '', sourceRevision: c.source_revision ?? '',
+      workspaceRevision: c.workspace_revision ?? '', contentHash: c.content_hash ?? '',
+      representationId: c.representation_id ?? '', representationRevision: c.representation_revision ?? '',
+      canonicalLineageStatus: c.canonical_lineage_status ?? '', score: c.score ?? 0,
+    })), runtime);
+  }
 
   // A transport chunk ID is a projection identifier, never a packet identity.
   // Drop hits without an explicit canonical packet_key rather than inventing
   // one from a chunk ID, file path, or transport position.
-  const qualifiedChunks = chunks.filter((c) => (
+  const qualifiedChunks = body.receipt?.validation_status === 'PASS' ? chunks.filter((c) => (
     typeof c.packet_key === 'string' && c.packet_key.trim().length > 0 &&
     typeof c.source_ref === 'string' && c.source_ref.trim().length > 0 &&
     typeof c.content_hash === 'string' && c.content_hash.trim().length > 0 &&
     typeof c.source_revision === 'string' && c.source_revision.trim().length > 0 &&
+    c.canonical_lineage_status === 'QUALIFIED' && typeof c.candidate_id === 'string' && c.candidate_id.length > 0 &&
     (runtime.sourceRevision === undefined || runtime.sourceRevision === '' || c.source_revision === runtime.sourceRevision)
-  ));
+  )) : [];
 
   return {
     retrievalId: `go-http:${runtime.runId}:${Date.now()}`,
@@ -412,6 +558,10 @@ async function retrieveFromGoHttp(
       sourceRef: c.source_ref!,
       sourceRevision: c.source_revision!,
       contentHash: c.content_hash!,
+      candidateId: c.candidate_id,
+      candidateOrdinal: c.candidate_ordinal,
+      representationId: c.representation_id,
+      representationRevision: c.representation_revision,
       denseScore: c.score,
     })),
     receipt: mapGoReceiptV2(body.receipt),

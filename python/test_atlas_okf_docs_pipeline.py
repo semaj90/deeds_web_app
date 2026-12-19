@@ -603,6 +603,9 @@ class OkfDocsPipelineTests(unittest.TestCase):
                     instance_id="eg2-worker-fixture-1",
                     execution_providers=("CPUExecutionProvider",),
                     truncated_count=0,
+                    input_sha256=tuple(sha256(
+                        (("title: none | text: " if task_prompt_name == "Document" else "task: search result | query: ") + text.strip()).encode()
+                    ).hexdigest() for text in texts),
                 )
 
         with patch("atlas_graph_runtime.eg2_onnx_adapter_v1.load_task_prompts", return_value={

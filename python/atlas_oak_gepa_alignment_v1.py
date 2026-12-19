@@ -275,12 +275,13 @@ def build_receipt_only_gepa_metric_v1(
 def check_frozen_gepa_splits_v1(records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Validate frozen metadata only; no DSPy/GEPA/model invocation.
 
-    Group by sourceRef across train/validation/heldout to prevent source leakage.
+    Group by sourceRef and exact source digest across partitions to prevent leakage.
     The caller must obtain authentic source revisions and labels elsewhere.
     """
     expected = {"exampleId", "sourceRef", "sourceRevision", "workspaceRevision", "split"}
     ids: set[str] = set()
     split_of_source: dict[str, str] = {}
+    split_of_digest: dict[str, str] = {}
     workspace: str | None = None
     counts = {"train": 0, "validation": 0, "heldout": 0}
     clean: list[dict[str, str]] = []
@@ -293,7 +294,7 @@ def check_frozen_gepa_splits_v1(records: Sequence[Mapping[str, Any]]) -> dict[st
         source_rev = _sha(doc["sourceRevision"], "sourceRevision")
         work_rev = _nonempty(doc["workspaceRevision"], "workspaceRevision")
         split = doc["split"]
-        if split not in counts or not isinstance(split, str):
+        if not isinstance(split, str) or split not in counts:
             raise ValueError("GEPA_SPLIT_INVALID")
         if rid in ids:
             raise ValueError("GEPA_DUPLICATE_EXAMPLE")
@@ -303,7 +304,10 @@ def check_frozen_gepa_splits_v1(records: Sequence[Mapping[str, Any]]) -> dict[st
         workspace = work_rev
         if source in split_of_source and split_of_source[source] != split:
             raise ValueError("GEPA_SOURCE_LEAKAGE")
+        if source_rev in split_of_digest and split_of_digest[source_rev] != split:
+            raise ValueError("GEPA_SOURCE_DIGEST_LEAKAGE")
         split_of_source[source] = split
+        split_of_digest[source_rev] = split
         counts[split] += 1
         clean.append({"exampleId": rid, "sourceRef": source, "sourceRevision": source_rev,
                       "workspaceRevision": work_rev, "split": split})

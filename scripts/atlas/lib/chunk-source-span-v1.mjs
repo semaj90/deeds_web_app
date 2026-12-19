@@ -236,6 +236,23 @@ export function qualifyNormalizedLineEndingSpanV1({ sourceBytes, chunkContent, s
   };
 }
 
+/** Check the raw descriptor against the producer's inclusive one-based line window. */
+export function spanWithinRecordedLinesV1(sourceBytes, descriptor, startLine, endLine) {
+  if (!(sourceBytes instanceof Uint8Array) || descriptor?.status !== 'BYTE_MATCH_NOT_ADMITTED'
+    || !Number.isSafeInteger(startLine) || !Number.isSafeInteger(endLine) || startLine < 1 || endLine < startLine
+    || !Number.isSafeInteger(descriptor.startByte) || !Number.isSafeInteger(descriptor.endByte)
+    || descriptor.startByte < 0 || descriptor.endByte <= descriptor.startByte || descriptor.endByte > sourceBytes.length) return false;
+  let line = 1;
+  let start = startLine === 1 ? 0 : -1;
+  for (let i = 0; i < sourceBytes.length; i++) {
+    if (sourceBytes[i] !== 10) continue;
+    if (line === endLine) return start >= 0 && descriptor.startByte >= start && descriptor.endByte <= i + 1;
+    line++;
+    if (line === startLine) start = i + 1;
+  }
+  return line === endLine && start >= 0 && descriptor.startByte >= start && descriptor.endByte <= sourceBytes.length;
+}
+
 export function verifyNormalizedLineEndingSpanReadbackV1({ descriptor, sourceBytes, chunkBytes, expectedSourceRef, expectedSourceRevision }) {
   if (!descriptor || descriptor.status !== 'BYTE_MATCH_NOT_ADMITTED'
     || descriptor.sourceAuthority !== 'NOT_VERIFIED' || descriptor.evidenceAdmitted !== false

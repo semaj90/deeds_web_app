@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { v5 as uuidv5 } from 'uuid';
-import { ATLAS_ROOT_NAMESPACE_V1 } from '../identity/atlas-uuid-namespaces-v1.js';
+import { ATLAS_ROOT_NAMESPACE_V1 } from '../identity/atlas-uuid-namespaces-v1.ts';
 import {
   UNKNOWN_REASON_CODES_V1,
   UNKNOWN_REASON_RESOLVER_TABLE_V1,
@@ -14,7 +14,7 @@ import {
   unknownResolutionV1Schema,
   verifyUnknownResolutionSetV1,
   type UnknownResolutionV1,
-} from './unknown-resolution-v1.js';
+} from './unknown-resolution-v1.ts';
 
 const SNAP = 'sha256:' + 'a'.repeat(64);
 const idFor = (packet: string) => unknownIdFromNaturalKeyV1(['FEATURE_EVIDENCE_GAP', SNAP, packet, 'legacy_summary_cosine_max']);

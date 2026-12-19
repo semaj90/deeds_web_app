@@ -12,6 +12,9 @@ import {
   setBit,
   createAlignedBitsetBlob,
   toPostgresBytea,
+  bitwiseAnd,
+  bitwiseOr,
+  getBit,
 } from '../tensors/aligned-bitset-blob-v1.js';
 import {
   candidateFeatureSnapshotV1Schema,
@@ -86,6 +89,31 @@ export function buildCandidateOrdinalBitsetSelectionV1(input: {
     byteaSha256: sha256Bytes(bytea),
   });
   return { manifest, bytea };
+}
+
+/** Compose already-qualified masks. Authorization must be freshly resolved by
+ * the caller and checked again during canonical readback. */
+export function composeCandidateOrdinalEligibilityV1(input: {
+  ordinalMap: unknown;
+  qualified: CandidateOrdinalBitsetSelectionArtifactV1;
+  current: CandidateOrdinalBitsetSelectionArtifactV1;
+  authorized: CandidateOrdinalBitsetSelectionArtifactV1;
+  requestedFilters: readonly CandidateOrdinalBitsetSelectionArtifactV1[];
+  alternativeLanes: readonly CandidateOrdinalBitsetSelectionArtifactV1[];
+}): CandidateOrdinalBitsetSelectionArtifactV1 {
+  const map = assertMap(input.ordinalMap);
+  const decode = (selection: CandidateOrdinalBitsetSelectionArtifactV1) => {
+    compileCandidateOrdinalBitsetGateV1({ ordinalMap: map, selection });
+    return fromPostgresBytea(selection.bytea, 'BYTEA_PAYLOAD');
+  };
+  let mask = bitwiseAnd(bitwiseAnd(decode(input.qualified), decode(input.current)), decode(input.authorized));
+  for (const filter of input.requestedFilters) mask = bitwiseAnd(mask, decode(filter));
+  if (input.alternativeLanes.length) {
+    const lanes = input.alternativeLanes.map(decode).reduce((a, b) => bitwiseOr(a, b));
+    mask = bitwiseAnd(mask, lanes);
+  }
+  const selected = Array.from({ length: map.rowCount }, (_, i) => i).filter(i => getBit(mask, i));
+  return buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: map, selectedOrdinals: selected });
 }
 
 export function selectCandidateFeatureRowsWithOrdinalBitsetV1(input: {

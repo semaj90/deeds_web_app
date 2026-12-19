@@ -1,0 +1,19 @@
+{
+  "source": "before\r\nexport interface Foo {\r\n x: string;\r\n}\r\nafter",
+  "chunk": "export interface Foo {\n x: string;\n}",
+  "descriptor": {
+    "status": "BYTE_MATCH_NOT_ADMITTED",
+    "sourceRef": "a.ts",
+    "sourceRevision": "sha256:6bc4628a6286b5491b0b81b1a9e6280404d71b1fd4d918192426fd8ed0884d77",
+    "sourceByteLength": 53,
+    "startByte": 8,
+    "endByte": 46,
+    "sourceSpanDigest": "sha256:c1b931db1fb14f6d96214c0c529889ef15687c2f232bddffbffb2438bd70461c",
+    "rawSpanSha256": "sha256:c1b931db1fb14f6d96214c0c529889ef15687c2f232bddffbffb2438bd70461c",
+    "chunkContentSha256": "sha256:243b3266e69ca42b6bbb51715ecf6c5fdfbb1554e6cef4e4ea2f77639b9b035c",
+    "chunkRecipeRevision": "crlf_to_lf_v1",
+    "method": "UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH",
+    "sourceAuthority": "NOT_VERIFIED",
+    "evidenceAdmitted": false
+  }
+}

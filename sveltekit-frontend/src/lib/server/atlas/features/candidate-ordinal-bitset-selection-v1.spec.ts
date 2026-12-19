@@ -8,6 +8,7 @@ import {
 } from '../retrieval/compact-knn-topk.js';
 import {
   buildCandidateOrdinalBitsetSelectionV1,
+  composeCandidateOrdinalEligibilityV1,
   compileCandidateOrdinalBitsetGateV1,
   selectCandidateFeatureRowsWithOrdinalBitsetV1,
 } from './candidate-ordinal-bitset-selection-v1.js';
@@ -73,6 +74,21 @@ function makeFeatureSnapshot(ordinalMap: ReturnType<typeof makeMap>) {
 }
 
 describe('CandidateOrdinalBitsetSelectionV1', () => {
+  it('intersects mandatory masks and unions alternative lanes within the same map', () => {
+    const ordinalMap = makeMap();
+    const mask = (selectedOrdinals: number[]) => buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals });
+    const result = composeCandidateOrdinalEligibilityV1({
+      ordinalMap, qualified: mask([0, 1, 2]), current: mask([0, 1]), authorized: mask([1, 2]),
+      requestedFilters: [mask([0, 1])], alternativeLanes: [mask([0]), mask([1, 2])],
+    });
+    const gate = compileCandidateOrdinalBitsetGateV1({ ordinalMap, selection: result });
+    expect(gate.filterTileOrdinals([0, 1, 2], 3)).toEqual([1]);
+    const stale = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: makeMap(revision('e')), selectedOrdinals: [1] });
+    expect(() => composeCandidateOrdinalEligibilityV1({
+      ordinalMap, qualified: mask([1]), current: stale, authorized: mask([1]),
+      requestedFilters: [], alternativeLanes: [],
+    })).toThrow('ORDINAL_BITSET_SELECTION_MAP_MISMATCH');
+  });
   it('uses a serialized bitset to select only rows from the exact frozen ordinal map', () => {
     const ordinalMap = makeMap();
     const featureSnapshot = makeFeatureSnapshot(ordinalMap);

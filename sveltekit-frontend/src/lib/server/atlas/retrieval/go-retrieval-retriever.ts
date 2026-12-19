@@ -4,6 +4,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { ENV } from '$lib/server/env.server.js';
+import { readGoOrdinalScopeV1, type GoOrdinalReadFenceV1 } from './go-ordinal-read-fence-v1.js';
+import { verifyGoCodebasePassReceiptV1 } from './go-codebase-receipt-v1.js';
 
 export type GoRetrievalExecutionStatus =
   | 'SUCCESS'
@@ -21,6 +23,7 @@ export interface GoRetrievalRetrieverOptions {
   timeoutMs?: number;
   serviceAuthToken?: string;
   fetchImpl?: typeof fetch;
+  ordinalFence?: GoOrdinalReadFenceV1;
 }
 
 export interface GoRetrievalRequestContext {
@@ -35,10 +38,15 @@ export interface GoRetrievalRequestContext {
   sourceRevisionByRef?: Readonly<Record<string, string>>;
   representationId: string;
   representationRevision: number;
+  /** Collection registry digest, distinct from SearchRuntime's numeric revision. */
+  representationIdentityRevision?: string;
   embeddingModelId: string;
   embeddingModelRevision: string;
   allowedSourceRefs: readonly string[];
   projectionRevision?: string;
+  receiptPacketKey?: string;
+  receiptPacketRevision?: string;
+  ordinalFence?: GoOrdinalReadFenceV1;
 }
 
 export interface GoRetrievalHit {
@@ -110,6 +118,10 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SOURCE_ALLOWLIST_INVALID');
       }
       if (!serviceAuthToken) return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SERVICE_AUTH_NOT_CONFIGURED');
+      const ordinalFence = opts?.ordinalFence ?? context.ordinalFence;
+      if (ordinalFence && (!context.receiptPacketKey?.trim() || !context.receiptPacketRevision?.trim())) {
+        return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_RECEIPT_SCOPE_MISSING');
+      }
       const allowedSourceRefs = new Set(context.allowedSourceRefs);
       const sourceRevisionByRef = context.sourceRevisionByRef;
       if (sourceRevisionByRef) {
@@ -123,6 +135,10 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SOURCE_REVISION_MISSING');
       }
       const projectionRevision = context.projectionRevision;
+      if (context.representationIdentityRevision !== undefined &&
+        !/^sha256:[a-f0-9]{64}$/.test(context.representationIdentityRevision)) {
+        return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_REPRESENTATION_IDENTITY_INVALID');
+      }
       if (context.representationId.startsWith('embeddinggemma2') &&
         (typeof projectionRevision !== 'string' || !/^sha256:[a-f0-9]{64}$/.test(projectionRevision))) {
         return empty('REPRESENTATION_MISMATCH', 'EG2_MRL_PROJECTION_BINDING_MISSING');
@@ -131,6 +147,13 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const signal = input.signal ? AbortSignal.any([input.signal, timeoutSignal]) : timeoutSignal;
       try {
+        const ordinalScope = ordinalFence
+          ? await readGoOrdinalScopeV1(ordinalFence, context.workspaceId, context.workspaceRevision) : null;
+        const scopedRefs = ordinalScope
+          ? [...allowedSourceRefs].filter(ref => ordinalScope.revisionByRef[ref] === (sourceRevisionByRef?.[ref] ?? context.sourceRevision))
+          : [...allowedSourceRefs];
+        if (!scopedRefs.length) return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_SCOPE_EMPTY');
+        const scopedSet = new Set(scopedRefs);
         const response = await fetchImpl(`${baseUrl}/search/codebase`, {
           method: 'POST',
           headers: {
@@ -147,18 +170,19 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             embedding_model_revision: context.embeddingModelRevision,
             task_id: context.taskId,
             request_id: context.requestId,
-            source_refs: [...allowedSourceRefs],
-            ...(sourceRevisionByRef ? { source_revision_by_ref: sourceRevisionByRef } : {}),
+            source_refs: scopedRefs,
+            ...(sourceRevisionByRef ? { source_revision_by_ref: Object.fromEntries(scopedRefs.map(ref => [ref, sourceRevisionByRef[ref]])) } : {}),
+            ...(ordinalScope ? { packet_keys: [...new Set([...ordinalScope.byId.values()]
+              .filter(row => row.sourceRef && scopedSet.has(row.sourceRef)).map(row => row.packetKey))] } : {}),
             ...(projectionRevision ? { projection_revision: projectionRevision } : {}),
             atlas_context: {
               tool_call_id: context.requestId,
               run_id: context.runId,
               workspace_id: context.workspaceId,
               workspace_revision: context.workspaceRevision,
-              source_revision: context.sourceRevision ?? '',
-              // Search does not yet know a seed packet identity. Never invent one.
-              packet_key: '',
-              packet_revision: '',
+              source_revision: ordinalFence && sourceRevisionByRef ? '' : context.sourceRevision ?? '',
+              packet_key: context.receiptPacketKey ?? '',
+              packet_revision: context.receiptPacketRevision ?? '',
             },
           }),
         });
@@ -186,6 +210,30 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         }
 
         const chunks = Array.isArray(data.chunks) ? data.chunks : [];
+        const currentScope = ordinalFence
+          ? await readGoOrdinalScopeV1(ordinalFence, context.workspaceId, context.workspaceRevision) : null;
+        if (currentScope && ordinalFence) {
+          const r = data.receipt;
+          if (!r || r.validation_status !== 'PASS') return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_RECEIPT_REQUIRED');
+          try {
+            verifyGoCodebasePassReceiptV1({ schema: r.schema, receiptId: r.receipt_id, receiptChecksum: r.receipt_checksum,
+              toolCallId: r.tool_call_id, toolName: r.tool_name, runId: r.run_id, workspaceId: r.workspace_id,
+              workspaceRevision: r.workspace_revision, packetKey: r.packet_key, packetRevision: r.packet_revision,
+              sourceRevision: r.source_revision, succeeded: r.succeeded, evidenceCount: r.evidence_count,
+              validationStatus: r.validation_status, outputChecksum: r.output_checksum, errorCode: r.error_code,
+              writesPerformed: r.writes_performed, canonicalAuthority: r.canonical_authority },
+            chunks.map((c: Record<string, any>) => ({ candidateId: c.candidate_id, candidateOrdinal: c.candidate_ordinal,
+              packetKey: c.packet_key, sourceRef: c.source_ref, sourceRevision: c.source_revision,
+              workspaceRevision: c.workspace_revision, contentHash: c.content_hash, representationId: c.representation_id,
+              representationRevision: c.representation_revision, score: c.score, canonicalLineageStatus: c.canonical_lineage_status })),
+            { runId: context.runId!, workspaceId: context.workspaceId!, workspaceRevision: context.workspaceRevision!,
+              packetKey: context.receiptPacketKey!, packetRevision: context.receiptPacketRevision!,
+              sourceRevision: sourceRevisionByRef ? '' : context.sourceRevision ?? '' });
+            if (r.tool_call_id !== context.requestId) throw new Error('TOOL_CALL_MISMATCH');
+          } catch {
+            return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_RECEIPT_INVALID');
+          }
+        }
         const hits: GoRetrievalHit[] = [];
         for (const raw of chunks) {
           if (!raw || typeof raw !== 'object') {
@@ -198,8 +246,10 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           const workspaceRevision = typeof row.workspace_revision === 'string' ? row.workspace_revision : '';
           const sourceRevision = typeof row.source_revision === 'string' ? row.source_revision : '';
           const representationId = typeof row.representation_id === 'string' ? row.representation_id : '';
-          const representationRevision = row.representation_revision === String(context.representationRevision)
-            ? context.representationRevision : row.representation_revision;
+          const expectedIdentity = context.representationIdentityRevision ?? String(context.representationRevision);
+          const representationRevision = (row.representation_revision === expectedIdentity ||
+            (!context.representationIdentityRevision && row.representation_revision === context.representationRevision))
+            ? context.representationRevision : null;
           if (typeof row.score !== 'number' || !Number.isFinite(row.score)) {
             return empty('BACKEND_UNAVAILABLE', 'GO_RETRIEVAL_SCORE_INVALID', representationUsed);
           }
@@ -210,8 +260,20 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             (projectionRevision && row.projection_revision !== projectionRevision)) {
             return empty('REPRESENTATION_MISMATCH', 'GO_RETRIEVAL_CANDIDATE_IDENTITY_MISMATCH', representationUsed);
           }
-          if (!allowedSourceRefs.has(sourceRef)) {
+          if (!scopedSet.has(sourceRef)) {
             return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_CANDIDATE_OUTSIDE_SOURCE_GRANT', representationUsed);
+          }
+          if (currentScope && ordinalScope) {
+            const candidate = currentScope.byId.get(row.candidate_id);
+            if (!candidate || !ordinalScope.byId.has(row.candidate_id) || row.chunk_id !== row.candidate_id || row.canonical_lineage_status !== 'QUALIFIED' ||
+              candidate.candidateOrdinal !== row.candidate_ordinal || candidate.packetKey !== packetKey ||
+              candidate.sourceRef !== sourceRef || candidate.sourceRevision !== sourceRevision ||
+              candidate.workspaceRevision !== workspaceRevision || !candidate.semanticRevision ||
+              candidate.semanticRevision !== String(row.representation_revision) ||
+              !candidate.representationBindings.some(b => b.available && b.representationId === representationId &&
+                (!projectionRevision || b.projectionRevision === projectionRevision))) {
+              return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_CANDIDATE_REJECTED', representationUsed);
+            }
           }
           hits.push({
             packetKey,
@@ -224,7 +286,10 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             representationRevision,
             ...(projectionRevision ? { projectionRevision } : {}),
             lane: 'go-retrieval',
-            metadata: { candidateId: typeof row.chunk_id === 'string' ? row.chunk_id : undefined },
+            metadata: { candidateId: typeof row.chunk_id === 'string' ? row.chunk_id : undefined,
+              ...(currentScope ? { candidateOrdinal: row.candidate_ordinal, ordinalMapChecksum: ordinalFence!.state.ordinalMap.ordinalMapChecksum,
+                workspaceHeadRevision: ordinalFence!.state.head.workspaceHeadRevision, dagEpoch: ordinalFence!.state.dagEpoch,
+                graphWatermark: ordinalFence!.state.graphWatermark } : {}) },
           });
         }
         return {
@@ -237,6 +302,9 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
       } catch (error) {
         if (input.signal?.aborted) return empty('CANCELLED', 'REQUEST_CANCELLED');
         if (signal.aborted) return empty('TIMEOUT', 'GO_RETRIEVAL_DEADLINE_EXCEEDED');
+        if (ordinalFence && error instanceof Error && /^(ORDINAL_EPOCH_|ATLAS_GO_ORDINAL_)/.test(error.message)) {
+          return empty('AUTHORIZATION_BLOCKED', error.message);
+        }
         return empty('BACKEND_UNAVAILABLE', error instanceof Error ? error.name : 'GO_RETRIEVAL_BACKEND_ERROR');
       }
     },

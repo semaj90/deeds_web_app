@@ -57,8 +57,14 @@ export function selectAceCardsV2(input: {
   ordinalMapChecksum: string;
   maxCards: number;
   tokenBudget: number;
+  /** Optional source-qualified dependency IDs required by each card. */
+  requiredCardIds?: Readonly<Record<string, readonly string[]>>;
+  diversityWeight?: number;
 }): AceCardSelectionV2Result {
-  if (input.maxCards < 1 || input.tokenBudget < 1) throw new Error('ACE_CARD_SELECTION_LIMIT_INVALID');
+  const diversity = input.diversityWeight ?? 0;
+  if (!Number.isSafeInteger(input.maxCards) || input.maxCards < 1 || !Number.isSafeInteger(input.tokenBudget) || input.tokenBudget < 1 ||
+      !Number.isFinite(diversity) || diversity < 0 || diversity > 1) throw new Error('ACE_CARD_SELECTION_LIMIT_INVALID');
+  if (new Set(input.cards.map(c => c.cardId)).size !== input.cards.length) throw new Error('ACE_CARD_ID_DUPLICATE');
   const queryTerms = [...terms(input.query)].sort();
   const querySet = new Set(queryTerms);
   const rejected: AceCardSelectionV2Result['rejected'] = [];
@@ -82,8 +88,26 @@ export function selectAceCardsV2(input: {
   const selected: AceCardV2[] = [];
   let estimatedTokens = 0;
   const kinds = new Set<string>();
-  for (const entry of eligible) {
+  const pending = [...eligible];
+  while (pending.length) {
+    // Re-evaluate novelty against selected evidence while retaining deterministic tie ordering.
+    if (diversity > 0) {
+      const utility = (entry: typeof pending[number]) => {
+        const refs = new Set(selected.flatMap(c => c.evidenceRefs));
+        const novelty = entry.card.evidenceRefs.filter(ref => !refs.has(ref)).length / entry.card.evidenceRefs.length;
+        return (1 - diversity) * entry.score + diversity * novelty;
+      };
+      pending.sort((a, b) => utility(b) - utility(a) || b.score - a.score ||
+        (a.card.candidateOrdinal ?? Number.MAX_SAFE_INTEGER) - (b.card.candidateOrdinal ?? Number.MAX_SAFE_INTEGER) || a.card.cardId.localeCompare(b.card.cardId));
+    }
     if (selected.length >= input.maxCards) break;
+    const ready = pending.findIndex(p => (input.requiredCardIds?.[p.card.cardId] ?? [])
+      .every(id => selected.some(c => c.cardId === id)));
+    if (ready < 0) {
+      for (const p of pending) rejected.push({ cardId: p.card.cardId, reason: 'DEPENDENCY_NOT_SELECTED' });
+      break;
+    }
+    const entry = pending.splice(ready, 1)[0];
     if (estimatedTokens + entry.card.tokenEstimate > input.tokenBudget) { rejected.push({ cardId: entry.card.cardId, reason: 'TOKEN_BUDGET_EXCEEDED' }); continue; }
     if (entry.score === 0 && selected.length > 0 && kinds.has(entry.card.cardKind)) { rejected.push({ cardId: entry.card.cardId, reason: 'NO_QUERY_COVERAGE' }); continue; }
     selected.push(entry.card);

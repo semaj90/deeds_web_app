@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildAgentActionEvent,
+  buildActionExecutionKey,
   temporalActionChecksum,
   type ActionExecutionDescriptorV1,
 } from './temporal-action-ledger.js';
@@ -102,6 +103,24 @@ function candidate(input: {
 }
 
 describe('temporal alternative action runtime', () => {
+  it('binds procedural ranking to the exact descriptor and rejects substituted keys', () => {
+    const d = descriptor('RG_SEARCH', 5);
+    const key = buildActionExecutionKey(d);
+    const input = {
+      workflow_id: 'wf:1', workflow_revision: 1, failed_execution_key: H('failed'),
+      candidates: [candidate({ id: 'candidate:rg', opcode: 'RG_SEARCH', executionKey: key,
+        structural: 0.9, informationGain: 0.9, cost: 0.1, latency: 0.1 })],
+      events: [event({ opcode: 'RG_SEARCH', outcome: 'SUCCESS_EXACT', sequence: 1 })],
+      procedural_descriptors: { 'candidate:rg': d },
+      created_at: '2026-08-21T19:35:00.000Z', producer_revision: 'alternative:v1',
+    };
+    expect(recommendAlternativeActionFromHistory(input).selected_execution_key).toBe(key);
+    expect(() => recommendAlternativeActionFromHistory({
+      ...input, procedural_descriptors: { 'candidate:rg': descriptor('SYNTHESIZE', 5) },
+    })).toThrow('ACTION_ALTERNATIVE_DESCRIPTOR_KEY_MISMATCH');
+    expect(() => recommendAlternativeActionFromHistory({ ...input, procedural_descriptors: {} }))
+      .toThrow('ACTION_ALTERNATIVE_DESCRIPTOR_MISSING');
+  });
   it('hard-excludes the exact failed execution key even when its features would otherwise win', () => {
     const failedKey = H('failed-exact-key');
     const selection = recommendAlternativeActionFromHistory({

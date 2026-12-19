@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { createChunkRetrievalProfileV2 } from './chunk-retrieval-profile-v2.js';
+import { createHash } from 'node:crypto';
+import { buildWorkspaceRevisionRecordV1, buildWorkspaceSourceBindingsV1 } from '../identity/workspace-source-binding-v1.js';
+import { buildRevisionAuthorityEnvelopeV1 } from '../identity/revision-authority-envelope-v1.js';
+import { buildQualifiedSearchRuntimeFeatureBundleV1, createQualifiedSearchRuntimeScoreSourceV1 } from './search-runtime-qualified-feature-bundle-v1.js';
 import {
   compileSearchRuntimeLiveFeatureJoinV1,
   type SearchRuntimeLiveFeatureSupplementV1,
@@ -73,6 +77,7 @@ function packet(overrides: Record<string, unknown> = {}) {
 
 const supplement: SearchRuntimeLiveFeatureSupplementV1 = {
   packetKey: 'packet:one',
+  chunkRowId: '11111111-1111-4111-8111-111111111111', sourceRevision: SHA_B, workspaceRevision: SHA_A, requestId: 'request:one',
   retrievalFrequency: 0.3,
   executionUtility: 0.2,
   processFit: 0.1,
@@ -104,6 +109,47 @@ function baseInput() {
 }
 
 describe('SearchRuntime live feature join v1', () => {
+  it('seals the same ordinal map for a qualified scoring bundle and blocks incomplete joins', async () => {
+    const contentDigest = createHash('sha256').update('source').digest('hex');
+    const entry = { sourceRef: 'src/one.ts', sourceRevision: `sha256:${contentDigest}`, contentDigest,
+      byteLength: 6, gitBlobOid: 'c'.repeat(40) };
+    const { record, entries } = buildWorkspaceRevisionRecordV1({ repositoryId: 'repo:root', gitObjectFormat: 'sha1',
+      baseCommitOid: 'a'.repeat(40), baseTreeOid: 'b'.repeat(40), dirty: false, entries: [entry],
+      generatedAt: '2026-09-02T00:00:00.000Z', producerRevision: 'fixture' });
+    const bindings = buildWorkspaceSourceBindingsV1({ record, entries, trackedAtBaseCommit: new Map(),
+      dirtyRelativeToBaseCommit: new Map(), producerRevision: 'fixture' });
+    const revisionAuthority = buildRevisionAuthorityEnvelopeV1({ record, bindings });
+    const { checksum: _checksum, ...draft } = profile();
+    const p = createChunkRetrievalProfileV2({ ...draft, workspaceRevision: record.workspaceRevision, sourceRevision: entry.sourceRevision });
+    const input = { ...baseInput(), workspaceRevision: record.workspaceRevision,
+      response: { packets: [packet({ workspace_revision: record.workspaceRevision, source_revision: entry.sourceRevision })], provenance: { readOnly: true } },
+      profiles: [p], supplements: [{ ...supplement, workspaceRevision: record.workspaceRevision, sourceRevision: entry.sourceRevision }] };
+    expect(compileSearchRuntimeLiveFeatureJoinV1(input)).toMatchObject({ status: 'ADMITTED', acceptedCount: 1, rejections: [] });
+    const bundle = buildQualifiedSearchRuntimeFeatureBundleV1({ join: input, revisionAuthority });
+    expect(bundle?.ordinalMap.ordinalMapChecksum).toBe(bundle?.snapshot.ordinalMapChecksum);
+    expect(bundle?.candidateCount).toBe(1);
+    const { requestId, workspaceRevision, response: _response, ...evidence } = input;
+    const source = createQualifiedSearchRuntimeScoreSourceV1({ manifest: null,
+      readEvidence: async () => ({ join: evidence, revisionAuthority }) });
+    const scope = { requestId, workspaceRevision, actorId: 'actor', workspaceId: 'workspace',
+      readOnly: true, candidates: [...input.response.packets] };
+    expect((await source.resolve(scope))?.ordinalMapChecksum).toBe(bundle?.ordinalMapChecksum);
+    expect(await source.resolve({ ...scope, readOnly: false })).toBeNull();
+    await expect(source.resolve({ ...scope, workspaceRevision: 'stale' })).rejects.toThrow('SCORE_SOURCE_AUTHORITY_SCOPE_MISMATCH');
+    expect(buildQualifiedSearchRuntimeFeatureBundleV1({ join: { ...input, supplements: [] }, revisionAuthority })).toBeNull();
+  });
+  it('resolves only the actual runtime candidates through the server evidence owner', async () => {
+    const input = baseInput();
+    const source = createQualifiedSearchRuntimeScoreSourceV1({ manifest: null,
+      readEvidence: async () => null });
+    expect(await source.resolve({ requestId: input.requestId, actorId: 'actor', workspaceId: 'workspace',
+      workspaceRevision: input.workspaceRevision, readOnly: true, candidates: [...input.response.packets] })).toBeNull();
+  });
+  it.each(['chunkRowId', 'sourceRevision', 'workspaceRevision', 'requestId'] as const)('rejects a stale supplement %s', (field) => {
+    const result = compileSearchRuntimeLiveFeatureJoinV1({ ...baseInput(), supplements: [{ ...supplement, [field]: 'other' }] });
+    expect(result.status).toBe('BLOCKED');
+    expect(result.rejections).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'SUPPLEMENT_IDENTITY_MISMATCH' })]));
+  });
   it('materializes the existing candidate snapshot and columnar matrix only from revision-qualified owners', () => {
     const result = compileSearchRuntimeLiveFeatureJoinV1(baseInput());
 
@@ -124,7 +170,8 @@ describe('SearchRuntime live feature join v1', () => {
     expect(row?.semanticRelevance).toBeCloseTo(0.9, 5);
     expect(row?.lexicalRelevance).toBeCloseTo(0.8, 5);
     expect(row?.astAffinity).toBeCloseTo(0.7, 5);
-    expect(row?.graphAuthority).toBeCloseTo(0.6, 5);
+    expect(row?.graphAuthority).toBeNull(); // No admitted graph receipt was supplied.
+    expect(row?.laneMask).not.toContain('graph');
     expect(row?.domainAffinity).toBeCloseTo(0.5, 5);
     expect(row?.executionUtility).toBeCloseTo(0.2, 5);
     expect(row?.memoryUtility).toBeCloseTo(0.3, 5);

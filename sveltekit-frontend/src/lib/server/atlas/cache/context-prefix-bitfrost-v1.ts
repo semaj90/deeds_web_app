@@ -1,4 +1,4 @@
-import type Redis from 'ioredis';
+import type { Redis } from 'ioredis';
 import { z } from 'zod';
 import {
   aceBitfrostCacheIdentityChecksumV1,
@@ -6,6 +6,7 @@ import {
   type AceBitfrostCacheIdentityV1,
 } from './ace-bitfrost-cache-identity-v1.js';
 import {
+  buildPromptPlanV1,
   PromptPlanV1Schema,
   type PromptPlanV1,
 } from '../prefill/prompt-plan-v1.js';
@@ -19,6 +20,7 @@ import {
   aceContextManifestAdmissionV1Schema,
   type AceContextManifestAdmissionV1,
 } from '../context/ace-context-manifest-admission-v1.js';
+import { buildContextManifestV2 } from '../graph/context-manifest-v2.js';
 import type { ManifestBoundPromptPlanV1 } from '../context/context-manifest-prompt-plan-v1.js';
 
 /**
@@ -157,6 +159,9 @@ export function buildContextPrefixBitfrostAdmissionV1(input: {
   compiled: ManifestBoundPromptPlanV1;
   /** Supplied by the live caller; never inferred from snapshot/request identity. */
   workspaceRevision: string;
+  /** Server-resolved authorization scope revision and canonical filter digest. */
+  authorityScopeRevision: string;
+  filterDigest: string;
 }): ContextPrefixBitfrostAdmissionV1 {
   let admission: AceContextManifestAdmissionV1;
   let promptPlan: PromptPlanV1;
@@ -170,9 +175,36 @@ export function buildContextPrefixBitfrostAdmissionV1(input: {
   }
 
   const manifest = admission.manifest;
+  // Schema validation alone only checks the shape of the supplied digests.
+  try {
+    const rebuiltManifest = buildContextManifestV2(manifest.v1, manifest.identityInput);
+    if (rebuiltManifest.identityChecksum !== manifest.identityChecksum) return blocked('MANIFEST_IDENTITY_CHECKSUM_MISMATCH');
+    const { schema: _schema, checksumSha256, totalTokens, ...planInput } = promptPlan;
+    const rebuiltPlan = buildPromptPlanV1(planInput);
+    if (promptPlan.segments.some((segment, index) => segment.ordinal !== index)) return blocked('PROMPT_PLAN_SEGMENT_ORDER_MISMATCH');
+    if (rebuiltPlan.checksumSha256 !== checksumSha256 || rebuiltPlan.totalTokens !== totalTokens) {
+      return blocked('PROMPT_PLAN_CHECKSUM_MISMATCH');
+    }
+    if (promptPlan.requestId !== manifest.v1.requestId) return blocked('PROMPT_PLAN_REQUEST_MISMATCH');
+    const orderedEvidenceRefs = promptPlan.segments.filter((segment) => segment.kind === 'EVIDENCE').flatMap((segment) => segment.evidenceRefs);
+    const evidenceChecksum = canonicalSha256V1({
+      schema: 'atlas.prompt-plan-ordered-evidence.v1',
+      contextManifestChecksum: manifest.identityChecksum,
+      evidenceRefs: orderedEvidenceRefs,
+    });
+    if (evidenceChecksum !== input.compiled.orderedEvidenceChecksum) return blocked('ORDERED_EVIDENCE_CHECKSUM_MISMATCH');
+    const refs = new Set(orderedEvidenceRefs);
+    if (refs.size !== orderedEvidenceRefs.length || refs.size !== manifest.v1.evidenceRefs.length || manifest.v1.evidenceRefs.some((ref) => !refs.has(ref))) {
+      return blocked('PROMPT_PLAN_EVIDENCE_SET_MISMATCH');
+    }
+  } catch {
+    return blocked('PREFIX_CACHE_IDENTITY_RECOMPUTE_FAILED');
+  }
   const revisions = manifest.identityInput.evidenceRevisions;
   const workspaceRevision = input.workspaceRevision.trim();
   if (!workspaceRevision) return blocked('WORKSPACE_REVISION_REQUIRED');
+  if (!input.authorityScopeRevision?.trim()) return blocked('AUTHORITY_SCOPE_REQUIRED');
+  if (!/^[a-f0-9]{64}$/.test(input.filterDigest ?? '')) return blocked('FILTER_DIGEST_REQUIRED');
   if (promptPlan.contextManifestChecksum !== manifest.identityChecksum) return blocked('CONTEXT_MANIFEST_CHECKSUM_MISMATCH');
   if (promptPlan.promptTemplateRevision !== contextPrefixIdentity.templateRevision) return blocked('PROMPT_TEMPLATE_PREFIX_MISMATCH');
   if (!revisions.sourceRevision) return blocked('SOURCE_REVISION_SET_REQUIRED');
@@ -187,7 +219,12 @@ export function buildContextPrefixBitfrostAdmissionV1(input: {
   const identity: AceBitfrostCacheIdentityV1 = {
     cacheKind: 'ACE_CONTEXT',
     artifactKind: CONTEXT_PREFIX_BITFROST_ARTIFACT_KIND_V1,
-    requestHash: manifest.identityChecksum,
+    requestHash: canonicalSha256V1({
+      schema: 'atlas.context-prefix-scoped-request.v1',
+      manifestChecksum: manifest.identityChecksum,
+      authorityScopeRevision: input.authorityScopeRevision,
+      filterDigest: input.filterDigest,
+    }),
     modelRevision: contextPrefixIdentity.modelRevision,
     workspaceRevision,
     sourceRevision: revisions.sourceRevision,
@@ -247,6 +284,8 @@ export async function readContextPrefixDescriptorFromBitfrostV1(
     admission: AceContextManifestAdmissionV1;
     compiled: ManifestBoundPromptPlanV1;
     workspaceRevision: string;
+    authorityScopeRevision: string;
+    filterDigest: string;
   },
 ): Promise<ContextPrefixBitfrostReadV1> {
   const cacheAdmission = buildContextPrefixBitfrostAdmissionV1(input);
@@ -305,6 +344,8 @@ export async function writeContextPrefixDescriptorToBitfrostV1(
     admission: AceContextManifestAdmissionV1;
     compiled: ManifestBoundPromptPlanV1;
     workspaceRevision: string;
+    authorityScopeRevision: string;
+    filterDigest: string;
     ttlSeconds?: number;
   },
 ): Promise<ContextPrefixBitfrostWriteV1> {

@@ -1,0 +1,30 @@
+{
+  "branch": "session/2026-12-16-eg2-convergence",
+  "git_head": "a750943f83b",
+  "commit_when_asked": true,
+  "active_task": "unknown-symbol-resolution-parity",
+  "tasks": [
+    {
+      "id": "unknown-symbol-resolution-ownership",
+      "status": "done",
+      "detail": "Phase D-H ownership matrix written to docs/reports/unknown-symbol-resolution-ownership-matrix-v1.json. 9 owners across Phases D-H. Closest canonical owners: import-resolution-contract-v1 (UNRESOLVED/AMBIGUOUS), compiler-semantic-resolver-v1 (CompilerSemanticResolutionV1, OBSERVATIONS only), feature-label-evidence-row-v1 (16-feature null-mask evidence ABI). Report-only; no new owners."
+    },
+    {
+      "id": "unknown-resolution-parity-fixes",
+      "status": "done",
+      "detail": "Fixed .js->.ts import bugs in unknown-resolution-v1.ts (2), unknown-resolution-v1.spec.ts (3), export-unknown-resolution-parity-v1.mts (1). Parity script runs: 21 fixtures, 3 accept/18 reject. schemaId atlas.unknown-resolution.v1, schemaChecksum sha256:5ebc28efaa877d34357b0cdeb7afe979ae0269d410d76cea94235bde7a85a8e2, producerRevision sha256:42458807542fabc88e12a6118dc3a1fc5c3bb4407f7fc0745e7f307a8c3d267f. Contract spec 11/11 via vitest."
+    },
+    {
+      "id": "unknown-resolution-pydantic-parity",
+      "status": "done",
+      "detail": "RESOLVED pydirect.py import failure (sys.path ordering bug). Python model UnknownResolutionV1 mirrors Zod contract, registered in registry.py. Direct verdict runner pydirect.py confirms ZOD_PYDANTIC_PARITY_PROVEN across all 21 fixtures (3 accept/18 reject). Working interpreter: C:\\Users\\james\\atlas-asr-venv\\Scripts\\python.exe (Python 3.13.5, pydantic 2.11.7). Fixtures at .tmp/atlas/contract-parity-v1/20261218T215708Z/fixtures.json."
+    },
+    {
+      "id": "unknown-resolution-finalize-or-bridge",
+      "status": "pending",
+      "detail": "AWAITING USER DIRECTION on two options: (a) finalize Python parity (write parity report, update convergence ledger with fixture-only status); (b) draft minimal bridge from qualified ranked candidates into ContextManifestV2/PromptPlan owners (verify ontology-linked-tuple-v1.ts / ontology-linked-tuple-feature-row-bridge.ts first). No implementation yet."
+    }
+  ],
+  "constraints": "CPU-only, no GPU, no training, no service restarts, no canonical datastore writes, no Qdrant mutations, no graph promotion, no production labels, no task completion. Do NOT execute 29-row rebind or Turbo8 admission. Do NOT start DSPy/ColBERT. Do NOT create duplicate helpers/schemas/classifiers. Do NOT modify domain-classification-v1.ts without demonstrated regression.",
+  "do_not": ["execute 29-row rebind", "Turbo8 admission", "DSPy/ColBERT", "create duplicate helpers", "modify domain-classification-v1.ts without demonstrated regression"]
+}

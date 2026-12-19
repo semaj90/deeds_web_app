@@ -40,6 +40,41 @@ def fixture() -> dict:
 
 
 class GroundedNlpFactDataclassV1Tests(unittest.TestCase):
+    def test_byte_grounding_checks_independent_bindings(self) -> None:
+        payload = fixture()
+        fact = GroundedNlpFactV1.from_mapping(payload)
+        bindings = {
+            "source_ref": payload["sourceRef"],
+            "source_revision": payload["sourceRevision"],
+            "workspace_revision": payload["workspaceRevision"],
+            "task_revision": payload["taskRevision"],
+            "evidence_card_checksum": payload["evidenceCardChecksum"],
+        }
+        fact.verify_source_bytes(b"const x = 1;", **bindings)
+        with self.assertRaisesRegex(ValueError, "SOURCE_BYTES_MISMATCH"):
+            fact.verify_source_bytes(b"const x = 2;", **bindings)
+        with self.assertRaisesRegex(ValueError, "WORKSPACE_REVISION_MISMATCH"):
+            fact.verify_source_bytes(b"const x = 1;", **{**bindings, "workspace_revision": "stale"})
+        bad = GroundedNlpFactV1.from_mapping({
+            **payload, "evidenceSpan": {**payload["evidenceSpan"], "textSha256": "0" * 64},
+        })
+        with self.assertRaisesRegex(ValueError, "SPAN_DIGEST_MISMATCH"):
+            bad.verify_source_bytes(b"const x = 1;", **bindings)
+        wrong_text = GroundedNlpFactV1.from_mapping({**payload, "surfaceText": "x = 2"})
+        with self.assertRaisesRegex(ValueError, "SPAN_TEXT_MISMATCH"):
+            wrong_text.verify_source_bytes(b"const x = 1;", **bindings)
+
+    def test_utf8_offsets_are_bytes(self) -> None:
+        source = "é x = 1;".encode("utf-8")
+        payload = fixture()
+        payload["sourceRevision"] = digest(source)
+        payload["evidenceSpan"].update(byteStart=3, byteEnd=8)
+        fact = GroundedNlpFactV1.from_mapping(payload)
+        fact.verify_source_bytes(
+            source, source_ref=payload["sourceRef"], source_revision=payload["sourceRevision"],
+            workspace_revision=payload["workspaceRevision"], task_revision=payload["taskRevision"],
+            evidence_card_checksum=payload["evidenceCardChecksum"],
+        )
     def test_strict_json_round_trip_preserves_separate_revisions(self) -> None:
         payload = fixture()
         fact = GroundedNlpFactV1.from_json(json.dumps(payload))

@@ -4,10 +4,14 @@ import { load } from '@grpc/proto-loader';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { createAtlasRuntimeContext, RuntimeToolReceiptV1Schema } from './atlas-runtime-context.js';
+import { materializeCandidateOrdinalMap } from './features/canonical-candidate-v1.js';
+import { createWorkspaceHeadV1 } from './workspace/workspace-event-sourcing-v1.js';
+import { startOrdinalEpochReplayV1 } from './workspace/ordinal-epoch-replay-v1.js';
 import {
   buildContextFromGo,
   closeRetrievalGrpcClient,
   retrieveFromGo,
+  goCodebaseCandidateSnapshotChecksumV1,
   validatePacketFromGo,
 } from './go-retrieval-grpc-client.js';
 
@@ -41,6 +45,7 @@ const qualifiedRuntime = createAtlasRuntimeContext({
 
 let grpcServer: grpc.Server;
 let lastMetadata: grpc.Metadata | null = null;
+let lastRequest: Record<string, any> | null = null;
 
 function buildGoProtoReceipt(ctx: Record<string, string>, succeeded: boolean, evidenceCount: number, validationStatus: string, errorCode = '', outputChecksum = 'sha256:aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999') {
   const receiptId = `receipt:${ctx.runId}:${ctx.toolCallId}`;
@@ -105,6 +110,7 @@ beforeAll(async () => {
       callback: grpc.sendUnaryData<unknown>,
     ) => {
       lastMetadata = call.metadata;
+      lastRequest = call.request;
       const auth = call.metadata.get('authorization')[0];
       if (call.request.query === 'REQUIRE_AUTH' && auth !== 'Bearer secret-operator-token') {
         callback({ code: grpc.status.UNAUTHENTICATED, message: 'INVALID_OPERATOR_TOKEN' });
@@ -128,6 +134,15 @@ beforeAll(async () => {
         return;
       }
       const ctx = call.request.atlasContext ?? {};
+      if (call.request.query === 'ORDINAL_FIXTURE') {
+        const chunk = { candidateId: 'chunk:fixture', candidateOrdinal: 0, packetKey: 'packet:fixture',
+          sourceRef: 'src/fixture.ts', sourceRevision: ctx.sourceRevision, workspaceRevision: ctx.workspaceRevision,
+          contentHash: 'fixture:hash', representationId: 'semantic_768', representationRevision: 'rep:fixture',
+          score: 0.75, canonicalLineageStatus: 'QUALIFIED' };
+        callback(null, { chunks: [chunk], representationUsed: 'semantic_768',
+          receipt: buildGoProtoReceipt(ctx, true, 1, 'PASS', '', goCodebaseCandidateSnapshotChecksumV1([chunk])) });
+        return;
+      }
       const chunk = {
         chunkId: 'cand-101',
         filePath: 'src/lib/server/atlas/go-retrieval-grpc-client.ts',
@@ -142,12 +157,15 @@ beforeAll(async () => {
         representationRevision: 'sha256:rep768',
         candidateId: 'cand-101',
         candidateOrdinal: 101,
+        canonicalLineageStatus: 'QUALIFIED',
       };
       callback(null, {
         chunks: [chunk],
         totalMs: 4,
         representationUsed: 'semantic_768',
-        receipt: buildGoProtoReceipt(ctx, true, 1, 'PASS'),
+        receipt: buildGoProtoReceipt(ctx, true, 1, 'PASS', '', goCodebaseCandidateSnapshotChecksumV1([{
+          ...chunk, workspaceRevision: chunk.workspaceRevision ?? '', sourceRevision: chunk.sourceRevision ?? '',
+        }])),
       });
     },
   });
@@ -205,6 +223,85 @@ describe('Go retrieval P1 gRPC vertical slice (revision admission, auth, deadlin
         disableHttpFallback: true,
       }),
     ).rejects.toThrow(/INVALID_OPERATOR_TOKEN/);
+  });
+
+  it('rejects a substituted candidate snapshot and a modified receipt', async () => {
+    const chunk = {
+      candidateId: 'c', packetKey: qualifiedRuntime.packetKey, sourceRef: 'src/é.ts',
+      sourceRevision: qualifiedRuntime.sourceRevision ?? '', workspaceRevision: qualifiedRuntime.workspaceRevision,
+      contentHash: 'hash', representationId: 'semantic_768', representationRevision: 'revision',
+      candidateOrdinal: 0, score: 0.75, canonicalLineageStatus: 'QUALIFIED',
+    };
+    const receipt = buildGoProtoReceipt({
+      toolCallId: 'call', runId: qualifiedRuntime.runId, workspaceId: qualifiedRuntime.workspaceId,
+      workspaceRevision: qualifiedRuntime.workspaceRevision, packetKey: qualifiedRuntime.packetKey,
+      packetRevision: qualifiedRuntime.packetRevision, sourceRevision: qualifiedRuntime.sourceRevision ?? '',
+    }, true, 1, 'PASS', '', goCodebaseCandidateSnapshotChecksumV1([chunk]));
+    const { verifyGoCodebasePassReceiptV1 } = await import('./go-retrieval-grpc-client.js');
+    expect(() => verifyGoCodebasePassReceiptV1(receipt, [chunk], qualifiedRuntime)).not.toThrow();
+    expect(() => verifyGoCodebasePassReceiptV1(receipt, [{ ...chunk, score: 0.5 }], qualifiedRuntime))
+      .toThrow('ATLAS_GO_CANDIDATE_SNAPSHOT_MISMATCH');
+    expect(() => verifyGoCodebasePassReceiptV1({ ...receipt, receiptChecksum: 'sha256:bad' }, [chunk], qualifiedRuntime))
+      .toThrow('ATLAS_GO_CANDIDATE_SNAPSHOT_RECEIPT_MISMATCH');
+  });
+
+  it('refuses an ordinal-fenced request when the head changes during retrieval', async () => {
+    const sha = (c: string) => 'sha256:' + c.repeat(64);
+    const head = createWorkspaceHeadV1({ workspaceId: 'repo:fixture', baseSnapshotRevision: sha('a'), deltaRootChecksum: sha('b') });
+    const map = materializeCandidateOrdinalMap({
+      workspaceRevision: head.workspaceHeadRevision, candidateSnapshotRevision: 'snapshot:fixture', producerRevision: 'fixture:v1',
+      candidates: [{ canonicalId: 'chunk:fixture', packetKey: 'packet:fixture', sourceRef: 'src/fixture.ts',
+        treeNodeId: null, symbolVersionId: null, workspaceRevision: head.workspaceHeadRevision,
+        sourceRevision: sha('c'), graphRevision: null, semanticRevision: null, degradedIdentity: false, evidenceRefs: [] }],
+    });
+    const context = { ordinalMapChecksum: map.ordinalMapChecksum, dagEpoch: 'dag:1', graphWatermark: 'graph:1' };
+    const state = startOrdinalEpochReplayV1({ ordinalMap: map, head, ...context, eligibleOrdinals: [0] });
+    const runtime = createAtlasRuntimeContext({ runId: 'run:fixture', threadId: 'thread:fixture', resourceId: 'resource:fixture',
+      workspaceId: head.workspaceId, workspaceRevision: head.workspaceHeadRevision, packetKey: 'packet:fixture',
+      packetRevision: 'revision:fixture', sourceRevision: sha('c') });
+    let reads = 0;
+    await expect(retrieveFromGo(runtime, 'fixture', {
+      ordinalFence: { state, readAuthorizedCandidateIds: async () => ['chunk:fixture'], readCurrent: async () => ({
+        ...context, workspaceId: head.workspaceId,
+        workspaceHeadRevision: ++reads === 1 ? head.workspaceHeadRevision : sha('d'),
+      }) },
+    })).rejects.toThrow('ORDINAL_EPOCH_STALE');
+    expect(reads).toBe(2);
+  });
+
+  it('narrows a fenced request to eligible sources and verifies the returned representation', async () => {
+    const sha = (c: string) => 'sha256:' + c.repeat(64);
+    const head = createWorkspaceHeadV1({ workspaceId: 'repo:fixture', baseSnapshotRevision: sha('a'), deltaRootChecksum: sha('b') });
+    const map = materializeCandidateOrdinalMap({
+      workspaceRevision: head.workspaceHeadRevision, candidateSnapshotRevision: 'snapshot:fixture', producerRevision: 'fixture:v1',
+      candidates: [{ canonicalId: 'chunk:fixture', packetKey: 'packet:fixture', sourceRef: 'src/fixture.ts',
+        treeNodeId: null, symbolVersionId: null, workspaceRevision: head.workspaceHeadRevision,
+        sourceRevision: sha('c'), graphRevision: null, semanticRevision: 'rep:fixture',
+        degradedIdentity: false, evidenceRefs: [], representationBindings: [{
+          representationId: 'semantic_768', family: 'EMBEDDINGGEMMA_MRL', dimensions: 768,
+          modelRevision: 'model:fixture', projectionKind: 'NONE', sourceRepresentationId: null,
+          projectionRevision: null, normalized: true, available: true, availabilityReason: null,
+        }] }],
+    });
+    const context = { ordinalMapChecksum: map.ordinalMapChecksum, dagEpoch: 'dag:1', graphWatermark: 'graph:1' };
+    const state = startOrdinalEpochReplayV1({ ordinalMap: map, head, ...context, eligibleOrdinals: [0] });
+    const runtime = createAtlasRuntimeContext({ runId: 'run:fixture', threadId: 'thread:fixture', resourceId: 'resource:fixture',
+      workspaceId: head.workspaceId, workspaceRevision: head.workspaceHeadRevision, packetKey: 'packet:fixture',
+      packetRevision: 'revision:fixture', sourceRevision: sha('c') });
+    const result = await retrieveFromGo(runtime, 'ORDINAL_FIXTURE', { disableHttpFallback: true,
+      ordinalFence: { state, readAuthorizedCandidateIds: async () => ['chunk:fixture'], readCurrent: async () => ({ ...context, workspaceId: head.workspaceId,
+        workspaceHeadRevision: head.workspaceHeadRevision }) } });
+    expect(lastRequest).toMatchObject({ sourceRefs: ['src/fixture.ts'], packetKeys: ['packet:fixture'],
+      sourceRevisionByRef: { 'src/fixture.ts': sha('c') } });
+    expect(result.evidence).toEqual([expect.objectContaining({ candidateId: 'chunk:fixture', candidateOrdinal: 0 })]);
+    expect(result.ordinalReadFence).toMatchObject({ runId: 'run:fixture', ordinalMapChecksum: map.ordinalMapChecksum,
+      workspaceHeadRevision: head.workspaceHeadRevision, dagEpoch: context.dagEpoch, outboxSequence: '0' });
+    let authorizationReads = 0;
+    await expect(retrieveFromGo(runtime, 'ORDINAL_FIXTURE', { disableHttpFallback: true,
+      ordinalFence: { state, readAuthorizedCandidateIds: async () => ++authorizationReads === 1 ? ['chunk:fixture'] : [],
+        readCurrent: async () => ({ ...context, workspaceId: head.workspaceId,
+          workspaceHeadRevision: head.workspaceHeadRevision }) } })).rejects.toThrow('ATLAS_GO_ORDINAL_SCOPE_EMPTY_OR_TOO_LARGE');
+    expect(authorizationReads).toBe(2);
   });
 
   it('enforces gRPC deadline expiration (DEADLINE_EXCEEDED) on slow calls', async () => {

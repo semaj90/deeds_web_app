@@ -35,6 +35,9 @@ export function compareFunctionNativeAstReadbackV1({ symbol, sourceBytes, eviden
     || evidence.language !== symbol.language) {
     return rejected('NATIVE_SOURCE_BINDING_MISMATCH');
   }
+  if (evidence.workspace_revision !== symbol.workspaceRevision) {
+    return rejected('NATIVE_WORKSPACE_BINDING_MISMATCH');
+  }
   if (evidence.diagnostics.some((value) => typeof value !== 'string'
     || value.includes('CONSILIENCY_IDENTITY_PATH_UNPROVEN'))) {
     return rejected('NATIVE_IDENTITY_PATH_UNPROVEN');

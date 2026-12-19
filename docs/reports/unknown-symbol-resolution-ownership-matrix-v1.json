@@ -1,0 +1,86 @@
+{
+  "report": "unknown-symbol-resolution-ownership-matrix-v1",
+  "status": "discovery-complete",
+  "date": "2026-12-18",
+  "branch": "session/2026-12-16-eg2-convergence",
+  "headline": "Phase D-H (unknown-symbol resolution / classification / fan-out) is largely already owned by existing canonical owners. No new indexing system is needed. The task's named HMM-FSM/diffusion/spectral owners do not exist as modules; the closest canonical owners are import-resolution-contract-v1 (MODULE_RESOLVED/AMBIGUOUS/UNRESOLVED), compiler-semantic-resolver-v1 (CompilerSemanticResolutionV1), and feature-label-evidence-row-v1 (16-feature evidence ABI with null masks).",
+  "ownership_matrix": [
+    {
+      "phase": "D",
+      "role": "symbol extraction (structural)",
+      "owner": "scripts/atlas/lib/ast-grep-symbol-extraction.mjs",
+      "notes": "TS/JS symbol extraction; structural matches only, no promotion"
+    },
+    {
+      "phase": "D",
+      "role": "symbol classification / lexical scope",
+      "owner": "scripts/atlas/lib/ast-prefill-declaration-classification-v1.mjs",
+      "co_owner": "scripts/atlas/lib/ast-lexical-scope-v1.mjs"
+    },
+    {
+      "phase": "D",
+      "role": "symbol resolution states (import/symbol-version)",
+      "owner": "scripts/atlas/lib/import-resolution-contract-v1.mjs",
+      "states": ["MODULE_RESOLVED", "SYMBOL_VERSION_VERIFIED", "EXTERNAL_MODULE", "AMBIGUOUS", "UNRESOLVED"]
+    },
+    {
+      "phase": "D",
+      "role": "compiler-semantic resolution receipt",
+      "owner": "scripts/atlas/lib/compiler-semantic-resolver-v1.mjs",
+      "notes": "OBSERVATIONS ONLY; canonicalAuthority=false; does not derive stableSymbolId/symbolVersionId/GraphNodeKey/CandidateOrdinal"
+    },
+    {
+      "phase": "E",
+      "role": "symbol revision admission gate",
+      "owner": "sveltekit-frontend/src/lib/server/atlas/identity/symbol-revision-qualification-v1.ts",
+      "notes": "LogicalSymbolRegistryAdmissionV1 + SymbolVersionRevisionQualificationV1; SHA256 shape + provenance; fail-closed"
+    },
+    {
+      "phase": "E",
+      "role": "evidence ABI with null masks",
+      "owner": "scripts/atlas/lib/feature-label-evidence-row-v1.mjs",
+      "notes": "16-feature evidence row with null masks; distinct from 13D scorer and 16D XGBoost sidecar"
+    },
+    {
+      "phase": "F",
+      "role": "domain resolution (ABSTAIN-not-guess)",
+      "owner": "scripts/atlas/lib/domain-taxonomy-contract-v1.mjs",
+      "notes": "normalized-exact resolver; ABSTAIN not guess"
+    },
+    {
+      "phase": "G",
+      "role": "fan-out ranking (CPU PageRank reference)",
+      "owner": "scripts/atlas/lib/stage5-pagerank-core-v1.mjs",
+      "notes": "CPU-only PageRank reference; not GPU"
+    },
+    {
+      "phase": "H",
+      "role": "symbol registry readback / freshness",
+      "owner": "scripts/atlas/audit-atlas-symbol-registry-freshness-v1.mjs",
+      "co_owner": "scripts/atlas/apply-current-tree-bound-symbol-registry-canary-v1.mjs"
+    }
+  ],
+  "task_named_owners_do_not_exist": {
+    "note": "The task references HMM-FSM resolution states (KNOWN_SYMBOL/AMBIGUOUS_DOMAIN/MISSING_IMPLEMENTATION/STALE_SOURCE/INSUFFICIENT_EVIDENCE/BLOCKED/RESOLVED), seven-mode evidence mask, and Naive Bayes / sparse-diffusion / spectral-clustering CPU owners. No modules define these exact state sets or classifiers. Closest canonical owners are import-resolution-contract-v1 (UNRESOLVED/AMBIGUOUS), compiler-semantic-resolver-v1 (CompilerSemanticResolutionV1), and feature-label-evidence-row-v1 (null-mask evidence).",
+    "recommendation": "Reuse existing owners; do not invent new HMM-FSM/diffusion/spectral modules. If a distinct FSM is required, define it as a new OBSERVATIONS-ONLY owner with canonicalAuthority=false, gated by symbol-revision-qualification-v1, and never auto-admit ontology entities."
+  },
+  "missing_component_assessment": {
+    "conclusion": "No canonical datastore writes, migrations, Qdrant mutations, GPU execution, or service restarts. Existing owners are CPU-only and read-only. The 'missing component' is not an indexing system; it is the bounded bridge from qualified ranked candidates into the existing ContextManifestV2/PromptPlan owners.",
+    "bridge_owner_candidates": ["sveltekit-frontend/src/lib/server/atlas/contracts/unknown-resolution-v1.js (referenced by export-unknown-resolution-parity-v1.mts; verify existence before wiring)"]
+  },
+  "existing_tests_passing": {
+    "import-resolution-contract-v1.test.mjs": 9,
+    "feature-label-evidence-row-v1.test.mjs": 8,
+    "frozen-symbol-registry-diagnostic-v1.test.mjs": 4,
+    "import-specifier-resolution-v1.test.mjs": 6,
+    "total": 27
+  },
+  "not_to_do": [
+    "Do NOT execute the unresolved 29-row rebind",
+    "Do NOT start Turbo8 admission",
+    "Do NOT start DSPy optimizer compilation or ColBERT execution",
+    "Do NOT create duplicate helpers/schemas/classifiers",
+    "Do NOT modify domain-classification-v1.ts unless a demonstrated regression requires it"
+  ],
+  "next_move": "Report matrix + minimal changes; do not implement. Await user direction."
+}

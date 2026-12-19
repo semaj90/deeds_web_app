@@ -616,6 +616,7 @@ def _embed_manifest_texts_v1(
     if not isinstance(instance_id, str) or not instance_id.strip():
         raise ValueError("EG2_HEALTH_INSTANCE_ID_MISSING")
     batches: list[np.ndarray] = []
+    input_hashes: list[str] = []
     profile: str | None = None
     providers: tuple[str, ...] | None = None
     for start in range(0, len(texts), batch_size):
@@ -642,6 +643,12 @@ def _embed_manifest_texts_v1(
             raise ValueError("EG2_ARTIFACT_FINGERPRINT_CHANGED")
         if result.instance_id != instance_id or result.truncated_count != 0:
             raise ValueError("EG2_WORKER_OR_TRUNCATION_MISMATCH")
+        if len(result.input_sha256) != len(batch) or any(
+            not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+            for digest in result.input_sha256
+        ):
+            raise ValueError("EG2_INPUT_DIGEST_READBACK_INVALID")
+        input_hashes.extend(result.input_sha256)
         matrix = np.asarray(result.vectors, dtype=np.float32)
         if matrix.shape != (len(batch), 768) or not np.isfinite(matrix).all():
             raise ValueError("EG2_RESULT_ARRAY_INVALID")
@@ -668,6 +675,7 @@ def _embed_manifest_texts_v1(
         "batches": len(batches),
         "normalized": True,
         "input_text_sha256": _sha(_stable(list(texts))),
+        "input_sha256": input_hashes,
         "artifact_manifest_sha256": artifact_digest,
         "tokenizer_sha256": tokenizer_digest,
         "worker_instance_id": instance_id,
@@ -692,7 +700,9 @@ def iter_eg2_document_proposals_v1(
     offset = 0
     while batch := list(islice(iterator, batch_size)):
         if any(not c.chunk_id or not c.source_id or not c.source_revision or
-               not c.document_checksum or not c.text or c.end_char <= c.start_char for c in batch):
+               not c.document_checksum or not c.text or c.end_char <= c.start_char
+               or not c.chunk_evidence_revision or c.start_byte < 0
+               or c.end_byte - c.start_byte != len(c.text.encode("utf-8")) for c in batch):
             raise ValueError("EG2_STREAM_CHUNK_LINEAGE_INVALID")
         if len({c.chunk_id for c in batch}) != len(batch):
             raise ValueError("EG2_STREAM_DUPLICATE_CHUNK")
@@ -703,12 +713,21 @@ def iter_eg2_document_proposals_v1(
             raise ValueError("EG2_STREAM_FINGERPRINT_MISMATCH")
         if vectors.shape != (len(batch), 768) or not np.isfinite(vectors).all():
             raise ValueError("EG2_STREAM_VECTOR_INVALID")
+        input_hashes = recipe.get("input_sha256")
+        if not isinstance(input_hashes, list) or len(input_hashes) != len(batch) or any(
+            not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None
+            for digest in input_hashes
+        ):
+            raise ValueError("EG2_STREAM_INPUT_DIGESTS_REQUIRED")
         proposals = [{
             "schema": "atlas.external-eg2-stream-proposal.v1",
             "stream_ordinal": offset + i, "chunk_id": c.chunk_id, "source_id": c.source_id,
             "source_revision": c.source_revision, "document_checksum": c.document_checksum,
+            "chunk_evidence_revision": c.chunk_evidence_revision,
             "start_char": c.start_char, "end_char": c.end_char,
+            "start_byte": c.start_byte, "end_byte": c.end_byte,
             "input_text_sha256": _sha(c.text),
+            "embedding_input_sha256": input_hashes[i],
             "vector_f32le_sha256": sha256(vectors[i].astype("<f4", copy=False).tobytes()).hexdigest(),
             "embedding_recipe": recipe, "canonical_authority": False,
             "projection_admitted": False, "datastore_writes": False,

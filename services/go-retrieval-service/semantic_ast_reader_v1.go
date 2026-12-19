@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +12,39 @@ import (
 
 	pb "github.com/deeds-web-app/services/go-retrieval-service/proto/retrieval"
 )
+
+type semanticAstSpanDescriptorV1 struct {
+	Status              string `json:"status"`
+	Method              string `json:"method"`
+	SourceRef           string `json:"sourceRef"`
+	SourceRevision      string `json:"sourceRevision"`
+	SourceByteLength    int64  `json:"sourceByteLength"`
+	StartByte           int64  `json:"startByte"`
+	EndByte             int64  `json:"endByte"`
+	SourceSpanDigest    string `json:"sourceSpanDigest"`
+	ChunkContentSHA256  string `json:"chunkContentSha256"`
+	ChunkRecipeRevision string `json:"chunkRecipeRevision"`
+}
+
+func verifySemanticAstSpanV1(d semanticAstSpanDescriptorV1, source, chunk []byte, ref, revision string) (string, bool) {
+	if d.Status != "BYTE_MATCH_NOT_ADMITTED" || d.SourceRef != ref || d.SourceRevision != revision ||
+		d.SourceByteLength != int64(len(source)) || d.StartByte < 0 || d.EndByte > int64(len(source)) || d.EndByte <= d.StartByte {
+		return "", false
+	}
+	recipe := "raw_v1"
+	switch d.Method {
+	case "EXACT_PRODUCER_BYTE_RANGE", "UNIQUE_EXACT_CONTENT_MATCH":
+	case "UNIQUE_CRLF_TO_LF_NORMALIZED_MATCH":
+		if d.ChunkRecipeRevision != "crlf_to_lf_v1" || strings.TrimPrefix(d.ChunkContentSHA256, "sha256:") != semanticAstDigestV1(chunk) {
+			return "", false
+		}
+		recipe = "crlf_to_lf_v1"
+	default:
+		return "", false
+	}
+	raw := source[d.StartByte:d.EndByte]
+	return recipe, semanticAstChunkBytesMatchV1(raw, chunk, recipe) && strings.TrimPrefix(d.SourceSpanDigest, "sha256:") == semanticAstDigestV1(raw)
+}
 
 // readSemanticAstPacketsV1 never creates packet stamps or source bindings.
 // A configured workspace scope and an independently readable source root are required.
@@ -79,9 +111,11 @@ func (s *retrievalServer) readSemanticAstPacketsV1(ctx context.Context, req *pb.
 	  AND l.membership_status IN ('EXACT_SINGLE_MEMBER','EXACT_MULTI_MEMBER')
 	JOIN public.codebase_chunk_index c ON c.id=l.chunk_row_id AND c.chunk_id::text=l.canonical_chunk_id
 	  AND c.source_ref=p.source_ref AND c.source_revision=p.source_revision AND c.repo_id=ri.repository_id
+	  AND c.workspace_revision=p.workspace_revision_key
 	JOIN public.atlas_symbol_versions sv ON sv.packet_key=p.packet_key AND sv.source_ref=p.source_ref
 	  AND sv.source_revision=p.source_revision AND sv.workspace_revision=p.workspace_revision_key
 	  AND sv.upstream_chunk_id=l.canonical_chunk_id
+	JOIN public.atlas_symbol_registry sr ON sr.stable_symbol_id=sv.stable_symbol_id AND sr.status='active'
 	JOIN public.atlas_ast_nodes a ON a.tree_node_id=sv.upstream_node_id AND a.source_revision=p.source_revision
 	WHERE p.packet_key=$2 AND p.source_ref=$3 AND p.source_revision=$4 AND p.workspace_revision_key=$5
 	  AND p.workspace_id=$6 AND a.relative_path=lower(p.source_ref) AND a.repo_id=ri.repository_id
@@ -149,28 +183,17 @@ func (s *retrievalServer) readSemanticAstPacketsV1(ctx context.Context, req *pb.
 			strings.TrimPrefix(sourceHash, "sha256:") != bindingDigest || astSymbol != symbol {
 			continue
 		}
-		// Stored source spans must resolve uniquely to raw source bytes. Normalized
-		// spans need the existing normalization contract before they can be served.
+		// Recheck the existing source-span descriptor against the actual file.
 		chunk := []byte(content)
-		var descriptor struct {
-			Status           string `json:"status"`
-			Method           string `json:"method"`
-			SourceRef        string `json:"sourceRef"`
-			SourceRevision   string `json:"sourceRevision"`
-			SourceByteLength int64  `json:"sourceByteLength"`
-			StartByte        int64  `json:"startByte"`
-			EndByte          int64  `json:"endByte"`
-			SourceSpanDigest string `json:"sourceSpanDigest"`
-		}
-		if json.Unmarshal(span, &descriptor) != nil || descriptor.Status != "BYTE_MATCH_NOT_ADMITTED" ||
-			(descriptor.Method != "EXACT_PRODUCER_BYTE_RANGE" && descriptor.Method != "UNIQUE_EXACT_CONTENT_MATCH") ||
-			descriptor.SourceRef != req.GetSourceRef() || descriptor.SourceRevision != ac.GetSourceRevision() ||
-			descriptor.SourceByteLength != int64(len(source)) || descriptor.StartByte < 0 || descriptor.EndByte > int64(len(source)) ||
-			descriptor.EndByte <= descriptor.StartByte || !bytes.Equal(source[descriptor.StartByte:descriptor.EndByte], chunk) ||
-			strings.TrimPrefix(descriptor.SourceSpanDigest, "sha256:") != semanticAstDigestV1(chunk) {
+		var descriptor semanticAstSpanDescriptorV1
+		if json.Unmarshal(span, &descriptor) != nil {
 			continue
 		}
-		if contentHash != semanticAstDigestV1(chunk) || start < nodeStart || end > nodeEnd {
+		recipe, valid := verifySemanticAstSpanV1(descriptor, source, chunk, req.GetSourceRef(), ac.GetSourceRevision())
+		if !valid {
+			continue
+		}
+		if !semanticAstStoredChunkHashMatchesV1(req.GetSourceRef(), chunkID, contentHash, chunk) || start < nodeStart || end > nodeEnd {
 			continue
 		}
 		packet := &pb.SemanticAstPacket{WorkspaceId: ac.GetWorkspaceId(), WorkspaceRevision: ac.GetWorkspaceRevision(),
@@ -185,7 +208,7 @@ func (s *retrievalServer) readSemanticAstPacketsV1(ctx context.Context, req *pb.
 		e := semanticAstEvidenceV1{PacketRevision: stamp, PacketContentDigest: digest, WorkspaceID: ac.GetWorkspaceId(),
 			WorkspaceRevision: workspace, SourceRef: req.GetSourceRef(), SourceRevision: ac.GetSourceRevision(),
 			ChunkID: chunkID, TreeNodeID: node, QualifiedSymbol: symbol, ParserRevision: parserRev, GrammarRevision: grammar,
-			SourceBytes: source, ChunkBytes: chunk, Start: start, End: end, ChunkStart: descriptor.StartByte, ChunkEnd: descriptor.EndByte, Admitted: true}
+			SourceBytes: source, ChunkBytes: chunk, ChunkRecipe: recipe, Start: start, End: end, ChunkStart: descriptor.StartByte, ChunkEnd: descriptor.EndByte, Admitted: true}
 		if validateSemanticAstBindingV1(ac, packet, e) != nil {
 			continue
 		}

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  assertCandidateOrdinalMapIntegrityV1,
   candidateOrdinalMapV1Schema,
   materializeCandidateOrdinalMap,
   type CandidateOrdinalMapV1,
@@ -18,6 +19,11 @@ import {
   QueryAdaptiveFeatureRowV1Schema,
   type QueryAdaptiveFeatureRowV1,
 } from '../retrieval/query-adaptive-feature-compiler.js';
+import {
+  graphFeatureSnapshotAdmissionV1Schema,
+  type GraphFeatureSnapshotAdmissionV1,
+} from '../graph/graph-feature-snapshot-contract-v1.js';
+import type { AtlasPageRankReceiptV1 } from '../graph/atlas-rapids-pagerank-client.js';
 
 const lane = z.enum([
   'semantic', 'lexical', 'ast', 'graph', 'manifold4', 'cross_encoder', 'domain', 'execution', 'memory',
@@ -34,11 +40,51 @@ export function materializeCandidateFeatureSnapshotFromRetrievalRowsV1(input: {
   rows: readonly z.input<typeof RetrievalRouterFeatureRowV1Schema>[];
   laneMaskByOrdinal: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
   producerRevision: string;
+  graphAdmission?: GraphFeatureSnapshotAdmissionV1;
+  personalizedPageRank?: {
+    receipt: AtlasPageRankReceiptV1;
+    expectedSeedChecksum: string;
+    expectedProjectionRevision: string;
+    expectedNodeTableHash: string;
+    expectedEdgeTableHash: string;
+  };
 }): CandidateFeatureSnapshotV1 {
   const ordinalMap = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
   const rows = input.rows.map((row) => RetrievalRouterFeatureRowV1Schema.parse(row));
   if (rows.length !== ordinalMap.rowCount) {
     throw new Error(`ACE_FEATURE_SNAPSHOT_ROW_COUNT_MISMATCH:${rows.length}:${ordinalMap.rowCount}`);
+  }
+  const graph = input.graphAdmission ? graphFeatureSnapshotAdmissionV1Schema.parse(input.graphAdmission) : null;
+  if (graph && (graph.status !== 'ADMITTED' || graph.workspaceRevision !== ordinalMap.workspaceRevision ||
+      graph.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum)) {
+    throw new Error('ACE_GRAPH_ADMISSION_SCOPE_MISMATCH');
+  }
+  const graphRows = new Map(graph?.rows.map(row => [row.packetKey, row]) ?? []);
+  const ppr = input.personalizedPageRank;
+  const pprScores = new Map<string, number>();
+  if (ppr) {
+    const r = ppr.receipt;
+    if (!graph?.projectionBinding || r.schema !== 'atlas.graph-pagerank-receipt.v1' ||
+        r.operation !== 'personalized_pagerank' || r.backend !== 'cugraph.pagerank' ||
+        !r.didConverge || !r.algorithmRevision || !ppr.expectedSeedChecksum ||
+        r.seedChecksum !== ppr.expectedSeedChecksum ||
+        !ppr.expectedProjectionRevision || r.projectionRevision !== ppr.expectedProjectionRevision ||
+        !ppr.expectedNodeTableHash || r.nodeTableHash !== ppr.expectedNodeTableHash ||
+        !ppr.expectedEdgeTableHash || r.edgeTableHash !== ppr.expectedEdgeTableHash ||
+        r.graphRevision !== graph.graphRevision || r.projectionRevision !== graph.projectionBinding.projectionRevision ||
+        r.nodeTableHash !== graph.projectionBinding.nodeTableHash || r.edgeTableHash !== graph.projectionBinding.edgeTableHash)
+      throw new Error('ACE_GRAPH_PPR_RECEIPT_MISMATCH');
+    const nodeKeys = new Set<string>();
+    for (const result of r.results) {
+      if (!result.packetKey || !graphRows.has(result.packetKey) || pprScores.has(result.packetKey) ||
+          !result.nodeKey || graphRows.get(result.packetKey)?.graphNodeKey !== result.nodeKey || nodeKeys.has(result.nodeKey) ||
+          !Number.isFinite(result.score) || result.score < 0) throw new Error('ACE_GRAPH_PPR_RESULT_MISMATCH');
+      nodeKeys.add(result.nodeKey);
+      pprScores.set(result.packetKey, result.score);
+    }
+  }
+  if (graph && (graphRows.size !== ordinalMap.rowCount || graph.rows.length !== ordinalMap.rowCount)) {
+    throw new Error('ACE_GRAPH_ADMISSION_COHORT_MISMATCH');
   }
 
   const seen = new Set<number>();
@@ -68,6 +114,17 @@ export function materializeCandidateFeatureSnapshotFromRetrievalRowsV1(input: {
     if (row.semantic.representationRevision !== candidate.semanticRevision) {
       throw new Error(`ACE_FEATURE_ROW_SEMANTIC_REVISION_MISMATCH:${row.candidateOrdinal}`);
     }
+    const graphRow = graphRows.get(row.packetKey);
+    if (graphRow && (graphRow.pagerank !== null || graphRow.personalizedPageRank !== null) &&
+        (!candidate.sourceRef || graphRow.sourceRef !== candidate.sourceRef ||
+         !candidate.sourceRevision || graphRow.sourceRevision !== candidate.sourceRevision)) {
+      throw new Error('ACE_GRAPH_FEATURE_SOURCE_IDENTITY_MISMATCH');
+    }
+    if (graph && (!graphRow || graph.graphRevision !== candidate.graphRevision ||
+        graphRow.graphRevision !== candidate.graphRevision ||
+        ((graphRow.pagerank !== null || graphRow.personalizedPageRank !== null) && !graphRow.algorithmRevisions.length))) {
+      throw new Error(`ACE_GRAPH_ADMISSION_IDENTITY_MISMATCH:${row.candidateOrdinal}`);
+    }
 
     const laneMask = lane.array().parse(input.laneMaskByOrdinal[String(row.candidateOrdinal)] ?? []);
     if (laneMask.length === 0) throw new Error(`ACE_FEATURE_ROW_LANE_MASK_MISSING:${row.candidateOrdinal}`);
@@ -88,8 +145,8 @@ export function materializeCandidateFeatureSnapshotFromRetrievalRowsV1(input: {
       semanticRelevance: row.semantic.cosine,
       lexicalRelevance: row.lexical.bm25Score,
       astAffinity: null,
-      graphAuthority: row.graph.pageRank,
-      personalizedPageRank: row.graph.personalizedPageRank,
+      graphAuthority: graph ? graphRow!.pagerank : null,
+      personalizedPageRank: pprScores.get(row.packetKey) ?? null,
       communityAffinity: null,
       manifold4OrientationSimilarity: null,
       crossEncoderRawScore: null,
@@ -132,12 +189,20 @@ export function materializeCandidateFeatureSnapshotWithOrdinalMapFromQasRowsV1(i
   candidateSnapshotRevision: string;
   producerRevision: string;
   laneMaskByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
+  ordinalMap?: CandidateOrdinalMapV1;
+  graphAdmission?: GraphFeatureSnapshotAdmissionV1;
 }): { ordinalMap: CandidateOrdinalMapV1; snapshot: CandidateFeatureSnapshotV1 } {
   const rows = input.rows.map((row) => QueryAdaptiveFeatureRowV1Schema.parse(row));
   if (rows.length === 0) throw new Error('ACE_QAS_SNAPSHOT_EMPTY');
   const workspaceRevision = rows[0]!.workspaceRevision;
   const featureRevision = rows[0]!.featureRevision;
-  const ordinalMap = materializeCandidateOrdinalMap({
+  if (input.ordinalMap) {
+    assertCandidateOrdinalMapIntegrityV1(input.ordinalMap);
+    if (input.ordinalMap.workspaceRevision !== workspaceRevision ||
+        input.ordinalMap.candidateSnapshotRevision !== input.candidateSnapshotRevision ||
+        input.ordinalMap.rowCount !== rows.length) throw new Error('ACE_QAS_ORDINAL_MAP_SCOPE_MISMATCH');
+  }
+  const ordinalMap = input.ordinalMap ?? materializeCandidateOrdinalMap({
     candidateSnapshotRevision: input.candidateSnapshotRevision,
     workspaceRevision,
     producerRevision: input.producerRevision,
@@ -158,11 +223,38 @@ export function materializeCandidateFeatureSnapshotWithOrdinalMapFromQasRowsV1(i
   });
   const orderedCandidates = [...ordinalMap.candidates].sort((a, b) => a.canonicalId.localeCompare(b.canonicalId));
   const sourceRows = new Map(rows.map((row) => [row.canonicalId, row]));
+  if (sourceRows.size !== rows.length) throw new Error('ACE_QAS_DUPLICATE_CANONICAL_ID');
+  const graph = input.graphAdmission ? graphFeatureSnapshotAdmissionV1Schema.parse(input.graphAdmission) : null;
+  if (graph && (graph.status !== 'ADMITTED' || graph.workspaceRevision !== workspaceRevision ||
+      graph.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum)) throw new Error('ACE_GRAPH_ADMISSION_SCOPE_MISMATCH');
+  const graphRows = new Map(graph?.rows.map(row => [row.packetKey, row]) ?? []);
+  if (graph && (graphRows.size !== rows.length || graph.rows.length !== rows.length)) {
+    throw new Error('ACE_GRAPH_ADMISSION_COHORT_MISMATCH');
+  }
+  if (graph) {
+    const nodeKeys = graph.rows.flatMap(row => row.graphNodeKey ? [row.graphNodeKey] : []);
+    if (new Set(nodeKeys).size !== nodeKeys.length) throw new Error('ACE_GRAPH_ADMISSION_DUPLICATE_NODE');
+  }
   const mappedRows = orderedCandidates.map((candidate) => {
     const row = sourceRows.get(candidate.canonicalId);
     if (!row) throw new Error(`ACE_QAS_CANONICAL_ID_MISSING:${candidate.canonicalId}`);
+    if (row.packetKey !== candidate.packetKey || row.sourceRef !== candidate.sourceRef ||
+        row.symbolVersionId !== candidate.symbolVersionId || row.workspaceRevision !== candidate.workspaceRevision ||
+        row.sourceRevision !== candidate.sourceRevision || row.graphRevision !== candidate.graphRevision ||
+        row.representationRevision !== candidate.semanticRevision) {
+      throw new Error(`ACE_QAS_ORDINAL_IDENTITY_MISMATCH:${candidate.candidateOrdinal}`);
+    }
+    const graphRow = row.packetKey ? graphRows.get(row.packetKey) : undefined;
+    if (graph && (!graphRow || graph.graphRevision !== candidate.graphRevision ||
+        graphRow.graphRevision !== candidate.graphRevision ||
+        ((graphRow.pagerank !== null || graphRow.personalizedPageRank !== null) &&
+          (!graph.projectionBinding || !graphRow.graphNodeKey || graphRow.sourceRef !== candidate.sourceRef ||
+           graphRow.sourceRevision !== candidate.sourceRevision || !graphRow.algorithmRevisions.length)))) {
+      throw new Error('ACE_GRAPH_FEATURE_SOURCE_IDENTITY_MISMATCH');
+    }
     const laneMask = lane.array().parse(input.laneMaskByCanonicalId[row.canonicalId] ?? []);
     if (laneMask.length === 0) throw new Error(`ACE_QAS_LANE_MASK_MISSING:${row.canonicalId}`);
+    if (graphRow?.pagerank != null && !laneMask.includes('graph')) laneMask.push('graph');
     return {
       schema: 'atlas.candidate-feature-row.v1' as const,
       candidateOrdinal: candidate.candidateOrdinal,
@@ -180,7 +272,8 @@ export function materializeCandidateFeatureSnapshotWithOrdinalMapFromQasRowsV1(i
       semanticRelevance: row.features.semanticAffinity,
       lexicalRelevance: row.features.lexicalAffinity,
       astAffinity: row.features.astAffinity,
-      graphAuthority: row.features.graphAuthority,
+      // Unqualified QAS observations cannot supply graph scores.
+      graphAuthority: graphRow?.pagerank ?? null,
       personalizedPageRank: null,
       communityAffinity: null,
       manifold4OrientationSimilarity: null,

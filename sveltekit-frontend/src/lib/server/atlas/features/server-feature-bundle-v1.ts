@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 import { candidateOrdinalMapV1Schema } from './canonical-candidate-v1.js';
-import { candidateFeatureSnapshotV1Schema, candidateFeatureSnapshotChecksum } from './candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotV1Schema, candidateFeatureSnapshotChecksum, candidateFeatureSnapshotOrdinalMapBindingErrorV1 } from './candidate-feature-snapshot-v1.js';
 import { revisionAuthorityEnvelopeV1Schema, verifyRevisionAuthorityEnvelopeV1 } from '../identity/revision-authority-envelope-v1.js';
 
 export const SERVER_FEATURE_BUNDLE_SCHEMA = 'atlas.server-feature-bundle.v1' as const;
@@ -21,6 +21,13 @@ function canonicalJson(value: unknown): string {
 
 export function serverFeatureBundleChecksumV1(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex');
+}
+
+export function serverFeatureRevisionSetChecksumV1(schema: string, revisions: readonly (string | null)[]): string {
+  return serverFeatureBundleChecksumV1({
+    schema,
+    revisions: [...new Set(revisions)].sort((a, b) => String(a).localeCompare(String(b))),
+  });
 }
 
 export const serverFeatureBundleV1Schema = z.object({
@@ -124,6 +131,20 @@ export function verifyServerFeatureBundleV1(input: ServerFeatureBundleV1): void 
   const snapshotChecksum = candidateFeatureSnapshotChecksum(snapshotPayload);
   if (snapshotChecksum !== bundle.snapshot.snapshotChecksum) {
     throw new Error(`SERVER_FEATURE_BUNDLE_SNAPSHOT_CHECKSUM_MISMATCH:${snapshotChecksum}:${bundle.snapshot.snapshotChecksum}`);
+  }
+  const bindingError = candidateFeatureSnapshotOrdinalMapBindingErrorV1({
+    snapshot: bundle.snapshot,
+    ordinalMap: bundle.ordinalMap,
+  });
+  if (bindingError) throw new Error(`SERVER_FEATURE_BUNDLE_ORDINAL_BINDING_INVALID:${bindingError}`);
+  for (const [kind, actual, revisions] of [
+    ['source', bundle.sourceRevisionSetChecksum, bundle.snapshot.rows.map((row) => row.sourceRevision)],
+    ['graph', bundle.graphRevisionSetChecksum, bundle.snapshot.rows.map((row) => row.graphRevision)],
+    ['semantic', bundle.semanticRevisionSetChecksum, bundle.snapshot.rows.map((row) => row.semanticRevision)],
+  ] as const) {
+    if (actual !== serverFeatureRevisionSetChecksumV1(`atlas.server-feature-bundle.${kind}-revision-set.v1`, revisions)) {
+      throw new Error(`SERVER_FEATURE_BUNDLE_REVISION_SET_MISMATCH:${kind}`);
+    }
   }
 
   const logicalChecksum = serverFeatureBundleChecksumV1(serverFeatureBundleLogicalIdentityV1(bundle));

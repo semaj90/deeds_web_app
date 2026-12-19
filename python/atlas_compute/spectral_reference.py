@@ -80,6 +80,105 @@ def hypergraph_propagate_sparse(
     return result, active
 
 
+def hypergraph_spectral_sparse_v1(incidence, weights, *, dimensions=4, tolerance=1e-8):
+    """Bounded normalized hypergraph eigenspace using sparse matvecs."""
+    from scipy import sparse
+    from scipy.sparse.csgraph import connected_components
+    from scipy.sparse.linalg import LinearOperator, eigsh
+
+    if not sparse.issparse(incidence) or not 1 <= dimensions <= 32:
+        raise ValueError("HYPERGRAPH_SPECTRAL_SCOPE_INVALID")
+    h = incidence.astype(np.float64).tocsr(copy=True)
+    n, e = h.shape
+    if n > 100_000 or e > 100_000 or h.nnz > 1_000_000 or n <= dimensions + 1:
+        raise ValueError("HYPERGRAPH_SPECTRAL_BUDGET_INVALID")
+    w = np.asarray(weights, dtype=np.float64)
+    if (w.shape != (e,) or not np.isfinite(w).all() or np.any(w <= 0)
+            or not np.isfinite(h.data).all() or np.any(h.data != 1)):
+        raise ValueError("HYPERGRAPH_SPECTRAL_INPUT_INVALID")
+    de = np.asarray(h.sum(axis=0)).ravel()
+    dv = np.asarray(h @ w).ravel()
+    if np.any(de <= 0) or np.any(dv <= 0):
+        raise ValueError("HYPERGRAPH_SPECTRAL_ISOLATED_OR_EMPTY")
+    # Bipartite connectivity avoids expanding each hyperedge into a clique.
+    bipartite = sparse.bmat([[None, h], [h.T, None]], format="csr")
+    components, labels = connected_components(bipartite, directed=False)
+    components = len(set(labels[:n]))
+    k = dimensions + components + 1
+    if k >= n:
+        raise ValueError("HYPERGRAPH_SPECTRAL_INSUFFICIENT_NONZERO_MODES")
+    inv = 1 / np.sqrt(dv)
+
+    def matvec(x):
+        scaled = inv * np.asarray(x).reshape(n)
+        return np.asarray(x).reshape(n) - inv * (h @ ((w / de) * (h.T @ scaled)))
+
+    operator = LinearOperator((n, n), matvec=matvec, dtype=np.float64)
+    values, vectors = eigsh(operator, k=k, which="SA", tol=tolerance,
+                            v0=np.linspace(1.0, 2.0, n))
+    order = np.argsort(values)
+    values, vectors = values[order], vectors[:, order]
+    selected = np.flatnonzero(values > max(tolerance * 10, 1e-9))[:dimensions]
+    if len(selected) != dimensions:
+        raise ValueError("HYPERGRAPH_SPECTRAL_NONZERO_MODES_MISSING")
+    v, lam = vectors[:, selected], values[selected]
+    next_index = int(selected[-1]) + 1
+    gap = float(values[next_index] - lam[-1]) if next_index < len(values) else None
+    residual = float(np.linalg.norm(np.column_stack([matvec(v[:, i]) for i in range(dimensions)]) - v * lam))
+    return {"eigenvalues": lam, "vectors": v, "components": components, "boundaryGap": gap,
+            "residualFrobenius": residual, "orthogonalityError": float(np.linalg.norm(v.T @ v - np.eye(dimensions))),
+            "canonicalAuthority": False}
+
+
+def hypergraph_personalized_pagerank_sparse(
+    incidence: object, weights: np.ndarray, seed_ordinals: Sequence[int], *,
+    alpha: float = 0.15, tolerance: float = 1e-6, max_iterations: int = 50,
+) -> dict[str, object]:
+    """Rank a frozen incidence snapshot without constructing node-pair adjacency.
+
+    Alpha is teleport probability. Isolated nodes retain mass under the
+    transition. Callers must separately qualify identities, roles and weights.
+    """
+    from scipy import sparse
+
+    if not sparse.issparse(incidence) or incidence.shape[0] > 1_000_000 or incidence.nnz > 10_000_000:
+        raise ValueError("HYPERGRAPH_SPARSE_BUDGET_INVALID")
+    if not 0 < alpha <= 1 or not np.isfinite(tolerance) or tolerance <= 0 or not 1 <= max_iterations <= 1000:
+        raise ValueError("HYPERGRAPH_PPR_PARAMETERS_INVALID")
+    n = incidence.shape[0]
+    seeds = list(seed_ordinals)
+    if not seeds or len(set(seeds)) != len(seeds) or any(
+        isinstance(i, bool) or not isinstance(i, (int, np.integer)) or not 0 <= i < n for i in seeds
+    ):
+        raise ValueError("HYPERGRAPH_PPR_SEEDS_INVALID")
+    # Reuse the sparse operator's binary membership and weight validation.
+    hypergraph_propagate_sparse(incidence, weights, np.zeros((n, 1), dtype=np.float64))
+    h = incidence.astype(np.float64).tocsr(copy=True)
+    h.sum_duplicates()
+    h.eliminate_zeros()
+    w = np.asarray(weights, dtype=np.float64)
+    edge_degree = np.asarray(h.sum(axis=0)).ravel()
+    degree = np.asarray(h @ w).ravel()
+    active = degree > 0
+    seed = np.zeros(n, dtype=np.float64)
+    seed[seeds] = 1.0 / len(seeds)
+    scores = seed.copy()
+    residual = float("inf")
+    for iteration in range(1, max_iterations + 1):
+        scaled = np.zeros(n, dtype=np.float64)
+        scaled[active] = scores[active] / degree[active]
+        propagated = np.asarray(h @ ((w / edge_degree) * (h.T @ scaled))).ravel()
+        propagated[~active] = scores[~active]
+        updated = alpha * seed + (1 - alpha) * propagated
+        residual = float(np.abs(updated - scores).sum())
+        scores = updated
+        if residual < tolerance:
+            break
+    return {"scores": scores, "active": active, "iterations": iteration,
+            "residualL1": residual, "converged": residual < tolerance,
+            "canonicalAuthority": False}
+
+
 def normalized_laplacian(
     vertex_count: int,
     edges: Sequence[tuple[int, int, float]],

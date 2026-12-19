@@ -72,7 +72,7 @@ describe('atlas_feature_labels migration draft', () => {
     expect(MIGRATION).toContain('CREATE TRIGGER atlas_feature_source_identities_identity_immutable');
     expect(MIGRATION).toContain('CREATE TRIGGER atlas_feature_concept_crosswalk_identity_immutable');
     expect(MIGRATION).toContain('CREATE TRIGGER atlas_feature_labels_identity_immutable');
-    expect(ROLLBACK).toContain('DROP FUNCTION IF EXISTS atlas_feature_identity_v2_guard_immutable_keys()');
+    expect(ROLLBACK).toContain('DROP FUNCTION IF EXISTS %I.atlas_feature_identity_v2_guard_immutable_keys()');
   });
 
   it('is additive: no drops, deletes, inserts, or data updates outside the updated_at trigger', () => {
@@ -90,7 +90,7 @@ describe('atlas_feature_labels migration draft', () => {
 
   it('rollback refuses to drop a non-empty table', () => {
     expect(ROLLBACK).toContain('ROLLBACK_REFUSED');
-    expect(ROLLBACK).toContain('DROP TABLE IF EXISTS atlas_feature_labels');
+    expect(ROLLBACK).toContain('DROP TABLE IF EXISTS %I.atlas_feature_labels');
   });
 });
 

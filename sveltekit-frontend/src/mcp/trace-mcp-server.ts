@@ -76,8 +76,6 @@ import { recordToolCallBegin } from '../lib/server/telemetry/tool-call-recorder.
 import { asUuid, buildTraceDynamicContextRecommendation } from '../lib/server/mcp/trace-dynamic-context-audit.js';
 import { parseTraceMcpEnv } from '../lib/server/config/trace-mcp-env.js';
 import { ATLAS_CANONICAL_SEMANTIC_REPRESENTATION as SEMANTIC_REPRESENTATION_ID } from '../lib/server/atlas/retrieval/qdrant-semantic-projection.js';
-import { searchQdrantCodeStrictV1 } from '../lib/server/search/qdrant-search.js';
-import { normalizeSemanticSearchHitsV1 } from '../../../scripts/atlas/lib/semantic-search-hits-v1.mjs';
 import {
   acpKanbanErrorTaskInputV1Schema,
 } from '../lib/server/atlas/kanban-acp-dag-contracts.js';
@@ -870,7 +868,6 @@ registerNativeAccelerationTools(server, async () => {
 // ── Shared embedding cache (Redis L1, 1h TTL) ────────────────────────────────
 // search.hybrid + topology.search_near + search.dev_context all embed the same
 // query independently — single embeddinggemma call costs 3-7s, cache hit is <5ms.
-const EMBED_CACHE_TTL = 3600;
 type McpEmbeddingModeV1 = 'unprompted_legacy' | 'retrieval_query';
 const MCP_EMBEDDING_PROMPT_REVISION: Readonly<Record<McpEmbeddingModeV1, string>> = {
   unprompted_legacy: PROMPT_REVISION_UNPROMPTED,
@@ -932,23 +929,8 @@ async function getOrComputeEmbedding(
 ): Promise<{ embedding: number[]; cached: boolean }> {
   const safeQuery = query.slice(0, 4000);
   const promptRevision = MCP_EMBEDDING_PROMPT_REVISION[mode];
-  const keyDigest = createHash('sha256')
-    .update(`${SEMANTIC_REPRESENTATION_ID}\0${mode}\0${promptRevision}\0${safeQuery}`)
-    .digest('hex');
-  const key = `embed:mcp:v2:${mode}:${keyDigest}`;
   try {
-    const r = await getEmbedRedis();
-    const hit = await r.get(key).catch(() => null);
-    if (hit) {
-      try {
-        const parsed = JSON.parse(hit) as number[];
-        if (Array.isArray(parsed) && parsed.length === 768 && parsed.every(Number.isFinite)) {
-          return { embedding: parsed, cached: true };
-        }
-      } catch {
-        /* fallthrough to recompute */
-      }
-    }
+    // Raw vectors remain transient. Cache qualified descriptors through BitFrost.
     let embedding: number[] = [];
     try {
       const res = await sveltePost('/api/embed', { text: safeQuery, taskMode: mode });
@@ -968,10 +950,6 @@ async function getOrComputeEmbedding(
       console.error('Canonical embedding API unavailable; direct executor fallback is disabled.');
     }
 
-    if (embedding.length === 768) {
-      const r = await getEmbedRedis();
-      await r.setex(key, EMBED_CACHE_TTL, JSON.stringify(embedding)).catch(() => {});
-    }
     return { embedding, cached: false };
   } catch (err) {
     console.error('getOrComputeEmbedding error:', err);
@@ -1283,7 +1261,7 @@ async function svelteGet(path: string) {
   return res.json();
 }
 
-async function sveltePost(path: string, body: unknown) {
+async function sveltePost(path: string, body: unknown, signal = AbortSignal.timeout(15_000), requireSuccess = false) {
   const res = await fetch(`${SVELTEKIT}${path}`, {
     method: 'POST',
     headers: {
@@ -1291,8 +1269,9 @@ async function sveltePost(path: string, body: unknown) {
       'x-dev-bypass-auth': 'true',
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal,
   });
+  if (requireSuccess && !res.ok) throw new Error(`SVELTE_HTTP_${res.status}`);
   return res.json();
 }
 
@@ -3425,28 +3404,14 @@ server.registerTool(
         topo_class ?? null,
       ]);
 
-      const embedPromise = getOrComputeEmbedding(query, 'unprompted_legacy');
-
-      const qdrantPromise = embedPromise.then(async ({ embedding }) => {
-        if (embedding.length !== 768) return { results: [], error: 'SEMANTIC_EMBEDDING_DIMENSION_MISMATCH' };
-        try {
-          // Use the canonical v2 collection + Postgres hydration owner. The
-          // code-intel HTTP route requires a user session and cannot serve this
-          // standalone MCP caller; its lean Qdrant projection also has no text.
-          const rows = await searchQdrantCodeStrictV1(embedding, limit * 2, { topoClass: topo_class });
-          return { results: normalizeSemanticSearchHitsV1(rows), error: null };
-        } catch (error) {
-          return { results: [], error: String(error?.code ?? 'QDRANT_SEMANTIC_QUERY_FAILED') };
-        }
-      });
-
-      const [pgRes, qdrantRes, embedResult] = await Promise.all([
-        ftsPromise,
-        qdrantPromise,
-        embedPromise,
-      ]);
-      const embedding = embedResult.embedding;
-      const embedCached = embedResult.cached;
+      // This legacy tool has no workspace/representation admission context.
+      // A 768D vector alone cannot qualify a semantic query against the index.
+      const pgRes = await ftsPromise;
+      const qdrantRes: { results: Record<string, unknown>[]; error: string | null } = {
+        results: [], error: 'EG2_WORKSPACE_AND_PROJECTION_ADMISSION_REQUIRED',
+      };
+      const embedding: number[] = [];
+      const embedCached = false;
 
       // Merge by file_path as a best-effort stable_key
       const merged = new Map<string, Record<string, unknown>>();
@@ -4143,12 +4108,7 @@ server.registerTool(
       if (topo_class) body.topoClass = topo_class;
       if (embedding.length) body.embedding = embedding;
 
-      const svelteFetch = sveltePost('/api/code-intel/search', body);
-      svelteFetch.catch(() => {}); // prevent UnhandledPromiseRejection if race abandons it
-      const raw = (await Promise.race([
-        svelteFetch,
-        new Promise<never>((_, r) => setTimeout(() => r(new Error('svelte-timeout')), 5_000)),
-      ])) as unknown;
+      const raw = (await sveltePost('/api/code-intel/search', body, AbortSignal.timeout(5_000), true)) as unknown;
       const data = (raw as { results?: unknown[] }).results ?? (Array.isArray(raw) ? raw : []);
 
       // Truncate content fields to ≤600 chars (MCP result size budget)
@@ -4173,7 +4133,8 @@ server.registerTool(
           },
         ],
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('SVELTE_HTTP_')) throw error;
       /* fall through to Postgres FTS */
     }
 

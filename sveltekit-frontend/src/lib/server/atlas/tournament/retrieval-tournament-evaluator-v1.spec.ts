@@ -1,8 +1,17 @@
 import { describe, it, expect } from 'vitest';
+import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
+import { materializeCandidateFeatureSnapshot } from '../features/candidate-feature-snapshot-v1.js';
+import { buildQueryFingerprintV1 } from '../agentic-file-compiler/query-fingerprint-v1.js';
 import {
   calculateRecallAtK,
   calculateNdcgAtK,
   calculatePercentile,
+  summarizeTournamentResourcesV1,
+  comparePairedTournamentRunsV1,
+  evaluateLaneAblationV1,
+  calculateGradedRetrievalMetricsV1,
+  evaluateAbstentionCalibrationV1,
+  compareRankedCandidatesV1,
   TournamentFsm,
   runRetrievalTournamentV1,
   STANDARD_FIGHTERS,
@@ -12,6 +21,13 @@ import {
 } from './retrieval-tournament-evaluator-v1.js';
 
 describe('retrieval-tournament-evaluator-v1', () => {
+  it('reports resource tails without interpreting them as relevance', () => {
+    const rows = [1, 2, 3, 100].map((latencyMs, i) => ({ queryId: `q${i}`,
+      retrievedCandidateIds: [], scores: [], latencyMs, memoryBytesEstimate: i * 10 }));
+    expect(summarizeTournamentResourcesV1(rows)).toMatchObject({ p50Ms: 2, p95Ms: 100, p99Ms: 100,
+      peakMemoryBytesEstimate: 30 });
+    expect(() => summarizeTournamentResourcesV1([rows[0], rows[0]])).toThrow('RESOURCE_INPUT_INVALID');
+  });
   describe('metrics calculations', () => {
     it('calculates recall@k correctly', () => {
       const retrieved = ['doc1', 'doc2', 'doc3', 'doc4', 'doc5'];
@@ -106,18 +122,175 @@ describe('retrieval-tournament-evaluator-v1', () => {
       {
         queryId: 'q1',
         retrievedCandidateIds: qualityMultiplier > 0.8 ? ['cand_c1', 'cand_c2', 'other'] : ['other', 'cand_c1'],
-        scores: [0.95, 0.88, 0.4],
+        scores: qualityMultiplier > 0.8 ? [0.95, 0.88, 0.4] : [0.95, 0.88],
         latencyMs: baseLatency,
         memoryBytesEstimate: 1024 * 64,
       },
       {
         queryId: 'q2',
         retrievedCandidateIds: qualityMultiplier > 0.8 ? ['cand_k1', 'cand_k2', 'cand_k3'] : ['cand_k1', 'other'],
-        scores: [0.91, 0.89, 0.85],
+        scores: qualityMultiplier > 0.8 ? [0.91, 0.89, 0.85] : [0.91, 0.89],
         latencyMs: baseLatency * 1.1,
         memoryBytesEstimate: 1024 * 64,
       },
     ];
+
+    it('compares overlap and shared scores by candidate identity', () => {
+      const a = { queryId: 'q', retrievedCandidateIds: ['a', 'b'], scores: [3, 2], latencyMs: 1, memoryBytesEstimate: 0 };
+      const b = { ...a, retrievedCandidateIds: ['b', 'a'], scores: [4, 6] };
+      expect(compareRankedCandidatesV1(a, b, 2)).toMatchObject({ intersection: 2, jaccard: 1, pearson: 1 });
+      expect(() => compareRankedCandidatesV1(a, { ...b, queryId: 'other' })).toThrow('IDENTITY_INVALID');
+    });
+
+    it('measures abstention calibration against explicit labels', () => {
+      const report = evaluateAbstentionCalibrationV1([{ queryId: 'a', abstainProbability: 0, shouldAbstain: false },
+        { queryId: 'b', abstainProbability: 1, shouldAbstain: true }]);
+      expect(report.brier).toBe(0);
+      expect(report.ece).toBe(0);
+      expect(() => evaluateAbstentionCalibrationV1([{ queryId: 'a', abstainProbability: NaN, shouldAbstain: true }])).toThrow('ABSTENTION_INPUT_INVALID');
+    });
+
+    it('uses graded relevance and exposes unjudged hits', () => {
+      const grades = { a: 3, b: 1, c: 0 };
+      const ideal = calculateGradedRetrievalMetricsV1({ retrieved: ['a', 'b'], grades, k: 2 });
+      const mixed = calculateGradedRetrievalMetricsV1({ retrieved: ['unknown', 'b'], grades, k: 2 });
+      expect(ideal.ndcg).toBeCloseTo(1);
+      expect(mixed).toMatchObject({ judgedCount: 1, unjudgedCount: 1, recall: 0.5, reciprocalRank: 0.5 });
+      expect(mixed.ndcg).toBeLessThan(ideal.ndcg!);
+      expect(calculateGradedRetrievalMetricsV1({ retrieved: [], grades: { c: 0 } }).recall).toBeNull();
+      expect(() => calculateGradedRetrievalMetricsV1({ retrieved: ['a', 'a'], grades })).toThrow('GRADED_INPUT_INVALID');
+    });
+
+    it('separates added judged evidence from unknown hits in lane ablation', () => {
+      const query = { ...queries[0], relevanceGrades: { a: 3, b: 2, c: 0 } };
+      const row = { queryId: query.queryId, retrievedCandidateIds: ['a'], scores: [1], latencyMs: 1, memoryBytesEstimate: 0 };
+      const input = { lane: 'graph', queries: [query], baseline: [row],
+        withLane: [{ ...row, retrievedCandidateIds: ['a', 'b', 'c', 'unknown'], scores: [4, 3, 2, 1] }], iterations: 100 };
+      const report = evaluateLaneAblationV1(input);
+      expect(report.totals).toMatchObject({ addedCount: 3, addedRelevant: 1, addedNonRelevant: 1, addedUnjudged: 1 });
+      const atOne = evaluateLaneAblationV1({ ...input, k: 1 });
+      expect(atOne.pairedNdcgAtK.metric).toBe('ndcg@1');
+      expect(atOne.totals.addedCount).toBe(0);
+      expect(atOne.pairedNdcgAt10).toBeUndefined();
+      expect(() => evaluateLaneAblationV1({ ...input, withLane: [] })).toThrow('COHORT_MISMATCH');
+      expect(() => evaluateLaneAblationV1({ ...input, queries: [{ ...query, relevanceGrades: undefined }] })).toThrow('ABLATION_INPUT_INVALID');
+    });
+
+    it('reports relevant evidence displaced by an added lane', () => {
+      const query = { ...queries[0], relevanceGrades: { a: 3, b: 2, c: 0 } };
+      const row = { queryId: query.queryId, retrievedCandidateIds: ['a', 'b', 'unknown'],
+        scores: [3, 2, 1], latencyMs: 1, memoryBytesEstimate: 0 };
+      const result = evaluateLaneAblationV1({ lane: 'graph', queries: [query], baseline: [row],
+        withLane: [{ ...row, retrievedCandidateIds: ['c', 'other', 'a'] }], k: 3, iterations: 100 });
+      expect(result.totals).toMatchObject({ removedRelevant: 1, removedUnjudged: 1,
+        baselineUnjudged: 1, withLaneUnjudged: 1, addedNonRelevant: 1 });
+      expect(result.pairedNdcgAtK.aggregate.meanDelta).toBeLessThan(0);
+    });
+
+    it('reports reproducible paired intervals and worst domain without mixing query cohorts', () => {
+      const baseline = generateMockResults(0.7, 10);
+      const challenger = generateMockResults(0.9, 10);
+      const input = { queries, baseline, challenger, iterations: 200, seed: 7 };
+      const result = comparePairedTournamentRunsV1(input);
+      expect(result).toEqual(comparePairedTournamentRunsV1(input));
+      expect(result.aggregate.queryCount).toBe(2);
+      expect(result.aggregate.meanDelta).toBeGreaterThan(0);
+      expect(result.aggregate.confidence95).toHaveLength(2);
+      expect(Object.keys(result.byDomain)).toHaveLength(2);
+      expect(() => comparePairedTournamentRunsV1({ ...input, challenger: challenger.slice(1) })).toThrow('COHORT_MISMATCH');
+    });
+
+    it('rejects partial, duplicate, foreign and invalid cohort results', () => {
+      const results = Object.fromEntries(STANDARD_FIGHTERS.map((f) => [f.id, generateMockResults(0.9, 10)])) as Record<FighterId, CompetitorQueryResult[]>;
+      const run = (rows: CompetitorQueryResult[]) => runRetrievalTournamentV1({ tournamentId: 'test', workspaceRevision: 'ws', benchmarkQueries: queries,
+        fighterQueryResults: { ...results, fighter_a_pg_lexical: rows } });
+      const [a, b] = results.fighter_a_pg_lexical;
+      expect(() => run([a])).toThrow('QUERY_COVERAGE_MISMATCH');
+      expect(() => run([a, a])).toThrow('QUERY_ID_INVALID');
+      expect(() => run([a, { ...b, queryId: 'foreign' }])).toThrow('QUERY_ID_INVALID');
+      expect(() => run([{ ...a, scores: [NaN, 0, 0] }, b])).toThrow('RESULT_INVALID');
+      expect(() => run([{ ...a, scores: [] }, b])).toThrow('RESULT_INVALID');
+    });
+
+    it('keeps independently labeled no-answer queries out of retrieval quality averages', () => {
+      const results = Object.fromEntries(STANDARD_FIGHTERS.map((f) => [f.id, generateMockResults(0.9, 10)])) as Record<FighterId, CompetitorQueryResult[]>;
+      const input = { tournamentId: 'no-answer', workspaceRevision: 'ws', benchmarkQueries: queries, fighterQueryResults: results };
+      const baseline = runRetrievalTournamentV1(input);
+      const extra = { queryId: 'none', queryText: 'missing', domain: 'unknown', groundTruthCandidateIds: [], shouldAbstain: true };
+      const expanded = Object.fromEntries(STANDARD_FIGHTERS.map((f) => [f.id, [...results[f.id], {
+        queryId: 'none', retrievedCandidateIds: ['unrelated'], scores: [0.1], latencyMs: 10, memoryBytesEstimate: 0,
+      }]])) as Record<FighterId, CompetitorQueryResult[]>;
+      const receipt = runRetrievalTournamentV1({ ...input, benchmarkQueries: [...queries, extra], fighterQueryResults: expanded });
+      expect(receipt.metrics.map((m) => m.recallAt10)).toEqual(baseline.metrics.map((m) => m.recallAt10));
+      expect(() => runRetrievalTournamentV1({ ...input, benchmarkQueries: [...queries, { ...extra, shouldAbstain: false }], fighterQueryResults: expanded })).toThrow('QUERY_LABEL_INVALID');
+      expect(() => runRetrievalTournamentV1({ ...input, benchmarkQueries: [...queries, { ...extra, groundTruthCandidateIds: ['conflict'] }], fighterQueryResults: expanded })).toThrow('QUERY_LABEL_INVALID');
+    });
+
+    it('reports absent feature evidence as ineligible and rejects a stale workspace', () => {
+      const results = Object.fromEntries(STANDARD_FIGHTERS.map((f) => [f.id, generateMockResults(0.9, 10)])) as Record<FighterId, CompetitorQueryResult[]>;
+      const input = { tournamentId: 'coverage', workspaceRevision: 'ws', benchmarkQueries: queries, fighterQueryResults: results };
+      const receipt = runRetrievalTournamentV1(input);
+      expect(receipt.featureCoverage).toHaveLength(5);
+      expect(receipt.featureCoverage?.every((row) => !row.eligible && row.minimumObserved === null)).toBe(true);
+      expect(receipt.winnerFighterId).toBe('fighter_a_pg_lexical');
+      expect(() => runRetrievalTournamentV1({ ...input, customFighters: STANDARD_FIGHTERS.filter((f) => f.id !== 'fighter_a_pg_lexical') }))
+        .toThrow('NO_ELIGIBLE_COMPETITOR');
+      expect(() => runRetrievalTournamentV1({ ...input, featureSnapshotsByFighterAndQuery: {
+        fighter_a_pg_lexical: { q1: { snapshot: { workspaceRevision: 'stale' }, queryFingerprint: buildQueryFingerprintV1({ requestId: 'q1', query: queries[0].queryText, normalizerRevision: 'test' }) } as never },
+      } })).toThrow('TOURNAMENT_FEATURE_WORKSPACE_MISMATCH');
+    });
+
+    it('requires candidate-bound feature evidence before selecting a challenger', () => {
+      const workspaceRevision = 'ws';
+      const ids = ['cand_c1', 'cand_c2', 'cand_k1', 'cand_k2', 'cand_k3', 'other'];
+      const ordinalMap = materializeCandidateOrdinalMap({ candidateSnapshotRevision: 'snapshot', workspaceRevision,
+        producerRevision: 'fixture', candidates: ids.map((canonicalId) => ({ canonicalId, workspaceRevision,
+          packetKey: `packet:${canonicalId}`, sourceRevision: 'source', treeNodeId: null, symbolVersionId: null,
+          graphRevision: null, semanticRevision: 'semantic', degradedIdentity: false, evidenceRefs: ['fixture'] })) });
+      const snapshot = materializeCandidateFeatureSnapshot({ ordinalMap, featureRevision: 'features', producerRevision: 'fixture',
+        rows: ordinalMap.candidates.map((c) => ({ schema: 'atlas.candidate-feature-row.v1' as const,
+          candidateOrdinal: c.candidateOrdinal, canonicalId: c.canonicalId, packetKey: c.packetKey,
+          treeNodeId: c.treeNodeId, symbolVersionId: c.symbolVersionId, workspaceRevision, sourceRevision: c.sourceRevision,
+          graphRevision: c.graphRevision, semanticRevision: c.semanticRevision, degradedIdentity: false,
+          featureRevision: 'features', semanticRelevance: 1, lexicalRelevance: 1, astAffinity: 1, graphAuthority: 1,
+          personalizedPageRank: 1, communityAffinity: 1, manifold4OrientationSimilarity: 1, crossEncoderRawScore: 1,
+          crossEncoderCalibratedScore: 1, crossEncoderAvailable: true, domainAffinity: 1, executionUtility: null,
+          memoryUtility: null, laneMask: ['semantic', 'lexical', 'ast', 'graph', 'manifold4', 'cross_encoder', 'domain'],
+          evidenceRefs: ['fixture'] })) });
+      const bindings = Object.fromEntries(queries.map((query) => {
+        const queryFingerprint = buildQueryFingerprintV1({ requestId: query.queryId, query: query.queryText, normalizerRevision: 'fixture' });
+        const boundSnapshot = materializeCandidateFeatureSnapshot({ ordinalMap, featureRevision: 'features', producerRevision: 'fixture',
+          rows: snapshot.rows.map((row) => ({ ...row, evidenceRefs: [...row.evidenceRefs, `query-fingerprint:${queryFingerprint.checksum}`] })) });
+        return [query.queryId, { snapshot: boundSnapshot, queryFingerprint }];
+      }));
+      const results = Object.fromEntries(STANDARD_FIGHTERS.map((f) => [f.id, generateMockResults(0.9, 10)])) as Record<FighterId, CompetitorQueryResult[]>;
+      const input = { tournamentId: 'coverage', workspaceRevision, benchmarkQueries: queries, fighterQueryResults: results,
+        featureSnapshotsByFighterAndQuery: { fighter_e_hybrid_rrf: bindings } };
+      const receipt = runRetrievalTournamentV1(input);
+      expect(receipt.winnerFighterId).toBe('fighter_e_hybrid_rrf');
+      expect(receipt.featureCoverage?.find((r) => r.fighterId === 'fighter_e_hybrid_rrf')?.eligible).toBe(true);
+      const missing = runRetrievalTournamentV1({ ...input, featureSnapshotsByFighterAndQuery: { fighter_e_hybrid_rrf: { q1: bindings.q1 } } });
+      expect(missing.featureCoverage?.find((r) => r.fighterId === 'fighter_e_hybrid_rrf')?.eligible).toBe(false);
+      expect(() => runRetrievalTournamentV1({ ...input, featureSnapshotsByFighterAndQuery: {
+        fighter_e_hybrid_rrf: { ...bindings, q1: bindings.q2 },
+      } })).toThrow('FEATURE_QUERY_MISMATCH');
+      expect(() => runRetrievalTournamentV1({ ...input, featureSnapshotsByFighterAndQuery: {
+        fighter_e_hybrid_rrf: { ...bindings, q1: { ...bindings.q1, snapshot } },
+      } })).toThrow('FEATURE_QUERY_EVIDENCE_MISSING');
+      expect(() => runRetrievalTournamentV1({ ...input, fighterQueryResults: { ...results,
+        fighter_e_hybrid_rrf: [{ ...results.fighter_e_hybrid_rrf[0], retrievedCandidateIds: ['foreign'], scores: [1] }, results.fighter_e_hybrid_rrf[1]] } }))
+        .toThrow('FEATURE_CANDIDATE_MISMATCH');
+    });
+
+    it('excludes no-answer labels from paired ranking intervals', () => {
+      const rows = generateMockResults(0.9, 10);
+      const extra = { queryId: 'none', queryText: 'missing', domain: 'unknown', groundTruthCandidateIds: [], shouldAbstain: true };
+      const augmented = [...rows, { queryId: 'none', retrievedCandidateIds: [], scores: [], latencyMs: 1, memoryBytesEstimate: 0 }];
+      const result = comparePairedTournamentRunsV1({ queries: [...queries, extra], baseline: augmented, challenger: augmented, iterations: 100 });
+      expect(result.abstentionQueryCount).toBe(1);
+      expect(result.aggregate.queryCount).toBe(2);
+      expect(result.byDomain.unknown).toBeUndefined();
+    });
 
     it('evaluates all 5 competitors and selects the tournament winner', () => {
       const fighterQueryResults: Record<FighterId, CompetitorQueryResult[]> = {
@@ -146,13 +319,13 @@ describe('retrieval-tournament-evaluator-v1', () => {
       expect(receipt.metrics.length).toBe(5);
       expect(receipt.matchups.length).toBe(10); // 5 choose 2 = 10 matchups
 
-      // Hybrid RRF (Fighter E) has highest quality and lane weight
-      expect(receipt.winnerFighterId).toBe('fighter_e_hybrid_rrf');
+      // Unqualified challengers remain ineligible even when their score is higher.
+      expect(receipt.winnerFighterId).toBe('fighter_a_pg_lexical');
       expect(receipt.winnerMetrics.passedSla).toBe(true);
-      expect(receipt.canPromote).toBe(true);
+      expect(receipt.canPromote).toBe(false);
       expect(receipt.reviewStatus).toBe('APPROVED');
       expect(receipt.reviewedBy).toBe('operator@deeds-atlas.internal');
-      expect(receipt.fsmFinalState).toBe('PROMOTED');
+      expect(receipt.fsmFinalState).toBe('REJECTED');
 
       // Check Parent Atlas invariants
       expect(receipt.writesPerformed).toBe(false);

@@ -1090,6 +1090,8 @@ def evaluate_leakage_free_grouped_ranking_v4(
     recalls_split: list[float] = []
     recalls_pool: list[float] = []
     ndcgs: list[float] = []
+    precisions: list[float] = []
+    average_precisions: list[float] = []
     zero_rel_groups = 0
 
     for gid, items in by_group.items():
@@ -1103,12 +1105,14 @@ def evaluate_leakage_free_grouped_ranking_v4(
 
         rr = 0.0
         hits = 0
+        ap_sum = 0.0
         dcg = 0.0
         for rank_idx, (_, rel, _) in enumerate(ranked, start=1):
             if rel > 0.0:
                 if rr == 0.0:
                     rr = 1.0 / rank_idx
                 hits += 1
+                ap_sum += hits / rank_idx
             dcg += (2.0**rel - 1.0) / math.log2(rank_idx + 1.0)
         ideal = sorted((r for _, r, _ in items), reverse=True)[:k]
         idcg = sum((2.0**r - 1.0) / math.log2(i + 1.0) for i, r in enumerate(ideal, start=1))
@@ -1116,6 +1120,8 @@ def evaluate_leakage_free_grouped_ranking_v4(
         recalls_pool.append((hits / pool_pos) if pool_pos > 0 else 0.0)
         recalls_split.append(hits / float(split_pos))
         ndcgs.append((dcg / idcg) if idcg > 0 else 0.0)
+        precisions.append(hits / k)
+        average_precisions.append(ap_sum / pool_pos if pool_pos else 0.0)
 
     n = float(max(1, len(mrrs)))
     return {
@@ -1123,9 +1129,76 @@ def evaluate_leakage_free_grouped_ranking_v4(
         "recallAtKSplitTotal": round(sum(recalls_split) / n, 6) if recalls_split else 0.0,
         "recallAtKPool": round(sum(recalls_pool) / n, 6) if recalls_pool else 0.0,
         "ndcgAtK": round(sum(ndcgs) / n, 6) if ndcgs else 0.0,
+        "precisionAtK": round(sum(precisions) / n, 6) if precisions else 0.0,
+        "mapAtK": round(sum(average_precisions) / n, 6) if average_precisions else 0.0,
         "evaluatedGroupCount": len(mrrs),
         "zeroRelevantGroupCount": zero_rel_groups,
     }
+
+
+def paired_query_bootstrap_v1(baseline, challenger, *, seed=42, resamples=2000):
+    """Paired query-level metric deltas; callers must first align query IDs."""
+    a, b = np.asarray(baseline, dtype=float), np.asarray(challenger, dtype=float)
+    if (a.ndim != 1 or a.shape != b.shape or not len(a) or not np.isfinite(a).all()
+            or not np.isfinite(b).all() or not 100 <= resamples <= 10000):
+        raise ValueError("PAIRED_BOOTSTRAP_INPUT_INVALID")
+    delta = b - a
+    rng = np.random.default_rng(seed)
+    means = np.empty(resamples)
+    for i in range(resamples):
+        means[i] = np.mean(delta[rng.integers(0, len(delta), size=len(delta))])
+    lo, hi = np.quantile(means, [.025, .975])
+    return {"meanDelta": float(delta.mean()), "ci95": [float(lo), float(hi)],
+            "queryCount": len(delta), "resamples": resamples, "seed": seed}
+
+
+def compare_reviewed_ranking_queries_v1(queries, *, k=10, seed=42):
+    """Compare paired rankings only after an upstream review/trace gate."""
+    seen, per_query = set(), []
+    for query in queries:
+        qid = query.get("queryId")
+        if not qid or qid in seen or not query.get("reviewReceipt") or not query.get("traceReceipt"):
+            raise ValueError("RANKING_QUERY_PROVENANCE_INVALID")
+        seen.add(qid)
+        ids, rel = query["candidateIds"], query["relevance"]
+        baseline, challenger = query["baselineScores"], query["challengerScores"]
+        if (not ids or len(set(ids)) != len(ids) or not len(ids) == len(rel) == len(baseline) == len(challenger)
+                or not np.isfinite([rel, baseline, challenger]).all() or min(rel) < 0 or k < 1):
+            raise ValueError("RANKING_QUERY_ALIGNMENT_INVALID")
+        metrics = [evaluate_leakage_free_grouped_ranking_v4([qid] * len(ids), rel, scores, k=k)
+                   for scores in (baseline, challenger)]
+        per_query.append({"queryId": qid, "stratum": query.get("stratum"),
+                          "baselineNdcg": metrics[0]["ndcgAtK"], "challengerNdcg": metrics[1]["ndcgAtK"],
+                          "baselineMetrics": metrics[0], "challengerMetrics": metrics[1],
+                          "hasRelevant": metrics[0]["evaluatedGroupCount"] > 0})
+    scored = [q for q in per_query if q["hasRelevant"]]
+    interval = paired_query_bootstrap_v1([q["baselineNdcg"] for q in scored],
+                                         [q["challengerNdcg"] for q in scored], seed=seed) if scored else None
+    strata = {}
+    for stratum in sorted({q["stratum"] for q in scored if isinstance(q["stratum"], str)}):
+        group = [q for q in scored if q["stratum"] == stratum]
+        strata[stratum] = {"queries": len(group), "ndcgDelta": paired_query_bootstrap_v1(
+            [q["baselineNdcg"] for q in group], [q["challengerNdcg"] for q in group], seed=seed)}
+    return {"queries": per_query, "ndcgDelta": interval, "strata": strata, "scoredQueries": len(scored),
+            "noRelevantQueries": len(per_query) - len(scored), "promotionEligible": False,
+            "limitation": "Receipt references require independent authentication upstream."}
+
+
+def ranking_feature_coverage_v1(availability, *, feature_names):
+    """Measure actual mask coverage for the existing ordered ranking ABI."""
+    from .tree_node_ppr_hmm_multihead_ranker_v1 import ATLAS_RANK_FEATURE_NAMES_V1
+
+    mask = np.asarray(availability)
+    if (tuple(feature_names) != ATLAS_RANK_FEATURE_NAMES_V1 or mask.ndim != 2
+            or mask.shape[1] != len(ATLAS_RANK_FEATURE_NAMES_V1) or not len(mask)
+            or mask.dtype != np.bool_):
+        raise ValueError("RANKING_COVERAGE_ABI_INVALID")
+    coverage = mask.mean(axis=0)
+    return {"rows": len(mask), "overall": float(mask.mean()),
+            "byFeature": dict(zip(feature_names, map(float, coverage))),
+            "completeRows": int(mask.all(axis=1).sum()),
+            "meetsAggregateCoverageFloor": bool(mask.mean() >= .8),
+            "promotionEligible": False}
 
 
 def run_cpu_ml_and_ranking_tournament_v4(

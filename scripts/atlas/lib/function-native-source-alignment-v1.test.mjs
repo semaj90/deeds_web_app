@@ -15,6 +15,7 @@ function fixture() {
   const evidence = {
     schema: 'atlas.ast.evidence.v1', language: 'typescript', engine: 'treesitter-chunker', engine_version: '4.0.0',
     syntax_status: 'CLEAN', error_tag: null, file_path: symbol.sourceRef, source_revision: symbol.sourceRevision,
+    workspace_revision: symbol.workspaceRevision,
     diagnostics: ['CONSILIENCY_LF_BYTE_SPAN_REMAPPED: native offsets mapped to original bytes'],
     chunks: [{ start_byte: symbol.startByte, end_byte: symbol.endByte, name: 'greet',
       node_type: 'function_declaration', kind: 'function', parent_route: ['export_statement', 'function_declaration'],
@@ -29,6 +30,14 @@ test('binds the native IDs and original CRLF UTF-8 span without returning source
   assert.equal(result.status, 'SOURCE_NATIVE_AST_ALIGNED');
   assert.equal(result.spanSha256, hash(input.sourceBytes.subarray(input.symbol.startByte, input.symbol.endByte)));
   assert.equal(JSON.stringify(result).includes('世界'), false);
+});
+
+test('rejects missing or stale native workspace identity even when source bytes match', () => {
+  for (const workspace of [undefined, `sha256:${'b'.repeat(64)}`]) {
+    const input = fixture();
+    input.evidence.workspace_revision = workspace;
+    assert.equal(compareFunctionNativeAstReadbackV1(input).reason, 'NATIVE_WORKSPACE_BINDING_MISMATCH');
+  }
 });
 
 test('rejects modified bytes and stale native source revisions', () => {

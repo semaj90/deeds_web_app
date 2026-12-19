@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
+import { stableJsonV1 } from './knowledge/stable-json-v1.js';
 
 /**
  * DOMAIN-CLASSIFIER-OWNER-01 (parent-atlas-retrieval-lineage-dag-convergence).
@@ -86,6 +88,36 @@ export const domainClassificationV1Schema = z.object({
   }
 });
 export type DomainClassificationV1 = z.infer<typeof domainClassificationV1Schema>;
+
+// Wire contract produced by the Python ATLASDOM crosswalk owner. Its checksum
+// uses Python's sorted, ASCII-escaped JSON. All projection values are strings,
+// null or booleans, so no floating-point serialization is involved.
+const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+export const domainAtlasdomProjectionV1Schema = z.object({
+  schema: z.literal('atlas.domain-atlasdom-crosswalk-projection.v1'),
+  proposalChecksum: digest, crosswalkRevision: digest, ontologyRevision: digest.nullable(),
+  classifierLabel: z.string().min(1), atlasdomId: z.string().regex(/^ATLASDOM:[^\s]+$/).nullable(),
+  proposedAtlasdomId: z.string().regex(/^ATLASDOM:[^\s]+$/).nullable(),
+  sourceRef: z.string().min(1), sourceRevision: z.string().min(1), workspaceRevision: z.string().min(1),
+  canonicalAuthority: z.literal(false), writesPerformed: z.literal(false), projectionChecksum: digest,
+}).strict();
+export type DomainAtlasdomProjectionV1 = z.infer<typeof domainAtlasdomProjectionV1Schema>;
+
+export function verifyDomainAtlasdomProjectionV1(value: unknown, expected: {
+  proposalChecksum: string; crosswalkRevision: string; ontologyRevision: string;
+  sourceRef: string; sourceRevision: string; workspaceRevision: string; classifierLabel: string;
+}): DomainAtlasdomProjectionV1 {
+  const projection = domainAtlasdomProjectionV1Schema.parse(value);
+  const { projectionChecksum, ...body } = projection;
+  const ascii = stableJsonV1(body).replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  // Hash the serialized string itself, without JSON-encoding it a second time.
+  const actual = `sha256:${createHash('sha256').update(ascii, 'utf8').digest('hex')}`;
+  if (actual !== projectionChecksum || Object.entries(expected).some(([key, v]) => body[key as keyof typeof body] !== v)
+    || (projection.atlasdomId !== null && projection.atlasdomId !== projection.proposedAtlasdomId)) {
+    throw new Error('DOMAIN_ATLASDOM_PROJECTION_BINDING_MISMATCH');
+  }
+  return projection;
+}
 
 export function buildDomainClassificationV1(
   input: Omit<DomainClassificationV1, 'schema' | 'canonicalAuthority'>,

@@ -36,7 +36,7 @@ export function receiptChecksumsValid(receipt) {
 export function classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim = false }) {
 	const manifest = receipt?.manifest;
 	const receiptValid = receiptChecksumsValid(receipt) && receipt.workflow_id === manifest.taskId &&
-		receipt.action_id === manifest.batchRequestId && receipt.representation_revision === manifest.modelRevision &&
+		receipt.action_id === manifest.batchRequestId && receipt.representation_revision === (manifest.representationRevision ?? manifest.modelRevision) &&
 		receipt.source_snapshot_revision === manifest.admittedWorkspaceRevision;
 	// The DB batch receipt is committed atomically with its vectors, while the run JSON is a
 	// separate filesystem artifact. The builder persists runId + batchRequestId before opening
@@ -243,7 +243,7 @@ async function main() {
 		provenanceReceiptCount = rowReceipts.length;
 		invalidProvenanceReceiptCount = rowReceipts.filter((receipt) => !receiptChecksumsValid(receipt) ||
 			receipt.workflow_id !== receipt.manifest?.taskId || receipt.action_id !== receipt.manifest?.batchRequestId ||
-			receipt.representation_revision !== receipt.manifest?.modelRevision ||
+			receipt.representation_revision !== (receipt.manifest?.representationRevision ?? receipt.manifest?.modelRevision) ||
 			receipt.source_snapshot_revision !== receipt.manifest?.admittedWorkspaceRevision).length;
 		for (const [index, run] of apply.entries()) {
 			// Runs were sequential, so a run owns the rows created from its start until the next run starts.

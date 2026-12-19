@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankTools, scoreToolForContext, type TraceToolProfile } from './tool-ranker.js';
+import { observedToolSuccessRateV1, rankTools, scoreToolForContext, type TraceToolProfile } from './tool-ranker.js';
 
 const baseProfile: TraceToolProfile = {
   name: 'spec.read_tool',
@@ -13,6 +13,13 @@ const baseProfile: TraceToolProfile = {
 };
 
 describe('MCP tool ranking eligibility and independent features', () => {
+  it('derives observed success from counts independently of gain', () => {
+    expect(observedToolSuccessRateV1('3', '1')).toBe(0.75);
+    expect(observedToolSuccessRateV1(0, 4)).toBe(0);
+    expect(observedToolSuccessRateV1(0, 0)).toBeNull();
+    expect(observedToolSuccessRateV1('-1', '4')).toBeNull();
+    expect(observedToolSuccessRateV1('9007199254740992', '0')).toBeNull();
+  });
   it('uses neutral success when no receipt-backed success rate is present', () => {
     const scored = scoreToolForContext(baseProfile, 'FACTS', 1);
 

@@ -304,12 +304,17 @@ export function selectCompressionAwareContextItemsV1<T extends CompressionAwareC
   lambdaGraph?: number;
   muEvidence?: number;
 }): CompressionAwareContextSelectionV1<T> {
+  if (!Number.isSafeInteger(input.tokenBudget) || input.tokenBudget < 0 ||
+      new Set(input.items.map(item => item.id)).size !== input.items.length) throw new Error('CONTEXT_SELECTION_INPUT_INVALID');
   const lambda = input.lambdaGraph ?? 0.35;
   const mu = input.muEvidence ?? 0.25;
   const budget = Math.max(0, Math.floor(input.tokenBudget));
 
   const scored = input.items.map((item, originalRank) => {
-    const tokenCost = Math.max(0, Math.floor(input.countTokens(item.text)));
+    const tokenCost = input.countTokens(item.text);
+    if (!Number.isSafeInteger(tokenCost) || tokenCost < 0 ||
+        ![item.relevanceScore, item.graphScore, item.evidenceQuality, lambda, mu].every(Number.isFinite))
+      throw new Error('CONTEXT_SELECTION_MEASUREMENT_INVALID');
     const utility = (item.relevanceScore + lambda * item.graphScore + mu * item.evidenceQuality) / (1 + tokenCost);
     return {
       item,
@@ -330,6 +335,7 @@ export function selectCompressionAwareContextItemsV1<T extends CompressionAwareC
       totalTokensUsed += entry.tokenCost;
     }
   }
+  if (totalTokensUsed > budget) throw new Error('CONTEXT_MANDATORY_EVIDENCE_EXCEEDS_BUDGET');
 
   const optional = scored
     .filter((entry) => !entry.mandatory)
@@ -433,7 +439,11 @@ export async function selectAndValidatePromptWithTokenizerV1<T extends Compressi
   fetchImpl?: typeof fetch;
   lambdaGraph?: number;
   muEvidence?: number;
+  /** Render the exact text passed to inference, including separators and wrappers. */
+  serializePrompt?: (prefix: string, items: readonly T[]) => string;
 }): Promise<ModelTokenizerDispatchResultV1<T>> {
+  if (!Number.isSafeInteger(input.contextWindow) || !Number.isSafeInteger(input.generationReserve) || input.generationReserve < 0)
+    throw new Error('TOKENIZER_BUDGET_INVALID');
   const effectivePromptBudget = input.contextWindow - input.generationReserve;
   if (effectivePromptBudget <= 0) throw new Error('TOKENIZER_GENERATION_RESERVE_EXCEEDS_WINDOW');
 
@@ -476,17 +486,21 @@ export async function selectAndValidatePromptWithTokenizerV1<T extends Compressi
     muEvidence: input.muEvidence,
   });
 
-  const serializedPrompt = [input.promptPrefix, ...selection.selected.map((s) => s.item.text)].join('\n');
-  const wholePromptTokens = await countLlama8090TokensV1({
-    text: serializedPrompt,
-    modelId: input.modelId,
-    endpoint: input.endpoint,
-    timeoutMs: input.timeoutMs,
-    cache,
-    fetchImpl: input.fetchImpl,
-  });
-  if (wholePromptTokens > effectivePromptBudget) {
-    throw new Error(`TOKENIZER_WHOLE_PROMPT_OVERFLOW:${wholePromptTokens}>${effectivePromptBudget}`);
+  let wholePromptTokens: number;
+  for (;;) {
+    const items = selection.selected.map(s => s.item);
+    const serializedPrompt = input.serializePrompt?.(input.promptPrefix, items) ??
+      [input.promptPrefix, ...items.map(item => item.text)].join('\n');
+    wholePromptTokens = await countLlama8090TokensV1({ text: serializedPrompt, modelId: input.modelId,
+      endpoint: input.endpoint, timeoutMs: input.timeoutMs, cache, fetchImpl: input.fetchImpl });
+    if (wholePromptTokens <= effectivePromptBudget) break;
+    // Tokenization across boundaries can exceed the sum of individual token counts.
+    const removable = selection.selected.filter(s => !s.mandatory)
+      .sort((a, b) => a.utility - b.utility || b.originalRank - a.originalRank)[0];
+    if (!removable) throw new Error(`TOKENIZER_WHOLE_PROMPT_OVERFLOW:${wholePromptTokens}>${effectivePromptBudget}`);
+    selection.selected = selection.selected.filter(s => s.item.id !== removable.item.id);
+    selection.droppedIds.push(removable.item.id);
+    selection.totalTokensUsed -= removable.tokenCost;
   }
 
   return {

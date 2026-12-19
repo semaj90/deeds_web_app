@@ -68,7 +68,7 @@ export function spanChecksumOf(args: { sourceRevision: string; byteStart: number
   return canonicalSha256V1({ schema: 'atlas.qualified-evidence-span.v1', ...args });
 }
 
-function lineSpanToBytes(bytes: Uint8Array, startLine: number, endLine: number): { start: number; end: number } | null {
+export function lineSpanToBytes(bytes: Uint8Array, startLine: number, endLine: number): { start: number; end: number } | null {
   if (!Number.isInteger(startLine) || !Number.isInteger(endLine) || startLine < 1 || endLine < startLine) return null;
   let line = 1;
   let start = startLine === 1 ? 0 : -1;

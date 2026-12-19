@@ -39,6 +39,8 @@ test('readback binds receipt bytes, input bytes and recomputed counts without pr
   assert.equal(result.value.inputChecksum, hashGoldenReviewCohortV1(readFileSync(input.inputPath)));
   assert.equal(result.value.validationReceiptChecksum, hashGoldenReviewCohortV1(readFileSync(input.reportPath)));
   assert.equal(result.value.firstBlockingInvariant, 'HUMAN_REVIEWED_JUDGMENTS_PENDING');
+  assert.equal(result.value.revisionQualifiedJudgmentCount, 0);
+  assert.equal(result.value.independentReviewerAuthentication, 'UNVERIFIED');
   assert.equal(result.value.importAllowed, false);
 });
 
@@ -57,6 +59,12 @@ for (const [label, patch, suffix, reason] of [
     assert.equal(result.value.firstBlockingInvariant, reason);
   });
 }
+
+test('rejects a receipt that inflates qualified judgment counts', () => {
+  const input = fixture({ revisionQualifiedJudgmentCount: 200 });
+  assert.equal(readGoldenReviewValidationEvidenceV1(root, input.args).value.firstBlockingInvariant,
+    'GOLDEN_VALIDATION_QUALIFIED_COUNTS_MISMATCH');
+});
 
 for (const script of ['audit-parent-atlas-promotion-gates-v1.mjs', 'audit-promotion-board-reconcile-v2.mjs']) {
   test(`${script} consumes explicit readback and preserves prior reports`, () => {

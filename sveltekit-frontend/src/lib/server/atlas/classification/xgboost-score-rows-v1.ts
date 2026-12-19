@@ -6,6 +6,9 @@ import { verifyServerFeatureBundleV1, type ServerFeatureBundleV1 } from '../feat
 import { candidateFeatureSnapshotOrdinalMapBindingErrorV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { materializeXgboostFeatureProjectionV2, xgboostFeatureProjectionV2Schema } from './xgboost-feature-projection-v2.js';
 import { xgboostSidecarFeatureSchemaRevision } from './xgboost-sidecar-feature-admission-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { xgboostSidecarFeatureProjectionV1Schema } from './xgboost-sidecar-feature-projection-v1.js';
+import { candidateFeatureSnapshotIntegrityErrorV1 } from '../features/candidate-feature-snapshot-v1.js';
 import {
   candidateFeatureSnapshotV1Schema,
   type CandidateFeatureSnapshotV1,
@@ -13,13 +16,72 @@ import {
 
 export type XgboostScoreRowV1 = Record<(typeof XGBOOST_SIDECAR_FEATURES)[number], number>;
 
+/** Request-bound envelope for passing projected rows to the canonical executor. */
+export interface BoundXgboostScoreRowsV1 {
+  requestId: string;
+  workspaceRevision: string;
+  candidateSnapshotRevision: string;
+  ordinalMapChecksum: string;
+  snapshotChecksum: string;
+  projectionRevision: string;
+  candidates: Array<{ packetKey: string; sourceRef: string; sourceRevision: string; workspaceRevision: string }>;
+  rows: XgboostScoreRowV1[];
+  checksum: string;
+}
+
+export function verifyBoundXgboostScoreRowsV1(input: {
+  bound: BoundXgboostScoreRowsV1;
+  workspaceRevision: string;
+  candidateSnapshotRevision: string;
+  candidates: ReadonlyArray<{ packetKey?: string | null; sourceRef?: string | null; sourceRevision?: string | null; workspaceRevision?: string | null }>;
+}): boolean {
+  const { bound, candidates } = input;
+  const { checksum, ...payload } = bound;
+  if (!bound.requestId || !bound.snapshotChecksum || !bound.ordinalMapChecksum || !bound.projectionRevision ||
+      bound.workspaceRevision !== input.workspaceRevision || bound.candidateSnapshotRevision !== input.candidateSnapshotRevision ||
+      bound.rows.length !== candidates.length || bound.candidates.length !== candidates.length ||
+      new Set(bound.candidates.map((c) => c.packetKey)).size !== candidates.length ||
+      !checksum) return false;
+  try {
+    if (canonicalSha256V1(payload) !== checksum) return false;
+  } catch {
+    return false;
+  }
+  return candidates.every((c, i) => {
+    const b = bound.candidates[i];
+    const row = bound.rows[i];
+    return !!b && !!row && !!c.packetKey && !!c.sourceRef && !!c.sourceRevision && !!c.workspaceRevision &&
+      b.packetKey === c.packetKey && b.sourceRef === c.sourceRef && b.sourceRevision === c.sourceRevision &&
+      b.workspaceRevision === c.workspaceRevision && c.workspaceRevision === input.workspaceRevision &&
+      XGBOOST_SIDECAR_FEATURES.every((name) => Number.isFinite(row[name]));
+  });
+}
+
+export function bindXgboostScoreRowsForBundleV1(input: Parameters<typeof buildXgboostScoreRowsForBundleV1>[0]):
+  BoundXgboostScoreRowsV1 | null {
+  const result = buildXgboostScoreRowsForBundleV1(input);
+  if (result.status !== 'ADMITTED') return null;
+  const payload = {
+    requestId: input.requestId, workspaceRevision: input.workspaceRevision,
+    candidateSnapshotRevision: input.bundle.candidateSnapshotRevision,
+    ordinalMapChecksum: input.bundle.ordinalMapChecksum,
+    snapshotChecksum: input.bundle.snapshot.snapshotChecksum,
+    projectionRevision: result.projectionRevision,
+    candidates: input.candidates.map((c) => ({
+      packetKey: c.packetKey!, sourceRef: c.sourceRef!, sourceRevision: c.sourceRevision!, workspaceRevision: c.workspaceRevision!,
+    })),
+    rows: result.scoreRows,
+  };
+  return { ...payload, checksum: canonicalSha256V1(payload) };
+}
+
 /** Project only a sealed, request-bound snapshot matching the hydrated candidates. */
 export function buildXgboostScoreRowsForBundleV1(input: {
   bundle: ServerFeatureBundleV1;
   manifest: unknown;
   requestId: string;
   workspaceRevision: string;
-  candidates: ReadonlyArray<{
+      candidates: ReadonlyArray<{
     packetKey: string | null | undefined;
     sourceRef: string | null | undefined;
     sourceRevision: string | null | undefined;
@@ -141,6 +203,12 @@ export function buildXgboostScoreRowsFromSnapshotV1(input: {
   supplementsByPacketKey?: Readonly<Record<string, Readonly<Record<string, number | null | undefined>>>>;
 }): XgboostScoreRowsResultV1 {
   const parsed = candidateFeatureSnapshotV1Schema.parse(input.snapshot);
+  const integrityError = candidateFeatureSnapshotIntegrityErrorV1(parsed);
+  const manifest = xgboostSidecarFeatureProjectionV1Schema.safeParse(input.manifest);
+  if (integrityError || !manifest.success || manifest.data.sourceFeatureRevision !== parsed.featureRevision) {
+    return { status: 'BLOCKED', scoreRows: null, reason: 'CANDIDATE_REJECTED',
+      rejections: [{ packetKey: '', reason: integrityError ?? 'SOURCE_FEATURE_REVISION_MISMATCH' }] };
+  }
   const candidates = [...parsed.rows]
     .sort((a, b) => a.candidateOrdinal - b.candidateOrdinal)
     .map((row) => {

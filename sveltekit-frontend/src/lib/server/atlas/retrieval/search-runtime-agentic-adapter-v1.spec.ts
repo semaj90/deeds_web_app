@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 import { spanChecksumOf } from '../execution/topk-evidence-fetch-v1.js';
 import { createSearchRuntimeAgenticAdapterV1 } from './search-runtime-agentic-adapter-v1.js';
+import { createWorkspaceHeadV1 } from '../workspace/workspace-event-sourcing-v1.js';
+import { startOrdinalEpochReplayV1 } from '../workspace/ordinal-epoch-replay-v1.js';
 
 const workspaceRevision = `sha256:${'a'.repeat(64)}`;
 const representationRevision = `sha256:${'b'.repeat(64)}`;
@@ -98,6 +100,49 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean; retr
 }
 
 describe('SearchRuntime agentic adapter v1', () => {
+  it('passes a task-scoped fence that observes later grant revocation', async () => {
+    const f = fixture();
+    const head = createWorkspaceHeadV1({ workspaceId: f.taskScope.workspaceId,
+      baseSnapshotRevision: workspaceRevision, deltaRootChecksum: graphRevision });
+    const revision = head.workspaceHeadRevision;
+    const map = materializeCandidateOrdinalMap({
+      workspaceRevision: revision, candidateSnapshotRevision, producerRevision: 'fixture-map:r1',
+      candidates: f.ordinalMap.candidates.map(({ schema: _schema, candidateOrdinal: _ordinal,
+        candidateSnapshotRevision: _snapshot, ...c }) => ({ ...c, workspaceRevision: revision })),
+    });
+    const epoch = { ordinalMapChecksum: map.ordinalMapChecksum, dagEpoch: 'dag:1', graphWatermark: 'graph:1' };
+    const state = startOrdinalEpochReplayV1({ ordinalMap: map, head, ...epoch, eligibleOrdinals: [0] });
+    f.grantProvider.getTaskScopedEvidenceReadGrant.mockResolvedValue({ ...f.grant, workspaceRevision: revision });
+    const adapter = createSearchRuntimeAgenticAdapterV1({
+      taskScope: { ...f.taskScope, workspaceRevision: revision }, grantProvider: f.grantProvider, ordinalMap: map,
+      sourceFetchPort: f.sourceFetchPort, representationRevision, searchRuntime: { search: f.search }, graphRevision,
+      ordinalReadScope: { state, readCurrent: async () => ({ ...epoch, workspaceId: head.workspaceId,
+        workspaceHeadRevision: revision }), receiptPacketKey: 'packet:scope', receiptPacketRevision: 'revision:scope' },
+    });
+    await adapter.searchRuntimeFusedCandidates({ taskId: 'task:fixture', query: 'originalEvidence', limit: 5,
+      workspaceRevision: revision, representationId: 'semantic_768',
+      admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }] });
+    const context = (f.searchMock.mock.calls as unknown as [unknown, { goOrdinalReadScope: {
+      fence: { readAuthorizedCandidateIds: () => Promise<readonly string[]> };
+    } }][])[0]![1];
+    const read = context.goOrdinalReadScope.fence.readAuthorizedCandidateIds;
+    await expect(read()).resolves.toEqual(['symbol:originalEvidence']);
+    f.grantProvider.getTaskScopedEvidenceReadGrant.mockResolvedValue({ ...f.grant, workspaceRevision: revision, status: 'DENIED' } as never);
+    await expect(read()).resolves.toEqual([]);
+  });
+  it('refuses evidence when the task grant is revoked during search', async () => {
+    const f = fixture();
+    f.grantProvider.getTaskScopedEvidenceReadGrant
+      .mockResolvedValueOnce(f.grant)
+      .mockResolvedValueOnce({ ...f.grant, status: 'DENIED' } as never);
+    const adapter = createSearchRuntimeAgenticAdapterV1({
+      taskScope: f.taskScope, grantProvider: f.grantProvider, ordinalMap: f.ordinalMap,
+      sourceFetchPort: f.sourceFetchPort, representationRevision, searchRuntime: { search: f.search }, graphRevision,
+    });
+    await expect(adapter.searchRuntimeFusedCandidates({ taskId: 'task:fixture', query: 'originalEvidence', limit: 5,
+      workspaceRevision, representationId: 'semantic_768',
+      admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }] })).rejects.toThrow('AGENTIC_SEARCH_TASK_GRANT_CHANGED');
+  });
 	it('preserves PostgreSQL BM25 as the BM25 lane instead of relabeling its lexical signal as FTS', async () => {
 		const f = fixture({ retrievalSource: 'postgres_bm25' });
 		const adapter = createSearchRuntimeAgenticAdapterV1({

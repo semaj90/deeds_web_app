@@ -13,7 +13,7 @@ import {
   unknownIdFromNaturalKeyV1,
   unknownResolutionV1JsonSchema,
   unknownResolutionV1Schema,
-} from '../../sveltekit-frontend/src/lib/server/atlas/contracts/unknown-resolution-v1.js';
+} from '../../sveltekit-frontend/src/lib/server/atlas/contracts/unknown-resolution-v1.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const sha = (b: string | Buffer) => `sha256:${crypto.createHash('sha256').update(b).digest('hex')}`;
@@ -51,16 +51,32 @@ const cases: Array<[string, unknown]> = [
   ['resolved without revision', { ...good, status: 'RESOLVED' }],
   ['undefined-like null schema', { ...good, schema: null }],
 ];
-const fixtures = cases.map(([name, value]) => ({ name, value, zodAccepts: unknownResolutionV1Schema.safeParse(value).success }));
+const fixtures = cases.map(([name, value]) => ({ id: name, name, value, zodAccepts: unknownResolutionV1Schema.safeParse(value).success }));
 
 const schema = unknownResolutionV1JsonSchema();
 const schemaBody = JSON.stringify(schema);
 const schemaMeta = { schemaId: UNKNOWN_RESOLUTION_SCHEMA_V1, schemaVersion: '1', schemaChecksum: sha(stable(schema)), producerRevision: sha(fs.readFileSync(fileURLToPath(import.meta.url))) };
+
+// Canonical bundle manifest consumed by python/atlas_contract_parity/run_parity.py.
+// No superRefine/model_validator coverage is asserted here, so crossFieldFixtureIds is empty
+// (the runner treats an empty set as the NONE_DECLARED cross-parity mode, which is accepted).
+const bundle = {
+  schemaId: UNKNOWN_RESOLUTION_SCHEMA_V1,
+  schemaVersion: '1',
+  schemaChecksum: sha(stable(schema)),
+  producerRevision: sha(fs.readFileSync(fileURLToPath(import.meta.url))),
+  fixtureManifestChecksum: sha(stable(fixtures)),
+  fixtureCount: fixtures.length,
+  crossFieldFixtureIds: [],
+  schemaFile: 'unknown-resolution-v1.schema.json',
+  fixturesFile: 'fixtures.json',
+};
 
 const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
 const outDir = path.join(ROOT, `.tmp/atlas/contract-parity-v1/${stamp}`);
 fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'unknown-resolution-v1.schema.json'), schemaBody);
 fs.writeFileSync(path.join(outDir, 'unknown-resolution-v1.meta.json'), JSON.stringify(schemaMeta, null, 2));
+fs.writeFileSync(path.join(outDir, 'bundle_manifest.json'), JSON.stringify(bundle, null, 2));
 fs.writeFileSync(path.join(outDir, 'fixtures.json'), JSON.stringify(fixtures, null, 2));
 console.log(JSON.stringify({ dir: path.relative(ROOT, outDir), fixtures: fixtures.length, zodAccepts: fixtures.filter((f) => f.zodAccepts).length, zodRejects: fixtures.filter((f) => !f.zodAccepts).length, ...schemaMeta }, null, 2));

@@ -93,3 +93,21 @@ export function buildQueryFingerprintV1(input: {
     checksum: sha256(stableJson(identity)),
   });
 }
+
+/** Verify the deterministic fields against the original query and revision. */
+export function verifyQueryFingerprintV1(input: unknown): QueryFingerprintV1 {
+  const fingerprint = QueryFingerprintV1Schema.parse(input);
+  const rebuilt = buildQueryFingerprintV1({
+    requestId: fingerprint.requestId,
+    query: fingerprint.originalQuery,
+    normalizerRevision: fingerprint.normalizerRevision,
+    corpusRevision: fingerprint.corpusRevision,
+    rareLexemes: fingerprint.rareLexemes,
+    rareLexemesAvailable: fingerprint.rareLexemesAvailable,
+    observedAt: fingerprint.observedAt,
+  });
+  if (stableJson(rebuilt) !== stableJson(fingerprint)) {
+    throw new Error('QUERY_FINGERPRINT_CHECKSUM_INVALID');
+  }
+  return fingerprint;
+}

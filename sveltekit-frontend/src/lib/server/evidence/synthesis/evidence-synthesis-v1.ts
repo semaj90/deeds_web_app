@@ -17,12 +17,13 @@ import { proposeEvidenceTaxonomyV1, type EvidenceTaxonomyProposalV1 } from './ev
 import { proposeEvidenceTimelineV1, type EvidenceTimelineProposalV1 } from './evidence-timeline-proposal-v1.js';
 
 const EVIDENCE_CLAIM_NAMESPACE_V1 = uuidv5('atlas.evidence-claim.v1', ATLAS_ROOT_NAMESPACE_V1);
-const MAX_EXTRACTED_TEXT_CHARS = 50_000;
+export const MAX_EXTRACTED_TEXT_CHARS = 50_000;
 const MAX_CLAIMS = 16;
 
 const inputSchema = z.object({
   evidenceId: z.string().uuid(),
   sourceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  workspaceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/).nullable().optional(),
   extractedText: z.string().max(5_000_000),
   caseId: z.string().uuid().nullable(),
   enabled: z.boolean(),
@@ -76,7 +77,9 @@ export async function synthesizeEvidenceClaimsV1(
   request: FactsRequest = requestLangExtractDocumentationFacts,
   summarize: typeof summarizeGroundedEvidenceClaimsV1 = summarizeGroundedEvidenceClaimsV1,
   searchOaklib: OaklibSearch = requestOaklibLabelSearch,
+  signal?: AbortSignal,
 ): Promise<EvidenceSynthesisResultV1> {
+  signal?.throwIfAborted();
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {
     return emptyResult('INVALID_INPUT', 'unknown', '', 'BLOCKED', ['SYNTHESIS_INPUT_INVALID']);
@@ -103,7 +106,7 @@ export async function synthesizeEvidenceClaimsV1(
       sourceUrl,
       sourceRevision: `sha256:${textSourceSha256}`,
       productVersion: 'atlas-evidence-synthesis-v1',
-    }, { timeoutMs: 30_000 });
+    }, { timeoutMs: 30_000, signal });
   } catch {
     return {
       ...emptyResult('UNAVAILABLE', value.evidenceId, value.sourceRevision, 'UNVERIFIED', ['LANGEXTRACT_UNAVAILABLE']),
@@ -127,7 +130,7 @@ export async function synthesizeEvidenceClaimsV1(
         sourceId: value.evidenceId,
         sourceUrl,
         sourceRevision: value.sourceRevision,
-        workspaceRevision: null,
+        workspaceRevision: value.workspaceRevision ?? null,
         caseId: value.caseId,
         sourceBytes: originalSourceBytes,
         spanSourceBytes,
@@ -143,9 +146,11 @@ export async function synthesizeEvidenceClaimsV1(
     }
   }
 
+  signal?.throwIfAborted();
   const summary = claims.length > 0
-    ? await summarize({ claims })
+    ? signal ? await summarize({ claims }, undefined, undefined, signal) : await summarize({ claims })
     : { status: 'NOT_REQUESTED' as const, text: null, supportingClaimIds: [], provider: null, modelId: null, modelSelectionChecksum: null };
+  signal?.throwIfAborted();
   const reasonCodes: EvidenceSynthesisReasonCodeV1[] = [];
   if (claims.some((claim) => claim.verificationStatus === 'CONFLICTED' || claim.contradictingClaimIds.length > 0)) {
     reasonCodes.push('CONTRADICTING_CLAIM_LINKS_PRESENT');
@@ -169,7 +174,7 @@ export async function synthesizeEvidenceClaimsV1(
   let taxonomyProposal = taxonomyDraft;
   if (oakTerms.length > 0) {
     try {
-      const oaklibResponse = await searchOaklib({ terms: oakTerms }, { timeoutMs: 3_000 });
+      const oaklibResponse = await searchOaklib({ terms: oakTerms }, { timeoutMs: 3_000, signal });
       taxonomyProposal = proposeEvidenceTaxonomyV1({
         claims,
         registryStatus: 'NOT_CHECKED',

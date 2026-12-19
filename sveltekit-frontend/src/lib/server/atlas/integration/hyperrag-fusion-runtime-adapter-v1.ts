@@ -10,7 +10,7 @@ import {
   type QueryEvidenceExpectationV1,
   verifyAcePacketV3,
 } from '@deeds/parent-atlas';
-import { attachDomainTaxonomyHintFromAcePacketV1 } from './domain-taxonomy-ace-packet-v1.js';
+import { attachDomainTaxonomyHintFromAcePacketV1, attachSidecarAtlasdomHintToAcePacketV1 } from './domain-taxonomy-ace-packet-v1.js';
 
 export type DomainClassificationCompositionStatusV1 = 'ATTACHED' | 'NO_QUALIFIED_CLASSIFICATION' | 'ALREADY_PRESENT' | 'UNAVAILABLE';
 
@@ -160,6 +160,8 @@ export async function enrichAcePacketV3WithHyperRagV1(input: {
   maximumHopCount?: 0 | 1 | 2;
   fanoutLimit?: number;
   score?: number;
+  domainCrosswalk?: { response: unknown; ontologyRevision: string; crosswalkRevision: string;
+    verifiedProposalChecksum: string; verifiedEvidenceRefs: readonly string[] };
 }): Promise<HyperRagFusionRuntimeResultV1 & { packet: AcePacketV3 }> {
   const packet = verifyAcePacketV3(input.packet);
   if (packet.base.hypergraph !== null) {
@@ -203,6 +205,10 @@ export async function enrichAcePacketV3WithHyperRagV1(input: {
   try {
     const graphEnrichedPacket = attachHypergraphEvidenceToAcePacketV3(packet, matching[0]);
     try {
+      if (input.domainCrosswalk) {
+        return { ...result, packet: attachSidecarAtlasdomHintToAcePacketV1({ packet: graphEnrichedPacket,
+          ...input.domainCrosswalk }), domainClassificationStatus: 'ATTACHED' };
+      }
       const classified = attachDomainTaxonomyHintFromAcePacketV1(graphEnrichedPacket);
       return { ...result, packet: classified.packet, domainClassificationStatus: classified.status };
     } catch {

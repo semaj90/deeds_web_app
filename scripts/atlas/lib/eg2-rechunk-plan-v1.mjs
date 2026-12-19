@@ -29,6 +29,10 @@ export async function planReplacementChunksV1({
   size = 800,
   overlap = 100,
 }) {
+  if (!Number.isSafeInteger(maxTokens) || maxTokens <= 0 || !Number.isSafeInteger(size) || size <= 0
+    || !Number.isSafeInteger(overlap) || overlap < 0 || overlap >= size || typeof countTokens !== 'function') {
+    throw new Error('RECHUNK_BUDGET_INVALID');
+  }
   const bytes = Buffer.from(sourceBytes);
   let text;
   try {
@@ -37,6 +41,16 @@ export async function planReplacementChunksV1({
     throw new Error(`RECHUNK_SOURCE_NOT_UTF8:${sourceRef}`);
   }
   const sourceRevision = `sha256:${hex(bytes)}`;
+  // Window coordinates are UTF-16 offsets. Build the UTF-8 boundary map once
+  // so large files do not repeatedly encode every preceding character.
+  const byteOffsets = new Float64Array(text.length + 1).fill(-1);
+  byteOffsets[0] = 0;
+  let utf16Offset = 0, byteOffset = 0;
+  for (const character of text) {
+    utf16Offset += character.length;
+    byteOffset += Buffer.byteLength(character, 'utf8');
+    byteOffsets[utf16Offset] = byteOffset;
+  }
 
   let pending = text.length
     ? chunkTextAtUtf8BoundariesV1(text, size, overlap).map((w) => ({ start: w.start, end: w.end }))
@@ -70,8 +84,11 @@ export async function planReplacementChunksV1({
   accepted.sort((a, b) => a.start - b.start || a.end - b.end);
   const chunks = accepted.map((w) => {
     const content = text.slice(w.start, w.end);
-    const startByte = Buffer.byteLength(text.slice(0, w.start), 'utf8');
-    const endByte = startByte + Buffer.byteLength(content, 'utf8');
+    const startByte = byteOffsets[w.start];
+    const endByte = byteOffsets[w.end];
+    if (startByte === undefined || endByte === undefined || startByte < 0 || endByte < 0) {
+      throw new Error(`RECHUNK_UTF8_BOUNDARY_INVALID:${sourceRef}`);
+    }
     const span = qualifyChunkSourceSpanV1({ sourceBytes: bytes, chunkContent: content, sourceRef, startByte, endByte });
     if (span.status !== 'BYTE_MATCH_NOT_ADMITTED') throw new Error(`RECHUNK_SPAN_REJECTED:${sourceRef}:${span.reason}`);
     return {

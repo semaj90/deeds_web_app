@@ -5,7 +5,9 @@ import {
   runSemanticSearchWorkflow,
   SemanticSearchWorkflowRequestSchema,
   SemanticSearchWorkflowResultSchema,
+  SemanticSearchUnavailableError,
 } from '$lib/server/retrieval/semantic-search-workflow.js';
+import { TRPCError } from '@trpc/server';
 import { refuseVerifiedContextV1, VerifiedContextRequestV1Schema, VerifiedContextResponseV1Schema } from '$lib/server/atlas/execution/verified-context-service-v1.js';
 
 export const searchRouter = router({
@@ -41,10 +43,13 @@ export const searchRouter = router({
     .query(async ({ input, ctx }) => {
       try {
         return await runSemanticSearchWorkflow(input, {
+          ...ctx.semanticSearchRuntimeOptions,
           userId: ctx.userId !== null ? String(ctx.userId) : null,
           caseId: ctx.sessionId,
         });
       } catch (error) {
+        if (error instanceof SemanticSearchUnavailableError)
+          throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: error.message });
         return {
           query: input.query,
           topK: input.topK,

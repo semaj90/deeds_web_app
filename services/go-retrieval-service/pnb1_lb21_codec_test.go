@@ -1,11 +1,50 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"math"
 	"testing"
 )
+
+func TestPNB1RejectsResealedPaddingAndMalformedLengths(t *testing.T) {
+	blob, err := PackPNB1NibbleBitset([]uint8{3}, []bool{true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UnpackPNB1NibbleBitset(blob[:len(blob)-1]); !errors.Is(err, ErrPNB1LengthMismatch) {
+		t.Fatalf("truncated packet: %v", err)
+	}
+	for _, tc := range []struct {
+		offset int
+		bits   byte
+		want   error
+	}{{44, 0x80, ErrPNB1NonZeroHighNibble}, {45, 0x80, ErrPNB1NonZeroTailBits}} {
+		changed := append([]byte(nil), blob...)
+		changed[tc.offset] |= tc.bits
+		sum := sha256.Sum256(changed[44:])
+		copy(changed[12:44], sum[:])
+		if _, err := UnpackPNB1NibbleBitset(changed); !errors.Is(err, tc.want) {
+			t.Fatalf("padding mutation: got %v want %v", err, tc.want)
+		}
+	}
+}
+
+func TestLB21RejectsWrongEndianAndTruncation(t *testing.T) {
+	blob := make([]byte, lb21HeaderSize+4)
+	copy(blob, lb21Magic)
+	binary.LittleEndian.PutUint16(blob[4:6], 1)
+	binary.LittleEndian.PutUint16(blob[6:8], lb21DtypeFloat32)
+	binary.LittleEndian.PutUint32(blob[8:12], 1)
+	if _, _, err := UnpackLB21Float32(blob[:len(blob)-1]); !errors.Is(err, ErrLB21LengthMismatch) {
+		t.Fatalf("truncation: %v", err)
+	}
+	binary.BigEndian.PutUint16(blob[6:8], lb21DtypeFloat32)
+	if _, _, err := UnpackLB21Float32(blob); !errors.Is(err, ErrLB21BadDtype) {
+		t.Fatalf("wrong endian: %v", err)
+	}
+}
 
 func TestPNB1NibbleBitsetRoundTripAndFailClosed(t *testing.T) {
 	nibbles := []uint8{0, 15, 7, 3, 12, 9, 5}

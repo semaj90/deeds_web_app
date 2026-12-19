@@ -8,7 +8,7 @@ import {
   type WorkspaceEventV1,
   type WorkspaceHeadV1,
 } from './workspace-event-sourcing-v1.js';
-import { createPostgresWorkspaceEventHeadStoreV1, writeWorkspaceEventHeadToPostgresV1 } from './workspace-event-head-postgres-adapter-v1.js';
+import { createPostgresWorkspaceEventHeadStoreV1, writeWorkspaceEventHeadToPostgresV1, readPostgresWorkspaceHeadV1, createPostgresOrdinalCurrentReaderV1 } from './workspace-event-head-postgres-adapter-v1.js';
 
 const digest = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
@@ -94,6 +94,20 @@ function fakePool(initialHead: WorkspaceHeadV1) {
 }
 
 describe('postgres workspace event/head adapter', () => {
+  it('reads the durable head and rejects absent or lagging ordinal projections', async () => {
+    const head = createWorkspaceHeadV1({ workspaceId: 'repo:test', baseSnapshotRevision: digest('base'), deltaRootChecksum: digest('root') });
+    const pool = fakePool(head) as unknown as Pool;
+    expect(await readPostgresWorkspaceHeadV1(pool, head.workspaceId)).toEqual(head);
+    const projection = { workspaceId: head.workspaceId, workspaceHeadRevision: head.workspaceHeadRevision,
+      graphWatermark: 'graph:1', dagEpoch: 'dag:1', ordinalMapChecksum: 'a'.repeat(64) };
+    const reader = (value: typeof projection | null) => createPostgresOrdinalCurrentReaderV1({
+      pool, workspaceId: head.workspaceId, readProjection: async () => value,
+    });
+    expect(await reader(projection)()).toEqual(projection);
+    await expect(reader(null)()).rejects.toThrow('ORDINAL_CURRENT_PROJECTION_UNQUALIFIED');
+    await expect(reader({ ...projection, workspaceHeadRevision: 'stale' })()).rejects.toThrow('ORDINAL_CURRENT_PROJECTION_UNQUALIFIED');
+    await expect(reader({ ...projection, ordinalMapChecksum: 'invalid' })()).rejects.toThrow('ORDINAL_CURRENT_PROJECTION_UNQUALIFIED');
+  });
   it('serializes a canonical event, participants, and head, then proves readback', async () => {
     const initial = createWorkspaceHeadV1({ workspaceId: 'repo:test', baseSnapshotRevision: digest('base'), deltaRootChecksum: digest('root') });
     const event = buildWorkspaceEventV1({

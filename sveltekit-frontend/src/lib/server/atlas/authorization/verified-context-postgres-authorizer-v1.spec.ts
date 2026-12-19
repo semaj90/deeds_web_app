@@ -28,6 +28,30 @@ const grant = {
 };
 
 describe('verified-context PostgreSQL workspace authorizer', () => {
+	it('binds scope identity to exact permitted sources and tenant', async () => {
+		const resolve = async (rows: unknown[]) => createVerifiedContextPostgresAuthorizerV1({
+			getGrantsForWorkspaceRevision: async () => rows,
+		} as never)({ actorId: 'actor-1', request: { requestId: 'req', query: 'route', workspaceId }, authority });
+		const original = await resolve([grant]);
+		const changed = await resolve([{ ...grant, permittedSourceRefs: ['src/other.ts'] }]);
+		const tenant = await resolve([{ ...grant, tenantId: 'tenant-1' }]);
+		expect(original).toMatchObject({ status: 'AUTHORIZED' });
+		expect(changed).toMatchObject({ status: 'AUTHORIZED' });
+		if (original.status !== 'AUTHORIZED' || changed.status !== 'AUTHORIZED' || tenant.status !== 'AUTHORIZED') throw new Error('fixture authorization failed');
+		expect(changed.authorityRef).not.toBe(original.authorityRef);
+		expect(tenant.authorityRef).not.toBe(original.authorityRef);
+	});
+
+	it('refuses mixed tenants and non-user grants at the user boundary', async () => {
+		const resolve = async (rows: unknown[]) => createVerifiedContextPostgresAuthorizerV1({
+			getGrantsForWorkspaceRevision: async () => rows,
+		} as never)({ actorId: 'actor-1', request: { requestId: 'req', query: 'route', workspaceId }, authority });
+		await expect(resolve([{ ...grant, tenantId: 'a' }, { ...grant, repositoryId: 'other', tenantId: 'b' }]))
+			.resolves.toEqual({ status: 'BLOCKED', reason: 'WORKSPACE_GRANT_TENANT_AMBIGUOUS' });
+		await expect(resolve([{ ...grant, actorType: 'SERVICE' }]))
+			.resolves.toEqual({ status: 'BLOCKED', reason: 'WORKSPACE_GRANT_NOT_FOUND_FOR_REVISION' });
+	});
+
 	it('authorizes only the actor, workspace, and trusted revision read back from grants', async () => {
 		const grants = { getGrantsForWorkspaceRevision: vi.fn().mockResolvedValue([grant]) };
 		const authorize = createVerifiedContextPostgresAuthorizerV1(grants as never);

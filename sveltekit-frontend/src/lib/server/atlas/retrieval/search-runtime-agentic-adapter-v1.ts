@@ -15,6 +15,7 @@ import type { IsolatedRepresentationFamilyV1 } from '../tensors/codebase-semanti
 import type { FeatureEnvelope } from '../../retrieval/feature-envelope.js';
 import { createSearchRuntime, type SearchResult } from '../../retrieval/search-runtime.js';
 import type { AgenticPatchRecommendationDepsV1 } from './agentic-patch-recommendation-pipeline-v1.js';
+import { readGoOrdinalScopeV1, type GoOrdinalReadFenceV1 } from './go-ordinal-read-fence-v1.js';
 
 const SHA256 = /^sha256:[a-f0-9]{64}$/;
 const MAX_EVIDENCE_SPAN_BYTES = 16 * 1024;
@@ -90,6 +91,13 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 	embeddingModelRevision?: string;
 	/** Current admitted graph revision associated with the sealed candidate population. */
 	graphRevision?: string | null;
+	/** Independently read projection epoch and verified receipt scope, when available. */
+	ordinalReadScope?: {
+		state: GoOrdinalReadFenceV1['state'];
+		readCurrent: GoOrdinalReadFenceV1['readCurrent'];
+		receiptPacketKey: string;
+		receiptPacketRevision: string;
+	};
 	searchRuntime?: Pick<ReturnType<typeof createSearchRuntime>, 'search'>;
 }): Pick<AgenticPatchRecommendationDepsV1, 'searchRuntimeFusedCandidates'> {
 	const taskScope = z.object({
@@ -140,7 +148,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 			);
 			if (!grantResult) throw new Error('AGENTIC_SEARCH_TASK_GRANT_MISSING');
 			const grant = ActorWorkspaceGrantV1Schema.parse(grantResult);
-			if (grant.status !== 'GRANTED' || grant.actorId !== taskScope.actorId
+			if (grant.status !== 'GRANTED' || grant.actorType !== 'USER' || grant.actorId !== taskScope.actorId
 				|| grant.workspaceId !== taskScope.workspaceId || grant.repositoryId !== taskScope.repositoryId
 				|| grant.workspaceRevision !== taskScope.workspaceRevision) {
 				throw new Error('AGENTIC_SEARCH_TASK_GRANT_SCOPE_MISMATCH');
@@ -178,6 +186,39 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				}
 			}
 
+			const ordinalScope = input.ordinalReadScope;
+			if (ordinalScope && (ordinalScope.state.ordinalMap.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum
+				|| ordinalScope.state.head.workspaceId !== taskScope.workspaceId
+				|| ordinalScope.state.head.workspaceHeadRevision !== taskScope.workspaceRevision
+				|| !ordinalScope.receiptPacketKey.trim() || !ordinalScope.receiptPacketRevision.trim())) {
+				throw new Error('AGENTIC_SEARCH_ORDINAL_SCOPE_MISMATCH');
+			}
+			// A fresh task grant is required at every transport boundary. Restrict
+			// the candidate IDs to the exact source bindings requested for this turn.
+			const readAuthorizedCandidateIds = async (): Promise<readonly string[]> => {
+				const raw = await input.grantProvider.getTaskScopedEvidenceReadGrant(
+					taskScope.actorId, taskScope.workspaceId, taskScope.repositoryId, taskScope.workspaceRevision, request.taskId,
+				);
+				const parsed = ActorWorkspaceGrantV1Schema.safeParse(raw);
+				if (!parsed.success) return [];
+				const fresh = parsed.data;
+				if (fresh.status !== 'GRANTED' || fresh.actorId !== taskScope.actorId || fresh.actorType !== 'USER'
+					|| fresh.workspaceId !== taskScope.workspaceId || fresh.repositoryId !== taskScope.repositoryId
+					|| fresh.workspaceRevision !== taskScope.workspaceRevision || fresh.grantRevision !== grant.grantRevision
+					|| !fresh.expiresAt || Date.parse(fresh.expiresAt) <= Date.now()) return [];
+				const permitted = new Set(fresh.permittedSourceRefs ?? []);
+				const requested = new Map(bindings.map(b => [b.sourceRef, b.sourceRevision]));
+				return ordinalMap.candidates.filter(c => c.sourceRef && permitted.has(c.sourceRef)
+					&& requested.get(c.sourceRef) === c.sourceRevision && c.workspaceRevision === taskScope.workspaceRevision)
+					.map(c => c.canonicalId);
+			};
+			const readOrdinalScope = () => ordinalScope
+				? readGoOrdinalScopeV1({
+					state: ordinalScope.state, readCurrent: ordinalScope.readCurrent, readAuthorizedCandidateIds,
+				}, taskScope.workspaceId, taskScope.workspaceRevision)
+				: Promise.resolve(null);
+			const initialOrdinalScope = await readOrdinalScope();
+
 			const result: SearchResult = await runtime.search({
 				text: request.query,
 				userId: scope.actorId,
@@ -196,6 +237,10 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				sourceRevisionByRef: Object.fromEntries(bindings.map((binding) => [binding.sourceRef, binding.sourceRevision])),
 				actorGrant: scope,
 				requireActorGrant: true,
+				...(ordinalScope ? { goOrdinalReadScope: {
+					fence: { state: ordinalScope.state, readCurrent: ordinalScope.readCurrent, readAuthorizedCandidateIds },
+					receiptPacketKey: ordinalScope.receiptPacketKey, receiptPacketRevision: ordinalScope.receiptPacketRevision,
+				} } : {}),
 			});
 			if (result.provenance.hypergraphGraphRevision
 				&& result.provenance.hypergraphGraphRevision !== (input.graphRevision ?? null)) {
@@ -224,6 +269,9 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 					&& candidate.workspaceRevision === scope.workspaceRevision && !candidate.degradedIdentity);
 				if (matches.length !== 1) continue;
 				const candidate = matches[0]!;
+				// Apply the same live ordinal eligibility to lexical and structural
+				// candidates before fetching source bytes.
+				if (initialOrdinalScope && !initialOrdinalScope.byId.has(candidate.canonicalId)) continue;
 				if (candidate.graphRevision !== (input.graphRevision ?? null)) continue;
 				const id = candidate.canonicalId;
 				if (seen.has(id)) throw new Error('AGENTIC_SEARCH_DUPLICATE_CANONICAL_CANDIDATE');
@@ -239,12 +287,37 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				provisional.push({ packet, candidate, rank, score, lanes });
 			}
 			provisional.sort((a, b) => a.rank - b.rank);
+			const assertCurrentGrant = async () => {
+				const finalGrant = ActorWorkspaceGrantV1Schema.safeParse(
+					await input.grantProvider.getTaskScopedEvidenceReadGrant(
+						taskScope.actorId, taskScope.workspaceId, taskScope.repositoryId, taskScope.workspaceRevision, request.taskId,
+					),
+				);
+				if (!finalGrant.success || finalGrant.data.status !== 'GRANTED' || finalGrant.data.actorType !== 'USER'
+					|| finalGrant.data.actorId !== taskScope.actorId || finalGrant.data.workspaceId !== taskScope.workspaceId
+					|| finalGrant.data.repositoryId !== taskScope.repositoryId || finalGrant.data.workspaceRevision !== taskScope.workspaceRevision
+					|| finalGrant.data.grantRevision !== grant.grantRevision || !finalGrant.data.expiresAt
+					|| Date.parse(finalGrant.data.expiresAt) <= Date.now()
+					|| bindings.some(binding => !finalGrant.data.permittedSourceRefs?.includes(binding.sourceRef))) {
+					throw new Error('AGENTIC_SEARCH_TASK_GRANT_CHANGED');
+				}
+			};
+			await assertCurrentGrant();
 			const evidence = resolveTopKEvidenceV1({
 				ordinalMap,
 				selected: selected.sort((a, b) => a.rank - b.rank),
 				port: input.sourceFetchPort,
 				maxItems: request.limit,
 			});
+			// Source-byte hydration is an independent read. A grant can be revoked
+			// while SearchRuntime or the source reader is working.
+			await assertCurrentGrant();
+			if (ordinalScope) {
+				const current = (await readOrdinalScope())!;
+				if (evidence.qualified.some(item => !current.byId.has(item.canonicalId))) {
+					throw new Error('AGENTIC_SEARCH_ORDINAL_AUTHORIZATION_CHANGED');
+				}
+			}
 			const qualifiedByOrdinal = new Map(evidence.qualified.map((item) => [item.ordinal, item]));
 			let emittedEvidenceBytes = 0;
 			const hits = provisional.flatMap((item) => {

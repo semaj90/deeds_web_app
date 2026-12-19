@@ -9,6 +9,7 @@
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { proposeEg2RegistryRepresentationRevisionV1 } from './lib/eg2-turbo8-projection-input-contract-v1.mjs';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -91,6 +92,12 @@ const sourceSnapshotArg = process.argv.find((a) => a.startsWith('--source-snapsh
 if (Boolean(admissionArg) !== Boolean(sourcePlanArg)) throw new Error('SOURCE_ADMISSION_AND_PLAN_PAIR_REQUIRED');
 if ((admissionArg || sourcePlanArg) && !sourceSnapshotArg) throw new Error('SOURCE_SNAPSHOT_REQUIRED');
 const maxRows = limitArg ? Math.max(1, Number(limitArg.slice(8))) : 1_000_000;
+const registryRows = JSON.parse(runPsql(`BEGIN READ ONLY;
+  SELECT coalesce(json_agg(r), '[]'::json) FROM public.atlas_representations r
+  WHERE representation_id = '${REPRESENTATION_ID}' AND verification_status IN ('SAMPLE_VERIFIED','PRODUCTION_VERIFIED');
+  ROLLBACK;`) || '[]');
+if (registryRows.length !== 1) throw new Error('EG2_REPRESENTATION_REGISTRY_UNQUALIFIED');
+const registryRepresentationRevision = proposeEg2RegistryRepresentationRevisionV1(registryRows[0]);
 const pgPageSize = 1000;
 const qdrantBatchSize = 250;
 const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, '');
@@ -257,6 +264,7 @@ function buildPayloadForRow(row, projectionRevision) {
     projectionInputOwner: EG2_FP32_PROJECTION_INPUT_OWNER_V1,
     projectionInputPrecision: EG2_FP32_PROJECTION_INPUT_PRECISION_V1,
     projectionRevision,
+    representationRevision: registryRepresentationRevision,
     sourceAdmission: sourceAdmissionOwner,
   });
 }

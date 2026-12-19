@@ -7,7 +7,7 @@ const nullableText = (value) => {
 };
 
 const REQUIRED_SERVING_FIELDS = [
-  'workspace_id', 'workspace_revision', 'representation_id', 'representation_revision',
+  'workspace_id', 'workspace_revision', 'representation_id', 'representation_revision', 'projection_revision',
   'embedding_revision', 'embedding_schema', 'embedding_model', 'chunk_id', 'candidate_id',
   'packet_key', 'source_ref', 'source_revision', 'source_path', 'file_path',
   'content_hash', 'chunk_hash', 'input_sha256',
@@ -45,6 +45,7 @@ export function evaluateEg2ProjectionServingEligibilityV1(payload) {
   if (!SHA256_REVISION.test(payload.workspace_revision ?? '')
     || !SHA256_REVISION.test(payload.source_revision ?? '')
     || !SHA256_REVISION.test(payload.representation_revision ?? '')
+    || !SHA256_REVISION.test(payload.projection_revision ?? '')
     || !EG2_RTX_MODEL_REVISION.test(payload.embedding_revision ?? '')
     || !SHA256.test(payload.content_hash ?? '')
     || payload.chunk_hash !== payload.content_hash
@@ -53,6 +54,9 @@ export function evaluateEg2ProjectionServingEligibilityV1(payload) {
   }
   if (payload.source_path !== payload.file_path) {
     refusalReasons.push('SOURCE_PATH_FILE_PATH_MISMATCH');
+  }
+  if (payload.representation_revision && payload.representation_revision === payload.projection_revision) {
+    refusalReasons.push('REPRESENTATION_PROJECTION_IDENTITY_COLLISION');
   }
   return { servingQualified: refusalReasons.length === 0, refusalReasons };
 }
@@ -113,6 +117,15 @@ export function buildEg2QdrantProjectionPayloadV1(row, contract) {
       throw new Error(`EG2_PROJECTION_IDENTITY_REQUIRED:${field}`);
     }
   }
+  // The representation revision identifies the registered representation.
+  // A projection recipe or cohort digest cannot supply that identity.
+  const representationRevision = nullableText(contract.representationRevision);
+  if (representationRevision !== null && !SHA256_REVISION.test(representationRevision)) {
+    throw new Error('EG2_REPRESENTATION_REVISION_INVALID');
+  }
+  if (representationRevision !== null && representationRevision === contract.projectionRevision) {
+    throw new Error('EG2_REPRESENTATION_PROJECTION_IDENTITY_COLLISION');
+  }
 
   const contentHash = nullableText(row.content_hash)?.toLowerCase() ?? null;
   const embeddingContentHash = nullableText(row.embedding_content_hash)?.toLowerCase() ?? null;
@@ -169,7 +182,8 @@ export function buildEg2QdrantProjectionPayloadV1(row, contract) {
     source_currentness: admissionProven ? 'CURRENT' : 'UNRESOLVED',
     ...(admissionProven ? { is_current: true, is_superseded: false } : {}),
     representation_id: contract.representationId,
-    representation_revision: contract.projectionRevision,
+    representation_revision: representationRevision,
+    projection_revision: contract.projectionRevision,
     embedding_model: 'google/embeddinggemma-2',
     embedding_revision: row.model_revision,
     embedding_schema: contract.embeddingSchema,
@@ -202,6 +216,7 @@ const READBACK_FIELDS = [
   'source_currentness',
   'representation_id',
   'representation_revision',
+  'projection_revision',
   'embedding_model',
   'embedding_revision',
   'embedding_schema',

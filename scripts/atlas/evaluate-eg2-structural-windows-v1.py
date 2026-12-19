@@ -63,6 +63,76 @@ def windows(text, path, tokenizer, limit, overlap):
     return result
 
 
+def structural_with_residual(raw, spans, path, tokenizer, limit, overlap=0):
+    """Keep fitting source spans and tokenize every uncovered byte range."""
+    raw.decode("utf-8", "strict")
+    if not 0 <= overlap < limit:
+        raise ValueError("INVALID_WINDOW")
+    checked = []
+    for start, end, _ in spans:
+        if not 0 <= start < end <= len(raw):
+            raise ValueError("AST_SLICE_MISMATCH")
+        content = raw[start:end].decode("utf-8", "strict")
+        count = len(tokenizer.encode(formatted(path, content)).ids)
+        checked.append((start, end, count))
+    selected = structural_selection(checked, limit)
+    result = []
+
+    def fill(start, end):
+        if start == end:
+            return
+        segment = raw[start:end].decode("utf-8", "strict")
+        offsets = [start]
+        for char in segment:
+            offsets.append(offsets[-1] + len(char.encode("utf-8")))
+        pieces = windows(segment, path, tokenizer, limit, overlap)
+        # Whitespace-only segments may have no tokenizer offsets.
+        if not pieces:
+            count = len(tokenizer.encode(formatted(path, segment)).ids)
+            if count > limit:
+                raise ValueError("PROMPT_OR_TOKEN_EXCEEDS_LIMIT")
+            result.append((start, end, count, "residual"))
+            return
+        for a, b, count in pieces:
+            result.append((offsets[a], offsets[b], count, "residual"))
+
+    cursor = 0
+    for start, end, count in selected:
+        fill(cursor, start)
+        result.append((start, end, count, "structural"))
+        cursor = end
+    fill(cursor, len(raw))
+    if coverage([(a, b) for a, b, _, _ in result]) != len(raw):
+        raise ValueError("AST_SLICE_MISMATCH")
+    return result
+
+
+def structural_hierarchy(spans, limit):
+    """Describe nesting of observed source spans; crossing spans remain separate roots."""
+    unique = sorted(set(spans), key=lambda s: (s[0], -s[1], s[2]))
+    nodes = []
+    stack = []
+    for start, end, tokens in unique:
+        if not 0 <= start < end or tokens < 0:
+            raise ValueError("AST_SLICE_MISMATCH")
+        while stack and (start >= nodes[stack[-1]]["end"] or end > nodes[stack[-1]]["end"]):
+            stack.pop()
+        parent = stack[-1] if stack else None
+        nodes.append({"start": start, "end": end, "tokens": tokens, "parent": parent})
+        stack.append(len(nodes) - 1)
+    fitting = {i for i, node in enumerate(nodes) if node["tokens"] <= limit}
+    has_fitting_descendant = set()
+    for i in fitting:
+        parent = nodes[i]["parent"]
+        while parent is not None:
+            has_fitting_descendant.add(parent)
+            parent = nodes[parent]["parent"]
+    leaves = [(nodes[i]["start"], nodes[i]["end"], nodes[i]["tokens"])
+              for i in sorted(fitting - has_fitting_descendant)]
+    # Crossing observations can overlap. Resolve them using the existing selector.
+    return nodes, structural_selection(leaves, limit)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--audit", type=Path, required=True)
@@ -121,11 +191,29 @@ def main():
             structural_comparisons = []
             for limit in (128, 256, 384, 512):
                 selected = structural_selection(structural, limit)
+                complete = structural_with_residual(raw, structural, name, tok, limit)
+                hierarchy, leaves = structural_hierarchy(structural, limit)
+                leaf_complete = structural_with_residual(raw, leaves, name, tok, limit)
                 structural_comparisons.append({
                     "limit": limit, "count": len(selected),
                     "coveredBytes": coverage([(a, b) for a, b, _ in selected]),
                     "totalFormattedTokens": sum(n for _, _, n in selected),
                     "spans": selected,
+                    "withResidual": {
+                        "count": len(complete),
+                        "coveredBytes": coverage([(a, b) for a, b, _, _ in complete]),
+                        "totalFormattedTokens": sum(n for _, _, n, _ in complete),
+                        "maxFormattedTokens": max((n for _, _, n, _ in complete), default=0),
+                        "spans": complete,
+                        "residualAuthority": "SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION",
+                    },
+                    "parentChild": {
+                        "nodes": hierarchy,
+                        "leafSpans": leaves,
+                        "withResidualSpans": leaf_complete,
+                        "coveredBytes": coverage([(a, b) for a, b, _, _ in leaf_complete]),
+                        "maxFormattedTokens": max((n for _, _, n, _ in leaf_complete), default=0),
+                    },
                 })
             for limit in (128, 256, 384, 512):
                 for overlap in (0, 32, 64):

@@ -523,8 +523,13 @@ let failures = 0;
 export { assertValidVector };
 // Note: the V2 safety helper (Downloads/atlas-docs-indexer-safety-v2) is not wired here.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  (args.includes('--project-frozen-pg-cohort') ? projectFrozenPgDocCohort() : index()).catch((err) => {
-    console.error(err);
+  if (WRITE && !args.includes('--project-frozen-pg-cohort')) {
+    console.error('LEGACY_OLLAMA_PROJECTION_WRITE_DISABLED: use the qualified frozen PostgreSQL cohort path');
     process.exitCode = 1;
-  });
+  } else {
+    (args.includes('--project-frozen-pg-cohort') ? projectFrozenPgDocCohort() : index()).catch((err) => {
+      console.error(err);
+      process.exitCode = 1;
+    });
+  }
 }

@@ -20,6 +20,7 @@ type semanticAstEvidenceV1 struct {
 	PacketContentDigest                                                       string
 	ChunkID, TreeNodeID, QualifiedSymbol, ParserRevision, GrammarRevision     string
 	SourceBytes, ChunkBytes                                                   []byte
+	ChunkRecipe                                                               string
 	Start, End, ChunkStart, ChunkEnd                                          int64
 	Admitted                                                                  bool
 }
@@ -79,6 +80,23 @@ func semanticAstDigestV1(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
+// Historical fullrepo chunks hash the source reference and ordinal with the content.
+// Accept that recipe only for the exact source-qualified chunk identifier.
+func semanticAstStoredChunkHashMatchesV1(sourceRef, chunkID, stored string, content []byte) bool {
+	if stored == semanticAstDigestV1(content) {
+		return true
+	}
+	prefix := "fullrepo:" + sourceRef + ":"
+	if !strings.HasPrefix(chunkID, prefix) {
+		return false
+	}
+	ordinal := strings.TrimPrefix(chunkID, prefix)
+	if ordinal == "" || strings.Trim(ordinal, "0123456789") != "" {
+		return false
+	}
+	return stored == semanticAstDigestV1(append([]byte(sourceRef+":"+ordinal+":"), content...))
+}
+
 func validateSemanticAstBindingV1(ctx *sharedpb.AtlasRequestContextV2, packet *pb.SemanticAstPacket, e semanticAstEvidenceV1) error {
 	if !completeAtlasRequestIdentity(ctx) || packet == nil || !e.Admitted ||
 		len(ctx.GetPacketRevision()) != 71 || ctx.GetPacketRevision()[:7] != "sha256:" {
@@ -100,14 +118,14 @@ func validateSemanticAstBindingV1(ctx *sharedpb.AtlasRequestContextV2, packet *p
 	}
 	if e.SourceRef == "" || e.SourceRevision != "sha256:"+semanticAstDigestV1(e.SourceBytes) ||
 		packet.GetChunkId() == "" || packet.GetChunkId() != e.ChunkID || len(e.ChunkBytes) == 0 ||
-		packet.GetContentHash() != semanticAstDigestV1(e.ChunkBytes) {
+		!semanticAstStoredChunkHashMatchesV1(e.SourceRef, e.ChunkID, packet.GetContentHash(), e.ChunkBytes) {
 		return errors.New("AST_BINDING_BYTES_MISMATCH")
 	}
 	start, end := packet.GetByteStart(), packet.GetByteEnd()
 	if start != e.Start || end != e.End || start < 0 || end <= start || end > int64(len(e.SourceBytes)) ||
 		packet.GetAstContentHash() != semanticAstDigestV1(e.SourceBytes[start:end]) ||
 		e.ChunkStart < 0 || e.ChunkEnd > int64(len(e.SourceBytes)) || e.ChunkEnd <= e.ChunkStart ||
-		start < e.ChunkStart || end > e.ChunkEnd || !bytes.Equal(e.ChunkBytes, e.SourceBytes[e.ChunkStart:e.ChunkEnd]) {
+		start < e.ChunkStart || end > e.ChunkEnd || !semanticAstChunkBytesMatchV1(e.SourceBytes[e.ChunkStart:e.ChunkEnd], e.ChunkBytes, e.ChunkRecipe) {
 		return errors.New("AST_BINDING_SPAN_MISMATCH")
 	}
 	if !utf8.Valid(e.SourceBytes[start:end]) || !utf8.Valid(e.ChunkBytes) {
@@ -120,4 +138,19 @@ func validateSemanticAstBindingV1(ctx *sharedpb.AtlasRequestContextV2, packet *p
 		return errors.New("AST_BINDING_SYMBOL_MISMATCH")
 	}
 	return nil
+}
+
+// The recipe must come from a validated source-span descriptor, never the caller.
+func semanticAstChunkBytesMatchV1(raw, stored []byte, recipe string) bool {
+	if !utf8.Valid(raw) || !utf8.Valid(stored) {
+		return false
+	}
+	switch recipe {
+	case "", "raw_v1":
+		return bytes.Equal(raw, stored)
+	case "crlf_to_lf_v1":
+		return bytes.Equal(bytes.ReplaceAll(raw, []byte("\r\n"), []byte("\n")), stored)
+	default:
+		return false
+	}
 }

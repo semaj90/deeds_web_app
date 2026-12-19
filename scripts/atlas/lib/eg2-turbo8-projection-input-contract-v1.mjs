@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { sourceBytesMatchRevisionV1 } from './source-byte-revision-v1.mjs';
+import { formatEg2DocumentInputV1 } from './eg2-rechunk-plan-v1.mjs';
+import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './chunk-source-span-v1.mjs';
 
 export const EG2_TURBO8_FP32_INPUT_OWNER_V1 = 'public.codebase_chunk_eg2_embeddings.embedding_fp32';
 export const EG2_TURBO8_FP32_INPUT_PRECISION_V1 = 'FP32';
@@ -24,6 +27,29 @@ export function classifyEg2Turbo8ProjectionInputV1(payload) {
 export const MRL512_TRANSFORM_REVISION = 'eg2-mrl-prefix-l2-f32-v1';
 export const MRL512_PARENT_REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
 
+// Proposed content identity of the existing registry row. This digest alone
+// does not attest that any Qdrant point was produced from that representation.
+export function proposeEg2RegistryRepresentationRevisionV1(row) {
+  const keys = ['representation_id', 'schema_version', 'upstream_model_id', 'upstream_revision',
+    'tokenizer_revision', 'artifact_digest', 'native_dimensions', 'output_dimensions', 'dimension_method',
+    'normalization', 'pooling', 'quantization', 'input_role', 'prompt_template_id',
+    'prompt_template_revision', 'max_input_tokens', 'truncation_policy'];
+  if (!row || keys.some(k => row[k] == null || String(row[k]).trim() === '')
+    || !/^sha256:[a-f0-9]{64}$/.test(row.artifact_digest) || !/^sha256:[a-f0-9]{64}$/.test(row.tokenizer_revision)
+    || !/^eg2-trt-epcontext@sha256:[a-f0-9]{64}$/.test(row.upstream_revision)
+    || row.upstream_model_id !== 'google/embeddinggemma-2' || row.normalization !== 'L2'
+    || Number(row.native_dimensions) !== 768 || ![512, 768].includes(Number(row.output_dimensions))) {
+    throw new Error('EG2_REGISTRY_REPRESENTATION_METADATA_UNQUALIFIED');
+  }
+  const h = createHash('sha256');
+  for (const value of ['atlas.eg2-registry-representation-revision.v1', ...keys.map(k => String(row[k]))]) {
+    const bytes = Buffer.from(value, 'utf8');
+    const size = Buffer.alloc(4); size.writeUInt32BE(bytes.length);
+    h.update(size).update(bytes);
+  }
+  return 'sha256:' + h.digest('hex');
+}
+
 // Same recipe identity as eg2_projection_revision in
 // project_pg18_to_qdrant_turbo16_v1.py. Workspace and source revisions are
 // independent of this transform identity.
@@ -40,9 +66,17 @@ export function eg2Turbo8Mrl512RecipeRevisionV1() {
 
 /** Turbo8 payload identity fields. The content-addressed recipe revision must be
  * supplied by its owner; a recipe digest cannot stand in for that version. */
+export function checkEg2Turbo8RegistryRevisionV1(observed, expected, projection) {
+  if (!observed) return 'REPRESENTATION_REVISION_MISSING';
+  if (observed === projection) return 'REPRESENTATION_PROJECTION_IDENTITY_COLLISION';
+  if (observed !== expected) return 'REGISTRY_REPRESENTATION_REVISION_MISMATCH';
+  return null;
+}
+
 export function buildEg2Turbo8RevisionFieldsV1({ representationRevision, projectionRevision, dimensions }) {
   if (!/^sha256:[a-f0-9]{64}$/.test(representationRevision ?? '')
-    || projectionRevision !== eg2Turbo8Mrl512RecipeRevisionV1() || ![512, 768].includes(dimensions)) throw new Error('EG2_TURBO8_REPRESENTATION_REVISION_MISMATCH');
+    || representationRevision === projectionRevision || projectionRevision !== eg2Turbo8Mrl512RecipeRevisionV1()
+    || ![512, 768].includes(dimensions)) throw new Error('EG2_TURBO8_REPRESENTATION_REVISION_MISMATCH');
   return {
     representation_revision: representationRevision,
     projection_revision: projectionRevision,
@@ -123,4 +157,15 @@ export function buildEg2Turbo8BindingV1(check, baseRepresentation) {
     qualifiedRevisionPoints: check.qualifiedRevisionPoints,
     nullRevisionPoints: check.nullRevisionPoints,
   };
+}
+/** Independent byte diagnostics only. A match never grants a workspace binding. */
+export function assessEg2Turbo8CurrentSourceBytesV1({sourceBytes, sourceRef, sourceRevision, content, relativePath, inputSha256}) {
+  const sourceMatches=sourceBytesMatchRevisionV1(sourceBytes,sourceRevision);
+  const span=typeof content==='string'?qualifyNormalizedLineEndingSpanV1({sourceBytes,chunkContent:content,sourceRef}):null;
+  const spanVerified=span?.status==='BYTE_MATCH_NOT_ADMITTED' && verifyNormalizedLineEndingSpanReadbackV1({descriptor:span,
+    sourceBytes,chunkBytes:Buffer.from(content),expectedSourceRef:sourceRef,expectedSourceRevision:sourceRevision}).verified;
+  const inputMatches=typeof content==='string' && typeof relativePath==='string' &&
+    createHash('sha256').update(formatEg2DocumentInputV1(relativePath,content)).digest('hex')===inputSha256;
+  return {status:sourceMatches?'EXACT_CURRENT_BYTES':'CURRENT_BYTES_CHANGED',byteLength:sourceBytes.byteLength,
+    spanVerified:!!spanVerified,inputDigestMatches:inputMatches};
 }

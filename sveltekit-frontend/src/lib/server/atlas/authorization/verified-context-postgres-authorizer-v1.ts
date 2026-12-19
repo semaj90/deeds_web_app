@@ -34,9 +34,15 @@ export function createVerifiedContextPostgresAuthorizerV1(
 		const permitted = resolved.filter((grant) =>
 			grant.status === 'GRANTED'
 			&& grant.actorId === input.actorId
+			&& grant.actorType === 'USER'
 			&& grant.workspaceId === workspaceId
 			&& grant.workspaceRevision === input.authority.workspaceRevision,
 		);
+		// This boundary receives an authenticated user ID, without a tenant selector.
+		// Combining grants across tenants would widen the user's scope.
+		if (new Set(permitted.map((grant) => grant.tenantId ?? null)).size > 1) {
+			return { status: 'BLOCKED', reason: 'WORKSPACE_GRANT_TENANT_AMBIGUOUS' };
+		}
 		const repositoryIds = [...new Set(permitted.map((grant) => grant.repositoryId))].sort();
 		const allowedSourceRefs = [...new Set(permitted.flatMap((grant) => grant.permittedSourceRefs ?? []))].sort();
 		if (repositoryIds.length === 0 || allowedSourceRefs.length === 0) {
@@ -44,8 +50,14 @@ export function createVerifiedContextPostgresAuthorizerV1(
 		}
 
 		const grantBindings = permitted
-			.map((grant) => ({ repositoryId: grant.repositoryId, grantRevision: grant.grantRevision }))
-			.sort((a, b) => a.repositoryId.localeCompare(b.repositoryId, 'en'));
+			.map((grant) => ({
+				repositoryId: grant.repositoryId,
+				grantRevision: grant.grantRevision,
+				actorType: grant.actorType,
+				tenantId: grant.tenantId ?? null,
+				permittedSourceRefs: [...(grant.permittedSourceRefs ?? [])].sort(),
+			}))
+			.sort((a, b) => a.repositoryId.localeCompare(b.repositoryId, 'en') || a.grantRevision.localeCompare(b.grantRevision, 'en'));
 		return {
 			status: 'AUTHORIZED',
 			actorId: input.actorId,
@@ -54,7 +66,7 @@ export function createVerifiedContextPostgresAuthorizerV1(
 			repositoryIds,
 			allowedSourceRefs,
 			authorityRef: `postgresql:atlas_actor_workspace_source_grants_v1:${canonicalSha256V1({
-				schema: 'atlas.verified-context-grant-set.v1',
+				schema: 'atlas.verified-context-grant-set.v2',
 				actorId: input.actorId,
 				workspaceId,
 				workspaceRevision: input.authority.workspaceRevision,

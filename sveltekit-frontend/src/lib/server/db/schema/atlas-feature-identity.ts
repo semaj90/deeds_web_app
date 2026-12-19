@@ -61,6 +61,7 @@ export const atlasFeatureConceptCrosswalk = pgTable(
     foreignKey({ columns: [table.sourceNamespace, table.localFeatureId], foreignColumns: [atlasFeatureSourceIdentities.sourceNamespace, atlasFeatureSourceIdentities.localFeatureId], name: 'atlas_feature_concept_crosswalk_identity_fk' }).onDelete('restrict'),
     foreignKey({ columns: [table.canonicalFeatureId], foreignColumns: [atlasFeatureConcepts.canonicalFeatureId], name: 'atlas_feature_concept_crosswalk_target_fk' }).onDelete('restrict'),
     index('atlas_feature_concept_crosswalk_target_idx').on(table.canonicalFeatureId),
+    index('atlas_feature_crosswalk_source_revision_idx').on(table.workspaceRevision, table.sourceRef, table.sourceRevision).where(sql`${table.crosswalkStatus} = 'REVIEWED'`),
     index('atlas_feature_concept_crosswalk_current_idx').on(table.sourceNamespace, table.localFeatureId, table.crosswalkRevision.desc()).where(sql`${table.crosswalkStatus} IN ('REVIEWED', 'WITHDRAWN')`),
     check('atlas_feature_concept_crosswalk_revision_positive', sql`${table.crosswalkRevision} >= 1`),
     check('atlas_feature_concept_crosswalk_status_valid', sql`${table.crosswalkStatus} IN ('PROPOSED', 'REVIEWED', 'WITHDRAWN', 'SUPERSEDED')`),
@@ -68,5 +69,6 @@ export const atlasFeatureConceptCrosswalk = pgTable(
     check('atlas_feature_concept_crosswalk_reviewed_consistent', sql`${table.crosswalkStatus} NOT IN ('REVIEWED', 'WITHDRAWN') OR (${table.reviewedBy} IS NOT NULL AND ${table.reviewedAt} IS NOT NULL)`),
     check('atlas_feature_concept_crosswalk_evidence_is_array', sql`jsonb_typeof(${table.evidenceRefs}) = 'array'`),
     check('atlas_feature_concept_crosswalk_source_qualified', sql`${table.crosswalkStatus} = 'PROPOSED' OR (${table.sourceRef} IS NOT NULL AND ${table.sourceRevision} IS NOT NULL)`),
+    check('atlas_feature_concept_crosswalk_reviewed_evidence', sql`${table.crosswalkStatus} <> 'REVIEWED' OR (coalesce(btrim(${table.sourceRef}), '') <> '' AND coalesce(btrim(${table.sourceRevision}), '') <> '' AND coalesce(btrim(${table.workspaceRevision}), '') <> '' AND jsonb_array_length(${table.evidenceRefs}) > 0)`),
   ]
 );

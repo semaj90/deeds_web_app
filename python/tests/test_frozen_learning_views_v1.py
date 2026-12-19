@@ -11,7 +11,7 @@ def corpus():
     splits = {}
     for split in ("train", "val", "held_out"):
         splits[split] = [{"queryId": split, "queryText": "Find evidence", "bundleChecksum": "sha256:" + "a" * 64,
-                          "candidateContext": [{"chunkId": split, "sourceRef": split + ".py", "sourceRevision": "r1", "text": "actual quote"}],
+                          "candidateContext": [{"chunkId": split, "sourceRef": split + ".py", "sourceRevision": "r1", "text": split + " actual quote"}],
                           "expectedChunkId": split, "expectedGrade": 3, "expectedQuote": "actual"}]
     return {"schema": "atlas.gepa-frozen-corpus.v1", "canonicalAuthority": False,
             "writesPerformed": False, "hiddenStatePersisted": False, "splits": splits,
@@ -59,6 +59,12 @@ class TestFrozenLearningViews(unittest.TestCase):
         c = corpus()
         c["splits"]["train"][0]["expectedQuote"] = "invented"
         with self.assertRaisesRegex(ValueError, "GOLD_QUOTE"):
+            project(rehash(c))
+
+    def test_aliased_chunk_content_cannot_cross_splits(self):
+        c = corpus()
+        c["splits"]["held_out"][0]["candidateContext"][0]["text"] = c["splits"]["train"][0]["candidateContext"][0]["text"]
+        with self.assertRaisesRegex(ValueError, "CONTENT_LEAKAGE"):
             project(rehash(c))
 
     def test_zero_grade_abstention(self):

@@ -291,6 +291,25 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       if (sourceRevisionSetDigest(result.evidence.qualified.map((item) => item.sourceRevision)) !== manifest.identityInput.evidenceRevisions.sourceRevision) {
         return blocked(request.requestId, 'CONTEXT_SOURCE_REVISION_SET_MISMATCH', 'CONTEXT_MANIFEST');
       }
+      // Retrieval and source readback can outlive a grant. Recheck before exposing context.
+      let finalScope: VerifiedContextWorkspaceScopeV1;
+      try {
+        const finalAuthority = await (ports.resolveWorkspaceAuthority ?? resolveTrustedWorkspaceAuthorityV1)();
+        if (finalAuthority.status !== 'TRUSTED' || finalAuthority.workspaceRevision !== authority.workspaceRevision) {
+          return blocked(request.requestId, 'WORKSPACE_AUTHORITY_CHANGED', 'WORKSPACE_AUTHORITY');
+        }
+        const reread = await ports.authorizeWorkspaceScope({ actorId, request, authority: finalAuthority });
+        if (reread.status !== 'AUTHORIZED') return blocked(request.requestId, 'WORKSPACE_GRANT_CHANGED', 'WORKSPACE_AUTHORIZATION');
+        finalScope = VerifiedContextWorkspaceScopeV1Schema.parse(reread);
+      } catch {
+        return blocked(request.requestId, 'WORKSPACE_GRANT_READBACK_UNAVAILABLE', 'WORKSPACE_AUTHORIZATION');
+      }
+      const scopeIdentity = (value: VerifiedContextWorkspaceScopeV1) => sha({
+        ...value, repositoryIds: [...value.repositoryIds].sort(), allowedSourceRefs: [...value.allowedSourceRefs].sort(),
+      });
+      if (scopeIdentity(finalScope) !== scopeIdentity(scope)) {
+        return blocked(request.requestId, 'WORKSPACE_GRANT_CHANGED', 'WORKSPACE_AUTHORIZATION');
+      }
       const proposal: DspyRepairOutputV1 = {
         schema: 'atlas.dspy-repair-output.v1', contextManifestChecksum: `sha256:${manifest.identityChecksum}`,
         diagnosis: `Verified evidence for ${prompt.phase}`, targetCandidates: result.evidence.qualified.map((item) => item.canonicalId),

@@ -41,8 +41,16 @@ def _load_verified_snapshot(artifact_dir: Path) -> tuple[dict[str, Any], list[di
         }
         for row in frame.itertuples(index=False)
     ]
-    if manifest.get("schema") != "atlas.current-structural-graph-artifact-v1":
+    schema = manifest.get("schema")
+    if schema not in (
+        "atlas.current-structural-graph-artifact-v1",
+        "atlas.graph-projection-artifact.v1",
+    ):
         raise ValueError("GRAPH_PROJECTION_SCHEMA_UNSUPPORTED")
+    if manifest.get("canonicalAuthority") is not False or manifest.get("writesPerformed") is not False:
+        raise ValueError("GRAPH_PROJECTION_AUTHORITY_FLAGS_INVALID")
+    if manifest.get("mode") != "NON_PRODUCTION_DERIVED_ARTIFACT":
+        raise ValueError("GRAPH_PROJECTION_MODE_INVALID")
     ordinal_rows = [
         {"graphOrdinal": row.get("gpu_node_id"), "graphNodeKey": row.get("graph_node_key")}
         for row in nodes
@@ -52,14 +60,18 @@ def _load_verified_snapshot(artifact_dir: Path) -> tuple[dict[str, Any], list[di
         str(manifest.get("workspaceRevision") or ""),
         ordinal_rows,
     )
-    adapted_manifest = {
-        **manifest,
-        "schema": "atlas.graph-projection-artifact.v1",
-        "mode": "NON_PRODUCTION_DERIVED_ARTIFACT",
-        "graphOrdinalMapChecksum": graph_ordinal_checksum,
-        "writesPerformed": False,
-        "canonicalAuthority": False,
-    }
+    if schema == "atlas.graph-projection-artifact.v1":
+        # Preserve the producer's identity and authority flags for validation.
+        adapted_manifest = manifest
+    else:
+        adapted_manifest = {
+            **manifest,
+            "schema": "atlas.graph-projection-artifact.v1",
+            "mode": "NON_PRODUCTION_DERIVED_ARTIFACT",
+            "graphOrdinalMapChecksum": graph_ordinal_checksum,
+            "writesPerformed": False,
+            "canonicalAuthority": False,
+        }
     snapshot = validate_graph_projection_artifact_v1(adapted_manifest, nodes, edges)
 
     plan_path = (ROOT / str(manifest.get("sourcePlan") or "")).resolve()

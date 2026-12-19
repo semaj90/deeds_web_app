@@ -319,7 +319,9 @@ def build_external_doc_relation_proposal_v1(
     if source_readback is None:
         if not isinstance(normalized_page_bytes, bytes):
             raise ValueError("SOURCE_READBACK_OR_NORMALIZED_BYTES_REQUIRED")
-        doc_sha = str(chunk.get("document_checksum") or _sha256_hex(normalized_page_bytes))
+        doc_sha = chunk.get("document_checksum")
+        if not isinstance(doc_sha, str) or len(doc_sha) != 64 or any(c not in "0123456789abcdef" for c in doc_sha):
+            raise ValueError("CAPTURE_READBACK_SHA256_REQUIRED")
         source_readback = {
             "source_id": chunk.get("source_id"),
             "source_revision": chunk.get("source_revision"),

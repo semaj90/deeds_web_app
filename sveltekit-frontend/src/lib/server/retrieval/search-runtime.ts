@@ -23,7 +23,7 @@ import { buildPolicyStateFromRerankSignals } from '../analysis/hmm-policy-bridge
 import { buildPolicyStateVector } from '../atlas/policy/policy-state.js';
 import { budgetFor } from '../atlas/policy/execution-budget.js';
 import { routePolicy } from '../atlas/policy/policy-router.js';
-import { buildXgboostScoreRowsForBundleV1 } from '../atlas/classification/xgboost-score-rows-v1.js';
+import { bindXgboostScoreRowsForBundleV1, type BoundXgboostScoreRowsV1 } from '../atlas/classification/xgboost-score-rows-v1.js';
 import type { ServerFeatureBundleV1 } from '../atlas/features/server-feature-bundle-v1.js';
 import { appendSearchRuntimeTrainingRow, hasNonPlaceholderPolicyTrainingRevisions } from '../atlas/policy/policy-training.js';
 import { CANONICAL_EMBEDDING_DIMENSION } from '../vector/embedding-dimension-guard.js';
@@ -283,6 +283,10 @@ export interface Candidate {
    * `identityStatus` precedence above. Wiring it into V2-based dedup is a separate, later step.
    */
   canonicalChunkId?: string | null;
+  physicalChunkRowId?: string | null;
+  contentHashRecipe?: string | null;
+  lineageBindingChecksum?: string | null;
+  lineageProducerRevision?: string | null;
 }
 
 export const FunctionRegistryCandidateEvidenceV1Schema = z.object({
@@ -616,6 +620,13 @@ export interface SearchResult {
  * Qdrant/Postgres/Redis.
  */
 export interface SearchRuntimeConfig {
+  /** Server-owned source of independently verified Go AST packets and canonical byte readbacks. */
+  semanticAstSource?: (input: {
+    query: string; runId: string;
+    grant: import('../atlas/execution/verified-context-service-v1.js').VerifiedContextWorkspaceScopeV1;
+    sourceRevisionByRef: Readonly<Record<string, string>>; signal?: AbortSignal;
+  }) => Promise<{ packets: ReturnType<typeof import('../atlas/retrieval/go-semantic-ast-receipt-v1.js').verifyGoSemanticAstReceiptV1>['packets'];
+    bindings: readonly import('../atlas/retrieval/go-semantic-ast-candidates-v1.js').SemanticAstCanonicalBindingV1[] } | null>;
   /** Server-owned resolver and projection. Query payloads cannot authorize scoring. */
   xgboostFeatureSource?: {
     manifest: unknown;
@@ -624,6 +635,7 @@ export interface SearchRuntimeConfig {
       actorId: string;
       workspaceId: string;
       workspaceRevision: string;
+      readOnly: boolean;
       candidates: readonly FeatureEnvelope[];
     }) => Promise<ServerFeatureBundleV1 | null>;
   };
@@ -708,6 +720,7 @@ interface StageTiming {
  * Single entry point for all retrieval operations
  */
 export class SearchRuntime {
+  private semanticAstSource?: SearchRuntimeConfig['semanticAstSource'];
   private xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
   private userId?: string;
   private caseId?: string;
@@ -722,6 +735,7 @@ export class SearchRuntime {
   private lexicalOnly: boolean;
 
   constructor(config: SearchRuntimeConfig) {
+    this.semanticAstSource = config.semanticAstSource;
     this.xgboostFeatureSource = config.xgboostFeatureSource;
     this.userId = config.userId;
     this.caseId = config.caseId;
@@ -761,6 +775,12 @@ export class SearchRuntime {
         revoked?: boolean;
       };
       requireActorGrant?: boolean;
+      /** Supplied by the qualified workspace projection and current authorization owners. */
+      goOrdinalReadScope?: {
+        fence: import('../atlas/retrieval/go-ordinal-read-fence-v1.js').GoOrdinalReadFenceV1;
+        receiptPacketKey: string;
+        receiptPacketRevision: string;
+      };
       nativeDenseTopK?: {
         queryVector: Float32Array;
         corpusMatrix: Float32Array;
@@ -815,7 +835,7 @@ export class SearchRuntime {
         if (query.workspaceRevision && parsedGrant.data.workspaceRevision !== query.workspaceRevision) {
           throw new Error('ACTOR_GRANT_REVISION_MISMATCH');
         }
-        validatedGrant = executionContext.actorGrant;
+        validatedGrant = parsedGrant.data;
       }
       const explicitEg2 = isExplicitEg2RepresentationId(query.representationId);
       if (explicitEg2 && (!validatedGrant || !this.userId)) {
@@ -877,9 +897,14 @@ export class SearchRuntime {
             embeddingModelId: executionContext.embeddingModelId,
             embeddingModelRevision: executionContext.embeddingModelRevision,
             allowedSourceRefs: goAllowedSources,
+            ...(executionContext.goOrdinalReadScope ? {
+              ordinalFence: executionContext.goOrdinalReadScope.fence,
+              receiptPacketKey: executionContext.goOrdinalReadScope.receiptPacketKey,
+              receiptPacketRevision: executionContext.goOrdinalReadScope.receiptPacketRevision,
+            } : {}),
           }
         : undefined;
-      let goProjectionBinding: { projectionRevision: string } | null = null;
+      let goProjectionBinding: { projectionRevision: string; representationIdentityRevision: string } | null = null;
       let goProjectionUnavailableReason: string | undefined;
       if (explicitEg2 && goRetrievalContext) {
         try {
@@ -899,12 +924,30 @@ export class SearchRuntime {
           ? { includeGoDenseLane: true, vectorLaneSkipReason: 'eg2_go_dense_selected' }
           : legacyEmbeddingHealthy ? {} : { vectorLaneUnavailableReason: 'EMBEDDING_SERVICE_UNAVAILABLE' }),
         signal: executionContext.signal,
+        ...(validatedGrant ? {
+          requireQualifiedLexical: true,
+          ...(sourceRevisionMapComplete && goWorkspaceRevision && goAllowedSources && sourceRevisionByRef ? {
+            qualifiedLexicalScope: {
+              workspaceRevision: goWorkspaceRevision,
+              scorer: 'PARADEDB_BM25' as const,
+              sourceRevisionByRef: Object.fromEntries(goAllowedSources.map(ref => [ref, sourceRevisionByRef[ref]])),
+            },
+          } : {}),
+        } : {}),
         ...(goProjectionUnavailableReason ? { goProjectionUnavailableReason } : {}),
         ...(goRetrievalContext && (!explicitEg2 || goProjectionBinding)
           ? { goRetrievalContext: { ...goRetrievalContext, ...goProjectionBinding } }
           : {}),
       });
       executionContext.signal?.throwIfAborted();
+      if (this.semanticAstSource && !this.lexicalOnly && validatedGrant && this.userId && sourceRevisionMapComplete && sourceRevisionByRef) {
+        const { materializeGoSemanticAstCandidatesV1 } = await import('../atlas/retrieval/go-semantic-ast-candidates-v1.js');
+        const ast = await this.semanticAstSource({ query: query.text, runId, grant: validatedGrant,
+          sourceRevisionByRef, signal: executionContext.signal });
+        executionContext.signal?.throwIfAborted();
+        if (ast) candidates.push(...materializeGoSemanticAstCandidatesV1({ ...ast, grant: validatedGrant,
+          workspaceRevision: validatedGrant.workspaceRevision, sourceRevisionByRef }));
+      }
       const bindingComplete = Boolean(executionContext.taskId && query.workspaceId && query.workspaceRevision
         && sourceRevisionMapComplete && query.representationId && query.representationRevision);
       const laneReceipts = rawLaneReceipts.map((receipt) => ({
@@ -1025,6 +1068,12 @@ export class SearchRuntime {
             workspaceId: candidate.workspaceId,
             workspaceRevision: candidate.workspaceRevision,
             sourceRevision: candidate.sourceRevision,
+            content_hash: candidate.content_hash,
+            contentHashRecipe: candidate.contentHashRecipe,
+            canonicalChunkId: candidate.canonicalChunkId,
+            physicalChunkRowId: candidate.physicalChunkRowId,
+            lineageBindingChecksum: candidate.lineageBindingChecksum,
+            lineageProducerRevision: candidate.lineageProducerRevision,
             representationId: candidate.representationId,
             representationRevision: candidate.representationRevision,
             treeNodeId: candidate.treeNodeId,
@@ -1142,6 +1191,12 @@ export class SearchRuntime {
           treeNodeId: source.treeNodeId ?? null,
           workspaceRevision: source.workspaceRevision ?? null,
           sourceRevision: source.sourceRevision ?? null,
+          content_hash: source.content_hash ?? null,
+          contentHashRecipe: source.contentHashRecipe ?? null,
+          canonicalChunkId: source.canonicalChunkId ?? null,
+          physicalChunkRowId: source.physicalChunkRowId ?? null,
+          lineageBindingChecksum: source.lineageBindingChecksum ?? null,
+          lineageProducerRevision: source.lineageProducerRevision ?? null,
           graphRevision: source.graphRevision ?? null,
           functionRegistryEvidence: source.functionRegistryEvidence,
         };
@@ -1187,6 +1242,12 @@ export class SearchRuntime {
             workspaceId: scoreCandidate.workspaceId,
             workspaceRevision: scoreCandidate.workspaceRevision,
             sourceRevision: scoreCandidate.sourceRevision,
+            content_hash: scoreCandidate.content_hash,
+            contentHashRecipe: scoreCandidate.contentHashRecipe,
+            canonicalChunkId: scoreCandidate.canonicalChunkId,
+            physicalChunkRowId: scoreCandidate.physicalChunkRowId,
+            lineageBindingChecksum: scoreCandidate.lineageBindingChecksum,
+            lineageProducerRevision: scoreCandidate.lineageProducerRevision,
             representationId: scoreCandidate.representationId,
             representationRevision: scoreCandidate.representationRevision,
             treeNodeId: scoreCandidate.treeNodeId,
@@ -1521,7 +1582,7 @@ export class SearchRuntime {
     query: SearchQuery,
     options?: Pick<NonNullable<Parameters<typeof import('./retrieve-candidates.js').retrieveAllCandidatesWithReceipts>[3]>,
       'includeVectorLanes' | 'includeGoDenseLane' | 'lexicalOnly' | 'vectorLaneUnavailableReason' | 'vectorLaneSkipReason' |
-      'signal' | 'goRetrievalContext' | 'goProjectionUnavailableReason'>
+      'signal' | 'goRetrievalContext' | 'goProjectionUnavailableReason' | 'qualifiedLexicalScope' | 'requireQualifiedLexical'>
   ): Promise<{ candidates: Candidate[]; laneReceipts: import('./retrieve-candidates.js').RetrievalLaneReceipt[] }> {
     if (!this.injectedRetrievers || this.injectedRetrievers.length === 0) {
       const mod = await import('./retrieve-candidates.js');
@@ -1999,24 +2060,26 @@ export class SearchRuntime {
       policyStateHint: policyDecision.stateHint,
     });
 
-    let scoreRows: ReturnType<typeof buildXgboostScoreRowsForBundleV1>['scoreRows'] = null;
+    let boundScoreRows: BoundXgboostScoreRowsV1 | null = null;
+    let scoreRowsSnapshotRevision: string | undefined;
     if (this.xgboostFeatureSource && grant && query.workspaceRevision && query.workspaceId &&
         grant.workspaceId === query.workspaceId && grant.workspaceRevision === query.workspaceRevision &&
         envelopes.every((envelope) => !!envelope.source_ref && grant.allowedSourceRefs.includes(envelope.source_ref))) {
       try {
         const bundle = await this.xgboostFeatureSource.resolve({
           requestId: runId, actorId: grant.actorId, workspaceId: grant.workspaceId,
-          workspaceRevision: query.workspaceRevision, candidates: envelopes,
+          workspaceRevision: query.workspaceRevision, readOnly: this.readOnly, candidates: envelopes,
         });
         if (bundle) {
-          scoreRows = buildXgboostScoreRowsForBundleV1({
+          scoreRowsSnapshotRevision = bundle.candidateSnapshotRevision;
+          boundScoreRows = bindXgboostScoreRowsForBundleV1({
             bundle, manifest: this.xgboostFeatureSource.manifest,
             requestId: runId, workspaceRevision: query.workspaceRevision,
             candidates: envelopes.map((envelope) => ({
               packetKey: envelope.packet_key, sourceRef: envelope.source_ref,
               sourceRevision: envelope.source_revision, workspaceRevision: envelope.workspace_revision,
             })),
-          }).scoreRows;
+          });
         }
       } catch {
         console.warn('[stage:rerank] qualified feature source unavailable');
@@ -2041,7 +2104,10 @@ export class SearchRuntime {
       policyDecision,
       policyState,
       executionBudget,
-      scoreRows,
+      boundScoreRows,
+      scoreRowsRequestId: runId,
+      scoreRowsWorkspaceRevision: query.workspaceRevision,
+      scoreRowsSnapshotRevision,
     });
 
     // DIAGNOSTIC: Log output state
@@ -2644,6 +2710,7 @@ export function createSearchRuntime(config?: {
   lexicalOnly?: boolean;
   reranker?: SearchRuntimeConfig['reranker'];
   functionRegistry?: SearchRuntimeConfig['functionRegistry'];
+  semanticAstSource?: SearchRuntimeConfig['semanticAstSource'];
   xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
 }): SearchRuntime {
   return new SearchRuntime(config ?? {});
@@ -2660,6 +2727,7 @@ export function createProductionSearchRuntime(config?: {
   lexicalOnly?: boolean;
   reranker?: SearchRuntimeConfig['reranker'];
   functionRegistry?: SearchRuntimeConfig['functionRegistry'];
+  semanticAstSource?: SearchRuntimeConfig['semanticAstSource'];
   xgboostFeatureSource?: SearchRuntimeConfig['xgboostFeatureSource'];
   postProcessConfig?: SearchRuntimeConfig['postProcessConfig'];
 }): SearchRuntime {

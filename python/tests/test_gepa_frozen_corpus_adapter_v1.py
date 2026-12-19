@@ -29,15 +29,15 @@ def _mk_bundle_and_env(
     c0_sha = "sha256:" + hashlib.sha256(raw).hexdigest()
     q_sha = "sha256:" + hashlib.sha256(raw[:5]).hexdigest()
     alt_ref = shared_candidate_ref or f"scripts/atlas/other_{qid}.mjs"
-    alt_raw = b"distractor text"
+    alt_raw = f"distractor text {shared_candidate_ref or qid}".encode("utf-8")
     alt_sha = "sha256:" + hashlib.sha256(alt_raw).hexdigest()
     bundle = build_versioned_replay_bundle_v1(
         query_id=qid,
         query_text=f"Question {qid}?",
         feature_definitions=["authority_norm", "domain_fit"],
         candidates=[
-            {"chunkId": f"{qid}:c0", "sourceRef": src_file, "sourceRevision": "sha256:r1", "chunkSha256": c0_sha},
-            {"chunkId": f"{qid}:c1", "sourceRef": alt_ref, "sourceRevision": "sha256:r1", "chunkSha256": alt_sha},
+            {"chunkId": f"{qid}:c0", "sourceRef": src_file, "sourceRevision": c0_sha, "chunkSha256": c0_sha},
+            {"chunkId": f"{qid}:c1", "sourceRef": alt_ref, "sourceRevision": alt_sha, "chunkSha256": alt_sha},
         ],
         feature_matrix=[[0.9, 0.8], [0.1, 0.2]],
         presence_mask=[[1, 1], [1, 1]],
@@ -50,11 +50,23 @@ def _mk_bundle_and_env(
             {"sourceRef": src_file, "startByte": 0, "endByte": 5, "quote": "hello", "quoteSha256": q_sha}
         ],
     )
-    revs = {src_file: "sha256:r1", alt_ref: "sha256:r1"}
+    revs = {src_file: c0_sha, alt_ref: alt_sha}
     hashes = {f"{qid}:c0": c0_sha, f"{qid}:c1": alt_sha}
     bytes_map = {src_file: raw, alt_ref: alt_raw}
     spans = {f"{qid}:c0": (0, len(raw)), f"{qid}:c1": (0, len(alt_raw))}
     return bundle, revs, hashes, bytes_map, spans
+
+
+def test_candidate_source_aliases_share_a_split_group() -> None:
+    from atlas_graph_runtime.gepa_frozen_corpus_adapter_v1 import _group_by_candidate_source_overlap_v1
+
+    records = [
+        {"queryId": "a", "candidateContext": [{"sourceRef": "one", "sourceContentSha256": "a" * 64}]},
+        {"queryId": "b", "candidateContext": [{"sourceRef": "alias", "sourceContentSha256": "a" * 64}]},
+        {"queryId": "c", "candidateContext": [{"sourceRef": "other", "sourceContentSha256": "b" * 64}]},
+    ]
+    groups = _group_by_candidate_source_overlap_v1(records)
+    assert sorted(sorted(row["queryId"] for row in group) for group in groups.values()) == [["a", "b"], ["c"]]
 
 
 def test_build_frozen_gepa_corpus_full_context_and_group_split() -> None:

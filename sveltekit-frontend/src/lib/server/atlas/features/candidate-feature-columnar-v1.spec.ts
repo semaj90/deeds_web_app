@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { assessCandidateFeatureCoverageV1 } from './candidate-feature-columnar-v1.js';
 
 import { materializeCandidateOrdinalMap } from './canonical-candidate-v1.js';
 import { materializeCandidateFeatureSnapshot } from './candidate-feature-snapshot-v1.js';
@@ -192,6 +193,18 @@ describe('CandidateFeatureColumnarV1', () => {
     expect(a.featureDtype).toBe('float32');
     expect(a.logicalRowsOnly).toBe(true);
     expect(a.identityAuthority).toBe(false);
+  });
+
+  it('measures challenger coverage using presence rather than numeric zero', () => {
+    const columnar = materializeCandidateFeatureColumnar({ snapshot: fixtureSnapshot(), producerRevision: 'columnar:test' });
+    const report = assessCandidateFeatureCoverageV1(columnar);
+    expect(report.rows[0].present).toBe(columnar.featurePresence.slice(0, columnar.featureCount).reduce<number>((a, b) => a + b, 0));
+    expect(report.rows[0].coverage).toBe(report.rows[0].present / columnar.featureCount);
+    expect(assessCandidateFeatureCoverageV1(columnar, 1).eligible).toBe(false);
+    expect(() => assessCandidateFeatureCoverageV1(columnar, 1.1)).toThrow('COVERAGE_INPUT_INVALID');
+    expect(() => assessCandidateFeatureCoverageV1({ ...columnar, featurePresence: columnar.featurePresence.map(() => 1) })).toThrow('COVERAGE_CHECKSUM_MISMATCH');
+    expect(() => assessCandidateFeatureCoverageV1({ ...columnar, canonicalIds: columnar.canonicalIds.map(() => 'substituted') })).toThrow('COVERAGE_CHECKSUM_MISMATCH');
+    expect(() => assessCandidateFeatureCoverageV1({ ...columnar, sourceRevisions: columnar.sourceRevisions.map(() => 'stale') })).toThrow('COVERAGE_CHECKSUM_MISMATCH');
   });
 
   it('distinguishes a real numeric zero from missing evidence', () => {

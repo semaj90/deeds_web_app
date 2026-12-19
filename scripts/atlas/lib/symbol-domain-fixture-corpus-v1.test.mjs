@@ -22,7 +22,7 @@ test('checksummed fixture corpus is deterministic and explicitly non-canonical',
   assert.equal(first.writesPerformed, false);
   assert.equal(first.counts.files, 7);
   assert.equal(first.counts.symbols, 10);
-  assert.equal(first.counts.retrievalCases, 8);
+  assert.equal(first.counts.retrievalCases, 11);
   assert.equal(first.counts.sameRelativePathGroups, 1);
   assert.equal(first.counts.noAnswerCases, 1);
   const corpus = await buildSymbolDomainFixtureCorpusV1();
@@ -139,7 +139,7 @@ test('unavailable production retrieval signals remain null with zero masks', asy
 
 test('frozen retrieval cases bind positives and hard negatives to the fixture workspace only', async () => {
   const corpus = await buildSymbolDomainFixtureCorpusV1();
-  assert.equal(corpus.retrievalCases.length, 8);
+  assert.equal(corpus.retrievalCases.length, 11);
   for (const retrievalCase of corpus.retrievalCases) {
     assert.equal(retrievalCase.fixtureOnly, true);
     assert.equal(retrievalCase.canonicalAuthority, false);

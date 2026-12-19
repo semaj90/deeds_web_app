@@ -254,6 +254,7 @@ export function buildSearchRuntimeSelectedFeatureRowsV1(input: {
       || row.symbolVersionId !== candidate.symbolVersionId
       || row.graphRevision !== candidate.graphRevision
       || row.semanticRevision !== candidate.semanticRevision
+      || candidateOrdinalMapChecksum(row.representationBindings) !== candidateOrdinalMapChecksum(candidate.representationBindings)
       || row.degradedIdentity !== candidate.degradedIdentity) {
       throw new Error(`SELECTED_FEATURE_ROW_IDENTITY_REVISION_MISMATCH:${selected.candidateOrdinal}`);
     }

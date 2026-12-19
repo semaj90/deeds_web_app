@@ -10,6 +10,7 @@ import {
 } from '../features/candidate-feature-snapshot-v1.js';
 import {
   serverFeatureBundleChecksumV1,
+  serverFeatureRevisionSetChecksumV1,
   serverFeatureBundleLogicalIdentityV1,
   serverFeatureBundleV1Schema,
   verifyServerFeatureBundleV1,
@@ -33,13 +34,6 @@ export interface SearchRuntimeFeatureBundleInputV1 {
   revisionAuthority: RevisionAuthorityEnvelopeV1;
 }
 
-function revisionSetChecksum(schema: string, revisions: readonly (string | null)[]): string {
-  return serverFeatureBundleChecksumV1({
-    schema,
-    revisions: [...new Set(revisions)].sort((a, b) => String(a).localeCompare(String(b))),
-  });
-}
-
 /**
  * SearchRuntime composition owner. Retrieval, ordinal assignment, graph and
  * feature producers remain upstream owners; this function only seals their
@@ -60,15 +54,15 @@ export function buildSearchRuntimeFeatureBundleV1(
     throw new Error('SERVER_FEATURE_BUNDLE_SNAPSHOT_AUTHORITY_WORKSPACE_MISMATCH');
   }
 
-  const sourceRevisionSetChecksum = revisionSetChecksum(
+  const sourceRevisionSetChecksum = serverFeatureRevisionSetChecksumV1(
     'atlas.server-feature-bundle.source-revision-set.v1',
     snapshot.rows.map((row) => row.sourceRevision),
   );
-  const graphRevisionSetChecksum = revisionSetChecksum(
+  const graphRevisionSetChecksum = serverFeatureRevisionSetChecksumV1(
     'atlas.server-feature-bundle.graph-revision-set.v1',
     snapshot.rows.map((row) => row.graphRevision),
   );
-  const semanticRevisionSetChecksum = revisionSetChecksum(
+  const semanticRevisionSetChecksum = serverFeatureRevisionSetChecksumV1(
     'atlas.server-feature-bundle.semantic-revision-set.v1',
     snapshot.rows.map((row) => row.semanticRevision),
   );

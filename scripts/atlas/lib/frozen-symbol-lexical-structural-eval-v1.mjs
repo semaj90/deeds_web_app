@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { buildBm25CorpusReferenceV1, scoreBm25QueryV1, tokenizeCodeAwareBm25V1 } from '../sparse/lib/bm25-corpus-reference-v1.mjs';
+import { coverage, uncoveredNonWhitespaceRanges } from './structural-chunk-units-v1.mjs';
+import { buildBm25CorpusReferenceV1, mapBm25CorpusShardV1, reduceBm25CorpusShardsV1, scoreBm25QueryV1, tokenizeCodeAwareBm25V1 } from '../sparse/lib/bm25-corpus-reference-v1.mjs';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const canonical = (value) => {
@@ -23,6 +24,22 @@ const reciprocalRank = (rows, positives) => {
 const tokenSurfacePattern = /[\p{L}\p{N}_$]+(?:[.-][\p{L}\p{N}_$]+)*/gu;
 const hasContiguousTokenSequence = (tokens, sequence) => sequence.length > 0
   && tokens.some((_, start) => sequence.every((token, offset) => tokens[start + offset] === token));
+
+// Binary fixture relevance; an unanswerable query has no ranking denominator.
+export function rankedBinaryMetricsV1(rows, positives, k) {
+  if (!Number.isSafeInteger(k) || k < 1 || new Set(rows.map(r => r.candidateId)).size !== rows.length)
+    throw Error('RANK_METRIC_INPUT_INVALID');
+  if (!positives.size) return null;
+  const hits = rows.slice(0, k).map(r => Number(positives.has(r.candidateId)));
+  let count = 0, ap = 0, dcg = 0;
+  for (let i = 0; i < hits.length; i++) {
+    if (hits[i]) { count++; ap += count / (i + 1); dcg += 1 / Math.log2(i + 2); }
+  }
+  const ideal = Array.from({ length: Math.min(k, positives.size) }, (_, i) => 1 / Math.log2(i + 2)).reduce((a, b) => a + b, 0);
+  const first = hits.indexOf(1);
+  return { precision: count / k, recall: count / positives.size, averagePrecision: ap / Math.min(k, positives.size),
+    ndcg: dcg / ideal, reciprocalRank: first < 0 ? 0 : 1 / (first + 1) };
+}
 
 function makeChunkRow(candidate, variant, byteStart, byteEnd, text) {
   const content = Buffer.from(text, 'utf8');
@@ -150,16 +167,39 @@ function evaluateChunkingVariant(variant, chunks, queries, candidates, metadata 
       caseId: query.caseId,
       expectedOutcome: query.expectedOutcome,
       reciprocalRankAt5: reciprocalRank(rankedRows.slice(0, 5), positives),
+      topScore: rankedRows[0]?.score ?? null,
+      topIsPositive: rankedRows.length > 0 && positives.has(rankedRows[0].candidateId),
       topCandidateIds: rankedRows.slice(0, 5).map((row) => row.candidateId),
       noAnswerTopScore: query.expectedOutcome === 'NO_ANSWER' ? rankedRows[0]?.score ?? 0 : null,
     };
   });
   const answerQueries = queryResults.filter((row) => row.expectedOutcome === 'ANSWER_FOUND');
   const noAnswerQueries = queryResults.filter((row) => row.expectedOutcome === 'NO_ANSWER');
+  // Diagnostic operating points only. Choosing a threshold requires separate reviewed validation data.
+  const thresholds = [0, ...new Set(queryResults.map((row) => row.topScore).filter((score) => score !== null && score > 0))]
+    .sort((a, b) => a - b);
+  const abstentionCurve = thresholds.map((threshold) => {
+    const accepted = (row) => row.topScore !== null && row.topScore > threshold;
+    return { thresholdExclusive: threshold,
+      answeredPositive: answerQueries.filter(accepted).length,
+      correctTopPositive: answerQueries.filter((row) => accepted(row) && row.topIsPositive).length,
+      falseAnswer: noAnswerQueries.filter(accepted).length,
+      abstainedNoAnswer: noAnswerQueries.filter((row) => !accepted(row)).length };
+  });
+  const spansByParent = new Map(candidates.map((candidate) => [candidate.candidateId, []]));
+  for (const chunk of chunks) spansByParent.get(chunk.parentCandidateId).push([chunk.byteStart, chunk.byteEnd]);
+  const sourceCoverage = candidates.map((candidate) => {
+    const bytes = Buffer.from(candidate.contentUtf8, 'utf8');
+    const spans = spansByParent.get(candidate.candidateId);
+    const { covered, total } = coverage(bytes, spans);
+    return { candidateId: candidate.candidateId, coveredNonWhitespaceBytes: covered, totalNonWhitespaceBytes: total,
+      uncoveredRanges: uncoveredNonWhitespaceRanges(bytes, [0, bytes.length], spans) };
+  });
   return {
     variant,
     status: 'FIXTURE_DIAGNOSTIC',
     chunkCount: chunks.length,
+    sourceCoverage,
     sourceSpanChecksum: receipt.orderedRowChecksum,
     chunkIdentityMap: chunks.map((chunk) => ({
       candidateId: chunk.candidateId,
@@ -186,7 +226,10 @@ function evaluateChunkingVariant(variant, chunks, queries, candidates, metadata 
     })),
     vocabularyRevision: receipt.vocabularyRevision,
     weightingRevision: receipt.weightingRevision,
-    truncationCount: 0,
+    // Surface-token windows and syntax spans have no model-tokenizer receipt.
+    // Their lengths cannot establish whether an EG2 input would be truncated.
+    truncationCount: null,
+    modelTokenBudgetStatus: 'UNMEASURED_REQUIRES_PINNED_TOKENIZER',
     metrics: {
       meanReciprocalRankAt5: answerQueries.length
         ? answerQueries.reduce((sum, row) => sum + row.reciprocalRankAt5, 0) / answerQueries.length
@@ -194,6 +237,8 @@ function evaluateChunkingVariant(variant, chunks, queries, candidates, metadata 
       answerQueryCount: answerQueries.length,
       noAnswerQueryCount: noAnswerQueries.length,
       noAnswerTopHitCount: noAnswerQueries.filter((row) => row.noAnswerTopScore > 0).length,
+      abstentionCurve,
+      abstentionThresholdSelected: false,
       qrelsStatus: 'MANUAL_FIXTURE_EXPECTATIONS_NOT_REVIEWED_HUMAN_RELEVANCE',
     },
     queries: queryResults,
@@ -203,9 +248,23 @@ function evaluateChunkingVariant(variant, chunks, queries, candidates, metadata 
 
 function evaluateChunkingAblations(candidates, queries) {
   const ast = deriveAstBoundaryChunks(candidates);
+  const residualChunks = [];
+  for (const candidate of candidates) {
+    const bytes = Buffer.from(candidate.contentUtf8, 'utf8');
+    const spans = ast.chunks.filter((chunk) => chunk.parentCandidateId === candidate.candidateId)
+      .map((chunk) => [chunk.byteStart, chunk.byteEnd]);
+    for (const [start, end] of uncoveredNonWhitespaceRanges(bytes, [0, bytes.length], spans)) {
+      residualChunks.push(makeChunkRow(candidate, 'ast-residual', start, end, bytes.subarray(start, end).toString('utf8')));
+    }
+  }
   const variants = [evaluateChunkingVariant('tree_sitter_smallest_symbol_containing_node', ast.chunks, queries, candidates, {
     parserExcludedCandidates: ast.excluded,
   })];
+  variants.push(evaluateChunkingVariant('tree_sitter_symbols_plus_residual', [...ast.chunks, ...residualChunks], queries, candidates, {
+    parserExcludedCandidates: ast.excluded,
+    residualChunkCount: residualChunks.length,
+    residualAuthority: 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION',
+  }));
   for (const windowSize of [128, 256, 384, 512]) {
     for (const overlap of [0, 32, 64]) {
       const variant = `surface-token-window-${windowSize}-overlap-${overlap}`;
@@ -252,7 +311,7 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
     throw new Error('FROZEN_LEXICAL_EVAL_CANDIDATE_MAP_INVALID');
   }
 
-  const bm25Corpus = buildBm25CorpusReferenceV1(candidates.map((candidate) => {
+  const bm25Documents = candidates.map((candidate) => {
     const textBytes = Buffer.from(candidate.contentUtf8, 'utf8');
     if (candidate.contentBytes !== undefined && candidate.contentBytes !== textBytes.length) {
       throw new Error(`FROZEN_LEXICAL_EVAL_CONTENT_BYTE_LENGTH_MISMATCH:${candidate.candidateId}`);
@@ -273,7 +332,26 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
       sourceBytes: textBytes,
       text: candidate.contentUtf8,
     };
-  }));
+  });
+  const bm25Corpus = buildBm25CorpusReferenceV1(bm25Documents);
+  const shards = [];
+  const shardSize = Math.max(1, Math.ceil(bm25Documents.length / 4));
+  for (let start = 0; start < bm25Documents.length; start += shardSize) {
+    shards.push(mapBm25CorpusShardV1(bm25Documents.slice(start, start + shardSize), { shardId: `frozen-${start}` }));
+  }
+  const reduced = reduceBm25CorpusShardsV1([...shards].reverse());
+  if (reduced.vocabularyRevision !== bm25Corpus.vocabularyRevision ||
+      reduced.weightingRevision !== bm25Corpus.weightingRevision ||
+      reduced.candidateOrdinalMapChecksum !== bm25Corpus.candidateOrdinalMapChecksum ||
+      reduced.sparseMatrix.matrixSha256 !== bm25Corpus.sparseMatrix.matrixSha256) {
+    throw new Error('FROZEN_BM25_SHARD_PARITY_MISMATCH');
+  }
+  for (const query of queries) {
+    const scores = (corpus) => scoreBm25QueryV1(corpus, query.query).scores.map(({ candidateId, score }) => [candidateId, score]);
+    if (JSON.stringify(scores(reduced)) !== JSON.stringify(scores(bm25Corpus))) {
+      throw new Error('FROZEN_BM25_SHARD_QUERY_PARITY_MISMATCH');
+    }
+  }
 
   const docs = candidates.map((candidate) => tokenizeFrozenCodeV1(candidate.contentUtf8));
   const vocabulary = [...new Set(docs.flat())].sort();
@@ -330,6 +408,13 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
     const topK = Math.min(5, candidates.length);
     const lexicalTop = lexical.slice(0, topK);
     const structuralTop = structural.slice(0, topK);
+    const negativeIds = query.hardNegativeCandidateIds ?? [];
+    if (!Array.isArray(negativeIds)) throw new Error(`FROZEN_LEXICAL_EVAL_HARD_NEGATIVE_INVALID:${query.caseId}`);
+    const negatives = new Set(negativeIds);
+    if (negatives.size !== negativeIds.length
+      || [...negatives].some((id) => !ordinalByCandidateId.has(id) || positives.has(id))) {
+      throw new Error(`FROZEN_LEXICAL_EVAL_HARD_NEGATIVE_INVALID:${query.caseId}`);
+    }
     const union = new Set([...lexicalTop, ...structuralTop].map((row) => row.candidateId));
     const intersection = new Set(lexicalTop.map((row) => row.candidateId).filter((id) => structuralTop.some((row) => row.candidateId === id)));
     return {
@@ -338,17 +423,30 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
       labelStatus: query.relevanceLabelStatus,
       labelBasis: query.labelBasis,
       positiveCount: positives.size,
+      hardNegativeCount: negatives.size,
+      hardNegativeHitsAtK: {
+        lexical: lexicalTop.filter((row) => negatives.has(row.candidateId)).map((row) => row.candidateId),
+        structural: structuralTop.filter((row) => negatives.has(row.candidateId)).map((row) => row.candidateId),
+      },
+      hardNegativeScoredHitsAtK: {
+        lexical: lexicalTop.filter((row) => row.score > 0 && negatives.has(row.candidateId)).map((row) => row.candidateId),
+        structural: structuralTop.filter((row) => row.score > 0 && negatives.has(row.candidateId)).map((row) => row.candidateId),
+      },
       lexical: {
         algorithm: 'BM25_OKAPI_REFERENCE_K1_1.2_B_0.75_FIXTURE_ONLY',
         topCandidateIds: lexicalTop.map((row) => row.candidateId),
+        scoredTopCandidateIds: lexicalTop.filter((row) => row.score > 0).map((row) => row.candidateId),
+        scoredTop: lexicalTop.filter((row) => row.score > 0).map(({ candidateId, score }) => ({ candidateId, score })),
         firstPositiveRank: lexical.findIndex((row) => positives.has(row.candidateId)) < 0 ? null : lexical.findIndex((row) => positives.has(row.candidateId)) + 1,
         reciprocalRank: reciprocalRank(lexical, positives),
+        binaryMetricsAtK: rankedBinaryMetricsV1(lexical, positives, topK),
       },
       structural: {
         algorithm: 'EXACT_SYMBOL_NAME_TOKEN_MATCH_FIXTURE_ONLY',
         topCandidateIds: structuralTop.map((row) => row.candidateId),
         firstPositiveRank: structural.findIndex((row) => positives.has(row.candidateId)) < 0 ? null : structural.findIndex((row) => positives.has(row.candidateId)) + 1,
         reciprocalRank: reciprocalRank(structural, positives),
+        binaryMetricsAtK: rankedBinaryMetricsV1(structural, positives, topK),
         hits: structuralTop,
       },
       overlapAt5: { intersectionCount: intersection.size, unionCount: union.size, jaccard: union.size ? intersection.size / union.size : 1 },
@@ -389,6 +487,8 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
       orderedRowChecksum: bm25Corpus.orderedRowChecksum,
       candidateOrdinalMapChecksum: bm25Corpus.candidateOrdinalMapChecksum,
       receiptSha256: bm25Corpus.receiptSha256,
+      mapReduceParity: { verified: true, shardCount: shards.length, queryCount: queries.length,
+        matrixSha256: reduced.sparseMatrix.matrixSha256, mapShardReceipts: reduced.mapShardReceipts },
       k1: bm25Corpus.k1,
       b: bm25Corpus.b,
       averageDocumentLength: bm25Corpus.averageDocumentLength,
@@ -403,6 +503,9 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
         exactSymbolQueries: { lexical: average(exactSymbolCases, (item) => item.lexical.reciprocalRank), structural: average(exactSymbolCases, (item) => item.structural.reciprocalRank) },
       },
       meanTop5OverlapJaccard: average(answerCases, (item) => item.overlapAt5.jaccard),
+      binaryMetricsAtK: Object.fromEntries(['lexical', 'structural'].map(lane => [lane,
+        Object.fromEntries(['precision', 'recall', 'averagePrecision', 'ndcg', 'reciprocalRank']
+          .map(metric => [metric, average(answerCases, item => item[lane].binaryMetricsAtK?.[metric] ?? 0)]))])),
       noAnswerQueryCount: noAnswerCases.length,
       noAnswerStructuralHitCount: noAnswerCases.filter((item) => item.structural.topCandidateIds.length > 0).length,
       qrelsStatus: 'MANUAL_FIXTURE_EXPECTATIONS_NOT_REVIEWED_HUMAN_RELEVANCE',

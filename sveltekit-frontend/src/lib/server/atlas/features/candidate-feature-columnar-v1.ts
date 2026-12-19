@@ -43,6 +43,42 @@ export const CANDIDATE_LANE_BITS = Object.freeze({
 
 export type CandidateScalarFeatureName = typeof CANDIDATE_SCALAR_FEATURES[number];
 
+/** Coverage is measured from the presence mask, including measured zero values. */
+export function assessCandidateFeatureCoverageV1(columnar: CandidateFeatureColumnarV1, minimum = 0.8) {
+  const checked = candidateFeatureColumnarV1Schema.parse(columnar);
+  if (!Number.isFinite(minimum) || minimum < 0 || minimum > 1 ||
+      checked.featurePresence.length !== checked.rowCount * checked.featureCount ||
+      checked.featureValues.length !== checked.featurePresence.length)
+    throw new Error('FEATURE_COVERAGE_INPUT_INVALID');
+  if (sha256(Uint8Array.from(checked.featurePresence)) !== checked.featurePresenceChecksum ||
+      sha256(encodeF32LE(checked.featureValues)) !== checked.featureValuesChecksum ||
+      sha256(encodeU32LE(checked.candidateOrdinals)) !== checked.candidateOrdinalsChecksum ||
+      sha256(JSON.stringify(checked.candidateOrdinals.map((candidateOrdinal, i) => ({
+        candidateOrdinal, canonicalId: checked.canonicalIds[i], packetKey: checked.packetKeys[i],
+        treeNodeId: checked.treeNodeIds[i], symbolVersionId: checked.symbolVersionIds[i],
+        sourceRevision: checked.sourceRevisions[i], graphRevision: checked.graphRevisions[i],
+        semanticRevision: checked.semanticRevisions[i], degradedIdentity: checked.degradedIdentity[i] === 1,
+      })))) !== checked.rowIdentityChecksum ||
+      sha256(JSON.stringify({ candidateSnapshotRevision: checked.candidateSnapshotRevision,
+        ordinalMapChecksum: checked.ordinalMapChecksum, featureSnapshotChecksum: checked.featureSnapshotChecksum,
+        candidateOrdinalsChecksum: checked.candidateOrdinalsChecksum, featureValuesChecksum: checked.featureValuesChecksum,
+        featurePresenceChecksum: checked.featurePresenceChecksum, rowIdentityChecksum: checked.rowIdentityChecksum,
+        featureNames: checked.featureNames })) !== checked.columnarChecksum)
+    throw new Error('FEATURE_COVERAGE_CHECKSUM_MISMATCH');
+  if (checked.candidateOrdinals.some((ordinal, i) => ordinal !== i) ||
+      new Set(checked.canonicalIds).size !== checked.rowCount ||
+      checked.featureValues.some((value, i) => !Number.isFinite(Math.fround(value)) || (!checked.featurePresence[i] && value !== 0)))
+    throw new Error('FEATURE_COVERAGE_INPUT_INVALID');
+  const rows = checked.candidateOrdinals.map((ordinal, i) => {
+    const offset = i * checked.featureCount;
+    const present = checked.featurePresence.slice(offset, offset + checked.featureCount).reduce<number>((a, b) => a + b, 0);
+    const coverage = present / checked.featureCount;
+    return { ordinal, present, coverage, eligible: coverage >= minimum };
+  });
+  if (rows.length !== checked.rowCount) throw new Error('FEATURE_COVERAGE_INPUT_INVALID');
+  return { minimum, rows, eligible: rows.length > 0 && rows.every((row) => row.eligible) };
+}
+
 export const CANDIDATE_FEATURE_NULL_DISPOSITION_SCHEMA = 'atlas.candidate-feature-null-disposition.v1' as const;
 const nullCauseSchema = z.enum([
   'PRODUCER_ABSENT', 'SOURCE_NULL', 'EXACT_JOIN_FAILED', 'REVISION_STALE', 'NOT_APPLICABLE', 'CAUSE_UNATTRIBUTED',

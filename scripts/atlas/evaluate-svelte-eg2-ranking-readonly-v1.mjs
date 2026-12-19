@@ -197,13 +197,33 @@ try {
     const payload=Buffer.alloc(subset.length*768*4);
     subset.forEach((r,i)=>r.vector.forEach((v,j)=>payload.writeFloatLE(v,(i*768+j)*4)));
     const metadata={shape:[subset.length,768],payloadSha256:sha(payload),planSha256:sha(bytes),
-      workspaceRevision:plan.workspaceRevision,ordinalIds:subset.map(r=>r.id)};
+      workspaceRevision:plan.workspaceRevision,ordinalIds:subset.map(r=>r.id),sourceRefs:subset.map(r=>r.source_ref)};
     const child=spawnSync(process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python',
       ['scripts/atlas/evaluate-svelte-spectral-readonly-v1.py',JSON.stringify(metadata),spectralOutput],
       {input:payload,encoding:'utf8',timeout:60000,maxBuffer:1024*1024,
        env:{...process.env,OPENBLAS_NUM_THREADS:'2',OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',PYTHONPATH:'python'}});
     if(child.status!==0) throw Error('SPECTRAL_DIAGNOSTIC_FAILED '+String(child.stderr).slice(0,500));
     console.log(child.stdout.trim());
+    const rffOutput=process.argv[5];
+    if(rffOutput) {
+      if(!/^\.tmp\/review\/[\w.-]+\.json$/.test(rffOutput)) throw Error('RFF_OUTPUT_INVALID');
+      const rff=spawnSync(process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python',
+        ['scripts/atlas/evaluate-svelte-rff-readonly-v1.py',JSON.stringify(metadata),rffOutput],
+        {input:payload,encoding:'utf8',timeout:120000,maxBuffer:1024*1024,
+         env:{...process.env,OPENBLAS_NUM_THREADS:'2',OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',PYTHONPATH:'python'}});
+      if(rff.status!==0) throw Error('RFF_DIAGNOSTIC_FAILED '+String(rff.stderr).slice(0,500));
+      console.log(rff.stdout.trim());
+    }
+    const clusterOutput=process.argv[6];
+    if(clusterOutput) {
+      if(!/^\.tmp\/review\/[\w.-]+\.json$/.test(clusterOutput)) throw Error('CLUSTER_OUTPUT_INVALID');
+      const cluster=spawnSync(process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python',
+        ['scripts/atlas/evaluate-svelte-clusters-readonly-v1.py',JSON.stringify(metadata),clusterOutput],
+        {input:payload,encoding:'utf8',timeout:120000,maxBuffer:1024*1024,
+         env:{...process.env,OPENBLAS_NUM_THREADS:'2',OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',PYTHONPATH:'python'}});
+      if(cluster.status!==0) throw Error('CLUSTER_DIAGNOSTIC_FAILED '+String(cluster.stderr).slice(0,500));
+      console.log(cluster.stdout.trim());
+    }
   }
   console.log(JSON.stringify({verified:verified.length,rejected:rejected.length,
     results:results.map(({collection,eligible,queries,meanRecallVs768,meanRecallVsProjection,meanProjectionRecallVs768,p50Ms,p95Ms})=>

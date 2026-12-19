@@ -39,6 +39,8 @@ export const atlasFeatureLabels = pgTable(
     check('atlas_feature_labels_status_valid', sql`${table.labelStatus} IN ('PROPOSED', 'REVIEWED', 'WITHDRAWN', 'SUPERSEDED')`),
     check('atlas_feature_labels_reviewed_consistent', sql`${table.labelStatus} NOT IN ('REVIEWED', 'WITHDRAWN') OR (${table.reviewedBy} IS NOT NULL AND ${table.reviewedAt} IS NOT NULL)`),
     check('atlas_feature_labels_evidence_is_array', sql`jsonb_typeof(${table.evidenceRefs}) = 'array'`),
+    check('atlas_feature_labels_reviewed_evidence', sql`${table.labelStatus} <> 'REVIEWED' OR jsonb_array_length(${table.evidenceRefs}) > 0`),
+    index('atlas_feature_labels_domain_capability_idx').on(table.domainClass, table.capability, table.canonicalFeatureId, table.labelRevision.desc()).where(sql`${table.labelStatus} IN ('REVIEWED', 'WITHDRAWN')`),
     index('atlas_feature_labels_current_idx').on(table.canonicalFeatureId, table.labelRevision.desc()).where(sql`${table.labelStatus} IN ('REVIEWED', 'WITHDRAWN')`),
   ]
 );

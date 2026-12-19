@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { buildCanonicalPacketHashV1, canonicalSha256V1 } from './canonical-hash-v1.js';
 import { buildOrdinalRegistryV1 } from './ordinal-registry-v1.js';
 import { buildPromptPlanV1 } from './prompt-plan-v1.js';
-import { buildPrefillDagExecutionReceiptV1, buildPrefillDerivedFeatureReceiptV1 } from './prefill-contracts-v1.js';
+import { buildPrefillDagExecutionReceiptV1, buildPrefillDerivedFeatureReceiptV1, verifyPrefillDagExecutionReceiptV1 } from './prefill-contracts-v1.js';
 import {
   buildPrefillArtifactIdentityV1,
+  comparePrefillTokenPrefixesV1,
   buildContextPrefixIdentityFromPrefillContentV1,
   buildPrefillContentIdentityV1,
   buildPrefillDecodePhaseReceiptV1,
@@ -160,6 +161,17 @@ describe('compiled prefill identity', () => {
       toolSchemaRevision: 'tools:r1',
       systemPolicyRevision: 'policy:r1',
     });
+    const tokenized = {
+      content: logical, artifact: physicalA, prefix: composedContextPrefixIdentity,
+      tokenIds: [1, 2, 3], authorizationScopeRevision: 'scope:1',
+    };
+    expect(comparePrefillTokenPrefixesV1({ previous: tokenized, current: tokenized }).eligible).toBe(true);
+    expect(comparePrefillTokenPrefixesV1({
+      previous: tokenized, current: { ...tokenized, authorizationScopeRevision: 'scope:2' },
+    }).eligible).toBe(false);
+    expect(() => comparePrefillTokenPrefixesV1({
+      previous: tokenized, current: { ...tokenized, artifact: { ...physicalA, ropeConfigRevision: 'tampered' } },
+    })).toThrow('PREFILL_TOKEN_PREFIX_BINDING_MISMATCH');
     const contextPrefixReuseObservation = buildContextPrefixReuseObservationV1({
       identity: contextPrefixIdentity,
       stablePrefix: 'stable system policy and tool contract',
@@ -355,6 +367,11 @@ describe('compiled prefill identity', () => {
     const first = buildPrefillDagExecutionReceiptV1(base);
     const second = buildPrefillDagExecutionReceiptV1(base);
     expect(first.checksumSha256).toBe(second.checksumSha256);
+    expect(verifyPrefillDagExecutionReceiptV1(first)).toEqual(first);
+    expect(() => verifyPrefillDagExecutionReceiptV1({ ...first, status: 'BLOCKED_LINEAGE' }))
+      .toThrow('PREFILL_DAG_RECEIPT_CHECKSUM_MISMATCH');
+    expect(() => verifyPrefillDagExecutionReceiptV1({ ...first, nodes: [first.nodes[0], first.nodes[0]] }))
+      .toThrow('PREFILL_DAG_RECEIPT_DUPLICATE_NODE');
     expect(() => buildPrefillDagExecutionReceiptV1({ ...base, nodes: [...base.nodes, base.nodes[0]] })).toThrow('PREFILL_DAG_RECEIPT_DUPLICATE_NODE');
   });
 });

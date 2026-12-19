@@ -58,8 +58,10 @@ export interface ToolExecutionResult {
 export async function executeMcpTool(
   toolName: string,
   arguments_: Record<string, any>,
-  permissionGrant?: PermissionGrant
+  permissionGrant?: PermissionGrant,
+  signal?: AbortSignal,
 ): Promise<string> {
+  signal?.throwIfAborted();
   // Validate tool name format
   const validatedToolName = validateToolName(toolName);
 
@@ -74,6 +76,7 @@ export async function executeMcpTool(
     }
   }
 
+  signal?.throwIfAborted();
   console.log(`[ACP RPC] Executing tool: ${validatedToolName}`, arguments_);
 
   // Mock tools for testing
@@ -101,7 +104,8 @@ export async function executeMcpTool(
  */
 export async function executeToolCallsInParallel(
   toolCalls: ToolCall[],
-  executor: (name: string, args: Record<string, any>) => Promise<string>
+  executor: (name: string, args: Record<string, any>, signal: AbortSignal) => Promise<string>,
+  timeoutMs = 30_000,
 ): Promise<Array<{ role: 'tool'; tool_call_id: string; content: string }>> {
   const results = await executeToolBatch(
     toolCalls.map((toolCall) => ({
@@ -110,8 +114,8 @@ export async function executeToolCallsInParallel(
       input: toolCall.function.arguments,
       effect: ACP_READ_ONLY_TOOL_NAMES.has(toolCall.function.name) ? 'read' as const : 'write' as const,
     })),
-    async (call) => executor(call.tool, JSON.parse(call.input)),
-    { maxParallel: 3, timeoutMs: 30_000 },
+    async (call, signal) => executor(call.tool, JSON.parse(call.input), signal),
+    { maxParallel: 3, timeoutMs },
   );
 
   return results.map((result) => ({
@@ -220,9 +224,9 @@ export async function* apcRpcLoopTurn(
     // order (see `executeToolCallsInParallel`). A future ToolExecutionPolicyV1
     // (per-tool concurrency class + keyed-write serialization) should gate this
     // instead of assuming every same-turn batch is safe to run fully concurrently.
-    const toolResults = await executeToolCallsInParallel(parsed.toolCalls, async (name, args) => {
+    const toolResults = await executeToolCallsInParallel(parsed.toolCalls, async (name, args, signal) => {
       const startMs = Date.now();
-      const result = await executeMcpTool(name, args, config.permissionGrant);
+      const result = await executeMcpTool(name, args, config.permissionGrant, signal);
       console.log(`[ACP RPC] Tool executed: ${name} (${Date.now() - startMs}ms)`);
       return result;
     });

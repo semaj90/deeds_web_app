@@ -55,6 +55,7 @@ export function attachVerifiedSourceBytesToAcePacketV3(input: {
 export function attachStructuralEvidenceToAcePacketV3(input: {
   packet: unknown;
   structural: StructuralExtractionFabricResultV1;
+  sourceBytes?: Uint8Array;
 }): AcePacketV3 {
   const packet = verifyAcePacketV3(input.packet);
   const { identity } = packet;
@@ -72,6 +73,7 @@ export function attachStructuralEvidenceToAcePacketV3(input: {
     || receipt.canonical_identity_created) {
     throw new Error('ACE3_STRUCTURAL_RECEIPT_OUTPUT_MISMATCH');
   }
+
 
   for (const chunk of input.structural.chunks) {
     if (chunk.source_ref !== identity.source_ref) throw new Error('ACE3_STRUCTURAL_CHUNK_SOURCE_MISMATCH');
@@ -100,6 +102,55 @@ export function attachStructuralEvidenceToAcePacketV3(input: {
     if (fact.source_ref !== identity.source_ref) throw new Error('ACE3_STRUCTURAL_FACT_SOURCE_MISMATCH');
     if (fact.source_revision !== identity.source_revision || fact.workspace_revision !== identity.workspace_revision) {
       throw new Error('ACE3_STRUCTURAL_FACT_REVISION_MISMATCH');
+    }
+  }
+  const chunksById = new Map(input.structural.chunks.map(chunk => [chunk.upstream_chunk_id, chunk]));
+  const factsById = new Map(input.structural.reference_facts.map(fact => [fact.reference_id, fact]));
+  if (chunksById.size !== input.structural.chunks.length || factsById.size !== input.structural.reference_facts.length)
+    throw new Error('ACE3_STRUCTURAL_DUPLICATE_ID');
+  for (const nomination of input.structural.symbol_nominations) {
+    const chunk = chunksById.get(nomination.upstream_chunk_id);
+    if (!chunk || chunk.upstream_node_id !== nomination.upstream_node_id ||
+        chunk.upstream_file_id !== nomination.upstream_file_id || chunk.byte_start !== nomination.byte_start ||
+        chunk.byte_end !== nomination.byte_end || chunk.content_hash !== nomination.declaration_hash)
+      throw new Error('ACE3_STRUCTURAL_NOMINATION_CHUNK_MISMATCH');
+  }
+  for (const fact of input.structural.reference_facts) {
+    if (chunksById.get(fact.upstream_chunk_id)?.upstream_node_id !== fact.upstream_source_node_id)
+      throw new Error('ACE3_STRUCTURAL_FACT_CHUNK_MISMATCH');
+  }
+  for (const reference of input.structural.lsp_resolved_references) {
+    const fact = factsById.get(reference.reference_id);
+    if (!fact || fact.reference_kind !== reference.reference_kind ||
+        fact.upstream_source_node_id !== reference.source_tree_node_id)
+      throw new Error('ACE3_STRUCTURAL_LSP_FACT_MISMATCH');
+  }
+
+  // Structural claims must be grounded in the same independently read bytes
+  // as the packet. Empty observations can still be represented as a hint.
+  const spans = [
+    ...input.structural.chunks.map(c => ({ start: c.byte_start, end: c.byte_end, hash: c.content_hash })),
+    ...input.structural.ast_grep_observations.map(o => ({ start: o.byte_start, end: o.byte_end, hash: o.matched_text_hash })),
+    ...input.structural.symbol_nominations.map(n => ({ start: n.byte_start, end: n.byte_end, hash: n.declaration_hash })),
+  ];
+  if (spans.length) {
+    if (!input.sourceBytes) throw new Error('ACE3_STRUCTURAL_SOURCE_BYTES_REQUIRED');
+    const bytes = Buffer.from(input.sourceBytes);
+    const digest = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+    if (digest !== identity.source_revision || digest !== packet.source.data.source_digest)
+      throw new Error('ACE3_STRUCTURAL_SOURCE_BYTES_MISMATCH');
+    for (const span of spans) {
+      if (!Number.isSafeInteger(span.start) || !Number.isSafeInteger(span.end)
+        || span.start < 0 || span.end <= span.start || span.end > bytes.length)
+        throw new Error('ACE3_STRUCTURAL_SPAN_INVALID');
+      const { start_byte: packetStart, end_byte: packetEnd } = packet.source.data;
+      if ((packetStart !== null && span.start < packetStart) || (packetEnd !== null && span.end > packetEnd))
+        throw new Error('ACE3_STRUCTURAL_SPAN_OUTSIDE_PACKET');
+      const slice = bytes.subarray(span.start, span.end);
+      try { new TextDecoder('utf-8', { fatal: true }).decode(slice); }
+      catch { throw new Error('ACE3_STRUCTURAL_SPAN_UTF8_INVALID'); }
+      if (createHash('sha256').update(slice).digest('hex') !== span.hash.replace(/^sha256:/, ''))
+        throw new Error('ACE3_STRUCTURAL_SPAN_HASH_MISMATCH');
     }
   }
 

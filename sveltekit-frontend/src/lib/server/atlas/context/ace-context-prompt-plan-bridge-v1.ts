@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { buildPromptPlanV1, type PromptPlanSegmentV1, type PromptPlanV1 } from '../prefill/prompt-plan-v1.js';
-import type { AcePacketV3ContextManifestBridgeResultV1 } from './ace-packet-v3-context-manifest-bridge-v1.js';
+import { acePacketV3ContextManifestBridgeReceiptV1Schema, type AcePacketV3ContextManifestBridgeResultV1 } from './ace-packet-v3-context-manifest-bridge-v1.js';
 
 /**
  * ACE3-07A: pure ContextManifestV2 (+ ACE3-06A receipt) -> PromptPlanV1 with a deterministic stable-prefix identity.
@@ -49,9 +49,16 @@ export function bridgeContextManifestToPromptPlanV1(input: AceContextPromptPlanB
   if (!input.tokenizer || typeof input.tokenizer.revision !== 'string' || !input.tokenizer.revision.trim() || typeof input.tokenizer.countTokens !== 'function') {
     throw new Error('PROMPT_PLAN_BRIDGE_TOKENIZER_UNAVAILABLE');
   }
-  const { receipt, admission } = input.bridge;
+  const { admission } = input.bridge;
+  const receipt = acePacketV3ContextManifestBridgeReceiptV1Schema.parse(input.bridge.receipt);
   const manifest = admission.manifest;
+  if (manifest.v1.requestId !== input.requestId) throw new Error('PROMPT_PLAN_BRIDGE_REQUEST_MISMATCH');
   if (receipt.contextManifestIdentityChecksum !== manifest.identityChecksum) throw new Error('PROMPT_PLAN_BRIDGE_RECEIPT_MANIFEST_MISMATCH');
+  if (receipt.candidateSnapshotRevision !== manifest.v1.snapshotId ||
+      receipt.ordinalMapChecksum !== manifest.identityInput.ordinalMapChecksum ||
+      receipt.featureRevision !== manifest.identityInput.evidenceRevisions.featureRevision ||
+      receipt.representationRevision !== manifest.identityInput.evidenceRevisions.representationRevision ||
+      receipt.graphRevision !== manifest.v1.graphRevision) throw new Error('PROMPT_PLAN_BRIDGE_RECEIPT_IDENTITY_MISMATCH');
   const declared = manifest.identityInput.evidenceRevisions.promptTemplateRevision;
   if (declared !== null && declared !== undefined && declared !== input.promptTemplateRevision) throw new Error('PROMPT_PLAN_BRIDGE_PROMPT_TEMPLATE_REVISION_MISMATCH');
 
@@ -59,6 +66,16 @@ export function bridgeContextManifestToPromptPlanV1(input: AceContextPromptPlanB
   if (new Set(ordinals).size !== ordinals.length) throw new Error('PROMPT_PLAN_BRIDGE_DUPLICATE_EVIDENCE_ORDINAL');
   const sorted = [...input.evidence].sort((a, b) => a.candidateOrdinal - b.candidateOrdinal);
   if (JSON.stringify(sorted.map((e) => e.candidateOrdinal)) !== JSON.stringify(receipt.selectedOrdinals)) throw new Error('PROMPT_PLAN_BRIDGE_EVIDENCE_ORDINALS_MISMATCH');
+  if (receipt.evidenceBindings.length !== sorted.length || receipt.packetCount !== sorted.length ||
+      receipt.evidenceBindings.some((binding, i) => {
+        const evidence = sorted[i];
+        return binding.candidateOrdinal !== evidence.candidateOrdinal || binding.packetKey !== evidence.packetKey ||
+          JSON.stringify([...binding.evidenceRefs].sort()) !== JSON.stringify([...evidence.evidenceRefs].sort());
+      })) throw new Error('PROMPT_PLAN_BRIDGE_EVIDENCE_BINDING_MISMATCH');
+  const sourceBindings = new Map(manifest.identityInput.sourceRevisionBindings?.map(b => [b.sourceRef, b.sourceRevision]) ?? []);
+  const manifestRefs = new Set(manifest.v1.evidenceRefs);
+  if (receipt.evidenceBindings.some(b => sourceBindings.get(b.sourceRef) !== b.sourceRevision ||
+      b.evidenceRefs.some(ref => !manifestRefs.has(ref)))) throw new Error('PROMPT_PLAN_BRIDGE_SOURCE_BINDING_MISMATCH');
   for (const text of [input.system.text, input.instruction.text, input.userQuery.text, ...sorted.map((e) => e.text)]) {
     if (!text.trim()) throw new Error('PROMPT_PLAN_BRIDGE_EMPTY_SEGMENT');
   }

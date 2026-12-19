@@ -129,6 +129,30 @@
   ],
   "retrievalCases": [
     {
+      "caseId": "fixture:retrieval:sql-domain-index",
+      "query": "idx_fixture_feature_domain_index",
+      "positiveSourcePaths": ["sql/feature_label_registry.sql"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:sql-feature-domain-index"],
+      "hardNegativeSourcePaths": ["typescript/jobs.ts", "python/retry_policy.py"],
+      "reason": "Exact SQL index identity with unrelated executable retry symbols."
+    },
+    {
+      "caseId": "fixture:retrieval:svelte-handler-versus-backend",
+      "query": "RetryPanel.svelte retryNow",
+      "positiveSourcePaths": ["svelte/RetryPanel.svelte"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:svelte-retry-now"],
+      "hardNegativeSourcePaths": ["typescript/jobs.ts", "python/retry_policy.py"],
+      "reason": "The UI handler is distinct from the backend retry implementation."
+    },
+    {
+      "caseId": "fixture:retrieval:qualified-repo-b",
+      "query": "repo-b src/retry.ts resolveTask",
+      "positiveSourcePaths": ["repo-b/src/retry.ts"],
+      "positiveSymbolVersionIds": ["fixture:symbol-version:repo-b-resolve-task"],
+      "hardNegativeSourcePaths": ["repo-a/src/retry.ts"],
+      "reason": "The same path and symbol in another repository is a hard negative."
+    },
+    {
       "caseId": "fixture:retrieval:exact-python-symbol",
       "query": "retry_failed_job",
       "positiveSourcePaths": ["python/retry_policy.py"],

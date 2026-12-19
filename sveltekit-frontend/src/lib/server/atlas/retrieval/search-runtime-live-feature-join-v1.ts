@@ -13,7 +13,7 @@ import {
   type SearchRuntimeQasFeatureContext,
 } from './query-adaptive-feature-compiler.js';
 import {
-  materializeCandidateFeatureSnapshotFromQasRowsV1,
+  materializeCandidateFeatureSnapshotWithOrdinalMapFromQasRowsV1,
   type CandidateFeatureLaneV1,
 } from '../features/retrieval-router-to-candidate-feature-snapshot-v1.js';
 import {
@@ -21,6 +21,7 @@ import {
   type CandidateFeatureColumnarV1,
 } from '../features/candidate-feature-columnar-v1.js';
 import type { CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 
 export const SEARCH_RUNTIME_LIVE_FEATURE_JOIN_SCHEMA =
   'atlas.search-runtime-live-feature-join.v1' as const;
@@ -34,6 +35,10 @@ export const SEARCH_RUNTIME_LIVE_FEATURE_JOIN_SCHEMA =
  */
 export interface SearchRuntimeLiveFeatureSupplementV1 {
   packetKey: string;
+  chunkRowId: string;
+  sourceRevision: string;
+  workspaceRevision: string;
+  requestId: string;
   retrievalFrequency: number;
   executionUtility: number;
   processFit: number;
@@ -66,6 +71,7 @@ export type SearchRuntimeLiveFeatureJoinBlockCode =
   | 'SUPPLEMENT_MISSING'
   | 'DUPLICATE_SUPPLEMENT_FOR_PACKET'
   | 'SUPPLEMENT_PACKET_KEY_MISMATCH'
+  | 'SUPPLEMENT_IDENTITY_MISMATCH'
   | 'SUPPLEMENT_FEATURE_REVISION_MISMATCH'
   | 'SUPPLEMENT_PRODUCER_REVISION_MISSING'
   | 'SUPPLEMENT_EVIDENCE_MISSING'
@@ -105,6 +111,7 @@ export interface SearchRuntimeLiveFeatureJoinV1 {
   rejections: SearchRuntimeLiveFeatureJoinRejectionV1[];
   revisionAvailability: SearchRuntimeLiveFeatureRevisionAvailabilityV1[];
   snapshot: CandidateFeatureSnapshotV1 | null;
+  ordinalMap: CandidateOrdinalMapV1 | null;
   columnar: CandidateFeatureColumnarV1 | null;
   /** Revision-qualified projections retained for bounded, read-only feature tiles. */
   projections?: readonly CandidateProjectionInput[];
@@ -144,7 +151,8 @@ function lanesForProjection(projection: CandidateProjectionInput): CandidateFeat
   if (isUnitScore(projection.semantic_similarity_768)) lanes.push('semantic');
   if (isUnitScore(projection.lexical_score)) lanes.push('lexical');
   if (isUnitScore(projection.ast_signal)) lanes.push('ast');
-  if (isUnitScore(projection.authority_norm)) lanes.push('graph');
+  // Authority observations are not an admitted graph score. The QAS bridge
+  // has no graph receipt, so it cannot mark graph features available.
   if (isUnitScore(projection.domain_fit_query)) lanes.push('domain');
   if (isUnitScore(projection.execution_utility)) lanes.push('execution');
   if (isUnitScore(projection.retrieval_frequency)) lanes.push('memory');
@@ -168,6 +176,8 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
   workspaceRevision: string;
   representationRevision: string;
   candidateSnapshotRevision: string;
+  ordinalMap?: CandidateOrdinalMapV1;
+  graphAdmission?: import('../graph/graph-feature-snapshot-contract-v1.js').GraphFeatureSnapshotAdmissionV1;
   producerRevision: string;
   taskKind: string;
   response: {
@@ -202,7 +212,7 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
       qasRows: [],
       rejections,
       revisionAvailability,
-      snapshot: null,
+      snapshot: null, ordinalMap: null,
       columnar: null,
       writesPerformed: false,
       canonicalAuthority: false,
@@ -372,6 +382,11 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
       rejections.push({ chunkRowId: packet.chunk_id, packetKey: profile.packetKey, code: 'SUPPLEMENT_PACKET_KEY_MISMATCH' });
       continue;
     }
+    if (supplement.chunkRowId !== packet.chunk_id || supplement.sourceRevision !== profile.sourceRevision ||
+        supplement.workspaceRevision !== input.workspaceRevision || supplement.requestId !== input.requestId) {
+      rejections.push({ chunkRowId: packet.chunk_id, packetKey: profile.packetKey, code: 'SUPPLEMENT_IDENTITY_MISMATCH' });
+      continue;
+    }
     if (supplement.featureRevision !== profile.revisions.featureRevision) {
       rejections.push({
         chunkRowId: packet.chunk_id,
@@ -490,7 +505,7 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
       qasRows: [],
       rejections,
       revisionAvailability,
-      snapshot: null,
+      snapshot: null, ordinalMap: null,
       columnar: null,
       writesPerformed: false,
       canonicalAuthority: false,
@@ -527,7 +542,7 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
       qasRows: qas.rows,
       rejections,
       revisionAvailability,
-      snapshot: null,
+      snapshot: null, ordinalMap: null,
       columnar: null,
       writesPerformed: false,
       canonicalAuthority: false,
@@ -535,11 +550,13 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
     };
   }
 
-  const snapshot = materializeCandidateFeatureSnapshotFromQasRowsV1({
+  const { snapshot, ordinalMap } = materializeCandidateFeatureSnapshotWithOrdinalMapFromQasRowsV1({
     rows: qas.rows,
     candidateSnapshotRevision: input.candidateSnapshotRevision,
     producerRevision: input.producerRevision,
     laneMaskByCanonicalId,
+    ordinalMap: input.ordinalMap,
+    graphAdmission: input.graphAdmission,
   });
   const columnar = materializeCandidateFeatureColumnar({
     snapshot,
@@ -556,7 +573,7 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
     qasRows: qas.rows,
     rejections: [],
     revisionAvailability,
-    snapshot,
+    snapshot, ordinalMap,
     columnar,
     projections,
     writesPerformed: false,

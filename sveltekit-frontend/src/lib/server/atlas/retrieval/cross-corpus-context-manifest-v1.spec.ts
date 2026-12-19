@@ -66,6 +66,7 @@ describe('cross corpus context', () => {
       retrievalPolicyRevision: 'p', acePlaybookRevision: 'a',
     });
     expect(manifest.v1.selectedNodeKeys).toHaveLength(2);
+    expect(new Set(manifest.v1.evidenceRefs).size).toBe(manifest.v1.evidenceRefs.length);
   });
   it('rejects conflicting code revisions for the same source in a fused context', () => {
     const input = fixture();
@@ -137,6 +138,24 @@ describe('cross corpus context', () => {
     expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes: input.lanes, fusion }))
       .toThrow('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
   });
+
+  it('accepts distinct retrieval lanes for the same verified parent identity', () => {
+    const input = fixture();
+    const { selection, universe } = input.lanes[0];
+    if (selection.universeKind !== 'OPENSPEC_TASKCARD' || universe.universeKind !== 'OPENSPEC_TASKCARD') throw new Error('TASK_FIXTURE_REQUIRED');
+    const second = buildSearchRuntimeUniverseSelectedCandidateSetV1({
+      universeMap: universe, requestId: input.requestId, queryDigest: sha(input.query).slice(7),
+      retrievalPolicyRevision: 'p',
+      selectedCandidates: selection.selection.selectedCandidates.map(row => ({ ...row, score: row.score + 1 })),
+    });
+    const lanes = [{ selection, universe, logicalLane: 'LEXICAL' as const },
+      { selection: second, universe, logicalLane: 'SEMANTIC' as const }];
+    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: input.requestId, lanes: lanes.map(lane => lane.selection) });
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion })).not.toThrow();
+    expect(() => buildCrossCorpusContextManifestV1({ ...input,
+      lanes: lanes.map(lane => ({ ...lane, logicalLane: 'LEXICAL' as const })), fusion }))
+      .toThrow('CROSS_CONTEXT_DUPLICATE_IDENTITY');
+  });
   it('binds fused ordinals and source revisions without inventing a packet identity', () => {
     const input = fixture();
     const manifest = buildCrossCorpusContextManifestV1(input);
@@ -183,6 +202,16 @@ describe('cross corpus context', () => {
     const manifest = buildCrossCorpusContextManifestV1({ ...input, lanes, fusion });
     expect(manifest.v1.selectedNodeKeys).toEqual(['EXTERNAL_DOC_CHUNK:task:a', 'OPENSPEC_TASKCARD:task:a']);
     expect(manifest.identityInput.sourceRevisionBindings).toHaveLength(2);
+    const subset = buildCrossCorpusContextManifestV1({ ...input, lanes, fusion,
+      selectedUniverseKeys: ['OPENSPEC_TASKCARD:task:a'] });
+    expect(subset.v1.selectedNodeKeys).toEqual(['OPENSPEC_TASKCARD:task:a']);
+    expect(subset.identityInput.sourceRevisionBindings).toHaveLength(1);
+    expect(() => verifyContextManifestV2Selection(subset, { snapshotId: fusion.fusionChecksum,
+      ordinalMapChecksum: fusion.fusionChecksum, selectedOrdinals: [1] })).not.toThrow();
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion,
+      selectedUniverseKeys: ['missing'] })).toThrow('CROSS_CONTEXT_SUBSET_INVALID');
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion,
+      selectedUniverseKeys: ['OPENSPEC_TASKCARD:task:a', 'EXTERNAL_DOC_CHUNK:task:a'] })).toThrow('CROSS_CONTEXT_SUBSET_ORDER_INVALID');
     expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes: [input.lanes[0]], fusion }))
       .toThrow('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
   });

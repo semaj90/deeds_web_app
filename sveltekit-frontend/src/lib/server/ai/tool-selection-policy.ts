@@ -98,38 +98,42 @@ function normalizeUsage(usage: ToolUsage[], maxRecent = MAX_RECENT_TOOLS): ToolU
 
 function queryTokens(query: string): string[] {
   return uniqueOrdered(
-    String(query ?? '')
-      .toLowerCase()
-      .split(/[^a-z0-9_]+/g)
-      .filter((token) => token.length >= 2),
+    toolCatalogTermsV1(String(query ?? '')),
   );
 }
 
-function scoreTool(tool: ToolDescriptor, tokens: string[]): number {
-  const haystackName = tool.name.toLowerCase();
-  const haystackCategory = tool.category.toLowerCase();
-  const haystackDescription = String(tool.description ?? '').toLowerCase();
-  let score = 0;
-
-  for (const token of tokens) {
-    if (haystackName === token) score += 20;
-    else if (haystackName.includes(token)) score += 12;
-
-    if (haystackCategory === token) score += 8;
-    else if (haystackCategory.includes(token)) score += 4;
-
-    if (haystackDescription.includes(token)) score += 2;
-  }
-
-  if (haystackDescription.includes('search')) score += tokens.some((token) => token.includes('search')) ? 2 : 0;
-  if (haystackDescription.includes('retrieve')) score += tokens.some((token) => token.includes('retriev')) ? 2 : 0;
-  return score;
+// Preserve complete identifiers alongside their component words.
+export function toolCatalogTermsV1(text: string): string[] {
+  const identifiers = text.match(/[\p{L}\p{N}_$]+(?:\.[\p{L}\p{N}_$]+)*/gu) ?? [];
+  return identifiers.flatMap(id => {
+    const split = id.replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s_.$]+/);
+    return uniqueOrdered([id.toLowerCase(), ...split.map(part => part.toLowerCase())].filter(part => part.length >= 2));
+  });
 }
 
 export function rankToolsByQuery(query: string, tools: ToolDescriptor[], limit = tools.length): ToolDescriptor[] {
   const tokens = queryTokens(query);
-  return [...tools]
-    .map((tool) => ({ tool, score: scoreTool(tool, tokens) }))
+  const documents = tools.map(tool => {
+    const terms = toolCatalogTermsV1(`${tool.name} ${tool.category} ${tool.description ?? ''}`);
+    const frequencies = new Map<string, number>();
+    for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
+    return { tool, frequencies, length: terms.length };
+  });
+  const averageLength = documents.reduce((sum, doc) => sum + doc.length, 0) / (documents.length || 1) || 1;
+  const idf = new Map(tokens.map(term => {
+    const df = documents.filter(doc => doc.frequencies.has(term)).length;
+    return [term, Math.log(1 + (documents.length - df + 0.5) / (df + 0.5))] as const;
+  }));
+  const exactName = normalizeToolName(query).toLowerCase();
+  return documents.map(({ tool, frequencies, length }) => {
+    let score = tool.name.toLowerCase() === exactName ? 1000 : 0;
+    for (const term of tokens) {
+      const tf = frequencies.get(term) ?? 0;
+      if (tf) score += (idf.get(term) ?? 0) * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * length / averageLength));
+    }
+    return { tool, score };
+  })
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (a.tool.name !== b.tool.name) return a.tool.name.localeCompare(b.tool.name);

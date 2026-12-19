@@ -14,10 +14,12 @@ import {
 } from './candidate-feature-snapshot-v1.js';
 import {
   LexicalFingerprintV1Schema,
+  verifyLexicalFingerprintV1,
   type LexicalFingerprintV1,
 } from '../agentic-file-compiler/lexical-fingerprint-v1.js';
 import {
   QueryFingerprintV1Schema,
+  verifyQueryFingerprintV1,
   type QueryFingerprintV1,
 } from '../agentic-file-compiler/query-fingerprint-v1.js';
 
@@ -44,7 +46,7 @@ export function materializeQueryFeaturesIntoCandidateSnapshotV1(input: {
   writesPerformed: false;
 } {
   const ordinalMap = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
-  const queryFingerprint = QueryFingerprintV1Schema.parse(input.queryFingerprint);
+  const queryFingerprint = verifyQueryFingerprintV1(input.queryFingerprint);
   const rows = input.rows.map((row) => CandidateFeatureRowV1Schema.parse(row));
   if (!input.lexicalFeatureRevision.trim()) throw new Error('QUERY_FEATURE_LEXICAL_REVISION_REQUIRED');
 
@@ -61,7 +63,7 @@ export function materializeQueryFeaturesIntoCandidateSnapshotV1(input: {
     if (!candidate) throw new Error(`QUERY_FEATURE_ORDINAL_NOT_IN_MAP:${row.candidateOrdinal}`);
     const lexicalInput = input.lexicalFingerprintsByOrdinal[String(row.candidateOrdinal)];
     if (!lexicalInput) throw new Error(`QUERY_FEATURE_LEXICAL_MISSING:${row.candidateOrdinal}`);
-    const lexical = LexicalFingerprintV1Schema.parse(lexicalInput);
+    const lexical = verifyLexicalFingerprintV1(lexicalInput);
     if (lexical.lexicalFeatureRevision !== input.lexicalFeatureRevision) {
       throw new Error(`QUERY_FEATURE_LEXICAL_REVISION_MISMATCH:${row.candidateOrdinal}`);
     }

@@ -350,7 +350,8 @@ export function buildProgramWorkPackages(tasks, chunkSize = 10) {
   const buckets = new Map();
   for (const task of [...tasks].sort((a, b) => (a.program?.wave ?? 99) - (b.program?.wave ?? 99)
     || String(a.change ?? '').localeCompare(String(b.change ?? ''))
-    || (a.line ?? 0) - (b.line ?? 0))) {
+    || (a.line ?? 0) - (b.line ?? 0)
+    || (String(a.taskKey ?? '') < String(b.taskKey ?? '') ? -1 : String(a.taskKey ?? '') > String(b.taskKey ?? '') ? 1 : 0))) {
     const architecture = task.program?.architecture;
     if (!architecture?.programId) continue; // Unmapped leaves are review-required, never guessed into a package.
     const key = JSON.stringify(workPackageGroupIdentity(task));

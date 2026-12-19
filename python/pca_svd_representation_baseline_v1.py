@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
-from sklearn.decomposition import TruncatedSVD
+from sklearn.decomposition import PCA, TruncatedSVD
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "python" / "atlas_compute"))
@@ -64,6 +64,38 @@ def fit_pca_projection(vectors_768: np.ndarray, dim: int, seed: int) -> np.ndarr
             f"TruncatedSVD returned shape {projected.shape}; expected {(vectors_768.shape[0], dim)}"
         )
     return projected.astype(np.float32)
+
+
+def fit_centered_pca_basis_v1(vectors: np.ndarray, dim: int, seed: int) -> dict:
+    """Fit a reusable centered basis. Callers must supply only the fit split."""
+    x = np.asarray(vectors, dtype=np.float32)
+    if (x.ndim != 2 or not 1 <= dim < min(x.shape) or not np.isfinite(x).all()):
+        raise ValueError("PCA_BASIS_INPUT_INVALID")
+    model = PCA(n_components=dim, svd_solver="randomized", random_state=seed)
+    model.fit(x)
+    return {"mean": model.mean_, "components": model.components_,
+            "eigenvalues": model.explained_variance_,
+            "explainedVarianceRatio": model.explained_variance_ratio_}
+
+
+def project_centered_pca_basis_v1(vectors: np.ndarray, basis: dict) -> np.ndarray:
+    x = np.asarray(vectors, dtype=np.float32)
+    mean, components = basis["mean"], basis["components"]
+    if (x.ndim != 2 or mean.shape != (x.shape[1],) or components.ndim != 2
+            or components.shape[1] != x.shape[1] or not np.isfinite(x).all()
+            or not np.isfinite(mean).all() or not np.isfinite(components).all()):
+        raise ValueError("PCA_PROJECTION_BASIS_INVALID")
+    return ((x - mean) @ components.T).astype(np.float32)
+
+
+def fit_uncentered_svd_basis_v1(vectors: np.ndarray, dim: int, seed: int) -> dict:
+    x = np.asarray(vectors, dtype=np.float32)
+    if x.ndim != 2 or not 1 <= dim < min(x.shape) or not np.isfinite(x).all():
+        raise ValueError("SVD_BASIS_INPUT_INVALID")
+    model = TruncatedSVD(n_components=dim, random_state=seed).fit(x)
+    return {"mean": np.zeros(x.shape[1], dtype=np.float32), "components": model.components_,
+            "eigenvalues": model.singular_values_ ** 2,
+            "explainedVarianceRatio": model.explained_variance_ratio_}
 
 
 def fetch_rows(conn, limit: int, *, require_latents: bool = False) -> list[dict]:

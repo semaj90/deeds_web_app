@@ -95,6 +95,24 @@ test('detects modified database receipt manifests', () => {
 	assert.equal(classifyEg2RowProvenanceV1({ receipt: { ...receipt, manifest_checksum: 'd'.repeat(64) }, row, run, stored }).status, 'RECEIPT_INVALID');
 });
 
+test('accepts a validated recipe revision distinct from the model revision', () => {
+  const recipe = {
+    schema:'atlas.eg2-embedding-input-recipe.v1', modelId:'google/embeddinggemma-2',
+    modelRevision, representationId, tokenizerSha256:manifest.tokenizerSha256,
+    compileReceiptSha256:'1'.repeat(64), sourceGraphSha256:'2'.repeat(64),
+    weightsSha256:'3'.repeat(64), contextModelSha256:'4'.repeat(64), engineSha256:'5'.repeat(64),
+    maxTokens:512, ortVersion:'fixture', corpusPromptRevision:'fixture:v1',
+    encoderRevision:'embeddinggemma2-corpus-encoder-v1'
+  };
+  const recipeHash = canonicalSha256V1(recipe);
+  const revised = { ...manifest, inputRecipe:recipe, inputRecipeSha256:recipeHash,
+    representationRevision:'sha256:'+recipeHash, writeTarget:'public.codebase_chunk_eg2_embeddings' };
+  const revisedReceipt = { ...receipt, manifest:revised, representation_revision:revised.representationRevision,
+    manifest_checksum:canonicalSha256V1({schema:'atlas.eg2-batch-receipt-checksum.v1',manifest:revised}) };
+  assert.equal(classifyEg2RowProvenanceV1({receipt:revisedReceipt,row,run,stored}).status,'GPU_ROW_VERIFIED');
+  assert.equal(classifyEg2RowProvenanceV1({receipt:{...revisedReceipt,representation_revision:modelRevision},row,run,stored}).status,'RECEIPT_INVALID');
+});
+
 test('refuses duplicate claims for the same source and representation', () => {
 	assert.equal(classifyEg2RowProvenanceV1({ receipt, row, run, stored, duplicateClaim: true }).status, 'DUPLICATE_ROW_CLAIM');
 });

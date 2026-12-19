@@ -1598,6 +1598,30 @@ describe('Function Registry final Top-K proof identity', () => {
     expect(res.packets.map((p) => p.packet_key)).toEqual(['pkt-dense', 'pkt-lex']);
   });
 
+  it('does not invoke the AST source without an authorized actor scope', async () => {
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({ candidates: [], laneReceipts: [] });
+    const semanticAstSource = vi.fn(async () => null);
+    const runtime = new SearchRuntime({ userId: 'actor-1', readOnly: true, semanticAstSource });
+    await runtime.search({ text: 'Foo', workspaceRevision: 'ws-rev:1' });
+    expect(semanticAstSource).not.toHaveBeenCalled();
+    await expect(runtime.search({ text: 'Foo', workspaceRevision: 'ws-rev:1' },
+      { requireActorGrant: true })).rejects.toThrow('ACTOR_GRANT_REQUIRED');
+  });
+
+  it('invokes the scoped AST source after grant validation and propagates refusals', async () => {
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({ candidates: [], laneReceipts: [] });
+    const workspaceId = '11111111-1111-4111-8111-111111111111';
+    const revision = `sha256:${'a'.repeat(64)}`;
+    const grant = { status: 'AUTHORIZED' as const, actorId: 'actor-1', workspaceId, workspaceRevision: revision,
+      repositoryIds: ['repo'], allowedSourceRefs: ['src/a.ts'], authorityRef: 'grant:1' };
+    const semanticAstSource = vi.fn(async () => { throw new Error('GO_AST_RECEIPT_REFUSED'); });
+    const runtime = new SearchRuntime({ userId: 'actor-1', readOnly: true, semanticAstSource });
+    await expect(runtime.search({ text: 'Foo', workspaceId, workspaceRevision: revision }, {
+      actorGrant: grant, sourceRevisionByRef: { 'src/a.ts': revision },
+    })).rejects.toThrow('GO_AST_RECEIPT_REFUSED');
+    expect(semanticAstSource).toHaveBeenCalledWith(expect.objectContaining({ grant, sourceRevisionByRef: { 'src/a.ts': revision } }));
+  });
+
   it('enforces validated actor-grant scope (missing, expired, revoked, foreign-workspace, and allowedSourceRefs)', async () => {
     const wsId = '11111111-1111-4111-8111-111111111111';
     const foreignWsId = '22222222-2222-4222-8222-222222222222';
@@ -1729,10 +1753,10 @@ describe('Function Registry final Top-K proof identity', () => {
     });
 
     const callWithManifest = mockRerankCanonicalFeatureEnvelopes.mock.calls.at(-1)?.[2];
-    expect(callWithManifest?.scoreRows).toBeNull();
+    expect(callWithManifest?.boundScoreRows).toBeNull();
 
     await runtime.search({ text: 'syn01 scoreRows omitted', topK: 1 });
     const callWithoutManifest = mockRerankCanonicalFeatureEnvelopes.mock.calls.at(-1)?.[2];
-    expect(callWithoutManifest?.scoreRows).toBeNull();
+    expect(callWithoutManifest?.boundScoreRows).toBeNull();
   });
 });

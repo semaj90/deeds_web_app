@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -109,7 +108,6 @@ func (s *LaneService) Search(ctx context.Context, req LaneRequest) (LaneResponse
 
 	lanes := uniqueLanes(req.Lanes)
 	results := make(chan LaneResult, len(lanes))
-	var wg sync.WaitGroup
 
 	for _, lane := range lanes {
 		searcher, ok := s.Searchers[lane]
@@ -118,9 +116,7 @@ func (s *LaneService) Search(ctx context.Context, req LaneRequest) (LaneResponse
 			continue
 		}
 
-		wg.Add(1)
 		go func(l Lane, sr Searcher) {
-			defer wg.Done()
 
 			laneStart := time.Now()
 			candidates, cacheHit, err := s.searchWithCache(ctx, sr, req)
@@ -142,18 +138,22 @@ func (s *LaneService) Search(ctx context.Context, req LaneRequest) (LaneResponse
 		}(lane, searcher)
 	}
 
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-
 	resp := LaneResponse{
 		RequestID: reqID,
 		Results:   make(map[Lane]LaneResult, len(lanes)),
 		StartedAt: started,
 	}
-	for r := range results {
-		resp.Results[r.Lane] = r
+	for len(resp.Results) < len(lanes) {
+		select {
+		case r := <-results:
+			resp.Results[r.Lane] = r
+		case <-ctx.Done():
+			for _, lane := range lanes {
+				if _, exists := resp.Results[lane]; !exists {
+					resp.Results[lane] = LaneResult{Lane: lane, Error: ctx.Err().Error()}
+				}
+			}
+		}
 	}
 	resp.Duration = time.Since(started)
 	return resp, nil
@@ -224,9 +224,9 @@ type LaneCache interface {
 // Changing workspaceID, corpusVersion, lane, query, filters, or limit
 // produces a different key — no cross-contamination between corpus snapshots.
 func laneRetrievalCacheKey(req LaneRequest, lane Lane) (string, error) {
-	normalized := strings.ToLower(
-		strings.Join(strings.Fields(req.Query), " "),
-	)
+	// Exact symbol and source queries are case- and whitespace-sensitive.
+	// Preserve the original query in the key.
+	normalized := req.Query
 
 	payload := struct {
 		WorkspaceID   string

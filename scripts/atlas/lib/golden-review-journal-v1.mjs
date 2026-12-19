@@ -50,6 +50,18 @@ export function readGoldenReviewValidationEvidenceV1(root, args) {
       }
     }
     const completed = judgments.filter((judgment) => judgment.relevanceGrade != null && goldenHumanJudgmentErrorsV1(judgment).length === 0);
+    const revision = /^sha256:[a-f0-9]{64}$/i;
+    const qualified = [];
+    for (const row of rows) {
+      const queryBound = revision.test(row.workspaceRevision ?? '') && revision.test(row.sourceRevision ?? '');
+      for (const judgment of row.judgments) {
+        const sourceRef = judgment.sourceRef ?? judgment.display?.sourceRef;
+        if (queryBound && revision.test(judgment.workspaceRevision ?? '') && revision.test(judgment.sourceRevision ?? '') &&
+            typeof sourceRef === 'string' && sourceRef.trim() && Array.isArray(judgment.evidenceRefs) && judgment.evidenceRefs.length &&
+            judgment.evidenceRefs.every(ref => typeof ref === 'string' && ref.trim()) && judgment.relevanceGrade != null &&
+            goldenHumanJudgmentErrorsV1(judgment).length === 0) qualified.push(judgment);
+      }
+    }
     const counts = {
       queryCount: rows.length, judgmentCount: judgments.length, completedJudgmentCount: completed.length,
       blankJudgmentCount: judgments.filter((judgment) => judgment.relevanceGrade == null).length,
@@ -57,11 +69,17 @@ export function readGoldenReviewValidationEvidenceV1(root, args) {
       hardNegativeCount: completed.filter((judgment) => judgment.isHardNegative === true).length,
     };
     if (Object.entries(counts).some(([key, value]) => receipt[key] !== value)) throw new Error('GOLDEN_VALIDATION_COUNTS_MISMATCH');
+    const gradeCounts = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    for (const judgment of qualified) gradeCounts[judgment.relevanceGrade]++;
+    if (receipt.revisionQualifiedJudgmentCount !== undefined && receipt.revisionQualifiedJudgmentCount !== qualified.length ||
+        receipt.revisionQualifiedGradeCounts !== undefined && Object.entries(gradeCounts).some(([grade, count]) => receipt.revisionQualifiedGradeCounts?.[grade] !== count))
+      throw new Error('GOLDEN_VALIDATION_QUALIFIED_COUNTS_MISMATCH');
     return { path: selectedReport, exists: true, value: {
       status: 'GOLDEN_VALIDATION_INPUT_BOUND', canonicalAuthority: false,
       inputPath: selectedInput, inputChecksum: hashGoldenReviewCohortV1(inputBytes),
       validationReceiptChecksum: hashGoldenReviewCohortV1(reportBytes),
-      ...counts, importAllowed: false,
+      ...counts, revisionQualifiedJudgmentCount: qualified.length, revisionQualifiedGradeCounts: gradeCounts,
+      independentReviewerAuthentication: 'UNVERIFIED', importAllowed: false,
       firstBlockingInvariant: completed.length === 0 ? 'HUMAN_REVIEWED_JUDGMENTS_PENDING' : 'JOURNAL_COHORT_SOURCE_AUTHORITY_NOT_ESTABLISHED',
     } };
   } catch (error) {

@@ -17,6 +17,7 @@ const snapshot = {
 function bridge(selected: number[] = [0, 1], promptTemplateRevision: string | null = null) {
   const admission = buildAceContextManifestAdmissionV1({
     snapshot: snapshot as never, requestId: 'req:1', selectedOrdinals: selected, tokenBudget: 512, retrievalPolicyRevision: 'policy:r1',
+    sourceRevisionBindingsByOrdinal: selected.map(i => ({ candidateOrdinal: i, sourceRef: `src/f${i}.ts`, sourceRevision: `src-r${i}` })),
     acePlaybookRevision: 'playbook:r1', representationRevision: null, graphRevision: null, promptTemplateRevision,
   });
   return {
@@ -24,6 +25,7 @@ function bridge(selected: number[] = [0, 1], promptTemplateRevision: string | nu
     receipt: {
       schema: 'atlas.ace-packet-context-manifest-bridge.v1' as const, candidateSnapshotRevision: 'candidate:r1', ordinalMapChecksum: 'a'.repeat(64),
       featureRevision: 'feature:r1', selectedOrdinals: selected, selectedPacketSetChecksum: selected.join('').padEnd(64, 'c'),
+      evidenceBindings: selected.map(i => ({ candidateOrdinal: i, packetKey: `packet:${i}`, sourceRef: `src/f${i}.ts`, sourceRevision: `src-r${i}`, evidenceRefs: [`evidence:${i}`] })),
       contextManifestIdentityChecksum: admission.manifest.identityChecksum, representationRevision: null, graphRevision: null,
       packetCount: selected.length, canonicalAuthority: false as const, writesPerformed: false as const,
     },
@@ -63,6 +65,9 @@ describe('ACE3-07A manifest -> PromptPlanV1 bridge', () => {
     expect(tok.prefix.stablePrefixChecksum).not.toBe(base.prefix.stablePrefixChecksum);
   });
   it('rejects evidence not matching the selected ordinals, duplicates, empties, receipt/manifest mismatch', () => {
+    expect(() => bridgeContextManifestToPromptPlanV1(input({ evidence: [{ ...ev(0), packetKey: 'foreign' }, ev(1)] }))).toThrow('EVIDENCE_BINDING_MISMATCH');
+    expect(() => bridgeContextManifestToPromptPlanV1(input({ evidence: [{ ...ev(0), evidenceRefs: ['foreign'] }, ev(1)] }))).toThrow('EVIDENCE_BINDING_MISMATCH');
+    expect(() => bridgeContextManifestToPromptPlanV1(input({ requestId: 'foreign' }))).toThrow('REQUEST_MISMATCH');
     expect(() => bridgeContextManifestToPromptPlanV1(input({ evidence: [ev(0)] }))).toThrow('EVIDENCE_ORDINALS_MISMATCH');
     expect(() => bridgeContextManifestToPromptPlanV1(input({ evidence: [ev(0), ev(0)] }))).toThrow('DUPLICATE_EVIDENCE_ORDINAL');
     expect(() => bridgeContextManifestToPromptPlanV1(input({ evidence: [ev(0), ev(1, '  ')] }))).toThrow('EMPTY_SEGMENT');
@@ -71,6 +76,11 @@ describe('ACE3-07A manifest -> PromptPlanV1 bridge', () => {
     expect(() => bridgeContextManifestToPromptPlanV1(input({ bridge: bad }))).toThrow('RECEIPT_MANIFEST_MISMATCH');
   });
   it('rejects a prompt template revision that contradicts the manifest and an over-budget plan', () => {
+    for (const field of ['candidateSnapshotRevision', 'ordinalMapChecksum', 'featureRevision', 'representationRevision', 'graphRevision'] as const) {
+      const bad = bridge();
+      Object.assign(bad.receipt, { [field]: 'foreign' });
+      expect(() => bridgeContextManifestToPromptPlanV1(input({ bridge: bad }))).toThrow('RECEIPT_IDENTITY_MISMATCH');
+    }
     expect(() => bridgeContextManifestToPromptPlanV1(input({ bridge: bridge([0, 1], 'prompt:other') }))).toThrow('PROMPT_TEMPLATE_REVISION_MISMATCH');
     expect(() => bridgeContextManifestToPromptPlanV1(input({ maxInputTokens: 3 }))).toThrow('exceeds maxInputTokens');
   });

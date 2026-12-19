@@ -12,6 +12,7 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { VerifiedContextServiceV1 } from '$lib/server/atlas/execution/verified-context-service-v1.js';
+import type { SemanticSearchWorkflowRuntimeOptions } from '$lib/server/retrieval/semantic-search-workflow.js';
 
 // ---------------------------------------------------------------------------
 // Context
@@ -26,6 +27,7 @@ export interface TRPCContext {
   sessionId: string | null;
   requestId: string;
   verifiedContextService?: VerifiedContextServiceV1;
+  semanticSearchRuntimeOptions?: SemanticSearchWorkflowRuntimeOptions;
 }
 
 export async function createContext(event: RequestEvent): Promise<TRPCContext> {
@@ -42,6 +44,7 @@ export async function createContext(event: RequestEvent): Promise<TRPCContext> {
     sessionId: event.locals.session?.id ?? null,
     requestId: event.locals.requestId ?? crypto.randomUUID(),
     verifiedContextService: (event.locals as typeof event.locals & { verifiedContextService?: VerifiedContextServiceV1 }).verifiedContextService,
+    semanticSearchRuntimeOptions: (event.locals as typeof event.locals & { semanticSearchRuntimeOptions?: SemanticSearchWorkflowRuntimeOptions }).semanticSearchRuntimeOptions,
   };
 }
 

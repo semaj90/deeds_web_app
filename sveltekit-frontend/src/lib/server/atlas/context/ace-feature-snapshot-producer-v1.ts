@@ -19,6 +19,8 @@ import { RetrievalRouterFeatureRowV1Schema } from '../contracts/retrieval-router
  * infer revisions, or write cache/canonical state.
  */
 export interface AceFeatureSnapshotProducerInputV1 {
+  graphAdmission?: Parameters<typeof materializeCandidateFeatureSnapshotFromRetrievalRowsV1>[0]['graphAdmission'];
+  personalizedPageRank?: Parameters<typeof materializeCandidateFeatureSnapshotFromRetrievalRowsV1>[0]['personalizedPageRank'];
   ordinalMap: z.input<typeof candidateOrdinalMapV1Schema>;
   rows: readonly z.input<typeof RetrievalRouterFeatureRowV1Schema>[];
   laneMaskByOrdinal: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
@@ -46,12 +48,17 @@ export function produceAceFeatureSnapshotV1(input: AceFeatureSnapshotProducerInp
   if (!input.requestId.trim()) throw new Error('ACE_FEATURE_PRODUCER_REQUEST_ID_REQUIRED');
   if (!input.retrievalPolicyRevision.trim()) throw new Error('ACE_FEATURE_RETRIEVAL_POLICY_REVISION_REQUIRED');
   if (!input.acePlaybookRevision.trim()) throw new Error('ACE_FEATURE_ACE_PLAYBOOK_REVISION_REQUIRED');
+  if (input.graphAdmission && input.graphAdmission.graphRevision !== input.graphRevision) {
+    throw new Error('ACE_FEATURE_GRAPH_REVISION_MISMATCH');
+  }
 
   const snapshot = materializeCandidateFeatureSnapshotFromRetrievalRowsV1({
     ordinalMap,
     rows: input.rows,
     laneMaskByOrdinal: input.laneMaskByOrdinal,
     producerRevision: input.producerRevision,
+    graphAdmission: input.graphAdmission,
+    personalizedPageRank: input.personalizedPageRank,
   });
   const admission = buildAceContextManifestAdmissionV1({
     snapshot,

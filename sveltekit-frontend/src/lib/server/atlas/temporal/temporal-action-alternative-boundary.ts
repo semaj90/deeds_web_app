@@ -109,6 +109,9 @@ export function selectTemporalAlternativeTool(input: {
     failed_execution_key: failedBoundary.execution_key,
     excluded_execution_keys: plan.excluded_execution_keys,
     candidates: candidates.map(({ candidate, execution_key }) => ({ candidate, execution_key })),
+    procedural_descriptors: Object.fromEntries(
+      candidates.map(({ candidate, temporal }) => [candidate.candidate_action_id, temporal.descriptor]),
+    ),
     events: input.history_events,
     created_at: plan.created_at,
     producer_revision: plan.producer_revision,
