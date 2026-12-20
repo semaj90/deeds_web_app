@@ -63,12 +63,30 @@ def _dcg_at_k(relevances: np.ndarray, k: int) -> float:
 
 
 def _ndcg_at_k(y_true: np.ndarray, y_pred: np.ndarray, k: int = 5) -> float:
-    order_pred = np.argsort(-y_pred)
-    order_ideal = np.argsort(-y_true)
+    order_pred = np.argsort(-y_pred, kind="stable")
+    order_ideal = np.argsort(-y_true, kind="stable")
     ideal = _dcg_at_k(y_true[order_ideal], k)
     if ideal <= 0.0:
         return 0.0
     return float(_dcg_at_k(y_true[order_pred], k) / ideal)
+
+
+def grouped_ndcg_at_k_v1(
+    y_true: np.ndarray, y_pred: np.ndarray, groups: list[str] | None, k: int = 5,
+) -> float:
+    """Macro-average query NDCG. Zero-gain queries contribute zero."""
+    truth = np.asarray(y_true, dtype=np.float64).reshape(-1)
+    scores = np.asarray(y_pred, dtype=np.float64).reshape(-1)
+    if k < 1 or not len(truth) or truth.shape != scores.shape or not np.all(np.isfinite(truth)) or not np.all(np.isfinite(scores)) or np.any(truth < 0):
+        raise ValueError("NDCG_INPUT_INVALID")
+    if groups is None:
+        return _ndcg_at_k(truth, scores, k)
+    if len(groups) != len(truth) or any(not isinstance(group, str) or not group.strip() for group in groups):
+        raise ValueError("NDCG_QUERY_GROUPS_INVALID")
+    indices: dict[str, list[int]] = {}
+    for index, group in enumerate(groups):
+        indices.setdefault(group, []).append(index)
+    return float(np.mean([_ndcg_at_k(truth[idx], scores[idx], k) for idx in indices.values()]))
 
 
 def run_frozen_mlp_vs_xgboost_v1(
@@ -96,6 +114,7 @@ def run_frozen_mlp_vs_xgboost_v1(
             raise ValueError("SOURCE_FAMILY_LEAKAGE_ACROSS_GROUP_SPLIT")
     x_train, x_eval = x[train_idx], x[eval_idx]
     y_train, y_eval = y[train_idx], y[eval_idx]
+    eval_groups = [query_groups[i] for i in eval_idx] if query_groups is not None else None
     if not np.all(np.isfinite(y_train)) or not np.all(np.isfinite(y_eval)):
         raise ValueError("RELEVANCE_TARGET_NONFINITE")
     # Imputation is a model-input transform fitted on training rows only. The
@@ -150,16 +169,17 @@ def run_frozen_mlp_vs_xgboost_v1(
         "evalRows": int(x_eval.shape[0]),
         "pytorchMlp": {
             "evalMse": round(float(np.mean((mlp_pred - y_eval) ** 2)), 6),
-            "evalNdcg5": round(_ndcg_at_k(y_eval, mlp_pred, k=min(5, len(y_eval))), 6),
+            "evalNdcg5": round(grouped_ndcg_at_k_v1(y_eval, mlp_pred, eval_groups, k=5), 6),
             "elapsedMs": mlp_ms,
         },
         "xgboost": {
             "evalMse": round(float(np.mean((xgb_pred - y_eval) ** 2)), 6),
-            "evalNdcg5": round(_ndcg_at_k(y_eval, xgb_pred, k=min(5, len(y_eval))), 6),
+            "evalNdcg5": round(grouped_ndcg_at_k_v1(y_eval, xgb_pred, eval_groups, k=5), 6),
             "elapsedMs": xgb_ms,
         },
         "identicalFrozenSplit": True,
         "split": split_receipt,
+        "ndcgAggregation": "QUERY_MACRO" if eval_groups is not None else "LEGACY_FIXTURE_POOLED",
         "missingFeatureHandling": "TRAIN_ONLY_MEDIAN_WITH_EXPLICIT_AVAILABILITY_MASK",
         "canonicalAuthority": False,
         "writesPerformed": False,

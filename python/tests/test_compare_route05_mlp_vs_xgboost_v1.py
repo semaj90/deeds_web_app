@@ -15,6 +15,22 @@ SPEC.loader.exec_module(MOD)
 
 
 class Route05MlpVsXgboostTests(unittest.TestCase):
+    def test_grouped_ndcg_is_invariant_to_query_score_offsets(self) -> None:
+        truth = np.array([2, 0, 1, 0], dtype=np.float32)
+        scores = np.array([2, 0, 1, 0], dtype=np.float32)
+        groups = ["a", "a", "b", "b"]
+        shifted = scores + np.array([0, 0, 100, 100])
+        self.assertEqual(MOD.grouped_ndcg_at_k_v1(truth, scores, groups), 1.0)
+        self.assertEqual(MOD.grouped_ndcg_at_k_v1(truth, shifted, groups), 1.0)
+        self.assertLess(MOD._ndcg_at_k(truth, shifted), 1.0)
+
+    def test_grouped_ndcg_rejects_invalid_evidence_and_handles_zero_gain(self) -> None:
+        with self.assertRaisesRegex(ValueError, "NDCG_QUERY_GROUPS_INVALID"):
+            MOD.grouped_ndcg_at_k_v1(np.array([1, 0]), np.array([1, 0]), ["a"])
+        with self.assertRaisesRegex(ValueError, "NDCG_INPUT_INVALID"):
+            MOD.grouped_ndcg_at_k_v1(np.array([1, 0]), np.array([np.nan, 0]), ["a", "a"])
+        self.assertEqual(MOD.grouped_ndcg_at_k_v1(np.array([0, 0]), np.array([1, 0]), ["a", "a"]), 0.0)
+
     def test_compares_mlp_and_xgboost_on_identical_frozen_split(self) -> None:
         rng = np.random.default_rng(7)
         x = rng.uniform(0.0, 1.0, size=(20, 5)).astype(np.float32)

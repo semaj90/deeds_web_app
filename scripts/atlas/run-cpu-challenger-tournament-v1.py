@@ -46,12 +46,11 @@ def _load_route05_module():
     return mod
 
 
-def _score_predictions(ndcg_fn, y_eval: np.ndarray, y_pred: np.ndarray, elapsed_ms: float, name: str) -> dict[str, Any]:
-    k = min(5, len(y_eval))
+def _score_predictions(ndcg_fn, y_eval: np.ndarray, y_pred: np.ndarray, elapsed_ms: float, name: str, groups: list[str] | None = None) -> dict[str, Any]:
     return {
         "name": name,
         "evalMse": round(float(np.mean((y_pred - y_eval) ** 2)), 6),
-        "evalNdcg5": round(float(ndcg_fn(y_eval, y_pred, k=k)), 6),
+        "evalNdcg5": round(float(ndcg_fn(y_eval, y_pred, groups, k=5)), 6),
         "elapsedMs": round(float(elapsed_ms), 3),
     }
 
@@ -75,6 +74,7 @@ def run_cpu_challenger_tournament_v1(
     train_idx, eval_idx, _ = route05._grouped_split_indices(query_groups, n)
     x_train, x_eval = features[train_idx], features[eval_idx]
     y_train, y_eval = targets[train_idx], targets[eval_idx]
+    eval_groups = [query_groups[i] for i in eval_idx] if query_groups is not None else None
     train_medians = np.nanmedian(x_train, axis=0)
     train_medians = np.where(np.isfinite(train_medians), train_medians, 0.0).astype(np.float32)
     x_train = np.where(np.isfinite(x_train), x_train, train_medians)
@@ -103,9 +103,9 @@ def run_cpu_challenger_tournament_v1(
     svd_ms = (time.perf_counter() - t2) * 1000.0
 
     standings = [
-        _score_predictions(route05._ndcg_at_k, y_eval, cos_pred, cos_ms, "cosine_baseline"),
-        _score_predictions(route05._ndcg_at_k, y_eval, hyb_pred, hyb_ms, "hybrid_rrf_prior"),
-        _score_predictions(route05._ndcg_at_k, y_eval, svd_pred, svd_ms, "ewin_tang_low_rank"),
+        _score_predictions(route05.grouped_ndcg_at_k_v1, y_eval, cos_pred, cos_ms, "cosine_baseline", eval_groups),
+        _score_predictions(route05.grouped_ndcg_at_k_v1, y_eval, hyb_pred, hyb_ms, "hybrid_rrf_prior", eval_groups),
+        _score_predictions(route05.grouped_ndcg_at_k_v1, y_eval, svd_pred, svd_ms, "ewin_tang_low_rank", eval_groups),
         {"name": "pytorch_mlp", **base["pytorchMlp"]},
         {"name": "xgboost_ranker", **base["xgboost"]},
     ]
@@ -120,6 +120,8 @@ def run_cpu_challenger_tournament_v1(
         "winner": standings[0]["name"],
         "standings": standings,
         "identicalFrozenSplit": True,
+        "ndcgAggregation": base["ndcgAggregation"],
+        "split": base["split"],
         "canonicalAuthority": False,
         "writesPerformed": False,
     }
