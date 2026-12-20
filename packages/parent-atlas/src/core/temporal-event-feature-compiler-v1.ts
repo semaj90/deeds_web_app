@@ -47,3 +47,17 @@ export function compileTemporalEventFeaturesV1(input: readonly unknown[], predic
   };
   return { ...body, checksum: temporalActionChecksum(body) };
 }
+
+/** Compile only information available before an outcome prediction.
+ * The full ledger can contain later events; they are excluded from the feature
+ * snapshot and its checksum. Terminal or invalidated prefix events are refused.
+ */
+export function compileTemporalPredictionPrefixV1(input: readonly unknown[], predictionCutoffSequence: number) {
+  if (!Number.isSafeInteger(predictionCutoffSequence) || predictionCutoffSequence < 1)
+    throw new Error('TEMPORAL_FEATURE_PREDICTION_CUTOFF_INVALID');
+  const events = verifyActionEventSequenceV1(input);
+  const prefix = events.filter(e => e.ledger_sequence <= predictionCutoffSequence);
+  if (!prefix.length || prefix.some(e => !['SCHEDULED', 'STARTED', 'PROGRESS'].includes(e.state) || e.outcome !== null))
+    throw new Error('TEMPORAL_PREDICTION_PREFIX_CONTAINS_OUTCOME_OR_INVALID_STATE');
+  return compileTemporalEventFeaturesV1(prefix, predictionCutoffSequence);
+}
