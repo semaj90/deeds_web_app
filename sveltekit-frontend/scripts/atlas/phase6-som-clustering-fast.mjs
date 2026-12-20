@@ -18,6 +18,16 @@ const SOM_GRID_SIZE = 20;
 const K_CLUSTERS = 400;
 const MAX_ITERATIONS = 15;
 const TOLERANCE = 0.10; // 10% changes acceptable
+const APPLY = process.argv.includes('--apply') && !process.argv.includes('--dry-run');
+
+// pg returns pgvector columns as text ("[0.1,0.2,...]"), not as an array.
+function parseVector(value, id) {
+  const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+  if (!Array.isArray(parsed) || parsed.length < CANONICAL_DIM || !parsed.every(Number.isFinite)) {
+    throw new Error(`Chunk ${id}: content_embedding is not a finite vector of at least ${CANONICAL_DIM} values`);
+  }
+  return Float32Array.from(parsed);
+}
 
 async function main() {
   const startTime = Date.now();
@@ -52,12 +62,13 @@ async function main() {
     console.log(`✅ Loaded ${rows.length} embeddings\n`);
 
     // Convert to Float32Array
-    const embeddings = rows.map(r => {
-      const vec = r.content_embedding;
-      if (Array.isArray(vec)) return new Float32Array(vec);
-      if (vec instanceof Float32Array) return vec;
-      return new Float32Array(Object.values(vec));
-    });
+    const embeddings = rows.map(r => parseVector(r.content_embedding, r.id));
+
+    if (!APPLY) {
+      console.log(`[DRY-RUN] Parsed ${embeddings.length} vectors. Would cluster them into ${K_CLUSTERS} cells and update codebase_chunk_index.`);
+      console.log('[DRY-RUN] Nothing written. Pass --apply to write.');
+      return;
+    }
 
     // Fast random initialization
     console.log('🎯 Initializing 400 centroids (random)...\n');

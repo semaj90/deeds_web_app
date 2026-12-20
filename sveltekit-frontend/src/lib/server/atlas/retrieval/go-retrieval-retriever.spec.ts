@@ -127,6 +127,19 @@ describe('HTTP ordinal read fence', () => {
 });
 
 describe('Go Retrieval retriever request and outcome contract', () => {
+  it('requires the independently verified query digest to be echoed by Go', async () => {
+    const digest = `sha256:${'d'.repeat(64)}`;
+    const bound = { ...context, expectedQueryVectorSha256: digest };
+    const binding = { chunks: [], representation_used: context.representationId,
+      representation_revision: context.representationRevision, embedding_model_id: context.embeddingModelId,
+      embedding_model_revision: context.embeddingModelRevision, request_id: context.requestId, task_id: context.taskId };
+    const fetchImpl = vi.fn().mockResolvedValueOnce(response(binding))
+      .mockResolvedValueOnce(response({ ...binding, verified_query_vector_sha256: digest }));
+    const adapter = makeRetriever({ enabled: true, httpUrl: 'http://retrieval.test:8100', fetchImpl });
+    await expect(adapter.retrieve({ query: 'needle', limit: 5, context: bound })).resolves.toMatchObject({ status: 'REPRESENTATION_MISMATCH' });
+    await expect(adapter.retrieve({ query: 'needle', limit: 5, context: bound })).resolves.toMatchObject({ status: 'ZERO_HITS', verifiedQueryVectorSha256: digest });
+    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)).expected_query_vector_sha256).toBe(digest);
+  });
   it('reports disabled without calling the service', async () => {
     const fetchImpl = vi.fn();
     const adapter = makeRetriever({ enabled: false, fetchImpl });

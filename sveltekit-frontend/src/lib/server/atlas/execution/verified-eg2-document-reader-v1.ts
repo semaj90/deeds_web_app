@@ -33,13 +33,14 @@ export function createVerifiedEg2DocumentReaderV1(options: {
   readLineage?: typeof readRetrievedChunkLineageV1;
   readCanonical?: typeof readCanonicalEg2EvidenceV1;
 }): Reader {
-  return async ({ scope, ordinalMap }: { scope: Scope; ordinalMap: OrdinalMap }) => {
+  return async ({ scope, ordinalMap, signal }: { scope: Scope; ordinalMap: OrdinalMap; signal?: AbortSignal }) => {
     const candidates = ordinalMap.candidates;
-    if (!candidates.length || candidates.length > 8 || ordinalMap.workspaceRevision !== scope.workspaceRevision
+    if (signal?.aborted || !candidates.length || candidates.length > 8 || ordinalMap.workspaceRevision !== scope.workspaceRevision
       || candidates.some(c => !c.packetKey || !scope.allowedSourceRefs.includes(c.sourceRef))
       || new Set(candidates.map(c => c.canonicalId)).size !== candidates.length) return null;
     const repos = scope.repositoryIds.filter(id => options.rootsByRepositoryId.has(id));
-    if (!repos.length) return null;
+    const bindings = new Set((scope.repositorySourceBindings ?? []).map(binding => JSON.stringify([binding.repositoryId, binding.sourceRef])));
+    if (!repos.length || !bindings.size) return null;
     // Resolve physical rows by the complete candidate identity. Do not pick the newest
     // matching row: duplicates are ambiguous and must be refused.
     const { rows } = await options.pool.query<CandidateRow>(`
@@ -54,26 +55,35 @@ export function createVerifiedEg2DocumentReaderV1(options: {
         AND b.source_revision = l.source_revision AND b.workspace_revision = c.workspace_revision
       WHERE b.repo_id = ANY($1::text[]) AND b.workspace_revision = $2
         AND l.source_ref = ANY($3::text[]) AND l.canonical_chunk_id::text = ANY($4::text[])
+        AND EXISTS (
+          SELECT 1 FROM unnest($5::text[], $6::text[]) AS allowed(repo_id, source_ref)
+          WHERE allowed.repo_id = b.repo_id AND allowed.source_ref = l.source_ref
+        )
         AND l.revision_status = 'PROVEN'
       LIMIT 65
-    `, [repos, scope.workspaceRevision, candidates.map(c => c.sourceRef), candidates.map(c => c.canonicalId)]);
-    if (rows.length !== candidates.length) return null;
+    `, [repos, scope.workspaceRevision, candidates.map(c => c.sourceRef), candidates.map(c => c.canonicalId),
+      (scope.repositorySourceBindings ?? []).map(b => b.repositoryId),
+      (scope.repositorySourceBindings ?? []).map(b => b.sourceRef)]);
+    if (signal?.aborted || rows.length !== candidates.length) return null;
     const selected: CandidateRow[] = [];
     for (const c of candidates) {
       const matches = rows.filter(r => r.canonical_chunk_id === c.canonicalId && r.packet_key === c.packetKey
         && r.source_ref === c.sourceRef && r.source_revision === c.sourceRevision
-        && r.workspace_revision === scope.workspaceRevision);
+        && r.workspace_revision === scope.workspaceRevision
+        && bindings.has(JSON.stringify([r.repo_id, r.source_ref])) && repos.includes(r.repo_id));
       if (matches.length !== 1 || !matches[0]!.representation_revision) return null;
       selected.push(matches[0]!);
     }
     const chunks: ProvenChunkReadbackV1[] = [];
     for (const row of selected) {
+      if (signal?.aborted) return null;
       const root = options.rootsByRepositoryId.get(row.repo_id);
       if (!root) return null;
       const lineage = await (options.readLineage ?? readRetrievedChunkLineageV1)([{
         chunkRowId: row.chunk_row_id, sourceRef: row.source_ref, sourceRevision: row.source_revision,
         workspaceRevision: row.workspace_revision,
       }], row.repo_id);
+      if (signal?.aborted) return null;
       const proof = lineage[0];
       if (lineage.length !== 1 || proof?.status !== 'CHUNK_REVISION_QUALIFIED'
         || proof.packetKey !== row.packet_key || proof.canonicalChunkId !== row.canonical_chunk_id) return null;
@@ -89,10 +99,10 @@ export function createVerifiedEg2DocumentReaderV1(options: {
         contentHash: row.content_hash, diskSha256Matched: true, sourceSpan });
     }
     const revision = chunks[0]!.representationRevision;
-    if (!revision || chunks.some(c => c.representationRevision !== revision)) return null;
+    if (signal?.aborted || !revision || chunks.some(c => c.representationRevision !== revision)) return null;
     const proofs = await (options.readCanonical ?? readCanonicalEg2EvidenceV1)(options.pool, chunks);
     const first = proofs[0];
-    if (!first || proofs.length !== chunks.length || proofs.some(p => p.modelArtifactSha256 !== first.modelArtifactSha256
+    if (signal?.aborted || !first || proofs.length !== chunks.length || proofs.some(p => p.modelArtifactSha256 !== first.modelArtifactSha256
       || p.tokenizerSha256 !== first.tokenizerSha256 || p.inputRecipeSha256 !== first.inputRecipeSha256)) return null;
     return { chunks, proofs: new Map(proofs.map(p => [p.chunkRowId, p])), representationRevision: revision,
       modelArtifactSha256: first.modelArtifactSha256, tokenizerSha256: first.tokenizerSha256 };

@@ -10,6 +10,8 @@
  * - Slow request logging (>10s warning)
  */
 
+// Ollama/EG1 embeddings are retired; keep this import first.
+import '$lib/server/embedding/install-ollama-embedding-guard.js';
 import { isDevBypassRequestAllowed } from '$lib/server/security/dev-bypass-guard.js';
 import { building, dev } from '$app/environment';
 import { deleteSessionCookie, setSessionCookie, validateSession } from '$lib/server/lucia';

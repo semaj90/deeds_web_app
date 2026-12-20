@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Gemma4Invoker } from './gemma4-invocation.js';
+import { createHash } from 'node:crypto';
 
 const post = vi.hoisted(() => vi.fn());
 vi.mock('node-fetch', () => ({ default: post }));
 
-const options = { modelRevision: 'model-fixture', maxInputTokens: 3 };
+const options = { modelRevision: 'model-fixture', maxInputTokens: 3, reservedOutputTokens: 2, contextLimitTokens: 5 };
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
 function fixture(tokens: unknown) {
   post.mockReset()
@@ -29,9 +30,32 @@ describe('verified Gemma request preflight', () => {
   it('counts the chat template for exactly the messages sent to streaming inference', async () => {
     const result = await fixture([1, 2, 3]).invoke('policy', 'evidence and query', options);
     expect(result).toMatchObject({ verifiedInputTokens: 3, content: 'answer' });
+    expect(result.promptTokenSha256).toBe(createHash('sha256').update('[1,2,3]').digest('hex'));
     const body = (n: number) => JSON.parse(post.mock.calls[n][1].body);
     expect(body(2)).toEqual({ content: 'templated input', add_special: false, parse_special: true });
-    expect(body(3)).toMatchObject({ messages: body(1).messages, stream: true });
+    expect(body(3)).toMatchObject({ messages: body(1).messages, stream: true, max_tokens: 2 });
+  });
+  it('rejects invalid output reservations before generation', async () => {
+    for (const bound of [{ ...options, reservedOutputTokens: 0 }, { ...options, contextLimitTokens: 4 },
+      { ...options, reservedOutputTokens: NaN }]) {
+      await expect(fixture([1]).invoke('policy', 'query', bound)).rejects.toThrow('OUTPUT_BUDGET_INVALID');
+      expect(post).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('rejects stream model or token usage substitution', async () => {
+    for (const payload of [
+      { model: 'other', choices: [{ finish_reason: 'stop' }] },
+      { usage: { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 } },
+      { usage: { prompt_tokens: 3, completion_tokens: 3, total_tokens: 6 } },
+    ]) {
+      const invoker = fixture([1, 2, 3]);
+      post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+        .mockResolvedValueOnce(ok({ prompt: 'templated input' })).mockResolvedValueOnce(ok({ tokens: [1, 2, 3] }))
+        .mockResolvedValueOnce({ ok: true, body: [Buffer.from(`data: ${JSON.stringify(payload)}\n`)] });
+      const result = await invoker.invoke('policy', 'query', options);
+      expect(result.finish_reason).toBe('error');
+      expect(result.content).toMatch(/MODEL_ID_MISMATCH|USAGE_MISMATCH/);
+    }
   });
   it('forwards content deltas without forwarding reasoning fields', async () => {
     const invoker = fixture([1, 2]);

@@ -50,10 +50,20 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           contextPacketDigest: hydrated.contextPacketDigest, promptPlanChecksum: hydrated.promptPlanChecksum });
         const generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(
           hydrated.systemPrompt, hydrated.userQuery,
-          { modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens },
+          { modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
+            reservedOutputTokens: hydrated.reservedOutputTokens, contextLimitTokens: hydrated.contextLimitTokens },
           content => send({ choices: [{ delta: { content } }] }), cancellation.signal,
         );
-        if (generated.finish_reason === 'error') send({ type: 'error', message: 'VERIFIED_CONTEXT_MODEL_UNAVAILABLE' });
+        if (generated.finish_reason === 'error' || !Number.isSafeInteger(generated.verifiedInputTokens)
+          || !generated.promptTokenSha256) {
+          send({ type: 'error', message: 'VERIFIED_CONTEXT_MODEL_UNAVAILABLE' });
+        } else {
+          send({ type: 'ace.inference', requestId, model: generated.model,
+            verifiedInputTokens: generated.verifiedInputTokens, promptPlanChecksum: hydrated.promptPlanChecksum,
+            promptTokenSha256: generated.promptTokenSha256,
+            usage: generated.usage ?? null,
+            reservedOutputTokens: hydrated.reservedOutputTokens });
+        }
       } catch {
         send({ type: 'error', message: 'VERIFIED_CONTEXT_STREAM_FAILED' });
       } finally {

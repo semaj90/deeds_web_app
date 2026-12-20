@@ -129,6 +129,10 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 
 	return {
 		async searchRuntimeFusedCandidates(request) {
+			request.signal?.throwIfAborted();
+			if (request.expectedQueryVectorSha256 !== undefined && !SHA256.test(request.expectedQueryVectorSha256)) {
+				throw new Error('QUERY_VECTOR_DIGEST_INVALID');
+			}
 			if (!request.taskId.trim()) throw new Error('AGENTIC_SEARCH_TASK_ID_MISSING');
 			if (request.workspaceRevision !== taskScope.workspaceRevision) throw new Error('AGENTIC_SEARCH_SCOPE_REVISION_MISMATCH');
 			if (!requestMatchesCandidateRepresentationV1(request.representationId, candidateRepresentationId)) {
@@ -146,6 +150,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				taskScope.workspaceRevision,
 				request.taskId,
 			);
+			request.signal?.throwIfAborted();
 			if (!grantResult) throw new Error('AGENTIC_SEARCH_TASK_GRANT_MISSING');
 			const grant = ActorWorkspaceGrantV1Schema.parse(grantResult);
 			if (grant.status !== 'GRANTED' || grant.actorType !== 'USER' || grant.actorId !== taskScope.actorId
@@ -165,6 +170,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				workspaceRevision: taskScope.workspaceRevision,
 				repositoryIds: [taskScope.repositoryId],
 				allowedSourceRefs,
+				repositorySourceBindings: allowedSourceRefs.map(sourceRef => ({ repositoryId: taskScope.repositoryId, sourceRef })),
 				authorityRef: `postgresql:atlas_actor_workspace_source_grants_v1:${canonicalSha256V1({
 					schema: 'atlas.task-scoped-search-authority.v1',
 					actorId: grant.actorId,
@@ -218,6 +224,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				}, taskScope.workspaceId, taskScope.workspaceRevision)
 				: Promise.resolve(null);
 			const initialOrdinalScope = await readOrdinalScope();
+			request.signal?.throwIfAborted();
 
 			const result: SearchResult = await runtime.search({
 				text: request.query,
@@ -237,11 +244,14 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				sourceRevisionByRef: Object.fromEntries(bindings.map((binding) => [binding.sourceRef, binding.sourceRevision])),
 				actorGrant: scope,
 				requireActorGrant: true,
+				signal: request.signal,
+				expectedQueryVectorSha256: request.expectedQueryVectorSha256,
 				...(ordinalScope ? { goOrdinalReadScope: {
 					fence: { state: ordinalScope.state, readCurrent: ordinalScope.readCurrent, readAuthorizedCandidateIds },
 					receiptPacketKey: ordinalScope.receiptPacketKey, receiptPacketRevision: ordinalScope.receiptPacketRevision,
 				} } : {}),
 			});
+			request.signal?.throwIfAborted();
 			if (result.provenance.hypergraphGraphRevision
 				&& result.provenance.hypergraphGraphRevision !== (input.graphRevision ?? null)) {
 				throw new Error('AGENTIC_SEARCH_HYPERGRAPH_REVISION_MISMATCH');
@@ -303,6 +313,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				}
 			};
 			await assertCurrentGrant();
+			request.signal?.throwIfAborted();
 			const evidence = resolveTopKEvidenceV1({
 				ordinalMap,
 				selected: selected.sort((a, b) => a.rank - b.rank),
@@ -312,6 +323,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 			// Source-byte hydration is an independent read. A grant can be revoked
 			// while SearchRuntime or the source reader is working.
 			await assertCurrentGrant();
+			request.signal?.throwIfAborted();
 			if (ordinalScope) {
 				const current = (await readOrdinalScope())!;
 				if (evidence.qualified.some(item => !current.byId.has(item.canonicalId))) {

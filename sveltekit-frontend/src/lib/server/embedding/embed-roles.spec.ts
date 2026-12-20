@@ -1,3 +1,5 @@
+// Exercises the retired legacy tiers, so switch them on for this file only.
+process.env.ATLAS_LEGACY_EMBEDDING_ENABLED = '1';
 // @vitest-environment node
 /**
  * EMBED-CALLER-CONVERGENCE-01: embedTextAs / embedTextsAs apply the contract prompt

@@ -2,7 +2,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/ui/Icon.svelte';
 
-	import { getOllamaEndpoint } from '$lib/utils/api-endpoints.js';
 
 	interface CustodyEntry {
 		officer_id?: string;
@@ -253,22 +252,7 @@
 				result.push({ ...ev, embedding: ev.metadata.aiAnalysis.embeddingVector });
 				continue;
 			}
-			try {
-				const ollamaUrl = getOllamaEndpoint();
-				const res = await fetch(`${ollamaUrl.replace(/\/+$/, '')}/api/embed`, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ model: 'embeddinggemma:latest', input: ev.title + ' ' + (ev.description || '') })
-				});
-				if (res.ok) {
-					const body = await res.json();
-					const embedding = body?.embeddings?.[0] ?? body?.embedding ?? [];
-					if (Array.isArray(embedding) && embedding.length > 0) {
-						result.push({ ...ev, embedding });
-						continue;
-					}
-				}
-			} catch { /* non-fatal */ }
+			// Ollama/EG1 embeddings are retired: only vectors already on the item are used.
 			result.push(ev);
 		}
 		return result;

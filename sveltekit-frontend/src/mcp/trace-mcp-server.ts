@@ -60,6 +60,8 @@
  * expecting Zod 3 internals. It must be imported before McpServer construction.
  */
 
+// Ollama/EG1 embeddings are retired; keep this import first.
+import '../lib/server/embedding/install-ollama-embedding-guard.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { trace } from '@opentelemetry/api';

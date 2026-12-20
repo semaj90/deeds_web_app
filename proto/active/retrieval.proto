@@ -200,6 +200,9 @@ message CodebaseSearchRequest {
   // Optional bounded ARPC metadata transport. Canonical admission remains
   // governed by the existing source and ordinal checks.
   string candidate_arpc_compression = 15;
+  // Optional SHA-256 of the expected 768 little-endian FP32 query values.
+  // The executor independently embeds and refuses a mismatch.
+  string expected_query_vector_sha256 = 16;
 }
 
 message CodebaseSearchResponse {
@@ -214,6 +217,8 @@ message CodebaseSearchResponse {
   // served -- never silent.
   string representation_fallback_reason = 5;
   yorha.shared.AtlasToolReceiptV2 receipt = 6;
+  // Present only when the independently computed query vector was checked.
+  string verified_query_vector_sha256 = 7;
 }
 
 message CodebaseChunkEvent {

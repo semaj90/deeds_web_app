@@ -14,16 +14,10 @@ import { db } from '$lib/server/db/client';
 import { ENV } from '$lib/server/env.server.js';
 import { fuseSearchRuntimeCandidates, createProductionSearchRuntime, type Candidate } from '$lib/server/retrieval/search-runtime.js';
 import { createEmbeddingGemma2Onnx8094ExecutorV1 } from '$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js';
+import { EG2_STORED_MODEL_REVISION, EG2_VERIFIED_8094_MANIFEST_SHA256 } from '$lib/server/retrieval/eg2-codebase-query-v1.js';
 import { encodeCodeRetrievalQuery } from '$lib/server/atlas/embedding/embeddinggemma-task-representation-v1.js';
 
 export const ACE_EVIDENCE_TOKEN_BUDGET = 4096;
-
-/** Stored corpus vectors the :8094 query encoder was checked against (cosine >= 0.9999, 60 chunks, 2026-12-17). */
-const EG2_STORED_MODEL_REVISION =
-  'eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd';
-
-/** The :8094 build that check ran against. A rebuilt worker needs the check re-run before this changes. */
-const EG2_VERIFIED_8094_MANIFEST_SHA256 = 'a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5';
 
 type TextChunk = { sourceRef: string; content: string };
 

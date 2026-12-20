@@ -1,3 +1,5 @@
+// Ollama/EG1 embeddings are retired; keep this import first.
+import '../lib/server/embedding/install-ollama-embedding-guard.js';
 import { SERVER_CHAT_MODEL } from '../lib/ai/model-ids.js';
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";

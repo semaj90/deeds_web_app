@@ -7,6 +7,13 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   pgQuery: vi.fn(),
   resolveWorkspaceAuthority: vi.fn(),
+  embedEg2: vi.fn(),
+}));
+
+vi.mock('./eg2-codebase-query-v1.js', () => ({
+  EG2_CODEBASE_REPRESENTATION_ID: 'semantic_768_eg2_trt_rtx_v1',
+  EG2_STORED_MODEL_REVISION: 'eg2-rev',
+  embedEg2CodeQueryV1: mocks.embedEg2,
 }));
 
 vi.mock('$lib/server/llm/runtime-contract.js', () => { throw new Error('contract not loaded in retrieval'); });
@@ -46,6 +53,7 @@ const okVector = () => ({ vector: new Float32Array(768).fill(0.1), model: 'm', d
 const rgHit = { file: 'src/a.ts', line: 3, column: 0, content: 'x', match: 'x' };
 
 beforeEach(() => {
+  process.env.ATLAS_LEGACY_EMBEDDING_ENABLED = '1'; // the EG1 paths; the default EG2 path is covered at the end
   process.env.UNIFIED_SEMANTIC_EXECUTOR = 'qdrant'; // these cases exercise the Qdrant executor; the pgvector executor is covered below
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -226,5 +234,34 @@ describe('unified orchestrator pgvector semantic executor (default; Qdrant proje
     wirePg();
     const r = await executeUnifiedRetrieval({ query: 'find a', filters: { feature_ids: ['f1'] } as never }, config);
     expect(r.lanes?.semantic).toMatchObject({ status: 'UNAVAILABLE', detail: expect.stringMatching(/PGVECTOR_FILTER_UNSUPPORTED:feature_ids/) });
+  });
+});
+
+describe('unified orchestrator EG2 dense lane (default: legacy embeddings retired)', () => {
+  const chunk = { id: 'chunk-uuid-1', relative_path: 'src/a.ts', symbol: 'a', kind: 'function', source_ref: 'src/a.ts', source_revision: null, workspace_revision: null, representation_revision: 'eg2-rev', cosine: 0.9 };
+  beforeEach(() => {
+    delete process.env.ATLAS_LEGACY_EMBEDDING_ENABLED;
+    mocks.embedEg2.mockResolvedValue(new Float32Array(768).fill(0.1));
+    mocks.pgQuery.mockImplementation(async (sql: string) => (/<=>/.test(sql) ? { rows: [chunk] } : { rows: [] }));
+  });
+
+  it('searches only EG2 vectors, ignores the qdrant executor setting, and sends the query nowhere else', async () => {
+    const r = await executeUnifiedRetrieval({ query: 'find a' }, config); // UNIFIED_SEMANTIC_EXECUTOR=qdrant from the outer beforeEach
+    expect(r.lanes?.semantic).toMatchObject({ status: 'OK', executor: 'postgres_pgvector', note: expect.stringMatching(/EG2_PARTIAL_COVERAGE/) });
+    const vectorSql = mocks.pgQuery.mock.calls.map((c) => String(c[0])).filter((q) => /<=>/.test(q));
+    expect(vectorSql).toHaveLength(1);
+    expect(vectorSql[0]).toContain("e.representation_id = 'semantic_768_eg2_trt_rtx_v1' AND e.model_revision = 'eg2-rev'");
+    expect(vectorSql[0]).not.toContain('content_embedding_768');
+    expect(mocks.embed).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled(); // no Qdrant and no TurboVec: both hold EG1 vectors
+    expect(r.stages_completed).not.toContain('turbovec_prefilter');
+  });
+
+  it('a failed EG2 query encoder marks the lane unavailable without falling back to EG1', async () => {
+    mocks.embedEg2.mockRejectedValue(new Error('EMBEDDINGGEMMA2_ONNX_8094_HEALTH_HTTP_503'));
+    const r = await executeUnifiedRetrieval({ query: 'find a' }, config);
+    expect(r.lanes?.semantic).toMatchObject({ status: 'UNAVAILABLE', reason: 'EMBEDDING_FAILED' });
+    expect(mocks.embed).not.toHaveBeenCalled();
+    expect(mocks.pgQuery.mock.calls.some((c) => /<=>/.test(String(c[0])))).toBe(false);
   });
 });

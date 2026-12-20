@@ -125,6 +125,8 @@ Verbatim original (all bullets, the 8-step remaining implementation order, the M
 - **Live state (2026-12-10):** the EG2 RTX worker is not running, `:18094` is unreachable, and the Go retrieval EG2 search is not ready. EG2 embedding writes are blocked, so EG1 Ollama is still the only live embedding path. That is a gap to close, not permission to add Ollama callers.
 - **Unchanged:** Ollama is never used for chat, synthesis, or tool calls; embeddings are never sent to llama-server `:8090`.
 
+> **Operator decision 2026-12-20: Ollama and `embeddinggemma:latest` are no longer used.** EG2 is the only embedding model for new work. This overrides the "still the live embedding path" and "do not remove `embeddinggemma:latest` calls" statements below. Not yet true in code: many call sites and the stored `content_embedding_768` vectors are still EG1. Do not send EG2 queries against EG1 vectors. Stopping or removing the Ollama service is still a separate operator action.
+
 ## 🔄 Ollama Phase-Out + Chat/Synthesis Model Switch (2026-09-03 — IN PROGRESS, not complete)
 
 Two related, active changes — neither finished, both stated operator direction rather than

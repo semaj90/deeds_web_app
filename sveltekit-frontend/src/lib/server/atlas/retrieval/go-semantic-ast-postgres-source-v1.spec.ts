@@ -31,10 +31,16 @@ async function fixture() {
   const source = createPostgresGoSemanticAstSourceV1({ sourceRoot: root, connect: async () => ({ query, release }), fetchPackets: fetchPackets as never });
   const input = { query: 'Foo', runId: 'run', grant: { status: 'AUTHORIZED' as const, actorId: 'actor',
     workspaceId: '123e4567-e89b-42d3-a456-426614174000', workspaceRevision: 'ws', repositoryIds: ['repo'],
-    allowedSourceRefs: ['a.ts'], authorityRef: 'grant' }, sourceRevisionByRef: { 'a.ts': sourceRevision } };
+    allowedSourceRefs: ['a.ts'], repositorySourceBindings: [{ repositoryId: 'repo', sourceRef: 'a.ts' }], authorityRef: 'grant' }, sourceRevisionByRef: { 'a.ts': sourceRevision } };
   return { source, input, row, query, release, fetchPackets };
 }
 describe('read-only PostgreSQL semantic AST source', () => {
+  it('rejects repository/source substitutions before fetching Go receipts', async () => {
+    const f = await fixture();
+    f.row.repo_id = 'other';
+    await expect(f.source(f.input)).rejects.toThrow('GO_AST_REPOSITORY_SOURCE_BINDING_MISMATCH');
+    expect(f.fetchPackets).not.toHaveBeenCalled();
+  });
   it('binds exact bytes and uses a read-only transaction before requesting Go receipts', async () => {
     const f = await fixture(), result = await f.source(f.input);
     expect(result?.bindings[0]).toMatchObject({ packetKey: 'packet', chunkRecipe: 'crlf_to_lf_v1', treeNodeId: 'node' });

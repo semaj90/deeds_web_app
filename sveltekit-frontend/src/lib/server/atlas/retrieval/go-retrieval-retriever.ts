@@ -42,6 +42,7 @@ export interface GoRetrievalRequestContext {
   representationIdentityRevision?: string;
   embeddingModelId: string;
   embeddingModelRevision: string;
+  expectedQueryVectorSha256?: string;
   allowedSourceRefs: readonly string[];
   projectionRevision?: string;
   receiptPacketKey?: string;
@@ -70,6 +71,7 @@ export interface GoRetrievalOutcome {
   elapsedMs: number;
   errorCode?: string;
   representationUsed?: string;
+  verifiedQueryVectorSha256?: string;
 }
 
 export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
@@ -118,6 +120,9 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SOURCE_ALLOWLIST_INVALID');
       }
       if (!serviceAuthToken) return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_SERVICE_AUTH_NOT_CONFIGURED');
+      if (context.expectedQueryVectorSha256 !== undefined && !/^sha256:[a-f0-9]{64}$/.test(context.expectedQueryVectorSha256)) {
+        return empty('REPRESENTATION_MISMATCH', 'QUERY_VECTOR_DIGEST_INVALID');
+      }
       const ordinalFence = opts?.ordinalFence ?? context.ordinalFence;
       if (ordinalFence && (!context.receiptPacketKey?.trim() || !context.receiptPacketRevision?.trim())) {
         return empty('AUTHORIZATION_BLOCKED', 'GO_RETRIEVAL_ORDINAL_RECEIPT_SCOPE_MISSING');
@@ -168,6 +173,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
             representation_revision: context.representationRevision,
             embedding_model_id: context.embeddingModelId,
             embedding_model_revision: context.embeddingModelRevision,
+            ...(context.expectedQueryVectorSha256 ? { expected_query_vector_sha256: context.expectedQueryVectorSha256 } : {}),
             task_id: context.taskId,
             request_id: context.requestId,
             source_refs: scopedRefs,
@@ -199,6 +205,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
         const responseRequestId = typeof data.request_id === 'string' ? data.request_id : '';
         const responseTaskId = typeof data.task_id === 'string' ? data.task_id : '';
         if (representationUsed !== context.representationId ||
+          (context.expectedQueryVectorSha256 && data.verified_query_vector_sha256 !== context.expectedQueryVectorSha256) ||
           responseRequestId !== context.requestId || responseTaskId !== context.taskId ||
           data.embedding_model_id !== context.embeddingModelId ||
           data.embedding_model_revision !== context.embeddingModelRevision ||
@@ -298,6 +305,7 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           hits,
           elapsedMs: Date.now() - startedAt,
           representationUsed,
+          ...(context.expectedQueryVectorSha256 ? { verifiedQueryVectorSha256: context.expectedQueryVectorSha256 } : {}),
         };
       } catch (error) {
         if (input.signal?.aborted) return empty('CANCELLED', 'REQUEST_CANCELLED');

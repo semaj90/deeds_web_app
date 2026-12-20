@@ -9,6 +9,7 @@ vi.mock('$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js', as
   return { ...original, hydrateVerifiedContextPacketForGemmaV1: (context: { contextPacketRef?: string }, query: string) =>
     context.contextPacketRef === 'fixture:in-process'
       ? { systemPrompt: 'verified system', userQuery: query, modelRevision: 'ornith:fixture', maxInputTokens: 4096,
+          reservedOutputTokens: 1024, contextLimitTokens: 5120,
           contextManifestChecksum: 'b'.repeat(64), contextPacketDigest: 'a'.repeat(64), readback: context }
       : original.hydrateVerifiedContextPacketForGemmaV1(context as never, query) };
 });
@@ -34,7 +35,8 @@ describe('/api/ai/hermes-run verified-context gate', () => {
     model.invoke.mockReset().mockResolvedValueOnce({ content: 'answer', model: 'ornith:fixture', verifiedInputTokens: 123 });
     const response = await POST(eventFor({ query: 'find parser' }, service));
     expect(response.status).toBe(200);
-    expect(model.invoke).toHaveBeenCalledWith('verified system', 'find parser', { modelRevision: 'ornith:fixture', maxInputTokens: 4096 });
+    expect(model.invoke).toHaveBeenCalledWith('verified system', 'find parser', { modelRevision: 'ornith:fixture', maxInputTokens: 4096,
+      reservedOutputTokens: 1024, contextLimitTokens: 5120 });
     await expect(response.json()).resolves.toMatchObject({ status: 'completed', answer: 'answer', verifiedInputTokens: 123 });
     model.invoke.mockRejectedValueOnce(new Error('unavailable'));
     expect((await POST(eventFor({ query: 'find parser' }, service))).status).toBe(502);

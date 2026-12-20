@@ -28,13 +28,30 @@ function fixture() {
     pool: { query } as never, rootsByRepositoryId: new Map([['repo', root]]),
     readLineage: readLineage as never, readCanonical: readCanonical as never,
   });
-  const args = { scope: { workspaceRevision, repositoryIds: ['repo'], allowedSourceRefs: ['example.ts'] },
+  const args = { scope: { workspaceRevision, repositoryIds: ['repo'], allowedSourceRefs: ['example.ts'],
+    repositorySourceBindings: [{ repositoryId: 'repo', sourceRef: 'example.ts' }] },
     ordinalMap: { workspaceRevision, candidates: [{ canonicalId: 'chunk', packetKey: 'packet',
       sourceRef: 'example.ts', sourceRevision: revision }] } };
   return { reader, args: args as never, row, query, readLineage, readCanonical, root };
 }
 
 describe('verified EG2 document reader', () => {
+  it('rejects a source assigned to another repository even when both occur in the scope', async () => {
+    const f = fixture();
+    const args = f.args as { scope: { repositoryIds: string[]; repositorySourceBindings: { repositoryId: string; sourceRef: string }[] } };
+    args.scope.repositorySourceBindings = [{ repositoryId: 'other', sourceRef: 'example.ts' }];
+    args.scope.repositoryIds.push('other');
+    expect(await f.reader(f.args)).toBeNull();
+    expect(f.readCanonical).not.toHaveBeenCalled();
+  });
+  it('stops before database reads when cancelled', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    controller.abort();
+    expect(await f.reader({ ...f.args, signal: controller.signal })).toBeNull();
+    expect(f.query).not.toHaveBeenCalled();
+    expect(f.readCanonical).not.toHaveBeenCalled();
+  });
   it('binds qualified lineage, exact UTF-8 bytes and canonical proof', async () => {
     const f = fixture();
     const result = await f.reader(f.args);

@@ -30,6 +30,8 @@ export interface HydratedVerifiedContextPacketV1 {
 	userQuery: string;
 	modelRevision: string;
 	maxInputTokens: number;
+	reservedOutputTokens: number;
+	contextLimitTokens: number;
 	readback: Extract<VerifiedContextResponseV1, { status: 'ADMITTED' }>;
 }
 
@@ -108,6 +110,8 @@ export function hydrateVerifiedContextPacketForGemmaV1(
 		userQuery: [sanitizeContentViaNesLut(reference).sanitized, query].join('\n\n'),
 		modelRevision: receipt.modelRevision,
 		maxInputTokens: plan.maxInputTokens,
+		reservedOutputTokens: plan.reservedOutputTokens,
+		contextLimitTokens: plan.contextLimitTokens,
 		readback,
 	};
 }

@@ -5204,5 +5204,12 @@
     "sha256": "c55355952b041680ba77b0bfc9af1231c7141d9d87563ae709bda98d8dbfac95",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/PHASE-108D-SEMANTIC-INTERLINKS-COMPLETE.md",
+    "archive_path": "docs/archive/2026-12-20-PHASE-108D-SEMANTIC-INTERLINKS-COMPLETE.md",
+    "sha256": "403f5cb30f3a54ff2bc6f717c654877c269cf1a76a3177d925dd712f9c832f09",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Rewritten around MRL prefixes, latent autoencoder and hot/warm/cold tiers; 384-d lane retired."
   }
 ]

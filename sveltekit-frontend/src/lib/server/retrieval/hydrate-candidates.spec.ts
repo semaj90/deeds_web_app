@@ -54,6 +54,26 @@ function mockRow(overrides: Record<string, unknown> = {}) {
 }
 
 describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
+  it('requires the exact granted repository/source pair for scoped lineage', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const contentHash = createHash('sha256').update('src/foo.ts:1:content').digest('hex');
+    const candidate = baseCandidate({ physicalChunkRowId: id, canonicalChunkId: 'fullrepo:src/foo.ts:1',
+      lineageBindingChecksum: 'binding', lineageProducerRevision: 'producer', content_hash: `sha256:${contentHash}`,
+      contentHashRecipe: 'fullrepo-source-ordinal-content-sha256-v1', sourceRevision: 'source:r1', workspaceRevision: 'workspace:r1' });
+    const row = mockRow({ id, chunk_id: 'fullrepo:src/foo.ts:1', content_hash: contentHash,
+      content_hash_scope: 'chunk', content_hash_algorithm: 'sha256', content_hash_version: 1,
+      lineage_binding_checksum: 'binding', source_revision: 'source:r1', workspace_revision: 'workspace:r1' });
+    const membership = { row_id: id, packet_key: 'packet-a', canonical_chunk_id: 'fullrepo:src/foo.ts:1',
+      source_ref: 'src/foo.ts', source_revision: 'source:r1', workspace_revision: 'workspace:r1',
+      lineage_binding_checksum: 'binding', lineage_producer_revision: 'producer', repo_id: 'repo-a' };
+    const read = async (repositoryId: string) => {
+      mockExecute.mockReset();
+      mockExecute.mockResolvedValueOnce({ rows: [row] }).mockResolvedValueOnce({ rows: [membership] }).mockResolvedValue({ rows: [] });
+      return hydrateCandidatesWithProof([candidate], { repositorySourceBindings: [{ repositoryId, sourceRef: 'src/foo.ts' }] });
+    };
+    expect((await read('repo-a')).envelopes).toHaveLength(1);
+    expect((await read('repo-b')).envelopes).toHaveLength(0);
+  });
   it('independently reads back qualified lexical chunk identity and rejects substituted lineage', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const contentHash = createHash('sha256').update('src/foo.ts:1:content').digest('hex');

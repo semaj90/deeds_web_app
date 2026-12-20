@@ -1,0 +1,36 @@
+{
+  "schema": "atlas.eg2-mrl-recall-vs-768.v1",
+  "gate": "P108D-MRL-EVAL-01",
+  "representation_id": "semantic_768_eg2_trt_rtx_v1",
+  "model_revisions": [
+    "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd"
+  ],
+  "cohort_rows": 139947,
+  "cohort_filter": "embedding_fp32 and chunk source_revision present, content_hash equal",
+  "cohort_checksum": "sha256:55d7634b05b4ade82faa72ffb18683b3999e9fae02225481a6b23cbef6f66b09",
+  "query_count": 1000,
+  "query_type": "stored document vector, self excluded",
+  "top_k": 10,
+  "tie_aware": true,
+  "queries_tied_at_rank_10": 11,
+  "recall_at_10_vs_exact_768": {
+    "512": {
+      "prefix_only": 0.9228,
+      "rescore768_top50": 0.9999,
+      "rescore768_top100": 1.0
+    },
+    "256": {
+      "prefix_only": 0.8316,
+      "rescore768_top50": 0.9945,
+      "rescore768_top100": 0.9983
+    },
+    "128": {
+      "prefix_only": 0.6916,
+      "rescore768_top50": 0.9389,
+      "rescore768_top100": 0.9693
+    }
+  },
+  "seconds": 42,
+  "canonicalAuthority": false,
+  "writesPerformed": false
+}

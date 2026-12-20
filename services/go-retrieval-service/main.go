@@ -823,6 +823,10 @@ func vectorChecksum(vector []float32) string {
 	return sha256Revision(values)
 }
 
+func matchesExpectedQueryVectorV1(vector []float32, expected string) bool {
+	return expected == "" || (isSHA256Revision(expected) && len(vector) == 768 && vectorChecksum(vector) == expected)
+}
+
 // ── Proto-binary cache (gob-encoded) ─────────────────────────────────────
 //
 // gob is 2-3× smaller and faster than JSON for nested structs.
@@ -3161,6 +3165,10 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	var versions eg2Turbo8RepresentationBindings
 	var vec []float32
 	var err error
+	expectedVectorDigest := req.GetExpectedQueryVectorSha256()
+	if expectedVectorDigest != "" && (!isEG2 || !isSHA256Revision(expectedVectorDigest)) {
+		return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed, Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", "QUERY_VECTOR_DIGEST_INVALID", "")}, "QUERY_VECTOR_DIGEST_INVALID"
+	}
 	if isEG2 {
 		if strings.EqualFold(s.cfg.DataEnvironment, "workstation") {
 			failure := ""
@@ -3194,6 +3202,9 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	if err != nil {
 		slog.Warn("[retrieval] codebase embed failed", "err", err)
 		return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed, RepresentationFallbackReason: representationFallbackReason, Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", "ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE", "")}, "ATLAS_RETRIEVAL_ADAPTER_UNAVAILABLE"
+	}
+	if !matchesExpectedQueryVectorV1(vec, expectedVectorDigest) {
+		return &pb.CodebaseSearchResponse{RepresentationUsed: representationUsed, Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", "QUERY_VECTOR_DIGEST_MISMATCH", "")}, "QUERY_VECTOR_DIGEST_MISMATCH"
 	}
 
 	if len(req.PacketKeys) > 0 {
@@ -3301,6 +3312,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	validationStatus, identityError := codebaseIdentityStatus(chunks)
 	return &pb.CodebaseSearchResponse{
 		Chunks:                       protoChunks,
+		VerifiedQueryVectorSha256:    expectedVectorDigest,
 		TotalMs:                      float32(time.Since(start).Milliseconds()),
 		RepresentationUsed:           representationUsed,
 		RepresentationFallbackReason: representationFallbackReason,
@@ -4128,24 +4140,25 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var body struct {
-		Query                    string                          `json:"query"`
-		Limit                    int32                           `json:"limit"`
-		Kinds                    []string                        `json:"kinds"`
-		PathPrefixes             []string                        `json:"path_prefixes"`
-		HTTPMethod               string                          `json:"http_method"`
-		PacketKeys               []string                        `json:"packet_keys"`
-		SourceRefs               []string                        `json:"source_refs"`
-		SourceRevisionByRef      map[string]string               `json:"source_revision_by_ref"`
-		ProjectionRevision       string                          `json:"projection_revision"`
-		CandidateArpcCompression string                          `json:"candidate_arpc_compression"`
-		Tags                     []string                        `json:"tags"`
-		RepresentationID         string                          `json:"representation_id"`
-		RepresentationRevision   int32                           `json:"representation_revision"`
-		EmbeddingModelID         string                          `json:"embedding_model_id"`
-		EmbeddingModelRevision   string                          `json:"embedding_model_revision"`
-		TaskID                   string                          `json:"task_id"`
-		RequestID                string                          `json:"request_id"`
-		AtlasContext             *sharedpb.AtlasRequestContextV2 `json:"atlas_context"`
+		Query                     string                          `json:"query"`
+		Limit                     int32                           `json:"limit"`
+		Kinds                     []string                        `json:"kinds"`
+		PathPrefixes              []string                        `json:"path_prefixes"`
+		HTTPMethod                string                          `json:"http_method"`
+		PacketKeys                []string                        `json:"packet_keys"`
+		SourceRefs                []string                        `json:"source_refs"`
+		SourceRevisionByRef       map[string]string               `json:"source_revision_by_ref"`
+		ProjectionRevision        string                          `json:"projection_revision"`
+		CandidateArpcCompression  string                          `json:"candidate_arpc_compression"`
+		ExpectedQueryVectorSHA256 string                          `json:"expected_query_vector_sha256"`
+		Tags                      []string                        `json:"tags"`
+		RepresentationID          string                          `json:"representation_id"`
+		RepresentationRevision    int32                           `json:"representation_revision"`
+		EmbeddingModelID          string                          `json:"embedding_model_id"`
+		EmbeddingModelRevision    string                          `json:"embedding_model_revision"`
+		TaskID                    string                          `json:"task_id"`
+		RequestID                 string                          `json:"request_id"`
+		AtlasContext              *sharedpb.AtlasRequestContextV2 `json:"atlas_context"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -4227,17 +4240,18 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		tagFilters = append(tagFilters, scopeFilters...)
 	}
 	resp, failureCode := s.searchCodebase(r.Context(), &pb.CodebaseSearchRequest{
-		Query:                    body.Query,
-		Limit:                    body.Limit,
-		Kinds:                    body.Kinds,
-		PathPrefixes:             body.PathPrefixes,
-		HttpMethod:               body.HTTPMethod,
-		PacketKeys:               body.PacketKeys,
-		RepresentationId:         body.RepresentationID,
-		AtlasContext:             body.AtlasContext,
-		SourceRefs:               body.SourceRefs,
-		SourceRevisionByRef:      body.SourceRevisionByRef,
-		CandidateArpcCompression: body.CandidateArpcCompression,
+		Query:                     body.Query,
+		Limit:                     body.Limit,
+		Kinds:                     body.Kinds,
+		PathPrefixes:              body.PathPrefixes,
+		HttpMethod:                body.HTTPMethod,
+		PacketKeys:                body.PacketKeys,
+		RepresentationId:          body.RepresentationID,
+		AtlasContext:              body.AtlasContext,
+		SourceRefs:                body.SourceRefs,
+		SourceRevisionByRef:       body.SourceRevisionByRef,
+		CandidateArpcCompression:  body.CandidateArpcCompression,
+		ExpectedQueryVectorSha256: body.ExpectedQueryVectorSHA256,
 	}, tagFilters, body.ProjectionRevision)
 	w.Header().Set("Content-Type", "application/json")
 	if failureCode == "" && len(sourceScope) > 0 {
@@ -4289,6 +4303,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"representation_fallback_reason": resp.GetRepresentationFallbackReason(),
 		"representation_revision":        body.RepresentationRevision,
 		"projection_revision":            body.ProjectionRevision,
+		"verified_query_vector_sha256":   resp.GetVerifiedQueryVectorSha256(),
 		"embedding_model_id":             embeddingModelID,
 		"embedding_model_revision":       embeddingModelRevision,
 		"request_id":                     body.RequestID,

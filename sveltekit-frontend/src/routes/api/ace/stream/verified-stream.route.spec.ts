@@ -26,18 +26,20 @@ describe('verified ACE stream', () => {
     const admitted = { status: 'ADMITTED' };
     const execute = vi.fn().mockResolvedValue(admitted);
     mocks.hydrate.mockReturnValue({ systemPrompt: 'verified system', userQuery: 'verified evidence',
-      modelRevision: 'model-1', maxInputTokens: 4096, contextManifestChecksum: 'm',
+      modelRevision: 'model-1', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120, contextManifestChecksum: 'm',
       contextPacketDigest: 'p', promptPlanChecksum: 'q' });
     mocks.invoke.mockImplementation(async (_s, _u, _bound, delta) => {
-      delta('answer'); return { finish_reason: 'stop' };
+      delta('answer'); return { finish_reason: 'stop', model: 'model-1', verifiedInputTokens: 123, promptTokenSha256: 'a'.repeat(64) };
     });
     const response = await POST(event({ query: 'question', workspaceId }, execute));
     const events = await response.text();
     expect(execute).toHaveBeenCalledWith('7', expect.objectContaining({ query: 'question', workspaceId, topK: 5 }), expect.any(AbortSignal));
     expect(mocks.hydrate).toHaveBeenCalledWith(admitted, 'question');
     expect(mocks.invoke).toHaveBeenCalledWith('verified system', 'verified evidence',
-      { modelRevision: 'model-1', maxInputTokens: 4096 }, expect.any(Function), expect.any(AbortSignal));
+      { modelRevision: 'model-1', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120 }, expect.any(Function), expect.any(AbortSignal));
     expect(events).toContain('"content":"answer"');
+    expect(events).toContain('"type":"ace.inference"');
+    expect(events).toContain('"verifiedInputTokens":123');
     expect(events).toContain('"type":"done"');
   });
 
@@ -68,7 +70,7 @@ describe('verified ACE stream', () => {
     let signal: AbortSignal | undefined;
     let started!: () => void;
     const ready = new Promise<void>(resolve => { started = resolve; });
-    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u', modelRevision: 'm', maxInputTokens: 4096 });
+    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u', modelRevision: 'm', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120 });
     mocks.invoke.mockImplementation(async (_s, _u, _bound, _delta, abortSignal: AbortSignal) => {
       signal = abortSignal; started();
       await new Promise<void>(resolve => abortSignal.addEventListener('abort', () => resolve(), { once: true }));

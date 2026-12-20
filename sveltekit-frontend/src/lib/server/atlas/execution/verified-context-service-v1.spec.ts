@@ -24,7 +24,8 @@ function fixtureDocuments(ordinalMap: ReturnType<typeof materializeCandidateOrdi
   const artifact = `sha256:${'a'.repeat(64)}`;
   const chunks = ordinalMap.candidates.map(c => ({ canonicalChunkId: c.canonicalId, chunkRowId: 'row:' + c.canonicalId,
     packetKey: c.packetKey, sourceRef: c.sourceRef, sourceRevision: c.sourceRevision, workspaceRevision: c.workspaceRevision,
-    representationRevision: c.semanticRevision, contentHash: 'fixture', diskSha256Matched: true }));
+    representationRevision: c.semanticRevision, contentHash: 'fixture', diskSha256Matched: true,
+    sourceSpan: { unit: 'bytes' as const, start: 0, end: sourceBytes.length - 1 } }));
   const proofs = new Map(chunks.map(c => {
     const bytes = new Uint8Array(768 * 4);
     const view = new DataView(bytes.buffer);
@@ -180,6 +181,31 @@ describe('phase-aware Workstation context', () => {
 });
 
 describe('VerifiedContextServiceV1', () => {
+  it('uses independently verified document spans rather than a substituted retrieval span', async () => {
+    const base = fixturePorts();
+    const representation = await base.resolveQueryRepresentation({ request, scope: {
+      status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'],
+      allowedSourceRefs: [sourceRef], authorityRef: 'membership:1' } });
+    if (!representation) throw new Error('FIXTURE_REPRESENTATION_MISSING');
+    const vector = [1, ...Array(767).fill(0)];
+    const bytes = Buffer.alloc(768 * 4);
+    vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
+    representation.vectorDigest = createHash('sha256').update(bytes).digest('hex');
+    const substitutedSpan = vi.fn(() => ({ sourceRef, unit: 'bytes' as const, start: 7, end: 15 }));
+    const service = createVerifiedEg2ContextServiceV1({ ports: base,
+      queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094',
+        receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector }),
+      retrieve: async args => {
+        const input = await base.retrieveTopKInput(args);
+        return input && { ...input, queryRepresentationBinding: representation,
+          sourceFetchPort: { ...input.sourceFetchPort, lookupSpan: substitutedSpan } };
+      },
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'ADMITTED' });
+    expect(substitutedSpan).not.toHaveBeenCalled();
+  });
   it('passes the request-local query vector to the qualified retrieval producer', async () => {
     const base = fixturePorts();
     const representation = await base.resolveQueryRepresentation({ request, scope: {
@@ -203,7 +229,8 @@ describe('VerifiedContextServiceV1', () => {
       readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
     });
     expect(await service.execute('7', request)).toMatchObject({ status: 'ADMITTED' });
-    expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ queryVector: vector, queryRepresentation: representation }));
+    expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ queryVector: vector, queryRepresentation: representation,
+      expectedQueryVectorSha256: `sha256:${representation.vectorDigest}` }));
   });
   it('rejects a query vector whose bytes do not match its receipt before retrieval', async () => {
     const base = fixturePorts();
@@ -287,6 +314,22 @@ describe('VerifiedContextServiceV1', () => {
         refusalCode: change === 'unavailable' ? 'WORKSPACE_GRANT_READBACK_UNAVAILABLE' : 'WORKSPACE_GRANT_CHANGED' });
       expect(calls).toBe(2);
     }
+  });
+
+  it('refuses changed repository/source pairs even when the flattened scope is unchanged', async () => {
+    const base = fixturePorts();
+    let reads = 0;
+    const result = await createVerifiedContextServiceV1(fixturePorts({ authorizeWorkspaceScope: async (args) => {
+      const scope = await base.authorizeWorkspaceScope(args);
+      if (scope.status !== 'AUTHORIZED') return scope;
+      const swapped = ++reads > 1;
+      return { ...scope, repositoryIds: ['repo:1', 'repo:2'], allowedSourceRefs: [sourceRef, 'other.ts'],
+        repositorySourceBindings: [
+          { repositoryId: 'repo:1', sourceRef: swapped ? 'other.ts' : sourceRef },
+          { repositoryId: 'repo:2', sourceRef: swapped ? sourceRef : 'other.ts' },
+        ] };
+    } })).execute('7', request);
+    expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'WORKSPACE_GRANT_CHANGED' });
   });
 
   it('returns explicit refusal when authority is unavailable', async () => {

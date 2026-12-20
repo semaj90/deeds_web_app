@@ -200,6 +200,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
 		return json(result);
 	} catch (err) {
+		if (String(err).includes('LEGACY_EMBEDDING_RETIRED')) {
+			return json({ error: 'This embedding model is retired', failureKind: 'LEGACY_EMBEDDING_RETIRED' }, { status: 503 });
+		}
 		const category = categorizeError(err);
 		const severity = categorizeSeverity(category);
 		const failureKind = classifyEmbeddingError(String(err));

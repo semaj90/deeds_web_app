@@ -17,6 +17,7 @@
  *   - Vector math: embedding/knn-helper.ts (cosine, dot, topK)
  */
 
+import { assertLegacyEmbeddingEnabled } from './legacy-embedding-retired-v1.js';
 import { generateEmbeddings, generateSingleEmbedding, checkGrpcHealth, type EmbeddingResult } from '$lib/server/grpc/embedding-client.js';
 import { ollamaBreaker } from '$lib/server/circuit-breaker.js';
 import { retry, retryPredicates } from '$lib/server/utils/retry.js';
@@ -64,6 +65,7 @@ export { embeddingCacheService } from '$lib/server/embedding-cache-service.js';
  * @returns 768-dim embedding vector
  */
 export async function embedText(text: string): Promise<number[]> {
+	assertLegacyEmbeddingEnabled('embedText');
 	const trimmed = text.trim();
 	if (!trimmed) throw new Error('embedText: empty text');
 	activeEmbeddingCalls += 1;
@@ -80,6 +82,7 @@ export async function embedText(text: string): Promise<number[]> {
 }
 
 export async function embedTextWithResult(text: string): Promise<EmbeddingResult> {
+	assertLegacyEmbeddingEnabled('embedTextWithResult');
 	const trimmed = text.trim();
 	if (!trimmed) throw new Error('embedText: empty text');
 	activeEmbeddingCalls += 1;
@@ -106,6 +109,7 @@ export async function embedTextWithResult(text: string): Promise<EmbeddingResult
  * @returns Array of 768-dim embedding vectors (preserves input order)
  */
 export async function embedTexts(texts: string[]): Promise<number[][]> {
+	assertLegacyEmbeddingEnabled('embedTexts');
 	if (texts.length === 0) return [];
 	if (texts.length === 1) return [await embedText(texts[0])];
 

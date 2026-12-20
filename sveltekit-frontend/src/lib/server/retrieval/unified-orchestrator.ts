@@ -27,6 +27,8 @@ import type { SearchTier } from './search-contract.js';
 import { inferRetrievalTier } from './search-contract.js';
 import { embedQueryForLane, type QueryVectorBundle } from './embedding-service.js';
 import type { Semantic768QueryExecutionEvidence } from '../embedding/canonical-embed.js';
+import { legacyEmbeddingEnabled } from '../embedding/legacy-embedding-retired-v1.js';
+import { EG2_CODEBASE_REPRESENTATION_ID, EG2_STORED_MODEL_REVISION, embedEg2CodeQueryV1 } from './eg2-codebase-query-v1.js';
 import { executeProviderEmbeddingV1 } from '$lib/server/embedding/embedding-provider-executor-v1.js';
 import {
   resolveSemanticLane,
@@ -581,6 +583,9 @@ async function turboVecPrefilter(
 const PGVECTOR_EXECUTOR_CAVEAT =
   'SEMANTIC_768_COLUMN_content_embedding_768_EXACT_SCAN: single representation, query recipe parity unproven; content_embedding (halfvec, other recipe) is not merged';
 
+const EG2_EXECUTOR_CAVEAT =
+  'EG2_PARTIAL_COVERAGE: searches codebase_chunk_eg2_embeddings only; chunks without an EG2 vector are not reachable by this lane and recall is unmeasured';
+
 /** The trusted workspace revision from the single resolver owner; null (never a guess) when no operator pin is set. */
 async function readAdmittedWorkspaceRevision(): Promise<string | null> {
   return (await resolveTrustedWorkspaceAuthorityV1()).workspaceRevision;
@@ -603,6 +608,7 @@ function buildCanonicalFusionIdentityV1(input: {
   workspaceRevision?: string | null;
   representationRevision?: string | number | null;
   revisionBinding?: string | null;
+  representationId?: string | null;
 }): FusionIdentityEnvelopeV1 | undefined {
   const candidateId = input.candidateId?.trim();
   const sourceRef = input.sourceRef?.trim();
@@ -617,7 +623,7 @@ function buildCanonicalFusionIdentityV1(input: {
     sourceRef,
     sourceRevision,
     workspaceRevision,
-    representationId: 'semantic_768',
+    representationId: input.representationId || 'semantic_768',
     representationRevision,
     identityResolutionSource: 'POSTGRES_CANONICAL_WORKSPACE_BINDING_V1',
   };
@@ -628,6 +634,7 @@ async function postgresPgvectorSearch(
   _config: RetrievalConfig,
   filters: SearchFilter | undefined,
   limit: number,
+  useEg2: boolean,
 ): Promise<Array<{ id: string; score: number; payload: any }>> {
   if (queryVector.length !== 768 || Array.from(queryVector).some((x) => !Number.isFinite(x))) throw new Error('QUERY_VECTOR_INVALID');
   const unsupported = Object.entries(filters ?? {}).filter(([k, v]) => v != null && !(Array.isArray(v) && v.length === 0) && !['source_ref_pattern', 'per_lane_limit', 'keywords', 'keyword_variants'].includes(k));
@@ -637,18 +644,26 @@ async function postgresPgvectorSearch(
   const n = Math.min(Math.max(limit, 1), 50);
   // Lazy import: the shared pool owner is only loaded when this executor runs, so the orchestrator stays importable without app DB env.
   const { pool } = await import('$lib/server/db/client.js');
+  // representation_id and model_revision are literals so the planner can use the partial HNSW index.
+  const top = useEg2
+    ? `SELECT c.id, c.relative_path, c.symbol, c.kind, c.source_ref, c.file_content_hash, c.source_revision, c.workspace_revision, e.model_revision AS representation_revision, 1 - (e.embedding <=> $1::halfvec(768)) AS cosine
+           FROM codebase_chunk_eg2_embeddings e JOIN codebase_chunk_index c ON c.id = e.source_id
+          WHERE e.representation_id = '${EG2_CODEBASE_REPRESENTATION_ID}' AND e.model_revision = '${EG2_STORED_MODEL_REVISION}' AND ($3::text IS NULL OR c.source_ref LIKE $3 ESCAPE '\\')
+          ORDER BY e.embedding <=> $1::halfvec(768) LIMIT $2`
+    : `SELECT id, relative_path, symbol, kind, source_ref, file_content_hash, source_revision, workspace_revision, representation_revision, 1 - (content_embedding_768 <=> $1::vector(768)) AS cosine
+           FROM codebase_chunk_index
+          WHERE content_embedding_768 IS NOT NULL AND ($3::text IS NULL OR source_ref LIKE $3 ESCAPE '\\')
+          ORDER BY content_embedding_768 <=> $1::vector(768), id LIMIT $2`;
   const admittedWorkspace = await readAdmittedWorkspaceRevision();
   const client = await pool.connect();
   let merged: any[] = [];
   try {
     await client.query('BEGIN READ ONLY');
     await client.query('SET LOCAL hnsw.ef_search = 40');
+    if (useEg2 && refPrefix) await client.query("SET LOCAL hnsw.iterative_scan = 'relaxed_order'");
     const res = await client.query(
       `WITH top AS (
-         SELECT id, relative_path, symbol, kind, source_ref, file_content_hash, source_revision, workspace_revision, representation_revision, 1 - (content_embedding_768 <=> $1::vector(768)) AS cosine
-           FROM codebase_chunk_index
-          WHERE content_embedding_768 IS NOT NULL AND ($3::text IS NULL OR source_ref LIKE $3 ESCAPE '\\')
-          ORDER BY content_embedding_768 <=> $1::vector(768), id LIMIT $2)
+         ${top})
        SELECT t.*, l.packet_key AS lineage_packet_key, l.source_revision AS lineage_source_revision, l.evidence_refs AS lineage_evidence_refs,
               b.workspace_revision AS binding_workspace_revision, b.source_revision AS binding_source_revision
          FROM top t LEFT JOIN atlas_packet_chunk_lineage l ON l.chunk_row_id = t.id AND l.revision_status = 'PROVEN'
@@ -674,8 +689,8 @@ async function postgresPgvectorSearch(
     id: String(r.id), score: Number(r.cosine),
       payload: { candidate_id: String(r.id), packet_key: r.lineage_packet_key ?? packetByRef.get(r.source_ref) ?? undefined, source_ref: r.source_ref ?? undefined, source_revision: revisionConflict(r) ? undefined : (r.source_revision ?? r.lineage_source_revision ?? r.binding_source_revision ?? undefined),
       evidence_refs: Array.isArray(r.lineage_evidence_refs) ? r.lineage_evidence_refs.map(String) : undefined,
-      workspace_revision: revisionConflict(r) ? undefined : (r.binding_workspace_revision ?? undefined), revision_binding: revisionConflict(r) ? 'REVISION_CONFLICT' : r.binding_workspace_revision ? 'EXACT_BINDING' : 'NONE', representation_id: 'semantic_768', representation_revision: r.representation_revision ?? undefined, relative_path: r.relative_path, symbol: r.symbol, kind: r.kind,
-      backend: 'postgres_pgvector', embedding_column: 'content_embedding_768', packet_binding: r.lineage_packet_key ? 'LINEAGE_PROVEN' : packetByRef.get(r.source_ref) ? 'SOURCE_REF_UNIQUE' : 'NONE', pgvector_rank: idx + 1 },
+      workspace_revision: revisionConflict(r) ? undefined : (r.binding_workspace_revision ?? undefined), revision_binding: revisionConflict(r) ? 'REVISION_CONFLICT' : r.binding_workspace_revision ? 'EXACT_BINDING' : 'NONE', representation_id: useEg2 ? EG2_CODEBASE_REPRESENTATION_ID : 'semantic_768', representation_revision: r.representation_revision ?? undefined, relative_path: r.relative_path, symbol: r.symbol, kind: r.kind,
+      backend: 'postgres_pgvector', embedding_column: useEg2 ? 'codebase_chunk_eg2_embeddings.embedding' : 'content_embedding_768', packet_binding: r.lineage_packet_key ? 'LINEAGE_PROVEN' : packetByRef.get(r.source_ref) ? 'SOURCE_REF_UNIQUE' : 'NONE', pgvector_rank: idx + 1 },
   }));
 }
 
@@ -1119,12 +1134,18 @@ export async function executeUnifiedRetrieval(
     let queryVectors: QueryVectorBundle | null = null;
     let embedding: Float32Array | null = null;
     let queryEmbeddingEvidence: Semantic768QueryExecutionEvidence | null = null;
+    // EG1 is retired: unless the legacy switch is on, query with EG2 and search only EG2 vectors.
+    const legacy = legacyEmbeddingEnabled();
     try {
-      const dense768 = await embedQueryForLane(request.query, 'dense_768');
-      if (!dense768?.vector) throw new Error('Failed to generate query vector bundle');
-      queryVectors = { dense384: null, dense768, latent64: null };
-      embedding = dense768.vector;
-      queryEmbeddingEvidence = dense768.semantic768ExecutionEvidence ?? null;
+      if (legacy) {
+        const dense768 = await embedQueryForLane(request.query, 'dense_768');
+        if (!dense768?.vector) throw new Error('Failed to generate query vector bundle');
+        queryVectors = { dense384: null, dense768, latent64: null };
+        embedding = dense768.vector;
+        queryEmbeddingEvidence = dense768.semantic768ExecutionEvidence ?? null;
+      } else {
+        embedding = await embedEg2CodeQueryV1(request.query);
+      }
     } catch (err) {
       // Availability failure: the semantic lane is marked unavailable and retrieval continues
       // with the remaining lanes. A returned vector of the wrong shape is a contract violation
@@ -1142,11 +1163,12 @@ export async function executeUnifiedRetrieval(
     // STAGE 1.5: Rust N-API (optional, fallback to Qdrant)
     let qdrantHits: Array<{ id: string; score: number; payload: any }> = [];
     // Semantic executor (same lane, one vote): Postgres pgvector by default because Qdrant projection is not finished; UNIFIED_SEMANTIC_EXECUTOR=qdrant restores the Qdrant/Rust path.
-    const semanticExecutor = process.env.UNIFIED_SEMANTIC_EXECUTOR === 'qdrant' ? 'qdrant' : 'postgres_pgvector';
+    // The Qdrant/Rust path holds EG1 vectors, so it is only reachable with the legacy switch.
+    const semanticExecutor = legacy && process.env.UNIFIED_SEMANTIC_EXECUTOR === 'qdrant' ? 'qdrant' : 'postgres_pgvector';
     const pgMap = new Map<string, CanonicalFusionBindingV1>();
-    if (queryVectors && embedding && semanticExecutor === 'postgres_pgvector') {
+    if (embedding && semanticExecutor === 'postgres_pgvector') {
       try {
-        qdrantHits = await postgresPgvectorSearch(embedding, config, request.filters, retrievalLimit);
+        qdrantHits = await postgresPgvectorSearch(embedding, config, request.filters, retrievalLimit, !legacy);
         for (const h of qdrantHits) {
           const payload = h.payload;
           const candidateId = typeof payload.candidate_id === 'string' ? payload.candidate_id : h.id;
@@ -1157,6 +1179,7 @@ export async function executeUnifiedRetrieval(
             sourceRevision: payload.source_revision,
             workspaceRevision: payload.workspace_revision,
             representationRevision: payload.representation_revision,
+            representationId: payload.representation_id,
             revisionBinding: payload.revision_binding,
           });
           const binding: CanonicalFusionBindingV1 = {
@@ -1178,7 +1201,7 @@ export async function executeUnifiedRetrieval(
           pgMap.set(h.id, binding);
           pgMap.set(candidateId, binding);
         }
-        semanticLane = { status: 'OK', executor: 'postgres_pgvector', note: PGVECTOR_EXECUTOR_CAVEAT };
+        semanticLane = { status: 'OK', executor: 'postgres_pgvector', note: legacy ? PGVECTOR_EXECUTOR_CAVEAT : EG2_EXECUTOR_CAVEAT };
         stages.push('postgres_pgvector_search');
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
@@ -1235,7 +1258,8 @@ export async function executeUnifiedRetrieval(
     // STAGE 3: TurboVec prefilter
     // TurboVec is an additive prefilter: an outage drops its votes and is recorded, it never aborts retrieval.
     let turboVecHits: Array<{ id: string; score: number; rank: number }> = [];
-    if (embedding) {
+    // The TurboVec index is built from EG1 vectors.
+    if (embedding && legacy) {
       try {
         turboVecHits = await turboVecPrefilter(Array.from(embedding), config, retrievalLimit, request.filters);
         stages.push('turbovec_prefilter');

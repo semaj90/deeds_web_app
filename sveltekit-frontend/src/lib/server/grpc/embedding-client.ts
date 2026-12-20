@@ -10,6 +10,7 @@
  *
  * All addresses resolved via ENV.* getters in env.server.ts.
  */
+import { assertLegacyEmbeddingEnabled } from '../embedding/legacy-embedding-retired-v1.js';
 import { ENV } from '$lib/server/env.server.js';
 import { createHash } from 'node:crypto';
 import { SERVER_EMBEDDING_MODEL } from '$lib/ai/model-ids.js';
@@ -883,6 +884,7 @@ export async function generateEmbeddings(
   texts: string[],
   options: EmbeddingOptions = {}
 ): Promise<EmbeddingResult> {
+  assertLegacyEmbeddingEnabled('generateEmbeddings');
   const lookupOnly = !shouldPopulateEmbeddingCacheV1(options);
   const start = performance.now();
   const attempts: EmbeddingAttempt[] = [];

@@ -90,10 +90,22 @@ export const VerifiedContextWorkspaceScopeV1Schema = z.object({
   workspaceRevision: nonBlankUnpaddedStringV1,
   repositoryIds: z.array(nonBlankUnpaddedStringV1).min(1),
   allowedSourceRefs: z.array(nonBlankUnpaddedStringV1).min(1),
+  repositorySourceBindings: z.array(z.object({
+    repositoryId: nonBlankUnpaddedStringV1,
+    sourceRef: nonBlankUnpaddedStringV1,
+  }).strict()).min(1).optional(),
   authorityRef: nonBlankUnpaddedStringV1,
 }).strict().superRefine((scope, ctx) => {
   uniqueStringListV1(scope.repositoryIds, ctx, ['repositoryIds']);
   uniqueStringListV1(scope.allowedSourceRefs, ctx, ['allowedSourceRefs']);
+  const seenBindings = new Set<string>();
+  for (const binding of scope.repositorySourceBindings ?? []) {
+    const key = JSON.stringify([binding.repositoryId, binding.sourceRef]);
+    if (seenBindings.has(key) || !scope.repositoryIds.includes(binding.repositoryId) || !scope.allowedSourceRefs.includes(binding.sourceRef)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid repository/source binding', path: ['repositorySourceBindings'] });
+    }
+    seenBindings.add(key);
+  }
 });
 
 export type VerifiedContextWorkspaceScopeV1 = z.infer<typeof VerifiedContextWorkspaceScopeV1Schema>;
@@ -327,6 +339,8 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       }
       const scopeIdentity = (value: VerifiedContextWorkspaceScopeV1) => sha({
         ...value, repositoryIds: [...value.repositoryIds].sort(), allowedSourceRefs: [...value.allowedSourceRefs].sort(),
+        ...(value.repositorySourceBindings ? { repositorySourceBindings: [...value.repositorySourceBindings]
+          .sort((a, b) => a.repositoryId.localeCompare(b.repositoryId, 'en') || a.sourceRef.localeCompare(b.sourceRef, 'en')) } : {}),
       });
       if (scopeIdentity(finalScope) !== scopeIdentity(scope)) {
         return blocked(request.requestId, 'WORKSPACE_GRANT_CHANGED', 'WORKSPACE_AUTHORIZATION');

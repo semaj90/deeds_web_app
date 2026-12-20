@@ -200,6 +200,7 @@ export interface RetrievalLaneReceipt {
   executor?: 'postgres-pg_search-bm25' | 'postgres-tsvector-fts';
   status: RetrievalLaneStatus;
   executionStatus?: RetrievalExecutorStatus;
+  verifiedQueryVectorSha256?: string;
   hitCount: number;
   elapsedMs: number;
   deadlineMs: number;
@@ -461,6 +462,7 @@ export async function retrieveAllCandidatesWithReceipts(
   }, globalTimeoutMs);
   const lexicalQuery = buildLexicalExpansionQuery(query, options?.lexicalExpansion);
   let goRetrievalExecutionStatus: RetrievalExecutorStatus | undefined;
+  let goVerifiedQueryVectorSha256: string | undefined;
 
   const runLane = (
     lane: RetrievalLaneName,
@@ -511,6 +513,7 @@ export async function retrieveAllCandidatesWithReceipts(
             signal,
           });
           goRetrievalExecutionStatus = outcome.status;
+          goVerifiedQueryVectorSha256 = outcome.verifiedQueryVectorSha256;
           if (outcome.status !== 'SUCCESS' && outcome.status !== 'ZERO_HITS') {
             const errorCode = outcome.status === 'TIMEOUT' ? 'DEADLINE_EXCEEDED' :
               outcome.status === 'CANCELLED' ? 'REQUEST_CANCELLED' : `GO_RETRIEVAL_${outcome.status}:${outcome.errorCode ?? ''}`;
@@ -550,7 +553,9 @@ export async function retrieveAllCandidatesWithReceipts(
       if (receipt.lane === 'go-retrieval') {
         const executionStatus = goRetrievalExecutionStatus ??
           (receipt.status === 'timed_out' ? 'TIMEOUT' : receipt.status === 'cancelled' ? 'CANCELLED' : undefined);
-        if (executionStatus) return { ...receipt, executionStatus };
+        if (executionStatus) return { ...receipt, executionStatus,
+          ...(goVerifiedQueryVectorSha256 && ['SUCCESS', 'ZERO_HITS'].includes(executionStatus)
+            ? { verifiedQueryVectorSha256: goVerifiedQueryVectorSha256 } : {}) };
       }
       if (globalDeadlineReached && o.receipt.status === 'cancelled') {
         return { ...receipt, status: 'timed_out' as const, error: `REQUEST_DEADLINE_EXCEEDED:${globalTimeoutMs}ms` };

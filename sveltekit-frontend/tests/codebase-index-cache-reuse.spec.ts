@@ -1,4 +1,6 @@
 // @vitest-environment node
+// This spec covers the legacy EG1 Qdrant path, which is off by default (the default searches EG2 in Postgres).
+process.env.ATLAS_LEGACY_EMBEDDING_ENABLED = '1';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

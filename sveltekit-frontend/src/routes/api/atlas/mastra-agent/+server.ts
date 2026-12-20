@@ -105,6 +105,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   try {
     generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(hydrated.systemPrompt, hydrated.userQuery, {
       modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
+      reservedOutputTokens: hydrated.reservedOutputTokens, contextLimitTokens: hydrated.contextLimitTokens,
     });
   } catch (error) {
     if (error instanceof Error && /^GEMMA_(?:MODEL_ID_MISMATCH|INPUT_BUDGET_INVALID|BUDGET_READBACK_UNAVAILABLE|TEMPLATE_INVALID|TOKEN_COUNT_INVALID|INPUT_BUDGET_EXCEEDED)$/.test(error.message)) {
@@ -156,6 +157,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     answer: generated.content,
     model: generated.model,
     verifiedInputTokens: generated.verifiedInputTokens,
+    promptTokenSha256: generated.promptTokenSha256,
     finishReason: generated.finish_reason,
     contextPacketRef: context.contextPacketRef,
     contextPacketDigest: hydrated.contextPacketDigest,

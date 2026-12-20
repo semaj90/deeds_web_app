@@ -985,8 +985,11 @@ type CodebaseSearchRequest struct {
 	// Optional bounded ARPC metadata transport. Canonical admission remains
 	// governed by the existing source and ordinal checks.
 	CandidateArpcCompression string `protobuf:"bytes,15,opt,name=candidate_arpc_compression,json=candidateArpcCompression,proto3" json:"candidate_arpc_compression,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// Optional SHA-256 of the expected 768 little-endian FP32 query values.
+	// The executor independently embeds and refuses a mismatch.
+	ExpectedQueryVectorSha256 string `protobuf:"bytes,16,opt,name=expected_query_vector_sha256,json=expectedQueryVectorSha256,proto3" json:"expected_query_vector_sha256,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *CodebaseSearchRequest) Reset() {
@@ -1124,6 +1127,13 @@ func (x *CodebaseSearchRequest) GetCandidateArpcCompression() string {
 	return ""
 }
 
+func (x *CodebaseSearchRequest) GetExpectedQueryVectorSha256() string {
+	if x != nil {
+		return x.ExpectedQueryVectorSha256
+	}
+	return ""
+}
+
 type CodebaseSearchResponse struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	Chunks    []*CodebaseChunk       `protobuf:"bytes,1,rep,name=chunks,proto3" json:"chunks,omitempty"`
@@ -1137,8 +1147,10 @@ type CodebaseSearchResponse struct {
 	// served -- never silent.
 	RepresentationFallbackReason string                     `protobuf:"bytes,5,opt,name=representation_fallback_reason,json=representationFallbackReason,proto3" json:"representation_fallback_reason,omitempty"`
 	Receipt                      *shared.AtlasToolReceiptV2 `protobuf:"bytes,6,opt,name=receipt,proto3" json:"receipt,omitempty"`
-	unknownFields                protoimpl.UnknownFields
-	sizeCache                    protoimpl.SizeCache
+	// Present only when the independently computed query vector was checked.
+	VerifiedQueryVectorSha256 string `protobuf:"bytes,7,opt,name=verified_query_vector_sha256,json=verifiedQueryVectorSha256,proto3" json:"verified_query_vector_sha256,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *CodebaseSearchResponse) Reset() {
@@ -1211,6 +1223,13 @@ func (x *CodebaseSearchResponse) GetReceipt() *shared.AtlasToolReceiptV2 {
 		return x.Receipt
 	}
 	return nil
+}
+
+func (x *CodebaseSearchResponse) GetVerifiedQueryVectorSha256() string {
+	if x != nil {
+		return x.VerifiedQueryVectorSha256
+	}
+	return ""
 }
 
 type CodebaseChunkEvent struct {
@@ -4251,7 +4270,7 @@ const file_proto_active_retrieval_proto_rawDesc = "" +
 	"\x06hop_ms\x18\x04 \x01(\x02R\x05hopMs\x12\x15\n" +
 	"\x06kag_ms\x18\x05 \x01(\x02R\x05kagMs\x12\x15\n" +
 	"\x06dag_ms\x18\x06 \x01(\x02R\x05dagMs\x12\x19\n" +
-	"\btotal_ms\x18\a \x01(\x02R\atotalMs\"\xfc\x05\n" +
+	"\btotal_ms\x18\a \x01(\x02R\atotalMs\"\xbd\x06\n" +
 	"\x15CodebaseSearchRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x14\n" +
 	"\x05limit\x18\x02 \x01(\x05R\x05limit\x12%\n" +
@@ -4271,10 +4290,11 @@ const file_proto_active_retrieval_proto_rawDesc = "" +
 	"\vsource_refs\x18\r \x03(\tR\n" +
 	"sourceRefs\x12t\n" +
 	"\x16source_revision_by_ref\x18\x0e \x03(\v2?.yorha.retrieval.CodebaseSearchRequest.SourceRevisionByRefEntryR\x13sourceRevisionByRef\x12<\n" +
-	"\x1acandidate_arpc_compression\x18\x0f \x01(\tR\x18candidateArpcCompression\x1aF\n" +
+	"\x1acandidate_arpc_compression\x18\x0f \x01(\tR\x18candidateArpcCompression\x12?\n" +
+	"\x1cexpected_query_vector_sha256\x18\x10 \x01(\tR\x19expectedQueryVectorSha256\x1aF\n" +
 	"\x18SourceRevisionByRefEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xbd\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfe\x02\n" +
 	"\x16CodebaseSearchResponse\x126\n" +
 	"\x06chunks\x18\x01 \x03(\v2\x1e.yorha.retrieval.CodebaseChunkR\x06chunks\x12\x19\n" +
 	"\btotal_ms\x18\x02 \x01(\x02R\atotalMs\x12\x1d\n" +
@@ -4282,7 +4302,8 @@ const file_proto_active_retrieval_proto_rawDesc = "" +
 	"debug_json\x18\x03 \x01(\tR\tdebugJson\x12/\n" +
 	"\x13representation_used\x18\x04 \x01(\tR\x12representationUsed\x12D\n" +
 	"\x1erepresentation_fallback_reason\x18\x05 \x01(\tR\x1crepresentationFallbackReason\x12:\n" +
-	"\areceipt\x18\x06 \x01(\v2 .yorha.shared.AtlasToolReceiptV2R\areceipt\"\xd0\x01\n" +
+	"\areceipt\x18\x06 \x01(\v2 .yorha.shared.AtlasToolReceiptV2R\areceipt\x12?\n" +
+	"\x1cverified_query_vector_sha256\x18\a \x01(\tR\x19verifiedQueryVectorSha256\"\xd0\x01\n" +
 	"\x12CodebaseChunkEvent\x126\n" +
 	"\x05chunk\x18\x01 \x01(\v2\x1e.yorha.retrieval.CodebaseChunkH\x00R\x05chunk\x12@\n" +
 	"\bprogress\x18\x02 \x01(\v2\".yorha.retrieval.RetrievalProgressH\x00R\bprogress\x127\n" +

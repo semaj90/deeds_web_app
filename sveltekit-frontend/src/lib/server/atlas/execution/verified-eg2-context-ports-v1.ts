@@ -16,7 +16,7 @@ type QueryResult = NonNullable<Awaited<ReturnType<typeof resolveVerifiedEg2Query
 export function createVerifiedEg2ContextServiceV1(input: {
   ports: Omit<Ports, 'resolveQueryRepresentation' | 'retrieveTopKInput'>;
   queryConfig: VerifiedEg2QueryConfigV1;
-  retrieve: (args: Parameters<Ports['retrieveTopKInput']>[0] & { queryVector: readonly number[] }) => Promise<TopKInput | null>;
+  retrieve: (args: Parameters<Ports['retrieveTopKInput']>[0] & { queryVector: readonly number[]; expectedQueryVectorSha256: string }) => Promise<TopKInput | null>;
   /** Independently read the selected canonical chunks under the same authorized scope. */
   readDocuments: (args: { scope: Parameters<Ports['retrieveTopKInput']>[0]['scope']; ordinalMap: TopKInput['ordinalMap']; signal?: AbortSignal }) => Promise<{
     chunks: readonly ProvenChunkReadbackV1[];
@@ -51,11 +51,23 @@ export function createVerifiedEg2ContextServiceV1(input: {
         retrieveTopKInput: async args => {
           if (!bound || bound.representation.queryDigest !== args.queryRepresentation.queryDigest
             || bound.representation.vectorDigest !== args.queryRepresentation.vectorDigest) return null;
-          const retrieved = await input.retrieve({ ...args, queryVector: bound.vector });
+          const retrieved = await input.retrieve({ ...args, queryVector: bound.vector,
+            expectedQueryVectorSha256: `sha256:${bound.representation.vectorDigest}` });
           if (!retrieved) return null;
           if (args.signal?.aborted) return null;
           const documents = await input.readDocuments({ scope: args.scope, ordinalMap: retrieved.ordinalMap, signal: args.signal });
           if (!documents || documents.representationRevision !== retrieved.representationRevision) return null;
+          // The final evidence fetch must use the independently verified spans.
+          // A retrieval adapter may otherwise substitute a different valid span
+          // from the same source after the document lineage check.
+          const verifiedSpans = new Map(documents.chunks.map(chunk => [chunk.canonicalChunkId, chunk]));
+          const sourceRevisions = new Map<string, string>();
+          for (const chunk of documents.chunks) {
+            if (!chunk.sourceSpan || chunk.sourceSpan.unit !== 'bytes' || !chunk.diskSha256Matched
+              || (sourceRevisions.has(chunk.sourceRef) && sourceRevisions.get(chunk.sourceRef) !== chunk.sourceRevision)) return null;
+            sourceRevisions.set(chunk.sourceRef, chunk.sourceRevision);
+          }
+          const sourcePort = retrieved.sourceFetchPort;
           const candidates = new Map(retrieved.ordinalMap.candidates.map(c => [c.canonicalId, c]));
           if (documents.chunks.length !== candidates.size || documents.chunks.some(chunk => {
             const candidate = candidates.get(chunk.canonicalChunkId);
@@ -73,7 +85,24 @@ export function createVerifiedEg2ContextServiceV1(input: {
             return score === undefined || row.semanticRelevance === null || !Number.isFinite(row.semanticRelevance)
               || Math.abs(row.semanticRelevance - score) > 1e-6 || !row.laneMask.includes('semantic');
           })) return null;
-          return retrieved;
+          return { ...retrieved, sourceFetchPort: {
+            readBytes(sourceRef) {
+              const revision = sourceRevisions.get(sourceRef);
+              if (!revision || args.signal?.aborted) return null;
+              const bytes = sourcePort.readBytes(sourceRef);
+              if (!bytes || `sha256:${createHash('sha256').update(bytes).digest('hex')}` !== revision) return null;
+              return bytes;
+            },
+            lookupSpan(candidate) {
+              const chunk = verifiedSpans.get(candidate.canonicalId);
+              const ordinal = retrieved.ordinalMap.candidates[candidate.ordinal];
+              if (!chunk?.sourceSpan || !ordinal || ordinal.canonicalId !== candidate.canonicalId
+                || ordinal.packetKey !== candidate.packetKey || ordinal.treeNodeId !== candidate.treeNodeId
+                || ordinal.symbolVersionId !== candidate.symbolVersionId || chunk.packetKey !== candidate.packetKey
+                || chunk.sourceRef !== ordinal.sourceRef || chunk.sourceRevision !== ordinal.sourceRevision) return null;
+              return { sourceRef: chunk.sourceRef, ...chunk.sourceSpan };
+            },
+          } };
         },
       });
       return service.execute(actorId, request, signal);

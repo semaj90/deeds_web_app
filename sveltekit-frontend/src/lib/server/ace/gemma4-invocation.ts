@@ -9,6 +9,7 @@
  */
 
 import fetch from 'node-fetch';
+import { createHash } from 'node:crypto';
 
 export interface GemmaRequest {
   model: string;
@@ -20,10 +21,12 @@ export interface GemmaRequest {
   max_tokens: number;
   timeout_ms?: number;
   stream?: boolean;
+  stream_options?: { include_usage: boolean };
 }
 
 export interface GemmaResponse {
   verifiedInputTokens?: number;
+  promptTokenSha256?: string;
   model: string;
   content: string;
   finish_reason: string;
@@ -77,7 +80,7 @@ export class Gemma4Invoker {
    * finish_reason:"length". Streaming accumulates content deltas as they
    * arrive and correctly stops on [DONE] regardless of thinking length.
    */
-  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number }, onContentDelta?: (content: string) => void, cancellation?: AbortSignal): Promise<GemmaResponse> {
+  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number; reservedOutputTokens: number; contextLimitTokens: number }, onContentDelta?: (content: string) => void, cancellation?: AbortSignal): Promise<GemmaResponse> {
     const model = await this.resolveModel(!!bound, cancellation);
 
     const request: GemmaRequest & { stream: true } = {
@@ -93,11 +96,19 @@ export class Gemma4Invoker {
     };
 
     let verifiedInputTokens: number | undefined;
+    let promptTokenSha256: string | undefined;
     if (bound) {
       if (bound.modelRevision !== model) throw new Error('GEMMA_MODEL_ID_MISMATCH');
       if (!Number.isSafeInteger(bound.maxInputTokens) || bound.maxInputTokens < 1 || bound.maxInputTokens > 4096) {
         throw new Error('GEMMA_INPUT_BUDGET_INVALID');
       }
+      if (!Number.isSafeInteger(bound.reservedOutputTokens) || bound.reservedOutputTokens < 1
+        || !Number.isSafeInteger(bound.contextLimitTokens)
+        || bound.maxInputTokens + bound.reservedOutputTokens > bound.contextLimitTokens) {
+        throw new Error('GEMMA_OUTPUT_BUDGET_INVALID');
+      }
+      request.max_tokens = Math.min(this.maxTokens, bound.reservedOutputTokens);
+      request.stream_options = { include_usage: true };
       const post = async (route: string, body: unknown) => {
         const response = await fetch(this.gemmaUrl + route, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -113,6 +124,7 @@ export class Gemma4Invoker {
         throw new Error('GEMMA_TOKEN_COUNT_INVALID');
       }
       verifiedInputTokens = tokens.length;
+      promptTokenSha256 = createHash('sha256').update(JSON.stringify(tokens), 'utf8').digest('hex');
       if (verifiedInputTokens > bound.maxInputTokens) throw new Error('GEMMA_INPUT_BUDGET_EXCEEDED');
     }
 
@@ -146,11 +158,23 @@ export class Gemma4Invoker {
           const payload = trimmed.slice(5).trim();
           if (payload === '[DONE]') {
             if (bound && finishReason === 'unknown') throw new Error('GEMMA_STREAM_INCOMPLETE');
-            return { model, content: assembled.trim(), verifiedInputTokens, finish_reason: finishReason,
+            return { model, content: assembled.trim(), verifiedInputTokens, promptTokenSha256, finish_reason: finishReason,
               usage, generated_at: new Date().toISOString() };
           }
           try {
             const parsed = JSON.parse(payload);
+            if (bound && typeof parsed.model === 'string' && parsed.model !== model) {
+              throw new Error('GEMMA_STREAM_MODEL_ID_MISMATCH');
+            }
+            if (bound && parsed.usage) {
+              const u = parsed.usage;
+              if (!Number.isSafeInteger(u.prompt_tokens) || !Number.isSafeInteger(u.completion_tokens)
+                || !Number.isSafeInteger(u.total_tokens) || u.prompt_tokens !== verifiedInputTokens
+                || u.completion_tokens < 0 || u.completion_tokens > request.max_tokens
+                || u.total_tokens !== u.prompt_tokens + u.completion_tokens) {
+                throw new Error('GEMMA_STREAM_USAGE_MISMATCH');
+              }
+            }
             const content = parsed.choices?.[0]?.delta?.content;
             if (typeof content === 'string' && content.length) {
               assembled += content;
@@ -158,7 +182,8 @@ export class Gemma4Invoker {
             }
             if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
             if (parsed.usage) usage = parsed.usage;
-          } catch {
+          } catch (error) {
+            if (error instanceof Error && error.message.startsWith('GEMMA_STREAM_')) throw error;
             // skip malformed SSE line
           }
         }
@@ -169,6 +194,7 @@ export class Gemma4Invoker {
         model,
         content: assembled.trim(),
         verifiedInputTokens,
+        promptTokenSha256,
         finish_reason: finishReason,
         usage,
         generated_at: new Date().toISOString(),

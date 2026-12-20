@@ -58,6 +58,10 @@ export function createVerifiedContextPostgresAuthorizerV1(
 				permittedSourceRefs: [...(grant.permittedSourceRefs ?? [])].sort(),
 			}))
 			.sort((a, b) => a.repositoryId.localeCompare(b.repositoryId, 'en') || a.grantRevision.localeCompare(b.grantRevision, 'en'));
+		const bindings = grantBindings.flatMap(grant => grant.permittedSourceRefs.map(sourceRef => ({
+			repositoryId: grant.repositoryId, sourceRef,
+		})));
+		const repositorySourceBindings = [...new Map(bindings.map(binding => [JSON.stringify(binding), binding])).values()];
 		return {
 			status: 'AUTHORIZED',
 			actorId: input.actorId,
@@ -65,6 +69,7 @@ export function createVerifiedContextPostgresAuthorizerV1(
 			workspaceRevision: input.authority.workspaceRevision,
 			repositoryIds,
 			allowedSourceRefs,
+			repositorySourceBindings,
 			authorityRef: `postgresql:atlas_actor_workspace_source_grants_v1:${canonicalSha256V1({
 				schema: 'atlas.verified-context-grant-set.v2',
 				actorId: input.actorId,

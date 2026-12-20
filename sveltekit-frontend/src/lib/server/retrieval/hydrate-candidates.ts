@@ -125,6 +125,7 @@ export interface HydrationProofContext {
   sourceRevision?: string | null;
   representationId?: string | null;
   representationRevision?: number | null;
+  repositorySourceBindings?: readonly { repositoryId: string; sourceRef: string }[];
 }
 
 export interface HydrationProofSummary {
@@ -428,14 +429,19 @@ export async function hydrateCandidatesWithProof(
     // a qualified executor result. A row checksum alone does not prove membership.
     const qualifiedIds = [...new Set(candidates.filter(c => c.lineageBindingChecksum)
       .map(c => c.physicalChunkRowId).filter((id): id is string => Boolean(id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))))];
+    const scopeBindings = expected?.repositorySourceBindings;
+    const bindingFilter = scopeBindings === undefined ? sql`b.repo_id = 'deeds-web-app'`
+      : scopeBindings.length ? sql`(${sql.join(scopeBindings.map(binding =>
+        sql`(b.repo_id = ${binding.repositoryId} AND b.canonical_source_ref = ${binding.sourceRef})`), sql` OR `)})`
+      : sql`FALSE`;
     const membershipResult = qualifiedIds.length ? await db.execute(sql`
       SELECT l.chunk_row_id::text AS row_id, l.packet_key, l.canonical_chunk_id,
-             l.source_ref, l.source_revision, p.workspace_revision_key AS workspace_revision,
+             l.source_ref, l.source_revision, b.repo_id, p.workspace_revision_key AS workspace_revision,
              p.lineage_binding_checksum, l.lineage_producer_revision
       FROM public.atlas_packet_chunk_lineage l
       JOIN public.atlas_packets p ON p.packet_key = l.packet_key
         AND p.source_ref = l.source_ref AND p.source_revision = l.source_revision
-      JOIN public.atlas_workspace_source_bindings b ON b.repo_id = 'deeds-web-app'
+      JOIN public.atlas_workspace_source_bindings b ON ${bindingFilter}
         AND b.canonical_source_ref = l.source_ref AND b.source_revision = l.source_revision
         AND b.workspace_revision = p.workspace_revision_key
       WHERE l.chunk_row_id = ANY(${sql`ARRAY[${valueList(qualifiedIds)}]::uuid[]`})
@@ -466,6 +472,13 @@ export async function hydrateCandidatesWithProof(
     // Map candidates to envelopes, preserving order
     const envelopes: FeatureEnvelope[] = [];
     for (const candidate of candidates) {
+      if (scopeBindings !== undefined && (!candidate.lineageBindingChecksum || !candidate.physicalChunkRowId)) {
+        proof.canonicalJoinMissingCount += 1;
+        bumpReason('scoped_lineage_required');
+        proof.candidateResolutions.push({ packetKey: candidate.packetKey, symbolVersionId: candidate.symbolVersionId ?? null,
+          sourceRef: candidate.sourceRef, status: 'REVISION_REJECTED', reason: 'SCOPED_LINEAGE_REQUIRED' });
+        continue;
+      }
       const identityKeys = [...new Set(candidate.lineageBindingChecksum
         ? [candidate.physicalChunkRowId].filter((value): value is string => Boolean(value))
         : [
@@ -574,6 +587,7 @@ export async function hydrateCandidatesWithProof(
         memberships.filter(m => m.row_id === candidate.physicalChunkRowId).length !== 1 ||
         !memberships.some(m => m.row_id === candidate.physicalChunkRowId && m.packet_key === candidate.packetKey &&
           m.canonical_chunk_id === candidate.canonicalChunkId && m.source_ref === candidate.sourceRef &&
+          (scopeBindings === undefined || scopeBindings.some(binding => binding.repositoryId === m.repo_id && binding.sourceRef === m.source_ref)) &&
           m.source_revision === candidate.sourceRevision && m.workspace_revision === candidate.workspaceRevision &&
           m.lineage_binding_checksum === candidate.lineageBindingChecksum &&
           m.lineage_producer_revision === candidate.lineageProducerRevision)

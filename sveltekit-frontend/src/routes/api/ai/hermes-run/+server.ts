@@ -73,10 +73,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     try {
       const generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(hydrated.systemPrompt, hydrated.userQuery, {
         modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
+        reservedOutputTokens: hydrated.reservedOutputTokens, contextLimitTokens: hydrated.contextLimitTokens,
       });
       if (generated.finish_reason === 'error' || !generated.content.trim()) throw new Error('MODEL_INFERENCE_FAILED');
       return json({ status: 'completed', requestId, answer: generated.content, model: generated.model,
-        verifiedInputTokens: generated.verifiedInputTokens, contextManifestChecksum: hydrated.contextManifestChecksum,
+        verifiedInputTokens: generated.verifiedInputTokens, promptTokenSha256: generated.promptTokenSha256,
+        contextManifestChecksum: hydrated.contextManifestChecksum,
         contextPacketDigest: hydrated.contextPacketDigest, receipt: hydrated.readback.receipt,
         canonicalAuthority: false, writesPerformed: false });
     } catch {

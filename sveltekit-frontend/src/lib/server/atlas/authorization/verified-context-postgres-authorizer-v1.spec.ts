@@ -41,6 +41,18 @@ describe('verified-context PostgreSQL workspace authorizer', () => {
 		expect(changed.authorityRef).not.toBe(original.authorityRef);
 		expect(tenant.authorityRef).not.toBe(original.authorityRef);
 	});
+	it('preserves repository-to-source grant pairs', async () => {
+		const authorize = createVerifiedContextPostgresAuthorizerV1({ getGrantsForWorkspaceRevision: async () => [
+			grant, { ...grant, repositoryId: 'other', permittedSourceRefs: ['src/other.ts'] },
+		] } as never);
+		const result = await authorize({ actorId: 'actor-1', request: { requestId: 'req', query: 'route', workspaceId }, authority });
+		expect(result).toMatchObject({ status: 'AUTHORIZED', repositorySourceBindings: expect.arrayContaining([
+			{ repositoryId: 'deeds-web-app', sourceRef: 'src/routes/+page.svelte' },
+			{ repositoryId: 'other', sourceRef: 'src/other.ts' },
+		]) });
+		if (result.status !== 'AUTHORIZED') throw new Error('fixture authorization failed');
+		expect(result.repositorySourceBindings).toHaveLength(2);
+	});
 
 	it('refuses mixed tenants and non-user grants at the user boundary', async () => {
 		const resolve = async (rows: unknown[]) => createVerifiedContextPostgresAuthorizerV1({

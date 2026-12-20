@@ -108,7 +108,7 @@ async function main() {
       console.log('[DRY-RUN] Preview (first 5 cells):\n');
       for (let i = 0; i < Math.min(5, somAssignments.length); i++) {
         const cell = somAssignments[i];
-        console.log(`  Cell (${cell.som_row}, ${cell.som_col}): ${cell.count} chunks`);
+        console.log(`  Cell (${cell.som_bmu_row}, ${cell.som_bmu_col}): ${cell.count} chunks`);
       }
       console.log(`\n  Would warm ${somAssignments.length} cells\n`);
       process.exit(0);
@@ -179,8 +179,8 @@ async function main() {
         const value = JSON.stringify({
           centroid: Array.from(centroid),
           embedding_ids: cell.chunk_ids,
-          som_row: cell.som_row,
-          som_col: cell.som_col,
+          som_row: cell.som_bmu_row,
+          som_col: cell.som_bmu_col,
           count: cell.count,
           computed_at: new Date().toISOString()
         });

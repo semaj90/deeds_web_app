@@ -100,6 +100,36 @@ function fixture(options: { graphRevision?: string | null; dense?: boolean; retr
 }
 
 describe('SearchRuntime agentic adapter v1', () => {
+	it('binds an independently verified query vector digest to the runtime call', async () => {
+		const f = fixture();
+		const adapter = createSearchRuntimeAgenticAdapterV1({ taskScope: f.taskScope, grantProvider: f.grantProvider,
+			ordinalMap: f.ordinalMap, sourceFetchPort: f.sourceFetchPort, representationRevision,
+			searchRuntime: { search: f.search }, graphRevision });
+		const request = { taskId: 'task:fixture', query: 'originalEvidence', limit: 5, workspaceRevision,
+			representationId: 'semantic_768' as const, admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }] };
+		const expectedQueryVectorSha256 = `sha256:${'d'.repeat(64)}`;
+		await adapter.searchRuntimeFusedCandidates({ ...request, expectedQueryVectorSha256 });
+		expect((f.searchMock.mock.calls as unknown as [unknown, { expectedQueryVectorSha256: string }][])[0]?.[1].expectedQueryVectorSha256).toBe(expectedQueryVectorSha256);
+		await expect(adapter.searchRuntimeFusedCandidates({ ...request, expectedQueryVectorSha256: 'invalid' })).rejects.toThrow('QUERY_VECTOR_DIGEST_INVALID');
+		expect(f.searchMock).toHaveBeenCalledTimes(1);
+	});
+	it('forwards cancellation and refuses hydration if cancelled during search', async () => {
+		const f = fixture();
+		const controller = new AbortController();
+		const search = vi.fn(async (...args: Parameters<typeof f.search>) => {
+			expect(args[1]?.signal).toBe(controller.signal);
+			controller.abort();
+			return f.search(...args);
+		});
+		const readBytes = vi.fn(f.sourceFetchPort.readBytes);
+		const adapter = createSearchRuntimeAgenticAdapterV1({ taskScope: f.taskScope, grantProvider: f.grantProvider,
+			ordinalMap: f.ordinalMap, sourceFetchPort: { ...f.sourceFetchPort, readBytes }, representationRevision,
+			searchRuntime: { search }, graphRevision });
+		await expect(adapter.searchRuntimeFusedCandidates({ taskId: 'task:fixture', query: 'originalEvidence', limit: 5,
+			workspaceRevision, representationId: 'semantic_768', signal: controller.signal,
+			admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }] })).rejects.toThrow();
+		expect(readBytes).not.toHaveBeenCalled();
+	});
   it('passes a task-scoped fence that observes later grant revocation', async () => {
     const f = fixture();
     const head = createWorkspaceHeadV1({ workspaceId: f.taskScope.workspaceId,

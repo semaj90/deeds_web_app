@@ -173,6 +173,22 @@ async function embedText(text) {
 async function main() {
   console.log('\n🔧 Phase 9: Tool Registry Indexing\n');
 
+  // Dry run exits before any database connection: the schema step below is a write.
+  if (DRY_RUN) {
+    console.log('[DRY-RUN] Tool registry would be populated with:');
+    for (const tool of TOOLS) {
+      console.log(`  - ${tool.tool_id}: ${tool.name}`);
+    }
+    console.log(`\n  Total: ${TOOLS.length} tools\n`);
+    process.exit(0);
+  }
+
+  // Embeddings here still go through Ollama (EG1), which is retired.
+  if (process.env.ATLAS_LEGACY_EMBEDDING_ENABLED !== '1') {
+    console.error('Refusing to apply: this script embeds through retired Ollama. Set ATLAS_LEGACY_EMBEDDING_ENABLED=1 to override.');
+    process.exit(1);
+  }
+
   const pool = new pg.Pool({
     host: process.env.DB_HOST || '127.0.0.1',
     port: parseInt(process.env.DB_PORT || '5434'),
@@ -217,15 +233,6 @@ async function main() {
     `);
 
     console.log('  ✓ Table and indexes created\n');
-
-    if (DRY_RUN) {
-      console.log('[DRY-RUN] Tool registry would be populated with:');
-      for (const tool of TOOLS) {
-        console.log(`  - ${tool.tool_id}: ${tool.name}`);
-      }
-      console.log(`\n  Total: ${TOOLS.length} tools\n`);
-      process.exit(0);
-    }
 
     // Embed tool summaries and examples
     console.log('[EMBED] Embedding tool summaries and examples...\n');

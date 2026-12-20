@@ -22,6 +22,9 @@ export function createPostgresGoSemanticAstSourceV1(options: {
     input.signal?.throwIfAborted();
     const symbol = input.query.trim();
     if (!symbol || symbol.length > 256 || !/^[\w$.:]+$/u.test(symbol)) return [];
+    const grantBindings = input.grant.repositorySourceBindings;
+    if (!grantBindings?.length) throw new Error('GO_AST_REPOSITORY_SOURCE_BINDINGS_REQUIRED');
+    const allowedPairs = new Set(grantBindings.map(b => JSON.stringify([b.repositoryId, b.sourceRef])));
     const db = await options.connect();
     let rows: Row[];
     try {
@@ -61,10 +64,13 @@ export function createPostgresGoSemanticAstSourceV1(options: {
         JOIN public.atlas_ast_nodes a ON a.tree_node_id=sv.upstream_node_id AND a.source_revision=p.source_revision
           AND a.relative_path=lower(p.source_ref) AND a.repo_id=ri.repository_id AND a.workspace_id=p.workspace_id
         WHERE p.workspace_id::text=$2 AND p.workspace_revision_key=$3 AND p.source_ref=ANY($4::text[])
+          AND EXISTS (SELECT 1 FROM unnest($6::text[], $7::text[]) AS allowed(repo_id, source_ref)
+            WHERE allowed.repo_id=b.repo_id AND allowed.source_ref=p.source_ref)
           AND sv.qualified_name=$5 AND a.qualified_symbol=sv.qualified_name
           AND a.source_content_hash IN (b.content_digest,p.source_revision)
         ORDER BY p.packet_key,sv.symbol_version_id LIMIT 65`,
-      [input.grant.repositoryIds, input.grant.workspaceId, input.grant.workspaceRevision, input.grant.allowedSourceRefs, symbol]);
+      [input.grant.repositoryIds, input.grant.workspaceId, input.grant.workspaceRevision, input.grant.allowedSourceRefs, symbol,
+        grantBindings.map(b => b.repositoryId), grantBindings.map(b => b.sourceRef)]);
       rows = result.rows;
       await db.query('ROLLBACK');
     } catch (error) {
@@ -78,6 +84,9 @@ export function createPostgresGoSemanticAstSourceV1(options: {
       input.signal?.throwIfAborted();
       const str = (key: string) => typeof r[key] === 'string' ? r[key] as string : '';
       const sourceRef = str('source_ref'), sourceRevision = str('source_revision'), packetKey = str('packet_key');
+      if (!input.grant.repositoryIds.includes(str('repo_id')) || !allowedPairs.has(JSON.stringify([str('repo_id'), sourceRef]))) {
+        throw new Error('GO_AST_REPOSITORY_SOURCE_BINDING_MISMATCH');
+      }
       if (!input.grant.allowedSourceRefs.includes(sourceRef) || input.sourceRevisionByRef[sourceRef] !== sourceRevision ||
           str('admitted_workspace') !== input.grant.workspaceRevision || str('authority_scope') !== 'ADMITTED_EXECUTION_SOURCE_BINDING' ||
           !input.grant.repositoryIds.includes(str('repo_id')) || !str('execution_id') || !str('producer_revision') ||

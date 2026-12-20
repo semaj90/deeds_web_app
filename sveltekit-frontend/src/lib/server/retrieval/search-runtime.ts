@@ -769,6 +769,7 @@ export class SearchRuntime {
       taskId?: string;
       embeddingModelId?: string;
       embeddingModelRevision?: string;
+      expectedQueryVectorSha256?: string;
       /** Exact source revisions for a multi-source, task-scoped retrieval. */
       sourceRevisionByRef?: Readonly<Record<string, string>>;
       actorGrant?: import('../atlas/execution/verified-context-service-v1.js').VerifiedContextWorkspaceScopeV1 & {
@@ -863,6 +864,7 @@ export class SearchRuntime {
         sourceRevision: query.sourceRevision ?? null,
         representationId: query.representationId ?? null,
         representationRevision: query.representationRevision ?? null,
+        ...(validatedGrant ? { repositorySourceBindings: validatedGrant.repositorySourceBindings ?? [] } : {}),
       };
 
       // Stage 1: Retrieve candidates from multiple sources
@@ -937,10 +939,19 @@ export class SearchRuntime {
         } : {}),
         ...(goProjectionUnavailableReason ? { goProjectionUnavailableReason } : {}),
         ...(goRetrievalContext && (!explicitEg2 || goProjectionBinding)
-          ? { goRetrievalContext: { ...goRetrievalContext, ...goProjectionBinding } }
+          ? { goRetrievalContext: { ...goRetrievalContext, ...goProjectionBinding,
+              ...(executionContext.expectedQueryVectorSha256 ? { expectedQueryVectorSha256: executionContext.expectedQueryVectorSha256 } : {}) } }
           : {}),
       });
       executionContext.signal?.throwIfAborted();
+      if (executionContext.expectedQueryVectorSha256) {
+        const goReceipt = rawLaneReceipts.find((receipt) => receipt.lane === 'go-retrieval');
+        if (!goReceipt || !['ok', 'empty'].includes(goReceipt.status) ||
+          !['SUCCESS', 'ZERO_HITS'].includes(goReceipt.executionStatus ?? '') ||
+          goReceipt.verifiedQueryVectorSha256 !== executionContext.expectedQueryVectorSha256) {
+          throw new Error('VERIFIED_GO_QUERY_VECTOR_BINDING_UNAVAILABLE');
+        }
+      }
       if (this.semanticAstSource && !this.lexicalOnly && validatedGrant && this.userId && sourceRevisionMapComplete && sourceRevisionByRef) {
         const { materializeGoSemanticAstCandidatesV1 } = await import('../atlas/retrieval/go-semantic-ast-candidates-v1.js');
         const ast = await this.semanticAstSource({ query: query.text, runId, grant: validatedGrant,

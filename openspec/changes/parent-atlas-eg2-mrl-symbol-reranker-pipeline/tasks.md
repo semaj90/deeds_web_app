@@ -862,3 +862,61 @@ This entry is written before the reseal because tasks.md is inside the admitted 
 | P2.2 PageRank/PPR parity | pass (imports only) |
 | P2.3 topology | measured, no promotion |
 | P3.1 grounded query | pass; reranker head-to-head blocked |
+
+## Representations and residency tiers (2026-12-20)
+
+Design: `docs/PHASE-108D-SEMANTIC-INTERLINKS-COMPLETE.md`. Report-only until a gate says otherwise.
+
+- [x] P108D-MRL-EVAL-01 Measure MRL 512/256/128 recall@10 against exact 768 on a frozen, revision-pinned query set (report only).
+  - Done 2026-12-20 (uncommitted): `scripts/atlas/eval-eg2-mrl-recall-readonly-v1.py`, report `docs/reports/eg2-mrl-recall-vs-768-v1.json`. 139,947 revisioned EG2 rows, 1,000 queries, tie-aware recall@10 vs exact 768. Prefix only 512/256/128 = 0.923/0.832/0.692; with 768 rescore of top 100 = 1.000/0.998/0.969. Queries are stored document vectors, not natural-language queries; exact search, not an ANN index; latency not measured.
+- [ ] P108D-MRL-PICK-02 Choose one MRL size for the prefilter, or none (after 01).
+- [ ] P108D-WARM-INDEX-03 Build the warm index for the chosen size (Qdrant write; needs approval).
+- [ ] P108D-AE-04 Train the `768→512→256→128` autoencoder and compare with the same-size MRL prefix (blocked: training authority).
+- [ ] P108D-HOT-05 Hot-tier descriptor write, readback and expiry test (Valkey write; needs approval).
+- [ ] P108D-INDEX-06 Index the updated design doc: 14 stale chunks, 0 with 768 or EG2 vectors on 2026-12-20 (PostgreSQL and Qdrant writes; needs approval).
+
+## Ollama / EG1 retirement (operator decision 2026-12-20)
+
+Ollama and `embeddinggemma:latest` are no longer used. About 900 tracked files still mention them (file count by pattern, not a count of live callers). Stored `content_embedding_768` vectors are EG1: do not query them with EG2.
+
+- [x] OLLAMA-RETIRE-00 `scripts/atlas/index-full-repo-for-search.mjs` can no longer call Ollama for vectors (syntax checked; uncommitted).
+- [x] OLLAMA-RETIRE-01 Static census done: `ollama-caller-census.md` (99 files with a call line, 82 reachable from a route, hook or MCP entry; static only, `scripts/` and Go services not covered).
+- [ ] OLLAMA-RETIRE-01b `grpc/embedding-client.ts` (99 reachable importers) tries EG2 `:8094` before Ollama (code since 2026-11-24). Where those query vectors are searched against EG1 `content_embedding_768`, results are not meaningful. Found by code reading; not verified on a live request, and which callers search EG1 vectors is not yet listed.
+  - Since 02, `generateEmbeddings` refuses unless `ATLAS_LEGACY_EMBEDDING_ENABLED=1`, so this path is blocked by default. It returns if the switch is set.
+  - Caller trace 2026-12-20 (code reading, main SvelteKit paths only): `trace-reranker` (from `gemma4-agent` and `mcp/new_tools`) and the Qdrant `codebase_chunks_768` lanes in `context-assembler`, `orchestrator` and `rrf-integration` embed through refusing helpers, so by default they get no query vector. `/api/atlas/search` and `embedSemantic768Canonical` point at `:8081` by default (not responding). `unified-orchestrator` and `rerankChunks` use EG2. `:8100` is configured for EG2. No caller found for `searchCodebasePgVector` or `searchCodebaseChunksPgvectorV1`. Not traced: `scripts/`, the rest of the 100+ files naming the collection, direct calls to `:8097` (Ollama-backed, bypasses the refusal).
+- [ ] OLLAMA-RETIRE-02 App code (uncommitted): `legacy-embedding-retired-v1.ts` refuses Ollama embedding requests (server and both MCP entries), `generateEmbeddings` and `embed.ts`; the browser Ollama call in `CaseEvidenceOrganizer.svelte` is removed. `ATLAS_LEGACY_EMBEDDING_ENABLED=1` restores the old behaviour. Type check 0 errors; live `POST /api/embed` on `:5173` returned 503 `LEGACY_EMBEDDING_RETIRED`. Specs that reach the changed helpers: 258 files passed, 22 failed, 5 skipped. Every failure also occurs with the switch set to 1, so none depends on the refusal; their cause was not investigated.
+  - Not covered: `scripts/`, Go/Python services, `retrieval/embedding-service.ts` paths that do not use Ollama, and already running MCP processes (restart needed).
+  - Effect: legacy dense search has no query vectors until 03; callers that swallow errors degrade without saying so.
+- [ ] OLLAMA-RETIRE-03 Re-embed the stored vectors with EG2 (PostgreSQL writes, GPU lease; needs approval). Then move dense search, then rebuild Qdrant (needs approval).
+  - Read-only census 2026-12-20: 399,533 chunks; `semantic_768_eg2_trt_rtx_v1` 159,516 rows (159,328 with `embedding_fp32`). Of 274,428 chunks with an EG1 vector, 123,062 have no EG2 row and only 48,119 of those carry `source_revision`. Across all chunks, 240,017 lack EG2 (165,037 with `source_revision`). These are upper bounds: the writer also requires a matching workspace binding, unchanged bytes on disk and a write grant; the eligible count was not computed.
+  - Blockers for a GPU run: GPU 345 MiB free (`:8090` loaded), `:18094` not running, C: 16 GB free. `source_revision` backfill stays deferred, so rows without it are not embeddable through this writer.
+  - Dense search can be moved to the EG2 table before any further embedding, for the rows already there. That is an app code change with no database write; EG2 recall@10 on the frozen set has not been measured.
+  - Done 2026-12-20 (uncommitted): `unified-orchestrator` and `rerankChunks` now query `codebase_chunk_eg2_embeddings` through `:8094` (`retrieval/eg2-codebase-query-v1.ts`); TurboVec, Qdrant and the 64-d latent lane are not sent EG2 vectors. Legacy switch restores the old paths. Type check 0 errors; live unified query on `:5173` ran `postgres_pgvector_search`. `rerankChunks` EG2 SQL was run in `psql`, not through the app.
+- [ ] OLLAMA-RETIRE-04 Check callers of the indexer's non-lexical mode (`run-graphify-daily-startup.mjs`, `atlas:index:full-repo*` npm scripts); it already required authorization and now cannot embed.
+- [ ] OLLAMA-RETIRE-05 Clean up old scripts and documents (archive, never delete).
+- [ ] OLLAMA-RETIRE-06 Stop or remove the Ollama service (operator decision only).
+
+P108D-INDEX-06: a text-only insert (no vectors, no Qdrant) was approved on 2026-12-20 but not run. Its dry run stopped on a missing `DATABASE_URL`.
+
+## Break handoff (2026-12-20)
+
+Branch `session/2026-12-16-eg2-convergence`. Commit `17e81c3b0e1` (ACE path lane) is not on `origin/main`. Everything below is uncommitted; the worktree also holds another session's edits (authorization, verified EG2 reader, `search-runtime`, Go retrieval, proto, gap checklist), so stage by path, never `git add -A`.
+
+**Done, uncommitted**
+- EG2 dense search and legacy embedding refusal (OLLAMA-RETIRE-02/03 notes above).
+- Phase 108D doc rewrite (P108D-* above).
+- Correction notes on `docs/SESSION-125-CLASSIFIER-DELIVERABLES.md` and `docs/SESSION-126-ATLAS-PHASES-2-8-COMPLETE.md`.
+- `sveltekit-frontend` phases 5–9: npm script paths fixed; phase 6 SOM script parses vectors and writes only with `--apply`; phase 7 cell field names fixed; phase 9 dry run is DB-free and apply is refused without the legacy switch. Dry runs passed for 7, 8, 9 and the phase 6 feature graph; phase 6 SOM and 6a failed at DB login; no apply run.
+
+**Open, found in the Session 126 review (not tasks of this change; recorded here for the handoff)**
+- [ ] SOM-CELLS-01 `codebase_chunk_index` SOM cells are unusable: 40,601 of 49,301 in (0,0). Find which app code reads them before any re-cluster (a write; needs approval).
+- [ ] SOM-DIM-02 The SOM and centroid scripts use the first 384 of 768 dimensions, random initialization. Decide before re-clustering.
+- [ ] PHASE-NPM-03 `atlas:phase3:uses-db:apply` passes no `--apply`; applying deletes `USES_DB` edges first. Phase 8 apply deletes its Qdrant collection.
+- [ ] CLASSIFIER-SECRET-04 `go-retrieval-classifier/cmd/classifier-sidecar/main.go` has a hard-coded database password default.
+
+**Resume here**
+1. Review and commit the uncommitted work by path (only when asked).
+2. P108D-MRL-PICK-02: choose a prefilter size or none (results under P108D-MRL-EVAL-01).
+3. OLLAMA-RETIRE-01b: decide what the refused lanes should do (move to EG2 or remove).
+
+**Still needs approval:** RETIRE-03 re-embed (PostgreSQL, GPU), P108D-INDEX-06 text insert, any SOM re-cluster.

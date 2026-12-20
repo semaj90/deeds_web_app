@@ -27,6 +27,8 @@ import { searchByError } from '$lib/server/indexer/dual-embedder.js';
 import { rerankWithCrossEncoder } from '$lib/server/retrieval/cross-encoder-reranker.js';
 import { logRagHitWithTopology } from '$lib/server/indexer/ast-ingest-logger.js';
 import { generateEmbeddings } from '$lib/server/grpc/embedding-client.js';
+import { legacyEmbeddingEnabled } from '$lib/server/embedding/legacy-embedding-retired-v1.js';
+import { EG2_STORED_MODEL_REVISION, embedEg2CodeQueryV1 } from '$lib/server/retrieval/eg2-codebase-query-v1.js';
 import {
   getCachedSearchResults,
   setCachedSearchResults,
@@ -415,10 +417,100 @@ export interface RerankResult {
   };
 }
 
+/**
+ * EG2 dense search in Postgres. One vector per chunk: there is no signature or error vector, and
+ * no Qdrant point id. A Qdrant payload filter cannot be applied here, so it fails instead of being dropped.
+ */
+async function rerankChunksEg2(query: string, options: RerankOptions): Promise<RerankResult> {
+  if (options.filter && !options.candidatePaths?.length) throw new Error('EG2_DENSE_FILTER_UNSUPPORTED');
+  const limit = Math.min(options.limit ?? 10, 50);
+  const pathBoosts = options.pathBoosts ?? DEFAULT_PATH_BOOSTS;
+  const start = performance.now();
+  const queryVector = Array.from(await embedEg2CodeQueryV1(query));
+  const embedMs = performance.now() - start;
+  const paths = options.candidatePaths?.length ? options.candidatePaths.slice(0, 200) : null;
+
+  const client = await pool.connect();
+  let rows: Array<Record<string, any>> = [];
+  try {
+    await client.query('BEGIN READ ONLY');
+    await client.query("SET LOCAL hnsw.iterative_scan = 'relaxed_order'");
+    // representation_id is a literal so the planner can use the partial HNSW index.
+    const run = async (only: string[] | null) =>
+      (await client.query(
+        `SELECT c.relative_path, c.content, c.symbol, c.kind, c.gpu_cluster, c.som_cluster,
+                c.page_rank_score, c.line_start, c.line_end, c.neo4j_meta,
+                1 - (e.embedding <=> $1::halfvec(768)) AS cosine_score
+           FROM codebase_chunk_eg2_embeddings e
+           JOIN codebase_chunk_index c ON c.id = e.source_id
+          WHERE e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
+            AND e.model_revision = $2
+            AND ($4::text[] IS NULL OR c.relative_path = ANY($4))
+          ORDER BY ${only ? 'cosine_score DESC' : 'e.embedding <=> $1::halfvec(768)'}
+          LIMIT $3`,
+        [JSON.stringify(queryVector), EG2_STORED_MODEL_REVISION, limit * 3, only],
+      )).rows;
+    rows = await run(paths);
+    // Lexical recall only narrows the search; with partial EG2 coverage it can match nothing.
+    if (rows.length === 0 && paths) rows = await run(null);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const results: RankedChunk[] = rows
+    .map((r) => {
+      const relativePath = String(r.relative_path ?? '');
+      let score = Number(r.cosine_score);
+      for (const [pattern, multiplier] of Object.entries(pathBoosts)) {
+        if (relativePath.includes(pattern)) score *= multiplier;
+      }
+      return {
+        path: relativePath,
+        relativePath,
+        symbol: r.symbol ?? '',
+        kind: r.kind ?? 'chunk',
+        content: r.content ?? '',
+        signature: '',
+        tags: [],
+        score: Math.round(score * 1000) / 1000,
+        lineStart: r.line_start ?? 0,
+        lineEnd: r.line_end ?? 0,
+        gpuCluster: r.som_cluster ?? r.gpu_cluster ?? null,
+        pageRankScore: r.page_rank_score ?? null,
+        routeType: r.neo4j_meta?.routeType ?? null,
+        hasAuthGuard: r.neo4j_meta?.hasAuthGuard ?? null,
+      } satisfies RankedChunk;
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+
+  const totalMs = performance.now() - start;
+  return {
+    results,
+    queryVector,
+    timing: { embedMs: Math.round(embedMs), searchMs: Math.round(totalMs - embedMs), totalMs: Math.round(totalMs) },
+    meta: { contentResults: rows.length, signatureResults: 0, errorResults: 0, merged: rows.length, returned: results.length },
+    clusterSummary: options.includeClusterSummary
+      ? {
+          gpuClusters: [...new Set(results.map((r) => r.gpuCluster).filter((c): c is number => c != null))],
+          somClusters: [],
+          semanticTags: [],
+          relativePaths: [...new Set(results.map((r) => r.relativePath))],
+        }
+      : undefined,
+    topologyContext: options.includeTopologyContext ? { graphRegions: [], hyperEdges: [] } : undefined,
+  };
+}
+
 export async function rerankChunks(
   query: string,
   options: RerankOptions = {}
 ): Promise<RerankResult> {
+  if (!legacyEmbeddingEnabled()) return rerankChunksEg2(query, options);
   const limit = Math.min(options.limit ?? 10, 50);
   const contentWeight = options.contentWeight ?? 0.6;
   const signatureWeight = options.signatureWeight ?? 0.4;
@@ -667,7 +759,8 @@ export async function loadCodebaseContext(query: string): Promise<{
     let queryEncoded64: Float32Array | undefined;
     const encoded64Map = new Map<string, Float32Array>();
     try {
-      if (multiVectorResult.queryVector?.length === 768) {
+      // The 64d collection is EG1-derived and keyed by Qdrant id; EG2 results carry no id.
+      if (multiVectorResult.queryVector?.length === 768 && finalChunks.some((c) => c.qdrantId)) {
         const { encode768to64 } = await import('$lib/server/gpu/encode-768-to-64.js');
         queryEncoded64 = await encode768to64(new Float32Array(multiVectorResult.queryVector));
         const ids = finalChunks.map(c => c.qdrantId).filter(Boolean) as (string | number)[];

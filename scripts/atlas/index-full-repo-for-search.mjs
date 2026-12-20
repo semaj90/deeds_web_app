@@ -481,27 +481,9 @@ async function requestEmbeddingBatch(url, body, label) {
   return embeddings;
 }
 
-async function embedBatch(texts) {
-  if (EMBEDDING_BACKEND === 'llama_cpp_gguf') {
-    try {
-      return await requestEmbeddingBatch(
-        `${EMBED_SERVER_URL}/v1/embeddings`,
-        { model: EMBED_MODEL, input: texts },
-        'llama_cpp_gguf',
-      );
-    } catch (error) {
-      if (!ggufFallbackLogged) {
-        console.warn(`[embedding] GGUF/CUDA backend unavailable; falling back to Ollama: ${error.message}`);
-        ggufFallbackLogged = true;
-      }
-    }
-  }
-
-  return requestEmbeddingBatch(
-    `${OLLAMA_URL}/api/embed`,
-    { model: EMBED_MODEL, input: texts },
-    'Ollama',
-  );
+/** Ollama and its EG1 model are retired: this script no longer makes vectors. */
+async function embedBatch() {
+  throw new Error('EG1_OLLAMA_EMBEDDING_RETIRED');
 }
 
 // ── Qdrant upsert ─────────────────────────────────────────────────────────────
@@ -1063,6 +1045,9 @@ async function main() {
   }
   if (APPLY && INCLUDE_OKF_RECOMMENDATIONS) {
     throw new Error('OKF_RECOMMENDATION_CORPUS_REQUIRES_QUALIFIED_EG2_RECIPE');
+  }
+  if (APPLY && !LEXICAL_INSERT_ONLY) {
+    throw new Error('EG1_OLLAMA_EMBEDDING_RETIRED: use --lexical-insert-only for text rows; EG2 vectors come from build-eg2-index-batch-v1.mts');
   }
   if (!/^embeddinggemma(?::|$)/i.test(EMBED_MODEL)) {
     throw new Error(`CANONICAL_EMBEDDING_MODEL_REQUIRED:received=${EMBED_MODEL}`);

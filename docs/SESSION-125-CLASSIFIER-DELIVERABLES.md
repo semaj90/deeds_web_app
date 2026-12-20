@@ -3,6 +3,15 @@
 **Date:** July 8, 2026  
 **Status:** ✅ **COMPLETE & READY FOR DEPLOYMENT**
 
+> **Correction (2026-12-20, code and saved-metrics review; nothing was run or retrained).** Not ready for deployment. The text below is kept as written in July.
+> - **99.90% accuracy is circular.** `scripts/atlas/export-classifier-dataset.mjs` derives the lane label from a fixed rule over three of the model's own features. Always answering `bm25-fallback` already scores 92.8%. `graph_degree` and `bm25_score` are constants.
+> - **Route:** `/predict-lane`, not `/predict`.
+> - **Port:** 8095 belongs to `miniforge-nlp-sidecar`.
+> - **Docker:** `go-retrieval-classifier/` has no Dockerfile or `go.sum`.
+> - **Search:** query embedding goes through `/api/embed`, which should now refuse legacy embeddings by default, and searches the legacy `codebase_chunks_768` collection. Ollama is retired.
+> - **Security:** the sidecar has a hard-coded database password default, and no auth check was seen.
+> - **Next step:** label lanes from measured retrieval outcomes on judged queries before adding Neo4j, autoencoder or SOM work.
+
 ---
 
 ## Overview

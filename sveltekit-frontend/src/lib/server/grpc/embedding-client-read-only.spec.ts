@@ -1,3 +1,5 @@
+// Exercises the retired legacy tiers, so switch them on for this file only.
+process.env.ATLAS_LEGACY_EMBEDDING_ENABLED = '1';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const redisMock = vi.hoisted(() => ({

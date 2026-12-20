@@ -103,6 +103,28 @@ import { compileTaxonomyScopeV1 } from '../atlas/agentic-file-compiler/taxonomy-
 import { buildQueryExpansionBundleV1 } from '../atlas/agentic-file-compiler/query-expansion-v1.js';
 
 describe('search runtime bridge', () => {
+  it('refuses a verified query-vector request when the Go lane has no successful receipt', async () => {
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({ candidates: [], laneReceipts: [] });
+    const runtime = new SearchRuntime({ userId: 'actor-1', readOnly: true });
+    await expect(runtime.search({ text: 'needle' }, { expectedQueryVectorSha256: `sha256:${'a'.repeat(64)}` }))
+      .rejects.toThrow('VERIFIED_GO_QUERY_VECTOR_BINDING_UNAVAILABLE');
+  });
+  it.each([undefined, `sha256:${'b'.repeat(64)}`])('refuses a successful Go receipt with missing or substituted vector digest %s', async (digest) => {
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({ candidates: [], laneReceipts: [
+      { lane: 'go-retrieval', status: 'empty', executionStatus: 'ZERO_HITS', verifiedQueryVectorSha256: digest }
+    ] });
+    const runtime = new SearchRuntime({ userId: 'actor-1', readOnly: true });
+    await expect(runtime.search({ text: 'needle' }, { expectedQueryVectorSha256: `sha256:${'a'.repeat(64)}` }))
+      .rejects.toThrow('VERIFIED_GO_QUERY_VECTOR_BINDING_UNAVAILABLE');
+  });
+  it('accepts an empty Go lane with the matching verified query-vector digest', async () => {
+    const digest = `sha256:${'a'.repeat(64)}`;
+    mockRetrieveAllCandidatesWithReceipts.mockResolvedValue({ candidates: [], laneReceipts: [
+      { lane: 'go-retrieval', status: 'empty', executionStatus: 'ZERO_HITS', verifiedQueryVectorSha256: digest }
+    ] });
+    const runtime = new SearchRuntime({ userId: 'actor-1', readOnly: true });
+    await expect(runtime.search({ text: 'needle' }, { expectedQueryVectorSha256: digest })).resolves.toBeDefined();
+  });
   it('requires read-only mode for lexical-only execution', () => {
     expect(() => new SearchRuntime({ lexicalOnly: true })).toThrow('LEXICAL_ONLY_REQUIRES_READ_ONLY');
   });

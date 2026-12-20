@@ -104,6 +104,8 @@ export type AgenticPatchRecommendationDepsV1 = AgenticDenseSearchDepsV1 & {
 		workspaceRevision: string;
 		representationId: IsolatedRepresentationFamilyV1;
 		admittedSourceBindings: readonly { sourceRef: string; sourceRevision: string }[];
+		signal?: AbortSignal;
+		expectedQueryVectorSha256?: string;
 	}) => Promise<z.input<typeof AgenticSearchRuntimeFusedResultV1Schema>>;
 	/** Optional revision-bound n-ary hypergraph relations for strictly advisory post-SearchRuntime enrichment. */
 	hypergraphRelations?: {
