@@ -71,7 +71,7 @@ def run_cpu_challenger_tournament_v1(
     )
 
     n = features.shape[0]
-    train_idx, eval_idx, _ = route05._grouped_split_indices(query_groups, n)
+    train_idx, eval_idx, _ = route05.qualified_split_indices_v1(query_groups, source_families, n, seed)
     x_train, x_eval = features[train_idx], features[eval_idx]
     y_train, y_eval = targets[train_idx], targets[eval_idx]
     eval_groups = [query_groups[i] for i in eval_idx] if query_groups is not None else None

@@ -13,6 +13,7 @@ import csv
 import hashlib
 import json
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,40 @@ def _grouped_split_indices(groups: list[str] | None, row_count: int) -> tuple[np
         "mode": "query_group_holdout",
         "trainGroups": sorted(set(groups[idx] for idx in train_idx)),
         "evalGroups": sorted(set(groups[idx] for idx in eval_idx)),
+    }
+
+
+def qualified_split_indices_v1(groups: list[str] | None, families: list[str] | None, row_count: int, seed: int = 42):
+    """Reuse the ranking alignment split owner for transitive source isolation."""
+    if families is None:
+        return _grouped_split_indices(groups, row_count)
+    if groups is None or len(groups) != row_count or any(not isinstance(g, str) or not g.strip() for g in groups):
+        raise ValueError("QUERY_GROUP_IDS_REQUIRED_FOR_GROUPED_SPLIT")
+    if len(families) != row_count or any(not isinstance(f, str) or not f.strip() for f in families):
+        raise ValueError("SOURCE_FAMILY_IDS_REQUIRED_FOR_LEAKAGE_CHECK")
+    if str(REPO_ROOT / "python") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "python"))
+    from atlas_compute.ranking_alignment_v1 import AlignedCandidate, split_by_query
+    # Only query and family identities participate in this split. The family key
+    # also joins repeated source identities across queries.
+    rows = tuple(AlignedCandidate(g, f, 0.0, (), (), (), f) for g, f in zip(groups, families))
+    try:
+        _, _, heldout = split_by_query(rows, seed=seed, train_fraction=.55, validation_fraction=.15, require_source_family_isolation=True)
+    except ValueError as error:
+        if str(error) == "RANK_NEEDS_THREE_QUERY_GROUPS":
+            raise ValueError("SOURCE_FAMILY_COMPONENTS_INSUFFICIENT") from error
+        raise
+    eval_groups = {r.qid for r in heldout}
+    train_idx = np.asarray([i for i, g in enumerate(groups) if g not in eval_groups], dtype=np.int64)
+    eval_idx = np.asarray([i for i, g in enumerate(groups) if g in eval_groups], dtype=np.int64)
+    if train_idx.size < 4 or eval_idx.size < 2:
+        raise ValueError("GROUPED_SPLIT_TOO_SMALL")
+    if {families[i] for i in train_idx} & {families[i] for i in eval_idx}:
+        raise ValueError("SOURCE_FAMILY_LEAKAGE_ACROSS_GROUP_SPLIT")
+    return train_idx, eval_idx, {
+        "mode": "source_family_component_holdout", "seed": seed,
+        "trainGroups": sorted({groups[i] for i in train_idx}), "evalGroups": sorted(eval_groups),
+        "sourceFamilyOverlap": 0,
     }
 
 
@@ -105,7 +140,7 @@ def run_frozen_mlp_vs_xgboost_v1(
     if x.ndim != 2 or x.shape[0] < 6:
         raise ValueError("FROZEN_SPLIT_REQUIRES_AT_LEAST_6_ROWS")
 
-    train_idx, eval_idx, split_receipt = _grouped_split_indices(query_groups, x.shape[0])
+    train_idx, eval_idx, split_receipt = qualified_split_indices_v1(query_groups, source_families, x.shape[0], seed)
     if source_families is not None:
         if len(source_families) != x.shape[0] or any(not str(v).strip() for v in source_families):
             raise ValueError("SOURCE_FAMILY_IDS_REQUIRED_FOR_LEAKAGE_CHECK")

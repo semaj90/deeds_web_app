@@ -64,16 +64,30 @@ class Route05MlpVsXgboostTests(unittest.TestCase):
         result = MOD.run_frozen_mlp_vs_xgboost_v1(
             x, y, seed=7, epochs=3, query_groups=groups, source_families=families,
         )
-        self.assertEqual(result["split"]["mode"], "query_group_holdout")
+        self.assertEqual(result["split"]["mode"], "source_family_component_holdout")
         self.assertTrue(set(result["split"]["trainGroups"]).isdisjoint(result["split"]["evalGroups"]))
         self.assertEqual(result["missingFeatureHandling"], "TRAIN_ONLY_MEDIAN_WITH_EXPLICIT_AVAILABILITY_MASK")
 
         leaked_families = list(families)
         leaked_families[-1] = leaked_families[0]
-        with self.assertRaisesRegex(ValueError, "SOURCE_FAMILY_LEAKAGE_ACROSS_GROUP_SPLIT"):
+        train, heldout, _ = MOD.qualified_split_indices_v1(groups, leaked_families, len(groups), 7)
+        self.assertTrue({leaked_families[i] for i in train}.isdisjoint({leaked_families[i] for i in heldout}))
+        with self.assertRaisesRegex(ValueError, "SOURCE_FAMILY_COMPONENTS_INSUFFICIENT"):
             MOD.run_frozen_mlp_vs_xgboost_v1(
-                x, y, seed=7, epochs=3, query_groups=groups, source_families=leaked_families,
+                x, y, seed=7, epochs=3, query_groups=groups, source_families=["one-family"] * len(groups),
             )
+
+    def test_source_family_transitive_split_is_order_independent(self) -> None:
+        groups = ["a", "a", "b", "b", "c", "c", "d", "d", "e", "e", "f", "f"]
+        families = ["x", "y", "y", "z", "z", "w", "d", "d", "e", "e", "f", "f"]
+        train, heldout, receipt = MOD.qualified_split_indices_v1(groups, families, len(groups), 19)
+        train_groups = {groups[i] for i in train}
+        self.assertTrue({"a", "b", "c"} <= train_groups or {"a", "b", "c"}.isdisjoint(train_groups))
+        _, _, reversed_receipt = MOD.qualified_split_indices_v1(groups[::-1], families[::-1], len(groups), 19)
+        self.assertEqual(receipt, reversed_receipt)
+        self.assertTrue({families[i] for i in train}.isdisjoint({families[i] for i in heldout}))
+        with self.assertRaisesRegex(ValueError, "SOURCE_FAMILY_IDS_REQUIRED"):
+            MOD.qualified_split_indices_v1(groups, families[:-1], len(groups))
 
 
 if __name__ == "__main__":
