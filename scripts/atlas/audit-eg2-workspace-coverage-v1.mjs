@@ -85,10 +85,26 @@ try {
       Number(canonicalPopulation.with_representation) + Number(canonicalPopulation.without_representation)) {
     throw new Error('AUDIT_CANONICAL_COUNT_MISMATCH');
   }
+  // Independent dimensions can overlap the first-failure dispositions above.
+  const representationIntegrity = limit === null ? (await db.query(`
+    SELECT count(*)::text AS rows,
+      count(*) FILTER (WHERE c.id IS NULL)::text AS orphan,
+      count(*) FILTER (WHERE e.embedding_fp32 IS NULL)::text AS null_vector,
+      count(*) FILTER (WHERE e.embedding_fp32 IS NOT NULL AND vector_dims(e.embedding_fp32)<>768)::text AS wrong_dimension,
+      count(*) FILTER (WHERE e.input_truncated IS TRUE)::text AS truncated,
+      count(*) FILTER (WHERE c.id IS NOT NULL AND (e.content_hash=c.content_hash AND e.relative_path=c.relative_path) IS NOT TRUE)::text AS content_or_path_mismatch,
+      count(*) FILTER (WHERE (e.input_sha256 ~ '^[a-f0-9]{64}$' OR e.input_sha256 ~ '^sha256:[a-f0-9]{64}$') IS NOT TRUE)::text AS invalid_digest,
+      count(*) FILTER (WHERE e.model_revision IS NULL OR e.model_revision='')::text AS missing_model_revision
+    FROM public.codebase_chunk_eg2_embeddings e LEFT JOIN public.codebase_chunk_index c ON c.id=e.source_id
+    WHERE e.representation_id='semantic_768_eg2_trt_rtx_v1'
+  `)).rows[0] : null;
+  if (representationIntegrity && Number(representationIntegrity.rows) !== populationCount) {
+    throw new Error('AUDIT_INTEGRITY_COUNT_MISMATCH');
+  }
   await db.query('ROLLBACK');
   const report = { schema: 'atlas.eg2-workspace-coverage.v1', workspaceRevision: workspace, identity, rows,
     scope: limit === null ? 'FULL_POPULATION' : 'ORDERED_PREFIX_DIAGNOSTIC', limit, examined, populationCount,
-    canonicalPopulation,
+    canonicalPopulation, representationIntegrity,
     writesPerformed: false, admissionQualified: false };
   const json = JSON.stringify(report, null, 2);
   if (output) writeFileSync(output, json, { flag: 'wx' });
