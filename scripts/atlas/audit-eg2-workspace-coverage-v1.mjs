@@ -73,9 +73,22 @@ try {
   const populationCount = limit === null ? Number((await db.query(`SELECT count(*) AS n FROM public.codebase_chunk_eg2_embeddings
     WHERE representation_id='semantic_768_eg2_trt_rtx_v1'`)).rows[0].n) : null;
   if (populationCount !== null && populationCount !== examined) throw new Error('AUDIT_CURSOR_COVERAGE_MISMATCH');
+  const canonicalPopulation = limit === null ? (await db.query(`
+    SELECT count(*)::text AS total,
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM public.codebase_chunk_eg2_embeddings e
+        WHERE e.source_id=c.id AND e.representation_id='semantic_768_eg2_trt_rtx_v1'))::text AS with_representation,
+      count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM public.codebase_chunk_eg2_embeddings e
+        WHERE e.source_id=c.id AND e.representation_id='semantic_768_eg2_trt_rtx_v1'))::text AS without_representation
+    FROM public.codebase_chunk_index c
+  `)).rows[0] : null;
+  if (canonicalPopulation && Number(canonicalPopulation.total) !==
+      Number(canonicalPopulation.with_representation) + Number(canonicalPopulation.without_representation)) {
+    throw new Error('AUDIT_CANONICAL_COUNT_MISMATCH');
+  }
   await db.query('ROLLBACK');
   const report = { schema: 'atlas.eg2-workspace-coverage.v1', workspaceRevision: workspace, identity, rows,
     scope: limit === null ? 'FULL_POPULATION' : 'ORDERED_PREFIX_DIAGNOSTIC', limit, examined, populationCount,
+    canonicalPopulation,
     writesPerformed: false, admissionQualified: false };
   const json = JSON.stringify(report, null, 2);
   if (output) writeFileSync(output, json, { flag: 'wx' });
