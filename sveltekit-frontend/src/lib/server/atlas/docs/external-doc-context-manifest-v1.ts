@@ -165,6 +165,7 @@ export function buildExternalDocContextManifestV1(input: {
       snapshotId, ordinalMapChecksum, selectedOrdinals: ordinals,
     }),
     orderedSelectionChecksum: computeOrderedSelectionChecksumV1({ ordinals, selectedNodeKeys, evidenceRefs }),
+    queryChecksum: canonicalSha256V1({ schema: 'atlas.context-manifest-query.v1', query: input.query }),
     evidenceRevisions: {
       sourceRevision: canonicalSha256V1({
         schema: 'atlas.ace-context-source-revision-set.v1',

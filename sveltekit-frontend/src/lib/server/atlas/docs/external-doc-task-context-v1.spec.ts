@@ -207,6 +207,7 @@ describe('buildExternalDocTaskContextV1', () => {
 				evidenceRevisions: { featureRevision: 'external-doc-fts-rank-only-v1' },
 			},
 		});
+		expect(manifest?.identityInput.queryChecksum).toMatch(/^[a-f0-9]{64}$/);
 
 		const tampered = structuredClone(featureSnapshot);
 		if (tampered.universeKind !== 'EXTERNAL_DOC_CHUNK') throw new Error('expected external-doc snapshot');

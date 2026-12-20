@@ -51,8 +51,9 @@ try {
   const env = loadRepoEnv(process.env);
   const tokenizerEndpoint = env.LLAMA_SERVER_URL;
   const modelId = env.LLAMA_SERVER_MODEL;
-  let tokenReadback: { status: string; tokens: number | null; sha256: string | null } = {
-    status: 'UNAVAILABLE', tokens: null, sha256: null,
+  let tokenReadback: { status: string; tokens: number | null; sha256: string | null; tokenSha256: string | null; reason: string | null } = {
+    status: 'UNAVAILABLE', tokens: null, sha256: null, tokenSha256: null,
+    reason: !manifest ? 'DOCUMENT_MANIFEST_UNAVAILABLE' : 'TOKENIZER_CONFIGURATION_UNAVAILABLE',
   };
   if (manifest && tokenizerEndpoint && modelId) {
     try {
@@ -63,8 +64,12 @@ try {
       ];
       const result = await readSerializedChatTokensV1({ endpoint: tokenizerEndpoint, modelId, messages, timeoutMs: 5000 });
       tokenReadback = { status: result.tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET', tokens: result.tokens,
-        sha256: result.promptSha256 };
-    } catch { /* An unavailable tokenizer leaves the budget unverified. */ }
+        sha256: result.promptSha256, tokenSha256: result.tokenSha256, reason: null };
+    } catch (error) {
+      // Record contract failures without leaking endpoint configuration or response bodies.
+      const code = error instanceof Error && /^CHAT_[A-Z_]+$/.test(error.message) ? error.message : 'CHAT_TOKEN_READBACK_UNAVAILABLE';
+      tokenReadback.reason = code;
+    }
   }
   const report = {
     schema: 'atlas.external-doc-lexical-ace-readonly-replay.v1', identity,
@@ -76,6 +81,7 @@ try {
     featureSnapshotChecksum: snapshot?.snapshot.snapshotChecksum ?? null,
     manifestChecksum: manifest?.identityChecksum ?? null,
     wholePromptTokenReadback: tokenReadback,
+    wholePromptBudgetVerified: tokenReadback.status === 'WITHIN_BUDGET',
     wholePromptBudgetScope: 'DIAGNOSTIC_CHAT_TEMPLATE_NO_INFERENCE',
     frozenCorpusChecksum: frozenChecksum, frozenOrdinalMapSha256: frozen.ordinalMapSha256,
     frozenParity, frozenBindings,
