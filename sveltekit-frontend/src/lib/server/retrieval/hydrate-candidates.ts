@@ -525,27 +525,10 @@ export async function hydrateCandidatesWithProof(
             status: 'AMBIGUOUS_SOURCE_REF',
             reason: 'SOURCE_REF_MATCHES_MULTIPLE_ROWS',
           });
-          console.warn('[hydrate:ambiguous_source_ref]', {
-            sourceRef: candidate.sourceRef,
-            packetKey: candidate.packetKey,
-            scoreSource: candidate.scoreSource,
-          });
           continue;
         }
         proof.canonicalJoinMissingCount += 1;
         bumpReason('canonical_join_missing');
-        // DIAGNOSTIC (session 188D): record exactly which candidate/predicate failed
-        console.warn('[hydrate:canonical_join_missing]', {
-          sourceRef: candidate.sourceRef,
-          packetKey: candidate.packetKey,
-          symbolVersionId: candidate.symbolVersionId,
-          candidateKey: identityKeys[0] ?? candidate.packetKey,
-          scoreSource: candidate.scoreSource,
-          rowsByUniqueSourceHasSourceRef: rowsByUniqueSource.has(candidate.sourceRef),
-          rowsByIdentityHasCandidateIdentity: identityKeys.some((key) => rowsByIdentity.has(key)),
-          rowsByIdentityHasPacketKey: rowsByIdentity.has(candidate.packetKey),
-          totalRowsFetched: rows.length,
-        });
         proof.candidateResolutions.push({
           packetKey: candidate.packetKey,
           symbolVersionId: candidate.symbolVersionId ?? null,

@@ -315,6 +315,7 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
   });
 
   it('prefers exact identity and rejects another candidate through an ambiguous source path', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockExecute.mockResolvedValueOnce({ rows: [mockRow({
       id: 'row-exact',
       source_ref: 'src/shared.ts',
@@ -348,6 +349,8 @@ describe('hydrateCandidatesWithProof — BM25/lexical signal wiring', () => {
         reason: 'SOURCE_REF_MATCHES_MULTIPLE_ROWS',
       }),
     ]);
+    expect(warning).not.toHaveBeenCalled();
+    warning.mockRestore();
   });
 
   it('populates envelope.lexical from a postgres_trigram (real ts_rank BM25) candidate', async () => {
