@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { buildAgentActionEvent, temporalActionChecksum } from '../../packages/parent-atlas/src/core/temporal-action-ledger.js';
-import { compileTemporalPredictionPrefixV1, proposeTemporalPolicyEpisodeV1 } from '../../packages/parent-atlas/src/core/temporal-event-feature-compiler-v1.js';
+import { compileTemporalPredictionPrefixV1, proposeTemporalPolicyEpisodeV1, exportTemporalPolicyProposalsV1 } from '../../packages/parent-atlas/src/core/temporal-event-feature-compiler-v1.js';
 
 const at = '2026-12-17T12:00:00.000Z';
 const common = { workflow_action: { workflow_id: 'fixture:wf', workflow_revision: 1, action_id: 'fixture:a', sequence: 1 },
@@ -55,4 +56,51 @@ test('episode rejects mismatched execution, missing evidence and conflicting out
   assert.throws(() => proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
     outcomeReceipt: receipt, recommendation: { ...recommendation, recommendation_id: 'other' },
     sourceFamilyId: 'fixture:family' }), /OUTCOME_BINDING_INVALID/);
+});
+test('proposal export preserves null features and rejects tampering and duplicate executions', () => {
+  const proposal = proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
+    outcomeReceipt: receipt, recommendation, sourceFamilyId: 'fixture:family' });
+  const out = exportTemporalPolicyProposalsV1([proposal]);
+  assert.equal(out.rows[0].observations[0].outcome_success_exact, null);
+  assert.equal(out.rows[0].success_label, 1);
+  assert.equal(out.trainingEligible, false);
+  assert.deepEqual(out, exportTemporalPolicyProposalsV1([proposal]));
+  assert.throws(() => exportTemporalPolicyProposalsV1([proposal, proposal]), /PROPOSAL_INVALID/);
+  assert.throws(() => exportTemporalPolicyProposalsV1([{ ...proposal, downstreamSuccess: false }]), /PROPOSAL_INVALID/);
+});
+test('outcome receipts cannot predate terminal events or recommendations follow prediction', () => {
+  assert.throws(() => proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
+    outcomeReceipt: { ...receipt, observed_at: '2026-12-16T12:00:00.000Z' }, recommendation,
+    sourceFamilyId: 'fixture:family' }), /OUTCOME_BINDING_INVALID/);
+  assert.throws(() => proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
+    outcomeReceipt: receipt, recommendation: { ...recommendation, created_at: '2026-12-18T12:00:00.000Z' },
+    sourceFamilyId: 'fixture:family' }), /OUTCOME_BINDING_INVALID/);
+});
+
+test('offline GRU reader consumes proposal rows with isolated families', () => {
+  const proposals = Array.from({ length: 40 }, (_, i) => {
+    const descriptor = { ...common.descriptor, input_hash: temporalActionChecksum(`fixture:${i}`) };
+    const start = buildAgentActionEvent({ ...common, descriptor, event_id: `start:${i}`, ledger_sequence: 1, state: 'STARTED' });
+    const outcome = i % 2 ? 'SUCCESS_EXACT' : 'TOOL_ERROR';
+    const end = buildAgentActionEvent({ ...common, descriptor, event_id: `end:${i}`, ledger_sequence: 2,
+      state: 'FINALIZED', outcome, result_ref: i % 2 ? 'fixture:r' : null });
+    return proposeTemporalPolicyEpisodeV1({ events: [start, end], predictionCutoffSequence: 1,
+      recommendation: { ...recommendation, candidates: [{ ...recommendation.candidates[0], execution_key: start.execution_key }] },
+      outcomeReceipt: { ...receipt, resulting_execution_key: start.execution_key, outcome, downstream_success: Boolean(i % 2) },
+      sourceFamilyId: `fixture:family:${i}` });
+  });
+  const exported = exportTemporalPolicyProposalsV1(proposals);
+  const raw = exported.rows.map(row => JSON.stringify(row)).join('\n');
+  const python = process.env.ATLAS_TEST_PYTHON ?? '.venv/Scripts/python.exe';
+  const result = spawnSync(python, ['-c', `import sys,json
+sys.path.insert(0,'scripts/atlas')
+from atlas_task_policy_gru_v1 import parse_episodes
+p=json.load(sys.stdin)
+s=parse_episodes(p['raw'].encode(),tuple(p['names']),8)
+print(json.dumps({k:len(v) for k,v in s.items()}))`],
+  { input: JSON.stringify({ raw, names: exported.featureNames }), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || String(result.error));
+  const counts = JSON.parse(result.stdout);
+  assert.equal(counts.TRAIN + counts.HELD_OUT, 40);
+  assert.ok(counts.TRAIN > 0 && counts.HELD_OUT > 0);
 });
