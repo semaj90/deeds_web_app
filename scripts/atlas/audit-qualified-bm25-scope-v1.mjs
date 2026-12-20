@@ -12,8 +12,12 @@ if (receipt.schema !== 'atlas.eg2-source-byte-qualification.v1' || receipt.write
     !/^sha256:[a-f0-9]{64}$/.test(receipt.workspaceRevision ?? '')) throw Error('SOURCE_RECEIPT_INVALID');
 const bytes = readFileSync(receipt.evidencePath);
 if (sha(bytes) !== receipt.evidenceSha256) throw Error('SOURCE_EVIDENCE_CHECKSUM_MISMATCH');
-const samples = bytes.toString('utf8').split(/\r?\n/).filter(Boolean).map(JSON.parse).filter(r => r.verified === true);
-if (!samples.length || samples.length > 100 || samples.some(r => r.workspaceRevision !== receipt.workspaceRevision || !r.chunkRowId))
+const eligible = bytes.toString('utf8').split(/\r?\n/).filter(Boolean).map(JSON.parse).filter(r => r.verified === true);
+// The receipt may describe the full corpus. Bound the database audit to its first
+// 100 verified rows in receipt order and report the sampling scope explicitly.
+const samples = eligible.slice(0, 100);
+if (!samples.length || samples.some(r => r.workspaceRevision !== receipt.workspaceRevision || !r.chunkRowId) ||
+    new Set(samples.map(r => r.chunkRowId)).size !== samples.length)
   throw Error('SOURCE_SAMPLE_INVALID');
 const { Client } = createRequire(path.join(REPO_ROOT, 'sveltekit-frontend/package.json'))('pg');
 const db = new Client({ connectionString: resolveDatabaseUrl(loadRepoEnv()),
@@ -39,7 +43,8 @@ try {
   const observations = rows.map(r => ({ ...r, sourceMatches: r.source_ref === byId.get(r.id)?.sourceRef &&
     r.source_revision === byId.get(r.id)?.sourceRevision, storedWorkspaceMatches: r.stored_workspace === receipt.workspaceRevision }));
   const report = { schema: 'atlas.qualified-bm25-scope-audit.v1', requestedWorkspace: receipt.workspaceRevision,
-    evidenceSha256: receipt.evidenceSha256, sampleCount: samples.length, rowCount: rows.length,
+    evidenceSha256: receipt.evidenceSha256, eligibleCount: eligible.length, samplePolicy: 'FIRST_100_VERIFIED_IN_RECEIPT_ORDER',
+    sampleCount: samples.length, rowCount: rows.length,
     storedWorkspaceMatches: observations.filter(r => r.storedWorkspaceMatches).length,
     requestedBindingMatches: observations.filter(r => r.requested_bindings === 1).length,
     exactMembershipMatches: observations.filter(r => r.exact_memberships === 1).length,
