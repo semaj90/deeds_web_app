@@ -77,6 +77,8 @@ try {
     canonicalRowsWithoutPoint: rows.filter(row => !seenChunks.has(row.chunk_id)).length,
     embeddedWithoutPoint,
     storedPointIds: rows.filter(row => row.qdrant_point_id).length,
+    pointIdentityScheme: 'legacy-md5-first-u32be-mod-2^31-v1',
+    derivedPointIdsVerified: count - (counts.DERIVED_POINT_ID_MISMATCH ?? 0) - (counts.CHUNK_NOT_FOUND ?? 0),
     issueCounts: counts, payloadRepresentationCounts: representations,
     cosine: { count: cosineCount, min: cosineCount ? cosineMin : null, mean: cosineCount ? cosineSum / cosineCount : null },
     readbackSha256: checksum.digest('hex'), writesPerformed: false,
