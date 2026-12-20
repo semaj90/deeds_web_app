@@ -15,6 +15,15 @@ SPEC.loader.exec_module(MOD)
 
 
 class Route05MlpVsXgboostTests(unittest.TestCase):
+    def test_grouped_ndcg_matches_canonical_gain_and_tie_policy(self) -> None:
+        from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import evaluate_grouped_ranking_metrics_v1
+
+        truth = np.array([3, 1, 0, 2], dtype=np.float32)
+        scores = np.array([1, 1, 0, 1], dtype=np.float32)
+        groups = ["a", "a", "a", "b"]
+        expected = evaluate_grouped_ranking_metrics_v1(groups, truth, scores, k=3)
+        self.assertAlmostEqual(MOD.grouped_ndcg_at_k_v1(truth, scores, groups, k=3), expected["ndcgAtK"], places=6)
+
     def test_grouped_ndcg_is_invariant_to_query_score_offsets(self) -> None:
         truth = np.array([2, 0, 1, 0], dtype=np.float32)
         scores = np.array([2, 0, 1, 0], dtype=np.float32)

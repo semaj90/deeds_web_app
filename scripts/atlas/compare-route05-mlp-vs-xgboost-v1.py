@@ -59,10 +59,11 @@ def _dcg_at_k(relevances: np.ndarray, k: int) -> float:
     if rel.size == 0:
         return 0.0
     discounts = np.log2(np.arange(2, rel.size + 2))
-    return float(np.sum(rel / discounts))
+    return float(np.sum(np.expm1(np.log(2.0) * rel) / discounts))
 
 
 def _ndcg_at_k(y_true: np.ndarray, y_pred: np.ndarray, k: int = 5) -> float:
+    # Match the existing 13D v1 evaluator's stable input-order tie handling.
     order_pred = np.argsort(-y_pred, kind="stable")
     order_ideal = np.argsort(-y_true, kind="stable")
     ideal = _dcg_at_k(y_true[order_ideal], k)
@@ -77,7 +78,7 @@ def grouped_ndcg_at_k_v1(
     """Macro-average query NDCG. Zero-gain queries contribute zero."""
     truth = np.asarray(y_true, dtype=np.float64).reshape(-1)
     scores = np.asarray(y_pred, dtype=np.float64).reshape(-1)
-    if k < 1 or not len(truth) or truth.shape != scores.shape or not np.all(np.isfinite(truth)) or not np.all(np.isfinite(scores)) or np.any(truth < 0):
+    if k < 1 or not len(truth) or truth.shape != scores.shape or not np.all(np.isfinite(truth)) or not np.all(np.isfinite(scores)) or np.any(truth < 0) or np.any(truth > 4):
         raise ValueError("NDCG_INPUT_INVALID")
     if groups is None:
         return _ndcg_at_k(truth, scores, k)
