@@ -1,6 +1,6 @@
 import {
   ACTION_LEDGER_STATES, ACTION_OUTCOMES, temporalActionChecksum,
-  verifyActionEventSequenceV1,
+  verifyActionEventSequenceV1, recommendationOutcomeReceiptSchema, nextActionRecommendationSchema,
 } from './temporal-action-ledger.js';
 
 // Ordered observation schema for the existing offline policy challenger.
@@ -60,4 +60,36 @@ export function compileTemporalPredictionPrefixV1(input: readonly unknown[], pre
   if (!prefix.length || prefix.some(e => !['SCHEDULED', 'STARTED', 'PROGRESS'].includes(e.state) || e.outcome !== null))
     throw new Error('TEMPORAL_PREDICTION_PREFIX_CONTAINS_OUTCOME_OR_INVALID_STATE');
   return compileTemporalEventFeaturesV1(prefix, predictionCutoffSequence);
+}
+
+/** Assemble an offline proposal using an explicitly supplied downstream receipt.
+ * Receipt structure and execution binding are checked here. Independent evidence
+ * verification and permission to train remain the host admission owner's work.
+ */
+export function proposeTemporalPolicyEpisodeV1(input: {
+  events: readonly unknown[]; predictionCutoffSequence: number; outcomeReceipt: unknown; recommendation: unknown;
+  sourceFamilyId: string;
+}) {
+  const events = verifyActionEventSequenceV1(input.events);
+  const receipt = recommendationOutcomeReceiptSchema.parse(input.outcomeReceipt);
+  const recommendation = nextActionRecommendationSchema.parse(input.recommendation);
+  const selected = recommendation.candidates.find(c => c.candidate_action_id === receipt.selected_action_id);
+  const terminal = events.filter(e => e.ledger_sequence > input.predictionCutoffSequence && e.state === 'FINALIZED');
+  if (!input.sourceFamilyId?.trim() || terminal.length !== 1 || recommendation.recommendation_id !== receipt.recommendation_id ||
+      recommendation.workflow_id !== events[0].workflow_action.workflow_id ||
+      recommendation.workflow_revision !== events[0].workflow_action.workflow_revision ||
+      !selected || selected.execution_key !== receipt.resulting_execution_key ||
+      receipt.followed_recommendation !== (recommendation.candidates[0]?.candidate_action_id === receipt.selected_action_id) || !receipt.resulting_execution_key ||
+      receipt.resulting_execution_key !== events[0].execution_key || !receipt.selected_action_id ||
+      !receipt.evidence_refs.length || receipt.downstream_success === null || receipt.outcome === null ||
+      terminal[0].outcome !== receipt.outcome)
+    throw new Error('TEMPORAL_EPISODE_OUTCOME_BINDING_INVALID');
+  const features = compileTemporalPredictionPrefixV1(events, input.predictionCutoffSequence);
+  const body = { schema: 'atlas.temporal-policy-episode-proposal.v1' as const,
+    sourceFamilyId: input.sourceFamilyId, executionKey: events[0].execution_key,
+    featureSnapshot: features, outcomeReceiptChecksum: temporalActionChecksum(receipt),
+    terminalEventChecksum: terminal[0].event_checksum, recommendationChecksum: temporalActionChecksum(recommendation),
+    downstreamSuccess: receipt.downstream_success, trainingEligible: false as const,
+    canonicalAuthority: false as const };
+  return { ...body, checksum: temporalActionChecksum(body) };
 }

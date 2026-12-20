@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAgentActionEvent, temporalActionChecksum } from '../../packages/parent-atlas/src/core/temporal-action-ledger.js';
-import { compileTemporalPredictionPrefixV1 } from '../../packages/parent-atlas/src/core/temporal-event-feature-compiler-v1.js';
+import { compileTemporalPredictionPrefixV1, proposeTemporalPolicyEpisodeV1 } from '../../packages/parent-atlas/src/core/temporal-event-feature-compiler-v1.js';
 
 const at = '2026-12-17T12:00:00.000Z';
 const common = { workflow_action: { workflow_id: 'fixture:wf', workflow_revision: 1, action_id: 'fixture:a', sequence: 1 },
@@ -28,4 +28,31 @@ test('rejects terminal, invalidated, empty and invalid cutoff prefixes', () => {
   assert.throws(() => compileTemporalPredictionPrefixV1([started, success], 3), /PREFIX_CONTAINS/);
   assert.throws(() => compileTemporalPredictionPrefixV1([success], 1), /PREFIX_CONTAINS/);
   assert.throws(() => compileTemporalPredictionPrefixV1([started], 0), /CUTOFF_INVALID/);
+});
+
+const receipt = { schema: 'atlas.recommendation-outcome-receipt.v1', recommendation_id: 'fixture:rec',
+  selected_action_id: 'fixture:a', followed_recommendation: true, resulting_execution_key: started.execution_key,
+  outcome: 'SUCCESS_EXACT', downstream_success: true, evidence_refs: ['fixture:verified-result'],
+  observed_at: at, producer_revision: 'fixture:v1' };
+const recommendation = { schema: 'atlas.next-action-recommendation.v1', recommendation_id: 'fixture:rec',
+  workflow_id: common.workflow_action.workflow_id, workflow_revision: 1, policy_family: 'DETERMINISTIC_FULL_SCAN',
+  feature_revision: 'fixture:v1', candidates: [{ candidate_action_id: 'fixture:a', rank: 1, score: 1,
+    execution_key: started.execution_key, evidence_refs: ['fixture:e'] }], created_at: at, producer_revision: 'fixture:v1' };
+test('episode proposal binds the terminal receipt while retaining only prefix features', () => {
+  const episode = proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
+    outcomeReceipt: receipt, recommendation, sourceFamilyId: 'fixture:family' });
+  assert.equal(episode.featureSnapshot.observations.length, 1);
+  assert.equal(episode.outcomeReceiptChecksum, temporalActionChecksum(receipt));
+  assert.equal(episode.downstreamSuccess, true);
+  assert.equal(episode.trainingEligible, false);
+});
+test('episode rejects mismatched execution, missing evidence and conflicting outcome', () => {
+  for (const patch of [{ resulting_execution_key: 'a'.repeat(64) }, { evidence_refs: [] },
+    { outcome: 'TOOL_ERROR' }, { downstream_success: null }]) {
+    assert.throws(() => proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
+      outcomeReceipt: { ...receipt, ...patch }, recommendation, sourceFamilyId: 'fixture:family' }), /OUTCOME_BINDING_INVALID/);
+  }
+  assert.throws(() => proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
+    outcomeReceipt: receipt, recommendation: { ...recommendation, recommendation_id: 'other' },
+    sourceFamilyId: 'fixture:family' }), /OUTCOME_BINDING_INVALID/);
 });
