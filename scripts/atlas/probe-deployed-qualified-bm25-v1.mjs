@@ -48,7 +48,8 @@ const response = await fetch(`${url}/search/bm25`, { method: 'POST', headers: {
 let data = null;
 try { data = await response.json(); } catch {}
 const rows = Array.isArray(data?.results) ? data.results : [];
-const assessment = assessQualifiedBm25ResponseV1({ httpStatus: response.status, data, scope: seed });
+const assessment = assessQualifiedBm25ResponseV1({ httpStatus: response.status, data, scope: seed,
+  queryChecksum: `sha256:${hash(query.trim())}` });
 const report = { schema: 'atlas.deployed-qualified-bm25-probe.v1', httpStatus: response.status,
   querySha256: hash(query),
   scopeKind: historicalAudit ? 'HISTORICAL_DIAGNOSTIC_ONLY' : 'RECEIPT_WORKSPACE', historicalAuditSha256,
