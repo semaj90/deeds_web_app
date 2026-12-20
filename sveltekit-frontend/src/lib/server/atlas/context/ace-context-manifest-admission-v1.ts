@@ -20,6 +20,8 @@ export interface AceContextManifestAdmissionInputV1 {
     modelRevision: string;
     promptTemplateRevision: string;
   };
+  /** Request query for non-task search manifests. */
+  query?: string;
   snapshot: CandidateFeatureSnapshotV1;
   requestId: string;
   /** Optional ordinal-bound source identities supplied by the verified ACE V3 bridge. */
@@ -169,6 +171,10 @@ export function buildAceContextManifestAdmissionV1(
   input: AceContextManifestAdmissionInputV1,
 ): AceContextManifestAdmissionV1 {
   const snapshot = candidateFeatureSnapshotV1Schema.parse(input.snapshot);
+  if (input.query !== undefined && (!input.query.trim() ||
+    (input.promptBinding && input.promptBinding.query !== input.query))) {
+    throw new Error('ACE_MANIFEST_QUERY_BINDING_INVALID');
+  }
   if (input.promptBinding?.taskBinding && !/^sha256:[a-f0-9]{64}$/.test(snapshot.workspaceRevision)) {
     throw new Error('ACE_MANIFEST_TASK_WORKSPACE_REVISION_UNQUALIFIED');
   }
@@ -223,7 +229,7 @@ export function buildAceContextManifestAdmissionV1(
     requestId: input.requestId,
     snapshotId: snapshot.candidateSnapshotRevision,
     graphRevision: input.graphRevision,
-    query: input.promptBinding?.query ?? `candidate-snapshot:${snapshot.candidateSnapshotRevision}`,
+    query: input.promptBinding?.query ?? input.query ?? `candidate-snapshot:${snapshot.candidateSnapshotRevision}`,
     candidateBucket: chooseCandidateBucket(rows.length),
     candidateCount: rows.length,
     tokenBudget: input.tokenBudget,
@@ -233,6 +239,9 @@ export function buildAceContextManifestAdmissionV1(
   };
   const manifest = buildContextManifestV2(v1, {
     selectedOrdinalSetChecksum,
+    ...(input.query !== undefined ? {
+      queryChecksum: canonicalSha256V1({ schema: 'atlas.context-manifest-query.v1', query: v1.query }),
+    } : {}),
     ...(input.promptBinding?.taskBinding ? { taskBinding: input.promptBinding.taskBinding } : {}),
     ...(input.promptBinding?.taskBinding ? { workspaceRevision: snapshot.workspaceRevision } : {}),
     evidenceRevisions: {

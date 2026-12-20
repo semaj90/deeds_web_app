@@ -316,6 +316,7 @@ export async function runSemanticSearchWorkflow(
     : null;
 
   const contextManifestShadow = await runSearchRuntimeContextManifestShadowV1({
+    query: searchRequest.query,
     response: {
       packets: adapterResult.packets,
       provenance: adapterResult.provenance,
@@ -326,6 +327,7 @@ export async function runSemanticSearchWorkflow(
     ? await bridgeSemanticSearchAceV1({
         shadow: contextManifestShadow, packets: adapterResult.packets,
         requestId: runtimeOptions.contextManifestShadow?.requestId ?? '',
+        query: searchRequest.query,
         workspaceRevision: scope?.workspaceRevision ?? '',
         binding: runtimeOptions.semanticAceBinding,
       })

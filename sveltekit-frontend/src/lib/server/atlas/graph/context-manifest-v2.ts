@@ -48,6 +48,8 @@ export const ContextManifestV2IdentityInputSchema = z.object({
   acePlaybookRevision: z.string().min(1),
   // Optional so manifests built before ordered-selection binding keep their identity checksum.
   orderedSelectionChecksum: z.string().min(1).optional(),
+  // Optional for historical manifests. New request-bound manifests bind the actual query.
+  queryChecksum: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   // Optional for backward compatibility; task-bound documentation flows include this in identity.
   taskBinding: ContextManifestTaskBindingV1Schema.optional(),
   // Optional for legacy manifests. Task-scoped execution supplies the admitted
@@ -99,6 +101,9 @@ export function buildContextManifestV2(
   identityInput: ContextManifestV2IdentityInput,
 ): ContextManifestV2 {
   const parsedInput = ContextManifestV2IdentityInputSchema.parse(identityInput);
+  if (parsedInput.queryChecksum && parsedInput.queryChecksum !== canonicalSha256V1({
+    schema: 'atlas.context-manifest-query.v1', query: v1.query,
+  })) throw new Error('CONTEXT_MANIFEST_QUERY_CHECKSUM_MISMATCH');
   const identityChecksum = canonicalSha256V1({
     schema: 'atlas.context-manifest-v2-identity.v1',
     v1RequestId: v1.requestId,

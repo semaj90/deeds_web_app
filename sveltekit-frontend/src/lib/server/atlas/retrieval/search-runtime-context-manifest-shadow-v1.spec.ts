@@ -123,8 +123,8 @@ describe('SearchRuntime ContextManifest shadow caller v1', () => {
   it.runIf(process.env.ATLAS_TEST_LIVE_TOKENIZER === '1')('counts the actual serialized manifest with the loaded tokenizer', async () => {
     const result = response();
     result.packets[0].content = 'export function one() {}';
-    const shadow = await runSearchRuntimeContextManifestShadowV1({ response: result, config: { ...config(), tokenBudget: 4096 } });
-    const plan = await bridgeSemanticSearchAceV1({ shadow, packets: result.packets, requestId: 'request:one',
+    const shadow = await runSearchRuntimeContextManifestShadowV1({ query: 'find one', response: result, config: { ...config(), tokenBudget: 4096 } });
+    const plan = await bridgeSemanticSearchAceV1({ shadow, packets: result.packets, requestId: 'request:one', query: 'find one',
       workspaceRevision: WORKSPACE, binding: {
         tokenizerRevision: 'ornith-1.5-9b:live', modelRevision: 'ornith-1.5-9b',
         promptTemplateRevision: 'template:1', instructionRevision: 'instruction:1',
@@ -137,16 +137,27 @@ describe('SearchRuntime ContextManifest shadow caller v1', () => {
   it('binds admitted search evidence to the prompt plan and rejects stale source authority', async () => {
     const result = response();
     result.packets[0].content = 'export function one() {}';
-    const shadow = await runSearchRuntimeContextManifestShadowV1({ response: result, config: config() });
+    const shadow = await runSearchRuntimeContextManifestShadowV1({ query: 'find one', response: result, config: config() });
     const binding = {
       tokenizerRevision: 'fixture-tokenizer', promptTemplateRevision: 'template:1',
       instructionRevision: 'instruction:1', modelRevision: 'model:1', adapterRevision: null,
       toolSchemaRevision: 'tools:1', systemPolicyRevision: 'policy:1', stablePrefix: 'Evidence', sourceFetchPort,
       countTokens: async (s: string) => s.split(/\s+/).length,
     };
-    const input = { shadow, packets: result.packets, requestId: 'request:one', workspaceRevision: WORKSPACE, binding };
+    const input = { shadow, packets: result.packets, requestId: 'request:one', query: 'find one', workspaceRevision: WORKSPACE, binding };
     const plan = await bridgeSemanticSearchAceV1(input);
     expect(plan.promptPlan.contextManifestChecksum).toBe(shadow.manifest?.manifest.identityChecksum);
+    expect(shadow.manifest?.manifest.v1.query).toBe('find one');
+    await expect(bridgeSemanticSearchAceV1({ ...input, query: 'different query' })).rejects.toThrow('QUERY_BINDING_MISMATCH');
+    const other = await runSearchRuntimeContextManifestShadowV1({ query: 'find another', response: result, config: config() });
+    if (shadow.status !== 'ADMITTED' || other.status !== 'ADMITTED') throw new Error('EXPECTED_ADMITTED');
+    expect(other.manifest.manifest.identityChecksum).not.toBe(shadow.manifest.manifest.identityChecksum);
+    await expect(bridgeSemanticSearchAceV1({ ...input, shadow: { ...shadow, manifest: { ...shadow.manifest,
+      manifest: { ...shadow.manifest.manifest, v1: { ...shadow.manifest.manifest.v1, query: 'tampered' } },
+    } } })).rejects.toThrow('QUERY_BINDING_MISMATCH');
+    await expect(bridgeSemanticSearchAceV1({ ...input, shadow: { ...shadow, manifest: { ...shadow.manifest,
+      manifest: { ...shadow.manifest.manifest, v1: { ...shadow.manifest.manifest.v1, query: 'tampered' } },
+    } }, query: 'tampered' })).rejects.toThrow('QUERY_CHECKSUM_MISMATCH');
     expect(plan.sourceBindings[0]?.sourceRevision).toBe(SOURCE);
     expect(plan.sourceBindings[0]).toMatchObject({ domainHint: 'retrieval', domainHintAuthority: false });
     await expect(bridgeSemanticSearchAceV1({ ...input, binding: { ...binding, countTokens: async () => 5000 } })).rejects.toThrow('TOKEN_BUDGET_EXCEEDED');

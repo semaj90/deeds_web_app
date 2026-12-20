@@ -100,6 +100,8 @@ export type SearchRuntimeContextManifestShadowV1 =
     };
 
 export async function runSearchRuntimeContextManifestShadowV1(input: {
+  /** Exact request query, when assembling a request-bound manifest. */
+  query?: string;
   response: {
     packets: SearchResult['packets'];
     provenance: Pick<SearchResult['provenance'], 'readOnly'>;
@@ -275,6 +277,7 @@ export async function runSearchRuntimeContextManifestShadowV1(input: {
     manifest = buildAceContextManifestAdmissionV1({
       snapshot: join.snapshot,
       requestId: config.requestId,
+      query: input.query,
       selectedOrdinals: join.snapshot.rows.map((row) => row.candidateOrdinal),
       tokenBudget: config.tokenBudget,
       retrievalPolicyRevision: config.retrievalPolicyRevision,

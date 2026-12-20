@@ -19,6 +19,7 @@ export async function bridgeSemanticSearchAceV1(input: {
   shadow: SearchRuntimeContextManifestShadowV1;
   packets: SearchResult['packets'];
   requestId: string;
+  query: string;
   workspaceRevision: string;
   binding: SemanticSearchPromptBindingV1;
 }) {
@@ -35,6 +36,8 @@ export async function bridgeSemanticSearchAceV1(input: {
   const snapshotError = candidateFeatureSnapshotIntegrityErrorV1(snapshot);
   if (snapshotError) throw new Error(`SEMANTIC_ACE_SNAPSHOT_INVALID:${snapshotError}`);
   const manifest = shadow.manifest.manifest;
+  if (!manifest.identityInput.queryChecksum || manifest.v1.query !== input.query)
+    throw new Error('SEMANTIC_ACE_QUERY_BINDING_MISMATCH');
   if (buildContextManifestV2(manifest.v1, manifest.identityInput).identityChecksum !== manifest.identityChecksum)
     throw new Error('SEMANTIC_ACE_MANIFEST_CHECKSUM_MISMATCH');
   verifyContextManifestV2Selection(manifest, { snapshotId: snapshot.candidateSnapshotRevision,
