@@ -283,6 +283,10 @@ export const nextActionRecommendationSchema = z.object({
   if (new Set(ranks).size !== ranks.length) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['candidates'], message: 'recommendation candidate ranks must be unique' });
   }
+  const actionIds = value.candidates.map(candidate => candidate.candidate_action_id);
+  if (new Set(actionIds).size !== actionIds.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['candidates'], message: 'recommendation candidate action IDs must be unique' });
+  }
 }).transform((value) => value);
 export type NextActionRecommendationV1 = z.infer<typeof nextActionRecommendationSchema>;
 

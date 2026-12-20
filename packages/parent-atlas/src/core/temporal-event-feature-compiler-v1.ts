@@ -79,8 +79,8 @@ export function proposeTemporalPolicyEpisodeV1(input: {
   if (!input.sourceFamilyId?.trim() || terminal.length !== 1 || recommendation.recommendation_id !== receipt.recommendation_id ||
       recommendation.workflow_id !== events[0].workflow_action.workflow_id ||
       recommendation.workflow_revision !== events[0].workflow_action.workflow_revision ||
-      !selected || selected.execution_key !== receipt.resulting_execution_key ||
-      receipt.followed_recommendation !== (recommendation.candidates[0]?.candidate_action_id === receipt.selected_action_id) || !receipt.resulting_execution_key ||
+      !selected || !recommendation.candidates.some(c => c.rank === 1) || selected.execution_key !== receipt.resulting_execution_key ||
+      receipt.followed_recommendation !== (recommendation.candidates.find(c => c.rank === 1)?.candidate_action_id === receipt.selected_action_id) || !receipt.resulting_execution_key ||
       receipt.resulting_execution_key !== events[0].execution_key || !receipt.selected_action_id ||
       !receipt.evidence_refs.length || receipt.downstream_success === null || receipt.outcome === null ||
       terminal[0].outcome !== receipt.outcome || Date.parse(receipt.observed_at) < Date.parse(terminal[0].observed_at) ||

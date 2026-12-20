@@ -57,6 +57,18 @@ test('episode rejects mismatched execution, missing evidence and conflicting out
     outcomeReceipt: receipt, recommendation: { ...recommendation, recommendation_id: 'other' },
     sourceFamilyId: 'fixture:family' }), /OUTCOME_BINDING_INVALID/);
 });
+
+test('uses explicit rank one regardless of candidate array order and rejects duplicate action IDs', () => {
+  const first = recommendation.candidates[0];
+  const second = { ...first, candidate_action_id: 'fixture:b', rank: 2 };
+  const make = (candidates: typeof recommendation.candidates) => proposeTemporalPolicyEpisodeV1({
+    events: [started, success], predictionCutoffSequence: 1, outcomeReceipt: receipt,
+    recommendation: { ...recommendation, candidates }, sourceFamilyId: 'fixture:family',
+  });
+  assert.equal(make([second, first]).downstreamSuccess, true);
+  assert.throws(() => make([{ ...first, rank: 2 }, first]));
+  assert.throws(() => make([{ ...first, rank: 3 }, second]), /OUTCOME_BINDING_INVALID/);
+});
 test('proposal export preserves null features and rejects tampering and duplicate executions', () => {
   const proposal = proposeTemporalPolicyEpisodeV1({ events: [started, success], predictionCutoffSequence: 1,
     outcomeReceipt: receipt, recommendation, sourceFamilyId: 'fixture:family' });
