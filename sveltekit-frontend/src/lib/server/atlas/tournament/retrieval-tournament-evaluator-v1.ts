@@ -425,6 +425,8 @@ export function comparePairedTournamentRunsV1(input: {
   iterations?: number;
   seed?: number;
   k?: number;
+  /** Immutable source-family identity for each query, when cluster resampling is required. */
+  sourceGroupByQuery?: Readonly<Record<string, string>>;
 }) {
   const iterations = input.iterations ?? 2000;
   const k = input.k ?? 10;
@@ -433,16 +435,24 @@ export function comparePairedTournamentRunsV1(input: {
     throw new Error('TOURNAMENT_BOOTSTRAP_ITERATIONS_INVALID');
   const ids = new Set(input.queries.map((q) => q.queryId));
   if (!ids.size || ids.size !== input.queries.length) throw new Error('TOURNAMENT_BOOTSTRAP_QUERIES_INVALID');
+  if (input.sourceGroupByQuery && (Object.keys(input.sourceGroupByQuery).length !== ids.size ||
+      [...ids].some(id => !Object.hasOwn(input.sourceGroupByQuery!, id) || !input.sourceGroupByQuery![id]?.trim())))
+    throw new Error('TOURNAMENT_BOOTSTRAP_SOURCE_GROUP_INVALID');
   const index = (results: readonly CompetitorQueryResult[]) => {
     const map = new Map(results.map((r) => [r.queryId, r]));
     if (map.size !== results.length || map.size !== ids.size || [...map.keys()].some((id) => !ids.has(id)))
       throw new Error('TOURNAMENT_BOOTSTRAP_COHORT_MISMATCH');
-    for (const r of results) if (new Set(r.retrievedCandidateIds).size !== r.retrievedCandidateIds.length)
-      throw new Error('TOURNAMENT_BOOTSTRAP_DUPLICATE_CANDIDATE');
+    for (const r of results) {
+      if (new Set(r.retrievedCandidateIds).size !== r.retrievedCandidateIds.length)
+        throw new Error('TOURNAMENT_BOOTSTRAP_DUPLICATE_CANDIDATE');
+      if (r.scores.length !== r.retrievedCandidateIds.length || r.scores.some(s => !Number.isFinite(s)) ||
+          r.retrievedCandidateIds.some(id => !id.trim())) throw new Error('TOURNAMENT_BOOTSTRAP_RESULT_INVALID');
+    }
     return map;
   };
   const baseline = index(input.baseline), challenger = index(input.challenger);
   const groups = new Map<string, number[]>();
+  const sourceGroups = new Map<string, Map<string, number[]>>();
   let abstentionQueryCount = 0;
   for (const q of input.queries) {
     if (!RetrievalBenchmarkQuerySchema.safeParse(q).success ||
@@ -460,6 +470,14 @@ export function comparePairedTournamentRunsV1(input: {
     const group = groups.get(q.domain) ?? [];
     group.push(delta);
     groups.set(q.domain, group);
+    if (input.sourceGroupByQuery) {
+      const domainSources = sourceGroups.get(q.domain) ?? new Map<string, number[]>();
+      const source = input.sourceGroupByQuery[q.queryId];
+      const values = domainSources.get(source) ?? [];
+      values.push(delta);
+      domainSources.set(source, values);
+      sourceGroups.set(q.domain, domainSources);
+    }
   }
   if (!groups.size) throw new Error('TOURNAMENT_BOOTSTRAP_NO_ANSWERABLE_QUERIES');
   let state = (input.seed ?? 42) >>> 0;
@@ -474,6 +492,33 @@ export function comparePairedTournamentRunsV1(input: {
     return { queryCount: values.length, meanDelta: values.reduce((a, b) => a + b, 0) / values.length,
       confidence95: [calculatePercentile(samples, 2.5), calculatePercentile(samples, 97.5)] };
   };
+  // Resample whole source families. A source spanning domains is sampled once
+  // for the aggregate, preserving its cross-domain correlation.
+  if (input.sourceGroupByQuery) {
+    const summarizeSources = (sources: number[][]) => {
+      const samples: number[] = [];
+      const count = sources.reduce((n, s) => n + s.length, 0);
+      const sum = sources.reduce((n, s) => n + s.reduce((a, b) => a + b, 0), 0);
+      for (let i = 0; i < iterations; i++) {
+        let total = 0, size = 0;
+        for (let j = 0; j < sources.length; j++) {
+          const selected = sources[Math.floor(random() * sources.length)];
+          total += selected.reduce((a, b) => a + b, 0); size += selected.length;
+        }
+        samples.push(total / size);
+      }
+      return { queryCount: count, sourceGroupCount: sources.length, meanDelta: sum / count,
+        confidence95: [calculatePercentile(samples, 2.5), calculatePercentile(samples, 97.5)] };
+    };
+    const allSources = new Map<string, number[]>();
+    for (const domain of sourceGroups.values()) for (const [source, values] of domain)
+      allSources.set(source, [...(allSources.get(source) ?? []), ...values]);
+    const aggregate = summarizeSources([...allSources.values()]);
+    const byDomain = Object.fromEntries([...sourceGroups].map(([domain, sources]) => [domain, summarizeSources([...sources.values()])]));
+    return { metric: `ndcg@${k}`, resamplingUnit: 'SOURCE_GROUP' as const, abstentionQueryCount, iterations,
+      seed: (input.seed ?? 42) >>> 0, aggregate, byDomain,
+      worstDomain: Object.entries(byDomain).sort((a, b) => a[1].meanDelta - b[1].meanDelta || a[0].localeCompare(b[0]))[0][0] };
+  }
   // Resample within each domain for the aggregate interval.
   const all = [...groups.values()].flat();
   const samples: number[] = [];

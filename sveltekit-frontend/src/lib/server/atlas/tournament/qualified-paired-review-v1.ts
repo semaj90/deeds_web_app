@@ -87,6 +87,7 @@ export async function evaluateQualifiedPairedReviewV1(input: {
       groundTruthCandidateIds: relevant, relevanceGrades: grades });
   }
   return { comparison: comparePairedTournamentRunsV1({ queries, baseline: input.baseline,
-    challenger: input.challenger, iterations: input.iterations, seed: input.seed, k: input.k }),
+    challenger: input.challenger, iterations: input.iterations, seed: input.seed, k: input.k,
+    sourceGroupByQuery: Object.fromEntries(input.queries.map(q => [q.queryId, q.querySourceRevision])) }),
     reviewReceiptChecksums: [...new Set(receipts)].sort(), promotionEligible: false as const };
 }

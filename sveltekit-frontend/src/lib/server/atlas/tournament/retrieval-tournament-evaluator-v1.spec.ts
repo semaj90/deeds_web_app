@@ -213,6 +213,20 @@ describe('retrieval-tournament-evaluator-v1', () => {
       expect(() => comparePairedTournamentRunsV1({ ...input, challenger: challenger.slice(1) })).toThrow('COHORT_MISMATCH');
     });
 
+    it('resamples whole source groups across domains and rejects incomplete bindings', () => {
+      const baseline = generateMockResults(0.7, 10);
+      const challenger = generateMockResults(0.9, 10);
+      const input = { queries, baseline, challenger, iterations: 100, seed: 7,
+        sourceGroupByQuery: Object.fromEntries(queries.map(q => [q.queryId, 'same-source'])) };
+      const result = comparePairedTournamentRunsV1(input);
+      expect(result).toMatchObject({ resamplingUnit: 'SOURCE_GROUP', aggregate: { sourceGroupCount: 1, queryCount: 2 } });
+      expect(result.aggregate.confidence95[0]).toBeCloseTo(result.aggregate.meanDelta);
+      expect(result.aggregate.confidence95[1]).toBeCloseTo(result.aggregate.meanDelta);
+      expect(() => comparePairedTournamentRunsV1({ ...input, sourceGroupByQuery: {} })).toThrow('SOURCE_GROUP_INVALID');
+      expect(() => comparePairedTournamentRunsV1({ ...input, challenger: [{ ...challenger[0], scores: [NaN] }, ...challenger.slice(1)] }))
+        .toThrow('BOOTSTRAP_RESULT_INVALID');
+    });
+
     it('rejects partial, duplicate, foreign and invalid cohort results', () => {
       const results = Object.fromEntries(STANDARD_FIGHTERS.map((f) => [f.id, generateMockResults(0.9, 10)])) as Record<FighterId, CompetitorQueryResult[]>;
       const run = (rows: CompetitorQueryResult[]) => runRetrievalTournamentV1({ tournamentId: 'test', workspaceRevision: 'ws', benchmarkQueries: queries,

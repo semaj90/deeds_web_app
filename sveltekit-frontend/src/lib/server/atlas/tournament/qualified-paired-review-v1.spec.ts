@@ -18,6 +18,7 @@ describe('qualified paired review', () => {
   it('uses existing paired metrics for fully bound reviews', async () => {
     const result = await evaluateQualifiedPairedReviewV1(input());
     expect(result.comparison.aggregate.meanDelta).toBeGreaterThan(0);
+    expect(result.comparison).toMatchObject({ resamplingUnit: 'SOURCE_GROUP', aggregate: { sourceGroupCount: 1 } });
     expect(result.promotionEligible).toBe(false);
   });
   it('rejects missing or stale authority readback', async () => {
