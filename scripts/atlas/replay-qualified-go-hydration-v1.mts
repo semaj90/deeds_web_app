@@ -9,6 +9,8 @@ const inputPath = process.argv.find(arg => arg.startsWith('--input='))?.slice('-
   ?? '.tmp/review/goal-go-qualified-response-v1.json';
 const outputPath = process.argv.find(arg => arg.startsWith('--output='))?.slice('--output='.length)
   ?? '.tmp/review/goal-qualified-go-hydration-replay-v1.json';
+const query = process.argv.find(arg => arg.startsWith('--query='))?.slice('--query='.length) ?? 'PostgreSQL';
+if (!query.trim() || query.length > 300) throw Error('QUERY_INVALID');
 if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(outputPath)) throw Error('SCRATCH_OUTPUT_REQUIRED');
 const response = JSON.parse(readFileSync(inputPath, 'utf8'));
 const first = response.results?.[0];
@@ -29,7 +31,7 @@ const hash = (value: string | Buffer) => createHash('sha256').update(value).dige
 try {
   const scope = { workspaceRevision: first.workspace_revision,
     sourceRevisionByRef: { [first.source_ref]: first.source_revision }, scorer: 'PARADEDB_BM25' as const };
-  const candidates = mapQualifiedGoFtsResponseV1(response, scope, 'PostgreSQL');
+  const candidates = mapQualifiedGoFtsResponseV1(response, scope, query);
   const fused = fuseSearchRuntimeCandidates(candidates);
   const { envelopes, proof } = await hydrateCandidatesWithProof(fused, { workspaceRevision: scope.workspaceRevision,
     sourceRevision: first.source_revision });
@@ -58,7 +60,7 @@ try {
   let wholePromptReadback: { status: string; tokens: number | null; sourceBoundItems: number } =
     { status: 'UNAVAILABLE', tokens: null, sourceBoundItems: 0 };
   if (current.length) {
-    const query = 'PostgreSQL', requestId = 'qualified-go-readonly-diagnostic', policy = 'qualified-go-readonly-v1';
+    const requestId = 'qualified-go-readonly-diagnostic', policy = 'qualified-go-readonly-v1';
     const scoreByChunk = new Map(response.results.map(r => [r.canonical_chunk_id, r.score]));
     const map = materializeCandidateOrdinalMap({ workspaceRevision: scope.workspaceRevision,
       candidateSnapshotRevision: 'sha256:' + hash(JSON.stringify(current.map(r => [r.chunkRowId, r.sourceRevision]))),
