@@ -53,6 +53,10 @@ const ATLAS_TOOLS_MCP_PERMISSIONS: Record<string, { permissionClass: MCPPermissi
   record_outcome: { permissionClass: 'WRITE', approvalRequired: true },
 };
 
+// TRACE's TOOL_CALL_CONTRACTS declares this storage operation WRITE and
+// its handler requires the operator token. Keep the server scope explicit.
+const TRACE_WRITE_CONTRACTS = new Set(['ops.fixer_pattern_store']);
+
 const ACP_DRY_RUN_TOOLS = new Set([
   'knowledge:search', 'db:query', 'cache:get', 'cache:set', 'llm:generate',
   'error:analyze', 'fix:synthesize', 'fix:apply', 'metrics:snapshot', 'metrics:health',
@@ -79,6 +83,10 @@ function classifyByName(serverAuthorityId: string, toolName: string): { permissi
 
   const atlasToolsMatch = serverAuthorityId === 'parent-atlas:mcp:atlas-tools' ? ATLAS_TOOLS_MCP_PERMISSIONS[toolName] : undefined;
   if (atlasToolsMatch) return { ...atlasToolsMatch, policySource: 'atlas_tool_registry' };
+
+  if (serverAuthorityId === 'parent-atlas:mcp:trace' && TRACE_WRITE_CONTRACTS.has(toolName)) {
+    return { permissionClass: 'WRITE', approvalRequired: true, policySource: 'trace_tool_contract' };
+  }
 
   if (serverAuthorityId === 'parent-atlas:mcp:trace' && ACP_DRY_RUN_TOOLS.has(toolName)) {
     return { permissionClass: 'WRITE', approvalRequired: true, policySource: 'acp_tool_registry' };

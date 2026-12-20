@@ -139,7 +139,7 @@ export const MCPToolPolicyEntryV1Schema = z.object({
   tenantRestrictions: z.array(z.string()).nullable(),
   // Where this classification came from -- never 'mcp_tool_annotation'. Fail-closed default is
   // 'unclassified' (no matching local policy source found).
-  policySource: z.enum(['atlas_tool_registry', 'acp_tool_registry', 'unclassified']),
+  policySource: z.enum(['atlas_tool_registry', 'acp_tool_registry', 'trace_tool_contract', 'unclassified']),
 }).strict().superRefine((entry, ctx) => {
   if (entry.policySource === 'unclassified' && entry.permissionClass !== 'UNKNOWN') {
     ctx.addIssue({

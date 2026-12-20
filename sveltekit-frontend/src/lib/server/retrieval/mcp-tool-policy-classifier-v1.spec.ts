@@ -31,6 +31,14 @@ function surfaceWithTools(toolNames: string[], server = SERVER): MCPToolSurfaceR
 }
 
 describe('classifyMcpToolPolicyV1', () => {
+  it('gates the TRACE fixer storage contract without granting another server permission', () => {
+    const trace = classifyMcpToolPolicyV1(surfaceWithTools(['ops.fixer_pattern_store'], 'parent-atlas:mcp:trace'));
+    expect(trace.entries[0]).toMatchObject({
+      permissionClass: 'WRITE', approvalRequired: true, policySource: 'trace_tool_contract',
+    });
+    const other = classifyMcpToolPolicyV1(surfaceWithTools(['ops.fixer_pattern_store'], 'parent-atlas:mcp:other'));
+    expect(other.entries[0]).toMatchObject({ permissionClass: 'UNKNOWN', approvalRequired: true });
+  });
   it('classifies a known atlas-tool-registry READ tool correctly', () => {
     const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search'], 'parent-atlas:mcp:trace'));
     expect(policy.entries[0].permissionClass).toBe('READ');
