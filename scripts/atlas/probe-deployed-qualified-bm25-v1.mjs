@@ -4,8 +4,13 @@ import { createHash } from 'node:crypto';
 import { loadRepoEnv, REPO_ROOT } from './connection-config.mjs';
 import { assessQualifiedBm25ResponseV1 } from './lib/qualified-bm25-response-v1.mjs';
 
-const [input, output, query = 'PostgreSQL', sourceRef, historicalAudit] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const responseArg = args.find(arg => arg.startsWith('--response='));
+const responsePath = responseArg?.slice('--response='.length);
+if (responseArg && !/^\.tmp\/review\/[\w.-]+\.json$/.test(responsePath ?? '')) throw Error('RESPONSE_PATH_INVALID');
+const [input, output, query = 'PostgreSQL', sourceRef, historicalAudit] = args.filter(arg => !arg.startsWith('--response='));
 if (!input || !/^\.tmp\/review\/[\w.-]+\.json$/.test(output ?? '')) throw Error('USAGE_INPUT_OUTPUT');
+if (responsePath === output) throw Error('RESPONSE_PATH_COLLISION');
 if (!query.trim() || query.length > 300) throw Error('QUERY_INVALID');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const receipt = JSON.parse(readFileSync(input, 'utf8'));
@@ -56,5 +61,8 @@ const report = { schema: 'atlas.deployed-qualified-bm25-probe.v1', httpStatus: r
   requestedScope: { sourceRef: seed.source_ref, sourceRevision: seed.source_revision, workspaceRevision: seed.workspace_revision },
   responseLane: data?.lane ?? null, scoreType: data?.score_type ?? null, ...assessment,
   writesPerformed: false, canonicalAuthority: false, responseDigest: data ? hash(JSON.stringify(data)) : null };
+if (responsePath && assessment.deployedQualifiedProof) {
+  writeFileSync(responsePath, JSON.stringify(data, null, 2), { flag: 'wx' });
+}
 writeFileSync(output, JSON.stringify(report, null, 2), { flag: 'wx' });
 console.log(JSON.stringify(report));
