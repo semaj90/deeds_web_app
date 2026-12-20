@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import {
+  composeCandidateOrdinalEligibilityV1,
   selectCandidateFeatureRowsWithOrdinalBitsetV1,
   type CandidateOrdinalBitsetSelectionArtifactV1,
 } from '../features/candidate-ordinal-bitset-selection-v1.js';
+import { selectCandidateFacetEligibilityV1 } from '../features/candidate-facet-bitsets-v1.js';
 import {
   assembleParameterPlanV1,
   type ParameterAssemblyPlanV1,
@@ -76,6 +78,8 @@ function buildSealedEnvelopeAssemblyPlanV1(
 export function executeSearchRuntimeWithComputeBridgeV1(input: {
   search: SearchRuntimeTopKCallerInputV1;
   selection: CandidateOrdinalBitsetSelectionArtifactV1;
+  /** Optional server-resolved facet filters and fresh eligibility masks. */
+  facetEligibility?: Parameters<typeof selectCandidateFacetEligibilityV1>[0];
   inputArtifactManifest: TensorArtifactManifestV1;
   operation: ComputeDescriptorV1['operation'];
   executorHint: ComputeDescriptorV1['executorHint'];
@@ -84,10 +88,16 @@ export function executeSearchRuntimeWithComputeBridgeV1(input: {
     validation?: PacketValidationOptionsV1;
   };
 }): SearchRuntimeComputeBridgeResultV1 {
+  const selection = input.facetEligibility
+    ? composeCandidateOrdinalEligibilityV1({ ordinalMap: input.search.ordinalMap,
+      qualified: input.selection, current: input.facetEligibility.current, authorized: input.facetEligibility.authorized,
+      requestedFilters: [selectCandidateFacetEligibilityV1({ ...input.facetEligibility, ordinalMap: input.search.ordinalMap })],
+      alternativeLanes: [] })
+    : input.selection;
   const eligibleRows = selectCandidateFeatureRowsWithOrdinalBitsetV1({
     ordinalMap: input.search.ordinalMap,
     featureSnapshot: input.search.snapshot,
-    selection: input.selection,
+    selection,
   });
   const eligibleOrdinals = new Set(eligibleRows.map((row) => row.candidateOrdinal));
   const requestedOrdinals = input.search.candidateOrdinals
@@ -134,7 +144,7 @@ export function executeSearchRuntimeWithComputeBridgeV1(input: {
       executorHint: input.executorHint,
       ordinalMap: input.search.ordinalMap,
       featureSnapshot: input.search.snapshot,
-      selection: input.selection,
+      selection,
       inputArtifactManifest: input.inputArtifactManifest,
       topKExecution: executionResult.execution,
     });

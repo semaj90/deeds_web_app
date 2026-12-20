@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { materializeCandidateOrdinalMap } from './canonical-candidate-v1.js';
-import { materializeCandidateFacetBitsetsV1, compileCandidateFacetGateV1, type CandidateFacetObservationV1 } from './candidate-facet-bitsets-v1.js';
+import { materializeCandidateFacetBitsetsV1, compileCandidateFacetGateV1, selectCandidateFacetEligibilityV1, type CandidateFacetObservationV1 } from './candidate-facet-bitsets-v1.js';
+import { buildCandidateOrdinalBitsetSelectionV1 } from './candidate-ordinal-bitset-selection-v1.js';
 
 const rev = (c: string) => `sha256:${c.repeat(64)}`;
 const map = () => materializeCandidateOrdinalMap({ workspaceRevision: rev('a'), candidateSnapshotRevision: rev('b'),
@@ -29,5 +30,19 @@ describe('candidate facet bitsets', () => {
     expect(() => build([{ ...observation('c', []), sourceRevision: rev('f') }])).toThrow('FACET_SOURCE_BINDING_INVALID');
     expect(() => materializeCandidateFacetBitsetsV1({ ordinalMap: map(), observations: [], recipeRevision: 'fixture:v1', maxMaskBytes: 1 }))
       .toThrow('FACET_MASK_BUDGET_EXCEEDED');
+  });
+  it('intersects requested facet unions with fresh authorization and rejects altered manifests', () => {
+    const ordinalMap = map();
+    const facets = materializeCandidateFacetBitsetsV1({ ordinalMap, recipeRevision: 'fixture:v1',
+      observations: [observation('c', ['graph']), observation('d', ['api']), observation('e', null)] });
+    const mask = (selectedOrdinals: number[]) => buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals });
+    const input = { ordinalMap, facets, qualified: mask([0, 1, 2]), current: mask([0, 1, 2]), authorized: mask([1]),
+      filters: [{ facet: 'domain' as const, anyOf: ['graph', 'api'] }], alternativeLanes: [] };
+    const select = (value: typeof input) => compileCandidateFacetGateV1({ ordinalMap,
+      selection: selectCandidateFacetEligibilityV1(value) }).filterTileOrdinals([0, 1, 2], 3);
+    expect(select(input)).toEqual([1]);
+    expect(select({ ...input, filters: [{ facet: 'domain', anyOf: ['unknown'] }] })).toEqual([]);
+    facets.selections.get('domain')!.values.set('graph', mask([1]));
+    expect(() => select(input)).toThrow('FACET_FILTER_MANIFEST_MISMATCH');
   });
 });

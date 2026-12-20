@@ -6,6 +6,7 @@ import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-
 import { materializeCandidateFeatureSnapshot } from '../features/candidate-feature-snapshot-v1.js';
 import { materializeCandidateFeatureColumnar, CANDIDATE_SCALAR_FEATURES } from '../features/candidate-feature-columnar-v1.js';
 import { buildCandidateOrdinalBitsetSelectionV1 } from '../features/candidate-ordinal-bitset-selection-v1.js';
+import { materializeCandidateFacetBitsetsV1 } from '../features/candidate-facet-bitsets-v1.js';
 import { TILE_CHANNEL_CANONICAL_INDEX } from './atlas-feature-matrix-4x6-v1.js';
 import { createHash } from 'node:crypto';
 import {
@@ -196,6 +197,20 @@ describe('SearchRuntime Top-K Caller (v1)', () => {
       canonicalAuthority: false,
       writesPerformed: false,
     });
+    const facetDenied = () => executeSearchRuntimeWithComputeBridgeV1({
+      search: searchInput,
+      selection: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [0] }),
+      facetEligibility: {
+        ordinalMap,
+        facets: materializeCandidateFacetBitsetsV1({ ordinalMap, observations: [], recipeRevision: 'fixture' }),
+        qualified: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [0] }),
+        current: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [0] }),
+        authorized: buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [] }),
+        filters: [], alternativeLanes: [],
+      },
+      inputArtifactManifest: fixtureFeatureArtifact(ordinalMap, snapshot), operation: 'EXACT_TOPK', executorHint: 'CPU',
+    });
+    expect(facetDenied).toThrow('COMPUTE_BRIDGE_NO_ELIGIBLE_TOPK_CANDIDATES');
 
     const tampered = executeSearchRuntimeWithComputeBridgeV1({
       search: searchInput,

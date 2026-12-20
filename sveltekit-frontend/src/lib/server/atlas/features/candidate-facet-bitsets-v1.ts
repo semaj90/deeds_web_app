@@ -1,6 +1,7 @@
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { assertCandidateOrdinalMapIntegrityV1, candidateOrdinalMapV1Schema, compareUtf8 } from './canonical-candidate-v1.js';
 import { buildCandidateOrdinalBitsetSelectionV1, compileCandidateOrdinalBitsetGateV1,
+  composeCandidateOrdinalEligibilityV1,
   type CandidateOrdinalBitsetSelectionArtifactV1 } from './candidate-ordinal-bitset-selection-v1.js';
 import { calculateCapacityWords } from '../tensors/aligned-bitset-blob-v1.js';
 
@@ -75,4 +76,50 @@ export function compileCandidateFacetGateV1(input: {
   ordinalMap: unknown; selection: CandidateOrdinalBitsetSelectionArtifactV1;
 }) {
   return compileCandidateOrdinalBitsetGateV1(input);
+}
+
+/** Resolve requested facet values into the existing mandatory eligibility gate.
+ * Unknown memberships never match. The caller supplies freshly authorized masks.
+ */
+export function selectCandidateFacetEligibilityV1(input: {
+  ordinalMap: unknown;
+  facets: ReturnType<typeof materializeCandidateFacetBitsetsV1>;
+  qualified: CandidateOrdinalBitsetSelectionArtifactV1;
+  current: CandidateOrdinalBitsetSelectionArtifactV1;
+  authorized: CandidateOrdinalBitsetSelectionArtifactV1;
+  filters: readonly { facet: CandidateFacetV1; anyOf: readonly string[] }[];
+  alternativeLanes: readonly CandidateOrdinalBitsetSelectionArtifactV1[];
+}) {
+  const map = candidateOrdinalMapV1Schema.parse(input.ordinalMap);
+  assertCandidateOrdinalMapIntegrityV1(map);
+  if (input.facets.checksum !== canonicalSha256V1(input.facets.manifest) ||
+      input.facets.manifest.ordinalMapChecksum !== map.ordinalMapChecksum ||
+      input.facets.manifest.workspaceRevision !== map.workspaceRevision ||
+      input.facets.manifest.candidateSnapshotRevision !== map.candidateSnapshotRevision)
+    throw new Error('FACET_FILTER_MAP_MISMATCH');
+  if (input.filters.length > CANDIDATE_FACETS_V1.length ||
+      new Set(input.filters.map(f => f.facet)).size !== input.filters.length)
+    throw new Error('FACET_FILTER_INVALID');
+  const empty = () => buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: map, selectedOrdinals: [] });
+  const filters = input.filters.map(({ facet, anyOf }) => {
+    const values = input.facets.selections.get(facet)?.values;
+    const declared = input.facets.manifest.facets.find(f => f.name === facet);
+    if (!values || !declared || !anyOf.length || anyOf.length > 256 || new Set(anyOf).size !== anyOf.length || anyOf.some(v => !v.trim()))
+      throw new Error('FACET_FILTER_INVALID');
+    for (const value of anyOf) {
+      const actual = values.get(value);
+      const expected = declared.values.find(v => v.value === value)?.selection;
+      if (Boolean(actual) !== Boolean(expected) || (actual && canonicalSha256V1(actual.manifest) !== canonicalSha256V1(expected)))
+        throw new Error('FACET_FILTER_MANIFEST_MISMATCH');
+    }
+    // Compose value masks as alternatives, retaining the existing map checks.
+    const alternatives = anyOf.flatMap(value => values.get(value) ? [values.get(value)!] : []);
+    const all = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: map,
+      selectedOrdinals: map.candidates.map(c => c.candidateOrdinal) });
+    if (!alternatives.length) return empty();
+    return composeCandidateOrdinalEligibilityV1({ ordinalMap: map, qualified: all, current: all, authorized: all,
+      requestedFilters: [], alternativeLanes: alternatives });
+  });
+  return composeCandidateOrdinalEligibilityV1({ ordinalMap: map, qualified: input.qualified,
+    current: input.current, authorized: input.authorized, requestedFilters: filters, alternativeLanes: input.alternativeLanes });
 }
