@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 
 const common = {
   shape: z.tuple([z.number().int().positive().max(128), z.literal(768)]),
@@ -73,6 +74,25 @@ const mixedSchema = z.object({
     productionAdmission: z.literal(false) }),
   diagnosticWholePromptTokenReadback: z.object({ status: z.enum(['WITHIN_BUDGET', 'OVER_BUDGET', 'UNAVAILABLE']),
     tokens: z.number().int().nonnegative().nullable(), selected: z.number().int().nonnegative(), rejectedCode: z.number().int().nonnegative() }),
+  graphRecommendations: z.object({
+    status: z.literal('ADVISORY_ONLY'), executionAuthorized: z.literal(false), canonicalAuthority: z.literal(false),
+    hmmAction: z.string().nullable(), recommendations: z.array(z.object({ taskId: z.string(), executionAuthorized: z.literal(false) })).max(256),
+    clusterRecommendations: z.array(z.object({ taskId: z.string(), executionAuthorized: z.literal(false),
+      semanticObservation: z.object({ cluster: z.number().int().nonnegative(), kmeansCluster: z.number().int().nonnegative().nullable(),
+        cosine: z.number().finite().min(-1.000001).max(1.000001), authority: z.literal('PROPOSAL_ONLY') }) })).max(256),
+    tuples: z.array(z.object({ status: z.literal('PROPOSAL_ONLY'), canonicalAuthority: z.literal(false) })).max(2048),
+  }).optional(),
+  rankEligibility: z.object({ featureCoverage: z.number().finite().min(0).max(1), minimumCoverage: z.number().finite().min(0).max(1),
+    completeRows: z.number().int().nonnegative(), eligible: z.boolean(), reason: z.string() }).optional(),
+  fallbackReceipt: z.object({ method: z.literal('RETRIEVAL_ORDER_FALLBACK'), learnedScoresUsed: z.literal(false),
+    canonicalAuthority: z.literal(false), candidateKeys: z.array(z.string()).max(256) }).optional(),
+  dagExecution: z.object({ ok: z.boolean(), degraded: z.boolean(), writesPerformed: z.literal(false), canonicalAuthority: z.literal(false),
+    nodes: z.array(z.object({ nodeId: z.string(), status: z.enum(['OK', 'FAILED', 'BLOCKED', 'NO_HANDLER']) })).max(64) }).optional(),
+  diagnosticTrace: z.object({ scope: z.literal('READ_ONLY_DIAGNOSTIC'), queryFingerprint: digest, queryChecksum: digest,
+    fusionChecksum: digest, fallbackChecksum: digest, candidateKeys: z.array(z.string()).max(256),
+    fusionElapsedMs: z.number().finite().nonnegative(), independentlyReviewed: z.literal(false),
+    productionTrace: z.literal(false), promotionEligible: z.literal(false) }).optional(),
+  diagnosticTraceChecksum: digest.optional(),
   ablations: z.array(z.object({ name: z.enum(['docs_only', 'docs_dense_only', 'docs_hybrid', 'tasks_only', 'code_only', 'without_code', 'all']),
     candidateCount: z.number().int().nonnegative(), sharedWithAll: z.number().int().nonnegative() })).max(7),
   productionAdmission: z.literal(false), writesPerformed: z.literal(false)
@@ -84,6 +104,13 @@ const mixedSchema = z.object({
       (t.status === 'WITHIN_BUDGET' && (t.tokens === null || t.tokens > 4096)) ||
       (t.status === 'OVER_BUDGET' && (t.tokens === null || t.tokens <= 4096)) ||
       (t.status === 'UNAVAILABLE' && t.tokens !== null) ||
+      (r.rankEligibility && r.rankEligibility.eligible && r.rankEligibility.featureCoverage < r.rankEligibility.minimumCoverage) ||
+      (r.dagExecution && r.dagExecution.ok && r.dagExecution.nodes.some(node => node.status !== 'OK')) ||
+      (r.dagExecution && new Set(r.dagExecution.nodes.map(node => node.nodeId)).size !== r.dagExecution.nodes.length) ||
+      (r.fallbackReceipt && new Set(r.fallbackReceipt.candidateKeys).size !== r.fallbackReceipt.candidateKeys.length) ||
+      (Boolean(r.diagnosticTrace) !== Boolean(r.diagnosticTraceChecksum)) ||
+      (r.diagnosticTrace && (canonicalSha256V1(r.diagnosticTrace) !== r.diagnosticTraceChecksum ||
+        JSON.stringify(r.diagnosticTrace.candidateKeys) !== JSON.stringify(r.fallbackReceipt?.candidateKeys))) ||
       (r.code.workspaceCurrentness === 'TRUSTED_MATCH' && r.workspaceAuthority.status !== 'TRUSTED')) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'MIXED_DIAGNOSTIC_INCONSISTENT' });
   }
@@ -122,11 +149,17 @@ export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
       if (error.code === 'ENOENT') return null;
       throw error;
     }),
-    read('goal-mixed-eg2-ace-normalized-spans-20261220-v2.json', mixedSchema).catch((error: NodeJS.ErrnoException) => {
+    read('goal-mixed-trace-20261220-v1.json', mixedSchema).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
-      return read('goal-mixed-eg2-ace-20261219-v6.json', mixedSchema).catch((legacyError: NodeJS.ErrnoException) => {
-        if (legacyError.code === 'ENOENT') return null;
-        throw legacyError;
+      return read('goal-mixed-cluster-obo-hmm-20261220-v3.json', mixedSchema).catch((priorError: NodeJS.ErrnoException) => {
+        if (priorError.code !== 'ENOENT') throw priorError;
+        return read('goal-mixed-eg2-ace-normalized-spans-20261220-v2.json', mixedSchema).catch((olderError: NodeJS.ErrnoException) => {
+          if (olderError.code !== 'ENOENT') throw olderError;
+          return read('goal-mixed-eg2-ace-20261219-v6.json', mixedSchema).catch((legacyError: NodeJS.ErrnoException) => {
+            if (legacyError.code === 'ENOENT') return null;
+            throw legacyError;
+          });
+        });
       });
     }),
   ]);

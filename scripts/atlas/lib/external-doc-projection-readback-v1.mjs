@@ -21,10 +21,20 @@ export function cosineReadbackV1(pgLiteral, vector) {
   return Number.isFinite(cosine) ? cosine : null;
 }
 
-export function compareExternalDocReadbackV1(row, point) {
+export function compareExternalDocReadbackV1(row, point, expectedRepresentation = null) {
   const p = point?.payload ?? {};
   const issues = [];
   if (!row) return { issues: ['CHUNK_NOT_FOUND'], cosine: null };
+  // The legacy cohort has no row-local model provenance. Require the independently
+  // verified cohort manifest when checking the projection's representation claim.
+  if (expectedRepresentation) {
+    if (p.representation_id !== expectedRepresentation.representation)
+      issues.push('REPRESENTATION_ID_MISMATCH');
+    if (p.representation_revision !== expectedRepresentation.representationRevision)
+      issues.push('REPRESENTATION_REVISION_MISMATCH');
+    if (p.embedding_model_revision !== expectedRepresentation.model)
+      issues.push('EMBEDDING_MODEL_REVISION_MISMATCH');
+  }
   if (p.chunk_id !== row.chunk_id) issues.push('CHUNK_ID_MISMATCH');
   if (p.source_id !== row.page_id) issues.push('PAGE_ID_MISMATCH');
   if (!row.evidence_revision || p.chunk_evidence_revision !== row.evidence_revision)

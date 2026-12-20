@@ -7,7 +7,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as taskReceiptView from './task-receipt-view-v1.js';
 import * as candidateFeatures from '../features/candidate-feature-snapshot-v1.js';
 import * as aceAdmission from '../context/ace-context-manifest-admission-v1.js';
+import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 import {
+  bindTaskGraphAdmissionV1,
   matchesCurrentTaskSourceIndexRowV1,
   qualifyCanonicalEg2ReadbacksV1,
   resolveExactChunkByteSpanV1,
@@ -15,6 +17,44 @@ import {
   runTaskToAceVerticalSliceV1,
   type TaskToAceVerticalSliceInputV1,
 } from './task-to-ace-vertical-slice-v1.js';
+
+describe('task graph cohort binding', () => {
+  const candidate = (id: string) => ({
+    canonicalId: id, packetKey: `packet:${id}`, sourceRef: `src/${id}.ts`,
+    treeNodeId: null, symbolVersionId: null, workspaceRevision: 'ws:r1', sourceRevision: 'src:r1',
+    graphRevision: 'graph:r1', semanticRevision: null, degradedIdentity: false, evidenceRefs: [],
+  });
+  const makeMap = (ids: string[], revision: string) => materializeCandidateOrdinalMap({
+    candidates: ids.map(candidate), workspaceRevision: 'ws:r1',
+    candidateSnapshotRevision: revision, producerRevision: 'test:r1',
+  });
+  const parentOrdinalMap = makeMap(['a', 'b'], 'parent:r1');
+  const ordinalMap = makeMap(['b'], 'selected:r1');
+  const supplied = {
+    schema: 'atlas.graph-feature-snapshot-admission.v1' as const, status: 'ADMITTED' as const,
+    workspaceRevision: 'ws:r1', graphRevision: 'graph:r1', ordinalMapChecksum: parentOrdinalMap.ordinalMapChecksum,
+    rows: parentOrdinalMap.candidates.map(c => ({
+      packetKey: c.packetKey!, sourceRef: c.sourceRef!, sourceRevision: c.sourceRevision,
+      graphNodeKey: `node:${c.canonicalId}`, graphRevision: 'graph:r1', pagerank: 0.5,
+      personalizedPageRank: null, communityId: null, algorithmRevisions: ['pr:r1'],
+    })),
+    rowCount: 2, canonicalAuthority: false as const, writesPerformed: false as const, reason: null,
+  };
+  const bind = (graph = supplied) => bindTaskGraphAdmissionV1({
+    supplied: graph, parentOrdinalMap, ordinalMap, workspaceRevision: 'ws:r1', graphRevision: 'graph:r1',
+  });
+  it('rebinds selected rows to the selected ordinal map', () => {
+    const result = bind();
+    expect(result.ordinalMapChecksum).toBe(ordinalMap.ordinalMapChecksum);
+    expect(result.rows.map(row => row.packetKey)).toEqual(['packet:b']);
+  });
+  it('rejects stale maps, substituted sources and incomplete selected cohorts', () => {
+    expect(() => bind({ ...supplied, ordinalMapChecksum: 'stale' })).toThrow('SCOPE_MISMATCH');
+    expect(() => bind({ ...supplied, rows: supplied.rows.map(row => ({ ...row, sourceRevision: 'stale' })) }))
+      .toThrow('SOURCE_BINDING_MISMATCH');
+    expect(() => bind({ ...supplied, rows: supplied.rows.slice(0, 1), rowCount: 1 })).toThrow('COHORT_MISMATCH');
+  });
+});
 
 describe('canonical EG2 readback qualification', () => {
   const vectorBytes = new Uint8Array(768 * 4);
@@ -328,18 +368,36 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
         await expect(runTaskToAceVerticalSliceV1({
           taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
           authorizeSourceRead: async () => true,
+          resolveQualifiedEg2Query: async (revision) => ({
+            query: 'fixture query', vector: Array.from({ length: 768 }, (_, i) => Number(i === 0)),
+            representation: { representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision: 'fixture-model',
+              recipeRevision: 'fixture-recipe', queryDigest: digest('fixture query').slice(7),
+              vectorDigest: digest(vectorBytes).slice(7), dimensions: 768 },
+            documentModelArtifactSha256: digest('model'), documentTokenizerSha256: digest('tokenizer'), documentRepresentationRevision: revision,
+          }),
           readCanonicalEg2Evidence: async (chunks) => chunks.map((chunk) => ({
             chunkRowId: chunk.chunkRowId, packetKey: chunk.packetKey, sourceRef: chunk.sourceRef,
             sourceRevision: chunk.sourceRevision, workspaceRevision: chunk.workspaceRevision,
-            representationRevision: chunk.representationRevision!, modelId: 'google/embeddinggemma-2' as const,
+            representationRevision: chunk.representationRevision!, modelId: 'google/embeddinggemma-2' as const, modelRevision: 'fixture-model',
             modelArtifactSha256: digest('model'), tokenizerSha256: digest('tokenizer'),
             inputRecipeSha256: digest('recipe'), inputSha256: digest('input'),
             vectorSha256: digest(vectorBytes), vectorBytes,
             executionReceiptSha256: digest('receipt'), receiptVerified: true as const,
           })),
-          retrieveBeforeAce: async () => ({
+          retrieveBeforeAce: async ({ ordinalMap, graphRevision }) => ({
             selectedCanonicalChunkIds: ['chunk-z', 'chunk-a'],
             featureLanesByCanonicalId: { 'chunk-z': ['lexical'], 'chunk-a': ['semantic'] },
+            graphAdmission: {
+              schema: 'atlas.graph-feature-snapshot-admission.v1', status: 'ADMITTED',
+              workspaceRevision, graphRevision: graphRevision!, ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
+              rows: ordinalMap.candidates.map(candidate => ({
+                packetKey: candidate.packetKey!, graphNodeKey: `node:${candidate.packetKey}`,
+                sourceRef: candidate.sourceRef!, sourceRevision: candidate.sourceRevision,
+                graphRevision: graphRevision!, pagerank: 0.25, personalizedPageRank: null,
+                communityId: null, algorithmRevisions: ['fixture-pagerank:r1'],
+              })),
+              rowCount: ordinalMap.rowCount, canonicalAuthority: false, writesPerformed: false, reason: null,
+            },
             receipt: { fixture: true },
           }),
         })).rejects.toThrow('FIXTURE_STOP_AFTER_ACE_ADMISSION');
@@ -350,9 +408,11 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
           id: feature.canonicalId, ordinal: feature.candidateOrdinal, lanes: feature.laneMask,
           representation: feature.representationBindings[0]?.representationId,
         }))).toEqual([
-          { id: 'chunk-a', ordinal: 0, lanes: ['semantic'], representation: 'semantic_768_eg2_trt_rtx_v1' },
-          { id: 'chunk-z', ordinal: 1, lanes: ['lexical'], representation: 'semantic_768_eg2_trt_rtx_v1' },
+          { id: 'chunk-a', ordinal: 0, lanes: ['semantic', 'graph'], representation: 'semantic_768_eg2_trt_rtx_v1' },
+          { id: 'chunk-z', ordinal: 1, lanes: ['lexical', 'graph', 'semantic'], representation: 'semantic_768_eg2_trt_rtx_v1' },
         ]);
+        expect(observed.admitted?.snapshot?.rows.map(feature => feature.semanticRelevance)).toEqual([1, 1]);
+        expect(observed.admitted?.snapshot?.rows.map(feature => feature.graphAuthority)).toEqual([0.25, 0.25]);
         expect(observed.ace?.status).toBe('ADMITTED');
         expect(observed.ace?.manifest?.v1.selectedNodeKeys).toEqual(['chunk-a', 'chunk-z']);
         expect(observed.ace?.manifest?.v1.evidenceRefs).toContain(targetSourceRef);

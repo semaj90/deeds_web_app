@@ -3,7 +3,17 @@ import assert from 'node:assert/strict';
 import {
   classifyMarkdownAuthorityV1,
   extractMarkdownStructureV1,
+  selectStratifiedMarkdownV1,
 } from './run-markdown-knowledge-fabric-v1.mts';
+
+test('stratified selection is bounded, deterministic and independent of input order', () => {
+  const files = ['docs/a.md', 'docs/b.md', 'openspec/changes/a/tasks.md', '.okf/a.yaml'];
+  const selected = selectStratifiedMarkdownV1(files, 3);
+  assert.deepEqual(selected, selectStratifiedMarkdownV1([...files].reverse(), 3));
+  assert.equal(new Set(selected.map(f => f.split('/')[0])).size, 3);
+  assert.deepEqual(selectStratifiedMarkdownV1(files, 0), []);
+  assert.throws(() => selectStratifiedMarkdownV1(files, -1), /INVALID_FILE_LIMIT/);
+});
 
 test('classifyMarkdownAuthorityV1 separates normative specs, historical reports, and excluded dirs', () => {
   assert.equal(classifyMarkdownAuthorityV1('openspec/changes/foo/tasks.md'), 'NORMATIVE_REQUIREMENT');

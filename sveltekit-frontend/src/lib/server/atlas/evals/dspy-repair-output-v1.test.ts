@@ -47,6 +47,43 @@ const validOutput = () => ({
 });
 
 describe('parseDspyRepairOutputV1', () => {
+	it('binds task, workspace and retrieval policy to the repair request', () => {
+		const taskBinding = {
+			schema: 'atlas.documentation-task-binding.v1' as const,
+			logicalTaskKey: 'change:T6',
+			taskRevision: `sha256:${'b'.repeat(64)}`,
+			sourceRef: 'openspec/changes/change/tasks.md',
+			sourceFileSha256: `sha256:${'c'.repeat(64)}`,
+			workboardSnapshotSha256: `sha256:${'d'.repeat(64)}`,
+		};
+		const workspaceRevision = `sha256:${'e'.repeat(64)}`;
+		const bound = buildContextManifestV2(manifest.v1, { ...manifest.identityInput, taskBinding, workspaceRevision });
+		const request = buildDspyRepairRequestV1(bound, {});
+		const { graphRevision: _graphRevision, ...withoutGraph } = manifest.v1;
+		expect(buildContextManifestV2(withoutGraph, bound.identityInput).identityChecksum)
+			.not.toBe(bound.identityChecksum);
+		expect(request.taskScope).toEqual({ taskBinding, workspaceRevision, retrievalPolicyRevision: 'retrieval-r1' });
+		expect(request.contextManifestChecksum).not.toBe(buildDspyRepairRequestV1(manifest, {}).contextManifestChecksum);
+		for (const changedV1 of [
+			{ ...bound.v1, query: 'different task query' },
+			{ ...bound.v1, selectedNodeKeys: ['symbol:other', 'file:two'] },
+			{ ...bound.v1, evidenceRefs: ['source:other', 'diagnostic:two'] },
+			{ ...bound.v1, tokenBudget: 2048 },
+		]) {
+			const changedManifest = buildContextManifestV2(changedV1, bound.identityInput);
+			expect(() => parseDspyRepairOutputV1({ ...validOutput(), contextManifestChecksum: request.contextManifestChecksum }, changedManifest))
+				.toThrow('CONTEXT_MANIFEST_CHECKSUM_MISMATCH');
+		}
+		const changed = buildContextManifestV2(manifest.v1, {
+			...bound.identityInput, workspaceRevision: `sha256:${'f'.repeat(64)}`,
+		});
+		expect(() => parseDspyRepairOutputV1({ ...validOutput(), contextManifestChecksum: request.contextManifestChecksum }, changed))
+			.toThrow('CONTEXT_MANIFEST_CHECKSUM_MISMATCH');
+		expect(() => buildDspyRepairRequestV1(buildContextManifestV2(manifest.v1, {
+			...manifest.identityInput, taskBinding,
+		}), {})).toThrow('DSPY_TASK_SCOPE_INCOMPLETE');
+	});
+
 	it('admits exact manifest-bound refs and preserves target ranking', () => {
 		const parsed = parseDspyRepairOutputV1(JSON.stringify(validOutput()), manifest);
 		expect(parsed.targetCandidates).toEqual(['symbol:one', 'file:two']);

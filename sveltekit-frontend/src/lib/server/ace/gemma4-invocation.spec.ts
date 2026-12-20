@@ -33,4 +33,20 @@ describe('verified Gemma request preflight', () => {
     expect(body(2)).toEqual({ content: 'templated input', add_special: false, parse_special: true });
     expect(body(3)).toMatchObject({ messages: body(1).messages, stream: true });
   });
+  it('forwards content deltas without forwarding reasoning fields', async () => {
+    const invoker = fixture([1, 2]);
+    post.mockReset()
+      .mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'templated input' }))
+      .mockResolvedValueOnce(ok({ tokens: [1, 2] }))
+      .mockResolvedValueOnce({ ok: true, body: [
+        Buffer.from('data: {"choices":[{"delta":{"reasoning_content":"private"}}]}\n'),
+        Buffer.from('data: {"choices":[{"delta":{"content":"hello "}}]}\n'),
+        Buffer.from('data: {"choices":[{"delta":{"content":"world"},"finish_reason":"stop"}]}\n'),
+      ] });
+    const deltas: string[] = [];
+    const result = await invoker.invoke('policy', 'query', options, content => deltas.push(content));
+    expect(deltas).toEqual(['hello ', 'world']);
+    expect(result.content).toBe('hello world');
+  });
 });

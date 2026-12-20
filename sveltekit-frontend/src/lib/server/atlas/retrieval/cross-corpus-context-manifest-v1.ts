@@ -122,6 +122,17 @@ export function buildCrossCorpusContextManifestV1(input: {
   }
   if (input.taskBinding && !selectedRows.some(({ row }) => row.universeKind === 'OPENSPEC_TASKCARD'
     && row.canonicalId === input.taskBinding!.logicalTaskKey)) throw new Error('CROSS_CONTEXT_TASK_BINDING_NOT_SELECTED');
+  // Bind task prompts to the workspace of the verified parent maps. External
+  // documents have their own source revisions and no workspace identity.
+  let taskWorkspaceRevision: string | undefined;
+  if (input.taskBinding) {
+    const workspaces = new Set(input.lanes.flatMap(({ universe }) =>
+      universe.universeKind === 'EXTERNAL_DOC_CHUNK' ? [] : [universe.ordinalMap.workspaceRevision]));
+    if (workspaces.size !== 1) throw new Error('CROSS_CONTEXT_WORKSPACE_REVISION_MISMATCH');
+    taskWorkspaceRevision = [...workspaces][0];
+    if (!/^sha256:[a-f0-9]{64}$/.test(taskWorkspaceRevision ?? ''))
+      throw new Error('CROSS_CONTEXT_WORKSPACE_REVISION_UNQUALIFIED');
+  }
   const orderedBindings = [...bindings].sort(([a], [b]) => a.localeCompare(b))
     .map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision }));
   const sourceRevisionBindingsChecksum = canonicalSha256V1({
@@ -144,7 +155,7 @@ export function buildCrossCorpusContextManifestV1(input: {
       ontologyRevision: null, modelRevision: null, promptTemplateRevision: null },
     sourceRevisionBindings: orderedBindings, sourceRevisionBindingsChecksum,
     retrievalPolicyRevision: input.retrievalPolicyRevision, acePlaybookRevision: input.acePlaybookRevision,
-    ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+    ...(input.taskBinding ? { taskBinding: input.taskBinding, workspaceRevision: taskWorkspaceRevision } : {}),
   });
 }
 

@@ -4,10 +4,21 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { evaluateFrozenSymbolLexicalStructuralV1, rankedBinaryMetricsV1 } from './frozen-symbol-lexical-structural-eval-v1.mjs';
+import { evaluateFrozenSymbolLexicalStructuralV1, rankedBinaryMetricsV1, pairedRankingIntervalV1 } from './frozen-symbol-lexical-structural-eval-v1.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const jsonl = (rows) => Buffer.from(`${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+test('paired bootstrap is deterministic and rejects invalid or duplicate queries', () => {
+  const pairs = [{ caseId: 'a', baseline: 0, challenger: 1 }, { caseId: 'b', baseline: 0.5, challenger: 1 }];
+  const result = pairedRankingIntervalV1(pairs);
+  assert.deepEqual(result, pairedRankingIntervalV1(pairs));
+  assert.equal(result.meanDelta, 0.75);
+  assert.ok(result.lower <= result.meanDelta && result.upper >= result.meanDelta);
+  assert.equal(pairedRankingIntervalV1([]), null);
+  assert.throws(() => pairedRankingIntervalV1([pairs[0], pairs[0]]), /PAIR_INVALID/);
+  assert.throws(() => pairedRankingIntervalV1([{ ...pairs[0], challenger: NaN }]), /PAIR_INVALID/);
+});
 
 test('binary ranking metrics account for missing positives and no-answer cases', () => {
   const rows = ['x', 'a', 'b'].map(candidateId => ({ candidateId }));
@@ -113,7 +124,7 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
     assert.deepEqual(result.queries[2].hardNegativeScoredHitsAtK.structural, [candidate.candidateId]);
     assert.equal(result.authority.trainingEligible, false);
     assert.equal(result.authority.writesPerformed, false);
-    assert.equal(result.chunkingAblations.variants.length, 14);
+    assert.equal(result.chunkingAblations.variants.length, 15);
     const astVariant = result.chunkingAblations.variants[0];
     assert.equal(astVariant.chunkCount, 1);
     assert.equal(astVariant.metrics.qrelsStatus, 'MANUAL_FIXTURE_EXPECTATIONS_NOT_REVIEWED_HUMAN_RELEVANCE');
@@ -132,7 +143,8 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
     assert.equal(residual.metrics.abstentionThresholdSelected, false);
     assert.ok(residual.metrics.abstentionCurve.length > 0);
     assert.ok(residual.metrics.abstentionCurve.every((point) => point.falseAnswer + point.abstainedNoAnswer === residual.metrics.noAnswerQueryCount));
-    const window = result.chunkingAblations.variants[2];
+    assert.equal(result.chunkingAblations.variants[2].variant, 'tree_sitter_enclosing_symbol_node');
+    const window = result.chunkingAblations.variants[3];
     assert.equal(window.windowSize, 128);
     assert.equal(window.overlap, 0);
     assert.equal(window.truncationCount, null);

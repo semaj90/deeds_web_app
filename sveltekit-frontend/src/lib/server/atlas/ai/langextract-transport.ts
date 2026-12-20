@@ -129,9 +129,11 @@ export interface LangExtractDocumentationFactsResponse {
 export interface OaklibLabelSearchRequestV1 {
   terms: string[];
   maxCandidatesPerTerm?: number;
+  sourceProfile?: 'configured' | 'codebase_semantic_proposal' | 'atlasdom_reconciled_proposal';
 }
 
 export interface OaklibLabelSearchResponseV1 {
+  sourceProfile?: OaklibLabelSearchRequestV1['sourceProfile'];
   schema: 'atlas.oaklib-label-search-response.v1';
   status: 'PROPOSAL_ONLY';
   ontologyRevision: string;
@@ -249,6 +251,7 @@ const documentationFactsResponseSchema = z.looseObject({
 });
 
 const oaklibLabelSearchResponseSchema = z.object({
+  sourceProfile: z.enum(['configured', 'codebase_semantic_proposal', 'atlasdom_reconciled_proposal']).optional(),
   schema: z.literal('atlas.oaklib-label-search-response.v1'),
   status: z.literal('PROPOSAL_ONLY'),
   ontologyRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
@@ -263,6 +266,7 @@ const oaklibLabelSearchResponseSchema = z.object({
 }).strict();
 
 const oaklibLabelSearchRequestSchema = z.object({
+  sourceProfile: z.enum(['configured', 'codebase_semantic_proposal', 'atlasdom_reconciled_proposal']).optional(),
   terms: z.array(z.string().trim().min(1).max(256).refine((term) => !/[\u0000-\u001f\u007f]/u.test(term))).min(1).max(16),
   maxCandidatesPerTerm: z.number().int().min(1).max(16).optional(),
 }).strict();
@@ -381,9 +385,16 @@ export async function requestOaklibLabelSearch(
     oaklibLabelSearchResponseSchema
   );
   const bundle = result.candidateBundle;
+  const profile = validatedRequest.sourceProfile ?? 'configured';
+  const selectors = {
+    configured: 'atlas-local-ontology',
+    codebase_semantic_proposal: 'atlas-codebase-semantic-proposal',
+    atlasdom_reconciled_proposal: 'atlas-obo-register-reconciled-proposal',
+  };
   if (
     bundle.schema !== 'atlas.oaklib-candidate-bundle.v1'
-    || bundle.sourceSelector !== 'atlas-local-ontology'
+    || (result.sourceProfile ?? 'configured') !== profile
+    || bundle.sourceSelector !== selectors[profile]
     || bundle.ontologyRevision !== result.ontologyRevision
     || bundle.producerRevision !== result.producerRevision
     || bundle.canonicalAuthority !== false

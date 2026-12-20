@@ -43,3 +43,16 @@ test('rejects a finite but unrelated vector', () => {
   point.vector = [0, 1, ...Array(766).fill(0)];
   assert.deepEqual(compareExternalDocReadbackV1(row, point).issues, ['VECTOR_DIRECTION_MISMATCH']);
 });
+
+test('requires the frozen representation identity when supplied', () => {
+  const { row, point } = fixture();
+  const manifest = { representation: 'semantic_768', representationRevision: 'cohort-v1', model: 'legacy-model' };
+  assert.deepEqual(compareExternalDocReadbackV1(row, point, manifest).issues, [
+    'REPRESENTATION_ID_MISMATCH', 'REPRESENTATION_REVISION_MISMATCH', 'EMBEDDING_MODEL_REVISION_MISMATCH',
+  ]);
+  Object.assign(point.payload, { representation_id: manifest.representation,
+    representation_revision: manifest.representationRevision, embedding_model_revision: manifest.model });
+  assert.deepEqual(compareExternalDocReadbackV1(row, point, manifest).issues, []);
+  point.payload.representation_revision = 'other-cohort';
+  assert.deepEqual(compareExternalDocReadbackV1(row, point, manifest).issues, ['REPRESENTATION_REVISION_MISMATCH']);
+});

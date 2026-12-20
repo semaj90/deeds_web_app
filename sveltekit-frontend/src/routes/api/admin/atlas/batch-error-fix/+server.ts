@@ -1,4 +1,9 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { resolveVerifiedEg2QueryV1 } from '$lib/server/atlas/execution/verified-eg2-query-provider-v1.js';
+import { ENV } from '$lib/server/env.server.js';
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { z } from 'zod';
 import { requireAdmin } from '$lib/server/auth-utils.js';
@@ -141,6 +146,25 @@ export const POST: RequestHandler = async (event) => {
 		representationId: EG2_STORED_REPRESENTATION_ID,
 		repoRoot,
 		readCanonicalEg2Evidence: (chunks) => readCanonicalEg2EvidenceV1(pool, chunks),
+		...(ENV.ATLAS_DATA_ENVIRONMENT === 'workstation' && process.env.EG2_COMPILE_RECEIPT_PATH
+			&& process.env.EG2_COMPILE_RECEIPT_SHA256 ? {
+			resolveQualifiedEg2Query: async (representationRevision: string) => {
+				const moduleUrl = pathToFileURL(path.join(repoRoot, 'scripts/atlas/lib/eg2-reembed-batch-v1.mjs')).href;
+				const { recipeFromCompileReceiptV1 } = await import(/* @vite-ignore */ moduleUrl) as {
+					recipeFromCompileReceiptV1: (bytes: Uint8Array, sha: string) => { modelRevision: string; contextModelSha256: string; tokenizerSha256: string };
+				};
+				const recipe = recipeFromCompileReceiptV1(await readFile(process.env.EG2_COMPILE_RECEIPT_PATH!), process.env.EG2_COMPILE_RECEIPT_SHA256!);
+				const result = await resolveVerifiedEg2QueryV1(parsed.data.query, {
+					environment: ENV.ATLAS_DATA_ENVIRONMENT, workerOrigin: ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN,
+					receiptBytes: await readFile(`${repoRoot}/docs/reports/eg2-cpu-query-compat-receipt-v2.json`),
+					documentModelRevision: recipe.modelRevision,
+				});
+				if (!result) throw new Error('QUALIFIED_EG2_QUERY_UNAVAILABLE');
+				return { ...result, query: parsed.data.query, documentModelArtifactSha256: `sha256:${recipe.contextModelSha256}`,
+					documentTokenizerSha256: `sha256:${recipe.tokenizerSha256}`,
+					documentRepresentationRevision: representationRevision };
+			},
+		} : {}),
 		authorizeSourceRead: async ({ taskId, sourceRef, workspaceRevision }) => {
 			const grant = await grantProvider.getTaskScopedEvidenceReadGrant(
 				String(admin.id),

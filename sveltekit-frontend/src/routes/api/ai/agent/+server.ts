@@ -36,6 +36,7 @@ import { ordinalUniverseMapV1Schema } from '$lib/server/atlas/features/canonical
 import { buildSearchRuntimeUniverseSelectedCandidateSetV1 } from '$lib/server/atlas/retrieval/search-runtime-selected-candidate-set-v1.js';
 import { recommendFromOfficialDocReadbackV1 } from '$lib/server/atlas/docs/external-doc-dspy-v1.js';
 import { readOpenSpecTaskReceiptView } from '$lib/server/atlas/openspec-board/task-receipt-view-v1.js';
+import { resolveTrustedWorkspaceAuthorityV1 } from '$lib/server/retrieval/trusted-workspace-authority-v1.js';
 import { runGemma4Agent } from '$lib/server/ai/gemma4-agent.js';
 
 const denseDocCandidateRefSchema = z.object({
@@ -310,6 +311,13 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
         error: { code: -32009, message: 'Open workboard task reference is missing, stale, or not open' },
       }, { status: 409 });
     }
+    const workspace = await resolveTrustedWorkspaceAuthorityV1();
+    if (workspace.status !== 'TRUSTED') {
+      return json({
+        jsonrpc: '2.0', id: task.id,
+        error: { code: -32009, message: `Workspace authority unavailable: ${workspace.reason}` },
+      }, { status: 409 });
+    }
     const taskBinding = {
       schema: 'atlas.documentation-task-binding.v1' as const,
       logicalTaskKey: taskLookup.identity.logicalTaskKey,
@@ -394,6 +402,7 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
             readback: citationReadback,
             featureSnapshot: candidateFeatureSnapshot,
             taskBinding,
+            workspaceRevision: workspace.workspaceRevision,
           })
         : null
       : buildExternalDocContextManifestV1({
@@ -402,6 +411,7 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
           tokenBudget: 2048,
           readback: citationReadback,
           taskBinding,
+          workspaceRevision: workspace.workspaceRevision,
         });
     const citations = contextManifest ? citationReadback.citations : [];
     const recommendation = parsed.data.recommend && !contextManifest
@@ -414,6 +424,7 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
           ...(lexicalOrdinalMap ? { candidateOrdinalMap: lexicalOrdinalMap } : {}),
           ...(candidateFeatureSnapshot ? { candidateFeatureSnapshot } : {}),
           taskBinding,
+          workspaceRevision: workspace.workspaceRevision,
           python: ENV.PYTHON_PATH,
           llamaUrl: ENV.LLAMA_SERVER_URL,
           repoRoot: findRepoRoot(),

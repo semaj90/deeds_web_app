@@ -1,9 +1,9 @@
 # Kanban Task Card — Lane 12 Proto/RPC Tool Registry Embedding
 
-**Lane**: 12 (Proto/RPC Tool Registry Embedding + Wiring)  
-**Status**: 65% complete (audit + packetization ✅; embedding + wiring pending)  
-**Priority**: HIGH (blocks Stage 5 policy network tool selection)  
-**Estimated Time**: 2-3 hours wall-clock  
+**Lane**: 12 (Proto/RPC Tool Registry Embedding + Wiring)
+**Status**: 65% complete (audit + packetization ✅; embedding + wiring pending)
+**Priority**: HIGH (blocks Stage 5 policy network tool selection)
+**Estimated Time**: 2-3 hours wall-clock
 **Owner**: Atlas/HyperRAG pipeline
 
 ---
@@ -31,9 +31,9 @@
 ## Subtasks (Ordered by Dependency)
 
 ### 1️⃣ Embed + Ingest gRPC Packets to Qdrant (2-3 hours)
-**File**: `scripts/atlas/ingest-grpc-packets-to-qdrant.mjs` (to create)  
-**Input**: `docs/reports/grpc-service-packets.jsonl` (61 packets)  
-**Output**: Qdrant points in `codebase_chunks_768`, `domain_class=mcp_agents` tag  
+**File**: `scripts/atlas/ingest-grpc-packets-to-qdrant.mjs` (to create)
+**Input**: `docs/reports/grpc-service-packets.jsonl` (61 packets)
+**Output**: Qdrant points in `codebase_chunks_768`, `domain_class=mcp_agents` tag
 **Commands**:
 ```bash
 # Preview (dry-run)
@@ -50,13 +50,13 @@ node scripts/atlas/ingest-grpc-packets-to-qdrant.mjs --apply
 - [ ] All packets have Qdrant tags: `["grpc", "service", "mcp_agents"]`
 
 ### 2️⃣ Wire Qdrant RPC Retrieval → MCP Tool Selection (1-1.5 hours)
-**File**: `sveltekit-frontend/src/routes/api/tools/rpc-search/+server.ts` (to create)  
-**Endpoint**: `POST /api/tools/rpc-search?query=X&limit=K`  
+**File**: `sveltekit-frontend/src/routes/api/tools/rpc-search/+server.ts` (to create)
+**Endpoint**: `POST /api/tools/rpc-search?query=X&limit=K`
 **Query Path**:
 ```
-query → embed via /api/embed → 
-  Qdrant ANN search (codebase_chunks_768, filter: domain_class=mcp_agents) → 
-  top-K results (services + methods) → 
+query → embed via /api/embed →
+  Qdrant ANN search (codebase_chunks_768, filter: domain_class=mcp_agents) →
+  top-K results (services + methods) →
   return tool manifest + metadata
 ```
 
@@ -87,7 +87,7 @@ query → embed via /api/embed →
 - [ ] Latency <500ms p95 (including embedding)
 
 ### 3️⃣ Wire Neo4j RPC Dependency Graph (1 hour, optional for v1)
-**File**: `scripts/atlas/wire-grpc-neo4j-edges.mjs` (to create)  
+**File**: `scripts/atlas/wire-grpc-neo4j-edges.mjs` (to create)
 **Graph Edges**:
 - `SERVICE_HAS_METHOD` (Service → Method)
 - `METHOD_IMPORTS_SERVICE` (Method → imported Service)
@@ -129,7 +129,7 @@ query → embed via /api/embed →
 
 ## Notes
 
-- **Embedding model**: Ollama `embeddinggemma:latest` (consistent with codebase vector DB)
+- **Embedding model**: emebeddinggemma2 cpu worker 8094 rtx worker  ` (consistent with codebase vector DB)
 - **Batch size**: 10-20 packets per Qdrant upsert (avoid timeouts)
 - **Timeout**: Qdrant upsert can take >5s for large batches; use `wait=true` flag
 - **No breaking changes**: New endpoint doesn't modify existing MCP tool list; purely additive filtering

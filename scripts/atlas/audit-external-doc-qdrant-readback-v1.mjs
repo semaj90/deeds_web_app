@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { compareExternalDocReadbackV1 } from './lib/external-doc-projection-readback-v1.mjs';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
@@ -7,6 +8,10 @@ const connectionString = resolveDatabaseUrl(loadRepoEnv(process.env));
 if (!connectionString) throw new Error('DATABASE_URL_MISSING');
 const client = new pg.Client({ connectionString, options: '-c default_transaction_read_only=on' });
 const collection = 'external_programming_docs_768';
+const manifest = JSON.parse(readFileSync(new URL('../../docs/reports/semantic-doc-01-embedding-cohort-manifest-v1.json', import.meta.url), 'utf8'));
+if (manifest.schema !== 'atlas.semantic-doc-embedding-cohort-manifest.v1' ||
+    !manifest.representation || !manifest.representationRevision || !manifest.model ||
+    !/^[a-f0-9]{64}$/.test(manifest.cohortChecksum ?? '')) throw new Error('FROZEN_COHORT_MANIFEST_INVALID');
 const checksum = createHash('sha256');
 const counts = {}, representations = {}, seenChunks = new Set(), seenPoints = new Set();
 let count = 0, cosineCount = 0, cosineSum = 0, cosineMin = 1, offset;
@@ -22,7 +27,14 @@ try {
       p.content_hash AS page_checksum, p.evidence_revision AS page_evidence
     FROM public.atlas_external_doc_chunks c
     JOIN public.atlas_external_doc_pages p ON p.id = c.page_id
+    ORDER BY c.evidence_revision
   `)).rows;
+  const cohortHash = createHash('sha256');
+  const embedded = rows.filter(row => row.vector_literal != null);
+  for (const row of embedded) cohortHash.update(`${row.evidence_revision}\n${row.vector_literal}\n`, 'utf8');
+  const cohortChecksum = cohortHash.digest('hex');
+  if (embedded.length !== manifest.chunkCount || cohortChecksum !== manifest.cohortChecksum)
+    throw new Error('FROZEN_COHORT_DRIFT');
   const byChunk = new Map(rows.map(row => [row.chunk_id, row]));
   if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
   if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
@@ -47,7 +59,7 @@ try {
       if (seenChunks.has(chunk)) issues.push('DUPLICATE_CHUNK');
       seenPoints.add(String(point.id));
       seenChunks.add(chunk);
-      const result = compareExternalDocReadbackV1(byChunk.get(chunk), point);
+      const result = compareExternalDocReadbackV1(byChunk.get(chunk), point, manifest);
       for (const issue of [...issues, ...result.issues]) counts[issue] = (counts[issue] ?? 0) + 1;
       if (result.cosine !== null) {
         cosineCount++; cosineSum += result.cosine; cosineMin = Math.min(cosineMin, result.cosine);
@@ -62,6 +74,7 @@ try {
   console.log(JSON.stringify({
     schema: 'atlas.external-doc-qdrant-readback.v1', identity, collection,
     canonicalRows: rows.length, pointsRead: count, uniqueChunks: seenChunks.size,
+    frozenRepresentation: manifest.representationRevision, cohortChecksum,
     canonicalRowsWithoutPoint: rows.filter(row => !seenChunks.has(row.chunk_id)).length,
     embeddedWithoutPoint,
     storedPointIds: rows.filter(row => row.qdrant_point_id).length,

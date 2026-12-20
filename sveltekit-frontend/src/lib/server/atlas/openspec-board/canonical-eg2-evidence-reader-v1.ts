@@ -133,6 +133,8 @@ export async function readCanonicalEg2EvidenceV1(
 		const expectedFp32Sha = receiptRow?.fp32OutputSha256;
 		if (!receiptRow || !recipe || !vector || !SHA256.test(String(expectedFp32Sha ?? ''))
 			|| vector.vectorSha256 !== `sha256:${expectedFp32Sha}`
+			|| (chunk.sourceSpan != null && (receiptRow.startByte !== chunk.sourceSpan.start
+				|| receiptRow.endByte !== chunk.sourceSpan.end))
 			|| row.representation_id !== STORED_RTX_REPRESENTATION
 			|| row.source_ref !== chunk.sourceRef
 			|| row.source_revision !== chunk.sourceRevision || row.workspace_revision !== chunk.workspaceRevision
@@ -152,6 +154,7 @@ export async function readCanonicalEg2EvidenceV1(
 			representationRevision: manifest.representationRevision!,
 			modelId: 'google/embeddinggemma-2',
 			modelArtifactSha256: `sha256:${manifest.modelArtifactSha256}`,
+			modelRevision: String(row.model_revision),
 			tokenizerSha256: `sha256:${manifest.tokenizerSha256}`,
 			inputRecipeSha256: `sha256:${manifest.inputRecipeSha256}`,
 			inputSha256: `sha256:${receiptRow.inputSha256}`,

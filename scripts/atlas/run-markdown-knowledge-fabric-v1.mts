@@ -19,6 +19,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
+import { segmentMarkdownSectionsV1, segmentMarkdownIdentityV1 } from './lib/markdown-section-segmenter-v1.mjs';
 import { parse as parseYaml } from 'yaml';
 
 import {
@@ -200,6 +201,33 @@ async function mapLimit<T, R>(items: T[], concurrency: number, fn: (item: T, idx
   return results;
 }
 
+export function selectStratifiedMarkdownV1(files: string[], limit: number): string[] {
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('INVALID_FILE_LIMIT');
+  const groups = new Map<string, string[]>();
+  for (const file of [...new Set(files)]) {
+    const key = classifyMarkdownAuthorityV1(file) + ':' + file.split('/')[0];
+    const group = groups.get(key) ?? [];
+    group.push(file);
+    groups.set(key, group);
+  }
+  const hashPath = (file: string) => createHash('sha256').update(file).digest('hex');
+  const queues = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([, files]) => files.map(file => ({ file, hash: hashPath(file) }))
+      .sort((a, b) => a.hash.localeCompare(b.hash) || a.file.localeCompare(b.file)));
+  const result: string[] = [];
+  for (let i = 0; result.length < limit; i++) {
+    let added = false;
+    for (const queue of queues) {
+      if (queue[i] && result.length < limit) {
+        result.push(queue[i].file);
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  return result;
+}
+
 async function main() {
   const startedAt = Date.now();
   const args = new Map(
@@ -257,7 +285,6 @@ async function main() {
     if (untrackedSet.has(f)) untrackedCount += 1;
     if (auth !== 'EXCLUDED' && /\.(md|mdx|yaml|yml|obo|txt)$/i.test(f)) {
       selectedFiles.push(f);
-      selectedAuthorityCounts[auth] = (selectedAuthorityCounts[auth] ?? 0) + 1;
     }
   }
 
@@ -274,7 +301,21 @@ async function main() {
   const sharedRegistry = JSON.parse(sharedRegistryRaw) as Array<{ key: string }>;
 
   // Pass 1 & Pass 2: Bounded CPU extraction + source-hash cache
-  const targetFiles = selectedFiles.slice(0, maxFiles);
+  if (!Number.isSafeInteger(maxFiles) || maxFiles < 0) throw new Error('INVALID_FILE_LIMIT');
+  const selection = String(args.get('selection') ?? 'SORTED');
+  if (!['SORTED', 'STRATIFIED'].includes(selection)) throw new Error('INVALID_SELECTION');
+  const targetFiles = selection === 'STRATIFIED'
+    ? selectStratifiedMarkdownV1(selectedFiles, maxFiles) : selectedFiles.slice(0, maxFiles);
+  for (const file of targetFiles) {
+    const authority = classifyMarkdownAuthorityV1(file);
+    selectedAuthorityCounts[authority] = (selectedAuthorityCounts[authority] ?? 0) + 1;
+  }
+  const sourceBindings = await mapLimit(targetFiles, 4, async (file) => {
+    try { return { file, digest: sha256(await readFile(path.join(ROOT, file))) }; }
+    catch { return { file, digest: null }; }
+  });
+  const workspaceSnapshot = sha256(JSON.stringify(sourceBindings));
+  const sourceDigests = new Map(sourceBindings.map(b => [b.file, b.digest]));
   const analysisCache = new Map<string, ReturnType<typeof extractMarkdownStructureV1>>();
   const cacheStats = { uniqueFilesParsed: 0, cacheHits: 0, cacheMisses: 0 };
   const fenceLangCounts: Record<string, number> = {};
@@ -295,6 +336,10 @@ async function main() {
       return null;
     }
     const fileSha = sha256(bytes);
+    if (sourceDigests.get(relPath) !== fileSha) throw new Error('SOURCE_CHANGED_DURING_REVIEW:' + relPath);
+    const sections = segmentMarkdownSectionsV1({
+      sourceBytes: bytes, sourceRef: relPath, sourceRevision: fileSha, workspaceRevision: workspaceSnapshot
+    }).map(({ text: _text, ...section }) => segmentMarkdownIdentityV1(section));
     const cacheKey = `${fileSha}|${path.extname(relPath).toLowerCase()}|${PARSER_VERSION}|${RECIPE_VERSION}`;
     let parsed = analysisCache.get(cacheKey);
     if (parsed) {
@@ -328,6 +373,7 @@ async function main() {
       relPath,
       authority: classifyMarkdownAuthorityV1(relPath),
       fileSha256: parsed.fileSha256,
+      sections,
       headingCount: parsed.headingCount,
       checklists: parsed.checklists,
       codeFenceCount: parsed.codeFences.length,
@@ -403,6 +449,9 @@ async function main() {
     elapsedMs: Date.now() - startedAt,
     peakRssBytes: process.memoryUsage().rss,
     pass0Census: {
+      selection,
+      workspaceSnapshot,
+      selectedPathSha256: createHash('sha256').update(JSON.stringify(targetFiles)).digest('hex'),
       totalEnumeratedFiles: allFiles.length,
       selectedFilesAnalyzed: parsedSummaries.filter(Boolean).length,
       untrackedSelectedFiles: untrackedCount,
@@ -428,6 +477,7 @@ async function main() {
       inferredFeatureCandidateCounts: featureCandidateCounts,
       featureLabelProposalAbstained: true,
     },
+    selectedFileEvidence: parsedSummaries.filter(Boolean),
     pass4MigrationTasks: {
       taskIdentityReviewCount: reviewRowCount,
       courtroomDossier,

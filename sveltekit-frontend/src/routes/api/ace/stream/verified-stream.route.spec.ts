@@ -1,0 +1,66 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({ hydrate: vi.fn(), invoke: vi.fn() }));
+vi.mock('$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js', () => ({
+  hydrateVerifiedContextPacketForGemmaV1: mocks.hydrate,
+}));
+vi.mock('$lib/server/ace/gemma4-invocation.js', () => ({
+  getGemma4Invoker: () => ({ invoke: mocks.invoke }),
+}));
+import { POST } from './+server';
+
+const workspaceId = '123e4567-e89b-12d3-a456-426614174000';
+function event(body: unknown, execute?: ReturnType<typeof vi.fn>) {
+  return {
+    request: new Request('http://app.test/api/ace/stream', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }),
+    locals: { user: { id: '7' }, ...(execute ? { verifiedContextService: { execute } } : {}) },
+  } as never;
+}
+describe('verified ACE stream', () => {
+  beforeEach(() => { vi.resetAllMocks(); });
+
+  it('forwards the authenticated actor and workspace and streams only hydrated content', async () => {
+    const admitted = { status: 'ADMITTED' };
+    const execute = vi.fn().mockResolvedValue(admitted);
+    mocks.hydrate.mockReturnValue({ systemPrompt: 'verified system', userQuery: 'verified evidence',
+      modelRevision: 'model-1', maxInputTokens: 4096, contextManifestChecksum: 'm',
+      contextPacketDigest: 'p', promptPlanChecksum: 'q' });
+    mocks.invoke.mockImplementation(async (_s, _u, _bound, delta) => {
+      delta('answer'); return { finish_reason: 'stop' };
+    });
+    const response = await POST(event({ query: 'question', workspaceId }, execute));
+    const events = await response.text();
+    expect(execute).toHaveBeenCalledWith('7', expect.objectContaining({ query: 'question', workspaceId, topK: 5 }));
+    expect(mocks.hydrate).toHaveBeenCalledWith(admitted, 'question');
+    expect(mocks.invoke).toHaveBeenCalledWith('verified system', 'verified evidence',
+      { modelRevision: 'model-1', maxInputTokens: 4096 }, expect.any(Function));
+    expect(events).toContain('"content":"answer"');
+    expect(events).toContain('"type":"done"');
+  });
+
+  it('propagates retrieval refusal without invoking the model', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'REFUSED', refusalCode: 'STALE_WORKSPACE' });
+    const events = await (await POST(event({ query: 'question' }, execute))).text();
+    expect(events).toContain('STALE_WORKSPACE');
+    expect(mocks.hydrate).not.toHaveBeenCalled();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it('stops on hydration refusal', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'ADMITTED' });
+    mocks.hydrate.mockReturnValue({ status: 'REFUSED', result: { refusalCode: 'INVALID_BINDING' } });
+    const events = await (await POST(event({ query: 'question' }, execute))).text();
+    expect(events).toContain('INVALID_BINDING');
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it('rejects client-supplied cache identity and invalid workspace selectors', async () => {
+    const execute = vi.fn();
+    expect((await POST(event({ query: 'question', cacheIdentity: {} }, execute))).status).toBe(400);
+    expect((await POST(event({ query: 'question', workspaceId: 'latest' }, execute))).status).toBe(400);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});

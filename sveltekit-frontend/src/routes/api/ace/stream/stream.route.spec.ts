@@ -58,7 +58,7 @@ describe('POST /api/ace/stream admission gate', () => {
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     expect(events).toContain('"type":"cache.blocked"');
     expect(events).toContain('"type":"synthesis.blocked"');
-    expect(events).toContain('"reason":"ACE_CONTEXT_MANIFEST_ADMISSION_REQUIRED"');
+    expect(events).toContain('"reason":"VERIFIED_CONTEXT_SERVICE_NOT_CONFIGURED"');
     expect(events).toContain('"type":"done"');
     expect(mocks.runAceScript).not.toHaveBeenCalled();
     expect(mocks.buildPreamble).not.toHaveBeenCalled();

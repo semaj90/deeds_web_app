@@ -2,11 +2,22 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
 import { loadRepoEnv, REPO_ROOT } from './connection-config.mjs';
+import { assessQualifiedBm25ResponseV1 } from './lib/qualified-bm25-response-v1.mjs';
 
 const [input, output] = process.argv.slice(2);
 if (!input || !/^\.tmp\/review\/[\w.-]+\.json$/.test(output ?? '')) throw Error('USAGE_INPUT_OUTPUT');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const seed = JSON.parse(readFileSync(input, 'utf8')).results?.[0];
+const receipt = JSON.parse(readFileSync(input, 'utf8'));
+let seed = receipt.results?.[0];
+if (receipt.schema === 'atlas.eg2-source-byte-qualification.v1') {
+  if (receipt.writesPerformed !== false || typeof receipt.evidencePath !== 'string') throw Error('SOURCE_RECEIPT_INVALID');
+  const evidence = readFileSync(receipt.evidencePath);
+  if (hash(evidence) !== receipt.evidenceSha256) throw Error('SOURCE_EVIDENCE_CHECKSUM_MISMATCH');
+  const rows = evidence.toString('utf8').split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  const verified = rows.find(row => row.verified === true && row.workspaceRevision === receipt.workspaceRevision);
+  seed = verified && { source_ref: verified.sourceRef, source_revision: verified.sourceRevision,
+    workspace_revision: verified.workspaceRevision };
+}
 const digest = /^sha256:[a-f0-9]{64}$/;
 if (!seed || !digest.test(seed.workspace_revision) || !digest.test(seed.source_revision) || !seed.source_ref) throw Error('SCOPE_INVALID');
 const target = realpathSync(resolve(REPO_ROOT, seed.source_ref));
@@ -23,14 +34,10 @@ const response = await fetch(`${url}/search/bm25`, { method: 'POST', headers: {
 let data = null;
 try { data = await response.json(); } catch {}
 const rows = Array.isArray(data?.results) ? data.results : [];
-const qualified = rows.filter(r => r.source_ref === seed.source_ref && r.source_revision === seed.source_revision &&
-  r.workspace_revision === seed.workspace_revision && r.identity_status === 'PASS' && r.score_type === 'PARADEDB_BM25' &&
-  typeof r.canonical_chunk_id === 'string' && Number.isFinite(r.score));
+const assessment = assessQualifiedBm25ResponseV1({ httpStatus: response.status, data, scope: seed });
 const report = { schema: 'atlas.deployed-qualified-bm25-probe.v1', httpStatus: response.status,
   requestedScope: { sourceRef: seed.source_ref, sourceRevision: seed.source_revision, workspaceRevision: seed.workspace_revision },
-  responseLane: data?.lane ?? null, scoreType: data?.score_type ?? null, returned: rows.length, qualified: qualified.length,
-  deployedQualifiedProof: response.ok && data?.qualified_only === true && data?.qualified_workspace_revision === seed.workspace_revision &&
-    data?.lane === 'postgres_bm25' && data?.score_type === 'PARADEDB_BM25' && rows.length > 0 && qualified.length === rows.length,
+  responseLane: data?.lane ?? null, scoreType: data?.score_type ?? null, ...assessment,
   writesPerformed: false, canonicalAuthority: false, responseDigest: data ? hash(JSON.stringify(data)) : null };
 writeFileSync(output, JSON.stringify(report, null, 2), { flag: 'wx' });
 console.log(JSON.stringify(report));

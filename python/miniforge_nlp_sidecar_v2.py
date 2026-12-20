@@ -184,8 +184,11 @@ class WebEvidenceResponseV1(BaseModel):
 
 class OaklibCandidateRequestV1(BaseModel):
     external_ids: list[str] = Field(..., min_length=1, max_length=32)
+    source_profile: Literal[
+        "configured", "codebase_semantic_proposal", "atlasdom_reconciled_proposal"
+    ] = Field(default="configured", alias="sourceProfile")
 
-    model_config = {"extra": "forbid"}
+    model_config = {"extra": "forbid", "populate_by_name": True}
 
 
 class OaklibCandidateResponseV1(BaseModel):
@@ -1816,15 +1819,29 @@ def oaklib_candidates(req: OaklibCandidateRequestV1) -> OaklibCandidateResponseV
     if len(set(subjects)) != len(subjects):
         raise HTTPException(status_code=422, detail="OAKLIB_EXTERNAL_IDS_DUPLICATED")
 
-    resource, ontology_revision = _configured_oaklib_resource()
     producer_revision = f"miniforge-nlp-sidecar-v2:sha256:{_RUNTIME_MODULE_SHA256}"
     try:
-        candidates = _load_oaklib_candidates(
-            resource_selector=str(resource),
-            subjects=subjects,
-            ontology_revision=ontology_revision,
-            producer_revision=producer_revision,
-        )
+        if req.source_profile == "atlasdom_reconciled_proposal":
+            raise HTTPException(status_code=422, detail="OAKLIB_PROFILE_CANDIDATE_LOOKUP_UNSUPPORTED")
+        if req.source_profile == "configured":
+            resource, ontology_revision = _configured_oaklib_resource()
+            candidates = _load_oaklib_candidates(
+                resource_selector=str(resource), subjects=subjects,
+                ontology_revision=ontology_revision, producer_revision=producer_revision,
+            )
+        else:
+            from parent_atlas_ontology.oaklib_resource_v1 import read_oaklib_proposal_profile_v1
+            from parent_atlas_ontology.oaklib_external_adapter import load_oaklib_candidate_bundle_v1
+            resource, ontology_revision, _ = read_oaklib_proposal_profile_v1(req.source_profile)
+            candidates = load_oaklib_candidate_bundle_v1(
+                resource_selector=str(resource), subjects=subjects,
+                source_selector="atlas-codebase-semantic-proposal",
+                ontology_revision=ontology_revision, producer_revision=producer_revision,
+            ).to_dict()
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
     except ImportError:
         raise HTTPException(status_code=503, detail="OAKLIB_DEPENDENCY_UNAVAILABLE") from None
     except Exception as exc:

@@ -111,8 +111,29 @@ def _validate_context_manifest_v2(manifest: Mapping[str, Any]) -> dict[str, Any]
         "selectedOrdinalSetChecksum", "evidenceRevisions", "ordinalMapChecksum",
         "retrievalPolicyRevision", "acePlaybookRevision",
     }
-    if not identity_keys.issubset(identity) or set(identity) - identity_keys - {"orderedSelectionChecksum", "taskBinding"}:
+    if not identity_keys.issubset(identity) or set(identity) - identity_keys - {"orderedSelectionChecksum", "taskBinding", "workspaceRevision", "sourceRevisionBindings", "sourceRevisionBindingsChecksum"}:
         raise ValueError("ACE_CONTEXT_MANIFEST_IDENTITY_SHAPE_INVALID")
+    if "workspaceRevision" in identity and (
+        "taskBinding" not in identity or not isinstance(identity["workspaceRevision"], str)
+        or not re.fullmatch(r"sha256:[a-f0-9]{64}", identity["workspaceRevision"])
+    ):
+        raise ValueError("ACE_CONTEXT_MANIFEST_WORKSPACE_REVISION_INVALID")
+    if ("sourceRevisionBindings" in identity) != ("sourceRevisionBindingsChecksum" in identity):
+        raise ValueError("ACE_CONTEXT_MANIFEST_SOURCE_BINDINGS_INVALID")
+    if "sourceRevisionBindings" in identity:
+        bindings = identity["sourceRevisionBindings"]
+        if not isinstance(bindings, list) or not bindings or any(
+            not isinstance(binding, Mapping) or set(binding) != {"sourceRef", "sourceRevision"}
+            or not isinstance(binding["sourceRef"], str) or not 1 <= len(binding["sourceRef"]) <= 2000
+            or not isinstance(binding["sourceRevision"], str) or not 1 <= len(binding["sourceRevision"]) <= 256
+            for binding in bindings
+        ) or len({binding["sourceRef"] for binding in bindings}) != len(bindings):
+            raise ValueError("ACE_CONTEXT_MANIFEST_SOURCE_BINDINGS_INVALID")
+        expected_bindings = _canonical_sha256_v1({
+            "schema": "atlas.context-manifest-source-revision-bindings.v1", "bindings": bindings,
+        })
+        if identity["sourceRevisionBindingsChecksum"] != expected_bindings:
+            raise ValueError("ACE_CONTEXT_MANIFEST_SOURCE_BINDINGS_CHECKSUM_MISMATCH")
     if "taskBinding" in identity:
         task = identity["taskBinding"]
         revision_fields = {"taskRevision", "sourceFileSha256", "workboardSnapshotSha256"}
@@ -150,6 +171,15 @@ def _validate_context_manifest_v2(manifest: Mapping[str, Any]) -> dict[str, Any]
         "v1RequestId": v1["requestId"],
         "v1SnapshotId": v1["snapshotId"],
         "v1CandidateBucket": v1["candidateBucket"],
+        **({"taskPrompt": {
+            "query": v1["query"],
+            "selectedNodeKeys": selected_nodes,
+            "evidenceRefs": evidence_refs,
+            "candidateCount": v1["candidateCount"],
+            "tokenBudget": v1["tokenBudget"],
+            "producerRevision": v1["producerRevision"],
+            "graphRevision": v1.get("graphRevision"),
+        }} if "taskBinding" in identity else {}),
         **dict(identity),
     }
     checksum = _canonical_sha256_v1(payload)

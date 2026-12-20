@@ -38,6 +38,25 @@ const snapshot = {
 };
 
 describe('AceContextManifestAdmissionV1', () => {
+  it('binds the snapshot workspace for task prompts and refuses unqualified workspaces', () => {
+    const taskBinding = {
+      schema: 'atlas.documentation-task-binding.v1' as const,
+      logicalTaskKey: 'change:T6', taskRevision: 'sha256:' + 'b'.repeat(64),
+      sourceRef: 'openspec/changes/change/tasks.md', sourceFileSha256: 'sha256:' + 'c'.repeat(64),
+      workboardSnapshotSha256: 'sha256:' + 'd'.repeat(64),
+    };
+    const promptBinding = { taskBinding, query: 'repair', modelRevision: 'model:r1', promptTemplateRevision: 'prompt:r1' };
+    const input = { snapshot, promptBinding, requestId: 'request:1', tokenBudget: 512,
+      retrievalPolicyRevision: 'policy:r1', acePlaybookRevision: 'playbook:r1',
+      representationRevision: 'semantic:r1', graphRevision: 'graph:r1' };
+    expect(() => buildAceContextManifestAdmissionV1(input)).toThrow('ACE_MANIFEST_TASK_WORKSPACE_REVISION_UNQUALIFIED');
+    const workspaceRevision = 'sha256:' + 'e'.repeat(64);
+    const qualified = { ...snapshot, workspaceRevision, rows: snapshot.rows.map(row => ({ ...row, workspaceRevision })) };
+    const result = buildAceContextManifestAdmissionV1({ ...input, snapshot: qualified });
+    expect(result.manifest.identityInput.workspaceRevision).toBe(workspaceRevision);
+    expect(result.manifest.identityInput.taskBinding).toEqual(taskBinding);
+  });
+
   it('builds deterministic V2 identity from an existing snapshot', () => {
     const a = buildAceContextManifestAdmissionV1({
       snapshot,

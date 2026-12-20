@@ -50,6 +50,9 @@ export const ContextManifestV2IdentityInputSchema = z.object({
   orderedSelectionChecksum: z.string().min(1).optional(),
   // Optional for backward compatibility; task-bound documentation flows include this in identity.
   taskBinding: ContextManifestTaskBindingV1Schema.optional(),
+  // Optional for legacy manifests. Task-scoped execution supplies the admitted
+  // workspace revision so it participates in the manifest identity.
+  workspaceRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(),
   // Exact per-source mapping; aggregate sourceRevision alone cannot qualify multi-source evidence.
   sourceRevisionBindings: z.array(ContextManifestSourceRevisionBindingV1Schema).min(1).optional(),
   sourceRevisionBindingsChecksum: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -101,6 +104,17 @@ export function buildContextManifestV2(
     v1RequestId: v1.requestId,
     v1SnapshotId: v1.snapshotId,
     v1CandidateBucket: v1.candidateBucket,
+    // Task-scoped prompts bind the actual query and evidence selection too.
+    // Keep the historical checksum contract for unscoped manifests.
+    ...(parsedInput.taskBinding ? { taskPrompt: {
+      query: v1.query,
+      selectedNodeKeys: v1.selectedNodeKeys,
+      evidenceRefs: v1.evidenceRefs,
+      candidateCount: v1.candidateCount,
+      tokenBudget: v1.tokenBudget,
+      producerRevision: v1.producerRevision,
+      graphRevision: v1.graphRevision ?? null,
+    } } : {}),
     ...parsedInput,
   });
   return ContextManifestV2Schema.parse({

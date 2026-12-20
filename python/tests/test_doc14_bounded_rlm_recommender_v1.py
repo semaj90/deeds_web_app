@@ -224,16 +224,38 @@ class Doc14BoundedRlmRecommenderTests(unittest.TestCase):
             "workboardSnapshotSha256": "sha256:" + "3" * 64,
         }
         manifest["identityInput"]["taskBinding"] = task
+        manifest["identityInput"]["workspaceRevision"] = "sha256:" + "a" * 64
+        bindings = [{"sourceRef": "docs/example.md", "sourceRevision": "sha256:" + "b" * 64}]
+        manifest["identityInput"]["sourceRevisionBindings"] = bindings
+        manifest["identityInput"]["sourceRevisionBindingsChecksum"] = _canonical_sha256_v1({
+            "schema": "atlas.context-manifest-source-revision-bindings.v1", "bindings": bindings,
+        })
         identity = {
             "schema": "atlas.context-manifest-v2-identity.v1",
             "v1RequestId": manifest["v1"]["requestId"],
             "v1SnapshotId": manifest["v1"]["snapshotId"],
             "v1CandidateBucket": manifest["v1"]["candidateBucket"],
+            "taskPrompt": {
+                key: manifest["v1"].get(key) for key in (
+                    "query", "selectedNodeKeys", "evidenceRefs", "candidateCount",
+                    "tokenBudget", "producerRevision", "graphRevision",
+                )
+            },
             **manifest["identityInput"],
         }
         manifest["identityChecksum"] = _canonical_sha256_v1(identity)
         verified = _validate_context_manifest_v2(manifest)
         self.assertEqual(verified["identityInput"]["taskBinding"], task)
+
+        original_query = manifest["v1"]["query"]
+        manifest["v1"]["query"] = "substituted query"
+        with self.assertRaisesRegex(ValueError, "ACE_CONTEXT_MANIFEST_CHECKSUM_MISMATCH"):
+            _validate_context_manifest_v2(manifest)
+        manifest["v1"]["query"] = original_query
+        bindings[0]["sourceRevision"] = "substituted"
+        with self.assertRaisesRegex(ValueError, "ACE_CONTEXT_MANIFEST_SOURCE_BINDINGS_CHECKSUM_MISMATCH"):
+            _validate_context_manifest_v2(manifest)
+        bindings[0]["sourceRevision"] = "sha256:" + "b" * 64
 
         task["taskRevision"] = "sha256:" + "4" * 64
         with self.assertRaisesRegex(ValueError, "ACE_CONTEXT_MANIFEST_CHECKSUM_MISMATCH"):

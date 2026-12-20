@@ -38,12 +38,15 @@ export async function recommendFromOfficialDocReadbackV1(input: {
   candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
   candidateFeatureSnapshot?: CandidateFeatureSnapshotEnvelopeV1 | null;
   taskBinding?: DocumentationTaskBindingV1;
+  workspaceRevision?: string;
   python: string | undefined;
   llamaUrl: string | undefined;
   repoRoot: string;
   signal?: AbortSignal;
 }) {
   const blocked = (reason: string) => ({ status: 'BLOCKED', reason, recommendation: null });
+  if (input.taskBinding && !/^sha256:[a-f0-9]{64}$/.test(input.workspaceRevision ?? ''))
+    return blocked('DOC14_TASK_WORKSPACE_AUTHORITY_REQUIRED');
   if (!input.python || !input.llamaUrl) return blocked('DOC14_DSPY_NOT_CONFIGURED');
   const isLexical = input.candidateOrdinalMap?.schema === 'atlas.external-doc-lexical-ordinal-map.v1';
   if (isLexical && !input.candidateFeatureSnapshot) return blocked('DOC14_FEATURE_SNAPSHOT_NOT_READY');
@@ -55,6 +58,7 @@ export async function recommendFromOfficialDocReadbackV1(input: {
         readback: input.readback,
         featureSnapshot: input.candidateFeatureSnapshot,
         ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+        ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
       })
     : buildExternalDocContextManifestV1({
         requestId: input.requestId,
@@ -63,6 +67,7 @@ export async function recommendFromOfficialDocReadbackV1(input: {
         readback: input.readback,
         ...(input.candidateOrdinalMap ? { candidateOrdinalMap: input.candidateOrdinalMap } : {}),
         ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+        ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
       });
   if (!manifest || manifest.v1.candidateCount > 4) return blocked('DOC14_CONTEXT_NOT_READY');
   const rows = input.readback.citations.map((citation) => ({

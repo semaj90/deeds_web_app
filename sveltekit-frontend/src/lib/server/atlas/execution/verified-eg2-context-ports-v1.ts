@@ -1,0 +1,81 @@
+import { createHash } from 'node:crypto';
+import { createVerifiedContextServiceV1, type VerifiedContextServicePortsV1 } from './verified-context-service-v1.js';
+import { resolveVerifiedEg2QueryV1, type VerifiedEg2QueryConfigV1 } from './verified-eg2-query-provider-v1.js';
+import { scoreQualifiedEg2CandidatesV1 } from '../openspec-board/qualified-eg2-candidate-scores-v1.js';
+import type { CanonicalEg2EvidenceV1, ProvenChunkReadbackV1 } from '../openspec-board/task-to-ace-vertical-slice-v1.js';
+
+type Ports = VerifiedContextServicePortsV1;
+type TopKInput = NonNullable<Awaited<ReturnType<Ports['retrieveTopKInput']>>>;
+type QueryResult = NonNullable<Awaited<ReturnType<typeof resolveVerifiedEg2QueryV1>>>;
+
+/**
+ * Request-local composition. The retrieval producer receives the exact vector
+ * whose digest is admitted by the context service. It must return its own
+ * queryRepresentationBinding after actually using that vector for features.
+ */
+export function createVerifiedEg2ContextServiceV1(input: {
+  ports: Omit<Ports, 'resolveQueryRepresentation' | 'retrieveTopKInput'>;
+  queryConfig: VerifiedEg2QueryConfigV1;
+  retrieve: (args: Parameters<Ports['retrieveTopKInput']>[0] & { queryVector: readonly number[] }) => Promise<TopKInput | null>;
+  /** Independently read the selected canonical chunks under the same authorized scope. */
+  readDocuments: (args: { scope: Parameters<Ports['retrieveTopKInput']>[0]['scope']; ordinalMap: TopKInput['ordinalMap'] }) => Promise<{
+    chunks: readonly ProvenChunkReadbackV1[];
+    proofs: ReadonlyMap<string, CanonicalEg2EvidenceV1>;
+    representationRevision: string;
+    modelArtifactSha256: string;
+    tokenizerSha256: string;
+  } | null>;
+  resolveQuery?: typeof resolveVerifiedEg2QueryV1;
+}) {
+  return {
+    async execute(actorId: string | null, request: unknown) {
+      let bound: QueryResult | null = null;
+      const service = createVerifiedContextServiceV1({
+        ...input.ports,
+        resolveQueryRepresentation: async ({ request }) => {
+          bound = await (input.resolveQuery ?? resolveVerifiedEg2QueryV1)(request.query, input.queryConfig);
+          if (bound) {
+            if (bound.vector.length !== 768 || bound.vector.some(v => !Number.isFinite(v))) {
+              bound = null;
+              return null;
+            }
+            const bytes = Buffer.alloc(768 * 4);
+            bound.vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
+            if (createHash('sha256').update(bytes).digest('hex') !== bound.representation.vectorDigest) {
+              bound = null;
+              return null;
+            }
+          }
+          return bound?.representation ?? null;
+        },
+        retrieveTopKInput: async args => {
+          if (!bound || bound.representation.queryDigest !== args.queryRepresentation.queryDigest
+            || bound.representation.vectorDigest !== args.queryRepresentation.vectorDigest) return null;
+          const retrieved = await input.retrieve({ ...args, queryVector: bound.vector });
+          if (!retrieved) return null;
+          const documents = await input.readDocuments({ scope: args.scope, ordinalMap: retrieved.ordinalMap });
+          if (!documents || documents.representationRevision !== retrieved.representationRevision) return null;
+          const candidates = new Map(retrieved.ordinalMap.candidates.map(c => [c.canonicalId, c]));
+          if (documents.chunks.length !== candidates.size || documents.chunks.some(chunk => {
+            const candidate = candidates.get(chunk.canonicalChunkId);
+            return !candidate || candidate.packetKey !== chunk.packetKey || candidate.sourceRef !== chunk.sourceRef
+              || candidate.sourceRevision !== chunk.sourceRevision || !args.scope.allowedSourceRefs.includes(chunk.sourceRef);
+          })) return null;
+          const scores = scoreQualifiedEg2CandidatesV1({ query: {
+            query: args.request.query, vector: bound.vector, representation: bound.representation,
+            documentModelArtifactSha256: documents.modelArtifactSha256, documentTokenizerSha256: documents.tokenizerSha256,
+            documentRepresentationRevision: documents.representationRevision,
+          }, workspaceRevision: args.scope.workspaceRevision, representationRevision: documents.representationRevision,
+          chunks: documents.chunks, proofs: documents.proofs });
+          if (retrieved.snapshot.rows.length !== scores.size || retrieved.snapshot.rows.some(row => {
+            const score = scores.get(row.canonicalId);
+            return score === undefined || row.semanticRelevance === null || !Number.isFinite(row.semanticRelevance)
+              || Math.abs(row.semanticRelevance - score) > 1e-6 || !row.laneMask.includes('semantic');
+          })) return null;
+          return retrieved;
+        },
+      });
+      return service.execute(actorId, request);
+    },
+  };
+}

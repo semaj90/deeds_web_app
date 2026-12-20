@@ -4,6 +4,7 @@ import { buildDenseDocCandidateDiscoveryV1, searchDocCorpusDense } from './doc-i
 import { buildVerifiedCitationPreviewV1, readVerifiedCanonicalDocChunksV1 } from './external-doc-citation-readback-v1.js';
 import { buildExternalDocCandidateOrdinalMapV1, buildExternalDocContextManifestV1 } from './external-doc-context-manifest-v1.js';
 import { readOpenSpecTaskReceiptView, resolveCurrentOpenSpecTaskBindingV1 } from '../openspec-board/task-receipt-view-v1.js';
+import { resolveTrustedWorkspaceAuthorityV1 } from '../../retrieval/trusted-workspace-authority-v1.js';
 
 export interface ExternalDocTaskRefV1 {
 	logicalTaskKey: string;
@@ -11,6 +12,7 @@ export interface ExternalDocTaskRefV1 {
 }
 
 export interface ExternalDocTaskContextDependenciesV1 {
+	resolveWorkspace: typeof resolveTrustedWorkspaceAuthorityV1;
 	readTask: typeof readOpenSpecTaskReceiptView;
 	searchDense: typeof searchDocCorpusDense;
 	readback: typeof readVerifiedCanonicalDocChunksV1;
@@ -18,6 +20,7 @@ export interface ExternalDocTaskContextDependenciesV1 {
 }
 
 const DEFAULT_DEPENDENCIES: ExternalDocTaskContextDependenciesV1 = {
+	resolveWorkspace: resolveTrustedWorkspaceAuthorityV1,
 	readTask: readOpenSpecTaskReceiptView,
 	searchDense: searchDocCorpusDense,
 	readback: readVerifiedCanonicalDocChunksV1,
@@ -38,6 +41,11 @@ export async function buildExternalDocTaskContextV1(input: {
 	const resolved = await resolveCurrentOpenSpecTaskBindingV1(input.taskRef, dependencies.readTask);
 	if (resolved.status !== 'CURRENT') return resolved;
 	const { taskBinding } = resolved;
+	const workspace = await dependencies.resolveWorkspace();
+	if (workspace.status !== 'TRUSTED') return {
+		status: 'BLOCKED_WORKSPACE_AUTHORITY' as const, reason: workspace.reason,
+		canonicalAuthority: false as const, writesPerformed: false as const,
+	};
 	const search = await dependencies.searchDense({
 		pool: input.pool,
 		queryVector: input.queryVector,
@@ -60,6 +68,7 @@ export async function buildExternalDocTaskContextV1(input: {
 		readback,
 		candidateOrdinalMap: candidateOrdinalMap ?? undefined,
 		taskBinding,
+		workspaceRevision: workspace.workspaceRevision,
 	}) : null;
 	const citations = contextManifest ? readback.citations.map((citation) => {
 		const { verifiedText, ...citationIdentity } = citation;

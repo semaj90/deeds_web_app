@@ -152,6 +152,16 @@ describe('SearchRuntime Top-K Caller (v1)', () => {
       sourceFetchPort: port,
       graphifyLifecycle: 'COMPLETED',
     };
+    const alteredValues = [...columnar.featureValues];
+    alteredValues[0] = alteredValues[0]! + 1;
+    expect(() => executeSearchRuntimeTopKV1({
+      ...searchInput, columnar: { ...columnar, featureValues: alteredValues },
+    })).toThrow('SEARCH_RUNTIME_TOPK_COLUMNAR_SNAPSHOT_MISMATCH');
+    const alteredPresence = [...columnar.featurePresence];
+    alteredPresence[0] = alteredPresence[0] === 1 ? 0 : 1;
+    expect(() => executeSearchRuntimeTopKV1({
+      ...searchInput, columnar: { ...columnar, featurePresence: alteredPresence },
+    })).toThrow('SEARCH_RUNTIME_TOPK_COLUMNAR_SNAPSHOT_MISMATCH');
     const result = executeSearchRuntimeTopKV1(searchInput);
 
     // Assertions

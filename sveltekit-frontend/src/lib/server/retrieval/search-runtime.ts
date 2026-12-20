@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
+import { buildRankedListIdentityV1 } from './ranked-list-identity-v1.js';
 import type { FeatureEnvelope } from './feature-envelope.js';
 import type { ScorerOptions } from './candidate-scorer.js';
 import type { PostProcessConfig } from './post-process-reranker.js';
@@ -1386,7 +1387,7 @@ export class SearchRuntime {
 
         // Log exposure events for the recommendation ledger (fire-and-forget)
         // Must happen after final ranking so positions are accurate.
-        const { logExposureEvents } = await import('./recommendation-events.js');
+        const { logExposureEvents, pseudonymizeActor } = await import('./recommendation-events.js');
         logExposureEvents(
           finalPackets.map((pkt, idx) => ({
             packet_key: pkt.packet_key ?? pkt.chunk_id,
@@ -1396,7 +1397,9 @@ export class SearchRuntime {
           {
             query_text: query.text,
             session_key: query.spanContext?.traceId,
-            actor_key: this.userId,
+            actor_key: this.userId ? pseudonymizeActor(this.userId) : undefined,
+            ranked_list_id: buildRankedListIdentityV1(runId, finalPackets) ?? undefined,
+            model_version: reranked[0]?.model_version,
           },
         );
       }

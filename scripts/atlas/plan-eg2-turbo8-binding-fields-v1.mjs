@@ -3,13 +3,25 @@ import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 import { buildEg2Turbo8BindingV1, eg2Turbo8Mrl512RecipeRevisionV1, proposeEg2RegistryRepresentationRevisionV1 } from './lib/eg2-turbo8-projection-input-contract-v1.mjs';
+import { bindEg2Turbo8CanaryEvidenceV1 } from './lib/eg2-turbo8-canary-proposal-evidence-v1.mjs';
 
 const { Client } = createRequire(new URL('../../sveltekit-frontend/package.json', import.meta.url))('pg');
-const [auditPath, output, expectedAuditSha256] = process.argv.slice(2);
+const [auditPath, output, expectedAuditSha256, canaryPath, expectedCanarySha256, sourceReceiptPath] = process.argv.slice(2);
 if (!auditPath || !output || !/^[a-f0-9]{64}$/.test(expectedAuditSha256 ?? '')) {
   throw new Error('USAGE: node script registry-audit.json new-proposal.json expected-audit-sha256');
 }
 const sha = b => createHash('sha256').update(b).digest('hex');
+if ([canaryPath, expectedCanarySha256, sourceReceiptPath].some(Boolean) &&
+    (!canaryPath || !/^[a-f0-9]{64}$/.test(expectedCanarySha256 ?? '') || !sourceReceiptPath)) {
+  throw new Error('CANARY_PATH_HASH_AND_SOURCE_RECEIPT_REQUIRED');
+}
+let canary;
+if (canaryPath) {
+  const bytes = readFileSync(canaryPath);
+  if (sha(bytes) !== expectedCanarySha256) throw new Error('CANARY_CHECKSUM_MISMATCH');
+  canary = JSON.parse(bytes);
+  if (sha(readFileSync(sourceReceiptPath)) !== canary.sourceReceiptSha256) throw new Error('SOURCE_RECEIPT_CHECKSUM_MISMATCH');
+}
 const input = readFileSync(auditPath);
 if (sha(input) !== expectedAuditSha256) {
   throw new Error('REGISTRY_AUDIT_DIGEST_MISMATCH');
@@ -71,10 +83,14 @@ try {
       proposedRegistryRevision,
       blockers,writeAuthorized:false};
   });
+  const canaryEvidence = canary ? bindEg2Turbo8CanaryEvidenceV1(canary, proposals) : null;
   await db.query('ROLLBACK');
   const report = {schema:'atlas.eg2-turbo8-binding-field-proposal.v1',inputSha256:sha(input),
     observedAt:new Date().toISOString(),modelArtifactDigest:base.artifact_digest,tokenizerRevision:base.tokenizer_revision,
-    proposals,writesPerformed:false,productionAdmission:false};
+    proposals,canaryEvidence,canarySha256:canary ? expectedCanarySha256 : null,
+    sourceReceiptSha256:canary?.sourceReceiptSha256 ?? null,
+    remainingAuthorityGates:['POINT_GENERATION_PROVENANCE_UNPROVEN','WORKSPACE_ADMISSION_AND_WRITE_GRANT_REQUIRED','FULL_COLLECTION_COVERAGE_REQUIRED'],
+    writesPerformed:false,productionAdmission:false};
   const serialized = JSON.stringify(report,null,2);
   writeFileSync(output,serialized,{flag:'wx'});
   console.log(JSON.stringify({sha256:sha(serialized),collections:proposals.length,
