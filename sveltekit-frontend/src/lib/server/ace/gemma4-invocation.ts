@@ -146,6 +146,13 @@ export class Gemma4Invoker {
       let assembled = '';
       let finishReason = 'unknown';
       let usage: GemmaResponse['usage'];
+      let streamModelVerified = false;
+      const pendingDeltas: string[] = [];
+      const finishBoundStream = () => {
+        if (bound && (finishReason === 'unknown' || !streamModelVerified || !usage))
+          throw new Error('GEMMA_STREAM_INCOMPLETE');
+        if (bound) for (const delta of pendingDeltas) onContentDelta?.(delta);
+      };
       const decoder = new TextDecoder();
       let buf = '';
       for await (const chunk of response.body as any) {
@@ -157,7 +164,7 @@ export class Gemma4Invoker {
           if (!trimmed.startsWith('data:')) continue;
           const payload = trimmed.slice(5).trim();
           if (payload === '[DONE]') {
-            if (bound && finishReason === 'unknown') throw new Error('GEMMA_STREAM_INCOMPLETE');
+            finishBoundStream();
             return { model, content: assembled.trim(), verifiedInputTokens, promptTokenSha256, finish_reason: finishReason,
               usage, generated_at: new Date().toISOString() };
           }
@@ -166,6 +173,7 @@ export class Gemma4Invoker {
             if (bound && typeof parsed.model === 'string' && parsed.model !== model) {
               throw new Error('GEMMA_STREAM_MODEL_ID_MISMATCH');
             }
+            if (bound && parsed.model === model) streamModelVerified = true;
             if (bound && parsed.usage) {
               const u = parsed.usage;
               if (!Number.isSafeInteger(u.prompt_tokens) || !Number.isSafeInteger(u.completion_tokens)
@@ -178,7 +186,8 @@ export class Gemma4Invoker {
             const content = parsed.choices?.[0]?.delta?.content;
             if (typeof content === 'string' && content.length) {
               assembled += content;
-              onContentDelta?.(content);
+              if (bound) pendingDeltas.push(content);
+              else onContentDelta?.(content);
             }
             if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
             if (parsed.usage) usage = parsed.usage;
@@ -189,7 +198,7 @@ export class Gemma4Invoker {
         }
       }
 
-      if (bound && finishReason === 'unknown') throw new Error('GEMMA_STREAM_INCOMPLETE');
+      finishBoundStream();
       return {
         model,
         content: assembled.trim(),

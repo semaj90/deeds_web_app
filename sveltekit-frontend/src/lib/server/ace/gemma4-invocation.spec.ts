@@ -7,12 +7,13 @@ vi.mock('node-fetch', () => ({ default: post }));
 
 const options = { modelRevision: 'model-fixture', maxInputTokens: 3, reservedOutputTokens: 2, contextLimitTokens: 5 };
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
+const streamMeta = (tokens: number) => Buffer.from(`data: {"model":"model-fixture","usage":{"prompt_tokens":${tokens},"completion_tokens":1,"total_tokens":${tokens + 1}}}\n`);
 function fixture(tokens: unknown) {
   post.mockReset()
     .mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
     .mockResolvedValueOnce(ok({ prompt: 'templated input' }))
     .mockResolvedValueOnce(ok({ tokens }))
-    .mockResolvedValueOnce({ ok: true, body: [Buffer.from('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n')] });
+    .mockResolvedValueOnce({ ok: true, body: [streamMeta(3), Buffer.from('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n')] });
   return new Gemma4Invoker('http://fixture.invalid');
 }
 
@@ -64,6 +65,7 @@ describe('verified Gemma request preflight', () => {
       .mockResolvedValueOnce(ok({ prompt: 'templated input' }))
       .mockResolvedValueOnce(ok({ tokens: [1, 2] }))
       .mockResolvedValueOnce({ ok: true, body: [
+        streamMeta(2),
         Buffer.from('data: {"choices":[{"delta":{"reasoning_content":"private"}}]}\n'),
         Buffer.from('data: {"choices":[{"delta":{"content":"hello "}}]}\n'),
         Buffer.from('data: {"choices":[{"delta":{"content":"world"},"finish_reason":"stop"}]}\n'),
@@ -85,5 +87,28 @@ describe('verified Gemma request preflight', () => {
     const signal = post.mock.calls[3][1].signal as AbortSignal;
     controller.abort();
     expect(signal.aborted).toBe(true);
+  });
+  it('withholds bound content when final model or usage proof is missing', async () => {
+    const invoker = fixture([1]);
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [Buffer.from('data: {"choices":[{"delta":{"content":"unverified"},"finish_reason":"stop"}]}\n')] });
+    const deltas: string[] = [];
+    const result = await invoker.invoke('policy', 'query', options, text => deltas.push(text));
+    expect(result.finish_reason).toBe('error');
+    expect(result.content).toContain('GEMMA_STREAM_INCOMPLETE');
+    expect(deltas).toEqual([]);
+  });
+  it('withholds earlier deltas when a later usage receipt conflicts', async () => {
+    const invoker = fixture([1]);
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [
+        Buffer.from('data: {"model":"model-fixture","choices":[{"delta":{"content":"partial"}}]}\n'),
+        Buffer.from('data: {"usage":{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3},"choices":[{"finish_reason":"stop"}]}\n'),
+      ] });
+    const deltas: string[] = [];
+    expect((await invoker.invoke('policy', 'query', options, text => deltas.push(text))).finish_reason).toBe('error');
+    expect(deltas).toEqual([]);
   });
 });
