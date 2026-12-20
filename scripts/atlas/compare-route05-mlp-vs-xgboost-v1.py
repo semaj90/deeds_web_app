@@ -187,15 +187,25 @@ def run_frozen_mlp_vs_xgboost_v1(
 
     # 2. XGBoost (ROUTE-05) on the identical frozen split
     t1 = time.perf_counter()
-    xgb_reg = xgb.XGBRegressor(
-        n_estimators=24,
-        max_depth=3,
-        learning_rate=0.15,
-        random_state=seed,
-        n_jobs=1,
-    )
-    xgb_reg.fit(x_train, y_train)
-    xgb_pred = xgb_reg.predict(x_eval).astype(np.float32)
+    if query_groups is None:
+        xgb_reg = xgb.XGBRegressor(n_estimators=24, max_depth=3, learning_rate=0.15, random_state=seed, n_jobs=1)
+        xgb_reg.fit(x_train, y_train)
+        xgb_pred = xgb_reg.predict(x_eval).astype(np.float32)
+        xgb_objective = "reg:squarederror"
+    else:
+        # Ranking gradients require contiguous query groups. Restore prediction
+        # order by predicting on the original evaluation matrix.
+        train_groups = [query_groups[i] for i in train_idx]
+        order = sorted(range(len(train_groups)), key=lambda i: train_groups[i])
+        ordered_groups = [train_groups[i] for i in order]
+        sizes = [sum(g == label for g in ordered_groups) for label in sorted(set(ordered_groups))]
+        dtrain = xgb.DMatrix(x_train[order], label=y_train[order])
+        dtrain.set_group(sizes)
+        booster = xgb.train({"objective": "rank:ndcg", "ndcg_exp_gain": False,
+                             "max_depth": 3, "eta": 0.15, "seed": seed, "nthread": 1,
+                             "tree_method": "hist"}, dtrain, num_boost_round=24)
+        xgb_pred = booster.predict(xgb.DMatrix(x_eval)).astype(np.float32)
+        xgb_objective = "rank:ndcg"
     xgb_ms = round((time.perf_counter() - t1) * 1000.0, 3)
 
     return {
@@ -209,6 +219,7 @@ def run_frozen_mlp_vs_xgboost_v1(
             "elapsedMs": mlp_ms,
         },
         "xgboost": {
+            "objective": xgb_objective,
             "evalMse": round(float(np.mean((xgb_pred - y_eval) ** 2)), 6),
             "evalNdcg5": round(grouped_ndcg_at_k_v1(y_eval, xgb_pred, eval_groups, k=5), 6),
             "elapsedMs": xgb_ms,

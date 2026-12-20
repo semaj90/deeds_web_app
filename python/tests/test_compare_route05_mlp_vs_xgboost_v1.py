@@ -65,6 +65,7 @@ class Route05MlpVsXgboostTests(unittest.TestCase):
             x, y, seed=7, epochs=3, query_groups=groups, source_families=families,
         )
         self.assertEqual(result["split"]["mode"], "source_family_component_holdout")
+        self.assertEqual(result["xgboost"]["objective"], "rank:ndcg")
         self.assertTrue(set(result["split"]["trainGroups"]).isdisjoint(result["split"]["evalGroups"]))
         self.assertEqual(result["missingFeatureHandling"], "TRAIN_ONLY_MEDIAN_WITH_EXPLICIT_AVAILABILITY_MASK")
 
