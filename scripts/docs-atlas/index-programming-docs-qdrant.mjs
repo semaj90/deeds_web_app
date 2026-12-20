@@ -94,6 +94,18 @@ export function deterministicPointId(key) {
   return hash.readUInt32BE(0) % 2147483648;
 }
 
+export function frozenDocProjectionStatusV1({ write, selectedCount, verifiedCount, pendingCount, readbackCount }) {
+  if (![selectedCount, verifiedCount, pendingCount, readbackCount].every(n => Number.isSafeInteger(n) && n >= 0)
+    || selectedCount !== verifiedCount + pendingCount || readbackCount > pendingCount) {
+    throw new Error('FROZEN_DOC_PROJECTION_COUNTS_INVALID');
+  }
+  if (!selectedCount) return 'EMPTY_COHORT';
+  if (!pendingCount) return 'EXISTING_PROJECTION_READBACK_VERIFIED';
+  if (!write) return 'DRY_RUN_READY_FOR_CANARY';
+  if (readbackCount !== pendingCount) throw new Error('DOCS_PROJECTION_READBACK_INCOMPLETE');
+  return 'PROJECTION_READBACK_VERIFIED';
+}
+
 const sha256 = (value) => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
 function canonicalEncodeEvidenceValue(value) {
   if (value === null) return 'n;';
@@ -425,7 +437,8 @@ async function projectFrozenPgDocCohort() {
 
   const receipt = {
     schema: 'atlas.external-doc-frozen-pg-vector-projection-receipt.v1',
-    status: WRITE ? 'PROJECTION_READBACK_VERIFIED' : 'DRY_RUN_READY_FOR_CANARY',
+    status: frozenDocProjectionStatusV1({ write: WRITE, selectedCount: selected.length,
+      verifiedCount: verifiedExisting.length, pendingCount: writeCandidates.length, readbackCount: readbacks.length }),
     generatedAt: new Date().toISOString(),
     collection: DOCS_COLLECTION,
     collectionPointsBefore: collection.points_count,
@@ -445,6 +458,7 @@ async function projectFrozenPgDocCohort() {
     writeBatchCount: WRITE ? Math.ceil(writeCandidates.length / 128) : 0,
     qdrantReadbackCount: readbacks.length,
     existingPointsVerified: verifiedExisting.length,
+    pendingProjectionCount: writeCandidates.length,
     maxAbsVectorDelta: Math.max(0, ...[...verifiedExisting, ...readbacks].map((item) => item.maxAbsVectorDelta)),
     canonicalAuthority: false,
     inferencePerformed: false,

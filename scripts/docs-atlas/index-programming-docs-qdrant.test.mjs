@@ -3,7 +3,17 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { buildFrozenDocPoint, computeExternalDocChunkEvidenceRevision, deterministicPointId, verifyFrozenDocRows } from './index-programming-docs-qdrant.mjs';
+import { buildFrozenDocPoint, computeExternalDocChunkEvidenceRevision, deterministicPointId, frozenDocProjectionStatusV1, verifyFrozenDocRows } from './index-programming-docs-qdrant.mjs';
+
+test('distinguishes verified existing projections from pending and incomplete writes', () => {
+  const counts = { selectedCount: 852, verifiedCount: 852, pendingCount: 0, readbackCount: 0 };
+  assert.equal(frozenDocProjectionStatusV1({ ...counts, write: false }), 'EXISTING_PROJECTION_READBACK_VERIFIED');
+  const pending = { selectedCount: 2, verifiedCount: 1, pendingCount: 1, readbackCount: 0 };
+  assert.equal(frozenDocProjectionStatusV1({ ...pending, write: false }), 'DRY_RUN_READY_FOR_CANARY');
+  assert.throws(() => frozenDocProjectionStatusV1({ ...pending, write: true }), /READBACK_INCOMPLETE/);
+  assert.equal(frozenDocProjectionStatusV1({ ...pending, write: true, readbackCount: 1 }), 'PROJECTION_READBACK_VERIFIED');
+  assert.throws(() => frozenDocProjectionStatusV1({ ...counts, pendingCount: 1 }), /COUNTS_INVALID/);
+});
 
 test('refuses the legacy embedding write path before contacting services', () => {
   const script = fileURLToPath(new URL('./index-programming-docs-qdrant.mjs', import.meta.url));
