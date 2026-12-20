@@ -39,6 +39,14 @@ describe('classifyMcpToolPolicyV1', () => {
     const other = classifyMcpToolPolicyV1(surfaceWithTools(['ops.fixer_pattern_store'], 'parent-atlas:mcp:other'));
     expect(other.entries[0]).toMatchObject({ permissionClass: 'UNKNOWN', approvalRequired: true });
   });
+
+  it('requires approval for TRACE execution and storage contracts', () => {
+    const policy = classifyMcpToolPolicyV1(surfaceWithTools([
+      'ops.update_LLMS.md', 'ops.record_fix_attempt', 'ops.gpu_attention',
+      'ops.gpu_pagerank', 'ops.gpu_topk', 'ops.run_targeted_test', 'ops.run_quality_gate',
+    ], 'parent-atlas:mcp:trace'));
+    expect(policy.entries.every(e => e.permissionClass === 'WRITE' && e.approvalRequired)).toBe(true);
+  });
   it('classifies a known atlas-tool-registry READ tool correctly', () => {
     const policy = classifyMcpToolPolicyV1(surfaceWithTools(['atlas.search'], 'parent-atlas:mcp:trace'));
     expect(policy.entries[0].permissionClass).toBe('READ');

@@ -53,9 +53,13 @@ const ATLAS_TOOLS_MCP_PERMISSIONS: Record<string, { permissionClass: MCPPermissi
   record_outcome: { permissionClass: 'WRITE', approvalRequired: true },
 };
 
-// TRACE's TOOL_CALL_CONTRACTS declares this storage operation WRITE and
-// its handler requires the operator token. Keep the server scope explicit.
-const TRACE_WRITE_CONTRACTS = new Set(['ops.fixer_pattern_store']);
+// TRACE TOOL_CONTRACT_REGISTRY declares these WRITE or EXEC. Both require
+// approval here, including operations that execute a process or GPU work.
+const TRACE_WRITE_CONTRACTS = new Set([
+  'ops.update_LLMS.md', 'ops.record_fix_attempt', 'ops.fixer_pattern_store',
+  'ops.gpu_attention', 'ops.gpu_pagerank', 'ops.gpu_topk',
+  'ops.run_targeted_test', 'ops.run_quality_gate',
+]);
 
 const ACP_DRY_RUN_TOOLS = new Set([
   'knowledge:search', 'db:query', 'cache:get', 'cache:set', 'llm:generate',
