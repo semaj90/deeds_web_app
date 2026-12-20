@@ -3,6 +3,12 @@ import { createHash } from 'node:crypto';
 const hash = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 const digest = (value) => typeof value === 'string' ? value.replace(/^sha256:/, '') : null;
 
+/** Legacy numeric IDs used by index-programming-docs-qdrant.mjs for this collection. */
+export function externalDocProjectionPointIdV1(chunkId) {
+  if (typeof chunkId !== 'string' || !chunkId) throw new Error('CHUNK_ID_REQUIRED');
+  return createHash('md5').update(chunkId, 'utf8').digest().readUInt32BE(0) % 2147483648;
+}
+
 // Qdrant cosine collections may normalize vectors on ingestion. Compare direction.
 export function cosineReadbackV1(pgLiteral, vector) {
   if (typeof pgLiteral !== 'string' || !pgLiteral.startsWith('[') || !pgLiteral.endsWith(']') ||
@@ -28,6 +34,7 @@ export function compareExternalDocReadbackV1(row, point, expectedRepresentation 
   const p = point?.payload ?? {};
   const issues = [];
   if (!row) return { issues: ['CHUNK_NOT_FOUND'], cosine: null };
+  if (String(point?.id) !== String(externalDocProjectionPointIdV1(row.chunk_id))) issues.push('DERIVED_POINT_ID_MISMATCH');
   // The legacy cohort has no row-local model provenance. Require the independently
   // verified cohort manifest when checking the projection's representation claim.
   if (expectedRepresentation) {

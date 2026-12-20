@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { compareExternalDocReadbackV1, cosineReadbackV1 } from './external-doc-projection-readback-v1.mjs';
+import { compareExternalDocReadbackV1, cosineReadbackV1, externalDocProjectionPointIdV1 } from './external-doc-projection-readback-v1.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
 function fixture() {
@@ -11,13 +11,22 @@ function fixture() {
     page_evidence: 'sha256:page-rev', chunk_checksum: hash('source'),
     page_checksum: 'page-hash', vector_literal: JSON.stringify(vector), qdrant_point_id: null,
   };
-  const point = { id: 7, vector, payload: {
+  const id = externalDocProjectionPointIdV1('chunk');
+  const point = { id, vector, payload: {
     chunk_id: 'chunk', source_id: 'page', chunk_evidence_revision: 'sha256:chunk-rev',
     source_revision: 'sha256:page-rev', chunk_checksum: row.chunk_checksum,
-    document_checksum: 'page-hash', text: 'source', qdrant_point_id: 7,
+    document_checksum: 'page-hash', text: 'source', qdrant_point_id: id,
   }};
   return { row, point };
 }
+
+test('matches the legacy projection owner and rejects substituted point identity', () => {
+  assert.equal(externalDocProjectionPointIdV1('chunk'), 1519341474);
+  assert.equal(externalDocProjectionPointIdV1('doc:pgvector:fe883c75f323441d:26'), 5326960);
+  const { row, point } = fixture();
+  point.id = 'other';
+  assert.ok(compareExternalDocReadbackV1(row, point).issues.includes('DERIVED_POINT_ID_MISMATCH'));
+});
 test('accepts matching identity and normalized direction without claiming stored point ID', () => {
   const { row, point } = fixture();
   point.vector[0] = 2;
