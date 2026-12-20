@@ -70,6 +70,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { waitForMcpResponseFinish } from './response-finish.js';
 import { z } from 'zod';
+import { parseTraceBatchInputV1 } from './trace-batch-input-v1.js';
 import { Pool } from 'pg';
 import { ENV } from '../lib/server/env.server.js';
 import { resolveRerankEndpoint } from '../lib/server/search/rerank-endpoint.js';
@@ -650,6 +651,9 @@ const dispatcherMiddleware = new DispatcherMiddleware(pool, engramBridge, langgr
 
 type ToolHandler = (args: Record<string, unknown>, extra?: unknown) => Promise<unknown>;
 const toolRegistry = new Map<string, ToolHandler>();
+// Batch calls bypass the SDK's request validation. Only registrations with an
+// explicit schema can be dispatched through the reviewed batch boundary.
+const batchInputSchemas = new Map<string, { safeParse: (value: unknown) => { success: boolean; data?: unknown } }>();
 // These handlers are explicitly read-only and their dispatcher policy suppresses
 // durable observations. Keep the outer TRACE wrapper from reintroducing an
 // Engram/PostgreSQL write on either the success or error path.
@@ -757,7 +761,12 @@ const wrapTraceToolHandler = (name: string, handler: any) => {
   const wrappedHandler = wrapTraceToolHandler(name, handler);
   try {
     const registered = _origRegister(name, options, wrappedHandler);
-    if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+    if (typeof handler === 'function') {
+      toolRegistry.set(name, wrappedHandler as ToolHandler);
+      if (options?.inputSchema && typeof options.inputSchema.safeParse === 'function') {
+        batchInputSchemas.set(name, options.inputSchema);
+      }
+    }
     return registered;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -6556,11 +6565,19 @@ server.registerTool(
             ms: 0,
           };
         }
+        const schema = batchInputSchemas.get(call.name);
+        if (!schema) {
+          return { name: call.name, status: 'denied' as const, error: 'batch input schema unavailable', ms: 0 };
+        }
+        const parsed = parseTraceBatchInputV1(schema, call.arguments);
+        if (!parsed) {
+          return { name: call.name, status: 'denied' as const, error: 'invalid tool arguments', ms: 0 };
+        }
         try {
           // Do not race a timeout against uncancellable work. The two admitted
           // handlers use their own bounded read-only SQL contract; forward the
           // MCP request context so cancellation-aware handlers can observe it.
-          const result = await handler(call.arguments ?? {}, extra);
+          const result = await handler(parsed, extra);
           return { name: call.name, status: 'ok' as const, result, ms: Date.now() - callStart };
         } catch (err) {
           return {

@@ -23,7 +23,8 @@ describe('TRACE MCP registration boundary', () => {
     expect(batchSource).toContain("'db.schema_overview'");
     expect(batchSource).toContain("'db.table_inspect'");
     expect(batchSource).toContain('!BATCH_READ_ONLY_ALLOWLIST.has(call.name)');
-    expect(batchSource).toContain('handler(call.arguments ?? {}, extra)');
+    expect(batchSource).toContain('parseTraceBatchInputV1(schema, call.arguments)');
+    expect(batchSource).toContain('handler(parsed, extra)');
     expect(batchSource).not.toContain('Promise.race');
     expect(batchSource).not.toContain('timeoutMs');
   });
