@@ -116,7 +116,8 @@ export function buildExternalDocLexicalFeatureSnapshotV1(input: {
         && envelope.data.ordinalMap.schema === 'atlas.external-doc-lexical-ordinal-map.v1') {
         map = envelope.data.ordinalMap;
       }
-    } else {
+    }
+    if (!map) {
       const rawMap = externalDocCandidateOrdinalMapV1Schema.safeParse(suppliedMap);
       if (rawMap.success && rawMap.data.schema === 'atlas.external-doc-lexical-ordinal-map.v1') {
         map = rawMap.data;

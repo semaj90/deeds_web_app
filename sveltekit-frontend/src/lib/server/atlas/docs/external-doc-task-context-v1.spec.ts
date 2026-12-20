@@ -148,6 +148,8 @@ describe('buildExternalDocTaskContextV1', () => {
 			ordinalMap: ordinalEnvelope,
 			producerRevision: 'external-doc-feature-fixture-v1',
 		});
+		expect(buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap, producerRevision: 'external-doc-feature-fixture-v1' }))
+			.toEqual(envelope);
 		expect(envelope).toMatchObject({
 			universeKind: 'EXTERNAL_DOC_CHUNK',
 			snapshot: {
