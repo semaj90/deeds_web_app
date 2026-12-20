@@ -82,10 +82,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   } });
 };
 
-export const GET: RequestHandler = async ({ url, locals }) => {
+export const GET: RequestHandler = async ({ url, locals, request: originalRequest }) => {
   const query = url.searchParams.get('q') ?? url.searchParams.get('query') ?? '';
   const workspaceId = url.searchParams.get('workspaceId');
-  const request = new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+  const request = new Request(url, { method: 'POST', signal: originalRequest.signal, headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ query, ...(workspaceId ? { workspaceId } : {}) }) });
   return POST({ request, locals } as Parameters<typeof POST>[0]);
 };

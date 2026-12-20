@@ -8,7 +8,7 @@ vi.mock('$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js', ()
 vi.mock('$lib/server/ace/gemma4-invocation.js', () => ({
   getGemma4Invoker: () => ({ invoke: mocks.invoke }),
 }));
-import { POST } from './+server';
+import { GET, POST } from './+server';
 
 const workspaceId = '123e4567-e89b-12d3-a456-426614174000';
 function event(body: unknown, execute?: ReturnType<typeof vi.fn>) {
@@ -80,5 +80,26 @@ describe('verified ACE stream', () => {
     await ready;
     await response.body!.cancel();
     expect(signal?.aborted).toBe(true);
+  });
+
+  it('propagates the original GET request abort through the POST adapter', async () => {
+    const controller = new AbortController();
+    const url = new URL('http://app.test/api/ace/stream?q=question');
+    const request = new Request(url, { signal: controller.signal });
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    const execute = vi.fn(async (_actor, _input, signal: AbortSignal) => {
+      started();
+      await new Promise<void>(resolve => {
+        if (signal.aborted) resolve();
+        else signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+      return { status: 'REFUSED', refusalCode: 'CANCELLED' };
+    });
+    const response = await GET({ url, request, locals: { user: { id: '7' }, verifiedContextService: { execute } } } as never);
+    await ready;
+    controller.abort();
+    expect(await response.text()).toContain('CANCELLED');
+    expect(mocks.invoke).not.toHaveBeenCalled();
   });
 });
