@@ -3937,5 +3937,96 @@
     "sha256": "3dc2e454203f44580af5c872befa4fd27f886b24f4f64aef0b8a38b0c3f6476e",
     "archived": "2026-12-19T00:00:00Z",
     "reason": "Desktop copy of the test1111 llama.cpp TurboQuant fork, git commit e93b7c56f, clean tree. sha256 is build/bin/Release/llama-server.exe (8,416,768 B), not the folder. Not the live :8090 executor (that is Desktop/llama-server-cuda/llama-server.exe). Rebuildable from the source copy at deeds-web-app/llama-cpp-turboquant-gemma4. Moved, not deleted, on operator approval. model-inventory.json still lists the old paths."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T192600Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T192600Z.md",
+    "sha256": "68144f4a8230887028209bf1ea4bbc66c273aa10d4fc50bfc7397bebf5d66074",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T200325Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T200325Z.md",
+    "sha256": "1480d134cd99aa0b57ab245b15284b98d579ead9f33764b20d058fd0e1b876f0",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T201848Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T201848Z.md",
+    "sha256": "80ae4d46fd3f59e052ca6c8d7fc0b5773a77d688efb0c6ebb1b5ed209c778eca",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2222Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2222Z.md",
+    "sha256": "360b1c431a71b86ccda705a27622d0a56d901e50a586522a7cac3aa5bf62a9c1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2245Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2245Z.md",
+    "sha256": "2497906374f75bf98e1498faccc04b24f063a1255659182a2793e66f4780f870",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2252Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2252Z.md",
+    "sha256": "437b3f7d41488093911bca69dbf4a8c50b422d6314c1e60bfe1e4409457da1ea",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2300Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2300Z.md",
+    "sha256": "87bc503a7daab01c43d32bbea5922269b3f5a415f1fc7070fbb3944bc8aca0f5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2327Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2327Z.md",
+    "sha256": "76b81ee1a935cb6b6c3e2de4a60701819f2442a51e744cad5b02efa97cd4513c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2335Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2335Z.md",
+    "sha256": "73d1f1689c46256b9c878a6f59b5d426703bdfcef18d2695124a33f7ce270cd8",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2348Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2348Z.md",
+    "sha256": "1efdd597dcd2f6a44d12b450eafee6ffc35d5ec64683acdc972616efd53c4993",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2356Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2356Z.md",
+    "sha256": "3ecd70d84563faca451ca82e863ddb8421e5019b8cf3f3cbacba34388331edcf",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2359Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2359Z.md",
+    "sha256": "b33e66da35279888d2f41e40e4f4132cb8b2b96135e1ba00b610e0fca3a3957e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Timestamped OpenSpec workboard run snapshot, already removed from the working tree; restored from git HEAD into the archive."
+  },
+  {
+    "path": "--help",
+    "archive_path": "docs/reports/archive/2026-12-20-stray-outputs/eg2-turbo8-serving-registry-audit-20261220T065828Z.json",
+    "sha256": "e6b8a513e36084baec6e5fe09f5fb861b553ab236f88a2a7bd17cf7ffe19856f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "EG2 turbo8 registry audit output written to a file literally named --help; earlier run than the dated report."
   }
 ]

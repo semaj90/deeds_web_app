@@ -1158,3 +1158,8 @@ docs/reports/graphify-source-selection-plan-v1.json
 
 # PostgreSQL 18.7 manual PDF (16 MB): manifest.json stays tracked, the PDF does not
 .okf/docs/postgresql/**/*.pdf
+
+# Over 10 MB, kept local: a generated task index, and archive copies already held in git history
+docs/reports/openspec-tasks-organized-enriched-v1.ndjson
+docs/reports/archive/2026-12-19-workspace-admission/canonical-source-inventory-hygiene-v1.json
+docs/reports/archive/2026-12-19-workspace-admission/graphify-source-selection-plan-v1.json
