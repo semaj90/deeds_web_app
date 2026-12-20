@@ -15,13 +15,25 @@ if hashlib.sha256(raw).hexdigest() != expected:
     raise ValueError("INPUT_CHECKSUM_MISMATCH")
 envelope = json.loads(raw)
 if seed_args:
-    if len(seed_args) != 1 or seed_args[0] != "first-source-chunk":
+    if seed_args == ["task-to-source-policy"]:
+        if any(e.get("relationType") != "IMPLEMENTS_TASK_EVIDENCE" for e in envelope["edges"]):
+            raise ValueError("ROLE_POLICY_RELATION_MISMATCH")
+        # Diagnostic direction for this relation. This grants no graph admission.
+        envelope["allowedRoleTransitions"] = [["Task", "SourceChunk"], ["Task", "PacketLineage"],
+                                                ["Task", "SymbolOrKind"], ["PacketLineage", "SourceChunk"]]
+        candidates = sorted({m["type"] + ":" + m["id"] for e in envelope["edges"]
+                             for m in e["members"] if m["role"] == "Task"})
+        if not candidates:
+            raise ValueError("SEED_SELECTOR_EMPTY")
+        envelope["seedEntities"] = [candidates[0]]
+    elif len(seed_args) != 1 or seed_args[0] != "first-source-chunk":
         raise ValueError("SEED_SELECTOR_INVALID")
-    candidates = sorted({m["type"] + ":" + m["id"] for e in envelope["edges"]
-                         for m in e["members"] if m["role"] == "SourceChunk"})
-    if not candidates:
-        raise ValueError("SEED_SELECTOR_EMPTY")
-    envelope["seedEntities"] = [candidates[0]]
+    else:
+        candidates = sorted({m["type"] + ":" + m["id"] for e in envelope["edges"]
+                             for m in e["members"] if m["role"] == "SourceChunk"})
+        if not candidates:
+            raise ValueError("SEED_SELECTOR_EMPTY")
+        envelope["seedEntities"] = [candidates[0]]
 result = rank_observed_hypergraph_v1(envelope)
 result["inputSha256"] = expected
 data = json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
@@ -30,4 +42,6 @@ with Path(output).open("xb") as out:
 print(json.dumps({"output": output, "sha256": hashlib.sha256(data).hexdigest(),
                   "edges": result["edgeCount"], "seeds": result["seedCount"],
                   "converged": result["ranking"]["converged"],
-                  "residualL1": result["ranking"]["residualL1"]}))
+                  "residualL1": result["ranking"]["residualL1"],
+                  "roleRankingConverged": (result["roleRanking"] or {}).get("converged"),
+                  "roleResidualL1": (result["roleRanking"] or {}).get("residualL1")}))

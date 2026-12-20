@@ -1,11 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { adaptTreeSitterEvidence } from './lib/treesitter-structural-observation-v1.mjs';
-import { buildTree, collapse, candidates, selectUnits, classifyUnit, coverage,
+import { buildTree, collapse, candidates, selectUnits, classifyUnit, coverage, planStructuralResidualsV1,
   uncoveredNonWhitespaceRanges } from './lib/structural-chunk-units-v1.mjs';
 import { formatEg2DocumentInputV1 } from './lib/eg2-rechunk-plan-v1.mjs';
 import { tokenizeInBoundedBatchesV1 } from './lib/eg2-reembed-batch-v1.mjs';
-import { buildBm25CorpusReferenceV1, scoreBm25QueryV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
+import { buildBm25CorpusReferenceV1, scoreBm25QueryV1, mapBm25CorpusShardV1, reduceBm25CorpusShardsV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
+import { measureDeclarationChunkRecallV1 } from './lib/declaration-chunk-recall-v1.mjs';
 
 // Bounded diagnostic on current local bytes. No canonical admission or embedding.
 const refs = ['scripts/atlas/lib/treesitter-structural-observation-v1.mjs', 'python/atlas_graph_runtime/packed_feature_block_v1.py'];
@@ -43,7 +44,8 @@ for (const { ref, bytes } of sourceFiles) {
   files.push({ ref, bytes, source, revision, tree, ast, engine: raw.engine, rootHasError: raw.root_has_error });
 }
 const reports = [];
-const structuralDocs = []; const structuralCoverage = []; let structuralOversize = 0, structuralBytes = 0;
+const structuralDocs = []; const structuralCoverage = []; const residualDocs = []; const residualCoverage = []; const targets = [];
+let structuralOversize = 0, structuralBytes = 0;
 for (const file of files) {
   const roots = file.tree.roots.map(collapse);
   const nodes = candidates(file.bytes, roots);
@@ -61,6 +63,8 @@ for (const file of files) {
     const category = classifyUnit(unit, { engine: file.engine, rootHasError: file.rootHasError,
       syntaxStatus: file.ast.syntaxStatus }).category;
     categories[category] = (categories[category] ?? 0) + 1;
+    if (category === 'COMPLETE_DECLARATION' && typeof n.name === 'string' && n.name.trim() && targets.length < 24)
+      targets.push({ query: n.name, sourceRef: file.ref, start, end });
     structuralDocs.push({ candidateId: `${file.ref}:${start}:${end}`, ordinal: structuralDocs.length, sourceRef: file.ref,
       sourceRevision: file.revision, workspaceRevision: corpusRevision, byteStart: start, byteEnd: end,
       text, sourceBytes: file.bytes, contentSha256: sha(text) });
@@ -69,12 +73,42 @@ for (const file of files) {
   structuralCoverage.push({ sourceRef: file.ref, ...coverage(file.bytes, spans), categories,
     uncoveredNonWhitespaceRanges: uncoveredNonWhitespaceRanges(file.bytes, [0, file.bytes.length], spans),
     partialOverlaps: file.tree.partialOverlaps });
+  const residual = await planStructuralResidualsV1({ bytes: file.bytes, sourceRef: file.ref, spans,
+    countTokens: count, maxTokens: 512 });
+  for (const chunk of residual.chunks) {
+    const { byteStart, byteEnd, content, contentSha256 } = chunk;
+    residualDocs.push({ candidateId: `${file.ref}:${byteStart}:${byteEnd}`, ordinal: 0,
+      sourceRef: file.ref, sourceRevision: file.revision, workspaceRevision: corpusRevision,
+      byteStart, byteEnd, text: content, sourceBytes: file.bytes, contentSha256 });
+  }
+  residualCoverage.push({ sourceRef: file.ref, residualCount: residual.chunks.length,
+    ...coverage(file.bytes, [...spans, ...residual.chunks.map(c => [c.byteStart, c.byteEnd])]),
+    remainingNonWhitespace: residual.remainingNonWhitespace });
 }
 const queries = ['source revision checksum', 'packed feature block', 'structural observation'];
 const structuralCorpus = buildBm25CorpusReferenceV1(structuralDocs);
 const rank = (corpus, query) => scoreBm25QueryV1(corpus, query).scores.filter(x => x.score > 0).slice(0, 5)
   .map(x => ({ sourceRef: x.sourceRef, start: x.byteStart, end: x.byteEnd, score: x.score }));
 const structuralRankings = queries.map(query => ({ query, top: rank(structuralCorpus, query) }));
+const completeDocs = [...structuralDocs, ...residualDocs].map((doc, ordinal) => ({ ...doc, ordinal }));
+const completeCorpus = buildBm25CorpusReferenceV1(completeDocs);
+// Exercise the existing map/reduce owner on the same qualified source spans.
+const shardSize = Math.max(1, Math.ceil(completeDocs.length / 2));
+const shards = [];
+for (let start = 0; start < completeDocs.length; start += shardSize) {
+  shards.push(mapBm25CorpusShardV1(completeDocs.slice(start, start + shardSize), { shardId: `canary-${start}` }));
+}
+const reducedCorpus = reduceBm25CorpusShardsV1(shards);
+if (reducedCorpus.vocabularyRevision !== completeCorpus.vocabularyRevision
+  || reducedCorpus.orderedRowChecksum !== completeCorpus.orderedRowChecksum
+  || JSON.stringify(reducedCorpus.sparseMatrix) !== JSON.stringify(completeCorpus.sparseMatrix)) {
+  throw Error('BM25_SHARDED_PARITY_FAILED');
+}
+const completeRankings = queries.map(query => ({ query, top: rank(completeCorpus, query) }));
+if (!targets.length) throw Error('DECLARATION_TARGETS_UNAVAILABLE');
+const evaluateTargets = corpus => measureDeclarationChunkRecallV1(targets, targets.map(t => ({ query: t.query, top: rank(corpus, t.query) })));
+const structuralDeclarationRecall = evaluateTargets(structuralCorpus);
+const completeDeclarationRecall = evaluateTargets(completeCorpus);
 for (const limit of [128, 256, 384, 512]) {
   for (const overlap of [0, 32, 64]) {
     const documents = []; let oversize = 0, truncation = 0;
@@ -115,7 +149,7 @@ for (const limit of [128, 256, 384, 512]) {
       return { query, top: result.scores.filter(x => x.score > 0).slice(0, 5).map(x => ({ sourceRef: x.sourceRef, start: x.byteStart, end: x.byteEnd, score: x.score })) };
     });
     reports.push({ limit, overlap, documents: documents.length, vocabulary: corpus.vocabulary.length,
-      orderedRowChecksum: corpus.orderedRowChecksum, rankings });
+      orderedRowChecksum: corpus.orderedRowChecksum, rankings, declarationRecall: evaluateTargets(corpus) });
   }
 }
 const astSummary = files.map(f => ({ sourceRef: f.ref, sourceRevision: f.revision, nodes: f.ast.chunks.length,
@@ -123,8 +157,18 @@ const astSummary = files.map(f => ({ sourceRef: f.ref, sourceRevision: f.revisio
 const report = { schema: 'atlas.ast-bm25-chunk-canary.v2', tokenizerSha256: health.artifacts.tokenizer_sha256,
   astSummary, structural: { documents: structuralDocs.length, oversizeExcluded: structuralOversize, coverage: structuralCoverage,
     coveredBytes: structuralBytes, orderedRowChecksum: structuralCorpus.orderedRowChecksum, rankings: structuralRankings },
+  mapReduce: { shardCount: shards.length, vocabularyRevision: reducedCorpus.vocabularyRevision,
+    orderedRowChecksum: reducedCorpus.orderedRowChecksum, shardReceipts: reducedCorpus.mapShardReceipts,
+    singlePassParity: true },
+  structuralWithResidual: { documents: completeDocs.length, coverage: residualCoverage,
+    orderedRowChecksum: completeCorpus.orderedRowChecksum, rankings: completeRankings,
+    residualAuthority: 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION' },
+  declarationKnownItem: { structural: structuralDeclarationRecall, structuralWithResidual: completeDeclarationRecall,
+    selection: 'FIRST_24_COMPLETE_PARSER_DECLARATIONS', humanRelevance: false },
   reports, canonicalAuthority: false, writesPerformed: false,
   limitations: ['Window token budgets include the EG2 prefix.', 'Structural selection excludes oversized leaves and unnamed spans; uncovered bytes are reported.', 'No relevance judgments or embeddings.'] };
-writeFileSync('.tmp/review/goal-ast-bm25-chunk-canary-v2.json', JSON.stringify(report, null, 2) + '\n');
+const output = process.argv.find(a => a.startsWith('--output='))?.slice(9) ?? '.tmp/review/goal-ast-bm25-chunk-canary-v2.json';
+if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(output)) throw Error('SCRATCH_OUTPUT_REQUIRED');
+writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
 console.log(JSON.stringify({ files: files.length, configurations: reports.length, astSummary: astSummary.map(x => ({ nodes: x.nodes, roots: x.rootCount })),
-  output: '.tmp/review/goal-ast-bm25-chunk-canary-v2.json' }));
+  output }));

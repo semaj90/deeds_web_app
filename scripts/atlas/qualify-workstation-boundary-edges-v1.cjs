@@ -3,15 +3,41 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ts = require('typescript');
-const [base, edgeFile, out] = process.argv.slice(2);
+const [base, edgeFile, out, refinement] = process.argv.slice(2);
 if (!base || !edgeFile || !out) throw Error('usage: base-review-dir edges.ndjson new-output-dir');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const readRows = f => fs.readFileSync(f, 'utf8').trimEnd().split('\n').filter(Boolean).map(JSON.parse);
 const receipt = JSON.parse(fs.readFileSync(path.join(base, 'receipt.json')));
-const ownershipBytes = fs.readFileSync(path.join(base, 'ownership-review.ndjson'));
-if (sha(ownershipBytes) !== receipt.artifacts['ownership-review.ndjson']) throw Error('OWNERSHIP_DIGEST_MISMATCH');
+const manifestName = receipt.manifestSha256 ? 'git-path-proposals.ndjson' : receipt.artifacts?.['ownership.ndjson'] ? 'ownership.ndjson' : 'ownership-review.ndjson';
+const ownershipBytes = fs.readFileSync(path.join(base, manifestName));
+if (sha(ownershipBytes) !== (receipt.manifestSha256 ?? receipt.artifacts[manifestName])) throw Error('OWNERSHIP_DIGEST_MISMATCH');
 const rows = ownershipBytes.toString('utf8').trimEnd().split('\n').map(JSON.parse);
+for (const row of rows) {
+  row.reviewOwner ??= row.proposedOwner;
+  row.reason ??= 'V5_PROPOSAL';
+}
+if (refinement) {
+  const rr = JSON.parse(fs.readFileSync(path.join(refinement,'receipt.json')));
+  const rb = fs.readFileSync(path.join(refinement,'ownership.ndjson'));
+  if (sha(rb) !== (rr.outputSha256 ?? rr.artifacts?.['ownership.ndjson']) || rr.inputManifestSha256 !== sha(ownershipBytes)) throw Error('REFINEMENT_IDENTITY_MISMATCH');
+  const refined = new Map(rb.toString('utf8').trimEnd().split('\n').map(JSON.parse).map(r => [r.path,r]));
+  for (const row of rows) {
+    const r = refined.get(row.path);
+    if (!r || r.gitIndexBlob !== row.gitIndexBlob) throw Error('REFINEMENT_ROW_MISMATCH');
+    row.reviewOwner = r.proposedOwner;
+    row.reason = r.reason;
+  }
+}
 const byPath = new Map(rows.map(r => [r.path, r]));
+const registryBytes = fs.readFileSync('docs/architecture/runtime-ownership-registry.json');
+const registryPaths = new Set();
+function collectRegistry(value) {
+  if (!value || typeof value !== 'object') return;
+  if (value.classification === 'CANONICAL_OWNER' && typeof value.path === 'string' && byPath.has(value.path))
+    registryPaths.add(value.path);
+  for (const child of Object.values(value)) collectRegistry(child);
+}
+collectRegistry(JSON.parse(registryBytes));
 const manifests = new Map();
 for (const r of rows) {
   if (!/(^|\/)(package\.json|go\.mod|Cargo\.toml|pyproject\.toml)$/.test(r.path)) continue;
@@ -28,6 +54,9 @@ function ownerManifest(p) {
   }
 }
 function classify(r) {
+  if (r.reviewOwner === 'UNCLASSIFIED' && registryPaths.has(r.path) && /(?:^|\/)atlas(?:\/|_|-)|parent-atlas/.test(r.path))
+    return {owner:'PARENT_ATLAS_CANDIDATE', reason:'REGISTERED_CANONICAL_OWNER_REVIEW',
+      witness:{path:'docs/architecture/runtime-ownership-registry.json',sha256:sha(registryBytes)}};
   if (r.reviewOwner !== 'UNCLASSIFIED') return {owner:r.reviewOwner, reason:r.reason};
   const m = ownerManifest(r.path);
   if (m?.path !== 'package.json' && m?.name && /^(?:@[^/]+\/)?parent-atlas(?:-|$)/.test(m.name))
@@ -87,6 +116,12 @@ for (const e of readRows(edgeFile)) {
   }
   const observation = cache.get(e.from);
   if (!observation || observation.sha256 !== e.workingSourceSha256) { changed++; continue; }
+  // A $lib alias belongs to its importing Svelte project. The initial scanner
+  // resolved it to the main frontend globally, which is unsafe for copies.
+  if (e.specifier.startsWith('$lib/') && !e.from.startsWith('sveltekit-frontend/')) {
+    unresolved++;
+    continue;
+  }
   cross++;
   const uses=observation.uses.get(e.specifier) ?? [{kind:'UNRESOLVED_SYNTAX',line:null}];
   for (const u of uses) {
@@ -106,4 +141,6 @@ fs.closeSync(fd);
 fs.writeFileSync(path.join(out,'package-runtime-edges.json'),JSON.stringify([...packageEdges.values()],null,2));
 const artifacts={};
 for (const f of ['ownership.ndjson','edges.ndjson','package-runtime-edges.json']) artifacts[f]=sha(fs.readFileSync(path.join(out,f)));
-console.log(JSON.stringify({schema:'atlas.boundary-edge-review.v1',revision:receipt.revision,authority:'PROPOSAL_ONLY',counts,total,cross,changed,unresolved,kinds,pairs,artifacts},null,2));
+const report={schema:'atlas.boundary-edge-review.v1',revision:receipt.revision,authority:'PROPOSAL_ONLY',counts,total,cross,changed,unresolved,kinds,pairs,artifacts, inputManifestSha256:sha(ownershipBytes), registrySha256:sha(registryBytes)};
+fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+console.log(JSON.stringify(report,null,2));

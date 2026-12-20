@@ -40,6 +40,8 @@ const pool = new pg.Pool({
   options: '-c default_transaction_read_only=on -c lock_timeout=3000',
   application_name: 'atlas-lexical-readonly-benchmark-v1',
 });
+// A transaction belongs to one checked-out connection for its entire lifetime.
+const client = await pool.connect();
 
 const report = {
   schema: 'atlas.postgres-fts-vs-pgsearch-bm25-comparison.v1',
@@ -62,9 +64,9 @@ async function runFts(query) {
      WHERE ci.search_vector @@ q.tsq
      ORDER BY score DESC
      LIMIT 10`;
-  const { rows } = await pool.query(sql, [query]);
+  const { rows } = await client.query(sql, [query]);
   const latencyMs = performance.now() - start;
-  const plan = await pool.query(`EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) ${sql}`, [query]);
+  const plan = await client.query(`EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) ${sql}`, [query]);
   return { latencyMs, rows, plan: plan.rows[0]['QUERY PLAN'][0] };
 }
 
@@ -75,15 +77,15 @@ async function runPgSearchBm25(query) {
      WHERE content @@@ $1
      ORDER BY score DESC
      LIMIT 10`;
-  const { rows } = await pool.query(sql, [query]);
+  const { rows } = await client.query(sql, [query]);
   const latencyMs = performance.now() - start;
-  const plan = await pool.query(`EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) ${sql}`, [query]);
+  const plan = await client.query(`EXPLAIN (ANALYZE, BUFFERS, SETTINGS, FORMAT JSON) ${sql}`, [query]);
   return { latencyMs, rows, plan: plan.rows[0]['QUERY PLAN'][0] };
 }
 
 try {
-  await pool.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
-  report.databaseContext = (await pool.query(`SELECT current_database() AS database,
+  await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  report.databaseContext = (await client.query(`SELECT current_database() AS database,
     current_setting('server_version') AS server_version,
     current_setting('transaction_read_only') AS transaction_read_only,
     current_setting('transaction_isolation') AS transaction_isolation,
@@ -118,7 +120,8 @@ try {
 } catch (error) {
   report.fatalError = error.message;
 } finally {
-  try { await pool.query('ROLLBACK'); } catch (error) { report.rollbackError = error.message; }
+  try { await client.query('ROLLBACK'); } catch (error) { report.rollbackError = error.message; }
+  client.release();
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   await pool.end();
   fs.writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, { encoding: 'utf8', flag: outputArgument ? 'wx' : 'w' });

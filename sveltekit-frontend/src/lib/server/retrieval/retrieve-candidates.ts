@@ -593,11 +593,11 @@ export async function retrieveQualifiedGoFtsV1(query: string, limit: number, sco
     body: JSON.stringify(qualifiedFtsRequestV1(query, Math.min(limit, 100), scope)), signal,
   });
   if (!response.ok) throw new Error(`QUALIFIED_FTS_HTTP_${response.status}`);
-  return mapQualifiedGoFtsResponseV1(await response.json(), scope);
+  return mapQualifiedGoFtsResponseV1(await response.json(), scope, query);
 }
 
-export function mapQualifiedGoFtsResponseV1(data: Record<string, unknown>, scope: QualifiedFtsScopeV1): Candidate[] {
-  const rows = qualifyGoFtsResponseV1(data, scope);
+export function mapQualifiedGoFtsResponseV1(data: Record<string, unknown>, scope: QualifiedFtsScopeV1, query?: string): Candidate[] {
+  const rows = qualifyGoFtsResponseV1(data, scope, query);
   return rows.map(row => ({
     id: String(row.id), packetKey: String(row.packet_key), sourceRef: String(row.source_ref),
     content_hash: String(row.content_hash), summary: typeof row.summary === 'string' ? row.summary : '',

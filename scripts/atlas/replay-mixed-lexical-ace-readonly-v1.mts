@@ -19,6 +19,7 @@ import { readVerifiedCanonicalDocChunksV1 } from '../../sveltekit-frontend/src/l
 import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocContextManifestFromFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 import { materializeOpenSpecTaskOrdinalMapV1, materializeCandidateOrdinalMap } from '../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js';
+import { materializeCandidateFacetBitsetsV1, type CandidateFacetObservationV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-facet-bitsets-v1.js';
 import { buildSearchRuntimeUniverseSelectedCandidateSetV1, verifySearchRuntimeUniverseSelectedCandidateSetV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/search-runtime-selected-candidate-set-v1.js';
 import { resolveCurrentOpenSpecTaskBindingV1 } from '../../sveltekit-frontend/src/lib/server/atlas/openspec-board/task-receipt-view-v1.js';
 import { buildCrossCorpusContextManifestV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/cross-corpus-context-manifest-v1.js';
@@ -393,6 +394,8 @@ try {
   let rankEligibility: ReturnType<typeof assessReadonlyRankCoverageV1> | null = null;
   let codeEg2Receipt: Awaited<ReturnType<typeof observeMixedCodeEg2V1>> | null = null;
   let oboDiagnostics: unknown[] = [];
+  let facetDiagnostic: { checksum: string; maskBytes: number; manifest: unknown; canonicalAuthority: false } | null = null;
+  const facetObservations: CandidateFacetObservationV1[] = [];
   let treeRankDiagnostics: unknown = null;
   const structuralDiagnostics: { canonicalId: string; sourceRevision: string; workspaceRevision: string; status: string; observation?: ReturnType<typeof bindMixedStructuralObservationV1> }[] = [];
   for (const doc of rankDocuments) {
@@ -420,6 +423,22 @@ try {
     }
   }
   if (rankDocuments.length) {
+    if (codeMap) {
+      for (const doc of rankDocuments) {
+        const structural = structuralDiagnostics.find(d => d.canonicalId === doc.canonicalId && d.sourceRevision === doc.sourceRevision
+          && d.workspaceRevision === doc.workspaceRevision);
+        const ext = /\.([a-z0-9]+)$/i.exec(doc.sourceRef)?.[1]?.toLowerCase() ?? null;
+        const language = ext ? ({ ts: 'typescript', mts: 'typescript', cts: 'typescript', tsx: 'tsx',
+          js: 'javascript', mjs: 'javascript', cjs: 'javascript', jsx: 'jsx', py: 'python', sql: 'sql',
+          json: 'json', svelte: 'svelte' } as Record<string, string>)[ext] ?? null : null;
+        const common = { canonicalId: doc.canonicalId, sourceRevision: doc.sourceRevision };
+        facetObservations.push({ ...common, facet: 'language', values: language ? [language] : null,
+          evidenceRef: `source-path:${doc.sourceRef}`, producerRevision: 'source-extension-language-hint-v1' });
+        const nodes = structural?.observation?.overlappingNodes;
+        if (nodes) facetObservations.push({ ...common, facet: 'ast_kind', values: [...new Set(nodes.map(n => n.kind))],
+          evidenceRef: structural!.observation!.observationChecksum, producerRevision: structural!.observation!.extractor });
+      }
+    }
     // Opt-in CPU diagnostic over exact source spans, separate from serving admission.
     const codePinPath = process.argv.find(arg => arg.startsWith('--code-eg2-pin='))?.slice('--code-eg2-pin='.length);
     const codePinSha = process.argv.find(arg => arg.startsWith('--code-eg2-pin-sha256='))?.slice('--code-eg2-pin-sha256='.length);
@@ -487,6 +506,32 @@ try {
     if (python.error || python.status !== 0) throw new Error('MIXED_RANK_PROJECTION_FAILED');
     const projection = JSON.parse(python.stdout);
     oboDiagnostics = projection.oboDiagnostics ?? [];
+    if (codeMap) {
+      if (codeEg2) for (const row of codeEg2.rows) {
+        const pin = codeEg2.pin as { modelId?: string; artifactManifestSha256?: string; tokenizerSha256?: string };
+        if (!pin.modelId || !pin.artifactManifestSha256 || !pin.tokenizerSha256 ||
+            !rankDocuments.some(d => d.canonicalId === row.canonicalId && d.sourceRevision === row.sourceRevision
+              && d.workspaceRevision === row.workspaceRevision && d.contentSha256 === row.contentSha256))
+          throw Error('FACET_EG2_BINDING_INVALID');
+        facetObservations.push({ canonicalId: row.canonicalId, sourceRevision: row.sourceRevision, facet: 'model_revision',
+          values: [`${pin.modelId}:${pin.artifactManifestSha256}`], evidenceRef: `sha256:${row.inputSha256}`,
+          producerRevision: `tokenizer:${pin.tokenizerSha256}` });
+      }
+      for (const raw of oboDiagnostics) {
+        const obo = raw as { canonicalId: string; sourceRevision: string; workspaceRevision: string;
+          sharedTermIds: string[]; ontologyRevisions: string[]; qualification: string };
+        const doc = rankDocuments.find(d => d.canonicalId === obo.canonicalId && d.sourceRevision === obo.sourceRevision
+          && d.workspaceRevision === obo.workspaceRevision);
+        if (!doc || obo.qualification !== 'PROPOSAL_ONLY' || !Array.isArray(obo.sharedTermIds) || !Array.isArray(obo.ontologyRevisions))
+          throw Error('FACET_OBO_BINDING_INVALID');
+        facetObservations.push({ canonicalId: doc.canonicalId, sourceRevision: doc.sourceRevision, facet: 'concept',
+          values: [...new Set(obo.sharedTermIds)], evidenceRef: 'sha256:' + hash(JSON.stringify(obo)),
+          producerRevision: 'readonly-obo-literal-v1:' + hash(JSON.stringify(obo.ontologyRevisions)) });
+      }
+      const facets = materializeCandidateFacetBitsetsV1({ ordinalMap: codeMap, observations: facetObservations,
+        recipeRevision: 'mixed-source-structural-obo-facets-v1' });
+      facetDiagnostic = { checksum: facets.checksum, maskBytes: facets.maskBytes, manifest: facets.manifest, canonicalAuthority: false };
+    }
     treeRankDiagnostics = projection.treeRankDiagnostics ?? null;
     const aligned = bindQualifiedRankProjectionV1(rows, projection, new Set(fused.fused.map(f => f.universeKey)));
     rankEligibility = assessReadonlyRankCoverageV1(aligned);
@@ -739,7 +784,7 @@ try {
     promptEvidenceBinding: { scoreOwner: 'SEARCH_RUNTIME_RRF', graphAndQuality: 'UNAVAILABLE',
       count: boundPromptItems.length, checksum: hash(JSON.stringify(boundPromptItems.map(({ id, relevanceScore }) => [id, relevanceScore]))) },
     promptSelection, verifiedCodeSpans, selectedManifestChecksum: selectedManifest?.identityChecksum ?? null,
-    selectedUniverseKeys, selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, codeEg2Receipt, oboDiagnostics, treeRankDiagnostics, structuralDiagnostics, routingDiagnostic, rankEligibility, fallbackReceipt, fallbackChecksum, diagnosticTrace, diagnosticTraceChecksum, diagnosticDag, dagExecution,
+    selectedUniverseKeys, selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, codeEg2Receipt, oboDiagnostics, treeRankDiagnostics, structuralDiagnostics, facetDiagnostic, routingDiagnostic, rankEligibility, fallbackReceipt, fallbackChecksum, diagnosticTrace, diagnosticTraceChecksum, diagnosticDag, dagExecution,
     productionAdmission: false, writesPerformed: false,
   };
   await client.query('ROLLBACK');

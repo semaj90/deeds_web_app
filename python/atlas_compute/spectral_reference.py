@@ -179,6 +179,74 @@ def hypergraph_personalized_pagerank_sparse(
             "canonicalAuthority": False}
 
 
+def hypergraph_role_personalized_pagerank_sparse_v1(role_incidence, weights, seed_ordinals, *,
+                                                    transitions, alpha=0.15, tolerance=1e-6,
+                                                    max_iterations=50):
+    """Directed role-pair propagation through facts, without materializing a clique.
+
+    Each permitted (from-role, to-role) fact traversal receives the fact weight;
+    its destination mass is shared uniformly among members of the target role.
+    A node without permitted exits retains its mass.
+    """
+    from scipy import sparse
+    if not isinstance(role_incidence, dict) or not role_incidence:
+        raise ValueError("HYPERGRAPH_ROLE_INCIDENCE_INVALID")
+    if not isinstance(transitions, (list, tuple)) or not transitions or any(
+        not isinstance(pair, (list, tuple)) or len(pair) != 2
+        or any(not isinstance(role, str) or role not in role_incidence for role in pair)
+        for pair in transitions
+    ) or len({tuple(pair) for pair in transitions}) != len(transitions):
+        raise ValueError("HYPERGRAPH_ROLE_TRANSITIONS_INVALID")
+    matrices = {}
+    shape = None
+    for role, matrix in role_incidence.items():
+        if not sparse.issparse(matrix) or (shape is not None and matrix.shape != shape):
+            raise ValueError("HYPERGRAPH_ROLE_INCIDENCE_INVALID")
+        shape = matrix.shape
+        h = matrix.astype(np.float64).tocsr(copy=True)
+        h.sum_duplicates()
+        h.eliminate_zeros()
+        if np.any(h.data != 1):
+            raise ValueError("HYPERGRAPH_ROLE_INCIDENCE_INVALID")
+        matrices[role] = h
+    n, facts = shape
+    w = np.asarray(weights, dtype=np.float64)
+    if (n > 1_000_000 or sum(h.nnz for h in matrices.values()) > 10_000_000
+            or w.shape != (facts,) or not np.isfinite(w).all() or np.any(w <= 0)):
+        raise ValueError("HYPERGRAPH_ROLE_WEIGHTS_INVALID")
+    seeds = list(seed_ordinals)
+    if not seeds or len(set(seeds)) != len(seeds) or any(
+        isinstance(i, bool) or not isinstance(i, (int, np.integer)) or not 0 <= i < n for i in seeds
+    ) or not 0 < alpha <= 1 or not np.isfinite(tolerance) or tolerance <= 0 or not 1 <= max_iterations <= 1000:
+        raise ValueError("HYPERGRAPH_ROLE_PPR_PARAMETERS_INVALID")
+    exits = np.zeros(n)
+    operators = []
+    for source, target in transitions:
+        a, b = matrices[source], matrices[target]
+        counts = np.asarray(b.sum(axis=0)).ravel()
+        active_weights = np.where(counts > 0, w, 0.0)
+        exits += np.asarray(a @ active_weights).ravel()
+        operators.append((a, b, np.divide(active_weights, counts, out=np.zeros_like(w), where=counts > 0)))
+    seed = np.zeros(n)
+    seed[seeds] = 1 / len(seeds)
+    scores = seed.copy()
+    active = exits > 0
+    residual = float("inf")
+    for iteration in range(1, max_iterations + 1):
+        scaled = np.divide(scores, exits, out=np.zeros(n), where=active)
+        propagated = np.zeros(n)
+        for a, b, factor in operators:
+            propagated += np.asarray(b @ (factor * np.asarray(a.T @ scaled).ravel())).ravel()
+        propagated[~active] += scores[~active]
+        updated = alpha * seed + (1 - alpha) * propagated
+        residual = float(np.abs(updated - scores).sum())
+        scores = updated
+        if residual < tolerance:
+            break
+    return {"scores": scores, "active": active, "iterations": iteration, "residualL1": residual,
+            "converged": residual < tolerance, "canonicalAuthority": False}
+
+
 def normalized_laplacian(
     vertex_count: int,
     edges: Sequence[tuple[int, int, float]],

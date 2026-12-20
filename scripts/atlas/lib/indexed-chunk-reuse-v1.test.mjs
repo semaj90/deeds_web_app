@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { classifyIndexedChunkReuseV1, resolveReusableIndexedChunkIdsV1 } from './indexed-chunk-reuse-v1.mjs';
+import { isChunkTextInFileV1, classifyIndexedChunkReuseV1, resolveReusableIndexedChunkIdsV1 } from './indexed-chunk-reuse-v1.mjs';
 
 const expected = (id, content = 'content-a', file = 'file-a') => ({
   qdrant_id: id,
@@ -183,4 +183,23 @@ test('a changed file gets chunk ids qualified by its source revision', async () 
   assert.equal(planLexicalInsertOnlyV1(out, rows).status, 'NOTHING_MISSING', 'a rerun inserts nothing');
 
   assert.throws(() => qualifyChunksBySourceRevisionV1([{ ...chunk(0, revA), source_revision: null }]), /SOURCE_REVISION_REQUIRED/);
+});
+
+test('a run without an admitted workspace revision keeps the binding only for unchanged source bytes', async () => {
+  const { WORKSPACE_REVISION_ON_CONFLICT_SQL: sql } = await import('./indexed-chunk-reuse-v1.mjs');
+  const { readFileSync } = await import('node:fs');
+  assert.match(sql, /EXCLUDED\.workspace_revision IS NULL/);
+  assert.match(sql, /EXCLUDED\.source_revision IS NOT NULL/);
+  assert.match(sql, /codebase_chunk_index\.source_revision = EXCLUDED\.source_revision/);
+  const writer = readFileSync(new URL('../index-full-repo-for-search.mjs', import.meta.url), 'utf8');
+  assert.match(writer, /workspace_revision = \$\{WORKSPACE_REVISION_ON_CONFLICT_SQL\},/);
+  assert.doesNotMatch(writer, /workspace_revision = EXCLUDED\.workspace_revision/);
+});
+
+test('chunk text must be present in the hashed file', () => {
+  const file = '\uFEFFconst a = 1;\r\nif (isMain) run();\r\n';
+  assert.equal(isChunkTextInFileV1(file, 'const a = 1;\nif (isMain) run();'), true);
+  assert.equal(isChunkTextInFileV1(file, 'if (import.meta.url) run();'), false);
+  assert.equal(isChunkTextInFileV1(file, '   '), false);
+  assert.equal(isChunkTextInFileV1(file, null), false);
 });

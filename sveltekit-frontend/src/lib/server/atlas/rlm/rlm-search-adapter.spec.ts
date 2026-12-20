@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRlmSearchAdapter } from './rlm-search-adapter.js';
+import { createRlmSearchAdapter as createAdapter } from './rlm-search-adapter.js';
 import type { RlmSearchRequest } from './rlm-contract.js';
 
 const request: RlmSearchRequest = {
@@ -14,11 +14,29 @@ const request: RlmSearchRequest = {
 };
 
 const response = {
-	packets: [],
+	packets: [{ packet_key: 'packet-1', workspace_revision: 'workspace-r1' } as never],
 	 topPacketKeys: ['packet-1'],
 	metadata: {} as never,
 	provenance: {} as never,
 };
+
+const environment = {
+	schema: 'atlas.rlm-environment.v1' as const, contextArtifactId: 'context-r1',
+	candidateSnapshotRevision: 'candidates-r1', ordinalMapChecksum: 'ordinal-r1',
+	candidateOrdinals: [1], permittedOperations: ['FILTER' as const],
+	maxDepth: 1, maxSubcalls: 1, maxTokens: 100, maxWallClockMs: 1000,
+	maxFetchedBytes: 1024, maxCandidateExpansion: 10,
+};
+function createRlmSearchAdapter(options: Parameters<typeof createAdapter>[0]) {
+	const adapter = createAdapter({ ...options, resolveScope: async () => ({
+		contextArtifactId: environment.contextArtifactId,
+		workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+		taxonomyRevision: undefined, ontologyRevision: undefined,
+		candidateSnapshotRevision: environment.candidateSnapshotRevision,
+		ordinalMapChecksum: environment.ordinalMapChecksum, packetKeysByOrdinal: new Map([[1, 'packet-1']]),
+	}) });
+	return { search: (input: RlmSearchRequest) => adapter.search({ ...input, environment: input.environment ?? environment }) };
+}
 
 describe('RLM SearchRuntime adapter', () => {
 	it('never reads or writes raw responses through the legacy cache', async () => {
@@ -67,7 +85,7 @@ describe('RLM SearchRuntime adapter', () => {
 			search: async () => response,
 		});
 		await adapter.search(request);
-		await adapter.search({ ...request, workspaceRevision: 'workspace-r2' });
+		await expect(adapter.search({ ...request, workspaceRevision: 'workspace-r2' })).rejects.toThrow('RLM_ENVIRONMENT_INVALID');
 		expect(keys).toEqual([]);
 	});
 
@@ -85,7 +103,7 @@ describe('RLM SearchRuntime adapter', () => {
 			contextArtifactId: 'context-r1',
 			candidateSnapshotRevision: 'candidates-r1',
 			ordinalMapChecksum: 'ordinal-r1',
-			candidateOrdinals: [1, 2, 3],
+			candidateOrdinals: [1],
 			permittedOperations: ['FILTER' as const],
 			maxDepth: 1,
 			maxSubcalls: 1,
@@ -95,7 +113,7 @@ describe('RLM SearchRuntime adapter', () => {
 			maxCandidateExpansion: 10,
 		};
 		await adapter.search({ ...request, environment });
-		await adapter.search({ ...request, environment: { ...environment, candidateSnapshotRevision: 'candidates-r2' } });
+		await expect(adapter.search({ ...request, environment: { ...environment, candidateSnapshotRevision: 'candidates-r2' } })).rejects.toThrow('RLM_ENVIRONMENT_INVALID');
 		expect(keys).toEqual([]);
 	});
 
@@ -108,8 +126,32 @@ describe('RLM SearchRuntime adapter', () => {
 			},
 			search: async () => response,
 		});
-		await adapter.search({ ...request, taxonomyRevision: 'taxonomy-r1', ontologyRevision: 'ontology-r1' });
-		await adapter.search({ ...request, taxonomyRevision: 'taxonomy-r2', ontologyRevision: 'ontology-r1' });
+		await expect(adapter.search({ ...request, taxonomyRevision: 'taxonomy-r1', ontologyRevision: 'ontology-r1' })).rejects.toThrow('RLM_ENVIRONMENT_INVALID');
+		await expect(adapter.search({ ...request, taxonomyRevision: 'taxonomy-r2', ontologyRevision: 'ontology-r1' })).rejects.toThrow('RLM_ENVIRONMENT_INVALID');
 		expect(keys).toEqual([]);
+	});
+
+	it('rejects missing trusted scope and substituted candidates', async () => {
+		await expect(createAdapter({ search: async () => response }).search({ ...request, environment }))
+			.rejects.toThrow('RLM_ENVIRONMENT_INVALID');
+		const adapter = createRlmSearchAdapter({ search: async () => ({
+			...response, packets: [{ packet_key: 'foreign', workspace_revision: 'workspace-r1' } as never],
+			topPacketKeys: ['foreign'],
+		}) });
+		await expect(adapter.search(request)).rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
+	});
+
+	it('rejects a scope revoked during retrieval', async () => {
+		let reads = 0;
+		const adapter = createAdapter({
+			search: async () => response,
+			resolveScope: async () => ++reads === 1 ? {
+				contextArtifactId: environment.contextArtifactId,
+				workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+				candidateSnapshotRevision: environment.candidateSnapshotRevision,
+				ordinalMapChecksum: environment.ordinalMapChecksum, packetKeysByOrdinal: new Map([[1, 'packet-1']]),
+			} : null,
+		});
+		await expect(adapter.search({ ...request, environment })).rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
 	});
 });

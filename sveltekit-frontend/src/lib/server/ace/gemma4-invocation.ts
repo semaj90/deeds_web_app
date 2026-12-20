@@ -8,7 +8,7 @@
  * - Temperature: 0.3 (factual, legal domain)
  */
 
-import fetch, { type Response as FetchResponse } from 'node-fetch';
+import fetch from 'node-fetch';
 
 export interface GemmaRequest {
   model: string;
@@ -51,9 +51,10 @@ export class Gemma4Invoker {
    * Cached after first successful call; re-resolves if the server was restarted
    * with a different model (detected by a failed generation using the cached id).
    */
-  private async resolveModel(refresh = false): Promise<string> {
+  private async resolveModel(refresh = false, cancellation?: AbortSignal): Promise<string> {
     if (!refresh && this.model) return this.model;
-    const response = await fetch(`${this.gemmaUrl}/v1/models`, { signal: AbortSignal.timeout(5000) });
+    const deadline = AbortSignal.timeout(5000);
+    const response = await fetch(`${this.gemmaUrl}/v1/models`, { signal: cancellation ? AbortSignal.any([cancellation, deadline]) : deadline });
     if (!response.ok) {
       throw new Error(`Failed to resolve loaded model: /v1/models returned ${response.status}`);
     }
@@ -76,8 +77,8 @@ export class Gemma4Invoker {
    * finish_reason:"length". Streaming accumulates content deltas as they
    * arrive and correctly stops on [DONE] regardless of thinking length.
    */
-  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number }, onContentDelta?: (content: string) => void): Promise<GemmaResponse> {
-    const model = await this.resolveModel(!!bound);
+  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number }, onContentDelta?: (content: string) => void, cancellation?: AbortSignal): Promise<GemmaResponse> {
+    const model = await this.resolveModel(!!bound, cancellation);
 
     const request: GemmaRequest & { stream: true } = {
       model,
@@ -100,7 +101,7 @@ export class Gemma4Invoker {
       const post = async (route: string, body: unknown) => {
         const response = await fetch(this.gemmaUrl + route, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-          signal: AbortSignal.timeout(5000), redirect: 'error',
+          signal: cancellation ? AbortSignal.any([cancellation, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000), redirect: 'error',
         });
         if (!response.ok) throw new Error('GEMMA_BUDGET_READBACK_UNAVAILABLE');
         return await response.json() as Record<string, unknown>;
@@ -116,14 +117,15 @@ export class Gemma4Invoker {
     }
 
     try {
-      const response = (await Promise.race([
-        fetch(`${this.gemmaUrl}/v1/chat/completions`, {
+      // The deadline covers response streaming as well as initial headers.
+      const deadline = AbortSignal.timeout(this.timeoutMs);
+      const signal = cancellation ? AbortSignal.any([cancellation, deadline]) : deadline;
+      const response = await fetch(`${this.gemmaUrl}/v1/chat/completions`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(request),
-        }),
-        this.timeoutPromise(this.timeoutMs),
-      ])) as FetchResponse;
+          signal, redirect: 'error',
+        });
 
       if (!response.ok || !response.body) {
         throw new Error(`Gemma4 returned ${response.status || 'timeout'}`);
@@ -142,7 +144,11 @@ export class Gemma4Invoker {
           const trimmed = line.trim();
           if (!trimmed.startsWith('data:')) continue;
           const payload = trimmed.slice(5).trim();
-          if (payload === '[DONE]') continue;
+          if (payload === '[DONE]') {
+            if (bound && finishReason === 'unknown') throw new Error('GEMMA_STREAM_INCOMPLETE');
+            return { model, content: assembled.trim(), verifiedInputTokens, finish_reason: finishReason,
+              usage, generated_at: new Date().toISOString() };
+          }
           try {
             const parsed = JSON.parse(payload);
             const content = parsed.choices?.[0]?.delta?.content;
@@ -158,6 +164,7 @@ export class Gemma4Invoker {
         }
       }
 
+      if (bound && finishReason === 'unknown') throw new Error('GEMMA_STREAM_INCOMPLETE');
       return {
         model,
         content: assembled.trim(),
@@ -217,11 +224,6 @@ Context size: ${aceContext.compressed_tokens} tokens (from ${aceContext.total_to
     }
   }
 
-  private timeoutPromise(ms: number): Promise<never> {
-    return new Promise((_, reject) => {
-      setTimeout(() => reject(new Error(`Timeout after ${ms}ms`)), ms);
-    });
-  }
 }
 
 let invoker: Gemma4Invoker | null = null;

@@ -18,6 +18,9 @@
  * Idempotent: UPDATE ... WHERE id = $1 AND file_content_hash IS NULL.
  * Re-running finds 0 rows left to update on a second pass.
  *
+ * A row gets the hash only if its own text is in the file that was hashed; older
+ * text is counted in textNotInFileSkipped and left NULL.
+ *
  * Rows whose relative_path cannot be read (import aliases like $lib/,
  * deleted/renamed files, etc.) are left NULL and counted, never guessed.
  *
@@ -30,6 +33,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
+import { isChunkTextInFileV1 } from './lib/indexed-chunk-reuse-v1.mjs';
 
 const require = createRequire(import.meta.url);
 const { Pool } = require('pg');
@@ -70,10 +74,11 @@ const counts = {
   hashed: 0,
   updated: 0,
   alreadyPopulated: 0,
+  textNotInFileSkipped: 0,
 };
 const readErrorSamples = [];
 const aliasPathSamples = [];
-const fileHashCache = new Map(); // relative_path -> hash, since multiple chunk rows share one file
+const fileHashCache = new Map(); // relative_path -> { hash, text }, since multiple chunk rows share one file
 
 let lastId = '00000000-0000-0000-0000-000000000000';
 let batchNum = 0;
@@ -82,7 +87,8 @@ try {
   // eslint-disable-next-line no-constant-condition
   while (true) {
     const batch = await pool.query(
-      `SELECT id::text, relative_path, file_content_hash
+      `SELECT id::text, relative_path, file_content_hash,
+              CASE WHEN file_content_hash IS NULL THEN content END AS content
          FROM public.codebase_chunk_index
         WHERE id > $1::uuid
         ORDER BY id
@@ -109,32 +115,37 @@ try {
         continue;
       }
 
-      let hash = fileHashCache.get(relPath);
-      if (hash === undefined) {
+      let file = fileHashCache.get(relPath);
+      if (file === undefined) {
         let lastError = null;
-        hash = null;
+        file = null;
         for (const candidateRoot of CANDIDATE_ROOTS) {
           try {
             const bytes = fs.readFileSync(path.join(candidateRoot, relPath));
-            hash = crypto.createHash('sha256').update(bytes).digest('hex');
+            file = { hash: crypto.createHash('sha256').update(bytes).digest('hex'), text: bytes.toString('utf8') };
             break;
           } catch (caught) {
             lastError = caught instanceof Error ? caught.message : String(caught);
           }
         }
-        if (hash === null && readErrorSamples.length < 15) {
+        if (file === null && readErrorSamples.length < 15) {
           readErrorSamples.push({ relPath, error: lastError });
         }
-        fileHashCache.set(relPath, hash);
+        fileHashCache.set(relPath, file);
       }
 
-      if (hash === null) {
+      if (file === null) {
         counts.readErrorSkipped += 1;
         continue;
       }
 
+      if (!isChunkTextInFileV1(file.text, row.content)) {
+        counts.textNotInFileSkipped += 1;
+        continue;
+      }
+
       counts.hashed += 1;
-      updates.push({ id: row.id, hash });
+      updates.push({ id: row.id, hash: file.hash });
     }
 
     if (APPLY && updates.length > 0) {

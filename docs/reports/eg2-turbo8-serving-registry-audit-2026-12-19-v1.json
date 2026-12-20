@@ -1,0 +1,94 @@
+{
+  "schema": "atlas.eg2-turbo8-serving-registry-audit.v1",
+  "observedAt": "2026-12-20T07:23:11.939Z",
+  "servingPair": {
+    "qualified": false,
+    "failures": [
+      "MAPPING_PAIR_MISSING_OR_AMBIGUOUS",
+      "WORKSPACE_FENCE_MISMATCH"
+    ]
+  },
+  "identity": {
+    "database": "legal_ai_db",
+    "read_only": "on"
+  },
+  "requestedWorkspaceRevision": "sha256:d1681bbb69fa8e73f30046db070380e7084050fbcf69e7c7aced98a776467316",
+  "workspaceCoverage": [
+    {
+      "collection": "codebase_chunks_eg2_768_turbo8",
+      "matchingMappings": 0,
+      "qualifiedMappings": 0,
+      "otherWorkspaceMappings": 1
+    },
+    {
+      "collection": "codebase_chunks_eg2_mrl512_turbo8",
+      "matchingMappings": 0,
+      "qualifiedMappings": 0,
+      "otherWorkspaceMappings": 1
+    }
+  ],
+  "projectionRevision": "sha256:1207d5abc9aee7b9553cdbf050c87287203df71de08047cc45b5ff2bebe2ddce",
+  "absentCollections": [],
+  "results": [
+    {
+      "collection": "codebase_chunks_eg2_768_turbo8",
+      "dimensions": 768,
+      "workspaceRevision": "sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc",
+      "missingBindingFields": [
+        "projectionRevision",
+        "representationRevision",
+        "embeddingModelId",
+        "embeddingModelRevision",
+        "mrlTransformRevision",
+        "mrlParentRepresentationId",
+        "projectionInputOwner",
+        "projectionInputPrecision"
+      ],
+      "failures": [
+        "PROJECTION_REVISION",
+        "REPRESENTATION_REVISION",
+        "MODEL_OR_RECIPE_IDENTITY",
+        "MRL_TRANSFORM",
+        "FP32_INPUT_OWNER"
+      ],
+      "registryRevision": "sha256:80eb11f6eac7eef6f05fea22b523ce42c7afee6527360427504cdfaad906a1e7",
+      "qualified": false,
+      "observedPoints": 15404,
+      "qualifiedRevisionPoints": 12135,
+      "nullRevisionPoints": 3269
+    },
+    {
+      "collection": "codebase_chunks_eg2_mrl512_turbo8",
+      "dimensions": 512,
+      "workspaceRevision": "sha256:e24bb97187ea6394eeba457dd849915f570045b7a1867780fdc7aa9ea62b9acc",
+      "missingBindingFields": [
+        "projectionRevision",
+        "representationRevision",
+        "embeddingModelId",
+        "embeddingModelRevision",
+        "mrlTransformRevision",
+        "mrlParentRepresentationId",
+        "projectionInputOwner",
+        "projectionInputPrecision"
+      ],
+      "failures": [
+        "PROJECTION_REVISION",
+        "REPRESENTATION_REVISION",
+        "MODEL_OR_RECIPE_IDENTITY",
+        "MRL_TRANSFORM",
+        "FP32_INPUT_OWNER"
+      ],
+      "registryRevision": "sha256:5ea8405923184ab7b6ef3aaae0eece60be3adc8b8a7429b805f6a0e3c2b592ad",
+      "qualified": false,
+      "observedPoints": 15404,
+      "qualifiedRevisionPoints": 12135,
+      "nullRevisionPoints": 3269
+    }
+  ],
+  "writesPerformed": false,
+  "productionAdmission": false,
+  "scope": "REGISTRY_FIELD_AUDIT",
+  "limitations": [
+    "Does not prove live Go execution or point-level lineage."
+  ]
+}

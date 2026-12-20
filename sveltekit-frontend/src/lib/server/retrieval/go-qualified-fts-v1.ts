@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 const digest = /^sha256:[a-f0-9]{64}$/;
 // The lineage writer stores its checksum as bare SHA-256 hex.
 const lineageDigest = /^(?:sha256:)?[a-f0-9]{64}$/;
@@ -18,7 +20,11 @@ export function qualifiedFtsRequestV1(query: string, limit: number, scope: Quali
     allowed_source_refs: refs, source_revision_by_ref: scope.sourceRevisionByRef };
 }
 
-export function qualifyGoFtsResponseV1(data: Record<string, unknown>, scope: QualifiedFtsScopeV1) {
+export function qualifyGoFtsResponseV1(data: Record<string, unknown>, scope: QualifiedFtsScopeV1, query?: string) {
+  if (query !== undefined) {
+    const expected = 'sha256:' + createHash('sha256').update(query.trim(), 'utf8').digest('hex');
+    if (data.query_checksum !== expected) throw new Error('QUALIFIED_FTS_QUERY_MISMATCH');
+  }
   if (data.qualified_only !== true || data.qualified_workspace_revision !== scope.workspaceRevision ||
       data.lane !== (scope.scorer === 'PARADEDB_BM25' ? 'postgres_bm25' : 'postgres_fts') ||
       (scope.scorer === 'PARADEDB_BM25' && data.score_type !== 'PARADEDB_BM25') || !Array.isArray(data.results)) {

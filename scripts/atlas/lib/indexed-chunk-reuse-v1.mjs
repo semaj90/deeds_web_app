@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
 
+/** True only when the stored chunk text is present in the file (BOM, CRLF and outer whitespace ignored). */
+export function isChunkTextInFileV1(fileText, content) {
+  const normalize = (value) => value.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  if (typeof fileText !== 'string' || typeof content !== 'string') return false;
+  const needle = normalize(content).trim();
+  return needle.length > 0 && normalize(fileText).includes(needle);
+}
+
 export function classifyIndexedChunkReuseV1(expectedChunks, storedRows) {
   const expectedById = new Map();
   const ambiguousExpectedIds = new Set();
@@ -131,3 +139,16 @@ export function qualifyChunksBySourceRevisionV1(chunks) {
     };
   });
 }
+
+/**
+ * ON CONFLICT value for codebase_chunk_index.workspace_revision. A run without an admitted
+ * revision keeps the stored binding only while the source bytes are unchanged; a new or
+ * unknown source_revision takes the incoming value (NULL), never the old binding.
+ */
+export const WORKSPACE_REVISION_ON_CONFLICT_SQL = `CASE
+         WHEN EXCLUDED.workspace_revision IS NULL
+           AND EXCLUDED.source_revision IS NOT NULL
+           AND codebase_chunk_index.source_revision = EXCLUDED.source_revision
+         THEN codebase_chunk_index.workspace_revision
+         ELSE EXCLUDED.workspace_revision
+       END`;

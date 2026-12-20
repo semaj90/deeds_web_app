@@ -18,7 +18,7 @@ export function createVerifiedEg2ContextServiceV1(input: {
   queryConfig: VerifiedEg2QueryConfigV1;
   retrieve: (args: Parameters<Ports['retrieveTopKInput']>[0] & { queryVector: readonly number[] }) => Promise<TopKInput | null>;
   /** Independently read the selected canonical chunks under the same authorized scope. */
-  readDocuments: (args: { scope: Parameters<Ports['retrieveTopKInput']>[0]['scope']; ordinalMap: TopKInput['ordinalMap'] }) => Promise<{
+  readDocuments: (args: { scope: Parameters<Ports['retrieveTopKInput']>[0]['scope']; ordinalMap: TopKInput['ordinalMap']; signal?: AbortSignal }) => Promise<{
     chunks: readonly ProvenChunkReadbackV1[];
     proofs: ReadonlyMap<string, CanonicalEg2EvidenceV1>;
     representationRevision: string;
@@ -28,12 +28,12 @@ export function createVerifiedEg2ContextServiceV1(input: {
   resolveQuery?: typeof resolveVerifiedEg2QueryV1;
 }) {
   return {
-    async execute(actorId: string | null, request: unknown) {
+    async execute(actorId: string | null, request: unknown, signal?: AbortSignal) {
       let bound: QueryResult | null = null;
       const service = createVerifiedContextServiceV1({
         ...input.ports,
-        resolveQueryRepresentation: async ({ request }) => {
-          bound = await (input.resolveQuery ?? resolveVerifiedEg2QueryV1)(request.query, input.queryConfig);
+        resolveQueryRepresentation: async ({ request, signal }) => {
+          bound = await (input.resolveQuery ?? resolveVerifiedEg2QueryV1)(request.query, input.queryConfig, undefined, signal);
           if (bound) {
             if (bound.vector.length !== 768 || bound.vector.some(v => !Number.isFinite(v))) {
               bound = null;
@@ -53,7 +53,8 @@ export function createVerifiedEg2ContextServiceV1(input: {
             || bound.representation.vectorDigest !== args.queryRepresentation.vectorDigest) return null;
           const retrieved = await input.retrieve({ ...args, queryVector: bound.vector });
           if (!retrieved) return null;
-          const documents = await input.readDocuments({ scope: args.scope, ordinalMap: retrieved.ordinalMap });
+          if (args.signal?.aborted) return null;
+          const documents = await input.readDocuments({ scope: args.scope, ordinalMap: retrieved.ordinalMap, signal: args.signal });
           if (!documents || documents.representationRevision !== retrieved.representationRevision) return null;
           const candidates = new Map(retrieved.ordinalMap.candidates.map(c => [c.canonicalId, c]));
           if (documents.chunks.length !== candidates.size || documents.chunks.some(chunk => {
@@ -75,7 +76,7 @@ export function createVerifiedEg2ContextServiceV1(input: {
           return retrieved;
         },
       });
-      return service.execute(actorId, request);
+      return service.execute(actorId, request, signal);
     },
   };
 }

@@ -20,9 +20,9 @@ export interface VerifiedEg2QueryConfigV1 {
 
 /** Read-only DEV query execution. The vector and its evidence share one request. */
 export async function resolveVerifiedEg2QueryV1(
-  query: string, config: VerifiedEg2QueryConfigV1, fetchImpl: typeof fetch = fetch,
+  query: string, config: VerifiedEg2QueryConfigV1, fetchImpl: typeof fetch = fetch, signal?: AbortSignal,
 ): Promise<{ representation: VerifiedQueryRepresentationV1; vector: number[] } | null> {
-  if (config.environment !== 'workstation' || config.documentModelRevision !== DOCUMENT
+  if (signal?.aborted || config.environment !== 'workstation' || config.documentModelRevision !== DOCUMENT
     || sha(config.receiptBytes) !== RECEIPT) return null;
   let receipt;
   let origin;
@@ -42,8 +42,9 @@ export async function resolveVerifiedEg2QueryV1(
   let formatted;
   try { formatted = encodeCodeRetrievalQuery(query); } catch { return null; }
   const read = async (path: string, init?: RequestInit) => {
+    if (signal?.aborted) throw new Error('REQUEST_CANCELLED');
     const response = await fetchImpl(new URL(path, origin), {
-      ...init, redirect: 'error', signal: AbortSignal.timeout(15_000),
+      ...init, redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
     });
     if (!response.ok) throw new Error('EG2_WORKER_UNAVAILABLE');
     return await response.json() as Record<string, any>;

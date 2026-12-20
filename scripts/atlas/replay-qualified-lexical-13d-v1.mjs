@@ -19,7 +19,7 @@ const raw = readFileSync(input), response = JSON.parse(raw), first = response.re
 const query = requestedQuery;
 if (!first || response.query_checksum !== `sha256:${sha(query)}`) throw Error('QUERY_SCOPE_MISMATCH');
 const qualified = qualifyGoFtsResponseV1(response, { workspaceRevision: first.workspace_revision,
-  sourceRevisionByRef: { [first.source_ref]: first.source_revision }, scorer: 'PARADEDB_BM25' });
+  sourceRevisionByRef: { [first.source_ref]: first.source_revision }, scorer: 'PARADEDB_BM25' }, query);
 const db = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv()), connectionTimeoutMillis: 5000,
   query_timeout: 15000, options: '-c default_transaction_read_only=on' });
 await db.connect();

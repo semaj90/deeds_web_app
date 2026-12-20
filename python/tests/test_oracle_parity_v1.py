@@ -121,6 +121,34 @@ def test_mrl_slice_l2_matches_oracle_norm() -> None:
         np.testing.assert_allclose(sliced, expected, atol=1e-6)
 
 
+@pytest.mark.parametrize("dim", (768, 512, 256, 128))
+def test_mrl_unit_cosine_squared_l2_ranking(dim: int) -> None:
+    """Exact cosine and squared L2 order agree for nonzero unit vectors."""
+    rng = np.random.default_rng(291)
+    vectors = rng.normal(size=(24, 768)).astype(np.float32)
+    projected = mrl_slice_l2_v1(torch.from_numpy(vectors), dim).numpy()
+    assert projected.shape == (24, dim)
+    np.testing.assert_allclose(np.linalg.norm(projected, axis=1), 1.0, atol=1e-6)
+    q, docs = projected[0].astype(np.float64), projected[1:].astype(np.float64)
+    cosine = (docs @ q) / (np.linalg.norm(docs, axis=1) * np.linalg.norm(q))
+    unit_docs = docs / np.linalg.norm(docs, axis=1, keepdims=True)
+    unit_q = q / np.linalg.norm(q)
+    squared_l2 = np.sum((unit_docs - unit_q) ** 2, axis=1)
+    np.testing.assert_allclose(squared_l2, 2 - 2 * cosine, atol=1e-12)
+    np.testing.assert_array_equal(np.argsort(-cosine), np.argsort(squared_l2))
+
+
+def test_mrl_invalid_inputs_rejected_by_reference_gate() -> None:
+    """Validate before calling the projection helper on untrusted inputs."""
+    for bad in (0.0, float("nan"), float("inf")):
+        vector = np.zeros((1, 768), dtype=np.float32)
+        vector[0, 0] = bad
+        with pytest.raises(ValueError, match="ZERO_VECTOR|INVALID_MATRIX"):
+            oracle.normalize_rows(vector)
+    with pytest.raises(ValueError, match="UNSUPPORTED_MRL_DIM"):
+        mrl_slice_l2_v1(torch.ones((1, 768)), 384)
+
+
 def test_tensorrt_bridge_mrl_prefix_renorm_matches_oracle() -> None:
     """Verify the live N-API AVX2 MRL operation against the FP32 scalar oracle."""
     if not BRIDGE_NODE.is_file():

@@ -1,7 +1,7 @@
 # Topology & Retrieval Architecture — Living Reference (July 6, 2026)
 
-**Last Updated**: July 6, 2026 (Session 113 P6 Complete)  
-**Status**: ✅ **CANONICAL TRUTH LAYER COMPLETE** + **DISPATCHER WIRED** + **IDENTITY WORKER FIXED**  
+**Last Updated**: July 6, 2026 (Session 113 P6 Complete)
+**Status**: ✅ **CANONICAL TRUTH LAYER COMPLETE** + **DISPATCHER WIRED** + **IDENTITY WORKER FIXED**
 **Purpose**: Single source of truth for implemented, verified, and in-progress subsystems
 
 ---
@@ -16,7 +16,7 @@
 | **Unified ID Hierarchy** | ✅ VERIFIED | 2026-07-06 | Full coverage audit |
 | **Qdrant Mirrors** | ✅ OPERATIONAL | 2026-06-30 | P3 payload sync |
 | **Neo4j Topology** | ⏳ PARTIAL | 2026-06-23 | GDS suite completion |
-| **Redis/Bifrost Cache** | ✅ OPERATIONAL | 2026-06-30 | Cache warming |
+| **Redis-valkey/Bifrost Cache** | ✅ OPERATIONAL | 2026-06-30 | Cache warming |
 | **GPU/CUDA Stack** | ⏳ READY | 2026-06-15 | P4 tensor work |
 | **RabbitMQ Event Pipeline** | ⏳ SCAFFOLD | 2026-07-05 | Session 114 listener |
 | **HMM v2 Training** | ⏳ TELEMETRY READY | 2026-07-05 | Session 117 training |
@@ -56,9 +56,9 @@ Missing IDs (no source_ref): 18,675 (32%, non-blocking)
 
 **Verification Command**:
 ```sql
-SELECT identity_lane, COUNT(*) 
-FROM atlas_packets 
-WHERE packet_key IS NOT NULL 
+SELECT identity_lane, COUNT(*)
+FROM atlas_packets
+WHERE packet_key IS NOT NULL
 GROUP BY identity_lane;
 ```
 

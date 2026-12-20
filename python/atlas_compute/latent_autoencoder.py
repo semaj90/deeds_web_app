@@ -188,21 +188,30 @@ def nested_autoencoder_loss(
     return total, metrics
 
 
-def exact_knn_indices(matrix: np.ndarray, k: int) -> np.ndarray:
-    """Small CPU exact cosine oracle used only for proof fixtures."""
+def exact_knn_indices(matrix: np.ndarray, k: int, *, max_score_bytes: int = 32 * 1024 * 1024) -> np.ndarray:
+    """CPU exact cosine oracle with bounded score blocks and stable ordinal ties."""
     values = np.asarray(matrix, dtype=np.float32)
     if values.ndim != 2:
         raise ValueError("matrix must be rank-2")
     if not 0 < k < len(values):
         raise ValueError("k must be positive and less than row count")
     norms = np.linalg.norm(values, axis=1, keepdims=True)
+    if not np.isfinite(values).all() or not np.isfinite(norms).all():
+        raise ValueError("non-finite vector")
     if np.any(norms <= 0):
         raise ValueError("zero-norm vector")
+    if not isinstance(max_score_bytes, int) or max_score_bytes < len(values) * values.dtype.itemsize:
+        raise ValueError("score budget cannot hold one row")
     values = values / norms
-    scores = values @ values.T
-    np.fill_diagonal(scores, -np.inf)
-    order = np.argsort(-scores, axis=1, kind="stable")
-    return order[:, :k]
+    block_rows = min(len(values), max_score_bytes // (len(values) * values.dtype.itemsize))
+    neighbors = np.empty((len(values), k), dtype=np.int64)
+    for start in range(0, len(values), block_rows):
+        stop = min(start + block_rows, len(values))
+        scores = values[start:stop] @ values.T
+        scores[np.arange(stop - start), np.arange(start, stop)] = -np.inf
+        # Sorting all columns preserves the previous deterministic tie policy.
+        neighbors[start:stop] = np.argsort(-scores, axis=1, kind="stable")[:, :k]
+    return neighbors
 
 
 def knn_recall(reference: np.ndarray, candidate: np.ndarray, k: int) -> float:

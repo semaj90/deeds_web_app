@@ -33,10 +33,10 @@ describe('verified ACE stream', () => {
     });
     const response = await POST(event({ query: 'question', workspaceId }, execute));
     const events = await response.text();
-    expect(execute).toHaveBeenCalledWith('7', expect.objectContaining({ query: 'question', workspaceId, topK: 5 }));
+    expect(execute).toHaveBeenCalledWith('7', expect.objectContaining({ query: 'question', workspaceId, topK: 5 }), expect.any(AbortSignal));
     expect(mocks.hydrate).toHaveBeenCalledWith(admitted, 'question');
     expect(mocks.invoke).toHaveBeenCalledWith('verified system', 'verified evidence',
-      { modelRevision: 'model-1', maxInputTokens: 4096 }, expect.any(Function));
+      { modelRevision: 'model-1', maxInputTokens: 4096 }, expect.any(Function), expect.any(AbortSignal));
     expect(events).toContain('"content":"answer"');
     expect(events).toContain('"type":"done"');
   });
@@ -62,5 +62,21 @@ describe('verified ACE stream', () => {
     expect((await POST(event({ query: 'question', cacheIdentity: {} }, execute))).status).toBe(400);
     expect((await POST(event({ query: 'question', workspaceId: 'latest' }, execute))).status).toBe(400);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('aborts model execution when the consumer cancels the stream', async () => {
+    let signal: AbortSignal | undefined;
+    let started!: () => void;
+    const ready = new Promise<void>(resolve => { started = resolve; });
+    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u', modelRevision: 'm', maxInputTokens: 4096 });
+    mocks.invoke.mockImplementation(async (_s, _u, _bound, _delta, abortSignal: AbortSignal) => {
+      signal = abortSignal; started();
+      await new Promise<void>(resolve => abortSignal.addEventListener('abort', () => resolve(), { once: true }));
+      return { finish_reason: 'error' };
+    });
+    const response = await POST(event({ query: 'question' }, vi.fn().mockResolvedValue({ status: 'ADMITTED' })));
+    await ready;
+    await response.body!.cancel();
+    expect(signal?.aborted).toBe(true);
   });
 });

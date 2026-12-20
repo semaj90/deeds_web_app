@@ -118,10 +118,10 @@ export interface VerifiedContextServicePortsV1 {
   synthesisModelRevision: string;
   readTask?: Parameters<typeof resolveCurrentOpenSpecTaskBindingV1>[1];
   resolveWorkspaceAuthority?: () => Promise<TrustedWorkspaceAuthorityV1>;
-  authorizeWorkspaceScope: (input: { actorId: string; request: VerifiedContextRequestV1; authority: Extract<TrustedWorkspaceAuthorityV1, { status: 'TRUSTED' }> }) => Promise<VerifiedContextWorkspaceScopeV1 | { status: 'BLOCKED'; reason: string }>;
-  resolveQueryRepresentation: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1 }) => Promise<VerifiedQueryRepresentationV1 | null>;
-  retrieveTopKInput: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; queryRepresentation: VerifiedQueryRepresentationV1 }) => Promise<SearchRuntimeTopKCallerInputV1 | null>;
-  resolveFeatureSnapshot: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; ordinalMapChecksum: string }) => Promise<VerifiedContextFeatureSnapshotResultV1>;
+  authorizeWorkspaceScope: (input: { actorId: string; request: VerifiedContextRequestV1; authority: Extract<TrustedWorkspaceAuthorityV1, { status: 'TRUSTED' }>; signal?: AbortSignal }) => Promise<VerifiedContextWorkspaceScopeV1 | { status: 'BLOCKED'; reason: string }>;
+  resolveQueryRepresentation: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; signal?: AbortSignal }) => Promise<VerifiedQueryRepresentationV1 | null>;
+  retrieveTopKInput: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; queryRepresentation: VerifiedQueryRepresentationV1; signal?: AbortSignal }) => Promise<SearchRuntimeTopKCallerInputV1 | null>;
+  resolveFeatureSnapshot: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; ordinalMapChecksum: string; signal?: AbortSignal }) => Promise<VerifiedContextFeatureSnapshotResultV1>;
   executeTopK?: (input: SearchRuntimeTopKCallerInputV1) => SearchRuntimeTopKExecutionResultV1;
   tokenizer: { revision: string; countTokens: (text: string) => number };
   promptTemplateRevision: string;
@@ -148,14 +148,18 @@ function sourceRevisionSetDigest(revisions: readonly string[]): string {
 
 export function createVerifiedContextServiceV1(ports: VerifiedContextServicePortsV1) {
   return {
-    async execute(actorId: string | null, requestInput: unknown): Promise<VerifiedContextResponseV1> {
+    async execute(actorId: string | null, requestInput: unknown, signal?: AbortSignal): Promise<VerifiedContextResponseV1> {
       const request = VerifiedContextRequestV1Schema.parse(requestInput);
+      const cancelled = () => signal?.aborted ? blocked(request.requestId, 'REQUEST_CANCELLED', 'REQUEST_LIFECYCLE') : null;
+      if (cancelled()) return cancelled()!;
       if (!actorId?.trim()) return blocked(request.requestId, 'AUTHENTICATED_ACTOR_REQUIRED', 'WORKSPACE_AUTHORITY');
       const authority = await (ports.resolveWorkspaceAuthority ?? resolveTrustedWorkspaceAuthorityV1)();
+      if (cancelled()) return cancelled()!;
       if (authority.status !== 'TRUSTED') return blocked(request.requestId, 'TRUSTED_WORKSPACE_AUTHORITY_UNAVAILABLE', 'WORKSPACE_AUTHORITY', { reason: authority.reason });
       let scopeResult: VerifiedContextWorkspaceScopeV1 | { status: 'BLOCKED'; reason: string };
-      try { scopeResult = await ports.authorizeWorkspaceScope({ actorId, request, authority }); }
-      catch { return blocked(request.requestId, 'WORKSPACE_MEMBERSHIP_UNAVAILABLE', 'AUTHORIZED_SOURCE_SCOPE'); }
+      try { scopeResult = await ports.authorizeWorkspaceScope({ actorId, request, authority, signal }); }
+      catch { return cancelled() ?? blocked(request.requestId, 'WORKSPACE_MEMBERSHIP_UNAVAILABLE', 'AUTHORIZED_SOURCE_SCOPE'); }
+      if (cancelled()) return cancelled()!;
       if (scopeResult.status === 'BLOCKED') {
         return blocked(request.requestId, scopeResult.reason, 'AUTHORIZED_SOURCE_SCOPE');
       }
@@ -182,8 +186,10 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       }
 
       let queryRepresentation: VerifiedQueryRepresentationV1 | null;
-      try { queryRepresentation = await ports.resolveQueryRepresentation({ request, scope }); }
-      catch { return blocked(request.requestId, 'QUERY_REPRESENTATION_UNAVAILABLE', 'QUERY_REPRESENTATION'); }
+      if (cancelled()) return cancelled()!;
+      try { queryRepresentation = await ports.resolveQueryRepresentation({ request, scope, signal }); }
+      catch { return cancelled() ?? blocked(request.requestId, 'QUERY_REPRESENTATION_UNAVAILABLE', 'QUERY_REPRESENTATION'); }
+      if (cancelled()) return cancelled()!;
       if (!queryRepresentation || queryRepresentation.representationId !== 'semantic_768_eg2_trt_rtx_v1' || queryRepresentation.dimensions !== 768
         || !queryRepresentation.modelRevision.trim() || !queryRepresentation.recipeRevision.trim()
         || !/^[a-f0-9]{64}$/.test(queryRepresentation.queryDigest) || !/^[a-f0-9]{64}$/.test(queryRepresentation.vectorDigest)
@@ -191,8 +197,10 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         return blocked(request.requestId, 'QUERY_REPRESENTATION_INVALID', 'QUERY_REPRESENTATION');
       }
       let input: SearchRuntimeTopKCallerInputV1 | null;
-      try { input = await ports.retrieveTopKInput({ request, scope, queryRepresentation }); }
-      catch { return blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME'); }
+      if (cancelled()) return cancelled()!;
+      try { input = await ports.retrieveTopKInput({ request, scope, queryRepresentation, signal }); }
+      catch { return cancelled() ?? blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME'); }
+      if (cancelled()) return cancelled()!;
       if (!input) return blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME');
       if (input.requestId !== request.requestId) return blocked(request.requestId, 'REQUEST_ID_MISMATCH', 'SEARCH_RUNTIME');
       const prompt = mapImplementationPromptV1({
@@ -223,8 +231,10 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       }
 
       let featureResult: VerifiedContextFeatureSnapshotResultV1;
-      try { featureResult = await ports.resolveFeatureSnapshot({ request, scope, ordinalMapChecksum: ordinalMap.ordinalMapChecksum }); }
-      catch { return blocked(request.requestId, 'FEATURE_SNAPSHOT_UNAVAILABLE', 'FEATURE_SNAPSHOT'); }
+      if (cancelled()) return cancelled()!;
+      try { featureResult = await ports.resolveFeatureSnapshot({ request, scope, ordinalMapChecksum: ordinalMap.ordinalMapChecksum, signal }); }
+      catch { return cancelled() ?? blocked(request.requestId, 'FEATURE_SNAPSHOT_UNAVAILABLE', 'FEATURE_SNAPSHOT'); }
+      if (cancelled()) return cancelled()!;
       if (featureResult.status !== 'ADMITTED' || !featureResult.admission) {
         const refusalCode = featureResult.status === 'READBACK_MATCH_NOT_ADMITTED' ? 'FEATURE_SNAPSHOT_READBACK_NOT_ADMITTED' : 'FEATURE_SNAPSHOT_NOT_ADMITTED';
         return blocked(request.requestId, refusalCode, 'FEATURE_SNAPSHOT', { reason: featureResult.reason ?? featureResult.status });
@@ -245,6 +255,7 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       }
 
       let result: SearchRuntimeTopKExecutionResultV1;
+      if (cancelled()) return cancelled()!;
       try {
         result = (ports.executeTopK ?? executeSearchRuntimeTopKV1)({
           ...input, snapshot: featureAdmission.snapshot, k: request.topK,
@@ -307,7 +318,8 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         if (finalAuthority.status !== 'TRUSTED' || finalAuthority.workspaceRevision !== authority.workspaceRevision) {
           return blocked(request.requestId, 'WORKSPACE_AUTHORITY_CHANGED', 'WORKSPACE_AUTHORITY');
         }
-        const reread = await ports.authorizeWorkspaceScope({ actorId, request, authority: finalAuthority });
+        if (cancelled()) return cancelled()!;
+        const reread = await ports.authorizeWorkspaceScope({ actorId, request, authority: finalAuthority, signal });
         if (reread.status !== 'AUTHORIZED') return blocked(request.requestId, 'WORKSPACE_GRANT_CHANGED', 'WORKSPACE_AUTHORIZATION');
         finalScope = VerifiedContextWorkspaceScopeV1Schema.parse(reread);
       } catch {
@@ -319,6 +331,7 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       if (scopeIdentity(finalScope) !== scopeIdentity(scope)) {
         return blocked(request.requestId, 'WORKSPACE_GRANT_CHANGED', 'WORKSPACE_AUTHORIZATION');
       }
+      if (cancelled()) return cancelled()!;
       const proposal: DspyRepairOutputV1 = {
         schema: 'atlas.dspy-repair-output.v1', contextManifestChecksum: `sha256:${manifest.identityChecksum}`,
         diagnosis: `Verified evidence for ${prompt.phase}`, targetCandidates: result.evidence.qualified.map((item) => item.canonicalId),

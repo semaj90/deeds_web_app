@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "python"))
 from pca_svd_representation_baseline_v1 import (  # noqa: E402
     fit_centered_pca_basis_v1, fit_uncentered_svd_basis_v1, project_centered_pca_basis_v1,
 )
+from atlas_compute.frozen_som_holdout_v1 import split_rows_by_source_ref_v1  # noqa: E402
 import numpy as np  # noqa: E402
 from threadpoolctl import threadpool_limits  # noqa: E402
 
@@ -39,9 +40,28 @@ def neighbors(documents, queries, k):
     return np.stack([np.lexsort((np.arange(len(documents)), -(documents @ q)))[:k] for q in queries])
 
 
+def source_grouped_split(payload, ids, rng):
+    refs = payload["refs"]
+    if (payload["ids"] != ids or len(refs) != len(ids)
+            or sha(json.dumps(refs, ensure_ascii=False, separators=(",", ":")).encode()) != payload["sourceMapSha256"]):
+        raise ValueError("SOURCE_MAP_IDENTITY_MISMATCH")
+    mask = split_rows_by_source_ref_v1(refs)
+    train = rng.permutation(np.flatnonzero(~mask))
+    held = rng.permutation(np.flatnonzero(mask))[:256]
+    train_refs = {refs[i] for i in train}
+    held_refs = {refs[i] for i in held}
+    if train_refs & held_refs or len(held) < 10 or len(train) < 256:
+        raise ValueError("SOURCE_SPLIT_INVALID")
+    split = {"mode": "source-grouped", "trainFiles": len(train_refs), "heldFiles": len(held_refs),
+             "overlappingFiles": 0, "sourceMapSha256": payload["sourceMapSha256"],
+             "historicalWorkspaceRevision": payload["workspace"], "maskSha256": sha(mask.astype("u1").tobytes())}
+    return train, held, split
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--source-grouped", action="store_true", help="Read pinned source crosswalk from stdin")
     args = parser.parse_args()
     output = (ROOT / args.output_dir).resolve()
     if not output.is_relative_to((ROOT / ".tmp/review").resolve()):
@@ -63,8 +83,15 @@ def main():
                    for i, r in enumerate(rows))):
         raise ValueError("FROZEN_COHORT_IDENTITY_INVALID")
     # Deterministic disjoint diagnostic split. No relevance labels are available.
-    order = np.random.default_rng(42).permutation(len(x))
-    train, held = order[:6000], order[6000:6256]
+    rng = np.random.default_rng(42)
+    split = {"mode": "ordinal", "overlappingFiles": None}
+    if args.source_grouped:
+        payload = json.load(sys.stdin)
+        train, held, split = source_grouped_split(payload, ids, rng)
+        order = np.concatenate((train, held))
+    else:
+        order = rng.permutation(len(x))
+        train, held = order[:6000], order[6000:6256]
     docs, queries = np.asarray(x[train]), np.asarray(x[held])
     output.mkdir(parents=True, exist_ok=False)
     results = []
@@ -93,12 +120,13 @@ def main():
                                 "elapsedMs": (time.perf_counter() - start) * 1000})
     report = {"schema": "atlas.frozen-eg2-pca-svd-diagnostic.v1", "inputSha256": expected,
               "fitRows": len(train), "heldOutQueries": len(held),
-              "splitSha256": sha(order.astype("<u4").tobytes()), "results": results,
+              "splitSha256": sha(order.astype("<u4").tobytes()), "split": split, "results": results,
               "canonicalAuthority": False, "writesPerformed": False, "productionAdmission": False,
-              "limitation": "Ordinal split; no task-group or independent relevance labels."}
+              "limitation": ("Historical source binding; no independent relevance labels." if args.source_grouped
+                             else "Ordinal split; no task-group or independent relevance labels.")}
     data = json.dumps(report, indent=2, allow_nan=False).encode()
     (output / "report.json").write_bytes(data)
-    print(json.dumps({"report": str(output / "report.json"), "sha256": sha(data), "results": results}))
+    print(json.dumps({"report": str(output / "report.json"), "sha256": sha(data), "split": split, "results": results}))
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ export type VerifiedContextAuthorizeScopeFnV1 = (input: {
   actorId: string;
   request: VerifiedContextRequestV1;
   authority: Extract<TrustedWorkspaceAuthorityV1, { status: 'TRUSTED' }>;
+  signal?: AbortSignal;
 }) => Promise<VerifiedContextWorkspaceScopeV1 | { status: 'BLOCKED'; reason: string }>;
 
 export interface VerifiedContextRuntimeDepsV1 {
@@ -67,7 +68,7 @@ export function createVerifiedContextRuntimeV1(
   deps: VerifiedContextRuntimeDepsV1 = {},
 ): VerifiedContextServiceV1 {
   return {
-    async execute(actorId, requestInput) {
+    async execute(actorId, requestInput, signal) {
       const parsed = VerifiedContextRequestV1Schema.safeParse(requestInput);
       if (!parsed.success) {
         return refuseVerifiedContextV1('invalid-request', 'VERIFIED_CONTEXT_REQUEST_INVALID', 'REQUEST_VALIDATION');
@@ -75,13 +76,16 @@ export function createVerifiedContextRuntimeV1(
       if (!actorId?.trim()) {
         return refuseVerifiedContextV1(parsed.data.requestId, 'AUTHENTICATED_ACTOR_REQUIRED', 'WORKSPACE_AUTHORITY');
       }
+      if (signal?.aborted) return refuseVerifiedContextV1(parsed.data.requestId, 'REQUEST_CANCELLED', 'REQUEST_LIFECYCLE');
 
       let authority;
       try {
         authority = await resolveAuthority();
       } catch {
+        if (signal?.aborted) return refuseVerifiedContextV1(parsed.data.requestId, 'REQUEST_CANCELLED', 'REQUEST_LIFECYCLE');
         return refuseVerifiedContextV1(parsed.data.requestId, 'TRUSTED_WORKSPACE_AUTHORITY_UNAVAILABLE', 'WORKSPACE_AUTHORITY');
       }
+      if (signal?.aborted) return refuseVerifiedContextV1(parsed.data.requestId, 'REQUEST_CANCELLED', 'REQUEST_LIFECYCLE');
       if (authority.status !== 'TRUSTED') {
         return refuseVerifiedContextV1(
           parsed.data.requestId,
@@ -98,8 +102,10 @@ export function createVerifiedContextRuntimeV1(
             actorId,
             request: parsed.data,
             authority,
+            signal,
           });
         } catch {
+          if (signal?.aborted) return refuseVerifiedContextV1(parsed.data.requestId, 'REQUEST_CANCELLED', 'REQUEST_LIFECYCLE');
           return refuseVerifiedContextV1(
             parsed.data.requestId,
             'WORKSPACE_GRANT_READBACK_UNAVAILABLE',
@@ -107,6 +113,7 @@ export function createVerifiedContextRuntimeV1(
             runtimeStatusDetails(parsed.data.requestId),
           );
         }
+        if (signal?.aborted) return refuseVerifiedContextV1(parsed.data.requestId, 'REQUEST_CANCELLED', 'REQUEST_LIFECYCLE');
         if (scopeResult.status !== 'AUTHORIZED') {
           return refuseVerifiedContextV1(
             parsed.data.requestId,
@@ -145,7 +152,7 @@ export function createVerifiedContextRuntimeV1(
             resolveWorkspaceAuthority: resolveAuthority,
             // Re-read the grant at the final handoff as well as at entry.
             authorizeWorkspaceScope: deps.authorizeWorkspaceScope,
-          }).execute(actorId, parsed.data);
+          }).execute(actorId, parsed.data, signal);
         }
       }
 

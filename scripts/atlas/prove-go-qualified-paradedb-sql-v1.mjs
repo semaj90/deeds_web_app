@@ -7,6 +7,8 @@ import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 // Read the actual Go statement so syntax and scorer substitutions are tested together.
 const source = fs.readFileSync('services/go-retrieval-service/main.go', 'utf8');
+const output = process.argv.find(arg => arg.startsWith('--output='))?.slice('--output='.length);
+if (output && !/^\.tmp\/review\/[\w.-]+\.json$/.test(output)) throw Error('SCRATCH_OUTPUT_REQUIRED');
 const handler = source.slice(source.indexOf('func (s *retrievalServer) httpSearchBM25'));
 const base = handler.match(/statement := `([\s\S]*?)`/)?.[1]
   ?.replace("ts_rank_cd(c.search_vector, websearch_to_tsquery('english', $1), 32)::float4", 'bm.score')
@@ -55,12 +57,14 @@ try {
     });
     if (test.error || test.status !== 0) throw new Error('READONLY_GO_HANDLER_TEST_FAILED');
   }
-  console.log(JSON.stringify({ schema: 'atlas.go-qualified-paradedb-sql-proof.v1', readOnly: true,
+  const report = { schema: 'atlas.go-qualified-paradedb-sql-proof.v1', readOnly: true,
     statementSha256: createHash('sha256').update(statement).digest('hex'), baselineCount: baseline.rowCount,
     currentLocalSourceByteMatches: current.length, selectedSourceBytesCurrent: seed ? currentBytes(seed) : false,
     finiteScores: baseline.rows.every(r => Number.isFinite(r.score)), qualifiedCount, scopePass, verifiedContentCount,
     qualifiedNonemptyProven: qualifiedCount !== null && qualifiedCount > 0 && scopePass === true && verifiedContentCount === qualifiedCount,
-    liveGoDeploymentProven: false }));
+    liveGoDeploymentProven: false, sourceHandlerLiveDatabaseTestPassed: process.argv.includes('--go-live-test') };
+  if (output) fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
+  console.log(JSON.stringify(report));
 } finally {
   await client.query('ROLLBACK').catch(() => {});
   await client.end();

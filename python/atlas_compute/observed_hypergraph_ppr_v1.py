@@ -1,14 +1,22 @@
 """Diagnostic projection of observed DB rows; never grants graph admission."""
 from .nary_networkx_alignment_v1 import build_snapshot, build_role_incidence_csr_v1, rank_snapshot_hypergraph_ppr_v1
-from .spectral_reference import hypergraph_spectral_sparse_v1
+from .spectral_reference import hypergraph_spectral_sparse_v1, hypergraph_role_personalized_pagerank_sparse_v1
 
 
-def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max_fanout=None):
+def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max_fanout=None,
+                              allowed_role_transitions=None):
     """Return role-preserving entity→fact→entity witnesses for diagnostics."""
     if not 0 <= max_hops <= 2 or not 1 <= max_paths <= 512:
         raise ValueError("OBSERVED_GRAPH_PATH_BUDGET_INVALID")
     if max_fanout is not None and (type(max_fanout) is not int or not 1 <= max_fanout <= 512):
         raise ValueError("OBSERVED_GRAPH_FANOUT_BUDGET_INVALID")
+    if allowed_role_transitions is not None:
+        if (not isinstance(allowed_role_transitions, (list, tuple, set, frozenset))
+                or not allowed_role_transitions or any(not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or any(not isinstance(role, str) or not role.strip() for role in pair)
+                for pair in allowed_role_transitions)):
+            raise ValueError("OBSERVED_GRAPH_ROLE_TRANSITIONS_INVALID")
+        allowed_role_transitions = frozenset(tuple(pair) for pair in allowed_role_transitions)
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("OBSERVED_GRAPH_SEED_IDENTITY_INVALID")
     facts = set(snapshot.fact_nodes)
@@ -30,6 +38,8 @@ def bounded_observed_paths_v1(snapshot, seeds, *, max_hops=2, max_paths=128, max
                 if any(step["fact"] == fact for step in path):
                     continue
                 for target, to_role in sorted(by_fact[fact]):
+                    if allowed_role_transitions is not None and (from_role, to_role) not in allowed_role_transitions:
+                        continue
                     if target in visited or target in expanded:
                         continue
                     if max_fanout is not None and len(expanded) >= max_fanout:
@@ -103,8 +113,16 @@ def rank_observed_hypergraph_v1(envelope: dict) -> dict:
     ranking = rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=sorted(seeds),
                                               fact_weights=weights, allowed_roles=sorted(roles))
     paths = {}
+    transitions = envelope.get("allowedRoleTransitions")
+    if transitions is not None:
+        if (not isinstance(transitions, list) or not transitions
+                or any(not isinstance(pair, list) or len(pair) != 2
+                       or any(not isinstance(role, str) or role not in roles for role in pair)
+                       for pair in transitions)):
+            raise ValueError("OBSERVED_GRAPH_ROLE_TRANSITIONS_INVALID")
     for hops in (0, 1, 2):
-        witnesses, capped = bounded_observed_paths_v1(snapshot, sorted(seeds), max_hops=hops)
+        witnesses, capped = bounded_observed_paths_v1(snapshot, sorted(seeds), max_hops=hops,
+                                                     max_fanout=64, allowed_role_transitions=transitions)
         paths[str(hops)] = {"witnesses": witnesses, "capped": capped}
     scores = dict(ranking["scores"])
     chunks = {}
@@ -125,9 +143,24 @@ def rank_observed_hypergraph_v1(envelope: dict) -> dict:
     incidence = build_role_incidence_csr_v1(snapshot)
     entities, fact_ids = incidence["entityOrdinals"], incidence["factOrdinals"]
     h = sparse.csr_matrix((len(entities), len(fact_ids)), dtype="float64")
-    for role in incidence["roles"].values():
-        h += sparse.csr_matrix((role["data"], role["indices"], role["indptr"]), shape=role["shape"])
+    role_matrices = {}
+    for name, role in incidence["roles"].items():
+        role_matrices[name] = sparse.csr_matrix((role["data"], role["indices"], role["indptr"]), shape=role["shape"])
+        h += role_matrices[name]
     h.data[:] = 1
+    role_ranking = None
+    if transitions is not None:
+        entity_index = {entity: i for i, entity in enumerate(entities)}
+        directed = hypergraph_role_personalized_pagerank_sparse_v1(
+            role_matrices, [1.0] * len(fact_ids), [entity_index[s] for s in sorted(seeds)], transitions=transitions)
+        scores = dict(zip(entities, map(float, directed["scores"])))
+        for key, chunk in chunks.items():
+            chunk["score"] = scores["codebase_chunk_index:" + key]
+        chunk_scores = sorted(chunks.values(), key=lambda item: (-item["score"], item["chunkRowId"]))
+        role_ranking = {"scores": [[entity, scores[entity]] for entity in entities],
+                        "iterations": directed["iterations"], "residualL1": directed["residualL1"],
+                        "converged": directed["converged"], "incidenceChecksum": incidence["matrixChecksum"],
+                        "canonicalAuthority": False}
     if len(entities) <= 5:
         spectral_summary = {"status": "INSUFFICIENT_NODES", "canonicalAuthority": False}
     else:
@@ -140,7 +173,9 @@ def rank_observed_hypergraph_v1(envelope: dict) -> dict:
                             "incidenceChecksum": incidence["matrixChecksum"]}
     return {"schema": "atlas.observed-hypergraph-ppr.v1", "workspaceRevision": workspace,
             "graphRevision": revision, "edgeCount": len(rows), "seedCount": len(seeds),
-            "ranking": ranking, "pathsByHopLimit": paths, "chunkScoreProposals": chunk_scores,
+            "ranking": ranking, "roleRanking": role_ranking, "pathsByHopLimit": paths, "chunkScoreProposals": chunk_scores,
             "spectral": spectral_summary,
+            "pathPolicy": {"maxFanout": 64, "allowedRoleTransitions": transitions,
+                           "pprTransition": "DIRECTED_ROLE_PAIRS" if transitions else "UNDIRECTED_INCIDENCE_DIAGNOSTIC"},
             "canonicalAuthority": False, "writesPerformed": False,
             "qualification": "OBSERVED_DIAGNOSTIC_ONLY"}

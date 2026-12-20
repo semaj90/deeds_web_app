@@ -99,6 +99,33 @@ function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): V
 
 const request = { requestId: 'request:fixture-v1', query, topK: 1 };
 
+describe('verified context cancellation', () => {
+  it('refuses an already cancelled request before consulting authority', async () => {
+    const authority = vi.fn();
+    const controller = new AbortController();
+    controller.abort();
+    const result = await createVerifiedContextServiceV1(fixturePorts({ resolveWorkspaceAuthority: authority }))
+      .execute('7', request, controller.signal);
+    expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'REQUEST_CANCELLED' });
+    expect(authority).not.toHaveBeenCalled();
+  });
+
+  it('does not retrieve after cancellation during query encoding', async () => {
+    const controller = new AbortController();
+    const retrieve = vi.fn();
+    const resolve = vi.fn(async ({ signal }: { signal?: AbortSignal }) => {
+      expect(signal).toBe(controller.signal);
+      controller.abort();
+      throw new Error('aborted');
+    });
+    const result = await createVerifiedContextServiceV1(fixturePorts({
+      resolveQueryRepresentation: resolve, retrieveTopKInput: retrieve,
+    })).execute('7', request, controller.signal);
+    expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'REQUEST_CANCELLED' });
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+});
+
 describe('phase-aware Workstation context', () => {
   const taskRef = { logicalTaskKey: 'fixture:task', taskRevision: 'sha256:' + 'a'.repeat(64) };
   const readTask = async () => ({

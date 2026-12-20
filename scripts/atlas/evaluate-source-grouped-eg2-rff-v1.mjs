@@ -6,6 +6,8 @@ import path from 'node:path';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 
 const output = process.argv[2];
+const pcaMode = process.argv[3] === '--pca-svd';
+if (process.argv.length > 3 && !pcaMode) throw Error('UNSUPPORTED_MODE');
 if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(output ?? '')) throw Error('SCRATCH_OUTPUT_REQUIRED');
 const sha = b => createHash('sha256').update(b).digest('hex');
 const pinned = (file, digest) => {
@@ -45,8 +47,11 @@ try {
     return r.relative_path.replaceAll('\\', '/');
   });
   await db.query('ROLLBACK');
+  const pythonArgs = pcaMode
+    ? ['scripts/atlas/evaluate-frozen-eg2-pca-svd-v1.py', '--source-grouped', '--output-dir', output.replace(/\.json$/, '-artifacts')]
+    : ['scripts/atlas/evaluate-source-grouped-eg2-rff-v1.py'];
   const run = spawnSync(path.join(REPO_ROOT, '.venv/Scripts/python.exe'),
-    ['scripts/atlas/evaluate-source-grouped-eg2-rff-v1.py'], { input: JSON.stringify({ refs, ids, workspace,
+    pythonArgs, { input: JSON.stringify({ refs, ids, workspace,
       manifestSha256: sha(readFileSync('.tmp/atlas/frozen-corpus-03-manifest.tsv')),
       crosswalkSha256: sha(readFileSync('.tmp/atlas/pass8-ordinal-crosswalk-2026-12-02/ordinal-crosswalk.jsonl')),
       sourceMapSha256: sha(JSON.stringify(refs)) }),

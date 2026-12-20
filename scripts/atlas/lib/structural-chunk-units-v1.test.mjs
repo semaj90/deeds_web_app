@@ -1,5 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { planStructuralResidualsV1 } from './structural-chunk-units-v1.mjs';
+
+test('structural residuals preserve UTF-8 bytes and remain source-only', async () => {
+  const bytes = Buffer.from('é😀\nfunction f() {}\n漢字 tail');
+  const start = bytes.indexOf('function'), end = start + Buffer.byteLength('function f() {}');
+  const result = await planStructuralResidualsV1({ bytes, sourceRef: 'a.js', spans: [[start, end]],
+    countTokens: async inputs => inputs.map(s => s.length), maxTokens: 50 });
+  assert.deepEqual(result.remainingNonWhitespace, []);
+  assert.ok(result.chunks.length > 0);
+  for (const chunk of result.chunks) {
+    assert.equal(bytes.subarray(chunk.byteStart, chunk.byteEnd).toString(), chunk.content);
+    assert.ok(chunk.tokenCount <= 50);
+    assert.equal(chunk.authority, 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION');
+  }
+});
+
+test('structural residuals reject invalid byte boundaries and token responses', async () => {
+  const args = { bytes: Buffer.from('éabc'), sourceRef: 'a.js', countTokens: async () => [] };
+  await assert.rejects(planStructuralResidualsV1({ ...args, spans: [[1, 3]] }), /SPAN_INVALID/);
+  await assert.rejects(planStructuralResidualsV1({ ...args, spans: [] }), /TOKEN_COUNT_RESPONSE_INVALID/);
+});
 import { assertCompleteAstScan } from './source-observation-http-v1.mjs';
 import {
   buildTree, candidates, classifyUnit, collapse, compareOldSpan, coverage, expandToLines,

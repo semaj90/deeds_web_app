@@ -18,6 +18,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const requestId = randomUUID();
   const service = (locals as typeof locals & { verifiedContextService?: VerifiedContextServiceV1 }).verifiedContextService;
   let active = true;
+  const cancellation = new AbortController();
+  const onAbort = () => cancellation.abort();
+  if (request.signal.aborted) onAbort();
+  else request.signal.addEventListener('abort', onAbort, { once: true });
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const encoder = new TextEncoder();
@@ -30,7 +34,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       };
       try {
         const context = service
-          ? await service.execute(locals.user!.id, { requestId, query, workspaceId, topK: 5 })
+          ? await service.execute(locals.user!.id, { requestId, query, workspaceId, topK: 5 }, cancellation.signal)
           : refuseVerifiedContextV1(requestId, 'VERIFIED_CONTEXT_SERVICE_NOT_CONFIGURED');
         if (!active) return;
         if (context.status === 'REFUSED') {
@@ -47,12 +51,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         const generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(
           hydrated.systemPrompt, hydrated.userQuery,
           { modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens },
-          content => send({ choices: [{ delta: { content } }] }),
+          content => send({ choices: [{ delta: { content } }] }), cancellation.signal,
         );
         if (generated.finish_reason === 'error') send({ type: 'error', message: 'VERIFIED_CONTEXT_MODEL_UNAVAILABLE' });
       } catch {
         send({ type: 'error', message: 'VERIFIED_CONTEXT_STREAM_FAILED' });
       } finally {
+        request.signal.removeEventListener('abort', onAbort);
         if (active) {
           send({ type: 'done' });
           controller.close();
@@ -60,7 +65,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         }
       }
     },
-    cancel() { active = false; },
+    cancel() { active = false; cancellation.abort(); request.signal.removeEventListener('abort', onAbort); },
   });
   return new Response(stream, { headers: {
     'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive',

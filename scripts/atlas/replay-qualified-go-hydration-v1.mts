@@ -5,7 +5,12 @@ import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl } from './connection-config.mjs';
 
 // Diagnostic replay of the opt-in in-process Go response. No serving admission.
-const response = JSON.parse(readFileSync('.tmp/review/goal-go-qualified-response-v1.json', 'utf8'));
+const inputPath = process.argv.find(arg => arg.startsWith('--input='))?.slice('--input='.length)
+  ?? '.tmp/review/goal-go-qualified-response-v1.json';
+const outputPath = process.argv.find(arg => arg.startsWith('--output='))?.slice('--output='.length)
+  ?? '.tmp/review/goal-qualified-go-hydration-replay-v1.json';
+if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(outputPath)) throw Error('SCRATCH_OUTPUT_REQUIRED');
+const response = JSON.parse(readFileSync(inputPath, 'utf8'));
 const first = response.results?.[0];
 if (!first?.source_ref || !first.source_revision || !first.workspace_revision) throw new Error('RESPONSE_SCOPE_MISSING');
 process.env.DATABASE_URL = resolveDatabaseUrl(loadRepoEnv(process.env));
@@ -24,7 +29,7 @@ const hash = (value: string | Buffer) => createHash('sha256').update(value).dige
 try {
   const scope = { workspaceRevision: first.workspace_revision,
     sourceRevisionByRef: { [first.source_ref]: first.source_revision }, scorer: 'PARADEDB_BM25' as const };
-  const candidates = mapQualifiedGoFtsResponseV1(response, scope);
+  const candidates = mapQualifiedGoFtsResponseV1(response, scope, 'PostgreSQL');
   const fused = fuseSearchRuntimeCandidates(candidates);
   const { envelopes, proof } = await hydrateCandidatesWithProof(fused, { workspaceRevision: scope.workspaceRevision,
     sourceRevision: first.source_revision });
@@ -123,6 +128,6 @@ try {
     staleRejected: true, independentlyQualifiedLineage: lineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
     currentSourceByteMatches: current.length, workspaceCurrentness, manifestChecksum, tokenReadback, wholePromptReadback, productionDeploymentProven: false,
     aceManifestDiagnosticProven: Boolean(manifestChecksum), productionAdmissionProven: false };
-  writeFileSync('.tmp/review/goal-qualified-go-hydration-replay-v1.json', JSON.stringify(report, null, 2) + '\n');
+  writeFileSync(outputPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
   console.log(JSON.stringify(report));
 } finally { await closeConnections(); }

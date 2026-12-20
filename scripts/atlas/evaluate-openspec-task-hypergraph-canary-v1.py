@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 from atlas_compute.nary_networkx_alignment_v1 import build_snapshot, build_role_incidence_csr_v1, rank_snapshot_hypergraph_ppr_v1
-from atlas_compute.spectral_reference import hypergraph_spectral_sparse_v1
+from atlas_compute.spectral_reference import hypergraph_spectral_sparse_v1, hypergraph_role_personalized_pagerank_sparse_v1
 from atlas_compute.observed_hypergraph_ppr_v1 import bounded_observed_paths_v1
 from scipy import sparse
 
@@ -93,8 +93,10 @@ def main():
     incidence = build_role_incidence_csr_v1(snapshot)
     entities, fact_ids = incidence["entityOrdinals"], incidence["factOrdinals"]
     h = sparse.csr_matrix((len(entities), len(fact_ids)), dtype="float64")
-    for role in incidence["roles"].values():
-        h += sparse.csr_matrix((role["data"], role["indices"], role["indptr"]), shape=role["shape"])
+    role_matrices = {}
+    for name, role in incidence["roles"].items():
+        role_matrices[name] = sparse.csr_matrix((role["data"], role["indices"], role["indptr"]), shape=role["shape"])
+        h += role_matrices[name]
     h.data[:] = 1
     spectral = hypergraph_spectral_sparse_v1(h, [1.] * len(fact_ids), dimensions=4)
     task_nodes = {f["participant_node_keys"][0] for f in facts}
@@ -116,12 +118,22 @@ def main():
         ranking = rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=seeds,
                    fact_weights={f: 1. for f in fact_ids},
                    allowed_roles=sorted(incidence["roles"]))
-        scores = dict(ranking["scores"])
+        # This diagnostic allows task-to-proposed-domain-to-task paths only.
+        # Source and cluster hubs cannot independently connect tasks.
+        transitions = [("Task", "ProposedDomain"), ("ProposedDomain", "Task")]
+        entity_index = {entity: i for i, entity in enumerate(entities)}
+        directed = hypergraph_role_personalized_pagerank_sparse_v1(
+            role_matrices, [1.] * len(fact_ids), [entity_index[s] for s in seeds], transitions=transitions,
+            max_iterations=200)
+        scores = dict(zip(entities, map(float, directed["scores"])))
         top = sorted((n for n in task_nodes - set(seeds) if scores[n] > 0), key=lambda n: (-scores[n], n))[:5]
-        witnesses, capped = bounded_observed_paths_v1(snapshot, seeds, max_hops=2, max_paths=512, max_fanout=64)
+        witnesses, capped = bounded_observed_paths_v1(snapshot, seeds, max_hops=2, max_paths=512,
+                                                       max_fanout=64, allowed_role_transitions=transitions)
         by_target = {w["target"]: w for w in witnesses}
         results.append({"query": query, "seedCount": len(seeds), "seedEntities": seeds,
-                        "converged": ranking["converged"], "residualL1": ranking["residualL1"],
+                        "converged": directed["converged"], "residualL1": directed["residualL1"],
+                        "roleTransitions": transitions, "iterations": directed["iterations"], "maxIterations": 200,
+                        "undirectedBaselineResidualL1": ranking["residualL1"],
                         "pathsCapped": capped, "expandedTop5": [
                             {"taskNode": n, "score": scores[n], "witness": by_target.get(n)} for n in top]})
     report = {"schema": "atlas.openspec-task-hypergraph-canary.v1", "graphRevision": revision,

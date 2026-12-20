@@ -1,0 +1,89 @@
+{
+  "schema": "atlas.symbol-chunk-reconstruction-proposal.v1",
+  "status": "PROPOSAL_ONLY",
+  "writesPerformed": false,
+  "sourceRef": "scripts/agent/ace-assembler-recommendations.mjs",
+  "sourceRevision": "sha256:56de36ade7c280e272112d26051f1aa99219cac33dbb8bb5ac723b961ee4ec97",
+  "declaration": {
+    "kind": "ClassDeclaration",
+    "name": "ACEAssemblerRecommendations",
+    "parser": "typescript 5.9.3",
+    "space": "raw",
+    "startByte": 495,
+    "endByte": 3446,
+    "bytes": 2951,
+    "sha256": "sha256:966602145c0445e82f473b9845ae76dd58c2b65abb9999d9a4933447e633a9f9",
+    "astDepthBelowSourceFile": 1,
+    "lines": [
+      16,
+      120
+    ]
+  },
+  "coverageStored": {
+    "status": "PARTIAL",
+    "coveredBytes": 2210,
+    "members": [
+      "dc26d703-f68d",
+      "a8306826-fda9",
+      "2ed20dc2-19fa"
+    ],
+    "unverified": [
+      "97bf6635",
+      "1b8bbc38"
+    ]
+  },
+  "optionA_oneSymbolChunk": {
+    "chunks": [
+      {
+        "startByte": 495,
+        "endByte": 3446,
+        "sha256": "sha256:966602145c0445e82f473b9845ae76dd58c2b65abb9999d9a4933447e633a9f9",
+        "approxTokensChars4": 735
+      }
+    ],
+    "coverage": {
+      "status": "SINGLE_CHUNK",
+      "coveredBytes": 2951,
+      "members": [
+        "proposed-symb"
+      ],
+      "unverified": [
+        "97bf6635",
+        "1b8bbc38"
+      ]
+    }
+  },
+  "optionB_twoGapChunks": {
+    "chunks": [
+      {
+        "id": "proposed-head",
+        "startByte": 495,
+        "endByte": 744,
+        "sha256": "sha256:4aa0a49003a96c04998efda2a0b486b1583aafcdc71a011b4ed24bb40ed5c012",
+        "approxTokensChars4": 62
+      },
+      {
+        "id": "proposed-tail",
+        "startByte": 2954,
+        "endByte": 3446,
+        "sha256": "sha256:432aa4ba80b6b37076e0bb9f6877ee4d38c2ca2055a30819cd04584a9c722ac1",
+        "approxTokensChars4": 123
+      }
+    ],
+    "coverage": {
+      "status": "VERIFIED_MULTI_CHUNK",
+      "coveredBytes": 2951,
+      "members": [
+        "proposed-head",
+        "dc26d703-f68d",
+        "a8306826-fda9",
+        "2ed20dc2-19fa",
+        "proposed-tail"
+      ],
+      "unverified": [
+        "97bf6635",
+        "1b8bbc38"
+      ]
+    }
+  }
+}

@@ -33,3 +33,11 @@ export function resolveExactIndexFileTargetV1({ workspaceRoot, relativePath, ind
   }
   return { absolutePath: realPath, relativePath: relativeRealPath.split(path.sep).join('/') };
 }
+
+/** Resolve a JSON array of workspace-relative paths; any bad entry rejects the whole list. */
+export function resolveIndexFileListV1({ listText, ...options }) {
+  const list = JSON.parse(listText);
+  if (!Array.isArray(list) || list.length === 0) throw new Error('INDEX_FILE_LIST_REQUIRED');
+  const resolved = list.map((relativePath) => resolveExactIndexFileTargetV1({ ...options, relativePath }));
+  return [...new Set(resolved.map((target) => target.absolutePath))];
+}

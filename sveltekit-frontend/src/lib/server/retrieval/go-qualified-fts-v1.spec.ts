@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { qualifiedFtsRequestV1, qualifyGoFtsResponseV1 } from './go-qualified-fts-v1.js';
 
 const hash = `sha256:${'a'.repeat(64)}`;
@@ -12,6 +13,12 @@ const response = { qualified_only: true, qualified_workspace_revision: hash, lan
   identity_status: 'PASS', results: [row] };
 
 describe('qualified Go FTS', () => {
+  it('binds qualified results to the requested query', () => {
+    const query_checksum = 'sha256:' + createHash('sha256').update('PostgreSQL').digest('hex');
+    expect(qualifyGoFtsResponseV1({ ...response, query_checksum }, scope, ' PostgreSQL ')).toEqual([row]);
+    expect(() => qualifyGoFtsResponseV1({ ...response, query_checksum }, scope, 'other')).toThrow('QUALIFIED_FTS_QUERY_MISMATCH');
+    expect(() => qualifyGoFtsResponseV1(response, scope, 'PostgreSQL')).toThrow('QUALIFIED_FTS_QUERY_MISMATCH');
+  });
   it('sends exact source scope and accepts bound results', () => {
     expect(qualifiedFtsRequestV1('test', 10, scope)).toMatchObject({ qualified_only: true,
       allowed_source_refs: ['src/a'], source_revision_by_ref: scope.sourceRevisionByRef });

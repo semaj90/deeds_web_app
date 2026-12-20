@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { lspPositionToUtf8ByteOffset, utf8ByteOffsetToLspPosition } from './lsp-utf16-utf8-coordinate-v1.mjs';
+import { planReplacementChunksV1 } from './eg2-rechunk-plan-v1.mjs';
 
 const WRAPPERS = new Set(['export_statement', 'decorated_definition', 'lexical_declaration', 'variable_declaration']);
 const VALUE_NODES = new Set(['arrow_function', 'function_expression', 'function', 'class']);
@@ -182,6 +183,37 @@ export function uncoveredNonWhitespaceRanges(bytes, [parentStart, parentEnd], sp
   }
   if (cursor < parentEnd) addGap(cursor, parentEnd);
   return gaps;
+}
+
+/** Plan source-only residuals around selected structural units. No symbol identity is inferred. */
+export async function planStructuralResidualsV1({ bytes, sourceRef, spans, countTokens, maxTokens = 512 }) {
+  if (!Buffer.isBuffer(bytes) || !Array.isArray(spans) || typeof sourceRef !== 'string' || !sourceRef) {
+    throw new Error('STRUCTURAL_RESIDUAL_INPUT_INVALID');
+  }
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  for (const span of spans) {
+    if (!Array.isArray(span) || span.length !== 2 || spanProblem(bytes, text, ...span)) {
+      throw new Error('STRUCTURAL_RESIDUAL_SPAN_INVALID');
+    }
+  }
+  const gaps = uncoveredNonWhitespaceRanges(bytes, [0, bytes.length], spans);
+  const chunks = [];
+  for (const [start, end] of gaps) {
+    const plan = await planReplacementChunksV1({ sourceBytes: bytes.subarray(start, end), sourceRef,
+      countTokens, maxTokens, size: 800, overlap: 0 });
+    for (const chunk of plan.chunks) {
+      const byteStart = start + chunk.span.startByte, byteEnd = start + chunk.span.endByte;
+      if (!bytes.subarray(byteStart, byteEnd).equals(Buffer.from(chunk.content, 'utf8'))) {
+        throw new Error('STRUCTURAL_RESIDUAL_READBACK_MISMATCH');
+      }
+      chunks.push({ byteStart, byteEnd, content: chunk.content, tokenCount: chunk.tokenCount,
+        contentSha256: sha256Hex(Buffer.from(chunk.content, 'utf8')), authority: 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION' });
+    }
+  }
+  const remaining = uncoveredNonWhitespaceRanges(bytes, [0, bytes.length],
+    [...spans, ...chunks.map(c => [c.byteStart, c.byteEnd])]);
+  if (remaining.length) throw new Error('STRUCTURAL_RESIDUAL_COVERAGE_INCOMPLETE');
+  return { chunks, remainingNonWhitespace: remaining, authority: 'PROPOSAL_ONLY' };
 }
 
 /** How one old snippet relates to the new units of the same file. */

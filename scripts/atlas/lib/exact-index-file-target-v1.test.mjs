@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveExactIndexFileTargetV1 } from './exact-index-file-target-v1.mjs';
+import { resolveExactIndexFileTargetV1, resolveIndexFileListV1 } from './exact-index-file-target-v1.mjs';
 import { shouldSkipDirectory } from './repo-scan-roots.mjs';
 
 const workspaceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -41,4 +41,15 @@ test('skips the generated run-artifact tree without skipping source memory paths
 test('rejects missing paths and directories', () => {
   assert.throws(() => resolve('scripts/agent/not-present.mjs'));
   assert.throws(() => resolve('scripts/agent'));
+});
+
+test('resolves a file list once per file and rejects the whole list on one bad entry', () => {
+  const run = (list) => resolveIndexFileListV1({
+    listText: JSON.stringify(list), workspaceRoot, indexableExtensions, skipPath: shouldSkipDirectory,
+  });
+  const file = 'scripts/agent/ace-assembler-recommendations.mjs';
+  assert.equal(run([file, file]).length, 1);
+  assert.throws(() => run([file, '../outside.mjs']), /PATH_INVALID/);
+  assert.throws(() => run([]), /LIST_REQUIRED/);
+  assert.throws(() => run({ file }), /LIST_REQUIRED/);
 });

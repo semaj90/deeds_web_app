@@ -39,6 +39,10 @@ import { legalPageRank } from '$lib/server/retrieval/legal-pagerank.js';
 import { CitationGraph } from '$lib/server/retrieval/citation-graph.js';
 import { recordSearchQuery, recordChunkHits } from '$lib/server/analytics/search-analytics.js';
 import { getAuthorizedCase } from '$lib/server/case-access.js';
+import { resolveEvidenceTextEmbeddingLaneV1 } from '$lib/server/evidence/process-evidence-document-v1.js';
+import { embedEvidenceTextViaEg2WorkerV1 } from '$lib/server/evidence/eg2-onnx-worker-client.js';
+import { EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1 } from '$lib/server/evidence/embeddinggemma2-text-recipe-v1.js';
+import { EVIDENCE_MULTIMODAL_EMBEDDING_TYPE_V1 } from '$lib/server/evidence/evidence-multimodal-vector-persistence-v1.js';
 import { z } from 'zod';
 
 const evidenceSearchSchema = z.object({
@@ -179,8 +183,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     // Record in Search Intelligence hot-query ring (fire-and-forget)
     recordSearchQuery({ query, pipeline: 'rag', cacheHit: false, userId: userId ?? undefined });
 
+    // Must match the lane uploads index with, or new evidence is invisible to search.
+    const lane = resolveEvidenceTextEmbeddingLaneV1();
+    // The external retrieval services do not read the EmbeddingGemma 2 vectors.
+    const useRemote = Boolean(caseId) && lane === 'semantic_768_v1';
+
     // ── gRPC fast-path: delegate to RetrievalService if available ────
-    const grpcResult = caseId ? await searchEvidenceViaGrpc({
+    const grpcResult = useRemote && caseId ? await searchEvidenceViaGrpc({
       query,
       caseId,
       limit,
@@ -194,7 +203,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       return json(grpcResult);
     }
     // gRPC unavailable or disabled — try HTTP REST fast-path
-    const httpResult = caseId ? await searchEvidenceViaHttp({ query, caseId, limit, jurisdiction }) : null;
+    const httpResult = useRemote && caseId ? await searchEvidenceViaHttp({ query, caseId, limit, jurisdiction }) : null;
     if (httpResult) {
       console.log(
         `[Evidence Search] HTTP hit for "${query.slice(0, 40)}..." (${httpResult.timing.totalMs}ms)`
@@ -205,7 +214,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
     // ── Cache check: session-scoped key (user + filters + query) ─────
     const cacheKey = buildEvidenceSearchCacheKey({
-      version: 'v2-actor-case-scope',
+      version: `v3-actor-case-scope:${lane}`,
       userId,
       query,
       filters: { caseId, jurisdiction, expandSections, sectionTypes },
@@ -228,7 +237,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     // ── Cache miss: full pipeline ────────────────────────────────────
 
     // 1. Embed the query
-    const queryEmbedding = await embedQuery(query);
+    const queryEmbedding = await embedQuery(query, lane);
     if (!queryEmbedding) {
       return json({ error: 'Failed to generate query embedding' }, { status: 500 });
     }
@@ -448,17 +457,35 @@ function extractQueryCitations(query: string): string[] {
 
 // ── Embedding (uses unified facade with cache + dedup) ───────────────────
 
-// Evidence chunks are persisted only through the strict llama.cpp lane (evidence-embedding-producer), so queries use
-// the same executor and the same raw-text recipe; an unbound or unreachable lane returns null (reported as a lane
-// failure by the caller), never a different executor's vector.
+// The query is embedded by the same model family the lane indexes with; vectors from the two lanes are never
+// compared. An unreachable lane returns null (reported as a failure by the caller), never another model's vector.
 const produceEvidenceEmbedding = createEvidenceEmbeddingProducer(ENV.EMBEDDING_STRICT_BASE_URL ?? 'http://127.0.0.1:8081');
 
-async function embedQuery(text: string): Promise<number[] | null> {
+type QueryEmbedding =
+	| { lane: 'semantic_768_v1'; vector: number[] }
+	| { lane: 'embeddinggemma2_onnx'; vector: number[]; model: string; documentRevision: string };
+
+async function embedQuery(text: string, lane: QueryEmbedding['lane']): Promise<QueryEmbedding | null> {
   try {
-    const produced = await traceEmbedding(text, 'embeddinggemma:strict-llama', async () => (await produceEvidenceEmbedding(text)).vector);
-    return produced;
+    if (lane === 'semantic_768_v1') {
+      const vector = await traceEmbedding(text, 'embeddinggemma:strict-llama', async () => (await produceEvidenceEmbedding(text)).vector);
+      return { lane, vector };
+    }
+    const result = await embedEvidenceTextViaEg2WorkerV1({
+      text,
+      kind: 'query',
+      modelDir: ENV.ATLAS_EMBEDDINGGEMMA2_ONNX_MODEL_DIR,
+    });
+    // A non-default token cap adds the same suffix to query and document revisions.
+    const suffix = result.preprocessingRevision.slice(EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1.query.revision.length);
+    return {
+      lane,
+      vector: result.embedding,
+      model: result.model,
+      documentRevision: `${EMBEDDINGGEMMA2_ONNX_TEXT_RECIPES_V1.document.revision}${suffix}`,
+    };
   } catch (err) {
-    console.error('[Evidence Search] canonical evidence embedding lane unavailable:', err);
+    console.error(`[Evidence Search] ${lane} embedding lane unavailable:`, err);
     return null;
   }
 }
@@ -466,7 +493,7 @@ async function embedQuery(text: string): Promise<number[] | null> {
 // ── Dual search: Qdrant ANN + pgvector ───────────────────────────────────
 
 async function hybridSearch(
-	embedding: number[],
+	embedding: QueryEmbedding,
 	query: string,
 	caseId: string | undefined,
 	actorId: number,
@@ -474,8 +501,10 @@ async function hybridSearch(
 	sectionTypes?: string[]
 ): Promise<SearchResult[]> {
 	const [pgResults, qdrantResults, ftsResults] = await Promise.all([
-		searchPgvector(embedding, caseId, actorId, limit, sectionTypes),
-		caseId ? searchQdrant(embedding, caseId, limit, sectionTypes).catch((err) => {
+		embedding.lane === 'embeddinggemma2_onnx'
+			? searchMultimodalVectors(embedding, caseId, actorId, limit, sectionTypes)
+			: searchPgvector(embedding.vector, caseId, actorId, limit, sectionTypes),
+		caseId && embedding.lane === 'semantic_768_v1' ? searchQdrant(embedding.vector, caseId, limit, sectionTypes).catch((err) => {
 			console.warn('[Evidence Search] Qdrant unavailable, using pgvector/PostgreSQL FTS only:', err instanceof Error ? err.message : err);
 			return [] as SearchResult[];
 		}) : Promise.resolve([] as SearchResult[]),
@@ -630,6 +659,66 @@ async function searchPgvector(
     score: parseFloat(row.score) || 0,
     metadata: typeof row.metadata === 'string' ? JSON.parse(row.metadata) : (row.metadata ?? {}),
   }));
+}
+
+// ── EmbeddingGemma 2 document chunks (what uploads write) ────────────────
+
+async function searchMultimodalVectors(
+  embedding: Extract<QueryEmbedding, { lane: 'embeddinggemma2_onnx' }>,
+  caseId: string | undefined,
+  actorId: number,
+  limit: number,
+  sectionTypes?: string[]
+): Promise<SearchResult[]> {
+  const vectorStr = `[${embedding.vector.join(',')}]`;
+  const sectionFilter = sectionTypes?.length
+    ? sql` AND mv.metadata->>'sectionType' IN (${sql.join(
+        sectionTypes.map((t) => sql`${t}`),
+        sql`, `
+      )})`
+    : sql``;
+  const scope = caseId
+    ? sql`e.case_id = ${caseId}`
+    : sql`((e.case_id IS NULL AND (e.user_id = ${actorId} OR e.uploaded_by = ${actorId})) OR c.user_id = ${actorId} OR c.assigned_attorney = ${actorId})`;
+
+  const result = await db.execute(sql`
+    SELECT mv.evidence_id, mv.source_locator, mv.source_revision, mv.metadata,
+      1 - (mv.embedding <=> ${vectorStr}::vector) AS score
+    FROM evidence_multimodal_vectors mv
+    JOIN evidence e ON e.id = mv.evidence_id
+    LEFT JOIN cases c ON c.id = e.case_id
+    WHERE ${scope}
+      AND e.deleted_at IS NULL
+      AND mv.modality = 'document_chunk'
+      AND mv.representation_id = ${EVIDENCE_MULTIMODAL_EMBEDDING_TYPE_V1}
+      AND mv.model = ${embedding.model}
+      AND mv.preprocessing_revision = ${embedding.documentRevision}${sectionFilter}
+    ORDER BY mv.embedding <=> ${vectorStr}::vector
+    LIMIT ${limit}
+  `);
+
+  return extractRows(result).map((row) => {
+    const m = typeof row.metadata === 'string' ? JSON.parse(row.metadata) : (row.metadata ?? {});
+    const locator = typeof row.source_locator === 'string' ? JSON.parse(row.source_locator) : (row.source_locator ?? {});
+    return {
+      evidenceId: row.evidence_id,
+      chunkIndex: Number(locator.chunkIndex ?? 0),
+      content: typeof m.content === 'string' ? m.content : '',
+      score: parseFloat(row.score) || 0,
+      metadata: {
+        sectionPath: m.sectionPath ?? [],
+        heading: m.heading ?? '',
+        sectionType: m.sectionType ?? null,
+        citations: m.citations ?? [],
+        jurisdiction: m.jurisdiction ?? '',
+        fileName: m.fileName ?? '',
+        tokenCount: m.tokenCount ?? 0,
+        extractionMethod: m.extractionMethod ?? '',
+        sourceRevision: row.source_revision,
+        searchType: 'evidence_multimodal_vectors',
+      },
+    };
+  });
 }
 
 // ── Graph hop expansion ──────────────────────────────────────────────────

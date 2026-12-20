@@ -29,6 +29,23 @@ function worker(overrides: Record<string, unknown> = {}) {
   }) as unknown as typeof fetch;
 }
 describe('verified EG2 query provider', () => {
+  it('does not call the worker for a cancelled request', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const fetcher = worker();
+    expect(await resolveVerifiedEg2QueryV1('query', config, fetcher, controller.signal)).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('passes cancellation to the worker and skips embedding after health cancellation', async () => {
+    const controller = new AbortController();
+    const fetcher = vi.fn(async (_url: URL | RequestInfo, init?: RequestInit) => {
+      controller.abort();
+      expect(init?.signal?.aborted).toBe(true);
+      return Response.json({ status: 'ok' });
+    }) as unknown as typeof fetch;
+    expect(await resolveVerifiedEg2QueryV1('query', config, fetcher, controller.signal)).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it('binds actual formatted input and finite normalized vector to the workstation receipt', async () => {
     const fetcher = worker();
     const result = await resolveVerifiedEg2QueryV1('find symbol', config, fetcher);

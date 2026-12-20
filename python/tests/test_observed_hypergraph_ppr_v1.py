@@ -72,3 +72,27 @@ def test_fanout_cap_is_deterministic_and_preserves_roles():
     for invalid in (0, 513, True, 1.5):
         with pytest.raises(ValueError, match="FANOUT_BUDGET_INVALID"):
             bounded_observed_paths_v1(snapshot, ["task:t"], max_fanout=invalid)
+
+
+def test_role_directed_ppr_and_witnesses_exclude_reverse_relations():
+    data = envelope()
+    data["allowedRoleTransitions"] = [["Task", "SourceChunk"]]
+    result = rank_observed_hypergraph_v1(data)
+    scores = dict(result["roleRanking"]["scores"])
+    assert scores["codebase_chunk_index:c"] > 0
+    assert scores["packet:p"] == 0
+    assert sum(scores.values()) == pytest.approx(1)
+    paths = result["pathsByHopLimit"]["2"]["witnesses"]
+    assert [p["target"] for p in paths] == ["codebase_chunk_index:c"]
+    data["seedEntities"] = ["codebase_chunk_index:c"]
+    reverse = rank_observed_hypergraph_v1(data)
+    assert dict(reverse["roleRanking"]["scores"])["task:t"] == 0
+    assert reverse["pathsByHopLimit"]["2"]["witnesses"] == []
+
+
+@pytest.mark.parametrize("transitions", [[], [["Task", "Missing"]], [["Task"]], "Task"])
+def test_invalid_role_policy_is_refused(transitions):
+    data = envelope()
+    data["allowedRoleTransitions"] = transitions
+    with pytest.raises(ValueError, match="ROLE_TRANSITIONS_INVALID"):
+        rank_observed_hypergraph_v1(data)

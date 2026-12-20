@@ -1,0 +1,39 @@
+{
+ "exit": 0,
+ "all": {
+  "chunks": 285316,
+  "current_ok": 140291,
+  "current_mislabelled": 10121,
+  "older_revision": 40415,
+  "no_revision_text_matches": 67372,
+  "no_revision_text_differs": 23232,
+  "file_gone": 3885
+ },
+ "with_eg2_rtx": {
+  "chunks": 159516,
+  "current_ok": 136237,
+  "current_mislabelled": 0,
+  "older_revision": 3843,
+  "no_revision_text_matches": 19401,
+  "no_revision_text_differs": 3,
+  "file_gone": 32
+ },
+ "with_768": {
+  "chunks": 274428,
+  "current_ok": 131448,
+  "current_mislabelled": 10071,
+  "older_revision": 38457,
+  "no_revision_text_matches": 67372,
+  "no_revision_text_differs": 23232,
+  "file_gone": 3848
+ },
+ "indexedFiles": {
+  "total": 29249,
+  "allChunksMatch": 23853,
+  "someStale": 1202,
+  "noneMatch": 3793,
+  "deleted": 401
+ },
+ "codeFilesOnDisk": 21050,
+ "codeFilesNotIndexed": 7125
+}

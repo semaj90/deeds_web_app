@@ -49,4 +49,17 @@ describe('verified Gemma request preflight', () => {
     expect(deltas).toEqual(['hello ', 'world']);
     expect(result.content).toBe('hello world');
   });
+  it('passes cancellation to inference and rejects an incomplete stream', async () => {
+    const invoker = fixture([1]);
+    const controller = new AbortController();
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [Buffer.from('data: {"choices":[{"delta":{"content":"partial"}}]}\n')] });
+    const result = await invoker.invoke('policy', 'query', options, undefined, controller.signal);
+    expect(result.finish_reason).toBe('error');
+    expect(result.content).toContain('GEMMA_STREAM_INCOMPLETE');
+    const signal = post.mock.calls[3][1].signal as AbortSignal;
+    controller.abort();
+    expect(signal.aborted).toBe(true);
+  });
 });

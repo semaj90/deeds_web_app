@@ -54,8 +54,8 @@ import { DEFAULT_SCAN_ROOTS, parseRoots, shouldSkipIndexPath } from './lib/repo-
 import { filterGitIgnoredFiles } from './lib/git-ignore-file-filter-v1.mjs';
 import { buildTopologyEnvelope, deriveDomainClass, deriveFeatureId, deriveCentroidKeys } from './lib/topology-ontology.mjs';
 import { qualifyChunkSourceSpanV1 } from './lib/chunk-source-span-v1.mjs';
-import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1, planLexicalInsertOnlyV1, qualifyChunksBySourceRevisionV1 } from './lib/indexed-chunk-reuse-v1.mjs';
-import { resolveExactIndexFileTargetV1 } from './lib/exact-index-file-target-v1.mjs';
+import { classifyIndexedChunkReuseV1, findEg2ContentConflictIdsV1, planLexicalInsertOnlyV1, qualifyChunksBySourceRevisionV1, WORKSPACE_REVISION_ON_CONFLICT_SQL } from './lib/indexed-chunk-reuse-v1.mjs';
+import { resolveExactIndexFileTargetV1, resolveIndexFileListV1 } from './lib/exact-index-file-target-v1.mjs';
 import {
   exceedsIndexFileSizeLimit,
   parseMaxIndexFileBytes,
@@ -100,6 +100,7 @@ const ROOTS_ARG = getArgValue('--roots');
 const AST_MANIFEST_PATH = getArgValue('--ast-manifest');
 const SOURCE_PLAN_PATH = getArgValue('--source-plan');
 const FILE_ARG = getArgValue('--file');
+const FILES_FROM = getArgValue('--files-from'); // JSON array of workspace-relative paths
 const MAX_INDEX_FILE_BYTES = parseMaxIndexFileBytes(getArgValue('--max-file-bytes'));
 const INCLUDE_DOC_REPORTS = argv.includes('--include-doc-reports');
 const INCLUDE_OKF_RECOMMENDATIONS = argv.includes('--include-okf-recommendations');
@@ -544,7 +545,7 @@ async function upsertPostgresMetadata(pool, chunk, { insertOnly = false } = {}) 
        line_start        = EXCLUDED.line_start,
        line_end          = EXCLUDED.line_end,
        source_revision   = EXCLUDED.source_revision,
-       workspace_revision = EXCLUDED.workspace_revision,
+       workspace_revision = ${WORKSPACE_REVISION_ON_CONFLICT_SQL},
        domain            = EXCLUDED.domain,
        tags              = EXCLUDED.tags,
        metadata          = EXCLUDED.metadata || CASE
@@ -1069,6 +1070,13 @@ async function main() {
   if (FILE_ARG && (TARGET || ROOTS_ARG || SOURCE_PLAN_PATH)) {
     throw new Error('INDEX_FILE_TARGET_CANNOT_COMBINE_WITH_DIRECTORY_OR_SOURCE_PLAN_FILTERS');
   }
+  if (argv.some((argument) => argument === '--files-from' || argument.startsWith('--files-from='))) {
+    if (!FILES_FROM) throw new Error('INDEX_FILE_LIST_REQUIRED');
+    if (!LEXICAL_INSERT_ONLY) throw new Error('INDEX_FILE_LIST_REQUIRES_LEXICAL_INSERT_ONLY');
+    if (FILE_ARG || TARGET || ROOTS_ARG || SOURCE_PLAN_PATH) {
+      throw new Error('INDEX_FILE_LIST_CANNOT_COMBINE_WITH_OTHER_TARGETS');
+    }
+  }
   if (AST_MANIFEST_PATH) {
     try {
       AST_MANIFEST = loadAstManifest(AST_MANIFEST_PATH);
@@ -1105,6 +1113,13 @@ async function main() {
       skipPath: skipIndexPath,
     });
     allFiles.push(target.absolutePath);
+  } else if (FILES_FROM) {
+    allFiles.push(...resolveIndexFileListV1({
+      listText: fs.readFileSync(FILES_FROM, 'utf8'),
+      workspaceRoot: REPO_ROOT,
+      indexableExtensions: INDEXABLE_EXTS,
+      skipPath: skipIndexPath,
+    }));
   } else {
     for (const scanDir of SCAN_DIRS) {
       if (skipIndexPath(scanDir)) {
