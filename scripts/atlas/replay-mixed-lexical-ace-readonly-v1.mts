@@ -31,6 +31,7 @@ import { normalizeLlamaServerBaseUrlV1, resolveLoadedLlamaModel } from '../../sv
 import { readSerializedChatTokensV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/serialized-chat-token-readback-v1.js';
 import { DEFAULT_RESERVED_OUTPUT_TOKENS, LLAMA_SERVER_CONTEXT_LIMIT_TOKENS } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/prompt-plan-v1.js';
 import { bindExternalDocEg2CanaryV1 } from './lib/external-doc-eg2-canary-binding-v1.mjs';
+import { assessExternalDocRuntimeVersionV1 } from './lib/external-doc-runtime-version-binding-v1.mjs';
 import { observeMixedCodeEg2V1 } from './lib/mixed-code-eg2-diagnostic-v1.mjs';
 import { spanChecksumOf } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-evidence-fetch-v1.js';
 import type { PromptPlanSegmentV1 } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/prompt-plan-v1.js';
@@ -311,6 +312,10 @@ try {
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const identity = (await client.query("SELECT current_database() AS database, current_setting('transaction_read_only') AS read_only")).rows[0];
   if (identity.read_only !== 'on') throw new Error('READ_ONLY_REQUIRED');
+  const runtimeVersions = (await client.query(`SELECT current_setting('server_version') AS postgresql,
+    (SELECT extversion FROM pg_extension WHERE extname='vector') AS pgvector`)).rows[0];
+  const docRuntimeBinding = assessExternalDocRuntimeVersionV1(docProduct, docVersion, runtimeVersions);
+  if (docRuntimeBinding.status === 'MISMATCH') throw new Error('DOC_RUNTIME_VERSION_MISMATCH');
   // Explicit review-only expansion preserves the original query for scoring and
   // citation verification. Serving retains the default all-terms policy.
   const docFtsMode = process.argv.includes('--doc-any-term-review-only') ? 'ANY_TERM_REVIEW_ONLY' as const : 'ALL_TERMS' as const;
@@ -904,7 +909,7 @@ try {
     status: manifest && codeSelection ? 'MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC' : manifest ? 'MIXED_FUSION_DOC_CONTEXT_PROVEN' : 'BLOCKED',
     identity, head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     querySha256: queryDigest, docMode: search.mode, docFtsMode, citationStatus: readback.status,
-    documentVersionScope: docProduct ? { product: docProduct, version: docVersion, status: 'REQUEST_FILTER_MATCHED', runtimeCompatibility: 'UNVERIFIED' }
+    documentVersionScope: docProduct ? { product: docProduct, version: docVersion, status: 'REQUEST_FILTER_MATCHED', runtimeCompatibility: docRuntimeBinding.status, runtimeVersion: docRuntimeBinding.actual }
       : { product: null, version: null, status: 'UNQUALIFIED_DIAGNOSTIC' },
     docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks,
     code: { retrieved: codeResult.packets.length, exactSymbolNominations: symbolRequests.length,
