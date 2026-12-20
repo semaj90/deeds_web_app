@@ -3,10 +3,10 @@ import { evaluateQualifiedPairedReviewV1, type QualifiedReviewBindingV1 } from '
 
 const hash = (c: string) => `sha256:${c.repeat(64)}`;
 const query = { queryId: 'q', queryText: 'symbol', domain: 'compiler', workspaceRevision: hash('a'),
-  querySourceRevision: hash('b'), candidateSourceRevisions: { x: hash('c'), y: hash('d') } };
+  querySourceRevision: hash('b'), querySourceRef: 'source:compiler', candidateSourceRevisions: { x: hash('c'), y: hash('d') } };
 const run = (ids: string[]) => [{ queryId: 'q', retrievedCandidateIds: ids, scores: ids.map(() => 1), latencyMs: 1, memoryBytesEstimate: 0 }];
 const readVerifiedReview = async (_q: string, id: string): Promise<QualifiedReviewBindingV1> => ({
-  queryId: 'q', candidateId: id, workspaceRevision: hash('a'), querySourceRevision: hash('b'),
+  queryId: 'q', candidateId: id, workspaceRevision: hash('a'), querySourceRevision: hash('b'), querySourceRef: 'source:compiler',
   candidateSourceRevision: id === 'x' ? hash('c') : hash('d'), reviewReceiptChecksum: hash('e'),
   reviewerAuthorityReceiptChecksum: hash('f'), grade: id === 'x' ? 3 : 0
 });
@@ -26,6 +26,9 @@ describe('qualified paired review', () => {
       .rejects.toThrow('REVIEW_AUTHORITY_OR_SOURCE_UNVERIFIED');
     await expect(evaluateQualifiedPairedReviewV1({ ...input(), readVerifiedReview: async (q, id) => ({
       ...await readVerifiedReview(q, id), candidateSourceRevision: hash('0') }) }))
+      .rejects.toThrow('REVIEW_AUTHORITY_OR_SOURCE_UNVERIFIED');
+    await expect(evaluateQualifiedPairedReviewV1({ ...input(), readVerifiedReview: async (q, id) => ({
+      ...await readVerifiedReview(q, id), querySourceRef: 'source:other' }) }))
       .rejects.toThrow('REVIEW_AUTHORITY_OR_SOURCE_UNVERIFIED');
   });
   it('rejects unbound candidates and malformed score alignment', async () => {

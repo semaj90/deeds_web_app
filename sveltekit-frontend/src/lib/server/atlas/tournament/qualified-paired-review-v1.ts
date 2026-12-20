@@ -10,6 +10,7 @@ export interface QualifiedReviewBindingV1 {
   candidateId: string;
   workspaceRevision: string;
   querySourceRevision: string;
+  querySourceRef: string;
   candidateSourceRevision: string;
   reviewReceiptChecksum: string;
   reviewerAuthorityReceiptChecksum: string;
@@ -22,6 +23,8 @@ export interface PairedReviewQueryV1 {
   domain: string;
   workspaceRevision: string;
   querySourceRevision: string;
+  /** Stable source identity across revisions, supplied by the source authority. */
+  querySourceRef: string;
   candidateSourceRevisions: Readonly<Record<string, string>>;
 }
 
@@ -63,7 +66,8 @@ export async function evaluateQualifiedPairedReviewV1(input: {
   const baseline = new Map(input.baseline.map(r => [r.queryId, r]));
   const challenger = new Map(input.challenger.map(r => [r.queryId, r]));
   for (const q of input.queries) {
-    if (!digest.test(q.workspaceRevision) || !digest.test(q.querySourceRevision)) throw new Error('REVIEW_QUERY_REVISION_INVALID');
+    if (!digest.test(q.workspaceRevision) || !digest.test(q.querySourceRevision) ||
+        typeof q.querySourceRef !== 'string' || !q.querySourceRef.trim()) throw new Error('REVIEW_QUERY_REVISION_INVALID');
     const candidates = new Set([...Object.keys(q.candidateSourceRevisions),
       ...baseline.get(q.queryId)!.retrievedCandidateIds,
       ...challenger.get(q.queryId)!.retrievedCandidateIds]);
@@ -75,6 +79,7 @@ export async function evaluateQualifiedPairedReviewV1(input: {
       const review = await input.readVerifiedReview(q.queryId, candidateId);
       if (!review || review.queryId !== q.queryId || review.candidateId !== candidateId ||
           review.workspaceRevision !== q.workspaceRevision || review.querySourceRevision !== q.querySourceRevision ||
+          review.querySourceRef !== q.querySourceRef ||
           review.candidateSourceRevision !== revision || !digest.test(review.reviewReceiptChecksum) ||
           !digest.test(review.reviewerAuthorityReceiptChecksum) || !Number.isInteger(review.grade) || review.grade < 0 || review.grade > 3)
         throw new Error('REVIEW_AUTHORITY_OR_SOURCE_UNVERIFIED');
@@ -88,6 +93,6 @@ export async function evaluateQualifiedPairedReviewV1(input: {
   }
   return { comparison: comparePairedTournamentRunsV1({ queries, baseline: input.baseline,
     challenger: input.challenger, iterations: input.iterations, seed: input.seed, k: input.k,
-    sourceGroupByQuery: Object.fromEntries(input.queries.map(q => [q.queryId, q.querySourceRevision])) }),
+    sourceGroupByQuery: Object.fromEntries(input.queries.map(q => [q.queryId, q.querySourceRef])) }),
     reviewReceiptChecksums: [...new Set(receipts)].sort(), promotionEligible: false as const };
 }
