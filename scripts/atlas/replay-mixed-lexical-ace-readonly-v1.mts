@@ -39,6 +39,13 @@ import { canonicalSha256V1 } from '../../sveltekit-frontend/src/lib/server/atlas
 import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1, spanWithinRecordedLinesV1 } from './lib/chunk-source-span-v1.mjs';
 
 const query = process.argv.find(arg => arg.startsWith('--query='))?.slice(8) ?? 'pgvector HNSW';
+const docProduct = process.argv.find(arg => arg.startsWith('--doc-product='))?.slice('--doc-product='.length).trim() ?? null;
+const docVersion = process.argv.find(arg => arg.startsWith('--doc-version='))?.slice('--doc-version='.length).trim() ?? null;
+if ((docProduct === null) !== (docVersion === null) || (docProduct !== null &&
+    (!docProduct || !docVersion || docProduct.length > 100 || docVersion.length > 100 ||
+      /^(CURRENT_UPSTREAM|UNVERSIONED)(@|$)/i.test(docVersion)))) {
+  throw new Error('DOC_PRODUCT_AND_PINNED_VERSION_REQUIRED');
+}
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const requestId = 'read-only-mixed-lexical-replay';
 const corpus = loadTaskTriageCorpusV1('docs/reports/openspec-task-triage-corpus-v1.json');
@@ -308,8 +315,11 @@ try {
   // citation verification. Serving retains the default all-terms policy.
   const docFtsMode = process.argv.includes('--doc-any-term-review-only') ? 'ANY_TERM_REVIEW_ONLY' as const : 'ALL_TERMS' as const;
   const search = await searchDocCorpus({ pool: client as never, root: process.cwd(), q: query, limit: 5,
-    canonicalOfficialOnly: true, ftsQueryMode: docFtsMode });
+    canonicalOfficialOnly: true, ftsQueryMode: docFtsMode, product: docProduct, productVersion: docVersion });
   const readback = await readVerifiedCanonicalDocChunksV1({ pool: client as never, hits: search.hits });
+  if (docProduct && readback.citations.some(c => c.product !== docProduct || c.productVersion !== docVersion)) {
+    throw new Error('DOC_VERSION_CITATION_MISMATCH');
+  }
   const docMap = buildExternalDocLexicalOrdinalMapV1({ readback, query });
   if (!docMap?.rowCount || !taskHits.length) throw new Error(
     `MIXED_LEXICAL_COHORT_EMPTY:docs=${search.hits.length}:citations=${readback.citations.length}:tasks=${taskHits.length}:eligible=${cards.length}:mode=${search.mode}`
@@ -894,6 +904,8 @@ try {
     status: manifest && codeSelection ? 'MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC' : manifest ? 'MIXED_FUSION_DOC_CONTEXT_PROVEN' : 'BLOCKED',
     identity, head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     querySha256: queryDigest, docMode: search.mode, docFtsMode, citationStatus: readback.status,
+    documentVersionScope: docProduct ? { product: docProduct, version: docVersion, status: 'REQUEST_FILTER_MATCHED', runtimeCompatibility: 'UNVERIFIED' }
+      : { product: null, version: null, status: 'UNQUALIFIED_DIAGNOSTIC' },
     docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks,
     code: { retrieved: codeResult.packets.length, exactSymbolNominations: symbolRequests.length,
       lineageQualified: codeLineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
