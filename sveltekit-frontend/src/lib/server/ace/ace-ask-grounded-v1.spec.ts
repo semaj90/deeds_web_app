@@ -8,7 +8,7 @@ vi.mock('$lib/server/db/client', () => ({ db: {} }));
 vi.mock('$lib/server/env.server.js', () => ({ ENV: {} }));
 vi.mock('$lib/server/retrieval/search-runtime.js', () => ({}));
 
-import { assessAnswerV1, checkCitationsV1, evidenceMentionsQueryV1, expandToFunctionV1, extractIdentifierTermsV1, findDenseChunksV1, fuseChunksV1, packEvidenceV1, rankDefinitionsFirstV1, takeCurrentV1, verifySpanV1 } from './ace-ask-grounded-v1.js';
+import { calledFunctionsV1, assessAnswerV1, checkCitationsV1, evidenceMentionsQueryV1, expandToFunctionV1, extractIdentifierTermsV1, findDenseChunksV1, fuseChunksV1, keepExactRowsV1, COMMON_TERM_CHUNKS, pathPhrasesV1, rankByQueryWordsV1, packEvidenceV1, rankDefinitionsFirstV1, takeCurrentV1, verifySpanV1 } from './ace-ask-grounded-v1.js';
 
 describe('expandToFunctionV1', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ace-expand-'));
@@ -67,6 +67,32 @@ describe('expandToFunctionV1', () => {
   });
 });
 
+describe('calledFunctionsV1', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ace-callee-'));
+  const caller = ['export function search(q) {', '  log(q);', '  return searchStored<string>(q) ?? elsewhere(q);', '}'];
+  const callee = ['function searchStored(q) {', "  return 'SELECT * FROM evidence_vectors';", '}'];
+  const unrelated = ['function log(q) {', '  console.log(q);', '}'];
+  const lines = [...caller, '', ...callee, '', ...unrelated];
+  const hit = async (content: string) => {
+    writeFileSync(join(dir, 'r.ts'), lines.join('\r\n'));
+    return (await verifySpanV1(dir, { sourceRef: 'r.ts', content }))!;
+  };
+
+  it('returns a called function of the same file that names question words', async () => {
+    const span = await hit(caller.join('\n'));
+    expect(await calledFunctionsV1(dir, span, 'where are evidence vectors searched')).toEqual([
+      { ...span, startLine: 6, endLine: 8, text: callee.join('\n') },
+    ]);
+  });
+
+  it('returns nothing when the span already holds the function or the file changed', async () => {
+    expect(await calledFunctionsV1(dir, await hit(lines.join('\n')), 'evidence vectors')).toEqual([]);
+    const span = await hit(caller.join('\n'));
+    writeFileSync(join(dir, 'r.ts'), [...lines, '// edited'].join('\n'));
+    expect(await calledFunctionsV1(dir, span, 'evidence vectors')).toEqual([]);
+  });
+});
+
 describe('rankDefinitionsFirstV1', () => {
   const texts = (terms: string[], input: string[]) => rankDefinitionsFirstV1(terms, input.map((text) => ({ text }))).map((s) => s.text);
 
@@ -93,6 +119,12 @@ describe('packEvidenceV1', () => {
     const whole = span(1, 40, 'whole function');
     const out = await packEvidenceV1([span(5, 10, 'piece one'), span(20, 30, 'piece two')], async () => whole, count, 1000);
     expect(out.map((e) => e.text)).toEqual(['whole function']);
+  });
+
+  it('puts a callee right behind its caller, ahead of lower-ranked hits', async () => {
+    const callees = async (s: { text: string }) => (s.text === 'caller' ? [span(50, 60, 'callee')] : []);
+    const out = await packEvidenceV1([span(1, 5, 'caller'), span(20, 30, 'other'), span(52, 55, 'inside callee')], async (s) => s, count, 1000, callees);
+    expect(out.map((e) => [e.id, e.text])).toEqual([['E1', 'caller'], ['E2', 'callee'], ['E3', 'other']]);
   });
 
   it('falls back to the hit itself when the whole function does not fit', async () => {
@@ -272,5 +304,32 @@ describe('withDeadlineV1', () => {
     const { withDeadlineV1 } = await load();
     await expect(withDeadlineV1('RETRIEVAL_TIMEOUT', 1000, undefined, async () => { throw new Error('boom'); }))
       .rejects.toThrow('boom');
+  });
+});
+
+describe('keepExactRowsV1', () => {
+  const row = (total: number | string, defines: boolean) => ({ total, defines });
+
+  it('keeps every hit for a rare term', () => {
+    const rows = [row(COMMON_TERM_CHUNKS, false), row('3', false)];
+    expect(keepExactRowsV1(rows)).toEqual(rows);
+  });
+
+  it('keeps only definitions of a common term', () => {
+    expect(keepExactRowsV1([row('1147', false), row('1147', true)])).toEqual([row('1147', true)]);
+  });
+});
+
+describe('path lane helpers', () => {
+  const query = 'How does evidence search find items that were uploaded with vectors?';
+
+  it('pairs only adjacent content words', () => {
+    expect(pathPhrasesV1(query)).toEqual([['evidence', 'search']]);
+    expect(pathPhrasesV1('what is this')).toEqual([]);
+  });
+
+  it('puts the chunks naming the most question words first and drops the rest', () => {
+    const chunks = [{ content: 'nothing here' }, { content: 'evidence' }, { content: 'uploaded evidence vectors' }];
+    expect(rankByQueryWordsV1(query, chunks, 2)).toEqual([chunks[2], chunks[1]]);
   });
 });

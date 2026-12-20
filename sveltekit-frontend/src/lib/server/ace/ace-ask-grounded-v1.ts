@@ -164,18 +164,21 @@ function scriptOnly(text: string): string {
  * Character ranges of the named functions in a file. Uses the TypeScript parser, which recovers from
  * errors; tree-sitter rejects some valid files here, search-runtime.ts among them.
  */
-async function namedFunctionRanges(text: string, ext: string): Promise<Array<{ start: number; end: number }>> {
+async function namedFunctionRanges(text: string, ext: string): Promise<Array<{ start: number; end: number; name: string }>> {
   const ts = (await import('typescript')).default;
   const kind = ext === '.tsx' ? ts.ScriptKind.TSX : /^\.[mc]?js$/.test(ext) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
   const file = ts.createSourceFile('hit', ext === '.svelte' ? scriptOnly(text) : text, ts.ScriptTarget.Latest, true, kind);
-  const ranges: Array<{ start: number; end: number }> = [];
+  const ranges: Array<{ start: number; end: number; name: string }> = [];
   const visit = (node: import('typescript').Node): void => {
     const parent = node.parent;
     const declared = (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node)
       || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) && !!node.body;
     const assigned = (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && !!parent
       && (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent));
-    if (declared || assigned) ranges.push({ start: node.getStart(file), end: node.getEnd() });
+    if (declared || assigned) {
+      const named = (assigned ? parent : node) as { name?: import('typescript').Node };
+      ranges.push({ start: node.getStart(file), end: node.getEnd(), name: named.name?.getText(file) ?? '' });
+    }
     ts.forEachChild(node, visit);
   };
   visit(file);
@@ -219,6 +222,37 @@ export async function expandToFunctionV1(repoRoot: string, span: SpanV1): Promis
   }
 }
 
+const CALLED_PER_SPAN = 2;
+
+/**
+ * Functions of the same file that the span calls but does not contain, those naming the most question
+ * words first. Without them the model sees only a callee's name and guesses what it does.
+ */
+export async function calledFunctionsV1(repoRoot: string, span: SpanV1, query: string): Promise<SpanV1[]> {
+  const ext = extname(span.sourceRef).toLowerCase();
+  if (!PARSED_EXTENSIONS.has(ext)) return [];
+  try {
+    const bytes = await readFile(resolve(repoRoot, span.sourceRef));
+    if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== span.fileSha256) return [];
+    const text = bytes.toString('utf8').replace(/\r\n/g, '\n');
+    const called = new Set([...span.text.matchAll(/([A-Za-z_$][\w$]*)\s*(?:<[^<>()]*>)?\(/g)].map((m) => m[1]));
+    const lineAt = (offset: number) => text.slice(0, offset).split('\n').length;
+    const lines = text.split('\n');
+    const found = (await namedFunctionRanges(text, ext))
+      .filter((range) => called.has(range.name))
+      .map((range) => ({ startLine: lineAt(range.start), endLine: lineAt(range.end - 1) }))
+      .filter((range) => range.endLine < span.startLine || range.startLine > span.endLine)
+      .map((range) => {
+        const body = lines.slice(range.startLine - 1, range.endLine).join('\n');
+        return { ...span, ...range, text: body, content: body };
+      })
+      .filter((candidate) => candidate.text.length <= MAX_EXPANDED_CHARS);
+    return rankByQueryWordsV1(query, found, CALLED_PER_SPAN).map(({ content: _content, ...callee }) => callee);
+  } catch {
+    return [];
+  }
+}
+
 /** Spans that declare an identifier from the question come first; otherwise the order is unchanged. */
 export function rankDefinitionsFirstV1<T extends { text: string }>(terms: string[], spans: T[]): T[] {
   if (terms.length === 0) return spans;
@@ -235,6 +269,7 @@ export async function packEvidenceV1(
   expand: (span: SpanV1) => Promise<SpanV1>,
   count: (block: string) => Promise<number>,
   budget: number,
+  callees: (span: SpanV1) => Promise<SpanV1[]> = async () => [],
 ): Promise<VerifiedSpanV1[]> {
   const evidence: VerifiedSpanV1[] = [];
   let used = 0;
@@ -250,6 +285,15 @@ export async function packEvidenceV1(
       if (used + tokens > budget) continue;
       evidence.push({ ...span, id, tokens });
       used += tokens;
+      // Callees go right behind their caller, ahead of lower-ranked hits.
+      for (const callee of rank < EXPAND_TOP_N ? await callees(span) : []) {
+        if (covered(callee)) continue;
+        const calleeId = `E${evidence.length + 1}`;
+        const cost = await count(`[${calleeId}] ${callee.sourceRef}:${callee.startLine}-${callee.endLine}\n${callee.text}\n\n`);
+        if (used + cost > budget) continue;
+        evidence.push({ ...callee, id: calleeId, tokens: cost });
+        used += cost;
+      }
       break;
     }
   }
@@ -292,21 +336,76 @@ async function hydratePackets(packets: PacketRef[]) {
   return rows.map((row) => ({ sourceRef: row.source_ref || row.relative_path || '', content: row.content ?? '' }));
 }
 
+/** A term found in more chunks than this is a common name, not an identifier of one place. */
+export const COMMON_TERM_CHUNKS = 200;
+
+/** For a common term only the chunks that define it are kept; its other mentions would crowd out better hits. */
+export function keepExactRowsV1<T extends { total: number | string; defines: boolean }>(rows: T[]): T[] {
+  return rows.filter((row) => Number(row.total) <= COMMON_TERM_CHUNKS || row.defines);
+}
+
 /** Chunks containing a query identifier verbatim: ParadeDB BM25 narrows, `position` confirms. */
 async function findExactIdentifierChunks(terms: string[]) {
   const chunks: Array<{ sourceRef: string; content: string }> = [];
   for (const term of terms.slice(0, 4)) {
     const result = await db.execute(sql`
-      SELECT source_ref, relative_path, content FROM codebase_chunk_index
+      SELECT source_ref, relative_path, content, count(*) OVER () AS total,
+        content ~ ${`(function|class|interface|type|enum|const|let)[[:space:]]+${term.replace(/\$/g, '\\$')}\\M`} AS defines
+      FROM codebase_chunk_index
       WHERE content &&& ${term} AND position(${term} IN content) > 0
         AND coalesce(nullif(source_ref, ''), relative_path, '') !~ ${BACKUP_PATH_PATTERN}
-      ORDER BY (content ~ ${`(function|class|interface|type|enum|const|let)[[:space:]]+${term.replace(/\$/g, '\\$')}\\M`}) DESC, pdb.score(id) DESC LIMIT 12`);
+      ORDER BY defines DESC, pdb.score(id) DESC LIMIT 12`);
     const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as Array<{
-      source_ref: string | null; relative_path: string | null; content: string | null;
+      source_ref: string | null; relative_path: string | null; content: string | null; total: number | string; defines: boolean;
     }>;
-    chunks.push(...rows.map((row) => ({ sourceRef: row.source_ref || row.relative_path || '', content: row.content ?? '' })));
+    chunks.push(...keepExactRowsV1(rows).map((row) => ({ sourceRef: row.source_ref || row.relative_path || '', content: row.content ?? '' })));
   }
   return chunks;
+}
+
+const PATH_STOP_WORDS = new Set(('a an and are as at be before by can do does done for find from get given has have how in into is it its of on or ' +
+  'that the then they this to used uses was were what when where which who why with without after items item').split(' '));
+
+const queryWordsV1 = (query: string) => (query.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+  .map((word) => (word.length >= 4 && !PATH_STOP_WORDS.has(word) ? word : ''));
+
+/** Adjacent content words of the question, as they would sit in a file path: "evidence search" -> evidence/search. */
+export function pathPhrasesV1(query: string): Array<[string, string]> {
+  const words = queryWordsV1(query);
+  return words.slice(1).flatMap((word, i): Array<[string, string]> => (word && words[i] ? [[words[i], word]] : [])).slice(0, 6);
+}
+
+/** Chunks of a path-matched file, those naming the most question words first. */
+export function rankByQueryWordsV1<T extends { content: string }>(query: string, chunks: T[], limit: number): T[] {
+  const words = [...new Set(queryWordsV1(query).filter(Boolean))];
+  const hits = (chunk: T) => words.filter((word) => chunk.content.toLowerCase().includes(word)).length;
+  return chunks.map((chunk) => ({ chunk, score: hits(chunk) }))
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => entry.chunk);
+}
+
+const PATH_FILE_ROW_LIMIT = 300;
+const PATH_TOP_K = 3;
+
+/** Source files (tests excluded) whose path holds a phrase from the question; only text still on disk counts. */
+async function findPathChunks(query: string, repoRoot: string) {
+  const rows: TextChunk[] = [];
+  for (const [first, second] of pathPhrasesV1(query)) {
+    // `_` in LIKE matches any one character, so this covers evidence/search, evidence-search and evidence_search.
+    const result = await db.execute(sql`
+      SELECT source_ref, relative_path, content FROM codebase_chunk_index
+      WHERE relative_path &&& ${`${first} ${second}`} AND relative_path ILIKE ${`%${first}_${second}%`}
+        AND relative_path ~ '\\.(ts|mts|js|mjs|svelte|go|py)$' AND relative_path !~ '\\.(spec|test)\\.'
+        AND coalesce(nullif(source_ref, ''), relative_path, '') !~ ${BACKUP_PATH_PATTERN}
+      LIMIT ${PATH_FILE_ROW_LIMIT}`);
+    const found = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as Array<{
+      source_ref: string | null; relative_path: string | null; content: string | null;
+    }>;
+    rows.push(...found.map((row) => ({ sourceRef: row.source_ref || row.relative_path || '', content: row.content ?? '' })));
+  }
+  return rankByQueryWordsV1(query, await takeCurrentV1(repoRoot, rows, rows.length), PATH_TOP_K);
 }
 
 export function evidenceMentionsQueryV1(terms: string[], texts: string[]): boolean {
@@ -434,11 +533,20 @@ export async function askGroundedV1(input: { query: string; userId?: string; sig
 
   const identifiers = extractIdentifierTermsV1(input.query);
   let exactLane = identifiers.length ? 'used' : 'skipped:no_identifiers';
-  const { exact, search, dense, spans } = await withDeadlineV1('RETRIEVAL_TIMEOUT', RETRIEVAL_DEADLINE_MS, input.signal, async (signal) => {
+  let pathLane = 'used';
+  const { exact, pathHits, search, dense, spans } = await withDeadlineV1('RETRIEVAL_TIMEOUT', RETRIEVAL_DEADLINE_MS, input.signal, async (signal) => {
   const exact = await timed('exact', () =>
     findExactIdentifierChunks(identifiers).catch((error: unknown) => {
       exactLane = 'failed';
       console.warn('[ace-ask] exact lane failed:', error instanceof Error ? error.message : String(error));
+      return [];
+    }),
+  );
+
+  const pathHits = await timed('path', () =>
+    findPathChunks(input.query, resolve(process.cwd(), '..')).catch((error: unknown) => {
+      pathLane = 'failed';
+      console.warn('[ace-ask] path lane failed:', error instanceof Error ? error.message : String(error));
       return [];
     }),
   );
@@ -473,11 +581,11 @@ export async function askGroundedV1(input: { query: string; userId?: string; sig
       hydratePackets(search.packets).then((chunks) => takeCurrentV1(repoRoot, chunks, LANE_TOP_K)),
       takeCurrentV1(repoRoot, dense.chunks, LANE_TOP_K),
     ]);
-    const found = await Promise.all([...exact, ...fuseChunksV1(lexical, denseCurrent)].map((c) => verifySpanV1(repoRoot, c)));
+    const found = await Promise.all([...exact, ...pathHits, ...fuseChunksV1(lexical, denseCurrent)].map((c) => verifySpanV1(repoRoot, c)));
     const unique = new Map(found.filter((s) => s !== null).map((s) => [`${s.sourceRef}:${s.startLine}:${s.endLine}`, s]));
     return rankDefinitionsFirstV1(identifiers, [...unique.values()]);
   });
-  return { exact, search, dense, spans };
+  return { exact, pathHits, search, dense, spans };
   });
 
   const generationStart = Date.now();
@@ -493,6 +601,7 @@ export async function askGroundedV1(input: { query: string; userId?: string; sig
         return ((await res.json()) as { tokens: unknown[] }).tokens.length;
       },
       ACE_EVIDENCE_TOKEN_BUDGET,
+      (span) => calledFunctionsV1(repoRoot, span, input.query),
     );
     evidence.push(...packed);
     evidenceTokens = packed.reduce((sum, e) => sum + e.tokens, 0);
@@ -503,6 +612,8 @@ export async function askGroundedV1(input: { query: string; userId?: string; sig
     lanes: {
       exact: exactLane,
       exactMatches: exact.length,
+      path: pathLane,
+      pathMatches: pathHits.length,
       lexical: 'used',
       dense: dense.lane,
       denseMatches: dense.chunks.length,
