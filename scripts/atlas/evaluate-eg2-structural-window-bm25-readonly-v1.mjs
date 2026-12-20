@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { resolve, relative, isAbsolute, basename } from 'node:path';
 import { buildBm25CorpusReferenceV1, scoreBm25QueryV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
+import { validateSourceJudgmentsV1, scoreSourceRankingV1 } from './lib/source-ranked-judgments-v1.mjs';
 
-const [input, expected, output] = process.argv.slice(2);
+const [input, expected, output, judgmentPath, judgmentSha256, ...extra] = process.argv.slice(2);
+if (extra.length || Boolean(judgmentPath) !== Boolean(judgmentSha256)) throw new Error('JUDGMENT_ARGUMENTS_INVALID');
 if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(output ?? '')) throw new Error('OUTPUT_INVALID');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const raw = readFileSync(input);
@@ -24,6 +26,7 @@ for (const file of report.files) {
   sources.set(file.path, { file, bytes });
 }
 const queries = [...sources.keys()].map(path => ({ path, query: basename(path).replace(/\.[^.]+$/, '') }));
+const reviewed = judgmentPath ? validateSourceJudgmentsV1(readFileSync(judgmentPath), judgmentSha256, sources) : null;
 const variants = new Map();
 function add(name, path, start, end) {
   const { bytes, file } = sources.get(path);
@@ -63,11 +66,17 @@ for (const [variant, documents] of variants) {
     const i = ranked.indexOf(q.path);
     return { ...q, sourceRank: i < 0 ? null : i + 1 };
   });
+  const judgmentCases = reviewed?.map(q => {
+    const ranked = scoreBm25QueryV1(corpus, q.query).scores.filter(s => s.score > 0).map(s => byId.get(s.candidateId));
+    return { id: q.id, ...scoreSourceRankingV1(ranked, q.judgments) };
+  });
+  const aggregate = judgmentCases && Object.fromEntries(['recallAtK', 'reciprocalRank', 'ndcgAtK', 'unjudgedAtK']
+    .map(key => [key, judgmentCases.reduce((sum, row) => sum + row[key], 0) / judgmentCases.length]));
   results.push({ variant, chunks: documents.length, corpusSha256: corpus.receiptSha256,
     sourceHitAt1: cases.filter(c => c.sourceRank === 1).length / cases.length,
     sourceHitAt5: cases.filter(c => c.sourceRank !== null && c.sourceRank <= 5).length / cases.length,
     sourceMrr: cases.reduce((sum, c) => sum + (c.sourceRank ? 1 / c.sourceRank : 0), 0) / cases.length,
-    queries: cases });
+    queries: cases, ...(judgmentCases ? { judgedSourceRanking: { k: 10, judgmentSha256, aggregate, queries: judgmentCases } } : {}) });
 }
 const bytes = Buffer.from(JSON.stringify({ schema: 'atlas.eg2-structural-bm25-diagnostic.v1',
   inputSha256: expected, tokenizerSha256: report.tokenizerSha256, auditSha256: report.auditSha256,
