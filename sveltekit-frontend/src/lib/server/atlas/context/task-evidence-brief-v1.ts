@@ -460,17 +460,23 @@ export async function selectAndValidatePromptWithTokenizerV1<T extends Compressi
   if (itemBudget <= 0) throw new Error('TOKENIZER_PREFIX_EXCEEDS_BUDGET');
 
   const counts = new Map<string, number>();
+  // Keep requests bounded on the single local tokenizer slot.
+  let nextItem = 0;
   await Promise.all(
-    input.items.map(async (item) => {
-      const n = await countLlama8090TokensV1({
-        text: item.text,
-        modelId: input.modelId,
-        endpoint: input.endpoint,
-        timeoutMs: input.timeoutMs,
-        cache,
-        fetchImpl: input.fetchImpl,
-      });
-      counts.set(item.id, n);
+    Array.from({ length: Math.min(2, input.items.length) }, async () => {
+      for (;;) {
+        const item = input.items[nextItem++];
+        if (!item) return;
+        const n = await countLlama8090TokensV1({
+          text: item.text,
+          modelId: input.modelId,
+          endpoint: input.endpoint,
+          timeoutMs: input.timeoutMs,
+          cache,
+          fetchImpl: input.fetchImpl,
+        });
+        counts.set(item.id, n);
+      }
     }),
   );
 

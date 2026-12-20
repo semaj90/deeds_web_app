@@ -207,6 +207,24 @@ describe('Task-Scoped Evidence Brief & Span Verifier (v1)', () => {
     ).rejects.toThrow('CONTEXT_MANDATORY_EVIDENCE_EXCEEDS_BUDGET');
   });
 
+  it('bounds concurrent tokenizer requests while counting all candidates', async () => {
+    let active = 0;
+    let peak = 0;
+    const fetchImpl = (async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 2));
+      active--;
+      return new Response(JSON.stringify({ tokens: [1] }));
+    }) as typeof fetch;
+    const items = Array.from({ length: 12 }, (_, i) => ({ id: String(i), text: `evidence ${i}`,
+      relevanceScore: 1, graphScore: 0, evidenceQuality: 1 }));
+    const result = await selectAndValidatePromptWithTokenizerV1({ items, promptPrefix: 'prefix',
+      modelId: 'fixture', contextWindow: 64, generationReserve: 0, fetchImpl });
+    expect(result.selection.selected).toHaveLength(12);
+    expect(peak).toBeLessThanOrEqual(2);
+  });
+
   it('recounts the exact rendered prompt and removes optional evidence on boundary overflow', async () => {
     const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
       const text = JSON.parse(String(init?.body)).content as string;

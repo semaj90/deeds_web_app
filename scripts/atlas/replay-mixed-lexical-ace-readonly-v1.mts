@@ -27,6 +27,7 @@ import { resolveCurrentOpenSpecTaskBindingV1 } from '../../sveltekit-frontend/sr
 import { buildCrossCorpusContextManifestV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/cross-corpus-context-manifest-v1.js';
 import { verifyContextManifestV2Selection } from '../../sveltekit-frontend/src/lib/server/atlas/graph/context-manifest-v2.js';
 import { countLlama8090TokensV1, selectAndValidatePromptWithTokenizerV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/task-evidence-brief-v1.js';
+import { normalizeLlamaServerBaseUrlV1, resolveLoadedLlamaModel } from '../../sveltekit-frontend/src/lib/server/ai/llama-server-model-resolver.js';
 import { bindExternalDocEg2CanaryV1 } from './lib/external-doc-eg2-canary-binding-v1.mjs';
 import { observeMixedCodeEg2V1 } from './lib/mixed-code-eg2-diagnostic-v1.mjs';
 import { spanChecksumOf } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-evidence-fetch-v1.js';
@@ -442,14 +443,22 @@ try {
     selectedOrdinals: fused.fused.map((_, index) => index),
   });
   const env = loadRepoEnv(process.env);
+  const tokenizerEndpoint = env.LLAMA_SERVER_URL ? normalizeLlamaServerBaseUrlV1(env.LLAMA_SERVER_URL) : null;
+  let tokenizerModel: string | null = null;
+  if (tokenizerEndpoint) {
+    try {
+      const loaded = await resolveLoadedLlamaModel(tokenizerEndpoint, env.LLAMA_SERVER_MODEL ?? null, 5000);
+      tokenizerModel = loaded.resolvedModel;
+    } catch { /* Leave tokenizer evidence unavailable when discovery fails. */ }
+  }
   const serialized = JSON.stringify(mixedManifest);
   let tokenReadback: { status: string; tokens: number | null; sha256: string } = {
     status: 'UNAVAILABLE', tokens: null, sha256: hash(serialized),
   };
-  if (env.LLAMA_SERVER_URL && env.LLAMA_SERVER_MODEL) {
+  if (tokenizerEndpoint && tokenizerModel) {
     try {
-      const tokens = await countLlama8090TokensV1({ text: serialized, modelId: env.LLAMA_SERVER_MODEL,
-        endpoint: env.LLAMA_SERVER_URL, timeoutMs: 5000 });
+      const tokens = await countLlama8090TokensV1({ text: serialized, modelId: tokenizerModel,
+        endpoint: tokenizerEndpoint, timeoutMs: 5000 });
       tokenReadback = { ...tokenReadback, tokens, status: tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET' };
     } catch { /* Token budget remains unverified. */ }
   }
@@ -723,11 +732,11 @@ try {
     candidateKeys: fallbackReceipt.candidateKeys, fusionElapsedMs, independentlyReviewed: false,
     productionTrace: false, promotionEligible: false };
   const diagnosticTraceChecksum = canonicalSha256V1(diagnosticTrace);
-  if (env.LLAMA_SERVER_URL && env.LLAMA_SERVER_MODEL) {
+  if (tokenizerEndpoint && tokenizerModel) {
     try {
     const checked = await selectAndValidatePromptWithTokenizerV1({
       items: boundPromptItems,
-      promptPrefix: serialized, modelId: env.LLAMA_SERVER_MODEL, endpoint: env.LLAMA_SERVER_URL,
+      promptPrefix: serialized, modelId: tokenizerModel, endpoint: tokenizerEndpoint,
       contextWindow: 4096, generationReserve: 0, timeoutMs: 5000,
     });
     wholePrompt = { status: checked.wholePromptTokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET',
@@ -756,22 +765,22 @@ try {
     status: 'UNAVAILABLE', tokens: null, sha256: null,
   };
   let diagnosticPromptPlan: { checksum: string; manifestChecksum: string; segmentCount: number; tokenizerIdentity: string } | null = null;
-  if (selectedManifest && env.LLAMA_SERVER_URL && env.LLAMA_SERVER_MODEL) {
+  if (selectedManifest && tokenizerEndpoint && tokenizerModel) {
     try {
     const textByKey = new Map(boundPromptItems.map(item => [item.id, item.text]));
     const rendered = [JSON.stringify(selectedManifest), ...selectedUniverseKeys.map(key => textByKey.get(key)!)].join('\n');
-    const tokens = await countLlama8090TokensV1({ text: rendered, modelId: env.LLAMA_SERVER_MODEL,
-      endpoint: env.LLAMA_SERVER_URL, timeoutMs: 5000 });
+    const tokens = await countLlama8090TokensV1({ text: rendered, modelId: tokenizerModel,
+      endpoint: tokenizerEndpoint, timeoutMs: 5000 });
     selectedPromptReadback = { status: tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET', tokens, sha256: hash(rendered) };
     if (tokens <= 4096) {
-      const endpoint = env.LLAMA_SERVER_URL.replace(/\/+$/, '');
+      const endpoint = tokenizerEndpoint;
       const response = await fetch(`${endpoint}/props`, { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error('SYNTHESIS_TOKENIZER_IDENTITY_UNAVAILABLE');
       const props = await response.json() as { model_path?: string; build_info?: string; model_alias?: string };
       if (!props.model_path || !props.build_info) throw new Error('SYNTHESIS_TOKENIZER_IDENTITY_UNAVAILABLE');
       // Runtime identity is diagnostic; it does not attest tokenizer artifact bytes.
       const tokenizerIdentity = 'runtime-props:' + hash(JSON.stringify([props.model_path, props.build_info, props.model_alias ?? null]));
-      const count = (text: string) => countLlama8090TokensV1({ text, modelId: env.LLAMA_SERVER_MODEL!, endpoint, timeoutMs: 5000 });
+      const count = (text: string) => countLlama8090TokensV1({ text, modelId: tokenizerModel!, endpoint, timeoutMs: 5000 });
       const segments: PromptPlanSegmentV1[] = [];
       const assignedEvidenceRefs = new Set<string>();
       const manifestText = JSON.stringify(selectedManifest);
