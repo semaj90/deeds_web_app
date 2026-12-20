@@ -4361,6 +4361,20 @@ func qualifiedLexicalSQLV1(statement, scorer string) string {
 	return `WITH bm AS MATERIALIZED (SELECT id, paradedb.score(id)::float4 AS score FROM codebase_chunk_index WHERE content @@@ $1 AND (NOT $3::boolean OR (workspace_revision = $4 AND source_ref = ANY($5::text[])))) ` + statement
 }
 
+func lexicalCapabilityIDV1(scorer string) string {
+	if scorer == "PARADEDB_BM25" {
+		return "go-retrieval:postgres-bm25:v1"
+	}
+	return "go-retrieval:postgres-fts:v1"
+}
+
+func lexicalCapabilityOperationV1(scorer string) string {
+	if scorer == "PARADEDB_BM25" {
+		return "BM25_SEARCH"
+	}
+	return "POSTGRES_FTS_SEARCH"
+}
+
 // The full-repo writer hashes source_ref:ordinal:content. The digest is
 // namespaced and must never be treated as the SHA-256 of raw chunk bytes.
 func verifyFullRepoChunkHashV1(sourceRef, chunkID, content, stored, scope, algorithm string, version int) (string, bool) {
@@ -4583,8 +4597,8 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		"total_ms":                     time.Since(started).Milliseconds(),
 		"capability": map[string]any{
 			"schema":             "atlas.indexed-rpc-capability.v1",
-			"capabilityId":       "go-retrieval:postgres-fts:v1",
-			"operation":          "POSTGRES_FTS_SEARCH",
+			"capabilityId":       lexicalCapabilityIDV1(body.Scorer),
+			"operation":          lexicalCapabilityOperationV1(body.Scorer),
 			"executor":           "GO_RETRIEVAL",
 			"proofState":         "PROVEN",
 			"trueBm25":           body.Scorer == "PARADEDB_BM25",

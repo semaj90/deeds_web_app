@@ -88,3 +88,12 @@ func TestQualifiedLexicalScorerSelection(t *testing.T) {
 		t.Fatalf("unqualified BM25 accepted: %d", recorder.Code)
 	}
 }
+
+func TestLexicalCapabilityIdentityV1(t *testing.T) {
+	if lexicalCapabilityIDV1("PARADEDB_BM25") != "go-retrieval:postgres-bm25:v1" || lexicalCapabilityOperationV1("PARADEDB_BM25") != "BM25_SEARCH" {
+		t.Fatal("ParadeDB capability mislabeled")
+	}
+	if lexicalCapabilityOperationV1("PG_TS_RANK_CD") != "POSTGRES_FTS_SEARCH" || lexicalCapabilityIDV1("PG_TS_RANK_CD") != "go-retrieval:postgres-fts:v1" {
+		t.Fatal("FTS capability mislabeled")
+	}
+}
