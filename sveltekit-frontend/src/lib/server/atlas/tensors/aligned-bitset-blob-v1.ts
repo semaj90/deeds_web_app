@@ -213,6 +213,17 @@ export function setBit(blob: AlignedBitsetBlobV1, i: number, value: boolean = tr
   (blob as { sha256Hex: string }).sha256Hex = newChecksum.toString('hex');
 }
 
+/** Set a bounded collection of bits and refresh the payload checksum once. */
+export function setBitsV1(blob: AlignedBitsetBlobV1, indices: Iterable<number>): void {
+  const positions = [...indices];
+  if (positions.some(i => !Number.isSafeInteger(i) || i < 0 || i >= blob.bitCount))
+    throw new RangeError('ALIGNED_BITSET_OUT_OF_BOUNDS');
+  for (const i of positions) blob.words[Math.floor(i / 64)] |= 1n << BigInt(i % 64);
+  const checksum = computePayloadSha256(blob.rawBuffer, blob.wordCount);
+  new Uint8Array(blob.rawBuffer, 24, 32).set(checksum);
+  (blob as { sha256Hex: string }).sha256Hex = checksum.toString('hex');
+}
+
 /**
  * Toggles a bit at candidate ordinal i and returns the new value.
  */

@@ -9,7 +9,7 @@ import {
 import {
   fromPostgresBytea,
   getSetBits,
-  setBit,
+  setBitsV1,
   createAlignedBitsetBlob,
   toPostgresBytea,
   bitwiseAnd,
@@ -76,7 +76,7 @@ export function buildCandidateOrdinalBitsetSelectionV1(input: {
   }
 
   const blob = createAlignedBitsetBlob(ordinalMap.rowCount);
-  for (const ordinal of seen) setBit(blob, ordinal);
+  setBitsV1(blob, seen);
   const bytea = toPostgresBytea(blob);
   const manifest = candidateOrdinalBitsetSelectionV1Schema.parse({
     schema: 'atlas.candidate-ordinal-bitset-selection.v1',
