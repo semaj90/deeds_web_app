@@ -2355,6 +2355,7 @@ export class SearchRuntime {
   async fuseUniverseSelections(input: {
     requestId: string;
     lanes: readonly import('../atlas/retrieval/search-runtime-selected-candidate-set-v1.js').SearchRuntimeUniverseSelectedCandidateSetV1[];
+    logicalLanes?: readonly ('LEXICAL' | 'SEMANTIC' | undefined)[];
     rrfK?: number;
   }) {
     const { fuseCrossCorpusUniverseSelectionsV1 } = await import(

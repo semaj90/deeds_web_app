@@ -782,11 +782,17 @@ export type CrossCorpusFusionResultV1 = z.infer<typeof crossCorpusFusionResultV1
 export function fuseCrossCorpusUniverseSelectionsV1(input: {
   requestId: string;
   lanes: readonly SearchRuntimeUniverseSelectedCandidateSetV1[];
+  /** One logical retrieval lane per selection, aligned with lanes. */
+  logicalLanes?: readonly ('LEXICAL' | 'SEMANTIC' | undefined)[];
   rrfK?: number;
 }): CrossCorpusFusionResultV1 {
   const rrfK = input.rrfK ?? 60;
   if (!Number.isInteger(rrfK) || rrfK <= 0) throw new Error('CROSS_CORPUS_RRF_K_INVALID');
   if (!input.lanes.length) throw new Error('CROSS_CORPUS_LANES_EMPTY');
+  if (input.logicalLanes && (input.logicalLanes.length !== input.lanes.length ||
+    input.logicalLanes.some(lane => lane !== undefined && lane !== 'LEXICAL' && lane !== 'SEMANTIC'))) {
+    throw new Error('CROSS_CORPUS_LOGICAL_LANES_INVALID');
+  }
 
   const acc = new Map<
     string,
@@ -805,8 +811,9 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
   let queryDigest: string | undefined;
   let retrievalPolicyRevision: string | undefined;
   const seenSelections = new Set<string>();
+  const votesByIdentity = new Map<string, Set<string>>();
   const parentByIdentity = new Map<string, string>();
-  for (const lane of input.lanes) {
+  for (const [laneIndex, lane] of input.lanes.entries()) {
     const parsed = searchRuntimeUniverseSelectedCandidateSetV1Schema.parse(lane);
     if (parsed.selection.requestId !== input.requestId) {
       throw new Error('CROSS_CORPUS_REQUEST_MISMATCH');
@@ -850,6 +857,13 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
             ? (cand as z.infer<typeof externalDocSelectedCandidateInputV1Schema>).chunkId
             : (cand as z.infer<typeof openSpecTaskSelectedCandidateInputV1Schema>).taskStableKey;
       const universeKey = `${parsed.universeKind}:${canonicalId}`;
+      const votes = votesByIdentity.get(universeKey) ?? new Set<string>();
+      const logicalLane = input.logicalLanes?.[laneIndex];
+      if (votes.size && (!logicalLane || votes.has('UNSPECIFIED') || votes.has(logicalLane))) {
+        throw new Error('CROSS_CORPUS_DUPLICATE_LOGICAL_VOTE');
+      }
+      votes.add(logicalLane ?? 'UNSPECIFIED');
+      votesByIdentity.set(universeKey, votes);
       const parentBinding = `${parsed.selection.parentOrdinalMapChecksum}:${cand.candidateOrdinal}`;
       const previousBinding = parentByIdentity.get(universeKey);
       if (previousBinding !== undefined && previousBinding !== parentBinding) {

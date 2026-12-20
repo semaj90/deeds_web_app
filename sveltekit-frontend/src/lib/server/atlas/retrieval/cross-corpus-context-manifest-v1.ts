@@ -35,7 +35,8 @@ export function buildCrossCorpusContextManifestV1(input: {
   if (fusion.requestId !== input.requestId || candidateOrdinalMapChecksum(fusionBody) !== fusionChecksum
     || !fusion.fused.length || !input.lanes.length) throw new Error('CROSS_CONTEXT_FUSION_INVALID');
   const replayFusion = fuseCrossCorpusUniverseSelectionsV1({
-    requestId: input.requestId, lanes: input.lanes.map(lane => lane.selection), rrfK: fusion.rrfK,
+    requestId: input.requestId, lanes: input.lanes.map(lane => lane.selection),
+    logicalLanes: input.lanes.map(lane => lane.logicalLane), rrfK: fusion.rrfK,
   });
   if (replayFusion.fusionChecksum !== fusionChecksum) throw new Error('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
   const queryDigest = createHash('sha256').update(input.query).digest('hex');

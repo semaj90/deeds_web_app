@@ -150,11 +150,18 @@ describe('cross corpus context', () => {
     });
     const lanes = [{ selection, universe, logicalLane: 'LEXICAL' as const },
       { selection: second, universe, logicalLane: 'SEMANTIC' as const }];
-    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: input.requestId, lanes: lanes.map(lane => lane.selection) });
+    const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: input.requestId,
+      lanes: lanes.map(lane => lane.selection), logicalLanes: lanes.map(lane => lane.logicalLane) });
     expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion })).not.toThrow();
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({ requestId: input.requestId,
+      lanes: lanes.map(lane => lane.selection), logicalLanes: ['LEXICAL', 'LEXICAL'] }))
+      .toThrow('CROSS_CORPUS_DUPLICATE_LOGICAL_VOTE');
+    expect(() => fuseCrossCorpusUniverseSelectionsV1({ requestId: input.requestId,
+      lanes: lanes.map(lane => lane.selection), logicalLanes: ['LEXICAL'] }))
+      .toThrow('CROSS_CORPUS_LOGICAL_LANES_INVALID');
     expect(() => buildCrossCorpusContextManifestV1({ ...input,
       lanes: lanes.map(lane => ({ ...lane, logicalLane: 'LEXICAL' as const })), fusion }))
-      .toThrow('CROSS_CONTEXT_DUPLICATE_IDENTITY');
+      .toThrow('CROSS_CORPUS_DUPLICATE_LOGICAL_VOTE');
   });
   it('binds fused ordinals and source revisions without inventing a packet identity', () => {
     const input = fixture();

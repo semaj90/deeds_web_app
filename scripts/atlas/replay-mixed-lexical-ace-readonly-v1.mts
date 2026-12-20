@@ -410,6 +410,7 @@ try {
   const fusionStarted = performance.now();
   const fused = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
     requestId, lanes: [docSelection, ...(denseDocSelection ? [denseDocSelection] : []), taskSelection, ...(codeSelection ? [codeSelection] : [])],
+    logicalLanes: ['LEXICAL', ...(denseDocSelection ? ['SEMANTIC' as const] : []), undefined, ...(codeSelection ? [undefined] : [])],
   });
   const fusionElapsedMs = performance.now() - fusionStarted;
   // Use the same sealed selections for each ablation. These distinct universes
@@ -425,7 +426,9 @@ try {
   ] as const) {
     const started = performance.now();
     const result = name === 'all' ? fused : await createSearchRuntime({ readOnly: true })
-      .fuseUniverseSelections({ requestId, lanes: [...lanes] });
+      .fuseUniverseSelections({ requestId, lanes: [...lanes],
+        logicalLanes: lanes.map(lane => lane === docSelection ? 'LEXICAL' as const
+          : lane === denseDocSelection ? 'SEMANTIC' as const : undefined) });
     const keys = result.fused.map(row => row.universeKey);
     const baseline = new Set(fused.fused.map(row => row.universeKey));
     ablations.push({ name, candidateCount: keys.length, sharedWithAll: keys.filter(key => baseline.has(key)).length,
