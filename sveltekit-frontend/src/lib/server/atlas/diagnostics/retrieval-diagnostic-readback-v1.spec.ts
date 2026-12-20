@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readRetrievalDiagnosticsV1 } from './retrieval-diagnostic-readback-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 
 describe('retrieval diagnostic readback', () => {
   it('requires matching snapshot identities and refuses promoted reports', async () => {
@@ -44,6 +45,23 @@ describe('retrieval diagnostic readback', () => {
       expect((await readRetrievalDiagnosticsV1(root)).mixed?.report.docCount).toBe(9);
       await writeFile(latestMixedPath, JSON.stringify({ ...mixed, productionAdmission: true }));
       await expect(readRetrievalDiagnosticsV1(root)).rejects.toThrow();
+      const graphRecommendations = { status: 'ADVISORY_ONLY', executionAuthorized: false, canonicalAuthority: false,
+        hmmAction: 'VERIFY_GRANT_OR_STOP', recommendations: [], tuples: [{ status: 'PROPOSAL_ONLY', canonicalAuthority: false }],
+        clusterRecommendations: [{ taskId: 't', executionAuthorized: false,
+          semanticObservation: { cluster: 2, kmeansCluster: 3, cosine: 0.8, authority: 'PROPOSAL_ONLY' } }] };
+      await writeFile(latestMixedPath, JSON.stringify({ ...mixed, graphRecommendations }));
+      expect((await readRetrievalDiagnosticsV1(root)).mixed?.report.graphRecommendations?.clusterRecommendations[0]?.semanticObservation.cluster).toBe(2);
+      await writeFile(latestMixedPath, JSON.stringify({ ...mixed, graphRecommendations: { ...graphRecommendations, executionAuthorized: true } }));
+      await expect(readRetrievalDiagnosticsV1(root)).rejects.toThrow();
+      const diagnosticTrace = { scope: 'READ_ONLY_DIAGNOSTIC', queryFingerprint: 'a'.repeat(64), queryChecksum: 'b'.repeat(64),
+        fusionChecksum: 'c'.repeat(64), fallbackChecksum: 'd'.repeat(64), candidateKeys: ['t'], fusionElapsedMs: 2,
+        independentlyReviewed: false, productionTrace: false, promotionEligible: false };
+      const fallbackReceipt = { method: 'RETRIEVAL_ORDER_FALLBACK', learnedScoresUsed: false, canonicalAuthority: false, candidateKeys: ['t'] };
+      const traceFixture = { ...mixed, diagnosticTrace, diagnosticTraceChecksum: canonicalSha256V1(diagnosticTrace), fallbackReceipt };
+      await writeFile(latestMixedPath, JSON.stringify(traceFixture));
+      expect((await readRetrievalDiagnosticsV1(root)).mixed?.report.diagnosticTrace?.productionTrace).toBe(false);
+      await writeFile(latestMixedPath, JSON.stringify({ ...traceFixture, diagnosticTrace: { ...diagnosticTrace, fusionElapsedMs: 3 } }));
+      await expect(readRetrievalDiagnosticsV1(root)).rejects.toThrow('MIXED_DIAGNOSTIC_INCONSISTENT');
       await rm(latestMixedPath);
       expect((await readRetrievalDiagnosticsV1(root)).mixed?.report.code.localByteVerified).toBe(5);
       await writeFile(mixedPath, JSON.stringify({ ...mixed, diagnosticWholePromptTokenReadback: { ...mixed.diagnosticWholePromptTokenReadback, tokens: 4097 } }));

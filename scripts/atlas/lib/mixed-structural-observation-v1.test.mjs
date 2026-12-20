@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { bindMixedStructuralObservationV1 } from './mixed-structural-observation-v1.mjs';
 
 const document = { sourceRef: 'a.ts', sourceRevision: 'sha256:' + 'a'.repeat(64), workspaceRevision: 'w',
@@ -28,4 +29,18 @@ test('reports parser route depth only for enclosing nodes without promoting the 
   const partial = bindMixedStructuralObservationV1(document, { ...response,
     chunks: [{ ...response.chunks[0], end_byte: 12, parent_route: ['module'] }] });
   assert.equal(partial.structuralDepthDiagnostic, null);
+});
+test('joins resolved sidecar edges using upstream IDs', () => {
+  const bytes = Buffer.from('abcdef');
+  const revision = 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const doc = { sourceRef: 'a.ts', sourceRevision: revision, workspaceRevision: 'w', sourceBytes: bytes, byteStart: 0, byteEnd: 6 };
+  const response = { schema: 'atlas.ast.evidence.v1', source_ref: 'a.ts', source_revision: revision,
+    workspace_revision: 'w', syntax_status: 'CLEAN', scan_completeness: 'COMPLETE',
+    chunks: [{ upstream_node_id: 'up1', kind: 'function', start_byte: 0, end_byte: 3 },
+      { upstream_node_id: 'up2', kind: 'call', start_byte: 3, end_byte: 6 }],
+    edges: [{ from_evidence_key: 'up1', to_evidence_key: 'up2', type: 'CALLS', resolved: true },
+      { from_evidence_key: 'up2', to_evidence_key: 'missing', resolved: true }] };
+  const graph = bindMixedStructuralObservationV1(doc, response).graphObservation;
+  assert.equal(graph.edges.length, 1);
+  assert.deepEqual(graph.edges[0], graph.nodes.map(n => n.tree_node_id));
 });

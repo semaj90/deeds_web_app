@@ -12,6 +12,7 @@ validate the metric and data contracts without forcing GPU/LLM dependencies.
 from __future__ import annotations
 
 import hashlib
+from importlib import metadata
 import json
 import math
 from dataclasses import dataclass
@@ -569,7 +570,7 @@ def validate_dspy_repair_request_v1(request: Mapping[str, Any]) -> dict[str, Any
         "allowedEvidenceRefs",
         "authority",
     }
-    if not isinstance(request, Mapping) or set(request) != expected_fields:
+    if not isinstance(request, Mapping) or set(request) not in (expected_fields, expected_fields | {"taskScope"}):
         raise ValueError(f"repair request must contain exactly {sorted(expected_fields)}")
     if request["schema"] != "atlas.dspy-repair-request.v1":
         raise ValueError("schema must be atlas.dspy-repair-request.v1")
@@ -604,6 +605,35 @@ def validate_dspy_repair_request_v1(request: Mapping[str, Any]) -> dict[str, Any
             raise ValueError(f"{label} contains duplicate identifiers")
         return normalized
 
+    scope = request.get("taskScope")
+    normalized_scope = None
+    if "taskScope" in request:
+        if not isinstance(scope, Mapping) or set(scope) != {"taskBinding", "workspaceRevision", "retrievalPolicyRevision"}:
+            raise ValueError("taskScope must contain exact task, workspace and policy identity")
+        binding = scope["taskBinding"]
+        if not isinstance(binding, Mapping) or set(binding) != {
+            "schema", "logicalTaskKey", "taskRevision", "sourceRef", "sourceFileSha256", "workboardSnapshotSha256"
+        } or binding["schema"] != "atlas.documentation-task-binding.v1":
+            raise ValueError("taskScope taskBinding is invalid")
+        def scope_digest(value: Any, label: str) -> str:
+            value = text(value, label)
+            if len(value) != 71 or not value.startswith("sha256:") or any(c not in "0123456789abcdef" for c in value[7:]):
+                raise ValueError(f"{label} must be sha256:<64 lowercase hex>")
+            return value
+        normalized_scope = {
+            "workspaceRevision": scope_digest(scope["workspaceRevision"], "workspaceRevision"),
+            "retrievalPolicyRevision": text(scope["retrievalPolicyRevision"], "retrievalPolicyRevision"),
+            "taskBinding": {
+                "schema": binding["schema"],
+                "logicalTaskKey": text(binding["logicalTaskKey"], "logicalTaskKey"),
+                "taskRevision": scope_digest(binding["taskRevision"], "taskRevision"),
+                "sourceRef": text(binding["sourceRef"], "sourceRef"),
+                "sourceFileSha256": scope_digest(binding["sourceFileSha256"], "sourceFileSha256"),
+                "workboardSnapshotSha256": scope_digest(binding["workboardSnapshotSha256"], "workboardSnapshotSha256"),
+            },
+        }
+        if len(normalized_scope["taskBinding"]["logicalTaskKey"]) > 512 or len(normalized_scope["taskBinding"]["sourceRef"]) > 1024:
+            raise ValueError("taskScope identity exceeds bounds")
     return {
         "schema": "atlas.dspy-repair-request.v1",
         "contextManifestChecksum": checksum,
@@ -612,6 +642,7 @@ def validate_dspy_repair_request_v1(request: Mapping[str, Any]) -> dict[str, Any
         "allowedTargetCandidateIds": allowlist(request["allowedTargetCandidateIds"], "allowedTargetCandidateIds"),
         "allowedEvidenceRefs": allowlist(request["allowedEvidenceRefs"], "allowedEvidenceRefs"),
         "authority": "PROPOSAL_ONLY",
+        **({"taskScope": normalized_scope} if normalized_scope is not None else {}),
     }
 
 
@@ -859,6 +890,7 @@ def build_program_inputs_from_request_v1(request: Mapping[str, Any]) -> dict[str
     manifest_payload = {
         "contextManifestChecksum": req["contextManifestChecksum"],
         "allowedEvidenceRefs": req["allowedEvidenceRefs"],
+        **({"taskScope": req["taskScope"]} if "taskScope" in req else {}),
     }
     constraints_payload = {
         "authority": req["authority"],
@@ -913,15 +945,9 @@ def build_gepa_repair_metric_v1(
 
 def run_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str, Any]:
     req = validate_dspy_repair_request_v1(request)
-    failure_text = req["query"]
-    context_manifest_str = json.dumps(req.get("diagnosisContext") or {})
-    constraints_str = json.dumps(
-        {
-            "allowedTargetCandidateIds": req["allowedTargetCandidateIds"],
-            "allowedEvidenceRefs": req["allowedEvidenceRefs"],
-        }
-    )
-    res = program(failure=failure_text, context_manifest=context_manifest_str, constraints=constraints_str)
+    # Use the same packing contract as offline evaluation and optimization.
+    # The diagnosis is untrusted input and must never replace manifest identity.
+    res = program(**build_program_inputs_from_request_v1(req))
 
     raw_targets = getattr(res, "target_candidates", "[]")
     raw_refs = getattr(res, "evidence_refs", "[]")
@@ -960,10 +986,20 @@ def make_repair_worker_handler_v1(program: Any) -> type:
 
         def do_GET(self) -> None:
             if self.path == "/health":
+                def installed_version(name: str) -> str | None:
+                    try:
+                        return metadata.version(name)
+                    except metadata.PackageNotFoundError:
+                        return None
+
                 self._send(200, {
                     "status": "ok",
                     "schema": "atlas.dspy-repair-worker.v1",
                     "authority": "PROPOSAL_ONLY",
+                    "packageVersions": {
+                        "dspy": installed_version("dspy"),
+                        "gepa": installed_version("gepa"),
+                    },
                 })
             else:
                 self._send(404, {"error": "NOT_FOUND"})

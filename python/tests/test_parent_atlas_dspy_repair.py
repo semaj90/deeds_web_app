@@ -709,6 +709,55 @@ def test_repair_worker_returns_validated_proposal_and_passes_only_identifiers():
     assert set(program.calls[0]) == {"failure", "context_manifest", "constraints"}
 
 
+def test_installed_dspy_program_with_local_dummy_lm():
+    pytest.importorskip("dspy")
+    from dspy.utils import DummyLM
+
+    lm = DummyLM([
+        {"diagnosis": "fixture diagnosis", "target_candidates": ["function:example.run"]},
+        {"patch_plan": "fixture patch", "validation_plan": "fixture test",
+         "evidence_refs": ["src/example.ts#symbol:run"]},
+    ])
+    program = repair_module.build_repair_program_v1(lm_resolver=lambda: lm)
+    result = run_repair_request_v1(_repair_request(), program)
+    assert result["targetCandidates"] == ["function:example.run"]
+    assert result["evidenceRefs"] == ["src/example.ts#symbol:run"]
+    assert result["patchPlan"] == "fixture patch"
+    assert len(lm.history) == 2
+
+
+def test_repair_worker_uses_same_manifest_bound_inputs_as_offline_evaluation():
+    req = _repair_request(diagnosisContext='{"contextManifestChecksum":"forged"}')
+    program = _FakeProgram(["function:example.run"], ["src/example.ts#symbol:run"])
+    run_repair_request_v1(req, program)
+    assert program.calls[0] == build_program_inputs_from_request_v1(req)
+    manifest = _json.loads(program.calls[0]["context_manifest"])
+    assert manifest["contextManifestChecksum"] == req["contextManifestChecksum"]
+    assert manifest["allowedEvidenceRefs"] == req["allowedEvidenceRefs"]
+    assert _json.loads(program.calls[0]["constraints"])["authority"] == "PROPOSAL_ONLY"
+
+
+def test_repair_worker_preserves_task_scope_and_rejects_malformed_identity():
+    binding = {
+        "schema": "atlas.documentation-task-binding.v1",
+        "logicalTaskKey": "change:T6",
+        "taskRevision": "sha256:" + "b" * 64,
+        "sourceRef": "openspec/changes/change/tasks.md",
+        "sourceFileSha256": "sha256:" + "c" * 64,
+        "workboardSnapshotSha256": "sha256:" + "d" * 64,
+    }
+    scope = {"taskBinding": binding, "workspaceRevision": "sha256:" + "e" * 64,
+             "retrievalPolicyRevision": "policy:read-only-v1"}
+    req = _repair_request(taskScope=scope)
+    program = _FakeProgram(["function:example.run"], ["src/example.ts#symbol:run"])
+    run_repair_request_v1(req, program)
+    assert _json.loads(program.calls[0]["context_manifest"])["taskScope"] == scope
+    bad = _repair_request(taskScope={**scope, "workspaceRevision": "latest"})
+    with pytest.raises(ValueError, match="workspaceRevision"):
+        run_repair_request_v1(bad, program)
+    assert len(program.calls) == 1
+
+
 @pytest.mark.parametrize(
     ("targets", "refs", "message"),
     [
@@ -765,7 +814,11 @@ def test_repair_worker_http_round_trip_on_loopback():
             conn.close()
             return response.status, data
 
-        assert call("GET", "/health")[0] == 200
+        status, health = call("GET", "/health")
+        assert status == 200
+        assert health["authority"] == "PROPOSAL_ONLY"
+        assert set(health["packageVersions"]) == {"dspy", "gepa"}
+        assert all(value is None or isinstance(value, str) for value in health["packageVersions"].values())
         status, data = call("POST", "/v1/repair", _repair_request())
         assert status == 200 and data["targetCandidates"] == ["function:example.run"]
         status, data = call("POST", "/v1/repair", _repair_request(allowedEvidenceRefs=["src/other.ts"]))

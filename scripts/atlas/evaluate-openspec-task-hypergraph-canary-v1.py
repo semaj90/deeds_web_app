@@ -35,7 +35,33 @@ def main():
     revision = "diagnostic:" + sha(bm_raw + tax_raw)
     facts = []
     excluded = []
-    for doc in bm["documents"]:
+    stdin_mode = "--query-seeds-stdin" in sys.argv[1:]
+    request = json.load(sys.stdin) if stdin_mode else None
+    if stdin_mode:
+        ids = request.get("taskIds")
+        if (not isinstance(request.get("query"), str) or not request["query"].strip()
+                or not isinstance(ids, list) or len(ids) > 100
+                or any(not isinstance(x, str) for x in ids) or len(set(ids)) != len(ids)):
+            raise ValueError("QUERY_SEEDS_INVALID")
+        current_ids = request.get("currentTaskIds")
+        if (not isinstance(current_ids, list) or len(current_ids) > 20000
+                or any(not isinstance(x, str) for x in current_ids)
+                or len(set(current_ids)) != len(current_ids) or not set(ids).issubset(current_ids)):
+            raise ValueError("QUERY_CURRENT_IDENTITIES_INVALID")
+        current_ids = set(current_ids)
+        seed_rows = [by_id[x] for x in ids if x in by_id and by_id[x]["status"] == "SOURCE_LINE_VERIFIED"]
+        concepts = {t["object"] for row in seed_rows for t in row["tuples"]}
+        # Bound the diagnostic snapshot to source-qualified neighbors of the actual query seeds.
+        neighbors = [row for row in rows if row["taskId"] in current_ids and row["taskId"] not in ids
+                     and row["status"] == "SOURCE_LINE_VERIFIED"
+                     and any(t["object"] in concepts for t in row["tuples"])]
+        documents = [{"candidateId": r["taskId"], "sourceRevision": r["sourceSha256"],
+                      "sourceRef": r["sourceRef"]} for r in
+                     (seed_rows + sorted(neighbors, key=lambda r: r["taskId"]))[:256]]
+        revision = "diagnostic:" + sha(bm_raw + tax_raw + json.dumps(documents, sort_keys=True).encode())
+    else:
+        documents = bm["documents"]
+    for doc in documents:
         row = by_id.get(doc["candidateId"])
         if not row or row["status"] != "SOURCE_LINE_VERIFIED" or row["sourceSha256"] != doc["sourceRevision"] or row["sourceRef"] != doc["sourceRef"]:
             raise ValueError("TASK_SOURCE_BINDING_MISMATCH")
@@ -55,8 +81,14 @@ def main():
                       "evidence_refs": [row["sourceRef"] + "@" + row["sourceSha256"]],
                       "participant_ids": participants, "participant_node_keys": participants,
                       "participant_roles": roles})
-    if not facts:
+    if not facts and not stdin_mode:
         raise ValueError("EMPTY_GRAPH")
+    if not facts:
+        report = {"schema": "atlas.openspec-task-hypergraph-canary.v1", "graphRevision": revision,
+                  "taxonomySha256": sha(tax_raw), "canonicalAuthority": False, "datastoreWrites": False,
+                  "results": [{"query": request["query"], "status": "NO_QUALIFIED_DIAGNOSTIC_SEEDS", "converged": False}]}
+        sys.stdout.buffer.write((json.dumps(report) + "\n").encode())
+        return
     snapshot = build_snapshot(facts, graph_revision=revision)
     incidence = build_role_incidence_csr_v1(snapshot)
     entities, fact_ids = incidence["entityOrdinals"], incidence["factOrdinals"]
@@ -67,14 +99,19 @@ def main():
     spectral = hypergraph_spectral_sparse_v1(h, [1.] * len(fact_ids), dimensions=4)
     task_nodes = {f["participant_node_keys"][0] for f in facts}
     results = []
-    for lexical, dense in zip(bm["rankings"], eg["rankings"], strict=True):
-        if lexical["query"] != dense["query"]:
-            raise ValueError("QUERY_MISMATCH")
-        ranked = [x["candidateId"] for x in lexical["hits"] + dense["hits"][:5]
-                  if "task:" + x["candidateId"] in task_nodes]
-        seeds = list(dict.fromkeys("task:" + x for x in ranked))[:5]
+    if stdin_mode:
+        queries = [(request["query"], ["task:" + x for x in ids if "task:" + x in task_nodes][:5])]
+    else:
+        queries = []
+        for lexical, dense in zip(bm["rankings"], eg["rankings"], strict=True):
+            if lexical["query"] != dense["query"]:
+                raise ValueError("QUERY_MISMATCH")
+            ranked = [x["candidateId"] for x in lexical["hits"] + dense["hits"][:5]
+                      if "task:" + x["candidateId"] in task_nodes]
+            queries.append((lexical["query"], list(dict.fromkeys("task:" + x for x in ranked))[:5]))
+    for query, seeds in queries:
         if not seeds:
-            results.append({"query": lexical["query"], "status": "NO_QUALIFIED_DIAGNOSTIC_SEEDS"})
+            results.append({"query": query, "status": "NO_QUALIFIED_DIAGNOSTIC_SEEDS", "converged": False})
             continue
         ranking = rank_snapshot_hypergraph_ppr_v1(snapshot, seed_entities=seeds,
                    fact_weights={f: 1. for f in fact_ids},
@@ -83,7 +120,7 @@ def main():
         top = sorted((n for n in task_nodes - set(seeds) if scores[n] > 0), key=lambda n: (-scores[n], n))[:5]
         witnesses, capped = bounded_observed_paths_v1(snapshot, seeds, max_hops=2, max_paths=512, max_fanout=64)
         by_target = {w["target"]: w for w in witnesses}
-        results.append({"query": lexical["query"], "seedCount": len(seeds),
+        results.append({"query": query, "seedCount": len(seeds), "seedEntities": seeds,
                         "converged": ranking["converged"], "residualL1": ranking["residualL1"],
                         "pathsCapped": capped, "expandedTop5": [
                             {"taskNode": n, "score": scores[n], "witness": by_target.get(n)} for n in top]})
@@ -99,6 +136,9 @@ def main():
               "canonicalAuthority": False, "datastoreWrites": False, "relevanceJudgments": False}
     out = folder / "hypergraph-canary-v2.json"
     data = (json.dumps(report, indent=2, allow_nan=False) + "\n").encode()
+    if stdin_mode:
+        sys.stdout.buffer.write(data)
+        return
     with out.open("xb") as f:
         f.write(data)
     print(json.dumps({"facts": len(facts), "entities": len(entities), "excluded": len(excluded),

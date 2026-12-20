@@ -24,7 +24,8 @@ import {
   type TopKContextAdmissionV1,
 } from './topk-evidence-fetch-v1.js';
 import { assertCandidateOrdinalMapIntegrityV1, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
-import { CANDIDATE_SCALAR_FEATURES, type CandidateFeatureColumnarV1 } from '../features/candidate-feature-columnar-v1.js';
+import { CANDIDATE_SCALAR_FEATURES, materializeCandidateFeatureColumnar, type CandidateFeatureColumnarV1 } from '../features/candidate-feature-columnar-v1.js';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import type { CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { TILE_CHANNEL_CANONICAL_INDEX } from './atlas-feature-matrix-4x6-v1.js';
 import {
@@ -37,6 +38,10 @@ export interface SearchRuntimeTopKCallerInputV1 {
   promptBinding?: Parameters<typeof admitTopKEvidenceToContextManifestV1>[0]['promptBinding'];
   requestId: string;
   queryDigest: string;
+  /** Identity of the query vector actually used by the feature producer. */
+  queryRepresentationBinding?: {
+    representationId: string; modelRevision: string; recipeRevision: string; queryDigest: string; vectorDigest: string;
+  };
   graphRevision: string;
   taxonomyRevision: string;
   featureSchemaRevision: string;
@@ -204,6 +209,16 @@ export function executeSearchRuntimeTopKV1(
   const representationRevision = params.representationRevision;
 
   const ordinals = params.candidateOrdinals ?? params.ordinalMap.candidates.map((c) => c.candidateOrdinal);
+
+  // Rebuild the physical buffers from the admitted logical snapshot. A matching
+  // declared checksum alone cannot bind separately supplied values and masks.
+  const reboundColumnar = materializeCandidateFeatureColumnar({
+    snapshot: params.snapshot,
+    producerRevision: params.columnar.producerRevision,
+  });
+  if (canonicalSha256V1(reboundColumnar) !== canonicalSha256V1(params.columnar)) {
+    throw new Error('SEARCH_RUNTIME_TOPK_COLUMNAR_SNAPSHOT_MISMATCH');
+  }
 
   // Fail-closed binding of received recommendation evidence, before any scoring or source fetch.
   let recommendationBinding: RecommendationBindingReceiptV1 | null = null;

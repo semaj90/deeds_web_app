@@ -2,11 +2,17 @@ import { z } from 'zod';
 import {
 	buildContextManifestV2,
 	ContextManifestV2Schema,
+  ContextManifestTaskBindingV1Schema,
 	type ContextManifestV2,
 } from '../graph/context-manifest-v2.js';
 
 const sha256Prefixed = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const nonEmptyText = z.string().trim().min(1);
+const DspyTaskScopeV1Schema = z.object({
+  taskBinding: ContextManifestTaskBindingV1Schema,
+  workspaceRevision: sha256Prefixed,
+  retrievalPolicyRevision: nonEmptyText,
+}).strict();
 
 export const DspyRepairRequestV1Schema = z.object({
 	schema: z.literal('atlas.dspy-repair-request.v1'),
@@ -15,6 +21,7 @@ export const DspyRepairRequestV1Schema = z.object({
 	diagnosisContext: z.string().max(32_000).nullable(),
 	allowedTargetCandidateIds: z.array(nonEmptyText).min(1).max(512),
 	allowedEvidenceRefs: z.array(nonEmptyText).min(1).max(512),
+	taskScope: DspyTaskScopeV1Schema.optional(),
 	authority: z.literal('PROPOSAL_ONLY'),
 }).strict();
 
@@ -52,8 +59,18 @@ export function buildDspyRepairRequestV1(
 		diagnosisContext: input.diagnosisContext ?? null,
 		allowedTargetCandidateIds: manifest.v1.selectedNodeKeys,
 		allowedEvidenceRefs: manifest.v1.evidenceRefs,
+		...(manifest.identityInput.taskBinding && manifest.identityInput.workspaceRevision ? {
+			taskScope: {
+				taskBinding: manifest.identityInput.taskBinding,
+				workspaceRevision: manifest.identityInput.workspaceRevision,
+				retrievalPolicyRevision: manifest.identityInput.retrievalPolicyRevision,
+			},
+		} : {}),
 		authority: 'PROPOSAL_ONLY',
 	});
+	if (Boolean(manifest.identityInput.taskBinding) !== Boolean(manifest.identityInput.workspaceRevision)) {
+		throw new Error('DSPY_TASK_SCOPE_INCOMPLETE');
+	}
 	if (new Set(request.allowedTargetCandidateIds).size !== request.allowedTargetCandidateIds.length) {
 		throw new Error('CONTEXT_MANIFEST_TARGET_ALLOWLIST_INVALID');
 	}

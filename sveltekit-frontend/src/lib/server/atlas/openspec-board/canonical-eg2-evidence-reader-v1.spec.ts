@@ -102,6 +102,12 @@ function makeFixture() {
 }
 
 describe('readCanonicalEg2EvidenceV1', () => {
+	it('rejects source spans that differ from the inference receipt', async () => {
+		const { chunks, dbRow } = makeFixture();
+		await expect(readCanonicalEg2EvidenceV1({ query: async () => ({ rows: [dbRow] }) } as never,
+			[{ ...chunks[0]!, sourceSpan: { unit: 'bytes', start: 1, end: 5 } }]))
+			.rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+	});
 	it('qualifies PG18 canonical FP32 vectors against the immutable inference receipt', async () => {
 		const { chunks, dbRow } = makeFixture();
 		const pool = { query: async () => ({ rows: [dbRow] }) } as never;

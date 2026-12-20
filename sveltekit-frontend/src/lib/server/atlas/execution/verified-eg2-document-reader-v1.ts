@@ -1,0 +1,100 @@
+import { createHash } from 'node:crypto';
+import type pg from 'pg';
+import { readRetrievedChunkLineageV1 } from '../identity/retrieved-chunk-lineage-reader-v1.js';
+import { readCanonicalEg2EvidenceV1 } from '../openspec-board/canonical-eg2-evidence-reader-v1.js';
+import { resolveExactChunkByteSpanV1 } from '../openspec-board/exact-chunk-source-byte-span-v1.mjs';
+import type { ProvenChunkReadbackV1 } from '../openspec-board/task-to-ace-vertical-slice-v1.js';
+import { createLiveSourceFetchPortV1 } from './live-source-fetch-port-v1.js';
+import type { createVerifiedEg2ContextServiceV1 } from './verified-eg2-context-ports-v1.js';
+
+type Reader = Parameters<typeof createVerifiedEg2ContextServiceV1>[0]['readDocuments'];
+type Scope = Parameters<Reader>[0]['scope'];
+type OrdinalMap = Parameters<Reader>[0]['ordinalMap'];
+
+interface CandidateRow {
+  repo_id: string;
+  chunk_row_id: string;
+  canonical_chunk_id: string;
+  packet_key: string;
+  source_ref: string;
+  source_revision: string;
+  workspace_revision: string;
+  representation_revision: string | null;
+  content_hash: string;
+  line_start: number | null;
+  line_end: number | null;
+  content: string | null;
+}
+
+/** Roots are server configuration keyed by canonical repository ID. Never accept paths from a request. */
+export function createVerifiedEg2DocumentReaderV1(options: {
+  pool: Pick<pg.Pool, 'query'>;
+  rootsByRepositoryId: ReadonlyMap<string, string>;
+  readLineage?: typeof readRetrievedChunkLineageV1;
+  readCanonical?: typeof readCanonicalEg2EvidenceV1;
+}): Reader {
+  return async ({ scope, ordinalMap }: { scope: Scope; ordinalMap: OrdinalMap }) => {
+    const candidates = ordinalMap.candidates;
+    if (!candidates.length || candidates.length > 8 || ordinalMap.workspaceRevision !== scope.workspaceRevision
+      || candidates.some(c => !c.packetKey || !scope.allowedSourceRefs.includes(c.sourceRef))
+      || new Set(candidates.map(c => c.canonicalId)).size !== candidates.length) return null;
+    const repos = scope.repositoryIds.filter(id => options.rootsByRepositoryId.has(id));
+    if (!repos.length) return null;
+    // Resolve physical rows by the complete candidate identity. Do not pick the newest
+    // matching row: duplicates are ambiguous and must be refused.
+    const { rows } = await options.pool.query<CandidateRow>(`
+      SELECT b.repo_id, c.id::text AS chunk_row_id, l.canonical_chunk_id,
+             l.packet_key, l.source_ref, l.source_revision, b.workspace_revision,
+             c.representation_revision, c.content_hash, c.line_start, c.line_end, c.content
+      FROM public.atlas_packet_chunk_lineage l
+      JOIN public.codebase_chunk_index c ON c.id = l.chunk_row_id
+        AND c.chunk_id = l.canonical_chunk_id AND c.source_ref = l.source_ref
+        AND c.source_revision = l.source_revision
+      JOIN public.atlas_workspace_source_bindings b ON b.canonical_source_ref = l.source_ref
+        AND b.source_revision = l.source_revision AND b.workspace_revision = c.workspace_revision
+      WHERE b.repo_id = ANY($1::text[]) AND b.workspace_revision = $2
+        AND l.source_ref = ANY($3::text[]) AND l.canonical_chunk_id::text = ANY($4::text[])
+        AND l.revision_status = 'PROVEN'
+      LIMIT 65
+    `, [repos, scope.workspaceRevision, candidates.map(c => c.sourceRef), candidates.map(c => c.canonicalId)]);
+    if (rows.length !== candidates.length) return null;
+    const selected: CandidateRow[] = [];
+    for (const c of candidates) {
+      const matches = rows.filter(r => r.canonical_chunk_id === c.canonicalId && r.packet_key === c.packetKey
+        && r.source_ref === c.sourceRef && r.source_revision === c.sourceRevision
+        && r.workspace_revision === scope.workspaceRevision);
+      if (matches.length !== 1 || !matches[0]!.representation_revision) return null;
+      selected.push(matches[0]!);
+    }
+    const chunks: ProvenChunkReadbackV1[] = [];
+    for (const row of selected) {
+      const root = options.rootsByRepositoryId.get(row.repo_id);
+      if (!root) return null;
+      const lineage = await (options.readLineage ?? readRetrievedChunkLineageV1)([{
+        chunkRowId: row.chunk_row_id, sourceRef: row.source_ref, sourceRevision: row.source_revision,
+        workspaceRevision: row.workspace_revision,
+      }], row.repo_id);
+      const proof = lineage[0];
+      if (lineage.length !== 1 || proof?.status !== 'CHUNK_REVISION_QUALIFIED'
+        || proof.packetKey !== row.packet_key || proof.canonicalChunkId !== row.canonical_chunk_id) return null;
+      const bytes = createLiveSourceFetchPortV1({ baseDirectories: [root] }).readBytes(row.source_ref);
+      if (!bytes || `sha256:${createHash('sha256').update(bytes).digest('hex')}` !== row.source_revision) return null;
+      const sourceSpan = resolveExactChunkByteSpanV1({
+        sourceBytes: bytes, lineStart: row.line_start, lineEnd: row.line_end, chunkContent: row.content,
+      });
+      if (!sourceSpan) return null;
+      chunks.push({ chunkRowId: row.chunk_row_id, canonicalChunkId: row.canonical_chunk_id,
+        packetKey: row.packet_key, sourceRef: row.source_ref, sourceRevision: row.source_revision,
+        workspaceRevision: row.workspace_revision, representationRevision: row.representation_revision,
+        contentHash: row.content_hash, diskSha256Matched: true, sourceSpan });
+    }
+    const revision = chunks[0]!.representationRevision;
+    if (!revision || chunks.some(c => c.representationRevision !== revision)) return null;
+    const proofs = await (options.readCanonical ?? readCanonicalEg2EvidenceV1)(options.pool, chunks);
+    const first = proofs[0];
+    if (!first || proofs.length !== chunks.length || proofs.some(p => p.modelArtifactSha256 !== first.modelArtifactSha256
+      || p.tokenizerSha256 !== first.tokenizerSha256 || p.inputRecipeSha256 !== first.inputRecipeSha256)) return null;
+    return { chunks, proofs: new Map(proofs.map(p => [p.chunkRowId, p])), representationRevision: revision,
+      modelArtifactSha256: first.modelArtifactSha256, tokenizerSha256: first.tokenizerSha256 };
+  };
+}

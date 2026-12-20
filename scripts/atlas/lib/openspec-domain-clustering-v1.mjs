@@ -12,6 +12,24 @@ export function argmaxFiniteV1(scores, expectedWidth) {
 const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
 const normalize = a => { const norm = Math.sqrt(dot(a, a)); return norm ? a.map(x => x / norm) : [...a]; };
 
+// Recompute from the final centers. Iteration scores may precede the last update.
+export function domainAssignmentScoresV1(signatures, labels, centers, repulsion = 0) {
+  if (labels.length !== signatures.length || centers.length !== 9 || !Number.isFinite(repulsion) || repulsion < 0
+      || centers.some(c => !Array.isArray(c) || c.length !== 9 || c.some(x => !Number.isFinite(x))
+        || Math.abs(Math.sqrt(dot(c, c)) - 1) > 1e-9)) throw new Error('DOMAIN_SCORE_CONTRACT_INVALID');
+  const penalties = centers.map((c, j) => centers.reduce((s, d, k) => s + (j === k ? 0 : dot(c, d)), 0) / 8);
+  return signatures.map((row, i) => {
+    const label = labels[i];
+    if (!Array.isArray(row) || row.length !== 9 || Array.from(row).some(x => x !== 0 && x !== 1)
+        || !Number.isInteger(label) || label < 0 || label > 9 || (label === 0) !== !row.some(Boolean))
+      throw new Error(`DOMAIN_SCORE_IDENTITY_INVALID:${i}`);
+    if (!label) return { rawCosine: null, adjustedScore: null, repulsionPenalty: null };
+    const rawCosine = dot(normalize(row), centers[label - 1]);
+    const repulsionPenalty = repulsion * penalties[label - 1];
+    return { rawCosine, adjustedScore: rawCosine - repulsionPenalty, repulsionPenalty };
+  });
+}
+
 // Domain IDs 1..9 start at the fixed vocabulary basis. Fitted centers may move.
 export function clusterDomainSignaturesV1(signatures, { maxIter = 25, repulsion = 0.05 } = {}) {
   const dim = 9;
@@ -58,8 +76,9 @@ export function clusterDomainSignaturesV1(signatures, { maxIter = 25, repulsion 
     }
     const publicLabels = Array(signatures.length).fill(0);
     activeOrdinals.forEach((ordinal, i) => { publicLabels[ordinal] = labels[i] + 1; });
-    const cosines = signatures.map((row, i) => publicLabels[i] ? dot(normalize(row), centers[publicLabels[i] - 1]) : 0);
-    return { labels: publicLabels, centers, cosines, iterations, converged, history,
+    const assignmentScores = domainAssignmentScoresV1(signatures, publicLabels, centers, weighted ? repulsion : 0);
+    const cosines = assignmentScores.map(s => s.rawCosine ?? 0);
+    return { labels: publicLabels, centers, cosines, assignmentScores, iterations, converged, history,
       centroidNorms: centers.map(c => Math.sqrt(dot(c, c))),
       scoreShape: [unit.length, dim], membershipCounts: centers.map((_, j) => labels.filter(x => x === j).length) };
   }

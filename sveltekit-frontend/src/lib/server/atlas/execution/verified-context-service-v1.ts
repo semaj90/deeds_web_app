@@ -120,7 +120,7 @@ export interface VerifiedContextServicePortsV1 {
   resolveWorkspaceAuthority?: () => Promise<TrustedWorkspaceAuthorityV1>;
   authorizeWorkspaceScope: (input: { actorId: string; request: VerifiedContextRequestV1; authority: Extract<TrustedWorkspaceAuthorityV1, { status: 'TRUSTED' }> }) => Promise<VerifiedContextWorkspaceScopeV1 | { status: 'BLOCKED'; reason: string }>;
   resolveQueryRepresentation: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1 }) => Promise<VerifiedQueryRepresentationV1 | null>;
-  retrieveTopKInput: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1 }) => Promise<SearchRuntimeTopKCallerInputV1 | null>;
+  retrieveTopKInput: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; queryRepresentation: VerifiedQueryRepresentationV1 }) => Promise<SearchRuntimeTopKCallerInputV1 | null>;
   resolveFeatureSnapshot: (input: { request: VerifiedContextRequestV1; scope: VerifiedContextWorkspaceScopeV1; ordinalMapChecksum: string }) => Promise<VerifiedContextFeatureSnapshotResultV1>;
   executeTopK?: (input: SearchRuntimeTopKCallerInputV1) => SearchRuntimeTopKExecutionResultV1;
   tokenizer: { revision: string; countTokens: (text: string) => number };
@@ -181,8 +181,17 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         } catch { return blocked(request.requestId, 'TASK_BINDING_UNAVAILABLE', 'OPENSPEC_TASK'); }
       }
 
+      let queryRepresentation: VerifiedQueryRepresentationV1 | null;
+      try { queryRepresentation = await ports.resolveQueryRepresentation({ request, scope }); }
+      catch { return blocked(request.requestId, 'QUERY_REPRESENTATION_UNAVAILABLE', 'QUERY_REPRESENTATION'); }
+      if (!queryRepresentation || queryRepresentation.representationId !== 'semantic_768_eg2_trt_rtx_v1' || queryRepresentation.dimensions !== 768
+        || !queryRepresentation.modelRevision.trim() || !queryRepresentation.recipeRevision.trim()
+        || !/^[a-f0-9]{64}$/.test(queryRepresentation.queryDigest) || !/^[a-f0-9]{64}$/.test(queryRepresentation.vectorDigest)
+        || queryRepresentation.queryDigest !== createHash('sha256').update(request.query, 'utf8').digest('hex')) {
+        return blocked(request.requestId, 'QUERY_REPRESENTATION_INVALID', 'QUERY_REPRESENTATION');
+      }
       let input: SearchRuntimeTopKCallerInputV1 | null;
-      try { input = await ports.retrieveTopKInput({ request, scope }); }
+      try { input = await ports.retrieveTopKInput({ request, scope, queryRepresentation }); }
       catch { return blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME'); }
       if (!input) return blocked(request.requestId, 'SEARCH_RUNTIME_TOPK_UNAVAILABLE', 'SEARCH_RUNTIME');
       if (input.requestId !== request.requestId) return blocked(request.requestId, 'REQUEST_ID_MISMATCH', 'SEARCH_RUNTIME');
@@ -193,14 +202,13 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
       if (input.queryDigest !== createHash('sha256').update(request.query, 'utf8').digest('hex')) {
         return blocked(request.requestId, 'QUERY_DIGEST_MISMATCH', 'QUERY_REPRESENTATION');
       }
-      let queryRepresentation: VerifiedQueryRepresentationV1 | null;
-      try { queryRepresentation = await ports.resolveQueryRepresentation({ request, scope }); }
-      catch { return blocked(request.requestId, 'QUERY_REPRESENTATION_UNAVAILABLE', 'QUERY_REPRESENTATION'); }
-      if (!queryRepresentation || queryRepresentation.representationId !== 'semantic_768_eg2_trt_rtx_v1' || queryRepresentation.dimensions !== 768
-        || !queryRepresentation.modelRevision.trim() || !queryRepresentation.recipeRevision.trim()
-        || !/^[a-f0-9]{64}$/.test(queryRepresentation.queryDigest) || !/^[a-f0-9]{64}$/.test(queryRepresentation.vectorDigest)
-        || queryRepresentation.queryDigest !== input.queryDigest) {
-        return blocked(request.requestId, 'QUERY_REPRESENTATION_INVALID', 'QUERY_REPRESENTATION');
+      const binding = input.queryRepresentationBinding;
+      if (!binding || binding.representationId !== queryRepresentation.representationId
+        || binding.modelRevision !== queryRepresentation.modelRevision
+        || binding.recipeRevision !== queryRepresentation.recipeRevision
+        || binding.queryDigest !== queryRepresentation.queryDigest
+        || binding.vectorDigest !== queryRepresentation.vectorDigest) {
+        return blocked(request.requestId, 'QUERY_FEATURE_BINDING_MISMATCH', 'QUERY_REPRESENTATION');
       }
       let ordinalMap;
       try {
@@ -271,6 +279,7 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         || identity.evidenceRevisions.promptTemplateRevision !== prompt.templateRevision
         || identity.evidenceRevisions.modelRevision !== ports.synthesisModelRevision
         || identity.ordinalMapChecksum !== ordinalMap.ordinalMapChecksum
+        || (taskBinding && identity.workspaceRevision !== authority.workspaceRevision)
         || sha(identity.taskBinding ?? null) !== sha(taskBinding ?? null)) {
         return blocked(request.requestId, 'PROMPT_CONTEXT_BINDING_MISMATCH', 'CONTEXT_MANIFEST');
       }

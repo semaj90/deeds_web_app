@@ -1,7 +1,18 @@
 import pytest
 from atlas_compute.qualified_rank_feature_projection_v1 import (
-    project_qualified_lexical_rows_v1, observe_readonly_rank_routing_v1,
+    project_qualified_lexical_rows_v1, observe_readonly_rank_routing_v1, observe_readonly_graph_routing_v1,
 )
+
+
+def test_graph_routing_is_advisory_and_never_authorizes():
+    observation = dict(status='ADVISORY_ONLY', canonicalAuthority=False, executionAuthorized=False, candidateCount=5)
+    belief = observe_readonly_graph_routing_v1(observation)
+    assert belief['fsmAuthorityPreserved'] is True
+    assert belief['authorizationDecision'] == 'DELEGATED_TO_FSM'
+    assert belief['canonicalAuthority'] is False
+    for patch in ({'executionAuthorized': True}, {'canonicalAuthority': True}, {'candidateCount': -1}):
+        with pytest.raises(ValueError, match='GRAPH_ROUTING_'):
+            observe_readonly_graph_routing_v1({**observation, **patch})
 
 
 def row(key, score, text):
@@ -112,3 +123,33 @@ def test_routing_rejects_wrong_abi_and_nonfinite_values():
     projection['values'][0][0] = float('nan')
     with pytest.raises(ValueError, match='VALUE_INVALID'):
         observe_readonly_rank_routing_v1(projection)
+def test_frozen_line_depth_proxy_requires_explicit_recipe():
+    candidate = row('depth', 1, 'postgres')
+    candidate['frozenLineDepthObservation'] = {'recipe': 'frozen-eg2-contextual-ranker-line-start-over-400-v1',
+                                             'lineStart': 80, 'qualification': 'DIAGNOSTIC_PROXY'}
+    result = project_qualified_lexical_rows_v1([candidate], 'postgres')
+    index = result['featureNames'].index('ast_depth_norm')
+    assert result['availability'][0][index] is True
+    assert abs(result['values'][0][index] - 0.2) < 1e-6
+    candidate['frozenLineDepthObservation']['recipe'] = 'unknown'
+    with pytest.raises(ValueError, match='DEPTH_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'postgres')
+def test_eg2_diagnostic_is_bound_to_query_and_source_text():
+    import hashlib
+    import pytest
+    digest = lambda s: hashlib.sha256(s.encode('utf-8')).hexdigest()
+    candidate = row('a', 1, 'postgres café')
+    candidate['eg2Diagnostic'] = {
+        'querySha256': digest('postgres'), 'contentSha256': digest(candidate['text']),
+        'qualification': 'DIAGNOSTIC_ONLY',
+        'cosines': {f'eg2_{dim}_cos': 0.5 for dim in (768, 512, 256, 128)},
+    }
+    result = project_qualified_lexical_rows_v1([candidate], 'postgres')
+    for dim in (768, 512, 256, 128):
+        index = result['featureNames'].index(f'eg2_{dim}_cos')
+        assert result['availability'][0][index] and result['values'][0][index] == 0.5
+    with pytest.raises(ValueError, match='EG2_BINDING_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'different')
+    candidate['eg2Diagnostic']['cosines']['eg2_512_cos'] = float('nan')
+    with pytest.raises(ValueError, match='EG2_SCORE_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'postgres')

@@ -34,6 +34,13 @@ import type { PageData } from './$types.js';
 			workspaceAuthority: { status: string; reason: string | null };
 			eg2Canary: { matchedCitations: number; unavailableCitations: number };
 			diagnosticWholePromptTokenReadback: { status: string; tokens: number | null; selected: number };
+			graphRecommendations?: { status: 'ADVISORY_ONLY'; hmmAction: string | null;
+				recommendations: Array<{ taskId: string }>; tuples: Array<{ status: 'PROPOSAL_ONLY' }>;
+				clusterRecommendations: Array<{ taskId: string; semanticObservation: { cluster: number; cosine: number } }> };
+			rankEligibility?: { featureCoverage: number; minimumCoverage: number; eligible: boolean; reason: string };
+			fallbackReceipt?: { method: string; candidateKeys: string[] };
+			dagExecution?: { ok: boolean; nodes: Array<{ nodeId: string; status: string }> };
+			diagnosticTrace?: { fusionElapsedMs: number; productionTrace: false; independentlyReviewed: false };
 			ablations: Array<{ name: string; candidateCount: number; sharedWithAll: number }>;
 		} } | null;
 	};
@@ -356,6 +363,26 @@ import type { PageData } from './$types.js';
 							<p>Workspace {diagnostics.mixed.report.code.workspaceCurrentness} · authority {diagnostics.mixed.report.workspaceAuthority.reason ?? diagnostics.mixed.report.workspaceAuthority.status}</p>
 							<p>EG2 citation matches {diagnostics.mixed.report.eg2Canary.matchedCitations} · unavailable {diagnostics.mixed.report.eg2Canary.unavailableCitations}</p>
 							<p>Whole prompt {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.tokens ?? 'unavailable'} tokens · {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.status} · {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.selected} selected</p>
+							{#if diagnostics.mixed.report.graphRecommendations}
+								{@const graph = diagnostics.mixed.report.graphRecommendations}
+								<p>Graph witnesses {graph.recommendations.length} · cluster nominations {graph.clusterRecommendations.length} · OBO proposals {graph.tuples.length}</p>
+								<p>HMM action {graph.hmmAction ?? 'unavailable'} · advisory only</p>
+								{#each graph.clusterRecommendations.slice(0, 5) as item (item.taskId)}
+									<p class="text-sm">{item.taskId} · cluster {item.semanticObservation.cluster} · cosine {item.semanticObservation.cosine.toFixed(3)}</p>
+								{/each}
+							{/if}
+						{#if diagnostics.mixed.report.rankEligibility}
+							{@const rank = diagnostics.mixed.report.rankEligibility}
+							<p>Rank coverage {(rank.featureCoverage * 100).toFixed(1)}% / {(rank.minimumCoverage * 100).toFixed(1)}% required · {rank.reason}</p>
+						{/if}
+						{#if diagnostics.mixed.report.fallbackReceipt}
+							<p>{diagnostics.mixed.report.fallbackReceipt.method} · {diagnostics.mixed.report.fallbackReceipt.candidateKeys.length} candidates</p>
+						{/if}
+						{#if diagnostics.mixed.report.dagExecution}
+							{#each diagnostics.mixed.report.dagExecution.nodes as node (node.nodeId)}
+								<p class="text-sm">{node.nodeId} · {node.status}</p>
+							{/each}
+						{/if}
 							{#each diagnostics.mixed.report.ablations as lane}
 								<p class="text-sm">{lane.name} · {lane.candidateCount} candidates · {lane.sharedWithAll} shared with all</p>
 							{/each}
@@ -637,6 +664,9 @@ import type { PageData } from './$types.js';
 										<span class="val text-secondary">{wikiResult.logEntry}</span>
 									</div>
 								</div>
+							{/if}
+							{#if diagnostics.mixed.report.diagnosticTrace}
+								<p>Diagnostic fusion {diagnostics.mixed.report.diagnosticTrace.fusionElapsedMs.toFixed(2)} ms · production trace unverified</p>
 							{/if}
 						</div>
 					</div>

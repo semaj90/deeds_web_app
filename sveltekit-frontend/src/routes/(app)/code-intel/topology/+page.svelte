@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import WebGPUTopologyRenderer from '$lib/components/webgpu/WebGPUTopologyRenderer.svelte';
+	import type { PageData } from './$types';
+	let { data }: { data: PageData } = $props();
 
 	// Topo class IDs match topology-byte-mapper.ts TOPO_CLASS enum (bits 0-3 of topo_byte)
 	const TOPO_LABELS: Record<number, string> = {
@@ -306,6 +308,65 @@
 		<h1>4D Codebase Topology</h1>
 		<p class="subtitle">Neural Map: X/Y (Graph) | Z (Abstraction) | T (Time)</p>
 	</header>
+	<section class="card" aria-label="Frozen retrieval diagnostics">
+		<h2>Frozen retrieval diagnostics</h2>
+		{#if data.frozenDiagnostic.status === 'FROZEN_DIAGNOSTIC'}
+			<p>Graph eigenvalues</p>
+			<svg viewBox="0 0 320 110" role="img" aria-label="Graph eigenvalue scree plot">
+				{#each data.frozenDiagnostic.eigenvalues as value, i}
+					<rect x={12 + i * 76} y={90 - Math.max(0, value) * 140} width="48" height={Math.max(0, value) * 140} fill="#6478bd" />
+					<text x={12 + i * 76} y="106" font-size="11" fill="currentColor">{value.toFixed(3)}</text>
+				{/each}
+			</svg>
+			<p>Boundary gap {data.frozenDiagnostic.boundaryGap.toFixed(4)} · residual {data.frozenDiagnostic.residual.toExponential(2)}</p>
+			<p>Structural − BM25 nDCG@10: {data.frozenDiagnostic.ndcg.delta.toFixed(3)}
+				(95% paired interval {data.frozenDiagnostic.ndcg.lower.toFixed(3)} to {data.frozenDiagnostic.ndcg.upper.toFixed(3)},
+				{data.frozenDiagnostic.ndcg.queryCount} fixture queries)</p>
+			<p>SOM 20 × 20 · {data.frozenDiagnostic.som.count} frozen candidates</p>
+			<div class="som-grid" aria-label="SOM occupancy grid">
+				{#each data.frozenDiagnostic.som.cells as count, i}
+					<span data-som-cell title={`Row ${Math.floor(i / 20)}, column ${i % 20}: ${count}`}
+						style={`background: ${count ? '#6478bd' : '#cbd5e1'}; opacity: ${count ? Math.min(1, 0.5 + count / 10) : 0.35}`}></span>
+				{/each}
+			</div>
+			<p>Frozen topology · X/Y projection, Z shown by color when available</p>
+			<svg viewBox="0 0 240 130" role="img" aria-label="Frozen topology projection">
+				{#each data.frozenDiagnostic.som.points as point}
+					<circle cx={12 + point.x * 216} cy={118 - point.y * 106} r="3"
+						fill={point.z === null ? '#94a3b8' : `hsl(${220 - point.z * 180} 65% 45%)`}>
+						<title>Ordinal {point.ordinal} · Z {point.z ?? 'unavailable'} · W {point.w ?? 'unavailable'}</title>
+					</circle>
+				{/each}
+			</svg>
+			<h3>Graph recommendation witnesses</h3>
+			<p>HMM observation {data.frozenDiagnostic.hmm.topState} · execution remains subject to the FSM.</p>
+			{#each data.frozenDiagnostic.paths as path}
+				<details>
+					<summary>{path.taskId} · PageRank {path.pagerank.toFixed(4)}</summary>
+					<ul>
+						{#each path.steps as step}
+							<li>{step.fromRole}: {step.from} → {step.toRole}: {step.to} <small>({step.fact})</small></li>
+						{/each}
+					</ul>
+				</details>
+			{/each}
+			<h3>Frozen lane ablations</h3>
+			<ul>
+				{#each data.frozenDiagnostic.ablations as lane}
+					<li>{lane.name} · {lane.candidateCount} candidates · {lane.sharedWithAll} shared · {lane.elapsedMs === null ? 'timing unavailable' : `${lane.elapsedMs.toFixed(2)} ms`}</li>
+				{/each}
+			</ul>
+			<p>Memory usage was not measured in this report.</p>
+			<h3>Tournament evidence</h3>
+			<p>{data.frozenDiagnostic.census.distinctHashes} distinct logged query hashes across {data.frozenDiagnostic.census.logRows} rows;
+				{data.frozenDiagnostic.census.boundRows} representation-bound rows. Target {data.frozenDiagnostic.census.requiredTraces} real traces.</p>
+			<p>{data.frozenDiagnostic.census.declaredReviews} declared review pairs; target {data.frozenDiagnostic.census.requiredLabels} verified labels.
+				Reviewer authentication remains unproven.</p>
+			<p>Frozen diagnostics only. Live tournament evidence remains unverified.</p>
+		{:else}
+			<p>Frozen diagnostic artifacts are unavailable or failed verification.</p>
+		{/if}
+	</section>
 
 	{#if loading}
 		<div class="loading">Loading neural atlas...</div>
@@ -570,6 +631,8 @@
 </div>
 
 <style>
+	.som-grid { display: grid; grid-template-columns: repeat(20, minmax(0, 12px)); gap: 2px; }
+	.som-grid span { aspect-ratio: 1; border-radius: 2px; }
 	.topology-explorer {
 		padding: 2rem;
 		height: 100vh;

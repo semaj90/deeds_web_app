@@ -169,6 +169,9 @@ export function buildAceContextManifestAdmissionV1(
   input: AceContextManifestAdmissionInputV1,
 ): AceContextManifestAdmissionV1 {
   const snapshot = candidateFeatureSnapshotV1Schema.parse(input.snapshot);
+  if (input.promptBinding?.taskBinding && !/^sha256:[a-f0-9]{64}$/.test(snapshot.workspaceRevision)) {
+    throw new Error('ACE_MANIFEST_TASK_WORKSPACE_REVISION_UNQUALIFIED');
+  }
   const selectedOrdinals = [...new Set(input.selectedOrdinals ?? snapshot.rows.map((row) => row.candidateOrdinal))]
     .sort((a, b) => a - b);
   const rows = selectedOrdinals.map((ordinal) => {
@@ -231,6 +234,7 @@ export function buildAceContextManifestAdmissionV1(
   const manifest = buildContextManifestV2(v1, {
     selectedOrdinalSetChecksum,
     ...(input.promptBinding?.taskBinding ? { taskBinding: input.promptBinding.taskBinding } : {}),
+    ...(input.promptBinding?.taskBinding ? { workspaceRevision: snapshot.workspaceRevision } : {}),
     evidenceRevisions: {
       sourceRevision: sourceRevisionSetChecksum,
       representationRevision: input.representationRevision,

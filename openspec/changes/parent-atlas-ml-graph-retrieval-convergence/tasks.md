@@ -2796,3 +2796,157 @@ P11 paired bootstrap now excludes independently labeled no-answer queries from n
 - Frozen export: 14,482 unique tasks, 7,959 unclassified, 6,523 active, nine reachable clusters. E-means converged in 18 iterations. Node 3/3 and NumPy basis parity 1/1 passed. OKF concept schema 9/9 passed. NDJSON repeat SHA-256 152bc49012918577eff3120c58af1b1e1a662ea2e035228e4296ba24eeadf8a6.
 - Review outputs live in .tmp/review/openspec-taxonomy-v2/. The 128-task sidecar input is staged 64/32/32 without invoking :8095. Semantic and structural lanes remain unavailable per task.
 - Read-only mixed replay .tmp/review/goal-mixed-taxonomy-20261220-v2.json bound 87 current cards to proposed taxonomy; one nominated task joined em:06. No taxonomy vote or promotion was added. Rank coverage remains 4/13, ineligible. Tokenizer measured 3,878 tokens on this run. Production admission remains false.
+
+P6 follow-up. Existing TF-IDF/SVD64 task clustering is now independently checksum-bound to the same 14,482 task identities in the read-only mixed replay. The nominated S512-11 card joins domain em:06 and text cluster 19 (cosine 0.5509). These are advisory representations, with no extra fusion vote. Receipt .tmp/review/goal-mixed-taxonomy-20261220-v3.json SHA-256 9c6a0f2c540c8e8940572406efc4e2d8c4d7a3bf1be298ab58646c16a005f0d8. Node regression 4/4 passed. This run's tokenizer was unavailable, so its prompt budget remains unproven. The prior v2 run measured 3,878 tokens.
+
+P6 structural follow-up. The existing bounded AST canary is checksum and source-revision bound alongside domain and text clustering. Unobserved tasks retain null structural evidence; recovered syntax and Markdown sections do not establish symbols. Replay v4 .tmp/review/goal-mixed-taxonomy-20261220-v4.json SHA-256 78c512f7b30e66c2b27a687a26256306784c814560fb028f178036436a68b610. Five Node tests passed. The nominated S512-11 has no structural canary binding. No production promotion.
+
+### P3/P6 bounded query graph replay — 2026-12-20
+
+- Existing role-incidence/PPR evaluator now accepts bounded query-specific task seeds from the read-only mixed replay. Frozen source-qualified neighbors remain proposal-only. No graph vote or canonical mutation was added.
+- Replay `.tmp/review/goal-mixed-query-graph-20261220-v3.json` SHA-256 `861cdd6f26eb73368a7d527e42a762c97914af312cd1ce3f42265feab37bcc90` used 4 verified docs, 1 task, and 5 role-preserving two-hop expansions. The selected prompt measured 3,337 tokens. Expansion is diagnostic and has not been admitted to production ranking.
+- Scoped tests passed 4/4 Node and 7/7 Python. The first Python invocation lacked `PYTHONPATH`; the corrected invocation passed. Rank coverage remains 4/13, below the 0.8 gate. Workspace authority and semantic serving admission remain unproven.
+
+P3/P6 source-current graph follow-up. Restrict query graph expansion to currently verified task cards before building the diagnostic incidence snapshot. Replay `.tmp/review/goal-mixed-query-graph-20261220-v5.json` SHA-256 `daf6c56996f7e3ebd6792bfb85ef18e4c1e0509a84e8728ebcdfd0641f5d6e27` reports 5 current two-hop witnesses, 0 historical-only, converged PPR, 3,337 selected-prompt tokens. Earlier v4 had 0 current and 5 historical-only, so those results were excluded. Graph evidence remains proposal-only; learned ranking and production admission remain blocked.
+
+### 2026-12-20 — corrected task taxonomy export
+
+- Published the three proposal exports after two byte-identical runs. NDJSON SHA-256 `87f4b08eef57634386b89e6c584c1d441c01b7eb29195c9db836f4295741b21a`; manifest `9386a3d029e2c2d2a06bb06b35e67e78ee63c207363ab5038830436ed709bd10`; report `de5a77b86baa52353864c9b8caa961ccca2d3fd713ceae89c399b44e5ed49850`. Previous files archived in `.tmp/review/openspec-taxonomy-before-v5/`.
+- NumPy independently recomputed final-center cosine, penalty and adjusted score; Arrow parity passed for 14,482 rows, 7,959 unclassified and 6,523 active. Node regression tests passed 8/8. Graph-only fixed basis is em:07 at 1.0; learned centers may move.
+- Exact source bytes verified for 14,130 blocks; 352 stale rows remain blocked. The 128-task canary is staged 64/32/32 with 5 blocked source entries. No sidecar request, training, canonical write or production promotion occurred. Existing historical semantic/structural receipts require rebinding to the new export revision before reuse.
+
+### 2026-12-20 — final-centroid score and task-block export correction
+
+- Published corrected proposal exports. NDJSON SHA-256 `87f4b08eef57634386b89e6c584c1d441c01b7eb29195c9db836f4295741b21a` (v7 staged output), YAML `49886806d4c3869d6b76454497450ddefbfae09d18505e87e7cb5d38ac8432b2`, report `095936b3c7e5c61e1a2eabb592881d5838628db768e03164dfe569b48642e670`. Earlier versions archived in `.tmp/review/openspec-taxonomy-before-v7/`.
+- NumPy independently checked every active final centroid cosine, penalty and adjusted score; Arrow round-trip passed. 14,482 unique tasks, 7,959 unclassified, 6,523 active; 14,130 source blocks verified, 352 stale. Fixed basis and learned scores are separate. Eight Node tests passed, 9 concept schemas validated, two full runs byte-identical.
+- Published-revision read-only mixed replay `.tmp/review/goal-mixed-taxonomy-published-20261220.json` bound 87 cards and 5 current graph witnesses. Rank coverage 4/13 remains below gate. Whole-prompt tokenizer unavailable on this run; serialized manifest alone measured 3,065 tokens. No production admission or sidecar invocation.
+
+- Follow-up published v8 NDJSON `87e9def2cfe9930ee29b32fae2c1783fa37462e7bece7a7c83dc72baed57b33c`, report `efd526710a9d40538a20e0a45856777d14da0d4b26cb87d9dd507cdc7016ec44`. Source-bound lexical mentions are proposals. Read-only replay `.tmp/review/goal-mixed-taxonomy-v8-20261220.json` SHA-256 `0d0db3ef5b2b39cf834babef7cf294df863bfd9b5debb5ca59f13880d2d4c0a` bound centroid summaries, lexical mentions and five current graph witnesses. Selected prompt passed tokenizer budget; learned ranking remains ineligible at 4/13 coverage. Domain array receipt in `.tmp/review/openspec-taxonomy-v8/domain-array-receipt-v1.json` binds Arrow checksums and ordinal map. No sidecar invocation or production admission.
+
+- P11/P12 frozen ranking diagnostic `.tmp/review/goal-frozen-paired-ranking-20261220-v2.json` SHA-256 `f34a861a3c41cc5fd30a8b10ae58c440b1f5ef30dfc76e70bd9750867cf27fb2` reports seven answer queries, structural minus BM25 nDCG@5 delta −0.4724 with paired bootstrap interval [−0.8113, −0.1429]. Fixture expectations lack reviewed labels. The authenticated topology route reads checksum-pinned diagnostic artifacts for graph witnesses, lane timings, scree and 20×20 SOM. Memory and authenticated browser replay remain unproven. No task closure or promotion.
+- P11 read-only census `.tmp/review/goal-evidence-census-20261220-v2.json` SHA-256 `8f5d6cc33c1bde3abd695914ea7b27a0cd563c3c99540c6e86387f1d50c0ad45` found 11 log rows, 7 distinct hashes, 0 representation-bound rows and 0 declared review pairs. Reviewer authentication and the 500-trace/200-label targets remain unproven.
+- Explicit nDCG@10 receipt `.tmp/review/goal-frozen-paired-ranking-20261220-v3.json` SHA-256 `0d2c589e57fbe7f2fcb682ac41acedd702af62fd9836b285487b3cdef672204e` preserves the same delta and interval on this seven-candidate fixture. The topology view uses this receipt.
+- P1/P2 EG2 tokenizer receipt `.tmp/review/goal-chunk-eg2-tokens-20261220-v5.json` SHA-256 `0b5dad3615a642d4b5c9d71051823702011eb8d2b1e4451ecd114f4329473b2c` covers 15 variants. Tokenizer identity matches CPU worker health. BM25 receipt `.tmp/review/goal-eg2-window-bm25-20261220-v4.json` SHA-256 `bb6958b4fa789856c966fa32fa131b9cd93799ecd368508ee7c3df8634ae33e5` compares 13 baseline/window variants. All score 0.9885 nDCG@10 on seven fixture answer queries. No winner established.
+- PostgreSQL 18.4 read-only repeatable-read FTS/ParadeDB comparison `.tmp/review/goal-pgsearch-bm25-20261220-v1.json` SHA-256 `49c88acc75e57f200e456d5810680efd79935731d74bdc266d262d2e0195c4e4` ran eight queries. Single-trial timings and overlap are descriptive, with no relevance labels or controlled cache order.
+- Fresh mixed replay `.tmp/review/goal-mixed-current-20261220-v1.json` SHA-256 `b751a66ad5480492e00f13da63a40431f862ecf48dac4330127e5d853e650341` ran read-only from the repository root. Five local source byte matches, four documents and one task reached diagnostic context. Workspace authority returned NO_OPERATOR_PIN, rank coverage was 4/13, and whole-prompt tokenization failed. The DAG remains BLOCKED_LINEAGE. No production replay is claimed.
+
+### 2026-12-19 — versioned taxonomy reconciliation and bounded NLP canary (read-only)
+
+- Versioned candidate export `.tmp/review/openspec-taxonomy-versioned-20261219/candidate-export-v1.ndjson` (sha256 `93819d14c1eb730c39c4cc7de8dcbb01f8859dd8d1def6703891be3b7a8bd9c3`, 14,482 rows, 114 root files). Frozen export `docs/reports/openspec-all-tasks-export-v1.ndjson` (sha256 `4b05baff…72301`) left unchanged. 0 added, 0 removed IDs; 0 text or status changes. 14,130 exact source-byte verified rows; 352 stale-revision rows crosswalked: 240 BLOCK_EQUIVALENT (rebind proposal, not admitted) and 112 BLOCK_CHANGED (new sub-bullets under existing tasks). Crosswalk sha256 `36f910ee…ffc931`.
+- Historical counts: 14,499 is a 2026-12-18 workboard snapshot (`.tmp/atlas/workboard-verify-20261218T185242229Z/`) and 14,483 was not reproduced. Neither is a current corpus count; no tasks were fabricated.
+- Canary: 128 unique tasks against `:8095` (`/classify` rule path, `/analyze` structural/lexical/linguistic). 128/128 succeeded; p50 17 ms; writesPerformed false; trained challenger not requested (no domain checkpoint in `/health`). Receipt `.tmp/review/nlp-canary-20261219/canary-receipt-v1.json`, results sha256 `264c80a7…9155`, sample sha256 `a13e3fd4…4edde0`.
+- Caveats: the ml tasks file is being edited concurrently (hash `2cdd01e3…` → `99c9da52…` during this run); the artifacts above are bound to `99c9da52…`. Entity labels were not recorded by label. The rule vocabulary (`testing`, `model_runtime`, `documentation`) does not match the 9-domain OpenSpec vocabulary.
+- Not performed: P2 graph repair, P3 13D alignment, P4 numerical substrate. Next authorization required before any of these, or before admitting the 112 changed blocks.
+
+### 2026-12-19 — query-graph gate replay (CPU, read-only) — FAIL
+
+- Evaluator `scripts/atlas/evaluate-openspec-task-hypergraph-canary-v1.py --query-seeds-stdin` on the Windows `.venv` (CPU). Four queries converged, each with 5 seeds, 5 witnessed top-5 results (20/20) and paths capped at 512. Scratch receipt `C:/Users/james/AppData/Local/Temp/claude/s/926890321771/scratchpad/query-graph-replay-receipt.json`, self-checksum `d638e9ded91838348d36fc672df7c1b2df3c1097998ca6721446fd717a63b3cf`. No repo receipts written.
+- Rank coverage remains 4/13 (0.308) against the 0.8 gate. That metric comes from the mixed replay, not this evaluator. Gate FAIL; LangGraph loop not started.
+- Blockers: EG2 features need a bound canary for repo-file chunks; `obo_overlap`, `ppr_score` and `tree_graphsage_cos` need candidate-level domain or edge inputs; `explicit_symbol_hit` is null for non-symbol queries; `ast_depth_norm` is blocked by SQL/JSON source types.
+- Stdin mode builds a different snapshot from the default run, so these results are not comparable to `hypergraph-canary-v2.json` (2026-12-18).
+
+### 2026-12-19 — pinned CPU EG2 and ontology feature replay (diagnostic) — still FAIL
+
+- Query recovered: `pgvector HNSW` (the replay script default; SHA-256 matches v5 `querySha256` 81a0804f…). Pin: live CPU worker :8094 identity, artifact manifest a25ef6d6…, verified against `eg2-cpu-query-compat-receipt-v1.json`.
+- Replay: `scripts/atlas/replay-mixed-lexical-ace-readonly-v1.mts --query="pgvector HNSW" --code-eg2-pin=<scratch pin> --code-eg2-pin-sha256=<pin sha>`. Receipt `.tmp/review/goal-mixed-eg2-pinned-20261219-v1.json` SHA-256 `ae381874a3867babfbc1d3ee82c8f27b7d1b0a3f81eff64c7804677a90b23c6d`.
+- Coverage 46/65 = 0.708 (was 20/65 = 0.308). EG2 eg2_768/512/256/128 populated for 5/5; obo_overlap 5/5 (ontology term-span overlap, all 1 because the query has two terms that every candidate shares). ast_depth 1/5.
+- Still missing: tree_graphsage_cos 0/5, ppr_score 0/5, explicit_symbol_hit 0/5 (non-symbol query, null by design), ast_depth 4/5.
+- rankEligibility: eligible false, FEATURE_COVERAGE_BELOW_GATE. Gate needs 52/65 or more; `assessReadonlyRankCoverageV1` still hard-codes eligible false. writesPerformed false, productionAdmission false. Serialized manifest 3,065 tokens (within budget).
+- Not done: GraphSAGE and PPR candidate measurements, symbol query path, LangGraph wrapper.
+
+### 2026-12-19 — handoff: query-graph and 13D rank gate
+
+State: FAIL. Rank coverage 46/65 = 0.708 against the 0.8 gate (needs 52/65 or more). LangGraph wrapper not started.
+
+Measured:
+- Query `pgvector HNSW` (replay default; SHA-256 matches the v5 `querySha256`).
+- EG2 `eg2_768/512/256/128_cos` 5/5 via the pinned CPU worker on `:8094` (artifact manifest `a25ef6d6…`). Pin file in scratch only.
+- `obo_overlap` 5/5. Real term-span overlap, but every value is 1 for this two-term query, so it doesn't discriminate.
+- `bm25_csr_norm`, `byte_ngram_csr_norm`, `user_term_weight_norm`, `byte_span_log_norm` 5/5 each.
+- `ast_depth_norm` 1/5 (SQL and JSON sources are not depth-qualified).
+
+Receipt: `.tmp/review/goal-mixed-eg2-pinned-20261219-v1.json`, SHA-256 `ae381874a3867babfbc1d3ee82c8f27b7d1b0a3f81eff64c7804677a90b23c6d`. `writesPerformed` false, `productionAdmission` false.
+
+Missing:
+- `ppr_score` 0/5. The replay has no candidate-level PPR call. `code_relations_v1` is empty. `atlas_graph_edges_v2` has 34 edges touching the five candidates, but both snapshots containing them are `SUPERSEDED` (`382c8dc6-a115-40d9-a3a5-034fa44d2e71`, `58d9da79-8d77-478e-8bcc-0c3bde74ae5d`). Not qualified for ranking.
+- `tree_graphsage_cos` 0/5. Not checked: whether a GraphSAGE checkpoint and tree-node graph cover these five chunks.
+- `explicit_symbol_hit` 0/5. Null by design for a non-symbol query.
+
+Contract issue: `assessReadonlyRankCoverageV1` (`scripts/atlas/lib/qualified-rank-projection-binding-v1.mjs`) hard-codes `eligible: false` with reason `REVIEWED_CHECKPOINT_REQUIRED`. The gate cannot pass as written, even at full coverage. Changing it is a contract decision, not a code fix.
+
+Decisions needed before continuing:
+1. Whether `ppr_score` may use a superseded snapshot as diagnostic-only input, or whether a current admitted snapshot covering these files must be found first.
+2. Whether to keep `eligible: false` until a reviewed checkpoint exists, or to propose a contract change for review.
+3. Query text and graph snapshot identity must be recorded in any new receipt.
+
+Next steps, in order: find or qualify a candidate-level graph snapshot; check GraphSAGE artifact and neighborhood identity; measure PPR and GraphSAGE for the five candidates with exact identity and graph revision; then rerun the pinned replay to a new receipt name. Do not build the LangGraph wrapper until `rankEligibility` passes.
+
+Constraints: CPU only; no canonical DB writes, source_revision writes, Qdrant mutations, graph promotion, GPU changes, training, service restarts, commits, ACP/A2A dispatch or task closures.
+
+Follow-up findings (read-only, same day):
+- Atlas identity (`find_source_refs`): four of the five candidates are `IDENTITY_BOUND` to one canonical packet each, with source revisions and a null graph revision. `src/lib/server/db/migrations/005_add_legal_enums_and_indexes.sql` is `IDENTITY_CONFLICT` (`MULTIPLE_PACKET_KEYS`: a `qdrant_chunk` key with no revision and a canonical `packet:e791058733d1`). Resolve it before that file counts as a clean candidate.
+- GraphSAGE: `python/atlas_graph_runtime/gnn04_graphsage_challenger_v1.py` has no checkpoint or artifact loader. `run_gnn04_graphsage_challenger_v1` takes in-memory arrays (node features, edges, labels) and returns a ridge-regression MRR diagnostic, not per-node embeddings. The feature name `tree_graphsage_cos` (cosine from GraphSAGE embeddings) has no producer in this module. Copies exist under `.tmp/atlas/*graphsage*` and `.tmp/workspace-source-snapshots/*`; they were not compared to the repo copy.
+- Net: `tree_graphsage_cos` cannot be measured from current inputs. It depends on the same qualified-graph decision as `ppr_score`. Gate still FAIL at 46/65.
+### 2026-12-20 — workboard and external projection identity readback
+
+- Fresh scratch workboard `.tmp/review/goal-fresh-workboard-1797732978444.json` has 112 changes, 14,499 tasks and 6,239 open. Source audit `.tmp/review/goal-fresh-source-1797732978444.json` (SHA-256 `76d717c68a2a6bfaa497abe96d02efa5cce17d456f6250f9b32fd56728562375`) verified all 14,499 references across 112 files. The older tracked snapshot had 352 stale task references in one file.
+- The archived December 12 workboard has 14,318 tasks and 114 source files. Its source-file set equals the fresh board's set, with 18 changed file hashes. The fresh source audit counts only files containing task references. The task count change is not completion evidence.
+- Scratch program `.tmp/review/goal-fresh-program-1797732978444.json` (SHA-256 `7da93c6d108c410827092862d596ac9ae4af55cb998efee b88b1558c93837875`) accounts for all 6,239 open tasks. Feasibility and actual packages both equal 1,710; duplicate, missing, foreign and selected counts are zero. The shared wave grouping and collision handling pass 26 focused tests.
+- External-document readback `.tmp/review/goal-external-qualified-readback-1797733098207.json` (SHA-256 `169ef04c19827c3f8f7f98b1457e796386844a9325f666fa27890f796d5955c5`) verified the frozen cohort checksum and representation identity for 852 Qdrant points against PostgreSQL. Twelve of 864 canonical chunks lack embeddings and points. The cohort is legacy EG1 and remains isolated from EG2.
+- Separate CPU EG2 probe `.tmp/review/goal-external-doc-cpu-1797732882980.json` scored two source-bound chunks. It does not establish canonical vector parity or authorize projection. Five projection readback tests passed. No datastore writes, task closures or production promotion occurred.
+### Read-only projection proposal evidence — 2026-12-19
+
+- The pinned eight-row source-bound canary is now joined to both proposed registry identities in `goal-binding-point-proposal-1797733700000.json` (SHA-256 `f7cb57417ff49f7f8e8c4ac6fe780aec38419e6ba9bd2fda0036d03a9851e021`). The 16 point observations retain source, input, reference, projection and observed vector digests. All remain proposal-only.
+- Seven scoped Node tests passed. The independent external-document readback verified 852 legacy points; 12 rows remain unembedded. This does not establish EG2 projection provenance.
+- Go authenticated scoped search still refuses `EG2_TURBO8_PROJECTION_BINDING_UNQUALIFIED`. No registry or point writes, task closure or promotion occurred. Historical generation provenance, full collection coverage and an authorized workspace admission remain required.
+### 2026-12-19 — task-scoped DSPy boundary and PostgreSQL index readback
+
+- Follow-up: 74 Python tests passed in the isolated DSPy 3.5.0 / GEPA 0.1.4 environment, including a local dummy-LM two-stage program test. Scoped TypeScript tests passed 24/24. No external model or optimizer was invoked.
+- A read-only PostgreSQL EXPLAIN on one unbound sample selected the existing language/path/hash and path B-trees, HNSW and ParadeDB custom scan. The FTS probe selected a sequential scan. These are estimates without execution timing or admission proof.
+- Receipt `.tmp/review/goal-task-dspy-plan-final-1797735326976.json` SHA-256 `b0a2a21dde1c5e6008ec55d7e6f0639ded58ca4f67e079f47d5f719b262d52e2`. No tasks closed.
+
+- Fixed the repair worker to use the existing offline input packer. Task-scoped ACE manifests bind the task revision, workspace revision and retrieval policy; the worker validates and forwards that scope as proposal-only.
+- Scoped verification passed 73 Python tests and 76 TypeScript tests. Adversarial checks cover forged diagnosis identity, malformed workspace revisions and changed manifest scope. These are source/fixture proofs.
+- Read-only PostgreSQL 18.4 catalog inspection found 59 valid, ready indexes across the three matching tables, including B-tree, GIN, HNSW and BM25. pg_search 0.25.1 and pgvector 0.8.3 are installed. This does not establish index selectivity or live policy admission.
+- Evidence `.tmp/review/goal-task-scoped-dspy-boundary-1797734300000.json` SHA-256 `ae791acbbdfead9009f1d236fbe6c6aa3b7f45220834b60fb03852ea037a7a02`. Live authenticated retrieval, model execution and optimizer evaluation remain unproven.
+
+### 2026-12-19 — handoff: graph alignment, GAN validation and blockers
+
+Read-only session. No canonical writes, Qdrant mutations, installs, service restarts or commits. Receipts (scratch, not canonical): `.tmp/review/graphrag-alignment-readonly-20261219.json`, `.tmp/review/graphrag-alignment-stepA-readonly-20261219.json`, `.tmp/review/parent-atlas-som-classification-readonly-stage1-20261219.json`.
+
+**Measured**
+- Qdrant `codebase_chunks_eg2_768_turbo8`: 135,287 points, all with distinct `pg_id`. Every `pg_id` matches a `codebase_chunk_index` row and a `semantic_768_eg2_trt_rtx_v1` row (anti-join, 0 misses). Qdrant is a strict subset of the 159,516 TRT-RTX EG2 rows; 24,229 TRT chunks are not projected to Turbo8.
+- Neo4j (read-only, `.env` NEO4J_* keys, `py -3.13` driver): no `Chunk` label. `Packet` 59,692 nodes with no `pg_id` or `packet_key` property. `HyperedgeMirrorV1` 470 and `HyperedgeMemberV1` 548, against about 62,827 Postgres `atlas_hyperedges`.
+- Adversarial GAN fixtures (`scripts/atlas/prove-gan-adversarial-v1.mts`): 16/16 probes pass across authority, structural, semantic and runtime lanes; self-tests true. Fixture-level only.
+
+**Blockers (fail closed)**
+1. Turbo8 MRL512 projection binding: Go gate `EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING`; no receipt carries the eight binding fields.
+2. Neo4j chunk identity: no chunk nodes; no `pg_id` or `packet_key` on Packet. Needs a chunk mirror or a packet-level join decision.
+3. Hypergraph path: TRACE `hypergraph.search` proxies to SvelteKit `/api/hypergraph/search` on `:5173`, which is not running (HTTP 000). Starting it is a human-approved lifecycle step.
+4. Hyperedge mirror drift: 470 mirrored vs about 62,827 in Postgres.
+5. 24,229 TRT-RTX EG2 chunks not projected to Turbo8 (coverage, not identity).
+6. Live GAN census (`prove-gan-audit-readonly-v1.mts`): exits 1 without named `--inventory-receipt` and `--lineage-readiness` inputs. Needs their coordinates or a generation run.
+7. Classification 60% baseline: no receipt located that names the metric. Unverified.
+8. SOM 20×20 checkpoint and training-data revision: not located. ACE and SOM gates NOT_EXERCISED.
+9. `005_add_legal_enums_and_indexes.sql` packet identity conflict: unresolved.
+10. Downstream gates unchanged: 13D coverage 46/65 (needs 52/65), hard-coded `eligible:false`, no GraphSAGE checkpoint, no qualified PPR graph. LangGraph wrapper stays unbuilt.
+
+**Overall status:** BLOCKED. Worst lane governs; no lane is LIVE_READ_ONLY or higher.
+
+**Next executable operations (each needs its owner's go-ahead)**
+- Name the inventory and lineage receipts, or generate them, then re-run the live census read-only.
+- Decide the Neo4j identity: chunk mirror (a write, needs approval) or packet-level join (read-only test).
+- Start SvelteKit `:5173` (process lifecycle, human approval), then retry `hypergraph.search`.
+- Reproduce the 60% baseline by metric name (domain accuracy, concept F1, entity linking or packet accuracy).
+### 2026-12-20 — cross-corpus workspace boundary
+
+- Task-bound cross-corpus manifests now bind the parent workspace revision and reject mixed revisions. The read-only replay omits task-bound promotion when workspace authority is unavailable.
+- Mixed lexical replay returned 5 byte-verified code rows, 4 document citations and 1 task. The pinned EG2 canary matched 1/4 citations. Workspace authority returned `NO_OPERATOR_PIN`; production admission remains false.
+- 30 scoped TypeScript tests passed. Frontend check returned 0 errors and 7 existing CSS warnings. Receipt `.tmp/review/goal-cross-corpus-live-receipt-1797736267737.json` SHA-256 `0a7e9ac6d1983826e3beae0746e2a5b2e628e82fedfbcc02087d5c44dfca80d5`. No tasks closed.
+
+2026-12-20 DOC14 workspace boundary: task-scoped document context now resolves the existing trusted workspace authority before retrieval and binds its revision into the manifest. The API refuses unavailable authority. The Python validator verifies task prompt and source-binding checksums. Focused Vitest 29/29 and Python 8/8 passed; TypeScript-to-Python checksum parity passed. Frontend check returned 0 errors and 7 existing CSS warnings. The local Python lacks DSPy, and live workspace authority remains NO_OPERATOR_PIN. No canonical writes or task closures. Diagnostic receipt .tmp/review/goal-doc14-workspace-parity-20261220-v1.json SHA-256 5eee249b210f6738a6b94aae18b50dba006df080cd89814612e4e398a0307d52.
+2026-12-20 objective audit follow-up. The existing wave-qualified package grouping passed 26 focused tests. A fresh scratch workboard has 14,499 root tasks, 6,239 open, and 1,710 packages plus 754 review-required tasks; all open tasks are accounted for with no duplicate, missing or foreign assignments. Including frontend and Legal-AI roots gives 16,783 tasks. The December 1 comparison identifies 10 byte-identical relocations to legal/openspec, four changed relocated files, and other changes. Counts do not establish completion. See .tmp/review/goal-program-current/dec01-secondary-census-delta-v2.json (SHA-256 be1f3893fd6f5c97b40c1a04c7b3c77a472cc442d06b48a06307b02eeda550e0).
+
+Live read-only external-document readback verified 852 unique EG1 points against 864 rows, with 12 missing embeddings and no readback issues. This does not qualify EG2. The :8095 classification canary passed three cases including a proposal-only unmapped result; live ontology profile readback passed source digest verification. See .tmp/review/goal-program-current/{external-doc-readback,live-classification,live-ontology}.json. Go health still refuses code search with EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING. Workspace admission and production ACE remain open. No task checkboxes changed.
+2026-12-20 read-only mixed replay follow-up. The pinned CPU EG2 worker scored five byte-verified code candidates alongside external citations and task cards. ContextManifest diagnostic passed and the whole prompt measured 3,839 tokens. Feature coverage was 46/65 (70.77%), below the 80% gate, with zero complete rows. Workspace authority returned NO_OPERATOR_PIN and productionAdmission=false. The exact-symbol-only query buildProgramWorkPackages refused with MIXED_LEXICAL_COHORT_EMPTY (zero document hits). Receipt .tmp/review/goal-program-current-mixed-replay-v1.json SHA-256 bec3a2aee0b8715d6b1c95a919c3181f990e932e0df048db7390a790a50b3e83. Focused Node tests 14/14 and classification Python tests 15/15 passed. Candidate graph admission, serving projection binding, authorized workspace and authenticated production replay remain open. No task checkboxes changed.
+Relocation readback correction: .tmp/review/goal-program-current/dec01-relocation-proof-v2.json SHA-256 a2ae5ebd7ff8f530f499bb2511e14ee7a17bdc0077babeb50a740cd2ced75fb7 identifies 283 matching task blocks in 10 byte-identical moved files. Task keys may remain the same after relocation. The authenticated Go BM25 probe returned HTTP 200 with unqualified FTS and zero qualified results; the deployed scorer and scope were unconfirmed. Scope audit found 8/8 exact packet memberships but 0/8 stored workspace matches. Focused Go qualified tests passed; the running image was not changed. Receipt .tmp/review/goal-program-current-qualified-bm25-v1.json and .tmp/review/goal-program-current-bm25-scope-v1.json.

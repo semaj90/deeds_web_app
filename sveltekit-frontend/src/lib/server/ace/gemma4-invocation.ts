@@ -76,7 +76,7 @@ export class Gemma4Invoker {
    * finish_reason:"length". Streaming accumulates content deltas as they
    * arrive and correctly stops on [DONE] regardless of thinking length.
    */
-  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number }): Promise<GemmaResponse> {
+  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number }, onContentDelta?: (content: string) => void): Promise<GemmaResponse> {
     const model = await this.resolveModel(!!bound);
 
     const request: GemmaRequest & { stream: true } = {
@@ -145,7 +145,11 @@ export class Gemma4Invoker {
           if (payload === '[DONE]') continue;
           try {
             const parsed = JSON.parse(payload);
-            assembled += parsed.choices?.[0]?.delta?.content ?? '';
+            const content = parsed.choices?.[0]?.delta?.content;
+            if (typeof content === 'string' && content.length) {
+              assembled += content;
+              onContentDelta?.(content);
+            }
             if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
             if (parsed.usage) usage = parsed.usage;
           } catch {

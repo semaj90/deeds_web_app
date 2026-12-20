@@ -281,6 +281,34 @@ describe('CHUNK0: langextract-transport response validation', () => {
       .rejects.toThrow(/schema validation/);
   });
 
+  it('binds an explicitly requested technology proposal profile without promoting it', async () => {
+    const proposal = {
+      ...VALID_OAKLIB_SEARCH_RESPONSE,
+      sourceProfile: 'codebase_semantic_proposal',
+      candidateBundle: {
+        ...VALID_OAKLIB_SEARCH_RESPONSE.candidateBundle,
+        sourceSelector: 'atlas-codebase-semantic-proposal',
+      },
+    };
+    mockFetchOnce(proposal);
+    const result = await requestOaklibLabelSearch(
+      { terms: ['continuant'], sourceProfile: 'codebase_semantic_proposal' },
+      { baseUrl: 'http://sidecar.test' },
+    );
+    expect(result.canonicalAuthority).toBe(false);
+    expect(fetch).toHaveBeenCalledWith('http://sidecar.test/ontology/oaklib/search', expect.objectContaining({
+      body: JSON.stringify({ sourceProfile: 'codebase_semantic_proposal', terms: ['continuant'] }),
+    }));
+    mockFetchOnce(proposal);
+    await expect(requestOaklibLabelSearch({ terms: ['continuant'] }, { baseUrl: 'http://sidecar.test' }))
+      .rejects.toThrow(/binding mismatch/);
+    mockFetchOnce({ ...proposal, sourceProfile: 'configured' });
+    await expect(requestOaklibLabelSearch(
+      { terms: ['continuant'], sourceProfile: 'codebase_semantic_proposal' },
+      { baseUrl: 'http://sidecar.test' },
+    )).rejects.toThrow(/binding mismatch/);
+  });
+
   it('rejects unbounded or malformed OAKLIB terms before network access', async () => {
     vi.stubGlobal('fetch', vi.fn());
     await expect(requestOaklibLabelSearch({ terms: [] }, { baseUrl: 'http://sidecar.test' }))

@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { argmaxFiniteV1, clusterDomainSignaturesV1 } from './openspec-domain-clustering-v1.mjs';
+import { argmaxFiniteV1, clusterDomainSignaturesV1, domainAssignmentScoresV1 } from './openspec-domain-clustering-v1.mjs';
+
+test('final scores use assigned centroid and separate repulsion', () => {
+  const basis = Array.from({ length: 9 }, (_, i) => Array.from({ length: 9 }, (_, j) => +(i === j)));
+  const mixed = [0, 0, 1, 1, 0, 0, 0, 0, 0];
+  const scores = domainAssignmentScoresV1([basis[6], mixed, Array(9).fill(0)], [7, 3, 0], basis, 0.05);
+  assert.equal(scores[0].rawCosine, 1);
+  assert.ok(Math.abs(scores[1].rawCosine - Math.SQRT1_2) < 1e-12);
+  assert.equal(scores[1].repulsionPenalty, 0);
+  assert.equal(scores[2].rawCosine, null);
+  assert.throws(() => domainAssignmentScoresV1([basis[6]], [0], basis), /IDENTITY_INVALID/);
+  assert.throws(() => domainAssignmentScoresV1([basis[6]], [7], basis.map(c => c.map(() => 0))), /CONTRACT_INVALID/);
+});
 
 test('active basis covers nine domains and scatters zero rows', () => {
   const basis = Array.from({ length: 9 }, (_, i) => Array.from({ length: 9 }, (_, j) => +(i === j)));

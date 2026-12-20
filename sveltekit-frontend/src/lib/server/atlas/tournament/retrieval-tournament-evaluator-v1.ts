@@ -111,6 +111,21 @@ export const CompetitorBenchmarkMetricsSchema = z
   .strict();
 export type CompetitorBenchmarkMetrics = z.infer<typeof CompetitorBenchmarkMetricsSchema>;
 
+const TournamentEvaluationDetailsV1Schema = z.object({
+  fighterId: FighterIdSchema,
+  answerableQueryCount: z.number().int().nonnegative(),
+  abstentionQueryCount: z.number().int().nonnegative(),
+  judgedHitCount: z.number().int().nonnegative(),
+  unjudgedHitCount: z.number().int().nonnegative(),
+  meanReciprocalRankAt10: z.number().min(0).max(1).nullable(),
+  meanAveragePrecisionAt10: z.number().min(0).max(1).nullable(),
+  meanPrecisionAt10: z.number().min(0).max(1).nullable(),
+  latencyP50Ms: z.number().nonnegative(),
+  latencyP95Ms: z.number().nonnegative(),
+  latencyP99Ms: z.number().nonnegative(),
+  peakMemoryBytesEstimate: z.number().int().nonnegative(),
+}).strict();
+
 export const MatchupResultSchema = z
   .object({
     fighterA: FighterIdSchema,
@@ -146,6 +161,7 @@ export const RetrievalTournamentReceiptV1Schema = z
     featureCoverage: z.array(z.object({ fighterId: FighterIdSchema, eligible: z.boolean(),
       minimum: z.number().min(0).max(1), rowCount: z.number().int().nonnegative(),
       minimumObserved: z.number().min(0).max(1).nullable() }).strict()).optional(),
+    evaluationDetails: z.array(TournamentEvaluationDetailsV1Schema).optional(),
     reviewStatus: z.enum(['PENDING_APPROVAL', 'APPROVED', 'REJECTED']),
     reviewedBy: z.string().nullable(),
     writesPerformed: z.literal(false),
@@ -589,6 +605,46 @@ export function evaluateCompetitorRun(
   };
 }
 
+/** Supplemental metrics retain unjudged hits and no-answer queries separately. */
+export function summarizeTournamentEvaluationV1(
+  fighterId: FighterId,
+  results: readonly CompetitorQueryResult[],
+  queries: readonly RetrievalBenchmarkQuery[],
+) {
+  const byId = new Map(queries.map(q => [q.queryId, q]));
+  if (!results.length || byId.size !== queries.length || results.length !== queries.length
+    || new Set(results.map(r => r.queryId)).size !== results.length) throw new Error('TOURNAMENT_DETAILS_COHORT_INVALID');
+  let abstentionQueryCount = 0, judgedHitCount = 0, unjudgedHitCount = 0;
+  const reciprocal: number[] = [], ap: number[] = [], precision: number[] = [];
+  for (const result of results) {
+    const query = byId.get(result.queryId);
+    if (!query) throw new Error('TOURNAMENT_DETAILS_QUERY_MISSING');
+    if (query.shouldAbstain) {
+      if (query.groundTruthCandidateIds.length || Object.values(query.relevanceGrades ?? {}).some(g => g > 0))
+        throw new Error('TOURNAMENT_ABSTENTION_LABEL_CONFLICT');
+      abstentionQueryCount++;
+      continue;
+    }
+    const grades = query.relevanceGrades ?? Object.fromEntries(query.groundTruthCandidateIds.map(id => [id, 1]));
+    const metric = calculateGradedRetrievalMetricsV1({ retrieved: result.retrievedCandidateIds, grades });
+    if (metric.reciprocalRank === null || metric.averagePrecision === null)
+      throw new Error('TOURNAMENT_DETAILS_RELEVANCE_UNDEFINED');
+    judgedHitCount += metric.judgedCount;
+    unjudgedHitCount += metric.unjudgedCount;
+    reciprocal.push(metric.reciprocalRank);
+    ap.push(metric.averagePrecision);
+    precision.push(metric.precision);
+  }
+  const mean = (xs: number[]) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  const latency = summarizeTournamentResourcesV1(results);
+  return TournamentEvaluationDetailsV1Schema.parse({
+    fighterId, answerableQueryCount: reciprocal.length, abstentionQueryCount, judgedHitCount, unjudgedHitCount,
+    meanReciprocalRankAt10: mean(reciprocal), meanAveragePrecisionAt10: mean(ap), meanPrecisionAt10: mean(precision),
+    latencyP50Ms: latency.p50Ms, latencyP95Ms: latency.p95Ms, latencyP99Ms: latency.p99Ms,
+    peakMemoryBytesEstimate: latency.peakMemoryBytesEstimate,
+  });
+}
+
 /**
  * Evaluates head-to-head match between two fighters ("Street Fighter Round").
  */
@@ -775,6 +831,9 @@ export function runRetrievalTournamentV1(
     winnerFighterId: winnerMetrics.fighterId,
     winnerMetrics,
     featureCoverage,
+    evaluationDetails: competitors.map(fighter => summarizeTournamentEvaluationV1(
+      fighter.id, input.fighterQueryResults[fighter.id], input.benchmarkQueries,
+    )),
     slaTargetMs,
     canPromote,
     reviewStatus,

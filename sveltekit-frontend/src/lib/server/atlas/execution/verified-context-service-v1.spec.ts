@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { createVerifiedContextRuntimeV1 } from './verified-context-runtime-v1.js';
 import { hydrateVerifiedContextPacketForGemmaV1 } from './verified-context-packet-hydrator-v1.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { materializeCandidateOrdinalMap } from '../features/canonical-candidate-v1.js';
 import { admitCurrentCandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { materializeCandidateFeatureColumnar, CANDIDATE_SCALAR_FEATURES } from '../features/candidate-feature-columnar-v1.js';
 import { sourceRevisionOfBytes } from './topk-evidence-fetch-v1.js';
 import { compileRecommendationEvidenceBundleV1 } from '../recommendations/recommendation-evidence-bundle-v1.js';
 import { createVerifiedContextServiceV1, type VerifiedContextServicePortsV1, verifyVerifiedContextMastraReadbackV1 } from './verified-context-service-v1.js';
+import { createVerifiedEg2ContextServiceV1 } from './verified-eg2-context-ports-v1.js';
 
 const sourceRef = 'repo/src/example.ts';
 const sourceBytes = new TextEncoder().encode('export function findExample() { return true; }\n');
@@ -17,6 +18,25 @@ const workspaceId = '11111111-1111-4111-8111-111111111111';
 const modelRevision = 'embeddinggemma-fixture-v1';
 const query = 'find example function';
 const queryDigest = createHash('sha256').update(query).digest('hex');
+
+function fixtureDocuments(ordinalMap: ReturnType<typeof materializeCandidateOrdinalMap>) {
+  const hash = (bytes: Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  const artifact = `sha256:${'a'.repeat(64)}`;
+  const chunks = ordinalMap.candidates.map(c => ({ canonicalChunkId: c.canonicalId, chunkRowId: 'row:' + c.canonicalId,
+    packetKey: c.packetKey, sourceRef: c.sourceRef, sourceRevision: c.sourceRevision, workspaceRevision: c.workspaceRevision,
+    representationRevision: c.semanticRevision, contentHash: 'fixture', diskSha256Matched: true }));
+  const proofs = new Map(chunks.map(c => {
+    const bytes = new Uint8Array(768 * 4);
+    const view = new DataView(bytes.buffer);
+    view.setFloat32(0, 0.2, true);
+    view.setFloat32(4, Math.sqrt(0.96), true);
+    return [c.chunkRowId, { ...c, representationRevision: c.representationRevision!, modelId: 'google/embeddinggemma-2' as const,
+      modelRevision, modelArtifactSha256: artifact, tokenizerSha256: artifact, inputRecipeSha256: artifact,
+      inputSha256: artifact, vectorSha256: hash(bytes), vectorBytes: bytes, executionReceiptSha256: artifact, receiptVerified: true as const }];
+  }));
+  return { chunks, proofs, representationRevision: ordinalMap.candidates[0]!.semanticRevision!,
+    modelArtifactSha256: artifact, tokenizerSha256: artifact };
+}
 
 function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): VerifiedContextServicePortsV1 {
   const ordinalMap = materializeCandidateOrdinalMap({
@@ -51,7 +71,10 @@ function fixturePorts(overrides: Partial<VerifiedContextServicePortsV1> = {}): V
   const snapshot = admission.snapshot!;
   const columnar = materializeCandidateFeatureColumnar({ snapshot, producerRevision: 'columnar-fixture-v1' });
   const topkInput = {
-    requestId: 'request:fixture-v1', queryDigest, graphRevision: 'graph:fixture-v1', taxonomyRevision: 'taxonomy:fixture-v1',
+    requestId: 'request:fixture-v1', queryDigest,
+    queryRepresentationBinding: { representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision,
+      recipeRevision: 'embedding-recipe:fixture-v1', queryDigest, vectorDigest: 'e'.repeat(64) },
+    graphRevision: 'graph:fixture-v1', taxonomyRevision: 'taxonomy:fixture-v1',
     featureSchemaRevision: 'feature-schema:fixture-v1', evidenceRevision: 'evidence:fixture-v1', producerRevision: 'topk-fixture-v1',
     tokenBudget: 1024, retrievalPolicyRevision: 'retrieval-policy:fixture-v1', acePlaybookRevision: 'ace-playbook:fixture-v1',
     representationRevision: 'semantic:fixture-v1', ordinalMap, columnar, snapshot,
@@ -130,6 +153,86 @@ describe('phase-aware Workstation context', () => {
 });
 
 describe('VerifiedContextServiceV1', () => {
+  it('passes the request-local query vector to the qualified retrieval producer', async () => {
+    const base = fixturePorts();
+    const representation = await base.resolveQueryRepresentation({ request, scope: {
+      status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'],
+      allowedSourceRefs: [sourceRef], authorityRef: 'membership:1',
+    } });
+    if (!representation) throw new Error('fixture representation required');
+    const vector = [1, ...Array(767).fill(0)];
+    const bytes = Buffer.alloc(768 * 4);
+    vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
+    representation.vectorDigest = createHash('sha256').update(bytes).digest('hex');
+    const retrieve = vi.fn(async (args: Parameters<typeof base.retrieveTopKInput>[0] & { queryVector: readonly number[] }) =>
+      {
+        const result = await base.retrieveTopKInput(args);
+        return result && { ...result, queryRepresentationBinding: representation };
+      });
+    const service = createVerifiedEg2ContextServiceV1({
+      ports: base, queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094',
+        receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector }), retrieve,
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'ADMITTED' });
+    expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ queryVector: vector, queryRepresentation: representation }));
+  });
+  it('rejects a query vector whose bytes do not match its receipt before retrieval', async () => {
+    const base = fixturePorts();
+    const representation = await base.resolveQueryRepresentation({ request, scope: {
+      status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'],
+      allowedSourceRefs: [sourceRef], authorityRef: 'membership:1',
+    } });
+    if (!representation) throw new Error('fixture representation required');
+    const retrieve = vi.fn(base.retrieveTopKInput);
+    const service = createVerifiedEg2ContextServiceV1({
+      ports: base, queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094',
+        receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector: Array(768).fill(0) }), retrieve,
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'REFUSED', refusalCode: 'QUERY_REPRESENTATION_INVALID' });
+    expect(retrieve).not.toHaveBeenCalled();
+  });
+  it('rejects a claimed semantic score when the canonical document bytes disagree', async () => {
+    const base = fixturePorts();
+    const representation = await base.resolveQueryRepresentation({ request, scope: {
+      status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'],
+      allowedSourceRefs: [sourceRef], authorityRef: 'membership:1',
+    } });
+    if (!representation) throw new Error('fixture representation required');
+    const vector = [1, ...Array(767).fill(0)];
+    const bytes = Buffer.alloc(768 * 4);
+    vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
+    representation.vectorDigest = createHash('sha256').update(bytes).digest('hex');
+    const service = createVerifiedEg2ContextServiceV1({ ports: base,
+      queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094', receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector }),
+      retrieve: async args => {
+        const result = await base.retrieveTopKInput(args);
+        if (!result) return null;
+        result.snapshot.rows[0]!.semanticRelevance = 0.9;
+        return { ...result, queryRepresentationBinding: representation };
+      },
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'REFUSED', refusalCode: 'SEARCH_RUNTIME_TOPK_UNAVAILABLE' });
+  });
+  it('refuses feature rows without the exact query-vector binding', async () => {
+    const base = fixturePorts();
+    for (const vectorDigest of [null, 'f'.repeat(64)]) {
+      const service = createVerifiedContextServiceV1({ ...base, retrieveTopKInput: async args => {
+        const input = await base.retrieveTopKInput(args);
+        if (!input) return null;
+        return { ...input, queryRepresentationBinding: vectorDigest && input.queryRepresentationBinding
+          ? { ...input.queryRepresentationBinding, vectorDigest } : undefined };
+      } });
+      expect(await service.execute('7', request)).toMatchObject({
+        status: 'REFUSED', refusalCode: 'QUERY_FEATURE_BINDING_MISMATCH',
+      });
+    }
+  });
   it('refuses evidence when workspace authority changes before handoff', async () => {
     const base = fixturePorts();
     let reads = 0;
@@ -204,7 +307,10 @@ describe('VerifiedContextServiceV1', () => {
 
   it('rejects a stale source byte revision before context assembly', async () => {
     const ports = fixturePorts({ retrieveTopKInput: async () => {
-      const base = await fixturePorts().retrieveTopKInput({ request, scope: { status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'], allowedSourceRefs: [sourceRef], authorityRef: 'membership:1' } });
+    const base = await fixturePorts().retrieveTopKInput({ request,
+      queryRepresentation: { representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision,
+        recipeRevision: 'embedding-recipe:fixture-v1', queryDigest, vectorDigest: 'e'.repeat(64), dimensions: 768 },
+      scope: { status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'], allowedSourceRefs: [sourceRef], authorityRef: 'membership:1' } });
       return base ? { ...base, sourceFetchPort: { ...base.sourceFetchPort, readBytes: () => new TextEncoder().encode('stale') } } : null;
     } });
     const result = await createVerifiedContextServiceV1(ports).execute('7', request);
@@ -213,7 +319,7 @@ describe('VerifiedContextServiceV1', () => {
 
   it('rejects query-representation recipe mismatch', async () => {
     const result = await createVerifiedContextServiceV1(fixturePorts({ resolveQueryRepresentation: async () => ({ representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision: 'wrong-model', recipeRevision: 'wrong-recipe', queryDigest, vectorDigest: 'e'.repeat(64), dimensions: 768 }) })).execute('7', request);
-    expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'REPRESENTATION_LINEAGE_MISMATCH', firstFailingBoundary: 'QUERY_REPRESENTATION' });
+    expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'QUERY_FEATURE_BINDING_MISMATCH', firstFailingBoundary: 'QUERY_REPRESENTATION' });
   });
 
   it('refuses READBACK_MATCH_NOT_ADMITTED feature snapshots for synthesis', async () => {

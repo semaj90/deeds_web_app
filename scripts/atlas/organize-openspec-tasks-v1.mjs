@@ -19,7 +19,9 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { stringify } from 'yaml';
 import { parse } from 'yaml';
-import { clusterDomainSignaturesV1 } from './lib/openspec-domain-clustering-v1.mjs';
+import { clusterDomainSignaturesV1, domainAssignmentScoresV1 } from './lib/openspec-domain-clustering-v1.mjs';
+import { readOpenSpecTaskBlockV1 } from './lib/openspec-task-source-block-v1.mjs';
+import Ajv2020 from '../../sveltekit-frontend/node_modules/ajv/dist/2020.js';
 
 const root = process.cwd();
 const exportPath = path.join(root, 'docs/reports/openspec-all-tasks-export-v1.ndjson');
@@ -147,6 +149,27 @@ function extractEntities(text) {
   return [...found.values()].sort((a, b) => b.count - a.count);
 }
 
+// Lexical proposals only; offsets are relative to the verified original task block.
+function taskKnowledgeMentions(text) {
+  const patterns = [
+    ...ENTITY_LEXICON.map(({ term, kind }) => ({ kind, pattern: new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi') })),
+    { kind: 'language', pattern: /\b(?:TypeScript|JavaScript|Python|Rust|Golang|Svelte|SQL|C\+\+)\b/gi },
+    { kind: 'symbol-mention', pattern: /\b[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*(?=\s*\()/g },
+    { kind: 'constraint', pattern: /\b(?:must|never|do not|required|only)\b[^\r\n.!?]*/gi },
+    { kind: 'capability', pattern: /\b(?:retrieval|classification|indexing|reranking|validation|embedding|authorization)\b/gi },
+  ];
+  const seen = new Set(), mentions = [];
+  for (const { kind, pattern } of patterns) for (const match of text.matchAll(pattern)) {
+    const startByte = Buffer.byteLength(text.slice(0, match.index));
+    const endByte = startByte + Buffer.byteLength(match[0]);
+    const key = JSON.stringify([kind, startByte, endByte]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    mentions.push({ text: match[0], kind, startByte, endByte, authority: 'LEXICAL_PROPOSAL' });
+  }
+  return mentions.sort((a, b) => a.startByte - b.startByte || a.kind.localeCompare(b.kind));
+}
+
 function classifyTaskKind(text) {
   const t = text.trim();
   if (COMMAND_SIGNALS.some(s => t.includes(s))) return 'command';
@@ -187,11 +210,32 @@ async function main() {
   const clustering = clusterDomainSignaturesV1(matrix);
   const { kmeans: km, emeans: em } = clustering;
   const emCos = em.cosines;
+  const basisLabels = matrix.map(row => row.some(Boolean) ? row.indexOf(1) + 1 : 0);
+  const basisScores = domainAssignmentScoresV1(matrix, basisLabels, clustering.basis);
+  const sourceFiles = new Map();
+  const sourceBlocks = rows.map(row => {
+    if (!sourceFiles.has(row.sourceRef)) {
+      const target = path.resolve(root, row.sourceRef);
+      if (!target.startsWith(path.resolve(root) + path.sep)) throw new Error('TASK_SOURCE_OUTSIDE_ROOT');
+      try { sourceFiles.set(row.sourceRef, fs.readFileSync(target)); }
+      catch (error) { if (error.code !== 'ENOENT') throw error; sourceFiles.set(row.sourceRef, null); }
+    }
+    const bytes = sourceFiles.get(row.sourceRef);
+    return bytes ? readOpenSpecTaskBlockV1(bytes, row) : { status: 'SOURCE_UNAVAILABLE' };
+  });
 
   // 2. enrich every row
-  const enriched = rows.map((r, i) => ({ ...enrichRow(r, em.labels[i], emCos[i], null),
+  const enriched = rows.map((r, i) => ({ ...enrichRow({ ...r, text: sourceBlocks[i].text ?? r.text }, em.labels[i], emCos[i], null),
     kmeans_cluster_id: `km:${String(km.labels[i]).padStart(2, '0')}`,
-    kmeans_cosine: km.cosines[i] }));
+    kmeans_cosine: km.cosines[i],
+    domain_scores: { revision: 'final-centroid-cosine-v1',
+      fixed_basis: { clusterId: basisLabels[i], assignedCentroidCosine: basisScores[i].rawCosine }, emeans: em.assignmentScores[i], kmeans: km.assignmentScores[i],
+      availability: matrix[i].some(Boolean) ? 'MEASURED' : 'UNCLASSIFIED' },
+    source_block: sourceBlocks[i], original_text: r.text,
+    nlp_mentions: sourceBlocks[i].text ? taskKnowledgeMentions(sourceBlocks[i].text) : [],
+    mention_offsets: 'UTF8_BYTES_RELATIVE_TO_BLOCK',
+    knowledge_lanes: { domain9: { status: matrix[i].some(Boolean) ? 'PROPOSAL_ONLY' : 'UNCLASSIFIED' },
+      eg2: { status: 'NOT_MATERIALIZED' }, structural: { status: 'NOT_MATERIALIZED' } } }));
 
   // 3. emit enriched NDJSON (stable order by line)
   // Preserve the input ordinal order; line numbers repeat across changes.
@@ -204,6 +248,9 @@ async function main() {
   const clusters = buildClusterManifest(em, km, rows, enriched);
   const domains = buildDomainManifest(rows, enriched);
   const concepts = buildConceptManifest(em, km, rows, enriched);
+  const ajv = new Ajv2020({ strict: false });
+  const conceptValidator = ajv.compile(JSON.parse(fs.readFileSync(path.join(root, '.okf/schemas/okf-concept-gap-v1.schema.json'), 'utf8')));
+  if (!concepts.every(c => conceptValidator(c))) throw new Error('OKF_CONCEPT_SCHEMA_INVALID');
   const entities = buildEntityManifest(rows, enriched);
 
   const manifest = {
@@ -229,7 +276,8 @@ async function main() {
     concepts,
     entities,
   };
-  const yaml = stringify(manifest, { defaultStringType: 'QUOTE_DOUBLE' });
+  // Strip Set/other JS-specific values before emitting portable YAML.
+  const yaml = stringify(JSON.parse(JSON.stringify(manifest)), { defaultStringType: 'QUOTE_DOUBLE' });
   if (parse(yaml).source.rows !== rows.length || ndjson.trimEnd().split('\n').map(JSON.parse).length !== rows.length)
     throw new Error('ORGANIZED_OUTPUT_VALIDATION_FAILED');
   const sample = [];
@@ -244,7 +292,10 @@ async function main() {
     if (ranked.length < limit) throw new Error(`CANARY_STRATUM_INSUFFICIENT:${stratum}`);
     sample.push(...ranked.slice(0, limit).map(({ row }) => ({ taskId: row.taskId, taskRevision: row.taskRevision,
       sourceRef: row.sourceRef, sourceSha256: row.sourceSha256, proposedDomains: row.proposedDomains,
-      text: row.text, stratum, qualification: 'PROPOSAL_ONLY', sidecarInvoked: false })));
+      text: sourceBlocks[rows.indexOf(row)].text ?? null, sourceBlock: sourceBlocks[rows.indexOf(row)],
+      mentions: sourceBlocks[rows.indexOf(row)].text ? taskKnowledgeMentions(sourceBlocks[rows.indexOf(row)].text) : [],
+      mentionOffsets: 'UTF8_BYTES_RELATIVE_TO_BLOCK', sidecarRequestContract: '/classify:ClassificationRequestV1',
+      stratum, qualification: sourceBlocks[rows.indexOf(row)].status === 'SOURCE_BYTES_VERIFIED' ? 'PROPOSAL_ONLY' : 'BLOCKED_SOURCE', sidecarInvoked: false })));
   }
   fs.mkdirSync(outputDir, { recursive: true });
   fs.writeFileSync(enrichedPath, ndjson);
@@ -257,7 +308,7 @@ async function main() {
     schema: 'atlas.organize-openspec-tasks.v1',
     canonical_authority: false,
     writes_performed: false,
-    duration_ms: Date.now() - t0,
+    duration_ms: null, // Runtime timing is excluded from reproducible payloads.
     rows: rows.length,
     clusters: clusters.length,
     sidecar_used: useSidecar,
@@ -269,9 +320,9 @@ async function main() {
       input_sha256: createHash('sha256').update(fs.readFileSync(exportPath)).digest('hex'),
       output_sha256: createHash('sha256').update(ndjson).digest('hex') },
     outputs: {
-      enriched_ndjson: path.relative(root, enrichedPath),
-      taxonomy_manifest: path.relative(root, manifestPath),
-      report: path.relative(root, reportPath),
+      enriched_ndjson: path.basename(enrichedPath),
+      taxonomy_manifest: path.basename(manifestPath),
+      report: path.basename(reportPath),
     },
     summary: {
       clusters_by_size: clusters.map(c => ({ id: c.id, label: c.label, size: c.size })),
@@ -308,7 +359,7 @@ function buildClusterManifest(em, km, rows, enriched) {
     const member_changes = [...new Set(c.members.map(l => rowById.get(l)?.change ?? ''))];
     return {
       id: c.id,
-      label: c.members.length,
+      label: c.id === 'em:00' ? 'unclassified' : DOMAIN_VOCAB[Number(c.id.split(':')[1]) - 1] + ' (initial basis)',
       size: c.members.length,
       member_lines,
       member_task_ids: c.members,
@@ -371,7 +422,7 @@ function buildConceptManifest(em, km, rows, enriched) {
       status: 'NOT_PROVEN',
       owner: 'parent-atlas-okf',
       evidence: c.member_task_ids.slice(0, 10).map(id => ({ ref: `task:${id}` })),
-      discovered_at: new Date().toISOString(),
+      discovered_at: 'snapshot:' + createHash('sha256').update(JSON.stringify(c.member_task_ids)).digest('hex'),
     });
   }
   return concepts;

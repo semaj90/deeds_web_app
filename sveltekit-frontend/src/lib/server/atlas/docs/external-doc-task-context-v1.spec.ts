@@ -56,6 +56,7 @@ function dependencies(overrides: Partial<ExternalDocTaskContextDependenciesV1> =
 	});
 	const readback = vi.fn().mockResolvedValue(verifiedReadback);
 	return {
+		resolveWorkspace: vi.fn().mockResolvedValue({ status: 'TRUSTED', workspaceRevision: `sha256:${'a'.repeat(64)}` }),
 		readTask, searchDense, readback,
 		requestId: () => 'request-1',
 		...overrides,
@@ -80,7 +81,7 @@ describe('buildExternalDocTaskContextV1', () => {
 		expect(result.status).toBe('VERIFIED_READBACK');
 		expect(result.contextManifest).toMatchObject({
 		schema: 'atlas.context-manifest.v2',
-		identityInput: { taskBinding: { logicalTaskKey: taskKey, taskRevision } },
+			identityInput: { taskBinding: { logicalTaskKey: taskKey, taskRevision }, workspaceRevision: `sha256:${'a'.repeat(64)}` },
 		});
 		expect(deps.searchDense).toHaveBeenCalledWith(expect.objectContaining({
 			pool, product: 'svelte', productVersion: '5.0', limit: 10, canonicalOfficialOnly: true,
@@ -99,6 +100,15 @@ describe('buildExternalDocTaskContextV1', () => {
 		expect(result.citations[0]).toMatchObject({ verifiedPreview: expect.any(String), chunkChecksum: 'd'.repeat(64) });
 		expect(result.citations[0]).not.toHaveProperty('verifiedText');
 		expect(result).toMatchObject({ canonicalAuthority: false, writesPerformed: false, tokenizerAccounting: 'NOT_PERFORMED' });
+	});
+
+	it('blocks task context before retrieval when workspace authority is unavailable', async () => {
+		const deps = dependencies({ resolveWorkspace: vi.fn().mockResolvedValue({
+			status: 'UNAVAILABLE', workspaceRevision: null, reason: 'NO_OPERATOR_PIN',
+		}) });
+		const result = await buildExternalDocTaskContextV1(baseInput, deps);
+		expect(result).toMatchObject({ status: 'BLOCKED_WORKSPACE_AUTHORITY', reason: 'NO_OPERATOR_PIN' });
+		expect(deps.searchDense).not.toHaveBeenCalled();
 	});
 
 	it('refuses stale task bindings before dense search', async () => {

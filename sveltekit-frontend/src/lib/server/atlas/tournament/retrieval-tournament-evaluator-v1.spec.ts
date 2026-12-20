@@ -7,6 +7,7 @@ import {
   calculateNdcgAtK,
   calculatePercentile,
   summarizeTournamentResourcesV1,
+  summarizeTournamentEvaluationV1,
   comparePairedTournamentRunsV1,
   evaluateLaneAblationV1,
   calculateGradedRetrievalMetricsV1,
@@ -21,6 +22,18 @@ import {
 } from './retrieval-tournament-evaluator-v1.js';
 
 describe('retrieval-tournament-evaluator-v1', () => {
+  it('reports ranked quality, unjudged hits and abstention separately', () => {
+    const details = summarizeTournamentEvaluationV1('fighter_a_pg_lexical', [
+      { queryId: 'q', retrievedCandidateIds: ['unknown', 'right'], scores: [2, 1], latencyMs: 2, memoryBytesEstimate: 10 },
+      { queryId: 'none', retrievedCandidateIds: [], scores: [], latencyMs: 100, memoryBytesEstimate: 20 },
+    ], [
+      { queryId: 'q', queryText: 'find', domain: 'test', groundTruthCandidateIds: ['right'] },
+      { queryId: 'none', queryText: 'missing', domain: 'test', groundTruthCandidateIds: [], shouldAbstain: true },
+    ]);
+    expect(details).toMatchObject({ answerableQueryCount: 1, abstentionQueryCount: 1, judgedHitCount: 1,
+      unjudgedHitCount: 1, meanReciprocalRankAt10: 0.5, meanAveragePrecisionAt10: 0.5,
+      meanPrecisionAt10: 0.1, latencyP95Ms: 100, peakMemoryBytesEstimate: 20 });
+  });
   it('reports resource tails without interpreting them as relevance', () => {
     const rows = [1, 2, 3, 100].map((latencyMs, i) => ({ queryId: `q${i}`,
       retrievedCandidateIds: [], scores: [], latencyMs, memoryBytesEstimate: i * 10 }));

@@ -110,7 +110,9 @@ export function buildExternalDocContextManifestV1(input: {
   candidateOrdinalMap?: ExternalDocCandidateOrdinalMapV1 | ExternalDocLexicalOrdinalMapV1;
   featureRevision?: string | null;
   taskBinding?: DocumentationTaskBindingV1;
+  workspaceRevision?: string;
 }) {
+  if (input.workspaceRevision !== undefined && (!input.taskBinding || !/^sha256:[a-f0-9]{64}$/.test(input.workspaceRevision))) return null;
   if (input.readback.status !== 'VERIFIED' || input.readback.blockers.length) return null;
   const citations = input.readback.citations;
   if (!citations.length) return null;
@@ -143,6 +145,7 @@ export function buildExternalDocContextManifestV1(input: {
     tokenBudget: input.tokenBudget,
     ordinalMapChecksum,
     ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+    ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
   });
   return buildContextManifestV2({
     schema: 'atlas.context-manifest.v1',
@@ -176,6 +179,7 @@ export function buildExternalDocContextManifestV1(input: {
     retrievalPolicyRevision: 'atlas.external-doc-citation-readback.v1',
     acePlaybookRevision: 'atlas.external-doc-context-manifest.v1',
     ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+    ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
   });
 }
 
@@ -192,6 +196,7 @@ export function buildExternalDocContextManifestFromFeatureSnapshotV1(input: {
   readback: ExternalDocCitationReadbackV1;
   featureSnapshot: unknown;
   taskBinding?: DocumentationTaskBindingV1;
+  workspaceRevision?: string;
 }) {
   const parsed = candidateFeatureSnapshotEnvelopeV1Schema.safeParse(input.featureSnapshot);
   if (!parsed.success || parsed.data.universeKind !== 'EXTERNAL_DOC_CHUNK') return null;
@@ -246,5 +251,6 @@ export function buildExternalDocContextManifestFromFeatureSnapshotV1(input: {
     candidateOrdinalMap: ordinalMap,
     featureRevision: snapshot.featureRevision,
     ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
+    ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
   });
 }

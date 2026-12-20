@@ -4,12 +4,18 @@ import type pg from 'pg';
 import { resolveExactChunkByteSpanV1 } from './exact-chunk-source-byte-span-v1.mjs';
 export { resolveExactChunkByteSpanV1 };
 import { createLiveSourceFetchPortV1 } from '../execution/live-source-fetch-port-v1.js';
+import { scoreQualifiedEg2CandidatesV1, type QualifiedEg2QueryForCandidatesV1 } from './qualified-eg2-candidate-scores-v1.js';
 import { readOpenSpecTaskReceiptView } from './task-receipt-view-v1.js';
 import { buildAcpErrorFixProposalWithReceiptV1 } from './error-fix-task-receipt-v1.js';
 import { classifyDomainTaxonomy } from '../domain-taxonomy.js';
 import { buildOkfDomainClassificationBatchV1 } from '../domain-classification-adapter-v1.js';
 import { materializeCandidateOrdinalMap, type CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import type { CandidateFeatureLaneV1 } from '../features/retrieval-router-to-candidate-feature-snapshot-v1.js';
+import {
+  admitCurrentGraphFeatureSnapshotV1,
+  graphFeatureSnapshotAdmissionV1Schema,
+  type GraphFeatureSnapshotAdmissionV1,
+} from '../graph/graph-feature-snapshot-contract-v1.js';
 import { admitCurrentCandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { admitCurrentAceContextManifestV1 } from '../context/ace-context-manifest-admission-v1.js';
 import {
@@ -45,6 +51,10 @@ export interface TaskToAceVerticalSliceInputV1 {
   }) => Promise<boolean>;
   /** Server-owned canonical PG vector and provenance receipt readback. Never request supplied. */
   readCanonicalEg2Evidence?: (chunks: readonly ProvenChunkReadbackV1[]) => Promise<readonly CanonicalEg2EvidenceV1[]>;
+  /** Optional server-resolved query from the approved compatibility provider. */
+  qualifiedEg2Query?: QualifiedEg2QueryForCandidatesV1;
+  /** Resolve only after source authorization and canonical vector readback. */
+  resolveQualifiedEg2Query?: (representationRevision: string) => Promise<QualifiedEg2QueryForCandidatesV1>;
   /** Optional canonical SearchRuntime retrieval, executed before feature/ACE admission. */
   retrieveBeforeAce?: (input: {
     taskId: string;
@@ -58,9 +68,62 @@ export interface TaskToAceVerticalSliceInputV1 {
     selectedCanonicalChunkIds: readonly string[];
     /** Lane availability must come from the selected SearchRuntime evidence, not defaults. */
     featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
+    graphAdmission?: GraphFeatureSnapshotAdmissionV1;
     receipt: unknown;
   }>;
   pool: Pick<pg.Pool, 'query'>;
+}
+
+/** Rebind a verified parent graph cohort to the selected candidate ordinals. */
+export function bindTaskGraphAdmissionV1(input: {
+  supplied: GraphFeatureSnapshotAdmissionV1;
+  parentOrdinalMap: CandidateOrdinalMapV1;
+  ordinalMap: CandidateOrdinalMapV1;
+  workspaceRevision: string;
+  graphRevision: string;
+}): GraphFeatureSnapshotAdmissionV1 {
+  const supplied = graphFeatureSnapshotAdmissionV1Schema.parse(input.supplied);
+  if (supplied.status !== 'ADMITTED' || supplied.workspaceRevision !== input.workspaceRevision
+    || supplied.graphRevision !== input.graphRevision
+    || supplied.ordinalMapChecksum !== input.parentOrdinalMap.ordinalMapChecksum) {
+    throw new Error('TASK_TO_ACE_GRAPH_ADMISSION_SCOPE_MISMATCH');
+  }
+  const parent = new Map(input.parentOrdinalMap.candidates.map(candidate => [candidate.packetKey, candidate]));
+  if (input.ordinalMap.workspaceRevision !== input.workspaceRevision
+    || input.parentOrdinalMap.workspaceRevision !== input.workspaceRevision) {
+    throw new Error('TASK_TO_ACE_GRAPH_ADMISSION_SCOPE_MISMATCH');
+  }
+  for (const candidate of input.ordinalMap.candidates) {
+    const original = parent.get(candidate.packetKey);
+    if (!original || original.canonicalId !== candidate.canonicalId || original.sourceRef !== candidate.sourceRef
+      || original.sourceRevision !== candidate.sourceRevision || original.graphRevision !== candidate.graphRevision) {
+      throw new Error('TASK_TO_ACE_GRAPH_SOURCE_BINDING_MISMATCH');
+    }
+  }
+  const selected = new Set(input.ordinalMap.candidates.map(candidate => candidate.packetKey));
+  for (const row of supplied.rows) {
+    const candidate = parent.get(row.packetKey);
+    if (!candidate || row.graphRevision !== input.graphRevision
+      || row.sourceRef !== candidate.sourceRef || row.sourceRevision !== candidate.sourceRevision
+      || ((row.pagerank !== null || row.personalizedPageRank !== null || row.communityId !== null)
+        && (!row.graphNodeKey || row.algorithmRevisions.length === 0))) {
+      throw new Error('TASK_TO_ACE_GRAPH_SOURCE_BINDING_MISMATCH');
+    }
+  }
+  const admission = admitCurrentGraphFeatureSnapshotV1({
+    workspaceRevision: input.workspaceRevision, graphRevision: input.graphRevision,
+    ordinalMapChecksum: input.ordinalMap.ordinalMapChecksum, graphManifestStatus: 'SEALED_CURRENT',
+    expectedPacketKeys: [...selected].filter((key): key is string => key !== null),
+    rows: supplied.rows.filter(row => selected.has(row.packetKey)).map(row => ({
+      ...row, pagerank: row.pagerank ?? null, personalizedPageRank: row.personalizedPageRank ?? null,
+      communityId: row.communityId ?? null,
+    })),
+    ...(supplied.projectionBinding ? { projectionBinding: supplied.projectionBinding } : {}),
+  });
+  if (admission.status !== 'ADMITTED' || admission.rowCount !== input.ordinalMap.rowCount) {
+    throw new Error('TASK_TO_ACE_GRAPH_COHORT_MISMATCH');
+  }
+  return admission;
 }
 
 export interface CanonicalEg2EvidenceV1 {
@@ -72,6 +135,7 @@ export interface CanonicalEg2EvidenceV1 {
   representationRevision: string;
   modelId: 'google/embeddinggemma-2';
   modelArtifactSha256: string;
+  modelRevision?: string;
   tokenizerSha256: string;
   inputRecipeSha256: string;
   inputSha256: string;
@@ -577,6 +641,8 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   });
 
   let preAceRetrieval: unknown = null;
+  let suppliedGraphAdmission: GraphFeatureSnapshotAdmissionV1 | undefined;
+  const parentOrdinalMap = ordinalMap;
   let featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>> = {};
   if (input.retrieveBeforeAce) {
     try {
@@ -601,6 +667,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_LANE_IDENTITY_INVALID');
       }
       featureLanesByCanonicalId = selectedLanes;
+      suppliedGraphAdmission = retrieval.graphAdmission;
       provenChunks = provenChunks.filter((chunk) => selectedIds.has(chunk.canonicalChunkId));
       if (provenChunks.length !== selectedIds.size) throw new Error('TASK_TO_ACE_PRE_ADMISSION_RETRIEVAL_CHUNK_SET_MISMATCH');
       const selectedCandidateIds = new Set(selectedIds);
@@ -647,6 +714,19 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     return chunk;
   });
 
+  let qualifiedQuery: QualifiedEg2QueryForCandidatesV1 | undefined;
+  let semanticScores: Map<string, number> | null = null;
+  try {
+    qualifiedQuery = input.resolveQualifiedEg2Query ? await input.resolveQualifiedEg2Query(representationRevision) : input.qualifiedEg2Query;
+    if (qualifiedQuery) semanticScores = scoreQualifiedEg2CandidatesV1({ query: qualifiedQuery, workspaceRevision,
+      representationRevision, chunks: provenChunks,
+      proofs: new Map(provenChunks.map(chunk => [chunk.chunkRowId, canonicalEg2Readbacks!.get(chunk.chunkRowId)!])) });
+  } catch {
+    return { schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
+      status: 'BLOCKED_NUMERICAL_ARTIFACT' as const, blocker: 'QUALIFIED_EG2_QUERY_SCORE_INVALID',
+      checkedRefs: [...candidateRefs], task: taskView.task, taskIdentity: taskView.identity,
+      contextManifest: null, canonicalAuthority: false as const, writesPerformed: false as const };
+  }
   const featureRevision = sha256OfBuffer(JSON.stringify({
     schema: 'atlas.task-to-ace-feature-snapshot.v1',
     taskRevision: taskView.task.revision,
@@ -656,6 +736,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     vectorDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.vectorSha256),
     inputDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.inputSha256),
     receiptDigests: provenChunks.map((chunk) => canonicalEg2Readbacks.get(chunk.chunkRowId)!.executionReceiptSha256),
+    queryRepresentation: qualifiedQuery?.representation ?? null,
     sourceRevisions: provenChunks.map((chunk) => chunk.sourceRevision),
     candidateSetChecksum: createHash('sha256').update(provenChunks.map((c) => c.canonicalChunkId).join(',')).digest('hex'),
   }));
@@ -665,6 +746,14 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   const candidateSetChecksum = createHash('sha256')
     .update(provenChunks.map((c) => c.canonicalChunkId).join(','))
     .digest('hex');
+
+  let graphAdmission: GraphFeatureSnapshotAdmissionV1 | undefined;
+  if (suppliedGraphAdmission && graphRevision) {
+    graphAdmission = bindTaskGraphAdmissionV1({
+      supplied: suppliedGraphAdmission, parentOrdinalMap, ordinalMap, workspaceRevision, graphRevision,
+    });
+  }
+  const graphRows = new Map(graphAdmission?.rows.map(row => [row.packetKey, row]) ?? []);
 
   const featureAdmission = admitCurrentCandidateFeatureSnapshotV1({
     ordinalMap,
@@ -680,10 +769,14 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       sourceRevision: chunk.sourceRevision,
       graphRevision,
       semanticRevision: representationRevision,
+      semanticRelevance: semanticScores?.get(chunk.canonicalChunkId) ?? null,
+      graphAuthority: graphRows.get(chunk.packetKey)?.pagerank ?? null,
       featureRevision,
       representationBindings: ordinalMap.candidates[idx]!.representationBindings,
       degradedIdentity: ordinalMap.candidates[idx]!.degradedIdentity,
-      laneMask: [...(featureLanesByCanonicalId[chunk.canonicalChunkId] ?? [])],
+      laneMask: [...new Set([...(featureLanesByCanonicalId[chunk.canonicalChunkId] ?? []).filter(lane => lane !== 'graph'),
+        ...(graphRows.get(chunk.packetKey)?.pagerank != null ? ['graph' as const] : []),
+        ...(semanticScores?.has(chunk.canonicalChunkId) ? ['semantic' as const] : [])])],
       evidenceRefs: [chunk.sourceRef, taskView.task.sourceRef],
     })),
     featureRevision,
@@ -692,7 +785,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     candidateSetChecksum,
     sourceChunkCohortStatus: 'REVISION_QUALIFIED',
     semanticCohortStatus: 'ADMITTED',
-    graphFeatureStatus: 'ADMITTED',
+    graphFeatureStatus: [...graphRows.values()].some(row => row.pagerank !== null) ? 'ADMITTED' : 'UNAVAILABLE',
   });
 
   const contextAdmission = admitCurrentAceContextManifestV1({
@@ -702,7 +795,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     retrievalPolicyRevision: 'retrieval-policy-v1',
     acePlaybookRevision: 'ace-playbook-v1',
     representationRevision,
-    modelRevision: 'gemma4-legal-iq4xs-direct',
+    modelRevision: 'deterministic-planner-v1',
     promptTemplateRevision: 'error-agent-prompt-v1',
     graphRevision,
   });
@@ -754,7 +847,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     registry,
     arguments: { sourceRef: primary.sourceRef, sourceSymbol: 'slice_target' },
     evidenceRefs: [primary.sourceRef],
-    proposerModelRevision: 'gemma4-legal-iq4xs-direct',
+    proposerModelRevision: 'deterministic-planner-v1',
     contextManifestChecksum: contextChecksum,
   });
 
@@ -766,9 +859,9 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     toolRegistryRevision: registry.toolRegistryRevision,
     primeAgentRevision: 'prime-agent-v1',
     plannerRevision: 'deterministic-planner-v1',
-    modelRevision: 'gemma4-legal-iq4xs-direct',
+    modelRevision: 'deterministic-planner-v1',
     adapterRevision: 'no-adapter-v1',
-    tokenizerRevision: 'gemma4-tokenizer-v1',
+    tokenizerRevision: 'UNRESOLVED_NO_MODEL_INFERENCE',
     policyRevision: policy.policyRevision,
     expectedSequence: [{
       stepOrdinal: 0,
@@ -847,6 +940,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     contextManifest,
     planReceipt,
     errorAgentReplay: {
+      executionMode: 'LOCAL_FIXTURE' as const,
       receiptOutputChecksum: replay.receipts[0]!.outputChecksum,
       receiptEnvelopeChecksum: replay.receipts[0]!.envelopeChecksum,
       closedStatus: replay.finalState,
