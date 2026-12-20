@@ -656,6 +656,7 @@ const toolRegistry = new Map<string, ToolHandler>();
 const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set([
   'db.schema_overview',
   'db.table_inspect',
+  'ops.search_tools',
 ]);
 
 // Several handlers in this file return a bare object (e.g. `{ status: 'success', workstation }`)
@@ -685,7 +686,7 @@ function normalizeToolResult(result: unknown): { content: Array<{ type: 'text'; 
 // AND record tool invocations to Engram memory (PostgreSQL + BM25/HNSW)
 const _origRegister = server.registerTool.bind(server);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-(server as any).registerTool = (name: string, options: any, handler: any) => {
+const wrapTraceToolHandler = (name: string, handler: any) => {
   const wrappedHandler = async (args: any, extra: any) => {
     const startTime = Date.now();
     try {
@@ -749,9 +750,15 @@ const _origRegister = server.registerTool.bind(server);
       throw err;
     }
   };
-  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+  return wrappedHandler;
+};
+
+(server as any).registerTool = (name: string, options: any, handler: any) => {
+  const wrappedHandler = wrapTraceToolHandler(name, handler);
   try {
-    return _origRegister(name, options, wrappedHandler);
+    const registered = _origRegister(name, options, wrappedHandler);
+    if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+    return registered;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message.includes('already registered')) return undefined;
@@ -763,19 +770,12 @@ const _origTool = server.tool.bind(server);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (server as any).tool = (name: string, ...rest: any[]) => {
   const handler = rest[rest.length - 1];
-  const wrappedHandler = async (args: any, extra: any) => {
-    try {
-      console.log(`[mcp] DISPATCH tool (legacy): ${name}`);
-      return await handler(args, extra);
-    } catch (err) {
-      console.error(`[mcp] ERROR in tool ${name} (legacy):`, err);
-      throw err;
-    }
-  };
-  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+  const wrappedHandler = wrapTraceToolHandler(name, handler);
   const newRest = [...rest];
   newRest[newRest.length - 1] = wrappedHandler;
-  return (_origTool as any)(name, ...newRest);
+  const registered = (_origTool as any)(name, ...newRest);
+  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
+  return registered;
 };
 
 
@@ -7286,6 +7286,7 @@ server.registerTool(
   async ({ query, top_k, domain, bootstrap }) => {
     const selection = await selectToolsForQuery({
       query,
+      registeredToolNames: [...toolRegistry.keys()],
       topK: top_k,
       domain,
       bootstrap,

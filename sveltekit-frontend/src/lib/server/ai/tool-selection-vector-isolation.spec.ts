@@ -34,4 +34,19 @@ describe('tool selector representation isolation', () => {
 		expect(result.source).toBe('fallback');
 		expect(result.mcp_names).toContain('codebase.rg_search');
 	});
+
+	it('limits discovery to exact registered names in the existing policy catalog', async () => {
+		const result = await selectToolsForQuery({
+			query: 'search codebase',
+			topK: 12,
+			registeredToolNames: ['codebase.rg_search', 'unknown.tool'],
+		});
+		expect(result.mcp_names).toEqual(['codebase.rg_search']);
+		expect(result.tool_defs.map((tool) => tool.function.name)).toEqual(['codebase__rg_search']);
+	});
+
+	it('returns no tools when the runtime registry is empty', async () => {
+		const result = await selectToolsForQuery({ query: 'search', registeredToolNames: [] });
+		expect(result.mcp_names).toEqual([]);
+	});
 });

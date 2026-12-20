@@ -57,6 +57,17 @@ describe('TRACE MCP registration boundary', () => {
     expect(wrapperSource).not.toContain('confidence: 0.3');
   });
 
+  it('uses the same observation wrapper for legacy and modern registrations', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
+    const modern = source.slice(source.indexOf('(server as any).registerTool ='), source.indexOf('const _origTool ='));
+    const legacy = source.slice(source.indexOf('(server as any).tool ='), source.indexOf('registerNewTools(server'));
+    expect(modern).toContain('wrapTraceToolHandler(name, handler)');
+    expect(legacy).toContain('wrapTraceToolHandler(name, handler)');
+    expect(modern.indexOf('_origRegister(')).toBeLessThan(modern.indexOf('toolRegistry.set('));
+    expect(legacy.indexOf('(_origTool as any)(')).toBeLessThan(legacy.indexOf('toolRegistry.set('));
+    expect(source).toContain('registeredToolNames: [...toolRegistry.keys()]');
+  });
+
   it('does not persist caller-supplied markdown as an ACE candidate packet', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
     const packetStart = source.indexOf('// Tool 5: build_ace_packet');

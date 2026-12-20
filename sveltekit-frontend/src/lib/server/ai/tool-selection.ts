@@ -25,6 +25,8 @@ export interface ToolDefinitionEntry {
 }
 
 export interface ToolSelectionInput {
+  /** Exact names registered by the calling MCP server, when available. */
+  registeredToolNames?: readonly string[];
   query: string;
   topK?: number;
   domain?: string;
@@ -594,13 +596,15 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
   // Use the existing deterministic tool-catalog lexical ranker while the
   // admitted EG2 manifest/query lane is unavailable. This is a local lexical
   // fallback, not BM25 or a semantic retrieval claim.
-  const rankedNames = rankToolsByQuery(input.query, TOOL_POLICY_CATALOG, topK * 2).map((tool) => tool.name);
+  const registered = input.registeredToolNames && new Set(input.registeredToolNames);
+  const catalog = registered ? TOOL_POLICY_CATALOG.filter((tool) => registered.has(tool.name)) : TOOL_POLICY_CATALOG;
+  const rankedNames = rankToolsByQuery(input.query, catalog, topK * 2).map((tool) => tool.name);
   const source: ToolSelectionResult['source'] = 'fallback';
 
   const selection = selectToolDescriptors({
     query: input.query,
     turnNumber: bootstrap ? 1 : 4,
-    tools: TOOL_POLICY_CATALOG,
+    tools: catalog,
     usage: recentUsage,
     requestedToolNames: input.requestedToolNames,
     requiredCategories: input.requiredCategories,
