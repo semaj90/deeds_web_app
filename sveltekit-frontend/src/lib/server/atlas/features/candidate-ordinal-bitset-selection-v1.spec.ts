@@ -10,6 +10,8 @@ import {
   buildCandidateOrdinalBitsetSelectionV1,
   composeCandidateOrdinalEligibilityV1,
   compileCandidateOrdinalBitsetGateV1,
+  encodeCandidateValkeyBitmapV1,
+  decodeCandidateValkeyBitmapV1,
   selectCandidateFeatureRowsWithOrdinalBitsetV1,
 } from './candidate-ordinal-bitset-selection-v1.js';
 
@@ -74,6 +76,19 @@ function makeFeatureSnapshot(ordinalMap: ReturnType<typeof makeMap>) {
 }
 
 describe('CandidateOrdinalBitsetSelectionV1', () => {
+  it('round trips Valkey MSB-first payloads and rejects changed bits or tail padding', () => {
+    const ordinalMap = makeMap();
+    const selection = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals: [0, 2] });
+    const bytes = encodeCandidateValkeyBitmapV1({ ordinalMap, selection });
+    expect([...bytes]).toEqual([0xa0]);
+    expect(decodeCandidateValkeyBitmapV1({ ordinalMap, manifest: selection.manifest, bytes })).toEqual(selection);
+    expect(() => decodeCandidateValkeyBitmapV1({ ordinalMap, manifest: selection.manifest, bytes: Buffer.from([0x80]) }))
+      .toThrow('VALKEY_BITMAP_RECEIPT_MISMATCH');
+    expect(() => decodeCandidateValkeyBitmapV1({ ordinalMap, manifest: selection.manifest, bytes: Buffer.from([0xa1]) }))
+      .toThrow('VALKEY_BITMAP_NONZERO_TAIL');
+    expect(() => decodeCandidateValkeyBitmapV1({ ordinalMap: makeMap(revision('e')), manifest: selection.manifest, bytes }))
+      .toThrow('VALKEY_BITMAP_MAP_MISMATCH');
+  });
   it('intersects mandatory masks and unions alternative lanes within the same map', () => {
     const ordinalMap = makeMap();
     const mask = (selectedOrdinals: number[]) => buildCandidateOrdinalBitsetSelectionV1({ ordinalMap, selectedOrdinals });

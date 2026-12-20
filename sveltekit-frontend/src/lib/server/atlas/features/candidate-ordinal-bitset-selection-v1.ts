@@ -9,7 +9,6 @@ import {
 import {
   fromPostgresBytea,
   getSetBits,
-  setBitsV1,
   createAlignedBitsetBlob,
   toPostgresBytea,
   bitwiseAnd,
@@ -75,8 +74,7 @@ export function buildCandidateOrdinalBitsetSelectionV1(input: {
     seen.add(ordinal);
   }
 
-  const blob = createAlignedBitsetBlob(ordinalMap.rowCount);
-  setBitsV1(blob, seen);
+  const blob = createAlignedBitsetBlob(ordinalMap.rowCount, [...seen]);
   const bytea = toPostgresBytea(blob);
   const manifest = candidateOrdinalBitsetSelectionV1Schema.parse({
     schema: 'atlas.candidate-ordinal-bitset-selection.v1',
@@ -199,4 +197,41 @@ export function compileCandidateOrdinalBitsetGateV1(input: {
 function assertSelectionBytes(bytea: Uint8Array, manifest: CandidateOrdinalBitsetSelectionV1): void {
   if (bytea.byteLength !== manifest.byteLength) throw new Error('ORDINAL_BITSET_SELECTION_LENGTH_MISMATCH');
   if (sha256Bytes(bytea) !== manifest.byteaSha256) throw new Error('ORDINAL_BITSET_SELECTION_SHA256_MISMATCH');
+}
+
+/** Encode only ordinal payload bits for Redis/Valkey GETBIT/BITOP (MSB first).
+ * The ATLASBIT header is never part of the remote bitmap. No cache write is performed.
+ */
+export function encodeCandidateValkeyBitmapV1(input: {
+  ordinalMap: unknown; selection: CandidateOrdinalBitsetSelectionArtifactV1;
+}): Buffer {
+  compileCandidateOrdinalBitsetGateV1(input);
+  const blob = fromPostgresBytea(input.selection.bytea, 'BYTEA_PAYLOAD');
+  const bytes = Buffer.alloc(Math.ceil(blob.bitCount / 8));
+  for (const ordinal of getSetBits(blob)) bytes[Math.floor(ordinal / 8)] |= 0x80 >> (ordinal % 8);
+  return bytes;
+}
+
+/** Decode a Valkey bitmap only against its expected immutable selection receipt. */
+export function decodeCandidateValkeyBitmapV1(input: {
+  ordinalMap: unknown; manifest: CandidateOrdinalBitsetSelectionV1; bytes: Uint8Array;
+}): CandidateOrdinalBitsetSelectionArtifactV1 {
+  const map = assertMap(input.ordinalMap);
+  const manifest = candidateOrdinalBitsetSelectionV1Schema.parse(input.manifest);
+  if (manifest.ordinalMapChecksum !== map.ordinalMapChecksum || manifest.workspaceRevision !== map.workspaceRevision ||
+      manifest.candidateSnapshotRevision !== map.candidateSnapshotRevision || manifest.bitCount !== map.rowCount ||
+      input.bytes.byteLength !== Math.ceil(map.rowCount / 8)) throw new Error('VALKEY_BITMAP_MAP_MISMATCH');
+  const remainder = map.rowCount % 8;
+  if (remainder && (input.bytes[input.bytes.length - 1]! & ((1 << (8 - remainder)) - 1)))
+    throw new Error('VALKEY_BITMAP_NONZERO_TAIL');
+  const selectedOrdinals: number[] = [];
+  for (let i = 0; i < map.rowCount; i++) if (input.bytes[Math.floor(i / 8)]! & (0x80 >> (i % 8))) selectedOrdinals.push(i);
+  const selection = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: map, selectedOrdinals });
+  if (canonicalSelectionIdentity(selection.manifest) !== canonicalSelectionIdentity(manifest))
+    throw new Error('VALKEY_BITMAP_RECEIPT_MISMATCH');
+  return selection;
+}
+
+function canonicalSelectionIdentity(manifest: CandidateOrdinalBitsetSelectionV1): string {
+  return JSON.stringify(candidateOrdinalBitsetSelectionV1Schema.parse(manifest));
 }

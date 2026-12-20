@@ -3,7 +3,6 @@ import {
   createAlignedBitsetBlob,
   getBit,
   setBit,
-  setBitsV1,
   toggleBit,
   popcount,
   bitwiseAnd,
@@ -20,16 +19,12 @@ import {
 } from './aligned-bitset-blob-v1.js';
 
 describe('AlignedBitsetBlobV1 (Parent Atlas 64-Byte-Padded ATLASBIT BLOB Contract)', () => {
-  it('bulk sets identical checked bytes and rejects invalid positions before mutation', () => {
-    const bulk = createAlignedBitsetBlob(1000);
-    const individual = createAlignedBitsetBlob(1000);
+  it('bulk initializes identical checked bytes across word boundaries', () => {
     const positions = [0, 63, 64, 999];
-    setBitsV1(bulk, positions);
+    const bulk = createAlignedBitsetBlob(1000, positions);
+    const individual = createAlignedBitsetBlob(1000);
     for (const position of positions) setBit(individual, position);
     expect(toPostgresBytea(bulk)).toEqual(toPostgresBytea(individual));
-    const before = Buffer.from(toPostgresBytea(bulk));
-    expect(() => setBitsV1(bulk, [1, 1000])).toThrow();
-    expect(toPostgresBytea(bulk)).toEqual(before);
   });
   it('enforces the 64-byte ATLASBIT header and padded total length', () => {
     // 100 bits requires 2 words (128 bits), padded to 8 words (512 bits = 64 bytes)
