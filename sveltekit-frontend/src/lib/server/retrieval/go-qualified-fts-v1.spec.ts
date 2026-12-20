@@ -42,7 +42,14 @@ describe('qualified Go FTS', () => {
     expect(() => qualifyGoFtsResponseV1(response, bm25)).toThrow();
     expect(() => qualifyGoFtsResponseV1({ ...response, lane: 'postgres_bm25', score_type: 'PARADEDB_BM25' }, bm25)).toThrow();
     const scored = { ...row, score_type: 'PARADEDB_BM25' };
-    expect(qualifyGoFtsResponseV1({ ...response, lane: 'postgres_bm25', score_type: 'PARADEDB_BM25', results: [scored] }, bm25)).toEqual([scored]);
+    const proven = { ...response, lane: 'postgres_bm25', score_type: 'PARADEDB_BM25', scorer_revision: 'pg-search-bm25-v1',
+      capability: { trueBm25: true, operation: 'BM25_SEARCH', capabilityId: 'go-retrieval:postgres-bm25:v1', scoreType: 'PARADEDB_BM25' }, results: [scored] };
+    expect(qualifyGoFtsResponseV1(proven, bm25)).toEqual([scored]);
+    for (const capability of [undefined, { ...proven.capability, trueBm25: false },
+      { ...proven.capability, operation: 'POSTGRES_FTS_SEARCH' }, { ...proven.capability, scoreType: 'PG_TS_RANK_CD' }]) {
+      expect(() => qualifyGoFtsResponseV1({ ...proven, capability }, bm25)).toThrow('QUALIFIED_BM25_CAPABILITY_UNPROVEN');
+    }
+    expect(() => qualifyGoFtsResponseV1({ ...proven, scorer_revision: 'legacy' }, bm25)).toThrow();
   });
   it('accepts distinct chunks in one packet and the stored bare lineage digest', () => {
     const first = { ...row, lineage_binding_checksum: 'c'.repeat(64) };

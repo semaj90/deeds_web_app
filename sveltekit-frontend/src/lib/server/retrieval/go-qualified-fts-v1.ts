@@ -25,6 +25,13 @@ export function qualifyGoFtsResponseV1(data: Record<string, unknown>, scope: Qua
     const expected = 'sha256:' + createHash('sha256').update(query.trim(), 'utf8').digest('hex');
     if (data.query_checksum !== expected) throw new Error('QUALIFIED_FTS_QUERY_MISMATCH');
   }
+  const capability = data.capability && typeof data.capability === 'object'
+    ? data.capability as Record<string, unknown> : null;
+  if (scope.scorer === 'PARADEDB_BM25' && (
+    capability?.trueBm25 !== true || capability.operation !== 'BM25_SEARCH' ||
+    capability.capabilityId !== 'go-retrieval:postgres-bm25:v1' ||
+    capability.scoreType !== 'PARADEDB_BM25' || data.scorer_revision !== 'pg-search-bm25-v1'
+  )) throw new Error('QUALIFIED_BM25_CAPABILITY_UNPROVEN');
   if (data.qualified_only !== true || data.qualified_workspace_revision !== scope.workspaceRevision ||
       data.lane !== (scope.scorer === 'PARADEDB_BM25' ? 'postgres_bm25' : 'postgres_fts') ||
       (scope.scorer === 'PARADEDB_BM25' && data.score_type !== 'PARADEDB_BM25') || !Array.isArray(data.results)) {
