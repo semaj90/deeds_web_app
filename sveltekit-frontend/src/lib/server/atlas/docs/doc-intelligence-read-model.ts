@@ -117,6 +117,8 @@ export interface CapabilityReadout {
 }
 
 export interface DocSearchHit {
+	/** Raw PostgreSQL ts_rank for this query, absent for local/dense lanes. */
+	postgresFtsScore?: number | null;
 	provider: string | null;
 	title: string;
 	sourceId: string;
@@ -716,6 +718,7 @@ export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; 
 					// Canonical lane: the existing generated search_vector (GIN) is the only lexical owner; filters are optional exact matches.
 					`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, c.domain_class, c.domain_tags, p.id AS page_id, p.title, p.provider, p.product,
 					        p.product_version, p.url, p.source_authority, p.evidence_revision AS page_evidence_revision,
+					        ts_rank(c.search_vector, query) AS fts_score,
 					        ts_headline('english', c.text, query, 'MaxFragments=1,MaxWords=35,MinWords=12,StartSel=«,StopSel=»') AS excerpt
 					   FROM atlas_external_doc_chunks c
 					   JOIN atlas_external_doc_pages p ON p.id = c.page_id
@@ -730,7 +733,9 @@ export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; 
 				);
 				return {
 					query: q, mode: 'POSTGRES_FTS', postgresNote: null, filters: { product, productVersion },
-					hits: rows.map(canonicalDocHit)
+					hits: rows.map((row) => ({ ...canonicalDocHit(row),
+						postgresFtsScore: typeof row.fts_score === 'number' && Number.isFinite(row.fts_score) && row.fts_score > 0
+							? row.fts_score : null }))
 				};
 			}
 			postgresNote = 'DOC_CORPUS_POSTGRES_EMPTY';

@@ -9,6 +9,7 @@ import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocContextManifestFro
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 import { canonicalSha256V1 } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/canonical-hash-v1.js';
 import { readSerializedChatTokensV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/serialized-chat-token-readback-v1.js';
+import { bindExternalDocFtsScoreV1 } from './lib/external-doc-fts-score-binding-v1.mjs';
 
 const query = process.argv.find(arg => arg.startsWith('--query='))?.slice(8) ?? 'pgvector HNSW';
 const output = process.argv.find(arg => arg.startsWith('--output='))?.slice(9)
@@ -24,6 +25,8 @@ try {
   const search = await searchDocCorpus({ pool: client as never, root: process.cwd(), q: query,
     limit: 5, canonicalOfficialOnly: true });
   const readback = await readVerifiedCanonicalDocChunksV1({ pool: client as never, hits: search.hits });
+  const ftsByChunk = new Map(search.hits.filter(hit => hit.chunkId !== null)
+    .map(hit => [hit.chunkId!, hit.postgresFtsScore ?? null]));
   const map = buildExternalDocLexicalOrdinalMapV1({ readback, query });
   const snapshot = map && buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: map,
     producerRevision: 'atlas.external-doc-citation-readback.v1' });
@@ -47,6 +50,8 @@ try {
     return { chunkId: citation.chunkId, frozenOrdinal: matches ? entry.ordinal : null, matches: Boolean(matches) };
   });
   const frozenParity = frozenBindings.length > 0 && frozenBindings.every(row => row.matches);
+  const lexicalScoreBindings = map?.candidates.map(candidate => ({ candidateOrdinal: candidate.candidateOrdinal,
+    ...bindExternalDocFtsScoreV1(candidate, byChunk.get(candidate.chunkId), ftsByChunk.get(candidate.chunkId)) })) ?? [];
   // Count the complete rendered chat template, including instructions and query.
   const env = loadRepoEnv(process.env);
   const tokenizerEndpoint = env.LLAMA_SERVER_URL;
@@ -85,6 +90,7 @@ try {
     wholePromptBudgetScope: 'DIAGNOSTIC_CHAT_TEMPLATE_NO_INFERENCE',
     frozenCorpusChecksum: frozenChecksum, frozenOrdinalMapSha256: frozen.ordinalMapSha256,
     frozenParity, frozenBindings,
+    lexicalScoreOwner: 'POSTGRES_TS_RANK', lexicalScoreBindings,
     featureAvailability: snapshot?.snapshot.rows.map(row => ({
       candidateOrdinal: row.candidateOrdinal,
       availability: row.featureAvailability,

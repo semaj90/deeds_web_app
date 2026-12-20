@@ -179,7 +179,7 @@ describe('server read model', () => {
 describe('search', () => {
 	const canonicalRow = (over: Record<string, unknown> = {}) => ({
 		chunk_id: 'doc:pgvector:abc:3', chunk_evidence_revision: 'sha256:chunkrev', heading_path: ['Indexing', 'HNSW'], domain_class: 'retrieval', domain_tags: ['vector-search', 'indexing'], page_id: '11111111-2222-3333-4444-555555555555', title: 'pgvector',
-		provider: 'pgvector', product: 'pgvector', product_version: '0.8.3', url: 'https://x', source_authority: 'OFFICIAL', page_evidence_revision: 'sha256:pagerev', excerpt: 'halfvec «index»', ...over
+		provider: 'pgvector', product: 'pgvector', product_version: '0.8.3', url: 'https://x', source_authority: 'OFFICIAL', page_evidence_revision: 'sha256:pagerev', excerpt: 'halfvec «index»', fts_score: 0.25, ...over
 	});
 
 	it('returns canonical FTS hits with an explicit CANONICAL source class and full row provenance', async () => {
@@ -193,6 +193,7 @@ describe('search', () => {
 		});
 		// chunk grain and page grain must never be conflated
 		expect(r.hits[0].chunkEvidenceRevision).not.toBe(r.hits[0].revision);
+		expect(r.hits[0].postgresFtsScore).toBe(0.25);
 	});
 
 	it('applies bounded exact-match product/version filters as query parameters', async () => {
