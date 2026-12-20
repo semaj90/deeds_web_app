@@ -154,9 +154,9 @@ export function rankTools(req: ToolRankingRequest): RankedTool[] {
   const candidates: RankedTool[] = [];
 
   for (const tool of TOOL_REGISTRY.values()) {
-    // Risk is an eligibility gate, not a score penalty. A high relevance score
-    // must never make a write-capable tool eligible by itself.
-    if (tool.risk !== 'read_only' && !authorized.has(tool.name)) continue;
+    // The caller supplies names admitted by its permission owner, including
+    // read-only tools. Risk and relevance cannot grant access to a tool.
+    if (!authorized.has(tool.name)) continue;
 
     // Filter by input manifold compatibility when specified
     if (inputManifold && inputManifold.length > 0) {

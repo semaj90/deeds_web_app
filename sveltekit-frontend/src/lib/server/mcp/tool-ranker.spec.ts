@@ -50,4 +50,11 @@ describe('MCP tool ranking eligibility and independent features', () => {
     expect(withoutAuthorization.map(({ profile }) => profile.name)).not.toContain('ops.run_targeted_test');
     expect(withAuthorization.map(({ profile }) => profile.name)).toContain('ops.run_targeted_test');
   });
+
+  it('requires authorization for read-only tools as well', () => {
+    const denied = rankTools({ hmmSection: 'FACTS', confidence: 1, limit: 20 });
+    const admitted = rankTools({ hmmSection: 'FACTS', confidence: 1, limit: 20, authorizedToolNames: ['trace.kag_search'] });
+    expect(denied).toEqual([]);
+    expect(admitted.map(({ profile }) => profile.name)).toEqual(['trace.kag_search']);
+  });
 });
