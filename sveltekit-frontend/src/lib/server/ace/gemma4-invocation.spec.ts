@@ -13,7 +13,7 @@ function fixture(tokens: unknown) {
     .mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
     .mockResolvedValueOnce(ok({ prompt: 'templated input' }))
     .mockResolvedValueOnce(ok({ tokens }))
-    .mockResolvedValueOnce({ ok: true, body: [streamMeta(3), Buffer.from('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n')] });
+    .mockResolvedValueOnce({ ok: true, body: [streamMeta(3), Buffer.from('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n'), Buffer.from('data: [DONE]\n')] });
   return new Gemma4Invoker('http://fixture.invalid');
 }
 
@@ -69,6 +69,7 @@ describe('verified Gemma request preflight', () => {
         Buffer.from('data: {"choices":[{"delta":{"reasoning_content":"private"}}]}\n'),
         Buffer.from('data: {"choices":[{"delta":{"content":"hello "}}]}\n'),
         Buffer.from('data: {"choices":[{"delta":{"content":"world"},"finish_reason":"stop"}]}\n'),
+        Buffer.from('data: [DONE]\n'),
       ] });
     const deltas: string[] = [];
     const result = await invoker.invoke('policy', 'query', options, content => deltas.push(content));
@@ -109,6 +110,18 @@ describe('verified Gemma request preflight', () => {
       ] });
     const deltas: string[] = [];
     expect((await invoker.invoke('policy', 'query', options, text => deltas.push(text))).finish_reason).toBe('error');
+    expect(deltas).toEqual([]);
+  });
+  it('rejects a truncated stream even after finish and usage arrive', async () => {
+    const invoker = fixture([1]);
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [streamMeta(1),
+        Buffer.from('data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"stop"}]}\n')] });
+    const deltas: string[] = [];
+    const result = await invoker.invoke('policy', 'query', options, text => deltas.push(text));
+    expect(result.finish_reason).toBe('error');
+    expect(result.content).toContain('GEMMA_STREAM_INCOMPLETE');
     expect(deltas).toEqual([]);
   });
 });

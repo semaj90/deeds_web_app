@@ -198,6 +198,7 @@ export class Gemma4Invoker {
         }
       }
 
+      if (bound) throw new Error('GEMMA_STREAM_INCOMPLETE');
       finishBoundStream();
       return {
         model,
