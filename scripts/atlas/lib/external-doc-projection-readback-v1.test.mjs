@@ -44,6 +44,15 @@ test('rejects a finite but unrelated vector', () => {
   assert.deepEqual(compareExternalDocReadbackV1(row, point).issues, ['VECTOR_DIRECTION_MISMATCH']);
 });
 
+test('rejects malformed pgvector components instead of coercing them to zero', () => {
+  const vector = [1, ...Array(767).fill(0)];
+  for (const invalid of ['', ' ', '0x0', 'Infinity', 'NaN']) {
+    const literal = `[1,${invalid},${Array(766).fill('0').join(',')}]`;
+    assert.equal(cosineReadbackV1(literal, vector), null);
+  }
+  assert.equal(cosineReadbackV1(`[1e0,${Array(767).fill('0').join(',')}]`, vector), 1);
+});
+
 test('requires the frozen representation identity when supplied', () => {
   const { row, point } = fixture();
   const manifest = { representation: 'semantic_768', representationRevision: 'cohort-v1', model: 'legacy-model' };

@@ -37,7 +37,6 @@ try {
     throw new Error('FROZEN_COHORT_DRIFT');
   const byChunk = new Map(rows.map(row => [row.chunk_id, row]));
   if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
-  if (byChunk.size !== rows.length) throw new Error('DUPLICATE_CANONICAL_CHUNK');
   do {
     const response = await fetch(`http://127.0.0.1:6333/collections/${collection}/points/scroll`, {
       method: 'POST', headers: { 'content-type': 'application/json' },

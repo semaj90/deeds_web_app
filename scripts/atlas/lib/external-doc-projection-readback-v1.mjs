@@ -7,7 +7,10 @@ const digest = (value) => typeof value === 'string' ? value.replace(/^sha256:/, 
 export function cosineReadbackV1(pgLiteral, vector) {
   if (typeof pgLiteral !== 'string' || !pgLiteral.startsWith('[') || !pgLiteral.endsWith(']') ||
       !Array.isArray(vector)) return null;
-  const source = pgLiteral.slice(1, -1).split(',').map(Number);
+  const components = pgLiteral.slice(1, -1).split(',');
+  // Number('') is zero. Reject malformed pgvector literals before conversion.
+  if (components.some(value => !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value.trim()))) return null;
+  const source = components.map(Number);
   if (source.length !== 768 || vector.length !== 768 ||
       !source.every(Number.isFinite) || !vector.every(Number.isFinite)) return null;
   let dot = 0, a = 0, b = 0;
