@@ -4028,5 +4028,1181 @@
     "sha256": "e6b8a513e36084baec6e5fe09f5fb861b553ab236f88a2a7bd17cf7ffe19856f",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "EG2 turbo8 registry audit output written to a file literally named --help; earlier run than the dated report."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-22T235312Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-22T235312Z.json",
+    "sha256": "85620f76cec11fd7ce3534c0af559c83816406d386633673ed7fb39e28c9ee86",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T001343Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T001343Z.json",
+    "sha256": "4b79a40b562eb7c1fc6d5857f2116df28ddafd5fd05b3d59e8539b60c93acfe3",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T002351Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T002351Z.json",
+    "sha256": "bd8db1871fcb4213178011f239d7fa0200f9abd9f11d57cdb4970de83754cc9c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T003155Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T003155Z.json",
+    "sha256": "01446d9b632bda9471669d0a644357ed02333ddb80ba8493f8624b75436dde93",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T003705Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T003705Z.json",
+    "sha256": "8f2db59e9020d8da151e9c495fcbf1eed085f91faed0a0354e2e98b266ac0b13",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T003931Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T003931Z.json",
+    "sha256": "7f4d6923c3fa96e7eb0224f4dcca1fe4009c896142106a445674b2b9e783b376",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T004135Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T004135Z.json",
+    "sha256": "833236e2c5f227c582fae01999eca45a712453de496140e27f627770cf3bbd5a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T004346Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T004346Z.json",
+    "sha256": "75a7a2fa27169097a8f7d927096e6f49bc705385bb6240f92366fff33e497021",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T004821Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T004821Z.json",
+    "sha256": "c25f4a20cb1b2d3f5e40b2ba859966de5482c7eabd38aa212ec1a2314ab33c4b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T010020Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T010020Z.json",
+    "sha256": "ba70f34d29ea3bc5331fe73e566690bc96590725ab5c34ea3b8eddaececa25b5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T010603Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T010603Z.json",
+    "sha256": "40b5697cbb99933dec9c0d53257f1b062e1207cb635769f3e0ce6f2cca6eb60b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T010924Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T010924Z.json",
+    "sha256": "ef89a022f4639e6e04c8dcc69a93fa507791184b9483bcedfc4ba958ac61b581",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T011040Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T011040Z.json",
+    "sha256": "4c2d089ffa8fd0d02abd9276ab4ad2151d38bb9d1a61c1076e94d8206aa13e0c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T013155Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T013155Z.json",
+    "sha256": "95c2b74f5adb99c7b433d4db01ec674a703ea1c589efcbe02c969e0b681d23e0",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T014743Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T014743Z.json",
+    "sha256": "19b5049aab0da4deede7ab88e3e7e24d47d3f2f87b615d5b7775c58df267ae2a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T015734Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T015734Z.json",
+    "sha256": "c06d0be582bb2b5dc9757bf41bc106c28b55474416be6f00f21c33bab5320e00",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T020315Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T020315Z.json",
+    "sha256": "29ce8edf05a598124454eaf385b5dd3b45bd6fb126ed4b009d345ff45374d38f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T020936Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T020936Z.json",
+    "sha256": "0ebaeb0acb63478c9fee76676113a3f115e0a3d2e3911f32a6723455d825fbfa",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T021153Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T021153Z.json",
+    "sha256": "1fbb2572fca0dee67f02aa5cafc8f4032360d7943451c05eda38cb67cc9b8f58",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T021631Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T021631Z.json",
+    "sha256": "4f113ca13f235655c82f4cc298ba5f6b306455f3d855db0ec985b60d08b7dd40",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T021918Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T021918Z.json",
+    "sha256": "2e4349301c09e6f76aaceabe2eabc0b95eb59cfb5cac3a5649ddf76e3c02cefd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T022844Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T022844Z.json",
+    "sha256": "abf746e8b514ac291f547a24d9930d31937b5592cde06a6b4c952f593782c2ff",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T030958Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T030958Z.json",
+    "sha256": "84e4140a24457216bb5fdb82f0cdb1c2cbe52f30f1ead76cb5d9280a77cbe28e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T032605Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T032605Z.json",
+    "sha256": "6c541215500999ba3fbb1164694689292a261d00eee8b2cde514d1251d90583e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T034639Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T034639Z.json",
+    "sha256": "6161291223f0d027bc02035453afb1b07b26f35e555ce0a40fbab6d71b30ef8d",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T035257Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T035257Z.json",
+    "sha256": "37babfb21187c1829c8362a58361a69e3091e7c5664e70a0be2981765ff3bf04",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T040301Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T040301Z.json",
+    "sha256": "4515704240f9f6ad0d64195c9fb9d8560df7ac636c22cc57c3e5e612ef8f8da7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T040744Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T040744Z.json",
+    "sha256": "54eeadb2094544a770d471a7896df6dbb189685876240b0030b1b5c9eec3ad1c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T042128Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T042128Z.json",
+    "sha256": "fd86720a4961f640a7862cdc0aed9664219901fbe77d4f8140bc11f9340c0810",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T044517Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T044517Z.json",
+    "sha256": "a5d1e5178b64048d378c92874c825517b6f7739d704a824bf83d2cc78b4a4b33",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T160746Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T160746Z.json",
+    "sha256": "acc4473b9a967436cd68fe3e2e656a5783d011b83c880508aeaffcd06a1c03ec",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T161730Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T161730Z.json",
+    "sha256": "f05f6d68ba12380211fb98a774fdddbb393a7e9b6f9ad258dd991e097804008a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T162231Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T162231Z.json",
+    "sha256": "0b725e042e65084aef842e319365537a15a2b8f5832870641fc22955ee58c130",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T163122Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T163122Z.json",
+    "sha256": "70fb6a827428dde4a831f52427aa547a256a7b282cc18835ed8aa48a0d7f7d97",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T163815Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T163815Z.json",
+    "sha256": "1b7addca9498bde22507e8bec4f3ba18d20b43344fa6285592d81419a39668ed",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T164520Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T164520Z.json",
+    "sha256": "1b22918c7a8388cb60ae37a8138982a139681f967320beb9a41e622077e65736",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T165049Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T165049Z.json",
+    "sha256": "8348e9375de9637ffdc3e65aa21775ffa5ef308ad73afd990c5eeddcb8d22f29",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T170756Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T170756Z.json",
+    "sha256": "abdafb86affcca27c789b6a9ad2eeab5fdc22767b7395d1a3d81609e774b0de6",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T171836Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T171836Z.json",
+    "sha256": "86b79a84a8bcaa5f5fab859ccc32c640e358130eaef2343a96ec77d2224e7b95",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T173323Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T173323Z.json",
+    "sha256": "12a2cc321b7fb77315722a25a90bc09b5c72a3300969796cf972983537be4306",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T174940Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T174940Z.json",
+    "sha256": "554535954ed689e7e69e90e1afc5d83ad7dbcbf5d4b2134b51e02f9583db3bc8",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T182726Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T182726Z.json",
+    "sha256": "d075fa3c02809095cb60c4e80f963ddfa8508a722c68e1cc28a96b3e6e6d63ea",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T191042Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T191042Z.json",
+    "sha256": "546e2bb15857fffce7a40953c51e0dc8da309b33959ae5e76c477e1e47e3e4cf",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T191734Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T191734Z.json",
+    "sha256": "4632661efe76e54d7fbb629e194c7e0cdeb3006195a61f91af06dd0a4fb1bed2",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T191840Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T191840Z.json",
+    "sha256": "5235687420bfaac71f434dbbe5c05e3e2361fb8083747c0f3dee3f819ac07124",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T192505Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T192505Z.json",
+    "sha256": "10ff08250f9719cbfcc744780cae0de564b221bd69ec98b76600264ea171b17a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T193058Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T193058Z.json",
+    "sha256": "86032138241bedeb00a00598d3f929f3367e8487a01fe8855ba03d349c1d9441",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T193418Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T193418Z.json",
+    "sha256": "4752368d199e10099d9e81125db4d9556467e9b1eb322943a472ed23ebdbef16",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T194535Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T194535Z.json",
+    "sha256": "d636ddc33850d7f18677ac42969d25795e3bed5f071224d718c8120a5fece76f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T200931Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T200931Z.json",
+    "sha256": "1c4e37fa9feced13f198f4cfe366672db9ce606a2ac0de731a816a1c683611a2",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T203112Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T203112Z.json",
+    "sha256": "4be78edd95c2b6ae4c7f9fc2ffe9ae1598e806517f0c3eff630bb6976a84881f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T204551Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T204551Z.json",
+    "sha256": "6718563cce77f4d7ed7973a6d8581af6934d0d6ce7f25385310b69752d936784",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T205315Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T205315Z.json",
+    "sha256": "c1eb3b42debbbe2998e11e4db3e40b0692e59acc7f2e403539472299761a6a2c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T212926Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T212926Z.json",
+    "sha256": "d75d4aa0f22fd973a31c714a20231c7e86011eb7eec6d9632ff862e336271358",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T213444Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T213444Z.json",
+    "sha256": "0f85e9ac19e1d4d45dedd4f78245e17f21a4dff132cf96223fd02f690d382bc1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T213609Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T213609Z.json",
+    "sha256": "364f5586ca79b182b43adf5ef5d1f0f9f4293ff5612a3b7c5beb5bb3558c557f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T213641Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T213641Z.json",
+    "sha256": "e4b35bd14650c829e3ab0b494b3ef58c0ad820456992036a153c0d3cda9e9c1c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T215941Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T215941Z.json",
+    "sha256": "b1a3261caacb33cbbd4a7883d774c0df9194b2f7302eaed073a6f1dede37dbc9",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T225023Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T225023Z.json",
+    "sha256": "9f3a794ce3282a0fcddc4d462b187c4eb8e9303d52f8862df057bfbf64a514c6",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T231554Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T231554Z.json",
+    "sha256": "62a72de95a871374c090e60495ca15f3b3755cfbf8182a8dc14223617a71e8a4",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T231848Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T231848Z.json",
+    "sha256": "27f8d5763bcbce9694f0c6a43f5c09429b8af17a8e6717c379b1ffad25193f0a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-23T235532Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-23T235532Z.json",
+    "sha256": "3e5fbbca299dbbd7406672392a2767be1965d79e152595b85c77cbd29618a232",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T001448Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T001448Z.json",
+    "sha256": "bb5701edef138d03c130f730504d15e0bf36a2e12b828182e8b45272cc041787",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T001607Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T001607Z.json",
+    "sha256": "e009958d539403d06f29a4a853af83c88b5fa18b43e31ab75dd48eb24f9d1a94",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T002340Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T002340Z.json",
+    "sha256": "810304ec344004f55588531a9e91657ef0755081bc0f012fc6f3c535798bdd39",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T005243Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T005243Z.json",
+    "sha256": "ae4e30227ae324cff425623f8b79dccbc78d34ff1b5d5f63a7b9c0e130a6ceb9",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T005414Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T005414Z.json",
+    "sha256": "afdbbea4b1e3daff9a27374bbc1b84b417b193f0081d776908b400cadbc4fe5c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T005751Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T005751Z.json",
+    "sha256": "b90a58339002fb40b7586934052572557cfe530455080fb05e81a54ef7ff58b7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T005859Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T005859Z.json",
+    "sha256": "869b7f140d3aeb8a6fcce5e516fa0d2b71c609a9b5c3f6ec01b7e70877d0dba7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T005930Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T005930Z.json",
+    "sha256": "a273e57dfc26f496fda176654829b59669ef83dc63ca63aeff199a2e6da5a4e5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T005938Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T005938Z.json",
+    "sha256": "4902d28562cbc2a3d531175a45d64b980e6e308ca485572aa8111ca2ede8bd32",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T010003Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T010003Z.json",
+    "sha256": "a5a45628f895bb4c970aac1f5800cef31f4e59bb12daab5f74a8b05f4b01a42b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T010038Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T010038Z.json",
+    "sha256": "57c80ebb0ac7569d017230bcc7a82be18ebc37f70df1af6492b536682b8349f5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T010335Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T010335Z.json",
+    "sha256": "f5c9df95e5f62031e22ec307b350ef65c12a64447f557818781a9c6680137c7c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T010424Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T010424Z.json",
+    "sha256": "6c53e6c0140c745bc428adf61b7486119cc253e6c7c121ecc882c3a9e147c4a1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T010925Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T010925Z.json",
+    "sha256": "122f52a64d71580fed28a4e9bd3f7518942efabde32754f99b74c182613de049",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T010948Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T010948Z.json",
+    "sha256": "deb18e49f49cdb975d3bba73f5dd8c37e6f9ec72c1742786aafefcd63d94c426",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T011019Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T011019Z.json",
+    "sha256": "fb43be13626c0161aef506b830c3bbf0833622d6b401cdcba00383b9597c0d2c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T011156Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T011156Z.json",
+    "sha256": "30e8d733398b72e23459cb9e3415045263ae8466c5fb42546f3ad3bf8c0a64ca",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T011420Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T011420Z.json",
+    "sha256": "8106adefb93c6c82241e776decc37d054fe28d408206001bb5505c77b29851ef",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T011525Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T011525Z.json",
+    "sha256": "a36081f79510a6bfc22dd1b728e91d4698ce4ff5a593724ef25a185add3d8ffb",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T012410Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T012410Z.json",
+    "sha256": "96108fda1b3a8a9b0309a7332fa99cf1d64eeb83f4d47abb287232ad8cf684a4",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T021426Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T021426Z.json",
+    "sha256": "cf4b4c9fd1d97a8c775d9f9b28ea4e9923382f242a39d1f3505ed958063f6fba",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T023357Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T023357Z.json",
+    "sha256": "7c3714441e5a52de35723ec6680c8f8e82f20532fb11cdad340d99ffc0417e96",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T025353Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T025353Z.json",
+    "sha256": "a5f73b09c64c0489ffb4757fece04a0cacf1c3a3c1503f3aa515ae582e988706",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T030335Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T030335Z.json",
+    "sha256": "87ff4a88e649811fb1ea1026a2fb054b595f622d9970aabb19d8d53e0e42c683",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T043339Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T043339Z.json",
+    "sha256": "20e08185d26045c09fe7591ba38a1e499e58856b1fe5a6bbb393b5d8985fb0bd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T043522Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T043522Z.json",
+    "sha256": "1bfaf043ca88593e1b4d824f5e47e28d64b2c37614515231957d71cd15d4e891",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T043627Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T043627Z.json",
+    "sha256": "57d6cc8a68164141d7b06882cdb1425e2c962a545edb5d50bc23d553fb0f7a68",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T043753Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T043753Z.json",
+    "sha256": "fa9ca3eacf78f7cb23dd4c1b80840cf7d42d4917915f7a9dd653889566bb83a2",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T043822Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T043822Z.json",
+    "sha256": "723a62a117ef2513a8ed9cc8f9b60d0ec40e66f8f79e4932a77d46f4a84ba98f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T043919Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T043919Z.json",
+    "sha256": "6210921b41648742d52e35795d39f3e5ed653c0fdc6eb311235ea6f4870e9a60",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T150942Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T150942Z.json",
+    "sha256": "05f3b8077910cb19f065b17c058a91403f23fc57a1ca64c44e710c47a1f5e47b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T152357Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T152357Z.json",
+    "sha256": "704f7f53821cc6caa0772181c713d5941290953a52452e1b42d1d4f3ecccb043",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T154242Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T154242Z.json",
+    "sha256": "8fd13a5087851e888015c4580010d0c2ac3ad2ac916b6a767ff9dce2b9aec090",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T1546Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T1546Z.json",
+    "sha256": "4f8aa783a43f4153a60a8208ba9ec60a4e3c48ece98f0c653e4faead8b320213",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T1555Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T1555Z.json",
+    "sha256": "c3d06b8669293c887d65334ca6320762d375a5b8879aec82b4b08f22390d3f83",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T1558Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T1558Z.json",
+    "sha256": "37af2f4f0985c6f7f9400aec30ec0be0b71d282e6c35a2caf300c40041572de1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T160506Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T160506Z.json",
+    "sha256": "0456f9d3533d2e3e355913e5f7d3fca3cc5e521346c893fe41586a0022909a25",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T163030Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T163030Z.json",
+    "sha256": "b9b3bce5e5d0d15d91a91afa56c56a0a74960db5efa380be3ba56545f7902309",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T163717Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T163717Z.json",
+    "sha256": "ae1ea9819dff9a0652e14cfafec40388095833771940e9519305b8af9b0654e9",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T165528Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T165528Z.json",
+    "sha256": "e58774fba88b027bc78d97c1f3f1a5786bcb2e284e47007a6c283c9e0ad36beb",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T165745Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T165745Z.json",
+    "sha256": "469adeb1a43bdeaada446f25f274812d1f809632933c2631265a8c6bd64b174a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T203417Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T203417Z.json",
+    "sha256": "06e19c8ffcb99c4af260a2831c2eba04c98b57b038b8b78c782d09a1baab9992",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T203729Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T203729Z.json",
+    "sha256": "212dab70025cc2c4f30591986c064bf84047835a4aa61725bf8311e1d7467746",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T203901Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T203901Z.json",
+    "sha256": "67a56bc8d2048ecd9bae8edb10d641da5a7b2d165f071f6dee3734dc85be7118",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T204108Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T204108Z.json",
+    "sha256": "c79eadc0d4a5828a640f95b9070a0ef8d872fe3a8c14dd2403d1a8186f6288cd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T204243Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T204243Z.json",
+    "sha256": "0da4d75c1cec4695aa010ed16b84584854dc5ae147a7f20375aa6f15e5ddf509",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T204330Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T204330Z.json",
+    "sha256": "8e00e7b87b84a1e03a418d34e6c056d0c4125e31df51de7975342b15ffb283ad",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T204750Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T204750Z.json",
+    "sha256": "5abc2cff250c5e84505baa8e813fd3b462033f86d6f5f55e2e5c02ead530dff0",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T205002Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T205002Z.json",
+    "sha256": "8ccc62f06c0fee4cb82b867e6b2f73f348ff281801d4e9c70a3c58091eca1551",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T205247Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T205247Z.json",
+    "sha256": "64aa7e7aa75515454c24833d6eb2f41fdc4863598ac474b48242650655e90347",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T205526Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T205526Z.json",
+    "sha256": "6a6ab4ac138721e7f5989018fd15acec636d059d930dcdb0573d66b49b1fb40c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T205812Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T205812Z.json",
+    "sha256": "4013c71cb0532a8d1c9f6a8cec793afa90f9a3252476406608efd532e3bec236",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T210125Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T210125Z.json",
+    "sha256": "149bbb53e6616a6e450104c0054f3b7be63d2f66d2201c8724b180d35ffba040",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T210312Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T210312Z.json",
+    "sha256": "e472ae3ee345f1baf1e93b51aa436e761e7e6e6bba5977b8a91a660b1336be75",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T210553Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T210553Z.json",
+    "sha256": "94b4ec67c330508eec4f6d4d229a96a0e83f4896f506ebb45487f3b1b40bb82b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T210735Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T210735Z.json",
+    "sha256": "f06829ba40a3505e782c08882c126d000cab3c9337e4a8c236e7603aca48e530",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T210923Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T210923Z.json",
+    "sha256": "cec61d3432715c557853089b404c5046d07a3c2ad7e6221877af605b8139d4af",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T211224Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T211224Z.json",
+    "sha256": "42cb870397c449b637d9b173016d3a4ffc49244ff4cb176546e08c019bd220fd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T211434Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T211434Z.json",
+    "sha256": "06ee61352af06237f2e6d72c8942b68c54eff04bc61815c17f9e7df885d8de7a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T213655Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T213655Z.json",
+    "sha256": "6f5488ff650709ee28afc6634b4f381d5c19269730d92660a12ab4cc62d902e5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-24T221401Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-24T221401Z.json",
+    "sha256": "f0f1731b7c52706daf6810c3940ec86fd8adcdee9ca1f625368f2a8d964616ba",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T0045Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T0045Z.json",
+    "sha256": "7dec8e02feb30969c1285e1b32dc466d401fb7c923b170b09129ca5275c6e3fc",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T011007Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T011007Z.json",
+    "sha256": "acec7b00b05d05b318f40852696e294bca9667453404063cbca29ae05c0aa225",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T011909Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T011909Z.json",
+    "sha256": "fb5ef29cdfa13dfaa4a0adb85f0af3b0fc906e905c1abb303954d140e9c08995",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T012407Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T012407Z.json",
+    "sha256": "60c766dcc5cda61870c81931a1882cf407b702dc16ec6b426e9e56c21a03671c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T045806Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T045806Z.json",
+    "sha256": "15695f84b624ac029acba72eaa3992087d05fefee4b60c19f22d832c0c6342dd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T200537Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T200537Z.json",
+    "sha256": "1604830dca4526637df2ee3401a5d63ee23cb98d0cafac18e01b90c731ebf417",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T202319Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T202319Z.json",
+    "sha256": "fe3104d46281f252493fa1671866116f86a46954bbc2605271ba3c8217f3b896",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T2127Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T2127Z.json",
+    "sha256": "89a5699e28fb68fd29d28ed8f7b6fe7a1db47c9bba72c34b899a1885ca51acd7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T2137Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T2137Z.json",
+    "sha256": "28ec7772c4bc55a146bc47fbd13d4d3cefc339e5d8f8c1868de23e51f1ff648f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T2201Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T2201Z.json",
+    "sha256": "e86ef8b92129a9c842741018d07d22c8ff24eb9cf0c8167d0d5e61cd7fcecfd4",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T2210Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T2210Z.json",
+    "sha256": "375123640f02525215c1367af029d090ebd77b881f441214e957531306326f04",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T2215Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T2215Z.json",
+    "sha256": "11ded9c15e833b5c553790befcf0e1e436c42881bf3ec76d0547264d48121893",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-25T2217Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-25T2217Z.json",
+    "sha256": "18af19f85f78c343ed0b5db4372a58d845a60c9f91cc0f7f3eb6e9c16babe11e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0352Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0352Z.json",
+    "sha256": "10ad5d9ccea3dcd6a45ab2c8db0c7ee1de9f80536e935204a71a86ab7d775f5b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0403Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0403Z.json",
+    "sha256": "4721bc1e661679e498bb48cdba14429d9427f5f06e89a4a4c213ba3fd2c61086",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0647Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0647Z.json",
+    "sha256": "7ab8865c0557b8946c493e252de2a9e4e55b3336edcb7df3c5a447fcbf1f6615",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0654Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0654Z.json",
+    "sha256": "90c2ccd29106288b85b6e3b568ae1bdcf2b2058e3fe9918abdfc9b14bc894138",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0706Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0706Z.json",
+    "sha256": "b4ad6215e883d18d04e5d984dd2d0e83c6ad3e8480862f77b1ea2e5b3b5014f6",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0722Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0722Z.json",
+    "sha256": "d3e2162a3d93330041439eba9b154d7212571170a55f94b08c6aa45242e260cf",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0726Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0726Z.json",
+    "sha256": "5b69dec8c711bbb4333309183fb3d36cbf4fbca083ea1235f8f923ee56b05e0e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0750Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0750Z.json",
+    "sha256": "62db50970f11e666807f03a7f068ba3c94a6db868757d603602f52023a7dcd56",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0754Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0754Z.json",
+    "sha256": "b844f8e3fbfeab47865f24914ea4542f9d5aa76ddf35d070f409615aef803f91",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0803Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0803Z.json",
+    "sha256": "98f406f450ae0104424bdcd2cac7a4dc0f51fea94a41ed3daaf8fb999200e80b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0809Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0809Z.json",
+    "sha256": "5506d49bebdd0f8dd1a12106460497da358e61bda373c0af51a8f52edcf04c45",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0812Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0812Z.json",
+    "sha256": "b7ecc48611789a993ef5c61ef6abff5118579ac5f33def89e956b478a44c2f9a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0818Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0818Z.json",
+    "sha256": "dec1a0d57c91daa991f4eb9f3a157f485c3ef261c8600f044d09a5ddbc1ab54b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T0826Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T0826Z.json",
+    "sha256": "1f53a2ff659c325821381cf8eea5c902345adb6cf6dda79631dbacc0835ee13b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T1512Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T1512Z.json",
+    "sha256": "7cfd3f1937bf3fd01de1f6017ee5cb328565be6909664144bb62d06e77ab9124",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T1552Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T1552Z.json",
+    "sha256": "daf6d0f5fc4ccadb02ef7306f4298bfa77de4c98353a30165df0503f4040ebd1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-2026-09-26T1707Z.json",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-2026-09-26T1707Z.json",
+    "sha256": "288196e3764976cac8b8f27b0f2b8ec6838a3e262013dfa53b4a1ebf0842a0e3",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260926T160215Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260926T160215Z.md",
+    "sha256": "630bff056eedfc452c9bdf570d072b55118a48c463f50d6a0025d5833585ddff",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260926T1853Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260926T1853Z.md",
+    "sha256": "f5a556445c8001e991355d7a2cc794839c448f0f8ec51582b4161b216982e471",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260926T1902Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260926T1902Z.md",
+    "sha256": "6c0650252afe1353eef51e664b87cf394a1896a3577cbdc4a0e03e049d9b204c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T1718Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T1718Z.md",
+    "sha256": "d2762891fcc884aab5e21cbb1e9acaa95efe86b1912229b26934b6895b374121",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T1841Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T1841Z.md",
+    "sha256": "f81341f19ed1e03ed6c144d08d3ff3707df4c7dac3e7a38465ac4618572f3591",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T1846Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T1846Z.md",
+    "sha256": "d7ea7e86a966d9cb01e8a3a709b7bc5a32e6522b0e07473cda5dc3b70d3581b0",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T1847Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T1847Z.md",
+    "sha256": "19c821c69ec7e27a613f6ff7ff9c4e8e47ea60d3ab65516d32ebbaa8122a6efe",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T1858Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T1858Z.md",
+    "sha256": "158dde232ca74f4261a8a149ed5303e80bf8c7ff8bba4f98025084f371020c89",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T1905Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T1905Z.md",
+    "sha256": "7aa4e441d02bc58c240a0fe7edc38de28eb8e43f16971055df83c37350aae2bd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T202554Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T202554Z.md",
+    "sha256": "2d829647cf406a258b41be24911ebf4bd122ea608453857573d2a75c3a1a4337",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260927T2217Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260927T2217Z.md",
+    "sha256": "b204210e9c87a35a0f9fc6a46bd68e74df0c297da783bd1900b9948258c42d9e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260928T0005Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260928T0005Z.md",
+    "sha256": "df39e35f6f7b7e2c0ff3cd1534fe0d281eb6a57b404774e0db1a415f72cd42aa",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260928T0013Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260928T0013Z.md",
+    "sha256": "f6bbd737c2a23ecf3ed9ae7c328670932dca60d54a2d50d42df77995e1e759c3",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260928T020343Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260928T020343Z.md",
+    "sha256": "06501b6604e75cf4243bab4a3a28cf356832042f6a7f9455cc3e5dbb2ce4e7f7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
+  },
+  {
+    "path": "docs/reports/openspec-workboard-run-20260928T022825Z.md",
+    "archive_path": "docs/reports/archive/2026-12-20-openspec-workboard-runs/openspec-workboard-run-20260928T022825Z.md",
+    "sha256": "c55355952b041680ba77b0bfc9af1231c7141d9d87563ae709bda98d8dbfac95",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Older timestamped OpenSpec workboard run snapshot, superseded by later runs."
   }
 ]

@@ -133,7 +133,7 @@ const candidatePaths = [
       || path === 'docs/reports/toc-oversized-source-skips-v1.json') return false;
     // Session run receipts summarize this build and must not feed the registry
     // whose checksum they record, or each report refresh invalidates its input.
-    if (/^docs\/reports\/(?:openspec-workboard-run-[^/]+|document-reference-census-v1)\.json$/.test(path)) return false;
+    if (/^docs\/reports\/(?:(?:archive\/[^/]+\/)?openspec-workboard-run-[^/]+|document-reference-census-v1)\.json$/.test(path)) return false;
     // Workboard outputs contain generatedAt and are projections of the same
     // OpenSpec task files already represented above. Including them would make
     // a TOC replay checksum change whenever the workboard is regenerated.

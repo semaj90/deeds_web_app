@@ -128,7 +128,7 @@ const candidates = [
       || path === 'docs/reports/graphify-daily-workflow-receipt.json'
       || path === 'docs/reports/openspec-workboard-v1.json'
       || /^docs\/reports\/toc-oversized-source-skips-v[12]\.json$/.test(path)) return false;
-    if (/^docs\/reports\/(?:openspec-workboard-run-[^/]+|document-reference-census-v1)\.json$/.test(path)) return false;
+    if (/^docs\/reports\/(?:(?:archive\/[^/]+\/)?openspec-workboard-run-[^/]+|document-reference-census-v1)\.json$/.test(path)) return false;
     if (path === 'docs/OPENSPEC-WORKBOARD.md' || path === 'docs/reports/openspec-workboard-v1.json') return false;
     return true;
   })
