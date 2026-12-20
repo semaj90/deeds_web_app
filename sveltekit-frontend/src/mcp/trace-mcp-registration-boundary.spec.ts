@@ -9,8 +9,7 @@ describe('TRACE MCP registration boundary', () => {
 
     expect(firstImportedRegistration).toBeGreaterThan(-1);
     expect(source.indexOf('const toolRegistry = new Map')).toBeLessThan(firstImportedRegistration);
-    expect(source.indexOf('const _origRegister = server.registerTool.bind(server)')).toBeLessThan(firstImportedRegistration);
-    expect(source.indexOf('const _origTool = server.tool.bind(server)')).toBeLessThan(firstImportedRegistration);
+    expect(source.indexOf('installTraceToolRegistrationV1(server, wrapTraceToolHandler')).toBeLessThan(firstImportedRegistration);
   });
 
   it('limits batch execution to an explicit read-only allowlist without detached timeout races', () => {
@@ -32,7 +31,7 @@ describe('TRACE MCP registration boundary', () => {
   it('does not add durable Engram observations around read-only DB inspection tools', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
     const wrapperStart = source.indexOf('const wrappedHandler = async (args: any, extra: any)');
-    const wrapperEnd = source.indexOf('const _origTool = server.tool.bind(server)', wrapperStart);
+    const wrapperEnd = source.indexOf('installTraceToolRegistrationV1(server, wrapTraceToolHandler', wrapperStart);
     const wrapperSource = source.slice(wrapperStart, wrapperEnd);
 
     expect(source).toContain('const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set');
@@ -60,12 +59,7 @@ describe('TRACE MCP registration boundary', () => {
 
   it('uses the same observation wrapper for legacy and modern registrations', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
-    const modern = source.slice(source.indexOf('(server as any).registerTool ='), source.indexOf('const _origTool ='));
-    const legacy = source.slice(source.indexOf('(server as any).tool ='), source.indexOf('registerNewTools(server'));
-    expect(modern).toContain('wrapTraceToolHandler(name, handler)');
-    expect(legacy).toContain('wrapTraceToolHandler(name, handler)');
-    expect(modern.indexOf('_origRegister(')).toBeLessThan(modern.indexOf('toolRegistry.set('));
-    expect(legacy.indexOf('(_origTool as any)(')).toBeLessThan(legacy.indexOf('toolRegistry.set('));
+    expect(source).toContain('installTraceToolRegistrationV1(server, wrapTraceToolHandler, toolRegistry, batchInputSchemas)');
     expect(source).toContain('registeredToolNames: [...toolRegistry.keys()]');
   });
 

@@ -71,6 +71,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { waitForMcpResponseFinish } from './response-finish.js';
 import { z } from 'zod';
 import { parseTraceBatchInputV1 } from './trace-batch-input-v1.js';
+import { installTraceToolRegistrationV1 } from './trace-tool-registration-v1.js';
 import { Pool } from 'pg';
 import { ENV } from '../lib/server/env.server.js';
 import { resolveRerankEndpoint } from '../lib/server/search/rerank-endpoint.js';
@@ -688,7 +689,6 @@ function normalizeToolResult(result: unknown): { content: Array<{ type: 'text'; 
 
 // Monkey-patch both registerTool and tool so they populate the batch_call registry
 // AND record tool invocations to Engram memory (PostgreSQL + BM25/HNSW)
-const _origRegister = server.registerTool.bind(server);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const wrapTraceToolHandler = (name: string, handler: any) => {
   const wrappedHandler = async (args: any, extra: any) => {
@@ -757,35 +757,7 @@ const wrapTraceToolHandler = (name: string, handler: any) => {
   return wrappedHandler;
 };
 
-(server as any).registerTool = (name: string, options: any, handler: any) => {
-  const wrappedHandler = wrapTraceToolHandler(name, handler);
-  try {
-    const registered = _origRegister(name, options, wrappedHandler);
-    if (typeof handler === 'function') {
-      toolRegistry.set(name, wrappedHandler as ToolHandler);
-      if (options?.inputSchema && typeof options.inputSchema.safeParse === 'function') {
-        batchInputSchemas.set(name, options.inputSchema);
-      }
-    }
-    return registered;
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (message.includes('already registered')) return undefined;
-    throw err;
-  }
-};
-
-const _origTool = server.tool.bind(server);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-(server as any).tool = (name: string, ...rest: any[]) => {
-  const handler = rest[rest.length - 1];
-  const wrappedHandler = wrapTraceToolHandler(name, handler);
-  const newRest = [...rest];
-  newRest[newRest.length - 1] = wrappedHandler;
-  const registered = (_origTool as any)(name, ...newRest);
-  if (typeof handler === 'function') toolRegistry.set(name, wrappedHandler as ToolHandler);
-  return registered;
-};
+installTraceToolRegistrationV1(server, wrapTraceToolHandler, toolRegistry, batchInputSchemas);
 
 
 // Register core tools with dispatcher middleware
