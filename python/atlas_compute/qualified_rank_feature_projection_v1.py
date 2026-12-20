@@ -1,6 +1,7 @@
 """Diagnostic projection of independently source-checked lexical rows to the existing rank ABI."""
 import math
 import hashlib
+import re
 
 from atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     ATLAS_RANK_FEATURE_NAMES_V1, ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1, HMM_STATES_V1,
@@ -26,14 +27,21 @@ def project_qualified_lexical_rows_v1(rows, query):
         raise ValueError("RANK_PROJECTION_TEXT_INVALID")
     ngram = score_byte_ngrams_csr_torch_v1([r['text'] for r in rows], query, prefer_cuda=False)['scores']
     weighted_terms = plan_weighted_user_query_v1(query)['weightedTerms']
+    if any('treeRankDiagnostic' in row for row in rows):
+        raise ValueError('RANK_PROJECTION_TREE_SCORE_SUPPLIED')
+    tree_scores = {}
+    if any(row.get('treeDiagnostic') for row in rows):
+        from atlas_compute.readonly_tree_rank_observation_v1 import observe_tree_rank_v1
+        tree_scores = observe_tree_rank_v1(rows, query)
     maximum = max(scores)
     projected = []
+    diagnostic_proxies = []
     for i, row in enumerate(rows):
         values = {name: None for name in ATLAS_RANK_FEATURE_NAMES_V1}
         # Cohort-relative scaling of the CSR scorer only, never a PG/FTS score.
         values['bm25_csr_norm'] = scores[i] / maximum if maximum > 0 else 0.0
         values['byte_ngram_csr_norm'] = float(ngram[i])
-        tree = row.get('treeRankDiagnostic')
+        tree = tree_scores.get(row['canonicalId'])
         if tree is not None:
             if not isinstance(tree, dict) or tree.get('qualification') != 'OBSERVED_ONLY':
                 raise ValueError('RANK_PROJECTION_TREE_BINDING_INVALID')
@@ -43,6 +51,24 @@ def project_qualified_lexical_rows_v1(rows, query):
                     if type(value) not in (int, float) or not math.isfinite(value) or not -1.000001 <= value <= 1.000001:
                         raise ValueError('RANK_PROJECTION_TREE_SCORE_INVALID')
                     values[feature] = value
+        graph = row.get('treeDiagnostic')
+        if graph and graph.get('candidateSpan') is not None:
+            # Same depth scaling as the existing tree encoder (depth / 16).
+            # Only a declaration enclosing the complete candidate qualifies.
+            if (graph.get('qualification') != 'OBSERVED_ONLY' or
+                    any(graph.get(k) != row.get(k) for k in ('sourceRef', 'sourceRevision', 'workspaceRevision'))):
+                raise ValueError('RANK_PROJECTION_DEPTH_BINDING_INVALID')
+            span = graph['candidateSpan']
+            if (not isinstance(span, dict) or type(span.get('startByte')) is not int
+                    or type(span.get('endByte')) is not int or not 0 <= span['startByte'] < span['endByte']):
+                raise ValueError('RANK_PROJECTION_DEPTH_BINDING_INVALID')
+            declarations = [n for n in graph['nodes'] if not n.get('contextOnly')
+                and n.get('node_type') in ('class', 'interface', 'method', 'function', 'struct', 'enum', 'trait')
+                and n['byte_start'] <= span['startByte'] and n['byte_end'] >= span['endByte']]
+            if declarations:
+                if any(type(n.get('depth')) is not int or not 0 < n['depth'] <= 128 for n in declarations):
+                    raise ValueError('RANK_PROJECTION_DEPTH_BINDING_INVALID')
+                values['ast_depth_norm'] = min(1.0, max(n['depth'] for n in declarations) / 16.0)
         obo = row.get('oboDiagnostic')
         if obo is not None:
             if (not isinstance(obo, dict) or obo.get('qualification') != 'PROPOSAL_ONLY'
@@ -57,9 +83,18 @@ def project_qualified_lexical_rows_v1(rows, query):
         eg2 = row.get('eg2Diagnostic')
         if eg2 is not None:
             names = [f'eg2_{dim}_cos' for dim in (768, 512, 256, 128)]
+            source_ref = row.get('sourceRef')
+            pin = eg2.get('pin') if isinstance(eg2, dict) else None
+            expected_input = f"title: {source_ref} | text: {row['text'].strip()}" if isinstance(source_ref, str) and source_ref else None
             if (not isinstance(eg2, dict) or eg2.get('qualification') != 'DIAGNOSTIC_ONLY'
                     or eg2.get('querySha256') != hashlib.sha256(query.encode('utf-8')).hexdigest()
                     or eg2.get('contentSha256') != hashlib.sha256(row['text'].encode('utf-8')).hexdigest()
+                    or any(eg2.get(k) != row.get(k) for k in ('canonicalId', 'sourceRevision', 'workspaceRevision'))
+                    or expected_input is None or eg2.get('inputSha256') != hashlib.sha256(expected_input.encode('utf-8')).hexdigest()
+                    or not isinstance(pin, dict) or not isinstance(pin.get('modelId'), str) or not pin['modelId']
+                    or any(not isinstance(pin.get(k), str) or len(pin[k]) != 64
+                           or any(c not in '0123456789abcdef' for c in pin[k])
+                           for k in ('artifactManifestSha256', 'tokenizerSha256'))
                     or not isinstance(eg2.get('cosines'), dict) or set(eg2['cosines']) != set(names)):
                 raise ValueError('RANK_PROJECTION_EG2_BINDING_INVALID')
             for name in names:
@@ -71,6 +106,19 @@ def project_qualified_lexical_rows_v1(rows, query):
         if hit is not None:
             if type(hit) not in (int, float) or hit not in (0, 1):
                 raise ValueError('RANK_PROJECTION_SYMBOL_INVALID')
+            if hit == 1:
+                evidence = row.get('symbolObservation')
+                if (not isinstance(evidence, dict) or any(evidence.get(k) != row.get(k)
+                        for k in ('canonicalId', 'sourceRef', 'sourceRevision', 'workspaceRevision'))
+                        or not isinstance(evidence.get('symbolVersionId'), str) or not evidence['symbolVersionId']
+                        or not isinstance(evidence.get('qualifiedName'), str) or not evidence['qualifiedName']
+                        or not isinstance(evidence.get('sourceSpanSha256'), str)
+                        or not re.fullmatch(r'[a-f0-9]{64}', evidence['sourceSpanSha256'])):
+                    raise ValueError('RANK_PROJECTION_SYMBOL_BINDING_INVALID')
+                name = re.split(r'::|[.#]', evidence['qualifiedName'])[-1]
+                terms = re.findall(r'[\w$]+(?:(?:\.|::|#)[\w$]+)*', query)
+                if not name or not any(t in (name, evidence['qualifiedName']) for t in terms):
+                    raise ValueError('RANK_PROJECTION_SYMBOL_BINDING_INVALID')
             values['explicit_symbol_hit'] = float(hit)
         depth = row.get('frozenLineDepthObservation')
         if depth is not None:
@@ -78,20 +126,32 @@ def project_qualified_lexical_rows_v1(rows, query):
                     or type(depth.get('lineStart')) is not int or depth['lineStart'] < 1
                     or depth.get('qualification') != 'DIAGNOSTIC_PROXY'):
                 raise ValueError('RANK_PROJECTION_DEPTH_INVALID')
-            values['ast_depth_norm'] = min(1.0, depth['lineStart'] / 400.0)
+            expected = min(1.0, depth['lineStart'] / 400.0)
+            if 'value' in depth and (type(depth['value']) not in (int, float)
+                    or not math.isfinite(depth['value']) or abs(depth['value'] - expected) > 1e-9):
+                raise ValueError('RANK_PROJECTION_DEPTH_INVALID')
+            # A line position is not a parser nesting depth. Preserve the
+            # historical diagnostic without admitting it into the 13D mask.
+            diagnostic_proxies.append({'canonicalId': row['canonicalId'],
+                'feature': 'ast_depth_norm', 'value': expected, 'recipe': depth['recipe'],
+                'qualification': 'DIAGNOSTIC_PROXY'})
         # Match the existing contextual replay's weighted-term substring rule.
         lower_text = row['text'].lower()
         values['user_term_weight_norm'] = min(1.0, sum(float(t['weight']) for t in weighted_terms if t['term'] in lower_text) / 6.0)
-        span_bytes = row.get('sourceSpanBytes', len(row['text'].encode('utf-8')))
-        if type(span_bytes) is not int or span_bytes <= 0:
-            raise ValueError('RANK_PROJECTION_SPAN_INVALID')
-        values['byte_span_log_norm'] = min(1.0, math.log1p(span_bytes) / 10.0)
+        # Normalized text may differ from the original UTF-8 source span.
+        # Only the source reader's explicit byte length can supply this feature.
+        span_bytes = row.get('sourceSpanBytes')
+        if span_bytes is not None:
+            if type(span_bytes) is not int or span_bytes <= 0:
+                raise ValueError('RANK_PROJECTION_SPAN_INVALID')
+            values['byte_span_log_norm'] = min(1.0, math.log1p(span_bytes) / 10.0)
         projected.append(values)
     values, masks = assemble_13d_candidate_feature_batch_v1(projected)
     identities = [dict(canonicalId=key[0], sourceRevision=key[1], workspaceRevision=key[2]) for key in keys]
     return {'featureNames': list(ATLAS_RANK_FEATURE_NAMES_V1), 'featureSchemaRevision': ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
             'featureSchemaSha256': atlas_rank_feature_schema_sha256_v1(), 'identities': identities, 'values': values.tolist(),
-            'availability': masks.tolist(), 'canonicalAuthority': False}
+            'availability': masks.tolist(), 'diagnosticProxies': diagnostic_proxies,
+            'treeRankDiagnostics': tree_scores, 'canonicalAuthority': False}
 
 
 def observe_readonly_rank_routing_v1(projection, *, previous_posterior=None):
@@ -162,16 +222,12 @@ if __name__ == '__main__':
         for row, observation in zip(payload['rows'], observations):
             row['oboDiagnostic'] = observation
     if payload.get('treeObservations'):
-        from atlas_compute.readonly_tree_rank_observation_v1 import observe_tree_rank_v1
         tree_observations = payload['treeObservations']
+        if not isinstance(tree_observations, dict) or set(tree_observations) - {r['canonicalId'] for r in payload['rows']}:
+            raise ValueError('RANK_PROJECTION_TREE_IDENTITY_INVALID')
         for row in payload['rows']:
             row['treeDiagnostic'] = tree_observations.get(row['canonicalId'])
-        tree_scores = observe_tree_rank_v1(payload['rows'], payload['query'])
-        for row in payload['rows']:
-            row['treeRankDiagnostic'] = tree_scores[row['canonicalId']]
     projection = project_qualified_lexical_rows_v1(payload['rows'], payload['query'])
-    if payload.get('treeObservations'):
-        projection['treeRankDiagnostics'] = tree_scores
     if payload.get('oboSnapshot'):
         projection['oboDiagnostics'] = observations
     projection['routingDiagnostic'] = observe_readonly_rank_routing_v1(projection)

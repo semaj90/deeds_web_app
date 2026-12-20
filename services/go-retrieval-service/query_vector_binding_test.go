@@ -23,3 +23,14 @@ func TestExpectedQueryVectorBindingV1(t *testing.T) {
 		t.Fatal("legacy optional binding rejected")
 	}
 }
+
+// Same fixture as eg2-codebase-query-v1.spec.ts: the TypeScript and Go digests must agree.
+func TestQueryVectorChecksumMatchesTypeScriptV1(t *testing.T) {
+	vector := make([]float32, 768)
+	for i := range vector {
+		vector[i] = float32(i-384) / 1024
+	}
+	if got := vectorChecksum(vector); got != "sha256:a094e877bcc2317f4bf2f983a98eacc2b23ea492835f37d883d41fe32000b0d5" {
+		t.Fatalf("digest recipe drifted: %s", got)
+	}
+}

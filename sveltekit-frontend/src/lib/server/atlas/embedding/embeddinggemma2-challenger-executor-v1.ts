@@ -35,6 +35,12 @@ export const EMBEDDINGGEMMA2_ONNX_8094_MODEL_REVISION =
   `${EMBEDDINGGEMMA2_ONNX_8094_MODEL}@runtime-manifest-sha256:${EMBEDDINGGEMMA2_ONNX_8094_ARTIFACT_MANIFEST_SHA256}`;
 export const EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID = 'ONNX_8094_EMBEDDINGGEMMA2_Q8';
 
+/**
+ * The :8094 build running since 2026-12-17, checked against stored code vectors (cosine >= 0.9999,
+ * 60 chunks). Callers that need it pass it explicitly. A rebuilt worker needs the check re-run.
+ */
+export const EG2_VERIFIED_8094_MANIFEST_SHA256 = 'a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5';
+
 type FetchLike = typeof fetch;
 
 export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {

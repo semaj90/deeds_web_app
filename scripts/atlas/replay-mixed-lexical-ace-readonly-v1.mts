@@ -2,7 +2,9 @@ import pg from 'pg';
 import { bindFusedPromptEvidenceV1 } from './lib/fused-prompt-evidence-binding-v1.mjs';
 import { assessReadonlyRankCoverageV1, bindQualifiedRankProjectionV1 } from './lib/qualified-rank-projection-binding-v1.mjs';
 import { bindMixedStructuralObservationV1 } from './lib/mixed-structural-observation-v1.mjs';
-import { extractQualifiedSymbolQueryTermsV1, resolveUniqueQualifiedSymbolHitV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
+import { observeMixedCompilerReferencesV1 } from './lib/mixed-compiler-reference-observation-v1.mjs';
+import { extractQualifiedSymbolQueryTermsV1, resolveUniqueQualifiedSymbolHitV1, resolveQualifiedSymbolAnchorV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
+import { mergeSymbolNominationsV1, symbolNominationTermsV1 } from './lib/merge-symbol-nominations-v1.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
@@ -167,9 +169,37 @@ const { closeConnections } = await import('../../sveltekit-frontend/src/lib/serv
 const { resolveTrustedWorkspaceAuthorityV1 } = await import('../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.js');
 const workspaceAuthority = await resolveTrustedWorkspaceAuthorityV1();
 const codeResult = await createSearchRuntime({ readOnly: true, lexicalOnly: true }).search({ text: query, topK: 25 });
-const codeRequests = codeResult.packets.flatMap(p => p.source_ref && p.source_revision && p.workspace_revision ? [{
+const lexicalRequests = codeResult.packets.flatMap(p => p.source_ref && p.source_revision && p.workspace_revision ? [{
   chunkRowId: p.chunk_id, sourceRef: p.source_ref, sourceRevision: p.source_revision, workspaceRevision: p.workspace_revision,
 }] : []);
+// A single exact identifier can nominate registry-linked chunks independently
+// of FTS. The lineage reader and source/CST checks below still qualify them.
+const nominationTerms = symbolNominationTermsV1(query);
+const nominationDb = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)),
+  options: '-c default_transaction_read_only=on -c statement_timeout=10000' });
+let symbolRequests: typeof lexicalRequests = [];
+if (nominationTerms.length) {
+  await nominationDb.connect();
+  try {
+    await nominationDb.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const result = await nominationDb.query(`SELECT DISTINCT c.id::text AS chunk_row_id,c.source_ref,c.source_revision,c.workspace_revision
+      FROM public.atlas_symbol_versions v
+      JOIN public.atlas_symbol_registry s ON s.stable_symbol_id=v.stable_symbol_id AND s.status='active'
+      JOIN public.atlas_packet_chunk_lineage l ON l.packet_key=v.packet_key AND l.source_ref=v.source_ref
+        AND l.source_revision=v.source_revision AND l.revision_status='PROVEN'
+      JOIN public.codebase_chunk_index c ON c.id=l.chunk_row_id AND c.chunk_id=l.canonical_chunk_id
+        AND c.source_ref=v.source_ref AND c.source_revision=v.source_revision AND c.workspace_revision=v.workspace_revision
+      WHERE v.qualified_name=ANY($1::text[]) AND v.byte_end>v.byte_start
+        AND EXISTS (SELECT 1 FROM public.atlas_workspace_source_bindings b WHERE b.repo_id='deeds-web-app'
+          AND b.canonical_source_ref=c.source_ref AND b.source_revision=c.source_revision
+          AND b.workspace_revision=c.workspace_revision AND nullif(b.binding_checksum,'') IS NOT NULL)
+      ORDER BY source_ref,chunk_row_id LIMIT 65`, [nominationTerms]);
+    if (result.rows.length > 64) throw Error('SYMBOL_NOMINATION_OVERFLOW');
+    symbolRequests = result.rows.map(r => ({ chunkRowId: r.chunk_row_id, sourceRef: r.source_ref,
+      sourceRevision: r.source_revision, workspaceRevision: r.workspace_revision }));
+  } finally { await nominationDb.query('ROLLBACK').catch(() => {}); await nominationDb.end(); }
+}
+const codeRequests = mergeSymbolNominationsV1(symbolRequests, lexicalRequests, 25);
 const codeLineage = await readRetrievedChunkLineageV1(codeRequests, 'deeds-web-app');
 const codeRejected: string[] = [];
 const codeRows = codeLineage.flatMap(row => {
@@ -184,12 +214,78 @@ const codeRows = codeLineage.flatMap(row => {
   if (rel.startsWith('..') || isAbsolute(rel) || 'sha256:' + hash(readFileSync(file)) !== row.sourceRevision) {
     codeRejected.push('LOCAL_SOURCE_BYTES_MISMATCH'); return [];
   }
-  const rank = codeResult.packets.findIndex(packet => packet.chunk_id === row.chunkRowId);
+    const rank = codeRequests.findIndex(request => request.chunkRowId === row.chunkRowId);
   if (rank < 0) throw new Error('CODE_RETRIEVAL_IDENTITY_MISSING');
   return [{ ...row, rank }];
 }).slice(0, 5);
 const codeWorkspaces = new Set(codeRows.map(row => row.workspaceRevision));
 if (codeWorkspaces.size > 1) throw new Error('CODE_WORKSPACE_MIXED');
+// Bind exact declaration evidence before sealing the candidate map and fusion.
+// Registry matches alone remain nominations until source and CST agree.
+const earlySymbolEvidence: { canonicalId: string; chunkRowId: string; symbolVersionId: string; sourceRef: string;
+  sourceRevision: string; workspaceRevision: string; qualifiedName: string; span: unknown; sourceSpanSha256: string }[] = [];
+if (nominationTerms.length && codeRows.length) {
+  const symbolDb = new pg.Client({ connectionString: resolveDatabaseUrl(loadRepoEnv(process.env)),
+    options: '-c default_transaction_read_only=on -c statement_timeout=10000' });
+  await symbolDb.connect();
+  try {
+    await symbolDb.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const records = (await symbolDb.query(`SELECT c.id::text AS chunk_row_id,c.content,v.symbol_version_id,
+      v.qualified_name,v.byte_start::int,v.byte_end::int,v.source_ref,v.source_revision,v.workspace_revision,s.symbol_kind
+      FROM atlas_symbol_versions v JOIN atlas_symbol_registry s ON s.stable_symbol_id=v.stable_symbol_id AND s.status='active'
+      JOIN atlas_packet_chunk_lineage l ON l.packet_key=v.packet_key AND l.source_ref=v.source_ref
+        AND l.source_revision=v.source_revision AND l.revision_status='PROVEN'
+      JOIN codebase_chunk_index c ON c.id=l.chunk_row_id AND c.chunk_id=l.canonical_chunk_id
+        AND c.source_ref=v.source_ref AND c.source_revision=v.source_revision AND c.workspace_revision=v.workspace_revision
+      JOIN atlas_packets p ON p.packet_key=l.packet_key AND p.source_ref=v.source_ref
+        AND p.source_revision=v.source_revision AND p.workspace_revision_key=v.workspace_revision
+      JOIN atlas_workspace_source_bindings b ON b.repo_id='deeds-web-app' AND b.canonical_source_ref=v.source_ref
+        AND b.source_revision=v.source_revision AND b.workspace_revision=v.workspace_revision
+        AND lower(regexp_replace(b.content_digest,'^sha256:','','i'))=lower(regexp_replace(v.source_revision,'^sha256:','','i'))
+        AND nullif(b.binding_checksum,'') IS NOT NULL
+      WHERE c.id=ANY($1::uuid[]) AND v.qualified_name=ANY($2::text[]) LIMIT 257`,
+      [codeRows.map(r => r.chunkRowId), nominationTerms])).rows;
+    if (records.length > 256) throw Error('SYMBOL_EVIDENCE_OVERFLOW');
+    const { parseNodeTreeSitterSource } = await import('../../sveltekit-frontend/src/lib/server/atlas/language/node-tree-sitter-structured-value.js');
+    const { utf16OffsetToUtf8Byte } = await import('./lib/tree-sitter-coordinate-v1.mjs');
+    for (const record of records) {
+      const row = codeRows.find(r => r.chunkRowId === record.chunk_row_id && r.sourceRef === record.source_ref
+        && r.sourceRevision === record.source_revision && r.workspaceRevision === record.workspace_revision);
+      if (!row || !/\.(?:[cm]?[jt]s|[jt]sx)$/i.test(row.sourceRef)) continue;
+      const sourceBytes = readFileSync(resolve(row.sourceRef));
+      if ('sha256:' + hash(sourceBytes) !== row.sourceRevision) continue;
+      const chunk = qualifyNormalizedLineEndingSpanV1({ sourceBytes, chunkContent: record.content, sourceRef: row.sourceRef });
+      if (chunk.status !== 'BYTE_MATCH_NOT_ADMITTED' || !verifyNormalizedLineEndingSpanReadbackV1({
+        descriptor: chunk, sourceBytes, chunkBytes: Buffer.from(record.content), expectedSourceRef: row.sourceRef,
+        expectedSourceRevision: row.sourceRevision }).verified) continue;
+      const anchor = resolveQualifiedSymbolAnchorV1({ candidateId: row.chunkRowId, sourceRef: row.sourceRef,
+        sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
+        byteStart: chunk.startByte, byteEnd: chunk.endByte, sourceBytes }, record, record.qualified_name);
+      if (!anchor) continue;
+      const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(sourceBytes);
+      const ext = /\.([cm]?[jt]s|[jt]sx)$/i.exec(row.sourceRef)![1]!.toLowerCase();
+      const language = ext === 'tsx' ? 'tsx' : ext === 'jsx' ? 'jsx' : /^[cm]?js$/.test(ext) ? 'javascript' : 'typescript';
+      const parsed = parseNodeTreeSitterSource({ source, language });
+      const stack = [parsed.rootNode];
+      let matched = false;
+      while (stack.length) {
+        const node = stack.pop()!, name = node.childForFieldName?.('name');
+        if (['interface_declaration','class_declaration','abstract_class_declaration','function_declaration',
+          'type_alias_declaration','enum_declaration','variable_declarator','method_definition','method_signature',
+          'abstract_method_signature'].includes(node.type) && name &&
+          utf16OffsetToUtf8Byte(source, name.startIndex) === anchor.nameStartByte &&
+          utf16OffsetToUtf8Byte(source, name.endIndex) === anchor.nameEndByte &&
+          (utf16OffsetToUtf8Byte(source, node.startIndex) ?? -1) >= anchor.startByte &&
+          (utf16OffsetToUtf8Byte(source, node.endIndex) ?? Infinity) <= anchor.endByte) { matched = true; break; }
+        for (let i = 0; i < node.childCount; i++) { const child = node.child(i); if (child) stack.push(child); }
+      }
+      if (matched) earlySymbolEvidence.push({ canonicalId: row.canonicalChunkId, chunkRowId: row.chunkRowId,
+        symbolVersionId: record.symbol_version_id, sourceRef: row.sourceRef, sourceRevision: row.sourceRevision,
+        workspaceRevision: row.workspaceRevision, qualifiedName: record.qualified_name, span: anchor,
+        sourceSpanSha256: hash(sourceBytes.subarray(anchor.startByte, anchor.endByte)) });
+    }
+  } finally { await symbolDb.query('ROLLBACK').catch(() => {}); await symbolDb.end(); }
+}
 const codeMap = codeRows.length ? materializeCandidateOrdinalMap({
   workspaceRevision: codeRows[0]!.workspaceRevision,
   candidateSnapshotRevision: 'sha256:' + hash(JSON.stringify(codeRows.map(r => [r.canonicalChunkId, r.sourceRevision, r.packetKey]))),
@@ -197,14 +293,19 @@ const codeMap = codeRows.length ? materializeCandidateOrdinalMap({
   candidates: codeRows.map(row => ({ canonicalId: row.canonicalChunkId, packetKey: row.packetKey,
     sourceRef: row.sourceRef, sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
     treeNodeId: null, symbolVersionId: null, graphRevision: null, semanticRevision: null,
-    evidenceRefs: row.evidenceRefs })),
+    evidenceRefs: [...row.evidenceRefs, ...earlySymbolEvidence.filter(e => e.chunkRowId === row.chunkRowId)
+      .flatMap(e => [e.symbolVersionId, 'sha256:' + e.sourceSpanSha256])] })),
 }) : null;
 await client.connect();
 try {
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const identity = (await client.query("SELECT current_database() AS database, current_setting('transaction_read_only') AS read_only")).rows[0];
   if (identity.read_only !== 'on') throw new Error('READ_ONLY_REQUIRED');
-  const search = await searchDocCorpus({ pool: client as never, root: process.cwd(), q: query, limit: 5, canonicalOfficialOnly: true });
+  // Explicit review-only expansion preserves the original query for scoring and
+  // citation verification. Serving retains the default all-terms policy.
+  const docFtsMode = process.argv.includes('--doc-any-term-review-only') ? 'ANY_TERM_REVIEW_ONLY' as const : 'ALL_TERMS' as const;
+  const search = await searchDocCorpus({ pool: client as never, root: process.cwd(), q: query, limit: 5,
+    canonicalOfficialOnly: true, ftsQueryMode: docFtsMode });
   const readback = await readVerifiedCanonicalDocChunksV1({ pool: client as never, hits: search.hits });
   const docMap = buildExternalDocLexicalOrdinalMapV1({ readback, query });
   if (!docMap?.rowCount || !taskHits.length) throw new Error(
@@ -422,6 +523,27 @@ try {
       structuralDiagnostics.push({ ...identity, status: error instanceof Error ? error.message : 'AST_UNAVAILABLE' });
     }
   }
+  // Resolve references with the existing TypeScript compiler owner against
+  // the exact source bytes. These remain observations, never graph admission.
+  for (const symbol of earlySymbolEvidence) {
+    const doc = rankDocuments.find(d => d.canonicalId === symbol.canonicalId && d.sourceRevision === symbol.sourceRevision
+      && d.workspaceRevision === symbol.workspaceRevision);
+    if (!doc || !['startByte','endByte','nameStartByte','nameEndByte'].every(k => Number.isSafeInteger((symbol.span as Record<string, number>)[k]))) continue;
+    const related = structuralDiagnostics.filter(d => d.observation && d.sourceRevision === doc.sourceRevision
+      && d.workspaceRevision === doc.workspaceRevision && rankDocuments.some(r => r.canonicalId === d.canonicalId && r.sourceRef === doc.sourceRef));
+    const graph = related.find(d => d.canonicalId === doc.canonicalId)?.observation?.graphObservation;
+    if (!graph) continue;
+    const nodes = [...new Map(related.flatMap(d => d.observation!.graphObservation.nodes).map(n => [n.tree_node_id, n])).values()];
+    const witnesses = observeMixedCompilerReferencesV1(doc, { ...graph, nodes }, symbol);
+    for (const d of related) {
+      const g = d.observation!.graphObservation;
+      const existing = g as typeof g & { compilerReferenceWitnesses?: typeof witnesses };
+      const combined = [...(existing.compilerReferenceWitnesses ?? []), ...witnesses];
+      const unique = [...new Map(combined.map(w => [JSON.stringify([w.from, w.to, w.startByte, w.endByte, w.symbolVersionId]), w])).values()];
+      if (unique.length > 128) throw Error('COMPILER_REFERENCE_WITNESS_OVERFLOW');
+      Object.assign(g, { compilerReferenceWitnesses: unique, compilerReferenceNodes: nodes });
+    }
+  }
   if (rankDocuments.length) {
     if (codeMap) {
       for (const doc of rankDocuments) {
@@ -458,7 +580,7 @@ try {
     // the same packet, source, workspace and chunk identities used by hydration.
     const symbolTerms = extractQualifiedSymbolQueryTermsV1(query);
     const symbols = symbolTerms.length ? (await client.query(`
-      SELECT c.id::text AS chunk_row_id, v.symbol_version_id, v.qualified_name,
+      SELECT c.id::text AS chunk_row_id, v.symbol_version_id, v.qualified_name, s.symbol_kind,
         v.byte_start::int, v.byte_end::int, v.source_ref, v.source_revision, v.workspace_revision
       FROM public.atlas_packet_chunk_lineage l
       JOIN public.codebase_chunk_index c ON c.id=l.chunk_row_id AND c.chunk_id=l.canonical_chunk_id
@@ -481,15 +603,22 @@ try {
     if (symbols.length > 256) throw Error('MIXED_SYMBOL_COHORT_OVERFLOW');
     const rows = rankDocuments.map(({ candidateId, sourceBytes: _bytes, ...doc }) => {
       const document = { ...doc, candidateId, sourceBytes: _bytes };
-      const symbolId = resolveUniqueQualifiedSymbolHitV1(document, symbols, symbolTerms);
       const structural = structuralDiagnostics.find(d => d.canonicalId === doc.canonicalId
         && d.sourceRevision === doc.sourceRevision && d.workspaceRevision === doc.workspaceRevision);
+      const symbolId = resolveUniqueQualifiedSymbolHitV1(document, symbols, symbolTerms,
+        structural?.observation?.graphObservation.nodes ?? []);
+      const symbolEvidence = earlySymbolEvidence.filter(e => e.canonicalId === doc.canonicalId
+        && e.sourceRevision === doc.sourceRevision && e.workspaceRevision === doc.workspaceRevision
+        && e.sourceRef === doc.sourceRef && e.chunkRowId === candidateId);
       const eg2 = codeEg2?.rows.find(r => r.canonicalId === doc.canonicalId && r.sourceRevision === doc.sourceRevision
         && r.workspaceRevision === doc.workspaceRevision && r.contentSha256 === doc.contentSha256);
       return { ...doc, bm25CsrScore: scores.get(candidateId), ...(eg2 ? { eg2Diagnostic: { querySha256: codeEg2!.querySha256,
+        canonicalId: eg2.canonicalId, sourceRevision: eg2.sourceRevision, workspaceRevision: eg2.workspaceRevision,
+        inputSha256: eg2.inputSha256, pin: codeEg2!.pin,
         contentSha256: eg2.contentSha256, cosines: eg2.cosines, qualification: 'DIAGNOSTIC_ONLY' } } : {}),
         frozenLineDepthObservation: structural?.observation?.legacyLineDepthDiagnostic ?? null,
-        ...(symbolId ? { explicitSymbolHit: 1 } : {}) };
+        ...(symbolId && symbolEvidence.length === 1 && symbolEvidence[0]!.symbolVersionId === symbolId
+          ? { explicitSymbolHit: 1, symbolObservation: symbolEvidence[0] } : {}) };
     });
     const python = spawnSync(resolve('.venv/Scripts/python.exe'), ['-m', 'atlas_compute.qualified_rank_feature_projection_v1'], {
       input: JSON.stringify({ query, rows, treeObservations: Object.fromEntries(structuralDiagnostics
@@ -699,11 +828,13 @@ try {
     ...(lexicalRankFeatures ? { 'lexical-features': lexicalRankFeatures.checksum } : {}),
     ...(routingDiagnostic ? { 'state-policy': hash(JSON.stringify(routingDiagnostic)) } : {}),
     'rank-fallback': fallbackChecksum,
-    ...(selectedManifest ? { 'diagnostic-context': selectedManifest.identityChecksum } : {}),
-    ...(diagnosticPromptPlan ? { 'prompt-plan': diagnosticPromptPlan.checksum } : {}) };
+    ...(selectedManifest && routingDiagnostic ? { 'diagnostic-context': selectedManifest.identityChecksum } : {}),
+    ...(diagnosticPromptPlan && selectedManifest && routingDiagnostic ? { 'prompt-plan': diagnosticPromptPlan.checksum } : {}) };
   const dependencyMap: Record<string, string[]> = { fusion: [], 'lexical-features': ['fusion'],
     'state-policy': ['lexical-features'], 'rank-fallback': ['fusion'], 'diagnostic-context': ['rank-fallback'], 'prompt-plan': ['diagnostic-context'] };
-  const ids = Object.keys(artifacts);
+  const ids = stageNodes.map(node => node.dagNodeId);
+  if (ids.some(id => !(id in artifacts)) || Object.keys(artifacts).length !== ids.length)
+    throw Error('DAG_ARTIFACT_STAGE_MISMATCH');
   const dagExecution = await executeContextToolDagV1({ schema: 'atlas.context-tool-dag.v1',
     workflowId: 'readonly-mixed-replay', workflowRevision: 1, requestId,
     workspaceRevision: codeWorkspaces.size === 1 ? [...codeWorkspaces][0]! : corpus.taskCardCorpus.source.workspaceRevision,
@@ -740,10 +871,11 @@ try {
     schema: 'atlas.mixed-lexical-readonly-replay.v1',
     status: manifest && codeSelection ? 'MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC' : manifest ? 'MIXED_FUSION_DOC_CONTEXT_PROVEN' : 'BLOCKED',
     identity, head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
-    querySha256: queryDigest, docMode: search.mode, citationStatus: readback.status,
+    querySha256: queryDigest, docMode: search.mode, docFtsMode, citationStatus: readback.status,
     docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks,
-    code: { retrieved: codeResult.packets.length, lineageQualified: codeLineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
-      localByteVerified: codeRows.length, rejected: codeRejected, missingRevision: codeResult.packets.length - codeRequests.length,
+    code: { retrieved: codeResult.packets.length, exactSymbolNominations: symbolRequests.length,
+      lineageQualified: codeLineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
+      localByteVerified: codeRows.length, rejected: codeRejected, missingRevision: codeResult.packets.length - lexicalRequests.length,
       ordinalChecksum: codeMap?.ordinalMapChecksum ?? null,
       workspaceCurrentness: workspaceAuthority.status === 'TRUSTED' && codeMap?.workspaceRevision === workspaceAuthority.workspaceRevision
         ? 'TRUSTED_MATCH' : 'UNPROVEN',
@@ -784,7 +916,8 @@ try {
     promptEvidenceBinding: { scoreOwner: 'SEARCH_RUNTIME_RRF', graphAndQuality: 'UNAVAILABLE',
       count: boundPromptItems.length, checksum: hash(JSON.stringify(boundPromptItems.map(({ id, relevanceScore }) => [id, relevanceScore]))) },
     promptSelection, verifiedCodeSpans, selectedManifestChecksum: selectedManifest?.identityChecksum ?? null,
-    selectedUniverseKeys, selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, codeEg2Receipt, oboDiagnostics, treeRankDiagnostics, structuralDiagnostics, facetDiagnostic, routingDiagnostic, rankEligibility, fallbackReceipt, fallbackChecksum, diagnosticTrace, diagnosticTraceChecksum, diagnosticDag, dagExecution,
+    selectedUniverseKeys, selectedManifest, selectedSymbolEvidence: earlySymbolEvidence.filter(row => selectedKeySet.has('PACKET_CANDIDATE:' + row.canonicalId)),
+    selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, codeEg2Receipt, oboDiagnostics, treeRankDiagnostics, structuralDiagnostics, facetDiagnostic, routingDiagnostic, rankEligibility, fallbackReceipt, fallbackChecksum, diagnosticTrace, diagnosticTraceChecksum, diagnosticDag, dagExecution,
     productionAdmission: false, writesPerformed: false,
   };
   await client.query('ROLLBACK');

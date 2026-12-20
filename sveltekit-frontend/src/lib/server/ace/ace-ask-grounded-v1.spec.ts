@@ -203,12 +203,12 @@ describe('evidenceMentionsQueryV1', () => {
 describe('dense lane', () => {
   const chunk = { sourceRef: 'src/a.ts', content: body };
 
-  it('embeds the question with the code-retrieval prompt and returns the nearest chunks', async () => {
+  it('passes the question to the shared EG2 query encoder and returns the nearest chunks', async () => {
     const embed = vi.fn(async () => new Float32Array(768));
     const search = vi.fn(async () => [chunk]);
     expect(await findDenseChunksV1('how do retries back off?', { embed, search }))
       .toEqual({ lane: 'used', chunks: [chunk] });
-    expect(embed).toHaveBeenCalledWith('task: code retrieval | query: how do retries back off?');
+    expect(embed).toHaveBeenCalledWith('how do retries back off?');
   });
 
   it('reports why it is unavailable and never searches without a query vector', async () => {

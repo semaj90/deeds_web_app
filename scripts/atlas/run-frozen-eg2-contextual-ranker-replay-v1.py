@@ -219,9 +219,11 @@ def _build_query_groups(
             ppr_val = ppr_by_tid.get(tree_nodes[j]["tree_node_id"], 0.0)
             sym_hit = 1.0 if sym.lower() in low_content else 0.0
             user_w = min(1.0, sum(float(t["weight"]) for t in q_plan["weightedTerms"] if t["term"] in low_content) / 6.0)
-            ast_depth_available = isinstance(cand["line_start"], int) and cand["line_start"] > 0
-            ast_depth = min(1.0, max(0.0, float(cand["line_start"]) / 400.0)) if ast_depth_available else 0.0
-            span_log = min(1.0, math.log1p(max(1, len(cand["content"]))) / 10.0)
+            # Line position is not AST nesting. This cohort does not carry a
+            # qualified parser-depth receipt, so leave the feature unavailable.
+            ast_depth_available = False
+            ast_depth = None
+            span_log = min(1.0, math.log1p(len(cand["content"].encode("utf-8"))) / 10.0)
             availability = [True] * len(ATLAS_RANK_FEATURE_NAMES_V1)
             availability[ATLAS_RANK_FEATURE_NAMES_V1.index("ast_depth_norm")] = ast_depth_available
 

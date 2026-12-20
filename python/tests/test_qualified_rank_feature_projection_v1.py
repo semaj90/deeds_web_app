@@ -19,6 +19,14 @@ def row(key, score, text):
     return dict(canonicalId=key, sourceRevision='source', workspaceRevision='workspace', bm25CsrScore=score, text=text)
 
 
+def symbol_fixture(candidate, name):
+    candidate['sourceRef'] = 'a.ts'
+    candidate['symbolObservation'] = {**{k: candidate[k] for k in ('canonicalId', 'sourceRef', 'sourceRevision', 'workspaceRevision')},
+                                      'symbolVersionId': 'symbol:1', 'qualifiedName': name, 'sourceSpanSha256': 'a' * 64}
+    candidate['explicitSymbolHit'] = 1
+    return candidate
+
+
 def test_readonly_routing_keeps_execution_under_fsm():
     projection = project_qualified_lexical_rows_v1([row('a', 1, 'postgres')], 'postgres')
     belief = observe_readonly_rank_routing_v1(projection)
@@ -44,7 +52,8 @@ def test_projection_keeps_missing_features_unavailable_and_rows_aligned():
     assert result['values'][1][names.index('bm25_csr_norm')] == 0
     assert result['availability'][1][names.index('bm25_csr_norm')]
     assert not any(result['availability'][i][names.index('eg2_768_cos')] for i in (0, 1))
-    assert sum(result['availability'][0]) == 4
+    assert sum(result['availability'][0]) == 3
+    assert not result['availability'][0][names.index('byte_span_log_norm')]
     assert result['values'][0][names.index('user_term_weight_norm')] > 0
     assert result['values'][1][names.index('user_term_weight_norm')] == 0
     assert result['canonicalAuthority'] is False
@@ -55,6 +64,24 @@ def test_projection_rejects_duplicate_and_nonfinite_rows():
         project_qualified_lexical_rows_v1([row('a', 1, 'a'), row('a', 1, 'b')], 'a')
     with pytest.raises(ValueError, match='BM25_INVALID'):
         project_qualified_lexical_rows_v1([row('a', float('nan'), 'a')], 'a')
+
+
+def test_tree_features_are_computed_from_bounded_observations_not_supplied_scores():
+    candidate = row('a', 1, 'search lookup')
+    candidate['treeRankDiagnostic'] = {'qualification': 'OBSERVED_ONLY', 'ppr': 1.0, 'sageCos': 1.0}
+    with pytest.raises(ValueError, match='TREE_SCORE_SUPPLIED'):
+        project_qualified_lexical_rows_v1([candidate], 'search')
+    del candidate['treeRankDiagnostic']
+    candidate['treeDiagnostic'] = {
+        'qualification': 'OBSERVED_ONLY',
+        'nodes': [dict(tree_node_id='a', name='search', node_type='function', depth=1, byte_start=0, byte_end=6),
+                  dict(tree_node_id='b', name='lookup', node_type='call', depth=2, byte_start=7, byte_end=13)],
+        'edges': [['a', 'b']],
+    }
+    result = project_qualified_lexical_rows_v1([candidate], 'search')
+    assert result['availability'][0][result['featureNames'].index('ppr_score')]
+    assert not result['availability'][0][result['featureNames'].index('tree_graphsage_cos')]
+    assert result['treeRankDiagnostics']['a']['pathWitness'] == ['a', 'b']
 
 
 def test_projection_rejects_mixed_workspaces_and_invalid_scores():
@@ -68,11 +95,16 @@ def test_projection_rejects_mixed_workspaces_and_invalid_scores():
 
 
 def test_symbol_hit_requires_explicit_valid_evidence_value():
-    candidate = row('a', 1, 'postgres')
-    candidate['explicitSymbolHit'] = 1
+    candidate = symbol_fixture(row('a', 1, 'postgres'), 'postgres')
     result = project_qualified_lexical_rows_v1([candidate], 'postgres')
     index = result['featureNames'].index('explicit_symbol_hit')
     assert result['values'][0][index] == 1 and result['availability'][0][index]
+    candidate['symbolObservation']['sourceRevision'] = 'stale'
+    with pytest.raises(ValueError, match='SYMBOL_BINDING_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'postgres')
+    candidate['symbolObservation']['sourceRevision'] = candidate['sourceRevision']
+    with pytest.raises(ValueError, match='SYMBOL_BINDING_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'other')
     for invalid in (True, 2, float('nan'), '1'):
         candidate['explicitSymbolHit'] = invalid
         with pytest.raises(ValueError, match='SYMBOL_INVALID'):
@@ -93,8 +125,7 @@ def test_original_source_span_size_is_used_and_validated():
 
 
 def test_routing_uses_previous_belief_and_keeps_fsm_authority():
-    candidate = row('a', 1, 'postgres')
-    candidate['explicitSymbolHit'] = 1
+    candidate = symbol_fixture(row('a', 1, 'postgres'), 'postgres')
     projection = project_qualified_lexical_rows_v1([candidate], 'postgres')
     first = observe_readonly_rank_routing_v1(projection)
     second = observe_readonly_rank_routing_v1(projection, previous_posterior=first['posteriorByState'])
@@ -129,8 +160,12 @@ def test_frozen_line_depth_proxy_requires_explicit_recipe():
                                              'lineStart': 80, 'qualification': 'DIAGNOSTIC_PROXY'}
     result = project_qualified_lexical_rows_v1([candidate], 'postgres')
     index = result['featureNames'].index('ast_depth_norm')
-    assert result['availability'][0][index] is True
-    assert abs(result['values'][0][index] - 0.2) < 1e-6
+    assert result['availability'][0][index] is False
+    assert result['diagnosticProxies'][0]['value'] == 0.2
+    assert result['diagnosticProxies'][0]['qualification'] == 'DIAGNOSTIC_PROXY'
+    candidate['frozenLineDepthObservation']['value'] = 0.9
+    with pytest.raises(ValueError, match='DEPTH_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'postgres')
     candidate['frozenLineDepthObservation']['recipe'] = 'unknown'
     with pytest.raises(ValueError, match='DEPTH_INVALID'):
         project_qualified_lexical_rows_v1([candidate], 'postgres')
@@ -139,8 +174,12 @@ def test_eg2_diagnostic_is_bound_to_query_and_source_text():
     import pytest
     digest = lambda s: hashlib.sha256(s.encode('utf-8')).hexdigest()
     candidate = row('a', 1, 'postgres café')
+    candidate['sourceRef'] = 'src/a.ts'
     candidate['eg2Diagnostic'] = {
         'querySha256': digest('postgres'), 'contentSha256': digest(candidate['text']),
+        **{k: candidate[k] for k in ('canonicalId', 'sourceRevision', 'workspaceRevision')},
+        'inputSha256': digest(f"title: {candidate['sourceRef']} | text: {candidate['text'].strip()}"),
+        'pin': {'modelId': 'fixture', 'artifactManifestSha256': 'a' * 64, 'tokenizerSha256': 'b' * 64},
         'qualification': 'DIAGNOSTIC_ONLY',
         'cosines': {f'eg2_{dim}_cos': 0.5 for dim in (768, 512, 256, 128)},
     }
@@ -150,6 +189,35 @@ def test_eg2_diagnostic_is_bound_to_query_and_source_text():
         assert result['availability'][0][index] and result['values'][0][index] == 0.5
     with pytest.raises(ValueError, match='EG2_BINDING_INVALID'):
         project_qualified_lexical_rows_v1([candidate], 'different')
+    for key in ('canonicalId', 'sourceRevision', 'workspaceRevision', 'inputSha256'):
+        original = candidate['eg2Diagnostic'][key]
+        candidate['eg2Diagnostic'][key] = 'substituted'
+        with pytest.raises(ValueError, match='EG2_BINDING_INVALID'):
+            project_qualified_lexical_rows_v1([candidate], 'postgres')
+        candidate['eg2Diagnostic'][key] = original
+    candidate['eg2Diagnostic']['pin']['tokenizerSha256'] = ''
+    with pytest.raises(ValueError, match='EG2_BINDING_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'postgres')
+    candidate['eg2Diagnostic']['pin']['tokenizerSha256'] = 'b' * 64
     candidate['eg2Diagnostic']['cosines']['eg2_512_cos'] = float('nan')
     with pytest.raises(ValueError, match='EG2_SCORE_INVALID'):
+        project_qualified_lexical_rows_v1([candidate], 'postgres')
+
+
+def test_ast_depth_requires_bound_enclosing_declaration():
+    import pytest
+    candidate = row('a', 1, 'postgres')
+    candidate['sourceRef'] = 'a.ts'
+    graph = dict(qualification='OBSERVED_ONLY', sourceRef='a.ts', sourceRevision=candidate['sourceRevision'],
+                 workspaceRevision=candidate['workspaceRevision'], candidateSpan=dict(startByte=10, endByte=20),
+                 nodes=[dict(tree_node_id='n', node_type='method', name='search', depth=3,
+                             byte_start=5, byte_end=25)], edges=[])
+    candidate['treeDiagnostic'] = graph
+    result = project_qualified_lexical_rows_v1([candidate], 'postgres')
+    index = result['featureNames'].index('ast_depth_norm')
+    assert result['availability'][0][index] and result['values'][0][index] == 3 / 16
+    graph['candidateSpan']['endByte'] = 30
+    assert not project_qualified_lexical_rows_v1([candidate], 'postgres')['availability'][0][index]
+    graph['sourceRevision'] = 'stale'
+    with pytest.raises(ValueError, match='DEPTH_BINDING_INVALID'):
         project_qualified_lexical_rows_v1([candidate], 'postgres')

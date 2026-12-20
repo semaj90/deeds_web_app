@@ -18,6 +18,53 @@ export function formatEg2DocumentInputV1(sourceRef, content) {
   return `title: ${sourceRef} | text: ${content.trim()}`;
 }
 
+// Token-budgeted evaluation windows. Coordinates always refer to original bytes.
+export async function planTokenWindowsV1({ sourceBytes, sourceRef, countTokens, maxTokens, overlapTokens = 0 }) {
+  if (typeof countTokens !== 'function' || !Number.isSafeInteger(maxTokens) || maxTokens <= 0
+    || !Number.isSafeInteger(overlapTokens) || overlapTokens < 0 || overlapTokens >= maxTokens) {
+    throw new Error('TOKEN_WINDOW_BUDGET_INVALID');
+  }
+  const bytes = Buffer.from(sourceBytes);
+  let source;
+  try { source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch { throw new Error('TOKEN_WINDOW_SOURCE_NOT_UTF8'); }
+  const offsets = [0];
+  for (const point of source) offsets.push(offsets.at(-1) + Buffer.byteLength(point));
+  const count = async input => {
+    const result = await countTokens([input]);
+    if (!Array.isArray(result) || result.length !== 1 || !Number.isSafeInteger(result[0]) || result[0] < 0) {
+      throw new Error('TOKEN_WINDOW_COUNT_INVALID');
+    }
+    return result[0];
+  };
+  const slice = (start, end) => bytes.subarray(offsets[start], offsets[end]).toString('utf8');
+  const windows = [];
+  let start = 0;
+  while (start < offsets.length - 1) {
+    // Bound tokenizer requests even for extremely large files. Every accepted
+    // window is measured with the exact document prefix, including the last.
+    let low = start + 1, high = Math.min(offsets.length - 1, start + maxTokens * 6), end = start, tokens = 0;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const n = await count(formatEg2DocumentInputV1(sourceRef, slice(start, mid)));
+      if (n <= maxTokens) { end = mid; tokens = n; low = mid + 1; } else high = mid - 1;
+    }
+    if (end <= start) throw new Error('TOKEN_WINDOW_CANNOT_FIT');
+    windows.push({ byteStart: offsets[start], byteEnd: offsets[end], text: slice(start, end), tokenCount: tokens });
+    if (end === offsets.length - 1) break;
+    let next = end;
+    if (overlapTokens) {
+      low = start + 1; high = end;
+      while (low <= high) {
+        const mid = Math.floor((low + high) / 2);
+        if (await count(slice(mid, end)) <= overlapTokens) { next = mid; high = mid - 1; } else low = mid + 1;
+      }
+    }
+    start = next;
+  }
+  return windows;
+}
+
 /**
  * @param countTokens async (inputs: string[]) => number[]  token count per formatted EG2 input
  */

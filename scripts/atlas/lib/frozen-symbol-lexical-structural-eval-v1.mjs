@@ -70,6 +70,55 @@ export function pairedRankingIntervalV1(pairs, { samples = 2000, seed = 42 } = {
     method: 'PAIRED_QUERY_PERCENTILE_BOOTSTRAP' };
 }
 
+// Queries sharing a positive source belong to the same resampling unit.
+// Connected components handle queries with positives in multiple files.
+export function pairedSourceIntervalV1(pairs, { samples = 2000, seed = 42 } = {}) {
+  if (!Array.isArray(pairs) || !Number.isSafeInteger(samples) || samples < 100 || samples > 100000
+    || !Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw Error('SOURCE_INTERVAL_CONFIG_INVALID');
+  if (!pairs.length) return null;
+  const parent = pairs.map((_, i) => i), owners = new Map(), ids = new Set();
+  const root = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  pairs.forEach(({ caseId, sourceRefs, baseline, challenger }, i) => {
+    if (typeof caseId !== 'string' || !caseId || ids.has(caseId) || !Array.isArray(sourceRefs) || !sourceRefs.length
+      || sourceRefs.some(s => typeof s !== 'string' || !s.trim()) || !Number.isFinite(baseline)
+      || !Number.isFinite(challenger) || baseline < 0 || baseline > 1 || challenger < 0 || challenger > 1) {
+      throw Error('SOURCE_INTERVAL_PAIR_INVALID');
+    }
+    ids.add(caseId);
+    for (const source of sourceRefs) {
+      if (owners.has(source)) parent[root(i)] = root(owners.get(source));
+      else owners.set(source, i);
+    }
+  });
+  const groups = new Map();
+  pairs.forEach((p, i) => {
+    const key = root(i), g = groups.get(key) ?? { sum: 0, count: 0 };
+    g.sum += p.challenger - p.baseline; g.count++; groups.set(key, g);
+  });
+  const values = [...groups.values()];
+  let state = seed >>> 0;
+  const draws = [];
+  // A single connected component cannot estimate between-source uncertainty.
+  if (values.length > 1) for (let n = 0; n < samples; n++) {
+    let sum = 0, count = 0;
+    for (let j = 0; j < values.length; j++) {
+      state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+      const g = values[Math.floor(state / 4294967296 * values.length)];
+      sum += g.sum; count += g.count;
+    }
+    draws.push(sum / count);
+  }
+  draws.sort((a, b) => a - b);
+  const quantile = p => {
+    const x = (draws.length - 1) * p, lo = Math.floor(x), hi = Math.ceil(x);
+    return draws[lo] + (draws[hi] - draws[lo]) * (x - lo);
+  };
+  return { queryCount: pairs.length, sourceGroupCount: values.length,
+    meanDelta: values.reduce((n, g) => n + g.sum, 0) / pairs.length,
+    interval95: draws.length ? [quantile(.025), quantile(.975)] : null,
+    samples: draws.length, seed, method: 'CONNECTED_SOURCE_GROUP_PERCENTILE_BOOTSTRAP' };
+}
+
 function makeChunkRow(candidate, variant, byteStart, byteEnd, text) {
   const content = Buffer.from(text, 'utf8');
   const sourceBytes = Buffer.from(candidate.contentUtf8, 'utf8');
@@ -493,6 +542,8 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
       expectedOutcome: query.expectedOutcome,
       labelStatus: query.relevanceLabelStatus,
       labelBasis: query.labelBasis,
+      positiveSourceRefs: [...new Set([...positives].map(id => candidates[ordinalByCandidateId.get(id)]?.sourceRef)
+        .filter(Boolean))].sort(),
       positiveCount: positives.size,
       hardNegativeCount: negatives.size,
       hardNegativeHitsAtK: {
@@ -545,6 +596,10 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
     .map(([stratum, cases]) => [stratum, Object.fromEntries(['precision', 'recall', 'averagePrecision', 'ndcg', 'reciprocalRank']
       .map(metric => [metric, pairedRankingIntervalV1(cases.map(item => ({ caseId: item.caseId,
         baseline: item.lexical.binaryMetricsAt10[metric], challenger: item.structural.binaryMetricsAt10[metric] })))]))]));
+  const pairedSourceIntervalsAt10 = Object.fromEntries([['allAnswerQueries', answerCases], ['exactSymbolQueries', exactSymbolCases]]
+    .map(([stratum, cases]) => [stratum, Object.fromEntries(['precision', 'recall', 'averagePrecision', 'ndcg', 'reciprocalRank']
+      .map(metric => [metric, pairedSourceIntervalV1(cases.map(item => ({ caseId: item.caseId, sourceRefs: item.positiveSourceRefs,
+        baseline: item.lexical.binaryMetricsAt10[metric], challenger: item.structural.binaryMetricsAt10[metric] })))]))]));
   return {
     schema: 'atlas.frozen-symbol-lexical-structural-eval.v1',
     releaseId: manifest.releaseId,
@@ -577,7 +632,7 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
     chunkingAblations,
     lexicalOwnerBoundary: 'THIS_FROZEN_OKAPI_REFERENCE_IS_NOT_POSTGRES_FTS_PARADEDB_OR_PRODUCTION_GO_RETRIEVAL',
     metrics: {
-      pairedIntervals, pairedIntervalsAt10,
+      pairedIntervals, pairedIntervalsAt10, pairedSourceIntervalsAt10,
       intervalScope: 'FIXTURE_QUERY_RESAMPLING_NOT_REVIEWED_RELEVANCE',
       answerQueryCount: answerCases.length,
       exactSymbolStratumCount: exactSymbolCases.length,

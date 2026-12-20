@@ -28,7 +28,7 @@ import { inferRetrievalTier } from './search-contract.js';
 import { embedQueryForLane, type QueryVectorBundle } from './embedding-service.js';
 import type { Semantic768QueryExecutionEvidence } from '../embedding/canonical-embed.js';
 import { legacyEmbeddingEnabled } from '../embedding/legacy-embedding-retired-v1.js';
-import { EG2_CODEBASE_REPRESENTATION_ID, EG2_STORED_MODEL_REVISION, embedEg2CodeQueryV1 } from './eg2-codebase-query-v1.js';
+import { EG2_CODEBASE_REPRESENTATION_ID, EG2_STORED_MODEL_REVISION, embedEg2CodeQueryV1, type Eg2CodeQueryEvidenceV1 } from './eg2-codebase-query-v1.js';
 import { executeProviderEmbeddingV1 } from '$lib/server/embedding/embedding-provider-executor-v1.js';
 import {
   resolveSemanticLane,
@@ -186,6 +186,8 @@ export interface RetrievalResult {
   candidates: RankedCandidate[];
   /** Query-side embedding receipt only; unqualified metadata is diagnostic, not candidate evidence. */
   queryEmbeddingEvidence?: Semantic768QueryExecutionEvidence | null;
+  /** How the EG2 query vector was produced (no vector). Null when the legacy lane ran or embedding failed. */
+  eg2QueryEvidence?: Eg2CodeQueryEvidenceV1 | null;
   /** Implementation telemetry of the stages that ran (all reads). Not independent proof of zero writes. */
   read_only_receipt?: ReadOnlySideEffectReceiptV1;
   /** Per-lane availability. An unavailable lane contributes zero votes and is never reported as OK. */
@@ -1134,6 +1136,7 @@ export async function executeUnifiedRetrieval(
     let queryVectors: QueryVectorBundle | null = null;
     let embedding: Float32Array | null = null;
     let queryEmbeddingEvidence: Semantic768QueryExecutionEvidence | null = null;
+    let eg2QueryEvidence: Eg2CodeQueryEvidenceV1 | null = null;
     // EG1 is retired: unless the legacy switch is on, query with EG2 and search only EG2 vectors.
     const legacy = legacyEmbeddingEnabled();
     try {
@@ -1144,7 +1147,9 @@ export async function executeUnifiedRetrieval(
         embedding = dense768.vector;
         queryEmbeddingEvidence = dense768.semantic768ExecutionEvidence ?? null;
       } else {
-        embedding = await embedEg2CodeQueryV1(request.query);
+        const { vector, ...evidence } = await embedEg2CodeQueryV1(request.query);
+        embedding = vector;
+        eg2QueryEvidence = evidence;
       }
     } catch (err) {
       // Availability failure: the semantic lane is marked unavailable and retrieval continues
@@ -1325,6 +1330,7 @@ export async function executeUnifiedRetrieval(
     return {
       candidates: enhancedRanked,
       queryEmbeddingEvidence,
+      eg2QueryEvidence,
       read_only_receipt: buildRetrievalReadReceipt(stages, executionMode),
       lanes: { semantic: semanticLane, lexical: lexicalLane },
       evidence_status: enhancedRanked.length === 0 ? 'NO_EVIDENCE' : 'OK',

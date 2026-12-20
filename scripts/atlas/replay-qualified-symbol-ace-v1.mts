@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import pg from 'pg';
 import { loadRepoEnv, resolveDatabaseUrl, REPO_ROOT } from './connection-config.mjs';
 import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1 } from './lib/chunk-source-span-v1.mjs';
-import { resolveQualifiedSymbolSpanV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
+import { resolveQualifiedSymbolAnchorV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
 import { parseNodeTreeSitterSource } from '../../sveltekit-frontend/src/lib/server/atlas/language/node-tree-sitter-structured-value.js';
 import { utf16OffsetToUtf8Byte } from './lib/tree-sitter-coordinate-v1.mjs';
 import { materializeCandidateOrdinalMap } from '../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js';
@@ -40,37 +40,52 @@ try {
   await db.query('ROLLBACK');
   if (rows.length > 256) throw Error('SYMBOL_COHORT_OVERFLOW');
   const accepted = [];
+  const exclusions: Record<string, number> = {};
+  const exclude = (reason: string) => { exclusions[reason] = (exclusions[reason] ?? 0) + 1; };
   for (const r of rows) {
     try {
       const file = realpathSync(resolve(REPO_ROOT, r.source_ref)), rel = relative(realpathSync(REPO_ROOT), file);
-      if (rel.startsWith('..') || isAbsolute(rel)) continue;
+      if (rel.startsWith('..') || isAbsolute(rel)) { exclude('SOURCE_OUTSIDE_REPOSITORY'); continue; }
       const bytes = readFileSync(file);
-      if (`sha256:${hash(bytes)}` !== r.source_revision) continue;
+      if (`sha256:${hash(bytes)}` !== r.source_revision) { exclude('SOURCE_REVISION_MISMATCH'); continue; }
       const span = qualifyNormalizedLineEndingSpanV1({ sourceBytes: bytes, chunkContent: r.content, sourceRef: r.source_ref });
       if (span.status !== 'BYTE_MATCH_NOT_ADMITTED' || !verifyNormalizedLineEndingSpanReadbackV1({ descriptor: span, sourceBytes: bytes,
-        chunkBytes: Buffer.from(r.content), expectedSourceRef: r.source_ref, expectedSourceRevision: r.source_revision }).verified) continue;
+        chunkBytes: Buffer.from(r.content), expectedSourceRef: r.source_ref, expectedSourceRevision: r.source_revision }).verified) {
+        if (process.env.ATLAS_SYMBOL_SPAN_DIAGNOSTIC === '1') console.error(JSON.stringify({ sourceRef: r.source_ref,
+          chunkId: r.chunk_id, reason: span.reason ?? 'SPAN_READBACK_FAILED', contentLength: r.content?.length }));
+        exclude('CHUNK_SOURCE_SPAN_UNVERIFIED'); continue;
+      }
       const doc = { candidateId: r.chunk_row_id, sourceRef: r.source_ref, sourceRevision: r.source_revision,
         workspaceRevision: r.workspace_revision, byteStart: span.startByte, byteEnd: span.endByte, sourceBytes: bytes };
-      const symbolSpan = resolveQualifiedSymbolSpanV1(doc, r, query);
+      const symbolSpan = resolveQualifiedSymbolAnchorV1(doc, r, query);
       if (!symbolSpan && process.env.ATLAS_SYMBOL_SPAN_DIAGNOSTIC === '1') {
         console.error(JSON.stringify({ reason: 'SYMBOL_SPAN_UNRESOLVED', sourceRef: r.source_ref,
           start: r.byte_start, end: r.byte_end, chunkStart: span.startByte, chunkEnd: span.endByte,
           rawLength: bytes.length, normalizedLength: Buffer.from(bytes.toString('utf8').replaceAll('\r\n', '\n')).length }));
       }
-      if (!symbolSpan || accepted.some(a => a.row.chunk_row_id === r.chunk_row_id)) continue;
-      if (!/\.tsx?$/i.test(r.source_ref)) continue;
+      if (!symbolSpan) { exclude('SYMBOL_SPAN_UNRESOLVED'); continue; }
+      if (accepted.some(a => a.row.chunk_row_id === r.chunk_row_id)) { exclude('DUPLICATE_CHUNK'); continue; }
+      const extension = /\.([cm]?[jt]sx?)$/i.exec(r.source_ref)?.[1]?.toLowerCase();
+      const language = extension === 'tsx' ? 'tsx' : extension === 'jsx' ? 'jsx'
+        : extension && /^[cm]?ts$/.test(extension) ? 'typescript'
+        : extension && /^[cm]?js$/.test(extension) ? 'javascript' : null;
+      if (!language) { exclude('PARSER_LANGUAGE_UNSUPPORTED'); continue; }
       const sourceText = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      const parsed = parseNodeTreeSitterSource({ source: sourceText, language: r.source_ref.endsWith('.tsx') ? 'tsx' : 'typescript' });
+      const parsed = parseNodeTreeSitterSource({ source: sourceText, language });
       const stack = [parsed.rootNode];
       let declaration = null;
       while (stack.length) {
         const node = stack.pop()!;
         if (['interface_declaration', 'class_declaration', 'abstract_class_declaration', 'function_declaration',
-          'type_alias_declaration', 'enum_declaration', 'variable_declarator'].includes(node.type)) {
+          'type_alias_declaration', 'enum_declaration', 'variable_declarator', 'method_definition',
+          'method_signature', 'abstract_method_signature'].includes(node.type)) {
           const name = node.childForFieldName?.('name');
           const startByte = utf16OffsetToUtf8Byte(sourceText, node.startIndex);
           const endByte = utf16OffsetToUtf8Byte(sourceText, node.endIndex);
+          const nameStart = name ? utf16OffsetToUtf8Byte(sourceText, name.startIndex) : null;
+          const nameEnd = name ? utf16OffsetToUtf8Byte(sourceText, name.endIndex) : null;
           if (name?.text === query && startByte !== null && endByte !== null &&
+              nameStart === symbolSpan.nameStartByte && nameEnd === symbolSpan.nameEndByte &&
               startByte >= symbolSpan.startByte && endByte <= symbolSpan.endByte) {
             declaration = { type: node.type, startByte, endByte, parserRevision: parsed.parser_revision, grammarRevision: parsed.grammar_revision };
             break;
@@ -81,12 +96,12 @@ try {
           if (child) stack.push(child);
         }
       }
-      if (!declaration) continue;
+      if (!declaration) { exclude('CST_DECLARATION_UNVERIFIED'); continue; }
       accepted.push({ row: r, span, symbolSpan: { ...symbolSpan,
         rawSpanSha256: `sha256:${hash(bytes.subarray(symbolSpan.startByte, symbolSpan.endByte))}` }, declaration });
-    } catch { /* unavailable or invalid source remains excluded */ }
+    } catch { exclude('SOURCE_OR_PARSER_ERROR'); }
   }
-  if (!accepted.length) throw Error('QUALIFIED_SYMBOL_COHORT_EMPTY');
+  if (!accepted.length) throw Error(`QUALIFIED_SYMBOL_COHORT_EMPTY:${JSON.stringify({ rows: rows.length, exclusions })}`);
   const workspaceRevision = accepted[0].row.workspace_revision;
   if (accepted.some(a => a.row.workspace_revision !== workspaceRevision)) throw Error('MIXED_WORKSPACE');
   const map = materializeCandidateOrdinalMap({ workspaceRevision, candidateSnapshotRevision: `sha256:${hash(JSON.stringify(accepted.map(a => [a.row.chunk_row_id, a.span.chunkContentSha256])))}`,
@@ -115,7 +130,12 @@ try {
   const lexical = new Map(scoreBm25QueryV1(corpus, query).scores.map((s: { candidateId: string; score: number }) => [s.candidateId, s.score]));
   const projection = spawnSync(resolve(REPO_ROOT, '.venv/Scripts/python.exe'), ['-m', 'atlas_compute.qualified_rank_feature_projection_v1'], {
     input: JSON.stringify({ query, rows: documents.map(d => ({ canonicalId: d.canonicalId, sourceRevision: d.sourceRevision,
-      workspaceRevision, text: d.text, sourceSpanBytes: d.byteEnd - d.byteStart, bm25CsrScore: lexical.get(d.candidateId), explicitSymbolHit: 1 })) }),
+      workspaceRevision, sourceRef: d.sourceRef, text: d.text, sourceSpanBytes: d.byteEnd - d.byteStart,
+      bm25CsrScore: lexical.get(d.candidateId), explicitSymbolHit: 1,
+      symbolObservation: { canonicalId: d.canonicalId, sourceRef: d.sourceRef, sourceRevision: d.sourceRevision, workspaceRevision,
+        symbolVersionId: byCanonical.get(d.canonicalId)!.row.symbol_version_id,
+        qualifiedName: byCanonical.get(d.canonicalId)!.row.qualified_name,
+        sourceSpanSha256: byCanonical.get(d.canonicalId)!.symbolSpan.rawSpanSha256.slice('sha256:'.length) } })) }),
     encoding: 'utf8', timeout: 60000, env: { ...process.env, PYTHONPATH: 'python', PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8',
       CUDA_VISIBLE_DEVICES: '', OMP_NUM_THREADS: '2', OPENBLAS_NUM_THREADS: '2', MKL_NUM_THREADS: '2' } });
   if (projection.error || projection.status !== 0) throw Error('SYMBOL_FEATURE_PROJECTION_FAILED');
@@ -146,9 +166,13 @@ try {
     wholePromptWithinBudget: wholePrompt ? wholePrompt.wholePromptTokens <= 4096 : null,
     wholePromptSelectedItems: wholePrompt?.selection.selected.length ?? null,
     featureNames: features.featureNames, featureAvailability: features.availability, featureValues: features.values,
-    featureAuthority: 'DIAGNOSTIC_ONLY', corpusReceiptSha256: corpus.receiptSha256,
+    featureAuthority: 'DIAGNOSTIC_ONLY', exclusions, corpusReceiptSha256: corpus.receiptSha256,
     sourceReadbacks: accepted.map(a => ({ chunkId: a.row.chunk_id, symbolVersionId: a.row.symbol_version_id,
       sourceRef: a.row.source_ref, sourceRevision: a.row.source_revision, rawSpanSha256: a.span.rawSpanSha256,
+      workspaceRevision: a.row.workspace_revision, packetKey: a.row.packet_key,
+      chunkSpan: { startByte: a.span.startByte, endByte: a.span.endByte },
+      symbolSpan: { startByte: a.symbolSpan.startByte, endByte: a.symbolSpan.endByte, space: a.symbolSpan.space,
+        nameStartByte: a.symbolSpan.nameStartByte, nameEndByte: a.symbolSpan.nameEndByte },
       symbolSpanSha256: a.symbolSpan.rawSpanSha256, chunkRecipeRevision: a.span.chunkRecipeRevision, declaration: a.declaration })),
     productionAdmission: false, workspaceAuthority: 'UNPROVEN', writesPerformed: false };
   const data = JSON.stringify(report, null, 2);

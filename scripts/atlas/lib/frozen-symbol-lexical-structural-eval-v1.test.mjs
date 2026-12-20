@@ -4,10 +4,26 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { evaluateFrozenSymbolLexicalStructuralV1, rankedBinaryMetricsV1, pairedRankingIntervalV1 } from './frozen-symbol-lexical-structural-eval-v1.mjs';
+import { evaluateFrozenSymbolLexicalStructuralV1, rankedBinaryMetricsV1, pairedRankingIntervalV1, pairedSourceIntervalV1 } from './frozen-symbol-lexical-structural-eval-v1.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const jsonl = (rows) => Buffer.from(`${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+
+test('source bootstrap groups shared and transitively linked positive files', () => {
+  const rows = [
+    { caseId: 'a', sourceRefs: ['a'], baseline: 0, challenger: 1 },
+    { caseId: 'b', sourceRefs: ['a', 'b'], baseline: 0, challenger: 1 },
+    { caseId: 'c', sourceRefs: ['b'], baseline: 1, challenger: 0 },
+    { caseId: 'd', sourceRefs: ['d'], baseline: 1, challenger: 0 },
+  ];
+  const result = pairedSourceIntervalV1(rows);
+  assert.equal(result.sourceGroupCount, 2);
+  assert.equal(result.meanDelta, 0);
+  assert.deepEqual(result, pairedSourceIntervalV1(rows));
+  assert.equal(pairedSourceIntervalV1(rows.slice(0, 3)).interval95, null);
+  assert.throws(() => pairedSourceIntervalV1([{ ...rows[0], sourceRefs: [] }]), /PAIR_INVALID/);
+  assert.throws(() => pairedSourceIntervalV1([rows[0], rows[0]]), /PAIR_INVALID/);
+});
 
 test('paired bootstrap is deterministic and rejects invalid or duplicate queries', () => {
   const pairs = [{ caseId: 'a', baseline: 0, challenger: 1 }, { caseId: 'b', baseline: 0.5, challenger: 1 }];

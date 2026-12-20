@@ -4,7 +4,10 @@
  * scripts/atlas/build-legal-eg2-projection-v1.mts, so query and document vectors share one model.
  * Fails closed: it never falls back to vectors from another model.
  */
-import { createEmbeddingGemma2Onnx8094ExecutorV1 } from '$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js';
+import {
+	EG2_VERIFIED_8094_MANIFEST_SHA256,
+	createEmbeddingGemma2Onnx8094ExecutorV1,
+} from '$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js';
 import { encodeRetrievalQuery } from '$lib/server/atlas/embedding/embeddinggemma-task-representation-v1.js';
 import { requireDocumentEmbeddingV1 } from '$lib/server/workers/document-embedding-guard.js';
 import { qdrant } from '$lib/server/vector/qdrant-manager.js';
@@ -33,7 +36,7 @@ interface Dependencies {
 
 export async function searchEg2CaseCandidates(query: string, caseId: string, limit: number, deps: Dependencies = {}): Promise<Eg2CaseHit[]> {
 	if (!query.trim() || !caseId) return [];
-	const embed = deps.embed ?? ((text: string) => createEmbeddingGemma2Onnx8094ExecutorV1().embedNative768(text));
+	const embed = deps.embed ?? ((text: string) => createEmbeddingGemma2Onnx8094ExecutorV1({ artifactManifestSha256: EG2_VERIFIED_8094_MANIFEST_SHA256 }).embedNative768(text));
 	const search = deps.search ?? ((params) => qdrant.denseSearch(params as never));
 
 	const embedded = await embed(encodeRetrievalQuery(query).formattedText);

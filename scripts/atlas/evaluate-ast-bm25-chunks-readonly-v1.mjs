@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { adaptTreeSitterEvidence } from './lib/treesitter-structural-observation-v1.mjs';
 import { buildTree, collapse, candidates, selectUnits, classifyUnit, coverage, planStructuralResidualsV1,
   uncoveredNonWhitespaceRanges } from './lib/structural-chunk-units-v1.mjs';
-import { formatEg2DocumentInputV1 } from './lib/eg2-rechunk-plan-v1.mjs';
+import { formatEg2DocumentInputV1, planTokenWindowsV1 } from './lib/eg2-rechunk-plan-v1.mjs';
 import { tokenizeInBoundedBatchesV1 } from './lib/eg2-reembed-batch-v1.mjs';
 import { buildBm25CorpusReferenceV1, scoreBm25QueryV1, mapBm25CorpusShardV1, reduceBm25CorpusShardsV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
 import { measureDeclarationChunkRecallV1 } from './lib/declaration-chunk-recall-v1.mjs';
@@ -113,34 +113,12 @@ for (const limit of [128, 256, 384, 512]) {
   for (const overlap of [0, 32, 64]) {
     const documents = []; let oversize = 0, truncation = 0;
     for (const file of files) {
-      // Window boundaries are UTF-8 code points. Search the actual tokenizer
-      // budget including the EG2 document prefix.
-      const points = [...file.source], offsets = [0];
-      for (const p of points) offsets.push(offsets.at(-1) + Buffer.byteLength(p));
-      let start = 0;
-      while (start < points.length) {
-        let lo = start + 1, hi = Math.min(points.length, start + limit * 6), end = start;
-        while (lo <= hi) {
-          const mid = Math.floor((lo + hi) / 2), text = file.bytes.subarray(offsets[start], offsets[mid]).toString('utf8');
-          const [n] = await count([formatEg2DocumentInputV1(file.ref, text)]);
-          if (n <= limit) { end = mid; lo = mid + 1; } else hi = mid - 1;
-        }
-        if (end <= start) throw Error('TOKEN_WINDOW_CANNOT_FIT');
-        const byteStart = offsets[start], byteEnd = offsets[end], text = file.bytes.subarray(byteStart, byteEnd).toString('utf8');
+      const windows = await planTokenWindowsV1({ sourceBytes: file.bytes, sourceRef: file.ref,
+        countTokens: count, maxTokens: limit, overlapTokens: overlap });
+      for (const { byteStart, byteEnd, text } of windows) {
         if (text.trim()) documents.push({ candidateId: `${file.ref}:${byteStart}:${byteEnd}`, ordinal: documents.length,
           sourceRef: file.ref, sourceRevision: file.revision, workspaceRevision: corpusRevision,
           byteStart, byteEnd, text, sourceBytes: file.bytes, contentSha256: sha(text) });
-        if (end === points.length) break;
-        let next = end;
-        if (overlap) {
-          let low = start + 1, high = end;
-          while (low <= high) {
-            const mid = Math.floor((low + high) / 2);
-            const [n] = await count([file.bytes.subarray(offsets[mid], offsets[end]).toString('utf8')]);
-            if (n <= overlap) { next = mid; high = mid - 1; } else low = mid + 1;
-          }
-        }
-        start = next;
       }
     }
     const corpus = buildBm25CorpusReferenceV1(documents);

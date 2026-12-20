@@ -49,6 +49,8 @@ const somSchema = z.object({
   som: z.object({ grid_rows: z.literal(20), grid_columns: z.literal(20),
     quantization_error: z.number().finite().nonnegative(), canonical_authority: z.literal(false) }),
   rows: z.array(z.object({ candidateOrdinal: z.number().int().nonnegative(),
+    coord4d: z.tuple([z.number().finite().nullable(), z.number().finite().nullable(), z.number().finite().nullable(), z.number().finite().nullable()]).optional(),
+    availabilityMask: z.tuple([z.boolean(), z.boolean(), z.boolean(), z.boolean()]).optional(),
     somRow: z.number().int().min(0).max(19), somCol: z.number().int().min(0).max(19),
     somBmuId: z.number().int().min(0).max(399) })).max(512)
 }).superRefine((report, ctx) => {
@@ -61,6 +63,31 @@ const somSchema = z.object({
   }
 });
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const featureNames = ['eg2_768_cos', 'eg2_512_cos', 'eg2_256_cos', 'eg2_128_cos', 'bm25_csr_norm',
+  'byte_ngram_csr_norm', 'obo_overlap', 'tree_graphsage_cos', 'ppr_score', 'explicit_symbol_hit',
+  'user_term_weight_norm', 'ast_depth_norm', 'byte_span_log_norm'] as const;
+const mixedSummarySchema = z.object({
+  schema: z.literal('atlas.mixed-replay-ui-summary.v1'), inputSha256: digest, querySha256: digest,
+  candidates: z.number().int().min(1).max(256), completeRows: z.number().int().nonnegative(),
+  features: z.array(z.object({ name: z.string(), ordinal: z.number().int().nonnegative(), available: z.number().int().nonnegative() })).length(13),
+  paths: z.array(z.object({ candidateId: z.string().max(512), status: z.string().max(64), path: z.array(z.string().max(160)).max(3) })).min(1).max(256),
+  workspaceAuthority: z.enum(['UNAVAILABLE', 'TRUSTED']), rankEligible: z.boolean(), diagnosticDagPassed: z.boolean(),
+  productionAdmission: z.literal(false), writesPerformed: z.literal(false),
+}).superRefine((r, ctx) => {
+  if (r.paths.length !== r.candidates || new Set(r.paths.map(p => p.candidateId)).size !== r.candidates ||
+    r.completeRows > r.candidates || r.features.some((f, i) => f.ordinal !== i || f.name !== featureNames[i] || f.available > r.candidates)
+    || (r.rankEligible && r.completeRows === 0)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'MIXED_SUMMARY_INCONSISTENT' });
+});
+const mixedSummarySourceSchema = z.object({ schema: z.literal('atlas.mixed-lexical-readonly-replay.v1'),
+  identity: z.object({ read_only: z.literal('on') }), querySha256: digest,
+  productionAdmission: z.literal(false), writesPerformed: z.literal(false),
+  workspaceAuthority: z.object({ status: z.enum(['UNAVAILABLE', 'TRUSTED']) }),
+  rankEligibility: z.object({ eligible: z.boolean() }), dagExecution: z.object({ ok: z.boolean() }),
+  treeRankDiagnostics: z.record(z.string(), z.object({ status: z.string(), pathWitness: z.array(z.string()).nullable() })),
+  lexicalRankFeatures: z.object({ featureNames: z.array(z.string()).length(13), rows: z.array(z.object({
+    canonicalId: z.string(), availability: z.array(z.boolean()).length(13),
+  })).min(1).max(256) }),
+});
 const mixedSchema = z.object({
   schema: z.literal('atlas.mixed-lexical-readonly-replay.v1'),
   status: z.literal('MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC'),
@@ -119,11 +146,11 @@ const mixedSchema = z.object({
 /** Fixed report names only. The UI receives measured summaries and their byte hashes. */
 export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
   const dir = resolve(root, '.tmp/review');
-  const read = async <T>(name: string, schema: z.ZodType<T>) => {
+  const read = async <T>(name: string, schema: z.ZodType<T>, maxBytes = 1024 * 1024) => {
     const file = await open(resolve(dir, name), 'r');
     try {
       const size = (await file.stat()).size;
-      if (size > 1024 * 1024) throw new Error('DIAGNOSTIC_REPORT_TOO_LARGE');
+      if (size > maxBytes) throw new Error('DIAGNOSTIC_REPORT_TOO_LARGE');
       const buffer = Buffer.alloc(size + 1);
       const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
       if (bytesRead !== size) throw new Error('DIAGNOSTIC_REPORT_CHANGED');
@@ -132,7 +159,7 @@ export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
         sha256: createHash('sha256').update(bytes).digest('hex') };
     } finally { await file.close(); }
   };
-  const [spectral, clusters, rff, topology, som, mixed] = await Promise.all([
+  const [spectral, clusters, rff, topology, som, mixed, mixedSummary] = await Promise.all([
     read('workstation-svelte-spectral-v4-20261218.json', spectralSchema),
     read('workstation-svelte-cluster-routing-20261218.json', clusterSchema),
     read('workstation-svelte-rff-v3-20261218.json', rffSchema),
@@ -143,7 +170,11 @@ export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
     read('eg2-som4-scratch-128-v1.json', somSchema).then(({ report, sha256 }) => {
       const cells = Array<number>(400).fill(0);
       for (const row of report.rows) cells[row.somBmuId]++;
-      return { sha256, report: { count: report.count, occupiedSomCells: report.occupiedSomCells,
+      const points = report.rows.flatMap(row => row.coord4d && row.availabilityMask?.[0] && row.availabilityMask[1]
+        && row.coord4d[0] !== null && row.coord4d[1] !== null
+        ? [{ ordinal: row.candidateOrdinal, x: row.coord4d[0], y: row.coord4d[1],
+          z: row.availabilityMask[2] ? row.coord4d[2] : null, w: row.availabilityMask[3] ? row.coord4d[3] : null }] : []);
+      return { sha256, report: { points, count: report.count, occupiedSomCells: report.occupiedSomCells,
         candidateOrdinalMapSha256: report.candidateOrdinalMapSha256, quantizationError: report.som.quantization_error, cells } };
     }).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
@@ -162,12 +193,30 @@ export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
         });
       });
     }),
+    read('goal-mixed-compiler-refs-ui-20261220-v3.json', mixedSummarySchema).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }),
   ]);
   if ([clusters.report, rff.report].some(report =>
       spectral.report.payloadSha256 !== report.payloadSha256 ||
       spectral.report.planSha256 !== report.planSha256 ||
       spectral.report.workspaceRevision !== report.workspaceRevision ||
       spectral.report.shape[0] !== report.shape[0])) throw new Error('DIAGNOSTIC_SNAPSHOT_MISMATCH');
+  if (mixedSummary) {
+    const source = await read('goal-mixed-compiler-refs-20261220-v2.json', mixedSummarySourceSchema, 4 * 1024 * 1024);
+    const r = source.report, s = mixedSummary.report, rows = r.lexicalRankFeatures.rows;
+    if (source.sha256 !== s.inputSha256 || r.querySha256 !== s.querySha256 || rows.length !== s.candidates
+      || new Set(rows.map(row => row.canonicalId)).size !== rows.length
+      || JSON.stringify(r.lexicalRankFeatures.featureNames) !== JSON.stringify(featureNames)
+      || s.completeRows !== rows.filter(row => row.availability.every(Boolean)).length
+      || s.workspaceAuthority !== r.workspaceAuthority.status || s.rankEligible !== r.rankEligibility.eligible
+      || s.diagnosticDagPassed !== r.dagExecution.ok
+      || s.paths.some((p, i) => p.candidateId !== rows[i]?.canonicalId || p.status !== (r.treeRankDiagnostics[p.candidateId]?.status ?? 'UNAVAILABLE')
+        || JSON.stringify(p.path) !== JSON.stringify(r.treeRankDiagnostics[p.candidateId]?.pathWitness ?? []))
+      || s.features.some((f, i) => f.available !== rows.filter(row => row.availability[i]).length))
+      throw new Error('MIXED_SUMMARY_SOURCE_MISMATCH');
+  }
   // This bounded EG2 cohort is independent of the Svelte snapshot above.
-  return { status: 'DIAGNOSTIC_ONLY' as const, spectral, clusters, rff, topology, som, mixed };
+  return { status: 'DIAGNOSTIC_ONLY' as const, spectral, clusters, rff, topology, som, mixed, mixedSummary };
 }

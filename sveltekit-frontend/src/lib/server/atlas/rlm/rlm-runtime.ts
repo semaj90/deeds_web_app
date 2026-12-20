@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { createRlmSearchAdapter, type RlmSearchCache } from './rlm-search-adapter.js';
+import { createRlmSearchAdapter, type RlmSearchCache, type RlmSearchScopeV1 } from './rlm-search-adapter.js';
 import type { RlmBudget, RlmEnvironmentV1, RlmInspectionTools, RlmSearchRequest, RlmSearchResult, RlmTrace, RlmTraceStep } from './rlm-contract.js';
 import { admitRlmResultToAceFeatureSnapshotV1, type RlmAceFeatureAdmissionResultV1, type RlmAceFeatureBundleProviderV1 } from './rlm-ace-feature-admission-v1.js';
 
@@ -14,7 +14,12 @@ export interface RlmRuntimeOptions {
 	environment?: RlmEnvironmentV1;
 	cache?: RlmSearchCache; tools: RlmInspectionTools;
 	search?: (request: RlmSearchRequest) => Promise<RlmSearchResult>;
+	resolveSearchScope?: (request: RlmSearchRequest, signal: AbortSignal) => Promise<RlmSearchScopeV1 | null>;
 	aceFeatureBundleProvider?: RlmAceFeatureBundleProviderV1;
+	/** Serving tokenizer, supplied by the trusted model/ACE owner. */
+	tokenizer?: { revision: string; countTokens(text: string): number };
+	/** Trusted owner checks the requested resource against the current scoped grant. */
+	authorizeInspection?: (input: { kind: 'PACKET' | 'SOURCE' | 'GRAPH' | 'PROCESS'; id: string; signal: AbortSignal }) => Promise<boolean>;
 }
 
 export interface RlmRuntimeReceipt extends RlmTrace {
@@ -27,6 +32,16 @@ function hash(value: unknown): string { return createHash('sha256').update(JSON.
 function normalizeSubproblem(value: string): string { return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase(); }
 
 export function createRlmRuntime(options: RlmRuntimeOptions) {
+	const limits = [options.budget.maxDepth, options.budget.maxSubcalls, options.budget.maxSearchCalls,
+		options.budget.maxGraphExpansions, options.budget.maxProcessLookups, options.budget.maxPacketHydrations,
+		options.budget.maxSourceReads, options.budget.maxPacketsHydrated, options.budget.maxTokens,
+		options.budget.deadlineMs, options.budget.maxFetchedBytes, options.budget.maxCandidateExpansion,
+		options.environment?.maxDepth, options.environment?.maxSubcalls, options.environment?.maxTokens,
+		options.environment?.maxWallClockMs, options.environment?.maxFetchedBytes, options.environment?.maxCandidateExpansion];
+	if (limits.some(value => value !== undefined && (!Number.isSafeInteger(value) || value < 0))
+		|| options.budget.deadlineMs <= 0 || (options.environment && options.environment.maxWallClockMs <= 0)) {
+		throw new Error('RLM_BUDGET_INVALID');
+	}
 	const startedAt = Date.now();
 	const visited = new Set<string>();
 	const steps: RlmTraceStep[] = [];
@@ -37,10 +52,13 @@ export function createRlmRuntime(options: RlmRuntimeOptions) {
 		duplicateSubproblemsSuppressed: 0,
 	};
 	let status: RlmTrace['status'] = 'COMPLETED';
+	let fetchedBytes = 0;
+	let fetchedTokens = 0;
 
 	function addStep(step: Omit<RlmTraceStep, 'sequence'>): void { steps.push({ sequence: steps.length, ...step }); }
 	function budgetReason(kind: RlmTraceStep['kind']): string | null {
-		if (Date.now() - startedAt >= options.budget.deadlineMs) return 'DEADLINE_EXCEEDED';
+		if (Date.now() - startedAt >= Math.min(options.budget.deadlineMs, options.environment?.maxWallClockMs ?? Infinity)) return 'DEADLINE_EXCEEDED';
+		if ((kind === 'SEARCH' || kind === 'RECURSE') && counters.subcalls >= Math.min(options.budget.maxSubcalls, options.environment?.maxSubcalls ?? Infinity)) return 'SUBCALL_LIMIT_EXCEEDED';
 		const limits: Record<string, number> = {
 			SEARCH: options.budget.maxSearchCalls, GRAPH: options.budget.maxGraphExpansions,
 			PROCESS: options.budget.maxProcessLookups, PACKET: options.budget.maxPacketHydrations,
@@ -61,22 +79,67 @@ export function createRlmRuntime(options: RlmRuntimeOptions) {
 		return hash({ workspaceRevision: options.workspaceRevision, policyRevision: options.policyRevision,
 			operationKind, subproblem: normalizeSubproblem(subproblem), filterHash });
 	}
-	async function inspect(kind: 'PACKET' | 'SOURCE' | 'GRAPH' | 'PROCESS', operation: () => Promise<unknown>): Promise<unknown | null> {
+	async function inspect(kind: 'PACKET' | 'SOURCE' | 'GRAPH' | 'PROCESS', id: string, operation: (signal: AbortSignal) => Promise<unknown>): Promise<unknown | null> {
 		if (!allow(kind)) return null;
+		const permission = { PACKET: 'FETCH_PACKET', SOURCE: 'FETCH_SOURCE', GRAPH: 'FETCH_RELATION', PROCESS: 'FETCH_PROCESS' } as const;
+		if (!options.environment?.permittedOperations.includes(permission[kind]) || !options.authorizeInspection || !id.trim()) {
+			status = 'DEGRADED'; addStep({ kind, reason: 'INSPECTION_NOT_AUTHORIZED', durationMs: 0 }); return null;
+		}
+		if (!options.tokenizer?.revision.trim()) {
+			status = 'DEGRADED'; addStep({ kind, reason: 'TOKENIZER_UNAVAILABLE', durationMs: 0 }); return null;
+		}
+		if (kind === 'PACKET' && counters.packetHydrations >= options.budget.maxPacketsHydrated) {
+			status = 'BUDGET_EXHAUSTED'; addStep({ kind: 'BUDGET', reason: 'PACKET_HYDRATION_LIMIT_EXCEEDED', durationMs: 0 }); return null;
+		}
 		if (kind === 'PACKET') counters.packetHydrations += 1;
 		if (kind === 'SOURCE') counters.sourceReads += 1;
 		if (kind === 'GRAPH') counters.graphCalls += 1;
 		if (kind === 'PROCESS') counters.processCalls += 1;
 		const started = Date.now();
-		try { const value = await operation(); addStep({ kind, durationMs: Date.now() - started }); return value; }
-		catch { status = 'DEGRADED'; addStep({ kind, reason: 'OWNER_LOOKUP_FAILED', durationMs: Date.now() - started }); return null; }
+		const controller = new AbortController();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			const remaining = Math.min(options.budget.deadlineMs, options.environment?.maxWallClockMs ?? Infinity) - (started - startedAt);
+			const timeout = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => { controller.abort(); reject(new Error('DEADLINE_EXCEEDED')); }, remaining);
+			});
+			const value = await Promise.race([(async () => {
+				if (!await options.authorizeInspection!({ kind, id, signal: controller.signal })) throw new Error('INSPECTION_NOT_AUTHORIZED');
+				controller.signal.throwIfAborted();
+				const result = await operation(controller.signal);
+				controller.signal.throwIfAborted();
+				if (!await options.authorizeInspection!({ kind, id, signal: controller.signal })) throw new Error('INSPECTION_NOT_AUTHORIZED');
+				controller.signal.throwIfAborted();
+				return result;
+			})(), timeout]);
+			const serialized = JSON.stringify(value);
+			if (serialized === undefined) throw new Error('INVALID_TOOL_OUTPUT');
+			const bytes = Buffer.byteLength(serialized, 'utf8');
+			const tokens = options.tokenizer.countTokens(serialized);
+			const byteLimits = [options.budget.maxFetchedBytes, options.environment?.maxFetchedBytes]
+				.filter((v): v is number => v !== undefined);
+			const byteLimit = byteLimits.length ? Math.min(...byteLimits) : undefined;
+			const tokenLimit = Math.min(options.budget.maxTokens, options.environment?.maxTokens ?? Infinity);
+			if (!Number.isSafeInteger(tokens) || tokens < 0 || !Number.isSafeInteger(options.budget.maxTokens)
+				|| !Number.isSafeInteger(tokenLimit) || fetchedTokens + tokens > tokenLimit
+				|| (byteLimit !== undefined && (!Number.isSafeInteger(byteLimit) || byteLimit < 0 || fetchedBytes + bytes > byteLimit))) {
+				status = 'BUDGET_EXHAUSTED'; addStep({ kind: 'BUDGET', reason: 'TOOL_OUTPUT_BUDGET_EXCEEDED', durationMs: Date.now() - started }); return null;
+			}
+			fetchedBytes += bytes; fetchedTokens += tokens;
+			addStep({ kind, durationMs: Date.now() - started }); return value;
+		} catch {
+			status = controller.signal.aborted ? 'BUDGET_EXHAUSTED' : 'DEGRADED';
+			addStep({ kind, reason: controller.signal.aborted ? 'DEADLINE_EXCEEDED' : 'OWNER_LOOKUP_FAILED', durationMs: Date.now() - started }); return null;
+		} finally { if (timer) clearTimeout(timer); }
 	}
 
 	return {
 		async search(request: Omit<RlmSearchRequest, 'requestId' | 'workspaceRevision' | 'policyRevision' | 'budget'>) {
 			if (!allow('SEARCH')) return null;
 			counters.searchCalls += 1; counters.subcalls += 1;
-			const search = options.search ?? (async (input: RlmSearchRequest) => createRlmSearchAdapter({ cache: options.cache }).search(input));
+			const search = options.search ?? (async (input: RlmSearchRequest) => createRlmSearchAdapter({
+				cache: options.cache, resolveScope: options.resolveSearchScope,
+			}).search(input));
 			let result: RlmSearchResult;
 			try {
 				result = await search({ ...request, requestId: options.requestId, workspaceRevision: options.workspaceRevision,
@@ -93,7 +156,7 @@ export function createRlmRuntime(options: RlmRuntimeOptions) {
 			return result;
 		},
 		async recurse<T>(depth: number, operation: () => Promise<T>): Promise<T | null> {
-			if (depth > options.budget.maxDepth) {
+			if (!Number.isSafeInteger(depth) || depth < 0 || depth > Math.min(options.budget.maxDepth, options.environment?.maxDepth ?? Infinity)) {
 				status = 'BUDGET_EXHAUSTED';
 				addStep({ kind: 'BUDGET', reason: 'DEPTH_LIMIT_EXCEEDED', durationMs: 0 });
 				return null;
@@ -111,10 +174,15 @@ export function createRlmRuntime(options: RlmRuntimeOptions) {
 				result,
 			});
 		},
-		inspectPacket: (packetKey: string) => inspect('PACKET', () => options.tools.packet(packetKey)),
-		inspectSource: (sourceRef: string, span?: { start: number; end: number }) => inspect('SOURCE', () => options.tools.source(sourceRef, span)),
-		inspectGraph: (canonicalId: string, depth: number) => inspect('GRAPH', () => options.tools.graph(canonicalId, depth)),
-		inspectProcess: (processId: string, name?: string) => inspect('PROCESS', () => options.tools.process(processId, name)),
+		inspectPacket: (packetKey: string) => inspect('PACKET', packetKey, signal => options.tools.packet(packetKey, signal)),
+		inspectSource: (sourceRef: string, span?: { start: number; end: number }) => inspect('SOURCE', sourceRef, signal => options.tools.source(sourceRef, span, signal)),
+		inspectGraph: (canonicalId: string, depth: number) => {
+			if (!Number.isSafeInteger(depth) || depth < 0 || depth > Math.min(options.budget.maxDepth, options.environment?.maxDepth ?? Infinity)) {
+				status = 'BUDGET_EXHAUSTED'; addStep({ kind: 'BUDGET', reason: 'DEPTH_LIMIT_EXCEEDED', durationMs: 0 }); return Promise.resolve(null);
+			}
+			return inspect('GRAPH', canonicalId, signal => options.tools.graph(canonicalId, depth, signal));
+		},
+		inspectProcess: (processId: string, name?: string) => inspect('PROCESS', processId, signal => options.tools.process(processId, name, signal)),
 		visitSubproblem(operationKind: string, subproblem: string, filterHash = ''): boolean {
 			const key = loopKey(operationKind, subproblem, filterHash);
 			if (visited.has(key)) { counters.duplicateSubproblemsSuppressed += 1; addStep({ kind: 'LOOP', reason: 'DUPLICATE_SUBPROBLEM_SUPPRESSED', durationMs: 0 }); return false; }

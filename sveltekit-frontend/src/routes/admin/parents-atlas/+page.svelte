@@ -17,6 +17,10 @@ import type { PageData } from './$types.js';
 	let activeTab = $state<'pipeline' | 'hyperrag' | 'topology' | 'graphrag' | 'wiki' | 'proposals' | 'diagnostics'>('pipeline');
 	type DiagnosticData = {
 		status: 'DIAGNOSTIC_ONLY';
+		mixedSummary: { sha256: string; report: { inputSha256: string; candidates: number; completeRows: number;
+			paths: Array<{ candidateId: string; status: string; path: string[] }>;
+			features: Array<{ name: string; ordinal: number; available: number }>; workspaceAuthority: string;
+			rankEligible: boolean; diagnosticDagPassed: boolean } } | null;
 		spectral: { sha256: string; report: { workspaceRevision: string; pca4: { recallAt10: number };
 			spectral4: { recallAt10: number; eigenvalues: number[]; residualFrobenius: number } } };
 		clusters: { sha256: string; report: { split: { trainRows: number; testRows: number };
@@ -28,6 +32,7 @@ import type { PageData } from './$types.js';
 			results: Record<'pca4' | 'spectral4' | 'diffusion4', { recallAtK: number; trustworthiness: number;
 				continuity: number; normalizedStress: number }>; spectralResidual: number; boundaryGap: number } } | null;
 		som: { sha256: string; report: { count: number; occupiedSomCells: number; quantizationError: number;
+			points: Array<{ ordinal: number; x: number; y: number; z: number | null; w: number | null }>;
 			candidateOrdinalMapSha256: string; cells: number[] } } | null;
 		mixed: { sha256: string; report: { docCount: number; taskCount: number;
 			code: { retrieved: number; lineageQualified: number; localByteVerified: number; workspaceCurrentness: string };
@@ -348,6 +353,14 @@ import type { PageData } from './$types.js';
 							<h3>EG2 SOM · 20×20</h3>
 							<p>Separate diagnostic cohort · {diagnostics.som.report.count} rows · {diagnostics.som.report.occupiedSomCells} occupied cells</p>
 							<p>Quantization error {diagnostics.som.report.quantizationError.toFixed(4)}</p>
+							<svg viewBox="0 0 240 160" role="img" aria-label="SOM topology coordinates, first two dimensions" style="max-width: 320px; width: 100%">
+								{#each diagnostics.som.report.points as point (point.ordinal)}
+									<circle cx={120 + 100 * Math.tanh(point.x)} cy={80 - 65 * Math.tanh(point.y)} r="3" fill="currentColor">
+										<title>Ordinal {point.ordinal} · [{point.x}, {point.y}, {point.z ?? 'unavailable'}, {point.w ?? 'unavailable'}]</title>
+									</circle>
+								{/each}
+							</svg>
+							<p>Two-dimensional view of measured coordinates · missing dimensions remain unavailable</p>
 							<svg viewBox="0 0 200 200" role="img" aria-label="SOM cell occupancy, 20 rows by 20 columns" style="max-width: 320px; width: 100%">
 								{#each diagnostics.som.report.cells as count, i}
 									<rect x={(i % 20) * 10} y={Math.floor(i / 20) * 10} width="9" height="9" fill="currentColor" opacity={count ? Math.min(1, 0.35 + count * 0.15) : 0.08}>
@@ -357,6 +370,20 @@ import type { PageData } from './$types.js';
 							</svg>
 							<p class="font-mono text-xs break-all">SOM {diagnostics.som.sha256}</p>
 						{:else}<p>SOM occupancy report unavailable.</p>{/if}
+						{#if diagnostics.mixedSummary}
+							{@const summary = diagnostics.mixedSummary.report}
+							<h3>Source-bound feature availability</h3>
+							<p>{summary.completeRows} complete rows / {summary.candidates} · workspace {summary.workspaceAuthority} · rank {summary.rankEligible ? 'eligible' : 'blocked'}</p>
+							{#each summary.features as feature (feature.ordinal)}
+								<p class="text-sm">{feature.ordinal} · {feature.name} · {feature.available}/{summary.candidates}</p>
+							{/each}
+							<h3>Observed structural paths</h3>
+							{#each summary.paths as path (path.candidateId)}
+								<p class="font-mono text-xs break-all">{path.candidateId} · {path.status} · {path.path.length ? path.path.join(' → ') : 'no path witness'}</p>
+							{/each}
+							<p class="font-mono text-xs break-all">Input {summary.inputSha256}</p>
+							<p>Diagnostic DAG {summary.diagnosticDagPassed ? 'passed' : 'blocked'} · production admission unproven</p>
+						{/if}
 						{#if diagnostics.mixed}
 							<h3>Mixed retrieval → ACE diagnostic</h3>
 							<p>Documents {diagnostics.mixed.report.docCount} · tasks {diagnostics.mixed.report.taskCount} · byte-verified code {diagnostics.mixed.report.code.localByteVerified}/{diagnostics.mixed.report.code.retrieved}</p>

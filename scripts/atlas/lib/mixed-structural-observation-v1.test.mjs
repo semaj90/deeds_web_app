@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { bindMixedStructuralObservationV1 } from './mixed-structural-observation-v1.mjs';
 
-const document = { sourceRef: 'a.ts', sourceRevision: 'sha256:' + 'a'.repeat(64), workspaceRevision: 'w',
+const document = { sourceRef: 'a.ts', sourceRevision: 'sha256:' + createHash('sha256').update('é\nfunction f() {}').digest('hex'), workspaceRevision: 'w',
   sourceBytes: Buffer.from('é\nfunction f() {}'), byteStart: 3, byteEnd: 18 };
 const response = { schema: 'atlas.ast.evidence.v1', source_ref: document.sourceRef,
   source_revision: document.sourceRevision, workspace_revision: 'w', syntax_status: 'CLEAN',
@@ -15,10 +15,20 @@ test('binds UTF-8 spans as observations only', () => {
   assert.equal(result.symbolIdentityQualified, false);
 });
 test('rejects stale, malformed and split UTF-8 spans', () => {
+  assert.throws(() => bindMixedStructuralObservationV1({ ...document, sourceBytes: Buffer.from('é\nfunction g() {}') }, response), /SOURCE_DIGEST_MISMATCH/);
   for (const patch of [{ workspace_revision: 'stale' }, { source_revision: 'stale' },
     { syntax_status: 'ERROR' }, { scan_completeness: 'PARTIAL_AST_FAILED' }, { chunks: [{ start_byte: 1, end_byte: 3 }] },
     { chunks: [{ start_byte: 3, end_byte: 999 }] }])
     assert.throws(() => bindMixedStructuralObservationV1(document, { ...response, ...patch }));
+});
+
+test('derives strict containment separately from resolved dependency edges', () => {
+  const result = bindMixedStructuralObservationV1(document, { ...response, chunks: [
+    { ...response.chunks[0], name: 'f' }, { kind: 'identifier', name: 'f', start_byte: 12, end_byte: 13 }
+  ] });
+  assert.equal(result.graphObservation.edges.length, 0);
+  assert.equal(result.graphObservation.containmentEdges.length, 1);
+  assert.equal(result.graphObservation.containmentRecipe, 'strict-byte-span-containment-v1');
 });
 
 test('reports parser route depth only for enclosing nodes without promoting the feature', () => {

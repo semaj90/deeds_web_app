@@ -241,7 +241,7 @@ describe('unified orchestrator EG2 dense lane (default: legacy embeddings retire
   const chunk = { id: 'chunk-uuid-1', relative_path: 'src/a.ts', symbol: 'a', kind: 'function', source_ref: 'src/a.ts', source_revision: null, workspace_revision: null, representation_revision: 'eg2-rev', cosine: 0.9 };
   beforeEach(() => {
     delete process.env.ATLAS_LEGACY_EMBEDDING_ENABLED;
-    mocks.embedEg2.mockResolvedValue(new Float32Array(768).fill(0.1));
+    mocks.embedEg2.mockResolvedValue({ vector: new Float32Array(768).fill(0.1), vectorSha256: 'sha256:test', truncated: false });
     mocks.pgQuery.mockImplementation(async (sql: string) => (/<=>/.test(sql) ? { rows: [chunk] } : { rows: [] }));
   });
 
@@ -252,6 +252,7 @@ describe('unified orchestrator EG2 dense lane (default: legacy embeddings retire
     expect(vectorSql).toHaveLength(1);
     expect(vectorSql[0]).toContain("e.representation_id = 'semantic_768_eg2_trt_rtx_v1' AND e.model_revision = 'eg2-rev'");
     expect(vectorSql[0]).not.toContain('content_embedding_768');
+    expect(r.eg2QueryEvidence).toEqual({ vectorSha256: 'sha256:test', truncated: false }); // evidence kept, vector not echoed
     expect(mocks.embed).not.toHaveBeenCalled();
     expect(mocks.fetch).not.toHaveBeenCalled(); // no Qdrant and no TurboVec: both hold EG1 vectors
     expect(r.stages_completed).not.toContain('turbovec_prefilter');

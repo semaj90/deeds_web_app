@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRlmSearchAdapter as createAdapter } from './rlm-search-adapter.js';
 import type { RlmSearchRequest } from './rlm-contract.js';
+import { createAtlasSearchAdapter } from '../retrieval/search-runtime-adapter.js';
+
+vi.mock('../retrieval/search-runtime-adapter.js', () => ({ createAtlasSearchAdapter: vi.fn() }));
 
 const request: RlmSearchRequest = {
 	requestId: 'req-1',
@@ -39,6 +42,84 @@ function createRlmSearchAdapter(options: Parameters<typeof createAdapter>[0]) {
 }
 
 describe('RLM SearchRuntime adapter', () => {
+	it('requires a current grant and sends the default runtime a read-only source-bound scope', async () => {
+		const search = vi.fn(async () => response);
+		vi.mocked(createAtlasSearchAdapter).mockReturnValue({ search } as never);
+		const hash = 'sha256:' + 'a'.repeat(64);
+		const scope = { contextArtifactId: environment.contextArtifactId, workspaceRevision: request.workspaceRevision,
+			policyRevision: request.policyRevision, candidateSnapshotRevision: environment.candidateSnapshotRevision,
+			ordinalMapChecksum: environment.ordinalMapChecksum, packetKeysByOrdinal: new Map([[1, 'packet-1']]),
+			actorGrant: { status: 'AUTHORIZED' as const, actorId: 'actor', workspaceId: '00000000-0000-4000-8000-000000000001',
+				workspaceRevision: request.workspaceRevision, repositoryIds: ['repo'], allowedSourceRefs: ['file'], authorityRef: 'grant', expiresAt: new Date(Date.now() + 60000).toISOString() },
+			sourceRevisionByRef: { file: hash } };
+		await expect(createAdapter({ resolveScope: async () => ({ ...scope, actorGrant: undefined }) })
+			.search({ ...request, environment })).rejects.toThrow('RLM_SEARCH_GRANT_REQUIRED');
+		expect(search).not.toHaveBeenCalled();
+		await createAdapter({ resolveScope: async () => scope }).search({ ...request, environment });
+		expect(createAtlasSearchAdapter).toHaveBeenCalledWith({ userId: 'actor', readOnly: true });
+		expect(search).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: scope.actorGrant.workspaceId,
+			filters: expect.objectContaining({ sourceRefs: ['file'] }) }), expect.objectContaining({
+			requireActorGrant: true, actorGrant: scope.actorGrant, sourceRevisionByRef: { file: hash } }));
+	});
+	it('passes the smallest candidate limit to SearchRuntime and rejects oversized results', async () => {
+		let topK: number | undefined;
+		const adapter = createAdapter({ resolveScope: async () => ({ contextArtifactId: environment.contextArtifactId,
+			workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+			candidateSnapshotRevision: environment.candidateSnapshotRevision, ordinalMapChecksum: environment.ordinalMapChecksum,
+			packetKeysByOrdinal: new Map([[1, 'packet-1'], [2, 'packet-2']]) }),
+			search: async input => { topK = input.topK; return { ...response,
+				packets: [...response.packets, { packet_key: 'packet-2', workspace_revision: request.workspaceRevision } as never] }; } });
+		await expect(adapter.search({ ...request, environment: { ...environment, candidateOrdinals: [1, 2], maxCandidateExpansion: 1 } }))
+			.rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
+		expect(topK).toBe(1);
+	});
+	it('aborts the retrieval owner on deadline and prevents a final authority read', async () => {
+		let reads = 0;
+		let aborted = false;
+		const adapter = createAdapter({
+			resolveScope: async () => {
+				reads++;
+				return { contextArtifactId: environment.contextArtifactId,
+					workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+					candidateSnapshotRevision: environment.candidateSnapshotRevision,
+					ordinalMapChecksum: environment.ordinalMapChecksum, packetKeysByOrdinal: new Map([[1, 'packet-1']]) };
+			},
+			search: async (_request, signal) => new Promise((_, reject) => {
+				signal.addEventListener('abort', () => { aborted = true; reject(signal.reason); }, { once: true });
+			})
+		});
+		await expect(adapter.search({ ...request, environment: { ...environment, maxWallClockMs: 20 } }))
+			.rejects.toThrow('RLM_DEADLINE_EXCEEDED');
+		expect(aborted).toBe(true);
+		expect(reads).toBe(1);
+	});
+
+	it('freezes caller ordinals before awaiting scope resolution', async () => {
+		const input = structuredClone({ ...request, environment });
+		const adapter = createAdapter({
+			resolveScope: async () => {
+				input.environment.candidateOrdinals.push(2);
+				return { contextArtifactId: environment.contextArtifactId,
+					workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+					candidateSnapshotRevision: environment.candidateSnapshotRevision,
+					ordinalMapChecksum: environment.ordinalMapChecksum,
+					packetKeysByOrdinal: new Map([[1, 'packet-1'], [2, 'packet-2']]) };
+			},
+			search: async () => ({ ...response, packets: [{ packet_key: 'packet-2', workspace_revision: 'workspace-r1' } as never], topPacketKeys: ['packet-2'] }),
+		});
+		await expect(adapter.search(input)).rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
+	});
+
+	it('detects revocation when the scope owner reuses its mutable map', async () => {
+		const scope = { contextArtifactId: environment.contextArtifactId,
+			workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+			candidateSnapshotRevision: environment.candidateSnapshotRevision,
+			ordinalMapChecksum: environment.ordinalMapChecksum, packetKeysByOrdinal: new Map([[1, 'packet-1']]) };
+		const adapter = createAdapter({ resolveScope: async () => scope,
+			search: async () => { scope.packetKeysByOrdinal.delete(1); return response; } });
+		await expect(adapter.search({ ...request, environment })).rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
+	});
+
 	it('never reads or writes raw responses through the legacy cache', async () => {
 		let cacheCalls = 0;
 		let searches = 0;

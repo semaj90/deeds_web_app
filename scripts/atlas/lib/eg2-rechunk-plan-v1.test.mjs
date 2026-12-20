@@ -2,9 +2,32 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-import { planReplacementChunksV1, replacementQdrantIdV1 } from './eg2-rechunk-plan-v1.mjs';
+import { planReplacementChunksV1, replacementQdrantIdV1, planTokenWindowsV1 } from './eg2-rechunk-plan-v1.mjs';
 
 const byLength = async (inputs) => inputs.map((s) => s.length);
+test('token evaluation windows preserve UTF-8 coverage and count the document prefix', async () => {
+  const sourceBytes = Buffer.from(('é😀漢字 abc\r\n').repeat(40));
+  for (const overlapTokens of [0, 3, 6]) {
+    const options = { sourceBytes, sourceRef: 'a.ts', countTokens: byLength, maxTokens: 40, overlapTokens };
+    const windows = await planTokenWindowsV1(options);
+    assert.deepEqual(windows, await planTokenWindowsV1(options));
+    assert.equal(windows[0].byteStart, 0);
+    assert.equal(windows.at(-1).byteEnd, sourceBytes.length);
+    for (const [i, w] of windows.entries()) {
+      assert.equal(sourceBytes.subarray(w.byteStart, w.byteEnd).toString('utf8'), w.text);
+      assert.equal(w.tokenCount, `title: a.ts | text: ${w.text.trim()}`.length);
+      assert.ok(w.tokenCount <= 40);
+      if (i) assert.ok(w.byteStart <= windows[i - 1].byteEnd && w.byteStart > windows[i - 1].byteStart);
+    }
+  }
+});
+test('token evaluation windows reject invalid budgets, bytes and tokenizer responses', async () => {
+  const options = { sourceBytes: Buffer.from('abc'), sourceRef: 'a', countTokens: byLength, maxTokens: 40 };
+  await assert.rejects(planTokenWindowsV1({ ...options, overlapTokens: 40 }), /BUDGET_INVALID/);
+  await assert.rejects(planTokenWindowsV1({ ...options, sourceBytes: Buffer.from([255]) }), /NOT_UTF8/);
+  await assert.rejects(planTokenWindowsV1({ ...options, countTokens: async () => [] }), /COUNT_INVALID/);
+  await assert.rejects(planTokenWindowsV1({ ...options, maxTokens: 1 }), /CANNOT_FIT/);
+});
 const plan = (source, options = {}) =>
   planReplacementChunksV1({
     sourceBytes: Buffer.from(source, 'utf8'),

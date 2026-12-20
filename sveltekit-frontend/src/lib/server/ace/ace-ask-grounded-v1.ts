@@ -13,9 +13,7 @@ import { sql } from 'drizzle-orm';
 import { db } from '$lib/server/db/client';
 import { ENV } from '$lib/server/env.server.js';
 import { fuseSearchRuntimeCandidates, createProductionSearchRuntime, type Candidate } from '$lib/server/retrieval/search-runtime.js';
-import { createEmbeddingGemma2Onnx8094ExecutorV1 } from '$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js';
-import { EG2_STORED_MODEL_REVISION, EG2_VERIFIED_8094_MANIFEST_SHA256 } from '$lib/server/retrieval/eg2-codebase-query-v1.js';
-import { encodeCodeRetrievalQuery } from '$lib/server/atlas/embedding/embeddinggemma-task-representation-v1.js';
+import { EG2_STORED_MODEL_REVISION, embedEg2CodeQueryV1 } from '$lib/server/retrieval/eg2-codebase-query-v1.js';
 
 export const ACE_EVIDENCE_TOKEN_BUDGET = 4096;
 
@@ -26,19 +24,12 @@ const BACKUP_PATH_PATTERN = '(^|[\\\\/])(memory[\\\\/]runs[\\\\/]|phase104-backu
 const BACKUP_PATH_RE = new RegExp(BACKUP_PATH_PATTERN);
 
 type DenseDeps = {
-  embed: (formattedText: string) => Promise<Float32Array>;
+  embed: (query: string) => Promise<Float32Array>;
   search: (vector: Float32Array) => Promise<TextChunk[]>;
 };
 
 const productionDenseDeps: DenseDeps = {
-  embed: async (text) => {
-    const signal = AbortSignal.timeout(10_000);
-    const executor = createEmbeddingGemma2Onnx8094ExecutorV1({
-      artifactManifestSha256: EG2_VERIFIED_8094_MANIFEST_SHA256,
-      fetchImpl: (url, init) => fetch(url, { ...init, signal }),
-    });
-    return new Float32Array((await executor.embedNative768(text)).vector);
-  },
+  embed: async (query) => (await embedEg2CodeQueryV1(query)).vector,
   search: async (vector) => {
     // representation_id is a literal so the planner can use the partial HNSW index.
     const result = await db.execute(sql`
@@ -62,7 +53,7 @@ export async function findDenseChunksV1(
   deps: DenseDeps = productionDenseDeps,
 ): Promise<{ lane: string; chunks: TextChunk[] }> {
   try {
-    const vector = await deps.embed(encodeCodeRetrievalQuery(query.slice(0, 1000)).formattedText);
+    const vector = await deps.embed(query);
     return { lane: 'used', chunks: await deps.search(vector) };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

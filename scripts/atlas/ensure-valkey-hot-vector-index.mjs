@@ -36,6 +36,9 @@
  */
 
 import { createAtlasRedisClient, getAtlasRedisConfig } from './lib/redis-client-factory.mjs';
+import { loadRuntimeEnv } from '../../sveltekit-frontend/src/lib/server/config/load-runtime-env.js';
+
+loadRuntimeEnv(); // REDIS_PASSWORD lives in the env files; without this Valkey answers NOAUTH
 
 const INDEX_NAME = 'atlas_hot_vectors_v1';
 const KEY_PREFIX = 'atlas:hot-vector:';

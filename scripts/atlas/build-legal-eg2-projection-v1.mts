@@ -6,7 +6,7 @@
 // per point; a preview is not the whole document). Output holds ids and counts, never text.
 // Usage (repo root): npx --prefix sveltekit-frontend tsx scripts/atlas/build-legal-eg2-projection-v1.mts
 import { createHash } from 'node:crypto';
-import { createEmbeddingGemma2Onnx8094ExecutorV1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.ts';
+import { EG2_VERIFIED_8094_MANIFEST_SHA256, createEmbeddingGemma2Onnx8094ExecutorV1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.ts';
 import { encodeRetrievalDocument } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 import { isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
 
@@ -23,7 +23,7 @@ async function qdrant(path: string, method = 'GET', body?: unknown) {
 	return { status: response.status, body: (await response.json()) as any };
 }
 
-const executor = createEmbeddingGemma2Onnx8094ExecutorV1();
+const executor = createEmbeddingGemma2Onnx8094ExecutorV1({ artifactManifestSha256: EG2_VERIFIED_8094_MANIFEST_SHA256 });
 const report: any = { schema: 'atlas.legal-eg2-projection.v1', mode: apply ? 'APPLY' : embed ? 'EMBED_ONLY' : 'PLAN', representationId: REPRESENTATION_ID, collections: [], writesPerformed: false };
 
 for (const [source, target] of PAIRS) {

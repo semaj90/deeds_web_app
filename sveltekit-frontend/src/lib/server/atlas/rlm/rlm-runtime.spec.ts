@@ -9,10 +9,55 @@ const budget = (overrides: Partial<RlmBudget> = {}): RlmBudget => ({
 });
 function runtime(overrides: Partial<RlmBudget> = {}) {
 	return createRlmRuntime({ requestId: 'req-1', workspaceRevision: 'workspace-r1', policyRevision: 'policy-r1', budget: budget(overrides),
+		tokenizer: { revision: 'fixture-tokenizer', countTokens: text => text.length },
+		authorizeInspection: async () => true,
+		environment: { schema: 'atlas.rlm-environment.v1', contextArtifactId: 'context', candidateSnapshotRevision: 'snapshot',
+			ordinalMapChecksum: 'map', candidateOrdinals: [1], permittedOperations: ['FETCH_PACKET', 'FETCH_SOURCE', 'FETCH_RELATION', 'FETCH_PROCESS'],
+			maxDepth: 2, maxSubcalls: 2, maxTokens: 1000, maxWallClockMs: 1000, maxFetchedBytes: 4096, maxCandidateExpansion: 2 },
 		tools: { packet: async (key) => ({ packetKey: key }), source: async (ref) => ({ sourceRef: ref }), graph: async (id) => ({ canonicalId: id }), process: async (id) => ({ processId: id }) },
 		search: async () => ({ response: { packets: [], topPacketKeys: ['packet-1'], metadata: {} as never, provenance: {} as never }, trace: { requestId: 'req-1', workspaceRevision: 'workspace-r1', policyRevision: 'policy-r1', depthReached: 0, subcalls: 1, steps: [], status: 'COMPLETED' } }), });
 }
 describe('bounded RLM runtime', () => {
+	it('discards tool results when the grant is revoked during lookup', async () => {
+		const options = runtimeOptions();
+		let checks = 0;
+		const rlm = createRlmRuntime({ ...options, authorizeInspection: async () => ++checks === 1,
+			tokenizer: { revision: 'fixture', countTokens: () => 1 },
+			environment: { schema: 'atlas.rlm-environment.v1', contextArtifactId: 'c', candidateSnapshotRevision: 's', ordinalMapChecksum: 'm',
+				candidateOrdinals: [1], permittedOperations: ['FETCH_PACKET'], maxDepth: 1, maxSubcalls: 1, maxTokens: 10,
+				maxWallClockMs: 1000, maxFetchedBytes: 100, maxCandidateExpansion: 1 } });
+		expect(await rlm.inspectPacket('packet')).toBeNull();
+		expect(checks).toBe(2);
+		expect(rlm.receipt().termination).toBe('DEGRADED');
+	});
+	it('rejects nonfinite and negative budgets before invoking any tool', () => {
+		for (const value of [NaN, Infinity, -1, 0.5]) {
+			expect(() => createRlmRuntime({ ...runtimeOptions(), budget: budget({ maxTokens: value }) })).toThrow('RLM_BUDGET_INVALID');
+		}
+	});
+	it('refuses inspection without a current grant before invoking the owner', async () => {
+		let calls = 0;
+		const options = runtimeOptions();
+		const rlm = createRlmRuntime({ ...options, tools: { ...options.tools, packet: async () => { calls++; return {}; } } });
+		expect(await rlm.inspectPacket('foreign')).toBeNull();
+		expect(calls).toBe(0);
+		expect(rlm.receipt().steps.at(-1)?.reason).toBe('INSPECTION_NOT_AUTHORIZED');
+	});
+	it('rejects oversized tool output using the serving token budget', async () => {
+		const options = runtimeOptions();
+		const rlm = createRlmRuntime({ ...options, authorizeInspection: async () => true,
+			environment: { schema: 'atlas.rlm-environment.v1', contextArtifactId: 'c', candidateSnapshotRevision: 's', ordinalMapChecksum: 'm', candidateOrdinals: [1],
+				permittedOperations: ['FETCH_PACKET'], maxDepth: 1, maxSubcalls: 1, maxTokens: 2, maxWallClockMs: 1000, maxFetchedBytes: 100, maxCandidateExpansion: 1 },
+			tokenizer: { revision: 'fixture', countTokens: () => 3 } });
+		expect(await rlm.inspectPacket('packet')).toBeNull();
+		expect(rlm.receipt().termination).toBe('BUDGET_EXHAUSTED');
+	});
+	it('rejects missing tokenizer and excessive graph depth', async () => {
+		const rlm = createRlmRuntime(runtimeOptions());
+		expect(await rlm.inspectSource('source')).toBeNull();
+		expect(rlm.receipt().steps.at(-1)?.reason).toBe('INSPECTION_NOT_AUTHORIZED');
+		expect(await rlm.inspectGraph('node', -1)).toBeNull();
+	});
 	it('enforces search limits and preserves partial evidence', async () => {
 		const rlm = runtime(); await rlm.search({ query: 'one' }); await expect(rlm.search({ query: 'two' })).resolves.toBeNull();
 		const receipt = rlm.receipt(); expect(receipt.termination).toBe('BUDGET_EXHAUSTED'); expect(receipt.selectedCanonicalIds).toEqual(['packet-1']);

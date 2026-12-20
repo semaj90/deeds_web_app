@@ -426,7 +426,7 @@ async function rerankChunksEg2(query: string, options: RerankOptions): Promise<R
   const limit = Math.min(options.limit ?? 10, 50);
   const pathBoosts = options.pathBoosts ?? DEFAULT_PATH_BOOSTS;
   const start = performance.now();
-  const queryVector = Array.from(await embedEg2CodeQueryV1(query));
+  const queryVector = Array.from((await embedEg2CodeQueryV1(query)).vector);
   const embedMs = performance.now() - start;
   const paths = options.candidatePaths?.length ? options.candidatePaths.slice(0, 200) : null;
 

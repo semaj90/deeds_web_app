@@ -17,7 +17,7 @@ export interface RlmBudget {
 
 export type RlmPermittedOperation =
 	| 'FILTER' | 'SORT' | 'GROUP' | 'SLICE' | 'FETCH_PACKET'
-	| 'FETCH_AST' | 'FETCH_RELATION' | 'SUBCALL';
+	| 'FETCH_AST' | 'FETCH_RELATION' | 'FETCH_SOURCE' | 'FETCH_PROCESS' | 'SUBCALL';
 
 export interface RlmEnvironmentV1 {
 	schema: 'atlas.rlm-environment.v1';
@@ -74,8 +74,8 @@ export interface RlmSearchResult {
 }
 
 export interface RlmInspectionTools {
-	packet(packetKey: string): Promise<unknown>;
-	source(sourceRef: string, span?: { start: number; end: number }): Promise<unknown>;
-	graph(canonicalId: string, depth: number): Promise<unknown>;
-	process(processId: string, name?: string): Promise<unknown>;
+	packet(packetKey: string, signal?: AbortSignal): Promise<unknown>;
+	source(sourceRef: string, span?: { start: number; end: number }, signal?: AbortSignal): Promise<unknown>;
+	graph(canonicalId: string, depth: number, signal?: AbortSignal): Promise<unknown>;
+	process(processId: string, name?: string, signal?: AbortSignal): Promise<unknown>;
 }
