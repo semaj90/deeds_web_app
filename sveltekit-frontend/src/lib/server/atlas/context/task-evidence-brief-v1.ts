@@ -400,15 +400,27 @@ export async function countLlama8090TokensV1(input: {
 
   const endpoint = (input.endpoint ?? 'http://127.0.0.1:8090').replace(/\/+$/, '');
   const fetchFn = input.fetchImpl ?? fetch;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), input.timeoutMs ?? 2000);
+  const timeoutMs = input.timeoutMs ?? 2000;
+  const deadline = Date.now() + timeoutMs;
   try {
-    const res = await fetchFn(`${endpoint}/tokenize`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ content: input.text }),
-      signal: controller.signal,
-    });
+    let res: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('TOKENIZER_TIMEOUT');
+      try {
+        res = await fetchFn(`${endpoint}/tokenize`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ content: input.text }),
+          signal: AbortSignal.timeout(remaining),
+        });
+        break;
+      } catch (error) {
+        if (attempt || !(error instanceof TypeError)) throw error;
+        await new Promise(resolve => setTimeout(resolve, Math.min(50, remaining)));
+      }
+    }
+    if (!res) throw new Error('TOKENIZER_UNAVAILABLE');
     if (!res.ok) throw new Error(`TOKENIZER_HTTP_${res.status}`);
     const payload = (await res.json()) as { tokens?: unknown };
     if (!Array.isArray(payload?.tokens) || payload.tokens.some((t) => typeof t !== 'number')) {
@@ -422,8 +434,6 @@ export async function countLlama8090TokensV1(input: {
       throw new Error('TOKENIZER_TIMEOUT');
     }
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
 }
 

@@ -28,6 +28,7 @@ import { buildCrossCorpusContextManifestV1 } from '../../sveltekit-frontend/src/
 import { verifyContextManifestV2Selection } from '../../sveltekit-frontend/src/lib/server/atlas/graph/context-manifest-v2.js';
 import { countLlama8090TokensV1, selectAndValidatePromptWithTokenizerV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/task-evidence-brief-v1.js';
 import { normalizeLlamaServerBaseUrlV1, resolveLoadedLlamaModel } from '../../sveltekit-frontend/src/lib/server/ai/llama-server-model-resolver.js';
+import { readSerializedChatTokensV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/serialized-chat-token-readback-v1.js';
 import { bindExternalDocEg2CanaryV1 } from './lib/external-doc-eg2-canary-binding-v1.mjs';
 import { observeMixedCodeEg2V1 } from './lib/mixed-code-eg2-diagnostic-v1.mjs';
 import { spanChecksumOf } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-evidence-fetch-v1.js';
@@ -765,10 +766,20 @@ try {
     status: 'UNAVAILABLE', tokens: null, sha256: null,
   };
   let diagnosticPromptPlan: { checksum: string; manifestChecksum: string; segmentCount: number; tokenizerIdentity: string } | null = null;
+  let diagnosticChatTokenReadback: { status: string; tokens: number | null; promptSha256: string | null; tokenSha256: string | null; modelId: string | null; failure?: string } = {
+    status: 'UNAVAILABLE', tokens: null, promptSha256: null, tokenSha256: null, modelId: tokenizerModel,
+  };
   if (selectedManifest && tokenizerEndpoint && tokenizerModel) {
     try {
     const textByKey = new Map(boundPromptItems.map(item => [item.id, item.text]));
     const rendered = [JSON.stringify(selectedManifest), ...selectedUniverseKeys.map(key => textByKey.get(key)!)].join('\n');
+    try {
+      const chat = await readSerializedChatTokensV1({ endpoint: tokenizerEndpoint, modelId: tokenizerModel,
+        messages: [{ role: 'user', content: rendered }], timeoutMs: 5000 });
+      diagnosticChatTokenReadback = { ...chat, status: chat.tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET' };
+    } catch (error) {
+      diagnosticChatTokenReadback.failure = error instanceof Error ? error.message : 'CHAT_TOKEN_READBACK_UNAVAILABLE';
+    }
     const tokens = await countLlama8090TokensV1({ text: rendered, modelId: tokenizerModel,
       endpoint: tokenizerEndpoint, timeoutMs: 5000 });
     selectedPromptReadback = { status: tokens <= 4096 ? 'WITHIN_BUDGET' : 'OVER_BUDGET', tokens, sha256: hash(rendered) };
@@ -925,7 +936,7 @@ try {
     promptEvidenceBinding: { scoreOwner: 'SEARCH_RUNTIME_RRF', graphAndQuality: 'UNAVAILABLE',
       count: boundPromptItems.length, checksum: hash(JSON.stringify(boundPromptItems.map(({ id, relevanceScore }) => [id, relevanceScore]))) },
     promptSelection, verifiedCodeSpans, selectedManifestChecksum: selectedManifest?.identityChecksum ?? null,
-    selectedUniverseKeys, selectedManifest, selectedSymbolEvidence: earlySymbolEvidence.filter(row => selectedKeySet.has('PACKET_CANDIDATE:' + row.canonicalId)),
+    selectedUniverseKeys, selectedManifest, diagnosticChatTokenReadback, selectedSymbolEvidence: earlySymbolEvidence.filter(row => selectedKeySet.has('PACKET_CANDIDATE:' + row.canonicalId)),
     selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, codeEg2Receipt, oboDiagnostics, treeRankDiagnostics, structuralDiagnostics, facetDiagnostic, routingDiagnostic, rankEligibility, fallbackReceipt, fallbackChecksum, diagnosticTrace, diagnosticTraceChecksum, diagnosticDag, dagExecution,
     productionAdmission: false, writesPerformed: false,
   };

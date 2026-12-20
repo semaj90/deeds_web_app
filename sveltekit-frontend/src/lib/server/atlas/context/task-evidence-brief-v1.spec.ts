@@ -207,6 +207,15 @@ describe('Task-Scoped Evidence Brief & Span Verifier (v1)', () => {
     ).rejects.toThrow('CONTEXT_MANDATORY_EVIDENCE_EXCEEDS_BUDGET');
   });
 
+  it('retries transient tokenizer transport failures within the timeout', async () => {
+    const fetchImpl = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed'))
+      .mockResolvedValueOnce(Response.json({ tokens: [1, 2] }));
+    const result = await selectAndValidatePromptWithTokenizerV1({ items: [], promptPrefix: 'prefix',
+      modelId: 'fixture', contextWindow: 64, generationReserve: 0, fetchImpl });
+    expect(result.wholePromptTokens).toBe(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('bounds concurrent tokenizer requests while counting all candidates', async () => {
     let active = 0;
     let peak = 0;
