@@ -4366,7 +4366,7 @@ func qualifiedLexicalSQLV1(statement, scorer string) string {
 	statement = strings.Replace(statement, "ts_rank_cd(c.search_vector, websearch_to_tsquery('english', $1), 32)::float4", "bm.score", 1)
 	statement = strings.Replace(statement, "FROM codebase_chunk_index c", "FROM bm JOIN codebase_chunk_index c ON c.id = bm.id", 1)
 	statement = strings.Replace(statement, "c.search_vector @@ websearch_to_tsquery('english', $1)", "TRUE", 1)
-	return `WITH bm AS MATERIALIZED (SELECT id, paradedb.score(id)::float4 AS score FROM codebase_chunk_index WHERE content @@@ $1 AND (NOT $3::boolean OR (workspace_revision = $4 AND source_ref = ANY($5::text[])))) ` + statement
+	return `WITH bm AS MATERIALIZED (SELECT id, paradedb.score(id)::float4 AS score FROM codebase_chunk_index WHERE content @@@ $1 AND source_ref = ANY($5::text[])) ` + statement
 }
 
 func lexicalCapabilityIDV1(scorer string) string {
@@ -4478,7 +4478,7 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		         ON b2.repo_id = 'deeds-web-app'
 		        AND b2.canonical_source_ref = l2.source_ref
 		        AND b2.source_revision = l2.source_revision
-		        AND b2.workspace_revision = c.workspace_revision
+		         AND b2.workspace_revision = CASE WHEN $3::boolean THEN $4::text ELSE c.workspace_revision END
 		      WHERE l2.chunk_row_id = c.id
 		        AND l2.revision_status = 'PROVEN'
 		        AND b2.canonical_source_ref IS NOT NULL
@@ -4489,23 +4489,22 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		    ON b.repo_id = 'deeds-web-app'
 		   AND b.canonical_source_ref = l.source_ref
 		   AND b.source_revision = l.source_revision
-		   AND b.workspace_revision = c.workspace_revision
+		   AND b.workspace_revision = CASE WHEN $3::boolean THEN $4::text ELSE c.workspace_revision END
 		  WHERE l.chunk_row_id = c.id
 		    AND l.revision_status = 'PROVEN'
 		) lineage ON TRUE
 		WHERE c.search_vector @@ websearch_to_tsquery('english', $1)
 		  AND (NOT $3::boolean OR (
-		    c.workspace_revision = $4
-		    AND c.source_ref = ANY($5::text[])
+		    c.source_ref = ANY($5::text[])
 		    AND c.source_revision = ($6::jsonb ->> c.source_ref)
 		    AND lineage.proven_lineage_count = 1 AND lineage.bound_lineage_count = 1
 		    AND lineage.packet_key <> '' AND lineage.canonical_chunk_id <> ''
 		    AND lineage.source_ref = c.source_ref AND lineage.source_revision = c.source_revision
-		    AND lineage.workspace_revision = c.workspace_revision
+		    AND lineage.workspace_revision = $4
 		    AND lineage.canonical_chunk_id = c.chunk_id
 		    AND EXISTS (SELECT 1 FROM public.atlas_packets p
 		      WHERE p.packet_key = lineage.packet_key AND p.source_ref = lineage.source_ref
-		        AND p.source_revision = lineage.source_revision AND p.workspace_revision_key = lineage.workspace_revision
+		        AND p.source_revision = lineage.source_revision AND p.workspace_revision_key = c.workspace_revision
 		        AND p.lineage_binding_checksum = c.lineage_binding_checksum
 		        AND EXISTS (SELECT 1 FROM public.atlas_packet_chunk_lineage lq
 		          WHERE lq.chunk_row_id = c.id AND lq.packet_key = p.packet_key

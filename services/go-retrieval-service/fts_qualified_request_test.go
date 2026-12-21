@@ -97,3 +97,16 @@ func TestLexicalCapabilityIdentityV1(t *testing.T) {
 		t.Fatal("FTS capability mislabeled")
 	}
 }
+
+func TestQualifiedLexicalUsesRequestedBindingForHistoricalChunks(t *testing.T) {
+	statement := `SELECT ts_rank_cd(c.search_vector, websearch_to_tsquery('english', $1), 32)::float4 FROM codebase_chunk_index c WHERE c.search_vector @@ websearch_to_tsquery('english', $1)`
+	query := qualifiedLexicalSQLV1(statement, "PARADEDB_BM25")
+	for _, fragment := range []string{"content @@@ $1", "source_ref = ANY($5::text[])", "paradedb.score(id)"} {
+		if !strings.Contains(query, fragment) {
+			t.Fatalf("missing exact source constraint %q", fragment)
+		}
+	}
+	if strings.Contains(query, "workspace_revision = $4") {
+		t.Fatal("candidate nomination must allow historical chunks bound to the requested workspace")
+	}
+}
