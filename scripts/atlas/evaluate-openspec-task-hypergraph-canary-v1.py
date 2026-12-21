@@ -16,6 +16,21 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def spectral_diagnostic(h, weights, *, query_scoped):
+    try:
+        spectral = hypergraph_spectral_sparse_v1(h, weights, dimensions=4)
+        return {"status": "AVAILABLE", "eigenvalues": spectral["eigenvalues"].tolist(),
+                "boundaryGap": spectral["boundaryGap"],
+                "residualFrobenius": spectral["residualFrobenius"],
+                "components": spectral["components"]}
+    except ValueError as error:
+        if not query_scoped or str(error) not in {"HYPERGRAPH_SPECTRAL_INSUFFICIENT_NONZERO_MODES",
+                                                  "HYPERGRAPH_SPECTRAL_BUDGET_INVALID"}:
+            raise
+        return {"status": "UNAVAILABLE", "reason": str(error), "eigenvalues": None,
+                "boundaryGap": None, "residualFrobenius": None, "components": None}
+
+
 def main():
     folder = ROOT / ".tmp/review/openspec-task-clusters-v2"
     def read(name):
@@ -98,7 +113,7 @@ def main():
         role_matrices[name] = sparse.csr_matrix((role["data"], role["indices"], role["indptr"]), shape=role["shape"])
         h += role_matrices[name]
     h.data[:] = 1
-    spectral = hypergraph_spectral_sparse_v1(h, [1.] * len(fact_ids), dimensions=4)
+    spectral_report = spectral_diagnostic(h, [1.] * len(fact_ids), query_scoped=stdin_mode)
     task_nodes = {f["participant_node_keys"][0] for f in facts}
     results = []
     if stdin_mode:
@@ -140,10 +155,7 @@ def main():
               "bm25Sha256": sha(bm_raw), "eg2Sha256": sha(eg_raw), "taxonomySha256": sha(tax_raw),
               "snapshotChecksum": snapshot.checksum, "incidenceChecksum": incidence["matrixChecksum"],
               "facts": len(facts), "entities": len(entities), "excludedWithoutDomain": excluded,
-              "spectral": {"eigenvalues": spectral["eigenvalues"].tolist(),
-                           "boundaryGap": spectral["boundaryGap"],
-                           "residualFrobenius": spectral["residualFrobenius"],
-                           "components": spectral["components"]},
+              "spectral": spectral_report,
               "results": results, "qualification": "PROPOSAL_ONLY_DIAGNOSTIC",
               "canonicalAuthority": False, "datastoreWrites": False, "relevanceJudgments": False}
     out = folder / "hypergraph-canary-v2.json"

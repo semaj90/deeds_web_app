@@ -141,7 +141,8 @@ const graphRun = spawnSync(resolve('.venv/Scripts/python.exe'), ['scripts/atlas/
   encoding: 'utf8', timeout: 60000, maxBuffer: 4 * 1024 * 1024,
   env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', CUDA_VISIBLE_DEVICES: '', OMP_NUM_THREADS: '1', OPENBLAS_NUM_THREADS: '1' },
 });
-if (graphRun.error || graphRun.status !== 0) throw new Error('QUERY_HYPERGRAPH_DIAGNOSTIC_FAILED');
+if (graphRun.error || graphRun.status !== 0) throw new Error(
+  'QUERY_HYPERGRAPH_DIAGNOSTIC_FAILED:' + (graphRun.error?.message ?? graphRun.stderr?.slice(-1200) ?? graphRun.status));
 const graphBytes = Buffer.from(graphRun.stdout, 'utf8');
 const graphReport = JSON.parse(graphRun.stdout);
 const hypergraphCanary = bindOpenSpecHypergraphCanaryV1({ reportBytes: graphBytes, expectedSha256: hash(graphBytes),
@@ -180,9 +181,30 @@ const { closeConnections } = await import('../../sveltekit-frontend/src/lib/serv
 const { resolveTrustedWorkspaceAuthorityV1 } = await import('../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.js');
 const workspaceAuthority = await resolveTrustedWorkspaceAuthorityV1();
 const codeResult = await createSearchRuntime({ readOnly: true, lexicalOnly: true }).search({ text: query, topK: 25 });
-const lexicalRequests = codeResult.packets.flatMap(p => p.source_ref && p.source_revision && p.workspace_revision ? [{
+const localLexicalRequests = codeResult.packets.flatMap(p => p.source_ref && p.source_revision && p.workspace_revision ? [{
   chunkRowId: p.chunk_id, sourceRef: p.source_ref, sourceRevision: p.source_revision, workspaceRevision: p.workspace_revision,
 }] : []);
+// Optional deployed BM25 evidence must be pinned and bound to this exact query.
+const goBm25Path = process.argv.find(arg => arg.startsWith('--go-bm25-response='))?.slice('--go-bm25-response='.length);
+const goBm25Sha = process.argv.find(arg => arg.startsWith('--go-bm25-sha256='))?.slice('--go-bm25-sha256='.length);
+if (Boolean(goBm25Path) !== Boolean(goBm25Sha)) throw Error('GO_BM25_PIN_REQUIRED');
+let goBm25Requests: typeof localLexicalRequests = [];
+if (goBm25Path && goBm25Sha) {
+  if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(goBm25Path) || !/^[a-f0-9]{64}$/.test(goBm25Sha))
+    throw Error('GO_BM25_PIN_INVALID');
+  const bytes = readFileSync(goBm25Path);
+  if (hash(bytes) !== goBm25Sha) throw Error('GO_BM25_DIGEST_MISMATCH');
+  const response = JSON.parse(bytes.toString('utf8'));
+  const first = response.results?.[0];
+  if (!first?.source_ref || !first.source_revision || !first.workspace_revision) throw Error('GO_BM25_SCOPE_MISSING');
+  const { mapQualifiedGoFtsResponseV1 } = await import('../../sveltekit-frontend/src/lib/server/retrieval/retrieve-candidates.js');
+  const qualified = mapQualifiedGoFtsResponseV1(response, { workspaceRevision: first.workspace_revision,
+    sourceRevisionByRef: { [first.source_ref]: first.source_revision }, scorer: 'PARADEDB_BM25' }, query);
+  goBm25Requests = qualified.map(row => ({ chunkRowId: row.physicalChunkRowId!, sourceRef: row.sourceRef,
+    sourceRevision: row.sourceRevision!, workspaceRevision: row.workspaceRevision! }));
+}
+const lexicalRequests = [...goBm25Requests, ...localLexicalRequests.filter(row =>
+  !goBm25Requests.some(go => go.chunkRowId === row.chunkRowId))];
 // A single exact identifier can nominate registry-linked chunks independently
 // of FTS. The lineage reader and source/CST checks below still qualify them.
 const nominationTerms = symbolNominationTermsV1(query);
@@ -915,7 +937,8 @@ try {
     documentVersionScope: docProduct ? { product: docProduct, version: docVersion, status: 'REQUEST_FILTER_MATCHED', runtimeCompatibility: docRuntimeBinding.status, runtimeVersion: docRuntimeBinding.actual }
       : { product: null, version: null, status: 'UNQUALIFIED_DIAGNOSTIC' },
     docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks,
-    code: { retrieved: codeResult.packets.length, exactSymbolNominations: symbolRequests.length,
+    code: { retrieved: codeResult.packets.length, deployedBm25Nominations: goBm25Requests.length,
+      deployedBm25ResponseSha256: goBm25Sha ?? null, exactSymbolNominations: symbolRequests.length,
       lineageQualified: codeLineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
       localByteVerified: codeRows.length, rejected: codeRejected, missingRevision: codeResult.packets.length - lexicalRequests.length,
       ordinalChecksum: codeMap?.ordinalMapChecksum ?? null,
