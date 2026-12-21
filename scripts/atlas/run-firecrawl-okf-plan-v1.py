@@ -114,14 +114,33 @@ def main() -> None:
             "file": md_path.name, "elapsedMs": elapsed_ms, "canonicalAuthority": False,
         })
 
+    receipt_path = args.out_dir / "receipt.json"
+    merged_by_key: dict[str, dict[str, Any]] = {}
+    if receipt_path.is_file():
+        try:
+            prev = json.loads(receipt_path.read_text(encoding="utf-8"))
+            for row in prev.get("receipts") or []:
+                key = str(row.get("file") or row.get("url") or "")
+                if key:
+                    merged_by_key[key] = row
+        except (OSError, json.JSONDecodeError):
+            pass
+    for row in receipts:
+        key = str(row.get("file") or row.get("url") or "")
+        if key:
+            merged_by_key[key] = row
+    merged_receipts = sorted(merged_by_key.values(), key=lambda r: (str(r.get("product", "")), str(r.get("version", "")), str(r.get("url", ""))))
+
     manifest = {
         "schema": "atlas.firecrawl-okf-staging-receipt.v1",
         "apiKeyStored": False,
         "canonicalAuthority": False,
         "writes": {"docsOkf": 0, "postgres": 0, "qdrant": 0},
-        "receipts": receipts,
+        "lastRunCount": len(receipts),
+        "totalMergedReceipts": len(merged_receipts),
+        "receipts": merged_receipts,
     }
-    (args.out_dir / "receipt.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    receipt_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(manifest, indent=2))
 
 

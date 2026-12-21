@@ -43,13 +43,28 @@ EXTRA_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+NON_SYMBOL_SUFFIXES: tuple[str, ...] = (
+    ".html", ".htm", ".md", ".py", ".rst", ".ts", ".js", ".mjs", ".mts",
+    ".ai", ".git", ".org", ".com", ".io", ".dev", ".net", ".edu", ".gov", ".gg", ".sh",
+    ".toml", ".json", ".yaml", ".yml", ".txt", ".cfg", ".ini", ".lock", ".sql", ".csv", ".ndjson",
+)
+SQL_KEYWORDS: frozenset[str] = frozenset({
+    "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "DROP", "FROM", "WHERE", "INDEX", "TABLE",
+})
+
+
 def extract_markdown_symbols(md: str) -> list[tuple[str, str, int, int]]:
     hits: list[tuple[str, str, int, int]] = []
     seen: set[tuple[str, str]] = set()
     for kind, pat in (*w16.DEF_PATTERNS, *EXTRA_PATTERNS):
         for m in pat.finditer(md):
             name = m.group(1).strip().rstrip(".")
-            if len(name) < 3 or w16.is_noise_symbol(name) or name.lower().endswith((".html", ".htm", ".md", ".py", ".rst")):
+            if (
+                len(name) < 3
+                or w16.is_noise_symbol(name)
+                or name.lower().endswith(NON_SYMBOL_SUFFIXES)
+                or name.upper() in SQL_KEYWORDS
+            ):
                 continue
             if kind == "code_class_or_fn" and name.islower() and "." not in name:
                 continue  # skip lowercase inline prose tokens like `true`, `main`, `install`
@@ -66,6 +81,12 @@ def extract_markdown_symbols(md: str) -> list[tuple[str, str, int, int]]:
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     receipt = json.loads((STAGED_DIR / "receipt.json").read_text(encoding="utf-8"))
+    plan_path = ROOT / ".tmp" / "atlas" / "wave16-okf-doc-symbol-index-v1" / "firecrawl-crawl-plan.json"
+    plan_by_slug: dict[str, dict[str, Any]] = {}
+    if plan_path.is_file():
+        for t in json.loads(plan_path.read_text(encoding="utf-8")).get("targets") or []:
+            slug = f"{t['product']}-{t['version']}".replace("/", "_").replace(" ", "_")
+            plan_by_slug[f"{slug}.md"] = t
 
     # Load live repo symbol registry lowercase index (read-only)
     repo_rows = w16.pg_jsonl(
@@ -87,8 +108,11 @@ def main() -> None:
     md_files = sorted(STAGED_DIR.glob("*.md"))
     for md_path in md_files:
         rec = rec_by_file.get(md_path.name)
+        plan_t = plan_by_slug.get(md_path.name)
         if rec:
             prod, ver, url = rec["product"], rec["version"], rec["url"]
+        elif plan_t:
+            prod, ver, url = str(plan_t["product"]), str(plan_t["version"]), str(plan_t["url"])
         else:
             stem = md_path.stem
             prod, ver = (stem.rsplit("-", 1)[0], stem.rsplit("-", 1)[1]) if "-" in stem else (stem, "unknown")
