@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import {
   buildExternalDocContextManifestFromFeatureSnapshotV1,
-  buildExternalDocContextManifestV1,
 } from './external-doc-context-manifest-v1.js';
 import type { ExternalDocCandidateOrdinalMapV1, ExternalDocLexicalOrdinalMapV1 } from './external-doc-context-manifest-v1.js';
 import type { ExternalDocCitationReadbackV1 } from './external-doc-citation-readback-v1.js';
@@ -51,23 +50,13 @@ export async function recommendFromOfficialDocReadbackV1(input: {
   if (input.candidateOrdinalMap?.schema === 'atlas.external-doc-candidate-ordinal-map.v1')
     return blocked('DOC14_DENSE_REPRESENTATION_UNPROVEN');
   const isLexical = input.candidateOrdinalMap?.schema === 'atlas.external-doc-lexical-ordinal-map.v1';
-  if (isLexical && !input.candidateFeatureSnapshot) return blocked('DOC14_FEATURE_SNAPSHOT_NOT_READY');
-  const manifest = isLexical
-    ? buildExternalDocContextManifestFromFeatureSnapshotV1({
+  if (!isLexical || !input.candidateFeatureSnapshot) return blocked('DOC14_FEATURE_SNAPSHOT_NOT_READY');
+  const manifest = buildExternalDocContextManifestFromFeatureSnapshotV1({
         requestId: input.requestId,
         query: input.query,
         tokenBudget: 2048,
         readback: input.readback,
         featureSnapshot: input.candidateFeatureSnapshot,
-        ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
-        ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
-      })
-    : buildExternalDocContextManifestV1({
-        requestId: input.requestId,
-        query: input.query,
-        tokenBudget: 2048,
-        readback: input.readback,
-        ...(input.candidateOrdinalMap ? { candidateOrdinalMap: input.candidateOrdinalMap } : {}),
         ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
         ...(input.workspaceRevision ? { workspaceRevision: input.workspaceRevision } : {}),
       });

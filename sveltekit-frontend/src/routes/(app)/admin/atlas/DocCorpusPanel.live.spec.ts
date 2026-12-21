@@ -10,6 +10,7 @@ import { readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/externa
 import { buildExternalDocContextManifestV1, buildExternalDocLexicalOrdinalMapV1 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { verifyContextManifestV2Selection } from '$lib/server/atlas/graph/context-manifest-v2.js';
 import { recommendFromOfficialDocReadbackV1 } from '$lib/server/atlas/docs/external-doc-dspy-v1.js';
+import { buildExternalDocLexicalFeatureSnapshotV1 } from '$lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 
 const live = process.env.ATLAS_LIVE_DOC_DB === '1' && !!process.env.DATABASE_URL;
 
@@ -45,12 +46,17 @@ describe.skipIf(!live)('DocCorpusPanel SSR from live canonical Postgres (read-on
 		const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 		try {
 			const repoRoot = findRepoRoot();
-			const query = 'What does hnsw.iterative_scan do in pgvector?';
 			const search = await searchDocCorpus({ pool, root: repoRoot, q: 'hnsw.iterative_scan', limit: 2, canonicalOfficialOnly: true });
 			const readback = await readVerifiedCanonicalDocChunksV1({ pool, hits: search.hits });
 			expect(readback.status, JSON.stringify(readback.blockers)).toBe('VERIFIED');
+			const candidateOrdinalMap = buildExternalDocLexicalOrdinalMapV1({ readback, query: search.query });
+			const candidateFeatureSnapshot = buildExternalDocLexicalFeatureSnapshotV1({
+				ordinalMap: candidateOrdinalMap, producerRevision: 'live-doc-fts-feature-v1',
+			});
+			expect(candidateFeatureSnapshot).not.toBeNull();
 			const result = await recommendFromOfficialDocReadbackV1({
-				requestId: 'live-doc-dspy-proof', query, readback, repoRoot,
+				requestId: 'live-doc-dspy-proof', query: search.query, readback, repoRoot,
+				candidateOrdinalMap: candidateOrdinalMap!, candidateFeatureSnapshot,
 				python: process.env.PYTHON_PATH, llamaUrl: process.env.LLAMA_SERVER_URL,
 			});
 			expect(result.status, result.reason ?? undefined).toBe('EXACT_QUOTE_MATCH_REVIEW_REQUIRED');

@@ -9,6 +9,7 @@ import {
 	buildExternalDocLexicalOrdinalMapV1,
 } from './external-doc-context-manifest-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { recommendFromOfficialDocReadbackV1 } from './external-doc-dspy-v1.js';
 import { ordinalUniverseMapV1Schema } from '../features/canonical-candidate-v1.js';
 
 const taskKey = 'parent-atlas-versioned-doc-intelligence:DOC-15';
@@ -64,6 +65,16 @@ function dependencies(overrides: Partial<ExternalDocTaskContextDependenciesV1> =
 }
 
 describe('buildExternalDocTaskContextV1', () => {
+	it('refuses DSPy recommendations from unqualified dense ordering before launching a worker', async () => {
+		const result = await buildExternalDocTaskContextV1(baseInput, dependencies());
+		if (!result.candidateOrdinalMap) throw new Error('expected candidate map');
+		const recommendation = await recommendFromOfficialDocReadbackV1({
+			requestId: 'dense-refusal', query: '$state runes', readback: verifiedReadback,
+			candidateOrdinalMap: result.candidateOrdinalMap, python: 'unreachable-python',
+			llamaUrl: 'unreachable-model', repoRoot: '.',
+		});
+		expect(recommendation).toMatchObject({ status: 'BLOCKED', reason: 'DOC14_DENSE_REPRESENTATION_UNPROVEN' });
+	});
 	const pool = { query: vi.fn() } as never;
 	const baseInput = {
 		pool,
