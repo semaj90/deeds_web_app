@@ -19,6 +19,7 @@ interface CandidateRow {
   source_ref: string;
   source_revision: string;
   workspace_revision: string;
+  embedding_workspace_revision: string;
   representation_revision: string | null;
   content_hash: string;
   line_start: number | null;
@@ -46,13 +47,17 @@ export function createVerifiedEg2DocumentReaderV1(options: {
     const { rows } = await options.pool.query<CandidateRow>(`
       SELECT b.repo_id, c.id::text AS chunk_row_id, l.canonical_chunk_id,
              l.packet_key, l.source_ref, l.source_revision, b.workspace_revision,
+             c.workspace_revision AS embedding_workspace_revision,
              c.representation_revision, c.content_hash, c.line_start, c.line_end, c.content
       FROM public.atlas_packet_chunk_lineage l
       JOIN public.codebase_chunk_index c ON c.id = l.chunk_row_id
         AND c.chunk_id = l.canonical_chunk_id AND c.source_ref = l.source_ref
         AND c.source_revision = l.source_revision
       JOIN public.atlas_workspace_source_bindings b ON b.canonical_source_ref = l.source_ref
-        AND b.source_revision = l.source_revision AND b.workspace_revision = c.workspace_revision
+        AND b.source_revision = l.source_revision
+      JOIN public.atlas_packets p ON p.packet_key = l.packet_key AND p.source_ref = l.source_ref
+        AND p.source_revision = l.source_revision AND p.workspace_revision_key = c.workspace_revision
+        AND p.lineage_binding_checksum = c.lineage_binding_checksum
       WHERE b.repo_id = ANY($1::text[]) AND b.workspace_revision = $2
         AND l.source_ref = ANY($3::text[]) AND l.canonical_chunk_id::text = ANY($4::text[])
         AND EXISTS (
@@ -95,7 +100,8 @@ export function createVerifiedEg2DocumentReaderV1(options: {
       if (!sourceSpan) return null;
       chunks.push({ chunkRowId: row.chunk_row_id, canonicalChunkId: row.canonical_chunk_id,
         packetKey: row.packet_key, sourceRef: row.source_ref, sourceRevision: row.source_revision,
-        workspaceRevision: row.workspace_revision, representationRevision: row.representation_revision,
+        workspaceRevision: row.workspace_revision, embeddingWorkspaceRevision: row.embedding_workspace_revision,
+        repositoryId: row.repo_id, representationRevision: row.representation_revision,
         contentHash: row.content_hash, diskSha256Matched: true, sourceSpan });
     }
     const revision = chunks[0]!.representationRevision;

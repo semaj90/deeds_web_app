@@ -36,16 +36,19 @@ export async function readRetrievedChunkLineageV1(
       packet_key: string; packet_source_ref: string; packet_source_revision: string;
       packet_workspace_revision: string; membership_status: string; revision_status: string;
       lineage_binding_checksum: string | null; lineage_producer_revision: string | null;
-      packet_binding_checksum: string | null;
+      packet_binding_checksum: string | null; source_binding_checksum: string;
       repo_id: string; canonical_source_ref: string; content_digest: string; binding_checksum: string;
+      authorized_workspace_revision: string;
     }>(`
       SELECT c.id::text AS chunk_row_id, c.chunk_id AS canonical_chunk_id,
              c.source_ref, c.source_revision, c.workspace_revision, c.file_content_hash,
              p.packet_key, p.source_ref AS packet_source_ref, p.source_revision AS packet_source_revision,
              p.workspace_revision_key AS packet_workspace_revision, l.membership_status, l.revision_status,
-             p.lineage_binding_checksum AS packet_binding_checksum, b.binding_checksum AS lineage_binding_checksum,
+             p.lineage_binding_checksum AS packet_binding_checksum, c.lineage_binding_checksum AS lineage_binding_checksum,
+             b.binding_checksum AS source_binding_checksum,
              l.lineage_producer_revision,
-             b.repo_id, b.canonical_source_ref, b.content_digest, b.binding_checksum
+             b.repo_id, b.canonical_source_ref, b.content_digest, b.binding_checksum,
+             b.workspace_revision AS authorized_workspace_revision
       FROM public.codebase_chunk_index c
       JOIN public.atlas_packet_chunk_lineage l ON l.chunk_row_id = c.id
         AND l.canonical_chunk_id = c.chunk_id AND l.source_ref = c.source_ref
@@ -54,17 +57,17 @@ export async function readRetrievedChunkLineageV1(
         AND p.source_revision = c.source_revision AND p.workspace_revision_key = c.workspace_revision
       JOIN public.atlas_workspace_source_bindings b ON b.repo_id = $2
         AND b.canonical_source_ref = c.source_ref AND b.source_revision = c.source_revision
-        AND b.workspace_revision = c.workspace_revision
+        AND b.workspace_revision = requested.workspace_revision
       WHERE c.id = ANY($1::uuid[])
       LIMIT 1025
-    `, [requests.map(r => r.chunkRowId), repoId]);
+    `, [requests.map(r => r.chunkRowId), repoId, requests.map(r => r.workspaceRevision)]);
     if (result.rows.length > 1024) throw new Error('RETRIEVED_CHUNK_LINEAGE_LIMIT_EXCEEDED');
     return requests.map(request => {
       const matches = result.rows.filter(row => row.chunk_row_id === request.chunkRowId);
       if (matches.length !== 1) return { ...request, status: matches.length ? 'AMBIGUOUS' as const : 'MISSING' as const };
       const row = matches[0]!;
       if (row.source_ref !== request.sourceRef || row.source_revision !== request.sourceRevision ||
-          row.workspace_revision !== request.workspaceRevision ||
+          row.authorized_workspace_revision !== request.workspaceRevision ||
           !['EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER'].includes(row.membership_status) ||
           !row.lineage_binding_checksum || row.packet_binding_checksum !== row.lineage_binding_checksum ||
           !row.lineage_producer_revision) {
@@ -72,7 +75,7 @@ export async function readRetrievedChunkLineageV1(
       }
       let binding;
       try {
-        const admitted = validateAdmittedSourceRevisionRowV1(row, request);
+        const admitted = validateAdmittedSourceRevisionRowV1({ ...row, workspace_revision: row.authorized_workspace_revision, binding_checksum: row.source_binding_checksum }, request);
         binding = { ...admitted, packetKey: row.packet_key };
       } catch {
         return { ...request, status: 'REJECTED' as const };

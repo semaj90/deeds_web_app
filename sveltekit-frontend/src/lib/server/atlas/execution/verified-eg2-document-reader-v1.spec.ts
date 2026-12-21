@@ -59,6 +59,17 @@ describe('verified EG2 document reader', () => {
     expect(result?.proofs.has('row')).toBe(true);
     expect(f.readLineage).toHaveBeenCalledOnce();
   });
+  it('preserves the physical embedding stamp under a separately authorized workspace binding', async () => {
+    const f = fixture();
+    const historical = digest('historical workspace');
+    f.query.mockResolvedValueOnce({ rows: [{ ...f.row, embedding_workspace_revision: historical }] });
+    const result = await f.reader(f.args);
+    expect(result?.chunks[0]).toMatchObject({ workspaceRevision: f.row.workspace_revision,
+      embeddingWorkspaceRevision: historical, repositoryId: 'repo' });
+    expect(f.readCanonical).toHaveBeenCalledWith(expect.anything(), expect.arrayContaining([
+      expect.objectContaining({ embeddingWorkspaceRevision: historical, repositoryId: 'repo' }),
+    ]));
+  });
   it('refuses ambiguity and stale source bytes before reading vectors', async () => {
     const f = fixture();
     f.query.mockResolvedValueOnce({ rows: [f.row, f.row] });

@@ -152,6 +152,9 @@ export interface ProvenChunkReadbackV1 {
   chunkRowId: string;
   sourceRevision: string;
   workspaceRevision: string;
+  /** Physical provenance stamp, retained when an exact source binding admits reuse. */
+  embeddingWorkspaceRevision?: string;
+  repositoryId?: string;
   representationRevision: string | null;
   contentHash: string;
   diskSha256Matched: boolean;

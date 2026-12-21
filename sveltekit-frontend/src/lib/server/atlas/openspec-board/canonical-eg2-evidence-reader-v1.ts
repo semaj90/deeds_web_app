@@ -81,8 +81,15 @@ export async function readCanonicalEg2EvidenceV1(
 	    AND r.manifest->>'modelRevision' = e.model_revision
 	    AND r.source_snapshot_revision = c.workspace_revision
 	    AND r.representation_revision = r.manifest->>'representationRevision'
+		    AND (c.workspace_revision = ($3::text[])[array_position($1::uuid[], c.id)] OR EXISTS (
+		      SELECT 1 FROM public.atlas_workspace_source_bindings b
+		      WHERE b.repo_id = ($4::text[])[array_position($1::uuid[], c.id)]
+		        AND b.workspace_revision = ($3::text[])[array_position($1::uuid[], c.id)]
+		        AND b.canonical_source_ref = c.source_ref AND b.source_revision = c.source_revision
+		        AND b.content_digest = c.file_content_hash
+		    ))
 	  ORDER BY c.id::text, r.execution_id`,
-		[ids, STORED_RTX_REPRESENTATION],
+		[ids, STORED_RTX_REPRESENTATION, chunks.map(c => c.workspaceRevision), chunks.map(c => c.repositoryId ?? '')],
 		);
 	} catch (error) {
 		if (typeof error === 'object' && error !== null && 'code' in error && error.code === '42703') {
@@ -137,10 +144,10 @@ export async function readCanonicalEg2EvidenceV1(
 				|| receiptRow.endByte !== chunk.sourceSpan.end))
 			|| row.representation_id !== STORED_RTX_REPRESENTATION
 			|| row.source_ref !== chunk.sourceRef
-			|| row.source_revision !== chunk.sourceRevision || row.workspace_revision !== chunk.workspaceRevision
+			|| row.source_revision !== chunk.sourceRevision || row.workspace_revision !== (chunk.embeddingWorkspaceRevision ?? chunk.workspaceRevision)
 			|| receiptRow.sourceRef !== chunk.sourceRef || receiptRow.sourceRevision !== chunk.sourceRevision
 			|| receiptRow.chunkId !== chunk.canonicalChunkId || row.input_sha256 !== receiptRow.inputSha256
-			|| manifest.admittedWorkspaceRevision !== chunk.workspaceRevision
+			|| manifest.admittedWorkspaceRevision !== (chunk.embeddingWorkspaceRevision ?? chunk.workspaceRevision)
 			|| manifest.representationRevision !== chunk.representationRevision
 			|| recipe.modelId !== 'google/embeddinggemma-2') {
 			throw new Error('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');

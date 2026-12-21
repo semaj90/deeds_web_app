@@ -13,6 +13,7 @@ const row = {
   packet_key: 'packet:1', packet_source_ref: request.sourceRef, packet_source_revision: sourceRevision,
   packet_workspace_revision: workspaceRevision, membership_status: 'EXACT_MULTI_MEMBER', revision_status: 'PROVEN',
   lineage_binding_checksum: 'c'.repeat(64), packet_binding_checksum: 'c'.repeat(64),
+  source_binding_checksum: 'd'.repeat(64), authorized_workspace_revision: workspaceRevision,
   lineage_producer_revision: 'producer:1', repo_id: 'repo', canonical_source_ref: request.sourceRef,
   content_digest: 'a'.repeat(64), binding_checksum: 'c'.repeat(64),
 };
@@ -34,6 +35,20 @@ describe('retrieved chunk lineage', () => {
     db.query.mockImplementation(async (sql: string) => ({ rows: sql.includes('SELECT c.id')
       ? [{ ...row, packet_binding_checksum: 'd'.repeat(64) }] : [] }));
     expect(await readRetrievedChunkLineageV1([request], 'repo')).toMatchObject([{ status: 'REJECTED' }]);
+  });
+  it('uses the requested source binding while retaining the historical chunk mirror', async () => {
+    db.query.mockImplementation(async (sql: string) => ({ rows: sql.includes('SELECT c.id')
+      ? [{ ...row, workspace_revision: 'sha256:' + 'e'.repeat(64) }] : [] }));
+    expect(await readRetrievedChunkLineageV1([request], 'repo')).toMatchObject([{ status: 'CHUNK_REVISION_QUALIFIED' }]);
+    const sql = db.query.mock.calls.find(([statement]) => String(statement).includes('SELECT c.id'))?.[0];
+    expect(sql).toContain('b.workspace_revision = requested.workspace_revision');
+    expect(sql).toContain('p.workspace_revision_key = c.workspace_revision');
+  });
+  it('rejects an unauthorized workspace and invalid source binding checksum', async () => {
+    for (const patch of [{ authorized_workspace_revision: 'sha256:' + 'e'.repeat(64) }, { source_binding_checksum: 'invalid' }]) {
+      db.query.mockImplementation(async (sql: string) => ({ rows: sql.includes('SELECT c.id') ? [{ ...row, ...patch }] : [] }));
+      expect(await readRetrievedChunkLineageV1([request], 'repo')).toMatchObject([{ status: 'REJECTED' }]);
+    }
   });
   it('rejects duplicate requests before connecting', async () => {
     await expect(readRetrievedChunkLineageV1([request, request], 'repo')).rejects.toThrow('SCOPE_INVALID');

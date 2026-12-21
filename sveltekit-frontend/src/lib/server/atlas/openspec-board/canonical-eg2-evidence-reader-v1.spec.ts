@@ -102,6 +102,21 @@ function makeFixture() {
 }
 
 describe('readCanonicalEg2EvidenceV1', () => {
+	it('keeps the original embedding receipt revision when a source is rebound', async () => {
+		const { chunks, dbRow } = makeFixture();
+		const requested = `sha256:${sha('new workspace')}`;
+		const query = async (_sql: string, args: unknown[]) => {
+			expect(args[2]).toEqual([requested]);
+			expect(args[3]).toEqual(['repo']);
+			return { rows: [dbRow] };
+		};
+		const result = await readCanonicalEg2EvidenceV1({ query } as never, [{ ...chunks[0]!,
+			workspaceRevision: requested, embeddingWorkspaceRevision: workspaceRevision, repositoryId: 'repo' }]);
+		expect(result[0]?.workspaceRevision).toBe(requested);
+		await expect(readCanonicalEg2EvidenceV1({ query } as never, [{ ...chunks[0]!,
+			workspaceRevision: requested, embeddingWorkspaceRevision: `sha256:${sha('wrong')}`, repositoryId: 'repo' }]))
+			.rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+	});
 	it('rejects source spans that differ from the inference receipt', async () => {
 		const { chunks, dbRow } = makeFixture();
 		await expect(readCanonicalEg2EvidenceV1({ query: async () => ({ rows: [dbRow] }) } as never,
