@@ -39,3 +39,11 @@ const report={schema:'atlas.go-eg2-binding-probe.v1',sourceReceiptSha256:sha(byt
   productionAdmission:false,contextManifestProven:false};
 const json=JSON.stringify(report,null,2);writeFileSync(output,json,{flag:'wx'});
 console.log(JSON.stringify({output,results,sha256:sha(json)}));
+// HTTP 200 with an empty result can conceal an incorrect workspace filter.
+// A serving probe needs actual candidates independently reconciled to PostgreSQL.
+const [unscoped, scoped] = results;
+if (unscoped.http !== 503 || unscoped.errorCode !== 'EG2_WORKSPACE_BINDING_REQUIRED' ||
+    scoped.http !== 200 || scoped.errorCode !== null || !scoped.chunkCount ||
+    scoped.pgReconciledCount !== scoped.chunkCount || scoped.candidateCount < scoped.chunkCount) {
+  process.exitCode = 1;
+}
