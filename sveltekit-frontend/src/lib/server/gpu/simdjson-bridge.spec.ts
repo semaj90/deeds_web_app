@@ -3,8 +3,11 @@ import {
 	clearSimdjsonCache,
 	fastJsonParse,
 	fastJsonParseWithBackend,
+	fastJsonToCSR,
 	fastJsonValidate,
+	fastJsonValidateAstSpans,
 	getSimdStats,
+	getSimdjsonBackend,
 	getSimdjsonCacheStats,
 	isSimdJsonAvailable,
 } from './simdjson-bridge.js';
@@ -88,5 +91,58 @@ describe('simdjson bridge parse cache', () => {
 		expect(payload.length).toBeLessThan(64 * 1024 * 1024);
 		expect(Buffer.byteLength(payload, 'utf8')).toBeGreaterThan(64 * 1024 * 1024);
 		expect(() => fastJsonParseWithBackend(payload)).toThrow(RangeError);
+	});
+
+	it('exposes runtime-dispatch SIMD backend, fastJsonToCSR, and fastJsonValidateAstSpans', () => {
+		if (!isSimdJsonAvailable()) return;
+		const backend = getSimdjsonBackend();
+		expect(backend).toMatch(/icelake|haswell|westmere|fallback/i);
+
+		const csr = fastJsonToCSR(JSON.stringify({ edges: [[0, 1, 0.9], [1, 2, 0.55], [0, 2, 0.25]] }));
+		expect(csr).not.toBeNull();
+		expect(csr?.numNodes).toBe(3);
+		expect(csr?.numEdges).toBe(3);
+		expect(Array.from(csr!.rowPtr)).toEqual([0, 2, 3, 3]);
+		expect(Array.from(csr!.colIndices)).toEqual([1, 2, 2]);
+		expect(csr?.edgeWeights?.length).toBe(3);
+
+		// Object-shaped edges must be refused (null), never silently dropped to numEdges: 0
+		expect(fastJsonToCSR(JSON.stringify({ edges: [{ src: 0, dst: 1 }] }))).toBeNull();
+
+		// Valid [u, v] 2-tuples receive default weight 1.0
+		const twoTuple = fastJsonToCSR(JSON.stringify({ edges: [[0, 1], [1, 2]] }));
+		expect(twoTuple).not.toBeNull();
+		expect(twoTuple?.numNodes).toBe(3);
+		expect(twoTuple?.numEdges).toBe(2);
+		expect(Array.from(twoTuple!.edgeWeights!)).toEqual([1, 1]);
+
+		// Valid empty graph returns explicit empty CSR (distinct from malformed null)
+		const empty = fastJsonToCSR(JSON.stringify({ numNodes: 2, edges: [] }));
+		expect(empty).not.toBeNull();
+		expect(empty?.numNodes).toBe(2);
+		expect(empty?.numEdges).toBe(0);
+		expect(Array.from(empty!.rowPtr)).toEqual([0, 0, 0]);
+
+		// Negative, fractional, out-of-range ordinals, non-finite weights, and malformed graphs are refused
+		expect(fastJsonToCSR(JSON.stringify({ edges: [[-1, 1, 1]] }))).toBeNull();
+		expect(fastJsonToCSR(JSON.stringify({ edges: [[0.5, 1, 1]] }))).toBeNull();
+		expect(fastJsonToCSR(JSON.stringify({ numNodes: 2, edges: [[0, 2, 1]] }))).toBeNull();
+		expect(fastJsonToCSR('{"edges":[[0,1,NaN]]}')).toBeNull();
+		expect(fastJsonToCSR('{"edges":[[0,1,Infinity]]}')).toBeNull();
+		expect(fastJsonToCSR(JSON.stringify({ edges: 'not-an-array' }))).toBeNull();
+		expect(fastJsonToCSR(JSON.stringify({ edges: [[0]] }))).toBeNull();
+
+		// Explicit duplicate-edge policies ('first' default vs 'sum')
+		const dupFirst = fastJsonToCSR(JSON.stringify({ edges: [[0, 1, 0.25], [0, 1, 0.75]] }));
+		expect(dupFirst?.numEdges).toBe(1);
+		expect(dupFirst?.edgeWeights?.[0]).toBeCloseTo(0.25, 5);
+		const dupSum = fastJsonToCSR(JSON.stringify({ edges: [[0, 1, 0.25], [0, 1, 0.75]] }), { dedupePolicy: 'sum' });
+		expect(dupSum?.numEdges).toBe(1);
+		expect(dupSum?.edgeWeights?.[0]).toBeCloseTo(1.0, 5);
+
+		const source = Buffer.from('export function foo() { return 1; }', 'utf8');
+		expect(fastJsonValidateAstSpans(new Uint32Array([0, 6, 7, 15]), source)).toBe(true);
+		expect(fastJsonValidateAstSpans(new Uint32Array([0, 6, 7]), source)).toBe(false);
+		expect(fastJsonValidateAstSpans(new Uint32Array([0, 999]), source)).toBe(false);
 	});
 });

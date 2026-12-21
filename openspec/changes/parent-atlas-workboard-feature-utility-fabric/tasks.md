@@ -633,3 +633,16 @@ Focused `npx vitest run src/lib/server/services/langextract-section-contract-v1.
 - Wired `isNesLutAvx2Available()` + `filterNesLutMask()` into `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts` (bit 0 unknown domain fail-closed) and optional `nesLutDomainMask` into `sveltekit-frontend/src/lib/server/atlas/synthesis/end-to-end-binary-ace-pipeline-v1.ts` (Vitest **25/25 passed** across 3 suites: `end-to-end-binary-ace-pipeline-v1` 5/5, `simdjson-bridge` 7/7, `simdjson-engine-parity-v1` 13/13).
 - Wired `build-x64-fallback/Release/tensorrt_bridge.node` candidate path and `'nes_lut.filter_mask'` handler into `sveltekit-frontend/src/lib/workers/compute-worker.mjs`. Live `node:worker_threads` smoke returned `{"taskId":"t1","result":{"indices":[1,2,4,6],"count":4,"backend":"avx2","canonicalAuthority":false}}`.
 - Status: `CREATED=yes`, `WIRED=yes` (real `worker_threads` + `simdjson-bridge.ts`), `PROVEN=bounded smoke + 23/23 standalone`, `DONE=no` (no corpus-scale worker SLO or production caller admission yet).
+
+**Wave 4 / Wave 16 E2E scorecard & next steps (2026-12-21; zero DB writes, zero checkboxes flipped):**
+- Receipt: `.tmp/atlas/wave16-e2e-rank-scorecard-v1.json` (`canonicalAuthority: false`, `writes: 0`).
+- Live services all HTTP `200`: `:8094`, `:8100` (`READY_EG2`, `v3` receipt `sha256:201a005b...`, `v2` untouched), `:8095`, `:8122` (`DSPy 3.5.0` / `GEPA 0.1.4`), `:8098` (`cudaAvailable: true`, `torchAvailable: false`).
+- Honest 0–100% ranking (separate from OpenSpec checkbox ratio `32/77 = 41.6%`):
+  - **Engineering / `CPU_PROVEN`: `85.5%`** (`eg2-cpu-8094-go-8100-v3: 100%`, `simdjson-avx512-csr-strict: 95%`, `avx512-hamming128-pfb1-thv1-4x4x6: 95%`, `polars-arrow-parquet-compression: 95%`, `rdf-sparql-hypergraph-laplacian: 95%`, `neo4j-graphrag-pagerank-cheirank: 90%`, `ewin-tang-ace-dspy-8122: 90%`, `ontology-fabric-obo-mentions: 90%`, `pg18-b1-b2-b4-canonical-admission: 60%`, `rtx-gpu-cuvs-cugraph-cutile-gemm: 45%`).
+  - **Production Admission / `ADMITTED`: `33.0%`** (blocked by operator-gated approvals below).
+- Ordered next steps (zero premature closures):
+  1. Commit pending verified local edits (`simdjson-bridge.ts/.spec.ts`, `simdjson_graphrag_codec_v1.py`, `export-neo4j-graphrag-dag-simdjson-v1.py`, `verify-wave16-e2e-rank-scorecard-v1.py`).
+  2. Review `OAK-08` (`17` conflicts / `4` quarantined `is_a` triples) and run reviewed ETL proposal for `atlas_ontology_*` (`0` rows) & `public.feature_registry` (`0` rows).
+  3. Approve `B1/B2` workspace-head / actor-grant SQL (26/26 expired/revoked) + `218`-row `code_relations_v1` canary, then restart `:5173` with `ATLAS_ACE_PERSIST_MANIFEST_READBACK=true` for first live `B4` PG18 ACE replay.
+  4. Resolve `:18094` GPU lease + perform operator-authorized `:8090` VRAM release (`~356 MiB` free currently) for exclusive RTX SM86 `cuBLAS`/`cuBLASLt`/`CUTLASS`/`cuDNN`/`cuGraph`/`cuVS` parity.
+  5. Collect reviewed OpenSpec outcomes for `GEPA` / `FourHead 13D` / `GraphSAGE` training (keep `5D` vs `13D` un-aliased).

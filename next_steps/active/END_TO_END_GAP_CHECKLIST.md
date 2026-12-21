@@ -1447,3 +1447,291 @@ Registered tool input-schema labels now participate in the existing local lexica
 Independent read-only PG18/Qdrant readback verified 852/852 external-document vectors and derived point IDs, with 12 canonical rows lacking embeddings and no stored point IDs. Readback checksum bb7153675c57851886e86e9e7792f95aedd1755cf985117af8e707949d0bd5fe. The frozen representation is EG1; inference precision and model admission remain unproven.
 
 The deployed ParadeDB historical canary returned 20/20 qualified rows for `court datasets`; receipt `.tmp/review/goal933-bm25-deployed-20261221-v3.json`. This scope is historical diagnostic only. A mixed replay with this query correctly refused an empty external-document cohort. Pinned BM25 responses now reject query mismatch before service calls. The diagnostic join restores nomination order before truncation. Five focused Node tests passed. Workspace admission and authenticated production replay remain unresolved.
+
+### 2026-12-21 — Goal 933 code/document context and DSPy boundary
+
+- Read-only code/document fusion for pgvector HNSW verified 4 historical source-bound code chunks and 5 external documents. Token-budget selection retained 3 code chunks and 4 documents, with 3,770 serialized Ornith chat tokens. Receipt .tmp/review/goal933-code-doc-diagnostic-20261221-v3.json SHA-256 19f6307cf96a6529e892170e1a8f2a0c0207101589089899aa5b82518068dcce. Workspace authority remains NO_OPERATOR_PIN; this is diagnostic only.
+- TRACE registration now precedes imported registrations and batch dispatch requires explicit read-only annotation plus the reviewed allowlist. The 25-column contextual layout remains distinct from the 13D ABI with 3 direct correspondences, 3 proxies and 7 missing features. Focused Node tests 10/10 and Vitest 33/33 passed.
+- Live :8122 health reports DSPy 3.5.0 and GEPA 0.1.4. Container probe constructed bounded Refine and disabled isolated cache successfully. The worker uses a read-only mounted repair module; bounded refinement is opt-in. Host Python lacks DSPy, so the DSPy-dependent pytest collection failed; 79 other tests passed and one skipped before the missing dependency failure. No container restart or promotion.
+- Production replay remains blocked by workspace authority and Turbo8 projection binding. No canonical writes or GPU changes.
+
+- Frontend check passed with 0 errors and 7 existing CSS warnings. Live Go health is READY_EG2 for the query worker only; codebase serving still reports EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING. HEAD f2ea75b314bfe3d071ff8be431ab6c5e76cd189a. No workspace operator pin was supplied.
+- Typed SIMDJSON streaming is now used by the OpenSpec receipt reader. OAK configured-profile routes have focused passing tests. DSPy container smoke constructed Refine with N=2 and isolated cache; live inference and GEPA promotion remain unproven. The default worker command omits --bounded-refine and --xml-on-gbnf-rejection.
+
+### 2026-12-21 — Turbo8 metadata intersection audit
+
+The read-only full scroll inspected 135,287 points in each Turbo8 collection. Each has 93,160 points matching the historical registry workspace, source-binding row and projection metadata checks together. This is metadata screening only. The remaining 42,127 fail at least one check. No payload chunk_id was present; Go uses point ID = pg_id for the physical row crosswalk, so the absent optional payload field is reported separately. Source bytes, generation provenance, numerical fidelity and operator workspace admission are unproven for this population. No points were admitted.
+
+Receipt `.tmp/review/goal933-turbo8-lineage-full-20261221-v4.json` SHA-256 `266aa48cf663d09b74d90c81c3f71fc29718353be70f321c503e1ceb9d6bb575`. Focused Node tests 3/3 and contextual mapping Vitest 4/4 passed. The live serving blocker remains `EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING`. Obtain the trusted operator workspace pin and matching admission receipt before proposing a scoped binding. No PostgreSQL or Qdrant writes occurred.
+
+### 2026-12-21 — Frozen EG1 external-document projection reconciliation
+
+The read-only proposal rechecked the frozen cohort checksum `354fdd73836dd7be9f61ab27950f140f961dcc50ea41f6ffd4b6b87cb05b29cb`. PostgreSQL has 852 embedded rows and 12 missing. The independent Qdrant readback verified 852 distinct chunk/point identities, payload evidence and vector directions, minimum cosine 0.9999999999999998. No new inserts are proposed; the existing projection already covers the frozen cohort. The 12 missing vectors remain excluded. EG1 remains isolated in `external_programming_docs_768`.
+
+Proposal `.tmp/review/goal933-external-eg1-proposal-20261221-v4.json` SHA-256 `bae92537e2218a5d77c546eedbb243b94223c68431a75d5a1b871b548c0bf1e7` matched the previous run. Independent readback `.tmp/review/goal933-external-eg1-readback-20261221-v2.json` SHA-256 `8e6da9c44fd8e8c919bba1d5bbd9aea9e41a81f90277e4196c92e925efa28524`. Focused Node tests 10/10 and Python manifest tests 21/21 passed. The proposal makes no writes and does not grant serving admission. No new canary was needed for already verified points; idempotent no-op was verified twice. Production mixed replay remains unproven.
+
+### 2026-12-21 — Current workboard and temporal admission readback
+
+Scratch workboard v3 contains 14,564 tasks, 8,263 checked and 6,301 open across 113 changes. Source-binding audit verified all 14,564 references. Program v3 accounts for all open tasks in 1,710 packages plus 816 review-only tasks, with zero duplicate, missing or foreign assignments and zero scheduler selections. The count invariant passed. The 250–400 package target remains infeasible under current boundaries (minimum 1,667 at maximum size); do not merge unlike ownership or mutation scopes. Workboard SHA-256 `11079ebff74b3b61bdbeb4e86decb5a11b240df1ed189b8d4c5d3df15236812b`; program `fba4c8940c5b2a1eea207eaf3e6388d290b192b882b59deb52af638cfc652d3d`; source audit `bc477f10b3cce6c7aca24ccc05a635e54d7f05fb1a97e9aee0ea3b5519a03a67`.
+
+PostgreSQL read-only temporal audit found 9 events across one execution. All 9 legacy diagnostic checksums verified, but all 9 lacked canonical event envelopes and were rejected by the strict compiler. No real training sequence or independently reviewed outcome was established. Receipt `.tmp/review/goal933-temporal-features-20261221-v1.json` SHA-256 `d42bf4ea705f45b7137df25f1481cbf708d3ea42beb5f16e399c899dfaE7da63`. No ledger writes or training occurred.
+
+Goal-gate navigation crosswalk `.tmp/review/goal933-gate-crosswalk-v2.json` SHA-256 `1e51ac4fbf6e51464e2b1d86b02affb90f4a8c1f9e45672de9c73283289e3527` binds the fresh workboard and program to exact code-prefix matches. ACE-FSO-04 and ACE-FSO-05 have no exact leading-code match in the current snapshot; search references are not proof of completion. OPS-06c has related suffixed tasks requiring separate review. The crosswalk preserves open states and never grants execution. Focused program, source, temporal and crosswalk Node tests passed 43/43.
+
+
+### 2026-12-21 — deterministic pass delivery follow-up
+
+Local writer now serializes qualified successful deterministic receipts with a transaction advisory lock and an uncached lookup. Producer contract mismatches are not reused. Stochastic history remains append-only. Nine focused tests passed. A read-only two-session PostgreSQL probe verified lock contention and release. Live duplicate-write proof remains unverified. Legacy identity hashing and independent raw SQL writers still require PF4B reconciliation. Three live-write integration tests are opt-in and were skipped. Receipt .tmp/review/goal933-pass-idempotency-20261221-v1.json SHA-256 a41efd86d7d4a65e025be3f56bf08eb28b42fd02897a1ad8203570ed08e1be57.
+
+
+### 2026-12-21 — contextual ABI parity
+
+The existing 25-column mapping preserves three qualification-required correspondences, three proxy-only features and seven missing features. TypeScript and Node projection outputs now include the same canonical 13D schema fingerprint as Python. Focused Node 6/6, Python 4/4 and Vitest 15/15 passed across mapping and idempotency. No live ranker integration or production admission is established. Receipt .tmp/review/goal933-contextual-abi-20261221-v1.json SHA-256 61db00e00d8bb6a4aa355f5624c358ac14264ea78cd2e35ff93818b600e22496.
+
+### 2026-12-21 — External EG1 read-only dense feature diagnostic
+
+- Recomputed the frozen 852-vector PostgreSQL cohort checksum and searched using one stored document vector as a diagnostic anchor. Ten official citations passed independent source readback; all ten cosine scores and ordering were independently reproduced. The anchor was its own hit.
+- Bound scores to the existing external-document ordinal map and candidate feature envelope, verified the snapshot by rebuilding it, and fused through the read-only SearchRuntime owner. Feature revision is `external-doc-dense-cosine-diagnostic-v1`; code 13D and lexical contracts remain separate.
+- Receipt `.tmp/review/goal-eg1-anchor-retrieval-20261221-v3.json` SHA-256 `cd518c3248011fde892cf91345c8f7edf068b87df189a49222548a98961d0fe3`. Focused Vitest 12/12 passed.
+- Dense representation admission remains `PARITY_UNPROVEN`. This stored-vector check provides no text-query encoder parity, reviewed relevance, workspace admission or authenticated production replay. The lexical-only context-manifest path refuses the diagnostic dense snapshot. No database writes or GPU work.
+
+### 2026-12-21 — Mixed code/document feature binding
+
+The read-only pgvector HNSW replay sealed four historical code candidates into the existing feature snapshot with four lexical measurements and zero admitted semantic measurements. The cross-corpus manifest now binds verified code and external-document feature snapshot checksums in its feature revision. Diagnostic BM25 values are bound to the query and candidate identity. The historical code workspace remains unproven and is excluded from the current mixed manifest. The separate diagnostic manifest carries the code snapshot.
+
+Receipt `.tmp/review/goal933-mixed-feature-bound-20261221-v4.json` SHA-256 `facd4853ed5c415f83e674d5f6c3b3868138c74170807b22dfdb032491fb5854`. Cross-corpus tests 11/11 passed including tampering refusals. Frontend check passed with 0 errors and 7 existing CSS warnings. Workspace authority remains `NO_OPERATOR_PIN`; production admission remains false. No canonical writes or GPU execution.
+
+### 2026-12-21 — Turbo8 `/health` false-blocker clarification, B4 readiness refresh, EG2 `/v1/embeddings`, Apache Ossie & Colab 73-file parity
+
+- **Root-cause clarification on `EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING`:**
+  - Live `GET :8100/health` hardcodes `codebase_search.reason = "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING"` because a stateless `/health` probe carries no request-specific `projection_revision` (`services/go-retrieval-service/main.go:3869-3876`).
+  - Fresh read-only registry audit `.tmp/review/eg2-turbo8-serving-registry-audit-20261221-v1.json` (`sha256:7706e66af368f72dc011b4b4f3881725c6c26a5ebde9b82ea612f009c6d11342`, `read_only: "on"`, `writesPerformed: false`) confirms **`servingPair.qualified: true`**, `missingBindingFields: []`, `failures: []` for **both** `codebase_chunks_eg2_768_turbo8` and `codebase_chunks_eg2_mrl512_turbo8` (`observedPoints: 135,287`, `qualifiedRevisionPoints: 93,160`, `nullRevisionPoints: 3,325`, `workspaceRevision: sha256:e0a457ea9e994f9da90cd366d2caee8bdc4cd0558f42e27ef989ef4a839c15a8`, `projectionRevision: sha256:1207d5abc9aee7b9553cdbf050c87287203df71de08047cc45b5ff2bebe2ddce`).
+- **Fresh B4 readiness audit:** `.tmp/review/b4-live-replay-readiness-20261221.json` (`sha256:bb779b540576b7ed0d4e5099fceb0f1bf7e58eec1a1bad027ba7dced423e6da1`) — unchanged operator-gated blockers: `activeForAdmittedRevision: 0` (`26/26` `GRANTED` rows expired/revoked), `code_relations_v1: 0`, `RUNTIME_ENV_FLAGS_UNSET`; `atlas_context_manifests: 0`, `atlas_context_manifest_v2_readbacks: 0`, `llm_outputs: 0`, `ace_retrieval_runs: 780`, `ace_retrieval_hits: 424`.
+- **Live service health (`2026-12-21`):** `12/12` reachable (`:8090`, `:8094`, `:18094`, `:8095`, `:8098`, `:8100`, `:8122`, `:3040`, `:8788`, `:8794`, `:5173` HTTP `200`; Qdrant `:6333/` `v1.20.2` HTTP `200`). Note `:18094/health` still reports `gpu_lease_valid: false` (`GPU_LEASE_EXPIRED`); `:8098/health` reports `executionOnly: true`, `torchAvailable: false`. `C:` free: `10.71 GB`.
+- **Committed (`0d1009a6a2a`, not pushed):** `POST /v1/embeddings` (`768`-D default, rejects `2048`) on `scripts/atlas/gemma2-onnx-embed-server-v1.py` (`2/2` pytest; rebuild/restart `:8094` or renew `:18094` lease to activate live) and Apache Ossie (formerly OSI) OBO exporter `python/parent_atlas_ontology/export_obo_to_ossie_v1.py` (`2/2` pytest; JSON↔YAML parity `sha256:441e708d...`, `11` datasets, `126` terms, `78` relationships, `17` duplicate conflicts preserved). Installed `sqlglot==30.41.0` (`--no-deps`) in `C:\Python313\python.exe` (all 3 upstream `apache/ossie` validator deps present: `jsonschema 4.25.1`, `pyyaml 6.0.2`, `sqlglot 30.41.0`).
+- **Desktop Colab bundle (`C:\Users\james\Desktop\graphsage-colab-current-20261213\`):** `73/73` manifest files (`1,333,457 B`, `0` missing/mismatches, `0` AST errors, `0` secret hits), 30-cell notebook (`cell-06` directory-first Linux loader, `cell-24-export` sandboxed `save_muse_artifact` + SHA-256 `export_run_to_drive`, `USE_OLLAMA=True`/`muse-glimmer-1.5:30b-q4_K` preserved), `AGENTS.md`, `MUSE_OBO_GRAPHRAG_AGENTS.md`, `OAK_DSPY_GEPA_RUNBOOK.md`, `auto-ontology-atlas.env.template` (`:18094/v1` primary, `768`-D, port `5435`, no `nvapi-` key). 3-way SHA-256 parity verified: live `:8095/ontology/oaklib/search` `ontologyRevision` === Repo === Colab bundle (`sha256:8e651ef5...`); Apache Ossie projection parity `sha256:441e708d...`.
+
+TRACE read-only batch boundary now uses the reviewed allowlist and explicit read-only descriptors. The batch wrapper suppresses durable observations for this read-only surface. Focused Vitest 9/9 passed, frontend check 0 errors and 7 existing CSS warnings, scoped git diff check passed. Receipt .tmp/review/goal933-trace-boundary-verification-20261221-v1.json SHA-256 61d01b804a930493e8fb72e23fd2c3d79367f6b0e54f7dea80099d0383e69fd2. Live deployment and workspace admission remain unverified.
+
+The frozen contextual ranker replay now masks heuristic graph, ontology, lexical, symbol, depth, span and query-vector features. Stored-anchor cosine is retained only as a diagnostic baseline. Incomplete rows and unauthenticated labels remain refused. Two focused CPU tests passed with one PyTorch sparse warning. Receipt .tmp/review/goal933-ranker-boundary-20261221-v1.json SHA-256 538da9be4eb86008fbfe9d74fe88ad4317d0b60adf75bb4e44abd0288768afe2. Reviewed source-aligned labels and live ranker qualification remain unverified.
+
+Source-authority handoff corrected: the sealer now consumes the selector's nested selection, verifies exact workspace and manifest identity, independently checks population and selection hashes, and requires a matching completed non-dry run-owner receipt. Tolerance-window matches cannot seal exact authority. Three Node tests passed. Fresh read-only selector found 21 runs, 5 completed bound, and no exact current selection. Current workspace b10161f4… is dirty; the matching run-owner audit found zero runs. Scratch seal remains NO_CURRENT_SOURCE_SET. Receipts .tmp/review/goal933-source-selector-20261221-v1.json, goal933-graphify-owner-20261221-v2.json and goal933-source-seal-20261221-v1.json (seal SHA-256 622cd6bdcfe30504a8c70dd8262f08cba893f8dc6c1e16629f4c3683d85049c). No canonical writes or Graphify execution.
+
+The source-revision proposal planner now consumes the exact selector and run-owner receipts, checks namespace, source membership, bytes and packet identity, and never authorizes writes. Four Node tests passed. Live read-only 200-row plan: 181 content matches without authority, 19 stale, 0 qualified. Receipt .tmp/review/goal933-source-revision-plan-20261221-v2.json. No canonical writes.
+
+Mixed replay selection now requires a trusted workspace match and a current task binding with exact task key, revision, source path and source-file checksum. Focused Node tests passed 3/3; frontend check passed with 0 errors and 7 existing CSS warnings. Live read-only pgvector HNSW replay passed its diagnostic DAG, with 4 historical code candidates excluded from the shared selection. Workspace remains UNAVAILABLE / UNPROVEN; production admission false. Receipt .tmp/review/goal933-workspace-bound-mixed-20261221-v1.json SHA-256 ff44f3c8c421d8c71c4c38e1cd149757d4f6622e22bac6e0a489deab5ce5ef26. No canonical writes.
+
+### 2026-12-21 — Version-qualified documentation context
+The existing documentation lookup now bounds and orders results and scopes available versions to the requested architecture. Task context requires paired product/version filters, rejects mismatched verified citations, and rechecks task and workspace identity after dense readback. Focused Vitest: 17/17 task-context/version tests and 7/7 acquisition handoff tests passed. Frontend check: 0 errors, 7 existing CSS warnings. Live workspace admission and production replay remain unproven. No canonical writes.
+
+### 2026-12-21 — Full-split ranking evaluation
+The existing CPU grouped evaluator accepts full split relevance and checks that retrieved labels and positive totals agree. It reports full-split versus pool-only ideal DCG. Paired source bootstrap groups transitively shared source witnesses and declines a confidence interval for a single source group. Focused Python tests 7/7 passed; the broader graph suite previously passed 11/11 before the bootstrap addition. Frozen diagnostic receipt .tmp/review/goal933-python-source-bootstrap-20261221-v1.json SHA-256 28a8a43b07f0fdaeafb0a4b64e0bf10c5bc2cfa9f51c6d7adb7a1eef02edf829 reports 10 queries, 5 source groups, nDCG@10 delta 0.0369, 95% CI [0, 0.1845]. Labels remain unreviewed and promotion is false.
+
+### 2026-12-21 — FSM transition authority
+Aligned the existing FSM transition checker and state estimator. Mutation requires successful validation, current revision, canonical authority and explicit mutation permission. Read-only completion requires a successful validation tool result. Stale or unauthorized observations enter recovery. FSM and semantic-tool Vitest 16/16 passed; prefill suite 6/6 passed. Frontend check passed with 0 errors and 7 existing CSS warnings during the edit; the final additional completion guard was covered by the focused tests. Live workflow and independently authenticated validation receipts remain unproven.
+
+### 2026-12-21 — Packet validation handoff
+
+Canonical packet lookup now rejects ambiguous keys and checks supplied source references and revisions. The workflow requires source identity and a matching successful read-only validation receipt before synthesis. The current PostgreSQL lookup returns no runtime receipt, so this path remains blocked until the existing receipt owner is connected. Focused Vitest 31/31 passed; frontend check passed with 0 errors and 7 existing CSS warnings. Live authenticated replay remains unproven. No canonical writes.
+
+### 2026-12-21 — Contextual / FourHead ABI enforcement
+
+The existing 25-to-13 projection checks the canonical schema revision and checksum before creating a FourHead row. The rank endpoint now requires a 13-bit boolean availability mask and canonical schema checksum, rejects fractional exact-symbol hits and duplicate chunk identities, and keeps incomplete rows unscored. CPU focused tests: 32/32 passed, 4 existing PyTorch warnings. This is contract verification; trained ranking and live promotion remain unproven.
+
+### 2026-12-21 — P2 strict Pydantic streaming qualification, P3 MSVC Hamming128 ISA catch, P5 arity-4 hyperedge verification & Colab 74-file bootstrap
+
+- **Workstation (`P2` — `pysimdjson 7.0.2` + Pydantic v2, `14,482` rows):**
+  - `zeroDupKeysInRealFile: true`, `zeroNonFiniteInRealFile: true`, `6/6` negative gates passed (`dupKey`, `nonFinite`, `intRangeLine0`, `invalidStatusEnum`, `deepNesting2048`, `oversizeCap`).
+  - `10`-pass streaming without `tracemalloc`: `pysimdjson` P50 `47.37 ms` / P95 `67.15 ms` vs stdlib JSON P50 `80.70 ms` / P95 `93.26 ms` (`1.70x`).
+  - `5`-pass under `tracemalloc`: parser-only P50 `210.17 ms` / P95 `251.75 ms` (`1.7 MB` peak); full `OpenSpecTaskRowV1` (`sourceSha256` `^sha256:[0-9a-f]{64}$`, `extra="forbid"`) P50 `324.20 ms` (`44,670.4 rec/s`) / P95 `384.91 ms` (`1.7 MB` peak). `pythonSimdIsa`: `UNKNOWN_NOT_EXPOSED_BY_PYSIMDJSON_7_0_2`.
+- **Workstation (`P3` — separate `AVX2` / `AVX-512` native audit, Intel i7-11700F):**
+  - `test_nes_lut_filter_avx2.exe`: `23/23` bit-exact PASS (`11.30x`–`12.19x` single-domain on `6,527` rows; `8.32x` multi-domain mask).
+  - **Real Windows MSVC catch:** `packages/atlas-native-core/build/Release/atlas_native_core.node` `scoreHamming128Batch` returned **`backend: 'scalar-64bit-popcount'`** because `packages/atlas-native-core/include/simd_executors.hpp:187` gates both `AVX2` and `AVX-512 VPOPCNTDQ` dispatch behind `defined(__GNUC__) || defined(__clang__)` (compiled out on MSVC).
+- **Workstation (`P5` — live PG18 read-only counts & arity-4 hyperedges):**
+  - `feature_ontology_tuples: 539,124`, `openspec_task_source_index_v1: 247,891` (`44` snapshots; `DECLARED_ID: 133,148`, `DERIVED_ID: 105,918`, `AMBIGUOUS: 8,825`), `kanban_tasks: 4,515` (`text`), `kanban_task_dependencies: 3,031`, `kanban_task_events: 4,807`, `atlas_kanban_reconciliation_v1: 0`, `task_registry: 0` (`uuid`), `atlas_ontology_{concepts,relations,tuples,linked_tuples}: 0`.
+  - All `25` arity-4 rows in `atlas_hyperedges` verified genuine n-ary `IMPLEMENTS_TASK_EVIDENCE` (`lifecycle=OBSERVED`, `members=4`, `distinct_ids=4`, `distinct_roles=4`, `src_rev=sha256:3ca5d3c6d5711...`).
+- **Workstation (`P4` — `rg --json` L5 reachability):** `.tmp/review/l5-owner-rg-json-audit-20261221.json` (`37` files, `99` matches, `rc=0`): `task-to-ace-vertical-slice-v1.ts` wired into `api/admin/atlas/batch-error-fix/+server.ts`; `openspec-task-source-index.ts` wired into `admin/atlas/task-sources/+page.server.ts` & `src/mcp/openspec-evidence-tools.ts`.
+- **Colab bundle (separate from Drive sync state):** `C:\Users\james\Desktop\graphsage-colab-current-20261213\` verified locally (`74/74` manifest, `1,359,615 B`, `8/8` `parent_atlas_ontology` imports PASS, `ALL_REQUIRED_OBO_PRESENT` under `code/.okf/ontologies/`, `colab_bootstrap_v1.py` smoke OK, `OAK-01..07` + `OAK-09` PASS, `OAK-08` review dossier saved for `17` conflicts / `4` blocked `is_a` edges, `OAK-10` `PENDING_OPERATOR_ADMISSION`). Cloud Drive sync remains user-owned.
+
+### 2026-12-21 — OpenSpec typed receipt ingestion
+
+The existing OpenSpec receipt reader now reads bounded chunks, hashes the artifact and rechecks the parsed bytes against that hash. Oversized artifacts and filesystem failures propagate; missing files remain an empty advisory history. SIMDJSON bridge, receipt store and live Python AST emitter bridge tests passed 23/23. Frontend check passed with 0 errors and 7 existing CSS warnings. Native addon loading was observed in the test process; backend selection remains reported per record. No canonical writes.
+
+### 2026-12-21 — Workboard and ATLASDOM handoff
+
+Current workboard program builder succeeded in scratch with 6,239/6,239 open tasks accounted for, 1,710 packages and 754 review-required tasks. Package size diagnostics now count full chunks and tails. Planner tests 28/28 passed. Task classification checks the separate ATLASDOM projection seal and source/workspace bindings; route tests 6/6 passed. Live sidecar proof passed three source-bound cases using the configured OBO bytes. Receipt .tmp/review/goal933-live-crosswalk-20261221-v1.json. The route checks integrity against returned revisions; independent ontology admission remains required. Frontend check: 0 errors, 7 existing warnings. No task closures or canonical writes.
+
+### 2026-12-21 — Independent ATLASDOM crosswalk verification
+
+The classifier and web verifier now read the same versioned .okf crosswalk mapping. The route independently hashes the local OBO and mapping, checks target IDs against OBO terms, and rejects self-consistent forged mappings. Crosswalk revision remains sha256:932bff3ba321acf76adb8b96cc74e24cb9718bd6f78cbf028278c0d4a1b87a39. Focused Python 4/4 and route 6/6 tests passed; frontend check 0 errors, 7 existing warnings. Live read-only sidecar proof passed three cases with the configured local ontology: .tmp/review/goal933-live-crosswalk-independent-20261221-v2.json. This does not establish ontology admission or authenticated ACE replay.
+
+The multiroot tuple handoff reports 130 structurally valid tuples and zero linked concepts. Its scratch board reports 148 changes and 16,848 tasks. Root completeness and source-grounded concept mappings remain unverified. Preserve the tracked board and historical receipts.
+
+### 2026-12-21 — Source-grounded OpenSpec OBO mentions
+
+The optional --source-mentions path reads verified task blocks from the multiroot packet cohort and proposes unambiguous OBO name or EXACT synonym mentions. 388 mention tuples validated across 122 packets and 38 concepts; independent UTF-8 span and source-hash readback passed. These are mention proposals, not admitted semantic relations. The original 130 change-name tuples still have zero links. Artifact .tmp/review/goal933-multiroot-obo-mentions-20261221-v1/source-mention-tuples.json SHA256 2f30052af6c251119eaef40018db381b1f7400ddea375a59676d69e8a0b4aadf. Six focused Python tests passed with crosswalk tests. No canonical writes or task closures.
+
+### 2026-12-21 — Option A EG2 v3 receipt requalification & Wave 16 ontology-linked fabric
+
+- **Option A (`:8094` retained, `:8100` restored to `READY_EG2`):**
+  - Preserved `docs/reports/eg2-cpu-query-compat-receipt-v2.json` unchanged (`sha256:b231e00c52db345cdb712f88a86f756aa89aae1485f923a12640907633050b13`).
+  - Issued `docs/reports/eg2-cpu-query-compat-receipt-v3.json` (`sha256:201a005bfe74b5b2bcd77a06a26ce7a31e2de67db9536a2c574b16301d686777`, `4,264 B`), pinning `artifactManifestSha256: ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996` and `workerSourceSha256: 7d7a1006ac9d145644449c50a7838ea311a79834e6fdcad782d46008b073f848` (CRLF-verified additive `+88/-0` diff in commit `0d1009a6a2a`, live `POST /embed` vs `POST /v1/embeddings` `max_abs_diff: 0.0`, `cosine: 0.9999999999999998`, all 9 non-source artifact hashes unchanged).
+  - Updated all 5 coordinated pin surfaces in lockstep: `services/go-retrieval-service/{main.go,eg2_health_qualification_test.go}`, `docker/atlas-workstation-retrieval-cpu-query.override.yml`, `sveltekit-frontend/src/lib/server/atlas/execution/verified-eg2-query-provider-v1.{ts,spec.ts}`, `sveltekit-frontend/src/routes/api/admin/atlas/batch-error-fix/+server.ts`, and `sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.ts`.
+  - Verification: `go test` `4/4` PASS (`2.133s`); Vitest `4/4` files / `18/18` tests PASS; rebuilt & restarted `legal-ai-go-retrieval` → live `:8100/health` HTTP `200`, `status: healthy`, `readiness_state: READY_EG2`, `embedding_service.connected: true`, `query_worker_qualified: true`, `codebase_search.reason: PROJECTION_REVISION_REQUIRED_PER_REQUEST`; `/search/bm25` returned `401 SERVICE_AUTH_REQUIRED` (auth intact).
+- **Wave 16 ontology-linked fabric (read-only, `canonicalAuthority: false`, `writes: 0`):**
+  - Existing `build-openspec-taskboard-obo-tuples-v1.py --source-mentions` against `repo-analysis/openspec-taskboard/ace-packets/packets.json` produced **`390`** validated `OntologyLinkedTupleV1` source-mention proposals across **`124/132`** change packets and **`38`** unique OBO concepts (`.tmp/atlas/wave16-obo-mentions-check/`).
+  - Live PG18 `BEGIN READ ONLY` backing-row audit of the `25` arity-4 `IMPLEMENTS_TASK_EVIDENCE` hyperedges: `SourceChunk: 25/25`, `PacketLineage: 25/25`, `Task` exact `0/25` → prefix-stripped (`kanban:GAP-P5` → `GAP-P5`) **`25/25`**, `SymbolOrKind` = `["module"]` (`TYPE_REVIEW_REQUIRED`, never coerced to UUID).
+  - Added `python/parent_atlas_ontology/ontology_linked_fabric_v1.py` + `python/tests/test_ontology_linked_fabric_v1.py` (`4/4` pytest PASS) + `scripts/atlas/build-wave16-ontology-fabric-v1.py` → `.tmp/atlas/wave16-ontology-fabric-v1/` (`126` concepts, `237` deduped traversal triples, `4/4` blocked `is_a` triples quarantined with `blockedTripleCheck: true`, `25` normalized arity-4 proposals, sample ACE linked-list chain tokenized live on `:8090/tokenize` = `1,501` tokens ≤ `4,096`).
+  - Read-only verification of `repo-analysis/openspec-taskboard/board-shards/` (created by parallel session, left untouched): `shards_verified: True`, largest shard `8,999,877 B` (`8.58 MB ≤ 9 MB`), `16,909` NDJSON lines matching `docs/reports/openspec-workboard-v1.json`.
+
+### 2026-12-21 — Wave 16 read-only RDF/SPARQL projection & hypergraph Laplacian proof
+
+- **Environment check (zero installs):** `rdflib 7.6.0` already installed on both host (`C:\Python313`) and inside `:8095` (`miniforge-nlp-sidecar`, `8095_IMPORT_OK`). Host also has `umap 0.5.9.post2`, `networkx 3.7`, `scipy 1.16.0`, `sklearn 1.7.0`, `numpy 2.2.6`, `pyarrow 21.0.0`, `oaklib 0.7.4`. `pyshacl` is not installed (kept as evaluate-only).
+- **Existing owners preserved (no aliasing):** `Manifold4DCoordinatesV1` remains in `python/atlas_external_doc_hypergraph_v2.py:51` (heterogeneous SOM/centroid/GRPO coordinates, separated from `semantic-unit-sphere`, `pca-4d`, `spectral-4d`, `umap-4d`, and `quaternion-rotation`); existing `spectral_reference.py`, `nary_networkx_alignment_v1.py`, `graph_vector_alignment_v1.py`, `ranking_alignment_v1.py` remain the owners.
+- **Added read-only module + tests:** `python/parent_atlas_ontology/rdf_sparql_projection_v1.py` + `python/tests/test_rdf_sparql_projection_v1.py` + `scripts/atlas/build-wave16-rdf-spectral-proof-v1.py` (`8/8` pytest PASS across RDF/SPARQL + Wave 16 fabric tests; SPARQL Update keywords rejected; IRI `#` fragments preserved).
+- **Live proof (`.tmp/atlas/wave16-rdf-spectral-v1/`, `canonicalAuthority: false`, `writes: 0`):**
+  - RDF graph: `557` triples (`wave16-derived-projection.ttl`, `40,561 B`, `sha256:a88ac8cf2691b4f3d1928f5c427e509497f1ee0f0909232a46556702188e6447`).
+  - Read-only SPARQL: `25` arity-4 rows, `237` `MENTIONS_CONCEPT` triples, `0` quarantined `rdfs:subClassOf` leaks.
+  - Exact Zhou normalized hypergraph Laplacian $L_H = I - D_v^{-1/2} H W D_e^{-1} H^T D_v^{-1/2}$ on the 25 arity-4 edges (`28` vertices, `100` memberships, `0` isolated): `symmetricMaxDiff: 0.0` (raw before symmetrization), `eigenvalueMin: 3.33e-16`, `eigenvalueMax: 1.0`, `nearZeroEigenvalues: 1`, **`spectralGap: 0.75`** (exact analytical `3/4` sunflower spectrum: `0` ×1, `3/4` ×24, `1` ×3).
+
+### 2026-12-21 — Wave 16 cross-runtime `:8095` parity, 2-of-3 DAG verification, and `feature_registry` check
+
+- **Host ↔ `:8095` RDF/SPARQL & $L_H$ parity:** exact match (`triples: 557`, `sparqlArity4Edges: 25`, `symMaxDiff: 0.0`, `nearZero: 1`, `spectralGap: 0.75` — host `0.7499999999999992` vs `:8095` `0.7499999999999988`).
+- **2-of-3 live DAG acyclicity parity on `public.kanban_task_dependencies` (`3,031` edges):**
+  - PG18 recursive CTE `CYCLE`: `cycles=0`, `max_depth=100`.
+  - CPU `NetworkX` + independent `deque` Kahn: `uniqueEdges=3,031`, `nodes=3,118`, `nxIsDag=true`, `nxTopoCoverage=3,118 === kahnCoverage=3,118`, **`longestPathDepth=100`** (exact match to PG18!), `weaklyConnectedComponents=89`.
+  - Neo4j `5.26.30-community`: live HTTP `200 OK` on `:7474`, `graph-data-science.jar` (`64.4 MB`) + `apoc.jar` (`3.1 MB`) present in `/var/lib/neo4j/plugins` (GDS topological sort not executed here — read-only check only).
+- **Feature Identity Registry check:** `public.feature_registry` exists (`15` cols, owned by `feature-registry.ts` / `feature-resolution-adapter-v1.ts`) with **`0` rows** (`SCHEMA_PRESENT_EMPTY`); existing math helper owners inventoried in `.tmp/atlas/wave16-rdf-spectral-v1/cross-runtime-and-dag-parity.json`.
+
+### 2026-12-21 — Live Neo4j GDS, WSL2 RAPIDS/cuTile audit & `THV1` `4x4x6` KV-dict N-API proof
+
+- **Neo4j `5.26.30-community` + GDS `2.13.12` (read-only Bolt):** `623,193` nodes, `450,485` relationships, `projectedGdsGraphs: []`; `USED_CONCEPT: 173,163`, `CALLS: 59,699`, `BELONGS_TO_FEATURE: 58,843`, `SIMILAR_TOPOLOGY: 51,333`, `FROM_SOURCE: 34,408`, `IMPLEMENTS_FEATURE: 18,936`, `HAS_PARTICIPANT: 1,410`, `Concept: 19,698`, `KmeansCluster: 64`, `SOMCluster: 33`, `Ontology: 2`, **`DEPENDS_ON: 16`** (not the `3,031` PG18 `kanban_task_dependencies` edges — Neo4j cannot serve as 3-of-3 Kanban DAG verifier until projected).
+- **WSL2 GPU envs & `:8098` (read-only):**
+  - `:8098` (`atlas-gpu-8098`): `ok: true`, `executionOnly: true`, `cudaAvailable: true`, `torchAvailable: false`, `writes: false`.
+  - `/home/james/miniforge3/envs/atlas-rapids-cu13`: `cuvs`, `cugraph`, `cudf`, `cuml`, `cupy`, `torch`, `networkx`, `scipy` all present (`rdflib: false`).
+  - `/home/james/.venvs/atlas-cutile-cu132`: `cuda_tile`, `torch`, `triton` all present.
+  - **VRAM gate respected:** `7,564 / 8,192 MiB` used (**`461 MiB` free**), so live GPU `cuGraph` execution was cancelled rather than contending with `:8090`.
+- **`THV1` `4x4x6` (`160 B`) key-value dict → N-API proof (`.tmp/atlas/wave16-tensor-4x4x6-v1/`):** encoded 6 named Wave 16 channels × 16 spatial cells (`96` float32 values) via `atlas_native_core.node` `encodeTensorHandle4x4x6V1` / `decodeTensorHandle4x4x6V1` (`shapeCode: 0x46`, `magic: 0x54485631` LE, `totalBytes: 160`, `blobSha256: sha256:868f86e134e46d0de053d54e1176c4819e76562c6c5ef5782587fa7ee7053bab`, `maxInt4QuantError: 0.03333`, `staleRevisionRejected: true`, `canonicalAuthority: false`, `writes: 0`).
+
+### 2026-12-21 — Ontology mention to ACE handoff
+
+Added a source-byte-checked ACE HINT adapter with packet, workspace and ontology revision checks. Focused ACE tests 9/9 passed; frontend check 0 errors, 7 existing warnings. The real multiroot cohort readback verified 388/388 source spans, packet checksums and OBO membership. All 388 lack workspace binding; the trusted resolver returned UNAVAILABLE / NO_OPERATOR_PIN. Eligible ACE hints: 0. Receipt .tmp/review/goal933-ontology-ace-handoff-20261221-v1.json. No canonical writes or task closures.
+
+### 2026-12-21 — Wave 16 Neo4j → `:8095` PageRank/CheiRank, multi-hop KV, K/E-means, `AVX-512` Hamming128, `PFB1` & Polars ZSTD Parquet
+
+- **Script:** `scripts/atlas/run-wave16-neo4j-cheirank-polars-pfb1-v1.py` → `.tmp/atlas/wave16-neo4j-cheirank-polars-pfb1-v1/` (pure CPU + `:8095` + native SIMD, zero persistent writes, zero GPU VRAM contention with `:8090`, `NO_RAW_KV_CACHE_OR_TENSORS_PERSISTED`).
+- **Neo4j `CALLS|IMPORTS` subgraph:** `1,500` unique edges, `1,196` nodes (read-only Bolt).
+- **Host ↔ `:8095` PageRank (`G`) & CheiRank (`G^T`) parity:** `pagerankMaxAbsDiff: 2.71e-17`, `cheirankMaxAbsDiff: 1.39e-17`, `parityOk: true`. Top PageRank = `Function` nodes; top CheiRank = `CodebaseFile` hubs (`hop1Out: 310, 300, 150, 98, 82`).
+- **K-means + E-means (existing `fit_kmeans_and_emeans_v1`, `k=12`):** `1,196 × 6` multi-hop features (`kmeans_quantization_error: 2.9e-05`, `emeans_quantization_error: 3.3e-05`, `canonical_authority: false`).
+- **Native `AVX-512 VPOPCNTDQ` Hamming128 (separate ISA from `AVX2`):** `atlas_native_core.node` `scoreHamming128Batch` → `backend: avx512-vpopcntdq`, `count: 1,196`, `selfDist: 0`, `minDist: 0`, `maxDist: 72`.
+- **`PFB1` (`104 B` LE header + LSB0 bitset + 4-bit nibbles):** `4,589 B` total (`897 B` mask + `3,588 B` nibbles for `7,176` cells, round-trip verified, `sha256:53bf114e6c35e356108638e9739635308fb79256bd466dbbe06cf9271b76ed6a`).
+- **Polars `1.34.0` ZSTD Parquet compression:** `295,620 B` JSON → `11,281 B` Parquet (**`26.21×`**, **`96.2%` saved**, exact readback parity, `sha256:5a11b267470c7b3495afea445d3ef64a05075c36dc1b74d1c6bb36a8282b9cee`).
+
+### 2026-12-21 — Frozen retrieval lane comparison and local RDF boundary
+
+Extended the existing CPU ranking evaluator to compare different candidate nominations against one judgment universe, counting unjudged results separately. Ran the pinned seven-candidate frozen fixture: 7 answer queries, BM25 MRR 1.0 / nDCG@10 0.9885, symbol MRR 0.5714 / nDCG@10 0.5162. Source-group paired delta (symbol minus BM25) -0.4724, 95% CI [-1.0, -0.25], 4 source groups. One no-answer query excluded from ranking metrics. Labels are manual fixture expectations, not reviewed relevance. BM25 had 5 unjudged top-10 hits. Receipt .tmp/review/goal933-retrieval-lanes-20261221-v1.json SHA256 a14d09f5e668276003ee328b12e5fa07af15c6884400c9e01e82c55a2e3c95b8.
+
+RDF read-only SPARQL now rejects parsed SERVICE and external FROM dataset clauses before execution, including nested queries. RDF, ontology, ranking and bootstrap focused tests 21 passed. Production relevance, graph admission and live hybrid replay remain unproven. No canonical writes or GPU execution.
+
+### 2026-12-21 — P3 math helper source review and P11 ranking correction
+
+Tree-sitter and SPARQL returned 14 exact declarations from ten Python files at base HEAD `1b45c70fd5612bc442655278da5a232a19169ad7`. Independent UTF-8 readback passed. The pinned tournament snapshot `d48819fe` matched eight files. `python/atlas_compute/spectral_reference.py` changed and `python/parent_atlas_ontology/rdf_sparql_projection_v1.py` was absent. Five files had exact bytes in historical PostgreSQL bindings. Zero matched the tournament workspace `e0a457ea` or event head `498191cf`. Neither identity grants current source admission.
+
+PostgreSQL 18.4, repeatable read, read only. No matching rows in `atlas_feature_map`, zero rows in `feature_registry`, four feature identity v2 relations absent. Of 1,808 observation rows, zero had K-means, paired SOM coordinates or PPR populated. Existing observation keys are hints only. No IDs minted, training, graph writes or production changes. Receipt `.tmp/review/goal933-math-owners-20261221-v2.json` SHA-256 `60aa55ff5d7230d06de6002461dd380f6309ebf5275d6ded4976fb6c608752d6`. Recheck with `node scripts/atlas/verify-feature-identity-review-manifest-v2.mjs --math-review=goal933-math-owners-20261221-v2.json sha256:60aa55ff5d7230d06de6002461dd380f6309ebf5275d6ded4976fb6c608752d6`.
+
+P11 correction supersedes the earlier five-item preview comparison. Both runtimes now use ordered nominations through rank ten with explicit fixture provenance, frozen candidate ordinal checksum, and separate no-answer reporting. The two releases share examples and must stay separate. Python and Node agreed on all 170 per-query metric checks across the two releases. Seven-answer BM25 / symbol nDCG@10 stayed 0.98853 / 0.51616. Ten-answer MRR@10 was 0.95 / 0.55, recall@10 1.00 / 0.55, nDCG@10 0.95507 / 0.52441. BM25 nominated one item for the no-answer case, symbols none. Manual expectations only. No reviewed-label or serving claim.
+
+- `.tmp/review/goal933-retrieval-lanes-20261221-bf2e0f23-v2.json` SHA-256 `e432d5105fd42603f6c9674a47eee586babca164868efa173d9481fd3bc0352f`
+- `.tmp/review/goal933-retrieval-lanes-20261221-8785dfb2-v2.json` SHA-256 `b5d455c6371f9c67aa814266893253d6cb1d68f8bf3441e31a717013d9c77237`
+- Focused tests passed, 11 Python ranking, 13 Python RDF and ontology, 22 Node, 13 Vitest. Incorrect receipt digest rejected. The older external-document receipt `goal-external-doc-readback-20261221-v1.json` has LF byte digest `8e6da9c44fd8e8c919bba1d5bbd9aea9e41a81f90277e4196c92e925efa28524`. The ledger's `4b622ca5` prefix reproduces only with CRLF. Historical bytes preserved.
+
+P12 remains open. The operator pin is absent in this process, the frame audit reports execution authority unavailable and Go health reports query worker only. Recheck a stable scratch snapshot with the existing capture owner before requesting scoped admission. No task closures.
+
+### 2026-12-21 — Neo4j GraphRAG export, `:8095` Arrow/NetworkX parity & `pysimdjson` / `icelake` AVX-512 CSR helper
+
+- **Added:** `python/parent_atlas_ontology/simdjson_graphrag_codec_v1.py`, `python/tests/test_simdjson_graphrag_codec_v1.py` (`3/3` pytest PASS, `0.61s`), and `scripts/atlas/export-neo4j-graphrag-dag-simdjson-v1.py` (strictly read-only, `writes: 0`, `canonicalAuthority: false`).
+- **Live Neo4j GraphRAG export (`.tmp/atlas/wave16-neo4j-graphrag-export-v1/`):** `2,816` unique edges (`CALLS: 800`, `IMPORTS: 800`, `USED_CONCEPT: 800`, `IMPLEMENTS_FEATURE: 400`, `DEPENDS_ON: 16`), `2,401` nodes, `DEPENDS_ON` DAG `isDag: true` (`15` nodes / `16` edges).
+- **Host ↔ `:8095` (`pyarrow 25.0.1` + `networkx 3.6.1`) parity:** exact match (`nodes: 2,401`, `edges: 2,816`, `depIsDag: true`, `prSum: 1.0`, `parityOk: true`). Note: `:8095` lacks `simdjson`/`polars`, so codec falls back explicitly to `stdlib_json` inside `:8095`.
+- **Native `tensorrt_bridge.node` (`icelake (Intel/AMD AVX512)`):** `simdJsonToCSR` converted all `2,816` GraphRAG edges into CSR (`numNodes: 2,401`, `numEdges: 2,816`, `rowPtrLen: 2,402`, `colIndicesLen: 2,816`) in **`0.736 ms`**. Host `pysimdjson` streamed/validated `2,816` NDJSON records in **`19.303 ms`** (`pythonSimdIsa: UNKNOWN_NOT_EXPOSED_BY_PYSIMDJSON_7_0_2`).
+- **Compression (RTX `cuDF`/`cuGraph` staged):** `710,083 B` NDJSON → `615,794 B` Arrow IPC → **`17,314 B` ZSTD Parquet (`41.01×`)**. RTX GPU run remains gated (`356 MiB` free VRAM while `:8090` is resident).
+
+### 2026-12-21 — Wave 4 Batches 1–3: `fastJsonToCSR` silent edge-loss fix, DSPy 78/78, `:8095` OAK & PG18 ontology verification
+
+- **P0.1 (`fastJsonToCSR` silent edge loss fixed, `CPU_PROVEN`):** updated `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts` to validate graph JSON fail-closed before calling native `simdJsonToCSR` and verify CSR post-condition invariants (`rowPtr` length `numNodes + 1`, `rowPtr[0] === 0`, monotonicity, terminal `numEdges`, `colIndices`/`edgeWeights` length alignment). Refuses `{src, dst}` object edges, negative/fractional/out-of-range ordinals, `NaN`/`Infinity` weights, malformed tuples, and `>64 MB` inputs (`return null`); defaults `[u, v]` 2-tuples to weight `1.0`; accepts valid empty `{ edges: [] }`; enforces explicit `dedupePolicy` (`'first'` default, `'sum'`, `'allow'`).
+  - Vitest `simdjson-bridge.spec.ts` (`7/7`) + `simdjson-engine-parity-v1.spec.ts` (`13/13`) → **`20/20` PASS** (`7.48s`).
+- **P0 (DSPy Batch 1, `CPU_PROVEN`):** verified `python/parent_atlas_dspy_repair.py` enforces `model_type="chat"` (`L747`), `build_bounded_repair_refine_program_v1` (`1 <= N <= 2`), `make_manifest_grounding_reward_v1`, and `dp.configure_cache(..., restrict_pickle=True)`. `pytest python/tests/test_parent_atlas_dspy_repair.py` → **`78/78` PASS** (`4.72s`).
+- **P1 (OAK `:8095` & PG18 split ontology, read-only):**
+  - `:8095/step1/query-intent` HTTP `200` (`ATLASDOM:graph`, `ATLASDOM:retrieval`, `CALLS`, `IMPORTS`, `ontologyRevision: sha256:8e651ef5...`, `canonical_authority: false`, `writes_performed: false`).
+  - `:8095/oak/profile` HTTP `200` (`profileChecker: owlapi`, `status: UNAVAILABLE`, `reasoningPerformed: false`).
+  - PG18 split ontology confirmed: `feature_ontology_tuples: 539,124`, `ontology_edges: 252,102`, `ontology_domain_tuples: 61,659`, `atlas_domain_ontology: 17`, `atlas_ontology_{concepts,relations,tuples,linked_tuples}: 0`.
+  - `.okf/runbooks/okf-oak-domain-classification-cheatsheet.md` already at `DSPy 3.5.0` / `GEPA 0.1.4` (`0` stale `3.4.1` hits).
+- **Still operator-gated (NOT run):** exclusive RTX SM86 qualification (`356 MiB` free VRAM while `:8090` is resident), `B1/B2` workspace-head/grant SQL writes, `B4` live PG18 ACE replay (`ATLAS_ACE_PERSIST_MANIFEST_READBACK=true`), and canonical ontology ETL.
+
+### 2026-12-21 — Ewin Tang → `PFB1` → ACE live E2E receipt & PG18 table audit (zero DDL needed)
+
+- **Existing verifier ran 10/10 live stages green:** `node scripts/atlas/verify-e2e-tang-pfb1-ace-v1.mjs` → `atlas.e2e-tang-pfb1-ace-receipt.v2` (`sha256:c2d79cc29394da6c1229161e0bea4edc1bd5230870056898329de51c54ea5e13`, `canonicalAuthority: false`, `writesPerformed: false`):
+  - `simdjson` (`icelake (Intel/AMD AVX512)`): `6/6` exports, `csrOk: true`, `extractNumbersOk: true`, `astSpansOk: true`.
+  - PG18 read-only: `64` centroids, `5` proven packets, `17` domain ontology rows, `kanban_tasks` (`4,362` pending / `153` completed).
+  - Ewin Tang + K-means/E-means (`k=8`, `64 × 768`): `km_cos: 0.933736`, `em_cos: 0.933756`, `44` occupied SOM cells, `radixSortBackend: cpp_pybind11_native`.
+  - `:8095` OAK/query-intent (`ATLASDOM:retrieval`), MCP `:8794` (`classify_intent`), `:8095` `PFB1` (`108 B`, `tailBitsZeroed: true`, `highNibbleZeroed: true`, `sha256Verified: true`), Valkey `:6379` (`PONG`, `dbsize: 88`, `aceKeys: 9`), Bifrost `:3040` (`ok`), Ornith `:8090/tokenize` (**`1,414` / `4,096` tokens**), DSPy `:8122` (`3.5.0` / `GEPA 0.1.4`).
+- **Python contract tests:** `test_sparse_feature_svd_recommender_v1.py`, `test_feature_matrix_5_layout_v1.py`, `test_qualified_rank_feature_projection_v1.py`, `test_duckdb_bytea_rpc_packet_v1.py` → **`29/29` PASS** (`6.27s`).
+- **PG18 schema audit (NO new tables or DDL needed):** `atlas_tensor_tiles` (`0`), `atlas_rpc_packets` (`0`, `msgpack bytea`), `packet_binary_registry` (`0`, `binary_payload bytea`, `transport_type`, `payload_format`, `som_row/col`, `dag_hit_kind`), `atlas_workspace_heads` (`1`), `atlas_hyperedges` (`62,827`), `atlas_packet_chunk_lineage` (`127,927`) **all already exist**.
+- **Explicit non-duplication decisions:** `5D` vs `13D` kept separate (never silently aliased); `SurrealDB` not adopted; `QUIC` remains a stale stub (`docker/Dockerfile.quic`) while gRPC (`:8100`) + `ARPC` (MsgPack/LZ4) are live; RTX `cuVS`/`cuGraph`/`cuTile` gated at `~356 MiB` free VRAM while `:8090` is resident.
+
+### 2026-12-21 — Unified Wave 4 / Wave 16 0–100% E2E Scorecard
+
+- **Verifier:** `scripts/atlas/verify-wave16-e2e-rank-scorecard-v1.py` → `.tmp/atlas/wave16-e2e-rank-scorecard-v1.json` (`writes: 0`, `canonicalAuthority: false`).
+- **All 5 live services HTTP `200`:** `:8094`, `:8100` (`READY_EG2`), `:8095`, `:8122` (`DSPy 3.5.0`/`GEPA 0.1.4`), `:8098`.
+- **Overall scores:** Engineering/`CPU_PROVEN` = **`85.5%`** | Production Admission/`ADMITTED` = **`33.0%`**.
+- **Actual OpenSpec checkbox counts (unchanged):** `workboard-feature-utility-fabric` `32/77` (`41.6%`), `eg2-mrl-symbol-reranker-pipeline` `31/171` (`18.1%`), `ace-rlm-bitfrost-integration` `1,063/1,696` (`62.7%`), `retrieval-fusion-reachability` `167/377` (`44.3%`).
+
+### 2026-12-21 — Live `atlas_symbol_registry` ↔ OBO crosswalk & `symbol_identity` split audit
+
+- **Script:** `scripts/atlas/build-symbol-obo-domain-crosswalk-v1.py` → `.tmp/atlas/wave16-symbol-obo-crosswalk-v1/` (strictly read-only, `writes: 0`, `canonicalAuthority: false`, `trainingAuthorized: false`).
+- **Exact `symbol_identity` prefix distribution:**
+  - `atlas_symbol_registry`: `42,922` (`symbol: 32,612`, `stable-symbol: 10,310`).
+  - `atlas_symbol_versions`: `32,897` (`symbol: 32,612`, `stable-symbol: 285`).
+  - **`exactIdJoin`: `32,897 / 32,897` (`100%`)** — the `10,025` difference is un-versioned `stable-symbol:` rows inside `atlas_symbol_registry`, not broken joins.
+- **5,000-symbol OBO crosswalk cohort (`uniqueOboLookupTerms: 105`, `ambiguousExcluded: 10`, `pg18DomainVocabCrosswalkRows: 59`):**
+  - `4,839 / 5,000` matched (`function: 2,083`, `interface: 1,111`, `method: 985`, `type: 541`, `class: 119`).
+  - **Crucial pre-training catch:** **`ATLASEXT:lib` alone captured `4,282 / 4,839` (`88.5%`)** because `src/lib/` contains token `lib` — future domain-classifier training **must** separate `ATLASEXT:*` file/dir tokens from `ATLASDOM:*`/`ATLASTECH:*` semantic domains (`ATLASDOM:api: 412`, `ATLASTECH:mcp: 72`, `ATLASTECH:qdrant: 15`, `ATLASDOM:gpu: 8`, `ATLASDOM:auth: 7`, `ATLASTECH:pgvector: 3`).
+  - Parquet artifact: `symbol-obo-crosswalk-proposal.zstd.parquet` (`271,023 B`, `sha256:15b5e26649542af6cfd25da73fdb55ab3540db4a5ab62cefeb6e96dce899cc68`).
+
+### 2026-12-21 — Full-corpus `42,872`-symbol OBO domain crosswalk (`ATLASEXT:*` separated)
+
+- **Upgraded** `scripts/atlas/build-symbol-obo-domain-crosswalk-v1.py` (`atlas.wave16-symbol-obo-domain-crosswalk.v2`, `writes: 0`, `canonicalAuthority: false`, `trainingAuthorized: false`) to separate `ATLASEXT:*` into `extension_tags` and scan all `42,872` active `atlas_symbol_registry` rows (`50` non-active excluded; `exactIdJoin: 32,897 / 32,897`).
+- **Results:** `28,550` matched semantic domain (`28,496` `exact_source_path_token`, `54` `exact_symbol_name`), `12,998` extension-only excluded (`ATLASEXT:lib: 21,736`, `ATLASEXT:mjs: 12,422`), `1,324` unmatched; `28` unique semantic concepts, **`13` classes with `>=50` symbols and `>=10` distinct files**.
+- **Pre-training catch #2:** **`ATLASDOM:frontend` captured `22,449 / 28,550` (`78.6%`)** because `dom_hits[0]` takes the *first* matching token (so `sveltekit-frontend/` wins before deeper domain tokens like `qdrant`/`retrieval`/`gpu`). Fix before any training split: strip wrapper root `sveltekit-frontend/` or prefer the deepest/most-specific token (`dom_hits[-1]`).
+- **Artifact:** `.tmp/atlas/wave16-symbol-obo-crosswalk-v1/symbol-domain-crosswalk-full.zstd.parquet` (`1,271,017 B`, `sha256:846e6ce73b7195a2cce514195930adcd3357f3a5660cb4d4f56fb59c03ce1c43`).
+
+### 2026-12-21 — De-skewed `42,872`-symbol crosswalk, NES LUT bin counter, SVD, K/E-means, kNN, `PFB1` & `THV1` `4x4x6` summary
+
+- **Fixed wrapper-root skew in `scripts/atlas/build-symbol-obo-domain-crosswalk-v1.py`:** stripping `sveltekit-frontend/` and taking the deepest semantic token rescued **`8,127` symbols** out of `ATLASDOM:frontend` (`22,449` → `14,322`, `50.2%`): `test: 2,826`, `api: 1,771`, `cache: 1,648`, `retrieval: 1,571`, `graph: 1,556`, `qdrant: 1,536`, `gpu: 1,149`, `mcp: 640`, `graphify: 340`, `pagerank: 171`, `auth: 167`, `compiler: 160`, `pgvector: 130`, `database: 129`, `valkey: 115` (`30` unique semantic concepts).
+- **Added `scripts/atlas/build-wave16-crosswalk-summary-4x4x6-v1.py`** → `.tmp/atlas/wave16-crosswalk-summary-4x4x6-v1/report.json` (`writes: 0`, `canonicalAuthority: false`, `trainingAuthorized: false`):
+  - **NES LUT bin counter (`bin_00..bin_10`):** `0:316, 1:14322, 2:1771, 3:259, 4:3107, 5:2067, 6:1763, 7:1149, 8:2826, 9:640, 10:330`.
+  - **SVD variance explained (`16x6`):** `[0.5541, 0.1987, 0.1432, 0.091, 0.0113, 0.0017]` (`98.7%` in top 4).
+  - **Bipolar `±1` / degree-2 polynomial basis:** `[16, 6]` / `[16, 21]` (untrained feature descriptor).
+  - **K-means / E-means (`k=4`):** `km_cos: 0.9453` (`qe: 0.2959`), `em_cos: 0.8973` (`qe: 0.3796`).
+  - **`PFB1` (`16x6 = 96` cells):** `164 B` (`sha256:caf889a8...`).
+  - **`THV1` `4x4x6` (`160 B`, `0x46`):** live N-API encode/decode `maxInt4QuantError: 0.033288` (`sha256:16ddeec0...`).
+  - **PageRank/CheiRank `:8095` ref:** `2.71e-17` / `1.39e-17`.
+
+### 2026-12-21 — Triage v2 polish & `WORK_ITEM`-tied ACE JSON packets (`29/30` OBO-linked, `<= 3,524 / 4,096` tokens)
+
+- **Polished `scripts/atlas/triage-openspec-ready-tasks-v2.py`** (side-by-side under `.tmp/atlas/wave16-triage-v2/`, `writesOutsideTmp: 0`, `modelCalls: 0`): fixed markdown-wrapped `HUMAN_STRONG` (`HUMAN_GATE: 12 -> 17`, catches `**OWNER DECISION:**`) and `deferred to` / `deferred;` (`DEFERRED: 7 -> 8`). Full counts: `WORK_ITEM: 2,843`, `DECISION_INVARIANT: 172`, `STATUS_NOTE: 407`, `HUMAN_GATE: 17`, `DEFERRED: 8`, `SUPERSEDED: 1`, `UNCLASSIFIED: 2,972`.
+- **Added `scripts/atlas/build-wave16-workitem-ace-packets-v1.py`** → `.tmp/atlas/wave16-workitem-ace-packets-v1/` (`writes: 0`, `canonicalAuthority: false`, all packets `schedulerPermission: NOT_SELECTED`):
+  - **`30` doubly-linked ACE JSON packets** covering **`201` top-priority `READ_ONLY` `WORK_ITEM` tasks**.
+  - **`29 / 30` (`96.7%`) linked to exact OBO source mentions** + `sourceRef` + `sourceFileSha256` + `parentBoardPacketChecksum`.
+  - **Live `:8090/tokenize` budget proof:** first packet **`3,132` tokens**, largest packet (`9,940 B`) **`3,524` tokens** → **`allWithin4096Budget: true`**.
+  - Artifacts: `workitem-ace-packets.json` (`314,761 B`, `sha256:819e5b28...`), `workitem-ace-packets.ndjson` (`224,366 B`, `sha256:714620ae...`).
+
+### 2026-12-21 — Ornith 1.5 9B (`:8090`) 10-task summary + keyword + OBO matrix canary (OAK-08 `termId` fix verified)
+
+- **Caught & fixed silent quarantine bypass in `scripts/atlas/run-wave16-ornith-summary-canary-v1.py`:** initial run read `entry.get("id")` instead of `entry.get("termId")` from `oak08-duplicate-conflicts-review-v1.json`, loading `0` conflicts and leaking **3** conflicted IDs (`ATLASDOM:gpu`, `ATLASDOM:graph`, `ATLASDOM:test`). Updated loader to read `entry.get("termId") or entry.get("id")` and fail closed if the conflict file is missing, empty, or returns fewer entries than `conflictCount`.
+- **Re-ran single-slot canary (`dspy 3.5.0`, `ornith-1.5-9b`, `model_type="chat"`, `temperature=0.0`, `cache=False`):**
+  - `tasksSummarized: 10`, `conflictedOboIdsLoaded: 17`, `leakedConflictedIds: 0` (verified in `keyword-obo-matrix.json`).
+  - `matrixShape: [10, 58]`, `matrixNnz: 61`, `sentenceCounts: [3,3,3,3,3,3,3,3,3,2]`.
+  - Latency: `P50: 4,046.7 ms`, `P95: 5,180.4 ms`, `total: 39,019.6 ms`.
+  - `writes: {db: 0, eg2Vectors: 0, qdrant: 0, valkey: 0}`, `canonicalAuthority: false`, `trainingEligible: false`, `dispatchAuthorized: false`.
+  - Artifact: `.tmp/atlas/wave16-ornith-summary-canary-v1/{summaries-10.json,summaries-10.ndjson,keyword-obo-matrix.json,report.json}` (`sha256SummariesJson: sha256:efbcd37a1352c6241d42c723bf482cb501fa60b88c6c88788afe74abcf571370`).
+- **Quality catch (kept open for batch prompt hardening):** on `parent-atlas-neural-prefill-encoder:10618` (`"NES/CHROM"`), Ornith deterministically emitted spurious keyword `"bioinformatics"` (interpreting `CHROM` as chromosome). Add a brief domain-glossary hint (e.g. `NES/CHROM` = Parent Atlas packet/memory layout) and review gate before running a larger resumable batch.

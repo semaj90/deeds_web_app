@@ -511,18 +511,115 @@ export function fastJsonValidateAstSpans(spans: Uint32Array, sourceBytes: Uint8A
 	}
 }
 
+export interface FastJsonToCsrOptions {
+	/** Explicit duplicate (u, v) edge policy. Defaults to 'first' (keep first seen weight). */
+	dedupePolicy?: 'first' | 'sum' | 'allow';
+}
+
+function assertValidCsrInvariants(csr: SimdJsonCsrResult, expectedEdges: number): boolean {
+	if (!csr || !Number.isSafeInteger(csr.numNodes) || csr.numNodes < 0) return false;
+	if (!Number.isSafeInteger(csr.numEdges) || csr.numEdges !== expectedEdges) return false;
+	if (!csr.rowPtr || csr.rowPtr.length !== csr.numNodes + 1) return false;
+	if (!csr.colIndices || csr.colIndices.length !== csr.numEdges) return false;
+	if (csr.edgeWeights && csr.edgeWeights.length !== csr.numEdges) return false;
+	if (csr.rowPtr[0] !== 0) return false;
+	for (let i = 0; i < csr.numNodes; i += 1) {
+		if (csr.rowPtr[i]! > csr.rowPtr[i + 1]!) return false;
+	}
+	if (csr.rowPtr[csr.numNodes] !== csr.numEdges) return false;
+	return true;
+}
+
 /**
- * Parse JSON graph payload (tuple edges `[[u, v, weight?], ...]` or adjacency list)
+ * Parse JSON graph payload (strict tuple edges `[[u, v, weight?], ...]`)
  * directly into CSR typed arrays using simdjson AVX-512/AVX2 runtime dispatch.
- * Returns null if the native export is unavailable or input exceeds 64 MB.
+ *
+ * Fails closed to `null` (never silently drops edges) when:
+ *   - input is empty or exceeds 64 MB UTF-8 bytes
+ *   - edges are missing, non-array, or object-shaped (e.g. `{src, dst}`)
+ *   - any node ordinal is negative, fractional, or >= declared `numNodes`
+ *   - any weight is non-finite (NaN / Infinity)
+ *   - native CSR post-condition invariants fail (`rowPtr` monotonicity, terminal count, lengths)
+ *
+ * Valid empty graphs (`{ edges: [] }`) return an explicit 0-edge CSR result.
  */
-export function fastJsonToCSR(input: string | Uint8Array | Buffer): SimdJsonCsrResult | null {
-	const byteLength = typeof input === 'string' ? Buffer.byteLength(input, 'utf8') : input.byteLength;
-	if (byteLength === 0 || byteLength > 64 * 1024 * 1024) return null;
+export function fastJsonToCSR(
+	input: string | Uint8Array | Buffer,
+	options?: FastJsonToCsrOptions,
+): SimdJsonCsrResult | null {
+	const text = typeof input === 'string' ? input : Buffer.from(input.buffer, input.byteOffset, input.byteLength).toString('utf8');
+	const byteLength = Buffer.byteLength(text, 'utf8');
+	if (byteLength === 0 || byteLength > MAX_INPUT_BYTES) return null;
+
+	const dedupePolicy = options?.dedupePolicy ?? 'first';
+	let parsed: unknown;
+	try {
+		parsed = fastJsonParseWithBackend(text, { skipCache: true }).value;
+	} catch {
+		return null;
+	}
+	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+	const obj = parsed as { numNodes?: unknown; edges?: unknown };
+	if (!Array.isArray(obj.edges)) return null;
+
+	let declaredNumNodes: number | undefined;
+	if (obj.numNodes !== undefined) {
+		if (typeof obj.numNodes !== 'number' || !Number.isSafeInteger(obj.numNodes) || obj.numNodes < 0) {
+			return null;
+		}
+		declaredNumNodes = obj.numNodes;
+	}
+
+	const normalizedEdges: Array<[number, number, number]> = [];
+	const edgeIndex = new Map<string, number>();
+	let maxNodeSeen = -1;
+
+	for (const rawEdge of obj.edges) {
+		// Refuse object-shaped edges ({src, dst}) or malformed tuples instead of silently dropping them.
+		if (!Array.isArray(rawEdge) || (rawEdge.length !== 2 && rawEdge.length !== 3)) return null;
+		const [u, v] = rawEdge;
+		const w = rawEdge.length === 3 ? rawEdge[2] : 1.0;
+		if (typeof u !== 'number' || !Number.isSafeInteger(u) || u < 0) return null;
+		if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) return null;
+		if (declaredNumNodes !== undefined && (u >= declaredNumNodes || v >= declaredNumNodes)) return null;
+		if (typeof w !== 'number' || !Number.isFinite(w)) return null;
+		if (u > maxNodeSeen) maxNodeSeen = u;
+		if (v > maxNodeSeen) maxNodeSeen = v;
+
+		if (dedupePolicy === 'allow') {
+			normalizedEdges.push([u, v, w]);
+			continue;
+		}
+		const key = `${u}:${v}`;
+		const existingIdx = edgeIndex.get(key);
+		if (existingIdx === undefined) {
+			edgeIndex.set(key, normalizedEdges.length);
+			normalizedEdges.push([u, v, w]);
+		} else if (dedupePolicy === 'sum') {
+			const sumW = normalizedEdges[existingIdx]![2] + w;
+			if (!Number.isFinite(sumW)) return null;
+			normalizedEdges[existingIdx]![2] = sumW;
+		}
+	}
+
+	const finalNumNodes = declaredNumNodes ?? (maxNodeSeen >= 0 ? maxNodeSeen + 1 : 0);
+	if (normalizedEdges.length === 0) {
+		return {
+			numNodes: finalNumNodes,
+			numEdges: 0,
+			rowPtr: new Uint32Array(finalNumNodes + 1),
+			colIndices: new Uint32Array(0),
+			edgeWeights: new Float32Array(0),
+		};
+	}
+
 	const native = getSimdJsonAddon();
 	if (!native || typeof native.simdJsonToCSR !== 'function') return null;
 	try {
-		return native.simdJsonToCSR(input);
+		const normalizedJson = JSON.stringify({ numNodes: finalNumNodes, edges: normalizedEdges });
+		const csr = native.simdJsonToCSR(normalizedJson);
+		if (!csr || !assertValidCsrInvariants(csr, normalizedEdges.length)) return null;
+		return csr;
 	} catch {
 		return null;
 	}
