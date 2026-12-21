@@ -38,6 +38,23 @@ def test_window_audit_rejects_hidden_tokenizer_limits_and_preserves_whitespace()
         module.model_windows("one", tok, 8, 0)
 
 
+def test_exported_windows_are_independently_remeasured():
+    tok = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tok.pre_tokenizer = pre_tokenizers.Whitespace()
+    parent = {"candidateId": "p", "candidateOrdinal": 0, "contentUtf8": "café 猫\n" * 50,
+              "sourceRef": "src/example.ts", "sourceRevision": "s", "workspaceRevision": "w"}
+    windows = {"schema": "atlas.frozen-eg2-token-windows.v1", "releaseManifestSha256": "r",
+               "tokenizerSha256": "t", "variants": module.model_window_variants([parent], tok)}
+    assert module.verify_model_windows(windows, [parent], tok, "r", "t")["variantsVerified"] == 12
+    chunk = windows["variants"][0]["chunks"][0]
+    chunk["inputTokens"] += 1
+    with pytest.raises(ValueError, match="WINDOW_REMEASUREMENT_MISMATCH"):
+        module.verify_model_windows(windows, [parent], tok, "r", "t")
+    chunk["inputTokens"] -= 1
+    with pytest.raises(ValueError, match="WINDOW_AUTHORITY_MISMATCH"):
+        module.verify_model_windows(windows, [parent], tok, "r", "other")
+
+
 def test_measure_rejects_changed_source():
     tok = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
     parent = {"candidateId": "p", "contentUtf8": "abc", "sourceRef": "p.ts",

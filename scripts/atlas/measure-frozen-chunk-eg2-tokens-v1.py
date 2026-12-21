@@ -77,6 +77,60 @@ def model_window_variants(candidates, tokenizer):
     return variants
 
 
+def verify_model_windows(windows, candidates, tokenizer, release_hash, tokenizer_hash):
+    """Independently remeasure exported recipes against the pinned tokenizer."""
+    if tokenizer.truncation is not None or tokenizer.padding is not None:
+        raise ValueError("UNBOUNDED_OR_TRUNCATED_TOKENIZER_REQUIRED")
+    if (windows.get("schema") != "atlas.frozen-eg2-token-windows.v1"
+            or windows.get("releaseManifestSha256") != release_hash
+            or windows.get("tokenizerSha256") != tokenizer_hash):
+        raise ValueError("WINDOW_AUTHORITY_MISMATCH")
+    parents = {c["candidateId"]: c for c in candidates}
+    if len(parents) != len(candidates):
+        raise ValueError("DUPLICATE_CANDIDATE")
+    expected = {f"eg2-token-window-{w}-overlap-{o}": (w, o)
+                for w in (128, 256, 384, 512) for o in (0, 32, 64)}
+    variants = windows.get("variants", [])
+    if len(variants) != len(expected) or {v["variant"] for v in variants} != set(expected):
+        raise ValueError("WINDOW_VARIANTS_INVALID")
+    for variant in variants:
+        width, overlap = expected[variant["variant"]]
+        if variant.get("windowTokenBasis") != "EG2_RECIPE_TOKENS_INCLUDING_SPECIAL":
+            raise ValueError("WINDOW_TOKEN_BASIS_INVALID")
+        seen = set()
+        spans = {key: [] for key in parents}
+        for chunk in variant["chunks"]:
+            parent = parents.get(chunk.get("parentCandidateId"))
+            if (parent is None or chunk["candidateId"] in seen
+                    or chunk.get("parentOrdinal") != parent["candidateOrdinal"]
+                    or any(chunk.get(k) != parent[k] for k in ("sourceRef", "sourceRevision", "workspaceRevision"))
+                    or chunk.get("windowSize") != width or chunk.get("overlap") != overlap):
+                raise ValueError("WINDOW_IDENTITY_MISMATCH")
+            seen.add(chunk["candidateId"])
+            raw = parent["contentUtf8"].encode()
+            start, end = chunk["byteStart"], chunk["byteEnd"]
+            if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(raw):
+                raise ValueError("WINDOW_SPAN_INVALID")
+            content = raw[start:end]
+            if content.decode("utf-8", errors="strict") != chunk["text"] or digest(content) != chunk["contentSha256"]:
+                raise ValueError("WINDOW_SPAN_INVALID")
+            recipe = f"title: {parent['sourceRef'] or 'none'} | text: {chunk['text'].strip()}"
+            count = len(tokenizer.encode(recipe, add_special_tokens=True).ids)
+            if (count != chunk["inputTokens"] or count > width
+                    or digest(recipe.encode()) != chunk["inputSha256"]):
+                raise ValueError("WINDOW_REMEASUREMENT_MISMATCH")
+            spans[parent["candidateId"]].append((start, end))
+        for key, ranges in spans.items():
+            covered = 0
+            for start, end in sorted(ranges):
+                if start > covered:
+                    raise ValueError("WINDOW_COVERAGE_GAP")
+                covered = max(covered, end)
+            if covered != len(parents[key]["contentUtf8"].encode()):
+                raise ValueError("WINDOW_COVERAGE_GAP")
+    return {"variantsVerified": len(variants), "parentsVerified": len(parents)}
+
+
 def measure(report, candidates, tokenizer, max_tokens):
     if max_tokens <= 0 or tokenizer.truncation is not None or tokenizer.padding is not None:
         raise ValueError("UNBOUNDED_OR_TRUNCATED_TOKENIZER_REQUIRED")
@@ -116,23 +170,22 @@ def measure(report, candidates, tokenizer, max_tokens):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--release", type=Path, required=True)
-    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--report", type=Path)
     parser.add_argument("--tokenizer", type=Path, required=True)
-    parser.add_argument("--max-tokens", type=int, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--max-tokens", type=int)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--windows-output", type=Path)
+    parser.add_argument("--verify-windows", type=Path)
     args = parser.parse_args()
-    if args.output.parent.as_posix() != ".tmp/review":
+    if not args.verify_windows and (not args.report or not args.output or not args.max_tokens):
+        parser.error("--report, --max-tokens and --output are required for measurement")
+    if args.output and args.output.parent.as_posix() != ".tmp/review":
         raise ValueError("SCRATCH_OUTPUT_REQUIRED")
     manifest_bytes = (args.release / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
     manifest_hash = digest(manifest_bytes)
     if manifest_hash != (args.release / "manifest.sha256").read_text().split()[0]:
         raise ValueError("MANIFEST_DIGEST_MISMATCH")
-    report_bytes = args.report.read_bytes()
-    report = json.loads(report_bytes)
-    if report["releaseManifestSha256"] != manifest_hash or report["workspaceRevision"] != manifest["workspaceRevision"]:
-        raise ValueError("REPORT_RELEASE_MISMATCH")
     candidates_bytes = (args.release / "candidates.jsonl").read_bytes()
     if digest(candidates_bytes) != manifest["artifacts"]["candidates.jsonl"]["sha256"]:
         raise ValueError("CANDIDATE_DIGEST_MISMATCH")
@@ -140,6 +193,17 @@ def main():
     tokenizer = Tokenizer.from_file(str(args.tokenizer))
     tokenizer.no_truncation()
     tokenizer.no_padding()
+    if args.verify_windows:
+        window_bytes = args.verify_windows.read_bytes()
+        proof = verify_model_windows(json.loads(window_bytes), candidates, tokenizer, manifest_hash,
+                                     digest(args.tokenizer.read_bytes()))
+        print(json.dumps({**proof, "windowsSha256": digest(window_bytes),
+                          "authority": "DIAGNOSTIC_ONLY"}))
+        return
+    report_bytes = args.report.read_bytes()
+    report = json.loads(report_bytes)
+    if report["releaseManifestSha256"] != manifest_hash or report["workspaceRevision"] != manifest["workspaceRevision"]:
+        raise ValueError("REPORT_RELEASE_MISMATCH")
     if args.windows_output:
         if args.windows_output.parent.as_posix() != ".tmp/review":
             raise ValueError("SCRATCH_OUTPUT_REQUIRED")
