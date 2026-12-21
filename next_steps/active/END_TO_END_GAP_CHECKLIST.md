@@ -1655,6 +1655,16 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
 - **Native `tensorrt_bridge.node` (`icelake (Intel/AMD AVX512)`):** `simdJsonToCSR` converted all `2,816` GraphRAG edges into CSR (`numNodes: 2,401`, `numEdges: 2,816`, `rowPtrLen: 2,402`, `colIndicesLen: 2,816`) in **`0.736 ms`**. Host `pysimdjson` streamed/validated `2,816` NDJSON records in **`19.303 ms`** (`pythonSimdIsa: UNKNOWN_NOT_EXPOSED_BY_PYSIMDJSON_7_0_2`).
 - **Compression (RTX `cuDF`/`cuGraph` staged):** `710,083 B` NDJSON → `615,794 B` Arrow IPC → **`17,314 B` ZSTD Parquet (`41.01×`)**. RTX GPU run remains gated (`356 MiB` free VRAM while `:8090` is resident).
 
+### 2026-12-21 — Wave 4 follow-up
+
+The DSPy repair and ACE RLM owners now share a four-call request budget across model copies, refinement and fallback. Native LM factories disable response caching and automatic retries. RLM defaults to three iterations and 2,048 output characters. Its default interpreter is explicitly pinned to the Python sandbox with a 30-second execution deadline and cancellation support. Scripted interpreter tests exercised real DSPy calls, independent session cleanup and budget refusal. Worker :8122 is stopped, and the running image has not been refreshed with these changes.
+
+The typed CSR compiler now refuses duplicate node IDs, duplicate typed edges, unknown endpoints and missing relation names. The existing CUTLASS stub has an opt-in FP16-input/FP32-accumulation implementation and parity test. CPU GEMM passed under WSL GCC 13.3.0 with maximum difference zero. CUDA compilation remains unverified because Windows MSVC headers and compiler are absent. Installed CUTLASS headers report major version 4 and minor version 9. No GPU qualification is established.
+
+The focused CPU Python suites passed 107 tests. The earlier GraphSAGE test selected CUDA automatically before the tests were changed to CPU-only. No GPU parity receipt was produced. The current :8090 and :18094 ports were closed, while :8094, :8095, :8098 and :8100 accepted connections. Windows LLVM reports 20.1.2 and CUDA reports 13.0.48. The WSL RAPIDS environment reports torch 2.13.0+cu130 and cuDNN 92000. Windows cuDNN 9.16 headers and DLL file versions are present, while a runtime version call returned 91200. Resolve this discrepancy before native cuDNN qualification.
+
+The scratch snapshot and source checks remain proposal-only. Workspace admission, live authenticated replay, native GPU parity and reviewed training remain open. TRACE source lookup returned TRACE_UNREACHABLE. No service lifecycle or canonical write was performed.
+
 ### 2026-12-21 — Wave 4 Batches 1–3: `fastJsonToCSR` silent edge-loss fix, DSPy 78/78, `:8095` OAK & PG18 ontology verification
 
 - **P0.1 (`fastJsonToCSR` silent edge loss fixed, `CPU_PROVEN`):** updated `sveltekit-frontend/src/lib/server/gpu/simdjson-bridge.ts` to validate graph JSON fail-closed before calling native `simdJsonToCSR` and verify CSR post-condition invariants (`rowPtr` length `numNodes + 1`, `rowPtr[0] === 0`, monotonicity, terminal `numEdges`, `colIndices`/`edgeWeights` length alignment). Refuses `{src, dst}` object edges, negative/fractional/out-of-range ordinals, `NaN`/`Infinity` weights, malformed tuples, and `>64 MB` inputs (`return null`); defaults `[u, v]` 2-tuples to weight `1.0`; accepts valid empty `{ edges: [] }`; enforces explicit `dedupePolicy` (`'first'` default, `'sum'`, `'allow'`).
@@ -1859,3 +1869,11 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
   - **`RAPIDS cuGraph 26.06.00` vs CPU `NetworkX` (`2,401` nodes / `2,816` edges live Neo4j GraphRAG export):** **`cugraphVsNxMaxAbsDiff: 6.36e-07`** (`nxMs: 19.43` vs `cugraphMs: 232.02` — confirms CPU NetworkX is faster on small graphs while GPU parity holds).
   - **`ATen CUDA FP32` vs CPU `FP64` cosine (`512 × 768D`):** **`maxAbsDiff: 1.73e-08`**.
 - **Still down / operator-gated:** `:8122` DSPy/GEPA (`WinError 10061` post-restart), `unsloth` / `firecrawl` Python SDKs not installed locally, Qdrant `turbo8` `WORKSPACE_FENCE_MISMATCH` + `8` missing binding fields, `atlas_ontology_linked_tuples` / `registry_ontology_tuples` = `0` rows.
+
+### 2026-12-21 — Pydantic `.okf` official-doc symbol index, doc→repo crosswalk & keyless Firecrawl crawl plan
+
+- **Added & executed `scripts/atlas/build-wave16-okf-doc-symbol-index-v1.py`** (`apiKeysStored: false`, `writes: {postgres:0, qdrant:0, neo4j:0, docsOkf:0}`, `OAK-08` `0` conflicts):
+  - **Root cause proven for `0/0` doc→repo crosswalk:** `atlas_external_doc_chunks.symbols text[]` is empty on all `864` rows, while `api_signatures` has `190` and `content_embedding` has `852` (HNSW).
+  - **First Pydantic-strict extraction (`OkfDocSymbolProposalV1`):** **`247` validated proposals**, **`161` distinct doc symbols** (`sveltekit: 111`, `postgresql: 59`, `svelte: 34`, `drizzle-orm: 21`, `pgvector: 13`, `bits-ui: 8`, `drizzle-kit: 1`), **`76` crosswalk rows** (**`41 / 161` distinct doc symbols** matched against `atlas_symbol_registry`'s `24,357` distinct lowercase keys, `sha256:22844eca...`).
+  - **Honest quality catch:** filter generic/stdlib leaf names (`add`, `data`, `error`, `console.log`, `array.push`) and doc-concat artifacts (`dbdb.connect`) before any PG18 `symbols text[]` backfill or `UnknownResolutionV1` promotion.
+  - **Keyless Firecrawl v2 crawl plan:** `.tmp/atlas/wave16-okf-doc-symbol-index-v1/firecrawl-crawl-plan.json` (`9` targets: `dspy 3.5.0`, `gepa 0.1.4`, `qdrant v1.20.2`, `oaklib 0.7.4`, `langextract 1.7.2`, `pytorch 2.13-2.14`, `rapids 26.06`, `postgresql 18`, `bits-ui v2`; `apiKeyEnvVar: FIRECRAWL_API_KEY`). No API key stored or `firecrawl-cli init` run by agent.
