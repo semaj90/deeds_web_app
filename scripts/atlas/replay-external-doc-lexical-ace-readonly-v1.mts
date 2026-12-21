@@ -55,7 +55,8 @@ try {
   // Count the complete rendered chat template, including instructions and query.
   const env = loadRepoEnv(process.env);
   const tokenizerEndpoint = env.LLAMA_SERVER_URL;
-  const modelId = env.LLAMA_SERVER_MODEL;
+  // An explicit diagnostic pin can test the operator-selected live model without changing deployment configuration.
+  const modelId = process.argv.find(arg => arg.startsWith('--model-id='))?.slice(11) ?? env.LLAMA_SERVER_MODEL;
   let tokenReadback: { status: string; tokens: number | null; sha256: string | null; tokenSha256: string | null; reason: string | null } = {
     status: 'UNAVAILABLE', tokens: null, sha256: null, tokenSha256: null,
     reason: !manifest ? 'DOCUMENT_MANIFEST_UNAVAILABLE' : 'TOKENIZER_CONFIGURATION_UNAVAILABLE',
@@ -85,6 +86,7 @@ try {
     ordinalMapChecksum: map?.ordinalMapChecksum ?? null,
     featureSnapshotChecksum: snapshot?.snapshot.snapshotChecksum ?? null,
     manifestChecksum: manifest?.identityChecksum ?? null,
+    tokenizerModelId: modelId ?? null,
     wholePromptTokenReadback: tokenReadback,
     wholePromptBudgetVerified: tokenReadback.status === 'WITHIN_BUDGET',
     wholePromptBudgetScope: 'DIAGNOSTIC_CHAT_TEMPLATE_NO_INFERENCE',
