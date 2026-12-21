@@ -7,6 +7,7 @@ import { formatEg2DocumentInputV1, planTokenWindowsV1 } from './lib/eg2-rechunk-
 import { tokenizeInBoundedBatchesV1 } from './lib/eg2-reembed-batch-v1.mjs';
 import { buildBm25CorpusReferenceV1, scoreBm25QueryV1, mapBm25CorpusShardV1, reduceBm25CorpusShardsV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
 import { measureDeclarationChunkRecallV1 } from './lib/declaration-chunk-recall-v1.mjs';
+import { readCurrentByteMatchedChunkBaselineV1 } from './lib/current-byte-matched-chunk-baseline-v1.mjs';
 
 // Bounded diagnostic on current local bytes. No canonical admission or embedding.
 const refs = ['scripts/atlas/lib/treesitter-structural-observation-v1.mjs', 'python/atlas_graph_runtime/packed_feature_block_v1.py'];
@@ -109,6 +110,15 @@ if (!targets.length) throw Error('DECLARATION_TARGETS_UNAVAILABLE');
 const evaluateTargets = corpus => measureDeclarationChunkRecallV1(targets, targets.map(t => ({ query: t.query, top: rank(corpus, t.query) })));
 const structuralDeclarationRecall = evaluateTargets(structuralCorpus);
 const completeDeclarationRecall = evaluateTargets(completeCorpus);
+let databaseBaseline = { status: 'NOT_REQUESTED' };
+if (process.argv.includes('--compare-db-baseline')) {
+  const baseline = await readCurrentByteMatchedChunkBaselineV1(sourceFiles, corpusRevision);
+  if (!baseline.documents.length) throw Error('DATABASE_BASELINE_EMPTY');
+  const corpus = buildBm25CorpusReferenceV1(baseline.documents);
+  databaseBaseline = { ...baseline.receipt, orderedRowChecksum: corpus.orderedRowChecksum,
+    vocabularyRevision: corpus.vocabularyRevision, rankings: queries.map(query => ({ query, top: rank(corpus, query) })),
+    declarationRecall: evaluateTargets(corpus) };
+}
 for (const limit of [128, 256, 384, 512]) {
   for (const overlap of [0, 32, 64]) {
     const documents = []; let oversize = 0, truncation = 0;
@@ -143,7 +153,7 @@ const report = { schema: 'atlas.ast-bm25-chunk-canary.v2', tokenizerSha256: heal
     residualAuthority: 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION' },
   declarationKnownItem: { structural: structuralDeclarationRecall, structuralWithResidual: completeDeclarationRecall,
     selection: 'FIRST_24_COMPLETE_PARSER_DECLARATIONS', humanRelevance: false },
-  reports, canonicalAuthority: false, writesPerformed: false,
+  databaseBaseline, reports, canonicalAuthority: false, writesPerformed: false,
   limitations: ['Window token budgets include the EG2 prefix.', 'Structural selection excludes oversized leaves and unnamed spans; uncovered bytes are reported.', 'No relevance judgments or embeddings.'] };
 const output = process.argv.find(a => a.startsWith('--output='))?.slice(9) ?? '.tmp/review/goal-ast-bm25-chunk-canary-v2.json';
 if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(output)) throw Error('SCRATCH_OUTPUT_REQUIRED');
