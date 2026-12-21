@@ -1849,3 +1849,13 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
   - `majority_class`: acc `0.4339`, macro-F1 `0.0356`, weighted-F1 `0.2626`
   - `label_shuffled_linear_svc`: acc `0.4139`, macro-F1 `0.0392`, weighted-F1 `0.2632`
   - **`symbol_name_kind_ext_linear_svc`**: acc **`0.6546`**, macro-F1 **`0.5061`**, weighted-F1 **`0.6289`** (`1.65s`, CPU-only, `writes: 0`, `trainingReady: false` — weak path-token labels still need human golden review before QLoRA/SFT).
+
+### 2026-12-21 — `340`-row golden-label review sheet + live RTX 3060 Ti SM86 `cuTile` / `cuGraph` / `ATen` parity receipts
+
+- **Stratified human golden-label review sheet:** `.tmp/atlas/wave16-oak08-post-fix-v1/golden-label-review-sheet-340.{json,csv}` (`17` classes × `20` symbols, **`317` distinct files**, `OAK-08` `0` conflicts, `sha256:509f426a...`, `PENDING_HUMAN_REVIEW`, `canonicalAuthority: false`, `trainingReady: false`).
+- **Live RTX 3060 Ti SM86 (`6,606 MiB` free window post-restart; `:8090` unloaded, `writes: 0`):**
+  - **`cuTile 1.5.0` / `tileCompiler 13.2.78` / `torch 2.14.0+cu132` (`atlas_cuda_cutile_simt_probe_v1.py`):** `cuTileVectorAdd [1024]` `finiteAndCorrect: true`, `simtTorchFp16Gemm [512,256,256]` `finite: true`, `peakTorchMiB: 9.38`.
+  - **`cuTile` vs `SIMT` GEMM (`atlas_cuda_cutile_simt_gemm_probe_v1.py`):** **`CUTILE_SIMT_GEMM_FINITE_PARITY_PROVEN`**, **`maxAbsoluteDelta: 0.0`**, **`maxRelativeDelta: 0.0`**, `cutileWarmMeanMs: 0.1656`, `simtWarmMeanMs: 0.1363` (`.tmp/atlas/wave16-rtx-sm86-parity-v1/cutile-simt-gemm.json`).
+  - **`RAPIDS cuGraph 26.06.00` vs CPU `NetworkX` (`2,401` nodes / `2,816` edges live Neo4j GraphRAG export):** **`cugraphVsNxMaxAbsDiff: 6.36e-07`** (`nxMs: 19.43` vs `cugraphMs: 232.02` — confirms CPU NetworkX is faster on small graphs while GPU parity holds).
+  - **`ATen CUDA FP32` vs CPU `FP64` cosine (`512 × 768D`):** **`maxAbsDiff: 1.73e-08`**.
+- **Still down / operator-gated:** `:8122` DSPy/GEPA (`WinError 10061` post-restart), `unsloth` / `firecrawl` Python SDKs not installed locally, Qdrant `turbo8` `WORKSPACE_FENCE_MISMATCH` + `8` missing binding fields, `atlas_ontology_linked_tuples` / `registry_ontology_tuples` = `0` rows.
