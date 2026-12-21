@@ -85,6 +85,12 @@ ON CONFLICT (qdrant_id) DO UPDATE SET
   lineage_binding_checksum = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.lineage_binding_checksum END,
   lineage_producer_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.lineage_producer_revision END,
   updated_at = now()
+WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
+   OR (codebase_chunk_index.source_revision IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM codebase_chunk_eg2_embeddings e
+          WHERE e.source_id = codebase_chunk_index.id
+       ))
 `;
 
 function extractParams(point) {

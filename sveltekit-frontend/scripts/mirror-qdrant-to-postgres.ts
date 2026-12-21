@@ -307,7 +307,7 @@ async function upsertChunk(pg: PgClient, point: any): Promise<boolean> {
        language          = EXCLUDED.language,
        extension         = EXCLUDED.extension,
        content           = EXCLUDED.content,
-       content_hash      = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN EXCLUDED.content_hash ELSE COALESCE(EXCLUDED.content_hash, codebase_chunk_index.content_hash) END,
+       content_hash      = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE COALESCE(EXCLUDED.content_hash, codebase_chunk_index.content_hash) END,
        source_revision   = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.source_revision END,
        workspace_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.workspace_revision END,
        representation_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.representation_revision END,
@@ -329,7 +329,13 @@ async function upsertChunk(pg: PgClient, point: any): Promise<boolean> {
        summary           = EXCLUDED.summary,
        content_embedding = COALESCE(EXCLUDED.content_embedding, codebase_chunk_index.content_embedding),
        metadata          = EXCLUDED.metadata,
-       updated_at        = now()`,
+       updated_at        = now()
+     WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
+        OR (codebase_chunk_index.source_revision IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM codebase_chunk_eg2_embeddings e
+               WHERE e.source_id = codebase_chunk_index.id
+            ))`,
     [
       qdrantId,
       REPO_ID,

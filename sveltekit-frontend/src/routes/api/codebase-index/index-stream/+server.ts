@@ -178,7 +178,13 @@ async function mirrorToPostgres(
 			    page_rank_score    = EXCLUDED.page_rank_score,
 			    tags               = EXCLUDED.tags,
 			    cluster_summary    = EXCLUDED.cluster_summary,
-			    updated_at         = NOW()`,
+			    updated_at         = NOW()
+			 WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
+			    OR (codebase_chunk_index.source_revision IS NULL
+			        AND NOT EXISTS (
+			          SELECT 1 FROM codebase_chunk_eg2_embeddings e
+			           WHERE e.source_id = codebase_chunk_index.id
+			        ))`,
       [
         String(chunk.id),
         (p['chunk_id'] as string) ?? null,
