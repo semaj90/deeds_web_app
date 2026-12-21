@@ -431,6 +431,8 @@ export function verifyProgramWorkPackagePartitionV1(tasks, packages, chunkSize =
   const expected = buildProgramWorkPackages(copies, chunkSize);
   const byId = new Map(expected.map((item) => [item.id, item]));
   const seen = new Set();
+  const identityFields = ['wave', 'waveIds', 'programId', 'owner', 'mutationClass', 'gateState',
+    'milestoneId', 'schedulerPermission', 'changeGateId', 'corpus', 'ownerScope', 'canonicalOwner'];
   for (const item of packages) {
     if (!item || typeof item.id !== 'string' || seen.has(item.id)) throw new Error('WORK_PACKAGE_PARTITION_DUPLICATE_OR_INVALID');
     seen.add(item.id);
@@ -439,6 +441,9 @@ export function verifyProgramWorkPackagePartitionV1(tasks, packages, chunkSize =
       || item.taskKeys.length !== match.taskKeys.length
       || item.taskKeys.some((key, index) => key !== match.taskKeys[index])) {
       throw new Error(`WORK_PACKAGE_PARTITION_MISMATCH:${item.id}`);
+    }
+    if (identityFields.some((field) => JSON.stringify(item[field]) !== JSON.stringify(match[field]))) {
+      throw new Error(`WORK_PACKAGE_BOUNDARY_MISMATCH:${item.id}`);
     }
   }
   if (seen.size !== byId.size) throw new Error('WORK_PACKAGE_PARTITION_INCOMPLETE');

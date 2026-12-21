@@ -16,6 +16,9 @@ test('stored package verification detects same-count membership substitution wit
   assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, altered, 2), /WORK_PACKAGE_PARTITION_MISMATCH/);
   assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, [packages[0], packages[0]], 2), /DUPLICATE/);
   assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, packages.slice(1), 2), /INCOMPLETE/);
+  const changedBoundary = structuredClone(packages);
+  changedBoundary[0].gateState = 'READY_BUT_UNAUTHORIZED';
+  assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, changedBoundary, 2), /BOUNDARY_MISMATCH/);
 });
 
 test('same slug and line in two roots cannot share task, gate or package ownership', () => {
