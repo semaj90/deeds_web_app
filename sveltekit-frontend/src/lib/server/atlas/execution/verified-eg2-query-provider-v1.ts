@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto';
 import { encodeCodeRetrievalQuery } from '../embedding/embeddinggemma-task-representation-v1.js';
 import type { VerifiedQueryRepresentationV1 } from './verified-context-service-v1.js';
 
-// These pins match the Go workstation exception. Changing them requires a new
-// reviewed receipt and coordinated gate changes.
-const RECEIPT = 'b231e00c52db345cdb712f88a86f756aa89aae1485f923a12640907633050b13';
-const MANIFEST = 'a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5';
+// These pins match the Go workstation exception (eg2-cpu-query-compat-receipt-v3.json).
+// Changing them requires a new reviewed receipt and coordinated gate changes.
+const RECEIPT = '201a005bfe74b5b2bcd77a06a26ce7a31e2de67db9536a2c574b16301d686777';
+const MANIFEST = 'ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996';
 const CPU_MODEL = 'onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx';
-const WORKER_SOURCE = 'bee4b1060429061ddec88d67629d1eba0788609d6e8ce2ff0edbb461613a2c8a';
+const WORKER_SOURCE = '7d7a1006ac9d145644449c50a7838ea311a79834e6fdcad782d46008b073f848';
 const DOCUMENT = 'eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd';
 const sha = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 

@@ -1,4 +1,5 @@
 import type { EmbeddingGemmaNativeExecutorV1 } from './embeddinggemma-task-runtime-v1.js';
+import { eg2VectorSha256V1 } from './eg2-vector-checksum-v1.js';
 import { ENV } from '$lib/server/env.server.js';
 
 /**
@@ -36,10 +37,11 @@ export const EMBEDDINGGEMMA2_ONNX_8094_MODEL_REVISION =
 export const EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID = 'ONNX_8094_EMBEDDINGGEMMA2_Q8';
 
 /**
- * The :8094 build running since 2026-12-17, checked against stored code vectors (cosine >= 0.9999,
- * 60 chunks). Callers that need it pass it explicitly. A rebuilt worker needs the check re-run.
+ * Requalified 2026-12-21 under eg2-cpu-query-compat-receipt-v3.json (Option A: commit 0d1009a6a2a
+ * additive POST /v1/embeddings, live /embed vs /v1/embeddings maxAbsDiff=0.0, all 9 non-source artifact
+ * hashes unchanged; supersedes a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5).
  */
-export const EG2_VERIFIED_8094_MANIFEST_SHA256 = 'a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5';
+export const EG2_VERIFIED_8094_MANIFEST_SHA256 = 'ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996';
 
 type FetchLike = typeof fetch;
 
@@ -132,6 +134,7 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
       }
       norm = Math.sqrt(norm);
       if (norm === 0) throw new Error('EMBEDDINGGEMMA2_ONNX_8094_ZERO_NORM');
+      const workerVectorSha256 = eg2VectorSha256V1(vector);
       for (let i = 0; i < 768; i += 1) vector[i] /= norm;
 
       return {
@@ -139,6 +142,7 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
         executor: EMBEDDINGGEMMA2_ONNX_8094_EXECUTOR_ID,
         executorRevision: 'onnx-8094-http-embed-v1',
         modelRevision: `${EMBEDDINGGEMMA2_ONNX_8094_MODEL}@runtime-manifest-sha256:${manifestSha256}`,
+        workerVectorSha256,
         execMs: performance.now() - started,
       };
     },

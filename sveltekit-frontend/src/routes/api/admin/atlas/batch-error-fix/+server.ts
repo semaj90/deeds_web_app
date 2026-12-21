@@ -156,7 +156,7 @@ export const POST: RequestHandler = async (event) => {
 				const recipe = recipeFromCompileReceiptV1(await readFile(process.env.EG2_COMPILE_RECEIPT_PATH!), process.env.EG2_COMPILE_RECEIPT_SHA256!);
 				const result = await resolveVerifiedEg2QueryV1(parsed.data.query, {
 					environment: ENV.ATLAS_DATA_ENVIRONMENT, workerOrigin: ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN,
-					receiptBytes: await readFile(`${repoRoot}/docs/reports/eg2-cpu-query-compat-receipt-v2.json`),
+					receiptBytes: await readFile(`${repoRoot}/docs/reports/eg2-cpu-query-compat-receipt-v3.json`),
 					documentModelRevision: recipe.modelRevision,
 				});
 				if (!result) throw new Error('QUALIFIED_EG2_QUERY_UNAVAILABLE');

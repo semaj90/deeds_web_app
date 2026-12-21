@@ -206,7 +206,7 @@ func TestCPUQueryLaneStillRefusedWithoutReceipt(t *testing.T) {
 }
 
 func TestCPUQueryReceiptArtifactVerification(t *testing.T) {
-	real := filepath.Join("..", "..", "docs", "reports", "eg2-cpu-query-compat-receipt-v2.json")
+	real := filepath.Join("..", "..", "docs", "reports", "eg2-cpu-query-compat-receipt-v3.json")
 	cfg := config{
 		EG2EmbedArtifactManifestSHA256:   eg2CPUQueryEvaluatedWorkerManifestSHA256,
 		EG2CPUQueryDocumentModelRevision: eg2CPUQueryEvaluatedDocumentRevision,

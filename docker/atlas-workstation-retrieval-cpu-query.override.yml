@@ -1,16 +1,16 @@
 # CPU EG2 query lane (:8094) against the qualified RTX document population.
 # Layer after atlas-workstation-retrieval.override.yml. Rollback: omit this file.
-# Receipt: docs/reports/eg2-cpu-query-compat-receipt-v2.json (DEV exception, workstation only).
+# Receipt: docs/reports/eg2-cpu-query-compat-receipt-v3.json (DEV exception, workstation only).
 services:
   go-retrieval-service:
     environment:
       EMBEDDING_REPRESENTATION: embeddinggemma2_768
       EG2_EMBED_SERVICE_URL: http://host.docker.internal:8094
       EG2_EMBED_MODEL_ID: onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx
-      EG2_EMBED_MODEL_REVISION: onnx-community/embeddinggemma2-q8@sha256:a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5
-      EG2_EMBED_ARTIFACT_MANIFEST_SHA256: a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5
+      EG2_EMBED_MODEL_REVISION: onnx-community/embeddinggemma2-q8@sha256:ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996
+      EG2_EMBED_ARTIFACT_MANIFEST_SHA256: ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996
       EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256: ${EG2_CPU_QUERY_COMPAT_RECEIPT_SHA256:?receipt pin required}
       EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION: ${EG2_CPU_QUERY_DOCUMENT_MODEL_REVISION:?RTX document revision required}
-      EG2_CPU_QUERY_COMPAT_RECEIPT_PATH: /receipts/eg2-cpu-query-compat-receipt-v2.json
+      EG2_CPU_QUERY_COMPAT_RECEIPT_PATH: /receipts/eg2-cpu-query-compat-receipt-v3.json
     volumes:
-      - ./docs/reports/eg2-cpu-query-compat-receipt-v2.json:/receipts/eg2-cpu-query-compat-receipt-v2.json:ro
+      - ./docs/reports/eg2-cpu-query-compat-receipt-v3.json:/receipts/eg2-cpu-query-compat-receipt-v3.json:ro

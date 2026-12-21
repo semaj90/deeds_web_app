@@ -4,12 +4,12 @@ import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveVerifiedEg2QueryV1, type VerifiedEg2QueryConfigV1 } from './verified-eg2-query-provider-v1.js';
 
-const manifest = 'a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5';
+const manifest = 'ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996';
 const model = 'onnx-community/embeddinggemma2-q8:onnx/model_quantized.onnx';
 const documentModelRevision = 'eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd';
 const config: VerifiedEg2QueryConfigV1 = {
   environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094', documentModelRevision,
-  receiptBytes: readFileSync(resolve(process.cwd(), '../docs/reports/eg2-cpu-query-compat-receipt-v2.json')),
+  receiptBytes: readFileSync(resolve(process.cwd(), '../docs/reports/eg2-cpu-query-compat-receipt-v3.json')),
 };
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 function worker(overrides: Record<string, unknown> = {}) {
@@ -17,11 +17,11 @@ function worker(overrides: Record<string, unknown> = {}) {
     if (String(url).endsWith('/health')) return Response.json({
       status: 'ok', model_id: model, native_dim: 768, artifact_manifest_sha256: manifest,
       provider_mode: 'cpu', providers: ['CPUExecutionProvider'], requested_providers: ['CPUExecutionProvider'],
-      fallback_used: false, fallback_to_cpu: false, worker_source_sha256: 'bee4b1060429061ddec88d67629d1eba0788609d6e8ce2ff0edbb461613a2c8a', instance_id: 'instance', max_tokens: 512,
+      fallback_used: false, fallback_to_cpu: false, worker_source_sha256: '7d7a1006ac9d145644449c50a7838ea311a79834e6fdcad782d46008b073f848', instance_id: 'instance', max_tokens: 512,
     });
     const body = JSON.parse(String(init?.body));
     return Response.json({
-      model_id: model, instance_id: 'instance', artifact_manifest_sha256: manifest, worker_source_sha256: 'bee4b1060429061ddec88d67629d1eba0788609d6e8ce2ff0edbb461613a2c8a',
+      model_id: model, instance_id: 'instance', artifact_manifest_sha256: manifest, worker_source_sha256: '7d7a1006ac9d145644449c50a7838ea311a79834e6fdcad782d46008b073f848',
       input_sha256: [hash(body.texts[0])], count: 1, max_tokens: 512, token_counts: [8], truncated_count: 0,
       truncated_indices: [], execution_providers: ['CPUExecutionProvider'],
       embeddings: { '768': [[1, ...Array(767).fill(0)]] }, ...overrides,

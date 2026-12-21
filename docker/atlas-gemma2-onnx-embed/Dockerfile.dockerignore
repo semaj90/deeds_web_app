@@ -4,4 +4,5 @@
 !docker/atlas-gemma2-onnx-embed/constraints.lock
 !scripts/atlas/gemma2-onnx-embed-server-v1.py
 !scripts/atlas/eg2_serving_contract_v1.py
+!python/atlas_graph_runtime/feature_matrix_5_layout_v1.py
 !python/atlas_graph_runtime/duckdb_bytea_rpc_packet_v1.py

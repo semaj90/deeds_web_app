@@ -3711,17 +3711,17 @@ func (s *retrievalServer) GetResearchContext(ctx context.Context, req *pb.Resear
 // ── HTTP handlers ──────────────────────────────────────────────────────────
 
 // eg2CPUQueryCompatReceiptSHA256Pinned is the sha256 of
-// docs/reports/eg2-cpu-query-compat-receipt-v2.json: CPU Q8 queries against RTX
-// documents, tie-aware recall@10 0.983-0.987 on 132 real queries and 0.986 on
-// 1,000 chunks. ACCEPTED_WITH_DEVIATION: it missed the 1-point margin by about
-// 0.3-0.7 points and the operator accepted it. Challenger quality only.
-const eg2CPUQueryCompatReceiptSHA256Pinned = "b231e00c52db345cdb712f88a86f756aa89aae1485f923a12640907633050b13"
+// docs/reports/eg2-cpu-query-compat-receipt-v3.json (superseding v2 after
+// commit 0d1009a6a2a added POST /v1/embeddings with max_abs_diff=0.0): CPU Q8
+// queries against RTX documents, tie-aware recall@10 0.983-0.987 on 132 real
+// queries and 0.986 on 1,000 chunks. ACCEPTED_WITH_DEVIATION. Challenger quality only.
+const eg2CPUQueryCompatReceiptSHA256Pinned = "201a005bfe74b5b2bcd77a06a26ce7a31e2de67db9536a2c574b16301d686777"
 
 // Identities the pinned receipt evaluated. A digest that is merely well formed
 // is not enough: the configured CPU worker artifact and RTX document revision
 // must equal these exact values, so a different but valid SHA256 is refused.
 const (
-	eg2CPUQueryEvaluatedWorkerManifestSHA256 = "a25ef6d6cb982b1473105bfd8a0c7d6c4af9d8ff0266ca8a2d40f404fc7984f5"
+	eg2CPUQueryEvaluatedWorkerManifestSHA256 = "ddb234314f18df88f8997f1d252e2b673c14a9ced053b601af23319ea49ee996"
 	eg2CPUQueryEvaluatedDocumentRevision     = "eg2-trt-epcontext@sha256:ca64164a62f26ba55c5115f3d379f59e040adf5025c9ff3ade80c3b30e6027dd"
 )
 
