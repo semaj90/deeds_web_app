@@ -112,6 +112,19 @@ describe('verified Gemma request preflight', () => {
     expect((await invoker.invoke('policy', 'query', options, text => deltas.push(text))).finish_reason).toBe('error');
     expect(deltas).toEqual([]);
   });
+  it('withholds content when the model reaches its output limit', async () => {
+    const invoker = fixture([1]);
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [streamMeta(1),
+        Buffer.from('data: {"choices":[{"delta":{"content":"partial"},"finish_reason":"length"}]}\n'),
+        Buffer.from('data: [DONE]\n')] });
+    const deltas: string[] = [];
+    const result = await invoker.invoke('policy', 'query', options, text => deltas.push(text));
+    expect(result.finish_reason).toBe('error');
+    expect(result.content).toContain('GEMMA_STREAM_INCOMPLETE');
+    expect(deltas).toEqual([]);
+  });
   it('rejects a truncated stream even after finish and usage arrive', async () => {
     const invoker = fixture([1]);
     post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))

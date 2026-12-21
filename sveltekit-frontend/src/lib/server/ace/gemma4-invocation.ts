@@ -149,7 +149,7 @@ export class Gemma4Invoker {
       let streamModelVerified = false;
       const pendingDeltas: string[] = [];
       const finishBoundStream = () => {
-        if (bound && (finishReason === 'unknown' || !streamModelVerified || !usage))
+        if (bound && (finishReason !== 'stop' || !streamModelVerified || !usage))
           throw new Error('GEMMA_STREAM_INCOMPLETE');
         if (bound) for (const delta of pendingDeltas) onContentDelta?.(delta);
       };
