@@ -2,6 +2,18 @@
 
 **Status**: verified 2026-12-02 from on-disk receipts; rechecked 2026-12-20 where marked "(2026-12-20)" | **Owner ledger**: `openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md`
 **Ownership hierarchy** (2026-12-20): this file = executive summary and unresolved dependencies only. `next_steps/active/END_TO_END_GAP_CHECKLIST.md` = integration readiness, blockers, receipts. OpenSpec `tasks.md` = detailed requirements and task IDs. The Kanban workboard derives status from those and from verified receipts. Do not keep a second task database here.
+**Cross-reference to the checklist** (2026-12-20):
+
+| MASTER-TODO | Checklist row (Top 10 Workboard) | Note |
+|---|---|---|
+| G1 ordinal binding | #2 source/AST/symbol/chunk membership | Candidate-ordinal binding is not its own checklist row; add under #2 |
+| G1b GPU exact KNN | #9 numerical tournament | Blocked on GPU lease |
+| G2 ARPC/MessagePack, G3 native radix | none | Gap: no checklist row yet (see "Aligned 2026-12-20" below) |
+| G5 credential rotation, `taskId` binding | none | Gap: no checklist row yet |
+| G7 CAGRA/TurboVec | #9 | Experimental; must not block baseline ACE replay |
+| G8 clustering A-G | #10 | |
+| G9, G10 | none | Colab-only; checklist has no Colab row |
+
 **Rule**: this file replaces loose `*_todo*.txt` lists. Update the owning OpenSpec task and cite its receipt path here. Checkboxes are not changed by this file.
 
 ---
