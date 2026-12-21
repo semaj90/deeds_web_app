@@ -1156,6 +1156,22 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	versions eg2Turbo8RepresentationBindings,
 	limit int,
 ) ([]qdrantChunk, error) {
+	return s.qdrantSearchEG2Turbo8CodebaseWithStats(ctx, vec, kinds, pathPrefixes, extraFilters, workspaceID, workspaceRevision, projectionRevision, versions, limit, nil)
+}
+
+func (s *retrievalServer) qdrantSearchEG2Turbo8CodebaseWithStats(
+	ctx context.Context,
+	vec []float32,
+	kinds []string,
+	pathPrefixes []string,
+	extraFilters []*qdrantclient.Condition,
+	workspaceID string,
+	workspaceRevision string,
+	projectionRevision string,
+	versions eg2Turbo8RepresentationBindings,
+	limit int,
+	stats *codebaseFilterStatsV1,
+) ([]qdrantChunk, error) {
 	if limit <= 0 || limit > maxLimit {
 		return nil, fmt.Errorf("EG2_TURBO8_FINAL_LIMIT_INVALID")
 	}
@@ -1249,14 +1265,19 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 	if _, err := s.hydrateCanonicalChunkLineageAtByID(ctx, chunks, workspaceRevision, true, versions.Full); err != nil {
 		return nil, fmt.Errorf("EG2_TURBO8_CANONICAL_LINEAGE_HYDRATION_FAILED: %w", err)
 	}
-	for i := range chunks {
-		if chunks[i].CanonicalLineageStatus != "QUALIFIED" {
-			return nil, fmt.Errorf("EG2_TURBO8_CANONICAL_LINEAGE_UNQUALIFIED:%s", chunks[i].CanonicalLineageReason)
-		}
-		if err := validateEG2Turbo8HydratedProjection(projectionChunks[i], chunks[i]); err != nil {
-			return nil, fmt.Errorf("EG2_TURBO8_PROJECTION_CANONICAL_BINDING_MISMATCH:%w", err)
-		}
+	qualifiedChunks, quarantinedCount, lineageErr := filterQualifiedLineageChunksV1(projectionChunks, chunks, validateEG2Turbo8HydratedProjection)
+	if lineageErr != nil {
+		return nil, lineageErr
 	}
+	if quarantinedCount > 0 {
+		slog.Debug("[retrieval] quarantined unqualified lineage candidates from Turbo8 overfetch pool", "quarantined", quarantinedCount, "qualified", len(qualifiedChunks))
+	}
+	if stats != nil {
+		stats.CanonicalLineageExcludedCount += quarantinedCount
+		stats.EligibleCandidateCount = len(qualifiedChunks)
+		stats.PartialResults = stats.PartialResults || quarantinedCount > 0
+	}
+	chunks = qualifiedChunks
 	if err := s.rescoreEG2CandidatesFromCanonicalFP32(ctx, chunks, vec, workspaceRevision); err != nil {
 		return nil, err
 	}
@@ -1264,7 +1285,7 @@ func (s *retrievalServer) qdrantSearchEG2Turbo8Codebase(
 		filtered := chunks[:0]
 		for _, chunk := range chunks {
 			for _, prefix := range pathPrefixes {
-				if strings.HasPrefix(chunk.FilePath, prefix) {
+				if matchesNormalizedPathPrefixV1(chunk, prefix) {
 					filtered = append(filtered, chunk)
 					break
 				}
@@ -3116,6 +3137,10 @@ func (s *retrievalServer) SearchCodebase(ctx context.Context, req *pb.CodebaseSe
 // The internal status is independent of the optional identity-bound tool receipt.
 // Legacy HTTP callers do not pass Atlas context, including on backend failures.
 func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSearchRequest, extraFilters []*qdrantclient.Condition, projectionRevision string) (*pb.CodebaseSearchResponse, string) {
+	return s.searchCodebaseWithStats(ctx, req, extraFilters, projectionRevision, nil)
+}
+
+func (s *retrievalServer) searchCodebaseWithStats(ctx context.Context, req *pb.CodebaseSearchRequest, extraFilters []*qdrantclient.Condition, projectionRevision string, stats *codebaseFilterStatsV1) (*pb.CodebaseSearchResponse, string) {
 	if compression := req.GetCandidateArpcCompression(); compression != "" &&
 		compression != "none" && compression != "zlib" && compression != "lz4" {
 		const failure = "RPC_COMPRESSION_UNSUPPORTED"
@@ -3233,7 +3258,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			workspaceID = req.GetAtlasContext().GetWorkspaceId()
 			workspaceRevision = req.GetAtlasContext().GetWorkspaceRevision()
 		}
-		chunks, err = s.qdrantSearchEG2Turbo8Codebase(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, projectionRevision, versions, limit)
+		chunks, err = s.qdrantSearchEG2Turbo8CodebaseWithStats(ctx, vec, req.Kinds, req.PathPrefixes, extraFilters, workspaceID, workspaceRevision, projectionRevision, versions, limit, stats)
 	} else {
 		chunks, err = s.qdrantSearchCodebaseWithCollection(ctx, s.cfg.QdrantCollection, vec, req.GetQuery(), req.Kinds, req.PathPrefixes, extraFilters, limit)
 	}
@@ -3250,7 +3275,14 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	// Default active-source scope guard: exclude historical backups/generated paths unless explicitly scoped.
 	if filtered, excludedCount := filterActiveCodebaseChunksV1(chunks, req.GetSourceRefs(), req.GetPathPrefixes()); excludedCount > 0 {
 		slog.Debug("[retrieval] excluded historical/generated chunks from active scope", "excluded", excludedCount)
+		if stats != nil {
+			stats.HistoricalSourceExcludedCount += excludedCount
+			stats.PartialResults = true
+		}
 		chunks = filtered
+	}
+	if stats != nil && !isEG2 {
+		stats.EligibleCandidateCount = len(chunks)
 	}
 
 	// HTTP method filter
@@ -4099,25 +4131,33 @@ func (s *retrievalServer) httpSearchResearch(w http.ResponseWriter, r *http.Requ
 }
 
 type queryStageTrace struct {
-	QdrantCollection       string   `json:"qdrant_collection"`
-	DensePrefetchVectors   []string `json:"dense_prefetch_vectors"`
-	QdrantCandidateCount   int      `json:"qdrant_candidate_count"`
-	QdrantBM25BranchActive bool     `json:"qdrant_bm25_branch_active"`
-	RRFUsed                bool     `json:"rrf_used"`
-	PGReconciledCount      *int     `json:"pg_reconciled_count"`
-	GraphExpansionCount    int      `json:"graph_expansion_count"`
+	QdrantCollection              string   `json:"qdrant_collection"`
+	DensePrefetchVectors          []string `json:"dense_prefetch_vectors"`
+	QdrantCandidateCount          int      `json:"qdrant_candidate_count"`
+	QdrantBM25BranchActive        bool     `json:"qdrant_bm25_branch_active"`
+	RRFUsed                       bool     `json:"rrf_used"`
+	PGReconciledCount             *int     `json:"pg_reconciled_count"`
+	GraphExpansionCount           int      `json:"graph_expansion_count"`
+	CanonicalLineageExcludedCount int      `json:"canonical_lineage_excluded_count"`
+	HistoricalSourceExcludedCount int      `json:"historical_source_excluded_count"`
+	EligibleCandidateCount        int      `json:"eligible_candidate_count"`
+	PartialResults                bool     `json:"partial_results"`
 }
 
 func buildCodebaseStageTrace(collection string, primaryVector string, chunkCount int, bm25Active bool) queryStageTrace {
-	return buildCodebaseStageTraceWithCounts(collection, primaryVector, chunkCount, bm25Active, nil)
+	return buildCodebaseStageTraceWithStats(collection, primaryVector, chunkCount, bm25Active, nil, nil)
 }
 
 func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount *int) queryStageTrace {
+	return buildCodebaseStageTraceWithStats(collection, primaryVector, chunkCount, bm25Active, pgReconciledCount, nil)
+}
+
+func buildCodebaseStageTraceWithStats(collection string, primaryVector string, chunkCount int, bm25Active bool, pgReconciledCount *int, stats *codebaseFilterStatsV1) queryStageTrace {
 	vecName := primaryVector
 	if vecName == "" {
 		vecName = "content"
 	}
-	return queryStageTrace{
+	trace := queryStageTrace{
 		QdrantCollection:       collection,
 		DensePrefetchVectors:   []string{vecName, "signature"},
 		QdrantCandidateCount:   chunkCount,
@@ -4128,6 +4168,13 @@ func buildCodebaseStageTraceWithCounts(collection string, primaryVector string, 
 		PGReconciledCount:   pgReconciledCount,
 		GraphExpansionCount: 0,
 	}
+	if stats != nil {
+		trace.CanonicalLineageExcludedCount = stats.CanonicalLineageExcludedCount
+		trace.HistoricalSourceExcludedCount = stats.HistoricalSourceExcludedCount
+		trace.EligibleCandidateCount = stats.EligibleCandidateCount
+		trace.PartialResults = stats.PartialResults
+	}
+	return trace
 }
 
 // Unknown statuses are not evidence of either a successful or failed PG join.
@@ -4253,7 +4300,8 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		// query and are also checked again after canonical reconciliation.
 		tagFilters = append(tagFilters, scopeFilters...)
 	}
-	resp, failureCode := s.searchCodebase(r.Context(), &pb.CodebaseSearchRequest{
+	var filterStats codebaseFilterStatsV1
+	resp, failureCode := s.searchCodebaseWithStats(r.Context(), &pb.CodebaseSearchRequest{
 		Query:                     body.Query,
 		Limit:                     body.Limit,
 		Kinds:                     body.Kinds,
@@ -4266,7 +4314,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		SourceRevisionByRef:       body.SourceRevisionByRef,
 		CandidateArpcCompression:  body.CandidateArpcCompression,
 		ExpectedQueryVectorSha256: body.ExpectedQueryVectorSHA256,
-	}, tagFilters, body.ProjectionRevision)
+	}, tagFilters, body.ProjectionRevision, &filterStats)
 	w.Header().Set("Content-Type", "application/json")
 	if failureCode == "" && len(sourceScope) > 0 {
 		for _, chunk := range resp.GetChunks() {
@@ -4323,7 +4371,7 @@ func (s *retrievalServer) httpSearchCodebase(w http.ResponseWriter, r *http.Requ
 		"request_id":                     body.RequestID,
 		"task_id":                        body.TaskID,
 		"total_ms":                       resp.GetTotalMs(),
-		"query_stage_trace":              buildCodebaseStageTraceWithCounts(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, reconciledCount),
+		"query_stage_trace":              buildCodebaseStageTraceWithStats(traceCollection, traceVector, len(resp.GetChunks()), traceBM25, reconciledCount, &filterStats),
 		"error_code":                     errorCode,
 	})
 }
