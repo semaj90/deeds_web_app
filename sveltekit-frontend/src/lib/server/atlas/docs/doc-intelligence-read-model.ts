@@ -712,8 +712,8 @@ export async function searchDocCorpus(opts: { pool: Pick<Pool, 'query'> | null; 
 	const productVersion = opts.productVersion?.trim().slice(0, 100) || null;
 	if (q.length >= 2 && opts.pool) {
 		try {
-			const counts = await opts.pool.query(`SELECT count(*)::int AS n FROM atlas_external_doc_chunks`);
-			if (counts.rows[0].n > 0) {
+			const presence = await opts.pool.query(`SELECT EXISTS (SELECT 1 FROM atlas_external_doc_chunks) AS present`);
+			if (presence.rows[0].present === true) {
 				const { rows } = await opts.pool.query(
 					// Canonical lane: the existing generated search_vector (GIN) is the only lexical owner; filters are optional exact matches.
 					`SELECT c.chunk_id, c.evidence_revision AS chunk_evidence_revision, c.heading_path, c.domain_class, c.domain_tags, p.id AS page_id, p.title, p.provider, p.product,

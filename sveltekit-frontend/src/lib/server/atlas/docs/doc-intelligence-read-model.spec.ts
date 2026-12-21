@@ -56,6 +56,7 @@ function fakePool(opts: { chunks?: number; ftsRows?: Record<string, unknown>[]; 
 			if (/FROM pg_attribute a WHERE a\.attrelid IN/.test(s)) return { rows: [
 				{ name: 'search_vector', type: 'tsvector' }, { name: 'content_embedding', type: 'vector(768)' }, { name: 'product_version', type: 'text' }] };
 			if (/count\(\*\)::int AS n FROM atlas_external_doc_pages/.test(s)) return { rows: [{ n: opts.chunks ? 1 : 0 }] };
+			if (/SELECT EXISTS \(SELECT 1 FROM atlas_external_doc_chunks\) AS present/.test(s)) return { rows: [{ present: (opts.chunks ?? 0) > 0 }] };
 			if (/count\(\*\)::int AS n FROM atlas_external_doc_chunks/.test(s)) return { rows: [{ n: opts.chunks ?? 0 }] };
 			if (/FROM pg_index x JOIN pg_class i ON i\.oid = x\.indexrelid JOIN pg_class t/.test(s)) return { rows: [
 				{ tbl: 'atlas_external_doc_chunks', name: 'aedc_fts_gin', am: 'gin', def: 'CREATE INDEX aedc_fts_gin ON x USING gin (search_vector)', predicate: null }] };
