@@ -3,11 +3,19 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {loadRepoEnv} from './connection-config.mjs';
 import {eg2Turbo8Mrl512RecipeRevisionV1} from './lib/eg2-turbo8-projection-input-contract-v1.mjs';
 
-const [receiptPath,output]=process.argv.slice(2);
+const [receiptPath,output,workspaceId]=process.argv.slice(2);
 if(!receiptPath || !/^\.tmp\/review\/[\w.-]+\.json$/.test(output??'')) throw Error('SCRATCH_OUTPUT_REQUIRED');
+// The Qdrant projection uses the workspace UUID, which can differ from the repository slug.
+if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId??'')) {
+  throw Error('EXPLICIT_WORKSPACE_UUID_REQUIRED');
+}
 const bytes=readFileSync(receiptPath),receipt=JSON.parse(bytes);
-if(receipt.schema!=='atlas.eg2-source-byte-qualification.v1' || receipt.writesPerformed!==false ||
-  !/^sha256:[a-f0-9]{64}$/.test(receipt.workspaceRevision??'')) throw Error('SOURCE_RECEIPT_INVALID');
+const registry=receipt.schema==='atlas.eg2-turbo8-serving-registry-audit.v1';
+const workspaceRevision=registry ? receipt.results?.[0]?.workspaceRevision : receipt.workspaceRevision;
+if((!registry && receipt.schema!=='atlas.eg2-source-byte-qualification.v1') || receipt.writesPerformed!==false ||
+  !/^sha256:[a-f0-9]{64}$/.test(workspaceRevision??'') ||
+  (registry && (!receipt.servingPair?.qualified || receipt.results.length!==2 ||
+    !receipt.results.every(row=>row.qualified && row.workspaceRevision===workspaceRevision)))) throw Error('SOURCE_RECEIPT_INVALID');
 const token=loadRepoEnv().SERVICE_AUTH_TOKEN;
 if(!token) throw Error('SERVICE_TOKEN_NOT_CONFIGURED');
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -18,14 +26,16 @@ for(const scoped of [false,true]) {
     method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},
     body:JSON.stringify({query:'Where is MRL512 projection admission validated?',limit:3,
       representation_id:'embeddinggemma2_768',projection_revision:projectionRevision,
-      ...(scoped?{atlas_context:{workspace_id:'deeds-web-app',workspace_revision:receipt.workspaceRevision}}:{})}),
+      ...(scoped?{atlas_context:{workspace_id:workspaceId,workspace_revision:workspaceRevision}}:{})}),
     signal:AbortSignal.timeout(20000)});
   const data=await response.json();
   results.push({scope:scoped?'REPOSITORY':'UNSCOPED',http:response.status,errorCode:data.error_code??null,
-    chunkCount:Array.isArray(data.chunks)?data.chunks.length:null,representation:data.representation_used??null});
+    chunkCount:Array.isArray(data.chunks)?data.chunks.length:null,representation:data.representation_used??null,
+    pgReconciledCount:data.query_stage_trace?.pg_reconciled_count??null,
+    candidateCount:data.query_stage_trace?.qdrant_candidate_count??null});
 }
-const report={schema:'atlas.go-eg2-binding-probe.v1',sourceReceiptSha256:sha(bytes),
-  workspaceRevision:receipt.workspaceRevision,projectionRevision,results,writesPerformed:false,
+const report={schema:'atlas.go-eg2-binding-probe.v1',sourceReceiptSha256:sha(bytes),sourceReceiptSchema:receipt.schema,
+  workspaceId,workspaceRevision,projectionRevision,results,writesPerformed:false,
   productionAdmission:false,contextManifestProven:false};
 const json=JSON.stringify(report,null,2);writeFileSync(output,json,{flag:'wx'});
 console.log(JSON.stringify({output,results,sha256:sha(json)}));
