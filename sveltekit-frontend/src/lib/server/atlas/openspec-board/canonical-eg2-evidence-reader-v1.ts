@@ -17,18 +17,17 @@ function digest(bytes: Uint8Array): string {
 	return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }
 
-function parseStoredFp32(text: unknown): { vectorBytes: Uint8Array; vectorSha256: string } | null {
-	if (typeof text !== 'string') return null;
-	const raw = text.trim().replace(/^\[|\]$/g, '');
-	const values = raw.split(',');
-	if (values.length !== 768) return null;
-	const vectorBytes = new Uint8Array(768 * Float32Array.BYTES_PER_ELEMENT);
+function parseStoredFp32(hex: unknown): { vectorBytes: Uint8Array; vectorSha256: string } | null {
+	// pgvector vector_send emits a big-endian dimension/reserved header and FP32 values.
+	if (typeof hex !== 'string' || hex.length !== (4 + 768 * 4) * 2 || !/^[0-9a-f]+$/i.test(hex)) return null;
+	const wire = Buffer.from(hex, 'hex');
+	if (wire.readUInt16BE(0) !== 768 || wire.readUInt16BE(2) !== 0) return null;
+	const vectorBytes = Uint8Array.from(wire.subarray(4).swap32());
 	const view = new DataView(vectorBytes.buffer);
 	let normSquared = 0;
-	for (let i = 0; i < values.length; i += 1) {
-		const value = Number(values[i]);
+	for (let i = 0; i < 768; i += 1) {
+		const value = view.getFloat32(i * 4, true);
 		if (!Number.isFinite(value)) return null;
-		view.setFloat32(i * 4, value, true);
 		normSquared += value * value;
 	}
 	if (!Number.isFinite(normSquared) || Math.abs(normSquared - 1) > 0.002) return null;
@@ -58,7 +57,7 @@ export async function readCanonicalEg2EvidenceV1(
 		        e.representation_id,
 		        e.model_revision,
 		        e.input_sha256,
-		        e.embedding_fp32::text AS embedding_text,
+		        encode(vector_send(e.embedding_fp32), 'hex') AS embedding_fp32_wire_hex,
 		        r.execution_id, r.workflow_id, r.action_id, r.dag_node_id, r.stage,
 		        r.logical_lane, r.algorithm_class, r.algorithm, r.geometry, r.metric,
 		        r.compute_backend, r.compilation_mode, r.transport, r.serialization,
@@ -143,7 +142,7 @@ export async function readCanonicalEg2EvidenceV1(
 		const manifest = receipt.manifest;
 		const receiptRow = manifest.rows.find((item) => item.sourceId === chunk.chunkRowId);
 		const recipe = manifest.inputRecipe;
-		const vector = parseStoredFp32(row.embedding_text);
+		const vector = parseStoredFp32(row.embedding_fp32_wire_hex);
 		const expectedFp32Sha = receiptRow?.fp32OutputSha256;
 		if (vector && SHA256.test(String(expectedFp32Sha ?? ''))
 			&& vector.vectorSha256 !== `sha256:${expectedFp32Sha}`) {

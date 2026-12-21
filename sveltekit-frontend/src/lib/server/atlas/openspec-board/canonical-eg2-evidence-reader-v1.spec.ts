@@ -5,6 +5,12 @@ import { buildEg2BatchExecutionReceiptV1 } from '../execution/topk-execution-rec
 import { readCanonicalEg2EvidenceV1 } from './canonical-eg2-evidence-reader-v1.js';
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
+function vectorWireHex(values: readonly number[]): string {
+	const wire = Buffer.alloc(4 + values.length * 4);
+	wire.writeUInt16BE(values.length, 0);
+	values.forEach((value, index) => wire.writeFloatBE(value, 4 + index * 4));
+	return wire.toString('hex');
+}
 const sourceId = 'a8c7c089-31f8-4ce7-94d2-bc43d419e53a';
 const runId = '6fae5981-2f79-4fb4-8e92-72fa53b4b7a1';
 const batchRequestId = '38c98507-e6eb-4876-9b53-29d6efcfe438';
@@ -94,7 +100,7 @@ function makeFixture() {
 		representation_id: representationId,
 		model_revision: modelRevision,
 		input_sha256: inputSha256,
-		embedding_text: `[${fp32Vector.join(',')}]`,
+		embedding_fp32_wire_hex: vectorWireHex(fp32Vector),
 		...receipt,
 		receipt_row: receipt.manifest.rows[0],
 	};
@@ -141,11 +147,22 @@ describe('readCanonicalEg2EvidenceV1', () => {
 
 	it('rejects a PG18 FP32 vector whose exact float32 bytes differ from the immutable receipt', async () => {
 		const { chunks, dbRow } = makeFixture();
-		const values = JSON.parse(dbRow.embedding_text) as number[];
-		values[0] = -values[0]!;
-		const mutated = { ...dbRow, embedding_text: `[${values.join(',')}]` };
+		const values = new Array<number>(768).fill(0);
+		values[0] = -1;
+		const mutated = { ...dbRow, embedding_fp32_wire_hex: vectorWireHex(values) };
 		const pool = { query: async () => ({ rows: [mutated] }) } as never;
 		await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH');
+	});
+
+	it('rejects malformed binary headers and nonfinite vector values', async () => {
+		const { chunks, dbRow } = makeFixture();
+		const invalidHeader = `00010000${dbRow.embedding_fp32_wire_hex.slice(8)}`;
+		const values = new Array<number>(768).fill(0);
+		values[0] = Number.NaN;
+		for (const hex of [invalidHeader, 'zz', vectorWireHex(values)]) {
+			const pool = { query: async () => ({ rows: [{ ...dbRow, embedding_fp32_wire_hex: hex }] }) } as never;
+			await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+		}
 	});
 
 	it('fails with a typed refusal while FP32 canonical storage is not installed', async () => {
