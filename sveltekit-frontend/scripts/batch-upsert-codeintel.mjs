@@ -78,6 +78,12 @@ ON CONFLICT (qdrant_id) DO UPDATE SET
   neo4j_meta = EXCLUDED.neo4j_meta,
   metadata = EXCLUDED.metadata,
   content = EXCLUDED.content,
+  content_hash = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.content_hash END,
+  source_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.source_revision END,
+  workspace_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.workspace_revision END,
+  representation_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.representation_revision END,
+  lineage_binding_checksum = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.lineage_binding_checksum END,
+  lineage_producer_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.lineage_producer_revision END,
   updated_at = now()
 `;
 

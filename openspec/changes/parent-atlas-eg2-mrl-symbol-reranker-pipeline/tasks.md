@@ -920,3 +920,9 @@ Branch `session/2026-12-16-eg2-convergence`. Commit `17e81c3b0e1` (ACE path lane
 3. OLLAMA-RETIRE-01b: decide what the refused lanes should do (move to EG2 or remove).
 
 **Still needs approval:** RETIRE-03 re-embed (PostgreSQL, GPU), P108D-INDEX-06 text insert, any SOM re-cluster.
+
+
+### Evidence update (2026-12-20; zero DB writes, no checkbox flipped)
+- **Indexer stale-revision reset fixes (all 3 open mirrors):** Updated `ON CONFLICT (qdrant_id) DO UPDATE SET` in `sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts`, `sveltekit-frontend/scripts/batch-upsert-codeintel.mjs`, and `sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts` so changing `content` clears stale `source_revision`, `workspace_revision`, `representation_revision`, `lineage_binding_checksum`, `lineage_producer_revision`, and stale `content_hash` (`mirror-qdrant-to-postgres.ts` accepts `EXCLUDED.content_hash` on change). `index-stream-semantic-write-boundary-v1.test.mjs` **5/5 passed**; `node --check batch-upsert-codeintel.mjs` exited `0`.
+- **`HEADROOM-V2-01` adapter:** Added `sveltekit-frontend/src/mcp/headroom-v2-adapter-v1.ts` (UTF-8 byte budgets, codepoint-safe truncation, pinned `runId`/`workspaceRevision`/`dagNodeId`/`sourceRevision`/`evidenceRefs`, forbidden-key rejection, SHA-256 checksum); Vitest **3/3 passed**.
+- **DSPy repair predictor guard:** Fixed `AttributeError` in `python/parent_atlas_dspy_repair.py:804` (`getattr(self.diagnose, "lm", None) or resolve_lm()`); `test_parent_atlas_dspy_repair.py` **77/77 passed** (`:8122` bind-mounts `:ro`, reload on next restart). Full `npx tsc --noEmit --pretty false` **0 errors** (exit `0`).

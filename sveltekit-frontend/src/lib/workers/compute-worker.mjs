@@ -22,6 +22,7 @@ function getNativeBridge() {
 	if (nativeBridge !== null) return nativeBridge;
 	const candidates = [
 		process.env.TENSORRT_BRIDGE_NODE_PATH,
+		resolve(__dirname, '../../../../simd-bridge/cpp/build-x64-fallback/Release/tensorrt_bridge.node'),
 		resolve(__dirname, '../../../../simd-bridge/cpp/build-x64-cuda/Release/tensorrt_bridge.node'),
 		resolve(__dirname, '../../../../simd-bridge/cpp/build/Release/tensorrt_bridge.node')
 	].filter(Boolean);
@@ -1007,6 +1008,46 @@ function runVerifierTierClassify(payload) {
 	return makeRes('T2_DIAGNOSE_ONLY', false, 'NO_RUNNABLE_VERIFIER_OR_SPEC_TARGET');
 }
 
+function runNesLutFilterMask(payload) {
+	const rawLut = payload?.lut;
+	const lut = rawLut instanceof Uint8Array
+		? rawLut
+		: Array.isArray(rawLut)
+			? Uint8Array.from(rawLut)
+			: null;
+	if (!lut) throw new Error('NES_LUT_UINT8ARRAY_REQUIRED');
+	const domainMask = Number(payload?.domainMask);
+	if (!Number.isSafeInteger(domainMask) || domainMask < 0 || domainMask > 0xffff) {
+		throw new Error('NES_LUT_DOMAIN_MASK_INVALID');
+	}
+	const sanitizedMask = domainMask & ~1; // bit 0 (unknown byte 0x00) never matches
+	if (lut.length === 0 || sanitizedMask === 0) {
+		return { indices: [], count: 0, backend: 'js_oracle', canonicalAuthority: false };
+	}
+	const bridge = getNativeBridge();
+	const mode = payload?.mode === 'avx2' || payload?.mode === 'scalar' ? payload.mode : 'auto';
+	const fn = mode === 'avx2'
+		? bridge?.nesLutFilterMaskAvx2
+		: mode === 'scalar'
+			? bridge?.nesLutFilterMaskScalar
+			: bridge?.nesLutFilterMask;
+	if (bridge && typeof fn === 'function') {
+		const res = fn(lut, sanitizedMask);
+		return {
+			indices: Array.from(res.indices),
+			count: res.count,
+			backend: res.backend === 'avx2' ? 'avx2' : 'scalar',
+			canonicalAuthority: false,
+		};
+	}
+	const indices = [];
+	for (let i = 0; i < lut.length; i++) {
+		const b = lut[i];
+		if (b >= 1 && b <= 15 && ((sanitizedMask >>> b) & 1) === 1) indices.push(i);
+	}
+	return { indices, count: indices.length, backend: 'js_oracle', canonicalAuthority: false };
+}
+
 const HANDLERS = {
 	kmeans:                   runKMeans,
 	som:                      runSOM,
@@ -1030,6 +1071,7 @@ const HANDLERS = {
 	'schema.encode':          runSchemaEncode,
 	'hamming128.proposal':    runHamming128Proposal,
 	'som.radix-order.proposal': runSomRadixOrderProposal,
+	'nes_lut.filter_mask':    runNesLutFilterMask,
 	'verifier.command.validate': runVerifierCommandValidate,
 	'verifier.tier.classify': runVerifierTierClassify,
 };

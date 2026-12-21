@@ -28,11 +28,31 @@ const esmRequire = createRequire(import.meta.url);
 
 // ── Addon interface ────────────────────────────────────────────────────────────
 
+export interface SimdJsonCsrResult {
+	rowPtr: Int32Array;
+	colIndices: Int32Array;
+	numNodes: number;
+	numEdges: number;
+	edgeWeights?: Float32Array;
+}
+
+export interface NesLutFilterMaskResult {
+	indices: Uint32Array;
+	count: number;
+	backend: 'avx2' | 'scalar' | 'js_oracle';
+}
+
 interface SimdJsonAddon {
 	simdJsonParse: (json: string) => string;
 	simdJsonValidate: (json: string) => boolean;
+	simdJsonValidateAstSpans?: (spans: Uint32Array, sourceBytes: Uint8Array) => boolean;
 	simdJsonBackend?: () => string;
 	simdJsonExtractNumbers: (json: string, pointer: string) => Float64Array;
+	simdJsonToCSR?: (json: string | Uint8Array | Buffer) => SimdJsonCsrResult;
+	nesLutSupportsAvx2?: () => number;
+	nesLutFilterMask?: (lut: Uint8Array, domainMask: number) => { indices: Uint32Array; count: number; backend: string };
+	nesLutFilterMaskScalar?: (lut: Uint8Array, domainMask: number) => { indices: Uint32Array; count: number; backend: string };
+	nesLutFilterMaskAvx2?: (lut: Uint8Array, domainMask: number) => { indices: Uint32Array; count: number; backend: string };
 }
 
 let addon: SimdJsonAddon | null = null;
@@ -469,10 +489,93 @@ export function isSimdJsonAvailable(): boolean {
 	return getSimdJsonAddon() !== null;
 }
 
-/** Return the native simdjson runtime-dispatch backend, or null when unavailable. */
+/** Return the native simdjson runtime-dispatch backend (e.g. icelake AVX-512, haswell AVX2, fallback scalar), or null when unavailable. */
 export function getSimdjsonBackend(): string | null {
 	const native = getSimdJsonAddon();
 	if (!native || typeof native.simdJsonBackend !== 'function') return null;
 	const backend = native.simdJsonBackend().trim();
 	return backend.length > 0 ? backend : null;
+}
+
+/** Validate flat [startByte, endByte, ...] UTF-8 AST spans in native SIMD addon. Returns null if unavailable. */
+export function fastJsonValidateAstSpans(spans: Uint32Array, sourceBytes: Uint8Array): boolean | null {
+	if (!ArrayBuffer.isView(spans) || Object.prototype.toString.call(spans) !== '[object Uint32Array]') return false;
+	if (!ArrayBuffer.isView(sourceBytes) || Object.prototype.toString.call(sourceBytes) !== '[object Uint8Array]') return false;
+	if (spans.length % 2 !== 0) return false;
+	const native = getSimdJsonAddon();
+	if (!native || typeof native.simdJsonValidateAstSpans !== 'function') return null;
+	try {
+		return Boolean(native.simdJsonValidateAstSpans(spans, sourceBytes));
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Parse JSON graph payload (tuple edges `[[u, v, weight?], ...]` or adjacency list)
+ * directly into CSR typed arrays using simdjson AVX-512/AVX2 runtime dispatch.
+ * Returns null if the native export is unavailable or input exceeds 64 MB.
+ */
+export function fastJsonToCSR(input: string | Uint8Array | Buffer): SimdJsonCsrResult | null {
+	const byteLength = typeof input === 'string' ? Buffer.byteLength(input, 'utf8') : input.byteLength;
+	if (byteLength === 0 || byteLength > 64 * 1024 * 1024) return null;
+	const native = getSimdJsonAddon();
+	if (!native || typeof native.simdJsonToCSR !== 'function') return null;
+	try {
+		return native.simdJsonToCSR(input);
+	} catch {
+		return null;
+	}
+}
+
+/** Return true when the loaded native tensorrt_bridge.node reports hardware AVX2 support for NES LUT filtering. */
+export function isNesLutAvx2Available(): boolean {
+	const native = getSimdJsonAddon();
+	return Boolean(native && typeof native.nesLutSupportsAvx2 === 'function' && native.nesLutSupportsAvx2() === 1);
+}
+
+/**
+ * Filter NES LUT domain bytes (1..10) against a bitmask using the already-compiled
+ * AVX2 / scalar C++ routines inside `tensorrt_bridge.node` (bit-exact parity).
+ * Bit 0 (0x00 unknown domain) is always ignored fail-closed.
+ */
+export function filterNesLutMask(
+	lut: Uint8Array,
+	domainMask: number,
+	mode: 'auto' | 'avx2' | 'scalar' = 'auto',
+): NesLutFilterMaskResult {
+	if (!ArrayBuffer.isView(lut) || Object.prototype.toString.call(lut) !== '[object Uint8Array]') {
+		throw new TypeError('NES_LUT_UINT8ARRAY_REQUIRED');
+	}
+	if (!Number.isSafeInteger(domainMask) || domainMask < 0 || domainMask > 0xffff) {
+		throw new RangeError('NES_LUT_DOMAIN_MASK_INVALID');
+	}
+	const sanitizedMask = domainMask & ~1; // bit 0 (unknown byte 0x00) never matches
+	if (lut.length === 0 || sanitizedMask === 0) {
+		return { indices: new Uint32Array(0), count: 0, backend: 'js_oracle' };
+	}
+
+	const native = getSimdJsonAddon();
+	const fn = mode === 'avx2'
+		? native?.nesLutFilterMaskAvx2
+		: mode === 'scalar'
+			? native?.nesLutFilterMaskScalar
+			: native?.nesLutFilterMask;
+	if (native && typeof fn === 'function') {
+		const res = fn(lut, sanitizedMask);
+		return {
+			indices: res.indices,
+			count: res.count,
+			backend: res.backend === 'avx2' ? 'avx2' : 'scalar',
+		};
+	}
+
+	const matched: number[] = [];
+	for (let i = 0; i < lut.length; i += 1) {
+		const b = lut[i]!;
+		if (b >= 1 && b <= 15 && ((sanitizedMask >>> b) & 1) === 1) {
+			matched.push(i);
+		}
+	}
+	return { indices: Uint32Array.from(matched), count: matched.length, backend: 'js_oracle' };
 }
