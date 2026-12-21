@@ -147,6 +147,7 @@ export class Gemma4Invoker {
       let finishReason = 'unknown';
       let usage: GemmaResponse['usage'];
       let streamModelVerified = false;
+      let streamFinished = false;
       const pendingDeltas: string[] = [];
       const finishBoundStream = () => {
         if (bound && (finishReason !== 'stop' || !streamModelVerified || !usage))
@@ -170,6 +171,10 @@ export class Gemma4Invoker {
           }
           try {
             const parsed = JSON.parse(payload);
+            if (bound && (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)
+              || (parsed.choices !== undefined && (!Array.isArray(parsed.choices) || parsed.choices.length > 1)))) {
+              throw new Error('GEMMA_STREAM_EVENT_INVALID');
+            }
             if (bound && typeof parsed.model === 'string' && parsed.model !== model) {
               throw new Error('GEMMA_STREAM_MODEL_ID_MISMATCH');
             }
@@ -183,17 +188,28 @@ export class Gemma4Invoker {
                 throw new Error('GEMMA_STREAM_USAGE_MISMATCH');
               }
             }
-            const content = parsed.choices?.[0]?.delta?.content;
+            const choice = parsed.choices?.[0];
+            const content = choice?.delta?.content;
+            if (bound && content != null && typeof content !== 'string') {
+              throw new Error('GEMMA_STREAM_EVENT_INVALID');
+            }
+            if (bound && streamFinished && (typeof content === 'string' && content.length > 0 || choice?.finish_reason != null)) {
+              throw new Error('GEMMA_STREAM_AFTER_FINISH');
+            }
             if (typeof content === 'string' && content.length) {
               assembled += content;
               if (bound) pendingDeltas.push(content);
               else onContentDelta?.(content);
             }
-            if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
+            if (choice?.finish_reason != null) {
+              finishReason = choice.finish_reason;
+              streamFinished = true;
+            }
             if (parsed.usage) usage = parsed.usage;
           } catch (error) {
             if (error instanceof Error && error.message.startsWith('GEMMA_STREAM_')) throw error;
-            // skip malformed SSE line
+            if (bound) throw new Error('GEMMA_STREAM_EVENT_INVALID');
+            // Unbound legacy streams tolerate malformed SSE lines.
           }
         }
       }

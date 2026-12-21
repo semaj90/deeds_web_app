@@ -125,6 +125,27 @@ describe('verified Gemma request preflight', () => {
     expect(result.content).toContain('GEMMA_STREAM_INCOMPLETE');
     expect(deltas).toEqual([]);
   });
+  it('withholds content for malformed events and content after finish', async () => {
+    for (const invalid of [
+      'data: {broken}\n',
+      'data: null\n',
+      'data: {"choices":{}}\n',
+      'data: {"choices":[{"delta":{"content":42}}]}\n',
+      'data: {"choices":[{"delta":{"content":"late"}}]}\n',
+      'data: {"choices":[{"finish_reason":"stop"}]}\n',
+    ]) {
+      const invoker = fixture([1]);
+      post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+        .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+        .mockResolvedValueOnce({ ok: true, body: [streamMeta(1),
+          Buffer.from('data: {"choices":[{"delta":{"content":"answer"},"finish_reason":"stop"}]}\n'),
+          Buffer.from(invalid), Buffer.from('data: [DONE]\n')] });
+      const deltas: string[] = [];
+      const result = await invoker.invoke('policy', 'query', options, text => deltas.push(text));
+      expect(result.finish_reason).toBe('error');
+      expect(deltas).toEqual([]);
+    }
+  });
   it('rejects a truncated stream even after finish and usage arrive', async () => {
     const invoker = fixture([1]);
     post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
