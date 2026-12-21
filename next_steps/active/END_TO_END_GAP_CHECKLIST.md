@@ -1657,11 +1657,13 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
 
 ### 2026-12-21 — Wave 4 follow-up
 
-The DSPy repair and ACE RLM owners now share a four-call request budget across model copies, refinement and fallback. Native LM factories disable response caching and automatic retries. RLM defaults to three iterations and 2,048 output characters. Its default interpreter is explicitly pinned to the Python sandbox with a 30-second execution deadline and cancellation support. Scripted interpreter tests exercised real DSPy calls, independent session cleanup and budget refusal. Worker :8122 is stopped, and the running image has not been refreshed with these changes.
+The DSPy repair and ACE RLM owners now share a four-call request budget across model copies, refinement and fallback. Native LM factories disable response caching and automatic retries. RLM defaults to three iterations and 2,048 output characters. Its default interpreter is explicitly pinned to the Python sandbox with a 30-second execution deadline and cancellation support. Prebound model overrides are refused. Scripted interpreter tests exercised real DSPy calls, independent session cleanup and budget refusal. Worker :8122 was stopped during inspection, and its image has not been refreshed with these changes.
 
 The typed CSR compiler now refuses duplicate node IDs, duplicate typed edges, unknown endpoints and missing relation names. The existing CUTLASS stub has an opt-in FP16-input/FP32-accumulation implementation and parity test. CPU GEMM passed under WSL GCC 13.3.0 with maximum difference zero. CUDA compilation remains unverified because Windows MSVC headers and compiler are absent. Installed CUTLASS headers report major version 4 and minor version 9. No GPU qualification is established.
 
-The focused CPU Python suites passed 107 tests. The earlier GraphSAGE test selected CUDA automatically before the tests were changed to CPU-only. No GPU parity receipt was produced. The current :8090 and :18094 ports were closed, while :8094, :8095, :8098 and :8100 accepted connections. Windows LLVM reports 20.1.2 and CUDA reports 13.0.48. The WSL RAPIDS environment reports torch 2.13.0+cu130 and cuDNN 92000. Windows cuDNN 9.16 headers and DLL file versions are present, while a runtime version call returned 91200. Resolve this discrepancy before native cuDNN qualification.
+The focused CPU Python suites passed 111 tests. The earlier GraphSAGE test selected CUDA automatically before the tests were changed to CPU-only. No GPU parity receipt was produced. During inspection :8090 and :18094 were closed, while :8094, :8095, :8098 and :8100 accepted connections. Windows LLVM reports 20.1.2 and CUDA reports 13.0.48. The WSL RAPIDS environment reports torch 2.13.0+cu130 and cuDNN 92000. Windows cuDNN 9.16 headers and DLL file versions are present, while a runtime version call returned 91200. Resolve this discrepancy before native cuDNN qualification. Ubuntu was subsequently reported stopped by `wsl --list --verbose`.
+
+Read-only scratch-to-workspace comparison found 20,253 exact field matches for e0a457ea, 21,037 for e24bb971 and 31,059 for d1681bbb. These compare stored identity fields and do not establish admission. Receipt `.tmp/review/goal933-workspace-binding-comparison-20261221-v1.json` SHA-256 `42f4b9bc7e6f235f9fddf7ee39f793b9d6b12a692a41afd2c3cfcaa9bced0d4d`. Subsequent source edits make the scratch snapshot historical for current admission.
 
 The scratch snapshot and source checks remain proposal-only. Workspace admission, live authenticated replay, native GPU parity and reviewed training remain open. TRACE source lookup returned TRACE_UNREACHABLE. No service lifecycle or canonical write was performed.
 
@@ -1880,3 +1882,15 @@ The scratch snapshot and source checks remain proposal-only. Workspace admission
 - **Hardened noise filter + executed safe env-only Firecrawl v2 runner (`scripts/atlas/run-firecrawl-okf-plan-v1.py`, `apiKeyStored: false`, `NO_KEY_IN_FILES_OK`):**
   - Cleaned doc-symbol crosswalk: **`227` validated proposals**, **`150` distinct symbols**, **`56` crosswalk rows** (**`30` matched**; stripped `add`, `data`, `error`, `console.log`, `array.push`, `dbdb.connect`).
   - Staged **`8 / 8` `P0+P1` official docs** to `.tmp/atlas/firecrawl-okf-staging/` (`136,036 B`, all `HTTP 200` / `sourceStatusCode: 200`, `writes: {docsOkf:0, postgres:0, qdrant:0}`): `dspy-3.5.0.md`, `gepa-0.1.4.md`, `qdrant-v1.20.2.md`, `oaklib-0.7.4.md`, `langextract-1.7.2.md`, `pytorch-2.13-2.14.md`, `rapids-cugraph-cuvs-26.06.md`, `postgresql-18.md`. (Note: `npx firecrawl-cli init -k ...` was NOT run and key was never persisted.)
+
+### 2026-12-21 — Firecrawl `/v1→/v2` caller upgrades + ALL `4/4` native GEMM backends `max_abs_diff=0` LIVE on RTX 3060 Ti `sm_86`
+
+- **Upgraded both legacy Firecrawl `/v1` callers to `/v2`:** `scripts/docs-atlas/crawl-okf-dev-docs.mts` (`https://api.firecrawl.dev/v2/scrape`, strict `success === true` + `metadata.statusCode` `2xx/304` check) and `scripts/docs-atlas/crawl-programming-docs.mjs` (`https://api.firecrawl.dev/v2` + v2 `limit`/`includePaths`/`excludePaths`/`maxDiscoveryDepth`/`scrapeOptions`).
+- **Compiler truth resolved:** Windows already has `CUDA v13.0 nvcc`, `LLVM clang/clang++/clang-cl`, `cmake`, `ninja`, `VS 2022 Community MSVC 19.42` (needs `vcvars64.bat`), and **`C:\cutlass\include\cutlass\cutlass.h`**. WSL2 has `gcc/g++ 13.3.0`, `cmake 3.28.3`, `cuDNN 92400` (`cu132`) / `92000` (`cu130`), **`923 GiB` free** (vs `C:` **`13 GiB` / `99%` full**).
+- **Fixed CUTLASS `sm_86` dynamic shared-memory bug in `simd-bridge/cpp/gemm/cutlass_gemm.cu`:** default `Sm80` `128×256×32` tile exceeded RTX 3060 Ti's `100 KiB` dynamic smem cap (`run=Error Internal`). Switched to explicit `64×64×32` tile / `32×32×32` warp / `16×8×16` instruction / `Stages=3`.
+- **Live RTX 3060 Ti `sm_86` native GEMM parity (`nvcc 13.0` + `MSVC 19.42`, `task-74501` + `task-74508`, `writes: 0`):**
+  - `CPU F32`: **`max_abs_diff=0`**
+  - `cuBLAS F32`: **`status=0, max_diff=0`**
+  - `cuBLASLt F16→F32`: **`status=0, max_diff=0`**
+  - **`CUTLASS F16→F32`:** **`max_abs_diff=0`** (`GEMM_CPU_REFERENCE_PASS max_abs_diff=0`, `CUTLASS max_abs_diff=0`).
+- **Auto Ontology / PG18 `3,031`:** `~/atlas-experiments` missing (keep PG18, no SurrealDB); `public.kanban_task_dependencies = 3,031`.

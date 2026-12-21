@@ -41,7 +41,7 @@ async function crawl() {
     if (process.env.FIRECRAWL_API_KEY) {
       console.log(`[firecrawl] Using Firecrawl for ${source.sourceId}...`);
       const apiKey = process.env.FIRECRAWL_API_KEY;
-      const baseUrl = "https://api.firecrawl.dev/v1";
+      const baseUrl = "https://api.firecrawl.dev/v2";
 
       try {
         const response = await fetch(`${baseUrl}/crawl`, {
@@ -52,14 +52,14 @@ async function crawl() {
           },
           body: JSON.stringify({
             url: source.baseUrl,
-            crawlerOptions: {
-              limit: 50, // Workstation memory safety limit
-              includes: source.include || [],
-              excludes: source.exclude || [],
-              maxDepth: source.crawlDepth || 3,
-              generateImgAltText: false
-            },
-            pageOptions: {
+            limit: 50, // Workstation memory safety limit
+            includePaths: source.include || [],
+            excludePaths: source.exclude || [],
+            maxDiscoveryDepth: source.crawlDepth || 3,
+            allowExternalLinks: false,
+            allowSubdomains: false,
+            scrapeOptions: {
+              formats: ["markdown"],
               onlyMainContent: true
             }
           })

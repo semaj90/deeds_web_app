@@ -224,7 +224,7 @@ async function fetchWithFirecrawl(url: string) {
   const apiKey = process.env.FIRECRAWL_API_KEY;
   if (!apiKey) return null;
 
-  const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
+  const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -242,8 +242,12 @@ async function fetchWithFirecrawl(url: string) {
   }
 
   const payload = await response.json() as any;
-  const markdown = payload.markdown ?? payload.data?.markdown ?? payload.content ?? '';
-  const title = payload.metadata?.title ?? payload.title ?? new URL(url).hostname;
+  const statusCode = Number(payload.data?.metadata?.statusCode ?? payload.metadata?.statusCode ?? 0);
+  if (payload.success !== true || (statusCode !== 304 && !(statusCode >= 200 && statusCode < 300))) {
+    throw new Error(`firecrawl_source_status_${statusCode || 'unknown'}`);
+  }
+  const markdown = payload.data?.markdown ?? payload.markdown ?? '';
+  const title = payload.data?.metadata?.title ?? payload.metadata?.title ?? payload.title ?? new URL(url).hostname;
   return {
     title,
     markdown,
