@@ -1840,3 +1840,12 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
     - `atlas_symbol_versions`: `idx_atlas_symbol_versions_symbol_revision (stable_symbol_id, source_revision)` is a leading-prefix duplicate of `UNIQUE (stable_symbol_id, source_revision, declaration_hash, upstream_node_id)`.
   - Tiny/empty tables (`feature_registry: 48 kB`, `atlas_context_manifests: 40 kB`, `atlas_ontology_linked_tuples: 200 kB`) need no extra indexes yet.
 - **PyTorch CPU `PFB1` oracle (`torch.inference_mode()`):** verified bit-exact parity for `unpack_int4_unsigned` + `unpack_lsb0_mask` on `task_summary_sample_64x8.pfb1.bin` (`424 B`, `64×8`, `243/512` ones) and `domain_crosswalk_16x6.pfb1.bin` (`164 B`, `16×6`, `84/96` ones); negative tail gates passed (`NONZERO_TAIL_NIBBLE`, `NONZERO_TAIL_BITS`).
+
+### 2026-12-21 — Post-`OAK-08` `v2` receipt (`0` conflicts), `17`-class QLoRA unlock & non-leaking CPU baseline
+
+- **Fresh repo-local receipt:** `.tmp/atlas/wave16-oak08-post-fix-v1/oak08-post-fix-receipt-v2.json` (`gitCommit: 45ed825f787`, `uniqueTermIds: 126`, **`conflictCount: 0`**, `status: RESOLVED_ZERO_CONFLICTS`). Historical Desktop receipt untouched.
+- **Updated `scripts/atlas/build-wave16-ast-symbol-pagerank-qlora-prep-v1.py`** (`--oak08-receipt` defaulting to `v2`, handles `conflictCount == 0`): **`oak08ConflictsQuarantined: 0`**, **`symbolsHeldByOak08Quarantine: 0`**, **`eligibleCleanClasses: 17` (`28,377` symbols — `9.22×` unlock from `7` / `3,078`)**.
+- **Non-leaking CPU baseline (`GroupShuffleSplit` by first 4 path components, 80/20, seed 42; features = camel/snake-split `canonical_name` + `symbol_kind` + `extension_tags`, NO `source_ref` path; `sha256:6f4e74cb...`):**
+  - `majority_class`: acc `0.4339`, macro-F1 `0.0356`, weighted-F1 `0.2626`
+  - `label_shuffled_linear_svc`: acc `0.4139`, macro-F1 `0.0392`, weighted-F1 `0.2632`
+  - **`symbol_name_kind_ext_linear_svc`**: acc **`0.6546`**, macro-F1 **`0.5061`**, weighted-F1 **`0.6289`** (`1.65s`, CPU-only, `writes: 0`, `trainingReady: false` — weak path-token labels still need human golden review before QLoRA/SFT).
