@@ -48,6 +48,8 @@ export async function recommendFromOfficialDocReadbackV1(input: {
   if (input.taskBinding && !/^sha256:[a-f0-9]{64}$/.test(input.workspaceRevision ?? ''))
     return blocked('DOC14_TASK_WORKSPACE_AUTHORITY_REQUIRED');
   if (!input.python || !input.llamaUrl) return blocked('DOC14_DSPY_NOT_CONFIGURED');
+  if (input.candidateOrdinalMap?.schema === 'atlas.external-doc-candidate-ordinal-map.v1')
+    return blocked('DOC14_DENSE_REPRESENTATION_UNPROVEN');
   const isLexical = input.candidateOrdinalMap?.schema === 'atlas.external-doc-lexical-ordinal-map.v1';
   if (isLexical && !input.candidateFeatureSnapshot) return blocked('DOC14_FEATURE_SNAPSHOT_NOT_READY');
   const manifest = isLexical

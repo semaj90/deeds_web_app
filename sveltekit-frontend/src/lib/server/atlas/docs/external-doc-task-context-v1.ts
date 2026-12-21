@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import { buildDenseDocCandidateDiscoveryV1, searchDocCorpusDense } from './doc-intelligence-read-model.js';
 import { buildVerifiedCitationPreviewV1, readVerifiedCanonicalDocChunksV1 } from './external-doc-citation-readback-v1.js';
-import { buildExternalDocCandidateOrdinalMapV1, buildExternalDocContextManifestV1 } from './external-doc-context-manifest-v1.js';
+import { buildExternalDocCandidateOrdinalMapV1 } from './external-doc-context-manifest-v1.js';
 import { readOpenSpecTaskReceiptView, resolveCurrentOpenSpecTaskBindingV1 } from '../openspec-board/task-receipt-view-v1.js';
 import { resolveTrustedWorkspaceAuthorityV1 } from '../../retrieval/trusted-workspace-authority-v1.js';
 
@@ -61,16 +61,9 @@ export async function buildExternalDocTaskContextV1(input: {
 		queryVectorChecksum: search.queryIdentity.vectorChecksum,
 		queryRecipeRevision: search.queryIdentity.queryRecipeRevision,
 	});
-	const contextManifest = candidateOrdinalMap ? buildExternalDocContextManifestV1({
-		requestId: dependencies.requestId(),
-		query: input.queryLabel?.trim().slice(0, 300) || `dense-vector:${search.queryIdentity.vectorChecksum}`,
-		tokenBudget: 2048,
-		readback,
-		candidateOrdinalMap: candidateOrdinalMap ?? undefined,
-		taskBinding,
-		workspaceRevision: workspace.workspaceRevision,
-	}) : null;
-	const citations = contextManifest ? readback.citations.map((citation) => {
+	// Source readback permits previews; dense ordering remains proposal-only until parity is proven.
+	const contextManifest = null;
+	const citations = candidateOrdinalMap ? readback.citations.map((citation) => {
 		const { verifiedText, ...citationIdentity } = citation;
 		return {
 			...citationIdentity,
@@ -82,7 +75,8 @@ export async function buildExternalDocTaskContextV1(input: {
 		};
 	}) : [];
 	return {
-		status: contextManifest ? 'VERIFIED_READBACK' as const : 'BLOCKED_READBACK' as const,
+		status: candidateOrdinalMap ? 'VERIFIED_CITATIONS_ONLY' as const : 'BLOCKED_READBACK' as const,
+		contextBlocker: candidateOrdinalMap ? 'DENSE_REPRESENTATION_UNPROVEN' as const : null,
 		canonicalAuthority: false as const,
 		writesPerformed: false as const,
 		contextTextStatus: 'VERIFIED_PREVIEWS_ONLY' as const,

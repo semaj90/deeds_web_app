@@ -14,6 +14,9 @@ vi.mock('$lib/server/ai/gemma4-agent.js', () => ({ runGemma4Agent }));
 vi.mock('$lib/server/redis.js', () => ({ getRedis: () => ({ incr, expire }) }));
 vi.mock('$lib/server/features/observability/index.js', () => ({ recordSearchQuery }));
 vi.mock('$lib/server/db/client.js', () => ({ pool: {} }));
+vi.mock('$lib/server/retrieval/trusted-workspace-authority-v1.js', () => ({
+  resolveTrustedWorkspaceAuthorityV1: async () => ({ status: 'TRUSTED', workspaceRevision: `sha256:${'a'.repeat(64)}` }),
+}));
 vi.mock('$lib/server/atlas/docs/doc-intelligence-read-model.js', () => ({ searchDocCorpus, findRepoRoot: () => '/repo' }));
 vi.mock('$lib/server/atlas/docs/external-doc-citation-readback-v1.js', () => ({ readVerifiedCanonicalDocChunksV1: readVerifiedCanonicalDocChunks }));
 vi.mock('$lib/server/atlas/docs/external-doc-dspy-v1.js', () => ({ recommendFromOfficialDocReadbackV1: recommendDocs }));
@@ -368,6 +371,7 @@ describe('A2A agentic error-fix proposal skill', () => {
         docQuery: {
           query: '$state runes',
           limit: 5,
+          recommend: true,
           candidateRefs: [candidateRef],
           taskRef: { logicalTaskKey: docTaskKey, taskRevision: docTaskRevision },
         },
@@ -381,7 +385,7 @@ describe('A2A agentic error-fix proposal skill', () => {
       mode: 'POSTGRES_DENSE',
       candidateSelection: { status: 'DENSE_PROPOSAL_ONLY', inputCount: 1, sourceTextIncluded: false },
       citationReadbackStatus: 'VERIFIED',
-      contextManifest: { schema: 'atlas.context-manifest.v2' },
+      contextManifest: null,
     });
     expect(searchDocCorpus).not.toHaveBeenCalled();
     expect(readVerifiedCanonicalDocChunks).toHaveBeenCalledWith(expect.objectContaining({
@@ -394,6 +398,8 @@ describe('A2A agentic error-fix proposal skill', () => {
       })],
     }));
     expect(data.citations).toHaveLength(1);
+    expect(data.recommendation).toMatchObject({ status: 'BLOCKED', reason: 'DOC14_DENSE_REPRESENTATION_UNPROVEN' });
+    expect(recommendDocs).not.toHaveBeenCalled();
     expect(runGemma4Agent).not.toHaveBeenCalled();
   });
 

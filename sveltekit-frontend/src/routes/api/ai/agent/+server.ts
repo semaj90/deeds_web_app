@@ -28,7 +28,6 @@ import { findRepoRoot, searchDocCorpus, type DocSearchHit } from '$lib/server/at
 import { readVerifiedCanonicalDocChunksV1 } from '$lib/server/atlas/docs/external-doc-citation-readback-v1.js';
 import {
   buildExternalDocContextManifestFromFeatureSnapshotV1,
-  buildExternalDocContextManifestV1,
   buildExternalDocLexicalOrdinalMapV1,
 } from '$lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '$lib/server/atlas/features/candidate-feature-snapshot-v1.js';
@@ -405,17 +404,12 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
             workspaceRevision: workspace.workspaceRevision,
           })
         : null
-      : buildExternalDocContextManifestV1({
-          requestId: task.id,
-          query: parsed.data.query,
-          tokenBudget: 2048,
-          readback: citationReadback,
-          taskBinding,
-          workspaceRevision: workspace.workspaceRevision,
-        });
-    const citations = contextManifest ? citationReadback.citations : [];
+      : null; // Caller-provided dense candidates have no qualified representation receipt.
+    const citations = contextManifest || (docResult.mode === 'POSTGRES_DENSE' && citationReadback.status === 'VERIFIED')
+      ? citationReadback.citations : [];
     const recommendation = parsed.data.recommend && !contextManifest
-      ? { status: 'BLOCKED', reason: 'DOC14_CONTEXT_NOT_READY', recommendation: null }
+      ? { status: 'BLOCKED', reason: docResult.mode === 'POSTGRES_DENSE' && citationReadback.status === 'VERIFIED'
+          ? 'DOC14_DENSE_REPRESENTATION_UNPROVEN' : 'DOC14_CONTEXT_NOT_READY', recommendation: null }
       : parsed.data.recommend
       ? await recommendFromOfficialDocReadbackV1({
           requestId: task.id,

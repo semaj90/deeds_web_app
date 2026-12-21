@@ -78,11 +78,9 @@ describe('buildExternalDocTaskContextV1', () => {
 		const deps = dependencies();
 		const result = await buildExternalDocTaskContextV1({ ...baseInput, limit: 25 }, deps);
 
-		expect(result.status).toBe('VERIFIED_READBACK');
-		expect(result.contextManifest).toMatchObject({
-		schema: 'atlas.context-manifest.v2',
-			identityInput: { taskBinding: { logicalTaskKey: taskKey, taskRevision }, workspaceRevision: `sha256:${'a'.repeat(64)}` },
-		});
+		expect(result.status).toBe('VERIFIED_CITATIONS_ONLY');
+		expect(result.contextManifest).toBeNull();
+		expect(result.contextBlocker).toBe('DENSE_REPRESENTATION_UNPROVEN');
 		expect(deps.searchDense).toHaveBeenCalledWith(expect.objectContaining({
 			pool, product: 'svelte', productVersion: '5.0', limit: 10, canonicalOfficialOnly: true,
 		}));
@@ -96,7 +94,6 @@ describe('buildExternalDocTaskContextV1', () => {
 			rowCount: 1,
 			candidates: [{ candidateOrdinal: 0, retrievalRank: 1, documentChunkOrdinal: 4, chunkId: 'chunk-1', pageId: 'page-1' }],
 		});
-		expect(result.candidateOrdinalMap.ordinalMapChecksum).toBe(result.contextManifest?.identityInput.ordinalMapChecksum);
 		expect(result.citations[0]).toMatchObject({ verifiedPreview: expect.any(String), chunkChecksum: 'd'.repeat(64) });
 		expect(result.citations[0]).not.toHaveProperty('verifiedText');
 		expect(result).toMatchObject({ canonicalAuthority: false, writesPerformed: false, tokenizerAccounting: 'NOT_PERFORMED' });
