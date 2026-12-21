@@ -139,7 +139,45 @@ inline void hamming_distance_128_batch_avx512(
     }
     hamming_distance_128_batch_scalar(query, candidates + i, output + i, count - i);
 }
+#endif
 
+#if (defined(__x86_64__) || defined(_M_X64)) && defined(_MSC_VER)
+void hamming_distance_128_batch_avx2_msvc(
+    std::uint64_t query_lo,
+    std::uint64_t query_hi,
+    const void* candidates_ptr,
+    std::uint32_t* output,
+    std::size_t count
+) noexcept;
+
+void hamming_distance_128_batch_avx512_msvc(
+    std::uint64_t query_lo,
+    std::uint64_t query_hi,
+    const void* candidates_ptr,
+    std::uint32_t* output,
+    std::size_t count
+) noexcept;
+
+inline void hamming_distance_128_batch_avx2(
+    const Bitset128& query,
+    const Bitset128* candidates,
+    std::uint32_t* output,
+    std::size_t count
+) noexcept {
+    hamming_distance_128_batch_avx2_msvc(query.lo, query.hi, candidates, output, count);
+}
+
+inline void hamming_distance_128_batch_avx512(
+    const Bitset128& query,
+    const Bitset128* candidates,
+    std::uint32_t* output,
+    std::size_t count
+) noexcept {
+    hamming_distance_128_batch_avx512_msvc(query.lo, query.hi, candidates, output, count);
+}
+#endif
+
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
 inline bool hamming128_avx2_available() noexcept {
     static const bool supported = [] {
 #if defined(_MSC_VER)
@@ -184,7 +222,7 @@ inline bool hamming128_avx512_vpopcnt_available() noexcept {
 #endif
 
 inline const char* hamming_distance_128_batch_backend() noexcept {
-#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
     if (hamming128_avx2_available()) return "avx2-nibble-popcount";
     if (hamming128_avx512_vpopcnt_available()) return "avx512-vpopcntdq";
 #endif
@@ -198,7 +236,7 @@ inline void hamming_distance_128_batch(
     std::size_t count
 ) noexcept {
     if (!candidates || !output || count == 0) return;
-#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__))
+#if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
     if (hamming128_avx2_available()) {
         hamming_distance_128_batch_avx2(query, candidates, output, count);
         return;

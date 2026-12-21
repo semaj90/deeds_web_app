@@ -11,6 +11,16 @@ add_library(atlas_native_core INTERFACE)
 target_include_directories(atlas_native_core INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_features(atlas_native_core INTERFACE cxx_std_20)
 
+if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+  add_library(atlas_hamming128_simd STATIC
+    src/hamming128_avx2_msvc.cc
+    src/hamming128_avx512_msvc.cc)
+  target_compile_features(atlas_hamming128_simd PRIVATE cxx_std_20)
+  set_source_files_properties(src/hamming128_avx2_msvc.cc PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+  set_source_files_properties(src/hamming128_avx512_msvc.cc PROPERTIES COMPILE_OPTIONS "/arch:AVX512")
+  target_link_libraries(atlas_native_core INTERFACE atlas_hamming128_simd)
+endif()
+
 if(ATLAS_NATIVE_BUILD_TESTS)
   enable_testing()
   add_executable(atlas_native_core_smoke tests/native_core_smoke.cc)
