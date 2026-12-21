@@ -744,6 +744,7 @@ def resolve_native_dspy_lm_v1(
     selected_id = configured_id or available_ids[0]
     return dp.LM(
         model=f"openai/{selected_id}",
+        model_type="chat",
         api_base=endpoint,
         api_key=api_key or os.environ.get("DSPY_LM_API_KEY") or "local-llama",
         engine="lm15",
@@ -752,7 +753,16 @@ def resolve_native_dspy_lm_v1(
     )
 
 
-def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None) -> Any:
+def is_dspy_gbnf_rejection_v1(error: Exception) -> bool:
+    """Recognize explicit grammar rejection from a serving endpoint."""
+    message = str(error).lower()
+    return ("gbnf" in message or "grammar" in message) and any(
+        marker in message for marker in ("reject", "invalid", "unsupported", "not supported", "failed to parse")
+    )
+
+
+def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None,
+                            allow_xml_on_gbnf_rejection: bool = False) -> Any:
     """Construct the DSPy program lazily using the installed DSPy API."""
     dp = require_dspy()
     resolve_lm = lm_resolver or resolve_native_dspy_lm_v1
@@ -791,22 +801,26 @@ def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None) -> 
         def forward(self, failure: str, context_manifest: str, constraints: str) -> Any:
             # Resolve on the first actual repair request, not process startup or /health.
             # This keeps liveness model-free and ensures no implicit LiteLLM fallback.
-            with dp.context(
-                lm=resolve_lm(),
-                adapter=dp.JSONAdapter(use_native_function_calling=False),
-            ):
-                diag = self.diagnose(
-                    failure=failure,
-                    context_manifest=context_manifest,
-                    constraints=constraints,
-                )
-                prop = self.propose(
-                    failure=failure,
-                    diagnosis=diag.diagnosis,
-                    target_candidates=diag.target_candidates,
-                    context_manifest=context_manifest,
-                    constraints=constraints,
-                )
+            lm = getattr(self.diagnose, "lm", None) or resolve_lm()
+
+            def predict_with_adapter(adapter: Any) -> Any:
+                with dp.context(lm=lm, adapter=adapter):
+                    diagnosis = self.diagnose(
+                        failure=failure, context_manifest=context_manifest, constraints=constraints,
+                    )
+                    proposal = self.propose(
+                        failure=failure, diagnosis=diagnosis.diagnosis,
+                        target_candidates=diagnosis.target_candidates,
+                        context_manifest=context_manifest, constraints=constraints,
+                    )
+                return diagnosis, proposal
+
+            try:
+                diag, prop = predict_with_adapter(dp.JSONAdapter(use_native_function_calling=False))
+            except Exception as error:
+                if not allow_xml_on_gbnf_rejection or not is_dspy_gbnf_rejection_v1(error):
+                    raise
+                diag, prop = predict_with_adapter(dp.XMLAdapter())
             return dp.Prediction(
                 diagnosis=diag.diagnosis,
                 target_candidates=diag.target_candidates,
@@ -973,7 +987,21 @@ def run_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str,
     )
 
 
-def make_repair_worker_handler_v1(program: Any) -> type:
+def run_refined_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str, Any]:
+    """Opt-in bounded refinement using only this request's validated allowlists."""
+    req = validate_dspy_repair_request_v1(request)
+    reward = make_manifest_grounding_reward_v1(
+        allowed_evidence_refs=req["allowedEvidenceRefs"],
+        allowed_target_ids=req["allowedTargetCandidateIds"],
+    )
+    refined = build_bounded_repair_refine_program_v1(program, reward_fn=reward, max_attempts=2)
+    # Refine resolves its LM before invoking the wrapped program's forward.
+    dp = require_dspy()
+    with dp.context(lm=resolve_native_dspy_lm_v1()):
+        return run_repair_request_v1(req, refined)
+
+
+def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False) -> type:
     """HTTP handler class for the repair worker. Stdlib only; no store or network access beyond caller."""
     class RepairWorkerHandlerV1(BaseHTTPRequestHandler):
         def _send(self, status: int, body: Mapping[str, Any]) -> None:
@@ -1005,14 +1033,16 @@ def make_repair_worker_handler_v1(program: Any) -> type:
                 self._send(404, {"error": "NOT_FOUND"})
 
         def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0") or 0)
             if self.path != "/v1/repair":
+                if 0 < length <= 65_536:
+                    self.rfile.read(length)
                 self._send(404, {"error": "NOT_FOUND"})
                 return
-            length = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(length)
             try:
                 data = json.loads(body.decode("utf-8"))
-                output = run_repair_request_v1(data, program)
+                output = (run_refined_repair_request_v1 if bounded_refine else run_repair_request_v1)(data, program)
                 self._send(200, output)
             except Exception as err:
                 self._send(422, {"error": "VALIDATION_FAILED", "message": str(err)})
@@ -1029,17 +1059,32 @@ def serve_repair_worker_v1(
     host: str = "127.0.0.1",
     port: int = 8122,
     allow_all_interfaces: bool = False,
+    bounded_refine: bool = False,
 ) -> None:
     if not allow_all_interfaces and host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError(f"repair worker must bind to loopback, got {host}")
-    server = HTTPServer((host, port), make_repair_worker_handler_v1(program))
+    server = HTTPServer((host, port), make_repair_worker_handler_v1(program, bounded_refine=bounded_refine))
     server.serve_forever()
 
 
 def main_v1(argv: Sequence[str] | None = None) -> None:
-    allow_all = "--allow-all-interfaces" in (argv or sys.argv[1:])
-    program = build_repair_program_v1()
-    serve_repair_worker_v1(program, allow_all_interfaces=allow_all)
+    import argparse
+    parser = argparse.ArgumentParser(description="Parent Atlas DSPy repair worker")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8122)
+    parser.add_argument("--allow-all-interfaces", action="store_true")
+    parser.add_argument("--bounded-refine", action="store_true", help="Enable at most two grounded repair attempts")
+    parser.add_argument("--xml-on-gbnf-rejection", action="store_true", help="Retry once with XML only on explicit grammar rejection")
+    args = parser.parse_args(argv)
+    configure_isolated_repair_dspy_cache_v1()
+    program = build_repair_program_v1(allow_xml_on_gbnf_rejection=args.xml_on_gbnf_rejection)
+    serve_repair_worker_v1(
+        program,
+        host=args.host,
+        port=args.port,
+        allow_all_interfaces=args.allow_all_interfaces,
+        bounded_refine=args.bounded_refine,
+    )
 
 
 def build_gepa_optimizer_v1(metric: Any, *, reflection_lm: Any, log_dir: str, seed: int = 0) -> Any:
@@ -1261,3 +1306,101 @@ def evaluate_baseline_repair_program_v1(
         "receipt_hash": receipt_hash,
         "canonical_authority": False,
     }
+
+
+def configure_isolated_repair_dspy_cache_v1(
+    *,
+    enable_disk_cache: bool = False,
+    enable_memory_cache: bool = False,
+    disk_cache_dir: str | None = None,
+    disk_size_limit_bytes: int = 32 * 1024 * 1024,
+    memory_max_entries: int = 256,
+) -> dict[str, Any]:
+    """Configure DSPy cache isolated from llama-server :8090 KV cache and Bifrost :3040.
+
+    Defaults to disabled so repair requests cannot reuse stale cross-workspace outputs.
+    """
+    if disk_size_limit_bytes < 0 or disk_size_limit_bytes > 128 * 1024 * 1024:
+        raise ValueError("DSPY_CACHE_DISK_LIMIT_OUT_OF_BOUNDS")
+    if memory_max_entries < 0 or memory_max_entries > 1024:
+        raise ValueError("DSPY_CACHE_MEMORY_LIMIT_OUT_OF_BOUNDS")
+    if enable_disk_cache and (not disk_cache_dir or not str(disk_cache_dir).strip()):
+        raise ValueError("DSPY_DISK_CACHE_DIR_REQUIRED")
+    dp = require_dspy()
+    dp.configure_cache(
+        enable_disk_cache=enable_disk_cache,
+        enable_memory_cache=enable_memory_cache,
+        disk_cache_dir=str(disk_cache_dir).strip() if enable_disk_cache else None,
+        disk_size_limit_bytes=disk_size_limit_bytes if enable_disk_cache else 0,
+        memory_max_entries=memory_max_entries if enable_memory_cache else 0,
+        restrict_pickle=True,
+    )
+    return {
+        "schema": "atlas.dspy-cache-policy.v1",
+        "enableDiskCache": enable_disk_cache,
+        "enableMemoryCache": enable_memory_cache,
+        "diskSizeLimitBytes": disk_size_limit_bytes if enable_disk_cache else 0,
+        "memoryMaxEntries": memory_max_entries if enable_memory_cache else 0,
+        "restrictPickle": True,
+        "isolatedFromKvAndBifrost": True,
+    }
+
+
+def make_manifest_grounding_reward_v1(
+    *,
+    allowed_evidence_refs: Sequence[str],
+    allowed_target_ids: Sequence[str],
+) -> Callable[[Mapping[str, Any], Any], float]:
+    """Deterministic reward_fn for bounded dspy.Refine (no LM judge, no mutation).
+
+    Scores 1.0 only when target_candidates and evidence_refs are valid JSON string
+    lists strictly contained inside the manifest allowlists and non-empty.
+    """
+    allowed_ev = {str(x).strip() for x in allowed_evidence_refs if str(x).strip()}
+    allowed_tg = {str(x).strip() for x in allowed_target_ids if str(x).strip()}
+
+    def _reward(_args: Mapping[str, Any], pred: Any) -> float:
+        try:
+            targets = _json_string_list(getattr(pred, "target_candidates", "[]"), "target_candidates")
+            refs = _json_string_list(getattr(pred, "evidence_refs", "[]"), "evidence_refs")
+        except Exception:
+            return 0.0
+        if not targets or not refs:
+            return 0.0
+        if any(t not in allowed_tg for t in targets):
+            return 0.0
+        if any(r not in allowed_ev for r in refs):
+            return 0.0
+        if len(targets) != len(set(targets)) or len(refs) != len(set(refs)):
+            return 0.0
+        return 1.0
+
+    return _reward
+
+
+def build_bounded_repair_refine_program_v1(
+    program: Any,
+    *,
+    reward_fn: Callable[[Mapping[str, Any], Any], float],
+    max_attempts: int = 2,
+    threshold: float = 1.0,
+) -> Any:
+    """Wrap a repair program with bounded dspy.Refine (1 <= N <= 2)."""
+    if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 2:
+        raise ValueError("INVALID_REFINE_ATTEMPT_BUDGET")
+    if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0.0 <= float(threshold) <= 1.0:
+        raise ValueError("INVALID_REFINE_THRESHOLD")
+    if not callable(reward_fn):
+        raise ValueError("REFINE_REWARD_FN_REQUIRED")
+    dp = require_dspy()
+    return dp.Refine(
+        module=program,
+        N=max_attempts,
+        reward_fn=reward_fn,
+        threshold=float(threshold),
+        fail_count=max_attempts,
+    )
+
+
+if __name__ == "__main__":
+    main_v1()

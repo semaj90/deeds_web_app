@@ -85,6 +85,7 @@ def build_native_dspy_lm_v1(
         raise RuntimeError("DSPY_CONFIGURED_MODEL_NOT_AVAILABLE")
     return dspy_module.LM(
         model=f"openai/{active_model}",
+        model_type="chat",
         api_base=f"{configured_base}/v1",
         api_key=os.environ.get("DSPY_LM_API_KEY") or "local-llama",
         engine="lm15",
@@ -373,6 +374,106 @@ def build_bounded_rlm_tools_v1(
     }
 
 
+def configure_isolated_dspy_cache_v1(
+    *,
+    dspy_module: Any = dspy,
+    enable_disk_cache: bool = False,
+    enable_memory_cache: bool = False,
+    disk_cache_dir: str | None = None,
+    disk_size_limit_bytes: int = 32 * 1024 * 1024,
+    memory_max_entries: int = 256,
+) -> dict[str, Any]:
+    """Configure DSPy caching explicitly isolated from :8090 KV cache and Bifrost :3040.
+
+    Defaults to BOTH disk and memory cache disabled so workspace/tenant-scoped runs
+    cannot reuse stale responses across authorization boundaries. Opting into cache
+    enforces bounded limits and ``restrict_pickle=True``.
+    """
+    if disk_size_limit_bytes < 0 or disk_size_limit_bytes > 128 * 1024 * 1024:
+        raise ValueError("DSPY_CACHE_DISK_LIMIT_OUT_OF_BOUNDS")
+    if memory_max_entries < 0 or memory_max_entries > 1024:
+        raise ValueError("DSPY_CACHE_MEMORY_LIMIT_OUT_OF_BOUNDS")
+    if enable_disk_cache and (not disk_cache_dir or not str(disk_cache_dir).strip()):
+        raise ValueError("DSPY_DISK_CACHE_DIR_REQUIRED")
+
+    dspy_module.configure_cache(
+        enable_disk_cache=enable_disk_cache,
+        enable_memory_cache=enable_memory_cache,
+        disk_cache_dir=str(disk_cache_dir).strip() if enable_disk_cache else None,
+        disk_size_limit_bytes=disk_size_limit_bytes if enable_disk_cache else 0,
+        memory_max_entries=memory_max_entries if enable_memory_cache else 0,
+        restrict_pickle=True,
+    )
+    return {
+        "schema": "atlas.dspy-cache-policy.v1",
+        "enableDiskCache": enable_disk_cache,
+        "enableMemoryCache": enable_memory_cache,
+        "diskCacheDir": str(disk_cache_dir).strip() if enable_disk_cache else None,
+        "diskSizeLimitBytes": disk_size_limit_bytes if enable_disk_cache else 0,
+        "memoryMaxEntries": memory_max_entries if enable_memory_cache else 0,
+        "restrictPickle": True,
+        "isolatedFromKvAndBifrost": True,
+    }
+
+
+def build_adapter_fallback_v1(
+    adapter_name: str = "chat",
+    *,
+    dspy_module: Any = dspy,
+    extraction_model: Any | None = None,
+) -> Any:
+    """Select an explicit DSPy 3.5.0 adapter (Chat default; TwoStep/XML fallback for GBNF)."""
+    normalized = str(adapter_name or "").strip().lower()
+    if normalized == "chat":
+        return dspy_module.ChatAdapter()
+    if normalized == "xml":
+        return dspy_module.XMLAdapter()
+    if normalized == "two_step":
+        if extraction_model is None:
+            raise ValueError("DSPY_TWO_STEP_EXTRACTION_MODEL_REQUIRED")
+        return dspy_module.TwoStepAdapter(extraction_model=extraction_model)
+    raise ValueError(f"UNSUPPORTED_DSPY_ADAPTER:{normalized}")
+
+
+def build_rlm_interpreter_pool_v1(
+    *,
+    dspy_module: Any = dspy,
+    factory: Any | None = None,
+    size: int = 1,
+) -> Any:
+    """Create a strictly bounded DSPy 3.5.0 InterpreterPool to reuse Deno/Pyodide WASM."""
+    if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= 4:
+        raise ValueError("INVALID_INTERPRETER_POOL_SIZE")
+    kwargs: dict[str, Any] = {"size": size}
+    if factory is not None:
+        kwargs["factory"] = factory
+    return dspy_module.InterpreterPool(**kwargs)
+
+
+def wrap_module_with_bounded_refine_v1(
+    module: Any,
+    *,
+    reward_fn: Any,
+    max_attempts: int = 2,
+    threshold: float = 1.0,
+    dspy_module: Any = dspy,
+) -> Any:
+    """Wrap a DSPy module with bounded dspy.Refine (1 <= N <= 2) on a deterministic reward."""
+    if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 2:
+        raise ValueError("INVALID_REFINE_ATTEMPT_BUDGET")
+    if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0.0 <= float(threshold) <= 1.0:
+        raise ValueError("INVALID_REFINE_THRESHOLD")
+    if not callable(reward_fn):
+        raise ValueError("REFINE_REWARD_FN_REQUIRED")
+    return dspy_module.Refine(
+        module=module,
+        N=max_attempts,
+        reward_fn=reward_fn,
+        threshold=float(threshold),
+        fail_count=max_attempts,
+    )
+
+
 def create_bounded_dspy_rlm_v1(
     *,
     task_query: str | None = None,
@@ -383,6 +484,7 @@ def create_bounded_dspy_rlm_v1(
     max_llm_calls: int = 4,
     max_output_chars: int = 2048,
     max_chunks: int = 4,
+    interpreter_factory: Any | None = None,
 ) -> dict[str, Any]:
     """Instantiate a bounded DSPy RLM after scoped ACE rows pass readback checks."""
     if not 1 <= max_iterations <= 4 or not 1 <= max_llm_calls <= 6 or not 256 <= max_output_chars <= 4096:
@@ -394,12 +496,17 @@ def create_bounded_dspy_rlm_v1(
         token_counter=token_counter,
         max_chunks=max_chunks,
     )
+    rlm_kwargs: dict[str, Any] = {
+        "max_iters": max_iterations,
+        "max_llm_calls": max_llm_calls,
+        "max_output_chars": max_output_chars,
+        "tools": [tools_bundle["search_manifest_chunks"], tools_bundle["verify_utf8_span"]],
+    }
+    if interpreter_factory is not None:
+        rlm_kwargs["interpreter_factory"] = interpreter_factory
     rlm = dspy.RLM(
         AceGroundedRecommendationSignature,
-        max_iters=max_iterations,
-        max_llm_calls=max_llm_calls,
-        max_output_chars=max_output_chars,
-        tools=[tools_bundle["search_manifest_chunks"], tools_bundle["verify_utf8_span"]],
+        **rlm_kwargs,
     )
     return {
         "rlm": rlm,
@@ -418,6 +525,34 @@ def create_bounded_dspy_rlm_v1(
         "canonicalAuthority": False,
         "writesPerformed": False,
     }
+
+
+def run_pooled_bounded_dspy_rlm_batch_v1(
+    requests: Sequence[tuple[str, Mapping[str, Any], ScopedAceReadbackV1]], *, lm: Any,
+    model_revision: str, token_counter: Callable[[str], int], pool_size: int = 1,
+) -> list[dict[str, Any]]:
+    """Run up to four independently validated readbacks with one owned pool.
+
+    Each request gets its own tools and manifest; only interpreter startup is
+    shared. This opt-in entry point requires a caller-supplied model binding.
+    """
+    if (not 1 <= len(requests) <= 4 or lm is None or not callable(token_counter)
+            or not isinstance(model_revision, str) or not model_revision.strip()):
+        raise ValueError("INVALID_POOLED_RLM_BATCH")
+    pool = build_rlm_interpreter_pool_v1(size=pool_size)
+    try:
+        results = []
+        for query, manifest, readback in requests:
+            runtime = create_bounded_dspy_rlm_v1(
+                task_query=query, context_manifest=manifest, scoped_readback=readback,
+                token_counter=token_counter, interpreter_factory=pool,
+            )
+            results.append(run_bounded_dspy_rlm_v1(
+                runtime=runtime, task_query=query, lm=lm, model_revision=model_revision,
+            ))
+        return results
+    finally:
+        pool.close()
 
 
 def run_bounded_dspy_rlm_v1(
