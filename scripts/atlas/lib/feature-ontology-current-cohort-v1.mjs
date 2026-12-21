@@ -1,4 +1,10 @@
-/** Pure REL-01A classification helpers. */
+/**
+ * Pure classification helpers for the read-only REL-01A current-workspace
+ * feature-ontology cohort audit.
+ *
+ * This module never normalizes, basename-matches, suffix-matches, or fuzzy-matches
+ * source refs. Only literal source_ref equality may be promotion-eligible.
+ */
 
 export const CURRENT_COHORT_PREDICATE = 'USES_CONCEPT';
 

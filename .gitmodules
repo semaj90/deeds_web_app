@@ -14,10 +14,6 @@
 	path = models/embeddinggemma_300m
 	url = https://huggingface.co/google/embeddinggemma-300m
 
-[submodule "sites/parent-atlas-gateboard"]
-	path = sites/parent-atlas-gateboard
-	url = https://git.chatgpt-team.site/9f9711ec-1dba-409f-a183-cc43488a0711/appgprj_6a78f2fe1db881918bf69e0c197b6909.git
-
 [submodule "turbovec"]
 	path = turbovec
 	url = https://github.com/RyanCodrai/turbovec.git

@@ -5211,5 +5211,54 @@
     "sha256": "403f5cb30f3a54ff2bc6f717c654877c269cf1a76a3177d925dd712f9c832f09",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "Rewritten around MRL prefixes, latent autoencoder and hot/warm/cold tiers; 384-d lane retired."
+  },
+  {
+    "path": "sites/parent-atlas-gateboard",
+    "archive_path": "deeds_labs/archive/2026-12-20-parent-atlas-gateboard",
+    "sha256": "git-commit:b77248ff61ac5238705b57ec4a83bb91a55a3257",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Dormant submodule (last commit 2026-08-09), no code importers. Copied whole with embedded .git. Remote: https://git.chatgpt-team.site/9f9711ec-1dba-409f-a183-cc43488a0711/appgprj_6a78f2fe1db881918bf69e0c197b6909.git. Restore: copy back and git submodule add."
+  },
+  {
+    "path": "minio",
+    "archive_path": "deeds_labs/archive/2026-12-20-minio/minio",
+    "sha256": "34489f6a7cb598e354228e9d3b0e36a671ab5b79892b05386d356339e81eec0c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "MinIO deprecated; SeaweedFS is canonical. No references found in docker/, scripts, package.json, .vscode. minio-data held buckets legal-documents and npm-check-results (637K, untracked). Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "minio-data",
+    "archive_path": "deeds_labs/archive/2026-12-20-minio/minio-data",
+    "sha256": "fff79bb245876187d56d94973e8d2f3a835787da791295d32056bdbb57b19930",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "MinIO deprecated; SeaweedFS is canonical. No references found in docker/, scripts, package.json, .vscode. minio-data held buckets legal-documents and npm-check-results (637K, untracked). Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "parent-atlas-ampere-quantization-proof-kit",
+    "archive_path": "deeds_labs/archive/2026-12-20-august-bundles/parent-atlas-ampere-quantization-proof-kit",
+    "sha256": "c0c5f590f302d0d40985963e2f65e6c19ccf2cda507df6fc41388a9cf1be6477",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Integration bundle already integrated (evolved) into the repo; all inner paths present, no code references. Tracked in git history. Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "parent-atlas-capability-census-v5",
+    "archive_path": "deeds_labs/archive/2026-12-20-august-bundles/parent-atlas-capability-census-v5",
+    "sha256": "b2a697c762f91ce261edaac64ea6ea599faf6a48eed1eb13a0dae9f81bd60128",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Integration bundle already integrated (evolved) into the repo; all inner paths present, no code references. Tracked in git history. Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "parent-atlas-rel-01a-current-ontology-cohort",
+    "archive_path": "deeds_labs/archive/2026-12-20-august-bundles/parent-atlas-rel-01a-current-ontology-cohort",
+    "sha256": "218cfcbfd9f3779abfede700ff3eb8a9ebd437ea59010cea9d3d9507fef939ac",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Integration bundle; repo scripts are evolved versions (REL-01A: stricter sha256 check, admission-file authority; REL-01A3: identical scripts). Header invariant comment restored into scripts/atlas/lib/feature-ontology-current-cohort-v1.mjs. Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "parent-atlas-rel-01a3-explicit-alias-review",
+    "archive_path": "deeds_labs/archive/2026-12-20-august-bundles/parent-atlas-rel-01a3-explicit-alias-review",
+    "sha256": "80d21f8bf1b6a037ed11ea48174e5427964e36613c67d3982a99b3ba76e76850",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Integration bundle; repo scripts are evolved versions (REL-01A: stricter sha256 check, admission-file authority; REL-01A3: identical scripts). Header invariant comment restored into scripts/atlas/lib/feature-ontology-current-cohort-v1.mjs. Hash = sha256 over sorted path+file-digest."
   }
 ]
