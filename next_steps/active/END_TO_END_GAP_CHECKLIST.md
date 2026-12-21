@@ -1759,3 +1759,15 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
   - **View 4 (`recommendations.ndjson`, `2,869,616 B`, `sha256:c77d827e...`):** `triageClass`, `mutationClass`, `riskTier` (`0–5`), `ready`, `priority`, `waveId`, `fanoutCount`, and OAK-08-quarantined OBO concepts (`1,555 / 7,788` exact task-text matches; **`0` leaked** of `17` conflicted `termId`s).
   - **View 5 (`ace_descriptors.ndjson`, `5,512,268 B`, `sha256:0f83f4e0...`):** compact descriptors binding Views 1–4 by SHA-256.
   - **PG18 staging (`pg18_openspec_task_summary_v1_staging.ndjson`, `sha256:f38d3b47...`):** `7,872` unique PK rows (`7,772` `EXTRACTIVE` + `100` `ORNITH`; `4` duplicate `blockHash` groups / `16` extra rows collapsed to respect `(task_hash, summary_revision, summary_kind)` PK). **`BEGIN; INSERT 10 (5 EXTRACTIVE + 5 ORNITH); ROLLBACK;` rehearsal PASSED** (`POST_ROLLBACK_COUNT|0`); `PFB1` decode verified (`64×8`, `512` bits, `512` nibbles, `64B` mask, `256B` nibbles = `424B`). Full load remains gated on explicit operator approval.
+
+### 2026-12-21 — Full `201/201` `WORK_ITEM` Ornith batch + `7,989`-row zero-drop PG18 staging (`532e3d7023b` committed)
+
+- **Committed locally (no push):** `532e3d7023b` on `session/2026-12-16-eg2-convergence` (`3 files, +907`).
+- **Completed remaining `101` `WORK_ITEM` tasks via checkpoint resume (`--limit 201 --resume`):**
+  - `tasksSummarized: 201`, `freshCalls: 101`, `resumedFromCheckpoint: 100`, `changesCovered: 30` (100% of packet changes / 30 ACE packets).
+  - `conflictedOboIdsLoaded: 17`, `leakedConflictedIds: 0`, `oboLinkedTasks: 20`, `uniqueOboIds: 10` (`ATLASALG:centroid`, `ATLASALG:pagerank`, `ATLASID:packet_key`, `ATLASID:source_revision`, `ATLASID:workspace_revision`, `ATLASLANG:python`, `ATLASLANG:rust`, `ATLASLANG:sql`, `ATLASTECH:mcp`, `ATLASTECH:pgvector`).
+  - **`spuriousBioTermHits: []` (`0/201`)**, `matrixShape: [201, 927]`, `matrixNnz: 1,228` (`917` unique keywords + `10` OBO IDs).
+  - Latency: `P50: 6,465.4 ms`, `P95: 8,322.9 ms`, `total: 1,319,195.9 ms`; `sha256SummariesJson: sha256:4f90aa5f590cf3c03307aad4dd19cdebcc79b62d71034b3959fa907db748168b`.
+- **Rebuilt 5-view index with `--ornith-path .../summaries-201.json`:**
+  - `ornithSummariesOverlaid: 201`, `leakedConflictedOboIds: 0`, `writes: {postgres:0, qdrant:0, valkey:0, eg2:0, repoAnalysis:0}`.
+  - Zero-drop PK disambiguation in `pg18_openspec_task_summary_v1_staging.ndjson` (`sha256:5a04211a...`): `16` shared-`blockHash` rows deterministically keyed via `sha256(f"{blockHash}:{taskKey}")` → **`7,989` unique PK rows** (`7,788` `EXTRACTIVE` + `201` `ORNITH`). Live `public.openspec_task_summary_v1` remains at **`0` rows** pending explicit operator DML approval.

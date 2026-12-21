@@ -15,6 +15,7 @@ Views:
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -174,9 +175,15 @@ def pack_nibbles_u4(values: np.ndarray) -> tuple[bytes, float, float, dict[str, 
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Build Tier-1 5-view OpenSpec task summary index")
+    ap.add_argument("--ornith-path", type=Path, default=ORNITH_100_PATH, help="Path to Ornith summaries JSON")
+    args = ap.parse_args()
+    ornith_path: Path = args.ornith_path
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     obo_records, obo_by_token, conflicted = load_obo_and_conflicts()
 
+    cluster_by_key = json.loads((BOARD_DIR / "clusters" / "assignments.json").read_text(encoding="utf-8"))  # seed 7, k=120
     # Load matrix artifacts (read-only)
     row_keys: list[str] = json.loads((MATRIX_DIR / "rows.json").read_text(encoding="utf-8"))
     vocab: list[str] = json.loads((MATRIX_DIR / "vocab.json").read_text(encoding="utf-8"))
@@ -215,7 +222,7 @@ def main() -> None:
         r["taskKey"]: r for r in json.loads((DAG_DIR / "ready-tasks.json").read_text(encoding="utf-8"))
     }
     ornith_map: dict[str, dict[str, Any]] = {
-        r["taskId"]: r for r in json.loads(ORNITH_100_PATH.read_text(encoding="utf-8"))
+        r["taskId"]: r for r in json.loads(ornith_path.read_text(encoding="utf-8"))
     }
 
     # Build View 2: TF-IDF CSR + packed 4-bit unsigned nibbles
@@ -253,7 +260,7 @@ def main() -> None:
 
     # Revision hashes for PG18 staging rows
     extractive_rev = "extractive-v1-" + vocab_file_sha.split(":")[1][:12]
-    ornith_rev = "ornith-v2-glossary-" + sha256_file(ORNITH_100_PATH).split(":")[1][:12]
+    ornith_rev = "ornith-v2-glossary-" + sha256_file(ornith_path).split(":")[1][:12]
 
     # Build View 1 (dense_search_ready), View 4 (recommendations), and PG18 staging rows
     dense_lines: list[str] = []
@@ -368,10 +375,14 @@ def main() -> None:
             "oboConcepts": obo_ids,
             "oboMatchSource": obo_src,
             "hasOrnithSummary": orn is not None,
-            "clusterId": None,
+            "clusterId": cluster_by_key.get(tk),
             "canonicalAuthority": False,
         }, separators=(",", ":")))
 
+        # Identical block text under different taskKeys shares one blockHash: disambiguate by taskKey
+        # (deterministic) so no distinct task is dropped. First occurrence keeps the plain blockHash.
+        if (task_hash, extractive_rev, "EXTRACTIVE") in seen_pks:
+            task_hash = sha256_bytes(f"{task_hash}:{tk}".encode("utf-8"))
         pk_ext = (task_hash, extractive_rev, "EXTRACTIVE")
         if pk_ext not in seen_pks:
             seen_pks.add(pk_ext)
@@ -386,7 +397,7 @@ def main() -> None:
                 "keywords": kw_terms,
                 "triage_class": triage_class,
                 "risk_tier": risk_tier if risk_tier >= 0 else None,
-                "cluster_id": None,
+                "cluster_id": cluster_by_key.get(tk),
                 "input_sha256": input_sha,
                 "producer": "build-wave16-openspec-summary-index-v1.py",
                 "canonical_authority": False,
@@ -407,7 +418,7 @@ def main() -> None:
                     "keywords": orn["keywords"],
                     "triage_class": triage_class,
                     "risk_tier": risk_tier if risk_tier >= 0 else None,
-                    "cluster_id": None,
+                    "cluster_id": cluster_by_key.get(tk),
                     "input_sha256": input_sha,
                     "producer": "run-wave16-ornith-summary-batch-v1.py",
                     "canonical_authority": False,
