@@ -1829,3 +1829,14 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
 - **`v2` strict 4-lane separation update (operator correction: semantic != symbol/AST/CST tuples):**
   - Updated `run-wave16-dag-prefill-lexical-tournament-v1.py` (`atlas.wave16-dag-prefill-lexical-tournament.v2`) and `build-wave16-ast-symbol-pagerank-qlora-prep-v1.py` (`atlas.wave16-ast-symbol-pagerank-qlora-prep.v2`) with explicit `laneSeparationContract` (`semanticEqualsStructural: false`, `manifold4DSeparateFromHypersphere: true`) and verified `rtxSwapMlpFsmIsoquantHmmOwners` (`THV1 4×4×6`, `<=4,096` ACE JSON, MLP bridge, HMM ranker, ISOQuant4, FSM/KV swaps, cuTile SIMT probes, `GATED_344_MIB_FREE_WHILE_8090_RESIDENT`).
   - Existing owner pytest (`test_hypersphere_isoquant4_helpers_v1.py`, `test_spectral_rf_emeans_isoquant_v1.py`, `test_eg2_mrl_latent_sparse_mlp_bridge_v1.py`, `test_tree_node_ppr_hmm_multihead_ranker_v1.py`): **`22 passed in 49.12s`**.
+
+### 2026-12-21 — `OAK-08` `0/17` conflicts fixed in `.okf/ontologies/`, PG18 duplicate-index audit & PyTorch `PFB1` oracle
+
+- **Applied approved `OAK-08` fix to `.okf/ontologies/atlas-domain-and-language-terms-v1.obo`:** updated all `17` `ATLASDOM:*` terms to use PG18 `domain_taxonomy_v1.label` as canonical `name:` and preserved `domain_id` as `synonym: "<domain_id>" EXACT []`. Re-parsed both `.obo` files via `parse_obo` → **`SHARED: 17 | NAME_CONFLICTS: 0 | OAK08_ZERO_CONFLICTS_VERIFIED`**. Desktop historical receipt `oak08-duplicate-conflicts-review-v1.json` left untouched.
+- **PG18 read-only catalog & index audit (`BEGIN READ ONLY; ... ROLLBACK;`, zero DDL):**
+  - **Table/index bloat:** `atlas_packets` **`1,523 MB` (`663 MB` indexes, `144` cols, `83` indexes!)**, `atlas_algorithm_execution_receipts` `237 MB` (`67 MB` idx), `atlas_packet_features` `153 MB` (`95 MB` idx = `62.1%`), `atlas_symbol_versions` `61 MB` (`27 MB` idx), `atlas_hyperedges` `55 MB` (`14 MB` idx), `atlas_symbol_registry` `29 MB`, `atlas_hyperedge_members` `29 MB`.
+  - **Exact duplicate indexes caught (DO NOT add more duplicates!):**
+    - `atlas_packet_features`: `idx_ast_packet_key (packet_key)` duplicates `UNIQUE atlas_packet_features_packet_key_key (packet_key)`.
+    - `atlas_symbol_versions`: `idx_atlas_symbol_versions_symbol_revision (stable_symbol_id, source_revision)` is a leading-prefix duplicate of `UNIQUE (stable_symbol_id, source_revision, declaration_hash, upstream_node_id)`.
+  - Tiny/empty tables (`feature_registry: 48 kB`, `atlas_context_manifests: 40 kB`, `atlas_ontology_linked_tuples: 200 kB`) need no extra indexes yet.
+- **PyTorch CPU `PFB1` oracle (`torch.inference_mode()`):** verified bit-exact parity for `unpack_int4_unsigned` + `unpack_lsb0_mask` on `task_summary_sample_64x8.pfb1.bin` (`424 B`, `64×8`, `243/512` ones) and `domain_crosswalk_16x6.pfb1.bin` (`164 B`, `16×6`, `84/96` ones); negative tail gates passed (`NONZERO_TAIL_NIBBLE`, `NONZERO_TAIL_BITS`).

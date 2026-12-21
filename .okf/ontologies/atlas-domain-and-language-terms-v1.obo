@@ -36,75 +36,92 @@ relationship: compiles_to ATLASISA:ptx
 
 [Term]
 id: ATLASDOM:api
-name: api
+name: API Design & Integration
+synonym: "api" EXACT []
 
 [Term]
 id: ATLASDOM:auth
-name: auth
+name: Authentication & Authorization
+synonym: "auth" EXACT []
 
 [Term]
 id: ATLASDOM:cache
-name: cache
+name: Caching
+synonym: "cache" EXACT []
 
 [Term]
 id: ATLASDOM:compiler
-name: compiler
+name: Compiler & Language Tooling
+synonym: "compiler" EXACT []
 
 [Term]
 id: ATLASDOM:database
-name: database
+name: Database & Persistence
+synonym: "database" EXACT []
 
 [Term]
 id: ATLASDOM:database.postgresql
-name: database.postgresql
+name: PostgreSQL
+synonym: "database.postgresql" EXACT []
 is_a: ATLASDOM:database
 
 [Term]
 id: ATLASDOM:devops
-name: devops
+name: DevOps & Infrastructure
+synonym: "devops" EXACT []
 
 [Term]
 id: ATLASDOM:devops.env-config
-name: devops.env-config
+name: Environment Configuration
+synonym: "devops.env-config" EXACT []
 is_a: ATLASDOM:devops
 
 [Term]
 id: ATLASDOM:devops.process-mgmt
-name: devops.process-mgmt
+name: Process Management
+synonym: "devops.process-mgmt" EXACT []
 is_a: ATLASDOM:devops
 
 [Term]
 id: ATLASDOM:error-handling
-name: error-handling
+name: Error Handling & Recovery
+synonym: "error-handling" EXACT []
 
 [Term]
 id: ATLASDOM:frontend
-name: frontend
+name: Frontend & UI
+synonym: "frontend" EXACT []
 
 [Term]
 id: ATLASDOM:frontend.sveltekit
-name: frontend.sveltekit
+name: SvelteKit / Svelte
+synonym: "frontend.sveltekit" EXACT []
 is_a: ATLASDOM:frontend
 
 [Term]
 id: ATLASDOM:gpu
-name: gpu
+name: GPU & CUDA Acceleration
+synonym: "gpu" EXACT []
 
 [Term]
 id: ATLASDOM:graph
-name: graph
+name: Graph & Topology
+synonym: "graph" EXACT []
 
 [Term]
 id: ATLASDOM:machine-learning
-name: machine-learning
+name: Machine Learning
+synonym: "machine-learning" EXACT []
 
 [Term]
 id: ATLASDOM:retrieval
-name: retrieval
+name: Information Retrieval
+synonym: "retrieval" EXACT []
 
 [Term]
 id: ATLASDOM:test
-name: test
+name: Testing
+synonym: "test" EXACT []
 
 [Term]
 id: ATLASLANG:bash
