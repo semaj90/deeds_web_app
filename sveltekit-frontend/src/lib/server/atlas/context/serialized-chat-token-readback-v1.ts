@@ -6,11 +6,13 @@ export async function readSerializedChatTokensV1(input: {
   modelId: string;
   messages: readonly { role: string; content: string }[];
   timeoutMs?: number;
+  signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }) {
   if (!input.modelId.trim() || !input.messages.length) throw new Error('CHAT_TOKEN_IDENTITY_REQUIRED');
   const base = input.endpoint.replace(/\/+$/, '');
-  const signal = AbortSignal.timeout(input.timeoutMs ?? 5000);
+  const deadline = AbortSignal.timeout(input.timeoutMs ?? 5000);
+  const signal = input.signal ? AbortSignal.any([input.signal, deadline]) : deadline;
   const models = await (input.fetchImpl ?? fetch)(base + '/v1/models', { signal, redirect: 'error' });
   if (!models.ok) throw new Error('CHAT_MODEL_IDENTITY_UNAVAILABLE');
   const modelList = await models.json() as { data?: Array<{ id?: unknown }> };

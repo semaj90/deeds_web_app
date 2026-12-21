@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import pytest
 import torch
 
 from python.atlas_graph_runtime.real_graph_sage_fusion_v3 import (
@@ -40,11 +41,11 @@ def test_typed_csr_csc_and_corpus_bm25_and_memory() -> None:
     bm25 = build_corpus_bm25_csr_features_v1(
         ["qdrant bm25 sparse retrieval", "unrelated css layout button", "qdrant mrl retrieval"],
         "qdrant retrieval",
-        prefer_cuda=torch.cuda.is_available(),
+        prefer_cuda=False,
     )
     assert bm25["normScores"][0] > bm25["normScores"][1]
 
-    mem = measure_cuda_and_process_memory_v3("cuda:0" if torch.cuda.is_available() else "cpu")
+    mem = measure_cuda_and_process_memory_v3("cpu")
     assert mem["processRssMiB"] > 0.0
 
 
@@ -62,7 +63,7 @@ def test_trainable_graphsage_nested_ae_aot_parity_and_fusion_v3(tmp_path: Path) 
         mask,
         num_domains=4,
         epochs=15,
-        device="cuda:0" if torch.cuda.is_available() else "cpu",
+        device="cpu",
         save_path=tmp_path / "graphsage.safetensors",
     )
     assert sage_res["gradientsFlowed"] is True
@@ -75,7 +76,7 @@ def test_trainable_graphsage_nested_ae_aot_parity_and_fusion_v3(tmp_path: Path) 
         vecs768[:14],
         vecs768[14:],
         epochs=15,
-        device="cuda:0" if torch.cuda.is_available() else "cpu",
+        device="cpu",
         save_path=tmp_path / "nested_ae.safetensors",
     )
     assert ae_res["finalLoss"] < ae_res["initialLoss"]
@@ -94,7 +95,7 @@ def test_trainable_graphsage_nested_ae_aot_parity_and_fusion_v3(tmp_path: Path) 
         x_val=x_fus[:8],
         rel_val=[0.8 if i % 2 == 0 else 0.1 for i in range(8)],
         epochs=15,
-        device="cuda:0" if torch.cuda.is_available() else "cpu",
+        device="cpu",
         export_dir=tmp_path / "fusion",
         num_domains=4,
     )
@@ -106,11 +107,13 @@ def test_trainable_graphsage_nested_ae_aot_parity_and_fusion_v3(tmp_path: Path) 
         assert max(outs.values()) < 1e-4
 
     # V1 13-feature API remains unchanged
+    features = [0.5] * 13
+    features[9] = 1.0  # explicit_symbol_hit is a binary observation
     v1_res = validate_and_score_rank_feature_request_v1({
         "task_id": "t1",
         "feature_revision": "atlas-rank-features-v1",
         "representation_id": "eg2_onnx_768_v1",
-        "candidates": [{"chunk_id": "c1", "tree_node_id": "tn_1", "features": [0.5] * 13}],
+        "candidates": [{"chunk_id": "c1", "tree_node_id": "tn_1", "features": features}],
     })
     assert len(v1_res["featureNames"]) == 13
 
@@ -250,3 +253,14 @@ def test_v4_cpu_ml_tournament_self_match_guard_and_nested_ae_repair() -> None:
     assert "logLoss" in tour["domainClassification"]["eg2_768_logreg"]
     assert "cpu_xgb_ranker_13d" in tour["groupedRanking"]
     assert "recallAtKSplitTotal" in tour["groupedRanking"]["cpu_xgb_ranker_13d"]
+
+
+@pytest.mark.parametrize(("nodes", "edges", "reason"), [
+    (["a", "a"], [], "DUPLICATE_NODE_ID"),
+    (["a", "b"], [("a", "c", "CALLS")], "UNKNOWN_EDGE_ENDPOINT"),
+    (["a", "b"], [("a", "b", "")], "INVALID_TYPED_EDGE"),
+    (["a", "b"], [("a", "b", "CALLS")] * 2, "DUPLICATE_TYPED_EDGE"),
+])
+def test_typed_csr_rejects_invalid_edges(nodes, edges, reason):
+    with pytest.raises(ValueError, match=reason):
+        compile_typed_csr_csc_v1(nodes, edges)

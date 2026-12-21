@@ -107,12 +107,21 @@ export async function captureExternalDocWithFirecrawlV2(options: FirecrawlV2Capt
     signal: AbortSignal.timeout((options.timeoutMs ?? 60_000) + 5_000),
   });
   const payload = await response.json() as { success?: boolean; data?: FirecrawlScrapeData; error?: string };
-  if (!response.ok || payload.success === false || !payload.data) {
+  if (!response.ok || payload.success !== true || !payload.data) {
     throw new Error(`FIRECRAWL_V2_SCRAPE_FAILED:${response.status}:${payload.error ?? 'unknown'}`);
   }
 
   const data = payload.data;
   if (!data.markdown?.trim()) throw new Error('FIRECRAWL_V2_MARKDOWN_MISSING');
+  const status = data.metadata?.statusCode;
+  // This capture owner has no verified cached-body input for a 304 response.
+  if (!Number.isInteger(status) || status! < 200 || status! >= 300) {
+    throw new Error('FIRECRAWL_V2_SOURCE_STATUS_INVALID');
+  }
+  const sourceUrl = data.metadata?.sourceURL ?? data.metadata?.url;
+  if (!sourceUrl || new URL(sourceUrl).origin !== new URL(options.url).origin) {
+    throw new Error('FIRECRAWL_V2_SOURCE_ORIGIN_INVALID');
+  }
   const screenshot = await decodeScreenshot(data.screenshot);
   const resolvedUrl = data.metadata?.sourceURL ?? data.metadata?.url ?? options.url;
   const title = data.metadata?.title?.trim() || new URL(resolvedUrl).hostname;

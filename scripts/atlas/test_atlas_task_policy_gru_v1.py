@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 import torch
 from safetensors.torch import load_file
-from atlas_task_policy_gru_v1 import AtlasTaskPolicyGRU, parse_episodes, export_weights, train_offline, Config
+from atlas_task_policy_gru_v1 import AtlasTaskPolicyGRU, AtlasDeepEventGRUChallenger, parse_episodes, export_weights, train_offline, Config
 
 
 def rows():
@@ -15,6 +15,19 @@ def encode(r):
     return '\n'.join(json.dumps(x) for x in r).encode()
 
 class TestScaffold(unittest.TestCase):
+    def test_deep_event_causality_and_padding_cpu(self):
+        torch.manual_seed(7)
+        model = AtlasDeepEventGRUChallenger(('relevance', 'domain', 'abstention', 'recommendation')).eval()
+        x = torch.rand(2, 6, 64, device='cpu')
+        changed = x.clone()
+        changed[:, 3:] = 100
+        with torch.no_grad():
+            a = model(x, torch.tensor([3, 3]))
+            b = model(changed, torch.tensor([3, 3]))
+        self.assertEqual(len(a), 4)
+        for key in a:
+            torch.testing.assert_close(a[key], b[key], atol=0, rtol=0)
+
     def test_missing_mask(self):
         x,_=parse_episodes(encode(rows()),('cosine','ppr'),8)['TRAIN'][0]
         self.assertTrue(torch.allclose(x,torch.tensor([[.2,0.,1.,0.]])))

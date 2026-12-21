@@ -607,8 +607,8 @@ export function fastJsonToCSR(
 		return {
 			numNodes: finalNumNodes,
 			numEdges: 0,
-			rowPtr: new Uint32Array(finalNumNodes + 1),
-			colIndices: new Uint32Array(0),
+			rowPtr: new Int32Array(finalNumNodes + 1),
+			colIndices: new Int32Array(0),
 			edgeWeights: new Float32Array(0),
 		};
 	}

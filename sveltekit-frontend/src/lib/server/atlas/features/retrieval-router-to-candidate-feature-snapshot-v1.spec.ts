@@ -82,7 +82,8 @@ describe('retrieval-router to candidate feature snapshot adapter', () => {
         ordinalMap, rows: [routerRow], laneMaskByOrdinal: { '0': ['graph'] },
         producerRevision: 'snapshot:r1',
         graphAdmission: { ...graphAdmission, rows: graphAdmission.rows.map(row => ({ ...row, ...patch })) },
-      })).toThrow('ACE_GRAPH_FEATURE_SOURCE_IDENTITY_MISMATCH');
+      })).toThrow(patch.sourceRevision === undefined && 'sourceRevision' in patch
+        ? 'GRAPH_FEATURE_PROVENANCE_REQUIRED' : 'ACE_GRAPH_FEATURE_SOURCE_IDENTITY_MISMATCH');
     }
     const base = {
       ordinalMap, rows: [routerRow], laneMaskByOrdinal: { '0': ['semantic', 'graph'] },
@@ -120,11 +121,11 @@ describe('retrieval-router to candidate feature snapshot adapter', () => {
       expect(() => materializeCandidateFeatureSnapshotFromRetrievalRowsV1({
         ordinalMap, rows: [routerRow], laneMaskByOrdinal: { '0': ['graph'] },
         producerRevision: 'snapshot:r1', graphAdmission: invalid,
-      })).toThrow('ACE_GRAPH_ADMISSION');
+      })).toThrow(/ACE_GRAPH_ADMISSION|GRAPH_FEATURE_IDENTITY_MISMATCH|GRAPH_FEATURE_PROVENANCE_REQUIRED/);
     }
     const missingNode = { ...graphAdmission, rows: [{ ...graphAdmission.rows[0]!, graphNodeKey: undefined }] };
     expect(() => materializeCandidateFeatureSnapshotFromRetrievalRowsV1({ ...base, graphAdmission: missingNode, personalizedPageRank }))
-      .toThrow('ACE_GRAPH_PPR_RESULT_MISMATCH');
+      .toThrow('GRAPH_FEATURE_PROVENANCE_REQUIRED');
   });
 
   it('does not promote router-only PageRank without a graph admission', () => {

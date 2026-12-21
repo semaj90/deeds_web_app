@@ -35,7 +35,7 @@ export interface Eg2CodeQueryEvidenceV1 {
 	formattedQueryChecksum: string;
 	/** `sha256:` over the 768 components as little-endian float32, the same bytes Go's `vectorChecksum` hashes. */
 	vectorSha256: string;
-  /** Worker output digest used by Go, before the TypeScript executor's normalization. */
+  /** Worker output digest used for Go's independently computed query-vector check. */
   workerVectorSha256?: string;
 	queryChars: number;
 	truncated: boolean;

@@ -43,6 +43,7 @@ extern "C" int atlasGemmCutlass(
     int64_t m, int64_t n, int64_t k,
     float alpha, float beta, AtlasGemmCompute compute
 ) {
+    atlasSetCutlassDiagnosticV1("arguments", -1, -1, m, n, k);
     if (!A || !B || !C || m <= 0 || n <= 0 || k <= 0)
         return ATLAS_GEMM_INVALID_ARGS;
 #if SIMD_HAVE_CUTLASS
@@ -70,7 +71,9 @@ extern "C" int atlasGemmCutlass(
         return e == cudaErrorMemoryAllocation ? ATLAS_GEMM_OOM : ATLAS_GEMM_CUDA_ERROR;
     };
     cudaError_t e;
-#define ATLAS_CUDA_CHECK(call) do { e = (call); if (e != cudaSuccess) { cleanup(); return status(e); } } while (0)
+#define ATLAS_CUDA_CHECK(call) do { e = (call); if (e != cudaSuccess) { \
+    atlasSetCutlassDiagnosticV1(#call, static_cast<int>(e), -1, m, n, k); \
+    cleanup(); return status(e); } } while (0)
     ATLAS_CUDA_CHECK(cudaMalloc(&a32, aCount * sizeof(float)));
     ATLAS_CUDA_CHECK(cudaMalloc(&b32, bCount * sizeof(float)));
     ATLAS_CUDA_CHECK(cudaMalloc(&a, aCount * sizeof(cutlass::half_t)));
@@ -90,16 +93,25 @@ extern "C" int atlasGemmCutlass(
     Gemm::Arguments args({static_cast<int>(m), static_cast<int>(n), static_cast<int>(k)},
                          {a, static_cast<int>(k)}, {b, static_cast<int>(n)},
                          {c, static_cast<int>(n)}, {c, static_cast<int>(n)}, {alpha, beta});
-    if (op.can_implement(args) != cutlass::Status::kSuccess) {
+    auto can = op.can_implement(args);
+    if (can != cutlass::Status::kSuccess) {
+        atlasSetCutlassDiagnosticV1("can_implement", -1, static_cast<int>(can), m, n, k);
         cleanup(); return ATLAS_GEMM_UNSUPPORTED;
     }
     size_t bytes = Gemm::get_workspace_size(args);
     if (bytes) ATLAS_CUDA_CHECK(cudaMalloc(&workspace, bytes));
-    if (op.initialize(args, workspace) != cutlass::Status::kSuccess ||
-        op() != cutlass::Status::kSuccess) {
+    auto init = op.initialize(args, workspace);
+    if (init != cutlass::Status::kSuccess) {
+        atlasSetCutlassDiagnosticV1("initialize", -1, static_cast<int>(init), m, n, k);
+        cleanup(); return ATLAS_GEMM_CUDA_ERROR;
+    }
+    auto run = op();
+    if (run != cutlass::Status::kSuccess) {
+        atlasSetCutlassDiagnosticV1("launch", -1, static_cast<int>(run), m, n, k);
         cleanup(); return ATLAS_GEMM_CUDA_ERROR;
     }
     ATLAS_CUDA_CHECK(cudaMemcpy(C, c, cCount * sizeof(float), cudaMemcpyDeviceToHost));
+    atlasSetCutlassDiagnosticV1("complete", 0, 0, m, n, k);
     cleanup();
 #undef ATLAS_CUDA_CHECK
     return ATLAS_GEMM_SUCCESS;

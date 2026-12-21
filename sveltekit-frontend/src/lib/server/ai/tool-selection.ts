@@ -9,11 +9,12 @@
 import { createHash } from 'node:crypto';
 import {
   normalizeRecentToolUsage,
-  rankToolsByQuery,
+  scoreToolsByQueryV1,
   selectToolDescriptors,
   type ToolDescriptor as PolicyToolDescriptor,
   type ToolUsage as PolicyToolUsage,
 } from './tool-selection-policy.js';
+import { canonicalJsonStringify } from '../retrieval/mcp-registry-checksum-v1.js';
 
 export interface ToolDefinitionEntry {
   type: 'function';
@@ -67,6 +68,12 @@ export interface ToolSelectionTrace {
   selector_source: 'qdrant' | 'fallback';
   embedding_dimension: 768 | null;
   read_only: true;
+  lexical_ranking?: {
+    revision: 'tool-catalog-bm25-v1';
+    catalog_sha256: string;
+    scores: Array<{ name: string; score: number; exact_name_match: boolean }>;
+    authorization_granted: false;
+  };
 }
 
 function inferRoutingState(query: string, signals: string[]): ToolSelectionTrace['routing_state'] {
@@ -605,7 +612,11 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
     const known = TOOL_POLICY_CATALOG.find((tool) => tool.name === name);
     return known ? [known] : [];
   }) : TOOL_POLICY_CATALOG;
-  const rankedNames = rankToolsByQuery(input.query, catalog, topK * 2).map((tool) => tool.name);
+  const scored = scoreToolsByQueryV1(input.query, catalog, topK * 2);
+  const rankedNames = scored.map(({ tool }) => tool.name);
+  const catalogDigest = createHash('sha256').update(canonicalJsonStringify(
+    [...catalog].sort((a, b) => a.name.localeCompare(b.name))
+  )).digest('hex');
   const source: ToolSelectionResult['source'] = 'fallback';
 
   const selection = selectToolDescriptors({
@@ -645,13 +656,19 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
       .filter((tool) => selection.reasonByTool[tool.name] === 'always_include')
       .map((tool) => tool.name),
     recent_tools: recentUsage.map((entry) => entry.name),
-    selection_trace: buildSelectionTrace({
+    selection_trace: { ...buildSelectionTrace({
       query: input.query,
       signals,
       selectedTools: mcpNames,
       candidateCount: rankedNames.length,
       source,
       embedOk: false,
-    }),
+    }), lexical_ranking: {
+      revision: 'tool-catalog-bm25-v1', catalog_sha256: catalogDigest,
+      scores: scored.filter(({ tool }) => mcpNames.includes(tool.name)).map(({ tool, score, exactNameMatch }) => ({
+        name: tool.name, score, exact_name_match: exactNameMatch,
+      })),
+      authorization_granted: false,
+    } },
   };
 }

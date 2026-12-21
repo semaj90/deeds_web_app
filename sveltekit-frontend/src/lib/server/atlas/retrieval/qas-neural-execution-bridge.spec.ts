@@ -163,6 +163,16 @@ const idleGpu = {
 };
 
 describe('QAS neural execution bridge', () => {
+  it('keeps graph authority unavailable for a substituted spectral packet', () => {
+    const result = buildQasNeuralExecutionBridge({
+      requestId: 'req-1', policyRevision: 'policy-3', producerRevision: 'bridge-1',
+      workspaceRevision: 'ws-42', representationRevision: 'repr-5', graph,
+      spectralRows: spectralRows.map(row => ({ ...row, packetKey: 'other' })),
+      seedCanonicalIds: ['sym:A'], candidates, baseProjections, resolveFeatures: context, resource: idleGpu,
+    });
+    expect(result.rows.map(row => row.features.graphAuthority)).toEqual([null, null]);
+  });
+
   it('merges graph-owned features into the existing matrix and keeps one graph lane', () => {
     const result = buildQasNeuralExecutionBridge({
       requestId: 'req-1',

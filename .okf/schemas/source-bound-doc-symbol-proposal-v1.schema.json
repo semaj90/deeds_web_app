@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Source-bound documentation symbol proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "status", "canonicalAuthority", "sourceRef", "url", "sourceRevision", "markdownPath", "symbol", "kind", "language", "markdownLine", "byteStart", "byteEnd", "domainId", "taxonomyChecksum", "evidenceMethod", "evidenceLevel"],
+  "properties": {
+    "schema": { "const": "atlas.source-bound-doc-symbol-proposal.v1" },
+    "status": { "const": "PROPOSAL_ONLY" },
+    "canonicalAuthority": { "const": false },
+    "sourceRef": { "type": "string", "minLength": 1 },
+    "url": { "type": "string", "pattern": "^https://" },
+    "sourceRevision": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "markdownPath": { "type": "string", "minLength": 1 },
+    "symbol": { "type": "string", "minLength": 1 },
+    "kind": { "type": "string", "minLength": 1 },
+    "language": { "type": "string", "minLength": 1 },
+    "markdownLine": { "type": "integer", "minimum": 1 },
+    "byteStart": { "type": "integer", "minimum": 0 },
+    "byteEnd": { "type": "integer", "minimum": 1 },
+    "domainId": { "type": "string", "minLength": 1 },
+    "taxonomyChecksum": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "evidenceMethod": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "evidenceLevel": { "const": "DOCUMENTATION_OBSERVATION" }
+  }
+}

@@ -19,6 +19,21 @@ const options = {
 };
 
 describe('captureExternalDocWithFirecrawlV2', () => {
+  it('rejects upstream failures and cross-origin redirects before archiving', async () => {
+    try {
+      for (const metadata of [
+        { sourceURL: options.url, statusCode: 500 },
+        { sourceURL: 'https://unapproved.example/page', statusCode: 200 },
+        { sourceURL: options.url, statusCode: 304 }
+      ]) {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+          success: true, data: { markdown: 'content', metadata }
+        }), { status: 200 })));
+        await expect(captureExternalDocWithFirecrawlV2(options)).rejects.toThrow();
+        expect(archiveCapture).not.toHaveBeenCalled();
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
 	beforeEach(() => {
 		archiveCapture.mockReset();
 		archiveCapture.mockImplementation(async ({ capture }) => capture);

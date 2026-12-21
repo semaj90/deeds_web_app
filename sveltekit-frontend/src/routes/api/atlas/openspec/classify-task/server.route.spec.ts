@@ -13,6 +13,7 @@ vi.mock('$lib/server/env.server.js', () => ({
 }));
 
 import { POST } from './+server.js';
+import { readAtlasdomCrosswalkAuthorityV1 } from '$lib/server/atlas/atlasdom-crosswalk-authority-v1.js';
 
 const sourceFileSha256 = `sha256:${'b'.repeat(64)}`;
 const taskRevision = `sha256:${'a'.repeat(64)}`;
@@ -75,10 +76,11 @@ describe('OpenSpec task classification endpoint', () => {
 
 	it('accepts a bound crosswalk and rejects its altered projection', async () => {
 		const base = { ...proposal(), domain: 'retrieval' };
-		const crosswalkRevision = 'sha256:932bff3ba321acf76adb8b96cc74e24cb9718bd6f78cbf028278c0d4a1b87a39';
+		const authority = await readAtlasdomCrosswalkAuthorityV1(base.domain);
+		const crosswalkRevision = authority.crosswalkRevision;
 		const projection = {
 			schema: 'atlas.domain-atlasdom-crosswalk-projection.v1', proposalChecksum: base.proposalChecksum,
-			crosswalkRevision, ontologyRevision: 'sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c', classifierLabel: base.domain,
+			crosswalkRevision, ontologyRevision: authority.ontologyRevision, classifierLabel: base.domain,
 			atlasdomId: 'ATLASDOM:retrieval', proposedAtlasdomId: 'ATLASDOM:retrieval', sourceRef: base.sourceRef,
 			sourceRevision: sourceFileSha256, workspaceRevision: taskView().identity.workboardSnapshotSha256,
 			canonicalAuthority: false, writesPerformed: false

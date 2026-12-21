@@ -542,6 +542,126 @@ def test_request_lm_budget_shared_by_copies_and_nested_scopes():
         with pytest.raises(ValueError, match="REQUEST_LM_BUDGET_SCOPE_MISMATCH"):
             repair_module.meter_request_lm_v1(lm)
 
+
+def test_native_rlm_uses_request_scoped_meter_without_global_lm_patch(monkeypatch):
+    from dspy.utils import DummyLM
+    from types import SimpleNamespace
+
+    dp = repair_module.require_dspy()
+    original_call = dp.LM.__call__
+
+    class FakeRLM:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __call__(self, **kwargs):
+            assert dp.LM.__call__ is original_call
+            lm = dp.settings.lm
+            lm.copy()("first")
+            lm("second")
+            with pytest.raises(RuntimeError, match="REQUEST_LM_BUDGET_EXHAUSTED"):
+                lm("third")
+            return SimpleNamespace(answer="verified", trajectory=[])
+
+    monkeypatch.setattr(dp, "RLM", FakeRLM)
+    result = repair_module.run_bounded_native_rlm_query_v1(
+        {"question": "test", "maxLlmCalls": 2, "maxToolCalls": 0},
+        lm_resolver=lambda: DummyLM([{"answer": "ok"}] * 2),
+    )
+    assert result["actualLmCalls"] == result["guardedCallCount"] == 2
+    assert dp.LM.__call__ is original_call
+
+
+def test_nested_lm_budget_cannot_widen_limit():
+    with repair_module.request_lm_budget_v1(2):
+        with pytest.raises(ValueError, match="REQUEST_LM_BUDGET_SCOPE_LIMIT_MISMATCH"):
+            with repair_module.request_lm_budget_v1(4):
+                pass
+
+
+def test_native_rlm_tool_preserves_obo_and_charges_failed_attempts(monkeypatch):
+    import json
+    from dspy.utils import DummyLM
+    from types import SimpleNamespace
+
+    dp = repair_module.require_dspy()
+    calls = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, limit):
+            return json.dumps({'domain_candidates': [{'concept_id': 'ATLASDOM:graph'}],
+                               'obo_taxonomy_proposal': {'matchedTermIds': ['ATLASDOM:database']},
+                               'symbol_filters': {'operations': ['CALLS']}}).encode()
+
+    def fetch(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError('fixture failure')
+        return Response()
+
+    class FakeRLM:
+        def __init__(self, *args, **kwargs):
+            self.tool = kwargs['tools'][0]
+
+        def __call__(self, **kwargs):
+            assert json.loads(self.tool('query'))['error'] == 'QUERY_INTENT_UNAVAILABLE'
+            result = json.loads(self.tool('query'))
+            assert result['obo_taxonomy_proposal']['matchedTermIds'] == ['ATLASDOM:database']
+            assert result['symbol_operations'] == ['CALLS']
+            assert json.loads(self.tool('query'))['error'] == 'TOOL_BUDGET_EXHAUSTED'
+            return SimpleNamespace(answer='fixture', trajectory=[])
+
+    monkeypatch.setattr(dp, 'RLM', FakeRLM)
+    monkeypatch.setattr(repair_module.urllib.request, 'urlopen', fetch)
+    result = repair_module.run_bounded_native_rlm_query_v1(
+        {'question': 'test', 'maxToolCalls': 2}, lm_resolver=lambda: DummyLM([]))
+    assert result['actualToolCalls'] == 2
+    assert [entry['status'] for entry in result['toolCallLog']] == ['FAILED', 'OK']
+
+
+def test_native_rlm_real_module_shares_meter_with_subcalls(monkeypatch):
+    from dspy.utils import DummyLM
+    from dspy.primitives.code_interpreter import FinalOutput
+
+    dp = repair_module.require_dspy()
+    original_rlm = dp.RLM
+    sessions = []
+
+    class ScriptedInterpreter:
+        def __init__(self):
+            self.tools = {}
+            self.closed = False
+            sessions.append(self)
+
+        def start(self):
+            pass
+
+        def execute(self, code, variables=None):
+            assert self.tools["llm_query"]("fixture")
+            return FinalOutput({"answer": "verified"})
+
+        def shutdown(self):
+            self.closed = True
+
+    def scripted_rlm(*args, **kwargs):
+        return original_rlm(*args, **kwargs, interpreter_factory=ScriptedInterpreter)
+
+    monkeypatch.setattr(dp, "RLM", scripted_rlm)
+    lm = DummyLM([{"plan": "fixture", "code": "SUBMIT()", "answer": "subcall"}] * 8)
+    with dp.context(adapter=dp.JSONAdapter()):
+        result = repair_module.run_bounded_native_rlm_query_v1(
+            {"question": "test", "maxLlmCalls": 4, "maxToolCalls": 0}, lm_resolver=lambda: lm,
+        )
+    assert 2 <= result["actualLmCalls"] == result["guardedCallCount"] <= 4
+    assert result["answer"] == "verified"
+    assert sessions and all(session.closed for session in sessions)
+
 from python.parent_atlas_dspy_repair import (  # noqa: E402
     make_repair_worker_handler_v1,
     resolve_native_dspy_lm_v1,

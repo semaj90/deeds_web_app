@@ -138,7 +138,9 @@ export function toolSchemaTermsV1(schema: unknown): string[] {
   return toolCatalogTermsV1(labels.join(' '));
 }
 
-export function rankToolsByQuery(query: string, tools: ToolDescriptor[], limit = tools.length): ToolDescriptor[] {
+export function scoreToolsByQueryV1(query: string, tools: ToolDescriptor[], limit = tools.length): Array<{
+  tool: ToolDescriptor; score: number; exactNameMatch: boolean;
+}> {
   const tokens = queryTokens(query);
   const documents = tools.map(tool => {
     const terms = [...toolCatalogTermsV1(`${tool.name} ${tool.category} ${tool.description ?? ''}`),
@@ -159,15 +161,18 @@ export function rankToolsByQuery(query: string, tools: ToolDescriptor[], limit =
       const tf = frequencies.get(term) ?? 0;
       if (tf) score += (idf.get(term) ?? 0) * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * length / averageLength));
     }
-    return { tool, score };
+    return { tool, score, exactNameMatch: tool.name.toLowerCase() === exactName };
   })
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (a.tool.name !== b.tool.name) return a.tool.name.localeCompare(b.tool.name);
       return a.tool.category.localeCompare(b.tool.category);
     })
-    .slice(0, Math.max(0, Math.trunc(limit)))
-    .map(({ tool }) => tool);
+    .slice(0, Math.max(0, Math.trunc(limit)));
+}
+
+export function rankToolsByQuery(query: string, tools: ToolDescriptor[], limit = tools.length): ToolDescriptor[] {
+  return scoreToolsByQueryV1(query, tools, limit).map(({ tool }) => tool);
 }
 
 function toolMap(tools: ToolDescriptor[]): Map<string, ToolDescriptor> {

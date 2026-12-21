@@ -1,12 +1,16 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ hydrate: vi.fn(), invoke: vi.fn() }));
+const mocks = vi.hoisted(() => ({ hydrate: vi.fn(), invoke: vi.fn(), countChat: vi.fn() }));
+vi.mock('$lib/server/atlas/context/serialized-chat-token-readback-v1.js', () => ({
+  readSerializedChatTokensV1: mocks.countChat,
+}));
 vi.mock('$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js', () => ({
   hydrateVerifiedContextPacketForGemmaV1: mocks.hydrate,
 }));
 vi.mock('$lib/server/ace/gemma4-invocation.js', () => ({
   getGemma4Invoker: () => ({ invoke: mocks.invoke }),
+  resolveGemmaServingEndpointV1: () => 'http://fixture.invalid',
 }));
 import { GET, POST } from './+server';
 
@@ -24,7 +28,19 @@ function event(body: unknown, execute?: ReturnType<typeof vi.fn>, persistContext
   } as never;
 }
 describe('verified ACE stream', () => {
-  beforeEach(() => { vi.resetAllMocks(); });
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.countChat.mockResolvedValue({ tokens: 123, tokenSha256: 'a'.repeat(64), promptSha256: 'b'.repeat(64) });
+  });
+
+  it('refuses a hydrated chat over the token limit before inference', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'ADMITTED' });
+    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u', modelRevision: 'model-1',
+      maxInputTokens: 100, reservedOutputTokens: 20, contextLimitTokens: 120 });
+    const events = await (await POST(event({ query: 'question', workspaceId }, execute))).text();
+    expect(events).toContain('VERIFIED_CONTEXT_CHAT_BUDGET_EXCEEDED');
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
 
   it('forwards the authenticated actor and workspace and streams only hydrated content', async () => {
     const admitted = { status: 'ADMITTED' };
@@ -40,7 +56,11 @@ describe('verified ACE stream', () => {
     expect(execute).toHaveBeenCalledWith('7', expect.objectContaining({ query: 'question', workspaceId, topK: 5 }), expect.any(AbortSignal));
     expect(mocks.hydrate).toHaveBeenCalledWith(admitted, 'question');
     expect(mocks.invoke).toHaveBeenCalledWith('verified system', 'verified evidence',
-      { modelRevision: 'model-1', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120 }, expect.any(Function), expect.any(AbortSignal));
+      { modelRevision: 'model-1', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120,
+        expectedPromptTokenSha256: 'a'.repeat(64) }, expect.any(Function), expect.any(AbortSignal));
+    expect(mocks.countChat).toHaveBeenCalledWith(expect.objectContaining({ modelId: 'model-1', messages: [
+      { role: 'system', content: 'verified system' }, { role: 'user', content: 'verified evidence' },
+    ], signal: expect.any(AbortSignal) }));
     expect(events).toContain('"content":"answer"');
     expect(events).toContain('"type":"ace.inference"');
     expect(events).toContain('"verifiedInputTokens":123');

@@ -182,7 +182,8 @@ export const POST: RequestHandler = async (event) => {
 				sourceRef,
 			});
 		},
-		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, modelArtifactSha256, graphRevision }) => {
+		retrieveBeforeAce: async ({ taskId, chunks, ordinalMap, workspaceRevision, representationRevision, modelArtifactSha256, graphRevision, expectedQueryVectorSha256 }) => {
+			if (!expectedQueryVectorSha256) throw new Error('QUALIFIED_QUERY_VECTOR_BINDING_REQUIRED');
 			const grant = await grantProvider.getTaskScopedEvidenceReadGrant(
 				String(admin.id), workspaceId, repositoryId, workspaceRevision, taskId
 			);
@@ -235,12 +236,16 @@ export const POST: RequestHandler = async (event) => {
 			retrieval = await searchAdapter.searchRuntimeFusedCandidates({
 				taskId,
 				query: parsed.data.query,
+				expectedQueryVectorSha256,
 				limit: 10,
 				workspaceRevision,
 				representationId: 'eg2_768',
 				admittedSourceBindings: [...sourceRevisionByRef].map(([sourceRef, sourceRevision]) => ({ sourceRef, sourceRevision })),
 			});
 			const qualifiedHits = (retrieval as { hits?: Array<{ id: string; lanes?: string[] }> }).hits ?? [];
+			if ((retrieval as { verifiedQueryVectorSha256?: string }).verifiedQueryVectorSha256 !== expectedQueryVectorSha256) {
+				throw new Error('QUALIFIED_QUERY_VECTOR_RECEIPT_MISMATCH');
+			}
 			if (!qualifiedHits.some((hit) => hit.lanes?.includes('eg2'))) throw new Error('QUALIFIED_EG2_SEARCHRUNTIME_HITS_EMPTY');
 			const featureLanesByCanonicalId: Record<string, Array<'semantic' | 'lexical' | 'ast'>> = {};
 			for (const hit of qualifiedHits) {
@@ -254,9 +259,11 @@ export const POST: RequestHandler = async (event) => {
 				featureLanesByCanonicalId[hit.id] = [...lanes];
 			}
 			return {
+				verifiedQueryVectorSha256: expectedQueryVectorSha256,
 				selectedCanonicalChunkIds: qualifiedHits.map((hit) => hit.id),
 				featureLanesByCanonicalId,
 				receipt: {
+					verifiedQueryVectorSha256: expectedQueryVectorSha256,
 					representationId: eg2Binding.representationId,
 					representationRevision: eg2Binding.representationRevision,
 					projectionRevision: eg2Binding.projectionRevision,

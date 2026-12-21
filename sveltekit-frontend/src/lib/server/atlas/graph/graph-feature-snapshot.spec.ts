@@ -1,10 +1,13 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { admitCurrentGraphFeatureSnapshotV1 } from './graph-feature-snapshot.js';
+import { admitCurrentGraphFeatureSnapshotV1, graphFeatureSnapshotAdmissionV1Schema } from './graph-feature-snapshot.js';
 
 const row = (packetKey: string, graphRevision = 'graph:r1') => ({
   packetKey,
+  graphNodeKey: 'node:' + packetKey,
+  sourceRef: 'src/' + packetKey,
+  sourceRevision: 'source:r1',
   graphRevision,
   pagerank: 0.5,
   personalizedPageRank: null,
@@ -18,6 +21,7 @@ describe('admitCurrentGraphFeatureSnapshotV1', () => {
     graphRevision: 'graph:r1',
     ordinalMapChecksum: 'ordinal:r1',
     expectedPacketKeys: ['packet:a', 'packet:b'],
+    projectionBinding: { projectionRevision: 'projection:r1', nodeTableHash: 'nodes:r1', edgeTableHash: 'edges:r1' },
   };
 
   it('admits an exact sealed current graph feature set without claiming authority', () => {
@@ -61,5 +65,15 @@ describe('admitCurrentGraphFeatureSnapshotV1', () => {
       graphManifestStatus: 'SEALED_CURRENT',
       rows: [row('packet:a')],
     }).reason).toBe('GRAPH_FEATURE_ROW_COUNT_MISMATCH');
+  });
+
+  it('refuses measured scores without candidate-level provenance, including forged admissions', () => {
+    const rows = [row('packet:a'), { ...row('packet:b'), sourceRevision: undefined }];
+    const blocked = admitCurrentGraphFeatureSnapshotV1({ ...base, graphManifestStatus: 'SEALED_CURRENT', rows });
+    expect(blocked.reason).toBe('GRAPH_FEATURE_PROVENANCE_REQUIRED');
+    expect(graphFeatureSnapshotAdmissionV1Schema.safeParse({ ...blocked, status: 'ADMITTED', reason: null }).success).toBe(false);
+    expect(admitCurrentGraphFeatureSnapshotV1({ ...base, projectionBinding: undefined,
+      graphManifestStatus: 'SEALED_CURRENT', rows: [row('packet:a'), row('packet:b')] }).reason)
+      .toBe('GRAPH_FEATURE_PROVENANCE_REQUIRED');
   });
 });

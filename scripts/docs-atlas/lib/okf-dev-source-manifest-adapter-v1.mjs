@@ -98,7 +98,7 @@ export function normalizeOkfDevSourceManifestV1(manifest) {
 }
 
 export function orderOkfDevFetchersV1(preferredFetcher, { allowFirecrawl = true } = {}) {
-  const fallbackOrder = ['FIRECRAWL', 'BEAUTIFULSOUP_HTTP', 'HTTP_FALLBACK'];
+  const fallbackOrder = ['BEAUTIFULSOUP_HTTP', 'HTTP_FALLBACK', 'FIRECRAWL'];
   if (!preferredFetcher) return fallbackOrder;
   if (!SUPPORTED_FETCHERS.has(preferredFetcher)) throw new Error(`SOURCE_MANIFEST_UNSUPPORTED_FETCHER:${preferredFetcher}`);
   if (!allowFirecrawl && preferredFetcher === 'FIRECRAWL') {

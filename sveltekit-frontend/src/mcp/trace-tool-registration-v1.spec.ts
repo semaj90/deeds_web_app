@@ -41,6 +41,12 @@ describe('TRACE registration over MCP transport', () => {
     const result = await selectToolsForQuery({ query: 'quasar calibration artifacts', topK: 1,
       registeredToolNames: [...handlers.keys()], registeredToolDescriptors: descriptors });
     expect(result.mcp_names).toEqual(['custom.quasar_probe']);
+    expect(result.selection_trace.lexical_ranking).toMatchObject({
+      revision: 'tool-catalog-bm25-v1', authorization_granted: false,
+      scores: [{ name: 'custom.quasar_probe', exact_name_match: false }],
+    });
+    expect(result.selection_trace.lexical_ranking?.catalog_sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.selection_trace.lexical_ranking!.scores[0].score).toBeGreaterThan(0);
     expect(result.tool_defs[0]?.function.parameters).toMatchObject({ type: 'object', required: ['artifact'],
       properties: { artifact: { type: 'string' } } });
     expect((await selectToolsForQuery({ query: 'quasar', registeredToolNames: [], registeredToolDescriptors: descriptors })).mcp_names).toEqual([]);

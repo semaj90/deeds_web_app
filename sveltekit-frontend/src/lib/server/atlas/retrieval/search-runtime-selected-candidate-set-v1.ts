@@ -864,7 +864,11 @@ export function fuseCrossCorpusUniverseSelectionsV1(input: {
       }
       votes.add(logicalLane ?? 'UNSPECIFIED');
       votesByIdentity.set(universeKey, votes);
-      const parentBinding = `${parsed.selection.parentOrdinalMapChecksum}:${cand.candidateOrdinal}`;
+      // Document lexical and dense maps have distinct query-bound checksums.
+      // Their shared vote identity requires the same source coordinates.
+      const parentBinding = 'chunkId' in cand
+        ? JSON.stringify([cand.chunkId, cand.pageId, cand.sourceRevision, cand.chunkEvidenceRevision, cand.chunkChecksum])
+        : `${parsed.selection.parentOrdinalMapChecksum}:${cand.candidateOrdinal}`;
       const previousBinding = parentByIdentity.get(universeKey);
       if (previousBinding !== undefined && previousBinding !== parentBinding) {
         throw new Error('CROSS_CORPUS_PARENT_BINDING_MISMATCH');

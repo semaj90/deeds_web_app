@@ -38,15 +38,25 @@ export function createVerifiedEg2ContextServiceV1(input: {
       const service = createVerifiedContextServiceV1({
         ...input.ports,
         resolveQueryRepresentation: async ({ request, signal }) => {
-          bound = await (input.resolveQuery ?? resolveVerifiedEg2QueryV1)(request.query, input.queryConfig, undefined, signal);
-          if (bound) {
-            if (bound.vector.length !== 768 || bound.vector.some(v => !Number.isFinite(v))) {
+          const resolved = await (input.resolveQuery ?? resolveVerifiedEg2QueryV1)(request.query, input.queryConfig, undefined, signal);
+          if (resolved) {
+            if (resolved.vector.length !== 768 || resolved.vector.some(v => !Number.isFinite(v))) {
               bound = null;
               return null;
             }
+            // Own the bytes and identity before yielding to any retrieval provider.
+            // Providers must never be able to change the vector used for scoring.
+            bound = { representation: Object.freeze({ ...resolved.representation }),
+              vector: Object.freeze([...resolved.vector]) as unknown as number[] };
             const bytes = Buffer.alloc(768 * 4);
             bound.vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
-            if (createHash('sha256').update(bytes).digest('hex') !== bound.representation.vectorDigest) {
+            let normSquared = 0;
+            for (let i = 0; i < 768; i++) {
+              const value = bytes.readFloatLE(i * 4);
+              normSquared += value * value;
+            }
+            if (!Number.isFinite(normSquared) || Math.abs(normSquared - 1) > 0.002
+              || createHash('sha256').update(bytes).digest('hex') !== bound.representation.vectorDigest) {
               bound = null;
               return null;
             }

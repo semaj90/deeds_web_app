@@ -40,6 +40,13 @@ function frame(ref: { serverAuthorityId: string; toolName: string }, digest = SC
 }
 
 describe('proposeMcpToolWithViterbiV2', () => {
+  it('rejects a stale schema digest carried by the winning frame', () => {
+    expect(() => proposeMcpToolWithViterbiV2({
+      frames: [frame({ serverAuthorityId: ATLAS, toolName: 'search' }, 'd'.repeat(64))],
+      servers: [baseServer()],
+    })).toThrow(/MCP_TOOL_SCHEMA_DIGEST_MISMATCH/);
+  });
+
   it('returns a proposal-only ToolProposalV1 for a known READ tool', () => {
     const server = baseServer();
     const proposal = proposeMcpToolWithViterbiV2({ frames: [frame({ serverAuthorityId: ATLAS, toolName: 'search' })], servers: [server] });

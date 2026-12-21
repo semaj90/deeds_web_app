@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } from '$lib/server/retrieval/trusted-workspace-authority-v1.js';
 import { assertCandidateOrdinalMapIntegrityV1, candidateOrdinalMapV1Schema } from '../features/canonical-candidate-v1.js';
-import { currentCandidateFeatureAdmissionV1Schema, type CurrentCandidateFeatureAdmissionV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotOrdinalMapBindingErrorV1, currentCandidateFeatureAdmissionV1Schema, type CurrentCandidateFeatureAdmissionV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { materializeCandidateFeatureColumnar } from '../features/candidate-feature-columnar-v1.js';
 import { executeSearchRuntimeTopKV1, type SearchRuntimeTopKCallerInputV1, type SearchRuntimeTopKExecutionResultV1 } from './search-runtime-topk-caller-v1.js';
 import { renderAceProposalContextAndPlanV1 } from '../context/ace-context-proposal-renderer-v1.js';
 import { buildPromptPlanV1, PromptPlanV1Schema } from '../prefill/prompt-plan-v1.js';
@@ -250,6 +251,16 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         return blocked(request.requestId, 'REPRESENTATION_LINEAGE_MISMATCH', 'QUERY_REPRESENTATION');
       }
 
+      // Validate the numerical input before asking the admission owner to read it.
+      // The ranker must receive the same ordered rows and masks as the snapshot.
+      try {
+        input = { ...input, ordinalMap, snapshot: structuredClone(input.snapshot), columnar: structuredClone(input.columnar) };
+        const bindingError = candidateFeatureSnapshotOrdinalMapBindingErrorV1({ snapshot: input.snapshot, ordinalMap });
+        if (bindingError) return blocked(request.requestId, 'FEATURE_INPUT_BINDING_INVALID', 'FEATURE_SNAPSHOT', { reason: bindingError });
+        const columnar = materializeCandidateFeatureColumnar({ snapshot: input.snapshot, producerRevision: input.columnar.producerRevision });
+        if (sha(columnar) !== sha(input.columnar)) return blocked(request.requestId, 'FEATURE_INPUT_BINDING_INVALID', 'FEATURE_SNAPSHOT', { reason: 'COLUMNAR_SNAPSHOT_MISMATCH' });
+      } catch { return blocked(request.requestId, 'FEATURE_INPUT_BINDING_INVALID', 'FEATURE_SNAPSHOT'); }
+
       let featureResult: VerifiedContextFeatureSnapshotResultV1;
       if (cancelled()) return cancelled()!;
       try { featureResult = await ports.resolveFeatureSnapshot({ request, scope, ordinalMapChecksum: ordinalMap.ordinalMapChecksum, signal }); }
@@ -269,6 +280,8 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         || featureAdmission.snapshot.snapshotChecksum !== input.snapshot.snapshotChecksum) {
         return blocked(request.requestId, 'FEATURE_SNAPSHOT_LINEAGE_MISMATCH', 'FEATURE_SNAPSHOT');
       }
+      const admissionBindingError = candidateFeatureSnapshotOrdinalMapBindingErrorV1({ snapshot: featureAdmission.snapshot, ordinalMap });
+      if (admissionBindingError) return blocked(request.requestId, 'FEATURE_SNAPSHOT_LINEAGE_MISMATCH', 'FEATURE_SNAPSHOT', { reason: admissionBindingError });
       if (request.recommendationEvidence != null && typeof request.recommendationEvidence === 'object'
         && 'representationId' in request.recommendationEvidence && request.recommendationEvidence.representationId !== queryRepresentation.representationId) {
         return blocked(request.requestId, 'RECOMMENDATION_EVIDENCE_REJECTED', 'RECOMMENDATION_BINDING', { reason: 'RECOMMENDATION_BINDING_REPRESENTATION_MISMATCH' });

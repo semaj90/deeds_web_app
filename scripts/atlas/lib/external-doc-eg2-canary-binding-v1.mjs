@@ -3,6 +3,15 @@ import { createHash } from 'node:crypto';
 const sha = value => createHash('sha256').update(value).digest('hex');
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
+/** Extract query identity only after the same receipt and citation checks as the score binding. */
+export function readExternalDocEg2CanaryQueryBindingV1(input) {
+  bindExternalDocEg2CanaryV1(input);
+  const receipt = JSON.parse(Buffer.from(input.receiptBytes).toString('utf8'));
+  return { queryDigest: receipt.query.textSha256, queryVectorChecksum: `sha256:${receipt.query.vectorF32leSha256}`,
+    queryRecipeRevision: `Retrieval-query:${receipt.artifact}:${receipt.tokenizer}:${sha(input.prompts['Retrieval-query'])}`,
+    representationRevision: `diagnostic-eg2:${receipt.artifact}:${receipt.tokenizer}:Document:${sha(input.prompts.Document)}` };
+}
+
 /** Bind diagnostic EG2 scores to independently read citation bytes. No admission is conferred. */
 export function bindExternalDocEg2CanaryV1({ receiptBytes, receiptSha256, query, citations, frozenById, prompts }) {
   if (!digest(receiptSha256) || sha(receiptBytes) !== receiptSha256) throw new Error('EG2_CANARY_RECEIPT_CHECKSUM_MISMATCH');

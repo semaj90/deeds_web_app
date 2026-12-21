@@ -4,6 +4,7 @@ import {
   type AceContextManifestAdmissionV1,
 } from '../context/ace-context-manifest-admission-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { computeSelectedOrdinalSetChecksumV1 } from '../graph/context-manifest-v2.js';
 import {
   descriptorCacheKey,
   routeDomainWithLut,
@@ -62,11 +63,10 @@ export function prepareUnifiedResidencyAceBridgeV1(input: UnifiedResidencyAceBri
     return row;
   });
   const selectedOrdinals = selectedRows.map((row) => row.candidateOrdinal).sort((a, b) => a - b);
-  const selectedOrdinalSetChecksum = canonicalSha256V1({
-    schema: 'atlas.ace-context-selected-ordinal-set.v1',
-    candidateSnapshotRevision: snapshot.candidateSnapshotRevision,
+  const selectedOrdinalSetChecksum = computeSelectedOrdinalSetChecksumV1({
+    snapshotId: snapshot.candidateSnapshotRevision,
     ordinalMapChecksum: snapshot.ordinalMapChecksum,
-    ordinals: selectedOrdinals,
+    selectedOrdinals,
   });
   if (selectedOrdinalSetChecksum !== admission.selectedOrdinalSetChecksum) {
     throw new Error('ACE_SELECTED_ORDINAL_SET_CHECKSUM_MISMATCH');

@@ -13,10 +13,17 @@ import hashlib
 import json
 import os
 import time
+import threading
 import urllib.request
 from typing import Any, Callable, Mapping, Sequence
 
 import dspy
+try:
+    from python.parent_atlas_dspy_repair import meter_request_lm_v1, request_lm_budget_v1
+except ModuleNotFoundError as exc:
+    if exc.name != "python":
+        raise
+    from parent_atlas_dspy_repair import meter_request_lm_v1, request_lm_budget_v1
 from .doc14_bounded_rlm_recommender_v1 import (
     read_verified_source_span,
     run_bounded_dspy_recommendation_with_ace_manifest_v1,
@@ -73,6 +80,22 @@ class TaskKeyValueRecommendationSignature(dspy.Signature):
     recommendations_json: str = dspy.OutputField(
         desc='JSON list of {"key": str, "action": str, "supportingTaskKeys": [taskKey from task_rows_json]}.'
     )
+
+
+class OpenSpecSummaryValidationSignatureV1(dspy.Signature):
+    """Propose a grounded task summary for review using only supplied evidence."""
+
+    task_id: str = dspy.InputField()
+    task_text: str = dspy.InputField()
+    language: str = dspy.InputField()
+    source_revision: str = dspy.InputField()
+    obo_kv_pairs_json: str = dspy.InputField()
+    symbol_evidence_json: str = dspy.InputField()
+    official_documentation_json: str = dspy.InputField()
+    summary: str = dspy.OutputField(desc="One to three grounded sentences.")
+    domain_labels_json: str = dspy.OutputField(desc="Labels from supplied OBO IDs only.")
+    evidence_ids_json: str = dspy.OutputField(desc="Exact IDs from supplied evidence.")
+    unresolved_symbols_json: str = dspy.OutputField(desc="Symbols lacking qualified evidence.")
 
 
 def taskkv_gepa_metric_v1(
@@ -132,6 +155,7 @@ def build_native_dspy_lm_v1(
         api_key=os.environ.get("DSPY_LM_API_KEY") or "local-llama",
         engine="lm15",
         cache=False,
+        num_retries=0,
         max_tokens=1024,
         temperature=0.0,
     )
@@ -212,19 +236,23 @@ def run_dspy_predict_ace_recommender_v1(
         return build_native_dspy_lm_v1(base_url=base_url, requested_model_id=model_revision)
 
     try:
-        return run_bounded_dspy_recommendation_with_ace_manifest_v1(
-            question=task_query,
-            records=records,
-            context_manifest=context_manifest,
-            model_revision=model_revision,
-            program_revision=program_revision,
-            token_counter=token_counter,
-            lm=lm,
-            lm_resolver=_build_native_lm if lm is None else None,
-            max_context_tokens=None,
-            max_evidence_bytes=32_000,
-            max_output_chars=3_000,
-        )
+        with request_lm_budget_v1() as budget:
+            result = run_bounded_dspy_recommendation_with_ace_manifest_v1(
+                question=task_query,
+                records=records,
+                context_manifest=context_manifest,
+                model_revision=model_revision,
+                program_revision=program_revision,
+                token_counter=token_counter,
+                lm=meter_request_lm_v1(lm),
+                lm_resolver=(lambda: meter_request_lm_v1(_build_native_lm())) if lm is None else None,
+                max_context_tokens=None,
+                max_evidence_bytes=32_000,
+                max_output_chars=2048,
+            )
+            if budget.exhausted:
+                return reject("REQUEST_LM_BUDGET_EXHAUSTED")
+            return result
     except (TypeError, ValueError) as error:
         return {
             "schema": "atlas.dspy-predict-ace-recommendation.v1",
@@ -437,6 +465,8 @@ def configure_isolated_dspy_cache_v1(
         raise ValueError("DSPY_CACHE_MEMORY_LIMIT_OUT_OF_BOUNDS")
     if enable_disk_cache and (not disk_cache_dir or not str(disk_cache_dir).strip()):
         raise ValueError("DSPY_DISK_CACHE_DIR_REQUIRED")
+    if enable_disk_cache or enable_memory_cache:
+        raise ValueError("DSPY_SCOPED_RESPONSE_CACHE_IDENTITY_REQUIRED")
 
     dspy_module.configure_cache(
         enable_disk_cache=enable_disk_cache,
@@ -492,6 +522,40 @@ def build_rlm_interpreter_pool_v1(
     return dspy_module.InterpreterPool(**kwargs)
 
 
+class _BoundedPythonInterpreter(dspy.PythonInterpreter):
+    """Interrupt only the Deno child owned by this interpreter."""
+
+    def __init__(self, *, timeout_s: float, cancel_event: Any = None):
+        super().__init__(sync_files=False, sandbox_cache=False)
+        self._timeout_s = timeout_s
+        self._deadline: float | None = None
+        self._cancel_event = cancel_event
+
+    def execute(self, code: str, variables: Any = None) -> Any:
+        if self._deadline is None:
+            self._deadline = time.monotonic() + self._timeout_s
+        stopped = threading.Event()
+
+        def watch() -> None:
+            while not stopped.wait(0.02):
+                cancelled = self._cancel_event is not None and self._cancel_event.is_set()
+                if cancelled or time.monotonic() >= self._deadline:
+                    process = self.deno_process
+                    if process is not None and process.poll() is None:
+                        process.terminate()
+                        return
+
+        if (self._cancel_event is not None and self._cancel_event.is_set()) or time.monotonic() >= self._deadline:
+            raise TimeoutError("RLM_INTERPRETER_CANCELLED_OR_EXPIRED")
+        watcher = threading.Thread(target=watch, daemon=True)
+        watcher.start()
+        try:
+            return super().execute(code, variables=variables)
+        finally:
+            stopped.set()
+            watcher.join()
+
+
 def wrap_module_with_bounded_refine_v1(
     module: Any,
     *,
@@ -527,10 +591,16 @@ def create_bounded_dspy_rlm_v1(
     max_output_chars: int = 2048,
     max_chunks: int = 4,
     interpreter_factory: Any | None = None,
+    interpreter_timeout_s: float = 30.0,
+    cancel_event: Any = None,
 ) -> dict[str, Any]:
     """Instantiate a bounded DSPy RLM after scoped ACE rows pass readback checks."""
-    if not 1 <= max_iterations <= 4 or not 1 <= max_llm_calls <= 6 or not 256 <= max_output_chars <= 4096:
+    if (any(type(v) is not int for v in (max_iterations, max_llm_calls, max_output_chars))
+            or not 1 <= max_iterations <= 3 or not 1 <= max_llm_calls <= 4
+            or not 256 <= max_output_chars <= 2048):
         raise ValueError("INVALID_RLM_BUDGET")
+    if isinstance(interpreter_timeout_s, bool) or not 0 < interpreter_timeout_s <= 30:
+        raise ValueError("INVALID_RLM_INTERPRETER_TIMEOUT")
     tools_bundle = build_bounded_rlm_tools_v1(
         context_manifest,
         scoped_readback=scoped_readback,
@@ -544,8 +614,11 @@ def create_bounded_dspy_rlm_v1(
         "max_output_chars": max_output_chars,
         "tools": [tools_bundle["search_manifest_chunks"], tools_bundle["verify_utf8_span"]],
     }
-    if interpreter_factory is not None:
-        rlm_kwargs["interpreter_factory"] = interpreter_factory
+    # Pin the sandbox owner so a process-wide LocalInterpreter setting cannot
+    # silently replace it. Explicit factories remain available for tests.
+    rlm_kwargs["interpreter_factory"] = interpreter_factory or (
+        lambda: _BoundedPythonInterpreter(timeout_s=interpreter_timeout_s, cancel_event=cancel_event)
+    )
     rlm = dspy.RLM(
         AceGroundedRecommendationSignature,
         **rlm_kwargs,
@@ -581,7 +654,9 @@ def run_pooled_bounded_dspy_rlm_batch_v1(
     if (not 1 <= len(requests) <= 4 or lm is None or not callable(token_counter)
             or not isinstance(model_revision, str) or not model_revision.strip()):
         raise ValueError("INVALID_POOLED_RLM_BATCH")
-    pool = build_rlm_interpreter_pool_v1(size=pool_size)
+    pool = build_rlm_interpreter_pool_v1(
+        size=pool_size, factory=lambda: _BoundedPythonInterpreter(timeout_s=30.0),
+    )
     try:
         results = []
         for query, manifest, readback in requests:
@@ -620,6 +695,15 @@ def run_bounded_dspy_rlm_v1(
     tools = runtime.get("tools")
     if not isinstance(tools, Mapping) or runtime.get("rlm") is None:
         return refuse("BOUNDED_RLM_RUNTIME_REQUIRED")
+    rlm = runtime["rlm"]
+    if isinstance(rlm, dspy.RLM):
+        if getattr(rlm, "sub_lm", None) is not None or any(
+            getattr(getattr(rlm, name, None), "lm", None) is not None
+            for name in ("generate_action", "extract")
+        ):
+            return refuse("RLM_PREBOUND_MODEL_NOT_ALLOWED")
+        if lm is not None and not isinstance(lm, dspy.BaseLM):
+            return refuse("RLM_DSPY_MODEL_REQUIRED")
     manifest = tools.get("context_manifest")
     records = tools.get("records")
     if not isinstance(manifest, Mapping) or not isinstance(records, list):
@@ -647,7 +731,7 @@ def run_bounded_dspy_rlm_v1(
             return refuse("ACE_VERIFIED_READBACK_MUTATED")
     except Exception:
         return refuse("ACE_VERIFIED_READBACK_INVALID")
-    if not 1 <= max_output_chars <= 4096:
+    if type(max_output_chars) is not int or not 1 <= max_output_chars <= 2048:
         return refuse("INVALID_RLM_OUTPUT_BUDGET")
 
     active_lm = lm
@@ -658,11 +742,14 @@ def run_bounded_dspy_rlm_v1(
             active_lm = build_native_dspy_lm_v1(base_url=base_url, requested_model_id=active_model_id)
         if not active_model_id:
             return refuse("MODEL_REVISION_REQUIRED_FOR_INJECTED_LM")
-        with dspy.context(lm=active_lm):
-            prediction = runtime["rlm"](
-                task_query=task_query,
-                context_manifest_json=runtime.get("contextManifestJson", ""),
-            )
+        with request_lm_budget_v1() as budget:
+            with dspy.context(lm=meter_request_lm_v1(active_lm)):
+                prediction = runtime["rlm"](
+                    task_query=task_query,
+                    context_manifest_json=runtime.get("contextManifestJson", ""),
+                )
+            if budget.exhausted:
+                return refuse("REQUEST_LM_BUDGET_EXHAUSTED")
         get_value = lambda name: prediction.get(name) if isinstance(prediction, Mapping) else getattr(prediction, name, None)
         recommendation = get_value("recommendation")
         cited_chunk_id = get_value("cited_chunk_id")
@@ -692,7 +779,8 @@ def run_bounded_dspy_rlm_v1(
             "evidenceTokensUsed": (tools.get("tokenState") or {}).get("used"),
             "recommendation": recommendation.strip(),
             "citation": citation,
-            "budgets": dict(runtime.get("budgets") or {}),
+            "budgets": {**dict(runtime.get("budgets") or {}), "requestLmCallsUsed": budget.used,
+                        "maxRequestLmCalls": budget.limit},
             "citationVerified": True,
             "canonicalAuthority": False,
             "writesPerformed": False,

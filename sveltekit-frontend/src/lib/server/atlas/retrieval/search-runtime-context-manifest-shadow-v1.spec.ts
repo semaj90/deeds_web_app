@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createChunkRetrievalProfileV2 } from './chunk-retrieval-profile-v2.js';
 import { runSearchRuntimeContextManifestShadowV1 } from './search-runtime-context-manifest-shadow-v1.js';
-import { bridgeSemanticSearchAceV1 } from '../context/semantic-search-ace-bridge-v1.js';
+import { bridgeSemanticSearchAceV1, invokeSemanticAcePlanV1 } from '../context/semantic-search-ace-bridge-v1.js';
 import { countLlama8090TokensV1 } from '../context/task-evidence-brief-v1.js';
 import type { SearchRuntimeLiveFeatureSupplementV1 } from './search-runtime-live-feature-join-v1.js';
 import { CANDIDATE_FEATURE_NAMES } from '../contracts/feature-extraction-v1.js';
@@ -130,6 +130,8 @@ describe('SearchRuntime ContextManifest shadow caller v1', () => {
         promptTemplateRevision: 'template:1', instructionRevision: 'instruction:1',
         adapterRevision: null, toolSchemaRevision: 'tools:1', systemPolicyRevision: 'policy:1',
         stablePrefix: 'Evidence', sourceFetchPort, countTokens: (text) => countLlama8090TokensV1({ text, modelId: 'ornith-1.5-9b' }),
+        instructionText: 'Use only the supplied evidence.', countChatTokens: async () => ({ tokens: 100,
+          modelId: 'ornith-1.5-9b', tokenSha256: 'a'.repeat(64), promptSha256: 'b'.repeat(64) }),
       } });
     expect(plan.serializedManifestTokenCount).toBeGreaterThan(0);
     expect(plan.serializedManifestTokenCount).toBeLessThanOrEqual(4096);
@@ -142,6 +144,8 @@ describe('SearchRuntime ContextManifest shadow caller v1', () => {
       tokenizerRevision: 'fixture-tokenizer', promptTemplateRevision: 'template:1',
       instructionRevision: 'instruction:1', modelRevision: 'model:1', adapterRevision: null,
       toolSchemaRevision: 'tools:1', systemPolicyRevision: 'policy:1', stablePrefix: 'Evidence', sourceFetchPort,
+      instructionText: 'Use only the supplied evidence.', countChatTokens: async () => ({ tokens: 100,
+        modelId: 'model:1', tokenSha256: 'a'.repeat(64), promptSha256: 'b'.repeat(64) }),
       countTokens: async (s: string) => s.split(/\s+/).length,
     };
     const input = { shadow, packets: result.packets, requestId: 'request:one', query: 'find one', workspaceRevision: WORKSPACE, binding };
@@ -161,6 +165,23 @@ describe('SearchRuntime ContextManifest shadow caller v1', () => {
     expect(plan.sourceBindings[0]?.sourceRevision).toBe(SOURCE);
     expect(plan.sourceBindings[0]).toMatchObject({ domainHint: 'retrieval', domainHintAuthority: false });
     await expect(bridgeSemanticSearchAceV1({ ...input, binding: { ...binding, countTokens: async () => 5000 } })).rejects.toThrow('TOKEN_BUDGET_EXCEEDED');
+    expect(plan.promptPlan.segments.map(s => s.kind)).toEqual(['SYSTEM', 'INSTRUCTION', 'EVIDENCE', 'USER_QUERY']);
+    let countedMessages: readonly { role: string; content: string }[] = [];
+    const counted = await bridgeSemanticSearchAceV1({ ...input, binding: { ...binding,
+      countChatTokens: async messages => { countedMessages = messages; return { tokens: 100, modelId: 'model:1',
+        tokenSha256: 'a'.repeat(64), promptSha256: 'b'.repeat(64) }; } } });
+    expect(countedMessages).toEqual([{ role: 'system', content: 'Evidence' },
+      { role: 'user', content: 'Use only the supplied evidence.\n\nexport function one() {}\n\nfind one' }]);
+    expect(counted.chatMessagesChecksum).toMatch(/^[a-f0-9]{64}$/);
+    const invoke = vi.fn(async () => ({ content: 'verified' }));
+    await expect(invokeSemanticAcePlanV1(structuredClone(counted), { invoke } as never)).rejects.toThrow('COUNTED_DISPATCH_REQUIRED');
+    await invokeSemanticAcePlanV1(counted, { invoke } as never);
+    expect(invoke).toHaveBeenCalledWith('Evidence', countedMessages[1].content, expect.objectContaining({
+      modelRevision: 'model:1', expectedPromptTokenSha256: 'a'.repeat(64), maxInputTokens: Math.min(4096, shadow.manifest!.manifest.v1.tokenBudget),
+    }), undefined, undefined);
+    await expect(invokeSemanticAcePlanV1(counted, { invoke } as never)).rejects.toThrow('COUNTED_DISPATCH_REQUIRED');
+    await expect(bridgeSemanticSearchAceV1({ ...input, binding: { ...binding, countChatTokens: async () => ({ tokens: 4097, modelId: 'model:1', tokenSha256: 'a'.repeat(64), promptSha256: 'b'.repeat(64) }) } })).rejects.toThrow('CHAT_TOKEN_BUDGET_EXCEEDED');
+    await expect(bridgeSemanticSearchAceV1({ ...input, binding: { ...binding, countChatTokens: async () => ({ tokens: NaN, modelId: 'model:1', tokenSha256: 'a'.repeat(64), promptSha256: 'b'.repeat(64) }) } })).rejects.toThrow('CHAT_TOKEN_COUNT_INVALID');
     if (shadow.status !== 'ADMITTED') throw new Error('EXPECTED_ADMITTED');
     await expect(bridgeSemanticSearchAceV1({ ...input, shadow: { ...shadow, manifest: {
       ...shadow.manifest, manifest: { ...shadow.manifest.manifest, identityChecksum: 'f'.repeat(64) },

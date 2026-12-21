@@ -36,7 +36,10 @@ import type { PageData } from './$types.js';
 			points: Array<{ ordinal: number; x: number; y: number; z: number | null; w: number | null }>;
 			candidateOrdinalMapSha256: string; cells: number[] } } | null;
 		mixed: { sha256: string; report: { docCount: number; taskCount: number;
-			code: { retrieved: number; lineageQualified: number; localByteVerified: number; workspaceCurrentness: string };
+			code: { retrieved: number; lineageQualified: number; localByteVerified: number; workspaceCurrentness: string;
+				deployedBm25Nominations?: number; exactSymbolNominations?: number };
+			promptSelection?: { selectedIds: string[]; droppedIds: string[] };
+			selectedManifestChecksum?: string | null;
 			workspaceAuthority: { status: string; reason: string | null };
 			eg2Canary: { matchedCitations: number; unavailableCitations: number };
 			diagnosticWholePromptTokenReadback: { status: string; tokens: number | null; selected: number };
@@ -397,6 +400,18 @@ import type { PageData } from './$types.js';
 							<p>Workspace {diagnostics.mixed.report.code.workspaceCurrentness} · authority {diagnostics.mixed.report.workspaceAuthority.reason ?? diagnostics.mixed.report.workspaceAuthority.status}</p>
 							<p>EG2 citation matches {diagnostics.mixed.report.eg2Canary.matchedCitations} · unavailable {diagnostics.mixed.report.eg2Canary.unavailableCitations}</p>
 							<p>Whole prompt {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.tokens ?? 'unavailable'} tokens · {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.status} · {diagnostics.mixed.report.diagnosticWholePromptTokenReadback.selected} selected</p>
+							{#if diagnostics.mixed.report.code.deployedBm25Nominations !== undefined}
+								<p>Code nominations · BM25 {diagnostics.mixed.report.code.deployedBm25Nominations} · exact symbols {diagnostics.mixed.report.code.exactSymbolNominations ?? 'unavailable'}</p>
+							{/if}
+							{#if diagnostics.mixed.report.promptSelection}
+								<details class="text-sm">
+									<summary>Selected evidence identities · {diagnostics.mixed.report.selectedManifestChecksum ? 'manifest verified' : 'manifest unavailable'}</summary>
+									{#if diagnostics.mixed.report.selectedManifestChecksum}<p class="font-mono text-xs break-all">{diagnostics.mixed.report.selectedManifestChecksum}</p>{/if}
+									{#each diagnostics.mixed.report.promptSelection.selectedIds as id (id)}
+										<p class="font-mono text-xs break-all">{id}</p>
+									{/each}
+								</details>
+							{/if}
 							{#if diagnostics.mixed.report.graphRecommendations}
 								{@const graph = diagnostics.mixed.report.graphRecommendations}
 								<p>Graph witnesses {graph.recommendations.length} · cluster nominations {graph.clusterRecommendations.length} · OBO proposals {graph.tuples.length}</p>

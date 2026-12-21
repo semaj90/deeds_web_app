@@ -2109,3 +2109,63 @@ Semantic ACE handoff follow-up: the request-local one-use dispatch binds the exa
 ACE authenticated stream now measures the exact hydrated system/user chat using the serving tokenizer, enforces the 4096 and request input limits, and binds the token digest to inference preflight. Token readback follows request cancellation. Invoker reuse is scoped to the normalized serving endpoint. Focused route/tokenizer/invocation tests: 29 passed. Frontend check: 0 errors, 7 existing CSS warnings. Live read-only Ornith model/template/tokenize probe returned 28 tokens. Authenticated source-qualified generation remains unproven; no persistent writes or deployment.
 
 Verified EG2 request isolation: the context composition now copies and freezes the validated query vector and representation before passing them to retrieval. A regression verifies mutations to both the provider inputs and the original owner buffers cannot alter the scoring identity. Focused context, EG2 provider and composition suites passed 42/42. The live provider composition and authenticated replay remain unproven. No canonical writes or deployment.
+Frontend check after EG2 request isolation: 0 errors, 7 existing CSS warnings.
+EG2 composition also rejects non-unit or nonfinite FP32 query vectors even when their digest matches. Context suite now 36/36. The full frontend check preceded this final guard.
+
+Verified context numerical handoff now independently validates snapshot rows against the ordinal map, reconstructs packed feature values and masks, and copies inputs before asynchronous admission. It also rechecks the admitted snapshot content checksum. Substituted rows, packed values, and tampered admissions are refused. Context tests 39/39, Top-K and EG2 composition 5/5; frontend check 0 errors, 7 existing CSS warnings. Live provider composition and authenticated replay remain unproven. No canonical writes or deployment.
+
+### Request-scoped native RLM meter — local follow-up
+
+- Replaced global DSPy LM method patching with the existing request-scoped meter in `python/parent_atlas_dspy_repair.py`. Native subcalls share the limit; nested scopes cannot change it.
+- Focused CPU regression: 119 passed across repair, conflict judge, domain allowlist and bounded RLM suites. Includes real DSPy with a scripted interpreter and dummy LM.
+- Live existing :8122 `/v1/rlm` returned HTTP 200 with 4 guarded calls, 3 trajectory steps and 0 tool calls in 23.657 s. This establishes API dispatch only; the deployed process has not been restarted to load the local meter change.
+- Container image `sha256:3b4d8e8ff0b8622872cb86e6e0f910b18a068b2a4596016c9975f6cbe3e25e22` reports DSPy 3.5.0, GEPA 0.1.4 and Deno 2.9.9. `/health` and :8100 health passed; :8090 `/props` identifies Ornith.
+- Production admission and training eligibility remain false. Live OAK tool use, Go read-only tool wiring and deployment of the local meter remain separate verification gates. No datastore writes or restarts were performed.
+### Wave 35 bounded lineage and retrieval review
+
+#### Wave 35 follow-up — diagnostic evidence and remaining work
+
+- The frozen structural index was built locally from 2,048 source-verified rows using `:8095` and the Markdown segmenter. It contains 9,097 parser declarations, 5,645 unresolved relation observations, 1,980 Markdown sections and 1,699 domain candidates. The TypeScript compiler pass found 5,204 declaration spans across 1,314 files. The entity canary verified 721 mention spans across 64 files. These remain proposals; canonical symbol and entity bindings are absent.
+- Feature meanings and mask bits are recorded in `.tmp/review/wave35-feature-definitions-v1.json`. The linked proposal index is `.tmp/review/wave35-linked-feature-candidates-v1.ndjson` with its checksum in the matching receipt. No source was sent to Firecrawl. Seven oversized files and one parser refusal remain in the v2 receipt; 31 parser results report recovery with errors.
+- [ ] Resolve declaration and relation endpoints against revision-qualified symbol versions and independently review domain/entity mappings. Retain unresolved edges for review.
+- [ ] Review the 500 domain examples and retrieval judgments, then qualify graph fanout and source-bound ACE replay. The 13D query mask remains separate from static span metadata.
+
+The existing `atlas-rank-features-v1` mask uses little-endian UINT16, LSB0. Its bit positions are listed below. A set bit means a producer supplied a verified observation, including a valid zero. Missing observations stay null and have a clear bit.
+
+| Bit | Feature | Meaning |
+| ---: | --- | --- |
+| 0 | `eg2_768_cos` | Canonical 768D query/document cosine |
+| 1 | `eg2_512_cos` | Normalized MRL512 cosine |
+| 2 | `eg2_256_cos` | Normalized MRL256 cosine |
+| 3 | `eg2_128_cos` | Normalized MRL128 cosine |
+| 4 | `bm25_csr_norm` | CPU BM25 CSR score scaled by the cohort maximum |
+| 5 | `byte_ngram_csr_norm` | UTF-8 byte n-gram similarity |
+| 6 | `obo_overlap` | Qualified ontology concept overlap |
+| 7 | `tree_graphsage_cos` | Qualified GraphSAGE embedding cosine |
+| 8 | `ppr_score` | Query-seeded personalized PageRank |
+| 9 | `explicit_symbol_hit` | Exact query match against a bound symbol |
+| 10 | `user_term_weight_norm` | Matched query term weights, scaled and capped |
+| 11 | `ast_depth_norm` | Enclosing declaration depth divided by 16, capped |
+| 12 | `byte_span_log_norm` | `log1p(verified byte length) / 10`, capped |
+
+Title, language, declarations, relations, domain, concepts and entities are source metadata. They do not set query-dependent rank bits by themselves. The 16D padded compute layout and THV1 Mode-7 affine transform retain their separate contracts.
+
+- Source-byte readback verified 2,048 frozen chunks; only one source has an active symbol version, and its exact symbol-span binding is still unproven. The 500 query proposals and 40 task candidates have no independently reviewed labels or execution grants. Ten live `:8095` classification proposals yielded five mapped ATLASDOM candidates; none are reviewed entities.
+- The 64-row CPU diagnostic moved from mask `0x1430` to `0x143f` (256 to 512 of 832 cells). Four EG2 cosine features use a CPU query against historical TRT document vectors and remain diagnostic. Arrow/ATen and Go/TS/Python wire checks passed within their stated scopes. This cohort is separate from the admitted Go workspace.
+- The authenticated scoped Go probe reconciled 3/3 candidates; unscoped returned 503. CPU BM25 on 500 source-text queries measured Recall@10 0.376, MRR@10 0.3412 and nDCG@10 0.3498. These weak self-text labels do not establish relevance or deployed ParadeDB performance.
+- MSVC verified the 26-byte golden fixture. The isolated lexical-score repair has a failing baseline and passing regression with a proposal-only LearningOutcomeV1. FC-07 remains open because the full task requires qualified deployed lane comparison. The live `:8090` tokenizer/synthesis endpoint refused connections; full ACE task replay remains unproven.
+- [ ] Qualify eight lineage CAS rows against exact source bytes and canonical producer bindings. Current proposal has zero rows.
+- [ ] Bind structural spans to canonical symbol versions and independently review 500 domain examples and 500 retrieval judgments.
+- [ ] Obtain current graph/workspace authority for PPR, then evaluate 40 authorized repair tasks and one complete ACE replay.
+- [ ] Review the separate migration and persistent-write proposals before any application. Keep production and training admission false.
+- Current receipts and file hashes are listed in `.tmp/review/wave35-evidence-summary-v2.json`.
+
+- PG18 catalog, constraints and indexes were inspected read-only. Proposed query-observation columns on the existing `atlas_observation_feature_rows` owner have matching Drizzle definitions and separate unexecuted SQL up/down proposals in `.tmp/review/wave35-feature-observations-proposed-{up,down}.sql`. A query-scoped feature revision is required with the existing primary key. Migration approval and rollback data preservation remain pending.
+- The bounded source-verified replay examined 105 rows and retained 64. Its actual mask is `0x1430` (CPU BM25 reference, byte n-gram, weighted terms, byte span). This is diagnostic query evidence, not deployed ParadeDB or production ranking proof. The separate Wave 31 cohort used `0x1000`.
+- The frozen diagnostic cohort contains 64 rows with zero reviewed labels. The historical fixture verification failed on an ontology checksum mismatch. Do not rewrite its pinned revision. See `.tmp/review/wave35-frozen-lineage-cohort-v1.json`.
+- The live scoped Go probe returned 3/3 reconciled candidates for workspace `e0a457ea`; unscoped access refused. The 64-row cohort uses a different workspace, `e24bb971`. A bounded symbol readback for that cohort returned zero active symbol versions. Eight-row CAS admission remains unqualified.
+- The bounded CPU E-means run converged on 2,048 vectors with mean cosine 0.865049. The standalone MSVC golden binary verifier passed. Neither establishes held-out ranking quality.
+- The LangGraph review workflow and symbol/document reverse lookup have local tests. TRACE MCP was unreachable; full authenticated ACE task execution and independently reviewed labels remain pending. No datastore writes, migration application, GPU work, training, commit or push occurred.
+- Evidence and artifact hashes are in `.tmp/review/wave35-evidence-summary-v1.json`. Keep production admission and training eligibility false.
+- Final bounded validation passed 113 Python tests and 49 focused Vitest tests before the additional duplicate-link test, which passed in the six-test LUT suite. Frontend check passed with zero errors and seven existing warnings. The read-only external-document census found 864 chunks, 12 null embeddings, 856 empty symbol arrays, 674 empty signature arrays and 864 empty concept and domain-tag arrays. These counts do not establish semantic correctness.
+- Separate operator requests are in `.tmp/review/wave35-operator-approvals-v1.json`. No eight-row CAS proposal qualified. The diagnostic 64-row cohort has no reviewed labels; the requested 2,048/500/500/40 corpus remains incomplete.

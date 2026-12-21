@@ -10,6 +10,7 @@
 
 import fetch from 'node-fetch';
 import { createHash } from 'node:crypto';
+import { normalizeLlamaServerBaseUrlV1 } from '../ai/llama-server-model-resolver.js';
 
 export interface GemmaRequest {
   model: string;
@@ -46,7 +47,7 @@ export class Gemma4Invoker {
   private timeoutMs: number = 90000; // 90 seconds
 
   constructor(gemmaUrl: string = process.env.LLAMA_SERVER_URL ?? 'http://127.0.0.1:8090') {
-    this.gemmaUrl = gemmaUrl;
+    this.gemmaUrl = normalizeLlamaServerBaseUrlV1(gemmaUrl);
   }
 
   /**
@@ -80,7 +81,7 @@ export class Gemma4Invoker {
    * finish_reason:"length". Streaming accumulates content deltas as they
    * arrive and correctly stops on [DONE] regardless of thinking length.
    */
-  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number; reservedOutputTokens: number; contextLimitTokens: number }, onContentDelta?: (content: string) => void, cancellation?: AbortSignal): Promise<GemmaResponse> {
+  async invoke(systemPrompt: string, userQuery: string, bound?: { modelRevision: string; maxInputTokens: number; reservedOutputTokens: number; contextLimitTokens: number; expectedPromptTokenSha256?: string }, onContentDelta?: (content: string) => void, cancellation?: AbortSignal): Promise<GemmaResponse> {
     const model = await this.resolveModel(!!bound, cancellation);
 
     const request: GemmaRequest & { stream: true } = {
@@ -125,6 +126,8 @@ export class Gemma4Invoker {
       }
       verifiedInputTokens = tokens.length;
       promptTokenSha256 = createHash('sha256').update(JSON.stringify(tokens), 'utf8').digest('hex');
+      if (bound.expectedPromptTokenSha256 !== undefined && promptTokenSha256 !== bound.expectedPromptTokenSha256)
+        throw new Error('GEMMA_PROMPT_TOKEN_IDENTITY_MISMATCH');
       if (verifiedInputTokens > bound.maxInputTokens) throw new Error('GEMMA_INPUT_BUDGET_EXCEEDED');
     }
 
@@ -149,14 +152,22 @@ export class Gemma4Invoker {
       let streamModelVerified = false;
       let streamFinished = false;
       const pendingDeltas: string[] = [];
+      let receivedBytes = 0;
       const finishBoundStream = () => {
         if (bound && (finishReason !== 'stop' || !streamModelVerified || !usage))
           throw new Error('GEMMA_STREAM_INCOMPLETE');
+        if (bound && !assembled.trim()) throw new Error('GEMMA_STREAM_EMPTY_CONTENT');
         if (bound) for (const delta of pendingDeltas) onContentDelta?.(delta);
       };
       const decoder = new TextDecoder();
       let buf = '';
       for await (const chunk of response.body as any) {
+        if (bound) {
+          receivedBytes += (chunk as Uint8Array).byteLength;
+          if (!Number.isSafeInteger(receivedBytes) || receivedBytes > 4 * 1024 * 1024) {
+            throw new Error('GEMMA_STREAM_BYTE_LIMIT');
+          }
+        }
         buf += decoder.decode(chunk as Buffer, { stream: true });
         const lines = buf.split('\n');
         buf = lines.pop() ?? '';
@@ -279,10 +290,17 @@ Context size: ${aceContext.compressed_tokens} tokens (from ${aceContext.total_to
 }
 
 let invoker: Gemma4Invoker | null = null;
+let invokerEndpoint: string | null = null;
+
+export function resolveGemmaServingEndpointV1(gemmaUrl?: string): string {
+  return normalizeLlamaServerBaseUrlV1(gemmaUrl ?? process.env.LLAMA_SERVER_URL ?? 'http://127.0.0.1:8090');
+}
 
 export function getGemma4Invoker(gemmaUrl?: string): Gemma4Invoker {
-  if (!invoker) {
-    invoker = new Gemma4Invoker(gemmaUrl);
+  const endpoint = resolveGemmaServingEndpointV1(gemmaUrl);
+  if (!invoker || invokerEndpoint !== endpoint) {
+    invoker = new Gemma4Invoker(endpoint);
+    invokerEndpoint = endpoint;
   }
   return invoker;
 }

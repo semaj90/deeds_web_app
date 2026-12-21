@@ -63,11 +63,11 @@ export type ShadowSourcePreflightV1 =
   | {status:'UNAVAILABLE'; reason:string; rows:null; admission:'NOT_PERFORMED'}
   | {status:'SOURCE_VERIFIED_NOT_ADMITTED'; reason:null; rows:SearchRuntimeContextManifestShadowSourceRowsV1; admission:'NOT_PERFORMED'};
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
-const nonempty=(v:unknown):v is string=>typeof v==='string'&&v.length>0;
+const nonempty=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0;
 const hash=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{64}$/i.test(v);
 const isUint8Array=(value:unknown):value is Uint8Array=>ArrayBuffer.isView(value)&&Object.prototype.toString.call(value)==='[object Uint8Array]';
 const isRecord=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
-const isFiniteNumber=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
+const isFiniteNumber=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1;
 function isLiveFeatureSupplement(value:unknown):value is SearchRuntimeLiveFeatureSupplementV1 {
   if(!isRecord(value)||!isRecord(value.producerRevisions)||!Array.isArray(value.evidenceRefs))return false;
   const producerRevisionKeys=Object.keys(value.producerRevisions).sort();

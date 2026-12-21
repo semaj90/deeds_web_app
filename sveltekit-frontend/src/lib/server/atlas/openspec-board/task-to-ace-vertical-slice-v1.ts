@@ -64,11 +64,14 @@ export interface TaskToAceVerticalSliceInputV1 {
     representationRevision: string;
     modelArtifactSha256: string;
     graphRevision: string | null;
+    /** Digest of the actual qualified query vector used for local scoring. */
+    expectedQueryVectorSha256?: string;
   }) => Promise<{
     selectedCanonicalChunkIds: readonly string[];
     /** Lane availability must come from the selected SearchRuntime evidence, not defaults. */
     featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>>;
     graphAdmission?: GraphFeatureSnapshotAdmissionV1;
+    verifiedQueryVectorSha256?: string;
     receipt: unknown;
   }>;
   pool: Pick<pg.Pool, 'query'>;
@@ -650,6 +653,19 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   let suppliedGraphAdmission: GraphFeatureSnapshotAdmissionV1 | undefined;
   const parentOrdinalMap = ordinalMap;
   let featureLanesByCanonicalId: Readonly<Record<string, readonly CandidateFeatureLaneV1[]>> = {};
+  let qualifiedQuery: QualifiedEg2QueryForCandidatesV1 | undefined;
+  let semanticScores: Map<string, number> | null = null;
+  try {
+    qualifiedQuery = input.resolveQualifiedEg2Query ? await input.resolveQualifiedEg2Query(representationRevision) : input.qualifiedEg2Query;
+    if (qualifiedQuery) semanticScores = scoreQualifiedEg2CandidatesV1({ query: qualifiedQuery, workspaceRevision,
+      representationRevision, chunks: provenChunks,
+      proofs: new Map(provenChunks.map(chunk => [chunk.chunkRowId, canonicalEg2Readbacks!.get(chunk.chunkRowId)!])) });
+  } catch {
+    return { schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
+      status: 'BLOCKED_NUMERICAL_ARTIFACT' as const, blocker: 'QUALIFIED_EG2_QUERY_SCORE_INVALID',
+      checkedRefs: [...candidateRefs], task: taskView.task, taskIdentity: taskView.identity,
+      contextManifest: null, canonicalAuthority: false as const, writesPerformed: false as const };
+  }
   if (input.retrieveBeforeAce) {
     try {
       const retrieval = await input.retrieveBeforeAce({
@@ -660,7 +676,11 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         representationRevision,
         modelArtifactSha256: canonicalEg2Readbacks.get(provenChunks[0]!.chunkRowId)!.modelArtifactSha256,
         graphRevision,
+        ...(qualifiedQuery ? { expectedQueryVectorSha256: `sha256:${qualifiedQuery.representation.vectorDigest}` } : {}),
       });
+      if (qualifiedQuery && retrieval.verifiedQueryVectorSha256 !== `sha256:${qualifiedQuery.representation.vectorDigest}`) {
+        throw new Error('TASK_TO_ACE_RETRIEVAL_QUERY_VECTOR_MISMATCH');
+      }
       const selectedIds = new Set(retrieval.selectedCanonicalChunkIds);
       if (selectedIds.size === 0 || selectedIds.size !== retrieval.selectedCanonicalChunkIds.length
         || [...selectedIds].some((id) => !ordinalMap.candidates.some((candidate) => candidate.canonicalId === id))) {
@@ -720,18 +740,9 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
     return chunk;
   });
 
-  let qualifiedQuery: QualifiedEg2QueryForCandidatesV1 | undefined;
-  let semanticScores: Map<string, number> | null = null;
-  try {
-    qualifiedQuery = input.resolveQualifiedEg2Query ? await input.resolveQualifiedEg2Query(representationRevision) : input.qualifiedEg2Query;
-    if (qualifiedQuery) semanticScores = scoreQualifiedEg2CandidatesV1({ query: qualifiedQuery, workspaceRevision,
-      representationRevision, chunks: provenChunks,
-      proofs: new Map(provenChunks.map(chunk => [chunk.chunkRowId, canonicalEg2Readbacks!.get(chunk.chunkRowId)!])) });
-  } catch {
-    return { schema: 'atlas.task-to-ace-vertical-slice.v1' as const,
-      status: 'BLOCKED_NUMERICAL_ARTIFACT' as const, blocker: 'QUALIFIED_EG2_QUERY_SCORE_INVALID',
-      checkedRefs: [...candidateRefs], task: taskView.task, taskIdentity: taskView.identity,
-      contextManifest: null, canonicalAuthority: false as const, writesPerformed: false as const };
+  if (semanticScores) {
+    const selectedScores = new Map([...semanticScores].filter(([id]) => provenChunks.some(chunk => chunk.canonicalChunkId === id)));
+    semanticScores = selectedScores;
   }
   const featureRevision = sha256OfBuffer(JSON.stringify({
     schema: 'atlas.task-to-ace-feature-snapshot.v1',

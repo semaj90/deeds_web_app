@@ -153,8 +153,8 @@ function deterministicScore(
     content: '',
     retrievedRank: candidate.rankBefore,
     denseScore:             candidate.denseScore ?? (candidate.scoreSource === 'qdrant' ? normalisedFusion : undefined),
-    // `bm25Score` is a legacy scorer input name; provenance remains scoreSource (FTS vs trigram).
-    bm25Score:              candidate.bm25Score ?? ((candidate.scoreSource === 'postgres_fts' || candidate.scoreSource === 'postgres_trigram') ? normalisedFusion : undefined),
+    // Fusion, FTS and trigram scores cannot establish a BM25 observation.
+    bm25Score:              candidate.bm25Score,
     astScore:               candidate.astScore ?? (candidate.scoreSource === 'ast_tree' ? normalisedFusion : undefined),
     graphScore:             candidate.graphScore,
     pagerankScore:          candidate.pagerankScore,

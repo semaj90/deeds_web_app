@@ -59,12 +59,14 @@ _request_lm_budget: ContextVar[RequestLMBudgetV1 | None] = ContextVar("atlas_req
 
 
 @contextmanager
-def request_lm_budget_v1():
+def request_lm_budget_v1(limit: int | None = None):
     existing = _request_lm_budget.get()
     if existing is not None:
+        if limit is not None and existing.limit != limit:
+            raise ValueError("REQUEST_LM_BUDGET_SCOPE_LIMIT_MISMATCH")
         yield existing
         return
-    budget = RequestLMBudgetV1()
+    budget = RequestLMBudgetV1(4 if limit is None else limit)
     token = _request_lm_budget.set(budget)
     try:
         yield budget
@@ -1755,33 +1757,48 @@ def run_bounded_native_rlm_query_v1(
     nlp_endpoint = (nlp_base_url or os.environ.get("ATLAS_NLP_8095_URL") or "http://host.docker.internal:8095").rstrip("/")
 
     tool_log: list[dict[str, Any]] = []
+    tool_lock = Lock()
 
     def resolve_query_intent(query: str) -> str:
         """Read-only OAK/OBO concept classification via :8095/step1/query-intent."""
-        if len(tool_log) >= max_tool_calls:
-            return json.dumps({"error": "TOOL_BUDGET_EXHAUSTED"})
         t_tool = time.perf_counter()
+        # Charge attempts before I/O, including failures and timeouts.
+        observation = {"tool": "resolve_query_intent", "backend": ":8095/step1/query-intent"}
+        with tool_lock:
+            if len(tool_log) >= max_tool_calls:
+                return json.dumps({"error": "TOOL_BUDGET_EXHAUSTED"})
+            tool_log.append(observation)
         req = urllib.request.Request(
             f"{nlp_endpoint}/step1/query-intent",
             data=json.dumps({"query": str(query)[:200]}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = json.loads(resp.read().decode("utf-8"))
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                body = resp.read(65537)
+            if len(body) > 65536:
+                raise ValueError("TOOL_RESPONSE_TOO_LARGE")
+            raw = json.loads(body.decode("utf-8"))
+            if not isinstance(raw, Mapping):
+                raise ValueError("TOOL_RESPONSE_INVALID")
+        except (OSError, ValueError, UnicodeError):
+            observation.update(status="FAILED", elapsedMs=round((time.perf_counter() - t_tool) * 1000.0, 1))
+            return json.dumps({"error": "QUERY_INTENT_UNAVAILABLE"})
         ms = round((time.perf_counter() - t_tool) * 1000.0, 1)
         slim = {
             "intent": raw.get("intent"),
             "domain_candidates": raw.get("domain_candidates") or [],
+            "obo_taxonomy_proposal": raw.get("obo_taxonomy_proposal") if isinstance(raw.get("obo_taxonomy_proposal"), Mapping) else {},
             "symbol_operations": (raw.get("symbol_filters") or {}).get("operations") or [],
             "canonical_authority": False,
             "writes_performed": False,
         }
-        tool_log.append({
-            "tool": "resolve_query_intent",
-            "backend": ":8095/step1/query-intent",
+        observation.update({
+            "status": "OK",
             "elapsedMs": ms,
             "domainIds": [c.get("concept_id") for c in slim["domain_candidates"] if isinstance(c, Mapping)],
+            "oboTermIds": slim["obo_taxonomy_proposal"].get("matchedTermIds") or [],
             "operations": slim["symbol_operations"],
         })
         return json.dumps(slim)
@@ -1792,18 +1809,8 @@ def run_bounded_native_rlm_query_v1(
         question: str = dp.InputField()
         answer: str = dp.OutputField()
 
-    orig_call = dp.LM.__call__
-    call_state = {"calls": 0}
-
-    def guarded_call(self: Any, *args: Any, **kwargs: Any) -> Any:
-        if call_state["calls"] >= max_llm_calls:
-            raise RuntimeError(f"REQUEST_LM_BUDGET_EXHAUSTED:{call_state['calls']}/{max_llm_calls}")
-        call_state["calls"] += 1
-        return orig_call(self, *args, **kwargs)
-
     t0 = time.perf_counter()
-    dp.LM.__call__ = guarded_call
-    try:
+    with request_lm_budget_v1(max_llm_calls) as budget:
         rlm = dp.RLM(
             BoundedRLMQuerySig,
             max_iters=max_iters,
@@ -1811,10 +1818,8 @@ def run_bounded_native_rlm_query_v1(
             max_output_chars=max_output_chars,
             tools=[resolve_query_intent] if max_tool_calls > 0 else [],
         )
-        with dp.context(lm=base_lm):
+        with dp.context(lm=meter_request_lm_v1(base_lm)):
             pred = rlm(question=question.strip())
-    finally:
-        dp.LM.__call__ = orig_call
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
     hist = getattr(base_lm, "history", None) or []
@@ -1828,8 +1833,8 @@ def run_bounded_native_rlm_query_v1(
             "maxOutputChars": max_output_chars,
             "maxToolCalls": max_tool_calls,
         },
-        "actualLmCalls": len(hist),
-        "guardedCallCount": call_state["calls"],
+        "actualLmCalls": budget.used,
+        "guardedCallCount": budget.used,
         "actualPromptTokens": sum(int((h.get("usage") or {}).get("prompt_tokens") or 0) for h in hist),
         "actualCompletionTokens": sum(int((h.get("usage") or {}).get("completion_tokens") or 0) for h in hist),
         "trajectorySteps": len(getattr(pred, "trajectory", None) or []),

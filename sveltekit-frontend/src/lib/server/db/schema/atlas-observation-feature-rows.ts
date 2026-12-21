@@ -8,6 +8,7 @@ import {
   timestamp,
   index,
   primaryKey,
+  check,
 } from 'drizzle-orm/pg-core';
 
 /**
@@ -50,10 +51,31 @@ export const atlasObservationFeatureRows = pgTable(
 
     producerRevision: text('producer_revision').notNull(),
     inputDigest: text('input_digest').notNull(),
+    querySha256: text('query_sha256'),
+    queryVectorSha256: text('query_vector_sha256'),
+    featureAbiRevision: text('feature_abi_revision'),
+    featureMaskU16: integer('feature_mask_u16'),
+    ordinalEpoch: text('ordinal_epoch'),
+    ordinalMapSha256: text('ordinal_map_sha256'),
+    featureValues: jsonb('feature_values'),
+    featureProvenance: jsonb('feature_provenance'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => ({
+    queryFeaturesCheck: check('atlas_observation_query_features_v1_check', sql`
+      (${table.querySha256} IS NULL AND ${table.queryVectorSha256} IS NULL AND ${table.featureAbiRevision} IS NULL
+       AND ${table.featureMaskU16} IS NULL AND ${table.ordinalEpoch} IS NULL AND ${table.ordinalMapSha256} IS NULL
+       AND ${table.featureValues} IS NULL AND ${table.featureProvenance} IS NULL)
+      OR (${table.querySha256} IS NOT NULL AND ${table.querySha256} ~ '^sha256:[a-f0-9]{64}$'
+       AND (${table.queryVectorSha256} IS NULL OR ${table.queryVectorSha256} ~ '^sha256:[a-f0-9]{64}$')
+       AND ${table.featureAbiRevision} IS NOT NULL AND ${table.featureMaskU16} IS NOT NULL
+       AND ${table.featureMaskU16} BETWEEN 0 AND 8191 AND ${table.ordinalEpoch} IS NOT NULL
+       AND ${table.ordinalMapSha256} IS NOT NULL AND ${table.ordinalMapSha256} ~ '^sha256:[a-f0-9]{64}$'
+       AND ${table.sourceRevision} IS NOT NULL AND ${table.workspaceRevision} IS NOT NULL
+       AND ${table.representationRevision} IS NOT NULL AND ${table.featureValues} IS NOT NULL
+       AND jsonb_typeof(${table.featureValues}) = 'array' AND jsonb_array_length(${table.featureValues}) = 13
+       AND ${table.featureProvenance} IS NOT NULL AND jsonb_typeof(${table.featureProvenance}) = 'object')`),
     pk: primaryKey({
       name: 'atlas_observation_feature_rows_pk',
       columns: [table.packetKey, table.featureRevision],

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Gemma4Invoker } from './gemma4-invocation.js';
+import { Gemma4Invoker, getGemma4Invoker, resolveGemmaServingEndpointV1 } from './gemma4-invocation.js';
 import { createHash } from 'node:crypto';
 
 const post = vi.hoisted(() => vi.fn());
@@ -18,6 +18,18 @@ function fixture(tokens: unknown) {
 }
 
 describe('verified Gemma request preflight', () => {
+  it('reuses an invoker only for the same normalized serving endpoint', () => {
+    const first = getGemma4Invoker('http://fixture-a.invalid/v1/');
+    expect(resolveGemmaServingEndpointV1('http://fixture-a.invalid/v1/')).toBe('http://fixture-a.invalid');
+    expect(getGemma4Invoker('http://fixture-a.invalid')).toBe(first);
+    expect(getGemma4Invoker('http://fixture-b.invalid')).not.toBe(first);
+  });
+  it('refuses a changed prompt token identity before generation', async () => {
+    await expect(fixture([1, 2, 3]).invoke('policy', 'query', {
+      ...options, expectedPromptTokenSha256: '0'.repeat(64),
+    })).rejects.toThrow('GEMMA_PROMPT_TOKEN_IDENTITY_MISMATCH');
+    expect(post).toHaveBeenCalledTimes(3);
+  });
   it('checks model identity before rendering or generation', async () => {
     await expect(fixture([]).invoke('policy', 'query', { ...options, modelRevision: 'other' })).rejects.toThrow('MODEL_ID_MISMATCH');
     expect(post).toHaveBeenCalledTimes(1);
@@ -75,6 +87,30 @@ describe('verified Gemma request preflight', () => {
     const result = await invoker.invoke('policy', 'query', options, content => deltas.push(content));
     expect(deltas).toEqual(['hello ', 'world']);
     expect(result.content).toBe('hello world');
+  });
+  it('refuses a completed bound stream with only reasoning or whitespace', async () => {
+    const invoker = fixture([1]);
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [
+        Buffer.from('data: {"model":"model-fixture","choices":[{"delta":{"reasoning_content":"private","content":" "},"finish_reason":"stop"}]}\n'),
+        streamMeta(1), Buffer.from('data: [DONE]\n'),
+      ] });
+    const deltas: string[] = [];
+    const result = await invoker.invoke('policy', 'query', options, text => deltas.push(text));
+    expect(result.finish_reason).toBe('error');
+    expect(result.content).toContain('GEMMA_STREAM_EMPTY_CONTENT');
+    expect(deltas).toEqual([]);
+  });
+  it('bounds buffered bytes before releasing a verified stream', async () => {
+    const invoker = fixture([1]);
+    post.mockReset().mockResolvedValueOnce(ok({ data: [{ id: options.modelRevision }] }))
+      .mockResolvedValueOnce(ok({ prompt: 'input' })).mockResolvedValueOnce(ok({ tokens: [1] }))
+      .mockResolvedValueOnce({ ok: true, body: [Buffer.alloc(4 * 1024 * 1024 + 1, 32)] });
+    const deltas: string[] = [];
+    const result = await invoker.invoke('policy', 'query', options, text => deltas.push(text));
+    expect(result.content).toContain('GEMMA_STREAM_BYTE_LIMIT');
+    expect(deltas).toEqual([]);
   });
   it('passes cancellation to inference and rejects an incomplete stream', async () => {
     const invoker = fixture([1]);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { bindExternalDocEg2CanaryV1 } from './external-doc-eg2-canary-binding-v1.mjs';
+import { bindExternalDocEg2CanaryV1, readExternalDocEg2CanaryQueryBindingV1 } from './external-doc-eg2-canary-binding-v1.mjs';
 const sha = v => createHash('sha256').update(v).digest('hex');
 const digest = 'a'.repeat(64), revision = `sha256:${digest}`, query = 'test';
 const prompts = {'Retrieval-query':'query: ',Document:'document: '};
@@ -20,6 +20,17 @@ test('binds only independently matching citations and leaves other rows unavaila
   assert.equal(run()[0].cosine,0.8);
   assert.equal(run(receipt,[{...citation,chunkId:'other'}])[0].cosine,null);
   assert.throws(() => run(receipt,[{...citation,endByte:5}]), /BINDING_MISMATCH/);
+});
+
+test('derives query and representation bindings from the validated receipt', () => {
+  const receiptBytes = Buffer.from(JSON.stringify(receipt));
+  const input = { receiptBytes, receiptSha256: sha(receiptBytes), query, citations: [citation], prompts, frozenById: new Map([['c', frozen]]) };
+  const binding = readExternalDocEg2CanaryQueryBindingV1(input);
+  assert.equal(binding.queryDigest, sha(query));
+  assert.equal(binding.queryVectorChecksum, revision);
+  assert.match(binding.queryRecipeRevision, /^Retrieval-query:/);
+  assert.match(binding.representationRevision, /^diagnostic-eg2:/);
+  assert.throws(() => readExternalDocEg2CanaryQueryBindingV1({ ...input, query: 'other' }), /UNQUALIFIED/);
 });
 test('rejects substituted receipts, query recipes, duplicate rows and invalid scores', () => {
   assert.throws(() => bindExternalDocEg2CanaryV1({receiptBytes:Buffer.from('{}'),receiptSha256:digest}), /CHECKSUM_MISMATCH/);

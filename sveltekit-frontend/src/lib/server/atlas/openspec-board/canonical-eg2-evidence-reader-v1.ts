@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type pg from 'pg';
+import { encodeRetrievalDocument, EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 } from '../embedding/embeddinggemma-task-representation-v1.js';
 
 import {
 	validateEg2BatchExecutionReceiptV1,
@@ -53,6 +54,7 @@ export async function readCanonicalEg2EvidenceV1(
 		        c.chunk_id::text AS canonical_chunk_id,
 		        c.source_ref,
 		        c.source_revision,
+		        c.content AS chunk_content,
 		        c.workspace_revision,
 		        e.representation_id,
 		        e.model_revision,
@@ -144,6 +146,14 @@ export async function readCanonicalEg2EvidenceV1(
 		const recipe = manifest.inputRecipe;
 		const vector = parseStoredFp32(row.embedding_fp32_wire_hex);
 		const expectedFp32Sha = receiptRow?.fp32OutputSha256;
+		// Reconstruct the exact document recipe used by the corpus builder. Matching
+		// database and receipt digests alone cannot establish the input bytes.
+		let actualInputSha256: string | null = null;
+		if (typeof row.chunk_content === 'string' && row.chunk_content.trim()
+			&& recipe?.corpusPromptRevision === EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1) {
+			const formatted = encodeRetrievalDocument(row.chunk_content, chunk.sourceRef);
+			actualInputSha256 = formatted.formattedTextChecksum;
+		}
 		if (vector && SHA256.test(String(expectedFp32Sha ?? ''))
 			&& vector.vectorSha256 !== `sha256:${expectedFp32Sha}`) {
 			throw new Error('EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH');
@@ -156,6 +166,8 @@ export async function readCanonicalEg2EvidenceV1(
 			|| row.source_revision !== chunk.sourceRevision || row.workspace_revision !== (chunk.embeddingWorkspaceRevision ?? chunk.workspaceRevision)
 			|| receiptRow.sourceRef !== chunk.sourceRef || receiptRow.sourceRevision !== chunk.sourceRevision
 			|| receiptRow.chunkId !== chunk.canonicalChunkId || row.input_sha256 !== receiptRow.inputSha256
+			|| actualInputSha256 !== receiptRow.inputSha256
+			|| typeof row.chunk_content !== 'string' || createHash('sha256').update(row.chunk_content, 'utf8').digest('hex') !== receiptRow.chunkSha256
 			|| manifest.admittedWorkspaceRevision !== row.source_snapshot_revision
 			|| (chunk.representationRevision !== null && manifest.representationRevision !== chunk.representationRevision)
 			|| recipe.modelId !== 'google/embeddinggemma-2') {

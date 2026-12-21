@@ -26,7 +26,8 @@ export interface QueryAdaptiveCandidate {
   sourceRevision: string;
   representationRevision: string;
   featureRevision: string;
-  features: Record<QasCoreFeatureName, number> & Partial<Record<typeof QAS_OPTIONAL_FEATURE_NAMES[number], number>>;
+  features: Omit<Record<QasCoreFeatureName, number>, 'graphAuthority'> & { graphAuthority: number | null } &
+    Partial<Record<typeof QAS_OPTIONAL_FEATURE_NAMES[number], number>>;
 }
 
 export interface QueryAdaptiveWeights {
@@ -78,7 +79,10 @@ function assertCandidate(candidate: QueryAdaptiveCandidate): void {
   if (!candidate.workspaceRevision || !candidate.sourceRevision || !candidate.representationRevision || !candidate.featureRevision) {
     throw new Error(`QAS candidate ${candidate.packetKey} is missing revision lineage`);
   }
-  for (const name of QAS_CORE_FEATURE_NAMES) finite(candidate.features[name], name);
+  for (const name of QAS_CORE_FEATURE_NAMES) {
+    if (name === 'graphAuthority' && candidate.features[name] === null) continue;
+    finite(candidate.features[name]!, name);
+  }
   for (const name of QAS_OPTIONAL_FEATURE_NAMES) {
     if (candidate.features[name] !== undefined) finite(candidate.features[name], name);
   }
@@ -91,7 +95,7 @@ function proposalScore(
   const f = candidate.features;
   const semantic = f.semanticAffinity + f.reuseProbability;
   const lexical = f.lexicalAffinity + f.recency;
-  const structural = f.graphAuthority + f.astAffinity + f.processAffinity;
+  const structural = (f.graphAuthority ?? 0) + f.astAffinity + f.processAffinity;
   const domain = f.domainAffinity;
   const execution = f.priorExecutionSuccess;
   const costPenalty = 0.5 * (f.memoryCost ?? 0) + 0.5 * (f.promotionCost ?? 0);

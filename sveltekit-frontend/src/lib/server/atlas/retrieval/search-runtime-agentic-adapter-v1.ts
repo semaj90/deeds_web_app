@@ -252,6 +252,15 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 				} } : {}),
 			});
 			request.signal?.throwIfAborted();
+			if (request.expectedQueryVectorSha256) {
+				const receipts = result.proof?.laneReceipts?.filter(receipt => receipt.lane === 'go-retrieval') ?? [];
+				const receipt = receipts[0];
+				if (receipts.length !== 1 || !receipt || !['ok', 'empty'].includes(receipt.status)
+					|| !['SUCCESS', 'ZERO_HITS'].includes(receipt.executionStatus ?? '')
+					|| receipt.verifiedQueryVectorSha256 !== request.expectedQueryVectorSha256) {
+					throw new Error('AGENTIC_SEARCH_QUERY_VECTOR_RECEIPT_MISMATCH');
+				}
+			}
 			if (result.provenance.hypergraphGraphRevision
 				&& result.provenance.hypergraphGraphRevision !== (input.graphRevision ?? null)) {
 				throw new Error('AGENTIC_SEARCH_HYPERGRAPH_REVISION_MISMATCH');
@@ -358,6 +367,7 @@ export function createSearchRuntimeAgenticAdapterV1(input: {
 			const qualifiedLanes = [...new Set(hits.flatMap((hit) => hit.lanes))];
 			return {
 				hits,
+				...(request.expectedQueryVectorSha256 ? { verifiedQueryVectorSha256: request.expectedQueryVectorSha256 } : {}),
 				qualifiedLanes,
 				degradedLanes: ['bm42', 'eg2', 'ast_vec', 'graph_snapshot'].filter((lane) => !qualifiedLanes.includes(lane as never)),
 			};

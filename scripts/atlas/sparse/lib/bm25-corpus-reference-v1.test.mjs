@@ -6,6 +6,7 @@ import {
   mapBm25CorpusShardV1,
   reduceBm25CorpusShardsV1,
   scoreBm25QueryV1,
+  scoreBm25QueriesV1,
   tokenizeCodeAwareBm25V1,
 } from './bm25-corpus-reference-v1.mjs';
 
@@ -145,4 +146,15 @@ test('BM25 query refuses tampered receipt contents', () => {
     },
   });
   assert.throws(() => scoreBm25QueryV1(sparseTampered, 'QdrantSearchClient'), /BM25_SPARSE_MATRIX_CHECKSUM_MISMATCH/);
+});
+
+test('bounded query batches match individual scores and reject invalid input', () => {
+  const receipt = buildBm25CorpusReferenceV1(docs);
+  const queries = ['QdrantSearchClient', 'source revision'];
+  const batch = scoreBm25QueriesV1(receipt, queries, { topK: 2 });
+  assert.deepEqual(batch, queries.map(q => ({ ...scoreBm25QueryV1(receipt, q),
+    scores: scoreBm25QueryV1(receipt, q).scores.slice(0, 2) })));
+  assert.throws(() => scoreBm25QueriesV1(receipt, []), /BM25_QUERY_BATCH_INVALID/);
+  assert.throws(() => scoreBm25QueriesV1(receipt, queries, { topK: 0 }), /BM25_QUERY_BATCH_INVALID/);
+  assert.throws(() => scoreBm25QueriesV1({ ...receipt, documents: [] }, queries), /CHECKSUM_MISMATCH/);
 });
