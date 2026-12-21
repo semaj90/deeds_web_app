@@ -1170,6 +1170,20 @@ def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False)
                 except Exception as err:
                     self._send(422, {"error": "VALIDATION_FAILED", "message": str(err)})
                 return
+            if self.path == "/v1/rlm":
+                if length <= 0 or length > 2 * 1024 * 1024:
+                    self._send(422, {"error": "INVALID_CONTENT_LENGTH", "maxBytes": 2 * 1024 * 1024})
+                    return
+                body = self.rfile.read(length)
+                try:
+                    data = json.loads(body.decode("utf-8"))
+                    output = run_bounded_native_rlm_query_v1(data)
+                    self._send(200, output)
+                except ValueError as err:
+                    self._send(422, {"error": "VALIDATION_FAILED", "message": str(err)})
+                except Exception as err:
+                    self._send(503, {"error": "RLM_EXECUTION_FAILED", "message": str(err)[:300]})
+                return
             if self.path != "/v1/repair":
                 if 0 < length <= 65_536:
                     self.rfile.read(length)
@@ -1702,6 +1716,131 @@ def build_cluster_subtheme_summary_program_v1() -> Any:
         recommended_next_action: str = dp.OutputField(desc="One concrete read-only or review-gated next step")
 
     return dp.Predict(SummarizeClusterSubthemes)
+
+
+def run_bounded_native_rlm_query_v1(
+    payload: Mapping[str, Any],
+    *,
+    lm_resolver: Callable[[], Any] | None = None,
+    nlp_base_url: str | None = None,
+) -> dict[str, Any]:
+    """Execute one bounded, read-only native dspy.RLM investigation (PROPOSAL_ONLY).
+
+    Hard caps: maxIters <= 3, maxLlmCalls <= 4, maxOutputChars <= 2048, maxToolCalls <= 3.
+    Separately meters actualLmCalls vs trajectorySteps and never mutates any datastore.
+    """
+    if not isinstance(payload, Mapping):
+        raise ValueError("RLM_PAYLOAD_MUST_BE_OBJECT")
+    question = payload.get("question")
+    if not isinstance(question, str) or not question.strip() or len(question) > 2048:
+        raise ValueError("RLM_QUESTION_REQUIRED_MAX_2048_CHARS")
+    max_iters = int(payload.get("maxIters", 3))
+    max_llm_calls = int(payload.get("maxLlmCalls", 4))
+    max_output_chars = int(payload.get("maxOutputChars", 2048))
+    max_tool_calls = int(payload.get("maxToolCalls", 3))
+    if not (1 <= max_iters <= 3):
+        raise ValueError("RLM_MAX_ITERS_OUT_OF_RANGE_1_3")
+    if not (1 <= max_llm_calls <= 4):
+        raise ValueError("RLM_MAX_LLM_CALLS_OUT_OF_RANGE_1_4")
+    if not (64 <= max_output_chars <= 2048):
+        raise ValueError("RLM_MAX_OUTPUT_CHARS_OUT_OF_RANGE_64_2048")
+    if not (0 <= max_tool_calls <= 3):
+        raise ValueError("RLM_MAX_TOOL_CALLS_OUT_OF_RANGE_0_3")
+
+    import time
+
+    dp = require_dspy()
+    base_lm = (lm_resolver or resolve_native_dspy_lm_v1)()
+    base_lm.kwargs["max_tokens"] = min(int(base_lm.kwargs.get("max_tokens", 384)), 512)
+    nlp_endpoint = (nlp_base_url or os.environ.get("ATLAS_NLP_8095_URL") or "http://host.docker.internal:8095").rstrip("/")
+
+    tool_log: list[dict[str, Any]] = []
+
+    def resolve_query_intent(query: str) -> str:
+        """Read-only OAK/OBO concept classification via :8095/step1/query-intent."""
+        if len(tool_log) >= max_tool_calls:
+            return json.dumps({"error": "TOOL_BUDGET_EXHAUSTED"})
+        t_tool = time.perf_counter()
+        req = urllib.request.Request(
+            f"{nlp_endpoint}/step1/query-intent",
+            data=json.dumps({"query": str(query)[:200]}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        ms = round((time.perf_counter() - t_tool) * 1000.0, 1)
+        slim = {
+            "intent": raw.get("intent"),
+            "domain_candidates": raw.get("domain_candidates") or [],
+            "symbol_operations": (raw.get("symbol_filters") or {}).get("operations") or [],
+            "canonical_authority": False,
+            "writes_performed": False,
+        }
+        tool_log.append({
+            "tool": "resolve_query_intent",
+            "backend": ":8095/step1/query-intent",
+            "elapsedMs": ms,
+            "domainIds": [c.get("concept_id") for c in slim["domain_candidates"] if isinstance(c, Mapping)],
+            "operations": slim["symbol_operations"],
+        })
+        return json.dumps(slim)
+
+    class BoundedRLMQuerySig(dp.Signature):
+        """Call the pre-bound tool resolve_query_intent(question) directly (do NOT import it).
+        Parse its JSON output and answer concisely using only the returned intent, domain_candidates concept_ids, and symbol_operations. Do not invent facts outside the tool result."""
+        question: str = dp.InputField()
+        answer: str = dp.OutputField()
+
+    orig_call = dp.LM.__call__
+    call_state = {"calls": 0}
+
+    def guarded_call(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if call_state["calls"] >= max_llm_calls:
+            raise RuntimeError(f"REQUEST_LM_BUDGET_EXHAUSTED:{call_state['calls']}/{max_llm_calls}")
+        call_state["calls"] += 1
+        return orig_call(self, *args, **kwargs)
+
+    t0 = time.perf_counter()
+    dp.LM.__call__ = guarded_call
+    try:
+        rlm = dp.RLM(
+            BoundedRLMQuerySig,
+            max_iters=max_iters,
+            max_llm_calls=max_llm_calls,
+            max_output_chars=max_output_chars,
+            tools=[resolve_query_intent] if max_tool_calls > 0 else [],
+        )
+        with dp.context(lm=base_lm):
+            pred = rlm(question=question.strip())
+    finally:
+        dp.LM.__call__ = orig_call
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    hist = getattr(base_lm, "history", None) or []
+    return {
+        "schema": "atlas.dspy-rlm-response.v1",
+        "executionMode": "native_rlm",
+        "authority": "PROPOSAL_ONLY",
+        "budgets": {
+            "maxIters": max_iters,
+            "maxLlmCalls": max_llm_calls,
+            "maxOutputChars": max_output_chars,
+            "maxToolCalls": max_tool_calls,
+        },
+        "actualLmCalls": len(hist),
+        "guardedCallCount": call_state["calls"],
+        "actualPromptTokens": sum(int((h.get("usage") or {}).get("prompt_tokens") or 0) for h in hist),
+        "actualCompletionTokens": sum(int((h.get("usage") or {}).get("completion_tokens") or 0) for h in hist),
+        "trajectorySteps": len(getattr(pred, "trajectory", None) or []),
+        "actualToolCalls": len(tool_log),
+        "toolCallLog": tool_log,
+        "elapsedMs": elapsed_ms,
+        "answer": str(getattr(pred, "answer", "") or "").strip()[:max_output_chars],
+        "canonicalAuthority": False,
+        "writesPerformed": False,
+        "trainingEligible": False,
+    }
 
 
 if __name__ == "__main__":
