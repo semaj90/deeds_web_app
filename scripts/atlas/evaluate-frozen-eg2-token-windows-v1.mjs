@@ -23,7 +23,9 @@ const baselineChunks = candidates.map(c => ({
   byteStart: 0, byteEnd: Buffer.byteLength(c.contentUtf8), text: c.contentUtf8,
   sourceBytes: Buffer.from(c.contentUtf8), contentSha256: c.contentSha256,
 }));
-const variants = [evaluateChunkingVariant('existing_qualified_chunks', baselineChunks, queries, candidates),
+const variants = [evaluateChunkingVariant('frozen_source_candidate_baseline', baselineChunks, queries, candidates, {
+  baselineAuthority: 'FROZEN_FIXTURE_SOURCE_SPANS_NOT_CANONICAL_CHUNKS',
+}),
   ...windows.variants.map(v => {
   const chunks = validateFrozenEg2WindowVariantV1(v, candidates);
   return evaluateChunkingVariant(v.variant, chunks, queries, candidates,
