@@ -182,6 +182,10 @@ describe('cross corpus context', () => {
     expect(manifest.identityInput.workspaceRevision).toBe(sha('workspace'));
     expect(manifest.identityInput.taskBinding).toEqual(taskBinding);
   });
+  it('binds the workspace revision without requiring a task binding', () => {
+    const manifest = buildCrossCorpusContextManifestV1(fixture());
+    expect(manifest.identityInput.workspaceRevision).toBe(sha('workspace'));
+  });
   it('rejects a task prompt combining different workspace revisions', () => {
     const input = fixture();
     const map = materializeCandidateOrdinalMap({
@@ -200,6 +204,8 @@ describe('cross corpus context', () => {
     });
     const lanes = [...input.lanes, { selection, universe }];
     const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: input.requestId, lanes: lanes.map(lane => lane.selection) });
+    expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion }))
+      .toThrow('CROSS_CONTEXT_WORKSPACE_REVISION_MISMATCH');
     expect(() => buildCrossCorpusContextManifestV1({ ...input, lanes, fusion, taskBinding: {
       schema: 'atlas.documentation-task-binding.v1', logicalTaskKey: 'task:a', taskRevision: sha('block'),
       sourceRef: 'openspec/a/tasks.md#L4', sourceFileSha256: sha('file'), workboardSnapshotSha256: sha('board'),
