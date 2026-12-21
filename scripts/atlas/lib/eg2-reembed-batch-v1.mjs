@@ -847,7 +847,9 @@ export async function verifyZeroWorkResumeV1({ manifestEntries, pendingEntries, 
 		if (verified !== batch.length) throw new Error('EG2_ZERO_WORK_READBACK_COUNT_MISMATCH');
 		verifiedExisting += verified;
 	}
-	return { zeroWork: true, verifiedExisting, acceptanceStatus: 'ZERO_WORK_VERIFIED' };
+	// This readback checks recipe metadata and dimensions only. It cannot prove
+	// the stored FP32 output against an immutable inference receipt.
+	return { zeroWork: true, verifiedExisting, acceptanceStatus: 'ZERO_WORK_RECIPE_VERIFIED' };
 }
 
 export async function persistBatchWithConflictHandlingV1({

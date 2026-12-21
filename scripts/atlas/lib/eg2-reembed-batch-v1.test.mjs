@@ -642,7 +642,7 @@ test('zero-work resume handles empty manifests and completed checkpoints without
 	});
 	assert.equal(completed.zeroWork, true);
 	assert.equal(completed.verifiedExisting, 1);
-	assert.equal(completed.acceptanceStatus, 'ZERO_WORK_VERIFIED');
+	assert.equal(completed.acceptanceStatus, 'ZERO_WORK_RECIPE_VERIFIED');
 	await assert.rejects(
 		verifyZeroWorkResumeV1({ manifestEntries: [entry], pendingEntries: [], verifyExistingBatch: async () => 0 }),
 		/EG2_ZERO_WORK_READBACK_COUNT_MISMATCH/,
