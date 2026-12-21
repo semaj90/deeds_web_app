@@ -562,7 +562,7 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
   const representationRevision = [...representationRevisions][0]!;
 
   let canonicalEg2Readbacks: Map<string, CanonicalEg2EvidenceV1> | null = null;
-  let canonicalEg2ReadbackFailure: 'PROVIDER_NOT_CONFIGURED' | 'READBACK_FAILED' | 'QUALIFICATION_FAILED' | null = null;
+  let canonicalEg2ReadbackFailure: 'PROVIDER_NOT_CONFIGURED' | 'READBACK_FAILED' | 'FP32_DIGEST_MISMATCH' | 'QUALIFICATION_FAILED' | null = null;
   if (!input.readCanonicalEg2Evidence) {
     canonicalEg2ReadbackFailure = 'PROVIDER_NOT_CONFIGURED';
   } else {
@@ -571,8 +571,9 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
         provenChunks, await input.readCanonicalEg2Evidence(provenChunks),
       );
       if (!canonicalEg2Readbacks) canonicalEg2ReadbackFailure = 'QUALIFICATION_FAILED';
-    } catch {
-      canonicalEg2ReadbackFailure = 'READBACK_FAILED';
+    } catch (error) {
+      canonicalEg2ReadbackFailure = error instanceof Error && error.message === 'EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH'
+        ? 'FP32_DIGEST_MISMATCH' : 'READBACK_FAILED';
     }
   }
   if (!canonicalEg2Readbacks) {
@@ -581,6 +582,8 @@ export async function runTaskToAceVerticalSliceV1(input: TaskToAceVerticalSliceI
       status: 'BLOCKED_NUMERICAL_ARTIFACT' as const,
       blocker: canonicalEg2ReadbackFailure === 'PROVIDER_NOT_CONFIGURED'
         ? 'CANONICAL_EG2_READBACK_PROVIDER_NOT_CONFIGURED'
+        : canonicalEg2ReadbackFailure === 'FP32_DIGEST_MISMATCH'
+          ? 'CANONICAL_EG2_FP32_DIGEST_MISMATCH'
         : canonicalEg2ReadbackFailure === 'READBACK_FAILED'
           ? 'CANONICAL_EG2_READBACK_FAILED'
           : 'CANONICAL_EG2_READBACK_QUALIFICATION_FAILED',

@@ -141,9 +141,11 @@ describe('readCanonicalEg2EvidenceV1', () => {
 
 	it('rejects a PG18 FP32 vector whose exact float32 bytes differ from the immutable receipt', async () => {
 		const { chunks, dbRow } = makeFixture();
-		const mutated = { ...dbRow, embedding_text: `[${new Array(768).fill(0).join(',')}]` };
+		const values = JSON.parse(dbRow.embedding_text) as number[];
+		values[0] = -values[0]!;
+		const mutated = { ...dbRow, embedding_text: `[${values.join(',')}]` };
 		const pool = { query: async () => ({ rows: [mutated] }) } as never;
-		await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+		await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH');
 	});
 
 	it('fails with a typed refusal while FP32 canonical storage is not installed', async () => {

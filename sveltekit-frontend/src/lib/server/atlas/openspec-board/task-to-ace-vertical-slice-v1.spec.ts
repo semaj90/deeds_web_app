@@ -289,6 +289,16 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
       expect(readbackFailure.contextManifest).toBeNull();
 
       resetReadbackPrerequisites();
+      const digestFailure = await runTaskToAceVerticalSliceV1({
+        taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+        authorizeSourceRead: async () => true,
+        readCanonicalEg2Evidence: async () => { throw new Error('EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH'); },
+      });
+      expect(digestFailure.blocker).toBe('CANONICAL_EG2_FP32_DIGEST_MISMATCH');
+      expect(digestFailure.numericalArtifactGap).toBe('FP32_DIGEST_MISMATCH');
+      expect(digestFailure.contextManifest).toBeNull();
+
+      resetReadbackPrerequisites();
       const invalidReadback = await runTaskToAceVerticalSliceV1({
         taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
         authorizeSourceRead: async () => true,

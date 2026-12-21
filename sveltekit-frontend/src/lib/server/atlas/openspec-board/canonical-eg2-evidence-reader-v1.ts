@@ -145,8 +145,11 @@ export async function readCanonicalEg2EvidenceV1(
 		const recipe = manifest.inputRecipe;
 		const vector = parseStoredFp32(row.embedding_text);
 		const expectedFp32Sha = receiptRow?.fp32OutputSha256;
+		if (vector && SHA256.test(String(expectedFp32Sha ?? ''))
+			&& vector.vectorSha256 !== `sha256:${expectedFp32Sha}`) {
+			throw new Error('EG2_CANONICAL_READBACK_FP32_DIGEST_MISMATCH');
+		}
 		if (!receiptRow || !recipe || !vector || !SHA256.test(String(expectedFp32Sha ?? ''))
-			|| vector.vectorSha256 !== `sha256:${expectedFp32Sha}`
 			|| (chunk.sourceSpan != null && (receiptRow.startByte !== chunk.sourceSpan.start
 				|| receiptRow.endByte !== chunk.sourceSpan.end))
 			|| row.representation_id !== STORED_RTX_REPRESENTATION
