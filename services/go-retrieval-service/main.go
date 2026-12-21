@@ -3866,10 +3866,10 @@ func (s *retrievalServer) httpHealth(w http.ResponseWriter, r *http.Request) {
 	if strings.EqualFold(s.cfg.DataEnvironment, "workstation") {
 		legacyReady, legacyReason = false, "WORKSTATION_REQUIRES_EG2_REPRESENTATION"
 		eg2Lane = configuredEG2Lane(s.cfg.EmbeddingRepresentation)
-		// A health probe has no request-specific projection revision.
+		// A health probe has no request-specific projection revision; do not report a missing registry binding.
 		codebaseSearchReady, codebaseSearchReason = false, eg2Reason
 		if eg2Ready {
-			codebaseSearchReason = "EG2_TURBO8_MRL512_PROJECTION_BINDING_MISSING"
+			codebaseSearchReason = "PROJECTION_REVISION_REQUIRED_PER_REQUEST"
 			if eg2Lane != eg2TRTRepresentationID && !cpuQueryLaneQualified(s.cfg) {
 				codebaseSearchReason = "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED"
 			}

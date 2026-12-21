@@ -65,22 +65,47 @@ func TestWorkstationHealthUsesSelectedWorkerOnly(t *testing.T) {
 		report.Code.Ready || report.Code.Reason != "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED" || res.Code != 503 {
 		t.Fatalf("wrong readiness: %+v, calls=%d", report, calls.Load())
 	}
-	_, reason := s.searchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "test"}, nil, "sha256:"+manifest)
-	if reason != "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED" || calls.Load() != 1 {
+	// Once the CPU query lane receipt is verified, /health must report per-request projection revision requirement
+	// instead of a misleading missing-registry-binding error (request-time search still refuses empty projection_revision).
+	s.cfg.EG2EmbedArtifactManifestSHA256 = eg2CPUQueryEvaluatedWorkerManifestSHA256
+	s.cfg.EG2CPUQueryCompatReceiptSHA256 = eg2CPUQueryCompatReceiptSHA256Pinned
+	s.cfg.EG2CPUQueryDocumentModelRevision = eg2CPUQueryEvaluatedDocumentRevision
+	s.cfg.EG2CPUQueryReceiptVerified = true
+	manifest = eg2CPUQueryEvaluatedWorkerManifestSHA256
+	resQualified := httptest.NewRecorder()
+	s.httpHealth(resQualified, httptest.NewRequest("GET", "/health", nil))
+	var reportQualified struct {
+		Code struct {
+			Ready  bool
+			Reason string
+		} `json:"codebase_search"`
+	}
+	if err := json.Unmarshal(resQualified.Body.Bytes(), &reportQualified); err != nil {
+		t.Fatal(err)
+	}
+	if reportQualified.Code.Ready || reportQualified.Code.Reason != "PROJECTION_REVISION_REQUIRED_PER_REQUEST" {
+		t.Fatalf("qualified /health must report PROJECTION_REVISION_REQUIRED_PER_REQUEST, got %+v", reportQualified)
+	}
+	manifest = strings.Repeat("c", 64)
+	s.cfg.EG2EmbedArtifactManifestSHA256 = manifest
+	s.cfg.EG2CPUQueryCompatReceiptSHA256 = ""
+	s.cfg.EG2CPUQueryDocumentModelRevision = ""
+	s.cfg.EG2CPUQueryReceiptVerified = false
+	if _, reason := s.searchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "test"}, nil, "sha256:"+manifest); reason != "EG2_QUERY_DOCUMENT_RECIPE_UNQUALIFIED" || calls.Load() != 2 {
 		t.Fatalf("CPU challenger used RTX collections: %q", reason)
 	}
 	s.cfg.EmbeddingRepresentation = eg2TRTRepresentationID
 	s.cfg.EG2EmbedModelRevision = eg2StoredRTXRepresentationID
-	if ready, _ := s.probeEG2Health(context.Background()); ready || calls.Load() != 1 {
+	if ready, _ := s.probeEG2Health(context.Background()); ready || calls.Load() != 2 {
 		t.Fatal("representation ID was accepted as a model revision")
 	}
 	s.cfg.EG2EmbedModelRevision = "eg2-trt-epcontext@sha256:" + manifest
 	h, err := s.Health(context.Background(), &pb.HealthRequest{})
-	if err != nil || h.GetEmbeddingServiceUp() || calls.Load() != 2 {
+	if err != nil || h.GetEmbeddingServiceUp() || calls.Load() != 3 {
 		t.Fatal("RTX gRPC health accepted a CPU worker or probed legacy")
 	}
-	_, reason = s.searchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "test"}, nil, "sha256:"+manifest)
-	if reason != "EG2_WORKSPACE_BINDING_REQUIRED" || calls.Load() != 2 {
+	_, reason := s.searchCodebase(context.Background(), &pb.CodebaseSearchRequest{Query: "test"}, nil, "sha256:"+manifest)
+	if reason != "EG2_WORKSPACE_BINDING_REQUIRED" || calls.Load() != 3 {
 		t.Fatal("missing workspace should be rejected before any worker call")
 	}
 }
