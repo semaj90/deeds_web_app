@@ -5,6 +5,7 @@ import { bindMixedStructuralObservationV1 } from './lib/mixed-structural-observa
 import { observeMixedCompilerReferencesV1 } from './lib/mixed-compiler-reference-observation-v1.mjs';
 import { extractQualifiedSymbolQueryTermsV1, resolveUniqueQualifiedSymbolHitV1, resolveQualifiedSymbolAnchorV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
 import { mergeSymbolNominationsV1, symbolNominationTermsV1 } from './lib/merge-symbol-nominations-v1.mjs';
+import { readPinnedGoBm25ResponseV1 } from './lib/pinned-go-bm25-response-v1.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { resolve, relative, isAbsolute } from 'node:path';
@@ -193,13 +194,10 @@ if (goBm25Path && goBm25Sha) {
   if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(goBm25Path) || !/^[a-f0-9]{64}$/.test(goBm25Sha))
     throw Error('GO_BM25_PIN_INVALID');
   const bytes = readFileSync(goBm25Path);
-  if (hash(bytes) !== goBm25Sha) throw Error('GO_BM25_DIGEST_MISMATCH');
-  const response = JSON.parse(bytes.toString('utf8'));
-  const first = response.results?.[0];
-  if (!first?.source_ref || !first.source_revision || !first.workspace_revision) throw Error('GO_BM25_SCOPE_MISSING');
+  const { response, workspaceRevision, sourceRevisionByRef } = readPinnedGoBm25ResponseV1(bytes, goBm25Sha);
   const { mapQualifiedGoFtsResponseV1 } = await import('../../sveltekit-frontend/src/lib/server/retrieval/retrieve-candidates.js');
-  const qualified = mapQualifiedGoFtsResponseV1(response, { workspaceRevision: first.workspace_revision,
-    sourceRevisionByRef: { [first.source_ref]: first.source_revision }, scorer: 'PARADEDB_BM25' }, query);
+  const qualified = mapQualifiedGoFtsResponseV1(response, { workspaceRevision,
+    sourceRevisionByRef, scorer: 'PARADEDB_BM25' }, query);
   goBm25Requests = qualified.map(row => ({ chunkRowId: row.physicalChunkRowId!, sourceRef: row.sourceRef,
     sourceRevision: row.sourceRevision!, workspaceRevision: row.workspaceRevision! }));
 }
