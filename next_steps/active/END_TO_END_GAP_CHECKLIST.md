@@ -1894,3 +1894,12 @@ The scratch snapshot and source checks remain proposal-only. Workspace admission
   - `cuBLASLt F16→F32`: **`status=0, max_diff=0`**
   - **`CUTLASS F16→F32`:** **`max_abs_diff=0`** (`GEMM_CPU_REFERENCE_PASS max_abs_diff=0`, `CUTLASS max_abs_diff=0`).
 - **Auto Ontology / PG18 `3,031`:** `~/atlas-experiments` missing (keep PG18, no SurrealDB); `public.kanban_task_dependencies = 3,031`.
+
+### 2026-12-21 — Wave 17 5-tier symbol precision qualification & `:8095` version pin check (`writes: 0`)
+
+- **Verified Wave 16 checksums (3/3 exact match)** (`doc_symbol_proposals.ndjson`: `0f933a30...`, `doc_to_repo_crosswalk.ndjson`: `8f943b56...`, `firecrawl-crawl-plan.json`: `209bbb3d...`) and live PG18 **`EMPTY_SYMBOLS_CHECK: 864/864`** missing `symbols[]`.
+- **Exact `:8095` (`miniforge-nlp-sidecar`) installed versions verified:** `oaklib 0.7.4`, **`langextract 1.6.0`** (confirms `1.7.2` doc pin is newer than installed runtime!), `pydantic 2.13.5`, `rdflib 7.6.0`, `pyarrow 25.0.1`, `networkx 3.6.1`, `torch NOT_INSTALLED`.
+- **Added & executed `scripts/atlas/qualify-wave17-symbol-crosswalk-v1.py`** (`SymbolQuality`, 5-tier hierarchy, concat-corruption & SQL-vs-TS language checks, `7/7` regression fixtures passed, `writes: 0`, `trainingEligible: false`):
+  - **`56` Wave 16 crosswalk rows** → **`QUALIFIED: 9` (`16.1%`)**, **`CONTEXT_REQUIRED: 27` (`48.2%`)**, **`SUSPECT` (hard negatives preserved): `20` (`35.7%`)**.
+  - **Caught real false positives:** `tconsole.log` (`154`), `tTodo.reset` (`13`), `searchParams.get` (`62`), `FormData.get` (`62`), `pgvector` SQL `items` (`7` rows), `postgresql` SQL `EXTRACT`/`reverse`/`crc32` vs JS/TS.
+  - **Read-only PG18 `symbols[]` backfill proposal (NOT applied):** **`8` chunks** (`expected_previous_symbols: []`, `symbols`: `PageLoad`, `canvas.getContext`, `cookies.set`, `effect.pending`, `embeddings.create`, `request.formData`, `searchParams.getAll`, `searchParams.has`, `state.snapshot`; `sha256:d3441ee5...`).
