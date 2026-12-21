@@ -1,6 +1,7 @@
 # Parent Atlas — Master To-Do
 
-**Status**: verified 2026-12-02 from on-disk receipts | **Owner ledger**: `openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md`
+**Status**: verified 2026-12-02 from on-disk receipts; rechecked 2026-12-20 where marked "(2026-12-20)" | **Owner ledger**: `openspec/changes/parent-atlas-retrieval-fusion-reachability/tasks.md`
+**Ownership hierarchy** (2026-12-20): this file = executive summary and unresolved dependencies only. `next_steps/active/END_TO_END_GAP_CHECKLIST.md` = integration readiness, blockers, receipts. OpenSpec `tasks.md` = detailed requirements and task IDs. The Kanban workboard derives status from those and from verified receipts. Do not keep a second task database here.
 **Rule**: this file replaces loose `*_todo*.txt` lists. Update the owning OpenSpec task and cite its receipt path here. Checkboxes are not changed by this file.
 
 ---
@@ -37,7 +38,7 @@ The corpus (Pass 3C) is built and independently verified. Lexical and EG2 CPU an
 |---|---|---|
 | Create `atlas-columnar-cpu` (Miniforge) | Your approval | Dry-run clean: py3.12.16, python-duckdb 1.4.4, polars 2.2.0, pyarrow 26.0.1, numpy 2.5.5, scipy 1.18.1, scikit-learn 1.9.1. 926 GB free |
 | Colab upload of bundle | Explicit approval | Bundle is staged only |
-| Any further GPU job | VRAM check + lease | Llama-server `:8090` is stopped; card was 2.0 GiB used at last check |
+| Any further GPU job | VRAM check + lease | Llama-server `:8090` was stopped at the 2026-12-02 check; (2026-12-20) `:8090` `/health` ok, `:18094` unavailable, `:8094` ok |
 | Independent DuckDB reopen in new env | Env approval | Current DuckDB check ran in `atlas-dspy-exp` (scratch copy) |
 
 ---
@@ -48,11 +49,11 @@ The corpus (Pass 3C) is built and independently verified. Lexical and EG2 CPU an
 |---|---|---|---|
 | G1 | Join candidate-local and feature-local ordinals via `observationId` | `CandidateOrdinalMapV1` | **Crosswalk done** 2026-12-02: `.tmp/atlas/pass8-ordinal-crosswalk-2026-12-02/pass8-ordinal-crosswalk-receipt.json`; 6,524 of 6,524 have EG2 row, candidate and feature ordinal. Not yet bound to `CandidateOrdinalMapV1` |
 | G1b | GPU exact KNN on PyTorch CUDA (parity vs CPU reference) | Existing GPU lease | **Blocked**: VRAM manager reports active lease `eg2-trt-rtx-18094` (granted 2026-11-30T23:43Z, `EXISTING_LEASE_ACTIVE`). Needs your release decision |
-| G1c | OKF export placeholder (`mockDocument`) at `src/routes/api/export/okf/+server.ts` | Placeholder ledger | **Not found** at the path given; no `api/export` route under `sveltekit-frontend/src/routes`. Not confirmed |
-| G2 | ARPC / MessagePack binary transport parity | `duckdb_bytea_rpc_packet_v1.py`, existing ARPC codec | Not started |
-| G3 | Native radix / C++ parity | Existing C++ radix helper | Not started |
+| G1c | OKF export placeholder (`mockDocument`) at `src/routes/api/export/okf/+server.ts` | Placeholder ledger | **UNIMPLEMENTED / unresolved** (2026-12-20): no `api/export` route under `sveltekit-frontend/src/routes`. Resolve an existing owner or explicitly defer |
+| G2 | ARPC / MessagePack binary transport parity | `duckdb_bytea_rpc_packet_v1.py`, existing ARPC codec | Not started as of 2026-12-02; not rechecked |
+| G3 | Native radix / C++ parity | Existing C++ radix helper; owner now `packages/atlas-native-core` (commit `2c1a2ee1efc`); `68db6bb771a` added BigInt radix (2026-12-20) | Not rechecked since 2026-12-02 |
 | G4 | Review Colab helper import-closure | Staged helper bundle | Not started; excluded from bundle until reviewed |
-| G5 | CouchDB MapReduce runner default credential | `sveltekit-frontend/scripts/wiki/setup-couchdb-mapreduce.mjs`, `run-mapreduce-pipeline.mjs` | **Decision 2026-12-02**: keep the built-in fallback as the graceful default (agents don't read `.env.local`). Scripts already prefer `COUCHDB_URL` from the environment. The credential remains in the repo; rotate it if the repo is shared |
+| G5 | CouchDB MapReduce runner default credential | `sveltekit-frontend/scripts/wiki/setup-couchdb-mapreduce.mjs`, `run-mapreduce-pipeline.mjs` | **Decision 2026-12-02**: keep the built-in fallback as the graceful default (agents don't read `.env.local`). Scripts already prefer `COUCHDB_URL` from the environment. The credential remains in the repo. **Open security requirement (P0, needs operator action):** rotate it and remove it from the committed scripts; do not print it. Not done |
 | G6 | Ontology incidence arrays | Existing OBO mapper | **Done** 2026-12-02: `.tmp/atlas/pass9-ontology-incidence-2026-12-02/` (6,524 × 79 binary CSR, EG2 row order; domain-only sub-matrix 3,826 nnz; 2,665 rows with a domain term). OBO proposals, not reviewed labels |
 | G7 | Exact KNN with CAGRA / TurboVec comparison | cuVS, TurboVec `:8791` | CPU KNN-50 done. **PG18 HNSW recall@10 (2026-12-02, read-only)**: `codebase_chunk_eg2_trt_rtx_v1_hnsw` valid; 100 queries, HNSW vs exact (index scans disabled): mean 0.9970, min 0.9000. Ties not separated. CAGRA/TurboVec comparison not started |
 | G8 | Clustering experiments A–G (lexical, EG2 variants, OBO, graph) | Spherical KMeans, SOM, Hilbert, custom PageRank | Only A (lexical) and B/D (EG2 prompts) run |
@@ -121,7 +122,7 @@ Placeholder `api/export/okf` route: not found; no change made.
 |---|---|---|
 | `task_id` PK | `sveltekit-frontend/drizzle/manual/20261108_atlas_kanban_dag_prefill_v1.sql` (line 10) | CHECK blocks `task:ordinal:` ids |
 | Task board UI | `sveltekit-frontend/src/routes/(app)/admin/atlas/` | Exists |
-| Resolved task IDs for prefill candidates | — | **All `taskId` values are null**; candidates are proposal-only |
+| Resolved task IDs for prefill candidates | — | **All `taskId` values are null**; candidates are proposal-only. **Open requirement:** bind each candidate to an existing OpenSpec/task-registry id (never derived from embedding similarity or task text); not rechecked 2026-12-20 |
 
 ---
 

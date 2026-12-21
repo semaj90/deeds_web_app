@@ -5274,5 +5274,12 @@
     "sha256": "c9152a367f70d860b35c3c9bebfdc5198849ee7b17406b0acae66ef13559a037",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "Integration bundle; 8 of 10 files identical to repo copies, remaining 2 are bundle README and a doc. Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "MASTER-TODO.md (pre-edit original)",
+    "archive_path": "deeds_labs/archive/2026-12-20-master-todo/MASTER-TODO.md",
+    "sha256": "5ee87f8173e7519ff8665a56dd56c5b98df9b52e72949e558f730170e95f5476",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Pre-edit copy of root MASTER-TODO.md (kept in place; cited by ~20 reports). A first trim was reverted at operator request; live file keeps all sections with 2026-12-20 status corrections. Git history also holds it (d712d414a38)."
   }
 ]
