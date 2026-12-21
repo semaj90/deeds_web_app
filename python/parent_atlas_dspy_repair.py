@@ -762,9 +762,16 @@ def is_dspy_gbnf_rejection_v1(error: Exception) -> bool:
 
 
 def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None,
-                            allow_xml_on_gbnf_rejection: bool = False) -> Any:
+                            allow_xml_on_gbnf_rejection: bool = False,
+                            gbnf_fallback_adapter: str = "xml",
+                            extraction_model: Any | None = None,
+                            extraction_model_resolver: Callable[[], Any] | None = None) -> Any:
     """Construct the DSPy program lazily using the installed DSPy API."""
     dp = require_dspy()
+    if gbnf_fallback_adapter not in {"xml", "two_step"}:
+        raise ValueError("UNSUPPORTED_DSPY_GBNF_FALLBACK")
+    if gbnf_fallback_adapter == "two_step" and extraction_model is None and extraction_model_resolver is None:
+        raise ValueError("DSPY_TWO_STEP_EXTRACTION_MODEL_REQUIRED")
     resolve_lm = lm_resolver or resolve_native_dspy_lm_v1
 
     class DiagnoseRepair(dp.Signature):
@@ -820,7 +827,14 @@ def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None,
             except Exception as error:
                 if not allow_xml_on_gbnf_rejection or not is_dspy_gbnf_rejection_v1(error):
                     raise
-                diag, prop = predict_with_adapter(dp.XMLAdapter())
+                if gbnf_fallback_adapter == "two_step":
+                    model = extraction_model if extraction_model is not None else extraction_model_resolver()
+                    if model is None:
+                        raise ValueError("DSPY_TWO_STEP_EXTRACTION_MODEL_REQUIRED")
+                    fallback = dp.TwoStepAdapter(extraction_model=model)
+                else:
+                    fallback = dp.XMLAdapter()
+                diag, prop = predict_with_adapter(fallback)
             return dp.Prediction(
                 diagnosis=diag.diagnosis,
                 target_candidates=diag.target_candidates,
@@ -1075,9 +1089,17 @@ def main_v1(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--allow-all-interfaces", action="store_true")
     parser.add_argument("--bounded-refine", action="store_true", help="Enable at most two grounded repair attempts")
     parser.add_argument("--xml-on-gbnf-rejection", action="store_true", help="Retry once with XML only on explicit grammar rejection")
+    parser.add_argument("--two-step-on-gbnf-rejection", action="store_true",
+                        help="Retry once with TwoStepAdapter using the configured native model")
     args = parser.parse_args(argv)
+    if args.xml_on_gbnf_rejection and args.two_step_on_gbnf_rejection:
+        parser.error("Choose only one GBNF fallback")
     configure_isolated_repair_dspy_cache_v1()
-    program = build_repair_program_v1(allow_xml_on_gbnf_rejection=args.xml_on_gbnf_rejection)
+    program = build_repair_program_v1(
+        allow_xml_on_gbnf_rejection=args.xml_on_gbnf_rejection or args.two_step_on_gbnf_rejection,
+        gbnf_fallback_adapter="two_step" if args.two_step_on_gbnf_rejection else "xml",
+        extraction_model_resolver=resolve_native_dspy_lm_v1 if args.two_step_on_gbnf_rejection else None,
+    )
     serve_repair_worker_v1(
         program,
         host=args.host,
@@ -1400,6 +1422,146 @@ def build_bounded_repair_refine_program_v1(
         threshold=float(threshold),
         fail_count=max_attempts,
     )
+
+
+DEFAULT_ATLAS_LDA_STOP_WORDS: tuple[str, ...] = (
+    "task", "tasks", "requires", "request", "requests", "matched", "pairs",
+    "ontology", "implementation", "evidence", "unqualified", "qualified",
+    "provided", "current", "currently", "open", "status", "concrete",
+    "unclassified", "not_ready", "work_item", "decision_invariant",
+    "status_note", "human_gate", "deferred", "superseded",
+    "code_only", "read_only", "local_artifact", "db_write",
+    "graphify_run", "projection_write", "cache_write", "ddl",
+    "parent", "atlas", "kw", "paths", "path", "none", "software", "legal", "ai", "repo", "repository",
+)
+
+
+def extract_cluster_subthemes_lda_v1(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    cluster_id: int,
+    n_topics: int = 2,
+    max_features: int = 50,
+    top_terms: int = 5,
+    random_state: int = 42,
+    extra_stop_words: Sequence[str] = (),
+) -> dict[str, Any]:
+    """Deterministic TF-IDF + LDA sub-theme extraction for one summary cluster.
+
+    Strictly read-only / PROPOSAL_ONLY (canonicalAuthority=False). Reuses scikit-learn
+    and preserves empty/small-cluster guardrails instead of fabricating topics.
+    """
+    if isinstance(cluster_id, bool) or not isinstance(cluster_id, int) or cluster_id < 0:
+        raise ValueError("INVALID_CLUSTER_ID")
+    if isinstance(n_topics, bool) or not isinstance(n_topics, int) or not 1 <= n_topics <= 8:
+        raise ValueError("INVALID_N_TOPICS")
+    if isinstance(max_features, bool) or not isinstance(max_features, int) or not 5 <= max_features <= 500:
+        raise ValueError("INVALID_MAX_FEATURES")
+    if isinstance(top_terms, bool) or not isinstance(top_terms, int) or not 1 <= top_terms <= 20:
+        raise ValueError("INVALID_TOP_TERMS")
+
+    filtered = [
+        r for r in rows
+        if not isinstance(r.get("cluster"), bool)
+        and r.get("cluster") == cluster_id
+        and str(r.get("summary") or "").strip()
+    ]
+    if not filtered:
+        return {
+            "schema": "atlas.dspy-cluster-subthemes.v1",
+            "status": "INSUFFICIENT_DOCUMENTS",
+            "canonicalAuthority": False,
+            "dispatchAuthorized": False,
+            "clusterId": cluster_id,
+            "docCount": 0,
+            "vocabSize": 0,
+            "nTopics": 0,
+            "subthemes": [],
+            "sampleTasks": [],
+        }
+
+    from sklearn.decomposition import LatentDirichletAllocation
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
+
+    stop_words: str | list[str] = "english"
+    if extra_stop_words:
+        stop_words = sorted(set(ENGLISH_STOP_WORDS) | {str(w).strip().lower() for w in extra_stop_words if str(w).strip()})
+
+    texts = [str(r["summary"]).strip() for r in filtered]
+    vec = TfidfVectorizer(stop_words=stop_words, max_features=max_features)
+    try:
+        tfidf = vec.fit_transform(texts)
+    except ValueError:
+        return {
+            "schema": "atlas.dspy-cluster-subthemes.v1",
+            "status": "INSUFFICIENT_VOCAB",
+            "canonicalAuthority": False,
+            "dispatchAuthorized": False,
+            "clusterId": cluster_id,
+            "docCount": len(filtered),
+            "vocabSize": 0,
+            "nTopics": 0,
+            "subthemes": [],
+            "sampleTasks": [
+                {"taskId": str(r.get("taskId") or ""), "summary": str(r["summary"]).strip()[:240]}
+                for r in filtered[:8]
+            ],
+        }
+
+    terms = vec.get_feature_names_out()
+    eff_topics = min(n_topics, max(1, len(filtered)))
+    lda = LatentDirichletAllocation(n_components=eff_topics, random_state=random_state)
+    lda.fit(tfidf)
+
+    subthemes: list[dict[str, Any]] = []
+    for topic_idx, topic in enumerate(lda.components_):
+        order = topic.argsort()[::-1][:top_terms]
+        subthemes.append({
+            "topicIndex": int(topic_idx + 1),
+            "topTerms": [str(terms[i]) for i in order],
+            "weightSum": round(float(topic.sum()), 4),
+        })
+
+    return {
+        "schema": "atlas.dspy-cluster-subthemes.v1",
+        "status": "PROPOSAL_ONLY",
+        "canonicalAuthority": False,
+        "dispatchAuthorized": False,
+        "clusterId": cluster_id,
+        "docCount": len(filtered),
+        "vocabSize": int(len(terms)),
+        "nTopics": eff_topics,
+        "subthemes": subthemes,
+        "sampleTasks": [
+            {"taskId": str(r.get("taskId") or ""), "summary": str(r["summary"]).strip()[:240]}
+            for r in filtered[:8]
+        ],
+    }
+
+
+def build_cluster_subtheme_summary_program_v1() -> Any:
+    """Build a DSPy Predict program that synthesizes a cluster's LDA sub-themes into prose.
+
+    Strictly PROPOSAL_ONLY; never authorizes dispatch, task closure, or canonical promotion.
+    """
+    dp = require_dspy()
+
+    class SummarizeClusterSubthemes(dp.Signature):
+        """Summarize one OpenSpec task cluster and its LDA sub-themes in concise factual prose.
+        Use domain_glossary for repository acronyms. Do not invent files, approvals, or test passes."""
+
+        cluster_id: str = dp.InputField(desc="Numeric cluster ID")
+        summary_kind: str = dp.InputField(desc="EXTRACTIVE or ORNITH")
+        task_count: str = dp.InputField(desc="Number of task summaries in this cluster")
+        subthemes_json: str = dp.InputField(desc="JSON list of LDA sub-themes and top terms")
+        sample_summaries_json: str = dp.InputField(desc="JSON list of representative task summaries")
+        domain_glossary: str = dp.InputField(desc="Parent Atlas acronym glossary")
+
+        cluster_title: str = dp.OutputField(desc="Short 3-7 word factual title for the cluster")
+        executive_summary: str = dp.OutputField(desc="2-3 concise factual sentences covering the sub-themes")
+        recommended_next_action: str = dp.OutputField(desc="One concrete read-only or review-gated next step")
+
+    return dp.Predict(SummarizeClusterSubthemes)
 
 
 if __name__ == "__main__":
