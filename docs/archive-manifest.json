@@ -5281,5 +5281,656 @@
     "sha256": "5ee87f8173e7519ff8665a56dd56c5b98df9b52e72949e558f730170e95f5476",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "Pre-edit copy of root MASTER-TODO.md (kept in place; cited by ~20 reports). A first trim was reverted at operator request; live file keeps all sections with 2026-12-20 status corrections. Git history also holds it (d712d414a38)."
+  },
+  {
+    "path": "10_22_26_todopt3.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_22_26_todopt3.txt",
+    "sha256": "1239c0d115529d6344ff26419d3a949f5f5a091b4800724d3aa14b2dd0104be2",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_22_26_todopt4.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_22_26_todopt4.txt",
+    "sha256": "51bbe7eaf359ac4b7a5c256e0ee7ec9f028cb3806f3bf22212d10d1510d1b5aa",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_23_26_todoparnet.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_23_26_todoparnet.txt",
+    "sha256": "f2ec51df4acafcd5b07e1e865591a0e0d20d474536c94e530f878fbf2e8fce35",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_24_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_24_26_todo.txt",
+    "sha256": "9a8f31c88e621cc7050a713a0743affb9983e4b5db3ae96eb9caec922a5e20e0",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_24_26-todo_gepa_rlm_acepacket_mlp_updating_user_query_dag.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_24_26-todo_gepa_rlm_acepacket_mlp_updating_user_query_dag.txt",
+    "sha256": "3acadfdfe0ae8e89b514b1537fc589a2752d725261266b15bf13c9fe11489720",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_24_todo_okf_schema_wiki_langchain_mastra_etc.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_24_todo_okf_schema_wiki_langchain_mastra_etc.txt",
+    "sha256": "6c1b3d0c1777fb16d8bde689fcaae4683909b2c062455089eb286b29c83db87c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_24_todo_yes.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_24_todo_yes.txt",
+    "sha256": "d37ed26f68e0504e4a9ef410e3d3df41e085de92f0b96f2cf756876ac5e38725",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_24-todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_24-todo_pt2.txt",
+    "sha256": "82c7df49234a56eb4bd401b462c8b380231f902b752a8a41f3f1c2733c9a2218",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_25_todopt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_25_todopt2.txt",
+    "sha256": "5f22f918c5046d06c4db844478db7e5900ad7495f78c326ad5fde57bf402c7af",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_25_todopt3.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_25_todopt3.txt",
+    "sha256": "6b1ecd697c444b31a37c767baa1b5eaa7a86c24bcc740919a90e6888db340341",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_25-26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_25-26_todo.txt",
+    "sha256": "a2d23fadbdb7f9e71af47909d3c6be250f26806f91a366572e94e18a36257576",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_27_26_todo_pt.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_27_26_todo_pt.txt",
+    "sha256": "50972ccd2fe8c56aa48e3dfac3e297121682a2afd249f77e8fbb4ca1bb6441d5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_27_26_todo_pt3.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_27_26_todo_pt3.txt",
+    "sha256": "887a2df44b0591b8d23830f0b8732fd8ecc871fbeddcc78e5582c00abcdb2412",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_27_todo_parentfeature.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_27_todo_parentfeature.txt",
+    "sha256": "0f91fd3bc005309d2a2d101e2e2d28cec1c8470af371c7aa8a5df53cf6be9317",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_28_26_-todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_28_26_-todo.txt",
+    "sha256": "24d269eb473c89c8e4a1d818704dc177bf4056e0980645e45f752075ceb2b4f9",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_28_todo_working on.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_28_todo_working on.txt",
+    "sha256": "d6128a118e939d9470bb91c643a9f2f2cbc5381e65ae57804b98a9fc351e4817",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_28_todo_working_on.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_28_todo_working_on.txt",
+    "sha256": "d6128a118e939d9470bb91c643a9f2f2cbc5381e65ae57804b98a9fc351e4817",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_29_26_todo___.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_29_26_todo___.txt",
+    "sha256": "001d8852bd05fff6d4c477bb5f43e531f7cd8f70c67b28f83b7b21b5125e9142",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_29_26_todo_pt1.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_29_26_todo_pt1.txt",
+    "sha256": "c6cb6a6dbd72e40d2d7d188c48b5b600b231d0557f9dbd9a82c6f8195b0401e7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_30_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_30_26_todo.txt",
+    "sha256": "50d964739dcf01f699f0bf7066b816bde8b3c138064f42bf96dd2dcac034b38c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_30_antigravity_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_30_antigravity_todo.txt",
+    "sha256": "4549a2c808df53f583df5aba4293ef0054ef8f02619735463a0488a545144467",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "10_31_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/10_31_26_todo.txt",
+    "sha256": "8cff486710c931ad9d10a9b4019f91b090e0b1c763fc65a5142b1269b4566393",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_1_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_1_26_todo.txt",
+    "sha256": "f59a7e3e1a73eb9959565f40f385728076e83085ef02233d4184f6c5a5cc20bb",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_1_26_todopt1.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_1_26_todopt1.txt",
+    "sha256": "e364dd49685f4d5d8365b78f14cf369cd3ff7e2d52519b85334c02e72ac94a4e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_11_26_todo_sequence_id_hmm_best_fit_recommendations.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_11_26_todo_sequence_id_hmm_best_fit_recommendations.txt",
+    "sha256": "42ee00153571a4ebc80f96230ce0a698ba038996502b8ddf79929ba61e1478a1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_12_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_12_26_todo.txt",
+    "sha256": "4bdfa007ab89f3819dcba55fa581a944fae8890a17ca60cf494b1964b4264017",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_13_26_todo_cli_package.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_13_26_todo_cli_package.txt",
+    "sha256": "fd094c458a118a7faaed849a3ca7e7f0c81acf92beaf6fb7e0f669bd49a61524",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_13_26_todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_13_26_todo_pt2.txt",
+    "sha256": "02e6516cc3e84f60ef9c49bb1a6a9fb746dc160319fe85e05c208eb960a3a617",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_13_26_todopt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_13_26_todopt2.txt",
+    "sha256": "dc155a7bb2c99d99e463f5eabc5a450be167638a1da244544496fe1df511647c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_14_26_todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_14_26_todo_pt2.txt",
+    "sha256": "8239f3dfbc0ee93b698f16567f0a625911c6cd5cd792be1496bb3c044052ecb1",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_16_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_16_todo.txt",
+    "sha256": "e56a06f89a7162726f9e6b60009c4174723ec2268f1d0af9f3a6a88ef7263907",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_17_26_todo_yes.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_17_26_todo_yes.txt",
+    "sha256": "ab7e9f7b6083d1f1861e71dfa66f5230bd5411284d28ace92d4d4db9bc4676ac",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_18_26_todopt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_18_26_todopt2.txt",
+    "sha256": "6be1db193fb8b5383ec2a2dd2d58a2810ca85c59f573c14be8ed1405b343735f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_19-26_todostorybook.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_19-26_todostorybook.txt",
+    "sha256": "6813fbc5e95b03de3e5f3fad203aedd1aadadaa14cd8dd9ea90aa864176e7ca3",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_21_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_21_26_todo.txt",
+    "sha256": "bbe1922657b17fedd74ea7e54f78ee6ee9c08647488d091ed9b2db7003ea4fcf",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_23_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_23_todo.txt",
+    "sha256": "eac803bd29b77c62ef78d46dfd8fdcf240edc399a02520c9bb2269fb81dff40c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_24_26_todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_24_26_todo_pt2.txt",
+    "sha256": "de10bc247406ba1dc10474b69c326e2dcfbbebc3145a2d5e446680f4f2f4eaa4",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_25_26_todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_25_26_todo_pt2.txt",
+    "sha256": "e7d0b63959224401c0a19dde1fa48d2ccf36d061f4440b79292972d01fec45db",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_26_26_todo_pt.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_26_26_todo_pt.txt",
+    "sha256": "50fcbe8b63646a559ea8e0814d98155b1b0f0d375e092c12c1f2b56470f5dd17",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_27_26_todo_pt2_yes.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_27_26_todo_pt2_yes.txt",
+    "sha256": "f6d2307335732f5ea15061f74b62c43b6204209d47559266fffb7e73b9d5737e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_29__26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_29__26_todo.txt",
+    "sha256": "200c87df57db9fa25f349c4411501aa33f8da73890540afde4f5defa37d36f47",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_29_todo_2pm.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_29_todo_2pm.txt",
+    "sha256": "1a0367249c4be7abcea2f35760ede6205604a1b1d4ebd01955bce38b418d7b7d",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_3_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_3_26_todo.txt",
+    "sha256": "1a8c98df68db5ab2836404d712d9494b989427e0eb81bf7b4295e15029035e25",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_30_todo_1om.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_30_todo_1om.txt",
+    "sha256": "4d6f7ff03337c894c32732a920f9cbe7e32e46092d0cd7ab864ea6444472996b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_4_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_4_26_todo.txt",
+    "sha256": "07edc94b5eee1efe43cae09e76d76cc29796c0d84edd4f7bfef608e936efa3f8",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_4_26_todopt_splat_2d_2_5_3d_mesh_dlss-find_paper_code.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_4_26_todopt_splat_2d_2_5_3d_mesh_dlss-find_paper_code.txt",
+    "sha256": "d70b0b846a8aab2b7e8ffd4e051958c8b1cb5c7a2f1f20716a0b9b1866a42b90",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_5_26_todo_pt1.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_5_26_todo_pt1.txt",
+    "sha256": "88820b3d4730594644ee4e287d8d3560fd955bf20302fbc34a699775778aa1a6",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_6_26_todo_pt1.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_6_26_todo_pt1.txt",
+    "sha256": "a75e307b36cd2a9fb392ac4447683b8eed21004d444ccf900e6678589fd875cd",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_8_26_todo_pt1.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_8_26_todo_pt1.txt",
+    "sha256": "566a899c0a316c3980b5dcf3a620319f878d7867b7c2e88fd3762c8c8969134a",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_8_26_todopt1.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_8_26_todopt1.txt",
+    "sha256": "fac3eff8ac5bccf1581a39c31c7cbac3176465d27d4ff8086aa98ac00445b692",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_9_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_9_26_todo.txt",
+    "sha256": "b1d2ffb28566bb51089e9c2a5f40d5f073181f397e0035f0e6d1a81eb3e92ddc",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_9_26_todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_9_26_todo_pt2.txt",
+    "sha256": "1ec3c6cb9bd6628e4660772efa753d2bb76e24eda7ab7574787513cc36fe460d",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11_9_26_todo_pt3.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11_9_26_todo_pt3.txt",
+    "sha256": "4586ae9e7c6592a41cd985304d2e807f0221ffc2b81616c876750ab503ad770b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11-20_todo_for1121_26.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11-20_todo_for1121_26.txt",
+    "sha256": "dfe0ee8cce46710cf0ddb287fd43caf37ca6934f6c141361814a471a93439107",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "1121_6_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/1121_6_todo.txt",
+    "sha256": "38ebff12a9020d33f615253ed952eb945a1362156165b9141de446d694f4d375",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "1122_26todoneslod.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/1122_26todoneslod.txt",
+    "sha256": "e57dc9728394e2aa81eeb10825623a6157a446d3e50a44d1e3e714b6da859799",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "112426todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/112426todo.txt",
+    "sha256": "a8365a0998c4b2f2b7422d52c51589626ed28f072eb1473c7401354307c8d8ac",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "11-29_todo_12.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/11-29_todo_12.txt",
+    "sha256": "a7b065a179efea388de978f5f6b441c8bc7b05c01934b5695f859a0faa1a5697",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_1_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_1_26_todo.txt",
+    "sha256": "1dcec91783ea3a5f0d2d92302041f5ea5bdd55a27470f67235e6079d3598c5e4",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_1_26_todo_pt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_1_26_todo_pt2.txt",
+    "sha256": "8a1bc326132388a2481e7706f198c492d970cfebfae3ade42984d2dbf7619e45",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_11_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_11_26_todo.txt",
+    "sha256": "e794107d96e75b61815abbadd893493c4d327168faeacc3023af38cdf2e4e035",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_12_todohandoff.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_12_todohandoff.txt",
+    "sha256": "cc98c1725d7c6ccee71e93dafbf7d7e1f38581f0815d45adc728b02fb4b9be85",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_13_todo_colab.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_13_todo_colab.txt",
+    "sha256": "060dbe76bffec185b36916e90b8bb1b290077a86b68a8ab2b5ee339941545811",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_13_todo_helpers.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_13_todo_helpers.txt",
+    "sha256": "46863d60bffd3453f64f1c3b9d3951d5d39a265db6a95881b749283c708872d5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_13-26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_13-26_todo.txt",
+    "sha256": "d768b58bf92fcc520168e3fb648ebc29fe803b43390a10afecb8e193581d3b47",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_14_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_14_26_todo.txt",
+    "sha256": "99b1833614ea9f577d90f4547efb993fce7ea5a82b145302d82c9b9c36aba80f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_14_todopt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_14_todopt2.txt",
+    "sha256": "29973b83c716385ebe43280235bd7d258cb434bd9f7969c627af66850fc87a5c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_15_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_15_26_todo.txt",
+    "sha256": "a211657aed53226503f823ff533c89ce14e345548d28372a51ea3f679fcd2a44",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_16_26_todopt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_16_26_todopt2.txt",
+    "sha256": "6d165316f9031383a050a34b0f3914da85f1d4b767923e12ce2055b60d213e80",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_16_26-todopt3.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_16_26-todopt3.txt",
+    "sha256": "4960df6787664e9cd36a065649fb6a7b75d5f98eb088a052ad53ea2452e8ea70",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_17_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_17_26_todo.txt",
+    "sha256": "b586c6c675c1046940f4f65fea5a65bfcc413cc753aec93fc026895bc2fc2714",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_17_26-todo_qdrant_vector_mat.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_17_26-todo_qdrant_vector_mat.txt",
+    "sha256": "6d0b9747df46a368e1c4bcc94b30fc1509e4780ab2e15ad1afcb58522a718946",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_18_26_todo_prompts.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_18_26_todo_prompts.txt",
+    "sha256": "24a6085205f06089a37110e7927746350d76b01a5384e4ad2e2a256b4271d712",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_19_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_19_26_todo.txt",
+    "sha256": "06ed7ad57991c5acb5b6abf5566328b0878546637f231051fd25878b2733bb90",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_19_26_todo_yes.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_19_26_todo_yes.txt",
+    "sha256": "c751245e9fde32e683b137b72574f9a546e39c787712b2ca47dc1b007689d990",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_2-26_todopt2.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_2-26_todopt2.txt",
+    "sha256": "cf5a570cd304816286d6022924afe2105680cf5c3ac814628ae7c76353620514",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_3_26_todopt.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_3_26_todopt.txt",
+    "sha256": "6e88005a6d53b10f617268d153be1b59f9beda23474ec95cc08ce3f7a3242090",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_4_26_todo__.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_4_26_todo__.txt",
+    "sha256": "f158011510cbb829e571af41bb893673e5ad1b96ac5724de9db0754b4d8dd517",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_5_26todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_5_26todo.txt",
+    "sha256": "37637566bc6806fb25424dc00d809c2296bce2f10ce0d548fd76b53790425afc",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_7_26_todo.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_7_26_todo.txt",
+    "sha256": "132e2bb4b109f4b5dc0d20f80b3db6f21896874d2358fed6f9c45d100a906fa2",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12_8_26_todo__rtxembeddingmissingchunks.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12_8_26_todo__rtxembeddingmissingchunks.txt",
+    "sha256": "1800c18f451950d8ebcf4d54c54a7f562c9defdacd74f1e89d8029daef843c8f",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12+19_todopt4.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12+19_todopt4.txt",
+    "sha256": "34724f6c923e554bb19bffbb0e8ab23d6ce32cfdb929d5c9e9c6a1b4adf17f98",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12-11_todo_goal.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12-11_todo_goal.txt",
+    "sha256": "304e7a53867f0b36f5c3b2c7c65f19f0166051364c879232f0df8984fee900f7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "12-9_26_todo_103pm.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/12-9_26_todo_103pm.txt",
+    "sha256": "deb0ed1444fdcaff9aa1b6cf9f981f688ed8feee4b2ed670fb57ff565c54fcb9",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "gemma4_todo_10_23_.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/gemma4_todo_10_23_.txt",
+    "sha256": "9fd24ee2db60fbf1d33665a6a03988931730214a368f5e6f10967c561dc86c36",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "jester_reammpiing_10_28_todo_.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/jester_reammpiing_10_28_todo_.txt",
+    "sha256": "d9f2db858195c5829cd16d3168582f6aeed5d1ab66f67a03b0d3a5fe6117368e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "opencode20_todo_12_12.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/opencode20_todo_12_12.txt",
+    "sha256": "5580801ae85c2a1a97c642a4f694564fdb92dc03e5e8e1e8b8f41cf84de53eb7",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "parentalta_12_13_todo_phases.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/parentalta_12_13_todo_phases.txt",
+    "sha256": "df5896f06ce97daac0a115418ccb6774629921e5016b9f3262457fc21c4f40d4",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "parnet_feauter_todo_pt2_1027_26.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/parnet_feauter_todo_pt2_1027_26.txt",
+    "sha256": "4b1478c6f897b1a54d612d1feba74b405d229d22d2a79d887ddcce445a48032b",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "tasks_handoff_1028_todo_storyboard_cameras_texture_lod_streaming_.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/tasks_handoff_1028_todo_storyboard_cameras_texture_lod_streaming_.txt",
+    "sha256": "feab9dfd4d2ef7441c2e7d61cc28ace2329cab6c5cddca8d9616f5a49fbda85c",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "todo_11_21_26.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/todo_11_21_26.txt",
+    "sha256": "885f1523c1cb4a681f717a6576d01353a08d55642803454d98731bc9e8c70181",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "todo_lexical_retrieval_alignmnt_1124_26.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/todo_lexical_retrieval_alignmnt_1124_26.txt",
+    "sha256": "65fbb5c21fb03cb3c67c558c5106f7f3bffa6d7c75ea3bbd91a5a58781ed5e4e",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
+  },
+  {
+    "path": "updated_10_15-todo_parent_atlas.txt",
+    "archive_path": "deeds_labs/archive/2026-12-20-root-todo/updated_10_15-todo_parent_atlas.txt",
+    "sha256": "c5c203f5b05f9510eb7a907507c1cc2c62bad614d6f191e8484009cd129cb6d5",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Loose root todo list (untracked, gitignored); no tracked doc/script/report references it by name; superseded by MASTER-TODO.md. Copy verified by sha256; original left in place pending operator confirmation."
   }
 ]
