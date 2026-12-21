@@ -76,7 +76,7 @@ export function createVerifiedEg2DocumentReaderV1(options: {
         && r.source_ref === c.sourceRef && r.source_revision === c.sourceRevision
         && r.workspace_revision === scope.workspaceRevision
         && bindings.has(JSON.stringify([r.repo_id, r.source_ref])) && repos.includes(r.repo_id));
-      if (matches.length !== 1 || !matches[0]!.representation_revision) return null;
+      if (matches.length !== 1) return null;
       selected.push(matches[0]!);
     }
     const chunks: ProvenChunkReadbackV1[] = [];
@@ -104,12 +104,16 @@ export function createVerifiedEg2DocumentReaderV1(options: {
         repositoryId: row.repo_id, representationRevision: row.representation_revision,
         contentHash: row.content_hash, diskSha256Matched: true, sourceSpan });
     }
-    const revision = chunks[0]!.representationRevision;
-    if (signal?.aborted || !revision || chunks.some(c => c.representationRevision !== revision)) return null;
+    const knownRevisions = new Set(chunks.map(c => c.representationRevision).filter((r): r is string => r !== null));
+    if (signal?.aborted || knownRevisions.size > 1) return null;
     const proofs = await (options.readCanonical ?? readCanonicalEg2EvidenceV1)(options.pool, chunks);
     const first = proofs[0];
-    if (signal?.aborted || !first || proofs.length !== chunks.length || proofs.some(p => p.modelArtifactSha256 !== first.modelArtifactSha256
+    const revision = first?.representationRevision;
+    if (signal?.aborted || !first || !revision || !/^sha256:[a-f0-9]{64}$/.test(revision)
+      || (knownRevisions.size === 1 && !knownRevisions.has(revision))
+      || proofs.length !== chunks.length || proofs.some(p => p.representationRevision !== revision || p.modelArtifactSha256 !== first.modelArtifactSha256
       || p.tokenizerSha256 !== first.tokenizerSha256 || p.inputRecipeSha256 !== first.inputRecipeSha256)) return null;
+    for (const chunk of chunks) chunk.representationRevision = revision;
     return { chunks, proofs: new Map(proofs.map(p => [p.chunkRowId, p])), representationRevision: revision,
       modelArtifactSha256: first.modelArtifactSha256, tokenizerSha256: first.tokenizerSha256 };
   };

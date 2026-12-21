@@ -79,7 +79,14 @@ export async function readCanonicalEg2EvidenceV1(
 	    AND e.embedding_fp32 IS NOT NULL
 	    AND r.manifest->>'representationId' = e.representation_id
 	    AND r.manifest->>'modelRevision' = e.model_revision
-	    AND r.source_snapshot_revision = c.workspace_revision
+	    AND EXISTS (
+		      SELECT 1 FROM public.atlas_workspace_source_bindings original
+		      WHERE original.workspace_revision = r.source_snapshot_revision
+		        AND original.canonical_source_ref = c.source_ref AND original.source_revision = c.source_revision
+		        AND original.content_digest = c.file_content_hash
+		        AND original.binding_checksum = receipt_row.item->>'bindingChecksum'
+		        AND original.repo_id = ($4::text[])[array_position($1::uuid[], c.id)]
+	    )
 	    AND r.representation_revision = r.manifest->>'representationRevision'
 		    AND (c.workspace_revision = ($3::text[])[array_position($1::uuid[], c.id)] OR EXISTS (
 		      SELECT 1 FROM public.atlas_workspace_source_bindings b
@@ -147,8 +154,8 @@ export async function readCanonicalEg2EvidenceV1(
 			|| row.source_revision !== chunk.sourceRevision || row.workspace_revision !== (chunk.embeddingWorkspaceRevision ?? chunk.workspaceRevision)
 			|| receiptRow.sourceRef !== chunk.sourceRef || receiptRow.sourceRevision !== chunk.sourceRevision
 			|| receiptRow.chunkId !== chunk.canonicalChunkId || row.input_sha256 !== receiptRow.inputSha256
-			|| manifest.admittedWorkspaceRevision !== (chunk.embeddingWorkspaceRevision ?? chunk.workspaceRevision)
-			|| manifest.representationRevision !== chunk.representationRevision
+			|| manifest.admittedWorkspaceRevision !== row.source_snapshot_revision
+			|| (chunk.representationRevision !== null && manifest.representationRevision !== chunk.representationRevision)
 			|| recipe.modelId !== 'google/embeddinggemma-2') {
 			throw new Error('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
 		}

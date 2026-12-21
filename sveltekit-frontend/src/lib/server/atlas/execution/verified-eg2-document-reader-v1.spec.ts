@@ -18,11 +18,11 @@ function fixture() {
   const workspaceRevision = digest('workspace');
   const row = { repo_id: 'repo', chunk_row_id: 'row', canonical_chunk_id: 'chunk',
     packet_key: 'packet', source_ref: 'example.ts', source_revision: revision,
-    workspace_revision: workspaceRevision, representation_revision: 'representation',
+    workspace_revision: workspaceRevision, representation_revision: digest('representation'),
     content_hash: digest(content), line_start: 1, line_end: 1, content };
   const query = vi.fn(async () => ({ rows: [row] }));
   const readLineage = vi.fn(async () => [{ status: 'CHUNK_REVISION_QUALIFIED', packetKey: 'packet', canonicalChunkId: 'chunk' }]);
-  const readCanonical = vi.fn(async () => [{ chunkRowId: 'row', modelArtifactSha256: digest('model'),
+  const readCanonical = vi.fn(async () => [{ chunkRowId: 'row', representationRevision: digest('representation'), modelArtifactSha256: digest('model'),
     tokenizerSha256: digest('tokenizer'), inputRecipeSha256: digest('recipe') }]);
   const reader = createVerifiedEg2DocumentReaderV1({
     pool: { query } as never, rootsByRepositoryId: new Map([['repo', root]]),
@@ -69,6 +69,16 @@ describe('verified EG2 document reader', () => {
     expect(f.readCanonical).toHaveBeenCalledWith(expect.anything(), expect.arrayContaining([
       expect.objectContaining({ embeddingWorkspaceRevision: historical, repositoryId: 'repo' }),
     ]));
+  });
+  it('resolves a missing chunk representation from the verified receipt and rejects conflicting revisions', async () => {
+    const f = fixture();
+    f.query.mockResolvedValueOnce({ rows: [{ ...f.row, representation_revision: null }] });
+    const result = await f.reader(f.args);
+    expect(result?.representationRevision).toBe(f.row.representation_revision);
+    expect(result?.chunks[0]?.representationRevision).toBe(f.row.representation_revision);
+    f.readCanonical.mockResolvedValueOnce([{ chunkRowId: 'row', representationRevision: digest('other'),
+      modelArtifactSha256: digest('model'), tokenizerSha256: digest('tokenizer'), inputRecipeSha256: digest('recipe') }]);
+    expect(await f.reader(f.args)).toBeNull();
   });
   it('refuses ambiguity and stale source bytes before reading vectors', async () => {
     const f = fixture();
