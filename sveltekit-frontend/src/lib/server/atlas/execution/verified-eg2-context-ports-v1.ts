@@ -3,6 +3,7 @@ import { createVerifiedContextServiceV1, type VerifiedContextServicePortsV1 } fr
 import { resolveVerifiedEg2QueryV1, type VerifiedEg2QueryConfigV1 } from './verified-eg2-query-provider-v1.js';
 import { scoreQualifiedEg2CandidatesV1 } from '../openspec-board/qualified-eg2-candidate-scores-v1.js';
 import type { CanonicalEg2EvidenceV1, ProvenChunkReadbackV1 } from '../openspec-board/task-to-ace-vertical-slice-v1.js';
+import { compileCandidateOrdinalBitsetGateV1, composeCandidateOrdinalEligibilityV1 } from '../features/candidate-ordinal-bitset-selection-v1.js';
 
 type Ports = VerifiedContextServicePortsV1;
 type TopKInput = NonNullable<Awaited<ReturnType<Ports['retrieveTopKInput']>>>;
@@ -25,6 +26,10 @@ export function createVerifiedEg2ContextServiceV1(input: {
     modelArtifactSha256: string;
     tokenizerSha256: string;
   } | null>;
+  /** Optional server-owned, freshly authorized prefill masks for this exact snapshot. */
+  resolvePrefillEligibility?: (args: {
+    scope: Parameters<Ports['retrieveTopKInput']>[0]['scope']; search: TopKInput; signal?: AbortSignal;
+  }) => Promise<Omit<Parameters<typeof composeCandidateOrdinalEligibilityV1>[0], 'ordinalMap'> | null>;
   resolveQuery?: typeof resolveVerifiedEg2QueryV1;
 }) {
   return {
@@ -85,7 +90,17 @@ export function createVerifiedEg2ContextServiceV1(input: {
             return score === undefined || row.semanticRelevance === null || !Number.isFinite(row.semanticRelevance)
               || Math.abs(row.semanticRelevance - score) > 1e-6 || !row.laneMask.includes('semantic');
           })) return null;
-          return { ...retrieved, sourceFetchPort: {
+          let candidateOrdinals = retrieved.candidateOrdinals;
+          if (input.resolvePrefillEligibility) {
+            const masks = await input.resolvePrefillEligibility({ scope: args.scope, search: retrieved, signal: args.signal });
+            if (!masks || args.signal?.aborted) return null;
+            const selection = composeCandidateOrdinalEligibilityV1({ ...masks, ordinalMap: retrieved.ordinalMap });
+            const gate = compileCandidateOrdinalBitsetGateV1({ ordinalMap: retrieved.ordinalMap, selection });
+            const requested = candidateOrdinals ?? retrieved.ordinalMap.candidates.map(c => c.candidateOrdinal);
+            candidateOrdinals = gate.filterTileOrdinals(requested, requested.length);
+            if (!candidateOrdinals.length) return null;
+          }
+          return { ...retrieved, ...(candidateOrdinals ? { candidateOrdinals } : {}), sourceFetchPort: {
             readBytes(sourceRef) {
               const revision = sourceRevisions.get(sourceRef);
               if (!revision || args.signal?.aborted) return null;

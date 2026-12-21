@@ -9,6 +9,7 @@ import { sourceRevisionOfBytes } from './topk-evidence-fetch-v1.js';
 import { compileRecommendationEvidenceBundleV1 } from '../recommendations/recommendation-evidence-bundle-v1.js';
 import { createVerifiedContextServiceV1, type VerifiedContextServicePortsV1, verifyVerifiedContextMastraReadbackV1 } from './verified-context-service-v1.js';
 import { createVerifiedEg2ContextServiceV1 } from './verified-eg2-context-ports-v1.js';
+import { buildCandidateOrdinalBitsetSelectionV1 } from '../features/candidate-ordinal-bitset-selection-v1.js';
 
 const sourceRef = 'repo/src/example.ts';
 const sourceBytes = new TextEncoder().encode('export function findExample() { return true; }\n');
@@ -181,6 +182,37 @@ describe('phase-aware Workstation context', () => {
 });
 
 describe('VerifiedContextServiceV1', () => {
+  it.each(['ALLOW', 'DENY', 'STALE'] as const)('binds EG2 prefill eligibility to the candidate snapshot: %s', async mode => {
+    const base = fixturePorts();
+    const scope = await base.authorizeWorkspaceScope({ actorId: '7', request,
+      authority: { status: 'TRUSTED', workspaceRevision, source: 'OPERATOR_PIN', receiptCrossCheck: 'MATCHES_ADMISSION_RECEIPT', resolverRevision: 'atlas.trusted-workspace-resolver.v1' } });
+    if (scope.status !== 'AUTHORIZED') throw new Error('FIXTURE_SCOPE_REQUIRED');
+    const representation = await base.resolveQueryRepresentation({ request, scope });
+    if (!representation) throw new Error('FIXTURE_REPRESENTATION_REQUIRED');
+    const vector = [1, ...Array(767).fill(0)];
+    const bytes = Buffer.alloc(768 * 4);
+    vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
+    representation.vectorDigest = createHash('sha256').update(bytes).digest('hex');
+    const service = createVerifiedEg2ContextServiceV1({ ports: base,
+      queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094', receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector }),
+      retrieve: async args => {
+        const result = await base.retrieveTopKInput(args);
+        return result && { ...result, queryRepresentationBinding: representation };
+      },
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+      resolvePrefillEligibility: async ({ search }) => {
+        const mask = buildCandidateOrdinalBitsetSelectionV1({ ordinalMap: search.ordinalMap, selectedOrdinals: [0] });
+        const authorized = mode === 'DENY' ? buildCandidateOrdinalBitsetSelectionV1({
+          ordinalMap: search.ordinalMap, selectedOrdinals: [] }) : mode === 'STALE'
+          ? { ...mask, manifest: { ...mask.manifest, ordinalMapChecksum: 'f'.repeat(64) } } : mask;
+        return { qualified: mask, current: mask, authorized, requestedFilters: [], alternativeLanes: [] };
+      },
+    });
+    const result = await service.execute('7', request);
+    if (mode === 'ALLOW') expect(result.status).toBe('ADMITTED');
+    else expect(result).toMatchObject({ status: 'REFUSED', refusalCode: 'SEARCH_RUNTIME_TOPK_UNAVAILABLE' });
+  });
   it('uses independently verified document spans rather than a substituted retrieval span', async () => {
     const base = fixturePorts();
     const representation = await base.resolveQueryRepresentation({ request, scope: {
