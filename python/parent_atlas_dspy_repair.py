@@ -1048,6 +1048,32 @@ def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False)
 
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length", "0") or 0)
+            if self.path == "/v1/cluster-subthemes":
+                if length <= 0 or length > 2 * 1024 * 1024:
+                    self._send(422, {"error": "INVALID_CONTENT_LENGTH", "maxBytes": 2 * 1024 * 1024})
+                    return
+                body = self.rfile.read(length)
+                try:
+                    data = json.loads(body.decode("utf-8"))
+                    if not isinstance(data, Mapping) or not isinstance(data.get("rows"), list):
+                        raise ValueError("rows list required")
+                    use_default_sw = bool(data.get("useDefaultStopWords", True))
+                    extra_sw = list(DEFAULT_ATLAS_LDA_STOP_WORDS) if use_default_sw else []
+                    if isinstance(data.get("extraStopWords"), list):
+                        extra_sw.extend(str(w) for w in data["extraStopWords"])
+                    output = extract_cluster_subthemes_lda_v1(
+                        data["rows"],
+                        cluster_id=data["clusterId"],
+                        n_topics=data.get("nTopics", 2),
+                        max_features=data.get("maxFeatures", 50),
+                        top_terms=data.get("topTerms", 5),
+                        random_state=data.get("randomState", 42),
+                        extra_stop_words=extra_sw,
+                    )
+                    self._send(200, output)
+                except Exception as err:
+                    self._send(422, {"error": "VALIDATION_FAILED", "message": str(err)})
+                return
             if self.path != "/v1/repair":
                 if 0 < length <= 65_536:
                     self.rfile.read(length)

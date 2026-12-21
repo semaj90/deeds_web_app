@@ -88,3 +88,51 @@ def test_build_cluster_subtheme_summary_program_v1_signature() -> None:
         "executive_summary",
         "recommended_next_action",
     }
+
+
+def test_worker_http_cluster_subthemes_route_v1() -> None:
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import HTTPServer
+
+    handler = dspy_repair.make_repair_worker_handler_v1(lambda **_: None)
+    server = HTTPServer(("127.0.0.1", 0), handler)
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        payload = json.dumps({
+            "clusterId": 2,
+            "nTopics": 2,
+            "rows": SAMPLE_ROWS,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/v1/cluster-subthemes",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as r:
+            assert r.status == 200
+            body = json.loads(r.read().decode("utf-8"))
+            assert body["schema"] == "atlas.dspy-cluster-subthemes.v1"
+            assert body["status"] == "PROPOSAL_ONLY"
+            assert body["canonicalAuthority"] is False
+            assert body["docCount"] == 4
+            assert len(body["subthemes"]) == 2
+
+        bad_req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/v1/cluster-subthemes",
+            data=json.dumps({"clusterId": -1, "rows": []}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(bad_req, timeout=5)
+        assert exc.value.code == 422
+    finally:
+        server.shutdown()
+        server.server_close()
+        t.join(timeout=2)

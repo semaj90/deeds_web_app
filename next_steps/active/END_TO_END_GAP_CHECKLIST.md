@@ -1792,3 +1792,13 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
   - `rowsRead: 7,989`, `clustersIndexed: 120/120`, `insufficientClusters: 0`, `clustersWithOrnithTopics: 22`, `modelCalls: 0`, `writes: 0`, `clusterTopicsSha256: sha256:8125a272e95d23bed11cdc6f9f67f9e91b93cc6e169d76abe5819229acc5ba9f`.
   - Cluster `2` cleaned from `unclassified/parent/atlas` → **`['parity','onnx','cuvs','tokens','webgpu']`** / **`['gpu','cpu','parity','cugraph','frozen']`**.
   - Cluster `23` `EXTRACTIVE`: **`['prove','prefill','encoder','neural','pass']`** / **`['bounded','prove','replay','source','proof']`**; `ORNITH`: **`['proof','remains','asks','bounded','01']`** / **`['proving','gpu','live','verification','remains']`**.
+
+### 2026-12-21 — `:8122` `POST /v1/cluster-subthemes` wired + `TASKSUM-IDENTITY-01` live PG18 crosswalk (debunks "no join")
+
+- **Wired `POST /v1/cluster-subthemes` into existing `:8122` handler (`python/parent_atlas_dspy_repair.py`):** stdlib `BaseHTTPRequestHandler` (not FastAPI), `<= 2 MB` cap, fail-closed `422`, `DEFAULT_ATLAS_LDA_STOP_WORDS` on by default, `PROPOSAL_ONLY`, `canonicalAuthority: false`. Live `:8122` not restarted. `pytest` → **`90 passed in 4.30s`** (includes live ephemeral loopback HTTP `200` + `422` test).
+- **`TASKSUM-IDENTITY-01` live PG18 read-only crosswalk (`BEGIN READ ONLY; ... ROLLBACK;`, supersedes stale "blockHash doesn't join" note):**
+  - `EXACT_TASK_HASH_MATCH` (`s.task_hash = i.task_hash`): **`6,632 / 7,788` (`85.2%`)**.
+  - `EXACT_SOURCE_REF_MATCH` (`s.source_ref = i.source_ref`): **`5,402 / 7,788` (`69.4%`)**.
+  - `EXACT_HASH_AND_REF_MATCH`: **`5,097 / 7,788` (`65.4%`)**.
+  - `KANBAN_SOURCE_REF_MATCH` (`k.source_refs::text LIKE '%' || s.source_ref || '%'`): **`3,222 / 7,788` (`41.4%`)**.
+  - **By root:** `openspec` `6,301` (`5,543` hash / `4,844` ref), `sveltekit-frontend/openspec` `596` (`558` hash / `558` ref = `93.6%`), `legal/openspec` `830` (**`531` hash / `0` ref** — path-prefix mismatch in PG18 source index), `other` `61` (`0` hash / `0` ref — unindexed secondary roots).
