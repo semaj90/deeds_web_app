@@ -1,4 +1,4 @@
-# start-trace-stack.ps1
+﻿# start-trace-stack.ps1
 #
 # Full TRACE inference + indexing stack — detached background processes:
 #
@@ -422,8 +422,8 @@ if (-not $bridgeUp) {
     $bridgePid = (Start-Process -FilePath "node.exe" `
       -ArgumentList @($bridgeScript) `
       -WorkingDirectory $Frontend -WindowStyle Hidden -PassThru `
-      -RedirectStandardOutput (Join-Path $sidecarLogDir "atlas-tools-bridge-8792.out.log") `
-      -RedirectStandardError (Join-Path $sidecarLogDir "atlas-tools-bridge-8792.err.log"))?.Id
+      -RedirectStandardOutput (Join-Path $sidecarLogDir "atlas-tools-bridge-$bridgePort.out.log") `
+      -RedirectStandardError (Join-Path $sidecarLogDir "atlas-tools-bridge-$bridgePort.err.log"))?.Id
     $bridgeUp = Wait-Service -Url $bridgeUrl -Label "atlas-tools bridge :$bridgePort" -RetryCount 10 -DelayMs 300
   }
 }

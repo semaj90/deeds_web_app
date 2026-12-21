@@ -40,6 +40,6 @@ COPY python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py \
      python/atlas_graph_runtime/hypersphere_isoquant4_helpers_v1.py \
      /app/python/atlas_graph_runtime/
 
-EXPOSE 8122
+EXPOSE 8142
 
 CMD ["python", "-m", "python.atlas_gemma_rank_service"]

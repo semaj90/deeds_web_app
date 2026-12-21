@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 
 const readTask = vi.hoisted(() => vi.fn());
 const sidecarFetch = vi.hoisted(() => vi.fn());
@@ -72,6 +73,37 @@ describe('OpenSpec task classification endpoint', () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
+	it('accepts a bound crosswalk and rejects its altered projection', async () => {
+		const base = { ...proposal(), domain: 'retrieval' };
+		const crosswalkRevision = 'sha256:932bff3ba321acf76adb8b96cc74e24cb9718bd6f78cbf028278c0d4a1b87a39';
+		const projection = {
+			schema: 'atlas.domain-atlasdom-crosswalk-projection.v1', proposalChecksum: base.proposalChecksum,
+			crosswalkRevision, ontologyRevision: 'sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c', classifierLabel: base.domain,
+			atlasdomId: 'ATLASDOM:retrieval', proposedAtlasdomId: 'ATLASDOM:retrieval', sourceRef: base.sourceRef,
+			sourceRevision: sourceFileSha256, workspaceRevision: taskView().identity.workboardSnapshotSha256,
+			canonicalAuthority: false, writesPerformed: false
+		};
+		const checksum = 'sha256:' + createHash('sha256').update(JSON.stringify(projection, Object.keys(projection).sort())).digest('hex');
+		readTask.mockResolvedValue(taskView());
+		const responseBody = { ...base, atlasdomCrosswalk: {
+			classifierLabel: base.domain, crosswalkRevision, atlasdomId: 'ATLASDOM:retrieval', canonicalAuthority: false, writesPerformed: false
+		}, atlasdomProjection: { ...projection, projectionChecksum: checksum } };
+		sidecarFetch.mockResolvedValueOnce(new Response(JSON.stringify(responseBody), { status: 200 }));
+		const valid = await POST(event({ taskKey: 'crime-scene-reconstruction#task-1' }));
+		expect(valid.status).toBe(200);
+		sidecarFetch.mockResolvedValueOnce(new Response(JSON.stringify({ ...responseBody,
+			atlasdomProjection: { ...responseBody.atlasdomProjection, workspaceRevision: 'tampered' } }), { status: 200 }));
+		const response = await POST(event({ taskKey: 'crime-scene-reconstruction#task-1' }));
+		expect(response.status).toBe(502);
+		const forged = { ...projection, atlasdomId: 'ATLASDOM:graph', proposedAtlasdomId: 'ATLASDOM:graph' };
+		const forgedChecksum = 'sha256:' + createHash('sha256').update(JSON.stringify(forged, Object.keys(forged).sort())).digest('hex');
+		sidecarFetch.mockResolvedValueOnce(Response.json({ ...responseBody, atlasdomCandidate: 'ATLASDOM:graph',
+			atlasdomCrosswalk: { ...responseBody.atlasdomCrosswalk, atlasdomId: 'ATLASDOM:graph' },
+			atlasdomProjection: { ...forged, projectionChecksum: forgedChecksum } }));
+		expect((await POST(event({ taskKey: 'crime-scene-reconstruction#task-1' }))).status).toBe(502);
+		expect((await response.json()).error).toContain('crosswalk');
+	});
+
 	it('derives classification input from the current workboard and rechecks the revision', async () => {
 		readTask.mockResolvedValue(taskView());
 		sidecarFetch.mockResolvedValue(new Response(JSON.stringify(proposal()), { status: 200 }));
@@ -106,6 +138,7 @@ describe('OpenSpec task classification endpoint', () => {
 		});
 		expect(payload.canonicalAuthority).toBe(false);
 		expect(payload.writesPerformed).toBe(false);
+		expect(payload.ontologyLookup.status).toBe('UNAVAILABLE');
 	});
 
 	it('rejects a task that changes while the sidecar is classifying it', async () => {
@@ -116,6 +149,33 @@ describe('OpenSpec task classification endpoint', () => {
 
 		expect(response.status).toBe(409);
 		expect((await response.json()).error).toContain('stale');
+	});
+
+	it('keeps configured ontology matches as proposals and rechecks task identity', async () => {
+		readTask.mockResolvedValue(taskView());
+		sidecarFetch.mockResolvedValueOnce(Response.json(proposal()))
+			.mockResolvedValueOnce(Response.json({
+				schema: 'atlas.oaklib-label-search-response.v1', status: 'PROPOSAL_ONLY',
+				sourceProfile: 'configured', ontologyRevision: 'sha256:' + 'a'.repeat(64), producerRevision: 'producer-v1',
+				matches: [{ searchText: 'scene.reconstruction', externalIds: ['ATLASDOM:graph'] }],
+				candidateBundle: {
+					schema: 'atlas.oaklib-candidate-bundle.v1', sourceSelector: 'atlas-local-ontology',
+					ontologyRevision: 'sha256:' + 'a'.repeat(64), producerRevision: 'producer-v1', canonicalAuthority: false,
+					concepts: [{ schema: 'atlas.oaklib-concept-candidate.v1', candidateId: 'candidate-1',
+						externalId: 'ATLASDOM:graph', label: 'graph', description: null, namespace: 'external-oaklib',
+						ontologyRevision: 'sha256:' + 'a'.repeat(64), producerRevision: 'producer-v1',
+						evidenceRefs: ['oaklib:graph'], status: 'PROPOSED', canonicalAuthority: false }],
+					relations: []
+				}, canonicalAuthority: false, writesPerformed: false
+			}));
+		const response = await POST(event({ taskKey: 'crime-scene-reconstruction#task-1' }));
+		const payload = await response.json();
+		expect(response.status).toBe(200);
+		expect(payload.ontologyLookup.status).toBe('PROPOSAL_ONLY');
+		expect(JSON.parse(sidecarFetch.mock.calls[1][1].body)).toMatchObject({
+			terms: ['scene.reconstruction'], sourceProfile: 'configured', maxCandidatesPerTerm: 4
+		});
+		expect(readTask).toHaveBeenCalledTimes(2);
 	});
 
 	it('does not call the sidecar for unauthenticated or completed-task requests', async () => {

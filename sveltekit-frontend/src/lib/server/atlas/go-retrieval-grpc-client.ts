@@ -637,8 +637,8 @@ async function validatePacketFromGoHttp(
   packetKey: string,
   proposedChange: Record<string, unknown>
 ): Promise<ValidationResult> {
-  const { rows } = await pool.query<{ packet_key: string; source_ref: string }>(
-    `SELECT packet_key, source_ref FROM atlas_packets WHERE packet_key = $1 LIMIT 1`,
+  const { rows } = await pool.query<{ packet_key: string; source_ref: string; source_revision: string | null }>(
+    `SELECT packet_key, source_ref, source_revision FROM atlas_packets WHERE packet_key = $1 LIMIT 2`,
     [packetKey]
   );
 
@@ -650,6 +650,9 @@ async function validatePacketFromGoHttp(
       errors: [`packet_key not found in Postgres canonical: ${packetKey}`],
     };
   }
+  if (rows.length !== 1) {
+    return { valid: false, status: 'FAIL', errors: ['AMBIGUOUS_CANONICAL_PACKET_KEY'] };
+  }
 
   const expectedSourceRef = typeof proposedChange.sourceRef === 'string' ? proposedChange.sourceRef : undefined;
   if (expectedSourceRef && expectedSourceRef !== canonical.source_ref) {
@@ -660,6 +663,11 @@ async function validatePacketFromGoHttp(
         `source_ref mismatch: expected "${expectedSourceRef}", canonical is "${canonical.source_ref}"`,
       ],
     };
+  }
+
+  const expectedSourceRevision = typeof proposedChange.sourceRevision === 'string' ? proposedChange.sourceRevision : undefined;
+  if (expectedSourceRevision && expectedSourceRevision !== canonical.source_revision) {
+    return { valid: false, status: 'WARN', errors: ['SOURCE_REVISION_MISMATCH'] };
   }
 
   return { valid: true, status: 'PASS', errors: [] };

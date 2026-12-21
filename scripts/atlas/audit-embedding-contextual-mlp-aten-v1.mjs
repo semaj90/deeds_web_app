@@ -148,6 +148,73 @@ export const CANDIDATE_FEATURE_NAMES_25 = [
   'representation_revision_match',
 ];
 
+// These names describe semantic correspondences. A correspondence alone does
+// not qualify a value for the canonical ranker.
+export const CONTEXTUAL_25_TO_RANK_13_V1 = Object.freeze([
+  { rank: 'eg2_768_cos', direct: 'semantic_similarity_768' },
+  { rank: 'eg2_512_cos' },
+  { rank: 'eg2_256_cos' },
+  { rank: 'eg2_128_cos' },
+  { rank: 'bm25_csr_norm', direct: 'lexical_score' },
+  { rank: 'byte_ngram_csr_norm' },
+  { rank: 'obo_overlap', proxies: ['concept_fit'] },
+  { rank: 'tree_graphsage_cos' },
+  { rank: 'ppr_score', proxies: ['authority_norm', 'graph_distance'] },
+  { rank: 'explicit_symbol_hit', direct: 'exact_symbol_match' },
+  { rank: 'user_term_weight_norm' },
+  { rank: 'ast_depth_norm', proxies: ['ast_signal'] },
+  { rank: 'byte_span_log_norm' },
+]);
+
+export const ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1 = 'atlas-rank-features-v1';
+
+export function atlasRankFeatureSchemaSha256V1() {
+  return createHash('sha256').update(JSON.stringify({
+    featureNames: CONTEXTUAL_25_TO_RANK_13_V1.map(mapping => mapping.rank),
+    revision: ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+    schema: 'atlas.rank-feature-schema.v1',
+  })).digest('hex');
+}
+
+/**
+ * Project only independently qualified canonical observations. The contextual
+ * matrix is diagnostic and may contain synthetic values or different units.
+ * Its direct correspondences require a matching canonical observation too.
+ */
+export function projectContextual25ToRank13V1({ contextual, observations = {}, identity }) {
+  if (!Array.isArray(contextual) || contextual.length !== CANDIDATE_FEATURE_NAMES_25.length ||
+      !identity || !['canonicalId', 'sourceRevision', 'workspaceRevision', 'queryDigest']
+        .every(key => typeof identity[key] === 'string' && identity[key].trim().length > 0))
+    throw new Error('CONTEXTUAL_RANK_IDENTITY_INVALID');
+  const values = [], availability = [], dispositions = [];
+  for (const mapping of CONTEXTUAL_25_TO_RANK_13_V1) {
+    const observation = observations[mapping.rank];
+    const bound = observation && observation.qualification === 'QUALIFIED' &&
+      typeof observation.producerRevision === 'string' && observation.producerRevision.trim().length > 0 &&
+      typeof observation.evidenceRef === 'string' && observation.evidenceRef.trim().length > 0 &&
+      ['canonicalId', 'sourceRevision', 'workspaceRevision', 'queryDigest']
+        .every(key => observation[key] === identity[key]);
+    if (bound && (!Number.isFinite(observation.value) ||
+        (mapping.rank === 'explicit_symbol_hit' && ![0, 1].includes(observation.value))))
+      throw new Error('CONTEXTUAL_RANK_VALUE_INVALID');
+    if (bound && mapping.direct) {
+      const contextualValue = contextual[CANDIDATE_FEATURE_NAMES_25.indexOf(mapping.direct)];
+      if (typeof contextualValue !== 'number' || !Number.isFinite(contextualValue) ||
+          Math.abs(contextualValue - observation.value) > 1e-6)
+        throw new Error('CONTEXTUAL_RANK_DIRECT_VALUE_MISMATCH');
+    }
+    values.push(bound ? observation.value : null);
+    availability.push(Boolean(bound));
+    dispositions.push({ feature: mapping.rank, status: bound ? 'QUALIFIED' : 'UNAVAILABLE',
+      correspondence: mapping.direct ? 'DIRECT_REQUIRES_QUALIFICATION' :
+        mapping.proxies ? 'PROXY_ONLY' : 'MISSING_FROM_CONTEXTUAL' });
+  }
+  return { featureNames: CONTEXTUAL_25_TO_RANK_13_V1.map(m => m.rank),
+    featureSchemaRevision: ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+    featureSchemaSha256: atlasRankFeatureSchemaSha256V1(),
+    values, availability, dispositions, canonicalAuthority: false, writesPerformed: false };
+}
+
 export function tokenizeFeatureLabel(label) {
   if (typeof label !== 'string') return [];
   return label
@@ -482,6 +549,12 @@ export async function runEmbeddingAndContextualMatrixAudit({
         codebaseChunkIndex: codebaseEmbedStats,
       },
       contextualMlpAlignment: {
+        contextualFeatureNames: CANDIDATE_FEATURE_NAMES_25,
+        rank13Mapping: CONTEXTUAL_25_TO_RANK_13_V1,
+        directCorrespondences: 3,
+        proxyOnlyRankFeatures: 3,
+        missingRankFeatures: 7,
+        qualificationPolicy: 'Independent identity-bound observations required; proxies and synthetic values never qualify.',
         contract: 'sveltekit-frontend/src/lib/server/atlas/neural/neural-encoder-manifest-v1.ts',
         inputRepresentation: 'semantic_768 (768-d)',
         mlpArchitecture: '768 -> [256, 128] -> 64 (LEARNED_AUTOENCODER / MRL_PREFIX_TRUNCATION)',

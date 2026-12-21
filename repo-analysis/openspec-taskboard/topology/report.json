@@ -1,0 +1,25 @@
+{
+ "tasks": 7788,
+ "emeansClusters": 185,
+ "somOccupiedCells": 396,
+ "somMeanQE": 0.7403,
+ "langCounts": {
+  "None": 6999,
+  "typescript": 376,
+  "javascript": 210,
+  "python": 106,
+  "sql": 35,
+  "svelte": 28,
+  "powershell": 11,
+  "cpp": 16,
+  "go": 3,
+  "cuda": 1,
+  "rust": 2,
+  "shell": 1
+ },
+ "dagNodes": 18,
+ "featureRevision": "sha256:3446017d05a9aa3c2756732bc4dda31b5bd630e2029471b662b0b6d6c199eacb",
+ "topologyRevision": "sha256:4fe512e87b8ce0fad140ba00ac093e24f021f619fa3d859d5c075fd2bdc549fe",
+ "canonicalAuthority": false,
+ "writes": 0
+}

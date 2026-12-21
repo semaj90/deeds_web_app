@@ -125,7 +125,7 @@ func (s *retrievalServer) registeredEG2Turbo8Binding(ctx context.Context, worksp
 		return empty, false
 	}
 	rows, err := s.pool.Query(ctx, `SELECT m.collection_name, m.representation_id, m.dimensions,
-   r.prompt_template_revision, m.details_jsonb->'eg2_turbo8_binding_v1'::text,
+   r.prompt_template_revision, (m.details_jsonb->'eg2_turbo8_binding_v1')::text,
    ARRAY[rr.representation_id,rr.schema_version,rr.upstream_model_id,rr.upstream_revision,
     rr.tokenizer_revision,rr.artifact_digest,rr.native_dimensions::text,rr.output_dimensions::text,
     rr.dimension_method,rr.normalization,rr.pooling,rr.quantization,rr.input_role,

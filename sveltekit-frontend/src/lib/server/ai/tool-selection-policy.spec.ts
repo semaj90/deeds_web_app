@@ -3,6 +3,7 @@ import {
   DEFAULT_ALWAYS_INCLUDE_TOOL_NAMES,
   normalizeRecentToolUsage,
   rankToolsByQuery,
+  toolSchemaTermsV1,
   selectToolDescriptors,
   type ToolDescriptor,
 } from './tool-selection-policy.js';
@@ -86,6 +87,20 @@ describe('tool-selection-policy', () => {
     ];
     expect(rankToolsByQuery('graph.expandNeighborhood', tools, 1)[0].name).toBe('graph.expandNeighborhood');
     expect(rankToolsByQuery('expand neighborhood', tools, 1)[0].name).toBe('graph.expandNeighborhood');
+  });
+
+  it('ranks actual schema parameters and bounds cyclic schema traversal', () => {
+    const schema: Record<string, unknown> = { properties: {
+      workspaceRevision: { type: 'string', description: 'Snapshot admission identity' },
+      nested: { items: { properties: { sourceSha256: { type: 'string' } } } },
+    } };
+    schema.items = schema;
+    const tools = [
+      { name: 'inspect.alpha', category: 'inspect', description: 'Inspect records', inputSchema: {} },
+      { name: 'inspect.beta', category: 'inspect', description: 'Inspect records', inputSchema: schema },
+    ];
+    expect(toolSchemaTermsV1(schema)).toContain('sourcesha256');
+    expect(rankToolsByQuery('workspaceRevision sourceSha256', tools, 1)[0].name).toBe('inspect.beta');
   });
 
   it('normalizes recent usage and keeps the latest entry per tool', () => {

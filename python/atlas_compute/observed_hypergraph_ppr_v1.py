@@ -164,12 +164,15 @@ def rank_observed_hypergraph_v1(envelope: dict) -> dict:
     if len(entities) <= 5:
         spectral_summary = {"status": "INSUFFICIENT_NODES", "canonicalAuthority": False}
     else:
-        spectral = hypergraph_spectral_sparse_v1(h, [1.0] * len(fact_ids), dimensions=4)
+        spectral = hypergraph_spectral_sparse_v1(h, [1.0] * len(fact_ids), dimensions=4, isolated_policy="exclude")
         spectral_summary = {"status": "DIAGNOSTIC", "eigenvalues": spectral["eigenvalues"].tolist(),
                             "components": spectral["components"], "residualFrobenius": spectral["residualFrobenius"],
                             "boundaryGap": spectral["boundaryGap"],
-                            "basisStableAtBoundary": spectral["boundaryGap"] is not None and spectral["boundaryGap"] > 1e-8,
-                            "orthogonalityError": spectral["orthogonalityError"], "canonicalAuthority": False,
+                            "basisStableAtBoundary": spectral["boundaryStatus"] == "SEPARATED_BOUNDARY",
+                            "boundaryStatus": spectral["boundaryStatus"], "boundaryTolerance": spectral["boundaryTolerance"],
+                            "orthogonalityError": spectral["orthogonalityError"],
+                            "isolatedCount": spectral["isolatedCount"], "isolatedPolicy": spectral["isolatedPolicy"],
+                            "canonicalAuthority": False,
                             "incidenceChecksum": incidence["matrixChecksum"]}
     return {"schema": "atlas.observed-hypergraph-ppr.v1", "workspaceRevision": workspace,
             "graphRevision": revision, "edgeCount": len(rows), "seedCount": len(seeds),

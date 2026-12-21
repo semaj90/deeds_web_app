@@ -18,17 +18,35 @@ def sha(data):
 
 def spectral_diagnostic(h, weights, *, query_scoped):
     try:
-        spectral = hypergraph_spectral_sparse_v1(h, weights, dimensions=4)
+        spectral = hypergraph_spectral_sparse_v1(h, weights, dimensions=4, isolated_policy="exclude")
         return {"status": "AVAILABLE", "eigenvalues": spectral["eigenvalues"].tolist(),
-                "boundaryGap": spectral["boundaryGap"],
+                "boundaryGap": spectral["boundaryGap"], "boundaryStatus": spectral["boundaryStatus"],
+                "boundaryTolerance": spectral["boundaryTolerance"],
+                "basisStableAtBoundary": spectral["boundaryStatus"] == "SEPARATED_BOUNDARY",
                 "residualFrobenius": spectral["residualFrobenius"],
-                "components": spectral["components"]}
+                "components": spectral["components"], "isolatedCount": spectral["isolatedCount"],
+                "isolatedPolicy": spectral["isolatedPolicy"]}
     except ValueError as error:
         if not query_scoped or str(error) not in {"HYPERGRAPH_SPECTRAL_INSUFFICIENT_NONZERO_MODES",
                                                   "HYPERGRAPH_SPECTRAL_BUDGET_INVALID"}:
             raise
         return {"status": "UNAVAILABLE", "reason": str(error), "eigenvalues": None,
-                "boundaryGap": None, "residualFrobenius": None, "components": None}
+                "boundaryGap": None, "boundaryStatus": "BOUNDARY_UNAVAILABLE", "basisStableAtBoundary": False,
+                "residualFrobenius": None, "components": None}
+
+
+def traversal_bounds(snapshot, seeds, task_nodes, transitions):
+    """Measure deterministic, role-constrained expansion at each diagnostic budget."""
+    cases = []
+    for hops in (0, 1, 2):
+        for fanout in (8, 16, 32):
+            paths, limited = bounded_observed_paths_v1(
+                snapshot, seeds, max_hops=hops, max_paths=512, max_fanout=fanout,
+                allowed_role_transitions=transitions)
+            targets = {p["target"] for p in paths} & task_nodes
+            cases.append({"hops": hops, "fanout": fanout, "pathCap": 512,
+                          "paths": len(paths), "taskTargets": len(targets), "capped": limited})
+    return cases
 
 
 def main():
@@ -145,12 +163,18 @@ def main():
         witnesses, capped = bounded_observed_paths_v1(snapshot, seeds, max_hops=2, max_paths=512,
                                                        max_fanout=64, allowed_role_transitions=transitions)
         by_target = {w["target"]: w for w in witnesses}
+        # A diffusion score can reach beyond the bounded witness search. Never
+        # present such a score as a source-backed path.
+        witnessed_top = [n for n in top if n in by_target]
+        bounds = traversal_bounds(snapshot, seeds, task_nodes, transitions)
         results.append({"query": query, "seedCount": len(seeds), "seedEntities": seeds,
                         "converged": directed["converged"], "residualL1": directed["residualL1"],
                         "roleTransitions": transitions, "iterations": directed["iterations"], "maxIterations": 200,
                         "undirectedBaselineResidualL1": ranking["residualL1"],
-                        "pathsCapped": capped, "expandedTop5": [
-                            {"taskNode": n, "score": scores[n], "witness": by_target.get(n)} for n in top]})
+                        "pathsCapped": capped, "bounds": bounds,
+                        "unwitnessedTop5": [n for n in top if n not in by_target],
+                        "expandedTop5": [
+                            {"taskNode": n, "score": scores[n], "witness": by_target[n]} for n in witnessed_top]})
     report = {"schema": "atlas.openspec-task-hypergraph-canary.v1", "graphRevision": revision,
               "bm25Sha256": sha(bm_raw), "eg2Sha256": sha(eg_raw), "taxonomySha256": sha(tax_raw),
               "snapshotChecksum": snapshot.checksum, "incidenceChecksum": incidence["matrixChecksum"],

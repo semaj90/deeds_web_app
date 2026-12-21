@@ -154,6 +154,33 @@ def project_qualified_lexical_rows_v1(rows, query):
             'treeRankDiagnostics': tree_scores, 'canonicalAuthority': False}
 
 
+def summarize_readonly_rank_observations_v1(values, masks):
+    """Describe measured lexical evidence and missing lanes without imputing scores.
+
+    Entropy is over normalized nonnegative BM25 mass, not calibrated relevance.
+    An empty or all-zero distribution has no defined entropy.
+    """
+    index = ATLAS_RANK_FEATURE_NAMES_V1.index('bm25_csr_norm')
+    scores = sorted((float(row[index]) for row, mask in zip(values, masks, strict=True) if mask[index]), reverse=True)
+    if any(not 0 <= score <= 1 for score in scores):
+        raise ValueError('RANK_ROUTING_LEXICAL_SCORE_INVALID')
+    mass = sum(scores)
+    entropy = None
+    if len(scores) > 1 and mass > 0:
+        entropy = min(1.0, max(0.0, -sum((score / mass) * math.log(score / mass)
+                                         for score in scores if score > 0) / math.log(len(scores))))
+    return {
+        'schema': 'atlas.readonly-rank-observations.v1',
+        'scoreOwner': 'bm25_csr_norm',
+        'measuredCount': len(scores),
+        'topMargin': scores[0] - scores[1] if len(scores) > 1 else None,
+        'scoreMassEntropyNorm': entropy,
+        'missingFeatureCounts': {name: sum(not mask[i] for mask in masks)
+                                 for i, name in enumerate(ATLAS_RANK_FEATURE_NAMES_V1)},
+        'calibratedRelevance': False,
+    }
+
+
 def observe_readonly_rank_routing_v1(projection, *, previous_posterior=None):
     """Advisory update from aligned observations. Execution remains with the FSM."""
     identities = projection.get('identities')
@@ -183,8 +210,11 @@ def observe_readonly_rank_routing_v1(projection, *, previous_posterior=None):
         prior = [previous_posterior[state] for state in HMM_STATES_V1]
     # Workspace authority is unproven. Keep this unknown for cognitive inference;
     # the independent FSM still refuses mutations without a grant.
-    return update_cognitive_hmm_belief_posterior_v1(prior, {
+    observations = summarize_readonly_rank_observations_v1(values, masks)
+    belief = update_cognitive_hmm_belief_posterior_v1(prior, {
         'separate_execution_policy': True,
+        'rank_observation_policy': 'lexical-ambiguity-diagnostic-v1',
+        'rank_observations': observations,
         'grant_authorized': False,
         'revision_valid': None,
         'candidate_count': len(identities),
@@ -192,6 +222,7 @@ def observe_readonly_rank_routing_v1(projection, *, previous_posterior=None):
                                 for row, mask in zip(values, masks)),
         'evidence_sufficient': False,
     })
+    return {**belief, 'rankObservations': observations}
 
 
 def observe_readonly_graph_routing_v1(observation):

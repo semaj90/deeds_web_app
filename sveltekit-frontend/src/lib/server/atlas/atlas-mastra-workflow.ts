@@ -49,6 +49,23 @@ export function requireRuntimeToolReceiptForResultV1(result: unknown): RuntimeTo
   return extractRuntimeToolReceiptV1(result);
 }
 
+export function requirePacketValidationReceiptV1(
+  result: unknown,
+  runtime: Pick<AtlasRuntimeContext, 'runId' | 'workspaceId' | 'workspaceRevision' | 'packetRevision'>,
+  packetKey: string,
+  sourceRevision: string,
+): RuntimeToolReceiptV1 {
+  const receipt = requireRuntimeToolReceiptForResultV1(result);
+  if (receipt.runId !== runtime.runId || receipt.workspaceId !== runtime.workspaceId ||
+    receipt.workspaceRevision !== runtime.workspaceRevision || receipt.packetKey !== packetKey ||
+    receipt.packetRevision !== runtime.packetRevision || receipt.sourceRevision !== sourceRevision ||
+    receipt.toolName !== 'atlas.validate_change' || !receipt.succeeded || receipt.validationStatus !== 'PASS' ||
+    receipt.errorCode || receipt.writesPerformed) {
+    throw new Error('PACKET_VALIDATION_RECEIPT_MISMATCH');
+  }
+  return receipt;
+}
+
 export type AtlasWorkflowBlockedReasonV1 =
   | 'DISCOVERY_ADAPTER_UNAVAILABLE'
   | 'VALIDATION_RECEIPT_REQUIRED';
@@ -66,7 +83,7 @@ export function blockAtlasWorkflowV1(reason: AtlasWorkflowBlockedReasonV1): {
  */
 export async function verifyRetrievedPacketsV1(
   packets: readonly unknown[],
-  validate: (packetKey: string) => Promise<AtlasPacketValidationResultV1>,
+  validate: (packetKey: string, source: { sourceRef: string; sourceRevision: string }) => Promise<AtlasPacketValidationResultV1>,
 ): Promise<{ valid: true; packetCount: number } | { valid: false; reason: string }> {
   if (packets.length === 0) return { valid: false, reason: 'NO_RETRIEVED_PACKETS_TO_VERIFY' };
   try {
@@ -75,7 +92,11 @@ export async function verifyRetrievedPacketsV1(
         ? (packet as { packetKey: string }).packetKey
         : '';
       if (!packetKey) throw new Error('RETRIEVED_PACKET_KEY_REQUIRED');
-      return validate(packetKey);
+      const { sourceRef, sourceRevision } = packet as { sourceRef?: unknown; sourceRevision?: unknown };
+      if (typeof sourceRef !== 'string' || !sourceRef.trim() || typeof sourceRevision !== 'string' || !sourceRevision.trim()) {
+        throw new Error('RETRIEVED_SOURCE_IDENTITY_REQUIRED');
+      }
+      return validate(packetKey, { sourceRef, sourceRevision });
     }));
     if (results.some((result) => result.valid !== true)) {
       return { valid: false, reason: 'PACKET_CANONICAL_VALIDATION_FAILED' };
@@ -275,9 +296,10 @@ export async function executeAtlasRetrieval(init: {
         try {
           const verification = await verifyRetrievedPacketsV1(
             results.packets,
-            async (packetKey) => {
-              const validation = await validatePacketFromGo(runtime, packetKey, {});
-              priorToolReceipt = requireRuntimeToolReceiptForResultV1(validation);
+            async (packetKey, source) => {
+              const validation = await validatePacketFromGo(runtime, packetKey, source);
+              const receipt = requirePacketValidationReceiptV1(validation, runtime, packetKey, source.sourceRevision);
+              priorToolReceipt = receipt;
               return { valid: validation.valid };
             },
           );

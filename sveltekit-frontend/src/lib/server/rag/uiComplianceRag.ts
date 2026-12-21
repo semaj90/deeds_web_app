@@ -1,22 +1,31 @@
-import { SERVER_EMBEDDING_MODEL } from '$lib/ai/model-ids.js';
-import { ENV } from '$lib/server/env.server.js';
-import { embedOrChatFetch } from '$lib/server/ollama.js';
+import {
+    EG2_VERIFIED_8094_MANIFEST_SHA256,
+    createEmbeddingGemma2Onnx8094ExecutorV1,
+} from '$lib/server/atlas/embedding/embeddinggemma2-challenger-executor-v1.js';
+import {
+    encodeRetrievalDocument,
+    encodeRetrievalQuery,
+} from '$lib/server/atlas/embedding/embeddinggemma-task-representation-v1.js';
 
 type Vector = number[];
 
-async function embedWithGemma(texts: string[]): Promise<Vector[]> {
-    const response = await embedOrChatFetch(`${ENV.OLLAMA_BASE_URL}/api/embed`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-	body: JSON.stringify({
-	model: SERVER_EMBEDDING_MODEL,
-            input: texts,
-        }),
-    });
+/** Embeds one formatted EG2 input. Injectable so tests need no worker. */
+export type EmbedFormattedFn = (formattedText: string) => Promise<Vector>;
 
-    const payload = await response.json();
-    return payload.embeddings ?? [];
-}
+let eg2Executor: ReturnType<typeof createEmbeddingGemma2Onnx8094ExecutorV1> | null = null;
+
+/**
+ * EmbeddingGemma 2 on the :8094 worker (identity verified by the executor). In-memory only:
+ * documents and queries are both embedded here, so no stored EG1 corpus is involved.
+ * No Ollama fallback: if the worker is unavailable this throws.
+ */
+const embedWithEg2: EmbedFormattedFn = async (formattedText) => {
+    eg2Executor ??= createEmbeddingGemma2Onnx8094ExecutorV1({
+        artifactManifestSha256: EG2_VERIFIED_8094_MANIFEST_SHA256,
+    });
+    const { vector } = await eg2Executor.embedNative768(formattedText);
+    return Array.from(vector);
+};
 
 function cosine(a: Vector, b: Vector): number {
     let dot = 0;
@@ -42,8 +51,11 @@ export class GemmaVectorStore {
     private docs: StoredDoc[] = [];
     private vectors: Vector[] = [];
 
+    constructor(private readonly embed: EmbedFormattedFn = embedWithEg2) {}
+
     async addTexts(texts: string[], metadata: Record<string, unknown>[] = []): Promise<void> {
-        const vectors = await embedWithGemma(texts);
+        const vectors: Vector[] = [];
+        for (const text of texts) vectors.push(await this.embed(encodeRetrievalDocument(text).formattedText));
         texts.forEach((text, index) => {
             this.docs.push({
                 text: text,
@@ -54,7 +66,7 @@ export class GemmaVectorStore {
     }
 
     async similaritySearch(query: string, k = 5): Promise<StoredDoc[]> {
-        const [queryVector] = await embedWithGemma([query]);
+        const queryVector = await this.embed(encodeRetrievalQuery(query).formattedText);
         const scored = this.vectors.map((vector, index) => ({
             score: cosine(vector, queryVector),
             doc: this.docs[index],

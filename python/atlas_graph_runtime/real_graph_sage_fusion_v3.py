@@ -1077,13 +1077,16 @@ def evaluate_leakage_free_grouped_ranking_v4(
     scores: Sequence[float],
     *,
     split_total_relevant_by_group: Mapping[str, int] | None = None,
+    split_relevance_by_group: Mapping[str, Sequence[float]] | None = None,
     k: int = 10,
 ) -> dict[str, Any]:
     """Grouped ranking metrics with pessimistic tie-breaking and split-total Recall@K."""
-    if not (len(group_ids) == len(relevances) == len(scores)) or not group_ids:
+    if not (len(group_ids) == len(relevances) == len(scores)) or not group_ids or isinstance(k, bool) or not isinstance(k, int) or k < 1:
         raise ValueError("INVALID_RANKING_EVAL_INPUTS")
     by_group: dict[str, list[tuple[float, float, int]]] = {}
     for idx, (gid, rel, sc) in enumerate(zip(group_ids, relevances, scores)):
+        if not math.isfinite(float(rel)) or float(rel) < 0 or not math.isfinite(float(sc)):
+            raise ValueError("INVALID_RANKING_EVAL_VALUES")
         by_group.setdefault(str(gid), []).append((float(sc), float(rel), idx))
 
     mrrs: list[float] = []
@@ -1092,6 +1095,7 @@ def evaluate_leakage_free_grouped_ranking_v4(
     ndcgs: list[float] = []
     precisions: list[float] = []
     average_precisions: list[float] = []
+    split_average_precisions: list[float] = []
     zero_rel_groups = 0
 
     for gid, items in by_group.items():
@@ -1099,6 +1103,22 @@ def evaluate_leakage_free_grouped_ranking_v4(
         ranked = sorted(items, key=lambda x: (-x[0], x[1], x[2]))[:k]
         pool_pos = sum(1 for _, r, _ in items if r > 0.0)
         split_pos = int(split_total_relevant_by_group[gid]) if split_total_relevant_by_group and gid in split_total_relevant_by_group else pool_pos
+        ideal_relevances = [r for _, r, _ in items]
+        if split_relevance_by_group is not None:
+            if gid not in split_relevance_by_group:
+                raise ValueError("SPLIT_RELEVANCE_MISSING")
+            ideal_relevances = [float(r) for r in split_relevance_by_group[gid]]
+            if any(not math.isfinite(r) or r < 0 for r in ideal_relevances):
+                raise ValueError("SPLIT_RELEVANCE_INVALID")
+            from collections import Counter
+            if Counter(r for _, r, _ in items) - Counter(ideal_relevances):
+                raise ValueError("POOL_RELEVANCE_NOT_IN_SPLIT")
+            full_pos = sum(r > 0 for r in ideal_relevances)
+            if split_total_relevant_by_group is not None and split_total_relevant_by_group.get(gid) != full_pos:
+                raise ValueError("SPLIT_RELEVANCE_TOTAL_MISMATCH")
+            split_pos = full_pos
+        if split_pos < pool_pos:
+            raise ValueError("SPLIT_RELEVANCE_TOTAL_TOO_SMALL")
         if split_pos == 0:
             zero_rel_groups += 1
             continue
@@ -1114,7 +1134,7 @@ def evaluate_leakage_free_grouped_ranking_v4(
                 hits += 1
                 ap_sum += hits / rank_idx
             dcg += (2.0**rel - 1.0) / math.log2(rank_idx + 1.0)
-        ideal = sorted((r for _, r, _ in items), reverse=True)[:k]
+        ideal = sorted(ideal_relevances, reverse=True)[:k]
         idcg = sum((2.0**r - 1.0) / math.log2(i + 1.0) for i, r in enumerate(ideal, start=1))
         mrrs.append(rr)
         recalls_pool.append((hits / pool_pos) if pool_pos > 0 else 0.0)
@@ -1122,6 +1142,7 @@ def evaluate_leakage_free_grouped_ranking_v4(
         ndcgs.append((dcg / idcg) if idcg > 0 else 0.0)
         precisions.append(hits / k)
         average_precisions.append(ap_sum / pool_pos if pool_pos else 0.0)
+        split_average_precisions.append(ap_sum / min(k, split_pos))
 
     n = float(max(1, len(mrrs)))
     return {
@@ -1131,6 +1152,7 @@ def evaluate_leakage_free_grouped_ranking_v4(
         "ndcgAtK": round(sum(ndcgs) / n, 6) if ndcgs else 0.0,
         "precisionAtK": round(sum(precisions) / n, 6) if precisions else 0.0,
         "mapAtK": round(sum(average_precisions) / n, 6) if average_precisions else 0.0,
+        "mapAtKSplitTotal": round(sum(split_average_precisions) / n, 6) if split_average_precisions else 0.0,
         "evaluatedGroupCount": len(mrrs),
         "zeroRelevantGroupCount": zero_rel_groups,
     }
@@ -1152,9 +1174,57 @@ def paired_query_bootstrap_v1(baseline, challenger, *, seed=42, resamples=2000):
             "queryCount": len(delta), "resamples": resamples, "seed": seed}
 
 
+def paired_source_bootstrap_v1(rows, *, seed=42, resamples=2000):
+    """Resample connected query/source groups, preserving paired query weights."""
+    if not rows or not isinstance(resamples, int) or not 100 <= resamples <= 10000:
+        raise ValueError("SOURCE_BOOTSTRAP_INPUT_INVALID")
+    parent = list(range(len(rows)))
+    owners, ids, deltas = {}, set(), []
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, row in enumerate(rows):
+        qid, sources = row.get("queryId"), row.get("sourceRefs")
+        a, b = row.get("baseline"), row.get("challenger")
+        if (not isinstance(qid, str) or not qid.strip() or qid in ids
+                or not isinstance(sources, (list, tuple)) or not sources
+                or any(not isinstance(s, str) or not s.strip() for s in sources)
+                or not isinstance(a, (int, float)) or not isinstance(b, (int, float))
+                or not math.isfinite(a) or not math.isfinite(b) or not 0 <= a <= 1 or not 0 <= b <= 1):
+            raise ValueError("SOURCE_BOOTSTRAP_ROW_INVALID")
+        ids.add(qid)
+        deltas.append(b - a)
+        for source in sources:
+            if source in owners:
+                parent[root(i)] = root(owners[source])
+            else:
+                owners[source] = i
+    groups = {}
+    for i, delta in enumerate(deltas):
+        groups.setdefault(root(i), []).append(delta)
+    values = list(groups.values())
+    result = {"queryCount": len(rows), "sourceGroupCount": len(values), "meanDelta": float(np.mean(deltas)),
+              "ci95": None, "seed": seed, "resamples": resamples, "method": "CONNECTED_SOURCE_PERCENTILE_BOOTSTRAP"}
+    if len(values) < 2:
+        return result
+    sums = np.asarray([sum(v) for v in values])
+    counts = np.asarray([len(v) for v in values])
+    rng = np.random.default_rng(seed)
+    means = np.empty(resamples)
+    for i in range(resamples):
+        draw = rng.integers(0, len(values), size=len(values))
+        means[i] = sums[draw].sum() / counts[draw].sum()
+    result["ci95"] = list(map(float, np.quantile(means, [.025, .975])))
+    return result
+
+
 def compare_reviewed_ranking_queries_v1(queries, *, k=10, seed=42):
     """Compare paired rankings only after an upstream review/trace gate."""
-    seen, per_query = set(), []
+    seen, per_query, source_pairs = set(), [], []
     for query in queries:
         qid = query.get("queryId")
         if not qid or qid in seen or not query.get("reviewReceipt") or not query.get("traceReceipt"):
@@ -1165,12 +1235,18 @@ def compare_reviewed_ranking_queries_v1(queries, *, k=10, seed=42):
         if (not ids or len(set(ids)) != len(ids) or not len(ids) == len(rel) == len(baseline) == len(challenger)
                 or not np.isfinite([rel, baseline, challenger]).all() or min(rel) < 0 or k < 1):
             raise ValueError("RANKING_QUERY_ALIGNMENT_INVALID")
-        metrics = [evaluate_leakage_free_grouped_ranking_v4([qid] * len(ids), rel, scores, k=k)
+        full_relevance = query.get("splitRelevance")
+        metrics = [evaluate_leakage_free_grouped_ranking_v4([qid] * len(ids), rel, scores, k=k,
+                   split_relevance_by_group={qid: full_relevance} if full_relevance is not None else None)
                    for scores in (baseline, challenger)]
         per_query.append({"queryId": qid, "stratum": query.get("stratum"),
+                          "idealScope": "FULL_SPLIT" if full_relevance is not None else "RETRIEVED_POOL_ONLY",
                           "baselineNdcg": metrics[0]["ndcgAtK"], "challengerNdcg": metrics[1]["ndcgAtK"],
                           "baselineMetrics": metrics[0], "challengerMetrics": metrics[1],
                           "hasRelevant": metrics[0]["evaluatedGroupCount"] > 0})
+        if metrics[0]["evaluatedGroupCount"]:
+            source_pairs.append({"queryId": qid, "sourceRefs": query.get("positiveSourceRefs"),
+                                 "baseline": metrics[0]["ndcgAtK"], "challenger": metrics[1]["ndcgAtK"]})
     scored = [q for q in per_query if q["hasRelevant"]]
     interval = paired_query_bootstrap_v1([q["baselineNdcg"] for q in scored],
                                          [q["challengerNdcg"] for q in scored], seed=seed) if scored else None
@@ -1180,8 +1256,90 @@ def compare_reviewed_ranking_queries_v1(queries, *, k=10, seed=42):
         strata[stratum] = {"queries": len(group), "ndcgDelta": paired_query_bootstrap_v1(
             [q["baselineNdcg"] for q in group], [q["challengerNdcg"] for q in group], seed=seed)}
     return {"queries": per_query, "ndcgDelta": interval, "strata": strata, "scoredQueries": len(scored),
+            "sourceNdcgDelta": paired_source_bootstrap_v1(source_pairs, seed=seed)
+            if source_pairs and all(p["sourceRefs"] for p in source_pairs) else None,
+            "fullSplitQueryCount": sum(q["idealScope"] == "FULL_SPLIT" for q in per_query),
             "noRelevantQueries": len(per_query) - len(scored), "promotionEligible": False,
             "limitation": "Receipt references require independent authentication upstream."}
+
+
+def compare_retrieval_lanes_v1(queries, *, baseline_lane, challenger_lane, k=10, seed=42,
+                               fixture_manifest_sha256=None):
+    """Compare different nominations against one query-level judgment universe.
+
+    Rankings contain ordered IDs, judgments map IDs to grades. Unjudged IDs have
+    zero gain for this diagnostic and are counted separately. Receipts still need
+    independent authentication before any promotion.
+    """
+    if not queries or isinstance(k, bool) or not isinstance(k, int) or k < 1 or baseline_lane == challenger_lane:
+        raise ValueError('RETRIEVAL_LANES_INPUT_INVALID')
+    fixture = fixture_manifest_sha256 is not None
+    if fixture and (not isinstance(fixture_manifest_sha256, str)
+                    or not re.fullmatch('[0-9a-f]{64}', fixture_manifest_sha256)):
+        raise ValueError('RETRIEVAL_FIXTURE_PIN_INVALID')
+    results, pairs, seen = [], [], set()
+    for query in queries:
+        qid, judgments, lanes = query.get('queryId'), query.get('judgments'), query.get('lanes')
+        if fixture:
+            valid_origin = (query.get('fixtureManifestSha256') == fixture_manifest_sha256
+                            and query.get('fixtureOnly') is True and 'reviewReceipt' not in query
+                            and 'traceReceipt' not in query)
+        else:
+            valid_origin = (not query.get('fixtureOnly') and 'fixtureManifestSha256' not in query
+                            and query.get('reviewReceipt') != 'MANUAL_FIXTURE_NOT_REVIEWED'
+                            and query.get('reviewReceipt') and query.get('traceReceipt'))
+        if (not isinstance(qid, str) or not qid.strip() or qid in seen or not isinstance(judgments, dict)
+                or not isinstance(lanes, dict) or not valid_origin
+                or any(not isinstance(i, str) or not i or isinstance(r, bool) or not isinstance(r, (int, float))
+                       or not math.isfinite(r) or not 0 <= r <= 30 for i, r in judgments.items())):
+            raise ValueError('RETRIEVAL_LANES_PROVENANCE_INVALID')
+        seen.add(qid)
+        ideal = list(judgments.values())
+        row = {'queryId': qid, 'stratum': query.get('stratum'), 'lanes': {}}
+        for name in (baseline_lane, challenger_lane):
+            ids = lanes.get(name)
+            if (not isinstance(ids, (list, tuple)) or any(not isinstance(i, str) or not i for i in ids)
+                    or len(set(ids)) != len(ids)):
+                raise ValueError('RETRIEVAL_LANES_IDENTITY_INVALID')
+            grades = [judgments.get(i, 0) for i in ids]
+            # An empty nomination has zero gain against the same full judgment set.
+            if ids:
+                metrics = evaluate_leakage_free_grouped_ranking_v4([qid] * len(ids), grades,
+                    list(range(len(ids), 0, -1)), split_relevance_by_group={qid: ideal + [0] * sum(i not in judgments for i in ids)}, k=k)
+            else:
+                metrics = {'mrr': 0., 'recallAtKSplitTotal': 0., 'ndcgAtK': 0.,
+                           'precisionAtK': 0., 'mapAtKSplitTotal': 0.,
+                           'evaluatedGroupCount': int(any(ideal))}
+            row['lanes'][name] = {'metrics': metrics, 'returned': len(ids),
+                'rankedCandidateIdsAtK': list(ids[:k]),
+                'unjudgedAtK': sum(i not in judgments for i in ids[:k]),
+                'judgedAtK': sum(i in judgments for i in ids[:k])}
+        a, b = (set(lanes[name][:k]) for name in (baseline_lane, challenger_lane))
+        relevant = {i for i, grade in judgments.items() if grade > 0}
+        row['overlapAtK'] = {'intersection': len(a & b), 'union': len(a | b)}
+        row['relevantGainedAtK'] = sorted((b - a) & relevant)
+        row['relevantLostAtK'] = sorted((a - b) & relevant)
+        if any(ideal) and query.get('positiveSourceRefs'):
+            pairs.append({'queryId': qid, 'sourceRefs': query['positiveSourceRefs'],
+                          'baseline': row['lanes'][baseline_lane]['metrics']['ndcgAtK'],
+                          'challenger': row['lanes'][challenger_lane]['metrics']['ndcgAtK']})
+        row['hasRelevant'] = any(ideal)
+        results.append(row)
+    scored = [r for r in results if r['hasRelevant']]
+    summary = {}
+    for name in (baseline_lane, challenger_lane):
+        summary[name] = {metric: float(np.mean([r['lanes'][name]['metrics'][metric] for r in scored])) if scored else None
+                         for metric in ('mrr', 'recallAtKSplitTotal', 'ndcgAtK', 'precisionAtK', 'mapAtKSplitTotal')}
+        summary[name]['emptyAnswerNominations'] = sum(r['lanes'][name]['returned'] == 0 for r in scored)
+        summary[name]['unjudgedAtK'] = sum(r['lanes'][name]['unjudgedAtK'] for r in results)
+        summary[name]['judgedAtK'] = sum(r['lanes'][name]['judgedAtK'] for r in results)
+    return {'schema': 'atlas.retrieval-lane-comparison.v1', 'k': k, 'queries': results, 'summary': summary,
+            'fixtureOnly': fixture, 'fixtureManifestSha256': fixture_manifest_sha256,
+            'queryNdcgDelta': paired_query_bootstrap_v1(
+                [r['lanes'][baseline_lane]['metrics']['ndcgAtK'] for r in scored],
+                [r['lanes'][challenger_lane]['metrics']['ndcgAtK'] for r in scored], seed=seed) if scored else None,
+            'sourceNdcgDelta': paired_source_bootstrap_v1(pairs, seed=seed) if pairs and len(pairs) == len(scored) else None,
+            'unjudgedPolicy': 'ZERO_GAIN_DIAGNOSTIC', 'promotionEligible': False}
 
 
 def ranking_feature_coverage_v1(availability, *, feature_names):

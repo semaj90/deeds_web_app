@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -56,5 +56,16 @@ describe('receipt-store', () => {
     await writeFile(join(dir, TASK_ATTEMPT_RECEIPTS_FILE), 'not json\n', 'utf8');
     await appendTaskAttemptReceipt(blocked, dir);
     expect((await readLastTaskAttemptReceipts(dir)).size).toBe(1);
+  });
+
+  it('rejects oversized receipt artifacts instead of treating them as missing', async () => {
+    const file = await open(join(dir, TASK_ATTEMPT_RECEIPTS_FILE), 'w');
+    try { await file.truncate(64 * 1024 * 1024 + 1); } finally { await file.close(); }
+    await expect(readLastTaskAttemptReceipts(dir)).rejects.toThrow('NDJSON_TOTAL_BYTES_EXCEEDED');
+  });
+
+  it('propagates filesystem errors other than a missing artifact', async () => {
+    await mkdir(join(dir, TASK_ATTEMPT_RECEIPTS_FILE));
+    await expect(readLastTaskAttemptReceipts(dir)).rejects.toThrow();
   });
 });

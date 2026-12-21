@@ -1,16 +1,253 @@
 {
   "schema": "atlas.workspace-event-head-schema-audit.v1",
-  "status": "NOT_APPLIED_PLANNED_SIDECAR",
+  "status": "SCHEMA_READBACK",
   "tablesExpected": [
     "atlas_workspace_events",
     "atlas_workspace_event_participants",
     "atlas_workspace_heads"
   ],
-  "tablesPresent": [],
-  "columns": [],
-  "immutableTriggers": [],
+  "tablesPresent": [
+    "atlas_workspace_event_participants",
+    "atlas_workspace_events",
+    "atlas_workspace_heads"
+  ],
+  "columns": [
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "column_name": "event_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "column_name": "participant_ordinal",
+      "data_type": "integer"
+    },
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "column_name": "role",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "column_name": "canonical_id",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "column_name": "revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "column_name": "relation",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "event_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "workspace_id",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "sequence",
+      "data_type": "bigint"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "base_snapshot_revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "previous_head_revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "workspace_head_revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "delta_root_checksum",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "event_type",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "occurred_at",
+      "data_type": "timestamp with time zone"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "correlation_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "causation_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "producer_revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "before_state_checksum",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "after_state_checksum",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "event_checksum",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "task_id",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "execution_run_id",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "lease_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "lease_fence_token",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "lease_fence_epoch",
+      "data_type": "bigint"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "worktree_id",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "branch",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "base_commit",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "actor",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "idempotency_key",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "column_name": "supersedes_event_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "workspace_id",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "base_snapshot_revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "last_event_sequence",
+      "data_type": "bigint"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "last_event_id",
+      "data_type": "uuid"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "last_event_checksum",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "delta_root_checksum",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "event_count_since_snapshot",
+      "data_type": "integer"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "changed_source_count",
+      "data_type": "integer"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "workspace_head_revision",
+      "data_type": "text"
+    },
+    {
+      "table_name": "atlas_workspace_heads",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone"
+    }
+  ],
+  "immutableTriggers": [
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "trigger_name": "atlas_workspace_event_participants_immutable_v1"
+    },
+    {
+      "table_name": "atlas_workspace_event_participants",
+      "trigger_name": "atlas_workspace_event_participants_immutable_v1"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "trigger_name": "atlas_workspace_events_immutable_v1"
+    },
+    {
+      "table_name": "atlas_workspace_events",
+      "trigger_name": "atlas_workspace_events_immutable_v1"
+    }
+  ],
   "migrationFile": "sveltekit-frontend/drizzle/manual/20260916_workspace_event_head_v1.sql",
-  "migrationChecksum": "sha256:40d24f68fb0a6cf1a5678ef417f84362b5f6b2718c69782c0251bdb5307d7cb2",
+  "migrationChecksum": "sha256:806c8999892aa274321089511b059ba1d93615cfa798c06302de65dea650bda9",
   "adapterFile": "sveltekit-frontend/src/lib/server/atlas/workspace/workspace-event-head-postgres-adapter-v1.ts",
   "adapterImplemented": true,
   "drizzleMirror": {
@@ -23,7 +260,7 @@
     },
     "parityProven": true
   },
-  "storageReady": false,
+  "storageReady": true,
   "liveReadbackProven": false,
   "canonicalAuthority": false,
   "writesPerformed": false,

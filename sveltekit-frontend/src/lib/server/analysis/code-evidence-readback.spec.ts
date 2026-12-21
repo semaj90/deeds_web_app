@@ -29,6 +29,11 @@ let dbAvailable = true;
 let dbUnavailableReason = '';
 
 beforeAll(async () => {
+	if (process.env.ATLAS_RUN_LIVE_WRITE_INTEGRATION !== 'true') {
+		dbAvailable = false;
+		dbUnavailableReason = 'Live write integration requires explicit authorization';
+		return;
+	}
 	try {
 		const { pool } = await import('$lib/server/db/client.js');
 		await pool.query('SELECT 1');
@@ -57,6 +62,7 @@ describe('code-evidence-readback (integration)', () => {
 			packetKey,
 			sourceRef,
 			sourceRevision: `source:${runId}`,
+			workspaceRevision: `fixture-workspace:${runId}`,
 			treeNodeId: `tree:node:${runId}`,
 			titleId: `title:${runId}`,
 			featureId: `feature:readback-${runId}`,

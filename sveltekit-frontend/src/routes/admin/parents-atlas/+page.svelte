@@ -5,6 +5,7 @@
 
 <script lang="ts">
 	import Icon from '$lib/components/ui/Icon.svelte';
+	import { ATLAS_RANK_FEATURE_DEFINITIONS_V1 } from '$lib/atlas-feature-definitions-v1.js';
 	import Button from '$lib/components/ui/Button.svelte';
 	import AgenticWorkflowProposalBoard from '$lib/components/atlas/AgenticWorkflowProposalBoard.svelte';
 import TaskScopedProposalReviewPanel from '$lib/components/atlas/TaskScopedProposalReviewPanel.svelte';
@@ -375,7 +376,13 @@ import type { PageData } from './$types.js';
 							<h3>Source-bound feature availability</h3>
 							<p>{summary.completeRows} complete rows / {summary.candidates} · workspace {summary.workspaceAuthority} · rank {summary.rankEligible ? 'eligible' : 'blocked'}</p>
 							{#each summary.features as feature (feature.ordinal)}
-								<p class="text-sm">{feature.ordinal} · {feature.name} · {feature.available}/{summary.candidates}</p>
+								<details class="text-sm">
+									<summary>{feature.ordinal} · {feature.name} · {feature.available}/{summary.candidates}</summary>
+									{#if feature.name in ATLAS_RANK_FEATURE_DEFINITIONS_V1}
+										{@const definition = ATLAS_RANK_FEATURE_DEFINITIONS_V1[feature.name]}
+										{#if definition}<p>{definition.meaning} · Evidence: {definition.evidence}</p>{/if}
+									{/if}
+								</details>
 							{/each}
 							<h3>Observed structural paths</h3>
 							{#each summary.paths as path (path.candidateId)}

@@ -21,6 +21,21 @@ describe('qualified paired review', () => {
     expect(result.comparison).toMatchObject({ resamplingUnit: 'SOURCE_GROUP', aggregate: { sourceGroupCount: 1 } });
     expect(result.promotionEligible).toBe(false);
   });
+  it('groups revisions of one source together and separates different source identities', async () => {
+    const base = input();
+    const queries = [query, { ...query, queryId: 'q2', querySourceRevision: hash('7') },
+      { ...query, queryId: 'q3', querySourceRef: 'source:other' }];
+    const expand = (rows: ReturnType<typeof run>) => queries.map(q => ({ ...rows[0], queryId: q.queryId }));
+    const result = await evaluateQualifiedPairedReviewV1({ ...base, queries,
+      baseline: expand(base.baseline), challenger: expand(base.challenger),
+      readVerifiedReview: async (queryId, id) => {
+        const q = queries.find(row => row.queryId === queryId)!;
+        return { ...await readVerifiedReview(queryId, id), queryId, querySourceRef: q.querySourceRef,
+          querySourceRevision: q.querySourceRevision };
+      } });
+    expect(result.comparison).toMatchObject({ resamplingUnit: 'SOURCE_GROUP',
+      aggregate: { queryCount: 3, sourceGroupCount: 2 } });
+  });
   it('rejects missing or stale authority readback', async () => {
     await expect(evaluateQualifiedPairedReviewV1({ ...input(), readVerifiedReview: async () => null }))
       .rejects.toThrow('REVIEW_AUTHORITY_OR_SOURCE_UNVERIFIED');

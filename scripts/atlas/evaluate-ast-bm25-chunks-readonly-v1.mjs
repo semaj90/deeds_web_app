@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { adaptTreeSitterEvidence } from './lib/treesitter-structural-observation-v1.mjs';
-import { buildTree, collapse, candidates, selectUnits, classifyUnit, coverage, planStructuralResidualsV1,
+import { buildTree, collapse, candidates, selectUnits, classifyUnit, coverage, planStructuralResidualsV1, structuralHierarchyV1,
   uncoveredNonWhitespaceRanges } from './lib/structural-chunk-units-v1.mjs';
 import { formatEg2DocumentInputV1, planTokenWindowsV1 } from './lib/eg2-rechunk-plan-v1.mjs';
 import { tokenizeInBoundedBatchesV1 } from './lib/eg2-reembed-batch-v1.mjs';
@@ -46,12 +46,16 @@ for (const { ref, bytes } of sourceFiles) {
 }
 const reports = [];
 const structuralDocs = []; const structuralCoverage = []; const residualDocs = []; const residualCoverage = []; const targets = [];
+const hierarchyUnits = [];
 let structuralOversize = 0, structuralBytes = 0;
 for (const file of files) {
   const roots = file.tree.roots.map(collapse);
   const nodes = candidates(file.bytes, roots);
   const counts = await count(nodes.map(n => formatEg2DocumentInputV1(file.ref, file.bytes.subarray(...n.span).toString('utf8'))));
   const tokenCounts = new Map(nodes.map((n, i) => [n, counts[i]]));
+  for (const unit of structuralHierarchyV1({ bytes: file.bytes, roots, tokensOf: n => tokenCounts.get(n) })) {
+    hierarchyUnits.push({ ...unit, sourceRef: file.ref, sourceRevision: file.revision });
+  }
   const units = selectUnits(roots, n => tokenCounts.get(n), 512);
   const spans = []; const categories = {};
   let lastEnd = 0;
@@ -110,6 +114,20 @@ if (!targets.length) throw Error('DECLARATION_TARGETS_UNAVAILABLE');
 const evaluateTargets = corpus => measureDeclarationChunkRecallV1(targets, targets.map(t => ({ query: t.query, top: rank(corpus, t.query) })));
 const structuralDeclarationRecall = evaluateTargets(structuralCorpus);
 const completeDeclarationRecall = evaluateTargets(completeCorpus);
+// Compare the union of parent/child declaration spans against the same queries.
+// Each span is indexed once; links are structural observations only.
+const hierarchyDocs = hierarchyUnits.map((u, ordinal) => {
+  const file = sourceFiles.find(f => f.ref === u.sourceRef);
+  const text = file.bytes.subarray(u.start, u.end).toString('utf8');
+  return { candidateId: `${u.sourceRef}:${u.start}:${u.end}`, ordinal, sourceRef: u.sourceRef,
+    sourceRevision: u.sourceRevision, workspaceRevision: corpusRevision, byteStart: u.start, byteEnd: u.end,
+    text, sourceBytes: file.bytes, contentSha256: sha(text) };
+});
+const hierarchyCorpus = buildBm25CorpusReferenceV1(hierarchyDocs);
+const hierarchy = { documents: hierarchyDocs.length, parentLinks: hierarchyUnits.filter(u => u.parentSpan).length,
+  orderedRowChecksum: hierarchyCorpus.orderedRowChecksum, declarationRecall: evaluateTargets(hierarchyCorpus),
+  rankings: queries.map(query => ({ query, top: rank(hierarchyCorpus, query) })),
+  units: hierarchyUnits, authority: 'PARSER_CONTAINMENT_OBSERVATION_ONLY' };
 let databaseBaseline = { status: 'NOT_REQUESTED' };
 if (process.argv.includes('--compare-db-baseline')) {
   const baseline = await readCurrentByteMatchedChunkBaselineV1(sourceFiles, corpusRevision);
@@ -153,7 +171,7 @@ const report = { schema: 'atlas.ast-bm25-chunk-canary.v2', tokenizerSha256: heal
     residualAuthority: 'SOURCE_TEXT_ONLY_NO_SYMBOL_ASSERTION' },
   declarationKnownItem: { structural: structuralDeclarationRecall, structuralWithResidual: completeDeclarationRecall,
     selection: 'FIRST_24_COMPLETE_PARSER_DECLARATIONS', humanRelevance: false },
-  databaseBaseline, reports, canonicalAuthority: false, writesPerformed: false,
+  databaseBaseline, reports, structuralHierarchy: hierarchy, canonicalAuthority: false, writesPerformed: false,
   limitations: ['Window token budgets include the EG2 prefix.', 'Structural selection excludes oversized leaves and unnamed spans; uncovered bytes are reported.', 'No relevance judgments or embeddings.'] };
 const output = process.argv.find(a => a.startsWith('--output='))?.slice(9) ?? '.tmp/review/goal-ast-bm25-chunk-canary-v2.json';
 if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(output)) throw Error('SCRATCH_OUTPUT_REQUIRED');

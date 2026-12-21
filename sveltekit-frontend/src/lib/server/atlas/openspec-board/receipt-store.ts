@@ -13,6 +13,8 @@ import {
   TaskAttemptReceiptV1Schema,
   type TaskAttemptReceiptV1,
 } from '../contracts/task-attempt-receipt-v1.js';
+import { createHash } from 'node:crypto';
+import { DEFAULT_MAX_NDJSON_TOTAL_BYTES, parseNdjsonTypedEvidenceStream } from '../indexing/simdjson-typed-evidence-bridge.js';
 import { resolveOpenSpecReportDirectory } from './report-reader.js';
 
 export const TASK_ATTEMPT_RECEIPTS_FILE = 'task-attempt-receipts-v1.jsonl';
@@ -41,20 +43,45 @@ export async function readLastTaskAttemptReceipts(
 }
 
 async function* readAttemptReceipts(dir?: string) {
-  let raw: string;
+  const artifactRef = await receiptsPath(dir);
+  let file: Awaited<ReturnType<typeof fs.open>>;
   try {
-    raw = await fs.readFile(await receiptsPath(dir), 'utf8');
-  } catch {
-    return;
+    file = await fs.open(artifactRef, 'r');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
   }
-  for (const line of raw.split('\n')) {
-    if (!line.trim()) continue;
-    try {
-      const parsed = TaskAttemptReceiptV1Schema.safeParse(JSON.parse(line));
-      if (parsed.success) yield parsed.data;
-    } catch {
-      /* skip malformed line */
+  try {
+    if ((await file.stat()).size > DEFAULT_MAX_NDJSON_TOTAL_BYTES) throw new RangeError('NDJSON_TOTAL_BYTES_EXCEEDED');
+    async function* readChunks(hash: ReturnType<typeof createHash>) {
+      let position = 0;
+      while (true) {
+        const buffer = Buffer.allocUnsafe(64 * 1024);
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, position);
+        if (!bytesRead) return;
+        position += bytesRead;
+        if (position > DEFAULT_MAX_NDJSON_TOTAL_BYTES) throw new RangeError('NDJSON_TOTAL_BYTES_EXCEEDED');
+        const chunk = buffer.subarray(0, bytesRead);
+        hash.update(chunk);
+        yield chunk;
+      }
     }
+    const firstHash = createHash('sha256');
+    for await (const _chunk of readChunks(firstHash)) { /* compute artifact identity */ }
+    const digest = firstHash.digest('hex');
+    const secondHash = createHash('sha256');
+    const accepted: TaskAttemptReceiptV1[] = [];
+    for await (const record of parseNdjsonTypedEvidenceStream({
+      artifactRef, artifactRevision: 'sha256:' + digest, chunks: readChunks(secondHash),
+      payloadSchema: TaskAttemptReceiptV1Schema, payloadSchemaId: 'atlas.task-attempt-receipt.v1'
+    })) {
+      if (record.status === 'ACCEPTED') accepted.push(record.payload);
+    }
+    if (secondHash.digest('hex') !== digest) throw new Error('TASK_RECEIPT_ARTIFACT_CHANGED');
+    // Release evidence only after the complete artifact has been revalidated.
+    yield* accepted;
+  } finally {
+    await file.close();
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "schema": "atlas.embedding-contextual-mlp-aten-audit.v1",
-  "generatedAt": "2026-10-17T17:24:38.794Z",
+  "generatedAt": "2026-12-21T00:18:47.149Z",
   "readOnlyTransaction": "ROLLED_BACK",
   "canonicalAuthority": false,
   "writesPerformed": false,
@@ -10,57 +10,15 @@
         "reachable": true,
         "modelName": "embeddinggemma-cpu:latest",
         "digest": "09e192cc2a92a59253bfe267446e1de7489961dbcea479b75770d0bb1085ebaf",
-        "activeRunners": [
-          {
-            "name": "embeddinggemma:latest",
-            "model": "embeddinggemma:latest",
-            "size": 685642874,
-            "digest": "82f094e4c0e19bc4208c692996d4f1ecf14e82a8dee579ee1d2ca1175260058e",
-            "details": {
-              "parent_model": "",
-              "format": "gguf",
-              "family": "gemma-embedding",
-              "families": [
-                "gemma-embedding"
-              ],
-              "parameter_size": "307.58M",
-              "quantization_level": "BF16"
-            },
-            "expires_at": "2026-10-17T10:50:58.3507219-07:00",
-            "size_vram": 685642874,
-            "context_length": 2048,
-            "runner": "llamacpp"
-          }
-        ],
+        "activeRunners": [],
         "role": "Interactive query embedding (EmbeddingGemma 1, 768-d, low-latency GPU)"
       },
       "ollamaIsolatedBackfillCpu11435": {
-        "reachable": true,
-        "modelName": "embeddinggemma-cpu:latest",
-        "digest": "09e192cc2a92a59253bfe267446e1de7489961dbcea479b75770d0bb1085ebaf",
-        "digestMatchesMain": true,
-        "activeRunners": [
-          {
-            "name": "embeddinggemma:latest",
-            "model": "embeddinggemma:latest",
-            "size": 692993392,
-            "digest": "82f094e4c0e19bc4208c692996d4f1ecf14e82a8dee579ee1d2ca1175260058e",
-            "details": {
-              "parent_model": "",
-              "format": "gguf",
-              "family": "gemma-embedding",
-              "families": [
-                "gemma-embedding"
-              ],
-              "parameter_size": "307.58M",
-              "quantization_level": "BF16"
-            },
-            "expires_at": "2026-10-17T10:00:00.0403882-07:00",
-            "size_vram": 0,
-            "context_length": 2048,
-            "runner": "llamacpp"
-          }
-        ],
+        "reachable": false,
+        "modelName": null,
+        "digest": null,
+        "digestMatchesMain": false,
+        "activeRunners": [],
         "role": "RabbitMQ bulk legal_chunks backfill (CUDA_VISIBLE_DEVICES=-1, zero scheduler contention, zero VRAM)"
       },
       "onnxRuntimeServerDirectMlAndCpu": {
@@ -80,13 +38,13 @@
     "databaseEmbeddingCensus": {
       "legalChunks": {
         "total_chunks": 60432,
-        "embedded_chunks": 12707,
-        "pending_chunks": 47725,
-        "embedded_pct": 21.03
+        "embedded_chunks": 60431,
+        "pending_chunks": 1,
+        "embedded_pct": 100
       },
       "codebaseChunkIndex": {
-        "total_codebase_chunks": 274465,
-        "with_semantic_768": 219998
+        "total_codebase_chunks": 399533,
+        "with_semantic_768": 274428
       }
     },
     "contextualMlpAlignment": {
@@ -135,7 +93,7 @@
         "byteLength": 500,
         "featureLabelConfidenceColumnIndex": 22,
         "conceptFitColumnIndex": 7,
-        "matrixByteSha256": "sha256:9d1f09be712096f86636341256a1c91a11a52cfc64945f5c208e70b72497f750"
+        "matrixByteSha256": "sha256:062c1a9da4a59ea16aa817c11b4905f578098a7e9ce8ae2102b65a1b7d14ddff"
       },
       "featureLabelVocabDict": {
         "487": 2,
@@ -228,6 +186,8 @@
           ]
         }
       ],
+      "featureEvidenceStatus": "DIAGNOSTIC_SYNTHETIC_INPUTS",
+      "productionEligible": false,
       "candidateRows": [
         {
           "candidateOrdinal": 0,
@@ -247,7 +207,37 @@
           ],
           "matchedOntologyTuples": 0,
           "feature_label_confidence": 0.85,
-          "concept_fit": 0.5
+          "concept_fit": 0.5,
+          "source_revision_match": 0,
+          "representation_revision_match": 0,
+          "syntheticFeatureColumns": [
+            "ast_signal",
+            "authority_norm",
+            "community_fit",
+            "concept_fit",
+            "dependency_fanout",
+            "domain_fit_query",
+            "exact_symbol_match",
+            "execution_utility",
+            "feature_label_confidence",
+            "graph_distance",
+            "hilbert_locality",
+            "kmeans_centroid_similarity",
+            "kmeans_cluster_rank",
+            "lexical_score",
+            "nary_relation_fit",
+            "process_fit",
+            "recency",
+            "representation_revision_match",
+            "retrieval_frequency",
+            "semantic_similarity_768",
+            "som_distance",
+            "som_neighbor_radius",
+            "source_revision_match",
+            "summary_provenance",
+            "summary_quality"
+          ],
+          "rowEvidenceStatus": "DIAGNOSTIC_SYNTHETIC_INPUTS"
         },
         {
           "candidateOrdinal": 1,
@@ -267,7 +257,37 @@
           ],
           "matchedOntologyTuples": 0,
           "feature_label_confidence": 0.85,
-          "concept_fit": 0.5
+          "concept_fit": 0.5,
+          "source_revision_match": 0,
+          "representation_revision_match": 0,
+          "syntheticFeatureColumns": [
+            "ast_signal",
+            "authority_norm",
+            "community_fit",
+            "concept_fit",
+            "dependency_fanout",
+            "domain_fit_query",
+            "exact_symbol_match",
+            "execution_utility",
+            "feature_label_confidence",
+            "graph_distance",
+            "hilbert_locality",
+            "kmeans_centroid_similarity",
+            "kmeans_cluster_rank",
+            "lexical_score",
+            "nary_relation_fit",
+            "process_fit",
+            "recency",
+            "representation_revision_match",
+            "retrieval_frequency",
+            "semantic_similarity_768",
+            "som_distance",
+            "som_neighbor_radius",
+            "source_revision_match",
+            "summary_provenance",
+            "summary_quality"
+          ],
+          "rowEvidenceStatus": "DIAGNOSTIC_SYNTHETIC_INPUTS"
         },
         {
           "candidateOrdinal": 2,
@@ -287,7 +307,37 @@
           ],
           "matchedOntologyTuples": 0,
           "feature_label_confidence": 0.85,
-          "concept_fit": 0.5
+          "concept_fit": 0.5,
+          "source_revision_match": 0,
+          "representation_revision_match": 0,
+          "syntheticFeatureColumns": [
+            "ast_signal",
+            "authority_norm",
+            "community_fit",
+            "concept_fit",
+            "dependency_fanout",
+            "domain_fit_query",
+            "exact_symbol_match",
+            "execution_utility",
+            "feature_label_confidence",
+            "graph_distance",
+            "hilbert_locality",
+            "kmeans_centroid_similarity",
+            "kmeans_cluster_rank",
+            "lexical_score",
+            "nary_relation_fit",
+            "process_fit",
+            "recency",
+            "representation_revision_match",
+            "retrieval_frequency",
+            "semantic_similarity_768",
+            "som_distance",
+            "som_neighbor_radius",
+            "source_revision_match",
+            "summary_provenance",
+            "summary_quality"
+          ],
+          "rowEvidenceStatus": "DIAGNOSTIC_SYNTHETIC_INPUTS"
         },
         {
           "candidateOrdinal": 3,
@@ -307,7 +357,37 @@
           ],
           "matchedOntologyTuples": 0,
           "feature_label_confidence": 0.85,
-          "concept_fit": 0.5
+          "concept_fit": 0.5,
+          "source_revision_match": 0,
+          "representation_revision_match": 0,
+          "syntheticFeatureColumns": [
+            "ast_signal",
+            "authority_norm",
+            "community_fit",
+            "concept_fit",
+            "dependency_fanout",
+            "domain_fit_query",
+            "exact_symbol_match",
+            "execution_utility",
+            "feature_label_confidence",
+            "graph_distance",
+            "hilbert_locality",
+            "kmeans_centroid_similarity",
+            "kmeans_cluster_rank",
+            "lexical_score",
+            "nary_relation_fit",
+            "process_fit",
+            "recency",
+            "representation_revision_match",
+            "retrieval_frequency",
+            "semantic_similarity_768",
+            "som_distance",
+            "som_neighbor_radius",
+            "source_revision_match",
+            "summary_provenance",
+            "summary_quality"
+          ],
+          "rowEvidenceStatus": "DIAGNOSTIC_SYNTHETIC_INPUTS"
         },
         {
           "candidateOrdinal": 4,
@@ -327,7 +407,37 @@
           ],
           "matchedOntologyTuples": 0,
           "feature_label_confidence": 0.85,
-          "concept_fit": 0.5
+          "concept_fit": 0.5,
+          "source_revision_match": 0,
+          "representation_revision_match": 0,
+          "syntheticFeatureColumns": [
+            "ast_signal",
+            "authority_norm",
+            "community_fit",
+            "concept_fit",
+            "dependency_fanout",
+            "domain_fit_query",
+            "exact_symbol_match",
+            "execution_utility",
+            "feature_label_confidence",
+            "graph_distance",
+            "hilbert_locality",
+            "kmeans_centroid_similarity",
+            "kmeans_cluster_rank",
+            "lexical_score",
+            "nary_relation_fit",
+            "process_fit",
+            "recency",
+            "representation_revision_match",
+            "retrieval_frequency",
+            "semantic_similarity_768",
+            "som_distance",
+            "som_neighbor_radius",
+            "source_revision_match",
+            "summary_provenance",
+            "summary_quality"
+          ],
+          "rowEvidenceStatus": "DIAGNOSTIC_SYNTHETIC_INPUTS"
         }
       ]
     }

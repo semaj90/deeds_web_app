@@ -202,6 +202,24 @@ const canonicalEvent = {
 } as unknown as WorkflowActionEventV1;
 
 describe('action-writer sequence convention (mocked transaction)', () => {
+	it('appends ordered canonical lifecycle events and rejects stale attempts or foreign scopes', async () => {
+		const { writeCanonicalWorkflowActionAtomically: write } = await import('./action-writer.js');
+		const request = { ...baseRequest, idempotencyKey: 'lifecycle-start', event: { ...canonicalEvent, sequence: 1 } };
+		await write(request);
+		const retry = { ...request, idempotencyKey: 'lifecycle-retry', event: { ...request.event, sequence: 2, attempt: 2, kind: 'retrying' as const } };
+		await write(retry);
+		expect(store.agentRuns).toHaveLength(1);
+		expect(store.agentRunActions).toHaveLength(1);
+		expect(store.workflowEvents.map(e => e.sequenceNo)).toEqual([1, 2]);
+		expect((await write(retry)).duplicate).toBe(true);
+		await expect(write({ ...retry, idempotencyKey: 'late', event: { ...request.event, sequence: 3 } }))
+			.rejects.toThrow('STALE_ATTEMPT');
+		await expect(write({ ...retry, idempotencyKey: 'old', event: { ...request.event, sequence: 0 } }))
+			.rejects.toThrow('OUT_OF_ORDER');
+		await expect(write({ ...retry, tenantId: 'other-tenant' })).rejects.toThrow('RUN_SCOPE_MISMATCH');
+		expect(store.workflowEvents).toHaveLength(2);
+		expect(store.outboxEvents).toHaveLength(2);
+	});
 	it('writes a new action atomically across all 4 tables with sequenceNo 1', async () => {
 		const { writeActionAtomically } = await import('./action-writer.js');
 		const result = await writeActionAtomically(baseRequest);

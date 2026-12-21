@@ -346,3 +346,111 @@ def test_bounded_rlm_five_failure_modes_and_authorized_replay():
     assert ok_res["canonicalAuthority"] is False
     assert ok_res["writesPerformed"] is False
     assert ok_res["contextManifestChecksum"] == checksum
+
+
+def test_dspy_35_enhancers_cache_pool_adapter_and_refine():
+    from atlas_graph_runtime.dspy_predict_ace_recommender_v1 import (
+        build_adapter_fallback_v1,
+        build_rlm_interpreter_pool_v1,
+        configure_isolated_dspy_cache_v1,
+        wrap_module_with_bounded_refine_v1,
+    )
+
+    # 1. Cache policy defaults to both disabled and enforces bounds
+    policy = configure_isolated_dspy_cache_v1()
+    assert policy["enableDiskCache"] is False
+    assert policy["enableMemoryCache"] is False
+    assert policy["restrictPickle"] is True
+    assert policy["isolatedFromKvAndBifrost"] is True
+    with pytest.raises(ValueError, match="DSPY_DISK_CACHE_DIR_REQUIRED"):
+        configure_isolated_dspy_cache_v1(enable_disk_cache=True, disk_cache_dir=None)
+    with pytest.raises(ValueError, match="DSPY_CACHE_DISK_LIMIT_OUT_OF_BOUNDS"):
+        configure_isolated_dspy_cache_v1(disk_size_limit_bytes=256 * 1024 * 1024)
+    with pytest.raises(ValueError, match="DSPY_CACHE_MEMORY_LIMIT_OUT_OF_BOUNDS"):
+        configure_isolated_dspy_cache_v1(memory_max_entries=2048)
+
+    # 2. Adapter fallback allowlist (Chat / XML / TwoStep)
+    assert isinstance(build_adapter_fallback_v1("chat"), dspy.ChatAdapter)
+    assert isinstance(build_adapter_fallback_v1("xml"), dspy.XMLAdapter)
+    with pytest.raises(ValueError, match="DSPY_TWO_STEP_EXTRACTION_MODEL_REQUIRED"):
+        build_adapter_fallback_v1("two_step")
+    with pytest.raises(ValueError, match="UNSUPPORTED_DSPY_ADAPTER"):
+        build_adapter_fallback_v1("arbitrary")
+
+    # 3. InterpreterPool strictly bounded 1..4
+    pool = build_rlm_interpreter_pool_v1(size=2, factory=lambda: object())
+    assert isinstance(pool, dspy.InterpreterPool)
+    for bad_size in (0, 5, True):
+        with pytest.raises(ValueError, match="INVALID_INTERPRETER_POOL_SIZE"):
+            build_rlm_interpreter_pool_v1(size=bad_size)
+
+    # 4. Bounded dspy.Refine (1 <= N <= 2) rejects unbounded N
+    class _DummyMod(dspy.Module):
+        def forward(self, **kw):
+            return dspy.Prediction(ok=True)
+
+    wrapped = wrap_module_with_bounded_refine_v1(
+        _DummyMod(),
+        reward_fn=lambda _args, pred: 1.0 if getattr(pred, "ok", False) else 0.0,
+        max_attempts=2,
+        threshold=1.0,
+    )
+    assert isinstance(wrapped, dspy.Refine)
+    for bad_n in (0, 3, True):
+        with pytest.raises(ValueError, match="INVALID_REFINE_ATTEMPT_BUDGET"):
+            wrap_module_with_bounded_refine_v1(_DummyMod(), reward_fn=lambda a, p: 1.0, max_attempts=bad_n)
+    with pytest.raises(ValueError, match="INVALID_REFINE_THRESHOLD"):
+        wrap_module_with_bounded_refine_v1(_DummyMod(), reward_fn=lambda a, p: 1.0, threshold=1.5)
+    with pytest.raises(ValueError, match="REFINE_REWARD_FN_REQUIRED"):
+        wrap_module_with_bounded_refine_v1(_DummyMod(), reward_fn=None)  # type: ignore[arg-type]
+
+
+def test_create_bounded_dspy_rlm_accepts_interpreter_factory():
+    manifest, rows, _ = _make_verified_rlm_fixture()
+    marker = lambda: object()
+    runtime = create_bounded_dspy_rlm_v1(
+        task_query=manifest["v1"]["query"],
+        context_manifest=manifest,
+        scoped_readback=lambda k: (manifest, rows),
+        token_counter=len,
+        interpreter_factory=marker,
+    )
+    assert runtime["rlm"]._interpreter_factory is marker
+
+
+def test_pooled_batch_keeps_readbacks_separate_and_closes(monkeypatch):
+    import atlas_graph_runtime.dspy_predict_ace_recommender_v1 as owner
+    from unittest.mock import Mock
+
+    pool = Mock()
+    monkeypatch.setattr(owner, "build_rlm_interpreter_pool_v1", lambda **kwargs: pool)
+    calls = []
+
+    def construct(**kwargs):
+        calls.append(kwargs)
+        return {"query": kwargs["task_query"]}
+
+    monkeypatch.setattr(owner, "create_bounded_dspy_rlm_v1", construct)
+    monkeypatch.setattr(owner, "run_bounded_dspy_rlm_v1", lambda **kw: kw["runtime"])
+    readbacks = [lambda key: None, lambda key: None]
+    requests = [("one", {"id": 1}, readbacks[0]), ("two", {"id": 2}, readbacks[1])]
+    result = owner.run_pooled_bounded_dspy_rlm_batch_v1(requests, lm=object(), model_revision="model", token_counter=len)
+    assert result == [{"query": "one"}, {"query": "two"}]
+    assert [c["scoped_readback"] for c in calls] == readbacks
+    assert all(c["interpreter_factory"] is pool for c in calls)
+    pool.close.assert_called_once()
+
+
+def test_pooled_batch_refuses_oversize_and_closes_on_error(monkeypatch):
+    import atlas_graph_runtime.dspy_predict_ace_recommender_v1 as owner
+    from unittest.mock import Mock
+
+    pool = Mock()
+    monkeypatch.setattr(owner, "build_rlm_interpreter_pool_v1", lambda **kwargs: pool)
+    monkeypatch.setattr(owner, "create_bounded_dspy_rlm_v1", Mock(side_effect=ValueError("invalid readback")))
+    request = ("query", {}, lambda key: None)
+    with pytest.raises(ValueError, match="INVALID_POOLED_RLM_BATCH"):
+        owner.run_pooled_bounded_dspy_rlm_batch_v1([request] * 5, lm=object(), model_revision="model", token_counter=len)
+    with pytest.raises(ValueError, match="invalid readback"):
+        owner.run_pooled_bounded_dspy_rlm_batch_v1([request], lm=object(), model_revision="model", token_counter=len)
+    pool.close.assert_called_once()

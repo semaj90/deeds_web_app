@@ -440,6 +440,7 @@ export interface RetrieveExternalDocsQueryV1 {
 	product: string;
 	productVersion: string;
 	architecture?: string | null;
+	limit?: number;
 }
 
 export interface RetrieveExternalDocsPageV1 {
@@ -465,6 +466,12 @@ export async function retrieveExternalDocs(
 	pool: Pool,
 	query: RetrieveExternalDocsQueryV1
 ): Promise<RetrieveExternalDocsResultV1> {
+	const limit = query.limit ?? 50;
+	if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100
+		|| ![query.provider, query.product, query.productVersion].every(value => typeof value === 'string' && value.trim().length > 0)
+		|| (query.architecture != null && (typeof query.architecture !== 'string' || !query.architecture.trim()))) {
+		throw new Error('INVALID_EXTERNAL_DOC_QUERY');
+	}
 	const params: unknown[] = [query.provider, query.product, query.productVersion];
 	let sql = `SELECT id, url, title, evidence_revision FROM atlas_external_doc_pages
 	           WHERE provider = $1 AND product = $2 AND product_version = $3`;
@@ -472,6 +479,9 @@ export async function retrieveExternalDocs(
 		params.push(query.architecture);
 		sql += ` AND architecture = $${params.length}`;
 	}
+	const scopedParams = [...params];
+	params.push(limit);
+	sql += ` ORDER BY id LIMIT $${params.length}`;
 	const result = await pool.query(sql, params);
 	if (result.rows.length > 0) {
 		return {
@@ -484,10 +494,12 @@ export async function retrieveExternalDocs(
 			}))
 		};
 	}
+	const architectureFilter = query.architecture ? ' AND architecture = $4' : '';
 	const availableResult = await pool.query(
 		`SELECT DISTINCT product_version FROM atlas_external_doc_pages
-		 WHERE provider = $1 AND product = $2 ORDER BY product_version`,
-		[query.provider, query.product]
+		 WHERE provider = $1 AND product = $2 AND product_version <> $3${architectureFilter}
+		 ORDER BY product_version LIMIT 100`,
+		 scopedParams
 	);
 	return {
 		status: 'VERSION_NOT_INDEXED',

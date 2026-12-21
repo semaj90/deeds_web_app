@@ -2,8 +2,10 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-const { mockSelect, mockInsert, mockEq, mockSql, mockResolveCanonicalPacketKey } = vi.hoisted(() => ({
+const { mockSelect, mockInsert, mockEq, mockSql, mockResolveCanonicalPacketKey, mockExecute, mockTransaction } = vi.hoisted(() => ({
 	mockSelect: vi.fn(),
+	mockExecute: vi.fn(async () => ({ rows: [] })),
+	mockTransaction: vi.fn(),
 	mockInsert: vi.fn(),
 	mockEq: vi.fn((column: unknown, value: unknown) => ({ column, value })),
 	mockSql: vi.fn((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values })),
@@ -14,10 +16,16 @@ vi.mock('$lib/server/db/client.js', () => ({
 	db: {
 		select: mockSelect,
 		insert: mockInsert,
+		execute: mockExecute,
+		transaction: async (callback: (tx: unknown) => Promise<unknown>) => {
+			mockTransaction();
+			return callback({ select: mockSelect, insert: mockInsert, execute: mockExecute });
+		},
 	},
 }));
 
 vi.mock('drizzle-orm', () => ({
+	and: (...conditions: unknown[]) => conditions,
 	eq: mockEq,
 	sql: mockSql,
 }));
@@ -43,7 +51,12 @@ const existingRow = {
 	output: { symbolCount: 3 },
 	scores: { score: 1 },
 	indexPush: {},
-	provenance: { passName: 'ast_symbols' },
+	provenance: {
+		passName: 'ast_symbols', producerId: 'parent-atlas-analysis-worker',
+		producerRevision: 'analysis-worker-v1', representationRevision: 'semantic-768-v1',
+		workspaceRevision: 'workspace-v1', sourceRef: 'src/deterministic.ts',
+		passType: 'ast_symbols', backendVersion: 'analysis-worker-v1'
+	},
 	sourceRevision: 'source-v1',
 	passRevision: 'ast-symbols-v1',
 	createdAt: '2026-08-11T00:00:00.000Z',
@@ -84,7 +97,7 @@ function buildDeterministicSelectChain(rows = [existingRow]) {
 	const orderBy = vi.fn(() => ({ limit }));
 	const where = vi.fn(() => ({ orderBy }));
 	const from = vi.fn(() => ({ where }));
-	mockSelect.mockReturnValue({ from });
+	mockSelect.mockReturnValue({ from, $withCache: vi.fn(() => ({ from })) });
 	return { from, where, orderBy, limit };
 }
 
@@ -104,6 +117,59 @@ describe('analysis pass ledger duplicate-delivery idempotency', () => {
 	expect(first?.idempotencyKey).toMatch(/^analysis-pass:/);
 	expect(mockInsert).not.toHaveBeenCalled();
 		expect(mockSelect).toHaveBeenCalledTimes(2);
+		expect(mockExecute).toHaveBeenCalled();
+	});
+
+	it('locks before an uncached deterministic lookup', async () => {
+		vi.clearAllMocks();
+		const chain = buildDeterministicSelectChain();
+		const { recordAnalysisPassResult } = await import('./analysis-pass-results.js');
+		await recordAnalysisPassResult(deterministicInput);
+		expect(mockTransaction).toHaveBeenCalledTimes(1);
+		expect(mockExecute).toHaveBeenCalledTimes(1);
+		expect(mockExecute.mock.invocationCallOrder[0]).toBeLessThan(mockSelect.mock.invocationCallOrder[0]);
+		expect(mockSelect.mock.results[0].value.$withCache).toHaveBeenCalledWith(false);
+		expect(chain.limit).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not reuse a receipt from a different producer revision', async () => {
+		vi.clearAllMocks();
+		buildDeterministicSelectChain([{
+			...existingRow,
+			provenance: { ...existingRow.provenance, producerRevision: 'older-producer' }
+		}]);
+		const values = vi.fn((row) => ({ returning: vi.fn(async () => [{ ...row, id: 9003 }]) }));
+		mockInsert.mockReturnValue({ values });
+		const { recordAnalysisPassResult } = await import('./analysis-pass-results.js');
+		const result = await recordAnalysisPassResult(deterministicInput);
+		expect(result?.inserted).toBe(true);
+		expect(mockInsert).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not reuse failed or source-unqualified executions', async () => {
+		vi.clearAllMocks();
+		const values = vi.fn((row) => ({ returning: vi.fn(async () => [{ ...row, id: 9002 }]) }));
+		mockInsert.mockReturnValue({ values });
+		const { recordAnalysisPassResult } = await import('./analysis-pass-results.js');
+		const results = await Promise.all([
+			recordAnalysisPassResult({ ...deterministicInput, sourceRevision: null }),
+			recordAnalysisPassResult({ ...deterministicInput, status: 'failed' })
+		]);
+		expect(results.map(result => result?.inserted)).toEqual([true, true]);
+		expect(mockSelect).not.toHaveBeenCalled();
+		expect(mockExecute).not.toHaveBeenCalled();
+	});
+
+	it('keeps stochastic executions append-only without a deduplication lock', async () => {
+		vi.clearAllMocks();
+		const values = vi.fn((row) => ({ returning: vi.fn(async () => [{ ...row, id: 9001 }]) }));
+		mockInsert.mockReturnValue({ values });
+		const { recordAnalysisPassResult } = await import('./analysis-pass-results.js');
+		const input = { ...deterministicInput, passName: 'summarization' };
+		const results = await Promise.all([recordAnalysisPassResult(input), recordAnalysisPassResult(input)]);
+		expect(results.map(result => result?.inserted)).toEqual([true, true]);
+		expect(mockInsert).toHaveBeenCalledTimes(2);
+		expect(mockExecute).not.toHaveBeenCalled();
 	});
 
 	it('records staged admission in provenance while keeping succeeded as execution status', async () => {
@@ -159,7 +225,7 @@ describe('analysis pass ledger duplicate-delivery idempotency', () => {
 		const stagedProvenance = staged.provenance as Record<string, unknown>;
 		buildDeterministicSelectChain([{
 			...existingRow,
-			provenance: { stagedObservation: stagedProvenance.stagedObservation },
+			provenance: { ...stagedProvenance },
 		}]);
 
 		const { recordAnalysisPassResult } = await import('./analysis-pass-results.js');

@@ -40,6 +40,7 @@ import path from 'node:path';
 import { createVerifiedContextRuntimeV1 } from '$lib/server/atlas/execution/verified-context-runtime-v1.js';
 import { createVerifiedContextPostgresAuthorizerV1 } from '$lib/server/atlas/authorization/verified-context-postgres-authorizer-v1.js';
 import { PostgresActorWorkspaceGrantProviderV1 } from '$lib/server/atlas/authorization/postgres-actor-workspace-grant-provider-v1.js';
+import { persistContextManifestV2ReadbackV1 } from '$lib/server/atlas/graph/context-manifest-v2-postgres-readback-v1.js';
 
 // The workspace grant table is still proposal-only in some environments. This
 // read-only provider is invoked only after trusted workspace authority exists;
@@ -711,7 +712,23 @@ export const handle: Handle = async ({ event, resolve }) => {
   // Add request ID for tracing
   const requestId = crypto.randomUUID();
   event.locals.requestId = requestId;
-  (event.locals as typeof event.locals & { verifiedContextService?: typeof verifiedContextRuntimeV1 }).verifiedContextService = verifiedContextRuntimeV1;
+  (event.locals as typeof event.locals & {
+    verifiedContextService?: typeof verifiedContextRuntimeV1;
+    persistContextManifestReadback?: (input: {
+      requestId: string;
+      contextManifestChecksum: string;
+      contextPacketDigest: string;
+      promptPlanChecksum: string;
+      manifest?: unknown;
+    }) => ReturnType<typeof persistContextManifestV2ReadbackV1>;
+  }).verifiedContextService = verifiedContextRuntimeV1;
+  // Env-gated durable ACE ContextManifestV2 readback port (off by default to prevent
+  // unintended PG18 writes until operator explicitly enables ATLAS_ACE_PERSIST_MANIFEST_READBACK=true).
+  if (process.env.ATLAS_ACE_PERSIST_MANIFEST_READBACK === 'true') {
+    (event.locals as typeof event.locals & {
+      persistContextManifestReadback?: (input: { manifest?: unknown }) => ReturnType<typeof persistContextManifestV2ReadbackV1>;
+    }).persistContextManifestReadback = async (input) => persistContextManifestV2ReadbackV1(input.manifest);
+  }
 
   // Add timing information
   const startTime = Date.now();

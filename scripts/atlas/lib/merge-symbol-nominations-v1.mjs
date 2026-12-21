@@ -21,6 +21,18 @@ export function mergeSymbolNominationsV1(lexical, symbols, limit = 25) {
   }
   return result.slice(0, limit);
 }
+
+/** Restore nomination order after a database join, whose row order is unspecified. */
+export function orderQualifiedNominationsV1(rows, requests, limit = 5) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 256) throw Error('NOMINATION_LIMIT_INVALID');
+  const positions = new Map(requests.map((row, index) => [row.chunkRowId, index]));
+  if (positions.size !== requests.length) throw Error('NOMINATION_DUPLICATE_ID');
+  return rows.map(row => {
+    const rank = positions.get(row.chunkRowId);
+    if (rank === undefined) throw Error('CODE_RETRIEVAL_IDENTITY_MISSING');
+    return { ...row, rank };
+  }).sort((a, b) => a.rank - b.rank || a.chunkRowId.localeCompare(b.chunkRowId)).slice(0, limit);
+}
 import { extractQualifiedSymbolQueryTermsV1 } from './qualified-exact-symbol-hit-v1.mjs';
 
 export function symbolNominationTermsV1(query) {

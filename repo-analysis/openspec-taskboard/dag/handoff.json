@@ -1,0 +1,144 @@
+{
+ "schema": "atlas.openspec-compaction-handoff.v1",
+ "canonicalAuthority": false,
+ "boardSha256": "sha256:6d07030bc3385610dabe27390edbe08770dea1fa4b375b3cb4560a4718ef3c1b",
+ "taskCount": 16909,
+ "openTasks": 7788,
+ "ready": 6420,
+ "blockedUnresolved": 14,
+ "waitingOnOpenDependency": 7,
+ "isDag": true,
+ "schedulerPermission": "NOT_SELECTED (no selection file exists; ready != selected)",
+ "firstLowRiskBatches_reviewTextFirst": [
+  {
+   "batchId": "crime-scene-reconstruction:READ_ONLY:1",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-ace-rlm-bitfrost-integration:READ_ONLY:1",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-ace-rlm-bitfrost-integration:READ_ONLY:2",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-ace-rlm-bitfrost-integration:READ_ONLY:3",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-agent-framework-integration-hardening:READ_ONLY:1",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-best-fit-score-fabric:READ_ONLY:1",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-ml-graph-retrieval-convergence:READ_ONLY:1",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-neural-prefill-encoder:READ_ONLY:1",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-neural-prefill-encoder:READ_ONLY:2",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  },
+  {
+   "batchId": "parent-atlas-neural-prefill-encoder:READ_ONLY:3",
+   "size": 20,
+   "mutationClass": "READ_ONLY",
+   "maxFanout": 0
+  }
+ ],
+ "firstBranchReviewBatches": [
+  {
+   "batchId": "parent-atlas-ace-rlm-bitfrost-integration:CODE_ONLY:1",
+   "size": 20,
+   "maxFanout": 1
+  },
+  {
+   "batchId": "parent-atlas-neural-prefill-encoder:CODE_ONLY:1",
+   "size": 20,
+   "maxFanout": 1
+  },
+  {
+   "batchId": "parent-atlas-runtime-log-remediation:CODE_ONLY:1",
+   "size": 6,
+   "maxFanout": 1
+  },
+  {
+   "batchId": "agentic-code-index:CODE_ONLY:1",
+   "size": 20,
+   "maxFanout": 0
+  },
+  {
+   "batchId": "atlas-feature-intelligence:CODE_ONLY:1",
+   "size": 20,
+   "maxFanout": 0
+  },
+  {
+   "batchId": "courtroom-upload-story-pipeline:CODE_ONLY:1",
+   "size": 20,
+   "maxFanout": 0
+  },
+  {
+   "batchId": "courtroom-upload-story-pipeline:CODE_ONLY:2",
+   "size": 20,
+   "maxFanout": 0
+  },
+  {
+   "batchId": "crime-scene-reconstruction:CODE_ONLY:1",
+   "size": 20,
+   "maxFanout": 0
+  },
+  {
+   "batchId": "crime-scene-reconstruction:CODE_ONLY:2",
+   "size": 20,
+   "maxFanout": 0
+  },
+  {
+   "batchId": "crime-scene-reconstruction:CODE_ONLY:3",
+   "size": 20,
+   "maxFanout": 0
+  }
+ ],
+ "paths": {
+  "board": "docs/reports/openspec-workboard-v1.json",
+  "shards": "repo-analysis/openspec-taskboard/board-shards/",
+  "clusters": "repo-analysis/openspec-taskboard/clusters/",
+  "dag": "repo-analysis/openspec-taskboard/dag/"
+ },
+ "rebuild": [
+  "node scripts/atlas/build-openspec-workboard-v1.mjs --include-secondary-roots --include-nested-roots",
+  "node scripts/atlas/shard-openspec-workboard-v1.mjs",
+  "py -3.13 scripts/atlas/build-openspec-task-dag-v1.py"
+ ],
+ "openGates": [
+  "mutationClass is keyword-derived; READ_ONLY batches contain build work, human gates and status notes: triage each task (WORK_ITEM / HUMAN_GATE / STATUS_NOTE) before any execution",
+  "Kanban<->source crosswalk (8 categories) unassigned",
+  "OBO conceptIds 0/132",
+  "ContextManifest/Valkey admission needs explicit grant",
+  "DB_WRITE/DDL/PROJECTION/CACHE/GRAPHIFY batches need per-batch operator grant"
+ ]
+}

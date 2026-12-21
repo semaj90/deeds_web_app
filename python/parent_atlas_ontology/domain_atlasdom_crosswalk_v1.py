@@ -16,21 +16,13 @@ from pathlib import Path
 
 SCHEMA = "atlas.domain-atlasdom-crosswalk.v1"
 
-# Exact classifier label -> existing ATLASDOM term id. Seven overlaps verified on 2026-12-12.
-EXACT_MAP: dict[str, str] = {
-    "api": "ATLASDOM:api",
-    "cache": "ATLASDOM:cache",
-    "database": "ATLASDOM:database",
-    "gpu": "ATLASDOM:gpu",
-    "graph": "ATLASDOM:graph",
-    "retrieval": "ATLASDOM:retrieval",
-    "testing": "ATLASDOM:test",
-}
+# Shared reviewed mapping used by the classifier and the independent web verifier.
+import os
 
-# Classifier labels with no ATLASDOM term: they stay proposals, never mapped to an invented id.
-PROPOSAL_ONLY: frozenset[str] = frozenset(
-    {"code", "documentation", "model", "model_runtime", "protocol", "training", "workflow"}
-)
+_ontology_root = Path(os.environ["ATLAS_OAKLIB_ONTOLOGY_ROOT"]) if os.environ.get("ATLAS_OAKLIB_ONTOLOGY_ROOT") else Path(__file__).resolve().parents[2] / ".okf" / "ontologies"
+_mapping = json.loads((_ontology_root / "domain-atlasdom-crosswalk-v1.json").read_text(encoding="utf-8"))
+EXACT_MAP: dict[str, str] = dict(_mapping["map"])
+PROPOSAL_ONLY: frozenset[str] = frozenset(_mapping["proposalOnly"])
 
 _ID = re.compile(r"^id:\s*(ATLASDOM:\S+)\s*$", re.MULTILINE)
 

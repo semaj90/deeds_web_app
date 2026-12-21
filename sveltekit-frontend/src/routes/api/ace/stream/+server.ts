@@ -4,7 +4,16 @@ import { ENV } from '$lib/server/env.server.js';
 import { getGemma4Invoker } from '$lib/server/ace/gemma4-invocation.js';
 import { aceStreamRequestV1Schema } from '$lib/server/ace/ace-stream-request-v1.js';
 import { hydrateVerifiedContextPacketForGemmaV1 } from '$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js';
-import { refuseVerifiedContextV1, type VerifiedContextServiceV1 } from '$lib/server/atlas/execution/verified-context-service-v1.js';
+import { consumeVerifiedContextManifestV2V1, refuseVerifiedContextV1, type VerifiedContextServiceV1 } from '$lib/server/atlas/execution/verified-context-service-v1.js';
+import type { ContextManifestV2ReadbackResultV1 } from '$lib/server/atlas/graph/context-manifest-v2-readback-contract-v1.js';
+
+type AceManifestPersistencePortV1 = (input: {
+  requestId: string;
+  contextManifestChecksum: string;
+  contextPacketDigest: string;
+  promptPlanChecksum: string;
+  manifest?: unknown;
+}) => Promise<ContextManifestV2ReadbackResultV1>;
 
 export const POST: RequestHandler = async ({ request, locals }) => {
   if (!locals.user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
@@ -16,7 +25,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
   const { query, workspaceId } = parsed.data;
   const requestId = randomUUID();
-  const service = (locals as typeof locals & { verifiedContextService?: VerifiedContextServiceV1 }).verifiedContextService;
+  const typedLocals = locals as typeof locals & {
+    verifiedContextService?: VerifiedContextServiceV1;
+    persistContextManifestReadback?: AceManifestPersistencePortV1;
+  };
+  const service = typedLocals.verifiedContextService;
+  const persistManifestReadback = typedLocals.persistContextManifestReadback;
   let active = true;
   const cancellation = new AbortController();
   const onAbort = () => cancellation.abort();
@@ -46,23 +60,50 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           refuse(hydrated.result.refusalCode);
           return;
         }
+        let manifestPersisted = false;
+        if (persistManifestReadback) {
+          const manifest = consumeVerifiedContextManifestV2V1(context);
+          const readback = await persistManifestReadback({
+            requestId,
+            contextManifestChecksum: hydrated.contextManifestChecksum,
+            contextPacketDigest: hydrated.contextPacketDigest,
+            promptPlanChecksum: hydrated.promptPlanChecksum,
+            ...(manifest ? { manifest } : {}),
+          });
+          if (!active) return;
+          if (readback.status !== 'READBACK_MATCH_NOT_ADMITTED'
+            || readback.identityChecksum !== hydrated.contextManifestChecksum) {
+            send({ type: 'ace.persistence', requestId, status: 'BLOCKED',
+              reason: readback.reason ?? 'MANIFEST_READBACK_MISMATCH',
+              canonicalAuthority: false, writesPerformed: false });
+            refuse('VERIFIED_CONTEXT_PERSISTENCE_FAILED');
+            return;
+          }
+          manifestPersisted = true;
+          send({ type: 'ace.persistence', requestId, status: readback.status,
+            identityChecksum: readback.identityChecksum, payloadChecksum: readback.payloadChecksum,
+            canonicalAuthority: false, writesPerformed: true });
+        }
         send({ type: 'ace.packet', requestId, contextManifestChecksum: hydrated.contextManifestChecksum,
-          contextPacketDigest: hydrated.contextPacketDigest, promptPlanChecksum: hydrated.promptPlanChecksum });
+          contextPacketDigest: hydrated.contextPacketDigest, promptPlanChecksum: hydrated.promptPlanChecksum,
+          canonicalAuthority: false, writesPerformed: manifestPersisted });
         const generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(
           hydrated.systemPrompt, hydrated.userQuery,
           { modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
             reservedOutputTokens: hydrated.reservedOutputTokens, contextLimitTokens: hydrated.contextLimitTokens },
           content => send({ choices: [{ delta: { content } }] }), cancellation.signal,
         );
-        if (generated.finish_reason === 'error' || !Number.isSafeInteger(generated.verifiedInputTokens)
-          || !generated.promptTokenSha256) {
+        if (generated.finish_reason === 'error' || generated.model !== hydrated.modelRevision
+          || !Number.isSafeInteger(generated.verifiedInputTokens) || !generated.promptTokenSha256) {
           send({ type: 'error', message: 'VERIFIED_CONTEXT_MODEL_UNAVAILABLE' });
         } else {
           send({ type: 'ace.inference', requestId, model: generated.model,
             verifiedInputTokens: generated.verifiedInputTokens, promptPlanChecksum: hydrated.promptPlanChecksum,
             promptTokenSha256: generated.promptTokenSha256,
             usage: generated.usage ?? null,
-            reservedOutputTokens: hydrated.reservedOutputTokens });
+            reservedOutputTokens: hydrated.reservedOutputTokens,
+            manifestReadbackVerified: manifestPersisted,
+            canonicalAuthority: false, writesPerformed: manifestPersisted });
         }
       } catch {
         send({ type: 'error', message: 'VERIFIED_CONTEXT_STREAM_FAILED' });

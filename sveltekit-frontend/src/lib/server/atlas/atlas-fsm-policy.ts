@@ -78,9 +78,10 @@ const ATLAS_STATE_POLICY: StatePolicy = {
   [AtlasState.VALIDATE]: {
     allowedTools: ['atlas.validate_change', 'atlas.inspect_runtime'],
     nextStates: {
-      [AtlasState.COMPLETE]: (obs) => obs.validationStatus === 'PASS',
+      [AtlasState.COMPLETE]: (obs) => obs.validationStatus === 'PASS'
+        && obs.lastTool === 'atlas.validate_change' && obs.lastToolSucceeded,
       [AtlasState.MUTATE]: (obs) =>
-        obs.validationStatus === 'PASS' && obs.lastTool === 'atlas.build_context',
+        obs.validationStatus === 'PASS' && obs.lastTool === 'atlas.validate_change',
       [AtlasState.RECOVER]: (obs) => obs.validationStatus === 'FAIL',
     },
   },
@@ -121,6 +122,13 @@ export function estimateExecutionState(
 ): HMMInference {
   const policy = ATLAS_STATE_POLICY[previous];
 
+  if (observation.authFailure || observation.revisionMismatch ||
+      (previous === AtlasState.MUTATE && (!runtime?.authority.mutationAllowed || !runtime.authority.postgresCanonical))) {
+    return { state: AtlasState.RECOVER, confidence: 0.9,
+      allowedTools: ATLAS_STATE_POLICY[AtlasState.RECOVER].allowedTools, allowMutation: false,
+      recoveryAction: 'Authorization or revision precondition failed' };
+  }
+
   // Check preconditions
   if (policy.preconditions && !policy.preconditions(observation)) {
     return {
@@ -136,7 +144,13 @@ export function estimateExecutionState(
   let nextState = previous; // Default: stay in current state
   let confidence = 0.5;
 
-  for (const [candidate, condition] of Object.entries(policy.nextStates)) {
+  // Mutation is considered only when its independent authority gate passes.
+  if (previous === AtlasState.VALIDATE && mutationPermitted(observation, runtime)) {
+    nextState = AtlasState.MUTATE;
+    confidence = 0.85;
+  }
+
+  for (const [candidate, condition] of nextState === AtlasState.MUTATE ? [] : Object.entries(policy.nextStates)) {
     if (condition(observation)) {
       nextState = candidate as AtlasState;
       confidence = 0.85; // High confidence if condition passes
@@ -145,13 +159,12 @@ export function estimateExecutionState(
   }
 
   const nextPolicy = ATLAS_STATE_POLICY[nextState];
-  const allowMutation =
-    nextState === AtlasState.MUTATE &&
-    observation.lastTool === 'atlas.validate_change' &&
-    observation.lastToolSucceeded &&
-    observation.validationStatus === 'PASS' &&
-    runtime?.authority.mutationAllowed === true &&
-    !observation.authFailure;
+  const allowMutation = nextState === AtlasState.MUTATE && mutationPermitted(observation, runtime);
+  if (nextState === AtlasState.MUTATE && !allowMutation) {
+    return { state: AtlasState.RECOVER, confidence: 0.9,
+      allowedTools: ATLAS_STATE_POLICY[AtlasState.RECOVER].allowedTools,
+      allowMutation: false, recoveryAction: 'Mutation authority or validation receipt missing' };
+  }
 
   return {
     state: nextState,
@@ -165,12 +178,23 @@ export function estimateExecutionState(
  * Validate a state transition against policy.
  * Returns true if the transition is allowed, false otherwise.
  */
-export function isTransitionAllowed(from: AtlasState, to: AtlasState, obs: RuntimeObservation): boolean {
+function mutationPermitted(obs: RuntimeObservation, runtime?: Pick<AtlasRuntimeContext, 'authority'>): boolean {
+  return runtime?.authority.mutationAllowed === true && runtime.authority.postgresCanonical === true
+    && obs.lastTool === 'atlas.validate_change' && obs.lastToolSucceeded
+    && obs.validationStatus === 'PASS' && !obs.authFailure && !obs.revisionMismatch;
+}
+
+export function isTransitionAllowed(from: AtlasState, to: AtlasState, obs: RuntimeObservation,
+  runtime?: Pick<AtlasRuntimeContext, 'authority'>): boolean {
   const policy = ATLAS_STATE_POLICY[from];
   if (!policy) return false;
 
   const condition = policy.nextStates[to];
   if (!condition) return false;
+  if ((obs.authFailure || obs.revisionMismatch) && to !== AtlasState.RECOVER) return false;
+  if (to === AtlasState.MUTATE && !mutationPermitted(obs, runtime)) return false;
+  const targetPrecondition = ATLAS_STATE_POLICY[to].preconditions;
+  if (targetPrecondition && !targetPrecondition(obs)) return false;
 
   return condition(obs);
 }

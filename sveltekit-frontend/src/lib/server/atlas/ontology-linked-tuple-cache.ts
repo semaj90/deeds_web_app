@@ -256,3 +256,68 @@ export async function writeOntologyLinkedTupleCachePlan(
 
   await pipeline.exec();
 }
+
+export const OntologyTokenMapCacheRecordSchema = z.object({
+  schemaVersion: z.literal('ontology-token-map.v1'),
+  packetId: z.string().min(1),
+  featureId: z.string().min(1),
+  sourceRefHash: z.string().regex(/^[a-f0-9]{16}$/i),
+  tupleCount: z.number().int().min(0),
+  tupleKeys: z.array(z.string().min(1)).max(64),
+  canonicalLabels: z.array(z.string().min(1)),
+  blockedContentHashes: z.array(z.string().regex(/^[a-f0-9]{64}$/i)),
+  centroid: z.unknown().nullable(),
+  revisions: z.object({ workspaceRevision: z.string().min(1) }).passthrough().nullable(),
+  createdAt: z.string().min(1),
+}).passthrough();
+
+export type OntologyTokenMapCacheRecord = z.infer<typeof OntologyTokenMapCacheRecordSchema>;
+type RedisReadLike = Pick<Redis, 'get'>;
+
+/**
+ * Revision-fenced readback for a cached ontology tuple.
+ * Never skips fresh caller authorization; returns null on missing, corrupt,
+ * untrusted, or workspaceRevision-mismatched entries.
+ */
+export async function readOntologyLinkedTupleCacheEntryV1(
+  tupleId: string,
+  expectedWorkspaceRevision: string,
+  redis: RedisReadLike = getValkeyClient(),
+): Promise<z.infer<typeof OntologyLinkedTupleCacheRecordSchema> | null> {
+  if (!tupleId.trim() || !expectedWorkspaceRevision.trim()) return null;
+  const raw = await redis.get(ontologyKey.tuple(tupleId));
+  if (!raw) return null;
+  try {
+    const parsed = OntologyLinkedTupleCacheRecordSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    if (parsed.data.revisions.workspaceRevision !== expectedWorkspaceRevision) return null;
+    if (parsed.data.trustTier === 'untrusted') return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Revision-fenced readback for a cached ontology token map.
+ * Returns null on missing, corrupt, or workspaceRevision-mismatched entries.
+ */
+export async function readOntologyTokenMapFromCacheV1(
+  featureId: string,
+  sourceRefHash: string,
+  expectedWorkspaceRevision: string,
+  packetId = 'all',
+  redis: RedisReadLike = getValkeyClient(),
+): Promise<OntologyTokenMapCacheRecord | null> {
+  if (!featureId.trim() || !sourceRefHash.trim() || !expectedWorkspaceRevision.trim()) return null;
+  const raw = await redis.get(ontologyKey.tokenMap(featureId, sourceRefHash, packetId));
+  if (!raw) return null;
+  try {
+    const parsed = OntologyTokenMapCacheRecordSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success) return null;
+    if (parsed.data.revisions?.workspaceRevision !== expectedWorkspaceRevision) return null;
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}

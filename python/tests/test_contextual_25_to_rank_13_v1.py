@@ -76,6 +76,9 @@ def test_projection_never_aliases_proxies_and_binds_identity() -> None:
     assert result["dispositions"][1]["correspondence"] == "MISSING_FROM_CONTEXTUAL"
 
     row = build_fourhead_candidate_row_from_projection_v1(result)
+    for change in ({"featureSchemaRevision": "stale"}, {"featureSchemaSha256": "0" * 64}):
+        with pytest.raises(ValueError, match="CONTEXTUAL_RANK_PROJECTION_INVALID"):
+            build_fourhead_candidate_row_from_projection_v1({**result, **change})
     values_np, mask_np = assemble_13d_candidate_feature_batch_v1([row])
     assert values_np.shape == (1, 13)
     assert mask_np.shape == (1, 13)

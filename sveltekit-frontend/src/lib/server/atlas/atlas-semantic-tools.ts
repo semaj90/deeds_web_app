@@ -559,7 +559,7 @@ async function validateChange(input: AtlasSemanticValidateChangeInput) {
     allowedTools: inference.allowedTools,
     allowMutation: inference.allowMutation,
     recoveryAction: inference.recoveryAction ?? null,
-    transitionAllowed: isTransitionAllowed(runtime.state, inference.state, params.observation),
+    transitionAllowed: isTransitionAllowed(runtime.state, inference.state, params.observation, runtime),
     observation: params.observation,
   });
 }

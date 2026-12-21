@@ -20,8 +20,9 @@ const secondaryChangesRoot = join(root, 'sveltekit-frontend', 'openspec', 'chang
 const legalChangesRoot = join(root, 'legal', 'openspec', 'changes');
 const includeSecondaryRoots = process.argv.includes('--include-secondary-roots');
 const includeCohortSourceRoots = process.argv.includes('--include-cohort-source-roots');
+const includeNestedRoots = process.argv.includes('--include-nested-roots');
 const taskSnapshotMode = process.argv.includes('--task-snapshot-stdout');
-const positionalArgs = process.argv.slice(2).filter((argument) => !['--task-snapshot-stdout', '--include-secondary-roots', '--include-cohort-source-roots'].includes(argument));
+const positionalArgs = process.argv.slice(2).filter((argument) => !['--task-snapshot-stdout', '--include-secondary-roots', '--include-cohort-source-roots', '--include-nested-roots'].includes(argument));
 // Optional output overrides allow isolated audits to build a fresh snapshot
 // without replacing the shared projection while another session edits it.
 const reportPath = taskSnapshotMode ? null : positionalArgs[0]
@@ -105,6 +106,12 @@ if (includeCohortSourceRoots) {
     join(root, 'openspec', 'specs', 'openspec', 'changes'),
     join(root, 'parent-atlas-qas-bundle', 'openspec', 'changes'),
     join(root, 'parent-atlas-tensor-residency-integration', 'openspec', 'changes'),
+  );
+}
+if (includeNestedRoots) {
+  activeChangesRoots.push(
+    join(root, 'parent_atlas_tensor_residency_integration_v2', 'openspec', 'changes'),
+    join(root, 'docs', 'phase-110-agentic-indexing', 'openspec', 'changes'),
   );
 }
 for (const activeRoot of activeChangesRoots) {

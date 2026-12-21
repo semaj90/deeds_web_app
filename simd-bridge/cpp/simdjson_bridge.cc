@@ -250,7 +250,7 @@ static napi_value SimdJsonExtractNumbers(napi_env env, napi_callback_info info) 
 }
 
 // ── simdJsonBackend() → string ──────────────────────────────────────
-// Returns the active SIMD implementation name (e.g. "haswell" = AVX2).
+// Returns the active SIMD implementation name (runtime dispatch: "icelake" AVX-512 → "haswell" AVX2 → "westmere" SSE4.2 → "fallback" scalar).
 
 static napi_value SimdJsonBackend(napi_env env, napi_callback_info info) {
   (void)info;

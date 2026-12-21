@@ -5,6 +5,9 @@ import { ENV } from '$lib/server/env.server.js';
 import { readOpenSpecTaskReceiptView } from '$lib/server/atlas/openspec-board/task-receipt-view-v1.js';
 import { buildOkfDomainClassificationBatchV1 } from '$lib/server/atlas/domain-classification-adapter-v1.js';
 import { classifyDomainTaxonomy } from '$lib/server/atlas/domain-taxonomy.js';
+import { requestOaklibLabelSearch } from '$lib/server/atlas/ai/langextract-transport.js';
+import { readAtlasdomCrosswalkAuthorityV1 } from '$lib/server/atlas/atlasdom-crosswalk-authority-v1.js';
+import { domainAtlasdomProjectionV1Schema, verifyDomainAtlasdomProjectionV1 } from '@deeds/parent-atlas';
 
 const requestSchema = z.object({ taskKey: z.string().trim().min(1).max(512) }).strict();
 
@@ -22,7 +25,12 @@ const proposalSchema = z.object({
 		status: z.literal('PROPOSAL_ONLY'),
 		canonicalAuthority: z.literal(false),
 		writesPerformed: z.literal(false)
-	}).passthrough()
+	}).passthrough(),
+	atlasdomCandidate: z.string().nullable().optional(),
+	atlasdomCrosswalk: z.object({ classifierLabel: z.string(), crosswalkRevision: z.string(),
+		atlasdomId: z.string().nullable(), canonicalAuthority: z.literal(false), writesPerformed: z.literal(false) }).passthrough().optional(),
+	atlasdomProjection: domainAtlasdomProjectionV1Schema.nullable().optional(),
+	atlasdomProjectionStatus: z.string().optional()
 }).passthrough();
 
 type TaskReceiptView = Awaited<ReturnType<typeof readOpenSpecTaskReceiptView>>;
@@ -92,11 +100,32 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		checkedProposal.data.sourceRevision !== initial.identity.sourceFileSha256) {
 		return json({ error: 'Classification proposal failed source binding validation' }, { status: 502 });
 	}
-
-	const current = await readOpenSpecTaskReceiptView(parsed.data.taskKey);
-	if (current.status !== 'FOUND' || taskIdentityFingerprint(current) !== taskIdentityFingerprint(initial)) {
-		return json({ error: 'Task changed during classification; proposal is stale' }, { status: 409 });
+	const { atlasdomProjection: projection, atlasdomCrosswalk: crosswalk } = checkedProposal.data;
+	if (projection || crosswalk || checkedProposal.data.atlasdomCandidate || checkedProposal.data.atlasdomProjectionStatus === 'SEALED_PROPOSAL_ONLY') {
+		try {
+			if (!projection || !crosswalk || !projection.ontologyRevision ||
+				crosswalk.classifierLabel !== checkedProposal.data.domain ||
+				crosswalk.atlasdomId !== projection.atlasdomId ||
+				(checkedProposal.data.atlasdomCandidate != null && checkedProposal.data.atlasdomCandidate !== projection.atlasdomId)) {
+				throw new Error('CROSSWALK_BINDING_MISMATCH');
+			}
+			const authority = await readAtlasdomCrosswalkAuthorityV1(checkedProposal.data.domain);
+			if (crosswalk.atlasdomId !== authority.atlasdomId || crosswalk.crosswalkRevision !== authority.crosswalkRevision ||
+				projection.ontologyRevision !== authority.ontologyRevision ||
+				(projection.proposedAtlasdomId != null && projection.proposedAtlasdomId !== authority.atlasdomId)) {
+				throw new Error('CROSSWALK_AUTHORITY_MISMATCH');
+			}
+			verifyDomainAtlasdomProjectionV1(projection, {
+				proposalChecksum: checkedProposal.data.proposalChecksum,
+				crosswalkRevision: authority.crosswalkRevision, ontologyRevision: authority.ontologyRevision,
+				sourceRef: initial.task.sourceRef, sourceRevision: initial.identity.sourceFileSha256,
+				workspaceRevision: initial.identity.workboardSnapshotSha256, classifierLabel: checkedProposal.data.domain
+			});
+		} catch {
+			return json({ error: 'Classification crosswalk failed integrity or source binding validation' }, { status: 502 });
+		}
 	}
+
 	const domainTupleProposal = buildOkfDomainClassificationBatchV1({
 		classification: classifyDomainTaxonomy({
 			sourceRef: initial.task.sourceRef,
@@ -107,6 +136,27 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		subjectKind: 'task',
 		sourceRevision: initial.task.revision
 	});
+	// Ontology lookup remains a proposal. Its absence cannot change the
+	// classifier's source-bound result or admit a canonical relationship.
+	const terms = [...new Set(checkedProposal.data.ontologyLabels
+		.map(label => label.trim()).filter(label => label.length > 0 && label.length <= 256))].slice(0, 16);
+	let ontologyLookup: { status: 'PROPOSAL_ONLY'; result: Awaited<ReturnType<typeof requestOaklibLabelSearch>> }
+		| { status: 'UNAVAILABLE' | 'NO_TERMS' };
+	if (!terms.length) ontologyLookup = { status: 'NO_TERMS' };
+	else {
+		try {
+			const result = await requestOaklibLabelSearch(
+				{ terms, maxCandidatesPerTerm: 4, sourceProfile: 'configured' }, { baseUrl: sidecarBase }
+			);
+			ontologyLookup = { status: 'PROPOSAL_ONLY', result };
+		} catch {
+			ontologyLookup = { status: 'UNAVAILABLE' };
+		}
+	}
+	const current = await readOpenSpecTaskReceiptView(parsed.data.taskKey);
+	if (current.status !== 'FOUND' || taskIdentityFingerprint(current) !== taskIdentityFingerprint(initial)) {
+		return json({ error: 'Task changed during classification; proposal is stale' }, { status: 409 });
+	}
 
 	return json({
 		status: 'PROPOSAL_ONLY',
@@ -121,6 +171,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		},
 		proposal: checkedProposal.data,
 		domainTupleProposal,
+		ontologyLookup,
 		canonicalAuthority: false,
 		writesPerformed: false
 	});

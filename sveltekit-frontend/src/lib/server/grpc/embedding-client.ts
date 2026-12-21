@@ -441,15 +441,23 @@ async function generateViaLlamaEmbed(
   }
 }
 
+/**
+ * EG2 is opt-in for this generic client. The stored corpus behind most callers
+ * (`content_embedding_768`) is EG1, and an EG2 query vector is not comparable with it.
+ * Without an explicit opt-in the client stays on the EG1 path (Ollama), so the vector
+ * space never depends on whether :8094 happens to be up. EG2 query paths should use
+ * `embedEg2CodeQueryV1`, which verifies worker identity and applies the task prefix.
+ */
+export function shouldPreferEg2Onnx8094V1(env: Record<string, string | undefined>): boolean {
+  if (env.PREFER_EG2_ONNX_8094 === 'false') return false;
+  return Boolean(env.GEMMA2_ONNX_URL?.trim()) || env.PREFER_EG2_ONNX_8094 === 'true';
+}
+
 async function generateViaEg2Onnx8094(
   texts: string[],
 ): Promise<number[][] | null> {
   const explicitUrl = process.env.GEMMA2_ONNX_URL?.trim();
-  const preferEg2 =
-    Boolean(explicitUrl) ||
-    process.env.PREFER_EG2_ONNX_8094 === 'true' ||
-    (!process.env.VITEST && !ENV.OLLAMA_BASE_URL?.includes('.invalid'));
-  if (!preferEg2 || process.env.PREFER_EG2_ONNX_8094 === 'false') return null;
+  if (!shouldPreferEg2Onnx8094V1(process.env)) return null;
 
   const endpoint = (explicitUrl || 'http://127.0.0.1:8094').replace(/\/+$/, '');
   try {

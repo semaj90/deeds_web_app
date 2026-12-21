@@ -27,6 +27,8 @@ export interface ToolDefinitionEntry {
 export interface ToolSelectionInput {
   /** Exact names registered by the calling MCP server, when available. */
   registeredToolNames?: readonly string[];
+  /** Descriptors captured at the MCP registration boundary. */
+  registeredToolDescriptors?: ReadonlyMap<string, { description: string; inputSchema: Record<string, unknown> }>;
   query: string;
   topK?: number;
   domain?: string;
@@ -597,7 +599,12 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
   // admitted EG2 manifest/query lane is unavailable. This is a local lexical
   // fallback, not BM25 or a semantic retrieval claim.
   const registered = input.registeredToolNames && new Set(input.registeredToolNames);
-  const catalog = registered ? TOOL_POLICY_CATALOG.filter((tool) => registered.has(tool.name)) : TOOL_POLICY_CATALOG;
+  const catalog = registered ? [...registered].flatMap((name): PolicyToolDescriptor[] => {
+    const runtime = input.registeredToolDescriptors?.get(name);
+    if (runtime) return [{ name, description: runtime.description, inputSchema: runtime.inputSchema, category: inferCategory(name) }];
+    const known = TOOL_POLICY_CATALOG.find((tool) => tool.name === name);
+    return known ? [known] : [];
+  }) : TOOL_POLICY_CATALOG;
   const rankedNames = rankToolsByQuery(input.query, catalog, topK * 2).map((tool) => tool.name);
   const source: ToolSelectionResult['source'] = 'fallback';
 
@@ -623,7 +630,12 @@ export async function selectToolsForQuery(input: ToolSelectionInput): Promise<To
   return {
     mcp_names: mcpNames,
     llama_names: llamaNames,
-    tool_defs: normalizeToolDefs(mcpNames),
+    tool_defs: mcpNames.flatMap((name): ToolDefinitionEntry[] => {
+      const runtime = input.registeredToolDescriptors?.get(name);
+      if (runtime) return [{ type: 'function', function: { name: name.replace(/\./g, '__'),
+        description: runtime.description, parameters: runtime.inputSchema } }];
+      return normalizeToolDefs([name]);
+    }),
     signals,
     embed_ok: false,
     source,

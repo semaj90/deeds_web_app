@@ -23,6 +23,13 @@ import {
   matchesEg2QdrantProjectionPayloadReadbackV1,
   validateEg2Fp32ProjectionInputV1,
 } from './lib/eg2-qdrant-projection-payload-v1.mjs';
+import {
+  assertAllowedCollectionV1,
+  fetchWithRetryV1,
+  parseBatchSizeV1,
+  verifyDenseVectorReadbackV1,
+  writeCheckpointAtomicV1,
+} from './lib/qdrant-batch-recovery-v1.mjs';
 
 const COLLECTION = 'atlas_codebase_eg2_mrl_v1';
 const REPRESENTATION_ID = 'semantic_768_eg2_trt_rtx_v1';
@@ -86,6 +93,11 @@ const qualifiedFp32Only = process.argv.includes('--qualified-fp32-only');
 const limitArg = process.argv.find((a) => a.startsWith('--limit='));
 const manifestArg = process.argv.find((a) => a.startsWith('--manifest='))?.slice('--manifest='.length);
 const receiptArg = process.argv.find((a) => a.startsWith('--receipt='))?.slice('--receipt='.length);
+const collectionArg = process.argv.find((a) => a.startsWith('--collection='))?.slice('--collection='.length);
+const batchSizeArg = process.argv.find((a) => a.startsWith('--batch-size='))?.slice('--batch-size='.length);
+const checkpointArg = process.argv.find((a) => a.startsWith('--checkpoint='))?.slice('--checkpoint='.length);
+const verifyVectors = process.argv.includes('--verify-vectors');
+const targetCollection = assertAllowedCollectionV1(collectionArg ?? COLLECTION);
 const admissionArg = process.argv.find((a) => a.startsWith('--source-admission='))?.slice('--source-admission='.length);
 const sourcePlanArg = process.argv.find((a) => a.startsWith('--source-plan='))?.slice('--source-plan='.length);
 const sourceSnapshotArg = process.argv.find((a) => a.startsWith('--source-snapshot='))?.slice('--source-snapshot='.length);
@@ -99,7 +111,7 @@ const registryRows = JSON.parse(runPsql(`BEGIN READ ONLY;
 if (registryRows.length !== 1) throw new Error('EG2_REPRESENTATION_REGISTRY_UNQUALIFIED');
 const registryRepresentationRevision = proposeEg2RegistryRepresentationRevisionV1(registryRows[0]);
 const pgPageSize = 1000;
-const qdrantBatchSize = 250;
+const qdrantBatchSize = parseBatchSizeV1(batchSizeArg, 128);
 const qdrantUrl = (process.env.QDRANT_URL ?? 'http://127.0.0.1:6333').replace(/\/+$/, '');
 const isSubsetCanary = Boolean(limitArg || manifestArg);
 const projectionScope = isSubsetCanary ? 'SUBSET_CANARY' : 'COMPLETE_COLLECTION_GENERATION';
@@ -340,7 +352,35 @@ let readbackVerifiedCount = 0;
 let pgBindingUpdated = false;
 
 const skipSnapshot = process.argv.includes('--skip-snapshot');
+const tmpRoot = path.join(REPO_ROOT, '.tmp');
+const outPath = receiptArg
+  ? path.resolve(REPO_ROOT, receiptArg)
+  : path.join(REPO_ROOT, '.tmp', 'atlas', 'eg2-mrl-batch-projection-receipt-v1.json');
+const relativeToTmp = path.relative(tmpRoot, outPath);
+if (!relativeToTmp || relativeToTmp === '..' || relativeToTmp.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToTmp)) {
+  throw new Error('EG2_PROJECTION_RECEIPT_MUST_BE_WRITTEN_UNDER_TMP');
+}
+const checkpointPath = checkpointArg
+  ? path.resolve(REPO_ROOT, checkpointArg)
+  : path.join(path.dirname(outPath), `${path.basename(outPath, '.json')}.checkpoint.json`);
+const checkpointRel = path.relative(tmpRoot, checkpointPath);
+if (!checkpointRel || checkpointRel === '..' || checkpointRel.startsWith(`..${path.sep}`) || path.isAbsolute(checkpointRel)) {
+  throw new Error('EG2_PROJECTION_CHECKPOINT_MUST_BE_WRITTEN_UNDER_TMP');
+}
+let batchOrdinal = 0;
+let vectorReadbackVerifiedCount = 0;
+let partialFailureError = null;
+let cancelRequested = false;
+const cancelController = new AbortController();
+const onCancelSignal = (sig) => {
+  cancelRequested = true;
+  cancelController.abort(new Error(`OPERATOR_CANCEL:${sig}`));
+};
+
 if (apply && pointsPrepared > 0) {
+  if (targetCollection !== COLLECTION) {
+    throw new Error(`EG2_PROJECTION_SCHEMA_MISMATCH_FOR_COLLECTION:${targetCollection}:use_turbo8_projector`);
+  }
   if (refusedRows > 0) {
     throw new Error(
       `EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${refusedRows}/${pointsPrepared}:` +
@@ -349,88 +389,133 @@ if (apply && pointsPrepared > 0) {
   }
 
   if (!skipSnapshot) {
-    const snapRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/snapshots`, {
+    const snapRes = await fetchWithRetryV1(`${qdrantUrl}/collections/${targetCollection}/snapshots`, {
       method: 'POST',
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!snapRes.ok) {
-      throw new Error(`QDRANT_SNAPSHOT_FAILED:${snapRes.status}:${await snapRes.text()}`);
-    }
+    }, { maxAttempts: 2, timeoutMs: 30_000, replaySafe: false });
     const snapJson = await snapRes.json();
     snapshotName = snapJson?.result?.name ?? null;
   }
 
-  // Pass 2 (bounded streaming apply + per-page readback): at most 1 PG page (1,000 points) in RAM.
-  await forEachProjectionPage(async (page) => {
-    const pagePoints = [];
-    for (const row of page) {
-      const vec = validateEg2Fp32ProjectionInputV1(row);
-      const v256 = l2Slice(vec, 256);
-      const v768 = l2Slice(vec, 768);
-      if (!v256 || !v768) continue;
-      const sparse = encodeBm25CodeSparse(`${row.relative_path}\n${row.content}`);
-      const id = deterministicPointUuid(row.chunk_id, row.representation_id, row.model_revision, EMBEDDING_SCHEMA);
-      const vector = { eg2_256: v256, eg2_768: v768 };
-      if (sparse) vector.bm25_code = sparse;
-      const payload = buildPayloadForRow(row, sealedProjectionRevision);
-      if (!isEg2ProjectionServingQualifiedV1(payload)) {
-        throw new Error(`EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${id}`);
+  process.once('SIGINT', onCancelSignal);
+  process.once('SIGTERM', onCancelSignal);
+  try {
+    // Pass 2 (bounded streaming apply + per-page readback): at most 1 PG page (1,000 points) in RAM.
+    await forEachProjectionPage(async (page) => {
+      if (cancelRequested) throw new Error('EG2_PROJECTION_CANCELLED_BETWEEN_PAGES');
+      const pagePoints = [];
+      for (const row of page) {
+        const vec = validateEg2Fp32ProjectionInputV1(row);
+        const v256 = l2Slice(vec, 256);
+        const v768 = l2Slice(vec, 768);
+        if (!v256 || !v768) continue;
+        const sparse = encodeBm25CodeSparse(`${row.relative_path}\n${row.content}`);
+        const id = deterministicPointUuid(row.chunk_id, row.representation_id, row.model_revision, EMBEDDING_SCHEMA);
+        const vector = { eg2_256: v256, eg2_768: v768 };
+        if (sparse) vector.bm25_code = sparse;
+        const payload = buildPayloadForRow(row, sealedProjectionRevision);
+        if (!isEg2ProjectionServingQualifiedV1(payload)) {
+          throw new Error(`EG2_MRL_PROJECTION_NOT_SERVING_QUALIFIED:${id}`);
+        }
+        pagePoints.push({ id, vector, payload });
       }
-      pagePoints.push({ id, vector, payload });
-    }
 
-    for (let i = 0; i < pagePoints.length; i += qdrantBatchSize) {
-      const batch = pagePoints.slice(i, i + qdrantBatchSize);
-      const res = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points?wait=true`, {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ points: batch }),
-        signal: AbortSignal.timeout(60_000),
-      });
-      if (!res.ok) {
-        throw new Error(`QDRANT_UPSERT_FAILED:upserted=${upserted}:${res.status}:${await res.text()}`);
+      for (let i = 0; i < pagePoints.length; i += qdrantBatchSize) {
+        if (cancelRequested) throw new Error('EG2_PROJECTION_CANCELLED_AFTER_ACKNOWLEDGED_BATCH');
+        const batch = pagePoints.slice(i, i + qdrantBatchSize);
+        const pointIdsDigest = `sha256:${createHash('sha256').update(batch.map((p) => p.id).join('\n')).digest('hex')}`;
+        // Qdrant PUT /points with wait=true and deterministic IDs is replay-safe on the same writer.
+        const res = await fetchWithRetryV1(`${qdrantUrl}/collections/${targetCollection}/points?wait=true`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json', connection: 'close' },
+          body: JSON.stringify({ points: batch }),
+          signal: cancelController.signal,
+        }, { maxAttempts: 5, timeoutMs: 60_000, replaySafe: true });
+        const ack = await res.json();
+        if (ack?.result?.status && ack.result.status !== 'completed') {
+          throw new Error(`QDRANT_UPSERT_NOT_COMPLETED:${ack.result.status}`);
+        }
+        upserted += batch.length;
+        batchOrdinal++;
+        writeCheckpointAtomicV1(checkpointPath, {
+          schema: 'atlas.eg2-projection-checkpoint.v1',
+          collection: targetCollection,
+          representationId: REPRESENTATION_ID,
+          workspaceRevision: sourceAdmissionOwner.workspaceRevision,
+          representationRevision: registryRepresentationRevision,
+          projectionRevision: sealedProjectionRevision,
+          batchOrdinal,
+          pointIdsDigest,
+          requestedPoints: batch.length,
+          acknowledgedPoints: upserted,
+          verifiedPoints: readbackVerifiedCount,
+          operationId: ack?.result?.operation_id ?? null,
+          status: 'ACKNOWLEDGED',
+          admissionStatus: sourceAdmissionOwner.admission,
+        });
       }
-      upserted += batch.length;
-    }
 
-    const expectedById = new Map(pagePoints.map((p) => [p.id, p.payload]));
-    const pageIds = [...expectedById.keys()];
-    for (let i = 0; i < pageIds.length; i += 500) {
-      const slice = pageIds.slice(i, i + 500);
-      const getRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}/points`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ids: slice, with_payload: true, with_vector: false }),
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!getRes.ok) {
-        throw new Error(`QDRANT_POINTS_READBACK_FAILED:${getRes.status}`);
-      }
-      const getData = await getRes.json();
-      for (const pt of getData?.result ?? []) {
-        if (
-          expectedById.has(pt.id) &&
-          matchesEg2QdrantProjectionPayloadReadbackV1(expectedById.get(pt.id), pt.payload)
-        ) {
-          readbackVerifiedCount++;
+      const expectedById = new Map(pagePoints.map((p) => [p.id, p]));
+      const pageIds = [...expectedById.keys()];
+      for (let i = 0; i < pageIds.length; i += 500) {
+        const slice = pageIds.slice(i, i + 500);
+        const getRes = await fetchWithRetryV1(`${qdrantUrl}/collections/${targetCollection}/points`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', connection: 'close' },
+          body: JSON.stringify({ ids: slice, with_payload: true, with_vector: verifyVectors }),
+          signal: cancelController.signal,
+        }, { maxAttempts: 5, timeoutMs: 30_000, replaySafe: true });
+        const getData = await getRes.json();
+        for (const pt of getData?.result ?? []) {
+          const expected = expectedById.get(pt.id);
+          if (!expected) continue;
+          if (matchesEg2QdrantProjectionPayloadReadbackV1(expected.payload, pt.payload)) {
+            readbackVerifiedCount++;
+          }
+          if (verifyVectors && verifyDenseVectorReadbackV1(expected.vector, pt.vector).ok) {
+            vectorReadbackVerifiedCount++;
+          }
         }
       }
-    }
-  });
+      writeCheckpointAtomicV1(checkpointPath, {
+        schema: 'atlas.eg2-projection-checkpoint.v1',
+        collection: targetCollection,
+        representationId: REPRESENTATION_ID,
+        workspaceRevision: sourceAdmissionOwner.workspaceRevision,
+        representationRevision: registryRepresentationRevision,
+        projectionRevision: sealedProjectionRevision,
+        batchOrdinal,
+        requestedPoints: pagePoints.length,
+        acknowledgedPoints: upserted,
+        verifiedPoints: readbackVerifiedCount,
+        vectorVerifiedPoints: verifyVectors ? vectorReadbackVerifiedCount : null,
+        status: 'VERIFIED',
+        admissionStatus: sourceAdmissionOwner.admission,
+      });
+    });
+  } catch (err) {
+    partialFailureError = err instanceof Error ? err.message : String(err);
+  } finally {
+    process.removeListener('SIGINT', onCancelSignal);
+    process.removeListener('SIGTERM', onCancelSignal);
+  }
 
-  const infoRes = await fetch(`${qdrantUrl}/collections/${COLLECTION}`, { signal: AbortSignal.timeout(10_000) });
-  if (infoRes.ok) {
+  const infoRes = await fetchWithRetryV1(`${qdrantUrl}/collections/${targetCollection}`, {}, {
+    maxAttempts: 3,
+    timeoutMs: 10_000,
+    replaySafe: true,
+  }).catch(() => null);
+  if (infoRes?.ok) {
     const info = await infoRes.json();
     readbackPointsCount = Number(info?.result?.points_count ?? 0);
   }
 
-  if (!isSubsetCanary && readbackVerifiedCount === pointsPrepared) {
+  if (!partialFailureError && !isSubsetCanary && readbackVerifiedCount === pointsPrepared) {
     const updateSql = [
       'BEGIN;',
       "SET LOCAL statement_timeout='15s';",
       `UPDATE public.atlas_qdrant_collection_mappings`,
       `SET details_jsonb = jsonb_set(coalesce(details_jsonb, '{}'::jsonb), '{eg2_mrl_binding_v1,projectionRevision}', to_jsonb('${sealedProjectionRevision}'::text), true)`,
-      `WHERE collection_name = '${COLLECTION}'`,
+      `WHERE collection_name = '${targetCollection}'`,
       `  AND representation_id = '${REPRESENTATION_ID}';`,
       'COMMIT;',
     ].join('\n');
@@ -439,21 +524,19 @@ if (apply && pointsPrepared > 0) {
   }
 }
 
-const outPath = receiptArg
-  ? path.resolve(REPO_ROOT, receiptArg)
-  : path.join(REPO_ROOT, '.tmp', 'atlas', 'eg2-mrl-batch-projection-receipt-v1.json');
-const tmpRoot = path.join(REPO_ROOT, '.tmp');
-const relativeToTmp = path.relative(tmpRoot, outPath);
-if (!relativeToTmp || relativeToTmp === '..' || relativeToTmp.startsWith(`..${path.sep}`) || path.isAbsolute(relativeToTmp)) {
-  throw new Error('EG2_PROJECTION_RECEIPT_MUST_BE_WRITTEN_UNDER_TMP');
-}
 mkdirSync(path.dirname(outPath), { recursive: true });
 const receipt = {
   schema: 'atlas.eg2-mrl-batch-projection.v1',
   mode: apply ? 'APPLY_BATCH_PROJECTION' : 'DRY_RUN',
+  status: partialFailureError ? 'PARTIAL_FAILURE' : 'OK',
+  partialFailureError,
   projectionScope,
   qualifiedFp32Only,
-  collection: COLLECTION,
+  collection: targetCollection,
+  qdrantBatchSize,
+  verifyVectors,
+  checkpointPath: apply ? path.relative(REPO_ROOT, checkpointPath).replaceAll('\\', '/') : null,
+  batchesAcknowledged: batchOrdinal,
   representationId: REPRESENTATION_ID,
   sourceAdmissionOwner: {
     path: sourceAdmissionOwner.path,
@@ -481,9 +564,13 @@ const receipt = {
   pointsUpserted: upserted,
   qdrantReadbackPointsCount: readbackPointsCount,
   qdrantReadbackVerifiedCount: readbackVerifiedCount,
+  qdrantVectorReadbackVerifiedCount: verifyVectors ? vectorReadbackVerifiedCount : null,
   pgBindingUpdated,
   writesPerformed: apply && upserted > 0,
   canonicalAuthority: false,
 };
 writeFileSync(outPath, JSON.stringify(receipt, null, 2), 'utf8');
 console.log(JSON.stringify({ ...receipt, reportPath: path.relative(REPO_ROOT, outPath).replaceAll('\\', '/') }, null, 2));
+if (partialFailureError) {
+  throw new Error(`EG2_PROJECTION_PARTIAL_FAILURE:${partialFailureError}`);
+}

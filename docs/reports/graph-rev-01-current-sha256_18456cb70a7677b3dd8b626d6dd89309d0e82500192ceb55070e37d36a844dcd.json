@@ -1,0 +1,22 @@
+{
+  "schema": "atlas.graph-rev-01.current-relationship-revision-receipt.v1",
+  "status": "GRAPH_REVISION_OWNER_PROVEN_CURRENT_RELATIONSHIP_CORPUS_EMPTY",
+  "readOnly": true,
+  "workspaceRevision": "sha256:e0a457ea9e994f9da90cd366d2caee8bdc4cd0558f42e27ef989ef4a839c15a8",
+  "relationshipPolicyRevision": "atlas.relationship-policy.v1",
+  "projectionSchemaRevision": "atlas.incidence-projection.v1",
+  "graphRevision": "sha256:18456cb70a7677b3dd8b626d6dd89309d0e82500192ceb55070e37d36a844dcd",
+  "relationshipSetChecksum": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "relationshipCount": 0,
+  "inputRelationshipCount": 63430,
+  "excludedOtherWorkspace": 63430,
+  "historicalRelationshipsExcluded": 63430,
+  "candidateSnapshotRequired": false,
+  "canonicalWritesAllowed": false,
+  "writes": {
+    "postgres": false,
+    "qdrant": false,
+    "neo4j": false,
+    "valkey": false
+  }
+}

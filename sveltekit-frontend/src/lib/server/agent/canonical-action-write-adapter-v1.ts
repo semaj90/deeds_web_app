@@ -70,6 +70,12 @@ export function classifyCanonicalIdentityV1(input: {
 	if (input.existingEvent === undefined && input.existingReceipt === undefined) return { kind: 'NEW' };
 	const existingEvent = workflowActionEventSchema.parse(input.existingEvent);
 	const existingReceipt = workflowActionEventReceiptSchema.parse(input.existingReceipt);
+	// A stored receipt is evidence only when it still describes the stored event.
+	// Otherwise an altered payload could be accepted as an idempotent retry.
+	const verifiedReceipt = workflowActionEventToRuntimeEvidence(existingEvent).receipt;
+	if (JSON.stringify(existingReceipt) !== JSON.stringify(verifiedReceipt)) {
+		throw new Error('CANONICAL_WORKFLOW_EVENT_STORED_RECEIPT_MISMATCH');
+	}
 	if (existingEvent.runId !== event.runId || existingEvent.actionId !== event.actionId || existingEvent.sequence !== event.sequence) {
 		return { kind: 'CANONICAL_EVENT_IDENTITY_COLLISION', existingEventChecksum: existingReceipt.event_checksum, incomingEventChecksum: incoming };
 	}

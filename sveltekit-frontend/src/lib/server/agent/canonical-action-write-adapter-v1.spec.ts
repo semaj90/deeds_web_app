@@ -31,6 +31,9 @@ describe('canonical action write adapter', () => {
 
 	it('validates workflow and outbox readback against the same canonical receipt', () => {
 		const prepared = prepareCanonicalActionWriteV1(event());
+		expect(() => classifyCanonicalIdentityV1({ event: prepared.event,
+			existingEvent: { ...prepared.event, metadata: { tampered: true } },
+			existingReceipt: prepared.payload.eventReceipt })).toThrow('STORED_RECEIPT_MISMATCH');
 		expect(validateCanonicalActionReadbackV1({
 			event: prepared.event,
 			workflowPayload: prepared.payload,

@@ -32,13 +32,36 @@ def test_exact_oracle_rejects_self_and_out_of_range_neighbors() -> None:
 
 def test_full_edge_binding_accepts_scores_for_manifest_ordered_vector_pairs() -> None:
     vectors = np.asarray([[1.0, 0.0], [0.6, 0.8], [0.0, 1.0]], dtype=np.float32)
-    neighbors = np.asarray([[1, 2], [0, 2], [1, 0]], dtype=np.int32)
-    scores = np.asarray([[0.6, 0.0], [0.6, 0.8], [0.8, 0.0]], dtype=np.float32)
+    neighbors = np.asarray([[1, 2], [2, 0], [1, 0]], dtype=np.int32)
+    scores = np.asarray([[0.6, 0.0], [0.8, 0.6], [0.8, 0.0]], dtype=np.float32)
 
     result = _verify_knn_edge_vector_binding(vectors, neighbors, scores, batch_rows=2)
 
     assert result["verifiedEdges"] == 6
-    assert result["maximumAbsoluteScoreError"] == 0
+    assert result["metric"] == "float64_cosine"
+    assert result["descendingOrderVerified"] is True
+    assert result["maximumAbsoluteScoreError"] < 1e-6
+
+
+def test_full_edge_binding_normalizes_non_unit_vectors_and_guards_bounds_and_order() -> None:
+    vectors = np.asarray([[2.0, 0.0], [3.0, 4.0], [0.0, 5.0]], dtype=np.float32)
+    neighbors = np.asarray([[1, 2], [2, 0], [1, 0]], dtype=np.int32)
+    scores = np.asarray([[0.6, 0.0], [0.8, 0.6], [0.8, 0.0]], dtype=np.float32)
+
+    result = _verify_knn_edge_vector_binding(vectors, neighbors, scores)
+    assert result["verifiedEdges"] == 6
+    assert result["maximumAbsoluteScoreError"] < 1e-6
+
+    with pytest.raises(ValueError, match="NEGATIVE_KNN_ORDINAL"):
+        _verify_knn_edge_vector_binding(vectors, np.asarray([[-1, 2], [2, 0], [1, 0]], dtype=np.int32), scores)
+    with pytest.raises(ValueError, match="KNN_ORDINAL_OUT_OF_RANGE"):
+        _verify_knn_edge_vector_binding(vectors, np.asarray([[3, 2], [2, 0], [1, 0]], dtype=np.int32), scores)
+    with pytest.raises(ValueError, match="INVALID_KNN_DTYPE"):
+        _verify_knn_edge_vector_binding(vectors, neighbors.astype(np.float32), scores)
+    with pytest.raises(ValueError, match="KNN_SCORES_NOT_DESCENDING"):
+        _verify_knn_edge_vector_binding(vectors, np.asarray([[1, 2], [0, 2], [1, 0]], dtype=np.int32), np.asarray([[0.6, 0.0], [0.6, 0.8], [0.8, 0.0]], dtype=np.float32))
+    with pytest.raises(ValueError, match="ZERO_VECTOR_IN_EDGE"):
+        _verify_knn_edge_vector_binding(np.asarray([[0.0, 0.0], [1.0, 0.0]], dtype=np.float32), np.asarray([[1], [0]], dtype=np.int32), np.asarray([[0.0], [0.0]], dtype=np.float32))
 
 
 def test_full_edge_binding_rejects_a_score_from_an_unmatched_vector_pair() -> None:

@@ -50,6 +50,15 @@ describe('EG2 code query embedding', () => {
 		});
 		expect(result.formattedQueryChecksum).toMatch(/^sha256:[0-9a-f]{64}$/);
 		expect(result.vectorSha256).toBe(eg2VectorSha256V1(result.vector));
+		expect(result.workerVectorSha256).toMatch(/^sha256:[a-f0-9]{64}$/);
+	});
+
+	it('keeps the worker digest separate from the normalized executor vector', async () => {
+		const raw = Array.from({ length: 768 }, (_, i) => (i + 1) / 1000);
+		const result = await embedEg2CodeQueryV1('query', { fetchImpl: worker({ vector: raw }).fetchImpl });
+		expect(result.workerVectorSha256).toBe(eg2VectorSha256V1(new Float32Array(raw)));
+		expect(result.vectorSha256).toBe(eg2VectorSha256V1(result.vector));
+		expect(result.workerVectorSha256).not.toBe(result.vectorSha256);
 	});
 
 	it('hashes little-endian float32 bytes, the same recipe as Go', () => {

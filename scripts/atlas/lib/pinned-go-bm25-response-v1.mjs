@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 const digest = value => typeof value === 'string' && /^sha256:[a-f0-9]{64}$/.test(value);
 
 // The caller must also run the existing qualified Go response validator.
-export function readPinnedGoBm25ResponseV1(bytes, expectedSha256) {
+export function readPinnedGoBm25ResponseV1(bytes, expectedSha256, expectedQuery) {
   if (!Buffer.isBuffer(bytes) || !/^[a-f0-9]{64}$/.test(expectedSha256 ?? '')) {
     throw new Error('GO_BM25_PIN_INVALID');
   }
@@ -11,6 +11,10 @@ export function readPinnedGoBm25ResponseV1(bytes, expectedSha256) {
     throw new Error('GO_BM25_DIGEST_MISMATCH');
   }
   const response = JSON.parse(bytes.toString('utf8'));
+  if (typeof expectedQuery === 'string') {
+    const checksum = 'sha256:' + createHash('sha256').update(expectedQuery.trim()).digest('hex');
+    if (!expectedQuery.trim() || response.query_checksum !== checksum) throw new Error('GO_BM25_QUERY_MISMATCH');
+  }
   const first = response.results?.[0];
   if (!first?.source_ref || !digest(first.source_revision) || !digest(first.workspace_revision)) {
     throw new Error('GO_BM25_SCOPE_MISSING');

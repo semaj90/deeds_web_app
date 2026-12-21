@@ -1,33 +1,200 @@
 # QAS Owner Audit
 
-Generated: 2026-09-05T01:08:57.345Z
+Generated: 2026-12-20T23:52:44.861Z
 
-Status: **OWNER_AUDIT_PARTIAL**
+## Graphify package scripts
+```json
+{
+  "graphify:daily:chain:soft": "node ../scripts/atlas/graphify-daily-chain-soft-v1.mjs",
+  "graphify:daily:embed-coverage": "node scripts/atlas/backfill-codebase-chunk-embeddings.mjs --dry-run --limit=48",
+  "atlas:graphify:daily:readiness": "node scripts/atlas/verify-graphify-daily-readiness.mjs",
+  "atlas:graphify:daily:admission": "node ../scripts/atlas/require-canonical-projection-admission-v1.mjs",
+  "atlas:graphify:task-candidates:report": "npx tsx scripts/atlas/report-graphify-task-candidates.mts",
+  "atlas:graphify:structural:batch:proof": "tsx scripts/atlas/prove-graphify-structural-batch-integration.mts",
+  "atlas:graphify:ast:owner:proof": "tsx ../scripts/atlas/prove-graphify-ast-owner.mts",
+  "atlas:graphify:qas:proof": "tsx ../scripts/atlas/prove-query-adaptive-sampling.mts --fixture",
+  "atlas:graphify:qas:daily": "tsx ../scripts/atlas/prove-query-adaptive-sampling.mts --daily",
+  "atlas:graphify:qas:input:adapt": "tsx ../scripts/atlas/adapt-qas-candidate-input.mts",
+  "atlas:graphify:qas:search-runtime:build": "tsx ../scripts/atlas/build-qas-candidate-features.mts",
+  "atlas:graphify:qas:owner:audit": "node ../scripts/atlas/audit-qas-owner.mjs",
+  "atlas:graphify:qas:eval": "tsx ../scripts/atlas/evaluate-query-adaptive-sampling.mts --fixture",
+  "atlas:graphify:qas:eval:daily": "tsx ../scripts/atlas/evaluate-query-adaptive-sampling.mts",
+  "graphify:incremental": "node ../scripts/atlas/graphify-incremental.mjs",
+  "graphify:incremental:dry": "node ../scripts/atlas/graphify-incremental.mjs --dry-run",
+  "graphify:incremental:verbose": "node ../scripts/atlas/graphify-incremental.mjs --verbose",
+  "graphify:audit": "node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:gemma4": "cross-env GEMMA4_ENABLED=true node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:mock": "cross-env GEMMA4_ENABLED=false node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:dry": "cross-env DRY_RUN=true node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:full": "cross-env LIMIT=1000 GEMMA4_ENABLED=true node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:verbose": "cross-env VERBOSE=true GEMMA4_ENABLED=true node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:ornith": "node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:ornith:dry": "cross-env DRY_RUN=true node scripts/graphify-audit-gemma4.mjs",
+  "graphify:audit:fixture": "cross-env GRAPHIFY_LLM_ENABLED=false DRY_RUN=true node scripts/graphify-audit-gemma4.mjs",
+  "atlas:bm25:index:plan": "node scripts/atlas/plan-graphify-bm25-index.mjs --limit=10",
+  "atlas:lexical:fts:index:plan": "node scripts/atlas/plan-graphify-bm25-index.mjs --limit=10",
+  "atlas:graphify:workflow:receipt": "node scripts/atlas/prepare-graphify-daily-workflow-receipt.mjs",
+  "atlas:graphify:lexical-owner:read": "node ../scripts/atlas/audit-graphify-lexical-owner.mjs",
+  "atlas:graphify:pipeline:768:dry": "node ../scripts/atlas/test-graphify-embedding-alignment.mjs",
+  "atlas:phase10:go-integration:add-to-graphify": "node scripts/atlas/phase10-go-service-integration.mjs --add-to-graphify",
+  "atlas:phase10:graphify-enhancement:dry": "node scripts/atlas/phase10-daily-graphify-enhancement.mjs --dry-run",
+  "atlas:phase10:graphify-enhancement:apply": "node scripts/atlas/phase10-daily-graphify-enhancement.mjs --apply",
+  "atlas:phase10:graphify-enhancement:stage": "node scripts/atlas/phase10-daily-graphify-enhancement.mjs --stage",
+  "atlas:features:ast-entities:graphify:read": "node ../scripts/atlas/run-ast-entity-prefill-yaml.mjs",
+  "atlas:export:graphify-file-index:sample": "node ../scripts/atlas/export-graphify-file-index-v1.mjs --limit=100",
+  "atlas:export:graphify-file-index:all": "node ../scripts/atlas/export-graphify-file-index-v1.mjs --all",
+  "atlas:export:graphify-file-index:all:vectors": "node ../scripts/atlas/export-graphify-file-index-v1.mjs --all --include-vectors",
+  "atlas:graphify:nlp:passes:dry": "node ../scripts/atlas/graphify-nlp-prefill-dry.mjs --limit=1000",
+  "atlas:graphify:neural-prefill:preflight": "node ../scripts/atlas/neural-prefill-preflight.mjs",
+  "atlas:graphify:derived-context:read": "node ../scripts/atlas/graphify-derived-context-read.mjs",
+  "atlas:graphify:neural-prefill:daily": "cross-env GRAPHIFY_NEURAL_PREFILL=1 node ../scripts/startup/run-graphify-daily-startup.mjs",
+  "atlas:graphify:neural-prefill:baselines:only": "cross-env GRAPHIFY_NEURAL_PREFILL_BASELINES=1 GRAPHIFY_NEURAL_PREFILL_ONLY=1 node ../scripts/startup/run-graphify-daily-startup.mjs",
+  "atlas:graphify:neural-prefill:shortlist:daily:dry": "cross-env GRAPHIFY_NEURAL_PREFILL_SHORTLIST=1 node ../scripts/startup/run-graphify-daily-startup.mjs",
+  "atlas:graphify:neural-prefill:shortlist:only": "cross-env GRAPHIFY_NEURAL_PREFILL_SHORTLIST=1 GRAPHIFY_NEURAL_PREFILL_ONLY=1 node ../scripts/startup/run-graphify-daily-startup.mjs",
+  "graphify:stage0:verify": "node ../scripts/graphify/stages/stage0-identity-verify.mjs",
+  "graphify:stage0:backfill:dry": "node ../scripts/graphify/stages/stage0-identity-backfill.mjs --dry-run --limit=100",
+  "graphify:stage0:backfill": "node ../scripts/graphify/stages/stage0-identity-backfill.mjs --limit=10000",
+  "graphify:stage1:dry": "python ../scripts/graphify/stages/stage1-structural-extract.py --dry-run --batch=100 --limit=1000",
+  "graphify:stage1:apply": "python ../scripts/graphify/stages/stage1-structural-extract.py --batch=100 --limit=7000",
+  "graphify:stage2:dry": "python ../scripts/graphify/stages/stage2-lexical-extract.py --dry-run --batch=100 --limit=1000",
+  "graphify:stage2:apply": "python ../scripts/graphify/stages/stage2-lexical-extract.py --batch=100 --limit=7000",
+  "graphify:index": "cat ../scripts/graphify/INDEX.md",
+  "graphify:downstream:chain": "node ../scripts/atlas/graphify-trigger-downstream-pipeline.mjs --dry-run --verbose",
+  "graphify:downstream:chain:apply": "node ../scripts/atlas/graphify-trigger-downstream-pipeline.mjs --apply --verbose",
+  "graphify:downstream:chain:wait": "node ../scripts/atlas/graphify-trigger-downstream-pipeline.mjs --wait-ready --apply --verbose",
+  "graphify:downstream:chain:skip-pagerank": "node ../scripts/atlas/graphify-trigger-downstream-pipeline.mjs --apply --skip-pagerank",
+  "graphify:downstream:chain:skip-kanban": "node ../scripts/atlas/graphify-trigger-downstream-pipeline.mjs --apply --skip-kanban",
+  "graphify:downstream:chain:skip-turbovec": "node ../scripts/atlas/graphify-trigger-downstream-pipeline.mjs --apply --skip-turbovec",
+  "test:graphify:dry-run": "node ../scripts/atlas/test-graphify-dry-run-suite.mjs --verbose",
+  "test:graphify:dry-run:full": "node ../scripts/atlas/test-graphify-dry-run-suite.mjs --export-all --verbose",
+  "test:graphify:dry-run:indexdb": "node ../scripts/atlas/test-graphify-dry-run-suite.mjs --export-indexdb --verbose",
+  "test:graphify:dry-run:postgres": "node ../scripts/atlas/test-graphify-dry-run-suite.mjs --export-postgres --verbose",
+  "graphify:validate": "node ../scripts/validate-graphify-startup.mjs",
+  "graphify:validate:structural": "node ../scripts/validate-graphify-startup.mjs --structural-only",
+  "graphify:dedup-validation": "node ../scripts/atlas/graphify-dedup-validation.mjs",
+  "graphify:dedup-validation:apply": "node ../scripts/atlas/graphify-dedup-validation.mjs --apply",
+  "graphify:daily:chain": "npm run atlas:graphify:daily:admission && npm run atlas:ast:facts:apply && npm run graphify:dedup-validation:apply && npm run graphify:materialize:apply && node ../scripts/atlas/daily-graphify-cold-processing.mjs && npm run atlas:phase8:fanout:apply && npm run atlas:qdrant:tag-mirror:apply && npm run atlas:qdrant:feature-map-sync:apply && node ../scripts/atlas/graphify-daily-ace-packet-step-v1.mjs && npm run graphify:daily:embed-coverage && (npm run atlas:feature-recommendations:refresh && npm run atlas:summaries:topology:refresh:apply || echo feature-recommendation refresh skipped, non-fatal)",
+  "graphify:daily": "node ../scripts/startup/run-graphify-daily-startup.mjs",
+  "graphify:daily:inspect": "node ../scripts/atlas/graphify-daily-discovery-v1.mjs inspect",
+  "graphify:daily:search": "node ../scripts/atlas/graphify-daily-discovery-v1.mjs search",
+  "graphify:daily:helpers:test": "node --test ../scripts/atlas/lib/graphify-daily-discovery-v1.test.mjs",
+  "graphify:daily:gates:test": "node --test ../scripts/atlas/canonical-projection-admission-summary-v1.spec.mjs ../scripts/atlas/graphify-daily-failure-guard-v1.test.mjs ../scripts/atlas/lib/graphify-daily-discovery-v1.test.mjs ../scripts/atlas/graphify-daily-lifecycle-open-v1.test.mjs",
+  "graphify:daily:check:errors": "node --test --test-concurrency=2 ../scripts/atlas/canonical-projection-admission-summary-v1.spec.mjs ../scripts/atlas/graphify-daily-failure-guard-v1.test.mjs ../scripts/atlas/lib/graphify-daily-discovery-v1.test.mjs ../scripts/atlas/graphify-daily-lifecycle-open-v1.test.mjs scripts/qa/qa-pipeline.test.mjs",
+  "graphify:symbols:extract": "npx tsx ../scripts/atlas/graphify-symbol-extractor-v1.mts",
+  "smoke:graphify:symbols": "node ../scripts/atlas/smoke-graphify-symbol-lane-v1.mjs",
+  "atlas:graphify:directory-stream": "node ../scripts/atlas/daily-graphify-directory-stream.mjs --limit-dirs=16 --files-per-dir=128",
+  "atlas:graphify:native:reachability:dry": "cross-env GRAPHIFY_NATIVE_STRUCTURAL=1 GRAPHIFY_NATIVE_STRUCTURAL_ONLY=1 GRAPHIFY_NATIVE_STRUCTURAL_APPLY=0 GRAPHIFY_NATIVE_STRUCTURAL_LIMIT=2 node ../scripts/startup/run-graphify-daily-startup.mjs",
+  "graphify:daily:dry": "npm run graphify:validate:structural && npm run graphify:materialize:dry && node ../scripts/atlas/daily-graphify-cold-processing.mjs --dry-run && npm run atlas:phase8:fanout:dry && npm run atlas:qdrant:feature-map-sync",
+  "graphify:daily:skip-validation": "npm run atlas:graphify:daily:admission && node ../scripts/atlas/daily-graphify-cold-processing.mjs",
+  "graphify:daily:audit": "node scripts/graphify-audit/graphify-audit-gemma4.mjs --gemma4 --limit=100",
+  "graphify:gds": "node ../scripts/atlas/neo4j-graph-enrich.mjs --apply",
+  "graphify:gds:dry": "node ../scripts/atlas/neo4j-graph-enrich.mjs --dry-run",
+  "graphify:cluster-summaries": "node ../scripts/atlas/graphify-cluster-summaries.mjs --limit 100",
+  "graphify:cluster-summaries:skip-llm": "node ../scripts/atlas/graphify-cluster-summaries.mjs --limit 100 --skip-llm",
+  "graphify:cluster-summaries:cold": "node ../scripts/atlas/graphify-cluster-summaries.mjs --roots=cold --limit 200",
+  "graphify:daily:fast": "npm run atlas:graphify:daily:admission && npm run graphify:validate && npm run graphify:materialize:apply && node ../scripts/atlas/daily-graphify-cold-processing.mjs",
+  "graphify:daily:cold": "npm run graphify:daily && npm run graphify:cluster-summaries:skip-llm && npm run graphify:cluster-summaries && npm run atlas:index:full-repo",
+  "graphify:enrich": "node ../scripts/atlas/neo4j-graph-enrich.mjs",
+  "graphify:enrich:dry": "node ../scripts/atlas/neo4j-graph-enrich.mjs --dry-run",
+  "graphify:summarize:dual-llm": "node ../scripts/atlas/summarize-indexed-packets-dual-llm.mjs --dry-run",
+  "graphify:summarize:dual-llm:apply": "node ../scripts/atlas/summarize-indexed-packets-dual-llm.mjs --apply",
+  "graphify:phase-c:startup": "node ../scripts/startup/phase-c-dual-summarization-startup.mjs",
+  "graphify:daily:parent": "npm run atlas:parent:memory:apply && npm run graphify:daily",
+  "graphify:workflow:mastra": "node ../scripts/atlas/daily-graphify-mastra-workflow.mjs",
+  "graphify:workflow:mastra:dry": "node ../scripts/atlas/daily-graphify-mastra-workflow.mjs --dry-run",
+  "graphify:workflow:mastra:verbose": "node ../scripts/atlas/daily-graphify-mastra-workflow.mjs --verbose",
+  "graphify:workflow:mastra:resume": "node ../scripts/atlas/daily-graphify-mastra-workflow.mjs --resume",
+  "graphify:workflow:mastra:start-phase": "node ../scripts/atlas/daily-graphify-mastra-workflow.mjs --start-phase",
+  "graphify:dag:concrete": "node ../scripts/atlas/daily-graphify-concrete-dag.mjs",
+  "graphify:dag:concrete:dry": "node ../scripts/atlas/daily-graphify-concrete-dag.mjs --dry-run",
+  "graphify:dag:concrete:verbose": "node ../scripts/atlas/daily-graphify-concrete-dag.mjs --dry-run --verbose",
+  "graphify:dag:concrete:skip": "node ../scripts/atlas/daily-graphify-concrete-dag.mjs --skip-stages",
+  "graphify:cluster-cards:generate": "node ../scripts/atlas/generate-cluster-cards.mjs",
+  "graphify:cluster-cards:generate:dry": "node ../scripts/atlas/generate-cluster-cards.mjs --dry-run",
+  "graphify:cluster-cards:validate": "node ../scripts/atlas/validate-cluster-cards.mjs",
+  "graphify:cluster-cards:load": "node ../scripts/atlas/load-cluster-cards-postgres.mjs",
+  "graphify:cluster-cards:load:dry": "node ../scripts/atlas/load-cluster-cards-postgres.mjs --dry-run",
+  "graphify:semantic": "node scripts/graphify-semantic-cluster.mjs",
+  "graphify:semantic-cluster": "node scripts/graphify-semantic-cluster.mjs",
+  "graphify:cluster": "node scripts/graphify-semantic-cluster.mjs",
+  "graphify:kag-notes:missing": "node scripts/graphify-kag-notes-missing.mjs",
+  "graphify:kag-notes:missing:dry": "node scripts/graphify-kag-notes-missing.mjs --dry-run",
+  "graphify:authority": "node ../scripts/atlas/run-authority-scores.mjs",
+  "atlas:p4:pagerank:apply": "npm run graphify:authority",
+  "graphify:pagerank:fixture": "node ../scripts/atlas/compute-pagerank-neo4j-v2.mjs --json",
+  "graphify:gds:smoke": "node scripts/smoke-neo4j-graph-enrich.mjs",
+  "graphify:graph-enrich": "npm run graphify:gds && npm run atlas:louvain:apply && npm run atlas:summaries:qdrant:apply",
+  "graphify:graph-enrich:dry": "npm run graphify:gds:dry && npm run atlas:summaries:qdrant:dry",
+  "atlas:graphify:packet-contract:dry": "node ../scripts/atlas/graphify-packet-contract.mjs",
+  "atlas:graphify:packet-contract:apply": "node ../scripts/atlas/graphify-packet-contract.mjs --apply",
+  "atlas:summary:phase1": "node ../scripts/atlas/graphify-summary-phase1.mjs --apply --batch=500",
+  "atlas:summary:phase1:dry": "node ../scripts/atlas/graphify-summary-phase1.mjs --batch=500",
+  "atlas:summary:phase1:verbose": "node ../scripts/atlas/graphify-summary-phase1.mjs --apply --batch=500 --verbose",
+  "atlas:pipeline": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply",
+  "atlas:pipeline:dry": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs",
+  "atlas:pipeline:verbose": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --verbose",
+  "atlas:pipeline:features": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --stage feature_extract",
+  "atlas:pipeline:embed": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --stage embed_missing",
+  "atlas:pipeline:bm25": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --stage index_bm25",
+  "atlas:pipeline:rank": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --stage rank_signals",
+  "atlas:pipeline:prune": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --stage prune_noise",
+  "atlas:pipeline:kanban": "node ../scripts/atlas/graphify-langgraph-pipeline.mjs --apply --stage kanban_task",
+  "atlas:phase16:gds:apply": "npm run graphify:gds",
+  "atlas:graphify-draft:dry": "node ../scripts/atlas/graphify-report-to-openspec-draft.mjs --dry-run",
+  "atlas:graphify-draft:apply": "node ../scripts/atlas/graphify-report-to-openspec-draft.mjs --apply",
+  "graphify:features:refresh": "npm run atlas:feature-recommendations:refresh",
+  "graphify:features:refresh:dry": "npm run atlas:feature-recommendations:refresh:dry",
+  "graphify:daily:full": "npm run graphify:daily:chain",
+  "worker:graphify:consume": "node scripts/workers/graphify-audit-consumer.mjs",
+  "worker:graphify:consume:verbose": "node scripts/workers/graphify-audit-consumer.mjs --verbose",
+  "worker:graphify:consume:audit-only": "node scripts/workers/graphify-audit-consumer.mjs --queue=audit",
+  "worker:graphify:consume:cache-only": "node scripts/workers/graphify-audit-consumer.mjs --queue=cache",
+  "worker:graphify:consume:topology-only": "node scripts/workers/graphify-audit-consumer.mjs --queue=topology",
+  "daemon:graphify:start": "node scripts/workers/graphify-daemon-manager.mjs start",
+  "daemon:graphify:stop": "node scripts/workers/graphify-daemon-manager.mjs stop",
+  "daemon:graphify:restart": "node scripts/workers/graphify-daemon-manager.mjs restart",
+  "daemon:graphify:status": "node scripts/workers/graphify-daemon-manager.mjs status",
+  "daemon:graphify:logs": "node scripts/workers/graphify-daemon-manager.mjs logs",
+  "startup:graphify-complete": "node ../scripts/startup/graphify-complete-startup.mjs",
+  "startup:graphify-complete:full": "node ../scripts/startup/graphify-complete-startup.mjs --full",
+  "startup:graphify-complete:no-consumer": "node ../scripts/startup/graphify-complete-startup.mjs --skip-consumer",
+  "startup:graphify-complete:dry": "node ../scripts/startup/graphify-complete-startup.mjs --dry-run",
+  "startup:graphify-complete:verbose": "node ../scripts/startup/graphify-complete-startup.mjs --verbose",
+  "graphify:materialize": "node ../scripts/atlas/materialize-addressable-packets.mjs",
+  "graphify:materialize:dry": "node ../scripts/atlas/materialize-addressable-packets.mjs",
+  "graphify:materialize:apply": "node ../scripts/atlas/materialize-addressable-packets.mjs --apply",
+  "graphify:redis:import:dry": "node ../scripts/atlas/backfill-redis-cache-from-postgres.mjs",
+  "graphify:redis:import": "node ../scripts/atlas/backfill-redis-cache-from-postgres.mjs --apply",
+  "graphify:ace:warm": "node ../scripts/atlas/graphify-ace-packet-warm.mjs",
+  "graphify:ace:warm:apply": "node ../scripts/atlas/graphify-ace-packet-warm.mjs --apply",
+  "graphify:cluster:ace:dry": "npx tsx scripts/graphify-cluster-ace-packets.mjs --dry-run",
+  "graphify:cluster:ace:apply": "npx tsx scripts/graphify-cluster-ace-packets.mjs --apply",
+  "graphify:cluster:ace:limit": "npx tsx scripts/graphify-cluster-ace-packets.mjs --apply --limit=1",
+  "graphify:startup:validate": "node ../scripts/startup/graphify-complete-startup.mjs --validate",
+  "atlas:startup:validate": "node ../scripts/startup/graphify-complete-startup.mjs --validate",
+  "graphify:pass:phase-b": "node ../scripts/atlas/graphify-phase-b-additions.mjs",
+  "graphify:pass:phase-b:dry": "node ../scripts/atlas/graphify-phase-b-additions.mjs --dry-run"
+}
+```
 
-Canonical QAS owner: `sveltekit-frontend/src/lib/server/atlas/retrieval/query-adaptive-sampler.ts`
+## Keyword hits
+- **graphify**: sveltekit-frontend\scripts\graphify-audit-gemma4.mjs, sveltekit-frontend\scripts\graphify-authority.mjs, sveltekit-frontend\scripts\graphify-batch-gpu-analysis.mjs, sveltekit-frontend\scripts\graphify-cluster-ace-packets.mjs, sveltekit-frontend\scripts\graphify-cluster-pagerank.mjs, sveltekit-frontend\scripts\graphify-deep-imports.mjs, sveltekit-frontend\scripts\graphify-deep-ingest.mjs, sveltekit-frontend\scripts\graphify-health.mjs, sveltekit-frontend\scripts\graphify-intelligence-manifest.json, sveltekit-frontend\scripts\graphify-kag-notes-missing.mjs, sveltekit-frontend\scripts\graphify-neo4j-clusters.mjs, sveltekit-frontend\scripts\graphify-obsidian-vault.mjs, sveltekit-frontend\scripts\graphify-persist-couchdb.mjs, sveltekit-frontend\scripts\graphify-semantic-cluster.mjs, sveltekit-frontend\scripts\graphify-som-cluster-summaries.mjs, sveltekit-frontend\scripts\graphify-som-topology.mjs, sveltekit-frontend\scripts\graphify-svg-architecture.mjs, sveltekit-frontend\scripts\smoke-graphify-daily-refresh.mjs, sveltekit-frontend\scripts\smoke-graphify-deep-imports.mjs, sveltekit-frontend\scripts\tests\smoke-graphify.mjs
+- **daily**: sveltekit-frontend\scripts\smoke-graphify-daily-refresh.mjs, sveltekit-frontend\scripts\startup\run-graphify-daily-startup.mjs, sveltekit-frontend\scripts\daily\generate-user-recommendations.mjs, sveltekit-frontend\scripts\atlas\daily-graphify-cold-processing.mjs, sveltekit-frontend\scripts\atlas\daily-startup-validation.mjs, sveltekit-frontend\scripts\atlas\graphify-daily-canary-02-proof-2026-09-04.sql, sveltekit-frontend\scripts\atlas\graphify-daily-coordinator-canary-v1.mts, sveltekit-frontend\scripts\atlas\phase10-daily-graphify-enhancement.mjs, sveltekit-frontend\scripts\atlas\verify-graphify-daily-readiness.mjs, sveltekit-frontend\src\lib\server\atlas\workspace\graphify-daily-incremental-plan-v1.spec.ts, sveltekit-frontend\src\lib\server\atlas\workspace\graphify-daily-incremental-plan-v1.ts, scripts\ace-daily-todo-summary.mjs, scripts\startup\graphify-daily-coordinator-canary-limit.spec.mjs, scripts\startup\run-graphify-daily-admission-order.spec.mjs, scripts\startup\run-graphify-daily-startup.mjs, scripts\phase-d-plus-2\daily-authority-adjustment.mjs
+- **som**: sveltekit-frontend\scripts\graphify-som-cluster-summaries.mjs, sveltekit-frontend\scripts\graphify-som-topology.mjs, sveltekit-frontend\scripts\smoke-som-bmu.mjs, sveltekit-frontend\scripts\phase104-backups\src\lib\services\gpu-som-embeddings.ts, sveltekit-frontend\scripts\phase104-backups\src\lib\services\webgpu-som-enhanced-cache.ts, sveltekit-frontend\scripts\phase104-backups\src\lib\services\webgpu-som-error-fixer.ts, sveltekit-frontend\scripts\phase104-backups\src\lib\server\ai\som-bitmap-visualizer.ts, sveltekit-frontend\scripts\llms\som-cluster-cards.mjs, sveltekit-frontend\scripts\atlas\audit-som-coordinate-coverage.mjs, sveltekit-frontend\scripts\atlas\audit-som-coverage-gaps.mjs, sveltekit-frontend\scripts\atlas\backfill-neo4j-som-cluster.mjs, sveltekit-frontend\scripts\atlas\backfill-qdrant-som-payload.mjs, sveltekit-frontend\scripts\atlas\backfill-som-coordinates-from-report.mjs, sveltekit-frontend\scripts\atlas\backfill-som-from-existing-topology.mjs, sveltekit-frontend\scripts\atlas\phase6-som-clustering-fast.mjs, sveltekit-frontend\scripts\atlas\phase6-som-clustering-libtorch.mjs, sveltekit-frontend\scripts\atlas\phase6-som-clustering.mjs, sveltekit-frontend\scripts\atlas\phase8a-som-centroid-cache.mjs, sveltekit-frontend\scripts\atlas\queue-som-gpu-job.mjs, sveltekit-frontend\scripts\atlas\som-kmeans-neo4j-export.mjs
+- **contextmanifest**: none
+- **recommendation**: sveltekit-frontend\scripts\build-codebase-recommendations.mjs, sveltekit-frontend\scripts\generate-recommendations-dataset.mts, sveltekit-frontend\scripts\show-recommendations.mjs, sveltekit-frontend\scripts\phase104-backups\src\lib\services\enhanced-recommendation-integration.ts, sveltekit-frontend\scripts\phase104-backups\src\lib\services\recommendation-engine.ts, sveltekit-frontend\scripts\phase104-backups\src\lib\services\recommendation-orchestrator.ts, sveltekit-frontend\scripts\phase104-backups\src\lib\server\services\user-recommendation-service.ts, sveltekit-frontend\scripts\opencode\append-recommendation-events.mjs, sveltekit-frontend\scripts\opencode\promote-recommendations-to-tasks.mjs, sveltekit-frontend\scripts\kb\generate-recommendations.mjs, sveltekit-frontend\scripts\daily\generate-user-recommendations.mjs, sveltekit-frontend\src\lib\server\retrieval\recommendation-events.ts, sveltekit-frontend\src\lib\server\ml\recommendation-eg2-lane.spec.ts, sveltekit-frontend\src\lib\server\ml\recommendation-eg2-lane.ts, sveltekit-frontend\src\lib\server\ml\recommendation-glyph.ts, sveltekit-frontend\src\lib\server\ml\recommendation-keywords.spec.ts, sveltekit-frontend\src\lib\server\ml\recommendation-keywords.ts, sveltekit-frontend\src\lib\server\ml\recommendation-metrics.ts, sveltekit-frontend\src\lib\server\ml\recommendation-score-contract.spec.ts, sveltekit-frontend\src\lib\server\ml\recommendation-score-contract.ts
+- **kanban**: sveltekit-frontend\scripts\opencode\consolidate-temporal-kanban.mjs, sveltekit-frontend\scripts\mcp\kanban-dag-algorithm-selector-v1.d.mts, sveltekit-frontend\scripts\mcp\kanban-dag-algorithm-selector-v1.mjs, sveltekit-frontend\scripts\mcp\kanban-dag-algorithm-selector-v1.test.mjs, sveltekit-frontend\scripts\atlas\kanban-turbovec-consolidation.mts, sveltekit-frontend\scripts\atlas\route-hmm-output-to-kanban.mjs, sveltekit-frontend\src\lib\server\db\schema\kanban-tasks.ts, sveltekit-frontend\src\lib\server\atlas\kanban-acp-dag-contracts.spec.ts, sveltekit-frontend\src\lib\server\atlas\kanban-acp-dag-contracts.ts, sveltekit-frontend\src\lib\server\atlas\kanban-atlas-analysis-enrichment-v1.spec.ts, sveltekit-frontend\src\lib\server\atlas\kanban-atlas-analysis-enrichment-v1.ts, sveltekit-frontend\src\lib\server\atlas\kanban-task-board.test.ts, sveltekit-frontend\src\lib\server\atlas\kanban-task-board.ts, sveltekit-frontend\src\lib\server\atlas\kanban-task-event-contracts.ts, sveltekit-frontend\src\lib\server\atlas\kanban-task-event-correlation.spec.ts, sveltekit-frontend\src\lib\server\atlas\kanban-ticket-creation.spec.ts, sveltekit-frontend\src\lib\server\atlas\workspace\kanban-workspace-event-bridge-v1.spec.ts, sveltekit-frontend\src\lib\server\atlas\workspace\kanban-workspace-event-bridge-v1.ts, scripts\tests\smoke-kanban-hmm.mjs, scripts\phase-d\agentic-error-kanban-otel.mjs
+- **bitfrost**: sveltekit-frontend\scripts\atlas\bitfrost-packet-upsert-optimized.mjs, sveltekit-frontend\scripts\atlas\phase8-bitfrost-hot-buckets-bulk.mjs, sveltekit-frontend\scripts\atlas\phase8b-bitfrost-packet-cache.mjs, sveltekit-frontend\scripts\atlas\phase9-bitfrost-semantic-cache.mjs, sveltekit-frontend\scripts\atlas\verify-bitfrost-valkey-live-v1.mts
+- **ace**: sveltekit-frontend\scripts\ace-final-form-validate.ps1, sveltekit-frontend\scripts\ace-policy-synthesis.ts, sveltekit-frontend\scripts\audit-mcp-tool-surface.mjs, sveltekit-frontend\scripts\check-brace-balance.cjs, sveltekit-frontend\scripts\graphify-cluster-ace-packets.mjs, sveltekit-frontend\scripts\karpathy-ace-hits.mjs, sveltekit-frontend\scripts\run-ace-demo.ps1, sveltekit-frontend\scripts\run-ace-final-form.ps1, sveltekit-frontend\scripts\run-ace-pipeline.ps1, sveltekit-frontend\scripts\run-advanced-ace-pipeline.ps1, sveltekit-frontend\scripts\run-trace-mcp.mjs, sveltekit-frontend\scripts\seed-ace-hits-for-synthesis.ts, sveltekit-frontend\scripts\smoke-langfuse-trace.mjs, sveltekit-frontend\scripts\smoke-trace-cache-reuse.mjs, sveltekit-frontend\scripts\smoke-trace-full-loop.mjs, sveltekit-frontend\scripts\smoke-trace-stack.mjs, sveltekit-frontend\scripts\start-trace-mcp-cluster.mjs, sveltekit-frontend\scripts\start-trace-stack.ps1, sveltekit-frontend\scripts\task-to-ace-readonly-cli.ts, sveltekit-frontend\scripts\trace-mcp-census-reconcile-01.mjs
+- **libtorch**: sveltekit-frontend\scripts\startup\warm-napi-libtorch-bridge.mjs, sveltekit-frontend\scripts\atlas\phase6-som-clustering-libtorch.mjs, sveltekit-frontend\src\lib\server\gpu\libtorch-bridge.chunked.spec.ts, sveltekit-frontend\src\lib\server\gpu\libtorch-bridge.ts, scripts\add-libtorch-to-path.ps1, scripts\set-libtorch-path.bat, scripts\startup\build-cuda-libtorch-on-startup.mjs
+- **tensorrt_bridge**: none
+- **featurematrix**: none
+- **executor-tree**: sveltekit-frontend\src\lib\server\retrieval\executor-tree-test.server.test.ts, sveltekit-frontend\src\lib\server\retrieval\executor-tree.runtime.spec.ts, sveltekit-frontend\src\lib\server\retrieval\executor-tree.spec.ts, sveltekit-frontend\src\lib\server\retrieval\executor-tree.ts
+- **receipt**: sveltekit-frontend\scripts\svelte-eslint-run-receipt-v1.test.mjs, sveltekit-frontend\scripts\atlas\prove-latent-representation-receipts-v1.mts, sveltekit-frontend\scripts\atlas\prove-prefill-reduction-receipts-v1.mts, sveltekit-frontend\scripts\atlas\report-louvain-resolution-receipt.mts, sveltekit-frontend\src\lib\server\evidence-indexing-receipt-v1.spec.ts, sveltekit-frontend\src\lib\server\evidence-indexing-receipt-v1.ts, sveltekit-frontend\src\lib\server\retrieval\derived-executor-lanes-challenger-receipt.md, sveltekit-frontend\src\lib\server\retrieval\diagnostic-coordinator-ace-adapter-receipt.md, sveltekit-frontend\src\lib\server\retrieval\retrieve-lane-receipts.spec.ts, sveltekit-frontend\src\lib\server\retrieval\semantic-768-shadow-receipt-v1.spec.ts, sveltekit-frontend\src\lib\server\retrieval\semantic-768-shadow-receipt-v1.ts, sveltekit-frontend\src\lib\server\retrieval\__tests__\derived-executor-lanes-challenger-receipt.spec.ts, sveltekit-frontend\src\lib\server\retrieval\__tests__\diagnostic-coordinator-ace-adapter-receipt.spec.ts, sveltekit-frontend\src\lib\server\observability\agent-work-receipt-outcome-adapter-v1.spec.ts, sveltekit-frontend\src\lib\server\observability\agent-work-receipt-outcome-adapter-v1.ts, sveltekit-frontend\src\lib\server\observability\agent-work-receipt-store-v1.spec.ts, sveltekit-frontend\src\lib\server\observability\agent-work-receipt-store-v1.ts, sveltekit-frontend\src\lib\server\observability\agent-work-receipt-v1.spec.ts, sveltekit-frontend\src\lib\server\observability\agent-work-receipt-v1.ts, sveltekit-frontend\src\lib\server\observability\offline-receipt-telemetry-v1.spec.ts
 
-## Owners
-- **graphifyDaily** — WIRED — `scripts/startup/run-graphify-daily-startup.mjs`
-- **qasSampler** — WIRED — `sveltekit-frontend/src/lib/server/atlas/retrieval/query-adaptive-sampler.ts`
-- **somTopology** — EXISTS_UNPROVEN — `sveltekit-frontend/src/lib/server/retrieval/som-topology-prefilter.ts`
-- **contextManifest** — EXISTS_ADOPTION_PENDING — `sveltekit-frontend/src/lib/server/ace/ace-context-manifest.ts`
-- **exactCanonicalLookup** — EXISTS_PROMOTION_ADAPTER_PENDING — `sveltekit-frontend/src/lib/server/retrieval/search-runtime.ts`
-- **recommendationKanban** — EXISTS_LINKAGE_PENDING — `sveltekit-frontend/src/lib/server/atlas/board/daily-graphify-board-recommendations.ts`
-- **aceBitfrost** — EXISTS_POLICY_PENDING — `sveltekit-frontend/src/lib/server/atlas/rlm/bitfrost-policy.ts`
-- **qasCandidateInput** — MISSING — `docs/reports/atlas-qas-candidate-features.jsonl`
-- **candidateFeatureMatrixProducer** — CALLER_FOUND_UNPROVEN — `sveltekit-frontend/src/lib/server/retrieval/retrieval-candidate-feature-matrix-v1.ts`
-- **searchRuntimeQasCaller** — WIRED_READ_ONLY_CALLER — `sveltekit-frontend/src/lib/server/atlas/retrieval/search-runtime-adapter.ts::searchWithQas`
-
-## Remaining gates
-- revision-qualified QAS candidate feature input
-- live CandidateFeatureMatrixRowV1 producer invocation
-- exact SearchRuntime promotion adapter and recall baseline
-- SOM/domain route binding
-- QAS receipt to existing Kanban recommendation linkage
-- ContextManifest/ExecutionReceipt linkage
-
-## Invariants
-- QAS failure must not block Graphify truth
-- approximate candidates remain APPROXIMATE_ONLY until exact promotion
-- QAS does not add a retrieval lane or RRF vote
-- bundle atlas/qas path is not a second owner
+## Missing required QAS surfaces
+- QueryIntentEnvelopeV1
+- query-conditioned sampler
+- QAS sampling receipt
+- exact-promotion gate
+- Daily Graphify QAS shadow hook

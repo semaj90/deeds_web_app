@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /**
  * Pure selection logic for SOURCE-EVIDENCE-AUTHORITY-01.
  *
@@ -127,6 +129,55 @@ export function selectCurrentSourceRun(runs, current, options = {}) {
 }
 
 const WELL_FORMED_REVISION = /^sha256:[a-f0-9]{64}$/;
+
+// A selector may report a recent tolerance-window candidate for diagnostics.
+// Sealing exact current authority requires the actual selected revision and
+// population, independently of that diagnostic selection.
+export function assessExactSourceSealV1(selector) {
+  const current = selector?.currentWorkspace;
+  const selected = selector?.selection;
+  const blocked = (admission) => ({ admission, selectedRunId: null, selectedSourceCount: 0 });
+  if (!current?.workspaceId || !WELL_FORMED_REVISION.test(current.workspaceRevision ?? '') ||
+      !/^(sha256:)?[a-f0-9]{64}$/.test(current.sourceManifestDigest ?? '')) {
+    return blocked('WORKSPACE_REVISION_MISMATCH');
+  }
+  if (selector.ambiguityCount > 0) return blocked('AMBIGUOUS_SOURCE_SET');
+  if (selector.status !== 'CURRENT_SOURCE_EVIDENCE_AUTHORITY_PROVEN' || !selected ||
+      !selected.graphifyRunId || selected.runStatus !== 'COMPLETED' ||
+      selected.bindingStatus !== 'BOUND' || !Number.isSafeInteger(selected.sourceCount) ||
+      selected.sourceCount <= 0 || !Array.isArray(selected.sources) ||
+      selected.sources.length !== selected.sourceCount || !selected.populationChecksum ||
+      !selected.selectionChecksum) return blocked('NO_CURRENT_SOURCE_SET');
+  if (selected.matchType !== 'EXACT' || selected.workspaceId !== current.workspaceId ||
+      selected.workspaceRevision !== current.workspaceRevision ||
+      selected.sourceManifestDigest !== current.sourceManifestDigest) {
+    return blocked('WORKSPACE_REVISION_MISMATCH');
+  }
+  const digest = (value) => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  if (selected.syntheticRevisionCount !== 0 || selected.missingSourceRevisionCount !== 0 ||
+      selected.duplicateSourceRefCount !== 0 || selected.ambiguityCount !== 0 ||
+      selected.sources.some(s => !s?.sourceRef || !WELL_FORMED_REVISION.test(s.sourceRevision ?? '')) ||
+      new Set(selected.sources.map(s => s.sourceRef)).size !== selected.sourceCount ||
+      digest(selected.sources.map(s => [s.sourceRef, s.sourceRevision])) !== selected.populationChecksum ||
+      digest({ runId: selected.graphifyRunId, workspaceRevision: selected.workspaceRevision,
+        populationChecksum: selected.populationChecksum }) !== selected.selectionChecksum) {
+    return blocked('SOURCE_POPULATION_CHECKSUM_MISMATCH');
+  }
+  return { admission: 'CURRENT_SOURCE_AUTHORITY_PROVEN', selectedRunId: selected.graphifyRunId,
+    selectedSourceCount: selected.sourceCount };
+}
+
+export function matchesSourceRunOwnerV1(owner, selector) {
+  const run = owner?.currentRun;
+  const selected = selector?.selection;
+  return Boolean(owner?.schema === 'atlas.current-graphify-run-owner.v1' &&
+    !owner.databaseError && run?.run_id === selected?.graphifyRunId &&
+    run?.workspace_id === selected?.workspaceId &&
+    run?.workspace_revision === selected?.workspaceRevision &&
+    run?.source_manifest_digest === selected?.sourceManifestDigest &&
+    run?.status === 'COMPLETED' && run?.completed_at && run?.workspace_row_present === true &&
+    run?.dry_run === false && owner?.completedOwnerCount === 1);
+}
 
 /**
  * Validate a candidate run's source population. Fails closed: an empty

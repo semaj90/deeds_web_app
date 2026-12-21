@@ -556,6 +556,8 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
       },
       lexical: {
         algorithm: 'BM25_OKAPI_REFERENCE_K1_1.2_B_0.75_FIXTURE_ONLY',
+        rankedCandidateIdsAt10: lexical.slice(0, 10).map(row => row.candidateId),
+        nominationCount: lexical.length,
         topCandidateIds: lexicalTop.map((row) => row.candidateId),
         scoredTopCandidateIds: lexicalTop.filter((row) => row.score > 0).map((row) => row.candidateId),
         scoredTop: lexicalTop.filter((row) => row.score > 0).map(({ candidateId, score }) => ({ candidateId, score })),
@@ -566,6 +568,8 @@ export async function evaluateFrozenSymbolLexicalStructuralV1(releaseRootInput) 
       },
       structural: {
         algorithm: 'EXACT_SYMBOL_NAME_TOKEN_MATCH_FIXTURE_ONLY',
+        rankedCandidateIdsAt10: structural.slice(0, 10).map(row => row.candidateId),
+        nominationCount: structural.length,
         topCandidateIds: structuralTop.map((row) => row.candidateId),
         firstPositiveRank: structural.findIndex((row) => positives.has(row.candidateId)) < 0 ? null : structural.findIndex((row) => positives.has(row.candidateId)) + 1,
         reciprocalRank: reciprocalRank(structural, positives),

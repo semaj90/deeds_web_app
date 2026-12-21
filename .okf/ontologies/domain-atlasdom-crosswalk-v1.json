@@ -1,0 +1,12 @@
+{
+  "map": {
+    "api": "ATLASDOM:api",
+    "cache": "ATLASDOM:cache",
+    "database": "ATLASDOM:database",
+    "gpu": "ATLASDOM:gpu",
+    "graph": "ATLASDOM:graph",
+    "retrieval": "ATLASDOM:retrieval",
+    "testing": "ATLASDOM:test"
+  },
+  "proposalOnly": ["code", "documentation", "model", "model_runtime", "protocol", "training", "workflow"]
+}

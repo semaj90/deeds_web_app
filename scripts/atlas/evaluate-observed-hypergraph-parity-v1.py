@@ -9,7 +9,9 @@ import numpy as np
 from scipy import sparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'python'))
-from atlas_compute.spectral_reference import hypergraph_operators_reference, hypergraph_personalized_pagerank_sparse
+from atlas_compute.spectral_reference import (hypergraph_operators_reference,
+    hypergraph_personalized_pagerank_sparse, hypergraph_spectral_sparse_v1)
+from atlas_compute.topology_geometry_metrics_v1 import compare_subspaces_v1
 
 source, expected, output = sys.argv[1:]
 if not output.startswith('.tmp/review/') or Path(output).exists():
@@ -62,9 +64,45 @@ for seed_ids in ([index[key] for key in sorted(seeds)], [len(nodes)]):
     cases.append({'seedCount': len(seed_ids), 'isolatedSeed': seed_ids == [len(nodes)],
                   'denseL1Error': error, 'networkxL1Error': nx_error,
                   'residualL1': result['residualL1'], 'iterations': result['iterations']})
+# Compare the nonzero eigenspace only when the cutoff separates it from
+# neighboring modes. Degenerate eigenvectors may rotate within their space.
+values, vectors = np.linalg.eigh(laplacian)
+positive = np.flatnonzero(values > 1e-7)
+dimensions = min(4, len(positive))
+spectral = {'status': 'INSUFFICIENT_NONZERO_MODES', 'dimensions': dimensions}
+if dimensions:
+    sparse_modes = hypergraph_spectral_sparse_v1(sparse.csr_matrix(h), weights,
+        dimensions=dimensions, isolated_policy='exclude')
+    selected = positive[:dimensions]
+    gap = float(values[positive[dimensions]] - values[selected[-1]]) if len(positive) > dimensions else None
+    stable = gap is None or gap > 1e-7
+    spectral = {'status': 'SUBSPACE_COMPARABLE' if stable else 'DEGENERATE_BOUNDARY',
+        'dimensions': dimensions, 'denseBoundaryGap': gap,
+        'eigenvalueMaxError': float(np.max(np.abs(sparse_modes['eigenvalues'] - values[selected]))),
+        'residualFrobenius': sparse_modes['residualFrobenius'],
+        'isolatedCount': sparse_modes['isolatedCount'],
+        'subspace': compare_subspaces_v1(vectors[:, selected], sparse_modes['vectors']) if stable else None}
+    if not stable:
+        # Compare the entire tied eigenspace when it fits the solver budget.
+        # A four-column slice through a repeated eigenvalue is not unique.
+        end = dimensions
+        while end < len(positive) and abs(values[positive[end]] - values[selected[-1]]) <= 1e-7:
+            end += 1
+        if end <= 32:
+            expanded = hypergraph_spectral_sparse_v1(sparse.csr_matrix(h), weights,
+                dimensions=end, isolated_policy='exclude')
+            comparison = compare_subspaces_v1(vectors[:, positive[:end]], expanded['vectors'])
+            spectral['completeTiedSubspace'] = {'dimensions': end, **comparison}
+            if comparison['maxPrincipalAngle'] > 1e-5 or comparison['procrustesResidual'] > 1e-5:
+                raise ValueError('HYPERGRAPH_TIED_SUBSPACE_PARITY_FAILED')
+    if spectral['eigenvalueMaxError'] > 1e-7 or spectral['residualFrobenius'] > 1e-7:
+        raise ValueError('HYPERGRAPH_SPECTRAL_PARITY_FAILED')
+    if stable and (spectral['subspace']['maxPrincipalAngle'] > 1e-5
+                   or spectral['subspace']['procrustesResidual'] > 1e-5):
+        raise ValueError('HYPERGRAPH_SUBSPACE_PARITY_FAILED')
 report = {'schema': 'atlas.observed-hypergraph-parity.v1', 'inputSha256': expected,
           'nodeCount': len(nodes), 'edgeCount': len(edges), 'cases': cases,
-          'laplacianSymmetryError': float(np.linalg.norm(laplacian - laplacian.T)),
+          'laplacianSymmetryError': float(np.linalg.norm(laplacian - laplacian.T)), 'spectral': spectral,
           'canonicalAuthority': False, 'writesPerformed': False}
 data = (json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + '\n').encode()
 with Path(output).open('xb') as out:

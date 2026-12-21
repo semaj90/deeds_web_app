@@ -22,12 +22,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { assessExactSourceSealV1, matchesSourceRunOwnerV1 } from './lib/current-source-evidence-authority-selector.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SELECTOR_REPORT = path.join(ROOT, 'docs', 'reports', 'current-source-evidence-authority-v1.json');
-const RUN_OWNER_REPORT = path.join(ROOT, 'docs', 'reports', 'current-graphify-run-owner-v1.json');
-const OUT_PATH = path.join(ROOT, 'docs', 'reports', 'current-source-authority-v1.json');
+function scratchArgument(name, fallback) {
+  const arg = process.argv.find((value) => value.startsWith(`--${name}=`))?.slice(name.length + 3);
+  if (!arg) return path.join(ROOT, 'docs', 'reports', fallback);
+  const resolved = path.resolve(ROOT, arg);
+  const relative = path.relative(path.join(ROOT, '.tmp', 'review'), resolved);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('SCRATCH_PATH_REQUIRED');
+  return resolved;
+}
+const SELECTOR_REPORT = scratchArgument('selector', 'current-source-evidence-authority-v1.json');
+const RUN_OWNER_REPORT = scratchArgument('owner', 'current-graphify-run-owner-v1.json');
+const OUT_PATH = scratchArgument('output', 'current-source-authority-v1.json');
+if (process.argv.some((value) => value.startsWith('--')) && !process.argv.some((value) => value.startsWith('--output='))) {
+  throw new Error('SCRATCH_OUTPUT_REQUIRED');
+}
 
 function readJson(p) {
   if (!fs.existsSync(p)) return null;
@@ -50,22 +62,15 @@ function main() {
 
   const workspaceRevision = selector.currentWorkspace?.workspaceRevision ?? null;
   const sourceSetRevision = selector.currentWorkspace?.sourceManifestDigest ?? null;
-  const selectedRunId = selector.selectedRunId ?? null;
-  const selectedSourceCount = selector.sourceCount ?? 0;
+  const exactSeal = assessExactSourceSealV1(selector);
+  const selectedRunId = exactSeal.selectedRunId;
+  const selectedSourceCount = exactSeal.selectedSourceCount;
   const ambiguityCount = selector.ambiguityCount ?? 0;
   const workspaceDirty = selector.currentWorkspace?.dirty ?? null;
 
-  let admission;
-  if (!workspaceRevision) {
-    admission = 'WORKSPACE_REVISION_MISMATCH';
-  } else if (ambiguityCount > 0) {
-    admission = 'AMBIGUOUS_SOURCE_SET';
-  } else if (!selectedRunId || selectedSourceCount === 0) {
-    admission = 'NO_CURRENT_SOURCE_SET';
-  } else if (runOwner && runOwner.currentStatus && runOwner.currentStatus !== 'COMPLETED') {
+  let admission = exactSeal.admission;
+  if (admission === 'CURRENT_SOURCE_AUTHORITY_PROVEN' && !matchesSourceRunOwnerV1(runOwner, selector)) {
     admission = 'GRAPHIFY_REVISION_MISMATCH';
-  } else {
-    admission = 'CURRENT_SOURCE_AUTHORITY_PROVEN';
   }
 
   const evidenceRefs = [
@@ -95,7 +100,7 @@ function main() {
     selectedSourceCount,
     bindingChecksum,
     graphifyRunId: selectedRunId ?? undefined,
-    graphRevision: selectedRunId ? (selector.selectedGraphRevision ?? undefined) : undefined,
+    graphRevision: selectedRunId ? (selector.selection?.graphRevision ?? undefined) : undefined,
     evidenceRefs,
     admission,
 

@@ -106,3 +106,31 @@ export function resolveOpenSpecDiagnosticTaskBindingsV1(bindings, diagnosticFing
   }
   return resolved;
 }
+
+/** Bind an exact workboard task to its existing program package for replay review.
+ * The caller pins the program bytes. This does not grant dispatch permission.
+ */
+export function resolveOpenSpecProgramTaskBindingV1({ taskKey, workPackageId, programPath, programRevision }, options = {}) {
+  if (!/^sha256:[a-f0-9]{64}$/.test(programRevision ?? '')) throw new Error('PROGRAM_REVISION_INVALID');
+  const bytes = readFileSync(programPath);
+  if (sha256(bytes) !== programRevision) throw new Error('PROGRAM_REVISION_MISMATCH');
+  const program = JSON.parse(bytes.toString('utf8'));
+  if (program.schema !== 'atlas.openspec-achievable-implementation-program.v1' || !Array.isArray(program.workPackages)
+    || !Array.isArray(program.tasks) || !program.source?.path) throw new Error('PROGRAM_SCHEMA_INVALID');
+  const root = options.root ?? repoRoot;
+  const boardPath = options.workboardPath ?? path.resolve(root, program.source.path);
+  const task = resolveOpenSpecWorkboardTaskRefV1(taskKey, { ...options, root, workboardPath: boardPath });
+  const boardBytes = readFileSync(boardPath);
+  if (sha256(boardBytes) !== task.workboardSnapshotSha256) throw new Error('PROGRAM_WORKBOARD_MISMATCH');
+  const board = JSON.parse(boardBytes.toString('utf8'));
+  if (JSON.stringify(program.source.sourceFileHashes) !== JSON.stringify(board.sourceFileHashes)
+    || program.source.generatedAt !== board.generatedAt) throw new Error('PROGRAM_WORKBOARD_MISMATCH');
+  const members = program.workPackages.filter(p => Array.isArray(p.taskKeys) && p.taskKeys.includes(task.workboardTaskId));
+  if (members.length !== 1 || members[0].id !== workPackageId
+    || program.workPackages.filter(p => p.id === workPackageId).length !== 1) throw new Error('PROGRAM_TASK_PACKAGE_MISMATCH');
+  const rows = program.tasks.filter(t => t.taskKey === task.workboardTaskId);
+  if (rows.length !== 1 || rows[0].blockHash !== task.taskRevision) throw new Error('PROGRAM_TASK_REVISION_MISMATCH');
+  return { taskKey: task.workboardTaskId, taskRevision: task.taskRevision, workPackageId, programRevision,
+    workboardSnapshotSha256: task.workboardSnapshotSha256, sourceRef: task.sourceRef,
+    sourceFileSha256: task.sourceFileSha256, authority: 'PROPOSAL_REFERENCE_ONLY', dispatchRevalidation: 'REQUIRED' };
+}

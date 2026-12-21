@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, StrictFloat
 from safetensors import safe_open
 from safetensors.torch import load as load_safetensors_bytes
 import torch
@@ -73,17 +73,18 @@ class RerankRequest(BaseModel):
 class CandidateFeatureRowV1(BaseModel):
     chunk_id: str = Field(min_length=1, max_length=256)
     tree_node_id: str = Field(min_length=1, max_length=256)
-    features: list[float] = Field(
+    features: list[StrictFloat] = Field(
         min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
     )
-    feature_availability_mask: list[StrictBool] | None = Field(
-        default=None, min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
+    feature_availability_mask: list[StrictBool] = Field(
+        min_length=len(ATLAS_RANK_FEATURE_NAMES_V1), max_length=len(ATLAS_RANK_FEATURE_NAMES_V1)
     )
 
 
 class RankFeaturesRequestV1(BaseModel):
     task_id: str = Field(min_length=1, max_length=256)
     feature_revision: str = Field(min_length=1, max_length=128)
+    feature_schema_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     representation_id: str = Field(min_length=1, max_length=128)
     embedding_model_revision: str | None = Field(default=None, min_length=1, max_length=512)
     candidates: list[CandidateFeatureRowV1] = Field(min_length=1, max_length=MAX_BATCH)
@@ -320,6 +321,8 @@ def rerank(request: RerankRequest) -> dict[str, Any]:
 @app.post("/v1/rank-features")
 def rank_features(request: RankFeaturesRequestV1) -> dict[str, Any]:
     """Bounded 13-feature candidate ranker shadow endpoint (`atlas-rank-features-v1`)."""
+    if request.feature_schema_sha256 != atlas_rank_feature_schema_sha256_v1():
+        raise HTTPException(status_code=422, detail="FOUR_HEAD_FEATURE_SCHEMA_CHECKSUM_MISMATCH")
     artifact, digest, representation, revision = (
         os.getenv(f"ATLAS_FOUR_HEAD_{suffix}", "").strip()
         for suffix in ("SAFETENSORS", "SHA256", "REPRESENTATION_ID", "EMBEDDING_MODEL_REVISION")
@@ -358,4 +361,4 @@ if __name__ == "__main__":
     import uvicorn
 
     # 8121 is owned by the neural decoder; keep this reranker lane on its own port.
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("ATLAS_GEMMA_RANK_PORT", "8122")))
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("ATLAS_GEMMA_RANK_PORT", "8142")))

@@ -1,0 +1,422 @@
+[
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-candidate-feature-execution-fabric:1832",
+  "text": "**NEO4J-HGRAG-01** Keep Neo4j as a queryable projection unless the owner census proves a true duplicate. Verify participant-role and hyperedge-checksum round-trip with projection-only writes disabled for the fixture proo",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-query-routing-classifier:166",
+  "text": "Evaluate identifier overlap + contextual disambiguation.",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:14679",
+  "text": "MEM-DENSE-01 Audit the running embedding service's output dimension and exact model/recipe first (EmbeddingGemma is 768 native; 512/256/128 are MRL",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-graph-analysis-contract:1982",
+  "text": "**LIVE-GRAPH-17 \u2014 Gate semantic ANN.** Compare cuVS exact/CAGRA, Qdrant, pgvector exact, and TurboVec only on one source- and model-qualified `semantic_768` cohort with identical filters and query set. Verify returned ID",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-best-fit-score-fabric:3715",
+  "text": "**CURRENT-GRAPH-EDGE-ORDINAL-PROOF-03** \u2014 produce a revision-qualified current graph",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-graph-analysis-contract:826",
+  "text": "Reject `.claude/worktrees/...` sourceRefs during projection.",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-canonical-directory-ingestion-fabric:158",
+  "text": "**DIR-INDEX-08C** Keep cuGraph as a GPU execution projection over a frozen graph snapshot; PageRank/BFS/SSSP/community outputs are features/evidence, not canonical IDs or fusion owners.",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-neural-prefill-encoder:3613",
+  "text": "NE-36 Build a tournament evaluation gym from frozen Graphify snapshots:",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-ontology-oaklib-fanout-bitmap:423",
+  "text": "9.4.1 Define the four coordinates (for example: cosine, graph, SOM, authority) as bounded scalars with versioned normalization. Store the normalization revision with the coordinates.",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:5725",
+  "text": "13 Re-run the cohort audit against that owner and require exact content-hash/revision parity for every admitted row.",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "parent-atlas-cuda134-tensorrt-rtx-lane:9",
+  "text": "1.2 Record current state: driver version, installed CUDA toolkits, `nvcc --version` on Windows host; do not rely on `cudaMemGetInfo` alone for VRAM decisions (use `nvidia-smi`).",
+  "humanVerdict": null
+ },
+ {
+  "class": "WORK_ITEM",
+  "rule": "leading-verb",
+  "taskKey": "evidence-relief-source-bound-annotations:15",
+  "text": "3.1 Implement normalized UV marker validation, stable IDs, idempotency, actor/audit fields, and optimistic concurrency in the canonical writer.",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-agentic-repair-bundle-integration:286",
+  "text": "(Original T15.0 text, superseded where it conflicts with the correction above.) design and build the actual persistence layer \u2014",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "crime-scene-reconstruction:837",
+  "text": "CASE-SCENE-E2E-06c-scene-edit Save source-pixel contour edits as optional unreviewed derivatives in the existing procedural scene revision. The manifest checks unique objects, topology, bounds and a 4,096-vertex aggregat",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-gpu-graph-vector-substrate:545",
+  "text": "**GPU-03 \u2014 GPU memory policy:** Measure peak VRAM and bounded batch behavior; prove eviction and cold/warm parity without silently displacing the active GPU service.",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-graph-runtime-enhancement:23",
+  "text": "**(a) Docs-only for now.** Keep this change as pure specification until a human explicitly",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-gpu-compute-lanes-consolidation:397",
+  "text": "**HASHCENT-03** offline shadow comparison: centroid-routed pgvector search vs whole-corpus HNSW vs exact oracle (`atlas.exact_topk_oracle`) \u2014 recall@10/@50, p50/p95 latency, nprobe sweep. Pass bar set before the run; rep",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-compute-rank-cache-eval-dspy-gepa:964",
+  "text": "OPENCODE-DSPY-01 (NOT_STARTED): expose the DSPy worker to OpenCode only through the read-only policy tiers agreed on 2026-10-23. No edit, no shell write, no Docker or service control.",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "courtroom-upload-story-pipeline:345",
+  "text": "17A.12: Frame sampling is deterministic and stays within declared budget (`media-analysis-durable-pipeline.feature:88-94`).",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-graph-analysis-contract:1023",
+  "text": "3B.1 `community_id` backfill: `npm run atlas:backfill:community-id[:analyze|:verify]`",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:14690",
+  "text": "CTX-MANIFEST-01 One real query -> agent selection -> memory/lexical/semantic/graph retrieval -> canonical promotion -> ContextManifest with query",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-graph-retrieval-proof:172",
+  "text": "Target files for the first slice:",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-best-fit-score-fabric:5266",
+  "text": "The exporter still cannot prove current graph authority by itself. Its",
+  "humanVerdict": null
+ },
+ {
+  "class": "UNCLASSIFIED",
+  "rule": "no-rule",
+  "taskKey": "parent-atlas-canonical-directory-ingestion-fabric:280",
+  "text": "**ECCT-04 \u2014 Shadow retrieval evaluation:** Compare frozen SearchRuntime/RRF with PCA/SVD and later contextual-MLP challengers on identical candidate IDs and splits. Report relevance metrics only with reviewed judgments; ",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-numbers",
+  "taskKey": "parent-atlas-spz-detective-renderer:329",
+  "text": "Validation: `src/routes/api/storage/upload/upload.route.spec.ts` passed 5/5 (unauthenticated 401 rejection, invalid bucket 400 rejection, real SHA-256 upload to `legal-evidence`, multi-bucket routing across `federal-law`",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "note-prefix",
+  "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:16627",
+  "text": "RECEIPT-WRITER-01 / RECEIPT-VERIFIER-01 (open) no writer of test receipts and no verifier process exist; the table is empty by design until both are built.",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-start",
+  "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:13204",
+  "text": "No migration, backfill, or writer code has been written or applied by",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-numbers",
+  "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:13104",
+  "text": "The selected execution currently has `0/25,271` exact chunk matches and",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-start",
+  "taskKey": "parent-atlas-directory-intelligence-route-gate:107",
+  "text": "72. NOT VERIFIED: the overlay manifest records `receiptSha256` 3f7a329d\u2026 but no per-file digests for `nodes.arrow`, `typed-edges.arrow`, or `traversal.json`, and the receipt body canonicalization is undocumented. Artifac",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-numbers",
+  "taskKey": "parent-atlas-eg2-mrl-symbol-reranker-pipeline:30",
+  "text": "**MRL x quantization probe (DIAGNOSTIC_ONLY, not evidence for any gate, 20k stored vectors, 200 queries, tie-aware recall@10 vs stored-768)**: int8 costs <=1.5 pts (768: 0.985); MRL 512 fp16/int8 0.896/0.891, 256 0.771/0",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-numbers",
+  "taskKey": "parent-atlas-compiler-semantic-graph-resolution:791",
+  "text": "`docs/reports/current-structural-graph-artifact-v2/manifest.json` is explicitly `NON_PRODUCTION_DERIVED_ARTIFACT`: 2,545 nodes / 1,334 edges, workspace `sha256:55edaa...`, `candidateSnapshotRevision=null`, `ordinalMapChe",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-start",
+  "taskKey": "parent-atlas-directory-intelligence-route-gate:130",
+  "text": "85. Not done in this pass: AST V2 / symbol nomination replay, exact-source declaration-hash trace (P17), and the canonical write-readiness plan. Still open.",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-start",
+  "taskKey": "parent-atlas-error-embedding-768-migration:36",
+  "text": "2.3 Not done \u2014 no status-language entry exists yet for this backfill since no bulk run has",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-numbers",
+  "taskKey": "parent-atlas-adaptive-backprop-hll-monitoring:210",
+  "text": "P13 zero eligible training candidates. Not verified in this pass.",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "note-prefix",
+  "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:16626",
+  "text": "RECEIPT-VIEW-01 (open) the other session's relabel view `atlas_receipt_verification_v1` is untouched; do not use its `is_trainable` for training. Training admission = a row here with `VERIFIED_PASS`/`VERIFIED_FAIL` and `",
+  "humanVerdict": null
+ },
+ {
+  "class": "STATUS_NOTE",
+  "rule": "status-start",
+  "taskKey": "local-llm-offload-ownership:258",
+  "text": "No attempt made to rename the MCP process registration key or the script filename",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-retrieval-fusion-reachability:3936",
+  "text": "**Do not run a live crawl** until the target is decided. Proposed: dedicated versioned shared-web collection (no invented case_id), created with payload indexes before the code points at it; creation needs approval. A wr",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-repair-candidate-feature-matrix:234",
+  "text": "**ACE-CALLER-HANDOFF-02 / ROUTE-REVISION-AUTHORITY finding** (read-only, 2026-09-26; NOT fixed, deferred to the production-hardening pass per the standing DEV_BYPASS_AUTH direction): the live callers of the revisioned ca",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-native-acceleration-cabi:152",
+  "text": "Full 47-gate deep audit (G1-G55 + backend infra 17-gate) \u2014 deferred this session for",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "agent-branch-review-fanout-ace-centroid-aug22:25",
+  "text": "3.4 If 3.2 succeeds, the operator's stated follow-on is to leave ACE degradation alone and move to wiring proof-qualified storage/GPU capabilities into the MCP Viterbi capability registry as hard executor admission masks",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-graph-retrieval-proof:110",
+  "text": "`PAGE_RANK_AUTHORITY_MIGRATION` \u2014 deferred; do not reopen during RF4.",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "e2e-error-intelligence-kanban:167",
+  "text": "**RESTART-04** \u2014 Do not run the QA suite until RESTART-03's verifier passes.",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-retrieval-fusion-reachability:3318",
+  "text": "DS-07e **Do not run a full `--apply`.**",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-kv-cache-adaptation-research:89",
+  "text": "Explicitly deferred: packed/paged cache layout (Stage 3), fused write kernel (Stage 4), fused attention read path (Stage 5), single/multi-request model replay (Stage 6\u20137), 65K-context validation (Stage 8), tool-call qual",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-retrieval-fusion-reachability:4070",
+  "text": "STASH-01 (operator): decide whether to archive the large files from `stash@{1}` outside Git with SHA-256 (archive rule). Until then do not run `git stash drop` / `clear` or prune.",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:14695",
+  "text": "TOOL-MANIFEST-01 Scope v1 to Helper Registry + ACP registry (TRACE deferred); `mutation_class` READ | PROPOSE | WRITE | LAUNCH; `fix:apply` stays WRITE",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-temporal-retrieval-context-fabric:40",
+  "text": "TRCF-20 Open: kanban claim fencing is not proven (see GRAPHIFY-KANBAN-BRIDGE-01, JOURNAL-06, NEXT-07); `api/admin/atlas/graph` is path-keyed with a hardcoded Neo4j default password and a non-uniform error shape (deferred",
+  "humanVerdict": null
+ },
+ {
+  "class": "DEFERRED",
+  "rule": "deferred-phrase",
+  "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:16384",
+  "text": "CANARY-DISKANN-01 pgvectorscale StreamingDiskANN as a challenger executor. Facts (README fetched 2026-10-18): PostgreSQL license (free, OSS), written in Rust with pgrx, `cargo pgrx init --pg18` build path exists, documen",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-kv-cache-adaptation-research:105",
+  "text": "Document the `web fetch \u2192 sanitize \u2192 evidence \u2192 RAG \u2192 validated outcome \u2192 human review \u2192 offline corpus` pipeline as the only sanctioned path from proposal.md in a short code comment at the point where any future trainin",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-neural-prefill-encoder:5944",
+  "text": "**Operator decision, not wired here**: should",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-ml-graph-retrieval-convergence:85",
+  "text": "SYN-04 Keep all models/readbacks proposal-only until human-approved promotion with model and feature revision pins and rollback.",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-graphify-recovery-proof-ladder:741",
+  "text": "**OWNER DECISION: which Qdrant collection is canonical for `semantic_768`?** Live: `codebase_chunks_768` 328,348 points, `codebase_chunks_768_v2` 52,816, no alias; Postgres `content_embedding_768` populated 219,998. `vec",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "feature-label-semantic-derivation:186",
+  "text": "Migration owner reviews the source-local identity semantics and the future evidence needed to",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-spz-detective-renderer:668",
+  "text": "MTP lane: no MTP-capable binary on this machine. Stock build supports only `ngram-*` types; the repo fork source has no `gemma4-assistant` support. Building a fork is an external clone and roughly 40 to 60 minutes of com",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-eg2-mrl-symbol-reranker-pipeline:509",
+  "text": "2026-12-13 LDR / research-circuit container state (read-only `docker ps -a` + bridge fixtures; nothing started). `ldr-local-deep-research-1` Exited (0) 2 weeks ago; `searxng` (old) Exited (0) 2 weeks ago, but `legal-ai-s",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-neural-prefill-encoder:5778",
+  "text": "**Operator decision, not fixed here**: should `PacketValidator`",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-canonical-directory-ingestion-fabric:277",
+  "text": "**ECCT-01 \u2014 Embedding lineage census:** Run only with an explicitly authorized read-only database input and complete frozen path snapshot. Keep distinct source and chunk denominators separate; classify model/encoder dige",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-retrieval-staging-planes:399",
+  "text": "SPINE-05A (operator review 2026-09-20; step 1 DONE, rest are the next gate; FEAT-MATRIX-02 stays untouched until a real candidate reaches a router row). STEP 1 DONE, `DRY_RUN_PROVEN` (spec 4/4 plus the 7 existing consume",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-governed-compute-fabric:515",
+  "text": "P22-09 PROMOTION-DECISION: record explicit human-reviewed retain/reject decision and",
+  "humanVerdict": null
+ },
+ {
+  "class": "HUMAN_GATE",
+  "rule": "human-authority-phrase",
+  "taskKey": "parent-atlas-gpu-compute-lanes-consolidation:398",
+  "text": "**HASHCENT-04** one disposable write \u2192 readback \u2192 TTL-expiry canary in Valkey (explicit operator authorization; ties to BCI-10); decide `maxmemory-policy`/TTL first.",
+  "humanVerdict": null
+ }
+]

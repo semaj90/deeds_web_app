@@ -1,0 +1,160 @@
+{
+ "schema": "atlas.openspec-task-dag-analysis.v1",
+ "canonicalAuthority": false,
+ "parser": "pysimdjson Parser (python simdjson)",
+ "tasks": 16909,
+ "openTasks": 7788,
+ "graph": {
+  "nodes": 7788,
+  "edges": 11
+ },
+ "isDag": true,
+ "cyclesSample": [],
+ "topologicalGenerations": 2,
+ "generationSizes": [
+  7781,
+  7
+ ],
+ "criticalPathLength": 2,
+ "criticalPath": [
+  "parent-atlas-ace-rlm-bitfrost-integration:14658",
+  "parent-atlas-ace-rlm-bitfrost-integration:14698"
+ ],
+ "weaklyConnectedComponents(size>1)": 7,
+ "largestComponent": 5,
+ "dependencyResolution": {
+  "UNKNOWN_ID": 20,
+  "SATISFIED_DONE": 5,
+  "EDGE_OPEN_TO_OPEN": 11,
+  "AMBIGUOUS": 3
+ },
+ "tasksBlockedByUnresolvedDependency": 14,
+ "topFanout": [
+  {
+   "taskKey": "parent-atlas-topology-representation-admission:457",
+   "unlocks": 1,
+   "change": "parent-atlas-topology-representation-admission",
+   "text": "TOPO-11 Prove Qdrant filter-to-bitmap exact parity. The current exact"
+  },
+  {
+   "taskKey": "parent-atlas-runtime-log-remediation:24",
+   "unlocks": 1,
+   "change": "parent-atlas-runtime-log-remediation",
+   "text": "LOG-10 TRACE health notes label `:8090` as reranker and `:8080` as TurboQuant. The health check labe"
+  },
+  {
+   "taskKey": "parent-atlas-runtime-log-remediation:23",
+   "unlocks": 1,
+   "change": "parent-atlas-runtime-log-remediation",
+   "text": "LOG-09 `rerank` on `:8099` and `topology_search` on `:8101` are down (health check, 2026-10-13). Dec"
+  },
+  {
+   "taskKey": "parent-atlas-ontology-kernel:5527",
+   "unlocks": 1,
+   "change": "parent-atlas-ontology-kernel",
+   "text": "NEXT-22 READY after NEXT-08/09 - Implement a deterministic incidence builder from admitted, independ"
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3225",
+   "unlocks": 1,
+   "change": "parent-atlas-neural-prefill-encoder",
+   "text": "G-07 Memory/runtime budget: report WSL2 GPU free VRAM, host RAM, CPU"
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3220",
+   "unlocks": 1,
+   "change": "parent-atlas-neural-prefill-encoder",
+   "text": "G-06 Graph feature readiness: report graph snapshot revision and"
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3213",
+   "unlocks": 1,
+   "change": "parent-atlas-neural-prefill-encoder",
+   "text": "G-05 Retrieval benchmark inputs: identify one frozen query set,"
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3160",
+   "unlocks": 1,
+   "change": "parent-atlas-neural-prefill-encoder",
+   "text": "G-01 Dependency health: confirm Postgres, Qdrant REST/gRPC, Valkey, and"
+  },
+  {
+   "taskKey": "parent-atlas-graphify-recovery-proof-ladder:679",
+   "unlocks": 1,
+   "change": "parent-atlas-graphify-recovery-proof-ladder",
+   "text": "SRCREF-HARNESS-01 Build the recording harness above and run it on each candidate writer with fixture"
+  },
+  {
+   "taskKey": "parent-atlas-gpu-sidecar-patch-tournament:468",
+   "unlocks": 1,
+   "change": "parent-atlas-gpu-sidecar-patch-tournament",
+   "text": "TOUR-QLORA-01 Freeze a provenance-qualified training/evaluation dataset from admitted task/evidence/"
+  },
+  {
+   "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:14658",
+   "unlocks": 1,
+   "change": "parent-atlas-ace-rlm-bitfrost-integration",
+   "text": "CTX-E2E-01 (H to launch) One ordinary query through `ornith-atlas-kernel` (no direct MCP): \"Trace wh"
+  }
+ ],
+ "topPageRankUnlockers": [
+  {
+   "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:14658",
+   "score": 0.00024
+  },
+  {
+   "taskKey": "parent-atlas-gpu-sidecar-patch-tournament:468",
+   "score": 0.00024
+  },
+  {
+   "taskKey": "parent-atlas-graphify-recovery-proof-ladder:679",
+   "score": 0.00024
+  },
+  {
+   "taskKey": "parent-atlas-ontology-kernel:5527",
+   "score": 0.00024
+  },
+  {
+   "taskKey": "parent-atlas-topology-representation-admission:457",
+   "score": 0.00024
+  },
+  {
+   "taskKey": "parent-atlas-runtime-log-remediation:23",
+   "score": 0.00018
+  },
+  {
+   "taskKey": "parent-atlas-runtime-log-remediation:24",
+   "score": 0.00018
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3160",
+   "score": 0.00016
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3213",
+   "score": 0.00016
+  },
+  {
+   "taskKey": "parent-atlas-neural-prefill-encoder:3220",
+   "score": 0.00016
+  }
+ ],
+ "readyTasks": 6420,
+ "batches": 810,
+ "batchesByRisk": {
+  "0": 116,
+  "1": 110,
+  "2": 198,
+  "3": 142,
+  "4": 162,
+  "5": 82
+ },
+ "dagShardFiles": [
+  {
+   "file": "dag-shard-001.json",
+   "bytes": 7400,
+   "components": 7,
+   "nodes": 18
+  }
+ ]
+}

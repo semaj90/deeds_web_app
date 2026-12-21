@@ -233,6 +233,8 @@ if(SIMD_ENABLE_CUDNN)
   else()
     foreach(_cdnn_candidate
         "$ENV{CONDA_PREFIX}"
+        "C:/Program Files/NVIDIA/CUDNN/v9.16"
+        "C:/Program Files/NVIDIA/CUDNN/v9.8"
         "C:/Program Files/NVIDIA/CUDNN"
         "C:/cudnn"
         "/usr/local"
@@ -240,16 +242,42 @@ if(SIMD_ENABLE_CUDNN)
         "/opt/conda")
       if(EXISTS "${_cdnn_candidate}/include/cudnn.h")
         set(CUDNN_ROOT "${_cdnn_candidate}")
+        set(CUDNN_INCLUDE_DIR "${_cdnn_candidate}/include")
+        set(CUDNN_LIB_SUBDIR "")
         message(STATUS "cuDNN root (auto): ${CUDNN_ROOT}")
+        break()
+      elseif(DEFINED CUDAToolkit_VERSION_MAJOR AND EXISTS "${_cdnn_candidate}/include/${CUDAToolkit_VERSION_MAJOR}.${CUDAToolkit_VERSION_MINOR}/cudnn.h")
+        set(CUDNN_ROOT "${_cdnn_candidate}")
+        set(CUDNN_INCLUDE_DIR "${_cdnn_candidate}/include/${CUDAToolkit_VERSION_MAJOR}.${CUDAToolkit_VERSION_MINOR}")
+        set(CUDNN_LIB_SUBDIR "${CUDAToolkit_VERSION_MAJOR}.${CUDAToolkit_VERSION_MINOR}")
+        message(STATUS "cuDNN root (auto CUDA ${CUDNN_LIB_SUBDIR}): ${CUDNN_ROOT}")
+        break()
+      elseif(EXISTS "${_cdnn_candidate}/include/13.0/cudnn.h")
+        set(CUDNN_ROOT "${_cdnn_candidate}")
+        set(CUDNN_INCLUDE_DIR "${_cdnn_candidate}/include/13.0")
+        set(CUDNN_LIB_SUBDIR "13.0")
+        message(STATUS "cuDNN root (auto CUDA 13.0): ${CUDNN_ROOT}")
         break()
       endif()
     endforeach()
   endif()
 
-  if(CUDNN_ROOT AND EXISTS "${CUDNN_ROOT}/include/cudnn.h")
-    include_directories("${CUDNN_ROOT}/include")
+  if(CUDNN_ROOT AND NOT DEFINED CUDNN_INCLUDE_DIR)
+    if(EXISTS "${CUDNN_ROOT}/include/cudnn.h")
+      set(CUDNN_INCLUDE_DIR "${CUDNN_ROOT}/include")
+      set(CUDNN_LIB_SUBDIR "")
+    elseif(EXISTS "${CUDNN_ROOT}/include/13.0/cudnn.h")
+      set(CUDNN_INCLUDE_DIR "${CUDNN_ROOT}/include/13.0")
+      set(CUDNN_LIB_SUBDIR "13.0")
+    endif()
+  endif()
+
+  if(CUDNN_ROOT AND DEFINED CUDNN_INCLUDE_DIR AND EXISTS "${CUDNN_INCLUDE_DIR}/cudnn.h")
+    include_directories("${CUDNN_INCLUDE_DIR}")
     find_library(CUDNN_LIB cudnn
       PATHS
+        "${CUDNN_ROOT}/lib/${CUDNN_LIB_SUBDIR}/x64"
+        "${CUDNN_ROOT}/lib/${CUDNN_LIB_SUBDIR}"
         "${CUDNN_ROOT}/lib"
         "${CUDNN_ROOT}/lib64"
         "${CUDNN_ROOT}/lib/x64"
@@ -492,6 +520,49 @@ endif()
 # CUDA runtime
 if(CUDAToolkit_FOUND)
   target_link_libraries(tensorrt_bridge PRIVATE CUDA::cudart)
+endif()
+
+# ── Native GEMM library (CPU-first, optional SM86 cuBLAS/cuBLASLt/CUTLASS) ──
+# Integrated from simd-bridge/cpp/gemm/CMakeLists.addendum.cmake.
+set(ATLAS_GEMM_SOURCES
+  gemm/gemm_dispatch.cpp
+  gemm/gemm_cpu_fallback.cpp
+)
+if(SIMD_HAVE_CUDA)
+  list(APPEND ATLAS_GEMM_SOURCES gemm/cutlass_gemm.cu)
+endif()
+if(SIMD_HAVE_CUDA AND SIMD_HAVE_CUBLAS)
+  list(APPEND ATLAS_GEMM_SOURCES gemm/cublas_gemm.cu)
+endif()
+if(SIMD_HAVE_CUDA AND SIMD_HAVE_CUBLASLT)
+  list(APPEND ATLAS_GEMM_SOURCES gemm/cublaslt_gemm.cu)
+endif()
+
+add_library(atlas_gemm STATIC ${ATLAS_GEMM_SOURCES})
+set_target_properties(atlas_gemm PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(atlas_gemm PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/gemm")
+target_compile_definitions(atlas_gemm PRIVATE
+  ATLAS_GEMM_BUILD=1
+  SIMD_HAVE_CUBLAS=$<BOOL:${SIMD_HAVE_CUBLAS}>
+  SIMD_HAVE_CUBLASLT=$<BOOL:${SIMD_HAVE_CUBLASLT}>
+  SIMD_HAVE_CUTLASS=$<BOOL:${SIMD_HAVE_CUTLASS}>
+)
+if(SIMD_HAVE_CUDA)
+  set_target_properties(atlas_gemm PROPERTIES CUDA_ARCHITECTURES "86")
+  target_link_libraries(atlas_gemm PRIVATE CUDA::cudart)
+endif()
+if(SIMD_HAVE_CUBLAS AND TARGET CUDA::cublas)
+  target_link_libraries(atlas_gemm PRIVATE CUDA::cublas)
+endif()
+if(SIMD_HAVE_CUBLASLT AND TARGET CUDA::cublasLt)
+  target_link_libraries(atlas_gemm PRIVATE CUDA::cublasLt)
+endif()
+target_link_libraries(tensorrt_bridge PRIVATE atlas_gemm)
+
+option(SIMD_BUILD_GEMM_PARITY_TEST "Build standalone atlas_gemm_parity smoke executable" ON)
+if(SIMD_BUILD_GEMM_PARITY_TEST)
+  add_executable(atlas_gemm_parity gemm/gemm_parity_test.cpp)
+  target_link_libraries(atlas_gemm_parity PRIVATE atlas_gemm)
 endif()
 
 # ── Install ───────────────────────────────────────────────────────────

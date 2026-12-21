@@ -113,6 +113,8 @@ def test_13d_feature_contract_and_grouped_metrics_and_no_leakage() -> None:
         {"chunk_id": "c1", "tree_node_id": "tn_1", "features": [0.9 - 0.02 * i for i in range(13)]},
         {"chunk_id": "c2", "tree_node_id": "tn_2", "features": [0.2 + 0.01 * i for i in range(13)]},
     ]
+    for candidate, hit in zip(cands, (1.0, 0.0), strict=True):
+        candidate["features"][ATLAS_RANK_FEATURE_NAMES_V1.index("explicit_symbol_hit")] = hit
     mat = assemble_13d_candidate_features_v1(cands)
     assert mat.shape == (2, 13)
 
@@ -205,16 +207,36 @@ def test_rank_request_validates_availability_mask_shape_and_boolean_types() -> N
         CandidateFeatureRowV1(**common, feature_availability_mask=[True] * 12)
     with pytest.raises(Exception):
         CandidateFeatureRowV1(**common, feature_availability_mask=[True] * 12 + [1])
+    with pytest.raises(Exception):
+        CandidateFeatureRowV1(**common)
+    with pytest.raises(Exception):
+        CandidateFeatureRowV1(**{**common, "features": [True] * 13}, feature_availability_mask=[True] * 13)
+
+
+def test_ranker_rejects_fractional_exact_symbol_observation() -> None:
+    features = [0.0] * 13
+    features[ATLAS_RANK_FEATURE_NAMES_V1.index("explicit_symbol_hit")] = 0.5
+    with pytest.raises(ValueError, match="INVALID_BOOLEAN_FEATURE_AT_INDEX"):
+        assemble_13d_candidate_feature_batch_v1([{"features": features, "feature_availability_mask": [True] * 13}])
+
+
+def test_ranker_rejects_duplicate_candidate_identity() -> None:
+    row = {"chunk_id": "c1", "tree_node_id": "tn1", "features": [0.0] * 13,
+           "feature_availability_mask": [True] * 13}
+    with pytest.raises(ValueError, match="DUPLICATE_CANDIDATE_CHUNK_ID"):
+        validate_and_score_rank_feature_request_v1({"task_id": "t", "feature_revision": "atlas-rank-features-v1",
+            "representation_id": "semantic_768", "candidates": [row, row]})
 
 
 def test_fastapi_rank_features_shadow_endpoint() -> None:
     req = RankFeaturesRequestV1(
         task_id="task_smoke_1",
         feature_revision="atlas-rank-features-v1",
+        feature_schema_sha256=atlas_rank_feature_schema_sha256_v1(),
         representation_id="eg2_onnx_768_v1",
         candidates=[
-            CandidateFeatureRowV1(chunk_id="c1", tree_node_id="tn_a", features=[0.8] * 13),
-            CandidateFeatureRowV1(chunk_id="c2", tree_node_id="tn_b", features=[0.3] * 13),
+            CandidateFeatureRowV1(chunk_id="c1", tree_node_id="tn_a", features=[0.8] * 9 + [1.0] + [0.8] * 3, feature_availability_mask=[True] * 13),
+            CandidateFeatureRowV1(chunk_id="c2", tree_node_id="tn_b", features=[0.3] * 9 + [0.0] + [0.3] * 3, feature_availability_mask=[True] * 13),
         ],
     )
     res = rank_features(req)
@@ -230,8 +252,9 @@ def test_fastapi_rank_features_shadow_endpoint() -> None:
     bad_req = RankFeaturesRequestV1(
         task_id="task_smoke_1",
         feature_revision="stale-rev",
+        feature_schema_sha256=atlas_rank_feature_schema_sha256_v1(),
         representation_id="eg2_onnx_768_v1",
-        candidates=[CandidateFeatureRowV1(chunk_id="c1", tree_node_id="tn_a", features=[0.8] * 13)],
+        candidates=[CandidateFeatureRowV1(chunk_id="c1", tree_node_id="tn_a", features=[0.8] * 9 + [1.0] + [0.8] * 3, feature_availability_mask=[True] * 13)],
     )
     with pytest.raises(HTTPException) as exc_info:
         rank_features(bad_req)
@@ -269,12 +292,21 @@ def test_fastapi_rank_features_checks_checkpoint_and_embedding_recipe(tmp_path: 
     payload = {
         "task_id": "task_smoke",
         "feature_revision": "atlas-rank-features-v1",
+        "feature_schema_sha256": atlas_rank_feature_schema_sha256_v1(),
         "representation_id": "eg2-fixture",
         "embedding_model_revision": "recipe-a",
-        "candidates": [{"chunk_id": "c1", "tree_node_id": "tn1", "features": [0.0] * 13}],
+        "candidates": [{"chunk_id": "c1", "tree_node_id": "tn1", "features": [0.0] * 13,
+                        "feature_availability_mask": [True] * 13}],
     }
     async def exercise_route():
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            stale_schema = await client.post("/v1/rank-features", json={**payload, "feature_schema_sha256": "0" * 64})
+            assert stale_schema.status_code == 422
+            assert stale_schema.json()["detail"] == "FOUR_HEAD_FEATURE_SCHEMA_CHECKSUM_MISMATCH"
+            missing_mask = await client.post("/v1/rank-features", json={**payload, "candidates": [
+                {"chunk_id": "c1", "tree_node_id": "tn1", "features": [0.0] * 13}
+            ]})
+            assert missing_mask.status_code == 422
             bad_checkpoint = await client.post("/v1/rank-features", json=payload)
             assert bad_checkpoint.status_code == 503
             assert bad_checkpoint.json()["detail"] == "FOUR_HEAD_ARTIFACT_UNAVAILABLE"

@@ -117,6 +117,41 @@ export function selectUnits(roots, tokensOf, tokenLimit) {
   return selected;
 }
 
+/** Build a bounded parent/child review hierarchy across token budgets.
+ * Only measured, named declarations become documents. Parent links describe
+ * byte containment in this source, and confer no canonical symbol authority.
+ */
+export function structuralHierarchyV1({ bytes, roots, tokensOf, limits = [128, 256, 384, 512] }) {
+  if (!Buffer.isBuffer(bytes) || typeof tokensOf !== 'function' || !Array.isArray(limits)
+    || !limits.length || limits.some(n => !Number.isSafeInteger(n) || n < 1)) {
+    throw new Error('STRUCTURAL_HIERARCHY_INPUT_INVALID');
+  }
+  const source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  const bySpan = new Map();
+  for (const limit of [...new Set(limits)].sort((a, b) => a - b)) {
+    for (const unit of selectUnits(roots, tokensOf, limit)) {
+      const { node, tokens, oversize } = unit;
+      if (oversize || !node.name) continue;
+      if (!Number.isSafeInteger(tokens) || tokens < 0 || tokens > limit || !Array.isArray(node.span)
+        || spanProblem(bytes, source, ...node.span)) throw new Error('STRUCTURAL_HIERARCHY_SPAN_INVALID');
+      const [start, end] = node.span;
+      const key = `${start}:${end}`;
+      if (!bySpan.has(key)) bySpan.set(key, { start, end, tokens, name: node.name, limits: [] });
+      bySpan.get(key).limits.push(limit);
+    }
+  }
+  const units = [...bySpan.values()].sort((a, b) => a.start - b.start || b.end - a.end);
+  const stack = [];
+  for (const unit of units) {
+    while (stack.length && unit.start >= stack.at(-1).end) stack.pop();
+    const parent = stack.at(-1);
+    if (parent && unit.end > parent.end) throw new Error('STRUCTURAL_HIERARCHY_CROSSING_SPANS');
+    unit.parentSpan = parent ? [parent.start, parent.end] : null;
+    stack.push(unit);
+  }
+  return units;
+}
+
 export function classifyUnit({ node, fromSplit, oversize }, file) {
   if (oversize) return { category: 'OVERSIZE_NEEDS_SPLIT', reason: 'NO_PARSER_CHILD_FITS_WINDOW' };
   if (file.engine !== PRIMARY_ENGINE) return { category: 'FALLBACK', reason: 'FALLBACK_PARSER' };

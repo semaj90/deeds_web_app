@@ -6,7 +6,6 @@ import {
   FeatureRegistryLookupV1Schema,
   FeatureResolutionLookupV1Schema,
 } from './contracts/feature-resolution-v1.js';
-import { pool } from '../db/client.js';
 
 const sourceRefsSchema = z.array(z.string().trim().min(1).max(1024)).max(2048);
 const requiredRegistryColumns = new Set([
@@ -24,6 +23,8 @@ type ReadQueryResult = { rows: Record<string, unknown>[] };
 type ReadQuery = (text: string, values?: unknown[]) => Promise<ReadQueryResult>;
 
 async function queryRegistry(text: string, values?: unknown[]): Promise<ReadQueryResult> {
+  // Offline review uses the pure candidate resolver without opening the application pool.
+  const { pool } = await import('../db/client.js');
   const result = await pool.query(text, values);
   return { rows: result.rows as Record<string, unknown>[] };
 }

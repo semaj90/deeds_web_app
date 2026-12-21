@@ -167,8 +167,7 @@ export function isImplementationRoutable(input: { profile: ToolImplementationPro
   if (!input.profile.routingEligible) {
     return { eligible: false, reasonCodes: [...input.profile.reasonCodes, `IMPLEMENTATION_STATUS:${input.profile.implementationStatus}`] };
   }
-  if (!input.mode) return { eligible: true, reasonCodes: [...input.profile.reasonCodes] };
   const modeProfile = resolveToolModeProfile(input.profile, input.mode);
-  if (!modeProfile) return { eligible: false, reasonCodes: ['MODE_NOT_DECLARED'] };
+  if (!modeProfile) return { eligible: false, reasonCodes: [input.mode ? 'MODE_NOT_DECLARED' : 'MODE_SELECTION_REQUIRED'] };
   return { eligible: modeProfile.routingEligible, reasonCodes: [...input.profile.reasonCodes, ...modeProfile.reasonCodes, `MODE_STATUS:${modeProfile.status}`] };
 }

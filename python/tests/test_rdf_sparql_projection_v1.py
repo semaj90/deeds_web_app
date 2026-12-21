@@ -115,3 +115,29 @@ def test_unit_hypersphere_and_space_identity_separation() -> None:
     assert "Manifold4DCoordinatesV1" in MATHEMATICAL_SPACE_IDENTITIES
     assert "semantic-unit-sphere" in MATHEMATICAL_SPACE_IDENTITIES
     assert MATHEMATICAL_SPACE_IDENTITIES["Manifold4DCoordinatesV1"]["metric"].startswith("heterogeneous_")
+
+
+def test_math_owner_rdf_exact_declarations_and_ambiguous_source(tmp_path):
+    import hashlib
+    import runpy
+
+    pytest.importorskip("tree_sitter_python")
+    root = Path(__file__).resolve().parents[2]
+    reader = runpy.run_path(str(root / "scripts/atlas/build-wave16-rdf-spectral-proof-v1.py"))["math_owner_evidence"]
+    result = reader(root)
+    assert result["sparqlRows"] == len(result["owners"]) == 14
+    assert result["canonicalAuthority"] is False
+    for owner in result["owners"]:
+        data = (root / owner["sourceRef"]).read_bytes()
+        span = data[owner["byteStart"]:owner["byteEnd"]]
+        assert "sha256:" + hashlib.sha256(span).hexdigest() == owner["spanSha256"]
+        assert span.startswith((b"def " + owner["symbol"].encode(), b"class " + owner["symbol"].encode()))
+    first = result["owners"][0]
+    path = tmp_path / first["sourceRef"]
+    path.parent.mkdir(parents=True)
+    path.write_text(f"def {first['symbol']}(): pass\n" * 2, encoding="utf8")
+    with pytest.raises(ValueError, match="MISSING_OR_AMBIGUOUS"):
+        reader(tmp_path)
+    path.write_text("def incomplete(", encoding="utf8")
+    with pytest.raises(ValueError, match="PARSE_ERROR"):
+        reader(tmp_path)

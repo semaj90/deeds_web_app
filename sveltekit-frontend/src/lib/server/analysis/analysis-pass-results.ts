@@ -11,7 +11,7 @@ import {
 	type NewAnalysisPassResultRow,
 	normalizeAnalysisPassLedgerInput,
 } from '$lib/server/db/schema/analysis-pass-results.js';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { writeIntegrationEventOutboxRow } from '$lib/server/queue/outbox.js';
 import {
 	codeEvidencePersistedEventSchema,
@@ -269,90 +269,111 @@ export async function recordAnalysisPassResult(
 		row = normalizeAnalysisPassLedgerInput(input);
 	}
 	const semantics = resolveExecutionSemantics(input.passName);
+	// An unqualified identity or failed execution cannot establish reusable output.
+	const reusableIdentity = semantics === 'deterministic_idempotent'
+		&& input.packetKey?.trim() && input.sourceRevision?.trim()
+		&& input.producerId?.trim() && input.producerRevision?.trim()
+		&& input.representationRevision?.trim() && row.passIdentityHash
+		&& input.status === 'succeeded' ? row.passIdentityHash : null;
 
 	try {
-		// deterministic_idempotent: reuse an existing execution for the same
-		// logical pass identity instead of inserting a new row. Anything else
-		// (stochastic_history, observed_event) always inserts — see PF4C,
-		// openspec/changes/parent-atlas-pass-fabric/tasks.md, for why: a
-		// deterministic pass computing the same identity twice should produce
-		// the same output, so re-running it is pure waste; a stochastic pass
-		// computing the same identity twice legitimately produces different
-		// outputs (confirmed this session: summarization, 5 distinct outputs
-		// from identical input), so short-circuiting it would silently return
-		// stale/wrong data.
-		if (semantics === 'deterministic_idempotent' && row.passIdentityHash) {
-			const [existing] = await db
-				.select()
-				.from(analysisPassResults)
-				.where(eq(analysisPassResults.passIdentityHash, row.passIdentityHash))
-				.orderBy(sql`created_at DESC, id DESC`)
-				.limit(1);
+		const persist = async (ledgerDb: typeof db): Promise<AnalysisPassPersistResult> => {
+			// deterministic_idempotent: reuse an existing execution for the same
+			// logical pass identity instead of inserting a new row. Anything else
+			// (stochastic_history, observed_event) always inserts — see PF4C,
+			// openspec/changes/parent-atlas-pass-fabric/tasks.md, for why: a
+			// deterministic pass computing the same identity twice should produce
+			// the same output, so re-running it is pure waste; a stochastic pass
+			// computing the same identity twice legitimately produces different
+			// outputs (confirmed this session: summarization, 5 distinct outputs
+			// from identical input), so short-circuiting it would silently return
+			// stale/wrong data.
+			if (reusableIdentity) {
+				const [existing] = await ledgerDb
+					.select()
+					.$withCache(false)
+					.from(analysisPassResults)
+					.where(and(
+						eq(analysisPassResults.passIdentityHash, reusableIdentity),
+						eq(analysisPassResults.status, 'succeeded'),
+						sql`${analysisPassResults.provenance} ->> 'producerId' = ${input.producerId}`,
+						sql`${analysisPassResults.provenance} ->> 'producerRevision' = ${input.producerRevision}`,
+						sql`${analysisPassResults.provenance} ->> 'representationRevision' = ${input.representationRevision}`,
+						sql`${analysisPassResults.provenance} ->> 'workspaceRevision' IS NOT DISTINCT FROM ${input.workspaceRevision ?? null}::text`,
+						sql`${analysisPassResults.provenance} ->> 'sourceRef' IS NOT DISTINCT FROM ${input.sourceRef ?? input.packetKey ?? input.evidenceId}::text`,
+						sql`${analysisPassResults.provenance} ->> 'passType' = ${row.passType}`,
+						sql`${analysisPassResults.provenance} ->> 'backendVersion' = ${input.backendVersion}`
+					))
+					.orderBy(sql`created_at DESC, id DESC`)
+					.limit(1);
 
-			if (existing) {
-				if (opts?.stageAsCandidateOnly) {
-					const existingProvenance = (existing.provenance ?? {}) as Record<string, unknown>;
-					const requestedProvenance = row.provenance as Record<string, unknown>;
-					if (
-						stableStringify(existingProvenance.stagedObservation) !==
-						stableStringify(requestedProvenance.stagedObservation)
-					) {
+				if (existing) {
+					const previous = (existing.provenance ?? {}) as Record<string, unknown>;
+					const requested = (row.provenance ?? {}) as Record<string, unknown>;
+					const sameProducerContract = [
+						'producerId', 'producerRevision', 'representationRevision',
+						'workspaceRevision', 'sourceRef', 'passType', 'backendVersion'
+					].every(key => (previous[key] ?? null) === (requested[key] ?? null));
+					if (!sameProducerContract && opts?.stageAsCandidateOnly) {
 						throw new Error('STAGED_ANALYSIS_PASS_REUSE_MISMATCH');
 					}
+					if (sameProducerContract && opts?.stageAsCandidateOnly) {
+						const existingProvenance = (existing.provenance ?? {}) as Record<string, unknown>;
+						const requestedProvenance = row.provenance as Record<string, unknown>;
+						if (
+							stableStringify(existingProvenance.stagedObservation) !==
+							stableStringify(requestedProvenance.stagedObservation)
+						) {
+							throw new Error('STAGED_ANALYSIS_PASS_REUSE_MISMATCH');
+						}
+					}
+					if (sameProducerContract) {
+						return { inserted: false, idempotencyKey: existing.passKey, row: existing };
+					}
 				}
-				return {
-					inserted: false,
-					idempotencyKey: existing.passKey,
-					row: existing,
-				};
 			}
-		}
 
-		if (opts?.emitIntegrationEvent) {
-			const emit = opts.emitIntegrationEvent;
-			return await db.transaction(async (tx) => {
-				const [fresh] = await tx
-					.insert(analysisPassResults)
-					.values(row)
-					.returning();
+			const [fresh] = await ledgerDb
+				.insert(analysisPassResults)
+				.values(row)
+				.returning();
 
-				const rowResult = fresh ?? (row as unknown as AnalysisPassResultRow);
-				const codeEvidenceEvent = buildCodeEvidencePersistedEvent(rowResult);
-
-				await writeIntegrationEventOutboxRow(tx, {
+			if (opts?.emitIntegrationEvent) {
+				if (!fresh) throw new Error('ANALYSIS_PASS_INSERT_READBACK_REQUIRED');
+				const event = buildCodeEvidencePersistedEvent(fresh);
+				await writeIntegrationEventOutboxRow(ledgerDb, {
 					runId: input.analysisJobId,
-					eventType: emit.eventType,
-					routingKey: emit.routingKey,
-					payload: codeEvidenceEvent.payload,
-					traceId: emit.traceId,
-					sourceRef: emit.sourceRef,
+					eventType: opts.emitIntegrationEvent.eventType,
+					routingKey: opts.emitIntegrationEvent.routingKey,
+					payload: event.payload,
+					traceId: opts.emitIntegrationEvent.traceId,
+					sourceRef: opts.emitIntegrationEvent.sourceRef,
 				});
+			}
+			const rowResult = fresh ?? (await ledgerDb
+				.select()
+				.$withCache(false)
+				.from(analysisPassResults)
+				.where(eq(analysisPassResults.passKey, row.passKey))
+				.orderBy(sql`created_at DESC, id DESC`)
+				.limit(1))[0] ?? (row as unknown as AnalysisPassResultRow);
 
-				return {
-					inserted: true,
-					idempotencyKey: row.passKey,
-					row: rowResult,
-				};
-			});
-		}
-
-		const [fresh] = await db
-			.insert(analysisPassResults)
-			.values(row)
-			.returning();
-
-		const rowResult = fresh ?? (await db
-			.select()
-			.from(analysisPassResults)
-			.where(eq(analysisPassResults.passKey, row.passKey))
-			.orderBy(sql`created_at DESC, id DESC`)
-			.limit(1))[0] ?? (row as unknown as AnalysisPassResultRow);
-
-		return {
-			inserted: true,
-			idempotencyKey: row.passKey,
-			row: rowResult,
+			return {
+				inserted: true,
+				idempotencyKey: row.passKey,
+				row: rowResult,
+			};
 		};
+		if (reusableIdentity || opts?.emitIntegrationEvent) {
+			return await db.transaction(async (tx) => {
+				if (reusableIdentity) {
+					const lockKey = 'atlas:analysis-pass:' + reusableIdentity;
+					await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+				}
+				return persist(tx);
+			}, { isolationLevel: 'read committed' });
+		}
+		return await persist(db);
 	} catch (err) {
 		if (isMissingAnalysisPassResultsTableError(err)) {
 			markAnalysisPassResultsUnavailable();

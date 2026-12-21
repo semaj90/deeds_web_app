@@ -8,11 +8,16 @@ import {
   CONTEXTUAL_FEATURE_DEFINITIONS_25_V1,
   CONTEXTUAL_25_TO_RANK_13_V1,
   projectContextual25ToRank13V1,
+  atlasRankFeatureSchemaSha256V1,
 } from './contextual-25-to-rank-13-v1.js';
 
 const REPO_ROOT = resolve(process.cwd(), '..');
 
 describe('contextual-25-to-rank-13-v1', () => {
+  it('pins the canonical Python FourHead schema fingerprint', () => {
+    expect(atlasRankFeatureSchemaSha256V1()).toBe('9e8694089dfbfe2b0b7dea2ce07003148f35f24b7a679e85141362e10d2326a3');
+  });
+
   it('defines every canonical feature with its evidence requirement', () => {
     expect(Object.keys(CONTEXTUAL_FEATURE_DEFINITIONS_25_V1)).toEqual([...CANDIDATE_FEATURE_NAMES_25]);
     expect(Object.keys(ATLAS_RANK_FEATURE_DEFINITIONS_V1)).toEqual([...ATLAS_RANK_FEATURE_NAMES_V1]);

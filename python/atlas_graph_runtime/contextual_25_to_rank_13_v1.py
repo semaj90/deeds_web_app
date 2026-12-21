@@ -229,6 +229,8 @@ def build_fourhead_candidate_row_from_projection_v1(
     availability = list(projection.get("availability") or ())
     if (
         tuple(names) != ATLAS_RANK_FEATURE_NAMES_V1
+        or projection.get("featureSchemaRevision") != ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1
+        or projection.get("featureSchemaSha256") != atlas_rank_feature_schema_sha256_v1()
         or len(values) != len(ATLAS_RANK_FEATURE_NAMES_V1)
         or len(availability) != len(ATLAS_RANK_FEATURE_NAMES_V1)
     ):

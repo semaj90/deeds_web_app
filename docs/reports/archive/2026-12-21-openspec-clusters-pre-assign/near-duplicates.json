@@ -1,0 +1,746 @@
+[
+ {
+  "size": 13,
+  "mutationClass": "PROJECTION_WRITE",
+  "changes": [
+   "atlas-feature-intelligence",
+   "parent-atlas-ace-bitfrost-cache-correctness",
+   "parent-atlas-ace-rlm-bitfrost-integration",
+   "parent-atlas-candidate-feature-execution-fabric",
+   "parent-atlas-gpu-graph-vector-substrate",
+   "parent-atlas-native-acceleration-cabi",
+   "parent-atlas-pca-svd-representation-baseline",
+   "parent-atlas-retrieval-executor-compatibility-convergence"
+  ],
+  "members": [
+   {
+    "taskKey": "atlas-feature-intelligence:309",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-ace-bitfrost-cache-correctness:950",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-candidate-feature-execution-fabric:1463",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9864",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-gpu-graph-vector-substrate:470",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-native-acceleration-cabi:171",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-pca-svd-representation-baseline:182",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-executor-compatibility-convergence:86",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-fusion-reachability:1915",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-logic-convergence:662",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-semantic-768-canonical-contract:1338",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   },
+   {
+    "taskKey": "parent-atlas-topology-representation-admission:563",
+    "text": "CANONICAL-IDENTITY-V1 POINTER (2026-09-21): canonical object identity (symbol/file/chunk discriminants, mandatory worksp"
+   }
+  ]
+ },
+ {
+  "size": 12,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-graph-retrieval-proof"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:90",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:112",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:125",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:136",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:204",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:251",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:267",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:371",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:379",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:675",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:714",
+    "text": "Validation commands:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:818",
+    "text": "Validation commands:"
+   }
+  ]
+ },
+ {
+  "size": 3,
+  "mutationClass": "DDL",
+  "changes": [
+   "manual-migration-reconciliation"
+  ],
+  "members": [
+   {
+    "taskKey": "manual-migration-reconciliation:85",
+    "text": "`drizzle/manual/0048_topology_vector_storage_lookup.sql` \u2192 `atlas_topology_evidence`,"
+   },
+   {
+    "taskKey": "manual-migration-reconciliation:109",
+    "text": "`drizzle/manual/20260507_retrieval_acceleration.sql` \u2192 `retrieval_rank_cache`,"
+   },
+   {
+    "taskKey": "manual-migration-reconciliation:112",
+    "text": "`drizzle/manual/20260607_route_packet_rewards.sql` \u2192 `route_packet_rewards`,"
+   }
+  ]
+ },
+ {
+  "size": 3,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-ace-rlm-bitfrost-integration",
+   "parent-atlas-pass-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:13000",
+    "text": "PACKET-ENVELOPE-DOMAIN-04: extend the existing"
+   },
+   {
+    "taskKey": "parent-atlas-pass-fabric:2699",
+    "text": "S-GRAPH-SEARCH-ALIGNMENT-01 \u2014 extend the existing"
+   },
+   {
+    "taskKey": "parent-atlas-pass-fabric:4235",
+    "text": "CE-LANG-01 Extend the existing language-intelligence owner, not a"
+   }
+  ]
+ },
+ {
+  "size": 3,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-best-fit-score-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3501",
+    "text": "**XGBOOST-LIVE-CANDIDATE-CAPTURE-01** \u2014 capture real query groups through the existing"
+   },
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3591",
+    "text": "**XGBOOST-REAL-CAPTURE-LABEL-CORPUS-02** \u2014 capture real query groups, explicit relevance"
+   },
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3748",
+    "text": "**XGBOOST-REAL-CAPTURE-LABEL-CORPUS-03** \u2014 capture real query groups and human"
+   }
+  ]
+ },
+ {
+  "size": 3,
+  "mutationClass": "PROJECTION_WRITE",
+  "changes": [
+   "parent-atlas-ontology-kernel"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-ontology-kernel:4034",
+    "text": "Keep ontology tuple admission and GraphRAG/Qdrant fanout blocked until"
+   },
+   {
+    "taskKey": "parent-atlas-ontology-kernel:4226",
+    "text": "Keep tuple admission and GraphRAG/Qdrant fanout blocked; no ontology or"
+   },
+   {
+    "taskKey": "parent-atlas-ontology-kernel:4308",
+    "text": "Keep ontology tuple admission and GraphRAG/Qdrant fanout blocked until"
+   }
+  ]
+ },
+ {
+  "size": 3,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-query-adaptive-synthesis"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-query-adaptive-synthesis:13",
+    "text": "Add `QueryIntentEnvelopeV1`."
+   },
+   {
+    "taskKey": "parent-atlas-query-adaptive-synthesis:14",
+    "text": "Add `QasCandidateFeatureV1`."
+   },
+   {
+    "taskKey": "parent-atlas-query-adaptive-synthesis:16",
+    "text": "Add `QasPlanCandidateV1`."
+   }
+  ]
+ },
+ {
+  "size": 3,
+  "mutationClass": "LOCAL_ARTIFACT",
+  "changes": [
+   "parent-atlas-query-routing-classifier"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-query-routing-classifier:155",
+    "text": "Isolated fixture collection only."
+   },
+   {
+    "taskKey": "parent-atlas-query-routing-classifier:163",
+    "text": "Isolated fixture collection only."
+   },
+   {
+    "taskKey": "parent-atlas-query-routing-classifier:172",
+    "text": "Isolated fixture collection only."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "DB_WRITE",
+  "changes": [
+   "crime-scene-reconstruction"
+  ],
+  "members": [
+   {
+    "taskKey": "crime-scene-reconstruction:813",
+    "text": "CASE-SCENE-E2E-02c-3-curfew-fixture Add a separate fictional curfew/beach event fixture: the stated 22:00 curfew is unve"
+   },
+   {
+    "taskKey": "crime-scene-reconstruction:814",
+    "text": "CASE-SCENE-E2E-02c-3-curfew-fixture Add a separate fictional curfew/beach event fixture: the stated 22:00 curfew is unve"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-agentic-diagnostic-repair-v1"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-agentic-diagnostic-repair-v1:336",
+    "text": "**EX-03** `src/flatbuf/**`"
+   },
+   {
+    "taskKey": "parent-atlas-agentic-diagnostic-repair-v1:344",
+    "text": "**EX-11** `src/**/_yorha_legacy/**`"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-agentic-repair-bundle-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-agentic-repair-bundle-integration:158",
+    "text": "Blocked on `parent-atlas-graph-retrieval-proof`'s identity split landing before promoting any"
+   },
+   {
+    "taskKey": "parent-atlas-agentic-repair-bundle-integration:233",
+    "text": "Blocked on `parent-atlas-graph-retrieval-proof`'s identity split landing (do not run against"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-agentic-repair-bundle-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-agentic-repair-bundle-integration:192",
+    "text": "Do not add `rffSimilarity` (\u2192 `FeatureRowV2`) or `latent128Similarity` (\u2192 `FeatureRowV3`)"
+   },
+   {
+    "taskKey": "parent-atlas-agentic-repair-bundle-integration:229",
+    "text": "Only then add `latent128Similarity` to `FeatureRowV3`."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-ace-rlm-bitfrost-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:7000",
+    "text": "Keep ACE/context materialization and bounded execution blocked until a"
+   },
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9343",
+    "text": "Keep ACE/context materialization and bounded execution blocked until"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-ace-rlm-bitfrost-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:7077",
+    "text": "Keep optional registries and identity-dependent promotion closed; the"
+   },
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9310",
+    "text": "Keep optional registries and identity-dependent promotion closed; the"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-ace-rlm-bitfrost-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9116",
+    "text": "Keep optional registries disabled until operator review, dependency"
+   },
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9619",
+    "text": "Keep optional registries disabled until operator review, dependency"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "DB_WRITE",
+  "changes": [
+   "parent-atlas-ace-rlm-bitfrost-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9245",
+    "text": "Keep write-test execution outside routine portfolio audits and require"
+   },
+   {
+    "taskKey": "parent-atlas-ace-rlm-bitfrost-integration:9260",
+    "text": "Keep write-test execution outside routine portfolio audits and require"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "READ_ONLY",
+  "changes": [
+   "parent-atlas-best-fit-score-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:2891",
+    "text": "**AGENTIC-REPAIR-VERTICAL-REPLAY-01** \u2014 prove one bounded"
+   },
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3044",
+    "text": "**AGENTIC-REPAIR-VERTICAL-REPLAY-01** \u2014 prove one bounded"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-best-fit-score-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:2899",
+    "text": "**PHASE18-RERANKER-PATH-DECISION-01** \u2014 make an explicit retire-or-wire decision for"
+   },
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3008",
+    "text": "**PHASE18-RERANKER-PATH-DECISION-01** \u2014 make the explicit retire-or-wire decision for"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "DB_WRITE",
+  "changes": [
+   "parent-atlas-best-fit-score-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:2946",
+    "text": "**XGBOOST-SIDECAR-LIVE-REPLAY-01** \u2014 replay that exact admitted bundle twice through a"
+   },
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3022",
+    "text": "**XGBOOST-SIDECAR-LIVE-REPLAY-01** \u2014 replay that exact admitted bundle twice through"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "PROJECTION_WRITE",
+  "changes": [
+   "parent-atlas-best-fit-score-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:2965",
+    "text": "**XGBOOST-FEATURE-PROJECTION-01** \u2014 populate and review a real mapping from the admitted"
+   },
+   {
+    "taskKey": "parent-atlas-best-fit-score-fabric:3013",
+    "text": "**XGBOOST-FEATURE-PROJECTION-01** \u2014 populate and review a real mapping from the"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "DDL",
+  "changes": [
+   "parent-atlas-error-embedding-768-migration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-error-embedding-768-migration:43",
+    "text": "3.2 Not done (depends on 3.1)."
+   },
+   {
+    "taskKey": "parent-atlas-error-embedding-768-migration:44",
+    "text": "3.3 Not done (depends on 3.1/3.2)."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-gpu-graph-vector-substrate"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-gpu-graph-vector-substrate:102",
+    "text": "5.1 Implement a cuGraph-backed (`core_number`) alternative for"
+   },
+   {
+    "taskKey": "parent-atlas-gpu-graph-vector-substrate:106",
+    "text": "5.2 Implement a cuGraph-backed (`betweenness_centrality`) alternative for the"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-graph-retrieval-proof"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:62",
+    "text": "Current evidence:"
+   },
+   {
+    "taskKey": "parent-atlas-graph-retrieval-proof:121",
+    "text": "Current evidence:"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-multi-agent-wave-plan"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-multi-agent-wave-plan:91",
+    "text": "3.5 **Worker E \u2014 Retrieval convergence.** Owns:"
+   },
+   {
+    "taskKey": "parent-atlas-multi-agent-wave-plan:135",
+    "text": "3.9 **Worker J \u2014 Graph substrate/convergence.** Owns:"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-neural-prefill-encoder"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-neural-prefill-encoder:3483",
+    "text": "Compare the cuGraph induced edge checksum with the TypeScript reference"
+   },
+   {
+    "taskKey": "parent-atlas-neural-prefill-encoder:3758",
+    "text": "Compare the cuGraph induced-edge checksum with the TypeScript reference"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "READ_ONLY",
+  "changes": [
+   "parent-atlas-neural-prefill-encoder",
+   "parent-atlas-unordered-execution-contract"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-neural-prefill-encoder:5134",
+    "text": "`npx tsx scripts/atlas/prove-one-packet-vector-lineage.mts` could not"
+   },
+   {
+    "taskKey": "parent-atlas-unordered-execution-contract:37",
+    "text": "0B.1 Re-run `npx tsx scripts/atlas/verify-graph-analysis-gates.mts`"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-neural-prefill-encoder"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-neural-prefill-encoder:12141",
+    "text": "Materialize validated tile vectors into `EmbeddingTileV1` records and"
+   },
+   {
+    "taskKey": "parent-atlas-neural-prefill-encoder:12157",
+    "text": "Materialize these vectors into validated `EmbeddingTileV1` records and"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-neural-prefill-encoder",
+   "parent-atlas-retrieval-fusion-reachability"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-neural-prefill-encoder:17454",
+    "text": "Classify the `90` unmapped callers and resolve the `2` executor-as-lane"
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-fusion-reachability:1698",
+    "text": "Classify the `90` unmapped callers and resolve whether the two"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-opencode-replay-proof"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-opencode-replay-proof:47",
+    "text": "Generate `atlas-phase3-6-proof.json`."
+   },
+   {
+    "taskKey": "parent-atlas-opencode-replay-proof:48",
+    "text": "Generate `atlas-phase3-6-proof.md`."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-pass-fabric"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-pass-fabric:3543",
+    "text": "ENG-TOPIC-ALGORITHM-CATALOG-01 \u2014 extend the existing `.okf` registries"
+   },
+   {
+    "taskKey": "parent-atlas-pass-fabric:4240",
+    "text": "CE-TOPIC-01 / CE-ALGO-01 Extend existing `.okf` registries only after"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-query-routing-classifier"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-query-routing-classifier:156",
+    "text": "Configure sparse vector with `Modifier.IDF`."
+   },
+   {
+    "taskKey": "parent-atlas-query-routing-classifier:164",
+    "text": "Configure sparse vector with `Modifier.IDF`."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-retrieval-fusion-reachability"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-retrieval-fusion-reachability:3207",
+    "text": "EG2-X4 Time the live workspace check on stable files (256.9 s measured while files were changing)."
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-fusion-reachability:3345",
+    "text": "NS-09 Time the live workspace check on stable files (EG2-X4); review the `@ts-expect-error` import."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "DB_WRITE",
+  "changes": [
+   "parent-atlas-retrieval-lineage-dag-convergence"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:13140",
+    "text": "Do not backfill, recompute, or route around the 39,114 short-hash /"
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:13182",
+    "text": "Do not backfill, recompute, or route around either mismatch. Whether"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "LOCAL_ARTIFACT",
+  "changes": [
+   "parent-atlas-retrieval-lineage-dag-convergence"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:16338",
+    "text": "HANDOFF-2026-09-21-STEP01-SESSION2 (fresh-session handoff; supersedes nothing, points at the entries above). Implement e"
+   },
+   {
+    "taskKey": "parent-atlas-retrieval-lineage-dag-convergence:16420",
+    "text": "HANDOFF-2026-09-22-STEP01-SESSION3 (fresh-session handoff; supersedes nothing, points at the entries above, including `H"
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "CODE_ONLY",
+  "changes": [
+   "parent-atlas-source-qualified-corpus-admission"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-source-qualified-corpus-admission:163",
+    "text": "F MCP cluster lookup, not started."
+   },
+   {
+    "taskKey": "parent-atlas-source-qualified-corpus-admission:176",
+    "text": "Phase F MCP cluster lookup, not started."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "LOCAL_ARTIFACT",
+  "changes": [
+   "parent-atlas-tensor-residency-integration",
+   "parent-atlas-tensor-residency-integration@src-5f86b563cb815f3a"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-tensor-residency-integration:188",
+    "text": "T2 one Arrow `feature_matrix_5` artifact created and hash-verified. **Blocked on"
+   },
+   {
+    "taskKey": "parent-atlas-tensor-residency-integration@src-5f86b563cb815f3a:5",
+    "text": "T2 one Arrow `feature_matrix_5` artifact created and hash-verified."
+   }
+  ]
+ },
+ {
+  "size": 2,
+  "mutationClass": "READ_ONLY",
+  "changes": [
+   "parent-atlas-tensor-residency-integration"
+  ],
+  "members": [
+   {
+    "taskKey": "parent-atlas-tensor-residency-integration:2237",
+    "text": "**TRACE-RERANKER-LIVE-HEALTH-01** remains open. A read-only probe to"
+   },
+   {
+    "taskKey": "parent-atlas-tensor-residency-integration:2244",
+    "text": "**TRACE-TOPOLOGY-LIVE-HEALTH-01** remains open. A read-only probe to"
+   }
+  ]
+ }
+]

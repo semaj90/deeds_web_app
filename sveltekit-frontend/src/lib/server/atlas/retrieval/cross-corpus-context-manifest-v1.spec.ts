@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { describe, expect, it } from 'vitest';
+import { materializeCandidateFeatureSnapshot, buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { materializeCandidateOrdinalMap, materializeOpenSpecTaskOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import { buildSearchRuntimeUniverseSelectedCandidateSetV1, fuseCrossCorpusUniverseSelectionsV1 } from './search-runtime-selected-candidate-set-v1.js';
 import { buildCrossCorpusContextManifestV1 } from './cross-corpus-context-manifest-v1.js';
@@ -129,7 +131,37 @@ describe('cross corpus context', () => {
     });
     const lanes = [...input.lanes, { selection, universe }, { selection: docSelection, universe: docUniverse }];
     const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: lanes.map(lane => lane.selection) });
-    const manifest = buildCrossCorpusContextManifestV1({ ...input, lanes, fusion });
+    const codeSnapshot = materializeCandidateFeatureSnapshot({ ordinalMap: map, featureRevision: 'test-features-v1',
+      producerRevision: 'test-producer-v1', rows: [{
+        schema: 'atlas.candidate-feature-row.v1', candidateOrdinal: 0, canonicalId: row.canonicalId,
+        packetKey: row.packetKey, sourceRef: row.sourceRef, workspaceRevision: row.workspaceRevision,
+        sourceRevision: row.sourceRevision, featureRevision: 'test-features-v1', laneMask: ['lexical'],
+        lexicalRelevance: 0.5,
+      }] });
+    const docSnapshot = buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: docMap, producerRevision: 'test' });
+    if (!docSnapshot || docSnapshot.snapshot.schema !== 'atlas.external-doc-candidate-feature-snapshot.v1') throw Error('DOC_SNAPSHOT_REQUIRED');
+    const bound = { ...input, lanes, fusion, codeFeatureSnapshots: [codeSnapshot], externalDocFeatureSnapshots: [docSnapshot.snapshot] };
+    const manifest = buildCrossCorpusContextManifestV1(bound);
+    expect(manifest.identityInput.evidenceRevisions.featureRevision).toMatch(/^sha256:/);
+    const diagnostic = materializeCandidateFeatureSnapshot({ ordinalMap: map,
+      featureRevision: 'mixed-code-bm25-diagnostic-v1', producerRevision: 'test', rows: [{
+        schema: 'atlas.candidate-feature-row.v1', candidateOrdinal: 0, canonicalId: row.canonicalId,
+        packetKey: row.packetKey, sourceRef: row.sourceRef, workspaceRevision: row.workspaceRevision,
+        sourceRevision: row.sourceRevision, featureRevision: 'mixed-code-bm25-diagnostic-v1',
+        laneMask: ['lexical'], lexicalRelevance: 0.5,
+        evidenceRefs: ['rank-projection:' + canonicalSha256V1({ canonicalId: row.canonicalId,
+          sourceRevision: row.sourceRevision, queryDigest: sha(query).slice(7), lexical: 0.5, recipe: 'bm25_csr_norm' })],
+      }] });
+    expect(() => buildCrossCorpusContextManifestV1({ ...bound, codeFeatureSnapshots: [diagnostic] })).not.toThrow();
+    const altered = materializeCandidateFeatureSnapshot({ ordinalMap: map,
+      featureRevision: 'mixed-code-bm25-diagnostic-v1', producerRevision: 'test',
+      rows: diagnostic.rows.map(r => ({ ...r, lexicalRelevance: 0.9 })) });
+    expect(() => buildCrossCorpusContextManifestV1({ ...bound, codeFeatureSnapshots: [altered] }))
+      .toThrow('CROSS_CONTEXT_CODE_FEATURE_QUERY_MISMATCH');
+    expect(() => buildCrossCorpusContextManifestV1({ ...bound, codeFeatureSnapshots: [{ ...codeSnapshot, snapshotChecksum: '0'.repeat(64) }] }))
+      .toThrow('CROSS_CONTEXT_FEATURE_BINDING');
+    expect(() => buildCrossCorpusContextManifestV1({ ...bound, externalDocFeatureSnapshots: [{ ...docSnapshot.snapshot, snapshotChecksum: '0'.repeat(64) }] }))
+      .toThrow('CROSS_CONTEXT_DOC_FEATURE_BINDING_MISMATCH');
     expect(manifest.v1.selectedNodeKeys).toContain('PACKET_CANDIDATE:packet:code');
     expect(manifest.identityInput.sourceRevisionBindings).toContainEqual({
       sourceRef: 'src/code.ts', sourceRevision: sha('code'),

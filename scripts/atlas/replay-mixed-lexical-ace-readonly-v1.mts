@@ -1,10 +1,11 @@
 import pg from 'pg';
 import { bindFusedPromptEvidenceV1 } from './lib/fused-prompt-evidence-binding-v1.mjs';
+import { selectMatchingCodeWorkspaceV1 } from './lib/mixed-workspace-selection-v1.mjs';
 import { assessReadonlyRankCoverageV1, bindQualifiedRankProjectionV1 } from './lib/qualified-rank-projection-binding-v1.mjs';
 import { bindMixedStructuralObservationV1 } from './lib/mixed-structural-observation-v1.mjs';
 import { observeMixedCompilerReferencesV1 } from './lib/mixed-compiler-reference-observation-v1.mjs';
 import { extractQualifiedSymbolQueryTermsV1, resolveUniqueQualifiedSymbolHitV1, resolveQualifiedSymbolAnchorV1 } from './lib/qualified-exact-symbol-hit-v1.mjs';
-import { mergeSymbolNominationsV1, symbolNominationTermsV1 } from './lib/merge-symbol-nominations-v1.mjs';
+import { mergeSymbolNominationsV1, symbolNominationTermsV1, orderQualifiedNominationsV1 } from './lib/merge-symbol-nominations-v1.mjs';
 import { readPinnedGoBm25ResponseV1 } from './lib/pinned-go-bm25-response-v1.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -20,6 +21,7 @@ import { buildBm25CorpusReferenceV1, scoreBm25QueryV1 } from './sparse/lib/bm25-
 import { searchDocCorpus } from '../../sveltekit-frontend/src/lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-citation-readback-v1.js';
 import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocContextManifestFromFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-context-manifest-v1.js';
+import { materializeCandidateFeatureSnapshot, candidateFeatureSnapshotOrdinalMapBindingErrorV1, type CandidateFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 import { buildExternalDocLexicalFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 import { materializeOpenSpecTaskOrdinalMapV1, materializeCandidateOrdinalMap } from '../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js';
 import { materializeCandidateFacetBitsetsV1, type CandidateFacetObservationV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-facet-bitsets-v1.js';
@@ -38,9 +40,19 @@ import { spanChecksumOf } from '../../sveltekit-frontend/src/lib/server/atlas/ex
 import type { PromptPlanSegmentV1 } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/prompt-plan-v1.js';
 import { buildManifestBoundPromptPlanV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/context-manifest-prompt-plan-v1.js';
 import { canonicalSha256V1 } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/canonical-hash-v1.js';
+import { readExternalDocFrozenUniverseV1 } from './lib/external-doc-frozen-universe-v1.mjs';
+import { bindExternalDocFtsScoreV1 } from './lib/external-doc-fts-score-binding-v1.mjs';
 import { qualifyNormalizedLineEndingSpanV1, verifyNormalizedLineEndingSpanReadbackV1, spanWithinRecordedLinesV1 } from './lib/chunk-source-span-v1.mjs';
 
 const query = process.argv.find(arg => arg.startsWith('--query='))?.slice(8) ?? 'pgvector HNSW';
+// Reject mismatched pinned responses before any database or worker calls.
+const earlyGoBm25Path = process.argv.find(arg => arg.startsWith('--go-bm25-response='))?.slice('--go-bm25-response='.length);
+const earlyGoBm25Sha = process.argv.find(arg => arg.startsWith('--go-bm25-sha256='))?.slice('--go-bm25-sha256='.length);
+if (Boolean(earlyGoBm25Path) !== Boolean(earlyGoBm25Sha)) throw Error('GO_BM25_PIN_REQUIRED');
+if (earlyGoBm25Path && earlyGoBm25Sha) {
+  if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(earlyGoBm25Path) || !/^[a-f0-9]{64}$/.test(earlyGoBm25Sha)) throw Error('GO_BM25_PIN_INVALID');
+  readPinnedGoBm25ResponseV1(readFileSync(earlyGoBm25Path), earlyGoBm25Sha, query);
+}
 const docProduct = process.argv.find(arg => arg.startsWith('--doc-product='))?.slice('--doc-product='.length).trim() ?? null;
 const docVersion = process.argv.find(arg => arg.startsWith('--doc-version='))?.slice('--doc-version='.length).trim() ?? null;
 if ((docProduct === null) !== (docVersion === null) || (docProduct !== null &&
@@ -194,7 +206,7 @@ if (goBm25Path && goBm25Sha) {
   if (!/^\.tmp\/review\/[\w.-]+\.json$/.test(goBm25Path) || !/^[a-f0-9]{64}$/.test(goBm25Sha))
     throw Error('GO_BM25_PIN_INVALID');
   const bytes = readFileSync(goBm25Path);
-  const { response, workspaceRevision, sourceRevisionByRef } = readPinnedGoBm25ResponseV1(bytes, goBm25Sha);
+  const { response, workspaceRevision, sourceRevisionByRef } = readPinnedGoBm25ResponseV1(bytes, goBm25Sha, query);
   const { mapQualifiedGoFtsResponseV1 } = await import('../../sveltekit-frontend/src/lib/server/retrieval/retrieve-candidates.js');
   const qualified = mapQualifiedGoFtsResponseV1(response, { workspaceRevision,
     sourceRevisionByRef, scorer: 'PARADEDB_BM25' }, query);
@@ -233,7 +245,7 @@ if (nominationTerms.length) {
 const codeRequests = mergeSymbolNominationsV1(symbolRequests, lexicalRequests, 25);
 const codeLineage = await readRetrievedChunkLineageV1(codeRequests, 'deeds-web-app');
 const codeRejected: string[] = [];
-const codeRows = codeLineage.flatMap(row => {
+const qualifiedCodeRows = codeLineage.flatMap(row => {
   if (row.status !== 'CHUNK_REVISION_QUALIFIED') { codeRejected.push(row.status); return []; }
   if (/(^|\/)(?:\.tmp|archive|archives|backups?|phase\d+-backups)(\/|$)/i.test(row.sourceRef)) {
     codeRejected.push('ARCHIVED_SOURCE'); return [];
@@ -248,7 +260,8 @@ const codeRows = codeLineage.flatMap(row => {
     const rank = codeRequests.findIndex(request => request.chunkRowId === row.chunkRowId);
   if (rank < 0) throw new Error('CODE_RETRIEVAL_IDENTITY_MISSING');
   return [{ ...row, rank }];
-}).slice(0, 5);
+});
+const codeRows = orderQualifiedNominationsV1(qualifiedCodeRows, codeRequests, 5);
 const codeWorkspaces = new Set(codeRows.map(row => row.workspaceRevision));
 if (codeWorkspaces.size > 1) throw new Error('CODE_WORKSPACE_MIXED');
 // Bind exact declaration evidence before sealing the candidate map and fusion.
@@ -346,12 +359,32 @@ try {
     throw new Error('DOC_VERSION_CITATION_MISMATCH');
   }
   const docMap = buildExternalDocLexicalOrdinalMapV1({ readback, query });
-  if (!docMap?.rowCount || !taskHits.length) throw new Error(
-    `MIXED_LEXICAL_COHORT_EMPTY:docs=${search.hits.length}:citations=${readback.citations.length}:tasks=${taskHits.length}:eligible=${cards.length}:mode=${search.mode}`
-  );
+  if (!docMap?.rowCount || !taskHits.length) {
+    const docBlocker = search.postgresNote ? 'POSTGRES_QUERY_UNAVAILABLE' :
+      !search.hits.length ? 'NO_MATCHING_DOCUMENTS' :
+      !readback.citations.length ? 'NO_VERIFIED_CITATIONS' : 'ORDINAL_MAP_UNQUALIFIED';
+    throw new Error(`MIXED_LEXICAL_COHORT_EMPTY:docs=${search.hits.length}:citations=${readback.citations.length}` +
+      `:tasks=${taskHits.length}:eligible=${cards.length}:mode=${search.mode}:docBlocker=${docBlocker}` +
+      `:ftsMode=${docFtsMode}:scope=${docProduct ?? 'UNSCOPED'}@${docVersion ?? 'UNPINNED'}` +
+      `:citationStatus=${readback.status}`);
+  }
   const queryDigest = hash(query);
   const common = { requestId, queryDigest, retrievalPolicyRevision: 'readonly-lexical-diagnostic-v1' };
+  const docFeatureEnvelope = buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: docMap,
+    producerRevision: 'atlas.external-doc-citation-readback.v1' });
+  if (!docFeatureEnvelope || docFeatureEnvelope.snapshot.schema !== 'atlas.external-doc-candidate-feature-snapshot.v1')
+    throw Error('DOC_FEATURE_SNAPSHOT_INVALID');
+  const docFeatureSnapshot = docFeatureEnvelope.snapshot;
   const docUniverse = { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: docMap };
+  const frozenDocs = readExternalDocFrozenUniverseV1(readFileSync('.tmp/review/external-doc-ordinal-universe-v1.json'));
+  const ftsByChunk = new Map(search.hits.filter(hit => hit.chunkId !== null)
+    .map(hit => [hit.chunkId!, hit.postgresFtsScore ?? null]));
+  const docFtsBindings = docMap.candidates.map(candidate => ({ candidateOrdinal: candidate.candidateOrdinal,
+    chunkId: candidate.chunkId, ...bindExternalDocFtsScoreV1(candidate, frozenDocs.byChunk.get(candidate.chunkId), ftsByChunk.get(candidate.chunkId)) }));
+  const docFtsSnapshot = { schema: 'atlas.external-doc-fts-diagnostic.v1', queryChecksum: docMap.queryChecksum,
+    ordinalMapChecksum: docMap.ordinalMapChecksum, frozenChecksum: frozenDocs.checksum,
+    producer: 'POSTGRES_TS_RANK', bindings: docFtsBindings };
+  const docFtsSnapshotChecksum = canonicalSha256V1(docFtsSnapshot);
   const canaryPath = process.argv.find(arg => arg.startsWith('--eg2-canary='))?.slice('--eg2-canary='.length);
   const canarySha = process.argv.find(arg => arg.startsWith('--eg2-sha256='))?.slice('--eg2-sha256='.length);
   if (Boolean(canaryPath) !== Boolean(canarySha)) throw new Error('EG2_CANARY_PATH_AND_CHECKSUM_REQUIRED');
@@ -417,16 +450,60 @@ try {
   });
   verifySearchRuntimeUniverseSelectedCandidateSetV1(docSelection, docUniverse);
   verifySearchRuntimeUniverseSelectedCandidateSetV1(taskSelection, taskUniverse);
-  const codeUniverse = codeMap ? { universeKind: 'PACKET_CANDIDATE' as const, ordinalMap: codeMap } : null;
-  const codeSelection = codeUniverse ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
-    ...common, universeMap: codeUniverse,
-    selectedCandidates: codeUniverse.ordinalMap.candidates.map(row => ({ candidateOrdinal: row.candidateOrdinal,
+  const task = taskMap.candidates[0];
+  const taskBinding = await resolveCurrentOpenSpecTaskBindingV1({
+    logicalTaskKey: task.taskStableKey, taskRevision: task.taskRevision,
+  });
+  // Historical code can be inspected independently, but cannot share a context
+  // manifest with a different task workspace. Keep its diagnostics below.
+  const codeUniverse = selectMatchingCodeWorkspaceV1(codeMap, taskMap.workspaceRevision, workspaceAuthority, taskBinding, task) as
+    { universeKind: 'PACKET_CANDIDATE'; ordinalMap: NonNullable<typeof codeMap> } | null;
+  const diagnosticCodeUniverse = codeMap ? { universeKind: 'PACKET_CANDIDATE' as const, ordinalMap: codeMap } : null;
+  const diagnosticCodeSelection = diagnosticCodeUniverse ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
+    ...common, universeMap: diagnosticCodeUniverse,
+    selectedCandidates: diagnosticCodeUniverse.ordinalMap.candidates.map(row => ({ candidateOrdinal: row.candidateOrdinal,
       canonicalId: row.canonicalId, packetKey: row.packetKey!, sourceRef: row.sourceRef!,
       sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
       score: 1 / (codeRows.find(r => r.canonicalChunkId === row.canonicalId)!.rank + 1),
       evidenceRefs: row.evidenceRefs })),
   }) : null;
+  const codeSelection = codeUniverse ? diagnosticCodeSelection : null;
+  if (diagnosticCodeSelection && diagnosticCodeUniverse)
+    verifySearchRuntimeUniverseSelectedCandidateSetV1(diagnosticCodeSelection, diagnosticCodeUniverse);
   if (codeSelection && codeUniverse) verifySearchRuntimeUniverseSelectedCandidateSetV1(codeSelection, codeUniverse);
+  // Preserve the code/document evidence chain independently when the task corpus
+  // belongs to another workspace. This diagnostic grants no workspace authority.
+  let codeFeatureSnapshot: CandidateFeatureSnapshotV1 | null = null;
+  let codeDocDiagnostic: { status: string; fusionChecksum: string; manifestChecksum: string;
+    codeCount: number; docCount: number; workspaceRevision: string; workspaceTrusted: boolean;
+    selectedKeys: string[]; canonicalAuthority: false; promptReadback?: {
+      status: string; tokens: number | null; promptSha256: string | null; tokenSha256: string | null;
+      modelId: string | null; failure?: string } } | null = null;
+  let codeDocManifestForReadback: ReturnType<typeof buildCrossCorpusContextManifestV1> | null = null;
+  let buildCodeDocSelectedManifest: ((keys: string[]) => ReturnType<typeof buildCrossCorpusContextManifestV1>) | null = null;
+  if (diagnosticCodeSelection && diagnosticCodeUniverse) {
+    const lanes = [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' as const },
+      ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
+      { selection: diagnosticCodeSelection, universe: diagnosticCodeUniverse }];
+    const codeDocFusion = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({ requestId,
+      lanes: lanes.map(lane => lane.selection), logicalLanes: lanes.map(lane => 'logicalLane' in lane ? lane.logicalLane : undefined) });
+    const codeDocManifest = buildCrossCorpusContextManifestV1({ query, requestId, tokenBudget: 4096,
+      lanes, fusion: codeDocFusion, retrievalPolicyRevision: common.retrievalPolicyRevision,
+      acePlaybookRevision: 'readonly-mixed-replay-v1' });
+    codeDocManifestForReadback = codeDocManifest;
+    buildCodeDocSelectedManifest = (keys: string[]) => buildCrossCorpusContextManifestV1({ query, requestId,
+      tokenBudget: 4096, lanes, fusion: codeDocFusion, retrievalPolicyRevision: common.retrievalPolicyRevision,
+      acePlaybookRevision: 'readonly-mixed-replay-v1', selectedUniverseKeys: keys,
+      externalDocFeatureSnapshots: [docFeatureSnapshot],
+      ...(codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}) });
+    verifyContextManifestV2Selection(codeDocManifest, { snapshotId: codeDocFusion.fusionChecksum,
+      ordinalMapChecksum: codeDocFusion.fusionChecksum, selectedOrdinals: codeDocFusion.fused.map((_, i) => i) });
+    codeDocDiagnostic = { status: 'SOURCE_BOUND_DIAGNOSTIC_ONLY', fusionChecksum: codeDocFusion.fusionChecksum,
+      manifestChecksum: codeDocManifest.identityChecksum, codeCount: codeRows.length, docCount: docMap.rowCount,
+      workspaceRevision: diagnosticCodeUniverse.ordinalMap.workspaceRevision,
+      workspaceTrusted: workspaceAuthority.status === 'TRUSTED' && workspaceAuthority.workspaceRevision === diagnosticCodeUniverse.ordinalMap.workspaceRevision,
+      selectedKeys: codeDocFusion.fused.map(row => row.universeKey), canonicalAuthority: false };
+  }
   const fusionStarted = performance.now();
   const fused = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
     requestId, lanes: [docSelection, ...(denseDocSelection ? [denseDocSelection] : []), taskSelection, ...(codeSelection ? [codeSelection] : [])],
@@ -455,10 +532,6 @@ try {
       topKeys: keys.slice(0, 10), fusionChecksum: result.fusionChecksum,
       elapsedMs: name === 'all' ? fusionElapsedMs : performance.now() - started });
   }
-  const task = taskMap.candidates[0];
-  const taskBinding = await resolveCurrentOpenSpecTaskBindingV1({
-    logicalTaskKey: task.taskStableKey, taskRevision: task.taskRevision,
-  });
   const snapshot = buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: docMap,
     producerRevision: 'atlas.external-doc-citation-readback.v1' });
   const manifest = snapshot && buildExternalDocContextManifestFromFeatureSnapshotV1({
@@ -476,6 +549,8 @@ try {
     lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []), { selection: taskSelection, universe: taskUniverse },
       ...(codeSelection && codeUniverse ? [{ selection: codeSelection, universe: codeUniverse }] : [])],
     retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
+    externalDocFeatureSnapshots: [docFeatureSnapshot],
+    ...(codeUniverse && codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}),
     ...(qualifiedBinding ? { taskBinding: qualifiedBinding } : {}),
   });
   verifyContextManifestV2Selection(mixedManifest, {
@@ -538,6 +613,8 @@ try {
       contentSha256: hash(rawSpan), sourceSpanBytes: span.endByte - span.startByte });
     promptItems.push({ key: 'PACKET_CANDIDATE:' + row.canonicalChunkId, text: content });
   }
+  let codeFeatureSnapshotDiagnostic: { checksum: string; ordinalMapChecksum: string; rows: number;
+    lexicalMeasured: number; semanticMeasured: number; workspaceAdmission: string } | null = null;
   let lexicalRankFeatures: { featureNames: string[]; rows: { canonicalId: string; sourceRevision: string; workspaceRevision: string; values: number[]; availability: boolean[] }[]; checksum: string } | null = null;
   let routingDiagnostic: { status: string; topState: string; recommendedFsmAction: string; executionAuthorized: false;
     policyState: string; allowMutation: boolean } | null = null;
@@ -711,8 +788,60 @@ try {
       facetDiagnostic = { checksum: facets.checksum, maskBytes: facets.maskBytes, manifest: facets.manifest, canonicalAuthority: false };
     }
     treeRankDiagnostics = projection.treeRankDiagnostics ?? null;
-    const aligned = bindQualifiedRankProjectionV1(rows, projection, new Set(fused.fused.map(f => f.universeKey)));
+    // A historical code projection is checked against its own frozen map when
+    // excluded from mixed fusion. It cannot contribute to the ACE selection.
+    const rankKeys = codeUniverse ? new Set(fused.fused.map(f => f.universeKey))
+      : new Set(codeMap?.candidates.map(c => 'PACKET_CANDIDATE:' + c.canonicalId) ?? []);
+    const aligned = bindQualifiedRankProjectionV1(rows, projection, rankKeys);
     rankEligibility = assessReadonlyRankCoverageV1(aligned);
+    // Seal only observed, source-bound code features. The separate EG2 and graph
+    // diagnostics have no serving admission and cannot populate canonical scores.
+    if (codeMap) {
+      const byId = new Map(aligned.map(row => [row.canonicalId, row]));
+      const featureRevision = 'mixed-code-bm25-diagnostic-v1';
+      const featureRows = codeMap.candidates.map(candidate => {
+        const observation = byId.get(candidate.canonicalId);
+        if (observation && (observation.sourceRevision !== candidate.sourceRevision
+          || observation.workspaceRevision !== candidate.workspaceRevision)) throw Error('CODE_FEATURE_SOURCE_BINDING_MISMATCH');
+        const lexical = observation?.availability[4] ? observation.values[4]! : null;
+        return {
+          schema: 'atlas.candidate-feature-row.v1' as const, candidateOrdinal: candidate.candidateOrdinal,
+          canonicalId: candidate.canonicalId, packetKey: candidate.packetKey, sourceRef: candidate.sourceRef,
+          treeNodeId: candidate.treeNodeId, symbolVersionId: candidate.symbolVersionId,
+          workspaceRevision: candidate.workspaceRevision, sourceRevision: candidate.sourceRevision,
+          graphRevision: candidate.graphRevision, semanticRevision: candidate.semanticRevision,
+          representationBindings: candidate.representationBindings, degradedIdentity: candidate.degradedIdentity,
+          featureRevision, lexicalRelevance: lexical, laneMask: lexical === null ? [] : ['lexical' as const],
+          evidenceRefs: [...candidate.evidenceRefs, ...(lexical === null ? [] : ['rank-projection:' + canonicalSha256V1({
+            canonicalId: candidate.canonicalId, sourceRevision: candidate.sourceRevision, queryDigest, lexical,
+            recipe: 'bm25_csr_norm',
+          })])],
+        };
+      });
+      const snapshot = materializeCandidateFeatureSnapshot({ ordinalMap: codeMap, rows: featureRows,
+        featureRevision, producerRevision: 'mixed-readonly-bm25-v1' });
+      codeFeatureSnapshot = snapshot;
+      const bindingError = candidateFeatureSnapshotOrdinalMapBindingErrorV1({ snapshot, ordinalMap: codeMap });
+      if (bindingError) throw Error('CODE_FEATURE_SNAPSHOT_BINDING:' + bindingError);
+      if (codeDocDiagnostic && diagnosticCodeUniverse && diagnosticCodeSelection) {
+        const diagnosticLanes = [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' as const },
+          ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
+          { selection: diagnosticCodeSelection, universe: diagnosticCodeUniverse }];
+        codeDocManifestForReadback = buildCrossCorpusContextManifestV1({ query, requestId, tokenBudget: 4096,
+          lanes: diagnosticLanes, fusion: await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
+            requestId, lanes: diagnosticLanes.map(lane => lane.selection),
+            logicalLanes: diagnosticLanes.map(lane => 'logicalLane' in lane ? lane.logicalLane : undefined),
+          }), retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
+          codeFeatureSnapshots: [snapshot], externalDocFeatureSnapshots: [docFeatureSnapshot] });
+        codeDocDiagnostic.manifestChecksum = codeDocManifestForReadback.identityChecksum;
+      }
+      codeFeatureSnapshotDiagnostic = { checksum: snapshot.snapshotChecksum, ordinalMapChecksum: codeMap.ordinalMapChecksum,
+        rows: snapshot.rowCount, lexicalMeasured: snapshot.rows.filter(row => row.lexicalRelevance !== null).length,
+        semanticMeasured: snapshot.rows.filter(row => row.semanticRelevance !== null).length,
+        workspaceAdmission: workspaceAuthority.status === 'TRUSTED' && workspaceAuthority.workspaceRevision === codeMap.workspaceRevision
+          ? 'TRUSTED_MATCH' : 'UNPROVEN' };
+    }
+
     const belief = projection.routingDiagnostic;
     if (belief?.schema !== 'atlas.cognitive-hmm-belief.v1' || belief.fsmAuthorityPreserved !== true
       || belief.canonicalAuthority !== false || !Number.isFinite(belief.posteriorSum) || Math.abs(belief.posteriorSum - 1) > 1e-6
@@ -744,7 +873,39 @@ try {
     status: 'UNAVAILABLE', tokens: null, selected: 0, rejectedCode: rejectedPromptCode,
   };
   let promptSelection: { selectedIds: string[]; droppedIds: string[] } | null = null;
-  const boundPromptItems = bindFusedPromptEvidenceV1(promptItems, fused.fused);
+  const fusedPromptKeys = new Set(fused.fused.map(row => row.universeKey));
+  const boundPromptItems = bindFusedPromptEvidenceV1(promptItems.filter(item => fusedPromptKeys.has(item.key)), fused.fused);
+  // Measure the separate code/document diagnostic with its own fusion identity.
+  if (codeDocDiagnostic && codeDocManifestForReadback && tokenizerEndpoint && tokenizerModel) {
+    try {
+      const diagnosticKeys = new Set(codeDocDiagnostic.selectedKeys);
+      const diagnosticItems = promptItems.filter(item => diagnosticKeys.has(item.key));
+      if (diagnosticItems.length !== diagnosticKeys.size) throw Error('CODE_DOC_EVIDENCE_MISSING');
+      const byKey = new Map(diagnosticItems.map(item => [item.key, item.text]));
+      let keys = [...codeDocDiagnostic.selectedKeys];
+      let chat: Awaited<ReturnType<typeof readSerializedChatTokensV1>>;
+      let selectedManifest = codeDocManifestForReadback;
+      const budget = Math.min(4096, LLAMA_SERVER_CONTEXT_LIMIT_TOKENS - DEFAULT_RESERVED_OUTPUT_TOKENS);
+      for (;;) {
+        if (!keys.length) throw Error('CODE_DOC_PROMPT_BUDGET_EXHAUSTED');
+        selectedManifest = buildCodeDocSelectedManifest!(keys);
+        const rendered = [JSON.stringify(selectedManifest), ...keys.map(key => byKey.get(key)!)].join('\n');
+        chat = await readSerializedChatTokensV1({ endpoint: tokenizerEndpoint, modelId: tokenizerModel,
+          messages: [{ role: 'user', content: rendered }], timeoutMs: 5000 });
+        if (chat.tokens <= budget) break;
+        keys.pop();
+      }
+      if (!keys.some(key => key.startsWith('PACKET_CANDIDATE:')) || !keys.some(key => key.startsWith('EXTERNAL_DOC_CHUNK:')))
+        throw Error('CODE_DOC_BOTH_LANES_REQUIRED');
+      codeDocDiagnostic.selectedKeys = keys;
+      codeDocDiagnostic.manifestChecksum = selectedManifest.identityChecksum;
+      codeDocDiagnostic.promptReadback = { ...chat, status: chat.tokens <= Math.min(4096,
+        LLAMA_SERVER_CONTEXT_LIMIT_TOKENS - DEFAULT_RESERVED_OUTPUT_TOKENS) ? 'WITHIN_BUDGET' : 'OVER_BUDGET' };
+    } catch (error) {
+      codeDocDiagnostic.promptReadback = { status: 'UNAVAILABLE', tokens: null, promptSha256: null,
+        tokenSha256: null, modelId: tokenizerModel, failure: error instanceof Error ? error.message : 'TOKEN_READBACK_UNAVAILABLE' };
+    }
+  }
   // Exercise the canonical order-preserving fallback without inventing learned scores.
   const sourceByKey = new Map([
     ...readback.citations.map(row => ['EXTERNAL_DOC_CHUNK:' + row.chunkId, row.url] as const),
@@ -795,7 +956,8 @@ try {
     lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
       { selection: taskSelection, universe: taskUniverse }, ...(codeSelection && codeUniverse ? [{ selection: codeSelection, universe: codeUniverse }] : [])],
     retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
-    selectedUniverseKeys, ...(selectedTaskBinding ? { taskBinding: selectedTaskBinding } : {}),
+    selectedUniverseKeys, externalDocFeatureSnapshots: [docFeatureSnapshot], ...(codeUniverse && codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}),
+    ...(selectedTaskBinding ? { taskBinding: selectedTaskBinding } : {}),
   }) : null;
   if (selectedManifest) verifyContextManifestV2Selection(selectedManifest, {
     snapshotId: fused.fusionChecksum, ordinalMapChecksum: fused.fusionChecksum,
@@ -932,10 +1094,14 @@ try {
     status: manifest && codeSelection ? 'MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC' : manifest ? 'MIXED_FUSION_DOC_CONTEXT_PROVEN' : 'BLOCKED',
     identity, head: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
     querySha256: queryDigest, docMode: search.mode, docFtsMode, citationStatus: readback.status,
+    docFtsEvidence: { owner: 'POSTGRES_TS_RANK', snapshotChecksum: docFtsSnapshotChecksum,
+      queryChecksum: docMap.queryChecksum, ordinalMapChecksum: docMap.ordinalMapChecksum, frozenChecksum: frozenDocs.checksum,
+      ordinalMapSha256: frozenDocs.ordinalMapSha256, bindings: docFtsBindings, canonicalAuthority: false },
     documentVersionScope: docProduct ? { product: docProduct, version: docVersion, status: 'REQUEST_FILTER_MATCHED', runtimeCompatibility: docRuntimeBinding.status, runtimeVersion: docRuntimeBinding.actual }
       : { product: null, version: null, status: 'UNQUALIFIED_DIAGNOSTIC' },
-    docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks,
+    docCount: docMap.rowCount, taskCount: taskMap.rowCount, staleTasksExcluded: staleTasks, codeDocDiagnostic,
     code: { retrieved: codeResult.packets.length, deployedBm25Nominations: goBm25Requests.length,
+      contextSelectionStatus: codeMap && !codeUniverse ? 'WORKSPACE_REVISION_MISMATCH' : codeUniverse ? 'SAME_WORKSPACE_UNPROVEN' : 'NO_CODE_UNIVERSE',
       deployedBm25ResponseSha256: goBm25Sha ?? null, exactSymbolNominations: symbolRequests.length,
       lineageQualified: codeLineage.filter(r => r.status === 'CHUNK_REVISION_QUALIFIED').length,
       localByteVerified: codeRows.length, rejected: codeRejected, missingRevision: codeResult.packets.length - lexicalRequests.length,
@@ -974,12 +1140,15 @@ try {
     mixedTaskWorkspaceStatus: mixedTaskWorkspaceMatches ? 'TRUSTED_MATCH' : 'UNPROVEN_OR_MIXED',
     taskBoundDocumentManifestProven: Boolean(manifest?.identityInput.taskBinding),
     mixedContextManifestProven: true, mixedManifestChecksum: mixedManifest.identityChecksum,
+    docFeatureSnapshotChecksum: docFeatureSnapshot.snapshotChecksum,
+    codeFeatureBoundToMixedManifest: Boolean(codeUniverse && codeFeatureSnapshot),
+    codeFeatureBoundToDiagnosticManifest: Boolean(codeDocManifestForReadback?.identityInput.evidenceRevisions.featureRevision),
     serializedManifestTokenReadback: tokenReadback,
     diagnosticWholePromptTokenReadback: wholePrompt,
     promptEvidenceBinding: { scoreOwner: 'SEARCH_RUNTIME_RRF', graphAndQuality: 'UNAVAILABLE',
       count: boundPromptItems.length, checksum: hash(JSON.stringify(boundPromptItems.map(({ id, relevanceScore }) => [id, relevanceScore]))) },
     promptSelection, verifiedCodeSpans, selectedManifestChecksum: selectedManifest?.identityChecksum ?? null,
-    selectedUniverseKeys, selectedManifest, diagnosticChatTokenReadback,
+    selectedUniverseKeys, selectedManifest, codeFeatureSnapshotDiagnostic, diagnosticChatTokenReadback,
     diagnosticBudget: { aceInputLimit: 4096, contextLimit: LLAMA_SERVER_CONTEXT_LIMIT_TOKENS, reservedOutput: DEFAULT_RESERVED_OUTPUT_TOKENS, basis: 'PLAN_DEFAULTS_RUNTIME_CAPACITY_UNVERIFIED' },
     selectedSymbolEvidence: earlySymbolEvidence.filter(row => selectedKeySet.has('PACKET_CANDIDATE:' + row.canonicalId)),
     selectedTaskBinding: Boolean(selectedTaskBinding), selectedPromptReadback, diagnosticPromptPlan, lexicalRankFeatures, codeEg2Receipt, oboDiagnostics, treeRankDiagnostics, structuralDiagnostics, facetDiagnostic, routingDiagnostic, rankEligibility, fallbackReceipt, fallbackChecksum, diagnosticTrace, diagnosticTraceChecksum, diagnosticDag, dagExecution,

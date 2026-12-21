@@ -7,8 +7,9 @@ import {
 	buildExternalDocContextManifestFromFeatureSnapshotV1,
 	buildExternalDocContextManifestV1,
 	buildExternalDocLexicalOrdinalMapV1,
+	buildExternalDocCandidateOrdinalMapV1,
 } from './external-doc-context-manifest-v1.js';
-import { buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { verifyExternalDocDenseFeatureSnapshotV1, buildExternalDocDenseFeatureSnapshotV1, buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { recommendFromOfficialDocReadbackV1 } from './external-doc-dspy-v1.js';
 import { ordinalUniverseMapV1Schema } from '../features/canonical-candidate-v1.js';
 
@@ -65,6 +66,53 @@ function dependencies(overrides: Partial<ExternalDocTaskContextDependenciesV1> =
 }
 
 describe('buildExternalDocTaskContextV1', () => {
+  it('rejects incomplete version scope and mismatched canonical citations in both lanes', async () => {
+    const searchLexical = vi.fn().mockResolvedValue({ query: '$state', mode: 'POSTGRES_FTS', postgresNote: null, hits: [hit] });
+    const deps = dependencies({ searchLexical });
+    const input = { pool: null, taskRef: { logicalTaskKey: taskKey, taskRevision } };
+    expect(await buildExternalDocTaskContextV1({ ...input, product: 'svelte' }, deps))
+      .toMatchObject({ status: 'BLOCKED_DOC_SCOPE', reason: 'PRODUCT_AND_VERSION_REQUIRED_TOGETHER' });
+    expect(searchLexical).not.toHaveBeenCalled();
+    const scope = { product: 'svelte', productVersion: '4.0' };
+    expect(await buildExternalDocTaskContextV1({ ...input, ...scope, lexicalQuery: '$state' }, deps))
+      .toMatchObject({ reason: 'DOC_CITATION_SCOPE_MISMATCH' });
+    expect(await buildExternalDocTaskContextV1({ ...input, ...scope, queryVector: Array(768).fill(1) }, deps))
+      .toMatchObject({ reason: 'DOC_CITATION_SCOPE_MISMATCH' });
+  });
+
+  it('rechecks workspace authority after dense readback', async () => {
+    const deps = dependencies({ resolveWorkspace: vi.fn()
+      .mockResolvedValueOnce({ status: 'TRUSTED', workspaceRevision: 'w1' })
+      .mockResolvedValueOnce({ status: 'UNAVAILABLE', reason: 'NO_OPERATOR_PIN' }) });
+    expect(await buildExternalDocTaskContextV1({ pool: null, taskRef: { logicalTaskKey: taskKey, taskRevision },
+      queryVector: Array(768).fill(1) }, deps)).toMatchObject({ reason: 'WORKSPACE_AUTHORITY_CHANGED' });
+  });
+  it('binds official lexical readback to the current task and workspace manifest', async () => {
+    const searchLexical = vi.fn().mockResolvedValue({ query: '$state runes', mode: 'POSTGRES_FTS', postgresNote: null, hits: [hit] });
+    const deps = dependencies({ searchLexical });
+    const result = await buildExternalDocTaskContextV1({ pool: null, taskRef: { logicalTaskKey: taskKey, taskRevision },
+      lexicalQuery: '$state runes', product: 'svelte', productVersion: '5.0' }, deps);
+    expect(result.status).toBe('VERIFIED_CONTEXT_MANIFEST');
+    if (result.status !== 'VERIFIED_CONTEXT_MANIFEST') throw new Error('expected manifest');
+    expect(result.contextManifest.schema).toBe('atlas.context-manifest.v2');
+    expect(result.contextManifest.identityInput.taskBinding).toMatchObject({ logicalTaskKey: taskKey, taskRevision });
+    expect(result.workspaceRevision).toBe(`sha256:${'a'.repeat(64)}`);
+    expect(searchLexical).toHaveBeenCalledWith(expect.objectContaining({ canonicalOfficialOnly: true, limit: 4, productVersion: '5.0' }));
+    expect(deps.searchDense).not.toHaveBeenCalled();
+  });
+
+  it('refuses lexical fallback and authority changes before exposing a manifest', async () => {
+    const searchLexical = vi.fn().mockResolvedValue({ query: '$state', mode: 'LOCAL_LEXICAL', hits: [hit], postgresNote: 'down' });
+    const deps = dependencies({ searchLexical });
+    const input = { pool: null, taskRef: { logicalTaskKey: taskKey, taskRevision }, lexicalQuery: '$state' };
+    expect(await buildExternalDocTaskContextV1(input, deps)).toMatchObject({ reason: 'CANONICAL_LEXICAL_SEARCH_UNAVAILABLE' });
+    expect(deps.readback).not.toHaveBeenCalled();
+    searchLexical.mockResolvedValue({ query: '$state', mode: 'POSTGRES_FTS', postgresNote: null, hits: [hit] });
+    const changing = dependencies({ searchLexical, resolveWorkspace: vi.fn()
+      .mockResolvedValueOnce({ status: 'TRUSTED', workspaceRevision: `sha256:${'a'.repeat(64)}` })
+      .mockResolvedValueOnce({ status: 'UNAVAILABLE', reason: 'NO_OPERATOR_PIN' }) });
+    expect(await buildExternalDocTaskContextV1(input, changing)).toMatchObject({ reason: 'WORKSPACE_AUTHORITY_CHANGED' });
+  });
 	it('refuses DSPy recommendations from unqualified dense ordering before launching a worker', async () => {
 		const result = await buildExternalDocTaskContextV1(baseInput, dependencies());
 		if (!result.candidateOrdinalMap) throw new Error('expected candidate map');
@@ -253,4 +301,35 @@ describe('buildExternalDocTaskContextV1', () => {
 		expect(result.candidateOrdinalMap).toBeNull();
 		expect(result.candidateSelection).toEqual([]);
 	});
+});
+
+describe('external document dense diagnostic feature binding', () => {
+  it('binds scores by source identity and rejects substitutions', () => {
+    const ordinalMap = buildExternalDocCandidateOrdinalMapV1({
+      readback: verifiedReadback, queryVectorChecksum: 'sha256:' + '1'.repeat(64),
+      queryRecipeRevision: 'stored-anchor-test-v1',
+    });
+    if (!ordinalMap) throw new Error('expected dense map');
+    const score = { chunkId: 'chunk-1', sourceRevision: 'sha256:' + 'b'.repeat(64),
+      chunkChecksum: 'd'.repeat(64), cosine: 0.75 };
+    const input = { ordinalMap, scores: [score], representationRevision: 'fixture-eg1-v1', producerRevision: 'test-v1' };
+    const snapshot = buildExternalDocDenseFeatureSnapshotV1(input);
+    expect(snapshot?.snapshot).toMatchObject({ featureRevision: 'external-doc-dense-cosine-diagnostic-v1',
+      representationAdmission: 'PARITY_UNPROVEN', rows: [{ cosine: 0.75 }] });
+    const verification = { ordinalMap, featureSnapshot: snapshot, expectedRepresentationRevision: 'fixture-eg1-v1', expectedProducerRevision: 'test-v1' };
+    expect(verifyExternalDocDenseFeatureSnapshotV1(verification)).toBe(true);
+    const altered = structuredClone(snapshot);
+    if (!altered || altered.snapshot.schema !== 'atlas.external-doc-dense-feature-snapshot.v1') throw new Error('expected dense snapshot');
+    altered.snapshot.rows[0]!.cosine = 0.2;
+    expect(verifyExternalDocDenseFeatureSnapshotV1({ ...verification, featureSnapshot: altered })).toBe(false);
+    expect(verifyExternalDocDenseFeatureSnapshotV1({ ...verification, expectedRepresentationRevision: 'other' })).toBe(false);
+    expect(buildExternalDocDenseFeatureSnapshotV1({ ...input, scores: [{ ...score, chunkId: 'other' }] })).toBeNull();
+    expect(buildExternalDocDenseFeatureSnapshotV1({ ...input, scores: [{ ...score, sourceRevision: 'sha256:' + '2'.repeat(64) }] })).toBeNull();
+    expect(buildExternalDocDenseFeatureSnapshotV1({ ...input, scores: [{ ...score, cosine: NaN }] })).toBeNull();
+    const tampered = structuredClone(ordinalMap);
+    tampered.candidates[0]!.chunkChecksum = '3'.repeat(64);
+    expect(buildExternalDocDenseFeatureSnapshotV1({ ...input, ordinalMap: tampered })).toBeNull();
+    expect(buildExternalDocContextManifestFromFeatureSnapshotV1({ requestId: 'r', query: 'test query',
+      tokenBudget: 512, readback: verifiedReadback, featureSnapshot: snapshot })).toBeNull();
+  });
 });

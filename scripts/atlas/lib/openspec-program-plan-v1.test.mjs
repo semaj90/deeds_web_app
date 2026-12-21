@@ -226,6 +226,19 @@ test('package feasibility reports lower bound without relaxing boundaries or sel
   assert.equal(result.tasksSelected, 0);
 });
 
+test('feasibility counts every undersized or oversized full chunk and tail', () => {
+  const rows = Array.from({ length: 9 }, (_, i) => ({
+    taskKey: `bounded:${i}`, change: 'bounded', mutationClass: 'CODE_ONLY', gateState: 'READY',
+    program: { wave: 1, architecture: { programId: 'P', milestoneId: 'M1' } },
+  }));
+  const small = analyzeWorkPackageFeasibility(rows, { currentChunkSize: 2, minimumTasksPerPackage: 3 });
+  assert.equal(small.currentPackageCount, 5);
+  assert.equal(small.currentUndersizedPackageCount, 5);
+  const large = analyzeWorkPackageFeasibility(rows, { currentChunkSize: 4, maximumTasksPerPackage: 3 });
+  assert.equal(large.currentOversizedPackageCount, 2);
+  assert.equal(large.currentUndersizedPackageCount, 1);
+});
+
 test('READY does not imply scheduler selection; only explicit selected task keys pass', () => {
   const row = { ...task('x', 'unit test'), selectionKey: 'stable:x:1', gateState: 'READY' };
   assert.equal(classifyGateState({ ...row, controllerState: 'ACTIONABLE' }), 'READY');

@@ -132,6 +132,11 @@ test('frozen lexical/structural evaluation binds sparse rows to a checksummed or
     assert.equal(result.queries[0].lexical.scoredTop[0].candidateId, candidate.candidateId);
     assert.ok(result.queries[0].lexical.scoredTop[0].score > 0);
     assert.equal(result.queries[0].structural.firstPositiveRank, 1);
+    for (const lane of ['lexical', 'structural']) {
+      assert.deepEqual(result.queries[0][lane].rankedCandidateIdsAt10, [candidate.candidateId]);
+      assert.equal(result.queries[0][lane].nominationCount, 1);
+    }
+    assert.deepEqual(result.queries[1].structural.rankedCandidateIdsAt10, []);
     assert.equal(result.queries[0].hardNegativeCount, 0);
     assert.equal(result.queries[0].structural.hits[0].sourceRef, candidate.sourceRef);
     assert.equal(result.queries[1].lexical.firstPositiveRank, 1);

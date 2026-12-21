@@ -1,0 +1,48 @@
+{
+ "schema": "atlas.repo-analysis-manifest.v1",
+ "topic": "openspec-taskboard",
+ "canonicalAuthority": false,
+ "generatedAt": "2026-12-21T07:33:30.421Z",
+ "board": {
+  "path": "docs/reports/openspec-workboard-v1.json",
+  "sha256": "sha256:6d07030bc3385610dabe27390edbe08770dea1fa4b375b3cb4560a4718ef3c1b",
+  "flags": "--include-secondary-roots --include-nested-roots",
+  "changes": 150,
+  "tasks": 16909
+ },
+ "archivedPriorBoard": "docs/reports/archive/2026-12-20-openspec-workboard-v1/manifest.json",
+ "builders": [
+  "scripts/atlas/build-openspec-workboard-v1.mjs",
+  "scripts/atlas/build-openspec-taskboard-ace-packets-v1.mjs",
+  "scripts/atlas/build-openspec-taskboard-obo-tuples-v1.py"
+ ],
+ "files": [
+  {
+   "path": "repo-analysis/openspec-taskboard/ace-packets/packets.json",
+   "sha256": "sha256:9c6f77a764029859bbaa1991cc7525fd3be2bd6ae472ef43fa4b50145ff04ee0",
+   "bytes": 549590
+  },
+  {
+   "path": "repo-analysis/openspec-taskboard/ace-packets/packets.ndjson",
+   "sha256": "sha256:c8b0d7b8cf11ac7b1fee095ddae1b198fbe4af23a88b37cc7cba08cb2a476757",
+   "bytes": 477423
+  },
+  {
+   "path": "repo-analysis/openspec-taskboard/obo-tuples/tuples.json",
+   "sha256": "sha256:74418fc1a6d49090849eed9637af2c6ce1c8eaad4a89697f5a93fd2f8f7a63a4",
+   "bytes": 320080
+  },
+  {
+   "path": "repo-analysis/openspec-taskboard/obo-tuples/report.json",
+   "sha256": "sha256:e9e623ed18631ca8cb77b12f9c35db42e21087c0ffba753b9d2be4768e7f357b",
+   "bytes": 723
+  }
+ ],
+ "writes": {
+  "db": 0,
+  "cache": 0,
+  "qdrant": 0,
+  "neo4j": 0,
+  "modelCalls": 0
+ }
+}

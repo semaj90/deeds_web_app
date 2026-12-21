@@ -95,6 +95,16 @@ export async function writeActionAtomically(
     const inputHash = sha256(JSON.stringify(req.inputPacket));
 
     return db.transaction(async (tx) => {
+        // Existing canonical runs may receive additional lifecycle events.
+        // Verify their ownership before acknowledging even an idempotent delivery.
+        const [existingRun] = canonicalWrite ? await tx.select({
+            runId: agentRuns.runId, tenantId: agentRuns.tenantId,
+            workflowName: agentRuns.workflowName, workflowVersion: agentRuns.workflowVersion,
+        }).from(agentRuns).where(eq(agentRuns.runId, runId)).limit(1) : [];
+        if (existingRun && (existingRun.tenantId !== req.tenantId || existingRun.workflowName !== req.workflowName
+            || existingRun.workflowVersion !== req.workflowVersion)) {
+            throw new Error('CANONICAL_WORKFLOW_RUN_SCOPE_MISMATCH');
+        }
         if (canonicalWrite) {
             const [existingCanonical] = await tx
                 .select({ payload: workflowEvents.payload })
@@ -159,8 +169,30 @@ export async function writeActionAtomically(
             };
         }
 
+        if (canonicalWrite && existingRun) {
+            const [head] = await tx.select({ payload: workflowEvents.payload, sequenceNo: workflowEvents.sequenceNo })
+                .from(workflowEvents).where(eq(workflowEvents.runId, runId))
+                .orderBy(desc(workflowEvents.sequenceNo)).limit(1);
+            if (!head || canonicalWrite.sequenceNo <= head.sequenceNo) {
+                throw new Error('CANONICAL_WORKFLOW_EVENT_OUT_OF_ORDER');
+            }
+            const previous = (head.payload as Record<string, unknown>).canonicalEvent as WorkflowActionEventV1 | undefined;
+            if (!previous || previous.workflowId !== canonicalWrite.event.workflowId
+                || previous.workflowRevision !== canonicalWrite.event.workflowRevision) {
+                throw new Error('CANONICAL_WORKFLOW_EVENT_STALE_ATTEMPT');
+            }
+            const [actionHead] = await tx.select({ payload: workflowEvents.payload }).from(workflowEvents)
+                .where(and(eq(workflowEvents.runId, runId), eq(workflowEvents.actionId, actionId)))
+                .orderBy(desc(workflowEvents.sequenceNo)).limit(1);
+            const priorAction = (actionHead?.payload as Record<string, unknown> | undefined)?.canonicalEvent as WorkflowActionEventV1 | undefined;
+            if (priorAction && (priorAction.dagNodeId !== canonicalWrite.event.dagNodeId
+                || priorAction.attempt > canonicalWrite.event.attempt)) {
+                throw new Error('CANONICAL_WORKFLOW_EVENT_STALE_ATTEMPT');
+            }
+        }
+
         // 1. agent_runs
-        await tx.insert(agentRuns).values({
+        if (!existingRun) await tx.insert(agentRuns).values({
             runId,
             workflowName:    req.workflowName,
             workflowVersion: req.workflowVersion,
@@ -172,7 +204,9 @@ export async function writeActionAtomically(
         } satisfies NewAgentRun);
 
         // 2. agent_run_actions
-        await tx.insert(agentRunActions).values({
+        const [existingAction] = existingRun ? await tx.select({ actionId: agentRunActions.actionId })
+            .from(agentRunActions).where(and(eq(agentRunActions.runId, runId), eq(agentRunActions.actionId, actionId))).limit(1) : [];
+        if (!existingAction) await tx.insert(agentRunActions).values({
             actionId,
             runId,
             sequenceNo:      canonicalWrite?.sequenceNo ?? 1,

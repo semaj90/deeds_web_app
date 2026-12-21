@@ -474,6 +474,13 @@ describe('ORF-7 read-tool input bounds', () => {
     }).success).toBe(false);
   });
 
+  it('requires a current-task reference and query label for vectorless DOCS retrieval', () => {
+    const task_ref = { logical_task_key: 'task:1', task_revision: `sha256:${'a'.repeat(64)}` };
+    expect(atlasPacketDenseSearchInputSchema.safeParse({ scope: 'DOCS', query_label: 'pgvector HNSW', task_ref }).success).toBe(true);
+    expect(atlasPacketDenseSearchInputSchema.safeParse({ scope: 'DOCS', query_label: 'pgvector HNSW' }).success).toBe(false);
+    expect(atlasPacketDenseSearchInputSchema.safeParse({ scope: 'DOCS', task_ref }).success).toBe(false);
+  });
+
   it('bounds feature evidence tuple requests to a short id and sixteen existing rows', () => {
     expect(featureEvidenceTuplesInputSchema.parse({ featureId: 'feature-a' })).toEqual({
       featureId: 'feature-a',

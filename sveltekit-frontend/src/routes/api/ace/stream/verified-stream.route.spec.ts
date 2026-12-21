@@ -11,12 +11,16 @@ vi.mock('$lib/server/ace/gemma4-invocation.js', () => ({
 import { GET, POST } from './+server';
 
 const workspaceId = '123e4567-e89b-12d3-a456-426614174000';
-function event(body: unknown, execute?: ReturnType<typeof vi.fn>) {
+function event(body: unknown, execute?: ReturnType<typeof vi.fn>, persistContextManifestReadback?: ReturnType<typeof vi.fn>) {
   return {
     request: new Request('http://app.test/api/ace/stream', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     }),
-    locals: { user: { id: '7' }, ...(execute ? { verifiedContextService: { execute } } : {}) },
+    locals: {
+      user: { id: '7' },
+      ...(execute ? { verifiedContextService: { execute } } : {}),
+      ...(persistContextManifestReadback ? { persistContextManifestReadback } : {}),
+    },
   } as never;
 }
 describe('verified ACE stream', () => {
@@ -40,7 +44,65 @@ describe('verified ACE stream', () => {
     expect(events).toContain('"content":"answer"');
     expect(events).toContain('"type":"ace.inference"');
     expect(events).toContain('"verifiedInputTokens":123');
+    expect(events).toContain('"canonicalAuthority":false');
+    expect(events).toContain('"writesPerformed":false');
     expect(events).toContain('"type":"done"');
+  });
+
+  it('fails closed when generated model disagrees with hydrated modelRevision', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'ADMITTED' });
+    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u',
+      modelRevision: 'ornith-1.5-9b', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120,
+      contextManifestChecksum: 'm', contextPacketDigest: 'p', promptPlanChecksum: 'q' });
+    mocks.invoke.mockResolvedValue({ finish_reason: 'stop', model: 'wrong-model', verifiedInputTokens: 10, promptTokenSha256: 'b'.repeat(64) });
+    const events = await (await POST(event({ query: 'question', workspaceId }, execute))).text();
+    expect(events).toContain('VERIFIED_CONTEXT_MODEL_UNAVAILABLE');
+    expect(events).not.toContain('"type":"ace.inference"');
+  });
+
+  it('persists and verifies context manifest readback before invoking the model when configured', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'ADMITTED' });
+    const persist = vi.fn().mockResolvedValue({
+      schema: 'atlas.context-manifest-v2-readback.v1',
+      status: 'READBACK_MATCH_NOT_ADMITTED',
+      reason: null,
+      manifest: null,
+      identityChecksum: 'm',
+      payloadChecksum: 'pay-1',
+      canonicalAuthority: false,
+      writesPerformed: false,
+    });
+    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u',
+      modelRevision: 'model-1', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120,
+      contextManifestChecksum: 'm', contextPacketDigest: 'p', promptPlanChecksum: 'q' });
+    mocks.invoke.mockImplementation(async (_s, _u, _bound, delta) => {
+      delta('ok'); return { finish_reason: 'stop', model: 'model-1', verifiedInputTokens: 42, promptTokenSha256: 'c'.repeat(64) };
+    });
+    const events = await (await POST(event({ query: 'question', workspaceId }, execute, persist))).text();
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ contextManifestChecksum: 'm', contextPacketDigest: 'p', promptPlanChecksum: 'q' }));
+    expect(events).toContain('"type":"ace.persistence"');
+    expect(events).toContain('"manifestReadbackVerified":true');
+    expect(events).toContain('"writesPerformed":true');
+  });
+
+  it('fails closed before model invocation when manifest readback fails or mismatches', async () => {
+    const execute = vi.fn().mockResolvedValue({ status: 'ADMITTED' });
+    const persist = vi.fn().mockResolvedValue({
+      schema: 'atlas.context-manifest-v2-readback.v1',
+      status: 'READBACK_MATCH_NOT_ADMITTED',
+      reason: null,
+      manifest: null,
+      identityChecksum: 'wrong-checksum',
+      payloadChecksum: 'pay-1',
+      canonicalAuthority: false,
+      writesPerformed: false,
+    });
+    mocks.hydrate.mockReturnValue({ systemPrompt: 's', userQuery: 'u',
+      modelRevision: 'model-1', maxInputTokens: 4096, reservedOutputTokens: 1024, contextLimitTokens: 5120,
+      contextManifestChecksum: 'm', contextPacketDigest: 'p', promptPlanChecksum: 'q' });
+    const events = await (await POST(event({ query: 'question', workspaceId }, execute, persist))).text();
+    expect(events).toContain('VERIFIED_CONTEXT_PERSISTENCE_FAILED');
+    expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
   it('propagates retrieval refusal without invoking the model', async () => {

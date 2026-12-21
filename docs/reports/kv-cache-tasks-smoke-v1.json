@@ -1,6 +1,6 @@
 {
   "schema": "kv-cache-tasks-smoke-v1",
-  "at": "2026-09-27T05:01:13.597Z",
+  "at": "2026-12-21T01:49:00.001Z",
   "tasksFile": "openspec\\changes\\parent-atlas-kv-cache-adaptation-research\\tasks.md",
   "smoke": {
     "counts": {
@@ -22,7 +22,7 @@
       {
         "id": "SM-BF-02",
         "status": "PASS",
-        "detail": "trace:connected:177tools:codemode=true | atlas_tools:connected:10tools:codemode=false"
+        "detail": "trace:connected:214tools:codemode=true | atlas_tools:connected:14tools:codemode=false"
       },
       {
         "id": "SM-OPS-PORT",
@@ -37,12 +37,12 @@
       {
         "id": "SM-BF-04",
         "status": "PASS",
-        "detail": "opt-in atlas_tools=1088 (expect >17, <5000); opt-in trace code-mode=1783 (expect <6000; conventional TRACE was ~35,000)"
+        "detail": "opt-in atlas_tools=1197 (expect >17, <5000); opt-in trace code-mode=1783 (expect <6000; conventional TRACE was ~35,000)"
       },
       {
         "id": "SM-KV-01",
         "status": "PASS",
-        "detail": "cold {\"n\":1853,\"cache\":0,\"ms\":1058} | identical {\"n\":1853,\"cache\":1849,\"ms\":38} (reuse 99.8%) | new suffix {\"n\":1854,\"cache\":1721,\"ms\":132} (reuse 92.8%)"
+        "detail": "cold {\"n\":1853,\"cache\":0,\"ms\":8750} | identical {\"n\":1853,\"cache\":1849,\"ms\":62} (reuse 99.8%) | new suffix {\"n\":1854,\"cache\":1721,\"ms\":639} (reuse 92.8%)"
       },
       {
         "id": "SM-BF-05",
@@ -52,17 +52,17 @@
       {
         "id": "SM-BF-06",
         "status": "PASS",
-        "detail": "tools/call classify_intent -> \"{\\n  \\\"intent\\\": \\\"planning\\\",\\n  \\\"domain\\\": \\\"general\\\",\\n  \\\"subdomain\\\": \\\"cache\\\",\\n  \\\"confidence\\\": 0.85,\\n  \\\"s"
+        "detail": "tools/call classify_intent -> \"{\\n  \\\"intent\\\": \\\"planning\\\",\\n  \\\"domain\\\": \\\"general\\\",\\n  \\\"routingDomain\\\": null,\\n  \\\"routingMarkers\\\": [],\\n  \\\""
       },
       {
         "id": "SM-ACE-01",
         "status": "INFO",
-        "detail": "ace_context_packets,ace_chunks rows = 0,0 (claim in tasks.md: 0,0)"
+        "detail": "ace_context_packets,ace_chunks rows = 0,5 (claim in tasks.md: 0,0)"
       },
       {
         "id": "SM-REG-01",
         "status": "PASS",
-        "detail": "symbol_identity=UNKNOWN semantic_768=UNKNOWN (tasks.md ID-01 says both UNKNOWN)"
+        "detail": "symbol_identity=UNKNOWN semantic_768=CANONICAL_STORAGE_AND_QUALIFICATION (registry: UNKNOWN + CANONICAL_STORAGE_AND_QUALIFICATION)"
       },
       {
         "id": "SM-SKILL-01",
@@ -73,16 +73,16 @@
   },
   "checkboxCensus": {
     "file": {
-      "done": 9,
-      "open": 54,
-      "total": 63,
-      "pctChecked": 14.3
+      "done": 25,
+      "open": 98,
+      "total": 123,
+      "pctChecked": 20.3
     },
     "thisSession": {
       "section": "from \"## BIFROST-CODEMODE-01\" to EOF",
-      "done": 5,
-      "open": 31,
-      "pctChecked": 13.9
+      "done": 21,
+      "open": 75,
+      "pctChecked": 21.9
     },
     "caveat": "Checkbox ratio counts ticked boxes only; it is not verified progress. The smoke block above is the verified evidence."
   }

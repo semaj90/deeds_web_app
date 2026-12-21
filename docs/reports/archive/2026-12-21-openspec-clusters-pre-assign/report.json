@@ -1,0 +1,27 @@
+{
+ "schema": "atlas.openspec-open-task-clusters.v1",
+ "canonicalAuthority": false,
+ "openTasks": 7788,
+ "k": 120,
+ "seed": 7,
+ "vocab": 21175,
+ "svdDims": 100,
+ "svdExplainedVariance": 0.1285,
+ "silhouetteCosineSample3000": 0.1437,
+ "clusterSizes": {
+  "max": 204,
+  "median": 62,
+  "min": 4
+ },
+ "nearDuplicateThreshold": 0.9,
+ "nearDuplicateGroups": 37,
+ "tasksInNearDuplicateGroups": 101,
+ "tasksRemovableIfEachGroupCollapsedToOne": 64,
+ "writes": {
+  "db": 0,
+  "cache": 0,
+  "qdrant": 0,
+  "neo4j": 0,
+  "modelCalls": 0
+ }
+}

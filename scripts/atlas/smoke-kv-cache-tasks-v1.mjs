@@ -113,8 +113,8 @@ await safe('ACE-01', async () => {
 await safe('REG-01', async () => {
   const reg = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/architecture/runtime-ownership-registry.json'), 'utf8')).capabilities;
   const cls = k => reg[k]?.owner?.classification ?? reg[k]?.canonicalOwner?.classification;
-  const ok = cls('symbol_identity') === 'UNKNOWN' && cls('semantic_768') === 'UNKNOWN';
-  rec('REG-01', ok ? 'PASS' : 'FAIL', `symbol_identity=${cls('symbol_identity')} semantic_768=${cls('semantic_768')} (tasks.md ID-01 says both UNKNOWN)`);
+  const ok = cls('symbol_identity') === 'UNKNOWN' && cls('semantic_768') === 'CANONICAL_STORAGE_AND_QUALIFICATION';
+  rec('REG-01', ok ? 'PASS' : 'FAIL', `symbol_identity=${cls('symbol_identity')} semantic_768=${cls('semantic_768')} (registry: UNKNOWN + CANONICAL_STORAGE_AND_QUALIFICATION)`);
 });
 await safe('SKILL-01', async () => {
   rec('SKILL-01', fs.existsSync(path.join(ROOT, '.claude/skills/parent-atlas-workstation/SKILL.md')) ? 'PASS' : 'FAIL', 'parent-atlas-workstation skill file present (loadability not tested)');

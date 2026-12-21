@@ -319,6 +319,7 @@
 				{/each}
 			</svg>
 			<p>Boundary gap {data.frozenDiagnostic.boundaryGap.toFixed(4)} · residual {data.frozenDiagnostic.residual.toExponential(2)}</p>
+			<p>Four-dimensional boundary: {data.frozenDiagnostic.boundaryStatus}. Coordinates remain diagnostic.</p>
 			<p>Structural − BM25 nDCG@10: {data.frozenDiagnostic.ndcg.delta.toFixed(3)}
 				(95% paired interval {data.frozenDiagnostic.ndcg.lower.toFixed(3)} to {data.frozenDiagnostic.ndcg.upper.toFixed(3)},
 				{data.frozenDiagnostic.ndcg.queryCount} fixture queries)</p>

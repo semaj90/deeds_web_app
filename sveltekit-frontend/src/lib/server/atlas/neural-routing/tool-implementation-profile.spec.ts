@@ -25,6 +25,14 @@ describe('Atlas tool implementation profiles', () => {
     expect(isImplementationRoutable({ profile: profile!, mode: 'reverse_bfs' }).eligible).toBe(true);
     expect(isImplementationRoutable({ profile: profile!, mode: 'sssp' }).eligible).toBe(false);
     expect(isImplementationRoutable({ profile: profile!, mode: 'yen' }).eligible).toBe(false);
+    expect(isImplementationRoutable({ profile: profile! })).toEqual({
+      eligible: false, reasonCodes: ['MODE_SELECTION_REQUIRED'],
+    });
+  });
+
+  it('resolves the single declared mode when no selection is needed', () => {
+    const profile = getToolImplementationProfile('atlas.graph.pagerank');
+    expect(isImplementationRoutable({ profile: profile! }).eligible).toBe(true);
   });
 
   it('does not make patch apply routable merely because it requires approval', () => {

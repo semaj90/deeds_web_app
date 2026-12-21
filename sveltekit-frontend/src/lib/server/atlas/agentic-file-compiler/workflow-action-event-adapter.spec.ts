@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkflowActionEventSchema, type WorkflowActionEventV1 } from './contracts.js';
+import { WorkflowActionEventSchema, sha256Stable, type WorkflowActionEventV1 } from './contracts.js';
 import {
 	workflowEventToActionWriterRequest,
 	workflowEventToCanonicalActionWriterRequest,
@@ -110,5 +110,24 @@ describe('workflow action event adapter', () => {
 			initiatedBy: 'agent-1',
 			permissionScope: [],
 		})).toThrow("WORKFLOW_ACTION_EVENT_KIND_NOT_CANONICAL_PERSISTENCE: 'validated'");
+	});
+
+	it('binds task receipts to the actual event, attempt and program revision', () => {
+		const context = { tenantId: 'tenant-1', initiatedBy: 'agent-1', permissionScope: [],
+			taskBinding: { taskKey: 'change:12', taskRevision: 'task-r1', workPackageId: 'pkg:1', programRevision: 'program:r1' } };
+		const sealed = (overrides: Partial<WorkflowActionEventV1> = {}) => {
+			const { checksum: _checksum, ...body } = event({ kind: 'started', ...overrides });
+			return { ...body, checksum: sha256Stable(body) };
+		};
+		const first = workflowEventToCanonicalActionWriterRequest(sealed(), context);
+		const retry = workflowEventToCanonicalActionWriterRequest(sealed({ attempt: 2 }), context);
+		expect(first.event.metadata).toMatchObject({ taskBinding: { ...context.taskBinding, runId: 'run-compiler-1', attempt: 1, sequence: 2 } });
+		expect(first.event.metadata?.taskBindingChecksum).toMatch(/^[a-f0-9]{64}$/);
+		expect(retry.event.metadata?.taskBindingChecksum).not.toBe(first.event.metadata?.taskBindingChecksum);
+		expect(retry.idempotencyKey).not.toBe(first.idempotencyKey);
+		expect(workflowEventToCanonicalActionWriterRequest(sealed(), context).idempotencyKey).toBe(first.idempotencyKey);
+		expect(() => workflowEventToCanonicalActionWriterRequest(sealed(),
+			{ ...context, taskBinding: { ...context.taskBinding, taskRevision: '' } })).toThrow();
+		expect(() => workflowEventToCanonicalActionWriterRequest(event({ kind: 'started' }), context)).toThrow('CHECKSUM_MISMATCH');
 	});
 });

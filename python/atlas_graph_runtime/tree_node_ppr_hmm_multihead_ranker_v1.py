@@ -403,6 +403,19 @@ def _hmm_emission_probs_v1(obs: Mapping[str, Any]) -> np.ndarray:
         logits[idx_of["KNOWN_DOMAIN"]] = -0.2
     elif dom_prob < 0.45 and cand_cnt > 0:
         logits[idx_of["AMBIGUOUS_DOMAIN"]] = -0.1
+    # Optional diagnostic likelihood adjustment. BM25 mass is not relevance confidence.
+    # No score observation can establish freshness, evidence sufficiency, or a grant.
+    if obs.get('rank_observation_policy') == 'lexical-ambiguity-diagnostic-v1':
+        summary = obs.get('rank_observations')
+        if not isinstance(summary, Mapping):
+            raise ValueError('INVALID_HMM_RANK_OBSERVATIONS')
+        margin, entropy = summary.get('topMargin'), summary.get('scoreMassEntropyNorm')
+        for value in (margin, entropy):
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                      or not math.isfinite(value) or not 0 <= value <= 1):
+                raise ValueError('INVALID_HMM_RANK_OBSERVATIONS')
+        if margin is not None and entropy is not None and margin <= 0.05 and entropy >= 0.9:
+            logits[idx_of['AMBIGUOUS_DOMAIN']] = max(logits[idx_of['AMBIGUOUS_DOMAIN']], -0.1)
     resolution_supported = (grant_ok and rev_ok) if not separate_policy else revision_value is True
     if ev_ok and resolution_supported and (sym_hit or dom_prob >= 0.65):
         logits[idx_of["RESOLVED"]] = 0.3
@@ -916,6 +929,9 @@ def assemble_13d_candidate_feature_batch_v1(
         if any(available and (not math.isfinite(v) or abs(v) > np.finfo(np.float32).max)
                for v, available in zip(vec, availability)):
             raise ValueError(f"NON_FINITE_FEATURE_AT_INDEX:{idx}")
+        symbol_index = ATLAS_RANK_FEATURE_NAMES_V1.index("explicit_symbol_hit")
+        if availability[symbol_index] and vec[symbol_index] not in (0.0, 1.0):
+            raise ValueError(f"INVALID_BOOLEAN_FEATURE_AT_INDEX:{idx}:explicit_symbol_hit")
         rows.append(vec)
         masks.append(availability)
     return np.asarray(rows, dtype=np.float32), np.asarray(masks, dtype=np.bool_)
@@ -964,6 +980,9 @@ def validate_and_score_rank_feature_request_v1(
             raise ValueError(f"MISSING_CHUNK_OR_TREE_NODE_ID_AT_INDEX:{idx}")
         chunk_ids.append(cid)
         tree_node_ids.append(tid)
+
+    if len(set(chunk_ids)) != len(chunk_ids):
+        raise ValueError("DUPLICATE_CANDIDATE_CHUNK_ID")
 
     x_np, availability = assemble_13d_candidate_feature_batch_v1(candidates)
     eligible_indices = [idx for idx, row in enumerate(availability) if bool(row.all())]

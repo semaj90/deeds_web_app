@@ -200,7 +200,8 @@ export function buildExternalDocContextManifestFromFeatureSnapshotV1(input: {
   workspaceRevision?: string;
 }) {
   const parsed = candidateFeatureSnapshotEnvelopeV1Schema.safeParse(input.featureSnapshot);
-  if (!parsed.success || parsed.data.universeKind !== 'EXTERNAL_DOC_CHUNK') return null;
+  if (!parsed.success || parsed.data.universeKind !== 'EXTERNAL_DOC_CHUNK'
+    || parsed.data.snapshot.schema !== 'atlas.external-doc-candidate-feature-snapshot.v1') return null;
   const snapshot = parsed.data.snapshot as ExternalDocCandidateFeatureSnapshotV1;
   const ordinalMap = buildExternalDocLexicalOrdinalMapV1({ readback: input.readback, query: input.query });
   if (!ordinalMap || snapshot.universeKind !== 'EXTERNAL_DOC_CHUNK'

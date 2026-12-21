@@ -144,6 +144,29 @@ def test_routing_rejects_invalid_alignment_and_prior():
         observe_readonly_rank_routing_v1(projection)
 
 
+def test_routing_reports_measured_lexical_ambiguity_without_granting_authority():
+    projection = project_qualified_lexical_rows_v1([row('a', 1, 'postgres'), row('b', 1, 'postgres')], 'postgres')
+    belief = observe_readonly_rank_routing_v1(projection)
+    observations = belief['rankObservations']
+    assert observations['topMargin'] == 0
+    assert observations['scoreMassEntropyNorm'] == pytest.approx(1)
+    assert observations['missingFeatureCounts']['tree_graphsage_cos'] == 2
+    assert observations['calibratedRelevance'] is False
+    assert belief['authorizationDecision'] == 'DELEGATED_TO_FSM'
+    assert belief['canonicalAuthority'] is False
+
+
+def test_routing_does_not_invent_entropy_for_zero_or_unavailable_scores():
+    from atlas_compute.qualified_rank_feature_projection_v1 import summarize_readonly_rank_observations_v1
+    values = [[0.0] * 13 for _ in range(2)]
+    masks = [[False] * 13 for _ in range(2)]
+    result = summarize_readonly_rank_observations_v1(values, masks)
+    assert result['topMargin'] is None and result['scoreMassEntropyNorm'] is None
+    masks[0][4] = masks[1][4] = True
+    result = summarize_readonly_rank_observations_v1(values, masks)
+    assert result['topMargin'] == 0 and result['scoreMassEntropyNorm'] is None
+
+
 def test_routing_rejects_wrong_abi_and_nonfinite_values():
     projection = project_qualified_lexical_rows_v1([row('a', 1, 'postgres')], 'postgres')
     projection['featureSchemaSha256'] = 'wrong'

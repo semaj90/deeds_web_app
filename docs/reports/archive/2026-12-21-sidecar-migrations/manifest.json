@@ -1,0 +1,6 @@
+{
+ "path": "sveltekit-frontend/drizzle/sidecar-migrations.json",
+ "sha256": "d319a9fb5a023fe167e5fe4f693ca8e3c7de1e1c7d572b38866f3529366a9880",
+ "archived": "2026-12-21",
+ "reason": "before adding 2 applied additive sidecars"
+}

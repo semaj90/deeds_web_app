@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { eg2VectorSha256V1 } from '../atlas/embedding/eg2-vector-checksum-v1.js';
+export { eg2VectorSha256V1 } from '../atlas/embedding/eg2-vector-checksum-v1.js';
 import {
 	EG2_VERIFIED_8094_MANIFEST_SHA256,
 	createEmbeddingGemma2Onnx8094ExecutorV1,
@@ -34,6 +35,8 @@ export interface Eg2CodeQueryEvidenceV1 {
 	formattedQueryChecksum: string;
 	/** `sha256:` over the 768 components as little-endian float32, the same bytes Go's `vectorChecksum` hashes. */
 	vectorSha256: string;
+  /** Worker output digest used by Go, before the TypeScript executor's normalization. */
+  workerVectorSha256?: string;
 	queryChars: number;
 	truncated: boolean;
 	executorId: string;
@@ -43,12 +46,6 @@ export interface Eg2CodeQueryEvidenceV1 {
 
 export interface Eg2CodeQueryResultV1 extends Eg2CodeQueryEvidenceV1 {
 	vector: Float32Array;
-}
-
-export function eg2VectorSha256V1(vector: Float32Array): string {
-	const bytes = new DataView(new ArrayBuffer(vector.length * 4));
-	vector.forEach((value, index) => bytes.setFloat32(index * 4, value, true));
-	return `sha256:${createHash('sha256').update(new Uint8Array(bytes.buffer)).digest('hex')}`;
 }
 
 /** The only EG2 code-query embedding path: the worker identity is re-verified on every call. */
@@ -78,6 +75,7 @@ export async function embedEg2CodeQueryV1(
 		queryRecipeRevision: EG2_CODE_QUERY_RECIPE_REVISION,
 		formattedQueryChecksum: `sha256:${formatted.formattedTextChecksum}`,
 		vectorSha256: eg2VectorSha256V1(vector),
+		workerVectorSha256: embedded.workerVectorSha256,
 		queryChars: query.length,
 		truncated: kept.length < query.length,
 		executorId: embedded.executor,

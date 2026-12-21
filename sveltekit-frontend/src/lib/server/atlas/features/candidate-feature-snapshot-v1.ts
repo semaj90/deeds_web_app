@@ -95,12 +95,124 @@ export const externalDocCandidateFeatureSnapshotV1Schema = z.object({
 });
 export type ExternalDocCandidateFeatureSnapshotV1 = z.infer<typeof externalDocCandidateFeatureSnapshotV1Schema>;
 
+/** Dense diagnostic scores remain separate from the code 13D ABI and FTS-only snapshots. */
+const externalDocDenseFeatureRowV1Schema = z.object({
+  candidateOrdinal: z.number().int().nonnegative(),
+  identity: externalDocFeatureRowV1Schema.shape.identity,
+  retrievalRank: z.number().int().positive(),
+  cosine: z.number().finite().min(-1.000001).max(1.000001),
+}).strict();
+
+export const externalDocDenseFeatureSnapshotV1Schema = z.object({
+  schema: z.literal('atlas.external-doc-dense-feature-snapshot.v1'),
+  universeKind: z.literal('EXTERNAL_DOC_CHUNK'),
+  candidateSnapshotRevision: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  ordinalMapChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  queryVectorChecksum: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  queryRecipeRevision: z.string().min(1),
+  representationRevision: z.string().min(1),
+  representationAdmission: z.literal('PARITY_UNPROVEN'),
+  sourceRevisionSetChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  featureRevision: z.literal('external-doc-dense-cosine-diagnostic-v1'),
+  rowCount: z.number().int().positive(),
+  rows: z.array(externalDocDenseFeatureRowV1Schema),
+  snapshotChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  producerRevision: z.string().min(1),
+  identityAuthority: z.literal(false),
+  writesPerformed: z.literal(false),
+}).strict().superRefine((snapshot, ctx) => {
+  if (snapshot.rowCount !== snapshot.rows.length || snapshot.rows.some((row, i) =>
+    row.candidateOrdinal !== i || row.retrievalRank !== i + 1)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'EXTERNAL_DOC_DENSE_ORDINAL_INVALID' });
+  }
+});
+export type ExternalDocDenseFeatureSnapshotV1 = z.infer<typeof externalDocDenseFeatureSnapshotV1Schema>;
+
 /** One shared envelope preserves corpus identity while keeping each corpus' revision grains distinct. */
 export const candidateFeatureSnapshotEnvelopeV1Schema = z.discriminatedUnion('universeKind', [
   z.object({ universeKind: z.literal('CODE_CHUNK'), snapshot: candidateFeatureSnapshotV1Schema }).strict(),
-  z.object({ universeKind: z.literal('EXTERNAL_DOC_CHUNK'), snapshot: externalDocCandidateFeatureSnapshotV1Schema }).strict(),
+  z.object({ universeKind: z.literal('EXTERNAL_DOC_CHUNK'), snapshot: z.union([externalDocCandidateFeatureSnapshotV1Schema, externalDocDenseFeatureSnapshotV1Schema]) }).strict(),
 ]);
 export type CandidateFeatureSnapshotEnvelopeV1 = z.infer<typeof candidateFeatureSnapshotEnvelopeV1Schema>;
+
+/** Bind independently computed diagnostic cosines to the dense ordinal map by chunk identity. */
+export function buildExternalDocDenseFeatureSnapshotV1(input: {
+  ordinalMap: unknown;
+  scores: readonly { chunkId: string; sourceRevision: string; chunkChecksum: string; cosine: number }[];
+  representationRevision: string;
+  producerRevision: string;
+}): CandidateFeatureSnapshotEnvelopeV1 | null {
+  const parsed = externalDocCandidateOrdinalMapV1Schema.safeParse(input.ordinalMap);
+  if (!parsed.success || parsed.data.schema !== 'atlas.external-doc-candidate-ordinal-map.v1') return null;
+  const map = parsed.data;
+  if (!map.queryRecipeRevision || !map.rowCount || input.scores.length !== map.rowCount
+    || !input.representationRevision.trim() || !input.producerRevision.trim()) return null;
+  const identityRows = map.candidates.map(({ candidateOrdinal: _ordinal, retrievalRank: _rank, ...identity }) => identity);
+  if (canonicalSha256V1(identityRows) !== map.ordinalMapChecksum) return null;
+  const expectedSnapshot = 'sha256:' + canonicalSha256V1({
+    schema: 'atlas.external-doc-candidate-snapshot.v1',
+    queryVectorChecksum: map.queryVectorChecksum, queryRecipeRevision: map.queryRecipeRevision,
+    ordinalMapChecksum: map.ordinalMapChecksum,
+  });
+  if (map.candidateSnapshotRevision !== expectedSnapshot) return null;
+  const scores = new Map(input.scores.map(score => [score.chunkId, score]));
+  if (scores.size !== map.rowCount) return null;
+  const rows = [];
+  for (const candidate of map.candidates) {
+    const score = scores.get(candidate.chunkId);
+    if (!score || score.sourceRevision !== candidate.sourceRevision || score.chunkChecksum !== candidate.chunkChecksum
+      || !Number.isFinite(score.cosine) || Math.abs(score.cosine) > 1.000001) return null;
+    rows.push({
+      candidateOrdinal: candidate.candidateOrdinal, retrievalRank: candidate.retrievalRank,
+      identity: {
+        universeKind: 'EXTERNAL_DOC_CHUNK' as const, corpusId: 'atlas_external_doc_chunks' as const,
+        chunkId: candidate.chunkId, pageId: candidate.pageId, url: candidate.url,
+        sourceRevision: candidate.sourceRevision, evidenceRevision: candidate.chunkEvidenceRevision,
+        startByte: candidate.startByte, endByte: candidate.endByte, chunkChecksum: candidate.chunkChecksum,
+        sourceAuthority: candidate.sourceAuthority, canonicalAuthority: candidate.canonicalAuthority,
+      },
+      cosine: score.cosine,
+    });
+  }
+  const payload = {
+    schema: 'atlas.external-doc-dense-feature-snapshot.v1' as const, universeKind: 'EXTERNAL_DOC_CHUNK' as const,
+    candidateSnapshotRevision: map.candidateSnapshotRevision, ordinalMapChecksum: map.ordinalMapChecksum,
+    queryVectorChecksum: map.queryVectorChecksum, queryRecipeRevision: map.queryRecipeRevision,
+    representationRevision: input.representationRevision,
+    representationAdmission: 'PARITY_UNPROVEN' as const,
+    sourceRevisionSetChecksum: canonicalSha256V1([...new Set(map.candidates.map(c => c.sourceRevision))].sort()),
+    featureRevision: 'external-doc-dense-cosine-diagnostic-v1' as const, rows,
+  };
+  const snapshot = externalDocDenseFeatureSnapshotV1Schema.safeParse({
+    ...payload, rowCount: rows.length, snapshotChecksum: candidateFeatureSnapshotChecksum(payload),
+    producerRevision: input.producerRevision, identityAuthority: false, writesPerformed: false,
+  });
+  if (!snapshot.success) return null;
+  return candidateFeatureSnapshotEnvelopeV1Schema.parse({ universeKind: 'EXTERNAL_DOC_CHUNK', snapshot: snapshot.data });
+}
+
+/** Verify a dense diagnostic snapshot against its independently supplied ordinal map. */
+export function verifyExternalDocDenseFeatureSnapshotV1(input: {
+  ordinalMap: unknown;
+  featureSnapshot: unknown;
+  expectedRepresentationRevision: string;
+  expectedProducerRevision: string;
+}): boolean {
+  const envelope = candidateFeatureSnapshotEnvelopeV1Schema.safeParse(input.featureSnapshot);
+  if (!envelope.success || envelope.data.universeKind !== 'EXTERNAL_DOC_CHUNK'
+    || envelope.data.snapshot.schema !== 'atlas.external-doc-dense-feature-snapshot.v1') return false;
+  const snapshot = envelope.data.snapshot;
+  const rebuilt = buildExternalDocDenseFeatureSnapshotV1({
+    ordinalMap: input.ordinalMap,
+    representationRevision: input.expectedRepresentationRevision,
+    producerRevision: input.expectedProducerRevision,
+    scores: snapshot.rows.map(row => ({
+      chunkId: row.identity.chunkId, sourceRevision: row.identity.sourceRevision,
+      chunkChecksum: row.identity.chunkChecksum, cosine: row.cosine,
+    })),
+  });
+  return rebuilt !== null && canonicalSha256V1(rebuilt) === canonicalSha256V1(envelope.data);
+}
 
 /** Materialize only the FTS rank and verified citation identity; no dense score is inferred. */
 export function buildExternalDocLexicalFeatureSnapshotV1(input: {

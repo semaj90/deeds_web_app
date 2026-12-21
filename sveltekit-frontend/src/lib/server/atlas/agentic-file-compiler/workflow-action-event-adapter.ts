@@ -1,4 +1,5 @@
-import { WorkflowActionEventSchema, type WorkflowActionEventV1 } from './contracts.js';
+import { WorkflowActionEventSchema, sha256Stable, type WorkflowActionEventV1 } from './contracts.js';
+import { z } from 'zod';
 import { toCanonicalWorkflowActionEvent } from './contracts.js';
 
 import type { WorkflowActionEventV1 as CanonicalWorkflowActionEventV1 } from '@deeds/parent-atlas/core/workflow-action-event';
@@ -33,6 +34,11 @@ const CANONICAL_PERSISTED_KINDS = new Set<WorkflowActionEventV1['kind']>([
 	'scheduled', 'started', 'progress', 'artifact', 'blocked', 'retrying',
 	'completed', 'failed', 'cancelled',
 ]);
+
+const taskBindingSchema = z.object({
+	taskKey: z.string().min(1), taskRevision: z.string().min(1),
+	workPackageId: z.string().min(1), programRevision: z.string().min(1),
+}).strict();
 
 /**
  * Pure adapter into the existing action-writer boundary. Persistence stays with
@@ -69,6 +75,7 @@ export function workflowEventToCanonicalActionWriterRequest(input: WorkflowActio
 	initiatedBy: string;
 	permissionScope: string[];
 	riskLevel?: number;
+	taskBinding?: z.input<typeof taskBindingSchema>;
 }): CanonicalWorkflowActionWriterRequest {
 	const event = WorkflowActionEventSchema.parse(input);
 	if (!CANONICAL_PERSISTED_KINDS.has(event.kind)) {
@@ -76,6 +83,13 @@ export function workflowEventToCanonicalActionWriterRequest(input: WorkflowActio
 	}
 
 	const bridge = toCanonicalWorkflowActionEvent(event);
+	const taskBinding = context.taskBinding === undefined ? undefined : taskBindingSchema.parse(context.taskBinding);
+	const { checksum: suppliedChecksum, ...eventBody } = event;
+	if (taskBinding && suppliedChecksum !== sha256Stable(eventBody)) throw new Error('WORKFLOW_TASK_EVENT_CHECKSUM_MISMATCH');
+	const taskReceipt = taskBinding && {
+		...taskBinding, runId: event.runId, attempt: event.attempt, sequence: event.sequence,
+		eventChecksum: sha256Stable(event),
+	};
 	const canonical = {
 		schema: 'atlas.workflow-action.v1' as const,
 		workflowId: bridge.workflowId,
@@ -92,8 +106,12 @@ export function workflowEventToCanonicalActionWriterRequest(input: WorkflowActio
 		resourceRefs: [],
 		evidenceRefs: bridge.evidenceRefs ?? [],
 		artifactRefs: [],
-		...(bridge.revisions ? { revisions: bridge.revisions } : {}),
+		revisions: { workspace: event.revisions.workspace,
+			...(event.revisions.graph ? { graph: event.revisions.graph } : {}),
+			...(event.revisions.feature ? { feature: event.revisions.feature } : {}),
+			...(event.revisions.representation ? { representation: event.revisions.representation } : {}) },
 		producerRevision: bridge.producerRevision,
+		...(taskReceipt ? { metadata: { taskBinding: taskReceipt, taskBindingChecksum: sha256Stable(taskReceipt) } } : {}),
 	} as CanonicalWorkflowActionEventV1;
 
 	return {
@@ -106,6 +124,10 @@ export function workflowEventToCanonicalActionWriterRequest(input: WorkflowActio
 		actionType: `atlas.workflow.${event.kind}`,
 		permissionScope: [...context.permissionScope],
 		...(context.riskLevel != null ? { riskLevel: context.riskLevel } : {}),
-		idempotencyKey: `${event.workflowId}:${event.workflowRevision}:${event.runId}:${event.dagNodeId}:${event.attempt}:${event.kind}`,
+		idempotencyKey: taskReceipt
+			? `workflow-task:${sha256Stable({ workflowId: event.workflowId, workflowRevision: event.workflowRevision,
+				...taskBinding, runId: event.runId, dagNodeId: event.dagNodeId, attempt: event.attempt,
+				sequence: event.sequence, kind: event.kind })}`
+			: `${event.workflowId}:${event.workflowRevision}:${event.runId}:${event.dagNodeId}:${event.attempt}:${event.kind}`,
 	};
 }

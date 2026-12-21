@@ -11,7 +11,7 @@
   },
   "plugins": [
     {
-      "enabled": true,
+      "enabled": false,
       "name": "semantic_cache",
       "config": {
         "default_cache_key": "global",
@@ -29,7 +29,7 @@
   ],
   "client": {
     "enable_logging": true,
-    "disable_content_logging": false,
+    "disable_content_logging": true,
     "log_retention_days": 7
   },
   "mcp": {

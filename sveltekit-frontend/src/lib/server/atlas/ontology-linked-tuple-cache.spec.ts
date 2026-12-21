@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { OntologyLinkedTupleV1Schema } from './contracts/ontology-linked-tuple-v1.js';
 import {
   buildOntologyLinkedTupleCachePlan,
+  readOntologyLinkedTupleCacheEntryV1,
+  readOntologyTokenMapFromCacheV1,
   writeOntologyLinkedTupleCachePlan,
 } from './ontology-linked-tuple-cache.js';
 
@@ -147,5 +149,50 @@ describe('ontology-linked-tuple-cache', () => {
     expect(tokenMap.schemaVersion).toBe('ontology-token-map.v1');
     expect(tokenMap.canonicalLabels).toContain('retrieval');
     expect(tokenMap.blockedContentHashes).toHaveLength(1);
+  });
+
+  it('reads cached tuple and token map only when workspaceRevision matches and trustTier is not untrusted', async () => {
+    const plan = buildOntologyLinkedTupleCachePlan({
+      packetId: 'packet-123',
+      packetRevision: 'packet-rev-1',
+      featureId: 'feature-123',
+      sourceRef: 'taxonomy:node-1',
+      tuples: [baseTuple],
+      centroid: {
+        domainClass: 'retrieval',
+        domainCentroidKey: 'atlas:centroid:domain:retrieval',
+        somCluster: null,
+        somRow: null,
+        somCol: null,
+        kmeansClusters: [],
+        ontologyTags: ['retrieval'],
+      },
+      revisions: { workspaceRevision: 'workspace-rev-1' },
+    });
+    const store = new Map<string, string>();
+    const fakeRedis = {
+      pipeline() {
+        return {
+          set(key: string, value: string) { store.set(key, value); return this; },
+          exec: async () => [],
+        };
+      },
+      get: async (key: string) => store.get(key) ?? null,
+    };
+    await writeOntologyLinkedTupleCachePlan(plan, 3600, fakeRedis as never);
+
+    expect((await readOntologyLinkedTupleCacheEntryV1('tuple-123', 'workspace-rev-1', fakeRedis as never))?.tupleId).toBe('tuple-123');
+    expect(await readOntologyLinkedTupleCacheEntryV1('tuple-123', 'stale-rev', fakeRedis as never)).toBeNull();
+    expect((await readOntologyTokenMapFromCacheV1('feature-123', plan.sourceRefHash, 'workspace-rev-1', 'all', fakeRedis as never))?.tupleCount).toBe(1);
+    expect(await readOntologyTokenMapFromCacheV1('feature-123', plan.sourceRefHash, 'stale-rev', 'all', fakeRedis as never)).toBeNull();
+
+    // Untrusted tuple fails closed to null
+    const rawTuple = JSON.parse(store.get('ace:ontology:tuple:tuple-123')!);
+    store.set('ace:ontology:tuple:tuple-123', JSON.stringify({ ...rawTuple, trustTier: 'untrusted' }));
+    expect(await readOntologyLinkedTupleCacheEntryV1('tuple-123', 'workspace-rev-1', fakeRedis as never)).toBeNull();
+
+    // Corrupt JSON fails closed to null
+    store.set('ace:ontology:tuple:tuple-123', '{broken');
+    expect(await readOntologyLinkedTupleCacheEntryV1('tuple-123', 'workspace-rev-1', fakeRedis as never)).toBeNull();
   });
 });

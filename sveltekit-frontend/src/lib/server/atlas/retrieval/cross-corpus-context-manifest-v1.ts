@@ -2,6 +2,7 @@ import {
   candidateOrdinalMapChecksum, type OrdinalUniverseMapV1,
 } from '../features/canonical-candidate-v1.js';
 import { createHash } from 'node:crypto';
+import { candidateFeatureSnapshotOrdinalMapBindingErrorV1, buildExternalDocLexicalFeatureSnapshotV1, type ExternalDocCandidateFeatureSnapshotV1, type CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import {
   buildContextManifestV2, computeOrderedSelectionChecksumV1, computeSelectedOrdinalSetChecksumV1,
@@ -24,6 +25,9 @@ export function buildCrossCorpusContextManifestV1(input: {
   lanes: readonly { selection: SearchRuntimeUniverseSelectedCandidateSetV1; universe: OrdinalUniverseMapV1;
     logicalLane?: 'LEXICAL' | 'SEMANTIC' }[];
   fusion: CrossCorpusFusionResultV1;
+  /** Optional independently materialized code features, bound to their parent ordinal maps. */
+  codeFeatureSnapshots?: readonly CandidateFeatureSnapshotV1[];
+  externalDocFeatureSnapshots?: readonly ExternalDocCandidateFeatureSnapshotV1[];
   retrievalPolicyRevision: string;
   acePlaybookRevision: string;
   /** Optional tokenizer-selected subset, in the original fusion order. */
@@ -39,6 +43,48 @@ export function buildCrossCorpusContextManifestV1(input: {
     logicalLanes: input.lanes.map(lane => lane.logicalLane), rrfK: fusion.rrfK,
   });
   if (replayFusion.fusionChecksum !== fusionChecksum) throw new Error('CROSS_CONTEXT_FUSION_REPLAY_MISMATCH');
+  const featureBindings = (input.codeFeatureSnapshots ?? []).map(snapshot => {
+    const maps = input.lanes.filter(lane => lane.universe.universeKind === 'PACKET_CANDIDATE'
+      && lane.universe.ordinalMap.ordinalMapChecksum === snapshot.ordinalMapChecksum);
+    if (!maps.length) throw new Error('CROSS_CONTEXT_FEATURE_PARENT_MISSING');
+    const error = candidateFeatureSnapshotOrdinalMapBindingErrorV1({ snapshot, ordinalMap: maps[0]!.universe.ordinalMap });
+    if (error) throw new Error('CROSS_CONTEXT_FEATURE_BINDING:' + error);
+    // The diagnostic BM25 producer binds each measured score to this query.
+    if (snapshot.featureRevision === 'mixed-code-bm25-diagnostic-v1') {
+      const digest = createHash('sha256').update(input.query).digest('hex');
+      for (const row of snapshot.rows) {
+        if (row.lexicalRelevance === null) continue;
+        const ref = 'rank-projection:' + canonicalSha256V1({
+          canonicalId: row.canonicalId, sourceRevision: row.sourceRevision, queryDigest: digest,
+          lexical: row.lexicalRelevance, recipe: 'bm25_csr_norm',
+        });
+        if (!row.evidenceRefs.includes(ref)) throw new Error('CROSS_CONTEXT_CODE_FEATURE_QUERY_MISMATCH');
+      }
+    }
+    return { ordinalMapChecksum: snapshot.ordinalMapChecksum, snapshotChecksum: snapshot.snapshotChecksum,
+      featureRevision: snapshot.featureRevision };
+  });
+  for (const snapshot of input.externalDocFeatureSnapshots ?? []) {
+    const lane = input.lanes.find(l => l.universe.universeKind === 'EXTERNAL_DOC_CHUNK'
+      && l.universe.ordinalMap.ordinalMapChecksum === snapshot.ordinalMapChecksum);
+    if (!lane || lane.universe.universeKind !== 'EXTERNAL_DOC_CHUNK')
+      throw new Error('CROSS_CONTEXT_FEATURE_PARENT_MISSING');
+    const map = lane.universe.ordinalMap;
+    if (map.schema !== 'atlas.external-doc-lexical-ordinal-map.v1'
+      || map.queryChecksum !== 'sha256:' + canonicalSha256V1({ schema: 'atlas.external-doc-fts-query.v1', query: input.query.trim().slice(0, 300) }))
+      throw new Error('CROSS_CONTEXT_DOC_FEATURE_QUERY_MISMATCH');
+    const rebuilt = buildExternalDocLexicalFeatureSnapshotV1({ ordinalMap: map, producerRevision: snapshot.producerRevision });
+    if (!rebuilt || canonicalSha256V1(rebuilt.snapshot) !== canonicalSha256V1(snapshot))
+      throw new Error('CROSS_CONTEXT_DOC_FEATURE_BINDING_MISMATCH');
+    featureBindings.push({ ordinalMapChecksum: snapshot.ordinalMapChecksum, snapshotChecksum: snapshot.snapshotChecksum,
+      featureRevision: snapshot.featureRevision });
+  }
+  if (new Set(featureBindings.map(binding => binding.ordinalMapChecksum)).size !== featureBindings.length)
+    throw new Error('CROSS_CONTEXT_FEATURE_PARENT_DUPLICATE');
+  const featureRevision = featureBindings.length ? 'sha256:' + canonicalSha256V1({
+    schema: 'atlas.cross-corpus-feature-bindings.v1',
+    bindings: featureBindings.sort((a, b) => a.ordinalMapChecksum.localeCompare(b.ordinalMapChecksum)),
+  }) : null;
   const queryDigest = createHash('sha256').update(input.query).digest('hex');
   const identities = new Map<string, { ordinal: number; parentChecksum: string; sourceRef: string; sourceRevision: string;
     evidence: readonly string[]; logicalLanes: Set<string> }>();
@@ -155,7 +201,7 @@ export function buildCrossCorpusContextManifestV1(input: {
       snapshotId, ordinalMapChecksum: fusionChecksum, selectedOrdinals: ordinals,
     }),
     orderedSelectionChecksum: computeOrderedSelectionChecksumV1({ ordinals, selectedNodeKeys: keys, evidenceRefs: [...new Set(refs)] }),
-    evidenceRevisions: { sourceRevision: null, representationRevision: null, featureRevision: null,
+    evidenceRevisions: { sourceRevision: null, representationRevision: null, featureRevision,
       ontologyRevision: null, modelRevision: null, promptTemplateRevision: null },
     sourceRevisionBindings: orderedBindings, sourceRevisionBindingsChecksum,
     retrievalPolicyRevision: input.retrievalPolicyRevision, acePlaybookRevision: input.acePlaybookRevision,

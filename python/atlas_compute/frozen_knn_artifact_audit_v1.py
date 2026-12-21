@@ -92,11 +92,18 @@ def _verify_knn_edge_vector_binding(
     *,
     batch_rows: int = 1024,
     tolerance: float = 5e-6,
+    require_descending: bool = True,
 ) -> dict[str, Any]:
-    if vectors.ndim != 2 or vectors.dtype != np.float32 or not np.isfinite(vectors).all():
+    if vectors.ndim != 2 or vectors.shape[0] == 0 or vectors.dtype != np.float32 or not np.isfinite(vectors).all():
         raise ValueError("VECTOR_MATRIX_MUST_BE_FINITE_FLOAT32")
     if knn_indices.ndim != 2 or knn_indices.shape[0] != vectors.shape[0] or knn_indices.shape[1] == 0:
         raise ValueError("KNN_MATRIX_SHAPE_MISMATCH")
+    if not np.issubdtype(knn_indices.dtype, np.integer):
+        raise ValueError("INVALID_KNN_DTYPE")
+    if np.any(knn_indices < 0):
+        raise ValueError("NEGATIVE_KNN_ORDINAL")
+    if np.any(knn_indices >= vectors.shape[0]):
+        raise ValueError("KNN_ORDINAL_OUT_OF_RANGE")
     if knn_scores.shape != knn_indices.shape or knn_scores.dtype != np.float32:
         raise ValueError("KNN_SCORE_SHAPE_OR_DTYPE_MISMATCH")
     if not np.isfinite(knn_scores).all():
@@ -110,8 +117,17 @@ def _verify_knn_edge_vector_binding(
         query_vectors = np.asarray(vectors[start:end], dtype=np.float64)
         neighbor_ordinals = np.asarray(knn_indices[start:end], dtype=np.int64)
         neighbor_vectors = np.asarray(vectors[neighbor_ordinals], dtype=np.float64)
-        expected_scores = np.einsum("bd,bkd->bk", query_vectors, neighbor_vectors, optimize=True)
+        dots = np.einsum("bd,bkd->bk", query_vectors, neighbor_vectors, optimize=True)
+        query_norms = np.linalg.norm(query_vectors, axis=1)
+        neighbor_norms = np.linalg.norm(neighbor_vectors, axis=2)
+        denominator = query_norms[:, None] * neighbor_norms
+        if np.any(denominator == 0):
+            raise ValueError("ZERO_VECTOR_IN_EDGE")
+        expected_scores = dots / denominator
         observed_scores = np.asarray(knn_scores[start:end], dtype=np.float64)
+        if require_descending and observed_scores.shape[1] > 1:
+            if np.any(observed_scores[:, :-1] + tolerance < observed_scores[:, 1:]):
+                raise ValueError(f"KNN_SCORES_NOT_DESCENDING:{start}")
         errors = np.abs(expected_scores - observed_scores)
         if np.any(errors > tolerance):
             local_row, neighbor_position = np.unravel_index(int(np.argmax(errors)), errors.shape)
@@ -124,6 +140,8 @@ def _verify_knn_edge_vector_binding(
 
     return {
         "verifiedEdges": int(knn_indices.size),
+        "metric": "float64_cosine",
+        "descendingOrderVerified": bool(require_descending),
         "maximumAbsoluteScoreError": maximum_absolute_error,
         "tolerance": tolerance,
     }
@@ -196,7 +214,7 @@ def audit_frozen_knn_artifacts_v1(
         "rows": len(ids),
         "dimensions": int(vectors.shape[1]),
         "neighborsPerRow": int(knn_indices.shape[1]),
-        "allRowsStructuralChecks": ["manifest_ordinal_and_unique_chunk_ids", "finite_float32_vectors", "knn_index_bounds", "no_self_neighbors", "no_duplicate_neighbors_per_row"],
+        "allRowsStructuralChecks": ["manifest_ordinal_and_unique_chunk_ids", "finite_float32_vectors", "knn_integer_dtype_and_bounds_before_gather", "no_self_neighbors", "no_duplicate_neighbors_per_row", "descending_cosine_order"],
         "exactOracle": "float64 cosine; cutoff ties accepted; bounded deterministic query sample",
         "fullEdgeVectorBinding": edge_binding,
         "sampleSize": len(sample),
@@ -213,6 +231,10 @@ def audit_frozen_knn_artifacts_v1(
         "fullExactTopKVerified": False,
         "canonicalCandidateOrdinalBinding": False,
         "canonicalAuthority": False,
+        "databaseWritesPerformed": False,
+        "qdrantWritesPerformed": False,
+        "graphWritesPerformed": False,
+        "localReceiptWritten": False,
         "writesPerformed": False,
     }
 
@@ -246,8 +268,9 @@ def main() -> None:
         batch_rows=args.batch_rows,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    report["localReceiptWritten"] = True
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"status": report["status"], "rows": report["rows"], "sampleSize": report["sampleSize"], "verifiedEdges": report["fullEdgeVectorBinding"]["verifiedEdges"], "fullKnnRowIdentityVerified": False, "writesPerformed": False}))
+    print(json.dumps({"status": report["status"], "rows": report["rows"], "sampleSize": report["sampleSize"], "verifiedEdges": report["fullEdgeVectorBinding"]["verifiedEdges"], "fullKnnRowIdentityVerified": False, "databaseWritesPerformed": False, "qdrantWritesPerformed": False, "graphWritesPerformed": False, "localReceiptWritten": True, "writesPerformed": False}))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 {
   "auditId": "LOWRANK-HLL-RADIX-CUGRAPH-TOC-AUDIT-01",
-  "generatedAt": "2026-10-17T20:05:36.901Z",
+  "generatedAt": "2026-12-21T01:51:51.837Z",
   "readiness": {
     "devGpuScript": "node scripts/startup/dev-gpu-runtime.mjs",
     "devClusterGpuScript": null,
@@ -18,6 +18,56 @@
       "routes",
       "snippet:routeRow",
       "totalCount"
+    ],
+    "observations": [
+      {
+        "kind": "IMPORT",
+        "symbol": "import:svelte",
+        "startByte": 23,
+        "endByte": 56,
+        "sourceText": "import { onMount } from 'svelte';",
+        "spanVerified": true,
+        "scriptBlock": "lang=\"ts\""
+      },
+      {
+        "kind": "RUNE_STATE",
+        "symbol": "routes",
+        "name": "routes",
+        "startByte": 61,
+        "endByte": 85,
+        "sourceText": "let routes = $state([]);",
+        "spanVerified": true,
+        "scriptBlock": "lang=\"ts\""
+      },
+      {
+        "kind": "RUNE_DERIVED",
+        "symbol": "totalCount",
+        "name": "totalCount",
+        "startByte": 90,
+        "endByte": 131,
+        "sourceText": "let totalCount = $derived(routes.length);",
+        "spanVerified": true,
+        "scriptBlock": "lang=\"ts\""
+      },
+      {
+        "kind": "FUNCTION",
+        "symbol": "refreshCatalog",
+        "name": "refreshCatalog",
+        "startByte": 136,
+        "endByte": 170,
+        "sourceText": "function refreshCatalog(): void {}",
+        "spanVerified": true,
+        "scriptBlock": "lang=\"ts\""
+      },
+      {
+        "kind": "SNIPPET",
+        "symbol": "snippet:routeRow",
+        "name": "routeRow",
+        "startByte": 185,
+        "endByte": 242,
+        "spanVerified": true,
+        "source": "svelte_compiler_ast"
+      }
     ],
     "coverage": 1,
     "method": "ast_grep",
@@ -288,9 +338,9 @@
   },
   "oakErrorStream": {
     "ndjsonPath": "logs/error-stream-embeddinggemma-oak-v1.ndjson",
-    "totalEventsLogged": 7,
-    "uniqueFilesEstimatedHll": 7,
-    "exactUniqueFiles": 7,
+    "totalEventsLogged": 3,
+    "uniqueFilesEstimatedHll": 3,
+    "exactUniqueFiles": 3,
     "topOakPythonTuples": [
       {
         "ordinal": 0,
@@ -313,44 +363,25 @@
       },
       {
         "ordinal": 1,
-        "file_path": "sveltekit-frontend/src/routes/admin/all-routes/+page.svelte",
+        "file_path": "sveltekit-frontend/src/routes/admin/codebase-viewer/+page.svelte",
         "lane": "route_hardening_playwright",
         "errorCount": 1,
         "lutCode": "0x01",
         "okfPredicate": "observed_at_runtime",
         "optionId": "OPTION[route_ssr_hydration_guard]",
         "rewardPrior": 0.6753,
-        "pythonTuple": "(\"file:sveltekit-frontend/src/routes/admin/all-routes/+page.svelte\", \"oak:curie:route-admin_all_routes\", \"0x01\", \"OPTION[route_ssr_hydration_guard]\", 0.6753, 64, \"observed_at_runtime\")",
+        "pythonTuple": "(\"file:sveltekit-frontend/src/routes/admin/codebase-viewer/+page.svelte\", \"oak:curie:route-admin_codebase_viewer\", \"0x01\", \"OPTION[route_ssr_hydration_guard]\", 0.6753, 64, \"observed_at_runtime\")",
         "langchainDagAnalysis": {
           "nodeId": "dag:oak:1",
           "ornithModel": "ornith-1.5-9b",
           "langExtractSidecar": "http://127.0.0.1:8095/analyze",
-          "rlmPointerTag": "<rlm_call label=\"oak:route-admin_all_routes\" />",
+          "rlmPointerTag": "<rlm_call label=\"oak:route-admin_codebase_viewer\" />",
           "canonicalAuthority": false,
           "canonicalWritesAllowed": false
         }
       },
       {
         "ordinal": 2,
-        "file_path": "sveltekit-frontend/src/routes/admin/codebase-index/+page.svelte",
-        "lane": "route_hardening_playwright",
-        "errorCount": 1,
-        "lutCode": "0x01",
-        "okfPredicate": "observed_at_runtime",
-        "optionId": "OPTION[route_ssr_hydration_guard]",
-        "rewardPrior": 0.6753,
-        "pythonTuple": "(\"file:sveltekit-frontend/src/routes/admin/codebase-index/+page.svelte\", \"oak:curie:route-admin_codebase_index\", \"0x01\", \"OPTION[route_ssr_hydration_guard]\", 0.6753, 64, \"observed_at_runtime\")",
-        "langchainDagAnalysis": {
-          "nodeId": "dag:oak:2",
-          "ornithModel": "ornith-1.5-9b",
-          "langExtractSidecar": "http://127.0.0.1:8095/analyze",
-          "rlmPointerTag": "<rlm_call label=\"oak:route-admin_codebase_index\" />",
-          "canonicalAuthority": false,
-          "canonicalWritesAllowed": false
-        }
-      },
-      {
-        "ordinal": 3,
         "file_path": "sveltekit-frontend/src/routes/api/library/search/+server.ts",
         "lane": "embeddinggemma_chunking",
         "errorCount": 1,
@@ -360,67 +391,10 @@
         "rewardPrior": 0.6753,
         "pythonTuple": "(\"file:sveltekit-frontend/src/routes/api/library/search/+server.ts\", \"oak:curie:emb-chunk-search-02\", \"0x01\", \"OPTION[embeddinggemma_768_chunk_gate]\", 0.6753, 64, \"validates\")",
         "langchainDagAnalysis": {
-          "nodeId": "dag:oak:3",
+          "nodeId": "dag:oak:2",
           "ornithModel": "ornith-1.5-9b",
           "langExtractSidecar": "http://127.0.0.1:8095/analyze",
           "rlmPointerTag": "<rlm_call label=\"oak:emb-chunk-search-02\" />",
-          "canonicalAuthority": false,
-          "canonicalWritesAllowed": false
-        }
-      },
-      {
-        "ordinal": 4,
-        "file_path": "sveltekit-frontend/src/routes/atlas/studio/openspec/+page.svelte",
-        "lane": "route_hardening_playwright",
-        "errorCount": 1,
-        "lutCode": "0x01",
-        "okfPredicate": "observed_at_runtime",
-        "optionId": "OPTION[route_ssr_hydration_guard]",
-        "rewardPrior": 0.6753,
-        "pythonTuple": "(\"file:sveltekit-frontend/src/routes/atlas/studio/openspec/+page.svelte\", \"oak:curie:route-atlas_studio_openspec\", \"0x01\", \"OPTION[route_ssr_hydration_guard]\", 0.6753, 64, \"observed_at_runtime\")",
-        "langchainDagAnalysis": {
-          "nodeId": "dag:oak:4",
-          "ornithModel": "ornith-1.5-9b",
-          "langExtractSidecar": "http://127.0.0.1:8095/analyze",
-          "rlmPointerTag": "<rlm_call label=\"oak:route-atlas_studio_openspec\" />",
-          "canonicalAuthority": false,
-          "canonicalWritesAllowed": false
-        }
-      },
-      {
-        "ordinal": 5,
-        "file_path": "sveltekit-frontend/src/routes/demos/nes-elements/+page.svelte",
-        "lane": "route_hardening_playwright",
-        "errorCount": 1,
-        "lutCode": "0x01",
-        "okfPredicate": "observed_at_runtime",
-        "optionId": "OPTION[route_ssr_hydration_guard]",
-        "rewardPrior": 0.6753,
-        "pythonTuple": "(\"file:sveltekit-frontend/src/routes/demos/nes-elements/+page.svelte\", \"oak:curie:route-demos_nes_elements\", \"0x01\", \"OPTION[route_ssr_hydration_guard]\", 0.6753, 64, \"observed_at_runtime\")",
-        "langchainDagAnalysis": {
-          "nodeId": "dag:oak:5",
-          "ornithModel": "ornith-1.5-9b",
-          "langExtractSidecar": "http://127.0.0.1:8095/analyze",
-          "rlmPointerTag": "<rlm_call label=\"oak:route-demos_nes_elements\" />",
-          "canonicalAuthority": false,
-          "canonicalWritesAllowed": false
-        }
-      },
-      {
-        "ordinal": 6,
-        "file_path": "sveltekit-frontend/src/routes/demos/synthesis-chat/+page.svelte",
-        "lane": "route_hardening_playwright",
-        "errorCount": 1,
-        "lutCode": "0x01",
-        "okfPredicate": "observed_at_runtime",
-        "optionId": "OPTION[route_ssr_hydration_guard]",
-        "rewardPrior": 0.6753,
-        "pythonTuple": "(\"file:sveltekit-frontend/src/routes/demos/synthesis-chat/+page.svelte\", \"oak:curie:route-demos_synthesis_chat\", \"0x01\", \"OPTION[route_ssr_hydration_guard]\", 0.6753, 64, \"observed_at_runtime\")",
-        "langchainDagAnalysis": {
-          "nodeId": "dag:oak:6",
-          "ornithModel": "ornith-1.5-9b",
-          "langExtractSidecar": "http://127.0.0.1:8095/analyze",
-          "rlmPointerTag": "<rlm_call label=\"oak:route-demos_synthesis_chat\" />",
           "canonicalAuthority": false,
           "canonicalWritesAllowed": false
         }

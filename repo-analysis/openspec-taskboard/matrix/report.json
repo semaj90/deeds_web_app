@@ -1,0 +1,11 @@
+{
+ "schema": "atlas.openspec-task-keyword-matrix.v1",
+ "canonicalAuthority": false,
+ "rows": 7788,
+ "terms": 21175,
+ "nnz": 175976,
+ "density": 0.001067,
+ "rowsWithNoKeywords": 18,
+ "vocabSha256": "af4b3b4853e59e642087ccc4a93df3210a1bbafafa585db32f79ad070103a94a",
+ "note": "lexical keywords only; not OBO concepts, not summaries"
+}

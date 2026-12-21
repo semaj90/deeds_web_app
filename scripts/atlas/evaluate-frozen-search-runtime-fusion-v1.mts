@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { evaluateFrozenSymbolLexicalStructuralV1 } from './lib/frozen-symbol-lexical-structural-eval-v1.mjs';
 import { matchFrozenQualifiedSymbolV1 } from './lib/frozen-qualified-symbol-lane-v1.mjs';
+import { rankedBinaryMetricsV1 } from './lib/frozen-symbol-lexical-structural-eval-v1.mjs';
 import { fuseSearchRuntimeCandidates, type Candidate } from '../../sveltekit-frontend/src/lib/server/retrieval/search-runtime.js';
 
 const [release, output] = process.argv.slice(2);
@@ -30,15 +31,29 @@ const results = queries.map((q: any) => {
   const lexical = row.lexical.scoredTop.map((r: any) => make(r.candidateId, r.score, 'postgres_bm25'));
   const structural = row.structural.hits.map((r: any) => make(r.candidateId, r.score, 'ast_tree'));
   const exact = matchFrozenQualifiedSymbolV1(q.query, [...identities.values()]).map((r: any) => make(r.candidateId, r.score, 'exact_symbol'));
-  const baseRows = fuseSearchRuntimeCandidates(lexical).slice(0, 5);
-  const fusedRows = fuseSearchRuntimeCandidates([...lexical, ...structural, ...exact]).slice(0, 5);
+  const baseTop10 = fuseSearchRuntimeCandidates(lexical).slice(0, 10);
+  const fusedTop10 = fuseSearchRuntimeCandidates([...lexical, ...structural, ...exact]).slice(0, 10);
+  const baseRows = baseTop10.slice(0, 5);
+  const fusedRows = fusedTop10.slice(0, 5);
   const base = baseRows.map(r => r.id);
   const fused = fusedRows.map(r => r.id);
   const positives = new Set<string>(q.positiveCandidateIds);
+  const positiveSourceRefs = [...new Set([...positives].map(id => identities.get(id)?.sourceRef))].sort();
+  if (positiveSourceRefs.some(ref => typeof ref !== 'string' || !ref)) throw new Error('POSITIVE_SOURCE_IDENTITY_MISSING');
   const negatives = new Set<string>(q.hardNegativeCandidateIds ?? []);
   const added = fused.filter(id => !base.includes(id));
   const removed = base.filter(id => !fused.includes(id));
-  return { caseId: q.caseId, expectedOutcome: q.expectedOutcome, baseline: base, fused,
+  return { caseId: q.caseId, expectedOutcome: q.expectedOutcome, positiveSourceRefs,
+    observedStrata: [
+      ...(exact.length ? ['EXACT_SYMBOL_MATCH'] : []),
+      ...(structural.length ? ['STRUCTURAL_MATCH'] : []),
+      ...((q.hardNegativeCandidateIds ?? []).length ? ['HARD_NEGATIVES_DEFINED'] : []),
+    ],
+    labelStatus: q.relevanceLabelStatus, baseline: base, fused,
+    baselineMetricsAt5: rankedBinaryMetricsV1(baseRows.map(r => ({ candidateId: r.id })), positives, 5),
+    fusedMetricsAt5: rankedBinaryMetricsV1(fusedRows.map(r => ({ candidateId: r.id })), positives, 5),
+    baselineMetricsAt10: rankedBinaryMetricsV1(baseTop10.map(r => ({ candidateId: r.id })), positives, 10),
+    fusedMetricsAt10: rankedBinaryMetricsV1(fusedTop10.map(r => ({ candidateId: r.id })), positives, 10),
     addedPositive: added.filter(id => positives.has(id)), removedPositive: removed.filter(id => positives.has(id)),
     addedHardNegative: added.filter(id => negatives.has(id)), removedHardNegative: removed.filter(id => negatives.has(id)),
     baselineTopPositive: positives.has(base[0]), fusedTopPositive: positives.has(fused[0]),

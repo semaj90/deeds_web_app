@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
 export { CONTEXTUAL_FEATURE_DEFINITIONS_25_V1, ATLAS_RANK_FEATURE_DEFINITIONS_V1 } from '$lib/atlas-feature-definitions-v1.js';
 
 /**
@@ -55,6 +56,17 @@ export const ATLAS_RANK_FEATURE_NAMES_V1 = [
   'byte_span_log_norm',
 ] as const;
 
+export const ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1 = 'atlas-rank-features-v1';
+
+export function atlasRankFeatureSchemaSha256V1(): string {
+  // Match the canonical Python JSON key order and compact UTF-8 serialization.
+  return createHash('sha256').update(JSON.stringify({
+    featureNames: ATLAS_RANK_FEATURE_NAMES_V1,
+    revision: ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+    schema: 'atlas.rank-feature-schema.v1',
+  })).digest('hex');
+}
+
 export type AtlasRankFeatureNameV1 = (typeof ATLAS_RANK_FEATURE_NAMES_V1)[number];
 
 export type ContextualCorrespondenceV1 =
@@ -110,6 +122,8 @@ export interface Contextual25ToRank13DispositionV1 {
 
 export interface Contextual25ToRank13ProjectionV1 {
   featureNames: AtlasRankFeatureNameV1[];
+  featureSchemaRevision: typeof ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1;
+  featureSchemaSha256: string;
   values: (number | null)[];
   availability: boolean[];
   dispositions: Contextual25ToRank13DispositionV1[];
@@ -206,6 +220,8 @@ export function projectContextual25ToRank13V1(input: {
 
   return {
     featureNames: CONTEXTUAL_25_TO_RANK_13_V1.map((m) => m.rank),
+    featureSchemaRevision: ATLAS_RANK_FEATURE_SCHEMA_REVISION_V1,
+    featureSchemaSha256: atlasRankFeatureSchemaSha256V1(),
     values,
     availability,
     dispositions,

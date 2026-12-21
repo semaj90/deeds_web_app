@@ -173,8 +173,8 @@ func buildProbes() []probe {
 		{false, func() ServiceStatus { return checkHTTP("go-search", "http://127.0.0.1:8096/health") }},
 		{false, func() ServiceStatus { return checkHTTP("go-embedding", "http://127.0.0.1:8097/health") }},
 		{false, func() ServiceStatus { return checkHTTP("go-retrieval", "http://127.0.0.1:8100/health") }},
-		{false, func() ServiceStatus { return checkHTTP("langgraph", "http://127.0.0.1:8101/health") }},
-		{false, func() ServiceStatus { return checkHTTP("llama-server", "http://127.0.0.1:8080/slots") }},
+		{false, func() ServiceStatus { return checkHTTP("go-index-worker", "http://127.0.0.1:8101/health") }},
+		{false, func() ServiceStatus { return checkHTTP("llama-server", "http://127.0.0.1:8090/slots") }},
 		// Optional gRPC
 		{false, func() ServiceStatus { return checkGRPC("embedding-grpc", "127.0.0.1:50051") }},
 		{false, func() ServiceStatus { return checkGRPC("retrieval-grpc", "127.0.0.1:50053") }},

@@ -15,7 +15,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -59,10 +58,8 @@ from python.atlas_graph_runtime.tree_node_ppr_hmm_multihead_ranker_v1 import (
     ATLAS_RANK_FEATURE_NAMES_V1,
     FourHeadAtlasRankerV1,
     assemble_13d_candidate_feature_batch_v1,
-    encode_tree_nodes_graphsage_v1,
     evaluate_grouped_ranking_metrics_v1,
     fit_cognitive_hmm_from_traces_v1,
-    personalized_pagerank_topk_v1,
     plan_weighted_user_query_v1,
     split_groups_no_leakage_v1,
     train_and_export_four_head_ranker_v1,
@@ -135,27 +132,9 @@ def _build_query_groups(
     mrl_all = slice_and_normalize_mrl_all_v1(vecs_768)
     contents = [r["content"] for r in rows]
 
-    # Build 2-hop GraphSAGE embeddings over file-co-located AST nodes
-    tree_nodes = [
-        {
-            "tree_node_id": f"tn_{r['source_id']}",
-            "node_type": r["kind"] or "chunk",
-            "depth": min(12, max(0, int(r["line_start"] // 25))),
-            "byte_start": int(r["line_start"]) * 40,
-            "byte_end": max(int(r["line_start"]) * 40 + 80, int(r["line_end"]) * 40),
-            "mrl_128": mrl_all[128][idx],
-        }
-        for idx, r in enumerate(rows)
-    ]
-    by_path: dict[str, list[str]] = {}
-    for idx, r in enumerate(rows):
-        by_path.setdefault(r["relative_path"], []).append(tree_nodes[idx]["tree_node_id"])
-    edges: list[tuple[str, str]] = []
-    for tids in by_path.values():
-        for a, b in zip(tids[:-1], tids[1:]):
-            edges.append((a, b))
-    sage_out = encode_tree_nodes_graphsage_v1(tree_nodes, edges, out_dim=64, hops=2, seed=17)
-    sage_embs = sage_out["embeddings"]
+    # Source co-location and line numbers do not establish graph edges,
+    # symbol identity, ontology mappings, or parser depth. These features
+    # remain unavailable until a revision-bound provider supplies them.
 
     cand_dicts: list[dict] = []
     dom_labels: list[int] = []
@@ -179,7 +158,6 @@ def _build_query_groups(
         sym = anchor["symbol"] or Path(anchor["relative_path"]).stem
         q_text = f"Inspect {sym} in {anchor['domain']} ({Path(anchor['relative_path']).name})"
         q_plan = plan_weighted_user_query_v1(q_text, obo_synonyms=[anchor["domain"]])
-        weighted_terms = [t["term"] for t in q_plan["weightedTerms"]]
 
         # CSR UTF-8 byte n-gram score across split
         ngram_res = score_byte_ngrams_csr_torch_v1(contents, q_text)
@@ -196,36 +174,29 @@ def _build_query_groups(
             pool.append(int(rng.integers(0, n_rows)))
         rng.shuffle(pool)
 
-        # PPR over local candidate subgraph
-        pool_tids = [tree_nodes[j]["tree_node_id"] for j in pool]
-        pool_set = set(pool_tids)
-        sub_edges = [(u, v) for u, v in edges if u in pool_set and v in pool_set]
-        ppr_rows = personalized_pagerank_topk_v1(pool_tids, sub_edges, {tree_nodes[q_idx]["tree_node_id"]: 1.0}, top_k=len(pool))
-        ppr_by_tid = {p["nodeId"]: float(p["pprScore"]) for p in ppr_rows}
-
         for j in pool:
             cand = rows[j]
-            c768 = float(np.dot(mrl_all[768][q_idx], mrl_all[768][j]))
-            c512 = float(np.dot(mrl_all[512][q_idx], mrl_all[512][j]))
-            c256 = float(np.dot(mrl_all[256][q_idx], mrl_all[256][j]))
-            c128 = float(np.dot(mrl_all[128][q_idx], mrl_all[128][j]))
+            anchor_cosine = float(np.dot(mrl_all[768][q_idx], mrl_all[768][j]))
 
             low_content = cand["content"].lower()
-            term_hits = sum(1 for t in weighted_terms if t in low_content)
-            bm25_norm = min(1.0, term_hits / max(1.0, len(weighted_terms)))
+            # Term-hit fraction is not a BM25 score. Domain equality is
+            # not an ontology overlap, and substring hits are not symbols.
+            bm25_norm = None
             ngram_norm = float(ngram_scores[j])
-            obo_overlap = 1.0 if cand["domain"] == anchor["domain"] else 0.0
-            sage_cos = float(np.dot(sage_embs[q_idx], sage_embs[j]))
-            ppr_val = ppr_by_tid.get(tree_nodes[j]["tree_node_id"], 0.0)
-            sym_hit = 1.0 if sym.lower() in low_content else 0.0
+            obo_overlap = None
+            sage_cos = None
+            ppr_val = None
+            sym_hit = None
             user_w = min(1.0, sum(float(t["weight"]) for t in q_plan["weightedTerms"] if t["term"] in low_content) / 6.0)
             # Line position is not AST nesting. This cohort does not carry a
             # qualified parser-depth receipt, so leave the feature unavailable.
-            ast_depth_available = False
             ast_depth = None
-            span_log = min(1.0, math.log1p(len(cand["content"].encode("utf-8"))) / 10.0)
-            availability = [True] * len(ATLAS_RANK_FEATURE_NAMES_V1)
-            availability[ATLAS_RANK_FEATURE_NAMES_V1.index("ast_depth_norm")] = ast_depth_available
+            # Dense values compare stored anchor and candidate vectors.
+            # They do not establish the embedding of the generated query text.
+            availability = [False] * len(ATLAS_RANK_FEATURE_NAMES_V1)
+            for name in ("byte_ngram_csr_norm", "user_term_weight_norm"):
+                availability[ATLAS_RANK_FEATURE_NAMES_V1.index(name)] = True
+            c768 = c512 = c256 = c128 = None
 
             cand_dicts.append({
                 "eg2_768_cos": c768,
@@ -240,7 +211,7 @@ def _build_query_groups(
                 "explicit_symbol_hit": sym_hit,
                 "user_term_weight_norm": user_w,
                 "ast_depth_norm": ast_depth,
-                "byte_span_log_norm": span_log,
+            "byte_span_log_norm": None,
                 "feature_availability_mask": availability,
             })
             dom_labels.append(DOMAIN_TO_IDX_V1[cand["domain"]])
@@ -260,7 +231,7 @@ def _build_query_groups(
             unk_targets.append(unk)
             act_labels.append(act)
             group_ids.append(f"q_{anchor['source_id']}")
-            eg2_baseline_scores.append(c768)
+            eg2_baseline_scores.append(anchor_cosine)
 
     x_mat, availability = assemble_13d_candidate_feature_batch_v1(cand_dicts)
     complete_indices = [idx for idx, mask in enumerate(availability) if bool(mask.all())]

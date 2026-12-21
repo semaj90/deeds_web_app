@@ -1,6 +1,6 @@
 # Low-Rank PCA/SVD, HLL, Radix Sort Top-K, `nx-cugraph` CUDA 13 & `_toc` NES LUT ACE Audit (`LOWRANK-HLL-RADIX-CUGRAPH-TOC-AUDIT-01`)
 
-- **Generated At**: `2026-10-17T20:05:36.901Z`
+- **Generated At**: `2026-12-21T01:51:51.837Z`
 - **`npm run dev:gpu` Command**: `node scripts/startup/dev-gpu-runtime.mjs`
 - **Recommended Startup Logging**: `cd sveltekit-frontend && npm run dev:gpu 2>&1 | Tee-Object -FilePath ../logs/dev-gpu-startup.log`
 - **LangExtract Python FastAPI Sidecar (`:8095/health`)**: `reachable=true` (`HTTP 200`)
@@ -33,7 +33,7 @@
 
 ## 3. `.svelte` `ast-grep`, `.okf` Schema (`docs/.okf`), Ornith 1.5 + `:8095` LangExtract & OaK Python Tuples
 - **`.svelte` `ast-grep` Symbols Extracted**: `["import:svelte","refreshCatalog","routes","snippet:routeRow","totalCount"]`
-- **NDJSON Error Stream**: `logs/error-stream-embeddinggemma-oak-v1.ndjson` (`totalEventsLogged=7`, `uniqueFilesEstimatedHll=7`)
+- **NDJSON Error Stream**: `logs/error-stream-embeddinggemma-oak-v1.ndjson` (`totalEventsLogged=3`, `uniqueFilesEstimatedHll=3`)
 - **Sample OaK Python Tuple**: `("file:scripts/workers/legal-chunk-embed-worker.mjs", "oak:curie:emb-chunk-worker-01", "0x01", "OPTION[embeddinggemma_768_chunk_gate]", 0.6753, 64, "implements")`
 
 ## 4. HyperLogLog (`HLL`) + LSD Radix Sort Top-K Pagination (`file_path`)

@@ -32,7 +32,7 @@ export type NdjsonTypedEvidenceRecordV1<T> =
 
 const DEFAULT_MAX_NDJSON_LINE_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MAX_NDJSON_RECORDS = 10_000;
-const DEFAULT_MAX_NDJSON_TOTAL_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_MAX_NDJSON_TOTAL_BYTES = 64 * 1024 * 1024;
 
 function isUint8ArrayChunk(value: unknown): value is Uint8Array {
 	return ArrayBuffer.isView(value) && Object.prototype.toString.call(value) === '[object Uint8Array]';

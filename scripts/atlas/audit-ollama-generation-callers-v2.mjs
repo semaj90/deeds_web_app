@@ -22,6 +22,11 @@ const rawTransport = /\bfetch\s*\(|\.post\s*\(/i;
 const ollamaHint = /11434|OLLAMA|ollama|ChatOllama|new\s+Ollama/i;
 const embeddingEndpoint = /\/api\/(?:embed|embeddings|tags|ps)\b/i;
 const embeddingLifecycle = /embeddinggemma|OLLAMA_EMBED|keep_alive\s*:\s*0/i;
+// EG2 sweep keywords (operator decision 2026-12-20: EG2 is the target, Ollama EG1 stays as legacy
+// fallback until EG2 is tested). Deliberately NOT part of embeddingLifecycle: that regex exempts a
+// file from the raw-generation prohibition, and a mention of EG2 must not do that.
+const eg2Hint = /embeddinggemma-?2|EG2_|:8094\b|:18094\b|GEMMA2_ONNX_URL|semantic_768_eg2|codebase_chunk_eg2_embeddings|embedEg2|Onnx8094/i;
+const eg1OllamaEmbedding = /embeddinggemma:latest|OLLAMA_EMBED_MODEL|OLLAMA_EMBED_BASE_URL|tryEmbedOllama|\/api\/embed(?:dings)?\b/i;
 const archivedLegacy = /@atlas-disposition\s+ARCHIVED_LEGACY/i;
 const centralHelper = /llama-inference|llama-server|LLAMA_SERVER_URL|ornith-1\.5/i;
 
@@ -79,6 +84,13 @@ for (const file of files) {
     category: category(file, text, raw),
     prohibitedRawGeneration: raw && !embeddingLifecycle.test(text),
     allowedEmbeddingOrLifecycle: allowedEmbedding,
+    // EG1_ONLY = still needs migration; EG2_ONLY = migrated; BOTH = EG2 primary with Ollama fallback
+    // (or a comparison); NONE = no embedding reference. A fallback must never mix EG1 and EG2 vectors.
+    embeddingLane: (() => {
+      const eg1 = eg1OllamaEmbedding.test(text);
+      const eg2 = eg2Hint.test(text);
+      return eg1 && eg2 ? 'BOTH' : eg1 ? 'EG1_ONLY' : eg2 ? 'EG2_ONLY' : 'NONE';
+    })(),
     archivedLegacy: archivedLegacy.test(text),
     matchedLines,
     evidence: raw ? 'RAW_OLLAMA_GENERATION' : allowedEmbedding ? 'EMBEDDING_OR_LIFECYCLE' : 'OLLAMA_REFERENCE',
@@ -93,11 +105,12 @@ const report = {
   status: prohibited.length === 0 ? 'RAW_OLLAMA_CHAT_CALLERS_ZERO' : 'RAW_OLLAMA_CHAT_CALLERS_REMAIN',
   policy: {
     chatOwner: 'llama-server:8090',
-    embeddingOwner: 'ollama:11434/EmbeddingGemma',
+    embeddingOwner: 'EG2 target (:8094 CPU, :18094 RTX); ollama:11434/EmbeddingGemma EG1 = legacy fallback until EG2 is tested',
     prohibitedEndpoints: ['/api/chat', '/api/generate'],
     allowedEndpoints: ['/api/embed', '/api/embeddings', '/api/tags', '/api/ps'],
   },
   counts,
+  embeddingLaneCounts: Object.fromEntries(['EG1_ONLY', 'BOTH', 'EG2_ONLY', 'NONE'].map((lane) => [lane, entries.filter((entry) => entry.embeddingLane === lane).length])),
   prohibitedCount: prohibited.length,
   entries,
   prohibitedCallers: prohibited,

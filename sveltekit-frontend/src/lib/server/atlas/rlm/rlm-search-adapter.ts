@@ -15,6 +15,8 @@ export interface RlmSearchScopeV1 {
 	/** Current server-verified grant and source revisions for the default read-only runtime. */
 	actorGrant?: VerifiedContextWorkspaceScopeV1 & { expiresAt?: string; revoked?: boolean };
 	sourceRevisionByRef?: Readonly<Record<string, string>>;
+	/** Trusted packet-to-source binding from the same frozen candidate snapshot. */
+	sourceRefByPacketKey?: Readonly<Record<string, string>>;
 }
 
 export interface RlmSearchCache {
@@ -84,7 +86,8 @@ export function createRlmSearchAdapter(options: {
 			// observation independent so the final read detects revocation or changes.
 			const scope = observedScope && { ...observedScope, packetKeysByOrdinal: new Map(observedScope.packetKeysByOrdinal),
 				actorGrant: observedScope.actorGrant && structuredClone(observedScope.actorGrant),
-				sourceRevisionByRef: observedScope.sourceRevisionByRef && { ...observedScope.sourceRevisionByRef } };
+				sourceRevisionByRef: observedScope.sourceRevisionByRef && { ...observedScope.sourceRevisionByRef },
+				sourceRefByPacketKey: observedScope.sourceRefByPacketKey && { ...observedScope.sourceRefByPacketKey } };
 			if (!scope || scope.workspaceRevision !== request.workspaceRevision
 				|| scope.contextArtifactId !== env.contextArtifactId
 				|| scope.policyRevision !== request.policyRevision
@@ -101,6 +104,15 @@ export function createRlmSearchAdapter(options: {
 				return key;
 			}));
 			const priorKeys = new Map(env.candidateOrdinals.map(ordinal => [ordinal, scope.packetKeysByOrdinal.get(ordinal)]));
+			if (!options.search && !scope.actorGrant) throw new Error('RLM_SEARCH_GRANT_REQUIRED');
+			if (scope.actorGrant || scope.sourceRevisionByRef || scope.sourceRefByPacketKey) {
+				if (!scope.actorGrant || !scope.sourceRevisionByRef || !scope.sourceRefByPacketKey
+					|| [...allowed].some(key => {
+						const ref = scope.sourceRefByPacketKey?.[key];
+						return !ref || !scope.actorGrant!.allowedSourceRefs.includes(ref)
+							|| !/^sha256:[a-f0-9]{64}$/.test(scope.sourceRevisionByRef?.[ref] ?? '');
+					})) throw new Error('RLM_CANDIDATE_SCOPE_MISMATCH');
+			}
 			const response = await search({ ...request, topK: maxExpansion }, controller.signal, scope);
 			controller.signal.throwIfAborted();
 			const current = await options.resolveScope!(request, controller.signal);
@@ -114,6 +126,7 @@ export function createRlmSearchAdapter(options: {
 				|| current.ordinalMapChecksum !== scope.ordinalMapChecksum
 				|| JSON.stringify(current.actorGrant) !== JSON.stringify(scope.actorGrant)
 				|| JSON.stringify(current.sourceRevisionByRef) !== JSON.stringify(scope.sourceRevisionByRef)
+				|| JSON.stringify(current.sourceRefByPacketKey) !== JSON.stringify(scope.sourceRefByPacketKey)
 				|| (current.actorGrant?.expiresAt !== undefined && Date.parse(current.actorGrant.expiresAt) <= Date.now())
 				|| env.candidateOrdinals.some(ordinal => current.packetKeysByOrdinal.get(ordinal) !== priorKeys.get(ordinal))) {
 				throw new Error('RLM_CANDIDATE_SCOPE_MISMATCH');
@@ -122,7 +135,12 @@ export function createRlmSearchAdapter(options: {
 			if (!Number.isSafeInteger(maxExpansion) || maxExpansion < 0 || keys.length > maxExpansion
 				|| keys.some(key => !key || !allowed.has(key)) || new Set(keys).size !== keys.length
 				|| response.topPacketKeys.some(key => !allowed.has(key) || !keys.includes(key))
-				|| response.packets.some(p => p.workspace_revision !== request.workspaceRevision)) {
+				|| response.packets.some(p => {
+					if (p.workspace_revision !== request.workspaceRevision) return true;
+					if (!scope.sourceRefByPacketKey) return false;
+					const ref = scope.sourceRefByPacketKey[p.packet_key ?? ''];
+					return !ref || p.source_ref !== ref || p.source_revision !== scope.sourceRevisionByRef?.[ref];
+				})) {
 				throw new Error('RLM_CANDIDATE_SCOPE_MISMATCH');
 			}
 			return response;

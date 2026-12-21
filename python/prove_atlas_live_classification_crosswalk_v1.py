@@ -22,12 +22,12 @@ def main():
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     _, ontology_revision, _ = read_configured_oaklib_resource_v1()
     cases = [
-        ("python/atlas_token_window_audit_v1.py", "PostgreSQL query retrieval testing cache"),
-        ("python/atlas_bm25_scalar_oracle_v1.py", "testing validation test assertions"),
-        ("python/atlas_nlp_classification_helper_v1.py", "unmapped zebrafish quasar blorb"),
+        ("python/atlas_token_window_audit_v1.py", "retrieval rerank embedding", "retrieval", "ATLASDOM:retrieval"),
+        ("python/atlas_bm25_scalar_oracle_v1.py", "testing validator benchmark parity receipt", "testing", "ATLASDOM:test"),
+        ("python/atlas_nlp_classification_helper_v1.py", "unmapped zebrafish quasar blorb", "training", None),
     ]
     results = []
-    for path, title in cases:
+    for path, title, expected_domain, expected_id in cases:
         raw = (ROOT / path).read_bytes()
         revision = "sha256:" + hashlib.sha256(raw).hexdigest()
         # A bounded, source-grounded excerpt; source revision covers the complete file.
@@ -54,6 +54,10 @@ def main():
                     ontology_revision=ontology_revision, source_ref=path, source_revision=revision,
                     workspace_revision=request["workspaceRevision"])):
             raise ValueError("LIVE_CLASSIFICATION_BINDING_INVALID")
+        expected_status = "MAPPED_EXACT" if expected_id is not None else "PROPOSAL_ONLY"
+        if (result.get("domain") != expected_domain or crosswalk.get("atlasdomId") != expected_id
+                or crosswalk.get("status") != expected_status):
+            raise ValueError(f"LIVE_CLASSIFICATION_EXPECTATION_MISMATCH:{path}:{result.get('domain')}")
         results.append({"sourceRef": path, "sourceRevision": revision, "domain": result["domain"],
                         "crosswalkStatus": crosswalk["status"], "atlasdomId": crosswalk["atlasdomId"],
                         "proposalChecksum": result["proposalChecksum"],

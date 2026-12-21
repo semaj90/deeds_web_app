@@ -11,7 +11,7 @@ import type { DspyRepairOutputV1 } from '../evals/dspy-repair-output-v1.js';
 import { AceContextPacketV1Schema } from '../agentic/hermes-adaptive-pipeline-v1.js';
 import { implementationPhaseV1, mapImplementationPromptV1 } from '../prompt-mapper.js';
 import { resolveCurrentOpenSpecTaskBindingV1 } from '../openspec-board/task-receipt-view-v1.js';
-import { ContextManifestTaskBindingV1Schema } from '../graph/context-manifest-v2.js';
+import { ContextManifestTaskBindingV1Schema, type ContextManifestV2 } from '../graph/context-manifest-v2.js';
 
 export const VerifiedContextRequestV1Schema = z.object({
   requestId: z.string().trim().min(1).max(128),
@@ -67,6 +67,14 @@ const immediateContext = new WeakMap<VerifiedContextResponseV1, {
   digest: string; system: string; instruction: string; taskText: string | null;
   references: { ref: string; content: string }[];
 }>();
+
+const immediateManifest = new WeakMap<VerifiedContextResponseV1, ContextManifestV2>();
+
+export function consumeVerifiedContextManifestV2V1(result: VerifiedContextResponseV1): ContextManifestV2 | null {
+  const manifest = immediateManifest.get(result);
+  immediateManifest.delete(result);
+  return result.status === 'ADMITTED' && manifest?.identityChecksum === result.contextManifestChecksum ? manifest : null;
+}
 
 export function consumeVerifiedContextTextV1(result: VerifiedContextResponseV1) {
   const bound = immediateContext.get(result);
@@ -399,6 +407,7 @@ export function createVerifiedContextServiceV1(ports: VerifiedContextServicePort
         digest: contextPacketDigest, system: prompt.system, instruction: prompt.instruction, taskText,
         references: evidenceRefs.map(ref => ({ ref, content: evidenceBindings[ref].content })),
       });
+      immediateManifest.set(response, manifest);
       return response;
     },
   };

@@ -14,6 +14,8 @@ export interface EmbeddingGemmaNativeExecutorV1 {
     executorRevision: string;
     modelRevision: string;
     execMs: number;
+    /** Digest of the worker's FP32 output before executor normalization, when available. */
+    workerVectorSha256?: string;
   }>;
 }
 

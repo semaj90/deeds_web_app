@@ -51,15 +51,38 @@ describe('RLM SearchRuntime adapter', () => {
 			ordinalMapChecksum: environment.ordinalMapChecksum, packetKeysByOrdinal: new Map([[1, 'packet-1']]),
 			actorGrant: { status: 'AUTHORIZED' as const, actorId: 'actor', workspaceId: '00000000-0000-4000-8000-000000000001',
 				workspaceRevision: request.workspaceRevision, repositoryIds: ['repo'], allowedSourceRefs: ['file'], authorityRef: 'grant', expiresAt: new Date(Date.now() + 60000).toISOString() },
-			sourceRevisionByRef: { file: hash } };
+			sourceRevisionByRef: { file: hash }, sourceRefByPacketKey: { 'packet-1': 'file' } };
 		await expect(createAdapter({ resolveScope: async () => ({ ...scope, actorGrant: undefined }) })
 			.search({ ...request, environment })).rejects.toThrow('RLM_SEARCH_GRANT_REQUIRED');
 		expect(search).not.toHaveBeenCalled();
+		search.mockResolvedValueOnce({ ...response, packets: [{ ...response.packets[0], source_ref: 'file', source_revision: hash } as never] });
 		await createAdapter({ resolveScope: async () => scope }).search({ ...request, environment });
 		expect(createAtlasSearchAdapter).toHaveBeenCalledWith({ userId: 'actor', readOnly: true });
 		expect(search).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: scope.actorGrant.workspaceId,
 			filters: expect.objectContaining({ sourceRefs: ['file'] }) }), expect.objectContaining({
 			requireActorGrant: true, actorGrant: scope.actorGrant, sourceRevisionByRef: { file: hash } }));
+	});
+
+	it('rejects substituted source bindings and changes during retrieval', async () => {
+		const hash = 'sha256:' + 'a'.repeat(64);
+		const scope = { contextArtifactId: environment.contextArtifactId,
+			workspaceRevision: request.workspaceRevision, policyRevision: request.policyRevision,
+			candidateSnapshotRevision: environment.candidateSnapshotRevision, ordinalMapChecksum: environment.ordinalMapChecksum,
+			packetKeysByOrdinal: new Map([[1, 'packet-1']]),
+			actorGrant: { status: 'AUTHORIZED' as const, actorId: 'actor', workspaceId: 'workspace',
+				workspaceRevision: request.workspaceRevision, repositoryIds: ['repo'], allowedSourceRefs: ['file'], authorityRef: 'grant' },
+			sourceRevisionByRef: { file: hash }, sourceRefByPacketKey: { 'packet-1': 'file' } };
+		for (const source of [{ source_ref: 'other', source_revision: hash },
+			{ source_ref: 'file', source_revision: 'sha256:' + 'b'.repeat(64) }]) {
+			const adapter = createAdapter({ resolveScope: async () => scope,
+				search: async () => ({ ...response, packets: [{ ...response.packets[0], ...source } as never] }) });
+			await expect(adapter.search({ ...request, environment })).rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
+		}
+		const adapter = createAdapter({ resolveScope: async () => scope, search: async () => {
+			scope.sourceRefByPacketKey['packet-1'] = 'other';
+			return { ...response, packets: [{ ...response.packets[0], source_ref: 'file', source_revision: hash } as never] };
+		} });
+		await expect(adapter.search({ ...request, environment })).rejects.toThrow('RLM_CANDIDATE_SCOPE_MISMATCH');
 	});
 	it('passes the smallest candidate limit to SearchRuntime and rejects oversized results', async () => {
 		let topK: number | undefined;

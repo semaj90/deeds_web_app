@@ -85,6 +85,7 @@ export function registerDbInspectionTools(server: McpServer, pool: any, dispatch
     'db.schema_overview',
     {
       description: 'Lists every table in the public schema with row estimate + structural flags.',
+      annotations: { readOnlyHint: true, destructiveHint: false },
       inputSchema: z.object({
         include_row_estimates: z.boolean().default(true)
           .describe('Include pg_class.reltuples row estimates (default true).'),
@@ -165,6 +166,7 @@ export function registerDbInspectionTools(server: McpServer, pool: any, dispatch
     'db.table_inspect',
     {
       description: 'Returns columns + indexes + foreign keys for one table. No row data.',
+      annotations: { readOnlyHint: true, destructiveHint: false },
       inputSchema: z.object({
         table: z.string().min(1).max(64)
           .describe('Table name to inspect (validated against pg_class — invalid names return error, never SQL injection).'),

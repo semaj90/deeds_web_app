@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { materializeToolCandidates } from './tool-candidate-materializer.js';
 
 describe('tool candidate materializer', () => {
+  it('requires an explicit mode for a multi-mode tool before ranking', () => {
+    const candidates = materializeToolCandidates({ context: {
+      fsmAllowedTools: ['atlas.graph_traversal'], grantedPermissions: ['graph:read'],
+      satisfiedPreconditions: ['canonical_seed_resolved', 'graph_revision_known'],
+    } });
+    const graph = candidates.find((candidate) => candidate.toolId === 'atlas.graph.expand');
+    expect(graph?.eligible).toBe(false);
+    expect(graph?.exclusionReasonCodes).toContain('MODE_SELECTION_REQUIRED');
+  });
   it('normalizes FSM aliases and allows implemented BFS only when permission and preconditions pass', () => {
     const candidates = materializeToolCandidates({
       context: {

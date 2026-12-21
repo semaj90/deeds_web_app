@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeSymbolNominationsV1, symbolNominationTermsV1 } from './merge-symbol-nominations-v1.mjs';
+import { mergeSymbolNominationsV1, symbolNominationTermsV1, orderQualifiedNominationsV1 } from './merge-symbol-nominations-v1.mjs';
 const row = id => ({ chunkRowId: id, sourceRef: 'a.ts', sourceRevision: 's', workspaceRevision: 'w' });
+test('restores retrieval order before applying the cap after an unordered join', () => {
+  assert.deepEqual(orderQualifiedNominationsV1([row('c'), row('b'), row('a')], [row('a'), row('b'), row('c')], 2)
+    .map(r => [r.chunkRowId, r.rank]), [['a', 0], ['b', 1]]);
+  assert.throws(() => orderQualifiedNominationsV1([row('x')], [row('a')]), /IDENTITY_MISSING/);
+});
 test('extracts bounded identifier terms from questions without treating prose as symbols', () => {
   assert.deepEqual(symbolNominationTermsV1('Where is PacketReaderOptions used?'), ['PacketReaderOptions']);
   assert.deepEqual(symbolNominationTermsV1('cluster_centroids'), ['cluster_centroids']);

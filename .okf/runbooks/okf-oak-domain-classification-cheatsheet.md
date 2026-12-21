@@ -78,7 +78,7 @@ generated:
 |---|---|---|
 | OAK (`oaklib`) | Python library; reads ontologies through an adapter (labels, search, relations, traversal) | Nothing about the configured source |
 | OaK (Ontology-as-a-Kernel, arXiv:2608.22974) | Agent architecture: a task schema plus typed functions, frozen before inference | The kernel is frozen at inference; evidence under it can vary |
-| DSPy (`dspy` 3.4.1, `gepa` 0.1.4 on :8122) | Metric-driven optimizer for LM programs | Instructions, demonstrations, LM weights |
+| DSPy (`dspy` 3.5.0, `gepa` 0.1.4 on :8122) | Metric-driven optimizer for LM programs | Instructions, demonstrations, LM weights |
 
 - OAK itself is not deterministic: backends differ, search is not uniform across them, and an `llm:` adapter exists. Determinism here is our configuration: fixed non-LLM adapter, pinned ontology snapshot, explicit predicates for traversal, normalized ordering.
 - Live `:8095` matches this: adapter `atlas-postgres`, mode `READ_ONLY_SHADOW`, frozen functions `lookup`, `search`, `ancestors`, `descendants`.
@@ -114,7 +114,10 @@ The values below are historical observations from the 2026-10-27 audit, not curr
 
 ## Open gaps
 
-- Profile checker down; ontology concept/relation tables empty.
+- Profile checker down; ontology concept/relation tables empty (`atlas_ontology_concepts=0`, `atlas_ontology_relations=0`, `atlas_ontology_tuples=0`, `atlas_ontology_linked_tuples=0` as of 2026-12-20).
+- Live 2026-12-20 split: populated ontology tables sit separately in `feature_ontology_tuples` (539,124), `ontology_edges` (252,102), `ontology_domain_tuples` (61,659), and `atlas_domain_ontology` (17). Meanwhile `POST :8095/ontology/oaklib/search` (`sourceProfile: "configured"`) is live and returns `PROPOSAL_ONLY` `.obo` matches (e.g. `ATLASDOM:retrieval`).
+- OpenSpec classification now requests bounded configured OAKlib matches for proposed labels. Lookup failure is reported separately and does not promote or invalidate the classification. The empty `atlas_ontology_*` tables remain a separate kernel data source.
+- DSPy 3.5.0 and GEPA 0.1.4 are pinned in the repair worker lockfile. The worker supports opt-in `--bounded-refine` with at most two attempts and request-scoped evidence allowlists. Cache defaults remain disabled. Offline optimizers require reviewed evaluation data.
 - 41 stored `domain_class` values to 17 taxonomy groups: mapping unreviewed.
 - No gold labels; domain-conditioned summaries wait for the classification gate.
 t docs/reports/openspec-achievable-implementation-program-v1.json

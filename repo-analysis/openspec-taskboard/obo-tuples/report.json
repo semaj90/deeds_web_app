@@ -1,0 +1,21 @@
+{
+ "schema": "atlas.openspec-taskboard-obo-tuples-report.v1",
+ "tuples": 132,
+ "validated": 132,
+ "withOboConcept": 0,
+ "withoutOboConcept": 132,
+ "oboFiles": {
+  ".okf/ontologies/atlas-domain-and-language-terms-v1.obo": "sha256:8e651ef5bd4d0f8c702a7dd751687bf912fdbe470f198ae6e41b5248517cb14c",
+  ".okf/ontologies/atlas-domain-taxonomy-v1.obo": "sha256:f707bdebc8f33816d3adf9424e0b31636345276929690f67ce466aa3d779ccdc",
+  ".okf/ontologies/atlas-codebase-semantic-terms-v1.obo": "sha256:e0b476ffa28828b1d84d764fe85ea39cc1d9fd29400818f084809cac51a6c47c"
+ },
+ "canonicalAuthority": false,
+ "lifecycle": "DERIVED",
+ "writes": {
+  "db": 0,
+  "cache": 0,
+  "qdrant": 0,
+  "neo4j": 0,
+  "modelCalls": 0
+ }
+}

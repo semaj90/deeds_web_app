@@ -379,9 +379,24 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        requestId: { type: 'string', minLength: 1, maxLength: 128 },
-        reason: { type: 'string', minLength: 3, maxLength: 500 },
-        neededMiB: { type: 'integer', minimum: 256, maximum: 8192 },
+        requestId: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 128,
+          description: 'Optional caller-supplied idempotency key for retrying a VRAM release request.',
+        },
+        reason: {
+          type: 'string',
+          minLength: 3,
+          maxLength: 500,
+          description: 'Human-readable justification describing why VRAM release is requested.',
+        },
+        neededMiB: {
+          type: 'integer',
+          minimum: 256,
+          maximum: 8192,
+          description: 'Requested free VRAM amount in MiB (256 to 8192) for the human operator.',
+        },
       },
       required: ['reason', 'neededMiB'],
       additionalProperties: false,

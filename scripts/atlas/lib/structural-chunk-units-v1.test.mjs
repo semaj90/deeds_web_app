@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planStructuralResidualsV1 } from './structural-chunk-units-v1.mjs';
+import { planStructuralResidualsV1, structuralHierarchyV1 } from './structural-chunk-units-v1.mjs';
 
 test('structural residuals preserve UTF-8 bytes and remain source-only', async () => {
   const bytes = Buffer.from('é😀\nfunction f() {}\n漢字 tail');
@@ -20,6 +20,24 @@ test('structural residuals reject invalid byte boundaries and token responses', 
   const args = { bytes: Buffer.from('éabc'), sourceRef: 'a.js', countTokens: async () => [] };
   await assert.rejects(planStructuralResidualsV1({ ...args, spans: [[1, 3]] }), /SPAN_INVALID/);
   await assert.rejects(planStructuralResidualsV1({ ...args, spans: [] }), /TOKEN_COUNT_RESPONSE_INVALID/);
+});
+
+test('hierarchy links nested declarations across budgets and indexes each span once', () => {
+  const bytes = Buffer.from('éabcdefghij');
+  const roots = [{ name: 'parent', span: [0, 12], children: [
+    { name: 'child', span: [2, 6], children: [] },
+  ] }];
+  const units = structuralHierarchyV1({ bytes, roots, tokensOf: n => n.name === 'parent' ? 200 : 50, limits: [128, 256, 512] });
+  assert.deepEqual(units.map(u => [u.name, u.parentSpan, u.limits]), [
+    ['parent', null, [256, 512]], ['child', [0, 12], [128]],
+  ]);
+});
+
+test('hierarchy rejects invalid token counts and crossing spans', () => {
+  const bytes = Buffer.from('abcdef');
+  const roots = [{ name: 'a', span: [0, 4], children: [] }, { name: 'b', span: [2, 6], children: [] }];
+  assert.throws(() => structuralHierarchyV1({ bytes, roots, tokensOf: () => 2 }), /CROSSING_SPANS/);
+  assert.throws(() => structuralHierarchyV1({ bytes, roots, tokensOf: () => NaN }), /SPAN_INVALID/);
 });
 import { assertCompleteAstScan } from './source-observation-http-v1.mjs';
 import {

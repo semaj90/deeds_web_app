@@ -202,12 +202,25 @@ function getEditDistance(s1: string, s2: string): number {
 
 // ── Cache summary embeddings in Redis for reuse ───────────────────────────────
 
+/**
+ * Which embedding space a cached vector belongs to. `eg1` keeps the original key so existing
+ * entries stay valid; `eg2` is namespaced so an EG1 and an EG2 vector can never share an entry
+ * (both are 768-d, so a dimension check cannot tell them apart).
+ */
+export type SummaryEmbeddingLane = 'eg1' | 'eg2';
+
+export function summaryEmbeddingCacheKey(summaryHash: string, lane: SummaryEmbeddingLane = 'eg1'): string {
+  return lane === 'eg2' ? `semantic:embedding:eg2:${summaryHash}` : `semantic:embedding:${summaryHash}`;
+}
+
 export async function cacheSummaryEmbedding(
   summaryHash: string,
-  embedding: number[]
+  embedding: number[],
+  lane: SummaryEmbeddingLane = 'eg1'
 ): Promise<void> {
+  if (embedding.length !== 768) return;
   const redis = getRedis();
-  const key = `semantic:embedding:${summaryHash}`;
+  const key = summaryEmbeddingCacheKey(summaryHash, lane);
   const ttl = 86400 * 7; // 7 days
 
   try {
@@ -217,13 +230,18 @@ export async function cacheSummaryEmbedding(
   }
 }
 
-export async function getCachedSummaryEmbedding(summaryHash: string): Promise<number[] | null> {
+export async function getCachedSummaryEmbedding(
+  summaryHash: string,
+  lane: SummaryEmbeddingLane = 'eg1'
+): Promise<number[] | null> {
   const redis = getRedis();
-  const key = `semantic:embedding:${summaryHash}`;
+  const key = summaryEmbeddingCacheKey(summaryHash, lane);
 
   try {
     const cached = await redis.get(key);
-    return cached ? JSON.parse(cached) : null;
+    if (!cached) return null;
+    const parsed = JSON.parse(cached) as unknown;
+    return Array.isArray(parsed) && parsed.length === 768 ? (parsed as number[]) : null;
   } catch (err) {
     return null;
   }

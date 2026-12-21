@@ -33,6 +33,11 @@ let rabbitAvailable = true;
 let unavailableReason = '';
 
 beforeAll(async () => {
+  if (process.env.ATLAS_RUN_LIVE_WRITE_INTEGRATION !== 'true') {
+    dbAvailable = false;
+    unavailableReason = 'Live write integration requires explicit authorization';
+    return;
+  }
   try {
     const { pool } = await import('$lib/server/db/client.js');
     await pool.query('SELECT 1');
@@ -68,6 +73,7 @@ describe('code-evidence outbox (integration)', () => {
       packetKey,
       sourceRef,
       sourceRevision: `source:${runId}`,
+      workspaceRevision: `fixture-workspace:${runId}`,
       treeNodeId: `tree:node:${runId}`,
       titleId: `title:${runId}`,
       featureId: `feature:outbox-${runId}`,

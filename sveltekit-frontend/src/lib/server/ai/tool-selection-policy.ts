@@ -112,10 +112,37 @@ export function toolCatalogTermsV1(text: string): string[] {
   });
 }
 
+/** Extract searchable schema labels without indexing arbitrary values or unbounded objects. */
+export function toolSchemaTermsV1(schema: unknown): string[] {
+  const labels: string[] = [];
+  const seen = new Set<object>();
+  let remaining = 256;
+  function visit(value: unknown, depth: number): void {
+    if (!value || typeof value !== 'object' || depth > 6 || remaining-- <= 0 || seen.has(value)) return;
+    seen.add(value);
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 32)) visit(item, depth + 1);
+      return;
+    }
+    const node = value as Record<string, unknown>;
+    if (typeof node.description === 'string') labels.push(node.description.slice(0, 512));
+    if (node.properties && typeof node.properties === 'object' && !Array.isArray(node.properties)) {
+      for (const [name, property] of Object.entries(node.properties).slice(0, 64)) {
+        labels.push(name.slice(0, 128));
+        visit(property, depth + 1);
+      }
+    }
+    for (const key of ['items', 'anyOf', 'oneOf', 'allOf']) visit(node[key], depth + 1);
+  }
+  visit(schema, 0);
+  return toolCatalogTermsV1(labels.join(' '));
+}
+
 export function rankToolsByQuery(query: string, tools: ToolDescriptor[], limit = tools.length): ToolDescriptor[] {
   const tokens = queryTokens(query);
   const documents = tools.map(tool => {
-    const terms = toolCatalogTermsV1(`${tool.name} ${tool.category} ${tool.description ?? ''}`);
+    const terms = [...toolCatalogTermsV1(`${tool.name} ${tool.category} ${tool.description ?? ''}`),
+      ...toolSchemaTermsV1(tool.inputSchema)];
     const frequencies = new Map<string, number>();
     for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
     return { tool, frequencies, length: terms.length };

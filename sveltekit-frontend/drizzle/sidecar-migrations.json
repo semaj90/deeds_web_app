@@ -521,7 +521,7 @@
     {
       "file": "0013_codeintel_indexes.sql",
       "status": "manual_sidecar",
-      "reason": "Code-intelligence GIN/trgm and B-tree indexes. Drizzle ORM cannot express GIN trgm ops (USING gin(col gin_trgm_ops)) natively — must live outside the journal.",
+      "reason": "Code-intelligence GIN/trgm and B-tree indexes. Drizzle ORM cannot express GIN trgm ops (USING gin(col gin_trgm_ops)) natively \u2014 must live outside the journal.",
       "appliedBy": "operator",
       "appliedAt": "2026-05-10",
       "requiresJournalEntry": false,
@@ -1518,6 +1518,27 @@
       "status": "applied",
       "reason": "Additive language column + multi-column indexes on codebase_chunk_eg2_embeddings, plus multi-column (language, relative_path, file_content_hash) and ParadeDB USING bm25 index on codebase_chunk_index. Operator-requested in chat.",
       "appliedBy": "applied 2026-12-06 to legal_ai_db (autocommit CONCURRENTLY). Readback: 16,246 language rows backfilled; all 4 indexes indisvalid=true, indisready=true.",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261221_openspec_task_summary_v1.sql",
+      "status": "applied",
+      "reason": "Additive derived OpenSpec task summaries table (EXTRACTIVE/ORNITH), canonical_authority CHECK false, no vector column. Rehearsed in a rolled-back transaction, applied in one transaction; readback: 0 rows, pkey + 2 indexes. No existing table altered.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-21",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261221_openspec_task_validation_receipt_v1.sql",
+      "status": "applied",
+      "reason": "Additive append-only validation receipts for OpenSpec tasks; upsert ON CONFLICT (task_hash, receipt_sha256) DO NOTHING proven in rehearsal. Applied in one transaction; readback: 0 rows, pkey + 1 index. A receipt never sets completed_at.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-21",
+      "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261221_openspec_task_summary_v1_topology_columns.sql",
+      "status": "applied",
+      "reason": "Additive nullable ALTER on empty openspec_task_summary_v1: lsp_language, emeans_cluster, som_x/som_y (0-19 CHECK), 4D topo_* floats (NaN/Inf CHECK), feature/topology revision, updated_at, 2 indexes. Rehearsed in rolled-back transaction incl. upsert + bound-violation test; applied in one transaction.",
+      "appliedBy": "operator-authorized-pg18-transaction-2026-12-21",
       "requiresJournalEntry": false
     }
   ]

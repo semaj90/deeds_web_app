@@ -67,6 +67,7 @@ export async function readFrozenTopologyDiagnosticV1(repoRoot: string) {
     }
     return { status: 'FROZEN_DIAGNOSTIC' as const, eigenvalues: spectrum.eigenvalues as number[],
       boundaryGap: spectrum.boundaryGap as number, residual: spectrum.residualFrobenius as number,
+      boundaryStatus: (spectrum.boundaryGap as number) <= 1e-8 ? 'DEGENERATE_BOUNDARY' as const : 'SEPARATED_BOUNDARY' as const,
       ndcg: { queryCount: interval.queryCount as number, delta: interval.meanDelta as number,
         lower: interval.lower as number, upper: interval.upper as number },
       som: { cells, points, count: som.count as number, sha256: pins.som[1] },

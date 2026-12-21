@@ -14,14 +14,12 @@ describe('TRACE MCP registration boundary', () => {
 
   it('limits batch execution to an explicit read-only allowlist without detached timeout races', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
-    const batchStart = source.indexOf("'tools.batch_call'");
+    const batchStart = source.indexOf("// ── tools.batch_call");
     const batchEnd = source.indexOf('// ── codebase.context_for_file', batchStart);
     const batchSource = source.slice(batchStart, batchEnd);
 
-    expect(batchSource).toContain('const BATCH_READ_ONLY_ALLOWLIST = new Set');
-    expect(batchSource).toContain("'db.schema_overview'");
-    expect(batchSource).toContain("'db.table_inspect'");
-    expect(batchSource).toContain('!BATCH_READ_ONLY_ALLOWLIST.has(call.name)');
+    expect(batchSource).toContain('isTraceBatchAllowedV1(call.name, toolDescriptors.get(call.name))');
+
     expect(batchSource).toContain('parseTraceBatchInputV1(schema, call.arguments)');
     expect(batchSource).toContain('handler(parsed, extra)');
     expect(batchSource).not.toContain('Promise.race');
@@ -59,7 +57,7 @@ describe('TRACE MCP registration boundary', () => {
 
   it('uses the same observation wrapper for legacy and modern registrations', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/mcp/trace-mcp-server.ts'), 'utf8');
-    expect(source).toContain('installTraceToolRegistrationV1(server, wrapTraceToolHandler, toolRegistry, batchInputSchemas)');
+    expect(source).toContain('installTraceToolRegistrationV1(server, wrapTraceToolHandler, toolRegistry, batchInputSchemas, toolDescriptors)');
     expect(source).toContain('registeredToolNames: [...toolRegistry.keys()]');
   });
 

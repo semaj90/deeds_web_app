@@ -486,7 +486,14 @@ export function analyzeWorkPackageFeasibility(tasks, {
   const currentPackageCount = sizes.reduce((sum, size) => sum + Math.ceil(size / currentChunkSize), 0);
   const currentUndersizedPackageCount = sizes.reduce((sum, size) => {
     const remainder = size % currentChunkSize;
-    return sum + (remainder > 0 && remainder < minimumTasksPerPackage ? 1 : 0);
+    const fullChunks = Math.floor(size / currentChunkSize);
+    return sum + (currentChunkSize < minimumTasksPerPackage ? fullChunks : 0)
+      + (remainder > 0 && remainder < minimumTasksPerPackage ? 1 : 0);
+  }, 0);
+  const currentOversizedPackageCount = sizes.reduce((sum, size) => {
+    const remainder = size % currentChunkSize;
+    return sum + (currentChunkSize > maximumTasksPerPackage ? Math.floor(size / currentChunkSize) : 0)
+      + (remainder > maximumTasksPerPackage ? 1 : 0);
   }, 0);
   const minimumPackageCountAtMaximumSize = sizes.reduce((sum, size) => sum + Math.ceil(size / maximumTasksPerPackage), 0);
   const minimumPackagesPreservingChangeOwnerAndMutation = ownerMutationSizes.reduce((sum, size) => sum + Math.ceil(size / maximumTasksPerPackage), 0);
@@ -509,6 +516,7 @@ export function analyzeWorkPackageFeasibility(tasks, {
     targetPackageRange: { minimum: targetMinimumPackages, maximum: targetMaximumPackages },
     currentPackageCount,
     currentUndersizedPackageCount,
+    currentOversizedPackageCount,
     minimumPackageCountAtMaximumSize,
     minimumPackagesPreservingChangeOwnerAndMutation,
     ownerMutationGroupsBelowMinimum,

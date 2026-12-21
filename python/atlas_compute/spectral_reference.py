@@ -80,17 +80,22 @@ def hypergraph_propagate_sparse(
     return result, active
 
 
-def hypergraph_spectral_sparse_v1(incidence, weights, *, dimensions=4, tolerance=1e-8):
+def hypergraph_spectral_sparse_v1(incidence, weights, *, dimensions=4, tolerance=1e-8,
+                                 isolated_policy="reject"):
     """Bounded normalized hypergraph eigenspace using sparse matvecs."""
     from scipy import sparse
     from scipy.sparse.csgraph import connected_components
     from scipy.sparse.linalg import LinearOperator, eigsh
 
-    if not sparse.issparse(incidence) or not 1 <= dimensions <= 32:
+    if (not sparse.issparse(incidence) or type(dimensions) is not int or not 1 <= dimensions <= 32
+            or isolated_policy not in ("reject", "exclude")
+            or not np.isfinite(tolerance) or tolerance <= 0):
         raise ValueError("HYPERGRAPH_SPECTRAL_SCOPE_INVALID")
     h = incidence.astype(np.float64).tocsr(copy=True)
+    h.sum_duplicates()
+    h.eliminate_zeros()
     n, e = h.shape
-    if n > 100_000 or e > 100_000 or h.nnz > 1_000_000 or n <= dimensions + 1:
+    if n > 100_000 or e > 100_000 or h.nnz > 1_000_000 or n <= dimensions:
         raise ValueError("HYPERGRAPH_SPECTRAL_BUDGET_INVALID")
     w = np.asarray(weights, dtype=np.float64)
     if (w.shape != (e,) or not np.isfinite(w).all() or np.any(w <= 0)
@@ -98,24 +103,44 @@ def hypergraph_spectral_sparse_v1(incidence, weights, *, dimensions=4, tolerance
         raise ValueError("HYPERGRAPH_SPECTRAL_INPUT_INVALID")
     de = np.asarray(h.sum(axis=0)).ravel()
     dv = np.asarray(h @ w).ravel()
-    if np.any(de <= 0) or np.any(dv <= 0):
+    if np.any(de <= 0):
         raise ValueError("HYPERGRAPH_SPECTRAL_ISOLATED_OR_EMPTY")
+    active = dv > 0
+    if not active.all():
+        if isolated_policy == "reject" or not active.any():
+            raise ValueError("HYPERGRAPH_SPECTRAL_ISOLATED_OR_EMPTY")
+        # Isolates have zero Laplacian and no informative nonzero modes.
+        # Solve on the active subspace and restore the original node order.
+        result = hypergraph_spectral_sparse_v1(h[active], w, dimensions=dimensions,
+                                              tolerance=tolerance, isolated_policy="reject")
+        vectors = np.zeros((n, dimensions), dtype=np.float64)
+        vectors[active] = result["vectors"]
+        return {**result, "vectors": vectors, "active": active,
+                "isolatedCount": int((~active).sum()), "isolatedPolicy": "exclude"}
     # Bipartite connectivity avoids expanding each hyperedge into a clique.
     bipartite = sparse.bmat([[None, h], [h.T, None]], format="csr")
     components, labels = connected_components(bipartite, directed=False)
     components = len(set(labels[:n]))
-    k = dimensions + components + 1
-    if k >= n:
+    if n - components < dimensions:
         raise ValueError("HYPERGRAPH_SPECTRAL_INSUFFICIENT_NONZERO_MODES")
+    k = dimensions + components + 1
     inv = 1 / np.sqrt(dv)
 
     def matvec(x):
         scaled = inv * np.asarray(x).reshape(n)
         return np.asarray(x).reshape(n) - inv * (h @ ((w / de) * (h.T @ scaled)))
 
-    operator = LinearOperator((n, n), matvec=matvec, dtype=np.float64)
-    values, vectors = eigsh(operator, k=k, which="SA", tol=tolerance,
-                            v0=np.linspace(1.0, 2.0, n))
+    if k >= n:
+        # ARPACK requires k < n. Only small bounded graphs may use the
+        # complete eigensystem to recover the final nonzero modes.
+        if n > 256:
+            raise ValueError("HYPERGRAPH_SPECTRAL_DENSE_BUDGET_EXCEEDED")
+        matrix = np.column_stack([matvec(col) for col in np.eye(n)])
+        values, vectors = np.linalg.eigh(matrix)
+    else:
+        operator = LinearOperator((n, n), matvec=matvec, dtype=np.float64)
+        values, vectors = eigsh(operator, k=k, which="SA", tol=tolerance,
+                                v0=np.linspace(1.0, 2.0, n))
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
     selected = np.flatnonzero(values > max(tolerance * 10, 1e-9))[:dimensions]
@@ -125,7 +150,11 @@ def hypergraph_spectral_sparse_v1(incidence, weights, *, dimensions=4, tolerance
     next_index = int(selected[-1]) + 1
     gap = float(values[next_index] - lam[-1]) if next_index < len(values) else None
     residual = float(np.linalg.norm(np.column_stack([matvec(v[:, i]) for i in range(dimensions)]) - v * lam))
+    boundary_status = ("BOUNDARY_UNAVAILABLE" if gap is None else
+                       "DEGENERATE_BOUNDARY" if gap <= tolerance else "SEPARATED_BOUNDARY")
     return {"eigenvalues": lam, "vectors": v, "components": components, "boundaryGap": gap,
+            "boundaryStatus": boundary_status, "boundaryTolerance": tolerance,
+            "active": active, "isolatedCount": 0, "isolatedPolicy": isolated_policy,
             "residualFrobenius": residual, "orthogonalityError": float(np.linalg.norm(v.T @ v - np.eye(dimensions))),
             "canonicalAuthority": False}
 

@@ -1017,3 +1017,121 @@ def test_evaluate_baseline_repair_program_v1_computes_receipt_and_metrics():
     assert result["per_example"][0]["score"] == 1.0
     assert result["per_example"][1]["score"] < 1.0
     assert result["mean_score"] > 0.0
+
+
+def test_gbnf_fallback_requires_explicit_grammar_rejection():
+    from python.parent_atlas_dspy_repair import is_dspy_gbnf_rejection_v1
+
+    assert is_dspy_gbnf_rejection_v1(RuntimeError("GBNF grammar not supported"))
+    assert not is_dspy_gbnf_rejection_v1(RuntimeError("connection timeout"))
+    assert not is_dspy_gbnf_rejection_v1(RuntimeError("invalid credentials"))
+
+
+def test_two_step_repair_fallback_requires_explicit_extraction_model(monkeypatch):
+    import python.parent_atlas_dspy_repair as repair
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    seen = []
+    extraction_model = object()
+
+    class FakeDspy:
+        Signature = Module = object
+
+        @staticmethod
+        def InputField(**kwargs): return None
+
+        @staticmethod
+        def OutputField(**kwargs): return None
+
+        @staticmethod
+        def JSONAdapter(**kwargs): return "json"
+
+        @staticmethod
+        def TwoStepAdapter(*, extraction_model): return ("two_step", extraction_model)
+
+        @staticmethod
+        @contextmanager
+        def context(**kwargs):
+            seen.append(kwargs["adapter"])
+            if kwargs["adapter"] == "json":
+                raise RuntimeError("GBNF grammar not supported")
+            yield
+
+        @staticmethod
+        def Predict(signature):
+            return lambda **kwargs: SimpleNamespace(diagnosis="d", target_candidates=[],
+                patch_plan="p", validation_plan="v", evidence_refs=[])
+
+        @staticmethod
+        def Prediction(**kwargs): return SimpleNamespace(**kwargs)
+
+    monkeypatch.setattr(repair, "dspy", FakeDspy)
+    with pytest.raises(ValueError, match="DSPY_TWO_STEP_EXTRACTION_MODEL_REQUIRED"):
+        repair.build_repair_program_v1(gbnf_fallback_adapter="two_step")
+    program = repair.build_repair_program_v1(lm_resolver=object, allow_xml_on_gbnf_rejection=True,
+        gbnf_fallback_adapter="two_step", extraction_model=extraction_model)
+    assert program.forward("f", "m", "c").patch_plan == "p"
+    assert seen == ["json", ("two_step", extraction_model)]
+
+
+def test_refined_repair_uses_request_scoped_allowlists(monkeypatch):
+    import python.parent_atlas_dspy_repair as repair
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    captured = {}
+
+    def wrap(program, *, reward_fn, max_attempts):
+        captured["attempts"] = max_attempts
+        captured["reward"] = reward_fn
+        return program
+
+    monkeypatch.setattr(repair, "build_bounded_repair_refine_program_v1", wrap)
+    monkeypatch.setattr(repair, "require_dspy", lambda: SimpleNamespace(context=lambda **kwargs: nullcontext()))
+    monkeypatch.setattr(repair, "resolve_native_dspy_lm_v1", lambda: object())
+    result = repair.run_refined_repair_request_v1(
+        _repair_request(), _FakeProgram(["function:example.run"], ["src/example.ts#symbol:run"])
+    )
+    assert captured["attempts"] == 2
+    assert result["evidenceRefs"] == ["src/example.ts#symbol:run"]
+    assert captured["reward"]({}, SimpleNamespace(target_candidates='["forged"]', evidence_refs='["forged"]')) == 0
+
+
+def test_repair_cache_isolation_and_bounded_refine():
+    from types import SimpleNamespace
+    import dspy
+    from python.parent_atlas_dspy_repair import (
+        build_bounded_repair_refine_program_v1,
+        configure_isolated_repair_dspy_cache_v1,
+        make_manifest_grounding_reward_v1,
+    )
+
+    policy = configure_isolated_repair_dspy_cache_v1()
+    assert policy["enableDiskCache"] is False
+    assert policy["enableMemoryCache"] is False
+    assert policy["restrictPickle"] is True
+    assert policy["isolatedFromKvAndBifrost"] is True
+    with pytest.raises(ValueError, match="DSPY_DISK_CACHE_DIR_REQUIRED"):
+        configure_isolated_repair_dspy_cache_v1(enable_disk_cache=True)
+
+    reward = make_manifest_grounding_reward_v1(
+        allowed_evidence_refs=["src/a.ts"],
+        allowed_target_ids=["target-1"],
+    )
+    good = SimpleNamespace(target_candidates='["target-1"]', evidence_refs='["src/a.ts"]')
+    bad_outside = SimpleNamespace(target_candidates='["target-9"]', evidence_refs='["src/a.ts"]')
+    bad_dup = SimpleNamespace(target_candidates='["target-1","target-1"]', evidence_refs='["src/a.ts"]')
+    bad_json = SimpleNamespace(target_candidates="not-json", evidence_refs='["src/a.ts"]')
+    assert reward({}, good) == 1.0
+    assert reward({}, bad_outside) == 0.0
+    assert reward({}, bad_dup) == 0.0
+    assert reward({}, bad_json) == 0.0
+
+    class _DummyRepair(dspy.Module):
+        def forward(self, **kw):
+            return good
+
+    wrapped = build_bounded_repair_refine_program_v1(_DummyRepair(), reward_fn=reward, max_attempts=2)
+    assert isinstance(wrapped, dspy.Refine)
+    with pytest.raises(ValueError, match="INVALID_REFINE_ATTEMPT_BUDGET"):
+        build_bounded_repair_refine_program_v1(_DummyRepair(), reward_fn=reward, max_attempts=3)

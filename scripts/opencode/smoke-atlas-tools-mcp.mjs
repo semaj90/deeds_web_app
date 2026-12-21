@@ -105,8 +105,15 @@ async function main() {
   const br = byId[5];
   if (br?.result && !br.result.isError) {
     const r = JSON.parse(br.result.content?.[0]?.text ?? '{}');
-    if (r.likely_cause && r.safe_next_command && Array.isArray(r.do_not_do)) ok(`build_recommendation — safe_next_command="${r.safe_next_command}"`);
-    else ko('build_recommendation — missing fields', JSON.stringify(r).slice(0, 80));
+    const hasFailClosedContract = r.safe_next_command === null
+      && r.canonicalAuthority === false
+      && typeof r.retrievalStatus === 'string'
+      && Array.isArray(r.patch_targets) && r.patch_targets.length === 0;
+    if (r.likely_cause && Array.isArray(r.do_not_do) && (r.safe_next_command || hasFailClosedContract)) {
+      ok(hasFailClosedContract
+        ? `build_recommendation — fail-closed contract verified (${r.retrievalStatus})`
+        : `build_recommendation — safe_next_command="${r.safe_next_command}"`);
+    } else ko('build_recommendation — missing fields', JSON.stringify(r).slice(0, 80));
     if (Array.isArray(r.do_not_do) && r.do_not_do.length > 0) ok('build_recommendation — do_not_do populated');
     else ko('build_recommendation — do_not_do empty');
   } else ko('build_recommendation call failed', JSON.stringify(br));

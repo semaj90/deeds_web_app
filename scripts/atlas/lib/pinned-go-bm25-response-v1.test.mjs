@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readPinnedGoBm25ResponseV1 } from './pinned-go-bm25-response-v1.mjs';
 
+test('rejects a pinned response from a different query', () => {
+  const bytes = Buffer.from(JSON.stringify({ query_checksum: 'sha256:' + hash('court datasets'),
+    results: [{ source_ref: 'src/a.ts', source_revision: 'sha256:' + 'a'.repeat(64), workspace_revision: 'sha256:' + 'b'.repeat(64) }] }));
+  assert.equal(readPinnedGoBm25ResponseV1(bytes, hash(bytes), 'court datasets').response.results.length, 1);
+  assert.throws(() => readPinnedGoBm25ResponseV1(bytes, hash(bytes), 'other query'), /QUERY_MISMATCH/);
+});
+
 const d = c => 'sha256:' + c.repeat(64);
 const row = { source_ref: 'src/a.ts', source_revision: d('a'), workspace_revision: d('b') };
 const encode = results => Buffer.from(JSON.stringify({ results }));

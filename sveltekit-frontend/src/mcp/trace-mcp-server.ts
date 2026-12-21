@@ -71,7 +71,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { waitForMcpResponseFinish } from './response-finish.js';
 import { z } from 'zod';
 import { parseTraceBatchInputV1 } from './trace-batch-input-v1.js';
-import { installTraceToolRegistrationV1 } from './trace-tool-registration-v1.js';
+import { installTraceToolRegistrationV1, isTraceBatchAllowedV1, TRACE_BATCH_READ_ONLY_ALLOWLIST_V1, type TraceToolDescriptorV1 } from './trace-tool-registration-v1.js';
 import { Pool } from 'pg';
 import { ENV } from '../lib/server/env.server.js';
 import { resolveRerankEndpoint } from '../lib/server/search/rerank-endpoint.js';
@@ -652,6 +652,7 @@ const dispatcherMiddleware = new DispatcherMiddleware(pool, engramBridge, langgr
 
 type ToolHandler = (args: Record<string, unknown>, extra?: unknown) => Promise<unknown>;
 const toolRegistry = new Map<string, ToolHandler>();
+const toolDescriptors = new Map<string, TraceToolDescriptorV1>();
 // Batch calls bypass the SDK's request validation. Only registrations with an
 // explicit schema can be dispatched through the reviewed batch boundary.
 const batchInputSchemas = new Map<string, { safeParse: (value: unknown) => { success: boolean; data?: unknown } }>();
@@ -662,6 +663,8 @@ const NON_PERSISTENT_OBSERVABILITY_TOOLS = new Set([
   'db.schema_overview',
   'db.table_inspect',
   'ops.search_tools',
+  // Batch dispatch admits only reviewed non-persistent readers below.
+  'tools.batch_call',
 ]);
 
 // Several handlers in this file return a bare object (e.g. `{ status: 'success', workstation }`)
@@ -757,7 +760,7 @@ const wrapTraceToolHandler = (name: string, handler: any) => {
   return wrappedHandler;
 };
 
-installTraceToolRegistrationV1(server, wrapTraceToolHandler, toolRegistry, batchInputSchemas);
+installTraceToolRegistrationV1(server, wrapTraceToolHandler, toolRegistry, batchInputSchemas, toolDescriptors);
 
 
 // Register core tools with dispatcher middleware
@@ -2894,7 +2897,7 @@ server.registerTool(
 
 // `rerank` is an optional TensorRT-LLM accelerator (docker-compose 8099 -> 8096).
 // Topology search has active retrieval/tool callers, so its outage must degrade health.
-const OPTIONAL_HEALTH_SERVICES: ReadonlySet<string> = new Set(['rerank']);
+const OPTIONAL_HEALTH_SERVICES: ReadonlySet<string> = new Set(['rerank', 'eg2_rtx_worker']);
 
 server.registerTool(
   'trace.system_health',
@@ -2915,9 +2918,15 @@ server.registerTool(
           return r;
         })(),
         (async () => {
-          console.log('[mcp] probe: ollama');
-          const r = await probeUrl('ollama_embed', `${OLLAMA_BASE}/api/tags`);
-          console.log('[mcp] probe: ollama done');
+          console.log('[mcp] probe: eg2_cpu');
+          const r = await probeUrl('eg2_cpu_query', `${ENV.EG2_VERIFIED_QUERY_WORKER_ORIGIN}/health`);
+          console.log('[mcp] probe: eg2_cpu done');
+          return r;
+        })(),
+        (async () => {
+          console.log('[mcp] probe: eg2_rtx');
+          const r = await probeUrl('eg2_rtx_worker', 'http://127.0.0.1:18094/health');
+          console.log('[mcp] probe: eg2_rtx done');
           return r;
         })(),
         (async () => {
@@ -2994,11 +3003,12 @@ server.registerTool(
                 services: checks,
                 notes: [
                   'Port 8788: TRACE MCP tool gateway',
-                  'Port 11434: Ollama (embeddings + fast gen)',
+                  'Port 8094: EG2 CPU query worker (EmbeddingGemma 2, 768-d); Ollama :11434 is no longer probed (operator decision 2026-12-20)',
+                  'Port 18094: EG2 RTX worker; optional, needs a verified GPU lease; /health alone is not GPU execution proof',
                   'Port 8090: llama-server, TurboQuant launcher profile, Ornith 1.5 with vision (NOT a reranker)',
                   'Port 8080: SeaweedFS volume container (legal-ai-seaweed-volume), NOT TurboQuant',
                   'Port 8099: Mixedbread reranker sidecar (scripts/launch-reranker.ps1); DOWN unless started',
-                  'Port 8101: Topology search (TOPOLOGY_SEARCH_URL); no tracked server; DOWN',
+                  'Port 8101: Go index worker (services/go-index-worker); NOT topology-search; DOWN unless started',
                   'Port 3040: Bifrost dispatcher',
                 ],
               },
@@ -6485,10 +6495,7 @@ const BATCH_DENYLIST = new Set([
 ]);
 // Batch dispatch is opt-in. Only tools with reviewed read-only owners and
 // bounded database work are eligible; every other tool stays direct-call only.
-const BATCH_READ_ONLY_ALLOWLIST = new Set([
-  'db.schema_overview',
-  'db.table_inspect',
-]);
+const BATCH_READ_ONLY_ALLOWLIST = TRACE_BATCH_READ_ONLY_ALLOWLIST_V1;
 const BATCH_MAX_CALLS = 8;
 
 server.registerTool(
@@ -6523,6 +6530,9 @@ server.registerTool(
             error: 'tool not in the reviewed read-only batch allowlist',
             ms: 0,
           };
+        }
+        if (!isTraceBatchAllowedV1(call.name, toolDescriptors.get(call.name))) {
+          return { name: call.name, status: 'denied' as const, error: 'tool lacks explicit read-only registration', ms: 0 };
         }
         const requestSignal = (extra as { signal?: AbortSignal } | undefined)?.signal;
         if (requestSignal?.aborted) {
@@ -7276,6 +7286,7 @@ server.registerTool(
     const selection = await selectToolsForQuery({
       query,
       registeredToolNames: [...toolRegistry.keys()],
+      registeredToolDescriptors: toolDescriptors,
       topK: top_k,
       domain,
       bootstrap,
@@ -10289,11 +10300,11 @@ server.registerTool(
       'source_ref, concept_id, or tags (domain_class/workspace_revision alone are rejected — not ' +
       'selective enough). Requires an explicit target Qdrant collection — codebase_chunks_768 (older, ' +
       'richer payload) or codebase_chunks_768_v2 (leaner, EMB3A target); this tool does not default to ' +
-      'either. DOCS scope instead requires a 768-D query_vector and delegates to searchDocCorpusDense ' +
-      'over canonical PostgreSQL document chunks. DOCS returns proposal-only identity/rank metadata without source text; ' +
+      'either. DOCS scope accepts a 768-D query_vector for dense search, or a task_ref and query_label for ' +
+      'task-bound PostgreSQL lexical search. DOCS returns proposal-only identity/rank metadata without source text; ' +
       'when task_ref is supplied, it first validates the current open task and returns only PG18-read-back citation previews plus a task-bound ContextManifest; otherwise it returns proposal metadata only. Dense representation parity remains unproven.',
     inputSchema: atlasPacketDenseSearchAdvertisedSchema.describe(
-      'Bounded dense search: CODE requires a selective packet filter and one semantic_768 query input; DOCS requires a 768-D query_vector and uses canonical document chunks.'
+      'Bounded search: CODE requires a selective packet filter and one semantic_768 query input; DOCS requires a 768-D query_vector or a task_ref and query_label.'
     ),
   },
   async (rawInput) => {
@@ -10322,6 +10333,7 @@ server.registerTool(
               taskRevision: input.task_ref.task_revision,
             },
             queryVector: input.query_vector,
+            ...(!input.query_vector && input.query_label ? { lexicalQuery: input.query_label } : {}),
             queryLabel: input.query_label,
             queryRecipeRevision: input.query_recipe_revision,
             product: input.product,
@@ -10329,7 +10341,8 @@ server.registerTool(
             limit: input.limit,
           });
           if (context.status === 'TASK_REFERENCE_NOT_CURRENT_OR_OPEN'
-            || context.status === 'TASK_BINDING_PROVENANCE_INCOMPLETE') {
+            || context.status === 'TASK_BINDING_PROVENANCE_INCOMPLETE'
+            || context.status === 'BLOCKED_WORKSPACE_AUTHORITY' || context.status === 'BLOCKED_LEXICAL_CONTEXT') {
             return {
               isError: true,
               content: [{ type: 'text' as const, text: JSON.stringify({
@@ -10349,6 +10362,7 @@ server.registerTool(
             }],
           };
         }
+        if (!input.query_vector) throw new Error('DOCS_QUERY_VECTOR_REQUIRED_WITHOUT_TASK');
         const response = await searchDocCorpusDense({
           pool,
           queryVector: input.query_vector,

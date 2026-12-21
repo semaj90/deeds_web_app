@@ -1,0 +1,35 @@
+{
+ "schema": "atlas.openspec-ready-triage.v1",
+ "canonicalAuthority": false,
+ "ready": 6420,
+ "byClass": {
+  "WORK_ITEM": 2838,
+  "UNCLASSIFIED": 2901,
+  "STATUS_NOTE": 434,
+  "DEFERRED": 60,
+  "HUMAN_GATE": 187
+ },
+ "byRule": {
+  "leading-verb": 2838,
+  "no-rule": 2901,
+  "status-numbers": 236,
+  "deferred-phrase": 60,
+  "status-start": 153,
+  "human-authority-phrase": 187,
+  "note-prefix": 39,
+  "verb+status-numbers": 6
+ },
+ "workItemBatches": 523,
+ "workItemsByMutation": {
+  "GRAPHIFY_RUN": 92,
+  "CODE_ONLY": 1071,
+  "PROJECTION_WRITE": 189,
+  "DB_WRITE": 363,
+  "CACHE_WRITE": 133,
+  "LOCAL_ARTIFACT": 381,
+  "READ_ONLY": 460,
+  "DDL": 149
+ },
+ "precisionNote": "UNMEASURED until sample-for-review.json humanVerdict fields are filled",
+ "modelCalls": 0
+}
