@@ -33,6 +33,7 @@ import { createStructuralReferenceResolver } from '../../packages/parent-atlas/d
 import { buildGraphifyStructuralReferenceFactsV1 } from './lib/graphify-structural-reference-facts-v1.mjs';
 import { classifyStructuralSymbolKindV1 } from './lib/structural-symbol-kind-admission-v1.mjs';
 import { loadBindingProvenanceV1, provenanceForV1, qualifyPromotionNominationV1 } from '../../sveltekit-frontend/src/lib/server/atlas/identity/symbol-revision-qualification-v1.js';
+import { resolveStructuralLanguageV1 } from '../../sveltekit-frontend/src/lib/server/atlas/indexing/structural-language-dispatch-v1.js';
 
 const env = loadEnvFiles([
   path.join(REPO_ROOT, '.env'),
@@ -241,6 +242,8 @@ async function main() {
   const structuralReferenceFacts = structuralReferencePlan.facts.map((fact) => structuralReferenceFactSchema.parse(fact));
 
   const unsupportedKinds: Array<{ symbolId: string; symbolKind: string }> = [];
+  const unresolvedLanguages: Array<{ symbolId: string; sourceRef: string; reason: string }> = [];
+  let resolvedFromExtensionCount = 0;
   // Code-only registry: Markdown, JSON, YAML, CSV and text sections/keys are document artifacts, not code identities.
   const NON_CODE_SOURCE = /\.(md|mdx|txt|json|ya?ml|csv)$/i;
   const nonCodeExcluded: Array<{ symbolId: string; sourceRef: string }> = [];
@@ -254,18 +257,30 @@ async function main() {
       unsupportedKinds.push({ symbolId: String(row.symbol_id), symbolKind: String(row.symbol_kind) });
       return [];
     }
+    const langResolution = resolveStructuralLanguageV1({
+      sourceRef: String(row.source_ref),
+      language: row.language,
+    });
+    if (langResolution.status === 'REJECTED') {
+      unresolvedLanguages.push({ symbolId: String(row.symbol_id), sourceRef: String(row.source_ref), reason: langResolution.reason });
+      return [];
+    }
+    if (langResolution.source === 'FILE_EXTENSION') {
+      resolvedFromExtensionCount += 1;
+    }
     const kind = classification.kind;
+    const resolvedLanguage = langResolution.language;
     return {
       nomination_id: `nom:${row.symbol_id}`,
       symbol_key: deriveUpstreamSymbolNominationKey({
-        language: row.language ?? 'unknown',
+        language: resolvedLanguage,
         source_ref: row.source_ref,
       kind,
         qualified_name: row.qualified_name ?? row.stable_symbol_key,
         upstream_symbol_id: row.symbol_id,
       }),
       kind,
-      language: row.language ?? 'unknown',
+      language: resolvedLanguage,
       name: row.qualified_name ?? row.stable_symbol_key,
       qualified_name: row.qualified_name ?? row.stable_symbol_key,
       container_qualified_name: null,
@@ -287,6 +302,12 @@ async function main() {
       extractor_revision: 'graphify-symbols-v1',
     };
   });
+  report.languageResolutionSummary = {
+    resolvedFromExtensionCount,
+    excludedUnresolvedLanguageCount: unresolvedLanguages.length,
+    excludedSample: unresolvedLanguages.slice(0, 20),
+    authority: 'RESOLVE_STRUCTURAL_LANGUAGE_V1',
+  };
   report.symbolKindAdmission = {
     allowedKinds: [...STRUCTURAL_SYMBOL_KIND_VALUES],
     admittedCount: nominations.length,

@@ -178,16 +178,32 @@ def _merge_term(terms: dict[str, dict[str, Any]], cur: dict[str, Any], fname: st
 
 
 def pg_jsonl(sql: str) -> list[dict[str, Any]]:
-    env = {**os.environ, "PGPASSWORD": os.environ.get("PGPASSWORD", "123456")}
+    env = os.environ.copy()
+    db_url = env.get("DATABASE_URL") or env.get("PG_DSN")
+    if not db_url and not env.get("PGPASSWORD"):
+        env_file = ROOT / "sveltekit-frontend" / ".env"
+        if env_file.is_file():
+            for line in env_file.read_text(encoding="utf-8").splitlines():
+                if line.startswith("DATABASE_URL="):
+                    db_url = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+    if not db_url and not env.get("PGPASSWORD"):
+        raise RuntimeError("MISSING_DB_CREDENTIALS: set DATABASE_URL or PGPASSWORD in environment")
+    cmd = (
+        [PSQL, db_url]
+        if db_url
+        else [PSQL, "-h", "127.0.0.1", "-p", "5434", "-U", env.get("PGUSER", "legal_admin"), "-d", env.get("PGDATABASE", "legal_ai_db")]
+    )
     full = f"BEGIN READ ONLY;\n{sql}\nROLLBACK;"
     proc = subprocess.run(
-        [PSQL, "-h", "127.0.0.1", "-p", "5434", "-U", "legal_admin", "-d", "legal_ai_db", "-At", "-c", full],
+        cmd + ["-At", "-v", "ON_ERROR_STOP=1", "-c", full],
         env=env,
         capture_output=True,
         text=True,
         timeout=20,
-        check=True,
     )
+    if proc.returncode != 0:
+        raise RuntimeError(f"PSQL_FAILED_RC_{proc.returncode}")
     rows: list[dict[str, Any]] = []
     for line in proc.stdout.splitlines():
         line = line.strip()

@@ -524,6 +524,24 @@ import http.client  # noqa: E402
 from http.server import HTTPServer  # noqa: E402
 import python.parent_atlas_dspy_repair as repair_module  # noqa: E402
 
+
+def test_request_lm_budget_shared_by_copies_and_nested_scopes():
+    from dspy.utils import DummyLM
+
+    with repair_module.request_lm_budget_v1() as budget:
+        lm = repair_module.meter_request_lm_v1(DummyLM([{"answer": "ok"}] * 4))
+        with repair_module.request_lm_budget_v1() as nested:
+            assert nested is budget
+            for _ in range(4):
+                lm.copy(rollout_id=1)("test")
+            with pytest.raises(RuntimeError, match="REQUEST_LM_BUDGET_EXHAUSTED"):
+                lm("fifth")
+        assert budget.used == 4 and budget.exhausted
+    with repair_module.request_lm_budget_v1() as fresh:
+        assert fresh.used == 0 and not fresh.exhausted
+        with pytest.raises(ValueError, match="REQUEST_LM_BUDGET_SCOPE_MISMATCH"):
+            repair_module.meter_request_lm_v1(lm)
+
 from python.parent_atlas_dspy_repair import (  # noqa: E402
     make_repair_worker_handler_v1,
     resolve_native_dspy_lm_v1,
@@ -1009,6 +1027,8 @@ def test_evaluate_baseline_repair_program_v1_computes_receipt_and_metrics():
     result = evaluate_baseline_repair_program_v1(mock_program, examples)
 
     assert result["schema"] == "atlas.baseline-eval-result.v1"
+    assert result["evaluation_mode"] == "GROUNDING_RECALL_PROXY_ONLY"
+    assert result["receipt_backed"] is False
     assert result["example_count"] == 2
     assert result["canonical_authority"] is False
     assert result["receipt_hash"].startswith("sha256:")
@@ -1017,6 +1037,78 @@ def test_evaluate_baseline_repair_program_v1_computes_receipt_and_metrics():
     assert result["per_example"][0]["score"] == 1.0
     assert result["per_example"][1]["score"] < 1.0
     assert result["mean_score"] > 0.0
+
+
+def test_evaluate_baseline_repair_program_v1_packs_forward_signature_kwargs():
+    from python.parent_atlas_dspy_repair import evaluate_baseline_repair_program_v1
+    from types import SimpleNamespace
+
+    seen = {}
+    checksum = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+    def strict_forward_program(*, failure: str, context_manifest: str, constraints: str):
+        seen["keys"] = {"failure", "context_manifest", "constraints"}
+        return SimpleNamespace(
+            diagnosis="Found issue",
+            target_candidates=["packet::t1"],
+            evidence_refs=["file:///src/a.ts#L1"],
+            patch_plan="fix",
+            validation_plan="test",
+        )
+
+    res = evaluate_baseline_repair_program_v1(
+        strict_forward_program,
+        [{
+            "example_id": "sig-001",
+            "query_text": "issue",
+            "allowed_targets": ["packet::t1"],
+            "allowed_evidence_refs": ["file:///src/a.ts#L1"],
+            "expected_targets": ["packet::t1"],
+            "expected_evidence_refs": ["file:///src/a.ts#L1"],
+            "manifest_checksum": checksum,
+        }],
+    )
+    assert seen["keys"] == {"failure", "context_manifest", "constraints"}
+    assert res["per_example"][0]["passed"] is True
+    assert res["evaluation_mode"] == "GROUNDING_RECALL_PROXY_ONLY"
+    assert res["receipt_backed"] is False
+
+
+def test_repair_worker_rejects_oversized_and_zero_content_length():
+    from http.server import HTTPServer
+    from threading import Thread
+    import urllib.error
+    import urllib.request
+    from python.parent_atlas_dspy_repair import make_repair_worker_handler_v1
+
+    server = HTTPServer(("127.0.0.1", 0), make_repair_worker_handler_v1(lambda **kw: None))
+    port = server.server_address[1]
+    t = Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        for hdr_len in ("0", str(2 * 1024 * 1024 + 1), "not-an-int"):
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/v1/repair",
+                data=b"",
+                headers={"Content-Length": hdr_len, "Content-Type": "application/json"},
+                method="POST",
+            )
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                urllib.request.urlopen(req, timeout=3)
+            assert exc.value.code == 422
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_main_refuses_bounded_refine_with_gbnf_fallback():
+    from python.parent_atlas_dspy_repair import main_v1
+    with pytest.raises(SystemExit) as exc:
+        main_v1(["--bounded-refine", "--xml-on-gbnf-rejection"])
+    assert exc.value.code != 0
+    with pytest.raises(SystemExit) as exc2:
+        main_v1(["--bounded-refine", "--two-step-on-gbnf-rejection"])
+    assert exc2.value.code != 0
 
 
 def test_gbnf_fallback_requires_explicit_grammar_rejection():

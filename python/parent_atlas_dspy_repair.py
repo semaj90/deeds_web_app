@@ -21,6 +21,9 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
 import sys
 import concurrent.futures
+from contextlib import contextmanager
+from contextvars import ContextVar
+from threading import Lock
 import urllib.error
 import urllib.request
 
@@ -28,6 +31,84 @@ try:
     import dspy  # type: ignore
 except ImportError:  # pragma: no cover - runtime capability boundary
     dspy = None
+
+
+class RequestLMBudgetV1:
+    """Count attempted model calls across adapters, copies and refinement attempts."""
+
+    def __init__(self, limit: int = 4):
+        if type(limit) is not int or not 1 <= limit <= 4:
+            raise ValueError("INVALID_REQUEST_LM_BUDGET")
+        self.limit = limit
+        self.used = 0
+        self.exhausted = False
+        self._lock = Lock()
+
+    def reserve(self) -> None:
+        with self._lock:
+            if self.used >= self.limit:
+                self.exhausted = True
+                raise RuntimeError("REQUEST_LM_BUDGET_EXHAUSTED")
+            self.used += 1
+
+    def __deepcopy__(self, memo: Any) -> "RequestLMBudgetV1":
+        return self
+
+
+_request_lm_budget: ContextVar[RequestLMBudgetV1 | None] = ContextVar("atlas_request_lm_budget", default=None)
+
+
+@contextmanager
+def request_lm_budget_v1():
+    existing = _request_lm_budget.get()
+    if existing is not None:
+        yield existing
+        return
+    budget = RequestLMBudgetV1()
+    token = _request_lm_budget.set(budget)
+    try:
+        yield budget
+    finally:
+        _request_lm_budget.reset(token)
+
+
+if dspy is not None:
+    class _MeteredDSPyLM(dspy.BaseLM):
+        """Delegate to a DSPy LM while sharing the request counter across copies."""
+
+        def __init__(self, target: Any, budget: RequestLMBudgetV1):
+            self._target = target
+            self._budget = budget
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self._target, name)
+
+        def __call__(self, *args: Any, **kwargs: Any) -> Any:
+            self._budget.reserve()
+            kwargs["cache"] = False
+            return self._target(*args, **kwargs)
+
+        async def acall(self, *args: Any, **kwargs: Any) -> Any:
+            self._budget.reserve()
+            kwargs["cache"] = False
+            return await self._target.acall(*args, **kwargs)
+
+        def copy(self, **kwargs: Any) -> Any:
+            return _MeteredDSPyLM(self._target.copy(**kwargs), self._budget)
+
+        def __deepcopy__(self, memo: Any) -> Any:
+            return self.copy()
+
+
+def meter_request_lm_v1(lm: Any) -> Any:
+    budget = _request_lm_budget.get()
+    if budget is None or dspy is None or not isinstance(lm, dspy.BaseLM):
+        return lm
+    if isinstance(lm, _MeteredDSPyLM):
+        if lm._budget is not budget:
+            raise ValueError("REQUEST_LM_BUDGET_SCOPE_MISMATCH")
+        return lm
+    return _MeteredDSPyLM(lm, budget)
 
 
 def admit_agentic_repair_example_v1(
@@ -748,6 +829,8 @@ def resolve_native_dspy_lm_v1(
         api_base=endpoint,
         api_key=api_key or os.environ.get("DSPY_LM_API_KEY") or "local-llama",
         engine="lm15",
+        cache=False,
+        num_retries=0,
         temperature=0.0,
         max_tokens=1024,
     )
@@ -808,15 +891,15 @@ def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None,
         def forward(self, failure: str, context_manifest: str, constraints: str) -> Any:
             # Resolve on the first actual repair request, not process startup or /health.
             # This keeps liveness model-free and ensures no implicit LiteLLM fallback.
-            lm = getattr(self.diagnose, "lm", None) or resolve_lm()
+            lm = meter_request_lm_v1(getattr(self.diagnose, "lm", None) or resolve_lm())
 
             def predict_with_adapter(adapter: Any) -> Any:
                 with dp.context(lm=lm, adapter=adapter):
                     diagnosis = self.diagnose(
-                        failure=failure, context_manifest=context_manifest, constraints=constraints,
+                        lm=lm, failure=failure, context_manifest=context_manifest, constraints=constraints,
                     )
                     proposal = self.propose(
-                        failure=failure, diagnosis=diagnosis.diagnosis,
+                        lm=lm, failure=failure, diagnosis=diagnosis.diagnosis,
                         target_candidates=diagnosis.target_candidates,
                         context_manifest=context_manifest, constraints=constraints,
                     )
@@ -831,7 +914,7 @@ def build_repair_program_v1(*, lm_resolver: Callable[[], Any] | None = None,
                     model = extraction_model if extraction_model is not None else extraction_model_resolver()
                     if model is None:
                         raise ValueError("DSPY_TWO_STEP_EXTRACTION_MODEL_REQUIRED")
-                    fallback = dp.TwoStepAdapter(extraction_model=model)
+                    fallback = dp.TwoStepAdapter(extraction_model=meter_request_lm_v1(model))
                 else:
                     fallback = dp.XMLAdapter()
                 diag, prop = predict_with_adapter(fallback)
@@ -971,7 +1054,7 @@ def build_gepa_repair_metric_v1(
     return metric
 
 
-def run_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str, Any]:
+def _run_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str, Any]:
     req = validate_dspy_repair_request_v1(request)
     # Use the same packing contract as offline evaluation and optimization.
     # The diagnosis is untrusted input and must never replace manifest identity.
@@ -1001,6 +1084,14 @@ def run_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str,
     )
 
 
+def run_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str, Any]:
+    with request_lm_budget_v1() as budget:
+        result = _run_repair_request_v1(request, program)
+        if budget.exhausted:
+            raise RuntimeError("REQUEST_LM_BUDGET_EXHAUSTED")
+        return result
+
+
 def run_refined_repair_request_v1(request: Mapping[str, Any], program: Any) -> dict[str, Any]:
     """Opt-in bounded refinement using only this request's validated allowlists."""
     req = validate_dspy_repair_request_v1(request)
@@ -1011,8 +1102,9 @@ def run_refined_repair_request_v1(request: Mapping[str, Any], program: Any) -> d
     refined = build_bounded_repair_refine_program_v1(program, reward_fn=reward, max_attempts=2)
     # Refine resolves its LM before invoking the wrapped program's forward.
     dp = require_dspy()
-    with dp.context(lm=resolve_native_dspy_lm_v1()):
-        return run_repair_request_v1(req, refined)
+    with request_lm_budget_v1():
+        with dp.context(lm=meter_request_lm_v1(resolve_native_dspy_lm_v1())):
+            return run_repair_request_v1(req, refined)
 
 
 def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False) -> type:
@@ -1047,7 +1139,11 @@ def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False)
                 self._send(404, {"error": "NOT_FOUND"})
 
         def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length", "0") or 0)
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                self._send(422, {"error": "INVALID_CONTENT_LENGTH", "maxBytes": 2 * 1024 * 1024})
+                return
             if self.path == "/v1/cluster-subthemes":
                 if length <= 0 or length > 2 * 1024 * 1024:
                     self._send(422, {"error": "INVALID_CONTENT_LENGTH", "maxBytes": 2 * 1024 * 1024})
@@ -1078,6 +1174,9 @@ def make_repair_worker_handler_v1(program: Any, *, bounded_refine: bool = False)
                 if 0 < length <= 65_536:
                     self.rfile.read(length)
                 self._send(404, {"error": "NOT_FOUND"})
+                return
+            if length <= 0 or length > 2 * 1024 * 1024:
+                self._send(422, {"error": "INVALID_CONTENT_LENGTH", "maxBytes": 2 * 1024 * 1024})
                 return
             body = self.rfile.read(length)
             try:
@@ -1120,6 +1219,11 @@ def main_v1(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.xml_on_gbnf_rejection and args.two_step_on_gbnf_rejection:
         parser.error("Choose only one GBNF fallback")
+    if args.bounded_refine and (args.xml_on_gbnf_rejection or args.two_step_on_gbnf_rejection):
+        parser.error(
+            "Cannot combine --bounded-refine with GBNF fallback under the 4-call RequestLMBudgetV1 cap "
+            "(2 attempts x 2 calls leaves zero fallback headroom)"
+        )
     configure_isolated_repair_dspy_cache_v1()
     program = build_repair_program_v1(
         allow_xml_on_gbnf_rejection=args.xml_on_gbnf_rejection or args.two_step_on_gbnf_rejection,
@@ -1261,7 +1365,9 @@ def evaluate_baseline_repair_program_v1(
     max_workers: int | None = None,
 ) -> Mapping[str, Any]:
     """Runs a repair program on a frozen validation or test dataset in baseline mode,
-    computing per-example observations, metric scores, and a content-addressed receipt.
+    computing per-example grounding/recall proxy observations and a content-addressed receipt.
+    NOTE: `max_workers` is reserved (runs sequentially for deterministic request ordering) and
+    execution/test metrics are proxy-only (`receipt_backed: False`), not verified repair receipts.
     """
     if not examples:
         raise ValueError("examples sequence must be non-empty")
@@ -1280,12 +1386,16 @@ def evaluate_baseline_repair_program_v1(
         manifest_checksum = str(ex.get("manifest_checksum", "sha256:0000000000000000000000000000000000000000000000000000000000000000"))
 
         try:
-            pred = program(
-                diagnostic_query=query_text,
-                manifest_checksum=manifest_checksum,
-                allowed_target_candidates=allowed_targets,
-                allowed_evidence_refs=allowed_evidence,
-            )
+            packed_inputs = build_program_inputs_from_request_v1({
+                "schema": "atlas.dspy-repair-request.v1",
+                "contextManifestChecksum": manifest_checksum,
+                "query": query_text,
+                "diagnosisContext": ex.get("diagnosis_context"),
+                "allowedTargetCandidateIds": allowed_targets,
+                "allowedEvidenceRefs": allowed_evidence,
+                "authority": "PROPOSAL_ONLY",
+            })
+            pred = program(**packed_inputs)
             validated = coerce_and_validate_dspy_prediction_v1(
                 pred,
                 context_manifest_checksum=manifest_checksum,
@@ -1347,6 +1457,8 @@ def evaluate_baseline_repair_program_v1(
 
     return {
         "schema": "atlas.baseline-eval-result.v1",
+        "evaluation_mode": "GROUNDING_RECALL_PROXY_ONLY",
+        "receipt_backed": False,
         "example_count": n,
         "mean_score": mean_score,
         "hard_gate_failures": hard_gate_failures,
@@ -1374,6 +1486,8 @@ def configure_isolated_repair_dspy_cache_v1(
         raise ValueError("DSPY_CACHE_MEMORY_LIMIT_OUT_OF_BOUNDS")
     if enable_disk_cache and (not disk_cache_dir or not str(disk_cache_dir).strip()):
         raise ValueError("DSPY_DISK_CACHE_DIR_REQUIRED")
+    if enable_disk_cache or enable_memory_cache:
+        raise ValueError("DSPY_SCOPED_RESPONSE_CACHE_IDENTITY_REQUIRED")
     dp = require_dspy()
     dp.configure_cache(
         enable_disk_cache=enable_disk_cache,

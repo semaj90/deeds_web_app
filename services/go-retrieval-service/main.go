@@ -3247,6 +3247,12 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 			Receipt: codebaseReceipt(req.GetAtlasContext(), false, 0, -1, "FAIL", failure, "")}, failure
 	}
 
+	// Default active-source scope guard: exclude historical backups/generated paths unless explicitly scoped.
+	if filtered, excludedCount := filterActiveCodebaseChunksV1(chunks, req.GetSourceRefs(), req.GetPathPrefixes()); excludedCount > 0 {
+		slog.Debug("[retrieval] excluded historical/generated chunks from active scope", "excluded", excludedCount)
+		chunks = filtered
+	}
+
 	// HTTP method filter
 	if req.HttpMethod != "" {
 		filtered := chunks[:0]
@@ -3320,7 +3326,7 @@ func (s *retrievalServer) searchCodebase(ctx context.Context, req *pb.CodebaseSe
 	validationStatus, identityError := codebaseIdentityStatus(chunks)
 	return &pb.CodebaseSearchResponse{
 		Chunks:                       protoChunks,
-		VerifiedQueryVectorSha256:    expectedVectorDigest,
+		VerifiedQueryVectorSha256:    effectiveQueryVectorDigestV1(vec, expectedVectorDigest),
 		TotalMs:                      float32(time.Since(start).Milliseconds()),
 		RepresentationUsed:           representationUsed,
 		RepresentationFallbackReason: representationFallbackReason,

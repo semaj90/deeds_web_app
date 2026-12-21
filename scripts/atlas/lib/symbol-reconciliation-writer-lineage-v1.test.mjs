@@ -40,6 +40,14 @@ test('unsupported Graphify symbol kinds are excluded instead of coerced to funct
   assert.doesNotMatch(source, /\?\?\s*'function'/);
 });
 
+test('unresolved languages fail closed via resolveStructuralLanguageV1 instead of coercing to unknown', () => {
+  const source = fs.readFileSync(writerPath, 'utf8');
+  assert.match(source, /resolveStructuralLanguageV1\(/);
+  assert.match(source, /excludedUnresolvedLanguageCount: unresolvedLanguages\.length/);
+  assert.match(source, /authority: 'RESOLVE_STRUCTURAL_LANGUAGE_V1'/);
+  assert.doesNotMatch(source, /\?\?\s*'unknown'/);
+});
+
 test('canonical structural kinds pass while imports, exports, aliases and unknowns fail closed', () => {
   for (const kind of ['class', 'enum', 'function', 'method', 'type', 'variable']) {
     assert.deepEqual(classifyStructuralSymbolKindV1(kind), { admitted: true, kind });
