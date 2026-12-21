@@ -31,6 +31,9 @@ for(const scoped of [false,true]) {
   const data=await response.json();
   results.push({scope:scoped?'REPOSITORY':'UNSCOPED',http:response.status,errorCode:data.error_code??null,
     chunkCount:Array.isArray(data.chunks)?data.chunks.length:null,representation:data.representation_used??null,
+    qualifiedChunkCount:Array.isArray(data.chunks)?data.chunks.filter(c=>c?.canonical_lineage_status==='QUALIFIED'
+      && c.workspace_revision===workspaceRevision && typeof c.packet_key==='string' && c.packet_key.length>0
+      && typeof c.source_ref==='string' && c.source_ref.length>0 && /^sha256:[a-f0-9]{64}$/.test(c.source_revision??'')).length:null,
     pgReconciledCount:data.query_stage_trace?.pg_reconciled_count??null,
     candidateCount:data.query_stage_trace?.qdrant_candidate_count??null});
 }
@@ -44,6 +47,6 @@ console.log(JSON.stringify({output,results,sha256:sha(json)}));
 const [unscoped, scoped] = results;
 if (unscoped.http !== 503 || unscoped.errorCode !== 'EG2_WORKSPACE_BINDING_REQUIRED' ||
     scoped.http !== 200 || scoped.errorCode !== null || !scoped.chunkCount ||
-    scoped.pgReconciledCount !== scoped.chunkCount || scoped.candidateCount < scoped.chunkCount) {
+    scoped.pgReconciledCount !== scoped.chunkCount || scoped.qualifiedChunkCount !== scoped.chunkCount || scoped.candidateCount < scoped.chunkCount) {
   process.exitCode = 1;
 }
