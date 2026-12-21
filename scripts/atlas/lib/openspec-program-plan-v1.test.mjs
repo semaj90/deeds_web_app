@@ -1,5 +1,22 @@
 import test from 'node:test';
 import { qualifyWorkboardChangesV1 } from './openspec-program-plan-v1.mjs';
+import { verifyProgramWorkPackagePartitionV1 } from './openspec-program-plan-v1.mjs';
+
+test('stored package verification detects same-count membership substitution without mutating tasks', () => {
+  const tasks = Array.from({ length: 3 }, (_, i) => ({
+    taskKey: `a:${i}`, change: 'a', mutationClass: 'CODE_ONLY', gateState: 'READY',
+    program: { wave: 1, architecture: { programId: 'P' } },
+  }));
+  const packages = buildProgramWorkPackages(structuredClone(tasks), 2);
+  const before = structuredClone(tasks);
+  assert.deepEqual(verifyProgramWorkPackagePartitionV1(tasks, packages, 2), { packageCount: 2, verifiedTaskCount: 3 });
+  assert.deepEqual(tasks, before);
+  const altered = structuredClone(packages);
+  altered[0].taskKeys[0] = 'foreign:0';
+  assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, altered, 2), /WORK_PACKAGE_PARTITION_MISMATCH/);
+  assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, [packages[0], packages[0]], 2), /DUPLICATE/);
+  assert.throws(() => verifyProgramWorkPackagePartitionV1(tasks, packages.slice(1), 2), /INCOMPLETE/);
+});
 
 test('same slug and line in two roots cannot share task, gate or package ownership', () => {
   const main = { change: 'graph', source: 'openspec/changes/graph/tasks.md' };

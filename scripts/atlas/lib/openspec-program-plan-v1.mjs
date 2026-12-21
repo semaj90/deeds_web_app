@@ -423,6 +423,28 @@ export function buildProgramWorkPackages(tasks, chunkSize = 10) {
   return packages;
 }
 
+/** Verify stored package identities and ordered membership against the current grouping rules. */
+export function verifyProgramWorkPackagePartitionV1(tasks, packages, chunkSize = 10) {
+  if (!Array.isArray(packages)) throw new Error('WORK_PACKAGE_PARTITION_INVALID');
+  // The builder annotates task.program. Keep verification free of changes to its input.
+  const copies = tasks.map((task) => ({ ...task, program: task.program ? { ...task.program } : task.program }));
+  const expected = buildProgramWorkPackages(copies, chunkSize);
+  const byId = new Map(expected.map((item) => [item.id, item]));
+  const seen = new Set();
+  for (const item of packages) {
+    if (!item || typeof item.id !== 'string' || seen.has(item.id)) throw new Error('WORK_PACKAGE_PARTITION_DUPLICATE_OR_INVALID');
+    seen.add(item.id);
+    const match = byId.get(item.id);
+    if (!match || !Array.isArray(item.taskKeys) || item.taskCount !== match.taskCount
+      || item.taskKeys.length !== match.taskKeys.length
+      || item.taskKeys.some((key, index) => key !== match.taskKeys[index])) {
+      throw new Error(`WORK_PACKAGE_PARTITION_MISMATCH:${item.id}`);
+    }
+  }
+  if (seen.size !== byId.size) throw new Error('WORK_PACKAGE_PARTITION_INCOMPLETE');
+  return { packageCount: seen.size, verifiedTaskCount: expected.reduce((n, item) => n + item.taskCount, 0) };
+}
+
 /** Report whether target package sizing is possible without relaxing ownership/readiness boundaries. */
 export function analyzeWorkPackageFeasibility(tasks, {
   currentChunkSize = 10,

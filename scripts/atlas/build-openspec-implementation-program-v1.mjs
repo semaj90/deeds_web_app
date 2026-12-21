@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHITECTURE_GATES, PROGRAM_MILESTONES, analyzeWorkPackageFeasibility, buildProgramMappingReview } from './lib/openspec-program-plan-v1.mjs';
+import { ARCHITECTURE_GATES, PROGRAM_MILESTONES, analyzeWorkPackageFeasibility, buildProgramMappingReview, verifyProgramWorkPackagePartitionV1 } from './lib/openspec-program-plan-v1.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const inputPath = path.resolve(root, process.argv[2] ?? 'docs/reports/openspec-workboard-v1.json');
@@ -79,6 +79,7 @@ const packageFeasibility = analyzeWorkPackageFeasibility(tasks, {
 if (packageFeasibility.currentPackageCount !== workPackages.length) {
   throw new Error(`PACKAGE_FEASIBILITY_COUNT_MISMATCH:${packageFeasibility.currentPackageCount}:${workPackages.length}`);
 }
+verifyProgramWorkPackagePartitionV1(tasks, workPackages, packageFeasibility.currentChunkSize);
 
 const plan = {
   schema: 'atlas.openspec-achievable-implementation-program.v1',
