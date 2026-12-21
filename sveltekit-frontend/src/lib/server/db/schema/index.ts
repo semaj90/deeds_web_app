@@ -129,3 +129,4 @@ export * from './retrieval-eval-times.js';
 export * from './repo-function-registry.js';
 export * from './topology-eval-times.js';
 export * from './openspec-task-source-index.js';
+export * from './openspec-task-summary.js';
