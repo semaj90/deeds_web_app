@@ -16,6 +16,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 const root = process.cwd();
 const outArg = process.argv.find((a) => a.startsWith('--out='));
@@ -40,7 +41,15 @@ const normText = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').replace(/[`
 // Longest extensions first so `.json` is not clipped to `.js`.
 const PATH_RE = /(?:[\w@.-]+\/)+[\w@.-]+\.(?:jsonl|json|ndjson|mjs|mts|tsx|ts|js|py|svelte|sql|yaml|yml|ps1|go|rs|md|txt|css)\b/g;
 const CODE_EXT = /\.(?:mjs|mts|tsx|ts|js|py|svelte|go|rs|sql|ps1)$/;
-const exists = (p) => existsSync(join(root, p)) || existsSync(join(root, 'sveltekit-frontend', p));
+// Tracked-file basename index so a partial path like ace/foo.ts matches src/lib/server/ace/foo.ts.
+const tracked = execFileSync('git', ['ls-files'], { cwd: root, maxBuffer: 1 << 28 }).toString().split('\n').filter(Boolean);
+const byBase = new Map();
+for (const f of tracked) { const b = f.slice(f.lastIndexOf('/') + 1); if (!byBase.has(b)) byBase.set(b, []); byBase.get(b).push(f); }
+const exists = (p) => {
+  if (existsSync(join(root, p)) || existsSync(join(root, 'sveltekit-frontend', p))) return true;
+  const b = p.slice(p.lastIndexOf('/') + 1);
+  return (byBase.get(b) ?? []).some((f) => f === p || f.endsWith('/' + p));
+};
 
 // Duplicate-text index across all tasks (done or open).
 const byText = new Map();
