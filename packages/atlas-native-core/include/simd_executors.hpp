@@ -223,8 +223,8 @@ inline bool hamming128_avx512_vpopcnt_available() noexcept {
 
 inline const char* hamming_distance_128_batch_backend() noexcept {
 #if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
-    if (hamming128_avx2_available()) return "avx2-nibble-popcount";
     if (hamming128_avx512_vpopcnt_available()) return "avx512-vpopcntdq";
+    if (hamming128_avx2_available()) return "avx2-nibble-popcount";
 #endif
     return "scalar-64bit-popcount";
 }
@@ -237,12 +237,12 @@ inline void hamming_distance_128_batch(
 ) noexcept {
     if (!candidates || !output || count == 0) return;
 #if (defined(__x86_64__) || defined(_M_X64)) && (defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER))
-    if (hamming128_avx2_available()) {
-        hamming_distance_128_batch_avx2(query, candidates, output, count);
-        return;
-    }
     if (hamming128_avx512_vpopcnt_available()) {
         hamming_distance_128_batch_avx512(query, candidates, output, count);
+        return;
+    }
+    if (hamming128_avx2_available()) {
+        hamming_distance_128_batch_avx2(query, candidates, output, count);
         return;
     }
 #endif
