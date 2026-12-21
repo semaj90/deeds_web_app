@@ -1802,3 +1802,18 @@ P12 remains open. The operator pin is absent in this process, the frame audit re
   - `EXACT_HASH_AND_REF_MATCH`: **`5,097 / 7,788` (`65.4%`)**.
   - `KANBAN_SOURCE_REF_MATCH` (`k.source_refs::text LIKE '%' || s.source_ref || '%'`): **`3,222 / 7,788` (`41.4%`)**.
   - **By root:** `openspec` `6,301` (`5,543` hash / `4,844` ref), `sveltekit-frontend/openspec` `596` (`558` hash / `558` ref = `93.6%`), `legal/openspec` `830` (**`531` hash / `0` ref** — path-prefix mismatch in PG18 source index), `other` `61` (`0` hash / `0` ref — unindexed secondary roots).
+
+### 2026-12-21 — DAG prefill tournament + lexical (`-ly`, nouns) & AST/CST/symbol concatenations (`legal/openspec` prefix solved)
+
+- **`legal/openspec` `source_ref` prefix mismatch confirmed & quantified (`BEGIN READ ONLY`):** summary table uses `legal/openspec/changes/...`, while `openspec_task_source_index_v1` uses `openspec/changes/...`. Normalizing `^legal/openspec/` → `openspec/` lifts `legal/openspec` `source_ref` matches from **`0/830` → `483/830` (`58.2%`)** (`5,885/7,788 = 75.6%` total).
+- **Live MCP `atlas-tools:recommend_kanban_dag_prefill_algorithm`:**
+  - `openspec:parent-atlas-workboard-feature-utility-fabric` (`31` tasks): **`PROPOSED` → `KAHN_STABLE_TOPOLOGICAL_ORDER`** (`31` layers, `maxFrontierWidth: 1`, `writesPerformed: false`).
+  - `parent-atlas-neural-prefill-encoder` (`526`), `parent-atlas-ace-rlm-bitfrost-integration` (`484`), `parent-atlas-best-fit-score-fabric` (`204`): cleanly **`BLOCKED / COHORT_LIMIT_EXCEEDED`** (fail-closed).
+- **Existing Python DAG prefill tests:** `test_pgvector_kmeans_dag_prefill_v1.py` + `test_repo_semantic_pagerank_svd_dag_prefill_v1.py` → **`4 passed in 1.11s`**.
+- **Added & executed `scripts/atlas/run-wave16-dag-prefill-lexical-tournament-v1.py`** (`writes: 0`, `modelCalls: 0`, `PROPOSAL_ONLY`, `sha256:a3f2deac...`):
+  - Active `atlas_symbol_registry` vocab: **`24,074`** names (`>=5` chars); hits **`6,682/7,788` (`85.8%`)** `EXTRACTIVE` & **`195/201` (`97.0%`)** `ORNITH` rows.
+  - Top `-ly` constraint adverbs: `independently (114)`, `separately (103)`, `explicitly (93)`, `currently (47)`, `directly (29)`, `exactly (28)`, `silently (12)`.
+  - Top symbol concats: `v1.ts (106)`, `ContextManifest (105)`, `SearchRuntime (103)`, `cuVS (92)`, `semantic_768 (88)`, `cuGraph (71)`, `PageRank (62)`, `TurboVec (57)`, `source_revision (41)`.
+  - Top AST/CST terms: `graphify (199)`, `schema (162)`, `symbol (140)`, `drizzle (73)`, `node (71)`, `export (69)`, `spans (67)`, `tree-sitter (40)`, `ast-grep (39)`.
+  - **4-way `k=25` tournament on `201` `ORNITH` `READ_ONLY` `WORK_ITEM`s (`100%` Tier 0 safe):** `LEXICAL_NOUN_SYMBOL` (`7.16` sym, `1.40` concat, `0.72` AST/CST, `20` clusters), `SEMANTIC_ORNITH_PROSE` (`5.88`, `1.04`, `0.00`, `18`), `DAG_SAFE_FIRST` (`3.04`, `0.32`, `0.00`, `15` — collapses alphabetically into `crime-scene-reconstruction:*`), **`HYBRID_FUSED_RRF`** (`6.40`, `1.12`, `0.20`, `18`; Spearman `hybridVsLex=+0.6142`, `hybridVsDag=+0.2678`, breaking negative `lexVsDag=-0.3185`).
+  - **Catch:** exclude template tokens (`"paths": 6,384`) and change slugs from `nouns` before using counts as a learned feature.
