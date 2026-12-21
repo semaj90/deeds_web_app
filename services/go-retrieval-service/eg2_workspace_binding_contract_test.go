@@ -58,6 +58,24 @@ func TestCanonicalChunkLineageSQLRevisionSource(t *testing.T) {
 	}
 }
 
+func TestCanonicalChunkLineageRequiresExactPacketMembership(t *testing.T) {
+	query := canonicalChunkLineageSQLByID([]string{"$1"}, "$2", true)
+	for _, fragment := range []string{
+		"l.canonical_chunk_id = c.chunk_id",
+		"p.packet_key = l.packet_key",
+		"p.source_ref = l.source_ref",
+		"p.source_revision = l.source_revision",
+		"p.workspace_revision_key = c.workspace_revision",
+		"p.lineage_binding_checksum = c.lineage_binding_checksum",
+		"l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')",
+		"coalesce(l.lineage_producer_revision, '') <> ''",
+	} {
+		if !strings.Contains(query, fragment) {
+			t.Fatalf("missing canonical lineage guard %q", fragment)
+		}
+	}
+}
+
 func TestTurbo8CanonicalRowIDIsNotLegacyQdrantMapping(t *testing.T) {
 	query := canonicalChunkLineageSQLByID([]string{"$1"}, "$2", true)
 	if !strings.Contains(query, "WHERE c.id IN ($1::uuid)") || strings.Contains(query, "c.qdrant_id") {

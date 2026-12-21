@@ -1619,6 +1619,14 @@ func canonicalChunkLineageSQLByID(placeholders []string, requestedRevisionParam 
 		  LEFT JOIN public.atlas_packet_chunk_lineage l
 		    ON l.chunk_row_id = c.id AND l.revision_status = 'PROVEN'
 		   AND l.source_revision = c.source_revision AND l.source_ref = c.source_ref
+		   AND l.canonical_chunk_id = c.chunk_id
+		   AND EXISTS (SELECT 1 FROM public.atlas_packets p
+		     WHERE p.packet_key = l.packet_key AND p.source_ref = l.source_ref
+		       AND p.source_revision = l.source_revision
+		       AND p.workspace_revision_key = c.workspace_revision
+		       AND p.lineage_binding_checksum = c.lineage_binding_checksum
+		       AND l.membership_status IN ('EXACT_SINGLE_MEMBER', 'EXACT_MULTI_MEMBER')
+		       AND coalesce(l.lineage_producer_revision, '') <> '')
 		  LEFT JOIN public.atlas_workspace_source_bindings b
 		    ON b.repo_id = 'deeds-web-app'
 		   AND b.canonical_source_ref = l.source_ref
