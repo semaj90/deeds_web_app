@@ -41,6 +41,8 @@ describe('retrieved chunk lineage', () => {
       ? [{ ...row, workspace_revision: 'sha256:' + 'e'.repeat(64) }] : [] }));
     expect(await readRetrievedChunkLineageV1([request], 'repo')).toMatchObject([{ status: 'CHUNK_REVISION_QUALIFIED' }]);
     const sql = db.query.mock.calls.find(([statement]) => String(statement).includes('SELECT c.id'))?.[0];
+    expect(sql).toContain('AS requested(chunk_row_id, workspace_revision)');
+    expect(sql).toContain('requested.chunk_row_id = c.id');
     expect(sql).toContain('b.workspace_revision = requested.workspace_revision');
     expect(sql).toContain('p.workspace_revision_key = c.workspace_revision');
   });

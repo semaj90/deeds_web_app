@@ -50,6 +50,8 @@ export async function readRetrievedChunkLineageV1(
              b.repo_id, b.canonical_source_ref, b.content_digest, b.binding_checksum,
              b.workspace_revision AS authorized_workspace_revision
       FROM public.codebase_chunk_index c
+      JOIN unnest($1::uuid[], $3::text[]) AS requested(chunk_row_id, workspace_revision)
+        ON requested.chunk_row_id = c.id
       JOIN public.atlas_packet_chunk_lineage l ON l.chunk_row_id = c.id
         AND l.canonical_chunk_id = c.chunk_id AND l.source_ref = c.source_ref
         AND l.source_revision = c.source_revision AND l.revision_status = 'PROVEN'
