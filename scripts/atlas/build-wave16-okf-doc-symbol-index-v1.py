@@ -45,7 +45,30 @@ NOISE_SYMS = {
     "if", "for", "while", "switch", "return", "catch", "function", "class",
     "export", "import", "from", "default", "const", "let", "var", "new",
     "typeof", "void", "true", "false", "null", "undefined", "get", "set",
+    # Generic/stdlib leaf names and doc-markdown noise (prevent noisy crosswalk hits)
+    "add", "all", "and", "any", "data", "error", "fail", "fetch", "find",
+    "info", "key", "keys", "list", "log", "map", "name", "next", "not",
+    "one", "push", "pop", "read", "run", "save", "send", "show", "size",
+    "sort", "test", "text", "type", "use", "value", "values", "warn", "write",
+    "console.log", "console.error", "console.warn", "array.push", "object.keys",
+    "dbdb.connect", "math.max", "math.min", "json.parse", "json.stringify",
 }
+
+
+def is_noise_symbol(name: str) -> bool:
+    low = name.lower()
+    if low in NOISE_SYMS:
+        return True
+    if "." in low:
+        lhs, rhs = low.split(".", 1)
+        if lhs in ("console", "array", "object", "json", "math", "string", "number", "window", "document"):
+            return True
+        # Doubled-token markdown concat artifact like "dbdb.connect"
+        if len(lhs) >= 4 and len(lhs) % 2 == 0 and lhs[: len(lhs) // 2] == lhs[len(lhs) // 2 :]:
+            return True
+        if rhs in ("push", "pop", "map", "filter", "reduce", "forEach".lower(), "toString".lower()):
+            return True
+    return False
 
 
 class OkfDocSymbolProposalV1(BaseModel):
@@ -113,7 +136,7 @@ def extract_from_fragment(fragment: str) -> list[tuple[str, str]]:
     for kind, pat in DEF_PATTERNS:
         for m in pat.finditer(fragment):
             name = m.group(1).strip().rstrip(".")
-            if len(name) < 3 or name.lower() in NOISE_SYMS:
+            if len(name) < 3 or is_noise_symbol(name):
                 continue
             key = (name, kind)
             if key not in seen:
