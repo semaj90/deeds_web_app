@@ -16,6 +16,7 @@ before human review of golden-label-review-sheet-340.csv.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -215,7 +216,14 @@ def resolve_obo_id(text: str, valid_ids: set[str]) -> str | None:
 
 
 def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    ap = argparse.ArgumentParser(description="Wave 17 OBO KV doubly-linked list alignment builder")
+    ap.add_argument("--pg-limit", type=int, default=60, help="Max PG18 symbol registry rows (default 60)")
+    ap.add_argument("--stratified", action="store_true", help="Stratify across (language, symbol_kind) including all tagged TS/JS rows")
+    ap.add_argument("--out-dir", type=Path, default=OUT_DIR, help="Output directory under .tmp/atlas/")
+    args = ap.parse_args()
+
+    out_dir: Path = args.out_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     # 1. Verify OAK-08 zero-conflict receipt & parse all 3 authoritative OBO files
     oak08 = json.loads(OAK08_RECEIPT.read_text(encoding="utf-8"))
@@ -230,17 +238,40 @@ def main() -> None:
 
     # 2. Load PG18 domain_taxonomy_v1 & bounded sample of versioned symbols from atlas_symbol_registry + versions
     pg_domains = pg_jsonl("SELECT row_to_json(t)::text FROM (SELECT domain_id, label FROM public.domain_taxonomy_v1 ORDER BY domain_id) t;")
-    pg_sym_sample = pg_jsonl(
-        "SELECT row_to_json(t)::text FROM ("
-        "SELECT r.stable_symbol_id, r.canonical_name, r.canonical_qualified_name, r.language, r.symbol_kind, "
-        "r.created_from_source_ref, r.created_from_source_revision, r.registry_revision, r.status, "
-        "v.symbol_version_id, v.workspace_revision, v.byte_start, v.byte_end, v.upstream_chunk_id, v.packet_key "
-        "FROM public.atlas_symbol_registry r "
-        "JOIN public.atlas_symbol_versions v ON v.stable_symbol_id = r.stable_symbol_id "
-        "WHERE r.status <> 'DEPRECATED' AND v.byte_end >= v.byte_start AND v.byte_start >= 0 "
-        "ORDER BY r.stable_symbol_id LIMIT 60"
-        ") t;"
-    )
+    lim = max(1, min(args.pg_limit, 2000))
+    if args.stratified:
+        pg_sym_sql = (
+            "SELECT row_to_json(t)::text FROM ("
+            "WITH ranked AS ("
+            "SELECT r.stable_symbol_id, r.canonical_name, r.canonical_qualified_name, r.language, r.symbol_kind, "
+            "r.created_from_source_ref, r.created_from_source_revision, r.registry_revision, r.status, "
+            "v.symbol_version_id, v.workspace_revision, v.byte_start, v.byte_end, v.upstream_chunk_id, v.packet_key, "
+            "row_number() OVER (PARTITION BY r.language, r.symbol_kind ORDER BY r.stable_symbol_id) AS rn "
+            "FROM public.atlas_symbol_registry r "
+            "JOIN public.atlas_symbol_versions v ON v.stable_symbol_id = r.stable_symbol_id "
+            "WHERE r.status <> 'DEPRECATED' AND v.byte_end >= v.byte_start AND v.byte_start >= 0"
+            ") "
+            "SELECT stable_symbol_id, canonical_name, canonical_qualified_name, language, symbol_kind, "
+            "created_from_source_ref, created_from_source_revision, registry_revision, status, "
+            "symbol_version_id, workspace_revision, byte_start, byte_end, upstream_chunk_id, packet_key "
+            "FROM ranked "
+            "ORDER BY (CASE WHEN language <> 'unknown' THEN 0 ELSE 1 END), rn, language, symbol_kind "
+            f"LIMIT {lim}"
+            ") t;"
+        )
+    else:
+        pg_sym_sql = (
+            "SELECT row_to_json(t)::text FROM ("
+            "SELECT r.stable_symbol_id, r.canonical_name, r.canonical_qualified_name, r.language, r.symbol_kind, "
+            "r.created_from_source_ref, r.created_from_source_revision, r.registry_revision, r.status, "
+            "v.symbol_version_id, v.workspace_revision, v.byte_start, v.byte_end, v.upstream_chunk_id, v.packet_key "
+            "FROM public.atlas_symbol_registry r "
+            "JOIN public.atlas_symbol_versions v ON v.stable_symbol_id = r.stable_symbol_id "
+            "WHERE r.status <> 'DEPRECATED' AND v.byte_end >= v.byte_start AND v.byte_start >= 0 "
+            f"ORDER BY r.stable_symbol_id LIMIT {lim}"
+            ") t;"
+        )
+    pg_sym_sample = pg_jsonl(pg_sym_sql)
 
     # 3. Load Wave 17 qualified doc-symbol crosswalk (9 QUALIFIED) & Neo4j bridge audit
     w17_qual = [
@@ -505,8 +536,8 @@ def main() -> None:
     # 8. Write NDJSON artifacts + report (strictly under .tmp/atlas/)
     tuples_bytes = ("\n".join(json.dumps(x, separators=(",", ":")) for x in tuples_out) + "\n").encode("utf-8")
     list_bytes = ("\n".join(json.dumps(x, separators=(",", ":")) for x in linked_list) + "\n").encode("utf-8")
-    (OUT_DIR / "ontology_linked_tuples.ndjson").write_bytes(tuples_bytes)
-    (OUT_DIR / "obo_kv_linked_list.ndjson").write_bytes(list_bytes)
+    (out_dir / "ontology_linked_tuples.ndjson").write_bytes(tuples_bytes)
+    (out_dir / "obo_kv_linked_list.ndjson").write_bytes(list_bytes)
 
     qlora_gate = {
         "oak08ConflictCount": oak08["conflictCount"],
@@ -518,16 +549,25 @@ def main() -> None:
         "blockingReason": "Human review of golden-label-review-sheet-340.csv (17x20, 317 files) still pending.",
     }
 
+    lang_counts = dict(sorted(Counter(str(r["language"]) for r in pg_sym_sample).items()))
+    kind_counts = dict(sorted(Counter(str(r["symbol_kind"]) for r in pg_sym_sample).items()))
+    mapped_pg_count = sum(domain_counts.values())
+
     report = {
         "schema": "atlas.wave17-obo-kv-linked-list-alignment.v1",
         "status": "PROPOSAL_ONLY",
         "canonicalAuthority": False,
         "trainingEligible": False,
+        "stratified": bool(args.stratified),
         "writes": {"postgres": 0, "neo4j": 0, "qdrant": 0, "valkey": 0, "docsOkf": 0},
         "oboSources": obo_shas,
         "ontologyRevision": ontology_rev,
         "oboUniqueTerms": len(obo_terms),
         "pgSymbolSampleCount": len(pg_sym_sample),
+        "pgSymbolMappedCount": mapped_pg_count,
+        "pgSymbolMappedPct": round(100.0 * mapped_pg_count / max(1, len(pg_sym_sample)), 2),
+        "pgSymbolLanguageCounts": lang_counts,
+        "pgSymbolKindCounts": kind_counts,
         "wave17DocSymbolCount": len(w17_qual),
         "wave17StagedDocSymbolCount": len(w17_staged),
         "totalOntologyLinkedTuples": len(tuples_out),
@@ -551,7 +591,7 @@ def main() -> None:
             "oboKvLinkedListSha256": sha256_bytes(list_bytes),
         },
     }
-    (OUT_DIR / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 
