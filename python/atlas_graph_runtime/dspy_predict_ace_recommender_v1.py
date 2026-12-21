@@ -66,6 +66,48 @@ def resolve_live_model_id_v1(base_url: str = "http://127.0.0.1:8090", timeout_s:
     return str(data[0]["id"])
 
 
+class TaskKeyValueRecommendationSignature(dspy.Signature):
+    """PROPOSAL_ONLY: recommend actions over bounded task key-value rows; every support key must come from the input."""
+
+    task_rows_json: str = dspy.InputField(desc="JSON list of rows: taskKey, keywords, cluster_id, triage_class, risk_tier.")
+    recommendations_json: str = dspy.OutputField(
+        desc='JSON list of {"key": str, "action": str, "supportingTaskKeys": [taskKey from task_rows_json]}.'
+    )
+
+
+def taskkv_gepa_metric_v1(
+    example: Any,
+    prediction: Any,
+    _trace: Any = None,
+    _pred_name: Any = None,
+    _pred_trace: Any = None,
+) -> dspy.Prediction:
+    """Offline grounding metric: every supportingTaskKeys entry must exist in the input rows. Never promotes or writes."""
+    try:
+        rows = json.loads(getattr(example, "task_rows_json", "") or "[]")
+        valid = {str(r.get("taskKey")) for r in rows if isinstance(r, dict) and r.get("taskKey")}
+    except Exception:
+        return dspy.Prediction(score=0.0, feedback="task_rows_json is not valid JSON.")
+    try:
+        items = json.loads(str(getattr(prediction, "recommendations_json", "") or ""))
+    except Exception:
+        return dspy.Prediction(score=0.0, feedback="recommendations_json is not valid JSON; return a JSON list.")
+    if not isinstance(items, list) or not items:
+        return dspy.Prediction(score=0.0, feedback="Return a non-empty JSON list of recommendation objects.")
+    ok = 0
+    for it in items:
+        if not isinstance(it, dict) or not str(it.get("key") or "").strip() or not str(it.get("action") or "").strip():
+            return dspy.Prediction(score=0.0, feedback="Each item needs non-empty 'key' and 'action'.")
+        sup = it.get("supportingTaskKeys")
+        if not isinstance(sup, list) or not sup:
+            return dspy.Prediction(score=0.0, feedback=f"Item '{it.get('key')}' has no supportingTaskKeys.")
+        bad = [str(k) for k in sup if str(k) not in valid]
+        if bad:
+            return dspy.Prediction(score=0.0, feedback=f"supportingTaskKeys not in input rows: {bad[:3]}; use only listed taskKey values.")
+        ok += 1
+    return dspy.Prediction(score=1.0 if ok == len(items) else 0.0, feedback=None)
+
+
 def build_native_dspy_lm_v1(
     *,
     dspy_module: Any = dspy,
