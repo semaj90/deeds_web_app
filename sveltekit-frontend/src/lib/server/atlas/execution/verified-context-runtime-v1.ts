@@ -91,7 +91,7 @@ export function createVerifiedContextRuntimeV1(
           parsed.data.requestId,
           'TRUSTED_WORKSPACE_AUTHORITY_UNAVAILABLE',
           'WORKSPACE_AUTHORITY',
-          runtimeStatusDetails(parsed.data.requestId),
+          { ...runtimeStatusDetails(parsed.data.requestId), workspaceAuthorityReason: authority.reason },
         );
       }
 

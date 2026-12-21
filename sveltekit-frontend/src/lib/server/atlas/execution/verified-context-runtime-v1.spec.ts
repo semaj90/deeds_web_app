@@ -13,6 +13,7 @@ describe('server-registered VerifiedContext runtime', () => {
       schema: 'atlas.verified-context-result.v1', status: 'REFUSED', requestId: request.requestId,
       refusalCode: 'TRUSTED_WORKSPACE_AUTHORITY_UNAVAILABLE', firstFailingBoundary: 'WORKSPACE_AUTHORITY',
       receipt: { receiptChecksum: expect.stringMatching(/^[a-f0-9]{64}$/), details: {
+        workspaceAuthorityReason: 'LIVE_READBACK_NOT_PROVEN',
         serviceHealth: 'REGISTERED_FAIL_CLOSED', agentExecutionStatus: 'NOT_STARTED',
         canonicalEvidenceValidity: 'NOT_ADMITTED', agentRunId: null, traceId: null,
       } }, canonicalAuthority: false, writesPerformed: false,
