@@ -5260,5 +5260,19 @@
     "sha256": "80d21f8bf1b6a037ed11ea48174e5427964e36613c67d3982a99b3ba76e76850",
     "archived": "2026-12-20T00:00:00Z",
     "reason": "Integration bundle; repo scripts are evolved versions (REL-01A: stricter sha256 check, admission-file authority; REL-01A3: identical scripts). Header invariant comment restored into scripts/atlas/lib/feature-ontology-current-cohort-v1.mjs. Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "parent-atlas-gpu-context-tranche",
+    "archive_path": "deeds_labs/archive/2026-12-20-august-bundles/parent-atlas-gpu-context-tranche",
+    "sha256": "89139b38b0f570bca87ffa0d6da2b5987298758b8c035da6ea7d31a6f5d13287",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Untracked single task doc (gpu-context-compiler-tasks); reference only. Archived copy is the only history. Hash = sha256 over sorted path+file-digest."
+  },
+  {
+    "path": "parent-atlas-qas-bundle",
+    "archive_path": "deeds_labs/archive/2026-12-20-august-bundles/parent-atlas-qas-bundle",
+    "sha256": "c9152a367f70d860b35c3c9bebfdc5198849ee7b17406b0acae66ef13559a037",
+    "archived": "2026-12-20T00:00:00Z",
+    "reason": "Integration bundle; 8 of 10 files identical to repo copies, remaining 2 are bundle README and a doc. Hash = sha256 over sorted path+file-digest."
   }
 ]
