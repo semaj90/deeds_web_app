@@ -216,11 +216,38 @@ def main() -> None:
     }
 
     report = {
-        "schema": "atlas.wave16-ast-symbol-pagerank-qlora-prep.v1",
+        "schema": "atlas.wave16-ast-symbol-pagerank-qlora-prep.v2",
         "status": "PROPOSAL_ONLY",
         "canonicalAuthority": False,
         "writes": {"postgres": 0, "neo4j": 0, "qdrant": 0, "valkey": 0, "eg2": 0},
         "gpuAllocatedMiB": 0,
+        "laneSeparationContract": {
+            "semanticEqualsStructural": False,
+            "semanticLane": "EG2 semantic_768 / MRL512 (Qdrant Turbo8 audit below; NOT symbol/AST/CST)",
+            "structuralLane": "Tree-sitter CST / AST-grep / atlas_symbol_registry / CALLS|IMPORTS tuples (NOT semantic)",
+            "graphDagMutationLane": "Neo4j/NetworkX DEPENDS_ON (16) vs PG18 Kanban DAG (3,031) + mutationClass/riskTier 0..5",
+            "computeResidencyLane": "THV1 4x4x6 (160B), <=4096 ACE JSON, MLP(13D), FSM swaps, ISOQuant4/PFB1, HMM ranker",
+            "manifold4DSeparateFromHypersphere": True,
+        },
+        "rtxSwapMlpFsmIsoquantHmmOwners": {
+            "rtxFreeMiBGate": "GATED_344_MIB_FREE_WHILE_8090_RESIDENT",
+            "tile4x4x6Thv1": "atlas_native_core.node encodeTensorHandle4x4x6V1/decodeTensorHandle4x4x6V1 (160B INT4, shape 0x46)",
+            "acePackets4096": ".tmp/atlas/wave16-workitem-ace-packets-v1/workitem-ace-packets.json (30 packets, <=3524/4096 tokens)",
+            "mlpBridge": "python/atlas_graph_runtime/eg2_mrl_latent_sparse_mlp_bridge_v1.py",
+            "hmmMultiheadRanker": "python/atlas_graph_runtime/tree_node_ppr_hmm_multihead_ranker_v1.py",
+            "isoquant4Indexing": [
+                "python/atlas_graph_runtime/hypersphere_isoquant4_helpers_v1.py",
+                "python/atlas_compute/spectral_rf_emeans_isoquant_v1.py",
+            ],
+            "fsmResidencyAndKvSwaps": [
+                "python/atlas_compute/cutile_kv_block_swap.py",
+                "sveltekit-frontend/src/lib/server/ace/adaptive-prefetch.ts",
+            ],
+            "cutileSimtProbes": [
+                "python/atlas_cuda_cutile_simt_probe_v1.py",
+                "python/atlas_cuda_cutile_simt_gemm_probe_v1.py",
+            ],
+        },
         "graphAnalysis": {
             "nodes": len(nodes),
             "edges": len(edges),

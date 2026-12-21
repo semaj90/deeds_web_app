@@ -180,7 +180,7 @@ def main() -> None:
 
     by_id = {s["taskKey"]: s for s in orn_sigs}
 
-    rank_lex_sym = [
+    rank_struct_sym = [
         s["taskKey"] for s in sorted(
             orn_sigs,
             key=lambda x: (-(x["symHitCount"] * 3 + x["concatCount"] * 2 + x["astCount"] * 2 + x["lyCount"]), x["taskKey"]),
@@ -192,20 +192,21 @@ def main() -> None:
             key=lambda x: (-(x["kwCount"] * 3 + min(x["summaryLen"] // 40, 12)), x["taskKey"]),
         )
     ]
-    rank_dag_safe = [
+    rank_dag_mut = [
         s["taskKey"] for s in sorted(
             orn_sigs,
             key=lambda x: (-x["fanout"], x["riskTier"] if x["riskTier"] is not None else 9, -x["priority"], x["taskKey"]),
         )
     ]
-    fused_pairs = rrf_fuse([rank_lex_sym, rank_sem_prose, rank_dag_safe], k=60)
+    fused_pairs = rrf_fuse([rank_struct_sym, rank_sem_prose, rank_dag_mut], k=60)
     rank_hybrid_rrf = [tid for tid, _ in fused_pairs]
     rrf_score_map = dict(fused_pairs)
 
-    def eval_topk(name: str, order: list[str], k: int = 25) -> dict[str, Any]:
+    def eval_topk(name: str, lane: str, order: list[str], k: int = 25) -> dict[str, Any]:
         top = [by_id[tid] for tid in order[:k]]
         return {
             "strategy": name,
+            "lane": lane,
             "k": k,
             "avgSymHits": round(float(np.mean([x["symHitCount"] for x in top])), 2),
             "avgConcats": round(float(np.mean([x["concatCount"] for x in top])), 2),
@@ -219,10 +220,10 @@ def main() -> None:
         }
 
     tournament = [
-        eval_topk("LEXICAL_NOUN_SYMBOL", rank_lex_sym),
-        eval_topk("SEMANTIC_ORNITH_PROSE", rank_sem_prose),
-        eval_topk("DAG_SAFE_FIRST", rank_dag_safe),
-        eval_topk("HYBRID_FUSED_RRF", rank_hybrid_rrf),
+        eval_topk("STRUCTURAL_SYMBOL_AST_CST_TUPLES", "STRUCTURAL_NOT_SEMANTIC", rank_struct_sym),
+        eval_topk("SEMANTIC_ORNITH_PROSE_ONLY", "SEMANTIC_PROSE_NOT_EG2_768", rank_sem_prose),
+        eval_topk("DAG_MUTATION_SAFE_FIRST", "GRAPH_DAG_MUTATION_POLICY", rank_dag_mut),
+        eval_topk("HYBRID_FUSED_RRF_CROSS_LANE", "SINGLE_FUSION_OWNER_RRF", rank_hybrid_rrf),
     ]
 
     top25_recs = [
@@ -241,12 +242,22 @@ def main() -> None:
     (OUT_DIR / "top25_recommendations.json").write_text(json.dumps(top25_recs, indent=2) + "\n", encoding="utf-8")
 
     report = {
-        "schema": "atlas.wave16-dag-prefill-lexical-tournament.v1",
+        "schema": "atlas.wave16-dag-prefill-lexical-tournament.v2",
         "status": "PROPOSAL_ONLY",
         "canonicalAuthority": False,
         "dispatchAuthorized": False,
         "writes": {"postgres": 0, "qdrant": 0, "valkey": 0, "eg2": 0},
         "modelCalls": 0,
+        "laneSeparationContract": {
+            "semanticEqualsStructural": False,
+            "eg2Semantic768Included": False,
+            "lanes": {
+                "SEMANTIC_DENSE_EG2": "EG2 semantic_768 / MRL512 (NOT included in this script)",
+                "STRUCTURAL_AST_CST_SYMBOL": "Tree-sitter CST / AST-grep / atlas_symbol_registry / CALLS|IMPORTS tuples (NOT semantic)",
+                "GRAPH_DAG_MUTATION": "Neo4j/NetworkX DEPENDS_ON + PG18 Kanban DAG + mutationClass/riskTier 0..5",
+                "COMPUTE_RESIDENCY_MLP_FSM_HMM_ISOQUANT": "THV1 4x4x6, <=4096 ACE JSON, MLP(13D), FSM residency/swaps, ISOQuant/PFB1, HMM transitions",
+            },
+        },
         "corpus": {
             "extractiveRows": len(ext_rows),
             "ornithRows": len(orn_rows),
@@ -263,11 +274,11 @@ def main() -> None:
         },
         "tournamentTop25": tournament,
         "rankCorrelationsSpearman": {
-            "lexVsSem": spearman_corr(rank_lex_sym, rank_sem_prose),
-            "lexVsDag": spearman_corr(rank_lex_sym, rank_dag_safe),
-            "semVsDag": spearman_corr(rank_sem_prose, rank_dag_safe),
-            "hybridVsLex": spearman_corr(rank_hybrid_rrf, rank_lex_sym),
-            "hybridVsDag": spearman_corr(rank_hybrid_rrf, rank_dag_safe),
+            "structVsSemProse": spearman_corr(rank_struct_sym, rank_sem_prose),
+            "structVsDagMut": spearman_corr(rank_struct_sym, rank_dag_mut),
+            "semProseVsDagMut": spearman_corr(rank_sem_prose, rank_dag_mut),
+            "hybridVsStruct": spearman_corr(rank_hybrid_rrf, rank_struct_sym),
+            "hybridVsDagMut": spearman_corr(rank_hybrid_rrf, rank_dag_mut),
         },
         "signalsSha256": "sha256:" + hashlib.sha256(ndjson_bytes).hexdigest(),
     }
