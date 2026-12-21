@@ -25,6 +25,19 @@ def test_windows_preserve_utf8_and_overlap():
         module.model_windows(text, tok, 2, 2)
 
 
+def test_window_audit_rejects_hidden_tokenizer_limits_and_preserves_whitespace():
+    tok = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
+    tok.pre_tokenizer = pre_tokenizers.Whitespace()
+    assert module.model_windows(" \r\n ", tok, 8, 0) == [(0, 4, 0, 0)]
+    tok.enable_truncation(max_length=2)
+    with pytest.raises(ValueError, match="UNBOUNDED_OR_TRUNCATED_TOKENIZER_REQUIRED"):
+        module.model_windows("one two three", tok, 8, 0)
+    tok.no_truncation()
+    tok.enable_padding(length=8)
+    with pytest.raises(ValueError, match="UNBOUNDED_OR_TRUNCATED_TOKENIZER_REQUIRED"):
+        module.model_windows("one", tok, 8, 0)
+
+
 def test_measure_rejects_changed_source():
     tok = Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]"))
     parent = {"candidateId": "p", "contentUtf8": "abc", "sourceRef": "p.ts",

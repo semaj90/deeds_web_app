@@ -14,9 +14,21 @@ def digest(data: bytes) -> str:
 def model_windows(text, tokenizer, width, overlap, title=None):
     if width <= 0 or not 0 <= overlap < width:
         raise ValueError("INVALID_WINDOW")
+    if tokenizer.truncation is not None or tokenizer.padding is not None:
+        raise ValueError("UNBOUNDED_OR_TRUNCATED_TOKENIZER_REQUIRED")
     offsets = tokenizer.encode(text, add_special_tokens=False).offsets
+    if any(not 0 <= a <= b <= len(text) for a, b in offsets):
+        raise ValueError("INVALID_TOKEN_OFFSETS")
     offsets = [(a, b) for a, b in offsets if b > a]
+    if any(a > c for (a, _), (c, _) in zip(offsets, offsets[1:])):
+        raise ValueError("UNORDERED_TOKEN_OFFSETS")
     if not offsets:
+        # Whitespace and other tokenizer-skipped source still needs byte coverage.
+        if text:
+            rendered = f"title: {title or 'none'} | text: {text.strip()}" if title is not None else text
+            if len(tokenizer.encode(rendered, add_special_tokens=title is not None).ids) > width:
+                raise ValueError("RECIPE_OVERHEAD_EXCEEDS_WINDOW")
+            return [(0, len(text.encode()), 0, 0)]
         return []
     # Include inter-token whitespace and preserve UTF-8 byte boundaries.
     boundaries = [0] + [len(text[:a].encode()) for a, _ in offsets[1:]]
