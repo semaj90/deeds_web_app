@@ -10,6 +10,7 @@ Endpoints:
   POST /tokenize -> token counts before truncation
   POST /embed   -> {"texts": [...], "dims": [768]} -> vectors per requested dim
   POST /api/embed -> bounded Ollama-shaped request, pinned to google/embeddinggemma-2
+  POST /v1/embeddings -> bounded OpenAI-shaped request, pinned to google/embeddinggemma-2 (768d default)
 
 Optional multimodal RTX mode (`GEMMA2_MULTIMODAL_TRT_RTX_ENABLED=1`) loads the
 existing Q8 text, vision, and audio graphs through NVIDIA's Python-wheel EP and
@@ -592,6 +593,38 @@ class OllamaEmbedCompatRequest(BaseModel):
             raise ValueError(f"dimensions must be one of {ALLOWED_DIMS}")
         return value
 
+
+class OpenAIEmbeddingsCompatRequest(BaseModel):
+    """OpenAI /v1/embeddings-shaped request pinned to the canonical EG2 model family."""
+    model_config = ConfigDict(extra="forbid")
+    model: Literal["google/embeddinggemma-2"] = "google/embeddinggemma-2"
+    input: str | List[str]
+    dimensions: int = NATIVE_DIM
+    encoding_format: Literal["float"] = "float"
+    truncate: bool = True
+    task: Literal["retrieval_query", "code_retrieval_query"] = "retrieval_query"
+    user: str | None = None
+
+    @field_validator("input")
+    @classmethod
+    def _validate_input(cls, value: str | List[str]) -> str | List[str]:
+        texts = [value] if isinstance(value, str) else value
+        if not texts or len(texts) > MAX_BATCH:
+            raise ValueError(f"input batch must contain 1..{MAX_BATCH} texts")
+        for text in texts:
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError("empty text not allowed")
+            if len(text) > MAX_CHARS:
+                raise ValueError(f"text exceeds {MAX_CHARS} chars")
+        return value
+
+    @field_validator("dimensions")
+    @classmethod
+    def _validate_dimensions(cls, value: int) -> int:
+        if value not in ALLOWED_DIMS:
+            raise ValueError(f"dimensions must be one of {ALLOWED_DIMS}")
+        return value
+
 class TokenizeRequest(BaseModel):
     texts: List[str] = Field(min_length=1)
 
@@ -1094,6 +1127,61 @@ def ollama_compatible_embed(req: OllamaEmbedCompatRequest, request: Request) -> 
         "atlas": {
             "schema": "atlas.eg2-ollama-embed-compat.v1",
             "task": req.options.task,
+            "prompt_revision": "embeddinggemma.task-prompts.google-v1",
+            "worker_model_id": result["model_id"],
+            "worker_instance_id": result["instance_id"],
+            "artifact_manifest_sha256": result["artifact_manifest_sha256"],
+            "tokenizer_sha256": result["tokenizer_sha256"],
+            "input_sha256": [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in original_texts],
+            "formatted_input_sha256": result["input_sha256"],
+            "dimension": req.dimensions,
+            "execution_providers": result["execution_providers"],
+            "gpu_lease_id": result["gpu_lease_id"],
+            "gpu_lease_generation": result["gpu_lease_generation"],
+            "gpu_identity": result["gpu_identity"],
+        },
+    }
+
+
+@app.post("/v1/embeddings", response_model=None)
+def openai_compatible_embeddings(req: OpenAIEmbeddingsCompatRequest, request: Request) -> dict:
+    """OpenAI /v1/embeddings-shaped adapter for Auto Ontology / OpenAI SDK callers (EG2 768d default)."""
+    original_texts = [req.input] if isinstance(req.input, str) else req.input
+    task_prefix = {
+        "retrieval_query": "task: search result | query: ",
+        "code_retrieval_query": "task: code retrieval | query: ",
+    }[req.task]
+    formatted_texts = [f"{task_prefix}{text.strip()}" for text in original_texts]
+    result = _embed_impl(
+        EmbedRequest(
+            texts=formatted_texts,
+            dims=[req.dimensions],
+            reject_over_context=not req.truncate,
+        ),
+        request,
+        force_json=True,
+    )
+    if isinstance(result, Response):
+        raise HTTPException(status_code=500, detail="EG2_COMPAT_JSON_RESPONSE_REQUIRED")
+    vectors = result["embeddings"][str(req.dimensions)]
+    prompt_tokens = sum(result.get("token_counts") or [])
+    task_source = "request" if "task" in req.model_fields_set else "default"
+    return {
+        "object": "list",
+        "model": req.model,
+        "data": [
+            {"object": "embedding", "index": idx, "embedding": vec}
+            for idx, vec in enumerate(vectors)
+        ],
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "total_tokens": prompt_tokens,
+        },
+        "atlas": {
+            "schema": "atlas.eg2-openai-embeddings-compat.v1",
+            "canonical_authority": False,
+            "task": req.task,
+            "task_source": task_source,
             "prompt_revision": "embeddinggemma.task-prompts.google-v1",
             "worker_model_id": result["model_id"],
             "worker_instance_id": result["instance_id"],
