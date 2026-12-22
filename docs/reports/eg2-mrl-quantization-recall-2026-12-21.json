@@ -1,0 +1,133 @@
+{
+  "schema": "atlas.eg2-mrl-quantization-recall.v1",
+  "rows": 161769,
+  "queries": 200,
+  "k": 10,
+  "rescore": 100,
+  "representation": "semantic_768_eg2_trt_rtx_v1",
+  "truth": "exact cosine, 768-d FP32",
+  "canonicalAuthority": false,
+  "databaseWrites": false,
+  "arms": [
+    {
+      "dim": 768,
+      "format": "fp32",
+      "recall10": 1.0,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 768,
+      "format": "halfvec",
+      "recall10": 1.0,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 768,
+      "format": "int8",
+      "recall10": 0.9915,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 768,
+      "format": "int4",
+      "recall10": 0.917,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 768,
+      "format": "binary",
+      "recall10": 0.6595,
+      "recall10_top100_fp32_rescore": 0.971
+    },
+    {
+      "dim": 512,
+      "format": "fp32",
+      "recall10": 0.927,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 512,
+      "format": "halfvec",
+      "recall10": 0.9275,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 512,
+      "format": "int8",
+      "recall10": 0.923,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 512,
+      "format": "int4",
+      "recall10": 0.88,
+      "recall10_top100_fp32_rescore": 1.0
+    },
+    {
+      "dim": 512,
+      "format": "binary",
+      "recall10": 0.6045,
+      "recall10_top100_fp32_rescore": 0.954
+    },
+    {
+      "dim": 256,
+      "format": "fp32",
+      "recall10": 0.8325,
+      "recall10_top100_fp32_rescore": 0.999
+    },
+    {
+      "dim": 256,
+      "format": "halfvec",
+      "recall10": 0.8325,
+      "recall10_top100_fp32_rescore": 0.999
+    },
+    {
+      "dim": 256,
+      "format": "int8",
+      "recall10": 0.8285,
+      "recall10_top100_fp32_rescore": 0.999
+    },
+    {
+      "dim": 256,
+      "format": "int4",
+      "recall10": 0.7915,
+      "recall10_top100_fp32_rescore": 0.998
+    },
+    {
+      "dim": 256,
+      "format": "binary",
+      "recall10": 0.4525,
+      "recall10_top100_fp32_rescore": 0.842
+    },
+    {
+      "dim": 128,
+      "format": "fp32",
+      "recall10": 0.6925,
+      "recall10_top100_fp32_rescore": 0.9665
+    },
+    {
+      "dim": 128,
+      "format": "halfvec",
+      "recall10": 0.6925,
+      "recall10_top100_fp32_rescore": 0.9665
+    },
+    {
+      "dim": 128,
+      "format": "int8",
+      "recall10": 0.688,
+      "recall10_top100_fp32_rescore": 0.9655
+    },
+    {
+      "dim": 128,
+      "format": "int4",
+      "recall10": 0.639,
+      "recall10_top100_fp32_rescore": 0.955
+    },
+    {
+      "dim": 128,
+      "format": "binary",
+      "recall10": 0.295,
+      "recall10_top100_fp32_rescore": 0.6155
+    }
+  ]
+}

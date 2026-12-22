@@ -24,6 +24,7 @@ describe('Bm25Lane PostgreSQL pg_search contract', () => {
     expect(compiled.sql).toContain('c.content @@@ $1');
     expect(compiled.sql).toContain('paradedb.score(c.id)::double precision AS bm25_score');
     expect(compiled.sql).toContain('ORDER BY bm25_score DESC, c.id ASC');
+    expect(compiled.sql).toContain('FROM codebase_chunk_index legacy_twin');
     expect(compiled.sql).not.toContain('similarity(');
     expect(compiled.sql).not.toContain(' % ');
     expect(compiled.params).toContain('QdrantSearchClient');

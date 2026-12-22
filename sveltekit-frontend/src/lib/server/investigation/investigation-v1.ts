@@ -28,6 +28,7 @@ import {
 	type FacetKind,
 	type InvestigationManifest
 } from './investigation-manifest-v1.js';
+import { buildSummaryReportMarkdown, summaryMatchesHash, type ReportSource } from './investigation-report-v1.js';
 
 export class InvestigationError extends Error {
 	constructor(
@@ -348,6 +349,50 @@ export async function listSummaryExports(caseId: string) {
 				: null
 		};
 	});
+}
+
+/** Builds the report file for one export of this case. Fails closed if the stored text no longer matches its hash. */
+export async function getSummaryExportReport(input: { caseId: string; exportId: string }) {
+	const [exportRow] = (await db
+		.select()
+		.from(caseAiSummaryExports)
+		.where(and(eq(caseAiSummaryExports.id, input.exportId), eq(caseAiSummaryExports.caseId, input.caseId)))
+		.limit(1)) as ExportRow[];
+	if (!exportRow) throw new InvestigationError('EXPORT_NOT_FOUND', 404, 'Summary export not found in this case');
+	if (!summaryMatchesHash(exportRow)) {
+		throw new InvestigationError('SUMMARY_HASH_MISMATCH', 409, 'Stored summary does not match its recorded hash');
+	}
+
+	// Soft-deleted evidence stays listed: the export was built from it and lineage must not shrink.
+	const sources = (await db
+		.select({
+			facetId: caseAiSummaryExportSources.facetId,
+			facetKind: caseInvestigationFacets.facetKind,
+			evidenceId: caseAiSummaryExportSources.evidenceId,
+			relevance: caseAiSummaryExportSources.relevance,
+			title: evidence.title,
+			fileName: evidence.fileName,
+			fileHash: evidence.hash
+		})
+		.from(caseAiSummaryExportSources)
+		.innerJoin(caseInvestigationFacets, eq(caseInvestigationFacets.id, caseAiSummaryExportSources.facetId))
+		.innerJoin(evidence, eq(evidence.id, caseAiSummaryExportSources.evidenceId))
+		.where(eq(caseAiSummaryExportSources.exportId, input.exportId))
+		.orderBy(asc(caseInvestigationFacets.facetKind), asc(caseAiSummaryExportSources.facetId), asc(caseAiSummaryExportSources.evidenceId))) as ReportSource[];
+
+	const reviews = await db
+		.select({
+			decision: caseAiSummaryExportReviews.decision,
+			reviewedBy: caseAiSummaryExportReviews.reviewedBy,
+			reviewedAt: caseAiSummaryExportReviews.reviewedAt,
+			note: caseAiSummaryExportReviews.note
+		})
+		.from(caseAiSummaryExportReviews)
+		.where(eq(caseAiSummaryExportReviews.exportId, input.exportId))
+		.orderBy(asc(caseAiSummaryExportReviews.reviewedAt));
+
+	const markdown = buildSummaryReportMarkdown({ ...exportRow, exportId: exportRow.id, sources, reviews });
+	return { fileName: `investigation-summary-r${exportRow.revision}-${exportRow.id}.md`, markdown };
 }
 
 /** Records an append-only review. The author of an export cannot review that export (four-eyes). */

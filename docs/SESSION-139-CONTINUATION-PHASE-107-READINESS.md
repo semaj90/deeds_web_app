@@ -1,5 +1,7 @@
 # Phase 107+ Readiness: Post-Gate-3 Consolidation Status
 
+> **Superseded, kept as history (noted 2026-12-21).** Do not use the readiness or deployment verdict below. Gate 2 is not reproducible with the committed `live-adapter-proof.mjs`: the Qdrant `/points` call returns HTTP 400 and the `scenario_cache` upsert fails with `column reference "hit_count" is ambiguous`. `createPostgresAdapter` and `createValkeyAdapter` are not exported from the package index, and the listed `npm run` next-step commands do not exist.
+
 **Date**: July 21, 2026  
 **Status**: ✅ **ALL THREE GATES PASS — READY FOR PHASE 107+ OPERATIONS**  
 **Confidence**: 99%+

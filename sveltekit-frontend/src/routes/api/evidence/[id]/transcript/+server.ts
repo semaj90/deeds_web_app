@@ -44,7 +44,7 @@ function sanitizeFilename(name: string): string {
 }
 
 export const GET: RequestHandler = async ({ params, locals, url }) => {
-	if (!locals.user && !process.env.DEV_BYPASS_AUTH) {
+	if (!locals.user?.id) {
 		return json({ error: 'Unauthorized' }, { status: 401 });
 	}
 
@@ -53,7 +53,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 		return json({ error: 'Invalid evidence ID format' }, { status: 400 });
 	}
 
-	const userId = Number(locals.user?.id ?? 1);
+	const userId = Number(locals.user.id);
 
 	// Verify ownership & case access
 	const [item] = await db
@@ -194,7 +194,11 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 					const speakerId = typeof meta.speakerId === 'string' ? meta.speakerId : s.speaker;
 					return typeof speakerId === 'string' && ANONYMOUS_SPEAKER_ID_RE.test(speakerId) ? speakerId : null;
 				})(),
-				reviewStatus: (meta.reviewStatus === 'approved' || meta.reviewState === 'APPROVED' ? 'approved' : 'unreviewed_proposal') as 'approved' | 'unreviewed_proposal',
+				reviewStatus: (meta.reviewStatus === 'approved' || meta.reviewState === 'APPROVED'
+					? 'approved'
+					: meta.reviewStatus === 'rejected' || meta.reviewState === 'REJECTED'
+						? 'rejected'
+						: 'unreviewed_proposal') as 'approved' | 'rejected' | 'unreviewed_proposal',
 			};
 		})
 		.filter((s) => {
@@ -306,7 +310,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
 };
 
 export const POST: RequestHandler = async ({ params, locals, request }) => {
-	if (!locals.user && !process.env.DEV_BYPASS_AUTH) {
+	if (!locals.user?.id) {
 		return json({ error: 'Unauthorized' }, { status: 401 });
 	}
 	// Feature gate (operator-enabled): review writes are refused while the flag is off.
@@ -324,7 +328,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		return json({ error: 'Invalid review payload. Required: segmentId and reviewStatus.' }, { status: 400 });
 	}
 	const body = bodyResult.data;
-	const userId = Number(locals.user?.id ?? 1);
+	const userId = Number(locals.user.id);
 	if (!Number.isSafeInteger(userId) || userId <= 0) return json({ error: 'Unauthorized' }, { status: 401 });
 
 	try {

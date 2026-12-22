@@ -25,6 +25,7 @@
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { Client } from 'pg';
 import type { DispatcherMiddleware } from './dispatcher-middleware.js';
 import { generateSessionId, createToolWithDispatcher } from './dispatcher-tool-integration.js';
 
@@ -40,22 +41,59 @@ function isForbiddenColumn(name: string): boolean {
   return FORBIDDEN_COLUMN_PATTERNS.some(p => p.test(name));
 }
 
-async function withReadOnlyTransaction<T>(pool: any, fn: (client: any) => Promise<T>): Promise<T> {
+// Cancel only the checked-out inspection session. Keep it checked out until the
+// cancellation finishes, so the signal cannot affect a subsequent pool user.
+async function cancelInspectionQuery(pool: any, pid: number): Promise<void> {
+  const control = new Client({ ...pool.options, connectionTimeoutMillis: 1000, statement_timeout: 1000 });
+  try {
+    await control.connect();
+    await control.query('SELECT pg_cancel_backend($1)', [pid]);
+  } finally {
+    await control.end().catch(() => {});
+  }
+}
+
+export async function withReadOnlyInspectionTransaction<T>(
+  pool: any, fn: (client: any) => Promise<T>, signal?: AbortSignal
+): Promise<T> {
+  signal?.throwIfAborted();
   const client = await pool.connect();
   let transactionOpen = false;
+  let active = false;
+  let cancellation: Promise<void> | undefined;
+  const abort = () => {
+    if (active && Number.isInteger(client.processID) && !cancellation) {
+      cancellation = cancelInspectionQuery(pool, client.processID).catch(() => {});
+    }
+  };
+  signal?.addEventListener('abort', abort, { once: true });
+  const scopedClient = { query: async (sql: string, values?: unknown[]) => {
+    signal?.throwIfAborted();
+    active = true;
+    try {
+      const result = await client.query(sql, values);
+      signal?.throwIfAborted();
+      return result;
+    } finally { active = false; }
+  } };
   try {
+    signal?.throwIfAborted();
     await client.query('BEGIN TRANSACTION READ ONLY');
     transactionOpen = true;
     await client.query(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
-    const result = await fn(client);
+    const result = await fn(scopedClient);
+    signal?.throwIfAborted();
     await client.query('COMMIT');
     transactionOpen = false;
     return result;
   } catch (error) {
+    await cancellation;
     if (transactionOpen) await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
-    client.release();
+    signal?.removeEventListener('abort', abort);
+    await cancellation;
+    client.release(signal?.aborted ? true : undefined);
   }
 }
 
@@ -97,7 +135,7 @@ export function registerDbInspectionTools(server: McpServer, pool: any, dispatch
       dispatcherMiddleware,
       'db.schema_overview',
       sessionId_schema_overview,
-      async ({ include_row_estimates, schema }) => withReadOnlyTransaction(pool, async (client) => {
+      async ({ include_row_estimates, schema }, context) => withReadOnlyInspectionTransaction(pool, async (client) => {
 
         // Tables + structural flags + row estimate in one shot.
         const sql = `
@@ -153,7 +191,7 @@ export function registerDbInspectionTools(server: McpServer, pool: any, dispatch
             text: JSON.stringify({ schema, tables, summary }, null, 2),
           }],
         };
-      }),
+      }, context?.signal),
       'READ_ONLY'
     )
   );
@@ -184,7 +222,7 @@ export function registerDbInspectionTools(server: McpServer, pool: any, dispatch
       dispatcherMiddleware,
       'db.table_inspect',
       sessionId_table_inspect,
-      async ({ table, schema, include_columns, include_indexes, include_foreign_keys }) => withReadOnlyTransaction(pool, async (client) => {
+      async ({ table, schema, include_columns, include_indexes, include_foreign_keys }, context) => withReadOnlyInspectionTransaction(pool, async (client) => {
 
         // 1. Validate table exists. If it doesn't, return an error rather than
         //    threading the user-supplied name through subsequent queries.
@@ -279,7 +317,7 @@ export function registerDbInspectionTools(server: McpServer, pool: any, dispatch
         return {
           content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }],
         };
-      }),
+      }, context?.signal),
       'READ_ONLY'
     )
   );

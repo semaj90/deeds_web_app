@@ -391,3 +391,9 @@ The repo already has the right architecture shape for the next phase:
 - Native C++ / CUDA AST graph work becomes the visibility and optimization program that supports those acceleration layers
 
 That is a sound production enhancement direction.
+## Review note (2026-12-22, code reading only)
+
+- Section 7 is stale: `inference-router.ts` is built around llama-server (`:8090`); Ollama is mostly legacy embeddings; vision runs on the llama-server model with a projector (project notes, 2026-10-04), not PyTorch VLM.
+- `vector/multi-store.ts`: no importers found. Treat as unused until wired.
+- Read "enhancement-ready" as "code present, runtime not verified".
+- `api/analytics/summary` takes `userId` from the query and does not compare it with `locals.user.id`.

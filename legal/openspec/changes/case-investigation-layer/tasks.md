@@ -9,7 +9,7 @@ Scope: the investigation layer only. Scene markers and the Noir view are tracked
 - [x] 1.2 `investigation_facet_notes` (junction to `case_notes`), `case_ai_summary_export_sources` (lineage, append-only), `case_ai_summary_export_reviews` (review ledger, append-only), `evidence_analysis_cache` review columns, multi-column indexes, facet to `persons_of_interest` FK. File: `drizzle/manual/20261116_investigation_relations_review_v2_DRAFT.sql`.
 - [x] 1.3 Drizzle declarations match live columns: 44 columns across six tables, counted. File: `src/lib/server/db/schema/investigation.ts`.
 - [ ] 1.4 Rename `_DRAFT` files once no further change is expected, and update the registry entries to match. Not renamed yet, deliberately, so registry and file names stay aligned.
-- [ ] 1.5 Rehearse 1.1 and 1.2 on a disposable PostgreSQL 18 database as the project rule asks. Only live rehearsal (rolled back) has been run.
+- [ ] 1.5 Rehearse 1.1 and 1.2 on a disposable PostgreSQL 18 database as the project rule asks. Only live rehearsal (rolled back) has been run. Deferred 2026-12-21: operator rule, no throwaway PostgreSQL container until this file is almost 80% complete.
 
 ## 2. Service and API
 
@@ -24,15 +24,15 @@ Scope: the investigation layer only. Scene markers and the Noir view are tracked
 ## 3. UI
 
 - [x] 3.1 Investigation tab in the detective canvas: facets by kind, link evidence, export, approve and reject with the server's four-eyes error shown (`CaseInvestigationPanel.svelte`). Browser-tested with one user.
-- [ ] 3.2 Note linking and person linking have API routes but no UI.
+- [x] 3.2 Note linking and unlinking per facet, and optional person of interest at facet creation, in `CaseInvestigationPanel.svelte` (2026-12-21). Type check only; not browser-tested. An existing facet cannot be re-assigned to a person (no API route).
 - [ ] 3.3 Second-user approval is not browser-tested. Dev sign-in provides user 1 only. Covered at service and route level.
-- [ ] 3.4 Export of a report file (with hashes and source lineage) is not built. The summary is stored and displayed; no file is produced.
+- [x] 3.4 Markdown report download with hashes and source lineage: `investigation-report-v1.ts`, `getSummaryExportReport`, route `summary-exports/[exportId]/report`, panel link (2026-12-21). Renderer unit-tested (3 tests); route and database query not run. Titles and file hashes are read at download time, not snapshotted at export.
 
 ## 4. Crime-scene page (SSR)
 
 - [x] 4.1 `/cases/[id]/crime-scene` loads case, markers, facets and export status on the server from PostgreSQL 18, degrades to empty data with a message (`+page.server.ts`).
 - [x] 4.2 Native `<dialog>` mini-modals render in SSR HTML and open on click after hydration (browser-tested, screenshots taken).
-- [ ] 4.3 The page is not linked from the main navigation; it's reached from the Investigation panel.
+- [x] 4.3 Linked from case navigation: the "Crime Scene" tab in `cases/[id]/+layout.svelte` (found already present 2026-12-21), plus the Investigation panel.
 
 ## 5. Open decisions
 
@@ -48,6 +48,8 @@ npx svelte-check-native --workspace . --output machine
 ```
 
 Last recorded results: investigation suites 33 of 33 (manifest 12, e2e 12, relations 8, race 1). Native check: no hits in investigation files; workspace still shows the same 5 pre-existing errors in unrelated files. Browser scripts are in the session scratchpad, not the repository. No test writes to live PostgreSQL.
+
+2026-12-21: `npx svelte-check-native --workspace .` 2,200 files, 0 errors, 0 warnings; manifest and report unit suites 19 of 19. Scratch-database suites not re-run.
 
 ## 7. Next safe milestone
 

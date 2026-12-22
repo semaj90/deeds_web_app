@@ -1,0 +1,28 @@
+{
+  "schema": "atlas.eg2-title-form-relevance.v1",
+  "sample_rows": 300,
+  "corpus_rows": 161769,
+  "relevance": "known-item, query derived from chunk content; not human judged",
+  "databaseWrites": false,
+  "canonicalAuthority": false,
+  "prefixed": {
+    "hit@1": 0.32,
+    "hit@10": 0.5833333333333334,
+    "mrr@10": 0.4100396825396826,
+    "median_rank": 4.5
+  },
+  "plain": {
+    "hit@1": 0.36333333333333334,
+    "hit@10": 0.59,
+    "mrr@10": 0.44204894179894183,
+    "median_rank": 3.0
+  },
+  "plain_better": 125,
+  "prefixed_better": 48,
+  "same": 127,
+  "mrr10_plain_minus_prefixed": 0.03200925925925926,
+  "mrr10_diff_ci95": [
+    0.014253174603174603,
+    0.05037050264550264
+  ]
+}

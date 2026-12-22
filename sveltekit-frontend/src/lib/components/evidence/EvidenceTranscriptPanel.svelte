@@ -457,6 +457,8 @@
 											<span class="unreviewed-pill" title="Model generated transcript cue — awaiting verification">
 												Unreviewed
 											</span>
+										{:else if cue.reviewStatus === 'rejected'}
+											<span class="unreviewed-pill" title="A reviewer rejected this cue">Rejected</span>
 										{:else if cue.reviewStatus === 'approved'}
 											<span class="approved-pill">✓ Verified</span>
 										{/if}

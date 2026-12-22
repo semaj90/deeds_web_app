@@ -17,7 +17,7 @@ var (
 	classifierPath  = flag.String("model", "classifier-models/xgboost-lane-classifier.json", "Path to XGBoost model JSON")
 	metadataPath    = flag.String("metadata", "classifier-models/xgboost-metadata.json", "Path to model metadata")
 	qdrantURL       = flag.String("qdrant", "http://127.0.0.1:6333", "Qdrant vector DB URL")
-	postgresURL     = flag.String("postgres", "postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db", "PostgreSQL connection URL")
+	postgresURL     = flag.String("postgres", "", "PostgreSQL connection URL (default: $DATABASE_URL)")
 	logLevel        = flag.String("log", "info", "Log level (debug, info, warn, error)")
 )
 
@@ -45,6 +45,12 @@ type PredictResponse struct {
 
 func main() {
 	flag.Parse()
+	if *postgresURL == "" {
+		*postgresURL = os.Getenv("DATABASE_URL")
+	}
+	if *postgresURL == "" {
+		log.Fatal("PostgreSQL URL required: set DATABASE_URL or pass -postgres")
+	}
 
 	// Load classifier
 	clf, err := classifier.LoadFromJSON(*classifierPath, *metadataPath)
@@ -64,7 +70,7 @@ func main() {
 		log.Fatalf("Failed to initialize hybrid search: %v", err)
 	}
 	defer hs.Close()
-	log.Printf("Initialized hybrid search: Qdrant=%s, Postgres=%s", *qdrantURL, *postgresURL)
+	log.Printf("Initialized hybrid search: Qdrant=%s", *qdrantURL)
 
 	// Setup HTTP handlers
 	mux := http.NewServeMux()

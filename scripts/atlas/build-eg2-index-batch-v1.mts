@@ -43,6 +43,7 @@ import {
 	validateTokenizeResponseV1,
 	planAdaptiveTokenBatchesV1,
 	validateGpuLeaseV1,
+	eg2RetitleRowStateV1,
 } from './lib/eg2-reembed-batch-v1.mjs';
 import {
 	buildEg2BatchExecutionReceiptV1,
@@ -50,7 +51,7 @@ import {
 } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-execution-receipt-v1.ts';
 import { assertCanonicalWriteAuthorized } from './lib/admission-write-guard-v1.mjs';
 import { createEg2BlockedApplyReceiptV1, eg2BindingSourceRefSqlV1, resolveEg2BoundSourceRefV1, EG2_WRITE_OPERATION_SCOPE_V1, evaluateEg2WriteAuthorityV1, loadActiveActorWorkspaceGrantV1, readContainedSourceBytesV1, verifyEg2BindingDerivedChunkProvenanceV1 } from './lib/eg2-write-authority-guard-v1.mjs';
-import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1 } from './lib/embedding-input-guard-v1.mjs';
+import { requireNonEmptyEmbeddingBatchV1, isValidEmbeddingVectorV1, assertEg2WorkerBatchVectorsV1 } from './lib/embedding-input-guard-v1.mjs';
 import { encodeRetrievalDocument, EMBEDDINGGEMMA2_BASE_MODEL_ID, EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 } from '../../sveltekit-frontend/src/lib/server/atlas/embedding/embeddinggemma-task-representation-v1.ts';
 import { resolveTrustedWorkspaceAuthorityV1, type TrustedWorkspaceAuthorityV1 } from '../../sveltekit-frontend/src/lib/server/retrieval/trusted-workspace-authority-v1.ts';
 
@@ -187,6 +188,13 @@ if (verifyRunPath) {
 }
 const repoRoot = path.resolve('.');
 const applyWrites = process.argv.includes('--apply');
+// Title the document with the plain relative path instead of the bound source ref. Source bytes,
+// bindings and grants still use the source ref. Replaces only an exact source-ref-titled pre-image.
+const retitle = process.argv.includes('--retitle-relative-path');
+// Run the whole apply path, then roll every transaction back and leave the checkpoint alone.
+const rehearse = process.argv.includes('--rehearse');
+if (rehearse && !applyWrites) throw new Error('EG2_REHEARSE_REQUIRES_APPLY');
+const titleForV1 = (row: any, sourceRef: string) => (retitle ? String(row.relative_path) : sourceRef);
 const checkWorker = process.argv.includes('--check-worker');
 const parentSessionMode = process.argv.includes('--parent-session');
 const canaryCheckpointPath = path.resolve(repoRoot, '.tmp/review/eg2-checkpoints/eg2-trt-rtx-canary-authorized.json');
@@ -836,7 +844,7 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 		const sourceFile = readBoundSourceFile(sourceRef, entry.id, sourceCache);
 		let bindingDerivedProof: any = null;
 		if (applyWrites) {
-			const formatted = encodeRetrievalDocument(String(row.content), sourceRef);
+			const formatted = encodeRetrievalDocument(String(row.content), titleForV1(row, sourceRef));
 			const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
 			bindingDerivedProof = verifyEg2BindingDerivedChunkProvenanceV1({
 				row: {
@@ -898,10 +906,16 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 				throw new Error(`EG2_WRITE_AUTHORITY_REFUSED id=${entry.id} reasons=${decision.reasons.join(',')}`);
 			}
 		}
-		const formatted = encodeRetrievalDocument(String(row.content), sourceRef);
+		const formatted = encodeRetrievalDocument(String(row.content), titleForV1(row, sourceRef));
 		const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
 		validateManifestSourceRowV1(entry, row, inputSha256);
-		if (row.row_present && row.input_sha256 !== entry.inputSha256) {
+		let previousInputSha256: string | null = null;
+		if (retitle) {
+			const previous = encodeRetrievalDocument(String(row.content), sourceRef).formattedText;
+			const previousSha256 = createHash('sha256').update(previous, 'utf8').digest('hex');
+			if (eg2RetitleRowStateV1(entry, row, previousSha256) === 'REPLACEABLE') previousInputSha256 = previousSha256;
+		}
+		if (!previousInputSha256 && row.row_present && row.input_sha256 !== entry.inputSha256) {
 			throw new Error(`EG2_EXISTING_RECIPE_INPUT_DIGEST_MISMATCH id=${entry.id}`);
 		}
 		if (row.row_present && !['true', 'false'].includes(String(row.input_truncated))) {
@@ -917,8 +931,10 @@ async function validateBatch(batch: any[], rows: Map<string, any>, activeGrant: 
 			throw new Error(`EG2_EXISTING_HALFVEC_DIMENSION_MISMATCH id=${entry.id}`);
 		}
 		prepared.push({
-			entry, row, text: formatted.formattedText, inputSha256,
-			sourceRevision: sourceFile.sourceRevision,
+			entry, text: formatted.formattedText, inputSha256,
+			// A replaceable row is presented as not yet written, so the conflict handler writes it.
+			row: previousInputSha256 ? { ...row, target_present: false, retitle_previous_sha256: previousInputSha256 } : row,
+sourceRevision: sourceFile.sourceRevision,
 			sourceFileSha256: sourceFile.sourceRevision.slice('sha256:'.length),
 			bindingDerivedProof,
 		});
@@ -1052,6 +1068,10 @@ try {
 			}
 			const { tokenInfo, vectors, batchRequestIdByIndex } = await embedOnAdmittedWorker(texts);
 			counts.truncated += tokenInfo.wouldTruncate.filter(Boolean).length;
+			assertEg2WorkerBatchVectorsV1(vectors, {
+				inputSha256s: needsEmbedding.map((item) => item.entry.inputSha256),
+				truncated: tokenInfo.wouldTruncate,
+			});
 
 			await client.query('BEGIN');
 			try {
@@ -1086,7 +1106,16 @@ try {
 						const vector = vectorById.get(item.entry.id);
 						if (!isValidEmbeddingVectorV1(vector, 768)) throw new Error(`EG2_INVALID_EMBEDDING_VECTOR id=${item.entry.id}`);
 						const literal = `[${vector.join(',')}]`;
-						const result = await client.query(
+						const result = current?.retitle_previous_sha256
+							? await client.query(
+							`UPDATE codebase_chunk_eg2_embeddings
+							    SET embedding_fp32 = $4::vector(768), embedding = $4::halfvec(768), input_sha256 = $5, input_truncated = $6
+							  WHERE source_id = $1 AND representation_id = $2 AND model_revision = $3
+							    AND input_sha256 = $7 AND content_hash = $8`,
+							[item.entry.id, representationId, modelRevision, literal, item.inputSha256, item.expectedTruncated,
+							 current.retitle_previous_sha256, current.content_hash],
+						)
+							: await client.query(
 							`INSERT INTO codebase_chunk_eg2_embeddings
 							   (source_id, relative_path, domain, content_hash, representation_id, model_revision, embedding_fp32, embedding, input_sha256, input_truncated)
 							 VALUES ($1, $2, $3, $4, $5, $6, $7::vector(768), $7::halfvec(768), $8, $9)
@@ -1143,7 +1172,7 @@ try {
 						}
 						// Conflicts and existing FP32 rows are fully readback-checked, but only
 						// rows inserted by this transaction belong in its persistence receipt.
-						if (disposition !== 'INSERTED' || !newlyInsertedIds.has(item.entry.id)) return;
+						if (!newlyInsertedIds.has(item.entry.id) || (disposition !== 'INSERTED' && disposition !== 'FP32_RECOVERED')) return;
 						rowProvenance.push({
 							batchRequestId: batchRequestIdById.get(item.entry.id),
 							sourceId: item.entry.id,
@@ -1216,15 +1245,15 @@ try {
 						counts.recoveryDispositions[outcome.disposition as keyof typeof counts.recoveryDispositions] += 1;
 					}
 				}
-				await client.query('COMMIT');
-				gpuRun.insertedRows = counts.inserted;
+				await client.query(rehearse ? 'ROLLBACK' : 'COMMIT');
+				gpuRun.insertedRows = rehearse ? 0 : counts.inserted;
 				saveGpuRun();
 			} catch (error) {
 				await client.query('ROLLBACK');
 				throw error;
 			}
 		}
-		if (applyWrites) {
+		if (applyWrites && !rehearse) {
 			const checkpointRecord = { ...identity,
 				...(applyParentPlan ? { parentManifestSha256: applyParentPlan.parentSha256, childManifestSha256: applyParentPlan.child.manifestSha256, childIndex: applyParentPlan.childIndex,
 					status: 'COMMITTED', verifiedRows: batch.length } : {}),
@@ -1241,7 +1270,8 @@ try {
 		schema: 'atlas.eg2-challenger-index-batch.v2',
 		// The EG2 table has no revision columns, so the receipt records what authorized an apply run.
 		...(applyWrites ? { authorityBasis: 'ADMITTED_BINDING_BYTE_MATCH', admittedWorkspaceRevision: applyWorkspaceAuthority?.workspaceRevision ?? null, actorId: applyActorId } : {}),
-		mode: applyWrites ? 'APPLY' : checkWorker ? 'CHECK_WORKER' : 'DRY_RUN',
+		mode: rehearse ? 'REHEARSE_ROLLED_BACK' : applyWrites ? 'APPLY' : checkWorker ? 'CHECK_WORKER' : 'DRY_RUN',
+				titleRecipe: retitle ? 'RELATIVE_PATH' : 'BOUND_SOURCE_REF',
 		acceptanceStatus: zeroWorkResult.zeroWork
 			? zeroWorkResult.acceptanceStatus
 			: (gpuRun?.embedRequests > 0 ? 'PENDING_GPU_VERIFICATION' : 'NOT_APPLICABLE'),

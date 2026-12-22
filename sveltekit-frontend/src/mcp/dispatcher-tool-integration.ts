@@ -54,7 +54,7 @@ export function createToolWithDispatcher(
   handler: (input: unknown, context: QueryExecutionContextV1) => Promise<unknown>,
   executionMode: QueryExecutionModeV1 = 'MUTATING',
   options?: { operatorGated?: boolean }
-): (input: unknown) => Promise<unknown> {
+): (input: unknown, extra?: { signal?: AbortSignal }) => Promise<unknown> {
   return middleware.wrap(handler, toolName, sessionId, executionMode, options);
 }
 

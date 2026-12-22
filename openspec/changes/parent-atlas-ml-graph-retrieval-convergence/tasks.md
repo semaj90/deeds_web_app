@@ -3092,3 +3092,50 @@ Historical PostgreSQL-query lexical projection: 1 source-bound candidate, 4/13 d
 - OBO review contains 340 language/kind-stratified symbol proposals and 475 validated tuples. Four chain rejection cases passed. Domain-stratified human review remains pending. See `.tmp/review/wave18-obo-chain-20261221-v1.json`.
 - 18E prepared eight source-line and historical-batch-bound examples. Technical and numeric checks flagged 3 and 2 respectively. Live model, prompt and evidence qualification remain open. See `.tmp/review/wave18-summary-validation-20261221-v4.json`.
 - DSPy 3.5.0 snapshot verified 168 pages, including two GEPA pages. See `.tmp/review/wave18-doc-snapshot-20261221-v1.json`. No canonical writes or task closures.
+### Wave 35 — External Docs Corpus follow-up
+
+Read-only census: 864 chunks, 12 null embeddings, 856 empty symbol arrays, 674 empty signature arrays, 864 empty concept and domain-tag arrays. All 864 chunk hashes verified. The existing signature extractor produced 250 byte-bound observations across 166 chunks; independent readback verified all spans. These are documentation observations, with no canonical symbol or ontology assignment. Receipts are in `.tmp/review/wave35-external-doc-{source,proposals,readback}-v1.json`. The 852 embedded rows retain their legacy representation; no persistent updates were made.
+
+- [ ] Reconcile `atlas_external_doc_chunks` symbol, API-signature, concept, domain and embedding nulls against the frozen external-document ordinal map. Preserve page and chunk revision grains separately.
+- [ ] Derive source-span-bound symbol and signature proposals with existing document extractors; distinguish documentation mentions from implementation symbols and retain ambiguous results.
+- [ ] Review OAK/OBO mappings and domain/entity proposals against source evidence. Keep unreviewed labels and missing values explicit.
+- [ ] Prepare a separate checksum-guarded EG2 admission plan for eligible chunks; keep the 852 legacy EG1 projections separate and the 12 null embeddings unfilled until qualified.
+- [ ] Verify query-bound external-document feature masks, ordinal identity and ContextManifest readback before requesting any persistent write or retrieval promotion.
+- [ ] Wave 35: Verify deployed TRACE cancellation and independently observed tool utility/process-fit before agent tool promotion. Local dispatcher signal propagation and own-session PostgreSQL cancellation have bounded proof.
+- [ ] Wave 35: Review the isolated task 3.2 fixture proposal and source-bound ACE replay; current graph admission and execution authorization remain outstanding. Scratch replay passed 13 tests and detected three guard mutations.
+
+- Wave 35 CPU/TRT document parity diagnostic: 64 source-bound documents, one task query. Minimum document cosine 0.9998959; top-10 overlap 768/512/256/128 = 0.9/1.0/1.0/0.9. Model revisions differ; production compatibility remains unqualified. Independent receipt arithmetic and identity checked in wave35-eg2-cpu-trt-parity-readback-v1.json.
+- Wave 35 triage AST: 0/64 complete enclosing declaration depth observations. 62 Markdown candidates and 2 code candidates without enclosing declarations. Keep depth masked. Receipt wave35-triage-ast-observations-v1.json.
+
+- Wave 35 independent task-query feature readback: byte n-gram CSR scores checked for 64 rows against an independent CRC32 reference (max error 8.40e-7); weighted-term sums checked for 64 rows using the existing term planner (max error 2.39e-8). Receipts wave35-triage-ngram-readback-v1.json and wave35-triage-weight-readback-v1.json.
+
+- Wave 35 workboard partition readback: 6,327 open tasks, 1,719 packages, 816 review tasks, zero duplicate, missing or foreign assignments. The historical PACKAGE_FEASIBILITY_COUNT_MISMATCH does not reproduce on the frozen board. No scheduler selection or task closure. Receipt wave35-workboard-partition-readback-v1.json.
+
+- Fixed packet bitmap gate decoding to match Valkey SETBIT MSB0 offsets; added eight gate and four invalid-offset tests (12/12 passed). Existing packet bitmaps use the backfill script’s SETBIT offsets. No live Valkey writes or bitmap migration. PFB1 LSB0 remains unchanged.
+
+- Wave 35 task deep-audit-code-gates-aug22:9: current indexer emits parsesBody and delegates to the existing analyzer; seven matching history commits inspected. Nine analyzer tests passed. Expression-bodied GET can be marked delegated_unverified with parsesBody=true, so this flag alone cannot prove body parsing. Task remains open for review. Receipt wave35-parses-body-owner-v1.json.
+- Frontend full check passed with 0 errors and 7 existing CSS warnings after the bitmap fix.
+
+- Wave 35 split audit found 8 cross-split exact/normalized duplicate groups in the original 2,048-row corpus. A proposal groups source paths, full source hashes and exact/normalized chunk hashes before assigning splits. Independent readback found zero cross-split groups across 8,085 checks. Proposed counts: 1,440 train, 302 validation, 306 held out. The original corpus is unchanged; semantic near duplicates and reviewed labels remain unverified. Receipts wave35-split-proposal-v1.json and wave35-split-readback-v1.json.
+
+- Wave 35 split proposal v2 also groups all 90 high-overlap five-word-shingle pairs before splitting. Readback verifies zero exact/normalized cross-split groups and all 90 pairs within splits. Proposed 1,440 train, 304 validation, 304 held out. This supersedes v1 split counts. Semantic equivalence and human labels remain unreviewed. Receipts wave35-split-proposal-v2.json and wave35-split-readback-v2.json.
+
+- Fixed the route analyzer expression-response boundary found during the parsesBody investigation. Simple json/new Response expressions no longer inherit a later handler’s body. Delegated aliases remain unverified. Analyzer regression suite 10/10; no index rebuild or task closure.
+
+- Wave 35 source-witnessed bidirectional graph diagnostic: independently verified reverse paths and CPU PPR against NetworkX (maximum absolute error 4.08e-9). The task 3.2 ACE replay incorporated a compact witness at 3,949/4,096 tokens. Independent readback passed 13 isolated tests and verified patch scope. Human review remains required. The task is open and graph admission and execution authorization remain false. Receipts: wave35-bidirectional-source-graph-readback-v1.json, wave35-bidirectional-ppr-v1.json, wave35-triage-bidirectional-ace-readback-v1.json.
+
+- Wave 35 task 3.2: independently checked the source span of the ATLASDOM:test term and proposed a testing-topic mapping. The ontology-enriched live ACE replay measured 4,022 tokens, passed 13 isolated tests, and produced a proposal-only LearningOutcomeV1. The mapping and repair require human review. No execution grant or task closure was issued. Receipts: wave35-triage-ontology-readback-v1.json, wave35-triage-ontology-ace-readback-v1.json and ontology-learning-proposal-v1.json.
+
+- Wave 35: source-witness PPR diagnostic now materializes 8 query-bound PPR cells in a separate Arrow projection. Independent readback confirms 512 → 520 available cells of 832, with 56 masks 0x143f and 8 masks 0x153f. Other feature values and identities are unchanged. Graph and production admission remain false. See wave35-triage-witness-ppr-readback-v1.json.
+
+- Wave 35 task 3.2 follow-up: source-verified reverse import traversal produced 18 paths, 13 with reverse steps. Independent NetworkX parity max error 4.23e-9. Live task-bound ACE replay measured 3,956 tokens, and 13 isolated tests passed. LearningOutcomeV1 remains proposal-only. The exact-lineage funnel found 1,586 eligible packet candidates with zero joined members and one with 52; the latter failed source-span verification. Zero CAS canaries qualified. See wave35-task-reverse-ppr-readback-v1.json, wave35-triage-task-ppr-ace-readback-v1.json and wave35-exact-lineage-canaries-readback-v2.json.
+
+- Wave 35 mapped-lineage follow-up: the existing card path mapping was checked against live bindings. One packet has 52 exact-bound joined rows, representing 26 distinct card contents. All 52 card digests and source revisions match, but none of the contents occurs in the source, including after line-ending normalization. Preserve the packet as rejected. The other 1,586 candidates have no joined members. No eight-row CAS proposal can be qualified from this funnel. Receipts: wave35-mapped-lineage-funnel-v1.json and wave35-rejected-card-provenance-v1.json.
+
+- Wave 35 symbol-join funnel: 5,204 compiler declarations, 4,614 path matches and 4,601 source-revision matches. All source matches have a different recorded workspace revision. Ignoring workspace, 518 also match span and hash. These are reconciliation leads only. No active, fully bound symbol join was established. See wave35-symbol-join-funnel-v1.json.
+
+- Wave 35 Python structural follow-up: 67 frozen Python rows parsed, 30 declaration spans independently verified, one parse rejected. No canonical registry joins matched for these 30 declarations. These remain unbound proposals. See wave35-python-symbol-readback-v1.json and wave35-python-symbol-join-funnel-v1.json.
+
+- Wave 35 symbol reconciliation: eight distinct active historical symbol IDs across five files have independently verified source bytes, spans and registry versions. Their historical workspace differs from the frozen corpus. The proposal preserves IDs and records both revisions. Workspace admission remains false. See wave35-symbol-reconciliation-readback-v1.json and its bound proposal.
+
+- Wave 35: eight symbol canaries also have independently recomputed target source-binding checksums. The target e24bb971 workspace differs from the selected e0a457ea frame. Currentness and workspace rebinding remain unproven. No registry writes or admission. See wave35-symbol-target-bindings-v1.json.

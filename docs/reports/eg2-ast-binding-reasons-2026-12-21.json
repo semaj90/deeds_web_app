@@ -1,0 +1,108 @@
+{
+  "schema": "atlas.eg2-ast-binding-reasons.v1",
+  "generatedAt": "2026-12-22T05:04:19.936Z",
+  "representationId": "semantic_768_eg2_trt_rtx_v1",
+  "total": 161957,
+  "byBucket": {
+    "02_chunk_no_source_revision": 19404,
+    "03_path_not_in_ast": 133016,
+    "04_ast_is_a_different_file_revision": 180,
+    "05_no_declaration_nodes": 4808,
+    "07_no_line_overlap": 3699,
+    "08_overlaps_declaration": 850
+  },
+  "byExtension": {
+    "c": {
+      "03_path_not_in_ast": 27
+    },
+    "cc": {
+      "03_path_not_in_ast": 44
+    },
+    "cjs": {
+      "03_path_not_in_ast": 984
+    },
+    "cpp": {
+      "02_chunk_no_source_revision": 3,
+      "03_path_not_in_ast": 131
+    },
+    "go": {
+      "02_chunk_no_source_revision": 10,
+      "03_path_not_in_ast": 148
+    },
+    "h": {
+      "02_chunk_no_source_revision": 2,
+      "03_path_not_in_ast": 18
+    },
+    "hpp": {
+      "03_path_not_in_ast": 11
+    },
+    "js": {
+      "02_chunk_no_source_revision": 244,
+      "03_path_not_in_ast": 1056
+    },
+    "json": {
+      "02_chunk_no_source_revision": 1627,
+      "03_path_not_in_ast": 9407,
+      "07_no_line_overlap": 3699,
+      "08_overlaps_declaration": 850
+    },
+    "md": {
+      "02_chunk_no_source_revision": 944,
+      "03_path_not_in_ast": 19475,
+      "05_no_declaration_nodes": 4808
+    },
+    "mjs": {
+      "02_chunk_no_source_revision": 103,
+      "03_path_not_in_ast": 33486
+    },
+    "mts": {
+      "02_chunk_no_source_revision": 18,
+      "03_path_not_in_ast": 5038
+    },
+    "proto": {
+      "02_chunk_no_source_revision": 6
+    },
+    "py": {
+      "02_chunk_no_source_revision": 22,
+      "03_path_not_in_ast": 10312
+    },
+    "rs": {
+      "03_path_not_in_ast": 29
+    },
+    "sh": {
+      "03_path_not_in_ast": 491
+    },
+    "sql": {
+      "02_chunk_no_source_revision": 359,
+      "03_path_not_in_ast": 3505
+    },
+    "svelte": {
+      "02_chunk_no_source_revision": 4710,
+      "03_path_not_in_ast": 6030
+    },
+    "toml": {
+      "03_path_not_in_ast": 8
+    },
+    "ts": {
+      "02_chunk_no_source_revision": 11355,
+      "03_path_not_in_ast": 42672,
+      "04_ast_is_a_different_file_revision": 180
+    },
+    "yaml": {
+      "03_path_not_in_ast": 111
+    },
+    "yml": {
+      "02_chunk_no_source_revision": 1,
+      "03_path_not_in_ast": 33
+    }
+  },
+  "astRepoIds": [
+    {
+      "repo_id": "01a13137-1378-7df9-9968-53738dbf0e48",
+      "rows": 523271
+    }
+  ],
+  "screeningOnly": true,
+  "canonicalAuthority": false,
+  "writesPerformed": false
+}

@@ -527,6 +527,7 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 			selectedPoseTrackId = '';
 		}
 	});
+	let placeholderFailedFor = $state<string | null>(null);
 	let previewUrl = $derived.by(() => {
 		const previewCaseId = doc?.caseId ?? doc?.case_id ?? caseId;
 		if (!evidenceId || !previewCaseId) return null;
@@ -1512,6 +1513,9 @@ function parseVideoSkimPreviewClientV1(value: unknown): VideoSkimPreviewClientV1
 										{/if}
 										{#each imageAnalysis.warnings as warning}<p class="media-status">{warning}</p>{/each}
 									</div>
+								{/if}
+								{#if evidenceId && mediaState !== 'ready' && mediaState !== 'error' && placeholderFailedFor !== evidenceId}
+									<img class="preview-placeholder" style="width:100%;max-height:60vh;object-fit:contain;image-rendering:pixelated" src={`/api/evidence/${encodeURIComponent(evidenceId)}/preview128`} alt="" aria-hidden="true" onerror={() => (placeholderFailedFor = String(evidenceId))} />
 								{/if}
 								<button type="button" class="preview-img-btn" onclick={handleImageClick} title={markupMode ? `Place ${markupTool}` : 'Click to zoom'}>
 									<img src={imageDisplayUrl ?? previewUrl} alt={doc.title ?? 'Evidence'} class="preview-img" onload={(event) => { mediaState = 'ready'; const image = event.currentTarget as HTMLImageElement; if (!showEnhancedPreview) imageNaturalSize = { width: image.naturalWidth, height: image.naturalHeight }; }} onerror={() => (mediaState = 'error')} />

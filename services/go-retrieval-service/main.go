@@ -4548,6 +4548,10 @@ func (s *retrievalServer) httpSearchBM25(w http.ResponseWriter, r *http.Request)
 		    AND l.revision_status = 'PROVEN'
 		) lineage ON TRUE
 		WHERE c.search_vector @@ websearch_to_tsquery('english', $1)
+		  -- Legacy duplicate rows (no revision, no lines, same file under sveltekit-frontend/) are not served.
+		  AND NOT (c.source_revision IS NULL AND c.line_start IS NULL AND EXISTS (
+		    SELECT 1 FROM codebase_chunk_index legacy_twin
+		    WHERE legacy_twin.relative_path = 'sveltekit-frontend/' || c.relative_path))
 		  AND (NOT $3::boolean OR (
 		    c.source_ref = ANY($5::text[])
 		    AND c.source_revision = ($6::jsonb ->> c.source_ref)

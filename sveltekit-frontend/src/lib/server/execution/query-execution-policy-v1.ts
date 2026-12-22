@@ -59,6 +59,7 @@ export function createReadOnlySideEffectReceiptBuilderV1(executionMode: QueryExe
 }
 
 export type QueryExecutionContextV1 = {
+  signal?: AbortSignal;
   policy: QueryExecutionPolicyV1;
   sideEffects: ReturnType<typeof createReadOnlySideEffectReceiptBuilderV1>;
 };

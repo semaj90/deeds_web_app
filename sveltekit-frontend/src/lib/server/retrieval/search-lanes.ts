@@ -15,6 +15,7 @@ import type {
   SearchFilter,
   SearchLaneContext
 } from './types.js';
+import { excludeLegacyDuplicateChunkSql } from './legacy-duplicate-chunk-filter-v1.js';
 import { RETRIEVAL_LIMITS } from './search-contract.js';
 import { VECTOR_LANES } from '../vector/lane-registry.js';
 import { VECTOR_LANES as VECTOR_CONFIG_LANES, getVectorLaneMetadata } from '../config/vector-config.js';
@@ -661,15 +662,26 @@ export class Bm25Lane extends SearchLaneBase {
 
     try {
       const db = await getDb();
+      // The legacy-duplicate filter runs on an over-fetched inner result: inside the BM25 scan it made
+      // queries 4-20x slower (measured 2026-12-22).
       const results = await db.execute(sql`
-        SELECT
-          c.id,
-          c.summary,
-          c.source_ref,
-          paradedb.score(c.id)::double precision AS bm25_score
-        FROM codebase_chunk_index c
-        WHERE c.content @@@ ${queryStr}
-          ${condition ? sql`AND ${condition}` : sql``}
+        SELECT c.id, c.summary, c.source_ref, c.bm25_score
+        FROM (
+          SELECT
+            c.id,
+            c.summary,
+            c.source_ref,
+            c.relative_path,
+            c.source_revision,
+            c.line_start,
+            paradedb.score(c.id)::double precision AS bm25_score
+          FROM codebase_chunk_index c
+          WHERE c.content @@@ ${queryStr}
+            ${condition ? sql`AND ${condition}` : sql``}
+          ORDER BY paradedb.score(c.id) DESC, c.id ASC
+          LIMIT ${limit * 3}
+        ) c
+        WHERE ${sql.raw(excludeLegacyDuplicateChunkSql('c'))}
         ORDER BY bm25_score DESC, c.id ASC
         LIMIT ${limit}
       `);

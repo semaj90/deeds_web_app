@@ -356,6 +356,18 @@ export function validateManifestSourceRowV1(entry, row, formattedInputSha256) {
 	}
 }
 
+/**
+ * Retitle mode replaces a stored vector only when its recorded input digest is exactly the
+ * source-ref-titled one. Anything else is refused, so an unknown pre-image is never overwritten.
+ */
+export function eg2RetitleRowStateV1(entry, row, previousInputSha256) {
+	if (!row?.row_present) throw new Error(`EG2_RETITLE_ROW_MISSING id=${entry.id}`);
+	if (previousInputSha256 === entry.inputSha256) throw new Error(`EG2_RETITLE_TITLE_UNCHANGED id=${entry.id}`);
+	if (row.input_sha256 === entry.inputSha256) return 'DONE';
+	if (row.input_sha256 === previousInputSha256) return 'REPLACEABLE';
+	throw new Error(`EG2_RETITLE_PREIMAGE_MISMATCH id=${entry.id}`);
+}
+
 export function validateTokenizeResponseV1(payload, count, expectedMaxTokens = 512) {
 	if (
 		!payload || typeof payload.model_id !== 'string' || !payload.model_id ||

@@ -127,6 +127,8 @@ Verbatim original (all bullets, the 8-step remaining implementation order, the M
 
 > **Operator decision 2026-12-20: Ollama and `embeddinggemma:latest` are no longer used.** EG2 is the only embedding model for new work. This overrides the "still the live embedding path" and "do not remove `embeddinggemma:latest` calls" statements below. Not yet true in code: many call sites and the stored `content_embedding_768` vectors are still EG1. Do not send EG2 queries against EG1 vectors. Stopping or removing the Ollama service is still a separate operator action.
 
+> **Operator clarification 2026-12-21:** we are updating to EG2, and EG1 (`embeddinggemma:latest` via Ollama) can still be used during the transition. This relaxes the "no longer used" wording of 2026-12-20. EG2 remains the target; never search EG1 vectors with an EG2 query or the reverse.
+
 ## 🔄 Ollama Phase-Out + Chat/Synthesis Model Switch (2026-09-03 — IN PROGRESS, not complete)
 
 Two related, active changes — neither finished, both stated operator direction rather than
@@ -2212,3 +2214,15 @@ Operator asked for the XGBoost and TurboVec sidecars to be started. Both run und
 - **Symbol/OBO de-skew & compression:** stripping `sveltekit-frontend/` in `build-symbol-obo-domain-crosswalk-v1.py` rescued `8,127` symbols from `ATLASDOM:frontend` (`78.6% → 50.2%`). TF-IDF float32 → unsigned 4-bit nibbles: `703,904 B → 87,988 B` (`8.0×`, `cosine: 0.995976`); Polars ZSTD Parquet on Neo4j GraphRAG: `41.01×`.
 - **VRAM gate (unchanged):** RTX 3060 Ti at **`7,681 / 8,192 MiB` used (`344 MiB` free)** while `:8090` is resident — keep QLoRA SFT, ATen CUDA, cuGraph/cuVS, and cuTile SIMT jobs gated behind operator-authorized `:8090` VRAM release or Colab offload.
 
+
+## Throwaway PostgreSQL 18 containers: wait for ~80% of the change (operator rule, 2026-12-21)
+
+- Do not start a throwaway or disposable PostgreSQL 18 container (rehearsals, scratch tests) until the owning OpenSpec change's `tasks.md` is almost 80% complete.
+- Until then, leave tasks that need one unchecked, say so in the report, and carry on with the other tasks.
+
+## Type check with svelte-check-native (operator rule, 2026-12-21)
+
+- Type-check `sveltekit-frontend` with `npx svelte-check-native --workspace .` (after `npx svelte-kit sync`), not regular `svelte-check` (`npm run check`, `check:fast`).
+- This overrides older text here and in `sveltekit-frontend/CLAUDE.md` that names `npm run check` as the gate. The native check covers fewer files (about 2,100 against 16,700 on 2026-11-11), so a report should name it as the checker used.
+
+**Open, found 2026-12-22 (code reading only; fix in the hardening pass):** `GET api/analytics/summary` requires a user but reads `userId` from the query without comparing it to `locals.user.id`, so one user may read another's weekly summary (`getWeeklySummary` not checked).

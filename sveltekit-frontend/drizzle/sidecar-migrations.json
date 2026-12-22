@@ -1540,6 +1540,15 @@
       "reason": "Additive nullable ALTER on empty openspec_task_summary_v1: lsp_language, emeans_cluster, som_x/som_y (0-19 CHECK), 4D topo_* floats (NaN/Inf CHECK), feature/topology revision, updated_at, 2 indexes. Rehearsed in rolled-back transaction incl. upsert + bound-violation test; applied in one transaction.",
       "appliedBy": "operator-authorized-pg18-transaction-2026-12-21",
       "requiresJournalEntry": false
+    },
+    {
+      "file": "manual/20261222_atlas_observation_query_features_v1.sql",
+      "status": "planned_sidecar",
+      "reason": "Proposal for query-bound 13D observations on the existing ORF table. Requires writer, packet membership, index-plan and operator approval before application.",
+      "appliedBy": null,
+      "appliedAt": null,
+      "requiresJournalEntry": false,
+      "validationCommand": "node scripts/atlas/test-wave35-feature-ddl-readonly-v1.mjs"
     }
   ]
 }

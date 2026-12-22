@@ -5,7 +5,7 @@
  * Usage:
  * node --import tsx scripts/atlas/audit-eg2-binding-derived-provenance-readonly-v1.mjs \
  *   --manifest=.tmp/review/eg2-reembed-manifest-.../eligible.ndjson \
- *   --manifest-sha256=<hex> --workspace-revision=sha256:<hex> [--offset=0] [--limit=500]
+ *   --manifest-sha256=<hex> --workspace-revision=sha256:<hex> [--offset=0] [--limit=500] [--retitle-relative-path]
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -27,10 +27,11 @@ const args = new Map(process.argv.slice(2).map((arg) => {
   return [key, rest.join('=') || true];
 }));
 for (const key of args.keys()) {
-  if (!['manifest', 'manifest-sha256', 'workspace-revision', 'offset', 'limit', 'output'].includes(key)) {
+  if (!['manifest', 'manifest-sha256', 'workspace-revision', 'offset', 'limit', 'output', 'retitle-relative-path'].includes(key)) {
     throw new Error(`UNSUPPORTED_ARGUMENT:${key}`);
   }
 }
+const retitle = args.has('retitle-relative-path');
 const manifestArg = args.get('manifest');
 const manifestShaArg = String(args.get('manifest-sha256') ?? '').replace(/^sha256:/i, '');
 const workspaceRevision = String(args.get('workspace-revision') ?? '');
@@ -68,6 +69,7 @@ const summary = {
   authorityGranted: false,
   admissionUsedAsAuthority: false,
   workspaceRevision,
+  titleRecipe: retitle ? 'PLAIN_RELATIVE_PATH' : 'BOUND_SOURCE_REF',
   manifestPath: path.relative(REPO_ROOT, manifestPath).replaceAll('\\', '/'),
   manifestSha256: manifestDigest,
   manifestOffset: offset,
@@ -154,7 +156,7 @@ try {
         if (summary.sampleRefused.length < MAX_REFUSED_SAMPLES) summary.sampleRefused.push({ id, reason });
         continue;
       }
-      const formatted = encodeRetrievalDocument(String(row.content ?? ''), boundSourceRef);
+      const formatted = encodeRetrievalDocument(String(row.content ?? ''), retitle ? entry.relativePath : boundSourceRef);
       const actualInputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
       const proof = bindingCount === 1 ? verifyEg2BindingDerivedChunkProvenanceV1({
         row: {

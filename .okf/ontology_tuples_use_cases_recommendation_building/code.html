@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Legal Corpus: YoRHa Data Archive</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          yorha: {
+            bg: "#dcd8c0",
+            dark: "#2b2926",
+            accent: "#4c4944",
+            light: "#eae8dc",
+            hover: "#8d8778",
+            text: "#3e3b37",
+            textLight: "#a6a192",
+            border: "#57544a"
+          }
+        },
+        fontFamily: {
+          sans: ["Share Tech Mono", "monospace"],
+          mono: ["Share Tech Mono", "monospace"],
+        },
+        backgroundImage: {
+          'scanlines': 'linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.03) 50%, rgba(0,0,0,0.03))',
+          'grid-yorha': 'linear-gradient(#dad6c2 1px, transparent 1px), linear-gradient(90deg, #dad6c2 1px, transparent 1px)'
+        }
+      }
+    }
+  };
+</script>
+<style>
+  body {
+    background-color: #dcd8c0;
+    color: #3e3b37;
+  }
+  .bg-scanlines {
+    background-size: 100% 4px;
+  }
+  .pattern-grid {
+    background-size: 20px 20px;
+  }
+  ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #dcd8c0;
+    border-left: 1px solid #3e3b37;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #3e3b37;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #4c4944;
+  }
+  .deco-corner {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border: 1px solid #3e3b37;
+  }
+  .deco-tl { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+  .deco-tr { top: -1px; right: -1px; border-left: none; border-bottom: none; }
+  .deco-bl { bottom: -1px; left: -1px; border-right: none; border-top: none; }
+  .deco-br { bottom: -1px; right: -1px; border-left: none; border-top: none; }
+  .packet-hover:hover .deco-corner {
+    width: 100%;
+    height: 100%;
+    background: rgba(43, 41, 38, 0.05);
+  }
+</style>
+</head>
+<body class="bg-yorha-bg text-yorha-text font-mono h-screen flex flex-col overflow-hidden selection:bg-yorha-dark selection:text-yorha-bg">
+<header class="h-16 bg-[#d1cdb7] border-b-2 border-yorha-dark flex items-center justify-between px-8 z-30 shrink-0 relative">
+<div class="absolute bottom-[-4px] left-0 w-full h-1 bg-scanlines opacity-50 pointer-events-none"></div>
+<div class="flex items-center gap-6">
+<div class="w-10 h-10 bg-yorha-dark flex items-center justify-center text-[#dcd8c0]">
+<span class="material-symbols-outlined text-2xl">balance</span>
+</div>
+<div>
+<h1 class="text-2xl font-bold tracking-[0.2em] uppercase flex items-center gap-3">
+        LEGAL_CORPUS
+      </h1>
+<div class="flex items-center gap-3 text-[10px] tracking-widest opacity-70">
+<span>ARCHIVE: LAW_DB_01</span>
+<span>//</span>
+<span>STATE: OFFLINE_READY</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-8 text-sm">
+<div class="flex items-center gap-2 bg-[#dcd8c0] border border-yorha-dark px-3 py-1.5">
+<span class="text-xs font-bold text-yorha-dark">&gt;_</span>
+<input class="bg-transparent border-none p-0 text-xs focus:ring-0 placeholder-yorha-dark/50 w-56 uppercase tracking-wider" placeholder="QUERY_KEYWORD..." type="text"/>
+<span class="text-[10px] bg-yorha-dark text-[#dcd8c0] px-1">EXEC</span>
+</div>
+<div class="h-6 w-px bg-yorha-dark/30"></div>
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 bg-yorha-dark"></span>
+<span class="text-xs tracking-widest uppercase">SYNCED</span>
+</div>
+</div>
+</header>
+<div class="flex-1 flex overflow-hidden relative">
+<aside class="w-64 bg-[#d6d2b9] border-r border-yorha-dark flex flex-col z-20 shrink-0 relative">
+<div class="absolute inset-0 bg-scanlines opacity-20 pointer-events-none"></div>
+<div class="p-4 border-b border-yorha-dark bg-[#cfcbb2]">
+<h2 class="text-xs font-bold uppercase tracking-[0.15em] flex items-center gap-2">
+<span class="material-symbols-outlined text-sm">folder_open</span>
+        Directory
+      </h2>
+</div>
+<nav class="flex-1 overflow-y-auto p-4 space-y-1 text-sm">
+<div class="group">
+<button class="w-full text-left px-3 py-2 border border-transparent hover:border-yorha-dark hover:bg-yorha-light/50 flex items-center justify-between">
+<span class="uppercase tracking-wide">01. Constitution</span>
+<span class="text-[10px] opacity-60">[12]</span>
+</button>
+</div>
+<div class="group">
+<button class="w-full text-left px-3 py-2 border border-yorha-dark bg-yorha-dark text-[#dcd8c0] flex items-center justify-between shadow-[2px_2px_0_0_rgba(43,41,38,0.2)]">
+<span class="uppercase tracking-wide font-bold pl-2">&gt; 02. Civil Code</span>
+<span class="text-[10px] opacity-80">[845]</span>
+</button>
+<div class="ml-4 pl-3 border-l border-yorha-dark/30 mt-1 space-y-1 text-xs">
+<button class="block w-full text-left py-1 px-2 hover:bg-yorha-dark/10 hover:text-black uppercase">General Prov.</button>
+<button class="block w-full text-left py-1 px-2 bg-yorha-dark/5 font-bold border-l-2 border-yorha-dark uppercase">Real Rights</button>
+<button class="block w-full text-left py-1 px-2 hover:bg-yorha-dark/10 hover:text-black uppercase">Obligations</button>
+</div>
+</div>
+<div class="group">
+<button class="w-full text-left px-3 py-2 border border-transparent hover:border-yorha-dark hover:bg-yorha-light/50 flex items-center justify-between">
+<span class="uppercase tracking-wide">03. Penal Code</span>
+<span class="text-[10px] opacity-60">[320]</span>
+</button>
+</div>
+<div class="group">
+<button class="w-full text-left px-3 py-2 border border-transparent hover:border-yorha-dark hover:bg-yorha-light/50 flex items-center justify-between">
+<span class="uppercase tracking-wide">04. Commerce</span>
+<span class="text-[10px] opacity-60">[156]</span>
+</button>
+</div>
+<div class="mt-4 pt-4 border-t border-yorha-dark/20">
+<h3 class="px-3 text-[10px] font-bold uppercase tracking-widest mb-2 opacity-50">Saved Filters</h3>
+<button class="w-full text-left px-3 py-1.5 hover:bg-yorha-dark/5 text-xs flex items-center gap-2">
+<span class="w-1 h-1 bg-yorha-dark"></span> RECENT_AMENDMENTS
+        </button>
+<button class="w-full text-left px-3 py-1.5 hover:bg-yorha-dark/5 text-xs flex items-center gap-2">
+<span class="w-1 h-1 bg-yorha-dark"></span> FLAGGED_ITEMS
+        </button>
+</div>
+</nav>
+<div class="p-4 border-t border-yorha-dark bg-[#cfcbb2] text-[10px] text-center opacity-60">
+      SYSTEM VERSION 11945.02
+    </div>
+</aside>
+<main class="flex-1 relative bg-[#e3e0cf] flex flex-col">
+<div class="absolute inset-0 bg-grid-yorha pattern-grid opacity-30 pointer-events-none"></div>
+<div class="absolute inset-0 bg-scanlines opacity-20 pointer-events-none z-0"></div>
+<div class="h-12 border-b border-yorha-dark bg-[#dcd8c0]/80 backdrop-blur-sm flex items-center justify-between px-6 z-10 shrink-0">
+<div class="flex items-center gap-4">
+<span class="text-xs font-bold uppercase tracking-widest">&gt; FILTER_SORT:</span>
+<div class="flex border border-yorha-dark text-xs">
+<button class="px-3 py-1 bg-yorha-dark text-[#dcd8c0]">ID_ASC</button>
+<button class="px-3 py-1 hover:bg-yorha-dark/10 border-l border-yorha-dark">DATE</button>
+<button class="px-3 py-1 hover:bg-yorha-dark/10 border-l border-yorha-dark">REL</button>
+</div>
+</div>
+<div class="text-[10px] tracking-wider opacity-60">
+        DISPLAYING 24 / 845 PACKETS
+      </div>
+</div>
+<div class="flex-1 overflow-y-auto p-8 z-10">
+<div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+<a class="group relative bg-[#dcd8c0] p-5 border border-yorha-dark/40 hover:border-yorha-dark hover:shadow-[4px_4px_0_0_rgba(43,41,38,1)] cursor-pointer packet-hover block" href="#law-dialog">
+<div class="absolute top-0 right-0 p-2 opacity-50">
+<span class="material-symbols-outlined text-lg">gavel</span>
+</div>
+<div class="flex flex-col h-full justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 mb-2">
+<span class="bg-yorha-dark text-[#dcd8c0] px-1.5 py-0.5 text-[9px] font-bold">ARTICLE_ID: ART-175</span>
+<span class="text-[10px] text-yorha-dark/60 uppercase tracking-wider">Property Rights</span>
+</div>
+<h3 class="text-lg font-bold uppercase tracking-wide leading-tight mb-2 group-hover:underline decoration-1 underline-offset-4">
+                Acquisition of Ownership
+              </h3>
+<p class="text-xs text-justify opacity-80 leading-relaxed border-l-2 border-yorha-dark/20 pl-3">
+                Ownership of immovables may be acquired by prescription if possession continues for twenty years with intention to own...
+              </p>
+</div>
+<div class="border-t border-yorha-dark/20 pt-2 flex items-center justify-between text-[10px] uppercase text-yorha-text/70">
+<span>Amendment: Active</span>
+<span>Rev: 2.04</span>
+</div>
+</div>
+<div class="deco-corner deco-tl"></div>
+<div class="deco-corner deco-tr"></div>
+<div class="deco-corner deco-bl"></div>
+<div class="deco-corner deco-br"></div>
+</a>
+<a class="group relative bg-[#dcd8c0] p-5 border border-yorha-dark/40 hover:border-yorha-dark hover:shadow-[4px_4px_0_0_rgba(43,41,38,1)] cursor-pointer packet-hover block" href="#law-dialog">
+<div class="absolute top-0 right-0 p-2 opacity-50">
+<span class="material-symbols-outlined text-lg">warning</span>
+</div>
+<div class="flex flex-col h-full justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 mb-2">
+<span class="border border-yorha-dark text-yorha-dark px-1.5 py-0.5 text-[9px] font-bold">ARTICLE_ID: ART-176</span>
+<span class="text-[10px] text-yorha-dark/60 uppercase tracking-wider">Property Rights</span>
+</div>
+<h3 class="text-lg font-bold uppercase tracking-wide leading-tight mb-2 group-hover:underline decoration-1 underline-offset-4">
+                Creation of Real Rights
+              </h3>
+<p class="text-xs text-justify opacity-80 leading-relaxed border-l-2 border-yorha-dark/20 pl-3">
+                No real rights can be created other than those provided for in this Code or other laws. Any deviation is null and void.
+              </p>
+</div>
+<div class="border-t border-yorha-dark/20 pt-2 flex items-center justify-between text-[10px] uppercase text-yorha-text/70">
+<span>Amendment: Review</span>
+<span>Rev: 1.12</span>
+</div>
+</div>
+<div class="deco-corner deco-tl"></div>
+<div class="deco-corner deco-tr"></div>
+<div class="deco-corner deco-bl"></div>
+<div class="deco-corner deco-br"></div>
+</a>
+<a class="relative bg-[#2b2926] text-[#dcd8c0] p-5 border border-yorha-dark shadow-[4px_4px_0_0_rgba(62,59,55,0.5)] cursor-pointer block" href="#law-dialog">
+<div class="absolute -top-3 -right-3 bg-[#dcd8c0] border border-yorha-dark text-yorha-dark px-2 py-1 text-[9px] font-bold tracking-widest z-10 shadow-sm">
+            SELECTED
+          </div>
+<div class="flex flex-col h-full justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 mb-2">
+<span class="bg-[#dcd8c0] text-yorha-dark px-1.5 py-0.5 text-[9px] font-bold">ARTICLE_ID: ART-177</span>
+<span class="text-[10px] text-[#dcd8c0]/60 uppercase tracking-wider">Registration</span>
+</div>
+<h3 class="text-lg font-bold uppercase tracking-wide leading-tight mb-2">
+                Registration of Immovables
+              </h3>
+<p class="text-xs text-justify opacity-90 leading-relaxed border-l-2 border-[#dcd8c0]/30 pl-3">
+                The acquisition, loss, or alteration of real rights over immovables cannot be asserted against third parties unless registered.
+              </p>
+</div>
+<div class="border-t border-[#dcd8c0]/20 pt-2 flex items-center justify-between text-[10px] uppercase text-[#dcd8c0]/70">
+<span>Amendment: Active</span>
+<span>Rev: 3.01</span>
+</div>
+</div>
+<div class="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-[#dcd8c0]"></div>
+<div class="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-[#dcd8c0]"></div>
+</a>
+<a class="group relative bg-[#dcd8c0] p-5 border border-yorha-dark/40 hover:border-yorha-dark hover:shadow-[4px_4px_0_0_rgba(43,41,38,1)] cursor-pointer packet-hover block" href="#law-dialog">
+<div class="flex flex-col h-full justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 mb-2">
+<span class="bg-yorha-dark text-[#dcd8c0] px-1.5 py-0.5 text-[9px] font-bold">ARTICLE_ID: ART-178</span>
+<span class="text-[10px] text-yorha-dark/60 uppercase tracking-wider">Movables</span>
+</div>
+<h3 class="text-lg font-bold uppercase tracking-wide leading-tight mb-2 group-hover:underline decoration-1 underline-offset-4">
+                Transfer of Movables
+              </h3>
+<p class="text-xs text-justify opacity-80 leading-relaxed border-l-2 border-yorha-dark/20 pl-3">
+                The transfer of real rights over movables takes effect upon delivery of the object.
+              </p>
+</div>
+<div class="border-t border-yorha-dark/20 pt-2 flex items-center justify-between text-[10px] uppercase text-yorha-text/70">
+<span>Amendment: Active</span>
+<span>Rev: 1.05</span>
+</div>
+</div>
+<div class="deco-corner deco-tl"></div>
+<div class="deco-corner deco-tr"></div>
+<div class="deco-corner deco-bl"></div>
+<div class="deco-corner deco-br"></div>
+</a>
+<a class="group relative bg-[#dcd8c0] p-5 border border-yorha-dark/40 hover:border-yorha-dark hover:shadow-[4px_4px_0_0_rgba(43,41,38,1)] cursor-pointer packet-hover opacity-70 block" href="#law-dialog">
+<div class="flex flex-col h-full justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 mb-2">
+<span class="border border-yorha-dark text-yorha-dark px-1.5 py-0.5 text-[9px] font-bold">ARTICLE_ID: ART-179</span>
+<span class="text-[10px] text-yorha-dark/60 uppercase tracking-wider">Mixing</span>
+</div>
+<h3 class="text-lg font-bold uppercase tracking-wide leading-tight mb-2 group-hover:underline decoration-1 underline-offset-4">
+                Confusion of Goods
+              </h3>
+<p class="text-xs text-justify opacity-80 leading-relaxed border-l-2 border-yorha-dark/20 pl-3">
+                If movable things belonging to different owners are so intermingled that they cannot be distinguished...
+              </p>
+</div>
+<div class="border-t border-yorha-dark/20 pt-2 flex items-center justify-between text-[10px] uppercase text-yorha-text/70">
+<span>Amendment: Archived</span>
+<span>Rev: 0.99</span>
+</div>
+</div>
+<div class="deco-corner deco-tl"></div>
+<div class="deco-corner deco-tr"></div>
+<div class="deco-corner deco-bl"></div>
+<div class="deco-corner deco-br"></div>
+</a>
+<a class="group relative bg-[#dcd8c0] p-5 border border-yorha-dark/40 hover:border-yorha-dark hover:shadow-[4px_4px_0_0_rgba(43,41,38,1)] cursor-pointer packet-hover block" href="#law-dialog">
+<div class="absolute top-0 right-0 p-2 opacity-50">
+<span class="material-symbols-outlined text-lg">update</span>
+</div>
+<div class="flex flex-col h-full justify-between gap-4">
+<div>
+<div class="flex items-center gap-2 mb-2">
+<span class="bg-yorha-dark text-[#dcd8c0] px-1.5 py-0.5 text-[9px] font-bold">ARTICLE_ID: ART-180</span>
+<span class="text-[10px] text-yorha-dark/60 uppercase tracking-wider">Accession</span>
+</div>
+<h3 class="text-lg font-bold uppercase tracking-wide leading-tight mb-2 group-hover:underline decoration-1 underline-offset-4">
+                Accession to Immovables
+              </h3>
+<p class="text-xs text-justify opacity-80 leading-relaxed border-l-2 border-yorha-dark/20 pl-3">
+                The owner of an immovable acquires ownership of anything that is attached thereto as an accessory.
+              </p>
+</div>
+<div class="border-t border-yorha-dark/20 pt-2 flex items-center justify-between text-[10px] uppercase text-yorha-text/70">
+<span class="flex items-center gap-1"><span class="w-1.5 h-1.5 bg-yorha-dark"></span> Amendment: Updated</span>
+<span>Rev: 4.10</span>
+</div>
+</div>
+<div class="deco-corner deco-tl"></div>
+<div class="deco-corner deco-tr"></div>
+<div class="deco-corner deco-bl"></div>
+<div class="deco-corner deco-br"></div>
+</a>
+</div>
+<div class="mt-8 flex justify-center items-center gap-2 text-xs">
+<button class="w-8 h-8 border border-yorha-dark hover:bg-yorha-dark hover:text-[#dcd8c0] flex items-center justify-center disabled:opacity-30">&lt;</button>
+<button class="w-8 h-8 bg-yorha-dark text-[#dcd8c0] flex items-center justify-center font-bold">1</button>
+<button class="w-8 h-8 border border-yorha-dark hover:bg-yorha-dark hover:text-[#dcd8c0] flex items-center justify-center">2</button>
+<button class="w-8 h-8 border border-yorha-dark hover:bg-yorha-dark hover:text-[#dcd8c0] flex items-center justify-center">3</button>
+<span class="px-2">...</span>
+<button class="w-8 h-8 border border-yorha-dark hover:bg-yorha-dark hover:text-[#dcd8c0] flex items-center justify-center">&gt;</button>
+</div>
+</div>
+</main>
+<aside class="w-80 bg-[#d1cdb7] border-l border-yorha-dark flex flex-col z-20 shrink-0 relative">
+<div class="absolute inset-0 bg-scanlines opacity-10 pointer-events-none"></div>
+<div class="p-5 border-b-2 border-yorha-dark bg-[#c9c5ad]">
+<div class="flex items-center justify-between mb-2">
+<span class="text-[10px] bg-yorha-dark text-[#dcd8c0] px-1">DETAILS</span>
+<span class="text-[10px] tracking-widest opacity-60">ID: ART-177</span>
+</div>
+<h2 class="font-bold text-lg uppercase tracking-wide leading-tight">Registration of Immovables</h2>
+</div>
+<div class="flex-1 p-5 overflow-y-auto text-xs space-y-4">
+<div class="border border-dashed border-yorha-dark/40 p-3 bg-[#e3e0cf]">
+<div class="flex justify-between items-center mb-2 border-b border-yorha-dark/20 pb-1">
+<span class="font-bold">METADATA</span>
+<span class="material-symbols-outlined text-sm">data_object</span>
+</div>
+<div class="grid grid-cols-2 gap-y-2 opacity-80">
+<span class="opacity-60">Enacted:</span> <span>1896-04-27</span>
+<span class="opacity-60">Last Mod:</span> <span>2023-11-05</span>
+<span class="opacity-60">Category:</span> <span>Civil</span>
+<span class="opacity-60">Jurisdiction:</span> <span>National</span>
+</div>
+</div>
+<div class="space-y-2">
+<p class="font-bold border-b border-yorha-dark inline-block mb-1">REFERENCE LINKS</p>
+<a class="block hover:bg-yorha-dark hover:text-[#dcd8c0] px-2 py-1 border-l-2 border-transparent hover:border-[#dcd8c0] truncate" href="#">
+          &gt; See also: Art. 178 (Movables)
+        </a>
+<a class="block hover:bg-yorha-dark hover:text-[#dcd8c0] px-2 py-1 border-l-2 border-transparent hover:border-[#dcd8c0] truncate" href="#">
+          &gt; Case Law: 2021-HC-45
+        </a>
+<a class="block hover:bg-yorha-dark hover:text-[#dcd8c0] px-2 py-1 border-l-2 border-transparent hover:border-[#dcd8c0] truncate" href="#">
+          &gt; Commentary: Dr. Poppola
+        </a>
+</div>
+<div class="mt-4 pt-4 border-t border-yorha-dark/20">
+<p class="font-bold mb-2">ANNOTATIONS</p>
+<div class="bg-yorha-dark/5 p-2 border-l-2 border-yorha-dark text-[10px] leading-relaxed italic">
+          "Critical for property dispute cases involving unregistered land transfers. Ensure client has checked the registry."
+          <div class="text-right mt-1 not-italic font-bold opacity-60">- UNIT 2B</div>
+</div>
+</div>
+</div>
+<div class="p-5 border-t border-yorha-dark bg-[#c9c5ad] space-y-2">
+<a class="w-full py-2 bg-yorha-dark text-[#dcd8c0] text-xs font-bold uppercase tracking-widest hover:bg-[#4c4944] flex items-center justify-center gap-2" href="#law-dialog">
+<span class="material-symbols-outlined text-sm">terminal</span>
+        Open Terminal View
+      </a>
+<div class="flex gap-2">
+<button class="flex-1 py-2 border border-yorha-dark text-yorha-dark text-xs font-bold uppercase tracking-widest hover:bg-yorha-dark hover:text-[#dcd8c0]">
+          Share
+        </button>
+<button class="flex-1 py-2 border border-yorha-dark text-yorha-dark text-xs font-bold uppercase tracking-widest hover:bg-yorha-dark hover:text-[#dcd8c0]">
+          Export
+        </button>
+</div>
+</div>
+</aside>
+</div>
+<div class="fixed inset-0 z-50 hidden target:flex items-center justify-center bg-[#2b2926]/80 backdrop-blur-sm p-6" id="law-dialog">
+<div class="bg-[#dcd8c0] border-2 border-yorha-dark w-full max-w-2xl shadow-[8px_8px_0_0_rgba(43,41,38,1)] relative overflow-hidden">
+<div class="absolute inset-0 bg-scanlines opacity-20 pointer-events-none"></div>
+<div class="bg-yorha-dark text-[#dcd8c0] px-5 py-3 flex items-center justify-between border-b border-yorha-dark">
+<div class="flex items-center gap-2 text-xs tracking-widest uppercase">
+<span class="material-symbols-outlined text-sm">terminal</span>
+<span>DATA_PACKET // ART-177</span>
+</div>
+<a class="text-xs px-2 py-0.5 border border-[#dcd8c0]/40 hover:bg-[#dcd8c0] hover:text-yorha-dark uppercase" href="#">
+        [X] CLOSE
+      </a>
+</div>
+<div class="p-6 space-y-4 text-xs relative z-10">
+<div class="flex items-center justify-between border-b border-yorha-dark/30 pb-3">
+<div>
+<span class="bg-yorha-dark text-[#dcd8c0] px-1.5 py-0.5 text-[10px] font-bold">ARTICLE_ID: ART-177</span>
+<h3 class="text-lg font-bold uppercase tracking-wider mt-2">Registration of Immovables</h3>
+</div>
+<div class="text-right text-[10px] opacity-70">
+<div>AMENDMENT_STATUS: ACTIVE</div>
+<div>REVISION: 3.01</div>
+</div>
+</div>
+<div class="bg-[#e3e0cf] border border-yorha-dark/40 p-4 leading-relaxed">
+<p class="mb-2 text-[10px] opacity-60">&gt; RENDERING_TEXT_STREAM...</p>
+<p>
+          The acquisition, loss, or alteration of real rights over immovables cannot be asserted against third parties unless registered in accordance with the provisions of the Real Property Registration Act.
+        </p>
+</div>
+<div class="flex justify-end gap-3 pt-2">
+<a class="px-4 py-2 border border-yorha-dark hover:bg-yorha-dark hover:text-[#dcd8c0] uppercase font-bold tracking-wider" href="#">
+          Acknowledge
+        </a>
+</div>
+</div>
+</div>
+</div>
+<div class="fixed bottom-6 right-6 z-40 pointer-events-none">
+<div class="bg-[#dcd8c0] border border-yorha-dark shadow-lg p-3 max-w-xs relative overflow-hidden">
+<div class="absolute top-0 left-0 w-1 h-full bg-yorha-dark"></div>
+<div class="flex items-start gap-3">
+<span class="material-symbols-outlined text-lg mt-0.5">terminal</span>
+<div>
+<h4 class="text-xs font-bold uppercase tracking-widest mb-1">System Notice</h4>
+<p class="text-[10px] leading-tight">
+          Data sync complete. 4 new amendments downloaded from the Bunker server.
+        </p>
+</div>
+</div>
+</div>
+</div>
+</body></html>

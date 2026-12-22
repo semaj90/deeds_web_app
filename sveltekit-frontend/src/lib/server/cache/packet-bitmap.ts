@@ -15,7 +15,7 @@ export class PacketBitmapCache {
   constructor(private redis: Redis) {}
 
   async setGate(packetId: string, gateIndex: number, value: boolean): Promise<void> {
-    if (gateIndex < 0 || gateIndex > 7) {
+    if (!Number.isInteger(gateIndex) || gateIndex < 0 || gateIndex > 7) {
       throw new Error(`Gate index must be 0-7, got ${gateIndex}`);
     }
     const key = `atlas:mask:packet:${packetId}`;
@@ -28,14 +28,15 @@ export class PacketBitmapCache {
     const bits = byte ? byte[0] : 0;
 
     return {
-      featureIdPresent: !!(bits & 0b00000001),
-      sourceRefTrusted: !!(bits & 0b00000010),
-      aceCacheHit: !!(bits & 0b00000100),
-      kagNeighborAvailable: !!(bits & 0b00001000),
-      dagEdgeExists: !!(bits & 0b00010000),
-      summaryExists: !!(bits & 0b00100000),
-      embeddingExists: !!(bits & 0b01000000),
-      allMirrorsSynced: !!(bits & 0b10000000),
+      // Valkey SETBIT offset 0 is the most significant bit of the first byte.
+      featureIdPresent: !!(bits & 0b10000000),
+      sourceRefTrusted: !!(bits & 0b01000000),
+      aceCacheHit: !!(bits & 0b00100000),
+      kagNeighborAvailable: !!(bits & 0b00010000),
+      dagEdgeExists: !!(bits & 0b00001000),
+      summaryExists: !!(bits & 0b00000100),
+      embeddingExists: !!(bits & 0b00000010),
+      allMirrorsSynced: !!(bits & 0b00000001),
     };
   }
 

@@ -158,3 +158,29 @@ test('reusing a request ID with changed reason or memory demand is rejected with
     assert.equal(fs.readFileSync(requestPath, 'utf8').trim().split(/\r?\n/).length, 1);
   }
 });
+
+test('status reports EG2 lease state and the next step without starting anything', async () => {
+  const at = new Date('2026-01-01T00:00:00Z');
+  const status = (over) => createGpuVramHandlers({
+    now: () => at,
+    readVram: () => ({ freeMiB: 6000 }),
+    readSlots: async () => ({ reachable: false }),
+    probeHealth: async () => false,
+    readLease: () => null,
+    ...over,
+  }).gpuVramStatus();
+
+  const noLease = await status({});
+  assert.equal(noLease.eg2.lease.state, 'MISSING');
+  assert.match(noLease.eg2.nextStep, /admit-gpu/);
+  assert.equal(noLease.writesPerformed, false);
+
+  const expired = await status({ readLease: () => ({ status: 'GPU_LEASE_GRANTED', expiresAt: '2025-12-31T00:00:00Z' }) });
+  assert.equal(expired.eg2.lease.state, 'EXPIRED');
+
+  const active = await status({ readLease: () => ({ status: 'GPU_LEASE_GRANTED', expiresAt: '2026-01-02T00:00:00Z' }) });
+  assert.match(active.eg2.nextStep, /launch-eg2/);
+
+  const llamaUp = await status({ probeHealth: async (port) => port === 8090 });
+  assert.match(llamaUp.eg2.nextStep, /Human/);
+});

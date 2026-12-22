@@ -14,6 +14,7 @@
  * Returns top-K results with unified score and source attribution.
  */
 
+import { excludeLegacyDuplicateChunkSql } from './legacy-duplicate-chunk-filter-v1.js';
 import { getQdrantClient } from '$lib/server/vector/qdrant-singleton.js';
 import { getValkeyClient } from '$lib/server/cache/valkey-client.js';
 import pg from 'pg';
@@ -279,9 +280,10 @@ async function searchPostgresFTS(
 
     const ftsRes = await pool.query<{ id: string; rank: number; content: string }>(
       `
-      SELECT id, ts_rank(search_vector, plainto_tsquery($1)) AS rank, content
-      FROM codebase_chunk_index
-      WHERE search_vector @@ plainto_tsquery($1)
+      SELECT c.id, ts_rank(c.search_vector, plainto_tsquery($1)) AS rank, c.content
+      FROM codebase_chunk_index c
+      WHERE c.search_vector @@ plainto_tsquery($1)
+        AND ${excludeLegacyDuplicateChunkSql('c')}
       ORDER BY rank DESC
       LIMIT $2
       `,

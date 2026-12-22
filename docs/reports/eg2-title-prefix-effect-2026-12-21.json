@@ -1,0 +1,23 @@
+{
+  "schema": "atlas.eg2-title-prefix-effect.v1",
+  "sample_rows": 100,
+  "corpus_rows": 161769,
+  "queries": 20,
+  "databaseWrites": false,
+  "canonicalAuthority": false,
+  "cos_stored_vs_cpu_prefixed": {
+    "mean": 0.9999414086341858,
+    "min": 0.9999052286148071
+  },
+  "cos_stored_vs_cpu_plain": {
+    "mean": 0.9890641570091248,
+    "min": 0.9049210548400879
+  },
+  "neighbour_overlap10_control_prefixed": 0.991,
+  "neighbour_overlap10_plain": 0.914,
+  "query_score_shift_control": -4.566520601656521e-06,
+  "query_score_shift_plain": 0.0034218477085232735,
+  "query_score_abs_shift_plain": 0.007556940894573927,
+  "query_top10_within_sample_overlap_control": 1.0,
+  "query_top10_within_sample_overlap_plain": 0.8550000000000001
+}

@@ -987,3 +987,13 @@ test('a manifest entry may declare only the fixed src/ mapping as its bound sour
 		assert.throws(() => parse(patch), /EG2_MANIFEST_BOUND_SOURCE_REF_INVALID/);
 	}
 });
+
+test('retitle replaces only the exact source-ref-titled pre-image', async () => {
+	const { eg2RetitleRowStateV1 } = await import('./eg2-reembed-batch-v1.mjs');
+	const entry = { id: 'x', inputSha256: 'new' };
+	assert.equal(eg2RetitleRowStateV1(entry, { row_present: true, input_sha256: 'old' }, 'old'), 'REPLACEABLE');
+	assert.equal(eg2RetitleRowStateV1(entry, { row_present: true, input_sha256: 'new' }, 'old'), 'DONE');
+	assert.throws(() => eg2RetitleRowStateV1(entry, { row_present: true, input_sha256: 'other' }, 'old'), /PREIMAGE_MISMATCH/);
+	assert.throws(() => eg2RetitleRowStateV1(entry, { row_present: false }, 'old'), /ROW_MISSING/);
+	assert.throws(() => eg2RetitleRowStateV1(entry, { row_present: true, input_sha256: 'new' }, 'new'), /TITLE_UNCHANGED/);
+});

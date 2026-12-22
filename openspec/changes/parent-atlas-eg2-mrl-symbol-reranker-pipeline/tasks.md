@@ -927,3 +927,414 @@ Branch `session/2026-12-16-eg2-convergence`. Commit `17e81c3b0e1` (ACE path lane
 - **Indexer stale-revision reset fixes (all 3 open mirrors):** Updated `ON CONFLICT (qdrant_id) DO UPDATE SET` in `sveltekit-frontend/src/routes/api/codebase-index/index-stream/+server.ts`, `sveltekit-frontend/scripts/batch-upsert-codeintel.mjs`, and `sveltekit-frontend/scripts/mirror-qdrant-to-postgres.ts` so changing `content` clears stale `source_revision`, `workspace_revision`, `representation_revision`, `lineage_binding_checksum`, `lineage_producer_revision`, and stale `content_hash` (`mirror-qdrant-to-postgres.ts` accepts `EXCLUDED.content_hash` on change). `index-stream-semantic-write-boundary-v1.test.mjs` **5/5 passed**; `node --check batch-upsert-codeintel.mjs` exited `0`.
 - **`HEADROOM-V2-01` adapter:** Added `sveltekit-frontend/src/mcp/headroom-v2-adapter-v1.ts` (UTF-8 byte budgets, codepoint-safe truncation, pinned `runId`/`workspaceRevision`/`dagNodeId`/`sourceRevision`/`evidenceRefs`, forbidden-key rejection, SHA-256 checksum); Vitest **3/3 passed**.
 - **DSPy repair predictor guard:** Fixed `AttributeError` in `python/parent_atlas_dspy_repair.py:804` (`getattr(self.diagnose, "lm", None) or resolve_lm()`); `test_parent_atlas_dspy_repair.py` **77/77 passed** (`:8122` bind-mounts `:ro`, reload on next restart). Full `npx tsc --noEmit --pretty false` **0 errors** (exit `0`).
+
+## Compaction handoff (2026-12-21)
+
+Read-only against PostgreSQL and services: no DB, vector or service writes; no checkbox flipped. Edits are uncommitted.
+
+**Operator decisions (chat, 2026-12-21)**
+- Updating to EG2; EG1 (`embeddinggemma:latest`, Ollama) can still be used during the transition. This relaxes the 2026-12-20 retirement section above; EG2 is still the target and the two vector spaces are never mixed. The refusal code from OLLAMA-RETIRE-02 was not changed.
+- The 2026-12-20 bulk text-chunk indexing was intentional. Keep those rows.
+
+**Measured**
+- `codebase_chunk_index` 399,533 rows. Indexed 2026-12-20: 114,217 rows / 10,078 files, all `TEXT_FALLBACK`, no `workspace_revision`, summary or EG1 768 vector. Likely `index-full-repo-for-search.mjs` (no run receipt found). This suggests P108D-INDEX-06 ("approved, not run") ran later that day: confirm and correct it.
+- Missing `semantic_768_eg2_trt_rtx_v1`: 237,576. "Bound" = path + `source_revision` match a `atlas_workspace_source_bindings` row in ANY of 42 workspace revisions (upper bound, not admitted eligibility):
+
+| Set | Missing | Files | Has `source_revision` | Bound |
+|---|---|---|---|---|
+| 1 older (indexed before 2026-12-11) | 124,070 | 10,677 | 49,090 | 48,546 |
+| 2 new, file has no older chunks | 67,776 | 7,054 | 67,776 | 56,467 |
+| 3 new, file also has older chunks | 45,730 | 2,885 | 45,730 | 39,043 |
+
+- `:8097` go-embedding unhealthy because the Ollama model is not loaded; `go-search-service` has no container; `go-retrieval` embeds EG2 via `:8094`. Live traffic to `:8097` is unproven.
+- The three content writers listed as "still open" in the pasted workboard already reset `source_revision`/`content_hash` (commit `5ee1c58154d`).
+
+**Docs edited**
+- `.okf/architecture/parent-atlas-ingestion-agent-integrations-glossary-v1.md`: aligned to code/live state (`pg_search` BM25 is the live `bm25` lane, promotion unconfirmed).
+- `claude.md` (tracked in lowercase): dated EG1 transition note.
+
+**Next (in order)**
+- [ ] EG2-BACKFILL-COUNT-01 Operator picks the workspace revision to admit; recount the three sets against that one revision (read-only). Check whether the writer also requires `workspace_revision` on the chunk row.
+- [ ] EG2-BACKFILL-ORDER-01 Proposed, not approved: set 2 first, then set 1; hold set 3 until choosing older vs text chunks for those files.
+- [ ] EG2-BACKFILL-AUTH-01 Operator: `CANONICAL_SOURCE_BINDING_WRITE` grant and GPU lease before any embedding write.
+
+### Guard-criteria recount (2026-12-21, read-only; EG2-BACKFILL-COUNT-01 still open)
+
+- The EG2 write guard does **not** require `workspace_revision` on the chunk row (historical label; only the incident revision is refused). It does require `source_ref`, a binding whose digest equals `file_content_hash` (not the chunk `source_revision`), and a recognised chunk-hash recipe. This replaces the "Bound" column above.
+
+| Set | Missing | Binding matches file hash (any revision) | Passes SQL-checkable guard criteria |
+|---|---|---|---|
+| 1 older | 124,070 | 68,482 | 66,644 |
+| 2 new files | 67,776 | 56,467 | 56,207 |
+| 3 overlap | 45,730 | 39,043 | 4 |
+
+- Upper bounds: disk bytes, byte span, line range, binding checksum and grant were not checked.
+- Set 3 cause: 46,187 rows from the 12-20 run have revision-qualified IDs `fullrepo:<path>@sha256:<digest>:N`. The guard's ordinal recipe (`verifyEg2BindingDerivedChunkProvenanceV1`) matches only `fullrepo:<path>:N`. Sampled rows' stored hash equals `sha256(path:N:content)`.
+- [x] EG2-BACKFILL-IDFORM-01 Guard accepts `fullrepo:<path>@sha256:<digest>:N` only when `<digest>` equals the hash of the verified file bytes (`CHUNK_ID_REVISION_MISMATCH` otherwise). Writer also refuses a worker batch with a non-unit vector, or identical vectors for distinct untruncated inputs (`assertEg2WorkerBatchVectorsV1`). Tests: guard, input-guard batch and apply-gate 58/58, input guard 6/6. Uncommitted; no write run.
+
+Per single revision (same SQL-checkable criteria; a row must match within that one revision):
+
+| workspace_revision | observed | set 1 | set 2 | total |
+|---|---|---|---|---|
+| `sha256:e24bb971…` | 2026-09-15 | 65,439 | 7,985 | 73,428 |
+| `sha256:5d9e6bc6…` | 2026-12-08 | 17,042 | 56,037 | 73,083 |
+
+No single existing revision covers both sets. `sha256:5fbcf543…` (2026-12-13) is not in the top 8 (fewer than 72,107). A fresh snapshot over current files might cover both; that is untested, needs a write and an admission, and is the operator's call.
+
+### Guard sample on real files (2026-12-21, read-only, 658 rows, newest binding per row, `fullrepo:` rows with `source_ref = relative_path`)
+
+| Set | Verified / sampled | Main refusals |
+|---|---|---|
+| 1 older | 2 / 143 | file changed since indexing, or chunk text not found in the file |
+| 2 new files | 249 / 252 | file changed since the binding |
+| 3 overlap | 253 / 263 | file changed (also `CHUNK_ID_REVISION_MISMATCH`) |
+
+Set 1's SQL count (66,644) is therefore far too high for this kind of row: it needs re-chunking, not only a binding. Manifest, input digest and grant checks were not exercised.
+
+- CLASSIFIER-SECRET-04 note: password default removed, URL now from `DATABASE_URL` or `-postgres` (fails closed), and no longer logged. Not compiled: `go vet` stops on a missing `go.sum` entry. The old password is still in git history.
+
+### Fresh snapshot dry run (2026-12-21, local files only; no PostgreSQL write, not admitted)
+
+`capture-workspace-source-snapshot-v1.mts` → `.tmp/atlas/snapshot-dryrun-2026-12-21.json`, `sha256:88d71442c3adbbefe44226914165282f40b8de8ad2acaee62bdbba150703beb9`, 34,402 sources, 0 violations. Chunks passing the hash/metadata checks (span, line range and grant not checked), by whether the file's current bytes match:
+
+| Set | Eligible | Covered | File changed | Not in snapshot |
+|---|---|---|---|---|
+| 1 older | 118,169 | 16,594 | 50,566 | 51,009 |
+| 2 new files | 67,776 | 63,951 | 2,809 | 1,016 |
+| 3 overlap | 45,730 | 42,986 | 2,710 | 34 |
+
+One snapshot covers sets 2 and 3 together (106,937 chunks). Binding plan (`apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs`, default dry run) was not run: it needs an admission receipt for this snapshot.
+
+## HANDOFF 2026-12-21: EG2 chunk to AST declaration to recommendation candidate
+
+All reads; no database, vector or service writes. Uncommitted.
+
+**Two different "tree node" IDs**
+- `atlas_packets.tree_node_id` is a UUID into `atlas_tree_nodes` (page/document tree; its "function" rows are `synthetic`). 61,659 of 61,718 packets resolve there and 0 resolve to `atlas_ast_nodes`.
+- `atlas_feature_recommendation_index` (1,000 rows, last updated 2026-07-11) has `tree_node_id` on 999; 0 are AST nodes.
+- Candidates need a separate AST reference (proposed name `astTreeNodeId`). Do not repurpose or overwrite `tree_node_id`.
+
+**Census** (`scripts/atlas/audit-eg2-ast-binding-reasons-readonly-v1.mjs`, receipt `docs/reports/eg2-ast-binding-reasons-2026-12-21.json`; `semantic_768_eg2_trt_rtx_v1`, first failing reason per row)
+
+| Reason | Rows of 161,957 |
+|---|---|
+| Path not in AST | 133,016 |
+| Chunk has no source revision | 19,404 |
+| File has no declaration nodes | 4,808 |
+| No line overlap | 3,699 |
+| AST holds a different file revision | 180 |
+| Overlaps a declaration (all JSON, no code) | 850 |
+
+- Cause: AST extraction never covered most code. `atlas_ast_nodes` holds 1,275 `.ts` files, 844 `.svelte` files with no declaration nodes, 4 `.mjs`, no `.py`; most declaration rows are JSON.
+- All 523,271 AST rows now carry repo_id `01a13137-1378-7df9-9968-53738dbf0e48`. This differs from the nil-UUID finding of 2026-12-06 in section 8; who changed it was not checked.
+
+**In-memory parse sample** (ast-grep, 300 `.ts/.mts/.mjs/.js` paths chosen by path hash, scratch script, not saved): 2,517 chunks; 969 file not found at the path or under `sveltekit-frontend/`; 38 file changed; 1,510 same revision, of which 1,192 overlap a declaration (79%) and 637 contain a whole one. Screening only; it shows extraction would connect them, not that any binding is admitted.
+
+- [x] AST-BIND-01 Census of why EG2 chunks do not bind to AST declarations.
+- [ ] AST-BIND-02 AST extraction dry run over code files whose bytes match the chunk `source_revision` (`.ts/.mts/.mjs/.js` first) through the existing owner `scripts/atlas/lib/atlas-ast-nodes-writer.mjs`; report counts and refusals. Writing needs operator approval.
+- [ ] AST-BIND-03 Svelte and Python declaration extraction (no declaration nodes today).
+- [ ] AST-BIND-04 Explain the 969 sampled chunks whose file was not found, and the 19,404 chunks with no source revision.
+- [ ] AST-BIND-05 Binding contract: set `astTreeNodeId` only when path, file revision and span agree; otherwise null with a reason. Reuse `lib/chunk-source-span-v1.mjs`; prefer byte spans over line overlap.
+- [ ] AST-BIND-06 Recommendation candidates from bound EG2 chunks only, proposal-only, then ranking.
+- [ ] AST-BIND-07 `api/admin/atlas/registry/search` returns a fixed 0 semantic score and a constant BM25 score; wire or label it.
+
+**Also open from this session**
+- DOC-13.E still blocked (`NO_CURRENT_SOURCE_SET`): needs the current workspace revision admitted and a new bound Graphify run (database writes, operator approval).
+- `docs/SESSION-139-CONTINUATION-PHASE-107-READINESS.md` marked superseded. `docs/SESSION-101-CANONICAL-AST-INTEGRATION.md` is historical: its backfill uses no EG2.
+- Evidence image preview: no real upload or browser run yet (`legal/openspec/changes/evidence-analysis-bdd-pipeline/tasks.md`, TYPE-04).
+
+### 2026-12-21 (later): AST upsert, indexes, corrected census
+
+**Correction:** the census and "Cause" bullets above compared paths case-sensitively. The AST writer stores lowercase paths, so "path not in AST = 133,016" overstated the gap by at least 27,899 rows. The census script now compares lowercase.
+
+**Written to `legal_ai_db` (operator asked for the upsert and indexes)**
+- `scripts/atlas/upsert-eg2-code-ast-declarations-v1.mjs --apply`: 44,383 rows into `atlas_ast_nodes` (523,271 -> 567,654), 7,233 files, 0 conflicts, 0 errors. Rehearsed with rollback first. Insert-only through `writeAtlasAstNodes`; nothing updated or deleted. 1,253 ambiguous same-name declarations deferred; 1,028 paths file not found or changed; 1,772 without declarations. Receipt `docs/reports/eg2-ast-declaration-upsert-apply-2026-12-22T05-14-01-958Z.json`; inserted ids `.tmp/atlas/eg2-ast-upsert-ids-2026-12-22T05-14-01-958Z.json` (gitignored; copy it if a later `superseded_by` rollback must be possible).
+- These rows are proven by per-file sha256 only. No admitted workspace snapshot exists, the 200-row canary gate (`apply-ast-declaration-canary-v1.mjs`) was not used, and `canonicalAuthority:false`.
+- `sveltekit-frontend/drizzle/manual/20261221_ast_tuple_binding_indexes.sql` applied: `idx_aan_path_revision_lines`, `idx_aolt_tree_node_kind_lifecycle`, both valid. Not added to the Drizzle schema or `sidecar-migrations.json`.
+
+**Census after upsert** (`docs/reports/eg2-ast-binding-reasons-2026-12-21-after-upsert.json`, 161,957 rows; line-overlap screening, not an admitted binding)
+
+| Reason | Rows |
+|---|---|
+| Overlaps a declaration | 62,856 (38.8%) |
+| Path not in AST | 34,929 |
+| No declaration nodes | 23,560 |
+| No line overlap | 20,948 |
+| Chunk has no source revision | 19,404 |
+| Different file revision | 208 |
+| Chunk has no line range | 52 |
+
+- [x] AST-BIND-02 AST declaration rows for TS/JS files whose bytes match the chunk revision.
+- [ ] AST-BIND-08 OBO tuple / CST modeling: `atlas_ontology_linked_tuples` has 0 rows; its index is in place. Confirm with `EXPLAIN` that binding queries use the new AST index.
+- [ ] AST-BIND-09 Python (10,312 rows) and Svelte (6,030) are still unparsed; then `.mjs`/`.ts` leftovers and the deferred ambiguous names (needs a qualified-symbol convention).
+
+### 2026-12-21: external vector alignment audit reviewed (read-only, live PG18 18.4)
+
+Source: `Downloads/atlas-vector-alignment-audit (1)` (two READ ONLY SQL files, README); both ran. Extended census: `scripts/atlas/census-eg2-input-recipe-readonly-v1.sql`. No database writes.
+
+| Cohort / input form | Rows | With FP32 | Missing source_revision |
+|---|---|---|---|
+| trt_rtx, `title: {chunk path}` | 145,878 | 145,690 | 3,325 |
+| trt_rtx, `title: sveltekit-frontend/{chunk path}` (embedded 2026-12-17) | 16,079 | 16,079 | 16,079 |
+| q8-challenger (no `input_sha256`, staleness unchecked) | 1,000 | 0 | 362 |
+
+- Every trt_rtx `input_sha256` reproduces from current chunk content: no stale vectors found. `missing_chunk` 0.
+- `vectorscale` / `pg_diskann` are not available on this server; only `vector` 0.8.3.
+- Plans (EXPLAIN only, no ANALYZE): representation filter uses `..._trt_rtx_v1_hnsw`; no filter uses `..._embeddings_hnsw`; FP32 cast uses `..._fp32_halfvec_hnsw_challenger`. A recall run must record which query form it used.
+- [ ] EG2-ALIGN-01: decide how to treat the two document title forms under one representation_id/model_revision (record per row, or evaluate the 16,079 separately). Ranking effect not measured.
+- [x] EG2-ALIGN-02 (halfvec HNSW only, see below): exact cosine vs HNSW recall on identical qualified IDs (source_revision required, so at most 142,553 trt_rtx rows).
+
+EG2-ALIGN-02 result (2026-12-21, read-only; `scripts/atlas/eg2-hnsw-recall-readonly-v1.sql`, output `docs/reports/eg2-hnsw-recall-2026-12-21.txt`): 142,553 eligible rows, 200 stored document vectors as queries, self excluded, tie-aware recall@10, partial index `..._trt_rtx_v1_hnsw`.
+
+| Arm | recall@10 | min | queries < 1 | p50 ms | p95 ms |
+|---|---|---|---|---|---|
+| exact | 1 (truth) | | | 491.4 | 583.3 |
+| ef_search 40 | 0.9795 | 0.00 | 16 | 4.1 | 139.9 (first arm, possibly cold) |
+| ef_search 100 | 0.9870 | 0.60 | 12 | 4.7 | 7.6 |
+| ef_search 200 | 0.9870 | 0.60 | 12 | 9.5 | 15.4 |
+| ef_search 100, relaxed_order | 0.9870 | 0.60 | 12 | 5.4 | 8.4 |
+
+- Index recall only (document vectors as queries); not query-side retrieval quality and not the cutover's frozen 1,000-query gate.
+- [x] EG2-ALIGN-03: inspect the 12 queries still missing neighbours at ef_search 200 (cause not established), and the zero-recall query at ef_search 40.
+
+EG2 precision check (2026-12-21, read-only):
+- Official card (huggingface.co/google/embeddinggemma-2): run inference in `bfloat16` or `float32`, never `float16` (NaN or silently degraded output). It does not require FP32 storage and says nothing about int8, binary or halfvec storage of outputs. MRL truncation (512/256/128) must be L2-renormalized.
+- trt_rtx FP32 rows: 161,769; 0 are a halfvec value widened to FP32; norms 1.000000. `embedding` equals `embedding_fp32::halfvec` for 156,035 rows; max cosine distance between them 8.1e-6 (cause of the 5,734 differences not established). 188 rows have no FP32.
+- Worker model id is `embeddinggemma2-fp32:epcontext`; EP-context receipt parity min cosine 0.99999996, max abs error 3.7e-5 on a 16-token input. The engine's internal precision was not read directly.
+- Order for derived vectors: FP32 master, then truncate, renormalize, quantize.
+- Exact halfvec vs exact FP32 top-10 (`scripts/atlas/eg2-halfvec-vs-fp32-recall-readonly-v1.sql`, output `docs/reports/eg2-halfvec-vs-fp32-recall-2026-12-21.txt`): 161,769 rows, 100 stored document vectors as queries, tie-aware recall@10 = 1.0000, 0 queries below 1. Says nothing about int8, binary or MRL-truncated storage.
+
+EG2 truncation/quantization recall (2026-12-21, read-only, CPU numpy; `scripts/atlas/eg2-mrl-quantization-recall-readonly-v1.py`, report `docs/reports/eg2-mrl-quantization-recall-2026-12-21.json`): 161,769 trt_rtx FP32 rows, 200 stored document vectors as queries, truth = exact 768-d FP32 cosine, tie-aware recall@10. Order: truncate, renormalize, quantize. Exhaustive scan (no ANN index); int8/int4 are per-dimension min/max simulations, not Qdrant/TurboVec.
+
+| dim | fp32 | halfvec | int8 | int4 | binary | binary + top100 FP32-768 rescore |
+|---|---|---|---|---|---|---|
+| 768 | 1.000 | 1.000 | 0.9915 | 0.917 | 0.6595 | 0.971 |
+| 512 | 0.927 | 0.9275 | 0.923 | 0.880 | 0.6045 | 0.954 |
+| 256 | 0.8325 | 0.8325 | 0.8285 | 0.7915 | 0.4525 | 0.842 |
+| 128 | 0.6925 | 0.6925 | 0.688 | 0.639 | 0.295 | 0.6155 |
+
+- With top-100 FP32-768 rescore: 768 and 512 int4/int8 = 1.000; 256 int4 0.998; 128 int4 0.955.
+- Document-to-document queries only; nothing here promotes a representation.
+
+EG2-ALIGN-01 measurement (2026-12-21, read-only; `scripts/atlas/eg2-title-prefix-effect-readonly-v1.py`, report `docs/reports/eg2-title-prefix-effect-2026-12-21.json`): 100 prefixed-title rows re-embedded on CPU `:8094` both ways, vectors not stored; neighbours over 161,769 FP32 rows; 20 generic queries.
+
+| Measure | Same title (CPU control) | Without the prefix |
+|---|---|---|
+| cosine to stored vector, mean / min | 0.99994 / 0.99991 | 0.989 / 0.905 |
+| overlap of top-10 neighbours | 0.991 | 0.914 |
+| overlap of query top-10 within the 100 rows | 1.000 | 0.855 |
+| mean query score shift | -0.000005 | +0.0034 (abs 0.0076) |
+
+- The title form changes ranking. Which form retrieves better is NOT measured. EG2-ALIGN-01 stays open: one form should be chosen; re-embedding the 16,079 to the plain form (the 145,878 majority) needs an approved write and a GPU lease.
+
+EG2-ALIGN-03 inspection (2026-12-21, read-only; `scripts/atlas/eg2-hnsw-miss-inspect-readonly-v1.sql` and `eg2-hnsw-reachability-readonly-v1.sql`, outputs `docs/reports/eg2-hnsw-miss-inspect-2026-12-21.txt`, `docs/reports/eg2-hnsw-reachability-2026-12-21.txt`).
+
+- Zero-recall query at ef_search 40 (q50): 10/10 at ef_search 200 and above. Raising ef fixes it.
+- 12 queries missing at ef_search 200 (26 neighbours): 11 are unchanged at ef 400, 1000 and 1000 with `strict_order`; 1 (q178) improves 8 to 9. Raising ef does not fix these.
+- All 26 missed rows are found through the index when searched with their own vector, so they are not absent from the index. No missed row or query has an exact duplicate (distance <= 1e-6; only up to 3 missed rows per query checked).
+- 7 of the 12 queries sit in very tight neighbourhoods (10th distance < 0.0005). Graph connectivity inside such clusters is a likely cause, NOT proven. A rebuild with higher `m`/`ef_construction` is the test; it is an index write and was not run.
+
+EG2-ALIGN-01 re-embed attempt (2026-12-21): operator approved replacing the 16,079 prefixed-title vectors after a backup and rollback rehearsal. Backup done (read-only): `deeds_labs/archive/2026-12-21-eg2-title-preimage/` (16,079 rows, sha256 `bf5d2d91…bdaf`, gitignored, same disk). NOT replaced, nothing rehearsed. Blockers: 0 active write grants (77 rows), no `ATLAS_ADMITTED_WORKSPACE_REVISION` pin in this shell, GPU held by `:8090` (214 MiB free), and the existing writer only updates on an unchanged `input_sha256`. Census: `scripts/atlas/eg2-prefixed-title-admission-census-readonly-v1.sql` (0 of 16,079 have `source_revision`; all have a binding row by path, revision match not checked).
+
+AST-BIND-08 index check (2026-12-21, read-only EXPLAIN): the point lookup by path, source revision and line span does NOT use `idx_aan_path_revision_lines` (`idx_scan` 0), with or without `superseded_by IS NULL` (the index is partial on it). The planner does a BitmapAnd of the single-column indexes; warm execution 0.17 ms, 12 rows. `atlas_ast_nodes` shows no `last_analyze`/`last_autoanalyze` and 44,383 modifications; whether `ANALYZE` changes the plan is not tested. AST-BIND-08 stays open (0 OBO tuples).
+
+EG2-ALIGN-01 relevance test (2026-12-21, read-only, CPU `:8094`; `scripts/atlas/eg2-title-form-relevance-readonly-v1.py`, report `docs/reports/eg2-title-form-relevance-2026-12-21.json`): 300 prefixed rows, known-item queries built from each chunk's declaration name and first comment (not human judged), only the target vector swapped, ranked against 161,769 FP32 vectors.
+
+| Title form | hit@1 | hit@10 | MRR@10 | median rank |
+|---|---|---|---|---|
+| prefixed | 0.320 | 0.583 | 0.410 | 4.5 |
+| plain | 0.363 | 0.590 | 0.442 | 3 |
+
+Plain ranked better on 125 rows, prefixed on 48, same on 127. MRR@10 difference +0.032 (bootstrap 95% CI 0.014 to 0.050). Plain title is the better form on this test; the re-embed is still unapplied (guard grant, workspace pin, GPU).
+
+EG2-ALIGN-01 preparation (2026-12-21, read-only): the prefixed title is by design, not an accident: `build-eg2-index-batch-v1.mts` titles each document with the resolved bound source ref, which for `card:` rows is `sveltekit-frontend/<path>`. A plain title is therefore a recipe change (decouple title from source ref, new prompt revision). All 16,079 rows have bindings whose source revision equals the chunk `file_content_hash` at several workspace revisions. Grant request prepared, NOT sent: `.tmp/review/eg2-title-reembed-grant-request-2026-12-21.json` (1,941 refs; body for `POST /api/admin/atlas/workspace-source-grants`, which requires a logged-in admin and refuses dev bypass).
+
+### EG2-ALIGN-01 retitle mode (2026-12-21, code only, no database writes)
+
+- `build-eg2-index-batch-v1.mts` gained `--retitle-relative-path` (title = relative path; bytes, bindings and grants still use the bound source ref; UPDATE only where the stored `input_sha256` is exactly the source-ref-titled one) and `--rehearse` (full apply path, every transaction rolled back, checkpoint untouched). `build-eg2-reembed-manifest-readonly-v1.mts` gained the matching selection. Helper `eg2RetitleRowStateV1`.
+- Recovered/replaced rows now get execution receipts. Before this, the `embedding_fp32` recovery path counted a row as inserted without provenance and would roll back (`EG2_ROW_PROVENANCE_COUNT_MISMATCH`), found by reading, not reproduced.
+- Proof: 51/51 tests; read-only dry run on 100 real rows, `sourceMatched` 100, no refusal. Manifest `.tmp/review/eg2-reembed-manifest-20261222T064653217Z/` has 16,077 rows / 1,940 files; 2 of the 16,079 no longer match their source file and stay prefixed.
+- Not done: parent/child batch plans (max 5,000 / 100), workspace capture, admin grant, GPU lease, rehearsal, apply. The apply path is not proven.
+
+### Handoff (2026-12-21, evening) — EG2-ALIGN-01 open
+
+**State: no vectors replaced, no database writes this session. Nothing committed.**
+
+Proven:
+- RTX worker check, 100 rows, `--check-worker` (no writes): `sourceMatched` 100, `truncated` 0, 25 requests, 17.4 s total (2.7 s embed). Shutdown profile: 26 node events on `NvTensorRTRTXExecutionProvider`, none on CPU (`.tmp/review/eg2-rtx-18094-20261221T225012/`). Lease 113 released (marker generation 114).
+- CPU worker `:8094`: 40 rows in 30 s, about 201 min for 16,077. Not usable for this write (different model revision).
+- Full RTX run estimate about 45-50 min by the 100-row total, database writes not measured.
+
+Files changed this session: `scripts/atlas/build-eg2-index-batch-v1.mts`, `scripts/atlas/build-eg2-reembed-manifest-readonly-v1.mts`, `scripts/atlas/lib/eg2-reembed-batch-v1.mjs` (+ test), `sveltekit-frontend/scripts/mcp/atlas-tools-mcp.mjs` (+ `atlas-tools-mcp.vram-request-contract.test.mjs`): `gpu_vram_status` now reports `:8090`/`:8094`/`:18094`, GPU lease state and next step, read-only, 9/9 tests; needs an `atlas-tools` MCP restart.
+
+Inputs:
+- Manifest `.tmp/review/eg2-reembed-manifest-20261222T064653217Z/eligible.ndjson` (16,077 rows, 1,940 files).
+- Grant request `.tmp/review/eg2-title-reembed-grant-request-2026-12-21.json` (1,941 refs, covers the manifest; expires 2026-12-23T06:42:29Z, regenerate after that).
+- Pre-image `deeds_labs/archive/2026-12-21-eg2-title-preimage/` (sha256 `bf5d2d91…bdaf`; gitignored, same disk).
+
+Correction (2026-12-21, later): parent plans cannot be built before the capture. The plan builder requires a provenance audit bound to a workspace revision. The audit (`audit-eg2-binding-derived-provenance-readonly-v1.mjs`) titled rows with the source ref, so it refused retitle rows; it now takes `--retitle-relative-path`. Read-only probe, first 100 rows, older revision `sha256:e0a457ea…`: without the flag 0/100 proofs, with it 99/100 (1 `SOURCE_BINDING_MISSING`). The audit keeps only 20 refused rows and the builder needs every one, so more than 20 refusals in one audit blocks the build.
+
+Next, in order:
+1. Human starts the dev server `:5173`.
+2. With operator approval: capture the workspace revision (`npm run atlas:workspace:snapshot:capture -- --workspace-id=625743d2-092b-4fa8-abe0-9dc094920c80`, writes to `legal_ai_db`). No file edits after it.
+3. Read-only: run the audit with `--retitle-relative-path` (at most 5,000 rows per parent, `--offset`/`--limit`), then `build-eg2-parent-batch-plan-v1.mts` (4 parents, children of 100; output under `.tmp/`).
+4. Human, logged in as admin, POSTs the grant request to `/api/admin/atlas/workspace-source-grants`.
+5. Human stops `:8090` ("Free GPU VRAM" task); agent runs `admit-gpu`, launches the RTX worker, runs `--apply --rehearse` first, then apply only with approval; `POST /shutdown`, verify the run, `release-lease`.
+6. Human restarts `:8090` ("TurboQuant: Start (vision, CPU projector)"). `:8090` was down at this handoff.
+
+Open: the write path has never run in retitle mode. Also AST-BIND-03..09, DOC-13.E, preview128 browser test.
+
+### EG2-ALIGN-01 result (2026-12-22)
+- [x] Retitle re-embed: 15,998 rows of `semantic_768_eg2_trt_rtx_v1` replaced with plain-relative-path titles. DB readback 15,998/15,998 new input hash + fp32; 8 GPU runs ACCEPTED. Workspace `sha256:7f46e8c3…`, grant `sha256:d6fdc2a2…`, actor 11. 79 manifest rows (15 content-mismatched files) keep old titles.
+- Correction to the handoff above: the snapshot capture writes local files only, not `legal_ai_db`.
+
+What broke, and follow-ups:
+- [ ] EG2-ALIGN-02: the trusted authority reads the newest `.tmp/atlas/workspace-snapshot-scratch-v1` capture, so run `capture-scratch-workspace-snapshot-v1.mts` as part of admission (a stale one gave grant 503).
+- [ ] EG2-ALIGN-03: retitle receipts report `inserted`/`FP32_RECOVERED` for updates, and rehearsals report `writesPerformed:true`. Fix the labels.
+- [ ] EG2-ALIGN-04: one worker start allows one writer run, and each parent plan needs its own 100-row canary. Commit a cycle runner (session scratch `eg2-all.sh` did lease, launch, apply, verify).
+
+Backfill (needs its own admission, grant and write approval):
+- [ ] EG2-BACKFILL-01: recount missing chunks. Read 2026-12-22: 399,533 chunks, 237,576 without a RTX vector (162,596 with `source_revision`, 74,980 without). The 2026-12-09 group split is stale.
+- [x] EG2-BACKFILL-02: before embedding, A/B test adding the symbol name or heading to the title on the frozen query set (a later recipe change means re-embedding). Result 2026-12-22 (`.tmp/review/eg2-title-enhancer-relevance-20261222.json`, 300 rows, read-only, derived queries): comment-only queries MRR@10 path .432, path+name .406, path+words .409 (both CIs below zero); name+comment queries .546 / .620 / .632, but those queries contain the added name and only the target row was enhanced. Recommendation: keep the plain path title.
+- [ ] EG2-BACKFILL-03: re-capture and admit (this edit changed the workspace), bind, plan, grant, then run in parent-session mode (~830 rows/min measured).
+- [ ] EG2-BACKFILL-04: after backfill, measure hybrid keyword+vector and rerank on the same query set.
+
+### EG2 backfill result (2026-12-22)
+
+- [x] EG2-BACKFILL-03 (bounded cohort): 9,370 new `semantic_768_eg2_trt_rtx_v1` vectors (fp32 + halfvec), plain path title, workspace revision `sha256:a79485b0…`. Six GPU runs verified; RTX vector rows 161,957 -> 171,327. Rollback rehearsal passed first.
+- Scope: 188,263 missing chunks had matching text; 167,092 are in files with no source binding, 9,410 `card:` rows need a prefixed source ref, 2,391 failed the provenance audit. The earlier 162,596 estimate was wrong.
+- [ ] EG2-BACKFILL-05: get source bindings for unbound files (most missing chunks), and repair stale chunk line ranges / binding mismatches.
+- [ ] Qdrant has none of the rows created since 2026-12-17; refresh needs approval.
+
+### EG2-BACKFILL-05 breakdown (2026-12-22, read-only)
+
+167,092 chunks in unbound files, compared against snapshot `5f12be4b…` and the Graphify run the binding step used (`sha256:e0dc2711…`, 23,758 rows):
+
+| Cause | Chunks | Files |
+|---|---|---|
+| File content changed since that run | 67,312 | 2,759 |
+| File not in that run | 60,357 | 6,444 |
+| On disk, not in snapshot (4,405 of the files are git-ignored) | 38,940 | 4,484 |
+| Nested `turbovec` repository | 483 | 91 |
+
+- [ ] EG2-BACKFILL-05a: produce a Graphify membership for a fresh snapshot (database write, needs approval). Covers up to 127,669 chunks; each still has to pass the provenance audit (last pass refused 2,391 of 11,761). Do not drop the corroboration rule to get around it.
+- [ ] EG2-BACKFILL-05b: capture, admit, bind, plan, grant and write for the chunks that pass (each write needs approval).
+- [ ] EG2-BACKFILL-05c (operator rule, 2026-12-22, my reading): docs stay searchable unless they are offline-processing or organization output, stale, or superseded. Of the 4,484 uncaptured files, the bulk are generated output (`scripts/api-cleanup/reports` 2,660, `sveltekit-frontend/memory` 919, `sveltekit-frontend/scratch` 242, `scripts/case_data/_cache` 147, `scripts/tests/screenshots` 127). Review the remaining docs by hand; retire means archive or filter out of search, never delete. No rows changed yet.
+  - 05a path (code reading, not run): `scripts/atlas/graphify-daily-snapshot-native-open-v1.mts` opens a run from a sealed snapshot (needs operator authorization in `ATLAS_GRAPHIFY_TERMINAL_AUTHORIZATION`). Binding with that run id requires `status` COMPLETED or COMPLETED_REUSED and `canonical_authority=true` (`lib/workspace-source-binding-reconciliation-v1.mjs`), so opening alone is not enough; the completing step appears to be `scripts/atlas/graphify-daily-lifecycle-complete-v1.mjs` (found by name and call, not yet read). Membership taken from the same snapshot matches by construction, so the provenance audit remains the real content check.
+
+### Symbol join check (2026-12-22, read-only)
+
+Of 115,384 code chunks with an RTX vector: 77,060 have `atlas_ast_nodes` rows for the path, 68,439 at the same `source_revision`, 30,338 (26%) have a node starting inside the chunk's lines at that revision (99,641 chunks have line numbers). Containment by an enclosing node was not counted, so 26% is a floor for symbol coverage, not the final figure.
+
+### EG2-BACKFILL-04 partial result (2026-12-22, read-only; reranker not run, so the task stays open)
+
+`scripts/atlas/eg2-backfill-retrieval-quality-readonly-v1.py`, report `.tmp/review/eg2-backfill-retrieval-quality-20261222.json`. 300 queries per cohort, query = first comment line of the target chunk (not human judged; the text is inside the chunk, which favours keyword search).
+
+| hit@10 / MRR@10 | 2026-12-22 rows | Earlier rows |
+|---|---|---|
+| Vector (exact) | .413 / .275 | .437 / .279 |
+| Keyword (pg_search BM25) | .883 / .681 | .853 / .678 |
+| Equal-weight RRF | .810 / .513 | .790 / .476 |
+
+- HNSW (`ef_search=100`) recall@10 against exact: .903 and .901. Which index the planner used was not checked.
+- New rows are about as findable as earlier rows. Equal-weight fusion beat vector alone and lost to keyword alone on this query set.
+- [ ] Repeat with queries that do not quote the chunk (paraphrased or reviewed) before choosing fusion weights.
+
+Paraphrased rerun (2026-12-22): 40 backfilled chunks, queries written by the assistant from the chunk text, not yet reviewed (`.tmp/review/eg2-paraphrase-queries-20261222.json`, report `eg2-backfill-retrieval-paraphrase-20261222.json`). hit@10 / MRR@10: vector .375 / .198, keyword .225 / .132, equal-weight RRF .500 / .311. RRF minus vector MRR@10 +.113, 95% CI [-.003, .240]: not yet conclusive at n=40. The keyword/vector order reverses against the quoted-comment set, so choose fusion weights only on reviewed queries of both kinds.
+
+## Wave 40 alignment (2026-12-22): structural attribution, search eligibility, evaluation
+
+Status: backfill quality runs are complete (see EG2-BACKFILL-04 above), Graphify membership is stale, RTX backfill waits on EG2-BACKFILL-05a.
+
+- [x] W40-STRUCT-01: line-range overlap audit (read-only; same path and `source_revision`; `module`/`file` nodes excluded). Of 115,384 code chunks with an RTX vector: exact span 384, node inside chunk 13,865, chunk inside node 21,179, partial only 16,319, any overlap 51,747 (44.8%).
+- [ ] W40-STRUCT-02: make the join exact. `codebase_chunk_index` showed no byte-offset columns, so half-open byte overlap is not possible yet; chunk lines start at 1 and some AST node kinds start at 0, so counts can be off by a line. Confirm each parser's line base, and add the workspace/historical binding, stable symbol id and parser revision conditions.
+- [ ] W40-STRUCT-03: symbol evidence tiers (exact > inside > enclosing > partial > same file) as a ranking boost only. Never drop a vector or keyword candidate for missing AST; different source revision is unqualified.
+- [ ] W40-ELIG-01: versioned search-eligibility policy, no files moved or deleted. Searchable: active source, current Markdown, OpenSpec `tasks.md`, `CLAUDE.md`/`AGENTS.md`/`LLMS.md`, `.okf`, current validated reports. Historical only: superseded architecture docs, backup source. Excluded: offline training artifacts, generated caches, scratch. Unclassified: review.
+- [ ] W40-ELIG-02: read the Go active-source filter (`services/go-retrieval-service`, tests `active_source_filter_v1_test.go`) and use one policy for capture, indexing and query time.
+- [ ] W40-EVAL-01: reviewed query set, 100 or more, mixing exact-wording and descriptive queries.
+- [ ] W40-EVAL-02: after EVAL-01, choose fusion weights, then test a reranker and symbol boost against it; check which HNSW index the planner uses.
+- [ ] W40-DSPY-01: DSPy GEPA optimization, offline, only after EVAL-01 with a separate held-out split.
+
+### Wave 40 sections 5-8 (added 2026-12-22 from the operator's plan)
+
+Benchmark values available now (known-item comment queries, 300 per cohort, not human-reviewed; with one target per query, recall@10 = hit@10):
+
+| Metric | Earlier rows | 2026-12-22 rows |
+|---|---|---|
+| Dense / keyword / hybrid recall@10 | .437 / .853 / .790 | .413 / .883 / .810 |
+| Dense / keyword / hybrid MRR@10 | .279 / .678 / .476 | .275 / .681 / .513 |
+| P50 / P95 latency | not measured | not measured |
+
+Keyword lane in the script: pg_search `content ||| '<terms>'` ordered by `pdb.score(id)`; the query plan was not checked, so confirm the BM25 index is used before calling it native BM25.
+
+- [ ] W40-EVAL-03: add P50/P95 latency per lane, verify the BM25 plan and HNSW plan with EXPLAIN.
+- [ ] W40-EVAL-04: lane ladder on one frozen query and candidate set: A dense, B BM25, C RRF, D C+exact symbols, E D+qualified AST spans, F E+OBO/admitted graph evidence, G F+13D reranker, H F+145D fusion challenger. Include natural-language, unknown-symbol, documentation and repair queries. `SearchRuntime` stays the only RRF owner; no second semantic vote from PG18 plus Qdrant.
+- [ ] W40-STRUCT-04: stable symbol registry join and workspace-qualified lineage (`atlas_symbol_registry`, `atlas_symbol_versions`, `atlas_packet_chunk_lineage`); read columns before querying. Keep the 115,384-chunk cohort for comparison.
+- [ ] W40-RTX-01: before any more embedding (up to 127,669 chunks, about 2.5 h GPU, about 374 MiB raw FP32 before overhead): classify eligibility, verify source bytes, completed Graphify run, GPU lease, bounded batches, CAS upsert, rollback and independent readback. Needs separate authorization.
+- [ ] W40-ABI-01 (PASS 7A): bounded 64-candidate query-dependent feature replay through `scoreRows`/`pack13DFeatureBatch`; 13D ABI and UINT16 LSB0 availability mask unchanged, `0xE000` zero; report missing producers, mask histogram, Arrow IPC and ATen CPU readback.
+- [ ] W40-PROTO-01 (PROTO-BOUNDARY-01): one real OpenSpec task through PG18 BM25 + qualified EG2 → SearchRuntime → scoreRows → FourHeadAtlasRankerV1 → ContextManifestV2 → DSPy → ACE → Prefill DAG, one request-bound receipt, Ornith tokenizer count <= 4096, unavailable lanes left explicit.
+- [ ] W40-DSPY-02: recover the GEPA adapter and DSPy programs, verify installed DSPy/GEPA versions, define signatures (query intent, symbol resolver, documentation resolver, context selector, ACE recommender, repair evaluator, conflict resolver), 20-example smoke proposals plus a held-out split. No compile or promotion before the retrieval gates pass; GEPA changes instructions only, never vectors, AST identity, BM25 or the 13D ABI.
+
+## Wave 41: AST attribution recovery (2026-12-22, read-only; no task marked done)
+
+Script `scripts/atlas/eg2-ast-attribution-cohorts-readonly-v1.mjs`; report `.tmp/review/eg2-ast-attribution-cohorts-v2-20261222.json` (cohort id-set hashes inside). Cohort filter: RTX vector rows whose path ends `ts|mts|mjs|js|svelte|py|go` = 115,384. A/B/C/D = 30,338 / 38,101 / 8,621 / 38,324, a verified partition.
+
+- **Overlap (A+B):** 51,747 chunks overlap a non-container node. B: 20,426 sit inside a larger node, 4,525 partly overlap, 13,150 none. Byte ranges are the chunk's line range on disk (file hash = chunk revision), not exact chunk bytes. ast-grep 0.45.3 lines are 1-based (42,960 nodes), so the earlier "off by one line" caveat does not apply to these rows.
+- **Stable symbol:** 20,643 chunks resolve to one `stable_symbol_id` (13,221 by node span; 7,422 by same name and end byte where the only extra bytes are `export`). Not resolved: 11,811 span mismatch, 3,635 no symbol version for path, 25 version revision differs. `upstream_node_id` matches no current `tree_node_id`, so only byte spans join.
+- **C (8,621):** 8,440 are chunks with no `source_revision`; 180 have AST content hashes but no revision, matching neither side; 1 stale chunk. The C syntax rows are mostly `tree-sitter|chunk-index-v1` (derived from chunks, diagnostic only). No CRLF or BOM match found. Revision writes stay deferred until after Phase 20.
+- **D (38,324):** 26,255 chunks in 3,462 current files have no syntax rows (parser recovery candidates, `.tmp/review/eg2-ast-parser-recovery-candidates-20261222.json`); 4,047 file changed; 951 no revision; 7,071 path not on disk at root.
+- **Legacy duplicate rows:** 15,511 RTX chunks have `sveltekit-frontend/`-relative paths, no revision and no line numbers; 15,509 have their text in the current prefixed file, and 15,488 of those files also have revisioned chunks. Candidates to exclude from search (not done; effect on the benchmark not measured).
+- **Not run:** `CandidateFeatureSnapshotV1` feature wiring, per-feature availability, 64-candidate Arrow/ATen replay, tournament arms 4-6, DSPy example preparation. GEPA stays blocked on PROTO-BOUNDARY-01.
+- **Next:** `node scripts/atlas/eg2-ast-attribution-cohorts-readonly-v1.mjs <chunks.ndjson> <ast.ndjson> <symver.ndjson> <new-report.json>` to replay; then measure how often legacy duplicate rows appear in benchmark top-10.
+
+### Wave 41 follow-up: legacy duplicate rows in benchmark results (2026-12-22, read-only)
+
+16,079 of 171,327 RTX rows meet the legacy rule (no revision, no lines, path only under `sveltekit-frontend/`). Reports `.tmp/review/eg2-legacy-rows-{comments,paraphrase}-20261222.json`. Queries whose target is itself legacy are left out (36 of 300 in the earlier cohort).
+
+| Lane | Legacy share of top-10 slots (3 query sets) | hit@10 with → without |
+|---|---|---|
+| Vector | 14–20% | .413→.430, .413→.439, .375→.400 |
+| Keyword | 3–6% | .883→.887, .837→.841, .225→.225 |
+| RRF | 8–12% | .810→.823, .777→.780, .500→.500 |
+
+Small gain, no interval computed. RRF MRR on the earlier cohort .466→.502. Excluding them is not implemented; rows are kept.
+
+### Wave 41: legacy duplicate rows excluded from live search (2026-12-22, operator approved; uncommitted, not deployed)
+
+Predicate (rows kept): no `source_revision`, no `line_start`, and the path exists under `sveltekit-frontend/`. 35,076 rows (16,056 with RTX vectors), none with a path on disk at the root.
+
+- Applied in Go `httpSearchBM25`, `search-lanes.ts` BM25 lane (over-fetch 3x then filter; inline filtering cost 250–1,350 ms against 50–87 ms) and `parallel-orchestrator.ts` FTS lane. Helper `retrieval/legacy-duplicate-chunk-filter-v1.ts`.
+- Not covered: the Go EG1 Qdrant path and other readers of `codebase_chunk_index`. The Go EG2 lane already requires revision and lineage.
+- `go vet` and `go test` passed. The running `:8100` container was not rebuilt.
+
+## Wave 43 P0 read-only inventory (2026-12-22; no task marked done)
+
+Outputs `.tmp/review/w43-p0-{schema-inventory,math-owner-inventory,gates}-20261222.txt`.
+
+- Old score data: KMeans on 52,380 of 399,533 chunks (one model version); SOM on 49,301; `page_rank_score` and `community_id` empty on chunks. Topology 67,189 rows, `w_authority` has 7 distinct values. Authority v1 212,398 rows, 5 snapshots, newest 2026-08-29. `graph_node_metrics`: PageRank 863 distinct values, CheiRank 822, betweenness 18, k-core 2; one graph revision each.
+- FP32: 171,139 of 171,327 TRT-RTX rows have `embedding_fp32`; the q8 challenger has none.
+- Revisions: chunks with `source_revision` 305,149 and `workspace_revision` 180,081 of 399,533. Graphify executions 36 completed (latest 2026-12-16, 3 canonical), 1 failed, 2 abandoned. Bindings 981,587 over 44 workspace revisions. Lineage rows are all PROVEN (127,927).
+- Open: item 7 (document classification), caller tracing for item 2.
+
+### Wave 43 P0: chunk-row origin, document classes, math reachability (2026-12-22, read-only)
+
+- Chunk rows: 114,217 added 2026-12-20 (10,078 files) and 411 on 2026-12-17; all have `source_revision` and `line_start`, none has `content_embedding_768`; 4,745 repeat an older row's path and text. EG2 coverage of these rows not checked.
+- Documents (`.tmp/review/w43-p0-document-classes-20261222.json`): 10,325 tracked `.md`: ACTIVE 1,173; HISTORICAL 1,403; SUPERSEDED 13 (declared in header); OFFLINE_PROCESSING 5,285; UNDECIDED 2,451. Derived from the 2026-12-10 use/need overlay plus header markers; content not read; untracked files not covered. Nothing moved or edited.
+- Math files (`.tmp/review/w43-p0-math-reachability-v2-20261222.json`; v1 is over-inclusive, do not cite): static imports only, comments removed. Imported from an app route: kmeans 1/56, som 9/100, pagerank 7/90, authority 11/77, attention 1/12, spectral 1/34, graphsage 0/4, markov 9/43, ranker 48/188, recommender 31/122. Topics are filename matches (includes non-math "authority" files). Not runtime proof. `deeds_labs/` not read.
+- EG2 coverage (read-only, `semantic_768_eg2_trt_rtx_v1`): rows indexed since 2026-12-17: 9,931 of 114,628 have a vector, 104,697 do not (all revisioned). Older rows: 123,509 of 284,905 without, of which 48,529 revisioned. Revisioned and missing in total: 153,226 (source-authority eligibility for writes not checked). Only 748 missing rows share path and text with an embedded row.
+
+## HANDOFF 2026-12-22 (session break)
+
+**Operator decision:** backfill against a FRESH workspace snapshot (not the 17 December one). Not started; no write or GPU work is authorized by this note.
+
+**Measured (read-only):** 228,169 chunks lack an EG2 vector; 178,889 pass the disk-text check (`.tmp/review/eg2-reembed-manifest-20261222T104207776Z/`); with source binding current on disk: 96,071 at snapshot `47073e…` (31,396 files, 1 grant row, validity not checked), 3,299 at `e0a457…` and at newest `a79485…` (20,240 files). Operator pin not verified. Reports `.tmp/review/w43-eg2-binding-check-*.json`.
+
+**Next, in order:**
+- [ ] Find why the two latest snapshots hold ~20k files against 31,396 (capture owner: `scripts/atlas/capture-workspace-source-snapshot-v1.mts`).
+- [ ] Plan the fresh snapshot capture + bindings + grant (database writes: show the plan, get approval).
+- [ ] Rebuild the manifest and rerun the binding check at the new revision.
+- [ ] GPU backfill (needs approval, verified `:18094` lease, `:8090` procedure).
+- [ ] Rebuild the `:8100` container so the legacy-duplicate filter is live (restart, needs approval); rerun the benchmark with the filter.
+- [ ] Trace remaining P0: old gate pass/fail not re-judged; 2,451 documents undecided.
+
+**Checks at commit time (2026-12-22):** svelte-check-native 0 errors; script tests 110/110; go-retrieval-service `go test` pass. Vitest on changed areas: 14 failed / 1,118 passed (executor-tree 10 `fetch failed`, depth-map 1 missing env var, qualified-Go-FTS 2 and live BM25 1; not compared against a clean checkout). `go-retrieval-classifier` does not build: missing `go.sum` entry for pgx.

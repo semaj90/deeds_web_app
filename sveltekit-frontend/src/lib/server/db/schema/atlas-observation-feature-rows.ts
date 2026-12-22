@@ -69,12 +69,27 @@ export const atlasObservationFeatureRows = pgTable(
        AND ${table.featureValues} IS NULL AND ${table.featureProvenance} IS NULL)
       OR (${table.querySha256} IS NOT NULL AND ${table.querySha256} ~ '^sha256:[a-f0-9]{64}$'
        AND (${table.queryVectorSha256} IS NULL OR ${table.queryVectorSha256} ~ '^sha256:[a-f0-9]{64}$')
-       AND ${table.featureAbiRevision} IS NOT NULL AND ${table.featureMaskU16} IS NOT NULL
+       AND ${table.featureAbiRevision} IS NOT NULL AND ${table.featureAbiRevision} = 'atlas-rank-features-v1'
+       AND ${table.featureMaskU16} IS NOT NULL
+       AND ((${table.featureMaskU16} & 15) = 0 OR ${table.queryVectorSha256} IS NOT NULL)
        AND ${table.featureMaskU16} BETWEEN 0 AND 8191 AND ${table.ordinalEpoch} IS NOT NULL
        AND ${table.ordinalMapSha256} IS NOT NULL AND ${table.ordinalMapSha256} ~ '^sha256:[a-f0-9]{64}$'
        AND ${table.sourceRevision} IS NOT NULL AND ${table.workspaceRevision} IS NOT NULL
        AND ${table.representationRevision} IS NOT NULL AND ${table.featureValues} IS NOT NULL
        AND jsonb_typeof(${table.featureValues}) = 'array' AND jsonb_array_length(${table.featureValues}) = 13
+       AND jsonb_typeof(${table.featureValues} -> 0) = CASE WHEN (${table.featureMaskU16} & 1) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 1) = CASE WHEN (${table.featureMaskU16} & 2) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 2) = CASE WHEN (${table.featureMaskU16} & 4) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 3) = CASE WHEN (${table.featureMaskU16} & 8) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 4) = CASE WHEN (${table.featureMaskU16} & 16) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 5) = CASE WHEN (${table.featureMaskU16} & 32) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 6) = CASE WHEN (${table.featureMaskU16} & 64) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 7) = CASE WHEN (${table.featureMaskU16} & 128) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 8) = CASE WHEN (${table.featureMaskU16} & 256) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 9) = CASE WHEN (${table.featureMaskU16} & 512) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 10) = CASE WHEN (${table.featureMaskU16} & 1024) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 11) = CASE WHEN (${table.featureMaskU16} & 2048) <> 0 THEN 'number' ELSE 'null' END
+       AND jsonb_typeof(${table.featureValues} -> 12) = CASE WHEN (${table.featureMaskU16} & 4096) <> 0 THEN 'number' ELSE 'null' END
        AND ${table.featureProvenance} IS NOT NULL AND jsonb_typeof(${table.featureProvenance}) = 'object')`),
     pk: primaryKey({
       name: 'atlas_observation_feature_rows_pk',

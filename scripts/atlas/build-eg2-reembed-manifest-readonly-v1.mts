@@ -159,7 +159,12 @@ async function main() {
     throw new Error('EG2_PINNED_TOKENIZER_PYTHON_MISSING');
   }
   fs.mkdirSync(OUT, { recursive: true });
-  const whereClause = missingOnly
+  const retitle = process.argv.includes('--retitle-relative-path');
+  // Exactly the rows whose stored input was titled with the sveltekit-frontend/ source ref.
+  const retitleWhere = `EXISTS (SELECT 1 FROM codebase_chunk_eg2_embeddings e
+        WHERE e.source_id = c.id AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
+          AND e.input_sha256 = encode(sha256(convert_to('title: sveltekit-frontend/' || c.relative_path || ' | text: ' || btrim(c.content, E' \\t\\r\\n'), 'UTF8')), 'hex'))`;
+  const whereClause = retitle ? retitleWhere : missingOnly
     ? `c.content IS NOT NULL AND btrim(c.content) <> '' AND NOT EXISTS (
         SELECT 1 FROM codebase_chunk_eg2_embeddings e
         WHERE e.source_id = c.id AND e.representation_id = 'semantic_768_eg2_trt_rtx_v1'
@@ -202,9 +207,10 @@ async function main() {
     }
     if (!file.includes(needle)) { counts.textNotFound += 1; continue; }
     const sourceRef = boundSourceRef ?? row.path;
-    const formatted = shared.encodeRetrievalDocument(row.content, sourceRef);
+    const title = retitle ? row.path : sourceRef;
+    const formatted = shared.encodeRetrievalDocument(row.content, title);
     if (typeof formatted.formattedText !== 'string') throw new Error('EG2_FORMATTED_INPUT_NOT_STRING');
-    if (formatted.formattedText !== `title: ${sourceRef} | text: ${row.content.trim()}`) counts.recipeMismatch += 1;
+    if (formatted.formattedText !== `title: ${title} | text: ${row.content.trim()}`) counts.recipeMismatch += 1;
     const inputSha256 = createHash('sha256').update(formatted.formattedText, 'utf8').digest('hex');
     if (hasUnpairedSurrogate(formatted.formattedText)) {
       counts.invalidUnicodeInput += 1;
@@ -269,6 +275,7 @@ async function main() {
     generatedAt: new Date().toISOString(),
     command: 'npx tsx scripts/atlas/build-eg2-reembed-manifest-readonly-v1.mts',
     missingOnly,
+    titleRecipe: retitle ? 'RELATIVE_PATH' : 'BOUND_SOURCE_REF',
     shardSize,
     shardCount: shards.length,
     shards,

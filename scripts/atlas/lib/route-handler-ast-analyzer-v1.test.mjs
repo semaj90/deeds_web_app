@@ -98,6 +98,24 @@ export const GET = async ({ url }) => {
   assert.equal(result.handlers[0].zodValidation, 'not_proven');
 });
 
+test('expression responses do not inherit a later handler body', () => {
+  const result = analyzeRouteHandlers(`
+export const GET = async () => new Response("ok");
+export const POST = async ({ request }) => { const body = await request.json(); return json(body); };
+`);
+  assert.equal(result.handlers[0].parsesBody, false);
+  assert.equal(result.handlers[1].bodyParser, 'request.json');
+});
+
+test('semicolon-free expression spans stop at the expression boundary', () => {
+  const src = `export const GET = async () => new Response("ok;done")
+export const POST = async ({ request }) => { const body = await request.json(); return json(body); }`;
+  const result = analyzeRouteHandlers(src);
+  assert.equal(result.handlers[0].parsesBody, false);
+  assert.equal(result.handlers[1].bodyParser, 'request.json');
+  assert.ok(result.handlers[0].evidenceSpan.end <= src.indexOf('export const POST'));
+});
+
 test('analyzeRouteHandlers: multiple handlers in single file (GET + POST)', () => {
   const src = `
 export const GET = async () => {

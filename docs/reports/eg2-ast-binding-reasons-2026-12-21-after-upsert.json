@@ -1,0 +1,121 @@
+{
+  "schema": "atlas.eg2-ast-binding-reasons.v1",
+  "generatedAt": "2026-12-22T05:17:43.211Z",
+  "representationId": "semantic_768_eg2_trt_rtx_v1",
+  "total": 161957,
+  "byBucket": {
+    "02_chunk_no_source_revision": 19404,
+    "03_path_not_in_ast": 34929,
+    "04_ast_is_a_different_file_revision": 208,
+    "05_no_declaration_nodes": 23560,
+    "06_chunk_no_line_range": 52,
+    "07_no_line_overlap": 20948,
+    "08_overlaps_declaration": 62856
+  },
+  "byExtension": {
+    "c": {
+      "03_path_not_in_ast": 27
+    },
+    "cc": {
+      "03_path_not_in_ast": 44
+    },
+    "cjs": {
+      "03_path_not_in_ast": 714,
+      "07_no_line_overlap": 135,
+      "08_overlaps_declaration": 135
+    },
+    "cpp": {
+      "02_chunk_no_source_revision": 3,
+      "03_path_not_in_ast": 131
+    },
+    "go": {
+      "02_chunk_no_source_revision": 10,
+      "03_path_not_in_ast": 148
+    },
+    "h": {
+      "02_chunk_no_source_revision": 2,
+      "03_path_not_in_ast": 18
+    },
+    "hpp": {
+      "03_path_not_in_ast": 11
+    },
+    "js": {
+      "02_chunk_no_source_revision": 244,
+      "03_path_not_in_ast": 61,
+      "07_no_line_overlap": 144,
+      "08_overlaps_declaration": 851
+    },
+    "json": {
+      "02_chunk_no_source_revision": 1627,
+      "03_path_not_in_ast": 287,
+      "07_no_line_overlap": 3860,
+      "08_overlaps_declaration": 9809
+    },
+    "md": {
+      "02_chunk_no_source_revision": 944,
+      "03_path_not_in_ast": 696,
+      "04_ast_is_a_different_file_revision": 27,
+      "05_no_declaration_nodes": 23560
+    },
+    "mjs": {
+      "02_chunk_no_source_revision": 103,
+      "03_path_not_in_ast": 2632,
+      "07_no_line_overlap": 6843,
+      "08_overlaps_declaration": 24011
+    },
+    "mts": {
+      "02_chunk_no_source_revision": 18,
+      "03_path_not_in_ast": 382,
+      "07_no_line_overlap": 863,
+      "08_overlaps_declaration": 3793
+    },
+    "proto": {
+      "02_chunk_no_source_revision": 6
+    },
+    "py": {
+      "02_chunk_no_source_revision": 22,
+      "03_path_not_in_ast": 10312
+    },
+    "rs": {
+      "03_path_not_in_ast": 29
+    },
+    "sh": {
+      "03_path_not_in_ast": 491
+    },
+    "sql": {
+      "02_chunk_no_source_revision": 359,
+      "03_path_not_in_ast": 3505
+    },
+    "svelte": {
+      "02_chunk_no_source_revision": 4710,
+      "03_path_not_in_ast": 6030
+    },
+    "toml": {
+      "03_path_not_in_ast": 8
+    },
+    "ts": {
+      "02_chunk_no_source_revision": 11355,
+      "03_path_not_in_ast": 9259,
+      "04_ast_is_a_different_file_revision": 181,
+      "06_chunk_no_line_range": 52,
+      "07_no_line_overlap": 9103,
+      "08_overlaps_declaration": 24257
+    },
+    "yaml": {
+      "03_path_not_in_ast": 111
+    },
+    "yml": {
+      "02_chunk_no_source_revision": 1,
+      "03_path_not_in_ast": 33
+    }
+  },
+  "astRepoIds": [
+    {
+      "repo_id": "01a13137-1378-7df9-9968-53738dbf0e48",
+      "rows": 567654
+    }
+  ],
+  "screeningOnly": true,
+  "canonicalAuthority": false,
+  "writesPerformed": false
+}

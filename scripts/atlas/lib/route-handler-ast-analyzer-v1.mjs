@@ -149,18 +149,23 @@ export function analyzeRouteHandlers(src, options = {}) {
   const handlers = [];
   const matches = [...src.matchAll(RE_HANDLER_DECLARATION)];
 
-  for (const m of matches) {
+  for (const [matchOrdinal, m] of matches.entries()) {
     const method = m[1];
     const matchIndex = m.index;
 
     // Look for opening '{' of function body
-    const searchSlice = src.slice(matchIndex, matchIndex + 500);
+    const nextDeclaration = matches[matchOrdinal + 1]?.index ?? src.length;
+    const searchSlice = src.slice(matchIndex, Math.min(matchIndex + 500, nextDeclaration));
     const arrowIdx = searchSlice.indexOf('=>');
+    // Recognize simple expression bodies before looking for a block brace.
+    // A later handler's brace must not be attributed to this handler.
+    const expressionBody = arrowIdx !== -1 &&
+      /^\s*(?:new\s+Response|json)\s*\(/.test(searchSlice.slice(arrowIdx + 2));
     let openBraceRel = -1;
 
-    if (arrowIdx !== -1) {
+    if (arrowIdx !== -1 && !expressionBody) {
       openBraceRel = searchSlice.indexOf('{', arrowIdx);
-    } else {
+    } else if (!expressionBody) {
       // Function declaration: find closing ')' of parameter list first
       const openParenRel = searchSlice.indexOf('(');
       if (openParenRel !== -1) {
@@ -189,7 +194,25 @@ export function analyzeRouteHandlers(src, options = {}) {
     let spanEnd = matchIndex;
     let analysisStatus = 'complete';
 
-    if (openBraceRel !== -1) {
+    if (expressionBody) {
+      // Stop at the closing parenthesis of the expression. A semicolon may be
+      // absent, or may occur inside a string or the next handler.
+      const expressionStart = matchIndex + arrowIdx + 2;
+      const open = src.indexOf('(', expressionStart);
+      let depth = 0, quote = '', end = -1;
+      for (let i = open; i < nextDeclaration && i < src.length; i++) {
+        const ch = src[i];
+        if (quote) {
+          if (ch === '\\') i++;
+          else if (ch === quote) quote = '';
+        } else if (ch === '"' || ch === "'" || ch === '`') quote = ch;
+        else if (ch === '(') depth++;
+        else if (ch === ')' && --depth === 0) { end = i + 1; break; }
+      }
+      handlerBody = src.slice(matchIndex, end === -1 ? matchIndex + searchSlice.length : end);
+      if (end === -1) analysisStatus = 'partial';
+      spanEnd = matchIndex + handlerBody.length;
+    } else if (openBraceRel !== -1) {
       const openBraceAbs = matchIndex + openBraceRel;
       const closeBraceAbs = findMatchingBrace(src, openBraceAbs);
       if (closeBraceAbs !== -1) {

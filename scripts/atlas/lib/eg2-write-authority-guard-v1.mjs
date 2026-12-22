@@ -153,8 +153,12 @@ export function verifyEg2BindingDerivedChunkProvenanceV1({
     : 'EXACT_ADMITTED_BINDING_SOURCE_AND_UNIQUE_CHUNK_BYTES_V1';
   const chunkId = String(row.chunkId ?? '');
   const escapedPath = sourceRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const ordinalMatch = chunkId.match(new RegExp(`^fullrepo:${escapedPath}:(\\d+)$`));
-  const knownIndexedDigest = ordinalMatch ? sha256(`${sourceRef}:${ordinalMatch[1]}:${content}`) : null;
+  // `@sha256:<hex>` is written by the indexer for a later revision of an already indexed file
+  // (qualifyChunksBySourceRevisionV1). It must name the exact bytes being verified here.
+  const ordinalMatch = chunkId.match(new RegExp(`^fullrepo:${escapedPath}(?:@(sha256:[0-9a-f]{64}))?:(\\d+)$`));
+  const idRevisionMismatch = ordinalMatch?.[1] !== undefined && ordinalMatch[1] !== fileDigest;
+  if (idRevisionMismatch) reasons.push('CHUNK_ID_REVISION_MISMATCH');
+  const knownIndexedDigest = ordinalMatch && !idRevisionMismatch ? sha256(`${sourceRef}:${ordinalMatch[2]}:${content}`) : null;
   const chunkHashContractPinned = row.contentHashScope === 'chunk' && row.contentHashAlgorithm === 'sha256'
     && Number(row.contentHashLength) === 64 && Number(row.contentHashVersion) === 1;
   const chunkHashMetadataAbsent = [row.contentHashScope, row.contentHashAlgorithm, row.contentHashLength, row.contentHashVersion]

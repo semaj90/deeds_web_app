@@ -369,7 +369,7 @@ const TOOLS = [
   {
     name: 'gpu_vram_status',
     description:
-      'Read-only GPU/VRAM status: nvidia-smi memory, llama-server :8090 /slots idle state and listener PID. Stops nothing.',
+      'Read-only GPU/VRAM status: nvidia-smi memory, llama-server :8090 /slots idle state, EG2 embedding workers (:8094 CPU, :18094 RTX), GPU lease state and the next step. Starts and stops nothing.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -598,6 +598,33 @@ function persistGpuRequestRecord(outPath, record) {
   return { record, replayed: false };
 }
 
+const GPU_LEASE_PATH = path.resolve(path.dirname(GPU_REQUESTS_PATH), 'gpu-vram-lease.json');
+const EG2_MIN_FREE_MIB = 2500; // launch-eg2-trt-rtx-worker-v1.ps1 floor
+
+async function isHealthy(port) {
+  try {
+    return (await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(2000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
+function summarizeGpuLease(lease, nowMs) {
+  if (!lease) return { state: 'MISSING' };
+  const expiresAt = lease.expiresAt ?? null;
+  const state = lease.status !== 'GPU_LEASE_GRANTED' ? String(lease.status ?? 'INVALID')
+    : Date.parse(expiresAt) > nowMs ? 'ACTIVE' : 'EXPIRED';
+  return { state, owner: lease.owner ?? null, generation: lease.generation ?? null, expiresAt };
+}
+
+function eg2NextStep({ worker18094, server8090, lease, freeMiB }) {
+  if (worker18094) return 'Worker is up. Run the writer, then POST :18094/shutdown and release the lease.';
+  if (server8090) return 'Human: run the VS Code task "Free GPU VRAM" to stop :8090.';
+  if (!(freeMiB >= EG2_MIN_FREE_MIB)) return `Free at least ${EG2_MIN_FREE_MIB} MiB of GPU memory.`;
+  if (lease.state !== 'ACTIVE') return 'scripts/manage-llama-8090-vram.ps1 -Action admit-gpu -Owner eg2-trt-rtx-18094 -MinFreeMiB 2500';
+  return 'scripts/atlas/launch-eg2-trt-rtx-worker-v1.ps1 -GpuLeaseOwner eg2-trt-rtx-18094';
+}
+
 export function createGpuVramHandlers({
   requestPath = GPU_REQUESTS_PATH,
   now = () => new Date(),
@@ -623,6 +650,14 @@ export function createGpuVramHandlers({
     };
   },
   testOnly = false,
+  probeHealth = isHealthy,
+  readLease = () => {
+    try {
+      return JSON.parse(fs.readFileSync(GPU_LEASE_PATH, 'utf8').replace(/^\uFEFF/, ''));
+    } catch {
+      return null;
+    }
+  },
 } = {}) {
   return {
     async gpuVramStatus() {
@@ -637,6 +672,12 @@ export function createGpuVramHandlers({
       } catch (e) {
         out.llamaServer8090 = { reachable: false, error: e.message };
       }
+      const [server8090, cpuWorker8094, worker18094] = await Promise.all([8090, 8094, 18094].map((port) => probeHealth(port)));
+      const lease = summarizeGpuLease(readLease(), now().getTime());
+      out.eg2 = {
+        server8090, cpuWorker8094, rtxWorker18094: worker18094, lease, minFreeMiB: EG2_MIN_FREE_MIB,
+        nextStep: eg2NextStep({ worker18094, server8090, lease, freeMiB: out.vram.freeMiB }),
+      };
       out.howToFree =
         'Human only: VS Code task "GPU: Prepare cuVS KMeans" (requires idle slots). This tool never stops anything.';
       return out;

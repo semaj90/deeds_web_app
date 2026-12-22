@@ -642,3 +642,34 @@ test('multibyte text resolves to UTF-8 byte offsets, and an offset inside a char
   const split = verifyEg2BindingDerivedChunkProvenanceV1({ ...args, row: { ...args.row, storedSourceSpan: { ...good, startByte: 4 } } });
   assert.deepEqual(split.reasons, ['STORED_SOURCE_SPAN_INVALID:SPAN_READBACK_CONTENT_MISMATCH']);
 });
+
+test('a revision-qualified fullrepo id is accepted only when it names the verified file bytes', () => {
+  const sourceRef = 'src/rev.ts';
+  const source = Buffer.from('export const rev = 1;\n');
+  const digest = createHash('sha256').update(source).digest('hex');
+  const revision = `sha256:${digest}`;
+  const content = 'export const rev = 1;';
+  const inputSha256 = 'a'.repeat(64);
+  const verify = (chunkId) => verifyEg2BindingDerivedChunkProvenanceV1({
+    row: {
+      relativePath: sourceRef, sourceRef, bindingSourceRef: sourceRef, bindingPresent: true,
+      bindingWorkspaceRevision: 'sha256:' + 'b'.repeat(64), bindingSourceRevision: revision,
+      bindingContentDigest: revision, bindingByteLength: source.length, bindingRepoId: 'deeds-web-app',
+      bindingProducerRevision: 'p1',
+      bindingChecksum: createHash('sha256').update(
+        `deeds-web-app:sha256:${'b'.repeat(64)}:${sourceRef}:${revision}:${digest}:${source.length}:p1`).digest('hex'),
+      fileContentHash: revision, content, chunkId,
+      contentHash: createHash('sha256').update(`${sourceRef}:3:${content}`).digest('hex'),
+      contentHashScope: 'chunk', contentHashAlgorithm: 'sha256', contentHashLength: 64, contentHashVersion: 1,
+      lineStart: 1, lineEnd: 1,
+    },
+    sourceBytes: source, trustedWorkspaceRevision: 'sha256:' + 'b'.repeat(64),
+    manifestSha256: 'sha256:' + 'c'.repeat(64), expectedInputSha256: inputSha256, actualInputSha256: inputSha256,
+  });
+  assert.deepEqual(verify(`fullrepo:${sourceRef}@${revision}:3`).reasons ?? [], []);
+  const wrong = verify(`fullrepo:${sourceRef}@sha256:${'d'.repeat(64)}:3`);
+  assert.ok(wrong.reasons.includes('CHUNK_ID_REVISION_MISMATCH'));
+  assert.ok(wrong.reasons.includes('CHUNK_HASH_MISMATCH_OR_UNKNOWN_RECIPE'));
+  assert.equal(verify(`fullrepo:${sourceRef}@${revision}:4`).verified, false);
+  assert.equal(verify(`fullrepo:src/other.ts@${revision}:3`).verified, false);
+});

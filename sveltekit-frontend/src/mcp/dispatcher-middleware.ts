@@ -170,7 +170,8 @@ export class DispatcherMiddleware {
       );
     }
 
-    return async (input: unknown) => {
+    return async (input: unknown, extra?: { signal?: AbortSignal }) => {
+      extra?.signal?.throwIfAborted();
       if (
         FORBIDDEN_MODEL_TOOLS.has(toolName) ||
         /^shell\./i.test(toolName) ||
@@ -209,6 +210,7 @@ export class DispatcherMiddleware {
 
       const useLangGraph = executionMode !== 'READ_ONLY' && this.langgraphEnabled;
       const executionContext: QueryExecutionContextV1 = {
+        signal: extra?.signal,
         policy: createQueryExecutionPolicyV1(executionMode),
         sideEffects: createReadOnlySideEffectReceiptBuilderV1(executionMode),
       };

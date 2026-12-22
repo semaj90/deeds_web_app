@@ -195,4 +195,30 @@ describe('transcript review POST (canonical whisper_segments path)', () => {
 		expect(response.status).toBe(404);
 		expect(mocks.whereConditions).toHaveLength(0);
 	});
+
+	it('reads a stored rejection back as rejected, not as unreviewed', async () => {
+		mocks.canonicalRows = [{
+			id: SEGMENT_ID, startMs: 0, endMs: 900, text: 'speech', language: 'en', translatedText: null,
+			speaker: null, confidence: 0.5, model: 'faster-whisper', metadataJson: { sourceRevision: `sha256:${SOURCE_HASH}`, reviewStatus: 'rejected' },
+		}];
+		const response = await GET({
+			params: { id: EVIDENCE_ID },
+			locals: { user: { id: '7' } },
+			url: new URL(`http://localhost/api/evidence/${EVIDENCE_ID}/transcript`),
+		} as never);
+		expect(await response.json()).toMatchObject({ segments: [{ reviewStatus: 'rejected' }] });
+	});
+
+	it('refuses a request with no user even when the dev bypass variable is set', async () => {
+		vi.stubEnv('DEV_BYPASS_AUTH', 'true');
+		const url = new URL(`http://localhost/api/evidence/${EVIDENCE_ID}/transcript`);
+		const read = await GET({ params: { id: EVIDENCE_ID }, locals: {}, url } as never);
+		const write = await POST({
+			params: { id: EVIDENCE_ID }, locals: {},
+			request: reviewRequest({ segmentId: SEGMENT_ID, reviewStatus: 'approved' }),
+		} as never);
+		expect([read.status, write.status]).toEqual([401, 401]);
+		expect(mocks.selectCalls).toBe(0);
+		vi.unstubAllEnvs();
+	});
 });

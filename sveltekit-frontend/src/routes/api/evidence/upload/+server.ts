@@ -50,6 +50,7 @@ import { ENV } from '$lib/server/env.server.js';
 import { resolveEvidenceUploaderId } from '$lib/server/evidence/evidence-upload-identity.js';
 import { z } from 'zod';
 import { getRedis } from '$lib/server/redis.js';
+import { storeEvidenceImagePreviewV1 } from '$lib/server/rendering/evidence-image-preview-v1.js';
 import { classifyDocument } from '$lib/server/nlp/analyzer.js';
 import { createYOLOService } from '$lib/server/yolo.js';
 import { LLAMA_SERVER_BASE_URL, LOCAL_VLM_MODEL } from '$lib/server/ai/local-llama-provider.js';
@@ -544,6 +545,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         jobId,
         evidenceId,
       });
+    }
+
+    // 128px indexed preview for image uploads. Runs after the job is queued, so it cannot
+    // affect the upload or its cleanup. It is derived only and never OCR or detector input.
+    if (file.type.startsWith('image/')) {
+      const preview = await storeEvidenceImagePreviewV1({
+        evidenceId,
+        sourceRevision: formatEvidenceSourceRevisionV1(fileHash),
+        bytes: buffer,
+        originalObjectKey: objectKey,
+        put: ({ objectKey, bytes, contentType }) =>
+          putFileToSeaweed({ bucket: BUCKET, objectKey, bytes, contentType, metadata: { 'X-Evidence-Hash': fileHash } }),
+      });
+      if (preview.status === 'UNAVAILABLE') {
+        console.warn('[Upload] 128px preview unavailable', { evidenceId, reason: preview.reason });
+      }
     }
 
     // 4b. Audit log — chain of custody

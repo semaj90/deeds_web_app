@@ -1,0 +1,26 @@
+{
+  "schema": "atlas.eg2-ast-declaration-upsert.v1",
+  "generatedAt": "2026-12-22T05:14:01.972Z",
+  "mode": "APPLY",
+  "parser": "ast-grep-napi@0.45.3",
+  "workspaceId": "625743d2-092b-4fa8-abe0-9dc094920c80",
+  "counts": {
+    "paths": 10036,
+    "fileNotFoundOrChanged": 1028,
+    "alreadyHasDeclarations": 3,
+    "refused": {},
+    "noDeclarations": 1772,
+    "filesWritten": 7233,
+    "rowsOffered": 44383,
+    "rowsInserted": 44383,
+    "rowsSkippedByConflict": 0,
+    "ambiguousNamesDeferred": 1253,
+    "fileErrors": 0
+  },
+  "rowsPresentAfterTransaction": 44383,
+  "idsFile": ".tmp/atlas/eg2-ast-upsert-ids-2026-12-22T05-14-01-958Z.json",
+  "idsSha256": "13a314904e8765c96f67e58fc24ee6f4b2fe4c467ec60a629d51769c13c8f6b8",
+  "identity": "per-file sha256 match only; no admitted workspace snapshot",
+  "canonicalAuthority": false,
+  "writesPerformed": true
+}
