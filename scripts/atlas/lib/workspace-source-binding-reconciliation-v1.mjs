@@ -106,6 +106,7 @@ export function planWorkspaceSourceBindingsV1({
 		sourceRevisionMismatch: 0,
 		alreadyBound: 0,
 		bindingConflict: 0,
+		alreadyBoundOtherProducer: 0,
 		duplicateExistingBindings: 0,
 		candidateBindings: 0,
 	};
@@ -193,9 +194,17 @@ export function planWorkspaceSourceBindingsV1({
 			continue;
 		}
 		if (actualRows.length === 1) {
-			if (bindingEquals(actualRows[0], expected)) {
+			// Same source bytes bound under an older producer label counts as bound. The row is not rewritten.
+			const actual = actualRows[0];
+			const relabeled = { ...expected, producerRevision: actual.producer_revision };
+			const sameSource = bindingEquals(actual, { ...relabeled, bindingChecksum: bindingChecksum(relabeled) });
+			// Only labels from the same reconciliation producer and admitted revision are equivalent.
+			const family = (label) => /^(workspace-revision-content-reconciliation\.v1):[0-9a-f]+(-vs-[0-9a-f]+)$/.exec(label)?.slice(1).join('');
+			const equivalent = sameSource && family(expected.producerRevision) !== undefined && family(actual.producer_revision) === family(expected.producerRevision);
+			if (bindingEquals(actual, expected) || equivalent) {
 				counts.alreadyBound += 1;
-				sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: 'ALREADY_BOUND' });
+				if (actual.producer_revision !== expected.producerRevision) counts.alreadyBoundOtherProducer += 1;
+				sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: actual.producer_revision === expected.producerRevision ? 'ALREADY_BOUND' : 'ALREADY_BOUND_EQUIVALENT_PRODUCER' });
 			} else {
 				counts.bindingConflict += 1;
 				sourceRefDispositions.push({ sourceRef: expected.sourceRef, disposition: 'BINDING_CONFLICT' });

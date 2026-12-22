@@ -1375,3 +1375,76 @@ Next, in order:
 - [ ] Recompute convergence residuals on one authority snapshot before using any PageRank feature.
 - [ ] Classify the remaining owners (PageRank, PPR, spectral, GraphSAGE, Naive Bayes, logistic regression, HMM, Viterbi, GRU, RNN, MLP, XGBoost, Karpathy) as LIVE, IMPLEMENTED_UNQUALIFIED, HISTORICAL, FIXTURE_ONLY, SUPERSEDED or MISSING.
 - [ ] Read the RLM transport and citation receipts; check Mastra and LangGraph; trace the 13D feature producers for the 64-candidate replay; find the source of the 635-record ontology corpus.
+
+## Wave 50 (2026-12-22): read-only checks, no database writes, no admission
+
+- RRF: live `POST /api/retrieval/rrf` (`strategy: weighted`) returned finite scores; GET 200.
+- Tests: 134 DSPy pytest passed; 10 vitest passed (2 Mastra specs, RRF parity). `svelte-check-native`: 2201 files, 0 errors.
+- Binding dry run on the already admitted snapshot (`a79485b0…`, owner execution `01a2805d…`): 10,956 candidates, set `sha256:09141b25394eeec48519bdac331005e520ae52e8696df86280646813c6beb702`, 0 inserted. Report `.tmp/atlas/binding-dryrun-admitted-20261222-v1.json`.
+- [x] 20,056 `bindingConflict` rows explained: all label-only (Wave 51).
+- [ ] Admit fresh snapshot `815abd3e…` (not approved).
+- RLM smoke (in-process, `:8090` + `:8095`, `PROPOSAL_ONLY`, no writes): passed, 3 model calls, 2 identical tool calls, 26.3 s. Needed `deno==2.9.9` in Windows Python 3.13 (installed), its `Scripts` dir on `PATH`, and `NODE_OPTIONS` unset in VS Code terminals. Live `POST :8122/v1/rlm` in `atlas-dspy-repair-worker` (started for this, left running): 200, same answer and token counts, 7.6 s.
+- PowerShell executor: see Wave 51.
+- [ ] Binding storage: 981,587 rows, 36,055 distinct (ref, source revision), 44 workspace revisions, 1583 MB. Design a version table plus per-revision delta (rehearsal and approval required).
+
+## Wave 51 (2026-12-22): read-only census and two local code changes; no database writes, admission or commit
+
+- P0.1: planner sub-counted these first (counter later replaced by `alreadyBoundOtherProducer`); dry run showed 20,056 of 20,056 conflicts are the same source bytes under label `e0dc2711`. All 20,240 existing rows equal the snapshot on revision, digest, length and ordinal. Unqualified 2,440 = 1,240 not in graph, 501 content mismatch, 342 not in registry, 357 registry mismatch. Candidate set unchanged (`09141b25…`). Tests 7/7. Report `.tmp/atlas/binding-dryrun-classified-20261222-v1.json`.
+- [x] Operator decision 2026-12-22: producer-only rows count as already bound (planner changed; dry run 20,056 `alreadyBound`, 0 conflicts, 10,956 candidates). Bindings keep an FK to `atlas_source_refs (repo_id, source_ref_key)`.
+- P0.2: 215 snapshot manifests (2.4 GB), 46 tracked; many scripts reference that directory. Several git worktrees are marked prunable (not pruned).
+- [ ] Implement incremental indexing: design in Wave 51b (needs rehearsal and approval). `.tmp` sizes not yet measured.
+- P1: `atlas_ontology_linked_tuples` has 0 rows. Writers: `scripts/atlas/materialize-kag-contracts-v1.mts` (needs `--apply`), `ontology-linked-tuple-postgres.ts`. KMeans/SOM coverage: see the Wave 46 census above.
+- [ ] Neo4j live coverage and PageRank/PPR convergence: not measured.
+- P2: CPU FP64 vs ATen CPU on 2,048 EG2 FP32 rows, 64 queries: ordered top-10 equal 64/64, max abs error 7.9e-7. `matchNesLutMask` (production addon) matched a JS oracle in 11/11 sizes. EG2 HNSW index scan with iterative scan: 220 ms, one query, 866 blocks read.
+- [ ] RRF: `SearchRuntime` fuses through `fuseSearchRuntimeCandidates` (`search-runtime.ts`). Other primitives with non-test importers: `rrf-fusion` 3, `rrf-combiner` 3, `rrf-fuse` 3, `compute-rrf-score` 1, `rrf-multi-vector` 1; `retrieval-fusion-rrf` 0. `multi-vector-rrf` 1; `rrf-oracle` 0. Consolidation stays with `parent-atlas-rrf-fusion-consolidation`.
+- P3: preview only, id rule `task_id == stableKey`: 2,258 insert, 130 update (128 pending>completed, 2 completed>pending), 4,127 unchanged, 258 in Kanban with no matching task. `.tmp/atlas/kanban-diff-preview-20261222.json`.
+- P4: Deno 2.9.9 confirmed in the worker image. New `scripts/atlas/lib/controlled-powershell-executor-v1.mjs` (two read-only operations, not wired to any tool surface), 3/3 tests, one live `port-listener` call.
+
+## Wave 51b (2026-12-22): design and remaining census (proposal only, nothing applied)
+
+- Postgres graph coverage: `graph_node_metrics` 351,276 rows for 58,546 packets (repeated runs); `atlas_graph_authority_scores_v2` 162,234 rows with 2 distinct `pagerank_raw` values, so not a ranking feature. No table name matches spectral, GraphSAGE or PPR.
+- Indexing proposal, no second registry: keep `atlas_source_refs` as current identity. Add a version table keyed `(repo_id, source_ref_key, source_revision)` holding digest and length; add a revision table holding `workspace_revision` and its parent; add a change table `(workspace_revision, source_ref_key, ADDED|CHANGED|REMOVED, source_revision)`. A revision's file list is the parent's list plus its changes. Stale = a newer version exists; superseded = replaced by a later change; removed = `REMOVED` change. Existing bindings stay as history; a view must reproduce one full revision row-for-row before any writer changes. Capture already hashes content (`workspace-digest-cache-v1.json`), so unchanged digests produce no rows.
+- `.tmp` retention classes (no deletion): (1) cited by a ledger or receipt: keep, or copy under `docs/reports/archive/` with SHA-256; (2) digest caches and regenerable snapshots: keep the latest; (3) session scratch with no citation: archive candidate after review.
+
+## HANDOFF 2026-12-22 (after Wave 51)
+
+**State:** branch `session/2026-12-16-eg2-convergence`, last commit `817fd2fc2b8` (not pushed). Staged, not committed: this file, the binding planner and its test, the controlled PowerShell executor and its test. The binding insert below is the only database write; no new admission.
+
+**Binding dry run (current):** owner execution `01a2805d-b53c-7746-9f7c-42ab7c90354c`, admitted revision `a79485b0…`: 20,056 already bound, 10,956 candidates, set `sha256:09141b25394eeec48519bdac331005e520ae52e8696df86280646813c6beb702`. Report `.tmp/atlas/binding-dryrun-reuse-20261222-v1.json`.
+
+**Next, in order:**
+1. Commit the staged files (needs approval).
+2. DONE 2026-12-22 (operator: "insert it"): 10,956 bindings inserted and read back, table 981,587 -> 992,543, 31,196 at `a79485b0…`. Receipt `docs/reports/eg2-binding-insert-2026-12-22.json`. Planner now accepts only the same reconciliation producer family as equivalent (`ALREADY_BOUND_EQUIVALENT_PRODUCER`), tests 7/7.
+3. Admit a fresh snapshot (`815abd3e…`, or recapture) so current files can be bound; archive the current admission receipt first (not approved yet).
+4. Then the EG2 backfill (GPU lease and `:8090` procedure, not approved).
+5. Open: `.tmp` size, Neo4j coverage, PageRank/PPR convergence, RRF consolidation, incremental indexing (Wave 51b design).
+
+**Environment left behind:**
+- `atlas-dspy-repair-worker` started and left running on `127.0.0.1:8122`.
+- `deno==2.9.9` installed in Windows Python 3.13. Host RLM runs need its `Scripts` dir on `PATH` and `NODE_OPTIONS` unset in VS Code terminals.
+- Not from this session, left alone: `claude-mem`, `turbovec`, the moved hypergraph doc, and the changes under `sveltekit-frontend/src/routes/api/admin/atlas/registry/search/`.
+
+### EG2 backfill plan (read-only count 2026-12-22, not run)
+
+- Chunks 399,533; with a binding at `a79485b0…` (ref and revision match) 243,154; of those 147,502 have a `semantic_768_eg2_trt_rtx_v1` vector and **95,652 do not** (upper bound, before the provenance audit). 228,206 chunks lack a vector overall.
+- Embedding time estimate from the 2026-12-09 benchmark: about 20–42 min at 2,300–4,900 chunks/min; about 160 min at the 600/min planning floor (writes and verification).
+- Order: (1) stop other writers to the repo; (2) provenance audit and manifest for the 95,652; (3) operator stops `:8090`; (4) RTX worker on `:18094` with a verified lease, default `-BatchSize 4`; (5) 100-row canary with readback and `--verify-gpu-run`; (6) full run; (7) stop worker, restore `:8090`, check `vision=True`.
+- Approvals still needed: `:8090` release, canary writes, full-run writes.
+
+## RESUME HERE (2026-12-22, written for context compaction)
+
+- **Git:** branch `session/2026-12-16-eg2-convergence`, HEAD `817fd2fc2b8` (unpushed). Staged, uncommitted (7 files): this file, `docs/reports/eg2-binding-insert-2026-12-22.json`, `scripts/atlas/apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs`, `scripts/atlas/lib/workspace-source-binding-reconciliation-v1{,.test}.mjs`, `scripts/atlas/lib/controlled-powershell-executor-v1{,.test}.mjs`. Commit needs approval; do not stage the foreign changes listed in the HANDOFF above.
+- **Done:** 10,956 bindings inserted and read back. This supersedes the earlier "not inserted", "not committed decision" and dry-run-only wording above, and commit is now step 1 while step 2 is complete.
+- **Next:** step 3 of the HANDOFF (fresh snapshot admission, not approved) is not needed to start the EG2 backfill of the 95,652 bound chunks; follow the backfill plan above. Approvals still needed: commit, `:8090` release (operator), canary writes, full-run writes. Stop other repo writers first.
+- **Not yet done:** provenance audit and manifest for the 95,652; `.tmp` size report (`du` task finished, output not reviewed); Neo4j coverage; PageRank/PPR convergence; RRF consolidation fixtures (check what `rrf-oracle` is for before retiring it).
+- **Left running/installed:** `atlas-dspy-repair-worker` on `:8122`; `deno==2.9.9` in Windows Python 3.13.
+
+## HANDOFF 2026-12-22 ~12:35 PT (supersedes the RESUME HERE block above where they differ)
+
+- **Correction:** the "EG2 backfill plan ... not run" wording is incomplete. A partial run earlier on 2026-12-22 (00:48–01:30, logs `.tmp/atlas/eg2-backfill/`) had already inserted 9,370 vectors (audit: 9,370 exact proofs of 11,761). The 95,652 count was taken after that run.
+- **Candidates for the next run (read-only):** bound at `a79485b0…` with no vector, any chunk revision: 147,213; of those 118,586 are in today's disk-text manifest. Manifest `.tmp/atlas/eg2-bound-missing-20261222/manifest.ndjson`, `sha256:49f9c81f8ab957c4a2f35df134dfd3f2aaa96f5d80e60a4bf6be0578f42de6d2`.
+- **Provenance audit: running** when this was written (`audit-eg2-binding-derived-provenance-readonly-v1.mjs`, output `.tmp/atlas/eg2-bound-missing-20261222/audit.json`). No result recorded here. Only rows with an exact proof may be embedded.
+- **Disk:** C: 6.4 GB free. Stored vectors cost about 13.3 KB each with indexes (~1.3 GB for 95k), plus up to about 1 GB of WAL. Check free space before the full run.
+- **Next:** read `audit.json` → parent plan from proven rows (`build-eg2-parent-batch-plan-v1.mts`) → grant check → `:8090` release, canary, full run (each needs approval).
+- **Open:** `.tmp` size report (first `du` timed out; rerun in progress), Neo4j coverage, PageRank/PPR convergence, RRF consolidation fixtures.
+- **Left running:** `atlas-dspy-repair-worker` on `:8122`.

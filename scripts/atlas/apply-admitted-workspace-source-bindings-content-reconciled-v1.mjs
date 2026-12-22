@@ -206,7 +206,7 @@ try {
       ...plan.counts,
       wholePlanCandidateBindings: plan.rows.length,
       requestedScopedSourceRefs: sourceRefScope?.length ?? null,
-      alreadyBoundScopedSourceRefs: sourceRefScope?.filter((sourceRef) => dispositionBySourceRef.get(sourceRef) === 'ALREADY_BOUND').length ?? null,
+      alreadyBoundScopedSourceRefs: sourceRefScope?.filter((sourceRef) => dispositionBySourceRef.get(sourceRef)?.startsWith('ALREADY_BOUND')).length ?? null,
       bindingConflictScopedSourceRefs: sourceRefScope?.filter((sourceRef) => dispositionBySourceRef.get(sourceRef) === 'BINDING_CONFLICT').length ?? null,
       unresolvedScopedSourceRefs: unresolvedScopedRefs.length,
       candidateBindings: bindingRows.length,

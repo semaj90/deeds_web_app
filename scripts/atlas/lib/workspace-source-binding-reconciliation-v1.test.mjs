@@ -108,6 +108,12 @@ test('existing exact bindings are idempotent; conflicting rows are not overwritt
 	assert.equal(exact.rows.length, 0);
 	const conflicting = planWorkspaceSourceBindingsV1(base({ existingBindings: [{ ...row, content_digest: 'c'.repeat(64) }] }));
 	assert.equal(conflicting.counts.bindingConflict, 1);
+	assert.equal(conflicting.counts.alreadyBoundOtherProducer, 0);
+	const otherProducer = createHash('sha256').update(`${expected.repoId}:${expected.workspaceRevision}:${expected.sourceRef}:${expected.sourceRevision}:${expected.contentDigest}:${expected.byteLength}:older`, 'utf8').digest('hex');
+	const relabeled = planWorkspaceSourceBindingsV1(base({ existingBindings: [{ ...row, producer_revision: 'older', binding_checksum: otherProducer }] }));
+	assert.equal(relabeled.counts.bindingConflict, 1);
+	assert.equal(relabeled.counts.alreadyBoundOtherProducer, 0);
+	assert.equal(relabeled.rows.length, 0);
 	assert.deepEqual(conflicting.sourceRefDispositions, [{ sourceRef: 'src/a.ts', disposition: 'BINDING_CONFLICT' }]);
 	assert.equal(conflicting.rows.length, 0);
 });
