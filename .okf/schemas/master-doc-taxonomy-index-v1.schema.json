@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "status", "canonicalAuthority", "inputs", "sources", "checksum"],
+  "properties": {
+    "schema": { "const": "atlas.master-doc-taxonomy-index.v1" },
+    "status": { "const": "PROPOSAL_ONLY" },
+    "canonicalAuthority": { "const": false },
+    "inputs": {
+      "type": "object", "required": ["catalog", "apiCatalog", "taxonomy"], "additionalProperties": false,
+      "properties": {
+        "catalog": { "$ref": "#/$defs/digest" }, "apiCatalog": { "$ref": "#/$defs/digest" },
+        "taxonomy": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } },
+    "checksum": { "$ref": "#/$defs/digest" }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["sourceId", "urls", "packages", "lockEvidence", "pythonEvidence", "domainProposal", "versionQualification", "installedVersion", "sourceRevision", "acquisition", "authority"],
+      "properties": {
+        "sourceId": { "type": "string", "minLength": 1 },
+        "urls": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^https://" } },
+        "packages": { "type": "array", "items": { "type": "string" } },
+        "lockEvidence": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["package", "version", "lockPath", "lockDigest", "authority"],
+            "properties": {
+              "package": { "type": "string" }, "version": { "type": "string" },
+              "lockPath": { "type": "string" }, "lockDigest": { "$ref": "#/$defs/digest" },
+              "authority": { "const": "LOCKFILE_ONLY" }
+            }
+          }
+        },
+        "pythonEvidence": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["package", "version", "runtime", "authority"],
+            "properties": {
+              "package": { "type": "string" }, "version": { "type": "string" }, "runtime": { "type": "string" },
+              "authority": { "const": "RUNTIME_METADATA_ONLY" }
+            }
+          }
+        },
+        "domainProposal": { "type": ["string", "null"] },
+        "versionQualification": { "const": "UNVERIFIED" },
+        "installedVersion": { "type": "null" },
+        "sourceRevision": { "$ref": "#/$defs/digest" },
+        "acquisition": {
+          "type": "object", "additionalProperties": false,
+          "required": ["preferred", "fallback", "maximumPages", "maximumDepth"],
+          "properties": {
+            "preferred": { "const": "DIRECT_OR_BEAUTIFULSOUP" },
+            "fallback": { "const": "FIRECRAWL_V2_EXPLICIT" },
+            "maximumPages": { "const": 5 }, "maximumDepth": { "const": 0 }
+          }
+        },
+        "authority": { "const": false }
+      }
+    }
+  }
+}

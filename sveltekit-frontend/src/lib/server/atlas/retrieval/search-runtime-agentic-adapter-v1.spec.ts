@@ -108,10 +108,31 @@ describe('SearchRuntime agentic adapter v1', () => {
 		const request = { taskId: 'task:fixture', query: 'originalEvidence', limit: 5, workspaceRevision,
 			representationId: 'semantic_768' as const, admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }] };
 		const expectedQueryVectorSha256 = `sha256:${'d'.repeat(64)}`;
+		const base = await f.search({ text: 'originalEvidence' });
+		f.searchMock.mockClear();
+		f.searchMock.mockResolvedValueOnce({ ...base, proof: { laneReceipts: [{ lane: 'go-retrieval',
+			status: 'ok', executionStatus: 'SUCCESS', verifiedQueryVectorSha256: expectedQueryVectorSha256 }] } } as never);
 		await adapter.searchRuntimeFusedCandidates({ ...request, expectedQueryVectorSha256 });
 		expect((f.searchMock.mock.calls as unknown as [unknown, { expectedQueryVectorSha256: string }][])[0]?.[1].expectedQueryVectorSha256).toBe(expectedQueryVectorSha256);
 		await expect(adapter.searchRuntimeFusedCandidates({ ...request, expectedQueryVectorSha256: 'invalid' })).rejects.toThrow('QUERY_VECTOR_DIGEST_INVALID');
 		expect(f.searchMock).toHaveBeenCalledTimes(1);
+	});
+	it('refuses missing, substituted or duplicate query receipts from a runtime provider', async () => {
+		const f = fixture();
+		const base = await f.search({ text: 'originalEvidence' });
+		const digest = `sha256:${'d'.repeat(64)}`;
+		const receipt = { lane: 'go-retrieval', status: 'ok', executionStatus: 'SUCCESS', verifiedQueryVectorSha256: digest };
+		const adapter = createSearchRuntimeAgenticAdapterV1({ taskScope: f.taskScope, grantProvider: f.grantProvider,
+			ordinalMap: f.ordinalMap, sourceFetchPort: f.sourceFetchPort, representationRevision,
+			searchRuntime: { search: f.search }, graphRevision });
+		const request = { taskId: 'task:fixture', query: 'originalEvidence', limit: 5, workspaceRevision,
+			representationId: 'semantic_768' as const, admittedSourceBindings: [{ sourceRef: 'src/original.ts', sourceRevision }],
+			expectedQueryVectorSha256: digest };
+		for (const laneReceipts of [[], [{ ...receipt, verifiedQueryVectorSha256: `sha256:${'e'.repeat(64)}` }],
+			[receipt, receipt], [{ ...receipt, executionStatus: 'FAILED' }]]) {
+			f.searchMock.mockResolvedValueOnce({ ...base, proof: { laneReceipts } } as never);
+			await expect(adapter.searchRuntimeFusedCandidates(request)).rejects.toThrow('AGENTIC_SEARCH_QUERY_VECTOR_RECEIPT_MISMATCH');
+		}
 	});
 	it('forwards cancellation and refuses hydration if cancelled during search', async () => {
 		const f = fixture();

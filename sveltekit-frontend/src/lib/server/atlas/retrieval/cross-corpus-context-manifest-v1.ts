@@ -2,7 +2,7 @@ import {
   candidateOrdinalMapChecksum, type OrdinalUniverseMapV1,
 } from '../features/canonical-candidate-v1.js';
 import { createHash } from 'node:crypto';
-import { candidateFeatureSnapshotOrdinalMapBindingErrorV1, buildExternalDocLexicalFeatureSnapshotV1, type ExternalDocCandidateFeatureSnapshotV1, type CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { candidateFeatureSnapshotOrdinalMapBindingErrorV1, buildExternalDocLexicalFeatureSnapshotV1, verifyExternalDocDenseFeatureSnapshotV1, type ExternalDocDenseFeatureSnapshotV1, type ExternalDocCandidateFeatureSnapshotV1, type CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import {
   buildContextManifestV2, computeOrderedSelectionChecksumV1, computeSelectedOrdinalSetChecksumV1,
@@ -27,7 +27,10 @@ export function buildCrossCorpusContextManifestV1(input: {
   fusion: CrossCorpusFusionResultV1;
   /** Optional independently materialized code features, bound to their parent ordinal maps. */
   codeFeatureSnapshots?: readonly CandidateFeatureSnapshotV1[];
-  externalDocFeatureSnapshots?: readonly ExternalDocCandidateFeatureSnapshotV1[];
+  externalDocFeatureSnapshots?: readonly (ExternalDocCandidateFeatureSnapshotV1 | ExternalDocDenseFeatureSnapshotV1)[];
+  /** Query-provider readback for dense document lanes, scoped to this request. */
+  externalDocQueryBindings?: readonly { ordinalMapChecksum: string; requestId: string; queryDigest: string;
+    queryVectorChecksum: string; queryRecipeRevision: string; representationRevision: string }[];
   retrievalPolicyRevision: string;
   acePlaybookRevision: string;
   /** Optional tokenizer-selected subset, in the original fusion order. */
@@ -66,10 +69,29 @@ export function buildCrossCorpusContextManifestV1(input: {
   });
   for (const snapshot of input.externalDocFeatureSnapshots ?? []) {
     const lane = input.lanes.find(l => l.universe.universeKind === 'EXTERNAL_DOC_CHUNK'
-      && l.universe.ordinalMap.ordinalMapChecksum === snapshot.ordinalMapChecksum);
+      && l.universe.ordinalMap.ordinalMapChecksum === snapshot.ordinalMapChecksum
+      && (snapshot.schema === 'atlas.external-doc-dense-feature-snapshot.v1'
+        ? l.logicalLane === 'SEMANTIC' : l.universe.ordinalMap.schema === 'atlas.external-doc-lexical-ordinal-map.v1'));
     if (!lane || lane.universe.universeKind !== 'EXTERNAL_DOC_CHUNK')
       throw new Error('CROSS_CONTEXT_FEATURE_PARENT_MISSING');
     const map = lane.universe.ordinalMap;
+    if (snapshot.schema === 'atlas.external-doc-dense-feature-snapshot.v1') {
+      const bindings = (input.externalDocQueryBindings ?? []).filter(binding => binding.ordinalMapChecksum === snapshot.ordinalMapChecksum);
+      const binding = bindings[0];
+      if (map.schema !== 'atlas.external-doc-candidate-ordinal-map.v1' || lane.logicalLane !== 'SEMANTIC'
+        || bindings.length !== 1 || !binding || binding.requestId !== input.requestId || binding.queryDigest !== queryDigestFor(input.query)
+        || binding.queryVectorChecksum !== snapshot.queryVectorChecksum || binding.queryRecipeRevision !== snapshot.queryRecipeRevision
+        || binding.representationRevision !== snapshot.representationRevision
+        || !verifyExternalDocDenseFeatureSnapshotV1({ ordinalMap: map, featureSnapshot: { universeKind: 'EXTERNAL_DOC_CHUNK', snapshot },
+          expectedRepresentationRevision: snapshot.representationRevision, expectedProducerRevision: snapshot.producerRevision })
+        || lane.selection.universeKind !== 'EXTERNAL_DOC_CHUNK'
+        || lane.selection.selection.selectedCandidates.some(row => snapshot.rows[row.candidateOrdinal]?.cosine !== row.score)) {
+        throw new Error('CROSS_CONTEXT_DOC_FEATURE_BINDING_MISMATCH');
+      }
+      featureBindings.push({ ordinalMapChecksum: snapshot.ordinalMapChecksum, snapshotChecksum: snapshot.snapshotChecksum,
+        featureRevision: snapshot.featureRevision });
+      continue;
+    }
     if (map.schema !== 'atlas.external-doc-lexical-ordinal-map.v1'
       || map.queryChecksum !== 'sha256:' + canonicalSha256V1({ schema: 'atlas.external-doc-fts-query.v1', query: input.query.trim().slice(0, 300) }))
       throw new Error('CROSS_CONTEXT_DOC_FEATURE_QUERY_MISMATCH');
@@ -79,7 +101,7 @@ export function buildCrossCorpusContextManifestV1(input: {
     featureBindings.push({ ordinalMapChecksum: snapshot.ordinalMapChecksum, snapshotChecksum: snapshot.snapshotChecksum,
       featureRevision: snapshot.featureRevision });
   }
-  if (new Set(featureBindings.map(binding => binding.ordinalMapChecksum)).size !== featureBindings.length)
+  if (new Set(featureBindings.map(binding => `${binding.ordinalMapChecksum}:${binding.featureRevision}`)).size !== featureBindings.length)
     throw new Error('CROSS_CONTEXT_FEATURE_PARENT_DUPLICATE');
   const featureRevision = featureBindings.length ? 'sha256:' + canonicalSha256V1({
     schema: 'atlas.cross-corpus-feature-bindings.v1',
@@ -105,7 +127,12 @@ export function buildCrossCorpusContextManifestV1(input: {
       if (!parent) throw new Error('CROSS_CONTEXT_PARENT_MISSING');
       const identity = {
         ordinal: row.candidateOrdinal,
-        parentChecksum: selection.selection.parentOrdinalMapChecksum,
+        // Document maps may bind the same verified source coordinates to
+        // different lexical and dense query recipes.
+        parentChecksum: doc && 'chunkId' in parent ? canonicalSha256V1({ chunkId: parent.chunkId,
+          pageId: parent.pageId, sourceRevision: parent.sourceRevision, chunkEvidenceRevision: parent.chunkEvidenceRevision,
+          chunkChecksum: parent.chunkChecksum, startByte: parent.startByte, endByte: parent.endByte, url: parent.url })
+          : selection.selection.parentOrdinalMapChecksum,
         logicalLanes: new Set(logicalLane ? [logicalLane] : []),
         sourceRef: doc && 'url' in parent ? parent.url : packet ? row.sourceRef : 'sourcePath' in row ? row.sourcePath : '',
         sourceRevision: doc || packet ? row.sourceRevision : 'sourceFileRevision' in row ? row.sourceFileRevision : '',
@@ -114,7 +141,7 @@ export function buildCrossCorpusContextManifestV1(input: {
       const previous = identities.get(key);
       if (previous) {
         if (!logicalLane || !previous.logicalLanes.size || previous.logicalLanes.has(logicalLane)
-          || previous.ordinal !== identity.ordinal || previous.parentChecksum !== identity.parentChecksum
+          || (!doc && previous.ordinal !== identity.ordinal) || previous.parentChecksum !== identity.parentChecksum
           || previous.sourceRef !== identity.sourceRef || previous.sourceRevision !== identity.sourceRevision) {
           throw new Error('CROSS_CONTEXT_DUPLICATE_IDENTITY');
         }
@@ -208,6 +235,10 @@ export function buildCrossCorpusContextManifestV1(input: {
     ...(workspaceRevision ? { workspaceRevision } : {}),
     ...(input.taskBinding ? { taskBinding: input.taskBinding } : {}),
   });
+}
+
+function queryDigestFor(query: string): string {
+  return createHash('sha256').update(query).digest('hex');
 }
 
 function universeTaskLine(

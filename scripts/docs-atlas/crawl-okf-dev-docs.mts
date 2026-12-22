@@ -11,6 +11,7 @@ import { mergeOkfDevCorpusRowsV1, summarizeOkfDevCorpusRowsV1 } from './lib/okf-
 import { recoverOkfDevPartialPageV1 } from './lib/okf-dev-partial-page-recovery-v1.mjs';
 import { publishOkfDevCorpusGenerationV1, resolveOkfDevPublishedCorpusV1, writeOkfCrawlFailureReceiptV1 } from './lib/okf-dev-publication-v1.mjs';
 import { normalizeOkfDevSourceManifestV1, orderOkfDevFetchersV1 } from './lib/okf-dev-source-manifest-adapter-v1.mjs';
+import { validateFirecrawlV2ResponseV1 } from './lib/firecrawl-v2-response-v1.mjs';
 
 type ManifestSource = {
   source_id: string;
@@ -98,7 +99,7 @@ const execFileAsync = promisify(execFile);
 const dryRun = args.includes('--dry-run');
 const append = args.includes('--append');
 const sourceIdFilter = args.find((arg) => arg.startsWith('--source-id='))?.slice('--source-id='.length);
-const allowFirecrawl = !args.includes('--no-firecrawl');
+const allowFirecrawl = args.includes('--allow-firecrawl') && !args.includes('--no-firecrawl');
 const limitArg = args.find((arg) => arg.startsWith('--limit='));
 const limit = limitArg ? Number(limitArg.split('=')[1]) : Number.POSITIVE_INFINITY;
 const crawlRunId = `${new Date().toISOString().replace(/[^0-9TZ]/g, '')}-${crypto.randomBytes(8).toString('hex')}`;
@@ -224,8 +225,9 @@ async function fetchWithFirecrawl(url: string) {
   const apiKey = process.env.FIRECRAWL_API_KEY;
   if (!apiKey) return null;
 
-  const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
+  const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
@@ -242,13 +244,8 @@ async function fetchWithFirecrawl(url: string) {
   }
 
   const payload = await response.json() as any;
-  const markdown = payload.markdown ?? payload.data?.markdown ?? payload.content ?? '';
-  const title = payload.metadata?.title ?? payload.title ?? new URL(url).hostname;
-  return {
-    title,
-    markdown,
-    raw: payload,
-  };
+  return validateFirecrawlV2ResponseV1({ responseOk: response.ok, httpStatus: response.status,
+    payload, requestedUrl: url });
 }
 
 async function fetchWithFallback(url: string) {

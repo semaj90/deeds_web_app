@@ -18,8 +18,8 @@ export const graphFeatureSnapshotRowV1Schema = z.object({
   sourceRef: z.string().min(1).optional(),
   sourceRevision: z.string().min(1).optional(),
   graphRevision: z.string().min(1),
-  pagerank: z.number().finite().nullable(),
-  personalizedPageRank: z.number().finite().nullable(),
+  pagerank: z.number().finite().min(0).max(1).nullable(),
+  personalizedPageRank: z.number().finite().min(0).max(1).nullable(),
   communityId: z.string().min(1).nullable(),
   algorithmRevisions: z.array(z.string().min(1)),
 }).strict();
@@ -46,6 +46,25 @@ export const graphFeatureSnapshotAdmissionV1Schema = z.object({
   }
   if (admission.status === 'BLOCKED_CURRENT_GRAPH' && admission.reason === null) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: 'BLOCKED_GRAPH_FEATURE_REASON_REQUIRED' });
+  }
+  if (admission.status === 'ADMITTED') {
+    const packets = new Set<string>();
+    const nodes = new Set<string>();
+    admission.rows.forEach((row, index) => {
+      const measured = row.pagerank !== null || row.personalizedPageRank !== null || row.communityId !== null;
+      if (row.graphRevision !== admission.graphRevision || packets.has(row.packetKey) ||
+          (row.graphNodeKey && nodes.has(row.graphNodeKey))) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rows', index], message: 'GRAPH_FEATURE_IDENTITY_MISMATCH' });
+      }
+      if (measured && (!admission.projectionBinding ||
+          Object.values(admission.projectionBinding).some(value => !value.trim()) ||
+          !row.graphNodeKey?.trim() || !row.sourceRef?.trim() || !row.sourceRevision?.trim() ||
+          !row.algorithmRevisions.length || row.algorithmRevisions.some(value => !value.trim()))) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rows', index], message: 'GRAPH_FEATURE_PROVENANCE_REQUIRED' });
+      }
+      packets.add(row.packetKey);
+      if (row.graphNodeKey) nodes.add(row.graphNodeKey);
+    });
   }
 });
 export type GraphFeatureSnapshotAdmissionV1 = z.infer<typeof graphFeatureSnapshotAdmissionV1Schema>;
@@ -92,6 +111,13 @@ export function admitCurrentGraphFeatureSnapshotV1(input: {
       }
       if (row.graphNodeKey && nodeKeys.has(row.graphNodeKey)) {
         reason = 'GRAPH_FEATURE_DUPLICATE_NODE_KEY';
+        break;
+      }
+      if ((row.pagerank !== null || row.personalizedPageRank !== null || row.communityId !== null) &&
+          (!input.projectionBinding || Object.values(input.projectionBinding).some(value => !value.trim()) ||
+           !row.graphNodeKey?.trim() || !row.sourceRef?.trim() || !row.sourceRevision?.trim() ||
+           !row.algorithmRevisions.length || row.algorithmRevisions.some(value => !value.trim()))) {
+        reason = 'GRAPH_FEATURE_PROVENANCE_REQUIRED';
         break;
       }
       if (row.graphNodeKey) nodeKeys.add(row.graphNodeKey);

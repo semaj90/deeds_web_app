@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { RequestHandler } from './$types';
 import { ENV } from '$lib/server/env.server.js';
-import { getGemma4Invoker } from '$lib/server/ace/gemma4-invocation.js';
+import { readSerializedChatTokensV1 } from '$lib/server/atlas/context/serialized-chat-token-readback-v1.js';
+import { getGemma4Invoker, resolveGemmaServingEndpointV1 } from '$lib/server/ace/gemma4-invocation.js';
 import { aceStreamRequestV1Schema } from '$lib/server/ace/ace-stream-request-v1.js';
 import { hydrateVerifiedContextPacketForGemmaV1 } from '$lib/server/atlas/execution/verified-context-packet-hydrator-v1.js';
 import { consumeVerifiedContextManifestV2V1, refuseVerifiedContextV1, type VerifiedContextServiceV1 } from '$lib/server/atlas/execution/verified-context-service-v1.js';
@@ -60,6 +61,15 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           refuse(hydrated.result.refusalCode);
           return;
         }
+        const chatProof = await readSerializedChatTokensV1({
+          endpoint: resolveGemmaServingEndpointV1(ENV.LLAMA_SERVER_URL), modelId: hydrated.modelRevision,
+          messages: [{ role: 'system', content: hydrated.systemPrompt }, { role: 'user', content: hydrated.userQuery }],
+          signal: cancellation.signal,
+        });
+        if (chatProof.tokens > Math.min(4096, hydrated.maxInputTokens)) {
+          refuse('VERIFIED_CONTEXT_CHAT_BUDGET_EXCEEDED');
+          return;
+        }
         let manifestPersisted = false;
         if (persistManifestReadback) {
           const manifest = consumeVerifiedContextManifestV2V1(context);
@@ -90,7 +100,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
         const generated = await getGemma4Invoker(ENV.LLAMA_SERVER_URL).invoke(
           hydrated.systemPrompt, hydrated.userQuery,
           { modelRevision: hydrated.modelRevision, maxInputTokens: hydrated.maxInputTokens,
-            reservedOutputTokens: hydrated.reservedOutputTokens, contextLimitTokens: hydrated.contextLimitTokens },
+            reservedOutputTokens: hydrated.reservedOutputTokens, contextLimitTokens: hydrated.contextLimitTokens,
+            expectedPromptTokenSha256: chatProof.tokenSha256 },
           content => send({ choices: [{ delta: { content } }] }), cancellation.signal,
         );
         if (generated.finish_reason === 'error' || generated.model !== hydrated.modelRevision
@@ -100,6 +111,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           send({ type: 'ace.inference', requestId, model: generated.model,
             verifiedInputTokens: generated.verifiedInputTokens, promptPlanChecksum: hydrated.promptPlanChecksum,
             promptTokenSha256: generated.promptTokenSha256,
+            promptSha256: chatProof.promptSha256,
             usage: generated.usage ?? null,
             reservedOutputTokens: hydrated.reservedOutputTokens,
             manifestReadbackVerified: manifestPersisted,

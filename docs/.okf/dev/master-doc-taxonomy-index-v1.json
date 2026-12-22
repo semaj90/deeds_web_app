@@ -1,0 +1,926 @@
+{
+  "schema": "atlas.master-doc-taxonomy-index.v1",
+  "status": "PROPOSAL_ONLY",
+  "canonicalAuthority": false,
+  "inputs": {
+    "catalog": "sha256:05de4be230e59ea029b943e3b8a951f789915004e2cb0ae827088773b97bf2bc",
+    "apiCatalog": "sha256:6586831338d3da1ba6b2f772daa02f8ae3532a022f6d360c360b028d6b5e5946",
+    "taxonomy": "sha256:6f464aa21eb43d9ac63318cf8a4b3b577e6810cd657a7f902ae8e181d64463e9"
+  },
+  "sources": [
+    {
+      "sourceId": "ast-grep",
+      "urls": [
+        "https://ast-grep.github.io/guide/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "compiler",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:085c56f2baf685963f9027427da580a1fbe216392c528fc870f1d5d03033cf2a",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "beautifulsoup-firecrawl",
+      "urls": [
+        "https://www.crummy.com/software/BeautifulSoup/bs4/doc/",
+        "https://docs.firecrawl.dev/"
+      ],
+      "packages": [
+        "beautifulsoup4",
+        "firecrawl-py"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [
+        {
+          "package": "beautifulsoup4",
+          "version": "4.15.0",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:b87e67952571c533ea605c8cff7fd9236a538f9244bdce7a82405e7aaeaa7fd2",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "cuda-cublas",
+      "urls": [
+        "https://docs.nvidia.com/cuda/cuda-programming-guide/index.html",
+        "https://docs.nvidia.com/cuda/cublas/index.html"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "gpu",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:391a6624aba257803e76bbb5c5ae4b1a3885b27a3df3811ed2c5204e549253bb",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "drizzle",
+      "urls": [
+        "https://orm.drizzle.team/docs/overview",
+        "https://orm.drizzle.team/docs/migrations",
+        "https://orm.drizzle.team/docs/sql-schema-declaration"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "database",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:42c00e54f2f73818ee55d1f4ba07b09b80856ba04f4c0f86ee1f538c2d559313",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "fastapi-pydantic",
+      "urls": [
+        "https://fastapi.tiangolo.com/tutorial/",
+        "https://docs.pydantic.dev/latest/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:892ef00e7d26ddb08277ee77b90c7c686f3c793d8345ee10350af680b2b30df5",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "firecrawl-v2-scrape-api",
+      "urls": [
+        "https://docs.firecrawl.dev/api-reference/endpoint/scrape"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:a923ecc3805841a35c09941bd3448706506ba3698cf22fbd55114500184406ff",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "go-grpc-protobuf-pgx",
+      "urls": [
+        "https://grpc.io/docs/languages/go/",
+        "https://protobuf.dev/reference/go/go-generated/",
+        "https://pkg.go.dev/github.com/jackc/pgx/v5"
+      ],
+      "packages": [
+        "google.golang.org/grpc",
+        "google.golang.org/protobuf",
+        "github.com/jackc/pgx/v5"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:8484059d60db73ac6d10d90c786e5810c43acbcc51294cbb7557f5ae01724cd2",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "langchain-langgraph-python",
+      "urls": [
+        "https://docs.langchain.com/oss/python/langgraph/llms.txt",
+        "https://docs.langchain.com/oss/python/langchain/overview.md"
+      ],
+      "packages": [
+        "langchain",
+        "langgraph"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [
+        {
+          "package": "langchain",
+          "version": "0.3.26",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "graph",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:5065b77c234cb9f928fe1f303bef97760c23ca922f7c96e8c62d03a9fc395532",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "langchain-langgraph-typescript",
+      "urls": [
+        "https://docs.langchain.com/_llms/agent-development-lifecycle/build/type-script.md",
+        "https://docs.langchain.com/oss/javascript/langchain/overview.md",
+        "https://docs.langchain.com/oss/javascript/langgraph/overview.md"
+      ],
+      "packages": [
+        "@langchain/core",
+        "@langchain/langgraph"
+      ],
+      "lockEvidence": [
+        {
+          "package": "@langchain/core",
+          "version": "1.2.4",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "@langchain/core",
+          "version": "1.2.4",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "@langchain/langgraph",
+          "version": "1.4.7",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "@langchain/langgraph",
+          "version": "1.4.7",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [],
+      "domainProposal": "frontend",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:e7522eb471f88123a4fb16f8d0948ed4cebaa38840be2e8ff0bc2e4f3f425d0d",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "langfuse-mastra-integration",
+      "urls": [
+        "https://langfuse.com/integrations/frameworks/mastra"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:d0fd517ded8ab1c558a8ed7589c8f124e2e564cc00f85c2c4aba153881bf405a",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "langfuse-opentelemetry",
+      "urls": [
+        "https://langfuse.com/integrations/native/opentelemetry"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": null,
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:829b6c4913f7d6190a7093a8c62b29f634ca4cefe77c1cba1357b2a51d20e43a",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "mastra-tracing-agents",
+      "urls": [
+        "https://mastra.ai/reference/observability/tracing/bridges/otel",
+        "https://mastra.ai/docs/agents/overview"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:d0a36b32bf0f8b2c46015ae6d6335184c4d5961184189b30d14f72ee649734fe",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "mcp",
+      "urls": [
+        "https://modelcontextprotocol.io/specification/"
+      ],
+      "packages": [
+        "@modelcontextprotocol/sdk"
+      ],
+      "lockEvidence": [
+        {
+          "package": "@modelcontextprotocol/sdk",
+          "version": "1.22.0",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "@modelcontextprotocol/sdk",
+          "version": "1.22.0",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [],
+      "domainProposal": "api",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:cb8afa2384e688682f12678bca8f43d98ebdaa45a884834536d26e7ebd49f24d",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "networkx-python",
+      "urls": [
+        "https://networkx.org/documentation/stable/"
+      ],
+      "packages": [
+        "networkx"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [
+        {
+          "package": "networkx",
+          "version": "3.7",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "graph",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:e495055d94db97af39fcf609f11876809637147361f84386b41a92299ac0eb3c",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "oaklib",
+      "urls": [
+        "https://oaklib.readthedocs.io/en/latest/"
+      ],
+      "packages": [
+        "oaklib"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [
+        {
+          "package": "oaklib",
+          "version": "0.7.4",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": null,
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:92e24771095acdddf7124da2cb0e2ddc1af4df33707f3f6a1aff8ea2334f46a9",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "onnx-runtime",
+      "urls": [
+        "https://onnxruntime.ai/docs/"
+      ],
+      "packages": [
+        "onnxruntime",
+        "onnxruntime-node"
+      ],
+      "lockEvidence": [
+        {
+          "package": "onnxruntime-node",
+          "version": "1.29.0",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [
+        {
+          "package": "onnxruntime",
+          "version": "1.27.0",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "machine-learning",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:010e3f078b0f12ba31f66fb0a92e1e142b471aa0d3f6c8afa566757a4a30b0ab",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "opentelemetry-javascript",
+      "urls": [
+        "https://opentelemetry.io/docs/languages/js/exporters/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": null,
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:446d87ebd20117727c5a43019c76d8e0e5da97b1f0d234dcf855163680fef468",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "opentelemetry-nodejs-instrumentation",
+      "urls": [
+        "https://opentelemetry.io/docs/languages/js/getting-started/nodejs/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": null,
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:48890e8ea0fe9fd540ec0a982691ebb801843e17230d8ccf1319d0c9a390955d",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "openwiki-agent-docs",
+      "urls": [
+        "https://docs.langchain.com/oss/openwiki/overview.md",
+        "https://docs.langchain.com/oss/openwiki/code-mode.md",
+        "https://docs.langchain.com/oss/openwiki/integrations.md"
+      ],
+      "packages": [
+        "openwiki"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": null,
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:646d74e62c755fd355dac1fa8e86f2714e93aadf8d40af258ae32ed648f14aa6",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "postgresql-18-multicolumn",
+      "urls": [
+        "https://www.postgresql.org/docs/18/indexes-multicolumn.html",
+        "https://www.postgresql.org/docs/18/textsearch-indexes.html"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "database",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:6ae0c1f0b53d26363002cf14457b93f957f4ca9b471b68377082b3c3a70fb3cc",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "postgresql-pgvector",
+      "urls": [
+        "https://www.postgresql.org/docs/current/",
+        "https://www.postgresql.org/docs/18/indexes-multicolumn.html",
+        "https://github.com/pgvector/pgvector"
+      ],
+      "packages": [
+        "pg",
+        "pgvector"
+      ],
+      "lockEvidence": [
+        {
+          "package": "pg",
+          "version": "8.22.0",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "pg",
+          "version": "8.16.3",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [
+        {
+          "package": "pgvector",
+          "version": "0.4.1",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "database",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:3009e6c67c3938951f33b0c8ed7ce0d0d82e0ea08174be3ff7974b6bac5e2187",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "pytorch-numpy-pyarrow",
+      "urls": [
+        "https://pytorch.org/docs/stable/",
+        "https://docs.pytorch.org/docs/stable/accelerator/amp.html",
+        "https://numpy.org/doc/stable/",
+        "https://arrow.apache.org/docs/python/"
+      ],
+      "packages": [
+        "torch",
+        "numpy",
+        "pyarrow"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [
+        {
+          "package": "torch",
+          "version": "2.8.0+cu128",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        },
+        {
+          "package": "numpy",
+          "version": "2.2.6",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        },
+        {
+          "package": "pyarrow",
+          "version": "21.0.0",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "machine-learning",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:9c471727aebd20299d1ee3e849f1e6ddb4c188da9f7410c86a14e971f28145d5",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "qdrant",
+      "urls": [
+        "https://qdrant.tech/documentation/concepts/points/",
+        "https://qdrant.tech/documentation/manage-data/vectors/",
+        "https://qdrant.tech/documentation/search/text-search/hybrid-search/"
+      ],
+      "packages": [
+        "@qdrant/js-client-rest",
+        "qdrant-client"
+      ],
+      "lockEvidence": [
+        {
+          "package": "@qdrant/js-client-rest",
+          "version": "1.19.0",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "@qdrant/js-client-rest",
+          "version": "1.19.0",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [
+        {
+          "package": "qdrant-client",
+          "version": "1.20.0",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "database",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:a3c024f5756f5930051d7d8c0777c5d95c96f7de0f13e3445a5cfc249603afad",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "rapids-cugraph",
+      "urls": [
+        "https://docs.rapids.ai/api/cugraph/stable/",
+        "https://docs.rapids.ai/api/cugraph/stable/api_docs/",
+        "https://docs.rapids.ai/api/cugraph/stable/graph_support/cugraph_cpp/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "gpu",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:8f4278f2832dee808a38483134220adceb45f7e6468afa301d96cf62116299a8",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "rapids-cuml",
+      "urls": [
+        "https://docs.rapids.ai/api/cuml/stable/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "gpu",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:add3beef6ecda6967b863f8aecead45ac8178a31549216f1051dea7d46417ee1",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "rapids-cuvs",
+      "urls": [
+        "https://docs.rapids.ai/api/cuvs/stable/",
+        "https://docs.rapids.ai/api/cuvs/stable/integrations/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "gpu",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:af43d5a057123214ede7b1a5b50251375791b19de9646e2a242f4550fd659db1",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "redis-valkey",
+      "urls": [
+        "https://redis.io/docs/latest/",
+        "https://valkey.io/topics/"
+      ],
+      "packages": [
+        "ioredis",
+        "redis",
+        "valkey-glide"
+      ],
+      "lockEvidence": [
+        {
+          "package": "ioredis",
+          "version": "5.8.2",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "ioredis",
+          "version": "5.8.2",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "redis",
+          "version": "4.7.1",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [
+        {
+          "package": "redis",
+          "version": "6.4.0",
+          "runtime": "3.13.5",
+          "authority": "RUNTIME_METADATA_ONLY"
+        }
+      ],
+      "domainProposal": "database",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:8591bf4ec096b8d58cde009ff17b97228de2f9d70b6e297f2abb72e92bec8af6",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "rust-workspace",
+      "urls": [
+        "https://doc.rust-lang.org/book/",
+        "https://napi.rs/",
+        "https://docs.rs/tokio/latest/tokio/",
+        "https://docs.rs/rayon/latest/rayon/",
+        "https://serde.rs/"
+      ],
+      "packages": [
+        "tokio",
+        "rayon",
+        "serde",
+        "napi"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "compiler",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:75585e8aa5cdc81ad437c7ae9cf0f793391550094d66127bb6ee1e9f07e4605a",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "simdjson-cpp",
+      "urls": [
+        "https://simdjson.org/",
+        "https://github.com/simdjson/simdjson"
+      ],
+      "packages": [
+        "simdjson"
+      ],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "compiler",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:db80fa9be2a3273a54163ef78d5299c6b6f79cbbd95178de2a195425aa8b8668",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "svelte-typescript",
+      "urls": [
+        "https://svelte.dev/docs/kit",
+        "https://svelte.dev/docs/svelte",
+        "https://www.typescriptlang.org/docs/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "frontend",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:c3526baa500e4af4123cfd0a01ce2c8c96ead791f3c5c1b73e7c11acf080797f",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "tree-sitter",
+      "urls": [
+        "https://tree-sitter.github.io/tree-sitter/"
+      ],
+      "packages": [],
+      "lockEvidence": [],
+      "pythonEvidence": [],
+      "domainProposal": "compiler",
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:68fce7c9032a3328b4844b54dd75dce7f21340d72aa057e832a1ad39b15d3f39",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    },
+    {
+      "sourceId": "zod",
+      "urls": [
+        "https://zod.dev/"
+      ],
+      "packages": [
+        "zod"
+      ],
+      "lockEvidence": [
+        {
+          "package": "zod",
+          "version": "4.4.3",
+          "lockPath": "package-lock.json",
+          "lockDigest": "sha256:5dd115ea0985659f3f58f9cdb21d9690d3892814582970f3a817124654004067",
+          "authority": "LOCKFILE_ONLY"
+        },
+        {
+          "package": "zod",
+          "version": "4.4.3",
+          "lockPath": "sveltekit-frontend/package-lock.json",
+          "lockDigest": "sha256:3d7be4fa51fc4ebf47e11517030d0f53b51fa798a321ad06f4c48629efeed51d",
+          "authority": "LOCKFILE_ONLY"
+        }
+      ],
+      "pythonEvidence": [],
+      "domainProposal": null,
+      "versionQualification": "UNVERIFIED",
+      "installedVersion": null,
+      "sourceRevision": "sha256:f53d577e0584777a93008c1258308c0c5315dc158f064836488a87d817619040",
+      "acquisition": {
+        "preferred": "DIRECT_OR_BEAUTIFULSOUP",
+        "fallback": "FIRECRAWL_V2_EXPLICIT",
+        "maximumPages": 5,
+        "maximumDepth": 0
+      },
+      "authority": false
+    }
+  ],
+  "checksum": "sha256:b917a29658d3c18137f7d332e70c0a513df77e43446f9283ae99b0d1aeb02864"
+}

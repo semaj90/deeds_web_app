@@ -405,6 +405,148 @@ def test_dspy_35_enhancers_cache_pool_adapter_and_refine():
         wrap_module_with_bounded_refine_v1(_DummyMod(), reward_fn=None)  # type: ignore[arg-type]
 
 
+def test_real_rlm_with_scripted_interpreter_and_cleanup():
+    from dspy.utils import DummyLM
+    from dspy.primitives.code_interpreter import FinalOutput
+
+    manifest, rows, _ = _make_verified_rlm_fixture()
+    sessions = []
+
+    class ScriptedInterpreter:
+        def __init__(self):
+            self.tools = {}
+            self.closed = False
+            sessions.append(self)
+
+        def start(self):
+            pass
+
+        def execute(self, code, variables=None):
+            return FinalOutput({
+                "recommendation": "Preserve the guard.",
+                "cited_chunk_id": "chunk-1",
+                "exact_quote": "ContextManifest é",
+            })
+
+        def shutdown(self):
+            self.closed = True
+
+    runtime = create_bounded_dspy_rlm_v1(
+        task_query=manifest["v1"]["query"], context_manifest=manifest,
+        scoped_readback=lambda _: (manifest, rows), token_counter=len,
+        interpreter_factory=ScriptedInterpreter,
+    )
+    for _ in range(2):
+        # Each invocation owns a fresh interpreter and a fresh model budget.
+        lm = DummyLM([{"plan": "fixture", "code": "SUBMIT()"}])
+        with dspy.context(adapter=dspy.JSONAdapter()):
+            result = run_bounded_dspy_rlm_v1(
+                runtime=runtime, task_query=manifest["v1"]["query"], lm=lm, model_revision="fixture",
+            )
+        assert result["status"] == "CITATION_VERIFIED", result
+        assert result["budgets"]["requestLmCallsUsed"] == 1
+    assert len(sessions) == 2 and sessions[0] is not sessions[1]
+    assert all(session.closed for session in sessions)
+
+
+def test_real_rlm_subcalls_share_outer_budget_and_cleanup():
+    from dspy.utils import DummyLM
+    from dspy.primitives.code_interpreter import FinalOutput
+
+    manifest, rows, _ = _make_verified_rlm_fixture()
+    sessions = []
+
+    class ScriptedInterpreter:
+        def __init__(self):
+            self.tools = {}
+            self.closed = False
+            sessions.append(self)
+
+        def start(self):
+            pass
+
+        def execute(self, code, variables=None):
+            for _ in range(4):
+                self.tools["llm_query"]("fixture")
+            return FinalOutput({})
+
+        def shutdown(self):
+            self.closed = True
+
+    runtime = create_bounded_dspy_rlm_v1(
+        task_query=manifest["v1"]["query"], context_manifest=manifest,
+        scoped_readback=lambda _: (manifest, rows), token_counter=len,
+        interpreter_factory=ScriptedInterpreter,
+    )
+    lm = DummyLM([{"plan": "fixture", "code": "llm_query('fixture')"}] +
+                 [{"answer": "fixture"}] * 4)
+    with dspy.context(adapter=dspy.JSONAdapter()):
+        result = run_bounded_dspy_rlm_v1(
+            runtime=runtime, task_query=manifest["v1"]["query"], lm=lm, model_revision="fixture",
+        )
+    assert result["status"] == "REFUSED"
+    assert len(lm.history) == 4
+    assert sessions and all(s.closed for s in sessions)
+
+
+def test_rlm_refuses_unmetered_model_overrides():
+    from dspy.utils import DummyLM
+
+    manifest, rows, _ = _make_verified_rlm_fixture()
+    runtime = create_bounded_dspy_rlm_v1(
+        task_query=manifest["v1"]["query"], context_manifest=manifest,
+        scoped_readback=lambda _: (manifest, rows), token_counter=len,
+    )
+    args = dict(runtime=runtime, task_query=manifest["v1"]["query"], model_revision="fixture")
+    assert run_bounded_dspy_rlm_v1(**args, lm=object())["reason"] == "RLM_DSPY_MODEL_REQUIRED"
+    runtime["rlm"].generate_action.lm = DummyLM([])
+    assert run_bounded_dspy_rlm_v1(**args, lm=DummyLM([]))["reason"] == "RLM_PREBOUND_MODEL_NOT_ALLOWED"
+    runtime["rlm"].generate_action.lm = None
+    runtime["rlm"].sub_lm = DummyLM([])
+    assert run_bounded_dspy_rlm_v1(**args, lm=DummyLM([]))["reason"] == "RLM_PREBOUND_MODEL_NOT_ALLOWED"
+
+
+def test_python_interpreter_cancel_and_timeout_refuse_before_start():
+    import threading
+    import time
+    from python.atlas_graph_runtime.dspy_predict_ace_recommender_v1 import _BoundedPythonInterpreter
+
+    cancelled = threading.Event()
+    cancelled.set()
+    interp = _BoundedPythonInterpreter(timeout_s=1, cancel_event=cancelled)
+    with pytest.raises(TimeoutError, match="RLM_INTERPRETER_CANCELLED_OR_EXPIRED"):
+        interp.execute("print(1)")
+    interp = _BoundedPythonInterpreter(timeout_s=1)
+    interp._deadline = time.monotonic() - 1
+    with pytest.raises(TimeoutError, match="RLM_INTERPRETER_CANCELLED_OR_EXPIRED"):
+        interp.execute("print(1)")
+
+
+def test_python_interpreter_timeout_terminates_only_owned_process(monkeypatch):
+    import threading
+    from python.atlas_graph_runtime.dspy_predict_ace_recommender_v1 import _BoundedPythonInterpreter
+
+    terminated = threading.Event()
+
+    class OwnedProcess:
+        def poll(self):
+            return None if not terminated.is_set() else 1
+
+        def terminate(self):
+            terminated.set()
+
+    def blocked_execute(self, code, variables=None):
+        assert terminated.wait(2)
+        raise TimeoutError("owned process stopped")
+
+    monkeypatch.setattr(dspy.PythonInterpreter, "execute", blocked_execute)
+    interp = _BoundedPythonInterpreter(timeout_s=0.05)
+    interp.deno_process = OwnedProcess()
+    with pytest.raises(TimeoutError, match="owned process stopped"):
+        interp.execute("fixture")
+    assert terminated.is_set()
+
+
 def test_create_bounded_dspy_rlm_accepts_interpreter_factory():
     manifest, rows, _ = _make_verified_rlm_fixture()
     marker = lambda: object()

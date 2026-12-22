@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Parent Atlas adaptive documentation discovery proposal",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "sourceId", "task", "status", "authority", "versionQualification", "pages", "rejected", "maxPages", "writesPerformed", "checksum"],
+  "properties": {
+    "schema": { "const": "atlas.adaptive-doc-discovery-plan.v1" },
+    "sourceId": { "type": "string", "minLength": 1 },
+    "task": { "oneOf": [{ "type": "null" }, {
+      "type": "object", "additionalProperties": false, "required": ["taskId", "taskRevision"],
+      "properties": { "taskId": { "type": "string", "minLength": 1 }, "taskRevision": { "type": "string", "minLength": 1 } }
+    }] },
+    "status": { "const": "PROPOSAL_ONLY" },
+    "authority": { "const": false },
+    "versionQualification": { "const": "UNVERIFIED" },
+    "pages": {
+      "type": "array", "maxItems": 32,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["url", "score", "matched"],
+        "properties": {
+          "url": { "type": "string", "format": "uri", "pattern": "^https://" },
+          "score": { "type": "integer", "minimum": 0 },
+          "matched": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+        }
+      }
+    },
+    "rejected": { "type": "integer", "minimum": 0 },
+    "maxPages": { "type": "integer", "minimum": 1, "maximum": 32 },
+    "writesPerformed": { "const": false },
+    "checksum": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+  }
+}

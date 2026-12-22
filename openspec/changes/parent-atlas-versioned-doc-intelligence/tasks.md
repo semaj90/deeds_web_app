@@ -1832,6 +1832,7 @@ These gates reuse the existing `.okf` proposal adapter, external-document page/c
 - [ ] **DOC-UPSERT-02** Resolve the `feature_domain_facts` persistence contract before writing: its current conflict key is `(packet_key, classifier_version, content_hash)`, while proposal rows carry subject/source/taxonomy revisions. Map exact packet identity, source/workspace/taxonomy/classifier/producer revisions and same-grain digest semantics; only then propose a reviewed additive migration/upsert with independent transactional readback. Do not create a generic key/value table or execute DDL/DML from this task.
 - [ ] **DOC-EMBED-03** For reviewed, source-qualified document chunks only, reuse the canonical EmbeddingGemma `semantic_768` model artifact, task prefix, tokenizer, pooling/normalization, and existing embedding writer. Bind model/recipe/input/output revisions and checksums; reconcile PostgreSQL vectors with the existing Qdrant `content` projection before any authorized batch indexing.
 - [ ] **DOC-SYMBOL-04** Build a scratch-only symbol/document reverse LUT from an integrity-checked CandidateOrdinalMap, canonical symbol/version join, exact UTF-8 span readback, and independently qualified document coordinates. Preserve one-to-many/ambiguous matches and separate code/document revisions; do not publish a TOC or add a second fusion/ranking owner.
+  - Wave 35 partial: the scratch LUT and five focused tests cover ordinal integrity, source bytes, document coordinates, multiple links and refusal. The bounded live cohort returned zero active symbol versions for its 256 source paths. Independently read back real symbol/document mappings and qualify the full ACE execution before closing this task. Receipt `.tmp/review/wave35-symbol-doc-readback-v1.json`.
 - [ ] **DOC-SEARCH-05** Evaluate query classification and existing lexical/FTS, AST/LSP, semantic, and admitted graph lanes against one frozen cohort. Preserve SearchRuntime as the sole normalization/fusion/ranking owner; compare inverse lookup and any recommendation output without changing candidate rank or admitting graph edges.
 - [ ] **DOC-AGENT-06** Route retrieved, verified evidence through the existing MCP registry/Viterbi proposal, ACE packet, and ContextManifest owners. Validate tool schemas and permissions independently; summaries from Ornith 1.5 bind model/prompt revisions to selected evidence. Missing admitted ontology tuple or independent manifest readback remains `BLOCKED`.
 - [ ] **DOC-COMPUTE-07** Establish bounded CPU-worker and deterministic NetworkX/PyTorch reference behavior on a qualified frozen batch before optional accelerators. Measure parser, AST/NLP, embedding, retrieval, fusion, and summarization separately; N-API/SIMDJSON, DuckDB, radix sort, PCA/SVD, low-rank recommendations, and four-dimensional topology are measured/derived options, never identity or evidence.
@@ -2172,9 +2173,16 @@ Verified starting state (read-only, 2026-12-12):
 - [ ] I3.4 PostgreSQL 18 extensions (`pg_search`, `vector`, `pg_trgm`) are recorded as package-type entries only after I3.1. Cross-check against `pg_available_extensions` read-only.
 
 ### I4. Semantic and lexical extractions (owners: DOC-12 extraction, LangExtract, `:8095`)
+
+- Wave 18 (2026-12-21): read-only PostgreSQL readback verified 8/8 proposed chunk updates against current text checksums, evidence revisions and previous symbols. These remain review-only pending official-source and receiver qualification. Receipt: `.tmp/review/wave18-symbol-backfill-readback-20261221-v1.json`. No canonical updates or checkbox changes.
+- Three compiler-observed `Request.formData` declarations were passed through the existing UnknownResolutionV1 validator. Ontology resolution remains unavailable; no canonical symbol or ontology IDs were assigned. Receipt: `.tmp/review/wave18-unknown-resolution-20261221-v1.json`.
+- Both Firecrawl CLI callers use v2 response validation. Mocked tests cover status, source origin, empty content, rate limits and verified cached 304 responses. No paid requests were made. CUTLASS diagnostic instrumentation compiled for sm_86; live GPU execution remains unverified for this build.
+
+  - 2026-12-21: DSPy 3.5.0 snapshot chunk proposals verified against normalized UTF-8 artifacts and V2 identity readback: 168 pages, 1,744 chunks, zero rejected pages. See `.tmp/review/dspy-versioned-chunks-20261220-v2/receipt.json`. Contextual GEPA/RLM matching produced 20 proposals for 17 source-qualified tasks; seven tasks were rejected by source qualification. See `.tmp/review/dspy-task-matches-20261220-v8/receipt.json`. Review and admission remain open.
 - [ ] I4.1 Lexical: BM25 terms and byte n-grams per chunk, with presence masks. Keep missing distinct from zero (no 0.5 substitutes).
 - [ ] I4.2 Semantic: LangExtract and OAK/OBO concept tuples as proposals with exact spans. No promotion by score.
 - [ ] I4.3 Source code extraction (the repo's own files) stays on the existing code path, and the doc path joins to it only through the symbol registry.
+  - Wave 35 local evidence: 2,048 byte-verified frozen source rows, 5,204 TypeScript/JavaScript compiler declaration observations and 721 source-span-verified entity mentions in a 64-row canary. See `.tmp/review/wave35-symbol-entity-readback-v1.json`. Canonical symbol and entity joins remain unbound.
 
 ### I5. Training data gate
 - [ ] I5.1 Build a review sheet from these chunks only after I2 and I4 exist (`build-domain-review-sheet-v1.mjs`). Floor: 200 reviewed rows and 30 per class, second reviewer on 10%.
@@ -2201,3 +2209,39 @@ Verified starting state (read-only, 2026-12-12):
 - [ ] I7.4 Compare `analysisId` against `externalDocAnalysisId()` on fixtures; verify conflict handling reports a differing `output_checksum`.
 - [ ] I7.5 Insert DSPy pages/chunks only with explicit approval (rehearse in a ROLLBACK transaction first).
 - [ ] I7.6 Artifacts to SeaweedFS (sha256 keys, byte readback), Parquet/DuckDB diagnostics, EG2 + Qdrant/BM25 projections, SSE job progress on the existing admin pipeline events route: all not started.
+# Wave 19 local validation (2026-12-21)
+
+- Documentation registry reconciliation and 20 proposed bindings across 17 tasks are recorded in `.tmp/review/wave19-doc-registries-20261221-v2.json` and `.tmp/review/wave19-dspy-doc-admission-20261221-v1.json`.
+- Local Go active-source and vector-digest changes passed Go tests and vet. Six frontend suites passed 101 tests, frontend type check passed with 0 errors and 7 CSS warnings, and focused Python tests passed 85/85.
+- Deployment, live replay, EG2 document admission and ACE tokenizer proof remain separately gated. No checkboxes were closed.
+- The v3 admission plan verifies captured page bytes and API coordinates for 20 contextual proposals across 17 tasks. None explicitly names the exact API in the task text. Two focused adversarial tests passed. Receipt `.tmp/review/wave19-dspy-doc-admission-20261221-v3.json`, SHA-256 `dcfe0dbc44f70d870bf9fa78099375f47d440e5df96529da52a860c0d7bccae9`.
+- Bound ACE invocation refuses empty visible answers and buffers at most 4 MiB of stream data before release. Mocked invocation tests passed 14/14; frontend check passed with 0 errors and 7 existing CSS warnings. Live tokenizer/model replay remains pending.
+- The canonical EG2 reader independently rebuilds the pinned document input and checks chunk and input digests. Three focused suites passed 16/16 with mocked evidence; frontend check passed with 0 errors and 7 existing CSS warnings. Live admission remains pending.
+- Task-to-ACE now passes the qualified query-vector digest into SearchRuntime before retrieval. Three focused suites passed 45/45 and frontend check passed with 0 errors and 7 existing CSS warnings. Live replay remains pending.
+
+- Wave 19 query proof: the agentic SearchRuntime adapter and task-to-ACE boundary verify the returned query-vector digest before selecting evidence. Four focused suites passed 64/64; the task-to-ACE suite passed 13/13 after adding a substituted-digest refusal. Live replay remains pending.
+
+- Wave 25 local memory conflict proposal check and existing cache/topic/ordinal suites passed 34/34. No live judge, persistent memory update, reindex or training was executed. Review and authorization remain separate.
+
+- Local cross-corpus ACE now verifies dense document snapshot, selected scores and request query binding; missing bindings and altered checksums are refused. Focused tests passed 38/38 and final cross-corpus suite 11/11. Live qualification remains pending.
+
+
+### 2026-12-21 — bounded dense documentation to ACE replay
+
+- Read-only replay: .tmp/review/goal933-dense-doc-cross-context-20261221-v4.json
+- SHA-256: 424ea0f2bbccce7636c86e4537728ee519c5fab500b2c265d5ac7b5e52ea2ca7
+- Fresh EG2 canary matched 1 of 4 document citations; 3 remain unavailable. The matched chunk was selected for the diagnostic context. Whole-prompt readback: 2,818 tokens.
+- Dense and lexical document lanes bind exact chunk identity and request-specific query evidence. Numerical representation parity remains unproven. Workspace authority: NO_OPERATOR_PIN. Production admission remains false.
+- Scoped frontend tests: 24 passed. Canary binding tests: 3 passed. Frontend check: 0 errors, 7 existing CSS warnings.
+- No persistent writes, GPU execution, deployment or promotion. Next: obtain trusted workspace admission and qualified document representation evidence before production replay.
+
+
+### 2026-12-21 — graph provenance and ACE ordinal fence
+
+- Tightened graph snapshot admission to require projection, node, source and algorithm evidence for measured values; rejected duplicate and inconsistent graph identities.
+- QAS keeps missing graph authority null and takes measured authority only from a candidate-bound graph receipt. The diagnostic SGraph bridge checks spectral packet and source identity.
+- Fixed the unified residency reader to use the existing selected-ordinal checksum owner.
+- Focused regression run: 82 passed, 1 skipped. Additional live-feature graph binding tests: 13 passed.
+- No live graph admission, canonical writes or production promotion. Current graph authority and reviewed feature supplements remain external prerequisites.
+
+- Final frontend type check after nullable graph feature correction passed with 0 errors and 7 existing CSS warnings. Production graph admission remains unproven.

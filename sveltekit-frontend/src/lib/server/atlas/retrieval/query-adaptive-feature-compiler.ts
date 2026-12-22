@@ -28,7 +28,7 @@ export const QueryAdaptiveFeatureRowV1Schema = z.object({
   features: z.object({
     semanticAffinity: z.number().min(0).max(1),
     lexicalAffinity: z.number().min(0).max(1),
-    graphAuthority: z.number().min(0).max(1),
+    graphAuthority: z.number().min(0).max(1).nullable(),
     astAffinity: z.number().min(0).max(1),
     processAffinity: z.number().min(0).max(1),
     domainAffinity: z.number().min(0).max(1),
@@ -187,7 +187,7 @@ export function buildSearchRuntimeQasRows(input: {
   }
 
   const matrix = buildCandidateFeatureMatrix(input.projections);
-  const requiredColumns = [0, 1, 3, 4, 6, 16, 17, 18, 20];
+  const requiredColumns = [0, 1, 3, 6, 16, 17, 18, 20];
   const rejectedPackets = new Set<string>();
   const featureOverrides = new Map<string, SearchRuntimeQasFeatureContext>();
 
@@ -212,7 +212,9 @@ export function buildSearchRuntimeQasRows(input: {
         semanticAffinity: matrix.candidate_features[offset],
         lexicalAffinity: matrix.candidate_features[offset + 1],
         astAffinity: matrix.candidate_features[offset + 3],
-        graphAuthority: matrix.candidate_features[offset + 4],
+        // The feature context owns graph admission. A router authority score
+        // alone does not establish a candidate-bound graph measurement.
+        graphAuthority: context.features.graphAuthority,
         domainAffinity: matrix.candidate_features[offset + 6],
         recency: matrix.candidate_features[offset + 16],
         reuseProbability: matrix.candidate_features[offset + 17],
@@ -326,7 +328,7 @@ export function adaptCandidateFeatureMatrixRowToQas(input: {
       features: {
         semanticAffinity: input.row.semantic_similarity_768,
         lexicalAffinity: input.row.lexical_score,
-        graphAuthority: input.row.authority_norm,
+        graphAuthority: null,
         astAffinity: input.row.ast_signal,
         processAffinity: input.row.process_fit,
         domainAffinity: input.row.domain_fit_query,
@@ -347,6 +349,7 @@ export function adaptCandidateFeatureMatrixRowToQas(input: {
 export function toQasSamplerCandidates(rows: QueryAdaptiveFeatureRowV1[]): QueryAdaptiveCandidate[] {
   return rows.map((row) => {
     for (const name of QAS_CORE_FEATURE_NAMES) {
+      if (name === 'graphAuthority' && row.features[name] === null) continue;
       if (!Number.isFinite(row.features[name])) throw new Error(`invalid QAS feature ${name}`);
     }
     return {
@@ -357,7 +360,7 @@ export function toQasSamplerCandidates(rows: QueryAdaptiveFeatureRowV1[]): Query
       sourceRevision: row.sourceRevision,
       representationRevision: row.representationRevision,
       featureRevision: row.featureRevision,
-      features: row.features,
+      features: { ...row.features, graphAuthority: row.features.graphAuthority ?? null },
     };
   });
 }

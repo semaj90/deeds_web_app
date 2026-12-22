@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSuspendedApprovalSnapshotV1,
   evaluateAgentExecutionPolicyV1,
+  filterMcpSourceReadRefsV1,
+  proposeAuthenticatedMcpToolV1,
 } from './atlas-agent-execution-contract-v1.js';
 
 const WS_REV = `sha256:${'a'.repeat(64)}`;
@@ -19,6 +21,19 @@ const base = {
 };
 
 describe('AtlasAgentExecutionV1 capability policy', () => {
+  it('rejects an unauthenticated gateway caller before resolving providers', async () => {
+    await expect(proposeAuthenticatedMcpToolV1({ locals: {} } as never, {} as never))
+      .rejects.toThrow('MCP_ROUTING_AUTHENTICATION_REQUIRED');
+  });
+  it('intersects permissioned MCP refs with server-qualified source-read policy', () => {
+    const read = { serverAuthorityId: 'parent-atlas:mcp:atlas-tools', toolName: 'classify_intent' };
+    const write = { ...read, toolName: 'record_outcome' };
+    const collision = { ...read, serverAuthorityId: 'parent-atlas:mcp:other' };
+    const input = { refs: [read, write, collision], permissionedRefs: [read, write, collision], request: base };
+    expect(filterMcpSourceReadRefsV1(input)).toEqual([read]);
+    expect(filterMcpSourceReadRefsV1({ ...input, permissionedRefs: [] })).toEqual([]);
+    expect(filterMcpSourceReadRefsV1({ ...input, permissionedRefs: [collision] })).toEqual([]);
+  });
   it('allows read-only MCP tools and bounded test execution', () => {
     expect(evaluateAgentExecutionPolicyV1({
       ...base,

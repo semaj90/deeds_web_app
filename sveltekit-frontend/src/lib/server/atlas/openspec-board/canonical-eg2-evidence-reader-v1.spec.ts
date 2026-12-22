@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildEg2BatchExecutionReceiptV1 } from '../execution/topk-execution-receipt-v1.js';
 import { readCanonicalEg2EvidenceV1 } from './canonical-eg2-evidence-reader-v1.js';
+import { encodeRetrievalDocument, EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1 } from '../embedding/embeddinggemma-task-representation-v1.js';
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 function vectorWireHex(values: readonly number[]): string {
@@ -16,7 +17,8 @@ const runId = '6fae5981-2f79-4fb4-8e92-72fa53b4b7a1';
 const batchRequestId = '38c98507-e6eb-4876-9b53-29d6efcfe438';
 const sourceRevision = `sha256:${sha('source')}`;
 const workspaceRevision = `sha256:${sha('workspace')}`;
-const inputSha256 = sha('formatted-input');
+const chunkContent = 'export const example = 1;';
+const inputSha256 = encodeRetrievalDocument(chunkContent, 'src/example.ts').formattedTextChecksum;
 const modelRevision = 'embeddinggemma2-trt-rtx-v1';
 const representationId = 'semantic_768_eg2_trt_rtx_v1';
 const recipe = {
@@ -32,7 +34,7 @@ const recipe = {
 	tokenizerSha256: sha('tokenizer'),
 	representationId,
 	maxTokens: 512,
-	corpusPromptRevision: 'embeddinggemma2-corpus-v1',
+	corpusPromptRevision: EMBEDDINGGEMMA2_CORPUS_PROMPT_REVISION_V1,
 	encoderRevision: 'embeddinggemma2-corpus-encoder-v1' as const,
 };
 
@@ -59,14 +61,14 @@ function makeFixture() {
 			chunkId: 'chunk-1',
 			sourceRevision,
 			sourceFileSha256: sha('source'),
-			chunkSha256: sha('chunk'),
-			storedChunkHash: sha('stored-chunk'),
+			chunkSha256: sha(chunkContent),
+			storedChunkHash: sha(chunkContent),
 			bindingChecksum: sha('binding'),
 			hashMatchedBy: 'UTF8_CHUNK_BYTES_SHA256_V1',
 			sourceByteLength: 10,
 			startByte: 0,
 			endByte: 5,
-			sourceSpanSha256: sha('chunk'),
+			sourceSpanSha256: sha(chunkContent),
 			inputSha256,
 			inputTruncated: false,
 			fp32Vector,
@@ -95,6 +97,7 @@ function makeFixture() {
 		canonical_chunk_id: 'chunk-1',
 		packet_key: 'packet-1',
 		source_ref: 'src/example.ts',
+		chunk_content: chunkContent,
 		source_revision: sourceRevision,
 		workspace_revision: workspaceRevision,
 		representation_id: representationId,
@@ -143,6 +146,14 @@ describe('readCanonicalEg2EvidenceV1', () => {
 			workspaceRevision,
 		});
 		expect(result[0]!.vectorBytes.byteLength).toBe(768 * 4);
+	});
+
+	it('rejects altered document bytes even when stored input digests agree', async () => {
+		const { chunks, dbRow } = makeFixture();
+		for (const content of [undefined, '', 'export const example = 2;']) {
+			const pool = { query: async () => ({ rows: [{ ...dbRow, chunk_content: content }] }) } as never;
+			await expect(readCanonicalEg2EvidenceV1(pool, chunks)).rejects.toThrow('EG2_CANONICAL_READBACK_IDENTITY_OR_VECTOR_MISMATCH');
+		}
 	});
 
 	it('rejects a PG18 FP32 vector whose exact float32 bytes differ from the immutable receipt', async () => {

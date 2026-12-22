@@ -298,6 +298,21 @@ describe('revision-qualified shadow source provider v1', () => {
     expect(result).toMatchObject({ status: 'UNAVAILABLE', reason: 'SUPPLEMENT_LINEAGE_MISSING' });
   });
 
+  it.each([
+    { retrievalFrequency: -0.01 },
+    { executionUtility: 1.01 },
+    { processFit: Number.POSITIVE_INFINITY },
+    { producerRevisions: { retrievalFrequency: 'frequency:r1', executionUtility: 'utility:r1', processFit: '  ' } },
+    { evidenceRefs: ['  '] },
+  ])('rejects invalid supplement values and blank evidence before source verification', async (override) => {
+    const { providers } = fixture();
+    const original = await providers.loadSupplement({} as never) as Record<string, unknown>;
+    const result = await resolveRevisionQualifiedShadowSourcesV1(request, {
+      ...providers, loadSupplement: async () => ({ ...original, ...override }),
+    });
+    expect(result).toMatchObject({ status: 'UNAVAILABLE', reason: 'SUPPLEMENT_LINEAGE_MISSING' });
+  });
+
   it('rejects non-finite live feature metrics', async () => {
     const { providers } = fixture();
     const result = await resolveRevisionQualifiedShadowSourcesV1(request, {

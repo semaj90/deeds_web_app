@@ -378,6 +378,16 @@ export function buildBm25CorpusReferenceV1(documents, { k1 = 1.2, b = 0.75 } = {
 }
 
 export function scoreBm25QueryV1(receipt, queryText) {
+  return scoreBm25QueriesV1(receipt, [queryText])[0];
+}
+
+/** Validate the frozen index once for a bounded batch of diagnostic queries. */
+export function scoreBm25QueriesV1(receipt, queries, { topK } = {}) {
+  if (!Array.isArray(queries) || queries.length < 1 || queries.length > 500 ||
+      queries.some(query => typeof query !== 'string' || query.length > 2000) ||
+      (topK !== undefined && (!Number.isSafeInteger(topK) || topK < 1))) {
+    throw new Error('BM25_QUERY_BATCH_INVALID');
+  }
   if (receipt?.schema !== 'atlas.bm25-corpus-reference.v1' || !Array.isArray(receipt.documents)) {
     throw new Error('BM25_RECEIPT_INVALID');
   }
@@ -387,6 +397,14 @@ export function scoreBm25QueryV1(receipt, queryText) {
   }
   validateSparseMatrices(receipt);
   const vocab = new Map(receipt.vocabulary.map((entry) => [entry.token, entry.tokenId - 1]));
+  return queries.map(queryText => {
+    const result = scoreValidatedBm25QueryV1(receipt, vocab, queryText);
+    if (topK !== undefined) result.scores = result.scores.slice(0, topK);
+    return result;
+  });
+}
+
+function scoreValidatedBm25QueryV1(receipt, vocab, queryText) {
   const queryTf = new Map();
   for (const token of tokenizeCodeAwareBm25V1(queryText)) {
     if (vocab.has(token)) queryTf.set(token, (queryTf.get(token) ?? 0) + 1);

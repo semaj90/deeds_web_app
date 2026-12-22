@@ -1,5 +1,8 @@
 import type { McpToolViterbiFrameV2 } from './mcp-tool-viterbi-bridge-v1.js';
 import type { MCPToolRefV1 } from './mcp-tool-registry-types-v1.js';
+import { MCPToolPolicyRevisionV1Schema, MCPToolSurfaceRevisionV1Schema, MCPRegistryAdmissionV1Schema, mcpToolRefKey } from './mcp-tool-registry-types-v1.js';
+import { sha256Hex, sha256OfValue } from './mcp-registry-checksum-v1.js';
+import { classifyMcpToolPolicyV1 } from './mcp-tool-policy-classifier-v1.js';
 
 export type ToolRoutingPhaseV1 = 'DISCOVER' | 'INSPECT' | 'EXPAND' | 'VALIDATE' | 'SYNTHESIZE';
 
@@ -128,4 +131,75 @@ export function buildMcpToolViterbiFramesV1(input: {
       candidates,
     };
   });
+}
+
+/**
+ * Read-only routing entry point. The caller supplies the current permission
+ * owner's authorized refs for this actor and tenant. Policy classification
+ * alone does not grant access; execution must still recheck authorization.
+ */
+export function buildAuthorizedMcpToolViterbiFramesV1(input: {
+  observations: readonly ToolRoutingObservationV1[];
+  profiles: readonly ToolRouteProfileV1[];
+  policy: unknown;
+  authorizedRefs: readonly MCPToolRefV1[];
+  tenantId: string;
+  operation: string;
+  maxCandidatesPerFrame?: number;
+}): McpToolViterbiFrameV2[] {
+  const policy = MCPToolPolicyRevisionV1Schema.parse(input.policy);
+  if (!input.tenantId.trim()) throw new Error('TOOL_ROUTING_TENANT_REQUIRED');
+  if (!input.operation.trim()) throw new Error('TOOL_ROUTING_OPERATION_REQUIRED');
+  const authorized = new Set(input.authorizedRefs.map(mcpToolRefKey));
+  const entries = new Map(policy.entries.map(entry => [mcpToolRefKey(entry.ref), entry]));
+  for (const observation of input.observations) {
+    if (observation.policyRevision !== policy.toolPolicyRevision) {
+      throw new Error('TOOL_ROUTING_POLICY_REVISION_MISMATCH');
+    }
+  }
+  const profiles = input.profiles.filter(profile => {
+    const key = mcpToolRefKey(profile.ref);
+    const entry = entries.get(key);
+    return authorized.has(key) && profile.readOnly &&
+      profile.ref.serverAuthorityId === policy.serverAuthorityId &&
+      entry?.permissionClass === 'READ' && !entry.approvalRequired &&
+      entry.policySource !== 'unclassified' &&
+      entry.allowedOperations.includes(input.operation) &&
+      (entry.tenantRestrictions === null || entry.tenantRestrictions.includes(input.tenantId));
+  });
+  return buildMcpToolViterbiFramesV1({ ...input, profiles });
+}
+
+/** Bind routing profiles to the admitted discovery snapshot. The caller must obtain
+ * authorizedRefs from the current permission owner for this tenant and operation.
+ * A matching digest is evidence of consistency, not an execution grant. */
+export function buildAdmittedMcpToolViterbiFramesV1(input: {
+  observations: readonly ToolRoutingObservationV1[];
+  profiles: readonly ToolRouteProfileV1[];
+  surface: unknown;
+  admission: unknown;
+  authorizedRefs: readonly MCPToolRefV1[];
+  tenantId: string;
+  operation: string;
+  maxCandidatesPerFrame?: number;
+}): McpToolViterbiFrameV2[] {
+  const surface = MCPToolSurfaceRevisionV1Schema.parse(input.surface);
+  const admission = MCPRegistryAdmissionV1Schema.parse(input.admission);
+  const { discoveredAt: _time, toolSurfaceRevision, ...surfaceBody } = surface;
+  if (sha256OfValue(surfaceBody) !== toolSurfaceRevision) throw new Error('MCP_SURFACE_CHECKSUM_MISMATCH');
+  const policy = classifyMcpToolPolicyV1(surface);
+  if (admission.serverAuthorityId !== surface.serverAuthorityId ||
+      admission.toolSurfaceRevision !== toolSurfaceRevision ||
+      admission.toolPolicyRevision !== policy.toolPolicyRevision ||
+      admission.registryRevision !== sha256Hex(toolSurfaceRevision + policy.toolPolicyRevision)) {
+    throw new Error('MCP_REGISTRY_ADMISSION_MISMATCH');
+  }
+  const tools = new Map(surface.tools.map(tool => [mcpToolRefKey(tool.ref), tool]));
+  for (const profile of input.profiles) {
+    const tool = tools.get(mcpToolRefKey(profile.ref));
+    if (!tool || tool.inputSchemaDigest !== profile.toolSchemaDigest) {
+      throw new Error('MCP_TOOL_INPUT_SCHEMA_BINDING_MISMATCH:' + mcpToolRefKey(profile.ref));
+    }
+  }
+  return buildAuthorizedMcpToolViterbiFramesV1({ ...input, policy });
 }

@@ -85,4 +85,17 @@ ATLAS_GEMM_API int atlasGemmCutlass(
     AtlasGemmCompute compute
 );
 
+// Thread-local diagnostic for the most recent CUTLASS invocation on this thread.
+// Stage is a static string. -1 means the corresponding backend was not called.
+struct AtlasCutlassDiagnosticV1 {
+    const char* stage;
+    int32_t cuda_status;
+    int32_t cutlass_status;
+    int64_t m, n, k;
+};
+ATLAS_GEMM_API AtlasCutlassDiagnosticV1 atlasCutlassDiagnosticV1();
+// Internal producer used by the native dispatch and CUDA translation unit.
+void atlasSetCutlassDiagnosticV1(const char* stage, int32_t cuda_status,
+                               int32_t cutlass_status, int64_t m, int64_t n, int64_t k);
+
 } // extern "C"

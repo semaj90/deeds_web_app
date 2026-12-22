@@ -29,6 +29,7 @@ describe('canonical rerank executor bridge', () => {
         metric: 'cosine',
         confidence: 0.9,
       },
+      retrieval_source: 'postgres_bm25',
       lexical: {
         name: 'lexical',
         score: 0.8,
@@ -55,6 +56,8 @@ describe('canonical rerank executor bridge', () => {
     expect(candidate.embeddingStatus).toBe('ACTIVE');
     expect(candidate.projectionVersion).toBe('embeddinggemma-full768-v1');
     expect(candidate.bm25Score).toBe(0.8);
+    expect(canonicalEnvelopeToRerankCandidate({ ...envelope, retrieval_source: 'postgres_fts' }).bm25Score).toBeUndefined();
+    expect(canonicalEnvelopeToRerankCandidate({ ...envelope, retrieval_source: 'postgres_trigram' }).bm25Score).toBeUndefined();
     expect(candidate.pagerankScore).toBe(0.42);
   });
 

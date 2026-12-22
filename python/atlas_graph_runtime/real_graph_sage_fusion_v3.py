@@ -54,18 +54,29 @@ def compile_typed_csr_csc_v1(
     n = len(node_ids)
     if n == 0:
         raise ValueError("NODE_IDS_REQUIRED")
-    id_to_idx = {str(nid): i for i, nid in enumerate(node_ids)}
+    if any(not isinstance(nid, str) or not nid.strip() for nid in node_ids):
+        raise ValueError("INVALID_NODE_ID")
+    id_to_idx = {nid: i for i, nid in enumerate(node_ids)}
+    if len(id_to_idx) != n:
+        raise ValueError("DUPLICATE_NODE_ID")
     rel_vocab: dict[str, int] = {}
     out_adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
     in_adj: list[list[tuple[int, int]]] = [[] for _ in range(n)]
 
     incident_vertices: set[int] = set()
+    seen_edges: set[tuple[str, str, str]] = set()
     for u_id, v_id, rel_type in typed_edges:
-        ui = id_to_idx.get(str(u_id))
-        vi = id_to_idx.get(str(v_id))
+        if not all(isinstance(v, str) and v.strip() for v in (u_id, v_id, rel_type)):
+            raise ValueError("INVALID_TYPED_EDGE")
+        edge = (u_id, v_id, rel_type)
+        if edge in seen_edges:
+            raise ValueError("DUPLICATE_TYPED_EDGE")
+        seen_edges.add(edge)
+        ui = id_to_idx.get(u_id)
+        vi = id_to_idx.get(v_id)
         if ui is None or vi is None:
-            continue
-        r_name = str(rel_type or "related_to")
+            raise ValueError("UNKNOWN_EDGE_ENDPOINT")
+        r_name = rel_type
         r_code = rel_vocab.setdefault(r_name, len(rel_vocab))
         out_adj[ui].append((vi, r_code))
         in_adj[vi].append((ui, r_code))

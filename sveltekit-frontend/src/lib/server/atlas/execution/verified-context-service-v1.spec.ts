@@ -182,6 +182,63 @@ describe('phase-aware Workstation context', () => {
 });
 
 describe('VerifiedContextServiceV1', () => {
+  it('rejects substituted feature rows or packed values before admission and ranking', async () => {
+    for (const mutate of [
+      (input: Awaited<ReturnType<VerifiedContextServicePortsV1['retrieveTopKInput']>>) => {
+        if (input) input.snapshot.rows[0]!.canonicalId = 'other-candidate';
+      },
+      (input: Awaited<ReturnType<VerifiedContextServicePortsV1['retrieveTopKInput']>>) => {
+        if (input) input.columnar.featureValues[0] = 0.123;
+      },
+    ]) {
+      const base = fixturePorts();
+      const resolveFeatureSnapshot = vi.fn(base.resolveFeatureSnapshot);
+      const service = createVerifiedContextServiceV1({ ...base, resolveFeatureSnapshot,
+        retrieveTopKInput: async args => {
+          const original = await base.retrieveTopKInput(args);
+          if (!original) return null;
+          const copy = { ...original, snapshot: structuredClone(original.snapshot), columnar: structuredClone(original.columnar) };
+          mutate(copy);
+          return copy;
+        },
+      });
+      const result = await service.execute('7', request);
+      expect(result.status).toBe('REFUSED');
+      if (result.status === 'REFUSED') expect(result.refusalCode).toBe('FEATURE_INPUT_BINDING_INVALID');
+      expect(resolveFeatureSnapshot).not.toHaveBeenCalled();
+    }
+  });
+  it('keeps the validated feature input isolated across the asynchronous admission read', async () => {
+    const base = fixturePorts();
+    let returned: Awaited<ReturnType<VerifiedContextServicePortsV1['retrieveTopKInput']>> = null;
+    const service = createVerifiedContextServiceV1({ ...base,
+      retrieveTopKInput: async args => {
+        const original = await base.retrieveTopKInput(args);
+        returned = original ? { ...original, ordinalMap: structuredClone(original.ordinalMap),
+          snapshot: structuredClone(original.snapshot), columnar: structuredClone(original.columnar) } : null;
+        return returned;
+      },
+      resolveFeatureSnapshot: async args => {
+        if (!returned) throw new Error('fixture required');
+        returned.ordinalMap.candidates[0]!.canonicalId = 'changed-after-validation';
+        returned.columnar.featureValues[0] = 0.123;
+        returned.snapshot.rows[0]!.canonicalId = 'changed-after-validation';
+        return base.resolveFeatureSnapshot(args);
+      },
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'ADMITTED' });
+  });
+  it('rejects an admission whose snapshot content was changed without its checksum', async () => {
+    const base = fixturePorts();
+    const service = createVerifiedContextServiceV1({ ...base, resolveFeatureSnapshot: async args => {
+      const result = await base.resolveFeatureSnapshot(args);
+      if (result.status !== 'ADMITTED' || !result.admission.snapshot) return result;
+      const admission = structuredClone(result.admission);
+      admission.snapshot!.rows[0]!.semanticRelevance = 0.123;
+      return { ...result, admission };
+    } });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'REFUSED', refusalCode: 'FEATURE_SNAPSHOT_LINEAGE_MISMATCH' });
+  });
   it.each(['ALLOW', 'DENY', 'STALE'] as const)('binds EG2 prefill eligibility to the candidate snapshot: %s', async mode => {
     const base = fixturePorts();
     const scope = await base.authorizeWorkspaceScope({ actorId: '7', request,
@@ -263,6 +320,52 @@ describe('VerifiedContextServiceV1', () => {
     expect(await service.execute('7', request)).toMatchObject({ status: 'ADMITTED' });
     expect(retrieve).toHaveBeenCalledWith(expect.objectContaining({ queryVector: vector, queryRepresentation: representation,
       expectedQueryVectorSha256: `sha256:${representation.vectorDigest}` }));
+  });
+  it('isolates the qualified query vector and identity from retrieval mutation', async () => {
+    const base = fixturePorts();
+    const representation = await base.resolveQueryRepresentation({ request, scope: {
+      status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'],
+      allowedSourceRefs: [sourceRef], authorityRef: 'membership:1',
+    } });
+    if (!representation) throw new Error('fixture representation required');
+    const vector = [1, ...Array(767).fill(0)];
+    const bytes = Buffer.alloc(768 * 4);
+    vector.forEach((v, i) => bytes.writeFloatLE(v, i * 4));
+    representation.vectorDigest = createHash('sha256').update(bytes).digest('hex');
+    const service = createVerifiedEg2ContextServiceV1({ ports: base,
+      queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094',
+        receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector }),
+      retrieve: async args => {
+        expect(args.queryVector).not.toBe(vector);
+        expect(Reflect.set(args.queryVector, '0', 99)).toBe(false);
+        expect(Reflect.set(args.queryRepresentation, 'vectorDigest', 'f'.repeat(64))).toBe(false);
+        vector[0] = 42;
+        representation.vectorDigest = 'f'.repeat(64);
+        const result = await base.retrieveTopKInput(args);
+        return result && { ...result, queryRepresentationBinding: args.queryRepresentation };
+      },
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'ADMITTED' });
+  });
+  it('rejects a digest-matching zero vector before retrieval', async () => {
+    const base = fixturePorts();
+    const representation = await base.resolveQueryRepresentation({ request, scope: {
+      status: 'AUTHORIZED', actorId: '7', workspaceId, workspaceRevision, repositoryIds: ['repo:1'],
+      allowedSourceRefs: [sourceRef], authorityRef: 'membership:1',
+    } });
+    if (!representation) throw new Error('fixture representation required');
+    representation.vectorDigest = createHash('sha256').update(Buffer.alloc(768 * 4)).digest('hex');
+    const retrieve = vi.fn(base.retrieveTopKInput);
+    const service = createVerifiedEg2ContextServiceV1({ ports: base,
+      queryConfig: { environment: 'workstation', workerOrigin: 'http://127.0.0.1:8094',
+        receiptBytes: new Uint8Array(), documentModelRevision: modelRevision },
+      resolveQuery: async () => ({ representation, vector: Array(768).fill(0) }), retrieve,
+      readDocuments: async ({ ordinalMap }) => fixtureDocuments(ordinalMap),
+    });
+    expect(await service.execute('7', request)).toMatchObject({ status: 'REFUSED', refusalCode: 'QUERY_REPRESENTATION_INVALID' });
+    expect(retrieve).not.toHaveBeenCalled();
   });
   it('rejects a query vector whose bytes do not match its receipt before retrieval', async () => {
     const base = fixturePorts();

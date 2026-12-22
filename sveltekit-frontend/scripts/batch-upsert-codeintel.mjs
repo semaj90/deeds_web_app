@@ -18,7 +18,8 @@ const { Pool } = pg;
 
 const QDRANT_URL   = process.env.QDRANT_URL ?? 'http://localhost:6333';
 const COLLECTION   = 'codebase_chunks_768';
-const PG_URL       = process.env.DATABASE_URL ?? 'postgresql://legal_admin:123456@127.0.0.1:5434/legal_ai_db';
+const PG_URL       = process.env.DATABASE_URL;
+if (!PG_URL) throw new Error('DATABASE_URL is required');
 const BATCH_SIZE   = parseInt(process.argv.find(a => a.startsWith('--batch='))?.split('=')[1] ?? '100');
 const LIMIT        = parseInt(process.argv.find(a => a.startsWith('--limit='))?.split('=')[1] ?? '0');
 const DRY_RUN      = process.argv.includes('--dry-run');
@@ -85,6 +86,12 @@ ON CONFLICT (qdrant_id) DO UPDATE SET
   lineage_binding_checksum = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.lineage_binding_checksum END,
   lineage_producer_revision = CASE WHEN EXCLUDED.content IS DISTINCT FROM codebase_chunk_index.content THEN NULL ELSE codebase_chunk_index.lineage_producer_revision END,
   updated_at = now()
+WHERE codebase_chunk_index.content IS NOT DISTINCT FROM EXCLUDED.content
+   OR (codebase_chunk_index.source_revision IS NULL
+       AND NOT EXISTS (
+         SELECT 1 FROM codebase_chunk_eg2_embeddings e
+          WHERE e.source_id = codebase_chunk_index.id
+       ))
 `;
 
 function extractParams(point) {

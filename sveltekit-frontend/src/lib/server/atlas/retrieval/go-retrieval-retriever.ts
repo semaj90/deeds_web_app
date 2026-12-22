@@ -305,7 +305,8 @@ export function createGoRetrievalRetriever(opts?: GoRetrievalRetrieverOptions) {
           hits,
           elapsedMs: Date.now() - startedAt,
           representationUsed,
-          ...(context.expectedQueryVectorSha256 ? { verifiedQueryVectorSha256: context.expectedQueryVectorSha256 } : {}),
+          ...(context.expectedQueryVectorSha256 && typeof data.verified_query_vector_sha256 === 'string'
+            ? { verifiedQueryVectorSha256: data.verified_query_vector_sha256 } : {}),
         };
       } catch (error) {
         if (input.signal?.aborted) return empty('CANCELLED', 'REQUEST_CANCELLED');

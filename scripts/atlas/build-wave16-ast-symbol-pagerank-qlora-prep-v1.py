@@ -10,6 +10,7 @@ Inputs:
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 from collections import Counter, defaultdict, deque
@@ -24,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GRAPHRAG_NDJSON = ROOT / ".tmp" / "atlas" / "wave16-neo4j-graphrag-export-v1" / "graphrag-edges.ndjson"
 CROSSWALK_PARQUET = ROOT / ".tmp" / "atlas" / "wave16-symbol-obo-crosswalk-v1" / "symbol-domain-crosswalk-full.zstd.parquet"
 TURBO8_AUDIT = ROOT / "docs" / "reports" / "eg2-turbo8-serving-registry-audit-2026-12-19-v1.json"
-OAK08_PATH = Path(r"C:\Users\james\Desktop\graphsage-colab-current-20261213\runs\muse_outputs\oaklib\oak08-duplicate-conflicts-review-v1.json")
+OAK08_PATH = ROOT / ".tmp" / "atlas" / "wave16-oak08-post-fix-v1" / "oak08-post-fix-receipt-v2.json"
 OUT_DIR = ROOT / ".tmp" / "atlas" / "wave16-ast-symbol-pagerank-qlora-prep-v1"
 
 
@@ -99,13 +100,19 @@ def bounded_bfs_label_reachability(
 
 
 def main() -> None:
+    ap = argparse.ArgumentParser(description="CPU-only AST/symbol PageRank, BFS, QLoRA & Turbo8 alignment")
+    ap.add_argument("--oak08-receipt", type=Path, default=OAK08_PATH, help="OAK-08 review receipt JSON")
+    args = ap.parse_args()
+    oak_path: Path = args.oak08_receipt
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    if not OAK08_PATH.is_file():
-        raise RuntimeError(f"OAK08_MISSING:{OAK08_PATH}")
-    oak = json.loads(OAK08_PATH.read_text(encoding="utf-8"))
+    if not oak_path.is_file():
+        raise RuntimeError(f"OAK08_MISSING:{oak_path}")
+    oak = json.loads(oak_path.read_text(encoding="utf-8"))
     conflicted = {str(c.get("termId") or c.get("id")) for c in oak.get("conflicts", []) if (c.get("termId") or c.get("id"))}
-    if len(conflicted) < int(oak.get("conflictCount") or 1):
-        raise RuntimeError(f"OAK08_COUNT_MISMATCH:{len(conflicted)}")
+    expected_conflicts = int(oak.get("conflictCount") if oak.get("conflictCount") is not None else -1)
+    if expected_conflicts < 0 or len(conflicted) < expected_conflicts:
+        raise RuntimeError(f"OAK08_COUNT_MISMATCH:{len(conflicted)}<{expected_conflicts}")
 
     # 1. Load Neo4j GraphRAG export
     edge_rows = [json.loads(l) for l in GRAPHRAG_NDJSON.read_text(encoding="utf-8").splitlines() if l.strip()]

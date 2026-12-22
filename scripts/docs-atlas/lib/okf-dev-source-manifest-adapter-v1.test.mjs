@@ -68,9 +68,9 @@ test('retains legacy manifest inputs and places the preferred fetcher first', ()
   const legacy = { source_id: 'zod', title: 'Zod', kind: 'official_docs', domain_class: 'tool', focus_tags: [], pages: ['https://zod.dev/'] };
   assert.equal(normalizeOkfDevSourceManifestV1({ sources: [legacy] })[0], legacy);
   assert.deepEqual(orderOkfDevFetchersV1('BEAUTIFULSOUP_HTTP'), [
-    'BEAUTIFULSOUP_HTTP', 'FIRECRAWL', 'HTTP_FALLBACK',
+    'BEAUTIFULSOUP_HTTP', 'HTTP_FALLBACK', 'FIRECRAWL',
   ]);
-  assert.deepEqual(orderOkfDevFetchersV1(), ['FIRECRAWL', 'BEAUTIFULSOUP_HTTP', 'HTTP_FALLBACK']);
+  assert.deepEqual(orderOkfDevFetchersV1(), ['BEAUTIFULSOUP_HTTP', 'HTTP_FALLBACK', 'FIRECRAWL']);
 });
 
 test('disables Firecrawl fallback for cost-controlled static documentation runs', () => {

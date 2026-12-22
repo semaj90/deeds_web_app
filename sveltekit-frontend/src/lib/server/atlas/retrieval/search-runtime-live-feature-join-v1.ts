@@ -22,6 +22,7 @@ import {
 } from '../features/candidate-feature-columnar-v1.js';
 import type { CandidateFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import type { CandidateOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
+import { graphFeatureSnapshotAdmissionV1Schema } from '../graph/graph-feature-snapshot-contract-v1.js';
 
 export const SEARCH_RUNTIME_LIVE_FEATURE_JOIN_SCHEMA =
   'atlas.search-runtime-live-feature-join.v1' as const;
@@ -134,7 +135,6 @@ function projectionMissingFeatures(projection: CandidateProjectionInput): string
     ['semantic_similarity_768', 'semantic_similarity_768'],
     ['lexical_score', 'lexical_score'],
     ['ast_signal', 'ast_signal'],
-    ['authority_norm', 'authority_norm'],
     ['domain_fit_query', 'domain_fit_query'],
     ['recency', 'recency'],
     ['retrieval_frequency', 'retrieval_frequency'],
@@ -187,6 +187,16 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
   profiles: readonly ChunkRetrievalProfileV2[];
   supplements: readonly SearchRuntimeLiveFeatureSupplementV1[];
 }): SearchRuntimeLiveFeatureJoinV1 {
+  const graph = input.graphAdmission ? graphFeatureSnapshotAdmissionV1Schema.parse(input.graphAdmission) : null;
+  if (graph && (!input.ordinalMap || graph.status !== 'ADMITTED' ||
+      graph.workspaceRevision !== input.workspaceRevision || graph.ordinalMapChecksum !== input.ordinalMap.ordinalMapChecksum)) {
+    throw new Error('ACE_GRAPH_ADMISSION_SCOPE_MISMATCH');
+  }
+  const graphRows = new Map(graph?.rows.map(row => [row.packetKey, row]) ?? []);
+  if (graph && input.ordinalMap && (graphRows.size !== input.ordinalMap.rowCount ||
+      input.ordinalMap.candidates.some(candidate => !candidate.packetKey || !graphRows.has(candidate.packetKey)))) {
+    throw new Error('ACE_GRAPH_ADMISSION_COHORT_MISMATCH');
+  }
   const rejections: SearchRuntimeLiveFeatureJoinRejectionV1[] = [];
   const revisionAvailability: SearchRuntimeLiveFeatureRevisionAvailabilityV1[] = [];
   const candidates: SearchRuntimeQasCandidate[] = [];
@@ -396,11 +406,16 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
       });
       continue;
     }
-    if (Object.values(supplement.producerRevisions).some((value) => !value?.trim())) {
+    if (!supplement.producerRevisions || [
+      supplement.producerRevisions.retrievalFrequency,
+      supplement.producerRevisions.executionUtility,
+      supplement.producerRevisions.processFit,
+    ].some((value) => typeof value !== 'string' || !value.trim())) {
       rejections.push({ chunkRowId: packet.chunk_id, packetKey: profile.packetKey, code: 'SUPPLEMENT_PRODUCER_REVISION_MISSING' });
       continue;
     }
-    if (supplement.evidenceRefs.length === 0) {
+    if (!Array.isArray(supplement.evidenceRefs) || supplement.evidenceRefs.length === 0
+      || supplement.evidenceRefs.some((ref) => typeof ref !== 'string' || !ref.trim())) {
       rejections.push({ chunkRowId: packet.chunk_id, packetKey: profile.packetKey, code: 'SUPPLEMENT_EVIDENCE_MISSING' });
       continue;
     }
@@ -477,7 +492,15 @@ export function compileSearchRuntimeLiveFeatureJoinV1(input: {
       features: {
         semanticAffinity: projection.semantic_similarity_768!,
         lexicalAffinity: projection.lexical_score!,
-        graphAuthority: projection.authority_norm!,
+        // Graph authority is materialized only from a candidate-bound graph
+        // admission. The router's authority signal remains a separate observation.
+        graphAuthority: (() => {
+          const row = graphRows.get(profile.packetKey);
+          if (!row) return null;
+          if (row.sourceRef !== profile.sourceRef || row.sourceRevision !== profile.sourceRevision ||
+              row.graphRevision !== graphRevision) throw new Error('ACE_GRAPH_FEATURE_SOURCE_IDENTITY_MISMATCH');
+          return row.pagerank;
+        })(),
         astAffinity: projection.ast_signal!,
         processAffinity: projection.process_fit!,
         domainAffinity: projection.domain_fit_query!,

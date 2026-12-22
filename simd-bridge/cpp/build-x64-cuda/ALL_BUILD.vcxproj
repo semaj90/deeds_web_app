@@ -187,6 +187,14 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{E82072C6-8B5D-3638-ADE2-8432F3702DA2}</Project>
       <Name>atlas_core_c_abi_test</Name>
     </ProjectReference>
+    <ProjectReference Include="C:\Users\james\Videos\deeds-web-app\simd-bridge\cpp\build-x64-cuda\atlas_gemm.vcxproj">
+      <Project>{48371EAC-3F80-3E0B-88C6-E9095BABCD65}</Project>
+      <Name>atlas_gemm</Name>
+    </ProjectReference>
+    <ProjectReference Include="C:\Users\james\Videos\deeds-web-app\simd-bridge\cpp\build-x64-cuda\atlas_gemm_parity.vcxproj">
+      <Project>{32118374-231A-3C59-9E3B-4757620D93F9}</Project>
+      <Name>atlas_gemm_parity</Name>
+    </ProjectReference>
     <ProjectReference Include="C:\Users\james\Videos\deeds-web-app\simd-bridge\cpp\build-x64-cuda\atlas_core\atlas_knn_backend.vcxproj">
       <Project>{497C90AF-1310-3656-A6D2-A9A72D94EC9F}</Project>
       <Name>atlas_knn_backend</Name>

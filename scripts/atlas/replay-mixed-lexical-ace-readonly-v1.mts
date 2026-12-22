@@ -20,9 +20,9 @@ import { taskBlock } from './lib/wfu-metadata.mjs';
 import { buildBm25CorpusReferenceV1, scoreBm25QueryV1 } from './sparse/lib/bm25-corpus-reference-v1.mjs';
 import { searchDocCorpus } from '../../sveltekit-frontend/src/lib/server/atlas/docs/doc-intelligence-read-model.js';
 import { readVerifiedCanonicalDocChunksV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-citation-readback-v1.js';
-import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocContextManifestFromFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-context-manifest-v1.js';
+import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocCandidateOrdinalMapV1, buildExternalDocContextManifestFromFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/docs/external-doc-context-manifest-v1.js';
 import { materializeCandidateFeatureSnapshot, candidateFeatureSnapshotOrdinalMapBindingErrorV1, type CandidateFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
-import { buildExternalDocLexicalFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
+import { buildExternalDocLexicalFeatureSnapshotV1, buildExternalDocDenseFeatureSnapshotV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-feature-snapshot-v1.js';
 import { materializeOpenSpecTaskOrdinalMapV1, materializeCandidateOrdinalMap } from '../../sveltekit-frontend/src/lib/server/atlas/features/canonical-candidate-v1.js';
 import { materializeCandidateFacetBitsetsV1, type CandidateFacetObservationV1 } from '../../sveltekit-frontend/src/lib/server/atlas/features/candidate-facet-bitsets-v1.js';
 import { buildSearchRuntimeUniverseSelectedCandidateSetV1, verifySearchRuntimeUniverseSelectedCandidateSetV1 } from '../../sveltekit-frontend/src/lib/server/atlas/retrieval/search-runtime-selected-candidate-set-v1.js';
@@ -33,7 +33,7 @@ import { countLlama8090TokensV1, selectAndValidatePromptWithTokenizerV1 } from '
 import { normalizeLlamaServerBaseUrlV1, resolveLoadedLlamaModel } from '../../sveltekit-frontend/src/lib/server/ai/llama-server-model-resolver.js';
 import { readSerializedChatTokensV1 } from '../../sveltekit-frontend/src/lib/server/atlas/context/serialized-chat-token-readback-v1.js';
 import { DEFAULT_RESERVED_OUTPUT_TOKENS, LLAMA_SERVER_CONTEXT_LIMIT_TOKENS } from '../../sveltekit-frontend/src/lib/server/atlas/prefill/prompt-plan-v1.js';
-import { bindExternalDocEg2CanaryV1 } from './lib/external-doc-eg2-canary-binding-v1.mjs';
+import { bindExternalDocEg2CanaryV1, readExternalDocEg2CanaryQueryBindingV1 } from './lib/external-doc-eg2-canary-binding-v1.mjs';
 import { assessExternalDocRuntimeVersionV1 } from './lib/external-doc-runtime-version-binding-v1.mjs';
 import { observeMixedCodeEg2V1 } from './lib/mixed-code-eg2-diagnostic-v1.mjs';
 import { spanChecksumOf } from '../../sveltekit-frontend/src/lib/server/atlas/execution/topk-evidence-fetch-v1.js';
@@ -389,6 +389,7 @@ try {
   const canarySha = process.argv.find(arg => arg.startsWith('--eg2-sha256='))?.slice('--eg2-sha256='.length);
   if (Boolean(canaryPath) !== Boolean(canarySha)) throw new Error('EG2_CANARY_PATH_AND_CHECKSUM_REQUIRED');
   let canaryBindings: { chunkId: string; cosine: number | null }[] = [];
+  let docQueryBinding: ReturnType<typeof readExternalDocEg2CanaryQueryBindingV1> | null = null;
   if (canaryPath && canarySha) {
     const receiptBytes = readFileSync(canaryPath);
     const receipt = JSON.parse(receiptBytes.toString('utf8'));
@@ -407,8 +408,10 @@ try {
       || ordinals.some((row: any, index: number) => row.ordinal !== index)) throw new Error('FROZEN_ORDINAL_MAP_INVALID');
     const frozenById = new Map<string, any>(frozen.entries.map((row: any) => [row.chunkId, row]));
     if (frozenById.size !== frozen.entries.length) throw new Error('DUPLICATE_FROZEN_CHUNK');
-    canaryBindings = bindExternalDocEg2CanaryV1({ receiptBytes, receiptSha256: canarySha,
-      query, citations: readback.citations, frozenById, prompts: JSON.parse(promptBytes.toString('utf8')).prompts });
+    const bindingInput = { receiptBytes, receiptSha256: canarySha,
+      query, citations: readback.citations, frozenById, prompts: JSON.parse(promptBytes.toString('utf8')).prompts };
+    canaryBindings = bindExternalDocEg2CanaryV1(bindingInput);
+    docQueryBinding = readExternalDocEg2CanaryQueryBindingV1(bindingInput);
   }
   const docSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({
     ...common, universeMap: docUniverse,
@@ -420,16 +423,29 @@ try {
     })),
   });
   const cosineById = new Map(canaryBindings.filter(row => row.cosine !== null).map(row => [row.chunkId, row.cosine!]));
-  const denseCandidates = docMap.candidates.filter(row => cosineById.has(row.chunkId)).map(row => ({
+  const denseMap = docQueryBinding && cosineById.size ? buildExternalDocCandidateOrdinalMapV1({
+    readback: { ...readback, citations: readback.citations.filter(row => cosineById.has(row.chunkId)) },
+    queryVectorChecksum: docQueryBinding.queryVectorChecksum, queryRecipeRevision: docQueryBinding.queryRecipeRevision,
+  }) : null;
+  const denseEnvelope = denseMap && docQueryBinding ? buildExternalDocDenseFeatureSnapshotV1({ ordinalMap: denseMap,
+    representationRevision: docQueryBinding.representationRevision, producerRevision: 'readonly-eg2-canary:' + canarySha,
+    scores: denseMap.candidates.map(row => ({ chunkId: row.chunkId, sourceRevision: row.sourceRevision,
+      chunkChecksum: row.chunkChecksum, cosine: cosineById.get(row.chunkId)! })) }) : null;
+  const denseSnapshot = denseEnvelope?.universeKind === 'EXTERNAL_DOC_CHUNK'
+    && denseEnvelope.snapshot.schema === 'atlas.external-doc-dense-feature-snapshot.v1' ? denseEnvelope.snapshot : null;
+  const denseUniverse = denseMap && denseSnapshot ? { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: denseMap } : docUniverse;
+  const denseQueryBindings = denseSnapshot && docQueryBinding ? [{ ...docQueryBinding, requestId,
+    ordinalMapChecksum: denseSnapshot.ordinalMapChecksum }] : [];
+  const denseCandidates = (denseMap?.candidates ?? []).filter(row => cosineById.has(row.chunkId)).map(row => ({
     candidateOrdinal: row.candidateOrdinal, universeKind: 'EXTERNAL_DOC_CHUNK' as const,
     chunkId: row.chunkId, pageId: row.pageId, sourceRevision: row.sourceRevision,
     chunkEvidenceRevision: row.chunkEvidenceRevision, chunkChecksum: row.chunkChecksum,
     score: cosineById.get(row.chunkId)!, evidenceRefs: [row.chunkEvidenceRevision, canarySha!],
   }));
-  const denseDocSelection = denseCandidates.length ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
-    ...common, universeMap: docUniverse, selectedCandidates: denseCandidates,
+  const denseDocSelection = denseSnapshot && denseCandidates.length ? buildSearchRuntimeUniverseSelectedCandidateSetV1({
+    ...common, universeMap: denseUniverse, selectedCandidates: denseCandidates,
   }) : null;
-  if (denseDocSelection) verifySearchRuntimeUniverseSelectedCandidateSetV1(denseDocSelection, docUniverse);
+  if (denseDocSelection) verifySearchRuntimeUniverseSelectedCandidateSetV1(denseDocSelection, denseUniverse);
   const taskCards = taskHits.map((row: any) => row.card);
   const taskMap = materializeOpenSpecTaskOrdinalMapV1({
     taskCards, taskFileHashes: files, workspaceRevision: corpus.taskCardCorpus.source.workspaceRevision,
@@ -483,7 +499,7 @@ try {
   let buildCodeDocSelectedManifest: ((keys: string[]) => ReturnType<typeof buildCrossCorpusContextManifestV1>) | null = null;
   if (diagnosticCodeSelection && diagnosticCodeUniverse) {
     const lanes = [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' as const },
-      ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
+      ...(denseDocSelection ? [{ selection: denseDocSelection, universe: denseUniverse, logicalLane: 'SEMANTIC' as const }] : []),
       { selection: diagnosticCodeSelection, universe: diagnosticCodeUniverse }];
     const codeDocFusion = await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({ requestId,
       lanes: lanes.map(lane => lane.selection), logicalLanes: lanes.map(lane => 'logicalLane' in lane ? lane.logicalLane : undefined) });
@@ -494,7 +510,7 @@ try {
     buildCodeDocSelectedManifest = (keys: string[]) => buildCrossCorpusContextManifestV1({ query, requestId,
       tokenBudget: 4096, lanes, fusion: codeDocFusion, retrievalPolicyRevision: common.retrievalPolicyRevision,
       acePlaybookRevision: 'readonly-mixed-replay-v1', selectedUniverseKeys: keys,
-      externalDocFeatureSnapshots: [docFeatureSnapshot],
+      externalDocFeatureSnapshots: [docFeatureSnapshot, ...(denseSnapshot ? [denseSnapshot] : [])], externalDocQueryBindings: denseQueryBindings,
       ...(codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}) });
     verifyContextManifestV2Selection(codeDocManifest, { snapshotId: codeDocFusion.fusionChecksum,
       ordinalMapChecksum: codeDocFusion.fusionChecksum, selectedOrdinals: codeDocFusion.fused.map((_, i) => i) });
@@ -546,10 +562,10 @@ try {
     ? taskBinding.taskBinding : undefined;
   const mixedManifest = buildCrossCorpusContextManifestV1({
     query, requestId, tokenBudget: 4096, fusion: fused,
-    lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []), { selection: taskSelection, universe: taskUniverse },
+    lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: denseUniverse, logicalLane: 'SEMANTIC' as const }] : []), { selection: taskSelection, universe: taskUniverse },
       ...(codeSelection && codeUniverse ? [{ selection: codeSelection, universe: codeUniverse }] : [])],
     retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
-    externalDocFeatureSnapshots: [docFeatureSnapshot],
+    externalDocFeatureSnapshots: [docFeatureSnapshot, ...(denseSnapshot ? [denseSnapshot] : [])], externalDocQueryBindings: denseQueryBindings,
     ...(codeUniverse && codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}),
     ...(qualifiedBinding ? { taskBinding: qualifiedBinding } : {}),
   });
@@ -825,14 +841,14 @@ try {
       if (bindingError) throw Error('CODE_FEATURE_SNAPSHOT_BINDING:' + bindingError);
       if (codeDocDiagnostic && diagnosticCodeUniverse && diagnosticCodeSelection) {
         const diagnosticLanes = [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' as const },
-          ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
+          ...(denseDocSelection ? [{ selection: denseDocSelection, universe: denseUniverse, logicalLane: 'SEMANTIC' as const }] : []),
           { selection: diagnosticCodeSelection, universe: diagnosticCodeUniverse }];
         codeDocManifestForReadback = buildCrossCorpusContextManifestV1({ query, requestId, tokenBudget: 4096,
           lanes: diagnosticLanes, fusion: await createSearchRuntime({ readOnly: true }).fuseUniverseSelections({
             requestId, lanes: diagnosticLanes.map(lane => lane.selection),
             logicalLanes: diagnosticLanes.map(lane => 'logicalLane' in lane ? lane.logicalLane : undefined),
           }), retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
-          codeFeatureSnapshots: [snapshot], externalDocFeatureSnapshots: [docFeatureSnapshot] });
+          codeFeatureSnapshots: [snapshot], externalDocFeatureSnapshots: [docFeatureSnapshot, ...(denseSnapshot ? [denseSnapshot] : [])], externalDocQueryBindings: denseQueryBindings });
         codeDocDiagnostic.manifestChecksum = codeDocManifestForReadback.identityChecksum;
       }
       codeFeatureSnapshotDiagnostic = { checksum: snapshot.snapshotChecksum, ordinalMapChecksum: codeMap.ordinalMapChecksum,
@@ -953,10 +969,10 @@ try {
     ? qualifiedBinding : undefined;
   const selectedManifest = selectedUniverseKeys.length ? buildCrossCorpusContextManifestV1({
     query, requestId, tokenBudget: 4096, fusion: fused,
-    lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: docUniverse, logicalLane: 'SEMANTIC' as const }] : []),
+    lanes: [{ selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' }, ...(denseDocSelection ? [{ selection: denseDocSelection, universe: denseUniverse, logicalLane: 'SEMANTIC' as const }] : []),
       { selection: taskSelection, universe: taskUniverse }, ...(codeSelection && codeUniverse ? [{ selection: codeSelection, universe: codeUniverse }] : [])],
     retrievalPolicyRevision: common.retrievalPolicyRevision, acePlaybookRevision: 'readonly-mixed-replay-v1',
-    selectedUniverseKeys, externalDocFeatureSnapshots: [docFeatureSnapshot], ...(codeUniverse && codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}),
+    selectedUniverseKeys, externalDocFeatureSnapshots: [docFeatureSnapshot, ...(denseSnapshot ? [denseSnapshot] : [])], externalDocQueryBindings: denseQueryBindings, ...(codeUniverse && codeFeatureSnapshot ? { codeFeatureSnapshots: [codeFeatureSnapshot] } : {}),
     ...(selectedTaskBinding ? { taskBinding: selectedTaskBinding } : {}),
   }) : null;
   if (selectedManifest) verifyContextManifestV2Selection(selectedManifest, {
@@ -1141,6 +1157,13 @@ try {
     taskBoundDocumentManifestProven: Boolean(manifest?.identityInput.taskBinding),
     mixedContextManifestProven: true, mixedManifestChecksum: mixedManifest.identityChecksum,
     docFeatureSnapshotChecksum: docFeatureSnapshot.snapshotChecksum,
+    denseDocFeatureEvidence: denseSnapshot && docQueryBinding ? {
+      status: 'DIAGNOSTIC_PARITY_UNPROVEN', snapshotChecksum: denseSnapshot.snapshotChecksum,
+      ordinalMapChecksum: denseSnapshot.ordinalMapChecksum, rowCount: denseSnapshot.rowCount,
+      selectedChunkIds: denseCandidates.filter(row =>
+        selectedKeySet.has('EXTERNAL_DOC_CHUNK:' + row.chunkId)).map(row => row.chunkId),
+      queryBinding: docQueryBinding, producerRevision: denseSnapshot.producerRevision,
+    } : null,
     codeFeatureBoundToMixedManifest: Boolean(codeUniverse && codeFeatureSnapshot),
     codeFeatureBoundToDiagnosticManifest: Boolean(codeDocManifestForReadback?.identityInput.evidenceRevisions.featureRevision),
     serializedManifestTokenReadback: tokenReadback,

@@ -43,6 +43,32 @@ export interface MemoryCandidate {
 
 export const DEFAULT_ACCEPT_THRESHOLD = 0.45;
 
+/** Read-only admission of a judge proposal. The judge cannot supersede a memory. */
+export interface MemoryConflictEvidenceV1 {
+  scopeId: string;
+  topicId: string;
+  sourceRef: string;
+  sourceRevision: string;
+  contentSha256: string;
+}
+
+export function evaluateMemoryConflictProposalV1(input: {
+  existing: MemoryConflictEvidenceV1;
+  candidate: MemoryConflictEvidenceV1;
+  currentScopeAuthorized: boolean;
+  sourceEvidenceVerified: boolean;
+  judgment: 'EQUIVALENT' | 'CONFLICT' | 'DISTINCT' | 'UNCERTAIN';
+}): { status: 'DUPLICATE_HINT' | 'REVIEW_REQUIRED' | 'DISTINCT_PROPOSAL' | 'BLOCKED'; writesPerformed: false } {
+  const valid = (e: MemoryConflictEvidenceV1) => Boolean(e.scopeId?.trim() && e.topicId?.trim()
+    && e.sourceRef?.trim() && e.sourceRevision?.trim() && /^sha256:[a-f0-9]{64}$/.test(e.contentSha256));
+  const result = (status: 'DUPLICATE_HINT' | 'REVIEW_REQUIRED' | 'DISTINCT_PROPOSAL' | 'BLOCKED') => ({ status, writesPerformed: false as const });
+  if (!input.currentScopeAuthorized || !input.sourceEvidenceVerified || !valid(input.existing) || !valid(input.candidate)
+    || input.existing.scopeId !== input.candidate.scopeId || input.existing.topicId !== input.candidate.topicId) return result('BLOCKED');
+  if (input.existing.contentSha256 === input.candidate.contentSha256) return result('DUPLICATE_HINT');
+  if (input.judgment === 'DISTINCT') return result('DISTINCT_PROPOSAL');
+  return result('REVIEW_REQUIRED');
+}
+
 // Patterns that indicate a file/symbol reference (positive for accuracy)
 const ACCURACY_SIGNALS = /(?:src\/|lib\/|\.ts|\.svelte|export\s+(?:function|class|const|type|interface)|import\s+\{)/;
 

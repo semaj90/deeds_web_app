@@ -230,6 +230,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 	it('runs qualified EG2 SearchRuntime retrieval before returning the admitted ACE context', async () => {
 		const workspaceRev = `sha256:${'b'.repeat(64)}`;
 		searchRuntimeFusedCandidatesMock.mockResolvedValueOnce({
+			verifiedQueryVectorSha256: `sha256:${'b'.repeat(64)}`,
 			hits: [
 				{ id: 'chunk:example', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 0, endByte: 20, score: 0.7, rank: 1, lanes: ['eg2'] },
 				{ id: 'chunk:lexical', sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}`, startByte: 20, endByte: 40, score: 0.6, rank: 2, lanes: ['postgres_fts'] },
@@ -265,6 +266,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 			});
 			expect(authorized).toBe(true);
 			const preAce = await input.retrieveBeforeAce?.({
+				expectedQueryVectorSha256: `sha256:${'b'.repeat(64)}`,
 				taskId: 'task:ml-cpu-01',
 				chunks: [{
 					sourceRef: 'src/example.ts', packetKey: 'packet:example', canonicalChunkId: 'chunk:example',
@@ -365,6 +367,7 @@ describe('POST /api/admin/atlas/batch-error-fix', () => {
 		})).toEqual({ sourceRef: 'src/example.ts', unit: 'bytes', start: 0, end: 20 });
 		expect(searchRuntimeFusedCandidatesMock).toHaveBeenCalledWith(expect.objectContaining({
 			taskId: 'task:ml-cpu-01', workspaceRevision: workspaceRev, representationId: 'eg2_768', limit: 10,
+			expectedQueryVectorSha256: `sha256:${'b'.repeat(64)}`,
 			admittedSourceBindings: [{ sourceRef: 'src/example.ts', sourceRevision: `sha256:${'d'.repeat(64)}` }],
 		}));
 		expect(pool.query).toHaveBeenCalledTimes(3); // Source-read, pre-search and final fresh grant checks.

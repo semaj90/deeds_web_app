@@ -68,3 +68,50 @@ func TestCountPGReconciledRequiresExplicitStatuses(t *testing.T) {
 		t.Fatal("populated fields without a status must stay unknown")
 	}
 }
+
+func TestBuildCodebaseStageTraceWithStats(t *testing.T) {
+	reconciled := 4
+	stats := &codebaseFilterStatsV1{
+		CanonicalLineageExcludedCount: 3,
+		HistoricalSourceExcludedCount: 2,
+		EligibleCandidateCount:        197,
+		PartialResults:                true,
+	}
+	trace := buildCodebaseStageTraceWithStats("mrl512->768", "content:512->content:768", 4, false, &reconciled, stats)
+	if trace.CanonicalLineageExcludedCount != 3 || trace.HistoricalSourceExcludedCount != 2 || trace.EligibleCandidateCount != 197 || !trace.PartialResults {
+		t.Fatalf("unexpected exclusion stats in trace: %+v", trace)
+	}
+	raw, err := json.Marshal(trace)
+	if err != nil {
+		t.Fatalf("marshal error: %v", err)
+	}
+	for _, want := range []string{
+		`"canonical_lineage_excluded_count":3`,
+		`"historical_source_excluded_count":2`,
+		`"eligible_candidate_count":197`,
+		`"partial_results":true`,
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Fatalf("expected %s in %s", want, string(raw))
+		}
+	}
+}
+
+func TestMatchesNormalizedPathPrefixV1(t *testing.T) {
+	chunk := qdrantChunk{
+		SourceRef: `sveltekit-frontend\scripts\phase104-backups\allowed.ts`,
+		FilePath:  `sveltekit-frontend/scripts/phase104-backups/allowed.ts`,
+	}
+	if !matchesNormalizedPathPrefixV1(chunk, "sveltekit-frontend/scripts/phase104-backups/") {
+		t.Fatal("expected normalized prefix match")
+	}
+	if !matchesNormalizedPathPrefixV1(chunk, `sveltekit-frontend\scripts\phase104-backups\`) {
+		t.Fatal("expected backslash normalized prefix match")
+	}
+	if matchesNormalizedPathPrefixV1(chunk, "../phase104-backups/") {
+		t.Fatal("traversal prefix must be refused")
+	}
+	if matchesNormalizedPathPrefixV1(qdrantChunk{SourceRef: "a/../b/c.ts"}, "a/") {
+		t.Fatal("traversal chunk path must be refused")
+	}
+}

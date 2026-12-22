@@ -165,6 +165,9 @@ export function proposeMcpToolWithViterbiV2(input: {
   const refKey = mcpToolRefKey(selected.ref);
   const storedDigest = server.toolSchemaDigests.get(refKey);
   if (storedDigest === undefined) throw new Error(`MCP_TOOL_REGISTRY_UNKNOWN_TOOL:${refKey}`);
+  if (selected.toolSchemaDigest !== storedDigest) {
+    throw new Error(`MCP_TOOL_SCHEMA_DIGEST_MISMATCH:${refKey}`);
+  }
   if (input.expectedToolSchemaDigest !== undefined && input.expectedToolSchemaDigest !== storedDigest) {
     throw new Error(`MCP_TOOL_SCHEMA_DIGEST_MISMATCH:${refKey}`);
   }

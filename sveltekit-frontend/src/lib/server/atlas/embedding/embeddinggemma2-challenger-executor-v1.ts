@@ -130,7 +130,7 @@ export function createEmbeddingGemma2Onnx8094ExecutorV1(input: {
           throw new Error(`EMBEDDINGGEMMA2_ONNX_8094_NONFINITE index=${i}`);
         }
         vector[i] = value;
-        norm += value * value;
+        norm += vector[i] * vector[i];
       }
       norm = Math.sqrt(norm);
       if (norm === 0) throw new Error('EMBEDDINGGEMMA2_ONNX_8094_ZERO_NORM');

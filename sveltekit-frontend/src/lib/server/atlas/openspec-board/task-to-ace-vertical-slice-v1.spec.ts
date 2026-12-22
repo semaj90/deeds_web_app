@@ -33,6 +33,7 @@ describe('task graph cohort binding', () => {
   const supplied = {
     schema: 'atlas.graph-feature-snapshot-admission.v1' as const, status: 'ADMITTED' as const,
     workspaceRevision: 'ws:r1', graphRevision: 'graph:r1', ordinalMapChecksum: parentOrdinalMap.ordinalMapChecksum,
+    projectionBinding: { projectionRevision: 'projection:r1', nodeTableHash: 'nodes:r1', edgeTableHash: 'edges:r1' },
     rows: parentOrdinalMap.candidates.map(c => ({
       packetKey: c.packetKey!, sourceRef: c.sourceRef!, sourceRevision: c.sourceRevision,
       graphNodeKey: `node:${c.canonicalId}`, graphRevision: 'graph:r1', pagerank: 0.5,
@@ -346,6 +347,31 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
       ]);
       expect(bindingProbe.status).toBe('BLOCKED_RETRIEVAL');
 
+      resetReadbackPrerequisites();
+      const substitutedQuery = await runTaskToAceVerticalSliceV1({
+        taskKey, targetSourceRef, repoRoot: process.cwd(), pool: { query },
+        authorizeSourceRead: async () => true,
+        resolveQualifiedEg2Query: async (revision) => ({
+          query: 'fixture query', vector: Array.from({ length: 768 }, (_, i) => Number(i === 0)),
+          representation: { representationId: 'semantic_768_eg2_trt_rtx_v1', modelRevision: 'fixture-model',
+            recipeRevision: 'fixture-recipe', queryDigest: digest('fixture query').slice(7),
+            vectorDigest: digest(vectorBytes).slice(7), dimensions: 768 },
+          documentModelArtifactSha256: digest('model'), documentTokenizerSha256: digest('tokenizer'), documentRepresentationRevision: revision,
+        }),
+        readCanonicalEg2Evidence: async (chunks) => chunks.map((chunk) => ({
+          chunkRowId: chunk.chunkRowId, packetKey: chunk.packetKey, sourceRef: chunk.sourceRef,
+          sourceRevision: chunk.sourceRevision, workspaceRevision: chunk.workspaceRevision,
+          representationRevision: chunk.representationRevision!, modelId: 'google/embeddinggemma-2' as const,
+          modelRevision: 'fixture-model', modelArtifactSha256: digest('model'), tokenizerSha256: digest('tokenizer'),
+          inputRecipeSha256: digest('recipe'), inputSha256: digest('input'), vectorSha256: digest(vectorBytes), vectorBytes,
+          executionReceiptSha256: digest('receipt'), receiptVerified: true as const,
+        })),
+        retrieveBeforeAce: async () => ({ selectedCanonicalChunkIds: ['chunk-1'],
+          featureLanesByCanonicalId: { 'chunk-1': ['semantic'] }, verifiedQueryVectorSha256: digest('substituted'), receipt: {} }),
+      });
+      expect(substitutedQuery.status).toBe('BLOCKED_RETRIEVAL');
+      expect(substitutedQuery.contextManifest).toBeNull();
+
       // The database and retrieval may return a different order than the
       // ordinal owner. Exercise the real feature admission using both lanes.
       const chunkRow = (id: string) => ({
@@ -394,12 +420,16 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
             vectorSha256: digest(vectorBytes), vectorBytes,
             executionReceiptSha256: digest('receipt'), receiptVerified: true as const,
           })),
-          retrieveBeforeAce: async ({ ordinalMap, graphRevision }) => ({
+          retrieveBeforeAce: async ({ ordinalMap, graphRevision, expectedQueryVectorSha256 }) => {
+            expect(expectedQueryVectorSha256).toBe(digest(vectorBytes));
+            return ({
+            verifiedQueryVectorSha256: expectedQueryVectorSha256,
             selectedCanonicalChunkIds: ['chunk-z', 'chunk-a'],
             featureLanesByCanonicalId: { 'chunk-z': ['lexical'], 'chunk-a': ['semantic'] },
             graphAdmission: {
               schema: 'atlas.graph-feature-snapshot-admission.v1', status: 'ADMITTED',
               workspaceRevision, graphRevision: graphRevision!, ordinalMapChecksum: ordinalMap.ordinalMapChecksum,
+              projectionBinding: { projectionRevision: 'fixture:r1', nodeTableHash: 'nodes:r1', edgeTableHash: 'edges:r1' },
               rows: ordinalMap.candidates.map(candidate => ({
                 packetKey: candidate.packetKey!, graphNodeKey: `node:${candidate.packetKey}`,
                 sourceRef: candidate.sourceRef!, sourceRevision: candidate.sourceRevision,
@@ -409,7 +439,7 @@ describe('matchesCurrentTaskSourceIndexRowV1', () => {
               rowCount: ordinalMap.rowCount, canonicalAuthority: false, writesPerformed: false, reason: null,
             },
             receipt: { fixture: true },
-          }),
+          }); },
         })).rejects.toThrow('FIXTURE_STOP_AFTER_ACE_ADMISSION');
         expect(admissionSpy).toHaveBeenCalledOnce();
         expect(aceSpy).toHaveBeenCalledOnce();

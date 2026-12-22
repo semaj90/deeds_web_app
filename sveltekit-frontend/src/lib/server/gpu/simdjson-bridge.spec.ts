@@ -121,6 +121,8 @@ describe('simdjson bridge parse cache', () => {
 		expect(empty).not.toBeNull();
 		expect(empty?.numNodes).toBe(2);
 		expect(empty?.numEdges).toBe(0);
+		expect(empty?.rowPtr).toBeInstanceOf(Int32Array);
+		expect(empty?.colIndices).toBeInstanceOf(Int32Array);
 		expect(Array.from(empty!.rowPtr)).toEqual([0, 0, 0]);
 
 		// Negative, fractional, out-of-range ordinals, non-finite weights, and malformed graphs are refused

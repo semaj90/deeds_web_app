@@ -63,6 +63,18 @@ describe('computeDomainScoreComposite', () => {
 });
 
 describe('scoreCandidates — regression smoke test', () => {
+  it('does not promote FTS or trigram scores into the BM25 feature', async () => {
+    const weights = { dense: 0.5, bm25: 0.5, ast: 0, graph: 0, pagerank: 0, domain: 0, crossEncoder: 0 };
+    const results = await scoreCandidates('query', [
+      baseCandidate({ packetKey: 'fts', scoreSource: 'postgres_fts', fusionScore: 2, denseScore: 0.5 }),
+      baseCandidate({ packetKey: 'trigram', scoreSource: 'postgres_trigram', fusionScore: 2, denseScore: 0.5 }),
+      baseCandidate({ packetKey: 'bm25', scoreSource: 'postgres_bm25', fusionScore: 2, denseScore: 0.5, bm25Score: 0.8 }),
+      baseCandidate({ packetKey: 'anchor', fusionScore: 1 }),
+    ], { blendWeights: weights });
+    expect(results[0].blendedScore).toBeLessThan(results[2].blendedScore);
+    expect(results[1].blendedScore).toBeLessThan(results[2].blendedScore);
+    expect(results[0].blendedScore).toBe(results[1].blendedScore);
+  });
   it('preserves order, identity, and produces a blendedScore in [0,1] with no new signals', async () => {
     const candidates = [
       baseCandidate({ packetKey: 'a', rankBefore: 1, fusionScore: 3, denseScore: 0.9 }),

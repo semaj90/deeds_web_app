@@ -18595,3 +18595,25 @@ Focused writer-contract tests passed 7/7 (`apply-lineage-qualified-semantic-768-
 - The latest route/GPU diagnostic is `.tmp/review/hyperrag-route-trt-http-checkpoint-2026-11-27.json` (`sha256:ba2fab964c86ce2858a9491d25918fa76c5cfa5cf07e74a6b751c56736b811c1`). It records fixture and CPU HTTP observations only; no actor grant, source binding, Graphify row, or canonical write was performed.
 - The prior source-only workspace candidate is stale with respect to the latest worktree because the benchmark runner, HyperRAG test fixture, and task ledger changed afterward. Reuse neither its revision nor its old admission preflight as authority; capture, reseal, and preflight again before requesting source-only admission.
 - Current source authority, current PG18 binding, authorized Qdrant parity, and live native SearchRuntime execution remain blocked. Existing historical/current delta remains diagnostic only.
+
+### MCP routing binding follow-up — 2026-12-21
+
+Local compiler now checks the discovered surface checksum, registry admission revisions and profile input-schema digest before applying existing permission filters. Six focused tests passed. Captured atlas-tools surface contains 14 tools (9 READ, 1 WRITE, 4 UNKNOWN); TRACE discovery failed. Empty permission grant refused in a read-only replay. This does not establish live actor authorization or tool execution. See `.tmp/review/goal933-mcp-registry-audit-20261221-v1.json`. Keep live admission pending.
+
+The reproducible read-only routing audit is `scripts/atlas/audit-mcp-routing-binding-readonly-v1.mts`. Its receipt `.tmp/review/goal933-mcp-routing-binding-20261221-v1.json` has file SHA-256 `0b6db4a305b1fbf6f7229b54fbbf4fbb37c6de335bad0134d4923bcae001733c`. Frontend type check passed with 0 errors and 7 existing CSS warnings. The audit uses captured discovery and an empty grant; live authorization remains unproven.
+
+### MCP policy-to-proposal integration — 2026-12-21
+
+The existing agent execution contract now intersects independently permissioned server-qualified refs with SOURCE_READ policy, checks the actor's search:read permission and workspace revision, then uses the existing schema-bound Viterbi compiler and proposal bridge. The output remains PROPOSED with executionAuthorized=false. Tests cover denied actors, empty grants, mismatched workspace, stale schema and server collisions. 27 focused tests passed before the workspace guard; 11 focused tests passed after it. Frontend check reported 0 errors and 7 existing CSS warnings. No live actor-scoped ref grant or authenticated tool execution was demonstrated. The supplied permissionedRefs must still be derived by the authenticated scope owner at the call boundary.
+
+### Authenticated MCP workspace proposal boundary — 2026-12-21
+
+Added server composition using the authenticated session permission derivation, trusted workspace resolver and PostgreSQL actor/workspace/source grant provider. Tenant, source, revision and missing authority denials are tested. The Viterbi result remains proposal-only. A live read of the trusted resolver returned `NO_OPERATOR_PIN`, so authenticated workspace admission remains blocked. The routing audit v2 records this in `.tmp/review/goal933-mcp-routing-binding-20261221-v2.json` (SHA-256 `e2a59d79a10a9ce076e3ee6c83c633f2034a4d1168f278677ee6f739b58f32a8`). 28 focused tests passed; 12 focused tests passed after adding the unauthenticated-caller check. Frontend check passed with 0 errors and 7 existing CSS warnings. No live tool call was made.
+
+### Mixed retrieval admin readback — 2026-12-21
+
+The existing admin diagnostics now prefer the latest mixed code/doc/task receipt, displaying actual BM25 and exact-symbol nominations and selected evidence IDs. The captured v4 report has 4 docs, 5 selected IDs, 0 deployed BM25 code nominations and `NO_OPERATOR_PIN`. Receipt parsing and duplicate selection rejection passed the focused test; frontend check passed with 0 errors and 7 existing CSS warnings. Diagnostic only, production admission remains false.
+
+### Mixed manifest independent readback — 2026-12-21
+
+The admin reader now reconstructs the ContextManifestV2 identity and verifies selected ordinals against the captured fusion candidate ordering, selected keys and prompt selection. Tampered checksums and reordered keys are rejected. The v4 receipt passed readback for five selected IDs. Eight focused tests passed; frontend check passed with 0 errors and 7 existing CSS warnings. Workspace authority remains NO_OPERATOR_PIN. This checks captured manifest consistency and does not independently re-tokenize or admit the prompt.

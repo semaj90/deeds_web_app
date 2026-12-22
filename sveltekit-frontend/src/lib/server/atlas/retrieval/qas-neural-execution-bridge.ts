@@ -130,7 +130,20 @@ export function buildQasNeuralExecutionBridge(
     representationRevision: input.representationRevision,
     candidates: input.candidates,
     projections,
-    resolveFeatures: input.resolveFeatures,
+    resolveFeatures: (candidate) => {
+      const context = input.resolveFeatures(candidate);
+      if (!context) return null;
+      const canonicalId = canonicalIdFor(candidate);
+      const matches = (input.spectralRows ?? []).filter(row => row.canonicalId === canonicalId);
+      const projection = canonicalId ? graphProjection.byCanonicalId.get(canonicalId) : undefined;
+      if (context.graphRevision !== graphProjection.receipt.graphRevision) {
+        throw new Error('SGraph revision does not match QAS context');
+      }
+      // Diagnostic SGraph projections require an exact candidate witness.
+      return { ...context, features: { ...context.features,
+        graphAuthority: matches.length === 1 && matches[0]?.packetKey === candidate.packetKey &&
+          matches[0]?.sourceRef === candidate.sourceRef ? projection?.authority_norm ?? null : null } };
+    },
   });
 
   const rows = qas.rows.map((row) => graphProjection.graphMatchedCanonicalIds.has(row.canonicalId)

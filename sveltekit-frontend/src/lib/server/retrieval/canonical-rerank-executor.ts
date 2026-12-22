@@ -676,7 +676,7 @@ export function canonicalEnvelopeToRerankCandidate(
     embeddingLane: envelope.dense?.embedding_lane,
     embeddingStatus: envelope.dense?.embedding_status,
     projectionVersion: envelope.dense?.projection_version,
-    bm25Score: envelope.lexical?.score,
+    bm25Score: envelope.retrieval_source === 'postgres_bm25' ? envelope.lexical?.score : undefined,
     astScore: envelope.ast?.score,
     graphScore: envelope.metadata?.score ?? envelope.authority?.score,
     pagerankScore: envelope.authority?.page_rank ?? envelope.page_rank_score ?? undefined,

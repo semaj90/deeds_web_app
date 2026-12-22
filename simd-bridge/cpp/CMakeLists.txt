@@ -64,7 +64,7 @@ option(SIMD_ENABLE_CUBLASLT      "Link cuBLASLt for FP16/BF16 matmul heuristic" 
 option(SIMD_ENABLE_LIBTORCH      "Enable LibTorch tensor ops (pytorch_graph*.cc)"    ON)
 option(SIMD_ENABLE_CUDNN         "Link cuDNN fused ops when CUDNN_ROOT is available" OFF)
 option(SIMD_ENABLE_CUVS          "Link cuVS CAGRA/IVF-RaBitQ ANN (needs RAPIDS)"    OFF)
-option(SIMD_ENABLE_CUTLASS       "Enable CUTLASS 3.x header-only TensorCore GEMM"   OFF)
+option(SIMD_ENABLE_CUTLASS       "Enable CUTLASS header-only TensorCore GEMM"       OFF)
 option(SIMD_ENABLE_FALLBACK_STUBS "Compile CPU fallback stubs when LibTorch absent"  ON)
 
 set(SIMD_HAVE_CUDA     OFF)
@@ -317,13 +317,13 @@ if(SIMD_ENABLE_CUVS AND CUVS_ROOT AND EXISTS "${CUVS_ROOT}/include/cuvs/neighbor
   message(STATUS "cuVS: enabled at ${CUVS_ROOT}")
 endif()
 
-# ── CUTLASS 3.x (header-only FP16/BF16/INT8 GEMM) ────────────────────
+# ── CUTLASS (header-only TensorCore GEMM) ─────────────────────────────
 # No linking — headers only. Ampere (SM80+): TensorCore MMA kernels.
 # Use when custom GEMM tile configs beat cuBLAS heuristic (rare).
 if(SIMD_ENABLE_CUTLASS AND CUTLASS_ROOT AND EXISTS "${CUTLASS_ROOT}/include/cutlass/gemm/device/gemm.h")
   set(SIMD_HAVE_CUTLASS ON)
   include_directories("${CUTLASS_ROOT}/include" "${CUTLASS_ROOT}/tools/util/include")
-  message(STATUS "CUTLASS 3.x: found at ${CUTLASS_ROOT} (SM86 TensorCore MMA)")
+  message(STATUS "CUTLASS headers: found at ${CUTLASS_ROOT} (SM86 TensorCore MMA)")
 endif()
 
 # ── LibTorch ─────────────────────────────────────────────────────────
@@ -361,7 +361,7 @@ message(STATUS "  cuBLASLt direct : ${SIMD_HAVE_CUBLASLT}")
 message(STATUS "  LibTorch+cuBLASLt: ${SIMD_HAVE_LIBTORCH}")
 message(STATUS "  cuDNN fused ops : ${SIMD_HAVE_CUDNN}")
 message(STATUS "  cuVS (CAGRA/ANN): ${SIMD_HAVE_CUVS}")
-message(STATUS "  CUTLASS 3.x     : ${SIMD_HAVE_CUTLASS}")
+message(STATUS "  CUTLASS headers : ${SIMD_HAVE_CUTLASS}")
 message(STATUS "  Fallback stubs  : ${SIMD_ENABLE_FALLBACK_STUBS}")
 message(STATUS "═══════════════════════════════════════════════════════════")
 message(STATUS "")

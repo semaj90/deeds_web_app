@@ -687,6 +687,7 @@ def chunk_document(
     nlp: Callable[[str], tuple[tuple[Json, ...], tuple[Json, ...]]] | None = None,
     doc_coordinate: Any = None,
     chunk_identity_version: str = "V1",
+    text_is_normalized: bool = False,
 ) -> tuple[ChunkRecord, ...]:
     if maximum_chars <= 0 or overlap_chars < 0 or overlap_chars >= maximum_chars:
         raise ValueError("INVALID_CHUNK_WINDOW")
@@ -704,7 +705,9 @@ def chunk_document(
         external_doc_chunk_id_v2,
     )
 
-    normalized = _normalize_ws(text)
+    # Versioned snapshot readers may already hold the exact normalized artifact
+    # addressed by the coordinate. Never normalize those bytes a second time.
+    normalized = text if text_is_normalized else _normalize_ws(text)
     document_checksum = _sha(normalized)
     if doc_coordinate is not None and doc_coordinate.content_hash != document_checksum:
         # The byte spans below address `normalized`; a page coordinate hashed over different text would mis-bind them.

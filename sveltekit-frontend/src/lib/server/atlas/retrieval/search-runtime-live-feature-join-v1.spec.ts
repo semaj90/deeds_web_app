@@ -4,6 +4,7 @@ import { createChunkRetrievalProfileV2 } from './chunk-retrieval-profile-v2.js';
 import { createHash } from 'node:crypto';
 import { buildWorkspaceRevisionRecordV1, buildWorkspaceSourceBindingsV1 } from '../identity/workspace-source-binding-v1.js';
 import { buildRevisionAuthorityEnvelopeV1 } from '../identity/revision-authority-envelope-v1.js';
+import { admitCurrentGraphFeatureSnapshotV1 } from '../graph/graph-feature-snapshot-contract-v1.js';
 import { buildQualifiedSearchRuntimeFeatureBundleV1, createQualifiedSearchRuntimeScoreSourceV1 } from './search-runtime-qualified-feature-bundle-v1.js';
 import {
   compileSearchRuntimeLiveFeatureJoinV1,
@@ -109,6 +110,13 @@ function baseInput() {
 }
 
 describe('SearchRuntime live feature join v1', () => {
+  it('refuses incomplete producer revisions and blank evidence at the runtime boundary', () => {
+    const incomplete = { ...supplement, producerRevisions: { retrievalFrequency: 'hotness:r1' } } as SearchRuntimeLiveFeatureSupplementV1;
+    expect(compileSearchRuntimeLiveFeatureJoinV1({ ...baseInput(), supplements: [incomplete] }).rejections)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ code: 'SUPPLEMENT_PRODUCER_REVISION_MISSING' })]));
+    expect(compileSearchRuntimeLiveFeatureJoinV1({ ...baseInput(), supplements: [{ ...supplement, evidenceRefs: [' '] }] }).rejections)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ code: 'SUPPLEMENT_EVIDENCE_MISSING' })]));
+  });
   it('seals the same ordinal map for a qualified scoring bundle and blocks incomplete joins', async () => {
     const contentDigest = createHash('sha256').update('source').digest('hex');
     const entry = { sourceRef: 'src/one.ts', sourceRevision: `sha256:${contentDigest}`, contentDigest,
@@ -128,6 +136,20 @@ describe('SearchRuntime live feature join v1', () => {
     const bundle = buildQualifiedSearchRuntimeFeatureBundleV1({ join: input, revisionAuthority });
     expect(bundle?.ordinalMap.ordinalMapChecksum).toBe(bundle?.snapshot.ordinalMapChecksum);
     expect(bundle?.candidateCount).toBe(1);
+    if (!bundle) throw new Error('BUNDLE_REQUIRED');
+    const graphAdmission = admitCurrentGraphFeatureSnapshotV1({
+      workspaceRevision: record.workspaceRevision, graphRevision: 'graph:r1',
+      ordinalMapChecksum: bundle.ordinalMap.ordinalMapChecksum, graphManifestStatus: 'SEALED_CURRENT',
+      projectionBinding: { projectionRevision: 'projection:r1', nodeTableHash: 'nodes:r1', edgeTableHash: 'edges:r1' },
+      expectedPacketKeys: ['packet:one'], rows: [{ packetKey: 'packet:one', graphNodeKey: 'node:one',
+        sourceRef: p.sourceRef, sourceRevision: p.sourceRevision, graphRevision: 'graph:r1', pagerank: 0.37,
+        personalizedPageRank: null, communityId: null, algorithmRevisions: ['pagerank:r1'] }],
+    });
+    const graphJoin = { ...input, ordinalMap: bundle.ordinalMap, graphAdmission };
+    expect(compileSearchRuntimeLiveFeatureJoinV1(graphJoin).qasRows[0]?.features.graphAuthority).toBe(0.37);
+    expect(() => compileSearchRuntimeLiveFeatureJoinV1({ ...graphJoin, graphAdmission: {
+      ...graphAdmission, rows: graphAdmission.rows.map(row => ({ ...row, sourceRevision: 'stale' })),
+    } })).toThrow('ACE_GRAPH_FEATURE_SOURCE_IDENTITY_MISMATCH');
     const { requestId, workspaceRevision, response: _response, ...evidence } = input;
     const source = createQualifiedSearchRuntimeScoreSourceV1({ manifest: null,
       readEvidence: async () => ({ join: evidence, revisionAuthority }) });
@@ -171,6 +193,7 @@ describe('SearchRuntime live feature join v1', () => {
     expect(row?.lexicalRelevance).toBeCloseTo(0.8, 5);
     expect(row?.astAffinity).toBeCloseTo(0.7, 5);
     expect(row?.graphAuthority).toBeNull(); // No admitted graph receipt was supplied.
+    expect(result.qasRows[0]?.features.graphAuthority).toBeNull(); // Router authority is not PageRank.
     expect(row?.laneMask).not.toContain('graph');
     expect(row?.domainAffinity).toBeCloseTo(0.5, 5);
     expect(row?.executionUtility).toBeCloseTo(0.2, 5);

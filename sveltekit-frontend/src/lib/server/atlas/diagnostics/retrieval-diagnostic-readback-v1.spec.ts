@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { readRetrievalDiagnosticsV1 } from './retrieval-diagnostic-readback-v1.js';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { buildContextManifestV2, computeSelectedOrdinalSetChecksumV1, computeOrderedSelectionChecksumV1 } from '../graph/context-manifest-v2.js';
 
 describe('retrieval diagnostic readback', () => {
   it('requires matching snapshot identities and refuses promoted reports', async () => {
@@ -41,6 +42,34 @@ describe('retrieval diagnostic readback', () => {
         diagnosticWholePromptTokenReadback: { status: 'WITHIN_BUDGET', tokens: 4033, selected: 7, rejectedCode: 0 },
         ablations: [{ name: 'all', candidateCount: 10, sharedWithAll: 10 }], productionAdmission: false, writesPerformed: false };
       await writeFile(mixedPath, JSON.stringify(mixed));
+      const latestPath = join(dir, 'goal933-dense-doc-cross-context-20261221-v4.json');
+      const candidates = ['doc-a', 'doc-b'];
+      const trace = { scope: 'READ_ONLY_DIAGNOSTIC', queryFingerprint: 'a'.repeat(64), queryChecksum: 'b'.repeat(64),
+        fusionChecksum: 'c'.repeat(64), fallbackChecksum: 'd'.repeat(64), candidateKeys: candidates, fusionElapsedMs: 1,
+        independentlyReviewed: false, productionTrace: false, promotionEligible: false };
+      const manifest = buildContextManifestV2({ schema: 'atlas.context-manifest.v1', requestId: 'test', snapshotId: trace.fusionChecksum,
+        query: 'test', candidateBucket: 2, candidateCount: 2, tokenBudget: 4096, selectedNodeKeys: candidates,
+        evidenceRefs: ['a', 'b'], producerRevision: 'test' }, {
+        ordinalMapChecksum: trace.fusionChecksum, selectedOrdinalSetChecksum: computeSelectedOrdinalSetChecksumV1({
+          snapshotId: trace.fusionChecksum, ordinalMapChecksum: trace.fusionChecksum, selectedOrdinals: [0, 1] }),
+        orderedSelectionChecksum: computeOrderedSelectionChecksumV1({ ordinals: [0, 1], selectedNodeKeys: candidates, evidenceRefs: ['a', 'b'] }),
+        evidenceRevisions: { sourceRevision: null, representationRevision: null, featureRevision: null, ontologyRevision: null,
+          modelRevision: null, promptTemplateRevision: null }, retrievalPolicyRevision: 'test', acePlaybookRevision: 'test' });
+      const latest = { ...mixed, status: 'MIXED_FUSION_DOC_CONTEXT_PROVEN',
+        selectedUniverseKeys: candidates, selectedManifest: manifest, selectedManifestChecksum: manifest.identityChecksum,
+        diagnosticTrace: trace, diagnosticTraceChecksum: canonicalSha256V1(trace),
+        fallbackReceipt: { method: 'RETRIEVAL_ORDER_FALLBACK', learnedScoresUsed: false, canonicalAuthority: false, candidateKeys: candidates },
+        promptSelection: { selectedIds: ['doc-a', 'doc-b'], droppedIds: [] },
+        diagnosticWholePromptTokenReadback: { status: 'WITHIN_BUDGET', tokens: 2818, selected: 2, rejectedCode: 0 } };
+      await writeFile(latestPath, JSON.stringify(latest));
+      expect((await readRetrievalDiagnosticsV1(root)).mixed?.report.promptSelection?.selectedIds).toEqual(['doc-a', 'doc-b']);
+      await writeFile(latestPath, JSON.stringify({ ...latest, promptSelection: { selectedIds: ['doc-a', 'doc-a'], droppedIds: [] } }));
+      await expect(readRetrievalDiagnosticsV1(root)).rejects.toThrow();
+      await writeFile(latestPath, JSON.stringify({ ...latest, selectedManifest: { ...manifest, identityChecksum: 'e'.repeat(64) } }));
+      await expect(readRetrievalDiagnosticsV1(root)).rejects.toThrow();
+      await writeFile(latestPath, JSON.stringify({ ...latest, selectedUniverseKeys: [...candidates].reverse() }));
+      await expect(readRetrievalDiagnosticsV1(root)).rejects.toThrow();
+      await rm(latestPath);
       const summaryPath = join(dir, 'goal-mixed-compiler-refs-ui-20261220-v3.json');
       const names = ['eg2_768_cos','eg2_512_cos','eg2_256_cos','eg2_128_cos','bm25_csr_norm','byte_ngram_csr_norm',
         'obo_overlap','tree_graphsage_cos','ppr_score','explicit_symbol_hit','user_term_weight_norm','ast_depth_norm','byte_span_log_norm'];

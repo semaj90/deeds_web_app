@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
+import { ContextManifestV2Schema, buildContextManifestV2, verifyContextManifestV2Selection } from '../graph/context-manifest-v2.js';
 
 const common = {
   shape: z.tuple([z.number().int().positive().max(128), z.literal(768)]),
@@ -90,17 +91,22 @@ const mixedSummarySourceSchema = z.object({ schema: z.literal('atlas.mixed-lexic
 });
 const mixedSchema = z.object({
   schema: z.literal('atlas.mixed-lexical-readonly-replay.v1'),
-  status: z.literal('MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC'),
+  status: z.enum(['MIXED_CODE_DOC_TASK_CONTEXT_DIAGNOSTIC', 'MIXED_FUSION_DOC_CONTEXT_PROVEN']),
   identity: z.object({ read_only: z.literal('on') }),
   querySha256: digest, mixedManifestChecksum: digest,
   docCount: z.number().int().nonnegative(), taskCount: z.number().int().nonnegative(),
   code: z.object({ retrieved: z.number().int().nonnegative(), lineageQualified: z.number().int().nonnegative(),
-    localByteVerified: z.number().int().nonnegative(), workspaceCurrentness: z.enum(['UNPROVEN', 'TRUSTED_MATCH']) }),
+    localByteVerified: z.number().int().nonnegative(), workspaceCurrentness: z.enum(['UNPROVEN', 'TRUSTED_MATCH']),
+    deployedBm25Nominations: z.number().int().nonnegative().optional(), exactSymbolNominations: z.number().int().nonnegative().optional() }),
   workspaceAuthority: z.object({ status: z.enum(['UNAVAILABLE', 'TRUSTED']), reason: z.string().nullable() }),
   eg2Canary: z.object({ matchedCitations: z.number().int().nonnegative(), unavailableCitations: z.number().int().nonnegative(),
     productionAdmission: z.literal(false) }),
   diagnosticWholePromptTokenReadback: z.object({ status: z.enum(['WITHIN_BUDGET', 'OVER_BUDGET', 'UNAVAILABLE']),
     tokens: z.number().int().nonnegative().nullable(), selected: z.number().int().nonnegative(), rejectedCode: z.number().int().nonnegative() }),
+  promptSelection: z.object({ selectedIds: z.array(z.string()).max(256), droppedIds: z.array(z.string()).max(256) }).optional(),
+  selectedUniverseKeys: z.array(z.string()).max(256).optional(),
+  selectedManifestChecksum: digest.nullable().optional(),
+  selectedManifest: ContextManifestV2Schema.nullable().optional(),
   graphRecommendations: z.object({
     status: z.literal('ADVISORY_ONLY'), executionAuthorized: z.literal(false), canonicalAuthority: z.literal(false),
     hmmAction: z.string().nullable(), recommendations: z.array(z.object({ taskId: z.string(), executionAuthorized: z.literal(false) })).max(256),
@@ -125,7 +131,33 @@ const mixedSchema = z.object({
   productionAdmission: z.literal(false), writesPerformed: z.literal(false)
 }).superRefine((r, ctx) => {
   const t = r.diagnosticWholePromptTokenReadback;
+  if (r.status === 'MIXED_FUSION_DOC_CONTEXT_PROVEN' && (!r.selectedManifest || !r.selectedUniverseKeys || !r.selectedManifestChecksum)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'MIXED_SELECTED_MANIFEST_REQUIRED' });
+  }
+  if (r.selectedManifest) {
+    try {
+      const manifest = r.selectedManifest;
+      const keys = r.selectedUniverseKeys;
+      const candidates = r.fallbackReceipt?.candidateKeys;
+      if (!keys || !candidates || !r.promptSelection || !r.diagnosticTrace ||
+          r.selectedManifestChecksum !== manifest.identityChecksum ||
+          buildContextManifestV2(manifest.v1, manifest.identityInput).identityChecksum !== manifest.identityChecksum ||
+          manifest.v1.snapshotId !== r.diagnosticTrace.fusionChecksum ||
+          manifest.identityInput.ordinalMapChecksum !== r.diagnosticTrace.fusionChecksum ||
+          JSON.stringify(keys) !== JSON.stringify(manifest.v1.selectedNodeKeys) ||
+          JSON.stringify([...r.promptSelection.selectedIds].sort()) !== JSON.stringify([...keys].sort())) {
+        throw new Error('MIXED_SELECTED_MANIFEST_MISMATCH');
+      }
+      const ordinals = keys.map(key => candidates.indexOf(key));
+      verifyContextManifestV2Selection(manifest, { snapshotId: manifest.v1.snapshotId,
+        ordinalMapChecksum: manifest.identityInput.ordinalMapChecksum, selectedOrdinals: ordinals });
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'MIXED_SELECTED_MANIFEST_MISMATCH' });
+    }
+  }
   if (r.code.localByteVerified > r.code.lineageQualified || r.code.lineageQualified > r.code.retrieved ||
+      (r.promptSelection && (new Set(r.promptSelection.selectedIds).size !== r.promptSelection.selectedIds.length ||
+        r.promptSelection.selectedIds.length !== t.selected || r.promptSelection.selectedIds.some(id => r.promptSelection!.droppedIds.includes(id)))) ||
       new Set(r.ablations.map(a => a.name)).size !== r.ablations.length ||
       r.ablations.some(a => a.sharedWithAll > a.candidateCount) ||
       (t.status === 'WITHIN_BUDGET' && (t.tokens === null || t.tokens > 4096)) ||
@@ -180,7 +212,9 @@ export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
       if (error.code === 'ENOENT') return null;
       throw error;
     }),
-    read('goal-mixed-trace-20261220-v1.json', mixedSchema).catch((error: NodeJS.ErrnoException) => {
+    read('goal933-dense-doc-cross-context-20261221-v4.json', mixedSchema, 4 * 1024 * 1024).catch((latestError: NodeJS.ErrnoException) => {
+      if (latestError.code !== 'ENOENT') throw latestError;
+      return read('goal-mixed-trace-20261220-v1.json', mixedSchema).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
       return read('goal-mixed-cluster-obo-hmm-20261220-v3.json', mixedSchema).catch((priorError: NodeJS.ErrnoException) => {
         if (priorError.code !== 'ENOENT') throw priorError;
@@ -191,6 +225,7 @@ export async function readRetrievalDiagnosticsV1(root = process.cwd()) {
             throw legacyError;
           });
         });
+      });
       });
     }),
     read('goal-mixed-compiler-refs-ui-20261220-v3.json', mixedSummarySchema).catch((error: NodeJS.ErrnoException) => {

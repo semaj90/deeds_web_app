@@ -1,5 +1,14 @@
 #include "gemm_contract.h"
 
+namespace {
+thread_local AtlasCutlassDiagnosticV1 cutlassDiagnostic{"not_called", -1, -1, 0, 0, 0};
+}
+extern "C" void atlasSetCutlassDiagnosticV1(const char* stage, int32_t cudaStatus,
+                                             int32_t cutlassStatus, int64_t m, int64_t n, int64_t k) {
+    cutlassDiagnostic = {stage, cudaStatus, cutlassStatus, m, n, k};
+}
+extern "C" AtlasCutlassDiagnosticV1 atlasCutlassDiagnosticV1() { return cutlassDiagnostic; }
+
 #ifndef SIMD_HAVE_CUBLAS
 #define SIMD_HAVE_CUBLAS 0
 #endif
@@ -56,9 +65,11 @@ extern "C" int atlasGemm(
 #endif
 
         case ATLAS_GEMM_CUTLASS:
+            atlasSetCutlassDiagnosticV1("dispatch", -1, -1, p->m, p->n, p->k);
 #if SIMD_HAVE_CUTLASS
             return atlasGemmCutlass(A, B, C, p->m, p->n, p->k, p->alpha, p->beta, p->compute);
 #else
+            atlasSetCutlassDiagnosticV1("backend_unavailable", -1, -1, p->m, p->n, p->k);
             return ATLAS_GEMM_BACKEND_UNAVAILABLE;
 #endif
 

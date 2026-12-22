@@ -69,6 +69,7 @@ export const AgenticSearchRuntimeFusedResultV1Schema = z.object({
 	}).strict().refine((hit) => hit.endByte > hit.startByte, 'SEARCH_RUNTIME_SPAN_INVALID')).max(100),
 	qualifiedLanes: z.array(z.enum(['bm25', 'postgres_fts', 'bm42', 'eg2', 'ast_vec'])),
 	degradedLanes: z.array(z.string().min(1)),
+	verifiedQueryVectorSha256: z.string().regex(SHA256_REV_RE).optional(),
 }).strict().superRefine((result, ctx) => {
 	const ranks = new Set<number>();
 	const ids = new Set<string>();

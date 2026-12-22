@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { canonicalSha256V1 } from '../prefill/canonical-hash-v1.js';
 import { describe, expect, it } from 'vitest';
-import { materializeCandidateFeatureSnapshot, buildExternalDocLexicalFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
+import { materializeCandidateFeatureSnapshot, buildExternalDocLexicalFeatureSnapshotV1, buildExternalDocDenseFeatureSnapshotV1 } from '../features/candidate-feature-snapshot-v1.js';
 import { materializeCandidateOrdinalMap, materializeOpenSpecTaskOrdinalMapV1 } from '../features/canonical-candidate-v1.js';
 import { buildSearchRuntimeUniverseSelectedCandidateSetV1, fuseCrossCorpusUniverseSelectionsV1 } from './search-runtime-selected-candidate-set-v1.js';
 import { buildCrossCorpusContextManifestV1 } from './cross-corpus-context-manifest-v1.js';
 import { verifyContextManifestV2Selection } from '../graph/context-manifest-v2.js';
-import { buildExternalDocLexicalOrdinalMapV1 } from '../docs/external-doc-context-manifest-v1.js';
+import { buildExternalDocLexicalOrdinalMapV1, buildExternalDocCandidateOrdinalMapV1 } from '../docs/external-doc-context-manifest-v1.js';
 
 const sha = (s: string) => 'sha256:' + createHash('sha256').update(s).digest('hex');
 const query = 'index';
@@ -110,7 +110,7 @@ describe('cross corpus context', () => {
         sourceRef: row.sourceRef!, sourceRevision: row.sourceRevision, workspaceRevision: row.workspaceRevision,
         score: 1, evidenceRefs: [row.sourceRevision] }],
     });
-    const docMap = buildExternalDocLexicalOrdinalMapV1({ query, readback: {
+    const docReadback = {
       schema: 'atlas.external-doc-citation-readback.v1', status: 'VERIFIED', blockers: [],
       citations: [{ schema: 'atlas.external-doc-verified-citation.v1', chunkId: 'doc:1',
         pageId: 'page:1', documentChunkOrdinal: 0, url: 'https://example.org/docs',
@@ -118,7 +118,33 @@ describe('cross corpus context', () => {
         chunkEvidenceRevision: sha('chunk'), startByte: 0, endByte: 4,
         chunkChecksum: sha('text').slice(7), sourceAuthority: 'OFFICIAL',
         canonicalAuthority: false, verifiedText: 'text' }],
-    } });
+    } as const;
+    const docMap = buildExternalDocLexicalOrdinalMapV1({ query, readback: { ...docReadback, citations: [...docReadback.citations] } });
+    const denseMap = buildExternalDocCandidateOrdinalMapV1({ readback: { ...docReadback, citations: [...docReadback.citations] },
+      queryVectorChecksum: sha('vector'), queryRecipeRevision: 'eg2-query:r1' });
+    if (!denseMap) throw new Error('DENSE_MAP_REQUIRED');
+    const dense = buildExternalDocDenseFeatureSnapshotV1({ ordinalMap: denseMap, representationRevision: 'eg2:r1',
+      producerRevision: 'cpu:r1', scores: [{ chunkId: 'doc:1', sourceRevision: sha('page'),
+        chunkChecksum: sha('text').slice(7), cosine: 0.75 }] });
+    if (!dense || dense.universeKind !== 'EXTERNAL_DOC_CHUNK' || dense.snapshot.schema !== 'atlas.external-doc-dense-feature-snapshot.v1') throw Error('DENSE_SNAPSHOT_REQUIRED');
+    const denseUniverse = { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: denseMap };
+    const denseSelection = buildSearchRuntimeUniverseSelectedCandidateSetV1({ universeMap: denseUniverse,
+      requestId: 'r', queryDigest: sha(query).slice(7), retrievalPolicyRevision: 'p', selectedCandidates: [{
+        candidateOrdinal: 0, universeKind: 'EXTERNAL_DOC_CHUNK', chunkId: 'doc:1', pageId: 'page:1',
+        sourceRevision: sha('page'), chunkEvidenceRevision: sha('chunk'), chunkChecksum: sha('text').slice(7),
+        score: 0.75, evidenceRefs: [sha('chunk')],
+      }] });
+    const denseLanes = [...input.lanes, { universe: denseUniverse, selection: denseSelection, logicalLane: 'SEMANTIC' as const }];
+    const denseFusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: denseLanes.map(lane => lane.selection),
+      logicalLanes: denseLanes.map(lane => 'logicalLane' in lane ? lane.logicalLane : undefined) });
+    const denseContext = { ...input, lanes: denseLanes, fusion: denseFusion, externalDocFeatureSnapshots: [dense.snapshot],
+      externalDocQueryBindings: [{ ordinalMapChecksum: denseMap.ordinalMapChecksum, requestId: 'r',
+        queryDigest: sha(query).slice(7), queryVectorChecksum: sha('vector'), queryRecipeRevision: 'eg2-query:r1', representationRevision: 'eg2:r1' }] };
+    expect(buildCrossCorpusContextManifestV1(denseContext).identityInput.evidenceRevisions.featureRevision).toMatch(/^sha256:/);
+    expect(() => buildCrossCorpusContextManifestV1({ ...denseContext, externalDocQueryBindings: [] }))
+      .toThrow('CROSS_CONTEXT_DOC_FEATURE_BINDING_MISMATCH');
+    expect(() => buildCrossCorpusContextManifestV1({ ...denseContext, externalDocFeatureSnapshots: [{ ...dense.snapshot, snapshotChecksum: '0'.repeat(64) }] }))
+      .toThrow('CROSS_CONTEXT_DOC_FEATURE_BINDING_MISMATCH');
     if (!docMap) throw new Error('DOC_MAP_REQUIRED');
     const doc = docMap.candidates[0];
     const docUniverse = { universeKind: 'EXTERNAL_DOC_CHUNK' as const, ordinalMap: docMap };
@@ -129,6 +155,12 @@ describe('cross corpus context', () => {
         chunkEvidenceRevision: doc.chunkEvidenceRevision, chunkChecksum: doc.chunkChecksum,
         score: 1, evidenceRefs: [doc.chunkEvidenceRevision] }],
     });
+    const hybridLanes = [...denseLanes, { selection: docSelection, universe: docUniverse, logicalLane: 'LEXICAL' as const }];
+    const hybridFusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: hybridLanes.map(lane => lane.selection),
+      logicalLanes: hybridLanes.map(lane => 'logicalLane' in lane ? lane.logicalLane : undefined) });
+    expect(hybridFusion.fused.find(row => row.universeKey === 'EXTERNAL_DOC_CHUNK:doc:1')?.laneCount).toBe(2);
+    expect(buildCrossCorpusContextManifestV1({ ...denseContext, lanes: hybridLanes, fusion: hybridFusion,
+      externalDocFeatureSnapshots: [dense.snapshot] }).v1.selectedNodeKeys).toContain('EXTERNAL_DOC_CHUNK:doc:1');
     const lanes = [...input.lanes, { selection, universe }, { selection: docSelection, universe: docUniverse }];
     const fusion = fuseCrossCorpusUniverseSelectionsV1({ requestId: 'r', lanes: lanes.map(lane => lane.selection) });
     const codeSnapshot = materializeCandidateFeatureSnapshot({ ordinalMap: map, featureRevision: 'test-features-v1',
