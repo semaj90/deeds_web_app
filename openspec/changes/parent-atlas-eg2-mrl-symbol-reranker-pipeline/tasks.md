@@ -1330,7 +1330,7 @@ Outputs `.tmp/review/w43-p0-{schema-inventory,math-owner-inventory,gates}-202612
 **Measured (read-only):** 228,169 chunks lack an EG2 vector; 178,889 pass the disk-text check (`.tmp/review/eg2-reembed-manifest-20261222T104207776Z/`); with source binding current on disk: 96,071 at snapshot `47073e…` (31,396 files, 1 grant row, validity not checked), 3,299 at `e0a457…` and at newest `a79485…` (20,240 files). Operator pin not verified. Reports `.tmp/review/w43-eg2-binding-check-*.json`.
 
 **Next, in order:**
-- [ ] Find why the two latest snapshots hold ~20k files against 31,396 (capture owner: `scripts/atlas/capture-workspace-source-snapshot-v1.mts`).
+- [x] Find why the two latest snapshots hold ~20k files against 31,396 (capture owner: `scripts/atlas/capture-workspace-source-snapshot-v1.mts`).
 - [ ] Plan the fresh snapshot capture + bindings + grant (database writes: show the plan, get approval).
 - [ ] Rebuild the manifest and rerun the binding check at the new revision.
 - [ ] GPU backfill (needs approval, verified `:18094` lease, `:8090` procedure).
@@ -1338,3 +1338,40 @@ Outputs `.tmp/review/w43-p0-{schema-inventory,math-owner-inventory,gates}-202612
 - [ ] Trace remaining P0: old gate pass/fail not re-judged; 2,451 documents undecided.
 
 **Checks at commit time (2026-12-22):** svelte-check-native 0 errors; script tests 110/110; go-retrieval-service `go test` pass. Vitest on changed areas: 14 failed / 1,118 passed (executor-tree 10 `fetch failed`, depth-map 1 missing env var, qualified-Go-FTS 2 and live BM25 1; not compared against a clean checkout). `go-retrieval-classifier` does not build: missing `go.sum` entry for pgx.
+
+### Cause of the ~20k file count (2026-12-22, read-only)
+
+- The captures are not short (newest `5f12be4b…`: 34,510 sources, 33,452 in the root repository). The binding step is: `apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs` binds only files that match an owner Graphify run by content, and line 44 defaults that run to `e0dc2711…` (13 September, 23,758 files). The 31,396 sets used the `d1681bbb…` run.
+- Dry run of the same script with `--owner-execution-id=01a2805d-b53c-7746-9f7c-42ab7c90354c` (the `d1681bbb…` execution) at admitted revision `a79485b0…`: 10,956 new candidate bindings, candidate set `sha256:09141b25…b702`. Report `.tmp/atlas/binding-dryrun-exec-d1681bbb-vs-a79485-20261222.json`. The 20,056 `bindingConflict` rows are files already bound at that revision; the insert skips them.
+- Simulated effect: bound files 20,240 -> 31,196; eligible missing-vector chunks in bound files 3,311 -> 118,586 of 178,889. Each chunk still has to pass the provenance audit.
+- So a new Graphify membership (EG2-BACKFILL-05a) is not needed for these files. It is still needed for files added or changed since that run.
+- [x] Make the binding script require an explicit owner instead of the hardcoded default. (2026-12-22: without `--owner-execution-id` or `--owner-run-revision` it exits `GRAPHIFY_OWNER_REQUIRED`; `node --check` and a no-argument run only, no database run.)
+
+### Gate census: authority, ontology, indexes (2026-12-22, read-only; no task marked done)
+
+- `atlas_graph_authority_scores`: 5 snapshots. Newest `f5aa34f3…` (2026-08-29): 162,234 rows, L1 mass 1.0, all flagged converged, but 2 distinct PageRank values, so unusable for ranking. `03f54954…` (07-22): 40,754 nodes, 1,690 distinct, mass 1.0, no `packet_key`. `8129be75…`: 3,253 nodes, 1,761 distinct, mass 1.0. `2693eab9…` mass 0.923. `2693eab9…` and `c309d750…` have `authority_percentile` 0 on every row. Convergence is the stored flag, not recomputed.
+- `atlas_ontology_concepts`, `_relations`, `_tuples`: 0 rows. `feature_ontology_tuples`: 539,124; `atlas_domain_ontology`: 17.
+- Indexes: `atlas_packets` 83 (661 MB, 74 non-unique with zero scans), `codebase_chunk_index` 47 (1,908 MB, 34), EG2 table 9 (1,138 MB, 4). Do not read zero scans as unused: the list includes the canonical 768 HNSW and the BM25 index. `stats_reset` is empty and the server started 2026-12-22 03:12 UTC; the statistics window is unknown. Nothing dropped.
+
+## Wave 46 partial census (2026-12-22, read-only; no task marked done; productionAdmission=false)
+
+- Chunks 399,533: `kmeans_cluster` 52,380 (one model, `mbk-spherical-content768-k256-v1`, legacy 768 contract), `som_bmu_row` 49,301, `kmeans384_cluster` and `centroid_id` 0. Packets 61,718: kmeans 61,660, SOM 61,660 (one revision), `tree_node_id` 61,659. AST nodes 567,654, all with a distinct `tree_node_id`. Topology table: kmeans and SOM columns empty.
+- Authority: every snapshot ran exactly its iteration cap (20 or 100) and is stored `did_converge`; do not trust the flag. `retrieval/feature-matrix.ts` reads the `_v2` table (162,234 rows, 2 distinct percentiles); no importer found.
+- E-means: `fit_kmeans_and_emeans_v1` weights members by 1/sqrt(d+1e-6); `fit_emeans_bounded_v1` is a later challenger with a distance floor (`python/atlas_compute/unsupervised_topology_tang_pipeline_v1.py`). No mention in SESSION-141.
+- 13D: `search-runtime.ts:2089` calls `bindXgboostScoreRowsForBundleV1` (static trace only).
+- FP32 cohort source: 171,139 RTX `embedding_fp32` rows; 151,758 on chunks with `source_revision`, 133,017 with `workspace_revision`. `pass6` NPY (6,524 x 768, `<f4`) has no source/workspace revision in its receipt.
+- Not done: per-owner classification of the other algorithms, RLM receipts, Mastra/LangGraph, 635-record corpus (not found by search), Arrow replay, cohort file.
+
+## HANDOFF 2026-12-22 (after Wave 46)
+
+Nothing committed or pushed; no database write or GPU run in this session. `productionAdmission=false`.
+
+Checkpoints (start of SHA-256): `domain-classifier/checkpoint.joblib` 707a8f6f40a3; `eg2-onnx-checkpoint.joblib` 913d323c2c5b; `nested_semantic_autoencoder_v3_full01.pt` (legacy design) ac5c069d714b; `packet-jepa.pt` 1be2eef89027; `policy-reranker.pt` 6b6c86b02680; `sam2.1_hiera_tiny.pt` 7402e0d864fa; `xgboost-reranker.ubj` 607792afff7e; `xgboost-candidates/` daff459cf758, 58ab866b231e, 6fa8f826aebf. No GraphSAGE checkpoint in the folders searched. DSPy 3.5.0 and GEPA 0.1.4 installed (py -3.13).
+
+Next, in order:
+- [ ] Capture the fresh snapshot (local files), then dry-run binding with `--owner-execution-id=01a2805d-b53c-7746-9f7c-42ab7c90354c`. Admission and the binding insert need approval. No file edits between capture and write.
+- [ ] GPU backfill for chunks that pass the provenance audit (approval, lease, `:8090` procedure).
+- [ ] Build the 2,048-vector cohort from PostgreSQL `embedding_fp32` (deterministic id order), not the `pass6` NPY (needs go-ahead).
+- [ ] Recompute convergence residuals on one authority snapshot before using any PageRank feature.
+- [ ] Classify the remaining owners (PageRank, PPR, spectral, GraphSAGE, Naive Bayes, logistic regression, HMM, Viterbi, GRU, RNN, MLP, XGBoost, Karpathy) as LIVE, IMPLEMENTED_UNQUALIFIED, HISTORICAL, FIXTURE_ONLY, SUPERSEDED or MISSING.
+- [ ] Read the RLM transport and citation receipts; check Mastra and LangGraph; trace the 13D feature producers for the 64-candidate replay; find the source of the 635-record ontology corpus.

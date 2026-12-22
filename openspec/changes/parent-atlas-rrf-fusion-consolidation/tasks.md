@@ -17,7 +17,7 @@
     `rrfMergeDenseQdrant` (retrieval-fusion-rrf.ts) · `computeRRFScore`/`fuseRetrievalLanes`
     (rrf-fusion.ts). Net: **4 independent families**, not 5 — `combineRRFLanes` and `rrf-fuse.ts`
     collapse into one (`fusion-core-v1.ts`).
-- [~] 1.2/1.3 (partially advanced 2026-09-12, structural comparison done, empirical fixture-diff
+- [x] 1.2/1.3 (partially advanced 2026-09-12, structural comparison done, empirical fixture-diff
       NOT done) — extracted every primitive's `k` constant and top-level formula shape via direct
       code reading (not yet a runtime side-by-side test):
 
@@ -35,6 +35,15 @@
       fixture-based side-by-side run (same candidate set through each function, diff the output
       ranking) — **not done yet**, and is the concrete next step before 1.4's classification can be
       finalized with confidence rather than structural guesswork.
+      **Fixture diff for `rrf-fusion.ts` done 2026-12-22** (the remaining live primitive;
+      `rrf-cross-primitive-parity.test.ts`, 7/7 pass under vitest, one of them `it.fails`):
+      `rrf` scores equal the canonical for one shared `candidate_id` (rank 1-indexed); no
+      collapsing across different ids; `qdrant_dense` + `qdrant_summary` count as two votes, unlike
+      the canonical's logical-lane keying. Verdict: `RETRIEVAL_COMPATIBLE` only for pre-normalized
+      ids and one lane per logical source. **Defect found, fixed 2026-12-22 (unparseable date now scores freshness 0):** `fuseRetrievalLanes` passes
+      `content_hash` to `computeFreshnessScore` as a date, so `weighted_score` was not finite. From
+      code reading: `weighted` ordering was unreliable and `POST /api/retrieval/rrf` derives
+      `reranking_effect` from it; default `hybrid` sorts by `rrf_score`. Not exercised over HTTP.
 - [x] 1.3b **Done 2026-09-12** for the 2 confirmed-live primitives (`combineViaRRF`,
       `fuseSearchRuntimeCandidates`) — deferred for `rrf-fusion.ts` (richer weighting, needs its own
       fixture design) and skipped for `retrieval-fusion-rrf.ts` (dead per 1.2b). Built

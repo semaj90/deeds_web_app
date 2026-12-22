@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { fuseSearchRuntimeCandidates, type Candidate } from '../search-runtime.js';
 import { combineViaRRF, type ContextHit, type RetrievalLaneName } from '../rrf-combiner.js';
+import { fuseRetrievalLanes, type LaneScore } from '../rrf-fusion.js';
 
 /**
  * parent-atlas-rrf-fusion-consolidation task 1.3b: empirical fixture-based diff between the two
@@ -98,5 +99,58 @@ describe('RRF cross-primitive parity: single-candidate-per-lane, no weighting', 
     });
     expect(weighted[0]!.combinedScore).toBeCloseTo(2.0 / 61 + 1.0 / 61, 10);
     expect(weighted[0]!.combinedScore).not.toBeCloseTo(2 * (1 / 61), 10);
+  });
+});
+
+const laneScore = (id: string, rank: number, score = 0.9, hash = 'sha256:abc'): LaneScore => ({
+  candidate_id: id,
+  rank,
+  score,
+  source_ref: 'src/shared.ts',
+  content_hash: hash,
+  confidence: 1,
+});
+
+describe('RRF cross-primitive parity: fuseRetrievalLanes (rrf-fusion.ts)', () => {
+  const twoLanes = () =>
+    new Map([
+      ['qdrant_dense', [laneScore('pkt:shared', 1)]],
+      ['lexical', [laneScore('pkt:shared', 1, 0.7)]],
+    ]);
+
+  it('matches the canonical RRF score when both use one shared candidate id (rank is 1-indexed)', () => {
+    const [fused] = fuseRetrievalLanes(twoLanes(), { strategy: 'rrf' });
+    const [canonical] = fuseSearchRuntimeCandidates([
+      candidate({ id: 'dense-hit', scoreSource: 'qdrant_768' }),
+      candidate({ id: 'lexical-hit', scoreSource: 'postgres_trigram' }),
+    ]);
+    expect(fused!.rrf_score).toBeCloseTo(canonical!.fusionScore!, 10);
+  });
+
+  it('does not collapse different candidate ids, unlike the canonical packet-key collapsing', () => {
+    const fused = fuseRetrievalLanes(
+      new Map([
+        ['qdrant_dense', [laneScore('dense-hit', 1)]],
+        ['lexical', [laneScore('lexical-hit', 1)]],
+      ]),
+    );
+    expect(fused).toHaveLength(2);
+  });
+
+  it('gives two Qdrant vector lanes two votes, where the canonical keys votes by logical lane', () => {
+    const [fused] = fuseRetrievalLanes(
+      new Map([
+        ['qdrant_dense', [laneScore('pkt:shared', 1)]],
+        ['qdrant_summary', [laneScore('pkt:shared', 1)]],
+      ]),
+      { strategy: 'rrf' },
+    );
+    expect(fused!.rrf_score).toBeCloseTo(2 / 61, 10);
+  });
+
+  // fuseRetrievalLanes passes content_hash to computeFreshnessScore as a date.
+  it('returns a finite weighted_score for a hash-valued content_hash', () => {
+    const [fused] = fuseRetrievalLanes(twoLanes(), { strategy: 'weighted' });
+    expect(Number.isFinite(fused!.weighted_score)).toBe(true);
   });
 });

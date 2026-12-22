@@ -2,7 +2,7 @@
 /**
  * Binds the tournament-admitted workspace revision (sha256:322ed1a6...) to real
  * atlas_workspace_source_bindings rows, using content-hash reconciliation against the live
- * Graphify owner run (workspace_revision sha256:e0dc2711..., 23,758 real graphify_files rows).
+ * Graphify owner run named by --owner-execution-id or --owner-run-revision (one is required).
  *
  * Rationale (see openspec/changes/parent-atlas-ace-rlm-bitfrost-integration/tasks.md,
  * "Workspace-revision identity reconciliation" follow-up, 2026-09-13): a read-only comparison
@@ -41,7 +41,9 @@ const REPO_ID = 'deeds-web-app';
 const ownerArg = process.argv.find((v) => v.startsWith('--owner-run-revision='))?.slice('--owner-run-revision='.length);
 const ownerExecutionArg = process.argv.find((v) => v.startsWith('--owner-execution-id='))?.slice('--owner-execution-id='.length) ?? null;
 if (ownerArg && ownerExecutionArg) throw new Error('SELECT_ONE_GRAPHIFY_OWNER_MODE');
-let ownerRunWorkspaceRevision = ownerArg ?? 'sha256:e0dc2711f632e38607cb19fe3ca74e9e37ff864027857062e6e4be6ac86241bb';
+// No default owner: a stale hardcoded run silently bound only the files that run had seen.
+if (!ownerArg && !ownerExecutionArg) throw new Error('GRAPHIFY_OWNER_REQUIRED');
+let ownerRunWorkspaceRevision = ownerArg ?? null;
 const APPLY = process.argv.includes('--apply');
 const sourceRefScopeArg = process.argv.find((v) => v.startsWith('--source-ref-scope='))?.slice('--source-ref-scope='.length) ?? null;
 const expectedCandidateSetSha256 = process.argv.find((v) => v.startsWith('--expected-candidate-set-sha256='))?.slice('--expected-candidate-set-sha256='.length) ?? null;

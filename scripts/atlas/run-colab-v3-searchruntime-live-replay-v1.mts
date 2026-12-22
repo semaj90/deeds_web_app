@@ -108,7 +108,7 @@ const report = {
   authorizationResolutionChecklist: [
     'Set operator-verified ATLAS_ADMITTED_WORKSPACE_REVISION matching docs/reports/workspace-revision-tournament-admission-v1.json',
     'Align latest scratch snapshot readback with admitted snapshotRevision via authorized snapshot workflow',
-    'Execute authorized scripts/atlas/apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs --apply to populate exact-revision bindings',
+    'Execute authorized scripts/atlas/apply-admitted-workspace-source-bindings-content-reconciled-v1.mjs --owner-execution-id=<execution-id> --apply to populate exact-revision bindings',
     'Issue active atlas_actor_workspace_source_grants_v1 grant for server-verified actor/task and pass verified session context',
   ],
   go: { ...go, search: 'SKIPPED_UNQUALIFIED_SOURCE' },

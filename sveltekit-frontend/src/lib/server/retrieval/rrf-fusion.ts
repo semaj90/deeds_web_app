@@ -200,6 +200,8 @@ export function computeFreshnessScore(lastModifiedAt: Date | string): number {
   const now = new Date();
   const modified = typeof lastModifiedAt === 'string' ? new Date(lastModifiedAt) : lastModifiedAt;
   const ageMs = now.getTime() - modified.getTime();
+  // fuseRetrievalLanes has no timestamp and passes content_hash: unparseable means no bonus.
+  if (Number.isNaN(ageMs)) return 0;
   const ageDays = ageMs / (1000 * 60 * 60 * 24);
 
   return Math.max(0, 1 - ageDays * RRF_CONSTANTS.FRESHNESS_PENALTY_PER_DAY);
