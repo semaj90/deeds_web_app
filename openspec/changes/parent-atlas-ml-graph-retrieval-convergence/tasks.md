@@ -3174,3 +3174,23 @@ SACT-01 evidence 2026-12-22: `node --test scripts/atlas/build-task-function-cand
 SACT-02 evidence 2026-12-22: `npx tsx --test ../scripts/atlas/align-task-function-candidates-v1.test.mts` 1/1; of 1,380 TS/JS rows: 1,040 aligned at the registered file revision, 123 aligned in a changed file, 198 file missing, 15 name not found, 3 not a function, 1 file empty or too large. ts-morph only (no tree-sitter cross-check); signature is the first declaration line. 1,255 other rows are `NOT_TSJS`.
 
 SACT-04 evidence 2026-12-22: `node --test scripts/atlas/label-task-function-candidates-v1.test.mjs` 1/1; of 2,635 rows 757 labelled (193 not a file name), 1,877 have no packet for the path, 1 packet has no label; label revision SAME 445, UNKNOWN 270, DIFFERENT 42. Output `.tmp/atlas/task-function-candidates-labelled-v1.jsonl`. `feature_label` is mostly a file name, so it is weak as a class label for SACT-05.
+
+## HANDOFF 2026-12-22 (operator break)
+
+**Done and committed:** TOP10-01..03, SACT-01, SACT-02, SACT-04; symbol alignment shared by MCP, ACP and A2A (`577c03eecab`); search and candidate scripts (`8d78e8fa310`).
+
+**Run**
+- Search: `node scripts/atlas/query-top10-cheirank-v1.mjs "query" [--page=2] [--all] [--json]`
+- Candidates, in order: `node scripts/atlas/build-task-function-candidates-v1.mjs`, then from `sveltekit-frontend/` `npx tsx ../scripts/atlas/align-task-function-candidates-v1.mts`, then `node scripts/atlas/label-task-function-candidates-v1.mjs`
+- Outputs are in `.tmp/atlas/` (gitignored; rebuild them).
+
+**Next, in order:** SACT-05 (review sheet; needs the operator's judgement), TOP10-04, TOP10-07. SACT-03 / TOP10-06 (database ingest) and training need approval.
+
+**Known gaps**
+- Candidate relevance is unreviewed; some match stubs or field names.
+- `feature_label` is mostly a file name.
+- Similarity ranking has no dedicated test; the A2A skill does not pass `query`; a running MCP server needs a restart to show it.
+- No type check was run on the alignment changes.
+- CheiRank dates from 2026-08-09 and mostly ties.
+
+**Not committed:** other modified or untracked paths in the worktree were not reviewed and were left as they were.
