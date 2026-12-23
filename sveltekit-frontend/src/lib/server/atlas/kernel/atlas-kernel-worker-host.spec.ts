@@ -131,6 +131,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
           childHandleId: null,
           errorCode: null,
           canonicalAuthority: false,
+          graphHops: 0,
           payload: { hits: 2 },
         };
       },
@@ -215,6 +216,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
         childHandleId: null,
         errorCode: null,
         canonicalAuthority: false,
+        graphHops: 0,
         payload: {},
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -273,6 +275,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
         childHandleId: null,
         errorCode: null,
         canonicalAuthority: false,
+        graphHops: 0,
         payload: {},
       }),
     });
@@ -377,6 +380,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
           childHandleId: null,
           errorCode: null,
           canonicalAuthority: false,
+          graphHops: 0,
           payload: { ok: true },
         };
       },
@@ -404,6 +408,7 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
         admission: 'ALLOW',
         reason: 'cpu fixture for host admission contract',
         canonicalAuthority: false,
+        graphHops: 0,
         writesPerformed: false,
       };
       await expect(host.execute('print("gpu")', {
@@ -631,6 +636,43 @@ describe('AtlasKernelWorkerHost (local IPython process IPC fixture; 4.1 / 4.2)',
       expect(committedOutbox).toHaveLength(0);
     } finally {
       await restarted.dispose();
+    }
+  }, 20_000);
+
+  it('rejects a host response that reports more graph hops than the request budget allows (4.8 graph-hop enforcement)', async () => {
+    const host = AtlasKernelWorkerHost.spawn({
+      session,
+      dag,
+      repoRoot: REPO_ROOT,
+      skillAdmissions: [],
+      onHostRequest: (req) => {
+        return {
+          schema: 'atlas.kernel-host-response.v1',
+          requestId: req.requestId,
+          sessionId: req.sessionId,
+          status: 'COMPLETED',
+          outputArtifactIds: [],
+          evidenceRefs: [],
+          receiptRefs: [],
+          childHandleId: null,
+          errorCode: null,
+          canonicalAuthority: false,
+          graphHops: 5,
+          payload: { ok: true },
+        };
+      },
+      // Worker reports graphHops=5 in its result frame; host budget is 2 -> host rejects.
+      onWorkerResult: (frame) => {
+        frame.graphHops = 5;
+      },
+    });
+    try {
+      // Budget of 2 hops, handler reports 5 -> host must reject with the hop-budget error.
+      await expect(
+        host.execute('print("over-budget-hops")', { maxGraphHops: 2 }),
+      ).rejects.toThrow('KERNEL_REQUEST_GRAPH_HOP_BUDGET_EXCEEDED');
+    } finally {
+      await host.dispose();
     }
   }, 20_000);
 });

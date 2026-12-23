@@ -126,6 +126,9 @@ export const AtlasKernelHostBridgeResponseV1Schema = z.object({
   errorCode: z.string().nullable(),
   canonicalAuthority: z.literal(false),
   payload: z.record(z.string(), z.unknown()),
+  /** Graph hops consumed by this request; the host enforces maxGraphHops against it.
+   * Optional: defaults to 0 when a handler does not report hop usage. */
+  graphHops: z.number().int().nonnegative().max(64).optional(),
 }).strict();
 export type AtlasKernelHostBridgeResponseV1 = z.infer<typeof AtlasKernelHostBridgeResponseV1Schema>;
 

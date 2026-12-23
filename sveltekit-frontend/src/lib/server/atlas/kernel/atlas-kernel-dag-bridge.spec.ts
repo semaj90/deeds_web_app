@@ -155,6 +155,7 @@ describe('Section 6: Kernel ↔ ContextToolDagV1 & MCP/Validation Integration (6
           childHandleId: null,
           errorCode: null,
           canonicalAuthority: false,
+          graphHops: 0,
           payload: { nodeId: req.dagNodeId, writesPerformed: false },
         };
       },

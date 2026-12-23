@@ -132,6 +132,7 @@ describe('Section 15: Prefill, Model Runtime & Cache Nominations (15.1–15.5)',
           childHandleId: null,
           errorCode: null,
           canonicalAuthority: false,
+          graphHops: 0,
           payload: {
             nominationSchema: nomination.schema,
             selectedBackend: 'llama-server',
