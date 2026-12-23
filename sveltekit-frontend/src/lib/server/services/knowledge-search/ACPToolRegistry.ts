@@ -2272,7 +2272,8 @@ export const TOOLS: Record<string, ACPTool> = {
       properties: {
         file: { type: 'string', description: 'Repo-relative source file path' },
         maxSymbols: { type: 'integer', minimum: 1, maximum: 100 },
-        registry: { type: 'boolean', description: 'Set false to skip the PostgreSQL registry read' }
+        registry: { type: 'boolean', description: 'Set false to skip the PostgreSQL registry read' },
+        query: { type: 'string', description: 'Optional: rank declarations by EG2 cosine similarity (0-100%, not a probability)' }
       },
       required: ['file']
     },
@@ -2288,24 +2289,43 @@ export const TOOLS: Record<string, ACPTool> = {
   }
 };
 
-// Runs the CLI in a child process so ts-morph and native parsers stay out of the server bundle.
+// Imported on demand so ts-morph and native parsers load only when the tool is used.
 async function symbolAlignExecute(args: any): Promise<ToolResult> {
   const started = Date.now();
   if (typeof args?.file !== 'string' || !args.file || args.file.length > 512) {
     return { success: false, kind: 'result', error: 'file is required (repo-relative, max 512 chars)', duration: 0 };
   }
-  const input = { file: args.file, maxSymbols: Number(args.maxSymbols) || 20, registry: args.registry !== false };
+  const input = { file: args.file, maxSymbols: Number(args.maxSymbols) || 20, registry: args.registry !== false,
+    query: typeof args.query === 'string' ? args.query : undefined };
   try {
-    const { execFile } = await import('node:child_process');
-    const { promisify } = await import('node:util');
-    const { stdout } = await promisify(execFile)(
-      process.execPath,
-      ['node_modules/tsx/dist/cli.mjs', 'scripts/mcp/symbol-ace-align-v1.mts', JSON.stringify(input)],
-      { cwd: process.cwd(), timeout: 30000, maxBuffer: 4 * 1024 * 1024, windowsHide: true }
-    );
-    return { success: true, kind: 'result', data: JSON.parse(stdout.slice(stdout.indexOf('{'))), duration: Date.now() - started };
+    const { alignSymbols, findRepoRoot, SYMBOL_REGISTRY_SQL, SYMBOL_VERSIONS_SQL } = await import('$lib/server/atlas/indexing/symbol-ace-align-v1');
+    const readOnly = async (sql: string, params: unknown[]) => {
+      try {
+        const { pool } = await import('$lib/server/db/client');
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN READ ONLY');
+          await client.query('SET LOCAL statement_timeout = 5000');
+          const { rows } = await client.query(sql, params);
+          return { state: 'READ' as const, rows };
+        } finally {
+          await client.query('ROLLBACK').catch(() => {});
+          client.release();
+        }
+      } catch (error: any) {
+        return { state: 'UNAVAILABLE' as const, rows: [], reason: String(error?.code ?? error?.name ?? 'ERROR') };
+      }
+    };
+    const data = await alignSymbols(input, {
+      root: findRepoRoot(process.cwd()),
+      readRegistry: (refs) => readOnly(SYMBOL_REGISTRY_SQL, [refs]),
+      readVersions: async (candidates) => candidates.length
+        ? readOnly(SYMBOL_VERSIONS_SQL, [JSON.stringify(candidates)])
+        : { state: 'READ', rows: [] }
+    });
+    return { success: true, kind: 'result', data, duration: Date.now() - started };
   } catch (error: any) {
-    return { success: false, kind: 'result', error: String(error?.stderr || error?.message || error).slice(0, 300), duration: Date.now() - started };
+    return { success: false, kind: 'result', error: String(error?.message ?? error).slice(0, 300), duration: Date.now() - started };
   }
 }
 

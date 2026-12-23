@@ -413,6 +413,7 @@ const TOOLS = [
         file: { type: 'string', minLength: 1, maxLength: 512, description: 'Repo-relative source file path.' },
         maxSymbols: { type: 'integer', minimum: 1, maximum: 100, description: 'Declarations to return (default 20).' },
         registry: { type: 'boolean', description: 'Set false to skip the PostgreSQL registry read.' },
+        query: { type: 'string', maxLength: 1000, description: 'Optional. Rank declarations by EG2 cosine similarity to this text (0-100%, not a probability).' },
       },
       required: ['file'],
       additionalProperties: false,
@@ -425,7 +426,7 @@ async function alignSymbolsAcePacket(args) {
   const { stdout } = await promisify(execFile)(
     process.execPath,
     [path.join(frontend, 'node_modules/tsx/dist/cli.mjs'), 'scripts/mcp/symbol-ace-align-v1.mts', JSON.stringify(args)],
-    { cwd: frontend, timeout: 30000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+    { cwd: frontend, timeout: 90000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
   );
   return JSON.parse(stdout.slice(stdout.indexOf('{')));
 }

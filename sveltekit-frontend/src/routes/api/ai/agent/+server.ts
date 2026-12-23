@@ -96,6 +96,9 @@ import {
   buildA2AErrorFixProposalResultV1,
 } from '$lib/server/atlas/kanban-acp-dag-contracts.js';
 import { readErrorFixTaskReceiptV1 } from '$lib/server/atlas/openspec-board/error-fix-task-receipt-v1.js';
+import { derivePermissionGrant, hasPermission } from '$lib/server/auth/tool-authorization';
+import { requiredAcpToolPermission } from '$lib/server/services/knowledge-search/acp-tool-permissions';
+import type { RequestEvent } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
 const RATE_LIMIT    = 20;
@@ -201,7 +204,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const isA2A = typeof body === 'object' && body !== null && 'message' in body;
 
   if (isA2A) {
-    return handleA2ATask(body, request, locals.user.id);
+    return handleA2ATask(body, request, locals.user.id, locals);
   }
 
   return handleNative(body, locals.user.id);
@@ -247,7 +250,7 @@ async function handleNative(body: unknown, userId: string): Promise<Response> {
 
 // ── A2A handler ───────────────────────────────────────────────────────────────
 
-async function handleA2ATask(body: unknown, request: Request, userId: string): Promise<Response> {
+async function handleA2ATask(body: unknown, request: Request, userId: string, locals: App.Locals): Promise<Response> {
   const parsed = A2ATaskSchema.safeParse(body);
   if (!parsed.success) {
     return json(
@@ -465,6 +468,27 @@ async function handleA2ATask(body: unknown, request: Request, userId: string): P
           }
         ]
       }
+    });
+  }
+
+  // A2A skill "symbol-alignment": same handler and permission as the ACP tool atlas:symbol-align.
+  // No LLM round, no writes.
+  if (task.metadata?.skill === 'symbol-alignment') {
+    const required = requiredAcpToolPermission('atlas:symbol-align');
+    if (!hasPermission(derivePermissionGrant({ locals } as RequestEvent), required)) {
+      return json({ error: { code: -32003, message: `Permission denied: '${required}' is required` } }, { status: 403 });
+    }
+    const { executeACPTool } = await import('$lib/server/services/knowledge-search/ACPToolRegistry.js');
+    const res = await executeACPTool('atlas:symbol-align', {
+      file: task.metadata.file,
+      maxSymbols: task.metadata.maxSymbols,
+      registry: task.metadata.registry,
+    });
+    return json({
+      id: task.id,
+      status: { state: res.success ? 'completed' : 'failed' },
+      artifacts: [{ name: 'symbol-alignment', parts: [{ data: res.success ? res.data : { error: res.error } }] }],
+      metadata: { skill: 'symbol-alignment', userId },
     });
   }
 
