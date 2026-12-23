@@ -1,5 +1,7 @@
 # Legal AI Platform — Claude Project Instructions
 
+For contextual chat, SvelteKit RPC, gRPC, Caddy and native prefill work, start with the [shared Codex and Claude Code handoff](openspec/changes/parent-atlas-contextual-chat-prefill-routing/handoff.md) and [CHAT task dependencies](openspec/changes/parent-atlas-contextual-chat-prefill-routing/tasks.md). The 2026-12-23 plan records open work. Recheck current grants, revisions and runtime evidence before claiming delivery.
+
 > **Active chat/synthesis model (operator-confirmed 2026-12-13):** use Ornith 1.5 9B on llama-server `:8090`; the operator reports it was working previously. Current process identity still requires a live `GET :8090/props` readback. The 2026-11-16 Gemma 4 entry is historical. This is the synthesis model, not the EmbeddingGemma 2 embedding owner.
 
 ## End-to-End Recommendations & Agentic Error Fixing Closure (2026-12-15)
